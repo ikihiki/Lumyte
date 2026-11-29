@@ -63,7 +63,7 @@ await submitted.WaitAsync();
 // GPU完了後、commands、planの順で解放する。
 ~~~
 
-変更後は同じframeへ全componentを宣言し、共通compileと区間ごとのprepareを行う。
+利用者は、このframe内だけで使う画像には次のExportとExecuteを使う。次frameへ画像を残す場合は「直接command bufferと共通計画の共存」の短い独立export経路を使う。どちらも同じframeへ全componentを宣言し、共通compileと区間ごとのprepareを行う。
 
 - **Record**: 資源確保と登録をしない。
 - **ExecuteAsync**: 利用側が明示的に呼び、記録・送信・実完了待機を引き受けさせる。
@@ -109,6 +109,18 @@ Graph経由とtyped構築で、同じ効果定義を共有する。
 
 - **例の関係**: 上の二例は同じ目的の別構築であり、同じ入力を二回実行する指定ではない。
 - **共通実装**: AppendEffectとEffects.Stageから同じLowerを宣言し、入口ごとにAppendPassesとEncodeを実装しない。
+
+二画像を合成する作者は、Graphと型付きPipelineの双方でsource、backdropの順に二入力を渡す。アダプターは既存CompositeのROI、色空間、alphaと合成modeの意味を保ち、同じAnalyzeとLowerを一回ずつ使う。基底ImageEffectDefinitionを受ける単項overloadは作らない。
+
+~~~csharp
+// 変更前（基準コミット）：
+EffectImage before = parent.AppendComposite(source, backdrop, mode);
+// 変更後（別構築例。source/backdropは同graphのPlanImage）：
+PlanImage after = graph.AppendEffect(new CompositeEffect(mode), source, backdrop);
+// typedSource/typedBackdropは同じPipelineGraphのDevice<ImageSchema> port。
+var combined = g.Stage(Effects.Stage(new CompositeEffect(mode)), typedSource, typedBackdrop);
+// typedSource.Then(Effects.Stage(new CompositeEffect(mode))); // コンパイル不可：二入力Stage。
+~~~
 
 ### 責務と全体図
 
@@ -161,7 +173,7 @@ Stageが必要とするサービスをcontext型へ固定し、Coreの評価・�
 - **実行の選択**: 純粋CPU Stageは空のIPipelineContextだけを要求できる。Execution利用StageはIExecutionStageContextを要求し、そのサービスでdispatchとawait後の再開を行う。Core hostに必須runtime引数・型判定・サービス探索・隠れたschedulerを置かず、起動・停止を引き受けない。
 - **供給と権限**: `IPipelineContextFactory<out TContext>`が呼出し単位のbindingを貸す。bindingのlifecycle authorityは要求検証・opaque値検証・owner台帳への接続だけを担い、サービス取得口ではない。純粋CPUではauthorityを省略でき、その場合opaque値を拒否する。Graphicsでは同frameのauthorityを必須にし、公開前にownerを必ず台帳へ登録する。contextの型検査はframe所属・scope期限の動的検証を代替しない。CoreのOwnとauthorityのOwnは同じ台帳への一回の移管であり、二重所有・二重Disposeを作らない。binding.Disposeは使用leaseの返却だけで、GPU使用中のownerを解放しない。
 - **native ownerとの区別**: GraphicsDeviceSessionのGraphicsExecutionModuleと固定owner pumpは、Stageが任意にExecutionを使う契約とは別接続である。本判断だけでframeのnative hostからExecutionRuntimeが不要になるとはしない。
-- **宣言の受渡し**: IPipelineDefinitionのvisitorはcaptured factoryそのものと型付き入出力edgeを宣言順に渡す。型名や診断descriptionからfactoryを再構築せず、不変パラメーターを保持する。
+- **宣言の受渡し**: IPipelineDefinitionのvisitorは1〜6入力それぞれのStage overloadでcaptured factoryそのものと同じarityの型付き入出力edgeを宣言順に渡す。Build/Declareはそのexact factoryのCreateとprocessorへ同じ入力順を伝え、二項Compositeや三項Paint/Contributeを単項へ型消去しない。型名や診断descriptionからfactoryを再構築せず、不変パラメーターを保持する。
 - **template展開**: 別構築へ挿入するtemplateは同一graphへ展開してproducerを付け直す。独立PrepareAsyncの結果leaseを再帰的に接続しない。
 - **backendとCoreの責務**: context factoryはinvocationサービスを明示供給する。Coreは要求検証、processor生成、入力admission、出力検証、scope閉鎖と失敗時回収を所有する。processorはrun間共有なのでawaitを跨いでも再入可能とし、invocation状態を可変fieldへ保持しない。
 - **所属検査の期限**: 入力に含まれる全opaque子のframe・世代・producer所属は、最初のCPU processorを呼ぶ前のadmissionで検査する。出力は公開前、GPU宣言viewは各操作前に再検証し、不正入力でCPU副作用を先に起こさない。
@@ -256,7 +268,7 @@ sealed class CopyStage : IStage<IGraphicsStageContext, Device<IntSchema>, Device
         {
             cancellationToken.ThrowIfCancellationRequested();
             var gpu = services.Graphics;
-            var source = (PlanBuffer<int>)gpu.Read(input); // 宣言を読む。GPU bytesは読まない。
+            PlanBuffer<int> source = gpu.ReadBuffer(input, IntSchema.Elements); // 宣言だけ。cast不要。
             var storage = gpu.Plan.CreateBuffer<int>(new()
             {
                 Count = 4, Usage = BufferUsage.CopySource | BufferUsage.CopyDestination
@@ -276,7 +288,7 @@ sealed class CopyStage : IStage<IGraphicsStageContext, Device<IntSchema>, Device
 }
 ~~~
 
-- **省略した定義**: IntSchemaはint要素、stride sizeof(int)のISchemaを返す作者schemaとする。runtime/moduleの開始とowner pump、入力import・独立使用leaseは上位例と同じく呼出し側が用意する。
+- **省略した定義**: IntSchemaはint要素、stride sizeof(int)のISchemaを返す作者schemaとし、公開static readonly ElementsへBufferSchemaBinding<IntSchema, int>を初期化する。runtime/moduleの開始とowner pump、入力import・独立使用leaseは上位例と同じく呼出し側が用意する。
 - **共通計画からの見え方**: 2個のcopy passとその間のresource依存として検査できる。processorはinvocationの可変状態を保持せず、宣言scope終了後の追加を拒否する。
 
 #### CPUとGPUを混在させた場合の変換
@@ -320,7 +332,7 @@ PlanImage output = sourceFrame.AsRenderGraph().Image(finalValue);
 sourceFrame.AsRenderGraph().Export(output);
 await sourceFrame.ExecuteAsync(ct); // 一回claimで全epochとdeferred CPU処理を進める。
 // 成功後にcontextsを返す。失敗時は全開始仕事のdrain/回収まで保持する。
-// 独立exportが必要ならExecuteAsyncの代わりに後述の予約付き低水準経路を選ぶ。
+// 次frameへ残す場合はExecute前にReserveImageExport(output)、成功後にAcquireUseする。
 ~~~
 
 実行hostはこの宣言を、次の依存順を持つ区間に変換する。
@@ -355,10 +367,16 @@ await sourceFrame.ExecuteAsync(ct); // 一回claimで全epochとdeferred CPU処�
 - **native参照の正規化**: adapterはDrawImageCommand2D.Imageのviewとsampler、DrawCoverageMaskCommand2D.Mask、DrawDistanceFieldCommand2D.Field、および全commandのpaint DAG中のImagePaintNode2D/ImagePattern2Dを推移的に走査する。Composite/Layers/Transform/Opacity/Clip paintの子、meshのPaint、layer/mask/clipの画像参照も同じ規則で展開し、native view/sampler/ownerをCPU payloadへ残さない。基準のgeometric clipとMesh2D自体は数値/geometry indexへ写す。画像を伴う拡張clip/mask/meshも明示schemaとopaque資源列挙を必須とする。CPU側にはsource rect、alpha、tile/filter、変換等の数値とrole付きresource indexを残す。ImagePattern2Dはnative samplerを持たないためfilter/tileは数値metadataとし、必要なsampler recipeを共通計画で宣言する。Image2D等のnative samplerはopaque表の独立使用leaseへ分離し、画像とsamplerのindexを区別する。生TCommand、Image2D、ImagePattern2D、PaintNode2Dへの隠れた参照をCPU viewに保存しない。
 - **補助バッファ**: Geometry（path verb/point、mesh vertex/coverage/index）、Paint（paint DAG、stop、parameterとresource index）、State（transform、clip ancestry、save/restore・layer boundary、opacity/effect）、Placements（retained entry、content/property revisionと全体ordinal写像）を別arenaとして保持する。schemaごとにoffset/countの単位、index先、strideとversionを固定し、typed sliceを跨ぐ参照も検証する。geometry/paint/clipの意味をadapterで解決せず、作者Stageへ必要なviewを渡す。
 - **canonical CPU schema**: arenaは不変object-backed viewでもpacked CPU wireでもよい。どちらも型・数値配置・有限extentと参照indexを固定し、packed形式はlittle endianと明示alignment/strideを持つ。CPU schemaはshader ABIやnative pointerではなく、flat packingを必須にしない。未使用rangeはoffset=0/count=0とし、使用rangeはchecked(offset + count)、packed形式のchecked(count * stride)と全体bounds、alignment、schema/type/version、参照先index、ordinalの一意性・対応を検証する。overflow、foreign generation、未知schema/version、type不一致、壊れたscope、未使用rangeの非zero値を部分宣言前に拒否する。空command列も構造検証を通し、DeclareOntoではtargetを保持する。
-- **CPU projectionの正本**: `DrawingCpuInputs2D.Payload<TCommand>(span)`だけがcommand payloadを取得する公開入口である。spanのinput generation、元ordinalと登録済tape entryの一致、command型、payloadのschema/versionとrangeを検証し、object-backedなら不変payload view、packedなら登録済schemaのdecoderから同じ型付きCPU payloadを返す。decode前に保持bytesと作業量を予約し、作者adapterもこのprojection入口を使う。unmanaged限定のarena.Readはgeometry等の数値列専用であり、参照型payloadの取得やGPU資源lookupに使わない。Metadata projection stageもこの入口から得たpayloadと同generationのCpuViewsだけを公開する。
-- **GPU参照**: DrawingResourceInputs2Dは別のopaque bundleであり、全texture/imageとsamplerのimport済宣言子と独立使用leaseを同frameのimport ledger authorityへ接続する。device世代、frame、内容version、producer、range/状態をadmissionで照合する。CPU側resource indexはこの表の範囲だけを指す。bundleの全opaque子を列挙し、DrawingInputBuffers2D全体やGPU参照をICpuPipelineValueと偽装しない。CPU Stageには検証済の数値metadataだけをprojectionする。
-- **GPU lookupの正本**: Drawing接続assemblyのDrawingResourceLookup2D.Image/Samplerは、Graphics能力と当該invocationのresources/metadataの両入力leaseを受け、payloadの整数resource indexからImageSchemaのPlanImage、またはsampler roleのPlanSampler宣言を返す。index bounds、command schema上の資源roleと期待schema、metadataのinput generation、同じopaque input binding identity、device/frame/versionとproducerを照合する。GraphicsのReadBundle/ReadDeclaration authorityを使い、producer依存を返却宣言へ継承し、pass.Sample等の使用でread useを登録する。VisitChildrenの列挙順をindexと見なしたりobject castで資源を取り出したりしない。lookupはGPU bytesを公開せず、PlanningからDrawingへの逆依存を追加しない。
-- **所有権**: immutable input generation、snapshot identity、arena/viewと資源使用権の親leaseを一つの台帳で保持する。zero-copy range/index viewは親をpinし、分岐の最後のCPU評価だけで返さず、全GPU使用・全開始taskのdrain・失敗回収まで保持する。read guardを早期返却する場合は先に独立不変snapshotと使用leaseを取得する。
+- **CPU projectionの正本**: Stage作者はcpu.FillRect(span)やcpu.DrawImage(span)でRect、Paint、State、SourceImage、Sampler、SourceRect、DestinationRectを名前で読む。adapterは読む前に同じ入力generationとtape entry、command型を検証する。拡張作者はpublic typed codecとtokenを登録して同じPayload(span, token)を使う。低水準generic payloadは診断用に限定し、named viewとtyped tokenを同じcanonical projectionへ接続する。spanのinput generation、元ordinalと登録済tape entryの一致、command型、payloadのschema/versionとrangeを検証し、object-backedなら不変payload view、packedなら登録済schemaのdecoderから同じ型付きCPU payloadを返す。decode前に保持bytesと作業量を予約し、作者adapterもこのprojection入口を使う。unmanaged限定のarena.Readはgeometry等の数値列専用であり、参照型payloadの取得やGPU資源lookupに使わない。Metadata projection stageもこの入口から得たpayloadと同generationのCpuViewsだけを公開する。
+- **GPU参照**: Drawing frontendはDeclareのadmission前に同context factoryへDrawingResourceDirectoryValidator2D.Registerを行い、templateに固定したdrawingLimits.Resourcesと一致させる。登録済Graphics authorityはDrawingResourceInputs2Dの全entryを専用directoryとして検証する。一般bundleの深さ16・子総数64は維持し、scene画像数をその子数へ平坦展開しない。ただし未走査リストをhandleで隠す例外にはしない。DrawingResourceInputs2Dは別のopaque bundleであり、全texture/imageとsamplerのimport済宣言子と独立使用leaseを同frameのimport ledger authorityへ接続する。device世代、frame、内容version、producer、range/状態をadmissionで照合する。CPU側resource indexはこの表の範囲だけを指す。bundleはdirectory tokenを列挙し、authorized validatorが内部の全opaque entryを走査する。DrawingInputBuffers2D全体やGPU参照をICpuPipelineValueと偽装しない。CPU Stageには検証済の数値metadataだけをprojectionする。
+- **GPU lookupの正本**: Paint作者はDrawing接続assemblyのDrawingResourceLookup2D.Image/Samplerへrole付き参照を渡す。lookupは、Graphics能力と当該invocationのresources/metadataの両入力leaseを受け、payloadの整数resource indexからImageSchemaのPlanImage、またはsampler roleのPlanSampler宣言を返す。index bounds、command schema上の資源roleと期待schema、metadataのinput generation、同じopaque input binding identity、device/frame/versionとproducerを照合する。GraphicsのReadBundle/ReadDeclaration authorityを使い、producer依存を返却宣言へ継承し、pass.Sample等の使用でread useを登録する。VisitChildrenの列挙順をindexと見なしたりobject castで資源を取り出したりしない。lookupはGPU bytesを公開せず、PlanningからDrawingへの逆依存を追加しない。
+- **所有権**: frameは入力受付時にimmutable input generation、snapshot identity、arena/viewと資源使用権の親leaseを一つの台帳へ登録する。zero-copy range/index viewは親をpinし、分岐の最後のCPU評価だけで返さず、全GPU使用・全開始taskのdrain・失敗回収まで保持する。read guardを早期返却する場合は先に独立不変snapshotと使用leaseを取得する。
+
+Drawingのauthorityは、資源directory登録前に全entryを走査し、有限のMaxResourceEntries、MaxImages、MaxReferencedBindings、MaxRetainedBytesを予約する。全entryのframe/device/schema/producer/binding identity、physical alias、独立use leaseと推移closureを照合し、一つでも不正ならtokenを公開せず部分登録も実行しない。Root bundleは検証済DrawingResourceDirectoryToken2Dを認識し、Coreの登録済authorized validatorを必ず呼ぶ。一般ユーザーが同じtokenやvalidatorを捏造できない発行権限と同frameのbindingを必須にする。
+
+- **呼出し上限**: authorityはinvocationごとに有限のMaxEntriesPerInvocationとMaxLookupOperationsで制限viewを作り、ループの反復とlookupを課金する。画像だけでなくsampler/mask/paintの参照とclosure全体を事前走査する。
+- **物理課金**: 同allocationのretained bytesはdedupして一回、全entryと参照binding・仕事量はそれぞれ計上する。whole-table物理露出は全登録descriptorを含めて別検証し、directory通過をtable容量やalias検査の免除にしない。
+- **境界例**: MaxImages=65かつ他の全予算に余裕がある65枚sceneを受理し、MaxImages=64の65枚sceneは登録前に拒否する。zero-entryも構造検証を通す。default/stale token、foreign binding、closure欠損はCPU processor開始前に拒否する。一般user bundleにDeviceを65個置いた場合は従来どおり拒否する。
 
 #### 入力依存の分岐を構成する公開境界
 
@@ -475,15 +493,20 @@ using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Planning;
 
 // adapter/Metadata projection内部。spanはcpu.Commandsから得た同generationのentry。
-DrawingCommandPayload2D<FillRectCommand2D> payload =
-    cpu.Payload<FillRectCommand2D>(span);
+FillRectPayload2D payload = cpu.FillRect(span);
+var rect = payload.Rect;
+var paint = payload.Paint;
+var state = payload.State;
+DrawImagePayload2D imagePayload = cpu.DrawImage(imageSpan); // 同generationのDrawImage entry。
+var sourceRect = imagePayload.SourceRect;
+var destinationRect = imagePayload.DestinationRect;
 // geometry等の数値arenaは別途Read<T>。payload自体をRead<T>しない。
 
 // Paint processor内部。CPU Readを許すのはmetadata portだけ。
 DrawingCommandMetadata2D<FillRectCommand2D> data = lifecycle.Read(metadata);
-// この例のpaint schemaは最初のresource roleをimage入力と定義する。
-// 数値indexはopaque bundleの列挙位置でなく、adapterが発行したledger index。
-int imageIndex = data.Command.ResourceIndices[0];
+// 名前付きpaint viewからrole付き参照を取得。添字とpacked配置を作者が復元しない。
+// spanを別invocationから捕捉せず、metadataが保持する検証済CommandSpanを使う。
+DrawingImageReference2D imageIndex = data.CpuViews.FillRect(data.CommandSpan).Paint.SourceImage;
 PlanImage paintImage = DrawingResourceLookup2D.Image(
     lifecycle, services.Graphics, resources, metadata, imageIndex);
 // 作者の共通raster宣言でpass.Sample(paintImage)へ接続し、GPU read useを宣言する。
@@ -501,6 +524,7 @@ choices.Set<FillRectCommand2D>(0, preciseFill);
 var overrides = choices.Freeze();
 var frame = session.CreateFrame();
 var contexts = new GraphicsContextFactory(frame); // frameごとに新しく束縛する。
+DrawingResourceDirectoryValidator2D.Register(contexts, drawingLimits.Resources);
 DrawingInputBuffers2D inputs = DrawingInputs2D.FromSnapshot(frame, immutableScene, overrides);
 PlanImage output = renderer.Declare(frame, inputs, contexts);
 frame.AsRenderGraph().Export(output);
@@ -599,9 +623,8 @@ using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.ImageEffects;
 using Lumyte.Graphics.Planning;
 public sealed record TintEffect(Vector4 Scale,
-    RasterKernel<TintArguments> Kernel, SamplerHandle Sampler) : ImageEffectDefinition
+    RasterKernel<TintArguments> Kernel, SamplerHandle Sampler) : UnaryImageEffectDefinition
 {
-    public override int InputCount => 1;
     public override EffectAnalysis Analyze(EffectInputs inputs, ImageRegion requested)
         => EffectAnalysis.Preserve(inputs.Single, requested);
 
@@ -698,7 +721,7 @@ table確定とtyped uploadのUnmap後、固定owner上でnative root・PSO・bin
 - **低水準との排他**: CompileAsync等を使う明示的な低水準経路は保持できるが、同じframeの実行権を共有する。手動Compile後に統合ExecuteAsyncを呼んだり、統合実行中に手動Compileへ入り直したりできない。compiled/preparedの再利用で再送信する迂回も認めない。
 - **正常完了**: Taskの成功は単なる送信受理ではなく、実GPU完了と統合経路の内部owner/frame退役までを含む。使用中のleaseが残る場合は保持規則を優先し、安全に退役できる前に次frameの枠を解放しない。
 - **失敗と取消し**: 再実行ではなくDrain・Retire・信頼されたdevice世代退役の回収へ進む。受理不明・送信済未完了・進行中mapのownerをsessionに残す。cleanup失敗で主例外を隠さず、同台帳から回収を再試行する。回収の再試行はframeの実行回数に含めず、compile/submitをやり直さない。
-- **戻り値と出力**: 統合メソッドはValueTaskで完了を返す。Plan.Exportの宣言だけを独立した使用leaseの取得と扱わない。準備済export leaseの取得や手動の送信接続が必要な利用は、保持・回収を明示する低水準経路を選び、同frameで両経路を混在させない。
+- **戻り値と出力**: 統合メソッドはValueTaskで完了を返す。Plan.Exportの宣言だけを独立した使用leaseの取得と扱わない。独立画像が必要なら実行前のReserveImageExportで保持を予約し、成功後のAcquireUseを使う。手動送信接続には高度な低水準経路を選び、同frameで両実行経路を混在させない。
 
 ~~~csharp
 // 各描画要求で新しいframeを取得する。sessionとrendererはloop外で構築済み。
@@ -740,18 +763,31 @@ record-only経路はCompile/Executeと同じ一回限りの権利を消費し、
 - **RecordForSubmissionAsync**: Sealによる全体Compileを経て、当該segmentのPrepare・Record・Finishを行い、finished buffer列と解放可能なownership ticketを持つPreparedSubmissionSegmentを返す。Submit・Present・CPUのGPU完了待機を行わない。失敗・取消しでも再実行できず、部分ownerはsession台帳に残す。
 - **計画の順序**: batch.SealAsyncは最初のawaitより前に全structured frameを同じatomic one-shot権利で予約し、全manifestと初期状態を検証して全体compileと境界解決を完了する。以後のRecordForSubmissionAsyncはその予約の唯一の継続であり、二回目のclaimではない。単独CompileAsyncやExecuteAsyncとの競合はSeal段階で拒否する。RecordForSubmissionAsyncが先に呼ばれた場合も同じSeal/claimを行い、予約済batchでは高々一回のrecord継続だけを認める。準備開始後にmanifestやversionを追加しない。
 - **送信試行前の移行**: batch.Submitは正確な順序付きcommand列、expected segment coverage、device/queue/epochを検証し、全参加ticketを原子的にsubmit-attempted/quarantineへ移してから実Queue.Submitを呼ぶ。例外で受理が不明でも全ownerを保持する。戻り後のAttachだけを安全境界にしない。
-- **receipt**: 一回の実Queue.Submit成功で得たIGraphicsSubmissionはbatchだけが所有する。内部attachは全対象ticketへ一度だけ行い、subset・別buffer・二重attach・同ticketの再送信を拒否する。segmentはreceiptの借用参照だけを持ち、IGraphicsSubmissionを個別Disposeしない。submit前に全attach予約を済ませ、受理後の接続失敗でもbatchからownerを失わない。
+- **receipt**: 一回の実Queue.Submit成功で得たIGraphicsSubmissionはbatchだけが所有する。batchはQueue受理で得た実receiptを内部attachより先に自身の台帳へ保存してKnownSubmittedへ移す。attachが例外になってもreceiptと正確なcoverageを失わない。内部attachは全対象ticketへ一度だけ行い、subset・別buffer・二重attach・同ticketの再送信を拒否する。segmentはreceiptの借用参照だけを持ち、IGraphicsSubmissionを個別Disposeしない。submit前に全attach予約を済ませ、受理後の接続失敗でもbatchからownerを失わない。
 - **退役**: 実submissionと全commandの完了後（表示imageの使用leaseはhostがsurface releaseも確認した後）、全segmentとbridgeのcommandを先に退役し、共有submission handleを一回解放してからprepared/table/view/allocation/import/frameの順で返す。exportが残れば必要ownerを保持する。未送信ticketはAbortAsyncで安全に返せるが、送信試行後は実完了または信頼されたdevice世代退役証明まで返さない。cleanup失敗は同台帳で再試行する。
 - **単独経路**: offscreenのframe.ExecuteAsyncも同じsegment/ticket/receipt内部機構を使い、必要epochごとのSubmit・Waitと最後の退役まで行う。複数epochでもframeのclaimは一回であり、公開RecordForSubmissionAsyncを同frameへ繰り返し呼ばない。surface acquireやPresentは所有しない。同frameでExecuteと共同送信を混在させない。
-- **複数epochの範囲**: 本節の共同batchとRecordForSubmissionAsyncは単一GPU epochだけを受け入れ、GPU→Download→CPU→Upload→GPUを含むframeは送信・記録前に拒否する。複数epoch契約を一回Submitへ圧縮しない。その仕事は別のoffscreen frameの単独実行で各epochを完了し、明示export leaseを保持して、新しい単一区間の表示frameへimportする。各frameのclaimは高々一回である。準備という名前のメソッドに隠れたSubmitを入れない。独立exportが必要なoffscreen仕事には次の公開予約・独立使用権経路を使い、frame.ExecuteAsyncの完了だけでexport leaseを取得できたと扱わない。
+- **複数epochの範囲**: 本節の共同batchとRecordForSubmissionAsyncは単一GPU epochだけを受け入れ、GPU→Download→CPU→Upload→GPUを含むframeは送信・記録前に拒否する。複数epoch契約を一回Submitへ圧縮しない。その仕事は別のoffscreen frameの単独実行で各epochを完了し、明示export leaseを保持して、新しい単一区間の表示frameへimportする。各frameのclaimは高々一回である。準備という名前のメソッドに隠れたSubmitを入れない。独立exportが必要なoffscreen仕事には次の予約・独立使用権経路を使う。Executeの完了だけでは未予約出力の保持権を取得しない。
 
-独立exportはcompile済みの最終出力を予約し、全epochの成功と必要command退役後にだけ型付きviewと状態を公開する。
+利用者は、次frameに残す出力を実行前にframe.ReserveImageExportで予約し、明示実行の成功後に独立useを取得する。予約が出力rootをliveにし、最終epochの出力も未materializeのまま最大保持bytesを予約する。
+
+~~~csharp
+GraphicsImageExportReservation reservation = sourceFrame.ReserveImageExport(output);
+await sourceFrame.ExecuteAsync(ct); // 全epochと内部command/frame退役。一回claim。
+GraphicsImageExportUseLease use = reservation.AcquireUse();
+var displayBatch = session.CreateSubmissionBatch(maximumSegments: 1);
+InteropImageLease image = displayBatch.AcquireImage(use); // 成功時だけuse権を移管。
+await reservation.RetireAsync(); // useの独立pinは維持。最後のuse返却でallocation回収。
+~~~
+
+予約ownerはframe退役後も独立してallocation/view/registrationとretained予算を保持する。利用者は予約をRetireAsync（または安全に退役可能な固定owner上でDispose）し、未移管useも返す。batch移管済useはbatchが返す。予約破棄をGPU完了証明にせず、未完了・失敗・取消し・受理不明ではValue/AcquireUseを拒否する。sessionは未回収ownerと予算をdrainまたはtrusted proofによる回収まで保持し、強制freeしない。予約返却失敗も同台帳で成功済cleanupをskipして再試行する。所属・scope・失敗保持の共通保証は「lease・予算・非同期失敗の共通保証」に従う。
+
+高度な手動経路を選ぶ利用者は、compile済み出力を次の順で予約する。通常経路と同じ予約owner・成功公開条件を使い、frameの一回claimも共有する。
 
 - **予約の時点**: source frameで出力をExport rootにして全体Compileした後、Prepare前にCompiledGraphicsPlan.ReserveImageExportを呼ぶ。予約は論理出力・最終producer/epoch・最大extentと保持予算を固定する。後段epochのallocationがまだない時点でも予約でき、未知の出力やdead/foreign outputは拒否する。
 - **準備の時点**: CompiledGraphicsPlan.PrepareAsyncは一回だけ呼び、実行全体を代表するPreparedGraphicsExecutionと最初の実行区間の準備を返す。戻り値からAcquireImageExportで予約済の独立export ownerを取得する。最終epochの資源がまだmaterializeされていなくてもownerと予算予約を取得し、viewやValueは未公開とする。
 - **実行の時点**: session.CreateExecutionはpreparedを一回だけclaimする。GraphicsExecution.ExecuteAsyncが一回の実行claimで必要epochを進め、各GPU完了→Download/CPU→Upload→次epochの準備を内部で行う。PrepareAsyncやCreateExecutionをepochごとに再呼出ししない。Prepare/AcquireImageExportはSubmitを行わず、明示Executeだけが必要な各epochを送信する。
 - **公開と保持**: GraphicsImageExportLease.Valueは最終内容の全producer成功・GPU完了・必要command退役後だけ読める。View、Description、正規化identity/range、確定したOutgoingStateとContentVersionを一緒に返す。部分成功・取消し・受理不明では公開しない。AcquireUseはこの公開済内容に対する独立した使用leaseを発行し、export元ownerをpinする。元export leaseを返しても独立useの保持は失われない。
-- **受渡しと回収**: 表示batchのAcquireImageへ独立useとその同じValueを一回移管する。受渡し前の失敗ではアプリがuseを保持し、成功後はbatchだけが返す。表示のcommand退役までsource allocation/view/registrationをpinし、最後のexport/use解放後にsourceのprepared・compiled・frameを同じcommand-first台帳で回収する。複数の読者はそれぞれ独立useを取得し、writeとの競合は同じidentity/version台帳で検査する。
+- **受渡しと回収**: 表示batchはAcquireImage(use)で独立useとそのValueの既知metadataを一回移管する。受渡し前の失敗ではアプリがuseを保持し、成功後はbatchだけが返す。表示のcommand退役までsource allocation/view/registrationをpinし、最後のexport/use解放後にsourceのprepared・compiled・frameを同じcommand-first台帳で回収する。複数の読者はそれぞれ独立useを取得し、writeとの競合は同じidentity/version台帳で検査する。
 
 ~~~csharp
 using Lumyte.Graphics.Planning;
@@ -770,8 +806,7 @@ await execution.ExecuteAsync(ct); // 各epochのSubmit/Waitとcommand退役。�
 GraphicsImageExportUseLease use = exported.AcquireUse();
 GraphicsExportedImage value = use.Value; // prepared取得時には読めない。
 var displayBatch = session.CreateSubmissionBatch(maximumSegments: 1);
-InteropImageLease inputLease = displayBatch.AcquireImage(value.View, use,
-    value.Description, value.OutgoingState, value.ContentVersion);
+InteropImageLease inputLease = displayBatch.AcquireImage(use);
 // 成功したのでuseの返却責任はdisplayBatchへ移った。
 var displayFrame = session.CreateFrame();
 PlanImage input = displayFrame.AsRenderGraph().ImportImage(inputLease.InitialVersion);
@@ -835,6 +870,22 @@ async Task PrepareMixedAsync(GraphicsSubmissionBatch batch, IGraphicsSurfaceFram
 - **入力状態**: AcquireSurfaceImageはbackendから実際の取得image identityと初期state/accessを受け取り、独立した使用leaseを発行する。初回Undefinedか再利用Presentかをアプリが推測しない。hostは元のIGraphicsSurfaceFrameを保持し、使用lease返却だけでsurfaceを解放しない。一般importにもinitialized/content versionとincoming access scopeを必須とし、layoutだけのimportでraw producerのwrite依存を失わない。
 - **同targetの書込み**: CopyToとDeclareOntoは前versionを読み必要範囲をpreserveし、新versionを返す。2DのLoad/painter/backdrop規則を維持し、UIだけtargetをclearし直さない。raw overlayもuiOutputをpreserveするmanifestを持つ。
 - **private出力の構成**: 各systemが別offscreen出力を作り、export/importして最後に合成する構成も選べる。同じidentity/version/使用leaseを渡し、独立snapshotと偽らない。同batch内のinterop versionは未完了producerの依存を伝える宣言handleであり、GPU完了・退役後にValueを公開する独立export leaseとは区別する。旧version保存のcopy・非alias配置は共通台帳が一度だけ決定する。
+
+直接作者は、頂点bufferを更新したAの後継versionをBの入力へ渡す。batchは画像と同じledgerでphysical identity、subrange、element type、stride、version、writerとcoverageを検証し、read-only segmentからのOutputやforeign/stale handleをRecord前に拒否する。
+
+~~~csharp
+InteropBufferLease<Vertex> vertices = batch.AcquireBuffer(vertexBuffer, vertexUse,
+    vertexRange, incoming, contentVersion);
+// commandsA/Bは未記録・準備済み。closureとownersは全物理参照と独立使用権。
+var a = batch.AddDirect(new DirectSegmentSource { Commands = commandsA,
+    Uses = [new(vertices.InitialVersion, vertexRange, InteropAccess.WriteDiscard, copyEntry, copyExit)],
+    ResourceClosure = [vertices, ..closureA], UseOwners = ownersA, Record = recordA });
+InteropBufferVersion<Vertex> updated = batch.Output(a, vertices);
+var b = batch.AddDirect(new DirectSegmentSource { Commands = commandsB,
+    Uses = [new(updated, vertexRange, InteropAccess.Read, vertexEntry, vertexExit)],
+    ResourceClosure = [vertices, ..closureB], UseOwners = ownersB, Record = recordB });
+// recordAが更新し、recordBがその頂点を描く。Seal/Record/Submitは上記と同じ。
+~~~
 
 直接systemのRecordは、次のように実commandのencoderを操作する。これは共通IRに保存するcallbackではなく、Seal済の別segmentを記録する作者コードである。
 
@@ -1013,10 +1064,10 @@ while (!ExitRequested())
 | Wait取消し・resize | GPU仕事は残る。slotを保持し待機・回収を再試行。旧image解放前にReconfigureせず、size/format依存計画だけを無効化する。 |
 | shutdown | 入場停止→開始済Task観測/drain→既知GPU完了または世代退役→surface release→command-first回収→frame/import→renderer/routes/template→session→swapchain/surface/device→runtimeの順。 |
 
-表の未送信・既知submissionの回収は次のアプリ関数に対応する。呼出し前に開始済Workをpump継続下で完了まで観測し、その後の確定状態でsubmittedを選ぶ。submittedは実Submitからreceiptが戻った事実であり、Taskの成功・失敗から推測しない。受理不明ではこの関数へ入らず、後述の証明付き経路を使う。
+hostは開始済Workを観測した後、batch自身の状態に基づくDrainOrAbortAsyncで回収を進める。アプリはSubmitの外側の戻りやTask成功から受理を分類せず、重複した送信台帳を作らない。
 
 ~~~csharp
-async Task RetireKnownSlotAsync(AppSlot slot, bool submitted)
+async Task RetireSlotAsync(AppSlot slot)
 {
     if (slot.Work is { } started)
     {
@@ -1024,7 +1075,8 @@ async Task RetireKnownSlotAsync(AppSlot slot, bool submitted)
         catch (Exception error) { ReportGraphicsFailure(error); } // 主例外は台帳にも保存。
         slot.Work = null;
     }
-    if (submitted && slot.Batch is { } known) await known.WaitForCompletionAsync();
+    if (slot.Batch is { } active) await active.DrainOrAbortAsync();
+    // 受理不明ならここで拒否して保持。trusted proofによるRecover後に再試行。
     if (slot.Surface is { } image)
     {
         if (slot.SurfaceRegistered)
@@ -1038,8 +1090,7 @@ async Task RetireKnownSlotAsync(AppSlot slot, bool submitted)
     }
     if (slot.Batch is { } batch)
     {
-        if (submitted) await batch.RetireAsync();
-        else await batch.AbortAsync(); // 未登録surfaceの回収後も、未送信batchを返す。
+        await batch.RetireAsync(); // GPU側drain/abort済み、surface pin返却後だけ最終回収。
         slot.SurfaceRegistered = false; // pin返却済み。続くsurface.Dispose失敗の再試行は直接release側。
         slot.Batch = null; // ここまでの成功後だけ参照を外す。
     }
@@ -1051,9 +1102,9 @@ async Task RetireKnownSlotAsync(AppSlot slot, bool submitted)
     }
 }
 
-// 入場停止と全開始Workの完了観測後、既知の状態だけを渡す。
+// 入場停止後、batchが記録した状態で回収する。
 // 待機・回収Taskを同期blockせず、以下のpump継続で完了させる。
-Task cleanup = RetireKnownSlotAsync(slot, submitted: knownSubmitted);
+Task cleanup = RetireSlotAsync(slot);
 while (!cleanup.IsCompleted)
 {
     PollWindowEvents();
@@ -1066,10 +1117,19 @@ cleanup.GetAwaiter().GetResult(); // 失敗時はownerを保持し、再構成/�
 ~~~
 
 - **再構成との対応**: 上の回収成功後にだけgraphicsOwner.InvokeAsyncからswapchain.Reconfigure(nextConfiguration)を実行し、その配送Taskも同じpumpで完了させる。全slot上限を増やした構成では対象世代の全slot回収を先に行う。Lostなら既存swapchain/surfaceを解放して作り直し、zero-sizeでは新しい正のsizeが決まるまで再構成を始めない。
-- **受理不明との対応**: 全開始済Taskの観測後に、信頼された同device世代のGraphicsDeviceRetirementProofを得られた場合だけbatch.RecoverAsync(proof)を呼ぶ。RecoverはGPU側の隔離を回収するが、surface releaseの証明を捏造せずsurface pinを残す。その後WaitForSurfaceReleaseAsync→RetireAsync→surface.Disposeへ進む。native surfaceも失われreleaseを証明できない場合は当該native lifetimeを保証する退役確認が得られるまで保持し、通常のAbort・再Submit・Reconfigureで回避しない。
+- **受理不明との対応**: hostはbatch.RecoveryStateでAcceptanceUnknownを確認し、全開始済Taskの観測後に、信頼された同device世代のGraphicsDeviceRetirementProofを得られた場合だけbatch.RecoverAsync(proof)を呼ぶ。RecoverはGPU側の隔離を回収するが、surface releaseの証明を捏造せずsurface pinを残す。その後WaitForSurfaceReleaseAsync→RetireAsync→surface.Disposeへ進む。native surfaceも失われreleaseを証明できない場合は当該native lifetimeを保証する退役確認が得られるまで保持し、通常のAbort・再Submit・Reconfigureで回避しない。
 - **終了との対応**: 全slotの上記回収後にsession.DrainAsyncで残る部分frame/epochを回収し、独立export/useが返ったことを確認してtemplate、session.RetireAsync、swapchain/surface/device、runtime停止の順へ進む。停止中の配送も同じpumpで待ち、失敗したownerを外側finallyでDisposeしない。
 
 - **再試行可能性**: sessionはbatchと部分prepareを、hostはsurfaceとsemaphoreを常に到達可能な台帳へ保持する。表示中の使用leaseはhostがWaitForSurfaceReleaseAsyncでsurface releaseを確認するまでpinし、session.DrainAsyncがGPU完了側を回収してもこのpinを失わない。回収再試行で成功済解放を繰り返さず、主例外とcleanup失敗を別保存する。Runtime停止Task中も必要なHost lifecycle/cleanup pumpを継続する。simulationやイベント処理の例外も同じ停止・回収へ入り、外側finallyで強制Disposeしない。証明のない有限時間解放は保証しない。
+
+batchは送信試行前に全ticketを隔離し、次の状態で回収方法を選ぶ。surface pinの返却はGPU側状態と独立である。
+
+| batchの状態 | 遷移の根拠とDrainOrAbortAsync |
+| --- | --- |
+| NotAttempted | Queue未試行。開始taskをdrainしてAbortし、登録済surface pinはrelease確認まで残す。 |
+| AcceptanceUnknown | Queue呼出し前にこの状態へ移る。例外でreceiptなしなら保持して拒否。trusted device proofのRecoverだけがRecoveredへ進める。 |
+| KnownSubmitted | 実receiptをattach前に保存。attach失敗でも既知。receiptの実GPU完了まで待ちGpuCompleteへ進む。 |
+| GpuComplete / Recovered | command-firstのGPU側回収を再試行。成功済返却はskip。native surface releaseを捏造しない。 |
 
 #### 完了・cache公開・退役
 
@@ -1111,6 +1171,12 @@ cleanup.GetAwaiter().GetResult(); // 失敗時はownerを保持し、再構成/�
 +        public abstract PlanImage Lower(EffectLoweringContext context,
 +            ReadOnlySpan<PlanImage> inputs, EffectAnalysis analysis);
      }
++    // arityを型に固定。基底型を受ける単項Stage/AppendEffect overloadは置かない。
++    public abstract record UnaryImageEffectDefinition : ImageEffectDefinition
++    { public sealed override int InputCount => 1; }
++    public abstract record BinaryImageEffectDefinition : ImageEffectDefinition
++    { public sealed override int InputCount => 2; }
++    // GaussianBlurEffect/TintEffectはUnary、CompositeEffectはBinaryを継承する。
 -    public sealed class EffectPreparationContext : IRenderGraphLifetime
 -    {
 -        public IGraphicDevice Device { get; }
@@ -1126,8 +1192,9 @@ cleanup.GetAwaiter().GetResult(); // 失敗時はownerを保持し、再構成/�
 +    }
 +    public static class Effects
 +    {
-+        // 単項画像用。多入力/0入力も同じ基盤で入力数を検証する。
-+        public static IStage<IGraphicsStageContext, Device<ImageSchema>, Device<ImageSchema>> Stage(ImageEffectDefinition effect);
++        public static IStage<IGraphicsStageContext, Device<ImageSchema>, Device<ImageSchema>> Stage(UnaryImageEffectDefinition effect);
++        // 第1入力source、第2入力backdrop。Thenの単項overloadでは受けられない。
++        public static IStage<IGraphicsStageContext, Device<ImageSchema>, Device<ImageSchema>, Device<ImageSchema>> Stage(BinaryImageEffectDefinition effect);
 +    }
  }
  namespace Lumyte.Pipelines
@@ -1172,6 +1239,45 @@ cleanup.GetAwaiter().GetResult(); // 失敗時はownerを保持し、再構成/�
 +        ValueTask<ValueLease<O>> PrepareAsync(StagePreparationContext lifecycle, TContext services,
 +            ValueLease<A> a, ValueLease<B> b, ValueLease<C> c, CancellationToken cancellationToken);
 +    }
++    // 4入力もfactory/Create/processorを同じarityで保持する。
++    public interface IStage<in TContext, A, B, C, D, O> where TContext : class
++    { IStageFactory<TContext, A, B, C, D, O> Factory { get; } }
++    public interface IStageFactory<in TContext, A, B, C, D, O> where TContext : class
++    {
++        StageRequirements Describe(StageInputDescriptions inputs);
++        IStageProcessor<TContext, A, B, C, D, O> Create(StageBuildContext build);
++    }
++    public interface IStageProcessor<in TContext, A, B, C, D, O> : IDisposable where TContext : class
++    {
++        ValueTask<ValueLease<O>> PrepareAsync(StagePreparationContext lifecycle, TContext services,
++            ValueLease<A> a, ValueLease<B> b, ValueLease<C> c, ValueLease<D> d, CancellationToken cancellationToken);
++    }
++    // 5入力もfactory/Create/processorを同じarityで保持する。
++    public interface IStage<in TContext, A, B, C, D, E, O> where TContext : class
++    { IStageFactory<TContext, A, B, C, D, E, O> Factory { get; } }
++    public interface IStageFactory<in TContext, A, B, C, D, E, O> where TContext : class
++    {
++        StageRequirements Describe(StageInputDescriptions inputs);
++        IStageProcessor<TContext, A, B, C, D, E, O> Create(StageBuildContext build);
++    }
++    public interface IStageProcessor<in TContext, A, B, C, D, E, O> : IDisposable where TContext : class
++    {
++        ValueTask<ValueLease<O>> PrepareAsync(StagePreparationContext lifecycle, TContext services,
++            ValueLease<A> a, ValueLease<B> b, ValueLease<C> c, ValueLease<D> d, ValueLease<E> e, CancellationToken cancellationToken);
++    }
++    // 6入力もfactory/Create/processorを同じarityで保持する。
++    public interface IStage<in TContext, A, B, C, D, E, F, O> where TContext : class
++    { IStageFactory<TContext, A, B, C, D, E, F, O> Factory { get; } }
++    public interface IStageFactory<in TContext, A, B, C, D, E, F, O> where TContext : class
++    {
++        StageRequirements Describe(StageInputDescriptions inputs);
++        IStageProcessor<TContext, A, B, C, D, E, F, O> Create(StageBuildContext build);
++    }
++    public interface IStageProcessor<in TContext, A, B, C, D, E, F, O> : IDisposable where TContext : class
++    {
++        ValueTask<ValueLease<O>> PrepareAsync(StagePreparationContext lifecycle, TContext services,
++            ValueLease<A> a, ValueLease<B> b, ValueLease<C> c, ValueLease<D> d, ValueLease<E> e, ValueLease<F> f, CancellationToken cancellationToken);
++    }
 +    public sealed class StageBuildContext; // build寿命だけ。不変captureと予算を検証する。
 +    public sealed class StagePreparationContext
 +    {
@@ -1199,11 +1305,17 @@ cleanup.GetAwaiter().GetResult(); // 失敗時はownerを保持し、再構成/�
 +        void ValidateDeclarationRead<T>(T value);
 +        void ValidatePublication<T>(T value);
 +        void Own(IDisposable owner);
++        // Coreはtokenの内部をreflection探索しない。正確なauthority/bindingでvalidatorを呼ぶ。
++        // 未登録種別・default/foreign/stale tokenは最初のprocessorより前に拒否。
++        void ValidateDirectory(IPipelineResourceDirectory directory);
 +    }
++    public interface IPipelineResourceDirectory; // CPU可読値ではない不透明token。
 +    public interface ICpuPipelineValue;
 +    public interface IPipelineBundle
 +    {
 +        // default値を含む全ての子を一回ずつ列挙。深さ16・総数64を上限とする。
++        // authority発行directory tokenだけは登録済validatorで全entryを検証する。
++        // token自体は1子。内部entryは専用有限予算へ課金し、未走査を許可しない。
 +        void VisitChildren(IPipelineBundleVisitor visitor);
 +    }
 +    public interface IPipelineBundleVisitor { void Child<T>(T value); }
@@ -1241,6 +1353,17 @@ cleanup.GetAwaiter().GetResult(); // 失敗時はownerを保持し、再構成/�
 +        // captured factoryと正確なtyped edgeを渡す。多入力も同じcontext。
 +        void Stage<A, O>(IStageFactory<TContext, A, O> factory,
 +            PipelineEdge<A> input, PipelineEdge<O> output);
++        void Stage<A, B, O>(IStageFactory<TContext, A, B, O> factory,
++            PipelineEdge<A> a, PipelineEdge<B> b, PipelineEdge<O> output);
++        void Stage<A, B, C, O>(IStageFactory<TContext, A, B, C, O> factory,
++            PipelineEdge<A> a, PipelineEdge<B> b, PipelineEdge<C> c, PipelineEdge<O> output);
++        void Stage<A, B, C, D, O>(IStageFactory<TContext, A, B, C, D, O> factory,
++            PipelineEdge<A> a, PipelineEdge<B> b, PipelineEdge<C> c, PipelineEdge<D> d, PipelineEdge<O> output);
++        void Stage<A, B, C, D, E, O>(IStageFactory<TContext, A, B, C, D, E, O> factory,
++            PipelineEdge<A> a, PipelineEdge<B> b, PipelineEdge<C> c, PipelineEdge<D> d, PipelineEdge<E> e, PipelineEdge<O> output);
++        void Stage<A, B, C, D, E, F, O>(IStageFactory<TContext, A, B, C, D, E, F, O> factory,
++            PipelineEdge<A> a, PipelineEdge<B> b, PipelineEdge<C> c, PipelineEdge<D> d, PipelineEdge<E> e, PipelineEdge<F> f, PipelineEdge<O> output);
+
 +    }
 +    public interface IPipelineDefinition<in TContext, A, O> where TContext : class
 +    {
@@ -1250,12 +1373,18 @@ cleanup.GetAwaiter().GetResult(); // 失敗時はownerを保持し、再構成/�
 +    public sealed class PipelineGraph<TContext, TInput> where TContext : class
 +    {
 +        public Port<TContext, TInput> Input { get; }
-+        // 三入力もedgeとfactoryを型付きで保持し、framework tupleへの型消去はしない。
++        // 二入力/三入力ともedgeとfactoryを型付きで保持し、framework tupleへの型消去はしない。
 +        public Port<TContext, O> Stage<A, O>(IStage<TContext, A, O> stage, Port<TContext, A> input);
 +        public Port<TContext, O> Stage<A, B, C, O>(IStage<TContext, A, B, C, O> stage,
 +            Port<TContext, A> a, Port<TContext, B> b, Port<TContext, C> c);
 +        public Port<TContext, O> Stage<A, B, O>(IStage<TContext, A, B, O> stage,
 +            Port<TContext, A> a, Port<TContext, B> b);
++        public Port<TContext, O> Stage<A, B, C, D, O>(IStage<TContext, A, B, C, D, O> stage,
++            Port<TContext, A> a, Port<TContext, B> b, Port<TContext, C> c, Port<TContext, D> d);
++        public Port<TContext, O> Stage<A, B, C, D, E, O>(IStage<TContext, A, B, C, D, E, O> stage,
++            Port<TContext, A> a, Port<TContext, B> b, Port<TContext, C> c, Port<TContext, D> d, Port<TContext, E> e);
++        public Port<TContext, O> Stage<A, B, C, D, E, F, O>(IStage<TContext, A, B, C, D, E, F, O> stage,
++            Port<TContext, A> a, Port<TContext, B> b, Port<TContext, C> c, Port<TContext, D> d, Port<TContext, E> e, Port<TContext, F> f);
 +        public Port<TContext, O> Invoke<A, O>(IPipelineDefinition<TContext, A, O> definition,
 +            Port<TContext, A> input);
 +        public IPipelineDefinition<TContext, TInput, O> Complete<O>(Port<TContext, O> output);
@@ -1319,11 +1448,23 @@ cleanup.GetAwaiter().GetResult(); // 失敗時はownerを保持し、再構成/�
 +        // opaque wrapper/metadataを検査するだけでDeviceの画素取得を許さない。
 +        public T ReadBundle<T>(StagePreparationContext lifecycle, ValueLease<T> input)
 +            where T : IPipelineBundle;
++        // TElementは関連型からでなく、明示binding引数からC#が推論する。
++        // frame/producer/authority/layout/element type/strideを照合。CPU bytesは公開しない。
++        public PlanBuffer<TElement> ReadBuffer<TSchema, TElement>(
++            ValueLease<Device<TSchema>> input, BufferSchemaBinding<TSchema, TElement> binding)
++            where TSchema : ISchema where TElement : unmanaged;
++        // 低水準の非typed宣言入口。主作者例ではReadBufferを使う。
 +        public PlanResource Read<TSchema>(ValueLease<Device<TSchema>> input)
 +            where TSchema : ISchema;
 +        public ValueLease<Device<TSchema>> Publish<TSchema, T>(
 +            PlanBuffer<T> resource, SchemaExtent extent)
 +            where TSchema : ISchema where T : unmanaged;
++    }
++    public sealed class BufferSchemaBinding<TSchema, TElement>
++        where TSchema : ISchema where TElement : unmanaged
++    {
++        // schema identity/version、buffer layout、element typeとstrideを固定して検証。
++        public BufferSchemaBinding(string schemaIdentity, uint schemaVersion, uint elementStride);
 +    }
 +    public readonly record struct PlanRange(ulong Offset, ulong Count);
 +    public abstract class PlanResource { public PlanRange Range { get; } }
@@ -1460,6 +1601,8 @@ cleanup.GetAwaiter().GetResult(); // 失敗時はownerを保持し、再構成/�
 +    {
 +        // 上位のRenderGraph/効果型へ逆依存しない共通builder。
 +        public GraphicsPlanBuilder Plan { get; }
++        // Execute前だけ。同frame最終出力をroot化し、最大extent/retained予算を予約。
++        public GraphicsImageExportReservation ReserveImageExport(PlanImage output);
 +        // 通常経路。呼出し時に一回だけframeを消費し、compile/prepare/execute/正常退役を統合。
 +        // 失敗/取消し後の再実行も拒否。受理不明のownerはsessionの回収台帳に残す。
 +        public ValueTask ExecuteAsync(CancellationToken cancellationToken = default);
@@ -1482,7 +1625,14 @@ cleanup.GetAwaiter().GetResult(); // 失敗時はownerを保持し、再構成/�
 +        public ValueTask RetireAsync();
 +    }
 +    // compiledが発行。default/foreign/stale・Prepare後の予約追加を拒否。
-+    public sealed class GraphicsImageExportReservation;
++    public sealed class GraphicsImageExportReservation : IDisposable
++    {
++        // 全producer成功・GPU完了・command退役後だけ。通常/高度経路の共通公開条件。
++        public GraphicsExportedImage Value { get; }
++        public GraphicsImageExportUseLease AcquireUse();
++        public ValueTask RetireAsync(); // 独立useは維持、失敗時は台帳に保持して再試行。
++        public void Dispose(); // 固定owner上だけ。未完了/隔離中の強制解放は拒否。
++    }
 +    public sealed class PreparedGraphicsExecution : IDisposable
 +    {
 +        // 初期Prepare後、CreateExecution前に一予約一回だけ独立ownerを取得。
@@ -1549,7 +1699,8 @@ cleanup.GetAwaiter().GetResult(); // 失敗時はownerを保持し、再構成/�
 +        public PlanImage ImportImage(InteropImageVersion input);
 +        // copy可能format/extentを検証。同targetへのpreserve依存付き新version。
 +        public PlanImage CopyTo(PlanImage source, InteropImageVersion target);
-+        public PlanImage AppendEffect(ImageEffectDefinition effect, PlanImage input);
++        public PlanImage AppendEffect(UnaryImageEffectDefinition effect, PlanImage input);
++        public PlanImage AppendEffect(BinaryImageEffectDefinition effect, PlanImage source, PlanImage backdrop);
 +        public PlanValue<O> Invoke<A, O>(IGraphicsPlanSource<IGraphicsStageContext, A, O> source, PlanValue<A> input);
 +        public PlanValue<Device<ImageSchema>> ImageValue(PlanImage image);
 +        public PlanImage Image(PlanValue<Device<ImageSchema>> value);
@@ -1641,7 +1792,14 @@ cleanup.GetAwaiter().GetResult(); // 失敗時はownerを保持し、再構成/�
 +    {
 +        public DrawingInputGeneration2D Generation { get; }
 +        public IReadOnlyList<DrawingCommandSpan2D> Commands { get; }
-+        // command payloadの唯一の公開projection。unmanaged Readの対象ではない。
++        public FillRectPayload2D FillRect(DrawingCommandSpan2D span);
++        public DrawImagePayload2D DrawImage(DrawingCommandSpan2D span);
++        // 組込みと拡張で共通。generation/type/schema/range/単位/overflow/予算を検証。
++        // object-backed/packed双方でzero-range規則も検査し、decode/保持確保前に予約。
++        public TPayload Payload<TCommand, TPayload>(DrawingCommandSpan2D span,
++            DrawingPayloadToken2D<TCommand, TPayload> token)
++            where TCommand : DrawingCommand2D where TPayload : ICpuPipelineValue;
++        // 低水準診断projection。主作者APIは上のnamed view/token。unmanaged Readの対象ではない。
 +        // generation/ordinalとtape entry全体、TCommand、schema/version/rangeを照合。
 +        // object-backed viewまたは予約済みpacked decodeで同じCPU payloadを返す。
 +        public DrawingCommandPayload2D<TCommand> Payload<TCommand>(DrawingCommandSpan2D span)
@@ -1653,9 +1811,52 @@ cleanup.GetAwaiter().GetResult(); // 失敗時はownerを保持し、再構成/�
 +        public DrawingArenaView2D Placements { get; }
 +        // snapshot identity/revisionとimmutable generationを保持。CPU内容だけ。
 +    }
++    public readonly record struct DrawingImageReference2D(int Index, DrawingInputGeneration2D Generation) : ICpuPipelineValue;
++    public readonly record struct DrawingSamplerReference2D(int Index, DrawingInputGeneration2D Generation) : ICpuPipelineValue;
++    public sealed record DrawingPaintView2D(DrawingArenaRange2D Nodes,
++        DrawingImageReference2D SourceImage) : ICpuPipelineValue;
++    public sealed record FillRectPayload2D(Rect2D Rect, DrawingPaintView2D Paint,
++        DrawingStateMetadata2D State) : ICpuPipelineValue;
++    public sealed record DrawImagePayload2D(DrawingImageReference2D SourceImage,
++        DrawingSamplerReference2D Sampler, Rect2D SourceRect, Rect2D DestinationRect,
++        DrawingStateMetadata2D State) : ICpuPipelineValue;
++    public sealed class DrawingPayloadToken2D<TCommand, TPayload>
++        where TCommand : DrawingCommand2D where TPayload : ICpuPipelineValue; // registry発行のみ。
++    public interface IDrawingPayloadCodec2D<TCommand, TPayload>
++        where TCommand : DrawingCommand2D where TPayload : ICpuPipelineValue
++    {
++        // 正規化済CPU field readerだけ。raw TCommand/native参照を渡さない。
++        TPayload Decode(DrawingPayloadFieldReader2D fields);
++    }
++    public sealed class DrawingPayloadFieldReader2D
++    {
++        // 登録schemaの名前付きtyped field。object-backed/packed双方で同じ検証。
++        public T Read<T>(DrawingPayloadField2D<T> field); // schemaが数値/純CPU metadataだけを許可。
++    }
++    public sealed class DrawingPayloadField2D<T>; // schema builderが型と単位を固定して発行。
++    public sealed class DrawingPayloadSchema2D
++    {
++        public DrawingPayloadSchema2D(string identity, uint version, ulong maximumDecodedBytes);
++        // Freeze前に名前/型/単位を固定。native-bearing型、重複名、未知単位は拒否。
++        public DrawingPayloadField2D<T> Field<T>(string name, DrawingPayloadUnit2D unit);
++        public void Freeze();
++    }
++    public enum DrawingPayloadUnit2D { Scalar, Bytes, Elements, ResourceIndex }
++    public sealed class DrawingPayloadCodecs2D
++    {
++        public DrawingPayloadCodecs2D(); // 組込みcodecを含む。拡張を追加してFreeze。
++        // Freeze前のみ。未知/重複型、native-bearing payload、無限予算を拒否。
++        public DrawingPayloadToken2D<TCommand, TPayload> Register<TCommand, TPayload>(
++            DrawingPayloadSchema2D schema, IDrawingPayloadCodec2D<TCommand, TPayload> codec)
++            where TCommand : DrawingCommand2D where TPayload : ICpuPipelineValue;
++        public void Freeze();
++    }
 +    public sealed class DrawingResourceInputs2D : IPipelineBundle
 +    {
-+        // import ledgerが発行。全image/texture/sampler宣言とproducerを列挙する。
++        // authorityが全entryを先に走査・予算予約して発行したdirectory tokenを列挙。
++        // token認識時は登録済authorized validatorを必須とし、未検証listを隠さない。
++        public DrawingResourceDirectoryToken2D Directory { get; }
++        // import ledgerが発行。全image/texture/sampler宣言とproducerを検証する。
 +        // samplerの独立使用権も同frame/世代・binding identityへ束縛する。
 +        public void VisitChildren(IPipelineBundleVisitor visitor);
 +    }
@@ -1671,6 +1872,9 @@ cleanup.GetAwaiter().GetResult(); // 失敗時はownerを保持し、再構成/�
 +    {
 +        // 追加adapter。全buffer/資源親leaseをframeへ登録してから公開する。
 +        // コピー/arena拡張前の予算予約が必要。geometryやrouteは評価しない。
++        // 拡張codecはFreeze済registryを指定。全viewで同じ検証を使う。
++        public static DrawingInputBuffers2D FromSnapshot(GraphicsFrameScope frame,
++            DrawingSceneSnapshot2D scene, DrawingPayloadCodecs2D codecs, DrawingResourceLimits2D resources);
 +        public static DrawingInputBuffers2D FromSnapshot<TContext>(GraphicsFrameScope frame,
 +            DrawingSceneSnapshot2D scene, DrawingPipelineOverrides2D<TContext> overrides)
 +            where TContext : class;
@@ -1695,8 +1899,21 @@ cleanup.GetAwaiter().GetResult(); // 失敗時はownerを保持し、再構成/�
 +        // schemaが各slotをimageまたはsampler roleへ固定。paint/state側indexも同じ表。
 +        public IReadOnlyList<int> ResourceIndices { get; }
 +    }
++    public sealed class DrawingResourceDirectoryToken2D : IPipelineResourceDirectory;
++    // Drawing接続assemblyが同frameのGraphics authorityへ登録する公開境界。
++    public sealed class DrawingResourceDirectoryValidator2D
++    {
++        // GraphicsContextFactoryは登録済validatorを保持。binding authorityが全entryを走査する。
++        // 型名だけによる登録や任意アプリ発行tokenは認めない。
++        public static void Register(GraphicsContextFactory contexts, DrawingResourceLimits2D limits);
++        // 複合context作者にも同じ同frame authority登録を提供。サービス探索は行わない。
++        public static void Register(IStageLifecycleAuthority authority, DrawingResourceLimits2D limits);
++    }
++    public sealed record DrawingResourceLimits2D(int MaxResourceEntries, int MaxImages,
++        int MaxReferencedBindings, ulong MaxRetainedBytes, int MaxEntriesPerInvocation,
++        int MaxLookupOperations); // 全項目有限。0はその種類を禁止する。
 +    public sealed record DrawingExpansionLimits2D(int MaximumCommands, int MaximumRanges,
-+        int MaximumInvocations, int MaximumNodes, ulong MaximumArenaBytes);
++        int MaximumInvocations, int MaximumNodes, ulong MaximumArenaBytes, DrawingResourceLimits2D Resources);
 +    // 固定DAGとは別の明示的なbounded expansion宣言。routes/limitsを不変capture。
 +    public sealed class DrawingPipelineDefinition2D<TContext> where TContext : class;
 +    public static class DrawingPipelines
@@ -1735,7 +1952,7 @@ cleanup.GetAwaiter().GetResult(); // 失敗時はownerを保持し、再構成/�
 +    // 親generationの使用権はCPU値に格納せず、producer依存とframe台帳で保持する。
 +    public sealed record DrawingCommandMetadata2D<TCommand>(
 +        DrawingCommandPayload2D<TCommand> Command, DrawingCpuInputs2D CpuViews,
-+        DrawRequest2D Drawing) : ICpuPipelineValue where TCommand : DrawingCommand2D;
++        DrawRequest2D Drawing, DrawingCommandSpan2D CommandSpan) : ICpuPipelineValue where TCommand : DrawingCommand2D;
 +    // Image/Versionは双方あり、または双方なし。存在する全Device子を列挙する。
 +    public readonly record struct DrawingBackdrop2D(Device<ImageSchema>? Image,
 +        BackdropVersion? Version) : IPipelineBundle
@@ -1764,7 +1981,7 @@ cleanup.GetAwaiter().GetResult(); // 失敗時はownerを保持し、再構成/�
 +    // Drawing接続assemblyに置く。Planning/CoreからDrawing型を参照しない。
 +    public static class DrawingResourceLookup2D
 +    {
-+        // 整数indexはpayload.ResourceIndicesの値。ImageSchemaの宣言だけを返す。
++        // named payloadのrole付き参照。ImageSchemaの宣言だけを返す。
 +        // 同invocationの正確なbinding authorityで両leaseを検証し、CPU Readは使わない。
 +        // index/role/期待schema/input generation/opaque binding identityを照合。
 +        // device/frame/version/producerを再検証し、依存を返却宣言へ継承する。
@@ -1772,12 +1989,12 @@ cleanup.GetAwaiter().GetResult(); // 失敗時はownerを保持し、再構成/�
 +        // scope終了後と再入guard違反を拒否。確保は事前予約内、native準備/送信なし。
 +        public static PlanImage Image<TCommand>(StagePreparationContext lifecycle,
 +            GraphicsStageCapabilities graphics, ValueLease<DrawingResourceInputs2D> resources,
-+            ValueLease<DrawingCommandMetadata2D<TCommand>> metadata, int resourceIndex)
++            ValueLease<DrawingCommandMetadata2D<TCommand>> metadata, DrawingImageReference2D resourceIndex)
 +            where TCommand : DrawingCommand2D;
 +        // 同じ検証と依存継承。sampler roleだけを許可し、native samplerは公開しない。
 +        public static PlanSampler Sampler<TCommand>(StagePreparationContext lifecycle,
 +            GraphicsStageCapabilities graphics, ValueLease<DrawingResourceInputs2D> resources,
-+            ValueLease<DrawingCommandMetadata2D<TCommand>> metadata, int resourceIndex)
++            ValueLease<DrawingCommandMetadata2D<TCommand>> metadata, DrawingSamplerReference2D resourceIndex)
 +            where TCommand : DrawingCommand2D;
 +    }
 +    public enum Composition2D { SourceOver, ReplaceWithBackdrop }
@@ -1892,6 +2109,13 @@ cleanup.GetAwaiter().GetResult(); // 失敗時はownerを保持し、再構成/�
 +        public IGraphicsTextureView View { get; }
 +        public new InteropImageVersion InitialVersion { get; }
 +    }
++    public sealed class InteropBufferLease<T> : InteropResourceLease where T : unmanaged
++    {
++        public new InteropBufferVersion<T> InitialVersion { get; }
++        public uint ElementStride { get; }
++    }
++    public sealed class InteropBufferVersion<T> : InteropResourceVersion where T : unmanaged
++    { public new InteropBufferLease<T> Resource { get; } }
 +    // 未完了producer依存を含む宣言handle。CPU内容やallocation ownerではない。
 +    public abstract class InteropResourceVersion
 +    {
@@ -1932,6 +2156,9 @@ cleanup.GetAwaiter().GetResult(); // 失敗時はownerを保持し、再構成/�
 +        public IReadOnlyList<SubmissionOwnershipTicket> ExpectedCoverage { get; }
 +        public IReadOnlyList<IGraphicsCommandBuffer> ActualCommands { get; }
 +    }
++    public enum GraphicsBatchSubmissionState { NotAttempted, AcceptanceUnknown, KnownSubmitted, GpuComplete, Recovered }
++    public sealed record GraphicsBatchRecoverySnapshot(
++        GraphicsBatchSubmissionState Submission, bool SurfacePinsOutstanding, bool CleanupPending);
 +    public sealed class GraphicsSubmissionBatch
 +    {
 +        // 固定owner上で実初期state/access/identityをbackendから取得。
@@ -1946,11 +2173,18 @@ cleanup.GetAwaiter().GetResult(); // 失敗時はownerを保持し、再構成/�
 +        public InteropImageLease AcquireImage(IGraphicsTextureView view,
 +            IDisposable independentUseLease, ImageDescription description,
 +            InteropState incoming, ulong contentVersion);
-+        public InteropResourceLease AcquireBuffer<T>(IGraphicsBuffer<T> buffer,
++        // use.Valueのview/description/state/version/identity/rangeをそのまま継承。
++        // 検証成功時だけ使用権を移管。失敗時はcallerがuseを保持。
++        public InteropImageLease AcquireImage(GraphicsImageExportUseLease use);
++        public InteropBufferLease<T> AcquireBuffer<T>(IGraphicsBuffer<T> buffer,
 +            IDisposable independentUseLease, InteropSubresources range,
 +            InteropState incoming, ulong contentVersion) where T : unmanaged;
 +        public DirectSegmentHandle AddDirect(DirectSegmentSource source);
 +        public InteropImageVersion Output(DirectSegmentHandle segment, InteropImageLease image);
++        // 同batch/世代・physical identity/subrange/element type/stride/version、writerとcoverageを照合。
++        // read-only segment、foreign/stale output、未宣言/未初期化範囲はRecord前に拒否。
++        public InteropBufferVersion<T> Output<T>(DirectSegmentHandle segment,
++            InteropBufferLease<T> buffer) where T : unmanaged;
 +        // 宣言済frameのoutputを同batchの未完了producerとして公開。
 +        public InteropImageVersion AddFrame(GraphicsFrameScope frame, PlanImage output);
 +        // 同一取得imageの最終versionだけ。Present状態へのbarrier/rootを追加。
@@ -1974,6 +2208,12 @@ cleanup.GetAwaiter().GetResult(); // 失敗時はownerを保持し、再構成/�
 +        // 取消し時はpinを維持。未送信acquireのreleaseにも同じ境界を使う。
 +        public ValueTask WaitForSurfaceReleaseAsync(IGraphicsSurfaceFrame surface,
 +            CancellationToken cancellationToken = default);
++        // 診断用snapshot。判定と回収の正本はbatch内台帳。
++        public GraphicsBatchRecoverySnapshot RecoveryState { get; }
++        // 全開始taskをdrain。未試行ならAbort、既知receiptなら実完了を待つ。
++        // unknownは証明なしで拒否。surface pin/native releaseは別操作で残す。
++        // 成功済cleanupをskipし、失敗時も同じowner集合から再試行できる。
++        public ValueTask DrainOrAbortAsync(CancellationToken cancellationToken = default);
 +        // 未送信仕事だけ。開始済prepareを全drainしてcommand-first回収。
 +        public ValueTask AbortAsync();
 +        // GPU完了と必要surface pin返却後、またはAbortの回収再試行。
@@ -2058,6 +2298,10 @@ cleanup.GetAwaiter().GetResult(); // 失敗時はownerを保持し、再構成/�
 - **共同送信の受入条件**: raw scene→Graph postprocess→2D UI→raw overlayで同じ取得targetの内容を継承し、正確な全command列を一回のQueueSubmitDescで送る。別名/subresourceのRAW/WAR/WAW、incoming access、initialized/version、境界barrierと旧version保持を検証し、shared owner・予約・allocatorを二重化しない。
 - **ticketの受入条件**: 実Submit前の全参加者隔離、受理不明、attach途中失敗、wrong/subset command、coverage不足、二重attach/Submit、同frameのCompile/Execute/record競合を検証する。複数bufferのreceiptを一つだけ所有し、command-first退役とcleanup再試行でもsubmissionを二重Disposeしない。
 - **loopの受入条件**: 一slot満杯時もイベント/simulation/pumpが進み、仕事数が有限である。zero-size、取得全結果、resize、PresentLost、送信前後の失敗、取消し、shutdownで開始済Taskをdrainし、GPU完了とsurface releaseを別に確認する。PresentをCPU GPU待機より先に行い、影響しない世代を止めない。
+- **短い通常exportの受入条件**: 最終epochのsymbolic outputをframe.ReserveImageExportで実行前にroot化・保持予約し、一回のExecute成功後だけAcquireUseできる。予約返却後も独立useが保持され、AcquireImage(use)成功時のみ既知metadataと使用権がbatchへ移る。失敗・取消し・受理不明時は未回収ownerと予算をsessionに残す。
+- **二入力とbufferの受入条件**: Compositeを単項Thenへ接続できず、Graphのsource/backdrop必須二入力を照合する。Aが書いたtyped buffer versionをBが読み、read-only/foreign/stale/writer不一致をRecord前に拒否する。
+- **CPU viewとdirectoryの受入条件**: named CPU viewと拡張typed codecがobject-backed/packedで同じschema/type/generation/range/unit/overflow/zero-range検証を通る。65枚を65予算で受理し64予算で登録前拒否、zero-entry・stale token・closure欠損と一般bundle Device65の拒否を確認する。
+- **回収状態の受入条件**: Queue受理後attach失敗でもbatchがreceiptを保持してKnownSubmittedと判定する。未試行Abort、unknown trusted proof、既知receipt実完了、surface release独立、成功済cleanupのskipと再試行を確認する。
 - **独立exportの受入条件**: 後段epochの最終出力をPrepare前に予約し、初期preparedから独立ownerを取得できる。初期Prepareと実行claimは各一回、後段準備はその実行内で進み、GPU完了/command退役前のValueを拒否する。AcquireUse後に元exportを返しても内容を保持し、表示batchへの一回移管・incoming access/state/version一致・consumer退役後の返却とsource回収を確認する。通常ImportImageでも状態情報欠落・未知状態を拒否する。
 - **境界の受入条件**: 不完全なraw closure、未知state、未保持参照、別command向けnative準備をrecord前に拒否する。directの任意GPU挙動を静的に証明したとは扱わない。複数epochの共同batchとturn寿命のBrowser表示を入場前に拒否し、offscreen複数epoch→明示export/importの別frame表示を検証する。cross-queueを同queue順序で代用しない。
 - **検証の分離**: CPU構造・所有権、native統合、GPU画像、Browser/AOTを別に確認する。文書検査だけで実装成立・画素一致・速度改善を認定しない。
