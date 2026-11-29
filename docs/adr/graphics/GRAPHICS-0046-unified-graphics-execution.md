@@ -22,7 +22,7 @@
 RenderGraph・型付きPipeline・画像効果・2Dを、同じ資源と引数の宣言を持つ共通GPU実行計画へ変換する。
 
 - **Stageの依存**: 各StageがGPU・Execution等の必要能力をcontext型で宣言し、Pipeline本体は具象サービスに依存しない。
-- **入口**: RenderGraphは資源とpass、Pipelineは型付き算法を宣言する。2Dはコマンド列と補助バッファを一つのDrawing Pipelineへ入力し、その内部で分岐・合流する。効果は画像の意味を宣言する。
+- **入口**: RenderGraphは資源とpass、Pipelineは型付き算法を宣言する。2Dはコマンド列と補助バッファを一つのDrawing Pipelineへ入力し、snapshotに捕捉したdecoder/pipeline選択で元順の範囲へ分ける。記録command型はschemaであり最適化単位ではない。同じdecoderが扱う異種命令を一回のStage入力へ直接渡せる。効果は画像の意味を宣言する。
 - **変換**: 効果は領域と色を解析した後、一つのLower実装から共通passを宣言する。
 - **実行の責務**: 資源、引数table、barrier、準備、送信、実完了、退役を共通実行基盤へ集約する。
 - **移行**: 既存実装と利用側を直接変更し、ソース・バイナリ互換、旧実行器、旧効果実装、互換facade、不透明な旧callback wrapperを残さない。
@@ -155,7 +155,7 @@ PipelineのStage/Then → template展開 → processor ───┘
 - **依存方向**: 一般的な型付きDAG・lease・評価と回収はCoreへ置く。Coreは画像・device型とExecutionRuntimeへ依存せず、Executionを使うStageだけがその型付きサービスへ依存する。
 - **接続**: Graphics部品は共通builderへ初期CPU計算、GPU処理、明示Upload/Downloadを宣言する。独立runのleaseを再帰的なPrepareで継ぎ足さない。
 - **部品の拡張**: 公開IStageは不変factoryを持つ。factoryの要求申告を検証してからprocessorを作る。CPU processorは入力leaseを読み不変出力を公開し、Graphics planning factoryは事前にkernel・resource use・argumentsのrecipeを追加する。GPU完了依存なしのeager宣言ではGraphics processorも宣言scopeを使える。外部作者にも同じ契約を適用し、既知型switchで組込み専用経路を作らない。
-- **構築と再利用**: Stageと単項Thenは同じnode追加で、呼出しごとに別nodeを作る。同じPortはproducerを共有し、多入力Stageで分岐・合流する。foreign graph、cycle、freeze後の変更を拒否する。Buildは算法・schema・artifactを固定し、frameのInvokeは同一scopeへ有限個のinstanceを作る。
+- **構築と再利用**: Stageと単項Thenは同じnode追加で、呼出しごとに別nodeを作る。decoderの担当集合と選択可能route/artifact一式を定義時に固定し、commandごとのruntime pipeline再構築は行わない。同じPortはproducerを共有し、多入力Stageで分岐・合流する。foreign graph、cycle、freeze後の変更を拒否する。Buildは算法・schema・artifactを固定し、frameのInvokeは同一scopeへ有限個のinstanceを作る。
 
 ### Pipelineの型と所有契約
 
@@ -382,30 +382,30 @@ Drawingのauthorityは、資源directory登録前に全entryを走査し、有�
 
 DrawingPipelines.Compose/Buildは、有限のroute定義と上限を捕捉する専用の新しい構成APIとし、入力個数に依存する呼出しを同じrunへ展開する。
 
-- **定義時**: ComposeはValidate/ScanStructuralStage、SelectRoutesStage、SameTypeRuns、typed batch preparation、StableMerge、BatchPlan、EmitBatch、LayerEffectCompositeを一つのDrawingPipelineDefinition2Dへ固定する。registry、全route factory、context要件とschema、および最大command/range/invocation/node/arena bytesをBuild前に確定する。これは固定DAGのGraph.Stageだけで可変個数を自動展開できるという主張ではなく、定義visitor/runtimeにbounded expansionを追加する契約である。
+- **定義時**: ComposeはValidate/ScanStructuralStage、SelectRoutesStage、SelectedDecoderRanges、作者のdecode Stageと後続Stage群、StableMerge、任意のBatchPlan/EmitBatch、LayerEffectCompositeを一つのDrawingPipelineDefinition2Dへ固定する。registry、全route factory、context要件とschema、および最大command/kind/decoder/range/invocation/node/arena bytesをBuild前に確定する。これは固定DAGのGraph.Stageだけで可変個数を自動展開できるという主張ではなく、定義visitor/runtimeにbounded expansionを追加する契約である。
 - **呼出し時**: Rendererはbundleをそのtemplateへ一回Invokeする薄いfrontendである。Pipeline内部のValidate/Scanがscope tree・clip/save/layer/backdrop境界を作り、SelectRoutesがsnapshot-bound override優先、なければtyped defaultを選ぶ。検証済みtyped range/index viewを有限routeへ分岐し、元ordinalとsnapshot、source producer、TContextを全出力へ伝える。
 - **展開時**: 事前予約した上限内でroute templateのinvocation identityとtyped edgeを同じframe/run/provenance台帳へ登録し、ordering edgeとpublication scopeを固定してからGPU計画をfreezeする。単command templateはこの内部展開のleafであり、whole-input Pipelineの代用ではない。未知route、cycle、foreign edge、上限超過は展開・確保前に拒否する。freeze後の未知node追加や独立pipeline.PrepareAsyncの再帰呼出しによるforeign ValueLease接続は禁止する。
-- **範囲と合流**: SameTypeRunsは連続同型commandのtyped viewを一preparerへ渡し、geometry/paint/clipを準備する。この段階はDraw未発行であり、元ordinalのPreparedDrawPacket2DをStableMergeへ返す。画像/resolved buffer leafは継続するがmixed single-Drawとは別境界である。単command adapterは明示選択だけとする。
+- **範囲と合流**: SelectedDecoderRangesは選択済route identityとそのcommand集合、scope・依存・capacityを境界に、連続した元順のmixed stream viewを一つのdecoder Stage invocationへ渡す。種類で事前分割しない。同型runと単commandは共通decoder契約の明示specialization/adapterであり、mixed入力をそれらへ強制展開しない。decoderは任意のHost/Device/bundle IRへ変換し、作者の後続Stageが種類横断のgeometry・tile bin・coverage・paint最適化を行える。packet出力を選んだ構成だけがBatchPlan/EmitBatchへ進み、画像/resolved寄与は別発行境界となる。各出力は元ordinalとscopeを保持する。
 - **順序**: 独立してreadyなbranchだけを並列評価する。StableMergeはroute完了順ではなく元のpainter ordinalとscope treeで合流し、scene全体のroute別sortを行わない。group opacityはgroup完成後、backdropを含む結果はReplaceWithBackdropで置換する。二つの半coverage描画はalpha 0.75を維持する。
 
 ~~~text
 Canvas / retained scene
   → 入力adapter（tape + typed payload + geometry/paint/state/placement + opaque resources）
   → 一度Buildした一つのDrawing Pipelineへ入力bundleをInvoke
-      Validate/ScanStructuralStage → SelectRoutesStage → SameTypeRuns
-        ├─ typed batch preparation（geometry/paint/clip、Draw未発行）→ packets
-        └─ 明示leaf adapter → image / resolved contribution（別境界）
-      → StableMerge（元ordinal）→ BatchPlan（same-type / compatible mixed family）
-      → EmitBatch（共通IRのnative Draw recipe）→ LayerEffectComposite → Device<ImageSchema>
+      Validate/ScanStructuralStage → snapshot-bound decoder/pipeline選択
+      → SelectedDecoderRanges（同routeの元順mixed stream。type分割しない）
+      → decode Stage（任意typed IR）→ 作者Stage群（種類横断最適化も明示構成）
+      → StableMerge（元ordinal）→ 任意BatchPlan/EmitBatch、または画像/resolved寄与
+      → 共通LayerEffectComposite → Device<ImageSchema>
   → 同じframeの共通GPU計画 → 明示実行 → 完了・drain・退役
 ~~~
 
-#### 同種runと異種single-Drawのbatch契約
+#### decoder範囲と任意のsingle-Draw batch契約
 
-同型の連続命令を一回のtyped準備へ渡し、互換な準備済recordだけを、供給済の一つのraster familyで一回のnative Drawへまとめる。
+選択decoderが扱う命令集合を一回のStage入力へ渡すことと、後段のrecordを一Drawへまとめることを別契約にする。decoderはcomputeのみ、複数Draw、共通IRのCPU処理も明示選択でき、最適化境界はGPU一Drawに限定しない。
 
 - **変更前**: 基準コミットの src/Graphics/Lumyte.Graphics.Drawing2D/Execution/Renderer2D.cs のTakeBatchは同型の連続列、TakeBuiltinBatchは組込み異種列を扱い、Rendering/PreparedRecordBatch2D.cs のPage.RecordとDrawはrecord pageを記録する。SPIR-VはReservation.Drawの6頂点×count instances、非SPIR-Vはrecordごと6頂点×1 instanceのloopであり、既存batchという名称だけでは一Drawを保証しない。既存record batchingを出発点とするが、公開typed stage構成と共通IRの新batch契約は基準コードにはない。一render pass・一Submitを一Drawと読み替えない。
-- **SameTypeRun**: A,A,Aは一つの型付きrun viewを一preparerへ渡す。params、transform、paintの違いはview内に保持し、GPU emitter互換性は別に判定する。空列はrun/Drawとも0、一命令も正規run、大列は有限capacityで切る。同型でもroute変更時は準備runを切り、同family/ABIへ準備できた場合だけ後段で再合流できる。clip、layer、family/dependency境界も明示する。非連続Aを集めてA,B,AをA,A,Bへ変えない。
+- **SameTypeRun specialization**: 一種類だけを登録したdecoderではA,A,Aを一つの型付きrun viewで一preparerへ渡せる。params、transform、paintの違いはview内に保持し、GPU emitter互換性は別に判定する。空列はrun/Drawとも0、一命令も正規run、大列は有限capacityで切る。同型でもroute変更時は準備runを切り、同family/ABIへ準備できた場合だけ後段で再合流できる。clip、layer、family/dependency境界も明示する。非連続Aを集めてA,B,AをA,A,Bへ変えない。
 - **MixedDrawFamily**: 作者供給のprecompiled raster artifact、record schema/ABI、typed packet codec、preparerとemitter factoryを有限familyへ固定する。Rect/Circle/Imageのrecordをkind tagとoffsetで評価する作者shaderなら、通常quadの6頂点×N instance、または事前定義indexed familyの一Drawで発行できる。family局所dispatchは明示ABIであり、Core/Rendererの既知11型switchへ戻さない。shader JIT、自動shader融合、未知kernelの後付けはしない。
 - **準備と結果**: preparerはgeometry/paint/clip payloadとproducer依存を準備し、Drawを発行しない。DrawingCommandResult2Dの第3variantをdeferred packetとし、既存画像・resolved buffer variantと区別する。packetは複数ordinalを持てるが各logical drawの意味を失わない。画像leafを先に個別描画して最後に一回compositeしても、混合命令自体の一Draw発行ではない。
 
@@ -426,39 +426,31 @@ Canvas / retained scene
 - **有限性とphase**: MaxRuns/BatchEntries/RecordsPerDraw/TotalRecords/NativeDraws、typed payload bytes、vertices/indices、descriptors/bindings、scratch bytesをchecked有限値で指定し、array生成・packing・plan expansion前に予約する。初期CPU metadataによるpartitionをDeclare登録後のcompileで確定し、GPU payloadは既知recipe slotだけを埋める。freeze後の未知node/shader追加は不可。table/PSO/upload/native準備はepoch Prepare、Recordは既知prepared operationだけでallocation/table成長を行わない。
 - **保持と診断**: input親leaseと共有GPU producerを全completion/drainまでpinする。cache keyはfamily/codec/policy/version/device generation/clip/override/snapshot/registryを含む。不変planを同frame/run/lifecycle authorityへ束縛する。ordinal、family/ABI、command/run/batch数、planned/emitted Draw数、preparation Draw/dispatch数とsplit reasonを公開する。Inspectはcompile済み一drawing invocationの全structured IRを対象とする計画予測だけであり、raw/他componentを含むframe全体の保証ではない。Recordedは別の実record snapshotを返し、未観測/未完了総数はnull、既知0件だけを0とする。実発行数はGPU完了証拠ではない。default/foreign/stale/closed、layout/stride/ABI/readiness/writer不正はNativeRecord前に拒否する。
 
-変更後は作者がtyped run Stageと混合familyを公開APIで構成し、一度Buildしたwhole Drawing PipelineをRendererへ直接渡す。次は提案APIであり、作者所有artifact、ABI、codec、Stage、予算の初期化は省略する。
+変更後は作者がmixed streamのdecoder Stageと任意の後続Stageを公開APIで構成し、一度Buildしたwhole Drawing PipelineをRendererへ直接渡す。「2Dコマンド別の経路と再利用」のRect/Path例を主構成とする。DrawingBatchBuilder2D.Runは一種類decoderのspecializationだけであり、共通emitterへ二つのtyped preparerを接続するだけでは、種類横断Stageの代用にならない。
+
+- **runとdirectory**: DrawingDecoderInput2Dとその同型specializationであるDrawingCommandRun2Dはcommand数に比例するopaque bundle子を作らず、数値metadata/rangeと共有validated resource directory、背景producerとpacket payload用validated dependency directoryを保持する。dependency directoryはMaxRuns/TotalRecordsに加えMaxEntriesPerInvocation/MaxLookupOperationsとretained bytesへ課金し、lookupごとにroleと同scope authorityを再検証する。authorityは全entryを有限予算で走査し、元ordinalごとのresource/backdrop role・version・producer indexを検証する。二つのdirectory tokenだけをbundleへ列挙し、一般bundleの子総数64は維持する。65/1000 commandsでも十分なrun/resource/lookup予算なら受理し、未走査のリストを隠す例外にはしない。親snapshot leaseと全producerをdrainまでpinする。
+- **symbolic packetとphase**: mixed decoderも初期CPU metadataのcaptured choiceだけでfreeze前に範囲を確定する。GPU-only command payloadはCPU可読metadata、symbolic payload slotとproducer依存を別に宣言し、payload bytesを選択に使わない。全命令kind/decoder数、range数、metadata bytes、directory cardinality/lookup/closureを事前予約する。任意typed IRも宣言済planning recipeへsymbolicに接続し、全family/ABI/shader/slotをCompile前に有限固定する。GPU生成個数は既知ExtentExpr/slotまたはbounded indirect argsだけを埋める。Declare中の隠れたGPU wait、freeze後の未知node追加、opaque値のCPU Readは禁止する。compileのemitter入力はdata-readyなpacketではなく`PlanValue<PreparedDrawPacket2D>`と予約済payload producer slot、固定family/ABI/ordinal metadataである。runの初期CPU metadataから有限partitionを確定するが、Declare中にprocessor評価/GPU waitを要求しない。planning factoryが全recipeとslotをfreeze前に登録し、実行時Prepareは同run authorityのValueLeaseから既知slotだけを埋める。payloadのsymbolic producerもcompile時に接続し、data-ready時に別producerや未知recipeを差し込まない。
+- **公開Stageの接続**: mixed作者はDrawingPacketPreparation2D.Prepare(inputLease, irLease, recipe)で任意IRを固定ABIへ接続できる。recipeはBuild前に捕捉し、planning factoryがDrawingPacketPlanning2D.Declareで同じsymbolic input/IRと有限slotをfreeze前に宣言する。Prepareはその同じslotをinput generation・元ordinal・schema/layout・producer・context binding一致で埋めるだけであり、Declare/Compile中に実IRを読まずGPU待機もしない。mixed資源lookupはDrawingResourceLookup2D.Image/Samplerへinput lease・元ordinal・member tokenを渡し、単commandと同じrole/identity/producer検証を使う。scope treeはDrawingDecoderMetadata2D.Scopesで公開する。外部preparerのprocessorはDrawingPacketPreparation2D.Open(lifecycle, services.Graphics).Prepare(runLease, codec)でcontext-owned packetを公開できる。独自geometry/paint/clipのStageは同じrun入力から分岐し、既知GPU producerをpacketへ依存として保持する。planning factoryがDeclare前から有限recipeを記述し、Prepareは既知slotを埋めるだけである。emitter factoryのDeclareはcompile中のsymbolic共通planning scopeだけを使い、DrawQuadInstancesまたはDrawIndexedFamilyで固定recipeを一回宣言する。freeze前にentryごとのDraw recipe数を数え、strict entryで0/2以上、quad/indexed二重呼出しを拒否する。native Record/Submit、service locator、旧Graph.Run呼出しは行わない。
+
+主例のfinishShapesのplanning factoryでは、次のDeclare本体を実装する。factoryは既述のDescribe/Createも実装し、recipeはconstructorで受け取る初期化済み不変fieldである。processorは同じrecipeをPrepareへ渡し、Publishで同じ終端slotを埋める。これは主例と同じIR、元入力の順を持つ二入力planning factoryの変更後例である。
 
 ~~~csharp
-using Lumyte.Pipelines;
-using Lumyte.Graphics.Drawing2D;
-using Lumyte.Graphics.Planning;
-
-// rectStage: IStage<IGraphicsStageContext, DrawingCommandRun2D<FillRectCommand2D>,
-//     PreparedDrawPacket2D>。circle/imageも各command型の同じrun Stage。
-var batches = new DrawingBatchBuilder2D<IGraphicsStageContext>(session);
-var mixed = batches.Family(artifact, abi, emitterFactory, backendProof);
-var rect = batches.Run<FillRectCommand2D>(mixed, rectCodec, rectStage);
-batches.Run<FillCircleCommand2D>(mixed, circleCodec, circleStage);
-batches.Run<DrawImageCommand2D>(mixed, imageCodec, imageStage);
-// Rect Rect Rect → 一run準備→3records→一Draw。
-// Rect Circle Image → 同familyの3records→元ordinal順の一Draw。
-var batching = batches.Freeze(BatchEmissionPolicy2D.SingleDrawRequired,
-    BatchCapacityPolicy2D.Reject, PreparationDrawPolicy2D.RequireNoPreparationDraws, batchBudget);
-var definition = DrawingPipelines.Compose(drawingRoutes, drawingLimits, batching);
-var wholePipeline = DrawingPipelines.Build(session, definition, pipelineBudget);
-var batchedRenderer = new Renderer2D<IGraphicsStageContext>(session, wholePipeline);
-// Declare/DeclareOnto・Export・実行/回収は他の変更後例と同じ。
-// 明示CompileAsync経路ではPrepare前に計画のDraw数と分割理由をinspectできる。
-DrawingBatchDiagnostics2D planned = DrawingBatches2D.Inspect(compiled);
-// plannedは予測だけ。実Record後の別snapshot（GPU完了証拠ではない）。
-DrawingBatchRecordSnapshot2D recorded = DrawingBatches2D.Recorded(frame);
+// IGraphicsStagePlanningFactory<IGraphicsStageContext,
+//     Host<ShapeSpanSchema>, DrawingDecoderInput2D<RectPathSet>, DrawingDecoderResult2D>
+public PlanValue<DrawingDecoderResult2D> Declare(GraphicsPlanBuilder builder,
+    IPipelineContextFactory<IGraphicsStageContext> contexts,
+    PlanValue<Host<ShapeSpanSchema>> ir,
+    PlanValue<DrawingDecoderInput2D<RectPathSet>> input)
+{
+    var packet = DrawingPacketPlanning2D.Declare(builder, contexts, input, ir, recipe);
+    var ordinals = DrawingPacketOrdinalManifest2D<RectPathSet>.AllInputOrdinals();
+    return DrawingDecoderPublication2D.Declare(builder, contexts, input, packet, ordinals);
+}
 ~~~
 
-- **runとdirectory**: DrawingCommandRun2Dはcommand数に比例するopaque bundle子を作らず、数値metadata/rangeと共有validated resource directory、背景producerとpacket payload用validated dependency directoryを保持する。dependency directoryはMaxRuns/TotalRecordsに加えMaxEntriesPerInvocation/MaxLookupOperationsとretained bytesへ課金し、lookupごとにroleと同scope authorityを再検証する。authorityは全entryを有限予算で走査し、元ordinalごとのresource/backdrop role・version・producer indexを検証する。二つのdirectory tokenだけをbundleへ列挙し、一般bundleの子総数64は維持する。65/1000 commandsでも十分なrun/resource/lookup予算なら受理し、未走査のリストを隠す例外にはしない。親snapshot leaseと全producerをdrainまでpinする。
-- **symbolic packetとphase**: compileのemitter入力はdata-readyなpacketではなく`PlanValue<PreparedDrawPacket2D>`と予約済payload producer slot、固定family/ABI/ordinal metadataである。runの初期CPU metadataから有限partitionを確定するが、Declare中にprocessor評価/GPU waitを要求しない。planning factoryが全recipeとslotをfreeze前に登録し、実行時Prepareは同run authorityのValueLeaseから既知slotだけを埋める。payloadのsymbolic producerもcompile時に接続し、data-ready時に別producerや未知recipeを差し込まない。
-- **公開Stageの接続**: 外部preparerのprocessorはDrawingPacketPreparation2D.Open(lifecycle, services.Graphics).Prepare(runLease, codec)でcontext-owned packetを公開できる。独自geometry/paint/clipのStageは同じrun入力から分岐し、既知GPU producerをpacketへ依存として保持する。planning factoryがDeclare前から有限recipeを記述し、Prepareは既知slotを埋めるだけである。emitter factoryのDeclareはcompile中のsymbolic共通planning scopeだけを使い、DrawQuadInstancesまたはDrawIndexedFamilyで固定recipeを一回宣言する。freeze前にentryごとのDraw recipe数を数え、strict entryで0/2以上、quad/indexed二重呼出しを拒否する。native Record/Submit、service locator、旧Graph.Run呼出しは行わない。
-- **選択と接続**: Run登録はcommand型の既定を一つ定義する。個別batch overrideはsnapshotへ束縛する。明示LeafAdapterだけがrun各要素へ既存DrawingCommandPipelineRequest2DのMetadata/Resources/Backdropを同run authorityで投影し、DrawingCommandResult2Dを元ordinalへ返す。packetだけがmixed候補、画像/resolved結果は別発行境界である。優先順は個別override、batch型別既定、明示leaf adapterとしmissing/重複を拒否する。
-- **列の例**: Rect Rect Circle Image Rectは同種runではRR / C / I / R、全て互換なら一Drawの5records。Imageが別familyならbatch RR,C / I / Rのvisible ordered entries、layer境界でも切る。AllowOrderedSplitでなければ不互換を拒否し、global type sortはしない。
+- **結果のsymbolic合流**: RegisterDecoderが受けるtemplateの出力edgeはPlanValue相当のDrawingDecoderResult2Dとして同runへ登録される。Composeはそのedgeから元ordinal directoryの宣言済schema/slotを読み、StableMergeと共通LayerEffectCompositeの依存edgeへ接続する。実結果の列挙・CPU Readで構造を推測しない。DrawingDecoderPublication2D.Publishはその終端edgeに予約済みの全ordinal slotだけを埋め、foreign/欠落/重複/未予約producerを拒否する。packetのsymbolic出力は公開DrawingDecoderPublication2D.Declareでこの終端へ明示接続する。AllInputOrdinalsの不変対応規則をcaptured CPU metadataの全元ordinalと宣言済packet ordinal mapへ展開し、重複・欠落・missing producerをfreeze前に拒否する。実IR/packet読出しや別scopeのlease接続で構造を推測しない。
+- **選択と接続**: decoder、Run、単command Register/LeafAdapterは同じDrawingPipelineRoutesBuilder2Dの一つのadmission manifestへ登録する。選択はsnapshot-bound個別override、なければ型別既定の一段階だけであり、batch側の別default/priority表を作らない。Run/LeafAdapterは同registryへ明示adoptしてから使い、duplicate/missingを部分宣言前に拒否する。LeafAdapterだけが各要素のMetadata/Resources/Backdropを同run authorityで投影する。packetだけがmixed single-Draw候補、画像/resolved結果は別発行境界である。
+- **列の例**: Rect,Path,Rectの両型の既定が同じRectPath decoderでscope/dependency/capacity互換ならmixed範囲は一つ、RectPathStageは一回だけ呼ばれR,P,Rを元順で受け取る。共通geometry/coverage/paint IRへ変換・最適化できるが、後段一Drawは別途backend/family条件を要する。Pathだけ別routeへoverrideすれば[Rect]/[Path]/[Rect]の三範囲となる。同型でも選択routeが異なれば切り、異型でも同じrouteなら事前type分割しない。他decoderを跨いだgatherは明示non-overlap証明と意味論契約がなければ禁止し、既定は連続元順partitionだけとする。
 
 #### 画像効果と2D記録の内部変換
 
@@ -487,22 +479,73 @@ using PreparedDrawingPasses2D drawing = await parent.Append2D(renderer, ct);
 
 #### 2Dコマンド別の経路と再利用
 
-一度BuildしたDrawing Pipelineが入力全体を受け、内部でcommand別templateを借用して同じframeへ有界展開する。
+一度BuildしたDrawing Pipelineが入力全体を受け、各commandの方式選択を保ったまま、選択decoder/pipelineの担当集合を元順の範囲として同じframeへ有界展開する。
 
-- **登録と型**: `Register<TCommand>`は正確な`DrawingCommandPipelineRequest2D<TCommand>`入力、DrawingCommandResult2D出力、TContextを持つtemplateから型付きkeyを返す。`SetDefault<TCommand>`で種類ごとの既定を一つ指定してFreezeする。異なるcommand入力や不足したcontext能力はコンパイルエラーとし、object選択やruntime castへ逃がさない。登録・Freezeは送信しない。
+- **登録と型**: 主APIのRegisterDecoderはfactory発行`DrawingCommandMember2D<TSet,TCommand>` tokenで担当集合を定義し、`DrawingDecoderInput2D<TSet>`を受けるcompiled definitionを登録する。既存FillRectCommand2Dへユーザー定義TSetのinterface制約を後付けしない。tokenがschema所属の型付き証拠であり、未知/nonmember・foreign/stale token・重複memberを拒否する。各memberのdefault/overrideは同一decoder route identityへ結ぶ。`Register<TCommand>`は単command specializationであり、正確な`DrawingCommandPipelineRequest2D<TCommand>`入力、DrawingCommandResult2D出力、TContextを持つtemplateから型付きkeyを返す。`SetDefault<TCommand>`で種類ごとの既定を一つ指定してFreezeする。異なるcommand入力や不足したcontext能力はコンパイルエラーとし、object選択やruntime castへ逃がさない。登録・Freezeは送信しない。
 - **個別選択**: DrawingPipelineOverrideBuilder2D(scene, routes)はsnapshot identityと不変registry identity/revisionへ束縛する。`Set<TCommand>`(ordinal, key)はscene全体の記録順ordinalで対象を指し、actual command型を検証する。Freezeしたmanifestへ型付きroute keyとordinalを保存し、immutable command payloadへnative ownerやIDisposable templateを格納しない。同じindexの別snapshotへの再利用は禁止する。
 - **検証と失敗**: default値key、未登録・foreign・stale key、異session/世代、異registry、範囲外ordinal、actual command型不一致、重複Set、重複default、missing routeを明示的に拒否する。builderで可能な検査を即時に行い、Declareは全command・manifest・templateの所属と必要能力を部分宣言より前に再検証する。未対応commandを飛ばしたり単一算法へfallbackしたりしない。拡張commandも明示登録を要する。
 - **背景入力とprojection**: frame-local requestはCPU可読metadata、opaqueなResourcesとoptional `Device<ImageSchema>` Backdrop、その対応BackdropVersionを持つopaque IPipelineBundleとする。immutable sceneへDeviceを格納しない。共通側が必要な背景snapshot copyを同じframeのparent passとして宣言し、そのproducerからrouteの背景readへ依存を張る。RequiredBackdropVersionと実入力version・frame/target/ROIを一致させ、背景が必要なのに欠ける場合は拒否する。背景なしはImageとVersionの双方なしとして表す。DrawingCommandInputs2D.Metadata/Backdropは本ADRで追加する公開typed projection stageであり、前者だけがCPU可読metadata portを公開し、後者はopaque背景portを保持する。CPU geometryはmetadata portのみを受け、request全体をlifecycle.Readで読むことは禁止する。
 - **公開境界**: projectionのprocessorはGraphicsStageCapabilities.ReadBundle(lifecycle, input)を使う。Planning assembly側がCore assemblyの公開ReadDeclarationへBind時の正確なauthorityを渡し、Coreがleaseのrun/node/scopeを確認してValidateDeclarationReadで全opaque子のframe/世代・producerを検証する。通常Readはこの宣言view経路を使わずDevice/bundleを拒否し続ける。Metadata projectionはDrawingCpuInputs2D.Payloadで検証したpayloadを持つmetadataだけを新しいCPU値として公開し、背景projectionは依存を引き継ぐopaque値を公開する。任意CPU stageが背景を画素として読めるAPIではなく、GPU bytesは明示Downloadなしに得られない。
 - **入力scope**: `DrawingCommandPipelineRequest2D<TCommand>`は型別のcanonical CPU payloadとcaptured DrawRequest2Dを含むMetadataを持つ。raw command内のGPU参照はresource indexへ分離し、opaque資源portを必要Stageへ明示接続する。後者はdrawing state、clip ancestry、sample座標とtarget、color/alpha、ROI、painter order、必要backdrop versionを全て含む不変の意味論入力である。Geometry/Coverage/Paintの分離でもこの入力を必要stageまで渡し、geometry-only入力で代用しない。
-- **出力と合成**: 全routeはDrawingCommandResult2Dへ揃える。これは画像、ResolvedDrawContribution2D、またはDraw未発行のPreparedDrawPacket2Dのいずれか一つと、明示的なComposition2D（SourceOver / ReplaceWithBackdrop）、BackdropVersion?を持つopaque IPipelineBundleであり、CPU可読ではない。共通合成側が実際のsample/target、ROI、color/alpha、resolve scope、順序とbackdrop versionを照合してから合成する。SourceOverは背景を含まないresolved寄与、ReplaceWithBackdropは要求された正確な背景versionを既に含む寄与とする。画像経路でもbatchの寄与経路でも同じ条件を適用する。背景不足・古いversion・矛盾するtagを拒否し、単なる`Device<ImageSchema>`ではこの区別を隠さない。画像/Contributionはroute内部でper-draw resolveを完了する。packetはfamilyの明示resolve recipeを保持し、EmitBatchが同じper-draw resolveを保証する。未解決値をresolved variantと偽装しない。
+- **出力と合成**: 各decoderの任意IRは作者Stage群で最終的にDrawingDecoderResult2Dへ揃える。これは各元ordinalのDrawingCommandResult2Dをvalidated directoryに保持する終端bundleであり、途中IRをこの型へ固定しない。単command specializationではDrawingCommandResult2Dへ揃える。これは画像、ResolvedDrawContribution2D、またはDraw未発行のPreparedDrawPacket2Dのいずれか一つと、明示的なComposition2D（SourceOver / ReplaceWithBackdrop）、BackdropVersion?を持つopaque IPipelineBundleであり、CPU可読ではない。共通合成側が実際のsample/target、ROI、color/alpha、resolve scope、順序とbackdrop versionを照合してから合成する。SourceOverは背景を含まないresolved寄与、ReplaceWithBackdropは要求された正確な背景versionを既に含む寄与とする。画像経路でもbatchの寄与経路でも同じ条件を適用する。背景不足・古いversion・矛盾するtagを拒否し、単なる`Device<ImageSchema>`ではこの区別を隠さない。画像/Contributionはroute内部でper-draw resolveを完了する。packetはfamilyの明示resolve recipeを保持し、EmitBatchが同じper-draw resolveを保証する。未解決値をresolved variantと偽装しない。
 - **共通の描画意味**: clip、save/restore、layer、group opacity、backdrop、painter orderはDrawing PipelineのScan/StableMerge/LayerEffectCompositeが所有する構造であり、leaf routeが独立実行・再配列しない。同一routeごとにscene全体をsortせず、隣接commandまたは独立性を証明できるものだけbatch化する。重なる二つの半coverage不透明描画はper-draw resolve後のsource-overでalpha 0.75を維持する。既存11 leafにDrawTextはなく、文字はglyphをpath/image/mask等へ正規化した後のroute、または明示登録した拡張型で扱う。
 - **所有と失効**: registryはtemplateを借用する不変metadataである。session・template一式をloop外で保持し、frameのbindingと使用leaseは正常退役または失敗後のdrain/回収まで保持する。batch/cache identityはregistry identity/revision、選択routeとtemplate identity、snapshot/override identity、captured state、device世代を含み、route変更ではsnapshotに関連する準備結果とretained cacheをstaleにして再評価する。新registryを同じsnapshotへ使う場合もmanifestを作り直し、cache missにする。
 - **有限性と実行**: registry/manifest挿入、snapshotコピー、template展開の前に有限予算を予約する。宣言中の失敗はframeを無効化して部分実行を拒否し、開始済み仕事とownerを台帳で保持・回収する。独立tableやexecutorは作らず、最後のframe.ExecuteAsyncだけが一回の実行を所有する。
 
-入力全体の流れは「入力依存の分岐を構成する公開境界」の図を正本とし、以下はそのleaf routeの構成例とする。
+入力全体の流れは「入力依存の分岐を構成する公開境界」の図を正本とする。payload codecはraw記録の数値safe view正規化、command decoderは一種・mixed・whole-streamから作者typed IRへの変換、任意packet codecは固定familyのGPU record packingを担い、三者を同一視しない。RectをPathへ正規化するなどの算法は作者が精度・clip/paint/state/ROI/alpha仕様を保つと明示した場合だけ選ぶ。runtime変換・fallback・JITは行わない。
 
-次の変更後例ではFillRectの高速・精密経路を同じ入力型で構成する。stagesは作者が供給する初期化済みIStage群、schemaは作者定義である。
+次は提案する主構成である。RectPathStage等の初期化済み作者Stageと予算を受け取り、全defaultを明示する。RectPathSet/ShapeSpanSchemaは作者定義であり、全11種類やstroke/meshを自動対応にしない。CPU geometryをGPU decoderへ交換する場合も同じtyped grammarを使い、Host/Deviceの間は明示Upload/Downloadを接続する。
+
+~~~csharp
+using Lumyte.Pipelines;
+using Lumyte.Graphics.Drawing2D;
+using Lumyte.Graphics.Planning;
+
+// 作者宣言: public sealed class RectPathSet { }
+// 作者宣言: public sealed class ShapeSpanSchema : ISchema { }
+// rectPathStage: IStage<IGraphicsStageContext, DrawingDecoderInput2D<RectPathSet>,
+//     Host<ShapeSpanSchema>>。一回のPrepareAsyncがmixed入力全体を受ける。
+// finishShapes: IStage<IGraphicsStageContext, Host<ShapeSpanSchema>,
+//     DrawingDecoderInput2D<RectPathSet>, DrawingDecoderResult2D>。入力provenanceも明示接続。
+// separateRect/separatePath: IPipelineDefinition<IGraphicsStageContext,
+//     DrawingDecoderInput2D<RectPathSet>, DrawingDecoderResult2D>。明示別算法の完成定義。
+var setBuilder = new DrawingCommandSetBuilder2D<RectPathSet>();
+var rectMember = setBuilder.Member<FillRectCommand2D>();
+var pathMember = setBuilder.Member<FillPathCommand2D>();
+var set = setBuilder.Freeze();
+var g = new PipelineGraph<IGraphicsStageContext, DrawingDecoderInput2D<RectPathSet>>();
+var spans = g.Input.Then(rectPathStage);
+var finished = g.Stage(finishShapes, spans, g.Input);
+var sharedTemplate = session.Build(g.Complete(finished), pipelineBudget);
+var registry = new DrawingPipelineRoutesBuilder2D<IGraphicsStageContext>(session);
+var shared = registry.RegisterDecoder(set, sharedTemplate);
+var rectOnly = registry.RegisterDecoder(set, session.Build(separateRect, pipelineBudget));
+var pathOnly = registry.RegisterDecoder(set, session.Build(separatePath, pipelineBudget));
+registry.SetDefault(rectMember, shared);
+registry.SetDefault(pathMember, shared);
+var drawingRoutes = registry.Freeze();
+var definition = DrawingPipelines.Compose(drawingRoutes, drawingLimits);
+var wholePipeline = DrawingPipelines.Build(session, definition, pipelineBudget);
+var renderer = new Renderer2D<IGraphicsStageContext>(session, wholePipeline);
+// sceneはordinal 0=Rect, 1=Path, 2=Rect。overrideなしなら共有Stage一回がR,P,Rを受ける。
+var choices = new DrawingPipelineOverrideBuilder2D<IGraphicsStageContext>(scene, drawingRoutes);
+choices.Set(1, pathMember, pathOnly); // Pathだけ別方式。[R]/[P]/[R]の三invocation。
+var overrides = choices.Freeze();
+var frame = session.CreateFrame();
+var contexts = new GraphicsContextFactory(frame);
+DrawingResourceDirectoryValidator2D.Register(contexts, drawingLimits.Resources);
+var inputs = DrawingInputs2D.FromSnapshot(frame, scene, overrides);
+var output = renderer.Declare(frame, inputs, contexts);
+frame.AsRenderGraph().Export(output);
+await frame.ExecuteAsync(ct);
+contexts.Dispose(); // 失敗時は既存Drain/回収契約どおり保持する。
+~~~
+
+RectPathStageのprocessorは`services.Graphics.ReadBundle(lifecycle, input)`で宣言viewを借り、view.Metadata.Commandsの順でMember一致を検査してMetadata.Payload(span, rectMember/pathMember)を取得できる。`view.Metadata.Is(span, member)`で型を判定し、投影したmetadata.CommandSpanを`metadata.CpuViews.FillRect`または`FillPath`へ渡す。作者のfinish processorは第二入力の元decoder input leaseも明示的に受け、`DrawingDecoderPublication2D.Open(lifecycle, services.Graphics).Publish(inputLease, results)`で元ordinalごとの結果を公開する。CPU入力だけをMetadata projectionから公開し、opaque Resources/DependenciesはCPU Readしない。FillRect/FillPathの名前付きpayload viewと全DrawRequestを保ったままShapeSpanSchema/coverage/tile IRへ変換できる。whole-stream decoderも全対応memberを同じsetへ登録し、scope treeを保持する一範囲として明示構成できる。ただし意味論hazard/capacityの分割義務は免除されない。
+
+外部作者もpayload Codec登録→command-set factory token→IStage.Factory→Describe/Create→IStageProcessorの同じ経路を使う。GPU decoderは同じfactoryにIGraphicsStagePlanningFactoryを実装し、definition visitorの1〜6入力typed edgeから既知recipeを宣言する。特定shader型のwhitelist、object戻り値、string selector、service locatorを使わない。
+
+次の変更後例は単command decoder specializationであり、mixed主APIをこの構成へ分解する指定ではない。FillRectの高速・精密経路を同じ入力型で構成する。stagesは作者が供給する初期化済みIStage群、schemaは作者定義である。
 
 ~~~csharp
 using Lumyte.Pipelines;
@@ -1612,6 +1655,36 @@ batchは送信試行前に全ticketを隔離し、次の状態で回収方法を
 +        PlanValue<O> Declare(GraphicsPlanBuilder builder,
 +            IPipelineContextFactory<TContext> contexts, PlanValue<A> input);
 +    }
++    public interface IGraphicsStagePlanningFactory<in TContext, A, B, O> :
++        IStageFactory<TContext, A, B, O> where TContext : class
++    {
++        PlanValue<O> Declare(GraphicsPlanBuilder builder, IPipelineContextFactory<TContext> contexts,
++            PlanValue<A> a, PlanValue<B> b);
++    }
++    public interface IGraphicsStagePlanningFactory<in TContext, A, B, C, O> :
++        IStageFactory<TContext, A, B, C, O> where TContext : class
++    {
++        PlanValue<O> Declare(GraphicsPlanBuilder builder, IPipelineContextFactory<TContext> contexts,
++            PlanValue<A> a, PlanValue<B> b, PlanValue<C> c);
++    }
++    public interface IGraphicsStagePlanningFactory<in TContext, A, B, C, D, O> :
++        IStageFactory<TContext, A, B, C, D, O> where TContext : class
++    {
++        PlanValue<O> Declare(GraphicsPlanBuilder builder, IPipelineContextFactory<TContext> contexts,
++            PlanValue<A> a, PlanValue<B> b, PlanValue<C> c, PlanValue<D> d);
++    }
++    public interface IGraphicsStagePlanningFactory<in TContext, A, B, C, D, E, O> :
++        IStageFactory<TContext, A, B, C, D, E, O> where TContext : class
++    {
++        PlanValue<O> Declare(GraphicsPlanBuilder builder, IPipelineContextFactory<TContext> contexts,
++            PlanValue<A> a, PlanValue<B> b, PlanValue<C> c, PlanValue<D> d, PlanValue<E> e);
++    }
++    public interface IGraphicsStagePlanningFactory<in TContext, A, B, C, D, E, F, O> :
++        IStageFactory<TContext, A, B, C, D, E, F, O> where TContext : class
++    {
++        PlanValue<O> Declare(GraphicsPlanBuilder builder, IPipelineContextFactory<TContext> contexts,
++            PlanValue<A> a, PlanValue<B> b, PlanValue<C> c, PlanValue<D> d, PlanValue<E> e, PlanValue<F> f);
++    }
 +    public interface IGraphicsPlanSource<TContext, A, O> where TContext : class
 +    {
 +        // 全typed DAGとdeferred CPU評価を同scopeへ同期登録し、symbolic出力を返す。
@@ -1822,6 +1895,81 @@ batchは送信試行前に全ticketを隔離し、次の状態で回収方法を
 -        public DrawingArgumentTableMode ArgumentTableMode { get; init; }
 -        public DrawingRetentionStatistics2D RetentionStatistics { get; }
 -    }
++    // Drawing assemblyの公開schema。発行元set identity/revisionと正確なcommand型を保持する。
++    public sealed class DrawingCommandMember2D<TSet, TCommand>
++        where TSet : class where TCommand : DrawingCommand2D; // constructor非公開。default/捏造不可。
++    public sealed class DrawingCommandSet2D<TSet> where TSet : class; // Freeze発行のみ。
++    public sealed class DrawingCommandSetBuilder2D<TSet> where TSet : class
++    {
++        public DrawingCommandSetBuilder2D();
++        // 組込み/登録済拡張schemaだけ。重複型とFreeze後の追加を拒否する。
++        public DrawingCommandMember2D<TSet, TCommand> Member<TCommand>()
++            where TCommand : DrawingCommand2D;
++        public DrawingCommandSet2D<TSet> Freeze();
++    }
++    public enum DrawingScopeKind2D { Root, Save, Layer, Clip, Backdrop }
++    public sealed record DrawingScopeMetadata2D(int Index, int? ParentIndex,
++        DrawingScopeKind2D Kind, int FirstOrdinal, int CommandCount, DrawingStateMetadata2D State);
++    // CPU metadataだけ。command schema・元ordinal・captured choice・scope treeを保持。
++    public sealed class DrawingDecoderMetadata2D<TSet> : ICpuPipelineValue where TSet : class
++    {
++        public DrawingCpuInputs2D CpuViews { get; }
++        public IReadOnlyList<DrawingScopeMetadata2D> Scopes { get; }
++        public IReadOnlyList<DrawingCommandSpan2D> Commands { get; }
++        // 同set/input generation/actual型/ordinalとmembershipを照合して投影する。
++        public DrawingCommandMetadata2D<TCommand> Payload<TCommand>(DrawingCommandSpan2D span,
++            DrawingCommandMember2D<TSet, TCommand> member) where TCommand : DrawingCommand2D;
++        public bool Is<TCommand>(DrawingCommandSpan2D span,
++            DrawingCommandMember2D<TSet, TCommand> member) where TCommand : DrawingCommand2D;
++    }
++    public sealed class DrawingDecoderInput2D<TSet> : IPipelineBundle where TSet : class
++    {
++        public DrawingDecoderMetadata2D<TSet> Metadata { get; }
++        public DrawingResourceInputs2D Resources { get; }
++        public DrawingRunDependencyDirectory2D Dependencies { get; }
++        public DrawingBackdrop2D Backdrop(StagePreparationContext lifecycle,
++            GraphicsStageCapabilities graphics, int originalOrdinal);
++        public void VisitChildren(IPipelineBundleVisitor visitor);
++    }
++    public static class DrawingDecoderInputs2D
++    {
++        // opaque入力のauthority検証後、CPU metadataだけを公開する。
++        public static IStage<IGraphicsStageContext, DrawingDecoderInput2D<TSet>,
++            DrawingDecoderMetadata2D<TSet>> Metadata<TSet>() where TSet : class;
++    }
++    public sealed class DrawingDecoderResult2D : IPipelineBundle
++    {
++        // 全ordinalの結果/producerをauthority検証済directoryへ格納。一般bundle64は維持。
++        public DrawingRunDependencyDirectory2D Directory { get; }
++        public void VisitChildren(IPipelineBundleVisitor visitor);
++    }
++    public sealed class DrawingPacketOrdinalManifest2D<TSet> where TSet : class
++    {
++        // 不変の対応規則: 入力の全元ordinalを一つのpacketへ一回ずつ対応させる。
++        // Declareがcaptured CPU metadataとpacket recipeのordinal mapへ展開・検証する。
++        public static DrawingPacketOrdinalManifest2D<TSet> AllInputOrdinals();
++    }
++    public sealed class DrawingDecoderPublication2D
++    {
++        // 実packet/IRを読まず全ordinalの終端directory slotと依存edgeをfreeze前に予約。
++        // default/foreign input・packet・manifest、ordinal重複/欠落、missing producerを拒否。
++        public static PlanValue<DrawingDecoderResult2D> Declare<TContext, TSet>(
++            GraphicsPlanBuilder builder, IPipelineContextFactory<TContext> contexts,
++            PlanValue<DrawingDecoderInput2D<TSet>> input,
++            PlanValue<PreparedDrawPacket2D> packet, DrawingPacketOrdinalManifest2D<TSet> ordinals)
++            where TContext : class where TSet : class;
++        public static DrawingDecoderPublication2D Open(StagePreparationContext lifecycle,
++            GraphicsStageCapabilities graphics);
++        // 全元ordinalが一回ずつ対応することを検証。個数/bytesは確保前に予約する。
++        // Declareと同じ終端slotのschema/layout/input generation/ordinal/producer/contextを照合。
++        // opaque結果の同scope/producer/resolve契約を照合し、context-owned値だけを公開。
++        public ValueLease<DrawingDecoderResult2D> Publish<TSet>(
++            ValueLease<DrawingDecoderInput2D<TSet>> input,
++            IReadOnlyList<DrawingOrdinalResult2D> results) where TSet : class;
++    }
++    public sealed record DrawingOrdinalResult2D(int OriginalOrdinal, DrawingCommandResult2D Result);
++    public readonly struct DrawingDecoderRoute2D<TContext, TSet>
++        where TContext : class where TSet : class; // 同registryの唯一route identity。
 +    // CPU viewの要素単位をschemaが固定する。flat packingは必須ではない。
 +    public readonly record struct DrawingArenaRange2D(ulong Offset, ulong Count);
 +    public sealed class DrawingArenaSchema2D
@@ -1853,6 +2001,7 @@ batchは送信試行前に全ticketを隔離し、次の状態で回収方法を
 +        public DrawingInputGeneration2D Generation { get; }
 +        public IReadOnlyList<DrawingCommandSpan2D> Commands { get; }
 +        public FillRectPayload2D FillRect(DrawingCommandSpan2D span);
++        public FillPathPayload2D FillPath(DrawingCommandSpan2D span);
 +        public DrawImagePayload2D DrawImage(DrawingCommandSpan2D span);
 +        // 組込みと拡張で共通。generation/type/schema/range/単位/overflow/予算を検証。
 +        // object-backed/packed双方でzero-range規則も検査し、decode/保持確保前に予約。
@@ -1877,6 +2026,8 @@ batchは送信試行前に全ticketを隔離し、次の状態で回収方法を
 +        DrawingImageReference2D SourceImage) : ICpuPipelineValue;
 +    public sealed record FillRectPayload2D(Rect2D Rect, DrawingPaintView2D Paint,
 +        DrawingStateMetadata2D State) : ICpuPipelineValue;
++    public sealed record FillPathPayload2D(DrawingArenaRange2D Path, FillRule2D Rule,
++        DrawingPaintView2D Paint, DrawingStateMetadata2D State) : ICpuPipelineValue;
 +    public sealed record DrawImagePayload2D(DrawingImageReference2D SourceImage,
 +        DrawingSamplerReference2D Sampler, Rect2D SourceRect, Rect2D DestinationRect,
 +        DrawingStateMetadata2D State) : ICpuPipelineValue;
@@ -2017,6 +2168,8 @@ batchは送信試行前に全ticketを隔離し、次の状態で回収方法を
 +        public DrawingBatchFamily2D<TContext> Family(DrawingRasterArtifact2D artifact,
 +            DrawingRecordAbi2D abi, IDrawingBatchEmitterFactory2D<TContext> emitter,
 +            DrawingBackendProof2D proof);
++        // 一種類decoder specializationを作るだけ。default/priority表を作らない。
++        // routes.RegisterRunで同じadmission manifestへ明示登録する。
 +        public DrawingBatchRoute2D<TContext, TCommand> Run<TCommand>(
 +            DrawingBatchFamily2D<TContext> family, IDrawingPacketCodec2D<TCommand> codec,
 +            IStage<TContext, DrawingCommandRun2D<TCommand>, PreparedDrawPacket2D> preparer)
@@ -2040,11 +2193,30 @@ batchは送信試行前に全ticketを隔離し、次の状態で回収方法を
 +        public void Image(int offset, DrawingImageReference2D reference);
 +        public void Sampler(int offset, DrawingSamplerReference2D reference);
 +    }
++    public sealed class DrawingPacketRecipe2D<TIR>
++    {
++        // Build前の不変ABI/record layout/有限slot宣言。native pointer、未知shaderは不可。
++        public DrawingPacketRecipe2D(DrawingRecordAbi2D abi, ReadOnlyMemory<byte> boundedSlotManifest);
++    }
++    public static class DrawingPacketPlanning2D
++    {
++        // Graphics planning factoryからfreeze前に一回宣言。実IR読出し/GPU待機なし。
++        // recipe identity、schema/layout、全ordinal、producer、context bindingをslotへ固定。
++        public static PlanValue<PreparedDrawPacket2D> Declare<TContext, TSet, TIR>(
++            GraphicsPlanBuilder builder, IPipelineContextFactory<TContext> contexts,
++            PlanValue<DrawingDecoderInput2D<TSet>> input, PlanValue<TIR> ir,
++            DrawingPacketRecipe2D<TIR> recipe) where TContext : class where TSet : class;
++    }
 +    public sealed class DrawingPacketPreparation2D
 +    {
 +        // 同invocation authorityでrunをReadBundleし、metadataだけをCPU投影する。
 +        public static DrawingPacketPreparation2D Open(StagePreparationContext lifecycle,
 +            GraphicsStageCapabilities graphics);
++        // DrawingPacketPlanning2D.Declareが発行した同じ予約slotだけを埋める。
++        // recipe/input generation/ordinal/schema/layout/producer/context identityを完全照合。
++        // 未宣言slot、別invocation、freeze後の新recipe/shader追加を拒否する。
++        public PreparedDrawPacket2D Prepare<TSet, TIR>(ValueLease<DrawingDecoderInput2D<TSet>> input,
++            ValueLease<TIR> ir, DrawingPacketRecipe2D<TIR> recipe) where TSet : class;
 +        // 同run/codec/family/ABI/producerと全resource lookupを検証、Draw未発行で公開。
 +        public PreparedDrawPacket2D Prepare<TCommand>(ValueLease<DrawingCommandRun2D<TCommand>> run,
 +            IDrawingPacketCodec2D<TCommand> codec) where TCommand : DrawingCommand2D;
@@ -2093,16 +2265,17 @@ batchは送信試行前に全ticketを隔離し、次の状態で回収方法を
 +        int? PreparationDrawCount, int? ComputeDispatchCount, bool RecordingFinished);
 +    // partial record/取消し時は未観測総数null。raw/他componentの命令は数えない。
 +    public sealed record DrawingExpansionLimits2D(int MaximumCommands, int MaximumRanges,
-+        int MaximumInvocations, int MaximumNodes, ulong MaximumArenaBytes, DrawingResourceLimits2D Resources);
++        int MaximumInvocations, int MaximumNodes, ulong MaximumArenaBytes, DrawingResourceLimits2D Resources,
++        int MaximumCommandKinds, int MaximumDecoderRoutes);
 +    // 固定DAGとは別の明示的なbounded expansion宣言。routes/limitsを不変capture。
 +    public sealed class DrawingPipelineDefinition2D<TContext> where TContext : class;
 +    public static class DrawingPipelines
 +    {
-+        // leafのみの明示構成。batch optimizer/fallbackを暗黙追加しない。
++        // 選択decoder範囲→任意typed IR→作者Stage群を構成。leafはspecialization。
 +        public static DrawingPipelineDefinition2D<TContext> Compose<TContext>(
 +            DrawingPipelineRoutes2D<TContext> routes, DrawingExpansionLimits2D limits)
 +            where TContext : class;
-+        // 同種run準備→StableMerge→BatchPlan→EmitBatchを明示構成する。
++        // 同じregistryのdecoder出力へ任意BatchPlan/EmitBatchを明示接続する。
 +        public static DrawingPipelineDefinition2D<TContext> Compose<TContext>(
 +            DrawingPipelineRoutes2D<TContext> routes, DrawingExpansionLimits2D limits,
 +            DrawingBatching2D<TContext> batching) where TContext : class;
@@ -2165,6 +2338,15 @@ batchは送信試行前に全ticketを隔離し、次の状態で回収方法を
 +    // Drawing接続assemblyに置く。Planning/CoreからDrawing型を参照しない。
 +    public static class DrawingResourceLookup2D
 +    {
++        // mixed input lease全体からも同じ検証/producer継承を行う。ordinalとmemberを照合。
++        public static PlanImage Image<TSet, TCommand>(StagePreparationContext lifecycle,
++            GraphicsStageCapabilities graphics, ValueLease<DrawingDecoderInput2D<TSet>> input,
++            int originalOrdinal, DrawingCommandMember2D<TSet, TCommand> member,
++            DrawingImageReference2D reference) where TSet : class where TCommand : DrawingCommand2D;
++        public static PlanSampler Sampler<TSet, TCommand>(StagePreparationContext lifecycle,
++            GraphicsStageCapabilities graphics, ValueLease<DrawingDecoderInput2D<TSet>> input,
++            int originalOrdinal, DrawingCommandMember2D<TSet, TCommand> member,
++            DrawingSamplerReference2D reference) where TSet : class where TCommand : DrawingCommand2D;
 +        // named payloadのrole付き参照。ImageSchemaの宣言だけを返す。
 +        // 同invocationの正確なbinding authorityで両leaseを検証し、CPU Readは使わない。
 +        // index/role/期待schema/input generation/opaque binding identityを照合。
@@ -2202,6 +2384,18 @@ batchは送信試行前に全ticketを隔離し、次の状態で回収方法を
 +    public sealed class DrawingPipelineRoutesBuilder2D<TContext> where TContext : class
 +    {
 +        public DrawingPipelineRoutesBuilder2D(GraphicsDeviceSession session);
++        // mixed/whole-stream主API。正確なset identity/input/result/context/layoutを検証。
++        public DrawingDecoderRoute2D<TContext, TSet> RegisterDecoder<TSet>(
++            DrawingCommandSet2D<TSet> commands,
++            GraphicsPipelineTemplate<TContext, DrawingDecoderInput2D<TSet>, DrawingDecoderResult2D> template)
++            where TSet : class;
++        // 同じrouteを集合の複数型に結ぶ。token所属とrouteのset一致を照合。
++        public void SetDefault<TSet, TCommand>(DrawingCommandMember2D<TSet, TCommand> member,
++            DrawingDecoderRoute2D<TContext, TSet> route)
++            where TSet : class where TCommand : DrawingCommand2D;
++        // Run specializationを同じregistryへadopt。別default表を持たない。
++        public DrawingPipelineRoute2D<TContext, TCommand> RegisterRun<TCommand>(
++            DrawingBatchRoute2D<TContext, TCommand> run) where TCommand : DrawingCommand2D;
 +        public DrawingPipelineRoute2D<TContext, TCommand> Register<TCommand>(
 +            GraphicsPipelineTemplate<TContext, DrawingCommandPipelineRequest2D<TCommand>,
 +                DrawingCommandResult2D> template) where TCommand : DrawingCommand2D;
@@ -2217,14 +2411,11 @@ batchは送信試行前に全ticketを隔離し、次の状態で回収方法を
 +    {
 +        public DrawingPipelineOverrideBuilder2D(DrawingSceneSnapshot2D scene,
 +            DrawingPipelineRoutes2D<TContext> routes);
-+        // batch route keyを使う場合は同じFreeze済batchingへも束縛する。
-+        public DrawingPipelineOverrideBuilder2D(DrawingSceneSnapshot2D scene,
-+            DrawingPipelineRoutes2D<TContext> routes, DrawingBatching2D<TContext> batching);
++        public void Set<TSet, TCommand>(int ordinal, DrawingCommandMember2D<TSet, TCommand> member,
++            DrawingDecoderRoute2D<TContext, TSet> route)
++            where TSet : class where TCommand : DrawingCommand2D;
 +        // snapshot全体ordinalのactual型を照合。重複/範囲外/異registryは拒否する。
 +        public void Set<TCommand>(int ordinal, DrawingPipelineRoute2D<TContext, TCommand> route)
-+            where TCommand : DrawingCommand2D;
-+        // batch keyもsnapshot/registry/actual command型/重複を同じ規則で検証する。
-+        public void Set<TCommand>(int ordinal, DrawingBatchRoute2D<TContext, TCommand> route)
 +            where TCommand : DrawingCommand2D;
 +        public DrawingPipelineOverrides2D<TContext> Freeze();
 +    }
@@ -2466,6 +2657,7 @@ batchは送信試行前に全ticketを隔離し、次の状態で回収方法を
 - Core hostへExecutionRuntimeとruntime capability castを必須化する: 単一hostへ配送を集められるが、CPUだけの構成にも具象依存を強制し、能力不足を実行時まで隠す。Stageの型付き要件と明示bindingを選ぶ。
 - typed処理をなくしRenderGraphだけにする: resource依存は表せるが、CPU値を含む型付き部品交換と非描画処理の再利用を失う。入口を分け、実行基盤だけを統合する。
 - 直接systemも全てStageへ書き換える: structured解析を統一できるが、実commandの独自記録能力と正常な外部interopを失う。有限manifestを持つ別segmentと共同hostを選ぶ。
+- 必ず同型runへ分けて後段emitterだけを共有する: 種類横断のgeometry/coverage/paint処理を一回のStageへ渡せない。担当command集合と選択routeを範囲境界にする。
 - type別global sortまたはleaf発行後の画像だけをbatch化する: 前者はpainter順を壊し、後者は異種命令の一Draw発行を実現しない。元ordinalのdeferred packetと供給済familyを選ぶ。
 - 全効果を自動でshader融合する: pass削減の余地はあるが、色・resolve・clip・filter順序と精度の別判断になる。本判断では明示構成を使う。
 
@@ -2476,6 +2668,7 @@ batchは送信試行前に全ticketを隔離し、次の状態で回収方法を
 - **得られる効果**: 重複管理と不整合な所有境界をなくす。table数やpass数を一律に減らす保証ではない。
 - **移行の負担**: 実装と利用側を一緒に変更し、custom effect、独自batch、DI登録、shader payload接続も書き換える。互換adapterや二重実行経路を維持しない。
 - **依存方向**: Coreの型付き構築からGPU/Executionへの具象依存を除き、各Stageと接続assemblyが必要サービスへ依存する。共通Graphics計画の上にRenderGraph・画像効果・Drawing2Dを置く。RenderGraphとtyped Graphicsの循環を作らず、Resources連携は共通sessionへartifact leaseとpublication snapshotを供給する。
+- **decoderの受入条件**: Rect,Path,Rectの同一route・互換scope/dependency/capacityでRectPathStageが一回だけR,P,Rを受けること、Path overrideで三回元順に分かれること、同型別routeはsplit・異型同routeはtype分割なしを確認する。共通emitterだけの共有では合格にしない。member tokenのnonmember/foreign/stale/重複、欠けたdefault/route、IR schema/layoutとcontext不一致を部分compile前に拒否する。CPU/GPU decoder・whole-stream・単command adapterが同一registryとvisitorを通り、snapshot/registry更新でcacheを失効することを確認する。
 - **型の受入条件**: 小さい要求のStage・factoryを豊かなcontextへ接続でき、逆方向・能力不足・異なるpayload・要件を失ったInvokeはコンパイルエラーになることを確認する。1〜6入力とtemplateでも同じ契約を確認する。CPUのみの構成はGPU/Executionを供給せず評価できる。factory/processorの反変性とdefinition visitorの二重反変位置もC# compilerで確認し、native統合の成立とは分ける。
 - **背景入力の受入条件**: parent背景copy→route read→ReplaceWithBackdropの依存とversion一致、背景欠落・foreign frame・stale versionの拒否、metadata projection後だけCPU geometryが読めること、request/背景bundleへのgeneric CPU Read拒否と全Device子の列挙を確認する。
 - **正規化の受入条件**: DrawImageのview/sampler、coverage mask、distance field、再帰paint DAG、clip paint、mesh paint、画像付き拡張clip/maskをobject-backed/packedの両方で検証する。CPU projectionにnative owner・raw Command参照がなく、image/samplerのrole別indexが全てopaque子と独立leaseへ対応すること、誤role/別binding/期限切れsamplerを拒否することを確認する。
