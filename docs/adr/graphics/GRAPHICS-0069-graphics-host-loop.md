@@ -1,4 +1,4 @@
-# ADR-GRAPHICS-0054: 有限slotと固定owner pumpで表示ゲームループを駆動する
+# ADR-GRAPHICS-0069: 有限slotと固定owner pumpで表示ゲームループを駆動する
 
 - 状態: 採用
 - 日付: 2026-11-30

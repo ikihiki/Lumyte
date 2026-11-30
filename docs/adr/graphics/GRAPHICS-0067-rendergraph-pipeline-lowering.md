@@ -1,4 +1,4 @@
-# ADR-GRAPHICS-0047: RenderGraph宣言を共通Pipeline計画へ変換する
+# ADR-GRAPHICS-0067: RenderGraph宣言を共通Pipeline計画へ変換する
 
 - 状態: 採用
 - 日付: 2026-11-29
@@ -222,6 +222,8 @@ AsRenderGraph → Import（状態・version・使用権）
 -    public sealed class RenderGraphContext;
  }
 ~~~
+
+- **template**: GraphicsPipelineTemplate<TContext, A, O>は同じcontextのIGraphicsPlanSourceを実装する。RenderGraphの簡易Invokeは同frameのIGraphicsStageContextだけを供給し、それ以上の能力を要求するtemplateを受け取らない。複合contextでは型付きfactoryを渡すDeclareを使う。factory/processorは公開契約であり、外部作者も同じ宣言・検証を通す。DeviceをCPU可読にせず、Deviceを含むbundleも再帰的に制限し、Graphics能力のviewから宣言を追加する。
 
 ## 検討した代替案
 

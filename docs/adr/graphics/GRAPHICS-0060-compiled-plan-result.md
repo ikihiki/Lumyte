@@ -1,4 +1,4 @@
-# ADR-GRAPHICS-0055: 両形式のコンパイル結果を共通のframe計画として定める
+# ADR-GRAPHICS-0060: 両形式のコンパイル結果を共通のframe計画として定める
 
 - 状態: 採用
 - 日付: 2026-11-30
@@ -54,47 +54,30 @@ CompiledGraphicsPlanは、有限manifest（実行対象の閉じた目録）と�
 
 ### 利用者の変更前・変更後
 
-同じ一回のぼかしについて、変更前はGraph固有のcompile結果を記録し、送信と完了待機を接続する。
+変更前は基準コミットのRenderGraph.Compile/RecordでGraph固有の結果を受け取る。
 
 ~~~csharp
-using Lumyte.Graphics.Abstractions;
-using Lumyte.Graphics.ImageEffects;
-
-EffectImage output = parent.AppendGaussianBlur(source, 3, 3);
-parent.MarkOutput(output.Texture);
-using var plan = parent.Compile();
-using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
+// 変更前: 同じ仕事の宣言と使用権は構築済み。
+using var plan = graph.Compile();
 plan.Record(commands);
-commands.Finish();
-using IGraphicsSubmission submitted = device.Queue.Submit([commands]);
-await submitted.WaitAsync();
-// GPU完了後にcommand、planを返す。
+// Finish・明示Submit・実完了確認後にcommand、planを返す。
 ~~~
 
-変更後は、入力の組立て方にかかわらず同じCompiledGraphicsPlanを受け取る。次は直接宣言を入力にした提案APIの例であり、template.Declareで作った同frameの出力でもCompile以降は同じである。
-
-session、device、入力viewと独立use lease、既知のincoming state/version、有限予算、GraphicsExecutionModuleの登録・開始は初期化済みとする。固定ownerのphase pumpを非同期待機中も続け、取得した全ownerを直ちにアプリの回収台帳へ登録する。
+変更後は入力の構築形式を問わず同じframeの結果を受け取る。frameは取得済みで、有限入力・独立使用権と全仕事を共通builderへ宣言し、最終出力をframe.Plan.Exportでroot化済みとする。
 
 ~~~csharp
 using Lumyte.Graphics.Planning;
-using Lumyte.Graphics.RenderGraph;
-using Lumyte.Graphics.ImageEffects;
 
-var frame = session.CreateFrame();
-var graph = frame.AsRenderGraph();
-PlanImage input = graph.ImportImage(sourceView, sourceUseLease, description, incoming, contentVersion);
-PlanImage output = graph.AppendEffect(new GaussianBlurEffect(3, 3), input);
-graph.Export(output);
 CompiledGraphicsPlan result = await frame.CompileAsync(ct);
-PreparedGraphicsExecution prepared = await result.PrepareAsync(ct); // 一回だけ。
-GraphicsExecution execution = session.CreateExecution(prepared); // 一回だけclaim。
-await execution.ExecuteAsync(ct); // 全epochの実GPU完了と必要command退役。
+PreparedGraphicsExecution prepared = await result.PrepareAsync(ct);
+GraphicsExecution execution = session.CreateExecution(prepared);
+await execution.ExecuteAsync(ct);
 await execution.RetireAsync();
 await result.RetireAsync();
 await frame.RetireAsync();
 ~~~
 
-正常時の退役順を示す例である。失敗・取消しではownerを保持してdrain・回収へ進み、無条件Disposeで解放しない。手動経路はPresentを暗黙実行せず、表示は別途取得targetと共同送信の契約へ接続する。
+全ownerを取得直後に回収台帳へ登録する。正常時の退役だけを示し、失敗・取消しでは開始済み仕事のdrain・実GPU完了・必要command退役まで入力使用権とownerを保持する。固定ownerのphase pumpは待機中も継続する。
 
 ### 検証と同じ実行経路への受渡し
 
@@ -133,24 +116,7 @@ Submit受理不明ではowner・予算を隔離し、既知submissionのDrainと
 
 ### 契約と API 差分
 
-固定基準コミットに対する提案宣言を示す。共通結果の公開型はここで一度だけ宣言し、Prepare/実行/画像ownerの型を再宣言しない。採用したメンバーと契約を維持し、公開APIを追加・削除・改名する整理ではない。
-
-~~~diff
- namespace Lumyte.Graphics.Planning
- {
-+    public sealed class CompiledGraphicsPlan : IDisposable
-+    {
-+        // Export済の最終PlanImageだけ。Prepare前に論理producer/epoch/最大保持量を予約。
-+        public GraphicsImageExportReservation ReserveImageExport(PlanImage output);
-+        // 一回だけ。最初の区間を準備し、全epochの実行/ownerを代表するpreparedを返す。
-+        // 後段の区間準備は唯一のGraphicsExecutionが内部で進める。Submitなし。
-+        public ValueTask<PreparedGraphicsExecution> PrepareAsync(CancellationToken cancellationToken);
-+        // export/useを含むprepared ownerが残れば拒否し、回収台帳で再試行可能。
-+        public ValueTask RetireAsync();
-+    }
-
- }
-~~~
+公開型・メンバーの追加・削除・改名はない。共通Graphics境界の正規宣言を重複せず、この判断は成果物と動作の契約を定める。
 
 ## 検討した代替案
 
