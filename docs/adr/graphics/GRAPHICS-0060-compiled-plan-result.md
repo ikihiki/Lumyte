@@ -16,19 +16,19 @@
 
 ### 結果の二つの水準
 
-GraphicsのBuild結果とframeのCompile結果は、異なる水準の成果物である。
+passiveな再利用定義とbuilderのCompile結果は、異なる水準の成果物である。
 
 | 水準 | 成果物と所属 | 再利用の意味 |
 | --- | --- | --- |
-| 一般programのBuild | CompiledPipelinePlan。型付きDAG・factory・要求上限 | 毎回の新入力で一般評価、またはbackendへ射影 |
-| Graphics適合Build | CompiledPipelinePlan。不変の算法・factory・schema・能力・上限 | 新しいframeと入力をDeclareできる |
-| frameのCompileAsync | CompiledPipelinePlan。そのframeのinstance・version・producerと実行計画 | 別入力への再束縛や消費済frameの再実行はしない |
+| CPU builderのCompile | CompiledPipelinePlan。型付きDAG・factory・要求上限と実行方法 | Reusable。毎回の新入力で一般評価する |
+| builderのDefine | IPipelineDefinition。不変の算法・factory・schema・能力・上限 | 新しいGPU builderへDeclare/Invokeする |
+| GPU builderのCompileAsync | CompiledPipelinePlan。そのframeのinstance・version・producerと実行計画 | 別入力への再束縛や消費済frameの再実行はしない |
 
-Coreの共通結果CompiledPipelinePlanはDAGと実行方法の両方を所有する。CPU compilerとGraphics compilerはそれぞれinternal派生を返し、GraphicsのBuildとframe Compileも同じ公開基底へ収束する。Declareは保存された定義metadataを同frameへ展開するauthoring操作であり、独立CPU実行結果を別の公開executorへ変換しない。一般CPU評価にframeやGPU依存を強制しない。templateを再利用しても、in-flightの可変資源や入力内容を一つのcompiled結果へ差し替えない。
+Coreの共通結果CompiledPipelinePlanはDAGと実行方法の両方を所有する。CPU compilerとGraphics compilerはそれぞれinternal派生を返し、GPU builderのtyped/Unit Compileも同じ公開基底へ収束する。Declareは保存された定義metadataを同frameへ展開するauthoring操作であり、独立CPU実行結果を別の公開executorへ変換しない。一般CPU評価にframeやGPU依存を強制しない。templateを再利用しても、in-flightの可変資源や入力内容を一つのcompiled結果へ差し替えない。
 
 ~~~text
 直接Import / pass / effect ───────────────────────┐
-定義 → Build → template → 同frameへのDeclare ────┤
+定義 → passive template → 同frameへのDeclare ────┤
                                                 ↓
               frame.CompileAsync → CompiledPipelinePlan
                → plan.PrepareAsync（束縛・予約のみ）
@@ -76,7 +76,7 @@ using var executed = await result.ExecuteAsync(prepared, ct);
 executed.Dispose(); // 結果scopeのpinを先に返す。
 prepared.Dispose();
 await result.RetireAsync();
-await frame.RetireAsync();
+frame.Dispose(); // Compile成功後は非所有。回収はplanが担当。
 ~~~
 
 全ownerを取得直後に回収台帳へ登録する。正常時の退役だけを示し、失敗・取消しでは開始済み仕事のdrain・実GPU完了・必要command退役まで入力使用権とownerを保持する。固定ownerのphase pumpは待機中も継続する。
@@ -87,7 +87,7 @@ await frame.RetireAsync();
 
 - **admission**: 入力のschema、有限extent、要求能力、device世代、frame、scope期限、内容version、producer、独立使用権を検証する。default/foreign/stale、能力不足、上限超過と循環依存を拒否し、全opaque子とbinding identityをCPU processor開始前・各宣言操作前にも照合する。
 - **中間version**: 旧handleを最新内容へ更新しない。外部readerを含む旧内容は順序付け、別配置または明示copyで保存し、不可能なら失敗する。semantic useとwhole-tableの物理露出の保持区間を合わせ、dead producerを物理露出で復活させない。
-- **一回権**: 手動CompileAsync、内部の統合実行、共同batch記録は同じatomic one-shot権で競合する。最初のawait前にclaimし、失敗・取消し後も同frameを再実行せず、freeze後の追加を拒否する。
+- **一回権**: 個別CompileとbatchのCompile/Sealは同じbuilder compile一回権で競合し、最初のawait前にclaim/freezeする。成功後はSingleUse planのPrepare admissionとrun.Executeの独立した一回claimへ進む。失敗・取消し後のbuilder再Compile、freeze後追加とrun再送信を拒否する。
 - **準備と実行**: PrepareAsyncは一回だけ値非依存の既知準備と全体ownerを代表するpreparedを返す。plan.ExecuteAsyncが一回claimし、後続epochの準備は唯一の実行内で行う。Recordは確保・登録・I/Oをせず、明示実行だけが送信する。
 
 ### 独立出力と失敗時の保持
@@ -108,7 +108,7 @@ Submit受理不明ではowner・予算を隔離し、既知submissionのDrainと
 
 | 境界 | 確定する内容 | まだ行わないこと |
 | --- | --- | --- |
-| Complete / Build | 算法、factory、不変capture、typed edge、schemaと要求上限 | frame固有の内容version・binding・送信を固定しない |
+| Define / Build | 算法、factory、不変capture、typed edge、schemaと要求上限 | frame固有の内容version・binding・送信を固定しない |
 | frameへのDeclare／直接宣言 | instance、入力所属、producer依存、有限recipeと転送slot | GPU送信、実Host結果を待つ評価をしない |
 | Compile | 全入口のroot・culling・依存順・配置／binding計画 | 未完了GPU結果をCPU値として読まない |
 | epoch Prepare | 当該区間のnative資源・table・payload・PSO | 実送信を隠さず、未知recipeを追加しない |

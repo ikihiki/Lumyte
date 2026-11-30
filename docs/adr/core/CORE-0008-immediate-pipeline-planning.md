@@ -10,7 +10,7 @@
 
 ## 決定
 
-即時形式は呼出しごとに新しいPipelineGraphを構築し、同じBuildからCompiledPipelinePlanを得る。入力依存の構造はBuild前に確定し、実入力は別のPrepareAsync引数へ渡す。専用builder、別結果型、入力を暗黙に抱えるcontainerは追加しない。
+即時形式は呼出しごとに新しいPipelineBuilderを生成し、同じCompileからCompiledPipelinePlanを得る。入力依存の構造はCompile前に確定し、実入力は別のPrepareAsync引数へ渡す。別builder、別結果型、入力を暗黙に抱えるcontainerは追加しない。
 
 ### 利用者の変更前・変更後
 
@@ -26,14 +26,14 @@ int output = input < 0 ? checked(input + 2) : checked(input + 1);
 ~~~csharp
 using Lumyte.Pipelines;
 
-using var host = new PipelineBuildHost(new PipelineBudget(8, 4096, 2, 1));
 foreach (int input in new[] { 10, 20, -10 })
 {
-    var g = new PipelineGraph<IPipelineContext, int>();
-    var output = g.Input.Then(increment);
+    using var builder = new PipelineBuilder<IPipelineContext, int>(
+    new PipelineBudget(8, 4096, 2, 1), new("int", 1, "int32", 1, 4));
+    var output = builder.Input.Then(increment);
     if (input < 0) output = output.Then(increment);
     using CompiledPipelinePlan<IPipelineContext, int, int> immediate =
-        host.Build(g.Complete(output));
+        builder.Compile(output);
     using var run = await immediate.PrepareAsync(contexts, input, ct);
     using PipelineResult<int> result = await immediate.ExecuteAsync(run, ct);
     Console.WriteLine(result.Value); // 11、21、-8
@@ -42,20 +42,20 @@ foreach (int input in new[] { 10, 20, -10 })
 
 ~~~text
 呼出しの不変入力snapshot → アプリが構造を選択 → 新graph
- → Complete（seal） → Build → CompiledPipelinePlan
+ → Compile（seal） → CompiledPipelinePlan
  → PrepareAsync(contexts, 同snapshot) → PreparedPipelineRun（評価なし） → plan.ExecuteAsync(run) → PipelineResult
 ~~~
 
-正常時の寿命を示す。失敗・取消し時は開始済み処理のdrainと回収まで入力とcontexts、plan、hostを保持する。未完了cleanupは同じ台帳で再試行する。
+正常時の寿命を示す。失敗・取消し時は開始済み処理のdrainと回収まで入力とcontexts、plan、builderを保持する。未完了cleanupは同じ台帳で再試行する。
 
 ### templateと即時形式の一致点
 
-両形式のBuild結果は同じ型付きprogramであり、root・node・producer・factory・要件と評価境界が一致する。
+両形式のCompile結果は同じ型付きprogramであり、root・node・producer・factory・要件と評価境界が一致する。
 
 | 項目 | template形式 | 即時形式 |
 | --- | --- | --- |
 | 構築 | 不変definitionを一度構築 | 入力snapshotに応じて毎回新graph |
-| コンパイル | 一度Buildして保存 | 各構築を同じBuildへ渡す |
+| コンパイル | 一度Compileして保存 | 各構築を同じCompileへ渡す |
 | 結果 | CompiledPipelinePlan | CompiledPipelinePlan |
 | 実入力 | 毎回PrepareAsyncへ渡す | 構造選択に使ったsnapshotを別引数で渡す |
 | 評価結果 | 新runのPipelineResult | 新runのPipelineResult |
@@ -64,8 +64,8 @@ foreach (int input in new[] { 10, 20, -10 })
 
 ### 所属・上限・閉鎖
 
-- **構築**: PortとPipelineEdgeのpayload型、TContext、builder所属は保持する。別graphのport、default/foreign edge、循環、未登録producerと予算超過をComplete/Buildで拒否する。
-- **閉鎖**: Complete後は追加・二回Completeを拒否し、Build済みprogramのfactoryやedgeを書換えない。構造を変える次の呼出しには新graphを作る。
+- **構築**: PortとPipelineEdgeのpayload型、TContext、builder所属は保持する。別graphのport、default/foreign edge、循環、未登録producerと予算超過をCompileで拒否する。
+- **閉鎖**: Compile後は追加・二回Compileを拒否し、Compile済みprogramのfactoryやedgeを書換えない。構造を変える次の呼出しには新graphを作る。
 - **評価**: schemaなし入力にはMaxInputElementsを使い、全opaque子とrun/node/scope/世代/producerを最初のprocessor前に検査する。実出力もOutputMaxElementsとcompiled上限を照合する。
 - **多入力**: 分岐・合流も同じgraphへ登録し、1〜6入力visitorでexact factoryと入力順を保持する。独立評価のValueLeaseを別runへ繋ぎ直さない。
 
@@ -73,12 +73,12 @@ Prepareではprocessorを呼ばず、ExecuteだけがEvaluateAsyncを呼び実�
 
 ### 契約と API 差分
 
-基準コミットには対応するCore APIがない。提案するPipelineGraph、Complete、PipelineBuildHost.BuildとCompiledPipelinePlan.PrepareAsyncとExecuteAsyncを即時構築にも使い、新しい公開型・overloadは追加しない。templateと即時形式を区別するのは構築時期であり、結果interfaceの別名ではない。
+基準コミットには対応するCore APIがない。提案するPipelineBuilderとCompileとCompiledPipelinePlan.PrepareAsyncとExecuteAsyncを即時構築にも使い、新しい公開型・overloadは追加しない。templateと即時形式を区別するのは構築時期であり、結果interfaceの別名ではない。
 
 ## 検討した代替案
 
 - 専用の即時builderと入力束縛済み結果を設ける: 一回の呼出しは短いが、同じ型付きgraphとcompilerを二重管理する。入力と不変programを分離した既存境界を選ぶ。
-- Evaluate中に未知nodeを追加する: 入力を見て自由に展開できるが、closed DAGと事前の有限上限を保証できない。構造選択はBuild前に行う。
+- Evaluate中に未知nodeを追加する: 入力を見て自由に展開できるが、closed DAGと事前の有限上限を保証できない。構造選択はCompile前に行う。
 
 ## 結果と影響
 

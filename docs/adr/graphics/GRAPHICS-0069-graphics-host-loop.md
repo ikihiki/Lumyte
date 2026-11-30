@@ -59,7 +59,7 @@ surface.Dispose();
 停止: 新規入場停止 → 開始済Taskを全観測/drain → 世代別回収 → owner停止
 ~~~
 
-次のC#は変更後の公開境界を使うnative host例である。AppSlotはアプリの所有権台帳entryで、下記のフィールドを持つ。PrepareMixedAsyncはアプリの明示的な準備関数であり、raw scene、Graph postprocessと2D UI、raw overlayを同じslot.Batchへ登録し、Sealと三segmentのrecordまでを行う。送信やPresentは行わない。AcquireSurfaceImage成功直後にonSurfaceRegisteredを呼び、GraphicsContextFactoryはbatch.Ownへ一回移管する。各direct sourceは同deviceの未記録commandと有限closure、準備ownerを持ち、AddDirect成功時だけ移管する。AddFrameは同frameの最終PlanImageから後継interop versionを返す。Seal後のrecordは単一epoch限定であり、SubmitやGPU待機を含まない。
+次のC#は変更後の公開境界を使うnative host例である。AppSlotはアプリの所有権台帳entryで、下記のフィールドを持つ。PrepareMixedAsyncはアプリのraw明示経路関数であり、値確定済・単一queue/epochのGPU recipeだけを受け入れる。ここで渡すpostEffectとrendererにも未評価CPU Stageを含めない。通常のCPU decoder/Scan/Selectをdeferする構成はraw Seal経路でなくwhole-batch Compile→共通Prepare→Executeへ渡す。raw scene、Graph postprocessと2D UI、raw overlayを同じslot.Batchへ登録し、Sealで全native準備とstructured segmentのRecord/Finish、続く二つのRecordDirectAsyncでdirect segmentのRecord/Finishまでを行う。送信やPresentは行わない。AcquireSurfaceImage成功直後にonSurfaceRegisteredを呼び、GraphicsContextFactoryはbatch.Ownへ一回移管する。各direct sourceは同deviceの未記録commandと有限closure、準備ownerを持ち、AddDirect成功時だけ移管する。AddBuilderは同frameの最終PlanImageから後継interop versionを返す。Seal後のrecordは単一epoch限定であり、SubmitやGPU待機を含まない。
 
 ~~~csharp
 using System;
@@ -239,8 +239,8 @@ batchは送信試行前に全ticketを隔離し、次の状態で回収方法を
 | --- | --- |
 | NotAttempted | Queue未試行。開始taskをdrainしてAbortし、登録済surface pinはrelease確認まで残す。 |
 | AcceptanceUnknown | Queue呼出し前にこの状態へ移る。例外でreceiptなしなら保持して拒否。trusted device proofのRecoverだけがRecoveredへ進める。 |
-| KnownSubmitted | 実receiptをattach前に保存。attach失敗でも既知。receiptの実GPU完了まで待ちGpuCompleteへ進む。 |
-| GpuComplete / Recovered | command-firstのGPU側回収を再試行。成功済返却はskip。native surface releaseを捏造しない。 |
+| KnownSubmitted | 実receiptをattach前に保存。attach失敗でも既知。receiptの実GPU完了まで待ちGpuDefineへ進む。 |
+| GpuDefine / Recovered | command-firstのGPU側回収を再試行。成功済返却はskip。native surface releaseを捏造しない。 |
 
 ### 共通planとhostの責務
 

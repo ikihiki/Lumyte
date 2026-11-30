@@ -178,25 +178,25 @@ var setBuilder = new DrawingCommandSetBuilder2D<RectPathSet>();
 var rectMember = setBuilder.Member<FillRectCommand2D>();
 var pathMember = setBuilder.Member<FillPathCommand2D>();
 var set = setBuilder.Freeze();
-var g = new PipelineGraph<IGraphicsStageContext, DrawingDecoderInput2D<RectPathSet>>();
+var g = new PipelineBuilder<IGraphicsStageContext, DrawingDecoderInput2D<RectPathSet>>(pipelineBudget, inputDescription);
 var spans = g.Input.Then(rectPathStage);
 var finished = g.Stage(finishShapes, spans, g.Input);
-var sharedTemplate = session.Build(g.Complete(finished), pipelineBudget);
+var sharedTemplate = g.Define(finished);
 var registry = new DrawingPipelineRoutesBuilder2D<IGraphicsStageContext>(session);
 var shared = registry.RegisterDecoder(set, sharedTemplate);
-var rectOnly = registry.RegisterDecoder(set, session.Build(separateRect, pipelineBudget));
-var pathOnly = registry.RegisterDecoder(set, session.Build(separatePath, pipelineBudget));
+var rectOnly = registry.RegisterDecoder(set, separateRect);
+var pathOnly = registry.RegisterDecoder(set, separatePath);
 registry.SetDefault(rectMember, shared);
 registry.SetDefault(pathMember, shared);
 var drawingRoutes = registry.Freeze();
 var definition = DrawingPipelines.Compose(drawingRoutes, drawingLimits);
-var wholePipeline = DrawingPipelines.Build(session, definition, pipelineBudget);
+var wholePipeline = DrawingPipelines.Define(definition, pipelineBudget);
 var renderer = new Renderer2D<IGraphicsStageContext>(session, wholePipeline);
 // sceneはordinal 0=Rect, 1=Path, 2=Rect。overrideなしなら共有Stage一回がR,P,Rを受ける。
 var choices = new DrawingPipelineOverrideBuilder2D<IGraphicsStageContext>(scene, drawingRoutes);
 choices.Set(1, pathMember, pathOnly); // Pathだけ別方式。[R]/[P]/[R]の三invocation。
 var overrides = choices.Freeze();
-var frame = session.CreateFrame();
+var frame = session.CreateBuilder(pipelineBudget, new("core.unit", 1, "unit", 1, 0));
 var contexts = new GraphicsContextFactory(frame);
 DrawingResourceDirectoryValidator2D.Register(contexts, drawingLimits.Resources);
 var inputs = DrawingInputs2D.FromSnapshot(frame, scene, overrides);
@@ -208,7 +208,7 @@ using var completed = await executable.ExecuteAsync(preparedRun, ct);
 completed.Dispose();
 preparedRun.Dispose();
 await executable.RetireAsync();
-await frame.RetireAsync();
+frame.Dispose(); // Compile成功後は非所有。回収はplanが担当。
 contexts.Dispose(); // 失敗時は既存Drain/回収契約どおり保持する。
 ~~~
 
@@ -231,8 +231,8 @@ using Lumyte.Graphics.Drawing2D;
 // Contribute: (Device<ImageSchema>, metadata, DrawingBackdrop2D) → DrawingCommandResult2D
 // 背景を必要とする算法はopaque背景portをPaint等にも明示的に接続する。
 // Contributeも作者提供stage。合成mode/versionを明示し共通結果へ揃える。
-var g = new PipelineGraph<IGraphicsStageContext,
-    DrawingCommandPipelineRequest2D<FillRectCommand2D>>();
+var g = new PipelineBuilder<IGraphicsStageContext,
+    DrawingCommandPipelineRequest2D<FillRectCommand2D>>(pipelineBudget, inputDescription);
 var metadata = g.Input.Then(DrawingCommandInputs2D.Metadata<FillRectCommand2D>());
 var backdrop = g.Input.Then(DrawingCommandInputs2D.Backdrop<FillRectCommand2D>());
 var resources = g.Input.Then(DrawingCommandResources2D.Resources<FillRectCommand2D>());
@@ -241,10 +241,10 @@ var coverage = g.Stage(stages.Coverage, geometry, metadata);
 var paint = g.Stage(stages.Paint, coverage, metadata, resources);
 var image = paint.Then(stages.Resolve);
 var contribution = g.Stage(stages.Contribute, image, metadata, backdrop);
-var fastFillTemplate = session.Build(g.Complete(contribution), pipelineBudget);
+var fastFillTemplate = g.Define(contribution);
 // preciseFillDefinitionは同じrequest/result型、imageDefinitionはDrawImageCommand2D入力。
-var preciseFillTemplate = session.Build(preciseFillDefinition, pipelineBudget);
-var imageTemplate = session.Build(imageDefinition, pipelineBudget);
+var preciseFillTemplate = preciseFillDefinition;
+var imageTemplate = imageDefinition;
 var registry = new DrawingPipelineRoutesBuilder2D<IGraphicsStageContext>(session);
 var fastFill = registry.Register<FillRectCommand2D>(fastFillTemplate);
 var preciseFill = registry.Register<FillRectCommand2D>(preciseFillTemplate);
@@ -254,7 +254,7 @@ registry.SetDefault<DrawImageCommand2D>(drawImage);
 var drawingRoutes = registry.Freeze();
 // 既知routeと有限上限を定義時にcapture。内部にscan/router/mergeを持つ追加API。
 var drawingDefinition = DrawingPipelines.Compose(drawingRoutes, drawingLimits);
-var drawingTemplate = DrawingPipelines.Build(session, drawingDefinition, pipelineBudget);
+var drawingTemplate = DrawingPipelines.Define(drawingDefinition, pipelineBudget);
 var renderer = new Renderer2D<IGraphicsStageContext>(session, drawingTemplate);
 // template三つとdrawingRoutesは、以後の全frameのdrain/回収までloop外で保持する。
 ~~~
@@ -296,7 +296,7 @@ using Lumyte.Graphics.Planning;
 var choices = new DrawingPipelineOverrideBuilder2D<IGraphicsStageContext>(immutableScene, drawingRoutes);
 choices.Set<FillRectCommand2D>(0, preciseFill);
 var overrides = choices.Freeze();
-var frame = session.CreateFrame();
+var frame = session.CreateBuilder(pipelineBudget, new("core.unit", 1, "unit", 1, 0));
 var contexts = new GraphicsContextFactory(frame); // frameごとに新しく束縛する。
 DrawingResourceDirectoryValidator2D.Register(contexts, drawingLimits.Resources);
 DrawingInputBuffers2D inputs = DrawingInputs2D.FromSnapshot(frame, immutableScene, overrides);
@@ -309,7 +309,7 @@ using var completed = await executable.ExecuteAsync(preparedRun, ct); // precise
 completed.Dispose();
 preparedRun.Dispose();
 await executable.RetireAsync();
-await frame.RetireAsync();
+frame.Dispose(); // Compile成功後は非所有。回収はplanが担当。
 contexts.Dispose(); // 正常退役後。失敗時はDrain/世代退役の回収まで保持する。
 ~~~
 
@@ -330,7 +330,7 @@ CPU記録とGPU算法を分離し、共通計画へ変換してもpainter順・s
 
 ### 共通型との接続と実行契約
 
-Drawing assemblyはschema・codec・route・bounded expansion・結果を所有し、一般DAGとnative実行器は所有しない。Lumyte.PipelinesのPipelineGraph、IStage/Factory/Processor、IPipelineBundle、Host/Device、ValueLease、IPipelineContextFactoryと、Lumyte.Graphics.PlanningのGraphicsDeviceSession、GraphicsFrameScope、GraphicsContextFactory、共通CompiledPipelinePlan、PlanValue/PlanImage、IGraphicsStagePlanningFactory、GraphicsStageCapabilitiesを使用する。Core/PlanningはDrawing型へ逆依存せず、directoryは公開IPipelineResourceDirectoryと登録済validatorの一般境界へ接続する。
+Drawing assemblyはschema・codec・route・bounded expansion・結果を所有し、一般DAGとnative実行器は所有しない。Lumyte.PipelinesのPipelineBuilder、IStage/Factory/Processor、IPipelineBundle、Host/Device、ValueLease、IPipelineContextFactoryと、Lumyte.Graphics.PlanningのGraphicsDeviceSession、GraphicsPipelineBuilder、GraphicsContextFactory、共通CompiledPipelinePlan、PlanValue/PlanImage、IGraphicsStagePlanningFactory、GraphicsStageCapabilitiesを使用する。Core/PlanningはDrawing型へ逆依存せず、directoryは公開IPipelineResourceDirectoryと登録済validatorの一般境界へ接続する。
 
 - **contextとfactory**: TContextを全Stage・template・routeで保持する。visitorは1〜6入力それぞれのcaptured factoryと同arity typed edgeを渡し、任意IRと不変パラメーターを型消去しない。factoryはbuild依存をcaptureしprocessorはrun間再入可能にする。invocationサービスはEvaluateAsyncの独立引数で借り、可変fieldへ保存しない。
 - **配置とprovenance**: Hostはschema付きCPU内容、Deviceは配置・version・producer宣言である。CPU Readは全opaque子を持つ値を拒否し、Graphicsの宣言viewだけが正確なbinding authorityで全子を検証する。ValueLeaseのrun/node/scope/世代、borrow、ownerと二重公開を検査する。一般bundleの深さ16・子総数64を守り、専用directoryも全entry走査と有限予約を省略しない。
@@ -339,7 +339,7 @@ Drawing assemblyはschema・codec・route・bounded expansion・結果を所有�
 - **失敗と出力**: 部分宣言失敗でframeを無効にし、待機取消しをGPU取消しとしない。Submit受理不明はownerと予約を隔離し、session.DrainAsyncまたは信頼されたdevice世代退役証明で回収する。証明なしの有限時間解放は保証しない。同期Disposeは暗黙待機せず、cleanup再試行で成功済返却を繰り返さない。Exportはroot指定だけで、次frameへの画像保持はCompile前のframe.ReserveImageExportと成功後AcquireUseを使う。
 - **共通GPU契約**: source/readとtarget preserve/writeはversion・range・incoming stateとphysical identityで検査する。外部readerのある旧versionを保持し、whole-table物理露出と参照closureを含めた上限を守る。componentは独立allocator/table/Submitを持たず、native準備とupload/Unmapはepoch Prepareで終えRecordで生成へfallbackしない。
 
-- **application入力の個数**: schemaのないIImmutablePipelineInputのElementCountを1と推測しない。PipelineBudget.MaxInputElementsへ有限の上限を明示し、Buildはその上限でDescribeする。入力admissionで超過をprocessor開始前に拒否する。中間の動的metadataにはproducerのOutputMaxElementsを要求し、同期・非同期の出力公開でもその上限を照合する。scalarとschema由来のextentは別に扱う。Graphicsのsession.BuildとDrawingPipelines.BuildもPipelineBudgetを明示引数で受け取り、不変templateへ捕捉する。Describeと実入力admissionは同じMaxInputElementsを使い、GraphicsPlanningBudgetのnative予算から推測しない。
+- **application入力の個数**: schemaのないIImmutablePipelineInputのElementCountを1と推測しない。PipelineBudget.MaxInputElementsへ有限の上限を明示し、Buildはその上限でDescribeする。入力admissionで超過をprocessor開始前に拒否する。中間の動的metadataにはproducerのOutputMaxElementsを要求し、同期・非同期の出力公開でもその上限を照合する。scalarとschema由来のextentは別に扱う。Graphics builderのconstructorとDrawingPipelines.DefineはPipelineBudgetを明示引数で受け取る。Defineはbounded recipeをpassiveなfactory metadataへ固定し、共通builderへのDeclare/Invoke後のCompileが実行ownerを生成する。Describeと実入力admissionは同じMaxInputElementsを使い、GraphicsPlanningBudgetのnative予算から推測しない。
 
 ### 契約と API 差分
 
@@ -584,18 +584,18 @@ Drawing assemblyはschema・codec・route・bounded expansion・結果を所有�
 +        // 追加adapter。全buffer/資源親leaseをframeへ登録してから公開する。
 +        // コピー/arena拡張前の予算予約が必要。geometryやrouteは評価しない。
 +        // 拡張codecはFreeze済registryを指定。全viewで同じ検証を使う。
-+        public static DrawingInputBuffers2D FromSnapshot(GraphicsFrameScope frame,
++        public static DrawingInputBuffers2D FromSnapshot(GraphicsPipelineBuilder frame,
 +            DrawingSceneSnapshot2D scene, DrawingPayloadCodecs2D codecs, DrawingResourceLimits2D resources);
-+        public static DrawingInputBuffers2D FromSnapshot<TContext>(GraphicsFrameScope frame,
++        public static DrawingInputBuffers2D FromSnapshot<TContext>(GraphicsPipelineBuilder frame,
 +            DrawingSceneSnapshot2D scene, DrawingPipelineOverrides2D<TContext> overrides)
 +            where TContext : class;
-+        public static DrawingInputBuffers2D FromSnapshot(GraphicsFrameScope frame,
++        public static DrawingInputBuffers2D FromSnapshot(GraphicsPipelineBuilder frame,
 +            DrawingSceneSnapshot2D scene);
-+        public static DrawingInputBuffers2D FromSnapshot(GraphicsFrameScope frame,
++        public static DrawingInputBuffers2D FromSnapshot(GraphicsPipelineBuilder frame,
 +            DrawingSnapshot2D scene);
-+        public static DrawingInputBuffers2D FromDrawList(GraphicsFrameScope frame, DrawList2D list);
++        public static DrawingInputBuffers2D FromDrawList(GraphicsPipelineBuilder frame, DrawList2D list);
 +        // guardを借用し、全消費終了まで保持するか、独立不変snapshotへcaptureする。
-+        public static DrawingInputBuffers2D FromReadLease(GraphicsFrameScope frame,
++        public static DrawingInputBuffers2D FromReadLease(GraphicsPipelineBuilder frame,
 +            DrawingSceneReadLease2D scene);
 +    }
 +    // 数値とarena indexだけを公開するcommand型別projection。raw TCommandではない。
@@ -759,7 +759,7 @@ Drawing assemblyはschema・codec・route・bounded expansion・結果を所有�
 +        // 未観測値は0と偽装せず、record snapshotでnullableとして扱う。
 +        public static DrawingBatchDiagnostics2D Inspect<TContext, A, O>(CompiledPipelinePlan<TContext, A, O> compiled) where TContext : class;
 +        // 最新の実record台帳の不変snapshot。送信/完了判定には使わない。
-+        public static DrawingBatchRecordSnapshot2D Recorded(GraphicsFrameScope frame);
++        public static DrawingBatchRecordSnapshot2D Recorded(GraphicsPipelineBuilder frame);
 +    }
 +    public sealed record DrawingBatchRecordSnapshot2D(int? EmittedDrawingInvocationDrawCount,
 +        int? PreparationDrawCount, int? ComputeDispatchCount, bool RecordingFinished);
@@ -781,8 +781,8 @@ Drawing assemblyはschema・codec・route・bounded expansion・結果を所有�
 +            DrawingBatching2D<TContext> batching) where TContext : class;
 +        // 専用admission/expansion compiler。通常Graph.Stageからの暗黙変換ではない。
 +        // route factory/context/schemaと最大要求を検証。送信しない。
-+        public static CompiledPipelinePlan<TContext, DrawingInputBuffers2D, Device<ImageSchema>>
-+            Build<TContext>(GraphicsDeviceSession session, DrawingPipelineDefinition2D<TContext> definition,
++        public static IPipelineDefinition<TContext, DrawingInputBuffers2D, Device<ImageSchema>>
++            Define<TContext>(DrawingPipelineDefinition2D<TContext> definition,
 +                PipelineBudget pipelineBudget)
 +            where TContext : class;
 +    }
@@ -887,7 +887,7 @@ Drawing assemblyはschema・codec・route・bounded expansion・結果を所有�
 +        // mixed/whole-stream主API。正確なset identity/input/result/context/layoutを検証。
 +        public DrawingDecoderRoute2D<TContext, TSet> RegisterDecoder<TSet>(
 +            DrawingCommandSet2D<TSet> commands,
-+            CompiledPipelinePlan<TContext, DrawingDecoderInput2D<TSet>, DrawingDecoderResult2D> template)
++            IPipelineDefinition<TContext, DrawingDecoderInput2D<TSet>, DrawingDecoderResult2D> template)
 +            where TSet : class;
 +        // 同じrouteを集合の複数型に結ぶ。token所属とrouteのset一致を照合。
 +        public void SetDefault<TSet, TCommand>(DrawingCommandMember2D<TSet, TCommand> member,
@@ -897,7 +897,7 @@ Drawing assemblyはschema・codec・route・bounded expansion・結果を所有�
 +        public DrawingPipelineRoute2D<TContext, TCommand> RegisterRun<TCommand>(
 +            DrawingBatchRoute2D<TContext, TCommand> run) where TCommand : DrawingCommand2D;
 +        public DrawingPipelineRoute2D<TContext, TCommand> Register<TCommand>(
-+            CompiledPipelinePlan<TContext, DrawingCommandPipelineRequest2D<TCommand>,
++            IPipelineDefinition<TContext, DrawingCommandPipelineRequest2D<TCommand>,
 +                DrawingCommandResult2D> template) where TCommand : DrawingCommand2D;
 +        // 同一command型の重複default、foreign keyを拒否する。
 +        public void SetDefault<TCommand>(DrawingPipelineRoute2D<TContext, TCommand> route)
@@ -923,14 +923,14 @@ Drawing assemblyはschema・codec・route・bounded expansion・結果を所有�
 +    {
 +        // whole-input templateを借用。route選択を外側で実行しない。
 +        public Renderer2D(GraphicsDeviceSession session,
-+            CompiledPipelinePlan<TContext, DrawingInputBuffers2D, Device<ImageSchema>> drawingPipeline);
++            IPipelineDefinition<TContext, DrawingInputBuffers2D, Device<ImageSchema>> drawingPipeline);
 +        // 一つのtemplateへ入力をInvoke。内部Scan/Selectが全選択を部分宣言前に検証。
 +        // contextsは同frame authority必須。失敗時は無効化しbindingをdrainまで保持。
-+        public PlanImage Declare(GraphicsFrameScope frame, DrawingInputBuffers2D inputs,
++        public PlanImage Declare(GraphicsPipelineBuilder frame, DrawingInputBuffers2D inputs,
 +            IPipelineContextFactory<TContext> contexts);
 +        // 同frame targetをpreserveし、invocation-local bundle.Targetへ明示束縛する。
 +        // 元の不変inputsを変更しない。既存Targetとの矛盾/foreign versionは拒否。
-+        public PlanImage DeclareOnto(GraphicsFrameScope frame, DrawingInputBuffers2D inputs,
++        public PlanImage DeclareOnto(GraphicsPipelineBuilder frame, DrawingInputBuffers2D inputs,
 +            IPipelineContextFactory<TContext> contexts, PlanImage target);
 +    }
  }

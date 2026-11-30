@@ -35,7 +35,7 @@ Stage/ThenとInvokeで作った型付きDAGを同じframeへ登録し、GPU reci
 
 同じframeへ登録された型付きDAGと直接の資源・pass宣言を、同じsymbolic producer依存として検証する。以下のcopy例では、再利用するdefinitionの展開と、frame固有の資源version・使用leaseを区別する。Declareは有限recipeを登録し、実GPU仕事の送信は明示実行へ残す。
 
-sessionとGraphicsExecutionModuleはloop外で構築・開始済みとし、固定owner phaseのpumpを続ける。frameはsession.CreateFrameで取得し、pipelineBudgetはMaxInputElementsを含む有限Core予算である。入力の同frame所属と独立使用leaseを登録してから宣言する。
+sessionとGraphicsExecutionModuleはloop外で構築・開始済みとし、固定owner phaseのpumpを続ける。frameはsession.CreateBuilderで取得し、pipelineBudgetはMaxInputElementsを含む有限Core予算である。入力の同frame所属と独立使用leaseを登録してから宣言する。
 
 次はRenderGraphを使わず、copy部品を二回同じframeへ展開する利用例である。
 
@@ -43,13 +43,13 @@ sessionとGraphicsExecutionModuleはloop外で構築・開始済みとし、固�
 using Lumyte.Pipelines;
 using Lumyte.Graphics.Planning;
 
-var t = new PipelineGraph<IGraphicsStageContext, Device<IntSchema>>();
-var definition = t.Complete(t.Input.Then(new CopyStage()));
-var g = new PipelineGraph<IGraphicsStageContext, Device<IntSchema>>();
+var t = new PipelineBuilder<IGraphicsStageContext, Device<IntSchema>>(pipelineBudget, inputDescription);
+var definition = t.Define(t.Input.Then(new CopyStage()));
+var g = new PipelineBuilder<IGraphicsStageContext, Device<IntSchema>>(pipelineBudget, inputDescription);
 var first = g.Invoke(definition, g.Input);
-var expanded = g.Complete(g.Invoke(definition, first));
+var expanded = g.Define(g.Invoke(definition, first));
 
-using var template = session.Build(expanded, pipelineBudget);
+var template = expanded;
 var contexts = new GraphicsContextFactory(frame);
 // inputはframeに属する4要素bufferのDevice<IntSchema>宣言。
 PlanValue<Device<IntSchema>> root = frame.Plan.Input(input);
@@ -65,11 +65,11 @@ using var completed = await executable.ExecuteAsync(preparedRun, ct);
 completed.Dispose();
 preparedRun.Dispose();
 await executable.RetireAsync();
-await frame.RetireAsync();
+frame.Dispose(); // Compile成功後は非所有。回収はplanが担当。
 contexts.Dispose(); // 失敗時はbindingと共にdrain/回収まで保持する。
 ~~~
 
-CopyStageのfactoryはIGraphicsStagePlanningFactoryも実装し、次のcopy recipeをsymbolic入力から事前宣言する。以下はGPU完了依存がないeager経路用processorの抜粋であり、session.Buildはこれを実行して構造を推測しない。混合経路のplanning実装も同じsource/read、新storage/write、copyと出力versionを宣言する。
+CopyStageのfactoryはIGraphicsStagePlanningFactoryも実装し、次のcopy recipeをsymbolic入力から事前宣言する。以下はGPU完了依存がないeager経路用processorの抜粋であり、builder.Compileはこれを実行して構造を推測しない。混合経路のplanning実装も同じsource/read、新storage/write、copyと出力versionを宣言する。
 
 ~~~csharp
 using Lumyte.Pipelines;
