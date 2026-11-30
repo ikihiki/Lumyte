@@ -146,7 +146,7 @@ public PlanValue<DrawingDecoderResult2D> Declare(GraphicsPlanBuilder builder,
 
 一度BuildしたDrawing Pipelineが入力全体を受け、各commandの方式選択を保ったまま、選択decoder/pipelineの担当集合を元順の範囲として同じframeへ有界展開する。
 
-- **登録と型**: 主APIのRegisterDecoderはfactory発行`DrawingCommandMember2D<TSet,TCommand>` tokenで担当集合を定義し、`DrawingDecoderInput2D<TSet>`を受けるcompiled definitionを登録する。既存FillRectCommand2Dへユーザー定義TSetのinterface制約を後付けしない。tokenがschema所属の型付き証拠であり、未知/nonmember・foreign/stale token・重複memberを拒否する。各memberのdefault/overrideは同一decoder route identityへ結ぶ。`Register<TCommand>`は単command specializationであり、正確な`DrawingCommandPipelineRequest2D<TCommand>`入力、DrawingCommandResult2D出力、TContextを持つtemplateから型付きkeyを返す。`SetDefault<TCommand>`で種類ごとの既定を一つ指定してFreezeする。異なるcommand入力や不足したcontext能力はコンパイルエラーとし、object選択やruntime castへ逃がさない。登録・Freezeは送信しない。
+- **登録と型**: 主APIのRegisterDecoderはfactory発行`DrawingCommandMember2D<TSet,TCommand>` tokenで担当集合を定義し、`DrawingDecoderInput2D<TSet>`を受ける事前解析済専用templateを登録する。既存FillRectCommand2Dへユーザー定義TSetのinterface制約を後付けしない。tokenがschema所属の型付き証拠であり、未知/nonmember・foreign/stale token・重複memberを拒否する。各memberのdefault/overrideは同一decoder route identityへ結ぶ。`Register<TCommand>`は単command specializationであり、正確な`DrawingCommandPipelineRequest2D<TCommand>`入力、DrawingCommandResult2D出力、TContextを持つtemplateから型付きkeyを返す。`SetDefault<TCommand>`で種類ごとの既定を一つ指定してFreezeする。異なるcommand入力や不足したcontext能力はコンパイルエラーとし、object選択やruntime castへ逃がさない。登録・Freezeは送信しない。
 - **個別選択**: DrawingPipelineOverrideBuilder2D(scene, routes)はsnapshot identityと不変registry identity/revisionへ束縛する。`Set<TCommand>`(ordinal, key)はscene全体の記録順ordinalで対象を指し、actual command型を検証する。Freezeしたmanifestへ型付きroute keyとordinalを保存し、immutable command payloadへnative ownerやIDisposable templateを格納しない。同じindexの別snapshotへの再利用は禁止する。
 - **検証と失敗**: default値key、未登録・foreign・stale key、異session/世代、異registry、範囲外ordinal、actual command型不一致、重複Set、重複default、missing routeを明示的に拒否する。builderで可能な検査を即時に行い、Declareは全command・manifest・templateの所属と必要能力を部分宣言より前に再検証する。未対応commandを飛ばしたり単一算法へfallbackしたりしない。拡張commandも明示登録を要する。
 - **背景入力とprojection**: frame-local requestはCPU可読metadata、opaqueなResourcesとoptional `Device<ImageSchema>` Backdrop、その対応BackdropVersionを持つopaque IPipelineBundleとする。immutable sceneへDeviceを格納しない。共通側が必要な背景snapshot copyを同じframeのparent passとして宣言し、そのproducerからrouteの背景readへ依存を張る。RequiredBackdropVersionと実入力version・frame/target/ROIを一致させ、背景が必要なのに欠ける場合は拒否する。背景なしはImageとVersionの双方なしとして表す。DrawingCommandInputs2D.Metadata/Backdropは本ADRで追加する公開typed projection stageであり、前者だけがCPU可読metadata portを公開し、後者はopaque背景portを保持する。CPU geometryはmetadata portのみを受け、request全体をlifecycle.Readで読むことは禁止する。
@@ -172,16 +172,16 @@ using Lumyte.Graphics.Planning;
 //     Host<ShapeSpanSchema>>。一回のPrepareAsyncがmixed入力全体を受ける。
 // finishShapes: IStage<IGraphicsStageContext, Host<ShapeSpanSchema>,
 //     DrawingDecoderInput2D<RectPathSet>, DrawingDecoderResult2D>。入力provenanceも明示接続。
-// separateRect/separatePath: IPipelineDefinition<IGraphicsStageContext,
+// separateRect/separatePath: IPipelineTemplate<IGraphicsStageContext,
 //     DrawingDecoderInput2D<RectPathSet>, DrawingDecoderResult2D>。明示別算法の完成定義。
 var setBuilder = new DrawingCommandSetBuilder2D<RectPathSet>();
 var rectMember = setBuilder.Member<FillRectCommand2D>();
 var pathMember = setBuilder.Member<FillPathCommand2D>();
 var set = setBuilder.Freeze();
-var g = new PipelineBuilder<IGraphicsStageContext, DrawingDecoderInput2D<RectPathSet>>(pipelineBudget, inputDescription);
+var g = new PipelineTemplateBuilder<IGraphicsStageContext, DrawingDecoderInput2D<RectPathSet>>(pipelineBudget, inputDescription);
 var spans = g.Input.Then(rectPathStage);
 var finished = g.Stage(finishShapes, spans, g.Input);
-var sharedTemplate = g.Define(finished);
+var sharedTemplate = g.Build(finished);
 var registry = new DrawingPipelineRoutesBuilder2D<IGraphicsStageContext>(session);
 var shared = registry.RegisterDecoder(set, sharedTemplate);
 var rectOnly = registry.RegisterDecoder(set, separateRect);
@@ -190,7 +190,7 @@ registry.SetDefault(rectMember, shared);
 registry.SetDefault(pathMember, shared);
 var drawingRoutes = registry.Freeze();
 var definition = DrawingPipelines.Compose(drawingRoutes, drawingLimits);
-var wholePipeline = DrawingPipelines.Define(definition, pipelineBudget);
+var wholePipeline = DrawingPipelines.Build(definition, pipelineBudget);
 var renderer = new Renderer2D<IGraphicsStageContext>(session, wholePipeline);
 // sceneはordinal 0=Rect, 1=Path, 2=Rect。overrideなしなら共有Stage一回がR,P,Rを受ける。
 var choices = new DrawingPipelineOverrideBuilder2D<IGraphicsStageContext>(scene, drawingRoutes);
@@ -231,7 +231,7 @@ using Lumyte.Graphics.Drawing2D;
 // Contribute: (Device<ImageSchema>, metadata, DrawingBackdrop2D) → DrawingCommandResult2D
 // 背景を必要とする算法はopaque背景portをPaint等にも明示的に接続する。
 // Contributeも作者提供stage。合成mode/versionを明示し共通結果へ揃える。
-var g = new PipelineBuilder<IGraphicsStageContext,
+var g = new PipelineTemplateBuilder<IGraphicsStageContext,
     DrawingCommandPipelineRequest2D<FillRectCommand2D>>(pipelineBudget, inputDescription);
 var metadata = g.Input.Then(DrawingCommandInputs2D.Metadata<FillRectCommand2D>());
 var backdrop = g.Input.Then(DrawingCommandInputs2D.Backdrop<FillRectCommand2D>());
@@ -241,10 +241,10 @@ var coverage = g.Stage(stages.Coverage, geometry, metadata);
 var paint = g.Stage(stages.Paint, coverage, metadata, resources);
 var image = paint.Then(stages.Resolve);
 var contribution = g.Stage(stages.Contribute, image, metadata, backdrop);
-var fastFillTemplate = g.Define(contribution);
-// preciseFillDefinitionは同じrequest/result型、imageDefinitionはDrawImageCommand2D入力。
-var preciseFillTemplate = preciseFillDefinition;
-var imageTemplate = imageDefinition;
+var fastFillTemplate = g.Build(contribution);
+// preciseFillTemplateBuiltは同じrequest/result型、imageTemplateBuiltはDrawImageCommand2D入力。
+var preciseFillTemplate = preciseFillTemplateBuilt;
+var imageTemplate = imageTemplateBuilt;
 var registry = new DrawingPipelineRoutesBuilder2D<IGraphicsStageContext>(session);
 var fastFill = registry.Register<FillRectCommand2D>(fastFillTemplate);
 var preciseFill = registry.Register<FillRectCommand2D>(preciseFillTemplate);
@@ -254,7 +254,7 @@ registry.SetDefault<DrawImageCommand2D>(drawImage);
 var drawingRoutes = registry.Freeze();
 // 既知routeと有限上限を定義時にcapture。内部にscan/router/mergeを持つ追加API。
 var drawingDefinition = DrawingPipelines.Compose(drawingRoutes, drawingLimits);
-var drawingTemplate = DrawingPipelines.Define(drawingDefinition, pipelineBudget);
+var drawingTemplate = DrawingPipelines.Build(drawingDefinition, pipelineBudget);
 var renderer = new Renderer2D<IGraphicsStageContext>(session, drawingTemplate);
 // template三つとdrawingRoutesは、以後の全frameのdrain/回収までloop外で保持する。
 ~~~
@@ -339,7 +339,7 @@ Drawing assemblyはschema・codec・route・bounded expansion・結果を所有�
 - **失敗と出力**: 部分宣言失敗でframeを無効にし、待機取消しをGPU取消しとしない。Submit受理不明はownerと予約を隔離し、session.DrainAsyncまたは信頼されたdevice世代退役証明で回収する。証明なしの有限時間解放は保証しない。同期Disposeは暗黙待機せず、cleanup再試行で成功済返却を繰り返さない。Exportはroot指定だけで、次frameへの画像保持はCompile前のframe.ReserveImageExportと成功後AcquireUseを使う。
 - **共通GPU契約**: source/readとtarget preserve/writeはversion・range・incoming stateとphysical identityで検査する。外部readerのある旧versionを保持し、whole-table物理露出と参照closureを含めた上限を守る。componentは独立allocator/table/Submitを持たず、native準備とupload/Unmapはepoch Prepareで終えRecordで生成へfallbackしない。
 
-- **application入力の個数**: schemaのないIImmutablePipelineInputのElementCountを1と推測しない。PipelineBudget.MaxInputElementsへ有限の上限を明示し、Buildはその上限でDescribeする。入力admissionで超過をprocessor開始前に拒否する。中間の動的metadataにはproducerのOutputMaxElementsを要求し、同期・非同期の出力公開でもその上限を照合する。scalarとschema由来のextentは別に扱う。Graphics builderのconstructorとDrawingPipelines.DefineはPipelineBudgetを明示引数で受け取る。Defineはbounded recipeをpassiveなfactory metadataへ固定し、共通builderへのDeclare/Invoke後のCompileが実行ownerを生成する。Describeと実入力admissionは同じMaxInputElementsを使い、GraphicsPlanningBudgetのnative予算から推測しない。
+- **application入力の個数**: schemaのないIImmutablePipelineInputのElementCountを1と推測しない。PipelineBudget.MaxInputElementsへ有限の上限を明示し、Buildはその上限でDescribeする。入力admissionで超過をprocessor開始前に拒否する。中間の動的metadataにはproducerのOutputMaxElementsを要求し、同期・非同期の出力公開でもその上限を照合する。scalarとschema由来のextentは別に扱う。Graphics builderのconstructorとDrawingPipelines.BuildはPipelineBudgetを明示引数で受け取る。Buildは専用TemplateBuilderの検証経路でbounded recipe・Describe・slot mapを事前解析済metadataへ固定し、共通builderへのDeclare/Invoke後のCompileが実行ownerを生成する。Describeと実入力admissionは同じMaxInputElementsを使い、GraphicsPlanningBudgetのnative予算から推測しない。
 
 ### 契約と API 差分
 
@@ -781,8 +781,8 @@ Drawing assemblyはschema・codec・route・bounded expansion・結果を所有�
 +            DrawingBatching2D<TContext> batching) where TContext : class;
 +        // 専用admission/expansion compiler。通常Graph.Stageからの暗黙変換ではない。
 +        // route factory/context/schemaと最大要求を検証。送信しない。
-+        public static IPipelineDefinition<TContext, DrawingInputBuffers2D, Device<ImageSchema>>
-+            Define<TContext>(DrawingPipelineDefinition2D<TContext> definition,
++        public static PipelineTemplate<TContext, DrawingInputBuffers2D, Device<ImageSchema>>
++            Build<TContext>(DrawingPipelineDefinition2D<TContext> definition,
 +                PipelineBudget pipelineBudget)
 +            where TContext : class;
 +    }
@@ -887,7 +887,7 @@ Drawing assemblyはschema・codec・route・bounded expansion・結果を所有�
 +        // mixed/whole-stream主API。正確なset identity/input/result/context/layoutを検証。
 +        public DrawingDecoderRoute2D<TContext, TSet> RegisterDecoder<TSet>(
 +            DrawingCommandSet2D<TSet> commands,
-+            IPipelineDefinition<TContext, DrawingDecoderInput2D<TSet>, DrawingDecoderResult2D> template)
++            IPipelineTemplate<TContext, DrawingDecoderInput2D<TSet>, DrawingDecoderResult2D> template)
 +            where TSet : class;
 +        // 同じrouteを集合の複数型に結ぶ。token所属とrouteのset一致を照合。
 +        public void SetDefault<TSet, TCommand>(DrawingCommandMember2D<TSet, TCommand> member,
@@ -897,7 +897,7 @@ Drawing assemblyはschema・codec・route・bounded expansion・結果を所有�
 +        public DrawingPipelineRoute2D<TContext, TCommand> RegisterRun<TCommand>(
 +            DrawingBatchRoute2D<TContext, TCommand> run) where TCommand : DrawingCommand2D;
 +        public DrawingPipelineRoute2D<TContext, TCommand> Register<TCommand>(
-+            IPipelineDefinition<TContext, DrawingCommandPipelineRequest2D<TCommand>,
++            IPipelineTemplate<TContext, DrawingCommandPipelineRequest2D<TCommand>,
 +                DrawingCommandResult2D> template) where TCommand : DrawingCommand2D;
 +        // 同一command型の重複default、foreign keyを拒否する。
 +        public void SetDefault<TCommand>(DrawingPipelineRoute2D<TContext, TCommand> route)
@@ -923,7 +923,7 @@ Drawing assemblyはschema・codec・route・bounded expansion・結果を所有�
 +    {
 +        // whole-input templateを借用。route選択を外側で実行しない。
 +        public Renderer2D(GraphicsDeviceSession session,
-+            IPipelineDefinition<TContext, DrawingInputBuffers2D, Device<ImageSchema>> drawingPipeline);
++            IPipelineTemplate<TContext, DrawingInputBuffers2D, Device<ImageSchema>> drawingPipeline);
 +        // 一つのtemplateへ入力をInvoke。内部Scan/Selectが全選択を部分宣言前に検証。
 +        // contextsは同frame authority必須。失敗時は無効化しbindingをdrainまで保持。
 +        public PlanImage Declare(GraphicsPipelineBuilder frame, DrawingInputBuffers2D inputs,

@@ -118,7 +118,7 @@ async Task DrawNativeAsync(AppSlot slot, DrawingSceneSnapshot2D snapshot)
     slot.Batch = null;
 }
 
-// runtime登録・開始とtemplate/routes構築はloop外。sessionはtemplate構築より前に作る。
+// runtime登録・開始とtemplate/routes構築はloop外。専用TemplateBuilder自体はsession/deviceを要求せず、GPU sessionは挿入先builderを作る前に用意する。
 var session = new GraphicsDeviceSession(graphicsOwner, device, graphicsBudget);
 // drawingTemplateはアプリが構築・供給し、全利用frameのdrainまで保持する。
 var renderer = new Renderer2D<IGraphicsStageContext>(session, drawingTemplate);
@@ -239,8 +239,8 @@ batchは送信試行前に全ticketを隔離し、次の状態で回収方法を
 | --- | --- |
 | NotAttempted | Queue未試行。開始taskをdrainしてAbortし、登録済surface pinはrelease確認まで残す。 |
 | AcceptanceUnknown | Queue呼出し前にこの状態へ移る。例外でreceiptなしなら保持して拒否。trusted device proofのRecoverだけがRecoveredへ進める。 |
-| KnownSubmitted | 実receiptをattach前に保存。attach失敗でも既知。receiptの実GPU完了まで待ちGpuDefineへ進む。 |
-| GpuDefine / Recovered | command-firstのGPU側回収を再試行。成功済返却はskip。native surface releaseを捏造しない。 |
+| KnownSubmitted | 実receiptをattach前に保存。attach失敗でも既知。receiptの実GPU完了まで待ちGpuCompleteへ進む。 |
+| GpuComplete / Recovered | command-firstのGPU側回収を再試行。成功済返却はskip。native surface releaseを捏造しない。 |
 
 ### 共通planとhostの責務
 

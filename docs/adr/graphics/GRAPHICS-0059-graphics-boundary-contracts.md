@@ -26,7 +26,7 @@ using Lumyte.Graphics.Planning;
 
 using var builder = session.CreateBuilder<IGraphicsStageContext, Device<ImageSchema>>(
     pipelineBudget, inputDescription);
-var output = builder.Invoke(definition, builder.Input);
+var output = builder.Invoke(template, builder.Input);
 using CompiledPipelinePlan<IGraphicsStageContext, Device<ImageSchema>, Device<ImageSchema>> plan =
     builder.Compile(output);
 builder.Dispose(); // 移管後もplanのcaptureと予約は有効。
@@ -40,7 +40,14 @@ sessionと固定owner pump、有限予算、入力の独立使用権は初期化
 - **backend選択**: session.CreateBuilderがGraphics backendを選び、そのCompile hookが内部派生を生成する。CPU専用factoryも同じGPU派生内のdeferred nodeとして保持する。未知拡張や非plannable GPU factoryは評価前に拒否する。一般Core Compileの実行結果を第二のGPU executorへ変換する手順はない。
 - **検査とlowering**: visitorはexact factory、1〜6入力の型付きedge、有限要求を保持する。DeclareCompiledとGraphicsEdgeMapはcompiler内部だけに置き、public consumerはそれらを呼ばない。型名switch、object payload、global registryでfactoryを再構築しない。
 - **閉じたframe**: CompileAsyncはCompiledPipelinePlan<IPipelineContext, PipelineUnit, PipelineUnit>を返す。frameへ明示登録済みの複合context bindingは内部invocationごとに保持し、自動union推論をしない。Core基底のprotected constructorは検証済PipelineProgramに加えてclosedContextsとclosedInputを受けるoverloadも持ち、public PrepareAsync(ct)はその明示bindingへ委譲する。未束縛planではこのoverloadを拒否する。typed Compile結果は必ずcontexts,input付きPrepareを使う。
-- **再利用**: passive definitionは再宣言でき、CPU compiled planはReusable、typed/Unitを含むbound GPU compiled planはSingleUseを宣言する。どちらも共通run identity・一回Execute claim・有限予算・結果pin・RetireAsyncを守る。
+- **再利用**: 専用の事前解析済templateは再挿入でき、CPU compiled planはReusable、typed/Unitを含むbound GPU compiled planはSingleUseを宣言する。どちらも共通run identity・一回Execute claim・有限予算・結果pin・RetireAsyncを守る。
+
+### Declareのpinと挿入transaction
+
+DeclareはCore Invokeと同じatomic pinを公開PipelineProgram.ImportTemplateで取得する。template.Disposeとの競合はpin取得成功なら有効、閉鎖後なら追加前に拒否する。返ったprogram自己参照をGraphics builderのprivate capture台帳へ登録し、以後のloweringはそのpinned payloadだけを読む。public templateのflagやVisitを後から呼んで有効性を取り直さない。
+
+- **成功**: 全typed node/producer/slot mapを同builderへ登録した時だけDeclareをcommitする。取得済programとartifact pinはbuilderが所有し、Compile成功でcompiled stateへ一回移す。builder.Disposeやcaller template.Disposeは移管済みownerを失効させない。最後のpinはplanの結果/run/実仕事退役後に返し、返却失敗はpublic plan.RetireAsyncの台帳に残す。
+- **失敗**: node・slot map・producer identity・pin・node/bytes予約の追加分だけをrollbackし、既存graphを維持する。program.Dispose/RetireAsyncで最後の所有leaseを返し、未完了cleanupとその予約はGraphics builder/sessionの到達可能台帳へ残しpublic builder.RetireAsyncまたはsession.DrainAsyncで再試行する。rollback不能時はFailedSealedへ移し、追記・Declare・Compileを拒否する。foreign/borrowed artifactを返却しない。
 
 ### GPU builderとcompiled stateの所有
 
@@ -55,7 +62,7 @@ session.CreateBuilderは有限Core予算と作者inputDescriptionを受け、公
 
 ### 型付きedgeの射影手順
 
-次はinternal DeclareCompiled内部の単項visitor callbackの本文である。factory、a、outputはIPipelineDefinitionVisitor.Stageから受け取り、program、builder、contexts、mapは同じ宣言scopeにcaptureする。外部Stage作者も同じ公開宣言だけでplanning factoryを実装できる。
+次はinternal DeclareCompiled内部の単項visitor callbackの本文である。factory、a、outputはIPipelineDefinitionVisitor.Stageから受け取り、program、builder、contexts、mapは同じ宣言scopeにcaptureする。programはDeclare入口で公開PipelineProgram.ImportTemplate(template, validatedInputDescription, budget)から取得し、Core発行snapshot・入力形式/上限・予算を検証する。外部Stage作者も同じ公開宣言だけでplanning factoryを実装できる。
 
 ~~~csharp
 // callback: Stage<X, Y>(IStageFactory<TContext, X, Y> factory,
@@ -69,7 +76,7 @@ else
 // 全callback後: map.Get(program.OutputEdge)を返す。
 ~~~
 
-DeferCpuは拡張要件が空でCPU可読な入出力だけを受け、未知要件や不透明な直接評価を拒否する。DeferCpuは受け取ったdescription.InputsとRequirements、typed factoryの入出力、再Describeの一致を照合し、公開constructorを使ってprocessorを生成する。
+DeferCpuは拡張要件が空でCPU可読な入出力だけを受け、未知要件や不透明な直接評価を拒否する。DeferCpuは受け取ったdescription.InputsとRequirements、typed factoryの入出力、事前解析済上限と挿入入力の一致を照合し、公開StageBuildContext constructorを使い、最終compiled planの所有確定時にprocessorを生成する。
 
 ~~~csharp
 // DeferCpu内。factoryとcompiledは型付きcompiler引数であり、Core private APIは使わない。
@@ -592,7 +599,7 @@ SchemaExtent(long,metadata)のmetadataはschema作者が明示する有限のsca
 +        public IReadOnlyList<SubmissionOwnershipTicket> ExpectedCoverage { get; }
 +        public IReadOnlyList<IGraphicsCommandBuffer> ActualCommands { get; }
 +    }
-+    public enum GraphicsBatchSubmissionState { NotAttempted, AcceptanceUnknown, KnownSubmitted, GpuDefine, Recovered }
++    public enum GraphicsBatchSubmissionState { NotAttempted, AcceptanceUnknown, KnownSubmitted, GpuComplete, Recovered }
 +    public sealed record GraphicsBatchRecoverySnapshot(
 +        GraphicsBatchSubmissionState Submission, bool SurfacePinsOutstanding, bool CleanupPending);
 +    public sealed class GraphicsSubmissionBatch
@@ -696,9 +703,9 @@ SchemaExtent(long,metadata)のmetadataはschema作者が明示する有限のsca
  {
 +    public static class GraphicsPipelineDeclarationExtensions
 +    {
-+        // typed rootの検証済inputDescriptionとowner builderの予算でPipelineProgram.Compileしてprivate mapへlowerする。実評価しない。
++        // atomic pinを取得したimport programをbuilder台帳へ登録し、private pinned payloadからfresh slot mapへlowerする。挿入rootのschema/版/layout/有限上限を照合しDescribeを繰り返さない。実評価しない。
 +        public static PlanValue<O> Declare<TContext, A, O>(
-+            this IPipelineDefinition<TContext, A, O> definition, GraphicsPlanBuilder builder,
++            this IPipelineTemplate<TContext, A, O> template, GraphicsPlanBuilder builder,
 +            IPipelineContextFactory<TContext> contexts, PlanValue<A> input) where TContext : class;
 +    }
 

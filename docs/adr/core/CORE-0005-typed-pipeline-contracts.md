@@ -30,7 +30,7 @@ var result = input + 1;
 ~~~csharp
 using Lumyte.Pipelines;
 
-IPipelineDefinition<IPipelineContext, int, int> definition = incrementDefinition;
+IPipelineTemplate<IPipelineContext, int, int> template = incrementTemplate;
 ~~~
 
 CPU値には所属やownerを含めない。定義は実入力も実行結果も保持しない。
@@ -45,7 +45,7 @@ Stageが必要とするサービスをcontext型へ固定し、Coreの評価・�
 
 - **要求の型**: IStage<in TContext, A, O>は必要サービスだけをinterfaceで要求する。TContextは参照型、payload A/Oはinvariantとする。IStageFactoryとIStageProcessorもcontextだけを反変にする。
 - **接続の方向**: 能力Aだけを要求するStageはAとBを継承する作者contextへ接続できる。逆方向と能力不足はコンパイルエラーとし、複合interfaceは作者が明示する。自動union推論はしない。
-- **要件の保持**: 読み取り専用IPipelineDefinition<in TContext, A, O>、Invokeまでcontext要件を保持する。class自体はvariantにしない。definitionは反変、factoryを引数に取るvisitorは共変とし、型付きfactoryとedgeの受渡しでもvarianceを成立させる。1〜6入力は同じ一つのTContextを使う。
+- **要件の保持**: 読み取り専用IPipelineTemplate<in TContext, A, O>でInvokeまでcontext要件を保持する。class自体はvariantにしない。definitionは反変、factoryを引数に取るvisitorは共変とし、型付きfactoryとedgeの受渡しでもvarianceを成立させる。1〜6入力は同じ一つのTContextを使う。
 - **構築と呼出し**: factoryのconstructorが算法・artifactなど不変のbuild依存をcaptureし、CreateはStageBuildContextだけを受ける。毎回の呼出しサービスはEvaluateAsyncの独立したTContext services引数で受け、processor fieldへ保存しない。StagePreparationContextは非genericのlifecycle境界とし、invariantな`StagePreparationContext<TContext>`で反変性を壊さない。
 - **型保証の範囲**: context型が保証するのは宣言されたサービス能力のavailabilityであり、security sandboxではない。factory constructorへの明示依存注入は自由であり、captureされたruntime依存までgraphの型制約が検出・禁止するとはしない。graph側でRuntime利用を型付き契約として制御するStageは、constructor captureだけで済ませずIExecutionStageContextのinvocation capabilityを必須にする。
 - **実行の選択**: 純粋CPU Stageは空のIPipelineContextだけを要求できる。Execution利用StageはIExecutionStageContextを要求し、そのサービスでdispatchとawait後の再開を行う。Core hostに必須runtime引数・型判定・サービス探索・隠れたschedulerを置かず、起動・停止を引き受けない。
@@ -259,6 +259,28 @@ Stageが必要とするサービスをcontext型へ固定し、Coreの評価・�
 +        void Stage<A, B, C, D, E, F, O>(IStageFactory<TContext, A, B, C, D, E, F, O> factory,
 +            PipelineEdge<A> a, PipelineEdge<B> b, PipelineEdge<C> c, PipelineEdge<D> d, PipelineEdge<E> e, PipelineEdge<F> f, PipelineEdge<O> output);
 
++    }
++    // Coreが発行する不変のnode解析記述。public constructorなし。
++    public sealed class CompiledStageDescription
++    {
++        public StageInputDescriptions Inputs { get; }
++        public StageRequirements Requirements { get; }
++    }
++    // 専用の事前解析済template契約。実行ownerではない。Core検証済snapshotだけを受理する。
++    public interface IPipelineTemplate<in TContext, A, O> : IDisposable where TContext : class
++    {
++        PipelineValueDescription InputDescription { get; }
++        PipelineValueDescription OutputDescription { get; }
++        PipelineEdge<A> InputEdge { get; }
++        PipelineEdge<O> OutputEdge { get; }
++        int NodeCount { get; }
++        // 同templateの出力edgeだけ。root/default/foreignは拒否する。
++        CompiledStageDescription DescribeOutput<T>(PipelineEdge<T> output);
++        // 自己参照を一回返し、新規pinを閉鎖。最後の所有lease cleanup失敗だけ再試行する。
++        // consumer pinの強制解除や完了待機はしない。
++        ValueTask RetireAsync();
++        // topo順のexact factoryとtyped edge。immutable解析情報を共有し、Evaluateしない。
++        void Visit(IPipelineDefinitionVisitor<TContext> visitor);
 +    }
 +    public interface IPipelineDefinition<in TContext, A, O> where TContext : class
 +    {

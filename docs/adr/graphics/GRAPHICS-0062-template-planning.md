@@ -10,7 +10,7 @@
 
 ## 決定
 
-Defineで不変の算法をIPipelineDefinitionとして保存し、毎frameのDeclareから共通コンパイル結果を生成する。Defineが返す再利用定義と、frame.CompileAsyncが返すCompiledPipelinePlanを区別し、GPU送信・native記録済み結果を定義の再利用に含めない。
+専用PipelineTemplateBuilder.Buildで不変の算法を事前解析済PipelineTemplateとして保存し、毎frameのDeclareから共通コンパイル結果を生成する。Buildが返す専用templateと、frame.CompileAsyncが返すCompiledPipelinePlanを区別し、GPU送信・native記録済み結果を定義の再利用に含めない。
 
 ### 利用者の変更前・変更後
 
@@ -29,14 +29,13 @@ using Lumyte.Graphics.Planning;
 
 var inputDescription = new PipelineValueDescription(
     "app.cpu-value", 1, "app.cpu-value/int32-v1", 1, sizeof(int));
-using var g = new PipelineBuilder<IPipelineContext, CpuValue>(pipelineBudget, inputDescription);
-var definition = g.Define(g.Input.Then(cpu.Normalize).Then(cpu.Adjust));
-var template = definition;
-var frame = session.CreateBuilder(pipelineBudget, new("core.unit", 1, "unit", 1, 0));
-var output = template.Declare(frame.Plan, contexts, frame.Plan.Input(input));
-frame.Plan.Export(output);
-var result = await frame.CompileAsync(ct);
-using var prepared = await result.PrepareAsync(ct);
+using var g = new PipelineTemplateBuilder<IPipelineContext, CpuValue>(pipelineBudget, inputDescription);
+using PipelineTemplate<IPipelineContext, CpuValue, CpuValue> template =
+    g.Build(g.Input.Then(cpu.Normalize).Then(cpu.Adjust));
+var frame = session.CreateBuilder<IPipelineContext, CpuValue>(pipelineBudget, inputDescription);
+var output = frame.Invoke(template, frame.Input);
+var result = await frame.CompileAsync(output, ct);
+using var prepared = await result.PrepareAsync(contexts, input, ct);
 using var executed = await result.ExecuteAsync(prepared, ct);
 
 executed.Dispose(); // 結果scopeのpinを先に返す。
@@ -55,9 +54,8 @@ readonly record struct CpuValue(int Number) : ICpuPipelineValue, IImmutablePipel
 
 ~~~text
 Stage / Then / builder.Invoke / typed visitor
- → Define（factory・不変capture・typed edge・schema）
- → passive IPipelineDefinition（factory/contextとarityを保持）
- → IPipelineDefinition（builderをまたぐpassiveな算法）
+ → TemplateBuilder.Build（DAG・Describe・slot mapを事前解析）
+ → PipelineTemplate（factory/contextとarityを保持する専用不変型）
  → 新frameとcontext binding・入力version / lease
  → Declare（同frame IRのinstance・producer・有限recipe）
  → frame.CompileAsync → CompiledPipelinePlan（そのframeの結果）
@@ -68,11 +66,11 @@ Stage / Then / builder.Invoke / typed visitor
 
 定義を保存しても、frame固有の入力・ownerと評価時期を保存済み結果へ混ぜない。
 
-- **定義の保存**: Defineはfactoryと不変パラメーター、型付きedge、schema/extent、producer依存を固定する。
+- **定義の保存**: TemplateBuilder.Buildはfactoryと不変パラメーター、型付きedge、schema/extent、producer依存を固定する。
 - **templateの挿入**: Invokeは同じgraphへnodeを複製しproducerを付け直す。別pipelineを一nodeとして実行し、結果leaseだけを渡す方式ではない。
-- **hostの仕事**: PipelineBuilderがfactoryを検証・生成し、GraphicsContextFactoryが同frameへ束縛した型付きサービスを呼出しごとに貸す。Graphics compilerが適合検査と内部GPU派生の生成を行う。builderへのDeclareはpassive definitionをCoreで検証して同builderへ展開する。CPU実行planを返すProgramという公開peerは持たない。
+- **hostの仕事**: PipelineBuilderの最終Compileがfactoryを検証しprocessorを生成し、GraphicsContextFactoryが同frameへ束縛した型付きサービスを呼出しごとに貸す。Graphics compilerが適合検査と内部GPU派生の生成を行う。builderへのDeclareは専用templateの事前解析済snapshotを公開Core import境界で検証し、Describeを繰り返さず同builderへ展開する。CPU実行planを返すProgramという公開peerは持たない。
 - **宣言と実行**: Declareは全typed DAG、deferred CPU node、GPUの有限recipeと転送依存を同frameへ登録し、symbolic PlanValueを返す。共通plan.PrepareAsyncは入力・context・authority・有限予約を束縛し、CPU実評価もSubmitもしない。plan.ExecuteAsyncが初期CPU評価、値依存のnative準備、記録・実送信・実完了待機、Download後CPU評価と後続epochを一つのclaimで進める。IStageProcessor.EvaluateAsyncはこのExecute内だけで呼ぶ。
-- **構成の保持**: Stage/Then、builder.Invoke、多入力visitorは作者のfactoryとtyped edgeを保ち、既知Stage型のswitchやopaque Runへ変換しない。Buildは能力、schema、Describeの上限とchecked予約を検証し、GPU/転送factoryが事前計画できなければ失敗する。
+- **構成の保持**: Stage/Then、builder.Invoke、多入力visitorは作者のfactoryとtyped edgeを保ち、既知Stage型のswitchやopaque Runへ変換しない。Core TemplateBuilder.Buildは一般の型/context・schema・Describeの有限上限とchecked予約だけを検証する。GPU/転送factoryのbackend固有plannabilityはGpu Declareまたは最終Graphics Compileで検証し、非対応ならprocessor開始前に拒否する。Core Buildへnative能力の型switchやdevice依存を追加しない。
 - **GPUの宣言可能性**: IGraphicsStagePlanningFactoryはsymbolic入力と不変captureから全有限recipeを宣言する。Describeの件数だけでは任意imperative PrepareAsyncを計画可能としない。実Host結果を要求せず、GPU awaitやCPUによるDevice bytes読出しを許さない。
 - **deferred CPU**: CPU専用factoryはdeferred processor wrapperで同じDAGへ登録できる。実評価は入力がdata-readyになった時点で行い、Download後のCPU結果は予約済slotと事前ExtentExprの範囲だけを埋める。actual <= compiledを再検査し、freeze後の未知pass/kernel/edgeを拒否する。
 - **Coreとの区別**: Core compiled programの一般評価は有効なままである。Graphics混合経路だけをeager Core Prepareで代用せず、非対応経路はprocessor開始前に拒否する。
@@ -105,7 +103,7 @@ Stage / Then / builder.Invoke / typed visitor
 
 ## 結果と影響
 
-作者は算法をpassive definitionへ保存し、利用者は新builderの所属・入力でDeclareできる。Define結果はIPipelineDefinition、両形式のbuilderのCompile結果は共通CompiledPipelinePlanとなり、再利用と一回実行を混同せず組み合わせられる。
+作者は算法を専用PipelineTemplateへ保存し、利用者は新builderの所属・入力でDeclareできる。Build結果はPipelineTemplate、両形式のbuilderのCompile結果は共通CompiledPipelinePlanとなり、再利用と一回実行を混同せず組み合わせられる。
 
 - **受入条件**: 同templateを別frameで再利用してinstance/version/leaseを混ぜず、直接宣言とのproducer依存を一つの計画で解く。Declareは全構造を登録し、GPU await・実Host読出し・Record/Submitをしない。
 - **混合経路**: 初期CPUとDownload後CPUをdeferし、全manifestを先に固定する。非plannable stageのCompile拒否、能力・上限・所属の検証、actual超過とfreeze後構造追加の拒否を確認する。

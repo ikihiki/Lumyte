@@ -43,13 +43,11 @@ sessionとGraphicsExecutionModuleはloop外で構築・開始済みとし、固�
 using Lumyte.Pipelines;
 using Lumyte.Graphics.Planning;
 
-var t = new PipelineBuilder<IGraphicsStageContext, Device<IntSchema>>(pipelineBudget, inputDescription);
-var definition = t.Define(t.Input.Then(new CopyStage()));
-var g = new PipelineBuilder<IGraphicsStageContext, Device<IntSchema>>(pipelineBudget, inputDescription);
+var t = new PipelineTemplateBuilder<IGraphicsStageContext, Device<IntSchema>>(pipelineBudget, inputDescription);
+var definition = t.Build(t.Input.Then(new CopyStage()));
+var g = new PipelineTemplateBuilder<IGraphicsStageContext, Device<IntSchema>>(pipelineBudget, inputDescription);
 var first = g.Invoke(definition, g.Input);
-var expanded = g.Define(g.Invoke(definition, first));
-
-var template = expanded;
+var template = g.Build(g.Invoke(definition, first));
 var contexts = new GraphicsContextFactory(frame);
 // inputはframeに属する4要素bufferのDevice<IntSchema>宣言。
 PlanValue<Device<IntSchema>> root = frame.Plan.Input(input);
