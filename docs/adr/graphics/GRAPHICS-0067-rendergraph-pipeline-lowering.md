@@ -42,7 +42,7 @@ await submitted.WaitAsync();
 // GPU完了後、commands、planの順で解放する。
 ~~~
 
-利用者は、このframe内だけで使う画像には次のExportとExecuteを使う。次frameへ画像を残す場合は、実行前にReserveImageExportで出力を予約し、成功後にAcquireUseで独立使用権を取得する。どちらも同じframeへ全componentを宣言し、共通compileと区間ごとのprepareを行う。
+利用者は、このframe内だけで使う画像には次のExportとExecuteを使う。次frameへ画像を残す場合は、Export後・Compile前にframe.ReserveImageExportで出力を予約し、成功後にAcquireUseで独立使用権を取得する。どちらも同じframeへ全componentを宣言し、共通compileと区間ごとのprepareを行う。
 
 - **Record**: 資源確保と登録をしない。
 - **ExecuteAsync**: 利用側が明示的に呼び、記録・送信・実完了待機を引き受けさせる。
@@ -59,7 +59,13 @@ PlanImage input = graph.ImportImage(sourceView, sourceUseLease, sourceDescriptio
     sourceState, sourceContentVersion);
 PlanImage output = graph.AppendEffect(new GaussianBlurEffect(3, 3), input);
 graph.Export(output);
-await frame.ExecuteAsync(ct); // Compile→Prepare→実行→内部ownerとframeの退役。
+var executable = await frame.CompileAsync(ct);
+using var preparedRun = await executable.PrepareAsync(ct);
+using var completed = await executable.ExecuteAsync(preparedRun, ct); // 実行→実GPU完了→必要command退役。
+completed.Dispose();
+preparedRun.Dispose();
+await executable.RetireAsync();
+await frame.RetireAsync();
 await session.RetireAsync();
 ~~~
 
@@ -67,9 +73,14 @@ await session.RetireAsync();
 
 ~~~csharp
 GraphicsImageExportReservation reservation = frame.ReserveImageExport(output);
-await frame.ExecuteAsync(ct); // 予約出力を保持したまま、最終producerとGPU完了を確認する。
+var executable = await frame.CompileAsync(ct);
+using var preparedRun = await executable.PrepareAsync(ct);
+using var completed = await executable.ExecuteAsync(preparedRun, ct); // 予約出力を保持したまま、最終producerとGPU完了を確認する。
 GraphicsImageExportUseLease use = reservation.AcquireUse();
 // 次frameの消費側へ独立使用権を渡す。未完了・失敗・取消しではAcquireUseは拒否する。
+completed.Dispose();
+preparedRun.Dispose();
+// 消費側へuseを渡し、最後のuse/予約返却後だけplan/frameを退役する。
 ~~~
 
 消費側batchのAcquireImage(use)が成功した時点でuseの返却責任をbatchへ移す。移管失敗時や未移管のuseはアプリが保持し、安全な退役条件の下でRetireAsyncして返す。消費側の実GPU完了・必要なsurface release・command退役後に移管済useを返却し、最後にreservation.RetireAsync、session.RetireAsyncの順で回収する。frame退役後も予約とuseの保持予算は残り、最後の独立使用権が返るまで画像を解放しない。
@@ -94,7 +105,7 @@ var blurred = g.Input.Then(Effects.Stage(new GaussianBlurEffect(3, 3)));
 using var template = session.Build(g.Complete(blurred), pipelineBudget);
 var value = graph.Invoke(template, graph.ImageValue(input));
 PlanImage output = graph.Image(value);
-// Export後のframe.ExecuteAsyncは上と同じ。毎回新しいframeを取得する。
+// Export後の共通plan.ExecuteAsyncは上と同じ。毎回新しいframeを取得する。
 ~~~
 
 Graph経由とtyped構築で、同じ効果定義を共有する。
@@ -157,7 +168,7 @@ PlanBuffer<int> output = copy.Write(storage, new PlanRange(0, 4),
     PlanWriteMode.Discard, new(PipelineStage.Copy, ResourceAccess.CopyWrite));
 copy.Copy(source, new PlanRange(0, 4), output, new PlanRange(0, 4));
 frame.Plan.Export(output, new(PipelineStage.Host, ResourceAccess.HostRead));
-// 宣言完了後のframe.ExecuteAsyncが全体Compile/Prepareと明示実行を一回だけ行う。
+// 宣言完了後のframe.CompileAsync→共通plan.PrepareAsync→plan.ExecuteAsyncの順に呼ぶ。Executeはdeferred CPU・値依存のepoch準備・実送信/完了待機を行う。
 ~~~
 
 - **内部結果**: 一つのcopy command、sourceのread use、新versionのwrite use、export rootが共通計画に見える。旧contextやcompiled Graphを保持して後からRunする宣言ではない。
@@ -172,13 +183,13 @@ AsRenderGraph → Import（状態・version・使用権）
  → 実GPU完了 → command-first退役
 ~~~
 
-- **所有と依存方向**: RenderGraph assemblyがviewとadapterを所有する。Lumyte.Pipelinesの型付きDAGとLumyte.Graphics.PlanningのGraphicsFrameScope、GraphicsPlanBuilder、PlanImage、PlanValue、IGraphicsPlanSourceを利用し、逆依存を作らない。独立executor・allocator・table・二重compileは持たない。Invokeはfactoryとtyped edgeを同scopeへ展開し、別runや不透明Runnerを実行しない。
-- **typed能力**: GraphicsPipelineTemplateはIGraphicsPlanSourceを実装する。簡易InvokeはIGraphicsStageContextだけを供給し、それ以上の能力を要求するtemplateを受けない。複合contextは型付きfactoryを明示したDeclareで接続する。
+- **所有と依存方向**: RenderGraph assemblyがviewとadapterを所有する。Lumyte.Pipelinesの型付きDAGとLumyte.Graphics.PlanningのGraphicsFrameScope、GraphicsPlanBuilder、PlanImage、PlanValue、共通CompiledPipelinePlanとDeclare extensionを利用し、逆依存を作らない。独立executor・allocator・table・二重compileは持たない。Invokeはfactoryとtyped edgeを同scopeへ展開し、別runや不透明Runnerを実行しない。
+- **typed能力**: Graphics backendの共通planは公開Declare extensionで同frameへ展開できる。Core基底にGraphics interfaceを実装させない。簡易InvokeはIGraphicsStageContextだけを供給し、それ以上の能力を要求するtemplateを受けない。複合contextは型付きfactoryを明示したDeclareで接続する。
 - **admission**: Import、ImageValue、Image、Invoke、AppendEffect、Exportはdevice世代・frame・scope期限・version・producerを検査する。Deviceを含む全opaque子もCPU processor開始前に検証し、公開前と各宣言操作前に再検証する。default/foreign/stale値、失効view、freeze後の追加を拒否し、部分宣言失敗でframeを無効にする。Deviceやbundleをgeneric CPU Readで読む迂回も拒否する。
 - **領域と色**: PlanImageは論理bounds、格納ROI、原点と写像、format/view、color/alphaと内容versionを保持する。UnknownをEmptyにせず有限target全域へ保守化し、halo、maskのalpha/輝度、sample/resolveを保つ。同contextの共有nodeの要求ROIをunionし、別context/ROIはinstanceと予算を先に固定する。Analyzeは副作用・確保なしで収束まで反復でき、確定instanceを一回だけLowerする。Graph専用Lowerを作らず共通ImageEffects実装を使い、source/backdrop順・arity・色を全adapterで同じく検査する。
 - **versionとtarget**: Importは使用leaseに束縛したincoming stage/access/layout、initializedとcontentVersionを必須としviewから推測しない。CopyToはformat/extentを検査し同targetへのpreserve依存付き後継versionを返す。旧handleは更新せず、外部readerのある旧versionを順序付けまたはpreservation copyで保持する。別名もphysical allocation identityで競合検査する。
-- **Exportと保持**: Exportは当frameのrootであり独立使用権ではない。次frameへ残す画像は実行前ReserveImageExportと成功後AcquireUseで保持し、consumerも既知状態/version付きでimportする。入力lease、binding、templateと全ownerを全開始taskのdrain・GPU完了・必要command退役まで保持する。
-- **one-shotと回収**: ExecuteAsyncは最初のawait前にatomic claimし、Compile/Prepare/Record/Submit/実完了/内部退役を行う。二度目・同時呼出し・手動Compile競合と失敗/取消し後の再実行を拒否し、次回は新frameを取得する。待機取消しはGPU取消しでなく、Submit受理不明ではownerと予算を隔離する。session.DrainAsyncまたは信頼されたdevice世代退役証明で回収し、証明なしの有限時間解放を保証しない。同期Disposeは暗黙待機せず、cleanup再試行で成功済返却を繰り返さない。
+- **Exportと保持**: Exportは当frameのrootであり独立使用権ではない。次frameへ残す画像はCompile前のframe.ReserveImageExportと成功後AcquireUseで保持し、consumerも既知状態/version付きでimportする。入力lease、binding、templateと全ownerを全開始taskのdrain・GPU完了・必要command退役まで保持する。
+- **one-shotと回収**: ExecuteAsyncは最初のawait前にatomic claimし、既にCompile・公開Prepare済みのrunでdeferred CPU・epoch native準備・Record/Submit/実完了/必要command退役を行う。二度目・同時呼出し・手動Compile競合と失敗/取消し後の再実行を拒否し、次回は新frameを取得する。待機取消しはGPU取消しでなく、Submit受理不明ではownerと予算を隔離する。session.DrainAsyncまたは信頼されたdevice世代退役証明で回収し、証明なしの有限時間解放を保証しない。同期Disposeは暗黙待機せず、cleanup再試行で成功済返却を繰り返さない。
 
 ### 契約と API 差分
 
@@ -209,7 +220,7 @@ AsRenderGraph → Import（状態・version・使用権）
 +        public PlanImage CopyTo(PlanImage source, InteropImageVersion target);
 +        public PlanImage AppendEffect(UnaryImageEffectDefinition effect, PlanImage input);
 +        public PlanImage AppendEffect(BinaryImageEffectDefinition effect, PlanImage source, PlanImage backdrop);
-+        public PlanValue<O> Invoke<A, O>(IGraphicsPlanSource<IGraphicsStageContext, A, O> source, PlanValue<A> input);
++        public PlanValue<O> Invoke<A, O>(CompiledPipelinePlan<IGraphicsStageContext, A, O> source, PlanValue<A> input);
 +        public PlanValue<Device<ImageSchema>> ImageValue(PlanImage image);
 +        public PlanImage Image(PlanValue<Device<ImageSchema>> value);
 +        public void Export(PlanImage image);
@@ -223,7 +234,7 @@ AsRenderGraph → Import（状態・version・使用権）
  }
 ~~~
 
-- **template**: GraphicsPipelineTemplate<TContext, A, O>は同じcontextのIGraphicsPlanSourceを実装する。RenderGraphの簡易Invokeは同frameのIGraphicsStageContextだけを供給し、それ以上の能力を要求するtemplateを受け取らない。複合contextでは型付きfactoryを渡すDeclareを使う。factory/processorは公開契約であり、外部作者も同じ宣言・検証を通す。DeviceをCPU可読にせず、Deviceを含むbundleも再帰的に制限し、Graphics能力のviewから宣言を追加する。
+- **template**: CompiledPipelinePlan<TContext, A, O>は同じcontextのDeclare extensionへ渡す。Core基底にGraphics interfaceを追加しない。RenderGraphの簡易Invokeは同frameのIGraphicsStageContextだけを供給し、それ以上の能力を要求するtemplateを受け取らない。複合contextでは型付きfactoryを渡すDeclareを使う。factory/processorは公開契約であり、外部作者も同じ宣言・検証を通す。DeviceをCPU可読にせず、Deviceを含むbundleも再帰的に制限し、Graphics能力のviewから宣言を追加する。
 
 ## 検討した代替案
 

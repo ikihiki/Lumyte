@@ -49,7 +49,7 @@ Coreの基礎値契約 → 共通コンパイル結果 → template → 即時�
 ## 正規所有と利用上の境界
 
 - Core 5: Stage/Factory/Processor、1〜6入力visitor、Graph/Then、一般lease・schema・要求・CPUとopaque値の契約。
-- Core 6: Build、CompiledPipelinePlan、typed node requirements、実入力から独立した共通結果。
+- Core 6: Build、検証済PipelineProgram、CompiledPipelinePlan、Core発行PipelineRunContext/NodeInvocation、typed node requirementsと共通二段階実行。
 - Core 7・8: 同じ結果のtemplate再利用と入力依存の即時構築。追加の結果型やcompilerは作らない。
 - 59: GraphicsのISchema・SchemaExtent・Host/Device・発行とimport、共通builder、context capabilities/factory、資源とPlanValue、session/frame、Compiled/Prepared/Execution、template、export、interop lease/version、batch/ticket/receiptとnative追加契約。相互参照型の宣言だけを集約し、機能の算法は集約しない。
 - 63: ImageEffectsのAnalyze/Lowerとarityを持つ公開契約。削除したAppendPassesは基準実装の履歴。
@@ -57,4 +57,4 @@ Coreの基礎値契約 → 共通コンパイル結果 → template → 即時�
 - 68: Drawing2DとDrawing2D.RenderGraphの公開契約。
 - 69・70: 消費者の統合例であり、別の正規公開型を宣言しない。
 
-一般bundleの64子制限と専用directoryの全走査、旧versionと外部reader、whole-table物理露出、recipeのfreeze、複数epoch、frameのone-shot、独立export/use、受理不明の隔離、surface pinと回収再試行を維持する。一般BuildはCompiledPipelinePlanを返す。Graphicsのsession.Buildは同programと適合検査を合成してGraphicsPipelineTemplateを返し、DeclareCompiledが公開visitorとGraphicsEdgeMapで同frameへ射影する。その後のframe CompileはCompiledGraphicsPlanを返す。これらを同じ成果物にしない。削除した未統合Graphics 58の番号は再利用しない。
+一般bundleの64子制限と専用directory全走査、旧versionと外部reader、whole-table物理露出、recipe freeze、複数epoch、frame one-shot、独立export/use、受理不明隔離、surface pin、回収再試行を維持する。一般Build・Graphics session.Build・frame Compileはいずれも公開abstract CompiledPipelinePlanを返す。CPUとGPUの実装はinternal派生で、PrepareとExecuteのreceiverは同じ共通planである。GPUの計画・barrier・native Submit/Wait・epoch・退役を派生のoverrideで内部解決する。Declareは任意の全frame authoring extensionで、独立Core結果から別公開GPU結果への変換ではない。BuildはReusable、frame-bound aggregateはSingleUseを明示する。削除した未統合Graphics 58の番号は再利用しない。

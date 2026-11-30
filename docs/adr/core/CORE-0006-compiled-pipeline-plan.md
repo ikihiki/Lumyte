@@ -10,7 +10,7 @@ CPU処理の作者は、構築方法に依存しない検証済みの結果を�
 
 ## 決定
 
-PipelineBuildHost.Buildは実入力を含まない不変のCompiledPipelinePlanを返す。これは検証済みの型付きプログラムであり、呼出しごとの入力と評価結果とは別の寿命を持つ。特殊なサービスを必要としないCPU処理にも同じ結果形式を使う。
+PipelineBuildHost.Buildは実入力を含まない不変のCompiledPipelinePlanを返す。これは検証済みDAGと実行方法を所有する公開abstract基底であり、呼出しごとの入力と評価結果とは別の寿命を持つ。特殊なサービスを必要としないCPU処理にも同じ結果形式を使う。
 
 ### 利用者の変更前・変更後
 
@@ -28,8 +28,10 @@ var g = new PipelineGraph<IPipelineContext, int>();
 using var host = new PipelineBuildHost(new PipelineBudget(8, 4096, 2, 1));
 using CompiledPipelinePlan<IPipelineContext, int, int> plan =
     host.Build(g.Complete(g.Input.Then(increment)));
-using PipelineResult<int> first = await plan.PrepareAsync(contexts, 10, ct);
-using PipelineResult<int> second = await plan.PrepareAsync(contexts, 20, ct);
+using var firstRun = await plan.PrepareAsync(contexts, 10, ct);
+using PipelineResult<int> first = await plan.ExecuteAsync(firstRun, ct);
+using var secondRun = await plan.PrepareAsync(contexts, 20, ct);
+using PipelineResult<int> second = await plan.ExecuteAsync(secondRun, ct);
 int a = first.Value;  // 11
 int b = second.Value; // 21。firstの入力・scope・leaseを再利用しない。
 ~~~
@@ -51,11 +53,52 @@ int b = second.Value; // 21。firstの入力・scope・leaseを再利用しな�
 
 別assemblyのconsumerはInputEdgeとOutputEdgeを入口に、Visitからcaptured factoryとtyped edgeを受け取り、DescribeNodeでコンパイル済み要件を取得できる。NodeOfはそのplanの出力edgeだけを受け、rootにはnodeがない。visitor順はトポロジカル順とし、forkの共有producerを一度だけ通知する。Visitはprocessorを起動せず、閉じた構造を追加・書換えない。
 
-別consumerへの射影はこの公開境界を使う。プログラム自体は特定consumerの所有scopeを持たず、consumerが独立に所属・authority・有限予算を検証する。opaque値の許可は正確なbinding authorityと再帰bundle契約によって決まり、型名のreflectionやサービス探索では決めない。
+検査やcompiler内部loweringはこの読み取り専用境界を使う。実行はplan自身が所有し、利用者へ別executorへの変換を要求しない。opaque値の許可は正確なbinding authorityと再帰bundle契約によって決まり、型名のreflectionやサービス探索では決めない。
+
+### 共通の二段階実行とbackend拡張
+
+Prepareは入力snapshot・invocationごとのcontext bindingとauthorityを検証し、actual <= compiledと全opaque子の所属を確認して有限予約と既知資源を準備する。実CPU Stage評価、native Submit、Presentは行わない。最初のpayloadがCPU結果に依存しても、閉じた有限recipeとslotだけをadmitし、ExecuteでCPU評価後にそのslotを埋める。
+
+- **実行方法**: Core assemblyのinternal sealed CompiledCpuPlanが既定実装となる。別assemblyのbackendはprotected constructorと必須hookをoverrideし、型付きPreparedPipelineRun派生へ入力・binding・固有状態を保持する。Coreはbackendのdevice・frame・native型を参照せず、共通object payloadや型名switchを持たない。hookは共通admission/claimを迂回せず、PublishResultで結果ownerを共通台帳へ移管する。公開visitorは任意の検査・compiler内部lowering用であり、利用者に別の公開実行結果への変換を要求しない。
+- **runと一回権**: Prepare成功ごとに新しい参照型runを発行し、Core発行plan identityと世代へ束縛する。null/default相当・foreign/wrong plan・失効世代はExecute前に拒否する。Prepared→Claimed→Completed/Failed/Canceledのatomic claimを最初のawait前に行い、競合・重複を拒否する。既取消tokenもclaimを消費し、失敗・取消し後の再送信を許さない。実行前Disposeは予約を取消し、以後のExecuteを拒否する。
+- **再利用と予算**: Reusableは別入力・別bindingのfresh runを許す。SingleUseは一回のPrepare admissionで権利を消費し、失敗時も再使用しない。基底は全instanceの自由な再実行を約束しない。MaxInFlightには準備中・生存prepared・queued/in-flight・未返却結果を含め、retained bytesも同台帳へ課金する。結果scopeが返るまで依存・bindingをpinする。
+- **回収**: 公開run以前の部分Prepare失敗もplan/sessionが失敗ownerを台帳に保持する。Execute開始後のrun Disposeやwait取消しは実仕事のabort/完了証明ではない。全開始taskをdrainし、必要な実完了までownerを保持してから結果を公開する。失敗時に結果を偽造しない。Disposeはlive run・queued/in-flight・結果/export pin・cleanup未完了で拒否する。RetireAsyncは新規admissionを閉じ、未実行runの予約を取消し、開始済み仕事をdrainして未完了cleanupだけを再試行する。信頼できる完了証明がないownerは保持し、有限時間の強制freeをしない。
+
+### metadataとrunを別assemblyへ渡す経路
+
+CoreのPipelineProgram.Compileはdefinition visitorの全arity・exact factory・edge所属・循環・schema/有限上限を検証し、読み取り専用snapshotを発行する。PipelineBuildHost.Buildはこのprogramをinternal CPU派生へ渡し、Graphics等の別assemblyのbackend compilerも同じprogramをprotected base constructorへ渡す。基底constructorはprogramの検証済上限がplanのbudgetへ収まることも照合する。基底のInputEdge/OutputEdge/NodeCount/Visit/NodeOf/DescribeNodeは保持したprogramへ委譲し、派生が別の未検証metadataを注入する経路はない。programの再利用可能な定義metadataと、planの実行方法・run所有権を区別する。
+
+CoreはPrepareのadmissionでtyped PipelineRunContextとroot ValueLeaseをmintし、PrepareCoreへ渡す。Coreはcontexts.Bind(run.Admission)でper-runのServicesとauthorityを束縛し、rootと全opaque子を実効果前に検証する。PrepareCoreはこのAdmission/Services/Inputで既知予約を行い、Stage評価とAdmission.Publishは拒否する。Prepare終了時にadmission scopeを閉じるが、bindingはdrain/結果pinまで保持する。Prepare中のOpenNodeは拒否する。ExecuteCoreへは同じrunとpreparedを明示して渡す。backendはOpenNodeで検証済nodeのscopeを開き、per-run contexts.Bind(Lifecycle)のServicesとCore発行leaseをexact processor.EvaluateAsyncへ渡す。Read/Publishはrun/node/scope/世代/producer・authorityを検証し、node Disposeでscopeを閉じる。閉じたnodeの出力lease自体は同runの後続nodeと最終公開へ保持できるが、旧LifecycleでRead/Publishはできない。
+
+PublishResult(run, finalOutput, owner)はExecute中の正確なrun、program.OutputEdgeの最終producer、出力型と上限を再検証し、既に閉じたnodeのleaseと必要依存・bindingを結果scopeへ移管する。foreign runのlease・二重公開・失敗run・異なるoutput producerを拒否する。currentRun、AsyncLocal、reflection、object stateやconsumer castを使わず、同時runの出力を暗黙の現在値へ結び付けない。Prepare失敗前のrunとownerもCore台帳へ登録済みとする。
+
+~~~text
+definition → CoreのPipelineProgram.Compile（型・所属・要求上限の検証snapshot）
+ → compilerがinternal派生を生成（base constructorへprogramを渡す）
+ → public CompiledPipelinePlan
+ → Prepare: Core発行run/root lease → Admission/Servicesのbinding・検証 → PrepareCore(run)
+ → Execute: 同runの一回claim → ExecuteCore(run, prepared)
+ → OpenNode → exact processor.EvaluateAsync(Lifecycle, Services, input leases)
+ → node scope閉鎖 → PublishResult(run, finalOutputLease, owner) → 結果scope
+ → 結果/run返却 → plan/frame退役（独立export pinは最終consumer返却まで保持）
+~~~
+
+以下はCPUと外部backendに共通の内部override本文の例である。programとprocessorは同じexact factoryからcompilerが作り、nodeはprogram.NodeOf(program.OutputEdge)で得る。複数入力も各arityのtyped leaseを同じscopeへ渡す。
+
+~~~csharp
+// internal derived ExecuteCoreAsync(run, prepared, ct) 内。consumerはこの型を取得しない。
+ValueLease<O> output;
+using (var invocation = run.OpenNode(node))
+{
+    output = await processor.EvaluateAsync(invocation.Lifecycle,
+        invocation.Services, run.Input, ct);
+}
+return PublishResult(run, output, retainedOwner);
+~~~
 
 ### 契約と API 差分
 
-基準実装に存在しない追加宣言である。一般のStage、graph、typed visitorと予算を用い、Buildの戻り値を一つの具象結果へ固定する。IPipelineという別名の結果interfaceは追加しない。
+基準実装に存在しない追加宣言である。一般のStage、graph、typed visitorと予算を用い、Buildの戻り値を共通実行基底へ固定する。IPipelineという別名の結果interfaceは追加しない。
 
 ~~~diff
  namespace Lumyte.Pipelines
@@ -73,20 +116,82 @@ int b = second.Value; // 21。firstの入力・scope・leaseを再利用しな�
 +        public ValueTask RetireAsync(); // drain後、未完了cleanupだけ再試行。
 +        public void Dispose(); // 使用中・cleanup未完了は拒否。
 +    }
-+    public sealed class CompiledPipelinePlan<TContext, A, O> : IDisposable where TContext : class
++    public abstract class CompiledPipelinePlan<TContext, A, O> : IDisposable where TContext : class
 +    {
++        protected CompiledPipelinePlan(PipelineProgram<TContext, A, O> program,
++            PipelineBudget budget, PipelineReusePolicy reusePolicy);
++        // compilerが明示したclosed binding。未束縛なら短縮Prepareは拒否。
++        protected CompiledPipelinePlan(PipelineProgram<TContext, A, O> program,
++            PipelineBudget budget, PipelineReusePolicy reusePolicy,
++            IPipelineContextFactory<TContext> closedContexts, A closedInput);
++        public ValueTask<PreparedPipelineRun<O>> PrepareAsync(CancellationToken cancellationToken = default);
++        protected PipelinePlanIdentity Identity { get; }
++        public PipelineReusePolicy ReusePolicy { get; }
++        protected abstract ValueTask<PreparedPipelineRun<O>> PrepareCoreAsync(
++            PipelineRunContext<TContext, A, O> run, CancellationToken cancellationToken);
++        protected abstract ValueTask<PipelineResult<O>> ExecuteCoreAsync(
++            PipelineRunContext<TContext, A, O> run, PreparedPipelineRun<O> preparedRun,
++            CancellationToken cancellationToken);
++        protected abstract ValueTask RetireCoreAsync();
++        protected PipelineResult<O> PublishResult(PipelineRunContext<TContext, A, O> run,
++            ValueLease<O> finalOutput, IDisposable retainedOwner);
++        public ValueTask<PipelineResult<O>> ExecuteAsync(PreparedPipelineRun<O> preparedRun,
++            CancellationToken cancellationToken = default);
 +        public PipelineEdge<A> InputEdge { get; }
 +        public PipelineEdge<O> OutputEdge { get; }
 +        public int NodeCount { get; }
 +        public void Visit(IPipelineDefinitionVisitor<TContext> visitor);
 +        public PipelineNodeIdentity NodeOf<T>(PipelineEdge<T> output);
 +        public CompiledStageDescription DescribeNode(PipelineNodeIdentity node);
-+        // 入力data-readyに従って評価。bindingをdrain・回収まで保持する。
-+        // 外部サービスの完了依存も作者processorが明示してawaitできる。
-+        public ValueTask<PipelineResult<O>> PrepareAsync(IPipelineContextFactory<TContext> contexts,
++        // admission・binding・有限予約だけ。CPU評価・Submit・Presentは行わない。
++        // 実値依存の準備はExecute内で既知slotへ補完する。
++        public ValueTask<PreparedPipelineRun<O>> PrepareAsync(IPipelineContextFactory<TContext> contexts,
 +            A input, CancellationToken cancellationToken = default);
 +        public ValueTask RetireAsync();
 +        public void Dispose();
++    }
++    // Core compilerが検証してsnapshot化。public constructorなし。外部backendも同じ公開compilerを使う。
++    public sealed class PipelineProgram<TContext, A, O> where TContext : class
++    {
++        public static PipelineProgram<TContext, A, O> Compile(
++            IPipelineDefinition<TContext, A, O> definition,
++            PipelineValueDescription inputDescription, PipelineBudget budget);
++        public PipelineEdge<A> InputEdge { get; }
++        public PipelineEdge<O> OutputEdge { get; }
++        public int NodeCount { get; }
++        public void Visit(IPipelineDefinitionVisitor<TContext> visitor);
++        public PipelineNodeIdentity NodeOf<T>(PipelineEdge<T> output);
++        public CompiledStageDescription DescribeNode(PipelineNodeIdentity node);
++    }
++    // Core発行。公開constructorなし。入力leaseとnode scopeはこのrunだけへ束縛。
++    public sealed class PipelineRunContext<TContext, A, O> where TContext : class
++    {
++        public PipelinePlanIdentity PlanIdentity { get; }
++        // Prepare中だけ有効なroot admission scopeと正確なper-run binding。
++        // root/opaque入力検証と既知予約用。Stage評価・出力Publishには使わない。
++        public StagePreparationContext Admission { get; }
++        public TContext Services { get; }
++        public ValueLease<A> Input { get; }
++        // Execute中だけ。program所属nodeと既知input producerを検証してscopeを開く。
++        // exact factoryのprocessorへ渡すLifecycleと、per-run factory.BindのServicesを貸す。
++        public PipelineNodeInvocation<TContext> OpenNode(PipelineNodeIdentity node);
++    }
++    // CoreがOpenNodeで発行。public constructorなし。
++    public sealed class PipelineNodeInvocation<TContext> : IDisposable where TContext : class
++    {
++        public StagePreparationContext Lifecycle { get; }
++        public TContext Services { get; }
++        public void Dispose(); // scopeを閉鎖。binding/ownerの実返却はdrainと結果pinに従う。
++    }
++    public enum PipelineReusePolicy { Reusable, SingleUse }
++    public readonly record struct PipelineUnit;
++    public readonly struct PipelinePlanIdentity; // Core発行。公開constructorなし。
++    public abstract class PreparedPipelineRun<O> : IDisposable
++    {
++        protected PreparedPipelineRun(PipelinePlanIdentity planIdentity);
++        public PipelinePlanIdentity PlanIdentity { get; }
++        protected abstract void ReleaseReservations();
++        public void Dispose(); // 実行前は予約を取消し、開始後はplanがownerを保持。
 +    }
 +    // plan発行。不正・foreign・stale identityをDescribeNodeで拒否。
 +    public readonly struct PipelineNodeIdentity;

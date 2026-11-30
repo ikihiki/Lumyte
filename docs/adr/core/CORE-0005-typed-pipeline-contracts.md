@@ -48,7 +48,7 @@ Stageが必要とするサービスをcontext型へ固定し、Coreの評価・�
 - **要求の型**: IStage<in TContext, A, O>は必要サービスだけをinterfaceで要求する。TContextは参照型、payload A/Oはinvariantとする。IStageFactoryとIStageProcessorもcontextだけを反変にする。
 - **接続の方向**: 能力Aだけを要求するStageはAとBを継承する作者contextへ接続できる。逆方向と能力不足はコンパイルエラーとし、複合interfaceは作者が明示する。自動union推論はしない。
 - **要件の保持**: PipelineGraph<TContext, TInput>、Port<TContext, T>、読み取り専用IPipelineDefinition<in TContext, A, O>、Invokeまでcontext要件を保持する。class自体はvariantにしない。definitionは反変、factoryを引数に取るvisitorは共変とし、型付きfactoryとedgeの受渡しでもvarianceを成立させる。1〜6入力は同じ一つのTContextを使う。
-- **構築と呼出し**: factoryのconstructorが算法・artifactなど不変のbuild依存をcaptureし、CreateはStageBuildContextだけを受ける。毎回の呼出しサービスはPrepareAsyncの独立したTContext services引数で受け、processor fieldへ保存しない。StagePreparationContextは非genericのlifecycle境界とし、invariantな`StagePreparationContext<TContext>`で反変性を壊さない。
+- **構築と呼出し**: factoryのconstructorが算法・artifactなど不変のbuild依存をcaptureし、CreateはStageBuildContextだけを受ける。毎回の呼出しサービスはEvaluateAsyncの独立したTContext services引数で受け、processor fieldへ保存しない。StagePreparationContextは非genericのlifecycle境界とし、invariantな`StagePreparationContext<TContext>`で反変性を壊さない。
 - **型保証の範囲**: context型が保証するのは宣言されたサービス能力のavailabilityであり、security sandboxではない。factory constructorへの明示依存注入は自由であり、captureされたruntime依存までgraphの型制約が検出・禁止するとはしない。graph側でRuntime利用を型付き契約として制御するStageは、constructor captureだけで済ませずIExecutionStageContextのinvocation capabilityを必須にする。
 - **実行の選択**: 純粋CPU Stageは空のIPipelineContextだけを要求できる。Execution利用StageはIExecutionStageContextを要求し、そのサービスでdispatchとawait後の再開を行う。Core hostに必須runtime引数・型判定・サービス探索・隠れたschedulerを置かず、起動・停止を引き受けない。
 - **供給と権限**: IPipelineContextFactoryがinvocationごとのbindingを貸す。authorityは要求・不透明値・所有台帳を検証し、サービス探索をしない。純粋CPUでは省略できるが、不透明値は拒否する。Ownは同台帳への一回の移管で、binding返却で使用中ownerを解放しない。
@@ -90,7 +90,7 @@ Stageが必要とするサービスをcontext型へ固定し、Coreの評価・�
 +    public interface IStageProcessor<in TContext, A, O> : IDisposable where TContext : class
 +    {
 +        // 入力data-ready後の評価。全DAG登録の代用にしない。
-+        ValueTask<ValueLease<O>> PrepareAsync(StagePreparationContext lifecycle,
++        ValueTask<ValueLease<O>> EvaluateAsync(StagePreparationContext lifecycle,
 +            TContext services, ValueLease<A> input, CancellationToken cancellationToken);
 +    }
 +    // 2〜6入力もcontextだけ反変。同じTContextを全入力に適用する。
@@ -103,7 +103,7 @@ Stageが必要とするサービスをcontext型へ固定し、Coreの評価・�
 +    }
 +    public interface IStageProcessor<in TContext, A, B, O> : IDisposable where TContext : class
 +    {
-+        ValueTask<ValueLease<O>> PrepareAsync(StagePreparationContext lifecycle, TContext services,
++        ValueTask<ValueLease<O>> EvaluateAsync(StagePreparationContext lifecycle, TContext services,
 +            ValueLease<A> a, ValueLease<B> b, CancellationToken cancellationToken);
 +    }
 +    // 三入力もpayload型を消さずに接続する。
@@ -116,7 +116,7 @@ Stageが必要とするサービスをcontext型へ固定し、Coreの評価・�
 +    }
 +    public interface IStageProcessor<in TContext, A, B, C, O> : IDisposable where TContext : class
 +    {
-+        ValueTask<ValueLease<O>> PrepareAsync(StagePreparationContext lifecycle, TContext services,
++        ValueTask<ValueLease<O>> EvaluateAsync(StagePreparationContext lifecycle, TContext services,
 +            ValueLease<A> a, ValueLease<B> b, ValueLease<C> c, CancellationToken cancellationToken);
 +    }
 +    // 4入力もfactory/Create/processorを同じarityで保持する。
@@ -129,7 +129,7 @@ Stageが必要とするサービスをcontext型へ固定し、Coreの評価・�
 +    }
 +    public interface IStageProcessor<in TContext, A, B, C, D, O> : IDisposable where TContext : class
 +    {
-+        ValueTask<ValueLease<O>> PrepareAsync(StagePreparationContext lifecycle, TContext services,
++        ValueTask<ValueLease<O>> EvaluateAsync(StagePreparationContext lifecycle, TContext services,
 +            ValueLease<A> a, ValueLease<B> b, ValueLease<C> c, ValueLease<D> d, CancellationToken cancellationToken);
 +    }
 +    // 5入力もfactory/Create/processorを同じarityで保持する。
@@ -142,7 +142,7 @@ Stageが必要とするサービスをcontext型へ固定し、Coreの評価・�
 +    }
 +    public interface IStageProcessor<in TContext, A, B, C, D, E, O> : IDisposable where TContext : class
 +    {
-+        ValueTask<ValueLease<O>> PrepareAsync(StagePreparationContext lifecycle, TContext services,
++        ValueTask<ValueLease<O>> EvaluateAsync(StagePreparationContext lifecycle, TContext services,
 +            ValueLease<A> a, ValueLease<B> b, ValueLease<C> c, ValueLease<D> d, ValueLease<E> e, CancellationToken cancellationToken);
 +    }
 +    // 6入力もfactory/Create/processorを同じarityで保持する。
@@ -155,7 +155,7 @@ Stageが必要とするサービスをcontext型へ固定し、Coreの評価・�
 +    }
 +    public interface IStageProcessor<in TContext, A, B, C, D, E, F, O> : IDisposable where TContext : class
 +    {
-+        ValueTask<ValueLease<O>> PrepareAsync(StagePreparationContext lifecycle, TContext services,
++        ValueTask<ValueLease<O>> EvaluateAsync(StagePreparationContext lifecycle, TContext services,
 +            ValueLease<A> a, ValueLease<B> b, ValueLease<C> c, ValueLease<D> d, ValueLease<E> e, ValueLease<F> f, CancellationToken cancellationToken);
 +    }
 +    public sealed record PipelineValueDescription(string SchemaIdentity, uint SchemaVersion,

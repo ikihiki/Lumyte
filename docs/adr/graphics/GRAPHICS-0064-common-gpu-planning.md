@@ -56,9 +56,17 @@ PlanValue<Device<IntSchema>> root = frame.Plan.Input(input);
 PlanValue<Device<IntSchema>> result = template.Declare(frame.Plan, contexts, root);
 frame.Plan.Export(result); // producerをroot化する宣言。実値/独立使用leaseは取得しない。
 
-await frame.ExecuteAsync(ct);
-contexts.Dispose(); // 失敗時はbindingと共にdrain/回収まで保持する。
+var executable = await frame.CompileAsync(ct);
+
+using var preparedRun = await executable.PrepareAsync(ct);
+
+using var completed = await executable.ExecuteAsync(preparedRun, ct);
 // 正常完了後は次のframeを取得できる。失敗時はsessionの回収契約へ進む。
+completed.Dispose();
+preparedRun.Dispose();
+await executable.RetireAsync();
+await frame.RetireAsync();
+contexts.Dispose(); // 失敗時はbindingと共にdrain/回収まで保持する。
 ~~~
 
 CopyStageのfactoryはIGraphicsStagePlanningFactoryも実装し、次のcopy recipeをsymbolic入力から事前宣言する。以下はGPU完了依存がないeager経路用processorの抜粋であり、session.Buildはこれを実行して構造を推測しない。混合経路のplanning実装も同じsource/read、新storage/write、copyと出力versionを宣言する。
@@ -96,7 +104,7 @@ sealed class CopyStage : IStage<IGraphicsStageContext, Device<IntSchema>, Device
 
     sealed class Processor : IStageProcessor<IGraphicsStageContext, Device<IntSchema>, Device<IntSchema>>
     {
-        public ValueTask<ValueLease<Device<IntSchema>>> PrepareAsync(
+        public ValueTask<ValueLease<Device<IntSchema>>> EvaluateAsync(
             StagePreparationContext lifecycle, IGraphicsStageContext services,
             ValueLease<Device<IntSchema>> input,
             CancellationToken cancellationToken)

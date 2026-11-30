@@ -12,7 +12,7 @@
 
 ## 決定
 
-テンプレート形式と即時宣言形式は、同じframeのCompileAsyncからCompiledGraphicsPlanを生成する。これはframe所属の閉じた実行計画であり、再利用する定義、native command buffer、実行済み画像のいずれでもない。
+テンプレート形式と即時宣言形式は、同じframeのCompileAsyncからCompiledPipelinePlanを生成する。これはframe所属の閉じた実行計画であり、再利用する定義、native command buffer、実行済み画像のいずれでもない。
 
 ### 結果の二つの水準
 
@@ -21,24 +21,24 @@ GraphicsのBuild結果とframeのCompile結果は、異なる水準の成果物�
 | 水準 | 成果物と所属 | 再利用の意味 |
 | --- | --- | --- |
 | 一般programのBuild | CompiledPipelinePlan。型付きDAG・factory・要求上限 | 毎回の新入力で一般評価、またはbackendへ射影 |
-| Graphics適合Build | GraphicsPipelineTemplate。不変の算法・factory・schema・能力・上限 | 新しいframeと入力をDeclareできる |
-| frameのCompileAsync | CompiledGraphicsPlan。そのframeのinstance・version・producerと実行計画 | 別入力への再束縛や消費済frameの再実行はしない |
+| Graphics適合Build | CompiledPipelinePlan。不変の算法・factory・schema・能力・上限 | 新しいframeと入力をDeclareできる |
+| frameのCompileAsync | CompiledPipelinePlan。そのframeのinstance・version・producerと実行計画 | 別入力への再束縛や消費済frameの再実行はしない |
 
-Coreの共通結果CompiledPipelinePlanは、このframe結果より前の不変programである。Coreのtemplate形式・即時形式はどちらも同じprogramを生成し、GraphicsはそれをDeclareCompiledで資源計画へ特殊化する。一般CPU評価にframeやGPU依存を強制しない。templateを再利用しても、in-flightの可変資源や入力内容を一つのcompiled結果へ差し替えない。
+Coreの共通結果CompiledPipelinePlanはDAGと実行方法の両方を所有する。CPU compilerとGraphics compilerはそれぞれinternal派生を返し、GraphicsのBuildとframe Compileも同じ公開基底へ収束する。Declareは保存された定義metadataを同frameへ展開するauthoring操作であり、独立CPU実行結果を別の公開executorへ変換しない。一般CPU評価にframeやGPU依存を強制しない。templateを再利用しても、in-flightの可変資源や入力内容を一つのcompiled結果へ差し替えない。
 
 ~~~text
 直接Import / pass / effect ───────────────────────┐
 定義 → Build → template → 同frameへのDeclare ────┤
                                                 ↓
-              frame.CompileAsync → CompiledGraphicsPlan
-               → PrepareAsync（一回、最初のepoch）
-               → session.CreateExecution → ExecuteAsync
+              frame.CompileAsync → CompiledPipelinePlan
+               → plan.PrepareAsync（束縛・予約のみ）
+               → plan.ExecuteAsync(prepared)
                → 各epochのRecord / 明示Submit / 実完了 → 退役
 ~~~
 
 ### 閉じた結果に含まれる情報
 
-CompiledGraphicsPlanは、有限manifest（実行対象の閉じた目録）と所属・所有条件を保持する。次表は概念上の内部情報であり、新しい公開フィールドの宣言ではない。
+CompiledPipelinePlanは、有限manifest（実行対象の閉じた目録）と所属・所有条件を保持する。次表は概念上の内部情報であり、新しい公開フィールドの宣言ではない。
 
 | 情報 | Compile成功時に固定すること | 後で確定できる値 |
 | --- | --- | --- |
@@ -51,7 +51,7 @@ CompiledGraphicsPlanは、有限manifest（実行対象の閉じた目録）と�
 - **固定する保証**: 全入口の構造とproducer依存を同じcompilerが検証する。未知のpass/kernel/edgeをfreeze後に追加せず、後段CPU評価も既知slotの値だけを埋める。
 - **上限と実値**: schema/extent、最大node/pass/resource/binding数と保持bytesをcheckedで検証し、確保前に共通予算を予約する。評価時にもactual <= compiledの上限を検証し、超過で次epochをprepareしない。
 - **まだ保証しないこと**: Compile成功だけでは全CPU/GPU結果がdata-ready、全native handleがmaterialize済み、command bufferが記録済み、画像公開済みとはならない。GPU完了や退役証明の代わりにもならない。
-- **遅延評価**: 初期CPU評価と有界展開は実行・compile中に進められる。Download後のCPU評価は実GPU完了とmap/copy・必要退役後に再開するため、全CPU値のCompile前完了を要求しない。
+- **遅延評価**: 初期CPU評価はExecuteだけで進める。構造と有限recipeはCompileで閉じ、実値は既知slotへ埋める。Download後のCPU評価は実GPU完了とmap/copy・必要退役後に再開するため、全CPU値のCompile前完了を要求しない。
 
 ### 利用者の変更前・変更後
 
@@ -69,11 +69,12 @@ plan.Record(commands);
 ~~~csharp
 using Lumyte.Graphics.Planning;
 
-CompiledGraphicsPlan result = await frame.CompileAsync(ct);
-PreparedGraphicsExecution prepared = await result.PrepareAsync(ct);
-GraphicsExecution execution = session.CreateExecution(prepared);
-await execution.ExecuteAsync(ct);
-await execution.RetireAsync();
+var result = await frame.CompileAsync(ct);
+using var prepared = await result.PrepareAsync(ct);
+using var executed = await result.ExecuteAsync(prepared, ct);
+
+executed.Dispose(); // 結果scopeのpinを先に返す。
+prepared.Dispose();
 await result.RetireAsync();
 await frame.RetireAsync();
 ~~~
@@ -86,16 +87,16 @@ await frame.RetireAsync();
 
 - **admission**: 入力のschema、有限extent、要求能力、device世代、frame、scope期限、内容version、producer、独立使用権を検証する。default/foreign/stale、能力不足、上限超過と循環依存を拒否し、全opaque子とbinding identityをCPU processor開始前・各宣言操作前にも照合する。
 - **中間version**: 旧handleを最新内容へ更新しない。外部readerを含む旧内容は順序付け、別配置または明示copyで保存し、不可能なら失敗する。semantic useとwhole-tableの物理露出の保持区間を合わせ、dead producerを物理露出で復活させない。
-- **一回権**: 手動CompileAsync、統合frame.ExecuteAsync、共同batch記録は同じatomic one-shot権で競合する。最初のawait前にclaimし、失敗・取消し後も同frameを再実行せず、freeze後の追加を拒否する。
-- **準備と実行**: PrepareAsyncは一回だけ最初のepochと全体ownerを代表するpreparedを返す。CreateExecutionが一回claimし、後続epochの準備は唯一の実行内で行う。Recordは確保・登録・I/Oをせず、明示実行だけが送信する。
+- **一回権**: 手動CompileAsync、内部の統合実行、共同batch記録は同じatomic one-shot権で競合する。最初のawait前にclaimし、失敗・取消し後も同frameを再実行せず、freeze後の追加を拒否する。
+- **準備と実行**: PrepareAsyncは一回だけ値非依存の既知準備と全体ownerを代表するpreparedを返す。plan.ExecuteAsyncが一回claimし、後続epochの準備は唯一の実行内で行う。Recordは確保・登録・I/Oをせず、明示実行だけが送信する。
 
 ### 独立出力と失敗時の保持
 
 次frameへ出力を残す場合は、手動経路でも準備前のexport予約と成功後の独立使用権を使う。
 
-- **予約**: Export rootにした出力をCompile後・Prepare前にresult.ReserveImageExport(output)へ渡す。最終epochが未materializeでも論理producer/epoch/最大保持量を予約できる。prepared.AcquireImageExportは予約済ownerを取得するだけでValue公開やSubmitはしない。
+- **予約**: Export rootにした出力をCompile前にframe.ReserveImageExport(output)へ渡す。最終epochが未materializeでも論理producer/epoch/最大保持量を予約できる。予約ownerは未materialize出力を保持し、Prepare成功でもValue公開やSubmitはしない。
 - **公開**: 全最終producer成功・実GPU完了・必要command退役後だけValue/AcquireUseを許す。Export宣言やPlanValueだけでは画像使用leaseを取得できず、frame間の受渡しには既知state/version付き独立useを用いる。
-- **保持**: export/useの最後の返却までallocation/view/registrationとretained予算をpinする。prepared ownerが残るCompiledGraphicsPlanの退役は拒否し、同じcommand-first台帳で再試行する。
+- **保持**: export/useの最後の返却までallocation/view/registrationとretained予算をpinする。prepared ownerが残るCompiledPipelinePlanの退役は拒否し、同じcommand-first台帳で再試行する。
 
 sessionの同じ台帳が、両形式の資源identity、予算、部分準備、受理済み／受理不明の仕事を追跡する。templateを別executorとして動かして結果leaseだけを継ぎ足さず、全frameの依存解決を一つにする。
 
@@ -117,7 +118,7 @@ Submit受理不明ではowner・予算を隔離し、既知submissionのDrainと
 
 ### 契約と API 差分
 
-公開型・メンバーの追加・削除・改名はない。共通Graphics境界の正規宣言を重複せず、この判断は成果物と動作の契約を定める。
+基準実装にはない公開実行契約を追加する。従来の未統合案とは、共通abstract基底への継承とPrepare/Executeの意味を変更する。共通Graphics境界の正規宣言を重複せず、この判断は成果物と動作の契約を定める。
 
 ## 検討した代替案
 
@@ -129,5 +130,5 @@ Submit受理不明ではowner・予算を隔離し、既知submissionのDrainと
 
 利用者は先に共通結果の保証と未確定値を理解し、入力を直接宣言するかtemplateから展開するかを選べる。結果の同一性は実行契約の共通化であり、frame間の結果cacheやCompile省略、速度向上の保証ではない。
 
-- **受入条件**: 両形式と混在frameが同じCompiledGraphicsPlanへ至り、root・依存・binding・寿命を一つに解決する。CompileだけでSubmit・Value公開しないこと、actual上限、foreign/stale/default、one-shot競合、受理不明隔離とcleanup再試行を確認する。
+- **受入条件**: 両形式と混在frameが同じCompiledPipelinePlanへ至り、root・依存・binding・寿命を一つに解決する。CompileだけでSubmit・Value公開しないこと、actual上限、foreign/stale/default、one-shot競合、受理不明隔離とcleanup再試行を確認する。
 - **検証範囲**: 文書検査は構造と参照の検査であり、実装・native統合・GPU動作や性能の成立を認定しない。

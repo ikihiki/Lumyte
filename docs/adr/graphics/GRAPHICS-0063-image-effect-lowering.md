@@ -40,7 +40,13 @@ var contexts = new GraphicsContextFactory(frame);
 // inputは同frameへimport済みDevice<ImageSchema>宣言。
 var result = template.Declare(frame.Plan, contexts, frame.Plan.Input(input));
 frame.Plan.Export(result);
-await frame.ExecuteAsync(ct);
+var executable = await frame.CompileAsync(ct);
+using var preparedRun = await executable.PrepareAsync(ct);
+using var completed = await executable.ExecuteAsync(preparedRun, ct);
+completed.Dispose();
+preparedRun.Dispose();
+await executable.RetireAsync();
+await frame.RetireAsync();
 contexts.Dispose(); // 失敗時はdrain・回収まで保持する。
 ~~~
 
@@ -50,7 +56,7 @@ session、shader、入力の独立使用lease、有限予算、GraphicsExecution
 
 要求領域を解析して収束させた後、確定した各効果instanceを一回だけ共通passへLowerする。
 
-- **freezeと解析**: Completeが意味論宣言をfreezeする。CompileAsyncは初期CPU producerを実行し、出力要求からbounds・必要入力ROI・色・sample・resolveを解析する。
+- **freezeと解析**: Completeが意味論宣言をfreezeする。CompileAsyncは初期CPU producerの有限recipeを固定し、出力要求からbounds・必要入力ROI・色・sample・resolveを解析する。
 - **共有**: 同contextの共有nodeは要求ROIをunionする。異contextや別ROIへ分ける場合はinstanceと予算を先に固定する。Lower後はGPU実行構造をfreezeする。
 - **解析の制約**: Analyzeは副作用・資源確保なしで要求収束まで繰り返せる。一つのLower実装を共有することと、各invocationで一回だけLowerすることを区別する。Lower後にROIを変えて再展開しない。
 - **画像の情報**: PlanImageは全論理bounds、格納ROI、pixel原点と写像、format/view、color/alpha、内容versionを保持する。UnknownをEmptyにせず有限target全域へ保守化し、blur halo、filter領域、maskのalpha/輝度を区別する。

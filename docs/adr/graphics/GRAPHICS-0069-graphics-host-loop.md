@@ -242,6 +242,10 @@ batchは送信試行前に全ticketを隔離し、次の状態で回収方法を
 | KnownSubmitted | 実receiptをattach前に保存。attach失敗でも既知。receiptの実GPU完了まで待ちGpuCompleteへ進む。 |
 | GpuComplete / Recovered | command-firstのGPU側回収を再試行。成功済返却はskip。native surface releaseを捏造しない。 |
 
+### 共通planとhostの責務
+
+通常pipelineの呼出し側はCompileが返すCoreのCompiledPipelinePlanにPrepareAsync、ExecuteAsyncを順に呼ぶ。PrepareではCPU評価・Submit・Presentを行わず、Executeが実処理・実送信・必要な実完了待機を所有する。GPU固有実行クラスはinternalとし、hostはCreateExecutionやcastを行わない。共同表示は閉じたbatchの共通planと内部coordinatorを使い、個別Executeをawaitしてから未送信batchをSubmitする循環を作らない。本書のraw native送信・receipt・surface手順は明示interop escapeであり、通常pipelineの第二executorではない。Present、surface release、固定owner pumpはapplicationが所有する。
+
 ## 検討した代替案
 
 - 全turnを描画完了まで同期停止する: 制御は単純だが、イベントと固定owner配送を止めるため選ばない。有限slotと継続pumpを使う。

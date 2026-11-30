@@ -34,7 +34,8 @@ foreach (int input in new[] { 10, 20, -10 })
     if (input < 0) output = output.Then(increment);
     using CompiledPipelinePlan<IPipelineContext, int, int> immediate =
         host.Build(g.Complete(output));
-    using PipelineResult<int> result = await immediate.PrepareAsync(contexts, input, ct);
+    using var run = await immediate.PrepareAsync(contexts, input, ct);
+    using PipelineResult<int> result = await immediate.ExecuteAsync(run, ct);
     Console.WriteLine(result.Value); // 11、21、-8
 }
 ~~~
@@ -42,7 +43,7 @@ foreach (int input in new[] { 10, 20, -10 })
 ~~~text
 呼出しの不変入力snapshot → アプリが構造を選択 → 新graph
  → Complete（seal） → Build → CompiledPipelinePlan
- → PrepareAsync(contexts, 同snapshot) → 新run → PipelineResult
+ → PrepareAsync(contexts, 同snapshot) → PreparedPipelineRun（評価なし） → plan.ExecuteAsync(run) → PipelineResult
 ~~~
 
 正常時の寿命を示す。失敗・取消し時は開始済み処理のdrainと回収まで入力とcontexts、plan、hostを保持する。未完了cleanupは同じ台帳で再試行する。
@@ -68,9 +69,11 @@ foreach (int input in new[] { 10, 20, -10 })
 - **評価**: schemaなし入力にはMaxInputElementsを使い、全opaque子とrun/node/scope/世代/producerを最初のprocessor前に検査する。実出力もOutputMaxElementsとcompiled上限を照合する。
 - **多入力**: 分岐・合流も同じgraphへ登録し、1〜6入力visitorでexact factoryと入力順を保持する。独立評価のValueLeaseを別runへ繋ぎ直さない。
 
+Prepareではprocessorを呼ばず、ExecuteだけがEvaluateAsyncを呼び実際の加算を行う。副作用を伴うStageも同じ順序とし、Prepare時点では結果を公開しない。
+
 ### 契約と API 差分
 
-基準コミットには対応するCore APIがない。提案するPipelineGraph、Complete、PipelineBuildHost.BuildとCompiledPipelinePlan.PrepareAsyncを即時構築にも使い、新しい公開型・overloadは追加しない。templateと即時形式を区別するのは構築時期であり、結果interfaceの別名ではない。
+基準コミットには対応するCore APIがない。提案するPipelineGraph、Complete、PipelineBuildHost.BuildとCompiledPipelinePlan.PrepareAsyncとExecuteAsyncを即時構築にも使い、新しい公開型・overloadは追加しない。templateと即時形式を区別するのは構築時期であり、結果interfaceの別名ではない。
 
 ## 検討した代替案
 
