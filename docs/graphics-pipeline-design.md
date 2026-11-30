@@ -1,34 +1,46 @@
 # Graphics Pipeline設計の案内
 
-独立して採否を判断する三つの責務を案内する。実装完了や性能測定の報告ではない。
+共通の全体判断、六つの機能契約、二つのfrontend変換を案内する。実装完了や性能測定の報告ではない。
 
-## 読む順序と正規所有者
+## 読む順序と機能別の入口
 
-1. [共通型と実行基盤](adr/graphics/GRAPHICS-0046-unified-graphics-execution.md#決定): 型付きStage、context、Host/Device、共通GPU計画、実行と回収。
-2. [RenderGraphの変換](adr/graphics/GRAPHICS-0047-rendergraph-pipeline-lowering.md#決定): 同frameの宣言viewとImport/Invoke/AppendEffect/Export。
-3. [2D入力の変換](adr/graphics/GRAPHICS-0048-drawing2d-pipeline-lowering.md#決定): CPU記録からdecoder、任意IR、順序付き結果とbatchへ。
+1. [全体の統合判断](adr/graphics/GRAPHICS-0046-unified-graphics-execution.md#責務と全体図): 共通GPU計画とowner、入口の意味論を分ける理由。
+2. [型付きPipeline](adr/graphics/GRAPHICS-0049-typed-pipeline-contracts.md#利用者の変更前変更後): CPUだけの構築からcontext・lease・予算へ。
+3. [GPU計画とbinding](adr/graphics/GRAPHICS-0050-common-gpu-planning.md#利用者の変更前変更後): symbolic recipe、資源version、物理露出、native Prepare/Record。
+4. [画像効果](adr/graphics/GRAPHICS-0051-image-effect-lowering.md#効果の解析と一回のlower): ROI・色のAnalyzeと単一Lower。
+5. [frame実行と寿命](adr/graphics/GRAPHICS-0052-frame-execution-lifetime.md#frameごとの一回限りの実行): 一回claim、CPU/GPU区間、exportとcache公開。
+6. [共同送信とinterop](adr/graphics/GRAPHICS-0053-submission-interop.md#直接command-bufferと共通計画の共存): direct/structured混在、manifest、ticket、receiptと回収。
+7. [表示host loop](adr/graphics/GRAPHICS-0054-graphics-host-loop.md#ゲームループへの組込み): 有限slot、pump、Present、障害・終了時の回収。
+8. [RenderGraph変換](adr/graphics/GRAPHICS-0047-rendergraph-pipeline-lowering.md#決定): 同frameの宣言viewとImport/Invoke/AppendEffect/Export。
+9. [2D入力変換](adr/graphics/GRAPHICS-0048-drawing2d-pipeline-lowering.md#決定): CPU記録からdecoder、任意IR、順序付き結果とbatchへ。
 
-| 判断・APIの所有 | 正規文書 | 主な境界 |
+## 正規所有者と依存
+
+| 判断・公開型の所有 | 正規文書 | 利用する境界と依存 |
 | --- | --- | --- |
-| 一般DAG・context・lease・schema・factory/processor・1〜6入力visitor | GRAPHICS-0046 | Lumyte.Pipelines、Lumyte.Pipelines.Execution |
-| 資源version・binding・native Prepare/Record・receipt・interop・Present・回収 | GRAPHICS-0046 | Lumyte.Graphics.Planning、Lumyte.Graphics.Abstractions |
-| 効果のAnalyze/Lower・単項/二項Stage | GRAPHICS-0046 | Lumyte.Graphics.ImageEffects |
-| Graph宣言から共通計画への変換 | GRAPHICS-0047 | Lumyte.Graphics.RenderGraph |
-| 入力arena・codec・directory・route・decoder・packet・結果・Renderer | GRAPHICS-0048 | Lumyte.Graphics.Drawing2D、Lumyte.Graphics.Drawing2D.RenderGraph |
+| 全体の責務・共通owner・frontendとの結合境界 | GRAPHICS-0046 | 個別公開型の宣言は持たない |
+| Stage/Factory/Processor、1〜6入力visitor、Graph/Then/Build、一般lease・schema契約 | GRAPHICS-0049 | Lumyte.Pipelines、Lumyte.Pipelines.Execution。Graphics/native hostに依存しない |
+| GraphicsPlanBuilder、GraphicsStageCapabilities、PlanImage/Buffer/Value、recipeとbinding | GRAPHICS-0050 | 型付きCore契約を利用し、frame compilerへ有限宣言を渡す |
+| ImageEffectDefinition・Unary/Binary・Effects・EffectLoweringContext | GRAPHICS-0051 | Analyzeの確定結果を共通GPU宣言へLowerする |
+| GraphicsDeviceSession/FrameScope、Template、Compiled/Prepared/Execution、ImageExport family | GRAPHICS-0052 | 共通GPU宣言を実行。GraphicsExecutionModuleの正規宣言もここが持つ |
+| GraphicsSubmissionBatch、DirectSegmentSource、Interop lease/version、ticket/receipt | GRAPHICS-0053 | 同sessionのidentity・owner台帳、frameのone-shot権を利用する |
+| slot・simulation・event snapshot・phase pump・shutdown | GRAPHICS-0054 | 上記実行・送信型を使うアプリの消費者例。型の再宣言はしない |
+| RenderGraph宣言から共通計画への変換 | GRAPHICS-0047 | Lumyte.Graphics.RenderGraph |
+| 入力arena・directory・route・decoder・packet・結果・Renderer | GRAPHICS-0048 | Lumyte.Graphics.Drawing2D、Lumyte.Graphics.Drawing2D.RenderGraph |
 
-共通型は各frontendの引数・結果として利用するが、正規API宣言は重複させない。各ADRは必要な所属・所有・失敗の契約を本文内で説明する。固定基準コミットに相互の新規文書が存在しないため、ADR本文に相互参照や後継予告を置かず、この案内で現在の構成を示す。
+namespaceだけでなく型単位で正規宣言を分ける。共有型を引数・結果として使う消費者例は別の宣言所有者ではない。各ADRは必要な所属・能力・失敗・寿命の条件を本文内で説明する。固定基準コミットに新規文書が存在しないため、ADR本文には相互参照を置かず、この案内で現在の構成を示す。
 
-## 節の移動と維持範囲
+## 元の節から探す
 
 | 元のGRAPHICS-0046の節・契約 | 現在の所有 |
 | --- | --- |
-| 利用者の変更前後のGraph・ぼかし・二画像合成 | [Graphの変更前後](adr/graphics/GRAPHICS-0047-rendergraph-pipeline-lowering.md#利用者の変更前変更後) |
-| RenderGraphを直書きした場合の変換 | [Graph直接変換](adr/graphics/GRAPHICS-0047-rendergraph-pipeline-lowering.md#rendergraphを直書きした場合の変換) |
-| 2D入力とPipeline内の分岐・再利用、その全下位節 | [2D入力](adr/graphics/GRAPHICS-0048-drawing2d-pipeline-lowering.md#2d入力とpipeline内の分岐再利用) |
-| 画像効果と2D記録の内部変換の2D変更前と11 leafの比較 | [2Dの変更前後](adr/graphics/GRAPHICS-0048-drawing2d-pipeline-lowering.md#利用者の変更前変更後) |
-| decoder・背景入力・正規化・入力bundleと展開・2D経路・batch・画素・CPU viewとdirectoryの受入条件 | [2Dの結果と影響](adr/graphics/GRAPHICS-0048-drawing2d-pipeline-lowering.md#結果と影響) |
-| 2Dの単型強制・type別global sortの代替案 | [2Dの代替案](adr/graphics/GRAPHICS-0048-drawing2d-pipeline-lowering.md#検討した代替案) |
-| Pipeline直接構築、CPU/GPU多epoch、効果の単一Lower | [共通の決定](adr/graphics/GRAPHICS-0046-unified-graphics-execution.md#決定) |
-| 資源version、物理binding、native準備、one-shot、直接command共存、ゲームループ、完了・cache・退役 | [共通の決定](adr/graphics/GRAPHICS-0046-unified-graphics-execution.md#決定) |
+| Pipelineの型と所有契約、context反変性、lease・予算・非同期失敗 | [型付き契約](adr/graphics/GRAPHICS-0049-typed-pipeline-contracts.md#pipelineの型と所有契約) |
+| Pipeline直接構築、資源version、引数登録、native準備 | [共通GPU計画](adr/graphics/GRAPHICS-0050-common-gpu-planning.md#共通gpu計画と資源binding) |
+| 画像効果作者の変更前後と一回のLower | [効果](adr/graphics/GRAPHICS-0051-image-effect-lowering.md#利用者の変更前変更後) |
+| CPU/GPU混在、compile/prepare区間、一回実行、通常・高度export、cache | [実行と寿命](adr/graphics/GRAPHICS-0052-frame-execution-lifetime.md#cpuとgpuを混在させた場合の変換) |
+| direct共存、混在描画例、buffer後継version、共同receipt | [interop](adr/graphics/GRAPHICS-0053-submission-interop.md#直接command-bufferと共通計画の共存) |
+| ゲームループ、RetireSlot、surface pin、Dispose失敗再試行 | [host loop](adr/graphics/GRAPHICS-0054-graphics-host-loop.md#ゲームループへの組込み) |
+| Graph・ぼかし・二画像合成とGraph直接変換 | [Graph](adr/graphics/GRAPHICS-0047-rendergraph-pipeline-lowering.md#利用者の変更前変更後) |
+| 2D入力、分岐・再利用、11 leaf、directoryと有限予算 | [2D](adr/graphics/GRAPHICS-0048-drawing2d-pipeline-lowering.md#2d入力とpipeline内の分岐再利用) |
 
-共有ゲームループにはraw・Graph・2Dが同居する消費者例を残す。これはDrawing固有APIの所有やroute設計を共通基盤へ戻すものではない。例で使うscene、route、renderer等はアプリ側で構築・保持する部品である。一般bundle64、専用directoryの全走査と有限予算、65画像と1000命令の境界、外部readerのある中間version、backend/family別のordering証明、取消し・受理不明の隔離と回収の保証は縮小しない。
+一般bundleの64子制限と専用directoryの全走査、外部readerのある中間version、whole-table物理露出、取消し・受理不明の隔離を維持する。共有ゲームループはraw・Graph・2Dを使うアプリ例であり、frontend固有APIの所有を共通基盤へ戻すものではない。
