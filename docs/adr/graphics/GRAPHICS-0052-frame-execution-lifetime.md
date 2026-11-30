@@ -237,16 +237,6 @@ await sourceFrame.RetireAsync();
 +        // 使用中/隔離中は拒否。暗黙wait/device破壊はしない。
 +        public void Dispose();
 +    }
-+    public sealed class GraphicsPipelineTemplate<TContext, A, O> :
-+        IGraphicsPlanSource<TContext, A, O>, IDisposable where TContext : class
-+    {
-+        // definitionのcontext要件を保持。別pipelineを実行するopaque nodeではない。
-+        // 全node/edge・CPU deferred評価・GPU recipe/transfer slotを予算予約後に登録。
-+        // Host未評価でも完了でき、freeze後に未知pass/kernelを追加しない。
-+        public PlanValue<O> Declare(GraphicsPlanBuilder builder,
-+            IPipelineContextFactory<TContext> contexts, PlanValue<A> input);
-+        public void Dispose();
-+    }
 +    public sealed class GraphicsFrameScope : IDisposable
 +    {
 +        // 上位のRenderGraph/効果型へ逆依存しない共通builder。
@@ -262,16 +252,6 @@ await sourceFrame.RetireAsync();
 +            GraphicsSubmissionBatch batch, CancellationToken cancellationToken = default);
 +        // 高度な明示経路。同じ実行権を消費し、統合ExecuteAsyncとの併用を拒否する。
 +        public ValueTask<CompiledGraphicsPlan> CompileAsync(CancellationToken cancellationToken);
-+        public ValueTask RetireAsync();
-+    }
-+    public sealed class CompiledGraphicsPlan : IDisposable
-+    {
-+        // Export済の最終PlanImageだけ。Prepare前に論理producer/epoch/最大保持量を予約。
-+        public GraphicsImageExportReservation ReserveImageExport(PlanImage output);
-+        // 一回だけ。最初の区間を準備し、全epochの実行/ownerを代表するpreparedを返す。
-+        // 後段の区間準備は唯一のGraphicsExecutionが内部で進める。Submitなし。
-+        public ValueTask<PreparedGraphicsExecution> PrepareAsync(CancellationToken cancellationToken);
-+        // export/useを含むprepared ownerが残れば拒否し、回収台帳で再試行可能。
 +        public ValueTask RetireAsync();
 +    }
 +    // compiledが発行。default/foreign/stale・Prepare後の予約追加を拒否。
@@ -328,8 +308,6 @@ await sourceFrame.RetireAsync();
 +    }
  }
 ~~~
-
-- **template**: GraphicsPipelineTemplate<TContext, A, O>は同じcontextのIGraphicsPlanSourceを実装する。RenderGraphの簡易Invokeは同frameのIGraphicsStageContextだけを供給し、それ以上の能力を要求するtemplateを受け取らない。複合contextでは型付きfactoryを渡すDeclareを使う。factory/processorは公開契約であり、外部作者も同じ宣言・検証を通す。DeviceをCPU可読にせず、Deviceを含むbundleも再帰的に制限し、Graphics能力のviewから宣言を追加する。
 
 ## 検討した代替案
 
