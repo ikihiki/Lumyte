@@ -1,4 +1,4 @@
-# ADR-GRAPHICS-0057: 再利用するテンプレートから共通コンパイル結果を生成する
+# ADR-GRAPHICS-0062: 再利用するテンプレートから共通コンパイル結果を生成する
 
 - 状態: 採用
 - 日付: 2026-11-30
@@ -14,44 +14,25 @@ Completeとsession.Buildで不変の算法をGraphicsPipelineTemplateとして�
 
 ### 利用者の変更前・変更後
 
-同じ入力画像へ一回のぼかしを行う。変更前は基準コードのGraphに毎回効果を追加し、記録と明示送信を利用側が接続する。
+変更前は同じCPU変換をアプリの関数として毎回接続する。変更後は同じ算法を不変定義へ保存し、frameへ遅延CPU nodeとして宣言する。
 
 ~~~csharp
-using Lumyte.Graphics.Abstractions;
-using Lumyte.Graphics.ImageEffects;
-
-EffectImage output = parent.AppendGaussianBlur(source, 3, 3);
-parent.MarkOutput(output.Texture);
-using var plan = parent.Compile();
-using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
-plan.Record(commands);
-commands.Finish();
-using IGraphicsSubmission submitted = device.Queue.Submit([commands]);
-await submitted.WaitAsync();
-// GPU完了後にcommand、planを返す。
+// 変更前: 有限・不変CPU値の作者関数。
+var output = Adjust(Normalize(input));
 ~~~
 
-変更後は処理の接続をloop外でBuildし、各frameで新しい入力とcontextを束縛する。session、pipelineBudget、GraphicsExecutionModuleの登録・開始、deviceと独立入力使用権は初期化済みとし、固定ownerのphase pumpを待機中も継続する。
+cpu.Normalize/AdjustはIPipelineContextを要求する作者の純粋CPU Stageであり、CpuValueは所属やownerを持たないICpuPipelineValueである。contextsはCPUサービスだけを貸す作者factoryで、有限pipelineBudgetとsessionは初期化済みとする。
 
 ~~~csharp
 using Lumyte.Pipelines;
 using Lumyte.Graphics.Planning;
-using Lumyte.Graphics.RenderGraph;
-using Lumyte.Graphics.ImageEffects;
 
-// loop外。不変definitionとtemplateを保持する。
-var g = new PipelineGraph<IGraphicsStageContext, Device<ImageSchema>>();
-var definition = g.Complete(g.Input.Then(Effects.Stage(new GaussianBlurEffect(3, 3))));
-GraphicsPipelineTemplate<IGraphicsStageContext, Device<ImageSchema>, Device<ImageSchema>> template =
-    session.Build(definition, pipelineBudget);
-
-// frameごと。sourceUseLeaseはこの回専用の独立使用権。
+var g = new PipelineGraph<IPipelineContext, CpuValue>();
+var definition = g.Complete(g.Input.Then(cpu.Normalize).Then(cpu.Adjust));
+using var template = session.Build(definition, pipelineBudget);
 var frame = session.CreateFrame();
-var contexts = new GraphicsContextFactory(frame);
-var graph = frame.AsRenderGraph();
-PlanImage input = graph.ImportImage(sourceView, sourceUseLease, description, incoming, contentVersion);
-PlanValue<Device<ImageSchema>> output = template.Declare(frame.Plan, contexts, graph.ImageValue(input));
-graph.Export(graph.Image(output));
+var output = template.Declare(frame.Plan, contexts, frame.Plan.Input(input));
+frame.Plan.Export(output);
 CompiledGraphicsPlan result = await frame.CompileAsync(ct);
 PreparedGraphicsExecution prepared = await result.PrepareAsync(ct);
 GraphicsExecution execution = session.CreateExecution(prepared);
@@ -59,12 +40,10 @@ await execution.ExecuteAsync(ct);
 await execution.RetireAsync();
 await result.RetireAsync();
 await frame.RetireAsync();
-contexts.Dispose();
-// 次回は新frame・新context binding・独立入力useでDeclare以降を繰り返す。
-// template.Dispose()は全frameの利用終了後に行う。
+// templateは全frameの利用終了後に返す。失敗時もdrainまで保持する。
 ~~~
 
-全ownerを取得直後に回収台帳へ登録する。正常時だけを示した例であり、失敗時はcontexts、templateと入力使用権を全開始仕事のdrain・GPU完了・必要command退役まで保持する。次frameへ画像を残す場合は、Export後のCompileとPrepareの間にresult.ReserveImageExportを置き、preparedからexport ownerを取得し、成功後のAcquireUseで独立保持する。
+全ownerを取得直後に回収台帳へ登録する。正常時の退役だけを示し、失敗・取消しでは開始済み仕事のdrain・実GPU完了・必要command退役まで入力使用権とownerを保持する。固定ownerのphase pumpは待機中も継続する。
 
 ### 定義からframe結果への変換
 
@@ -98,20 +77,6 @@ Stage / Then / Graph.Invoke / typed visitor
 同じtemplateの各Declareは、新しいinstance、入力extent、snapshotと選択、資源version、producer依存、独立使用leaseとcontext bindingを持つ。
 
 - **所属**: device世代・frame・期限・schema/extent・producer・binding identityと全opaque子をadmissionで照合する。default/foreign/stale、失効入力、能力不足や予算超過を拒否し、部分宣言失敗ではframeを実行しない。
-- **能力**: 簡易Graph.InvokeはIGraphicsStageContextだけを供給する。複合contextは作者が型付きfactoryを明示したDeclareで渡し、暗黙サービス探索で能力を補わない。
-- **混在**: 直接宣言で作ったPlanImageをgraph.ImageValueでtyped入力へ射影して同frameのtemplateへ渡せる。Invokeはnodeとproducerを同じgraphへ展開するので、別runの結果leaseを接続する境界ではない。
-
-~~~csharp
-// 別の新frame。graph/inputは同frame、templateは上の保持済み定義。
-// 二段のぼかし。一段目は直接宣言、二段目はtemplateを使用する。
-PlanImage first = graph.AppendEffect(new GaussianBlurEffect(3, 3), input);
-var second = graph.Invoke(template, graph.ImageValue(first));
-graph.Export(graph.Image(second));
-CompiledGraphicsPlan result = await frame.CompileAsync(ct);
-// 最初の例と同じ一回のPrepare / CreateExecution / Executeへ渡す。
-~~~
-
-2Dのdecoder選択や有界展開も、この定義とframe instanceの区別に従う。例えばDrawingPipelineDefinition2Dは入力全体の構造解析・選択・任意typed IRへのdecodeと元順の合流を保持し、毎入力のsnapshot-bound選択を同frameへ展開する。命令ごとの再Build、command種類による強制分割、外側で独立Pipelineを順次実行する方式にはしない。
 
 ### 再利用・所有・失敗
 
@@ -125,26 +90,7 @@ CompiledGraphicsPlan result = await frame.CompileAsync(ct);
 
 ### 契約と API 差分
 
-固定基準コミットに対する提案宣言として、再利用定義の型だけをここで正規所有する。GraphicsDeviceSession.Buildの所有はsessionのままとし、同メソッドや共通結果型を再宣言しない。採用したシグネチャ・契約の追加、削除、改名はない。
-
-~~~diff
- namespace Lumyte.Graphics.Planning
- {
-+    public sealed class GraphicsPipelineTemplate<TContext, A, O> :
-+        IGraphicsPlanSource<TContext, A, O>, IDisposable where TContext : class
-+    {
-+        // definitionのcontext要件を保持。別pipelineを実行するopaque nodeではない。
-+        // 全node/edge・CPU deferred評価・GPU recipe/transfer slotを予算予約後に登録。
-+        // Host未評価でも完了でき、freeze後に未知pass/kernelを追加しない。
-+        public PlanValue<O> Declare(GraphicsPlanBuilder builder,
-+            IPipelineContextFactory<TContext> contexts, PlanValue<A> input);
-+        public void Dispose();
-+    }
-
- }
-~~~
-
-- **template**: GraphicsPipelineTemplate<TContext, A, O>は同じcontextのIGraphicsPlanSourceを実装する。RenderGraphの簡易Invokeは同frameのIGraphicsStageContextだけを供給し、それ以上の能力を要求するtemplateを受け取らない。複合contextでは型付きfactoryを渡すDeclareを使う。factory/processorは公開契約であり、外部作者も同じ宣言・検証を通す。DeviceをCPU可読にせず、Deviceを含むbundleも再帰的に制限し、Graphics能力のviewから宣言を追加する。
+公開型・メンバーの追加・削除・改名はない。共通Graphics境界の正規宣言を重複せず、この判断は成果物と動作の契約を定める。
 
 ## 検討した代替案
 

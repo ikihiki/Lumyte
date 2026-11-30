@@ -1,55 +1,55 @@
 # Graphics Pipeline設計の案内
 
-共通コンパイル結果、即時宣言、テンプレートの順に読み、その後で全体判断と個別機能・frontend変換へ進む。実装完了や性能測定の報告ではない。
+番号の昇順に読む。型付きCoreと相互参照するGraphics境界を先に確認し、共通コンパイル結果 → 即時宣言 → テンプレート宣言の順で構築形式を理解する。その後は個別機能、frontend、表示host、全体統合へ進む。実装完了や性能の報告ではない。
 
-## 読む順序と機能別の入口
+## 読む順序と依存
 
-1. [共通コンパイル結果](adr/graphics/GRAPHICS-0055-compiled-plan-result.md#結果の二つの水準): 両形式の出力、固定した計画と遅延値、所有と実行への受渡し。
-2. [即時宣言形式](adr/graphics/GRAPHICS-0056-immediate-planning.md#直接宣言から結果への変換): frameごとに直接組み立て、同じCompiledGraphicsPlanを生成する。
-3. [テンプレート形式](adr/graphics/GRAPHICS-0057-template-planning.md#定義からframe結果への変換): Buildした算法を毎frameへDeclareし、同じ結果を生成する。
-4. [全体の統合判断](adr/graphics/GRAPHICS-0046-unified-graphics-execution.md#責務と全体図): 共通GPU計画とowner、入口の意味論を分ける理由。
-5. [型付きPipeline](adr/graphics/GRAPHICS-0049-typed-pipeline-contracts.md#利用者の変更前変更後): CPUだけの構築からcontext・lease・予算へ。
-6. [GPU計画とbinding](adr/graphics/GRAPHICS-0050-common-gpu-planning.md#利用者の変更前変更後): symbolic recipe、資源version、物理露出、native Prepare/Record。
-7. [画像効果](adr/graphics/GRAPHICS-0051-image-effect-lowering.md#効果の解析と一回のlower): ROI・色のAnalyzeと単一Lower。
-8. [frame実行と寿命](adr/graphics/GRAPHICS-0052-frame-execution-lifetime.md#frameごとの一回限りの実行): 一回claim、CPU/GPU区間、exportとcache公開。
-9. [共同送信とinterop](adr/graphics/GRAPHICS-0053-submission-interop.md#直接command-bufferと共通計画の共存): direct/structured混在、manifest、ticket、receiptと回収。
-10. [表示host loop](adr/graphics/GRAPHICS-0054-graphics-host-loop.md#ゲームループへの組込み): 有限slot、pump、Present、障害・終了時の回収。
-11. [RenderGraph変換](adr/graphics/GRAPHICS-0047-rendergraph-pipeline-lowering.md#決定): 同frameの宣言viewとImport/Invoke/AppendEffect/Export。
-12. [2D入力変換](adr/graphics/GRAPHICS-0048-drawing2d-pipeline-lowering.md#決定): CPU記録からdecoder、任意IR、順序付き結果とbatchへ。
+相互参照する公開型はGraphics境界内で閉じる。次表の依存は公開契約と動作・利用例の前提を含み、同一文書内を除いて常に若い番号へ向く。
 
-## 正規所有者と依存
-
-| 判断・公開型の所有 | 正規文書 | 利用する境界と依存 |
+| 番号・文書 | 内容 | 前提となる番号 |
 | --- | --- | --- |
-| 全体の責務・共通owner・frontendとの結合境界 | GRAPHICS-0046 | 個別公開型の宣言は持たない |
-| Stage/Factory/Processor、1〜6入力visitor、Graph/Then/Build、一般lease・schema契約 | GRAPHICS-0049 | Lumyte.Pipelines、Lumyte.Pipelines.Execution。Graphics/native hostに依存しない |
-| 共通コンパイル結果・CompiledGraphicsPlan | GRAPHICS-0055 | 同frameの閉じた計画、上限と遅延値、Prepareへの受渡し |
-| frameごとの即時宣言・Graph直書きと混在 | GRAPHICS-0056 | 共通結果を生成する呼出し順。公開型を再宣言しない |
-| 不変定義のBuild・Declare・GraphicsPipelineTemplate | GRAPHICS-0057 | typed factory、毎frameの所属と展開、再利用範囲 |
-| GraphicsPlanBuilder、GraphicsStageCapabilities、PlanImage/Buffer/Value、recipeとbinding | GRAPHICS-0050 | 型付きCore契約を利用し、frame compilerへ有限宣言を渡す |
-| ImageEffectDefinition・Unary/Binary・Effects・EffectLoweringContext | GRAPHICS-0051 | Analyzeの確定結果を共通GPU宣言へLowerする |
-| GraphicsDeviceSession/FrameScope、Prepared/Execution、ImageExport family | GRAPHICS-0052 | 共通GPU宣言を実行。GraphicsExecutionModuleの正規宣言もここが持つ |
-| GraphicsSubmissionBatch、DirectSegmentSource、Interop lease/version、ticket/receipt | GRAPHICS-0053 | 同sessionのidentity・owner台帳、frameのone-shot権を利用する |
-| slot・simulation・event snapshot・phase pump・shutdown | GRAPHICS-0054 | 上記実行・送信型を使うアプリの消費者例。型の再宣言はしない |
-| RenderGraph宣言から共通計画への変換 | GRAPHICS-0047 | Lumyte.Graphics.RenderGraph |
-| 入力arena・directory・route・decoder・packet・結果・Renderer | GRAPHICS-0048 | Lumyte.Graphics.Drawing2D、Lumyte.Graphics.Drawing2D.RenderGraph |
+| [GRAPHICS-0058](adr/graphics/GRAPHICS-0058-typed-pipeline-contracts.md) | 型付きCore契約 | なし（固定基準の既存判断のみ） |
+| [GRAPHICS-0059](adr/graphics/GRAPHICS-0059-graphics-boundary-contracts.md) | 相互参照するGraphics公開境界 | 58 |
+| [GRAPHICS-0060](adr/graphics/GRAPHICS-0060-compiled-plan-result.md) | 共通コンパイル結果 | 58、59 |
+| [GRAPHICS-0061](adr/graphics/GRAPHICS-0061-immediate-planning.md) | 即時宣言 | 58、59、60 |
+| [GRAPHICS-0062](adr/graphics/GRAPHICS-0062-template-planning.md) | テンプレート宣言 | 58、59、60 |
+| [GRAPHICS-0063](adr/graphics/GRAPHICS-0063-image-effect-lowering.md) | 画像効果の解析とLower | 58、59、62 |
+| [GRAPHICS-0064](adr/graphics/GRAPHICS-0064-common-gpu-planning.md) | 共通GPU計画とbinding | 58、59、62 |
+| [GRAPHICS-0065](adr/graphics/GRAPHICS-0065-frame-execution-lifetime.md) | frame実行と寿命 | 58、59、60、62、63、64 |
+| [GRAPHICS-0066](adr/graphics/GRAPHICS-0066-submission-interop.md) | 共同送信とinterop | 58、59、60、64、65 |
+| [GRAPHICS-0067](adr/graphics/GRAPHICS-0067-rendergraph-pipeline-lowering.md) | RenderGraph変換 | 58、59、60、62、63、64、65、66 |
+| [GRAPHICS-0068](adr/graphics/GRAPHICS-0068-drawing2d-pipeline-lowering.md) | 2D入力変換 | 58、59、60、62、63、64、65、66、67 |
+| [GRAPHICS-0069](adr/graphics/GRAPHICS-0069-graphics-host-loop.md) | 表示host loop | 58、59、60、62、63、64、65、66、67、68 |
+| [GRAPHICS-0070](adr/graphics/GRAPHICS-0070-unified-graphics-execution.md) | 統合判断と高度な混在例 | 58、59、60、61、62、63、64、65、66、67、68、69 |
 
-namespaceだけでなく型単位で正規宣言を分ける。共有型を引数・結果として使う消費者例は別の宣言所有者ではない。各ADRは必要な所属・能力・失敗・寿命の条件を本文内で説明する。固定基準コミットに新規文書が存在しないため、ADR本文には相互参照を置かず、この案内で現在の構成を示す。
+同じ変更のADR本文から別の新規ADRへリンクせず、現在の構成の案内はここに集める。削除行・変更前コード・固定SHAのソース説明は基準実装の履歴であり、新しい公開型の前提とは区別する。公開型はnamespace・名前・generic arityごとに一つの正規所有者だけを持つ。
 
-## 元の節から探す
+## 整理前からの対応
 
-| 元のGRAPHICS-0046の節・契約 | 現在の所有 |
+番号は再利用せず、新しい範囲へ整理した。mainに取り込まれた既存ADRの識別子・日付・本文は変更しない。
+
+| 整理前 | 現在の判断・契約 |
 | --- | --- |
-| Pipelineの型と所有契約、context反変性、lease・予算・非同期失敗 | [型付き契約](adr/graphics/GRAPHICS-0049-typed-pipeline-contracts.md#pipelineの型と所有契約) |
-| 二形式の共通結果、固定構造・遅延値と実行境界 | [共通結果](adr/graphics/GRAPHICS-0055-compiled-plan-result.md#閉じた結果に含まれる情報) |
-| 直接宣言とtyped部品の混在 | [即時宣言](adr/graphics/GRAPHICS-0056-immediate-planning.md#templateとの混在) |
-| templateの定義保存・挿入と評価時期 | [テンプレート](adr/graphics/GRAPHICS-0057-template-planning.md#定義展開評価の境界) |
-| Pipeline直接構築、資源version、引数登録、native準備 | [共通GPU計画](adr/graphics/GRAPHICS-0050-common-gpu-planning.md#共通gpu計画と資源binding) |
-| 画像効果作者の変更前後と一回のLower | [効果](adr/graphics/GRAPHICS-0051-image-effect-lowering.md#利用者の変更前変更後) |
-| CPU/GPU混在、compile/prepare区間、一回実行、通常・高度export、cache | [実行と寿命](adr/graphics/GRAPHICS-0052-frame-execution-lifetime.md#cpuとgpuを混在させた場合の変換) |
-| direct共存、混在描画例、buffer後継version、共同receipt | [interop](adr/graphics/GRAPHICS-0053-submission-interop.md#直接command-bufferと共通計画の共存) |
-| ゲームループ、RetireSlot、surface pin、Dispose失敗再試行 | [host loop](adr/graphics/GRAPHICS-0054-graphics-host-loop.md#ゲームループへの組込み) |
-| Graph・ぼかし・二画像合成とGraph直接変換 | [Graph](adr/graphics/GRAPHICS-0047-rendergraph-pipeline-lowering.md#利用者の変更前変更後) |
-| 2D入力、分岐・再利用、11 leaf、directoryと有限予算 | [2D](adr/graphics/GRAPHICS-0048-drawing2d-pipeline-lowering.md#2d入力とpipeline内の分岐再利用) |
+| 46 | 70 |
+| 47 | 67 |
+| 48 | 68 |
+| 49 | 58（Graphics固有の条件は59、2DのBuild予算は68） |
+| 50 | 64（公開宣言は59） |
+| 51 | 63 |
+| 52 | 65（公開宣言は59）。上位frontendを使う統合例は70 |
+| 53 | 66（公開宣言は59）。上位frontendを使う統合例は70 |
+| 54 | 69 |
+| 55 | 60（公開宣言は59）。上位frontendを使う統合例は70 |
+| 56 | 61。上位frontendを使う統合例は70 |
+| 57 | 62（公開宣言は59）。上位frontendを使う統合例は70 |
 
-一般bundleの64子制限と専用directoryの全走査、外部readerのある中間version、whole-table物理露出、取消し・受理不明の隔離を維持する。共有ゲームループはraw・Graph・2Dを使うアプリ例であり、frontend固有APIの所有を共通基盤へ戻すものではない。
+## 正規所有と利用上の境界
+
+- 58: Stage/Factory/Processor、1〜6入力visitor、Graph/Then/Build、一般lease・schema・CPUとopaque値の契約。
+- 59: 共通builder、context capabilities/factory、資源とPlanValue、session/frame、Compiled/Prepared/Execution、template、export、interop lease/version、batch/ticket/receiptとnative追加契約。相互参照型の宣言だけを集約し、機能の算法は集約しない。
+- 63: ImageEffectsのAnalyze/Lowerとarityを持つ公開契約。削除したAppendPassesは基準実装の履歴。
+- 67: RenderGraph frontendの公開契約。
+- 68: Drawing2DとDrawing2D.RenderGraphの公開契約。
+- 69・70: 消費者の統合例であり、別の正規公開型を宣言しない。
+
+一般bundleの64子制限と専用directoryの全走査、旧versionと外部reader、whole-table物理露出、recipeのfreeze、複数epoch、frameのone-shot、独立export/use、受理不明の隔離、surface pinと回収再試行を維持する。Buildの再利用定義とframe Compileの一回限りの結果は同じ成果物にしない。

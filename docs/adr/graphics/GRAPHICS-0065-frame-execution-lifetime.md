@@ -1,4 +1,4 @@
-# ADR-GRAPHICS-0052: frameの一回実行と複数区間・独立出力の寿命を管理する
+# ADR-GRAPHICS-0065: frameの一回実行と複数区間・独立出力の寿命を管理する
 
 - 状態: 採用
 - 日付: 2026-11-30
@@ -38,42 +38,7 @@ CPUがGPU結果を読む箇所を明示Download境界にし、実GPU完了後に
 - **転送**: UploadとDownloadは依存DAG上の明示stageである。Deviceを必要に応じて暗黙readbackしたり、GPU効果をCPU処理へ置換したりしない。
 - **待機**: 非同期GPU待機中に固定ownerを占有せず、実完了後のmap/copy・必要退役を経てHostを公開する。待機取消しだけでGPU資源を返さない。
 
-次は混合実行の依存を示す設計例であり、transfer/cpuは作者から渡すIStage群を表す。
-
-~~~csharp
-using Lumyte.Pipelines;
-using Lumyte.Graphics.Planning;
-using Lumyte.Graphics.ImageEffects;
-
-// cpu.Normalize / AdjustはIPipelineContext（またはIExecutionStageContext）を要求。
-// transferはIGraphicsStageContextを要求。graphは両者を明示的に合成する。
-// cpu.Normalize / Adjust: Host<ImageSchema> → Host<ImageSchema>
-// transfer.Upload: Host<ImageSchema> → Device<ImageSchema>
-// transfer.Download: Device<ImageSchema> → Host<ImageSchema>
-var g = new PipelineGraph<IGraphicsExecutionContext, Host<ImageSchema>>();
-var cpuInput = g.Input.Then(cpu.Normalize);
-var gpuInput = cpuInput.Then(transfer.Upload);
-var gpuResult = gpuInput.Then(Effects.Stage(new GaussianBlurEffect(3, 3)));
-var cpuResult = gpuResult.Then(transfer.Download);
-var adjusted = cpuResult.Then(cpu.Adjust);
-var nextGpuInput = adjusted.Then(transfer.Upload);
-var final = nextGpuInput.Then(Effects.Stage(new TintEffect(scale, kernel, sampler)));
-var definition = g.Complete(final);
-// contextsは作者供給のIPipelineContextFactory<IGraphicsExecutionContext>。
-// sourceFrameに束縛し、GraphicsとExecutionの両能力を明示供給する。
-// inputは取得済みの有限extentを持つHost<ImageSchema>。
-using var template = session.Build(definition, pipelineBudget);
-PlanValue<Host<ImageSchema>> root = sourceFrame.Plan.Input(input);
-PlanValue<Device<ImageSchema>> finalValue = template.Declare(sourceFrame.Plan, contexts, root);
-// Imageはsymbolic出力の射影。画素/実Host/独立export leaseはまだ存在しない。
-PlanImage output = sourceFrame.AsRenderGraph().Image(finalValue);
-sourceFrame.AsRenderGraph().Export(output);
-await sourceFrame.ExecuteAsync(ct); // 一回claimで全epochとdeferred CPU処理を進める。
-// 成功後にcontextsを返す。失敗時は全開始仕事のdrain/回収まで保持する。
-// 次frameへ残す場合はExecute前にReserveImageExport(output)、成功後にAcquireUseする。
-~~~
-
-実行hostはこの宣言を、次の依存順を持つ区間に変換する。
+実行hostはCPU正規化・Upload・ぼかし・Download・CPU調整・Upload・色調整の宣言を、次の依存順を持つ区間に変換する。
 
 ~~~text
 初期CPU Normalize
@@ -126,18 +91,7 @@ await sourceFrame.ExecuteAsync(ct); // 一回claimで全epochとdeferred CPU処�
 - **失敗と取消し**: 再実行ではなくDrain・Retire・信頼されたdevice世代退役の回収へ進む。受理不明・送信済未完了・進行中mapのownerをsessionに残す。cleanup失敗で主例外を隠さず、同台帳から回収を再試行する。回収の再試行はframeの実行回数に含めず、compile/submitをやり直さない。
 - **戻り値と出力**: 統合メソッドはValueTaskで完了を返す。Plan.Exportの宣言だけを独立した使用leaseの取得と扱わない。独立画像が必要なら実行前のReserveImageExportで保持を予約し、成功後のAcquireUseを使う。手動送信接続には高度な低水準経路を選び、同frameで両実行経路を混在させない。
 
-~~~csharp
-// 各描画要求で新しいframeを取得する。sessionとrendererはloop外で構築済み。
-var frame = session.CreateFrame();
-var contexts = new GraphicsContextFactory(frame);
-DrawingInputBuffers2D inputs = DrawingInputs2D.FromSnapshot(frame, immutableScene);
-PlanImage image = renderer.Declare(frame, inputs, contexts);
-frame.AsRenderGraph().Export(image);
-await frame.ExecuteAsync(ct);
-contexts.Dispose(); // 失敗時はdrain/回収まで保持する。
-// await frame.ExecuteAsync(ct); // 二度目は拒否。失敗/取消し後の再呼出しも不可。
-// 次回は新しいframeへ宣言する。
-~~~
+sourceFrameは取得済みで、同frameの有限入力・独立使用権・全仕事と最終PlanImageのoutputを共通builderへ宣言済みとする。全ownerを取得直後に回収台帳へ登録し、待機中も固定ownerをpumpする。失敗時は開始済み仕事のdrain・実GPU完了・必要退役まで保持する。
 
 利用者は、次frameに残す出力を実行前にframe.ReserveImageExportで予約し、明示実行の成功後に独立useを取得する。予約が出力rootをliveにし、最終epochの出力も未materializeのまま最大保持bytesを予約する。
 
@@ -160,37 +114,6 @@ await reservation.RetireAsync(); // useの独立pinは維持。最後のuse返�
 - **公開と保持**: GraphicsImageExportLease.Valueは最終内容の全producer成功・GPU完了・必要command退役後だけ読める。View、Description、正規化identity/range、確定したOutgoingStateとContentVersionを一緒に返す。部分成功・取消し・受理不明では公開しない。AcquireUseはこの公開済内容に対する独立した使用leaseを発行し、export元ownerをpinする。元export leaseを返しても独立useの保持は失われない。
 - **受渡しと回収**: 表示batchはAcquireImage(use)で独立useとそのValueの既知metadataを一回移管する。受渡し前の失敗ではアプリがuseを保持し、成功後はbatchだけが返す。表示のcommand退役までsource allocation/view/registrationをpinし、最後のexport/use解放後にsourceのprepared・compiled・frameを同じcommand-first台帳で回収する。複数の読者はそれぞれ独立useを取得し、writeとの競合は同じidentity/version台帳で検査する。
 
-~~~csharp
-using Lumyte.Graphics.Planning;
-using Lumyte.Graphics.RenderGraph;
-
-// sourceFrameには同frameの全仕事を宣言し、outputを最終画像として射影済みとする。
-// sourceFrame.ExecuteAsyncを先行実行せず、この予約付き手動経路を選ぶ。
-// すべてのlocal ownerは取得直後にアプリの回収台帳へ登録し、失敗時も保持する。
-sourceFrame.AsRenderGraph().Export(output);
-CompiledGraphicsPlan compiled = await sourceFrame.CompileAsync(ct);
-GraphicsImageExportReservation reserved = compiled.ReserveImageExport(output);
-PreparedGraphicsExecution prepared = await compiled.PrepareAsync(ct); // 一回だけ。
-GraphicsImageExportLease exported = prepared.AcquireImageExport(reserved);
-GraphicsExecution execution = session.CreateExecution(prepared); // 一回だけclaim。
-await execution.ExecuteAsync(ct); // 各epochのSubmit/Waitとcommand退役。最終内容を確定。
-GraphicsImageExportUseLease use = exported.AcquireUse();
-GraphicsExportedImage value = use.Value; // prepared取得時には読めない。
-var displayBatch = session.CreateSubmissionBatch(maximumSegments: 1);
-InteropImageLease inputLease = displayBatch.AcquireImage(use);
-// 成功したのでuseの返却責任はdisplayBatchへ移った。
-var displayFrame = session.CreateFrame();
-PlanImage input = displayFrame.AsRenderGraph().ImportImage(inputLease.InitialVersion);
-// このinputを単一区間の表示frameで取得targetへ合成し、GraphicsSubmissionBatchのSeal・Record・Submit・Present手順で表示する。
-// displayBatchのGPU完了・surface release・Retire後にsource側を回収する。
-await exported.RetireAsync(); // 独立useが残っていれば元allocationをまだ返さない。
-// 全consumer use返却後だけ：
-await compiled.RetireAsync();
-await sourceFrame.RetireAsync();
-~~~
-
-- **例の範囲**: 最後の三つの退役は表示batchの回収後に行う順序を示す。コメント位置で表示を省略したままsourceを解放する指定ではない。待機・cleanup失敗時は全ownerを台帳に残し、成功済返却を繰り返さず再試行する。新しい表示frameへimportするので、消費済sourceFrameを再実行しない。
-
 ### 完了・cache公開・退役
 
 実GPU完了とcommand退役を証明した後にだけ、最終内容をcacheへ公開しownerを返す。
@@ -205,109 +128,7 @@ await sourceFrame.RetireAsync();
 
 以下は固定基準コミットに対する提案宣言であり、基準実装の機能とは扱わない。既存wire ABIと借用allocationの所有権は維持し、呼出し側も新しい宣言・所有契約へ移行する。
 
-~~~diff
- namespace Lumyte.Graphics.Planning
- {
-+    // アプリがExecutionRuntimeへ登録し、Host配置なら同じthreadからphaseをpumpする。
-+    public sealed class GraphicsExecutionModule : IExecutionModule
-+    {
-+        public PhaseKey HostPhase { get; }
-+        // 固定ownerへの公開配送。async delegateを受けずaction内await不可。
-+        // cleanupは停止中も配送可能。handler内再入pumpは禁止。
-+        public ValueTask InvokeAsync(Action action, bool cleanup = false);
-+    }
-+    public sealed class GraphicsDeviceSession : IDisposable
-+    {
-+        // graphicsOwnerは既存ExecutionRuntimeへ登録済みの固定owner。runtime自体は借用する。
-+        public GraphicsDeviceSession(GraphicsExecutionModule execution, IGraphicDevice device,
-+            GraphicsPlanningBudget? budget = null);
-+        public GraphicsFrameScope CreateFrame();
-+        // 1以上かつ予算内の有限上限。同sessionのidentity/回収ledgerを共有。
-+        public GraphicsSubmissionBatch CreateSubmissionBatch(int maximumSegments);
-+        // CPU専用factoryはdeferred processor wrapperへ。GPU/転送factoryは
-+        // planning契約必須。構造が事前宣言不能ならBuildで明示失敗、Run/fallback禁止。
-+        public GraphicsPipelineTemplate<TContext, A, O> Build<TContext, A, O>(
-+            IPipelineDefinition<TContext, A, O> definition, PipelineBudget pipelineBudget)
-+            where TContext : class;
-+        public GraphicsExecution CreateExecution(PreparedGraphicsExecution prepared);
-+        // 登録済batch/部分prepareもGPU側をdrain。surface未releaseのpinは残し、
-+        // hostの明示release確認後にRetireを再試行する。surfaceを暗黙Presentしない。
-+        public ValueTask DrainAsync();
-+        public ValueTask RetireAsync();
-+        // 使用中/隔離中は拒否。暗黙wait/device破壊はしない。
-+        public void Dispose();
-+    }
-+    public sealed class GraphicsFrameScope : IDisposable
-+    {
-+        // 上位のRenderGraph/効果型へ逆依存しない共通builder。
-+        public GraphicsPlanBuilder Plan { get; }
-+        // Execute前だけ。同frame最終出力をroot化し、最大extent/retained予算を予約。
-+        public GraphicsImageExportReservation ReserveImageExport(PlanImage output);
-+        // 通常経路。呼出し時に一回だけframeを消費し、compile/prepare/execute/正常退役を統合。
-+        // 失敗/取消し後の再実行も拒否。受理不明のownerはsessionの回収台帳に残す。
-+        public ValueTask ExecuteAsync(CancellationToken cancellationToken = default);
-+        // 同じatomic one-shotを消費。Seal済予約では唯一のrecord継続。
-+        // 単一epochだけ。finished buffersとticketを返しSubmit/Present/Waitなし。
-+        public ValueTask<PreparedSubmissionSegment> RecordForSubmissionAsync(
-+            GraphicsSubmissionBatch batch, CancellationToken cancellationToken = default);
-+        // 高度な明示経路。同じ実行権を消費し、統合ExecuteAsyncとの併用を拒否する。
-+        public ValueTask<CompiledGraphicsPlan> CompileAsync(CancellationToken cancellationToken);
-+        public ValueTask RetireAsync();
-+    }
-+    // compiledが発行。default/foreign/stale・Prepare後の予約追加を拒否。
-+    public sealed class GraphicsImageExportReservation : IDisposable
-+    {
-+        // 全producer成功・GPU完了・command退役後だけ。通常/高度経路の共通公開条件。
-+        public GraphicsExportedImage Value { get; }
-+        public GraphicsImageExportUseLease AcquireUse();
-+        public ValueTask RetireAsync(); // 独立useは維持、失敗時は台帳に保持して再試行。
-+        public void Dispose(); // 固定owner上だけ。未完了/隔離中の強制解放は拒否。
-+    }
-+    public sealed class PreparedGraphicsExecution : IDisposable
-+    {
-+        // 初期Prepare後、CreateExecution前に一予約一回だけ独立ownerを取得。
-+        // 最終epoch未materializeでも予約とownerをpin。SubmitもValue公開もしない。
-+        public GraphicsImageExportLease AcquireImageExport(GraphicsImageExportReservation reservation);
-+        public void Dispose(); // 実行中は拒否。退役時もexport/use保持資源を解放しない。
-+    }
-+    public sealed record GraphicsExportedImage
-+    {
-+        // 借用view。DescriptionとOutgoingState/versionは同じ最終内容に束縛。
-+        public IGraphicsTextureView View { get; }
-+        public ImageDescription Description { get; }
-+        public GraphicsAllocationIdentity Identity { get; }
-+        public InteropSubresources Range { get; }
-+        public InteropState OutgoingState { get; }
-+        public ulong ContentVersion { get; }
-+    }
-+    public sealed class GraphicsImageExportLease
-+    {
-+        // 全最終producer成功・GPU完了・必要command退役後だけ。未完了/失敗時は拒否。
-+        public GraphicsExportedImage Value { get; }
-+        // 未返却leaseの公開済内容だけ。有限予算を予約して独立pinする。
-+        // 元lease返却後もuseが生存し、実allocationは共通ledgerで一回だけ課金。
-+        public GraphicsImageExportUseLease AcquireUse();
-+        public ValueTask RetireAsync(); // 固定ownerへ配送。成功済返却は反復しない。
-+    }
-+    public sealed class GraphicsImageExportUseLease : IDisposable
-+    {
-+        public GraphicsExportedImage Value { get; }
-+        public ValueTask RetireAsync();
-+        public void Dispose(); // 固定owner上だけ。batch移管後は呼出し側から返さない。
-+    }
-+    public sealed class GraphicsExecution : IDisposable
-+    {
-+        // 一回claimしたpreparedで全epochを順次Prepare/Record/Submit/Waitする。
-+        // 成功時は必要commandを退役し、export/useが保持するownerは残す。
-+        // 取消しでも受理済仕事とownerはsessionに残る。
-+        public ValueTask ExecuteAsync(CancellationToken cancellationToken);
-+        public ValueTask RetireAsync();
-+        public GraphicsRecoveryState Recovery { get; }
-+        public void Recover(GraphicsDeviceRetirementProof proof);
-+        public void Dispose();
-+    }
- }
-~~~
+公開宣言は共通のGraphics境界へ集約し、ここでは動作と利用順を定める。
 
 ## 検討した代替案
 

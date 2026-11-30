@@ -1,4 +1,4 @@
-# ADR-GRAPHICS-0049: 型付きPipelineの構築・能力・値の所有契約を分離する
+# ADR-GRAPHICS-0058: 型付きPipelineの構築・能力・値の所有契約を分離する
 
 - 状態: 採用
 - 日付: 2026-11-30
@@ -39,7 +39,7 @@ var result = await pipeline.PrepareAsync(contexts, input, ct);
 // resultとその依存は評価結果の使用終了まで保持し、共通lease回収契約で返す。
 ~~~
 
-CpuValueはICpuPipelineValueを満たす作者の値であり、Host/Deviceやownerを含めない。初期化と結果leaseの具体的な利用処理は省略するが、失敗時にもcontextsをdrain完了まで保持する。GPU・GraphicsDeviceSession・ExecutionRuntimeは不要である。
+CpuValueはICpuPipelineValueを満たす作者の有限な不変CPU値である。初期化と結果leaseの利用処理は省略するが、失敗時もcontextsをdrain完了まで保持する。GPUとExecutionRuntimeは不要である。
 
 ### Pipelineの型と所有契約
 
@@ -50,21 +50,20 @@ Stageは型付きcontextと入出力で接続し、全呼出しを同じprovenan
 Stageが必要とするサービスをcontext型へ固定し、Coreの評価・所有権とサービス供給を分離する。
 
 - **要求の型**: IStage<in TContext, A, O>は必要サービスだけをinterfaceで要求する。TContextは参照型、payload A/Oはinvariantとする。IStageFactoryとIStageProcessorもcontextだけを反変にする。
-- **接続の方向**: IGraphicsStageContextだけを要求するStageは、それを継承するIGraphicsExecutionContextのgraphへ接続できる。逆方向と必要能力のないgraphへの接続はコンパイルエラーにする。複数能力は作者がcomposite interfaceを明示し、Stage列からinterfaceのunionを自動推論しない。
+- **接続の方向**: 能力Aだけを要求するStageはAとBを継承する作者contextへ接続できる。逆方向と能力不足はコンパイルエラーとし、複合interfaceは作者が明示する。自動union推論はしない。
 - **要件の保持**: PipelineGraph<TContext, TInput>、Port<TContext, T>、読み取り専用IPipelineDefinition<in TContext, A, O>、IPipelineとtemplate/Invokeまでcontext要件を保持する。class自体はvariantにしない。definitionは反変、factoryを引数に取るvisitorは共変とし、型付きfactoryとedgeの受渡しでもvarianceを成立させる。1〜6入力は同じ一つのTContextを使う。
 - **構築と呼出し**: factoryのconstructorがshader/artifactなど不変のbuild依存をcaptureし、CreateはStageBuildContextだけを受ける。毎回のframe/ExecutionサービスはPrepareAsyncの独立したTContext services引数で受け、processor fieldへ保存しない。StagePreparationContextは非genericのlifecycle境界とし、invariantな`StagePreparationContext<TContext>`で反変性を壊さない。
 - **型保証の範囲**: context型が保証するのは宣言されたサービス能力のavailabilityであり、security sandboxではない。factory constructorへの明示依存注入は自由であり、captureされたruntime依存までgraphの型制約が検出・禁止するとはしない。graph側でRuntime利用を型付き契約として制御するStageは、constructor captureだけで済ませずIExecutionStageContextのinvocation capabilityを必須にする。
 - **実行の選択**: 純粋CPU Stageは空のIPipelineContextだけを要求できる。Execution利用StageはIExecutionStageContextを要求し、そのサービスでdispatchとawait後の再開を行う。Core hostに必須runtime引数・型判定・サービス探索・隠れたschedulerを置かず、起動・停止を引き受けない。
-- **供給と権限**: `IPipelineContextFactory<out TContext>`が呼出し単位のbindingを貸す。bindingのlifecycle authorityは要求検証・opaque値検証・owner台帳への接続だけを担い、サービス取得口ではない。純粋CPUではauthorityを省略でき、その場合opaque値を拒否する。Graphicsでは同frameのauthorityを必須にし、公開前にownerを必ず台帳へ登録する。contextの型検査はframe所属・scope期限の動的検証を代替しない。CoreのOwnとauthorityのOwnは同じ台帳への一回の移管であり、二重所有・二重Disposeを作らない。binding.Disposeは使用leaseの返却だけで、GPU使用中のownerを解放しない。
-- **native ownerとの区別**: GraphicsDeviceSessionのGraphicsExecutionModuleと固定owner pumpは、Stageが任意にExecutionを使う契約とは別接続である。本判断だけでframeのnative hostからExecutionRuntimeが不要になるとはしない。
+- **供給と権限**: IPipelineContextFactoryがinvocationごとのbindingを貸す。authorityは要求・不透明値・所有台帳を検証し、サービス探索をしない。純粋CPUでは省略できるが、不透明値は拒否する。Ownは同台帳への一回の移管で、binding返却で使用中ownerを解放しない。
 - **宣言の受渡し**: IPipelineDefinitionのvisitorは1〜6入力それぞれのStage overloadでcaptured factoryそのものと同じarityの型付き入出力edgeを宣言順に渡す。Build/Declareはそのexact factoryのCreateとprocessorへ同じ入力順を伝え、二項Compositeや三項Paint/Contributeを単項へ型消去しない。型名や診断descriptionからfactoryを再構築せず、不変パラメーターを保持する。
 - **template展開**: 別構築へ挿入するtemplateは同一graphへ展開してproducerを付け直す。独立PrepareAsyncの結果leaseを再帰的に接続しない。
 - **backendとCoreの責務**: context factoryはinvocationサービスを明示供給する。Coreは要求検証、processor生成、入力admission、出力検証、scope閉鎖と失敗時回収を所有する。processorはrun間共有なのでawaitを跨いでも再入可能とし、invocation状態を可変fieldへ保持しない。
 - **所属検査の期限**: 入力に含まれる全opaque子のframe・世代・producer所属は、最初のCPU processorを呼ぶ前のadmissionで検査する。出力は公開前、GPU宣言viewは各操作前に再検証し、不正入力でCPU副作用を先に起こさない。
 - **CPUとopaque値**: CPUのRead/Publishとbackendの不透明な宣言参照を分ける。lifecycle scopeはhostが貸した正確なbindingだけへ結び付け、失効scope・foreign input・二重出力を拒否する。
-- **検証の迂回禁止**: generic Read/Publishもbinding authorityの値検証を通す。Graphics便宜APIを使わなくても全opaque子のframe所属とread producer依存を照合する。独立ownerは公開前に失敗しても回収台帳へ残す。
-- **再帰bundle**: DeviceとDeviceを含むbundleはCPU可読にしない。任意objectをreflection探索せず、対応するbundleが全ての子を列挙する。IImmutablePipelineInputは不変metadataの宣言であり、Device不在の証明ではない。
-- **CPU作者契約**: 独自payloadはICpuPipelineValueで、Host・Device・ValueLease・ownerなど所属や寿命を持つ値を再帰的に含まないことを申告する。Deviceを含む構造はbundle契約で渡す。
+- **検証の迂回禁止**: generic Read/Publishもauthorityの値検証を通し、独立ownerは公開前の失敗でも回収台帳へ残す。
+- **再帰bundle**: 不透明な値を含むbundleはCPU可読にしない。reflection探索を使わず全子を列挙し、不変metadataの宣言だけを不透明値不在の証明にしない。
+- **CPU作者契約**: ICpuPipelineValueは所属・寿命を持つ値を再帰的に含めないことを申告する。不透明な値を含む構造はbundle契約で渡す。
 - **宣言viewの寿命と予約**: GPU宣言viewとpassもinvocationへ束縛する。終了後の追加を拒否し、各操作の前に宣言数と保持量を予約する。宣言失敗時はframeを無効化し、部分計画を実行しない。
 
 ### lease・予算・非同期失敗の共通保証
@@ -73,7 +72,7 @@ Stageが必要とするサービスをcontext型へ固定し、Coreの評価・�
 
 - **provenance**: ValueLeaseは生成run・node・scope・世代とproducerを保持する。既定値、期限切れ、foreign run/node、無関係な出力の再公開を拒否し、generic経路にも同じ検証を適用する。borrowした入力を新しい所有出力として偽装しない。
 - **scope**: StagePreparationContextのRead/Publish/Ownは一invocationだけ有効である。入力leaseは評価完了まで借用し、出力は公開前から独立ownerを登録する。終了後の読書き・二重Publishを拒否し、結果lease保持中は必要な依存とbindingを生存させる。
-- **application入力の個数**: schemaのないIImmutablePipelineInputのElementCountを1と推測しない。PipelineBudget.MaxInputElementsへ有限の上限を明示し、Buildはその上限でDescribeする。入力admissionで超過をprocessor開始前に拒否する。中間の動的metadataにはproducerのOutputMaxElementsを要求し、同期・非同期の出力公開でもその上限を照合する。scalarとschema由来のextentは別に扱う。Graphicsのsession.BuildとDrawingPipelines.BuildもPipelineBudgetを明示引数で受け取り、不変templateへ捕捉する。Describeと実入力admissionは同じMaxInputElementsを使い、GraphicsPlanningBudgetのnative予算から推測しない。
+- **application入力の個数**: schemaのないIImmutablePipelineInputのElementCountを1と推測しない。PipelineBudget.MaxInputElementsへ有限の上限を明示し、Buildはその上限でDescribeする。入力admissionで超過をprocessor開始前に拒否する。中間の動的metadataにはproducerのOutputMaxElementsを要求し、同期・非同期の出力公開でもその上限を照合する。scalarとschema由来のextentは別に扱う。
 - **上限**: build時のDescribeからcompiled上限を固定する。実入力によるactual requirementsは各項目でactual <= compiledを要求し、超過を確保・宣言前に拒否する。node数、値の保持bytes、schema extent、pass/resource数、in-flightとcacheのpeakを別計上し、追加前に有限予算を予約する。
 - **失敗と取消し**: 最初の失敗で後続の開始を止めても、既に開始した全ての非同期処理をdrainし、その出力とownerを回収する。一つのawait失敗や待機取消しで兄弟taskを置き去りにしない。cleanup失敗でも主例外と未返却owner・予約を保持し、成功済み返却を繰り返さず同じ台帳から再試行する。bindingとサービスはdrain・回収まで生存させる。
 

@@ -1,4 +1,4 @@
-# ADR-GRAPHICS-0048: 2Dコマンド列を型付きPipelineへ変換する
+# ADR-GRAPHICS-0068: 2Dコマンド列を型付きPipelineへ変換する
 
 - 状態: 採用
 - 日付: 2026-11-29
@@ -326,6 +326,8 @@ Drawing assemblyはschema・codec・route・bounded expansion・結果を所有�
 - **実行と保持**: frame.ExecuteAsyncは最初のawait前にone-shot claimしCompile→epoch Prepare→Record/Submit→実GPU完了→command-first退役を行う。二度目・同時呼出し・手動Compile競合と失敗/取消し後の再実行を拒否し次回は新frameを作る。入力親lease、binding、templateと全開始taskをdrain・回収まで保持する。
 - **失敗と出力**: 部分宣言失敗でframeを無効にし、待機取消しをGPU取消しとしない。Submit受理不明はownerと予約を隔離し、session.DrainAsyncまたは信頼されたdevice世代退役証明で回収する。証明なしの有限時間解放は保証しない。同期Disposeは暗黙待機せず、cleanup再試行で成功済返却を繰り返さない。Exportはroot指定だけで、次frameへの画像保持は実行前ReserveImageExportと成功後AcquireUseを使う。
 - **共通GPU契約**: source/readとtarget preserve/writeはversion・range・incoming stateとphysical identityで検査する。外部readerのある旧versionを保持し、whole-table物理露出と参照closureを含めた上限を守る。componentは独立allocator/table/Submitを持たず、native準備とupload/Unmapはepoch Prepareで終えRecordで生成へfallbackしない。
+
+- **application入力の個数**: schemaのないIImmutablePipelineInputのElementCountを1と推測しない。PipelineBudget.MaxInputElementsへ有限の上限を明示し、Buildはその上限でDescribeする。入力admissionで超過をprocessor開始前に拒否する。中間の動的metadataにはproducerのOutputMaxElementsを要求し、同期・非同期の出力公開でもその上限を照合する。scalarとschema由来のextentは別に扱う。Graphicsのsession.BuildとDrawingPipelines.BuildもPipelineBudgetを明示引数で受け取り、不変templateへ捕捉する。Describeと実入力admissionは同じMaxInputElementsを使い、GraphicsPlanningBudgetのnative予算から推測しない。
 
 ### 契約と API 差分
 
