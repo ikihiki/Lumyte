@@ -18,14 +18,18 @@ Graphicsの作者は、builder・frame・compile結果・送信台帳が互い�
 
 ### 共通実行基底と内部backend
 
-CompiledPipelinePlanは実行方法を所有する。session.Buildは型付きdefinitionからinternal sealed CompiledGraphicsPlan<TContext, A, O>を生成し、戻り値をpublic CompiledPipelinePlan<TContext, A, O>とする。Coreの既定compilerもinternal CPU派生を同じ基底で返す。Graphics assemblyだけがGPU資源計画・barrier・native Submit/Wait・epoch・退役をoverrideで実装し、Core assemblyはGraphics型を参照しない。
+CompiledPipelinePlanは実行方法を所有する。GPU builderのCompileは型付き宣言からinternal sealed CompiledGraphicsPlan<TContext, A, O>を生成し、戻り値をpublic CompiledPipelinePlan<TContext, A, O>とする。Coreの既定compilerもinternal CPU派生を同じ基底で返す。Graphics assemblyだけがGPU資源計画・barrier・native Submit/Wait・epoch・退役をoverrideで実装し、Core assemblyはGraphics型を参照しない。
 
 ~~~csharp
 using Lumyte.Pipelines;
 using Lumyte.Graphics.Planning;
 
+using var builder = session.CreateBuilder<IGraphicsStageContext, Device<ImageSchema>>(
+    pipelineBudget, inputDescription);
+var output = builder.Invoke(definition, builder.Input);
 using CompiledPipelinePlan<IGraphicsStageContext, Device<ImageSchema>, Device<ImageSchema>> plan =
-    session.Build(definition, pipelineBudget, inputDescription);
+    builder.Compile(output);
+builder.Dispose(); // 移管後もplanのcaptureと予約は有効。
 using var run = await plan.PrepareAsync(contexts, input, ct);
 using var result = await plan.ExecuteAsync(run, ct);
 ~~~
@@ -33,10 +37,21 @@ using var result = await plan.ExecuteAsync(run, ct);
 sessionと固定owner pump、有限予算、入力の独立使用権は初期化済みとする。Prepareはactual <= compiled・所属・authorityを検証し既知資源と有限slotを予約するだけで、CPU Stage評価・Submit・Presentをしない。ExecuteがCPU/GPU処理と必要な実完了を進める。GPU出力はopaqueのままなのでresult.ValueによるCPU画素読出しは禁止し、画像の独立保持はframeの論理export予約を使う。
 
 - **全frameの合成**: templateの定義metadataとfactoryを同じframeへ展開する公開authoring extension Declareは維持する。これは実行済みCore結果の変換ではない。直接native passと複数template invocationを同じIRへlowerし、frame.CompileAsyncはinternal GPU派生の共通基底を返す。独立Core.Execute結果のforeign leaseを継ぎ足さない。
-- **backend選択**: session.BuildはGraphics backendを選ぶcompilerであり、CPU専用factoryも同じGPU派生内のdeferred nodeとして保持する。未知拡張や非plannable GPU factoryは評価前に拒否する。一般Core Buildの実行結果を第二のGPU executorへ変換する手順はない。
+- **backend選択**: session.CreateBuilderがGraphics backendを選び、そのCompile hookが内部派生を生成する。CPU専用factoryも同じGPU派生内のdeferred nodeとして保持する。未知拡張や非plannable GPU factoryは評価前に拒否する。一般Core Compileの実行結果を第二のGPU executorへ変換する手順はない。
 - **検査とlowering**: visitorはexact factory、1〜6入力の型付きedge、有限要求を保持する。DeclareCompiledとGraphicsEdgeMapはcompiler内部だけに置き、public consumerはそれらを呼ばない。型名switch、object payload、global registryでfactoryを再構築しない。
-- **閉じたframe**: CompileAsyncはCompiledPipelinePlan<IPipelineContext, PipelineUnit, PipelineUnit>を返す。frameへ明示登録済みの複合context bindingは内部invocationごとに保持し、自動union推論をしない。Core基底のprotected constructorは検証済PipelineProgramに加えてclosedContextsとclosedInputを受けるoverloadも持ち、public PrepareAsync(ct)はその明示bindingへ委譲する。未束縛planではこのoverloadを拒否する。Build結果は必ずcontexts,input付きPrepareを使う。
-- **再利用**: Buildした算法はReusable、frame-bound aggregateはSingleUseを宣言する。どちらも共通run identity・一回Execute claim・有限予算・結果pin・RetireAsyncを守る。
+- **閉じたframe**: CompileAsyncはCompiledPipelinePlan<IPipelineContext, PipelineUnit, PipelineUnit>を返す。frameへ明示登録済みの複合context bindingは内部invocationごとに保持し、自動union推論をしない。Core基底のprotected constructorは検証済PipelineProgramに加えてclosedContextsとclosedInputを受けるoverloadも持ち、public PrepareAsync(ct)はその明示bindingへ委譲する。未束縛planではこのoverloadを拒否する。typed Compile結果は必ずcontexts,input付きPrepareを使う。
+- **再利用**: passive definitionは再宣言でき、CPU compiled planはReusable、typed/Unitを含むbound GPU compiled planはSingleUseを宣言する。どちらも共通run identity・一回Execute claim・有限予算・結果pin・RetireAsyncを守る。
+
+### GPU builderとcompiled stateの所有
+
+session.CreateBuilderは有限Core予算と作者inputDescriptionを受け、公開GraphicsPipelineBuilderを返す。generic派生は同じTContext・入力型を保持し、Unit特殊化だけが直接GPU宣言用の引数なしCompileを提供する。そのconstructor入力はCoreの明示Unit記述と照合し、Plan.Inputで登録する各実入力のschema/extentとは区別する。通常のCompile(output)は継承したCore入口であり、戻り値は常にCoreのCompiledPipelinePlanである。
+
+- **単一owner**: Planは非所有のGPU宣言viewである。予算、identity、authority、IR、export予約、compile一回権は派生builderへ集約し、独立したframe shellや第二compilerを置かない。
+- **移管**: Compile成功で全captureと保持context、IR、予約台帳を内部compiled stateへ一度だけ移す。旧PlanValueと予約のidentity・世代は維持し、builder.Dispose後も実行・export取得を可能にする。書込みはfreeze後拒否する。
+- **binding**: context factoryは宣言時のbuilder identityと、移管後の私有compiled ledger、正確なrunを照合する。破棄されたbuilder objectの生存をExecuteの条件にしない。
+- **export**: Export→builder.ReserveImageExport(output)→Compile→Prepare→Execute→AcquireUseの順を守る。予約はbuilderを越えて生存し、独立use pinはplan退役後もconsumer返却まで維持する。
+- **回収**: 成功後は結果/run返却からplan.RetireAsyncへ進む。builder.RetireAsyncは移管前の失敗資源だけを扱い、失敗ownerはsession台帳からも再試行可能にする。borrowしたnative allocationを解放しない。
+- **batch**: AddBuilderは未compileのbuilderだけを登録し、Seal/Compile入口で全builderをatomic claim/freezeする。重複登録、sealed builder、個別Compileとの併用を拒否する。単一queue・単一epochの全体planのExecute内部でcoordinatorが実Submitと完了待機を行い、個別Executeを先にawaitしない。複数epochはoffscreen実行・独立export予約/use・新builderへのhandoffへ分離する。
 
 ### 型付きedgeの射影手順
 
@@ -82,7 +97,7 @@ var processor = factory.Create(build);
 
 - **CPU作者契約**: 独自payloadはICpuPipelineValueで、Host・Device・ValueLease・ownerなど所属や寿命を持つ値を再帰的に含まないことを申告する。Deviceを含む構造はbundle契約で渡す。
 
-- **application入力の個数**: schemaのないIImmutablePipelineInputのElementCountを1と推測しない。PipelineBudget.MaxInputElementsへ有限の上限を明示し、Buildはその上限でDescribeする。入力admissionで超過をprocessor開始前に拒否する。中間の動的metadataにはproducerのOutputMaxElementsを要求し、同期・非同期の出力公開でもその上限を照合する。scalarとschema由来のextentは別に扱う。Graphicsのsession.BuildもPipelineBudgetを明示引数で受け取り、不変templateへ捕捉する。Describeと実入力admissionは同じMaxInputElementsを使い、GraphicsPlanningBudgetのnative予算から推測しない。
+- **application入力の個数**: schemaのないIImmutablePipelineInputのElementCountを1と推測しない。PipelineBudget.MaxInputElementsへ有限の上限を明示し、Buildはその上限でDescribeする。入力admissionで超過をprocessor開始前に拒否する。中間の動的metadataにはproducerのOutputMaxElementsを要求し、同期・非同期の出力公開でもその上限を照合する。scalarとschema由来のextentは別に扱う。Graphics builderのconstructorはPipelineBudgetを明示引数で受け取り、Compileまで同じ有限予算を使う。Describeと実入力admissionは同じMaxInputElementsを使い、GraphicsPlanningBudgetのnative予算から推測しない。
 
 ### schema・CPU内容・不透明値の発行
 
@@ -164,12 +179,17 @@ SchemaExtent(long,metadata)のmetadataはschema作者が明示する有限のsca
 +    { GraphicsStageCapabilities Graphics { get; } }
 +    // 複合能力は作者が明示する。自動union推論は行わない。
 +    public interface IGraphicsExecutionContext : IGraphicsStageContext, IExecutionStageContext;
-+    public sealed class GraphicsContextFactory : IPipelineContextFactory<IGraphicsStageContext>, IDisposable
++    // generic ownerからもGraphics能力を供給する。複合contextは作者が別factoryで明示合成する。
++    public class GraphicsContextFactory<TContext, A> : IPipelineContextFactory<IGraphicsStageContext>, IDisposable
++        where TContext : class
 +    {
-+        // 同frameのauthority、scope期限、予約とowner台帳を必須で接続する。
-+        public GraphicsContextFactory(GraphicsFrameScope frame);
++        public GraphicsContextFactory(GraphicsPipelineBuilder<TContext, A> builder);
 +        public IPipelineContextBinding<IGraphicsStageContext> Bind(StagePreparationContext lifecycle);
 +        public void Dispose();
++    }
++    public sealed class GraphicsContextFactory : GraphicsContextFactory<IPipelineContext, PipelineUnit>
++    {
++        public GraphicsContextFactory(GraphicsPipelineBuilder builder) : base(builder) { }
 +    }
 +    public sealed class GraphicsStageCapabilities
 +    {
@@ -202,13 +222,14 @@ SchemaExtent(long,metadata)のmetadataはschema作者が明示する有限のsca
 +    public sealed class PlanBuffer<T> : PlanResource where T : unmanaged;
 +    public sealed class GraphicsPlanBuilder
 +    {
++        internal GraphicsPlanBuilder(); // session由来builderの非所有viewだけ。
 +        // canonical typed root登録。Hostもopaque bundleも同runへadmitする。
 +        // schema/有限extent・全opaque子を検証、保持量を予約してからcaptureする。
 +        // HostはCPU内容への独立使用権を台帳で保持。外部ValueLeaseは受け入れない。
 +        public PlanValue<T> Input<T>(T input);
 +        // Coreの閉じたprogramを公開visitor経由で同frameへ射影。実評価はしない。
 +        internal PlanValue<O> DeclareCompiled<TContext, A, O>(
-+            CompiledPipelinePlan<TContext, A, O> program,
++            PipelineProgram<TContext, A, O> program,
 +            IPipelineContextFactory<TContext> contexts, PlanValue<A> input) where TContext : class;
 +        public PlanValue<O> DeferCpu<TContext, A, O>(
 +            IStageFactory<TContext, A, O> factory, CompiledStageDescription compiled,
@@ -255,7 +276,7 @@ SchemaExtent(long,metadata)のmetadataはschema作者が明示する有限のsca
 +    // 1回のDeclareCompiled専用。Core programとbuilderの所属へ束縛する。
 +    internal sealed class GraphicsEdgeMap<TContext, A, O> where TContext : class
 +    {
-+        internal GraphicsEdgeMap(CompiledPipelinePlan<TContext, A, O> program,
++        internal GraphicsEdgeMap(PipelineProgram<TContext, A, O> program,
 +            GraphicsPlanBuilder builder, PlanValue<A> root);
 +        public PlanValue<T> Get<T>(PipelineEdge<T> edge);
 +        public void Add<T>(PipelineEdge<T> edge, PlanValue<T> value);
@@ -378,17 +399,11 @@ SchemaExtent(long,metadata)のmetadataはschema作者が明示する有限のsca
 +        // graphicsOwnerは既存ExecutionRuntimeへ登録済みの固定owner。runtime自体は借用する。
 +        public GraphicsDeviceSession(GraphicsExecutionModule execution, IGraphicDevice device,
 +            GraphicsPlanningBudget? budget = null);
-+        public GraphicsFrameScope CreateFrame();
-+        // 1以上かつ予算内の有限上限。同sessionのidentity/回収ledgerを共有。
++        public GraphicsPipelineBuilder CreateBuilder(PipelineBudget pipelineBudget,
++            PipelineValueDescription unitDescription);
++        public GraphicsPipelineBuilder<TContext, A> CreateBuilder<TContext, A>(
++            PipelineBudget pipelineBudget, PipelineValueDescription inputDescription) where TContext : class;
 +        public GraphicsSubmissionBatch CreateSubmissionBatch(int maximumSegments);
-+        // CPU専用factoryはdeferred processor wrapperへ。GPU/転送factoryは
-+        // planning契約必須。構造が事前宣言不能ならBuildで明示失敗、Run/fallback禁止。
-+        public CompiledPipelinePlan<TContext, A, O> Build<TContext, A, O>(
-+            IPipelineDefinition<TContext, A, O> definition, PipelineBudget pipelineBudget)
-+            where TContext : class;
-+        public CompiledPipelinePlan<TContext, A, O> Build<TContext, A, O>(
-+            IPipelineDefinition<TContext, A, O> definition, PipelineBudget pipelineBudget,
-+            PipelineValueDescription inputDescription) where TContext : class;
 +        // 登録済batch/部分prepareもGPU側をdrain。surface未releaseのpinは残し、
 +        // hostの明示release確認後にRetireを再試行する。surfaceを暗黙Presentしない。
 +        public ValueTask RecoverAsync(GraphicsDeviceRetirementProof proof);
@@ -397,24 +412,32 @@ SchemaExtent(long,metadata)のmetadataはschema作者が明示する有限のsca
 +        // 使用中/隔離中は拒否。暗黙wait/device破壊はしない。
 +        public void Dispose();
 +    }
-+    public sealed class GraphicsFrameScope : IDisposable
++    // sessionだけが生成。公開compiled戻り値は常にCore抽象基底。
++    public class GraphicsPipelineBuilder<TContext, A> : PipelineBuilder<TContext, A> where TContext : class
 +    {
-+        // 上位のRenderGraph/効果型へ逆依存しない共通builder。
++        internal GraphicsPipelineBuilder(GraphicsDeviceSession session, PipelineBudget budget,
++            PipelineValueDescription inputDescription) : base(budget, inputDescription) { }
++        // 非所有の宣言view。同じidentity・予算・freezeを使い、独立Compileを持たない。
 +        public GraphicsPlanBuilder Plan { get; }
-+        // Execute前だけ。同frame最終出力をroot化し、最大extent/retained予算を予約。
 +        public GraphicsImageExportReservation ReserveImageExport(PlanImage output);
-+        // 通常経路。呼出し時に一回だけframeを消費し、compile/prepare/execute/正常退役を統合。
-+        // 失敗/取消し後の再実行も拒否。受理不明のownerはsessionの回収台帳に残す。
-+        internal ValueTask ExecuteAsync(CancellationToken cancellationToken = default);
-+        // 同じatomic one-shotを消費。Seal済予約では唯一のrecord継続。
-+        // 単一epochだけ。finished buffersとticketを返しSubmit/Present/Waitなし。
-+        internal ValueTask<PreparedSubmissionSegment> RecordForSubmissionAsync(
-+            GraphicsSubmissionBatch batch, CancellationToken cancellationToken = default);
-+        // 高度な明示経路。同じ実行権を消費し、統合ExecuteAsyncとの併用を拒否する。
-+        public ValueTask<CompiledPipelinePlan<IPipelineContext, PipelineUnit, PipelineUnit>> CompileAsync(CancellationToken cancellationToken);
-+        public ValueTask RetireAsync();
++        protected override CompiledPipelinePlan<TContext, A, O> CompileCore<O>(
++            PipelineProgram<TContext, A, O> program);
++        protected override ValueTask<CompiledPipelinePlan<TContext, A, O>> CompileCoreAsync<O>(
++            PipelineProgram<TContext, A, O> program, CancellationToken cancellationToken);
++        protected override void DisposeUncompiledCore();
++        protected override ValueTask RetireUncompiledCoreAsync();
 +    }
-+    // compiledが発行。default/foreign/stale・Prepare後の予約追加を拒否。
++    public sealed class GraphicsPipelineBuilder : GraphicsPipelineBuilder<IPipelineContext, PipelineUnit>
++    {
++        internal GraphicsPipelineBuilder(GraphicsDeviceSession session, PipelineBudget budget,
++            PipelineValueDescription inputDescription) : base(session, budget, inputDescription) { }
++        // 閉じた直接宣言をUnit programへまとめ、同じcompile一回権を消費。
++        public CompiledPipelinePlan<IPipelineContext, PipelineUnit, PipelineUnit> Compile();
++        public ValueTask<CompiledPipelinePlan<IPipelineContext, PipelineUnit, PipelineUnit>> CompileAsync(
++            CancellationToken cancellationToken = default);
++    }
++    // builderがCompile前に発行。成功時はcompiled ledgerへ移管。
++    // default/foreign/stale・Compile開始以後の予約追加を拒否。
 +    public sealed class GraphicsImageExportReservation : IDisposable
 +    {
 +        // 全producer成功・GPU完了・command退役後だけ。通常/高度経路の共通公開条件。
@@ -569,7 +592,7 @@ SchemaExtent(long,metadata)のmetadataはschema作者が明示する有限のsca
 +        public IReadOnlyList<SubmissionOwnershipTicket> ExpectedCoverage { get; }
 +        public IReadOnlyList<IGraphicsCommandBuffer> ActualCommands { get; }
 +    }
-+    public enum GraphicsBatchSubmissionState { NotAttempted, AcceptanceUnknown, KnownSubmitted, GpuComplete, Recovered }
++    public enum GraphicsBatchSubmissionState { NotAttempted, AcceptanceUnknown, KnownSubmitted, GpuDefine, Recovered }
 +    public sealed record GraphicsBatchRecoverySnapshot(
 +        GraphicsBatchSubmissionState Submission, bool SurfacePinsOutstanding, bool CleanupPending);
 +    public sealed class GraphicsSubmissionBatch
@@ -599,7 +622,7 @@ SchemaExtent(long,metadata)のmetadataはschema作者が明示する有限のsca
 +        public InteropBufferVersion<T> Output<T>(DirectSegmentHandle segment,
 +            InteropBufferLease<T> buffer) where T : unmanaged;
 +        // 宣言済frameのoutputを同batchの未完了producerとして公開。
-+        public InteropImageVersion AddFrame(GraphicsFrameScope frame, PlanImage output);
++        public InteropImageVersion AddBuilder(GraphicsPipelineBuilder frame, PlanImage output);
 +        // 同一取得imageの最終versionだけ。Present状態へのbarrier/rootを追加。
 +        public void ExportForPresent(InteropImageVersion output);
 +        public void Own(IDisposable useOwner);
@@ -607,7 +630,13 @@ SchemaExtent(long,metadata)のmetadataはschema作者が明示する有限のsca
 +        // 全manifest→共通compile→境界barrier。Submit/Presentなし。
 +        public ValueTask<CompiledPipelinePlan<IPipelineContext, PipelineUnit, PipelineUnit>> CompileAsync(
 +            CancellationToken cancellationToken = default);
++        // raw明示経路の実record入口。CompileAsyncと排他で一回だけclaimする。
++        // 全体compile/barrierと全segmentの既知native準備に続き、structured segmentの
++        // Prepare/Record/Finishを完了する。direct segmentはRecordDirectAsyncで一回記録する。
++        // 単一queue/epoch・値確定済recipe限定。CPU Stage評価、Submit/Present/GPU waitなし。
++        // 未評価CPU値/GPU完了待ちが必要なら実効果前に拒否。通常common-plan Executeを使う。
 +        public ValueTask SealAsync(CancellationToken cancellationToken = default);
++        // Seal成功後だけ。全command-local準備済closureを一回record/Finish。再準備/二回record拒否。
 +        public ValueTask<PreparedSubmissionSegment> RecordDirectAsync(
 +            DirectSegmentHandle segment, CancellationToken cancellationToken = default);
 +        // 全segment ready後だけ公開。bridgeを含み順序と実command identityを固定。
@@ -649,7 +678,7 @@ SchemaExtent(long,metadata)のmetadataはschema作者が明示する有限のsca
 +    {
 +        // Coreが検証したmetadataを実際に基底へ渡す。closed frame用constructorも同じprogramを渡す。
 +        internal CompiledGraphicsPlan(PipelineProgram<TContext, A, O> program,
-+            PipelineBudget budget) : base(program, budget, PipelineReusePolicy.Reusable) { }
++            PipelineBudget budget) : base(program, budget, PipelineReusePolicy.SingleUse) { }
 +        // runはCore発行。GPU stateはtyped prepared派生へ保持し、共通object袋を持たない。
 +        protected override ValueTask<PreparedPipelineRun<O>> PrepareCoreAsync(
 +            PipelineRunContext<TContext, A, O> run, CancellationToken cancellationToken);
@@ -667,9 +696,9 @@ SchemaExtent(long,metadata)のmetadataはschema作者が明示する有限のsca
  {
 +    public static class GraphicsPipelineDeclarationExtensions
 +    {
-+        // definition metadataから同frameへ全node/recipeを登録。実行はしない。
++        // typed rootの検証済inputDescriptionとowner builderの予算でPipelineProgram.Compileしてprivate mapへlowerする。実評価しない。
 +        public static PlanValue<O> Declare<TContext, A, O>(
-+            this CompiledPipelinePlan<TContext, A, O> plan, GraphicsPlanBuilder builder,
++            this IPipelineDefinition<TContext, A, O> definition, GraphicsPlanBuilder builder,
 +            IPipelineContextFactory<TContext> contexts, PlanValue<A> input) where TContext : class;
 +    }
 

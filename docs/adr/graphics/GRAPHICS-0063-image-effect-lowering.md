@@ -33,9 +33,9 @@ using Lumyte.Pipelines;
 using Lumyte.Graphics.Planning;
 using Lumyte.Graphics.ImageEffects;
 
-var g = new PipelineGraph<IGraphicsStageContext, Device<ImageSchema>>();
+var g = new PipelineBuilder<IGraphicsStageContext, Device<ImageSchema>>(pipelineBudget, inputDescription);
 var blurred = g.Input.Then(Effects.Stage(new GaussianBlurEffect(3, 3)));
-using var template = session.Build(g.Complete(blurred), pipelineBudget);
+var template = g.Define(blurred);
 var contexts = new GraphicsContextFactory(frame);
 // inputは同frameへimport済みDevice<ImageSchema>宣言。
 var result = template.Declare(frame.Plan, contexts, frame.Plan.Input(input));
@@ -46,7 +46,7 @@ using var completed = await executable.ExecuteAsync(preparedRun, ct);
 completed.Dispose();
 preparedRun.Dispose();
 await executable.RetireAsync();
-await frame.RetireAsync();
+frame.Dispose(); // Compile成功後は非所有。回収はplanが担当。
 contexts.Dispose(); // 失敗時はdrain・回収まで保持する。
 ~~~
 
@@ -56,7 +56,7 @@ session、shader、入力の独立使用lease、有限予算、GraphicsExecution
 
 要求領域を解析して収束させた後、確定した各効果instanceを一回だけ共通passへLowerする。
 
-- **freezeと解析**: Completeが意味論宣言をfreezeする。CompileAsyncは初期CPU producerの有限recipeを固定し、出力要求からbounds・必要入力ROI・色・sample・resolveを解析する。
+- **freezeと解析**: Defineが意味論宣言の不変snapshotを作る。CompileAsyncは初期CPU producerの有限recipeを固定し、出力要求からbounds・必要入力ROI・色・sample・resolveを解析する。
 - **共有**: 同contextの共有nodeは要求ROIをunionする。異contextや別ROIへ分ける場合はinstanceと予算を先に固定する。Lower後はGPU実行構造をfreezeする。
 - **解析の制約**: Analyzeは副作用・資源確保なしで要求収束まで繰り返せる。一つのLower実装を共有することと、各invocationで一回だけLowerすることを区別する。Lower後にROIを変えて再展開しない。
 - **画像の情報**: PlanImageは全論理bounds、格納ROI、pixel原点と写像、format/view、color/alpha、内容versionを保持する。UnknownをEmptyにせず有限target全域へ保守化し、blur halo、filter領域、maskのalpha/輝度を区別する。

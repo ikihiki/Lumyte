@@ -45,9 +45,9 @@ using Lumyte.Pipelines;
 using Lumyte.Graphics.Planning;
 using Lumyte.Graphics.ImageEffects;
 
-var g = new PipelineGraph<IGraphicsStageContext, Device<ImageSchema>>();
+var g = new PipelineBuilder<IGraphicsStageContext, Device<ImageSchema>>(pipelineBudget, inputDescription);
 var blurred = g.Input.Then(Effects.Stage(new GaussianBlurEffect(3, 3)));
-using var template = session.Build(g.Complete(blurred), pipelineBudget);
+var template = g.Define(blurred);
 var contexts = new GraphicsContextFactory(frame);
 // inputは同frameへimport済みDevice<ImageSchema>宣言。
 var result = template.Declare(frame.Plan, contexts, frame.Plan.Input(input));
@@ -58,7 +58,7 @@ using var completed = await executable.ExecuteAsync(preparedRun, ct);
 completed.Dispose();
 preparedRun.Dispose();
 await executable.RetireAsync();
-await frame.RetireAsync();
+frame.Dispose(); // Compile成功後は非所有。回収はplanが担当。
 contexts.Dispose(); // 失敗時はdrain・回収まで保持する。
 ~~~
 
@@ -93,7 +93,7 @@ PipelineのStage/Then → template展開 → processor ───┘
 
 - **入口の責務**: sceneは何を描くか、Pipelineはどの算法を接続するか、RenderGraphはGPU資源とpassをどう使うかを宣言する。一意味論nodeと一GPU passの一対一対応は要求しない。
 - **sessionの所有**: GraphicsDeviceSessionがdevice世代、artifact/pipeline/sampler cache、資源identity、予算、退役台帳を所有する。global singletonにはしない。
-- **frameの所有**: GraphicsFrameScopeが一frameの宣言、内容version、使用lease、実行区間、登録要求を保持する。subscopeは制限viewであり、独立allocator・登録表plan・送信権を持たない。
+- **frameの所有**: GraphicsPipelineBuilderが一frameの宣言、内容version、使用lease、実行区間、登録要求を保持する。subscopeは制限viewであり、独立allocator・登録表plan・送信権を持たない。
 - **依存方向**: 一般的な型付きDAG・lease・評価と回収はCoreへ置く。Coreは画像・device型とExecutionRuntimeへ依存せず、Executionを使うStageだけがその型付きサービスへ依存する。
 - **接続**: Graphics部品は共通builderへ初期CPU計算、GPU処理、明示Upload/Downloadを宣言する。独立runのleaseを再帰的なPrepareで継ぎ足さない。
 - **部品の拡張**: 公開IStageは不変factoryを持つ。factoryの要求申告を検証してからprocessorを作る。CPU processorは入力leaseを読み不変出力を公開し、Graphics planning factoryは事前にkernel・resource use・argumentsのrecipeを追加する。GPU完了依存なしのeager宣言ではGraphics processorも宣言scopeを使える。外部作者にも同じ契約を適用し、既知型switchで組込み専用経路を作らない。
@@ -129,7 +129,7 @@ using Lumyte.Graphics.ImageEffects;
 // cpu.Normalize / Adjust: Host<ImageSchema> → Host<ImageSchema>
 // transfer.Upload: Host<ImageSchema> → Device<ImageSchema>
 // transfer.Download: Device<ImageSchema> → Host<ImageSchema>
-var g = new PipelineGraph<IGraphicsExecutionContext, Host<ImageSchema>>();
+var g = new PipelineBuilder<IGraphicsExecutionContext, Host<ImageSchema>>(pipelineBudget, inputDescription);
 var cpuInput = g.Input.Then(cpu.Normalize);
 var gpuInput = cpuInput.Then(transfer.Upload);
 var gpuResult = gpuInput.Then(Effects.Stage(new GaussianBlurEffect(3, 3)));
@@ -137,11 +137,11 @@ var cpuResult = gpuResult.Then(transfer.Download);
 var adjusted = cpuResult.Then(cpu.Adjust);
 var nextGpuInput = adjusted.Then(transfer.Upload);
 var final = nextGpuInput.Then(Effects.Stage(new TintEffect(scale, kernel, sampler)));
-var definition = g.Complete(final);
+var definition = g.Define(final);
 // contextsは作者供給のIPipelineContextFactory<IGraphicsExecutionContext>。
 // sourceFrameに束縛し、GraphicsとExecutionの両能力を明示供給する。
 // inputは取得済みの有限extentを持つHost<ImageSchema>。
-using var template = session.Build(definition, pipelineBudget);
+var template = definition;
 PlanValue<Host<ImageSchema>> root = sourceFrame.Plan.Input(input);
 PlanValue<Device<ImageSchema>> finalValue = template.Declare(sourceFrame.Plan, contexts, root);
 // Imageはsymbolic出力の射影。画素/実Host/独立export leaseはまだ存在しない。
@@ -155,14 +155,14 @@ using var completed = await executable.ExecuteAsync(preparedRun, ct); // 一回c
 completed.Dispose();
 preparedRun.Dispose();
 await executable.RetireAsync();
-await sourceFrame.RetireAsync();
+sourceFrame.Dispose(); // 移管済資源を解放しない。
 ~~~
 
 ### 2Dから一回のframe実行へ
 
 ~~~csharp
 // 各描画要求で新しいframeを取得する。sessionとrendererはloop外で構築済み。
-var frame = session.CreateFrame();
+var frame = session.CreateBuilder(pipelineBudget, new("core.unit", 1, "unit", 1, 0));
 var contexts = new GraphicsContextFactory(frame);
 DrawingInputBuffers2D inputs = DrawingInputs2D.FromSnapshot(frame, immutableScene);
 PlanImage image = renderer.Declare(frame, inputs, contexts);
@@ -175,7 +175,7 @@ using var completed = await executable.ExecuteAsync(preparedRun, ct);
 completed.Dispose();
 preparedRun.Dispose();
 await executable.RetireAsync();
-await frame.RetireAsync();
+frame.Dispose(); // Compile成功後は非所有。回収はplanが担当。
 contexts.Dispose(); // 失敗時はdrain/回収まで保持する。
 ~~~
 
@@ -198,7 +198,7 @@ GraphicsExportedImage value = use.Value; // prepared取得時には読めない�
 var displayBatch = session.CreateSubmissionBatch(maximumSegments: 1);
 InteropImageLease inputLease = displayBatch.AcquireImage(use);
 // 成功したのでuseの返却責任はdisplayBatchへ移った。
-var displayFrame = session.CreateFrame();
+var displayFrame = session.CreateBuilder(pipelineBudget, new("core.unit", 1, "unit", 1, 0));
 PlanImage input = displayFrame.AsRenderGraph().ImportImage(inputLease.InitialVersion);
 // このinputを単一区間の表示frameで取得targetへ合成し、GraphicsSubmissionBatchのSeal・Record・Submit・Present手順で表示する。
 // displayBatchのGPU完了・surface release・Retire後にsource側を回収する。
@@ -207,14 +207,14 @@ await reserved.RetireAsync(); // 独立useが残っていれば元allocationを�
 executed.Dispose();
 prepared.Dispose();
 await compiled.RetireAsync();
-await sourceFrame.RetireAsync();
+sourceFrame.Dispose(); // 移管済資源を解放しない。
 ~~~
 
 - **例の範囲**: 最後の三つの退役は表示batchの回収後に行う順序を示す。コメント位置で表示を省略したままsourceを解放する指定ではない。待機・cleanup失敗時は全ownerを台帳に残し、成功済返却を繰り返さず再試行する。新しい表示frameへimportするので、消費済sourceFrameを再実行しない。
 
 ### raw・Graph・2Dを同targetへ結合する
 
-次は取得済みの同じtargetをraw scene→Graph postprocess→2D UI→raw overlayの順に使う変更後の例である。directSourcesは公開DirectSegmentSource契約でmanifestと実記録能力を渡すアプリの二systemである。Scene(target)とOverlay(uiOutput)は必要なtarget viewを解決し、native資源とcommand-local準備を完了してからsourceを返す。これらは宣言・準備だけを行い、送信・GPU待機をしない。
+次は取得済みの同じtargetをraw scene→Graph postprocess→2D UI→raw overlayの順に使う変更後の例である。directSourcesは公開DirectSegmentSource契約でmanifestと実記録能力を渡すアプリの二systemである。Scene(target)とOverlay(uiOutput)は必要なtarget viewを解決し、native資源とcommand-local準備を完了してからsourceを返す。これらは宣言・準備だけを行い、送信・GPU待機をしない。以下のraw明示例ではpostEffectとrendererへ、未評価CPU Stageを持たず、入力とpayloadの値が確定済みの直接GPU recipeを供給する。通常のCPU decoder/Scan/SelectをdeferするDrawing構成までSealで評価できるという例ではない。その構成では同じmanifest登録後にbatch.CompileAsync→共通Prepare→Executeを使い、CPU評価・全record・実Submit/完了をExecuteへ任せる。
 
 ~~~csharp
 using Lumyte.Graphics.Abstractions;
@@ -237,7 +237,7 @@ async Task PrepareMixedAsync(GraphicsSubmissionBatch batch, IGraphicsSurfaceFram
     DirectSegmentHandle scene = batch.AddDirect(sceneSource);
     InteropImageVersion sceneOutput = batch.Output(scene, target);
 
-    var frame = session.CreateFrame();
+    var frame = session.CreateBuilder(pipelineBudget, new("core.unit", 1, "unit", 1, 0));
     var graph = frame.AsRenderGraph();
     PlanImage sceneImage = graph.ImportImage(sceneOutput);
     PlanImage post = graph.AppendEffect(postEffect, sceneImage);
@@ -246,21 +246,21 @@ async Task PrepareMixedAsync(GraphicsSubmissionBatch batch, IGraphicsSurfaceFram
     batch.Own(contexts); // 同じ回収台帳への一回の移管。
     DrawingInputBuffers2D uiInputs = DrawingInputs2D.FromSnapshot(frame, uiSnapshot);
     PlanImage withUi = renderer.DeclareOnto(frame, uiInputs, contexts, composed);
-    InteropImageVersion uiOutput = batch.AddFrame(frame, withUi);
+    InteropImageVersion uiOutput = batch.AddBuilder(frame, withUi);
     DirectSegmentSource overlaySource = null!;
     await graphicsOwner.InvokeAsync(() => overlaySource = directSources.Overlay(uiOutput));
     DirectSegmentHandle overlay = batch.AddDirect(overlaySource);
     batch.ExportForPresent(batch.Output(overlay, target));
 
-    await batch.SealAsync(ct); // 全manifest・importの実初期状態→全体compile→順序とbarrier。
+    await batch.SealAsync(ct); // 全体compile/barrier・全native準備・structured Record/Finish完了。
     PreparedSubmissionSegment a = await batch.RecordDirectAsync(scene, ct);
-    // structured frameの記録はbatch内部coordinatorが行う。
+    // structured builder由来の記録/Finishは上のSealAsync内で完了済み。
     PreparedSubmissionSegment c = await batch.RecordDirectAsync(overlay, ct);
     // ここまではSubmitなし。別finished bufferとticket。共同hostがこのbatchを明示送信する。
 }
 ~~~
 
-- **準備と使用**: AddDirectのsourceは未記録の実commandを含む。Seal後、RecordDirectAsyncは固定owner上でそのcommandを渡して同期recordし、Finishする。command-local準備は記録前に完了し、callback中の追加allocation/table登録を認めない。structuredのnative準備も同じcompile済みclosureを使う。
+- **準備と使用**: AddDirectのsourceは未記録の実commandを含む。Seal後、RecordDirectAsyncは固定owner上でそのcommandを渡して同期recordし、Finishする。command-local準備は記録前に完了し、callback中の追加allocation/table登録を認めない。SealAsyncが全segmentの既知native準備とstructured Record/Finishを完了する。実値確定済・単一queue/epochに限定し、CPU Stage評価やGPU完了待ちが必要な構成はSealの事前検証で実効果前に拒否する。通常のwhole-batch Compile→Prepare→ExecuteではExecute内coordinatorが記録から実Submit/完了まで所有する。
 - **入力状態**: AcquireSurfaceImageはbackendから実際の取得image identityと初期state/accessを受け取り、独立した使用leaseを発行する。初回Undefinedか再利用Presentかをアプリが推測しない。hostは元のIGraphicsSurfaceFrameを保持し、使用lease返却だけでsurfaceを解放しない。一般importにもinitialized/content versionとincoming access scopeを必須とし、layoutだけのimportでraw producerのwrite依存を失わない。
 - **同targetの書込み**: CopyToとDeclareOntoは前versionを読み必要範囲をpreserveし、新versionを返す。2DのLoad/painter/backdrop規則を維持し、UIだけtargetをclearし直さない。raw overlayもuiOutputをpreserveするmanifestを持つ。
 - **private出力の構成**: 各systemが別offscreen出力を作り、export/importして最後に合成する構成も選べる。同じidentity/version/使用leaseを渡し、独立snapshotと偽らない。同batch内のinterop versionは未完了producerの依存を伝える宣言handleであり、GPU完了・退役後にValueを公開する独立export leaseとは区別する。旧version保存のcopy・非alias配置は共通台帳が一度だけ決定する。
@@ -293,7 +293,7 @@ using Lumyte.Graphics.Planning;
 using Lumyte.Graphics.RenderGraph;
 using Lumyte.Graphics.ImageEffects;
 
-var frame = session.CreateFrame();
+var frame = session.CreateBuilder(pipelineBudget, new("core.unit", 1, "unit", 1, 0));
 var graph = frame.AsRenderGraph();
 PlanImage input = graph.ImportImage(sourceView, sourceUseLease, description, incoming, contentVersion);
 PlanImage output = graph.AppendEffect(new GaussianBlurEffect(3, 3), input);
@@ -305,7 +305,7 @@ using var executed = await result.ExecuteAsync(prepared, ct); // 全epochの実G
 executed.Dispose(); // 結果scopeのpinを先に返す。
 prepared.Dispose();
 await result.RetireAsync();
-await frame.RetireAsync();
+frame.Dispose(); // Compile成功後は非所有。回収はplanが担当。
 ~~~
 
 正常時の退役順を示す例である。失敗・取消しではownerを保持してdrain・回収へ進み、無条件Disposeで解放しない。手動経路はPresentを暗黙実行せず、表示は別途取得targetと共同送信の契約へ接続する。
@@ -336,7 +336,7 @@ using Lumyte.Graphics.Planning;
 using Lumyte.Graphics.RenderGraph;
 using Lumyte.Graphics.ImageEffects;
 
-var frame = session.CreateFrame();
+var frame = session.CreateBuilder(pipelineBudget, new("core.unit", 1, "unit", 1, 0));
 var graph = frame.AsRenderGraph();
 PlanImage input = graph.ImportImage(sourceView, sourceUseLease, description, incoming, contentVersion);
 PlanImage output = graph.AppendEffect(new GaussianBlurEffect(3, 3), input);
@@ -348,7 +348,7 @@ using var executed = await result.ExecuteAsync(prepared, ct);
 executed.Dispose(); // 結果scopeのpinを先に返す。
 prepared.Dispose();
 await result.RetireAsync();
-await frame.RetireAsync();
+frame.Dispose(); // Compile成功後は非所有。回収はplanが担当。
 ~~~
 
 各ownerは取得直後に回収台帳へ登録する。例の退役は正常時だけを示し、失敗・取消しでは全開始仕事のdrain・GPU完了と必要command退役まで保持する。この例は当frameのoffscreen出力であり、独立画像の公開や暗黙Presentは行わない。
@@ -381,13 +381,13 @@ using Lumyte.Graphics.RenderGraph;
 using Lumyte.Graphics.ImageEffects;
 
 // loop外。不変definitionとtemplateを保持する。
-var g = new PipelineGraph<IGraphicsStageContext, Device<ImageSchema>>();
-var definition = g.Complete(g.Input.Then(Effects.Stage(new GaussianBlurEffect(3, 3))));
-CompiledPipelinePlan<IGraphicsStageContext, Device<ImageSchema>, Device<ImageSchema>> template =
-    session.Build(definition, pipelineBudget);
+var g = new PipelineBuilder<IGraphicsStageContext, Device<ImageSchema>>(pipelineBudget, inputDescription);
+var definition = g.Define(g.Input.Then(Effects.Stage(new GaussianBlurEffect(3, 3))));
+IPipelineDefinition<IGraphicsStageContext, Device<ImageSchema>, Device<ImageSchema>> template =
+    definition;
 
 // frameごと。sourceUseLeaseはこの回専用の独立使用権。
-var frame = session.CreateFrame();
+var frame = session.CreateBuilder(pipelineBudget, new("core.unit", 1, "unit", 1, 0));
 var contexts = new GraphicsContextFactory(frame);
 var graph = frame.AsRenderGraph();
 PlanImage input = graph.ImportImage(sourceView, sourceUseLease, description, incoming, contentVersion);
@@ -400,7 +400,7 @@ using var executed = await result.ExecuteAsync(prepared, ct);
 executed.Dispose(); // 結果scopeのpinを先に返す。
 prepared.Dispose();
 await result.RetireAsync();
-await frame.RetireAsync();
+frame.Dispose(); // Compile成功後は非所有。回収はplanが担当。
 contexts.Dispose();
 // 次回は新frame・新context binding・独立入力useでDeclare以降を繰り返す。
 // template.Dispose()は全frameの利用終了後に行う。
@@ -431,7 +431,7 @@ var result = await frame.CompileAsync(ct);
 
 ### 画像・2Dの再利用と毎frameの展開
 
-- **能力**: 簡易Graph.InvokeはIGraphicsStageContextだけを供給する。複合contextは作者が型付きfactoryを明示したDeclareで渡し、暗黙サービス探索で能力を補わない。
+- **能力**: 簡易builder.InvokeはIGraphicsStageContextだけを供給する。複合contextは作者が型付きfactoryを明示したDeclareで渡し、暗黙サービス探索で能力を補わない。
 - **混在**: 直接宣言で作ったPlanImageをgraph.ImageValueでtyped入力へ射影して同frameのtemplateへ渡せる。Invokeはnodeとproducerを同じgraphへ展開するので、別runの結果leaseを接続する境界ではない。
 
 ~~~csharp
@@ -452,7 +452,7 @@ var result = await frame.CompileAsync(ct);
 
 - **効果**: AppendEffectは共通AnalyzeでROI・色・alphaを解析し、確定instanceを一回Lowerする。Graph入口だけ別kernel実装にせず、単項・二項のarityとsource/backdrop順を保つ。
 
-直接宣言の利用順を明確化する整理であり、公開共通abstract基底・prepared run・二段階実行を追加し、旧未統合案の公開GPU実行peerを内部化する。GraphicsFrameScope、GraphicsPlanBuilder、Graph view、CompiledPipelinePlanの正規宣言をここで重複させず、例は固定基準実装に対する提案APIとして示す。
+直接宣言の利用順を明確化する整理であり、公開共通abstract基底・prepared run・二段階実行を追加し、旧未統合案の公開GPU実行peerを内部化する。GraphicsPipelineBuilder、GraphicsPlanBuilder、Graph view、CompiledPipelinePlanの正規宣言をここで重複させず、例は固定基準実装に対する提案APIとして示す。
 
 ### 画像合成とtyped bufferの組合せ
 

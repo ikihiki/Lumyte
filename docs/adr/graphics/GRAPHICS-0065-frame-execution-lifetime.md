@@ -49,7 +49,7 @@ CPUがGPU結果を読む箇所を明示Download境界にし、実GPU完了後に
   → Record → Submit → 実完了 → 最終退役
 ~~~
 
-- **compileする対象**: Declareが後段CPU評価、GPU operator、資源slot・pass・kernel・転送taskの有限manifestを先に登録する。CPU専用factoryは既存processorをdeferred nodeへ包むのを既定とし、初期Normalizeも実行時まで遅延できる。GPU-native factoryは公開IGraphicsStagePlanningFactoryでsymbolic入力からrecipeを宣言する必要があり、Describeの件数上限だけで任意のimperative PrepareAsyncを計画可能とはしない。非対応Graphics stageはsession.Buildで拒否し、不透明Runやfallbackにしない。
+- **compileする対象**: Declareが後段CPU評価、GPU operator、資源slot・pass・kernel・転送taskの有限manifestを先に登録する。CPU専用factoryは既存processorをdeferred nodeへ包むのを既定とし、初期Normalizeも実行時まで遅延できる。GPU-native factoryは公開IGraphicsStagePlanningFactoryでsymbolic入力からrecipeを宣言する必要があり、Describeの件数上限だけで任意のimperative PrepareAsyncを計画可能とはしない。非対応Graphics stageはbuilder.Compileで拒否し、不透明Runやfallbackにしない。
 - **作者の境界**: planning factoryは不変captureとschema/ExtentExprから構造を確定し、実Host結果を読めない。GPU完了後のCPU結果は予約済みpayload/transfer slotと事前ExtentExprの値だけを埋める。未知pass/kernel/edgeの追加はfreeze後に許さず、通常processorが後からGPU宣言をemitする経路を混合templateで使わない。context能力と自由な作者Stageは維持し、GPU recipeの計画可能性を別の明示契約として要求する。
 - **登録時の有限性**: inputのschema/extent、Describeの最大値、展開個数・bytesの積和をcheckedで検証し、DAG node・input snapshot・recipe保持の確保前に共通予算を予約する。実値のactual <= compiledを評価時にも検証し、超過で次区間を準備しない。
 - **区間ごとの値**: GPUで得た個数などは事前ExtentExprと最大値の範囲で次のallocation/dispatchに使う。CPU結果が揃う前に後段payloadを確定しない。
@@ -82,11 +82,11 @@ CPUがGPU結果を読む箇所を明示Download境界にし、実GPU完了後に
 
 毎回取得したframeに宣言を集め、offscreenの単独実行はframe.CompileAsyncの後、共通plan.PrepareAsyncとplan.ExecuteAsyncで実処理・必要完了まで進める。結果scope返却後にplan.RetireAsyncで回収する。表示との共同送信はGraphicsSubmissionBatchへrecord-only ticketを渡す単一区間経路を使う。
 
-- **統合する処理**: 全体compile→必要な区間のprepare→Record/Finish/Submit→実GPU完了確認→必要command退役を順に進める。資源と登録の準備をRecordへ戻さない。
-- **高々一回**: 有効なframeへの最初の呼出しで、最初のawaitより前に実行権を原子的に消費する。成功後・失敗後・取消し後も同じframeを再実行しない。同時呼出しの敗者と二度目はInvalidOperationExceptionで拒否し、同じ仕事の別Taskを作らない。既に取消されたtokenでの呼出しもframeを消費する。
-- **宣言の終了**: 実行開始時に登録済み意味論DAGをsealする。Declareの登録が未完了・失敗なら実行を拒否するが、登録済みdeferred CPU評価が未実行であることは拒否理由にしない。初期CPU値に依存する有界slotを含む有限recipe・解析・Lowerをcompile中に閉じてGPU構造をfreezeし、以後のpass/resource/argument構造追加を拒否する。後段CPU評価は既知slotの値だけを埋める。
-- **毎回の取得**: 次の描画にはsession.CreateFrameで新しいscopeを得る。完了したframeをResetして再使用する方式にはしない。sessionと不変templateは再利用する。
-- **低水準との排他**: CompileAsync等を使う明示的な低水準経路は保持できるが、同じframeの実行権を共有する。一度Compileした同frameへ二回Compileしたり、Execute中にCompileへ入り直したりできない。compiled/preparedの再利用で再送信する迂回も認めない。
+- **統合する処理**: builderの全体Compile→共通planのPrepare→Execute内の必要区間準備→Record/Finish/Submit→実GPU完了確認→必要command退役を順に進める。資源と登録の準備をRecordへ戻さない。
+- **高々一回**: 有効なbuilderのCompile入口で、最初のawaitより前にcompile権を原子的に消費する。成功移管後は共通planのSingleUse admissionとrun.Executeの一回claimで実行する。成功後・失敗後・取消し後も同じframeを再実行しない。同時呼出しの敗者と二度目はInvalidOperationExceptionで拒否し、同じ仕事の別Taskを作らない。既に取消されたtokenでの呼出しもframeを消費する。
+- **宣言の終了**: Compile開始時に登録済み意味論DAGをsealする。Declareの登録が未完了・失敗なら実行を拒否するが、登録済みdeferred CPU評価が未実行であることは拒否理由にしない。初期CPU値に依存する有界slotを含む有限recipe・解析・Lowerをcompile中に閉じてGPU構造をfreezeし、以後のpass/resource/argument構造追加を拒否する。後段CPU評価は既知slotの値だけを埋める。
+- **毎回の取得**: 次の描画にはsession.CreateBuilderで新しいscopeを得る。完了したframeをResetして再使用する方式にはしない。sessionと不変templateは再利用する。
+- **低水準との排他**: batchのCompile/Sealは個別Compileと同じbuilderのcompile権を共有し、その後のprivate record継続は移管済compiled stateへ属する。一度Compileした同frameへ二回Compileしたり、Execute中にCompileへ入り直したりできない。compiled/preparedの再利用で再送信する迂回も認めない。
 - **正常完了**: Taskの成功は単なる送信受理ではなく、実GPU完了と必要command退役までを含む。使用中のleaseが残る場合は保持規則を優先し、安全に退役できる前に次frameの枠を解放しない。
 - **失敗と取消し**: 再実行ではなくDrain・Retire・信頼されたdevice世代退役の回収へ進む。受理不明・送信済未完了・進行中mapのownerをsessionに残す。cleanup失敗で主例外を隠さず、同台帳から回収を再試行する。回収の再試行はframeの実行回数に含めず、compile/submitをやり直さない。
 - **戻り値と出力**: 共通ExecuteAsyncは`ValueTask<PipelineResult<PipelineUnit>>`で完了と結果scopeを返す。Plan.Exportの宣言だけを独立した使用leaseの取得と扱わない。独立画像が必要ならExport後・Compile前のframe.ReserveImageExportで保持を予約し、成功後のAcquireUseを使う。手動送信接続には高度な低水準経路を選び、同frameで両実行経路を混在させない。
@@ -109,7 +109,7 @@ preparedRun.Dispose();
 // displayBatchから独立useが返るまでplan/frame退役は保留する。
 ~~~
 
-予約ownerはframe退役後も独立してallocation/view/registrationとretained予算を保持する。利用者は予約をRetireAsync（または安全に退役可能な固定owner上でDispose）し、未移管useも返す。batch移管済useはbatchが返す。予約破棄をGPU完了証明にせず、未完了・失敗・取消し・受理不明ではValue/AcquireUseを拒否する。sessionは未回収ownerと予算をdrainまたはtrusted proofによる回収まで保持し、強制freeしない。予約返却失敗も同台帳で成功済cleanupをskipして再試行する。所属は同frame・世代・producerで照合し、失効scopeと二重公開を拒否する。全開始taskをdrainし、失敗ownerと予算を再試行可能な台帳へ保持する。
+予約ownerはbuilder.Dispose/plan退役後も独立してallocation/view/registrationとretained予算を保持する。利用者は予約をRetireAsync（または安全に退役可能な固定owner上でDispose）し、未移管useも返す。batch移管済useはbatchが返す。予約破棄をGPU完了証明にせず、未完了・失敗・取消し・受理不明ではValue/AcquireUseを拒否する。sessionは未回収ownerと予算をdrainまたはtrusted proofによる回収まで保持し、強制freeしない。予約返却失敗も同台帳で成功済cleanupをskipして再試行する。所属は同frame・世代・producerで照合し、失効scopeと二重公開を拒否する。全開始taskをdrainし、失敗ownerと予算を再試行可能な台帳へ保持する。
 
 明示Compile経路もframe.ReserveImageExport(output)をCompileより前に呼ぶ。予約は論理出力・最終producer/epoch・最大extentと保持予算を固定し、未知・dead/foreign outputを拒否する。共通plan.PrepareAsyncはCoreのPreparedPipelineRunを一回発行するだけで、予約からView/Description/state/versionはまだ読めない。plan.ExecuteAsyncが全epochの実完了と必要command退役を確認した後に、reservation.Value/AcquireUseを許す。
 
@@ -117,7 +117,9 @@ preparedRun.Dispose();
 
 ### 結果scopeとplan退役の順序
 
-Execute成功は実GPU完了と必要command退役までであり、返したPipelineResultやprepared runが生存する間にcompiled plan/frameを退役済みとはしない。正常時はCompile→Prepare→Execute→結果消費→result.Dispose→run.Dispose→plan.RetireAsync→frame.RetireAsyncの順とする。export/useの独立pinが残る場合はその資源と保持予算を引き続き台帳へ残し、全consumer返却後に最終回収を再試行する。失敗・取消し時は同じ台帳でdrain・cleanupを再試行し、Dispose順を強制freeへ転用しない。
+Compile成功直後のbuilder.Disposeは非所有であり、以下のplan/run/結果の退役順とは独立である。予約と独立useは内部compiled/session ledgerをpinし、builderを再度退役する操作を必要としない。
+
+Execute成功は実GPU完了と必要command退役までであり、返したPipelineResultやprepared runが生存する間にcompiled stateを退役済みとはしない。正常時はCompile→Prepare→Execute→結果消費→result.Dispose→run.Dispose→plan.RetireAsyncの順とする。export/useの独立pinが残る場合はその資源と保持予算を引き続き台帳へ残し、全consumer返却後に最終回収を再試行する。失敗・取消し時は同じ台帳でdrain・cleanupを再試行し、Dispose順を強制freeへ転用しない。
 
 ### 完了・cache公開・退役
 

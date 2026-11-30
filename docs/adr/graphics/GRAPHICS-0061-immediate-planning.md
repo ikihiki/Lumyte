@@ -45,7 +45,7 @@ using var executed = await result.ExecuteAsync(prepared, ct);
 executed.Dispose(); // 結果scopeのpinを先に返す。
 prepared.Dispose();
 await result.RetireAsync();
-await frame.RetireAsync();
+frame.Dispose(); // Compile成功後は非所有。回収はplanが担当。
 ~~~
 
 全ownerを取得直後に回収台帳へ登録する。正常時の退役だけを示し、失敗・取消しでは開始済み仕事のdrain・実GPU完了・必要command退役まで入力使用権とownerを保持する。固定ownerのphase pumpは待機中も継続する。
@@ -74,9 +74,9 @@ await frame.RetireAsync();
 
 ### 実行区間と一回権
 
-手動Compileも統合Executeも同じframeの一回権を使う。直接宣言だからといって、実行・所有の制約を短絡しない。
+個別Compileとbatch Compileは同じbuilderのcompile一回権を使い、共通planのExecuteは別のrun一回権を使う。直接宣言だからといって、実行・所有の制約を短絡しない。
 
-- **排他**: 最初のawait前にatomic claimする。同frameの二回Compile、同runの同時Execute、失敗・取消し後の再実行とcompiled/preparedによる再送信を拒否し、次回はsession.CreateFrameで新しいscopeを得る。
+- **排他**: 最初のawait前にatomic claimする。同frameの二回Compile、同runの同時Execute、失敗・取消し後の再実行とcompiled/preparedによる再送信を拒否し、次回はsession.CreateBuilderで新しいscopeを得る。
 - **区間**: Compileは全体構造を固定し、PrepareAsyncは一回だけ束縛・予約と値非依存の既知準備を行う。初期CPU結果が必要なnative準備はExecute内で完了する。共通planのExecuteがDownload後のCPU評価と次epoch Prepareを進め、actual <= compiled上限を検証する。全CPU値をGPU実行前に評価する義務はない。
 - **通常経路**: frame.CompileAsyncで共通planを得てから、そのplan.PrepareAsyncとplan.ExecuteAsyncを順に呼ぶ。別の公開frame実行shortcutは設けない。
 

@@ -16,7 +16,7 @@ src/Graphics/Lumyte.Graphics.RenderGraph/IRenderGraphLifetime.cs のValidate/Dis
 
 ## 決定
 
-RenderGraphを同じGraphicsFrameScopeの宣言viewとし、共通Pipeline計画へ直接変換する。IPipelineDefinitionの作成を強制せず、Graph直書きとtyped構築を同じ宣言IRへ合流させる。
+RenderGraphを同じGraphicsPipelineBuilderの宣言viewとし、共通Pipeline計画へ直接変換する。IPipelineDefinitionの作成を強制せず、Graph直書きとtyped構築を同じ宣言IRへ合流させる。
 
 ### 利用者の変更前・変更後
 
@@ -53,7 +53,7 @@ using Lumyte.Graphics.RenderGraph;
 using Lumyte.Graphics.ImageEffects;
 
 var session = new GraphicsDeviceSession(graphicsOwner, device, graphicsBudget);
-var frame = session.CreateFrame();
+var frame = session.CreateBuilder(pipelineBudget, new("core.unit", 1, "unit", 1, 0));
 var graph = frame.AsRenderGraph(); // 同じframe.Planを使う上位APIのview。
 PlanImage input = graph.ImportImage(sourceView, sourceUseLease, sourceDescription,
     sourceState, sourceContentVersion);
@@ -65,13 +65,14 @@ using var completed = await executable.ExecuteAsync(preparedRun, ct); // 実行�
 completed.Dispose();
 preparedRun.Dispose();
 await executable.RetireAsync();
-await frame.RetireAsync();
+frame.Dispose(); // Compile成功後は非所有。回収はplanが担当。
 await session.RetireAsync();
 ~~~
 
 次frameへ保持する場合は、上例のgraph.Export(output)からsession.RetireAsyncまでを次の経路へ置き換える。予約とuseは、取得成功直後にアプリの回収台帳へ登録する。
 
 ~~~csharp
+graph.Export(output); // replacementでもroot宣言を保持する。
 GraphicsImageExportReservation reservation = frame.ReserveImageExport(output);
 var executable = await frame.CompileAsync(ct);
 using var preparedRun = await executable.PrepareAsync(ct);
@@ -100,9 +101,9 @@ using Lumyte.Pipelines;
 using Lumyte.Graphics.Planning;
 using Lumyte.Graphics.ImageEffects;
 
-var g = new PipelineGraph<IGraphicsStageContext, Device<ImageSchema>>();
+var g = new PipelineBuilder<IGraphicsStageContext, Device<ImageSchema>>(pipelineBudget, inputDescription);
 var blurred = g.Input.Then(Effects.Stage(new GaussianBlurEffect(3, 3)));
-using var template = session.Build(g.Complete(blurred), pipelineBudget);
+var template = g.Define(blurred);
 var value = graph.Invoke(template, graph.ImageValue(input));
 PlanImage output = graph.Image(value);
 // Export後の共通plan.ExecuteAsyncは上と同じ。毎回新しいframeを取得する。
@@ -120,7 +121,7 @@ Graph経由とtyped構築で、同じ効果定義を共有する。
 EffectImage before = parent.AppendComposite(source, backdrop, mode);
 // 変更後（別構築例。source/backdropは同graphのPlanImage）：
 PlanImage after = graph.AppendEffect(new CompositeEffect(mode), source, backdrop);
-// typedSource/typedBackdropは同じPipelineGraphのDevice<ImageSchema> port。
+// typedSource/typedBackdropは同じPipelineBuilderのDevice<ImageSchema> port。
 var combined = g.Stage(Effects.Stage(new CompositeEffect(mode)), typedSource, typedBackdrop);
 // typedSource.Then(Effects.Stage(new CompositeEffect(mode))); // コンパイル不可：二入力Stage。
 ~~~
@@ -183,7 +184,7 @@ AsRenderGraph → Import（状態・version・使用権）
  → 実GPU完了 → command-first退役
 ~~~
 
-- **所有と依存方向**: RenderGraph assemblyがviewとadapterを所有する。Lumyte.Pipelinesの型付きDAGとLumyte.Graphics.PlanningのGraphicsFrameScope、GraphicsPlanBuilder、PlanImage、PlanValue、共通CompiledPipelinePlanとDeclare extensionを利用し、逆依存を作らない。独立executor・allocator・table・二重compileは持たない。Invokeはfactoryとtyped edgeを同scopeへ展開し、別runや不透明Runnerを実行しない。
+- **所有と依存方向**: RenderGraph assemblyがviewとadapterを所有する。Lumyte.Pipelinesの型付きDAGとLumyte.Graphics.PlanningのGraphicsPipelineBuilder、GraphicsPlanBuilder、PlanImage、PlanValue、共通CompiledPipelinePlanとDeclare extensionを利用し、逆依存を作らない。独立executor・allocator・table・二重compileは持たない。Invokeはfactoryとtyped edgeを同scopeへ展開し、別runや不透明Runnerを実行しない。
 - **typed能力**: Graphics backendの共通planは公開Declare extensionで同frameへ展開できる。Core基底にGraphics interfaceを実装させない。簡易InvokeはIGraphicsStageContextだけを供給し、それ以上の能力を要求するtemplateを受けない。複合contextは型付きfactoryを明示したDeclareで接続する。
 - **admission**: Import、ImageValue、Image、Invoke、AppendEffect、Exportはdevice世代・frame・scope期限・version・producerを検査する。Deviceを含む全opaque子もCPU processor開始前に検証し、公開前と各宣言操作前に再検証する。default/foreign/stale値、失効view、freeze後の追加を拒否し、部分宣言失敗でframeを無効にする。Deviceやbundleをgeneric CPU Readで読む迂回も拒否する。
 - **領域と色**: PlanImageは論理bounds、格納ROI、原点と写像、format/view、color/alphaと内容versionを保持する。UnknownをEmptyにせず有限target全域へ保守化し、halo、maskのalpha/輝度、sample/resolveを保つ。同contextの共有nodeの要求ROIをunionし、別context/ROIはinstanceと予算を先に固定する。Analyzeは副作用・確保なしで収束まで反復でき、確定instanceを一回だけLowerする。Graph専用Lowerを作らず共通ImageEffects実装を使い、source/backdrop順・arity・色を全adapterで同じく検査する。
@@ -201,7 +202,8 @@ AsRenderGraph → Import（状態・version・使用権）
 +    public static class RenderGraphFrameExtensions
 +    {
 +        // 新rootを作らずframe.Planを参照するviewを返す。
-+        public static RenderGraph AsRenderGraph(this GraphicsFrameScope frame);
++        public static RenderGraph AsRenderGraph<TContext, A>(
++            this GraphicsPipelineBuilder<TContext, A> builder) where TContext : class;
 +    }
      public sealed class RenderGraph
      {
@@ -220,7 +222,7 @@ AsRenderGraph → Import（状態・version・使用権）
 +        public PlanImage CopyTo(PlanImage source, InteropImageVersion target);
 +        public PlanImage AppendEffect(UnaryImageEffectDefinition effect, PlanImage input);
 +        public PlanImage AppendEffect(BinaryImageEffectDefinition effect, PlanImage source, PlanImage backdrop);
-+        public PlanValue<O> Invoke<A, O>(CompiledPipelinePlan<IGraphicsStageContext, A, O> source, PlanValue<A> input);
++        public PlanValue<O> Invoke<A, O>(IPipelineDefinition<IGraphicsStageContext, A, O> source, PlanValue<A> input);
 +        public PlanValue<Device<ImageSchema>> ImageValue(PlanImage image);
 +        public PlanImage Image(PlanValue<Device<ImageSchema>> value);
 +        public void Export(PlanImage image);

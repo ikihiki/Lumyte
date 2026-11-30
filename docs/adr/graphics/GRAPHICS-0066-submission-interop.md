@@ -31,7 +31,7 @@ await submission.WaitAsync(ct); // 取消しはGPU完了ではない。
 
 ### 直接command bufferと共通計画の共存
 
-GraphicsFrameScopeはsurfaceを持たない一回限りのGPU仕事scopeとし、表示アプリの共同送信hostが有限個のsegmentを同じ台帳へ登録して送信する。
+GraphicsPipelineBuilderはsurfaceを持たない一回限りのGPU仕事scopeとし、表示アプリの共同送信hostが有限個のsegmentを同じ台帳へ登録して送信する。
 
 - **二種類の記録**: 共通builderへ宣言したGPU仕事はstructured IRとして記録する。直接command bufferを使うsystemは実際のIGraphicsCommandBufferへ記録でき、その算法を共通builderへ書き換える必要はない。直接記録はIR内の不透明な実行nodeではなく、別のfinished bufferを持つ明示interop segmentである。
 - **共同host**: アプリがGraphicsSubmissionBatchを組み立て、surface acquire、segment順、共有資源のversionと状態、実Submitとreceipt、Present、GPU完了、surface release、退役を統括する。batchはsessionの同じidentity・予算・回収台帳を使う制限境界であり、第二のallocatorやcomponent別送信器ではない。
@@ -51,10 +51,12 @@ raw debug overlay ─ CB C ─┘
     → GPU完了 と surface release → command-first退役
 ~~~
 
-record-only経路はCompile/Executeと同じ一回限りの権利を消費し、送信せずに共同hostへ所有ticketを渡す。
+record-only経路はbatch Compile/Sealでbuilder compile一回権を消費したprivate compiled stateの継続であり、送信せずに共同hostへ所有ticketを渡す。
 
-- **RecordForSubmissionAsync**: Sealによる全体Compileを経て、当該segmentのPrepare・Record・Finishを行い、finished buffer列と解放可能なownership ticketを持つPreparedSubmissionSegmentを返す。Submit・Present・CPUのGPU完了待機を行わない。失敗・取消しでも再実行できず、部分ownerはsession台帳に残す。
-- **計画の順序**: batch.SealAsyncは最初のawaitより前に全structured frameを同じatomic one-shot権利で予約し、全manifestと初期状態を検証して全体compileと境界解決を完了する。以後のRecordForSubmissionAsyncはその予約の唯一の継続であり、二回目のclaimではない。単独CompileAsyncやExecuteAsyncとの競合はSeal段階で拒否する。RecordForSubmissionAsyncが先に呼ばれた場合も同じSeal/claimを行い、予約済batchでは高々一回のrecord継続だけを認める。準備開始後にmanifestやversionを追加しない。
+- **RecordForSubmissionAsync**: このメソッドは移管後のprivate compiled stateの内部coordinatorに属し、public builderの実行メソッドではない。 Sealによる全体Compileを経て、当該segmentのPrepare・Record・Finishを行い、finished buffer列と解放可能なownership ticketを持つPreparedSubmissionSegmentを返す。Submit・Present・CPUのGPU完了待機を行わない。失敗・取消しでも再実行できず、部分ownerはsession台帳に残す。
+- **計画とstructured記録の入口**: raw明示経路の公開batch.SealAsyncは、最初のawait前にbatchと全builderを一回だけclaim/freezeする。全manifest・初期状態・境界barrierを検証し、全segmentの既知command-local native準備と、structured segmentのPrepare/Record/Finishを完了してから返る。内部RecordForSubmissionAsyncはこの呼出しの唯一の継続であり、別の公開操作を待たない。単一queue・単一epoch・実値確定済recipeだけを受け入れ、未評価CPU StageやGPU完了待ちを必要とする構成は実効果前に拒否する。CPU Stage評価・Submit・Present・GPU waitは行わない。
+- **排他とdirect記録**: Sealと通常CompileAsyncはbatchの同じatomic一回権で競合し、二回Seal、二回Compile、混用、sealed builderの再Compileを拒否する。Seal成功後にだけ各RecordDirectAsyncを一回呼び、準備済closureで同期record/Finishする。再prepare、同segment二回record、freeze後manifest/version追加を拒否する。structured記録はSeal成功時に既に完了しており、全direct記録も成功してからCommandBuffersを公開し、Submitへ進む。通常のwhole-batch Compile→共通Prepare→Execute経路ではCompile/Prepareはrecordせず、Execute内部の同じcoordinatorが一回だけ準備・全record・実Submit・実完了まで進める。個別plan.Executeを先にawaitする構成にしない。
+
 - **送信試行前の移行**: batch.Submitは正確な順序付きcommand列、expected segment coverage、device/queue/epochを検証し、全参加ticketを原子的にsubmit-attempted/quarantineへ移してから実Queue.Submitを呼ぶ。例外で受理が不明でも全ownerを保持する。戻り後のAttachだけを安全境界にしない。
 - **receipt**: 一回の実Queue.Submit成功で得たIGraphicsSubmissionはbatchだけが所有する。batchはQueue受理で得た実receiptを内部attachより先に自身の台帳へ保存してKnownSubmittedへ移す。attachが例外になってもreceiptと正確なcoverageを失わない。内部attachは全対象ticketへ一度だけ行い、subset・別buffer・二重attach・同ticketの再送信を拒否する。segmentはreceiptの借用参照だけを持ち、IGraphicsSubmissionを個別Disposeしない。submit前に全attach予約を済ませ、受理後の接続失敗でもbatchからownerを失わない。
 - **退役**: 実submissionと全commandの完了後（表示imageの使用leaseはhostがsurface releaseも確認した後）、全segmentとbridgeのcommandを先に退役し、共有submission handleを一回解放してからprepared/table/view/allocation/import/frameの順で返す。exportが残れば必要ownerを保持する。未送信ticketはAbortAsyncで安全に返せるが、送信試行後は実完了または信頼されたdevice世代退役証明まで返さない。cleanup失敗は同台帳で再試行する。
@@ -124,6 +126,20 @@ DirectSegmentSource Scene(InteropImageLease target)
 通常のstructured frameは共通plan.PrepareAsync→plan.ExecuteAsyncだけを公開実行境界とする。RecordForSubmissionAsyncとfinished-command ticketは内部backend接続であり、利用者が別のpipeline executorとして呼ばない。raw command/batchの明示interop APIは高度なnative escapeとして保持する。
 
 共同batchを通常の共通実行へ含める場合は、全frame・direct manifestを登録してbatch.CompileAsyncから閉じたSingleUseの共通planを得る。Prepareは有限予約と既知準備だけを行い、Executeの内部coordinatorが全segmentの記録・実Submit・実GPU完了待機を進める。個別plan.Executeを順にawaitして未送信batchのSubmitを待つ循環を作らない。Execute成功は単なるrecord-readyでも受理でもなく実完了であり、Present/surface releaseだけはapplicationが明示する。単一GPU epoch制限とcrossQueue非対応は維持し、複数epoch offscreenは独立export後に新表示frameへimportする。
+
+次は同じmanifest登録を終えた新しいbatchを通常経路で実行する提案APIの例である。このbatchへSealAsyncやRecordDirectAsyncを重ねて呼ばない。個別planのExecuteを先にawaitせず、全segmentの実Submitと完了はwhole.ExecuteAsyncの内部coordinatorへ任せる。正常時だけの返却順を示し、失敗時は同じbatch/session台帳でownerを保持する。この最小例はsurfaceを含まないoffscreen batchとする。取得surfaceを含む場合は、native hostがPresentとsurface release完了確認を別途明示し、surface pinを返してからplan退役へ進む。
+
+~~~csharp
+using Lumyte.Pipelines;
+using Lumyte.Graphics.Planning;
+
+using var whole = await batch.CompileAsync(ct);
+using var wholeRun = await whole.PrepareAsync(ct); // CPU Stage評価・Submitなし。
+using var wholeResult = await whole.ExecuteAsync(wholeRun, ct); // 全record・実Submit・実完了。
+wholeResult.Dispose();
+wholeRun.Dispose();
+await whole.RetireAsync();
+~~~
 
 ### 契約と API 差分
 
