@@ -33,10 +33,7 @@ graph.AddPass("copy", context => context.Commands.CopyBuffer(source, destination
 
 Stage/ThenとInvokeで作った型付きDAGを同じframeへ登録し、GPU recipeの事前宣言と入力ready後のCPU評価を分ける。
 
-- **定義の保存**: Completeはfactoryと不変パラメーター、型付きedge、schema/extent、producer依存を固定する。
-- **templateの挿入**: Invokeは同じgraphへnodeを複製しproducerを付け直す。別pipelineを一nodeとして実行し、結果leaseだけを渡す方式ではない。
-- **hostの仕事**: PipelineBuildHostがfactoryを検証・生成し、GraphicsContextFactoryが同frameへ束縛した型付きサービスを呼出しごとに貸す。別のDefine/Compileを実行しない。
-- **宣言と実行**: GraphicsPipelineTemplate.Declareは全typed DAG、deferred CPU評価node、GPUの有限recipeと転送依存を同じframeへ登録し、実値でないPlanValueを返す。GPU完了をawaitせず、Hostの実内容を要求しない。frame.ExecuteAsyncが初期CPU評価、全体compile、区間のnative準備、記録・送信・実完了待機と後段CPU評価を進める。CoreのIPipeline.PrepareAsyncはCPUだけのeager評価、またはGPU完了依存のないeager宣言に限定し、混合経路をprocessor開始前のBuild/admissionで拒否する。compiled.PrepareAsyncはnative準備、IStageProcessor.PrepareAsyncは入力がdata-readyになった時の評価であり、全構造の登録操作ではない。
+同じframeへ登録された型付きDAGと直接の資源・pass宣言を、同じsymbolic producer依存として検証する。以下のcopy例では、再利用するdefinitionの展開と、frame固有の資源version・使用leaseを区別する。Declareは有限recipeを登録し、実GPU仕事の送信は明示実行へ残す。
 
 sessionとGraphicsExecutionModuleはloop外で構築・開始済みとし、固定owner phaseのpumpを続ける。frameはsession.CreateFrameで取得し、pipelineBudgetはMaxInputElementsを含む有限Core予算である。入力の同frame所属と独立使用leaseを登録してから宣言する。
 
