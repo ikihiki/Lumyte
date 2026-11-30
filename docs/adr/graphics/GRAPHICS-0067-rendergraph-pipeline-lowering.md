@@ -101,9 +101,9 @@ using Lumyte.Pipelines;
 using Lumyte.Graphics.Planning;
 using Lumyte.Graphics.ImageEffects;
 
-var g = new PipelineBuilder<IGraphicsStageContext, Device<ImageSchema>>(pipelineBudget, inputDescription);
+var g = new PipelineTemplateBuilder<IGraphicsStageContext, Device<ImageSchema>>(pipelineBudget, inputDescription);
 var blurred = g.Input.Then(Effects.Stage(new GaussianBlurEffect(3, 3)));
-var template = g.Define(blurred);
+var template = g.Build(blurred);
 var value = graph.Invoke(template, graph.ImageValue(input));
 PlanImage output = graph.Image(value);
 // Export後の共通plan.ExecuteAsyncは上と同じ。毎回新しいframeを取得する。
@@ -222,7 +222,7 @@ AsRenderGraph → Import（状態・version・使用権）
 +        public PlanImage CopyTo(PlanImage source, InteropImageVersion target);
 +        public PlanImage AppendEffect(UnaryImageEffectDefinition effect, PlanImage input);
 +        public PlanImage AppendEffect(BinaryImageEffectDefinition effect, PlanImage source, PlanImage backdrop);
-+        public PlanValue<O> Invoke<A, O>(IPipelineDefinition<IGraphicsStageContext, A, O> source, PlanValue<A> input);
++        public PlanValue<O> Invoke<A, O>(IPipelineTemplate<IGraphicsStageContext, A, O> source, PlanValue<A> input);
 +        public PlanValue<Device<ImageSchema>> ImageValue(PlanImage image);
 +        public PlanImage Image(PlanValue<Device<ImageSchema>> value);
 +        public void Export(PlanImage image);
@@ -236,7 +236,7 @@ AsRenderGraph → Import（状態・version・使用権）
  }
 ~~~
 
-- **template**: CompiledPipelinePlan<TContext, A, O>は同じcontextのDeclare extensionへ渡す。Core基底にGraphics interfaceを追加しない。RenderGraphの簡易Invokeは同frameのIGraphicsStageContextだけを供給し、それ以上の能力を要求するtemplateを受け取らない。複合contextでは型付きfactoryを渡すDeclareを使う。factory/processorは公開契約であり、外部作者も同じ宣言・検証を通す。DeviceをCPU可読にせず、Deviceを含むbundleも再帰的に制限し、Graphics能力のviewから宣言を追加する。
+- **template**: IPipelineTemplate<TContext, A, O>は同じcontextのDeclare extensionへ渡す。Core基底にGraphics interfaceを追加しない。RenderGraphの簡易Invokeは同frameのIGraphicsStageContextだけを供給し、それ以上の能力を要求するtemplateを受け取らない。複合contextでは型付きfactoryを渡すDeclareを使う。factory/processorは公開契約であり、外部作者も同じ宣言・検証を通す。DeviceをCPU可読にせず、Deviceを含むbundleも再帰的に制限し、Graphics能力のviewから宣言を追加する。
 
 ## 検討した代替案
 

@@ -45,9 +45,9 @@ using Lumyte.Pipelines;
 using Lumyte.Graphics.Planning;
 using Lumyte.Graphics.ImageEffects;
 
-var g = new PipelineBuilder<IGraphicsStageContext, Device<ImageSchema>>(pipelineBudget, inputDescription);
+var g = new PipelineTemplateBuilder<IGraphicsStageContext, Device<ImageSchema>>(pipelineBudget, inputDescription);
 var blurred = g.Input.Then(Effects.Stage(new GaussianBlurEffect(3, 3)));
-var template = g.Define(blurred);
+var template = g.Build(blurred);
 var contexts = new GraphicsContextFactory(frame);
 // inputは同frameへimport済みDevice<ImageSchema>宣言。
 var result = template.Declare(frame.Plan, contexts, frame.Plan.Input(input));
@@ -129,7 +129,7 @@ using Lumyte.Graphics.ImageEffects;
 // cpu.Normalize / Adjust: Host<ImageSchema> → Host<ImageSchema>
 // transfer.Upload: Host<ImageSchema> → Device<ImageSchema>
 // transfer.Download: Device<ImageSchema> → Host<ImageSchema>
-var g = new PipelineBuilder<IGraphicsExecutionContext, Host<ImageSchema>>(pipelineBudget, inputDescription);
+var g = new PipelineTemplateBuilder<IGraphicsExecutionContext, Host<ImageSchema>>(pipelineBudget, inputDescription);
 var cpuInput = g.Input.Then(cpu.Normalize);
 var gpuInput = cpuInput.Then(transfer.Upload);
 var gpuResult = gpuInput.Then(Effects.Stage(new GaussianBlurEffect(3, 3)));
@@ -137,11 +137,10 @@ var cpuResult = gpuResult.Then(transfer.Download);
 var adjusted = cpuResult.Then(cpu.Adjust);
 var nextGpuInput = adjusted.Then(transfer.Upload);
 var final = nextGpuInput.Then(Effects.Stage(new TintEffect(scale, kernel, sampler)));
-var definition = g.Define(final);
+var template = g.Build(final);
 // contextsは作者供給のIPipelineContextFactory<IGraphicsExecutionContext>。
 // sourceFrameに束縛し、GraphicsとExecutionの両能力を明示供給する。
 // inputは取得済みの有限extentを持つHost<ImageSchema>。
-var template = definition;
 PlanValue<Host<ImageSchema>> root = sourceFrame.Plan.Input(input);
 PlanValue<Device<ImageSchema>> finalValue = template.Declare(sourceFrame.Plan, contexts, root);
 // Imageはsymbolic出力の射影。画素/実Host/独立export leaseはまだ存在しない。
@@ -381,10 +380,9 @@ using Lumyte.Graphics.RenderGraph;
 using Lumyte.Graphics.ImageEffects;
 
 // loop外。不変definitionとtemplateを保持する。
-var g = new PipelineBuilder<IGraphicsStageContext, Device<ImageSchema>>(pipelineBudget, inputDescription);
-var definition = g.Define(g.Input.Then(Effects.Stage(new GaussianBlurEffect(3, 3))));
-IPipelineDefinition<IGraphicsStageContext, Device<ImageSchema>, Device<ImageSchema>> template =
-    definition;
+var g = new PipelineTemplateBuilder<IGraphicsStageContext, Device<ImageSchema>>(pipelineBudget, inputDescription);
+using PipelineTemplate<IGraphicsStageContext, Device<ImageSchema>, Device<ImageSchema>> template =
+    g.Build(g.Input.Then(Effects.Stage(new GaussianBlurEffect(3, 3))));
 
 // frameごと。sourceUseLeaseはこの回専用の独立使用権。
 var frame = session.CreateBuilder(pipelineBudget, new("core.unit", 1, "unit", 1, 0));

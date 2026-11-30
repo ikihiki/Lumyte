@@ -21,14 +21,14 @@ passiveな再利用定義とbuilderのCompile結果は、異なる水準の成�
 | 水準 | 成果物と所属 | 再利用の意味 |
 | --- | --- | --- |
 | CPU builderのCompile | CompiledPipelinePlan。型付きDAG・factory・要求上限と実行方法 | Reusable。毎回の新入力で一般評価する |
-| builderのDefine | IPipelineDefinition。不変の算法・factory・schema・能力・上限 | 新しいGPU builderへDeclare/Invokeする |
+| TemplateBuilder.Build | PipelineTemplate。不変の算法・factory・schema・能力・上限 | 新しいGPU builderへDeclare/Invokeする |
 | GPU builderのCompileAsync | CompiledPipelinePlan。そのframeのinstance・version・producerと実行計画 | 別入力への再束縛や消費済frameの再実行はしない |
 
 Coreの共通結果CompiledPipelinePlanはDAGと実行方法の両方を所有する。CPU compilerとGraphics compilerはそれぞれinternal派生を返し、GPU builderのtyped/Unit Compileも同じ公開基底へ収束する。Declareは保存された定義metadataを同frameへ展開するauthoring操作であり、独立CPU実行結果を別の公開executorへ変換しない。一般CPU評価にframeやGPU依存を強制しない。templateを再利用しても、in-flightの可変資源や入力内容を一つのcompiled結果へ差し替えない。
 
 ~~~text
 直接Import / pass / effect ───────────────────────┐
-定義 → passive template → 同frameへのDeclare ────┤
+TemplateBuilder.Build → 事前解析済PipelineTemplate → 同frameへのDeclare ────┤
                                                 ↓
               frame.CompileAsync → CompiledPipelinePlan
                → plan.PrepareAsync（束縛・予約のみ）
@@ -108,7 +108,7 @@ Submit受理不明ではowner・予算を隔離し、既知submissionのDrainと
 
 | 境界 | 確定する内容 | まだ行わないこと |
 | --- | --- | --- |
-| Define / Build | 算法、factory、不変capture、typed edge、schemaと要求上限 | frame固有の内容version・binding・送信を固定しない |
+| TemplateBuilder.Build | 算法、factory、不変capture、typed edge、schemaと要求上限 | frame固有の内容version・binding・送信を固定しない |
 | frameへのDeclare／直接宣言 | instance、入力所属、producer依存、有限recipeと転送slot | GPU送信、実Host結果を待つ評価をしない |
 | Compile | 全入口のroot・culling・依存順・配置／binding計画 | 未完了GPU結果をCPU値として読まない |
 | epoch Prepare | 当該区間のnative資源・table・payload・PSO | 実送信を隠さず、未知recipeを追加しない |

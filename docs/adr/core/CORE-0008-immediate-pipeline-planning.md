@@ -54,8 +54,8 @@ foreach (int input in new[] { 10, 20, -10 })
 
 | 項目 | template形式 | 即時形式 |
 | --- | --- | --- |
-| 構築 | 不変definitionを一度構築 | 入力snapshotに応じて毎回新graph |
-| コンパイル | 一度Compileして保存 | 各構築を同じCompileへ渡す |
+| 構築 | 専用TemplateBuilder.Buildで一度事前解析 | 入力snapshotに応じて毎回新graph |
+| コンパイル | templateをInvoke後、合成graphをCompile | 各構築を同じCompileへ渡す |
 | 結果 | CompiledPipelinePlan | CompiledPipelinePlan |
 | 実入力 | 毎回PrepareAsyncへ渡す | 構造選択に使ったsnapshotを別引数で渡す |
 | 評価結果 | 新runのPipelineResult | 新runのPipelineResult |
@@ -73,7 +73,7 @@ Prepareではprocessorを呼ばず、ExecuteだけがEvaluateAsyncを呼び実�
 
 ### 契約と API 差分
 
-基準コミットには対応するCore APIがない。提案するPipelineBuilderとCompileとCompiledPipelinePlan.PrepareAsyncとExecuteAsyncを即時構築にも使い、新しい公開型・overloadは追加しない。templateと即時形式を区別するのは構築時期であり、結果interfaceの別名ではない。
+基準コミットには対応するCore APIがない。提案するPipelineBuilderとCompileとCompiledPipelinePlan.PrepareAsyncとExecuteAsyncを即時構築にも使い、新しい公開型・overloadは追加しない。専用templateは事前解析済の算法であり、即時builderも手動StageまたはInvoke(template)から同じCompileへ進む。実行結果interfaceの別名ではない。
 
 ## 検討した代替案
 

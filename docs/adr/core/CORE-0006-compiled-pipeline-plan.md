@@ -49,13 +49,24 @@ CPUの通常入口は具象PipelineBuilderのconstructorである。Input、Port
 - **世代**: 宣言identityと世代はcompiled stateへ継承し、旧値の予約・capture読取りを維持する。default/foreign/staleとfreeze後書込みを拒否し、metadataは読み取り専用となる。
 - **拡張**: protected virtual CompileCore/CompileCoreAsyncはCore検証済PipelineProgramを受ける。同期既定hookは内部CPU planを作り、非同期既定hookは同期hookへdispatchする。外部assemblyのbackendはoverrideして内部派生planを返す。friend/private呼出し、object IR、型名switch、新schedulerを必要としない。移管前のbackend capture回収はprotected DisposeUncompiledCore/RetireUncompiledCoreAsyncを通し、成功移管後には呼ばない。
 
+### template挿入と最終解析
+
+Invokeは基盤のIPipelineTemplateを受け、Core発行の不変解析snapshotを内部検証経路で取得する。任意の外部実装をfactoryの型名で信頼せず、検証済snapshotがない実装は拒否する。Core内部の共通解析表は具象template型を参照しない。外部backendは同じCore builderのInvokeを使い、公開visitorは検査・lowering用とする。公開ImportTemplateはtemplate閉鎖と競合しないatomic pinを取得し、発行programの自己参照がそのpinを所有する。取り込み後はprivateなpinned payloadだけからlowerし、public template.VisitやDispose済flagへ再依存しない。失敗したimportは追加分をrollbackする。発行前の未完了cleanupはtemplateの共有台帳に保持しpublic template.RetireAsyncで再試行できる。発行済programを取得した後の失敗はcaller builderがprogramを台帳へ保持しpublic program/builder.RetireAsyncで再試行する。borrowしたtemplateをconsumerが勝手にDisposeして自己参照を奪わない。
+
+- **再配置**: 事前計算slot mapからnode/producer/invocation identityを毎挿入freshに発行する。一builder内の同template二回挿入も別instanceとし、instance内forkのproducer共有は保持する。元Portをbuilder間で直接渡さない。
+- **再利用**: exact factoryと不変解析情報だけを共有する。templateのDescribe解析を挿入ごとに繰り返さず、processorのCreateは各compiled planの所有権が確定した時に行う。
+- **境界照合**: templateのInputDescriptionに対しschema identity/version・layout・payload型・maximumElements/bytesを挿入rootと照合する。異なる形式や広い上限は拒否し、暗黙に古いDescribe結果を使わない。明示的な再Buildは別specializationとなる。
+- **最終Compile**: templateを不透明なRun callbackへ潰さず全nodeと直接Stageを同じIRに集め、cross-instance edge、全体予算と最適化を検証する。実入力authority/provenance/admissionは各Prepareで再検査する。
+- **挿入transaction**: Invokeは元graphのnode/slot map/producer identity・metadata pin・node/bytes予約のcheckpointを取ってから追加する。途中失敗は追加分だけをtransactional rollbackし、既存の直接Stageや別templateを変更しない。未返却cleanup ownerとその予約だけはbuilderの到達可能台帳へ残し、public builder.RetireAsyncで再試行する。rollback自体が成立しなければFailedSealedへ移し、追記・Invoke・Compileを全て拒否する。TemplateBuilder.Invokeも同じ契約である。
+- **保持**: 成功Invokeがmetadataと不変artifact leaseの共有参照をpinする。template.Dispose後も既存consumerは有効で、新Invokeだけ拒否する。Compile成功でpinをplanへ一度移管し、builder.Dispose後もplanは有効。base constructorはprogramから独立pinを取得し、呼出し側のprogram自己参照は移管完了後Disposeする。planの最後のpin返却失敗はplan台帳に保持し、public plan.RetireAsyncで再試行する。失敗時はbuilderの到達可能台帳へ残しRetireAsyncで回収する。
+
 ### 結果に固定する情報
 
 コンパイラーはrootからoutputまでの閉じた有向非循環グラフを検証し、読み取り専用の結果へ固定する。
 
 - **型と所属**: 入力root、各出力slot、node identity、型付きproducer edge、分岐と合流、トポロジカル順序を保持する。edgeは発行元planと世代を含み、Indexだけで同一視しない。公開constructorのないedgeもdefault・foreignを検証する。
 - **作者の値**: visitorで受け取ったexact factoryと不変captureを保持する。1〜6入力の順番を保存し、DescribeとCreateに同じfactoryを使う。processorは再入可能で、呼出し状態を可変fieldへ保存しない。
-- **検証**: 不正な出力、未定義producer、循環、異なるbuilderのport、型・context能力不足、変更済み定義、非有限上限をCompileで拒否する。Compileはbuilderをsealし、その後の追加・二回Compileを拒否する。外部実装のdefinitionも信頼せず全edgeを検証して取り込む。
+- **検証**: 不正な出力、未定義producer、循環、異なるbuilderのport、型・context能力不足、変更済み定義、非有限上限をCompileで拒否する。Compileはbuilderをsealし、その後の追加・二回Compileを拒否する。低水準compilerの外部definitionも信頼せず全edgeを検証して取り込む。通常Invokeは専用template契約だけを受け、raw definitionを受けるoverloadは設けない。
 - **要件**: 各nodeのStageInputDescriptions、StageRequirements、schema identity/version、layoutとextentの一般的な記述、OutputMaxElements、checked保持量を固定する。拡張要件は不変で有限とし、型付きconsumerが解釈できない要件は受入れ時に拒否する。Coreはbackendクラス名による分類をしない。
 - **実入力との分離**: Compileは入力値を読み込まない。schemaなし入力にはMaxInputElementsを要求し、各呼出しのadmissionで実個数と全opaque子を最初のprocessor前に検査する。各出力もactual <= compiledを公開前に照合する。
 - **遅延値**: 評価値はprogramに格納しない。非同期I/OをawaitするCPU Stageも、producerがdata-readyになってから実行できる。Coreは特定サービスの完了を推測せず、必要能力を明示したfactoryとbindingを使う。新しいscheduler、暗黙のTask.Run、ThreadPool配送は導入しない。
@@ -149,11 +160,19 @@ return PublishResult(run, output, retainedOwner);
 +        public void Dispose();
 +    }
 +    // Core compilerが検証してsnapshot化。public constructorなし。外部backendも同じ公開compilerを使う。
-+    public sealed class PipelineProgram<TContext, A, O> where TContext : class
++    public sealed class PipelineProgram<TContext, A, O> : IDisposable where TContext : class
 +    {
 +        public static PipelineProgram<TContext, A, O> Compile(
 +            IPipelineDefinition<TContext, A, O> definition,
 +            PipelineValueDescription inputDescription, PipelineBudget budget);
++        // Core発行の解析snapshotだけを取り込み、挿入境界/予算を照合して再配置。Describeは再計算しない。
++        public static PipelineProgram<TContext, A, O> ImportTemplate(
++            IPipelineTemplate<TContext, A, O> template,
++            PipelineValueDescription inputDescription, PipelineBudget budget);
++        // importの自己参照を一回返す。base planの独立pinは失効させない。
++        // 最後の所有artifact返却失敗は同programへ保持しRetireAsyncで再試行。
++        public void Dispose();
++        public ValueTask RetireAsync();
 +        public PipelineEdge<A> InputEdge { get; }
 +        public PipelineEdge<O> OutputEdge { get; }
 +        public int NodeCount { get; }
@@ -193,11 +212,6 @@ return PublishResult(run, output, retainedOwner);
 +    }
 +    // plan発行。不正・foreign・stale identityをDescribeNodeで拒否。
 +    public readonly struct PipelineNodeIdentity;
-+    public sealed class CompiledStageDescription
-+    {
-+        public StageInputDescriptions Inputs { get; }
-+        public StageRequirements Requirements { get; }
-+    }
 +    public sealed class PipelineResult<T> : IDisposable
 +    {
 +        // 有効な結果scopeのCPU可読値だけ。opaqueはauthorityの宣言viewを使う。
@@ -222,10 +236,8 @@ return PublishResult(run, output, retainedOwner);
 +            Port<TContext, A> a, Port<TContext, B> b, Port<TContext, C> c, Port<TContext, D> d, Port<TContext, E> e);
 +        public Port<TContext, O> Stage<A, B, C, D, E, F, O>(IStage<TContext, A, B, C, D, E, F, O> stage,
 +            Port<TContext, A> a, Port<TContext, B> b, Port<TContext, C> c, Port<TContext, D> d, Port<TContext, E> e, Port<TContext, F> f);
-+        public Port<TContext, O> Invoke<A, O>(IPipelineDefinition<TContext, A, O> definition,
++        public Port<TContext, O> Invoke<A, O>(IPipelineTemplate<TContext, A, O> template,
 +            Port<TContext, A> input);
-+        // 不変factory/edgeのpassive snapshot。実行owner/leaseを含めない。builderはsealしない。
-+        public IPipelineDefinition<TContext, TInput, O> Define<O>(Port<TContext, O> output);
 +        public CompiledPipelinePlan<TContext, TInput, O> Compile<O>(Port<TContext, O> output);
 +        public ValueTask<CompiledPipelinePlan<TContext, TInput, O>> CompileAsync<O>(
 +            Port<TContext, O> output, CancellationToken cancellationToken = default);
