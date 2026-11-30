@@ -38,11 +38,12 @@ var output = pass.Write(storage, storage.Range, PlanWriteMode.Discard,
 pass.Copy(source, source.Range, output, output.Range);
 builder.Export(builder.BufferValue<IntSchema, int>(output,
     new(4, new Dictionary<string, object>())));
-CompiledGraphicsPlan result = await frame.CompileAsync(ct);
-PreparedGraphicsExecution prepared = await result.PrepareAsync(ct);
-GraphicsExecution execution = session.CreateExecution(prepared);
-await execution.ExecuteAsync(ct);
-await execution.RetireAsync();
+var result = await frame.CompileAsync(ct);
+using var prepared = await result.PrepareAsync(ct);
+using var executed = await result.ExecuteAsync(prepared, ct);
+
+executed.Dispose(); // 結果scopeのpinを先に返す。
+prepared.Dispose();
 await result.RetireAsync();
 await frame.RetireAsync();
 ~~~
@@ -55,11 +56,11 @@ await frame.RetireAsync();
 新しいframe → 同frameのGraphicsPlanBuilder
  → Import（identity・state・version・独立使用権）
  → 資源 / pass / effectの直接宣言 → Export等のroot
- → frame.CompileAsync → CompiledGraphicsPlan
- → 最初のepoch Prepare → 明示Execute → 実完了 → 退役
+ → frame.CompileAsync → CompiledPipelinePlan
+ → plan.PrepareAsync（束縛・予約） → plan.ExecuteAsync → 実完了 → 退役
 ~~~
 
-- **有限性**: frameごとに異なるpass数や構造を選べるが、freeze前に全構造と有限上限を検証・予約する。初期CPU評価に依存する有界展開はcompile中に完了し、freeze後に未知kernel/edgeを加えない。
+- **有限性**: frameごとに異なるpass数や構造を選べるが、freeze前に全構造と有限上限を検証・予約する。有限の展開recipeとslotはcompile中に固定し、初期CPU実値はExecuteで埋め、freeze後に未知kernel/edgeを加えない。
 - **結果**: Compileはroot/culling・依存順・barrier・配置/binding・保持条件を固定する。native handle・payload実値・GPU完了は別段階であり、既存のprepared/executionへそのまま渡す。
 
 ### 資源versionと使用権
@@ -75,15 +76,15 @@ await frame.RetireAsync();
 
 手動Compileも統合Executeも同じframeの一回権を使う。直接宣言だからといって、実行・所有の制約を短絡しない。
 
-- **排他**: 最初のawait前にatomic claimする。手動Compile後のframe.ExecuteAsync、同時呼出し、失敗・取消し後の再実行とcompiled/preparedによる再送信を拒否し、次回はsession.CreateFrameで新しいscopeを得る。
-- **区間**: Compileは全体構造を固定し、PrepareAsyncは一回だけ最初のepochを準備する。唯一のGraphicsExecutionがDownload後のCPU評価と次epoch Prepareを進め、actual <= compiled上限を検証する。全CPU値をGPU実行前に評価する義務はない。
-- **通常経路**: resultを手動取得する代わりにframe.ExecuteAsync一回でCompile/Prepare/全実行/正常内部退役を統合できる。同じframeで両方を呼ぶ指定ではない。
+- **排他**: 最初のawait前にatomic claimする。同frameの二回Compile、同runの同時Execute、失敗・取消し後の再実行とcompiled/preparedによる再送信を拒否し、次回はsession.CreateFrameで新しいscopeを得る。
+- **区間**: Compileは全体構造を固定し、PrepareAsyncは一回だけ束縛・予約と値非依存の既知準備を行う。初期CPU結果が必要なnative準備はExecute内で完了する。共通planのExecuteがDownload後のCPU評価と次epoch Prepareを進め、actual <= compiled上限を検証する。全CPU値をGPU実行前に評価する義務はない。
+- **通常経路**: frame.CompileAsyncで共通planを得てから、そのplan.PrepareAsyncとplan.ExecuteAsyncを順に呼ぶ。別の公開frame実行shortcutは設けない。
 
 ### 独立出力と失敗時の回収
 
 当frameのExportはrootの宣言であって、次frameの独立使用leaseではない。
 
-- **出力予約**: 手動経路ではExport→Compile→result.ReserveImageExport(output)→Prepareの順で予約する。preparedから予約済export ownerを取得し、全最終producer成功・GPU完了・command退役後にだけAcquireUseする。統合経路はExecute前のframe.ReserveImageExportを使う。
+- **出力予約**: 全経路でExport→frame.ReserveImageExport(output)→Compile→共通plan.PrepareAsync→plan.ExecuteAsyncの順に進める。成功後、全最終producer成功・GPU完了・必要command退役を満たしたreservation.AcquireUse()だけで独立使用権を取得する。preparedから公開export ownerを取得しない。
 - **受渡し**: 独立useに既知state/versionを伴わせて次frameへ渡す。export元を返してもuseのpinを維持し、全consumerの必要退役までallocation/view/registrationと保持予算を残す。
 - **失敗**: 待機取消しをGPU取消しにしない。受理済み・受理不明・進行中mapのownerをsessionに残し、Drainまたは信頼されたdevice世代退役証明による回収へ進む。証明のない有限時間freeを保証しない。
 - **cleanup**: command-firstで回収し、失敗を同台帳へ保持する。主例外を隠さず、再試行では成功済返却を繰り返さない。同期Disposeは暗黙waitや隔離中の強制解放をしない。

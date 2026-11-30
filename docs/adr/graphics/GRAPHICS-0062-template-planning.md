@@ -10,7 +10,7 @@
 
 ## 決定
 
-Completeとsession.Buildで不変の算法をGraphicsPipelineTemplateとして保存し、毎frameのDeclareから共通コンパイル結果を生成する。Buildが返す再利用定義と、frame.CompileAsyncが返すCompiledGraphicsPlanを区別し、GPU送信・native記録済み結果を定義の再利用に含めない。
+Completeとsession.Buildで不変の算法をCompiledPipelinePlanとして保存し、毎frameのDeclareから共通コンパイル結果を生成する。Buildが返す再利用定義と、frame.CompileAsyncが返すCompiledPipelinePlanを区別し、GPU送信・native記録済み結果を定義の再利用に含めない。
 
 ### 利用者の変更前・変更後
 
@@ -35,11 +35,12 @@ using var template = session.Build(definition, pipelineBudget, inputDescription)
 var frame = session.CreateFrame();
 var output = template.Declare(frame.Plan, contexts, frame.Plan.Input(input));
 frame.Plan.Export(output);
-CompiledGraphicsPlan result = await frame.CompileAsync(ct);
-PreparedGraphicsExecution prepared = await result.PrepareAsync(ct);
-GraphicsExecution execution = session.CreateExecution(prepared);
-await execution.ExecuteAsync(ct);
-await execution.RetireAsync();
+var result = await frame.CompileAsync(ct);
+using var prepared = await result.PrepareAsync(ct);
+using var executed = await result.ExecuteAsync(prepared, ct);
+
+executed.Dispose(); // 結果scopeのpinを先に返す。
+prepared.Dispose();
 await result.RetireAsync();
 await frame.RetireAsync();
 // templateは全frameの利用終了後に返す。失敗時もdrainまで保持する。
@@ -56,11 +57,11 @@ readonly record struct CpuValue(int Number) : ICpuPipelineValue, IImmutablePipel
 Stage / Then / Graph.Invoke / typed visitor
  → Complete（factory・不変capture・typed edge・schema）
  → session.Build（能力・planning契約・有限予算を検証）
- → GraphicsPipelineTemplate（frameをまたぐ算法）
+ → CompiledPipelinePlan（frameをまたぐ算法）
  → 新frameとcontext binding・入力version / lease
  → Declare（同frame IRのinstance・producer・有限recipe）
- → frame.CompileAsync → CompiledGraphicsPlan（そのframeの結果）
- → epoch Prepare → 明示実行 → 実完了 → 退役
+ → frame.CompileAsync → CompiledPipelinePlan（そのframeの結果）
+ → plan.PrepareAsync（予約） → plan.ExecuteAsync（CPU評価・内部epoch準備/送信/実完了） → scope返却 → 退役
 ~~~
 
 ### 定義・展開・評価の境界
@@ -69,9 +70,8 @@ Stage / Then / Graph.Invoke / typed visitor
 
 - **定義の保存**: Completeはfactoryと不変パラメーター、型付きedge、schema/extent、producer依存を固定する。
 - **templateの挿入**: Invokeは同じgraphへnodeを複製しproducerを付け直す。別pipelineを一nodeとして実行し、結果leaseだけを渡す方式ではない。
-- **hostの仕事**: PipelineBuildHostがfactoryを検証・生成し、GraphicsContextFactoryが同frameへ束縛した型付きサービスを呼出しごとに貸す。一般Core programを一度Buildし、Graphics適合検査を追加する。frameへのDeclareはProgramをDeclareCompiledへ渡す。
-- **宣言と実行**: GraphicsPipelineTemplate.Declareは全typed DAG、deferred CPU評価node、GPUの有限recipeと転送依存を同じframeへ登録し、実値でないPlanValueを返す。GPU完了をawaitせず、Hostの実内容を要求しない。frame.ExecuteAsyncが初期CPU評価、全体compile、区間のnative準備、記録・送信・実完了待機と後段CPU評価を進める。CoreのCompiledPipelinePlan.PrepareAsyncは一般のdata-ready評価であり、非同期I/Oも許す。Graphicsの混合計画はDeclareCompiledで全recipeを先に登録し、独立Core評価だけでframe計画を代用しない。compiled.PrepareAsyncはnative準備、IStageProcessor.PrepareAsyncは入力がdata-readyになった時の評価であり、全構造の登録操作ではない。
-
+- **hostの仕事**: PipelineBuildHostがfactoryを検証・生成し、GraphicsContextFactoryが同frameへ束縛した型付きサービスを呼出しごとに貸す。Graphics compilerが適合検査と内部GPU派生の生成を行う。frameへのDeclareはplanの読み取り専用定義metadataを同frameへ展開する。CPU実行planを返すProgramという公開peerは持たない。
+- **宣言と実行**: Declareは全typed DAG、deferred CPU node、GPUの有限recipeと転送依存を同frameへ登録し、symbolic PlanValueを返す。共通plan.PrepareAsyncは入力・context・authority・有限予約を束縛し、CPU実評価もSubmitもしない。plan.ExecuteAsyncが初期CPU評価、値依存のnative準備、記録・実送信・実完了待機、Download後CPU評価と後続epochを一つのclaimで進める。IStageProcessor.EvaluateAsyncはこのExecute内だけで呼ぶ。
 - **構成の保持**: Stage/Then、Graph.Invoke、多入力visitorは作者のfactoryとtyped edgeを保ち、既知Stage型のswitchやopaque Runへ変換しない。Buildは能力、schema、Describeの上限とchecked予約を検証し、GPU/転送factoryが事前計画できなければ失敗する。
 - **GPUの宣言可能性**: IGraphicsStagePlanningFactoryはsymbolic入力と不変captureから全有限recipeを宣言する。Describeの件数だけでは任意imperative PrepareAsyncを計画可能としない。実Host結果を要求せず、GPU awaitやCPUによるDevice bytes読出しを許さない。
 - **deferred CPU**: CPU専用factoryはdeferred processor wrapperで同じDAGへ登録できる。実評価は入力がdata-readyになった時点で行い、Download後のCPU結果は予約済slotと事前ExtentExprの範囲だけを埋める。actual <= compiledを再検査し、freeze後の未知pass/kernel/edgeを拒否する。
@@ -95,7 +95,7 @@ Stage / Then / Graph.Invoke / typed visitor
 
 ### 契約と API 差分
 
-公開型・メンバーの追加・削除・改名はない。共通Graphics境界の正規宣言を重複せず、この判断は成果物と動作の契約を定める。
+基準実装にはない公開実行契約を追加する。従来の未統合案とは、共通abstract基底への継承とPrepare/Executeの意味を変更する。共通Graphics境界の正規宣言を重複せず、この判断は成果物と動作の契約を定める。
 
 ## 検討した代替案
 
@@ -105,7 +105,7 @@ Stage / Then / Graph.Invoke / typed visitor
 
 ## 結果と影響
 
-作者は算法を一度Buildし、利用者は毎frameの新しい所属・入力でDeclareできる。Build結果はGraphicsPipelineTemplate、両形式のframeコンパイル結果はCompiledGraphicsPlanとなり、再利用と一回実行を混同せず組み合わせられる。
+作者は算法を一度Buildし、利用者は毎frameの新しい所属・入力でDeclareできる。Build結果は共通CompiledPipelinePlan、両形式のframeコンパイル結果はCompiledPipelinePlanとなり、再利用と一回実行を混同せず組み合わせられる。
 
 - **受入条件**: 同templateを別frameで再利用してinstance/version/leaseを混ぜず、直接宣言とのproducer依存を一つの計画で解く。Declareは全構造を登録し、GPU await・実Host読出し・Record/Submitをしない。
 - **混合経路**: 初期CPUとDownload後CPUをdeferし、全manifestを先に固定する。非plannable stageのBuild拒否、能力・上限・所属の検証、actual超過とfreeze後構造追加の拒否を確認する。

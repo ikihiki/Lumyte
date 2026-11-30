@@ -62,7 +62,7 @@ CPUがGPU結果を読む箇所を明示Download境界にし、実GPU完了後に
 
 - **宣言と解析**
   1. 確保前に予約し、意味論DAGとtemplate invocationを不変captureする。
-  2. 初期CPU producerを実行し、要求ROIを解析・合流してinstanceを確定する。
+  2. 初期CPU producerの有限recipeと要求ROI上限を解析・合流してinstanceを確定する。実評価はExecute内とする。
   3. 各instanceを一回Lowerし、出力・外部write・present・KeepAlive・明示CacheCommitをrootとしてcullする。
 - **依存と配置**
   1. 型付き依存、RAW/WAR/WAW、painter順を整列し、readbackで区間を切る。
@@ -80,39 +80,44 @@ CPUがGPU結果を読む箇所を明示Download境界にし、実GPU完了後に
 
 ### frameごとの一回限りの実行
 
-毎回取得したframeに宣言を集め、offscreenの単独実行はframe.ExecuteAsync一回でCompile・Prepare・実行と正常時の退役を完了する。表示との共同送信はGraphicsSubmissionBatchへrecord-only ticketを渡す単一区間経路を使う。
+毎回取得したframeに宣言を集め、offscreenの単独実行はframe.CompileAsyncの後、共通plan.PrepareAsyncとplan.ExecuteAsyncで実処理・必要完了まで進める。結果scope返却後にplan.RetireAsyncで回収する。表示との共同送信はGraphicsSubmissionBatchへrecord-only ticketを渡す単一区間経路を使う。
 
-- **統合する処理**: 全体compile→必要な区間のprepare→Record/Finish/Submit→実GPU完了確認→内部command/prepared/compiledとframeの退役を順に進める。資源と登録の準備をRecordへ戻さない。
+- **統合する処理**: 全体compile→必要な区間のprepare→Record/Finish/Submit→実GPU完了確認→必要command退役を順に進める。資源と登録の準備をRecordへ戻さない。
 - **高々一回**: 有効なframeへの最初の呼出しで、最初のawaitより前に実行権を原子的に消費する。成功後・失敗後・取消し後も同じframeを再実行しない。同時呼出しの敗者と二度目はInvalidOperationExceptionで拒否し、同じ仕事の別Taskを作らない。既に取消されたtokenでの呼出しもframeを消費する。
-- **宣言の終了**: 実行開始時に登録済み意味論DAGをsealする。Declareの登録が未完了・失敗なら実行を拒否するが、登録済みdeferred CPU評価が未実行であることは拒否理由にしない。初期CPU値に依存する有界展開・解析・Lowerをcompile中に完了してGPU構造をfreezeし、以後のpass/resource/argument構造追加を拒否する。後段CPU評価は既知slotの値だけを埋める。
+- **宣言の終了**: 実行開始時に登録済み意味論DAGをsealする。Declareの登録が未完了・失敗なら実行を拒否するが、登録済みdeferred CPU評価が未実行であることは拒否理由にしない。初期CPU値に依存する有界slotを含む有限recipe・解析・Lowerをcompile中に閉じてGPU構造をfreezeし、以後のpass/resource/argument構造追加を拒否する。後段CPU評価は既知slotの値だけを埋める。
 - **毎回の取得**: 次の描画にはsession.CreateFrameで新しいscopeを得る。完了したframeをResetして再使用する方式にはしない。sessionと不変templateは再利用する。
-- **低水準との排他**: CompileAsync等を使う明示的な低水準経路は保持できるが、同じframeの実行権を共有する。手動Compile後に統合ExecuteAsyncを呼んだり、統合実行中に手動Compileへ入り直したりできない。compiled/preparedの再利用で再送信する迂回も認めない。
-- **正常完了**: Taskの成功は単なる送信受理ではなく、実GPU完了と統合経路の内部owner/frame退役までを含む。使用中のleaseが残る場合は保持規則を優先し、安全に退役できる前に次frameの枠を解放しない。
+- **低水準との排他**: CompileAsync等を使う明示的な低水準経路は保持できるが、同じframeの実行権を共有する。一度Compileした同frameへ二回Compileしたり、Execute中にCompileへ入り直したりできない。compiled/preparedの再利用で再送信する迂回も認めない。
+- **正常完了**: Taskの成功は単なる送信受理ではなく、実GPU完了と必要command退役までを含む。使用中のleaseが残る場合は保持規則を優先し、安全に退役できる前に次frameの枠を解放しない。
 - **失敗と取消し**: 再実行ではなくDrain・Retire・信頼されたdevice世代退役の回収へ進む。受理不明・送信済未完了・進行中mapのownerをsessionに残す。cleanup失敗で主例外を隠さず、同台帳から回収を再試行する。回収の再試行はframeの実行回数に含めず、compile/submitをやり直さない。
-- **戻り値と出力**: 統合メソッドはValueTaskで完了を返す。Plan.Exportの宣言だけを独立した使用leaseの取得と扱わない。独立画像が必要なら実行前のReserveImageExportで保持を予約し、成功後のAcquireUseを使う。手動送信接続には高度な低水準経路を選び、同frameで両実行経路を混在させない。
+- **戻り値と出力**: 共通ExecuteAsyncは`ValueTask<PipelineResult<PipelineUnit>>`で完了と結果scopeを返す。Plan.Exportの宣言だけを独立した使用leaseの取得と扱わない。独立画像が必要ならExport後・Compile前のframe.ReserveImageExportで保持を予約し、成功後のAcquireUseを使う。手動送信接続には高度な低水準経路を選び、同frameで両実行経路を混在させない。
 
 sourceFrameは取得済みで、同frameの有限入力・独立使用権・全仕事と最終PlanImageのoutputを共通builderへ宣言済みとする。全ownerを取得直後に回収台帳へ登録し、待機中も固定ownerをpumpする。失敗時は開始済み仕事のdrain・実GPU完了・必要退役まで保持する。
 
-利用者は、次frameに残す出力を実行前にframe.ReserveImageExportで予約し、明示実行の成功後に独立useを取得する。予約が出力rootをliveにし、最終epochの出力も未materializeのまま最大保持bytesを予約する。
+利用者は、次frameに残す出力をExport後・Compile前にframe.ReserveImageExportで予約し、明示実行の成功後に独立useを取得する。予約が出力rootをliveにし、最終epochの出力も未materializeのまま最大保持bytesを予約する。
 
 ~~~csharp
 GraphicsImageExportReservation reservation = sourceFrame.ReserveImageExport(output);
-await sourceFrame.ExecuteAsync(ct); // 全epochと内部command/frame退役。一回claim。
+var executable = await sourceFrame.CompileAsync(ct);
+using var preparedRun = await executable.PrepareAsync(ct);
+using var completed = await executable.ExecuteAsync(preparedRun, ct); // 全epochの実完了と必要command退役。一回claim。
 GraphicsImageExportUseLease use = reservation.AcquireUse();
 var displayBatch = session.CreateSubmissionBatch(maximumSegments: 1);
 InteropImageLease image = displayBatch.AcquireImage(use); // 成功時だけuse権を移管。
 await reservation.RetireAsync(); // useの独立pinは維持。最後のuse返却でallocation回収。
+completed.Dispose();
+preparedRun.Dispose();
+// displayBatchから独立useが返るまでplan/frame退役は保留する。
 ~~~
 
 予約ownerはframe退役後も独立してallocation/view/registrationとretained予算を保持する。利用者は予約をRetireAsync（または安全に退役可能な固定owner上でDispose）し、未移管useも返す。batch移管済useはbatchが返す。予約破棄をGPU完了証明にせず、未完了・失敗・取消し・受理不明ではValue/AcquireUseを拒否する。sessionは未回収ownerと予算をdrainまたはtrusted proofによる回収まで保持し、強制freeしない。予約返却失敗も同台帳で成功済cleanupをskipして再試行する。所属は同frame・世代・producerで照合し、失効scopeと二重公開を拒否する。全開始taskをdrainし、失敗ownerと予算を再試行可能な台帳へ保持する。
 
-高度な手動経路を選ぶ利用者は、compile済み出力を次の順で予約する。通常経路と同じ予約owner・成功公開条件を使い、frameの一回claimも共有する。
+明示Compile経路もframe.ReserveImageExport(output)をCompileより前に呼ぶ。予約は論理出力・最終producer/epoch・最大extentと保持予算を固定し、未知・dead/foreign outputを拒否する。共通plan.PrepareAsyncはCoreのPreparedPipelineRunを一回発行するだけで、予約からView/Description/state/versionはまだ読めない。plan.ExecuteAsyncが全epochの実完了と必要command退役を確認した後に、reservation.Value/AcquireUseを許す。
 
-- **予約の時点**: source frameで出力をExport rootにして全体Compileした後、Prepare前にCompiledGraphicsPlan.ReserveImageExportを呼ぶ。予約は論理出力・最終producer/epoch・最大extentと保持予算を固定する。後段epochのallocationがまだない時点でも予約でき、未知の出力やdead/foreign outputは拒否する。
-- **準備の時点**: CompiledGraphicsPlan.PrepareAsyncは一回だけ呼び、実行全体を代表するPreparedGraphicsExecutionと最初の実行区間の準備を返す。戻り値からAcquireImageExportで予約済の独立export ownerを取得する。最終epochの資源がまだmaterializeされていなくてもownerと予算予約を取得し、viewやValueは未公開とする。
-- **実行の時点**: session.CreateExecutionはpreparedを一回だけclaimする。GraphicsExecution.ExecuteAsyncが一回の実行claimで必要epochを進め、各GPU完了→Download/CPU→Upload→次epochの準備を内部で行う。PrepareAsyncやCreateExecutionをepochごとに再呼出ししない。Prepare/AcquireImageExportはSubmitを行わず、明示Executeだけが必要な各epochを送信する。
-- **公開と保持**: GraphicsImageExportLease.Valueは最終内容の全producer成功・GPU完了・必要command退役後だけ読める。View、Description、正規化identity/range、確定したOutgoingStateとContentVersionを一緒に返す。部分成功・取消し・受理不明では公開しない。AcquireUseはこの公開済内容に対する独立した使用leaseを発行し、export元ownerをpinする。元export leaseを返しても独立useの保持は失われない。
-- **受渡しと回収**: 表示batchはAcquireImage(use)で独立useとそのValueの既知metadataを一回移管する。受渡し前の失敗ではアプリがuseを保持し、成功後はbatchだけが返す。表示のcommand退役までsource allocation/view/registrationをpinし、最後のexport/use解放後にsourceのprepared・compiled・frameを同じcommand-first台帳で回収する。複数の読者はそれぞれ独立useを取得し、writeとの競合は同じidentity/version台帳で検査する。
+独立useはallocation/view/registrationとretained予算をpinする。元予約を返してもuseの保持は失われず、AcquireImage(use)成功時だけ既知identity/range/state/versionと使用権がbatchへ一回移る。失敗時はcallerが保持し、全consumer退役と最後のuse返却後にだけsource資源を返す。待機取消し・受理不明では公開せず、sessionの回収台帳へownerと予算を保持する。
+
+### 結果scopeとplan退役の順序
+
+Execute成功は実GPU完了と必要command退役までであり、返したPipelineResultやprepared runが生存する間にcompiled plan/frameを退役済みとはしない。正常時はCompile→Prepare→Execute→結果消費→result.Dispose→run.Dispose→plan.RetireAsync→frame.RetireAsyncの順とする。export/useの独立pinが残る場合はその資源と保持予算を引き続き台帳へ残し、全consumer返却後に最終回収を再試行する。失敗・取消し時は同じ台帳でdrain・cleanupを再試行し、Dispose順を強制freeへ転用しない。
 
 ### 完了・cache公開・退役
 
@@ -139,6 +144,6 @@ await reservation.RetireAsync(); // useの独立pinは維持。最後のuse返�
 GraphicsDeviceSessionの同じ台帳へ宣言とownerを集め、frameの実行権を最初のawait前に一回だけ消費する。全体構造を先に固定し、実GPU完了を挟む区間ごとに準備・実行し、独立画像は実行前の予約と成功後の使用leaseで保持する。
 
 - **混合計画の受入条件**: Host root→Declare→symbolic final→Export→Executeの順で、Declare中にGPU awaitも実Host読出しも起きないことを確認する。初期CPUとDownload後CPUの双方をdeferし、実GPU完了→Download Host公開→CPU Adjust→Upload→次Prepareを一回のframe claimで進める。非plannable Graphics stageのBuild失敗、Graphics適合検査で非plannable factoryをprocessor開始前に拒否、freeze後の未知pass/kernel拒否とchecked予約を検証する。
-- **失敗の受入条件**: 部分prepare/record失敗、後続区間失敗、待機取消し、送信受理不明、device世代退役、export/cache eviction、cleanup再試行を検証する。frame.ExecuteAsyncの二度目・同時呼出し・手動Compileとの競合、失敗/取消し後の再実行拒否と正常完了後の新frame取得も検証する。
+- **失敗の受入条件**: 部分prepare/record失敗、後続区間失敗、待機取消し、送信受理不明、device世代退役、export/cache eviction、cleanup再試行を検証する。共通plan.ExecuteAsyncの二度目・同時呼出し・手動Compileとの競合、失敗/取消し後の再実行拒否と正常完了後の新frame取得も検証する。
 - **短い通常exportの受入条件**: 最終epochのsymbolic outputをframe.ReserveImageExportで実行前にroot化・保持予約し、一回のExecute成功後だけAcquireUseできる。予約返却後も独立useが保持され、AcquireImage(use)成功時のみ既知metadataと使用権がbatchへ移る。失敗・取消し・受理不明時は未回収ownerと予算をsessionに残す。
-- **独立exportの受入条件**: 後段epochの最終出力をPrepare前に予約し、初期preparedから独立ownerを取得できる。初期Prepareと実行claimは各一回、後段準備はその実行内で進み、GPU完了/command退役前のValueを拒否する。AcquireUse後に元exportを返しても内容を保持し、表示batchへの一回移管・incoming access/state/version一致・consumer退役後の返却とsource回収を確認する。通常ImportImageでも状態情報欠落・未知状態を拒否する。
+- **独立exportの受入条件**: 後段epochの最終出力をExport後・Compile前にframe.ReserveImageExportで予約し、共通Execute成功後だけreservation.AcquireUse()で独立ownerを取得できる。初期Prepareと実行claimは各一回、後段準備はその実行内で進み、GPU完了/command退役前のValueを拒否する。AcquireUse後に元exportを返しても内容を保持し、表示batchへの一回移管・incoming access/state/version一致・consumer退役後の返却とsource回収を確認する。通常ImportImageでも状態情報欠落・未知状態を拒否する。

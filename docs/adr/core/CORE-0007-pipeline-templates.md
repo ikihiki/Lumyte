@@ -30,8 +30,10 @@ var definition = g.Complete(g.Input.Then(new Add(1)));
 using var host = new PipelineBuildHost(new PipelineBudget(8, 4096, 2, 1));
 using CompiledPipelinePlan<IPipelineContext, int, int> template = host.Build(definition);
 var contexts = new EmptyContexts();
-using var first = await template.PrepareAsync(contexts, 10, ct);
-using var second = await template.PrepareAsync(contexts, 20, ct);
+using var firstRun = await template.PrepareAsync(contexts, 10, ct);
+using var first = await template.ExecuteAsync(firstRun, ct);
+using var secondRun = await template.PrepareAsync(contexts, 20, ct);
+using var second = await template.ExecuteAsync(secondRun, ct);
 Console.WriteLine((first.Value, second.Value)); // (11, 21)
 
 sealed class Add(int amount) : IStage<IPipelineContext, int, int>,
@@ -44,7 +46,7 @@ sealed class Add(int amount) : IStage<IPipelineContext, int, int>,
         => new Processor(amount);
     sealed class Processor(int amount) : IStageProcessor<IPipelineContext, int, int>
     {
-        public ValueTask<ValueLease<int>> PrepareAsync(StagePreparationContext lifecycle,
+        public ValueTask<ValueLease<int>> EvaluateAsync(StagePreparationContext lifecycle,
             IPipelineContext services, ValueLease<int> input, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
@@ -75,7 +77,7 @@ ctは呼出し側のCancellationTokenとする。例は正常解放順を示す�
 型付きStageと不変capture → Graph/Then/Complete
  → Build（閉じたDAG・要件・processorを一度固定）
  → CompiledPipelinePlan（再利用するtemplate）
- → PrepareAsync(contexts, 新しい入力) → 新run → PipelineResult
+ → PrepareAsync(contexts, 新しい入力) → PreparedPipelineRun（評価なし） → plan.ExecuteAsync(run) → PipelineResult
  → 結果返却 → plan返却 → host返却
 ~~~
 
@@ -84,9 +86,11 @@ ctは呼出し側のCancellationTokenとする。例は正常解放順を示す�
 - **挿入**: 算法を別graphへ展開する場合は元definitionをGraph.Invokeへ渡す。同graphへproducerを付け直し、別runの結果leaseを接続しない。compiled planを未検証のdefinitionへ逆変換しない。
 - **共有と寿命**: 複数runで共有するprocessorは再入可能とし、呼出し状態をfieldへ残さない。入力admissionと出力の上限・provenance検証は毎回行う。全結果と開始済み処理の回収までplanを保持する。
 
+Prepareではprocessorを呼ばず、ExecuteだけがEvaluateAsyncを呼び実際の加算を行う。副作用を伴うStageも同じ順序とし、Prepare時点では結果を公開しない。
+
 ### 契約と API 差分
 
-基準コミットには対応するCore APIがない。変更後はPipelineGraph.Complete、PipelineBuildHost.BuildとCompiledPipelinePlan.PrepareAsyncの組合せを使う。template専用の公開型・別compiler・入力を隠すInvoke overloadは追加しない。例のAddとEmptyContextsはアプリの実装であり、Core公開APIの追加ではない。
+基準コミットには対応するCore APIがない。変更後はPipelineGraph.Complete、PipelineBuildHost.BuildとCompiledPipelinePlan.PrepareAsyncとExecuteAsyncの組合せを使う。template専用の公開型・別compiler・入力を隠すInvoke overloadは追加しない。例のAddとEmptyContextsはアプリの実装であり、Core公開APIの追加ではない。
 
 ## 検討した代替案
 
