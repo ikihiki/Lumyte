@@ -1,7 +1,7 @@
 # Lumyte.Pipelines — typed graph and backend contracts
 
 Implements the Graphics-independent typed DAG boundary in
-[ADR-GRAPHICS-0046](../../../docs/adr/graphics/GRAPHICS-0046-unified-graphics-execution.md).
+[ADR-GRAPHICS-0058](../../../docs/adr/graphics/GRAPHICS-0058-typed-pipeline-contracts.md).
 `PipelineGraph<TInput>.Stage` supports one through six typed inputs; `Port<T>.Then`
 is the unary spelling. Each addition is a new producer; reusing a port shares
 its producer. Append-only edges make cycles unrepresentable through public API.
