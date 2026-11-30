@@ -1,4 +1,4 @@
-# ADR-GRAPHICS-0062: 再利用するテンプレートから共通コンパイル結果を生成する
+# ADR-GRAPHICS-0062: Graphicsテンプレートからframe固有のコンパイル結果を生成する
 
 - 状態: 採用
 - 日付: 2026-11-30
@@ -21,7 +21,7 @@ Completeとsession.Buildで不変の算法をGraphicsPipelineTemplateとして�
 var output = Adjust(Normalize(input));
 ~~~
 
-cpu.Normalize/AdjustはIPipelineContextを要求する作者の純粋CPU Stageであり、CpuValueは所属やownerを持たないICpuPipelineValueである。contextsはCPUサービスだけを貸す作者factoryで、有限pipelineBudgetとsessionは初期化済みとする。
+cpu.Normalize/AdjustはIPipelineContextを要求する作者の純粋CPU Stageであり、CpuValueは所属やownerを持たないICpuPipelineValueであり、schemaなしmetadataとしてIImmutablePipelineInputも実装する。contextsはCPUサービスだけを貸す作者factoryで、pipelineBudgetはnew PipelineBudget(8, 4096, 2, maxInputElements: 1)、sessionとinput = new CpuValue(10)は初期化済みとする。Normalize/Adjustのfactoryも同じ出力記述とOutputMaxElements = 1をDescribeで返す。記述のidentityはアプリが宣言する形式識別であり、ネイティブ転送ABIやschemaが自動生成される意味ではない。
 
 ~~~csharp
 using Lumyte.Pipelines;
@@ -29,7 +29,9 @@ using Lumyte.Graphics.Planning;
 
 var g = new PipelineGraph<IPipelineContext, CpuValue>();
 var definition = g.Complete(g.Input.Then(cpu.Normalize).Then(cpu.Adjust));
-using var template = session.Build(definition, pipelineBudget);
+var inputDescription = new PipelineValueDescription(
+    "app.cpu-value", 1, "app.cpu-value/int32-v1", 1, sizeof(int));
+using var template = session.Build(definition, pipelineBudget, inputDescription);
 var frame = session.CreateFrame();
 var output = template.Declare(frame.Plan, contexts, frame.Plan.Input(input));
 frame.Plan.Export(output);
@@ -41,6 +43,9 @@ await execution.RetireAsync();
 await result.RetireAsync();
 await frame.RetireAsync();
 // templateは全frameの利用終了後に返す。失敗時もdrainまで保持する。
+
+readonly record struct CpuValue(int Number) : ICpuPipelineValue, IImmutablePipelineInput
+{ public long ElementCount => 1; }
 ~~~
 
 全ownerを取得直後に回収台帳へ登録する。正常時の退役だけを示し、失敗・取消しでは開始済み仕事のdrain・実GPU完了・必要command退役まで入力使用権とownerを保持する。固定ownerのphase pumpは待機中も継続する。
@@ -64,13 +69,13 @@ Stage / Then / Graph.Invoke / typed visitor
 
 - **定義の保存**: Completeはfactoryと不変パラメーター、型付きedge、schema/extent、producer依存を固定する。
 - **templateの挿入**: Invokeは同じgraphへnodeを複製しproducerを付け直す。別pipelineを一nodeとして実行し、結果leaseだけを渡す方式ではない。
-- **hostの仕事**: PipelineBuildHostがfactoryを検証・生成し、GraphicsContextFactoryが同frameへ束縛した型付きサービスを呼出しごとに貸す。別のDefine/Compileを実行しない。
-- **宣言と実行**: GraphicsPipelineTemplate.Declareは全typed DAG、deferred CPU評価node、GPUの有限recipeと転送依存を同じframeへ登録し、実値でないPlanValueを返す。GPU完了をawaitせず、Hostの実内容を要求しない。frame.ExecuteAsyncが初期CPU評価、全体compile、区間のnative準備、記録・送信・実完了待機と後段CPU評価を進める。CoreのIPipeline.PrepareAsyncはCPUだけのeager評価、またはGPU完了依存のないeager宣言に限定し、混合経路をprocessor開始前のBuild/admissionで拒否する。compiled.PrepareAsyncはnative準備、IStageProcessor.PrepareAsyncは入力がdata-readyになった時の評価であり、全構造の登録操作ではない。
+- **hostの仕事**: PipelineBuildHostがfactoryを検証・生成し、GraphicsContextFactoryが同frameへ束縛した型付きサービスを呼出しごとに貸す。一般Core programを一度Buildし、Graphics適合検査を追加する。frameへのDeclareはProgramをDeclareCompiledへ渡す。
+- **宣言と実行**: GraphicsPipelineTemplate.Declareは全typed DAG、deferred CPU評価node、GPUの有限recipeと転送依存を同じframeへ登録し、実値でないPlanValueを返す。GPU完了をawaitせず、Hostの実内容を要求しない。frame.ExecuteAsyncが初期CPU評価、全体compile、区間のnative準備、記録・送信・実完了待機と後段CPU評価を進める。CoreのCompiledPipelinePlan.PrepareAsyncは一般のdata-ready評価であり、非同期I/Oも許す。Graphicsの混合計画はDeclareCompiledで全recipeを先に登録し、独立Core評価だけでframe計画を代用しない。compiled.PrepareAsyncはnative準備、IStageProcessor.PrepareAsyncは入力がdata-readyになった時の評価であり、全構造の登録操作ではない。
 
 - **構成の保持**: Stage/Then、Graph.Invoke、多入力visitorは作者のfactoryとtyped edgeを保ち、既知Stage型のswitchやopaque Runへ変換しない。Buildは能力、schema、Describeの上限とchecked予約を検証し、GPU/転送factoryが事前計画できなければ失敗する。
 - **GPUの宣言可能性**: IGraphicsStagePlanningFactoryはsymbolic入力と不変captureから全有限recipeを宣言する。Describeの件数だけでは任意imperative PrepareAsyncを計画可能としない。実Host結果を要求せず、GPU awaitやCPUによるDevice bytes読出しを許さない。
 - **deferred CPU**: CPU専用factoryはdeferred processor wrapperで同じDAGへ登録できる。実評価は入力がdata-readyになった時点で行い、Download後のCPU結果は予約済slotと事前ExtentExprの範囲だけを埋める。actual <= compiledを再検査し、freeze後の未知pass/kernel/edgeを拒否する。
-- **Coreとの区別**: CPU専用IPipelineの一般的なeager評価は有効なままである。Graphics混合経路だけをeager Core Prepareで代用せず、非対応経路はprocessor開始前に拒否する。
+- **Coreとの区別**: Core compiled programの一般評価は有効なままである。Graphics混合経路だけをeager Core Prepareで代用せず、非対応経路はprocessor開始前に拒否する。
 
 ### 毎frameの所属と混在
 
