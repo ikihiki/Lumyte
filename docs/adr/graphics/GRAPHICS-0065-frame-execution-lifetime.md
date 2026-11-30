@@ -138,7 +138,7 @@ await reservation.RetireAsync(); // useの独立pinは維持。最後のuse返�
 
 GraphicsDeviceSessionの同じ台帳へ宣言とownerを集め、frameの実行権を最初のawait前に一回だけ消費する。全体構造を先に固定し、実GPU完了を挟む区間ごとに準備・実行し、独立画像は実行前の予約と成功後の使用leaseで保持する。
 
-- **混合計画の受入条件**: Host root→Declare→symbolic final→Export→Executeの順で、Declare中にGPU awaitも実Host読出しも起きないことを確認する。初期CPUとDownload後CPUの双方をdeferし、実GPU完了→Download Host公開→CPU Adjust→Upload→次Prepareを一回のframe claimで進める。非plannable Graphics stageのBuild失敗、eager Core経路のprocessor開始前拒否、freeze後の未知pass/kernel拒否とchecked予約を検証する。
+- **混合計画の受入条件**: Host root→Declare→symbolic final→Export→Executeの順で、Declare中にGPU awaitも実Host読出しも起きないことを確認する。初期CPUとDownload後CPUの双方をdeferし、実GPU完了→Download Host公開→CPU Adjust→Upload→次Prepareを一回のframe claimで進める。非plannable Graphics stageのBuild失敗、Graphics適合検査で非plannable factoryをprocessor開始前に拒否、freeze後の未知pass/kernel拒否とchecked予約を検証する。
 - **失敗の受入条件**: 部分prepare/record失敗、後続区間失敗、待機取消し、送信受理不明、device世代退役、export/cache eviction、cleanup再試行を検証する。frame.ExecuteAsyncの二度目・同時呼出し・手動Compileとの競合、失敗/取消し後の再実行拒否と正常完了後の新frame取得も検証する。
 - **短い通常exportの受入条件**: 最終epochのsymbolic outputをframe.ReserveImageExportで実行前にroot化・保持予約し、一回のExecute成功後だけAcquireUseできる。予約返却後も独立useが保持され、AcquireImage(use)成功時のみ既知metadataと使用権がbatchへ移る。失敗・取消し・受理不明時は未回収ownerと予算をsessionに残す。
 - **独立exportの受入条件**: 後段epochの最終出力をPrepare前に予約し、初期preparedから独立ownerを取得できる。初期Prepareと実行claimは各一回、後段準備はその実行内で進み、GPU完了/command退役前のValueを拒否する。AcquireUse後に元exportを返しても内容を保持し、表示batchへの一回移管・incoming access/state/version一致・consumer退役後の返却とsource回収を確認する。通常ImportImageでも状態情報欠落・未知状態を拒否する。

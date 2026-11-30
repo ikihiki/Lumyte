@@ -1,4 +1,4 @@
-# ADR-GRAPHICS-0060: 両形式のコンパイル結果を共通のframe計画として定める
+# ADR-GRAPHICS-0060: Graphics両形式のコンパイル結果をframe計画として特殊化する
 
 - 状態: 採用
 - 日付: 2026-11-30
@@ -20,10 +20,11 @@ GraphicsのBuild結果とframeのCompile結果は、異なる水準の成果物�
 
 | 水準 | 成果物と所属 | 再利用の意味 |
 | --- | --- | --- |
-| 定義のBuild | GraphicsPipelineTemplate。不変の算法・factory・schema・能力・上限 | 新しいframeと入力をDeclareできる |
+| 一般programのBuild | CompiledPipelinePlan。型付きDAG・factory・要求上限 | 毎回の新入力で一般評価、またはbackendへ射影 |
+| Graphics適合Build | GraphicsPipelineTemplate。不変の算法・factory・schema・能力・上限 | 新しいframeと入力をDeclareできる |
 | frameのCompileAsync | CompiledGraphicsPlan。そのframeのinstance・version・producerと実行計画 | 別入力への再束縛や消費済frameの再実行はしない |
 
-CPU専用CoreのIPipelineはこのGraphics結果の比較対象外であり、frameやGPU依存を強制しない。templateを再利用しても、in-flightの可変資源や入力内容を一つのcompiled結果へ差し替えない。
+Coreの共通結果CompiledPipelinePlanは、このframe結果より前の不変programである。Coreのtemplate形式・即時形式はどちらも同じprogramを生成し、GraphicsはそれをDeclareCompiledで資源計画へ特殊化する。一般CPU評価にframeやGPU依存を強制しない。templateを再利用しても、in-flightの可変資源や入力内容を一つのcompiled結果へ差し替えない。
 
 ~~~text
 直接Import / pass / effect ───────────────────────┐

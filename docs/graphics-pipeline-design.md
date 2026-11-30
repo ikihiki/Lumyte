@@ -1,6 +1,6 @@
 # Graphics Pipeline設計の案内
 
-番号の昇順に読む。型付きCoreと相互参照するGraphics境界を先に確認し、共通コンパイル結果 → 即時宣言 → テンプレート宣言の順で構築形式を理解する。その後は個別機能、frontend、表示host、全体統合へ進む。実装完了や性能の報告ではない。
+Coreの基礎値契約 → 共通コンパイル結果 → template → 即時構築を先に読む。これらはGraphicsを使わずCPUだけで成立する。その後にGraphics境界 → frame結果 → Graphics即時宣言 → Graphicsテンプレート宣言の特殊化を読む。その後は個別機能、frontend、表示host、全体統合へ進む。実装完了や性能の報告ではない。
 
 ## 読む順序と依存
 
@@ -8,19 +8,22 @@
 
 | 番号・文書 | 内容 | 前提となる番号 |
 | --- | --- | --- |
-| [GRAPHICS-0058](adr/graphics/GRAPHICS-0058-typed-pipeline-contracts.md) | 型付きCore契約 | なし（固定基準の既存判断のみ） |
-| [GRAPHICS-0059](adr/graphics/GRAPHICS-0059-graphics-boundary-contracts.md) | 相互参照するGraphics公開境界 | 58 |
-| [GRAPHICS-0060](adr/graphics/GRAPHICS-0060-compiled-plan-result.md) | 共通コンパイル結果 | 58、59 |
-| [GRAPHICS-0061](adr/graphics/GRAPHICS-0061-immediate-planning.md) | 即時宣言 | 58、59、60 |
-| [GRAPHICS-0062](adr/graphics/GRAPHICS-0062-template-planning.md) | テンプレート宣言 | 58、59、60 |
-| [GRAPHICS-0063](adr/graphics/GRAPHICS-0063-image-effect-lowering.md) | 画像効果の解析とLower | 58、59、62 |
-| [GRAPHICS-0064](adr/graphics/GRAPHICS-0064-common-gpu-planning.md) | 共通GPU計画とbinding | 58、59、62 |
-| [GRAPHICS-0065](adr/graphics/GRAPHICS-0065-frame-execution-lifetime.md) | frame実行と寿命 | 58、59、60、62、63、64 |
-| [GRAPHICS-0066](adr/graphics/GRAPHICS-0066-submission-interop.md) | 共同送信とinterop | 58、59、60、64、65 |
-| [GRAPHICS-0067](adr/graphics/GRAPHICS-0067-rendergraph-pipeline-lowering.md) | RenderGraph変換 | 58、59、60、62、63、64、65、66 |
-| [GRAPHICS-0068](adr/graphics/GRAPHICS-0068-drawing2d-pipeline-lowering.md) | 2D入力変換 | 58、59、60、62、63、64、65、66、67 |
-| [GRAPHICS-0069](adr/graphics/GRAPHICS-0069-graphics-host-loop.md) | 表示host loop | 58、59、60、62、63、64、65、66、67、68 |
-| [GRAPHICS-0070](adr/graphics/GRAPHICS-0070-unified-graphics-execution.md) | 統合判断と高度な混在例 | 58、59、60、61、62、63、64、65、66、67、68、69 |
+| [CORE-0005](adr/core/CORE-0005-typed-pipeline-contracts.md) | 型付きStage・graph・値と要求 | なし（固定基準の既存判断のみ） |
+| [CORE-0006](adr/core/CORE-0006-compiled-pipeline-plan.md) | 一般のCompiledPipelinePlan | Core 5 |
+| [CORE-0007](adr/core/CORE-0007-pipeline-templates.md) | 一般のtemplate構築とCPU評価 | Core 5、6 |
+| [CORE-0008](adr/core/CORE-0008-immediate-pipeline-planning.md) | 一般の即時構築とCPU評価 | Core 5、6、7 |
+| [GRAPHICS-0059](adr/graphics/GRAPHICS-0059-graphics-boundary-contracts.md) | 相互参照するGraphics公開境界 | Core 5〜8 |
+| [GRAPHICS-0060](adr/graphics/GRAPHICS-0060-compiled-plan-result.md) | Graphics frameコンパイル結果 | Core 5〜8、59 |
+| [GRAPHICS-0061](adr/graphics/GRAPHICS-0061-immediate-planning.md) | 即時宣言 | Core 5〜8、59、60 |
+| [GRAPHICS-0062](adr/graphics/GRAPHICS-0062-template-planning.md) | テンプレート宣言 | Core 5〜8、59、60 |
+| [GRAPHICS-0063](adr/graphics/GRAPHICS-0063-image-effect-lowering.md) | 画像効果の解析とLower | Core 5〜8、59、62 |
+| [GRAPHICS-0064](adr/graphics/GRAPHICS-0064-common-gpu-planning.md) | 共通GPU計画とbinding | Core 5〜8、59、62 |
+| [GRAPHICS-0065](adr/graphics/GRAPHICS-0065-frame-execution-lifetime.md) | frame実行と寿命 | Core 5〜8、59、60、62、63、64 |
+| [GRAPHICS-0066](adr/graphics/GRAPHICS-0066-submission-interop.md) | 共同送信とinterop | Core 5〜8、59、60、64、65 |
+| [GRAPHICS-0067](adr/graphics/GRAPHICS-0067-rendergraph-pipeline-lowering.md) | RenderGraph変換 | Core 5〜8、59、60、62、63、64、65、66 |
+| [GRAPHICS-0068](adr/graphics/GRAPHICS-0068-drawing2d-pipeline-lowering.md) | 2D入力変換 | Core 5〜8、59、60、62、63、64、65、66、67 |
+| [GRAPHICS-0069](adr/graphics/GRAPHICS-0069-graphics-host-loop.md) | 表示host loop | Core 5〜8、59、60、62、63、64、65、66、67、68 |
+| [GRAPHICS-0070](adr/graphics/GRAPHICS-0070-unified-graphics-execution.md) | 統合判断と高度な混在例 | Core 5〜8、59、60、61、62、63、64、65、66、67、68、69 |
 
 同じ変更のADR本文から別の新規ADRへリンクせず、現在の構成の案内はここに集める。削除行・変更前コード・固定SHAのソース説明は基準実装の履歴であり、新しい公開型の前提とは区別する。公開型はnamespace・名前・generic arityごとに一つの正規所有者だけを持つ。
 
@@ -33,7 +36,7 @@
 | 46 | 70 |
 | 47 | 67 |
 | 48 | 68 |
-| 49 | 58（Graphics固有の条件は59、2DのBuild予算は68） |
+| 49 | Core 5（Graphics固有の条件は59、2DのBuild予算は68） |
 | 50 | 64（公開宣言は59） |
 | 51 | 63 |
 | 52 | 65（公開宣言は59）。上位frontendを使う統合例は70 |
@@ -45,11 +48,13 @@
 
 ## 正規所有と利用上の境界
 
-- 58: Stage/Factory/Processor、1〜6入力visitor、Graph/Then/Build、一般lease・schema・CPUとopaque値の契約。
-- 59: 共通builder、context capabilities/factory、資源とPlanValue、session/frame、Compiled/Prepared/Execution、template、export、interop lease/version、batch/ticket/receiptとnative追加契約。相互参照型の宣言だけを集約し、機能の算法は集約しない。
+- Core 5: Stage/Factory/Processor、1〜6入力visitor、Graph/Then、一般lease・schema・要求・CPUとopaque値の契約。
+- Core 6: Build、CompiledPipelinePlan、typed node requirements、実入力から独立した共通結果。
+- Core 7・8: 同じ結果のtemplate再利用と入力依存の即時構築。追加の結果型やcompilerは作らない。
+- 59: GraphicsのISchema・SchemaExtent・Host/Device・発行とimport、共通builder、context capabilities/factory、資源とPlanValue、session/frame、Compiled/Prepared/Execution、template、export、interop lease/version、batch/ticket/receiptとnative追加契約。相互参照型の宣言だけを集約し、機能の算法は集約しない。
 - 63: ImageEffectsのAnalyze/Lowerとarityを持つ公開契約。削除したAppendPassesは基準実装の履歴。
 - 67: RenderGraph frontendの公開契約。
 - 68: Drawing2DとDrawing2D.RenderGraphの公開契約。
 - 69・70: 消費者の統合例であり、別の正規公開型を宣言しない。
 
-一般bundleの64子制限と専用directoryの全走査、旧versionと外部reader、whole-table物理露出、recipeのfreeze、複数epoch、frameのone-shot、独立export/use、受理不明の隔離、surface pinと回収再試行を維持する。Buildの再利用定義とframe Compileの一回限りの結果は同じ成果物にしない。
+一般bundleの64子制限と専用directoryの全走査、旧versionと外部reader、whole-table物理露出、recipeのfreeze、複数epoch、frameのone-shot、独立export/use、受理不明の隔離、surface pinと回収再試行を維持する。一般BuildはCompiledPipelinePlanを返す。Graphicsのsession.Buildは同programと適合検査を合成してGraphicsPipelineTemplateを返し、DeclareCompiledが公開visitorとGraphicsEdgeMapで同frameへ射影する。その後のframe CompileはCompiledGraphicsPlanを返す。これらを同じ成果物にしない。削除した未統合Graphics 58の番号は再利用しない。
