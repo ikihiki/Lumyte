@@ -10,14 +10,16 @@ public sealed class PrebuiltPublishTests
     /// <returns>The completed contract check.</returns>
     [Fact]
     [Trait("Execution", "Integration")]
-    public async Task AotProducerPublishesFourteenStrictApplicationsAsync()
+    public async Task AotProducerPublishesFifteenStrictApplicationsAsync()
     {
         using var fixture = new BuildFixture();
         fixture.Environment["LUMYTE_TEST_STAGE_AOT"] = "1";
         BuildFixture.ProcessResult result = await fixture.RunAsync("Compile", "--build-kind", "aot", "--dotnet-path", fixture.DotnetTool);
         Assert.True(result.ExitCode == 0, result.Output + result.Error);
         JsonElement[] records = fixture.Records("dotnet");
-        Assert.Equal(14, records.Length);
+        Assert.Equal(15, records.Length);
+        Assert.Equal(15, records.Select(record => Arguments(record)[1]).Distinct(StringComparer.Ordinal).Count());
+        Assert.Single(records, record => Arguments(record)[1] == "samples/Lumyte.Pipelines.Sample");
         Assert.All(records, record =>
         {
             string[] arguments = Arguments(record);
@@ -87,7 +89,7 @@ public sealed class PrebuiltPublishTests
         Assert.False(Directory.Exists(fixture.Log));
     }
 
-    /// <summary>A producer's exact fourteen executable outputs feed both groups without republishing.</summary>
+    /// <summary>A producer's exact fifteen executable outputs feed both groups without republishing.</summary>
     /// <returns>The completed consumer assertions.</returns>
     [Fact]
     [Trait("Execution", "Integration")]
@@ -105,7 +107,8 @@ public sealed class PrebuiltPublishTests
         }
 
         Assert.False(File.Exists(Path.Combine(fixture.Log, "dotnet.jsonl")));
-        Assert.Equal(14, Directory.GetFiles(fixture.Log, "*.jsonl").Length);
+        Assert.Equal(15, Directory.GetFiles(fixture.Log, "*.jsonl").Length);
+        Assert.Single(fixture.Records("Lumyte.Pipelines.Sample"));
         Assert.Equal(8, fixture.Records("Lumyte.Resources.Audio.IntegrationTests").Length);
         Assert.Equal(4, fixture.Records("Lumyte.Execution.Sample").Length);
     }
