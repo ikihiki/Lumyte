@@ -1,0 +1,73 @@
+name: Tool download evidence (diagnostic, not correctness CI)
+'on':
+  push:
+    branches:
+      - diag/tool-download-evidence-20261202
+permissions:
+  contents: read
+jobs:
+  acquisition:
+    if: github.ref == 'refs/heads/diag/tool-download-evidence-20261202'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          persist-credentials: false
+      - name: Collector contracts (synthetic files only)
+        run: python3 -B -m unittest discover -s tools/ci -p test_tool_download_evidence.py -v
+      - name: Bootstrap verified mise and acquire original full locked toolset
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Never invoke setup.sh: it installs OS dependencies and builds native tools.
+          # Original full mise.toml / mise.lock remain unchanged, preserving concurrency.
+          root="$RUNNER_TEMP/tool-download-diagnostic"
+          mkdir -p "$root/home" "$root/bin" "$root/data" "$root/cache" "$root/state" "$root/config"
+          export HOME="$root/home"
+          export LUMYTE_ENV_ROOT="$root"
+          export MISE_DATA_DIR="$root/data" MISE_CACHE_DIR="$root/cache"
+          export MISE_STATE_DIR="$root/state" MISE_CONFIG_DIR="$root/config"
+          export MISE_ALWAYS_KEEP_DOWNLOAD=1 MISE_DISABLE_UPDATE_WARNING=1
+          export MISE_LOG_LEVEL=debug MISE_TRUSTED_CONFIG_PATHS="$GITHUB_WORKSPACE"
+          # No checksum retry override: mise's ordinary transient TRANSFER policy remains.
+          read -r version expected < <(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          value = json.loads(Path('tools/setup/mise-bootstrap.json').read_text())
+          if value['version'] != '2026.10.3':
+              raise SystemExit('Unexpected diagnostic mise version')
+          print(value['version'], value['platforms']['linux-x64']['sha256'])
+          PY
+          )
+          curl --fail --location --retry 3 --proto '=https' --proto-redir '=https' --tlsv1.2 \
+            "https://github.com/jdx/mise/releases/download/v$version/mise-v$version-linux-x64.tar.gz" \
+            --output "$root/mise.tar.gz"
+          printf '%s  %s\n' "$expected" "$root/mise.tar.gz" | sha256sum --check --strict
+          tar -xzf "$root/mise.tar.gz" --strip-components=2 -C "$root/bin" mise/bin/mise
+          # Helper buffers raw output privately and uploads ONLY sanitized allowlisted evidence.
+          # Its exit status is the exact locked-install status, not collector/upload success.
+          python3 -B tools/ci/tool_download_evidence.py \
+            --mise "$root/bin/mise" --repo "$GITHUB_WORKSPACE" --root "$root" \
+            --output "$RUNNER_TEMP/tool-download-evidence"
+      - name: Locate collected manifest without interpreting downloaded data
+        id: evidence
+        if: always()
+        shell: bash
+        run: |
+          if [[ -f "$RUNNER_TEMP/tool-download-evidence/manifest.json" ]]; then
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Upload bounded inert acquisition evidence (including failed install)
+        if: always() && steps.evidence.outputs.ready == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tool-download-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/tool-download-evidence/manifest.json
+            ${{ runner.temp }}/tool-download-evidence/mise-debug.sanitized.log
+            ${{ runner.temp }}/tool-download-evidence/http-ninja.body.inert
+            ${{ runner.temp }}/tool-download-evidence/http-clang-format.body.inert
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0

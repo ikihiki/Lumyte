@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Acquisition-only diagnostic. Never execute any collected download body."""
+import argparse
+import datetime
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+import tomllib
+from urllib.parse import urlsplit, urlunsplit
+
+BODY_CAP = 20 * 1024 * 1024  # Total retained bodies, not per file.
+LOG_CAP = 1024 * 1024
+TARGETS = (
+    ("http:ninja", "1.13.2", "http-ninja", "ninja-linux.zip"),
+    ("http:clang-format", "2026.09.01", "http-clang-format", "clang-format-22_linux-amd64"),
+)
+SECRET_NAME = re.compile(r"token|secret|password|credential|authorization|cookie|proxy|header", re.I)
+URL = re.compile(r"https?://[^\s\"<>]+")
+INTERESTING = re.compile(r"GET |Checksum mismatch|Expected:\s+sha|Actual:\s+sha|Version: |http:ninja@|http:clang-format@")
+
+
+def safe_url(match):
+    try:
+        value = urlsplit(match.group())
+        # Explicitly omit userinfo, query AND fragment (including signed routes).
+        return urlunsplit((value.scheme, value.hostname or "", value.path, "", ""))
+    except ValueError:
+        return "[invalid-url-redacted]"
+
+
+def sanitize_log(data, environment):
+    secrets = sorted({value for name, value in environment.items()
+                      if SECRET_NAME.search(name) and len(value) >= 4}, key=len, reverse=True)
+    kept = []
+    for line in data.decode("utf-8", errors="replace").splitlines():
+        line = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", line)
+        if not INTERESTING.search(line):
+            continue
+        if re.search(r"authorization|cookie|proxy|header|password|credential|token|secret", line, re.I):
+            kept.append("[sensitive diagnostic line omitted]")
+            continue
+        for value in secrets:
+            line = line.replace(value, "[redacted]")
+        line = URL.sub(safe_url, line)
+        kept.append(line[:2048])
+    return "\n".join(kept) + "\n"
+
+
+def regular_file(path, root):
+    """Reject symlink escape, directories, devices, FIFOs and hardlinks."""
+    try:
+        path.resolve().relative_to(root.resolve())
+        if any(part.is_symlink() for part in [path, *path.parents] if part != root.parent):
+            return False
+        info = path.lstat()
+        return stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+    except (OSError, ValueError):
+        return False
+
+
+def collect(repo, root, output, exit_code, version, log_data, log_truncated, environment):
+    # A fresh output directory prevents stale or unknown files from being uploaded.
+    output.mkdir(mode=0o700, parents=True, exist_ok=False)
+    config = tomllib.loads((repo / "mise.toml").read_text())
+    lock = tomllib.loads((repo / "mise.lock").read_text())
+    report = {
+        "schema": 1, "purpose": "acquisition evidence, NOT product correctness validation",
+        "captured_at_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "mise_version": version.strip()[:256], "install_exit_code": exit_code,
+        "log_truncated": log_truncated, "response_headers_available": False,
+        "configuration_sha256": {name: hashlib.sha256((repo / name).read_bytes()).hexdigest()
+                                 for name in ("mise.toml", "mise.lock", "tools/setup/mise-bootstrap.json")},
+        "routing_environment_names_only": sorted(name for name in environment
+                                                 if re.search("proxy|header", name, re.I)),
+        "targets": [],
+    }
+    remaining = BODY_CAP
+    for tool, version, folder, filename in TARGETS:
+        pin = config["tools"][tool]["platforms"]["linux-x64"]
+        locked = next(item for item in lock["tools"][tool] if item["version"] == version)
+        lock_pin = locked["platforms"]["linux-x64"]
+        relative = Path("data/downloads") / folder / version / filename
+        path = root / relative
+        item = {"tool": tool, "version": version, "path_relative_to_owned_root": relative.as_posix(),
+                "url": pin["url"], "expected_checksum": pin["checksum"],
+                "config_lock_pin_equal": all(pin[key] == lock_pin[key] for key in ("url", "checksum"))}
+        if not item["config_lock_pin_equal"]:
+            raise ValueError("diagnostic config/lock pins differ")
+        if not regular_file(path, root):
+            item["classification"] = "missing-or-unsafe-file"
+            report["targets"].append(item)
+            continue
+        digest = hashlib.sha256()
+        retained = 0
+        size = 0
+        magic = b""
+        # At most BODY_CAP bytes are copied; full size/hash still describe the source.
+        destination = output / (folder + ".body.inert")
+        with path.open("rb") as source, destination.open("xb") as target:
+            os.chmod(destination, 0o600)
+            while chunk := source.read(64 * 1024):
+                if not magic:
+                    magic = chunk[:16]
+                digest.update(chunk)
+                size += len(chunk)
+                part = chunk[:remaining]
+                target.write(part)
+                retained += len(part)
+                remaining -= len(part)
+        checksum = "sha256:" + digest.hexdigest()
+        item.update(size_bytes=size, sha256=digest.hexdigest(), magic_hex=magic.hex(),
+                    format=("ELF" if magic.startswith(b"\x7fELF") else "ZIP" if magic.startswith(b"PK\x03\x04")
+                            else "gzip" if magic.startswith(b"\x1f\x8b") else "other"),
+                    retained_bytes=retained, truncated=retained != size,
+                    retained_file=destination.name,
+                    classification="success-control" if checksum == pin["checksum"] else "checksum-mismatch")
+        report["targets"].append(item)
+    report["verdict"] = ("mismatching-bytes-retained" if any(item["classification"] == "checksum-mismatch"
+                         for item in report["targets"]) else "inconclusive-no-target-mismatch-observed")
+    sanitized = sanitize_log(log_data, environment).encode("utf-8")
+    report["sanitized_log_truncated"] = len(sanitized) > LOG_CAP
+    (output / "manifest.json").write_text(json.dumps(report, indent=2) + "\n")
+    (output / "mise-debug.sanitized.log").write_bytes(sanitized[:LOG_CAP])
+    return report
+
+
+def run(mise, repo, root, output, environment):
+    """Run only locked acquisition; preserve its status even if collection fails."""
+    version = subprocess.run([str(mise), "--version"], env=environment, cwd=repo,
+                             capture_output=True, text=True, check=True).stdout
+    child = subprocess.Popen([str(mise), "install", "--locked"], cwd=repo, env=environment,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    log_data = bytearray()
+    total = 0
+    while chunk := child.stdout.read(65536):
+        total += len(chunk)
+        log_data.extend(chunk[:max(0, LOG_CAP - len(log_data))])
+    status = child.wait()
+    # Shell-compatible signal status; original nonzero codes (e.g. 1/100) remain exact.
+    status = status if status >= 0 else 128 - status
+    try:
+        report = collect(repo, root, output, status, version, bytes(log_data), total > LOG_CAP, environment)
+        print("Tool download diagnostic: " + report["verdict"])
+    except Exception as error:
+        # No exception text: filesystem/child exceptions can contain sensitive paths.
+        print("Evidence collection failed (" + type(error).__name__ + ")", file=sys.stderr)
+        return status or 1
+    return status
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--mise", type=Path, required=True)
+    parser.add_argument("--repo", type=Path, required=True)
+    parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    return run(args.mise.resolve(), args.repo.resolve(), args.root.resolve(), args.output.resolve(), dict(os.environ))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
