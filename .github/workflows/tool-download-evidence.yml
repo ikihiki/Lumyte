@@ -50,12 +50,13 @@ jobs:
           python3 -B tools/ci/tool_download_evidence.py \
             --mise "$root/bin/mise" --repo "$GITHUB_WORKSPACE" --root "$root" \
             --output "$RUNNER_TEMP/tool-download-evidence"
-      - name: Locate collected manifest without interpreting downloaded data
+      - name: Locate completed evidence markers without interpreting downloaded data
         id: evidence
         if: always()
         shell: bash
         run: |
-          if [[ -f "$RUNNER_TEMP/tool-download-evidence/manifest.json" ]]; then
+          if [[ -f "$RUNNER_TEMP/tool-download-evidence/manifest.json" ||
+                -f "$RUNNER_TEMP/tool-download-evidence-status/status.json" ]]; then
             echo 'ready=true' >> "$GITHUB_OUTPUT"
           fi
       - name: Upload bounded inert acquisition evidence (including failed install)
@@ -64,6 +65,8 @@ jobs:
         with:
           name: tool-download-evidence-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
+            ${{ runner.temp }}/tool-download-evidence-status/status.json
+            ${{ runner.temp }}/tool-download-evidence-status/mise-debug.sanitized.log
             ${{ runner.temp }}/tool-download-evidence/manifest.json
             ${{ runner.temp }}/tool-download-evidence/mise-debug.sanitized.log
             ${{ runner.temp }}/tool-download-evidence/http-ninja.body.inert

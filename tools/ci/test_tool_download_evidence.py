@@ -1,4 +1,5 @@
 """No downloads: synthetic files and mocked mise processes only."""
+import contextlib
 import hashlib
 import io
 import json
@@ -6,6 +7,7 @@ import os
 from pathlib import Path
 import stat
 import tempfile
+import tomllib
 import unittest
 from unittest.mock import patch
 
@@ -142,6 +144,113 @@ class EvidenceTests(unittest.TestCase):
         with patch.object(evidence, "LOG_CAP", 8):
             self.assertEqual(self.fake_run(-15), 143)
         self.assertTrue(json.loads((self.output / "manifest.json").read_text())["log_truncated"])
+
+    def test_actual_repository_config_and_quoted_lock_schema(self):
+        repo = Path(__file__).resolve().parents[2]
+        # Read the real tracked inputs, not a reconstructed nested TOML fixture.
+        result = evidence.collect(repo, self.root, self.output, 0, "2026.10.3", b"", False, {})
+        self.assertEqual(len(result["targets"]), 2)
+        self.assertTrue(all(item["config_lock_pin_equal"] for item in result["targets"]))
+
+    def test_flat_nested_and_identical_dual_platform_pin(self):
+        pin = {"url": "https://github.com/asset", "checksum": "sha256:1234"}
+        for value in ({"platforms.linux-x64": pin}, {"platforms": {"linux-x64": pin}},
+                      {"platforms.linux-x64": pin, "platforms": {"linux-x64": pin}}):
+            self.assertEqual(evidence.lock_platform_pin(value, "linux-x64"), pin)
+
+    def test_conflicting_missing_and_malformed_platform_pins_fail_closed(self):
+        pin = {"url": "https://github.com/a", "checksum": "sha256:1234"}
+        values = [{}, {"platforms": {}}, {"platforms.linux-x64": {}},
+                  {"platforms": "not-table"}, {"platforms.linux-x64": "not-table"},
+                  {"platforms.linux-x64": pin, "platforms": {"linux-x64": {**pin, "checksum": "sha256:9999"}}}]
+        for value in values:
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                evidence.lock_platform_pin(value, "linux-x64")
+
+    def test_real_repository_pin_schemas_agree_with_exact_config_for_both_tools(self):
+        repo = Path(__file__).resolve().parents[2]
+        config = tomllib.loads((repo / "mise.toml").read_text())
+        lock = tomllib.loads((repo / "mise.lock").read_text())
+        for tool, version, _, _ in evidence.TARGETS:
+            locked = next(item for item in lock["tools"][tool] if item["version"] == version)
+            self.assertIn("platforms.linux-x64", locked)
+            self.assertNotIn("platforms", locked)
+            self.assertEqual(evidence.lock_platform_pin(locked, "linux-x64"),
+                             config["tools"][tool]["platforms"]["linux-x64"])
+
+    def test_schema_failure_retains_status_and_safe_log_before_parsing(self):
+        (self.repo / "mise.lock").write_text("not valid toml !!!")
+        with contextlib.redirect_stdout(io.StringIO()) as console:
+            status = self.fake_run(100, raw=b"GET https://github.com/a?sig=private 200 OK\nGET Authorization: private\n")
+        self.assertEqual(status, 100)
+        self.assertIn('"install_exit_code": 100', console.getvalue())
+        fallback = self.output.with_name(self.output.name + "-status")
+        value = json.loads((fallback / "status.json").read_text())
+        self.assertEqual(value["install_exit_code"], 100)
+        self.assertEqual(value["verdict"], "status-only-not-proof-of-body-retention")
+        self.assertNotIn("private", (fallback / "mise-debug.sanitized.log").read_text())
+        self.assertFalse((self.output / "manifest.json").exists())
+
+    def test_fallback_survives_existing_collector_output_without_overwriting(self):
+        self.output.mkdir()
+        marker = self.output / "unrelated.txt"
+        marker.write_text("preserve")
+        with contextlib.redirect_stdout(io.StringIO()):
+            # No new body parsing/writes in an unexpected existing main output.
+            self.assertEqual(self.fake_run(1), 1)
+        self.assertEqual(marker.read_text(), "preserve")
+        fallback = self.output.with_name(self.output.name + "-status")
+        self.assertEqual(json.loads((fallback / "status.json").read_text())["install_exit_code"], 1)
+
+    def test_both_io_failures_still_print_original_status(self):
+        with patch.object(evidence, "write_status_fallback", side_effect=OSError("hidden")), \
+                patch.object(evidence, "collect", side_effect=OSError("hidden")), \
+                contextlib.redirect_stdout(io.StringIO()) as console:
+            self.assertEqual(self.fake_run(100), 100)
+        self.assertIn('"install_exit_code": 100', console.getvalue())
+        self.assertNotIn("hidden", console.getvalue())
+
+    def test_existing_or_symlink_fallback_is_rejected_without_overwrite(self):
+        fallback = self.output.with_name(self.output.name + "-status")
+        fallback.symlink_to(self.repo, target_is_directory=True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(self.fake_run(0), 1)
+        self.assertFalse((self.repo / "status.json").exists())
+        self.assertTrue(fallback.is_symlink())
+
+    def test_second_pin_conflict_prevents_any_body_retention(self):
+        path = self.repo / "mise.lock"
+        text = path.read_text()
+        old = "https://github.com/example/release/clang-format-22_linux-amd64"
+        self.assertIn(old, text)
+        path.write_text(text.replace(old, "https://other.example/wrong"))
+        with self.assertRaises(ValueError):
+            self.collect()
+        self.assertEqual(list(self.output.iterdir()), [])
+
+    def test_status_fallback_is_bounded_private_and_has_no_body_claim(self):
+        with patch.object(evidence, "LOG_CAP", 8):
+            evidence.write_status_fallback(self.output, 1, b"GET https://github.com/a?sig=private 200 OK\n", True, {})
+        fallback = self.output.with_name(self.output.name + "-status")
+        report = json.loads((fallback / "status.json").read_text())
+        self.assertEqual(report["install_exit_code"], 1)
+        self.assertTrue(report["sanitized_log_truncated"])
+        self.assertTrue(report["log_truncated"])
+        self.assertLessEqual((fallback / "mise-debug.sanitized.log").stat().st_size, 8)
+        self.assertEqual(sorted(p.name for p in fallback.iterdir()), ["mise-debug.sanitized.log", "status.json"])
+        self.assertEqual((fallback / "status.json").stat().st_mode & 0o777, 0o600)
+        self.assertNotIn("mismatching-bytes-retained", json.dumps(report))
+
+    def test_atomic_writer_refuses_existing_and_symlink_destinations(self):
+        destination = self.base / "existing"
+        destination.write_bytes(b"preserve")
+        with self.assertRaises(FileExistsError):
+            evidence.atomic_write(destination, b"replacement")
+        self.assertEqual(destination.read_bytes(), b"preserve")
+        link = self.base / "link"
+        link.symlink_to(destination)
+        with self.assertRaises(FileExistsError):
+            evidence.atomic_write(link, b"replacement")
 
     def test_workflow_exact_branch_permissions_and_artifact_allowlist(self):
         workflow = Path(__file__).resolve().parents[2] / ".github/workflows/tool-download-evidence.yml"

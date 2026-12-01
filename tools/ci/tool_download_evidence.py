@@ -10,6 +10,7 @@ import re
 import stat
 import subprocess
 import sys
+import tempfile
 import tomllib
 from urllib.parse import urlsplit, urlunsplit
 
@@ -63,9 +64,65 @@ def regular_file(path, root):
         return False
 
 
+def new_directory(path):
+    # Never reuse an existing directory or follow a symlink (including parents).
+    if any(parent.is_symlink() for parent in [path, *path.parents]):
+        raise ValueError("unsafe evidence directory")
+    path.mkdir(mode=0o700, parents=True, exist_ok=False)
+
+
+def atomic_write(path, data):
+    # The containing directory was created exclusively by this invocation.
+    if path.exists() or path.is_symlink():
+        raise FileExistsError("evidence destination already exists")
+    with tempfile.NamedTemporaryFile(prefix=".evidence-", dir=path.parent, delete=False) as stream:
+        temporary = Path(stream.name)
+        try:
+            os.chmod(temporary, 0o600)
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+            os.replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def write_status_fallback(output, status, log_data, log_truncated, environment):
+    # Separate sibling survives main collector parse/IO errors or existing output.
+    fallback = output.with_name(output.name + "-status")
+    new_directory(fallback)
+    sanitized = sanitize_log(log_data, environment).encode("utf-8")
+    atomic_write(fallback / "mise-debug.sanitized.log", sanitized[:LOG_CAP])
+    report = {"schema": 1, "event": "pre-collection-install-status",
+              "install_exit_code": status, "log_truncated": log_truncated,
+              "sanitized_log_truncated": len(sanitized) > LOG_CAP,
+              "captured_at_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+              "verdict": "status-only-not-proof-of-body-retention"}
+    # Status marker last: upload gate never accepts partially written status.
+    atomic_write(fallback / "status.json", (json.dumps(report, indent=2) + "\n").encode())
+
+
+def lock_platform_pin(locked, platform):
+    # mise.lock quotes the ENTIRE key; config instead uses nested platform tables.
+    flat = locked.get("platforms." + platform)
+    nested = locked.get("platforms", {})
+    if not isinstance(nested, dict):
+        raise ValueError("invalid nested platform table")
+    nested = nested.get(platform)
+    candidates = [pin for pin in (flat, nested) if pin is not None]
+    if not candidates or any(not isinstance(pin, dict) for pin in candidates):
+        raise ValueError("missing or invalid lock platform pin")
+    if any(pin != candidates[0] for pin in candidates[1:]):
+        raise ValueError("conflicting flat and nested lock platform pins")
+    pin = candidates[0]
+    if not all(isinstance(pin.get(key), str) for key in ("url", "checksum")):
+        raise ValueError("incomplete lock platform pin")
+    return pin
+
+
 def collect(repo, root, output, exit_code, version, log_data, log_truncated, environment):
     # A fresh output directory prevents stale or unknown files from being uploaded.
-    output.mkdir(mode=0o700, parents=True, exist_ok=False)
+    new_directory(output)
     config = tomllib.loads((repo / "mise.toml").read_text())
     lock = tomllib.loads((repo / "mise.lock").read_text())
     report = {
@@ -79,18 +136,24 @@ def collect(repo, root, output, exit_code, version, log_data, log_truncated, env
                                                  if re.search("proxy|header", name, re.I)),
         "targets": [],
     }
-    remaining = BODY_CAP
+    validated = []
     for tool, version, folder, filename in TARGETS:
         pin = config["tools"][tool]["platforms"]["linux-x64"]
-        locked = next(item for item in lock["tools"][tool] if item["version"] == version)
-        lock_pin = locked["platforms"]["linux-x64"]
+        versions = [item for item in lock["tools"][tool] if item["version"] == version]
+        if len(versions) != 1:
+            raise ValueError("missing or ambiguous locked tool version")
+        lock_pin = lock_platform_pin(versions[0], "linux-x64")
+        if any(pin[key] != lock_pin[key] for key in ("url", "checksum")):
+            raise ValueError("diagnostic config/lock pins differ")
+        validated.append((tool, version, folder, filename, pin))
+    # Validate BOTH targets before copying any body; never emit partial pin claims.
+    remaining = BODY_CAP
+    for tool, version, folder, filename, pin in validated:
         relative = Path("data/downloads") / folder / version / filename
         path = root / relative
         item = {"tool": tool, "version": version, "path_relative_to_owned_root": relative.as_posix(),
                 "url": pin["url"], "expected_checksum": pin["checksum"],
-                "config_lock_pin_equal": all(pin[key] == lock_pin[key] for key in ("url", "checksum"))}
-        if not item["config_lock_pin_equal"]:
-            raise ValueError("diagnostic config/lock pins differ")
+                "config_lock_pin_equal": True}
         if not regular_file(path, root):
             item["classification"] = "missing-or-unsafe-file"
             report["targets"].append(item)
@@ -124,8 +187,8 @@ def collect(repo, root, output, exit_code, version, log_data, log_truncated, env
                          for item in report["targets"]) else "inconclusive-no-target-mismatch-observed")
     sanitized = sanitize_log(log_data, environment).encode("utf-8")
     report["sanitized_log_truncated"] = len(sanitized) > LOG_CAP
-    (output / "manifest.json").write_text(json.dumps(report, indent=2) + "\n")
-    (output / "mise-debug.sanitized.log").write_bytes(sanitized[:LOG_CAP])
+    atomic_write(output / "mise-debug.sanitized.log", sanitized[:LOG_CAP])
+    atomic_write(output / "manifest.json", (json.dumps(report, indent=2) + "\n").encode())
     return report
 
 
@@ -143,6 +206,13 @@ def run(mise, repo, root, output, environment):
     status = child.wait()
     # Shell-compatible signal status; original nonzero codes (e.g. 1/100) remain exact.
     status = status if status >= 0 else 128 - status
+    print(json.dumps({"event": "mise-install-exit", "install_exit_code": status}), flush=True)
+    fallback_failed = False
+    try:
+        write_status_fallback(output, status, bytes(log_data), total > LOG_CAP, environment)
+    except Exception as error:
+        fallback_failed = True
+        print("Status fallback failed (" + type(error).__name__ + ")", file=sys.stderr)
     try:
         report = collect(repo, root, output, status, version, bytes(log_data), total > LOG_CAP, environment)
         print("Tool download diagnostic: " + report["verdict"])
@@ -150,7 +220,7 @@ def run(mise, repo, root, output, environment):
         # No exception text: filesystem/child exceptions can contain sensitive paths.
         print("Evidence collection failed (" + type(error).__name__ + ")", file=sys.stderr)
         return status or 1
-    return status
+    return status or (1 if fallback_failed else 0)
 
 
 def main():
@@ -160,7 +230,7 @@ def main():
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    return run(args.mise.resolve(), args.repo.resolve(), args.root.resolve(), args.output.resolve(), dict(os.environ))
+    return run(args.mise.resolve(), args.repo.resolve(), args.root.resolve(), args.output.absolute(), dict(os.environ))
 
 
 if __name__ == "__main__":
