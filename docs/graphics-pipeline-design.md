@@ -8,10 +8,10 @@ Coreの基礎値契約 → 共通コンパイル結果 → template → 即時�
 
 | 番号・文書 | 内容 | 前提となる番号 |
 | --- | --- | --- |
-| [CORE-0005](adr/core/CORE-0005-typed-pipeline-contracts.md) | 型付きStage・graph・値と要求 | なし（固定基準の既存判断のみ） |
-| [CORE-0006](adr/core/CORE-0006-compiled-pipeline-plan.md) | 一般のCompiledPipelinePlan | Core 5 |
-| [CORE-0007](adr/core/CORE-0007-pipeline-templates.md) | 一般のtemplate構築とCPU評価 | Core 5、6 |
-| [CORE-0008](adr/core/CORE-0008-immediate-pipeline-planning.md) | 一般の即時構築とCPU評価 | Core 5、6、7 |
+| [CORE-0006](adr/core/CORE-0006-typed-pipeline-contracts.md) | 型付きStage・graph・値と要求 | なし（固定基準の既存判断のみ） |
+| [CORE-0007](adr/core/CORE-0007-compiled-pipeline-plan.md) | 一般のCompiledPipelinePlan | Core 5 |
+| [CORE-0008](adr/core/CORE-0008-pipeline-templates.md) | 一般のtemplate構築とCPU評価 | Core 5、6 |
+| [CORE-0009](adr/core/CORE-0009-immediate-pipeline-planning.md) | 一般の即時構築とCPU評価 | Core 5、6、7 |
 | [GRAPHICS-0059](adr/graphics/GRAPHICS-0059-graphics-boundary-contracts.md) | 相互参照するGraphics公開境界 | Core 5〜8 |
 | [GRAPHICS-0060](adr/graphics/GRAPHICS-0060-compiled-plan-result.md) | Graphics frameコンパイル結果 | Core 5〜8、59 |
 | [GRAPHICS-0061](adr/graphics/GRAPHICS-0061-immediate-planning.md) | 即時宣言 | Core 5〜8、59、60 |
