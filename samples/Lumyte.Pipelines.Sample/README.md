@@ -34,4 +34,31 @@ dotnet publish samples/Lumyte.Pipelines.Sample -c Release -p:PublishAot=true -p:
 ./artifacts/pipelines-aot/Lumyte.Pipelines.Sample
 ```
 
+## CPU integration
+
+The same executable also runs CpuPipelineDemo using Lumyte.Pipelines.Execution.
+This separate integration library provides CpuPipelineModule and typed CPU
+construction scopes; the neutral graph examples above still use direct plans.
+No additional executable, launcher ID or AOT producer is needed.
+
+Five programs are built under one module before ExecutionRuntime construction
+freezes declarations. Assertions cover heterogeneous unary/binary values with a
+shared producer executed once, an actually suspended StageAsync with an
+independent sibling and gated consumer, both boolean branch ports with Merge,
+identity without a CPU transform, and rejection of a second ExecuteAsync.
+The async callback checks that Execution supplies a SynchronizationContext both
+before and after its await. No detached Task.Run, automatic pumping or fake
+scheduler is used.
+
+Each case runs with Host placement and one worker in Cooperative and ThreadPool
+modes on native platforms. Browsers run only Cooperative, selected at runtime
+with OperatingSystem.IsBrowser(). The caller synchronously pumps host lifecycle
+and jobs with a finite timeout, preserving the fixed host thread, and awaits
+each completed source-backed result exactly once. StopAsync is likewise pumped
+and observed in finally. Programs are disposed only after their result has
+been observed; they do not own the borrowed runtime or managed input. The
+runtime exposes StopAsync for teardown, not IDisposable.
+
 The managed samples lane and balanced-2 AOT group both register this consumer.
+The existing strict NativeAOT invocation above exercises both the neutral graph
+and CPU integration assertions; no GPU or hardware execution is claimed.
