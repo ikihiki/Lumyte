@@ -1,36 +1,40 @@
 # Logical compiled pipelines
 
-PipelineTemplate is reusable immutable metadata. PipelineBuilder flattens
-stages and templates into a **new, one-shot** CompiledPipelinePlan. The plan
-itself owns execution state: its only execution entry is ExecuteAsync.
+Construct CompiledPipelinePlan directly from logical stage descriptors and
+directed dependency descriptors. Its constructor validates and snapshots the
+caller data and creates a **one-shot prestart executable graph**. The plan
+itself owns execution state; ExecuteAsync is its only execution entry.
 There is no prepared run, reset or executable template.
 
 The graph describes **what and when**, not where. An external
-`IPipelineStageExecutor<TContext>` receives the logical key, flattened call-site
-index, typed input and completion capability. The executor owns stage
-implementations, CPU dispatch, selected devices, queues and native handles.
-No device, executor or application context is captured in compiled metadata.
+stage dispatcher implements the typed executor interface and receives a
+logical key, flattened call-site index, typed input and completion capability.
+It owns stage implementations, CPU dispatch, selected devices, queues and
+native handles. Constructor metadata contains none of these resources.
 Execute borrows the executor and never disposes it.
 
-## Chain and external execution
-
-After(after, before) requires predecessor success. Every stage starts at most
-once. Independent ready stages start without awaiting earlier stages. The
-executor may complete inline or retain its token until external work actually
-ends. Start must return promptly; the core does not create threads or dispatch
-CPU work.
+## 1. Direct chain
 
 ~~~csharp
-using var builder = new PipelineBuilder();
-PipelineStageHandle prepare = builder.Add(new LogicalStageKey("prepare"));
-PipelineStageHandle publish = builder.Add(new LogicalStageKey("publish"));
-builder.After(publish, prepare);
-using CompiledPipelinePlan plan = builder.Compile();
+using var plan = new CompiledPipelinePlan(
+    [new(new LogicalStageKey("prepare")), new(new LogicalStageKey("publish"))],
+    [new(before: 0, after: 1)]);
 await plan.ExecuteAsync(executor, typedContext, cancellationToken);
 ~~~
 
-Here executor implements `IPipelineStageExecutor<TContext>` for the actual
-context type. A minimal synchronous typed implementation is:
+PipelineDependency always names **before first, after second**: stage 0 must
+succeed before stage 1. Descriptor position is the stage identity, with the
+same index passed to the executor and used internally for end notifications.
+Constructor calls cannot start work: executor and context are supplied only
+to ExecuteAsync. Each stage starts at most once; independent ready stages
+start without awaiting earlier ones. Start must return promptly. The core
+does not create threads or dispatch CPU work.
+
+## 2. Strongly typed external state
+
+A minimal synchronous implementation uses a typed context, not an untyped
+argument bag. The executor may map indices to its own typed input/output
+state for stage-specific arguments.
 
 ~~~csharp
 sealed class IncrementExecutor : IPipelineStageExecutor<int[]>
@@ -47,189 +51,182 @@ sealed class IncrementExecutor : IPipelineStageExecutor<int[]>
 }
 ~~~
 
-The context is strongly typed, not an untyped argument bag. For different
-stage-specific arguments the external executor can map call-site IDs to its
-own typed input/output state. This library does not implement a host/device
-type schema, automatic GPU translation or fallback.
+The executor may end inline or retain the token until external work actually
+ends. The library provides no host/device type schema, automatic GPU
+translation or fallback. Stage descriptors contain managed string keys and
+are not stackalloc-compatible unmanaged data.
 
-## Fan-out and AND join
+## 3. Fan-out and AND join
 
 ~~~csharp
-PipelineStageHandle source = builder.Add(new LogicalStageKey("source"));
-PipelineStageHandle left = builder.Add(new LogicalStageKey("left"));
-PipelineStageHandle right = builder.Add(new LogicalStageKey("right"));
-PipelineStageHandle merge = builder.Add(new LogicalStageKey("merge"));
-builder.After(left, source);
-builder.After(right, source);
-builder.After(merge, left);
-builder.After(merge, right);
+using var plan = new CompiledPipelinePlan(
+    [new(new LogicalStageKey("source")), new(new LogicalStageKey("left")),
+     new(new LogicalStageKey("right")), new(new LogicalStageKey("merge"))],
+    [new(before: 0, after: 1), new(before: 0, after: 2),
+     new(before: 1, after: 3), new(before: 2, after: 3)]);
 ~~~
 
-The shared producer starts once. Both children can be pending simultaneously.
-The default PipelineJoin.All starts merge only when every incoming condition
-matches. Every join resolves after **all predecessors terminate**. Explicit
-PipelineJoin.Any then requires at least one matching condition; it is not a
-race that starts a consumer while another predecessor is still writing.
+The source runs once; both children may be pending simultaneously. Default
+PipelineJoin.All requires every incoming condition to match. Every join
+resolves after **all predecessors terminate**. PipelineJoin.Any then requires
+at least one match; it does not race to start while other predecessors write.
 
-Dependencies are unique by (before, after, condition). Repeating that exact
-triple is rejected. Multiple different conditions between the same endpoints
-are allowed and count as separate incoming conditions: All requires every
-condition to match, while Any requires at least one. Thus True and False edges
-from one predecessor never activate an All successor, but activate an Any
-successor on either successful branch port.
+Dependencies are unique by (before, after, condition). Exact duplicates are
+rejected. Different conditions between the same endpoints are distinct join
+inputs. True and False edges from one predecessor cannot both match an All
+successor, but an Any successor accepts either successful port.
 
-## Branches and skip propagation
+## 4. Branch ports and skip propagation
 
 ~~~csharp
-PipelineStageHandle branch = builder.Add(new LogicalStageKey("branch"));
-PipelineStageHandle yes = builder.Add(new LogicalStageKey("yes"));
-PipelineStageHandle no = builder.Add(new LogicalStageKey("no"));
-PipelineStageHandle merge = builder.Add(new LogicalStageKey("merge"), PipelineJoin.Any);
-builder.After(yes, branch, PipelineCondition.True);
-builder.After(no, branch, PipelineCondition.False);
-builder.After(merge, yes);
-builder.After(merge, no);
+using var plan = new CompiledPipelinePlan(
+    [new(new LogicalStageKey("branch")), new(new LogicalStageKey("yes")),
+     new(new LogicalStageKey("no")), new(new LogicalStageKey("merge"), PipelineJoin.Any)],
+    [new(before: 0, after: 1, PipelineCondition.True),
+     new(before: 0, after: 2, PipelineCondition.False),
+     new(before: 1, after: 3), new(before: 2, after: 3)]);
 ~~~
 
 The branch executor calls completion.TryComplete(selectedPort). The inactive
-branch becomes skipped and propagates terminal notifications; OR merge does
-not wait forever for work that cannot start. An AND join over both branch
-outputs skips instead. Success accepts either successful port; Always accepts
-success, failure, cancellation and skip.
+branch skips and propagates a terminal notification, so the OR join cannot
+wait forever for work that will not start. An AND join over both outputs skips.
+Success accepts either successful port; Always accepts all terminal outcomes,
+including failure, cancellation and skip.
 
-## Reusable templates and fresh executions
+## 5. Immutable templates and cross-boundary composition
 
 ~~~csharp
-using var templateBuilder = new PipelineTemplateBuilder();
-PipelineStageHandle input = templateBuilder.Add(new LogicalStageKey("input"));
-PipelineStageHandle increment = templateBuilder.Add(new LogicalStageKey("increment"));
-templateBuilder.After(increment, input);
-PipelineTemplate template = templateBuilder.Build();
-
-using var builder = new PipelineBuilder();
-PipelineStageHandle[] first = builder.Include(template);
-PipelineStageHandle[] second = builder.Include(template);
-builder.After(second[0], first[1]);
-using CompiledPipelinePlan plan = builder.Compile();
+var template = new PipelineTemplate(
+    [new(new LogicalStageKey("input")), new(new LogicalStageKey("increment"))],
+    [new(before: 0, after: 1)]);
+PipelineTemplate twice = template.Concat(template, [new(before: 1, after: 2)]);
+using var plan = new CompiledPipelinePlan(twice);
 await plan.ExecuteAsync(executor, typedContext);
 ~~~
 
-Each Include creates ordinary flattened call sites, not a nested execution.
-Returned handles belong to the receiving builder; template-builder and other-
-builder handles are rejected. To execute again, create another builder,
-include the same template and compile another plan. Build/Compile freezes a
-builder once, including failed cycle validation. Dispose closes a builder
-without invalidating products already built.
+Concat returns fresh immutable metadata. It rebases the second template's
+indices by the first template's stage count; additional cross-dependencies
+already use combined graph indices. The two invocations above are call sites
+0/1 and 2/3, with a cross-boundary dependency from 1 to 2. Neither input is
+modified. Templates store no execution state and cannot execute.
 
-## Prepare, submit, wait, publish
+Stages and Dependencies expose read-only spans over snapshotted immutable
+descriptors. Constructors copy caller arrays; later mutation of either a
+stage array or dependency array cannot change a plan or template. Templates
+may share immutable storage with new plans, but never mutable execution state.
 
-These are ordinary logical keys, not privileged lifecycle operations:
-
-~~~text
-PrepareResources ----+
-                     +--> Record --> Submit --> Wait --> Publish
-Payload -------------+
-~~~
-
-Wait must be cleanup-eligible with an Always dependency on Submit, while
-Publish stays normal work:
+## 6. Fresh plans, independent typed inputs
 
 ~~~csharp
-PipelineStageHandle submit = builder.Add(new LogicalStageKey("Submit"));
-PipelineStageHandle wait = builder.Add(new LogicalStageKey("Wait"), cleanup: true);
-PipelineStageHandle publish = builder.Add(new LogicalStageKey("Publish"));
-builder.After(wait, submit, PipelineCondition.Always);
-builder.After(publish, wait);
+foreach (int input in new[] { 10, 20 })
+{
+    using var plan = new CompiledPipelinePlan(template);
+    await plan.ExecuteAsync(executor, input);
+}
 ~~~
 
-The external executor records whether Submit actually accepted an operation
-before completing Submit. Wait checks that state: if nothing was accepted,
-it completes immediately without waiting; otherwise it retains its token
-until the **actual external end notification**. This ownership persists when
-cancellation or sibling failure occurs after submission but before Wait
-starts. A normal Wait could be skipped in that interval and must not own
-an already-accepted operation. Publish remains suppressed after cancellation
-or failure even though Wait still drains.
+The test TemplatesFlattenAndPlansAreIndependentAsync supplies a typed executor
+that records increment results 11 and 21 in distinct plans. Repeated Execute
+on the same plan is rejected; reuse immutable templates, not execution state.
 
-SubmitIsNotExternalCompletionAsync and ExternalOwnershipTests use managed
-TaskCompletionSource-driven mock notifications; no real GPU behavior is claimed.
+## 7. Accepted external work remains owned until actual end
 
-## Faults, cancellation and cleanup
+PrepareResources and Payload may run in parallel, then Record and Submit.
+The external end wait must remain eligible after cancellation or failure:
 
 ~~~csharp
-PipelineStageHandle work = builder.Add(new LogicalStageKey("work"));
-PipelineStageHandle cleanup = builder.Add(new LogicalStageKey("cleanup"), cleanup: true);
-builder.After(cleanup, work, PipelineCondition.Always);
+using var plan = new CompiledPipelinePlan(
+    [new(new LogicalStageKey("Submit")),
+     new(new LogicalStageKey("Wait"), cleanup: true),
+     new(new LogicalStageKey("Publish"))],
+    [new(before: 0, after: 1, PipelineCondition.Always), new(before: 1, after: 2)]);
 ~~~
 
-- Execute atomically claims the plan. Repeated/concurrent calls throw, including
-  after empty, precanceled or failed execution. A null executor is an argument
+Submit records acceptance in external typed state before ending its token.
+Wait checks that state: no accepted operation means immediate completion;
+otherwise it retains its token until the **actual external end notification**.
+This ownership survives cancellation or sibling failure after submission but
+before Wait starts. A normal Wait could be suppressed and must not own an
+already-accepted operation. Publish remains normal work and is suppressed on
+fault/cancellation even though Wait still drains. Tests use managed
+TaskCompletionSource notifications, not real GPU proof.
+
+## 8. Cleanup after terminal failure
+
+~~~csharp
+using var plan = new CompiledPipelinePlan(
+    [new(new LogicalStageKey("work")), new(new LogicalStageKey("cleanup"), cleanup: true)],
+    [new(before: 0, after: 1, PipelineCondition.Always)]);
+~~~
+
+Cleanup needs explicit matching dependencies, normally Always conditions.
+During failure/cancellation it starts only after already-started work drains.
+
+## Execution and ownership contract
+
+- Execute atomically claims the plan, including empty, precanceled and failing
+  execution. Repeated/concurrent calls throw. Null executor is an argument
   error and does not consume execution.
-- Cancellation suppresses pending normal starts. Started work is not aborted;
-  its executor must still notify completion. During fault/cancellation, cleanup
-  starts only after all already-started work drains. Cleanup needs explicit
-  matching dependencies, normally Always edges.
-- Every started stage must notify once via TryComplete, TryFail or TryCancel.
-  Default, duplicate and late tokens return false. Tokens cannot be publicly
-  constructed or redirected to another plan.
-- The first observed exception wins over cancellation and later exceptions.
-  An executor's OperationCanceledException is a **fault**, not requested
-  cancellation. A throw from Start after inline completion is still observed.
-  No failure is returned before other started work and cleanup terminate.
+- Cancellation suppresses pending normal starts, never aborts started work or
+  frees its external buffers. Every started stage must still notify completion.
+- TryComplete, TryFail and TryCancel end a stage exactly once. Default,
+  duplicate and late tokens return false; callers cannot publicly construct
+  or redirect completion capabilities.
+- The first observed exception wins over cancellation and later errors.
+  An executor's OperationCanceledException is a fault, not requested cancel.
+  Start throwing after inline end is still observed; siblings still drain.
   A throw without a prior terminal notification declares that stage ended;
   Start must not leave unnotified external work pending when throwing.
-- The cancellation registration is disposed exactly once before completion is
-  published, without holding the graph lock. No stage buffers are freed by
-  cancellation. The executor remains responsible for external lifetimes.
-- Plan Dispose is idempotent before start or after completion and rejects
-  execution in progress. It never waits, cancels or disposes foreign state.
+- The cancellation registration is disposed exactly once before completion
+  publication, without holding the graph lock. External resources remain
+  executor-owned; the borrowed executor is never disposed.
+- Dispose is idempotent before start or after completion and rejects execution
+  in progress. It never waits, cancels or disposes foreign state.
 
-## Storage and limits
+## Validation, storage and limits
 
-Compilation validates finite PipelineBudget stage, edge and join/control
-limits, handle ownership, enum values, duplicate edges and cycles. Include
-reserves a whole invocation before copying it. Negative limits are rejected;
-zero limits allow an empty graph. Storage is nonpooled initially.
+Both descriptor constructors check finite PipelineBudget counts before
+copying descriptor storage and allocating execution arrays. Negative limits,
+invalid keys/enums, negative/out-of-range endpoints, self dependencies
+(including default dependency 0 to 0), exact duplicates and cycles are
+rejected. Join control capacity is checked before descriptor snapshots and
+execution arrays. Empty stages/dependencies are valid with zero capacities.
+Concat uses checked count/index arithmetic and checks combined capacities
+before copying descriptors. Caller data must remain stable during constructor
+or Concat calls; afterwards caller arrays may freely change.
 
-The hot stage table uses only two necessary 32-bit fields (8 bytes): CSR
-successor begin and join-control index. Stage/end/spec ID is the implicit
-index; the next stage's begin or edge length bounds successors. There are no
-padding-only spec IDs or argument-map offsets: typed input is external.
-Ordinary single-predecessor stages have no join counter. Only multiple-
-predecessor joins get remaining/match/required counters (12 bytes per join).
-Additional element storage includes one status byte and one selected-port
-boolean per stage, three preallocated integer queues (12 bytes of capacity
-per stage), cold immutable stage specifications (key, join, cleanup), and
-12-byte dependency records. Object/array headers, keys and capacity metadata
-are additional; 8 bytes is not the total memory cost per stage.
+The hot stage record contains only two necessary 32-bit fields (8 bytes):
+CSR successor begin and join-control index. Stage/spec/end ID is implicit.
+Next-stage begin or edge length bounds successors. Only multiple-predecessor
+joins get remaining/match/required counters (12 bytes per join). Additional
+storage includes one status byte and one port boolean per stage, three
+preallocated integer queues (12 bytes of capacity per stage), cold immutable
+stage descriptors, 12-byte dependency records and validation metadata retained
+by reusable templates. Array/object headers and string keys cost additional
+memory; 8 bytes is not total per-stage memory.
 
-These arrays provide iterative O(V + E) control propagation. There are no
-per-stage tasks, completion sources, objects or closures.
+One updater propagates readiness iteratively in O(V + E) runtime work. Start
+runs outside the graph lock after started state is published. Inline ends
+enqueue rather than recurse; parallel callbacks use the same lock and cannot
+lose wakeups. No per-stage tasks, completion sources, objects or closures are
+created. One typed invocation adapter holds the borrowed executor/context
+only during execution; one shared completion source belongs to the plan.
 
-One updater drains logical readiness on the calling/completion thread, with
-Start outside the graph lock and started state published first. Inline ends
-enqueue rather than recurse; cross-thread completions use the same lock and
-cannot lose a wakeup. This is logical control, not a CPU dispatch scheduler.
-Each Start must be finite; the graph does not enforce a wall-clock fairness
-slice. Use an external pump/dispatcher when target work needs cooperative
-scheduling. No fusion, pooling or reusable plans are provided. No timing or
-allocation benchmark result is claimed.
+This is logical control, not a CPU dispatch scheduler. Start must be finite;
+there is no wall-clock fairness slice. External dispatchers/pumps own target
+scheduling. No pooling, fusion, reusable plans, native GPU implementation or
+performance benchmark claims are provided.
 
-## Executable examples
+## Executable acceptance examples
 
-The strict net10.0 xUnit project tests/Core/Lumyte.Pipelines.Tests covers:
+The net10.0 strict xUnit project tests/Core/Lumyte.Pipelines.Tests checks:
 
-- SynchronousChainIsIterativeAsync: 4096 inline stages, dispatcher depth one.
-- ForkJoinStartsEveryReadyBranchAsync: pending children and shared producer.
-- BranchPortsAndExplicitJoinsAsync: both ports, skip, AND and OR.
-- SubmitIsNotExternalCompletionAsync: parallel prepare/payload and end gating.
-- TemplatesFlattenAndPlansAreIndependentAsync: two invocations, inputs 10/20
-  yielding 11/21 in separate plans.
-- FailureAndCancellationDrainStartedWorkAsync: suppression and cleanup drain.
-- StartThrowIsNeverLostAsync: throw before and after inline end.
-- FirstFaultSurvivesCancellationAndLaterFaultAsync: original fault identity.
-- CompletionCannotCrossPlanOwnershipAsync: tokens retain their original owner.
-- ConcurrentClaimAndParallelCompletionAsync: bounded callback stress.
-- ExternalOwnershipTests: cancellation and sibling failure inside Submit,
-  after acceptance but before Start returns, retain the external end wait.
-- ValidationTests: capacities, cycles, foreign/default handles and lifecycle.
+- 4096 inline stages with dispatcher depth one; ready parallel branches;
+  shared producers; both branch ports; explicit All/Any and skip propagation.
+- Parallel preparation/payload, Submit/Wait/Publish notification gating, and
+  acceptance-to-Wait cancellation/fault races with no premature completion.
+- Same-template composition twice, distinct flattened IDs, independent plans,
+  stage/dependency array mutation isolation and a read-only public API.
+- First-fault identity, throw before/after end, cancellation/draining, duplicate
+  and late completion, empty one-shot execution and concurrent claim races.
+- Descriptor validation, budgets, cycles, endpoint direction and 8-byte records.

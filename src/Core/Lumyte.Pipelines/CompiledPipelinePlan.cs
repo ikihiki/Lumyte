@@ -4,9 +4,9 @@ namespace Lumyte.Pipelines;
 public sealed class CompiledPipelinePlan : IDisposable
 {
     private readonly object _gate = new();
-    private readonly StageDefinition[] _specs;
+    private readonly PipelineStageDefinition[] _specs;
     private readonly StageRecord[] _stages;
-    private readonly EdgeDefinition[] _edges;
+    private readonly PipelineDependency[] _edges;
     private readonly byte[] _status;
     private readonly bool[] _ports;
     private readonly int[] _remaining;
@@ -28,28 +28,36 @@ public sealed class CompiledPipelinePlan : IDisposable
     private int _active;
     private int _terminal;
 
-    internal CompiledPipelinePlan(PipelineTemplate metadata, int maxControls)
+    /// <summary>Initializes a new instance of the <see cref="CompiledPipelinePlan"/> class by validating and snapshotting caller data.</summary>
+    /// <remarks>Keep input spans unchanged until this constructor exits. Subsequent caller-array changes are isolated.</remarks>
+    /// <param name="stages">Logical call-site descriptors; position is the stage and end-notification identity.</param>
+    /// <param name="dependencies">Directed Before-to-After conditions.</param>
+    /// <param name="budget">Finite capacities checked before graph copies and execution storage, or defaults.</param>
+    public CompiledPipelinePlan(ReadOnlySpan<PipelineStageDefinition> stages, ReadOnlySpan<PipelineDependency> dependencies, PipelineBudget? budget = null)
+        : this(PipelineDefinition.Create(stages, dependencies, budget))
     {
-        _specs = metadata.Stages;
-        _edges = metadata.Edges;
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="CompiledPipelinePlan"/> class using reusable immutable metadata.</summary>
+    /// <param name="template">Immutable definition; never executed or modified by this constructor.</param>
+    /// <param name="budget">Capacities rechecked for this plan, or defaults.</param>
+    public CompiledPipelinePlan(PipelineTemplate template, PipelineBudget? budget = null)
+        : this(PipelineDefinition.FromTemplate(template, budget))
+    {
+    }
+
+    private CompiledPipelinePlan(PipelineDefinition definition)
+    {
+        _specs = definition.Stages;
+        _edges = definition.Dependencies;
         _stages = new StageRecord[_specs.Length];
         _status = new byte[_specs.Length];
         _ports = new bool[_specs.Length];
         _ready = new Queue<int>(_specs.Length);
         _ended = new Queue<int>(_specs.Length);
         _cleanup = new Queue<int>(_specs.Length);
-        int[] incoming = new int[_specs.Length];
-        foreach (EdgeDefinition edge in _edges)
-        {
-            incoming[edge.After]++;
-        }
-
-        int controls = incoming.Count(count => count > 1);
-        if (controls > maxControls)
-        {
-            throw new InvalidOperationException("Control capacity exceeded.");
-        }
-
+        int[] incoming = definition.Incoming;
+        int controls = definition.ControlCount;
         _remaining = new int[controls];
         _matches = new int[controls];
         _required = new int[controls];
@@ -183,7 +191,7 @@ public sealed class CompiledPipelinePlan : IDisposable
 
                 while (_ready.TryDequeue(out int ready))
                 {
-                    StageDefinition spec = _specs[ready];
+                    PipelineStageDefinition spec = _specs[ready];
                     if (spec.Cleanup && _active != 0 && (_failure is not null || _canceled))
                     {
                         _cleanup.Enqueue(ready);
@@ -276,7 +284,7 @@ public sealed class CompiledPipelinePlan : IDisposable
         int end = stage + 1 < _stages.Length ? _stages[stage + 1].SuccessorBegin : _edges.Length;
         for (int i = _stages[stage].SuccessorBegin; i < end; i++)
         {
-            EdgeDefinition edge = _edges[i];
+            PipelineDependency edge = _edges[i];
             bool match = edge.Condition == PipelineCondition.Always || (_status[stage] == 2 && (edge.Condition == PipelineCondition.Success || (edge.Condition == PipelineCondition.True ? _ports[stage] : !_ports[stage])));
             int control = _stages[edge.After].ControlIndex;
             if (control >= 0)

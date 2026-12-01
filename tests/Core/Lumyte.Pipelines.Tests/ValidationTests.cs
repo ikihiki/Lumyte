@@ -2,84 +2,66 @@ using Xunit;
 
 namespace Lumyte.Pipelines.Tests;
 
-/// <summary>Boundaries of builder ownership, budget and single-use execution.</summary>
+/// <summary>Direct constructor validation, immutable snapshots and single-use execution.</summary>
 public sealed class ValidationTests
 {
-    /// <summary>Default and foreign handles never introduce dependencies.</summary>
+    /// <summary>Default keys, enum values and invalid endpoint indices are rejected before execution.</summary>
     [Fact]
-    public void HandlesAreBuilderOwned()
+    public void InvalidDescriptorsAreRejected()
     {
-        using var first = new PipelineBuilder();
-        using var second = new PipelineBuilder();
-        PipelineStageHandle a = first.Add(new LogicalStageKey("a"));
-        PipelineStageHandle foreign = second.Add(new LogicalStageKey("foreign"));
-        Assert.Throws<ArgumentException>(() => first.After(a, default));
-        Assert.Throws<ArgumentException>(() => first.After(a, foreign));
-        Assert.Throws<ArgumentNullException>(() => first.Add(default));
-        Assert.Throws<ArgumentOutOfRangeException>(() => first.Add(new LogicalStageKey("bad"), (PipelineJoin)100));
-        Assert.Throws<ArgumentOutOfRangeException>(() => first.After(a, a, (PipelineCondition)100));
+        PipelineStageDefinition[] stages = [new(new LogicalStageKey("a")), new(new LogicalStageKey("b"))];
+        Assert.Throws<ArgumentNullException>(() => new CompiledPipelinePlan([default], []));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new CompiledPipelinePlan([new(new LogicalStageKey("bad"), (PipelineJoin)100)], []));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new CompiledPipelinePlan(stages, [new(0, 1, (PipelineCondition)100)]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new CompiledPipelinePlan(stages, [new(-1, 1)]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new CompiledPipelinePlan(stages, [new(0, -1)]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new CompiledPipelinePlan(stages, [new(0, 2)]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new CompiledPipelinePlan(stages, [new(int.MaxValue, 1)]));
+        Assert.Throws<ArgumentException>(() => new CompiledPipelinePlan(stages, [default]));
     }
 
-    /// <summary>Compile rejects cycles and closes the builder even after failed validation.</summary>
+    /// <summary>Self edges, exact duplicate triples and cycles are rejected by construction.</summary>
     [Fact]
     public void CyclesAndRepeatedDependenciesAreRejected()
     {
-        using var builder = new PipelineBuilder();
-        PipelineStageHandle a = builder.Add(new LogicalStageKey("a"));
-        PipelineStageHandle b = builder.Add(new LogicalStageKey("b"));
-        builder.After(b, a);
-        Assert.Throws<ArgumentException>(() => builder.After(b, a));
-        builder.After(a, b);
-        Assert.Throws<InvalidOperationException>(() => builder.Compile());
-        Assert.Throws<InvalidOperationException>(() => builder.Compile());
-        using var self = new PipelineBuilder();
-        PipelineStageHandle node = self.Add(new LogicalStageKey("self"));
-        self.After(node, node);
-        Assert.Throws<InvalidOperationException>(() => self.Compile());
+        PipelineStageDefinition[] stages = [new(new LogicalStageKey("a")), new(new LogicalStageKey("b"))];
+        Assert.Throws<ArgumentException>(() => new CompiledPipelinePlan(stages, [new(0, 0)]));
+        Assert.Throws<ArgumentException>(() => new CompiledPipelinePlan(stages, [new(0, 1), new(0, 1)]));
+        Assert.Throws<InvalidOperationException>(() => new CompiledPipelinePlan(stages, [new(0, 1), new(1, 0)]));
     }
 
-    /// <summary>Finite zero, negative, stage, edge and control limits are enforced.</summary>
+    /// <summary>Negative, zero, finite and maximum integer capacities are checked without allocating to capacity.</summary>
     [Fact]
-    public void BudgetsAreValidatedBeforeGraphGrowth()
+    public void BudgetsAreValidatedBeforeGraphCopies()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new PipelineBuilder(new PipelineBudget { MaxStages = -1 }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new PipelineBuilder(new PipelineBudget { MaxEdges = -1 }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new PipelineBuilder(new PipelineBudget { MaxControls = -1 }));
-        using var empty = new PipelineBuilder(new PipelineBudget { MaxStages = 0, MaxEdges = 0, MaxControls = 0 });
-        Assert.Throws<InvalidOperationException>(() => empty.Add(new LogicalStageKey("overflow")));
-        using CompiledPipelinePlan emptyPlan = empty.Compile();
-        using var bounded = new PipelineBuilder(new PipelineBudget { MaxStages = 3, MaxEdges = 1 });
-        PipelineStageHandle a = bounded.Add(new LogicalStageKey("a"));
-        PipelineStageHandle b = bounded.Add(new LogicalStageKey("b"));
-        PipelineStageHandle c = bounded.Add(new LogicalStageKey("c"));
-        Assert.Throws<InvalidOperationException>(() => bounded.Add(new LogicalStageKey("d")));
-        bounded.After(b, a);
-        Assert.Throws<InvalidOperationException>(() => bounded.After(c, b));
-        using var controls = new PipelineBuilder(new PipelineBudget { MaxControls = 0 });
-        PipelineStageHandle x = controls.Add(new LogicalStageKey("x"));
-        PipelineStageHandle y = controls.Add(new LogicalStageKey("y"));
-        PipelineStageHandle z = controls.Add(new LogicalStageKey("z"));
-        controls.After(z, x);
-        controls.After(z, y);
-        Assert.Throws<InvalidOperationException>(() => controls.Compile());
+        Assert.Throws<ArgumentOutOfRangeException>(() => new CompiledPipelinePlan([], [], new PipelineBudget { MaxStages = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new CompiledPipelinePlan([], [], new PipelineBudget { MaxEdges = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new CompiledPipelinePlan([], [], new PipelineBudget { MaxControls = -1 }));
+        PipelineStageDefinition[] stages = [new(new LogicalStageKey("a")), new(new LogicalStageKey("b")), new(new LogicalStageKey("c"))];
+        Assert.Throws<InvalidOperationException>(() => new CompiledPipelinePlan(stages, [], new PipelineBudget { MaxStages = 2 }));
+        Assert.Throws<InvalidOperationException>(() => new CompiledPipelinePlan(stages, [new(0, 1)], new PipelineBudget { MaxEdges = 0 }));
+        Assert.Throws<InvalidOperationException>(() => new CompiledPipelinePlan(stages, [new(0, 2), new(1, 2)], new PipelineBudget { MaxControls = 0 }));
+        using var empty = new CompiledPipelinePlan([], [], new PipelineBudget { MaxStages = 0, MaxEdges = 0, MaxControls = 0 });
+        using var maximum = new CompiledPipelinePlan(stages, [new(0, 1)], new PipelineBudget { MaxStages = int.MaxValue, MaxEdges = int.MaxValue, MaxControls = int.MaxValue });
+        Assert.Equal(3, maximum.StageCount);
     }
 
-    /// <summary>Oversized includes are atomic and templates cannot yield executable plans.</summary>
+    /// <summary>Immutable concatenation reserves total capacity and plan construction rechecks template capacities.</summary>
     [Fact]
-    public void TemplateIncludeReservesWholeInvocation()
+    public void TemplateCompositionChecksWholeGraph()
     {
-        using var templateBuilder = new PipelineTemplateBuilder();
-        templateBuilder.Add(new LogicalStageKey("first"));
-        templateBuilder.Add(new LogicalStageKey("second"));
-        PipelineTemplate template = templateBuilder.Build();
-        Assert.Equal(2, template.StageCount);
-        Assert.Throws<InvalidOperationException>(() => templateBuilder.Build());
-        Assert.Throws<InvalidOperationException>(() => templateBuilder.Add(new LogicalStageKey("late")));
-        using var builder = new PipelineBuilder(new PipelineBudget { MaxStages = 1 });
-        Assert.Throws<InvalidOperationException>(() => builder.Include(template));
-        builder.Add(new LogicalStageKey("stillFits"));
-        using CompiledPipelinePlan plan = builder.Compile();
-        Assert.Equal(1, plan.StageCount);
+        var template = new PipelineTemplate([new(new LogicalStageKey("one"))], []);
+        Assert.Throws<InvalidOperationException>(() => template.Concat(template, budget: new PipelineBudget { MaxStages = 1 }));
+        Assert.Throws<ArgumentNullException>(() => template.Concat(null!));
+        Assert.Throws<InvalidOperationException>(() => new CompiledPipelinePlan(template, new PipelineBudget { MaxStages = 0 }));
+        Assert.Throws<ArgumentNullException>(() => new CompiledPipelinePlan((PipelineTemplate)null!));
+        Assert.Equal(1, template.StageCount);
+        var chain = new PipelineTemplate(
+            [new(new LogicalStageKey("a")), new(new LogicalStageKey("b"))],
+            [new(before: 0, after: 1)]);
+        Assert.Throws<InvalidOperationException>(() => chain.Concat(chain, [new(before: 2, after: 1)], new PipelineBudget { MaxControls = 0 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => chain.Concat(chain, [new(before: int.MaxValue, after: 1)]));
+        Assert.Throws<InvalidOperationException>(() => chain.Concat(chain, [new(before: 3, after: 0), new(before: 1, after: 2)]));
     }
 
     /// <summary>Disposal and invalid executor arguments have deterministic behavior.</summary>
@@ -87,19 +69,54 @@ public sealed class ValidationTests
     [Fact]
     public async Task DisposalAndArgumentsAreDeterministicAsync()
     {
-        var builder = new PipelineBuilder();
-        builder.Dispose();
-        builder.Dispose();
-        Assert.Throws<InvalidOperationException>(() => builder.Compile());
-        using var empty = new PipelineBuilder();
-        using CompiledPipelinePlan plan = empty.Compile();
+        using var plan = new CompiledPipelinePlan([], []);
         Assert.Throws<ArgumentNullException>(() => plan.ExecuteAsync<int>(null!, 0));
         await plan.ExecuteAsync(new Executor((_, token) => Assert.True(token.TryComplete())), 0);
-        using var other = new PipelineBuilder();
-        CompiledPipelinePlan disposed = other.Compile();
+        var disposed = new CompiledPipelinePlan([], []);
         disposed.Dispose();
         disposed.Dispose();
         Assert.Throws<ObjectDisposedException>(() => disposed.ExecuteAsync(new Executor((_, _) => { }), 0));
+    }
+
+    /// <summary>Both direct plans and templates snapshot caller stage and dependency arrays.</summary>
+    /// <returns>The asynchronous verification.</returns>
+    [Fact]
+    public async Task CallerArrayMutationCannotChangePlansOrTemplatesAsync()
+    {
+        PipelineStageDefinition[] stages = [new(new LogicalStageKey("a")), new(new LogicalStageKey("b"))];
+        PipelineDependency[] dependencies = [new(before: 0, after: 1)];
+        using var plan = new CompiledPipelinePlan(stages, dependencies);
+        var template = new PipelineTemplate(stages, dependencies);
+        stages[0] = default;
+        stages[1] = new PipelineStageDefinition(new LogicalStageKey("changed"));
+        dependencies[0] = default;
+        var calls = new List<string>();
+        var executor = new Executor((key, token) =>
+        {
+            calls.Add(key.Id);
+            Assert.True(token.TryComplete());
+        });
+        await plan.ExecuteAsync(executor, 0);
+        Assert.Equal(new[] { "a", "b" }, calls);
+        calls.Clear();
+        PipelineTemplate composition = template.Concat(template, [new(before: 1, after: 2)]);
+        using var other = new CompiledPipelinePlan(composition);
+        await other.ExecuteAsync(executor, 0);
+        Assert.Equal(new[] { "a", "b", "a", "b" }, calls);
+        Assert.Equal("a", template.Stages[0].Key.Id);
+        Assert.Equal(new PipelineDependency(0, 1), template.Dependencies[0]);
+    }
+
+    /// <summary>The public surface exposes direct descriptors and no legacy mutable construction or run wrapper.</summary>
+    [Fact]
+    public void PublicSurfaceHasOnlyDirectConstruction()
+    {
+        Type[] exported = typeof(CompiledPipelinePlan).Assembly.GetExportedTypes();
+        Assert.DoesNotContain(exported, type => type.Name.Contains("Builder", StringComparison.Ordinal) || type.Name.Contains("Handle", StringComparison.Ordinal) || type.Name.Contains("Run", StringComparison.Ordinal));
+        Assert.DoesNotContain(exported.SelectMany(type => type.GetMethods()), method => method.Name is "Compile" or "Prepare" or "PrepareAsync" or "Run" or "Reset");
+        Assert.NotNull(typeof(CompiledPipelinePlan).GetConstructor([typeof(ReadOnlySpan<PipelineStageDefinition>), typeof(ReadOnlySpan<PipelineDependency>), typeof(PipelineBudget)]));
+        Assert.Equal(typeof(ReadOnlySpan<PipelineStageDefinition>), typeof(PipelineTemplate).GetProperty("Stages")!.PropertyType);
+        Assert.Equal(typeof(ReadOnlySpan<PipelineDependency>), typeof(PipelineTemplate).GetProperty("Dependencies")!.PropertyType);
     }
 
     /// <summary>The first original exception wins after every started branch terminates.</summary>
@@ -107,10 +124,11 @@ public sealed class ValidationTests
     [Fact]
     public async Task FirstFaultSurvivesCancellationAndLaterFaultAsync()
     {
-        using var builder = new PipelineBuilder();
-        builder.Add(new LogicalStageKey("first"));
-        builder.Add(new LogicalStageKey("second"));
-        using CompiledPipelinePlan plan = builder.Compile();
+        var stages = new List<PipelineStageDefinition>();
+        var dependencies = new List<PipelineDependency>();
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("first")));
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("second")));
+        using var plan = new CompiledPipelinePlan(stages.ToArray(), dependencies.ToArray());
         using var cancellation = new CancellationTokenSource();
         var tokens = new List<PipelineStageCompletionToken>();
         Task task = plan.ExecuteAsync(new Executor((_, token) => tokens.Add(token)), 0, cancellation.Token).AsTask();
@@ -128,10 +146,11 @@ public sealed class ValidationTests
     [Fact]
     public async Task StageCancellationDrainsAsync()
     {
-        using var builder = new PipelineBuilder();
-        builder.Add(new LogicalStageKey("one"));
-        builder.Add(new LogicalStageKey("two"));
-        using CompiledPipelinePlan plan = builder.Compile();
+        var stages = new List<PipelineStageDefinition>();
+        var dependencies = new List<PipelineDependency>();
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("one")));
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("two")));
+        using var plan = new CompiledPipelinePlan(stages.ToArray(), dependencies.ToArray());
         var tokens = new List<PipelineStageCompletionToken>();
         Task task = plan.ExecuteAsync(new Executor((_, token) => tokens.Add(token)), 0).AsTask();
         Assert.True(tokens[0].TryCancel());
@@ -146,12 +165,8 @@ public sealed class ValidationTests
     [Fact]
     public async Task CompletionCannotCrossPlanOwnershipAsync()
     {
-        using var firstBuilder = new PipelineBuilder();
-        firstBuilder.Add(new LogicalStageKey("first"));
-        using var secondBuilder = new PipelineBuilder();
-        secondBuilder.Add(new LogicalStageKey("second"));
-        using CompiledPipelinePlan first = firstBuilder.Compile();
-        using CompiledPipelinePlan second = secondBuilder.Compile();
+        using var first = new CompiledPipelinePlan([new(new LogicalStageKey("first"))], []);
+        using var second = new CompiledPipelinePlan([new(new LogicalStageKey("second"))], []);
         PipelineStageCompletionToken firstToken = default;
         PipelineStageCompletionToken secondToken = default;
         Task firstTask = first.ExecuteAsync(new Executor((_, token) => firstToken = token), 0).AsTask();
@@ -169,9 +184,10 @@ public sealed class ValidationTests
     [Fact]
     public async Task SimultaneousClaimsHaveOneWinnerAsync()
     {
-        using var builder = new PipelineBuilder();
-        builder.Add(new LogicalStageKey("one"));
-        using CompiledPipelinePlan plan = builder.Compile();
+        var stages = new List<PipelineStageDefinition>();
+        var dependencies = new List<PipelineDependency>();
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("one")));
+        using var plan = new CompiledPipelinePlan(stages.ToArray(), dependencies.ToArray());
         var begin = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         int starts = 0;
         int rejected = 0;
@@ -207,13 +223,15 @@ public sealed class ValidationTests
     [InlineData(PipelineJoin.Any, true)]
     public async Task DifferentConditionsOnSameEndpointsAreCombinedAsync(PipelineJoin join, bool shouldStart)
     {
-        using var builder = new PipelineBuilder();
-        PipelineStageHandle source = builder.Add(new LogicalStageKey("source"));
-        PipelineStageHandle after = builder.Add(new LogicalStageKey("after"), join);
-        builder.After(after, source, PipelineCondition.True);
-        builder.After(after, source, PipelineCondition.False);
-        Assert.Throws<ArgumentException>(() => builder.After(after, source, PipelineCondition.True));
-        using CompiledPipelinePlan plan = builder.Compile();
+        var stages = new List<PipelineStageDefinition>();
+        var dependencies = new List<PipelineDependency>();
+        int source = stages.Count;
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("source")));
+        int after = stages.Count;
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("after"), join));
+        dependencies.Add(new PipelineDependency(source, after, PipelineCondition.True));
+        dependencies.Add(new PipelineDependency(source, after, PipelineCondition.False));
+        using var plan = new CompiledPipelinePlan(stages.ToArray(), dependencies.ToArray());
         bool started = false;
         var executor = new Executor((key, token) =>
         {

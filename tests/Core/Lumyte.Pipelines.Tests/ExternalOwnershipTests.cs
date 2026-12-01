@@ -13,14 +13,18 @@ public sealed class ExternalOwnershipTests
     [InlineData(true)]
     public async Task AcceptedOperationWaitSurvivesStopBeforeSubmitReturnsAsync(bool failSibling)
     {
-        using var builder = new PipelineBuilder();
-        builder.Add(new LogicalStageKey("Sibling"));
-        PipelineStageHandle submit = builder.Add(new LogicalStageKey("Submit"));
-        PipelineStageHandle wait = builder.Add(new LogicalStageKey("Wait"), cleanup: true);
-        PipelineStageHandle publish = builder.Add(new LogicalStageKey("Publish"));
-        builder.After(wait, submit, PipelineCondition.Always);
-        builder.After(publish, wait);
-        using CompiledPipelinePlan plan = builder.Compile();
+        var stages = new List<PipelineStageDefinition>();
+        var dependencies = new List<PipelineDependency>();
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("Sibling")));
+        int submit = stages.Count;
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("Submit")));
+        int wait = stages.Count;
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("Wait"), cleanup: true));
+        int publish = stages.Count;
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("Publish")));
+        dependencies.Add(new PipelineDependency(submit, wait, PipelineCondition.Always));
+        dependencies.Add(new PipelineDependency(wait, publish));
+        using var plan = new CompiledPipelinePlan(stages.ToArray(), dependencies.ToArray());
         using var cancellation = new CancellationTokenSource();
         var original = new InvalidOperationException("sibling failure after external acceptance");
         PipelineStageCompletionToken sibling = default;
@@ -96,11 +100,14 @@ public sealed class ExternalOwnershipTests
     [Fact]
     public async Task WaitWithoutAcceptedOperationIsNoOpAsync()
     {
-        using var builder = new PipelineBuilder();
-        PipelineStageHandle submit = builder.Add(new LogicalStageKey("Submit"));
-        PipelineStageHandle wait = builder.Add(new LogicalStageKey("Wait"), cleanup: true);
-        builder.After(wait, submit, PipelineCondition.Always);
-        using CompiledPipelinePlan plan = builder.Compile();
+        var stages = new List<PipelineStageDefinition>();
+        var dependencies = new List<PipelineDependency>();
+        int submit = stages.Count;
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("Submit")));
+        int wait = stages.Count;
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("Wait"), cleanup: true));
+        dependencies.Add(new PipelineDependency(submit, wait, PipelineCondition.Always));
+        using var plan = new CompiledPipelinePlan(stages.ToArray(), dependencies.ToArray());
         bool accepted = false;
         bool waitStarted = false;
         var executor = new Executor((key, token) =>

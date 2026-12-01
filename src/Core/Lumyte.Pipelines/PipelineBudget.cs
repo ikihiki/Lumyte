@@ -1,6 +1,6 @@
 namespace Lumyte.Pipelines;
 
-/// <summary>Finite capacities: stages and edges before builder growth, controls before compiled storage allocation.</summary>
+/// <summary>Finite capacities checked before descriptor copies and compiled execution storage allocation.</summary>
 public sealed class PipelineBudget
 {
     /// <summary>Gets the maximum stage count.</summary>

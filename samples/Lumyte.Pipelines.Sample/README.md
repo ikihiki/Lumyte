@@ -22,7 +22,10 @@ hardware completion is claimed.
 
 Only ManagedExecutor maps logical keys to execution targets and typed callbacks.
 Compiled metadata contains no application delegate or target. Reuse immutable
-PipelineTemplate metadata through Include; never rerun a CompiledPipelinePlan.
+PipelineTemplate metadata through its direct constructor and pure Concat;
+construct each CompiledPipelinePlan directly and never rerun it. Array positions
+identify call sites; dependencies point from Before to After. Metadata snapshots
+caller arrays, demonstrated by mutating the original arrays before execution.
 
 Strict NativeAOT validation uses the same executable and assertions:
 

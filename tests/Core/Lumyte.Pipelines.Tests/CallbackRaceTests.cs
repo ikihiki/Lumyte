@@ -13,10 +13,11 @@ public sealed class CallbackRaceTests
     {
         for (int iteration = 0; iteration < 128; iteration++)
         {
-            using var builder = new PipelineBuilder();
-            builder.Add(new LogicalStageKey("a"));
-            builder.Add(new LogicalStageKey("b"));
-            using CompiledPipelinePlan plan = builder.Compile();
+            var stages = new List<PipelineStageDefinition>();
+            var dependencies = new List<PipelineDependency>();
+            stages.Add(new PipelineStageDefinition(new LogicalStageKey("a")));
+            stages.Add(new PipelineStageDefinition(new LogicalStageKey("b")));
+            using var plan = new CompiledPipelinePlan(stages.ToArray(), dependencies.ToArray());
             using var cancellation = new CancellationTokenSource();
             var tokens = new List<PipelineStageCompletionToken>();
             var executor = new Executor((_, token) => tokens.Add(token));
@@ -46,10 +47,11 @@ public sealed class CallbackRaceTests
     [Fact]
     public async Task ThrowAfterCompleteStillDrainsSiblingAsync()
     {
-        using var builder = new PipelineBuilder();
-        builder.Add(new LogicalStageKey("pending"));
-        builder.Add(new LogicalStageKey("throwAfterEnd"));
-        using CompiledPipelinePlan plan = builder.Compile();
+        var stages = new List<PipelineStageDefinition>();
+        var dependencies = new List<PipelineDependency>();
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("pending")));
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("throwAfterEnd")));
+        using var plan = new CompiledPipelinePlan(stages.ToArray(), dependencies.ToArray());
         PipelineStageCompletionToken pending = default;
         var original = new InvalidOperationException("after end");
         var executor = new Executor((key, token) =>
@@ -75,9 +77,10 @@ public sealed class CallbackRaceTests
     [Fact]
     public async Task ReportedFailureWinsLaterStartThrowAsync()
     {
-        using var builder = new PipelineBuilder();
-        builder.Add(new LogicalStageKey("failThenThrow"));
-        using CompiledPipelinePlan plan = builder.Compile();
+        var stages = new List<PipelineStageDefinition>();
+        var dependencies = new List<PipelineDependency>();
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("failThenThrow")));
+        using var plan = new CompiledPipelinePlan(stages.ToArray(), dependencies.ToArray());
         var first = new ArgumentException("first");
         var later = new InvalidOperationException("later");
         var executor = new Executor((_, token) =>

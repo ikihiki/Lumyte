@@ -14,7 +14,7 @@
 
 ## 決定
 
-開始前から一回分の状態を持つ CompiledPipelinePlan を作り、唯一の実行入口を ExecuteAsync とする。グラフは「何を、いつ開始できるか」を決め、借用した外部実行器の Start を呼ぶ。実行場所、device、queue、native 資源と実際の CPU 配送は外部実行器が管理する。
+stage 定義と依存辺を constructor に渡し、開始前から一回分の状態を持つ CompiledPipelinePlan を直接作る。構築時に定義を検証・複製し、唯一の実行入口を ExecuteAsync とする。グラフは「何を、いつ開始できるか」を決め、借用した外部実行器の Start を呼ぶ。実行場所、device、queue、native 資源と実際の CPU 配送は外部実行器が管理する。
 
 ### 利用者の変更前・変更後
 
@@ -40,11 +40,12 @@ int before = await BeforeAsync(() => new ValueTask<int>(10),
 using System;
 using Lumyte.Pipelines;
 
-using var builder = new PipelineBuilder();
-var produce = builder.Add(new LogicalStageKey("produce"));
-var increment = builder.Add(new LogicalStageKey("increment"));
-builder.After(increment, produce);
-var plan = builder.Compile();
+using var plan = new CompiledPipelinePlan(
+    [
+        new PipelineStageDefinition(new LogicalStageKey("produce")),
+        new PipelineStageDefinition(new LogicalStageKey("increment"))
+    ],
+    [new PipelineDependency(0, 1)]);
 var state = new AppState();
 await plan.ExecuteAsync(new AppExecutor(), state);
 Console.WriteLine(state.Value); // 11
@@ -52,7 +53,7 @@ Console.WriteLine(state.Value); // 11
 
 ### 公開境界と API 差分
 
-比較元は基準コミットである。既存 API の削除・改名・保証変更はなく、次は追加する判断対象メンバーの抜粋である。共通操作は基底クラスに一度だけ宣言し、template 専用 builder と実行用 builder が継承する。
+比較元は基準コミットである。既存 API の削除・改名・保証変更はなく、次は追加する判断対象メンバーの抜粋である。stage ID は定義配列の添字、依存辺の向きは Before から After とする。構築だけで実行前の状態が揃い、実行用の別オブジェクトは作らない。
 
 ~~~diff
 +namespace Lumyte.Pipelines
@@ -62,37 +63,50 @@ Console.WriteLine(state.Value); // 11
 +        public LogicalStageKey(string id); // 空・空白・null を拒否。default は無効。
 +        public string Id { get; }
 +    }
-+    public readonly struct PipelineStageHandle; // default・他 builder を拒否。
 +    public enum PipelineCondition { Success, Always, True, False }
 +    public enum PipelineJoin { All, Any }
-+    public abstract class PipelineGraphBuilder : IDisposable
++    public readonly record struct PipelineStageDefinition
 +    {
-+        public PipelineStageHandle Add(LogicalStageKey key,
++        public PipelineStageDefinition(LogicalStageKey key,
 +            PipelineJoin join = PipelineJoin.All, bool cleanup = false);
-+        public void After(PipelineStageHandle after, PipelineStageHandle before,
++        public LogicalStageKey Key { get; }
++        public PipelineJoin Join { get; }
++        public bool Cleanup { get; }
++    }
++    public readonly record struct PipelineDependency
++    {
++        public PipelineDependency(int before, int after,
 +            PipelineCondition condition = PipelineCondition.Success);
-+        public PipelineStageHandle[] Include(PipelineTemplate template);
-+        public void Dispose(); // 作成済み plan と template は失効しない。
++        public int Before { get; }
++        public int After { get; }
++        public PipelineCondition Condition { get; }
 +    }
-+    public sealed class PipelineBuilder : PipelineGraphBuilder
-+    {
-+        public PipelineBuilder(PipelineBudget? budget = null);
-+        public CompiledPipelinePlan Compile(); // freeze、循環を拒否。一回分の状態を作る。
-+    }
-+    public sealed class PipelineTemplateBuilder : PipelineGraphBuilder
-+    {
-+        public PipelineTemplateBuilder(PipelineBudget? budget = null);
-+        public PipelineTemplate Build(); // freeze。不変メタデータだけを作る。
-+    }
-+    public sealed class PipelineTemplate { public int StageCount { get; } }
 +    public sealed class PipelineBudget
 +    {
 +        public int MaxStages { get; init; } = 65536;
 +        public int MaxEdges { get; init; } = 262144;
 +        public int MaxControls { get; init; } = 65536;
 +    }
++    public sealed class PipelineTemplate
++    {
++        // 定義を検証・複製する。実行状態は持たない。
++        public PipelineTemplate(ReadOnlySpan<PipelineStageDefinition> stages,
++            ReadOnlySpan<PipelineDependency> dependencies, PipelineBudget? budget = null);
++        public int StageCount { get; }
++        public ReadOnlySpan<PipelineStageDefinition> Stages { get; }
++        public ReadOnlySpan<PipelineDependency> Dependencies { get; }
++        // next の添字を再配置。crossDependencies は結合後の全体添字。
++        public PipelineTemplate Concat(PipelineTemplate next,
++            ReadOnlySpan<PipelineDependency> crossDependencies = default,
++            PipelineBudget? budget = null);
++    }
 +    public sealed class CompiledPipelinePlan : IDisposable
 +    {
++        // 定義を検証・複製し、一回分の実行状態を確保する。
++        public CompiledPipelinePlan(ReadOnlySpan<PipelineStageDefinition> stages,
++            ReadOnlySpan<PipelineDependency> dependencies, PipelineBudget? budget = null);
++        // 検証済み不変定義を共有し、実行状態は新しく作る。容量は再検査する。
++        public CompiledPipelinePlan(PipelineTemplate template, PipelineBudget? budget = null);
 +        public int StageCount { get; }
 +        // executor は必須。一回限り。取消は未開始の通常 stage を抑止する。
 +        public ValueTask ExecuteAsync<TContext>(IPipelineStageExecutor<TContext> executor,
@@ -116,7 +130,9 @@ Console.WriteLine(state.Value); // 11
 +}
 ~~~
 
-PipelineBudget は MaxStages、MaxEdges、MaxControls の有限な上限を設定する。stage と辺の追加時に容量を検査し、複数先行を持つ制御点の上限は freeze 時に検査する。無効な enum、重複する同一条件の辺、無効または他 builder の handle を拒否し、循環はコンパイル時に拒否する。freeze または Dispose 後の変更、再度の Build や Compile は拒否する。
+PipelineBudget は MaxStages、MaxEdges、MaxControls の有限な上限を設定する。constructor は stage 数、辺数、複数先行を持つ制御点数を検査し、上限超過は InvalidOperationException、負の上限は ArgumentOutOfRangeException とする。無効な key や enum、範囲外の辺の添字、自己辺、重複する同一の Before・After・Condition、循環を実作業の開始前に拒否する。default の依存辺は 0 → 0 の自己辺なので拒否する。空グラフは許し、一回分の実行権を消費する。
+
+入力配列の所有権は呼び出し側に残すが、constructor は定義の snapshot を保持する。constructor と Concat の呼び出し中は、呼び出し側が入力 span の背後の配列を変更せず安定させる。呼び出し終了後の元配列の変更は plan や template に反映しない。PipelineTemplate は不変の定義だけを保持し、その定義を複数の plan が共有しても、終端状態と合流の残数を共有しない。Concat は両入力を変更せず、新しい平坦な template を返す。結合時にも添字、重複、循環と容量を検査する。
 
 ### 論理制御と実作業の所有権
 
@@ -188,14 +204,15 @@ produce → increment は前掲の変更後のコードに対応する。Start(p
 left と right を独立に開始し、その両方から joined へ接続する。left が未完了でも right の Start を呼べることと、両方の終了まで joined を始めないことを区別する。物理的な同時実行は外部実行器の責務である。
 
 ~~~csharp
-using var builder = new PipelineBuilder();
-var left = builder.Add(new LogicalStageKey("left"));
-var right = builder.Add(new LogicalStageKey("right"));
-var joined = builder.Add(new LogicalStageKey("joined"));
-builder.After(joined, left);
-builder.After(joined, right);
+using var plan = new CompiledPipelinePlan(
+    [
+        new PipelineStageDefinition(new LogicalStageKey("left")),
+        new PipelineStageDefinition(new LogicalStageKey("right")),
+        new PipelineStageDefinition(new LogicalStageKey("joined"))
+    ],
+    [new PipelineDependency(0, 2), new PipelineDependency(1, 2)]);
 var state = new AppState();
-var completion = builder.Compile().ExecuteAsync(new AppExecutor(), state);
+var completion = plan.ExecuteAsync(new AppExecutor(), state);
 // ここで left と right は両方 Pending、joined は未開始。
 state.Pending["left"].TryComplete();
 state.Pending["right"].TryComplete();
@@ -207,17 +224,16 @@ await completion;
 choose → (true-path | false-path) → merge とする。非選択枝は外部通知を待たず省略され、選択枝の成功と非選択枝の省略が伝わった後、Any の merge が始まる。
 
 ~~~csharp
-using var builder = new PipelineBuilder();
-var choose = builder.Add(new LogicalStageKey("choose"));
-var yes = builder.Add(new LogicalStageKey("true-path"));
-var no = builder.Add(new LogicalStageKey("false-path"));
-var merge = builder.Add(new LogicalStageKey("merge"), PipelineJoin.Any);
-builder.After(yes, choose, PipelineCondition.True);
-builder.After(no, choose, PipelineCondition.False);
-builder.After(merge, yes);
-builder.After(merge, no);
-await builder.Compile().ExecuteAsync(new AppExecutor(), new AppState { Choice = false });
-// false-path と merge だけが開始され、true-path は省略される。
+using var plan = new CompiledPipelinePlan(
+    [
+        new PipelineStageDefinition(new LogicalStageKey("choose")),
+        new PipelineStageDefinition(new LogicalStageKey("true-path")),
+        new PipelineStageDefinition(new LogicalStageKey("false-path")),
+        new PipelineStageDefinition(new LogicalStageKey("merge"), PipelineJoin.Any)
+    ],
+    [new PipelineDependency(0, 1, PipelineCondition.True), new PipelineDependency(0, 2, PipelineCondition.False), new PipelineDependency(1, 3), new PipelineDependency(2, 3)]);
+await plan.ExecuteAsync(new AppExecutor(), new AppState { Choice = false });
+// choose、false-path、merge が開始され、true-path は省略される。
 ~~~
 
 ### 利用例4: 準備と入力を並行し、記録、投入、実完了待ちへ進む
@@ -225,20 +241,18 @@ await builder.Compile().ExecuteAsync(new AppExecutor(), new AppState { Choice = 
 (prepare & payload) → record → submit → fence → publish と構成する。prepare は公開 lifecycle API ではなく、一つの論理操作名である。fence は cleanup stage とし、submit の終端を Always で受ける。
 
 ~~~csharp
-using var builder = new PipelineBuilder();
-var prepare = builder.Add(new LogicalStageKey("prepare"));
-var payload = builder.Add(new LogicalStageKey("payload"));
-var record = builder.Add(new LogicalStageKey("record"));
-var submit = builder.Add(new LogicalStageKey("submit"));
-var fence = builder.Add(new LogicalStageKey("fence"), cleanup: true);
-var publish = builder.Add(new LogicalStageKey("publish"));
-builder.After(record, prepare);
-builder.After(record, payload);
-builder.After(submit, record);
-builder.After(fence, submit, PipelineCondition.Always);
-builder.After(publish, fence);
+using var plan = new CompiledPipelinePlan(
+    [
+        new PipelineStageDefinition(new LogicalStageKey("prepare")),
+        new PipelineStageDefinition(new LogicalStageKey("payload")),
+        new PipelineStageDefinition(new LogicalStageKey("record")),
+        new PipelineStageDefinition(new LogicalStageKey("submit")),
+        new PipelineStageDefinition(new LogicalStageKey("fence"), cleanup: true),
+        new PipelineStageDefinition(new LogicalStageKey("publish"))
+    ],
+    [new PipelineDependency(0, 2), new PipelineDependency(1, 2), new PipelineDependency(2, 3), new PipelineDependency(3, 4, PipelineCondition.Always), new PipelineDependency(4, 5)]);
 var state = new AppState();
-var completion = builder.Compile().ExecuteAsync(new AppExecutor(), state);
+var completion = plan.ExecuteAsync(new AppExecutor(), state);
 // prepare と payload の両方が未完了でも開始済み。
 state.Pending["prepare"].TryComplete();
 state.Pending["payload"].TryComplete();
@@ -256,14 +270,15 @@ native 資源の lease、GPU 配列、描画 API 全体の意味はこの判断�
 (left & right) → cleanup の cleanup は両先行の終端を Always で待つ。左の失敗または取消だけで全体を完了せず、右の実完了後に後始末してから結果を返す。
 
 ~~~csharp
-using var builder = new PipelineBuilder();
-var left = builder.Add(new LogicalStageKey("left"));
-var right = builder.Add(new LogicalStageKey("right"));
-var cleanup = builder.Add(new LogicalStageKey("cleanup"), cleanup: true);
-builder.After(cleanup, left, PipelineCondition.Always);
-builder.After(cleanup, right, PipelineCondition.Always);
+using var plan = new CompiledPipelinePlan(
+    [
+        new PipelineStageDefinition(new LogicalStageKey("left")),
+        new PipelineStageDefinition(new LogicalStageKey("right")),
+        new PipelineStageDefinition(new LogicalStageKey("cleanup"), cleanup: true)
+    ],
+    [new PipelineDependency(0, 2, PipelineCondition.Always), new PipelineDependency(1, 2, PipelineCondition.Always)]);
 var state = new AppState();
-var completion = builder.Compile().ExecuteAsync(new AppExecutor(), state);
+var completion = plan.ExecuteAsync(new AppExecutor(), state);
 bool cancelInstead = false; // true にすると stage 取消の例になる。
 if (cancelInstead) state.Pending["left"].TryCancel();
 else state.Pending["left"].TryFail(new InvalidOperationException("left failed"));
@@ -277,64 +292,65 @@ cleanup フラグは「失敗・取消後でも開始を許す」指定であり
 
 ### 利用例6: 専用 template を二回挿入し、実行ごとに新しい plan を作る
 
-PipelineTemplateBuilder → PipelineTemplate → PipelineBuilder.Include → Compile → ExecuteAsync とする。template は実行状態や可変 callback を持たず、同じ template の二回の挿入は異なる呼び出し位置 ID に展開される。
+PipelineTemplate の直接構築 → Concat → CompiledPipelinePlan の直接構築 → ExecuteAsync とする。template は実行状態や可変 callback を持たず、同じ template の二回の結合は異なる呼び出し位置 ID に展開される。
 
 ~~~csharp
-using var source = new PipelineTemplateBuilder();
-var produce = source.Add(new LogicalStageKey("produce"));
-var increment = source.Add(new LogicalStageKey("increment"));
-source.After(increment, produce);
-PipelineTemplate template = source.Build();
-source.Dispose();
-
+var template = new PipelineTemplate(
+    [new PipelineStageDefinition(new LogicalStageKey("produce")),
+     new PipelineStageDefinition(new LogicalStageKey("increment"))],
+    [new PipelineDependency(0, 1)]);
+// 次の template の添字は 2,3 に移り、crossDependencies は全体の添字を使う。
+PipelineTemplate twice = template.Concat(template, [new PipelineDependency(1, 2)]);
 for (int execution = 0; execution < 2; execution++)
 {
-    using var builder = new PipelineBuilder();
-    var first = builder.Include(template);
-    var second = builder.Include(template);
-    builder.After(second[0], first[1]);
-    var plan = builder.Compile(); // 毎回別の一回実行オブジェクト。
+    using var plan = new CompiledPipelinePlan(twice); // 毎回別の一回実行オブジェクト。
     var state = new AppState();
     await plan.ExecuteAsync(new AppExecutor(), state);
-    // callSiteId は first が 0,1、second が 2,3。
+    // callSiteId は一つ目が 0,1、二つ目が 2,3。
 }
 ~~~
 
 ### 利用例7: template の境界を越えて stage を接続する
 
-ソースの単位は実行の障壁ではない。outer → inner[0] → inner[1] → after は一枚のグラフになり、template 全体を不透明な Execute 呼び出しとして包まない。Include が返す handle は挿入先 builder 所属なので、元 builder の handle を流用しない。
+ソースの単位は実行の障壁ではない。outer → inner[0] → inner[1] → after は一枚のグラフになり、template 全体を不透明な Execute 呼び出しとして包まない。Concat は後半の添字を前半の stage 数だけずらす。追加する境界越えの辺は、結合後の全体添字で指定する。
 
 ~~~csharp
-using var source = new PipelineTemplateBuilder();
-var a = source.Add(new LogicalStageKey("a"));
-var b = source.Add(new LogicalStageKey("b"));
-source.After(b, a);
-var template = source.Build();
-using var builder = new PipelineBuilder();
-var outer = builder.Add(new LogicalStageKey("outer"));
-var inner = builder.Include(template);
-var after = builder.Add(new LogicalStageKey("after"));
-builder.After(inner[0], outer);
-builder.After(after, inner[1]);
-await builder.Compile().ExecuteAsync(new AppExecutor(), new AppState());
+var inner = new PipelineTemplate(
+    [new PipelineStageDefinition(new LogicalStageKey("a")),
+     new PipelineStageDefinition(new LogicalStageKey("b"))],
+    [new PipelineDependency(0, 1)]);
+var outer = new PipelineTemplate([new PipelineStageDefinition(new LogicalStageKey("outer"))], []);
+var after = new PipelineTemplate([new PipelineStageDefinition(new LogicalStageKey("after"))], []);
+PipelineTemplate combined = outer
+    .Concat(inner, [new PipelineDependency(0, 1)])
+    .Concat(after, [new PipelineDependency(2, 3)]);
+// combined.Stages と combined.Dependencies から平坦な定義を観測できる。
+using var plan = new CompiledPipelinePlan(combined);
+await plan.ExecuteAsync(new AppExecutor(), new AppState());
 ~~~
 
-### 利用例8: 一回限りの実行と builder の寿命
+### 利用例8: 入力配列の snapshot と一回限りの実行
 
-Compile → builder.Dispose → ExecuteAsync → 終端を許す。一方、開始済み・完了済みの plan への再度の ExecuteAsync は、同時呼び出し、成功後、失敗後、取消後のすべてで拒否する。共有の実行結果を返す冪等入口ではない。
+入力配列 → constructor の snapshot → 元配列の変更 → ExecuteAsync の順でも、構築時の定義を維持する。一方、開始済み・完了済みの plan への再度の ExecuteAsync は、同時呼び出し、成功後、失敗後、取消後のすべてで拒否する。共有の実行結果を返す冪等入口ではない。
 
 ~~~csharp
-var builder = new PipelineBuilder();
-builder.Add(new LogicalStageKey("left"));
-var plan = builder.Compile();
-builder.Dispose();
+PipelineStageDefinition[] declarations =
+[
+    new PipelineStageDefinition(new LogicalStageKey("left")),
+    new PipelineStageDefinition(new LogicalStageKey("increment"))
+];
+PipelineDependency[] dependencies = [new PipelineDependency(0, 1)];
+using var plan = new CompiledPipelinePlan(declarations, dependencies);
+// constructor は入力を複製済み。元配列を変更しても plan の意味は変わらない。
+declarations[0] = new PipelineStageDefinition(new LogicalStageKey("right"));
+dependencies[0] = new PipelineDependency(1, 0);
 var executor = new AppExecutor();
 var state = new AppState();
 var completion = plan.ExecuteAsync(executor, state);
 try { await plan.ExecuteAsync(executor, state); }
 catch (InvalidOperationException) { /* 実行中の再呼び出しを拒否。 */ }
-state.Pending["left"].TryComplete();
-await completion;
+state.Pending["left"].TryComplete(); // right ではなく、元の left が開始している。
+await completion; // 元の依存 0 → 1 に従って increment が実行される。
 try { await plan.ExecuteAsync(executor, state); }
 catch (InvalidOperationException) { /* 終了後の再呼び出しも拒否。 */ }
 ~~~
@@ -361,6 +377,7 @@ stage record は SuccessorBegin と ControlIndex の二つの int からなる8�
 - **既存 JobGraph と workflow を拡張する**: 実行先・予約・owner を統合できる一方、外部実行器だけを使う論理制御にも runtime への所属を要求する。この追加では配送責務を分離する。
 - **コンパイル済み plan を再利用し、毎回別の Run を作る**: メタデータの再利用は容易だが、plan と Run の所有境界や通知世代を増やす。一回分の状態を plan 自身に持たせ、再利用は専用 template に限定する。
 - **template 全体を一つの stage として実行する**: source の分割は容易だが、境界を越える依存と合流を隠してしまう。メタデータを平坦に展開し、呼び出し位置を新しく割り当てる。
+- **可変な組立てオブジェクトから実行用オブジェクトを作る**: 編集途中の操作は書きやすいが、直接構築する定義とは別の可変状態と確定操作が増える。定義の配列と constructor による検証・複製で境界を一つにする。
 - **制御グラフ自身を CPU scheduler にする**: 並列数や affinity を一箇所で扱えるが、制御と配置を再び結び付ける。外部 executor の選択に任せる。
 
 ## 結果と影響
@@ -369,4 +386,4 @@ stage record は SuccessorBegin と ControlIndex の二つの int からなる8�
 
 既存 Execution API の受付と所有権契約は維持する。新機構は thread pool、物理 queue、host の完全な schema、GPU 配列や native backend を提供しない。外部実行器の終了通知、context 内の共有値の同期、資源の利用権と静止後の解放は利用側の責務となる。公開 Reflection や source generator を実行の前提にはしない。
 
-受け入れ条件は、八つの利用例に加え、default・重複・遅延 token、他 builder の handle、自己辺・循環・容量超過、深い同期直列経路、再入、同時終了通知、最初の失敗、事前取消と実行中取消を確認することである。メモリについては record の実サイズと合流状態の配置を構造テストで確認し、plan 全体の費用や速度の保証に読み替えない。手動の外部完了による検証は native device や実際の fence 連携の検証を代替しない。
+受け入れ条件は、八つの利用例に加え、default・重複・遅延 token、入力配列の変更、辺の添字範囲、自己辺・循環・容量超過、深い同期直列経路、再入、同時終了通知、最初の失敗、事前取消と実行中取消を確認することである。メモリについては record の実サイズと合流状態の配置を構造テストで確認し、plan 全体の費用や速度の保証に読み替えない。手動の外部完了による検証は native device や実際の fence 連携の検証を代替しない。

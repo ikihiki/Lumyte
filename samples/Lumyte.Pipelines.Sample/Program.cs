@@ -9,18 +9,21 @@ Console.WriteLine("Pipelines: templates, both branch ports, fork/join and extern
 
 static async Task TemplatesAsync()
 {
-    using var templateBuilder = new PipelineTemplateBuilder();
-    PipelineStageHandle input = templateBuilder.Add(new LogicalStageKey("Input"));
-    PipelineStageHandle increment = templateBuilder.Add(new LogicalStageKey("Increment"));
-    templateBuilder.After(increment, input);
-    PipelineTemplate template = templateBuilder.Build();
+    PipelineStageDefinition[] stages =
+    [
+        new(new LogicalStageKey("Input")),
+        new(new LogicalStageKey("Increment")),
+    ];
+    PipelineDependency[] dependencies = [new(0, 1)];
+    var template = new PipelineTemplate(stages, dependencies);
+    PipelineTemplate repeated = template.Concat(template, [new PipelineDependency(1, 2)]);
+
+    // Metadata snapshots caller storage, so later edits cannot change either invocation.
+    stages[0] = new PipelineStageDefinition(new LogicalStageKey("Unknown"));
+    dependencies[0] = new PipelineDependency(1, 0);
     foreach (int initial in new[] { 10, 20 })
     {
-        using var builder = new PipelineBuilder();
-        PipelineStageHandle[] first = builder.Include(template);
-        PipelineStageHandle[] second = builder.Include(template);
-        builder.After(second[0], first[1]);
-        using CompiledPipelinePlan plan = builder.Compile();
+        using var plan = new CompiledPipelinePlan(repeated);
         var context = new SampleContext(initial);
         var executor = new ManagedExecutor();
         await plan.ExecuteAsync(executor, context);
@@ -42,16 +45,19 @@ static async Task TemplatesAsync()
 
 static async Task BranchAsync(bool selected)
 {
-    using var builder = new PipelineBuilder();
-    PipelineStageHandle branch = builder.Add(new LogicalStageKey("Choose"));
-    PipelineStageHandle yes = builder.Add(new LogicalStageKey("Yes"));
-    PipelineStageHandle no = builder.Add(new LogicalStageKey("No"));
-    PipelineStageHandle merge = builder.Add(new LogicalStageKey("Merge"), PipelineJoin.Any);
-    builder.After(yes, branch, PipelineCondition.True);
-    builder.After(no, branch, PipelineCondition.False);
-    builder.After(merge, yes);
-    builder.After(merge, no);
-    using CompiledPipelinePlan plan = builder.Compile();
+    using var plan = new CompiledPipelinePlan(
+    [
+        new(new LogicalStageKey("Choose")),
+        new(new LogicalStageKey("Yes")),
+        new(new LogicalStageKey("No")),
+        new(new LogicalStageKey("Merge"), PipelineJoin.Any),
+    ],
+    [
+        new(0, 1, PipelineCondition.True),
+        new(0, 2, PipelineCondition.False),
+        new(1, 3),
+        new(2, 3),
+    ]);
     var context = new SampleContext(0) { Selected = selected };
     await plan.ExecuteAsync(new ManagedExecutor(), context);
     Check(context.Started.SequenceEqual(new[] { "Choose", selected ? "Yes" : "No", "Merge" }), "Only the selected port may run before the OR merge.");
@@ -59,19 +65,22 @@ static async Task BranchAsync(bool selected)
 
 static async Task ExternalCompletionAsync(bool cancel)
 {
-    using var builder = new PipelineBuilder();
-    PipelineStageHandle prepare = builder.Add(new LogicalStageKey("PrepareResources"));
-    PipelineStageHandle payload = builder.Add(new LogicalStageKey("Payload"));
-    PipelineStageHandle record = builder.Add(new LogicalStageKey("Record"));
-    PipelineStageHandle submit = builder.Add(new LogicalStageKey("Submit"));
-    PipelineStageHandle wait = builder.Add(new LogicalStageKey("Wait"), cleanup: true);
-    PipelineStageHandle publish = builder.Add(new LogicalStageKey("Publish"));
-    builder.After(record, prepare);
-    builder.After(record, payload);
-    builder.After(submit, record);
-    builder.After(wait, submit, PipelineCondition.Always);
-    builder.After(publish, wait);
-    using CompiledPipelinePlan plan = builder.Compile();
+    using var plan = new CompiledPipelinePlan(
+    [
+        new(new LogicalStageKey("PrepareResources")),
+        new(new LogicalStageKey("Payload")),
+        new(new LogicalStageKey("Record")),
+        new(new LogicalStageKey("Submit")),
+        new(new LogicalStageKey("Wait"), cleanup: true),
+        new(new LogicalStageKey("Publish")),
+    ],
+    [
+        new(0, 2),
+        new(1, 2),
+        new(2, 3),
+        new(3, 4, PipelineCondition.Always),
+        new(4, 5),
+    ]);
     var context = new SampleContext(0);
     var executor = new ManagedExecutor();
     using var cancellation = new CancellationTokenSource();

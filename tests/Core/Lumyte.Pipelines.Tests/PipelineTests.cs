@@ -11,20 +11,22 @@ public sealed class PipelineTests
     [Fact]
     public async Task SynchronousChainIsIterativeAsync()
     {
-        using var builder = new PipelineBuilder();
-        PipelineStageHandle previous = default;
+        var stages = new List<PipelineStageDefinition>();
+        var dependencies = new List<PipelineDependency>();
+        int previous = -1;
         for (int i = 0; i < 4096; i++)
         {
-            PipelineStageHandle current = builder.Add(new LogicalStageKey("increment"));
+            int current = stages.Count;
+            stages.Add(new PipelineStageDefinition(new LogicalStageKey("increment")));
             if (i != 0)
             {
-                builder.After(current, previous);
+                dependencies.Add(new PipelineDependency(previous, current));
             }
 
             previous = current;
         }
 
-        using CompiledPipelinePlan plan = builder.Compile();
+        using var plan = new CompiledPipelinePlan(stages.ToArray(), dependencies.ToArray());
         int depth = 0;
         int maximumDepth = 0;
         int count = 0;
@@ -45,16 +47,21 @@ public sealed class PipelineTests
     [Fact]
     public async Task ForkJoinStartsEveryReadyBranchAsync()
     {
-        using var builder = new PipelineBuilder();
-        PipelineStageHandle producer = builder.Add(new LogicalStageKey("producer"));
-        PipelineStageHandle a = builder.Add(new LogicalStageKey("a"));
-        PipelineStageHandle b = builder.Add(new LogicalStageKey("b"));
-        PipelineStageHandle join = builder.Add(new LogicalStageKey("join"));
-        builder.After(a, producer);
-        builder.After(b, producer);
-        builder.After(join, a);
-        builder.After(join, b);
-        using CompiledPipelinePlan plan = builder.Compile();
+        var stages = new List<PipelineStageDefinition>();
+        var dependencies = new List<PipelineDependency>();
+        int producer = stages.Count;
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("producer")));
+        int a = stages.Count;
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("a")));
+        int b = stages.Count;
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("b")));
+        int join = stages.Count;
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("join")));
+        dependencies.Add(new PipelineDependency(producer, a));
+        dependencies.Add(new PipelineDependency(producer, b));
+        dependencies.Add(new PipelineDependency(a, join));
+        dependencies.Add(new PipelineDependency(b, join));
+        using var plan = new CompiledPipelinePlan(stages.ToArray(), dependencies.ToArray());
         var pending = new Dictionary<string, PipelineStageCompletionToken>();
         var started = new List<string>();
         var executor = new DelegateExecutor<int>((key, _, _, token) =>
@@ -87,23 +94,30 @@ public sealed class PipelineTests
     [InlineData(false)]
     public async Task BranchPortsAndExplicitJoinsAsync(bool selected)
     {
-        using var builder = new PipelineBuilder();
-        PipelineStageHandle branch = builder.Add(new LogicalStageKey("branch"));
-        PipelineStageHandle yes = builder.Add(new LogicalStageKey("yes"));
-        PipelineStageHandle no = builder.Add(new LogicalStageKey("no"));
-        PipelineStageHandle all = builder.Add(new LogicalStageKey("all"));
-        PipelineStageHandle any = builder.Add(new LogicalStageKey("any"), PipelineJoin.Any);
-        PipelineStageHandle final = builder.Add(new LogicalStageKey("final"));
-        builder.After(yes, branch, PipelineCondition.True);
-        builder.After(no, branch, PipelineCondition.False);
-        builder.After(all, yes);
-        builder.After(all, no);
-        builder.After(any, yes);
-        builder.After(any, no);
-        builder.After(final, all, PipelineCondition.Always);
-        builder.After(final, any);
+        var stages = new List<PipelineStageDefinition>();
+        var dependencies = new List<PipelineDependency>();
+        int branch = stages.Count;
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("branch")));
+        int yes = stages.Count;
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("yes")));
+        int no = stages.Count;
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("no")));
+        int all = stages.Count;
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("all")));
+        int any = stages.Count;
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("any"), PipelineJoin.Any));
+        int final = stages.Count;
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("final")));
+        dependencies.Add(new PipelineDependency(branch, yes, PipelineCondition.True));
+        dependencies.Add(new PipelineDependency(branch, no, PipelineCondition.False));
+        dependencies.Add(new PipelineDependency(yes, all));
+        dependencies.Add(new PipelineDependency(no, all));
+        dependencies.Add(new PipelineDependency(yes, any));
+        dependencies.Add(new PipelineDependency(no, any));
+        dependencies.Add(new PipelineDependency(all, final, PipelineCondition.Always));
+        dependencies.Add(new PipelineDependency(any, final));
         var started = new List<string>();
-        using CompiledPipelinePlan plan = builder.Compile();
+        using var plan = new CompiledPipelinePlan(stages.ToArray(), dependencies.ToArray());
         var executor = new DelegateExecutor<int>((key, _, _, token) =>
         {
             started.Add(key.Id);
@@ -118,18 +132,25 @@ public sealed class PipelineTests
     [Fact]
     public async Task SubmitIsNotExternalCompletionAsync()
     {
-        using var builder = new PipelineBuilder();
-        PipelineStageHandle prepare = builder.Add(new LogicalStageKey("PrepareResources"));
-        PipelineStageHandle payload = builder.Add(new LogicalStageKey("Payload"));
-        PipelineStageHandle record = builder.Add(new LogicalStageKey("Record"));
-        PipelineStageHandle submit = builder.Add(new LogicalStageKey("Submit"));
-        PipelineStageHandle wait = builder.Add(new LogicalStageKey("Wait"), cleanup: true);
-        PipelineStageHandle publish = builder.Add(new LogicalStageKey("Publish"));
-        builder.After(record, prepare);
-        builder.After(record, payload);
-        builder.After(submit, record);
-        builder.After(wait, submit, PipelineCondition.Always);
-        builder.After(publish, wait);
+        var stages = new List<PipelineStageDefinition>();
+        var dependencies = new List<PipelineDependency>();
+        int prepare = stages.Count;
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("PrepareResources")));
+        int payload = stages.Count;
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("Payload")));
+        int record = stages.Count;
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("Record")));
+        int submit = stages.Count;
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("Submit")));
+        int wait = stages.Count;
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("Wait"), cleanup: true));
+        int publish = stages.Count;
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("Publish")));
+        dependencies.Add(new PipelineDependency(prepare, record));
+        dependencies.Add(new PipelineDependency(payload, record));
+        dependencies.Add(new PipelineDependency(record, submit));
+        dependencies.Add(new PipelineDependency(submit, wait, PipelineCondition.Always));
+        dependencies.Add(new PipelineDependency(wait, publish));
         var pending = new Dictionary<string, PipelineStageCompletionToken>();
         var state = new List<string>();
         bool accepted = false;
@@ -150,7 +171,7 @@ public sealed class PipelineTests
                 Assert.True(token.TryComplete());
             }
         });
-        using CompiledPipelinePlan plan = builder.Compile();
+        using var plan = new CompiledPipelinePlan(stages.ToArray(), dependencies.ToArray());
         Task task = plan.ExecuteAsync(executor, state).AsTask();
         Assert.Equal(new[] { "PrepareResources", "Payload" }, state);
         Assert.True(pending["PrepareResources"].TryComplete());
@@ -172,19 +193,13 @@ public sealed class PipelineTests
     [Fact]
     public async Task TemplatesFlattenAndPlansAreIndependentAsync()
     {
-        using var templateBuilder = new PipelineTemplateBuilder();
-        PipelineStageHandle input = templateBuilder.Add(new LogicalStageKey("input"));
-        PipelineStageHandle increment = templateBuilder.Add(new LogicalStageKey("increment"));
-        templateBuilder.After(increment, input);
-        PipelineTemplate template = templateBuilder.Build();
+        var template = new PipelineTemplate(
+            [new(new LogicalStageKey("input")), new(new LogicalStageKey("increment"))],
+            [new(before: 0, after: 1)]);
+        PipelineTemplate composition = template.Concat(template, [new(before: 1, after: 2)]);
         foreach (int initial in new[] { 10, 20 })
         {
-            using var builder = new PipelineBuilder();
-            PipelineStageHandle[] first = builder.Include(template);
-            PipelineStageHandle[] second = builder.Include(template);
-            Assert.Throws<ArgumentException>(() => builder.After(first[1], input));
-            builder.After(second[0], first[1]);
-            using CompiledPipelinePlan plan = builder.Compile();
+            using var plan = new CompiledPipelinePlan(composition);
             var calls = new List<int>();
             var values = new Dictionary<int, int>();
             var executor = new DelegateExecutor<int>((key, site, context, token) =>
@@ -205,13 +220,13 @@ public sealed class PipelineTests
     [Fact]
     public async Task EmptyGraphIsOneShotAsync()
     {
-        using var builder = new PipelineBuilder();
-        using CompiledPipelinePlan plan = builder.Compile();
+        var stages = new List<PipelineStageDefinition>();
+        var dependencies = new List<PipelineDependency>();
+        using var plan = new CompiledPipelinePlan(stages.ToArray(), dependencies.ToArray());
         var executor = new DelegateExecutor<int>((_, _, _, _) => throw new InvalidOperationException());
         await plan.ExecuteAsync(executor, 0);
         Assert.Throws<InvalidOperationException>(() => plan.ExecuteAsync(executor, 0));
-        Assert.Throws<InvalidOperationException>(() => builder.Compile());
-        Assert.Throws<InvalidOperationException>(() => builder.Add(new LogicalStageKey("late")));
+        Assert.Equal(0, plan.StageCount);
     }
 
     /// <summary>Cancellation claims the plan, skips normal work and still runs explicit cleanup.</summary>
@@ -219,11 +234,14 @@ public sealed class PipelineTests
     [Fact]
     public async Task PreCanceledExecutionIsConsumedAsync()
     {
-        using var builder = new PipelineBuilder();
-        PipelineStageHandle normal = builder.Add(new LogicalStageKey("normal"));
-        PipelineStageHandle cleanup = builder.Add(new LogicalStageKey("cleanup"), cleanup: true);
-        builder.After(cleanup, normal, PipelineCondition.Always);
-        using CompiledPipelinePlan plan = builder.Compile();
+        var stages = new List<PipelineStageDefinition>();
+        var dependencies = new List<PipelineDependency>();
+        int normal = stages.Count;
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("normal")));
+        int cleanup = stages.Count;
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("cleanup"), cleanup: true));
+        dependencies.Add(new PipelineDependency(normal, cleanup, PipelineCondition.Always));
+        using var plan = new CompiledPipelinePlan(stages.ToArray(), dependencies.ToArray());
         var calls = new List<string>();
         var executor = new DelegateExecutor<int>((key, _, _, token) =>
         {
@@ -243,14 +261,19 @@ public sealed class PipelineTests
     [InlineData(true)]
     public async Task FailureAndCancellationDrainStartedWorkAsync(bool cancel)
     {
-        using var builder = new PipelineBuilder();
-        PipelineStageHandle a = builder.Add(new LogicalStageKey("a"));
-        PipelineStageHandle b = builder.Add(new LogicalStageKey("b"));
-        PipelineStageHandle downstream = builder.Add(new LogicalStageKey("downstream"));
-        PipelineStageHandle cleanup = builder.Add(new LogicalStageKey("cleanup"), cleanup: true);
-        builder.After(downstream, a);
-        builder.After(cleanup, a, PipelineCondition.Always);
-        using CompiledPipelinePlan plan = builder.Compile();
+        var stages = new List<PipelineStageDefinition>();
+        var dependencies = new List<PipelineDependency>();
+        int a = stages.Count;
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("a")));
+        int b = stages.Count;
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("b")));
+        int downstream = stages.Count;
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("downstream")));
+        int cleanup = stages.Count;
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("cleanup"), cleanup: true));
+        dependencies.Add(new PipelineDependency(a, downstream));
+        dependencies.Add(new PipelineDependency(a, cleanup, PipelineCondition.Always));
+        using var plan = new CompiledPipelinePlan(stages.ToArray(), dependencies.ToArray());
         using var cancellation = new CancellationTokenSource();
         var tokens = new Dictionary<string, PipelineStageCompletionToken>();
         var calls = new List<string>();
@@ -302,9 +325,10 @@ public sealed class PipelineTests
     [InlineData(true)]
     public async Task StartThrowIsNeverLostAsync(bool endFirst)
     {
-        using var builder = new PipelineBuilder();
-        builder.Add(new LogicalStageKey("throw"));
-        using CompiledPipelinePlan plan = builder.Compile();
+        var stages = new List<PipelineStageDefinition>();
+        var dependencies = new List<PipelineDependency>();
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("throw")));
+        using var plan = new CompiledPipelinePlan(stages.ToArray(), dependencies.ToArray());
         var original = new InvalidOperationException("dispatcher");
         var executor = new DelegateExecutor<int>((_, _, _, token) =>
         {
@@ -328,9 +352,10 @@ public sealed class PipelineTests
         Assert.False(invalid.TryCancel());
         Assert.False(invalid.TryFail(new InvalidOperationException()));
         Assert.Throws<ArgumentNullException>(() => invalid.TryFail(null!));
-        using var builder = new PipelineBuilder();
-        builder.Add(new LogicalStageKey("pending"));
-        using CompiledPipelinePlan plan = builder.Compile();
+        var stages = new List<PipelineStageDefinition>();
+        var dependencies = new List<PipelineDependency>();
+        stages.Add(new PipelineStageDefinition(new LogicalStageKey("pending")));
+        using var plan = new CompiledPipelinePlan(stages.ToArray(), dependencies.ToArray());
         PipelineStageCompletionToken saved = default;
         Task task = plan.ExecuteAsync(new DelegateExecutor<int>((_, _, _, token) => saved = token), 0).AsTask();
         Assert.True(saved.TryComplete());
@@ -348,13 +373,14 @@ public sealed class PipelineTests
     {
         for (int iteration = 0; iteration < 24; iteration++)
         {
-            using var builder = new PipelineBuilder();
+            var stages = new List<PipelineStageDefinition>();
+            var dependencies = new List<PipelineDependency>();
             for (int i = 0; i < 64; i++)
             {
-                builder.Add(new LogicalStageKey("parallel"));
+                stages.Add(new PipelineStageDefinition(new LogicalStageKey("parallel")));
             }
 
-            using CompiledPipelinePlan plan = builder.Compile();
+            using var plan = new CompiledPipelinePlan(stages.ToArray(), dependencies.ToArray());
             var tokens = new ConcurrentBag<PipelineStageCompletionToken>();
             var executor = new DelegateExecutor<int>((_, _, _, token) => tokens.Add(token));
             Task execution = plan.ExecuteAsync(executor, 0).AsTask();
