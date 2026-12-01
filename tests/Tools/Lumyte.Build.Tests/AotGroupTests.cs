@@ -6,9 +6,11 @@ namespace Lumyte.Build.Tests;
 /// <summary>Balanced independent AOT groups retain the complete publish and executable manifest.</summary>
 public sealed class AotGroupTests
 {
-    private static readonly (string Name, int Group, bool Strict, int Seconds)[] _manifest =
+    private static readonly (string Name, int Group, bool Strict, int? Seconds)[] _manifest =
     [
-        ("Execution.Sample", 1, false, 14), ("Signals.Sample", 1, true, 7),
+        ("Execution.Sample", 1, false, 14),
+        ("Pipelines.Sample", 2, true, null), // Publication cost has not been measured.
+        ("Signals.Sample", 1, true, 7),
         ("Resources.AotSmoke", 1, false, 17), ("Resources.Graphics.AotSmoke", 1, true, 42),
         ("UI.Application.Headless.Sample", 2, true, 98), ("UI.Navigation.Sample", 1, true, 88),
         ("UI.Layout.Sample", 2, true, 87), ("UI.Functions.Sample", 1, true, 72),
@@ -32,10 +34,10 @@ public sealed class AotGroupTests
         fixture.Environment["ALSOFT_DRIVERS"] = null;
         BuildFixture.ProcessResult result = await RunAsync(fixture, group);
         Assert.True(result.ExitCode == 0, result.Output + result.Error);
-        (string Name, int Group, bool Strict, int Seconds)[] selected = _manifest.Where(item => group is null || group == "balanced-" + item.Group).ToArray();
+        (string Name, int Group, bool Strict, int? Seconds)[] selected = _manifest.Where(item => group is null || group == "balanced-" + item.Group).ToArray();
         JsonElement[] publishes = fixture.Records("dotnet");
         Assert.Equal(selected.Select(item => Project(item.Name)), publishes.Select(record => Arguments(record)[1]));
-        foreach ((string Name, int Group, bool Strict, int Seconds) item in selected)
+        foreach ((string Name, int Group, bool Strict, int? Seconds) item in selected)
         {
             string name = "Lumyte." + item.Name;
             string[] publish = Arguments(Assert.Single(publishes, record => Arguments(record)[1] == Project(item.Name)));
@@ -61,15 +63,16 @@ public sealed class AotGroupTests
         Assert.Equal(expectedLogs, Directory.GetFiles(fixture.Log, "*.jsonl").Select(Path.GetFileName).Order(StringComparer.Ordinal));
     }
 
-    /// <summary>The frozen groups are an exact disjoint union and mix measured expensive and cheap publications.</summary>
+    /// <summary>The groups are an exact disjoint union; known publication costs remain balanced without inventing missing measurements.</summary>
     [Fact]
     public void GroupsAreBalancedDisjointComplete()
     {
-        Assert.Equal(14, _manifest.Length);
-        Assert.Equal(14, _manifest.Select(item => item.Name).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(15, _manifest.Length);
+        Assert.Equal(15, _manifest.Select(item => item.Name).Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(9, _manifest.Count(item => item.Group == 1));
-        Assert.Equal(5, _manifest.Count(item => item.Group == 2));
-        Assert.InRange(Math.Abs(_manifest.Where(item => item.Group == 1).Sum(item => item.Seconds) - _manifest.Where(item => item.Group == 2).Sum(item => item.Seconds)), 0, 10);
+        Assert.Equal(6, _manifest.Count(item => item.Group == 2));
+        Assert.Equal("Pipelines.Sample", Assert.Single(_manifest, item => item.Seconds is null).Name);
+        Assert.InRange(Math.Abs(_manifest.Where(item => item.Group == 1).Sum(item => item.Seconds ?? 0) - _manifest.Where(item => item.Group == 2).Sum(item => item.Seconds ?? 0)), 0, 10);
     }
 
     /// <summary>Invalid and incompatible selectors cannot start child tools.</summary>
@@ -108,7 +111,7 @@ public sealed class AotGroupTests
         fixture.Environment["LUMYTE_TEST_STAGE_AOT"] = "1";
         if (executableFailure)
         {
-            fixture.Environment["LUMYTE_TEST_AOT_FAIL_EXECUTABLE"] = group == "balanced-1" ? "Lumyte.Execution.Sample" : "Lumyte.UI.Application.Headless.Sample";
+            fixture.Environment["LUMYTE_TEST_AOT_FAIL_EXECUTABLE"] = group == "balanced-1" ? "Lumyte.Execution.Sample" : "Lumyte.Pipelines.Sample";
         }
         else
         {
