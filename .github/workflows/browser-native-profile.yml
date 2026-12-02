@@ -41,8 +41,7 @@ jobs:
     - name: Same-runner bounded self-owned permission preflight
       run: |
         set -euo pipefail
-        perf_path=$(find -L /usr/lib/linux-tools -type f -name perf -executable 2>/dev/null | sort -V | tail -n 1 || true)
-        python3 tools/ci/native-browser-profile/preflight.py "$perf_path" "$RUNNER_TEMP/native-browser-profile/public/preflight.json"
+        python3 tools/ci/native-browser-profile/preflight.py "@installed" "$RUNNER_TEMP/native-browser-profile/public/preflight.json"
     - name: Fetch and verify original immutable UI publication
       env:
         GH_TOKEN: ${{ github.token }}

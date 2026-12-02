@@ -22,6 +22,27 @@ def trusted_perf(path):
         if q.st_mode&0o022:raise ToolUnavailable("perf-parent-writable-by-group-or-other")
     return str(p)
 
+def discover_perf(run=subprocess.run,trust=trusted_perf):
+    """Read package inventories only. Keep every original trust requirement."""
+    try:
+        inventory=run(["dpkg-query","-W","-f="+"$"+"{binary:Package}"+chr(10),"linux-tools-[0-9]*"],capture_output=True,text=True,timeout=3,check=False)
+        if inventory.returncode!=0 or len(inventory.stdout)>65536:raise ToolUnavailable("perf-package-inventory-unavailable")
+        packages=sorted(set(inventory.stdout.splitlines()))
+        if not packages or len(packages)>32 or any(not re.fullmatch(r"linux-tools-[0-9][A-Za-z0-9.+~:-]{0,100}",p) for p in packages):raise ToolUnavailable("perf-package-inventory-invalid")
+        candidates=set()
+        for package in packages:
+            files=run(["dpkg-query","-L",package],capture_output=True,text=True,timeout=3,check=False)
+            if files.returncode!=0 or len(files.stdout)>65536:continue
+            for path in files.stdout.splitlines():
+                if re.fullmatch(r"/usr/lib/linux-tools-[A-Za-z0-9.+~:-]{1,120}/perf",path):candidates.add(path)
+        if not candidates or len(candidates)>32:raise ToolUnavailable("perf-package-candidates-missing-or-excess")
+        for candidate in sorted(candidates):
+            try:return trust(candidate)
+            except (OSError,ValueError):continue
+        raise ToolUnavailable("perf-package-candidates-untrusted")
+    except subprocess.TimeoutExpired:raise ToolUnavailable("perf-package-inventory-timeout") from None
+    except OSError:raise ToolUnavailable("perf-package-query-unavailable") from None
+
 def probe(perf,run=subprocess.run):
     command=["sudo","-n","/usr/bin/timeout","--signal=TERM","--kill-after=1s","5s",perf,"stat","-e","cpu-clock:u","--","/usr/bin/true"]
     try:
@@ -49,7 +70,11 @@ def inspect(perf,trust=trusted_perf,run=subprocess.run):
 def main():
     a=argparse.ArgumentParser(description=__doc__);a.add_argument("perf");a.add_argument("report",type=Path);v=a.parse_args()
     result={"status":"unavailable","stage":"context","reason":"not-authorized-ci-context","probeExecuted":False,"noPolicyChanges":True}
-    if os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REPOSITORY")=="ikihiki/Lumyte" and os.environ.get("GITHUB_REF")==BRANCH:result=inspect(v.perf)
+    if os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REPOSITORY")=="ikihiki/Lumyte" and os.environ.get("GITHUB_REF")==BRANCH:
+        try:
+            selected=discover_perf() if v.perf=="@installed" else v.perf
+            result=inspect(selected)
+        except ToolUnavailable as e:result={"status":"unavailable","stage":"discovery","reason":str(e),"probeExecuted":False,"noPolicyChanges":True}
     try:result["perfEventParanoid"]=Path("/proc/sys/kernel/perf_event_paranoid").read_text().strip()[:32]
     except OSError:result["perfEventParanoid"]=None
     v.report.parent.mkdir(parents=True,exist_ok=True)

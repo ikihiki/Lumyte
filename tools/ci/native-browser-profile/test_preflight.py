@@ -1,6 +1,6 @@
 import unittest,subprocess
 from types import SimpleNamespace
-from preflight import probe,inspect,ToolUnavailable
+from preflight import probe,inspect,ToolUnavailable,discover_perf
 class PreflightTests(unittest.TestCase):
  def test_scope_and_success(self):
   calls=[]
@@ -32,4 +32,24 @@ class StageTests(unittest.TestCase):
  def test_version_timeout_keeps_path_and_stage(self):
   def run(a,**kw):raise subprocess.TimeoutExpired(a,3)
   r=inspect("unused",trust=lambda p:"/usr/lib/linux-tools/test/perf",run=run);self.assertEqual(r["reason"],"perf-version-timeout");self.assertFalse(r["probeExecuted"]);self.assertIn("perfPath",r)
+class DiscoveryTests(unittest.TestCase):
+ def test_official_package_layout_selected_without_any_probe(self):
+  calls=[]
+  def run(args,**kw):
+   calls.append(args)
+   return SimpleNamespace(returncode=0,stdout="linux-tools-6.8.0-151"+chr(10)) if "-W" in args else SimpleNamespace(returncode=0,stdout="/usr/lib/linux-tools-6.8.0-151/perf"+chr(10))
+  trusted=[]
+  def trust(p):trusted.append(p);return p
+  self.assertEqual(discover_perf(run,trust),"/usr/lib/linux-tools-6.8.0-151/perf");self.assertEqual(trusted,["/usr/lib/linux-tools-6.8.0-151/perf"]);self.assertTrue(all(a[0]=="dpkg-query" for a in calls))
+ def test_untrusted_package_files_never_executed(self):
+  def run(args,**kw):return SimpleNamespace(returncode=0,stdout="linux-tools-6.8.0-151"+chr(10)) if "-W" in args else SimpleNamespace(returncode=0,stdout="/home/private/perf"+chr(10)+"/usr/bin/perf"+chr(10))
+  with self.assertRaisesRegex(ToolUnavailable,"candidates-missing"):
+   discover_perf(run,lambda p:self.fail("unapproved path reached trust"))
+ def test_trust_rejection_remains_a_failure(self):
+  def run(args,**kw):return SimpleNamespace(returncode=0,stdout="linux-tools-6.8.0-151"+chr(10)) if "-W" in args else SimpleNamespace(returncode=0,stdout="/usr/lib/linux-tools-6.8.0-151/perf"+chr(10))
+  def trust(p):raise ToolUnavailable("perf-owner-not-root")
+  with self.assertRaisesRegex(ToolUnavailable,"candidates-untrusted"):discover_perf(run,trust)
+ def test_inventory_timeout_no_probe(self):
+  def run(args,**kw):raise subprocess.TimeoutExpired(args,3)
+  with self.assertRaisesRegex(ToolUnavailable,"inventory-timeout"):discover_perf(run,lambda p:p)
 if __name__=="__main__":unittest.main()
