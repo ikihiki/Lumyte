@@ -1,0 +1,85 @@
+name: Unit opacity adoption regressions
+on:
+  push:
+    branches: [diag/opacity-one-regression-20261203]
+permissions:
+  contents: read
+jobs:
+  regressions:
+    if: github.repository == 'ikihiki/Lumyte' && github.ref == 'refs/heads/diag/opacity-one-regression-20261203'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      LUMYTE_CI_APT: '1'
+      CARGO_HOME: ${{ github.workspace }}/artifacts/build/tools/cargo
+      RUSTUP_HOME: ${{ github.workspace }}/artifacts/build/tools/rustup
+    steps:
+    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        persist-credentials: false
+        fetch-depth: 0
+    - name: Validate regression source scope and result guards
+      run: |
+        python3 -B tools/ci/opacity-one-regression/test_scope.py
+        python3 -B tools/ci/opacity-one-regression/test_verify.py
+    - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+      with:
+        global-json-file: global.json
+    - uses: ./.github/actions/cache-dependencies
+      with:
+        profile: native
+    - uses: ./.github/actions/setup-linux
+    - uses: ./.github/actions/cache-native
+    - name: Compile maintained scoped GPU and CPU projects
+      run: |
+        source tools/setup/activate.sh
+        dotnet run --project build -c Release --no-build --no-restore -- --target Compile --build-lane gpu --host-only --project tests/Graphics/Lumyte.Graphics.Tests/Lumyte.Graphics.Tests.csproj
+        dotnet run --project build -c Release --no-build --no-restore -- --target Compile --build-lane cpu --host-only --project tests/Graphics/Lumyte.Graphics.Drawing2D.Tests/Lumyte.Graphics.Drawing2D.Tests.csproj
+        dotnet run --project build -c Release --no-build --no-restore -- --target Compile --build-lane cpu --host-only --project tests/UI/Lumyte.UI.Application.Tests/Lumyte.UI.Application.Tests.csproj
+    - name: CPU compiler, model, ownership and lifecycle contracts
+      run: |
+        source tools/setup/activate.sh
+        dotnet run --project build -c Release --no-build --no-restore -- --target Test --lane cpu --host-only --no-build --no-restore --project tests/Graphics/Lumyte.Graphics.Drawing2D.Tests/Lumyte.Graphics.Drawing2D.Tests.csproj
+        dotnet run --project build -c Release --no-build --no-restore -- --target Test --lane cpu --host-only --no-build --no-restore --project tests/Graphics/Lumyte.Graphics.Tests/Lumyte.Graphics.Tests.csproj
+        dotnet run --project build -c Release --no-build --no-restore -- --target Test --lane cpu --host-only --no-build --no-restore --project tests/UI/Lumyte.UI.Application.Tests/Lumyte.UI.Application.Tests.csproj
+        dotnet run --project build -c Release --no-build --no-restore -- --target Test --lane integration --host-only --no-build --no-restore --project tests/UI/Lumyte.UI.Application.Tests/Lumyte.UI.Application.Tests.csproj
+    - name: Verify selected software Vulkan device
+      run: |
+        source tools/setup/activate.sh
+        mkdir -p artifacts/opacity-regression
+        VK_DRIVER_FILES="$LUMYTE_LAVAPIPE_ICD" vulkaninfo --summary > artifacts/opacity-regression/vulkaninfo.txt
+        slangc -version > artifacts/opacity-regression/slang-version.txt
+        dotnet --info > artifacts/opacity-regression/dotnet-info.txt
+    - name: Cold physical256 cases on Vulkan and Wgpu
+      run: |
+        source tools/setup/activate.sh
+        export LUMYTE_GRAPHICS_GPU_TESTS=1
+        export VK_DRIVER_FILES="$LUMYTE_LAVAPIPE_ICD"
+        for backend in Vulkan Wgpu; do
+          export MESA_SHADER_CACHE_DIR="$(mktemp -d "$RUNNER_TEMP/opacity-cold-$backend-XXXXXX")"
+          dotnet test tests/Graphics/Lumyte.Graphics.Tests -c Release --no-build --no-restore --filter "FullyQualifiedName~${backend}ProgramCapacitiesAsync" --logger "trx;LogFileName=cold-${backend}.trx" --results-directory artifacts/test-results/cold
+        done
+    - name: Complete selected Drawing2D and hosted-frame GPU lanes
+      run: |
+        source tools/setup/activate.sh
+        export LUMYTE_GRAPHICS_GPU_TESTS=1
+        export VK_DRIVER_FILES="$LUMYTE_LAVAPIPE_ICD"
+        dotnet run --project build -c Release --no-build --no-restore -- --target Test --lane gpu --host-only --no-build --no-restore --project tests/Graphics/Lumyte.Graphics.Tests/Lumyte.Graphics.Tests.csproj --pipeline-validation
+        dotnet run --project build -c Release --no-build --no-restore -- --target Test --lane gpu --host-only --no-build --no-restore --project tests/UI/Lumyte.UI.Application.Tests/Lumyte.UI.Application.Tests.csproj
+    - name: Require discovered mandatory cases to have passed
+      run: python3 tools/ci/opacity-one-regression/verify.py artifacts
+    - uses: ./.github/actions/cache-native
+      with:
+        mode: save
+    - name: Retain regression results and discovery evidence
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: opacity-one-regressions
+        path: |
+          artifacts/test-results/
+          artifacts/test-lanes/
+          artifacts/opacity-regression/
+          artifacts/ci/*.slnf
+        if-no-files-found: warn
+        retention-days: 7
