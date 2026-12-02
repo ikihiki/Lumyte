@@ -1,15 +1,23 @@
-name: Single hosted browser evidence
+name: Two-host browser environment comparison
 on:
   push:
-    branches: [diag/browser-hosted-evidence-20261202]
+    branches: [diag/browser-service-cgroup-20261202]
 permissions:
   contents: read
   actions: read
 jobs:
   evidence:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/diag/browser-hosted-evidence-20261202'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/diag/browser-service-cgroup-20261202'
+    name: Browser environment host ${{ matrix.slot }}
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        slot: [1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      LUMYTE_DIAGNOSTIC_HOST_SLOT: ${{ matrix.slot }}
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
         with:
@@ -69,7 +77,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: browser-hosted-evidence
+          name: browser-hosted-evidence-host-${{ matrix.slot }}
           path: |
             ${{ runner.temp }}/browser-hosted-evidence/*.json
             ${{ runner.temp }}/browser-hosted-evidence/results/

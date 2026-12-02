@@ -66,19 +66,61 @@ identity. Monitor is in-process and cleared in finally, no orphan sampler proces
 
 ## Offline checks completed
 
-    node --test tools/ci/hosted-browser-evidence/contracts.test.mjs tools/ci/hosted-browser-evidence/v3/*.test.mjs
+    node --test tools/ci/hosted-browser-evidence/*.test.mjs tools/ci/hosted-browser-evidence/v3/*.test.mjs
     python3 -B tools/ci/hosted-browser-evidence/test_static_payload.py
 
-22Node tests (19frozenV3+3source contracts) and10Python actual-manifest/schema/
-adversarial metadata tests pass. JS syntax and YAML parse pass. Source contract
+39Node tests (19frozenV3+3source contracts+3verdict+14cgroup resolver) and
+10Python actual-manifest/schema/adversarial metadata tests pass. JS syntax and YAML parse pass. Source contract
 checks are NOT a real mocked process orchestration integration suite. No actionlint
 installed; YAML parse is not GitHub hosted execution validation.
 
-Important unmeasured gates: full ZIP verification and205actual file-hash extraction
-have NOT run locally (only actual manifest available); ZIP successful extraction,
-actual browser orchestration, pressure sampler I/O behavior, Chrome action/network
-and hosted reproduction remain untested until authorized parent hosted run.
-No claim of CI failure reproduction or performance improvement before that run.
+Historical hosted run46780161093 completed the single authorized run: original
+three modes and separate V3 passed; exact205 published files verified. This did
+NOT reproduce the original failure and does NOT prove a root cause. See retained
+evidence in the published hosted-evidence worktree at
+artifacts/hosted-run-46780161093/REPORT.md and analysis.json. No automatic rerun.
+
+### Local-only service cgroup collector correction
+
+The published collector read /sys/fs/cgroup root fields while recorded membership
+was 0::/system.slice/hosted-compute-agent.service. Root throttle0 does not establish
+service throttle0; original service quota/throttle values remain UNKNOWN because
+they were not retained. This is a collector defect, not evidence of GPU causality.
+
+Local cgroup.mjs now supplies BOTH host.mjs and pressure.mjs. It parses bounded
+/proc/self/cgroup and /proc/self/mountinfo together, decodes only Linux mountinfo
+octal040/011/012/134 escapes, and resolves membership relative to the cgroup2
+mount root. Explicit namespace-root membership / maps to that mount point;
+non-root mismatches and ambiguous mounts are UNKNOWN, never guessed as service.
+Leaf and each ancestor through the visible mount root carry raw cpu.max, cpu.stat,
+cpu.weight, cpuset.cpus.effective, memory.max and CPU/memory/IO pressure fields.
+No effective CPU percentage/capacity is inferred. Hidden ancestors outside the
+mount/namespace are not observed. Scope is collector Node process only; Chrome/GPU
+process membership remains UNKNOWN unless separately observed elsewhere.
+
+Literal /sys/fs/cgroup root data is preserved separately with explicit root-only
+scope, including legacy limits/values keys (not service labels). Resolution
+metadata records membership, mountRoot, mountPoint, leaf, mapping, ancestors and
+reason. Read failures/caps are status UNKNOWN with null value, never zero.
+Membership/mountinfo are re-read per sample so identity changes are not silently
+carried forward; this is sequential best-effort collection, not an atomic kernel
+snapshot. The resolver reads no other processes or sibling cgroups.
+
+Caps:32 visible hierarchy entries including leaf/mount;16KiB per field;256KiB per
+proc metadata file;4096mount/1024membership lines;4096path characters. Invalid or
+traversing paths fail closed before hierarchy reads. Existing optional per-core
+frequency cap256,1Hz cadence, UTC/monotonic timestamps and procstat/PSI are unchanged.
+Tests use the actual recorded service PATH with synthetic mount/counter fixtures;
+nonzero test throttles are NOT recovered historical CI values. The regression
+fixture explicitly demonstrates old root0 vs service17/4500us; it cannot establish
+that hosted run was throttled. At the earlier local-fix stage, no new hosted run, push or workflow change was
+authorized; that stage left the published workflow unchanged. The subsequent
+11:06 authorization below permits the bounded two-host follow-up. Frozen V3,
+verdict and product sources remain unchanged in both stages.
 
 V3 portable SHA256SUMS verifies byte-identical sources; ORIGINAL-SHA256SUMS retains
 the external absolute-path original manifest as provenance only.
+
+## Bounded two-host follow-up (2026-12-02 11:06 authorization)
+
+This new authorization supersedes the local-only fix stage above. The service-cgroup branch runs exactly two independent Ubuntu 24.04 allocations (slots 1 and 2), once per slot, fail-fast disabled, maximum parallelism two, unique result artifacts. Provider, region and CPU model are not scheduling constraints: different CPU models or both AWS/Azure are not guaranteed. Retain every outcome; never retry until a preferred host or favorable result appears. Both slots use the original pinned published payload, verifier, assertions and deadlines. The normal CI workflow, PR196, renderer, timeout allowance and shader math remain unchanged.
