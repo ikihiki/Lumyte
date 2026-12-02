@@ -1,0 +1,78 @@
+name: Single hosted browser evidence
+on:
+  push:
+    branches: [diag/browser-hosted-evidence-20261202]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  evidence:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/diag/browser-hosted-evidence-20261202'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          path: diagnostics
+          persist-credentials: false
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          ref: ece1a436fc51ce7b95ff1bff69b0f4376aa65ce5
+          path: product
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24.21.0
+      - name: Verify original source identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C product rev-parse HEAD)" = ece1a436fc51ce7b95ff1bff69b0f4376aa65ce5
+          test "$(git -C product rev-parse HEAD^{tree})" = 5ed79865cb879128cb62af40b0ab0456aee1ed7a
+          echo '440113d73475d867072604d1f6cbf2cd1f6fe2c623758d239716639ab4636b02  product/samples/Lumyte.UI.Transitions.Browser.Sample/verify-browser.mjs' | sha256sum -c -
+          mkdir -m 700 "$RUNNER_TEMP/browser-hosted-evidence"
+          node -e "if(JSON.parse(require('fs').readFileSync('product/global.json')).sdk.version!=='10.0.403')process.exit(1)"
+      - name: Validate diagnostic contracts without browser execution
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test diagnostics/tools/ci/hosted-browser-evidence/*.test.mjs diagnostics/tools/ci/hosted-browser-evidence/v3/*.test.mjs
+          python3 -B diagnostics/tools/ci/hosted-browser-evidence/test_static_payload.py
+          (cd diagnostics/tools/ci/hosted-browser-evidence/v3 && sha256sum -c SHA256SUMS)
+      - name: Fetch exact original artifact ZIP once
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/artifacts/15504219729/zip" > "$RUNNER_TEMP/browser-hosted-evidence/original.zip"
+          python3 diagnostics/tools/ci/hosted-browser-evidence/unzip_payload.py "$RUNNER_TEMP/browser-hosted-evidence/original.zip" "$RUNNER_TEMP/browser-hosted-evidence/browser-linux-x64.tar.gz" "$RUNNER_TEMP/browser-hosted-evidence/transport.json"
+      - name: Limited static payload verification, not normal prebuilt consumer
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 diagnostics/tools/ci/hosted-browser-evidence/static_payload.py "$RUNNER_TEMP/browser-hosted-evidence/browser-linux-x64.tar.gz" diagnostics/tools/ci/hosted-browser-evidence/pins.json "$RUNNER_TEMP/browser-hosted-evidence/wwwroot" "$RUNNER_TEMP/browser-hosted-evidence/payload.json" --verified-zip-report "$RUNNER_TEMP/browser-hosted-evidence/transport.json"
+      - uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4
+        id: chrome
+        with:
+          chrome-version: 156.0.8078.47
+          install-dependencies: true
+      - name: Capture explicit host and bundled driver identity
+        env:
+          CHROME: ${{ steps.chrome.outputs.chrome-path }}
+        run: node diagnostics/tools/ci/hosted-browser-evidence/host.mjs "$RUNNER_TEMP/browser-hosted-evidence/host.json"
+      - name: Original group then separate bounded V3 observation
+        env:
+          CHROME: ${{ steps.chrome.outputs.chrome-path }}
+        run: node diagnostics/tools/ci/hosted-browser-evidence/run-evidence.mjs "$GITHUB_WORKSPACE/product" "$RUNNER_TEMP/browser-hosted-evidence/wwwroot" "$RUNNER_TEMP/browser-hosted-evidence/results"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: browser-hosted-evidence
+          path: |
+            ${{ runner.temp }}/browser-hosted-evidence/*.json
+            ${{ runner.temp }}/browser-hosted-evidence/results/
+            diagnostics/tools/ci/hosted-browser-evidence/v3/last-clone-provenance.json
+          if-no-files-found: warn
+          retention-days: 14

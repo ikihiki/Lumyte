@@ -1,0 +1,2 @@
+export function classifyOutcome(result,text,name){const allowance=/quarantin|ignor(?:ed|ing).*timeout|known.*timeout.*(?:allow|ignor)/i.test(text);const marker=name==='decode'||text.includes('UI transitions WebGPU passed:');const clean=result.code===0&&!result.signal&&!result.error;return {allowanceWarning:allowance,classification:clean&&!allowance&&marker?'pass':clean?'inconclusive-allowance':'failure'};}
+export function stopOriginal(result){return result.code!==0||Boolean(result.signal)||Boolean(result.error);}
