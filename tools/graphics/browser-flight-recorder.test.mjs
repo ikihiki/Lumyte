@@ -1,3 +1,4 @@
+import { projectBrowserDrawTrace } from './browser-draw-trace.mjs';
 import { gzipSync, gunzipSync } from "node:zlib";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -5,6 +6,24 @@ import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createBrowserFlightRecorder, browserFlightRecorderEnabled } from "./browser-flight-recorder.mjs";
+
+test('draw binding accepts only strict recursive public metadata; keeps bounded ring', async t => {
+    const f = await fixture(t); await f.recorder.arm(f.send);
+    const good = { kind: 'submit', submitId: 1, atMs: 1.5, frame: 'UNKNOWN', part: 0, parts: 1,
+        unknown: true, commandBuffers: [{ commandBufferId: 2, operations: 1, methodCounts: [1, 0, 0, 0, 0, 0, 0], omitted: 0, unknown: true,
+            rows: [{ order: 1, passId: 3, method: 'draw', counts: [6, 1], unknown: true, pipeline: null }] }] };
+    const dispatch = v => f.recorder.dispatch({ method: 'Runtime.bindingCalled', params: {
+        name: '__lumyteCaptureDiagnosticEvent', executionContextId: 7, payload: 'Browser Draw trace: ' + JSON.stringify(v) } });
+    dispatch(good);
+    const bad = structuredClone(good); bad.commandBuffers[0].rows[0].private = 'PRIVATE_SENTINEL'; dispatch(bad);
+    dispatch({ ...good, code: 'PRIVATE_SENTINEL' });
+    await f.recorder.finish(true); const m = await f.manifest();
+    const rows = m.records.filter(r => r.diagnostic?.source === 'draw');
+    assert.equal(rows.length, 1); assert.equal(rows[0].executionContextId, 7);
+    assert.deepEqual(rows[0].diagnostic, projectBrowserDrawTrace('Browser Draw trace: ' + JSON.stringify(good)));
+    assert.ok(m.dropped >= 2); assert.ok(m.historyBytes <= 256 * 1024);
+    assert.ok(!JSON.stringify(m).includes('PRIVATE_SENTINEL'));
+});
 
 function clock() {
     let at = 0, next = 0;

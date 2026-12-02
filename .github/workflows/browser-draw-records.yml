@@ -1,0 +1,56 @@
+name: Bounded browser draw records
+on:
+  push:
+    branches: [diag/browser-draw-records-20261202]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  records:
+    if: github.repository == 'ikihiki/Lumyte' && github.ref == 'refs/heads/diag/browser-draw-records-20261202'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        persist-credentials: false
+        fetch-depth: 0
+    - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+      with:
+        node-version: 24.21.0
+    - name: Validate observers and unchanged application source
+      run: |
+        node --test tools/graphics/browser-draw-trace.test.mjs tools/graphics/browser-gpu-trace.test.mjs tools/graphics/browser-flight-recorder.test.mjs
+        node --test tools/ci/browser-draw-records/analyze.test.mjs
+        python3 -B tools/ci/browser-draw-records/test_run.py
+        python3 -B tools/ci/browser-draw-records/test_scope.py
+        python3 -B tools/ci/native-browser-profile/payload/test_static_payload.py
+        git diff --exit-code 18b0dcb78eed213c948460123337586a2b9adb5c -- src samples/Lumyte.UI.Transitions.Sample samples/Lumyte.UI.Transitions.Browser.Sample/BrowserProbe.cs
+    - name: Fetch and verify original immutable UI publication
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        root="$RUNNER_TEMP/browser-draw-records"
+        mkdir -m 700 "$root"
+        mkdir -m 700 "$root/public"
+        gh api repos/ikihiki/Lumyte/actions/artifacts/15504219729/zip > "$root/original.zip"
+        python3 tools/ci/native-browser-profile/payload/unzip_payload.py "$root/original.zip" "$root/browser-linux-x64.tar.gz" "$root/public/transport.json"
+        python3 tools/ci/native-browser-profile/payload/static_payload.py "$root/browser-linux-x64.tar.gz" tools/ci/native-browser-profile/payload/pins.json "$root/wwwroot" "$root/public/payload.json" --verified-zip-report "$root/public/transport.json"
+    - uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4
+      id: chrome
+      with:
+        chrome-version: 156.0.8078.47
+        install-dependencies: true
+    - name: Original normal then one sequential draw-observer case
+      env:
+        CHROME: ${{ steps.chrome.outputs.chrome-path }}
+      run: python3 tools/ci/browser-draw-records/run.py "$RUNNER_TEMP/browser-draw-records/wwwroot" "$RUNNER_TEMP/browser-draw-records/public"
+    - name: Upload only safe staged metadata
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: browser-draw-records-summary
+        path: ${{ runner.temp }}/browser-draw-records/public/
+        if-no-files-found: warn
+        retention-days: 7

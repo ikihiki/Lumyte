@@ -1,3 +1,4 @@
+import { projectBrowserDrawTrace } from "./browser-draw-trace.mjs";
 import { createBrowserProcessRecorder } from "./browser-process-recorder.mjs";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
@@ -52,6 +53,7 @@ export function createBrowserFlightRecorder({ sample, mode = "default", environm
     function projectDiagnostic(payload) {
         if (typeof payload !== "string" || payload.length > 16384) return;
         try {
+            if (payload.startsWith("Browser Draw trace: ")) return projectBrowserDrawTrace(payload);
             const ui = payload.startsWith("UI Capture trace: ");
             const gpu = payload.startsWith("Browser GPU trace: ");
             if (!ui && !gpu) return;

@@ -1,3 +1,4 @@
+import { installBrowserDrawTrace } from "../../tools/graphics/browser-draw-trace.mjs";
 import { classifyBrowserTimeoutQuarantine } from "../../tools/graphics/browser-timeout-quarantine.mjs";
 import { createBrowserFlightRecorder } from "../../tools/graphics/browser-flight-recorder.mjs";
 import { captureDiagnosticBinding, captureDiagnosticsEnabled, installCaptureDiagnosticsRequest, createCaptureTraceReporter } from "../../tools/graphics/browser-capture-trace.mjs";
@@ -138,6 +139,11 @@ try {
     assert.ok(Number.isFinite(throttle) && throttle >= 1 && throttle <= 20, "CPU throttle must be between 1 and 20");
     if (throttle > 1) await command("Emulation.setCPUThrottlingRate", { rate: throttle });
     if (traceGpu || requiresSoftwareWebGpu()) await command("Page.enable");
+    if (process.env.LUMYTE_BROWSER_DRAW_TRACE === "1") {
+        if (!traceCapture && !traceGpu) await command("Runtime.addBinding", { name: captureDiagnosticBinding });
+        await command("Page.enable");
+        await command("Page.addScriptToEvaluateOnNewDocument", { source: `(${installBrowserDrawTrace.toString()})();` });
+    }
     if (traceGpu) {
         await command("Page.addScriptToEvaluateOnNewDocument", { source: `(${installBrowserGpuTrace.toString()})();` });
     }
