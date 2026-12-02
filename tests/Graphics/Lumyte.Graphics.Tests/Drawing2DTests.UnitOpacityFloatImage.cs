@@ -71,6 +71,7 @@ public sealed partial class Drawing2DTests
                 foreach (bool records in new[] { false, true })
                 {
                     Vector4[] pixels = await RenderAsync(device, 1, 1, canvas => canvas.FillRect(new(0, 0, 1, 1), paint), [image], useDefaultResources: records);
+
                     // Binary powers are exactly representable in half and float. In particular,
                     // the small case must not pass after flushing to zero under the old 0.002 tolerance.
                     Assert.Equal(expected, Assert.Single(pixels));
