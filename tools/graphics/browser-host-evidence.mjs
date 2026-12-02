@@ -91,10 +91,14 @@ export function createBrowserHostEvidence({ environment = process.env, read = bo
             ]);
         } finally { clearTimeout(timer); controller.abort(); if (active === controller) active = undefined; }
     }
+    async function verified(item, signal) {
+        try { return await trackIO(() => verify(item), signal) === true; }
+        catch { return false; } // An exiting process is UNKNOWN, not a failed whole sample.
+    }
     async function owned(item, work, signal) {
-        if (signal.aborted || await trackIO(() => verify(item), signal) !== true || signal.aborted) return UNKNOWN("owned-identity-unavailable");
+        if (signal.aborted || !await verified(item, signal) || signal.aborted) return UNKNOWN("owned-identity-unavailable");
         const value = await work();
-        if (signal.aborted || await trackIO(() => verify(item), signal) !== true) return UNKNOWN("owned-identity-changed-or-budget");
+        if (signal.aborted || !await verified(item, signal)) return UNKNOWN("owned-identity-changed-or-budget");
         return { status: "known", identity: { pid: item.pid, startTicks: item.startTicks, ppid: item.ppid,
             type: item.type, executable: item.executable, ancestry: item.ancestry, mountNamespace: "same-as-collector-rechecked", scope: "owned-browser-or-discovered-descendant-rechecked" }, value };
     }

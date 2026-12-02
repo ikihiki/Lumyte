@@ -257,3 +257,79 @@ test('global retained cap evicts old wide hierarchy samples rather than stopping
   assert.equal(result.samples.at(-1).hostEvidence.processes[1].identity.type,'gpu-process');
  }finally{await rm(directory,{recursive:true,force:true});}
 });
+
+
+function deferredNativeFixture({phase,hostEvidence,delayedDiscovery=false}) {
+ let entered,release,gpuReads=0,launches=0,discover=!delayedDiscovery,gpuStart="200",cleanupDone;
+ const cleaned=new Promise(resolve=>{cleanupDone=resolve;});
+ const reached=new Promise(resolve=>{entered=resolve;});
+ const held=new Promise(resolve=>{release=resolve;});
+ const created=[],removed=[],secured=[];
+ const row=(parent,id)=>'1 (chrome) '+['S',parent,0,0,0,0,0,0,0,0,0,12,3,0,0,0,0,4,0,id].join(' ');
+ const read=async path=>{
+  if(path==='/proc/100/stat')return row(1,'100');
+  if(path==='/proc/101/stat'){
+   gpuReads++;if(phase==='stat'&&gpuReads===2){entered();await held;}
+   return row(100,gpuStart);
+  }
+  if(path.endsWith('/children'))return discover&&path.includes('/100/')?'101':'';
+  if(path.endsWith('/cmdline'))return 'chrome --type=gpu-process';
+  if(path.endsWith('/schedstat'))return '1000 2000 3';
+  throw Error('missing fixture');
+ };
+ const recorder=createBrowserProcessRecorder({browserPid:100,platform:'linux',read,
+  list:async path=>path.endsWith('/task')?[path.split('/')[2]]:[],link:async()=>'/chrome',intervalMs:delayedDiscovery?1:1000000,
+  environment:{LUMYTE_BROWSER_PERF:'/perf',...(hostEvidence?{LUMYTE_BROWSER_HOST_EVIDENCE:'1'}:{})},hostEvidenceOptions:noHostHash,
+  spoolCreate:async()=>{if(phase==='fail-create')throw Error('fixture setup');created.push('/fixture/spool');if(phase==='create'){entered();await held;}return '/fixture/spool';},
+  spoolChmod:async(path,mode)=>{secured.push(path);assert.equal(mode,0o700);if(phase==='fail-chmod')throw Error('fixture setup');if(phase==='chmod'){entered();await held;}},
+  spoolRemove:async path=>{removed.push(path);cleanupDone();},
+  launch:()=>{
+   launches++;if(phase==='fail-launch')throw Error('fixture launch');const child=new EventEmitter();child.stderr=new EventEmitter();
+   child.kill=()=>{};queueMicrotask(()=>child.emit('exit',0));return child;
+  }
+ });
+ return {recorder,reached,release,created,removed,secured,cleaned,enable:()=>{discover=true;},reuseGpu:()=>{gpuStart="201";},launches:()=>launches};
+}
+for(const hostEvidence of [false,true])for(const phase of ['stat','create','chmod']){
+ test('finish during native '+phase+' never launches late or leaks spool (host='+hostEvidence+')',async()=>{
+  const f=deferredNativeFixture({phase,hostEvidence});const starting=f.recorder.start();
+  await f.reached;
+  try{
+   await f.recorder.finish();assert.equal(f.launches(),0);
+   f.release();await starting;assert.equal(f.launches(),0);
+   assert.deepEqual(f.removed,phase==='stat'?[]:['/fixture/spool']);
+   if(phase==='create')assert.deepEqual(f.secured,[]);
+  }finally{f.release();await starting;await f.recorder.finish();}
+ });
+}
+
+
+test('bounded opt-in finish cannot be followed by late native spool publication or launch',async()=>{
+ const f=deferredNativeFixture({phase:'create',hostEvidence:true,delayedDiscovery:true});
+ const keepAlive=setInterval(()=>{},1000);
+ try{
+  await f.recorder.start();f.enable();await f.reached;
+  const metadata=await f.recorder.finish();
+  assert.equal(metadata.hostEvidence.pendingSampler,'unknown-finish-budget');
+  const frozen=JSON.stringify(metadata);assert.equal(f.launches(),0);
+  f.release();await f.cleaned;await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(f.launches(),0);assert.deepEqual(f.removed,['/fixture/spool']);
+  assert.equal(JSON.stringify(metadata),frozen);
+ }finally{f.release();clearInterval(keepAlive);await f.recorder.finish();}
+});
+
+test('native PID startTicks mismatch still rejects attachment before spool creation',async()=>{
+ const f=deferredNativeFixture({phase:'stat',hostEvidence:true});const starting=f.recorder.start();
+ await f.reached;f.reuseGpu();f.release();await starting;
+ const metadata=await f.recorder.finish();
+ assert.equal(metadata.nativeStatus,'unavailable-pid-reused');assert.equal(f.launches(),0);assert.deepEqual(f.created,[]);
+});
+
+for(const phase of ['fail-create','fail-chmod','fail-launch'])test('native setup '+phase+' leaves no unpublished spool across duplicate finish',async()=>{
+ const f=deferredNativeFixture({phase,hostEvidence:true});await f.recorder.start();
+ const metadata=await f.recorder.finish();await f.recorder.finish();
+ assert.equal(metadata.unavailable,'proc-unavailable');
+ assert.notEqual(metadata.nativeStatus,'recording');
+ assert.deepEqual(f.removed,phase==='fail-create'?[]:['/fixture/spool']);
+ assert.equal(f.launches(),phase==='fail-launch'?1:0);
+});

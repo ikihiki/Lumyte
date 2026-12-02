@@ -14,7 +14,8 @@ export function parseProcessStat(text) {
 export function createBrowserProcessRecorder({ browserPid, environment = process.env, platform = process.platform,
     read = readFile, list = readdir, link = readlink, launch = spawn, now = () => performance.now(),
     intervalMs = 1000, maxSamples = 120, maxProcesses = 8, maxThreads = 16,
-    signalGroup = (pid, signal) => process.kill(-pid, signal), stopGraceMs = 1500, hostEvidenceOptions = {} } = {}) {
+    signalGroup = (pid, signal) => process.kill(-pid, signal), stopGraceMs = 1500, hostEvidenceOptions = {},
+    spoolCreate = mkdtemp, spoolChmod = chmod, spoolRemove = rm } = {}) {
     let timer, pending, ended = false, rootIdentity, browserSnapshot, executable, spool, perf, perfDone, perfStopped = false, nativeAttempted = false;
     let unavailable, dropped = 0, nativeStatus = "not-started", nativeError = "", nativeBytes = 0;
     const samples = [], identities = new Map();
@@ -103,25 +104,34 @@ export function createBrowserProcessRecorder({ browserPid, environment = process
         await Promise.race([perfDone, new Promise(resolve => { const t = setTimeout(resolve, 250); t.unref?.(); })]);
     }
     async function beginPerf(item) {
-        if (nativeAttempted || ended) return;
+        if (nativeAttempted || ended || perfStopped) return;
         nativeAttempted = true;
         const binary = environment.LUMYTE_BROWSER_PERF;
         if (!binary) { nativeStatus = "unavailable-no-configured-tool"; return; }
         const current = await processStat(item.pid);
+        if (ended || perfStopped) return;
         if (current.startTicks !== item.startTicks) { nativeStatus = "unavailable-pid-reused"; return; }
-        spool = await mkdtemp(join(tmpdir(), "lumyte-owned-gpu-perf-"));
-        await chmod(spool, 0o700);
-        nativeStatus = "recording";
-        perf = launch("timeout", ["--signal=INT", "--kill-after=2s", "300s", binary, "record", "-e", "cpu-clock:u", "-F", "49", "--call-graph", "dwarf,8192", "-m", "256", "--timestamp", "--clockid", "mono", "--no-buildid-cache", "--switch-output=8M", "--switch-max-files=2", "-o", join(spool, "gpu.perf.data"), "-p", String(item.pid)], { detached: true, stdio: ["ignore", "ignore", "pipe"] });
-        perf.stderr?.on("data", data => { if (nativeError.length < 4096) nativeError = (nativeError + data.toString()).slice(0, 4096); });
-        perfDone = new Promise(resolve => {
-            perf.once("error", () => { nativeStatus = "unavailable-launch-error"; resolve(); });
-            perf.once("exit", (code, signal) => {
-                const stoppedByOwner = perfStopped && (signal === "SIGINT" || signal === "SIGKILL" || code === 130);
-                nativeStatus = code === 0 || stoppedByOwner ? "stopped" : "unavailable-permission-or-recording-error";
-                resolve();
+        let pendingSpool;
+        try {
+            pendingSpool = await spoolCreate(join(tmpdir(), "lumyte-owned-gpu-perf-"));
+            if (ended || perfStopped) return;
+            await spoolChmod(pendingSpool, 0o700);
+            if (ended || perfStopped) return;
+            const launched = launch("timeout", ["--signal=INT", "--kill-after=2s", "300s", binary, "record", "-e", "cpu-clock:u", "-F", "49", "--call-graph", "dwarf,8192", "-m", "256", "--timestamp", "--clockid", "mono", "--no-buildid-cache", "--switch-output=8M", "--switch-max-files=2", "-o", join(pendingSpool, "gpu.perf.data"), "-p", String(item.pid)], { detached: true, stdio: ["ignore", "ignore", "pipe"] });
+            spool = pendingSpool; pendingSpool = undefined;
+            perf = launched; nativeStatus = "recording";
+            perf.stderr?.on("data", data => { if (nativeError.length < 4096) nativeError = (nativeError + data.toString()).slice(0, 4096); });
+            perfDone = new Promise(resolve => {
+                perf.once("error", () => { nativeStatus = "unavailable-launch-error"; resolve(); });
+                perf.once("exit", (code, signal) => {
+                    const stoppedByOwner = perfStopped && (signal === "SIGINT" || signal === "SIGKILL" || code === 130);
+                    nativeStatus = code === 0 || stoppedByOwner ? "stopped" : "unavailable-permission-or-recording-error";
+                    resolve();
+                });
             });
-        });
+        } finally {
+            if (pendingSpool) await spoolRemove(pendingSpool, { recursive: true, force: true }).catch(() => {});
+        }
     }
     async function sample() {
         if (ended) return;
@@ -169,6 +179,7 @@ export function createBrowserProcessRecorder({ browserPid, environment = process
             catch { /* Optional diagnostic errors cannot replace the verifier outcome. */ }
         }
         await sample();
+        if (ended) return;
         timer = setInterval(() => { if (!pending) pending = sample().finally(() => { pending = undefined; }); }, intervalMs);
         timer.unref?.();
     }
@@ -221,7 +232,7 @@ export function createBrowserProcessRecorder({ browserPid, environment = process
                 }
                 await writeFile(join(directory, "processes.json"), serialized + String.fromCharCode(10));
             }
-        } finally { if (spool) await rm(spool, { recursive: true, force: true }).catch(() => {}); }
+        } finally { if (spool) await spoolRemove(spool, { recursive: true, force: true }).catch(() => {}); }
         return metadata;
     }
     return { start, finish, sample };

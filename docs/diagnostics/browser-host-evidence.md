@@ -30,6 +30,8 @@ rechecked before/after metadata capture. A differing mount namespace is UNKNOWN,
 not a path interpreted in the wrong namespace. Reused/exited/unproven PIDs are
 UNKNOWN. Collector Node membership is never substituted for GPU membership.
 A process with unchanged executable/PID is still not an atomic kernel snapshot.
+Ordinary process-exit/readlink verification errors become redacted UNKNOWN for
+that process only; already verified browser/GPU records in the sample survive.
 
 Each owned PID's cgroup + mountinfo are resolved together. A matching cgroup2
 mount root maps to the visible leaf; delegated mounts and explicit namespace-root
@@ -82,13 +84,23 @@ shader/JIT attribution or hardware GPU timestamps.
   also prevent optional hashing. Already captured CPU facts survive a hung hash.
   Gate cleanup changes internal state only, not finalized metadata/artifacts.
   Hashing checks abort between64KiB reads and closes its owned descriptor
-  when an in-flight read returns. No detached sampler is started.
+  when an in-flight read returns. No detached host sampler is started.
+- Existing optional native-perf setup rechecks shutdown after PID validation,
+  temporary-directory creation and chmod, and immediately before launch. Its
+  pending spool stays local until safe launch; canceled/failed setup cleans that
+  local spool rather than publishing it after finish. Native command arguments,
+  attachment identity checks and no-escalation policy remain unchanged.
 
 Pre-navigation disk hashing and sampling add bounded CPU/I/O overhead: this is
 NOT behavior-free timing equivalence. Failure/slow captures aid investigation,
 not proof of cause. No automatic extra CI runs/retries are introduced. Prior
-hosted run46780161093 passed on the exact original static payload, so the original
-failure remains unreproduced; old missing service quotas cannot be recovered.
+hosted run46780161093 passed on the original static payload. Subsequently normal
+CI [46804174220](https://github.com/ikihiki/Lumyte/actions/runs/46804174220/job/143205801420)
+reproduced the same sequential PNG19/30s failure class and retained68 verified
+owned-GPU service observations. That CI remains failed: this collector correction
+is not a renderer repair. The visible service/ancestor bandwidth counters showed
+no observed throttle delta; hidden contention and compile-versus-execution cost
+remain unproven. Native stacks were unavailable, and old quotas cannot be recovered.
 See [earlier investigation](browser-transitions-ci-43742344302.md) for the boundary
 and attribution limitations.
 
@@ -99,7 +111,10 @@ The normal browser-contract runner explicitly includes
 Fixtures cover actual recorded service path with synthetic root0/leaf17 counters,
 namespace/path bounds, PID reuse before/after, missing/denied/hung/capped I/O,
 stream hashes, OFF-path no extra I/O, late-result rejection, failure/slow retention,
-fast-pass discard and unchanged original exception identity/stack. Those counters
+fast-pass discard and unchanged original exception identity/stack. Deferred native
+setup tests cover shutdown at each await (host evidence ON/OFF), bounded pending
+finish, late local-spool cleanup, setup failure and duplicate finish; renderer exit
+tests preserve prior GPU records before/after verification errors. Those counters
 are test data, not recovered historical CI values. No browser/GPU/build run is
 part of these unit tests; parent-owned functional delivery smoke and fresh build
 remain separate gates.

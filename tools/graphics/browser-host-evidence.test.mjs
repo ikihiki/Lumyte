@@ -311,3 +311,23 @@ test('pending identity verification blocks all new collection until its original
   assert.equal(f.paths.length,before);assert.equal(JSON.stringify(metadata),frozen);
  }
 });
+
+
+for (const phase of ['before', 'after']) test('renderer verify throw '+phase+' capture preserves prior owned GPU evidence', async () => {
+ let rendererChecks=0;
+ const renderer={...gpuItem,pid:102,type:'renderer'};
+ const f=hostFixture({verify:async item=>{
+  if(item.pid===102&&++rendererChecks%2===(phase==='before'?1:0))throw Error('private proc/link failure details');
+  return true;
+ }});
+ try{
+  for(let i=0;i<2;i++){
+   const sample=await f.evidence.sample([browserItem,gpuItem,renderer]);
+   assert.equal(sample.processes[1].identity.type,'gpu-process');
+   assert.equal(sample.processes[1].value.group.resolution.observedPid,101);
+   assert.equal(sample.processes[2].status,'unknown');
+   assert.equal(JSON.stringify(sample).includes('private proc/link failure'),false);
+   if(phase==='before')rendererChecks=0;
+  }
+ }finally{f.evidence.finish();}
+});
