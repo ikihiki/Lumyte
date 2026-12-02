@@ -1,0 +1,12 @@
+{
+  "tarSha256": "BOUND_TO_PINNED_ZIP",
+  "manifestSha256": "8507488282c5228363a1b47207a6f57a4c6efbb8a54ec9ee52bb17fef9de4932",
+  "identity": {
+    "head": "ece1a436fc51ce7b95ff1bff69b0f4376aa65ce5",
+    "run": "46678104118",
+    "sdk": "10.0.403",
+    "rid": "linux-x64",
+    "configuration": "Release",
+    "kind": "browser"
+  }
+}

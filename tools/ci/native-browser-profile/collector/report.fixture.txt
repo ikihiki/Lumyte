@@ -1,0 +1,9 @@
+# Total Lost Samples: 0
+#
+# Samples: 100  of event 'cpu-clock:u'
+# Event count (approx.): 10000000
+#
+# Overhead;Samples;Shared Object;Symbol
+70.00%;70;libvk_swiftshader.so;[.] vkQueueSubmit
+20.00%;20;/usr/lib/x86_64-linux-gnu/libc.so.6;[.] memcpy
+10.00%;10;[unknown];[.] 0x00007f1234567890

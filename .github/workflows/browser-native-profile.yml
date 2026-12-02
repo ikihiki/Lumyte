@@ -1,0 +1,72 @@
+name: Bounded owned GPU native profile
+on:
+  push:
+    branches: [diag/browser-native-profile-20261202]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  profile:
+    if: github.repository == 'ikihiki/Lumyte' && github.ref == 'refs/heads/diag/browser-native-profile-20261202'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        persist-credentials: false
+        fetch-depth: 0
+    - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+      with:
+        node-version: 24.21.0
+    - name: Validate scope and transport contracts without recording
+      run: |
+        python3 -B tools/ci/native-browser-profile/test_preflight.py
+        python3 -B tools/ci/native-browser-profile/collector/test_root_launcher.py
+        python3 -B tools/ci/native-browser-profile/test_run.py
+        python3 -B tools/ci/native-browser-profile/test_workflow.py
+        python3 -B tools/ci/native-browser-profile/payload/test_static_payload.py
+        node --test tools/ci/native-browser-profile/collector/*.test.mjs
+        echo "440113d73475d867072604d1f6cbf2cd1f6fe2c623758d239716639ab4636b02  samples/Lumyte.UI.Transitions.Browser.Sample/verify-browser.mjs" | sha256sum -c -
+        git diff --exit-code 74ee46ff22e23e9eee5d7c32f12f5fe3436ad39d -- src samples
+    - name: Install standard native sampler without kernel-policy changes
+      run: |
+        set -euo pipefail
+        mkdir -m 700 "$RUNNER_TEMP/native-browser-profile"
+        mkdir -m 700 "$RUNNER_TEMP/native-browser-profile/public" "$RUNNER_TEMP/native-browser-profile/summaries"
+        source tools/setup/environment.sh
+        source /etc/os-release
+        source tools/setup/ci-apt.sh
+        sudo apt-get "${lumyte_apt_options[@]}" update -o APT::Update::Error-Mode=any
+        timeout 120s sudo apt-get "${lumyte_apt_options[@]}" install -y linux-tools-generic
+    - name: Same-runner bounded self-owned permission preflight
+      run: |
+        set -euo pipefail
+        perf_path=$(find -L /usr/lib/linux-tools -type f -name perf -executable 2>/dev/null | sort -V | tail -n 1 || true)
+        python3 tools/ci/native-browser-profile/preflight.py "$perf_path" "$RUNNER_TEMP/native-browser-profile/public/preflight.json"
+    - name: Fetch and verify original immutable UI publication
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        root="$RUNNER_TEMP/native-browser-profile"
+        gh api repos/ikihiki/Lumyte/actions/artifacts/15504219729/zip > "$root/original.zip"
+        python3 tools/ci/native-browser-profile/payload/unzip_payload.py "$root/original.zip" "$root/browser-linux-x64.tar.gz" "$root/public/transport.json"
+        python3 tools/ci/native-browser-profile/payload/static_payload.py "$root/browser-linux-x64.tar.gz" tools/ci/native-browser-profile/payload/pins.json "$root/wwwroot" "$root/public/payload.json" --verified-zip-report "$root/public/transport.json"
+    - uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4
+      id: chrome
+      with:
+        chrome-version: 156.0.8078.47
+        install-dependencies: true
+    - name: Original normal then single sequential PNG19 native capture
+      env:
+        CHROME: ${{ steps.chrome.outputs.chrome-path }}
+        LUMYTE_BROWSER_NATIVE_SUMMARY_ROOT: ${{ runner.temp }}/native-browser-profile/summaries
+      run: python3 tools/ci/native-browser-profile/run.py "$RUNNER_TEMP/native-browser-profile/wwwroot" "$RUNNER_TEMP/native-browser-profile/public"
+    - name: Upload only safe staged summaries and existing trace metadata
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: native-browser-profile-summary
+        path: ${{ runner.temp }}/native-browser-profile/public/
+        if-no-files-found: warn
+        retention-days: 7

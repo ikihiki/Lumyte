@@ -198,9 +198,13 @@ export function createBrowserFlightRecorder({ sample, mode = "default", environm
             // Do not freeze an early slow-but-passing PNG: later failures must
             // still have their own pre-failure rolling Chrome history.
         }, slowMs);
+        try { processRecorder?.nativeCaptureStart?.({ pngIndex: index, requestId })?.catch?.(() => {}); } catch {}
         try { const result = await action(); record({ kind: "png-fulfilled", ...metadata }); return result; }
         catch (error) { record({ kind: "png-rejected", ...metadata }); throw error; }
-        finally { clear(id); active = undefined; }
+        finally {
+            try { processRecorder?.nativeCaptureEnd?.({ pngIndex: index, requestId })?.catch?.(() => {}); } catch {}
+            clear(id); active = undefined;
+        }
     }
     async function finalize(failed = false) {
         if (!enabled || closed) return;

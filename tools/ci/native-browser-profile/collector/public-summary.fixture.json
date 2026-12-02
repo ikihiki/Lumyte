@@ -1,0 +1,86 @@
+{
+  "diagnosticOnly": true,
+  "approvedCiSudoOnly": true,
+  "rawExport": false,
+  "pngIndex": 19,
+  "attempted": true,
+  "status": "unknown",
+  "reason": "capture-time-bound-partial",
+  "samplesObserved": true,
+  "requestId": 119,
+  "window": {
+    "clock": "node-hrtime/perf-mono-coarse-alignment-not-calibrated",
+    "startNs": "1000000000",
+    "endNs": "3000000000"
+  },
+  "attachTimestampScope": "sudo-launch-not-proven-perf-attach",
+  "windowCoverage": "unknown-late-attachment-and-rotation-possible",
+  "attachNs": "1000000000",
+  "delayNs": "0",
+  "ownedGpu": {
+    "pid": 42,
+    "startTicks": "123",
+    "uid": 1001,
+    "ancestryVerified": true,
+    "executableVerified": true,
+    "namespaceVerified": true
+  },
+  "limitations": "User-approved CI-only diagnostic. Root-side identity snapshots narrow but do not eliminate numeric-PID reuse races; attachment is not atomic pidfd binding. Sampling, missing future threads, stripped symbols and rotating history limit coverage. Module/JIT mapping is not compile-versus-raster proof. Raw records remain private. A rejected summary establishes no trustworthy observations, not zero CPU work.",
+  "captureExit": {
+    "code": 124,
+    "signal": null
+  },
+  "report": {
+    "status": "parsed",
+    "samples": 100,
+    "lost": 0,
+    "unknownSymbolSamples": 10,
+    "omittedSamples": 0,
+    "headers": [
+      {
+        "sampleDisplay": "100",
+        "approximate": false,
+        "declaredSamples": 100
+      }
+    ],
+    "lossScope": "all-retained-segments-not-proven-window-local",
+    "rows": [
+      {
+        "module": "libvk_swiftshader.so",
+        "symbol": "vkQueueSubmit",
+        "symbolHash": "07b166127db91ab7",
+        "samples": 70
+      },
+      {
+        "module": "libc.so.6",
+        "symbol": "memcpy",
+        "symbolHash": "aa517fa41db4b3dd",
+        "samples": 20
+      },
+      {
+        "module": "ANONYMOUS_UNKNOWN",
+        "symbol": null,
+        "symbolHash": "fd5945f744e2999a",
+        "samples": 10
+      }
+    ],
+    "moduleTotals": [
+      {
+        "module": "libvk_swiftshader.so",
+        "samples": 70
+      },
+      {
+        "module": "libc.so.6",
+        "samples": 20
+      },
+      {
+        "module": "ANONYMOUS_UNKNOWN",
+        "samples": 10
+      }
+    ],
+    "truncated": false,
+    "symbolCountsArePartial": false,
+    "symbolSelection": "bounded-first-distinct-not-global-top",
+    "segments": 1
+  }
+}

@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createBrowserHostEvidence } from "./browser-host-evidence.mjs";
 import { boundedText } from "./browser-cgroup.mjs";
+import { createNativeDiagnostic } from "../ci/native-browser-profile/collector/controller.mjs";
+import { publicSummary } from "../ci/native-browser-profile/collector/public-summary.mjs";
 
 export function parseProcessStat(text) {
     const end = text.lastIndexOf(")");
@@ -15,7 +17,7 @@ export function createBrowserProcessRecorder({ browserPid, environment = process
     read = readFile, list = readdir, link = readlink, launch = spawn, now = () => performance.now(),
     intervalMs = 1000, maxSamples = 120, maxProcesses = 8, maxThreads = 16,
     signalGroup = (pid, signal) => process.kill(-pid, signal), stopGraceMs = 1500, hostEvidenceOptions = {},
-    spoolCreate = mkdtemp, spoolChmod = chmod, spoolRemove = rm } = {}) {
+    spoolCreate = mkdtemp, spoolChmod = chmod, spoolRemove = rm, nativeDiagnosticOptions = {}, nativeDiagnosticFactory = createNativeDiagnostic } = {}) {
     let timer, pending, ended = false, rootIdentity, browserSnapshot, executable, spool, perf, perfDone, perfStopped = false, nativeAttempted = false;
     let unavailable, dropped = 0, nativeStatus = "not-started", nativeError = "", nativeBytes = 0;
     const samples = [], identities = new Map();
@@ -23,10 +25,26 @@ export function createBrowserProcessRecorder({ browserPid, environment = process
     const clockTicks = Number(clocks.stdout?.trim()) || null;
     const boundedRead = async (path, limit = 65536) => { const value = await read(path, "utf8"); if (value.length > limit) throw new Error("oversized-proc"); return value; };
     const processStat = async pid => {
-        if (environment.LUMYTE_BROWSER_HOST_EVIDENCE === "1" && ended) throw Error("diagnostic-ended");
+        if ((environment.LUMYTE_BROWSER_HOST_EVIDENCE === "1" || environment.LUMYTE_BROWSER_NATIVE_DIAGNOSTIC === "1") && ended) throw Error("diagnostic-ended");
         return parseProcessStat(await boundedRead('/proc/' + pid + '/stat', 4096));
     };
     const hostEnabled = environment.LUMYTE_BROWSER_HOST_EVIDENCE === "1";
+    const diagnosticEnabled = environment.LUMYTE_BROWSER_NATIVE_DIAGNOSTIC === "1";
+    const ownershipEnabled = hostEnabled || diagnosticEnabled;
+    async function verifyOwnedIdentity(item) {
+        const root = await processStat(browserPid);
+        if (root.startTicks !== rootIdentity || await link('/proc/' + browserPid + '/exe') !== executable) return false;
+        const current = await processStat(item.pid);
+        for (const ancestor of item.ancestry ?? []) {
+            const info = await processStat(ancestor.pid);
+            if (info.startTicks !== ancestor.startTicks || info.ppid !== ancestor.ppid
+                || await link('/proc/' + ancestor.pid + '/exe') !== ancestor.executable) return false;
+        }
+        const namespace = await link('/proc/' + item.pid + '/ns/mnt');
+        if (namespace !== await link('/proc/self/ns/mnt')) return false;
+        return current.startTicks === item.startTicks && current.ppid === item.ppid
+            && await link('/proc/' + item.pid + '/exe') === executable;
+    }
     const hostEvidence = hostEnabled ? createBrowserHostEvidence({
         environment, list, maxSamples, maxProcesses,
         evict: () => {
@@ -41,26 +59,13 @@ export function createBrowserProcessRecorder({ browserPid, environment = process
                     : { status: "unknown", value: null, reason: "byte-cap" };
             } catch { return { status: "unknown", value: null, reason: "read-unavailable" }; }
         },
-        verify: async item => {
-            const root = await processStat(browserPid);
-            if (root.startTicks !== rootIdentity || await link('/proc/' + browserPid + '/exe') !== executable) return false;
-            const current = await processStat(item.pid);
-            for (const ancestor of item.ancestry ?? []) {
-                const info = await processStat(ancestor.pid);
-                if (info.startTicks !== ancestor.startTicks || info.ppid !== ancestor.ppid
-                    || await link('/proc/' + ancestor.pid + '/exe') !== ancestor.executable) return false;
-            }
-            const namespace = await link('/proc/' + item.pid + '/ns/mnt');
-            if (namespace !== await link('/proc/self/ns/mnt')) return false;
-            return current.startTicks === item.startTicks && current.ppid === item.ppid
-                && await link('/proc/' + item.pid + '/exe') === executable;
-        }, ...hostEvidenceOptions
+        verify: verifyOwnedIdentity, ...hostEvidenceOptions
     }) : undefined;
     async function ownedProcesses() {
         const root = await processStat(browserPid);
         if (root.startTicks !== rootIdentity) throw new Error("browser-exited-or-pid-reused");
         const queue = [browserPid], seen = new Set(queue), result = [];
-        const ancestry = hostEnabled ? new Map([[browserPid, [{ pid: browserPid, ...root, executable }]]]) : undefined;
+        const ancestry = ownershipEnabled ? new Map([[browserPid, [{ pid: browserPid, ...root, executable }]]]) : undefined;
         while (queue.length && seen.size <= 64) {
             const parent = queue.shift();
             const tids = (await list('/proc/' + parent + '/task').catch(() => [])).slice(0, 128);
@@ -74,7 +79,7 @@ export function createBrowserProcessRecorder({ browserPid, environment = process
                     if (!info || info.ppid !== parent) continue;
                     queue.push(pid);
                     const path = await link('/proc/' + pid + '/exe').catch(() => "");
-                    if (hostEnabled) {
+                    if (ownershipEnabled) {
                         const chain = ancestry.get(parent);
                         if (!chain || chain.length >= 32) continue;
                         ancestry.set(pid, [...chain, { pid, ...info, executable: path }]);
@@ -83,12 +88,39 @@ export function createBrowserProcessRecorder({ browserPid, environment = process
                     const args = await boundedRead('/proc/' + pid + '/cmdline', 16384).catch(() => "");
                     // Chrome may rewrite argv into one space-separated process title.
                     const type = /(?:^|[\0\s])--type=(gpu-process|renderer)(?=[\0\s]|$)/.exec(args)?.[1];
-                    if (type && result.length < maxProcesses) result.push({ pid, type, ...info, ...(hostEnabled ? { ancestry: ancestry.get(pid) } : {}) });
+                    if (type && result.length < maxProcesses) result.push({ pid, type, ...info, ...(ownershipEnabled ? { ancestry: ancestry.get(pid) } : {}) });
                 }
             }
         }
         return result;
     }
+    async function verifyDiagnosticGpu(item) {
+        if (ended || item.type !== "gpu-process") return false;
+        const fresh = (await ownedProcesses()).filter(row => row.type === "gpu-process");
+        if (fresh.length !== 1 || fresh[0].pid !== item.pid || fresh[0].startTicks !== item.startTicks) return false;
+        if (!await verifyOwnedIdentity(item)) return false;
+        const uid = process.getuid?.();
+        if (!Number.isSafeInteger(uid) || uid === 0) return false;
+        for (const pid of [browserPid, item.pid]) {
+            const text = await boundedRead('/proc/' + pid + '/status', 16384);
+            const row = text.split(String.fromCharCode(10)).find(line => line.startsWith("Uid:"));
+            const values = row?.slice(4).trim().split(/\s+/).map(Number);
+            if (!values || values.length !== 4 || values.some(value => value !== uid)) return false;
+        }
+        const namespace = await link('/proc/' + item.pid + '/ns/mnt');
+        if (namespace !== await link('/proc/self/ns/mnt')) return false;
+        if (ended || !await verifyOwnedIdentity(item)) return false;
+        item.mountNamespace = namespace;
+        item.uid = uid;
+        return true;
+    }
+    const nativeDiagnostic = diagnosticEnabled ? nativeDiagnosticFactory({ environment, launch,
+        discover: async () => {
+            const candidates = (await ownedProcesses()).filter(item => item.type === "gpu-process");
+            if (candidates.length !== 1) return null;
+            const item = { ...candidates[0], executable };
+            return await verifyDiagnosticGpu(item) ? item : null;
+        }, verify: verifyDiagnosticGpu, ...nativeDiagnosticOptions }) : undefined;
     async function stopPerf() {
         if (!perf || perfStopped) return;
         perfStopped = true;
@@ -151,7 +183,7 @@ export function createBrowserProcessRecorder({ browserPid, environment = process
                     if (s.length >= 2) threads.push({ tid: Number(tid), runtimeNs: s[0], runqueueWaitNs: s[1] });
                 }
                 rows.push({ ...item, runtimeNs: sched[0] || null, runqueueWaitNs: sched[1] || null, threadSamples: threads });
-                if (item.type === "gpu-process") await beginPerf(item);
+                if (!diagnosticEnabled && item.type === "gpu-process") await beginPerf(item);
             }
             let hostSample;
             if (hostEvidence) {
@@ -186,22 +218,24 @@ export function createBrowserProcessRecorder({ browserPid, environment = process
     async function finish({ retain = false, directory } = {}) {
         ended = true; clearInterval(timer); timer = undefined;
         const hostMetadata = hostEvidence?.finish();
-        if (hostEvidence && pending) {
+        if ((hostEvidence || nativeDiagnostic) && pending) {
             let timeout;
             try {
                 await Promise.race([pending, new Promise(resolve => { timeout = setTimeout(() => {
-                    hostMetadata.pendingSampler = "unknown-finish-budget"; resolve();
+                    if (hostMetadata) hostMetadata.pendingSampler = "unknown-finish-budget"; resolve();
                 }, 250); })]);
             } finally { clearTimeout(timeout); }
         } else await pending;
         await stopPerf();
+        const diagnosticSummary = nativeDiagnostic ? publicSummary(await nativeDiagnostic.finish()) : undefined;
         const metadata = { version: 1, browserPid, rootIdentity, clockTicks, unavailable, dropped, samples, ...(hostEvidence ? { hostEvidence: hostMetadata } : {}), identities: [...identities.values()],
-            nativeStatus, nativeError, nativeBytes: 0,
-            limitations: "Process CPU ticks and scheduler time are not hardware GPU timestamps. Optional perf has no privilege escalation; denied attachment is unavailable, not a captured profile. Stripped/JIT addresses may not distinguish shader compilation from execution. Native segments rotate; byte watchdog limits recording and export. Truncated native files are incomplete, not successful captures." };
+            nativeStatus: diagnosticEnabled ? "diagnostic-" + diagnosticSummary.status : nativeStatus, nativeError: diagnosticEnabled ? "" : nativeError, nativeBytes: 0,
+            ...(diagnosticEnabled ? { nativeDiagnostic: diagnosticSummary } : {}),
+            limitations: diagnosticEnabled ? "User-approved CI-only sudo diagnostic, no global policy changes. Raw profile export disabled; window/thread coverage and compile-versus-execution attribution remain UNKNOWN." : "Process CPU ticks and scheduler time are not hardware GPU timestamps. Optional perf has no privilege escalation; denied attachment is unavailable, not a captured profile. Stripped/JIT addresses may not distinguish shader compilation from execution. Native segments rotate; byte watchdog limits recording and export. Truncated native files are incomplete, not successful captures." };
         try {
             if (retain && directory) {
                 await mkdir(directory, { recursive: true });
-                if (spool) {
+                if (spool && !diagnosticEnabled) {
                     const files = (await readdir(spool)).filter(x => /^gpu\.perf\.data(?:[.-][0-9]+)?$/.test(x)).sort().reverse();
                     metadata.nativeFiles = [];
                     for (const name of files) {
@@ -235,5 +269,5 @@ export function createBrowserProcessRecorder({ browserPid, environment = process
         } finally { if (spool) await spoolRemove(spool, { recursive: true, force: true }).catch(() => {}); }
         return metadata;
     }
-    return { start, finish, sample };
+    return { start, finish, sample, ...(nativeDiagnostic ? { nativeCaptureStart: nativeDiagnostic.nativeCaptureStart, nativeCaptureEnd: nativeDiagnostic.nativeCaptureEnd } : {}) };
 }
