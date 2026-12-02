@@ -22,7 +22,7 @@ export function reportArguments(file, pid, startNs, endNs) {
 export function sanitizeReport(text) {
     if (typeof text !== "string") return unknown("missing-report");
     if (Buffer.byteLength(text) > REPORT_BYTES) return { ...unknown("report-byte-cap"), truncated: true };
-    let lost = null, declaredSamples = null, headerSampleDisplay = null, sawColumns = false, samples = 0, unknownSamples = 0;
+    let lost = null, declaredSamples = null, headerSampleDisplay = null, sawColumns = false, columnCount = 0, samples = 0, unknownSamples = 0;
     const aggregates = new Map(), moduleTotals = new Map();
     let omittedSamples = 0;
     for (const raw of text.split(String.fromCharCode(10))) {
@@ -38,12 +38,18 @@ export function sanitizeReport(text) {
                 headerSampleDisplay = countMatch[1];
                 declaredSamples = /^[0-9]+$/.test(headerSampleDisplay) ? Number(headerSampleDisplay) : null;
             }
-            if (/^# *Overhead; *Samples; *Shared Object; *Symbol$/.test(line)) sawColumns = true;
+            const names = line.slice(1).trim().split(";").map(value => value.trim().replace(/\s+/g, " "));
+            if (names.slice(0, 4).join(";") === "Overhead;Samples;Shared Object;Symbol") {
+                if (names.length !== 4 && !(names.length === 5 && names[4] === "IPC [IPC Coverage]")) return unknown("unrecognized-report-schema");
+                if (sawColumns) return unknown("duplicate-header");
+                sawColumns = true; columnCount = names.length;
+            }
             continue;
         }
         const columns = line.split(";");
-        if (!sawColumns || columns.length !== 4) return unknown("unrecognized-report-schema");
-        const [percent, count, rawModule, rawSymbol] = columns.map(x => x.trim());
+        if (!sawColumns || columns.length !== columnCount) return unknown("unrecognized-report-schema");
+        if (columnCount === 5 && !/^-\s+-$/.test(columns[4].trim())) return unknown("unrecognized-report-schema");
+        const [percent, count, rawModule, rawSymbol] = columns.slice(0, 4).map(x => x.trim());
         if (!/^[0-9]+(?:[.][0-9]+)?%$/.test(percent) || Number(percent.slice(0, -1)) > 100 || !/^[0-9]+$/.test(count)) return unknown("invalid-report-row");
         const n = Number(count);
         if (!Number.isSafeInteger(n) || n > 100000000 || !rawModule || !rawSymbol || rawSymbol.length > 4096) return unknown("invalid-report-row");

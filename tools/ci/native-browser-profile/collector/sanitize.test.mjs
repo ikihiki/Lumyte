@@ -54,3 +54,12 @@ test("exact Reactor JIT mapping names get a fixed coarse bin, never arbitrary ji
  const r=sanitizeReport(fixture.replace("libvk_swiftshader.so","PRIVATE_OTHER_JIT_SECRET"));
  assert.equal(r.rows[0].module,"OTHER");assert.ok(!JSON.stringify(r).includes("PRIVATE_OTHER"));
 });
+
+
+test("actual offline perf7 output from five synthetic events supports padded headers and IPC placeholders", async()=>{
+ const text=await readFile(new URL("report.synthetic-perf7.fixture.txt",import.meta.url),"utf8");
+ const r=sanitizeReport(text);assert.equal(r.status,"parsed");assert.equal(r.samples,5);assert.equal(r.lost,0);
+ assert.deepEqual(r.moduleTotals,[{module:"libvk_swiftshader.so",samples:5}]);assert.ok(!JSON.stringify(r).includes("0x000000"));
+ const bad=text.replace("IPC   [IPC Coverage]","PRIVATE SECRET");assert.equal(sanitizeReport(bad).status,"unknown");
+ const injected=text.replace("-      -", "PRIVATE_SECRET");assert.equal(sanitizeReport(injected).status,"unknown");assert.ok(!JSON.stringify(sanitizeReport(injected)).includes("PRIVATE_SECRET"));
+});

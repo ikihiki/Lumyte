@@ -1,0 +1,19 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 5  of event 'cpu-clock:u' (time slices: 1.000000000,2.000000000)
+# Event count (approx.): 5
+#
+# Overhead;     Samples;Shared Object       ;Symbol                ;IPC   [IPC Coverage]
+ 20.00% ; 1          ;libvk_swiftshader.so;[.] 0x0000000000003000;-      -
+ 20.00% ; 1          ;libvk_swiftshader.so;[.] 0x0000000000003010;-      -
+ 20.00% ; 1          ;libvk_swiftshader.so;[.] 0x0000000000003020;-      -
+ 20.00% ; 1          ;libvk_swiftshader.so;[.] 0x0000000000003030;-      -
+ 20.00% ; 1          ;libvk_swiftshader.so;[.] 0x0000000000003040;-      -
+
+
+#
+# (Cannot load tips.txt file, please install perf!)
+#

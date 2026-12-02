@@ -42,6 +42,13 @@ jobs:
       run: |
         set -euo pipefail
         python3 tools/ci/native-browser-profile/preflight.py "@installed" "$RUNNER_TEMP/native-browser-profile/public/preflight.json"
+    - name: Verify actual report formatting without recording
+      run: |
+        set -euo pipefail
+        root="$RUNNER_TEMP/native-browser-profile"
+        python3 tools/ci/native-browser-profile/collector/generate_synthetic_perf.py "$root/synthetic.perf.data"
+        LC_ALL=C DEBUGINFOD_URLS= "$LUMYTE_BROWSER_PERF" report --stdio --stdio-color never --no-children --call-graph none --no-demangle --percent-limit 0 --sort dso,symbol --field-separator ";" --fields overhead,sample,dso,symbol --pid 4242 --time 1.000000000,2.000000000 --input "$root/synthetic.perf.data" > "$root/synthetic-report.txt" 2> "$root/synthetic-report.stderr"
+        node tools/ci/native-browser-profile/collector/check_report_format.mjs "$root/synthetic-report.txt"
     - name: Fetch and verify original immutable UI publication
       env:
         GH_TOKEN: ${{ github.token }}

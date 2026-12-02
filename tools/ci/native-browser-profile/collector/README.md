@@ -167,3 +167,30 @@ only/one attempt, UID/PID races, no inheritance/raw export, late setup, root
 terminal timeout, window filtering, bounded redaction and original failed verdict.
 Actual sudo capability, perf output on the chosen runner and matching symbols
 remain unproven until the parent's single permission preflight/capture.
+
+## Report-format regression (offline, no process capture)
+
+Run46857142836 passed the permission preflight and both original cases on an
+Intel/AWS host. Its native result was UNKNOWN/unrecognized-report-schema; no
+accepted sample counts or module costs were recovered. The exact private report
+line is unavailable, and the historical timeout did not recur on that host.
+
+The offline generator writes five fabricated perf-format events, not observations
+of any process. Running the installed perf7.0.14 report against that synthetic file
+reproduced parser rejection: actual headers contain padded fields and may add the
+fixed IPC/IPC Coverage column even with explicit report fields. The corrected
+parser accepts the exact padded four-column layout and the known fifth column
+only with its no-IPC placeholder; unknown columns and unexpected IPC values still
+fail closed. Paths and numeric symbols remain redacted. The synthetic perf7
+fixture does not prove the exact incompatible token in the CI perf6.8.12 output.
+
+A report-only compatibility step uses the actual installed CI perf on five
+fabricated events before downloading the application or attempting a GPU capture.
+It must parse exactly five events. This check neither opens perf events nor
+attaches to PID4242; that PID exists only inside the synthetic input file.
+
+    python3 tools/ci/native-browser-profile/collector/generate_synthetic_perf.py /tmp/synthetic.perf.data
+
+Use the same report arguments documented above with --pid4242 and --time1,2,
+then pass the private text file to check_report_format.mjs. Never treat the
+synthetic-format-verified result as profiler permission or real CPU cost evidence.
