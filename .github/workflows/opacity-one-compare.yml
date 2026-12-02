@@ -1,0 +1,71 @@
+name: Unit opacity controlled browser comparison
+on:
+  push:
+    branches: [diag/opacity-one-compare-20261203]
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.repository == 'ikihiki/Lumyte' && github.ref == 'refs/heads/diag/opacity-one-compare-20261203'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      LUMYTE_CI_APT: '1'
+    steps:
+    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        persist-credentials: false
+        fetch-depth: 0
+    - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+      with:
+        global-json-file: global.json
+    - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+      with:
+        node-version: 24.21.0
+    - name: Validate identical verifier checks and comparison contracts
+      run: |
+        node --test tools/ci/opacity-one-compare/*.test.mjs
+        python3 -B tools/ci/opacity-one-compare/test_run.py
+        python3 -B tools/ci/opacity-one-compare/test_scope.py
+        python3 -B tools/ci/opacity-one-compare/test_qualify.py
+    - uses: ./.github/actions/cache-dependencies
+      with:
+        profile: browser
+    - name: Install ordinary pinned build tools only
+      run: LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh
+    - name: Install pinned browser workload
+      run: |
+        source tools/setup/activate.sh
+        test "$(dotnet --version)" = 10.0.403
+        dotnet workload install wasm-tools --version 10.0.403
+    - name: Build both variants and qualify deployed code before measuring
+      run: |
+        source tools/setup/activate.sh
+        python3 tools/ci/opacity-one-compare/build_pair.py "$RUNNER_TEMP/opacity-source-baseline" "$RUNNER_TEMP/opacity-pair"
+    - uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4
+      id: chrome
+      with:
+        chrome-version: 156.0.8078.47
+        install-dependencies: true
+    - name: Fixed serial pixel and PNG latency comparison
+      env:
+        CHROME: ${{ steps.chrome.outputs.chrome-path }}
+      run: |
+        source tools/setup/activate.sh
+        python3 tools/ci/opacity-one-compare/run.py "$RUNNER_TEMP/opacity-pair/baseline/wwwroot" "$RUNNER_TEMP/opacity-pair/candidate/wwwroot" "$RUNNER_TEMP/opacity-results"
+    - name: Retain comparison evidence, not product or raw shader binaries
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: opacity-one-comparison
+        path: |
+          ${{ runner.temp }}/opacity-results/
+          ${{ runner.temp }}/opacity-pair/build/*-manifest.json
+          ${{ runner.temp }}/opacity-pair/build/*-publish.log
+          ${{ runner.temp }}/opacity-pair/build/*-restore.log
+          ${{ runner.temp }}/opacity-pair/build/shader-parity.json
+          ${{ runner.temp }}/opacity-pair/build/toolchain.json
+          ${{ runner.temp }}/opacity-pair/parity/qualification.json
+          ${{ runner.temp }}/opacity-pair/parity/raw.json
+        if-no-files-found: warn
+        retention-days: 7

@@ -382,7 +382,9 @@ internal sealed class DrawingProgram2D
                     D = new(node.DistanceRange, (float)node.Mode, 0, 0),
                 });
             case OpacityPaintNode2D node:
-                return Add(Node(10, Matrix3x2.Identity) with { First = Paint(node.Child, transform, depth + 1), A = new(node.Opacity) });
+                return node.Opacity == 1
+                    ? Paint(node.Child, transform, depth + 1)
+                    : Add(Node(10, Matrix3x2.Identity) with { First = Paint(node.Child, transform, depth + 1), A = new(node.Opacity) });
             case ClipPaintNode2D node:
                 List<ClipElement2D> elements = [];
                 PaintNode2D childPaint = node;

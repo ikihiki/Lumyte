@@ -1,3 +1,4 @@
+import { capture as captureComparisonPng } from "../../tools/ci/opacity-one-compare/capture.mjs";
 import { installBrowserDrawTrace } from "../../tools/graphics/browser-draw-trace.mjs";
 import { classifyBrowserTimeoutQuarantine } from "../../tools/graphics/browser-timeout-quarantine.mjs";
 import { createBrowserFlightRecorder } from "../../tools/graphics/browser-flight-recorder.mjs";
@@ -184,6 +185,7 @@ try {
         try {
             const result = Buffer.from(await evaluate(`${probe}.CapturePngAsync()`), "base64");
             log("fulfilled");
+            captureComparisonPng(result, index, performance.now() - start);
             return result;
         } catch (error) {
             log("rejected");

@@ -1,0 +1,6 @@
+<Project>
+  <Target Name="ComparisonWgslOnly" BeforeTargets="PrepareLumyteShaderCompiler" Condition="'@(SlangShader)' != ''">
+    <ItemGroup><SlangShader Update="@(SlangShader)" Targets="wgsl" /></ItemGroup>
+    <Message Importance="high" Text="Comparison WGSL-only: @(SlangShader->'%(ResourceName):%(Targets)')" />
+  </Target>
+</Project>
