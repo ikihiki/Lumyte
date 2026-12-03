@@ -1,6 +1,6 @@
 namespace Lumyte.Pipelines.Execution;
 
-internal sealed class CpuGraph
+internal sealed partial class CpuGraph
 {
     private readonly PipelineBudget _budget;
     private readonly List<CpuNodeFactory> _factories = [];

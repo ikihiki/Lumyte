@@ -2,7 +2,7 @@ namespace Lumyte.Pipelines.Execution;
 
 /// <summary>Typed metadata construction scope. No user operation runs during construction.</summary>
 /// <typeparam name="TInput">The input type.</typeparam>
-public sealed class CpuPipelineTemplateBuilder<TInput> : IDisposable
+public sealed partial class CpuPipelineTemplateBuilder<TInput> : IDisposable
 {
     private readonly CpuGraph _graph;
     private readonly string _name;

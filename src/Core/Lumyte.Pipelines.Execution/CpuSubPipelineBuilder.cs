@@ -2,7 +2,7 @@ namespace Lumyte.Pipelines.Execution;
 
 /// <summary>A private child construction scope, closed after its configuration callback returns. No execution or runtime is created.</summary>
 /// <typeparam name="TInput">The input type.</typeparam>
-public sealed class CpuSubPipelineBuilder<TInput>
+public sealed partial class CpuSubPipelineBuilder<TInput>
 {
     private readonly CpuGraph _graph;
 

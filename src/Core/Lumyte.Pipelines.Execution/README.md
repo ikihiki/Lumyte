@@ -319,3 +319,30 @@ synthetic entry/exit/control nodes and expansion is transactional.
 The existing pipelines sample exercises this boundary in Cooperative and
 ThreadPool modes, including an early selected output with an unused suspended
 sibling, nested groups and independent registered template instances.
+
+## Direct input arities up to ten
+
+Stage and StageAsync directly accept one through ten typed values on the normal,
+template and subpipeline builders. Inputs may have different types. For three
+or more inputs, callers no longer need a packing Stage or an intermediate tuple.
+
+~~~csharp
+CpuValue<int> sum = builder.Stage("sum-three", a, b, c, static (x, y, z) => x + y + z);
+CpuValue<int> ten = builder.Stage("sum-ten", a, b, c, d, e, f, g, h, i, j,
+    static (v1, v2, v3, v4, v5, v6, v7, v8, v9, v10) =>
+        v1 + v2 + v3 + v4 + v5 + v6 + v7 + v8 + v9 + v10);
+~~~
+
+The symbols above are previously declared local `CpuValue<int>` inputs. Each call
+adds one operation node with all input-success dependencies and the optional
+condition; no packing operations are inserted. Reusing one producer in multiple
+argument positions preserves every argument while deduplicating its dependency.
+StageAsync places CancellationToken last in the callback, after all data inputs.
+All arguments and delegate validity are checked before graph mutation.
+
+Template imports remap all inputs and outputs into fresh instance slots. Child
+completion still waits for the whole group, including unused asynchronous work.
+This extends stage arity only: program/template/subpipeline entry schemas remain
+one typed aggregate input. The runtime, scheduler, ownership and cancellation
+contracts are unchanged. Inputs beyond ten can still be represented by a typed
+aggregate; no object-array or reflection invocation API is introduced.

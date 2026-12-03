@@ -96,3 +96,13 @@ The existing managed launch and strict NativeAOT consumer include these cases.
 Native runs cover Cooperative and ThreadPool with one worker; browser builds
 select Cooperative. No new sample ID or executable registration is required.
 The boundary is CPU completion, not a GPU submission or hardware fence.
+
+## Direct ten-input CPU operations
+
+CpuPipelineDemo.HighArity directly calls synchronous and asynchronous ten-input
+operations using heterogeneous value and reference types. It exercises normal,
+template and subpipeline builders, two independent registered template instances,
+and a real asynchronous yield through Execution's workflow context. Cooperative
+and native ThreadPool modes use one worker; browser builds select Cooperative.
+The same public sample remains the NativeAOT consumer, without friend access,
+reflection, a new executable or a new catalog entry.
