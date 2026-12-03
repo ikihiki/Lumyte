@@ -1,6 +1,6 @@
 # Lumyte.Graphics.ImageEffects
 
-2Dと3Dで共有するlinear premultiplied RGBA画像処理を、RenderGraphの拡張メソッドとして提供します。
+2Dと3Dで共有するlinear premultiplied RGBA画像処理を、共通パイプラインで解析・配送してRenderGraphへ宣言します。
 すべての効果はImageEffectDefinitionを継承し、パラメーター・領域計算・固定のAppendPassesを持ちます。
 提供するColorMatrix・GaussianBlur・Opacity・Composite・PostProcessも同じ契約を使います。
 
@@ -19,7 +19,8 @@ graph.AppendEffect(effect, inputs)を呼べます。
 ```csharp
 var blur = new GaussianBlurEffect(3, 3);
 var effect = ImageEffectGraph.Create(blur, ImageEffectGraph.Source());
-EffectImage output = graph.AppendEffects(effect, source);
+ImageEffectPipeline pipeline = effect.Compile(); // GPU資源を持たない再利用定義
+EffectImage output = graph.AppendEffectPipeline(pipeline, source);
 ```
 
 入力は単一mip/layerのRgba16Floatで、原点と範囲をEffectImage.Boundsに保持します。
@@ -33,10 +34,10 @@ DAG経路ではSourceのsemanticを、直接AppendEffectの0入力生成ではDi
 Compile前の放棄やAppend失敗ではgraphをDisposeし、解放に失敗した場合は同じ所有者から再試行します。
 成功したCompileでgraphの構築は閉じるため、次のフレームは新しいgraphへ追加します。
 
-設計と公開APIは [GRAPHICS-0017](../../../docs/adr/graphics/GRAPHICS-0017-image-effects.md) を参照してください。
+設計と公開APIは [GRAPHICS-0072](../../../docs/adr/graphics/GRAPHICS-0072-image-effect-pipelines.md) を参照してください。
 
 画像処理はRenderGraph.Deviceの借用deviceを使い、CreateTexture・AddPass・UseTextureで宣言します。
-画像・依存順・barrier・一時allocationはRenderGraphが管理します。別のcompilerや実行器はありません。
+画像資源・GPU依存順・barrier・一時allocationはRenderGraphが管理します。画像演算の依存は共通PipelineTemplateに解析し、Appendごとに新しいCompiledPipelinePlanと型付きEnvironmentで配送します。別のGPU schedulerは作りません。
 ImageEffectGraph.GetRequiredSourceBounds(output)は遅延設定のCPU上の領域照会として使えます。
 
 ImageEffectSubgraphは親graphとSource画像を持つ部分ビューです。レイヤー等のコールバックで
@@ -93,3 +94,29 @@ Resources で共有する場合も既存の `AddImageEffects(manager)` を使用
 DAG 内の各ノードには、その入力 semantic に合う EffectPreparationContext のビューを渡します。
 tone mapping 後の独自効果でも AppendEffectWithContext への委譲が可能です。
 ビューは固定資源の所有者と失敗状態を共有し、Graph／Plan がまとめて一度だけ解放します。
+
+## 解析済みパイプラインの再利用
+
+`ImageEffectGraph.Compile()`は固定トポロジーを一度解析し、同じCPU定義を返します。
+既存の`graph.AppendEffects(effectGraph, source)`も内部で同じ解析済み定義を使います。
+各回の入力・結果slot・実行plan・準備資源は別なので、別frameの画像や出力を再利用しません。
+同一graphへの並行appendは対象外です。独自effectのcaptureも、作者が不変性・並行利用を保証してください。
+
+複数の独立した画像を一つのeffectへ直接渡す場合は、次のようにします。
+
+```csharp
+ImageEffectPipeline composite = ImageEffectPipeline.Create(
+    new CompositeEffect(EffectCompositeMode.SrcOver));
+EffectImage combined = graph.AppendEffectPipeline(composite, foreground, background);
+```
+
+`InputCount`は必要な入力数、`StageCount`はsourceと演算の数です。入力をまとめる余分なGPU passはありません。
+0入力generatorもCreateで解析でき、標準入口ではDisplayLinear、外部context入口ではそのcontextのsemanticを使います。
+Graph由来の定義は従来どおり一つのsource画像を受け取り、generatorだけの場合もsourceのsemanticを引き継ぎます。
+
+CompileではeffectのAppendPassesを呼ばず、GPU画像やshaderを準備しません。
+AppendはCPU上のpass宣言までで、CommandBufferの送信・GPU完了待機ではありません。
+固定の上限は4096stage、深さ256、262144入力参照です。
+入力と出力は同じgraphに所属する正の領域の画像で、宣言したbounds/semanticに一致しなければ拒否します。
+失敗したgraphはdiscardし、graphまたは事前所有したcontextをDisposeしてください。
+資源解放が失敗した場合の同じownerからのretryは従来どおりです。

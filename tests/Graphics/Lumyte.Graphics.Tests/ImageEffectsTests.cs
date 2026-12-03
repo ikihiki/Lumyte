@@ -43,7 +43,27 @@ public sealed class ImageEffectsTests
         await CheckDirectEffectsAsync(device);
     }
 
-    internal static async Task<(EffectPixelRect Bounds, Vector4[] Pixels)> RenderAsync(IGraphicDevice device, ImageEffectGraph effect, EffectPixelRect sourceBounds, Vector4 sourceColor, RenderGraphExtensions? extensions = null)
+    /// <summary>Reuses one analyzed effect pipeline across Vulkan frames with analytic pixel checks.</summary>
+    /// <returns>The GPU verification task.</returns>
+    [Trait("Execution", "Gpu")]
+    [GpuFact]
+    public async Task VulkanImageEffectPipelineReuseAsync()
+    {
+        using var device = VulkanDevice.Create();
+        await CheckPipelineReuseAsync(device);
+    }
+
+    /// <summary>Reuses one analyzed effect pipeline across wgpu frames with analytic pixel checks.</summary>
+    /// <returns>The GPU verification task.</returns>
+    [Trait("Execution", "Gpu")]
+    [GpuFact]
+    public async Task WgpuImageEffectPipelineReuseAsync()
+    {
+        using var device = WgpuDevice.Create();
+        await CheckPipelineReuseAsync(device);
+    }
+
+    internal static async Task<(EffectPixelRect Bounds, Vector4[] Pixels)> RenderAsync(IGraphicDevice device, ImageEffectGraph effect, EffectPixelRect sourceBounds, Vector4 sourceColor, RenderGraphExtensions? extensions = null, ImageEffectPipeline? pipeline = null)
     {
         using var graph = new Graph(device, "standalone-image-effect-readback", extensions: extensions);
         RenderGraphTexture source = graph.CreateTexture(
@@ -64,7 +84,7 @@ public sealed class ImageEffectsTests
             clear.End();
         }).UseTexture(source, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite));
         var sourceImage = new EffectImage(source, sourceBounds, EffectColorSemantic.SceneLinear);
-        EffectImage output = effect.Root is EffectOperationNode operation && operation.Inputs.All(input => input is SourceEffectNode)
+        EffectImage output = pipeline is not null ? graph.AppendEffectPipeline(pipeline, sourceImage) : effect.Root is EffectOperationNode operation && operation.Inputs.All(input => input is SourceEffectNode)
             ? operation.Definition switch
             {
                 GaussianBlurEffect blur => graph.AppendGaussianBlur(sourceImage, blur.SigmaX, blur.SigmaY),
@@ -122,6 +142,23 @@ public sealed class ImageEffectsTests
             commands?.Dispose();
             plan?.Dispose();
             submission?.Dispose();
+        }
+    }
+
+    private static async Task CheckPipelineReuseAsync(IGraphicDevice device)
+    {
+        var source = ImageEffectGraph.Source();
+        var shared = ImageEffectGraph.Create(new OpacityEffect(0.25f), source);
+        var effect = ImageEffectGraph.Create(new CompositeEffect(EffectCompositeMode.Plus), shared, shared);
+        ImageEffectPipeline pipeline = effect.Compile();
+        Assert.Equal(3, pipeline.StageCount);
+        for (int frame = 0; frame < 2; frame++)
+        {
+            var origin = new EffectPixelRect(17 + frame, -9, 2, 2);
+            Vector4 color = frame == 0 ? new(0.2f, 0.1f, 0.3f, 0.5f) : new(0.4f, 0.2f, 0.1f, 0.75f);
+            (EffectPixelRect bounds, Vector4[] pixels) = await RenderAsync(device, effect, origin, color, pipeline: pipeline);
+            Assert.Equal(origin, bounds);
+            Assert.All(pixels, pixel => AssertPixel(pixel, color * 0.5f));
         }
     }
 

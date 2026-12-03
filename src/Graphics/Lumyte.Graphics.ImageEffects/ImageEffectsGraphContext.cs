@@ -33,6 +33,20 @@ public sealed class ImageEffectsGraphContext
         return _graph.AppendEffectsWithContext(effects, source, context);
     }
 
+    /// <summary>Executes fresh pipeline declaration state with graph-owned preparation.</summary>
+    /// <param name="pipeline">Reusable immutable effect topology.</param>
+    /// <param name="inputs">Ordered graph-local images.</param>
+    /// <returns>The graph-local output.</returns>
+    public EffectImage AppendPipeline(ImageEffectPipeline pipeline, params EffectImage[] inputs)
+    {
+        ArgumentNullException.ThrowIfNull(pipeline);
+        ArgumentNullException.ThrowIfNull(inputs);
+        EffectColorSemantic semantic = inputs.Length == 0 ? EffectColorSemantic.DisplayLinear : inputs[0].ColorSemantic;
+        var context = new EffectPreparationContext(_graph.Device!, semantic, _shaders);
+        _graph.Retain(context);
+        return _graph.AppendEffectPipelineWithContext(pipeline, context, inputs);
+    }
+
     /// <summary>Appends one effect and transfers its fixed resources to the graph before preparation starts.</summary>
     /// <param name="effect">The immutable effect definition.</param>
     /// <param name="inputs">The ordered graph-local inputs.</param>

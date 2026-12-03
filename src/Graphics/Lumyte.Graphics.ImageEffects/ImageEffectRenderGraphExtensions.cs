@@ -94,75 +94,37 @@ public static class ImageEffectRenderGraphExtensions
         ArgumentNullException.ThrowIfNull(graph);
         ValidateImage(source);
         ValidateContext(plan, context, source.ColorSemantic);
-        var results = new Dictionary<ImageEffectNode, EffectImage>(ReferenceEqualityComparer.Instance);
         try
         {
-            return Visit(graph.Root);
+            return graph.Compile().Append(plan, context, [source]);
         }
         catch
         {
             context.Close();
             throw;
         }
+    }
 
-        EffectImage Visit(ImageEffectNode node)
-        {
-            if (results.TryGetValue(node, out EffectImage result))
-            {
-                return result;
-            }
+    /// <summary>Appends a reusable analyzed effect pipeline to the caller-owned graph.</summary>
+    /// <param name="plan">The graph owning preparation and cleanup.</param>
+    /// <param name="pipeline">The immutable CPU definition.</param>
+    /// <param name="inputs">Ordered graph-local images.</param>
+    /// <returns>The output declared in the same graph.</returns>
+    public static EffectImage AppendEffectPipeline(this RenderGraphBuilder plan, ImageEffectPipeline pipeline, params EffectImage[] inputs)
+        => GetContext(plan).AppendPipeline(pipeline, inputs);
 
-            if (results.Count >= 4096)
-            {
-                throw new NotSupportedException("An effect graph may contain at most 4096 distinct operations.");
-            }
-
-            result = node switch
-            {
-                SourceEffectNode => source,
-                EffectOperationNode operation => AppendOperation(operation),
-                _ => throw new NotSupportedException("Unknown effect operation."),
-            };
-            ValidateImage(result);
-            if (results.Count >= 4096)
-            {
-                throw new NotSupportedException("An effect graph may contain at most 4096 distinct operations.");
-            }
-
-            results.Add(node, result);
-            return result;
-        }
-
-        EffectImage AppendOperation(EffectOperationNode operation)
-        {
-            var images = new EffectImage[operation.Inputs.Count];
-            var bounds = new EffectPixelRect[operation.Inputs.Count];
-            for (int i = 0; i < operation.Inputs.Count; i++)
-            {
-                images[i] = Visit(operation.Inputs[i]);
-                bounds[i] = images[i].Bounds;
-            }
-
-            EffectPixelRect expected = operation.Definition.GetOutputBounds(bounds);
-            if (expected.IsEmpty)
-            {
-                throw new InvalidOperationException("An effect must declare positive output dimensions.");
-            }
-
-            EffectColorSemantic semantic = images.Length == 0 ? source.ColorSemantic : images[0].ColorSemantic;
-            if (images.Any(image => image.ColorSemantic != semantic))
-            {
-                throw new InvalidOperationException("Effect inputs must use the same color semantic.");
-            }
-
-            EffectImage result = operation.Definition.AppendPasses(context.WithColorSemantic(semantic), plan, images);
-            if (result.Bounds != expected || result.ColorSemantic != operation.Definition.GetOutputColorSemantic(semantic))
-            {
-                throw new InvalidOperationException("An effect must match its declared output bounds and color semantic.");
-            }
-
-            return result;
-        }
+    /// <summary>Appends using a context already owned by the caller.</summary>
+    /// <remarks>Discard the graph and dispose the context after preparation failure.</remarks>
+    /// <param name="plan">The destination graph.</param>
+    /// <param name="pipeline">The immutable CPU definition.</param>
+    /// <param name="context">The preowned matching preparation context.</param>
+    /// <param name="inputs">Ordered graph-local images.</param>
+    /// <returns>The graph-local output.</returns>
+    public static EffectImage AppendEffectPipelineWithContext(this RenderGraphBuilder plan, ImageEffectPipeline pipeline, EffectPreparationContext context, params EffectImage[] inputs)
+    {
+        ArgumentNullException.ThrowIfNull(pipeline);
+        ArgumentNullException.ThrowIfNull(inputs);
+        return pipeline.Append(plan, context, inputs);
     }
 
     /// <summary>Appends one existing effect through the graph's shared image-effects extension.</summary>
@@ -184,47 +146,7 @@ public static class ImageEffectRenderGraphExtensions
     {
         ArgumentNullException.ThrowIfNull(effect);
         ArgumentNullException.ThrowIfNull(inputs);
-        if (effect.InputCount < 0 || effect.InputCount != inputs.Length)
-        {
-            throw new ArgumentException("The image count must match the effect input count.", nameof(inputs));
-        }
-
-        EffectColorSemantic semantic = inputs.Length == 0 ? EffectColorSemantic.DisplayLinear : inputs[0].ColorSemantic;
-        ValidateContext(plan, context, semantic);
-        var bounds = new EffectPixelRect[inputs.Length];
-        for (int i = 0; i < inputs.Length; i++)
-        {
-            ValidateImage(inputs[i]);
-            if (inputs[i].ColorSemantic != semantic)
-            {
-                throw new ArgumentException("Effect inputs must use the same color semantic.", nameof(inputs));
-            }
-
-            bounds[i] = inputs[i].Bounds;
-        }
-
-        EffectPixelRect expected = effect.GetOutputBounds(bounds);
-        if (expected.IsEmpty)
-        {
-            throw new InvalidOperationException("An effect must declare positive output dimensions.");
-        }
-
-        try
-        {
-            EffectImage output = effect.AppendPasses(context, plan, inputs);
-            ValidateImage(output);
-            if (output.Bounds != expected || output.ColorSemantic != effect.GetOutputColorSemantic(semantic))
-            {
-                throw new InvalidOperationException("An effect must preserve its declared bounds and color semantic.");
-            }
-
-            return output;
-        }
-        catch
-        {
-            context.Close();
-            throw;
-        }
+        return ImageEffectPipeline.Create(effect).Append(plan, context, inputs);
     }
 
     internal static void ValidateImage(EffectImage image)
@@ -241,21 +163,10 @@ public static class ImageEffectRenderGraphExtensions
         }
     }
 
-    private static ImageEffectsGraphContext GetContext(RenderGraphBuilder plan)
+    internal static void ValidateContext(RenderGraphBuilder plan, EffectPreparationContext context, EffectColorSemantic semantic)
     {
         _ = RequireDevice(plan);
-        return plan.GetOrAddExtension(static graph => new ImageEffectsGraphContext(graph));
-    }
-
-    private static IGraphicDevice RequireDevice(RenderGraphBuilder plan)
-    {
-        ArgumentNullException.ThrowIfNull(plan);
-        return plan.Device ?? throw new InvalidOperationException("Image-effect passes require a RenderGraph with a graphics device.");
-    }
-
-    private static void ValidateContext(RenderGraphBuilder plan, EffectPreparationContext context, EffectColorSemantic semantic)
-    {
-        _ = RequireDevice(plan);
+        ArgumentNullException.ThrowIfNull(context);
         if (!plan.IsBuilding)
         {
             throw new InvalidOperationException("The render graph no longer accepts effect preparation.");
@@ -266,5 +177,17 @@ public static class ImageEffectRenderGraphExtensions
         {
             throw new ArgumentException("The preparation context must use the graph's device and the inputs' color semantic.", nameof(context));
         }
+    }
+
+    private static ImageEffectsGraphContext GetContext(RenderGraphBuilder plan)
+    {
+        _ = RequireDevice(plan);
+        return plan.GetOrAddExtension(static graph => new ImageEffectsGraphContext(graph));
+    }
+
+    private static IGraphicDevice RequireDevice(RenderGraphBuilder plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        return plan.Device ?? throw new InvalidOperationException("Image-effect passes require a RenderGraph with a graphics device.");
     }
 }

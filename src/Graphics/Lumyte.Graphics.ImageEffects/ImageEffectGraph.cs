@@ -4,6 +4,7 @@ namespace Lumyte.Graphics.ImageEffects;
 public sealed class ImageEffectGraph
 {
     private readonly int _depth;
+    private readonly Lazy<ImageEffectPipeline> _pipeline;
 
     private ImageEffectGraph(ImageEffectNode root, int depth)
     {
@@ -14,6 +15,7 @@ public sealed class ImageEffectGraph
 
         Root = root;
         _depth = depth;
+        _pipeline = new Lazy<ImageEffectPipeline>(() => ImageEffectPipeline.FromGraph(this));
     }
 
     /// <summary>Gets the immutable root snapshot.</summary>
@@ -118,6 +120,10 @@ public sealed class ImageEffectGraph
             order.Add(node);
         }
     }
+
+    /// <summary>Analyzes fixed effect dependencies once without preparing GPU resources.</summary>
+    /// <returns>The shared immutable pipeline; each append creates fresh execution state.</returns>
+    public ImageEffectPipeline Compile() => _pipeline.Value;
 
     internal static int Radius(float sigma)
     {
