@@ -1,6 +1,6 @@
 namespace Lumyte.Pipelines.Execution;
 
-internal sealed class CpuDefinition(CpuNodeFactory[] factories, PipelineTemplate metadata, int[][] gates, PipelineBudget budget)
+internal sealed class CpuDefinition(CpuNodeFactory[] factories, PipelineTemplate metadata, int[][] gates, PipelineBudget budget, CpuSubPipelineInfo[] groups)
 {
     internal CpuNodeFactory[] Factories { get; } = factories;
 
@@ -9,6 +9,8 @@ internal sealed class CpuDefinition(CpuNodeFactory[] factories, PipelineTemplate
     internal int[][] Gates { get; } = gates;
 
     internal PipelineBudget Budget { get; } = budget;
+
+    internal IReadOnlyList<CpuSubPipelineInfo> Groups { get; } = Array.AsReadOnly(groups);
 
     internal CpuNode[] Create(CpuInstanceMap slots)
     {

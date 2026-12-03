@@ -7,9 +7,11 @@ internal sealed class CpuGraph
     private readonly List<PipelineStageDefinition> _stages = [];
     private readonly List<PipelineDependency> _edges = [];
     private readonly List<int[]> _gates = [];
+    private readonly List<CpuSubPipelineInfo> _groups = [];
     private readonly HashSet<string> _names = new(StringComparer.Ordinal);
     private int _controls;
     private bool _closed;
+    private bool _configuring;
 
     internal CpuGraph(PipelineBudget? budget)
     {
@@ -88,7 +90,78 @@ internal sealed class CpuGraph
     {
         VerifyOpen();
         ArgumentNullException.ThrowIfNull(template);
-        CpuDefinition definition = template.Pin();
+        return Import<T, TRight>(name, template.Pin(), template.Output, input, condition, false);
+    }
+
+    internal int SubPipeline<T, TOutput>(string name, int input, Func<CpuSubPipelineBuilder<T>, CpuValue<TOutput>> configure, CpuCondition condition)
+    {
+        VerifyOpen();
+        ArgumentNullException.ThrowIfNull(configure);
+        VerifyCondition(condition);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (_names.Contains(name) || _groups.Any(group => group.Name == name))
+        {
+            throw new ArgumentException("Duplicate subpipeline name.", nameof(name));
+        }
+
+        var child = new CpuSubPipelineBuilder<T>(_budget);
+        _configuring = true;
+        try
+        {
+            CpuValue<TOutput> output = configure(child);
+            int selected = child.VerifyOutput(output);
+            CpuDefinition definition = child.Freeze();
+            return Import<T, TOutput>(name, definition, selected, input, condition, true);
+        }
+        finally
+        {
+            child.Close();
+            _configuring = false;
+        }
+    }
+
+    internal CpuDefinition Freeze()
+    {
+        VerifyOpen();
+        _closed = true;
+        bool[] reachable = new bool[_factories.Count];
+        var pending = new Queue<int>();
+        reachable[0] = true;
+        pending.Enqueue(0);
+        while (pending.TryDequeue(out int before))
+        {
+            foreach (PipelineDependency edge in _edges.Where(edge => edge.Before == before))
+            {
+                if (!reachable[edge.After])
+                {
+                    reachable[edge.After] = true;
+                    pending.Enqueue(edge.After);
+                }
+            }
+        }
+
+        if (reachable.Any(value => !value))
+        {
+            throw new InvalidOperationException("All nodes must be rooted at Input.");
+        }
+
+        return new CpuDefinition(_factories.ToArray(), new PipelineTemplate(_stages.ToArray(), _edges.ToArray(), _budget), _gates.ToArray(), _budget, _groups.ToArray());
+    }
+
+    internal void Close() => _closed = true;
+
+    internal void VerifyDisposalAllowed()
+    {
+        if (_configuring)
+        {
+            throw new InvalidOperationException("A configuration callback cannot dispose its containing graph.");
+        }
+    }
+
+    internal void VerifyConstructionAllowed() => VerifyOpen();
+
+    private int Import<T, TOutput>(string name, CpuDefinition definition, int output, int input, CpuCondition condition, bool completionGroup)
+    {
         VerifyCondition(condition);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         int offset = _factories.Count;
@@ -121,8 +194,22 @@ internal sealed class CpuGraph
             }
         }
 
-        int count = checked(originalCount + anyCount);
-        int edgeCount = checked(definition.Metadata.Dependencies.Length + originalCount - 1 - guardDuplicates + anyCount + 1 + (condition.Owner is null ? 0 : 1));
+        int bodyCount = checked(originalCount + anyCount);
+        int count = checked(bodyCount + (completionGroup ? 1 : 0));
+        int groupOffset = _groups.Count;
+        int importedGroupOffset = checked(groupOffset + (completionGroup ? 1 : 0));
+        int groupCount = checked(definition.Groups.Count + (completionGroup ? 1 : 0));
+        if (checked(groupOffset + groupCount) > _budget.MaxStages)
+        {
+            throw new InvalidOperationException("Structural group capacity exceeded.");
+        }
+
+        if (completionGroup && bodyCount > 1)
+        {
+            controls = checked(controls + 1);
+        }
+
+        int edgeCount = checked(definition.Metadata.Dependencies.Length + originalCount - 1 - guardDuplicates + anyCount + 1 + (condition.Owner is null ? 0 : 1) + (completionGroup ? bodyCount : 0));
         if (checked(offset + count) > _budget.MaxStages || checked(_edges.Count + edgeCount) > _budget.MaxEdges || checked(_controls + controls) > _budget.MaxControls)
         {
             throw new InvalidOperationException("Expanded invocation capacity exceeded.");
@@ -159,6 +246,15 @@ internal sealed class CpuGraph
             }
         }
 
+        if (completionGroup)
+        {
+            for (int i = 0; i < bodyCount; i++)
+            {
+                PipelineCondition terminal = i == 0 || i == output ? PipelineCondition.Success : PipelineCondition.Always;
+                added.Add(new PipelineDependency(checked(offset + i), checked(offset + bodyCount), terminal));
+            }
+        }
+
         if (added.Count != edgeCount)
         {
             throw new InvalidOperationException("Expanded dependency preflight disagrees with lowering.");
@@ -169,7 +265,7 @@ internal sealed class CpuGraph
         int[][] gates = new int[count][];
         for (int i = 0; i < count; i++)
         {
-            names[i] = i == 0 ? name : name + "/" + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            names[i] = i == 0 ? name : completionGroup && i == bodyCount ? name + "/exit" : name + "/" + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
             if (_names.Contains(names[i]))
             {
                 throw new ArgumentException("Duplicate invocation stage name.", nameof(name));
@@ -187,10 +283,38 @@ internal sealed class CpuGraph
 
         // Any readiness is separate from invocation activation. The actual operation
         // uses an All join, so a skipped relay genuinely skips it in Core.
-        for (int i = originalCount; i < count; i++)
+        for (int i = originalCount; i < bodyCount; i++)
         {
             factories[i] = new CpuNodeFactory(static (_, _) => new CpuControlNode());
             gates[i] = [];
+        }
+
+        if (completionGroup)
+        {
+            factories[bodyCount] = new CpuNodeFactory((slots, map) => new CpuRelayNode<TOutput>(slots.Get<TOutput>(map[remap[output]]), slots.Get<TOutput>(map[offset + bodyCount])));
+            gates[bodyCount] = [offset];
+        }
+
+        var groups = new List<CpuSubPipelineInfo>(groupCount);
+        if (completionGroup)
+        {
+            groups.Add(new CpuSubPipelineInfo(groupOffset, name, null, offset, checked(offset + bodyCount), Enumerable.Range(offset, count).ToArray()));
+        }
+
+        foreach (CpuSubPipelineInfo group in definition.Groups)
+        {
+            int[] members = group.Stages.Select(stage => remap[stage])
+                .Concat(group.Stages.Where(stage => incoming[stage] != remap[stage]).Select(stage => incoming[stage])).Distinct().Order().ToArray();
+            groups.Add(new CpuSubPipelineInfo(checked(importedGroupOffset + group.Id), name + "/" + group.Name, group.ParentId is int parent ? checked(importedGroupOffset + parent) : completionGroup ? groupOffset : null, remap[group.EntryStage], remap[group.ExitStage], members));
+        }
+
+        var groupNames = new HashSet<string>(_groups.Select(group => group.Name), StringComparer.Ordinal);
+        foreach (CpuSubPipelineInfo group in groups)
+        {
+            if (!groupNames.Add(group.Name))
+            {
+                throw new ArgumentException("Duplicate structural group name.", nameof(name));
+            }
         }
 
         int oldEdges = _edges.Count;
@@ -200,10 +324,11 @@ internal sealed class CpuGraph
             {
                 _names.Add(names[i]);
                 _factories.Add(factories[i]);
-                _stages.Add(new PipelineStageDefinition(new LogicalStageKey(names[i]), i >= originalCount ? PipelineJoin.Any : PipelineJoin.All));
+                _stages.Add(new PipelineStageDefinition(new LogicalStageKey(names[i]), i >= originalCount && i < bodyCount ? PipelineJoin.Any : PipelineJoin.All));
                 _gates.Add(gates[i]);
             }
 
+            _groups.AddRange(groups);
             _edges.AddRange(added);
             _controls += controls;
         }
@@ -214,6 +339,7 @@ internal sealed class CpuGraph
                 _names.Remove(item);
             }
 
+            _groups.RemoveRange(groupOffset, _groups.Count - groupOffset);
             _factories.RemoveRange(offset, _factories.Count - offset);
             _stages.RemoveRange(offset, _stages.Count - offset);
             _gates.RemoveRange(offset, _gates.Count - offset);
@@ -221,38 +347,8 @@ internal sealed class CpuGraph
             throw;
         }
 
-        return remap[template.Output];
+        return completionGroup ? checked(offset + bodyCount) : remap[output];
     }
-
-    internal CpuDefinition Freeze()
-    {
-        VerifyOpen();
-        _closed = true;
-        bool[] reachable = new bool[_factories.Count];
-        var pending = new Queue<int>();
-        reachable[0] = true;
-        pending.Enqueue(0);
-        while (pending.TryDequeue(out int before))
-        {
-            foreach (PipelineDependency edge in _edges.Where(edge => edge.Before == before))
-            {
-                if (!reachable[edge.After])
-                {
-                    reachable[edge.After] = true;
-                    pending.Enqueue(edge.After);
-                }
-            }
-        }
-
-        if (reachable.Any(value => !value))
-        {
-            throw new InvalidOperationException("All nodes must be rooted at Input.");
-        }
-
-        return new CpuDefinition(_factories.ToArray(), new PipelineTemplate(_stages.ToArray(), _edges.ToArray(), _budget), _gates.ToArray(), _budget);
-    }
-
-    internal void Close() => _closed = true;
 
     private int Add(string name, int[] inputs, CpuCondition condition, CpuNodeFactory factory, PipelineJoin join = PipelineJoin.All)
     {
@@ -322,7 +418,7 @@ internal sealed class CpuGraph
 
     private void VerifyOpen()
     {
-        if (_closed)
+        if (_closed || _configuring)
         {
             throw new InvalidOperationException("Construction is closed.");
         }

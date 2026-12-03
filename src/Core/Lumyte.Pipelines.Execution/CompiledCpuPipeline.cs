@@ -20,7 +20,7 @@ public sealed class CompiledCpuPipeline<TInput, TOutput> : IDisposable, IValueTa
     private CpuOutcome<TOutput> _outcome;
     private int _state;
 
-    internal CompiledCpuPipeline(string name, CompiledPipelinePlan plan, CpuSlot<TInput> input, CpuSlot<TOutput> output, CpuNode[] nodes, ICpuSlot[] slots, CpuProgramRegistration<TInput, TOutput> root, Action? release)
+    internal CompiledCpuPipeline(string name, CompiledPipelinePlan plan, CpuSlot<TInput> input, CpuSlot<TOutput> output, CpuNode[] nodes, ICpuSlot[] slots, CpuProgramRegistration<TInput, TOutput> root, Action? release, IReadOnlyList<CpuSubPipelineInfo> groups)
     {
         Name = name;
         _plan = plan;
@@ -30,6 +30,7 @@ public sealed class CompiledCpuPipeline<TInput, TOutput> : IDisposable, IValueTa
         _slots = slots;
         _root = root;
         _release = release;
+        SubPipelines = groups;
     }
 
     /// <summary>Gets the diagnostic program name.</summary>
@@ -37,6 +38,9 @@ public sealed class CompiledCpuPipeline<TInput, TOutput> : IDisposable, IValueTa
 
     /// <summary>Gets the logical stage count, including input, branch and merge nodes.</summary>
     public int StageCount => _plan.StageCount;
+
+    /// <summary>Gets immutable structural groups with definition-local stage and group identities.</summary>
+    public IReadOnlyList<CpuSubPipelineInfo> SubPipelines { get; }
 
     /// <summary>Claims one root submission, even when admission is rejected or canceled. Observe the returned result exactly once.</summary>
     /// <param name="input">Borrowed typed input carried only by the admission payload until root entry.</param>

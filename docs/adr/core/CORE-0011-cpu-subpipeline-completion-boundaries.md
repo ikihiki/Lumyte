@@ -1,0 +1,159 @@
+# ADR-CORE-0011: CPUサブパイプラインの全処理終端を親への出力境界にする
+
+- 状態: 採用
+- 日付: 2026-12-03
+- 基準コミット: `630ef5157a353644574d5199d295f2a275d18b23`
+- 変更関係: 独立した追加
+- 変更元: [CORE-0010](CORE-0010-cpu-pipeline-execution-builder.md)の型付きCPU構築とtemplateの契約
+- 変更対象: 子の構築scope、親への出力境界、構造metadata
+- 継続する判断: 固定Execution登録、typed配線、templateの再利用、一回実行、親runtimeの所有と取消
+
+## 背景
+
+複数のCPU処理を一つのまとまりとして扱う利用者は、選んだ結果だけでなく、そのまとまりに含めた副作用や非同期処理の終了も待ってから後続処理へ進みたい。基準コードのCpuGraph.Invokeはtemplateの選択出力を親へ接続するため、無関係な内部処理が残っていても、その出力を使う後続stageは開始できる。
+
+基準ソースはsrc/Core/Lumyte.Pipelines.ExecutionのCpuGraph.cs、CpuPipelineBuilder.cs、CpuPipelineTemplateBuilder.cs、CompiledCpuPipeline.csと、src/Core/Lumyte.PipelinesのPipelineCondition.cs・CompiledPipelinePlan.csである。ルート全体の完了が開始済み処理をdrainする契約と、途中の親stageが子全体を待つ契約は異なる。
+
+## 決定
+
+CPU builderへSubPipelineを加え、子の専用scopeで構築した複数stageを、全内部処理の終端を待つ一つの出力境界として親へ接続する。再利用の定義であるtemplateとは区別し、同じ親Execution runtimeの依存グラフ上で実行する。子専用runtime・scheduler・独立したExecuteAsyncは作らない。
+
+### 利用者の変更前・変更後
+
+以下は構築部分の抜粋である。moduleはCpuPipelineModule、inputはint、releaseは呼び出し側が完了させる`TaskCompletionSource<int>`とする。runtimeの固定owner準備・開始・pump・停止とprogramの一回実行結果の観測は、CORE-0010と同じ手順で行う。
+
+変更前の実APIでは、二つのstageを並べても、それらをまとめて待つ子の境界にはならない。
+
+~~~csharp
+using var builder = module.CreateBuilder<int>("before");
+var selected = builder.Stage("double", builder.Input, static value => value * 2);
+_ = builder.StageAsync<int, int>("side-effect", builder.Input,
+    async (value, token) =>
+    {
+        int addition = await release.Task;
+        token.ThrowIfCancellationRequested();
+        return value + addition;
+    });
+var next = builder.Stage("after", selected, static value => value + 1);
+using var program = builder.Build(next);
+// afterはdoubleだけに依存し、side-effectが待機中でも開始できる。
+~~~
+
+変更後はSubPipelineの返り値が、子全体を待つ親側の値となる。構築callbackはその場で一回だけ実行されるが、stageに渡した処理delegateは実行しない。
+
+~~~csharp
+using var builder = module.CreateBuilder<int>("after");
+var prepared = builder.SubPipeline("prepare", builder.Input, child =>
+{
+    var selected = child.Stage("double", child.Input, static value => value * 2);
+    _ = child.StageAsync<int, int>("side-effect", child.Input,
+        async (value, token) =>
+        {
+            int addition = await release.Task;
+            token.ThrowIfCancellationRequested();
+            return value + addition;
+        });
+    return selected;
+});
+var next = builder.Stage("after", prepared, static value => value + 1);
+using var program = builder.Build(next);
+// afterはdoubleとside-effectの終端後にだけ開始できる。
+~~~
+
+usingはSystem、System.Threading、System.Threading.Tasks、Lumyte.Pipelines.Executionとする。managed入力やcaptureは借用であり、subpipelineがそれらを自動Disposeする契約にはしない。
+
+### 構築・配線とtemplate
+
+SubPipelineは親の入力を子のInputへ接続し、子が返した一つの値を、子全体の終端を待つ新しい親の値として公開する。
+
+- **scope**: 子は独立のsymbol ownerを持つ。親の値・別の子の値・default値を子内部で直接使わず、明示inputを介す。child callbackの返り値はその子に属するものだけを認め、callback終了後のchildへの追記や、子の中からの親builderへの再入変更を拒否する。
+- **構築の失敗**: callback例外、foreign/defaultの出力、名前衝突、容量不足では親へ部分的な子を残さない。追加分のmetadata・名前・edge・groupを戻せない異常では構築を封印し、誤ったprogramをBuildさせない。
+- **templateとの違い**: Invokeは再利用定義を展開する操作、SubPipelineは実行構造と終端境界を加える操作である。子の中のInvoke、子の入れ子、template builder内のSubPipelineも同じ配線・境界契約を使う。template化や再展開で境界を消さない。
+- **独立性**: 二回の呼び出しは別の子となり、一つの返り値の再利用だけがproducer共有を表す。slot、node、終了source、取消、groupの識別を別instanceへ持ち越さない。scopeのsnapshotはprivateに保持し、閉じたpublic facadeを実行時に読み直さない。任意のdelegate captureをdeep cloneする保証ではない。
+
+### 終端境界と親の実行
+
+子の出力が早く計算されても、子に含めた全stageが終端になるまで親への出力を解放しない。
+
+- **待つ範囲**: 選択出力に到達しないstage、非同期の副作用、内部branchの非選択skip、入れ子の子とtemplate呼び出しを含む。Inputをそのまま返すidentityの子にも同じ境界を置く。親の無関係な兄弟stageを子の一部として待たない。
+- **依存**: 子の入口と出口を別call siteとし、出力のSuccessに加えて全内部終端のAlways通知を出口の条件へ接続する。非選択skipを待ち合わせの未完了として残さず、逆にskipやdefaultを成功した出力に変えない。Any合流の準備と、子全体の実行許可を分ける。
+- **障害と取消**: 出口は通常stageであり、cleanup扱いで失敗後に値を公開しない。親の取消・最初の失敗は未開始の通常仕事を抑止し、開始済みasyncは実際の終端までdrainする。子だけが別の取消sourceで親の結果を先に完了させない。
+- **配送と寿命**: 内部stageは既存ExecutionのCPU command/workflowを使う。子を一つの同期waitや直列awaitの独自workflowへ詰めず、独立した内部branchの並行開始を保つ。最終結果の観測・program Dispose・template binding容量の返却は既存ルート所有者の契約を継続する。
+
+### 構造metadataと有限容量
+
+コンパイル結果とtemplateは、名前だけでなく、子の識別・親子関係・入口・出口・構成stageを不変metadataとして公開する。
+
+- **識別**: Idとstage indexはその定義内だけで有効であり、別programやinstanceを識別するglobal IDではない。名前は診断用で、schedulerは名前の解析で依存を決めない。Stagesには入口・出口・内部controlと入れ子を含める。
+- **再展開**: Freeze、Invoke、入れ子、template登録・instance作成で、入口・出口・member・ParentIdを新しいcall-site identityへ対応付ける。不変metadataを共有できても実行状態は共有しない。
+- **予約**: 入口・出口・合流controlを含むnode/edge/controlをchecked計数して追加前にPipelineBudgetへ照合する。group metadataの保持量もその有限node数に従い制限し、groupだけが無制限に増える構造にしない。失敗時はstageとgroupの台帳を同じcheckpointへ戻す。
+
+### 公開API差分
+
+比較元は冒頭の固定mainである。以下はCPU統合assemblyへの追加であり、汎用CoreとExecutionのschedulerやGPU送信APIを追加するものではない。既存Stage/StageAsync/Branch/Merge/Invoke/Buildの利用は維持する。
+
+~~~diff
+ namespace Lumyte.Pipelines.Execution
+ {
+     public sealed class CpuPipelineBuilder<TInput>
+     {
++        public CpuValue<O> SubPipeline<A, O>(string name, CpuValue<A> input,
++            Func<CpuSubPipelineBuilder<A>, CpuValue<O>> configure, CpuCondition condition = default);
+     }
+     public sealed class CpuPipelineTemplateBuilder<TInput>
+     {
++        public CpuTemplateValue<O> SubPipeline<A, O>(string name, CpuTemplateValue<A> input,
++            Func<CpuSubPipelineBuilder<A>, CpuValue<O>> configure, CpuCondition condition = default);
+     }
++    public sealed class CpuSubPipelineBuilder<TInput>
++    {
++        // constructor/Build/Executeは公開せず、親のconfigure callback内でだけ使う。
++        public CpuValue<TInput> Input { get; }
++        public CpuValue<O> Stage<A, O>(string name, CpuValue<A> input, Func<A, O> operation,
++            CpuCondition condition = default);
++        public CpuValue<O> Stage<A, B, O>(string name, CpuValue<A> left, CpuValue<B> right,
++            Func<A, B, O> operation, CpuCondition condition = default);
++        public CpuValue<O> StageAsync<A, O>(string name, CpuValue<A> input,
++            Func<A, CancellationToken, ValueTask<O>> operation, CpuCondition condition = default);
++        public CpuValue<O> StageAsync<A, B, O>(string name, CpuValue<A> left, CpuValue<B> right,
++            Func<A, B, CancellationToken, ValueTask<O>> operation, CpuCondition condition = default);
++        public CpuBranch Branch(string name, CpuValue<bool> decision);
++        public CpuValue<T> Merge<T>(string name, CpuValue<T> left, CpuValue<T> right);
++        public CpuValue<O> Invoke<A, O>(string name, CpuPipelineTemplate<A, O> template,
++            CpuValue<A> input, CpuCondition condition = default);
++        public CpuValue<O> SubPipeline<A, O>(string name, CpuValue<A> input,
++            Func<CpuSubPipelineBuilder<A>, CpuValue<O>> configure, CpuCondition condition = default);
++    }
++    public sealed class CpuSubPipelineInfo
++    {
++        public int Id { get; }
++        public string Name { get; }
++        public int? ParentId { get; }
++        public int EntryStage { get; }
++        public int ExitStage { get; }
++        public IReadOnlyList<int> Stages { get; }
++    }
+     public sealed class CompiledCpuPipeline<A, O>
+     {
++        public IReadOnlyList<CpuSubPipelineInfo> SubPipelines { get; }
+     }
+     public sealed class CpuPipelineTemplate<A, O>
+     {
++        public IReadOnlyList<CpuSubPipelineInfo> SubPipelines { get; }
+     }
+ }
+~~~
+
+## 検討した代替案
+
+- **templateのInvokeだけを子と呼ぶ**: 既存機構だけで配線できるが、選択出力と無関係な内部仕事を親の次stageが待つ保証や、構造metadataがない。定義再利用と終端境界を別にする。
+- **子ごとに別runtime/programをExecuteする**: 既存の一回実行を直接利用できるが、登録・容量・取消・pumpと寿命の所有者が増える。同じ親graphの依存として表現する。
+- **全内部stageを一つのhandlerで順次awaitする**: 単純な直列処理には適するが、独立した二つの処理が互いの開始を必要とする場合に並行性を失う。既存scheduler上のDAGを保つ。
+
+## 結果と影響
+
+利用者は複数のCPU処理をprivateな子へまとめ、子全体が終端になった値だけを親へ渡せる。既存のtemplate、一回実行program、親runtimeの責務を保ったまま、入れ子と再利用後にも境界を確認できる。
+
+callbackは構築時に評価されるため、そこに実仕事を直接書かずStage等のoperationへ渡す必要がある。CPUの終端境界だけを扱い、command queueへの送信、GPU完了通知や別schedulerの導入は対象外とする。
+
+受け入れ条件は、選択出力が先に終わっても未使用async兄弟が残る間は親の後続が動かないこと、identity・empty・入れ子・template再展開でも境界とmember識別が正しいこと、非選択処理を実行しないこと、親の兄弟の並行性を維持することである。foreign/default/閉鎖scope、callback失敗、容量・名前失敗後の親状態、取消・失敗と開始済み処理のdrain、同時instanceの独立性を検査する。CooperativeとThreadPoolの実runtime、公開assemblyからの利用、strict trim/NativeAOTの到達経路を確認し、これをGPU送信の検証とは扱わない。

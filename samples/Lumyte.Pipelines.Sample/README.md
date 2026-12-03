@@ -82,3 +82,17 @@ are closed before runtime construction to verify retained definition pins.
 The strict NativeAOT command above exercises both old and new CPU consumers.
 Browser-target trimmed publication establishes build compatibility, not actual
 browser execution or GPU validation.
+
+## CPU subpipeline boundaries
+
+CpuPipelineDemo.SubPipelines uses the public SubPipeline API from this separate
+sample assembly. It checks that an early selected result cannot start its
+parent consumer while an unused asynchronous child remains suspended. After
+releasing that child, the parent runs exactly once. It also checks immutable
+entry/exit/member metadata, nested ParentId relationships and two independently
+executed registered template instances after the original template closes.
+
+The existing managed launch and strict NativeAOT consumer include these cases.
+Native runs cover Cooperative and ThreadPool with one worker; browser builds
+select Cooperative. No new sample ID or executable registration is required.
+The boundary is CPU completion, not a GPU submission or hardware fence.

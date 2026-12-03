@@ -94,12 +94,24 @@ public sealed class CpuPipelineTemplateBuilder<TInput> : IDisposable
     public CpuTemplateValue<TOutput> Invoke<T, TOutput>(string name, CpuPipelineTemplate<T, TOutput> template, CpuTemplateValue<T> input, CpuCondition condition = default)
         => new(_graph.Owner, _graph.Invoke(name, template, Verify(input, condition), condition));
 
+    /// <summary>Constructs a private child graph whose exported value waits for every child member to terminate.</summary>
+    /// <typeparam name="T">The child input type.</typeparam>
+    /// <typeparam name="TOutput">The exported output type.</typeparam>
+    /// <param name="name">Unique structural call-site name.</param>
+    /// <param name="input">The parent input symbol.</param>
+    /// <param name="configure">Runs once during construction; returns the sole child-owned export.</param>
+    /// <param name="condition">Optional child activation condition.</param>
+    /// <returns>A parent-owned value released after the entire child group terminates successfully.</returns>
+    public CpuTemplateValue<TOutput> SubPipeline<T, TOutput>(string name, CpuTemplateValue<T> input, Func<CpuSubPipelineBuilder<T>, CpuValue<TOutput>> configure, CpuCondition condition = default)
+        => new(_graph.Owner, _graph.SubPipeline(name, Verify(input, condition), configure, condition));
+
     /// <summary>Seals construction on the first attempt, including failed validation.</summary>
     /// <typeparam name="TOutput">The output type.</typeparam>
     /// <param name="output">The local selected output.</param>
     /// <returns>The immutable template.</returns>
     public CpuPipelineTemplate<TInput, TOutput> Build<TOutput>(CpuTemplateValue<TOutput> output)
     {
+        _graph.VerifyConstructionAllowed();
         try
         {
             int selected = Verify(output);
@@ -113,7 +125,11 @@ public sealed class CpuPipelineTemplateBuilder<TInput> : IDisposable
     }
 
     /// <summary>Abandons the scope without invalidating completed products.</summary>
-    public void Dispose() => _graph.Close();
+    public void Dispose()
+    {
+        _graph.VerifyDisposalAllowed();
+        _graph.Close();
+    }
 
     private int Verify<T>(CpuTemplateValue<T> value, CpuCondition condition = default)
     {

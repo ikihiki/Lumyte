@@ -38,7 +38,7 @@ internal sealed class CpuProgramRegistration<TInput, TOutput> : ICpuProgram
             nodes[i].BorrowEndpoint(_endpoints[i]);
         }
 
-        return new CompiledCpuPipeline<TInput, TOutput>(Name, new CompiledPipelinePlan(_definition.Metadata, _definition.Budget), slots.Get<TInput>(0), slots.Get<TOutput>(_output), nodes, slots.Slots, this, release);
+        return new CompiledCpuPipeline<TInput, TOutput>(Name, new CompiledPipelinePlan(_definition.Metadata, _definition.Budget), slots.Get<TInput>(0), slots.Get<TOutput>(_output), nodes, slots.Slots, this, release, _definition.Groups);
     }
 
     internal CommandEnqueueStatus Enqueue(CompiledCpuPipeline<TInput, TOutput> program, TInput input, out IValueTaskSource<CpuOutcome<TOutput>>? source, CancellationToken token)

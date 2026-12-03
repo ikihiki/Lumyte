@@ -15,6 +15,7 @@ public sealed class CpuPipelineTemplate<TInput, TOutput> : IDisposable
         _definition = definition;
         _stageCount = definition.Factories.Length;
         Output = output;
+        SubPipelines = definition.Groups;
     }
 
     /// <summary>Gets the diagnostic name.</summary>
@@ -22,6 +23,9 @@ public sealed class CpuPipelineTemplate<TInput, TOutput> : IDisposable
 
     /// <summary>Gets the stage count, including input and controls.</summary>
     public int StageCount => _stageCount;
+
+    /// <summary>Gets immutable structural groups retained by this template.</summary>
+    public IReadOnlyList<CpuSubPipelineInfo> SubPipelines { get; }
 
     internal int Output { get; }
 

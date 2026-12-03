@@ -274,3 +274,48 @@ already created instances. Neither unregisters endpoints or disposes borrowed
 input, output or handlers. There is no new scheduler or reusable execution state.
 [ADR-CORE-0010](../../../docs/adr/core/CORE-0010-cpu-pipeline-execution-builder.md#テンプレートによる定義の再利用)
 contains the canonical contract.
+
+## Subpipeline completion boundaries
+
+Use SubPipeline to define a private child graph. Its exported value becomes
+available to the parent only after every child member has terminated, including
+asynchronous side effects that do not produce the selected output.
+
+~~~csharp
+CpuValue<int> prepared = builder.SubPipeline("prepare", builder.Input, child =>
+{
+    CpuValue<int> value = child.Stage("double", child.Input, static input => input * 2);
+    _ = child.StageAsync<int, int>("side-effect", child.Input, async (input, token) =>
+    {
+        await externalReady.Task;
+        token.ThrowIfCancellationRequested();
+        return input;
+    });
+    return value;
+});
+CpuValue<int> next = builder.Stage("after-child", prepared, static value => value + 1);
+~~~
+
+The configure callback runs once during construction; it only declares work.
+Do not execute application work in that callback. The child has its own Input,
+Stage/StageAsync, Branch/Merge, Invoke and nested SubPipeline operations. Parent,
+foreign and default symbols are rejected inside the child. A captured child
+builder is closed when the callback exits. Only the returned parent-owned value
+crosses the boundary; even returning child.Input waits for all child members.
+
+SubPipeline is a structural completion group, not another template-registration
+or execution API. Templates may contain groups, and Invoke preserves their
+entry/exit/member identities. CompiledCpuPipeline.SubPipelines and
+CpuPipelineTemplate.SubPipelines expose immutable definition-local group IDs,
+ParentId and stage membership. Reusing metadata does not share runtime slots.
+
+The existing Execution runtime runs every child stage. There is no child
+runtime, nested ExecuteAsync, scheduler or worker-blocking wait. Independent
+branches keep their concurrency. Cancellation suppresses pending work while
+started asynchronous operations drain; faults never publish the child output.
+Input DTOs, captured state and the runtime remain borrowed. Capacity includes
+synthetic entry/exit/control nodes and expansion is transactional.
+
+The existing pipelines sample exercises this boundary in Cooperative and
+ThreadPool modes, including an early selected output with an unused suspended
+sibling, nested groups and independent registered template instances.
