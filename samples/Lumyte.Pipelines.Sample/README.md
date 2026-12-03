@@ -127,3 +127,7 @@ while the synchronous child retains one handler-thread body. This verifies that 
 child's command-scoped Environment does not change parent async dispatch or leak
 across the two registered template instances. Internal tests separately check the
 original node references, environment parent chains and actual Command identity.
+
+The typed boundary example also verifies that ExitBoundary observes the incoming
+environment after the derived child plan completes and before the parent successor.
+It uses public common APIs in this existing sample executable, including NativeAOT.

@@ -386,7 +386,16 @@ private sealed class Executor(IPipelineEnvironmentExecutor<TEnvironment> target,
     {
         if (boundaries[callSiteId])
         {
-            target.EnterBoundary(key, callSiteId, environment, completion);
+            var boundary = new BoundaryCompletion(target, key, callSiteId, environment, completion);
+            try
+            {
+                target.EnterBoundary(key, callSiteId, environment, new PipelineStageCompletionToken(boundary, callSiteId));
+            }
+            catch (Exception error)
+            {
+                boundary.End(callSiteId, error, false, false);
+                throw;
+            }
         }
         else
         {
@@ -701,6 +710,67 @@ private void End(Exception? routingError)
 
 Available/Unavailable/Canceledは処理結果の内部区分であり、userの出力値をboolへ変えるものではない。Unavailableでは外側tokenのFalse portとTrue条件の依存によって後続をskipさせる。Command sourceがFaultedならOperationCanceledExceptionも元の障害として扱い、実statusがCanceledの場合と区別する。
 
+#### 境界を抜ける際の差し込み処理
+
+共通planは`IPipelineEnvironmentExecutor<TEnvironment>.ExitBoundary`を提供する。実行順は「EnterBoundary → 子の実処理とdrain → 境界completion通知 → ExitBoundary → 親planへの終端通知 → 親の後続」である。CPUのEndが実Command sourceを観測した後に送るcompletionも、この共通出口処理を通る。親の後続stageから出口処理を呼ぶのではない。
+
+- EnterBoundaryへ渡すcompletionは共通planがinterceptする。最初の通知だけが出口処理へ入り、重複・再入通知はfalseを返す。出口処理が戻るまでは親planで境界がactiveのままで、Disposeや後続解放を認めない。
+- ExitBoundaryは入口に渡した同じ親Environmentと、実際の境界結果を受け取る。`Error`は元例外、`IsCanceled`は境界自身の取消通知、`SelectedPort`は成功時の出力availabilityを表す。全planの取消要求と境界自身の成功は別であり、既に開始した境界が成功してdrainした場合、出口結果は成功でもplan全体は取消になり得る。
+- 成功・失敗・取消・Unavailableの全てで、開始された境界は出口を通る。実行条件の不一致や事前取消で入口へ入らなかった境界には出口を呼ばない。入れ子の論理groupは、それ自体が新しいdispatch境界でなければ追加ExitBoundaryを発生させない。
+- 出口処理は同期・非blockingで、通知したthreadで実行する。共通planはthread配置を変更しない。CPUでは通常のEnd通知contextを使う。非同期処理はこのvoid hookへ隠してfire-and-forgetせず、入口側で子の実完了を待ってからcompletionを通知する。
+- 出口hookがthrowした場合も親をpendingのまま残さずfaultにする。元の境界faultがあればその元例外を優先する。元faultがなければhookの例外をfaultとして扱い、例外型がOCEでも取消へ変えない。hookは結果を書き換えたり、別completionを受け取って二度親を解放したりしない。
+- 既存executorは既定の空ExitBoundaryを使用できる。Environmentとexecutorは借用で、自動Disposeしない。完了通知を保持する側がtokenを残しても、出口観測後のinterceptorはEnvironment／executor／親completion参照を保持し続けない。
+
+共通出口処理の実装は次のとおり。これはNodeではなく一回通知の受け口であり、元Node配列は変更しない。
+
+~~~csharp
+private sealed class BoundaryCompletion(IPipelineEnvironmentExecutor<TEnvironment> target, LogicalStageKey key, int id, TEnvironment environment, PipelineStageCompletionToken outer) : IPipelineCompletionSink
+{
+    private IPipelineEnvironmentExecutor<TEnvironment>? _target = target;
+    private TEnvironment? _environment = environment;
+    private PipelineStageCompletionToken _outer = outer;
+    private int _observed;
+
+    public bool End(int stage, Exception? error, bool canceled, bool port)
+    {
+        if (Interlocked.Exchange(ref _observed, 1) != 0)
+        {
+            return false;
+        }
+
+        IPipelineEnvironmentExecutor<TEnvironment> receiver = Interlocked.Exchange(ref _target, null)!;
+        TEnvironment incoming = _environment!;
+        _environment = default;
+        PipelineStageCompletionToken completion = _outer;
+        _outer = default;
+        try
+        {
+            receiver.ExitBoundary(key, id, incoming, new PipelineBoundaryOutcome(error, canceled, port));
+        }
+        catch (Exception hookError)
+        {
+            error ??= hookError;
+        }
+
+        return error is not null ? completion.TryFail(error) : canceled ? completion.TryCancel() : completion.TryComplete(port);
+    }
+}
+~~~
+
+利用側executorでは、例えば次の処理を差し込める。`Environment.Trace`は説明用の記録先であり、共有配送policyの上書きではない。この処理は親の後続stageが実行される前に終わる。
+
+~~~csharp
+    public void ExitBoundary(LogicalStageKey key, int callSiteId, Environment environment, PipelineBoundaryOutcome outcome)
+    {
+        if (outcome.Error is not null || outcome.IsCanceled || !outcome.SelectedPort)
+        {
+            throw new InvalidOperationException("Unexpected sample boundary outcome.");
+        }
+
+        environment.Trace.Add($"exit:{environment.Name}");
+    }
+~~~
+
 #### 共通Pipelinesの公開Environment契約
 
 共通Pipelinesに次を追加する。既存の非generic `CompiledPipelinePlan`と`IPipelineStageExecutor<TContext>`は維持する。
@@ -721,6 +791,15 @@ public interface IPipelineEnvironmentExecutor<TEnvironment>
 {
     void EnterBoundary(LogicalStageKey key, int callSiteId,
         TEnvironment environment, PipelineStageCompletionToken completion);
+    void ExitBoundary(LogicalStageKey key, int callSiteId,
+        TEnvironment environment, PipelineBoundaryOutcome outcome) { }
+}
+
+public readonly record struct PipelineBoundaryOutcome
+{
+    public Exception? Error { get; }
+    public bool IsCanceled { get; }
+    public bool SelectedPort { get; }
 }
 ~~~
 

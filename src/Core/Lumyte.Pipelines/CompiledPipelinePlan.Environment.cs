@@ -51,12 +51,53 @@ public sealed class CompiledPipelinePlan<TEnvironment> : IDisposable
         {
             if (boundaries[callSiteId])
             {
-                target.EnterBoundary(key, callSiteId, environment, completion);
+                var boundary = new BoundaryCompletion(target, key, callSiteId, environment, completion);
+                try
+                {
+                    target.EnterBoundary(key, callSiteId, environment, new PipelineStageCompletionToken(boundary, callSiteId));
+                }
+                catch (Exception error)
+                {
+                    boundary.End(callSiteId, error, false, false);
+                    throw;
+                }
             }
             else
             {
                 target.Start(key, callSiteId, environment, completion);
             }
+        }
+    }
+
+    private sealed class BoundaryCompletion(IPipelineEnvironmentExecutor<TEnvironment> target, LogicalStageKey key, int id, TEnvironment environment, PipelineStageCompletionToken outer) : IPipelineCompletionSink
+    {
+        private IPipelineEnvironmentExecutor<TEnvironment>? _target = target;
+        private TEnvironment? _environment = environment;
+        private PipelineStageCompletionToken _outer = outer;
+        private int _observed;
+
+        public bool End(int stage, Exception? error, bool canceled, bool port)
+        {
+            if (Interlocked.Exchange(ref _observed, 1) != 0)
+            {
+                return false;
+            }
+
+            IPipelineEnvironmentExecutor<TEnvironment> receiver = Interlocked.Exchange(ref _target, null)!;
+            TEnvironment incoming = _environment!;
+            _environment = default;
+            PipelineStageCompletionToken completion = _outer;
+            _outer = default;
+            try
+            {
+                receiver.ExitBoundary(key, id, incoming, new PipelineBoundaryOutcome(error, canceled, port));
+            }
+            catch (Exception hookError)
+            {
+                error ??= hookError;
+            }
+
+            return error is not null ? completion.TryFail(error) : canceled ? completion.TryCancel() : completion.TryComplete(port);
         }
     }
 }

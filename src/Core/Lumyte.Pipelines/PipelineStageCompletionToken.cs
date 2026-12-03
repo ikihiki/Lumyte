@@ -3,10 +3,10 @@ namespace Lumyte.Pipelines;
 /// <summary>A single-stage completion capability. Default, duplicate and late notifications return false.</summary>
 public readonly struct PipelineStageCompletionToken
 {
-    private readonly CompiledPipelinePlan? _owner;
+    private readonly IPipelineCompletionSink? _owner;
     private readonly int _stageId;
 
-    internal PipelineStageCompletionToken(CompiledPipelinePlan owner, int stageId)
+    internal PipelineStageCompletionToken(IPipelineCompletionSink owner, int stageId)
     {
         _owner = owner;
         _stageId = stageId;

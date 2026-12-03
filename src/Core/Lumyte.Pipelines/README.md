@@ -251,3 +251,13 @@ mutation, automatic thread change, command submission or implicit disposal occur
 inside the common plan. Environments and executors are borrowed until drain.
 Cancellation suppresses unstarted work but does not abandon admitted boundaries.
 The original non-generic API and dependency engine remain available unchanged.
+
+ExitBoundary receives the same incoming environment and PipelineBoundaryOutcome
+when an entered boundary first reports termination. It runs synchronously before
+parent dependencies are released, including fault/cancel/false-port outcomes.
+Skipped-before-entry boundaries do not exit. Duplicate/reentrant notifications
+are rejected. The default hook is empty for existing executors. Hooks must not
+block or launch unobserved asynchronous work; they run on the notifying thread.
+An exit-hook fault faults the boundary unless a body fault already has priority.
+Faulted cancellation exceptions remain faults. Retained tokens do not keep the
+interceptor's borrowed environment/executor alive after observation.

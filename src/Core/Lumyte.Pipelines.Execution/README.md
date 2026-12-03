@@ -412,3 +412,9 @@ DispatchStageCount still describes physical control-plan stages, not command cou
 The private closed plan references the original member node objects. Asynchronous
 siblings outside the region continue using their normal environment. Existing
 sync-only validation, outcome/skip/cancellation semantics and disposal rules remain.
+
+After CpuBoundaryRunner.End observes the actual Command result, its terminal
+notification passes through the common plan's ExitBoundary hook before releasing
+parent successors. Existing CPU executors use the default empty hook; custom
+common executors may override it. It is synchronous and retains no additional
+Command, scheduler or mutable shared Environment.
