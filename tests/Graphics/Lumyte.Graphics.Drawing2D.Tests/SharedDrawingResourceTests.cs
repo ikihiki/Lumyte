@@ -1,6 +1,6 @@
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Mathematics.Colors;
 using Xunit;
 using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
@@ -100,7 +100,7 @@ public sealed class SharedDrawingResourceTests
         using RenderGraphRenderer2D renderer = CreateRenderer(graph, state, color);
         using PreparedDrawingPasses2D prepared = await graph.Append2D(renderer);
         renderer.Dispose();
-        using CompiledRenderGraph compiled = graph.Compile();
+        using CompiledGraphicsPipeline compiled = graph.Compile();
         using var commands = new ProfilingCommands();
         compiled.Record(commands);
         commands.Dispose();
@@ -109,7 +109,7 @@ public sealed class SharedDrawingResourceTests
     private static RenderGraphRenderer2D CreateRenderer(Graph graph, DrawingResourceState2D state, SRgba<float> color)
     {
         var description = new TextureDesc { Width = 4, Height = 4, Format = TextureFormat.Rgba16Float, Usage = TextureUsage.RenderAttachment };
-        RenderGraphTexture target = graph.CreateTexture(description);
+        GraphicsPipelineTexture target = graph.CreateTexture(description);
         graph.MarkOutput(target);
         var canvas = new RenderGraphCanvas2D();
         canvas.Begin();

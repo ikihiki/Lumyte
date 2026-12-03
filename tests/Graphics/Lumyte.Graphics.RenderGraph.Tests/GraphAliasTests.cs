@@ -1,4 +1,5 @@
 using Lumyte.Graphics.Abstractions;
+using Lumyte.Graphics.Pipelines;
 using Xunit;
 
 namespace Lumyte.Graphics.RenderGraph.Tests;
@@ -14,8 +15,8 @@ public sealed class GraphAliasTests
         using var graph = new RenderGraph(device);
         using var sourceImage = new TestTexture();
         using var intermediateImage = new TestTexture();
-        RenderGraphTexture source = graph.ImportTexture(sourceImage, TextureState.Sampled, default);
-        RenderGraphTexture intermediate = graph.ImportTexture(intermediateImage, TextureState.ColorAttachment, default);
+        GraphicsPipelineTexture source = graph.ImportTexture(sourceImage, TextureState.Sampled, default);
+        GraphicsPipelineTexture intermediate = graph.ImportTexture(intermediateImage, TextureState.ColorAttachment, default);
         IShaderReference? first = null;
         IShaderReference? second = null;
         graph.AddPass("write intermediate", context => first = (IShaderReference)context.GetGpuRef(source))
@@ -23,7 +24,7 @@ public sealed class GraphAliasTests
             .UseTexture(intermediate, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite));
         graph.AddPass("sample intermediate", context => second = (IShaderReference)context.GetGpuRef(intermediate))
             .UseTexture(intermediate, TextureState.Sampled, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead)).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new PublicGraphConsumerCommands();
 
         plan.Record(commands);

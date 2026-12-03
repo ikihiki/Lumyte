@@ -1,5 +1,5 @@
 using Lumyte.Graphics.Abstractions;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Graphics.Shaders;
 using Lumyte.Graphics.Validation;
 using Lumyte.Graphics.Vulkan;
@@ -284,17 +284,17 @@ public sealed class UnifiedTransferInterfaceTests
         using IGraphicsBuffer<uint> output = device.CreateBuffer<uint>(new() { Count = 1, Usage = BufferUsage.ShaderRead | BufferUsage.ShaderWrite | BufferUsage.CopySource });
         using IGraphicsBuffer<uint> readback = device.CreateBuffer<uint>(new() { Count = 1, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback });
         using var graph = new global::Lumyte.Graphics.RenderGraph.RenderGraph(device);
-        RenderGraphBuffer<uint> target = graph.ImportBuffer(output, default);
+        GraphicsPipelineBuffer<uint> target = graph.ImportBuffer(output, default);
         graph.AddPass("same struct automatically binds graph root", context =>
         {
             var value = new UnifiedTransferValue { Value = 29, Output = context.GetGpuRef(target) };
-            using RenderGraphComputeEncoder encoder = context.BeginComputePass();
+            using GraphicsPipelineComputeEncoder encoder = context.BeginComputePass();
             encoder.SetPipeline(pipeline);
             encoder.SetArguments(in value);
             value.Value = 99;
             encoder.Dispatch(1);
         }).UseBuffer(target, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead | ResourceAccess.ShaderWrite)).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
         plan.Record(commands);
         commands.Barrier(new BufferBarrierDesc<uint> { Buffer = output.SliceElements(0, 1), Before = new(PipelineStage.ComputeShader, ResourceAccess.ShaderWrite), After = new(PipelineStage.Copy, ResourceAccess.CopyRead) });
@@ -320,8 +320,8 @@ public sealed class UnifiedTransferInterfaceTests
     private static async Task CheckGraphCopyAsync(IGraphicDevice device, ShaderArtifact artifact, IGraphicsShaderDataBuffer<UnifiedTransferValue> upload)
     {
         using var graph = new global::Lumyte.Graphics.RenderGraph.RenderGraph(device);
-        RenderGraphShaderDataBuffer<UnifiedTransferValue> source = graph.ImportShaderDataBuffer(upload, new(PipelineStage.Copy, ResourceAccess.CopyRead));
-        RenderGraphShaderDataBuffer<UnifiedTransferValue> destination = graph.CreateShaderDataBuffer<UnifiedTransferValue>(artifact, 1);
+        GraphicsPipelineShaderDataBuffer<UnifiedTransferValue> source = graph.ImportShaderDataBuffer(upload, new(PipelineStage.Copy, ResourceAccess.CopyRead));
+        GraphicsPipelineShaderDataBuffer<UnifiedTransferValue> destination = graph.CreateShaderDataBuffer<UnifiedTransferValue>(artifact, 1);
         bool recorded = false;
         graph.AddPass("same IShaderArguments struct typed copy", context =>
         {
@@ -332,7 +332,7 @@ public sealed class UnifiedTransferInterfaceTests
         }).UseShaderDataBuffer(source, new(PipelineStage.Copy, ResourceAccess.CopyRead))
           .UseShaderDataBuffer(destination, new(PipelineStage.Copy, ResourceAccess.CopyWrite), discard: true)
           .KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
         plan.Record(commands);
         Assert.True(recorded);

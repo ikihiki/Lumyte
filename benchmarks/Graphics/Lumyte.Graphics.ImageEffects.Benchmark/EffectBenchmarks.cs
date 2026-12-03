@@ -1,8 +1,8 @@
 using BenchmarkDotNet.Attributes;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Benchmarks.Testing;
-using Lumyte.Graphics.RenderGraph;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Lumyte.Graphics.Pipelines;
+using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.ImageEffects.Benchmark.Preparation;
 
@@ -31,10 +31,10 @@ public class EffectBenchmarks
     /// <summary>Expands actual built-in stages, creates their fixed resources, compiles, and cleans up without recording.</summary>
     /// <returns>The nonempty compiled plan statistics.</returns>
     [Benchmark]
-    public RenderGraphStatistics PrepareCompileCleanup()
+    public GraphicsPipelineStatistics PrepareCompileCleanup()
     {
         using Graph graph = EffectWorkloads.Build(_device, _source, _effects);
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         return plan.Statistics;
     }
 
@@ -45,7 +45,7 @@ public class EffectBenchmarks
     {
         _device.ResetCounters();
         using (Graph graph = EffectWorkloads.Build(_device, _source, _effects))
-        using (CompiledRenderGraph plan = graph.Compile())
+        using (CompiledGraphicsPipeline plan = graph.Compile())
         using (IGraphicsCommandBuffer commands = _device.CreateCommandBuffer(new()))
         {
             plan.Record(commands);

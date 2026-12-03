@@ -1,8 +1,8 @@
 using System.Reflection;
 using Lumyte.Graphics.Abstractions;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Xunit;
-using RenderGraphBuilder = Lumyte.Graphics.RenderGraph.RenderGraph;
+using RenderGraphBuilder = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.ImageEffects.Tests;
 
@@ -182,18 +182,18 @@ public sealed class ImageEffectTests
     {
         var artifact = ShaderArtifact.PackTarget(ShaderTarget.Wgsl, ShaderStage.Vertex, "main", "test", [1], "{}");
         var shaders = new ImageEffectShaders(artifact, artifact);
-        using RenderGraphExtensions extensions = await new RenderGraphExtensionsBuilder().AddImageEffects(shaders).BuildAsync();
+        using GraphicsPipelineExtensions extensions = await new GraphicsPipelineExtensionsBuilder().AddImageEffects(shaders).BuildAsync();
         using var plan = new RenderGraphBuilder(Device(), extensions: extensions);
         var effect = new ShaderInspectionEffect(shaders);
         EffectImage source = Source(plan);
         Assert.Equal(source, plan.AppendEffect(effect, source));
-        ImageEffectsGraphContext shared = plan.GetExtension<ImageEffectsGraphContext>();
+        ImageEffectsPipelineContext shared = plan.GetExtension<ImageEffectsPipelineContext>();
         using var callback = new ImageEffectSubgraph(plan, source);
         Assert.Equal(source, callback.AppendEffect(effect, source));
         Assert.Equal(source, plan.AppendEffects(ImageEffectGraph.Create(effect, ImageEffectGraph.Source()), source));
-        Assert.Same(shared, plan.GetExtension<ImageEffectsGraphContext>());
+        Assert.Same(shared, plan.GetExtension<ImageEffectsPipelineContext>());
         callback.Dispose();
-        using CompiledRenderGraph compiled = plan.Compile();
+        using CompiledGraphicsPipeline compiled = plan.Compile();
     }
 
     /// <summary>Borrowed modules are reused and remain owned by their caller even if pipeline creation fails.</summary>
@@ -210,7 +210,7 @@ public sealed class ImageEffectTests
         ImageEffectShaders shaders = borrowModules ? new ImageEffectShaders(vertex, fragment) : new ImageEffectShaders(artifact, artifact);
         IGraphicDevice device = DispatchProxy.Create<IGraphicDevice, ShaderDeviceProxy>();
         var proxy = (ShaderDeviceProxy)(object)device;
-        using RenderGraphExtensions extensions = await new RenderGraphExtensionsBuilder().AddImageEffects(shaders).BuildAsync();
+        using GraphicsPipelineExtensions extensions = await new GraphicsPipelineExtensionsBuilder().AddImageEffects(shaders).BuildAsync();
         using var plan = new RenderGraphBuilder(device, extensions: extensions);
         Assert.Throws<PipelineReachedException>(() => plan.AppendEffect(new OpacityEffect(0.5f), Source(plan)));
         Assert.All(proxy.Created, shader => Assert.False(((BorrowedShader)shader).Disposed));
@@ -235,11 +235,11 @@ public sealed class ImageEffectTests
         using var graph = new RenderGraphBuilder(Device());
         graph.Retain(shader);
         _ = graph.AppendEffect(effect, Source(graph));
-        using CompiledRenderGraph compiled = graph.Compile();
+        using CompiledGraphicsPipeline compiled = graph.Compile();
 
         Assert.Throws<AggregateException>(() => compiled.Dispose());
         Assert.Equal(["released", "failing"], events);
-        Assert.Throws<ObjectDisposedException>(() => ((IRenderGraphLifetime)effect.Context!).Validate());
+        Assert.Throws<ObjectDisposedException>(() => ((IGraphicsPipelineLifetime)effect.Context!).Validate());
         using var rejected = new TrackedResource();
         Assert.Throws<ObjectDisposedException>(() => effect.Context!.Own(rejected));
 
@@ -416,7 +416,7 @@ public sealed class ImageEffectTests
         }
     }
 
-    private sealed class ReleaseResource(string name, List<string> events, bool failOnce = false) : IRenderGraphLifetime
+    private sealed class ReleaseResource(string name, List<string> events, bool failOnce = false) : IGraphicsPipelineLifetime
     {
         private bool _fail = failOnce;
 

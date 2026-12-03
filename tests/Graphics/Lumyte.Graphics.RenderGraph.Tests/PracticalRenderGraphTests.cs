@@ -1,4 +1,5 @@
 using Lumyte.Graphics.Abstractions;
+using Lumyte.Graphics.Pipelines;
 using Xunit;
 
 namespace Lumyte.Graphics.RenderGraph.Tests;
@@ -18,15 +19,15 @@ public sealed class PracticalRenderGraphTests
     {
         var device = new TestDevice();
         var graph = new RenderGraph(device);
-        RenderGraphBuffer<uint> temporary = graph.CreateBuffer(new BufferDesc<uint> { Count = 16, Usage = BufferUsage.CopyDestination | BufferUsage.CopySource });
-        RenderGraphTexture unused = graph.CreateTexture(new TextureDesc { Width = 8, Height = 8, Format = TextureFormat.Rgba8Unorm, Usage = TextureUsage.CopyDestination });
+        GraphicsPipelineBuffer<uint> temporary = graph.CreateBuffer(new BufferDesc<uint> { Count = 16, Usage = BufferUsage.CopyDestination | BufferUsage.CopySource });
+        GraphicsPipelineTexture unused = graph.CreateTexture(new TextureDesc { Width = 8, Height = 8, Format = TextureFormat.Rgba8Unorm, Usage = TextureUsage.CopyDestination });
         using var output = new TestBuffer();
-        RenderGraphBuffer<uint> destination = graph.ImportBuffer(output, default);
+        GraphicsPipelineBuffer<uint> destination = graph.ImportBuffer(output, default);
         graph.AddPass("produce", _ => { }).UseBuffer(temporary, CopyWrite);
         graph.AddPass("unused", _ => throw new InvalidOperationException()).UseTexture(unused, TextureState.CopyDestination, CopyWrite);
         graph.AddPass("consume", context => context.Commands.CopyBuffer(context.GetBuffer(temporary).SliceElements(0, 16), context.GetBuffer(destination).SliceElements(0, 16)))
             .UseBuffer(temporary, CopyRead).UseBuffer(destination, CopyWrite);
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         Assert.Equal(new[] { "produce", "consume" }, plan.PassNames);
         Assert.Equal(new[] { "unused" }, plan.CulledPassNames);
         Assert.Equal(0, device.Buffers);
@@ -48,11 +49,11 @@ public sealed class PracticalRenderGraphTests
     public void CullingDistinguishesValueDependenciesFromWriteHazards()
     {
         var graph = new RenderGraph(new TestDevice());
-        RenderGraphBuffer<uint> output = graph.CreateBuffer(new BufferDesc<uint> { Count = 4, Usage = BufferUsage.CopyDestination });
+        GraphicsPipelineBuffer<uint> output = graph.CreateBuffer(new BufferDesc<uint> { Count = 4, Usage = BufferUsage.CopyDestination });
         graph.AddPass("obsolete", _ => throw new InvalidOperationException()).UseBuffer(output, CopyWrite);
         graph.AddPass("final", _ => { }).UseBuffer(output, CopyWrite, discard: true);
         graph.MarkOutput(output);
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         Assert.Equal(new[] { "final" }, plan.PassNames);
         Assert.Equal(new[] { "obsolete" }, plan.CulledPassNames);
     }
@@ -62,11 +63,11 @@ public sealed class PracticalRenderGraphTests
     public void ReadWriteOutputsRetainTheirProducer()
     {
         var graph = new RenderGraph(new TestDevice());
-        RenderGraphBuffer<uint> output = graph.CreateBuffer(new BufferDesc<uint> { Count = 4, Usage = BufferUsage.ShaderRead | BufferUsage.ShaderWrite });
+        GraphicsPipelineBuffer<uint> output = graph.CreateBuffer(new BufferDesc<uint> { Count = 4, Usage = BufferUsage.ShaderRead | BufferUsage.ShaderWrite });
         graph.AddPass("first", _ => { }).UseBuffer(output, new(PipelineStage.ComputeShader, ResourceAccess.ShaderWrite));
         graph.AddPass("modify", _ => { }).UseBuffer(output, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead | ResourceAccess.ShaderWrite));
         graph.MarkOutput(output);
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         Assert.Equal(new[] { "first", "modify" }, plan.PassNames);
     }
 
@@ -76,12 +77,12 @@ public sealed class PracticalRenderGraphTests
     {
         var graph = new RenderGraph();
         using var allocation = new TestBuffer();
-        RenderGraphBuffer<uint> imported = graph.ImportBuffer(allocation, default);
-        RenderGraphPass prerequisite = graph.AddPass("prerequisite", _ => { });
+        GraphicsPipelineBuffer<uint> imported = graph.ImportBuffer(allocation, default);
+        GraphicsPipelinePass prerequisite = graph.AddPass("prerequisite", _ => { });
         graph.AddPass("external-write", _ => { }).UseBuffer(imported, CopyWrite).DependsOn(prerequisite);
         graph.AddPass("effect", _ => { }).KeepAlive();
         graph.AddPass("dead", _ => { });
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         Assert.Equal(new[] { "prerequisite", "external-write", "effect" }, plan.PassNames);
         Assert.Equal(new[] { "dead" }, plan.CulledPassNames);
     }
@@ -91,11 +92,11 @@ public sealed class PracticalRenderGraphTests
     public void UninitializedTemporaryReadsAndOutputsAreRejected()
     {
         var graph = new RenderGraph(new TestDevice());
-        RenderGraphBuffer<uint> buffer = graph.CreateBuffer(new BufferDesc<uint> { Count = 4, Usage = BufferUsage.CopySource });
+        GraphicsPipelineBuffer<uint> buffer = graph.CreateBuffer(new BufferDesc<uint> { Count = 4, Usage = BufferUsage.CopySource });
         graph.AddPass("read", _ => { }).UseBuffer(buffer, CopyRead).KeepAlive();
         Assert.Throws<InvalidOperationException>(() => graph.Compile());
         var empty = new RenderGraph(new TestDevice());
-        RenderGraphBuffer<uint> output = empty.CreateBuffer(new BufferDesc<uint> { Count = 4, Usage = BufferUsage.CopySource });
+        GraphicsPipelineBuffer<uint> output = empty.CreateBuffer(new BufferDesc<uint> { Count = 4, Usage = BufferUsage.CopySource });
         empty.MarkOutput(output);
         Assert.Throws<InvalidOperationException>(() => empty.Compile());
     }
@@ -106,10 +107,10 @@ public sealed class PracticalRenderGraphTests
     {
         var device = new TestDevice();
         var graph = new RenderGraph(device);
-        RenderGraphTexture texture = graph.CreateTexture(new TextureDesc { Width = 4, Height = 4, Format = TextureFormat.Rgba8Unorm, Usage = TextureUsage.RenderAttachment });
+        GraphicsPipelineTexture texture = graph.CreateTexture(new TextureDesc { Width = 4, Height = 4, Format = TextureFormat.Rgba8Unorm, Usage = TextureUsage.RenderAttachment });
         graph.AddPass("write", context => context.CreateTextureView(texture)).UseTexture(texture, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite));
         graph.MarkOutput(texture);
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         Assert.Throws<InvalidOperationException>(() => plan.GetTexture(texture));
         using var commands = new RecordingCommands();
         plan.Record(commands);
@@ -129,11 +130,11 @@ public sealed class PracticalRenderGraphTests
     {
         var device = new TestDevice();
         var graph = new RenderGraph(device);
-        RenderGraphBuffer<uint> buffer = graph.CreateBuffer(new BufferDesc<uint> { Count = 4, Usage = BufferUsage.CopyDestination });
+        GraphicsPipelineBuffer<uint> buffer = graph.CreateBuffer(new BufferDesc<uint> { Count = 4, Usage = BufferUsage.CopyDestination });
         graph.AddPass("write", _ => { }).UseBuffer(buffer, CopyWrite);
         graph.MarkOutput(buffer);
-        using CompiledRenderGraph first = graph.Compile();
-        using CompiledRenderGraph second = graph.Compile();
+        using CompiledGraphicsPipeline first = graph.Compile();
+        using CompiledGraphicsPipeline second = graph.Compile();
         using var a = new RecordingCommands();
         using var b = new RecordingCommands();
         first.Record(a);
@@ -150,10 +151,10 @@ public sealed class PracticalRenderGraphTests
     {
         var device = new TestDevice { FailureOnAllocation = 2 };
         var graph = new RenderGraph(device);
-        RenderGraphBuffer<uint> first = graph.CreateBuffer(new BufferDesc<uint> { Count = 4, Usage = BufferUsage.CopyDestination });
-        RenderGraphBuffer<uint> second = graph.CreateBuffer(new BufferDesc<uint> { Count = 4, Usage = BufferUsage.CopyDestination });
+        GraphicsPipelineBuffer<uint> first = graph.CreateBuffer(new BufferDesc<uint> { Count = 4, Usage = BufferUsage.CopyDestination });
+        GraphicsPipelineBuffer<uint> second = graph.CreateBuffer(new BufferDesc<uint> { Count = 4, Usage = BufferUsage.CopyDestination });
         graph.AddPass("write", _ => { }).UseBuffer(first, CopyWrite).UseBuffer(second, CopyWrite).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new RecordingCommands();
         Assert.Throws<InvalidOperationException>(() => plan.Record(commands));
         Assert.Throws<InvalidOperationException>(plan.Dispose);
@@ -168,10 +169,10 @@ public sealed class PracticalRenderGraphTests
     {
         var graph = new RenderGraph();
         using var allocation = new TestTexture();
-        RenderGraphTexture frame = graph.ImportTexture(allocation, TextureState.Undefined, default);
+        GraphicsPipelineTexture frame = graph.ImportTexture(allocation, TextureState.Undefined, default);
         graph.AddPass("color", _ => { }).UseTexture(frame, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite));
         graph.ExportTexture(frame, TextureState.Present, default);
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new RecordingCommands();
         plan.Record(commands);
         TextureBarrierDesc barrier = Assert.IsType<TextureBarrierDesc>(commands.Events[^1]);
@@ -189,10 +190,10 @@ public sealed class PracticalRenderGraphTests
     {
         var graph = new RenderGraph();
         using var allocation = new TestTexture();
-        RenderGraphTexture texture = graph.ImportTexture(allocation, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite));
+        GraphicsPipelineTexture texture = graph.ImportTexture(allocation, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite));
         graph.AddPass("sample", _ => { }).UseTexture(texture, TextureState.Sampled, ShaderRead).KeepAlive();
         graph.ExportTexture(texture, TextureState.Sampled, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead));
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new RecordingCommands();
         plan.Record(commands);
         TextureBarrierDesc barrier = Assert.IsType<TextureBarrierDesc>(Assert.Single(commands.Events));
@@ -205,11 +206,11 @@ public sealed class PracticalRenderGraphTests
     public void BufferExportAddsHostReadDependency()
     {
         var graph = new RenderGraph(new TestDevice());
-        RenderGraphBuffer<byte> readback = graph.CreateBuffer(new BufferDesc<byte> { Count = 64, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback });
+        GraphicsPipelineBuffer<byte> readback = graph.CreateBuffer(new BufferDesc<byte> { Count = 64, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback });
         graph.AddPass("readback", _ => { }).UseBuffer(readback, CopyWrite);
         var host = new BarrierScope(PipelineStage.Host, ResourceAccess.HostRead);
         graph.ExportBuffer(readback, host);
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new RecordingCommands();
         plan.Record(commands);
         BufferBarrierDesc<byte> barrier = Assert.IsType<BufferBarrierDesc<byte>>(Assert.Single(commands.Events));
@@ -225,10 +226,10 @@ public sealed class PracticalRenderGraphTests
     {
         var graph = new RenderGraph();
         using var allocation = new TestShaderDataBuffer();
-        RenderGraphShaderDataBuffer<TestShaderData> buffer = graph.ImportShaderDataBuffer(allocation, CopyWrite);
+        GraphicsPipelineShaderDataBuffer<TestShaderData> buffer = graph.ImportShaderDataBuffer(allocation, CopyWrite);
         graph.AddPass("shader", context => Assert.Same(allocation, context.GetShaderDataBuffer(buffer)))
             .UseShaderDataBuffer(buffer, ShaderRead).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new RecordingCommands();
         plan.Record(commands);
         ShaderDataBufferBarrierDesc<TestShaderData> barrier = Assert.IsType<ShaderDataBufferBarrierDesc<TestShaderData>>(Assert.Single(commands.Events));

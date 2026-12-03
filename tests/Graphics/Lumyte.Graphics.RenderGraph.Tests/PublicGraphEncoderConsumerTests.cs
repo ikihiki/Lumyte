@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Lumyte.Graphics.Abstractions;
+using Lumyte.Graphics.Pipelines;
 using Xunit;
 
 namespace Lumyte.Graphics.RenderGraph.Tests;
@@ -14,7 +15,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
     [Fact]
     public void PublicSurfaceIsSealedCompositionWithoutNativeEscape()
     {
-        foreach (Type type in new[] { typeof(RenderGraphRenderEncoder), typeof(RenderGraphComputeEncoder) })
+        foreach (Type type in new[] { typeof(GraphicsPipelineRenderEncoder), typeof(GraphicsPipelineComputeEncoder) })
         {
             Assert.True(type.IsSealed);
             Assert.Equal(typeof(object), type.BaseType);
@@ -31,13 +32,13 @@ public sealed partial class PublicGraphEncoderConsumerTests
         using var pipeline = new PublicGraphConsumerComputePipeline(Artifact(ShaderStage.Compute));
         graph.AddPass("typed numeric", context =>
         {
-            using RenderGraphComputeEncoder encoder = context.BeginComputePass();
+            using GraphicsPipelineComputeEncoder encoder = context.BeginComputePass();
             encoder.SetPipeline(pipeline);
             var arguments = new ConsumerArguments(7f);
             encoder.SetArguments(in arguments);
             encoder.Dispatch(1);
         }).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new PublicGraphConsumerCommands();
         plan.Record(commands);
         Assert.Equal(7f, ReadFloat(Assert.Single(commands.Encoder.Executions)));
@@ -51,10 +52,10 @@ public sealed partial class PublicGraphEncoderConsumerTests
         ShaderArtifact artifact = Artifact(ShaderStage.Vertex);
         using var pipeline = new PublicGraphConsumerPipeline(artifact);
         using var image = new TestTexture();
-        RenderGraphTexture target = graph.ImportTexture(image, TextureState.Undefined, default);
+        GraphicsPipelineTexture target = graph.ImportTexture(image, TextureState.Undefined, default);
         int reads = 0;
         var logical = new ConsumerArguments(0, () => ++reads);
-        RenderGraphRenderEncoder? escaped = null;
+        GraphicsPipelineRenderEncoder? escaped = null;
         graph.AddPass("draw", context =>
         {
             escaped = context.BeginRenderPass(Attachments(target));
@@ -72,7 +73,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
             Assert.Throws<InvalidOperationException>(() => escaped.SetArguments(logical));
         }).UseTexture(target, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite))
           .KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new PublicGraphConsumerCommands();
         plan.Record(commands);
         Assert.Equal(1, commands.Encoder.Draws);
@@ -91,16 +92,16 @@ public sealed partial class PublicGraphEncoderConsumerTests
         ShaderArtifact artifact = Artifact(ShaderStage.Vertex);
         using var pipeline = new PublicGraphConsumerPipeline(artifact);
         using var image = new TestTexture();
-        RenderGraphTexture target = graph.ImportTexture(image, TextureState.Undefined, default);
+        GraphicsPipelineTexture target = graph.ImportTexture(image, TextureState.Undefined, default);
         MissingConsumerArguments logical = default;
         graph.AddPass("missing", context =>
         {
-            using RenderGraphRenderEncoder encoder = context.BeginRenderPass(Attachments(target));
+            using GraphicsPipelineRenderEncoder encoder = context.BeginRenderPass(Attachments(target));
             encoder.SetPipeline(pipeline);
             Assert.Throws<ArgumentException>(() => encoder.SetArguments(logical));
         }).UseTexture(target, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite))
           .KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new PublicGraphConsumerCommands();
         plan.Record(commands);
         Assert.Equal(0, commands.Encoder.Draws);
@@ -116,7 +117,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
         using var pipeline = new PublicGraphConsumerComputePipeline(artifact);
         using var wrong = new PublicGraphConsumerComputePipeline(Artifact(ShaderStage.Compute));
         var logical = new ConsumerArguments(1f);
-        RenderGraphComputeEncoder? escaped = null;
+        GraphicsPipelineComputeEncoder? escaped = null;
         graph.AddPass("dispatch", context =>
         {
             escaped = context.BeginComputePass();
@@ -126,7 +127,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
             escaped.SetArguments(logical);
             escaped.Dispatch(2, 3, 4);
         }).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new PublicGraphConsumerCommands();
         plan.Record(commands);
         Assert.Equal(1, commands.Encoder.Dispatches);
@@ -143,7 +144,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
         using var first = new RenderGraph(device);
         using var second = new RenderGraph(device);
         using var image = new TestTexture();
-        RenderGraphTexture foreign = first.ImportTexture(image, TextureState.Sampled, default);
+        GraphicsPipelineTexture foreign = first.ImportTexture(image, TextureState.Sampled, default);
         Assert.Throws<ArgumentException>(() => second.AddPass("foreign", _ => { }).UseTexture(foreign, TextureState.Sampled, new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead)));
     }
 
@@ -153,10 +154,10 @@ public sealed partial class PublicGraphEncoderConsumerTests
     {
         using var graph = new RenderGraph(new PublicGraphConsumerDevice { ValidationEnabled = true });
         using var image = new TestTexture();
-        RenderGraphTexture source = graph.ImportTexture(image, TextureState.Sampled, default);
+        GraphicsPipelineTexture source = graph.ImportTexture(image, TextureState.Sampled, default);
         graph.AddPass("owner", _ => { }).UseTexture(source, TextureState.Sampled, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead)).KeepAlive();
         graph.AddPass("wrong", context => Assert.Throws<ArgumentException>(() => context.GetGpuRef(source))).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new PublicGraphConsumerCommands();
         plan.Record(commands);
     }
@@ -175,7 +176,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
             _ = context.BeginComputePass();
             throw original;
         }).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         var cleanup = new InvalidOperationException("cleanup failure");
         using var failingCommands = new PublicGraphConsumerCommands
         {
@@ -197,10 +198,10 @@ public sealed partial class PublicGraphEncoderConsumerTests
         var original = new ApplicationException("callback failure");
         graph.AddPass("throw from using compute", context =>
         {
-            using RenderGraphComputeEncoder encoder = context.BeginComputePass();
+            using GraphicsPipelineComputeEncoder encoder = context.BeginComputePass();
             throw original;
         }).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new PublicGraphConsumerCommands
         {
             Encoder = new PublicGraphConsumerEncoder { EndException = new InvalidOperationException("cleanup failure") },
@@ -215,15 +216,15 @@ public sealed partial class PublicGraphEncoderConsumerTests
     {
         using var graph = new RenderGraph(new PublicGraphConsumerDevice { ValidationEnabled = true });
         using var image = new TestTexture();
-        RenderGraphTexture target = graph.ImportTexture(image, TextureState.Undefined, default);
+        GraphicsPipelineTexture target = graph.ImportTexture(image, TextureState.Undefined, default);
         var original = new ApplicationException("callback failure");
         graph.AddPass("throw from using render", context =>
         {
-            using RenderGraphRenderEncoder encoder = context.BeginRenderPass(Attachments(target));
+            using GraphicsPipelineRenderEncoder encoder = context.BeginRenderPass(Attachments(target));
             throw original;
         }).UseTexture(target, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite))
           .KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new PublicGraphConsumerCommands
         {
             Encoder = new PublicGraphConsumerEncoder { EndException = new InvalidOperationException("cleanup failure") },
@@ -240,12 +241,12 @@ public sealed partial class PublicGraphEncoderConsumerTests
         var cleanup = new InvalidOperationException("cleanup failure");
         graph.AddPass("deferred cleanup", context =>
         {
-            RenderGraphComputeEncoder encoder = context.BeginComputePass();
+            GraphicsPipelineComputeEncoder encoder = context.BeginComputePass();
             encoder.Dispose();
             encoder.Dispose();
             Assert.Throws<InvalidOperationException>(() => context.BeginComputePass());
         }).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new PublicGraphConsumerCommands
         {
             Encoder = new PublicGraphConsumerEncoder { EndException = cleanup },
@@ -262,11 +263,11 @@ public sealed partial class PublicGraphEncoderConsumerTests
         ShaderArtifact artifact = Artifact(ShaderStage.Vertex);
         using var pipeline = new PublicGraphConsumerPipeline(artifact);
         using var depth = new TestTexture { Format = TextureFormat.Depth32Float };
-        RenderGraphTexture target = graph.ImportTexture(depth, TextureState.Undefined, default);
+        GraphicsPipelineTexture target = graph.ImportTexture(depth, TextureState.Undefined, default);
         var logical = new ConsumerArguments(1f);
         graph.AddPass("depth only", context =>
         {
-            using RenderGraphRenderEncoder encoder = context.BeginRenderPass(new()
+            using GraphicsPipelineRenderEncoder encoder = context.BeginRenderPass(new()
             {
                 DepthStencilAttachment = new() { Texture = target, DepthLoadOp = AttachmentLoadOp.Clear, DepthStoreOp = AttachmentStoreOp.Store },
             });
@@ -275,14 +276,14 @@ public sealed partial class PublicGraphEncoderConsumerTests
             encoder.Draw(3);
         }).UseTexture(target, TextureState.DepthStencilAttachment, new(PipelineStage.DepthStencil, ResourceAccess.DepthStencilWrite))
           .KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new PublicGraphConsumerCommands();
         plan.Record(commands);
         Assert.Equal(1, commands.Encoder.Draws);
         Assert.Equal(1, commands.EndAttempts);
     }
 
-    private static RenderGraphRenderPassDesc Attachments(RenderGraphTexture target) => new()
+    private static GraphicsPipelineRenderPassDesc Attachments(GraphicsPipelineTexture target) => new()
     {
         ColorAttachments = [new() { Texture = target, LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store }],
     };

@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Lumyte.Graphics.Abstractions;
+using Lumyte.Graphics.Pipelines;
 using Xunit;
 
 namespace Lumyte.Graphics.RenderGraph.Tests;
@@ -18,14 +19,14 @@ public sealed partial class PublicGraphEncoderConsumerTests
         using var pipeline = new PublicGraphConsumerComputePipeline(Artifact(ShaderStage.Compute));
         graph.AddPass("plain numeric", context =>
         {
-            using RenderGraphComputeEncoder encoder = context.BeginComputePass();
+            using GraphicsPipelineComputeEncoder encoder = context.BeginComputePass();
             encoder.SetPipeline(pipeline);
             var arguments = new PlainInputs { Float = 17 };
             encoder.SetArguments(in arguments, shaderTypeName: "ConsumerInputs");
             arguments.Float = 29;
             encoder.Dispatch(1);
         }).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new PublicGraphConsumerCommands();
         plan.Record(commands);
         Assert.Equal(17f, MemoryMarshal.Read<float>(Assert.Single(commands.Encoder.Executions).Data.Span));
@@ -37,7 +38,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
     {
         var device = new TestDevice();
         using var graph = new RenderGraph(device);
-        RenderGraphBuffer<Vector3> buffer = graph.CreateShaderDataBuffer<Vector3>(Artifact(ShaderStage.Compute), 2);
+        GraphicsPipelineBuffer<Vector3> buffer = graph.CreateShaderDataBuffer<Vector3>(Artifact(ShaderStage.Compute), 2);
         graph.AddPass("initialize", context =>
         {
             IGraphicsBuffer<Vector3> allocation = context.GetBuffer(buffer);
@@ -45,7 +46,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
             Assert.Equal(12UL, allocation.Layout.ElementStrideInBytes);
         }).UseBuffer(buffer, new(PipelineStage.Copy, ResourceAccess.CopyWrite)).KeepAlive();
         Assert.Equal(0, device.Buffers);
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new RecordingCommands();
         plan.Record(commands);
         Assert.Equal(1, device.Buffers);

@@ -1,7 +1,7 @@
 using System.Numerics;
 using Lumyte.Graphics.Abstractions;
-using Lumyte.Graphics.RenderGraph;
-using RenderGraphBuilder = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Lumyte.Graphics.Pipelines;
+using PipelineBuilder = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.ImageEffects;
 
@@ -10,13 +10,13 @@ internal static class EffectGpuPass
     private static readonly BarrierScope _sample = new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead);
     private static readonly BarrierScope _write = new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite);
 
-    internal static EffectImage Append(EffectPreparationContext owner, RenderGraphBuilder graph, EffectImage input, EffectImage backdrop, EffectPixelRect outputBounds, Vector4 settings, ColorMatrix4x5? matrix = null, int offsetX = 0, int offsetY = 0, Vector4 extra = default, EffectColorSemantic? outputSemantic = null)
+    internal static EffectImage Append(EffectPreparationContext owner, PipelineBuilder graph, EffectImage input, EffectImage backdrop, EffectPixelRect outputBounds, Vector4 settings, ColorMatrix4x5? matrix = null, int offsetX = 0, int offsetY = 0, Vector4 extra = default, EffectColorSemantic? outputSemantic = null)
     {
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(graph);
         owner.EnsureAlive();
-        ImageEffectRenderGraphExtensions.ValidateImage(input);
-        ImageEffectRenderGraphExtensions.ValidateImage(backdrop);
+        ImageEffectPipelineExtensions.ValidateImage(input);
+        ImageEffectPipelineExtensions.ValidateImage(backdrop);
         if (input.ColorSemantic != backdrop.ColorSemantic)
         {
             throw new ArgumentException("Effect inputs must have the same color semantic.", nameof(backdrop));
@@ -29,7 +29,7 @@ internal static class EffectGpuPass
             Format = TextureFormat.Rgba16Float,
             Usage = TextureUsage.Sampled | TextureUsage.RenderAttachment | TextureUsage.CopySource,
         };
-        RenderGraphTexture output = graph.CreateTexture(descriptor, "image-effect-output");
+        GraphicsPipelineTexture output = graph.CreateTexture(descriptor, "image-effect-output");
         IGraphicDevice device = owner.Device;
         ImageEffectShaders shaders = owner.Shaders ?? ImageEffectShaders.Embedded;
         IGraphicsShader vertex = shaders.FullscreenShader ?? owner.Add(device.CreateShader(shaders.Fullscreen));
@@ -38,7 +38,7 @@ internal static class EffectGpuPass
         SamplerDesc samplerDesc = new() { MinFilter = FilterMode.Nearest, MagFilter = FilterMode.Nearest, MipmapFilter = FilterMode.Nearest, AddressU = AddressMode.ClampToEdge, AddressV = AddressMode.ClampToEdge, LodMaxClamp = 0 };
         IGraphicsSampler sampler = shaders.Sampler ?? graph.GetPreparedSampler(samplerDesc);
         int recorded = 0;
-        RenderGraphPass pass = graph.AddPass("image-effect", context =>
+        GraphicsPipelinePass pass = graph.AddPass("image-effect", context =>
         {
             owner.EnsureAlive();
             if (Interlocked.Exchange(ref recorded, 1) != 0)
@@ -48,7 +48,7 @@ internal static class EffectGpuPass
 
             ValidateAllocation(context.GetTexture(input.Texture), input.Bounds);
             ValidateAllocation(context.GetTexture(backdrop.Texture), backdrop.Bounds);
-            using RenderGraphRenderEncoder render = context.BeginRenderPass(new()
+            using GraphicsPipelineRenderEncoder render = context.BeginRenderPass(new()
             {
                 ColorAttachments = [new() { Texture = output, LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store }],
             });

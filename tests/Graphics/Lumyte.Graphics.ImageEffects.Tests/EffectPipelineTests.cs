@@ -1,7 +1,7 @@
 using System.Reflection;
 using Lumyte.Graphics.Abstractions;
 using Xunit;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.ImageEffects.Tests;
 

@@ -2,7 +2,7 @@ using Lumyte.Execution;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Hosting;
 using Lumyte.Graphics.ImageEffects;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Memory.DependencyInjection;
 using Lumyte.Resources.DependencyInjection;
 using Lumyte.Resources.Graphics.ImageEffects;
@@ -36,15 +36,15 @@ internal static class Program
         execution.PrepareOnCurrentHost(OwnerPlacement.Host, host ? CpuExecutionMode.Cooperative : CpuExecutionMode.ThreadPool, 1, new());
         Wait(execution.StartAsync().AsTask(), execution);
         ResourceManager manager = provider.GetRequiredService<ResourceManager>();
-        Task<RenderGraphExtensions> building = new RenderGraphExtensionsBuilder().AddResources(manager).BuildAsync().AsTask();
+        Task<GraphicsPipelineExtensions> building = new GraphicsPipelineExtensionsBuilder().AddResources(manager).BuildAsync().AsTask();
         Wait(building, execution);
-        using RenderGraphExtensions extensions = building.Result;
+        using GraphicsPipelineExtensions extensions = building.Result;
         using var graph = new Lumyte.Graphics.RenderGraph.RenderGraph(extensions: extensions);
         ResourceRenderGraphImports imports = graph.ImportResources();
         Task<ShaderArtifact> loading = imports.AcquireAsync(new ResourceKey<ShaderArtifact>("shader")).AsTask();
         Wait(loading, execution);
         Require(loading.Result.GetTarget(ShaderTarget.Wgsl).Code.Length == 1);
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         graph.Dispose();
         Task<int> trimming = manager.TrimAsync().AsTask();
         Wait(trimming, execution);
@@ -84,12 +84,12 @@ internal static class Program
         IGraphicsDeviceService devices = provider.GetRequiredService<IGraphicsDeviceService>();
         Wait(devices.InitializeAsync().AsTask(), execution);
         ResourceManager manager = provider.GetRequiredService<ResourceManager>();
-        using RenderGraphExtensionsBuilder builder = new RenderGraphExtensionsBuilder().AddResources(manager).AddImageEffects(manager)
+        using GraphicsPipelineExtensionsBuilder builder = new GraphicsPipelineExtensionsBuilder().AddResources(manager).AddImageEffects(manager)
             .Add<LayerImports>(static graph => new(graph));
         Require(source.Opens == 0 && device.Shaders.Count == 0);
-        Task<RenderGraphExtensions> building = builder.BuildAsync().AsTask();
+        Task<GraphicsPipelineExtensions> building = builder.BuildAsync().AsTask();
         Wait(building, execution);
-        using RenderGraphExtensions extensions = building.Result;
+        using GraphicsPipelineExtensions extensions = building.Result;
         Task<ResourceReference<ImageEffectShaderResource>> loading = manager.AcquireImageEffectShadersAsync().AsTask();
         Wait(loading, execution);
         using ResourceReference<ImageEffectShaderResource> reference = loading.Result;
@@ -109,13 +109,13 @@ internal static class Program
         var nested = new OwnedResource();
         LayerImports layer = graph.GetExtension<LayerImports>();
         Require(ReferenceEquals(layer, graph.GetExtension<LayerImports>()));
-        Require(ReferenceEquals(layer.Effects, graph.GetExtension<ImageEffectsGraphContext>()));
+        Require(ReferenceEquals(layer.Effects, graph.GetExtension<ImageEffectsPipelineContext>()));
         Require(layer.Append(image, nested) == image);
         Require(graph.AppendEffect(new OwningEffect(owned), image) == image);
         Require(ReferenceEquals(owned.Shaders, nested.Shaders));
         Require(owned.Shaders is not null && device.Shaders.Count == 2);
         Require(source.Opens == (custom ? 2 : 0));
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         graph.Dispose();
         extensions.Dispose();
         reference.Dispose();
@@ -139,15 +139,15 @@ internal static class Program
         var owned = new OwnedResource();
         var nested = new OwnedResource();
         Require(graph.AppendEffect(new OwningEffect(owned), image) == image);
-        ImageEffectsGraphContext effects = graph.GetExtension<ImageEffectsGraphContext>();
+        ImageEffectsPipelineContext effects = graph.GetExtension<ImageEffectsPipelineContext>();
         using (var subgraph = new ImageEffectSubgraph(graph, image))
         {
             Require(subgraph.AppendEffect(new OwningEffect(nested), image) == image);
-            Require(ReferenceEquals(effects, graph.GetExtension<ImageEffectsGraphContext>()));
+            Require(ReferenceEquals(effects, graph.GetExtension<ImageEffectsPipelineContext>()));
         }
 
         Require(!owned.Disposed && !nested.Disposed);
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         graph.Dispose();
         Require(!owned.Disposed && !nested.Disposed);
         plan.Dispose();
@@ -157,7 +157,7 @@ internal static class Program
 
     private static EffectImage CreateImage(Lumyte.Graphics.RenderGraph.RenderGraph graph)
     {
-        RenderGraphTexture texture = graph.CreateTexture(new TextureDesc
+        GraphicsPipelineTexture texture = graph.CreateTexture(new TextureDesc
         {
             Width = 1,
             Height = 1,
@@ -246,10 +246,10 @@ internal static class Program
         internal LayerImports(Lumyte.Graphics.RenderGraph.RenderGraph graph)
         {
             _graph = graph;
-            Effects = graph.GetExtension<ImageEffectsGraphContext>();
+            Effects = graph.GetExtension<ImageEffectsPipelineContext>();
         }
 
-        internal ImageEffectsGraphContext Effects { get; }
+        internal ImageEffectsPipelineContext Effects { get; }
 
         internal EffectImage Append(EffectImage source, OwnedResource resource)
             => _graph.AppendEffect(new OwningEffect(resource), source);
@@ -263,7 +263,7 @@ internal static class Program
 
         public override EffectPixelRect GetRequiredInputBounds(int inputIndex, EffectPixelRect output) => output;
 
-        public override EffectImage AppendPasses(EffectPreparationContext context, Lumyte.Graphics.RenderGraph.RenderGraph graph, ReadOnlySpan<EffectImage> inputs)
+        public override EffectImage AppendPasses(EffectPreparationContext context, Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder graph, ReadOnlySpan<EffectImage> inputs)
         {
             Resource.Shaders = context.Shaders;
             context.Own(Resource);

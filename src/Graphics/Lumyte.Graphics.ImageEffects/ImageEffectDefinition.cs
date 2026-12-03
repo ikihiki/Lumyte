@@ -1,4 +1,4 @@
-using RenderGraphBuilder = Lumyte.Graphics.RenderGraph.RenderGraph;
+using PipelineBuilder = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.ImageEffects;
 
@@ -30,5 +30,5 @@ public abstract record ImageEffectDefinition
     /// <param name="plan">The caller-owned render graph.</param>
     /// <param name="inputs">Ordered input images, valid during this call.</param>
     /// <returns>The graph-local output matching the declared bounds and color semantic.</returns>
-    public abstract EffectImage AppendPasses(EffectPreparationContext context, RenderGraphBuilder plan, ReadOnlySpan<EffectImage> inputs);
+    public abstract EffectImage AppendPasses(EffectPreparationContext context, PipelineBuilder plan, ReadOnlySpan<EffectImage> inputs);
 }

@@ -1,109 +1,169 @@
-# ADR-GRAPHICS-0072: 画像エフェクトの依存実行を共通パイプラインへ移す
+# ADR-GRAPHICS-0072: 画像エフェクトと資源管理を共通パイプライン基盤へ移す
 
 - 状態: 採用
 - 日付: 2026-12-04
 - 基準コミット: `00bb8d4d5cd43d403d1271db43fc7d9a9378c4d2`
 - 変更関係: 一部変更
-- 変更元: [GRAPHICS-0017](GRAPHICS-0017-image-effects.md)の「定義とRenderGraphへの変換」
-- 変更対象: エフェクトDAGの解析・入力束縛・演算配送
-- 継続する判断: linear premultiplied画像、領域計算、同一graph内の資源、既存shader、RenderGraphのbarrier・allocation・record・寿命
+- 変更元: [GRAPHICS-0017](GRAPHICS-0017-image-effects.md)の「定義とRenderGraphへの変換」と[GRAPHICS-0015](GRAPHICS-0015-render-graph.md)の資源・pass管理
+- 変更対象: effectの解析・配送、共通GPU計画管理の所有assemblyと公開型
+- 継続する判断: linear premultiplied画像、領域・shaderの意味、同一計画内の資源、明示的なRecord・Submit・GPU完了後の回収
 
 ## 背景
 
-画像エフェクトを再利用する利用者は、固定の演算依存と、frameごとの画像・準備資源を分けて扱いたい。基準実装のImageEffectRenderGraphExtensions.AppendEffectsWithContextは毎回DAGを再帰的に走査し、演算配送と領域・semantic検証を一つの処理で行っている。
+画像エフェクトをパイプラインで扱う利用者は、RenderGraphを作らずに資源とpassを宣言・記録したい。基準実装ではImageEffectDefinitionのAppendPasses、EffectImageのtexture、準備contextの寿命、shader bindingと一時allocationがRenderGraphの型・assemblyへ結び付いている。
 
-基準ソースは`src/Graphics/Lumyte.Graphics.ImageEffects`のImageEffectGraph・ImageEffectRenderGraphExtensions・ImageEffectsGraphContextと、`src/Core/Lumyte.Pipelines`のPipelineTemplate・CompiledPipelinePlanである。GPU passの依存と画像演算の依存は異なり、AppendPassesの終了はGPU完了ではない。
+基準ソースは`src/Graphics/Lumyte.Graphics.ImageEffects`と`src/Graphics/Lumyte.Graphics.RenderGraph`である。RenderGraphの別名をinterface越しに呼ぶだけでは、管理の依存方向や所有者は変わらない。
 
 ## 決定
 
-画像エフェクトの固定トポロジーを再利用可能なImageEffectPipelineへ解析し、各Appendでは型付きEnvironmentを受け取る共通のCompiledPipelinePlanで演算を配送する。GPU passの生成先は既存RenderGraphのままとし、画像演算の再帰Visitを共通の依存実行へ置き換える。
+資源・pass・準備・記録・寿命の実装をLumyte.Graphics.Pipelinesへ移し、ImageEffectsはその共通基盤だけへ依存する。RenderGraphは同じGraphicsPipelineBuilderを継承する上位入口とし、二つ目の管理engineを持たせない。画像演算の固定依存は共通PipelineTemplateへ解析し、AppendごとのCompiledPipelinePlanと型付きEnvironmentで配送する。
 
 ### 利用者の変更前・変更後
 
-以下は同じsource画像へぼかしを追加する部分で、graphのdevice設定、最終出力指定、Compile・Record・Submit・GPU完了後のDisposeは呼び出し側の既存処理とする。usingはLumyte.Graphics.ImageEffectsとする。
+次は同じ入力画像へeffectを適用する抜粋であり、device・description・source画像の初期化とGPU完了までの所有は呼出側が行う。
 
-変更前の実API:
+変更前の基準API:
 
 ```csharp
-var effects = ImageEffectGraph.Create(
-    new GaussianBlurEffect(3, 3), ImageEffectGraph.Source());
-EffectImage output = graph.AppendEffects(effects, source);
+using Lumyte.Graphics.ImageEffects;
+using Lumyte.Graphics.RenderGraph;
+
+using var graph = new RenderGraph(device);
+RenderGraphTexture texture = graph.CreateTexture(description);
+var source = new EffectImage(texture, bounds, EffectColorSemantic.SceneLinear);
+EffectImage output = graph.AppendOpacity(source, 0.5f);
+graph.MarkOutput(output.Texture);
+using CompiledRenderGraph plan = graph.Compile();
 ```
 
-変更後は定義の解析を明示して、別graphへ同じパイプラインを適用できる。
+変更後はRenderGraphの参照が不要になる。
 
 ```csharp
-var effects = ImageEffectGraph.Create(
-    new GaussianBlurEffect(3, 3), ImageEffectGraph.Source());
+using Lumyte.Graphics.ImageEffects;
+using Lumyte.Graphics.Pipelines;
+
+using var graph = new GraphicsPipelineBuilder(device);
+GraphicsPipelineTexture texture = graph.CreateTexture(description);
+var source = new EffectImage(texture, bounds, EffectColorSemantic.SceneLinear);
+var effects = ImageEffectGraph.Create(new OpacityEffect(0.5f), ImageEffectGraph.Source());
 ImageEffectPipeline pipeline = effects.Compile();
 EffectImage output = graph.AppendEffectPipeline(pipeline, source);
+graph.MarkOutput(output.Texture);
+using CompiledGraphicsPipeline plan = graph.Compile();
 ```
 
-既存のAppendEffects呼出しも同じ共通パイプライン経路へ移す。ImageEffectGraph.Compileは解析結果を一度だけ作って共有するが、出力画像やGPU資源は共有しない。単一の任意入力数effectもImageEffectPipeline.Create(effect)で解析でき、AppendEffectPipelineへ順序付き画像を渡す。既存AppendEffectもこの経路を使う。
+この抜粋は画像への初期書込みを示していない。実際にはeffectのreadより前にclear/upload等のwriterを宣言する。Record後のFinish・Queue.Submit・Waitと、GPU使用終了後のDisposeは呼出側が行う。共通builderのCompileやeffectのAppendはSubmitやGPU完了ではない。
 
-### コンパイルと実行の境界
+### 管理本体の移設と依存方向
 
 ```text
-ImageEffectGraph / ImageEffectDefinition
- → 固定演算・入力index・共通PipelineTemplate
- → AppendごとのEnvironment（graph、context、画像slot）
- → CompiledPipelinePlan<Environment>.ExecuteAsync
- → 入力が揃った演算のAppendPasses
- → 同じRenderGraphのpass群とEffectImage
- → 呼出側がCompile・Record・Submit・完了待機
+RenderGraph（constructor facade） ─┐
+ImageEffects / Drawing2D adapter ──┼→ Graphics.Pipelines → Shared / Abstractions
+Resources / Diagnostics adapter ──┘
+
+effect定義 → 共通Core PipelineTemplate / 型付きEnvironment
+          → GraphicsPipelineBuilderへ資源・pass宣言
+          → CompiledGraphicsPipeline → Record → 呼出側のSubmit / Wait
 ```
 
-- **解析**: sourceと演算の参照identityをindexへ変換する。同じnodeは一度だけ解析し、各入力の順序を保存する。共有入力へのSuccess依存は重複させない。解析時にはAppendPassesを呼ばず、device・native画像・graph-local handleを保持しない。effectの不変パラメーターとdelegate captureは既存契約どおり作者が不変性を保証する借用品である。
-- **入力**: graph由来のパイプラインは従来どおり一つのsource画像を束縛し、全Source葉で共有する。sourceを使わないgeneratorでも、そのsourceのsemanticを従来どおり受け取る。Create(effect)はそのeffectのInputCount個の独立入力を受け取り、0入力generatorではcontextのsemanticを使う。複数画像の一枚への合成はそのeffectの一演算であり、packing用GPU passは足さない。
-- **各回の実行**: 新しい共通plan、型付きEffectImage slot、Environmentを作る。全入力の数・正の領域・semantic・所属graphとcontextのdeviceを検査してから演算を開始する。生成した出力も宣言した領域・semantic・同じgraphの所属と一致しなければ公開しない。
-- **同期境界**: このplanが進めるのはCPU上のpass宣言であり、既存のAppendPassesは同期処理である。実行中のValueTaskを同期waitせず、inline完了だけを観測する。共通planのEnvironment型はCPU準備用で、GPU完了やCommandBufferを表さない。独立したExecution runtimeやGPU schedulerは作らない。
-- **容量**: 深さ256・異なるnode4096を維持する。固定入力indexの総数は262144までとし、copy前に計数する。単一effectの独立入力もsource stageと結果stageを含め4096以内に収める。過大な定義は解析で拒否し、GPU資源準備へ入らない。
+- **単一管理**: GraphicsPipelineBuilderが資源identity、pass/use、output/export、依存順・culling、barrier、allocationを持つ。CompiledGraphicsPipelineが記録結果・一時allocation・viewと保持ownerを持つ。元の実装を移し、RenderGraph側へ同じcompilerや台帳を残さない。
+- **上位入口**: RenderGraphはGraphicsPipelineBuilderを継承する。同じhandleとpassは同じidentityに属し、下位planのopaqueなRecordを上位passで再生する方式でも、native allocationの再importでもない。
+- **effectの型境界**: EffectImageはGraphicsPipelineTexture、AppendPassesはGraphicsPipelineBuilder、EffectPreparationContextはIGraphicsPipelineLifetimeを使う。ImageEffectsのproject/assemblyと公開契約にRenderGraph依存を残さない。共通基盤も上位RenderGraphを参照しない。
+- **移行互換性**: RenderGraphのconstructor入口は残すが、旧RenderGraphTexture・RenderGraphContext・CompiledRenderGraph・observer等の専用型は共通GraphicsPipeline型へ置換する。旧型のbinary/source互換shimを提供する変更ではない。既存consumer・拡張登録・diagnostic adapterも同じ共通型へ移行する。
 
-### 所有・失敗・互換性
+### 準備・shader binding・記録・退役
 
-- ImageEffectPipelineは不変のCPU定義でありDispose・Reset・GPU結果cacheを持たない。別の入力・graphへ再利用できるが、同じRenderGraphを並行して変更してよいという保証ではない。
-- 固定GPU資源は従来どおり準備開始前からgraphへRetainしたEffectPreparationContextが所有する。外部contextを使う入口は呼出側が所有する。途中失敗はcontextを閉じ、部分graphをdiscardする。Dispose失敗は同じownerから再試行し、失敗した資源を失わない。
-- 共通planをDisposeしてもGPU資源は解放しない。宣言後のGPU culling・barrier・allocation・実記録・送信と完了待機は既存RenderGraphと呼出側の責務である。
-- source boundsの逆伝播、blur軸の分解、既存のdraw・shader数値処理は変えない。エフェクトの出力はgraph-local handleのままであり、native画像を再importして依存を切らない。
+- **準備順序**: live passを確定し、一時資源を確保してからIGraphicsPipelinePreparation.Prepareを呼び、全準備が終わった後に最初のcommandを記録する。GraphicsPipelinePreparationContextはlive passと宣言済みallocationの検査付きresolverだけを公開し、command bufferを公開しない。callback終了後のcontext利用を拒否する。
+- **binding所有**: shader資源owner、ArgumentTablePlan、passごとのlookup、module/range/accessの登録とsampler cacheを共通基盤へ一緒に移す。上位encoderやeffectが二つ目のtableを作らない。既存IShaderArgumentsの型・metadata・通常SetArguments経路を保持し、reflectionによる再探索を足さない。
+- **記録**: GraphicsPipelineContextとrender/compute encoderは同じpass宣言を検査してnative資源を解決する。Recordは一回であり、Finish/Submit/Waitを含まない。送信後の出力state/scopeはその成功planのsnapshotで、外部利用後の最新stateまで自動追跡するものではない。
+- **所有**: 固定GPU資源は準備開始前からRetainしたownerへ移す。成功Compileは所有をcompiled planへ移し、元builderは二重解放しない。解放はview・一時allocationの後に保持lifetimeを処理する。解放失敗は同じownerへ保持してretryし、未完了のSubmitted commandの資源をDisposeしない。
+- **診断**: 共通observerは共通run/snapshot/statistics型を使い、上位diagnostic adapterが実装する。既存EventSource名とencoder cleanup例外keyは収集側との接続を保つため維持する。共通側へ上位observer型や独立したprofiling基盤を持ち込まない。
+
+### effect解析と各回の実行
+
+ImageEffectGraph.Compileは固定トポロジーを一度だけ解析し、再利用可能なImageEffectPipelineを返す。解析時にAppendPassesやGPU資源生成を行わない。毎回のAppendは新しい結果slot・Environment・共通planを作り、参照identityが同じnodeを一度だけ実行する。effectの不変パラメーターとcaptureは作者が不変性・並行利用を保証する借用品である。
+
+- Graph由来のpipelineは従来どおり一つのsourceを全Source葉へ束縛する。sourceを使わないgeneratorでもそのsemanticを引き継ぐ。Create(effect)はInputCount個の独立入力を取り、0入力ではcontextのsemanticを使う。
+- 全入力の数・正の領域・semantic・所属builderとcontextのdeviceを検査してから開始し、出力も宣言したbounds・semantic・所属と一致した場合だけ公開する。入力順序とshared producerを保ち、packing用GPU passを追加しない。
+- 深さ256、異なるstage4096、固定入力参照総数262144の有限上限を守る。固定参照のcopy前に計数し、過大定義はGPU準備前に拒否する。
+- 処理はCPU上の同期pass宣言であり、未完了ValueTaskを同期waitしない。失敗はcontextを閉じて後続を抑止する。呼出側は部分計画をdiscardし、ownerからcleanupをretryする。GPU結果やgraph-local handleを再利用定義へ保存しない。
 
 ### 公開API差分
 
+以下は所有assemblyと主要な型境界の差分である。GraphicsPipelineBuffer等の共通handle、descriptor、encoder、preparation、observerは従来のRenderGraph接頭辞の契約を同じ責務で置換する。
+
 ```diff
++namespace Lumyte.Graphics.Pipelines
++{
++    public class GraphicsPipelineBuilder : IDisposable
++    {
++        public GraphicsPipelineBuilder(IGraphicDevice? device = null,
++            string name = "render-graph", IGraphicsPipelineObserver? observer = null,
++            GraphicsPipelineExtensions? extensions = null);
++        public GraphicsPipelineTexture CreateTexture(TextureDesc desc, string? name = null);
++        public CompiledGraphicsPipeline Compile(long frameId = 0,
++            GraphicsPipelineCaptureOptions? capture = null);
++    }
++    public interface IGraphicsPipelineLifetime : IDisposable { void Validate(); }
++    public interface IGraphicsPipelinePreparation : IGraphicsPipelineLifetime
++    {
++        void Prepare(GraphicsPipelinePreparationContext context);
++    }
++}
+ namespace Lumyte.Graphics.RenderGraph
+ {
+-    public sealed class RenderGraph : IDisposable
++    public sealed class RenderGraph : GraphicsPipelineBuilder
+     {
+-        public CompiledRenderGraph Compile(long frameId = 0, RenderGraphCaptureOptions? capture = null);
++        // Compile等は共通builderから継承する。
+     }
+ }
  namespace Lumyte.Graphics.ImageEffects
  {
-     public sealed class ImageEffectGraph
+-    public readonly record struct EffectImage(RenderGraphTexture Texture,
++    public readonly record struct EffectImage(GraphicsPipelineTexture Texture,
+         EffectPixelRect Bounds, EffectColorSemantic ColorSemantic);
+     public abstract record ImageEffectDefinition
      {
-+        // 固定トポロジーを一度解析し、GPU状態を持たない再利用定義を返す。
-+        public ImageEffectPipeline Compile();
+-        public abstract EffectImage AppendPasses(EffectPreparationContext context,
+-            RenderGraph plan, ReadOnlySpan<EffectImage> inputs);
++        public abstract EffectImage AppendPasses(EffectPreparationContext context,
++            GraphicsPipelineBuilder plan, ReadOnlySpan<EffectImage> inputs);
+     }
+-    public sealed class EffectPreparationContext : IRenderGraphLifetime
++    public sealed class EffectPreparationContext : IGraphicsPipelineLifetime
+-    public sealed class ImageEffectsGraphContext
++    public sealed class ImageEffectsPipelineContext
+-    public static class ImageEffectRenderGraphExtensions
++    public static class ImageEffectPipelineExtensions
+     {
++        public static EffectImage AppendEffectPipeline(this GraphicsPipelineBuilder plan,
++            ImageEffectPipeline pipeline, params EffectImage[] inputs);
      }
 +    public sealed class ImageEffectPipeline
 +    {
 +        public int StageCount { get; }
 +        public int InputCount { get; }
-+        // 任意入力数effect一つを共通パイプラインとして解析する。
 +        public static ImageEffectPipeline Create(ImageEffectDefinition effect);
 +    }
-     public static class ImageEffectRenderGraphExtensions
+     public sealed class ImageEffectGraph
      {
-+        public static EffectImage AppendEffectPipeline(this RenderGraph plan,
-+            ImageEffectPipeline pipeline, params EffectImage[] inputs);
-+        // 呼出側はcontextを事前所有し、失敗時も回収する。
-+        public static EffectImage AppendEffectPipelineWithContext(this RenderGraph plan,
-+            ImageEffectPipeline pipeline, EffectPreparationContext context, params EffectImage[] inputs);
++        public ImageEffectPipeline Compile();
      }
  }
 ```
 
-上記RenderGraphはLumyte.Graphics.RenderGraph.RenderGraphを指す。既存のAppendEffects・AppendEffect・AppendEffectsWithContext・AppendEffectWithContextのシグネチャは維持し、内部経路だけを移す。
+ImageEffectPipelineExtensionsの既存AppendOpacity・AppendEffects等も、受け口をGraphicsPipelineBuilderへ移す。RenderGraphの派生instanceからも同じ拡張を呼べるが、独自effect作者のoverrideと旧handle型の明示宣言は移行が必要である。
 
 ## 検討した代替案
 
-- 再帰Visitを残して外側だけpipelineと命名する: 互換移行は容易だが、依存実行が共通planへ移らない。共通PipelineTemplateと一回実行状態へ実際にlowerする。
-- 各effectでCommandBufferを作って送信する: 演算と送信を対応付けやすいが、blurや合成を同じ親graphで最適化できず、GPU寿命管理を重複する。宣言と送信を分ける。
-- 準備済みRenderGraphをframe間で再利用する: 再解析を避けられるが、graph-local画像と一回記録の所有契約に反する。共有するのはCPU定義だけとする。
+- effectの配送だけを共通planへ移す: 依存実行を再利用できるが、effectの公開型と資源所有がRenderGraphに残る。管理本体も下位へ移す。
+- interface越しにRenderGraphへ委譲する: 表面の参照を隠せるが、下位だけでは記録・回収できず管理ownerは上位のままとなる。同じ実装を下位が所有する。
+- 管理実装を複製する: effect単独で使えるが、shader準備・barrier・回収の意味が二系統になる。RenderGraphも共通基盤を使う。
 
 ## 結果と影響
 
-利用者は固定の画像演算を一度解析して再利用でき、既存のAppend入口も共通の依存実行を使う。ImageEffectsから共通Pipelinesへの参照が増えるが、共通Pipelines側はGraphicsへ依存しない。
+ImageEffectsは上位RenderGraphなしで画像演算を宣言し、共通基盤だけでcompile・recordできる。旧handle/context型の明示利用者には移行が必要だが、資源identity・管理台帳・shader bindingは一つに保てる。
 
-受入条件は共有nodeの一回配送、順序付き複数入力、generator、領域とsemantic変換、独立した再利用、過大定義の事前拒否、途中失敗の後続抑止と回収再試行、既存RenderGraphのpass・pixel契約維持である。managed検証だけをGPU画素一致や実deviceでの完了証拠とは扱わない。
+受入条件はeffect/common assemblyと公開契約のRenderGraph非依存、下位だけの外部consumerによる記録・送信・解析画素の読戻し、shared nodeと複数frameの独立性、preparation順序、shader metadataと宣言検査、回収retry、旧RenderGraph入口・Drawing2D・Resources・diagnostic adapterの既存動作である。managed検証とsoftware GPUの検証を実hardware/D3D12の証明と混同しない。

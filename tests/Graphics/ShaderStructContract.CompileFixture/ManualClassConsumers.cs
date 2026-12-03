@@ -1,5 +1,4 @@
 using Lumyte.Graphics.Abstractions;
-using Lumyte.Graphics.RenderGraph;
 
 // Expected: CS0453 at all public root, typed-buffer and graph boundaries.
 internal class ManualClass : IShaderArguments

@@ -1,4 +1,4 @@
-using RenderGraphBuilder = Lumyte.Graphics.RenderGraph.RenderGraph;
+using PipelineBuilder = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.ImageEffects;
 
@@ -11,16 +11,16 @@ public sealed class ImageEffectSubgraph : IDisposable
     /// <summary>Initializes a new instance of the <see cref="ImageEffectSubgraph"/> class.</summary>
     /// <param name="graph">The parent graph receiving every pass.</param>
     /// <param name="source">The graph-local image supplied to this callback.</param>
-    public ImageEffectSubgraph(RenderGraphBuilder graph, EffectImage source)
+    public ImageEffectSubgraph(PipelineBuilder graph, EffectImage source)
     {
         ArgumentNullException.ThrowIfNull(graph);
-        ImageEffectRenderGraphExtensions.ValidateImage(source);
+        ImageEffectPipelineExtensions.ValidateImage(source);
         Graph = graph;
         Source = source;
     }
 
     /// <summary>Gets the borrowed parent graph for custom pass and resource declarations.</summary>
-    public RenderGraphBuilder Graph { get; }
+    public PipelineBuilder Graph { get; }
 
     /// <summary>Gets this callback's layer or background input image.</summary>
     public EffectImage Source { get; }

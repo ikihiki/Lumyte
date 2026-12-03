@@ -4,7 +4,7 @@ using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Hosting;
 using Lumyte.Graphics.ImageEffects;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Graphics.Vulkan;
 using Lumyte.Graphics.Wgpu;
 using Lumyte.Memory.DependencyInjection;
@@ -73,7 +73,7 @@ public sealed class ManagedGraphicsGpuTests
             using Renderer2D renderer = reference.CreateRenderer();
             reference.Dispose();
             await Drawing2DTests.CheckStandaloneAsync(device, renderer, manager);
-            using RenderGraphExtensions extensions = await new RenderGraphExtensionsBuilder().AddResources(manager).AddImageEffects(manager).BuildAsync();
+            using GraphicsPipelineExtensions extensions = await new GraphicsPipelineExtensionsBuilder().AddResources(manager).AddImageEffects(manager).BuildAsync();
             foreach (float opacity in new[] { 0.25f, 0.5f })
             {
                 var effect = ImageEffectGraph.Create(new OpacityEffect(opacity), ImageEffectGraph.Source());

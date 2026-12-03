@@ -21,7 +21,7 @@ public sealed class ImageEffectGraph
     /// <summary>Gets the immutable root snapshot.</summary>
     public ImageEffectNode Root { get; }
 
-    /// <summary>Creates a reference to the source image bound during RenderGraph expansion.</summary>
+    /// <summary>Creates a reference to the source image bound during graphics pipeline expansion.</summary>
     /// <returns>The source graph.</returns>
     public static ImageEffectGraph Source() => new(new SourceEffectNode(), 1);
 

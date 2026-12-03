@@ -1,6 +1,6 @@
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Mathematics.Colors;
 using Xunit;
 using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
@@ -18,13 +18,13 @@ public sealed class GraphLocalResourceTests
         var device = new ProfilingDevice();
         using var graph = new Graph(device);
         var description = new TextureDesc { Width = 16, Height = 16, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.RenderAttachment | TextureUsage.Sampled };
-        RenderGraphTexture target = graph.CreateTexture(description);
+        GraphicsPipelineTexture target = graph.CreateTexture(description);
         var canvas = new RenderGraphCanvas2D();
         canvas.Begin();
         canvas.FillCircle(new(8), 3, new SRgba<float>(1, 0, 0, 1));
         using var renderer = new RenderGraphRenderer2D(DrawingCommandRenderers2D.CreateDefault(), canvas.End(), new() { Texture = target, Description = description, LoadOp = AttachmentLoadOp.Clear }, new DrawingGraphBindings2D(graph));
         using PreparedDrawingPasses2D prepared = await graph.Append2D(renderer);
-        using CompiledRenderGraph compiled = graph.Compile();
+        using CompiledGraphicsPipeline compiled = graph.Compile();
         Assert.DoesNotContain("drawing2d.batch", compiled.PassNames);
         Assert.DoesNotContain("drawing2d.initialize-shared-fallback", compiled.PassNames);
         using var commands = new ProfilingCommands();
@@ -40,15 +40,15 @@ public sealed class GraphLocalResourceTests
         var device = new ProfilingDevice();
         using var graph = new Graph(device);
         using IGraphicsBuffer<uint> buffer = device.CreateBuffer<uint>(new() { Count = 4, Usage = BufferUsage.CopyDestination | BufferUsage.ShaderRead });
-        RenderGraphPass local = graph.AddPass("local", _ => { });
+        GraphicsPipelinePass local = graph.AddPass("local", _ => { });
         local.UseLocalBuffer(buffer, new(PipelineStage.Copy | PipelineStage.ComputeShader, ResourceAccess.CopyWrite | ResourceAccess.ShaderRead));
-        RenderGraphBuffer<uint> handle = graph.GetOrImportBuffer(buffer, default);
-        RenderGraphPass other = graph.AddPass("other", _ => { });
+        GraphicsPipelineBuffer<uint> handle = graph.GetOrImportBuffer(buffer, default);
+        GraphicsPipelinePass other = graph.AddPass("other", _ => { });
         Assert.Throws<ArgumentException>(() => other.UseBuffer(handle, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead)));
         Assert.Throws<ArgumentException>(() => other.UseLocalBuffer(buffer, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead)));
         Assert.Throws<ArgumentException>(() => graph.MarkOutput(handle));
         Assert.Throws<ArgumentException>(() => graph.ExportBuffer(handle, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead)));
-        using CompiledRenderGraph compiled = graph.Compile();
+        using CompiledGraphicsPipeline compiled = graph.Compile();
         Assert.Empty(compiled.PassNames);
     }
 
@@ -59,11 +59,11 @@ public sealed class GraphLocalResourceTests
         var device = new ProfilingDevice();
         using var graph = new Graph(device);
         using IGraphicsBuffer<uint> buffer = device.CreateBuffer<uint>(new() { Count = 4, Usage = BufferUsage.CopyDestination | BufferUsage.ShaderRead });
-        RenderGraphBuffer<uint> imported = graph.ImportBuffer(buffer, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead));
-        RenderGraphPass pass = graph.AddPass("observable", _ => { });
+        GraphicsPipelineBuffer<uint> imported = graph.ImportBuffer(buffer, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead));
+        GraphicsPipelinePass pass = graph.AddPass("observable", _ => { });
         pass.UseLocalBuffer(buffer, new(PipelineStage.Copy, ResourceAccess.CopyWrite));
         Assert.Same(imported, graph.GetOrImportBuffer(buffer, default));
-        using CompiledRenderGraph compiled = graph.Compile();
+        using CompiledGraphicsPipeline compiled = graph.Compile();
         Assert.Contains("observable", compiled.PassNames);
     }
 
@@ -76,7 +76,7 @@ public sealed class GraphLocalResourceTests
         ShaderResources resources = graph.CreatePreparedPayload();
         using var sampler = new DispatchSampler();
         graph.AddPass("operation", _ => { }).KeepAlive().AttachPreparedPayload(resources);
-        using CompiledRenderGraph compiled = graph.Compile();
+        using CompiledGraphicsPipeline compiled = graph.Compile();
         Assert.Throws<InvalidOperationException>(() => resources.RegisterSampler(sampler, _ => { }));
         Assert.Throws<InvalidOperationException>(() => resources.CreateSibling());
         Assert.Throws<InvalidOperationException>(() => resources.Cancel());

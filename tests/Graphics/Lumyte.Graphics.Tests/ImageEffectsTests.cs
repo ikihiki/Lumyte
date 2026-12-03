@@ -2,11 +2,11 @@ using System.Buffers.Binary;
 using System.Numerics;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.ImageEffects;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Graphics.Vulkan;
 using Lumyte.Graphics.Wgpu;
 using Xunit;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.Tests;
 
@@ -63,10 +63,10 @@ public sealed class ImageEffectsTests
         await CheckPipelineReuseAsync(device);
     }
 
-    internal static async Task<(EffectPixelRect Bounds, Vector4[] Pixels)> RenderAsync(IGraphicDevice device, ImageEffectGraph effect, EffectPixelRect sourceBounds, Vector4 sourceColor, RenderGraphExtensions? extensions = null, ImageEffectPipeline? pipeline = null)
+    internal static async Task<(EffectPixelRect Bounds, Vector4[] Pixels)> RenderAsync(IGraphicDevice device, ImageEffectGraph effect, EffectPixelRect sourceBounds, Vector4 sourceColor, GraphicsPipelineExtensions? extensions = null, ImageEffectPipeline? pipeline = null)
     {
         using var graph = new Graph(device, "standalone-image-effect-readback", extensions: extensions);
-        RenderGraphTexture source = graph.CreateTexture(
+        GraphicsPipelineTexture source = graph.CreateTexture(
             new()
             {
                 Width = checked((uint)sourceBounds.Width),
@@ -102,14 +102,14 @@ public sealed class ImageEffectsTests
         uint rowBytes = checked(width * layout.BytesPerTexel);
         uint pitch = checked(((rowBytes + layout.BytesPerRowAlignment - 1) / layout.BytesPerRowAlignment) * layout.BytesPerRowAlignment);
         uint byteCount = checked(pitch * height);
-        RenderGraphBuffer<byte> readback = graph.CreateBuffer<byte>(new() { Count = byteCount, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback }, "readback");
+        GraphicsPipelineBuffer<byte> readback = graph.CreateBuffer<byte>(new() { Count = byteCount, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback }, "readback");
         graph.AddPass("readback", context => context.Commands.CopyTextureToBuffer(
             new() { Texture = context.GetTexture(output.Texture), Width = width, Height = height },
             new() { Buffer = context.GetBuffer(readback).SliceElements(0, byteCount), BytesPerRow = pitch, RowsPerImage = height }))
             .UseTexture(output.Texture, TextureState.CopySource, new(PipelineStage.Copy, ResourceAccess.CopyRead))
             .UseBuffer(readback, new(PipelineStage.Copy, ResourceAccess.CopyWrite));
         graph.ExportBuffer(readback, new(PipelineStage.Host, ResourceAccess.HostRead));
-        CompiledRenderGraph? plan = null;
+        CompiledGraphicsPipeline? plan = null;
         IGraphicsCommandBuffer? commands = null;
         IGraphicsSubmission? submission = null;
         try
@@ -307,7 +307,7 @@ public sealed class ImageEffectsTests
         /// <inheritdoc/>
         public override EffectImage AppendPasses(EffectPreparationContext context, Graph plan, ReadOnlySpan<EffectImage> inputs)
         {
-            RenderGraphTexture texture = plan.CreateTexture(new() { Width = checked((uint)Bounds.Width), Height = checked((uint)Bounds.Height), Format = TextureFormat.Rgba16Float, Usage = TextureUsage.Sampled | TextureUsage.RenderAttachment });
+            GraphicsPipelineTexture texture = plan.CreateTexture(new() { Width = checked((uint)Bounds.Width), Height = checked((uint)Bounds.Height), Format = TextureFormat.Rgba16Float, Usage = TextureUsage.Sampled | TextureUsage.RenderAttachment });
             plan.AddPass("custom-solid-image", pass =>
             {
                 IRenderEncoder encoder = pass.Commands.BeginRenderPass(new()

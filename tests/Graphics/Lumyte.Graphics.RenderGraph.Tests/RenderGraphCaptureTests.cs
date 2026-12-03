@@ -1,4 +1,5 @@
 using Lumyte.Graphics.Abstractions;
+using Lumyte.Graphics.Pipelines;
 using Xunit;
 
 namespace Lumyte.Graphics.RenderGraph.Tests;
@@ -12,7 +13,7 @@ public sealed class RenderGraphCaptureTests
     {
         var graph = new RenderGraph(observer: new DisabledObserver());
         graph.AddPass("work", _ => { }).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         Assert.Null(plan.Snapshot);
         using var commands = new RecordingCommands();
         plan.Record(commands);
@@ -24,18 +25,18 @@ public sealed class RenderGraphCaptureTests
     public void ExplicitCaptureFreezesOneCompilation()
     {
         var graph = new RenderGraph(new TestDevice(), "capture");
-        RenderGraphBuffer<uint> buffer = graph.CreateBuffer<uint>(new() { Count = 4, Usage = BufferUsage.CopyDestination | BufferUsage.CopySource }, "data");
+        GraphicsPipelineBuffer<uint> buffer = graph.CreateBuffer<uint>(new() { Count = 4, Usage = BufferUsage.CopyDestination | BufferUsage.CopySource }, "data");
         graph.AddPass("produce", _ => { }).UseBuffer(buffer, new(PipelineStage.Copy, ResourceAccess.CopyWrite));
         graph.AddPass("read", _ => { }).UseBuffer(buffer, new(PipelineStage.Copy, ResourceAccess.CopyRead)).KeepAlive();
         graph.AddPass("dead", _ => { });
-        using CompiledRenderGraph ordinary = graph.Compile(100);
-        using CompiledRenderGraph captured = graph.Compile(101, new());
+        using CompiledGraphicsPipeline ordinary = graph.Compile(100);
+        using CompiledGraphicsPipeline captured = graph.Compile(101, new());
         Assert.Null(ordinary.Snapshot);
-        RenderGraphSnapshot snapshot = Assert.IsType<RenderGraphSnapshot>(captured.Snapshot);
+        GraphicsPipelineSnapshot snapshot = Assert.IsType<GraphicsPipelineSnapshot>(captured.Snapshot);
         Assert.Equal(ordinary.Statistics, captured.Statistics);
         Assert.Equal(2, snapshot.Passes.Count(pass => pass.ExecutionIndex >= 0));
         Assert.Equal(-1, snapshot.Passes[2].ExecutionIndex);
-        RenderGraphResourceInfo resource = Assert.Single(snapshot.Resources);
+        GraphicsPipelineResourceInfo resource = Assert.Single(snapshot.Resources);
         Assert.Equal(0, resource.FirstPass);
         Assert.Equal(1, resource.LastPass);
         Assert.Single(snapshot.Dependencies);
@@ -45,7 +46,7 @@ public sealed class RenderGraphCaptureTests
         Assert.NotEqual(ordinary.Run.RunId, captured.Run.RunId);
         Assert.Equal(101, captured.Run.FrameId);
         graph.AddPass("later", _ => { }).KeepAlive();
-        using CompiledRenderGraph next = graph.Compile(102);
+        using CompiledGraphicsPipeline next = graph.Compile(102);
         Assert.Equal(3, next.Statistics.LivePasses);
         Assert.Equal(3, snapshot.Passes.Count);
         Assert.Equal(2, captured.Statistics.LivePasses);
@@ -57,10 +58,10 @@ public sealed class RenderGraphCaptureTests
     {
         var graph = new RenderGraph();
         graph.AddPass("work", _ => { }).KeepAlive();
-        using CompiledRenderGraph reference = graph.Compile(capture: new());
-        long bytes = Assert.IsType<RenderGraphSnapshot>(reference.Snapshot).EstimatedBytes;
-        using CompiledRenderGraph rejected = graph.Compile(capture: new() { MaxBytes = bytes - 1 });
-        using CompiledRenderGraph accepted = graph.Compile(capture: new() { MaxBytes = bytes });
+        using CompiledGraphicsPipeline reference = graph.Compile(capture: new());
+        long bytes = Assert.IsType<GraphicsPipelineSnapshot>(reference.Snapshot).EstimatedBytes;
+        using CompiledGraphicsPipeline rejected = graph.Compile(capture: new() { MaxBytes = bytes - 1 });
+        using CompiledGraphicsPipeline accepted = graph.Compile(capture: new() { MaxBytes = bytes });
         Assert.Null(rejected.Snapshot);
         Assert.NotNull(accepted.Snapshot);
         Assert.Equal(reference.PassNames, rejected.PassNames);
@@ -71,18 +72,18 @@ public sealed class RenderGraphCaptureTests
         Assert.Throws<ArgumentOutOfRangeException>(() => graph.Compile(-1));
     }
 
-    private sealed class DisabledObserver : IRenderGraphObserver
+    private sealed class DisabledObserver : IGraphicsPipelineObserver
     {
         public bool IsEnabled => false;
 
-        public RenderGraphCaptureOptions? RequestCapture(RenderGraphRun run) => throw new InvalidOperationException();
+        public GraphicsPipelineCaptureOptions? RequestCapture(GraphicsPipelineRun run) => throw new InvalidOperationException();
 
-        public IDisposable? Begin(RenderGraphRun run, string operation) => throw new InvalidOperationException();
+        public IDisposable? Begin(GraphicsPipelineRun run, string operation) => throw new InvalidOperationException();
 
-        public void Compiled(RenderGraphRun run, RenderGraphStatistics statistics, RenderGraphSnapshot? snapshot, double durationMilliseconds) => throw new InvalidOperationException();
+        public void Compiled(GraphicsPipelineRun run, GraphicsPipelineStatistics statistics, GraphicsPipelineSnapshot? snapshot, double durationMilliseconds) => throw new InvalidOperationException();
 
-        public void Recorded(RenderGraphRun run, double durationMilliseconds) => throw new InvalidOperationException();
+        public void Recorded(GraphicsPipelineRun run, double durationMilliseconds) => throw new InvalidOperationException();
 
-        public void Failed(RenderGraphRun run, string operation, Exception exception) => throw new InvalidOperationException();
+        public void Failed(GraphicsPipelineRun run, string operation, Exception exception) => throw new InvalidOperationException();
     }
 }

@@ -1,4 +1,4 @@
-using RenderGraphBuilder = Lumyte.Graphics.RenderGraph.RenderGraph;
+using PipelineBuilder = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.ImageEffects;
 
@@ -32,7 +32,7 @@ public sealed record GaussianBlurEffect : ImageEffectDefinition
     public override EffectPixelRect GetRequiredInputBounds(int inputIndex, EffectPixelRect output) => output.Outset(ImageEffectGraph.Radius(SigmaX), ImageEffectGraph.Radius(SigmaY));
 
     /// <inheritdoc/>
-    public override EffectImage AppendPasses(EffectPreparationContext context, RenderGraphBuilder plan, ReadOnlySpan<EffectImage> inputs)
+    public override EffectImage AppendPasses(EffectPreparationContext context, PipelineBuilder plan, ReadOnlySpan<EffectImage> inputs)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(plan);
@@ -44,7 +44,7 @@ public sealed record GaussianBlurEffect : ImageEffectDefinition
         EffectImage input = inputs[0];
 
         context.EnsureAlive();
-        ImageEffectRenderGraphExtensions.ValidateImage(input);
+        ImageEffectPipelineExtensions.ValidateImage(input);
         EffectImage output = input;
         int radiusX = ImageEffectGraph.Radius(SigmaX);
         int radiusY = ImageEffectGraph.Radius(SigmaY);

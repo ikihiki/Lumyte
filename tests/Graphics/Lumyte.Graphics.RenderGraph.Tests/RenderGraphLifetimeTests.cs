@@ -1,3 +1,4 @@
+using Lumyte.Graphics.Pipelines;
 using Xunit;
 
 namespace Lumyte.Graphics.RenderGraph.Tests;
@@ -10,7 +11,7 @@ public sealed class RenderGraphLifetimeTests
     public void RetainedOwnershipWaitsForGpuCompletion()
     {
         var lifetime = new Lifetime();
-        using CompiledRenderGraph plan = new RenderGraph().Compile();
+        using CompiledGraphicsPipeline plan = new RenderGraph().Compile();
         plan.Retain(lifetime);
         using var commands = new RecordingCommands();
         plan.Record(commands);
@@ -28,7 +29,7 @@ public sealed class RenderGraphLifetimeTests
     public void ExpiredOwnershipRejectsRecordingButCanBeReleased()
     {
         var lifetime = new Lifetime();
-        using CompiledRenderGraph plan = new RenderGraph().Compile();
+        using CompiledGraphicsPipeline plan = new RenderGraph().Compile();
         plan.Retain(lifetime);
         lifetime.Valid = false;
         using var commands = new RecordingCommands();
@@ -38,7 +39,7 @@ public sealed class RenderGraphLifetimeTests
         Assert.True(lifetime.Disposed);
     }
 
-    private sealed class Lifetime : IRenderGraphLifetime
+    private sealed class Lifetime : IGraphicsPipelineLifetime
     {
         internal bool Valid { get; set; } = true;
 

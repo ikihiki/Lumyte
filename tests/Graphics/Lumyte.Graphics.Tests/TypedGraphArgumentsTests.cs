@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 using Lumyte.Graphics.Abstractions;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Graphics.Shaders;
 using Lumyte.Graphics.Validation;
 using Lumyte.Graphics.Vulkan;
@@ -63,13 +63,13 @@ public sealed class TypedGraphArgumentsTests
         using IGraphicsBuffer<uint> output = device.CreateBuffer<uint>(new() { Count = 2, Usage = BufferUsage.ShaderRead | BufferUsage.ShaderWrite | BufferUsage.CopySource });
         using IGraphicsBuffer<uint> readback = device.CreateBuffer<uint>(new() { Count = 2, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback });
         using var graph = new Graph(device);
-        RenderGraphBuffer<uint> destination = graph.ImportBuffer(output, default);
-        RenderGraphBuffer<uint> result = graph.ImportBuffer(readback, default);
+        GraphicsPipelineBuffer<uint> destination = graph.ImportBuffer(output, default);
+        GraphicsPipelineBuffer<uint> result = graph.ImportBuffer(readback, default);
         graph.AddPass("typed compute", context =>
         {
             var arguments = new NativeGraphArguments(context.GetGpuRef(destination, 0, 2), 0, 7);
             BarrierScope shaderAccess = new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead | ResourceAccess.ShaderWrite);
-            using (RenderGraphComputeEncoder compute = context.BeginComputePass())
+            using (GraphicsPipelineComputeEncoder compute = context.BeginComputePass())
             {
                 compute.SetPipeline(pipeline);
                 compute.SetArguments(in arguments);
@@ -81,7 +81,7 @@ public sealed class TypedGraphArgumentsTests
             // shader stores only one element. Synchronize that conservative range.
             context.Commands.Barrier(new MemoryBarrierDesc { Before = shaderAccess, After = shaderAccess });
             arguments = arguments with { Index = 1, Value = 11 };
-            using (RenderGraphComputeEncoder compute = context.BeginComputePass())
+            using (GraphicsPipelineComputeEncoder compute = context.BeginComputePass())
             {
                 compute.SetPipeline(pipeline);
                 compute.SetArguments(in arguments);
@@ -92,7 +92,7 @@ public sealed class TypedGraphArgumentsTests
         graph.AddPass("read typed values", context => context.Commands.CopyBuffer(context.GetBuffer(destination).SliceElements(0, 2), context.GetBuffer(result).SliceElements(0, 2)))
             .UseBuffer(destination, new(PipelineStage.Copy, ResourceAccess.CopyRead))
             .UseBuffer(result, new(PipelineStage.Copy, ResourceAccess.CopyWrite));
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
         plan.Record(commands);
         commands.Barrier(new BufferBarrierDesc<uint> { Buffer = readback.SliceElements(0, 2), Before = new(PipelineStage.Copy, ResourceAccess.CopyWrite), After = new(PipelineStage.Host, ResourceAccess.HostRead) });
@@ -111,11 +111,11 @@ public sealed class TypedGraphArgumentsTests
     {
         using IGraphicsComputePipeline pipeline = device.CreateComputePipeline(new() { ComputeShader = shader });
         using var graph = new Graph(device);
-        RenderGraphBuffer<uint> destination = graph.ImportBuffer(output, default);
+        GraphicsPipelineBuffer<uint> destination = graph.ImportBuffer(output, default);
         graph.AddPass("disposed program", context =>
         {
             var arguments = new NativeGraphArguments(context.GetGpuRef(destination, 0, 2), 0, 1);
-            using RenderGraphComputeEncoder compute = context.BeginComputePass();
+            using GraphicsPipelineComputeEncoder compute = context.BeginComputePass();
             compute.SetPipeline(pipeline);
             compute.SetArguments(in arguments);
             if (device is ValidationDevice)
@@ -130,7 +130,7 @@ public sealed class TypedGraphArgumentsTests
                 Assert.Throws<ObjectDisposedException>(() => compute.Dispatch(1));
             }
         }).UseBuffer(destination, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead | ResourceAccess.ShaderWrite)).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
         plan.Record(commands);
 

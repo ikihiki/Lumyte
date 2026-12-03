@@ -2,7 +2,7 @@ using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Benchmarks.Testing;
 using Lumyte.Graphics.ImageEffects;
 using Lumyte.Graphics.ImageEffects.Benchmark.Preparation;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Graphics.RenderGraph.Benchmark.Compilation;
 using Lumyte.Graphics.RenderGraph.Benchmark.DrawingBridge;
 using Xunit;
@@ -31,7 +31,7 @@ public sealed class GraphCpuTests
         var order = new List<int>();
         device.ResetCounters();
         using (Graph graph = GraphWorkloads.Build(device, source, passCount, shape, order))
-        using (CompiledRenderGraph plan = graph.Compile())
+        using (CompiledGraphicsPipeline plan = graph.Compile())
         {
             Assert.Equal(shape == GraphShape.FanOutJoin ? passCount + 1 : passCount, plan.Statistics.LivePasses);
             Assert.Equal(new[] { "dead" }, plan.CulledPassNames);
@@ -70,7 +70,7 @@ public sealed class GraphCpuTests
         {
             device.ResetCounters();
             using (Graph graph = EffectWorkloads.Build(device, source, definition))
-            using (CompiledRenderGraph plan = graph.Compile())
+            using (CompiledGraphicsPipeline plan = graph.Compile())
             {
                 Assert.Equal(passes, plan.Statistics.LivePasses);
                 Assert.Empty(plan.CulledPassNames);
@@ -98,7 +98,7 @@ public sealed class GraphCpuTests
     {
         using var device = new CpuGraphicsDevice();
         using var graph = new Graph(device);
-        RenderGraphTexture output = graph.CreateTexture(new() { Width = 8, Height = 8, Format = TextureFormat.Rgba16Float, Usage = TextureUsage.RenderAttachment });
+        GraphicsPipelineTexture output = graph.CreateTexture(new() { Width = 8, Height = 8, Format = TextureFormat.Rgba16Float, Usage = TextureUsage.RenderAttachment });
         var views = new List<IGraphicsTextureView>();
         graph.AddPass("clear", context =>
         {
@@ -110,7 +110,7 @@ public sealed class GraphCpuTests
         graph.MarkOutput(output);
         for (int i = 0; i < 2; i++)
         {
-            using (CompiledRenderGraph plan = graph.Compile())
+            using (CompiledGraphicsPipeline plan = graph.Compile())
             {
                 using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
                 plan.Record(commands);

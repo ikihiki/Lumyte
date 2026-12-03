@@ -1,4 +1,4 @@
-using RenderGraphBuilder = Lumyte.Graphics.RenderGraph.RenderGraph;
+using PipelineBuilder = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.ImageEffects;
 
@@ -26,7 +26,7 @@ public sealed record ColorMatrixEffect : ImageEffectDefinition
     public override EffectPixelRect GetRequiredInputBounds(int inputIndex, EffectPixelRect output) => output;
 
     /// <inheritdoc/>
-    public override EffectImage AppendPasses(EffectPreparationContext context, RenderGraphBuilder plan, ReadOnlySpan<EffectImage> inputs)
+    public override EffectImage AppendPasses(EffectPreparationContext context, PipelineBuilder plan, ReadOnlySpan<EffectImage> inputs)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(plan);

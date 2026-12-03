@@ -1,9 +1,9 @@
 using Lumyte.Pipelines;
-using RenderGraphBuilder = Lumyte.Graphics.RenderGraph.RenderGraph;
+using PipelineBuilder = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.ImageEffects;
 
-/// <summary>Reusable analyzed CPU effect topology, lowered through the common pipeline into a caller-owned RenderGraph.</summary>
+/// <summary>Reusable analyzed CPU effect topology, lowered through the common pipeline into a caller-owned graphics pipeline.</summary>
 /// <remarks>Contains no graph-local images, prepared resources or execution state. Effect definitions remain borrowed immutable author data.</remarks>
 public sealed class ImageEffectPipeline
 {
@@ -112,14 +112,14 @@ public sealed class ImageEffectPipeline
         }
     }
 
-    internal EffectImage Append(RenderGraphBuilder graph, EffectPreparationContext context, ReadOnlySpan<EffectImage> inputs)
+    internal EffectImage Append(PipelineBuilder graph, EffectPreparationContext context, ReadOnlySpan<EffectImage> inputs)
     {
         if (inputs.Length != InputCount)
         {
             throw new ArgumentException("The image count must match the pipeline input count.", nameof(inputs));
         }
 
-        ImageEffectRenderGraphExtensions.ValidateContext(graph, context, inputs.IsEmpty ? context.ColorSemantic : inputs[0].ColorSemantic);
+        ImageEffectPipelineExtensions.ValidateContext(graph, context, inputs.IsEmpty ? context.ColorSemantic : inputs[0].ColorSemantic);
         foreach (EffectImage input in inputs)
         {
             ValidateImage(graph, input);
@@ -149,9 +149,9 @@ public sealed class ImageEffectPipeline
         }
     }
 
-    private static void ValidateImage(RenderGraphBuilder graph, EffectImage image)
+    private static void ValidateImage(PipelineBuilder graph, EffectImage image)
     {
-        ImageEffectRenderGraphExtensions.ValidateImage(image);
+        ImageEffectPipelineExtensions.ValidateImage(image);
         if (!ReferenceEquals(image.Texture.Owner, graph))
         {
             throw new ArgumentException("Effect images must belong to the destination graph.", nameof(image));
@@ -160,7 +160,7 @@ public sealed class ImageEffectPipeline
 
     private sealed record Operation(ImageEffectDefinition? Definition, int[] Inputs, int Source);
 
-    private sealed record Environment(RenderGraphBuilder Graph, EffectPreparationContext Context, EffectImage[] Inputs, EffectImage[] Results);
+    private sealed record Environment(PipelineBuilder Graph, EffectPreparationContext Context, EffectImage[] Inputs, EffectImage[] Results);
 
     private sealed class Executor(Operation[] operations) : IPipelineEnvironmentExecutor<Environment>
     {

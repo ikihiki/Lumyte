@@ -1,7 +1,7 @@
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Resources;
 using Lumyte.Resources.Graphics.Drawing2D;
 using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
@@ -74,11 +74,11 @@ internal sealed class UiHostPresenter : IDisposable
             using IGraphicsTexture target = _device.CreateTexture(description);
             using IGraphicsTextureView targetView = target.CreateView();
             using var graph = new Graph(_device, "UI host parent graph");
-            RenderGraphTexture imported = graph.ImportTexture(target, TextureState.Undefined, default);
+            GraphicsPipelineTexture imported = graph.ImportTexture(target, TextureState.Undefined, default);
             using UiGraphFrame? ui = layered is null ? null : await UiGraphFrame.AppendAsync(graph, layered, new() { Texture = imported, Description = description, PixelScale = 1, LoadOp = AttachmentLoadOp.Clear, ClearColor = new(0.04f, 0.04f, 0.06f, 1) }, new(graph), DrawingCommandRenderers2D.CreateDefault(), reference);
             graph.ExportTexture(imported, TextureState.Sampled, new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead));
             using PreparedDraw2D? prepared = list is null ? null : await _renderer.PrepareAsync(list, new() { View = targetView, PixelScale = 1, LoadOp = AttachmentLoadOp.Clear, ClearColor = new(0.04f, 0.04f, 0.06f, 1) });
-            using CompiledRenderGraph? plan = layered is null ? null : graph.Compile();
+            using CompiledGraphicsPipeline? plan = layered is null ? null : graph.Compile();
             using IArgumentTable table = _device.CreateArgumentTable(new() { TextureCapacity = 1, SamplerCapacity = 1 });
             var arguments = new UiPresentArguments(table.WriteTexture(0, targetView), table.WriteSampler(0, _sampler), new(target.Width, target.Height));
             using IGraphicsTextureView display = frame.Texture.CreateView();

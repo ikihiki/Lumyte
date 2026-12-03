@@ -1,4 +1,4 @@
-using RenderGraphBuilder = Lumyte.Graphics.RenderGraph.RenderGraph;
+using PipelineBuilder = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.ImageEffects;
 
@@ -40,7 +40,7 @@ public sealed record CompositeEffect : ImageEffectDefinition
     public override EffectPixelRect GetRequiredInputBounds(int inputIndex, EffectPixelRect output) => inputIndex switch { 0 => output.OffsetInverse(SourceOffsetX, SourceOffsetY), 1 => output, _ => throw new ArgumentOutOfRangeException(nameof(inputIndex)) };
 
     /// <inheritdoc/>
-    public override EffectImage AppendPasses(EffectPreparationContext context, RenderGraphBuilder plan, ReadOnlySpan<EffectImage> inputs)
+    public override EffectImage AppendPasses(EffectPreparationContext context, PipelineBuilder plan, ReadOnlySpan<EffectImage> inputs)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(plan);

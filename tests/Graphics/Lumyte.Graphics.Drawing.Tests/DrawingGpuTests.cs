@@ -2,10 +2,10 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.ImageEffects;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Graphics.Vulkan;
 using Xunit;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.Drawing.Tests;
 
@@ -243,12 +243,12 @@ public sealed class DrawingGpuTests
             graph,
             new(PipelineStage.VertexShader, ResourceAccess.ShaderRead),
             new(PipelineStage.IndexInput, ResourceAccess.IndexRead));
-        RenderGraphShaderDataBuffer<ModelDrawArguments> drawHandle = graph.ImportShaderDataBuffer(drawData, copyWrite);
-        RenderGraphTexture sceneHandle = graph.ImportTexture(scene, TextureState.Undefined, default);
-        RenderGraphTexture depthHandle = graph.ImportTexture(depth, TextureState.Undefined, default);
-        RenderGraphTexture whiteHandle = graph.ImportTexture(white, TextureState.Sampled, sampleRead);
-        RenderGraphTexture normalHandle = graph.ImportTexture(normal, TextureState.Sampled, sampleRead);
-        RenderGraphPass modelPass = graph.AddPass("model", context =>
+        GraphicsPipelineShaderDataBuffer<ModelDrawArguments> drawHandle = graph.ImportShaderDataBuffer(drawData, copyWrite);
+        GraphicsPipelineTexture sceneHandle = graph.ImportTexture(scene, TextureState.Undefined, default);
+        GraphicsPipelineTexture depthHandle = graph.ImportTexture(depth, TextureState.Undefined, default);
+        GraphicsPipelineTexture whiteHandle = graph.ImportTexture(white, TextureState.Sampled, sampleRead);
+        GraphicsPipelineTexture normalHandle = graph.ImportTexture(normal, TextureState.Sampled, sampleRead);
+        GraphicsPipelinePass modelPass = graph.AddPass("model", context =>
         {
             IRenderEncoder render = context.Commands.BeginRenderPass(new()
             {
@@ -271,14 +271,14 @@ public sealed class DrawingGpuTests
             ? graph.AppendEffects(ImageEffectGraph.Create(new DelegatingOpacity(), ImageEffectGraph.Create(new PostProcessEffect(1, 0, vignette, toneMap: true), ImageEffectGraph.Source())), source)
             : graph.AppendPostProcess(source, exposure: 1, saturation: 0, vignette: vignette);
         Assert.Equal(toneMap ? EffectColorSemantic.DisplayLinear : EffectColorSemantic.SceneLinear, graded.ColorSemantic);
-        RenderGraphBuffer<byte> readbackHandle = graph.ImportBuffer(readback, default);
+        GraphicsPipelineBuffer<byte> readbackHandle = graph.ImportBuffer(readback, default);
         graph.AddPass("readback", context => context.Commands.CopyTextureToBuffer(
             new() { Texture = context.GetTexture(graded.Texture), Width = 8, Height = 8 },
             new() { Buffer = context.GetBuffer(readbackHandle).SliceElements(0, readback.Count), BytesPerRow = pitch, RowsPerImage = 8 }))
             .UseTexture(graded.Texture, TextureState.CopySource, copyRead)
             .UseBuffer(readbackHandle, copyWrite);
         graph.ExportBuffer(readbackHandle, new(PipelineStage.Host, ResourceAccess.HostRead));
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         Assert.Equal(toneMap ? new[] { "model", "image-effect", "image-effect", "readback" } : new[] { "model", "image-effect", "readback" }, plan.PassNames);
         plan.Record(commands);
         commands.Finish();

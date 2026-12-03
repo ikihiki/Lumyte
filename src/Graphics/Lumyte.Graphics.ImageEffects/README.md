@@ -1,6 +1,6 @@
 # Lumyte.Graphics.ImageEffects
 
-2Dと3Dで共有するlinear premultiplied RGBA画像処理を、共通パイプラインで解析・配送してRenderGraphへ宣言します。
+2Dと3Dで共有するlinear premultiplied RGBA画像処理を、共通パイプラインで解析・配送してGraphics共通基盤へ宣言します。
 すべての効果はImageEffectDefinitionを継承し、パラメーター・領域計算・固定のAppendPassesを持ちます。
 提供するColorMatrix・GaussianBlur・Opacity・Composite・PostProcessも同じ契約を使います。
 
@@ -9,7 +9,7 @@ EffectImage blurred = graph.AppendGaussianBlur(source, 3, 3);
 EffectImage faded = graph.AppendOpacity(blurred, 0.5f);
 ```
 
-RenderGraphのAppend拡張メソッドは入力画像と数値・行列などのパラメーターを受け取り、パスだけを追加します。
+共通builderのAppend拡張メソッドは入力画像と数値・行列などのパラメーターを受け取り、パスだけを追加します。
 効果やDAGを返しません。利用者が効果をnewする必要はありません。レンダラーの差し替え・DI登録はなく、処理方式を変えるときは新しい効果型を追加します。
 利用者はImageEffectDefinitionの領域計算とAppendPassesを実装し、独自のAppend拡張メソッドから
 graph.AppendEffect(effect, inputs)を呼べます。
@@ -29,15 +29,15 @@ DAG経路ではSourceのsemanticを、直接AppendEffectの0入力生成ではDi
 
 効果は複数のrender／compute／copy passを追加できます。spanをcallbackに保存せず、
 必要な値をコピーし、固定GPU資源はcontext.Ownへ移してください。
-標準のAppendは画像だけを返し、準備開始前からRenderGraphが固定資源を所有します。
+標準のAppendは画像だけを返し、準備開始前から共通builderが固定資源を所有します。
 呼び出し側はgraph.Compile・Record・Submitと完了待機を行い、GPU完了後にcompiled planを解放します。
 Compile前の放棄やAppend失敗ではgraphをDisposeし、解放に失敗した場合は同じ所有者から再試行します。
 成功したCompileでgraphの構築は閉じるため、次のフレームは新しいgraphへ追加します。
 
 設計と公開APIは [GRAPHICS-0072](../../../docs/adr/graphics/GRAPHICS-0072-image-effect-pipelines.md) を参照してください。
 
-画像処理はRenderGraph.Deviceの借用deviceを使い、CreateTexture・AddPass・UseTextureで宣言します。
-画像資源・GPU依存順・barrier・一時allocationはRenderGraphが管理します。画像演算の依存は共通PipelineTemplateに解析し、Appendごとに新しいCompiledPipelinePlanと型付きEnvironmentで配送します。別のGPU schedulerは作りません。
+画像処理はGraphicsPipelineBuilder.Deviceの借用deviceを使い、CreateTexture・AddPass・UseTextureで宣言します。
+画像資源・GPU依存順・barrier・一時allocationはGraphics共通基盤が管理します。画像演算の依存は共通PipelineTemplateに解析し、Appendごとに新しいCompiledPipelinePlanと型付きEnvironmentで配送します。別のGPU schedulerは作りません。
 ImageEffectGraph.GetRequiredSourceBounds(output)は遅延設定のCPU上の領域照会として使えます。
 
 ImageEffectSubgraphは親graphとSource画像を持つ部分ビューです。レイヤー等のコールバックで
@@ -46,17 +46,17 @@ scope.AppendGaussianBlur(scope.Source, 3, 3)を呼ぶとEffectImageを返し、�
 
 ## Graphの拡張としての利用
 
-`graph.AppendEffects(effectGraph, source)`はgraph内で一つの`ImageEffectsGraphContext`を取得してパスを追加します。
+`graph.AppendEffects(effectGraph, source)`はgraph内で一つの`ImageEffectsPipelineContext`を取得してパスを追加します。
 2Dのコールバックや他の拡張からも同じメソッドを呼べます。拡張未登録でも既定の埋め込みシェーダで動き、
 ResourceManagerは不要です。複数拡張を明示的に構成するときは、初期化時に次のように登録できます。
 
 ```csharp
-using var extensions = await new RenderGraphExtensionsBuilder()
+using var extensions = await new GraphicsPipelineExtensionsBuilder()
     .AddImageEffects()
     .Add(static graph => new AppLayerImports(graph))
     .BuildAsync();
 
-using var graph = new RenderGraph(device, extensions: extensions);
+using var graph = new GraphicsPipelineBuilder(device, extensions: extensions);
 EffectImage output = graph.AppendEffects(effectGraph, source);
 graph.MarkOutput(output.Texture);
 using var plan = graph.Compile();
@@ -73,7 +73,7 @@ BuildAsyncが返す構成は変更せずフレーム間で再利用し、factory
 
 直接ロードでもResourceManagerからの取得でも同じ型を使います。ResourceManagerとの接続には、任意の[Lumyte.Resources.Graphics.ImageEffects](../Lumyte.Resources.Graphics.ImageEffects/README.md)が既定シェーダの取得とEffectの所有をまとめます。本パッケージ単独の利用にResourcesは不要です。
 
-直接渡したシェーダは借用です。外部のLeaseやmodule所有者を固定GPU資源より長く保持してください。独自の連携factoryでは、Leaseの寿命を先にgraph.Retainへ登録してからImageEffectsGraphContextを返すと、逆順解放で固定GPU資源を先に返せます。ResourceManagerとの接続パッケージはこの順序を引き受けます。
+直接渡したシェーダは借用です。外部のLeaseやmodule所有者を固定GPU資源より長く保持してください。独自の連携factoryでは、Leaseの寿命を先にgraph.Retainへ登録してからImageEffectsPipelineContextを返すと、逆順解放で固定GPU資源を先に返せます。ResourceManagerとの接続パッケージはこの順序を引き受けます。
 
 低水準の`AppendEffectsWithContext`または`AppendEffectWithContext`を使う場合は、呼び出す前にEffectPreparationContextをgraph.Retainへ渡すか、明示的な所有者で保持します。構築途中で失敗してもcontextにcleanupが残るため、解放自体の失敗も再試行できます。失敗したcontextでの追加や記録は拒否します。
 
@@ -120,3 +120,10 @@ AppendはCPU上のpass宣言までで、CommandBufferの送信・GPU完了待機
 入力と出力は同じgraphに所属する正の領域の画像で、宣言したbounds/semanticに一致しなければ拒否します。
 失敗したgraphはdiscardし、graphまたは事前所有したcontextをDisposeしてください。
 資源解放が失敗した場合の同じownerからのretryは従来どおりです。
+
+## RenderGraph非依存
+
+ImageEffectsのproject/assembly参照と公開handle/context型はGraphics.Pipelines以下だけを使います。
+EffectImage.TextureはGraphicsPipelineTexture、独自effectのAppendPassesの受け口はGraphicsPipelineBuilderです。
+ImageEffectsPipelineContextとImageEffectPipelineExtensionsが上位RenderGraphなしで利用できます。
+RenderGraphから呼ぶ場合も同じ共通builder identityを使い、native画像の再importやopaqueな別graph記録を挟みません。

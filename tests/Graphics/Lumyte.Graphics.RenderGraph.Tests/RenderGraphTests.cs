@@ -1,4 +1,5 @@
 using Lumyte.Graphics.Abstractions;
+using Lumyte.Graphics.Pipelines;
 using Xunit;
 
 namespace Lumyte.Graphics.RenderGraph.Tests;
@@ -22,7 +23,7 @@ public sealed class RenderGraphTests
     {
         var graph = new RenderGraph();
         using var allocation = new TestTexture();
-        RenderGraphTexture texture = graph.ImportTexture(allocation, TextureState.Undefined, default);
+        GraphicsPipelineTexture texture = graph.ImportTexture(allocation, TextureState.Undefined, default);
         graph.AddPass("clear", context =>
         {
             Assert.Same(allocation, context.GetTexture(texture));
@@ -31,7 +32,7 @@ public sealed class RenderGraphTests
         graph.AddPass("sample", context => ((RecordingCommands)context.Commands).Events.Add("sample"))
             .UseTexture(texture, TextureState.Sampled, FragmentRead).KeepAlive();
         using var commands = new RecordingCommands();
-        CompiledRenderGraph plan = graph.Compile();
+        CompiledGraphicsPipeline plan = graph.Compile();
         Assert.Empty(commands.Events);
         plan.Record(commands);
         Assert.Collection(
@@ -63,7 +64,7 @@ public sealed class RenderGraphTests
     {
         var graph = new RenderGraph();
         using var allocation = new TestBuffer();
-        RenderGraphBuffer<uint> buffer = graph.ImportBuffer(allocation, default);
+        GraphicsPipelineBuffer<uint> buffer = graph.ImportBuffer(allocation, default);
         graph.AddPass("fragment", _ => { }).UseBuffer(buffer, FragmentRead).KeepAlive();
         graph.AddPass("compute", _ => { }).UseBuffer(buffer, ComputeRead).KeepAlive();
         graph.AddPass("overwrite", _ => { }).UseBuffer(buffer, CopyWrite);
@@ -83,7 +84,7 @@ public sealed class RenderGraphTests
     {
         var graph = new RenderGraph();
         using var allocation = new TestBuffer();
-        RenderGraphBuffer<uint> buffer = graph.ImportBuffer(allocation, CopyWrite);
+        GraphicsPipelineBuffer<uint> buffer = graph.ImportBuffer(allocation, CopyWrite);
         graph.AddPass("fragment", _ => { }).UseBuffer(buffer, FragmentRead).KeepAlive();
         graph.AddPass("unrelated", _ => { });
         graph.AddPass("compute", _ => { }).UseBuffer(buffer, ComputeRead).KeepAlive();
@@ -108,19 +109,19 @@ public sealed class RenderGraphTests
     {
         var graph = new RenderGraph();
         using var allocation = new TestTexture();
-        RenderGraphTexture texture = graph.ImportTexture(allocation, TextureState.ColorAttachment, ColorWrite);
+        GraphicsPipelineTexture texture = graph.ImportTexture(allocation, TextureState.ColorAttachment, ColorWrite);
         graph.AddPass("fragment", _ => { }).UseTexture(texture, TextureState.Sampled, FragmentRead).KeepAlive();
         graph.AddPass("compute", _ => { }).UseTexture(texture, TextureState.Sampled, ComputeRead).KeepAlive();
-        CompiledRenderGraph plan = graph.Compile();
+        CompiledGraphicsPipeline plan = graph.Compile();
         Assert.Equal(TextureState.Sampled, plan.GetFinalTextureState(texture));
         Assert.Equal(new BarrierScope(PipelineStage.FragmentShader | PipelineStage.ComputeShader, ResourceAccess.ShaderRead), plan.GetFinalScope(texture));
         using var otherAllocation = new TestTexture();
-        RenderGraphTexture foreign = new RenderGraph().ImportTexture(otherAllocation, TextureState.Undefined, default);
+        GraphicsPipelineTexture foreign = new RenderGraph().ImportTexture(otherAllocation, TextureState.Undefined, default);
         Assert.Throws<ArgumentException>(() => plan.GetFinalScope(foreign));
         Assert.Throws<ArgumentException>(() => plan.GetFinalTextureState(foreign));
         using var unusedAllocation = new TestTexture();
-        RenderGraphTexture unused = graph.ImportTexture(unusedAllocation, TextureState.CopySource, CopyRead);
-        CompiledRenderGraph empty = graph.Compile();
+        GraphicsPipelineTexture unused = graph.ImportTexture(unusedAllocation, TextureState.CopySource, CopyRead);
+        CompiledGraphicsPipeline empty = graph.Compile();
         Assert.Equal(CopyRead, empty.GetFinalScope(unused));
         Assert.Equal(TextureState.CopySource, empty.GetFinalTextureState(unused));
     }
@@ -131,7 +132,7 @@ public sealed class RenderGraphTests
     {
         var graph = new RenderGraph();
         using var allocation = new TestTexture();
-        RenderGraphTexture texture = graph.ImportTexture(allocation, TextureState.ColorAttachment, ColorWrite);
+        GraphicsPipelineTexture texture = graph.ImportTexture(allocation, TextureState.ColorAttachment, ColorWrite);
         graph.AddPass("write", _ => { }).UseTexture(texture, TextureState.ColorAttachment, ColorWrite);
         using var commands = new RecordingCommands();
         graph.Compile().Record(commands);
@@ -151,9 +152,9 @@ public sealed class RenderGraphTests
     {
         var graph = new RenderGraph();
         using var allocation = new TestBuffer();
-        RenderGraphBuffer<uint> buffer = graph.ImportBuffer(allocation, default);
-        RenderGraphPass first = graph.AddPass("first", _ => { }).UseBuffer(buffer, firstWrite ? CopyWrite : CopyRead);
-        RenderGraphPass second = graph.AddPass("second", _ => { }).UseBuffer(buffer, secondWrite ? CopyWrite : CopyRead);
+        GraphicsPipelineBuffer<uint> buffer = graph.ImportBuffer(allocation, default);
+        GraphicsPipelinePass first = graph.AddPass("first", _ => { }).UseBuffer(buffer, firstWrite ? CopyWrite : CopyRead);
+        GraphicsPipelinePass second = graph.AddPass("second", _ => { }).UseBuffer(buffer, secondWrite ? CopyWrite : CopyRead);
         first.DependsOn(second);
         Assert.Throws<InvalidOperationException>(() => graph.Compile());
     }
@@ -163,9 +164,9 @@ public sealed class RenderGraphTests
     public void IndependentPassesHaveAStableTopologicalOrder()
     {
         var graph = new RenderGraph();
-        RenderGraphPass first = graph.AddPass("first", _ => { }).KeepAlive();
+        GraphicsPipelinePass first = graph.AddPass("first", _ => { }).KeepAlive();
         graph.AddPass("independent", _ => { }).KeepAlive();
-        RenderGraphPass last = graph.AddPass("last", _ => { }).KeepAlive();
+        GraphicsPipelinePass last = graph.AddPass("last", _ => { }).KeepAlive();
         first.DependsOn(last);
         Assert.Equal(new[] { "independent", "last", "first" }, graph.Compile().PassNames);
     }
@@ -176,9 +177,9 @@ public sealed class RenderGraphTests
     {
         var graph = new RenderGraph();
         using var allocation = new TestTexture();
-        RenderGraphTexture texture = graph.ImportTexture(allocation, TextureState.Sampled, FragmentRead);
-        RenderGraphPass first = graph.AddPass("sample", _ => { }).UseTexture(texture, TextureState.Sampled, FragmentRead).KeepAlive();
-        RenderGraphPass second = graph.AddPass("copy", _ => { }).UseTexture(texture, TextureState.CopySource, CopyRead);
+        GraphicsPipelineTexture texture = graph.ImportTexture(allocation, TextureState.Sampled, FragmentRead);
+        GraphicsPipelinePass first = graph.AddPass("sample", _ => { }).UseTexture(texture, TextureState.Sampled, FragmentRead).KeepAlive();
+        GraphicsPipelinePass second = graph.AddPass("copy", _ => { }).UseTexture(texture, TextureState.CopySource, CopyRead);
         first.DependsOn(second);
         Assert.Throws<InvalidOperationException>(() => graph.Compile());
     }
@@ -189,7 +190,7 @@ public sealed class RenderGraphTests
     {
         var graph = new RenderGraph();
         using var allocation = new TestTexture();
-        RenderGraphTexture texture = graph.ImportTexture(allocation, TextureState.Undefined, default);
+        GraphicsPipelineTexture texture = graph.ImportTexture(allocation, TextureState.Undefined, default);
         graph.AddPass("read", _ => { }).UseTexture(texture, TextureState.Sampled, FragmentRead).KeepAlive();
         Assert.Throws<InvalidOperationException>(() => graph.Compile());
     }
@@ -200,9 +201,9 @@ public sealed class RenderGraphTests
     {
         var graph = new RenderGraph();
         using var allocation = new TestTexture();
-        RenderGraphTexture texture = graph.ImportTexture(allocation, TextureState.Undefined, default);
-        RenderGraphPass pass = graph.AddPass("original", _ => { }).KeepAlive();
-        CompiledRenderGraph plan = graph.Compile();
+        GraphicsPipelineTexture texture = graph.ImportTexture(allocation, TextureState.Undefined, default);
+        GraphicsPipelinePass pass = graph.AddPass("original", _ => { }).KeepAlive();
+        CompiledGraphicsPipeline plan = graph.Compile();
         pass.UseTexture(texture, TextureState.ColorAttachment, ColorWrite);
         graph.AddPass("added", _ => throw new InvalidOperationException());
         using var commands = new RecordingCommands();
@@ -216,13 +217,13 @@ public sealed class RenderGraphTests
     public void FailedRecordingCannotBeRetriedAndClosesItsContext()
     {
         var graph = new RenderGraph();
-        RenderGraphContext? captured = null;
+        GraphicsPipelineContext? captured = null;
         graph.AddPass("fail", context =>
         {
             captured = context;
             throw new InvalidOperationException("failure");
         }).KeepAlive();
-        CompiledRenderGraph plan = graph.Compile();
+        CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new RecordingCommands();
         Assert.Throws<InvalidOperationException>(() => plan.Record(commands));
         Assert.NotNull(captured);
@@ -236,7 +237,7 @@ public sealed class RenderGraphTests
     {
         var graph = new RenderGraph();
         using var allocation = new TestBuffer();
-        RenderGraphBuffer<uint> buffer = graph.ImportBuffer(allocation, default);
+        GraphicsPipelineBuffer<uint> buffer = graph.ImportBuffer(allocation, default);
         graph.AddPass("undeclared", context => context.GetBuffer(buffer)).KeepAlive();
         using var commands = new RecordingCommands();
         Assert.Throws<ArgumentException>(() => graph.Compile().Record(commands));
@@ -249,9 +250,9 @@ public sealed class RenderGraphTests
         var graph = new RenderGraph();
         var other = new RenderGraph();
         using var allocation = new TestTexture();
-        RenderGraphTexture texture = graph.ImportTexture(allocation, TextureState.Undefined, default);
+        GraphicsPipelineTexture texture = graph.ImportTexture(allocation, TextureState.Undefined, default);
         Assert.Throws<ArgumentException>(() => graph.ImportTexture(allocation, TextureState.Undefined, default));
-        RenderGraphPass pass = graph.AddPass("pass", _ => { });
+        GraphicsPipelinePass pass = graph.AddPass("pass", _ => { });
         Assert.Throws<ArgumentException>(() => other.AddPass("foreign", _ => { }).UseTexture(texture, TextureState.ColorAttachment, ColorWrite));
         Assert.Throws<ArgumentException>(() => pass.UseTexture(texture, TextureState.ColorAttachment, default));
         Assert.Throws<ArgumentException>(() => pass.UseTexture(texture, TextureState.Sampled, ColorWrite));
@@ -266,7 +267,7 @@ public sealed class RenderGraphTests
     [Fact]
     public void RecordingIsOneShotAndRequiresARecordingCommandBuffer()
     {
-        CompiledRenderGraph plan = new RenderGraph().Compile();
+        CompiledGraphicsPipeline plan = new RenderGraph().Compile();
         using var executable = new RecordingCommands();
         executable.Finish();
         Assert.Throws<InvalidOperationException>(() => plan.Record(executable));

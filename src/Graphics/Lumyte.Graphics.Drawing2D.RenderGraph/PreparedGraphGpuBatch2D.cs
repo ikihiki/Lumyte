@@ -1,7 +1,7 @@
 using System.Numerics;
 using Lumyte.Graphics.Abstractions;
-using Lumyte.Graphics.RenderGraph;
-using RenderGraphBuilder = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Lumyte.Graphics.Pipelines;
+using RenderGraphBuilder = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 
@@ -118,10 +118,10 @@ internal sealed class PreparedGraphGpuBatch2D : IPreparedGraphCommandBatch2D
 
     private void AppendCommand(RenderGraphBuilder graph, RenderTargetBinding2D target, PreparedCommand command)
     {
-        RenderGraphShaderDataBuffer<DrawingInstruction> instructions = graph.CreateShaderDataBuffer<DrawingInstruction>(_artifact, (ulong)command.Program.Instructions.Count, "drawing instructions");
-        RenderGraphShaderDataBuffer<DrawingInstruction> upload = graph.ImportShaderDataBuffer(command.Upload, new(PipelineStage.Host, ResourceAccess.HostWrite), "drawing instruction upload");
-        RenderGraphBuffer<Vector4> dataUpload = graph.ImportBuffer(command.Data, new(PipelineStage.Host, ResourceAccess.HostWrite), "drawing geometry upload");
-        RenderGraphBuffer<Vector4> data = graph.CreateBuffer<Vector4>(new() { Count = command.Data.Count, Usage = BufferUsage.CopyDestination | BufferUsage.ShaderRead }, "drawing geometry");
+        GraphicsPipelineShaderDataBuffer<DrawingInstruction> instructions = graph.CreateShaderDataBuffer<DrawingInstruction>(_artifact, (ulong)command.Program.Instructions.Count, "drawing instructions");
+        GraphicsPipelineShaderDataBuffer<DrawingInstruction> upload = graph.ImportShaderDataBuffer(command.Upload, new(PipelineStage.Host, ResourceAccess.HostWrite), "drawing instruction upload");
+        GraphicsPipelineBuffer<Vector4> dataUpload = graph.ImportBuffer(command.Data, new(PipelineStage.Host, ResourceAccess.HostWrite), "drawing geometry upload");
+        GraphicsPipelineBuffer<Vector4> data = graph.CreateBuffer<Vector4>(new() { Count = command.Data.Count, Usage = BufferUsage.CopyDestination | BufferUsage.ShaderRead }, "drawing geometry");
         graph.AddPass("Upload 2D command", context =>
         {
             context.Commands.CopyBuffer(command.Upload.SliceElements(0, command.Upload.Count), context.GetShaderDataBuffer(instructions).SliceElements(0, command.Upload.Count));
@@ -132,14 +132,14 @@ internal sealed class PreparedGraphGpuBatch2D : IPreparedGraphCommandBatch2D
         .UseBuffer(dataUpload, new(PipelineStage.Copy, ResourceAccess.CopyRead))
         .UseBuffer(data, new(PipelineStage.Copy, ResourceAccess.CopyWrite));
 
-        RenderGraphPass pass = graph.AddPass("Draw 2D command", context =>
+        GraphicsPipelinePass pass = graph.AddPass("Draw 2D command", context =>
         {
             if (command.Scissor.Width == 0 || command.Scissor.Height == 0)
             {
                 return;
             }
 
-            using RenderGraphRenderEncoder render = context.BeginRenderPass(new RenderGraphRenderPassDesc { ColorAttachments = [new() { Texture = target.Texture, LoadOp = AttachmentLoadOp.Load, StoreOp = AttachmentStoreOp.Store }] });
+            using GraphicsPipelineRenderEncoder render = context.BeginRenderPass(new GraphicsPipelineRenderPassDesc { ColorAttachments = [new() { Texture = target.Texture, LoadOp = AttachmentLoadOp.Load, StoreOp = AttachmentStoreOp.Store }] });
             render.SetPipeline(_pipeline);
             render.SetRenderState(new()
             {
@@ -170,13 +170,13 @@ internal sealed class PreparedGraphGpuBatch2D : IPreparedGraphCommandBatch2D
         .UseShaderDataBuffer(instructions, 0, command.Upload.Count, _fragmentRead)
         .UseBuffer(data, 0, command.Data.Count, _fragmentRead);
 
-        HashSet<RenderGraphTexture> sampled = [_shared.Fallback, command.Source.Texture];
+        HashSet<GraphicsPipelineTexture> sampled = [_shared.Fallback, command.Source.Texture];
         if (command.Original is not null)
         {
             sampled.Add(command.Original.Texture);
         }
 
-        foreach (RenderGraphTexture texture in sampled)
+        foreach (GraphicsPipelineTexture texture in sampled)
         {
             if (ReferenceEquals(texture, target.Texture))
             {
@@ -251,7 +251,7 @@ internal sealed class PreparedGraphGpuBatch2D : IPreparedGraphCommandBatch2D
 
         internal ScissorRect Scissor { get; } = scissor;
 
-        internal void RegisterReferences(RenderGraphBuilder graph, IGraphicsSampler sampler, RenderGraphTexture fallback)
+        internal void RegisterReferences(RenderGraphBuilder graph, IGraphicsSampler sampler, GraphicsPipelineTexture fallback)
         {
             Resources.RegisterSampler(sampler, value => _sampler = value);
             graph.ConnectPreparedTexture(Resources, fallback, value => _fallback = value);
@@ -270,7 +270,7 @@ internal sealed class PreparedGraphGpuBatch2D : IPreparedGraphCommandBatch2D
         }
     }
 
-    private sealed class ResourceValidation(DrawingResourceState2D resources) : IRenderGraphLifetime
+    private sealed class ResourceValidation(DrawingResourceState2D resources) : IGraphicsPipelineLifetime
     {
         public void Validate() => resources.Validate();
 

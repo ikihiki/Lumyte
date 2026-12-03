@@ -1,5 +1,6 @@
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Benchmarks.Testing;
+using Lumyte.Graphics.Pipelines;
 using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
 
 namespace Lumyte.Graphics.RenderGraph.Benchmark.Compilation;
@@ -20,18 +21,18 @@ public static class GraphWorkloads
         var graph = new Graph(device);
         BarrierScope read = new(PipelineStage.Copy, ResourceAccess.CopyRead);
         BarrierScope write = new(PipelineStage.Copy, ResourceAccess.CopyWrite);
-        RenderGraphBuffer<uint> imported = graph.ImportBuffer(source, read, "source");
-        RenderGraphBuffer<uint> previous = imported;
-        RenderGraphPass? previousPass = null;
-        var branches = new List<RenderGraphPass>();
+        GraphicsPipelineBuffer<uint> imported = graph.ImportBuffer(source, read, "source");
+        GraphicsPipelineBuffer<uint> previous = imported;
+        GraphicsPipelinePass? previousPass = null;
+        var branches = new List<GraphicsPipelinePass>();
         for (int i = 0; i < passCount; i++)
         {
             int ordinal = i;
-            RenderGraphBuffer<uint> input = shape == GraphShape.FanOutJoin ? imported : previous;
-            RenderGraphBuffer<uint> output = shape == GraphShape.ImportedAlias
+            GraphicsPipelineBuffer<uint> input = shape == GraphShape.FanOutJoin ? imported : previous;
+            GraphicsPipelineBuffer<uint> output = shape == GraphShape.ImportedAlias
                 ? graph.GetOrImportBuffer(source, read, $"alias-{i}")
                 : graph.CreateBuffer(new BufferDesc<uint> { Count = 64, Usage = BufferUsage.CopySource | BufferUsage.CopyDestination }, $"temporary-{i}");
-            RenderGraphPass pass = graph.AddPass($"copy-{i}", context =>
+            GraphicsPipelinePass pass = graph.AddPass($"copy-{i}", context =>
             {
                 order?.Add(ordinal);
                 ulong inputOffset = shape == GraphShape.ImportedAlias ? (ulong)(ordinal % 2) * 32 : 0;
@@ -65,15 +66,15 @@ public static class GraphWorkloads
 
         if (shape == GraphShape.FanOutJoin)
         {
-            RenderGraphPass join = graph.AddPass("join", _ => order?.Add(passCount)).KeepAlive();
-            foreach (RenderGraphPass branch in branches)
+            GraphicsPipelinePass join = graph.AddPass("join", _ => order?.Add(passCount)).KeepAlive();
+            foreach (GraphicsPipelinePass branch in branches)
             {
                 join.DependsOn(branch);
             }
         }
 
         graph.ExportBuffer(previous, read);
-        RenderGraphBuffer<uint> dead = graph.CreateBuffer(new BufferDesc<uint> { Count = 64, Usage = BufferUsage.CopyDestination }, "dead");
+        GraphicsPipelineBuffer<uint> dead = graph.CreateBuffer(new BufferDesc<uint> { Count = 64, Usage = BufferUsage.CopyDestination }, "dead");
         graph.AddPass("dead", _ => throw new InvalidOperationException("Culled branch was recorded.")).UseBuffer(dead, write);
         return graph;
     }

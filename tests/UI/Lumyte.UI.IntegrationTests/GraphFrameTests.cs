@@ -1,7 +1,7 @@
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
 using Lumyte.Graphics.Drawing2D.Tests;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI.SampleSupport;
 using Xunit;
@@ -99,15 +99,15 @@ public sealed class GraphFrameTests
         using UiGraphFrame frame = await UiGraphFrame.AppendAsync(graph, List(), Target(graph, texture), new(graph), renderers.CreateTable());
         if (compileFailure)
         {
-            RenderGraphPass first = graph.AddPass("cycle.first", _ => { }).KeepAlive();
-            RenderGraphPass second = graph.AddPass("cycle.second", _ => { }).DependsOn(first).KeepAlive();
+            GraphicsPipelinePass first = graph.AddPass("cycle.first", _ => { }).KeepAlive();
+            GraphicsPipelinePass second = graph.AddPass("cycle.second", _ => { }).DependsOn(first).KeepAlive();
             first.DependsOn(second);
             Assert.Throws<InvalidOperationException>(() => graph.Compile());
         }
         else
         {
             graph.AddPass("host failure", _ => throw new InvalidOperationException("Record failed.")).KeepAlive();
-            using CompiledRenderGraph plan = graph.Compile();
+            using CompiledGraphicsPipeline plan = graph.Compile();
             using var commands = new DispatchCommands();
             Assert.Throws<InvalidOperationException>(() => plan.Record(commands));
         }

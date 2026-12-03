@@ -1,16 +1,16 @@
 using Lumyte.Graphics.Abstractions;
-using Lumyte.Graphics.RenderGraph;
-using RenderGraphBuilder = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Lumyte.Graphics.Pipelines;
+using RenderGraphBuilder = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 
-internal sealed class GraphDrawingArguments2D : IRenderGraphLifetime
+internal sealed class GraphDrawingArguments2D : IGraphicsPipelineLifetime
 {
     private readonly List<DrawingArgumentPlan2D> _plans = [];
     private readonly HashSet<ShaderResources> _fallbackScopes = [];
     private readonly RenderGraphBuilder _graph;
     private IGraphicsSampler? _sampler;
-    private RenderGraphTexture? _fallback;
+    private GraphicsPipelineTexture? _fallback;
     private bool _disposed;
 
     private GraphDrawingArguments2D(RenderGraphBuilder graph)
@@ -18,7 +18,7 @@ internal sealed class GraphDrawingArguments2D : IRenderGraphLifetime
         _graph = graph;
     }
 
-    internal RenderGraphTexture Fallback
+    internal GraphicsPipelineTexture Fallback
     {
         get
         {

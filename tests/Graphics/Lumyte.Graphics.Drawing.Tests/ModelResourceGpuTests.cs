@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 using Lumyte.Execution;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Hosting;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Graphics.Shared;
 using Lumyte.Graphics.Vulkan;
 using Lumyte.Memory.DependencyInjection;
@@ -59,7 +59,7 @@ public sealed class ModelResourceGpuTests
             }
 
             Assert.Same(device.Device, original.Device);
-            using CompiledRenderGraph plan = graph.Compile();
+            using CompiledGraphicsPipeline plan = graph.Compile();
             GraphicsResourceRuntime runtime = provider.GetRequiredService<GraphicsResourceRuntime>();
             var lifetime = (GraphicsDeviceLifetime)typeof(VulkanDevice).GetField("_lifetime", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(original.Device)!;
             lifetime.ReportLoss("TestLoss", "Simulated managed loss after completed upload; no native work is in flight.");

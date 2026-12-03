@@ -1,6 +1,6 @@
 using System.Numerics;
 using Lumyte.Graphics.Abstractions;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Xunit;
 
 namespace Lumyte.Graphics.Tests;
@@ -15,8 +15,8 @@ public sealed class TransferInterfaceContractTests
         Assert.Null(typeof(IShaderArguments).Assembly.GetType("Lumyte.Graphics.Abstractions.IShaderData"));
         Assert.Equal(typeof(IShaderArguments), Assert.Single(typeof(UnifiedTransferValue).GetInterfaces()));
         Assert.Equal(typeof(UnifiedTransferValue), typeof(IGraphicsShaderDataBuffer<UnifiedTransferValue>).GenericTypeArguments[0]);
-        Assert.Equal(typeof(UnifiedTransferValue), typeof(RenderGraphShaderDataBuffer<UnifiedTransferValue>).GenericTypeArguments[0]);
-        foreach (Type surface in new[] { typeof(IGraphicsShaderDataBuffer<>), typeof(ShaderDataSlice<>), typeof(RenderGraphShaderDataBuffer<>) })
+        Assert.Equal(typeof(UnifiedTransferValue), typeof(GraphicsPipelineShaderDataBuffer<UnifiedTransferValue>).GenericTypeArguments[0]);
+        foreach (Type surface in new[] { typeof(IGraphicsShaderDataBuffer<>), typeof(ShaderDataSlice<>), typeof(GraphicsPipelineShaderDataBuffer<>) })
         {
             Type parameter = surface.GetGenericArguments()[0];
             Assert.Contains(typeof(IShaderArguments), parameter.GetGenericParameterConstraints());

@@ -1,7 +1,7 @@
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Mathematics.Colors;
 using Lumyte.Resources;
 using Lumyte.Resources.Graphics.Drawing2D;
@@ -84,7 +84,7 @@ internal static class UiGraphExercise
         uint pitch = (((width * 4) + alignment - 1) / alignment) * alignment;
         using IGraphicsBuffer<byte> readback = device.CreateBuffer<byte>(new() { Count = pitch * height, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback });
         using var graph = new Graph(device, "UI parent frame");
-        RenderGraphTexture target = graph.ImportTexture(texture, reused ? TextureState.CopySource : TextureState.Undefined, reused ? new(PipelineStage.Copy, ResourceAccess.CopyRead) : default);
+        GraphicsPipelineTexture target = graph.ImportTexture(texture, reused ? TextureState.CopySource : TextureState.Undefined, reused ? new(PipelineStage.Copy, ResourceAccess.CopyRead) : default);
         var color = new BarrierScope(PipelineStage.ColorOutput, ResourceAccess.ColorWrite);
         var copy = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyRead);
         var host = new BarrierScope(PipelineStage.Host, ResourceAccess.HostRead);
@@ -95,7 +95,7 @@ internal static class UiGraphExercise
         }
 
         using UiGraphFrame? ui = layered is null ? null : await UiGraphFrame.AppendAsync(graph, layered, new() { Texture = target, Description = description, PixelScale = 1, LoadOp = load ? AttachmentLoadOp.Load : AttachmentLoadOp.Clear, ClearColor = clearColor ?? new(0, 0, 1, 1) }, new(graph), DrawingCommandRenderers2D.CreateDefault(), reference);
-        RenderGraphBuffer<byte> output = graph.ImportBuffer(readback, default);
+        GraphicsPipelineBuffer<byte> output = graph.ImportBuffer(readback, default);
         if (layered is not null)
         {
             graph.AddPass("ui.readback", context => Copy(context.Commands))
@@ -106,7 +106,7 @@ internal static class UiGraphExercise
 
         using Renderer2D? renderer = direct is null ? null : reference?.CreateRenderer() ?? new(device, DrawingCommandRenderers2D.CreateDefault());
         using PreparedDraw2D? prepared = direct is null ? null : await renderer!.PrepareAsync(direct, new() { View = view, PixelScale = 1, LoadOp = load ? AttachmentLoadOp.Load : AttachmentLoadOp.Clear, ClearColor = clearColor ?? new(0, 0, 1, 1) });
-        using CompiledRenderGraph? plan = layered is null ? null : graph.Compile();
+        using CompiledGraphicsPipeline? plan = layered is null ? null : graph.Compile();
         if (plan is not null && (plan.PassNames[^1] != "ui.readback" || (load && plan.PassNames[0] != "scene.display-linear-background")))
         {
             throw new InvalidOperationException("UI and surrounding passes escaped the parent graph order.");

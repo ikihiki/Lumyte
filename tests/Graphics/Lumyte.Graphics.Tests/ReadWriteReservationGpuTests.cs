@@ -1,4 +1,5 @@
 using Lumyte.Graphics.Abstractions;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Graphics.Shaders;
 using Lumyte.Graphics.Validation;
 using Lumyte.Graphics.Vulkan;
@@ -88,17 +89,17 @@ public sealed class ReadWriteReservationGpuTests
         // The graph derives one ReadWrite reservation from the exact combined range use.
         using var graph = new Lumyte.Graphics.RenderGraph.RenderGraph(device);
         var scope = new BarrierScope(PipelineStage.ComputeShader, ResourceAccess.ShaderRead | ResourceAccess.ShaderWrite);
-        Lumyte.Graphics.RenderGraph.RenderGraphBuffer<uint> logical = graph.ImportBuffer(storage, new(PipelineStage.Copy, ResourceAccess.CopyRead));
+        GraphicsPipelineBuffer<uint> logical = graph.ImportBuffer(storage, new(PipelineStage.Copy, ResourceAccess.CopyRead));
         graph.AddPass("same-range-readwrite", context =>
         {
             var graphRoot = new ReadWriteRoot(context.GetGpuRef(logical, 0, 2));
-            using Lumyte.Graphics.RenderGraph.RenderGraphComputeEncoder encoder = context.BeginComputePass();
+            using GraphicsPipelineComputeEncoder encoder = context.BeginComputePass();
             encoder.SetPipeline(pipeline);
             encoder.SetArguments(in graphRoot);
             encoder.Dispatch(1);
         }).UseBuffer(logical, 0, 2, scope);
         graph.ExportBuffer(logical, new(PipelineStage.Copy, ResourceAccess.CopyRead));
-        using Lumyte.Graphics.RenderGraph.CompiledRenderGraph compiled = graph.Compile();
+        using CompiledGraphicsPipeline compiled = graph.Compile();
         using IGraphicsCommandBuffer graphCommands = device.CreateCommandBuffer(new());
         compiled.Record(graphCommands);
         graphCommands.Barrier(new BufferBarrierDesc<uint> { Buffer = readback.SliceElements(0, 2), Before = new(PipelineStage.Host, ResourceAccess.HostRead), After = new(PipelineStage.Copy, ResourceAccess.CopyWrite) });

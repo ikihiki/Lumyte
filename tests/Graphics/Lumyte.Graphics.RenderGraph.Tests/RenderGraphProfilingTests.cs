@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.Tracing;
 using Lumyte.Graphics.Abstractions;
+using Lumyte.Graphics.Pipelines;
 using Xunit;
 
 namespace Lumyte.Graphics.RenderGraph.Tests;
@@ -20,8 +21,8 @@ public sealed class RenderGraphProfilingTests
         first.AddPass("culled", _ => { });
         var second = new RenderGraph(name: "profile-two");
         second.AddPass("live", _ => { }).KeepAlive();
-        using CompiledRenderGraph one = first.Compile(42);
-        using CompiledRenderGraph two = second.Compile(42);
+        using CompiledGraphicsPipeline one = first.Compile(42);
+        using CompiledGraphicsPipeline two = second.Compile(42);
         using var commands = new RecordingCommands();
         one.Record(commands);
         commands.Complete();
@@ -47,7 +48,7 @@ public sealed class RenderGraphProfilingTests
         using var listener = new Capture(0x10);
         var graph = new RenderGraph();
         graph.AddPass("live", _ => { }).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new RecordingCommands();
         plan.Record(commands);
         commands.Complete();
@@ -64,9 +65,9 @@ public sealed class RenderGraphProfilingTests
         var expected = new OperationCanceledException("allocate-cancel");
         var device = new TestDevice { AllocationException = expected };
         var graph = new RenderGraph(device);
-        RenderGraphBuffer<uint> temporary = graph.CreateBuffer<uint>(new() { Count = 4, Usage = BufferUsage.CopyDestination });
+        GraphicsPipelineBuffer<uint> temporary = graph.CreateBuffer<uint>(new() { Count = 4, Usage = BufferUsage.CopyDestination });
         graph.AddPass("allocate", _ => { }).UseBuffer(temporary, new(PipelineStage.Copy, ResourceAccess.CopyWrite)).KeepAlive();
-        CompiledRenderGraph plan = graph.Compile();
+        CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new RecordingCommands();
         Assert.Same(expected, Assert.Throws<OperationCanceledException>(() => plan.Record(commands)));
         commands.Dispose();
@@ -83,7 +84,7 @@ public sealed class RenderGraphProfilingTests
         using var detail = new Capture(0x1F);
         var graph = new RenderGraph();
         graph.AddPass("live", _ => { }).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new RecordingCommands();
         plan.Record(commands);
         commands.Complete();
@@ -101,7 +102,7 @@ public sealed class RenderGraphProfilingTests
         var graph = new RenderGraph();
         var expected = new OperationCanceledException("profile-cancel");
         graph.AddPass("cancel", _ => throw expected).KeepAlive();
-        CompiledRenderGraph plan = graph.Compile();
+        CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new RecordingCommands();
         Assert.Same(expected, Assert.Throws<OperationCanceledException>(() => plan.Record(commands)));
         Assert.Throws<InvalidOperationException>(plan.Dispose);
@@ -121,7 +122,7 @@ public sealed class RenderGraphProfilingTests
     {
         using var listener = new Capture(0xF);
         var runId = Guid.NewGuid();
-        CompiledRenderGraph plan;
+        CompiledGraphicsPipeline plan;
         using (var frame = new Activity("profile-frame"))
         {
             frame.SetCustomProperty("Lumyte.Profiling.RunId", runId);
@@ -176,7 +177,7 @@ public sealed class RenderGraphProfilingTests
         var graph = new RenderGraph();
         graph.Retain(lifetime);
         graph.AddPass("live", _ => { }).KeepAlive();
-        CompiledRenderGraph plan = graph.Compile();
+        CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new RecordingCommands();
         plan.Record(commands);
         commands.Complete();
@@ -196,7 +197,7 @@ public sealed class RenderGraphProfilingTests
     {
         var graph = new RenderGraph();
         graph.AddPass("live", _ => { }).KeepAlive();
-        CompiledRenderGraph plan = graph.Compile(100);
+        CompiledGraphicsPipeline plan = graph.Compile(100);
         using var listener = new Capture(0xF);
         using var unrelated = new Activity("late-frame");
         unrelated.SetCustomProperty("Lumyte.Profiling.RunId", Guid.NewGuid());
@@ -211,7 +212,7 @@ public sealed class RenderGraphProfilingTests
         Assert.Equal(0, relation.Number("frameId"));
     }
 
-    private sealed class RetryLifetime : IRenderGraphLifetime
+    private sealed class RetryLifetime : IGraphicsPipelineLifetime
     {
         private bool _disposalFailed;
 

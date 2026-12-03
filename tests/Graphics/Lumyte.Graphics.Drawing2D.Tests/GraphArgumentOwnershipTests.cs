@@ -1,6 +1,6 @@
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Mathematics.Colors;
 using Xunit;
 using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
@@ -22,7 +22,7 @@ public sealed class GraphArgumentOwnershipTests
         using var graph = new Graph(device);
         using var sampler = new DispatchSampler();
         ShaderResources resources = graph.CreatePreparedPayload();
-        RenderGraphPass pass = graph.AddPass("draw", _ => { }).KeepAlive();
+        GraphicsPipelinePass pass = graph.AddPass("draw", _ => { }).KeepAlive();
         pass.UseSampler(sampler);
         pass.AttachPreparedPayload(resources);
         IGpuRef<IGraphicsSampler>? handle = null;
@@ -32,7 +32,7 @@ public sealed class GraphArgumentOwnershipTests
         sibling.RegisterSampler(sampler, reference => siblingHandle = reference);
         pass.UseSampler(sampler);
         pass.AttachPreparedPayload(sibling);
-        using CompiledRenderGraph compiled = graph.Compile();
+        using CompiledGraphicsPipeline compiled = graph.Compile();
         graph.Dispose();
         Assert.Empty(device.Tables);
         using var commands = new ProfilingCommands();
@@ -64,11 +64,11 @@ public sealed class GraphArgumentOwnershipTests
         using var graph = new Graph(device);
         using var foreign = new Graph(device);
         using var allocation = new DispatchTexture();
-        RenderGraphTexture local = graph.ImportTexture(allocation, TextureState.Sampled, ShaderRead);
+        GraphicsPipelineTexture local = graph.ImportTexture(allocation, TextureState.Sampled, ShaderRead);
         using var foreignAllocation = new DispatchTexture();
-        RenderGraphTexture other = foreign.ImportTexture(foreignAllocation, TextureState.Sampled, ShaderRead);
+        GraphicsPipelineTexture other = foreign.ImportTexture(foreignAllocation, TextureState.Sampled, ShaderRead);
         bool recorded = false;
-        RenderGraphPass pass = graph.AddPass("invalid", _ => recorded = true).KeepAlive();
+        GraphicsPipelinePass pass = graph.AddPass("invalid", _ => recorded = true).KeepAlive();
         if (invalidKind == 2)
         {
             pass.UseTexture(local, TextureState.CopySource, new(PipelineStage.Copy, ResourceAccess.CopyRead));
@@ -78,7 +78,7 @@ public sealed class GraphArgumentOwnershipTests
         IGpuRef<IGraphicsTextureView>? handle = null;
         graph.ConnectPreparedTexture(resources, invalidKind == 0 ? other : local, reference => handle = reference);
         pass.AttachPreparedPayload(resources);
-        using CompiledRenderGraph compiled = graph.Compile();
+        using CompiledGraphicsPipeline compiled = graph.Compile();
         using var commands = new ProfilingCommands();
         Assert.Throws<ArgumentException>(() => compiled.Record(commands));
         Assert.False(recorded);
@@ -97,10 +97,10 @@ public sealed class GraphArgumentOwnershipTests
         using var texture = new DispatchTexture();
         using IGraphicsTextureView view = texture.CreateView();
         ShaderResources resources = graph.CreatePreparedPayload();
-        RenderGraphPass pass = graph.AddPass("direct", _ => throw new InvalidOperationException("Must not record")).KeepAlive();
+        GraphicsPipelinePass pass = graph.AddPass("direct", _ => throw new InvalidOperationException("Must not record")).KeepAlive();
         resources.RegisterTexture(view, _ => { });
         pass.AttachPreparedPayload(resources);
-        using CompiledRenderGraph compiled = graph.Compile();
+        using CompiledGraphicsPipeline compiled = graph.Compile();
         using var commands = new ProfilingCommands();
         Assert.Throws<ArgumentException>(() => compiled.Record(commands));
         Assert.Empty(commands.Events);
@@ -114,8 +114,8 @@ public sealed class GraphArgumentOwnershipTests
     {
         var device = new ProfilingDevice();
         using var graph = new Graph(device);
-        RenderGraphBuffer<uint> transient = graph.CreateBuffer(new BufferDesc<uint> { Count = 4, Usage = BufferUsage.CopyDestination | BufferUsage.ShaderRead });
-        RenderGraphPass dead = graph.AddPass("dead", _ => throw new InvalidOperationException("Culled callback")).UseBuffer(transient, CopyWrite);
+        GraphicsPipelineBuffer<uint> transient = graph.CreateBuffer(new BufferDesc<uint> { Count = 4, Usage = BufferUsage.CopyDestination | BufferUsage.ShaderRead });
+        GraphicsPipelinePass dead = graph.AddPass("dead", _ => throw new InvalidOperationException("Culled callback")).UseBuffer(transient, CopyWrite);
         ShaderResources resources = graph.CreatePreparedPayload();
         dead.AttachPreparedPayload(resources);
         int resolved = 0;
@@ -129,7 +129,7 @@ public sealed class GraphArgumentOwnershipTests
             reference => handle = reference);
         bool finalized = false;
         resources.WhenReady(() => finalized = true);
-        using CompiledRenderGraph compiled = graph.Compile();
+        using CompiledGraphicsPipeline compiled = graph.Compile();
         Assert.Empty(compiled.PassNames);
         Assert.Equal(new[] { "dead" }, compiled.CulledPassNames);
         using var commands = new ProfilingCommands();
@@ -153,8 +153,8 @@ public sealed class GraphArgumentOwnershipTests
         using var texture = new DispatchTexture();
         using IGraphicsTextureView callerA = texture.CreateView();
         using IGraphicsTextureView callerB = texture.CreateView();
-        RenderGraphTexture resource = graph.ImportTexture(texture, TextureState.Sampled, ShaderRead);
-        RenderGraphPass pass = graph.AddPass("views", _ => { }).UseTexture(resource, TextureState.Sampled, ShaderRead).KeepAlive();
+        GraphicsPipelineTexture resource = graph.ImportTexture(texture, TextureState.Sampled, ShaderRead);
+        GraphicsPipelinePass pass = graph.AddPass("views", _ => { }).UseTexture(resource, TextureState.Sampled, ShaderRead).KeepAlive();
         ShaderResources resources = graph.CreatePreparedPayload();
         pass.AttachPreparedPayload(resources);
         IGpuRef<IGraphicsTextureView>? defaultView = null;
@@ -167,7 +167,7 @@ public sealed class GraphArgumentOwnershipTests
         IGpuRef<IGraphicsTextureView>? secondCaller = null;
         resources.RegisterTexture(callerB, reference => secondCaller = reference);
         pass.UseNativeView(resource, callerB, ShaderRead);
-        using CompiledRenderGraph compiled = graph.Compile();
+        using CompiledGraphicsPipeline compiled = graph.Compile();
         using var commands = new ProfilingCommands();
         compiled.Record(commands);
         Assert.Equal(3u, Assert.Single(device.Tables).TextureCapacity);
@@ -183,8 +183,8 @@ public sealed class GraphArgumentOwnershipTests
     {
         var device = new ProfilingDevice();
         using var graph = new Graph(device);
-        RenderGraphShaderDataBuffer<DrawingInstruction> data = graph.CreateShaderDataBuffer<DrawingInstruction>(DrawingShaders2D.Vertex, 1);
-        RenderGraphPass read = graph.AddPass("read", _ => { }).UseShaderDataBuffer(data, ShaderRead).KeepAlive();
+        GraphicsPipelineShaderDataBuffer<DrawingInstruction> data = graph.CreateShaderDataBuffer<DrawingInstruction>(DrawingShaders2D.Vertex, 1);
+        GraphicsPipelinePass read = graph.AddPass("read", _ => { }).UseShaderDataBuffer(data, ShaderRead).KeepAlive();
         ShaderResources resources = graph.CreatePreparedPayload();
         graph.ConnectPreparedBuffer(resources, data, 0, 1, _ => { });
         read.AttachPreparedPayload(resources);
@@ -201,12 +201,12 @@ public sealed class GraphArgumentOwnershipTests
         var device = new ProfilingDevice();
         using var graph = new Graph(device);
         using IGraphicsShaderDataBuffer<DrawingInstruction> upload = device.CreateShaderDataBuffer<DrawingInstruction>(DrawingShaders2D.Vertex, 1, MemoryPreference.Upload);
-        RenderGraphShaderDataBuffer<DrawingInstruction> source = graph.ImportShaderDataBuffer(upload, new(PipelineStage.Host, ResourceAccess.HostWrite));
-        RenderGraphShaderDataBuffer<DrawingInstruction> data = graph.CreateShaderDataBuffer<DrawingInstruction>(DrawingShaders2D.Vertex, 1);
+        GraphicsPipelineShaderDataBuffer<DrawingInstruction> source = graph.ImportShaderDataBuffer(upload, new(PipelineStage.Host, ResourceAccess.HostWrite));
+        GraphicsPipelineShaderDataBuffer<DrawingInstruction> data = graph.CreateShaderDataBuffer<DrawingInstruction>(DrawingShaders2D.Vertex, 1);
         graph.AddPass("upload", context => context.Commands.CopyBuffer(context.GetShaderDataBuffer(source).SliceElements(0, 1), context.GetShaderDataBuffer(data).SliceElements(0, 1)))
             .UseShaderDataBuffer(source, new(PipelineStage.Copy, ResourceAccess.CopyRead)).UseShaderDataBuffer(data, CopyWrite);
         bool readyBeforeRead = false;
-        RenderGraphPass read = graph.AddPass("read", _ => Assert.True(readyBeforeRead)).UseShaderDataBuffer(data, ShaderRead).KeepAlive();
+        GraphicsPipelinePass read = graph.AddPass("read", _ => Assert.True(readyBeforeRead)).UseShaderDataBuffer(data, ShaderRead).KeepAlive();
         ShaderResources resources = graph.CreatePreparedPayload();
         read.AttachPreparedPayload(resources);
         IGpuRef<DrawingInstruction>? handle = null;
@@ -218,7 +218,7 @@ public sealed class GraphArgumentOwnershipTests
             Assert.Same(ProfilingDevice.Owner(handle!), ProfilingDevice.Owner(siblingHandle!));
             readyBeforeRead = true;
         });
-        using CompiledRenderGraph compiled = graph.Compile();
+        using CompiledGraphicsPipeline compiled = graph.Compile();
         Assert.Equal(new[] { "upload", "read" }, compiled.PassNames);
         Assert.Equal(1, device.NativeBuffers);
         using var commands = new ProfilingCommands();
@@ -240,10 +240,10 @@ public sealed class GraphArgumentOwnershipTests
         using IGraphicsTextureView a = texture.CreateView();
         using IGraphicsTextureView b = texture.CreateView();
         using IGraphicsTextureView c = texture.CreateView();
-        RenderGraphTexture resource = graph.ImportTexture(texture, TextureState.Sampled, ShaderRead);
-        RenderGraphPass first = graph.AddPass("first", _ => { }).UseNativeView(resource, a, ShaderRead).KeepAlive();
-        RenderGraphPass middle = graph.AddPass("middle", _ => { }).UseNativeView(resource, b, ShaderRead).KeepAlive();
-        RenderGraphPass last = graph.AddPass("last", _ => { }).UseNativeView(resource, c, ShaderRead).KeepAlive();
+        GraphicsPipelineTexture resource = graph.ImportTexture(texture, TextureState.Sampled, ShaderRead);
+        GraphicsPipelinePass first = graph.AddPass("first", _ => { }).UseNativeView(resource, a, ShaderRead).KeepAlive();
+        GraphicsPipelinePass middle = graph.AddPass("middle", _ => { }).UseNativeView(resource, b, ShaderRead).KeepAlive();
+        GraphicsPipelinePass last = graph.AddPass("last", _ => { }).UseNativeView(resource, c, ShaderRead).KeepAlive();
         ShaderResources resources = graph.CreatePreparedPayload();
 
         // Collection order last/first/middle would place last and first together. Execution must not.
@@ -259,7 +259,7 @@ public sealed class GraphArgumentOwnershipTests
         IGpuRef<IGraphicsTextureView>? middleHandle = null;
         middleResources.RegisterTexture(b, reference => middleHandle = reference);
         middle.AttachPreparedPayload(middleResources);
-        using CompiledRenderGraph compiled = graph.Compile();
+        using CompiledGraphicsPipeline compiled = graph.Compile();
         Assert.Equal(new[] { "first", "middle", "last" }, compiled.PassNames);
         using var commands = new ProfilingCommands();
         compiled.Record(commands);
@@ -277,7 +277,7 @@ public sealed class GraphArgumentOwnershipTests
         var device = new ProfilingDevice();
         using var graph = new Graph(device);
         using var targetTexture = new DispatchTexture();
-        RenderGraphTexture target = graph.ImportTexture(targetTexture, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite));
+        GraphicsPipelineTexture target = graph.ImportTexture(targetTexture, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite));
         var canvas = new RenderGraphCanvas2D();
         canvas.Begin();
         canvas.FillCircle(new(8), 2, new SRgba<float>(1, 0, 0, 1));
@@ -291,7 +291,7 @@ public sealed class GraphArgumentOwnershipTests
             new DrawingGraphBindings2D(graph));
         using PreparedDrawingPasses2D prepared = await graph.Append2D(renderer);
         Assert.Empty(device.Tables);
-        using CompiledRenderGraph compiled = graph.Compile();
+        using CompiledGraphicsPipeline compiled = graph.Compile();
         using var commands = new ProfilingCommands();
         compiled.Record(commands);
         Assert.Contains("image-effect", compiled.PassNames);
@@ -321,9 +321,9 @@ public sealed class GraphArgumentOwnershipTests
         var device = new ProfilingDevice();
         using var graph = new Graph(device);
         using var texture = new DispatchTexture();
-        RenderGraphTexture image = graph.ImportTexture(texture, TextureState.Sampled, ShaderRead);
-        RenderGraphPass pass = graph.AddPass("frozen", _ => { }).KeepAlive();
-        using CompiledRenderGraph compiled = graph.Compile();
+        GraphicsPipelineTexture image = graph.ImportTexture(texture, TextureState.Sampled, ShaderRead);
+        GraphicsPipelinePass pass = graph.AddPass("frozen", _ => { }).KeepAlive();
+        using CompiledGraphicsPipeline compiled = graph.Compile();
         pass.UseTexture(image, TextureState.Sampled, ShaderRead);
         compiled.Retain(new ProbePreparation(context => context.CreateTextureView(pass, image)));
         using var commands = new ProfilingCommands();
@@ -343,9 +343,9 @@ public sealed class GraphArgumentOwnershipTests
         ShaderResources resources = graph.CreatePreparedPayload();
         ShaderResources baseResources = resources;
         baseResources.RegisterBuffer(buffer.SliceElements(0, 1), _ => { });
-        RenderGraphPass pass = graph.AddPass("private", _ => { }).KeepAlive();
+        GraphicsPipelinePass pass = graph.AddPass("private", _ => { }).KeepAlive();
         pass.AttachPreparedPayload(baseResources);
-        using CompiledRenderGraph compiled = graph.Compile();
+        using CompiledGraphicsPipeline compiled = graph.Compile();
         using var commands = new ProfilingCommands();
         Assert.Throws<ArgumentException>(() => compiled.Record(commands));
         Assert.Empty(device.Tables);
@@ -353,13 +353,13 @@ public sealed class GraphArgumentOwnershipTests
         commands.Dispose();
     }
 
-    private sealed class ProbePreparation(Action<RenderGraphPreparationContext> prepare) : IRenderGraphPreparation
+    private sealed class ProbePreparation(Action<GraphicsPipelinePreparationContext> prepare) : IGraphicsPipelinePreparation
     {
         public void Validate()
         {
         }
 
-        public void Prepare(RenderGraphPreparationContext context) => prepare(context);
+        public void Prepare(GraphicsPipelinePreparationContext context) => prepare(context);
 
         public void Dispose()
         {
