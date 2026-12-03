@@ -99,6 +99,70 @@ SubPipelineは親の入力を子のInputへ接続し、子が返した一つの�
 - **構造の表現**: `SubPipelines`の各項目は別の実行graphではなく、親へ展開されたstage indexとgroupの親子関係を記述する。入れ子の親groupのStagesは内側のstageも含むため、互いに排他的な区間一覧ではない。metadataだけを取り出して実行を開始・完了させる操作は持たない。
 - **所有の表現**: 子単体のExecuteAsync・Disposeや独立した完了sourceは公開しない。実行node、slot、取消と終端状態は親の一回実行状態に属し、子の完了後も親の既存の結果観測・Dispose契約に従う。
 
+#### 具体的なC#コード
+
+次はImplicitUsingsを有効にしたnet10.0 consoleで、このADRの追加APIを使う構築・metadata確認コードである。参照assemblyはLumyte.Pipelines.Executionで、下位のLumyte.Pipelinesも参照する。runtimeは開始せず、stageの処理delegateも実行しない。
+
+前半は実際のBuild結果から境界を読み、後半はこの具体例で生成する依存metadataを、等価な配列初期化で表す。後半の配列をcompiled programから取得する公開APIを加えるものではなく、型付きslotやhandler factoryの生成はその配列とは別のCPU統合実装が担う。例の整数indexは固定の汎用契約ではなく、branchやInvokeを追加すると変わる。
+
+~~~csharp
+using Lumyte.Pipelines;
+using Lumyte.Pipelines.Execution;
+
+var module = new CpuPipelineModule("application");
+using CpuPipelineBuilder<int> builder = module.CreateBuilder<int>("parent");
+CpuValue<int> childOutput = builder.SubPipeline("prepare", builder.Input, child =>
+{
+    CpuValue<int> a = child.Stage("A", child.Input, static value => value + 1);
+    _ = child.Stage("B", child.Input, static value => value * 2);
+    return a;
+});
+CpuValue<int> result = builder.Stage("after", childOutput, static value => value + 10);
+using CompiledCpuPipeline<int, int> program = builder.Build(result);
+
+CpuSubPipelineInfo boundary = program.SubPipelines[0];
+Console.WriteLine($"StageCount={program.StageCount}");
+Console.WriteLine($"Id={boundary.Id}, Name={boundary.Name}, ParentId={boundary.ParentId?.ToString() ?? "null"}");
+Console.WriteLine($"Entry={boundary.EntryStage}, Exit={boundary.ExitStage}");
+Console.WriteLine($"Members={string.Join(",", boundary.Stages)}");
+if (program.StageCount != 6 || boundary.Id != 0 || boundary.ParentId is not null
+    || boundary.EntryStage != 1 || boundary.ExitStage != 4
+    || !boundary.Stages.SequenceEqual(new[] { 1, 2, 3, 4 }))
+{
+    throw new InvalidOperationException("Unexpected compiled boundary.");
+}
+
+// この例の展開後metadataを、等価な配列初期化で表したもの。
+PipelineStageDefinition[] stages =
+[
+    new(new LogicalStageKey("Input")),        // 0: 親入力
+    new(new LogicalStageKey("prepare")),      // 1: 子の入口relay
+    new(new LogicalStageKey("prepare/1")),    // 2: A
+    new(new LogicalStageKey("prepare/2")),    // 3: B
+    new(new LogicalStageKey("prepare/exit")), // 4: 子の出口relay
+    new(new LogicalStageKey("after")),        // 5: 親の後続
+];
+PipelineDependency[] edges =
+[
+    new(0, 1, PipelineCondition.Success),
+    new(1, 2, PipelineCondition.Success),
+    new(1, 3, PipelineCondition.Success),
+    new(1, 4, PipelineCondition.Success), // 子が有効に開始されたこと
+    new(2, 4, PipelineCondition.Success), // 選択出力Aが成功したこと
+    new(3, 4, PipelineCondition.Always),  // Bも終端になったこと
+    new(4, 5, PipelineCondition.Success), // 親は出口の値を使う
+];
+using var flattenedPlan = new CompiledPipelinePlan(stages, edges);
+if (flattenedPlan.StageCount != program.StageCount)
+{
+    throw new InvalidOperationException("Metadata shape mismatch.");
+}
+
+// この例は構築とmetadataの検査まで。ユーザー処理は実行しない。
+~~~
+
+この構築例の境界はEntry=1、Exit=4、Stages=[1,2,3,4]になる。選択出力Aのstage 2だけから親stage 5へ直接edgeを張らず、stage 3のBも終端になる出口stage 4を通す点が境界の実体である。配列の各stageは既定のAll join・通常stageであり、出口をcleanupにして失敗後の値公開を許すものではない。
+
 ### 構造metadataと有限容量
 
 コンパイル結果とtemplateは、名前だけでなく、子の識別・親子関係・入口・出口・構成stageを不変metadataとして公開する。
