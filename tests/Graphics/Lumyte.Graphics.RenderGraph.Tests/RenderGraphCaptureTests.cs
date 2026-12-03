@@ -11,7 +11,7 @@ public sealed class RenderGraphCaptureTests
     [Fact]
     public void DisabledObserverIsNotInvoked()
     {
-        var graph = new RenderGraph(observer: new DisabledObserver());
+        var graph = new GraphicsPipelineBuilder(observer: new DisabledObserver());
         graph.AddPass("work", _ => { }).KeepAlive();
         using CompiledGraphicsPipeline plan = graph.Compile();
         Assert.Null(plan.Snapshot);
@@ -24,7 +24,7 @@ public sealed class RenderGraphCaptureTests
     [Fact]
     public void ExplicitCaptureFreezesOneCompilation()
     {
-        var graph = new RenderGraph(new TestDevice(), "capture");
+        var graph = new GraphicsPipelineBuilder(new TestDevice(), "capture");
         GraphicsPipelineBuffer<uint> buffer = graph.CreateBuffer<uint>(new() { Count = 4, Usage = BufferUsage.CopyDestination | BufferUsage.CopySource }, "data");
         graph.AddPass("produce", _ => { }).UseBuffer(buffer, new(PipelineStage.Copy, ResourceAccess.CopyWrite));
         graph.AddPass("read", _ => { }).UseBuffer(buffer, new(PipelineStage.Copy, ResourceAccess.CopyRead)).KeepAlive();
@@ -56,7 +56,7 @@ public sealed class RenderGraphCaptureTests
     [Fact]
     public void SnapshotBudgetIsCheckedBeforeMaterializingDescriptions()
     {
-        var graph = new RenderGraph();
+        var graph = new GraphicsPipelineBuilder();
         graph.AddPass("work", _ => { }).KeepAlive();
         using CompiledGraphicsPipeline reference = graph.Compile(capture: new());
         long bytes = Assert.IsType<GraphicsPipelineSnapshot>(reference.Snapshot).EstimatedBytes;

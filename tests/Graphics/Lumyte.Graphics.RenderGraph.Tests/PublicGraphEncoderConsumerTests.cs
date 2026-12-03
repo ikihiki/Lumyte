@@ -28,7 +28,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
     [Fact]
     public void TypedArgumentsDoNotRequireAResourceOrArtifactDescription()
     {
-        using var graph = new RenderGraph(new PublicGraphConsumerDevice { ValidationEnabled = true });
+        using var graph = new GraphicsPipelineBuilder(new PublicGraphConsumerDevice { ValidationEnabled = true });
         using var pipeline = new PublicGraphConsumerComputePipeline(Artifact(ShaderStage.Compute));
         graph.AddPass("typed numeric", context =>
         {
@@ -48,7 +48,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
     [Fact]
     public void DrawAndIndexedDrawReuseSelectedSnapshotAndCloseScope()
     {
-        using var graph = new RenderGraph(new PublicGraphConsumerDevice { ValidationEnabled = true });
+        using var graph = new GraphicsPipelineBuilder(new PublicGraphConsumerDevice { ValidationEnabled = true });
         ShaderArtifact artifact = Artifact(ShaderStage.Vertex);
         using var pipeline = new PublicGraphConsumerPipeline(artifact);
         using var image = new TestTexture();
@@ -88,7 +88,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
     [Fact]
     public void NumericLayoutMismatchIsExplicitlyDiagnosedBeforeNativeDraw()
     {
-        using var graph = new RenderGraph(new PublicGraphConsumerDevice { ValidationEnabled = true });
+        using var graph = new GraphicsPipelineBuilder(new PublicGraphConsumerDevice { ValidationEnabled = true });
         ShaderArtifact artifact = Artifact(ShaderStage.Vertex);
         using var pipeline = new PublicGraphConsumerPipeline(artifact);
         using var image = new TestTexture();
@@ -112,7 +112,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
     [Fact]
     public void ComputeDispatchAcceptsCompatibleArtifactsAndClosesCallback()
     {
-        using var graph = new RenderGraph(new PublicGraphConsumerDevice { ValidationEnabled = true });
+        using var graph = new GraphicsPipelineBuilder(new PublicGraphConsumerDevice { ValidationEnabled = true });
         ShaderArtifact artifact = Artifact(ShaderStage.Compute);
         using var pipeline = new PublicGraphConsumerComputePipeline(artifact);
         using var wrong = new PublicGraphConsumerComputePipeline(Artifact(ShaderStage.Compute));
@@ -141,8 +141,8 @@ public sealed partial class PublicGraphEncoderConsumerTests
     public void ForeignGraphDeclarationIsRejected()
     {
         var device = new PublicGraphConsumerDevice { ValidationEnabled = true };
-        using var first = new RenderGraph(device);
-        using var second = new RenderGraph(device);
+        using var first = new GraphicsPipelineBuilder(device);
+        using var second = new GraphicsPipelineBuilder(device);
         using var image = new TestTexture();
         GraphicsPipelineTexture foreign = first.ImportTexture(image, TextureState.Sampled, default);
         Assert.Throws<ArgumentException>(() => second.AddPass("foreign", _ => { }).UseTexture(foreign, TextureState.Sampled, new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead)));
@@ -152,7 +152,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
     [Fact]
     public void WrongPassCannotResolveLogicalInputs()
     {
-        using var graph = new RenderGraph(new PublicGraphConsumerDevice { ValidationEnabled = true });
+        using var graph = new GraphicsPipelineBuilder(new PublicGraphConsumerDevice { ValidationEnabled = true });
         using var image = new TestTexture();
         GraphicsPipelineTexture source = graph.ImportTexture(image, TextureState.Sampled, default);
         graph.AddPass("owner", _ => { }).UseTexture(source, TextureState.Sampled, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead)).KeepAlive();
@@ -169,7 +169,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
     [InlineData(true)]
     public void CallbackFailurePreservesOriginalAndEndsEncoder(bool cleanupFails)
     {
-        using var graph = new RenderGraph(new PublicGraphConsumerDevice { ValidationEnabled = true });
+        using var graph = new GraphicsPipelineBuilder(new PublicGraphConsumerDevice { ValidationEnabled = true });
         var original = new ApplicationException("callback failure");
         graph.AddPass("throw", context =>
         {
@@ -194,7 +194,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
     [Fact]
     public void UsingComputeEncoderCleanupFailurePreservesOriginalAndEndsOnce()
     {
-        using var graph = new RenderGraph(new PublicGraphConsumerDevice { ValidationEnabled = true });
+        using var graph = new GraphicsPipelineBuilder(new PublicGraphConsumerDevice { ValidationEnabled = true });
         var original = new ApplicationException("callback failure");
         graph.AddPass("throw from using compute", context =>
         {
@@ -214,7 +214,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
     [Fact]
     public void UsingRenderEncoderCleanupFailurePreservesOriginalAndEndsOnce()
     {
-        using var graph = new RenderGraph(new PublicGraphConsumerDevice { ValidationEnabled = true });
+        using var graph = new GraphicsPipelineBuilder(new PublicGraphConsumerDevice { ValidationEnabled = true });
         using var image = new TestTexture();
         GraphicsPipelineTexture target = graph.ImportTexture(image, TextureState.Undefined, default);
         var original = new ApplicationException("callback failure");
@@ -237,7 +237,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
     [Fact]
     public void SuccessfulCallbackReportsDeferredCleanupFailure()
     {
-        using var graph = new RenderGraph(new PublicGraphConsumerDevice { ValidationEnabled = true });
+        using var graph = new GraphicsPipelineBuilder(new PublicGraphConsumerDevice { ValidationEnabled = true });
         var cleanup = new InvalidOperationException("cleanup failure");
         graph.AddPass("deferred cleanup", context =>
         {
@@ -259,7 +259,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
     [Fact]
     public void DepthOnlyPassRecordsGraphDrawWithoutColorOutputs()
     {
-        using var graph = new RenderGraph(new PublicGraphConsumerDevice { ValidationEnabled = true });
+        using var graph = new GraphicsPipelineBuilder(new PublicGraphConsumerDevice { ValidationEnabled = true });
         ShaderArtifact artifact = Artifact(ShaderStage.Vertex);
         using var pipeline = new PublicGraphConsumerPipeline(artifact);
         using var depth = new TestTexture { Format = TextureFormat.Depth32Float };

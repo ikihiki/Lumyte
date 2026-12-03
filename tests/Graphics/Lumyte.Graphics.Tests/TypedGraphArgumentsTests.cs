@@ -6,7 +6,7 @@ using Lumyte.Graphics.Validation;
 using Lumyte.Graphics.Vulkan;
 using Lumyte.Graphics.Wgpu;
 using Xunit;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.Tests;
 

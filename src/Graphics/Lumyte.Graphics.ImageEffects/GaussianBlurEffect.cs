@@ -1,4 +1,4 @@
-using PipelineBuilder = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
+using PipelineBuilder = Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder;
 
 namespace Lumyte.Graphics.ImageEffects;
 
@@ -32,7 +32,7 @@ public sealed record GaussianBlurEffect : ImageEffectDefinition
     public override EffectPixelRect GetRequiredInputBounds(int inputIndex, EffectPixelRect output) => output.Outset(ImageEffectGraph.Radius(SigmaX), ImageEffectGraph.Radius(SigmaY));
 
     /// <inheritdoc/>
-    public override EffectImage AppendPasses(EffectPreparationContext context, PipelineBuilder plan, ReadOnlySpan<EffectImage> inputs)
+    public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, PipelineBuilder plan, ReadOnlySpan<EffectTemplateImage> inputs)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(plan);
@@ -41,21 +41,19 @@ public sealed record GaussianBlurEffect : ImageEffectDefinition
             throw new ArgumentException("The effect requires one image.", nameof(inputs));
         }
 
-        EffectImage input = inputs[0];
+        EffectTemplateImage input = inputs[0];
 
-        context.EnsureAlive();
-        ImageEffectPipelineExtensions.ValidateImage(input);
-        EffectImage output = input;
+        EffectTemplateImage output = input;
         int radiusX = ImageEffectGraph.Radius(SigmaX);
         int radiusY = ImageEffectGraph.Radius(SigmaY);
         if (radiusX > 0)
         {
-            output = EffectGpuPass.Append(context, plan, output, output, output.Bounds.Outset(radiusX, 0), new(1, SigmaX, radiusX, 0));
+            output = EffectGpuPass.Declare(context, plan, output, output, output.Bounds.Outset(radiusX, 0), new(1, SigmaX, radiusX, 0));
         }
 
         if (radiusY > 0)
         {
-            output = EffectGpuPass.Append(context, plan, output, output, output.Bounds.Outset(0, radiusY), new(2, SigmaY, radiusY, 0));
+            output = EffectGpuPass.Declare(context, plan, output, output, output.Bounds.Outset(0, radiusY), new(2, SigmaY, radiusY, 0));
         }
 
         return output;

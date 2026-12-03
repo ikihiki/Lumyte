@@ -1,0 +1,48 @@
+using Lumyte.Graphics.Abstractions;
+
+namespace Lumyte.Graphics.Pipelines;
+
+/// <summary>Resolves definition symbols in exactly one recording invocation.</summary>
+public sealed class GraphicsTemplateContext
+{
+    private readonly GraphicsPipelineTemplateInstance _instance;
+    private readonly int _pass;
+
+    internal GraphicsTemplateContext(GraphicsPipelineTemplateInstance instance, int pass, GraphicsPipelineContext context)
+    {
+        _instance = instance;
+        _pass = pass;
+        Context = context;
+    }
+
+    /// <summary>Gets the scoped common recording context.</summary>
+    public GraphicsPipelineContext Context { get; }
+
+    /// <summary>Gets the instance-owned payload after successful preparation.</summary>
+    public IDisposable Payload => _instance.Payload(_pass);
+
+    /// <summary>Resolves an immutable definition symbol to this insertion's live handle.</summary>
+    /// <param name="texture">The definition symbol.</param>
+    /// <returns>A graph-local handle accepted by the common recording context.</returns>
+    public GraphicsPipelineTexture Texture(GraphicsTemplateTexture texture) => _instance.Texture(texture);
+
+    /// <summary>Resolves a typed raw buffer symbol in this recording instance.</summary>
+    /// <typeparam name="T">The unmanaged element.</typeparam>
+    /// <param name="buffer">The definition symbol.</param>
+    /// <returns>The graph-local handle.</returns>
+    public GraphicsPipelineBuffer<T> Buffer<T>(GraphicsTemplateBuffer<T> buffer)
+        where T : unmanaged => _instance.Buffer(buffer);
+
+    /// <summary>Resolves shader data while preserving its generated transfer metadata.</summary>
+    /// <typeparam name="T">The generated argument type.</typeparam>
+    /// <param name="buffer">The definition symbol.</param>
+    /// <returns>The graph-local handle.</returns>
+    public GraphicsPipelineShaderDataBuffer<T> ShaderDataBuffer<T>(GraphicsTemplateShaderDataBuffer<T> buffer)
+        where T : struct, IShaderArguments => _instance.ShaderDataBuffer(buffer);
+
+    /// <summary>Gets a typed value snapshotted for this invocation.</summary>
+    /// <typeparam name="T">The exact parameter type.</typeparam>
+    /// <param name="parameter">The declared parameter identity.</param>
+    /// <returns>This instance's value.</returns>
+    public T Parameter<T>(GraphicsTemplateParameter<T> parameter) => _instance.Parameter(parameter);
+}

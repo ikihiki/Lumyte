@@ -9,19 +9,22 @@ public sealed class GraphicsPipelineShaderDataBuffer<T> : GraphicsPipelineResour
 {
     private readonly ShaderArtifact? _artifact;
     private readonly ulong _count;
+    private readonly MemoryPreference _declaredMemory;
 
     internal GraphicsPipelineShaderDataBuffer(GraphicsPipelineBuilder owner, IGraphicsShaderDataBuffer<T> buffer, BarrierScope scope, string name)
         : base(owner, buffer, TextureState.Undefined, scope, name)
     {
     }
 
-    internal GraphicsPipelineShaderDataBuffer(GraphicsPipelineBuilder owner, ShaderArtifact artifact, ulong count, string name)
+    internal GraphicsPipelineShaderDataBuffer(GraphicsPipelineBuilder owner, ShaderArtifact artifact, ulong count, string name, MemoryPreference memory = MemoryPreference.Automatic)
         : base(owner, null, TextureState.Undefined, default, name)
     {
-        (_artifact, _count) = (artifact, count);
+        (_artifact, _count, _declaredMemory) = (artifact, count, memory);
     }
 
     internal ulong Count => Allocation is IGraphicsShaderDataBuffer<T> buffer ? buffer.Count : _count;
+
+    internal MemoryPreference Memory => Allocation is IGraphicsShaderDataBuffer<T> buffer ? buffer.Memory : _declaredMemory;
 
     internal override string Kind => "ShaderDataBuffer";
 
@@ -29,8 +32,7 @@ public sealed class GraphicsPipelineShaderDataBuffer<T> : GraphicsPipelineResour
 
     internal override void Validate(TextureState state, BarrierScope scope)
     {
-        MemoryPreference memory = Allocation is IGraphicsShaderDataBuffer<T> buffer ? buffer.Memory : MemoryPreference.Automatic;
-        ResourceAccess allowed = memory == MemoryPreference.Upload
+        ResourceAccess allowed = Memory == MemoryPreference.Upload
             ? ResourceAccess.HostWrite | ResourceAccess.CopyRead
             : ResourceAccess.CopyWrite | ResourceAccess.ShaderRead;
         if ((scope.Access & ~allowed) != 0)

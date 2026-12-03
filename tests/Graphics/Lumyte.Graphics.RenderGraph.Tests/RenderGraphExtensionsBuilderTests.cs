@@ -32,7 +32,7 @@ public sealed class RenderGraphExtensionsBuilderTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => builder.BuildAsync().AsTask());
         builder.Dispose();
         Assert.Equal(["prepare-second", "prepare-third"], events);
-        using var graph = new RenderGraph(extensions: extensions);
+        using var graph = new GraphicsPipelineBuilder(extensions: extensions);
         Assert.IsType<FirstState>(graph.GetExtension<FirstState>());
         Assert.IsType<SecondState>(graph.GetExtension<SecondState>());
         Assert.IsType<ThirdState>(graph.GetExtension<ThirdState>());
@@ -164,7 +164,7 @@ public sealed class RenderGraphExtensionsBuilderTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => builder.BuildAsync().AsTask());
         prepared.SetResult(new(static _ => new()));
         using GraphicsPipelineExtensions extensions = await build;
-        using var graph = new RenderGraph(extensions: extensions);
+        using var graph = new GraphicsPipelineBuilder(extensions: extensions);
         Assert.IsType<FirstState>(graph.GetExtension<FirstState>());
     }
 

@@ -19,7 +19,7 @@ public sealed class ReviewRegressionTests
     [Fact]
     public void PartialBufferUpdatesRetainPreviousWriters()
     {
-        var graph = new RenderGraph(new TestDevice());
+        var graph = new GraphicsPipelineBuilder(new TestDevice());
         using var source = new TestBuffer();
         GraphicsPipelineBuffer<uint> imported = graph.ImportBuffer(source, CopyRead);
         GraphicsPipelineBuffer<uint> output = graph.CreateBuffer(new BufferDesc<uint> { Count = 4, Usage = BufferUsage.CopyDestination | BufferUsage.CopySource });
@@ -41,7 +41,7 @@ public sealed class ReviewRegressionTests
     [Fact]
     public void PartialTextureUpdatesRetainPreviousWriters()
     {
-        var graph = new RenderGraph(new TestDevice());
+        var graph = new GraphicsPipelineBuilder(new TestDevice());
         using var source = new TestTexture { MipLevels = 1, ArrayLayers = 2 };
         GraphicsPipelineTexture imported = graph.ImportTexture(source, TextureState.CopySource, CopyRead);
         GraphicsPipelineTexture output = graph.CreateTexture(new TextureDesc
@@ -74,7 +74,7 @@ public sealed class ReviewRegressionTests
     [Fact]
     public void DiscardRequiresWriteOnlyAccess()
     {
-        var graph = new RenderGraph();
+        var graph = new GraphicsPipelineBuilder();
         using var textureAllocation = new TestTexture();
         using var bufferAllocation = new TestBuffer();
         using var shaderAllocation = new TestShaderDataBuffer();
@@ -99,7 +99,7 @@ public sealed class ReviewRegressionTests
     [Fact]
     public void ImportedBufferReadersSynchronizeAdditionalStages()
     {
-        var graph = new RenderGraph();
+        var graph = new GraphicsPipelineBuilder();
         using var allocation = new TestBuffer();
         GraphicsPipelineBuffer<uint> buffer = graph.ImportBuffer(allocation, FragmentRead);
         graph.AddPass("compute", _ => { }).UseBuffer(buffer, ComputeRead).KeepAlive();
@@ -117,7 +117,7 @@ public sealed class ReviewRegressionTests
     [Fact]
     public void WritesAfterExpandedReadersRetainEveryPrecedingStage()
     {
-        var graph = new RenderGraph();
+        var graph = new GraphicsPipelineBuilder();
         using var allocation = new TestBuffer();
         GraphicsPipelineBuffer<uint> buffer = graph.ImportBuffer(allocation, FragmentRead);
         graph.AddPass("compute", _ => { }).UseBuffer(buffer, ComputeRead).KeepAlive();
@@ -136,7 +136,7 @@ public sealed class ReviewRegressionTests
     [Fact]
     public void ImportedBufferReadersSynchronizeAdditionalAccesses()
     {
-        var graph = new RenderGraph();
+        var graph = new GraphicsPipelineBuilder();
         using var allocation = new TestBuffer();
         var before = new BarrierScope(PipelineStage.AllCommands, ResourceAccess.CopyRead);
         var after = new BarrierScope(PipelineStage.AllCommands, ResourceAccess.ShaderRead);
@@ -155,7 +155,7 @@ public sealed class ReviewRegressionTests
     [Fact]
     public void ImportedTextureReadersSynchronizeWithoutAStateChange()
     {
-        var graph = new RenderGraph();
+        var graph = new GraphicsPipelineBuilder();
         using var allocation = new TestTexture();
         GraphicsPipelineTexture texture = graph.ImportTexture(allocation, TextureState.Sampled, FragmentRead);
         graph.AddPass("compute", _ => { }).UseTexture(texture, TextureState.Sampled, ComputeRead).KeepAlive();
@@ -174,7 +174,7 @@ public sealed class ReviewRegressionTests
     [Fact]
     public void ExpandedReadScopesStillBatchAllFollowingReaders()
     {
-        var graph = new RenderGraph();
+        var graph = new GraphicsPipelineBuilder();
         using var allocation = new TestBuffer();
         GraphicsPipelineBuffer<uint> buffer = graph.ImportBuffer(allocation, CopyRead);
         graph.AddPass("fragment", _ => { }).UseBuffer(buffer, FragmentRead).KeepAlive();
@@ -193,12 +193,12 @@ public sealed class ReviewRegressionTests
     public void ConsecutiveGraphsSynchronizeNewReadersAfterAnEarlierWriter()
     {
         using var allocation = new TestBuffer();
-        var first = new RenderGraph();
+        var first = new GraphicsPipelineBuilder();
         GraphicsPipelineBuffer<uint> output = first.ImportBuffer(allocation, default);
         first.AddPass("copy", _ => { }).UseBuffer(output, CopyWrite);
         first.AddPass("fragment", _ => { }).UseBuffer(output, FragmentRead).KeepAlive();
         using CompiledGraphicsPipeline firstPlan = first.Compile();
-        var second = new RenderGraph();
+        var second = new GraphicsPipelineBuilder();
         GraphicsPipelineBuffer<uint> input = second.ImportBuffer(allocation, firstPlan.GetFinalScope(output));
         second.AddPass("compute", _ => { }).UseBuffer(input, ComputeRead).KeepAlive();
         using CompiledGraphicsPipeline secondPlan = second.Compile();

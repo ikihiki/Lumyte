@@ -4,7 +4,7 @@ using Lumyte.Graphics.Drawing2D.RenderGraph;
 using Lumyte.Graphics.Pipelines;
 using Lumyte.Resources;
 using Lumyte.Resources.Graphics.Drawing2D;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.UI.SampleSupport;
 

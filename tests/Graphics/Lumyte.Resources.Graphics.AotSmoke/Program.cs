@@ -39,7 +39,7 @@ internal static class Program
         Task<GraphicsPipelineExtensions> building = new GraphicsPipelineExtensionsBuilder().AddResources(manager).BuildAsync().AsTask();
         Wait(building, execution);
         using GraphicsPipelineExtensions extensions = building.Result;
-        using var graph = new Lumyte.Graphics.RenderGraph.RenderGraph(extensions: extensions);
+        using var graph = new Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder(extensions: extensions);
         ResourceRenderGraphImports imports = graph.ImportResources();
         Task<ShaderArtifact> loading = imports.AcquireAsync(new ResourceKey<ShaderArtifact>("shader")).AsTask();
         Wait(loading, execution);
@@ -103,7 +103,7 @@ internal static class Program
 
         Require(source.Opens == (custom ? 2 : 0));
         Require(device.Shaders.Count == 2);
-        using var graph = new Lumyte.Graphics.RenderGraph.RenderGraph(device, extensions: extensions);
+        using var graph = new Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder(device, extensions: extensions);
         EffectImage image = CreateImage(graph);
         var owned = new OwnedResource();
         var nested = new OwnedResource();
@@ -112,8 +112,8 @@ internal static class Program
         Require(ReferenceEquals(layer.Effects, graph.GetExtension<ImageEffectsPipelineContext>()));
         Require(layer.Append(image, nested) == image);
         Require(graph.AppendEffect(new OwningEffect(owned), image) == image);
-        Require(ReferenceEquals(owned.Shaders, nested.Shaders));
-        Require(owned.Shaders is not null && device.Shaders.Count == 2);
+        Require(owned.Shaders is null && nested.Shaders is null);
+        Require(device.Shaders.Count == 2);
         Require(source.Opens == (custom ? 2 : 0));
         using CompiledGraphicsPipeline plan = graph.Compile();
         graph.Dispose();
@@ -122,6 +122,13 @@ internal static class Program
         Task<int> trimming = manager.TrimAsync().AsTask();
         Wait(trimming, execution);
         Require(trimming.Result == 0 && !owned.Disposed && !nested.Disposed && device.Shaders.TrueForAll(shader => !shader.Disposed));
+        using (var commands = new SmokeCommands())
+        {
+            plan.Record(commands);
+            Require(ReferenceEquals(owned.Shaders, nested.Shaders));
+            Require(owned.Shaders is not null);
+        }
+
         plan.Dispose();
         Require(owned.Disposed && nested.Disposed);
         Wait(manager.TrimAsync().AsTask(), execution);
@@ -134,7 +141,7 @@ internal static class Program
     private static void VerifyDirectImageEffects()
     {
         var device = new SmokeDevice();
-        using var graph = new Lumyte.Graphics.RenderGraph.RenderGraph(device);
+        using var graph = new Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder(device);
         EffectImage image = CreateImage(graph);
         var owned = new OwnedResource();
         var nested = new OwnedResource();
@@ -150,12 +157,18 @@ internal static class Program
         using CompiledGraphicsPipeline plan = graph.Compile();
         graph.Dispose();
         Require(!owned.Disposed && !nested.Disposed);
+        using (var commands = new SmokeCommands())
+        {
+            plan.Record(commands);
+            Require(ReferenceEquals(owned.Shaders, nested.Shaders));
+        }
+
         plan.Dispose();
         Require(owned.Disposed && nested.Disposed);
         device.DisposeAsync().GetAwaiter().GetResult();
     }
 
-    private static EffectImage CreateImage(Lumyte.Graphics.RenderGraph.RenderGraph graph)
+    private static EffectImage CreateImage(Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder graph)
     {
         GraphicsPipelineTexture texture = graph.CreateTexture(new TextureDesc
         {
@@ -241,9 +254,9 @@ internal static class Program
 
     private sealed class LayerImports
     {
-        private readonly Lumyte.Graphics.RenderGraph.RenderGraph _graph;
+        private readonly Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder _graph;
 
-        internal LayerImports(Lumyte.Graphics.RenderGraph.RenderGraph graph)
+        internal LayerImports(Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder graph)
         {
             _graph = graph;
             Effects = graph.GetExtension<ImageEffectsPipelineContext>();
@@ -263,10 +276,13 @@ internal static class Program
 
         public override EffectPixelRect GetRequiredInputBounds(int inputIndex, EffectPixelRect output) => output;
 
-        public override EffectImage AppendPasses(EffectPreparationContext context, Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder graph, ReadOnlySpan<EffectImage> inputs)
+        public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder graph, ReadOnlySpan<EffectTemplateImage> inputs)
         {
-            Resource.Shaders = context.Shaders;
-            context.Own(Resource);
+            context.Prepare(graph, owner =>
+            {
+                Resource.Shaders = owner.Shaders;
+                owner.Own(Resource);
+            });
             return inputs[0];
         }
     }

@@ -1,0 +1,67 @@
+using Lumyte.Graphics.Abstractions;
+
+namespace Lumyte.Graphics.Pipelines;
+
+/// <summary>Defines typed shader data and transfer metadata without reflection or a prepared argument table.</summary>
+/// <typeparam name="T">The generated shader argument type.</typeparam>
+public sealed class GraphicsTemplateShaderDataBuffer<T> : GraphicsTemplateStorage
+    where T : struct, IShaderArguments
+{
+    internal GraphicsTemplateShaderDataBuffer(GraphicsPipelineTemplateBuilder owner, int index, ShaderArtifact artifact, ulong count, string name, GraphicsTemplateParameter<GraphicsPipelineShaderDataBuffer<T>>? binding, MemoryPreference memory)
+        : base(owner, index, count, name, binding is not null)
+    {
+        Artifact = artifact;
+        Binding = binding;
+        Memory = memory;
+    }
+
+    /// <summary>Gets the immutable ABI artifact.</summary>
+    public ShaderArtifact Artifact { get; }
+
+    /// <summary>Gets the exact input memory purpose, or Automatic for temporary data.</summary>
+    public MemoryPreference Memory { get; }
+
+    /// <summary>Gets the explicit typed binding parameter, or null for temporary data.</summary>
+    public GraphicsTemplateParameter<GraphicsPipelineShaderDataBuffer<T>>? Binding { get; }
+
+    internal override GraphicsPipelineResource Instantiate(GraphicsPipelineBuilder builder, IReadOnlyDictionary<GraphicsTemplateParameter, object?> arguments)
+        => Binding is null ? builder.CreateShaderDataBuffer<T>(Artifact, Count, Name) : (GraphicsPipelineShaderDataBuffer<T>)arguments[Binding]!;
+
+    internal override void ValidateInput(GraphicsPipelineBuilder builder, IReadOnlyDictionary<GraphicsTemplateParameter, object?> arguments)
+    {
+        if (Binding is not null)
+        {
+            var resource = (GraphicsPipelineShaderDataBuffer<T>)arguments[Binding]!;
+            builder.CheckResource(resource);
+            if (resource.Count != Count || resource.Memory != Memory)
+            {
+                throw new ArgumentException("Shader-data input count differs from its definition.");
+            }
+        }
+    }
+
+    internal override void Declare(GraphicsPipelinePass pass, GraphicsPipelineResource resource, ulong offset, ulong count, BarrierScope scope, bool discard)
+    {
+        if (discard)
+        {
+            if (offset != 0 || count != Count)
+            {
+                throw new ArgumentException("Discard requires the entire shader data buffer.");
+            }
+
+            pass.UseShaderDataBuffer((GraphicsPipelineShaderDataBuffer<T>)resource, scope, true);
+        }
+        else
+        {
+            pass.UseShaderDataBuffer((GraphicsPipelineShaderDataBuffer<T>)resource, offset, count, scope);
+        }
+    }
+
+    internal override void ValidateUse(ulong offset, ulong count, BarrierScope scope, bool discard)
+    {
+        using var owner = new GraphicsPipelineBuilder();
+        Declare(owner.AddPass("validate", _ => { }), new GraphicsPipelineShaderDataBuffer<T>(owner, Artifact, Count, Name, Memory), offset, count, scope, discard);
+    }
+
+    internal override void Export(GraphicsPipelineBuilder builder, GraphicsPipelineResource resource, BarrierScope scope) => builder.ExportShaderDataBuffer((GraphicsPipelineShaderDataBuffer<T>)resource, scope);
+}

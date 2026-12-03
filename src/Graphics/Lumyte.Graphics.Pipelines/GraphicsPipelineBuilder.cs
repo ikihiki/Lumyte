@@ -293,6 +293,34 @@ public class GraphicsPipelineBuilder : IDisposable
         return pass;
     }
 
+    /// <summary>Checks a non-owning resource identity without changing declarations.</summary>
+    /// <param name="resource">The candidate resource.</param>
+    /// <returns>True when the resource belongs to this builder.</returns>
+    public bool Contains(GraphicsPipelineResource resource) => resource is not null && ReferenceEquals(resource.Owner, this);
+
+    /// <summary>Expands an admitted graphics template into this builder before the common final compile.</summary>
+    /// <param name="template">The reusable immutable definition.</param>
+    /// <param name="inputs">Explicit definition-symbol to graph-handle bindings.</param>
+    /// <param name="arguments">The checked per-invocation typed values.</param>
+    /// <returns>Fresh resource and pass identities for this insertion.</returns>
+    public GraphicsPipelineTemplateInstance Invoke(GraphicsPipelineTemplate template, IReadOnlyDictionary<GraphicsTemplateTexture, GraphicsPipelineTexture>? inputs = null, GraphicsTemplateArguments? arguments = null)
+    {
+        EnsureBuilding();
+        ArgumentNullException.ThrowIfNull(template);
+        GraphicsPipelineTemplateInstance instance = template.Admit(this, inputs ?? new Dictionary<GraphicsTemplateTexture, GraphicsPipelineTexture>(), arguments);
+        Retain(instance);
+        try
+        {
+            instance.Expand(this);
+            return instance;
+        }
+        catch
+        {
+            _faulted = true;
+            throw;
+        }
+    }
+
     /// <summary>Compiles dependencies, culls unused work and plans barriers without GPU allocation.</summary>
     /// <param name="frameId">The nonnegative application frame number, or zero when unspecified.</param>
     /// <param name="capture">Optional bounded descriptions for this compilation; otherwise only an observer request enables capture.</param>

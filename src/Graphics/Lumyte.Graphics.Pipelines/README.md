@@ -309,11 +309,26 @@ IGraphicDevice device = validated;
 
 任意診断は[Lumyte.Graphics.Validation](../Lumyte.Graphics.Validation/README.md)のValidationDeviceで選択します。backendを借用し、すべての子資源をwrapperから作ります。rawはValidationEnabledがfalseで診断engineを持たず、wrapperはtrueです。Graphの参照準備、依存query、寿命・同期・配置診断はこの層が担当します。native backendの必須bounds／memory safety／ABI／ReferenceCount検査は継続します。既存の固定checkpoint測定からこの新しい層の性能は主張しません。
 
-## 管理境界
+## Graphics専用テンプレート
 
-このassemblyが資源identity・pass/use・依存順・culling・barrier・一時allocation・準備・shader binding・記録・寿命を所有します。
-上位のRenderGraphはGraphicsPipelineBuilderを継承する入口で、別engineやnested Recordを持ちません。
-ImageEffectsもこの基盤を直接参照します。従来のRenderGraph接頭辞のhandle/context/descriptor型は
-GraphicsPipeline接頭辞の共通契約へ移行します。旧名のbinary/source互換を保証する変更ではありません。
-profilingの既存EventSource名とencoder cleanup例外keyは、既存collector接続のため維持します。
-実際のFinish/Submit/Waitは呼出側が行い、RecordがGPU完了を意味するわけではありません。
+GraphicsPipelineTemplateBuilderでdevice-freeのsymbol/pass/useを宣言し、Compileして
+GraphicsPipelineTemplateを作ります。定義にはtexture・typed storage・依存・state/scope・
+view/range・sampler descriptor・typed parameter・prepare/record recipeが入ります。
+neutral Core PipelineTemplateのstage/edgeだけをGPUテンプレートとは扱いません。
+
+builder.Invoke(template, textureInputs, arguments)は明示入力を検証し、毎回freshなresource/pass/binding identityへ展開します。
+最後のbuilder.Compileが全挿入をまとめてculling/barrierを計画するので、opaqueな子planをRecordする方式ではありません。
+引数はsnapshotし、借用の値の寿命は呼出側が守ります。native importsはtemplateの隠れた状態にせずbindingとして渡します。
+
+テンプレートのMarkOutputはprojectionです。callerが必要なinstance.Texture(result)を最終出力としてMarkOutputします。
+Explicit ExportTexture/ExportBufferは外部観測のrootです。利用しない挿入は、KeepAlive等がなければcullされます。
+既存のRecord前preparation・単一shader registration owner・GPU完了後回収は同じengineに従います。
+
+template.Disposeは新規admissionを閉じますが、挿入済みconsumerの定義を無効化しません。
+partial Invokeはownerを先に保持し、失敗時はbuilderをsealedにして未公開のpartial planがCompileされることを防ぎます。
+解放の失敗は同じledgerでretryできます。Prepareの部分資源も生成直後にOwnで移してください。
+
+共通側はRenderGraphに依存しません。上位RenderGraphはtemplate作者adapterとしてのみ接続し、effectも専用templateをInvokeします。
+旧RenderGraph接頭辞のhandle/context等にはbinary/source互換shimを提供しません。
+profilerの既存EventSource名とencoder cleanup例外keyは収集側との接続のため維持します。
+詳細は [GRAPHICS-0072](../../../docs/adr/graphics/GRAPHICS-0072-image-effect-pipelines.md) を参照してください。

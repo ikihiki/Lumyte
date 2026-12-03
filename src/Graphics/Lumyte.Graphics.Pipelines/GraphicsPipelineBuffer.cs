@@ -20,6 +20,13 @@ public sealed class GraphicsPipelineBuffer<T> : GraphicsPipelineResource
         _desc = desc with { };
     }
 
+    internal BufferDesc<T> Description => _desc ?? new BufferDesc<T>
+    {
+        Count = ((IGraphicsBuffer<T>)Allocation!).Count,
+        Usage = ((IGraphicsBuffer<T>)Allocation!).Usage,
+        Memory = ((IGraphicsBuffer<T>)Allocation!).Memory,
+    };
+
     internal ulong Count => Allocation is IGraphicsBuffer<T> buffer ? buffer.Count : _desc!.Count;
 
     internal override string Kind => "Buffer";

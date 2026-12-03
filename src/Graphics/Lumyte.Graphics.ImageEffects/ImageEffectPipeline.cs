@@ -1,9 +1,11 @@
+using Lumyte.Graphics.Abstractions;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Pipelines;
 using PipelineBuilder = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.ImageEffects;
 
-/// <summary>Reusable analyzed CPU effect topology, lowered through the common pipeline into a caller-owned graphics pipeline.</summary>
+/// <summary>Reusable effect topology specialized into canonical graphics templates before final GPU planning.</summary>
 /// <remarks>Contains no graph-local images, prepared resources or execution state. Effect definitions remain borrowed immutable author data.</remarks>
 public sealed class ImageEffectPipeline
 {
@@ -57,6 +59,54 @@ public sealed class ImageEffectPipeline
 
         operations[count] = new(effect, Enumerable.Range(0, count).ToArray(), -1);
         return new(operations, count);
+    }
+
+    /// <summary>Freezes actual GPU recipes for checked image metadata without binding any execution handles.</summary>
+    /// <param name="inputs">The exact input descriptor, bounds and semantic contracts.</param>
+    /// <param name="generatorSemantic">The interpretation used by zero-input generators.</param>
+    /// <returns>A reusable graphics template for this metadata specialization.</returns>
+    /// <remarks>No specialization cache is retained. Different origins or semantics specialize again at Append, before final compile or Record.</remarks>
+    public ImageEffectGraphicsTemplate Specialize(ReadOnlySpan<EffectImageSchema> inputs, EffectColorSemantic generatorSemantic = EffectColorSemantic.DisplayLinear)
+    {
+        if (inputs.Length != InputCount)
+        {
+            throw new ArgumentException("The input schema count must match the topology.", nameof(inputs));
+        }
+
+        if (!Enum.IsDefined(generatorSemantic))
+        {
+            throw new ArgumentException("Unknown generator color interpretation.", nameof(generatorSemantic));
+        }
+
+        var builder = new GraphicsPipelineTemplateBuilder();
+        GraphicsTemplateParameter<ImageEffectShaders?> shaders = builder.Parameter<ImageEffectShaders?>();
+        var symbols = new EffectTemplateImage[inputs.Length];
+        for (int index = 0; index < inputs.Length; index++)
+        {
+            EffectImageSchema schema = inputs[index];
+            ArgumentNullException.ThrowIfNull(schema.Description);
+            if (schema.Bounds.IsEmpty || !Enum.IsDefined(schema.ColorSemantic) || schema.Description.Width != schema.Bounds.Width || schema.Description.Height != schema.Bounds.Height || schema.Description.Format != TextureFormat.Rgba16Float || schema.Description.MipLevels != 1 || schema.Description.ArrayLayers != 1 || (schema.Description.Usage & TextureUsage.Sampled) == 0)
+            {
+                throw new ArgumentException("Input schema must describe a sampled Rgba16Float image matching positive bounds.", nameof(inputs));
+            }
+
+            symbols[index] = new(builder.InputTexture(schema.Description, $"effect-input-{index}"), schema.Bounds, schema.ColorSemantic);
+        }
+
+        var environment = new Environment(builder, new EffectTemplateContext(generatorSemantic, shaders), symbols, new EffectTemplateImage[_operations.Length]);
+        using var plan = new CompiledPipelinePlan<Environment>(_template, budget: _budget);
+        {
+            ValueTask execution = plan.ExecuteAsync(new Executor(_operations), environment);
+            if (!execution.IsCompleted)
+            {
+                throw new InvalidOperationException("Effect pass declaration must finish inline.");
+            }
+
+            execution.GetAwaiter().GetResult();
+            EffectTemplateImage output = environment.Results[^1];
+            builder.MarkOutput(output.Texture);
+            return new(builder.Compile(), symbols, output, shaders);
+        }
     }
 
     internal static ImageEffectPipeline FromGraph(ImageEffectGraph graph)
@@ -129,18 +179,10 @@ public sealed class ImageEffectPipeline
             }
         }
 
-        var environment = new Environment(graph, context, inputs.ToArray(), new EffectImage[_operations.Length]);
-        using var plan = new CompiledPipelinePlan<Environment>(_template, budget: _budget);
         try
         {
-            ValueTask execution = plan.ExecuteAsync(new Executor(_operations), environment);
-            if (!execution.IsCompleted)
-            {
-                throw new InvalidOperationException("Effect pass declaration must finish inline.");
-            }
-
-            execution.GetAwaiter().GetResult();
-            return environment.Results[^1];
+            using ImageEffectGraphicsTemplate specialized = Specialize(inputs.ToArray().Select(input => new EffectImageSchema(input.Bounds, input.ColorSemantic, input.Texture.Description)).ToArray(), context.ColorSemantic);
+            return specialized.Invoke(graph, inputs, context.Shaders);
         }
         catch
         {
@@ -160,7 +202,7 @@ public sealed class ImageEffectPipeline
 
     private sealed record Operation(ImageEffectDefinition? Definition, int[] Inputs, int Source);
 
-    private sealed record Environment(PipelineBuilder Graph, EffectPreparationContext Context, EffectImage[] Inputs, EffectImage[] Results);
+    private sealed record Environment(GraphicsPipelineTemplateBuilder Graph, EffectTemplateContext Context, EffectTemplateImage[] Inputs, EffectTemplateImage[] Results);
 
     private sealed class Executor(Operation[] operations) : IPipelineEnvironmentExecutor<Environment>
     {
@@ -169,7 +211,7 @@ public sealed class ImageEffectPipeline
         public void Start(LogicalStageKey key, int callSiteId, Environment environment, PipelineStageCompletionToken completion)
         {
             Operation operation = operations[callSiteId];
-            EffectImage output;
+            EffectTemplateImage output;
             if (operation.Definition is ImageEffectDefinition effect)
             {
                 if (effect.InputCount != operation.Inputs.Length)
@@ -177,7 +219,7 @@ public sealed class ImageEffectPipeline
                     throw new InvalidOperationException("An analyzed effect changed its input count.");
                 }
 
-                var images = new EffectImage[operation.Inputs.Length];
+                var images = new EffectTemplateImage[operation.Inputs.Length];
                 var bounds = new EffectPixelRect[images.Length];
                 EffectColorSemantic semantic = images.Length == 0 ? environment.Context.ColorSemantic : environment.Results[operation.Inputs[0]].ColorSemantic;
                 for (int i = 0; i < images.Length; i++)
@@ -196,7 +238,7 @@ public sealed class ImageEffectPipeline
                     throw new InvalidOperationException("An effect must declare positive output dimensions.");
                 }
 
-                output = effect.AppendPasses(environment.Context.WithColorSemantic(semantic), environment.Graph, images);
+                output = effect.DeclarePasses(environment.Context.WithColorSemantic(semantic), environment.Graph, images);
                 if (output.Bounds != expected || output.ColorSemantic != effect.GetOutputColorSemantic(semantic))
                 {
                     throw new InvalidOperationException("An effect must match its declared output bounds and color semantic.");
@@ -207,7 +249,18 @@ public sealed class ImageEffectPipeline
                 output = environment.Inputs[operation.Source];
             }
 
-            ValidateImage(environment.Graph, output);
+            if (output.Texture is null || output.Bounds.IsEmpty || !Enum.IsDefined(output.ColorSemantic))
+            {
+                throw new InvalidOperationException("Effect declaration returned an invalid image schema.");
+            }
+
+            environment.Graph.Check(output.Texture);
+            TextureDesc description = output.Texture.Description;
+            if (description.Width != output.Bounds.Width || description.Height != output.Bounds.Height || description.Format != TextureFormat.Rgba16Float || description.MipLevels != 1 || description.ArrayLayers != 1 || (description.Usage & TextureUsage.Sampled) == 0)
+            {
+                throw new InvalidOperationException("Effect output must be a sampled, single-mip/layer Rgba16Float texture matching its declared bounds.");
+            }
+
             environment.Results[callSiteId] = output;
             completion.TryComplete();
         }

@@ -151,7 +151,7 @@ public sealed class RendererResourceTests
         ResourceManager manager = services.GetRequiredService<ResourceManager>();
         using ResourceReference<Renderer2DResource> reference = await manager.AcquireRenderer2DAsync();
         TestDevice device = Assert.Single(state.Devices);
-        using var graph = new Lumyte.Graphics.RenderGraph.RenderGraph(device);
+        using var graph = new Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder(device);
         var desc = new TextureDesc { Width = 16, Height = 16, Format = TextureFormat.Rgba16Float, Usage = TextureUsage.RenderAttachment };
         var target = new RenderTargetBinding2D { Texture = graph.CreateTexture(desc), Description = desc };
         var canvas = new RenderGraphCanvas2D();
@@ -190,7 +190,7 @@ public sealed class RendererResourceTests
         surface.UpdateLayout();
         TestDevice original = state.Devices[0];
         TestProgramPipeline pipeline = Assert.Single(original.Programs);
-        using var oldGraph = new Lumyte.Graphics.RenderGraph.RenderGraph(original);
+        using var oldGraph = new Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder(original);
         using UiGraphFrame oldFrame = await AppendAsync(oldGraph);
         var reload = new TaskCompletionSource<ResourceReloadResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         manager.Reloaded += (_, args) =>
@@ -203,7 +203,7 @@ public sealed class RendererResourceTests
         manager.ReloadFailed += (_, args) => reload.TrySetException(args.Error);
         source.Change();
         await reload.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        using var nextGraph = new Lumyte.Graphics.RenderGraph.RenderGraph(original);
+        using var nextGraph = new Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder(original);
         using UiGraphFrame nextFrame = await AppendAsync(nextGraph);
         Assert.Equal(2, original.Programs.Count(program => !program.Disposed));
 
@@ -223,7 +223,7 @@ public sealed class RendererResourceTests
         Assert.True(pipeline.Disposed);
         original.Lose();
         surface.Dispatch(new UiFocusLostInput());
-        using var lostGraph = new Lumyte.Graphics.RenderGraph.RenderGraph(original);
+        using var lostGraph = new Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder(original);
         await Assert.ThrowsAsync<InvalidOperationException>(async () => await AppendAsync(lostGraph));
         await original.WaitForRetirementAsync();
         nextGraph.Dispose();
@@ -231,7 +231,7 @@ public sealed class RendererResourceTests
         await devices.RecoverAsync();
         GraphicsResourceRuntime runtime = services.GetRequiredService<GraphicsResourceRuntime>();
         Assert.Equal(ResourceReloadStatus.Published, (await manager.RebuildRuntimeAsync([runtime.Id])).Status);
-        using var recoveredGraph = new Lumyte.Graphics.RenderGraph.RenderGraph(state.Devices[1]);
+        using var recoveredGraph = new Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder(state.Devices[1]);
         using UiGraphFrame recovered = await AppendAsync(recoveredGraph);
         Assert.Equal(handle, reference.Handle);
         Assert.Single(state.Devices[1].Programs);
@@ -239,7 +239,7 @@ public sealed class RendererResourceTests
         recoveredGraph.Dispose();
         recovered.Dispose();
 
-        async ValueTask<UiGraphFrame> AppendAsync(Lumyte.Graphics.RenderGraph.RenderGraph graph)
+        async ValueTask<UiGraphFrame> AppendAsync(Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder graph)
         {
             var description = new TextureDesc { Width = 16, Height = 16, Format = TextureFormat.Rgba16Float, Usage = TextureUsage.RenderAttachment };
             var target = new RenderTargetBinding2D { Texture = graph.CreateTexture(description), Description = description, LoadOp = AttachmentLoadOp.Clear };

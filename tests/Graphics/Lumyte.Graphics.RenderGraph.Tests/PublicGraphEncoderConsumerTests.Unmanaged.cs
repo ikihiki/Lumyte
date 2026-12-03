@@ -15,7 +15,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
     {
         // This validation-enabled fixture explicitly opts into ordinary field diagnostics.
         ShaderTransfer.ReflectFields(typeof(PlainInputs));
-        using var graph = new RenderGraph(new PublicGraphConsumerDevice { ValidationEnabled = true });
+        using var graph = new GraphicsPipelineBuilder(new PublicGraphConsumerDevice { ValidationEnabled = true });
         using var pipeline = new PublicGraphConsumerComputePipeline(Artifact(ShaderStage.Compute));
         graph.AddPass("plain numeric", context =>
         {
@@ -37,7 +37,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
     public void OrdinaryUnmanagedGraphStorageUsesRawBufferPath()
     {
         var device = new TestDevice();
-        using var graph = new RenderGraph(device);
+        using var graph = new GraphicsPipelineBuilder(device);
         GraphicsPipelineBuffer<Vector3> buffer = graph.CreateShaderDataBuffer<Vector3>(Artifact(ShaderStage.Compute), 2);
         graph.AddPass("initialize", context =>
         {

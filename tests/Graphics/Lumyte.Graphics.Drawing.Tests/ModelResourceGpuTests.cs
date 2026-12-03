@@ -14,7 +14,7 @@ using Lumyte.Resources.Graphics;
 using Lumyte.Resources.Graphics.Drawing;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.Drawing.Tests;
 

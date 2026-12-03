@@ -12,7 +12,7 @@ public sealed class GraphAliasTests
     public void FutureSampledOutputDoesNotJoinEarlierPassTable()
     {
         var device = new PublicGraphConsumerDevice();
-        using var graph = new RenderGraph(device);
+        using var graph = new GraphicsPipelineBuilder(device);
         using var sourceImage = new TestTexture();
         using var intermediateImage = new TestTexture();
         GraphicsPipelineTexture source = graph.ImportTexture(sourceImage, TextureState.Sampled, default);

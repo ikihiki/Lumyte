@@ -63,7 +63,7 @@ public sealed class ImageEffectsTests
         await CheckPipelineReuseAsync(device);
     }
 
-    internal static async Task<(EffectPixelRect Bounds, Vector4[] Pixels)> RenderAsync(IGraphicDevice device, ImageEffectGraph effect, EffectPixelRect sourceBounds, Vector4 sourceColor, GraphicsPipelineExtensions? extensions = null, ImageEffectPipeline? pipeline = null)
+    internal static async Task<(EffectPixelRect Bounds, Vector4[] Pixels)> RenderAsync(IGraphicDevice device, ImageEffectGraph effect, EffectPixelRect sourceBounds, Vector4 sourceColor, GraphicsPipelineExtensions? extensions = null, ImageEffectPipeline? pipeline = null, ImageEffectGraphicsTemplate? graphicsTemplate = null)
     {
         using var graph = new Graph(device, "standalone-image-effect-readback", extensions: extensions);
         GraphicsPipelineTexture source = graph.CreateTexture(
@@ -84,7 +84,7 @@ public sealed class ImageEffectsTests
             clear.End();
         }).UseTexture(source, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite));
         var sourceImage = new EffectImage(source, sourceBounds, EffectColorSemantic.SceneLinear);
-        EffectImage output = pipeline is not null ? graph.AppendEffectPipeline(pipeline, sourceImage) : effect.Root is EffectOperationNode operation && operation.Inputs.All(input => input is SourceEffectNode)
+        EffectImage output = graphicsTemplate is not null ? graphicsTemplate.Invoke(graph, [sourceImage]) : pipeline is not null ? graph.AppendEffectPipeline(pipeline, sourceImage) : effect.Root is EffectOperationNode operation && operation.Inputs.All(input => input is SourceEffectNode)
             ? operation.Definition switch
             {
                 GaussianBlurEffect blur => graph.AppendGaussianBlur(sourceImage, blur.SigmaX, blur.SigmaY),
@@ -152,6 +152,9 @@ public sealed class ImageEffectsTests
         var effect = ImageEffectGraph.Create(new CompositeEffect(EffectCompositeMode.Plus), shared, shared);
         ImageEffectPipeline pipeline = effect.Compile();
         Assert.Equal(3, pipeline.StageCount);
+        var reusableBounds = new EffectPixelRect(17, -9, 2, 2);
+        using ImageEffectGraphicsTemplate graphicsTemplate = pipeline.Specialize([new(reusableBounds, EffectColorSemantic.SceneLinear, new TextureDesc { Width = 2, Height = 2, Format = TextureFormat.Rgba16Float, Usage = TextureUsage.RenderAttachment | TextureUsage.Sampled })]);
+        Assert.Equal(2, graphicsTemplate.Template.PassCount);
         for (int frame = 0; frame < 2; frame++)
         {
             var origin = new EffectPixelRect(17 + frame, -9, 2, 2);
@@ -159,6 +162,9 @@ public sealed class ImageEffectsTests
             (EffectPixelRect bounds, Vector4[] pixels) = await RenderAsync(device, effect, origin, color, pipeline: pipeline);
             Assert.Equal(origin, bounds);
             Assert.All(pixels, pixel => AssertPixel(pixel, color * 0.5f));
+            (EffectPixelRect reusedBounds, Vector4[] reusedPixels) = await RenderAsync(device, effect, reusableBounds, color, graphicsTemplate: graphicsTemplate);
+            Assert.Equal(reusableBounds, reusedBounds);
+            Assert.All(reusedPixels, pixel => AssertPixel(pixel, color * 0.5f));
         }
     }
 
@@ -284,11 +290,11 @@ public sealed class ImageEffectsTests
         public override EffectPixelRect GetRequiredInputBounds(int inputIndex, EffectPixelRect output) => output.OffsetInverse(X, Y);
 
         /// <inheritdoc/>
-        public override EffectImage AppendPasses(EffectPreparationContext context, Graph plan, ReadOnlySpan<EffectImage> inputs)
+        public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder plan, ReadOnlySpan<EffectTemplateImage> inputs)
         {
             var operation = new OpacityEffect(Opacity);
-            EffectImage first = operation.AppendPasses(context, plan, [inputs[0]]);
-            EffectImage second = operation.AppendPasses(context, plan, [first]);
+            EffectTemplateImage first = operation.DeclarePasses(context, plan, [inputs[0]]);
+            EffectTemplateImage second = operation.DeclarePasses(context, plan, [first]);
             return second with { Bounds = second.Bounds.Offset(X, Y) };
         }
     }
@@ -305,14 +311,14 @@ public sealed class ImageEffectsTests
         public override EffectPixelRect GetRequiredInputBounds(int inputIndex, EffectPixelRect output) => throw new InvalidOperationException();
 
         /// <inheritdoc/>
-        public override EffectImage AppendPasses(EffectPreparationContext context, Graph plan, ReadOnlySpan<EffectImage> inputs)
+        public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder plan, ReadOnlySpan<EffectTemplateImage> inputs)
         {
-            GraphicsPipelineTexture texture = plan.CreateTexture(new() { Width = checked((uint)Bounds.Width), Height = checked((uint)Bounds.Height), Format = TextureFormat.Rgba16Float, Usage = TextureUsage.Sampled | TextureUsage.RenderAttachment });
+            GraphicsTemplateTexture texture = plan.CreateTexture(new() { Width = checked((uint)Bounds.Width), Height = checked((uint)Bounds.Height), Format = TextureFormat.Rgba16Float, Usage = TextureUsage.Sampled | TextureUsage.RenderAttachment });
             plan.AddPass("custom-solid-image", pass =>
             {
-                IRenderEncoder encoder = pass.Commands.BeginRenderPass(new()
+                IRenderEncoder encoder = pass.Context.Commands.BeginRenderPass(new()
                 {
-                    ColorAttachments = [new() { View = pass.CreateTextureView(texture), LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store, ClearValue = new(Color.X, Color.Y, Color.Z, Color.W) }],
+                    ColorAttachments = [new() { View = pass.Context.CreateTextureView(pass.Texture(texture)), LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store, ClearValue = new(Color.X, Color.Y, Color.Z, Color.W) }],
                 });
                 encoder.End();
             }).UseTexture(texture, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite));

@@ -11,7 +11,7 @@ public sealed class RenderGraphLifetimeTests
     public void RetainedOwnershipWaitsForGpuCompletion()
     {
         var lifetime = new Lifetime();
-        using CompiledGraphicsPipeline plan = new RenderGraph().Compile();
+        using CompiledGraphicsPipeline plan = new GraphicsPipelineBuilder().Compile();
         plan.Retain(lifetime);
         using var commands = new RecordingCommands();
         plan.Record(commands);
@@ -29,7 +29,7 @@ public sealed class RenderGraphLifetimeTests
     public void ExpiredOwnershipRejectsRecordingButCanBeReleased()
     {
         var lifetime = new Lifetime();
-        using CompiledGraphicsPipeline plan = new RenderGraph().Compile();
+        using CompiledGraphicsPipeline plan = new GraphicsPipelineBuilder().Compile();
         plan.Retain(lifetime);
         lifetime.Valid = false;
         using var commands = new RecordingCommands();

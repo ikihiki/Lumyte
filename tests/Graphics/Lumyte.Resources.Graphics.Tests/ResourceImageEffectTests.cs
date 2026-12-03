@@ -41,13 +41,13 @@ public sealed class ResourceImageEffectTests
         EffectImage output = graph.AppendEffects(ImageEffectGraph.Create(new OwningEffect(second, inspected), ImageEffectGraph.Source()), intermediate);
         Assert.Equal(source, output);
         Assert.Equal(2, device.Shaders.Count);
-        Assert.Same(inspected[0], inspected[1]);
         Assert.Equal(0, provider.GetRequiredService<UnusedSource>().OpenCount);
         using CompiledGraphicsPipeline plan = graph.Compile();
         graph.Dispose();
         extensions.Dispose();
         using var commands = new TestGraphCommands();
         plan.Record(commands);
+        Assert.Same(inspected[0], inspected[1]);
         commands.Finish();
         commands.Submit();
 
@@ -97,7 +97,7 @@ public sealed class ResourceImageEffectTests
         EffectImage image = layer.Append(nested, inspected, source);
         _ = graph.AppendEffects(ImageEffectGraph.Create(new OwningEffect(direct, inspected), ImageEffectGraph.Source()), image);
         Assert.Equal(1, layerCreations);
-        Assert.Same(inspected[0], inspected[1]);
+        Assert.Empty(inspected);
         Assert.Equal(2, device.Shaders.Count);
         Assert.Equal(0, nested.DisposeCount);
         using CompiledGraphicsPipeline plan = graph.Compile();
@@ -106,6 +106,8 @@ public sealed class ResourceImageEffectTests
         Assert.Equal(0, await manager.TrimAsync());
         Assert.Equal(0, nested.DisposeCount);
         Assert.Equal(0, direct.DisposeCount);
+        RecordPreparation(plan);
+        Assert.Same(inspected[0], inspected[1]);
 
         plan.Dispose();
         Assert.Equal(1, nested.DisposeCount);
@@ -218,12 +220,14 @@ public sealed class ResourceImageEffectTests
         var oldInspected = new List<ImageEffectShaders>();
         _ = oldGraph.AppendEffects(ImageEffectGraph.Create(new OwningEffect(new(), oldInspected), ImageEffectGraph.Source()), Source(oldGraph));
         using CompiledGraphicsPipeline oldPlan = oldGraph.Compile();
+        RecordPreparation(oldPlan);
         Assert.Same(old.Value.Shaders, Assert.Single(oldInspected));
 
         using var newGraph = new RenderGraphBuilder(device, extensions: extensions);
         var newInspected = new List<ImageEffectShaders>();
         _ = newGraph.AppendEffect(new OwningEffect(new(), newInspected), Source(newGraph));
         using CompiledGraphicsPipeline newPlan = newGraph.Compile();
+        RecordPreparation(newPlan);
         Assert.Same(current.Value.Shaders, Assert.Single(newInspected));
         snapshot.Dispose();
         old.Dispose();
@@ -273,6 +277,7 @@ public sealed class ResourceImageEffectTests
         var inspected = new List<ImageEffectShaders>();
         _ = newGraph.AppendEffect(new OwningEffect(new(), inspected), Source(newGraph));
         using CompiledGraphicsPipeline plan = newGraph.Compile();
+        RecordPreparation(plan);
         Assert.Same(current.Value.Shaders, Assert.Single(inspected));
         Assert.All(state.Devices, device => Assert.Equal(2, device.Shaders.Count));
         Assert.All(state.Devices[0].Shaders, shader => Assert.False(shader.Disposed));
@@ -303,6 +308,7 @@ public sealed class ResourceImageEffectTests
         _ = graph.AppendEffect(new OwningEffect(resource, []), Source(graph));
         using CompiledGraphicsPipeline plan = graph.Compile();
         extensions.Dispose();
+        RecordPreparation(plan);
 
         Assert.Throws<AggregateException>(() => plan.Dispose());
         Assert.Equal(0, await manager.TrimAsync());
@@ -336,27 +342,28 @@ public sealed class ResourceImageEffectTests
         var resource = new FixedResource(failOnce: true);
         var failure = new InvalidOperationException("Injected effect preparation failure.");
         var effect = new FailingEffect(resource, failure);
-        Exception observed = Assert.Throws<InvalidOperationException>(() =>
+        if (useGraph)
         {
-            if (useGraph)
-            {
-                _ = graph.AppendEffects(ImageEffectGraph.Create(effect, ImageEffectGraph.Source()), source);
-            }
-            else
-            {
-                _ = graph.AppendEffect(effect, source);
-            }
-        });
+            _ = graph.AppendEffects(ImageEffectGraph.Create(effect, ImageEffectGraph.Source()), source);
+        }
+        else
+        {
+            _ = graph.AppendEffect(effect, source);
+        }
+
+        using CompiledGraphicsPipeline plan = graph.Compile();
+        Exception observed = Assert.Throws<InvalidOperationException>(() => RecordPreparation(plan));
         Assert.Same(failure, observed);
         extensions.Dispose();
         Assert.Equal(0, resource.DisposeCount);
         Assert.Equal(0, await manager.TrimAsync());
         Assert.Throws<ObjectDisposedException>(() => graph.Compile());
-        Assert.Throws<AggregateException>(() => graph.Dispose());
+        Assert.Throws<AggregateException>(() => plan.Dispose());
         Assert.Equal(1, resource.DisposeCount);
         Assert.Equal(0, await manager.TrimAsync());
         Assert.All(device.Shaders, shader => Assert.False(shader.Disposed));
 
+        plan.Dispose();
         graph.Dispose();
         Assert.Equal(2, resource.DisposeCount);
         await manager.TrimAsync();
@@ -500,6 +507,12 @@ public sealed class ResourceImageEffectTests
             Assert.Single(device.Shaders, shader => !shader.Disposed && ReferenceEquals(shader.Artifact, shaders.Effects)),
         ];
 
+    private static void RecordPreparation(CompiledGraphicsPipeline plan)
+    {
+        using var commands = new TestGraphCommands();
+        plan.Record(commands);
+    }
+
     private sealed class LayerImports(RenderGraphBuilder graph)
     {
         internal ImageEffectsPipelineContext Effects { get; } = graph.GetExtension<ImageEffectsPipelineContext>();
@@ -521,10 +534,13 @@ public sealed class ResourceImageEffectTests
 
         public override EffectPixelRect GetRequiredInputBounds(int inputIndex, EffectPixelRect output) => output;
 
-        public override EffectImage AppendPasses(EffectPreparationContext context, RenderGraphBuilder plan, ReadOnlySpan<EffectImage> inputs)
+        public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder plan, ReadOnlySpan<EffectTemplateImage> inputs)
         {
-            Inspected.Add(Assert.IsType<ImageEffectShaders>(context.Shaders));
-            context.Own(Resource);
+            context.Prepare(plan, owner =>
+            {
+                Inspected.Add(Assert.IsType<ImageEffectShaders>(owner.Shaders));
+                owner.Own(Resource);
+            });
             return inputs[0];
         }
     }
@@ -551,10 +567,14 @@ public sealed class ResourceImageEffectTests
 
         public override EffectPixelRect GetRequiredInputBounds(int inputIndex, EffectPixelRect output) => output;
 
-        public override EffectImage AppendPasses(EffectPreparationContext context, RenderGraphBuilder plan, ReadOnlySpan<EffectImage> inputs)
+        public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder plan, ReadOnlySpan<EffectTemplateImage> inputs)
         {
-            context.Own(Resource);
-            throw Failure;
+            context.Prepare(plan, owner =>
+            {
+                owner.Own(Resource);
+                throw Failure;
+            });
+            return inputs[0];
         }
     }
 

@@ -283,7 +283,7 @@ public sealed class UnifiedTransferInterfaceTests
     {
         using IGraphicsBuffer<uint> output = device.CreateBuffer<uint>(new() { Count = 1, Usage = BufferUsage.ShaderRead | BufferUsage.ShaderWrite | BufferUsage.CopySource });
         using IGraphicsBuffer<uint> readback = device.CreateBuffer<uint>(new() { Count = 1, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback });
-        using var graph = new global::Lumyte.Graphics.RenderGraph.RenderGraph(device);
+        using var graph = new global::Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder(device);
         GraphicsPipelineBuffer<uint> target = graph.ImportBuffer(output, default);
         graph.AddPass("same struct automatically binds graph root", context =>
         {
@@ -319,7 +319,7 @@ public sealed class UnifiedTransferInterfaceTests
 
     private static async Task CheckGraphCopyAsync(IGraphicDevice device, ShaderArtifact artifact, IGraphicsShaderDataBuffer<UnifiedTransferValue> upload)
     {
-        using var graph = new global::Lumyte.Graphics.RenderGraph.RenderGraph(device);
+        using var graph = new global::Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder(device);
         GraphicsPipelineShaderDataBuffer<UnifiedTransferValue> source = graph.ImportShaderDataBuffer(upload, new(PipelineStage.Copy, ResourceAccess.CopyRead));
         GraphicsPipelineShaderDataBuffer<UnifiedTransferValue> destination = graph.CreateShaderDataBuffer<UnifiedTransferValue>(artifact, 1);
         bool recorded = false;

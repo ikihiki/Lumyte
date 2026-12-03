@@ -13,7 +13,7 @@ internal class ManualClass : IShaderArguments
 
 internal static class Consumers
 {
-    internal static void Reject(IGraphicDevice device, IComputeEncoder encoder, global::Lumyte.Graphics.RenderGraph.RenderGraph graph, ShaderArtifact artifact)
+    internal static void Reject(IGraphicDevice device, IComputeEncoder encoder, global::Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder graph, ShaderArtifact artifact)
     {
         ManualClass value = new();
         encoder.SetArguments(in value);

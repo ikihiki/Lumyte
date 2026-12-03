@@ -1,4 +1,4 @@
-using PipelineBuilder = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
+using PipelineBuilder = Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder;
 
 namespace Lumyte.Graphics.ImageEffects;
 
@@ -30,7 +30,7 @@ public sealed record OpacityEffect : ImageEffectDefinition
     public override EffectPixelRect GetRequiredInputBounds(int inputIndex, EffectPixelRect output) => output;
 
     /// <inheritdoc/>
-    public override EffectImage AppendPasses(EffectPreparationContext context, PipelineBuilder plan, ReadOnlySpan<EffectImage> inputs)
+    public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, PipelineBuilder plan, ReadOnlySpan<EffectTemplateImage> inputs)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(plan);
@@ -39,13 +39,13 @@ public sealed record OpacityEffect : ImageEffectDefinition
             throw new ArgumentException("The effect requires one image.", nameof(inputs));
         }
 
-        EffectImage input = inputs[0];
+        EffectTemplateImage input = inputs[0];
 
         if (!float.IsFinite(Opacity) || Opacity < 0 || Opacity > 1)
         {
             throw new ArgumentOutOfRangeException(nameof(inputs));
         }
 
-        return EffectGpuPass.Append(context, plan, input, input, input.Bounds, new(3, 0, 0, Opacity));
+        return EffectGpuPass.Declare(context, plan, input, input, input.Bounds, new(3, 0, 0, Opacity));
     }
 }

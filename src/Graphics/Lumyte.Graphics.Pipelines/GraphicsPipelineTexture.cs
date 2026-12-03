@@ -18,6 +18,16 @@ public sealed class GraphicsPipelineTexture : GraphicsPipelineResource
         _desc = desc with { };
     }
 
+    internal TextureDesc Description => _desc ?? new TextureDesc
+    {
+        Width = ((IGraphicsTexture)Allocation!).Width,
+        Height = ((IGraphicsTexture)Allocation!).Height,
+        Format = ((IGraphicsTexture)Allocation!).Format,
+        Usage = ((IGraphicsTexture)Allocation!).Usage,
+        MipLevels = ((IGraphicsTexture)Allocation!).MipLevels,
+        ArrayLayers = ((IGraphicsTexture)Allocation!).ArrayLayers,
+    };
+
     internal override string Kind => "Texture";
 
     internal override bool InitiallyInitialized => InitialState != TextureState.Undefined;

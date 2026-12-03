@@ -315,7 +315,7 @@ public sealed class DrawingGpuTests
 
         public override EffectPixelRect GetRequiredInputBounds(int inputIndex, EffectPixelRect output) => output;
 
-        public override EffectImage AppendPasses(EffectPreparationContext context, Graph plan, ReadOnlySpan<EffectImage> inputs)
-            => plan.AppendEffectWithContext(new OpacityEffect(1), context, inputs.ToArray());
+        public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder plan, ReadOnlySpan<EffectTemplateImage> inputs)
+            => new OpacityEffect(1).DeclarePasses(context, plan, inputs);
     }
 }

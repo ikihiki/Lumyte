@@ -87,7 +87,7 @@ public sealed class ReadWriteReservationGpuTests
         Assert.Equal(new uint[] { 116, 13 }, result);
 
         // The graph derives one ReadWrite reservation from the exact combined range use.
-        using var graph = new Lumyte.Graphics.RenderGraph.RenderGraph(device);
+        using var graph = new Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder(device);
         var scope = new BarrierScope(PipelineStage.ComputeShader, ResourceAccess.ShaderRead | ResourceAccess.ShaderWrite);
         GraphicsPipelineBuffer<uint> logical = graph.ImportBuffer(storage, new(PipelineStage.Copy, ResourceAccess.CopyRead));
         graph.AddPass("same-range-readwrite", context =>

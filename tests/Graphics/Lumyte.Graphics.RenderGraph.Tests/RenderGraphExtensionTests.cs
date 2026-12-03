@@ -17,8 +17,8 @@ public sealed class RenderGraphExtensionTests
             .Add(_ => new SharedState(++created))
             .Add(graph => new DrawingState(graph.GetExtension<SharedState>()));
         using GraphicsPipelineExtensions extensions = await builder.BuildAsync();
-        using var first = new RenderGraph(extensions: extensions);
-        using var second = new RenderGraph(extensions: extensions);
+        using var first = new GraphicsPipelineBuilder(extensions: extensions);
+        using var second = new GraphicsPipelineBuilder(extensions: extensions);
         DrawingState drawing = first.GetExtension<DrawingState>();
         Assert.Same(first.GetExtension<SharedState>(), drawing.Shared);
         Assert.Same(drawing, first.GetExtension<DrawingState>());
@@ -34,13 +34,13 @@ public sealed class RenderGraphExtensionTests
     [Fact]
     public async Task ExplicitFactoriesOverrideModuleDefaultsAsync()
     {
-        using var defaults = new RenderGraph();
+        using var defaults = new GraphicsPipelineBuilder();
         SharedState first = defaults.GetOrAddExtension(_ => new SharedState(1));
         Assert.Same(first, defaults.GetOrAddExtension<SharedState>(_ => throw new InvalidOperationException()));
         using GraphicsPipelineExtensionsBuilder builder = new GraphicsPipelineExtensionsBuilder().Add(_ => new SharedState(2));
         Assert.Throws<ArgumentException>(() => builder.Add(_ => new SharedState(3)));
         using GraphicsPipelineExtensions extensions = await builder.BuildAsync();
-        using var configured = new RenderGraph(extensions: extensions);
+        using var configured = new GraphicsPipelineBuilder(extensions: extensions);
         Assert.Equal(2, configured.GetOrAddExtension<SharedState>(_ => throw new InvalidOperationException()).Number);
     }
 
@@ -48,7 +48,7 @@ public sealed class RenderGraphExtensionTests
     [Fact]
     public void ReentrantValidationDoesNotLoseCallerOwnership()
     {
-        using var graph = new RenderGraph();
+        using var graph = new GraphicsPipelineBuilder();
         var lifetime = new ClosingLifetime(graph);
         Assert.Throws<ObjectDisposedException>(() => graph.Retain(lifetime));
         Assert.False(lifetime.Disposed);
@@ -71,7 +71,7 @@ public sealed class RenderGraphExtensionTests
             graph.Retain(lifetime);
             return cycle ? graph.GetExtension<SharedState>() : throw new InvalidOperationException("Preparation failed.");
         }).BuildAsync();
-        using var graph = new RenderGraph(extensions: extensions);
+        using var graph = new GraphicsPipelineBuilder(extensions: extensions);
         Assert.Throws<InvalidOperationException>(() => graph.GetExtension<SharedState>());
         Assert.False(graph.IsBuilding);
         Assert.Empty(releases);
@@ -91,7 +91,7 @@ public sealed class RenderGraphExtensionTests
             Assert.Throws<InvalidOperationException>(() => graph.GetExtension<SharedState>());
             return new(1);
         }).BuildAsync();
-        using var graph = new RenderGraph(extensions: extensions);
+        using var graph = new GraphicsPipelineBuilder(extensions: extensions);
         Assert.Throws<InvalidOperationException>(() => graph.GetExtension<SharedState>());
         Assert.False(graph.IsBuilding);
     }
@@ -101,7 +101,7 @@ public sealed class RenderGraphExtensionTests
     public void PlanKeepsAllExtensionOwnersUntilGpuCompletion()
     {
         var releases = new List<string>();
-        using var graph = new RenderGraph();
+        using var graph = new GraphicsPipelineBuilder();
         graph.Retain(new Lifetime("shader", releases));
         graph.Retain(new Lifetime("effect", releases));
         using CompiledGraphicsPipeline plan = graph.Compile();
@@ -125,7 +125,7 @@ public sealed class RenderGraphExtensionTests
     {
         var releases = new List<string>();
         var invalid = new Lifetime("invalid", releases);
-        using var graph = new RenderGraph();
+        using var graph = new GraphicsPipelineBuilder();
         graph.Retain(invalid);
         graph.Retain(new Lifetime("dependent", releases));
         invalid.Valid = false;
@@ -144,7 +144,7 @@ public sealed class RenderGraphExtensionTests
     public void CleanupRetainsFailedOwnerAndDependenciesForRetry(bool compile)
     {
         var releases = new List<string>();
-        using var graph = new RenderGraph();
+        using var graph = new GraphicsPipelineBuilder();
         graph.Retain(new Lifetime("dependency", releases));
         graph.Retain(new Lifetime("failing", releases, failOnce: true));
         graph.Retain(new Lifetime("released", releases));
@@ -162,7 +162,7 @@ public sealed class RenderGraphExtensionTests
     [Fact]
     public void OwnedGraphFreezesEveryMutationAndRawGraphRemainsReusable()
     {
-        using var graph = new RenderGraph();
+        using var graph = new GraphicsPipelineBuilder();
         _ = graph.GetOrAddExtension(_ => new SharedState(1));
         using var texture = new TestTexture();
         GraphicsPipelineTexture imported = graph.ImportTexture(texture, TextureState.Sampled, default);
@@ -177,7 +177,7 @@ public sealed class RenderGraphExtensionTests
         Assert.Throws<ObjectDisposedException>(() => first.DependsOn(second));
         Assert.Throws<ObjectDisposedException>(() => first.UseTexture(imported, TextureState.Sampled, new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead)));
 
-        using var raw = new RenderGraph();
+        using var raw = new GraphicsPipelineBuilder();
         using CompiledGraphicsPipeline rawFirst = raw.Compile();
         raw.AddPass("next", _ => { }).KeepAlive();
         using CompiledGraphicsPipeline rawSecond = raw.Compile();
@@ -199,7 +199,7 @@ public sealed class RenderGraphExtensionTests
             .Add(_ => new SharedState(1), second)
             .Add(_ => new DrawingState(new(2)), first)
             .BuildAsync();
-        using (var graph = new RenderGraph(extensions: extensions))
+        using (var graph = new GraphicsPipelineBuilder(extensions: extensions))
         {
             Assert.Same(borrowed, graph.GetExtension<DisposableState>());
         }
@@ -207,7 +207,7 @@ public sealed class RenderGraphExtensionTests
         Assert.False(borrowed.Disposed);
         Assert.Throws<InvalidOperationException>(() => extensions.Dispose());
         Assert.Equal(["second"], releases);
-        Assert.Throws<ObjectDisposedException>(() => new RenderGraph(extensions: extensions));
+        Assert.Throws<ObjectDisposedException>(() => new GraphicsPipelineBuilder(extensions: extensions));
         extensions.Dispose();
         Assert.Equal(["second", "second", "first"], releases);
         Assert.False(borrowed.Disposed);
@@ -222,7 +222,7 @@ public sealed class RenderGraphExtensionTests
     {
         var releases = new List<string>();
         var observer = new FailingObserver(failScope);
-        using var graph = new RenderGraph(observer: observer);
+        using var graph = new GraphicsPipelineBuilder(observer: observer);
         observer.Graph = graph;
         graph.Retain(new Lifetime("retained", releases));
         Assert.Throws<InvalidOperationException>(() => graph.Compile());
@@ -245,7 +245,7 @@ public sealed class RenderGraphExtensionTests
         public void Dispose() => Disposed = true;
     }
 
-    private sealed class ClosingLifetime(RenderGraph graph) : IGraphicsPipelineLifetime
+    private sealed class ClosingLifetime(GraphicsPipelineBuilder graph) : IGraphicsPipelineLifetime
     {
         internal bool Disposed { get; private set; }
 
@@ -283,7 +283,7 @@ public sealed class RenderGraphExtensionTests
     {
         public bool IsEnabled => true;
 
-        internal RenderGraph Graph { get; set; } = null!;
+        internal GraphicsPipelineBuilder Graph { get; set; } = null!;
 
         public GraphicsPipelineCaptureOptions? RequestCapture(GraphicsPipelineRun run)
         {

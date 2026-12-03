@@ -23,7 +23,7 @@ public sealed class GraphFinalRootTests
     [Fact]
     public void ValidationOffNeverQueriesDependenciesAndRetainsNoRootMetadata()
     {
-        using var graph = new RenderGraph(new PublicGraphConsumerDevice { ValidationEnabled = false });
+        using var graph = new GraphicsPipelineBuilder(new PublicGraphConsumerDevice { ValidationEnabled = false });
         using var data = new ConsumerLinkBuffer(Artifact(element: true)) { ValidationEnabled = false, ThrowOnDependencyQuery = true };
         GraphicsPipelineShaderDataBuffer<ConsumerLink> buffer = graph.ImportShaderDataBuffer(data, default);
         using var pipeline = new PublicGraphConsumerComputePipeline(Artifact());
@@ -85,7 +85,7 @@ public sealed class GraphFinalRootTests
     [Fact]
     public void ManagedSelectionStreamsOnceWithoutSnapshotFallback()
     {
-        using var graph = new RenderGraph(new PublicGraphConsumerDevice { ValidationEnabled = true });
+        using var graph = new GraphicsPipelineBuilder(new PublicGraphConsumerDevice { ValidationEnabled = true });
         using var pipeline = new PublicGraphConsumerComputePipeline(Artifact());
         var commands = new RootCommands();
         var arguments = new RootInput<NoReferences> { Value = 17 };
@@ -128,7 +128,7 @@ public sealed class GraphFinalRootTests
     public void FailedSelectionPreservesPreviousGraphAndNativeRoot()
     {
         var device = new PublicGraphConsumerDevice { ValidationEnabled = true };
-        using var graph = new RenderGraph(device);
+        using var graph = new GraphicsPipelineBuilder(device);
         using var image = new TestTexture();
         GraphicsPipelineTexture source = graph.ImportTexture(image, TextureState.Sampled, default);
         using var foreignTable = new PublicGraphConsumerTable(new() { TextureCapacity = 1 });
@@ -180,7 +180,7 @@ public sealed class GraphFinalRootTests
     public void TransitiveAdmissionRefreshesBetweenExecutions()
     {
         var device = new PublicGraphConsumerDevice { ValidationEnabled = true };
-        using var graph = new RenderGraph(device);
+        using var graph = new GraphicsPipelineBuilder(device);
         using var firstImage = new TestTexture();
         using var otherImage = new TestTexture();
         using var data = new ConsumerLinkBuffer(Artifact(element: true));
@@ -225,7 +225,7 @@ public sealed class GraphFinalRootTests
     public void TransitiveAdmissionAllowsOtherRangeOfSameBufferAndTable()
     {
         var device = new PublicGraphConsumerDevice { ValidationEnabled = true };
-        using var graph = new RenderGraph(device);
+        using var graph = new GraphicsPipelineBuilder(device);
         using var data = new ConsumerLinkBuffer(Artifact(element: true));
         using var staging = new ConsumerLinkBuffer(Artifact(element: true), memory: MemoryPreference.Upload);
         using var buffer = new TestTypedBuffer<uint>(new() { Count = 2, Usage = BufferUsage.ShaderRead }, []);
@@ -276,7 +276,7 @@ public sealed class GraphFinalRootTests
     [Fact]
     public void CachedReferenceFromAnotherCallbackUsesConsumingPassDeclaration()
     {
-        using var graph = new RenderGraph(new PublicGraphConsumerDevice { ValidationEnabled = true });
+        using var graph = new GraphicsPipelineBuilder(new PublicGraphConsumerDevice { ValidationEnabled = true });
         using var data = new ConsumerLinkBuffer(Artifact(element: true), count: 3);
         GraphicsPipelineShaderDataBuffer<ConsumerLink> buffer = graph.ImportShaderDataBuffer(data, default);
         IGpuRef<ConsumerLink>? cached = null;
@@ -320,7 +320,7 @@ public sealed class GraphFinalRootTests
     [Fact]
     public void CachedReferenceFromAnotherCallbackRejectsUndeclaredResource()
     {
-        using var graph = new RenderGraph(new PublicGraphConsumerDevice { ValidationEnabled = true });
+        using var graph = new GraphicsPipelineBuilder(new PublicGraphConsumerDevice { ValidationEnabled = true });
         using var joined = new ConsumerLinkBuffer(Artifact(element: true));
         using var other = new ConsumerLinkBuffer(Artifact(element: true));
         GraphicsPipelineShaderDataBuffer<ConsumerLink> shared = graph.ImportShaderDataBuffer(joined, default);
@@ -367,7 +367,7 @@ public sealed class GraphFinalRootTests
     [InlineData(true, false)]
     public void WritableDescriptorAdmissionRespectsPassIntent(bool writable, bool declared)
     {
-        using var graph = new RenderGraph(new PublicGraphConsumerDevice { ValidationEnabled = true });
+        using var graph = new GraphicsPipelineBuilder(new PublicGraphConsumerDevice { ValidationEnabled = true });
         using var data = new TestTypedBuffer<uint>(new() { Count = 1, Usage = BufferUsage.ShaderRead | BufferUsage.ShaderWrite }, []);
         GraphicsPipelineBuffer<uint> buffer = graph.ImportBuffer(data, default);
         using var pipeline = new PublicGraphConsumerComputePipeline(Artifact());
@@ -400,7 +400,7 @@ public sealed class GraphFinalRootTests
     [Fact]
     public void TransitiveAdmissionAcceptsAnotherViewOfDeclaredTexture()
     {
-        using var graph = new RenderGraph(new PublicGraphConsumerDevice { ValidationEnabled = true });
+        using var graph = new GraphicsPipelineBuilder(new PublicGraphConsumerDevice { ValidationEnabled = true });
         using var image = new TestTexture();
         using var data = new ConsumerLinkBuffer(Artifact(element: true));
         GraphicsPipelineTexture texture = graph.ImportTexture(image, TextureState.Sampled, default);
@@ -436,7 +436,7 @@ public sealed class GraphFinalRootTests
     [Fact]
     public void UnmanagedSelectionUsesFinalStorage()
     {
-        using var graph = new RenderGraph(new PublicGraphConsumerDevice { ValidationEnabled = true });
+        using var graph = new GraphicsPipelineBuilder(new PublicGraphConsumerDevice { ValidationEnabled = true });
         using var pipeline = new PublicGraphConsumerComputePipeline(Artifact());
         var commands = new RootCommands();
         graph.AddPass("unmanaged root", context =>

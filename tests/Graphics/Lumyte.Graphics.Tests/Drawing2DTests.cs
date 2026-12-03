@@ -800,6 +800,6 @@ public sealed partial class Drawing2DTests
         public override EffectPixelRect GetRequiredInputBounds(int inputIndex, EffectPixelRect output) => output.OffsetInverse(X, Y);
 
         /// <inheritdoc/>
-        public override EffectImage AppendPasses(EffectPreparationContext context, GraphicsPipelineBuilder plan, ReadOnlySpan<EffectImage> inputs) => inputs[0] with { Bounds = inputs[0].Bounds.Offset(X, Y) };
+        public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder plan, ReadOnlySpan<EffectTemplateImage> inputs) => inputs[0] with { Bounds = inputs[0].Bounds.Offset(X, Y) };
     }
 }

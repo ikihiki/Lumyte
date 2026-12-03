@@ -2,7 +2,7 @@ using BenchmarkDotNet.Attributes;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Benchmarks.Testing;
 using Lumyte.Graphics.Pipelines;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.RenderGraph.Benchmark.Compilation;
 

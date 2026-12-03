@@ -31,7 +31,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
     public void PassDeclarationsResolveReferencesAndReuseTypedArguments()
     {
         var device = new PublicGraphConsumerDevice { ValidationEnabled = true };
-        using var graph = new RenderGraph(device);
+        using var graph = new GraphicsPipelineBuilder(device);
         using var sourceImage = new TestTexture();
         using var targetImage = new TestTexture();
         GraphicsPipelineTexture source = graph.ImportTexture(sourceImage, TextureState.Sampled, default);
@@ -78,7 +78,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
     public void PassAggregateLimitIsCheckedBeforeCallbacksOrNativeWrites(int declared, uint capacity)
     {
         var device = new PublicGraphConsumerDevice { ValidationEnabled = true, Limits = new() { TextureSlots = capacity } };
-        using var graph = new RenderGraph(device);
+        using var graph = new GraphicsPipelineBuilder(device);
         using var firstImage = new TestTexture();
         using var secondImage = new TestTexture();
         using var targetImage = new TestTexture();
@@ -127,7 +127,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
     public void SeparatePassesPartitionAtTheExactLimit()
     {
         var device = new PublicGraphConsumerDevice { ValidationEnabled = true, Limits = new() { TextureSlots = 1 } };
-        using var graph = new RenderGraph(device);
+        using var graph = new GraphicsPipelineBuilder(device);
         using var firstImage = new TestTexture();
         using var secondImage = new TestTexture();
         GraphicsPipelineTexture[] sources = [graph.ImportTexture(firstImage, TextureState.Sampled, default), graph.ImportTexture(secondImage, TextureState.Sampled, default)];
@@ -151,8 +151,8 @@ public sealed partial class PublicGraphEncoderConsumerTests
     public void ExactBindingViewsRangesAndShaderRolesStayValidated()
     {
         var device = new PublicGraphConsumerDevice { ValidationEnabled = true };
-        using var graph = new RenderGraph(device);
-        using var foreign = new RenderGraph(device);
+        using var graph = new GraphicsPipelineBuilder(device);
+        using var foreign = new GraphicsPipelineBuilder(device);
         using var image = new TestTexture();
         using var buffer = new TestTypedBuffer<int>(new() { Count = 4, Usage = BufferUsage.ShaderRead }, []);
         using var copyOnly = new TestTypedBuffer<int>(new() { Count = 4, Usage = BufferUsage.CopySource }, []);
@@ -185,7 +185,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
     public void MultipleViewsAndRangesAreAllAdmittedFromOnePass()
     {
         var device = new PublicGraphConsumerDevice { ValidationEnabled = true };
-        using var graph = new RenderGraph(device);
+        using var graph = new GraphicsPipelineBuilder(device);
         using var image = new TestTexture();
         using var buffer = new TestTypedBuffer<int>(new() { Count = 4, Usage = BufferUsage.ShaderRead }, []);
         GraphicsPipelineTexture texture = graph.ImportTexture(image, TextureState.Sampled, default);
@@ -214,7 +214,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
     public void SamplersUseNaturalPassDeclarations()
     {
         var device = new PublicGraphConsumerDevice { ValidationEnabled = true };
-        using var graph = new RenderGraph(device);
+        using var graph = new GraphicsPipelineBuilder(device);
         var desc = new SamplerDesc();
         using IGraphicsSampler borrowed = device.CreateSampler(desc);
         using IGraphicsSampler unknown = device.CreateSampler(desc);
@@ -238,7 +238,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
     public void TransitiveMetadataScopeLifetimeAndRecoveryAreCheckedPerCommand(bool indirect)
     {
         var device = new PublicGraphConsumerDevice { ValidationEnabled = true };
-        using var graph = new RenderGraph(device);
+        using var graph = new GraphicsPipelineBuilder(device);
         using var firstImage = new TestTexture();
         using var secondImage = new TestTexture();
         using var data = new ConsumerLinkBuffer(LinkArtifact(element: true));
@@ -293,7 +293,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
     public void ShaderDataTransferDependencyKeepsStableNativeReferenceIdentity()
     {
         var device = new PublicGraphConsumerDevice { ValidationEnabled = true, Limits = new() { TextureSlots = 1 } };
-        using var graph = new RenderGraph(device);
+        using var graph = new GraphicsPipelineBuilder(device);
         using var firstImage = new TestTexture();
         using var secondImage = new TestTexture();
         using var data = new ConsumerLinkBuffer(LinkArtifact(element: true));
@@ -333,7 +333,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
     public void CullingAndPreflightRespectFrozenViewDeclarations(bool live)
     {
         var device = new PublicGraphConsumerDevice { ValidationEnabled = true };
-        using var graph = new RenderGraph(device);
+        using var graph = new GraphicsPipelineBuilder(device);
         using var image = new TestTexture();
         GraphicsPipelineTexture texture = graph.ImportTexture(image, TextureState.Sampled, default);
         bool recorded = false;
@@ -364,7 +364,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
     public void RepeatedCompilationKeepsIndependentIntrinsicOwners()
     {
         var device = new PublicGraphConsumerDevice { ValidationEnabled = true };
-        using var graph = new RenderGraph(device);
+        using var graph = new GraphicsPipelineBuilder(device);
         using var image = new TestTexture();
         GraphicsPipelineTexture texture = graph.ImportTexture(image, TextureState.Sampled, default);
         var references = new List<IShaderReference>();
@@ -394,7 +394,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
     public void CopyOnlyShaderDataBridgePreservesRangeAndCommandLocalMetadata()
     {
         var device = new PublicGraphConsumerDevice { ValidationEnabled = true, Limits = new() { TextureSlots = 1 } };
-        using var graph = new RenderGraph(device);
+        using var graph = new GraphicsPipelineBuilder(device);
         using var image = new TestTexture();
         using var unrelatedImage = new TestTexture();
         using var upload = new ConsumerLinkBuffer(LinkArtifact(element: true), 2, MemoryPreference.Upload);
@@ -441,7 +441,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
     {
         // Metadata boundary only: ConsumerLinkBuffer cannot CopyFrom; CPU/staging native transfers have separate coverage.
         var device = new PublicGraphConsumerDevice { ValidationEnabled = true, Limits = new() { TextureSlots = 2 } };
-        using var graph = new RenderGraph(device);
+        using var graph = new GraphicsPipelineBuilder(device);
         using var imageA = new TestTexture();
         using var imageB = new TestTexture();
         using var upload = new ConsumerLinkBuffer(LinkArtifact(element: true), 2, MemoryPreference.Upload);

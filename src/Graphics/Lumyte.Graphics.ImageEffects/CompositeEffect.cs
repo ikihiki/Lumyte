@@ -1,4 +1,4 @@
-using PipelineBuilder = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
+using PipelineBuilder = Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder;
 
 namespace Lumyte.Graphics.ImageEffects;
 
@@ -40,7 +40,7 @@ public sealed record CompositeEffect : ImageEffectDefinition
     public override EffectPixelRect GetRequiredInputBounds(int inputIndex, EffectPixelRect output) => inputIndex switch { 0 => output.OffsetInverse(SourceOffsetX, SourceOffsetY), 1 => output, _ => throw new ArgumentOutOfRangeException(nameof(inputIndex)) };
 
     /// <inheritdoc/>
-    public override EffectImage AppendPasses(EffectPreparationContext context, PipelineBuilder plan, ReadOnlySpan<EffectImage> inputs)
+    public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, PipelineBuilder plan, ReadOnlySpan<EffectTemplateImage> inputs)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(plan);
@@ -49,8 +49,8 @@ public sealed record CompositeEffect : ImageEffectDefinition
             throw new ArgumentException("Composite requires two images.", nameof(inputs));
         }
 
-        EffectImage source = inputs[0];
-        EffectImage backdrop = inputs[1];
+        EffectTemplateImage source = inputs[0];
+        EffectTemplateImage backdrop = inputs[1];
 
         if (!Enum.IsDefined(Mode))
         {
@@ -58,6 +58,6 @@ public sealed record CompositeEffect : ImageEffectDefinition
         }
 
         EffectPixelRect bounds = source.Bounds.Offset(SourceOffsetX, SourceOffsetY).Union(backdrop.Bounds);
-        return EffectGpuPass.Append(context, plan, source, backdrop, bounds, new(Mode == EffectCompositeMode.SrcOver ? 4 : 5, 0, 0, 0), offsetX: SourceOffsetX, offsetY: SourceOffsetY);
+        return EffectGpuPass.Declare(context, plan, source, backdrop, bounds, new(Mode == EffectCompositeMode.SrcOver ? 4 : 5, 0, 0, 0), offsetX: SourceOffsetX, offsetY: SourceOffsetY);
     }
 }

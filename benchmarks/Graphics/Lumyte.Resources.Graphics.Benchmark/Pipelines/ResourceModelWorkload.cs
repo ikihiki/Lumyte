@@ -14,7 +14,7 @@ using Lumyte.Resources.Graphics.Drawing2D;
 using Lumyte.Resources.Graphics.Drawing2D.RenderGraph;
 using Lumyte.Resources.Graphics.ImageEffects;
 using Microsoft.Extensions.DependencyInjection;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Resources.Graphics.Benchmark.Pipelines;
 

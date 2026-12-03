@@ -34,7 +34,7 @@ public sealed class RenderGraphDiagnosticsTests
         Compile(observer, "unrelated");
         Assert.Equal("pending", Capture(pump, id).Values!["state"].String);
         var device = new TestDevice();
-        var graph = new RenderGraph(device, "target", observer);
+        var graph = new GraphicsPipelineBuilder(device, "target", observer);
         GraphicsPipelineBuffer<uint> temporary = graph.CreateBuffer<uint>(new() { Count = 4, Usage = BufferUsage.CopyDestination | BufferUsage.CopySource }, "temporary");
         using var external = new TestBuffer();
         GraphicsPipelineBuffer<uint> output = graph.ImportBuffer(external, default);
@@ -89,11 +89,11 @@ public sealed class RenderGraphDiagnosticsTests
         IDiagnosticPump<BeforeRender> pump = game.ServiceProvider.GetRequiredService<IDiagnosticPump<BeforeRender>>();
         pump.Activate();
         string a = Request(pump, "A");
-        var first = new RenderGraph(name: "A", observer: observer);
+        var first = new GraphicsPipelineBuilder(name: "A", observer: observer);
         first.AddPass("record-failure", _ => throw new InvalidOperationException("A failed")).KeepAlive();
         using CompiledGraphicsPipeline plan = first.Compile(frameId: 10);
         string b = Request(pump, "B");
-        var second = new RenderGraph(name: "B", observer: observer);
+        var second = new GraphicsPipelineBuilder(name: "B", observer: observer);
         GraphicsPipelinePass one = second.AddPass("one", _ => { }).KeepAlive();
         GraphicsPipelinePass two = second.AddPass("two", _ => { }).KeepAlive();
         one.DependsOn(two);
@@ -186,7 +186,7 @@ public sealed class RenderGraphDiagnosticsTests
         IDiagnosticPump<BeforeRender> pump = game.ServiceProvider.GetRequiredService<IDiagnosticPump<BeforeRender>>();
         pump.Activate();
         string id = Request(pump);
-        var graph = new RenderGraph(name: "large", observer: observer);
+        var graph = new GraphicsPipelineBuilder(name: "large", observer: observer);
         graph.AddPass("draw", _ => { }).KeepAlive();
         using CompiledGraphicsPipeline plan = graph.Compile();
         Assert.Null(plan.Snapshot);
@@ -286,7 +286,7 @@ public sealed class RenderGraphDiagnosticsTests
         Guid capturedRun = default;
         for (int index = 0; index < 4; index++)
         {
-            var graph = new RenderGraph(name: "failure", observer: observer);
+            var graph = new GraphicsPipelineBuilder(name: "failure", observer: observer);
             graph.AddPass("throw", _ => throw new InvalidOperationException("Recording failure")).KeepAlive();
             using CompiledGraphicsPipeline plan = graph.Compile(frameId: index);
             if (index == 0)
@@ -326,12 +326,12 @@ public sealed class RenderGraphDiagnosticsTests
         telemetry.Start();
         pump.Activate();
         string id = Request(pump, "outer");
-        var nested = new RenderGraph(name: "nested", observer: observer);
+        var nested = new GraphicsPipelineBuilder(name: "nested", observer: observer);
         GraphicsPipelinePass one = nested.AddPass("one", _ => { }).KeepAlive();
         GraphicsPipelinePass two = nested.AddPass("two", _ => { }).KeepAlive();
         one.DependsOn(two);
         two.DependsOn(one);
-        var graph = new RenderGraph(name: "outer", observer: observer);
+        var graph = new GraphicsPipelineBuilder(name: "outer", observer: observer);
         graph.AddPass("catch-nested-failure", _ => Assert.Throws<InvalidOperationException>(() => nested.Compile())).KeepAlive();
         using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new RecordingCommands();
@@ -415,7 +415,7 @@ public sealed class RenderGraphDiagnosticsTests
 
     private static void Compile(RenderGraphDiagnostics observer, string name, long frameId = 0, bool record = false, bool expectCapture = false)
     {
-        var graph = new RenderGraph(name: name, observer: observer);
+        var graph = new GraphicsPipelineBuilder(name: name, observer: observer);
         graph.AddPass("draw", _ => { }).KeepAlive();
         using CompiledGraphicsPipeline plan = graph.Compile(frameId);
         Assert.Equal(expectCapture, plan.Snapshot is not null);

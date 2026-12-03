@@ -18,7 +18,7 @@ public sealed class PracticalRenderGraphTests
     public void TemporaryAllocationsAreLazyAndUnusedBranchesAreCulled()
     {
         var device = new TestDevice();
-        var graph = new RenderGraph(device);
+        var graph = new GraphicsPipelineBuilder(device);
         GraphicsPipelineBuffer<uint> temporary = graph.CreateBuffer(new BufferDesc<uint> { Count = 16, Usage = BufferUsage.CopyDestination | BufferUsage.CopySource });
         GraphicsPipelineTexture unused = graph.CreateTexture(new TextureDesc { Width = 8, Height = 8, Format = TextureFormat.Rgba8Unorm, Usage = TextureUsage.CopyDestination });
         using var output = new TestBuffer();
@@ -48,7 +48,7 @@ public sealed class PracticalRenderGraphTests
     [Fact]
     public void CullingDistinguishesValueDependenciesFromWriteHazards()
     {
-        var graph = new RenderGraph(new TestDevice());
+        var graph = new GraphicsPipelineBuilder(new TestDevice());
         GraphicsPipelineBuffer<uint> output = graph.CreateBuffer(new BufferDesc<uint> { Count = 4, Usage = BufferUsage.CopyDestination });
         graph.AddPass("obsolete", _ => throw new InvalidOperationException()).UseBuffer(output, CopyWrite);
         graph.AddPass("final", _ => { }).UseBuffer(output, CopyWrite, discard: true);
@@ -62,7 +62,7 @@ public sealed class PracticalRenderGraphTests
     [Fact]
     public void ReadWriteOutputsRetainTheirProducer()
     {
-        var graph = new RenderGraph(new TestDevice());
+        var graph = new GraphicsPipelineBuilder(new TestDevice());
         GraphicsPipelineBuffer<uint> output = graph.CreateBuffer(new BufferDesc<uint> { Count = 4, Usage = BufferUsage.ShaderRead | BufferUsage.ShaderWrite });
         graph.AddPass("first", _ => { }).UseBuffer(output, new(PipelineStage.ComputeShader, ResourceAccess.ShaderWrite));
         graph.AddPass("modify", _ => { }).UseBuffer(output, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead | ResourceAccess.ShaderWrite));
@@ -75,7 +75,7 @@ public sealed class PracticalRenderGraphTests
     [Fact]
     public void SideEffectsAndExplicitDependenciesAreRetained()
     {
-        var graph = new RenderGraph();
+        var graph = new GraphicsPipelineBuilder();
         using var allocation = new TestBuffer();
         GraphicsPipelineBuffer<uint> imported = graph.ImportBuffer(allocation, default);
         GraphicsPipelinePass prerequisite = graph.AddPass("prerequisite", _ => { });
@@ -91,11 +91,11 @@ public sealed class PracticalRenderGraphTests
     [Fact]
     public void UninitializedTemporaryReadsAndOutputsAreRejected()
     {
-        var graph = new RenderGraph(new TestDevice());
+        var graph = new GraphicsPipelineBuilder(new TestDevice());
         GraphicsPipelineBuffer<uint> buffer = graph.CreateBuffer(new BufferDesc<uint> { Count = 4, Usage = BufferUsage.CopySource });
         graph.AddPass("read", _ => { }).UseBuffer(buffer, CopyRead).KeepAlive();
         Assert.Throws<InvalidOperationException>(() => graph.Compile());
-        var empty = new RenderGraph(new TestDevice());
+        var empty = new GraphicsPipelineBuilder(new TestDevice());
         GraphicsPipelineBuffer<uint> output = empty.CreateBuffer(new BufferDesc<uint> { Count = 4, Usage = BufferUsage.CopySource });
         empty.MarkOutput(output);
         Assert.Throws<InvalidOperationException>(() => empty.Compile());
@@ -106,7 +106,7 @@ public sealed class PracticalRenderGraphTests
     public void ViewsAndAllocationsRemainAliveUntilCompletedOrDiscarded()
     {
         var device = new TestDevice();
-        var graph = new RenderGraph(device);
+        var graph = new GraphicsPipelineBuilder(device);
         GraphicsPipelineTexture texture = graph.CreateTexture(new TextureDesc { Width = 4, Height = 4, Format = TextureFormat.Rgba8Unorm, Usage = TextureUsage.RenderAttachment });
         graph.AddPass("write", context => context.CreateTextureView(texture)).UseTexture(texture, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite));
         graph.MarkOutput(texture);
@@ -129,7 +129,7 @@ public sealed class PracticalRenderGraphTests
     public void CompiledPlansDoNotShareTemporaryAllocations()
     {
         var device = new TestDevice();
-        var graph = new RenderGraph(device);
+        var graph = new GraphicsPipelineBuilder(device);
         GraphicsPipelineBuffer<uint> buffer = graph.CreateBuffer(new BufferDesc<uint> { Count = 4, Usage = BufferUsage.CopyDestination });
         graph.AddPass("write", _ => { }).UseBuffer(buffer, CopyWrite);
         graph.MarkOutput(buffer);
@@ -150,7 +150,7 @@ public sealed class PracticalRenderGraphTests
     public void FailedAllocationDoesNotLeakPreviouslyCreatedResources()
     {
         var device = new TestDevice { FailureOnAllocation = 2 };
-        var graph = new RenderGraph(device);
+        var graph = new GraphicsPipelineBuilder(device);
         GraphicsPipelineBuffer<uint> first = graph.CreateBuffer(new BufferDesc<uint> { Count = 4, Usage = BufferUsage.CopyDestination });
         GraphicsPipelineBuffer<uint> second = graph.CreateBuffer(new BufferDesc<uint> { Count = 4, Usage = BufferUsage.CopyDestination });
         graph.AddPass("write", _ => { }).UseBuffer(first, CopyWrite).UseBuffer(second, CopyWrite).KeepAlive();
@@ -167,7 +167,7 @@ public sealed class PracticalRenderGraphTests
     [Fact]
     public void PresentationExportsInsertAFinalBarrierWithoutSubmitting()
     {
-        var graph = new RenderGraph();
+        var graph = new GraphicsPipelineBuilder();
         using var allocation = new TestTexture();
         GraphicsPipelineTexture frame = graph.ImportTexture(allocation, TextureState.Undefined, default);
         graph.AddPass("color", _ => { }).UseTexture(frame, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite));
@@ -188,7 +188,7 @@ public sealed class PracticalRenderGraphTests
     [Fact]
     public void ExportReadersAreIncludedInVisibilityPlanning()
     {
-        var graph = new RenderGraph();
+        var graph = new GraphicsPipelineBuilder();
         using var allocation = new TestTexture();
         GraphicsPipelineTexture texture = graph.ImportTexture(allocation, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite));
         graph.AddPass("sample", _ => { }).UseTexture(texture, TextureState.Sampled, ShaderRead).KeepAlive();
@@ -205,7 +205,7 @@ public sealed class PracticalRenderGraphTests
     [Fact]
     public void BufferExportAddsHostReadDependency()
     {
-        var graph = new RenderGraph(new TestDevice());
+        var graph = new GraphicsPipelineBuilder(new TestDevice());
         GraphicsPipelineBuffer<byte> readback = graph.CreateBuffer(new BufferDesc<byte> { Count = 64, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback });
         graph.AddPass("readback", _ => { }).UseBuffer(readback, CopyWrite);
         var host = new BarrierScope(PipelineStage.Host, ResourceAccess.HostRead);
@@ -224,7 +224,7 @@ public sealed class PracticalRenderGraphTests
     [Fact]
     public void ShaderDataIsResolvedAndSynchronizedThroughItsOwnApi()
     {
-        var graph = new RenderGraph();
+        var graph = new GraphicsPipelineBuilder();
         using var allocation = new TestShaderDataBuffer();
         GraphicsPipelineShaderDataBuffer<TestShaderData> buffer = graph.ImportShaderDataBuffer(allocation, CopyWrite);
         graph.AddPass("shader", context => Assert.Same(allocation, context.GetShaderDataBuffer(buffer)))

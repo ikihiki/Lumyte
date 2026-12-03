@@ -6,7 +6,7 @@ using Lumyte.Graphics.Pipelines;
 using Lumyte.Graphics.RenderGraph.Benchmark.Compilation;
 using Lumyte.Graphics.RenderGraph.Benchmark.DrawingBridge;
 using Xunit;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.Benchmark.Tests;
 
