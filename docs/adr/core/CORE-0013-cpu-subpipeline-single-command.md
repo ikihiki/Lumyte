@@ -270,6 +270,58 @@ private sealed class StageExecutor(CpuNode[] nodes, CpuDispatchDefinition dispat
 }
 ~~~
 
+### 4.1 Environment切替は命令ではなく、境界表と引数選択として残る
+
+コンパイル結果に`SetEnvironment`／`PushEnvironment`／`PopEnvironment`という命令や専用Nodeは追加しない。「上書き」は共有変数への代入ではなく、実行対象Nodeへ渡すEnvironment引数の選択である。Environment自体は実行instanceごとに作り、Command用Environmentは実際のhandlerへ入ってから作る。コンパイル時にWorkContextを保存して使い回すことはない。
+
+前節の6 Node例を、コンパイル後に保持する構造と実行時処理へ分けると次のようになる。配列の内容は説明用だが、型と役割は実装に対応する。
+
+~~~csharp
+// コンパイル済み構造（内容を図示したもの）
+// logicalNodes: [Input, Entry, A, B, Exit, after]  元のNode参照
+// dispatchToLogical: [0, 1, 5]
+// boundaries: [null, runner, null]
+// runnerのprivate plan: local 0..3 → logical 1..4
+// runnerのmembers: [Entry, A, B, Exit]            同じNode参照
+// runnerのgroups: Id / ParentId / EntryStage / ExitStage / Stages
+// 親plan: dispatch 0 → 1 → 2
+// 子の出力Success依存は、dispatch 1のAvailable=Trueに対応する。
+~~~
+
+つまりdispatch 1は「Environmentを書き換える命令」ではない。`boundaries[1]`が存在するため、親executorはEntry Nodeを直接動かす代わりに`runner.Begin(parentEnvironment, completion)`を呼ぶ。実Commandのhandlerが始まると、下記の実装でcommand専用Environmentとscope別Environment表を作る。
+
+~~~csharp
+var commandEnvironment = new CpuExecutionEnvironment(Context, _environment, workContext);
+var environments = new Dictionary<int, CpuExecutionEnvironment>(groups.Count);
+foreach (CpuSubPipelineInfo group in groups)
+{
+    environments.Add(group.Id, new CpuExecutionEnvironment(
+        Context,
+        group.ParentId is int parent && environments.TryGetValue(parent, out CpuExecutionEnvironment? ancestor) ? ancestor : commandEnvironment,
+        workContext,
+        group.Id));
+}
+~~~
+
+private planが内部Nodeを開始するときの実コードは次のとおり。`ids[callSiteId]`で元の論理indexへ戻し、そのNodeを含むscopeのEnvironmentを選ぶ。scopeは親から子の順で保持されるため、入れ子では内側のscopeが選ばれる。ここで変更する`environment`はこのStart呼出しのローカル変数であり、親Environmentや兄弟の実行状態ではない。
+
+~~~csharp
+CpuExecutionEnvironment environment = commandEnvironment;
+foreach (CpuSubPipelineInfo scope in scopes)
+{
+    if (scope.Stages.Contains(ids[callSiteId]))
+    {
+        environment = environments[scope.Id];
+    }
+}
+
+nodes[callSiteId].Execute(environment, completion);
+~~~
+
+`Execute`からEnvironmentの`Dispatch`へ進み、WorkContextを持つ場合は`RunInline`、通常は`Queue`を選ぶ。このためNode配列は変わらず、配送方針だけが異なる。入れ子でも既に保持している同じCommandのWorkContextを引き継ぎ、別Commandを投入しない。
+
+出口にも`PopEnvironment`命令はない。子のprivate plan終了後、実Commandのsourceを`End`で一回観測し、親planへavailability／fault／cancelを通知する。親の後続Nodeは、親executorが保持しているEnvironmentを再び引数として受け取る。親の値を変更していないので、復元代入やstackのpopは不要である。取消・例外でも共有Environmentが切替途中のまま残ることはない。ただし開始済みCommandのdrainとsource観測までの保持は必要であり、Environmentを捨てるだけで終了扱いにはしない。
+
 ### 5. 子の開始フックから一つのCommandへ入る
 
 CpuBoundaryRunnerはCpuNodeを継承しない。閉じた子の依存plan、元Nodeへの参照、元の論理index、出口slotとscope metadataを保持し、固定登録したCommandPortを所有する。下記は同クラス内の実装抜粋で、Contextは開始時の親Environment.Context、_completionは外側の物理planの完了tokenである。
