@@ -20,8 +20,9 @@ public sealed class CompiledCpuPipeline<TInput, TOutput> : IDisposable, IValueTa
     private CpuOutcome<TOutput> _outcome;
     private int _state;
 
-    internal CompiledCpuPipeline(string name, CompiledPipelinePlan plan, CpuSlot<TInput> input, CpuSlot<TOutput> output, CpuNode[] nodes, ICpuSlot[] slots, CpuProgramRegistration<TInput, TOutput> root, Action? release, IReadOnlyList<CpuSubPipelineInfo> groups)
+    internal CompiledCpuPipeline(string name, CompiledPipelinePlan plan, CpuSlot<TInput> input, CpuSlot<TOutput> output, CpuNode[] nodes, ICpuSlot[] slots, CpuProgramRegistration<TInput, TOutput> root, Action? release, IReadOnlyList<CpuSubPipelineInfo> groups, int logicalStageCount)
     {
+        StageCount = logicalStageCount;
         Name = name;
         _plan = plan;
         _input = input;
@@ -37,7 +38,10 @@ public sealed class CompiledCpuPipeline<TInput, TOutput> : IDisposable, IValueTa
     public string Name { get; }
 
     /// <summary>Gets the logical stage count, including input, branch and merge nodes.</summary>
-    public int StageCount => _plan.StageCount;
+    public int StageCount { get; }
+
+    /// <summary>Gets physical parent-plan stages after outermost SingleCommand groups collapse; this is not a command-admission count.</summary>
+    public int DispatchStageCount => _plan.StageCount;
 
     /// <summary>Gets immutable structural groups with definition-local stage and group identities.</summary>
     public IReadOnlyList<CpuSubPipelineInfo> SubPipelines { get; }

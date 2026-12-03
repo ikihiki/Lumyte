@@ -346,3 +346,36 @@ This extends stage arity only: program/template/subpipeline entry schemas remain
 one typed aggregate input. The runtime, scheduler, ownership and cancellation
 contracts are unchanged. Inputs beyond ten can still be represented by a typed
 aggregate; no object-array or reflection invocation API is introduced.
+
+## One synchronous child Command
+
+The default subpipeline mode is PerStage. To run a closed synchronous child in
+one actual Execution CPU Command invocation, select SingleCommand:
+
+~~~csharp
+CpuValue<int> value = builder.SubPipeline("batch", builder.Input, child =>
+{
+    CpuValue<int> a = child.Stage("prepare", child.Input, static input => input + 1);
+    return child.Stage("finish", a, static input => input * 2);
+}, executionMode: CpuSubPipelineExecutionMode.SingleCommand);
+~~~
+
+StageAsync is rejected throughout the child, including completed ValueTasks,
+skipped branches, templates and nested groups. Never block a synchronous handler
+waiting for sibling or external work; use PerStage for asynchronous operations.
+All synchronous input arities remain typed. A SingleCommand ancestor runs nested
+PerStage and SingleCommand declarations inline within its one Command. It does
+not create another runtime or scheduler, and is not a fixed host-thread setting.
+
+StageCount and SubPipelines membership remain logical. DispatchStageCount reports
+the collapsed parent plan size, including control work; it is not a Command
+count. EntryStage/ExitStage/Stages are not indices into that collapsed dispatch
+array. Template instances retain logical mode/hierarchy metadata and independent
+slots and plans. The real Command result is observed before publishing an export.
+A skipped export genuinely skips its dependent parent stages rather than supplying
+a default value. Cancellation stops pending inline work between callbacks but
+cannot forcibly interrupt a running synchronous delegate. Runtime CancelPending
+drains an already-started SingleCommand body unless user cancellation or a parent
+fault requests an inline checkpoint stop; no runtime shutdown token is invented.
+Existing root result
+observation, fault classification and borrowed input ownership remain in force.

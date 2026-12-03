@@ -112,6 +112,18 @@ public sealed partial class CpuPipelineBuilder<TInput> : IDisposable
     public CpuValue<TOutput> SubPipeline<T, TOutput>(string name, CpuValue<T> input, Func<CpuSubPipelineBuilder<T>, CpuValue<TOutput>> configure, CpuCondition condition = default)
         => new(_graph.Owner, _graph.SubPipeline(name, Verify(input, condition), configure, condition));
 
+    /// <summary>Constructs a private child graph with an explicit dispatch mode. SingleCommand rejects all asynchronous members.</summary>
+    /// <typeparam name="T">Child input type.</typeparam>
+    /// <typeparam name="TOutput">Export type.</typeparam>
+    /// <param name="name">Unique structural name.</param>
+    /// <param name="input">Parent input symbol.</param>
+    /// <param name="configure">Construction-only child callback.</param>
+    /// <param name="executionMode">Child dispatch mode.</param>
+    /// <param name="condition">Optional activation condition.</param>
+    /// <returns>The parent-owned completion export.</returns>
+    public CpuValue<TOutput> SubPipeline<T, TOutput>(string name, CpuValue<T> input, Func<CpuSubPipelineBuilder<T>, CpuValue<TOutput>> configure, CpuSubPipelineExecutionMode executionMode, CpuCondition condition = default)
+        => new(_graph.Owner, _graph.SubPipeline(name, Verify(input, condition), configure, condition, executionMode));
+
     /// <summary>Seals construction on the first attempt, including failed validation.</summary>
     /// <typeparam name="TOutput">The output type.</typeparam>
     /// <param name="output">The local selected output.</param>

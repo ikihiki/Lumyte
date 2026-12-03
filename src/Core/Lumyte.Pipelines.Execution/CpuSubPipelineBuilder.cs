@@ -6,9 +6,9 @@ public sealed partial class CpuSubPipelineBuilder<TInput>
 {
     private readonly CpuGraph _graph;
 
-    internal CpuSubPipelineBuilder(PipelineBudget budget)
+    internal CpuSubPipelineBuilder(PipelineBudget budget, bool synchronousOnly = false, int depth = 0)
     {
-        _graph = new CpuGraph(budget);
+        _graph = new CpuGraph(budget, synchronousOnly, depth);
         _graph.Input<TInput>();
     }
 
@@ -106,6 +106,18 @@ public sealed partial class CpuSubPipelineBuilder<TInput>
     /// <returns>A parent-owned value released after the entire child group terminates successfully.</returns>
     public CpuValue<TOutput> SubPipeline<T, TOutput>(string name, CpuValue<T> input, Func<CpuSubPipelineBuilder<T>, CpuValue<TOutput>> configure, CpuCondition condition = default)
         => new(_graph.Owner, _graph.SubPipeline(name, Verify(input, condition), configure, condition));
+
+    /// <summary>Constructs a private child graph with an explicit dispatch mode. SingleCommand rejects all asynchronous members.</summary>
+    /// <typeparam name="T">Child input type.</typeparam>
+    /// <typeparam name="TOutput">Export type.</typeparam>
+    /// <param name="name">Unique structural name.</param>
+    /// <param name="input">Parent input symbol.</param>
+    /// <param name="configure">Construction-only child callback.</param>
+    /// <param name="executionMode">Child dispatch mode.</param>
+    /// <param name="condition">Optional activation condition.</param>
+    /// <returns>The parent-owned completion export.</returns>
+    public CpuValue<TOutput> SubPipeline<T, TOutput>(string name, CpuValue<T> input, Func<CpuSubPipelineBuilder<T>, CpuValue<TOutput>> configure, CpuSubPipelineExecutionMode executionMode, CpuCondition condition = default)
+        => new(_graph.Owner, _graph.SubPipeline(name, Verify(input, condition), configure, condition, executionMode));
 
     internal int VerifyOutput<T>(CpuValue<T> value) => Verify(value);
 

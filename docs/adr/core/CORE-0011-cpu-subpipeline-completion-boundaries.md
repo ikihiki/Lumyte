@@ -16,7 +16,7 @@
 
 ## 決定
 
-CPU builderへSubPipelineを加え、子の専用scopeで構築した複数stageを、全内部処理の終端を待つ一つの出力境界として親へ接続する。再利用の定義であるtemplateとは区別し、同じ親Execution runtimeの依存グラフ上で実行する。子専用runtime・scheduler・独立したExecuteAsyncは作らない。
+CPU builderへSubPipelineを加え、子の専用scopeで構築した複数stageを、全内部処理の終端を待つ一つの出力境界として親へ接続する。再利用の定義であるtemplateとは区別し、同じ親Execution runtimeの依存グラフ上で実行する。子専用runtime・schedulerや、利用者向けの子単体ExecuteAsyncは作らない。
 
 ### 利用者の変更前・変更後
 
@@ -78,11 +78,11 @@ SubPipelineは親の入力を子のInputへ接続し、子が返した一つの�
 - **待つ範囲**: 選択出力に到達しないstage、非同期の副作用、内部branchの非選択skip、入れ子の子とtemplate呼び出しを含む。Inputをそのまま返すidentityの子にも同じ境界を置く。親の無関係な兄弟stageを子の一部として待たない。
 - **依存**: 子の入口と出口を別call siteとし、出力のSuccessに加えて全内部終端のAlways通知を出口の条件へ接続する。非選択skipを待ち合わせの未完了として残さず、逆にskipやdefaultを成功した出力に変えない。Any合流の準備と、子全体の実行許可を分ける。
 - **障害と取消**: 出口は通常stageであり、cleanup扱いで失敗後に値を公開しない。親の取消・最初の失敗は未開始の通常仕事を抑止し、開始済みasyncは実際の終端までdrainする。子だけが別の取消sourceで親の結果を先に完了させない。
-- **配送と寿命**: 内部stageは既存ExecutionのCPU command/workflowを使う。子を一つの同期waitや直列awaitの独自workflowへ詰めず、独立した内部branchの並行開始を保つ。最終結果の観測・program Dispose・template binding容量の返却は既存ルート所有者の契約を継続する。
+- **配送と寿命**: 既定PerStageでは内部stageを既存ExecutionのCPU command/workflowへ配送し、独立した内部branchの並行開始を保つ。SingleCommandを選んだ同期子は別Commandを挟まずに依存順で実行し、非同期の待ちを同期waitへ変換しない。最終結果の観測・program Dispose・template binding容量の返却は既存ルート所有者の契約を継続する。
 
 ### コンパイル後の境界表現
 
-通常のCPU builderのBuildが返す実行物は親の`CompiledCpuPipeline<TInput,TOutput>`一つであり、子ごとの独立したコンパイル済み実行物は作らない。子のnodeと依存edgeを親の一つの`CompiledPipelinePlan`へ展開し、入口・出口とgroup metadataで境界を残す。平坦化は実行用call siteの配置であって、子の構造や終端条件を消す最適化ではない。template builderのBuild結果にも同じ境界metadataを保存し、Invoke時に親のcall siteへ対応付けるが、template自体を子の実行状態にはしない。
+通常のCPU builderのBuildが返す実行物は親の`CompiledCpuPipeline<TInput,TOutput>`一つであり、公開APIとして子ごとの独立したコンパイル済み実行物は返さない。SingleCommandの内部planも親instanceが所有し、子単体の実行や寿命管理を公開しない。子のnodeと依存edgeを親の論理定義へ展開し、入口・出口とgroup metadataで境界を残す。既定のPerStageではその論理定義を親の一つの`CompiledPipelinePlan`として実行する。SingleCommand指定の子では、論理構造を保持したまま実行用dispatch定義だけを一括化する。平坦化は実行用call siteの配置であって、子の構造や終端条件を消す最適化ではない。template builderのBuild結果にも同じ境界metadataを保存し、Invoke時に親のcall siteへ対応付けるが、template自体を子の実行状態にはしない。
 
 ~~~text
 親のCompiledCpuPipeline
@@ -96,15 +96,15 @@ SubPipelineは親の入力を子のInputへ接続し、子が返した一つの�
 ~~~
 
 - **実行上の境界**: SubPipelineの返り値は、選択した内部producerそのものではなく、出口relayに対応する親の`CpuValue<T>`である。入口と出口は通常の依存グラフ内のnodeであり、出口の成功条件は前節の全内部終端の契約に従う。
-- **構造の表現**: `SubPipelines`の各項目は別の実行graphではなく、親へ展開されたstage indexとgroupの親子関係を記述する。入れ子の親groupのStagesは内側のstageも含むため、互いに排他的な区間一覧ではない。metadataだけを取り出して実行を開始・完了させる操作は持たない。
+- **構造の表現**: `SubPipelines`の各項目は別の実行graphではなく、親の論理定義へ展開されたstage indexとgroupの親子関係を記述する。これらを、縮約したdispatch配列のindexとはみなさない。入れ子の親groupのStagesは内側のstageも含むため、互いに排他的な区間一覧ではない。metadataだけを取り出して実行を開始・完了させる操作は持たない。
 - **所有の表現**: 子単体のExecuteAsync・Disposeや独立した完了sourceは公開しない。実行node、slot、取消と終端状態は親の一回実行状態に属し、子の完了後も親の既存の結果観測・Dispose契約に従う。
 
 #### コンパイル後に残る境界のマーク
 
 境界のマークはコンパイル後にも残す。ただし各nodeへBegin/Endの専用種別を付ける方式ではなく、親の`SubPipelines`に保持する`CpuSubPipelineInfo`が入口・出口のstage indexを指す方式とする。`Id`と`ParentId`が子の識別と階層を、`Stages`が所属を記録する。
 
-- **node側**: `PipelineStageDefinition`にサブパイプライン専用の種別flagは追加しない。入口・出口は通常のrelay nodeであり、実行順と終端待ちは依存edgeで成立する。名前の文字列や末尾のexit表記を解析して境界を判定しない。
-- **metadata側**: 下記のEntryStage/ExitStageが、同じ親の実行graph内の入口・出口を示す。依存辺だけの配列ではどのgroupの境界かを表せないため、構造を扱う側はSubPipelinesも併せて参照する。汎用CompiledPipelinePlanへ専用の境界種別を持ち込まず、CPU統合のコンパイル結果がこの対応表を保持する。
+- **node側**: `PipelineStageDefinition`にサブパイプライン専用の種別flagは追加しない。入口・出口は論理定義の通常のrelay nodeであり、実行順と終端待ちは依存edgeで成立する。SingleCommandのdispatch代表nodeへ縮約しても、これらの論理境界をmetadataから消さない。名前の文字列や末尾のexit表記を解析して境界を判定しない。
+- **metadata側**: 下記のEntryStage/ExitStageが、同じ親の論理graph内の入口・出口を示す。依存辺だけの配列ではどのgroupの境界かを表せないため、構造を扱う側はSubPipelinesも併せて参照する。汎用CompiledPipelinePlanへ専用の境界種別を持ち込まず、CPU統合のコンパイル結果がこの対応表を保持する。
 
 ~~~csharp
 // programは構築済みのCompiledCpuPipeline。stage indexはこの定義内でのみ有効。

@@ -3,8 +3,9 @@ namespace Lumyte.Pipelines.Execution;
 /// <summary>An immutable structural completion group in one flattened CPU definition.</summary>
 public sealed class CpuSubPipelineInfo
 {
-    internal CpuSubPipelineInfo(int id, string name, int? parentId, int entryStage, int exitStage, int[] stages)
+    internal CpuSubPipelineInfo(int id, string name, int? parentId, int entryStage, int exitStage, int[] stages, CpuSubPipelineExecutionMode executionMode = CpuSubPipelineExecutionMode.PerStage)
     {
+        ExecutionMode = executionMode;
         Id = id;
         Name = name;
         ParentId = parentId;
@@ -12,6 +13,9 @@ public sealed class CpuSubPipelineInfo
         ExitStage = exitStage;
         Stages = Array.AsReadOnly(stages);
     }
+
+    /// <summary>Gets the declared dispatch mode; a containing SingleCommand group also inlines PerStage descendants.</summary>
+    public CpuSubPipelineExecutionMode ExecutionMode { get; }
 
     /// <summary>Gets the group identity, local to this definition.</summary>
     public int Id { get; }

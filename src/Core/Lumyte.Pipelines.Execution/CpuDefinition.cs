@@ -2,6 +2,10 @@ namespace Lumyte.Pipelines.Execution;
 
 internal sealed class CpuDefinition(CpuNodeFactory[] factories, PipelineTemplate metadata, int[][] gates, PipelineBudget budget, CpuSubPipelineInfo[] groups)
 {
+    private readonly CpuDispatchDefinition _dispatch = new(metadata, groups, budget);
+
+    internal PipelineTemplate DispatchMetadata => _dispatch.Metadata;
+
     internal CpuNodeFactory[] Factories { get; } = factories;
 
     internal PipelineTemplate Metadata { get; } = metadata;
@@ -22,6 +26,6 @@ internal sealed class CpuDefinition(CpuNodeFactory[] factories, PipelineTemplate
             nodes[i].Activation = Gates[i].Select(stage => slots.At(stage)).ToArray();
         }
 
-        return nodes;
+        return _dispatch.Create(nodes, slots);
     }
 }

@@ -23,6 +23,22 @@ internal abstract class CpuWorkNode<T>(CpuSlot<T> output, bool asynchronous) : C
 
     private protected virtual ValueTask<T> InvokeAsync(CancellationToken token) => throw new InvalidOperationException("Not an asynchronous node.");
 
+    private protected virtual void Publish(T value)
+    {
+        output.Set(value);
+        Completion.TryComplete();
+    }
+
+    private protected override void StartInline()
+    {
+        if (asynchronous)
+        {
+            throw new InvalidOperationException("An asynchronous operation cannot run inline.");
+        }
+
+        Publish(Invoke());
+    }
+
     private protected override void Start()
     {
         var command = new Command(this, _endpoint);
@@ -46,6 +62,7 @@ internal abstract class CpuWorkNode<T>(CpuSlot<T> output, bool asynchronous) : C
         }
         else
         {
+            Context.AbortPending();
             Completion.TryFail(status == CommandEnqueueStatus.QueueFull
                 ? new ExecutionQueueFullException("CPU stage capacity is exhausted.")
                 : new InvalidOperationException("CPU stage admission is closed."));
@@ -80,11 +97,11 @@ internal abstract class CpuWorkNode<T>(CpuSlot<T> output, bool asynchronous) : C
             T value = source.GetResult(0);
             if (routingError is null)
             {
-                output.Set(value);
-                Completion.TryComplete();
+                Publish(value);
             }
             else
             {
+                Context.AbortPending();
                 Completion.TryFail(routingError);
             }
         }
@@ -96,6 +113,7 @@ internal abstract class CpuWorkNode<T>(CpuSlot<T> output, bool asynchronous) : C
             }
             else
             {
+                Context.AbortPending();
                 Completion.TryFail(error);
             }
         }
@@ -136,7 +154,17 @@ internal abstract class CpuWorkNode<T>(CpuSlot<T> output, bool asynchronous) : C
                 throw new InvalidOperationException("Foreign CPU instance endpoint.");
             }
 
-            return command.Node.Invoke();
+            CpuNode? previousNode = CpuCommandContext.Node;
+            WorkContext? previousContext = CpuCommandContext.WorkContext;
+            CpuCommandContext.Set(command.Node, context);
+            try
+            {
+                return command.Node.Invoke();
+            }
+            finally
+            {
+                CpuCommandContext.Set(previousNode, previousContext);
+            }
         }
     }
 

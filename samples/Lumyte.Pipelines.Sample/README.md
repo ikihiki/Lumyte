@@ -106,3 +106,15 @@ and a real asynchronous yield through Execution's workflow context. Cooperative
 and native ThreadPool modes use one worker; browser builds select Cooperative.
 The same public sample remains the NativeAOT consumer, without friend access,
 reflection, a new executable or a new catalog entry.
+
+## SingleCommand child execution
+
+CpuPipelineDemo.SingleCommand runs synchronous child work, a repeated-input
+10-argument operation, an unused side effect and a nested PerStage child in a
+SingleCommand ancestor. It checks the retained logical group metadata, smaller
+dispatch plan, same handler-thread execution and publication after all child
+work, plus two independent registered template instances. Native ThreadPool
+coverage uses four workers, while Cooperative and browser use one. These public
+consumer assertions complement the library tests of actual Command invocation;
+thread identity alone is not a unique Command identity. The existing managed
+and NativeAOT sample consumer includes the new path without another executable.

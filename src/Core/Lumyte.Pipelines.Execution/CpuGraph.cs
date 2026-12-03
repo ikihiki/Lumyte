@@ -9,12 +9,16 @@ internal sealed partial class CpuGraph
     private readonly List<int[]> _gates = [];
     private readonly List<CpuSubPipelineInfo> _groups = [];
     private readonly HashSet<string> _names = new(StringComparer.Ordinal);
+    private readonly bool _synchronousOnly;
+    private readonly int _depth;
     private int _controls;
     private bool _closed;
     private bool _configuring;
 
-    internal CpuGraph(PipelineBudget? budget)
+    internal CpuGraph(PipelineBudget? budget, bool synchronousOnly = false, int depth = 0)
     {
+        _synchronousOnly = synchronousOnly;
+        _depth = depth;
         PipelineBudget limits = budget ?? new PipelineBudget();
         _budget = new PipelineBudget { MaxStages = limits.MaxStages, MaxEdges = limits.MaxEdges, MaxControls = limits.MaxControls };
         ArgumentOutOfRangeException.ThrowIfNegative(_budget.MaxStages);
@@ -48,14 +52,14 @@ internal sealed partial class CpuGraph
     {
         ArgumentNullException.ThrowIfNull(operation);
         int output = _factories.Count;
-        return Add(name, [input], condition, new CpuNodeFactory((slots, map) => new CpuAsyncUnaryNode<T, TRight>(slots.Get<T>(map[input]), slots.Get<TRight>(map[output]), operation)));
+        return Add(name, [input], condition, new CpuNodeFactory((slots, map) => new CpuAsyncUnaryNode<T, TRight>(slots.Get<T>(map[input]), slots.Get<TRight>(map[output]), operation), true));
     }
 
     internal int AsyncBinary<TLeft, TRight, TOutput>(string name, int left, int right, Func<TLeft, TRight, CancellationToken, ValueTask<TOutput>> operation, CpuCondition condition)
     {
         ArgumentNullException.ThrowIfNull(operation);
         int output = _factories.Count;
-        return Add(name, [left, right], condition, new CpuNodeFactory((slots, map) => new CpuAsyncBinaryNode<TLeft, TRight, TOutput>(slots.Get<TLeft>(map[left]), slots.Get<TRight>(map[right]), slots.Get<TOutput>(map[output]), operation)));
+        return Add(name, [left, right], condition, new CpuNodeFactory((slots, map) => new CpuAsyncBinaryNode<TLeft, TRight, TOutput>(slots.Get<TLeft>(map[left]), slots.Get<TRight>(map[right]), slots.Get<TOutput>(map[output]), operation), true));
     }
 
     internal CpuBranch Branch(string name, int input)
@@ -93,9 +97,19 @@ internal sealed partial class CpuGraph
         return Import<T, TRight>(name, template.Pin(), template.Output, input, condition, false);
     }
 
-    internal int SubPipeline<T, TOutput>(string name, int input, Func<CpuSubPipelineBuilder<T>, CpuValue<TOutput>> configure, CpuCondition condition)
+    internal int SubPipeline<T, TOutput>(string name, int input, Func<CpuSubPipelineBuilder<T>, CpuValue<TOutput>> configure, CpuCondition condition, CpuSubPipelineExecutionMode executionMode = CpuSubPipelineExecutionMode.PerStage)
     {
         VerifyOpen();
+        if (executionMode is not CpuSubPipelineExecutionMode.PerStage and not CpuSubPipelineExecutionMode.SingleCommand)
+        {
+            throw new ArgumentOutOfRangeException(nameof(executionMode));
+        }
+
+        if (_depth >= 64)
+        {
+            throw new InvalidOperationException("Subpipeline nesting capacity exceeded.");
+        }
+
         ArgumentNullException.ThrowIfNull(configure);
         VerifyCondition(condition);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -104,14 +118,14 @@ internal sealed partial class CpuGraph
             throw new ArgumentException("Duplicate subpipeline name.", nameof(name));
         }
 
-        var child = new CpuSubPipelineBuilder<T>(_budget);
+        var child = new CpuSubPipelineBuilder<T>(_budget, _synchronousOnly || executionMode == CpuSubPipelineExecutionMode.SingleCommand, checked(_depth + 1));
         _configuring = true;
         try
         {
             CpuValue<TOutput> output = configure(child);
             int selected = child.VerifyOutput(output);
             CpuDefinition definition = child.Freeze();
-            return Import<T, TOutput>(name, definition, selected, input, condition, true);
+            return Import<T, TOutput>(name, definition, selected, input, condition, true, executionMode);
         }
         finally
         {
@@ -160,9 +174,27 @@ internal sealed partial class CpuGraph
 
     internal void VerifyConstructionAllowed() => VerifyOpen();
 
-    private int Import<T, TOutput>(string name, CpuDefinition definition, int output, int input, CpuCondition condition, bool completionGroup)
+    private int Import<T, TOutput>(string name, CpuDefinition definition, int output, int input, CpuCondition condition, bool completionGroup, CpuSubPipelineExecutionMode executionMode = CpuSubPipelineExecutionMode.PerStage)
     {
         VerifyCondition(condition);
+        if ((_synchronousOnly || executionMode == CpuSubPipelineExecutionMode.SingleCommand) && definition.Factories.Any(factory => factory.IsAsynchronous))
+        {
+            throw new InvalidOperationException("SingleCommand bodies cannot contain asynchronous operations.");
+        }
+
+        foreach (CpuSubPipelineInfo group in definition.Groups)
+        {
+            int depth = checked(_depth + (completionGroup ? 1 : 0));
+            for (CpuSubPipelineInfo? ancestor = group; ancestor is not null; ancestor = ancestor.ParentId is int parent ? definition.Groups[parent] : null)
+            {
+                depth = checked(depth + 1);
+                if (depth > 64)
+                {
+                    throw new InvalidOperationException("Subpipeline nesting capacity exceeded.");
+                }
+            }
+        }
+
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         int offset = _factories.Count;
         int originalCount = definition.Factories.Length;
@@ -277,7 +309,7 @@ internal sealed partial class CpuGraph
         for (int i = 1; i < originalCount; i++)
         {
             CpuNodeFactory factory = definition.Factories[i];
-            factories[i] = new CpuNodeFactory((slots, map) => factory.Create(slots, remap.Select(index => map[index]).ToArray()));
+            factories[i] = new CpuNodeFactory((slots, map) => factory.Create(slots, remap.Select(index => map[index]).ToArray()), factory.IsAsynchronous);
             gates[i] = definition.Gates[i].Select(index => remap[index]).Append(offset).Distinct().ToArray();
         }
 
@@ -298,14 +330,14 @@ internal sealed partial class CpuGraph
         var groups = new List<CpuSubPipelineInfo>(groupCount);
         if (completionGroup)
         {
-            groups.Add(new CpuSubPipelineInfo(groupOffset, name, null, offset, checked(offset + bodyCount), Enumerable.Range(offset, count).ToArray()));
+            groups.Add(new CpuSubPipelineInfo(groupOffset, name, null, offset, checked(offset + bodyCount), Enumerable.Range(offset, count).ToArray(), executionMode));
         }
 
         foreach (CpuSubPipelineInfo group in definition.Groups)
         {
             int[] members = group.Stages.Select(stage => remap[stage])
                 .Concat(group.Stages.Where(stage => incoming[stage] != remap[stage]).Select(stage => incoming[stage])).Distinct().Order().ToArray();
-            groups.Add(new CpuSubPipelineInfo(checked(importedGroupOffset + group.Id), name + "/" + group.Name, group.ParentId is int parent ? checked(importedGroupOffset + parent) : completionGroup ? groupOffset : null, remap[group.EntryStage], remap[group.ExitStage], members));
+            groups.Add(new CpuSubPipelineInfo(checked(importedGroupOffset + group.Id), name + "/" + group.Name, group.ParentId is int parent ? checked(importedGroupOffset + parent) : completionGroup ? groupOffset : null, remap[group.EntryStage], remap[group.ExitStage], members, group.ExecutionMode));
         }
 
         var groupNames = new HashSet<string>(_groups.Select(group => group.Name), StringComparer.Ordinal);
@@ -353,6 +385,11 @@ internal sealed partial class CpuGraph
     private int Add(string name, int[] inputs, CpuCondition condition, CpuNodeFactory factory, PipelineJoin join = PipelineJoin.All)
     {
         VerifyOpen();
+        if (_synchronousOnly && factory.IsAsynchronous)
+        {
+            throw new InvalidOperationException("SingleCommand bodies cannot contain asynchronous operations.");
+        }
+
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         VerifyCondition(condition);
         if (_names.Contains(name))
