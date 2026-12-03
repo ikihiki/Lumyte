@@ -1,13 +1,16 @@
 namespace Lumyte.Pipelines.Execution;
 
-/// <summary>An opaque typed value belonging to one CPU construction scope; default and foreign values are invalid.</summary>
-/// <typeparam name="T">The managed value type.</typeparam>
+/// <summary>A typed construction symbol; default and foreign symbols are invalid.</summary>
+/// <typeparam name="T">The value type.</typeparam>
 public readonly struct CpuValue<T>
 {
-    internal CpuValue(CpuSlot<T> slot)
+    internal CpuValue(object owner, int stage)
     {
-        Slot = slot;
+        Owner = owner;
+        Stage = stage;
     }
 
-    internal CpuSlot<T>? Slot { get; }
+    internal object? Owner { get; }
+
+    internal int Stage { get; }
 }

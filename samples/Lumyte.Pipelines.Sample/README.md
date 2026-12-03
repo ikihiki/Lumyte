@@ -62,3 +62,23 @@ runtime exposes StopAsync for teardown, not IDisposable.
 The managed samples lane and balanced-2 AOT group both register this consumer.
 The existing strict NativeAOT invocation above exercises both the neutral graph
 and CPU integration assertions; no GPU or hardware execution is claimed.
+
+## Typed CPU template execution
+
+CpuPipelineDemo.Templates uses the public template API in this separate sample
+assembly, without friend access or reflection factories. It runs with one
+worker in Cooperative and ThreadPool modes on native platforms, and selects
+Cooperative on browser targets. The existing managed launcher and NativeAOT
+consumer include these calls; no executable or AOT publication is added.
+
+Assertions cover nested invocation, two independent calls versus sharing one
+returned value, a skipped invocation with an ungated outer producer, and typed
+reference-backed request inputs. Fixed registrations create fresh instances
+after runtime start, keep capacity until successful Dispose, and preserve an
+already created instance after binding closure. An actually suspended branch
+in one instance does not block or select the other instance's branch. Templates
+are closed before runtime construction to verify retained definition pins.
+
+The strict NativeAOT command above exercises both old and new CPU consumers.
+Browser-target trimmed publication establishes build compatibility, not actual
+browser execution or GPU validation.

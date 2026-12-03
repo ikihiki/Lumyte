@@ -230,10 +230,47 @@ exact result observation, borrowed lifetime and submission/disposal races.
 No native GPU, host/device schema, owned lease, automatic fallback, fusion,
 custom CPU scheduler or automatic host pump is implemented by this package.
 
-## CPUテンプレートの設計（未実装）
+## Reusable analyzed CPU templates
 
-CPUテンプレートも[ADR-CORE-0010](../../../docs/adr/core/CORE-0010-cpu-pipeline-execution-builder.md#テンプレートによる定義の再利用)に含める。現時点のassemblyにテンプレートAPIはなく、上記の一回実行builderの実装と区別する。
+CpuPipelineTemplateBuilder builds immutable typed factories and neutral
+PipelineTemplate metadata. It never evaluates user operations. The resulting
+CpuPipelineTemplate has no Execute, Prepare or Reset method. Ordinary CPU
+builders can Invoke it, including nested or conditional calls. Each invocation
+has separate identities; only reuse of its returned CpuValue shares a producer.
+Conditional invocation gates all internal work, including unused operations and
+Any merges, without gating the caller's input producer. Import failure rolls
+back the added graph, names and capacities.
 
-専用のCpuPipelineTemplateBuilderで型付き定義と依存を事前解析し、CpuPipelineBuilder.Invokeで呼び出し箇所を分離して挿入する。反復実行ではmoduleのDeclareより前にtemplateを登録し、登録済みbindingからDeclare後に別々の一回実行instanceを作る設計とする。入力・slot・取消・完了sourceは共有せず、共有するのは不変metadataと借用handlerだけである。
+For repeated inputs on one runtime, register a template before Runtime
+construction and create fresh one-shot instances after declaration:
 
-既定の同時instance上限は1とし、上限予約とDispose時の返却をExecutionの受付容量とは別に管理する。templateの閉鎖は既存のpinを失効させず、bindingの閉鎖も既に作成したinstanceの排出を妨げない。新しいscheduler、実行済みprogramのReset、Running後のhandler追加は導入しない。APIと失敗・寿命・受け入れ条件の正本はADRとし、この節は実装完了や実行検証の証明ではない。
+~~~csharp
+using var source = new CpuPipelineTemplateBuilder<int>("increment");
+using var template = source.Build(source.Stage("add", source.Input, static x => x + 1));
+var module = new CpuPipelineModule("cpu");
+using var binding = module.RegisterTemplate("numbers", template,
+    new CpuTemplateOptions { MaxInstances = 2 });
+// Construct and start ExecutionRuntime with module using the host loop above.
+using CompiledCpuPipeline<int, int> instance = binding.CreateInstance();
+ValueTask<int> result = instance.ExecuteAsync(10);
+// Pump until completion and observe the actual result once, as above: 11.
+~~~
+
+Fixed typed endpoints belong to the registration. Every instance owns fresh
+slots, node/completion/source state and a CompiledPipelinePlan built from the
+shared immutable metadata; CreateInstance does not Declare or reconnect ports.
+Input DTOs may contain references. Handler captures are borrowed and may run
+concurrently across calls, bindings or runtimes; callers own synchronization.
+
+MaxInstances defaults to one and is reserved before state allocation. Unused,
+active, completed-unobserved and observed-undisposed instances all retain a
+slot. Successful instance.Dispose returns it once; a rejected Dispose does
+not. This limit is independent of Execution root/child queue admission. A
+rejected root still consumes that instance's one-shot execution right.
+
+Template.Dispose closes new Invoke/RegisterTemplate admissions while retained
+definitions remain valid. Binding.Dispose closes new creation but preserves
+already created instances. Neither unregisters endpoints or disposes borrowed
+input, output or handlers. There is no new scheduler or reusable execution state.
+[ADR-CORE-0010](../../../docs/adr/core/CORE-0010-cpu-pipeline-execution-builder.md#テンプレートによる定義の再利用)
+contains the canonical contract.

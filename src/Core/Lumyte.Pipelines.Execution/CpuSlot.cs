@@ -4,11 +4,11 @@ internal sealed class CpuSlot<T>(object owner, int stage) : ICpuSlot
 {
     private T? _value;
 
+    public bool HasValue { get; private set; }
+
     internal object Owner { get; } = owner;
 
     internal int Stage { get; } = stage;
-
-    internal bool HasValue { get; private set; }
 
     public void Clear()
     {

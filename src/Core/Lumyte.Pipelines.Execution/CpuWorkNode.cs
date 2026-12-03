@@ -5,22 +5,13 @@ namespace Lumyte.Pipelines.Execution;
 
 internal abstract class CpuWorkNode<T>(CpuSlot<T> output, bool asynchronous) : CpuNode
 {
-    private readonly CommandPort<Command, T>? _commandPort = asynchronous ? null : new();
-    private readonly WorkflowPort<Command, T>? _workflowPort = asynchronous ? new() : null;
+    private Endpoint _endpoint = new(asynchronous);
     private IValueTaskSource<T>? _source;
     private int _observed;
 
-    internal override void Declare(ModuleBuilder builder, string name)
-    {
-        if (_workflowPort is not null)
-        {
-            builder.Workflow<Command, T, AsyncHandler>(name, new AsyncHandler(), _workflowPort);
-        }
-        else
-        {
-            builder.Command<Command, T, SyncHandler>(name, new SyncHandler(), new WorkOptions { Target = WorkTarget.Cpu }, _commandPort);
-        }
-    }
+    internal override void Declare(ModuleBuilder builder, string name) => _endpoint.Declare(builder, name);
+
+    internal override void BorrowEndpoint(CpuNode node) => _endpoint = ((CpuWorkNode<T>)node)._endpoint;
 
     internal override void Clear()
     {
@@ -34,10 +25,10 @@ internal abstract class CpuWorkNode<T>(CpuSlot<T> output, bool asynchronous) : C
 
     private protected override void Start()
     {
-        var command = new Command(this);
-        CommandEnqueueStatus status = _workflowPort is not null
-            ? _workflowPort.Enqueue(in command, out _source, Context.CancellationToken)
-            : _commandPort!.Enqueue(in command, out _source, Context.CancellationToken);
+        var command = new Command(this, _endpoint);
+        CommandEnqueueStatus status = _endpoint.Workflow is not null
+            ? _endpoint.Workflow.Enqueue(in command, out _source, Context.CancellationToken)
+            : _endpoint.Command!.Enqueue(in command, out _source, Context.CancellationToken);
         if (status == CommandEnqueueStatus.Accepted)
         {
             if (_source!.GetStatus(0) == ValueTaskSourceStatus.Pending)
@@ -114,19 +105,51 @@ internal abstract class CpuWorkNode<T>(CpuSlot<T> output, bool asynchronous) : C
         }
     }
 
-    private readonly record struct Command(CpuWorkNode<T> Node);
+    private readonly record struct Command(CpuWorkNode<T> Node, Endpoint Owner);
 
-    private sealed class SyncHandler : ICommandHandler<Command, T>
+    private sealed class Endpoint(bool asyncWork)
+    {
+        internal CommandPort<Command, T>? Command { get; } = asyncWork ? null : new();
+
+        internal WorkflowPort<Command, T>? Workflow { get; } = asyncWork ? new() : null;
+
+        internal void Declare(ModuleBuilder builder, string name)
+        {
+            if (Workflow is not null)
+            {
+                builder.Workflow<Command, T, AsyncHandler>(name, new AsyncHandler(this), Workflow);
+            }
+            else
+            {
+                builder.Command<Command, T, SyncHandler>(name, new SyncHandler(this), new WorkOptions { Target = WorkTarget.Cpu }, Command);
+            }
+        }
+    }
+
+    private sealed class SyncHandler(Endpoint owner) : ICommandHandler<Command, T>
     {
         public T Execute(in Command command, in WorkContext context)
         {
             context.VerifyAccess();
+            if (!ReferenceEquals(command.Owner, owner) || !ReferenceEquals(command.Node._endpoint, owner))
+            {
+                throw new InvalidOperationException("Foreign CPU instance endpoint.");
+            }
+
             return command.Node.Invoke();
         }
     }
 
-    private sealed class AsyncHandler : IWorkflowHandler<Command, T>
+    private sealed class AsyncHandler(Endpoint owner) : IWorkflowHandler<Command, T>
     {
-        public ValueTask<T> ExecuteAsync(Command command, CancellationToken cancellationToken) => command.Node.InvokeAsync(cancellationToken);
+        public ValueTask<T> ExecuteAsync(Command command, CancellationToken cancellationToken)
+        {
+            if (!ReferenceEquals(command.Owner, owner) || !ReferenceEquals(command.Node._endpoint, owner))
+            {
+                throw new InvalidOperationException("Foreign CPU instance endpoint.");
+            }
+
+            return command.Node.InvokeAsync(cancellationToken);
+        }
     }
 }

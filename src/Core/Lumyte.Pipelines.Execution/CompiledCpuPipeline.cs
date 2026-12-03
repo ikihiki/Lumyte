@@ -6,7 +6,7 @@ namespace Lumyte.Pipelines.Execution;
 /// <summary>A one-shot typed CPU program whose root and private stages execute through the borrowed Execution runtime.</summary>
 /// <typeparam name="TInput">The borrowed managed input type.</typeparam>
 /// <typeparam name="TOutput">The selected managed result type.</typeparam>
-public sealed class CompiledCpuPipeline<TInput, TOutput> : IDisposable, IValueTaskSource<TOutput>, ICpuProgram
+public sealed class CompiledCpuPipeline<TInput, TOutput> : IDisposable, IValueTaskSource<TOutput>
 {
     private readonly object _gate = new();
     private readonly CompiledPipelinePlan _plan;
@@ -14,12 +14,13 @@ public sealed class CompiledCpuPipeline<TInput, TOutput> : IDisposable, IValueTa
     private readonly CpuSlot<TOutput> _output;
     private readonly CpuNode[] _nodes;
     private readonly ICpuSlot[] _slots;
-    private readonly WorkflowPort<RootCommand, CpuOutcome<TOutput>> _root = new();
+    private readonly CpuProgramRegistration<TInput, TOutput> _root;
+    private Action? _release;
     private IValueTaskSource<CpuOutcome<TOutput>>? _source;
     private CpuOutcome<TOutput> _outcome;
     private int _state;
 
-    internal CompiledCpuPipeline(string name, CompiledPipelinePlan plan, CpuSlot<TInput> input, CpuSlot<TOutput> output, CpuNode[] nodes, ICpuSlot[] slots)
+    internal CompiledCpuPipeline(string name, CompiledPipelinePlan plan, CpuSlot<TInput> input, CpuSlot<TOutput> output, CpuNode[] nodes, ICpuSlot[] slots, CpuProgramRegistration<TInput, TOutput> root, Action? release)
     {
         Name = name;
         _plan = plan;
@@ -27,6 +28,8 @@ public sealed class CompiledCpuPipeline<TInput, TOutput> : IDisposable, IValueTa
         _output = output;
         _nodes = nodes;
         _slots = slots;
+        _root = root;
+        _release = release;
     }
 
     /// <summary>Gets the diagnostic program name.</summary>
@@ -50,11 +53,10 @@ public sealed class CompiledCpuPipeline<TInput, TOutput> : IDisposable, IValueTa
             }
 
             _state = 1;
-            var command = new RootCommand(this, input);
             CommandEnqueueStatus status;
             try
             {
-                status = _root.Enqueue(in command, out _source, cancellationToken);
+                status = _root.Enqueue(this, input, out _source, cancellationToken);
             }
             catch
             {
@@ -93,6 +95,7 @@ public sealed class CompiledCpuPipeline<TInput, TOutput> : IDisposable, IValueTa
                 _plan.Dispose();
                 Clear();
                 _state = 5;
+                Interlocked.Exchange(ref _release, null)?.Invoke();
             }
         }
     }
@@ -151,17 +154,9 @@ public sealed class CompiledCpuPipeline<TInput, TOutput> : IDisposable, IValueTa
         source.OnCompleted(continuation, state, 0, flags);
     }
 
-    /// <inheritdoc/>
-    void ICpuProgram.Declare(ModuleBuilder builder, string prefix)
-    {
-        builder.Workflow<RootCommand, CpuOutcome<TOutput>, RootHandler>(prefix + "/root", new RootHandler(), _root);
-        for (int i = 0; i < _nodes.Length; i++)
-        {
-            _nodes[i].Declare(builder, prefix + "/n" + i.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        }
-    }
+    internal bool BelongsTo(CpuProgramRegistration<TInput, TOutput> root) => ReferenceEquals(_root, root);
 
-    private async ValueTask<CpuOutcome<TOutput>> RunRootAsync(TInput input, CancellationToken cancellationToken)
+    internal async ValueTask<CpuOutcome<TOutput>> RunRootAsync(TInput input, CancellationToken cancellationToken)
     {
         SynchronizationContext scheduler = SynchronizationContext.Current ?? throw new InvalidOperationException("The root must enter Execution's CPU workflow context.");
         _input.Set(input);
@@ -210,13 +205,6 @@ public sealed class CompiledCpuPipeline<TInput, TOutput> : IDisposable, IValueTa
         {
             node.Clear();
         }
-    }
-
-    private readonly record struct RootCommand(CompiledCpuPipeline<TInput, TOutput> Program, TInput Input);
-
-    private sealed class RootHandler : IWorkflowHandler<RootCommand, CpuOutcome<TOutput>>
-    {
-        public ValueTask<CpuOutcome<TOutput>> ExecuteAsync(RootCommand command, CancellationToken cancellationToken) => command.Program.RunRootAsync(command.Input, cancellationToken);
     }
 
     private sealed class StageExecutor(CpuNode[] nodes) : IPipelineStageExecutor<CpuExecutionContext>

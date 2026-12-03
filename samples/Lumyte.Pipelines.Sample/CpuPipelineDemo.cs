@@ -2,14 +2,16 @@ using System.Diagnostics;
 using Lumyte.Execution;
 using Lumyte.Pipelines.Execution;
 
-internal static class CpuPipelineDemo
+internal static partial class CpuPipelineDemo
 {
     internal static async Task RunAsync()
     {
         await RunModeAsync(CpuExecutionMode.Cooperative);
+        await RunTemplatesModeAsync(CpuExecutionMode.Cooperative);
         if (!OperatingSystem.IsBrowser())
         {
             await RunModeAsync(CpuExecutionMode.ThreadPool);
+            await RunTemplatesModeAsync(CpuExecutionMode.ThreadPool);
         }
     }
 

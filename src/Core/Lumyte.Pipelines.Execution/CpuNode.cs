@@ -7,9 +7,15 @@ internal abstract class CpuNode
     private CpuExecutionContext? _context;
     private PipelineStageCompletionToken _completion;
 
+    internal ICpuSlot[] Activation { get; set; } = [];
+
     private protected CpuExecutionContext Context => _context!;
 
     private protected PipelineStageCompletionToken Completion => _completion;
+
+    internal virtual void BorrowEndpoint(CpuNode node)
+    {
+    }
 
     internal virtual void Declare(ModuleBuilder builder, string name)
     {
@@ -41,7 +47,14 @@ internal abstract class CpuNode
     {
         try
         {
-            Start();
+            if (Activation.All(slot => slot.HasValue))
+            {
+                Start();
+            }
+            else
+            {
+                throw new InvalidOperationException("Invocation activation invariant violated.");
+            }
         }
         catch (Exception error)
         {
