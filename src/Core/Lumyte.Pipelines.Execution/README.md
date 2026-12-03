@@ -229,3 +229,11 @@ exact result observation, borrowed lifetime and submission/disposal races.
 
 No native GPU, host/device schema, owned lease, automatic fallback, fusion,
 custom CPU scheduler or automatic host pump is implemented by this package.
+
+## CPUテンプレートの設計（未実装）
+
+CPUテンプレートも[ADR-CORE-0010](../../../docs/adr/core/CORE-0010-cpu-pipeline-execution-builder.md#テンプレートによる定義の再利用)に含める。現時点のassemblyにテンプレートAPIはなく、上記の一回実行builderの実装と区別する。
+
+専用のCpuPipelineTemplateBuilderで型付き定義と依存を事前解析し、CpuPipelineBuilder.Invokeで呼び出し箇所を分離して挿入する。反復実行ではmoduleのDeclareより前にtemplateを登録し、登録済みbindingからDeclare後に別々の一回実行instanceを作る設計とする。入力・slot・取消・完了sourceは共有せず、共有するのは不変metadataと借用handlerだけである。
+
+既定の同時instance上限は1とし、上限予約とDispose時の返却をExecutionの受付容量とは別に管理する。templateの閉鎖は既存のpinを失効させず、bindingの閉鎖も既に作成したinstanceの排出を妨げない。新しいscheduler、実行済みprogramのReset、Running後のhandler追加は導入しない。APIと失敗・寿命・受け入れ条件の正本はADRとし、この節は実装完了や実行検証の証明ではない。
