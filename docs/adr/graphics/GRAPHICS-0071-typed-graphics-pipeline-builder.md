@@ -1,4 +1,4 @@
-# ADR-GRAPHICS-0071: 型付きGraphics builderと再利用templateをRenderGraphへ接続する
+# ADR-GRAPHICS-0071: Graphics builderを共通基盤としRenderGraphを上位の宣言層にする
 
 - 状態: 提案
 - 日付: 2026-12-03
@@ -12,7 +12,28 @@ GPU処理を型付きの値として接続する利用者は、入力の差し�
 
 ## 決定
 
-Graphics専用の型付きbuilderとtemplateをLumyte.Graphics.Pipelinesへ置き、instanceごとの処理を一つの既存RenderGraphへloweringする。定義・host値・device資源・GPU完了を別の境界とし、既存の単一queue、barrier、culling、submissionとdevice退役を利用する。
+Lumyte.Graphics.Pipelinesを、型付きbuilder・template・共通資源IR・GPU計画と実行の基盤にする。RenderGraphはこの基盤を使う上位のpass宣言層へ変更し、Graphics側からRenderGraphへの依存とloweringは置かない。単一queue、hazard/barrier/culling、GPU実完了とdevice退役の契約は維持し、その実装責任を共通基盤へ移す。
+
+### assemblyの依存方向と責務
+
+~~~text
+利用者の型付きStage / template ─────────────┐
+RenderGraphのpass/resource宣言（上位DSL） ─┤
+                                         ↓
+Lumyte.Graphics.Pipelines
+  型付き定義 / 共通GraphicsPlanBuilder・資源IR
+  → hazard・culling・barrier・一時allocation計画
+  → CompiledGraphicsPlan.Record → 既存command/queue/submission
+  → GraphicsPipelineHostの完了・readback・出力lease・退役
+                                         ↓
+Lumyte.Pipelines / Graphics.Abstractions / Graphics.Shared / Graphics.Hosting
+~~~
+
+- **依存**: RenderGraph → Graphics.PipelinesをProjectReferenceで持つ。Graphics.PipelinesはRenderGraph・Drawing2D.RenderGraph・ImageEffects・Diagnostics.RenderGraphを参照せず、公開/protected宣言にもRenderGraph型を含めない。CoreのPipelines/ExecutionからGraphicsへの参照も作らない。
+- **移す責任**: 基準ソースのRenderGraph.cs/CompiledRenderGraph.csにある資源台帳、read/write/use、RAW/WAR/WAW、初期化検査、culling、barrier、transient確保、記録、出力と保持ownerを、共通GraphicsPlanBuilder/CompiledGraphicsPlanへ移す。shader引数のbinding lookup・物理参照先の保持も同じ場所で処理する。RenderGraph側に第二のcompiler/allocator/retirement ownerを残さない。
+- **上位の責任**: RenderGraphTexture/Buffer/ShaderDataBuffer、RenderGraphPass/Contextは共通handle・pass・contextへの型付きviewとする。旧pass callbackを新compilerの一つのopaque passへまとめず、各resource/use/edgeを同じIRへ宣言する。上位用encoder・拡張・preparation・observerはpublicな共通hookへadapterを置き、共通側から上位の型を呼ばない。
+- **互換**: 従来の独立したnew RenderGraph(device)/Compile/Recordは共通planを所有するfacadeとして残す。既存のpass順、full allocation hazard、discard、外部write、snapshot/診断の識別、所有移譲・失敗後の再試行を維持する。既存GRAPHICS-0015の操作契約を変えるのではなく、同ADRがRenderGraphに置いた計画実装の配置を変更する。
+- **共有する経路**: 型付きstageとRenderGraphから同じ共通planへ追加した仕事は、一つの資源identity、依存台帳、予算、出力rootで最終compileする。frontendごとに先に最適化してcompile結果を貼り合わせる方式ではない。
 
 ### 利用者の変更前・変更後
 
@@ -82,13 +103,55 @@ static async ValueTask AfterAsync(GraphicsPipelineHost host)
 }
 ~~~
 
+### RenderGraphをGraphics builder上で利用する例
+
+RenderGraphを使う作者もGraphics builderのstageとして宣言を渡せる。以下は提案APIであり、依存はRenderGraph側のfactoryから下位の共通stage契約へ向かう。usingはSystem、Lumyte.Graphics.Abstractions、Lumyte.Graphics.Pipelines、Lumyte.Graphics.RenderGraphとする。
+
+~~~csharp
+using var builder = new GraphicsPipelineBuilder<TextureDesc>("rendergraph-clear");
+IGraphicsStageDefinition<GraphicsHost<TextureDesc>, GraphicsTexture> clear =
+    RenderGraphStages.Declare<GraphicsHost<TextureDesc>, GraphicsTexture>(
+        new GraphicsStageAnalysis<GraphicsHost<TextureDesc>, GraphicsTexture>(
+            GraphicsShapes.Host<TextureDesc>(), GraphicsShapes.Texture,
+            new GraphicsStageBounds { MaxPasses = 1, MaxResources = 1, MaxDeviceBytes = 16384 }),
+        (context, input) =>
+        {
+            if (input.Value.Width != 64 || input.Value.Height != 64
+                || input.Value.MipLevels != 1 || input.Value.ArrayLayers != 1
+                || input.Value.Format != TextureFormat.Rgba8Unorm)
+                throw new NotSupportedException("This example accepts one 64x64 RGBA8 image.");
+            RenderGraph graph = context.Graph;
+            RenderGraphTexture color = graph.CreateTexture(input.Value, "color");
+            graph.AddPass("clear", pass =>
+            {
+                IRenderEncoder encoder = pass.Commands.BeginRenderPass(new RenderPassDesc
+                {
+                    ColorAttachments = [new RenderColorAttachmentDesc
+                    {
+                        View = pass.CreateTextureView(color),
+                        LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store,
+                        ClearValue = new ClearColor(0, 0, 0, 1),
+                    }],
+                });
+                encoder.End();
+            }).UseTexture(color, TextureState.ColorAttachment,
+                new BarrierScope(PipelineStage.ColorOutput, ResourceAccess.ColorWrite), discard: true);
+            return context.AsGraphicsTexture(color); // 同一IR resource。独立graphのcompileではない。
+        });
+GraphicsValue<GraphicsTexture> output = builder.Stage("graph-declaration", builder.Input, clear);
+using CompiledGraphicsPipeline<TextureDesc, GraphicsTexture> program = builder.Build(output);
+// program.ExecuteAsync(host, input)以降は型付きstageだけの場合と同一のhost/Result契約。
+~~~
+
+pass・resource宣言は共通IRへ追加した時点で合流し、後続のtyped Stage/Invokeから同じresourceを利用できる。RenderGraph viewのcallback全体を一つのopaque GPU passへ入れず、useとbarrier最適化に必要な各passの情報を失わない。
+
 ### CPU版との共通点とGraphics固有の責務
 
 定義の構築、typedな接続、共有producer、Branch/Merge、templateと一回実行programの区別はCPU版と揃える。Graphics固有の配送先や資源を汎用Coreへ持ち込まず、CPU用moduleへGPU commandを偽装登録しない。
 
 - **型と実行場所**: `GraphicsHost<T>`はCPUで利用できる借用値、GraphicsTexture・`GraphicsBuffer<T>`・`GraphicsShaderData<T>`はそのinstanceに属するdevice上の論理資源を表す。`GraphicsReadback<T>`はGPU完了後に解決する読み戻し結果で、`GraphicsHost<T>`としてlowering中に読めない。
 - **処理の終了**: stageのLowerが返すのは論理出力とpass宣言が揃ったという意味であり、shader・copy・GPU計算の完了ではない。programの成功は実submission完了と必要なreadbackのmap/copy/unmap完了後にだけ公開する。
-- **処理範囲**: このbuilderはoffscreenの単一queue処理を所有する。Acquire/Present、外部commandへのRecord、任意の既存graphへの部分append、複数queueは新しい公開口に含めない。既存の低水準RenderGraph/APIは残し、完成した出力をlease付きで別graphへimportして接続する。surface frameへ直接記録する契約ではなく、画面提示のAcquire/Wait/Signal/Presentはその既存経路の呼び出し側が所有する。
+- **処理範囲**: このbuilderはoffscreenの単一queue処理を所有する。Acquire/Present、外部commandへのRecord、任意の既存graphへの部分append、複数queueは新しい公開口に含めない。RenderGraphの独立facadeは同じ共通planに委譲して残し、完成した出力をlease付きで別planへimportして接続する。surface frameへ直接記録する契約ではなく、画面提示のAcquire/Wait/Signal/Presentはその既存経路の呼び出し側が所有する。
 - **CPU処理**: HostStageは短い同期の入力射影・条件計算だけを行う。長いCPU仕事や非同期I/Oは既存CPU builder等で完了させた入力を渡す。GPU上のboolでHostのBranchを動かす隠れたreadback・同期は導入しない。
 
 ### 定義からGPU完了までの順序
@@ -99,7 +162,8 @@ GraphicsPipelineBuilder.Stage / HostStage / Branch / Merge / Invoke
  → CompiledGraphicsPipeline（未実行、一回だけclaim）
  → ExecuteAsync(host, input)
  → host枠・入力/shape検査 → Ready device世代lease取得
- → owner上でstage生成・Lower → fresh RenderGraph.Compile
+ → owner上でstage生成・Lower → fresh GraphicsPlanBuilderへ共通IRを宣言
+ → 共通compilerが全体をcompile → CompiledGraphicsPlan
  → owner上でcommand作成・Record・Finish
  → host所有台帳へ登録してからqueue.Submit
  → 実submission完了 → readbackのmap/copy/unmap
@@ -108,9 +172,9 @@ GraphicsPipelineBuilder.Stage / HostStage / Branch / Merge / Invoke
 
 - **Build**: device取得、GPU資源確保、stage生成、Lower、user handler評価、Record、Submitを行わない。stage定義のAnalyzeは純粋で、不変shape・上限・shader ABI等の安定metadataだけを返す。返されたarrayやdescriptorもsnapshotし、後からdefinitionを書き換えてprogramを変更しない。
 - **Executeの入力**: TInputの参照先は借用で、消費または必要なcopyが終わるまで呼び出し側が内容を維持する。ReadOnlyMemoryは参照先の不変性を保証しない。input・slot・handle・stage instance・取消・完了sourceをtemplateに保存しない。
-- **Lower**: selected stageをowner上で生成し、instance固有のcontextを通して既存RenderGraphへpassを宣言する。返したencoderはcallback内でEndする。Lowerやrecord callbackからFinish/Submit/Waitを呼ばず、stageごとの独立submissionを作らない。下流のGPU値は同じgraph内のhandleとして配線する。
-- **全体の計画**: 論理DAGの順序には既存PipelineTemplate/CompiledPipelinePlanの制御を再利用できるが、その終了通知はloweringの終了に限定する。実GPU資源のRAW/WAR/WAW、state/scope、output root、外部write、副作用とcullingは一つのRenderGraphが扱う。CPU側の依存辺だけでGPU barrierを省略しない。
-- **失敗したlowering**: instance専用graphなので呼び出し側の既存graphを部分更新しない。未公開のstage・graph・leaseと予約をhost台帳に残し、後始末の成功まで所有する。入力資源を借りただけで自動Disposeしない。
+- **Lower**: selected stageをowner上で生成し、instance固有のGraphicsLoweringContext.Planへ共通passを宣言する。返したencoderはcallback内でEndする。Lowerやrecord callbackからFinish/Submit/Waitを呼ばず、stageごとの独立submissionを作らない。下流のGPU値は同じgraph内のhandleとして配線する。
+- **全体の計画**: 論理DAGの順序には既存PipelineTemplate/CompiledPipelinePlanの制御を再利用できるが、その終了通知はloweringの終了に限定する。実GPU資源のRAW/WAR/WAW、state/scope、output root、外部write、副作用とcullingはGraphics.Pipelinesの共通compilerが扱う。CPU側の依存辺だけでGPU barrierを省略しない。
+- **失敗したlowering**: instance専用の共通planなので呼び出し側の別planを部分更新しない。未公開のstage・graph・leaseと予約をhost台帳に残し、後始末の成功まで所有する。入力資源を借りただけで自動Disposeしない。
 
 ### typedな値、stage作者と資源宣言
 
@@ -119,13 +183,14 @@ GraphicsPipelineBuilder.Stage / HostStage / Branch / Merge / Invoke
 - **shape**: 許可する構造は`GraphicsHost<T>`、GraphicsTexture、`GraphicsBuffer<T>`、`GraphicsShaderData<T>`、`GraphicsReadback<T>`と、それらを組み合わせた`GraphicsPair<A,B>`である。GraphicsShapesが発行するsealedな`GraphicsValueShape<T>`で構造を記述し、外部の自己申告flagや型名だけでtrusted shapeとして受け入れない。pairは再帰的にdevice/readback区分を保つ。
 - **opaqueなhost値**: `GraphicsHost<T>`内の任意のmanaged参照をreflectionでGPU資源として列挙しない。その値に隠したdevice操作やbindingは宣言済みGPU利用とは認めず、device資源は明示的なimportとdevice shapeへ移す。HostStageへdevice値・readback値を直接渡す利用は型で分けるが、任意のdelegateをsandbox化する保証ではない。
 - **資源の検査**: textureのformat/usage/mip/layer、bufferの要素型・count・stride・usage、shader-dataのIShaderArgumentsと転送metadata、device identity/epoch、初期化とinitial/final scopeをlowering時にも検査する。入力依存のサイズ・上限・backend capabilityをAnalyzeの再利用で省略しない。
-- **作者の接続口**: stage definitionは型付きAnalyzeとCreateを持ち、作成済みstageのLowerにはGraphicsLoweringContextを渡す。このcontextのGraphは既存RenderGraphであり、現在instance/owner/phaseの間だけ有効とする。WrapTexture/WrapBuffer/WrapShaderDataはそのgraphのhandleだけを包み、別instance・default・失効したhandleを拒否する。逆向きのGetTextureHandle/GetBufferHandle/GetShaderDataHandleも同じ所属・instance/owner/phase・失効検査を行い、入力device値をnative allocationではなく既存graph handleへ解決する。GetTextureDescriptionはgraphが保持する実descriptorのsnapshotを返す。この接続には既存の公開口だけでは足りないため、RenderGraphへ提案するValidateResource/DescribeTextureを追加する。内部Owner/Allocationやprivate descriptorを外部assemblyから暗黙参照せず、friend assemblyも増やさない。record callbackには既存RenderGraphContextを使う。
-- **宣言と保持**: 外部importの所有leaseは先にgraph.Retainへ成功移譲してから準備を続ける。移譲前の失敗はcallerの所有、成功後の失敗はgraphまたはhost台帳の所有とし、return後のfallible cleanupでownerが消えないようにする。UseTexture/UseBuffer、shader引数の実参照先、選択argument table全体が物理bindする資源、index/indirect/copy先も含めて宣言・保持する。semanticな読み取りだけでphysical bindingのstate/alias/lifetimeを決めない。
-- **culling**: 未選択の呼び出しは全内部handler/Lowerを抑止する。選択済みの定義は検証対象に残し、純粋な未使用GPU passはRenderGraphの既存規則で除去できる。外部writeやKeepAliveを必要なものまで一括してpure扱いしない。選ばれた出力shapeから到達する全資源をoutput rootへ登録する。
+- **作者の接続口**: stage definitionは型付きAnalyzeとCreateを持ち、作成済みstageのLowerにはGraphicsLoweringContextを渡す。Planは同じassemblyのGraphicsPlanBuilderのborrowed viewで、current instance/owner/phaseだけ有効である。stage側からCompile/Disposeすることは拒否し、最終compileと所有物の返却は親programだけが行う。保存したPlan参照から後のphaseへ宣言を追加する操作も拒否する。Create/Importが返すGraphicsTexture/Buffer/ShaderDataは共通資源handleそのもので、別frontendへのWrap/GetHandle変換は不要とする。DescribeTextureとValidateResourceは同じ共通台帳を検査する。record callbackは下位のGraphicsPassContextを受け、native allocationは宣言検査付きのpreparation context、record callback、または完了後の出力leaseでのみ取得し、Lowerはlogical handleだけを扱う。
+
+- **宣言と保持**: 外部importの所有leaseは先に共通plan.Retainへ成功移譲してから準備を続ける。移譲前の失敗はcallerの所有、成功後の失敗はgraphまたはhost台帳の所有とし、return後のfallible cleanupでownerが消えないようにする。UseTexture/UseBuffer、shader引数の実参照先、選択argument table全体が物理bindする資源、index/indirect/copy先も含めて宣言・保持する。semanticな読み取りだけでphysical bindingのstate/alias/lifetimeを決めない。
+- **culling**: 未選択の呼び出しは全内部handler/Lowerを抑止する。選択済みの定義は検証対象に残し、純粋な未使用GPU passは共通compilerへ移した既存の規則で除去できる。外部writeやKeepAliveを必要なものまで一括してpure扱いしない。選ばれた出力shapeから到達する全資源をoutput rootへ登録する。
 
 ### 外部stage作者の入力handle利用例
 
-以下は提案APIのcustom stageを外部assemblyに置く例である。usingはSystem、Lumyte.Graphics.Abstractions、Lumyte.Graphics.RenderGraph、Lumyte.Graphics.Pipelinesとする。入力textureのdescriptorを検査し、同じgraphへcopy passを追加する。実GPU命令は基準コードのCopyTextureとRenderGraphContextを使い、native allocationはLower中に取得しない。
+以下は提案APIのcustom stageを外部assemblyに置く例である。usingはSystem、Lumyte.Graphics.Abstractions、Lumyte.Graphics.Pipelinesとする。入力textureのdescriptorを検査し、同じgraphへcopy passを追加する。実GPU命令は基準コードのCopyTextureを使い、callback contextだけを共通GraphicsPassContextへ置き換える。native allocationはLower中に取得しない。
 
 ~~~csharp
 sealed class CopyTextureDefinition(ulong maxBytes)
@@ -141,27 +206,37 @@ sealed class CopyTextureStage(ulong maxBytes)
 {
     public GraphicsTexture Lower(GraphicsLoweringContext context, GraphicsTexture input)
     {
-        TextureDesc desc = context.GetTextureDescription(input);
+        TextureDesc desc = context.Plan.DescribeTexture(input);
         if (desc.Format != TextureFormat.Rgba8Unorm || desc.MipLevels != 1 || desc.ArrayLayers != 1
             || checked((ulong)desc.Width * desc.Height * 4) > maxBytes)
             throw new NotSupportedException("Expected a bounded single-layer RGBA8 texture.");
-        RenderGraphTexture source = context.GetTextureHandle(input);
-        RenderGraphTexture output = context.Graph.CreateTexture(desc with
+        GraphicsTexture source = input;
+        GraphicsTexture output = context.Plan.CreateTexture(desc with
         {
             Usage = TextureUsage.CopyDestination | TextureUsage.CopySource | TextureUsage.Sampled,
         }, "copy-output");
-        context.Graph.AddPass("copy", pass => pass.Commands.CopyTexture(
+        context.Plan.AddPass("copy", pass => pass.Commands.CopyTexture(
             new TextureCopyRegion { Texture = pass.GetTexture(source), Width = desc.Width, Height = desc.Height },
             new TextureCopyRegion { Texture = pass.GetTexture(output), Width = desc.Width, Height = desc.Height }))
             .UseTexture(source, TextureState.CopySource, new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyRead))
             .UseTexture(output, TextureState.CopyDestination, new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyWrite), discard: true);
-        return context.WrapTexture(output);
+        return output;
     }
-    public void Dispose() { } // allocation/viewの所有はこのstageではなくgraph側。
+    public void Dispose() { } // allocation/viewの所有はこのstageではなく共通plan側。
 }
 ~~~
 
-通常builderではStage("copy", upstream, new CopyTextureDefinition(16384))で接続する。先のClear例へ接続する場合は入力TextureDescのUsageにもCopySourceを加える。入力のCopySource usageは既存RenderGraphのuse検査でも確認し、不一致をimplicit変換で補わない。default/別instanceの入力はGetTextureHandle/GetTextureDescriptionで、任意の別graph handleはWrapで拒否する。
+通常builderではStage("copy", upstream, new CopyTextureDefinition(16384))で接続する。先のClear例へ接続する場合は入力TextureDescのUsageにもCopySourceを加える。入力のCopySource usageは共通compilerのuse検査でも確認し、不一致をimplicit変換で補わない。default/別instance/別planの入力は共通ValidateResource/DescribeTextureとpass宣言で拒否する。
+
+### live資源準備とbindingを共通側へ移す境界
+
+元のIRenderGraphPreparationは単なるlifetimeではない。共通Recordはculling後のlive資源を確保し、登録順のIGraphicsPreparation.Prepareを完了してcontextを閉じてから、barrierとpass commandを記録する。この順序とcommandを公開しない準備phaseを維持する。
+
+- **登録**: GraphicsPlanBuilder.RetainでIGraphicsPreparationの所有権を移譲する。CompiledGraphicsPlan.Retainも未記録時だけ同じ登録を受ける。登録・検証失敗前のownerはcallerに残し、成功後はplanがDispose retryまで所有する。
+- **解決**: GraphicsPreparationContext.LivePassesは実記録順の安定したidentityで、名前では照合しない。GetTexture/GetBuffer/GetShaderDataとsampled view作成は、そのlive passに宣言された資源・access/range/stateだけを解決し、foreign/culled pass、未宣言read、失効contextを拒否する。準備中も確保済みallocation/viewの借用取得を認めるが、GPU command/Submit/Waitは許可しない。
+- **shader binding**: CreateBindings/AttachBindingsとGraphicsShaderBindingsが、元のGraphShaderResourceOwner/GraphBindingLookup/GraphPreparedPayloadExtensionsのtyped registration・range/access・ArgumentTablePlan・sampler cacheを一括して所有する。登録自体はUse宣言の代用ではなく、全物理bindingの宣言・保持・容量を確認してからlive passの準備でresolved callbackを呼ぶ。ShaderArtifact/IShaderArgumentsの転送metadataを再利用し、reflectionで再発見しない。別planのmodule、未attach、複数consumerへの不正attachを拒否する。
+- **上位への接続**: IRenderGraphPreparationを保持する上位adapterは下位IGraphicsPreparationを実装し、current GraphicsPreparationContextを包むRenderGraphPreparationContextを構成する新しい内部constructorを持つ。LivePassesとresource/useは同一identityの対応表で変換し、publicな下位resolverだけを使う。共通側はIRenderGraphPreparationへのOfType検査や上位internal/private constructorを使わない。
+- **記録と保持**: pass callback用のRenderGraphContextもGraphicsPassContextに対する新しい上位wrapper constructorへ切り替える。GetGpuRefは下位のpass-default lookupへ委譲し、上位が明示GraphicsShaderBindingsを保存していなくても同じ宣言から参照を解決する。RenderGraphRenderEncoder/ComputeEncoderは下位GraphicsRenderEncoder/ComputeEncoderを保持してSetArguments/Draw/Dispatchを転送する。IShaderReferenceMetadataに基づくSelectArguments、attachment除外、ValidateExecution/Lookupとargument admissionの導入・解除は下位encoderと共通binding ownerが所有し、上位は別のtable/domainを再構築しない。宣言済みGpuRef/BeginRenderPass/BeginComputePassとprepared payloadは共通binding ownerへ委譲し、二重のtable/domainや別allocatorを作らない。context wrapperだけを閉じても、retained owner/callback captureは実GPU完了と最後の出力pinまで残す。
 
 ### templateと独立instance
 
@@ -205,26 +280,26 @@ using var program = builder.Build(copied);
 
 GPUが利用し得る資源と出力leaseが生きている間は、成功・取消・例外にかかわらずownerと容量を残す。
 
-- **予約の順序**: hostのframe数、template bindingのMaxInstances、logical node/edge/control、pass/resource数、CPU snapshotとdevice資源のdescriptor由来byte量を、該当する成長・確保より前に予約する。共有allocationはownerごとに一度、呼び出しの仕事量は各回に計上する。Analyzeが申告するselected stageの上限をCreate/Lower前に予約し、builtin stageは実descriptorも確保前に検査する。custom stageは上限内で宣言し、callback内の未申告native確保を行わない契約を負う。この境界は任意の作者コードのsandboxではなく、native driverの非公開overheadや未申告動作を含む物理VRAM上限とは主張しない。
+- **予約の順序**: hostのframe数、template bindingのMaxInstances、logical node/edge/control、pass/resource数、CPU snapshotとdevice資源のdescriptor由来byte量を、該当する成長・確保より前に予約する。共有allocationはownerごとに一度、呼び出しの仕事量は各回に計上する。Analyzeが申告するselected stageの上限をCreate/Lower前に予約し、builtin stageは実descriptorも確保前に検査する。共通plan自身もresource/useの追加とRecord時の確保より前に実descriptor・count・byte上限を検査し、stage上限との不一致を拒否する。custom stageは上限内で宣言し、callback内の未申告native確保を行わない契約を負う。この境界は任意の作者コードのsandboxではなく、native driverの非公開overheadや未申告動作を含む物理VRAM上限とは主張しない。
 - **MaxInstances**: 既定1、正値だけを受け入れ登録時にsnapshotする。未実行programも枠を保持する。生成失敗は追加予約を戻し、空きを待ちながらownerを占有するbusy loopはしない。成功した実行では枠の保持先をResultの共有ownerへ移し、program.Disposeだけで枠を返さない。最後の出力leaseとResult、GPU利用、後始末が全て終了してから一度だけ返す。hostのmaxFramesは実行を開始したframeから結果・退役までの全体枠であり、bindingの作成済みprogram数とは別に検査する。host全体の既定枠も1なので、複数frameを同時に保持する場合はhost側の上限も明示的に増やす。
 - **取消前後**: claim後の取消・受付拒否・失敗もそのprogramの一回実行権を消費する。submit前なら新しい仕事を抑止して準備物を返す。submit受理後は待機の取消をGPU完了に読み替えず、実完了または安全な退役まで保持してから取消を通知する。呼び出し側tokenで待機wrapperだけを中断してownerを手放さない。
 - **送信のtransaction**: Record/Finishを終えたplan・command・device leaseをhost台帳へ置いてからSubmitする。Submit例外に未送信の保証がない場合はSubmissionUnknownとして保持する。実際の完了、未送信の確証、または当該旧deviceの安全な退役以外で資源を解放しない。commandのDisposeやsubmissionのDisposeを送信されなかった証拠にしない。
 - **device loss**: loss通知とretirement完了は別である。同じraw device/epochでIGraphicDevice.WaitForRetirementAsyncまたはserviceの旧epoch退役を確認し、新しいReady世代へ参照を読み替えない。確定できなければ失敗を返してUnretiredCountと台帳を残し、host.RetireAsyncで再試行する。healthなdeviceで確認不能な送信をタイムアウトだけで破棄しない。
-- **公開と後始末**: GPU完了後のreadbackと準備専用一時物の解放など、発行前のfallible処理に成功してからResultへownerを移す。生成したstageと出力に必要な資源ownerはResultの共有ownerへ保持し、出力pinより先にDisposeしない。stage instanceはprivateなIRenderGraphLifetime adapterでgraphへ一度だけ移譲し、移譲前の失敗だけhost台帳が所有する。graphへ移譲した同じstageをhostから重ねてDisposeせず、planのview/allocationと依存するstage/外部ownerを正しい逆依存順で返す。失敗した後始末はhost側に保持し、同じ解放を二重実行せず未解放部分だけを再試行する。host.DisposeAsyncは生存program/frame/result/出力pin/退役待ちがあれば拒否し、新しいworkerや無期限待機を隠して追加しない。device serviceとdispatcher自体は借用のままにする。
+- **公開と後始末**: GPU完了後のreadbackと準備専用一時物の解放など、発行前のfallible処理に成功してからResultへownerを移す。生成したstageと出力に必要な資源ownerはResultの共有ownerへ保持し、出力pinより先にDisposeしない。stage instanceはprivateなIGraphicsLifetime adapterで共通planへ一度だけ移譲し、移譲前の失敗だけhost台帳が所有する。graphへ移譲した同じstageをhostから重ねてDisposeせず、planのview/allocationと依存するstage/外部ownerを正しい逆依存順で返す。失敗した後始末はhost側に保持し、同じ解放を二重実行せず未解放部分だけを再試行する。host.DisposeAsyncは生存program/frame/result/出力pin/退役待ちがあれば拒否し、新しいworkerや無期限待機を隠して追加しない。device serviceとdispatcher自体は借用のままにする。
 
 ### 出力、readbackと既存RenderGraphへの受け渡し
 
 成功ResultはGPU実完了を経た出力を所有し、native資源を使う利用者へ独立したGraphicsOutputLeaseを発行する。
 
-- **出力pin**: Result.DisposeAsyncは新規RetainOutputsを閉じて自己参照を返す。先に取得したleaseは有効なままとし、最後の参照まで元plan・view・allocation・stage所有物と容量を保持する。GetTexture等の戻り値はそのleaseからの借用であり、別submissionで使うならその実完了までleaseを保持する。
-- **別graph**: owner上で取得した出力allocationを既存graphへImportし、そのgraph.Retainへ専用のleaseを成功移譲する。これらのgetterは元producer完了時のsnapshotだけであり、現在のallocation状態を照会・追跡するAPIではない。最初の外部利用かつ途中の利用がない場合だけ、このsnapshotをinitial state/scopeに使える。元Resultを閉じても移譲済みpinは残る。これはresource importであり、古いCompiledRenderGraphのcallbackを一つのopaque passとして再実行する機構ではない。
-- **外部aliasと状態**: 同じoutputの複数leaseは同一allocationをaliasする。callerはlease間・graph間の利用順、writeの排他とread/write hazardをまとめて所有し、単一queueだから自動同期されると考えない。外部graph Aが書いた後にgraph Bへ渡す場合は、Aの成功済みCompiledRenderGraph.GetFinalTextureState/GetFinalScopeをcallerの直列化した状態台帳へ反映し、その更新値でBへimportする。元producer snapshotへ巻き戻さない。並行利用では共通の宣言済み計画へまとめるか、明示的な順序と最終state/scopeの復元を保証する。leaseは寿命pinであり、cross-graph state trackerや排他lockではない。
+- **出力pin**: Result.DisposeAsyncは新規RetainOutputsを閉じて自己参照を返す。先に取得したleaseは有効なままとし、最後の参照まで元の共通plan・view・allocation・stage所有物と容量を保持する。GetTexture等の戻り値はそのleaseからの借用であり、別submissionで使うならその実完了までleaseを保持する。
+- **別graph**: owner上で取得した出力allocationを既存graphへImportし、そのgraph.Retainへ専用のleaseを成功移譲する。これらのgetterは元producer完了時のsnapshotだけであり、現在のallocation状態を照会・追跡するAPIではない。最初の外部利用かつ途中の利用がない場合だけ、このsnapshotをinitial state/scopeに使える。元Resultを閉じても移譲済みpinは残る。これはresource importであり、古いcompiled planのcallbackを一つのopaque passとして再実行する機構ではない。
+- **外部aliasと状態**: 同じoutputの複数leaseは同一allocationをaliasする。callerはlease間・graph間の利用順、writeの排他とread/write hazardをまとめて所有し、単一queueだから自動同期されると考えない。外部graph Aが書いた後にgraph Bへ渡す場合は、Aの成功済みCompiledGraphicsPlan.GetFinalTextureState/GetFinalScope（RenderGraph facadeでも同じ値）をcallerの直列化した状態台帳へ反映し、その更新値でBへimportする。元producer snapshotへ巻き戻さない。並行利用では共通の宣言済み計画へまとめるか、明示的な順序と最終state/scopeの復元を保証する。leaseは寿命pinであり、cross-graph state trackerや排他lockではない。
 - **readback**: `GraphicsReadback<T>`はcopy先とpost-completion map/copy/unmapを表す。Result.Readbackはmanaged snapshotだけを返す。GPU bufferをHostStageへ渡すimplicit mapや、lowering中にGPU futureを読む口を持たない。readback後のCPU値を入力とする次の処理は別の一回実行programに渡す。
-- **thread**: Lower/Record/Submit、native view/資源の操作と最終解放はdispatcherが確認するownerで行う。submission待機はそのthreadを同期blockしない。Result/leaseのDisposeAsyncはownerへの配送を待つが新しいGPU完了待ちは開始しない。IRenderGraphLifetime.Disposeはowner accessと既知の外部GPU利用終了を要求し、違反時はownerを保持して例外にする。
+- **thread**: Lower/Record/Submit、native view/資源の操作と最終解放はdispatcherが確認するownerで行う。submission待機はそのthreadを同期blockしない。Result/leaseのDisposeAsyncはownerへの配送を待つが新しいGPU完了待ちは開始しない。IGraphicsLifetime.Disposeはowner accessと既知の外部GPU利用終了を要求し、違反時はownerを保持して例外にする。
 
 ### 公開API差分
 
-比較元は冒頭のmain固定SHAである。追加先はsrc/Graphics/Lumyte.Graphics.Pipelinesで、Pipelines・Graphics.Abstractions・RenderGraph・Hostingに依存する。Core/Execution/Abstractionsの既存公開APIは変更しない。以下は提案する主要な宣言であり、既存実装ではない。
+比較元は冒頭のmain固定SHAである。追加先はsrc/Graphics/Lumyte.Graphics.Pipelinesで、Pipelines・Graphics.Abstractions・Graphics.Shared・Hostingに依存する。RenderGraphからこのassemblyへの参照を追加し、逆参照は置かない。Core/Execution/Abstractionsの既存公開APIは変更しない。以下は提案する主要な宣言であり、既存実装ではない。
 
 ~~~diff
 +namespace Lumyte.Graphics.Pipelines
@@ -273,18 +348,190 @@ GPUが利用し得る資源と出力leaseが生きている間は、成功・取
 +    }
 +    public sealed class GraphicsLoweringContext
 +    {
-+        public Lumyte.Graphics.RenderGraph.RenderGraph Graph { get; } // current instance/owner/phaseだけ。
-+        public RenderGraphTexture GetTextureHandle(GraphicsTexture value);
-+        public RenderGraphBuffer<T> GetBufferHandle<T>(GraphicsBuffer<T> value) where T : unmanaged;
-+        public RenderGraphShaderDataBuffer<T> GetShaderDataHandle<T>(GraphicsShaderData<T> value)
-+            where T : struct, IShaderArguments;
-+        public TextureDesc GetTextureDescription(GraphicsTexture value);
-+        public GraphicsTexture WrapTexture(RenderGraphTexture texture);
-+        public GraphicsBuffer<T> WrapBuffer<T>(RenderGraphBuffer<T> buffer) where T : unmanaged;
-+        public GraphicsShaderData<T> WrapShaderData<T>(RenderGraphShaderDataBuffer<T> buffer)
-+            where T : struct, IShaderArguments;
++        public GraphicsPlanBuilder Plan { get; } // current instance/owner/phaseだけ。
 +        public GraphicsReadback<T> Readback<T>(GraphicsBuffer<T> source, ulong maxElements)
 +            where T : unmanaged;
++    }
++    public interface IGraphicsLifetime : IDisposable
++    {
++        void Validate(); // 所有権移譲・記録前に世代と生存を確認。
++    }
++    public interface IGraphicsPreparation : IGraphicsLifetime
++    {
++        // culling・live allocation確保後、最初のGPU command記録前。一回だけ。command操作なし。
++        void Prepare(GraphicsPreparationContext context);
++    }
++    public sealed class GraphicsPreparationContext
++    {
++        public IReadOnlyList<GraphicsPassDeclaration> LivePasses { get; }
++        public IGraphicsTexture GetTexture(GraphicsPassDeclaration pass, GraphicsTexture texture);
++        public IGraphicsTextureView CreateTextureView(GraphicsPassDeclaration pass,
++            GraphicsTexture texture, TextureViewDesc? description = null);
++        public IGraphicsBuffer<T> GetBuffer<T>(GraphicsPassDeclaration pass,
++            GraphicsBuffer<T> buffer, ArgumentBufferAccess access = ArgumentBufferAccess.Read)
++            where T : unmanaged;
++        public IGraphicsShaderDataBuffer<T> GetShaderDataBuffer<T>(GraphicsPassDeclaration pass,
++            GraphicsShaderData<T> buffer) where T : struct, IShaderArguments;
++    }
++    public sealed class GraphicsShaderBindings
++    {
++        public ShaderResources Resources { get; } // 借用module。callerはDispose/別plan移譲をしない。
++        public void Texture(GraphicsTexture texture,
++            Action<IGpuRef<IGraphicsTextureView>> resolved, TextureViewDesc? description = null);
++        public void Buffer<T>(GraphicsBuffer<T> buffer, ulong offset, ulong count,
++            Action<IGpuRef<T>> resolved, ArgumentBufferAccess access = ArgumentBufferAccess.Read)
++            where T : unmanaged;
++        public void ShaderData<T>(GraphicsShaderData<T> buffer, ulong offset, ulong count,
++            Action<IGpuRef<T>> resolved) where T : struct, IShaderArguments;
++        public void Sampler(SamplerDesc description, Action<IGpuRef<IGraphicsSampler>> resolved);
++        public void Sampler(IGraphicsSampler sampler, Action<IGpuRef<IGraphicsSampler>> resolved);
++    }
++    public readonly record struct GraphicsPlanRun(Guid GraphId, Guid RunId, long FrameId);
++    public readonly struct GraphicsPlanStatistics; // boundedな件数値。上位型を含めない。
++    public sealed class GraphicsPlanSnapshot; // detachedな診断data。native/callback/ownerを保持しない。
++    public sealed record GraphicsPlanCaptureOptions { public ulong MaxBytes { get; init; } = 4 * 1024 * 1024; }
++    public interface IGraphicsPlanObserver
++    {
++        bool IsEnabled { get; }
++        IDisposable? Begin(GraphicsPlanRun run, string operation);
++        void Compiled(GraphicsPlanRun run, GraphicsPlanStatistics statistics, GraphicsPlanSnapshot? snapshot);
++        void Recorded(GraphicsPlanRun run);
++        void Failed(GraphicsPlanRun run, Exception error);
++    }
++    public sealed class GraphicsPlanBuilder : IDisposable
++    {
++        public GraphicsPlanBuilder(IGraphicDevice? device = null, string name = "graphics-plan",
++            GraphicsPipelineBudget? budget = null, IGraphicsPlanObserver? observer = null);
++        public GraphicsTexture CreateTexture(TextureDesc description, string? name = null);
++        public GraphicsBuffer<T> CreateBuffer<T>(BufferDesc<T> description, string? name = null)
++            where T : unmanaged;
++        public GraphicsShaderData<T> CreateShaderDataBuffer<T>(ShaderArtifact artifact,
++            ulong count, string? name = null) where T : struct, IShaderArguments;
++        public GraphicsTexture ImportTexture(IGraphicsTexture texture, TextureState initialState,
++            BarrierScope initialScope, string? name = null);
++        public GraphicsBuffer<T> ImportBuffer<T>(IGraphicsBuffer<T> buffer,
++            BarrierScope initialScope, string? name = null) where T : unmanaged;
++        public GraphicsShaderData<T> ImportShaderDataBuffer<T>(IGraphicsShaderDataBuffer<T> buffer,
++            BarrierScope initialScope, string? name = null) where T : struct, IShaderArguments;
++        public TextureDesc DescribeTexture(GraphicsTexture texture);
++        public void ValidateResource(GraphicsTexture texture);
++        public void ValidateResource<T>(GraphicsBuffer<T> buffer) where T : unmanaged;
++        public void ValidateResource<T>(GraphicsShaderData<T> buffer) where T : struct, IShaderArguments;
++        public GraphicsPassDeclaration AddPass(string name, Action<GraphicsPassContext> record);
++        public void MarkOutput(GraphicsTexture texture);
++        public void MarkOutput<T>(GraphicsBuffer<T> buffer) where T : unmanaged;
++        public void MarkOutput<T>(GraphicsShaderData<T> buffer) where T : struct, IShaderArguments;
++        public void ExportTexture(GraphicsTexture texture, TextureState state, BarrierScope scope);
++        public void ExportBuffer<T>(GraphicsBuffer<T> buffer, BarrierScope scope) where T : unmanaged;
++        public void ExportShaderDataBuffer<T>(GraphicsShaderData<T> buffer, BarrierScope scope)
++            where T : struct, IShaderArguments;
++        public void Retain(IGraphicsLifetime lifetime); // preparationもここで所有移譲して登録。
++        public GraphicsShaderBindings CreateBindings();
++        public void AttachBindings(GraphicsPassDeclaration pass, GraphicsShaderBindings bindings);
++        public CompiledGraphicsPlan Compile(long frameId = 0, GraphicsPlanCaptureOptions? capture = null);
++        public void Dispose();
++    }
++    public sealed class GraphicsPassDeclaration
++    {
++        public GraphicsPassDeclaration UseTexture(GraphicsTexture texture, TextureState state,
++            BarrierScope scope, bool discard = false);
++        public GraphicsPassDeclaration UseBuffer<T>(GraphicsBuffer<T> buffer,
++            BarrierScope scope, bool discard = false) where T : unmanaged;
++        public GraphicsPassDeclaration UseShaderDataBuffer<T>(GraphicsShaderData<T> buffer,
++            BarrierScope scope, bool discard = false) where T : struct, IShaderArguments;
++        public GraphicsPassDeclaration UseTexture(GraphicsTexture texture, TextureViewDesc view,
++            TextureState state, BarrierScope scope);
++        public GraphicsPassDeclaration UseBuffer<T>(GraphicsBuffer<T> buffer, ulong offset, ulong count,
++            BarrierScope scope, bool discard = false) where T : unmanaged;
++        public GraphicsPassDeclaration UseShaderDataBuffer<T>(GraphicsShaderData<T> buffer,
++            ulong offset, ulong count, BarrierScope scope, bool discard = false)
++            where T : struct, IShaderArguments;
++        public GraphicsPassDeclaration UseSampler(SamplerDesc description);
++        public GraphicsPassDeclaration UseSampler(IGraphicsSampler sampler);
++        public GraphicsPassDeclaration DependsOn(GraphicsPassDeclaration pass);
++        public GraphicsPassDeclaration KeepAlive();
++    }
++    public sealed class GraphicsPassContext
++    {
++        public IGraphicsCommandBuffer Commands { get; } // callback中だけ。Finish/Submit禁止。
++        public IGpuRef<IGraphicsTextureView> GetGpuRef(GraphicsTexture texture, TextureViewDesc? view = null);
++        public IGpuRef<T> GetGpuRef<T>(GraphicsBuffer<T> buffer, ulong offset = 0, ulong? count = null)
++            where T : unmanaged;
++        public IGpuRef<T> GetGpuRef<T>(GraphicsShaderData<T> buffer, ulong offset = 0, ulong? count = null)
++            where T : struct, IShaderArguments;
++        public IGpuRef<IGraphicsSampler> GetGpuRef(SamplerDesc description);
++        public IGpuRef<IGraphicsSampler> GetGpuRef(IGraphicsSampler sampler);
++        public GraphicsRenderEncoder BeginRenderPass(GraphicsRenderPassDesc description);
++        public GraphicsComputeEncoder BeginComputePass(string? label = null);
++        public void BindArguments(GraphicsShaderBindings bindings, IRenderEncoder encoder);
++        public void BindArguments(GraphicsShaderBindings bindings, IComputeEncoder encoder);
++        public IGraphicsTexture GetTexture(GraphicsTexture texture);
++        public IGraphicsBuffer<T> GetBuffer<T>(GraphicsBuffer<T> buffer) where T : unmanaged;
++        public IGraphicsShaderDataBuffer<T> GetShaderDataBuffer<T>(GraphicsShaderData<T> buffer)
++            where T : struct, IShaderArguments;
++        public IGraphicsTextureView CreateTextureView(GraphicsTexture texture, TextureViewDesc? description = null);
++    }
++    public sealed record GraphicsColorAttachmentDesc
++    {
++        public required GraphicsTexture Texture { get; init; }
++        public TextureViewDesc? ViewDesc { get; init; }
++        public required AttachmentLoadOp LoadOp { get; init; }
++        public required AttachmentStoreOp StoreOp { get; init; }
++        public ClearColor ClearValue { get; init; }
++    }
++    public sealed record GraphicsDepthStencilAttachmentDesc
++    {
++        public required GraphicsTexture Texture { get; init; }
++        public TextureViewDesc? ViewDesc { get; init; }
++        // Depth/Stencil LoadOp・StoreOp・ClearValueは既存descriptorと同じ契約。
++    }
++    public sealed record GraphicsRenderPassDesc
++    {
++        public string? Label { get; init; }
++        public IReadOnlyList<GraphicsColorAttachmentDesc> ColorAttachments { get; init; } = [];
++        public GraphicsDepthStencilAttachmentDesc? DepthStencilAttachment { get; init; }
++    }
++    public sealed class GraphicsRenderEncoder
++    {
++        public void SetPipeline(IGraphicsPipeline pipeline);
++        public void SetArguments<T>(in T arguments) where T : struct, IShaderArguments;
++        public void SetArguments<T>(in T arguments, string rootParameter = "arguments",
++            string? shaderTypeName = null) where T : unmanaged;
++        public void Draw(uint vertexCount, uint instanceCount = 1, uint firstVertex = 0, uint firstInstance = 0);
++        public void DrawIndexed(uint indexCount, uint instanceCount = 1, uint firstIndex = 0,
++            int baseVertex = 0, uint firstInstance = 0);
++        // index/indirect/viewport等の残るencoder操作も既存の検査・保持契約で下位へ移す。
++        public void End();
++    }
++    public sealed class GraphicsComputeEncoder
++    {
++        public void SetPipeline(IGraphicsComputePipeline pipeline);
++        public void SetArguments<T>(in T arguments) where T : struct, IShaderArguments;
++        public void SetArguments<T>(in T arguments, string rootParameter = "arguments",
++            string? shaderTypeName = null) where T : unmanaged;
++        public void Dispatch(uint groupCountX, uint groupCountY = 1, uint groupCountZ = 1);
++        public void DispatchIndirect(BufferSlice<DispatchIndirectArguments> arguments);
++        public void End();
++    }
++    public sealed class CompiledGraphicsPlan : IDisposable
++    {
++        public GraphicsPlanRun Run { get; }
++        public GraphicsPlanStatistics Statistics { get; }
++        public GraphicsPlanSnapshot? Snapshot { get; }
++        public IReadOnlyList<string> PassNames { get; }
++        public IReadOnlyList<string> CulledPassNames { get; }
++        // 低水準一回record。Finish/Submit/Waitはしない。GPU安全性はmanual callerが保証。
++        public void Record(IGraphicsCommandBuffer commands);
++        public IGraphicsTexture GetTexture(GraphicsTexture output);
++        public IGraphicsBuffer<T> GetBuffer<T>(GraphicsBuffer<T> output) where T : unmanaged;
++        public IGraphicsShaderDataBuffer<T> GetShaderDataBuffer<T>(GraphicsShaderData<T> output)
++            where T : struct, IShaderArguments;
++        public TextureState GetFinalTextureState(GraphicsTexture texture);
++        public BarrierScope GetFinalScope(GraphicsTexture texture);
++        public BarrierScope GetFinalScope<T>(GraphicsBuffer<T> buffer) where T : unmanaged;
++        public BarrierScope GetFinalScope<T>(GraphicsShaderData<T> buffer) where T : struct, IShaderArguments;
++        public void Retain(IGraphicsLifetime lifetime);
++        public void Dispose(); // 元のrecord消費・GPU完了/破棄・retry契約を維持。
 +    }
 +    public sealed record GraphicsPipelineBudget
 +    {
@@ -384,7 +631,7 @@ GPUが利用し得る資源と出力leaseが生きている間は、成功・取
 +        public ReadOnlyMemory<T> Readback<T>(GraphicsReadback<T> value) where T : unmanaged;
 +        public ValueTask DisposeAsync();
 +    }
-+    public sealed class GraphicsOutputLease : IRenderGraphLifetime, IAsyncDisposable
++    public sealed class GraphicsOutputLease : IGraphicsLifetime, IAsyncDisposable
 +    {
 +        public IGraphicsTexture GetTexture(GraphicsTexture value);
 +        public TextureState GetProducerTextureState(GraphicsTexture value);
@@ -409,40 +656,73 @@ GPUが利用し得る資源と出力leaseが生きている間は、成功・取
 +}
 ~~~
 
-RenderGraphへの追加は、他assemblyが同じ検査経路を使うための読み取り専用bridgeだけとする。
+### RenderGraph側の上位adapterと移行差分
+
+RenderGraphの既存の独立constructorと操作signatureは残す。内部の資源型・pass・Compile/Record/出力/診断を共通planへ委譲し、同じnative allocationを二重にimportしたり二重所有したりしない。
 
 ~~~diff
  namespace Lumyte.Graphics.RenderGraph
  {
+-    public interface IRenderGraphLifetime : IDisposable
++    public interface IRenderGraphLifetime : IGraphicsLifetime
+     {
+-        void Validate();
++        // Validate/Disposeは下位の共通契約を継承する。
+     }
      public sealed class RenderGraph
      {
-+        // このbuilding graphの実handle identityを検査。default/foreign/closed/faultedを拒否。
-+        public void ValidateResource(RenderGraphResource resource);
-+        // 上記検査後に、import/temporary共通の実descriptor snapshotを返す。native確保なし。
-+        public TextureDesc DescribeTexture(RenderGraphTexture texture);
++        // 既存Retain(IRenderGraphLifetime)を残して共通ownerの受渡し口を加える。
++        public void Retain(IGraphicsLifetime lifetime);
      }
+     public sealed class CompiledRenderGraph
+     {
++        public void Retain(IGraphicsLifetime lifetime);
++        // Record/GetTexture/GetBuffer/Dispose等は共通CompiledGraphicsPlanへ委譲。
+     }
++    public static class RenderGraphStages
++    {
++        public static IGraphicsStageDefinition<A, O> Declare<A, O>(
++            GraphicsStageAnalysis<A, O> analysis,
++            Func<RenderGraphDeclarationContext, A, O> declare);
++    }
++    public sealed class RenderGraphDeclarationContext
++    {
++        public RenderGraph Graph { get; } // borrowed view。独自Compile/Recordは拒否。
++        public RenderGraphTexture AsRenderGraphTexture(GraphicsTexture texture);
++        public GraphicsTexture AsGraphicsTexture(RenderGraphTexture texture);
++        public RenderGraphBuffer<T> AsRenderGraphBuffer<T>(GraphicsBuffer<T> buffer) where T : unmanaged;
++        public GraphicsBuffer<T> AsGraphicsBuffer<T>(RenderGraphBuffer<T> buffer) where T : unmanaged;
++        public RenderGraphShaderDataBuffer<T> AsRenderGraphShaderData<T>(GraphicsShaderData<T> buffer)
++            where T : struct, IShaderArguments;
++        public GraphicsShaderData<T> AsGraphicsShaderData<T>(RenderGraphShaderDataBuffer<T> buffer)
++            where T : struct, IShaderArguments;
++    }
  }
 ~~~
 
-DescribeTextureはRenderGraphTexture内部のprivate descriptorまたはimport済みallocationの公開属性からsnapshotを作る内部実装を追加する。ValidateResourceは既存のgraph所属検査へ接続し、名前一致だけでは認めない。GraphicsLoweringContextのGet/Wrapはこの公開bridgeに加えcurrent instance/owner/phaseを検査する。これは新規追加APIであり、基準実装ですでに利用可能とは扱わない。
+- **作成口**: Declareは解析snapshotとdelegateだけを保存し、実行時に渡されたGraphicsLoweringContext.PlanへのRenderGraph viewを作る。新しいprivate compilerやqueueを作らない。As系は同じ共通resource identityへのchecked aliasであり、native import/確保やframeを越える所有移譲ではない。
+- **scope**: attached viewは現在stage/instance/ownerの間だけ有効で、Compile・単独Recordとcontextの保存を拒否する。pass callbackは実記録まで保持するためcopied handle/descriptorだけをcaptureし、失効するdeclaration contextをcaptureしない。borrowed viewのDisposeはwrapperだけを閉じて親planをDisposeしない。
+- **独立した既存利用**: new RenderGraph(device)は自分の共通planを所有し、Compileの移譲・拒否条件、一回Record、manual callerのFinish/Submit/Waitと完了後Disposeを管理する契約を維持する。hostが自動追跡する経路とは扱わない。同じCompiledGraphicsPlanは最初のclaimでmanualまたはhost-ownedのmodeを固定し、二重実行・owner移譲を拒否する。
+- **移行の完全性**: resource/use/pass/準備/encoder/shader binding/診断snapshotの下位データと実処理は共通側へ移す。IRenderGraphPreparationは下位preparationのpublic resolverへadapter接続し、上位contextの新しい内部wrapper constructorを使う。共通側から上位interfaceやprivate/internal stateを参照しない。既存全memberのsource互換とpackage依存を検査し、同名wrapperだけで移行完了としない。
+- **診断**: IRenderGraphObserver/RenderGraphRunは新しいIGraphicsPlanObserver/Run/Statistics/Snapshotへ上位で対応付ける。GraphId/RunId/FrameIdの対応を一度だけ作り、既存profilingイベントも同じ実行の帰属へ保つ。共通側には上位observer型やDiagnostics.RenderGraph参照を置かない。
 
-namespace内で使う既存型のusingはSystem、System.Threading、System.Threading.Tasks、Lumyte.Pipelines、Lumyte.Graphics.Abstractions、Lumyte.Graphics.RenderGraph、Lumyte.Graphics.Hostingとする。dispatcherは既存のSynchronizationContextまたはExecutionの固定ownerへのアプリ側adapterで実装し、新thread/ThreadPoolや別GPU queueを作らない。定義のBuild、Stage解析、InvokeはCPU上の構築処理で、dispatcherやdevice serviceの初期化を隠して呼ばない。
+下位Graphics.Pipelinesで使う既存型のusingはSystem、System.Collections.Generic、System.Threading、System.Threading.Tasks、Lumyte.Pipelines、Lumyte.Graphics.Abstractions、Lumyte.Graphics.Hostingとする。RenderGraphのusing・型参照は上位adapterの節だけで使う。dispatcherは既存SynchronizationContextまたはExecution固定ownerのアプリ側adapterを借用し、新thread/ThreadPool/GPU queueを作らない。
 
 ## 検討した代替案
 
-- **既存RenderGraphだけを手書きする**: 最小の制御で現在の全機能を使えるが、型付きのdefinition/template、入力差し替えと出力leaseを利用側で毎回構成する。低水準APIは残し、typed frontendだけを追加する。
+- **Graphics builderをRenderGraphへloweringする**: 現在の実装を直接使いやすいが、共通基盤が上位pass DSLへ依存して資源計画とtyped値を二重に結び直す。計画と実行の責任をGraphics.Pipelinesへ移し、RenderGraphをその利用側にする。
 - **汎用CoreにGraphics builderを置く**: CPU-only利用者へdevice、native資源とqueue寿命を持ち込む。Graphics依存は専用assemblyに閉じる。
 - **CPU handlerの完了をGPU stage完了にする**: command記録やSubmitが終わってもGPUは利用中である。IR loweringの終了と実submissionの終了を分ける。
-- **CompiledRenderGraphをtemplateとして再利用する**: commandとallocationを持つ一回record ownerを共有し、別入力や世代と混ざる。不変定義からfresh graphを生成する。
+- **CompiledRenderGraphをtemplateとして再利用する**: commandとallocationを持つ一回record ownerを共有し、別入力や世代と混ざる。不変定義からfreshな共通planを生成する。
 - **GPU結果を自動mapしてCPU分岐へ渡す**: 同期点と転送を型の背後へ隠す。readback型と別programの境界を明示する。
 - **独自scheduler・fence・queueを作る**: owner配送とdevice backendの完了を二重化する。借用dispatcherと既存submission/retirementを利用する。
 
 ## 結果と影響
 
-利用者はGraphics処理をtypedなStage/Invokeで構成し、templateを複数の入力へ再利用できる。builderの型付き配線とRenderGraphの資源計画、GPU完了と結果leaseの責任を分け、Coreと既存低水準Graphicsの操作契約は維持し、RenderGraphに検査・descriptor取得だけの追加APIを設ける。
+利用者はGraphics処理をtypedなStage/Invokeで構成し、templateを複数の入力へ再利用できる。型付きbuilderとRenderGraphは同じ下位の計画・資源・完了ownerを使う。Core/Abstractionsの操作契約は維持し、RenderGraphは独立compiler/allocatorを持たない上位宣言facadeになる。
 
 新しいGraphics builderとhost/lease契約は提案であり、実装済みや性能改善・画素互換を保証しない。単一queue・allocation全体のhazard追跡を継続し、manual Record/Submitの追加口、graph間のglobal alias最適化、複数queue、GPU条件からCPUへの同一実行内の再計画はこの判断に含めない。
 
-受け入れ条件は、before/afterのclearを同じanalytic画素で比較すること、buffer upload/copy/readbackの型と値、format/usage/schema/ABI/default/foreign/epoch不一致、hostとdevice/readbackの誤配線、custom stageのCreateTexture→Wrap→次段GetTextureDescription、同名foreign graph handleの拒否、device入力templateの同一graph内Invokeとhost登録拒否、入れ子・共有producer・identity・条件false時の未使用副作用とAny合流を検証することである。Build/Invoke中のstage生成とGPU操作が0回であること、実行・出力・取消・完了sourceが複数instanceで混ざらないことも確認する。
+受け入れ条件は、Pipelinesのassembly/公開型にRenderGraph参照がないこと、逆向きProjectReferenceとpublic adapterだけで接続できること、before/afterと上位RenderGraph宣言のclearを同じanalytic画素で比較すること、buffer upload/copy/readbackの型と値、format/usage/schema/ABI/default/foreign/epoch不一致、hostとdevice/readbackの誤配線、共通planのCreateTexture→次段DescribeTexture、RenderGraph alias往復、同名foreign plan handle拒否、device入力templateの同一graph内Invokeとhost登録拒否、入れ子・共有producer・identity・条件false時の未使用副作用とAny合流を検証することである。live資源確保→preparation→最初のcommandの順序、culled/foreign passと未宣言resourceの解決拒否、型付きbindingのrange/physical closure/owner domainの一致、Build/Invoke中のstage生成とGPU操作が0回であること、実行・出力・取消・完了sourceが複数instanceで混ざらないことも確認する。
 
-所有権では、Record/Finish失敗、Submit直前・直後例外、wait取消、device loss/退役未確定、出力pin保持中のResult/program/binding閉鎖、stage/lease解放の一回失敗、外部graph Aのwrite後に別leaseを使うBのread、二つのalias leaseの同時利用を注入し、owner・予約が残って再試行で一度だけ返ることを確認する。source reviewや署名検査だけを実GPU完了の証明にせず、backendごとの実submission・readbackと実際のowner dispatcherで確認する。
+所有権では、Record/Finish失敗、Submit直前・直後例外、wait取消、device loss/退役未確定、出力pin保持中のResult/program/binding閉鎖、stage/lease解放の一回失敗、外部graph Aのwrite後に別leaseを使うBのread、二つのalias leaseの同時利用を注入し、owner・予約が残って再試行で一度だけ返ることを確認する。legacy RenderGraphとtyped stageの共通IRが直接宣言とpass/use/output/barrierで一致し、compiler/allocator/ownerが一つであることも確認する。source reviewや署名検査だけを実GPU完了の証明にせず、backendごとの実submission・readbackと実際のowner dispatcherで確認する。
