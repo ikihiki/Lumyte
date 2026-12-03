@@ -99,6 +99,26 @@ SubPipelineは親の入力を子のInputへ接続し、子が返した一つの�
 - **構造の表現**: `SubPipelines`の各項目は別の実行graphではなく、親へ展開されたstage indexとgroupの親子関係を記述する。入れ子の親groupのStagesは内側のstageも含むため、互いに排他的な区間一覧ではない。metadataだけを取り出して実行を開始・完了させる操作は持たない。
 - **所有の表現**: 子単体のExecuteAsync・Disposeや独立した完了sourceは公開しない。実行node、slot、取消と終端状態は親の一回実行状態に属し、子の完了後も親の既存の結果観測・Dispose契約に従う。
 
+#### コンパイル後に残る境界のマーク
+
+境界のマークはコンパイル後にも残す。ただし各nodeへBegin/Endの専用種別を付ける方式ではなく、親の`SubPipelines`に保持する`CpuSubPipelineInfo`が入口・出口のstage indexを指す方式とする。`Id`と`ParentId`が子の識別と階層を、`Stages`が所属を記録する。
+
+- **node側**: `PipelineStageDefinition`にサブパイプライン専用の種別flagは追加しない。入口・出口は通常のrelay nodeであり、実行順と終端待ちは依存edgeで成立する。名前の文字列や末尾のexit表記を解析して境界を判定しない。
+- **metadata側**: 下記のEntryStage/ExitStageが、同じ親の実行graph内の入口・出口を示す。依存辺だけの配列ではどのgroupの境界かを表せないため、構造を扱う側はSubPipelinesも併せて参照する。汎用CompiledPipelinePlanへ専用の境界種別を持ち込まず、CPU統合のコンパイル結果がこの対応表を保持する。
+
+~~~csharp
+// programは構築済みのCompiledCpuPipeline。stage indexはこの定義内でのみ有効。
+foreach (CpuSubPipelineInfo boundary in program.SubPipelines)
+{
+    int begin = boundary.EntryStage;
+    int end = boundary.ExitStage;
+    IReadOnlyList<int> members = boundary.Stages;
+    Console.WriteLine($"group={boundary.Id}, begin={begin}, end={end}, members={string.Join(",", members)}");
+}
+~~~
+
+このマークは構造を識別する情報であり、実行中の状態や完了通知そのものではない。templateとInvokeでも既定の再対応付け契約に従って保持する。
+
 #### 具体的なC#コード
 
 次はImplicitUsingsを有効にしたnet10.0 consoleで、このADRの追加APIを使う構築・metadata確認コードである。参照assemblyはLumyte.Pipelines.Executionで、下位のLumyte.Pipelinesも参照する。runtimeは開始せず、stageの処理delegateも実行しない。
