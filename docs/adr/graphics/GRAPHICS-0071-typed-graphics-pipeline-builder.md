@@ -12,7 +12,7 @@ GPU処理を型付きの値として接続する利用者は、入力の差し�
 
 ## 決定
 
-Lumyte.Graphics.Pipelinesを、型付きbuilder・template・共通資源IR・GPU計画と実行の基盤にする。RenderGraphはこの基盤を使う上位のpass宣言層へ変更し、Graphics側からRenderGraphへの依存とloweringは置かない。単一queue、hazard/barrier/culling、GPU実完了とdevice退役の契約は維持し、その実装責任を共通基盤へ移す。
+Lumyte.Graphics.Pipelinesを、型付きbuilder・template・共通資源IR・GPU計画と実行の基盤にする。RenderGraphはこの基盤を使う上位のpass宣言層とし、Compileは再利用可能なGraphicsPipelineTemplateを返す。利用者はRenderGraph側のAddRenderGraph拡張メソッドでtemplateまたは未Compileのgraphをbuilderへ渡す。Graphics側からRenderGraphへの依存とloweringは置かない。単一queue、hazard/barrier/culling、GPU実完了とdevice退役の契約は維持し、その実装責任を共通基盤へ移す。
 
 ### assemblyの依存方向と責務
 
@@ -30,10 +30,10 @@ Lumyte.Pipelines / Graphics.Abstractions / Graphics.Shared / Graphics.Hosting
 ~~~
 
 - **依存**: RenderGraph → Graphics.PipelinesをProjectReferenceで持つ。Graphics.PipelinesはRenderGraph・Drawing2D.RenderGraph・ImageEffects・Diagnostics.RenderGraphを参照せず、公開/protected宣言にもRenderGraph型を含めない。CoreのPipelines/ExecutionからGraphicsへの参照も作らない。
-- **移す責任**: 基準ソースのRenderGraph.cs/CompiledRenderGraph.csにある資源台帳、read/write/use、RAW/WAR/WAW、初期化検査、culling、barrier、transient確保、記録、出力と保持ownerを、共通GraphicsPlanBuilder/CompiledGraphicsPlanへ移す。shader引数のbinding lookup・物理参照先の保持も同じ場所で処理する。RenderGraph側に第二のcompiler/allocator/retirement ownerを残さない。
+- **移す責任**: 基準のRenderGraph.cs/CompiledRenderGraph.csにある資源台帳、read/write/use、RAW/WAR/WAW、初期化検査、culling、barrier、transient確保、記録、出力と保持ownerを、下位の共通計画基盤へ移す。shader bindingと物理参照先の保持も同じownerへ移し、RenderGraph側に第二のcompiler/allocator/retirement ownerを残さない。
 - **上位の責任**: RenderGraphTexture/Buffer/ShaderDataBuffer、RenderGraphPass/Contextは共通handle・pass・contextへの型付きviewとする。旧pass callbackを新compilerの一つのopaque passへまとめず、各resource/use/edgeを同じIRへ宣言する。上位用encoder・拡張・preparation・observerはpublicな共通hookへadapterを置き、共通側から上位の型を呼ばない。
-- **互換**: 従来の独立したnew RenderGraph(device)/Compile/Recordは共通planを所有するfacadeとして残す。既存のpass順、full allocation hazard、discard、外部write、snapshot/診断の識別、所有移譲・失敗後の再試行を維持する。既存GRAPHICS-0015の操作契約を変えるのではなく、同ADRがRenderGraphに置いた計画実装の配置を変更する。
-- **共有する経路**: 型付きstageとRenderGraphから同じ共通planへ追加した仕事は、一つの資源identity、依存台帳、予算、出力rootで最終compileする。frontendごとに先に最適化してcompile結果を貼り合わせる方式ではない。
+- **互換**: 従来の一回record用CompileはCompileForRecordingへ明示改名して共通planのfacadeとして残す。新しいCompileはtemplateを返し、古い一回実行ownerと同名で混同させない。既存のpass順、full allocation hazard、discard、外部write、snapshot/診断の識別、所有移譲・失敗後の再試行を維持する。GRAPHICS-0015の資源・実GPU寿命の契約は維持し、計画実装の配置とCompileの戻り値・旧manual入口の名前を変更する。
+- **共有する経路**: 型付きstageとRenderGraphから同じ共通planへ追加した仕事は、一つの資源identity、依存台帳、予算、出力rootで最終compileする。RenderGraph.Compileが確定するのは宣言DAGと型・symbolic use・出力のtemplateであり、instanceのallocationやbarrier計画ではない。展開後の全体を共通compilerが計画し、frontendごとに作った実行planを貼り合わせない。
 
 ### 利用者の変更前・変更後
 
@@ -103,47 +103,65 @@ static async ValueTask AfterAsync(GraphicsPipelineHost host)
 }
 ~~~
 
-### RenderGraphをGraphics builder上で利用する例
+### RenderGraph.CompileとAddRenderGraphで接続する例
 
-RenderGraphを使う作者もGraphics builderのstageとして宣言を渡せる。以下は提案APIであり、依存はRenderGraph側のfactoryから下位の共通stage契約へ向かう。usingはSystem、Lumyte.Graphics.Abstractions、Lumyte.Graphics.Pipelines、Lumyte.Graphics.RenderGraphとする。
+RenderGraphを先に宣言・Compileし、戻り値のGraphicsPipelineTemplateをAddRenderGraphへ渡す。以下は提案APIで、usingはSystem、Lumyte.Graphics.Abstractions、Lumyte.Graphics.Pipelines、Lumyte.Graphics.RenderGraphとする。入力texture descriptorはhost入力のままで、実device資源をCompile時に捕捉しない。
 
 ~~~csharp
-using var builder = new GraphicsPipelineBuilder<TextureDesc>("rendergraph-clear");
-IGraphicsStageDefinition<GraphicsHost<TextureDesc>, GraphicsTexture> clear =
-    RenderGraphStages.Declare<GraphicsHost<TextureDesc>, GraphicsTexture>(
-        new GraphicsStageAnalysis<GraphicsHost<TextureDesc>, GraphicsTexture>(
-            GraphicsShapes.Host<TextureDesc>(), GraphicsShapes.Texture,
-            new GraphicsStageBounds { MaxPasses = 1, MaxResources = 1, MaxDeviceBytes = 16384 }),
-        (context, input) =>
+using var graph = new RenderGraph<GraphicsHost<TextureDesc>>(
+    "clear-graph", GraphicsShapes.Host<TextureDesc>());
+RenderGraphTexture color = graph.CreateTexture(graph.Input, maxDeviceBytes: 16384, name: "color");
+graph.AddPass("clear", pass =>
+{
+    IRenderEncoder encoder = pass.Commands.BeginRenderPass(new RenderPassDesc
+    {
+        ColorAttachments = [new RenderColorAttachmentDesc
         {
-            if (input.Value.Width != 64 || input.Value.Height != 64
-                || input.Value.MipLevels != 1 || input.Value.ArrayLayers != 1
-                || input.Value.Format != TextureFormat.Rgba8Unorm)
-                throw new NotSupportedException("This example accepts one 64x64 RGBA8 image.");
-            RenderGraph graph = context.Graph;
-            RenderGraphTexture color = graph.CreateTexture(input.Value, "color");
-            graph.AddPass("clear", pass =>
-            {
-                IRenderEncoder encoder = pass.Commands.BeginRenderPass(new RenderPassDesc
-                {
-                    ColorAttachments = [new RenderColorAttachmentDesc
-                    {
-                        View = pass.CreateTextureView(color),
-                        LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store,
-                        ClearValue = new ClearColor(0, 0, 0, 1),
-                    }],
-                });
-                encoder.End();
-            }).UseTexture(color, TextureState.ColorAttachment,
-                new BarrierScope(PipelineStage.ColorOutput, ResourceAccess.ColorWrite), discard: true);
-            return context.AsGraphicsTexture(color); // 同一IR resource。独立graphのcompileではない。
-        });
-GraphicsValue<GraphicsTexture> output = builder.Stage("graph-declaration", builder.Input, clear);
+            View = pass.CreateTextureView(color),
+            LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store,
+            ClearValue = new ClearColor(0, 0, 0, 1),
+        }],
+    });
+    encoder.End();
+}).UseTexture(color, TextureState.ColorAttachment,
+    new BarrierScope(PipelineStage.ColorOutput, ResourceAccess.ColorWrite), discard: true);
+using GraphicsPipelineTemplate<GraphicsHost<TextureDesc>, GraphicsTexture> template =
+    graph.Compile(graph.Value(color));
+
+using var builder = new GraphicsPipelineBuilder<TextureDesc>("frame");
+GraphicsValue<GraphicsTexture> output = builder.AddRenderGraph("clear", template, builder.Input);
 using CompiledGraphicsPipeline<TextureDesc, GraphicsTexture> program = builder.Build(output);
-// program.ExecuteAsync(host, input)以降は型付きstageだけの場合と同一のhost/Result契約。
+// program.ExecuteAsync(host, desc)は従来例と同じGPU完了・Result/leaseの契約。
 ~~~
 
-pass・resource宣言は共通IRへ追加した時点で合流し、後続のtyped Stage/Invokeから同じresourceを利用できる。RenderGraph viewのcallback全体を一つのopaque GPU passへ入れず、useとbarrier最適化に必要な各passの情報を失わない。
+未Compileのgraphを渡すoverloadも用意する。builder.AddRenderGraph("clear", graph, graph.Value(color), builder.Input)は、その呼び出しでgraph.Compileを一度行い、得たtemplateをInvokeへ渡す便宜口である。上の例でCompileした後に同じgraphを再Compileする利用ではなく、明示Compileの行と差し替えて用いる。同じ定義の複数回挿入では、一度Compileしたtemplateを使う。
+
+GPU入力もsymbolic portとして扱う。`RenderGraph<GraphicsTexture>`のInputをAsTextureで上位resourceへaliasし、copyや描画を宣言してCompileできる。そのtemplateをAddRenderGraphへ渡すと、上流の`GraphicsValue<GraphicsTexture>`に接続でき、`Host<GraphicsTexture>`へ隠す必要はない。
+
+Pair入力もdevice値のまま分解できる。次は64×64 RGBA8 copyに適合する二つのtextureを入力する宣言例で、実descriptor/usage/範囲は各instanceの計画・記録前にも検査する。
+
+~~~csharp
+using var copyGraph = new RenderGraph<GraphicsPair<GraphicsTexture, GraphicsTexture>>(
+    "copy-pair", GraphicsShapes.Pair(GraphicsShapes.Texture, GraphicsShapes.Texture));
+var first = copyGraph.First("source", copyGraph.Input);
+var second = copyGraph.Second("destination", copyGraph.Input);
+RenderGraphTexture src = copyGraph.AsTexture(first);
+RenderGraphTexture dst = copyGraph.AsTexture(second);
+copyGraph.AddPass("copy", pass => pass.Commands.CopyTexture(
+    new TextureCopyRegion { Texture = pass.GetTexture(src), Width = 64, Height = 64 },
+    new TextureCopyRegion { Texture = pass.GetTexture(dst), Width = 64, Height = 64 }))
+    .UseTexture(src, TextureState.CopySource, new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyRead))
+    .UseTexture(dst, TextureState.CopyDestination, new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyWrite));
+using var copyTemplate = copyGraph.Compile(copyGraph.Value(dst));
+// builder.Pair("inputs", sourceValue, destinationValue)をAddRenderGraphのinputへ渡す。
+~~~
+
+First/Secondは共通のsymbolic projectionで、pairのproducerを再実行せず依存を保つ。再帰shape、availability、ownerとinstance provenanceを継承し、default/foreign/pair未選択からの射影でdefault device値を成功として作らない。上位だけの別registryや実行時の遅いpass追加で代用しない。
+
+- **Compile**: graphを封印し、型・所属・DAG・schema・symbolic pass/use/output・descriptor/factory・preparation/binding定義を解析して不変snapshotにする。mutable graph自体をtemplate内部から再参照しない。GPU資源確保、device取得、Record、Submitとuser record callback実行はしない。
+- **templateの内容**: 戻り値は共通の解析済み定義であり、一回記録の実行planを包まない。callbackが保持してよいのはprivateなsymbolic handleと不変descriptorまたは借用の安定したhandlerであり、実allocation、frame handle、completion source、native table/domainを保存しない。実サイズはinstance入力から解決し、予約後・確保前にも検査する。
+- **AddRenderGraph**: 拡張はRenderGraph assemblyに置き、下位builderの公開Invokeだけへ委譲する。取り込みごとに全resource/pass/binding/slotをremapし、入出力をtypedに接続する。条件を全内部処理へANDし、二回挿入と一つの返り値の再利用を区別する。one opaque passの再Recordやnested submissionにはしない。
+- **寿命と失敗**: pin取得・展開・予算予約・名前追加を一つのtransactionとし、失敗は追加分を戻すかbuilderをFailedSealedにする。graph.Dispose/元template.Dispose後も取得済みpinは有効。未Compile graph overloadは一時template facadeをDisposeしてもprivate pinを維持し、CompileまたはInvoke失敗時にpin/予約を失わない。raw graph overloadはbuilder/input/nameの明白な事前条件を先に検査するが、Compile成功によるgraph封印は後のInvoke失敗で戻さない。再試行用templateを手元に残したい場合は明示Compileしてtemplate overloadを使う。
 
 ### CPU版との共通点とGraphics固有の責務
 
@@ -151,7 +169,7 @@ pass・resource宣言は共通IRへ追加した時点で合流し、後続のtyp
 
 - **型と実行場所**: `GraphicsHost<T>`はCPUで利用できる借用値、GraphicsTexture・`GraphicsBuffer<T>`・`GraphicsShaderData<T>`はそのinstanceに属するdevice上の論理資源を表す。`GraphicsReadback<T>`はGPU完了後に解決する読み戻し結果で、`GraphicsHost<T>`としてlowering中に読めない。
 - **処理の終了**: stageのLowerが返すのは論理出力とpass宣言が揃ったという意味であり、shader・copy・GPU計算の完了ではない。programの成功は実submission完了と必要なreadbackのmap/copy/unmap完了後にだけ公開する。
-- **処理範囲**: このbuilderはoffscreenの単一queue処理を所有する。Acquire/Present、外部commandへのRecord、任意の既存graphへの部分append、複数queueは新しい公開口に含めない。RenderGraphの独立facadeは同じ共通planに委譲して残し、完成した出力をlease付きで別planへimportして接続する。surface frameへ直接記録する契約ではなく、画面提示のAcquire/Wait/Signal/Presentはその既存経路の呼び出し側が所有する。
+- **処理範囲**: このbuilderはoffscreenの単一queue処理を所有する。Acquire/Present、外部commandへのRecord、任意の既存graphへの部分append、複数queueは新しい公開口に含めない。一回record用のRenderGraph.CompileForRecordingは同じ共通planに委譲して残し、完成した出力をlease付きで別planへimportして接続する。surface frameへ直接記録する契約ではなく、画面提示のAcquire/Wait/Signal/Presentはその既存経路の呼び出し側が所有する。
 - **CPU処理**: HostStageは短い同期の入力射影・条件計算だけを行う。長いCPU仕事や非同期I/Oは既存CPU builder等で完了させた入力を渡す。GPU上のboolでHostのBranchを動かす隠れたreadback・同期は導入しない。
 
 ### 定義からGPU完了までの順序
@@ -555,6 +573,8 @@ GPUが利用し得る資源と出力leaseが生きている間は、成功・取
 +            Func<A, B, O> operation, GraphicsCondition condition = default);
 +        public GraphicsValue<GraphicsPair<A, B>> Pair<A, B>(string name,
 +            GraphicsValue<A> first, GraphicsValue<B> second);
++        public GraphicsValue<A> First<A, B>(string name, GraphicsValue<GraphicsPair<A, B>> pair);
++        public GraphicsValue<B> Second<A, B>(string name, GraphicsValue<GraphicsPair<A, B>> pair);
 +        public GraphicsBranch Branch(string name, GraphicsValue<GraphicsHost<bool>> decision);
 +        public GraphicsValue<T> Merge<T>(string name, GraphicsValue<T> left, GraphicsValue<T> right);
 +        public GraphicsValue<O> Invoke<A, O>(string name, GraphicsPipelineTemplate<A, O> template,
@@ -562,11 +582,59 @@ GPUが利用し得る資源と出力leaseが生きている間は、成功・取
 +        public CompiledGraphicsPipeline<TInput, O> Build<O>(GraphicsValue<O> output);
 +        public void Dispose();
 +    }
++    public sealed class GraphicsTemplateDeclarations
++    {
++        public GraphicsValue<GraphicsPair<X, Y>> Pair<X, Y>(string name,
++            GraphicsValue<X> first, GraphicsValue<Y> second);
++        public GraphicsValue<X> First<X, Y>(string name, GraphicsValue<GraphicsPair<X, Y>> pair);
++        public GraphicsValue<Y> Second<X, Y>(string name, GraphicsValue<GraphicsPair<X, Y>> pair);
++        public GraphicsValue<GraphicsTexture> CreateTexture(TextureDesc description, string? name = null);
++        public GraphicsValue<GraphicsTexture> CreateTexture(GraphicsValue<GraphicsHost<TextureDesc>> description,
++            ulong maxDeviceBytes, string? name = null);
++        public GraphicsValue<GraphicsBuffer<T>> CreateBuffer<T>(BufferDesc<T> description, string? name = null)
++            where T : unmanaged;
++        public GraphicsValue<GraphicsShaderData<T>> CreateShaderDataBuffer<T>(ShaderArtifact artifact,
++            ulong count, string? name = null) where T : struct, IShaderArguments;
++        public GraphicsTemplatePass AddPass(string name, Action<GraphicsTemplatePassContext> record);
++        public void RetainFactory(Func<GraphicsTemplateInstanceContext, IGraphicsLifetime> create,
++            GraphicsStageBounds bounds); // 保存はrecipeのみ。各Invokeでfresh ownerを作る。
++    }
++    public sealed class GraphicsTemplatePass
++    {
++        public GraphicsTemplatePass UseTexture(GraphicsValue<GraphicsTexture> texture,
++            TextureState state, BarrierScope scope, bool discard = false);
++        public GraphicsTemplatePass UseBuffer<T>(GraphicsValue<GraphicsBuffer<T>> buffer,
++            BarrierScope scope, bool discard = false) where T : unmanaged;
++        public GraphicsTemplatePass UseShaderDataBuffer<T>(GraphicsValue<GraphicsShaderData<T>> buffer,
++            BarrierScope scope, bool discard = false) where T : struct, IShaderArguments;
++        public GraphicsTemplatePass UseTexture(GraphicsValue<GraphicsTexture> texture,
++            TextureViewDesc view, TextureState state, BarrierScope scope);
++        public GraphicsTemplatePass UseBuffer<T>(GraphicsValue<GraphicsBuffer<T>> buffer,
++            ulong offset, ulong count, BarrierScope scope, bool discard = false) where T : unmanaged;
++        public GraphicsTemplatePass UseShaderDataBuffer<T>(GraphicsValue<GraphicsShaderData<T>> buffer,
++            ulong offset, ulong count, BarrierScope scope, bool discard = false) where T : struct, IShaderArguments;
++        public GraphicsTemplatePass UseSampler(SamplerDesc description);
++        public GraphicsTemplatePass DependsOn(GraphicsTemplatePass pass);
++        public GraphicsTemplatePass KeepAlive();
++    }
++    public sealed class GraphicsTemplateInstanceContext
++    {
++        public T Resolve<T>(GraphicsValue<T> symbolicValue);
++        public GraphicsPassDeclaration ResolvePass(GraphicsTemplatePass symbolicPass);
++        public GraphicsShaderBindings CreateBindings(GraphicsTemplatePass symbolicPass);
++        // Graph/Commands/宣言追加を公開しない。owner生成・binding登録のphaseだけ。
++    }
++    public sealed class GraphicsTemplatePassContext
++    {
++        public GraphicsPassContext Runtime { get; } // 今回のinstance/pass/callbackだけ。
++        public T Resolve<T>(GraphicsValue<T> symbolicValue); // private remapを使う。foreign/default拒否。
++    }
 +    public sealed class GraphicsPipelineTemplateBuilder<TInput> : IDisposable
 +    {
 +        public GraphicsPipelineTemplateBuilder(string name, GraphicsValueShape<TInput> inputShape,
 +            GraphicsPipelineBudget? budget = null);
 +        public GraphicsValue<TInput> Input { get; }
++        public GraphicsTemplateDeclarations Declarations { get; } // 同じtemplateのsymbolic IRへの追加口。
 +        // Stage/HostStage/Branch/Merge/Invokeは通常builderと同じsignature・所属検査。
 +        public GraphicsValue<O> Stage<A, O>(string name, GraphicsValue<A> input,
 +            IGraphicsStageDefinition<A, O> definition, GraphicsCondition condition = default);
@@ -578,6 +646,8 @@ GPUが利用し得る資源と出力leaseが生きている間は、成功・取
 +            Func<A, B, O> operation, GraphicsCondition condition = default);
 +        public GraphicsValue<GraphicsPair<A, B>> Pair<A, B>(string name,
 +            GraphicsValue<A> first, GraphicsValue<B> second);
++        public GraphicsValue<A> First<A, B>(string name, GraphicsValue<GraphicsPair<A, B>> pair);
++        public GraphicsValue<B> Second<A, B>(string name, GraphicsValue<GraphicsPair<A, B>> pair);
 +        public GraphicsBranch Branch(string name, GraphicsValue<GraphicsHost<bool>> decision);
 +        public GraphicsValue<T> Merge<T>(string name, GraphicsValue<T> left, GraphicsValue<T> right);
 +        public GraphicsValue<O> Invoke<A, O>(string name, GraphicsPipelineTemplate<A, O> template,
@@ -656,9 +726,9 @@ GPUが利用し得る資源と出力leaseが生きている間は、成功・取
 +}
 ~~~
 
-### RenderGraph側の上位adapterと移行差分
+### RenderGraph側のCompile・拡張メソッドと移行差分
 
-RenderGraphの既存の独立constructorと操作signatureは残す。内部の資源型・pass・Compile/Record/出力/診断を共通planへ委譲し、同じnative allocationを二重にimportしたり二重所有したりしない。
+RenderGraphの再利用Compileは共通GraphicsPipelineTemplateを返す。基準コードの一回record APIとの戻り値変更を曖昧にせず、その旧経路はCompileForRecordingへ改名する。既存の過去ADR本文は変更せず、GRAPHICS-0015のCompile戻り値と呼び出し順を本節で置き換える。
 
 ~~~diff
  namespace Lumyte.Graphics.RenderGraph
@@ -667,44 +737,84 @@ RenderGraphの既存の独立constructorと操作signatureは残す。内部の�
 +    public interface IRenderGraphLifetime : IGraphicsLifetime
      {
 -        void Validate();
-+        // Validate/Disposeは下位の共通契約を継承する。
++        // Validate/Disposeは下位契約を継承。
      }
      public sealed class RenderGraph
      {
-+        // 既存Retain(IRenderGraphLifetime)を残して共通ownerの受渡し口を加える。
+-        public CompiledRenderGraph Compile(long frameId = 0, RenderGraphCaptureOptions? capture = null);
++        // default graphはGraphicsHost<ValueTuple>入力の再利用定義。outputはこのgraphのsymbolic値。
++        public GraphicsPipelineTemplate<GraphicsHost<ValueTuple>, O> Compile<O>(GraphicsValue<O> output);
++        public GraphicsValue<GraphicsPair<X, Y>> Pair<X, Y>(string name,
++            GraphicsValue<X> first, GraphicsValue<Y> second);
++        public GraphicsValue<X> First<X, Y>(string name, GraphicsValue<GraphicsPair<X, Y>> pair);
++        public GraphicsValue<Y> Second<X, Y>(string name, GraphicsValue<GraphicsPair<X, Y>> pair);
++        public GraphicsValue<GraphicsTexture> Value(RenderGraphTexture texture);
++        public GraphicsValue<GraphicsBuffer<T>> Value<T>(RenderGraphBuffer<T> buffer) where T : unmanaged;
++        public GraphicsValue<GraphicsShaderData<T>> Value<T>(RenderGraphShaderDataBuffer<T> buffer)
++            where T : struct, IShaderArguments;
++        // 実device/外部native所有物を持つ従来経路。one-shotでRecord/Submit/Waitはcaller管理。
++        public CompiledRenderGraph CompileForRecording(long frameId = 0, RenderGraphCaptureOptions? capture = null);
 +        public void Retain(IGraphicsLifetime lifetime);
      }
++    public sealed class RenderGraph<A> : IDisposable
++    {
++        public RenderGraph(string name, GraphicsValueShape<A> inputShape, GraphicsPipelineBudget? budget = null);
++        public GraphicsValue<A> Input { get; }
++        public RenderGraphTexture AsTexture(GraphicsValue<GraphicsTexture> input);
++        public RenderGraphBuffer<T> AsBuffer<T>(GraphicsValue<GraphicsBuffer<T>> input) where T : unmanaged;
++        public RenderGraphShaderDataBuffer<T> AsShaderData<T>(GraphicsValue<GraphicsShaderData<T>> input)
++            where T : struct, IShaderArguments;
++        public RenderGraphTexture CreateTexture(TextureDesc description, string? name = null);
++        public RenderGraphTexture CreateTexture(GraphicsValue<GraphicsHost<TextureDesc>> description,
++            ulong maxDeviceBytes, string? name = null);
++        public RenderGraphBuffer<T> CreateBuffer<T>(BufferDesc<T> description, string? name = null) where T : unmanaged;
++        public RenderGraphPass AddPass(string name, Action<RenderGraphContext> record);
++        public GraphicsValue<GraphicsPair<X, Y>> Pair<X, Y>(string name,
++            GraphicsValue<X> first, GraphicsValue<Y> second);
++        public GraphicsValue<X> First<X, Y>(string name, GraphicsValue<GraphicsPair<X, Y>> pair);
++        public GraphicsValue<Y> Second<X, Y>(string name, GraphicsValue<GraphicsPair<X, Y>> pair);
++        public GraphicsValue<GraphicsTexture> Value(RenderGraphTexture texture);
++        public GraphicsValue<GraphicsBuffer<T>> Value<T>(RenderGraphBuffer<T> buffer) where T : unmanaged;
++        public GraphicsValue<GraphicsShaderData<T>> Value<T>(RenderGraphShaderDataBuffer<T> buffer)
++            where T : struct, IShaderArguments;
++        public GraphicsPipelineTemplate<A, O> Compile<O>(GraphicsValue<O> output);
++        public void Dispose();
++    }
++    public static class RenderGraphBuilderExtensions
++    {
++        public static GraphicsValue<O> AddRenderGraph<R, O>(this GraphicsPipelineBuilder<R> builder,
++            string name, RenderGraph graph, GraphicsValue<O> graphOutput,
++            GraphicsValue<GraphicsHost<ValueTuple>> input, GraphicsCondition condition = default);
++        public static GraphicsValue<O> AddRenderGraph<R, O>(this GraphicsPipelineTemplateBuilder<R> builder,
++            string name, RenderGraph graph, GraphicsValue<O> graphOutput,
++            GraphicsValue<GraphicsHost<ValueTuple>> input, GraphicsCondition condition = default);
++        public static GraphicsValue<O> AddRenderGraph<R, A, O>(this GraphicsPipelineBuilder<R> builder,
++            string name, GraphicsPipelineTemplate<A, O> template, GraphicsValue<A> input,
++            GraphicsCondition condition = default);
++        public static GraphicsValue<O> AddRenderGraph<R, A, O>(this GraphicsPipelineTemplateBuilder<R> builder,
++            string name, GraphicsPipelineTemplate<A, O> template, GraphicsValue<A> input,
++            GraphicsCondition condition = default);
++        public static GraphicsValue<O> AddRenderGraph<R, A, O>(this GraphicsPipelineBuilder<R> builder,
++            string name, RenderGraph<A> graph, GraphicsValue<O> graphOutput, GraphicsValue<A> input,
++            GraphicsCondition condition = default);
++        public static GraphicsValue<O> AddRenderGraph<R, A, O>(this GraphicsPipelineTemplateBuilder<R> builder,
++            string name, RenderGraph<A> graph, GraphicsValue<O> graphOutput, GraphicsValue<A> input,
++            GraphicsCondition condition = default);
++    }
      public sealed class CompiledRenderGraph
      {
 +        public void Retain(IGraphicsLifetime lifetime);
-+        // Record/GetTexture/GetBuffer/Dispose等は共通CompiledGraphicsPlanへ委譲。
++        // CompileForRecordingだけのowner。templateではなく共通CompiledGraphicsPlanへ委譲。
      }
-+    public static class RenderGraphStages
-+    {
-+        public static IGraphicsStageDefinition<A, O> Declare<A, O>(
-+            GraphicsStageAnalysis<A, O> analysis,
-+            Func<RenderGraphDeclarationContext, A, O> declare);
-+    }
-+    public sealed class RenderGraphDeclarationContext
-+    {
-+        public RenderGraph Graph { get; } // borrowed view。独自Compile/Recordは拒否。
-+        public RenderGraphTexture AsRenderGraphTexture(GraphicsTexture texture);
-+        public GraphicsTexture AsGraphicsTexture(RenderGraphTexture texture);
-+        public RenderGraphBuffer<T> AsRenderGraphBuffer<T>(GraphicsBuffer<T> buffer) where T : unmanaged;
-+        public GraphicsBuffer<T> AsGraphicsBuffer<T>(RenderGraphBuffer<T> buffer) where T : unmanaged;
-+        public RenderGraphShaderDataBuffer<T> AsRenderGraphShaderData<T>(GraphicsShaderData<T> buffer)
-+            where T : struct, IShaderArguments;
-+        public GraphicsShaderData<T> AsGraphicsShaderData<T>(RenderGraphShaderDataBuffer<T> buffer)
-+            where T : struct, IShaderArguments;
-+    }
  }
 ~~~
 
-- **作成口**: Declareは解析snapshotとdelegateだけを保存し、実行時に渡されたGraphicsLoweringContext.PlanへのRenderGraph viewを作る。新しいprivate compilerやqueueを作らない。As系は同じ共通resource identityへのchecked aliasであり、native import/確保やframeを越える所有移譲ではない。
-- **scope**: attached viewは現在stage/instance/ownerの間だけ有効で、Compile・単独Recordとcontextの保存を拒否する。pass callbackは実記録まで保持するためcopied handle/descriptorだけをcaptureし、失効するdeclaration contextをcaptureしない。borrowed viewのDisposeはwrapperだけを閉じて親planをDisposeしない。
-- **独立した既存利用**: new RenderGraph(device)は自分の共通planを所有し、Compileの移譲・拒否条件、一回Record、manual callerのFinish/Submit/Waitと完了後Disposeを管理する契約を維持する。hostが自動追跡する経路とは扱わない。同じCompiledGraphicsPlanは最初のclaimでmanualまたはhost-ownedのmodeを固定し、二重実行・owner移譲を拒否する。
-- **移行の完全性**: resource/use/pass/準備/encoder/shader binding/診断snapshotの下位データと実処理は共通側へ移す。IRenderGraphPreparationは下位preparationのpublic resolverへadapter接続し、上位contextの新しい内部wrapper constructorを使う。共通側から上位interfaceやprivate/internal stateを参照しない。既存全memberのsource互換とpackage依存を検査し、同名wrapperだけで移行完了としない。
-- **診断**: IRenderGraphObserver/RenderGraphRunは新しいIGraphicsPlanObserver/Run/Statistics/Snapshotへ上位で対応付ける。GraphId/RunId/FrameIdの対応を一度だけ作り、既存profilingイベントも同じ実行の帰属へ保つ。共通側には上位observer型やDiagnostics.RenderGraph参照を置かない。
+- **下位の構築口**: `RenderGraph<A>`は`GraphicsPipelineTemplateBuilder<A>`を所有し、Declarationsへresource/pass/useを型付きで追加する。上位のresource/pass wrapperはcommon symbolic portへのaliasであり、現在frameのallocationではない。RuntimeのGraphicsPassContext/encodersへ接続するときだけ、GraphicsTemplatePassContext.ResolveでそのInvokeのprivate remapを使う。
+- **封印と再利用**: Compileは一回だけで、失敗後もgraphへの追記・再Compileを拒否する。返したtemplateを複数builderやhostで利用できるが、native device/frame資源は捕捉しない。raw native ImportTexture/Buffer、IRenderGraphLifetimeのlive所有移譲、実deviceやowner-bound extensionを含むgraphはtemplate Compileを拒否し、CompileForRecordingまたは各instance入力の明示importを選ぶ。
+- **snapshot**: descriptor/schema/declared uses/edge/ownership factoryとcallback参照を確定し、原graphやmutableリストの後続更新を読まない。preparation/bindingはDeclarations.RetainFactoryのrecipeで保存し、GraphicsTemplateInstanceContext.Resolve/ResolvePass/CreateBindingsだけから現在Invokeのhandle/passとfresh domainを作る。factoryにGraph/Commandsや宣言追加口を渡さず、Compile後にpass/use解析をやり直すauthor callbackにはしない。CreateBindingsは現在passへattachした共通bindingを返し、返すlifetimeがIGraphicsPreparationならlive資源準備phaseで実行する。任意のdelegate captureをdeep cloneする保証ではない。captureの不変性と同期は作者が担い、GPU/owner操作をCompileへ隠さない。
+- **AddRenderGraphの本体**: template overloadはbuilder.Invoke(name, template, input, condition)だけへ委譲する。graph overloadはgraph.Compile(graphOutput)の結果をこの同じoverloadへ渡す。下位assemblyにRenderGraph型や依存を加えず、共通template pinとtransactionの一箇所を使う。
+- **実行時合流**: 定義DAGとsymbolic useの解析を再利用し、instanceの実descriptor・culling・hazard/barrier・allocationは展開後の全体を一度だけ計画する。preparation、pass-default shader lookup、owner/diagnostic identityも呼び出しごとにfreshで、一つのcompiled graphを繰り返しRecordしない。
+- **旧経路と診断**: source利用者は従来のgraph.Compile()/plan.Recordをgraph.CompileForRecording()/plan.Recordへ変更する。one-shot/完了後Dispose/失敗後retryの責任は維持する。template Compile時のdefinition identityとinstance実行のGraphId/RunId/FrameIdは分け、IRenderGraphObserver等は下位のdetachedなinstance通知へ上位adapterで対応付ける。compile済みnative planの所有権をtemplateや別modeへ移さない。
 
 下位Graphics.Pipelinesで使う既存型のusingはSystem、System.Collections.Generic、System.Threading、System.Threading.Tasks、Lumyte.Pipelines、Lumyte.Graphics.Abstractions、Lumyte.Graphics.Hostingとする。RenderGraphのusing・型参照は上位adapterの節だけで使う。dispatcherは既存SynchronizationContextまたはExecution固定ownerのアプリ側adapterを借用し、新thread/ThreadPool/GPU queueを作らない。
 
@@ -719,10 +829,10 @@ RenderGraphの既存の独立constructorと操作signatureは残す。内部の�
 
 ## 結果と影響
 
-利用者はGraphics処理をtypedなStage/Invokeで構成し、templateを複数の入力へ再利用できる。型付きbuilderとRenderGraphは同じ下位の計画・資源・完了ownerを使う。Core/Abstractionsの操作契約は維持し、RenderGraphは独立compiler/allocatorを持たない上位宣言facadeになる。
+利用者はGraphics処理をtypedなStage/Invokeで構成し、templateを複数の入力へ再利用できる。型付きbuilderとRenderGraphは同じ下位の計画・資源・完了ownerを使う。Core/Abstractionsの操作契約は維持し、RenderGraphは独立compiler/allocatorを持たない上位宣言・template compilerとなり、Compile結果をAddRenderGraphでGraphics builderへ渡す。
 
-新しいGraphics builderとhost/lease契約は提案であり、実装済みや性能改善・画素互換を保証しない。単一queue・allocation全体のhazard追跡を継続し、manual Record/Submitの追加口、graph間のglobal alias最適化、複数queue、GPU条件からCPUへの同一実行内の再計画はこの判断に含めない。
+新しいGraphics builderとhost/lease契約は提案であり、実装済みや性能改善・画素互換を保証しない。単一queue・allocation全体のhazard追跡を継続し、型付きprogramへのmanual Record/Submitの追加口、graph間のglobal alias最適化、複数queue、GPU条件からCPUへの同一実行内の再計画はこの判断に含めない。
 
-受け入れ条件は、Pipelinesのassembly/公開型にRenderGraph参照がないこと、逆向きProjectReferenceとpublic adapterだけで接続できること、before/afterと上位RenderGraph宣言のclearを同じanalytic画素で比較すること、buffer upload/copy/readbackの型と値、format/usage/schema/ABI/default/foreign/epoch不一致、hostとdevice/readbackの誤配線、共通planのCreateTexture→次段DescribeTexture、RenderGraph alias往復、同名foreign plan handle拒否、device入力templateの同一graph内Invokeとhost登録拒否、入れ子・共有producer・identity・条件false時の未使用副作用とAny合流を検証することである。live資源確保→preparation→最初のcommandの順序、culled/foreign passと未宣言resourceの解決拒否、型付きbindingのrange/physical closure/owner domainの一致、Build/Invoke中のstage生成とGPU操作が0回であること、実行・出力・取消・完了sourceが複数instanceで混ざらないことも確認する。
+受け入れ条件は、Pipelinesのassembly/公開型にRenderGraph参照がないこと、逆向きProjectReferenceと公開AddRenderGraphだけで接続できること、Compile結果が共通template型でRecord/Submit状態を持たないこと、raw graph overloadのCompileが一回であること、再帰Pair入力と複数出力の射影・default/foreign/未選択projectionを検査すること、template破棄後の既存pinと二回Invoke/返り値再利用の差を確認すること、before/afterと上位RenderGraph宣言のclearを同じanalytic画素で比較すること、buffer upload/copy/readbackの型と値、format/usage/schema/ABI/default/foreign/epoch不一致、hostとdevice/readbackの誤配線、共通planのCreateTexture→次段DescribeTexture、RenderGraph alias往復、同名foreign plan handle拒否、device入力templateの同一graph内Invokeとhost登録拒否、入れ子・共有producer・identity・条件false時の未使用副作用とAny合流を検証することである。live資源確保→preparation→最初のcommandの順序、culled/foreign passと未宣言resourceの解決拒否、型付きbindingのrange/physical closure/owner domainの一致、Build/Invoke中のstage生成とGPU操作が0回であること、実行・出力・取消・完了sourceが複数instanceで混ざらないことも確認する。
 
-所有権では、Record/Finish失敗、Submit直前・直後例外、wait取消、device loss/退役未確定、出力pin保持中のResult/program/binding閉鎖、stage/lease解放の一回失敗、外部graph Aのwrite後に別leaseを使うBのread、二つのalias leaseの同時利用を注入し、owner・予約が残って再試行で一度だけ返ることを確認する。legacy RenderGraphとtyped stageの共通IRが直接宣言とpass/use/output/barrierで一致し、compiler/allocator/ownerが一つであることも確認する。source reviewや署名検査だけを実GPU完了の証明にせず、backendごとの実submission・readbackと実際のowner dispatcherで確認する。
+所有権では、Record/Finish失敗、Submit直前・直後例外、wait取消、device loss/退役未確定、出力pin保持中のResult/program/binding閉鎖、stage/lease解放の一回失敗、外部graph Aのwrite後に別leaseを使うBのread、二つのalias leaseの同時利用を注入し、owner・予約が残って再試行で一度だけ返ることを確認する。CompileForRecordingのlegacy経路とAddRenderGraph/template/typed stageの共通IRが直接宣言とpass/use/output/barrierで一致し、compiler/allocator/ownerが一つであることも確認する。source reviewや署名検査だけを実GPU完了の証明にせず、backendごとの実submission・readbackと実際のowner dispatcherで確認する。
