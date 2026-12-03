@@ -1,7 +1,7 @@
 namespace Lumyte.Pipelines;
 
 /// <summary>A one-shot prestart executable logical graph that owns all execution state.</summary>
-public sealed class CompiledPipelinePlan : IDisposable
+public sealed class CompiledPipelinePlan : IDisposable, IPipelineCompletionSink
 {
     private readonly object _gate = new();
     private readonly PipelineStageDefinition[] _specs;
@@ -134,6 +134,9 @@ public sealed class CompiledPipelinePlan : IDisposable
             _disposed = true;
         }
     }
+
+    /// <inheritdoc/>
+    bool IPipelineCompletionSink.End(int stage, Exception? error, bool canceled, bool port) => End(stage, error, canceled, port);
 
     internal bool End(int stage, Exception? error, bool canceled, bool port)
     {

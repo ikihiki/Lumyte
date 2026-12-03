@@ -9,10 +9,12 @@ namespace Lumyte.Pipelines.Execution;
 public sealed class CompiledCpuPipeline<TInput, TOutput> : IDisposable, IValueTaskSource<TOutput>
 {
     private readonly object _gate = new();
-    private readonly CompiledPipelinePlan _plan;
+    private readonly CompiledPipelinePlan<CpuExecutionEnvironment> _plan;
     private readonly CpuSlot<TInput> _input;
     private readonly CpuSlot<TOutput> _output;
     private readonly CpuNode[] _nodes;
+    private readonly CpuDispatchDefinition _dispatch;
+    private readonly CpuBoundaryRunner?[] _boundaries;
     private readonly ICpuSlot[] _slots;
     private readonly CpuProgramRegistration<TInput, TOutput> _root;
     private Action? _release;
@@ -20,23 +22,37 @@ public sealed class CompiledCpuPipeline<TInput, TOutput> : IDisposable, IValueTa
     private CpuOutcome<TOutput> _outcome;
     private int _state;
 
-    internal CompiledCpuPipeline(string name, CompiledPipelinePlan plan, CpuSlot<TInput> input, CpuSlot<TOutput> output, CpuNode[] nodes, ICpuSlot[] slots, CpuProgramRegistration<TInput, TOutput> root, Action? release)
+    internal CompiledCpuPipeline(string name, CompiledPipelinePlan<CpuExecutionEnvironment> plan, CpuSlot<TInput> input, CpuSlot<TOutput> output, CpuNode[] nodes, ICpuSlot[] slots, CpuProgramRegistration<TInput, TOutput> root, Action? release, IReadOnlyList<CpuSubPipelineInfo> groups, int logicalStageCount, CpuDispatchDefinition dispatch, CpuBoundaryRunner?[] boundaries)
     {
+        StageCount = logicalStageCount;
         Name = name;
         _plan = plan;
         _input = input;
         _output = output;
         _nodes = nodes;
+        _dispatch = dispatch;
+        _boundaries = boundaries;
         _slots = slots;
         _root = root;
         _release = release;
+        SubPipelines = groups;
     }
 
     /// <summary>Gets the diagnostic program name.</summary>
     public string Name { get; }
 
     /// <summary>Gets the logical stage count, including input, branch and merge nodes.</summary>
-    public int StageCount => _plan.StageCount;
+    public int StageCount { get; }
+
+    /// <summary>Gets physical parent-plan stages after outermost SingleCommand groups collapse; this is not a command-admission count.</summary>
+    public int DispatchStageCount => _plan.StageCount;
+
+    /// <summary>Gets immutable structural groups with definition-local stage and group identities.</summary>
+    public IReadOnlyList<CpuSubPipelineInfo> SubPipelines { get; }
+
+    internal IReadOnlyList<CpuNode> LogicalNodes => _nodes;
+
+    internal IReadOnlyList<CpuBoundaryRunner?> Boundaries => _boundaries;
 
     /// <summary>Claims one root submission, even when admission is rejected or canceled. Observe the returned result exactly once.</summary>
     /// <param name="input">Borrowed typed input carried only by the admission payload until root entry.</param>
@@ -161,7 +177,14 @@ public sealed class CompiledCpuPipeline<TInput, TOutput> : IDisposable, IValueTa
         SynchronizationContext scheduler = SynchronizationContext.Current ?? throw new InvalidOperationException("The root must enter Execution's CPU workflow context.");
         _input.Set(input);
         var context = new CpuExecutionContext(scheduler, cancellationToken);
-        ValueTask work = _plan.ExecuteAsync(new StageExecutor(_nodes), context, cancellationToken);
+        var environment = new CpuExecutionEnvironment(context);
+        var scopes = new CpuExecutionEnvironment[SubPipelines.Count];
+        foreach (CpuSubPipelineInfo group in SubPipelines)
+        {
+            scopes[group.Id] = new CpuExecutionEnvironment(context, group.ParentId is int parent ? scopes[parent] : environment, scopeId: group.Id);
+        }
+
+        ValueTask work = _plan.ExecuteAsync(new StageExecutor(_nodes, _dispatch, _boundaries, scopes, SubPipelines), environment, cancellationToken);
         try
         {
             await work;
@@ -201,14 +224,38 @@ public sealed class CompiledCpuPipeline<TInput, TOutput> : IDisposable, IValueTa
             slot.Clear();
         }
 
+        foreach (CpuBoundaryRunner? boundary in _boundaries)
+        {
+            boundary?.Clear();
+        }
+
         foreach (CpuNode node in _nodes)
         {
             node.Clear();
         }
     }
 
-    private sealed class StageExecutor(CpuNode[] nodes) : IPipelineStageExecutor<CpuExecutionContext>
+    private sealed class StageExecutor(CpuNode[] nodes, CpuDispatchDefinition dispatch, CpuBoundaryRunner?[] boundaries, CpuExecutionEnvironment[] scopes, IReadOnlyList<CpuSubPipelineInfo> groups) : IPipelineEnvironmentExecutor<CpuExecutionEnvironment>
     {
-        public void Start(LogicalStageKey key, int callSiteId, CpuExecutionContext context, PipelineStageCompletionToken completion) => nodes[callSiteId].Queue(context, completion);
+        public void EnterBoundary(LogicalStageKey key, int callSiteId, CpuExecutionEnvironment environment, PipelineStageCompletionToken completion)
+        {
+            CpuBoundaryRunner boundary = boundaries[callSiteId] ?? throw new InvalidOperationException("Missing compiled CPU boundary.");
+            boundary.Begin(dispatch.BoundaryParent(callSiteId) is int parent ? scopes[parent] : environment, completion);
+        }
+
+        public void Start(LogicalStageKey key, int callSiteId, CpuExecutionEnvironment environment, PipelineStageCompletionToken completion)
+        {
+            int logical = dispatch.LogicalStage(callSiteId);
+            CpuExecutionEnvironment selected = environment;
+            foreach (CpuSubPipelineInfo group in groups)
+            {
+                if (group.Stages.Contains(logical))
+                {
+                    selected = scopes[group.Id];
+                }
+            }
+
+            nodes[logical].Execute(selected, completion);
+        }
     }
 }

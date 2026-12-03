@@ -8,10 +8,16 @@ internal static partial class CpuPipelineDemo
     {
         await RunModeAsync(CpuExecutionMode.Cooperative);
         await RunTemplatesModeAsync(CpuExecutionMode.Cooperative);
+        await RunSubPipelinesModeAsync(CpuExecutionMode.Cooperative);
+        await RunHighArityModeAsync(CpuExecutionMode.Cooperative);
+        await RunSingleCommandModeAsync(CpuExecutionMode.Cooperative);
         if (!OperatingSystem.IsBrowser())
         {
             await RunModeAsync(CpuExecutionMode.ThreadPool);
             await RunTemplatesModeAsync(CpuExecutionMode.ThreadPool);
+            await RunSubPipelinesModeAsync(CpuExecutionMode.ThreadPool);
+            await RunHighArityModeAsync(CpuExecutionMode.ThreadPool);
+            await RunSingleCommandModeAsync(CpuExecutionMode.ThreadPool);
         }
     }
 

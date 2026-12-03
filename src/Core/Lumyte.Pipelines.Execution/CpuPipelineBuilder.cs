@@ -2,7 +2,7 @@ namespace Lumyte.Pipelines.Execution;
 
 /// <summary>Typed metadata construction scope. No user operation runs during construction.</summary>
 /// <typeparam name="TInput">The input type.</typeparam>
-public sealed class CpuPipelineBuilder<TInput> : IDisposable
+public sealed partial class CpuPipelineBuilder<TInput> : IDisposable
 {
     private readonly CpuGraph _graph;
     private readonly string _name;
@@ -101,6 +101,29 @@ public sealed class CpuPipelineBuilder<TInput> : IDisposable
     public CpuValue<TOutput> Invoke<T, TOutput>(string name, CpuPipelineTemplate<T, TOutput> template, CpuValue<T> input, CpuCondition condition = default)
         => new(_graph.Owner, _graph.Invoke(name, template, Verify(input, condition), condition));
 
+    /// <summary>Constructs a private child graph whose exported value waits for every child member to terminate.</summary>
+    /// <typeparam name="T">The child input type.</typeparam>
+    /// <typeparam name="TOutput">The exported output type.</typeparam>
+    /// <param name="name">Unique structural call-site name.</param>
+    /// <param name="input">The parent input symbol.</param>
+    /// <param name="configure">Runs once during construction; returns the sole child-owned export.</param>
+    /// <param name="condition">Optional child activation condition.</param>
+    /// <returns>A parent-owned value released after the entire child group terminates successfully.</returns>
+    public CpuValue<TOutput> SubPipeline<T, TOutput>(string name, CpuValue<T> input, Func<CpuSubPipelineBuilder<T>, CpuValue<TOutput>> configure, CpuCondition condition = default)
+        => new(_graph.Owner, _graph.SubPipeline(name, Verify(input, condition), configure, condition));
+
+    /// <summary>Constructs a private child graph with an explicit dispatch mode. SingleCommand rejects all asynchronous members.</summary>
+    /// <typeparam name="T">Child input type.</typeparam>
+    /// <typeparam name="TOutput">Export type.</typeparam>
+    /// <param name="name">Unique structural name.</param>
+    /// <param name="input">Parent input symbol.</param>
+    /// <param name="configure">Construction-only child callback.</param>
+    /// <param name="executionMode">Child dispatch mode.</param>
+    /// <param name="condition">Optional activation condition.</param>
+    /// <returns>The parent-owned completion export.</returns>
+    public CpuValue<TOutput> SubPipeline<T, TOutput>(string name, CpuValue<T> input, Func<CpuSubPipelineBuilder<T>, CpuValue<TOutput>> configure, CpuSubPipelineExecutionMode executionMode, CpuCondition condition = default)
+        => new(_graph.Owner, _graph.SubPipeline(name, Verify(input, condition), configure, condition, executionMode));
+
     /// <summary>Seals construction on the first attempt, including failed validation.</summary>
     /// <typeparam name="TOutput">The output type.</typeparam>
     /// <param name="output">The local selected output.</param>
@@ -108,6 +131,7 @@ public sealed class CpuPipelineBuilder<TInput> : IDisposable
     public CompiledCpuPipeline<TInput, TOutput> Build<TOutput>(CpuValue<TOutput> output)
     {
         _module.VerifyMutable();
+        _graph.VerifyConstructionAllowed();
         try
         {
             int selected = Verify(output);
@@ -127,6 +151,7 @@ public sealed class CpuPipelineBuilder<TInput> : IDisposable
     /// <summary>Abandons the scope without invalidating completed products.</summary>
     public void Dispose()
     {
+        _graph.VerifyDisposalAllowed();
         _graph.Close();
         if (!_finished)
         {

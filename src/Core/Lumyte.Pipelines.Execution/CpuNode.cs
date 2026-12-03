@@ -7,11 +7,21 @@ internal abstract class CpuNode
     private CpuExecutionContext? _context;
     private PipelineStageCompletionToken _completion;
 
+    internal CpuExecutionEnvironment? Environment { get; private set; }
+
+    internal bool IsStopping => _context?.IsStopping == true;
+
     internal ICpuSlot[] Activation { get; set; } = [];
 
     private protected CpuExecutionContext Context => _context!;
 
     private protected PipelineStageCompletionToken Completion => _completion;
+
+    internal void Execute(CpuExecutionEnvironment environment, PipelineStageCompletionToken completion)
+    {
+        Environment = environment;
+        environment.Dispatch(this, completion);
+    }
 
     internal virtual void BorrowEndpoint(CpuNode node)
     {
@@ -31,25 +41,43 @@ internal abstract class CpuNode
         }
         catch (Exception error)
         {
+            context.AbortPending();
             completion.TryFail(error);
         }
     }
 
     internal virtual void Clear()
     {
+        Environment = null;
         _context = null;
         _completion = default;
     }
 
+    internal void RunInline(CpuExecutionContext context, PipelineStageCompletionToken completion)
+    {
+        _context = context;
+        _completion = completion;
+        Dispatch(true);
+    }
+
+    private protected virtual void StartInline() => Start();
+
     private protected abstract void Start();
 
-    private void Dispatch()
+    private void Dispatch(bool inline = false)
     {
         try
         {
             if (Activation.All(slot => slot.HasValue))
             {
-                Start();
+                if (inline)
+                {
+                    StartInline();
+                }
+                else
+                {
+                    Start();
+                }
             }
             else
             {
@@ -58,6 +86,7 @@ internal abstract class CpuNode
         }
         catch (Exception error)
         {
+            Context.AbortPending();
             _completion.TryFail(error);
         }
     }

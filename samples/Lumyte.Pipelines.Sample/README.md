@@ -82,3 +82,52 @@ are closed before runtime construction to verify retained definition pins.
 The strict NativeAOT command above exercises both old and new CPU consumers.
 Browser-target trimmed publication establishes build compatibility, not actual
 browser execution or GPU validation.
+
+## CPU subpipeline boundaries
+
+CpuPipelineDemo.SubPipelines uses the public SubPipeline API from this separate
+sample assembly. It checks that an early selected result cannot start its
+parent consumer while an unused asynchronous child remains suspended. After
+releasing that child, the parent runs exactly once. It also checks immutable
+entry/exit/member metadata, nested ParentId relationships and two independently
+executed registered template instances after the original template closes.
+
+The existing managed launch and strict NativeAOT consumer include these cases.
+Native runs cover Cooperative and ThreadPool with one worker; browser builds
+select Cooperative. No new sample ID or executable registration is required.
+The boundary is CPU completion, not a GPU submission or hardware fence.
+
+## Direct ten-input CPU operations
+
+CpuPipelineDemo.HighArity directly calls synchronous and asynchronous ten-input
+operations using heterogeneous value and reference types. It exercises normal,
+template and subpipeline builders, two independent registered template instances,
+and a real asynchronous yield through Execution's workflow context. Cooperative
+and native ThreadPool modes use one worker; browser builds select Cooperative.
+The same public sample remains the NativeAOT consumer, without friend access,
+reflection, a new executable or a new catalog entry.
+
+## SingleCommand child execution
+
+CpuPipelineDemo.SingleCommand runs synchronous child work, a repeated-input
+10-argument operation, an unused side effect and a nested PerStage child in a
+SingleCommand ancestor. It checks the retained logical group metadata, smaller
+dispatch plan, same handler-thread execution and publication after all child
+work, plus two independent registered template instances. Native ThreadPool
+coverage uses four workers, while Cooperative and browser use one. These public
+consumer assertions complement the library tests of actual Command invocation;
+thread identity alone is not a unique Command identity. The existing managed
+and NativeAOT sample consumer includes the new path without another executable.
+
+## Environment isolation
+
+The SingleCommand consumer also declares an asynchronous sibling in both the
+normal parent and template definitions. It checks completion for all three inputs
+while the synchronous child retains one handler-thread body. This verifies that a
+child's command-scoped Environment does not change parent async dispatch or leak
+across the two registered template instances. Internal tests separately check the
+original node references, environment parent chains and actual Command identity.
+
+The typed boundary example also verifies that ExitBoundary observes the incoming
+environment after the derived child plan completes and before the parent successor.
+It uses public common APIs in this existing sample executable, including NativeAOT.

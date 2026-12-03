@@ -274,3 +274,147 @@ already created instances. Neither unregisters endpoints or disposes borrowed
 input, output or handlers. There is no new scheduler or reusable execution state.
 [ADR-CORE-0010](../../../docs/adr/core/CORE-0010-cpu-pipeline-execution-builder.md#テンプレートによる定義の再利用)
 contains the canonical contract.
+
+## Subpipeline completion boundaries
+
+Use SubPipeline to define a private child graph. Its exported value becomes
+available to the parent only after every child member has terminated, including
+asynchronous side effects that do not produce the selected output.
+
+~~~csharp
+CpuValue<int> prepared = builder.SubPipeline("prepare", builder.Input, child =>
+{
+    CpuValue<int> value = child.Stage("double", child.Input, static input => input * 2);
+    _ = child.StageAsync<int, int>("side-effect", child.Input, async (input, token) =>
+    {
+        await externalReady.Task;
+        token.ThrowIfCancellationRequested();
+        return input;
+    });
+    return value;
+});
+CpuValue<int> next = builder.Stage("after-child", prepared, static value => value + 1);
+~~~
+
+The configure callback runs once during construction; it only declares work.
+Do not execute application work in that callback. The child has its own Input,
+Stage/StageAsync, Branch/Merge, Invoke and nested SubPipeline operations. Parent,
+foreign and default symbols are rejected inside the child. A captured child
+builder is closed when the callback exits. Only the returned parent-owned value
+crosses the boundary; even returning child.Input waits for all child members.
+
+SubPipeline is a structural completion group, not another template-registration
+or execution API. Templates may contain groups, and Invoke preserves their
+entry/exit/member identities. CompiledCpuPipeline.SubPipelines and
+CpuPipelineTemplate.SubPipelines expose immutable definition-local group IDs,
+ParentId and stage membership. Reusing metadata does not share runtime slots.
+
+The existing Execution runtime runs every child stage. There is no child
+runtime, nested ExecuteAsync, scheduler or worker-blocking wait. Independent
+branches keep their concurrency. Cancellation suppresses pending work while
+started asynchronous operations drain; faults never publish the child output.
+Input DTOs, captured state and the runtime remain borrowed. Capacity includes
+synthetic entry/exit/control nodes and expansion is transactional.
+
+The existing pipelines sample exercises this boundary in Cooperative and
+ThreadPool modes, including an early selected output with an unused suspended
+sibling, nested groups and independent registered template instances.
+
+## Direct input arities up to ten
+
+Stage and StageAsync directly accept one through ten typed values on the normal,
+template and subpipeline builders. Inputs may have different types. For three
+or more inputs, callers no longer need a packing Stage or an intermediate tuple.
+
+~~~csharp
+CpuValue<int> sum = builder.Stage("sum-three", a, b, c, static (x, y, z) => x + y + z);
+CpuValue<int> ten = builder.Stage("sum-ten", a, b, c, d, e, f, g, h, i, j,
+    static (v1, v2, v3, v4, v5, v6, v7, v8, v9, v10) =>
+        v1 + v2 + v3 + v4 + v5 + v6 + v7 + v8 + v9 + v10);
+~~~
+
+The symbols above are previously declared local `CpuValue<int>` inputs. Each call
+adds one operation node with all input-success dependencies and the optional
+condition; no packing operations are inserted. Reusing one producer in multiple
+argument positions preserves every argument while deduplicating its dependency.
+StageAsync places CancellationToken last in the callback, after all data inputs.
+All arguments and delegate validity are checked before graph mutation.
+
+Template imports remap all inputs and outputs into fresh instance slots. Child
+completion still waits for the whole group, including unused asynchronous work.
+This extends stage arity only: program/template/subpipeline entry schemas remain
+one typed aggregate input. The runtime, scheduler, ownership and cancellation
+contracts are unchanged. Inputs beyond ten can still be represented by a typed
+aggregate; no object-array or reflection invocation API is introduced.
+
+## One synchronous child Command
+
+The default subpipeline mode is PerStage. To run a closed synchronous child in
+one actual Execution CPU Command invocation, select SingleCommand:
+
+~~~csharp
+CpuValue<int> value = builder.SubPipeline("batch", builder.Input, child =>
+{
+    CpuValue<int> a = child.Stage("prepare", child.Input, static input => input + 1);
+    return child.Stage("finish", a, static input => input * 2);
+}, executionMode: CpuSubPipelineExecutionMode.SingleCommand);
+~~~
+
+StageAsync is rejected throughout the child, including completed ValueTasks,
+skipped branches, templates and nested groups. Never block a synchronous handler
+waiting for sibling or external work; use PerStage for asynchronous operations.
+All synchronous input arities remain typed. A SingleCommand ancestor runs nested
+PerStage and SingleCommand declarations inline within its one Command. It does
+not create another runtime or scheduler, and is not a fixed host-thread setting.
+
+StageCount and SubPipelines membership remain logical. DispatchStageCount reports
+the collapsed parent plan size, including control work; it is not a Command
+count. EntryStage/ExitStage/Stages are not indices into that collapsed dispatch
+array. Template instances retain logical mode/hierarchy metadata and independent
+slots and plans. The real Command result is observed before publishing an export.
+A skipped export genuinely skips its dependent parent stages rather than supplying
+a default value. Cancellation stops pending inline work between callbacks but
+cannot forcibly interrupt a running synchronous delegate. Runtime CancelPending
+drains an already-started SingleCommand body unless user cancellation or a parent
+fault requests an inline checkpoint stop; no runtime shutdown token is invented.
+Existing root result
+observation, fault classification and borrowed input ownership remain in force.
+
+## Scope-local Environment and boundary hooks
+
+Every logical CpuNode receives a CpuExecutionEnvironment through Execute.
+The original logical CpuNode array and its operation objects are preserved.
+Normal environments dispatch through the existing CPU Command/Workflow endpoints;
+a derived command environment verifies its real WorkContext and invokes the same
+node inline. Environment selection never uses mutable global or thread-local
+routing policy. The internal Command-context marker is diagnostic only.
+
+The parent and private plans are `CompiledPipelinePlan<CpuExecutionEnvironment>`.
+The common typed plan snapshots boundary dispatch indices and calls the typed
+IPipelineEnvironmentExecutor.EnterBoundary rather than Start at those indices.
+The CPU executor only connects that hook to CpuBoundaryRunner; it no longer
+chooses ordinary versus boundary dispatch itself. The private plan receives the
+derived command environment as its ExecuteAsync argument, not an executor capture.
+The non-generic dependency engine remains shared and unchanged.
+
+There is no CpuSingleCommandNode and no substitute group node. CpuBoundaryRunner
+is a separate boundary/endpoint object: Begin captures the parent environment,
+starts one Command, derives command/scoped environments inside its handler, and
+End observes the real result source before notifying the parent. Nested scopes
+inherit the active command lease. A parent environment is never overwritten or
+restored as shared mutable state. Fresh template instances keep their own nodes,
+environments, boundary state and slots, while borrowing fixed registered endpoints.
+
+The physical dispatch metadata and index mapping still lower a maximal
+SingleCommand region into one dispatch unit. Its table points to a boundary hook,
+not a replacement CpuNode. Logical StageCount and group membership remain intact;
+DispatchStageCount still describes physical control-plan stages, not command count.
+The private closed plan references the original member node objects. Asynchronous
+siblings outside the region continue using their normal environment. Existing
+sync-only validation, outcome/skip/cancellation semantics and disposal rules remain.
+
+After CpuBoundaryRunner.End observes the actual Command result, its terminal
+notification passes through the common plan's ExitBoundary hook before releasing
+parent successors. Existing CPU executors use the default empty hook; custom
+common executors may override it. It is synchronous and retains no additional
+Command, scheduler or mutable shared Environment.
