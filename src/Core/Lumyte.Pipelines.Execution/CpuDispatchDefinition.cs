@@ -54,6 +54,8 @@ internal sealed class CpuDispatchDefinition
 
     internal PipelineTemplate Metadata { get; }
 
+    internal int[] BoundaryStages => Enumerable.Range(0, _logical.Length).Where(index => _collapsed.ContainsKey(_logical[index])).ToArray();
+
     internal bool IsQueuedLogical(int logical) => Array.BinarySearch(_logical, logical) >= 0 && !_collapsed.ContainsKey(logical);
 
     internal int? BoundaryParent(int physical) => _collapsed.TryGetValue(_logical[physical], out CpuSubPipelineInfo? group) ? group.ParentId : null;
@@ -77,7 +79,7 @@ internal sealed class CpuDispatchDefinition
 
                 PipelineDependency[] edges = _logicalMetadata.Dependencies.ToArray().Where(edge => map.ContainsKey(edge.Before) && map.ContainsKey(edge.After))
                     .Select(edge => new PipelineDependency(map[edge.Before], map[edge.After], edge.Condition)).ToArray();
-                var plan = new CompiledPipelinePlan(members.Select(member => _logicalMetadata.Stages[member]).ToArray(), edges, _budget);
+                var plan = new CompiledPipelinePlan<CpuExecutionEnvironment>(new PipelineTemplate(members.Select(member => _logicalMetadata.Stages[member]).ToArray(), edges, _budget), budget: _budget);
                 boundaries[i] = new CpuBoundaryRunner(plan, members.Select(member => logical[member]).ToArray(), members, slots.At(group.ExitStage), groups.Where(scope => group.Stages.Contains(scope.EntryStage)).ToArray());
             }
         }

@@ -389,6 +389,14 @@ a derived command environment verifies its real WorkContext and invokes the same
 node inline. Environment selection never uses mutable global or thread-local
 routing policy. The internal Command-context marker is diagnostic only.
 
+The parent and private plans are `CompiledPipelinePlan<CpuExecutionEnvironment>`.
+The common typed plan snapshots boundary dispatch indices and calls the typed
+IPipelineEnvironmentExecutor.EnterBoundary rather than Start at those indices.
+The CPU executor only connects that hook to CpuBoundaryRunner; it no longer
+chooses ordinary versus boundary dispatch itself. The private plan receives the
+derived command environment as its ExecuteAsync argument, not an executor capture.
+The non-generic dependency engine remains shared and unchanged.
+
 There is no CpuSingleCommandNode and no substitute group node. CpuBoundaryRunner
 is a separate boundary/endpoint object: Begin captures the parent environment,
 starts one Command, derives command/scoped environments inside its handler, and

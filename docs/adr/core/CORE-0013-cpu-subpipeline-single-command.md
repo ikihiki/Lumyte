@@ -12,7 +12,7 @@
 
 利用者は子のNode構造を残したまま、一つのCPU Command内で実行することを指定したい。基準ソースのCpuNode.QueueとCpuWorkNode.Startは各処理を既存Executionへ配送するため、同じruntimeや一workerという指定だけでは一つのCommandを表せない。
 
-この変更内の旧案は、子の処理Node自体を保持しつつ、親のdispatch Node配列へ専用CpuSingleCommandNodeを配置した。これは固定mainにあるAPIではない。採用案ではその専用Nodeを作らず、元のNode配列とscopeのEnvironment、Nodeではない境界フックへ責務を分離する。以下の内部コードは採用案の実装抜粋であり、一般利用者向けの新しいEnvironment拡張APIではない。
+この変更内の旧案は、子の処理Node自体を保持しつつ、親のdispatch Node配列へ専用CpuSingleCommandNodeを配置した。これは固定mainにあるAPIではない。採用案ではその専用Nodeを作らず、元のNode配列とscopeのEnvironment、Nodeではない境界フックへ責務を分離する。以下の内部コードは採用案の実装抜粋であり、CPU固有Environmentとrunnerは内部実装である。共通planのEnvironment型と境界呼出し契約は公開APIとする。
 
 ## 決定
 
@@ -232,7 +232,7 @@ internal CpuBoundaryRunner?[] CreateBoundaries(CpuNode[] logical, CpuInstanceMap
 
             PipelineDependency[] edges = _logicalMetadata.Dependencies.ToArray().Where(edge => map.ContainsKey(edge.Before) && map.ContainsKey(edge.After))
                 .Select(edge => new PipelineDependency(map[edge.Before], map[edge.After], edge.Condition)).ToArray();
-            var plan = new CompiledPipelinePlan(members.Select(member => _logicalMetadata.Stages[member]).ToArray(), edges, _budget);
+            var plan = new CompiledPipelinePlan<CpuExecutionEnvironment>(new PipelineTemplate(members.Select(member => _logicalMetadata.Stages[member]).ToArray(), edges, _budget), budget: _budget);
             boundaries[i] = new CpuBoundaryRunner(plan, members.Select(member => logical[member]).ToArray(), members, slots.At(group.ExitStage), groups.Where(scope => group.Stages.Contains(scope.EntryStage)).ToArray());
         }
     }
@@ -241,36 +241,80 @@ internal CpuBoundaryRunner?[] CreateBoundaries(CpuNode[] logical, CpuInstanceMap
 }
 ~~~
 
-親のexecutorはdispatch indexで境界フックを参照するか、元の論理Nodeを取り出す。境界がない通常処理もEnvironmentを経由する。StageCountとEntry/Exit/Stagesは論理index、DispatchStageCountは親実行planのstage数でありCommand投入数ではない。
+型付き共通planはコンパイル済み境界indexを保持し、境界ならEnterBoundary、それ以外ならStartを呼ぶ。CPU executorのStartが境界表を判定する方式にはしない。CPUのEnterBoundaryは具体的な開始フックへ接続し、Startは元の論理Nodeを取り出す。境界がない通常処理もEnvironmentを経由する。StageCountとEntry/Exit/Stagesは論理index、DispatchStageCountは親実行planのstage数でありCommand投入数ではない。
 
 ~~~csharp
-private sealed class StageExecutor(CpuNode[] nodes, CpuDispatchDefinition dispatch, CpuBoundaryRunner?[] boundaries, CpuExecutionEnvironment environment, CpuExecutionEnvironment[] scopes, IReadOnlyList<CpuSubPipelineInfo> groups) : IPipelineStageExecutor<CpuExecutionContext>
+private sealed class StageExecutor(CpuNode[] nodes, CpuDispatchDefinition dispatch, CpuBoundaryRunner?[] boundaries, CpuExecutionEnvironment[] scopes, IReadOnlyList<CpuSubPipelineInfo> groups) : IPipelineEnvironmentExecutor<CpuExecutionEnvironment>
 {
-    public void Start(LogicalStageKey key, int callSiteId, CpuExecutionContext context, PipelineStageCompletionToken completion)
+    public void EnterBoundary(LogicalStageKey key, int callSiteId, CpuExecutionEnvironment environment, PipelineStageCompletionToken completion)
     {
-        if (boundaries[callSiteId] is CpuBoundaryRunner boundary)
+        CpuBoundaryRunner boundary = boundaries[callSiteId] ?? throw new InvalidOperationException("Missing compiled CPU boundary.");
+        boundary.Begin(dispatch.BoundaryParent(callSiteId) is int parent ? scopes[parent] : environment, completion);
+    }
+
+    public void Start(LogicalStageKey key, int callSiteId, CpuExecutionEnvironment environment, PipelineStageCompletionToken completion)
+    {
+        int logical = dispatch.LogicalStage(callSiteId);
+        CpuExecutionEnvironment selected = environment;
+        foreach (CpuSubPipelineInfo group in groups)
         {
-            boundary.Begin(dispatch.BoundaryParent(callSiteId) is int parent ? scopes[parent] : environment, completion);
+            if (group.Stages.Contains(logical))
+            {
+                selected = scopes[group.Id];
+            }
+        }
+
+        nodes[logical].Execute(selected, completion);
+    }
+}
+~~~
+
+### 4.1 共通planがEnvironment型と境界を認識する
+
+`CompiledPipelinePlan<TEnvironment>`を追加する。Environment型はExecute時だけの任意context型ではなく、planの型引数で固定する。constructorに渡す`boundaryStages`はdispatch indexであり、範囲外・重複を拒否してsnapshotする。境界は普通のstage開始とは別の`IPipelineEnvironmentExecutor<TEnvironment>.EnterBoundary`へ配送する。旧非generic planは互換維持し、その依存engineを共有する。新しいschedulerやEnvironmentのobject castは作らない。
+
+~~~csharp
+// CPU program生成時。境界indexはコンパイル済みdispatch対応から求める。
+var plan = new CompiledPipelinePlan<CpuExecutionEnvironment>(
+    definition.DispatchMetadata,
+    definition.Dispatch.BoundaryStages,
+    definition.Budget);
+
+// 実行時。plan自身が受け取るEnvironmentの型も値も明示する。
+ValueTask work = plan.ExecuteAsync(executor, rootEnvironment, cancellationToken);
+~~~
+
+型付きplan内部の分岐は次の実コードになる。依存engineから届いたindexを共通側で判定し、境界入口にも同じ型のEnvironmentを渡す。
+
+~~~csharp
+private sealed class Executor(IPipelineEnvironmentExecutor<TEnvironment> target, bool[] boundaries) : IPipelineStageExecutor<TEnvironment>
+{
+    public void Start(LogicalStageKey key, int callSiteId, TEnvironment environment, PipelineStageCompletionToken completion)
+    {
+        if (boundaries[callSiteId])
+        {
+            target.EnterBoundary(key, callSiteId, environment, completion);
         }
         else
         {
-            int logical = dispatch.LogicalStage(callSiteId);
-            CpuExecutionEnvironment selected = environment;
-            foreach (CpuSubPipelineInfo group in groups)
-            {
-                if (group.Stages.Contains(logical))
-                {
-                    selected = scopes[group.Id];
-                }
-            }
-
-            nodes[logical].Execute(selected, completion);
+            target.Start(key, callSiteId, environment, completion);
         }
     }
 }
 ~~~
 
-### 4.1 Environment切替は命令ではなく、境界表と引数選択として残る
+`EnterBoundary`は受け取った親Environmentを使って開始フックへ接続する。CPUの実Command handlerに入った後、派生Environmentを子の型付きplanへ渡す。したがって子planも`CompiledPipelinePlan<CpuExecutionEnvironment>`であり、executorが外からEnvironmentをcaptureするだけの構造ではない。
+
+~~~csharp
+// CpuBoundaryRunner.Invoke内。子planの全StartはこのEnvironmentを受け取る。
+ValueTask work = plan.ExecuteAsync(
+    new InlineExecutor(members, logicalIds, groups, environments),
+    commandEnvironment);
+~~~
+
+Environmentは借用品で、planがDisposeする対象ではない。既に開始した境界はcompletionが通知されるまでactiveとして保持し、取消時もdrainする。CPU側のEndは従来どおり実Command sourceを観測してから通知する。子planへ入れ子のdispatch境界は再登録しない。同じCommand内のscope切替はEnvironment選択で行い、nested SingleCommandが別Commandを作らないようにする。
+
+### 4.2 Environment切替は命令ではなく、境界表と引数選択として残る
 
 コンパイル結果に`SetEnvironment`／`PushEnvironment`／`PopEnvironment`という命令や専用Nodeは追加しない。「上書き」は共有変数への代入ではなく、実行対象Nodeへ渡すEnvironment引数の選択である。Environment自体は実行instanceごとに作り、Command用Environmentは実際のhandlerへ入ってから作る。コンパイル時にWorkContextを保存して使い回すことはない。
 
@@ -288,7 +332,7 @@ private sealed class StageExecutor(CpuNode[] nodes, CpuDispatchDefinition dispat
 // 子の出力Success依存は、dispatch 1のAvailable=Trueに対応する。
 ~~~
 
-つまりdispatch 1は「Environmentを書き換える命令」ではない。`boundaries[1]`が存在するため、親executorはEntry Nodeを直接動かす代わりに`runner.Begin(parentEnvironment, completion)`を呼ぶ。実Commandのhandlerが始まると、下記の実装でcommand専用Environmentとscope別Environment表を作る。
+つまりdispatch 1は「Environmentを書き換える命令」ではない。`boundaries[1]`が存在するため、型付きplanはEnterBoundaryを呼び、CPU executorはEntry Nodeを直接動かす代わりに`runner.Begin(parentEnvironment, completion)`を呼ぶ。実Commandのhandlerが始まると、下記の実装でcommand専用Environmentとscope別Environment表を作る。
 
 ~~~csharp
 var commandEnvironment = new CpuExecutionEnvironment(Context, _environment, workContext);
@@ -429,7 +473,7 @@ private sealed class Handler(Endpoint owner) : ICommandHandler<Command, CpuInlin
 
 Invokeは親Environmentを書き換えず、command Environmentと入れ子のscope Environmentを新しく作る。内側の宣言modeがPerStageでも、SingleCommand祖先の実Command leaseを引き継いでinline実行する。各instanceがそれぞれの環境と状態を持つ。
 
-既存CompiledPipelinePlanが依存の準備と全終端を判定する。private planへ外部tokenの取消callbackを登録しないため、取消通知スレッドがdrainを奪ってCommand外でNodeを実行することはない。返ったValueTaskが未完了なら不変条件違反で、pendingな仕事を待つブロック処理は入れない。
+共通の`CompiledPipelinePlan<CpuExecutionEnvironment>`が型付きEnvironmentを受け取り、既存の非generic依存engineへ依存の準備と全終端の判定を委譲する。private planへ外部tokenの取消callbackを登録しないため、取消通知スレッドがdrainを奪ってCommand外でNodeを実行することはない。返ったValueTaskが未完了なら不変条件違反で、pendingな仕事を待つブロック処理は入れない。
 
 ~~~csharp
 private CpuInlineOutcome Invoke(in WorkContext workContext)
@@ -446,7 +490,7 @@ private CpuInlineOutcome Invoke(in WorkContext workContext)
     }
 
     // No external cancellation callback: only this real handler may drain the body.
-    ValueTask work = plan.ExecuteAsync(new InlineExecutor(members, logicalIds, groups, environments, commandEnvironment), Context);
+    ValueTask work = plan.ExecuteAsync(new InlineExecutor(members, logicalIds, groups, environments), commandEnvironment);
     if (!work.IsCompleted)
     {
         throw new InvalidOperationException("A synchronous child plan did not finish inline.");
@@ -472,11 +516,13 @@ private CpuInlineOutcome Invoke(in WorkContext workContext)
 private planのexecutorは、その論理memberのscope Environmentを選び、同じNode.Executeを呼ぶ。親障害や利用者token取消のcheckpointは同期callbackの間に置く。
 
 ~~~csharp
-private sealed class InlineExecutor(CpuNode[] nodes, int[] ids, IReadOnlyList<CpuSubPipelineInfo> scopes, Dictionary<int, CpuExecutionEnvironment> environments, CpuExecutionEnvironment commandEnvironment) : IPipelineStageExecutor<CpuExecutionContext>
+private sealed class InlineExecutor(CpuNode[] nodes, int[] ids, IReadOnlyList<CpuSubPipelineInfo> scopes, Dictionary<int, CpuExecutionEnvironment> environments) : IPipelineEnvironmentExecutor<CpuExecutionEnvironment>
 {
-    public void Start(LogicalStageKey key, int callSiteId, CpuExecutionContext context, PipelineStageCompletionToken completion)
+    public void EnterBoundary(LogicalStageKey key, int callSiteId, CpuExecutionEnvironment environment, PipelineStageCompletionToken completion) => throw new InvalidOperationException("Nested scopes inherit the active command; no additional dispatch boundary is allowed.");
+
+    public void Start(LogicalStageKey key, int callSiteId, CpuExecutionEnvironment commandEnvironment, PipelineStageCompletionToken completion)
     {
-        if (context.IsStopping)
+        if (commandEnvironment.Context.IsStopping)
         {
             completion.TryCancel();
             return;
@@ -574,6 +620,27 @@ Available/Unavailable/Canceledは処理結果の内部区分であり、userの�
 - **スレッドと入力**: SingleCommand bodyはそのhandlerと同じ物理スレッドで動くが、任意ホストへの配置指定ではない。program/template/subpipelineの入口は一つの型付きaggregateのままで、Stageの直接入力数1〜10と混同しない。新runtime/scheduler/workerや再帰的な子root ExecuteAsyncを作らない。
 
 ### 公開API差分
+
+共通Pipelinesに次を追加する。既存の非generic `CompiledPipelinePlan`と`IPipelineStageExecutor<TContext>`は維持する。
+
+~~~csharp
+public sealed class CompiledPipelinePlan<TEnvironment> : IDisposable
+{
+    public CompiledPipelinePlan(PipelineTemplate template,
+        ReadOnlySpan<int> boundaryStages = default, PipelineBudget? budget = null);
+    public int StageCount { get; }
+    public ValueTask ExecuteAsync(IPipelineEnvironmentExecutor<TEnvironment> executor,
+        TEnvironment environment, CancellationToken cancellationToken = default);
+    public void Dispose();
+}
+
+public interface IPipelineEnvironmentExecutor<TEnvironment>
+    : IPipelineStageExecutor<TEnvironment>
+{
+    void EnterBoundary(LogicalStageKey key, int callSiteId,
+        TEnvironment environment, PipelineStageCompletionToken completion);
+}
+~~~
 
 固定mainに対して追加するmodeと観測は次の形とする。Environment、元Node配列、境界runnerはCPU統合assembly内の実装であり、利用者に任意のscheduler/port/ownerを渡す公開APIは増やさない。既存のconditionを第四引数とする呼び出しを残し、三builderで同じmode overloadを提供する。
 

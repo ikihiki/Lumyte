@@ -9,7 +9,7 @@ namespace Lumyte.Pipelines.Execution;
 public sealed class CompiledCpuPipeline<TInput, TOutput> : IDisposable, IValueTaskSource<TOutput>
 {
     private readonly object _gate = new();
-    private readonly CompiledPipelinePlan _plan;
+    private readonly CompiledPipelinePlan<CpuExecutionEnvironment> _plan;
     private readonly CpuSlot<TInput> _input;
     private readonly CpuSlot<TOutput> _output;
     private readonly CpuNode[] _nodes;
@@ -22,7 +22,7 @@ public sealed class CompiledCpuPipeline<TInput, TOutput> : IDisposable, IValueTa
     private CpuOutcome<TOutput> _outcome;
     private int _state;
 
-    internal CompiledCpuPipeline(string name, CompiledPipelinePlan plan, CpuSlot<TInput> input, CpuSlot<TOutput> output, CpuNode[] nodes, ICpuSlot[] slots, CpuProgramRegistration<TInput, TOutput> root, Action? release, IReadOnlyList<CpuSubPipelineInfo> groups, int logicalStageCount, CpuDispatchDefinition dispatch, CpuBoundaryRunner?[] boundaries)
+    internal CompiledCpuPipeline(string name, CompiledPipelinePlan<CpuExecutionEnvironment> plan, CpuSlot<TInput> input, CpuSlot<TOutput> output, CpuNode[] nodes, ICpuSlot[] slots, CpuProgramRegistration<TInput, TOutput> root, Action? release, IReadOnlyList<CpuSubPipelineInfo> groups, int logicalStageCount, CpuDispatchDefinition dispatch, CpuBoundaryRunner?[] boundaries)
     {
         StageCount = logicalStageCount;
         Name = name;
@@ -184,7 +184,7 @@ public sealed class CompiledCpuPipeline<TInput, TOutput> : IDisposable, IValueTa
             scopes[group.Id] = new CpuExecutionEnvironment(context, group.ParentId is int parent ? scopes[parent] : environment, scopeId: group.Id);
         }
 
-        ValueTask work = _plan.ExecuteAsync(new StageExecutor(_nodes, _dispatch, _boundaries, environment, scopes, SubPipelines), context, cancellationToken);
+        ValueTask work = _plan.ExecuteAsync(new StageExecutor(_nodes, _dispatch, _boundaries, scopes, SubPipelines), environment, cancellationToken);
         try
         {
             await work;
@@ -235,28 +235,27 @@ public sealed class CompiledCpuPipeline<TInput, TOutput> : IDisposable, IValueTa
         }
     }
 
-    private sealed class StageExecutor(CpuNode[] nodes, CpuDispatchDefinition dispatch, CpuBoundaryRunner?[] boundaries, CpuExecutionEnvironment environment, CpuExecutionEnvironment[] scopes, IReadOnlyList<CpuSubPipelineInfo> groups) : IPipelineStageExecutor<CpuExecutionContext>
+    private sealed class StageExecutor(CpuNode[] nodes, CpuDispatchDefinition dispatch, CpuBoundaryRunner?[] boundaries, CpuExecutionEnvironment[] scopes, IReadOnlyList<CpuSubPipelineInfo> groups) : IPipelineEnvironmentExecutor<CpuExecutionEnvironment>
     {
-        public void Start(LogicalStageKey key, int callSiteId, CpuExecutionContext context, PipelineStageCompletionToken completion)
+        public void EnterBoundary(LogicalStageKey key, int callSiteId, CpuExecutionEnvironment environment, PipelineStageCompletionToken completion)
         {
-            if (boundaries[callSiteId] is CpuBoundaryRunner boundary)
-            {
-                boundary.Begin(dispatch.BoundaryParent(callSiteId) is int parent ? scopes[parent] : environment, completion);
-            }
-            else
-            {
-                int logical = dispatch.LogicalStage(callSiteId);
-                CpuExecutionEnvironment selected = environment;
-                foreach (CpuSubPipelineInfo group in groups)
-                {
-                    if (group.Stages.Contains(logical))
-                    {
-                        selected = scopes[group.Id];
-                    }
-                }
+            CpuBoundaryRunner boundary = boundaries[callSiteId] ?? throw new InvalidOperationException("Missing compiled CPU boundary.");
+            boundary.Begin(dispatch.BoundaryParent(callSiteId) is int parent ? scopes[parent] : environment, completion);
+        }
 
-                nodes[logical].Execute(selected, completion);
+        public void Start(LogicalStageKey key, int callSiteId, CpuExecutionEnvironment environment, PipelineStageCompletionToken completion)
+        {
+            int logical = dispatch.LogicalStage(callSiteId);
+            CpuExecutionEnvironment selected = environment;
+            foreach (CpuSubPipelineInfo group in groups)
+            {
+                if (group.Stages.Contains(logical))
+                {
+                    selected = scopes[group.Id];
+                }
             }
+
+            nodes[logical].Execute(selected, completion);
         }
     }
 }

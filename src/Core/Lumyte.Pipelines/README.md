@@ -230,3 +230,24 @@ The net10.0 strict xUnit project tests/Core/Lumyte.Pipelines.Tests checks:
 - First-fault identity, throw before/after end, cancellation/draining, duplicate
   and late completion, empty one-shot execution and concurrent claim races.
 - Descriptor validation, budgets, cycles, endpoint direction and 8-byte records.
+
+## Typed environments and compiled boundaries
+
+`CompiledPipelinePlan<TEnvironment>` fixes the environment type on the plan itself.
+Its constructor accepts a PipelineTemplate and unique boundary dispatch indices.
+Indices are validated and copied; caller mutations cannot alter routing.
+
+~~~csharp
+using var plan = new CompiledPipelinePlan<MyEnvironment>(template, [1]);
+await plan.ExecuteAsync(executor, rootEnvironment, cancellationToken);
+~~~
+
+The executor implements `IPipelineEnvironmentExecutor<MyEnvironment>`. At index 1,
+the common plan calls EnterBoundary(key, index, environment, completion); elsewhere
+it calls Start with the same typed environment. The boundary hook may create a
+child environment and execute a separate typed child plan with it. It must notify
+the outer token only after the actual child work drains. No shared environment
+mutation, automatic thread change, command submission or implicit disposal occurs
+inside the common plan. Environments and executors are borrowed until drain.
+Cancellation suppresses unstarted work but does not abandon admitted boundaries.
+The original non-generic API and dependency engine remain available unchanged.

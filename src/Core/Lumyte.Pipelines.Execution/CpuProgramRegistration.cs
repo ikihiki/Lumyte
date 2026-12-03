@@ -58,7 +58,7 @@ internal sealed class CpuProgramRegistration<TInput, TOutput> : ICpuProgram
             }
         }
 
-        return new CompiledCpuPipeline<TInput, TOutput>(Name, new CompiledPipelinePlan(_definition.DispatchMetadata, _definition.Budget), slots.Get<TInput>(0), slots.Get<TOutput>(_output), nodes, slots.Slots, this, release, _definition.Groups, _definition.Factories.Length, _definition.Dispatch, boundaries);
+        return new CompiledCpuPipeline<TInput, TOutput>(Name, new CompiledPipelinePlan<CpuExecutionEnvironment>(_definition.DispatchMetadata, _definition.Dispatch.BoundaryStages, _definition.Budget), slots.Get<TInput>(0), slots.Get<TOutput>(_output), nodes, slots.Slots, this, release, _definition.Groups, _definition.Factories.Length, _definition.Dispatch, boundaries);
     }
 
     internal CommandEnqueueStatus Enqueue(CompiledCpuPipeline<TInput, TOutput> program, TInput input, out IValueTaskSource<CpuOutcome<TOutput>>? source, CancellationToken token)

@@ -4,7 +4,7 @@ using Lumyte.Execution;
 namespace Lumyte.Pipelines.Execution;
 
 // Owns a command lease and closed-region hooks, never a logical operation or slot.
-internal sealed class CpuBoundaryRunner(CompiledPipelinePlan plan, CpuNode[] members, int[] logicalIds, ICpuSlot export, IReadOnlyList<CpuSubPipelineInfo> groups)
+internal sealed class CpuBoundaryRunner(CompiledPipelinePlan<CpuExecutionEnvironment> plan, CpuNode[] members, int[] logicalIds, ICpuSlot export, IReadOnlyList<CpuSubPipelineInfo> groups)
 {
     private Endpoint _endpoint = new();
     private IValueTaskSource<CpuInlineOutcome>? _source;
@@ -65,7 +65,7 @@ internal sealed class CpuBoundaryRunner(CompiledPipelinePlan plan, CpuNode[] mem
         }
 
         // No external cancellation callback: only this real handler may drain the body.
-        ValueTask work = plan.ExecuteAsync(new InlineExecutor(members, logicalIds, groups, environments, commandEnvironment), Context);
+        ValueTask work = plan.ExecuteAsync(new InlineExecutor(members, logicalIds, groups, environments), commandEnvironment);
         if (!work.IsCompleted)
         {
             throw new InvalidOperationException("A synchronous child plan did not finish inline.");
@@ -230,11 +230,13 @@ internal sealed class CpuBoundaryRunner(CompiledPipelinePlan plan, CpuNode[] mem
         }
     }
 
-    private sealed class InlineExecutor(CpuNode[] nodes, int[] ids, IReadOnlyList<CpuSubPipelineInfo> scopes, Dictionary<int, CpuExecutionEnvironment> environments, CpuExecutionEnvironment commandEnvironment) : IPipelineStageExecutor<CpuExecutionContext>
+    private sealed class InlineExecutor(CpuNode[] nodes, int[] ids, IReadOnlyList<CpuSubPipelineInfo> scopes, Dictionary<int, CpuExecutionEnvironment> environments) : IPipelineEnvironmentExecutor<CpuExecutionEnvironment>
     {
-        public void Start(LogicalStageKey key, int callSiteId, CpuExecutionContext context, PipelineStageCompletionToken completion)
+        public void EnterBoundary(LogicalStageKey key, int callSiteId, CpuExecutionEnvironment environment, PipelineStageCompletionToken completion) => throw new InvalidOperationException("Nested scopes inherit the active command; no additional dispatch boundary is allowed.");
+
+        public void Start(LogicalStageKey key, int callSiteId, CpuExecutionEnvironment commandEnvironment, PipelineStageCompletionToken completion)
         {
-            if (context.IsStopping)
+            if (commandEnvironment.Context.IsStopping)
             {
                 completion.TryCancel();
                 return;
