@@ -80,6 +80,25 @@ SubPipelineは親の入力を子のInputへ接続し、子が返した一つの�
 - **障害と取消**: 出口は通常stageであり、cleanup扱いで失敗後に値を公開しない。親の取消・最初の失敗は未開始の通常仕事を抑止し、開始済みasyncは実際の終端までdrainする。子だけが別の取消sourceで親の結果を先に完了させない。
 - **配送と寿命**: 内部stageは既存ExecutionのCPU command/workflowを使う。子を一つの同期waitや直列awaitの独自workflowへ詰めず、独立した内部branchの並行開始を保つ。最終結果の観測・program Dispose・template binding容量の返却は既存ルート所有者の契約を継続する。
 
+### コンパイル後の境界表現
+
+通常のCPU builderのBuildが返す実行物は親の`CompiledCpuPipeline<TInput,TOutput>`一つであり、子ごとの独立したコンパイル済み実行物は作らない。子のnodeと依存edgeを親の一つの`CompiledPipelinePlan`へ展開し、入口・出口とgroup metadataで境界を残す。平坦化は実行用call siteの配置であって、子の構造や終端条件を消す最適化ではない。template builderのBuild結果にも同じ境界metadataを保存し、Invoke時に親のcall siteへ対応付けるが、template自体を子の実行状態にはしない。
+
+~~~text
+親のCompiledCpuPipeline
+ ├ 子のEntryStage：親入力の受け取り・実行許可
+ ├ 子の内部stage：A、B、非同期C、入れ子の子など
+ ├ 子のExitStage：選択出力と全内部終端を待つ出力relay
+ └ 親の後続stage：ExitStageの出力に依存
+
+親.SubPipelines
+ └ CpuSubPipelineInfo：Id / ParentId / EntryStage / ExitStage / Stages
+~~~
+
+- **実行上の境界**: SubPipelineの返り値は、選択した内部producerそのものではなく、出口relayに対応する親の`CpuValue<T>`である。入口と出口は通常の依存グラフ内のnodeであり、出口の成功条件は前節の全内部終端の契約に従う。
+- **構造の表現**: `SubPipelines`の各項目は別の実行graphではなく、親へ展開されたstage indexとgroupの親子関係を記述する。入れ子の親groupのStagesは内側のstageも含むため、互いに排他的な区間一覧ではない。metadataだけを取り出して実行を開始・完了させる操作は持たない。
+- **所有の表現**: 子単体のExecuteAsync・Disposeや独立した完了sourceは公開しない。実行node、slot、取消と終端状態は親の一回実行状態に属し、子の完了後も親の既存の結果観測・Dispose契約に従う。
+
 ### 構造metadataと有限容量
 
 コンパイル結果とtemplateは、名前だけでなく、子の識別・親子関係・入口・出口・構成stageを不変metadataとして公開する。
