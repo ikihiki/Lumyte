@@ -20,7 +20,7 @@ public sealed class SingleCommandArityTests
             CpuValue<int> v1 = child.Input;
             return child.Stage("join", v1, static (a1) =>
             {
-                Assert.NotNull(CpuCommandContext.Node);
+                Assert.IsType<CpuBoundaryRunner>(CpuCommandContext.Identity);
                 return a1 + 1;
             });
         };
@@ -47,7 +47,7 @@ public sealed class SingleCommandArityTests
             CpuValue<string> v2 = child.Stage("p2", child.Input, static value => "two");
             return child.Stage("join", v1, v2, static (a1, a2) =>
             {
-                Assert.NotNull(CpuCommandContext.Node);
+                Assert.IsType<CpuBoundaryRunner>(CpuCommandContext.Identity);
                 Assert.Equal("two", a2);
                 return a1 + 2;
             });
@@ -76,7 +76,7 @@ public sealed class SingleCommandArityTests
             CpuValue<long> v3 = child.Stage("p3", child.Input, static value => 3L);
             return child.Stage("join", v1, v2, v3, static (a1, a2, a3) =>
             {
-                Assert.NotNull(CpuCommandContext.Node);
+                Assert.IsType<CpuBoundaryRunner>(CpuCommandContext.Identity);
                 Assert.Equal("two", a2);
                 Assert.Equal(3L, a3);
                 return a1 + 3;
@@ -107,7 +107,7 @@ public sealed class SingleCommandArityTests
             CpuValue<decimal> v4 = child.Stage("p4", child.Input, static value => 4m);
             return child.Stage("join", v1, v2, v3, v4, static (a1, a2, a3, a4) =>
             {
-                Assert.NotNull(CpuCommandContext.Node);
+                Assert.IsType<CpuBoundaryRunner>(CpuCommandContext.Identity);
                 Assert.Equal("two", a2);
                 Assert.Equal(3L, a3);
                 Assert.Equal(4m, a4);
@@ -140,7 +140,7 @@ public sealed class SingleCommandArityTests
             CpuValue<double> v5 = child.Stage("p5", child.Input, static value => 5.0);
             return child.Stage("join", v1, v2, v3, v4, v5, static (a1, a2, a3, a4, a5) =>
             {
-                Assert.NotNull(CpuCommandContext.Node);
+                Assert.IsType<CpuBoundaryRunner>(CpuCommandContext.Identity);
                 Assert.Equal("two", a2);
                 Assert.Equal(3L, a3);
                 Assert.Equal(4m, a4);
@@ -175,7 +175,7 @@ public sealed class SingleCommandArityTests
             CpuValue<bool> v6 = child.Stage("p6", child.Input, static value => true);
             return child.Stage("join", v1, v2, v3, v4, v5, v6, static (a1, a2, a3, a4, a5, a6) =>
             {
-                Assert.NotNull(CpuCommandContext.Node);
+                Assert.IsType<CpuBoundaryRunner>(CpuCommandContext.Identity);
                 Assert.Equal("two", a2);
                 Assert.Equal(3L, a3);
                 Assert.Equal(4m, a4);
@@ -212,7 +212,7 @@ public sealed class SingleCommandArityTests
             CpuValue<char> v7 = child.Stage("p7", child.Input, static value => 'g');
             return child.Stage("join", v1, v2, v3, v4, v5, v6, v7, static (a1, a2, a3, a4, a5, a6, a7) =>
             {
-                Assert.NotNull(CpuCommandContext.Node);
+                Assert.IsType<CpuBoundaryRunner>(CpuCommandContext.Identity);
                 Assert.Equal("two", a2);
                 Assert.Equal(3L, a3);
                 Assert.Equal(4m, a4);
@@ -251,7 +251,7 @@ public sealed class SingleCommandArityTests
             CpuValue<Guid> v8 = child.Stage("p8", child.Input, static value => Guid.Empty);
             return child.Stage("join", v1, v2, v3, v4, v5, v6, v7, v8, static (a1, a2, a3, a4, a5, a6, a7, a8) =>
             {
-                Assert.NotNull(CpuCommandContext.Node);
+                Assert.IsType<CpuBoundaryRunner>(CpuCommandContext.Identity);
                 Assert.Equal("two", a2);
                 Assert.Equal(3L, a3);
                 Assert.Equal(4m, a4);
@@ -292,7 +292,7 @@ public sealed class SingleCommandArityTests
             CpuValue<DateTime> v9 = child.Stage("p9", child.Input, static value => DateTime.UnixEpoch);
             return child.Stage("join", v1, v2, v3, v4, v5, v6, v7, v8, v9, static (a1, a2, a3, a4, a5, a6, a7, a8, a9) =>
             {
-                Assert.NotNull(CpuCommandContext.Node);
+                Assert.IsType<CpuBoundaryRunner>(CpuCommandContext.Identity);
                 Assert.Equal("two", a2);
                 Assert.Equal(3L, a3);
                 Assert.Equal(4m, a4);
@@ -336,7 +336,7 @@ public sealed class SingleCommandArityTests
             CpuValue<object> v10 = child.Stage("p10", child.Input, value => marker);
             return child.Stage("join", v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, (a1, a2, a3, a4, a5, a6, a7, a8, a9, a10) =>
             {
-                Assert.NotNull(CpuCommandContext.Node);
+                Assert.IsType<CpuBoundaryRunner>(CpuCommandContext.Identity);
                 Assert.Equal("two", a2);
                 Assert.Equal(3L, a3);
                 Assert.Equal(4m, a4);

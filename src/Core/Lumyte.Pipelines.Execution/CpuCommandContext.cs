@@ -5,18 +5,18 @@ namespace Lumyte.Pipelines.Execution;
 internal static class CpuCommandContext
 {
     [ThreadStatic]
-    private static CpuNode? _node;
+    private static object? _identity;
 
     [ThreadStatic]
     private static WorkContext? _workContext;
 
-    internal static CpuNode? Node => _node;
+    internal static object? Identity => _identity;
 
     internal static WorkContext? WorkContext => _workContext;
 
-    internal static void Set(CpuNode? node, WorkContext? context)
+    internal static void Set(object? identity, WorkContext? context)
     {
-        _node = node;
+        _identity = identity;
         _workContext = context;
     }
 }

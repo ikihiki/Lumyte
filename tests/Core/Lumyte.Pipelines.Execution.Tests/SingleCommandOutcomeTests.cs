@@ -149,13 +149,13 @@ public sealed class SingleCommandOutcomeTests
         using var entered = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
         var original = new InvalidOperationException("sibling");
-        CpuNode? command = null;
+        CpuBoundaryRunner? command = null;
         int later = 0;
         Func<CpuSubPipelineBuilder<int>, CpuValue<int>> configure = child =>
         {
             CpuValue<int> first = child.Stage("wait", child.Input, value =>
             {
-                Volatile.Write(ref command, CpuCommandContext.Node);
+                Volatile.Write(ref command, Assert.IsType<CpuBoundaryRunner>(CpuCommandContext.Identity));
                 entered.Set();
                 if (!release.Wait(TimeSpan.FromSeconds(5)))
                 {

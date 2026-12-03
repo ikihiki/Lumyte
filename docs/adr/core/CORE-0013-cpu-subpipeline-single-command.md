@@ -1,99 +1,534 @@
-# ADR-CORE-0013: 同期サブパイプラインを一つのCPU Command内で実行する
+# ADR-CORE-0013: Environmentと境界フックで同期子を一つのCommand内に実行する
 
 - 状態: 採用
 - 日付: 2026-12-03
 - 基準コミット: `630ef5157a353644574d5199d295f2a275d18b23`
 - 変更関係: 独立した追加
 - 変更元: [CORE-0010](CORE-0010-cpu-pipeline-execution-builder.md)のExecutionへのstage配送とCPU処理の契約
-- 変更対象: サブパイプラインの配送モード、同期の一括実行、論理境界とdispatchの対応
-- 継続する判断: 親runtimeの所有、型付き配線、一回実行、有限容量、実完了の観測と開始済み仕事のdrain
+- 変更対象: 子の配送モード、Nodeを保持するEnvironment、開始・終了フック
+- 継続する判断: 型付き配線、一回実行、親の所有、有限容量、実Command完了と開始済み仕事のdrain
 
 ## 背景
 
-同期CPU処理を一つのまとまりとして実行する利用者は、各stageを別のCommandへ配送せず、一度のCommand handler呼び出しの中で子の処理を完結させたい。同じExecution runtimeを共有すること、ThreadPoolの並列数を一にすること、一つのWorkflowを使うことだけでは、この実行単位を表せない。
+利用者は子のNode構造を残したまま、一つのCPU Command内で実行することを指定したい。基準ソースのCpuNode.QueueとCpuWorkNode.Startは各処理を既存Executionへ配送するため、同じruntimeや一workerという指定だけでは一つのCommandを表せない。
 
-基準のsrc/Core/Lumyte.Pipelines.Execution/CpuNode.csのQueueはrootのcontextへ配送し、CpuWorkNode.csのStartは個々のCPU CommandまたはWorkflowへ投入する。src/Core/Lumyte.Execution/WorkContext.csはVerifyAccessだけを公開し、Commandの識別子や取消tokenを取得するAPIではない。
+この変更内の旧案は、子の処理Node自体を保持しつつ、親のdispatch Node配列へ専用CpuSingleCommandNodeを配置した。これは固定mainにあるAPIではない。採用案ではその専用Nodeを作らず、元のNode配列とscopeのEnvironment、Nodeではない境界フックへ責務を分離する。以下の内部コードは採用案の実装抜粋であり、一般利用者向けの新しいEnvironment拡張APIではない。
 
 ## 決定
 
-サブパイプラインへPerStageとSingleCommandの配送モードを設け、既定は従来のPerStageとする。SingleCommandでは閉じた同期子graphを既存Executionの一つのCPU Command handler内で実行し、各内部stageのCommand投入を行わない。StageAsyncを含む子は、実行されないbranchや完了済みValueTaskを返す場合も含めて構築時に拒否する。
+Nodeには何を実行するかを残し、Environmentがどこで・どの経路で実行するかを選ぶ。子の開始フックが一つのCommandを投入し、そのhandler内で子専用Environmentを派生させる。終了フックは実Commandの結果を観測してから親へ出口を通知する。共有Environmentを入口で書き換えて出口で戻す方式にはしない。
 
 ### 利用者の変更前・変更後
 
-基準APIだけで同じ処理を一つのCommandにするには、一つのStageのdelegateへまとめて書く。以下のmoduleはCpuPipelineModule、usingはSystemとLumyte.Pipelines.Executionとし、ここでは構築部分だけを示す。runtimeの準備・pump・結果観測・停止とprogram Disposeは既存契約を継続する。
+基準mainで一つのCommandに同期処理をまとめる場合は、次のように一つのStageのdelegateへ記述する。usingはLumyte.Pipelines.Executionとし、ここでは構築部分を示す。
 
 ~~~csharp
+var module = new CpuPipelineModule("before");
 using CpuPipelineBuilder<int> builder = module.CreateBuilder<int>("before");
-CpuValue<int> output = builder.Stage("combined", builder.Input, static value =>
+CpuValue<int> output = builder.Stage("combined", builder.Input, static x =>
 {
-    int prepared = value + 1;
-    return prepared * 2;
+    int a = x + 1;
+    return a * 2;
 });
 using CompiledCpuPipeline<int, int> program = builder.Build(output);
 ~~~
 
-変更後は子のstageと依存・構造を残したまま、一つのCommandで実行することを指定できる。新しいmode引数を持たない呼び出しはPerStageのままで、既存の動作を変えない。
+変更後は子のNode構造を残してSingleCommandを指定できる。同変更内の旧専用Node方式からEnvironment方式への整理では、利用者のmode指定をさらに変更する必要はない。公開APIは既定PerStageと明示SingleCommandを維持する。次はnet10.0・ImplicitUsings有効のconsoleの完結した例で、Lumyte.Pipelines.Executionと下位assemblyを参照する。Cooperativeの同じホストスレッドで準備・pumpを行い、root結果を観測してから停止・Disposeする。上限と取消、所有の契約は後節に示す。
 
 ~~~csharp
-using CpuPipelineBuilder<int> builder = module.CreateBuilder<int>("after");
-CpuValue<int> output = builder.SubPipeline("combined", builder.Input, child =>
+using System.Diagnostics;
+using Lumyte.Execution;
+using Lumyte.Pipelines.Execution;
+
+var module = new CpuPipelineModule("example");
+using CpuPipelineBuilder<int> builder = module.CreateBuilder<int>("parent");
+CpuValue<int> output = builder.SubPipeline(
+    "batch",
+    builder.Input,
+    child =>
+    {
+        CpuValue<int> a = child.Stage("A", child.Input, static x => x + 1);
+        return child.Stage("B", a, static x => x * 2);
+    },
+    executionMode: CpuSubPipelineExecutionMode.SingleCommand);
+CpuValue<int> after = builder.Stage("after", output, static x => x + 100);
+using CompiledCpuPipeline<int, int> program = builder.Build(after);
+CpuSubPipelineInfo boundary = program.SubPipelines[0];
+Console.WriteLine($"Logical={program.StageCount}, Dispatch={program.DispatchStageCount}");
+Console.WriteLine($"Entry={boundary.EntryStage}, Exit={boundary.ExitStage}, Members={string.Join(",", boundary.Stages)}");
+if (program.StageCount != 6 || program.DispatchStageCount != 3
+    || boundary.EntryStage != 1 || boundary.ExitStage != 4
+    || !boundary.Stages.SequenceEqual(new[] { 1, 2, 3, 4 }))
 {
-    CpuValue<int> prepared = child.Stage("prepare", child.Input, static value => value + 1);
-    return child.Stage("finish", prepared, static value => value * 2);
-}, executionMode: CpuSubPipelineExecutionMode.SingleCommand);
-using CompiledCpuPipeline<int, int> program = builder.Build(output);
+    throw new InvalidOperationException("Unexpected compiled structure.");
+}
+
+var runtime = new ExecutionRuntime([module]);
+runtime.PrepareOnCurrentHost(OwnerPlacement.Host, CpuExecutionMode.Cooperative, 1, new ExecutionOptions());
+try
+{
+    ValueTask start = runtime.StartAsync();
+    PumpUntil(() => start.IsCompleted);
+    await start;
+    ValueTask<int> result = program.ExecuteAsync(3);
+    PumpUntil(() => result.IsCompleted);
+    int value = await result;
+    if (value != 108)
+    {
+        throw new InvalidOperationException("Unexpected execution result.");
+    }
+
+    Console.WriteLine($"Result={value}");
+}
+finally
+{
+    ValueTask stop = runtime.StopAsync();
+    PumpUntil(() => stop.IsCompleted);
+    await stop;
+}
+
+void PumpUntil(Func<bool> complete)
+{
+    var watch = Stopwatch.StartNew();
+    while (!complete())
+    {
+        runtime.PumpJobs(64, TimeSpan.FromMilliseconds(2));
+        if (watch.Elapsed > TimeSpan.FromSeconds(10))
+        {
+            throw new TimeoutException("Execution did not reach its terminal state.");
+        }
+    }
+}
 ~~~
 
-### 実行単位・同期性・配置
+この例はLogical=6、Dispatch=3、Entry=1、Exit=4、Members=1,2,3,4、Result=108となる。入力3にAの+1、Bの*2、親afterの+100を適用する。整数indexはこの具体例の結果であり、一般の固定indexを約束するものではない。
 
-SingleCommandは子全体に対する一つの実Command投入であり、同じruntimeを使うという指定の別名ではない。
+### 2. Nodeの形を保つ
 
-~~~text
-ExecuteAsync → 親root Workflow
- → 子の外部入力・実行条件が揃う
- → 一つのExecution CPU Commandを投入
- → handler内で子の同期nodeを依存順にinline実行
- → Commandの実結果sourceを観測
- → 子の出口条件を親へ通知 → 親の後続
+同期の一入力処理は次の型付きNodeのまま保持する。delegateをGet/Setの別プログラムへ書き換えたり、複数のdelegateを合成した機械語を生成したりする判断ではない。
+
+~~~csharp
+namespace Lumyte.Pipelines.Execution;
+
+internal sealed class CpuUnaryNode<T, TResult>(CpuSlot<T> source, CpuSlot<TResult> output, Func<T, TResult> operation) : CpuWorkNode<TResult>(output, false)
+{
+    private protected override TResult Invoke() => operation(source.Get());
+}
 ~~~
 
-- **同期限定**: すべての同期Stage入力数とBranch/Merge、値relay、同期template呼び出しを扱う。StageAsyncは未選択branch、Invoke元、入れ子を含む宣言全体で拒否する。ValueTaskの現在の完了状態を見て許可する方式にせず、.Result/Waitや未完了awaitのブロック変換もしない。
-- **依存と完了**: 閉じた子graphの判定には既存CompiledPipelinePlanを使い、内部nodeを同期executorで実行する。返った実行がすでに完了していることを確認し、未完了なら不変条件違反として扱う。選択出力だけでなく、未使用の同期副作用やidentity出力、入れ子を含む子全体の終端を待つ。選択出力がskipされた場合は親の依存先もskipとし、default成功や余分なglobal障害へ変換しない。
-- **入れ子**: SingleCommandの祖先がある子は、その祖先のCommand内で実行する。内側の宣言がPerStageでも個別Commandを追加せず、最も外側のSingleCommandを一つのdispatch単位とする。PerStageの親に含まれるSingleCommandはその子だけを一括化する。
-- **スレッド**: 同期handlerの実行中、内部の処理delegateはそのhandlerと同じ物理スレッドで動く。任意のホストスレッドへの配置を指定するものではなく、実際の配送先は既存runtimeのCPUモードに従う。callbackから勝手に別仕事を起動した場合の実行先まで固定する契約ではない。
-- **非ブロック**: 内部の独立branchは同期依存engineの順に進める。同じCommand内で他のbranchや外部処理の完了をブロックして待たない。外部待ちが必要ならPerStageとStageAsyncを用いる。新runtime、scheduler、workerやroot workflowの再帰的ExecuteAsyncを追加しない。
+定義からinstanceのNode配列を作るCpuDefinition.Createは、全論理Nodeを生成してそのまま返す。別template instanceには新しいNodeとslotを作る。同じinstanceの元Nodeをboundary設定時に別Nodeへ置換しないという意味であり、複数instanceで可変Nodeを共有する意味ではない。
 
-### 障害・取消・所有
+~~~csharp
+internal CpuNode[] Create(CpuInstanceMap slots)
+{
+    int[] map = Enumerable.Range(0, Factories.Length).ToArray();
+    var nodes = new CpuNode[Factories.Length];
+    for (int i = 0; i < nodes.Length; i++)
+    {
+        nodes[i] = Factories[i].Create(slots, map);
+        nodes[i].Activation = Gates[i].Select(stage => slots.At(stage)).ToArray();
+    }
 
-子の出力はCommandの実完了を観測するまで親へ公開せず、取消によって実行中の同期callbackを破棄しない。
+    return nodes;
+}
+~~~
 
-- **checkpoint**: 内部stageの間で親の取消tokenと親の障害による停止要求を確認し、未開始処理を抑止する。runtimeのStop/CancelPendingについては、既存の開始済みCommandのdrain規則を変更しない。既に開始したSingleCommandは、利用者tokenの取消や親の障害がなければ子のbody全体をdrainする。既に実行中の同期delegateは強制中断せず、返るまで待つ。親の別stageの障害も未開始の子処理へ伝える。
-- **実行権限**: privateな同期planへ外部tokenの取消callbackから実行を開始させない。取消通知のスレッドが内部nodeをdrainし、Command外で処理を実行することを防ぐ。
-- **障害の分類**: 処理delegateの例外は元の障害として扱う。OperationCanceledExceptionという型名だけで取消へ変えず、実際のsourceのCanceled状態と区別する。障害と取消が重なった場合の障害優先を継続する。
-- **所有**: 内部node・slot・planは親instanceが保持し、templateの別instanceと共有しない。親の結果観測・Disposeと登録容量の返却契約を維持し、userのmanaged入力・captureを自動Disposeしない。
-- **構築検査**: 不正enum、非同期member、所属違い、名前・容量不足で親へ部分的な子を残さない。入れ子は有限上限を設け、過大な再帰を構築時に拒否する。
+### 3. EnvironmentをNodeへ渡す
 
-### 論理境界とdispatchの表現
+CpuNodeの共通入口は次の形とする。Environmentはこの一回実行のNodeへ渡すscope情報であり、process全体の可変なCurrentではない。
 
-論理graphは子の入口・出口・全memberと階層を保持し、実行用dispatch graphだけでSingleCommandのまとまりを縮約する。
+~~~csharp
+internal void Execute(CpuExecutionEnvironment environment, PipelineStageCompletionToken completion)
+{
+    Environment = environment;
+    environment.Dispatch(this, completion);
+}
+~~~
 
-- **論理index**: StageCountとSubPipelinesのEntryStage/ExitStage/Stagesは論理定義内の識別である。SingleCommandを選んでも内部stageを診断情報から消さず、入れ子のParentIdと宣言上のExecutionModeを保つ。
-- **dispatch**: DispatchStageCountは縮約した親実行planのstage数であり、CPU Commandの投入数ではない。入口・出口や制御nodeを含む論理indexを、そのままdispatch配列のindexとして利用しない。内部の対応付けで最外SingleCommandのmemberを一つの代表へ集約する。
-- **再利用**: templateとInvokeは論理slot・group・modeを対応付け、各instanceにprivateなdispatch planと状態を作る。SingleCommand内のbranch/Any合流と真のskip、外側の条件と出口を混同しない。
-- **予算**: 論理node/edge/controlに対する既存PipelineBudgetを維持し、縮約を口実に入力の有限容量検査を省略しない。内部planとdispatch用metadata・対応表も、検査済みの有限な論理定義から確保する。
+CpuExecutionEnvironmentは不変なContext/Parent/WorkContextの組を持つ。通常Environmentでは既存Queueへ、実Commandから派生したEnvironmentでは実アクセス権を確認してRunInlineへ進む。ThreadStaticやAsyncLocalで配送先を選ばない。WorkContextは実Command handlerから受け取り、利用者に任意のportやownerを注入させない。
+
+~~~csharp
+using Lumyte.Execution;
+
+namespace Lumyte.Pipelines.Execution;
+
+// Trusted immutable routing policy. A child never overwrites its parent's policy.
+internal sealed class CpuExecutionEnvironment(CpuExecutionContext context, CpuExecutionEnvironment? parent = null, WorkContext? workContext = null, int? scopeId = null)
+{
+    internal CpuExecutionContext Context { get; } = context;
+
+    internal CpuExecutionEnvironment? Parent { get; } = parent;
+
+    internal WorkContext? WorkContext { get; } = workContext;
+
+    internal int? ScopeId { get; } = scopeId;
+
+    internal void Dispatch(CpuNode node, PipelineStageCompletionToken completion)
+    {
+        if (WorkContext is WorkContext commandContext)
+        {
+            commandContext.VerifyAccess();
+            node.RunInline(Context, completion);
+        }
+        else
+        {
+            node.Queue(Context, completion);
+        }
+    }
+}
+~~~
+
+同期CpuWorkNodeのinline経路では、元のInvokeを呼び結果をPublishする。非同期を同期waitへ変換しない。Branch/Mergeや入口・出口relayも元のNode処理を使う。
+
+~~~csharp
+private protected override void StartInline()
+{
+    if (asynchronous)
+    {
+        throw new InvalidOperationException("An asynchronous operation cannot run inline.");
+    }
+
+    Publish(Invoke());
+}
+~~~
+
+### 4. コンパイル後はNode配列と境界表を別に持つ
+
+小さい利用例の対応をC#の表で書くと次の形になる。これはindex対応の説明であり、公開APIがこれらの内部配列を返すという意味ではない。
+
+~~~csharp
+// 全論理Nodeを保持する。各要素は元のCpuNodeへの参照。
+// logicalNodes[0] = 親Input
+// logicalNodes[1] = 子Entry relay
+// logicalNodes[2] = A
+// logicalNodes[3] = B
+// logicalNodes[4] = 子Exit relay
+// logicalNodes[5] = 親after
+int[] dispatchToLogical = [0, 1, 5];
+// dispatch 1の境界表には、NodeではないCpuBoundaryRunnerを置く。
+// private bodyの参照はlogicalNodes[1], [2], [3], [4]のまま。
+// logicalNodes[1]をrunnerや別のCpuNodeに交換しない。
+~~~
+
+CpuDispatchDefinitionは論理indexからdispatch代表への対応と制御metadataを作る。SingleCommandの最外groupを一つのdispatch単位へまとめるため、外部依存edgeのindexは対応付ける。group出口からのSuccessを物理代表のTrue条件へ変換し、出力Unavailable時の真のskipを保つ。Always通知は失わない。Nodeを変更しないことと、依存metadataを全くloweringしないことは別である。
+
+境界表の作成は次のとおりで、戻り値はCpuNode配列ではない。private planにも元Nodeへの参照を渡す。
+
+~~~csharp
+internal CpuBoundaryRunner?[] CreateBoundaries(CpuNode[] logical, CpuInstanceMap slots, IReadOnlyList<CpuSubPipelineInfo> groups)
+{
+    var boundaries = new CpuBoundaryRunner?[_logical.Length];
+    for (int i = 0; i < boundaries.Length; i++)
+    {
+        int stage = _logical[i];
+        if (_collapsed.TryGetValue(stage, out CpuSubPipelineInfo? group))
+        {
+            int[] members = group.Stages.ToArray();
+            var map = new Dictionary<int, int>(members.Length);
+            for (int index = 0; index < members.Length; index++)
+            {
+                map.Add(members[index], index);
+            }
+
+            PipelineDependency[] edges = _logicalMetadata.Dependencies.ToArray().Where(edge => map.ContainsKey(edge.Before) && map.ContainsKey(edge.After))
+                .Select(edge => new PipelineDependency(map[edge.Before], map[edge.After], edge.Condition)).ToArray();
+            var plan = new CompiledPipelinePlan(members.Select(member => _logicalMetadata.Stages[member]).ToArray(), edges, _budget);
+            boundaries[i] = new CpuBoundaryRunner(plan, members.Select(member => logical[member]).ToArray(), members, slots.At(group.ExitStage), groups.Where(scope => group.Stages.Contains(scope.EntryStage)).ToArray());
+        }
+    }
+
+    return boundaries;
+}
+~~~
+
+親のexecutorはdispatch indexで境界フックを参照するか、元の論理Nodeを取り出す。境界がない通常処理もEnvironmentを経由する。StageCountとEntry/Exit/Stagesは論理index、DispatchStageCountは親実行planのstage数でありCommand投入数ではない。
+
+~~~csharp
+private sealed class StageExecutor(CpuNode[] nodes, CpuDispatchDefinition dispatch, CpuBoundaryRunner?[] boundaries, CpuExecutionEnvironment environment, CpuExecutionEnvironment[] scopes, IReadOnlyList<CpuSubPipelineInfo> groups) : IPipelineStageExecutor<CpuExecutionContext>
+{
+    public void Start(LogicalStageKey key, int callSiteId, CpuExecutionContext context, PipelineStageCompletionToken completion)
+    {
+        if (boundaries[callSiteId] is CpuBoundaryRunner boundary)
+        {
+            boundary.Begin(dispatch.BoundaryParent(callSiteId) is int parent ? scopes[parent] : environment, completion);
+        }
+        else
+        {
+            int logical = dispatch.LogicalStage(callSiteId);
+            CpuExecutionEnvironment selected = environment;
+            foreach (CpuSubPipelineInfo group in groups)
+            {
+                if (group.Stages.Contains(logical))
+                {
+                    selected = scopes[group.Id];
+                }
+            }
+
+            nodes[logical].Execute(selected, completion);
+        }
+    }
+}
+~~~
+
+### 5. 子の開始フックから一つのCommandへ入る
+
+CpuBoundaryRunnerはCpuNodeを継承しない。閉じた子の依存plan、元Nodeへの参照、元の論理index、出口slotとscope metadataを保持し、固定登録したCommandPortを所有する。下記は同クラス内の実装抜粋で、Contextは開始時の親Environment.Context、_completionは外側の物理planの完了tokenである。
+
+Beginは親Environmentを保存し、既存rootのworkflow contextへ開始を配送する。この時点で子Nodeを親のcontextで先に実行しない。
+
+~~~csharp
+internal void Begin(CpuExecutionEnvironment environment, PipelineStageCompletionToken completion)
+{
+    if (Interlocked.Exchange(ref _begun, 1) != 0)
+    {
+        throw new InvalidOperationException("A CPU boundary can begin only once.");
+    }
+
+    _environment = environment;
+    _completion = completion;
+    try
+    {
+        Context.Scheduler.Post(static state => ((CpuBoundaryRunner)state!).StartSafely(), this);
+    }
+    catch (Exception error)
+    {
+        Context.AbortPending();
+        completion.TryFail(error);
+    }
+}
+~~~
+
+Startで実際に一つのCommandを投入する。入力受付拒否・取消・容量不足を成功へ変えない。Endpoint.Portは同じrunnerの固定CommandPortであり、instanceは正規の登録endpointを借用する。
+
+~~~csharp
+private void StartSafely()
+{
+    try
+    {
+        Start();
+    }
+    catch (Exception error)
+    {
+        Context.AbortPending();
+        _completion.TryFail(error);
+    }
+}
+~~~
+
+~~~csharp
+private void Start()
+{
+    var command = new Command(this, _endpoint);
+    CommandEnqueueStatus status = _endpoint.Port.Enqueue(in command, out _source, Context.CancellationToken);
+    if (status == CommandEnqueueStatus.Accepted)
+    {
+        if (_source!.GetStatus(0) == ValueTaskSourceStatus.Pending)
+        {
+            _source.OnCompleted(static state => ((CpuBoundaryRunner)state!).Notify(), this, 0, ValueTaskSourceOnCompletedFlags.None);
+        }
+        else
+        {
+            Notify();
+        }
+    }
+    else if (status == CommandEnqueueStatus.Canceled)
+    {
+        _completion.TryCancel();
+    }
+    else
+    {
+        Context.AbortPending();
+        _completion.TryFail(status == CommandEnqueueStatus.QueueFull
+            ? new ExecutionQueueFullException("CPU stage capacity is exhausted.")
+            : new InvalidOperationException("CPU stage admission is closed."));
+    }
+}
+~~~
+
+Command handlerは実WorkContextとendpoint所有を確認してInvokeする。内部のCpuCommandContextはテスト用の実handler識別で、Environment配送の選択には使わない。WorkContextにCommand識別子や取消tokenの公開getterがあるとみなさない。
+
+~~~csharp
+private sealed class Handler(Endpoint owner) : ICommandHandler<Command, CpuInlineOutcome>
+{
+    public CpuInlineOutcome Execute(in Command command, in WorkContext context)
+    {
+        context.VerifyAccess();
+        if (!ReferenceEquals(command.Owner, owner) || !ReferenceEquals(command.Runner._endpoint, owner))
+        {
+            throw new InvalidOperationException("Foreign CPU boundary endpoint.");
+        }
+
+        object? previous = CpuCommandContext.Identity;
+        WorkContext? previousContext = CpuCommandContext.WorkContext;
+        CpuCommandContext.Set(command.Runner, context);
+        try
+        {
+            return command.Runner.Invoke(in context);
+        }
+        finally
+        {
+            CpuCommandContext.Set(previous, previousContext);
+        }
+    }
+}
+~~~
+
+### 6. 子Environmentを派生し、元Nodeを同じCommand内で進める
+
+Invokeは親Environmentを書き換えず、command Environmentと入れ子のscope Environmentを新しく作る。内側の宣言modeがPerStageでも、SingleCommand祖先の実Command leaseを引き継いでinline実行する。各instanceがそれぞれの環境と状態を持つ。
+
+既存CompiledPipelinePlanが依存の準備と全終端を判定する。private planへ外部tokenの取消callbackを登録しないため、取消通知スレッドがdrainを奪ってCommand外でNodeを実行することはない。返ったValueTaskが未完了なら不変条件違反で、pendingな仕事を待つブロック処理は入れない。
+
+~~~csharp
+private CpuInlineOutcome Invoke(in WorkContext workContext)
+{
+    var commandEnvironment = new CpuExecutionEnvironment(Context, _environment, workContext);
+    var environments = new Dictionary<int, CpuExecutionEnvironment>(groups.Count);
+    foreach (CpuSubPipelineInfo group in groups)
+    {
+        environments.Add(group.Id, new CpuExecutionEnvironment(
+            Context,
+            group.ParentId is int parent && environments.TryGetValue(parent, out CpuExecutionEnvironment? ancestor) ? ancestor : commandEnvironment,
+            workContext,
+            group.Id));
+    }
+
+    // No external cancellation callback: only this real handler may drain the body.
+    ValueTask work = plan.ExecuteAsync(new InlineExecutor(members, logicalIds, groups, environments, commandEnvironment), Context);
+    if (!work.IsCompleted)
+    {
+        throw new InvalidOperationException("A synchronous child plan did not finish inline.");
+    }
+
+    if (work.IsCanceled)
+    {
+        try
+        {
+            work.GetAwaiter().GetResult();
+        }
+        catch (OperationCanceledException)
+        {
+            return CpuInlineOutcome.Canceled;
+        }
+    }
+
+    work.GetAwaiter().GetResult();
+    return export.HasValue ? CpuInlineOutcome.Available : CpuInlineOutcome.Unavailable;
+}
+~~~
+
+private planのexecutorは、その論理memberのscope Environmentを選び、同じNode.Executeを呼ぶ。親障害や利用者token取消のcheckpointは同期callbackの間に置く。
+
+~~~csharp
+private sealed class InlineExecutor(CpuNode[] nodes, int[] ids, IReadOnlyList<CpuSubPipelineInfo> scopes, Dictionary<int, CpuExecutionEnvironment> environments, CpuExecutionEnvironment commandEnvironment) : IPipelineStageExecutor<CpuExecutionContext>
+{
+    public void Start(LogicalStageKey key, int callSiteId, CpuExecutionContext context, PipelineStageCompletionToken completion)
+    {
+        if (context.IsStopping)
+        {
+            completion.TryCancel();
+            return;
+        }
+
+        CpuExecutionEnvironment environment = commandEnvironment;
+        foreach (CpuSubPipelineInfo scope in scopes)
+        {
+            if (scope.Stages.Contains(ids[callSiteId]))
+            {
+                environment = environments[scope.Id];
+            }
+        }
+
+        nodes[callSiteId].Execute(environment, completion);
+    }
+}
+~~~
+
+### 7. 終了フックで実Command結果を観測する
+
+private bodyの論理出口が完了しただけでは、親の出口を成功にしない。Commandの通知を親のworkflow contextへ戻してからEndを呼び、実IValueTaskSourceを一度だけ観測する。通知の配送自体が失敗した場合も、受理済みsourceを観測してから失敗を返す。
+
+~~~csharp
+private void Notify()
+{
+    try
+    {
+        Context.Scheduler.Post(static state => ((CpuBoundaryRunner)state!).End(null), this);
+    }
+    catch (Exception error)
+    {
+        End(error);
+    }
+}
+~~~
+
+~~~csharp
+private void End(Exception? routingError)
+{
+    IValueTaskSource<CpuInlineOutcome> source = _source!;
+    ValueTaskSourceStatus status = source.GetStatus(0);
+    if (status == ValueTaskSourceStatus.Pending || Interlocked.CompareExchange(ref _observed, 1, 0) != 0)
+    {
+        return;
+    }
+
+    try
+    {
+        CpuInlineOutcome value = ObserveSource(source);
+        if (routingError is not null)
+        {
+            Context.AbortPending();
+            _completion.TryFail(routingError);
+        }
+        else if (value == CpuInlineOutcome.Canceled)
+        {
+            _completion.TryCancel();
+        }
+        else
+        {
+            _completion.TryComplete(value == CpuInlineOutcome.Available);
+        }
+    }
+    catch (Exception error)
+    {
+        if (status == ValueTaskSourceStatus.Canceled)
+        {
+            _completion.TryCancel();
+        }
+        else
+        {
+            Context.AbortPending();
+            _completion.TryFail(error);
+        }
+    }
+    finally
+    {
+        _source = null;
+    }
+}
+~~~
+
+Available/Unavailable/Canceledは処理結果の内部区分であり、userの出力値をboolへ変えるものではない。Unavailableでは外側tokenのFalse portとTrue条件の依存によって後続をskipさせる。Command sourceがFaultedならOperationCanceledExceptionも元の障害として扱い、実statusがCanceledの場合と区別する。
+
+### 8. モード、失敗、所有の契約
+
+- **同期限定**: SingleCommandの宣言全体でStageAsyncを拒否する。入力数1〜10、完了済みValueTask、未選択branch、templateのInvoke、nested scopeを含む。外部待ちが必要ならPerStageとする。同期delegate内で兄弟や外部の完了をブロックして待たない。
+- **全終端**: 選択出力だけでなく未使用の同期副作用、identity、内部skipと入れ子も終端になるまで子を完了にしない。元のNodeが持つ型付きslotとdelegateを保持し、親の無関係な兄弟は親Environmentで進む。
+- **非干渉**: 子に入っても共有親Environmentを上書きしない。終了時にglobal値を復元する方式ではなく、親参照と子の実Command leaseを持つscope値を渡す。例外・取消・skip後も他のbranch/instanceの配送先を変えない。同じ可変Nodeを並行または再入実行しない。
+- **取消と障害**: 元の利用者tokenのidentityを維持し、親の障害は内部停止flagで未開始のinline callbackを抑止する。開始済み同期delegateは強制中断しない。障害優先・元例外の分類を維持する。
+- **runtime停止**: Stop/CancelPendingは、既に開始したCommandのbodyをdrainする既存規則のままである。別途の利用者token取消や親障害がなければ、内部stageを途中で打ち切るruntime shutdown tokenを新設しない。
+- **容量と構築**: 論理node/edge/controlのPipelineBudgetと深さ64の上限を維持する。Environment/境界表/private planの保持量も有限な定義から確保する。不正enum、非同期member、所属違い、名前や容量不足で親を部分変更しない。
+- **寿命と再利用**: 元Node/slot/private plan/Environment/完了sourceは親instanceの所有下で、終了と実source観測を待ってclearする。templateの固定endpointを借用しても別instanceの入力・scope・完了状態は共有しない。入力とcaptureを自動Disposeしない。
+- **スレッドと入力**: SingleCommand bodyはそのhandlerと同じ物理スレッドで動くが、任意ホストへの配置指定ではない。program/template/subpipelineの入口は一つの型付きaggregateのままで、Stageの直接入力数1〜10と混同しない。新runtime/scheduler/workerや再帰的な子root ExecuteAsyncを作らない。
 
 ### 公開API差分
 
-比較元は冒頭の固定mainである。既存CPU builderに加え、子scopeの構築とmode指定を持つCPU APIを追加する。以下はmodeと観測に必要な差分の抜粋であり、各builderの他のStage等は省略する。既存のconditionを第四引数とするSubPipeline呼び出しは維持し、modeを明示するoverloadを加える。
+固定mainに対して追加するmodeと観測は次の形とする。Environment、元Node配列、境界runnerはCPU統合assembly内の実装であり、利用者に任意のscheduler/port/ownerを渡す公開APIは増やさない。既存のconditionを第四引数とする呼び出しを残し、三builderで同じmode overloadを提供する。
 
 ~~~diff
  namespace Lumyte.Pipelines.Execution
  {
-+    public enum CpuSubPipelineExecutionMode
-+    {
-+        PerStage = 0,
-+        SingleCommand = 1,
-+    }
++    public enum CpuSubPipelineExecutionMode { PerStage = 0, SingleCommand = 1 }
      public sealed class CpuPipelineBuilder<TInput>
      {
 +        public CpuValue<O> SubPipeline<A, O>(string name, CpuValue<A> input,
@@ -114,7 +549,6 @@ ExecuteAsync → 親root Workflow
 +    }
 +    public sealed class CpuSubPipelineInfo
 +    {
-+        // 宣言上のmode。SingleCommand祖先のmemberはそのCommand内で実行する。
 +        public CpuSubPipelineExecutionMode ExecutionMode { get; }
 +    }
      public sealed class CompiledCpuPipeline<A, O>
@@ -130,13 +564,13 @@ ExecuteAsync → 親root Workflow
 
 ## 検討した代替案
 
-- **ThreadPool並列数を一にする**: 仕事の同時実行数を抑えられるが、一つのCommandや同じ物理スレッドを保証しない。既存runtime設定と子の実行単位を区別する。
-- **一つのWorkflow内で各stageを順にawaitする**: 非同期を含められるが、Command内の同期実行とは異なり、独立branch同士の開始待ちも直列化してしまう。今回は同期限定のmodeとする。
-- **親のplanをそのままCommandからdrainする**: graphを共有できるが、別スレッドのdrainが子処理を取り出すと同じCommandの保証が崩れる。閉じた子のprivate planを同期executorで進める。
-- **専用の子runtimeやschedulerを作る**: 配置を独自に制御できるが、登録・取消・容量・寿命の所有者が増える。既存Execution Commandと依存engineを使う。
+- **専用SingleCommandNode**: 一括化を表せるが、処理Nodeの配列へ配送専用Nodeを置くため責務が混ざる。開始/終了フックとEnvironmentを使い、元Nodeを維持する。
+- **共有Environmentの上書きと復元**: 入口/出口の記述は短いが、並行branchや別instanceへ実行方法が漏れる。scope専用の不変な派生Environmentを渡す。
+- **外側planをそのままCommandからdrain**: 別threadが子のready処理を取り出すとCommand所有が崩れる。閉じたprivate planの実行権限を実Command handler内に保つ。
+- **ThreadPool一worker、または一つのWorkflow**: 同じCommandの保証ではなく、非同期処理の直列awaitは独立branchの進行も変える。同期限定modeと既存Executionの一つの実Commandを区別する。
 
 ## 結果と影響
 
-利用者は同期処理を複数のstageとして宣言しつつ、一つのCommandで実行する単位を指定できる。論理的な子の構造を保ち、親の通常stageやtemplateの一回実行・寿命管理を継続する。非同期処理やCommandの外部待ちを扱う場合にはPerStageを選ぶ責務が増える。
+Nodeの処理・型付きslot・論理indexを保ち、配送方法だけをEnvironmentで選べる。境界表とdispatch metadataのloweringは残るため、コンパイルが何も変換しないという保証ではない。Environmentとフックのprivate state、終了source観測の責務が増える。
 
-受け入れ条件は、同じスレッドの偶然の再利用ではなく、一つの実Command handlerで内部stageが実行されることを検査することである。通常・template・子scope、同期入力数、入れ子のmode、branch/Anyと選択出力skip、未使用副作用・identity、独立した親仕事、複数instance、無効enumと非同期memberの構築時拒否、容量rollbackを確認する。取消・親障害のcheckpoint、処理の例外とOCEの分類、結果観測とDisposeを検査し、公開assemblyの利用をRelease・strict NativeAOTで実行し、browser trim publishを確認する。性能値やGPU送信・owner配置の保証は含めない。
+受け入れ条件は、元Node参照と全論理配列の保持、実Command同一性、兄弟と二instanceのEnvironment非干渉、nested親子関係、全終端と出力skip、async構築時拒否、容量rollback、取消/障害と終了hookの一回通知、結果観測とDisposeの確認である。公開の利用例をReleaseでコンパイル・実行し、既存sampleのEnvironment経路をstrict NativeAOTで実行してbrowser full trim publishも確認する。性能値、GPU送信や新しいowner配置を保証する判断ではない。

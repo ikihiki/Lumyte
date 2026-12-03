@@ -118,3 +118,12 @@ coverage uses four workers, while Cooperative and browser use one. These public
 consumer assertions complement the library tests of actual Command invocation;
 thread identity alone is not a unique Command identity. The existing managed
 and NativeAOT sample consumer includes the new path without another executable.
+
+## Environment isolation
+
+The SingleCommand consumer also declares an asynchronous sibling in both the
+normal parent and template definitions. It checks completion for all three inputs
+while the synchronous child retains one handler-thread body. This verifies that a
+child's command-scoped Environment does not change parent async dispatch or leak
+across the two registered template instances. Internal tests separately check the
+original node references, environment parent chains and actual Command identity.

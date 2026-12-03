@@ -103,7 +103,7 @@ SubPipelineは親の入力を子のInputへ接続し、子が返した一つの�
 
 境界のマークはコンパイル後にも残す。ただし各nodeへBegin/Endの専用種別を付ける方式ではなく、親の`SubPipelines`に保持する`CpuSubPipelineInfo`が入口・出口のstage indexを指す方式とする。`Id`と`ParentId`が子の識別と階層を、`Stages`が所属を記録する。
 
-- **node側**: `PipelineStageDefinition`にサブパイプライン専用の種別flagは追加しない。入口・出口は論理定義の通常のrelay nodeであり、実行順と終端待ちは依存edgeで成立する。SingleCommandのdispatch代表nodeへ縮約しても、これらの論理境界をmetadataから消さない。名前の文字列や末尾のexit表記を解析して境界を判定しない。
+- **node側**: `PipelineStageDefinition`にサブパイプライン専用の種別flagは追加しない。入口・出口は論理定義の通常のrelay nodeであり、実行順と終端待ちは依存edgeで成立する。SingleCommandのdispatch上の実行単位をまとめても、これらの論理境界をmetadataから消さない。元のNode配列を専用Nodeへ置き換えず、別の境界表とEnvironmentで配送を切り替える。名前の文字列や末尾のexit表記を解析して境界を判定しない。
 - **metadata側**: 下記のEntryStage/ExitStageが、同じ親の論理graph内の入口・出口を示す。依存辺だけの配列ではどのgroupの境界かを表せないため、構造を扱う側はSubPipelinesも併せて参照する。汎用CompiledPipelinePlanへ専用の境界種別を持ち込まず、CPU統合のコンパイル結果がこの対応表を保持する。
 
 ~~~csharp

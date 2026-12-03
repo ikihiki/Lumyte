@@ -7,6 +7,8 @@ internal abstract class CpuNode
     private CpuExecutionContext? _context;
     private PipelineStageCompletionToken _completion;
 
+    internal CpuExecutionEnvironment? Environment { get; private set; }
+
     internal bool IsStopping => _context?.IsStopping == true;
 
     internal ICpuSlot[] Activation { get; set; } = [];
@@ -14,6 +16,12 @@ internal abstract class CpuNode
     private protected CpuExecutionContext Context => _context!;
 
     private protected PipelineStageCompletionToken Completion => _completion;
+
+    internal void Execute(CpuExecutionEnvironment environment, PipelineStageCompletionToken completion)
+    {
+        Environment = environment;
+        environment.Dispatch(this, completion);
+    }
 
     internal virtual void BorrowEndpoint(CpuNode node)
     {
@@ -40,6 +48,7 @@ internal abstract class CpuNode
 
     internal virtual void Clear()
     {
+        Environment = null;
         _context = null;
         _completion = default;
     }

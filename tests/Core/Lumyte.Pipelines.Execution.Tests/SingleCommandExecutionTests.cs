@@ -7,7 +7,7 @@ namespace Lumyte.Pipelines.Execution.Tests;
 /// <summary>SingleCommand uses one real CPU handler, not merely a shared runtime or worker thread.</summary>
 public sealed class SingleCommandExecutionTests
 {
-    /// <summary>All child operations share one command node and its actual WorkContext; PerStage retains distinct commands.</summary>
+    /// <summary>All child operations share one real command lease and its actual WorkContext; PerStage retains distinct node commands.</summary>
     /// <param name="mode">Backend.</param>
     /// <param name="executionMode">Dispatch mode.</param>
     [Theory]
@@ -17,14 +17,23 @@ public sealed class SingleCommandExecutionTests
     [InlineData(CpuExecutionMode.ThreadPool, CpuSubPipelineExecutionMode.PerStage)]
     public void ActualCommandAndContextIdentity(CpuExecutionMode mode, CpuSubPipelineExecutionMode executionMode)
     {
-        var commands = new ConcurrentBag<CpuNode>();
+        var commands = new ConcurrentBag<object>();
         var threads = new ConcurrentBag<int>();
         int operations = 0;
         SynchronizationContext? ambient = SynchronizationContext.Current;
         int Observe(int value)
         {
-            CpuNode? command = CpuCommandContext.Node;
+            object? command = CpuCommandContext.Identity;
             Assert.NotNull(command);
+            if (executionMode == CpuSubPipelineExecutionMode.SingleCommand)
+            {
+                Assert.IsType<CpuBoundaryRunner>(command);
+            }
+            else
+            {
+                Assert.IsAssignableFrom<CpuNode>(command);
+            }
+
             Assert.True(CpuCommandContext.WorkContext.HasValue);
             CpuCommandContext.WorkContext.Value.VerifyAccess();
             if (mode == CpuExecutionMode.Cooperative)
@@ -81,13 +90,13 @@ public sealed class SingleCommandExecutionTests
         CpuTemplateValue<int> incremented = leaf.Stage("add", leaf.Input, static value => value + 1);
         using CpuPipelineTemplate<int, int> leafTemplate = leaf.Build(incremented);
         using var source = new CpuPipelineTemplateBuilder<int>("source");
-        var commands = new ConcurrentBag<CpuNode>();
+        var commands = new ConcurrentBag<object>();
         Func<CpuSubPipelineBuilder<int>, CpuValue<int>> configure = child =>
         {
             CpuValue<int> first = child.Invoke("import", leafTemplate, child.Input);
             Func<CpuSubPipelineBuilder<int>, CpuValue<int>> nested = inner => inner.Stage("multiply", inner.Input, value =>
             {
-                commands.Add(CpuCommandContext.Node!);
+                commands.Add(CpuCommandContext.Identity!);
                 return value * 2;
             });
             return child.SubPipeline("nested", first, nested, CpuSubPipelineExecutionMode.SingleCommand);

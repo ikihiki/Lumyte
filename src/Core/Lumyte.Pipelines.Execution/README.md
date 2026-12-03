@@ -379,3 +379,28 @@ drains an already-started SingleCommand body unless user cancellation or a paren
 fault requests an inline checkpoint stop; no runtime shutdown token is invented.
 Existing root result
 observation, fault classification and borrowed input ownership remain in force.
+
+## Scope-local Environment and boundary hooks
+
+Every logical CpuNode receives a CpuExecutionEnvironment through Execute.
+The original logical CpuNode array and its operation objects are preserved.
+Normal environments dispatch through the existing CPU Command/Workflow endpoints;
+a derived command environment verifies its real WorkContext and invokes the same
+node inline. Environment selection never uses mutable global or thread-local
+routing policy. The internal Command-context marker is diagnostic only.
+
+There is no CpuSingleCommandNode and no substitute group node. CpuBoundaryRunner
+is a separate boundary/endpoint object: Begin captures the parent environment,
+starts one Command, derives command/scoped environments inside its handler, and
+End observes the real result source before notifying the parent. Nested scopes
+inherit the active command lease. A parent environment is never overwritten or
+restored as shared mutable state. Fresh template instances keep their own nodes,
+environments, boundary state and slots, while borrowing fixed registered endpoints.
+
+The physical dispatch metadata and index mapping still lower a maximal
+SingleCommand region into one dispatch unit. Its table points to a boundary hook,
+not a replacement CpuNode. Logical StageCount and group membership remain intact;
+DispatchStageCount still describes physical control-plan stages, not command count.
+The private closed plan references the original member node objects. Asynchronous
+siblings outside the region continue using their normal environment. Existing
+sync-only validation, outcome/skip/cancellation semantics and disposal rules remain.

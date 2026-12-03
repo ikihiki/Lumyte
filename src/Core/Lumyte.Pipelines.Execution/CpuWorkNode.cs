@@ -154,7 +154,7 @@ internal abstract class CpuWorkNode<T>(CpuSlot<T> output, bool asynchronous) : C
                 throw new InvalidOperationException("Foreign CPU instance endpoint.");
             }
 
-            CpuNode? previousNode = CpuCommandContext.Node;
+            object? previousIdentity = CpuCommandContext.Identity;
             WorkContext? previousContext = CpuCommandContext.WorkContext;
             CpuCommandContext.Set(command.Node, context);
             try
@@ -163,7 +163,7 @@ internal abstract class CpuWorkNode<T>(CpuSlot<T> output, bool asynchronous) : C
             }
             finally
             {
-                CpuCommandContext.Set(previousNode, previousContext);
+                CpuCommandContext.Set(previousIdentity, previousContext);
             }
         }
     }

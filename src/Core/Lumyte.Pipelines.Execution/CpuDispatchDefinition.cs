@@ -54,10 +54,16 @@ internal sealed class CpuDispatchDefinition
 
     internal PipelineTemplate Metadata { get; }
 
-    internal CpuNode[] Create(CpuNode[] logical, CpuInstanceMap slots)
+    internal bool IsQueuedLogical(int logical) => Array.BinarySearch(_logical, logical) >= 0 && !_collapsed.ContainsKey(logical);
+
+    internal int? BoundaryParent(int physical) => _collapsed.TryGetValue(_logical[physical], out CpuSubPipelineInfo? group) ? group.ParentId : null;
+
+    internal int LogicalStage(int physical) => _logical[physical];
+
+    internal CpuBoundaryRunner?[] CreateBoundaries(CpuNode[] logical, CpuInstanceMap slots, IReadOnlyList<CpuSubPipelineInfo> groups)
     {
-        var nodes = new CpuNode[_logical.Length];
-        for (int i = 0; i < nodes.Length; i++)
+        var boundaries = new CpuBoundaryRunner?[_logical.Length];
+        for (int i = 0; i < boundaries.Length; i++)
         {
             int stage = _logical[i];
             if (_collapsed.TryGetValue(stage, out CpuSubPipelineInfo? group))
@@ -72,14 +78,10 @@ internal sealed class CpuDispatchDefinition
                 PipelineDependency[] edges = _logicalMetadata.Dependencies.ToArray().Where(edge => map.ContainsKey(edge.Before) && map.ContainsKey(edge.After))
                     .Select(edge => new PipelineDependency(map[edge.Before], map[edge.After], edge.Condition)).ToArray();
                 var plan = new CompiledPipelinePlan(members.Select(member => _logicalMetadata.Stages[member]).ToArray(), edges, _budget);
-                nodes[i] = new CpuSingleCommandNode(plan, members.Select(member => logical[member]).ToArray(), slots.At(group.ExitStage));
-            }
-            else
-            {
-                nodes[i] = logical[stage];
+                boundaries[i] = new CpuBoundaryRunner(plan, members.Select(member => logical[member]).ToArray(), members, slots.At(group.ExitStage), groups.Where(scope => group.Stages.Contains(scope.EntryStage)).ToArray());
             }
         }
 
-        return nodes;
+        return boundaries;
     }
 }

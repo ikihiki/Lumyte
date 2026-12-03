@@ -6,6 +6,8 @@ internal sealed class CpuDefinition(CpuNodeFactory[] factories, PipelineTemplate
 
     internal PipelineTemplate DispatchMetadata => _dispatch.Metadata;
 
+    internal CpuDispatchDefinition Dispatch => _dispatch;
+
     internal CpuNodeFactory[] Factories { get; } = factories;
 
     internal PipelineTemplate Metadata { get; } = metadata;
@@ -26,6 +28,6 @@ internal sealed class CpuDefinition(CpuNodeFactory[] factories, PipelineTemplate
             nodes[i].Activation = Gates[i].Select(stage => slots.At(stage)).ToArray();
         }
 
-        return _dispatch.Create(nodes, slots);
+        return nodes;
     }
 }

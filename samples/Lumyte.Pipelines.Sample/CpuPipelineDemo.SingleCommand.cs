@@ -7,12 +7,14 @@ internal static partial class CpuPipelineDemo
     {
         var module = new CpuPipelineModule("sample-single-command");
         using CpuPipelineBuilder<CommandInput> builder = module.CreateBuilder<CommandInput>("single-command");
+        _ = builder.StageAsync("parent-async-sibling", builder.Input, ObserveEnvironmentSiblingAsync);
         CpuValue<int> exported = builder.SubPipeline("batch", builder.Input, DeclareCommandChild, executionMode: CpuSubPipelineExecutionMode.SingleCommand);
         using CompiledCpuPipeline<CommandInput, int> program = builder.Build(builder.Stage("after", exported, builder.Input, FinishCommand));
         Check(program.DispatchStageCount < program.StageCount, "SingleCommand must collapse dispatch while retaining logical stage identities.");
         Check(program.SubPipelines.Count == 2 && program.SubPipelines.Any(group => group.ExecutionMode == CpuSubPipelineExecutionMode.SingleCommand), "Nested logical group metadata and the declared mode must survive compilation.");
 
         using var definition = new CpuPipelineTemplateBuilder<CommandInput>("single-command-template");
+        _ = definition.StageAsync("parent-async-sibling", definition.Input, ObserveEnvironmentSiblingAsync);
         CpuTemplateValue<int> templateOutput = definition.SubPipeline("batch", definition.Input, DeclareCommandChild, executionMode: CpuSubPipelineExecutionMode.SingleCommand);
         using CpuPipelineTemplate<CommandInput, int> template = definition.Build(definition.Stage("after", templateOutput, definition.Input, FinishCommand));
         Check(template.DispatchStageCount < template.StageCount, "Templates must retain logical metadata and collapsed dispatch counts.");
@@ -36,7 +38,8 @@ internal static partial class CpuPipelineDemo
             ValueTask<int> b = second.ExecuteAsync(secondInput);
             PumpUntil(runtime, () => result.IsCompleted && a.IsCompleted && b.IsCompleted);
             Check(await result == 138 && await a == 118 && await b == 158, "SingleCommand instances must preserve typed inputs, nested work and independent state.");
-            Console.WriteLine($"CPU SingleCommand: {mode}; synchronous ten-input work, nested PerStage child, logical/dispatch metadata and independent instances passed (managed; no GPU).");
+            Check(input.AsyncSiblingCalls == 1 && firstInput.AsyncSiblingCalls == 1 && secondInput.AsyncSiblingCalls == 1, "A command-scoped Environment must not change parent async sibling dispatch or leak across template instances.");
+            Console.WriteLine($"CPU SingleCommand: {mode}; synchronous ten-input work, nested PerStage child, isolated async siblings, logical/dispatch metadata and independent instances passed (managed; no GPU).");
         }
         finally
         {
@@ -84,6 +87,14 @@ internal static partial class CpuPipelineDemo
             });
     }
 
+    private static async ValueTask<int> ObserveEnvironmentSiblingAsync(CommandInput input, CancellationToken token)
+    {
+        await Task.Yield();
+        token.ThrowIfCancellationRequested();
+        input.AsyncSiblingCalls++;
+        return input.Value;
+    }
+
     private static void MarkCommand(CommandInput input) => input.ThreadIds.Add(Environment.CurrentManagedThreadId);
 
     private static int FinishCommand(int value, CommandInput input)
@@ -99,5 +110,7 @@ internal static partial class CpuPipelineDemo
         internal List<int> ThreadIds { get; } = [];
 
         internal int SideEffects { get; set; }
+
+        internal int AsyncSiblingCalls { get; set; }
     }
 }
