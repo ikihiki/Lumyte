@@ -78,6 +78,14 @@
     ]
   },
   {
+    "Project": "tests/Core/Lumyte.Pipelines.Execution.Tests/Lumyte.Pipelines.Execution.Tests.csproj",
+    "Default": "Cpu",
+    "IntegrationClasses": [],
+    "Lanes": [
+      "Cpu"
+    ]
+  },
+  {
     "Project": "tests/Core/Lumyte.Mathematics.Tests/Lumyte.Mathematics.Tests.csproj",
     "Default": "Cpu",
     "IntegrationClasses": [],

@@ -5,6 +5,7 @@ await BranchAsync(true);
 await BranchAsync(false);
 await ExternalCompletionAsync(false);
 await ExternalCompletionAsync(true);
+await CpuPipelineDemo.RunAsync();
 Console.WriteLine("Pipelines: templates, both branch ports, fork/join and external completion passed (managed; no GPU).");
 
 static async Task TemplatesAsync()

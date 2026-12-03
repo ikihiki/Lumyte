@@ -146,6 +146,7 @@
     <Project Path="src/Core/Lumyte.Resources.DependencyInjection/Lumyte.Resources.DependencyInjection.csproj" />
     <Project Path="src/Core/Lumyte.Execution/Lumyte.Execution.csproj" />
     <Project Path="src/Core/Lumyte.Pipelines/Lumyte.Pipelines.csproj" />
+    <Project Path="src/Core/Lumyte.Pipelines.Execution/Lumyte.Pipelines.Execution.csproj" />
     <Project Path="src/Core/Lumyte.Execution.Generators/Lumyte.Execution.Generators.csproj" />
     <Project Path="src/Core/Lumyte.Mathematics/Lumyte.Mathematics.csproj" />
     <Project Path="src/Core/Lumyte.Memory.DependencyInjection/Lumyte.Memory.DependencyInjection.csproj" />
@@ -248,6 +249,7 @@
     <Project Path="tests/Core/Lumyte.Resources.Tests/Lumyte.Resources.Tests.csproj" />
     <Project Path="tests/Core/Lumyte.Execution.Tests/Lumyte.Execution.Tests.csproj" />
     <Project Path="tests/Core/Lumyte.Pipelines.Tests/Lumyte.Pipelines.Tests.csproj" />
+    <Project Path="tests/Core/Lumyte.Pipelines.Execution.Tests/Lumyte.Pipelines.Execution.Tests.csproj" />
     <Project Path="tests/Core/Lumyte.Mathematics.Tests/Lumyte.Mathematics.Tests.csproj" />
     <Project Path="tests/Core/Lumyte.Memory.Tests/Lumyte.Memory.Tests.csproj" />
     <Project Path="tests/Core/Lumyte.Settings.Tests/Lumyte.Settings.Tests.csproj" />
