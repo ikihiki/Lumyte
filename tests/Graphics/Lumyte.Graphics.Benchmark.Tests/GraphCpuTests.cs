@@ -74,12 +74,14 @@ public sealed class GraphCpuTests
             {
                 Assert.Equal(passes, plan.Statistics.LivePasses);
                 Assert.Empty(plan.CulledPassNames);
-                Assert.Equal(passes * 2, device.Counters.ShaderCreates);
-                Assert.Equal(passes, device.Counters.PipelineCreates);
+                Assert.Equal(0, device.Counters.ShaderCreates);
+                Assert.Equal(0, device.Counters.PipelineCreates);
                 Assert.Equal(0, device.Counters.TextureCreates);
                 using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
                 plan.Record(commands);
                 commands.Finish();
+                Assert.Equal(passes * 2, device.Counters.ShaderCreates);
+                Assert.Equal(passes, device.Counters.PipelineCreates);
                 Assert.Equal(passes, device.Counters.TextureCreates);
                 Assert.Equal(passes, device.Counters.RenderPasses);
                 Assert.Equal(passes, device.Counters.Draws);
