@@ -20,9 +20,9 @@
 
 ## 決定
 
-2Dの準備と描画を、共通の型付きGraphics契約を使う部品として提供する。描画内容から不変の契約を作り、実行ごとの画像とサービスを型付き入力で渡す。利用者は同じ実行の中で非同期準備から同期描画へ接続できる。
+2Dの準備と描画を、共通の型付きGraphics契約を使う部品として提供する。描画内容から自身の契約を持つ入力部品を作り、実行ごとの画像とサービスを型付き入力で渡す。利用者は同じ実行の中で非同期準備から同期描画へ接続できる。
 
-本ADRは共通の型付きGraphics契約を前提とし、その2Dへの適用を定める。`Stage`、`StageAsync`、`SubPipeline`、契約による入力根、資源の出所とアクセスの検査は共通機構を使う。入力取得、カリング、準備と記録、キャンセル、所有権とGPU使用終了までの保持も共通契約に従い、ここでは再定義しない。
+本ADRは共通の型付きGraphics契約を前提とし、その2Dへの適用を定める。`Stage`、`StageAsync`、`SubPipeline`、自身の契約を持つ入力部品、資源の出所とアクセスの検査は共通機構を使う。入力取得、カリング、準備と記録、キャンセル、所有権とGPU使用終了までの保持も共通契約に従い、ここでは再定義しない。
 
 ### 利用者の変更前・変更後
 
@@ -88,12 +88,12 @@ parent.Invoke(drawing.Template, frame);
 
 2Dの部品は共通の`GraphicsValue<T>`とファクトリーで接続する。部品ごとに描画内容に対応する資源のスキーマを確定する。
 
-以下は入力画像を使わない2D部品の構成例である。`DrawingStages.Contract`はDrawListを構築中だけ借用し、配列をコピーして通常の型付き契約を作る。独立した解析オブジェクトや、その寿命を管理するAPIは設けない。
+以下は入力画像を使わない2D部品の構成例である。`DrawingStages.InputStage`はDrawListを構築中だけ借用し、配列をコピーして自身の型付き契約を持つ入力部品を作る。独立した解析オブジェクトや、その寿命を管理するAPIは設けない。
 
 ```csharp
 var pipeline = new GraphicsPipelineTemplateBuilder();
-var contract = DrawingStages.Contract(list, targetInfo, device.Caps);
-var input = pipeline.Input(contract);
+var inputStage = DrawingStages.InputStage(list, targetInfo, device.Caps);
+var input = pipeline.Input(inputStage);
 var target = DrawingStages.Target(input);
 var prepared = pipeline.SubPipeline("prepare", input, child =>
 {
@@ -105,11 +105,11 @@ var prepared = pipeline.SubPipeline("prepare", input, child =>
         DrawingStages.PrepareUploadAsync);
 });
 var output = pipeline.Stage("draw", prepared, DrawingStages.Draw2D(target));
-using var template = pipeline.Compile(contract, output);
+using var template = pipeline.Compile<DrawingFrameInput2D, DrawOutput>(output);
 // parent.Invoke(template, frame)へDrawingFrameInput2Dを渡す。
 ```
 
-`Input(contract)`はネイティブ入力の契約から論理的な入力辺を作る。`DrawingStages.Target`は公開された`GraphicsValue<DrawInput>.Shape`を照合し、組込みの描画先フィールドだけを`Resource`で投影する。実体は返さず、別スキーマの入力は拒否する。コピーした描画内容は不変のCPUデータとして契約に属し、今回の資源と新しい部品状態は入力の投影から得る。
+`Input(inputStage)`は2Dの入力部品を登録し、その契約から論理的な入力辺を作る。`DrawingStages.Target`は公開された`GraphicsValue<DrawInput>.Shape`を照合し、組込みの描画先フィールドだけを`Resource`で投影する。実体は返さず、別スキーマの入力は拒否する。コピーした描画内容は入力部品の契約に属する不変のCPUデータとし、今回の資源と新しい部品状態は入力の投影から得る。
 
 `BuildGeometry`などは裸のデリゲートではなく、入力スキーマから閉じた部品定義を作るファクトリーである。構築時に一度だけ実行し、メタデータを確定する。`Draw2D(target)`は出力の出所に`GraphicsResourceSource.Logical(target)`を宣言し、描画先の依存を持つ同期記録部品を返す。
 
@@ -165,7 +165,7 @@ parent.Invoke(layered.Template, frame);
 
 以下は基準コミットとの差分であり、変更後は本ADRで定める提案APIである。共通Graphics型は前提の型として使い、その宣言は重複して掲載しない。
 
-2D側も同じ契約と型付き入力を使う。記録と契約を分けて管理したくない利用者は直接`Compile`を使い、部品作者は`Contract`と`Declare`を使う。
+2D側も同じ契約と型付き入力を使う。入力部品と接続をまとめて作る利用者は直接`Compile`を使い、部品作者は`InputStage`と`Declare`を使う。テンプレートは部品と各部品の契約、接続を集約し、全体用の`Contract`は持たない。
 
 ```diff
  namespace Lumyte.Graphics.Drawing2D.RenderGraph
@@ -193,10 +193,10 @@ parent.Invoke(layered.Template, frame);
 +            DrawingTargetInfo2D target, DeviceCaps capabilities,
 +            CancellationToken cancellationToken = default,
 +            Action<int, IGraphicsTextureView>? inputDiscovered = null);
-+        // 元のリストはContractへ直接渡す。ここではその入力から部品を接続する。
++        // 元のリストはInputStageへ渡す。ここではその入力から部品を接続する。
 +        public static GraphicsValue<DrawOutput> Declare(GraphicsPipelineTemplateBuilder builder,
 +            GraphicsValue<DrawInput> input);
-+        public GraphicsStageContract<DrawingFrameInput2D, DrawInput> Contract { get; }
++        public GraphicsInputStage<DrawingFrameInput2D, DrawInput> InputStage { get; }
 +        public GraphicsPipelineTemplate<DrawingFrameInput2D, DrawOutput> Template { get; }
 +        public void Dispose();
 +    }
@@ -209,12 +209,12 @@ parent.Invoke(layered.Template, frame);
 +    public static class DrawingStages
 +    {
 +        // 配列をコピーし、画像の順序はコンパイル中だけ通知する。
-+        // 戻り値は通常の不変な契約であり、解析用の独立した型は追加しない。
-+        public static GraphicsStageContract<DrawingFrameInput2D, DrawInput> Contract(
++        // 戻り値は自身の不変な契約を持つ入力部品とし、解析専用型は追加しない。
++        public static GraphicsInputStage<DrawingFrameInput2D, DrawInput> InputStage(
 +            DrawList2D list, DrawingTargetInfo2D target, DeviceCaps capabilities,
 +            CancellationToken cancellationToken = default,
 +            Action<int, IGraphicsTextureView>? inputDiscovered = null);
-+        public static GraphicsStageContract<DrawingFrameInput2D, DrawInput> Contract(
++        public static GraphicsInputStage<DrawingFrameInput2D, DrawInput> InputStage(
 +            RenderGraphDrawList2D list, DrawingTargetInfo2D target, DeviceCaps capabilities,
 +            CancellationToken cancellationToken = default,
 +            Action<int, IGraphicsTextureView>? inputDiscovered = null);
