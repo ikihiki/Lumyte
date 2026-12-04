@@ -1,6 +1,6 @@
 using Lumyte.Graphics.Abstractions;
-using Lumyte.Graphics.RenderGraph;
-using RenderGraphBuilder = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Lumyte.Graphics.Pipelines;
+using RenderGraphBuilder = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Resources.Graphics;
 
@@ -95,7 +95,7 @@ public sealed class ResourceRenderGraphImports
     /// <param name="initialScope">The preceding accesses.</param>
     /// <param name="cancellationToken">Cancels acquisition.</param>
     /// <returns>The graph-local handle.</returns>
-    public async ValueTask<RenderGraphTexture> ImportTextureAsync(ResourceKey<IGraphicsTexture> key, TextureState initialState, BarrierScope initialScope, CancellationToken cancellationToken = default)
+    public async ValueTask<GraphicsPipelineTexture> ImportTextureAsync(ResourceKey<IGraphicsTexture> key, TextureState initialState, BarrierScope initialScope, CancellationToken cancellationToken = default)
         => _graph.ImportTexture(await AcquireAsync(key, cancellationToken).ConfigureAwait(false), initialState, initialScope);
 
     /// <summary>Imports a typed buffer from the manager.</summary>
@@ -104,7 +104,7 @@ public sealed class ResourceRenderGraphImports
     /// <param name="initialScope">The preceding accesses.</param>
     /// <param name="cancellationToken">Cancels acquisition.</param>
     /// <returns>The graph-local handle.</returns>
-    public async ValueTask<RenderGraphBuffer<T>> ImportBufferAsync<T>(ResourceKey<IGraphicsBuffer<T>> key, BarrierScope initialScope, CancellationToken cancellationToken = default)
+    public async ValueTask<GraphicsPipelineBuffer<T>> ImportBufferAsync<T>(ResourceKey<IGraphicsBuffer<T>> key, BarrierScope initialScope, CancellationToken cancellationToken = default)
         where T : unmanaged => _graph.ImportBuffer(await AcquireAsync(key, cancellationToken).ConfigureAwait(false), initialScope);
 
     /// <summary>Imports shader data from the manager.</summary>
@@ -113,7 +113,7 @@ public sealed class ResourceRenderGraphImports
     /// <param name="initialScope">The preceding accesses.</param>
     /// <param name="cancellationToken">Cancels acquisition.</param>
     /// <returns>The graph-local handle.</returns>
-    public async ValueTask<RenderGraphShaderDataBuffer<T>> ImportShaderDataBufferAsync<T>(ResourceKey<IGraphicsShaderDataBuffer<T>> key, BarrierScope initialScope, CancellationToken cancellationToken = default)
+    public async ValueTask<GraphicsPipelineShaderDataBuffer<T>> ImportShaderDataBufferAsync<T>(ResourceKey<IGraphicsShaderDataBuffer<T>> key, BarrierScope initialScope, CancellationToken cancellationToken = default)
         where T : struct, IShaderArguments => _graph.ImportShaderDataBuffer(await AcquireAsync(key, cancellationToken).ConfigureAwait(false), initialScope);
 
     private void EnsureBuilding() => ObjectDisposedException.ThrowIf(!_graph.IsBuilding, this);
@@ -155,7 +155,7 @@ public sealed class ResourceRenderGraphImports
         }
     }
 
-    private sealed class Lifetime<T>(ResourceLease<T> lease) : IRenderGraphLifetime
+    private sealed class Lifetime<T>(ResourceLease<T> lease) : IGraphicsPipelineLifetime
         where T : notnull
     {
         public void Validate() => _ = lease.Value;

@@ -1,7 +1,8 @@
 using BenchmarkDotNet.Attributes;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Benchmarks.Testing;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Lumyte.Graphics.Pipelines;
+using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.RenderGraph.Benchmark.Compilation;
 
@@ -31,10 +32,10 @@ public class GraphBenchmarks
     /// <summary>Builds and compiles a fresh graph; does not allocate its temporary buffers.</summary>
     /// <returns>The nonempty plan's statistics.</returns>
     [Benchmark]
-    public RenderGraphStatistics BuildCompile()
+    public GraphicsPipelineStatistics BuildCompile()
     {
         using Graph graph = GraphWorkloads.Build(_device, _source, PassCount, Shape);
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         return plan.Statistics;
     }
 
@@ -45,7 +46,7 @@ public class GraphBenchmarks
     {
         _device.ResetCounters();
         using (Graph graph = GraphWorkloads.Build(_device, _source, PassCount, Shape))
-        using (CompiledRenderGraph plan = graph.Compile())
+        using (CompiledGraphicsPipeline plan = graph.Compile())
         using (IGraphicsCommandBuffer commands = _device.CreateCommandBuffer(new()))
         {
             plan.Record(commands);

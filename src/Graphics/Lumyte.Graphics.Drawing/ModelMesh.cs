@@ -1,6 +1,6 @@
 using Lumyte.Graphics.Abstractions;
-using Lumyte.Graphics.RenderGraph;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Lumyte.Graphics.Pipelines;
+using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.Drawing;
 
@@ -42,7 +42,7 @@ public sealed class ModelMesh : IDisposable
         /// <param name="graph">The parent graph.</param>
         /// <param name="scope">The allocation's actual prior scope.</param>
         /// <returns>The index-use declaration.</returns>
-        Action<RenderGraphPass> Import(Graph graph, BarrierScope scope);
+        Action<GraphicsPipelinePass> Import(Graph graph, BarrierScope scope);
     }
 
     /// <summary>Gets raw, ABI-verified vertex storage to register through Vertices.Slice.</summary>
@@ -123,7 +123,7 @@ public sealed class ModelMesh : IDisposable
     public ModelMeshGraphResources Import(Graph graph, BarrierScope vertexScope, BarrierScope indexScope)
     {
         ArgumentNullException.ThrowIfNull(graph);
-        RenderGraphBuffer<ModelVertex> vertices = graph.ImportBuffer(Vertices, vertexScope, "model-vertices");
+        GraphicsPipelineBuffer<ModelVertex> vertices = graph.ImportBuffer(Vertices, vertexScope, "model-vertices");
         return new(vertices, _indices.Import(graph, indexScope));
     }
 
@@ -278,9 +278,9 @@ public sealed class ModelMesh : IDisposable
 
         public void Bind(IRenderEncoder render) => bind(render, storage, Count);
 
-        public Action<RenderGraphPass> Import(Graph graph, BarrierScope scope)
+        public Action<GraphicsPipelinePass> Import(Graph graph, BarrierScope scope)
         {
-            RenderGraphBuffer<T> buffer = graph.ImportBuffer(storage, scope, "model-indices");
+            GraphicsPipelineBuffer<T> buffer = graph.ImportBuffer(storage, scope, "model-indices");
             return pass => pass.UseBuffer(buffer, new(PipelineStage.IndexInput, ResourceAccess.IndexRead));
         }
 

@@ -3,8 +3,9 @@ using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Benchmarks.Testing;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Mathematics.Colors;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.RenderGraph.Benchmark.DrawingBridge;
 
@@ -45,11 +46,11 @@ public class DrawingBridgeBenchmarks
         using (var graph = new Graph(_device))
         {
             var description = new TextureDesc { Width = 64, Height = 64, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.RenderAttachment | TextureUsage.Sampled };
-            RenderGraphTexture target = graph.CreateTexture(description);
+            GraphicsPipelineTexture target = graph.CreateTexture(description);
             using var renderer = new RenderGraphRenderer2D(_renderers, _list, new() { Texture = target, Description = description, LoadOp = AttachmentLoadOp.Clear }, new DrawingGraphBindings2D(graph));
             using PreparedDrawingPasses2D prepared = await graph.Append2D(renderer);
             graph.ExportTexture(target, TextureState.Sampled, new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead));
-            using CompiledRenderGraph plan = graph.Compile();
+            using CompiledGraphicsPipeline plan = graph.Compile();
             using IGraphicsCommandBuffer commands = _device.CreateCommandBuffer(new());
             plan.Record(commands);
             commands.Finish();

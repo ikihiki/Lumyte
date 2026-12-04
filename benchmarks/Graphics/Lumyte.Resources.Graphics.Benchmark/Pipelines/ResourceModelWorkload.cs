@@ -5,6 +5,7 @@ using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Drawing2D.DependencyInjection;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
 using Lumyte.Graphics.Hosting;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Mathematics.Colors;
 using Lumyte.Memory.DependencyInjection;
 using Lumyte.Resources.DependencyInjection;
@@ -13,7 +14,7 @@ using Lumyte.Resources.Graphics.Drawing2D;
 using Lumyte.Resources.Graphics.Drawing2D.RenderGraph;
 using Lumyte.Resources.Graphics.ImageEffects;
 using Microsoft.Extensions.DependencyInjection;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Resources.Graphics.Benchmark.Pipelines;
 
@@ -127,7 +128,7 @@ public sealed class ResourceModelWorkload : IAsyncDisposable
         DrawingCommandRenderers2D strategies = scope.ServiceProvider.GetRequiredService<DrawingCommandRenderers2D>();
         using var graph = new Graph(Device);
         var description = new TextureDesc { Width = 32, Height = 32, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.RenderAttachment | TextureUsage.Sampled };
-        Lumyte.Graphics.RenderGraph.RenderGraphTexture target = graph.CreateTexture(description);
+        GraphicsPipelineTexture target = graph.CreateTexture(description);
         var canvas = new RenderGraphCanvas2D();
         canvas.Begin();
         canvas.FillRect(new(2, 3, 12, 10), new SRgba<float>(0.2f, 0.4f, 0.8f, 1));
@@ -135,7 +136,7 @@ public sealed class ResourceModelWorkload : IAsyncDisposable
         using RenderGraphRenderer2D renderer = reference.CreateRenderGraphRenderer(strategies, list, new() { Texture = target, Description = description, LoadOp = AttachmentLoadOp.Clear }, new DrawingGraphBindings2D(graph));
         using PreparedDrawingPasses2D prepared = await graph.Append2D(renderer);
         graph.ExportTexture(target, TextureState.Sampled, new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead));
-        using Lumyte.Graphics.RenderGraph.CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using IGraphicsCommandBuffer commands = Device.CreateCommandBuffer(new());
         plan.Record(commands);
         commands.Finish();

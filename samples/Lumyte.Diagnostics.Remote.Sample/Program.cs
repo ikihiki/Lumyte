@@ -12,7 +12,7 @@ using Lumyte.Diagnostics.Settings;
 using Lumyte.Diagnostics.Transport;
 using Lumyte.Diagnostics.Transport.Http;
 using Lumyte.Diagnostics.Transport.MagicOnion;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Settings;
 using Lumyte.StateMachines;
 using Microsoft.Extensions.Configuration;
@@ -144,7 +144,7 @@ try
         long frame = 0;
         long graphFrame = 0;
         long lastGraphCompile = 0;
-        RenderGraph? graph = renderGraphEnabled ? RenderGraphSample.Create(game.GetRequiredService<RenderGraphDiagnostics>()) : null;
+        GraphicsPipelineBuilder? graph = renderGraphEnabled ? RenderGraphSample.Create(game.GetRequiredService<RenderGraphDiagnostics>()) : null;
         bool previous = false;
         if (graph is not null)
         {
@@ -170,7 +170,7 @@ try
             if (graph is not null && (lastGraphCompile == 0 || Stopwatch.GetElapsedTime(lastGraphCompile).TotalMilliseconds >= 16))
             {
                 lastGraphCompile = Stopwatch.GetTimestamp();
-                using CompiledRenderGraph plan = graph.Compile(frameId: ++graphFrame);
+                using CompiledGraphicsPipeline plan = graph.Compile(frameId: ++graphFrame);
             }
 
             bool pressed = input.Read("Jump", false);

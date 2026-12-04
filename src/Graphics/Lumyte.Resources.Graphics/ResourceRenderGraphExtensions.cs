@@ -1,5 +1,5 @@
-using Lumyte.Graphics.RenderGraph;
-using RenderGraphBuilder = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Lumyte.Graphics.Pipelines;
+using RenderGraphBuilder = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Resources.Graphics;
 
@@ -10,7 +10,7 @@ public static class ResourceRenderGraphExtensions
     /// <param name="extensions">The graph extension builder.</param>
     /// <param name="manager">The borrowed manager whose lifetime covers all graph operations.</param>
     /// <returns>The same builder.</returns>
-    public static RenderGraphExtensionsBuilder AddResources(this RenderGraphExtensionsBuilder extensions, ResourceManager manager)
+    public static GraphicsPipelineExtensionsBuilder AddResources(this GraphicsPipelineExtensionsBuilder extensions, ResourceManager manager)
         => extensions.Add(graph => new ResourceRenderGraphImports(graph, manager));
 
     /// <summary>Gets the resource import context registered for this graph.</summary>

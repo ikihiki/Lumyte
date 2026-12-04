@@ -1,9 +1,9 @@
 using Lumyte.Graphics.Abstractions;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 
 namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 
-internal sealed class DrawingResourceDeclarations2D(RenderGraphPass pass, RenderTargetBinding2D target, DrawingGraphBindings2D bindings) : IDrawingResourceDeclarations2D
+internal sealed class DrawingResourceDeclarations2D(GraphicsPipelinePass pass, RenderTargetBinding2D target, DrawingGraphBindings2D bindings) : IDrawingResourceDeclarations2D
 {
     private readonly Dictionary<object, Declaration> _declarations = new(ReferenceEqualityComparer.Instance);
 
@@ -13,7 +13,7 @@ internal sealed class DrawingResourceDeclarations2D(RenderGraphPass pass, Render
 
     public void UseTexture(IGraphicsTexture texture, TextureState state, BarrierScope scope)
     {
-        RenderGraphTexture resource = bindings.GetTexture(texture);
+        GraphicsPipelineTexture resource = bindings.GetTexture(texture);
         if (ReferenceEquals(resource, target.Texture))
         {
             throw new ArgumentException("A drawing batch cannot read its active attachment.", nameof(texture));
@@ -30,7 +30,7 @@ internal sealed class DrawingResourceDeclarations2D(RenderGraphPass pass, Render
 
     public void UseTextureView(IGraphicsTextureView view, BarrierScope scope)
     {
-        RenderGraphTexture resource = bindings.GetTexture(view.Texture);
+        GraphicsPipelineTexture resource = bindings.GetTexture(view.Texture);
         if (ReferenceEquals(resource, target.Texture))
         {
             throw new ArgumentException("A drawing batch cannot sample its active target.");

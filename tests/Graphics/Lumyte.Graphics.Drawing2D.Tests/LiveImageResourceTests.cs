@@ -1,8 +1,8 @@
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Xunit;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.Drawing2D.Tests;
 
@@ -26,7 +26,7 @@ public sealed class LiveImageResourceTests
         var bindings = new DrawingGraphBindings2D(graph);
         bindings.BindTexture(texture, graph.ImportTexture(texture, TextureState.Sampled, new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead)));
         var description = new TextureDesc { Width = 16, Height = 16, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.RenderAttachment | TextureUsage.Sampled };
-        RenderGraphTexture target = graph.CreateTexture(description);
+        GraphicsPipelineTexture target = graph.CreateTexture(description);
         var strategies = new DispatchRenderers();
         using var renderer = new RenderGraphRenderer2D(strategies.CreateTable(), recording, new() { Texture = target, Description = description }, bindings);
         using PreparedDrawingPasses2D prepared = await graph.Append2D(renderer);
@@ -64,7 +64,7 @@ public sealed class LiveImageResourceTests
 
         using var graph = new Graph(device);
         var description = new TextureDesc { Width = 16, Height = 16, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.RenderAttachment | TextureUsage.Sampled };
-        RenderGraphTexture target = graph.CreateTexture(description);
+        GraphicsPipelineTexture target = graph.CreateTexture(description);
         var strategies = new DispatchRenderers();
         using var renderer = new RenderGraphRenderer2D(strategies.CreateTable(), canvas.End(), new() { Texture = target, Description = description }, new DrawingGraphBindings2D(graph));
         InvalidOperationException failure = await Assert.ThrowsAsync<InvalidOperationException>(() => graph.Append2D(renderer).AsTask());

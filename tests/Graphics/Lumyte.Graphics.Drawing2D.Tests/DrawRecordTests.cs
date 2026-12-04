@@ -3,11 +3,11 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Graphics.Shared;
 using Lumyte.Mathematics.Colors;
 using Xunit;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.Drawing2D.Tests;
 
@@ -410,7 +410,7 @@ public sealed class DrawRecordTests
         var device = new ProfilingDevice { Caps = new() { ShaderTarget = ShaderTarget.Wgsl, MaxBufferSize = 1UL << 30, MaxStorageBufferBindingSize = 65536, ArgumentTableBindingLimits = new() { BufferSlots = 7, BuffersPerDraw = 7, MaximumBufferRangeBytes = 65536 } } };
         using var graph = new Graph(device);
         using var texture = new DispatchTexture();
-        RenderGraphTexture target = graph.ImportTexture(texture, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorRead | ResourceAccess.ColorWrite));
+        GraphicsPipelineTexture target = graph.ImportTexture(texture, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorRead | ResourceAccess.ColorWrite));
         var path = new PathBuilder2D();
         path.MoveTo(new(0, 0));
         for (int i = 1; i < 2200; i++)
@@ -434,7 +434,7 @@ public sealed class DrawRecordTests
         canvas.FillPath(distinct.Build(), new SRgba<float>(0, 0, 1, 1));
         using var renderer = new RenderGraphRenderer2D(DrawingCommandRenderers2D.CreateDefault(), canvas.End(), new() { Texture = target, Description = new() { Width = 16, Height = 16, Format = TextureFormat.Rgba8Srgb, Usage = texture.Usage } }, new DrawingGraphBindings2D(graph));
         using PreparedDrawingPasses2D prepared = await graph.Append2D(renderer);
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         Assert.Equal(2, plan.PassNames.Count(name => name == "drawing2d.batch"));
         using var commands = new ProfilingCommands();
         plan.Record(commands);

@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Lumyte.Graphics.Abstractions;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Graphics.Shared;
 using Xunit;
 
@@ -22,14 +23,14 @@ public sealed class GraphFinalRootTests
     [Fact]
     public void ValidationOffNeverQueriesDependenciesAndRetainsNoRootMetadata()
     {
-        using var graph = new RenderGraph(new PublicGraphConsumerDevice { ValidationEnabled = false });
+        using var graph = new GraphicsPipelineBuilder(new PublicGraphConsumerDevice { ValidationEnabled = false });
         using var data = new ConsumerLinkBuffer(Artifact(element: true)) { ValidationEnabled = false, ThrowOnDependencyQuery = true };
-        RenderGraphShaderDataBuffer<ConsumerLink> buffer = graph.ImportShaderDataBuffer(data, default);
+        GraphicsPipelineShaderDataBuffer<ConsumerLink> buffer = graph.ImportShaderDataBuffer(data, default);
         using var pipeline = new PublicGraphConsumerComputePipeline(Artifact());
         var commands = new RootCommands();
         graph.AddPass("untracked root", context =>
         {
-            using RenderGraphComputeEncoder encoder = context.BeginComputePass();
+            using GraphicsPipelineComputeEncoder encoder = context.BeginComputePass();
             encoder.SetPipeline(pipeline);
             var arguments = new RootInput<OneReference> { Data = context.GetGpuRef(buffer), Value = 7 };
             encoder.SetArguments(arguments);
@@ -45,7 +46,7 @@ public sealed class GraphFinalRootTests
             encoder.Dispatch(1);
             Assert.Null(commands.Encoder.Selected!.Metadata.References);
         }).UseShaderDataBuffer(buffer, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead)).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using RootCommands commandLifetime = commands;
         plan.Record(commands);
         Assert.Equal(0, data.DependencyQueries);
@@ -84,13 +85,13 @@ public sealed class GraphFinalRootTests
     [Fact]
     public void ManagedSelectionStreamsOnceWithoutSnapshotFallback()
     {
-        using var graph = new RenderGraph(new PublicGraphConsumerDevice { ValidationEnabled = true });
+        using var graph = new GraphicsPipelineBuilder(new PublicGraphConsumerDevice { ValidationEnabled = true });
         using var pipeline = new PublicGraphConsumerComputePipeline(Artifact());
         var commands = new RootCommands();
         var arguments = new RootInput<NoReferences> { Value = 17 };
         graph.AddPass("streamed root", context =>
         {
-            using RenderGraphComputeEncoder encoder = context.BeginComputePass();
+            using GraphicsPipelineComputeEncoder encoder = context.BeginComputePass();
             encoder.SetPipeline(pipeline);
             encoder.SetArguments(arguments);
             arguments.Value = 99;
@@ -106,7 +107,7 @@ public sealed class GraphFinalRootTests
             Assert.Null(admit);
             Assert.Null(commands.Encoder.Prepare);
         }).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
 
         // Discard commands before graph resources, including when recording/assertions throw.
         using RootCommands commandLifetime = commands;
@@ -127,13 +128,13 @@ public sealed class GraphFinalRootTests
     public void FailedSelectionPreservesPreviousGraphAndNativeRoot()
     {
         var device = new PublicGraphConsumerDevice { ValidationEnabled = true };
-        using var graph = new RenderGraph(device);
+        using var graph = new GraphicsPipelineBuilder(device);
         using var image = new TestTexture();
-        RenderGraphTexture source = graph.ImportTexture(image, TextureState.Sampled, default);
+        GraphicsPipelineTexture source = graph.ImportTexture(image, TextureState.Sampled, default);
         using var foreignTable = new PublicGraphConsumerTable(new() { TextureCapacity = 1 });
         var foreign = new PublicGraphConsumerRef<ConsumerLink>(foreignTable, new object(), 0, 1);
         using var data = new ConsumerLinkBuffer(Artifact(element: true));
-        RenderGraphShaderDataBuffer<ConsumerLink> buffer = graph.ImportShaderDataBuffer(data, default);
+        GraphicsPipelineShaderDataBuffer<ConsumerLink> buffer = graph.ImportShaderDataBuffer(data, default);
         using var pipeline = new PublicGraphConsumerComputePipeline(Artifact());
         var commands = new RootCommands();
         graph.AddPass("failed selection", context =>
@@ -141,11 +142,11 @@ public sealed class GraphFinalRootTests
             IGpuRef<IGraphicsTextureView> texture = context.GetGpuRef(source);
             data.SetDependencies(0, Metadata(texture));
             var arguments = new RootInput<OneReference> { Data = context.GetGpuRef(buffer), Value = 23 };
-            using RenderGraphComputeEncoder encoder = context.BeginComputePass();
+            using GraphicsPipelineComputeEncoder encoder = context.BeginComputePass();
             encoder.SetPipeline(pipeline);
             encoder.SetArguments(arguments);
             TestRootOwner previous = commands.Encoder.Selected!;
-            FieldInfo selectionField = typeof(RenderGraphComputeEncoder).GetField("_arguments", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            FieldInfo selectionField = typeof(GraphicsPipelineComputeEncoder).GetField("_arguments", BindingFlags.Instance | BindingFlags.NonPublic)!;
             object previousResources = selectionField.GetValue(encoder)!;
             Assert.NotNull(previousResources);
             arguments.Failure = new ApplicationException("codec failed");
@@ -164,7 +165,7 @@ public sealed class GraphFinalRootTests
             Assert.Contains((IShaderReference)texture, commands.Encoder.Bindings[0].References);
         }).UseTexture(source, TextureState.Sampled, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead))
           .UseShaderDataBuffer(buffer, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead)).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
 
         // Discard commands before graph resources, including when recording/assertions throw.
         using RootCommands commandLifetime = commands;
@@ -179,15 +180,15 @@ public sealed class GraphFinalRootTests
     public void TransitiveAdmissionRefreshesBetweenExecutions()
     {
         var device = new PublicGraphConsumerDevice { ValidationEnabled = true };
-        using var graph = new RenderGraph(device);
+        using var graph = new GraphicsPipelineBuilder(device);
         using var firstImage = new TestTexture();
         using var otherImage = new TestTexture();
         using var data = new ConsumerLinkBuffer(Artifact(element: true));
-        RenderGraphTexture first = graph.ImportTexture(firstImage, TextureState.Sampled, default);
-        RenderGraphTexture other = graph.ImportTexture(otherImage, TextureState.Sampled, default);
-        RenderGraphShaderDataBuffer<ConsumerLink> buffer = graph.ImportShaderDataBuffer(data, default);
+        GraphicsPipelineTexture first = graph.ImportTexture(firstImage, TextureState.Sampled, default);
+        GraphicsPipelineTexture other = graph.ImportTexture(otherImage, TextureState.Sampled, default);
+        GraphicsPipelineShaderDataBuffer<ConsumerLink> buffer = graph.ImportShaderDataBuffer(data, default);
         IGpuRef<IGraphicsTextureView>? otherReference = null;
-        RenderGraphPass producer = graph.AddPass("other declaration", context => otherReference = context.GetGpuRef(other))
+        GraphicsPipelinePass producer = graph.AddPass("other declaration", context => otherReference = context.GetGpuRef(other))
             .UseTexture(other, TextureState.Sampled, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead)).KeepAlive();
         using var pipeline = new PublicGraphConsumerComputePipeline(Artifact());
         var commands = new RootCommands();
@@ -196,7 +197,7 @@ public sealed class GraphFinalRootTests
             IGpuRef<IGraphicsTextureView> valid = context.GetGpuRef(first);
             data.SetDependencies(0, Metadata(valid));
             var arguments = new RootInput<OneReference> { Data = context.GetGpuRef(buffer), Value = 31 };
-            using RenderGraphComputeEncoder encoder = context.BeginComputePass();
+            using GraphicsPipelineComputeEncoder encoder = context.BeginComputePass();
             encoder.SetPipeline(pipeline);
             encoder.SetArguments(arguments);
             encoder.Dispatch(1);
@@ -209,7 +210,7 @@ public sealed class GraphFinalRootTests
         }).UseTexture(first, TextureState.Sampled, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead))
           .UseShaderDataBuffer(buffer, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead))
           .DependsOn(producer).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
 
         // Discard commands before graph resources, including when recording/assertions throw.
         using RootCommands commandLifetime = commands;
@@ -224,15 +225,15 @@ public sealed class GraphFinalRootTests
     public void TransitiveAdmissionAllowsOtherRangeOfSameBufferAndTable()
     {
         var device = new PublicGraphConsumerDevice { ValidationEnabled = true };
-        using var graph = new RenderGraph(device);
+        using var graph = new GraphicsPipelineBuilder(device);
         using var data = new ConsumerLinkBuffer(Artifact(element: true));
         using var staging = new ConsumerLinkBuffer(Artifact(element: true), memory: MemoryPreference.Upload);
         using var buffer = new TestTypedBuffer<uint>(new() { Count = 2, Usage = BufferUsage.ShaderRead }, []);
-        RenderGraphShaderDataBuffer<ConsumerLink> links = graph.ImportShaderDataBuffer(data, default);
-        RenderGraphShaderDataBuffer<ConsumerLink> upload = graph.ImportShaderDataBuffer(staging, default);
-        RenderGraphBuffer<uint> values = graph.ImportBuffer(buffer, default);
+        GraphicsPipelineShaderDataBuffer<ConsumerLink> links = graph.ImportShaderDataBuffer(data, default);
+        GraphicsPipelineShaderDataBuffer<ConsumerLink> upload = graph.ImportShaderDataBuffer(staging, default);
+        GraphicsPipelineBuffer<uint> values = graph.ImportBuffer(buffer, default);
         IGpuRef<uint>? wrong = null;
-        RenderGraphPass producer = graph.AddPass("other range", context => wrong = context.GetGpuRef(values, 1, 1))
+        GraphicsPipelinePass producer = graph.AddPass("other range", context => wrong = context.GetGpuRef(values, 1, 1))
             .UseBuffer(values, 1, 1, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead))
             .UseShaderDataBuffer(links, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead)).KeepAlive();
         using var pipeline = new PublicGraphConsumerComputePipeline(Artifact());
@@ -247,7 +248,7 @@ public sealed class GraphFinalRootTests
             Assert.NotEqual(validReference.OffsetInBytes, wrongReference.OffsetInBytes);
             data.SetDependencies(0, new ShaderDependencyMetadata([validReference]));
             var arguments = new RootInput<OneReference> { Data = context.GetGpuRef(links) };
-            using RenderGraphComputeEncoder encoder = context.BeginComputePass();
+            using GraphicsPipelineComputeEncoder encoder = context.BeginComputePass();
             encoder.SetPipeline(pipeline);
             encoder.SetArguments(arguments);
             encoder.Dispatch(1);
@@ -264,7 +265,7 @@ public sealed class GraphFinalRootTests
           .UseShaderDataBuffer(upload, new(PipelineStage.Copy, ResourceAccess.CopyRead))
           .UseBuffer(values, 0, 1, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead))
           .DependsOn(producer).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using RootCommands commandLifetime = commands;
         plan.Record(commands);
         Assert.Equal(3, commands.Encoder.Bindings.Count);
@@ -275,12 +276,12 @@ public sealed class GraphFinalRootTests
     [Fact]
     public void CachedReferenceFromAnotherCallbackUsesConsumingPassDeclaration()
     {
-        using var graph = new RenderGraph(new PublicGraphConsumerDevice { ValidationEnabled = true });
+        using var graph = new GraphicsPipelineBuilder(new PublicGraphConsumerDevice { ValidationEnabled = true });
         using var data = new ConsumerLinkBuffer(Artifact(element: true), count: 3);
-        RenderGraphShaderDataBuffer<ConsumerLink> buffer = graph.ImportShaderDataBuffer(data, default);
+        GraphicsPipelineShaderDataBuffer<ConsumerLink> buffer = graph.ImportShaderDataBuffer(data, default);
         IGpuRef<ConsumerLink>? cached = null;
         bool producerRan = false;
-        RenderGraphPass producer = graph.AddPass("cache registered subrange", context =>
+        GraphicsPipelinePass producer = graph.AddPass("cache registered subrange", context =>
         {
             cached = context.GetGpuRef(buffer, 1, 2).GetElement(0);
             producerRan = true;
@@ -300,7 +301,7 @@ public sealed class GraphFinalRootTests
             Assert.NotEqual(own.RegistrationOffsetInBytes, expected.RegistrationOffsetInBytes);
             Assert.NotEqual(own.RegistrationSizeInBytes, expected.RegistrationSizeInBytes);
             var arguments = new RootInput<OneReference> { Data = cached };
-            using RenderGraphComputeEncoder encoder = context.BeginComputePass();
+            using GraphicsPipelineComputeEncoder encoder = context.BeginComputePass();
             encoder.SetPipeline(pipeline);
             encoder.SetArguments(arguments);
             encoder.Dispatch(1);
@@ -308,7 +309,7 @@ public sealed class GraphFinalRootTests
             Assert.Equal(1, arguments.Writes);
         }).UseShaderDataBuffer(buffer, 0, 3, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead))
           .DependsOn(producer).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using RootCommands commandLifetime = commands;
         plan.Record(commands);
         Assert.Equal(1, commands.Encoder.FactoryCalls);
@@ -319,14 +320,14 @@ public sealed class GraphFinalRootTests
     [Fact]
     public void CachedReferenceFromAnotherCallbackRejectsUndeclaredResource()
     {
-        using var graph = new RenderGraph(new PublicGraphConsumerDevice { ValidationEnabled = true });
+        using var graph = new GraphicsPipelineBuilder(new PublicGraphConsumerDevice { ValidationEnabled = true });
         using var joined = new ConsumerLinkBuffer(Artifact(element: true));
         using var other = new ConsumerLinkBuffer(Artifact(element: true));
-        RenderGraphShaderDataBuffer<ConsumerLink> shared = graph.ImportShaderDataBuffer(joined, default);
-        RenderGraphShaderDataBuffer<ConsumerLink> undeclared = graph.ImportShaderDataBuffer(other, default);
+        GraphicsPipelineShaderDataBuffer<ConsumerLink> shared = graph.ImportShaderDataBuffer(joined, default);
+        GraphicsPipelineShaderDataBuffer<ConsumerLink> undeclared = graph.ImportShaderDataBuffer(other, default);
         IGpuRef<ConsumerLink>? cached = null;
         bool producerRan = false;
-        RenderGraphPass producer = graph.AddPass("cache undeclared resource", context =>
+        GraphicsPipelinePass producer = graph.AddPass("cache undeclared resource", context =>
         {
             cached = context.GetGpuRef(undeclared);
             producerRan = true;
@@ -340,7 +341,7 @@ public sealed class GraphFinalRootTests
             IGpuRef<ConsumerLink> declared = context.GetGpuRef(shared);
             Assert.Same(((IShaderReference)declared).Table, ((IShaderReference)cached!).Table);
             Assert.NotSame(((IShaderReference)declared).Resource, ((IShaderReference)cached!).Resource);
-            using RenderGraphComputeEncoder encoder = context.BeginComputePass();
+            using GraphicsPipelineComputeEncoder encoder = context.BeginComputePass();
             encoder.SetPipeline(pipeline);
             encoder.SetArguments(new RootInput<OneReference> { Data = declared });
             TestRootOwner previous = commands.Encoder.Selected!;
@@ -350,7 +351,7 @@ public sealed class GraphFinalRootTests
             Assert.DoesNotContain((IShaderReference)cached!, Assert.Single(commands.Encoder.Bindings).References);
         }).UseShaderDataBuffer(shared, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead))
           .DependsOn(producer).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using RootCommands commandLifetime = commands;
         plan.Record(commands);
         Assert.Equal(2, commands.Encoder.FactoryCalls);
@@ -366,9 +367,9 @@ public sealed class GraphFinalRootTests
     [InlineData(true, false)]
     public void WritableDescriptorAdmissionRespectsPassIntent(bool writable, bool declared)
     {
-        using var graph = new RenderGraph(new PublicGraphConsumerDevice { ValidationEnabled = true });
+        using var graph = new GraphicsPipelineBuilder(new PublicGraphConsumerDevice { ValidationEnabled = true });
         using var data = new TestTypedBuffer<uint>(new() { Count = 1, Usage = BufferUsage.ShaderRead | BufferUsage.ShaderWrite }, []);
-        RenderGraphBuffer<uint> buffer = graph.ImportBuffer(data, default);
+        GraphicsPipelineBuffer<uint> buffer = graph.ImportBuffer(data, default);
         using var pipeline = new PublicGraphConsumerComputePipeline(Artifact());
         var commands = new RootCommands();
         graph.AddPass("descriptor capability", context =>
@@ -376,7 +377,7 @@ public sealed class GraphFinalRootTests
             // Keep the graph's own table identity while exercising descriptor metadata independently of lookup.
             var own = (IShaderReference)context.GetGpuRef(buffer);
             var reference = new PublicGraphConsumerRef<ConsumerLink>(own.Table, declared ? data : new object(), own.Slot, 1, access: ShaderBufferAccess.ReadWrite);
-            using RenderGraphComputeEncoder encoder = context.BeginComputePass();
+            using GraphicsPipelineComputeEncoder encoder = context.BeginComputePass();
             encoder.SetPipeline(pipeline);
             var arguments = new RootInput<OneReference> { Data = reference };
             if (writable && declared)
@@ -389,7 +390,7 @@ public sealed class GraphFinalRootTests
                 Assert.Throws<ArgumentException>(() => encoder.SetArguments(arguments));
             }
         }).UseBuffer(buffer, new(PipelineStage.ComputeShader, writable ? ResourceAccess.ShaderWrite : ResourceAccess.ShaderRead)).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using RootCommands commandLifetime = commands;
         plan.Record(commands);
         Assert.Equal(writable && declared ? 1 : 0, commands.Encoder.Bindings.Count);
@@ -399,15 +400,15 @@ public sealed class GraphFinalRootTests
     [Fact]
     public void TransitiveAdmissionAcceptsAnotherViewOfDeclaredTexture()
     {
-        using var graph = new RenderGraph(new PublicGraphConsumerDevice { ValidationEnabled = true });
+        using var graph = new GraphicsPipelineBuilder(new PublicGraphConsumerDevice { ValidationEnabled = true });
         using var image = new TestTexture();
         using var data = new ConsumerLinkBuffer(Artifact(element: true));
-        RenderGraphTexture texture = graph.ImportTexture(image, TextureState.Sampled, default);
-        RenderGraphShaderDataBuffer<ConsumerLink> buffer = graph.ImportShaderDataBuffer(data, default);
+        GraphicsPipelineTexture texture = graph.ImportTexture(image, TextureState.Sampled, default);
+        GraphicsPipelineShaderDataBuffer<ConsumerLink> buffer = graph.ImportShaderDataBuffer(data, default);
         var firstView = new TextureViewDesc { MipLevelCount = 1 };
         var secondView = new TextureViewDesc { BaseMipLevel = 1, MipLevelCount = 1 };
         IGpuRef<IGraphicsTextureView>? alias = null;
-        RenderGraphPass producer = graph.AddPass("cache another view", context => alias = context.GetGpuRef(texture, secondView))
+        GraphicsPipelinePass producer = graph.AddPass("cache another view", context => alias = context.GetGpuRef(texture, secondView))
             .UseTexture(texture, secondView, TextureState.Sampled, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead)).KeepAlive();
         using var pipeline = new PublicGraphConsumerComputePipeline(Artifact());
         var commands = new RootCommands();
@@ -419,13 +420,13 @@ public sealed class GraphFinalRootTests
             Assert.NotSame(own.Resource, other.Resource);
             Assert.Same(((IGraphicsTextureView)own.Resource).Texture, ((IGraphicsTextureView)other.Resource).Texture);
             data.SetDependencies(0, new ShaderDependencyMetadata([other]));
-            using RenderGraphComputeEncoder encoder = context.BeginComputePass();
+            using GraphicsPipelineComputeEncoder encoder = context.BeginComputePass();
             encoder.SetPipeline(pipeline);
             encoder.SetArguments(new RootInput<OneReference> { Data = context.GetGpuRef(buffer) });
             encoder.Dispatch(1);
         }).UseTexture(texture, firstView, TextureState.Sampled, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead))
           .UseShaderDataBuffer(buffer, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead)).DependsOn(producer).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using RootCommands commandLifetime = commands;
         plan.Record(commands);
         Assert.Contains((IShaderReference)alias!, Assert.Single(commands.Encoder.Bindings).References);
@@ -435,19 +436,19 @@ public sealed class GraphFinalRootTests
     [Fact]
     public void UnmanagedSelectionUsesFinalStorage()
     {
-        using var graph = new RenderGraph(new PublicGraphConsumerDevice { ValidationEnabled = true });
+        using var graph = new GraphicsPipelineBuilder(new PublicGraphConsumerDevice { ValidationEnabled = true });
         using var pipeline = new PublicGraphConsumerComputePipeline(Artifact());
         var commands = new RootCommands();
         graph.AddPass("unmanaged root", context =>
         {
-            using RenderGraphComputeEncoder encoder = context.BeginComputePass();
+            using GraphicsPipelineComputeEncoder encoder = context.BeginComputePass();
             encoder.SetPipeline(pipeline);
             uint value = 41;
             encoder.SetArguments(in value, "arguments", "ConsumerLinkRoot");
             value = 99;
             encoder.Dispatch(1);
         }).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
 
         // Discard commands before graph resources, including when recording/assertions throw.
         using RootCommands commandLifetime = commands;

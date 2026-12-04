@@ -4,13 +4,13 @@ using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
 using Lumyte.Graphics.ImageEffects;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Graphics.Vulkan;
 using Lumyte.Graphics.Wgpu;
 using Lumyte.Mathematics.Colors;
 using Lumyte.Resources;
 using Xunit;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.Tests;
 
@@ -658,7 +658,7 @@ public sealed partial class Drawing2DTests
             Format = TextureFormat.Rgba16Float,
             Usage = TextureUsage.RenderAttachment | TextureUsage.Sampled | TextureUsage.CopySource,
         };
-        RenderGraphTexture target = graph.CreateTexture(description, "canvas");
+        GraphicsPipelineTexture target = graph.CreateTexture(description, "canvas");
         var defaults = DrawingCommandRenderers2D.CreateDefault();
         DrawingCommandRenderers2D strategies = individualPaths
             ? new(defaults.FillRect, defaults.FillRoundedRect, defaults.FillCircle, defaults.DrawLine, new IndividualPathRenderer(), defaults.StrokePath, defaults.DrawImage, defaults.DrawCoverageMask, defaults.DrawDistanceField, defaults.DrawMesh, defaults.DrawPaintGraph)
@@ -673,13 +673,13 @@ public sealed partial class Drawing2DTests
         uint rowBytes = checked((uint)width * layout.BytesPerTexel);
         uint pitch = checked(((rowBytes + layout.BytesPerRowAlignment - 1) / layout.BytesPerRowAlignment) * layout.BytesPerRowAlignment);
         uint byteCount = checked(pitch * (uint)height);
-        RenderGraphBuffer<byte> result = graph.CreateBuffer<byte>(new() { Count = byteCount, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback }, "readback");
+        GraphicsPipelineBuffer<byte> result = graph.CreateBuffer<byte>(new() { Count = byteCount, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback }, "readback");
         graph.AddPass("readback", context => context.Commands.CopyTextureToBuffer(
             new() { Texture = context.GetTexture(target), Width = checked((uint)width), Height = checked((uint)height) },
             new() { Buffer = context.GetBuffer(result).SliceElements(0, byteCount), BytesPerRow = pitch, RowsPerImage = checked((uint)height) }))
             .UseTexture(target, TextureState.CopySource, _copyRead).UseBuffer(result, _copyWrite);
         graph.ExportBuffer(result, new(PipelineStage.Host, ResourceAccess.HostRead));
-        CompiledRenderGraph? plan = null;
+        CompiledGraphicsPipeline? plan = null;
         IGraphicsCommandBuffer? commands = null;
         IGraphicsSubmission? submission = null;
         try
@@ -800,6 +800,6 @@ public sealed partial class Drawing2DTests
         public override EffectPixelRect GetRequiredInputBounds(int inputIndex, EffectPixelRect output) => output.OffsetInverse(X, Y);
 
         /// <inheritdoc/>
-        public override EffectImage AppendPasses(EffectPreparationContext context, Graph plan, ReadOnlySpan<EffectImage> inputs) => inputs[0] with { Bounds = inputs[0].Bounds.Offset(X, Y) };
+        public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder plan, ReadOnlySpan<EffectTemplateImage> inputs) => inputs[0] with { Bounds = inputs[0].Bounds.Offset(X, Y) };
     }
 }

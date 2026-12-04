@@ -1,5 +1,5 @@
 using System.Reflection;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Xunit;
 
 namespace Lumyte.Graphics.Drawing2D.Tests;
@@ -11,7 +11,7 @@ public sealed class GraphShaderResourceApiTests
     [Fact]
     public void ExportedGraphContractsHideTableManagement()
     {
-        Type[] exports = typeof(RenderGraphContext).Assembly.GetExportedTypes();
+        Type[] exports = typeof(GraphicsPipelineContext).Assembly.GetExportedTypes();
         Assert.DoesNotContain(exports, type => type.Name is "RenderGraphArguments" or "RenderGraphArgumentExtensions");
         var visited = new HashSet<Type>();
         foreach (Type type in exports)
@@ -34,7 +34,7 @@ public sealed class GraphShaderResourceApiTests
                 Check(argument);
             }
 
-            if (!visited.Add(type) || (type.Namespace != typeof(RenderGraphContext).Namespace && type.Name != "ShaderResources"))
+            if (!visited.Add(type) || (type.Namespace != typeof(GraphicsPipelineContext).Namespace && type.Name != "ShaderResources"))
             {
                 return;
             }
@@ -87,16 +87,16 @@ public sealed class GraphShaderResourceApiTests
         Type[] types = typeof(Lumyte.Graphics.Abstractions.ShaderResources).Assembly.GetExportedTypes()
             .Concat(typeof(DrawingArgumentPlan2D).Assembly.GetExportedTypes()).ToArray();
         Assert.DoesNotContain(types, type => type.IsGenericTypeDefinition && (type.Name == "ArgumentRegistration`1" || type.Name == "DrawingArgumentRegistration2D`1"));
-        Type[] graphTypes = typeof(RenderGraphContext).Assembly.GetExportedTypes();
-        Assert.Contains(graphTypes, type => type.Name == "RenderGraphRenderEncoder");
-        Assert.Contains(graphTypes, type => type.Name == "RenderGraphComputeEncoder");
+        Type[] graphTypes = typeof(GraphicsPipelineContext).Assembly.GetExportedTypes();
+        Assert.Contains(graphTypes, type => type.Name == "GraphicsPipelineRenderEncoder");
+        Assert.Contains(graphTypes, type => type.Name == "GraphicsPipelineComputeEncoder");
     }
 
     /// <summary>Logical graph inputs and encoders never expose native registration or root-argument shims.</summary>
     [Fact]
     public void LogicalGraphInputsAndEncodersHaveNoNativeEscape()
     {
-        Type[] exports = typeof(RenderGraphContext).Assembly.GetExportedTypes();
+        Type[] exports = typeof(GraphicsPipelineContext).Assembly.GetExportedTypes();
         Assert.DoesNotContain(exports, type => type.Name is "RenderGraphShaderResources" or "PassResources" or "PassShaderResources");
         foreach (Type type in exports)
         {
@@ -106,7 +106,7 @@ public sealed class GraphShaderResourceApiTests
         Assert.All(typeof(DrawingArgumentPlan2D).GetConstructors(), constructor =>
             Assert.DoesNotContain(constructor.GetParameters(), parameter => parameter.Name is "resourceFactory" or "graphFallback" or "samplerFactory"));
 
-        foreach (Type encoder in typeof(RenderGraphContext).Assembly.GetExportedTypes().Where(type => type.Name is "RenderGraphRenderEncoder" or "RenderGraphComputeEncoder"))
+        foreach (Type encoder in typeof(GraphicsPipelineContext).Assembly.GetExportedTypes().Where(type => type.Name is "GraphicsPipelineRenderEncoder" or "GraphicsPipelineComputeEncoder"))
         {
             Assert.DoesNotContain(encoder.GetInterfaces(), type => type == typeof(Lumyte.Graphics.Abstractions.IRenderEncoder) || type == typeof(Lumyte.Graphics.Abstractions.IComputeEncoder));
             foreach (MemberInfo member in encoder.GetMembers(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))

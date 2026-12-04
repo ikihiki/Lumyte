@@ -1,10 +1,10 @@
 using System.Numerics;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Mathematics.Colors;
 using Xunit;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.Drawing2D.Tests;
 
@@ -45,14 +45,14 @@ public sealed class GraphPassCapacityTests
         canvas.Begin();
         canvas.FillCircle(new Vector2(4, 8), 3, first);
         canvas.FillCircle(new Vector2(12, 8), 3, second);
-        RenderGraphTexture target = graph.ImportTexture(targetTexture, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite));
+        GraphicsPipelineTexture target = graph.ImportTexture(targetTexture, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite));
         using var renderer = new RenderGraphRenderer2D(
             LegacyDrawRenderers2D.Create(),
             canvas.End(),
             new() { Texture = target, Description = new() { Width = 16, Height = 16, Format = TextureFormat.Rgba8Srgb, Usage = targetTexture.Usage }, LoadOp = AttachmentLoadOp.Clear },
             bindings);
         using PreparedDrawingPasses2D prepared = await graph.Append2D(renderer);
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         Assert.Equal(2, plan.PassNames.Count(name => name == "drawing2d.batch"));
         using var commands = new ProfilingCommands();
         plan.Record(commands);
@@ -82,7 +82,7 @@ public sealed class GraphPassCapacityTests
         };
         using var graph = new Graph(device);
         using var targetTexture = new DispatchTexture();
-        RenderGraphTexture target = graph.ImportTexture(targetTexture, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite));
+        GraphicsPipelineTexture target = graph.ImportTexture(targetTexture, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite));
         var canvas = new RenderGraphCanvas2D();
         canvas.Begin();
         canvas.FillCircle(new Vector2(4, 8), 3, new SRgba<float>(1, 0, 0, 1));
@@ -93,7 +93,7 @@ public sealed class GraphPassCapacityTests
             new() { Texture = target, Description = new() { Width = 16, Height = 16, Format = TextureFormat.Rgba8Srgb, Usage = targetTexture.Usage }, LoadOp = AttachmentLoadOp.Clear },
             new DrawingGraphBindings2D(graph));
         using PreparedDrawingPasses2D prepared = await graph.Append2D(renderer);
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         Assert.Equal(2, plan.PassNames.Count(name => name == "drawing2d.batch"));
         using var commands = new ProfilingCommands();
         plan.Record(commands);
