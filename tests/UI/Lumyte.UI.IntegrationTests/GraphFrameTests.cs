@@ -121,9 +121,9 @@ public sealed class GraphFrameTests
         Assert.Equal(1, Assert.Single(renderers.Batches).DisposeCount);
     }
 
-    private static void Append(Graph graph, Action<Lumyte.Graphics.RenderGraph.RenderGraph> declare)
+    private static void Append(Graph graph, Action<Lumyte.Graphics.RenderGraph.RenderGraphTemplateBuilder> declare)
     {
-        var adapter = new Lumyte.Graphics.RenderGraph.RenderGraph();
+        var adapter = new Lumyte.Graphics.RenderGraph.RenderGraphTemplateBuilder();
         declare(adapter);
         var shape = new GraphicsShape<int>([]);
         var contract = new GraphicsStageContract<int, int>(shape, shape, [], [], GraphicsStageEffects.None, inputProjection: _ => 0);

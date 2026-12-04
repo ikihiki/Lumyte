@@ -1,7 +1,7 @@
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Pipelines;
 using Lumyte.Graphics.RenderGraph;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Graph = Lumyte.Graphics.RenderGraph.RenderGraphTemplateBuilder;
 
 namespace Lumyte.Graphics.Samples;
 

@@ -39,11 +39,11 @@ public sealed class GraphicsTypedResourceTests
         commands.Dispose();
     }
 
-    /// <summary>Checks normal typed invocation of a contract-compiled RenderGraph adapter.</summary>
+    /// <summary>Checks normal typed invocation of a contract-compiled RenderGraphTemplateBuilder adapter.</summary>
     [Fact]
     public void ContractAdapterCopiesWithNormalTypedInvoke()
     {
-        var graph = new RenderGraph();
+        var graph = new RenderGraphTemplateBuilder();
         GraphicsTemplateTexture source = graph.InputTexture(Description, "source");
         GraphicsTemplateTexture destination = graph.InputTexture(Description, "destination");
         graph.AddPass("copy", context => context.Context.Commands.CopyTexture(new() { Texture = context.Context.GetTexture(context.Texture(source)), Width = 16, Height = 16 }, new() { Texture = context.Context.GetTexture(context.Texture(destination)), Width = 16, Height = 16 }))

@@ -10,6 +10,22 @@ namespace Lumyte.Graphics.RenderGraph.Tests;
 /// <summary>Verifies bounded captures and aggregate monitoring through the existing diagnostic pump.</summary>
 public sealed class RenderGraphDiagnosticsTests
 {
+    /// <summary>The actual sample template supports repeated fresh compile-only captures without any backend work.</summary>
+    [Fact]
+    public void SampleSupportsMultipleCapturesWithoutReusingExecutionBuilder()
+    {
+        using ServiceProvider provider = Build(new TestClock());
+        using IServiceScope game = provider.CreateScope();
+        RenderGraphDiagnostics observer = game.ServiceProvider.GetRequiredService<RenderGraphDiagnostics>();
+        using Lumyte.Diagnostics.Remote.Sample.RenderGraphSample.CaptureSource source = Lumyte.Diagnostics.Remote.Sample.RenderGraphSample.Create(observer);
+        for (int frame = 1; frame <= 16; frame++)
+        {
+            using CompiledGraphicsPipeline plan = source.Compile(frame);
+            Assert.Contains("final-copy", plan.PassNames);
+            Assert.Equal(frame, plan.Run.FrameId);
+        }
+    }
+
     /// <summary>Checks capture details stay accessible as later frames compile and record.</summary>
     [Fact]
     public void PumpRetainsCaptureAcrossFramesWithPermissionsAndStableIndices()

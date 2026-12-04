@@ -30,11 +30,42 @@ public sealed class GraphicsContractPublicSurfaceTests
         Assert.DoesNotContain(typeof(GraphicsPipelineBuilder).Assembly.GetExportedTypes(), type => type.Name is "GraphicsTemplateArguments" or "GraphicsTemplatePass" or "GraphicsTemplateContext" or "GraphicsTemplatePreparationContext" or "GraphicsTemplateParameter" or "GraphicsPipelineTemplate");
     }
 
+    /// <summary>Standalone callers cannot reach pipeline author or runtime types through public signatures.</summary>
+    [Fact]
+    public void StandaloneSurfaceIsTransitivelyPipelineFree()
+    {
+        var pending = new Queue<Type>();
+        var seen = new HashSet<Type>();
+        pending.Enqueue(typeof(RenderGraph));
+        while (pending.TryDequeue(out Type? type))
+        {
+            Assert.NotEqual("Lumyte.Graphics.Pipelines", type.Namespace);
+            foreach (Type argument in type.GetGenericArguments())
+            {
+                pending.Enqueue(argument);
+            }
+
+            if (type.Namespace != "Lumyte.Graphics.RenderGraph" || !seen.Add(type))
+            {
+                continue;
+            }
+
+            foreach (MethodInfo method in type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            {
+                pending.Enqueue(method.ReturnType);
+                foreach (ParameterInfo parameter in method.GetParameters())
+                {
+                    pending.Enqueue(parameter.ParameterType);
+                }
+            }
+        }
+    }
+
     /// <summary>The imperative facade returns only adapter-owned mutable passes and recording contexts.</summary>
     [Fact]
     public void RenderGraphDoesNotLeakLegacyTemplateAuthorTypes()
     {
-        Type adapter = typeof(RenderGraph);
+        Type adapter = typeof(RenderGraphTemplateBuilder);
         MethodInfo pass = Assert.Single(adapter.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly), method => method.Name == "AddPass");
         Assert.Equal(typeof(RenderGraphPass), pass.ReturnType);
         Assert.Equal(typeof(Action<RenderGraphRecordingContext>), pass.GetParameters()[1].ParameterType);

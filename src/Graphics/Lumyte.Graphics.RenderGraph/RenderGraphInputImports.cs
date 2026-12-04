@@ -17,7 +17,7 @@ public static partial class RenderGraphInputImports
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(texture);
-        var graph = new RenderGraph();
+        var graph = new RenderGraphTemplateBuilder();
         var descriptor = GraphicsResourceDescriptor.Texture(new() { Width = texture.Width, Height = texture.Height, MipLevels = texture.MipLevels, ArrayLayers = texture.ArrayLayers, Format = texture.Format, Usage = texture.Usage });
         GraphicsTemplateTexture symbol = graph.InputTexture((TextureDesc)descriptor.Recipe, name);
         var native = new GraphicsNativeResourceField<(IGraphicsTexture Allocation, TextureState State, BarrierScope Scope), IGraphicsTexture>(name, descriptor, frame => frame.Allocation, frame => new(frame.State, frame.Scope));
@@ -40,7 +40,7 @@ public static partial class RenderGraphInputImports
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(buffer);
-        var graph = new RenderGraph();
+        var graph = new RenderGraphTemplateBuilder();
         var descriptor = GraphicsResourceDescriptor.Buffer(new BufferDesc<T> { Count = buffer.Count, Usage = buffer.Usage, Memory = buffer.Memory });
         GraphicsTemplateBuffer<T> symbol = graph.InputBuffer((BufferDesc<T>)descriptor.Recipe, name);
         var native = new GraphicsNativeResourceField<(IGraphicsBuffer<T> Allocation, BarrierScope Scope), IGraphicsBuffer<T>>(name, descriptor, frame => frame.Allocation, frame => new(TextureState.Undefined, frame.Scope));
@@ -64,7 +64,7 @@ public static partial class RenderGraphInputImports
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(buffer);
-        var graph = new RenderGraph();
+        var graph = new RenderGraphTemplateBuilder();
         var descriptor = GraphicsResourceDescriptor.ShaderData<T>(artifact, buffer.Count, buffer.Memory);
         GraphicsTemplateShaderDataBuffer<T> symbol = graph.ShaderDataBuffer<T>(artifact, buffer.Count, name, input: true, memory: buffer.Memory);
         var native = new GraphicsNativeResourceField<(IGraphicsShaderDataBuffer<T> Allocation, BarrierScope Scope), IGraphicsShaderDataBuffer<T>>(name, descriptor, frame => frame.Allocation, frame => new(TextureState.Undefined, frame.Scope));

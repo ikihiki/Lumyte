@@ -2,13 +2,13 @@ using Lumyte.Diagnostics.RenderGraph;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Pipelines;
 using Lumyte.Graphics.RenderGraph;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Graph = Lumyte.Graphics.RenderGraph.RenderGraphTemplateBuilder;
 
 namespace Lumyte.Diagnostics.Remote.Sample;
 
 internal static class RenderGraphSample
 {
-    internal static GraphicsPipelineBuilder Create(RenderGraphDiagnostics observer)
+    internal static CaptureSource Create(RenderGraphDiagnostics observer)
     {
         var graph = new Graph();
         var copyWrite = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyWrite);
@@ -67,10 +67,8 @@ internal static class RenderGraphSample
         graph.ExportTexture(output, TextureState.Sampled, sampledRead);
         var cpu = new GraphicsShape<int>([]);
         var contract = new GraphicsStageContract<int, int>(cpu, cpu, [], [], GraphicsStageEffects.None, inputProjection: _ => 0);
-        using GraphicsPipelineTemplate<int, RenderGraphOutput> template = graph.Compile(new GraphicsInputStage<int, int>(contract));
-        var execution = new GraphicsPipelineBuilder(new CompileOnlyDevice(), "sample-frame", observer);
-        execution.Invoke(template, 0);
-        return execution;
+        GraphicsPipelineTemplate<int, RenderGraphOutput> template = graph.Compile(new GraphicsInputStage<int, int>(contract));
+        return new(template, observer);
     }
 
     private static GraphicsTemplateTexture CreateTexture(Graph graph, string name, TextureFormat format = TextureFormat.Rgba8Unorm)
@@ -86,4 +84,16 @@ internal static class RenderGraphSample
     }
 
     private static void UnsupportedRecording(RenderGraphRecordingContext context) => throw new NotSupportedException("This sample provides declarations for compile diagnostics only.");
+
+    internal sealed class CaptureSource(GraphicsPipelineTemplate<int, RenderGraphOutput> template, RenderGraphDiagnostics observer) : IDisposable
+    {
+        public void Dispose() => template.Dispose();
+
+        internal CompiledGraphicsPipeline Compile(long frameId)
+        {
+            using var execution = new GraphicsPipelineBuilder(new CompileOnlyDevice(), "sample-frame", observer);
+            execution.Invoke(template, 0);
+            return execution.Compile(frameId);
+        }
+    }
 }

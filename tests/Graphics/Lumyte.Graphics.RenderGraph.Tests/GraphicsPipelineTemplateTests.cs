@@ -193,7 +193,7 @@ public sealed class GraphicsPipelineTemplateTests
     [Fact]
     public void RenderGraphCompileAndRawConvenienceUseOrdinaryInvocation()
     {
-        var graph = new RenderGraph();
+        var graph = new RenderGraphTemplateBuilder();
         GraphicsTemplateTexture image = graph.CreateTexture(Description);
         int records = 0;
         graph.AddPass("write", context =>
@@ -213,7 +213,7 @@ public sealed class GraphicsPipelineTemplateTests
         Assert.Equal(TextureState.CopySource, final.AfterState);
         Assert.Equal(Read, final.After);
 
-        var raw = new RenderGraph();
+        var raw = new RenderGraphTemplateBuilder();
         raw.AddPass("side-effect", _ => records++).KeepAlive();
         using var next = new GraphicsPipelineBuilder();
         next.AddRenderGraph(raw);
@@ -302,7 +302,7 @@ public sealed class GraphicsPipelineTemplateTests
     [Fact]
     public void TypedBufferTemplatesRemapCopiesAndOutputs()
     {
-        var author = new RenderGraph();
+        var author = new RenderGraphTemplateBuilder();
         var inputDescription = new BufferDesc<uint> { Count = 16, Usage = BufferUsage.CopySource, Memory = MemoryPreference.Upload };
         GraphicsTemplateBuffer<uint> input = author.InputBuffer(inputDescription);
         GraphicsTemplateBuffer<uint> output = author.CreateBuffer(new BufferDesc<uint> { Count = 16, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback });
@@ -359,7 +359,7 @@ public sealed class GraphicsPipelineTemplateTests
     [Fact]
     public void RawSourceRemainsUncompiledAfterRejectedTarget()
     {
-        var source = new RenderGraph();
+        var source = new RenderGraphTemplateBuilder();
         source.AddPass("keep", _ => { }).KeepAlive();
         using var closed = new GraphicsPipelineBuilder();
         closed.Dispose();
@@ -441,7 +441,7 @@ public sealed class GraphicsPipelineTemplateTests
     [Fact]
     public void RejectedRawSlotDoesNotConsumeSource()
     {
-        var source = new RenderGraph();
+        var source = new RenderGraphTemplateBuilder();
         GraphicsTemplateTexture input = source.InputTexture(Description);
         source.AddPass("read", _ => { }).UseTexture(input, TextureState.CopySource, Read).KeepAlive();
         var foreign = new GraphicsPipelineTemplateBuilder();

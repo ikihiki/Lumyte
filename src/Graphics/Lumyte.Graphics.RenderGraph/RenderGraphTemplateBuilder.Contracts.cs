@@ -4,7 +4,7 @@ using Lumyte.Graphics.Pipelines;
 namespace Lumyte.Graphics.RenderGraph;
 
 /// <summary>Associates adapter input symbols with typed contract fields.</summary>
-public sealed partial class RenderGraph
+public sealed partial class RenderGraphTemplateBuilder
 {
     private readonly Dictionary<GraphicsResourceField, object> _contractFields = [];
 

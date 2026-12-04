@@ -36,7 +36,7 @@ public static partial class RenderGraphInputImports
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(texture);
-        var graph = new RenderGraph();
+        var graph = new RenderGraphTemplateBuilder();
         var descriptor = GraphicsResourceDescriptor.Texture(texture.Description);
         GraphicsTemplateTexture symbol = graph.InputTexture(texture.Description, "export-input");
         var linked = new GraphicsLinkedTextureField<GraphicsPipelineTexture>("export-input", descriptor, value => value);

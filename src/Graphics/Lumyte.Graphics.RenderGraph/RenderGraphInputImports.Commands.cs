@@ -15,7 +15,7 @@ public static partial class RenderGraphInputImports
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(texture);
-        var graph = new RenderGraph();
+        var graph = new RenderGraphTemplateBuilder();
         var descriptor = GraphicsResourceDescriptor.Texture(texture.Description);
         GraphicsTemplateTexture symbol = graph.InputTexture(texture.Description, "target");
         var linked = new GraphicsLinkedTextureField<GraphicsPipelineTexture>("target", descriptor, value => value);
@@ -55,7 +55,7 @@ public static partial class RenderGraphInputImports
             throw new ArgumentException("Readback dimensions exceed the static resource descriptors.");
         }
 
-        var graph = new RenderGraph();
+        var graph = new RenderGraphTemplateBuilder();
         GraphicsTemplateTexture source = graph.InputTexture(texture.Description, "source");
         var destinationDescription = new BufferDesc<byte> { Count = readback.Count, Memory = readback.Memory, Usage = readback.Usage };
         GraphicsTemplateBuffer<byte> destination = graph.InputBuffer(destinationDescription, "destination");

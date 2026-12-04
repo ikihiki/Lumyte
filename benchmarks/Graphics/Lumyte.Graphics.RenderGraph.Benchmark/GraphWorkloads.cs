@@ -18,7 +18,7 @@ public static class GraphWorkloads
     public static Graph Build(CpuGraphicsDevice device, IGraphicsBuffer<uint> source, int passCount, GraphShape shape, IList<int>? order = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(passCount);
-        var graph = new Lumyte.Graphics.RenderGraph.RenderGraph();
+        var graph = new Lumyte.Graphics.RenderGraph.RenderGraphTemplateBuilder();
         BarrierScope read = new(PipelineStage.Copy, ResourceAccess.CopyRead);
         BarrierScope write = new(PipelineStage.Copy, ResourceAccess.CopyWrite);
         GraphicsTemplateBuffer<uint> imported = graph.InputBuffer(new BufferDesc<uint> { Count = source.Count, Usage = source.Usage, Memory = source.Memory }, "source");

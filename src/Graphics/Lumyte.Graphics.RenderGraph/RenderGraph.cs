@@ -1,92 +1,291 @@
 using Lumyte.Graphics.Abstractions;
+
 using Lumyte.Graphics.Pipelines;
 
 namespace Lumyte.Graphics.RenderGraph;
 
-/// <summary>Authors reusable graphics declarations without holding a device or recording owner.</summary>
-/// <remarks>Compile returns a graphics template. Insert it through the common builder's Invoke before final compilation.</remarks>
-public sealed partial class RenderGraph
+/// <summary>Provides standalone RenderGraph functionality.</summary>
+public sealed class RenderGraph : IDisposable
 {
-    private readonly GraphicsPipelineTemplateBuilder _declarations = new();
+    private readonly RenderGraphTemplateBuilder _adapter = new();
 
-    /// <summary>Declares a temporary texture without allocating it.</summary>
-    /// <param name="description">The static allocation recipe.</param>
-    /// <param name="name">The diagnostic name.</param>
-    /// <returns>A definition-local resource symbol.</returns>
-    public GraphicsTemplateTexture CreateTexture(TextureDesc description, string name = "texture") => _declarations.CreateTexture(description, name);
+    private readonly IGraphicDevice _device;
 
-    /// <summary>Declares a texture supplied explicitly at each insertion.</summary>
-    /// <param name="description">The checked descriptor contract.</param>
-    /// <param name="name">The diagnostic name.</param>
-    /// <returns>A definition-local input symbol.</returns>
-    public GraphicsTemplateTexture InputTexture(TextureDesc description, string name = "input") => _declarations.InputTexture(description, name);
+    private readonly string _name;
 
-    /// <summary>Declares reusable raw buffer storage.</summary>
-    /// <typeparam name="T">The unmanaged element.</typeparam>
-    /// <param name="description">The descriptor contract.</param>
-    /// <param name="name">The diagnostic name.</param>
-    /// <returns>A buffer symbol.</returns>
-    public GraphicsTemplateBuffer<T> CreateBuffer<T>(BufferDesc<T> description, string name = "buffer")
-        where T : unmanaged => _declarations.CreateBuffer(description, name);
+    private readonly List<GraphicsResourceField> _native = [];
 
-    /// <summary>Declares an explicitly bound typed buffer input.</summary>
-    /// <typeparam name="T">The unmanaged element.</typeparam>
-    /// <param name="description">The input descriptor contract.</param>
-    /// <param name="name">The diagnostic name.</param>
-    /// <returns>A buffer symbol with a typed Binding parameter.</returns>
-    public GraphicsTemplateBuffer<T> InputBuffer<T>(BufferDesc<T> description, string name = "buffer-input")
-        where T : unmanaged => _declarations.InputBuffer(description, name);
+    private readonly List<GraphicsResourceField> _logical = [];
 
-    /// <summary>Declares automatic typed shader data or an explicitly bound shader data input.</summary>
-    /// <typeparam name="T">The generated argument type.</typeparam>
-    /// <param name="artifact">The ABI artifact.</param>
-    /// <param name="count">The logical count.</param>
-    /// <param name="name">The diagnostic name.</param>
-    /// <param name="input">Whether to declare an input binding.</param>
-    /// <param name="memory">The exact input memory purpose; temporary data requires Automatic.</param>
-    /// <returns>The shader data symbol.</returns>
-    public GraphicsTemplateShaderDataBuffer<T> ShaderDataBuffer<T>(ShaderArtifact artifact, ulong count, string name = "shader-data", bool input = false, MemoryPreference memory = MemoryPreference.Automatic)
-        where T : struct, IShaderArguments => _declarations.ShaderDataBuffer<T>(artifact, count, name, input, memory);
+    private readonly List<GraphicsResourceOrigin> _origins = [];
 
-    /// <summary>Declares an observable external buffer access.</summary>
-    /// <param name="storage">The declared symbol.</param>
-    /// <param name="scope">The external accesses.</param>
-    public void ExportBuffer(GraphicsTemplateStorage storage, BarrierScope scope) => _declarations.ExportBuffer(storage, scope);
+    private readonly List<Func<GraphicsInputProjection<Frame>, object>> _project = [];
 
-    /// <summary>Declares a fixed recording stage.</summary>
-    /// <param name="name">The diagnostic name.</param>
-    /// <param name="record">The immutable borrowed recording recipe.</param>
-    /// <returns>The pass declaration.</returns>
-    public RenderGraphPass AddPass(string name, Action<RenderGraphRecordingContext> record) => new(_declarations.AddPass(name, context => record(new(context))));
+    private readonly List<object> _inputs = [];
 
-    /// <summary>Declares a projected result without making each insertion a global output root.</summary>
-    /// <param name="texture">The result symbol.</param>
-    public void MarkOutput(GraphicsTemplateTexture texture) => _declarations.MarkOutput(texture);
+    private readonly List<GraphicsResourceInitialState> _states = [];
 
-    /// <summary>Declares an observable final state and scope for an exported image.</summary>
-    /// <param name="texture">The exported symbol.</param>
-    /// <param name="state">The final state.</param>
-    /// <param name="scope">The final accesses.</param>
-    public void ExportTexture(GraphicsTemplateTexture texture, TextureState state, BarrierScope scope) => _declarations.ExportTexture(texture, state, scope);
+    private bool _closed;
 
-    /// <summary>Declares a typed per-invocation value without capturing it in this definition.</summary>
-    /// <typeparam name="T">The exact value type.</typeparam>
-    /// <returns>The immutable parameter identity.</returns>
-    internal GraphicsTemplateParameter<T> Parameter<T>() => _declarations.Parameter<T>();
+    /// <summary>Initializes a new instance of the <see cref="RenderGraph"/> class.Provides standalone RenderGraph functionality.</summary>
+    /// <param name="device">The device value.</param>
+    /// <param name="name">The name value.</param>
+    public RenderGraph(IGraphicDevice device, string name = "render-graph")
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        _device = device;
+        _name = name;
+    }
 
-    /// <summary>Declares a stage with fresh instance-owned preparation.</summary>
-    /// <typeparam name="T">The prepared payload.</typeparam>
-    /// <param name="name">The diagnostic name.</param>
-    /// <param name="prepare">The allocation-only preparation recipe.</param>
-    /// <param name="record">The recording recipe.</param>
-    /// <returns>The pass declaration.</returns>
-    internal GraphicsTemplatePass AddPass<T>(string name, Func<GraphicsTemplatePreparationContext, T> prepare, Action<GraphicsTemplateContext, T> record)
-        where T : class, IDisposable => _declarations.AddPass(name, prepare, record);
+    /// <summary>Provides standalone RenderGraph functionality.</summary>
+    /// <returns>The graph result.</returns>
+    /// <param name="description">The description value.</param>
+    /// <param name="name">The name value.</param>
+    public RenderGraphTexture CreateTexture(TextureDesc description, string name = "texture")
+    {
+        Check();
+        return new(this, _adapter.CreateTexture(description, name));
+    }
 
-    /// <summary>Analyzes reusable graphics declarations rather than producing a native recording plan.</summary>
-    /// <returns>The immutable graphics-specific template.</returns>
-    internal GraphicsPipelineTemplate Compile() => _declarations.Compile();
+    /// <typeparam name="T">The T value.</typeparam>
+    /// <summary>Provides standalone RenderGraph functionality.</summary>
+    /// <returns>The graph result.</returns>
+    /// <param name="description">The description value.</param>
+    /// <param name="name">The name value.</param>
+    public RenderGraphBuffer<T> CreateBuffer<T>(BufferDesc<T> description, string name = "buffer")
+    where T : unmanaged
+    {
+        Check();
+        return new(this, _adapter.CreateBuffer(description, name));
+    }
 
-    internal void ValidateInvocation(GraphicsPipelineBuilder destination, IReadOnlyDictionary<GraphicsTemplateTexture, GraphicsPipelineTexture>? inputs, GraphicsTemplateArguments? arguments)
-        => _declarations.ValidateInvocation(destination, inputs, arguments);
+    /// <typeparam name="T">The T value.</typeparam>
+    /// <summary>Provides standalone RenderGraph functionality.</summary>
+    /// <returns>The graph result.</returns>
+    /// <param name="artifact">The artifact value.</param>
+    /// <param name="count">The count value.</param>
+    /// <param name="name">The name value.</param>
+    public RenderGraphShaderData<T> CreateShaderDataBuffer<T>(ShaderArtifact artifact, ulong count, string name = "shader-data")
+    where T : struct, IShaderArguments
+    {
+        Check();
+        return new(this, _adapter.ShaderDataBuffer<T>(artifact, count, name));
+    }
+
+    /// <summary>Provides standalone RenderGraph functionality.</summary>
+    /// <returns>The graph result.</returns>
+    /// <param name="texture">The texture value.</param>
+    /// <param name="state">The state value.</param>
+    /// <param name="scope">The scope value.</param>
+    /// <param name="name">The name value.</param>
+    public RenderGraphTexture ImportTexture(IGraphicsTexture texture, TextureState state, BarrierScope scope, string name = "input")
+    {
+        Check();
+        ArgumentNullException.ThrowIfNull(texture);
+
+        var desc = new TextureDesc
+        {
+            Width = texture.Width,
+            Height = texture.Height,
+            MipLevels = texture.MipLevels,
+            ArrayLayers = texture.ArrayLayers,
+            Format = texture.Format,
+            Usage = texture.Usage,
+        };
+
+        name = $"{name}-{_inputs.Count}";
+        GraphicsTemplateTexture symbol = _adapter.InputTexture(desc, name);
+
+        int slot = _inputs.Count;
+
+        var native = new GraphicsNativeResourceField<Frame, IGraphicsTexture>(name, GraphicsResourceDescriptor.Texture(desc), frame => (IGraphicsTexture)frame.Resources[slot], frame => frame.States[slot]);
+
+        GraphicsResourceField<Input, IGraphicsTexture> field = _adapter.TextureField<Input>(symbol, value => (GraphicsResourceValue<IGraphicsTexture>)value.Resources[slot]);
+
+        Add(texture, new(state, scope), native, field, projection => projection.Resource(native));
+
+        return new(this, symbol);
+    }
+
+    /// <typeparam name="T">The T value.</typeparam>
+    /// <summary>Provides standalone RenderGraph functionality.</summary>
+    /// <returns>The graph result.</returns>
+    /// <param name="buffer">The buffer value.</param>
+    /// <param name="scope">The scope value.</param>
+    /// <param name="name">The name value.</param>
+    public RenderGraphBuffer<T> ImportBuffer<T>(IGraphicsBuffer<T> buffer, BarrierScope scope, string name = "buffer-input")
+    where T : unmanaged
+    {
+        Check();
+        ArgumentNullException.ThrowIfNull(buffer);
+
+        var desc = new BufferDesc<T>
+        {
+            Count = buffer.Count,
+            Usage = buffer.Usage,
+            Memory = buffer.Memory,
+        };
+
+        name = $"{name}-{_inputs.Count}";
+        GraphicsTemplateBuffer<T> symbol = _adapter.InputBuffer(desc, name);
+
+        int slot = _inputs.Count;
+
+        var native = new GraphicsNativeResourceField<Frame, IGraphicsBuffer<T>>(name, GraphicsResourceDescriptor.Buffer(desc), frame => (IGraphicsBuffer<T>)frame.Resources[slot], frame => frame.States[slot]);
+
+        GraphicsResourceField<Input, IGraphicsBuffer<T>> field = _adapter.BufferField<Input, T>(symbol, value => (GraphicsResourceValue<IGraphicsBuffer<T>>)value.Resources[slot]);
+
+        Add(buffer, new(TextureState.Undefined, scope), native, field, projection => projection.Resource(native));
+
+        return new(this, symbol);
+    }
+
+    /// <typeparam name="T">The T value.</typeparam>
+    /// <summary>Provides standalone RenderGraph functionality.</summary>
+    /// <returns>The graph result.</returns>
+    /// <param name="buffer">The buffer value.</param>
+    /// <param name="artifact">The artifact value.</param>
+    /// <param name="scope">The scope value.</param>
+    /// <param name="name">The name value.</param>
+    public RenderGraphShaderData<T> ImportShaderDataBuffer<T>(IGraphicsShaderDataBuffer<T> buffer, ShaderArtifact artifact, BarrierScope scope, string name = "shader-data-input")
+    where T : struct, IShaderArguments
+    {
+        Check();
+        ArgumentNullException.ThrowIfNull(buffer);
+
+        name = $"{name}-{_inputs.Count}";
+        GraphicsTemplateShaderDataBuffer<T> symbol = _adapter.ShaderDataBuffer<T>(artifact, buffer.Count, name, true, buffer.Memory);
+
+        int slot = _inputs.Count;
+
+        var native = new GraphicsNativeResourceField<Frame, IGraphicsShaderDataBuffer<T>>(name, GraphicsResourceDescriptor.ShaderData<T>(artifact, buffer.Count, buffer.Memory), frame => (IGraphicsShaderDataBuffer<T>)frame.Resources[slot], frame => frame.States[slot]);
+
+        GraphicsResourceField<Input, IGraphicsShaderDataBuffer<T>> field = _adapter.ShaderDataField<Input, T>(symbol, value => (GraphicsResourceValue<IGraphicsShaderDataBuffer<T>>)value.Resources[slot]);
+
+        Add(buffer, new(TextureState.Undefined, scope), native, field, projection => projection.Resource(native));
+
+        return new(this, symbol);
+    }
+
+    /// <summary>Provides standalone RenderGraph functionality.</summary>
+    /// <returns>The graph result.</returns>
+    /// <param name="name">The name value.</param>
+    /// <param name="record">The record value.</param>
+    public StandaloneRenderGraphPass AddPass(string name, Action<StandaloneRenderGraphContext> record)
+    {
+        Check();
+        ArgumentNullException.ThrowIfNull(record);
+
+        return new(this, _adapter.AddPass(name, context => record(new(this, context))));
+    }
+
+    /// <summary>Provides standalone RenderGraph functionality.</summary>
+    /// <param name="texture">The texture value.</param>
+    public void MarkOutput(RenderGraphTexture texture)
+    {
+        Check(texture);
+        _adapter.MarkOutput((GraphicsTemplateTexture)texture.Symbol);
+    }
+
+    /// <typeparam name="T">The T value.</typeparam>
+    /// <summary>Provides standalone RenderGraph functionality.</summary>
+    /// <param name="buffer">The buffer value.</param>
+    public void MarkOutput<T>(RenderGraphBuffer<T> buffer)
+    where T : unmanaged
+    {
+        Check(buffer);
+        _adapter.ExportBuffer((GraphicsTemplateBuffer<T>)buffer.Symbol, new(PipelineStage.Host, ResourceAccess.HostRead));
+    }
+
+    /// <summary>Provides standalone RenderGraph functionality.</summary>
+    /// <param name="texture">The texture value.</param>
+    /// <param name="state">The state value.</param>
+    /// <param name="scope">The scope value.</param>
+    public void ExportTexture(RenderGraphTexture texture, TextureState state, BarrierScope scope)
+    {
+        Check(texture);
+        _adapter.ExportTexture((GraphicsTemplateTexture)texture.Symbol, state, scope);
+    }
+
+    /// <typeparam name="T">The T value.</typeparam>
+    /// <summary>Provides standalone RenderGraph functionality.</summary>
+    /// <param name="buffer">The buffer value.</param>
+    /// <param name="scope">The scope value.</param>
+    public void ExportBuffer<T>(RenderGraphBuffer<T> buffer, BarrierScope scope)
+    where T : unmanaged
+    {
+        Check(buffer);
+        _adapter.ExportBuffer((GraphicsTemplateBuffer<T>)buffer.Symbol, scope);
+    }
+
+    /// <typeparam name="T">The T value.</typeparam>
+    /// <summary>Provides standalone RenderGraph functionality.</summary>
+    /// <param name="buffer">The buffer value.</param>
+    /// <param name="scope">The scope value.</param>
+    public void ExportShaderDataBuffer<T>(RenderGraphShaderData<T> buffer, BarrierScope scope)
+    where T : struct, IShaderArguments
+    {
+        Check(buffer);
+        _adapter.ExportBuffer((GraphicsTemplateStorage)buffer.Symbol, scope);
+    }
+
+    /// <summary>Provides standalone RenderGraph functionality.</summary>
+    /// <returns>The graph result.</returns>
+    public CompiledRenderGraph Compile()
+    {
+        Check();
+        _closed = true;
+
+        var contract = new GraphicsStageContract<Frame, Input>(new(_native), new(_logical), _origins, [], GraphicsStageEffects.None, inputProjection: projection => new(_project.Select(read => read(projection)).ToArray()));
+
+        using GraphicsPipelineTemplate<Frame, RenderGraphOutput> template = _adapter.Compile(new GraphicsInputStage<Frame, Input>(contract));
+
+        using var builder = new GraphicsPipelineBuilder(_device, _name);
+
+        GraphicsPipelineTemplateInstance instance = builder.Invoke(template, new Frame(_inputs.ToArray(), _states.ToArray()));
+
+        return new(this, builder.Compile(), instance);
+    }
+
+    /// <summary>Provides standalone RenderGraph functionality.</summary>
+    public void Dispose()
+    {
+        _closed = true;
+        _inputs.Clear();
+    }
+
+    internal void Check(RenderGraphResource resource)
+    {
+        Check();
+        ArgumentNullException.ThrowIfNull(resource);
+        if (!ReferenceEquals(resource.Owner, this))
+        {
+            throw new ArgumentException("Foreign graph resource.", nameof(resource));
+        }
+    }
+
+    internal void CheckOwner(RenderGraphResource resource)
+    {
+        ArgumentNullException.ThrowIfNull(resource);
+        if (!ReferenceEquals(resource.Owner, this))
+        {
+            throw new ArgumentException("Foreign graph resource.", nameof(resource));
+        }
+    }
+
+    internal void Check() => ObjectDisposedException.ThrowIf(_closed, this);
+
+    private void Add(object resource, GraphicsResourceInitialState state, GraphicsResourceField native, GraphicsResourceField logical, Func<GraphicsInputProjection<Frame>, object> projection)
+    {
+        _inputs.Add(resource);
+        _states.Add(state);
+        _native.Add(native);
+        _logical.Add(logical);
+        _origins.Add(new(logical, GraphicsResourceSource.Field(native)));
+        _project.Add(projection);
+    }
+
+    private sealed record Frame(object[] Resources, GraphicsResourceInitialState[] States);
+
+    private sealed record Input(object[] Resources);
 }
