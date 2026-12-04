@@ -5,11 +5,11 @@ using Lumyte.Graphics.Pipelines;
 namespace Lumyte.Graphics.RenderGraph;
 
 /// <summary>Provides standalone RenderGraph functionality.</summary>
-public sealed class RenderGraph : IDisposable
+public sealed partial class RenderGraph : IDisposable
 {
     private readonly RenderGraphTemplateBuilder _adapter = new();
 
-    private readonly IGraphicDevice _device;
+    private readonly IGraphicDevice? _device;
 
     private readonly string _name;
 
@@ -27,7 +27,13 @@ public sealed class RenderGraph : IDisposable
 
     private bool _closed;
 
-    /// <summary>Initializes a new instance of the <see cref="RenderGraph"/> class.Provides standalone RenderGraph functionality.</summary>
+    /// <summary>Initializes a new instance of the <see cref="RenderGraph"/> class for device-free template composition.</summary>
+    public RenderGraph()
+    {
+        _name = "render-graph-template";
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="RenderGraph"/> class for standalone recording.</summary>
     /// <param name="device">The device value.</param>
     /// <param name="name">The name value.</param>
     public RenderGraph(IGraphicDevice device, string name = "render-graph")
@@ -80,7 +86,7 @@ public sealed class RenderGraph : IDisposable
     /// <param name="name">The name value.</param>
     public RenderGraphTexture ImportTexture(IGraphicsTexture texture, TextureState state, BarrierScope scope, string name = "input")
     {
-        Check();
+        CheckStandalone();
         ArgumentNullException.ThrowIfNull(texture);
 
         var desc = new TextureDesc
@@ -116,7 +122,7 @@ public sealed class RenderGraph : IDisposable
     public RenderGraphBuffer<T> ImportBuffer<T>(IGraphicsBuffer<T> buffer, BarrierScope scope, string name = "buffer-input")
     where T : unmanaged
     {
-        Check();
+        CheckStandalone();
         ArgumentNullException.ThrowIfNull(buffer);
 
         var desc = new BufferDesc<T>
@@ -150,7 +156,7 @@ public sealed class RenderGraph : IDisposable
     public RenderGraphShaderData<T> ImportShaderDataBuffer<T>(IGraphicsShaderDataBuffer<T> buffer, ShaderArtifact artifact, BarrierScope scope, string name = "shader-data-input")
     where T : struct, IShaderArguments
     {
-        Check();
+        CheckStandalone();
         ArgumentNullException.ThrowIfNull(buffer);
 
         name = $"{name}-{_inputs.Count}";
@@ -233,14 +239,14 @@ public sealed class RenderGraph : IDisposable
     /// <returns>The graph result.</returns>
     public CompiledRenderGraph Compile()
     {
-        Check();
+        CheckStandalone();
         _closed = true;
 
         var contract = new GraphicsStageContract<Frame, Input>(new(_native), new(_logical), _origins, [], GraphicsStageEffects.None, inputProjection: projection => new(_project.Select(read => read(projection)).ToArray()));
 
         using GraphicsPipelineTemplate<Frame, RenderGraphOutput> template = _adapter.Compile(new GraphicsInputStage<Frame, Input>(contract));
 
-        using var builder = new GraphicsPipelineBuilder(_device, _name);
+        using var builder = new GraphicsPipelineBuilder(_device!, _name);
 
         GraphicsPipelineTemplateInstance instance = builder.Invoke(template, new Frame(_inputs.ToArray(), _states.ToArray()));
 
@@ -274,6 +280,24 @@ public sealed class RenderGraph : IDisposable
     }
 
     internal void Check() => ObjectDisposedException.ThrowIf(_closed, this);
+
+    private void CheckStandalone()
+    {
+        Check();
+        if (_device is null)
+        {
+            throw new InvalidOperationException("Native imports and standalone Compile require RenderGraph(device). Use symbolic inputs and CompileToTemplate on RenderGraph().");
+        }
+    }
+
+    private void CheckDeviceFree()
+    {
+        Check();
+        if (_device is not null || _inputs.Count != 0)
+        {
+            throw new InvalidOperationException("Reusable templates require device-free RenderGraph() without captured native imports.");
+        }
+    }
 
     private void Add(object resource, GraphicsResourceInitialState state, GraphicsResourceField native, GraphicsResourceField logical, Func<GraphicsInputProjection<Frame>, object> projection)
     {

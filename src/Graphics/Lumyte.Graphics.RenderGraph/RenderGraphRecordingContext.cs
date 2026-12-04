@@ -4,7 +4,7 @@ using Lumyte.Graphics.Pipelines;
 namespace Lumyte.Graphics.RenderGraph;
 
 /// <summary>Resolves frozen adapter symbols only during this synchronous recording callback.</summary>
-public sealed class RenderGraphRecordingContext
+internal sealed class RenderGraphRecordingContext
 {
     private readonly GraphicsTemplateContext _context;
 

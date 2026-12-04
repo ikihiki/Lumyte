@@ -5,7 +5,7 @@ namespace Lumyte.Graphics.RenderGraph;
 
 /// <summary>Authors reusable graphics declarations without holding a device or recording owner.</summary>
 /// <remarks>Compile returns a graphics template. Insert it through the common builder's Invoke before final compilation.</remarks>
-public sealed partial class RenderGraphTemplateBuilder
+internal sealed partial class RenderGraphTemplateBuilder
 {
     private readonly GraphicsPipelineTemplateBuilder _declarations = new();
 

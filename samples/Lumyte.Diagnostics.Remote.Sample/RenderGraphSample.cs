@@ -2,7 +2,7 @@ using Lumyte.Diagnostics.RenderGraph;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Pipelines;
 using Lumyte.Graphics.RenderGraph;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraphTemplateBuilder;
+using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
 
 namespace Lumyte.Diagnostics.Remote.Sample;
 
@@ -22,19 +22,19 @@ internal static class RenderGraphSample
         var depthWrite = new BarrierScope(PipelineStage.DepthStencil, ResourceAccess.DepthStencilWrite);
         var depthRead = new BarrierScope(PipelineStage.DepthStencil, ResourceAccess.DepthStencilRead);
 
-        GraphicsTemplateBuffer<uint> scene = graph.CreateBuffer(new BufferDesc<uint> { Count = 1024, Usage = BufferUsage.CopyDestination | BufferUsage.ShaderRead }, "scene-data");
-        GraphicsTemplateBuffer<uint> visible = graph.CreateBuffer(new BufferDesc<uint> { Count = 256, Usage = BufferUsage.ShaderRead | BufferUsage.ShaderWrite }, "visible-instances");
-        GraphicsTemplateTexture depth = CreateTexture(graph, "depth", TextureFormat.Depth32Float);
-        GraphicsTemplateTexture shadow = CreateTexture(graph, "shadow-depth", TextureFormat.Depth32Float);
-        GraphicsTemplateTexture gbuffer = CreateTexture(graph, "gbuffer");
-        GraphicsTemplateTexture hdr = CreateTexture(graph, "hdr-color");
-        GraphicsTemplateTexture bloomA = CreateTexture(graph, "bloom-a");
-        GraphicsTemplateTexture bloomB = CreateTexture(graph, "bloom-b");
-        GraphicsTemplateTexture post = CreateTexture(graph, "post-color");
-        GraphicsTemplateTexture grade = CreateTexture(graph, "graded-color");
-        GraphicsTemplateTexture ui = CreateTexture(graph, "ui-color");
-        GraphicsTemplateTexture output = CreateTexture(graph, "frame-output");
-        GraphicsTemplateBuffer<uint> debug = graph.CreateBuffer(new BufferDesc<uint> { Count = 16, Usage = BufferUsage.ShaderWrite }, "unused-debug-data");
+        RenderGraphBuffer<uint> scene = graph.CreateBuffer(new BufferDesc<uint> { Count = 1024, Usage = BufferUsage.CopyDestination | BufferUsage.ShaderRead }, "scene-data");
+        RenderGraphBuffer<uint> visible = graph.CreateBuffer(new BufferDesc<uint> { Count = 256, Usage = BufferUsage.ShaderRead | BufferUsage.ShaderWrite }, "visible-instances");
+        RenderGraphTexture depth = CreateTexture(graph, "depth", TextureFormat.Depth32Float);
+        RenderGraphTexture shadow = CreateTexture(graph, "shadow-depth", TextureFormat.Depth32Float);
+        RenderGraphTexture gbuffer = CreateTexture(graph, "gbuffer");
+        RenderGraphTexture hdr = CreateTexture(graph, "hdr-color");
+        RenderGraphTexture bloomA = CreateTexture(graph, "bloom-a");
+        RenderGraphTexture bloomB = CreateTexture(graph, "bloom-b");
+        RenderGraphTexture post = CreateTexture(graph, "post-color");
+        RenderGraphTexture grade = CreateTexture(graph, "graded-color");
+        RenderGraphTexture ui = CreateTexture(graph, "ui-color");
+        RenderGraphTexture output = CreateTexture(graph, "frame-output");
+        RenderGraphBuffer<uint> debug = graph.CreateBuffer(new BufferDesc<uint> { Count = 16, Usage = BufferUsage.ShaderWrite }, "unused-debug-data");
 
         graph.AddPass("obsolete-scene-upload", UnsupportedRecording).UseBuffer(scene, copyWrite);
         graph.AddPass("upload-scene", UnsupportedRecording).UseBuffer(scene, copyWrite, discard: true);
@@ -61,17 +61,17 @@ internal static class RenderGraphSample
         graph.AddPass("color-grade", UnsupportedRecording).UseTexture(post, TextureState.Sampled, sampledRead).UseTexture(grade, TextureState.ColorAttachment, colorWrite, discard: true);
         graph.AddPass("ui-base", UnsupportedRecording).UseTexture(grade, TextureState.Sampled, sampledRead).UseTexture(ui, TextureState.ColorAttachment, colorWrite, discard: true);
         graph.AddPass("ui-overlay", UnsupportedRecording).UseTexture(ui, TextureState.ColorAttachment, colorReadWrite);
-        RenderGraphPass copy = graph.AddPass("final-copy", UnsupportedRecording).UseTexture(ui, TextureState.CopySource, copyRead).UseTexture(output, TextureState.CopyDestination, copyWrite, discard: true);
+        StandaloneRenderGraphPass copy = graph.AddPass("final-copy", UnsupportedRecording).UseTexture(ui, TextureState.CopySource, copyRead).UseTexture(output, TextureState.CopyDestination, copyWrite, discard: true);
         graph.AddPass("frame-marker", UnsupportedRecording).DependsOn(copy).KeepAlive();
         graph.AddPass("unused-debug", UnsupportedRecording).UseBuffer(debug, computeWrite);
         graph.ExportTexture(output, TextureState.Sampled, sampledRead);
         var cpu = new GraphicsShape<int>([]);
         var contract = new GraphicsStageContract<int, int>(cpu, cpu, [], [], GraphicsStageEffects.None, inputProjection: _ => 0);
-        GraphicsPipelineTemplate<int, RenderGraphOutput> template = graph.Compile(new GraphicsInputStage<int, int>(contract));
+        GraphicsPipelineTemplate<int, RenderGraphOutput> template = graph.CompileToTemplate(new GraphicsInputStage<int, int>(contract));
         return new(template, observer);
     }
 
-    private static GraphicsTemplateTexture CreateTexture(Graph graph, string name, TextureFormat format = TextureFormat.Rgba8Unorm)
+    private static RenderGraphTexture CreateTexture(Graph graph, string name, TextureFormat format = TextureFormat.Rgba8Unorm)
     {
         var desc = new TextureDesc
         {
@@ -83,7 +83,7 @@ internal static class RenderGraphSample
         return graph.CreateTexture(desc, name);
     }
 
-    private static void UnsupportedRecording(RenderGraphRecordingContext context) => throw new NotSupportedException("This sample provides declarations for compile diagnostics only.");
+    private static void UnsupportedRecording(StandaloneRenderGraphContext context) => throw new NotSupportedException("This sample provides declarations for compile diagnostics only.");
 
     internal sealed class CaptureSource(GraphicsPipelineTemplate<int, RenderGraphOutput> template, RenderGraphDiagnostics observer) : IDisposable
     {

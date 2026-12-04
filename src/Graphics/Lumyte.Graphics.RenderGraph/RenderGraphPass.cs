@@ -4,7 +4,7 @@ using Lumyte.Graphics.Pipelines;
 namespace Lumyte.Graphics.RenderGraph;
 
 /// <summary>Declares mutable resource accesses only inside the RenderGraph author adapter.</summary>
-public sealed class RenderGraphPass
+internal sealed class RenderGraphPass
 {
     internal RenderGraphPass(GraphicsTemplatePass symbol)
     {

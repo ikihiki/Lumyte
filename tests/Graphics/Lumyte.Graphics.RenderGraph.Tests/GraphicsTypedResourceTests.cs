@@ -39,14 +39,14 @@ public sealed class GraphicsTypedResourceTests
         commands.Dispose();
     }
 
-    /// <summary>Checks normal typed invocation of a contract-compiled RenderGraphTemplateBuilder adapter.</summary>
+    /// <summary>Checks normal typed invocation of a contract-compiled RenderGraph adapter.</summary>
     [Fact]
     public void ContractAdapterCopiesWithNormalTypedInvoke()
     {
-        var graph = new RenderGraphTemplateBuilder();
-        GraphicsTemplateTexture source = graph.InputTexture(Description, "source");
-        GraphicsTemplateTexture destination = graph.InputTexture(Description, "destination");
-        graph.AddPass("copy", context => context.Context.Commands.CopyTexture(new() { Texture = context.Context.GetTexture(context.Texture(source)), Width = 16, Height = 16 }, new() { Texture = context.Context.GetTexture(context.Texture(destination)), Width = 16, Height = 16 }))
+        var graph = new RenderGraph();
+        RenderGraphTexture source = graph.InputTexture(Description, "source");
+        RenderGraphTexture destination = graph.InputTexture(Description, "destination");
+        graph.AddPass("copy", context => context.Commands.CopyTexture(new() { Texture = context.GetTexture(source), Width = 16, Height = 16 }, new() { Texture = context.GetTexture(destination), Width = 16, Height = 16 }))
             .UseTexture(source, TextureState.CopySource, new(PipelineStage.Copy, ResourceAccess.CopyRead))
             .UseTexture(destination, TextureState.CopyDestination, new(PipelineStage.Copy, ResourceAccess.CopyWrite));
         graph.MarkOutput(destination);
@@ -56,7 +56,7 @@ public sealed class GraphicsTypedResourceTests
         GraphicsResourceField<Pair, IGraphicsTexture> sourceField = graph.TextureField<Pair>(source, pair => pair.Source);
         GraphicsResourceField<Pair, IGraphicsTexture> destinationField = graph.TextureField<Pair>(destination, pair => pair.Destination);
         var contract = new GraphicsStageContract<Frame, Pair>(new([sourceNative, destinationNative]), new([sourceField, destinationField]), [new(sourceField, GraphicsResourceSource.Field(sourceNative)), new(destinationField, GraphicsResourceSource.Field(destinationNative))], [], GraphicsStageEffects.None, inputProjection: projection => new(projection.Resource(sourceNative), projection.Resource(destinationNative)));
-        using GraphicsPipelineTemplate<Frame, RenderGraphOutput> template = graph.Compile(new GraphicsInputStage<Frame, Pair>(contract));
+        using GraphicsPipelineTemplate<Frame, RenderGraphOutput> template = graph.CompileToTemplate(new GraphicsInputStage<Frame, Pair>(contract));
         using var sourceTexture = new TestTexture { Usage = Description.Usage, MipLevels = 1, ArrayLayers = 1 };
         using var destinationTexture = new TestTexture { Usage = Description.Usage, MipLevels = 1, ArrayLayers = 1 };
         using var builder = new GraphicsPipelineBuilder();

@@ -18,21 +18,21 @@ public static class GraphWorkloads
     public static Graph Build(CpuGraphicsDevice device, IGraphicsBuffer<uint> source, int passCount, GraphShape shape, IList<int>? order = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(passCount);
-        var graph = new Lumyte.Graphics.RenderGraph.RenderGraphTemplateBuilder();
+        var graph = new Lumyte.Graphics.RenderGraph.RenderGraph();
         BarrierScope read = new(PipelineStage.Copy, ResourceAccess.CopyRead);
         BarrierScope write = new(PipelineStage.Copy, ResourceAccess.CopyWrite);
-        GraphicsTemplateBuffer<uint> imported = graph.InputBuffer(new BufferDesc<uint> { Count = source.Count, Usage = source.Usage, Memory = source.Memory }, "source");
-        GraphicsTemplateBuffer<uint> previous = imported;
-        RenderGraphPass? previousPass = null;
-        var branches = new List<RenderGraphPass>();
+        RenderGraphBuffer<uint> imported = graph.InputBuffer(new BufferDesc<uint> { Count = source.Count, Usage = source.Usage, Memory = source.Memory }, "source");
+        RenderGraphBuffer<uint> previous = imported;
+        StandaloneRenderGraphPass? previousPass = null;
+        var branches = new List<StandaloneRenderGraphPass>();
         for (int i = 0; i < passCount; i++)
         {
             int ordinal = i;
-            GraphicsTemplateBuffer<uint> input = shape == GraphShape.FanOutJoin ? imported : previous;
-            GraphicsTemplateBuffer<uint> output = shape == GraphShape.ImportedAlias
+            RenderGraphBuffer<uint> input = shape == GraphShape.FanOutJoin ? imported : previous;
+            RenderGraphBuffer<uint> output = shape == GraphShape.ImportedAlias
                 ? imported
                 : graph.CreateBuffer(new BufferDesc<uint> { Count = 64, Usage = BufferUsage.CopySource | BufferUsage.CopyDestination }, $"temporary-{i}");
-            RenderGraphPass pass = graph.AddPass($"copy-{i}", context =>
+            StandaloneRenderGraphPass pass = graph.AddPass($"copy-{i}", context =>
             {
                 order?.Add(ordinal);
                 ulong inputOffset = shape == GraphShape.ImportedAlias ? (ulong)(ordinal % 2) * 32 : 0;
@@ -66,20 +66,20 @@ public static class GraphWorkloads
 
         if (shape == GraphShape.FanOutJoin)
         {
-            RenderGraphPass join = graph.AddPass("join", _ => order?.Add(passCount)).KeepAlive();
-            foreach (RenderGraphPass branch in branches)
+            StandaloneRenderGraphPass join = graph.AddPass("join", _ => order?.Add(passCount)).KeepAlive();
+            foreach (StandaloneRenderGraphPass branch in branches)
             {
                 join.DependsOn(branch);
             }
         }
 
         graph.ExportBuffer(previous, read);
-        GraphicsTemplateBuffer<uint> dead = graph.CreateBuffer(new BufferDesc<uint> { Count = 64, Usage = BufferUsage.CopyDestination }, "dead");
+        RenderGraphBuffer<uint> dead = graph.CreateBuffer(new BufferDesc<uint> { Count = 64, Usage = BufferUsage.CopyDestination }, "dead");
         graph.AddPass("dead", _ => throw new InvalidOperationException("Culled branch was recorded.")).UseBuffer(dead, write);
         var native = new GraphicsNativeResourceField<IGraphicsBuffer<uint>, IGraphicsBuffer<uint>>("source", GraphicsResourceDescriptor.Buffer(imported.Description), value => value, _ => new(TextureState.Undefined, read));
         GraphicsResourceField<GraphicsResourceValue<IGraphicsBuffer<uint>>, IGraphicsBuffer<uint>> field = graph.BufferField<GraphicsResourceValue<IGraphicsBuffer<uint>>, uint>(imported, value => value);
         var contract = new GraphicsStageContract<IGraphicsBuffer<uint>, GraphicsResourceValue<IGraphicsBuffer<uint>>>(new([native]), new([field]), [new(field, GraphicsResourceSource.Field(native))], [], GraphicsStageEffects.None, inputProjection: projection => projection.Resource(native));
-        using GraphicsPipelineTemplate<IGraphicsBuffer<uint>, RenderGraphOutput> template = graph.Compile(new GraphicsInputStage<IGraphicsBuffer<uint>, GraphicsResourceValue<IGraphicsBuffer<uint>>>(contract));
+        using GraphicsPipelineTemplate<IGraphicsBuffer<uint>, RenderGraphOutput> template = graph.CompileToTemplate(new GraphicsInputStage<IGraphicsBuffer<uint>, GraphicsResourceValue<IGraphicsBuffer<uint>>>(contract));
         var execution = new Graph(device);
         execution.Invoke(template, source);
         return execution;

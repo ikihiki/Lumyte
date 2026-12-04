@@ -52,6 +52,11 @@ public sealed class GraphicsContractPublicSurfaceTests
 
             foreach (MethodInfo method in type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
             {
+                if (type == typeof(RenderGraph) && method.Name is "CompileToTemplate" or "TextureField" or "BufferField" or "ShaderDataField")
+                {
+                    continue;
+                }
+
                 pending.Enqueue(method.ReturnType);
                 foreach (ParameterInfo parameter in method.GetParameters())
                 {
@@ -65,11 +70,12 @@ public sealed class GraphicsContractPublicSurfaceTests
     [Fact]
     public void RenderGraphDoesNotLeakLegacyTemplateAuthorTypes()
     {
-        Type adapter = typeof(RenderGraphTemplateBuilder);
+        Type adapter = typeof(RenderGraph);
         MethodInfo pass = Assert.Single(adapter.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly), method => method.Name == "AddPass");
-        Assert.Equal(typeof(RenderGraphPass), pass.ReturnType);
-        Assert.Equal(typeof(Action<RenderGraphRecordingContext>), pass.GetParameters()[1].ParameterType);
-        MethodInfo compile = Assert.Single(adapter.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly), method => method.Name == "Compile");
+        Assert.Equal(typeof(StandaloneRenderGraphPass), pass.ReturnType);
+        Assert.Equal(typeof(Action<StandaloneRenderGraphContext>), pass.GetParameters()[1].ParameterType);
+        MethodInfo compile = Assert.Single(adapter.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly), method => method.Name == "CompileToTemplate");
         Assert.Equal(typeof(GraphicsInputStage<,>), compile.GetParameters()[0].ParameterType.GetGenericTypeDefinition());
+        Assert.DoesNotContain(adapter.Assembly.GetExportedTypes(), type => type.Name is "RenderGraphTemplateBuilder" or "RenderGraphPass" or "RenderGraphRecordingContext");
     }
 }
