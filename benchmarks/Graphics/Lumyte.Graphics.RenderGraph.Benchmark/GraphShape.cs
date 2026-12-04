@@ -11,4 +11,7 @@ public enum GraphShape
 
     /// <summary>Repeated imports reuse one handle; copies alternate disjoint ranges of the borrowed allocation.</summary>
     ImportedAlias,
+
+    /// <summary>Independent writes with only the final branch observed.</summary>
+    CullHeavy,
 }

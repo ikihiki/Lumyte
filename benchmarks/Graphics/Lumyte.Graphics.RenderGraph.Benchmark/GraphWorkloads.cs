@@ -28,7 +28,7 @@ public static class GraphWorkloads
         for (int i = 0; i < passCount; i++)
         {
             int ordinal = i;
-            RenderGraphBuffer<uint> input = shape == GraphShape.FanOutJoin ? imported : previous;
+            RenderGraphBuffer<uint> input = shape is GraphShape.FanOutJoin or GraphShape.CullHeavy ? imported : previous;
             RenderGraphBuffer<uint> output = shape == GraphShape.ImportedAlias
                 ? imported
                 : graph.CreateBuffer(new BufferDesc<uint> { Count = 64, Usage = BufferUsage.CopySource | BufferUsage.CopyDestination }, $"temporary-{i}");

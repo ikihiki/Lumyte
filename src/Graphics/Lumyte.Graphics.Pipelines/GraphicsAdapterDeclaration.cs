@@ -12,7 +12,7 @@ internal sealed class GraphicsAdapterDeclaration<TInput, TOutput>
     private readonly GraphicsTemplateParameter[] _parameters;
     private readonly GraphicsTemplateStorage[] _storage;
     private readonly KeyValuePair<GraphicsTemplateStorage, Lumyte.Graphics.Abstractions.BarrierScope>[] _storageExports;
-    private readonly KeyValuePair<GraphicsResourceField, object>[] _fields;
+    private readonly IReadOnlyDictionary<GraphicsResourceField, object> _fields;
 
     internal GraphicsAdapterDeclaration(GraphicsPipelineTemplate snapshot, GraphicsTemplateParameter<GraphicsInvocationState> parameter, IReadOnlyDictionary<GraphicsResourceField, object> fields)
     {
@@ -24,26 +24,22 @@ internal sealed class GraphicsAdapterDeclaration<TInput, TOutput>
             throw new ArgumentException("Adapter declaration budget exceeded.");
         }
 
-        _textures = snapshot.Textures.ToArray();
-        _passes = snapshot.Passes.Select(pass => pass with
-        {
-            Uses = pass.Uses.ToArray(),
-            Dependencies = pass.Dependencies.ToArray(),
-            Samplers = pass.Samplers.ToArray(),
-            StorageUses = pass.StorageUses.ToArray(),
-        }).ToArray();
-        _outputs = snapshot.Outputs.ToArray();
-        _exports = snapshot.Exports.ToArray();
-        _parameters = snapshot.Parameters.ToArray();
-        _storage = snapshot.Storage.ToArray();
-        _storageExports = snapshot.StorageExports.ToArray();
-        _fields = fields.ToArray();
+        // Compile already detached every metadata array from the now-closed author.
+        // Share that frozen owner; only caller-owned field correspondence needs a copy.
+        _textures = snapshot.Textures;
+        _passes = snapshot.Passes;
+        _outputs = snapshot.Outputs;
+        _exports = snapshot.Exports;
+        _parameters = snapshot.Parameters;
+        _storage = snapshot.Storage;
+        _storageExports = snapshot.StorageExports;
+        _fields = new System.Collections.ObjectModel.ReadOnlyDictionary<GraphicsResourceField, object>(new Dictionary<GraphicsResourceField, object>(fields));
         Parameter = parameter;
     }
 
     internal GraphicsTemplateParameter<GraphicsInvocationState> Parameter { get; }
 
-    internal GraphicsPipelineTemplate Materialize() => new(_textures.ToArray(), _passes.Select(pass => pass with { Uses = pass.Uses.ToArray(), Dependencies = pass.Dependencies.ToArray(), Samplers = pass.Samplers.ToArray(), StorageUses = pass.StorageUses.ToArray() }).ToArray(), _outputs.ToArray(), _exports.ToArray(), _parameters.ToArray(), _storage.ToArray(), _storageExports.ToArray());
+    internal GraphicsPipelineTemplate Materialize() => new(_textures, _passes, _outputs, _exports, _parameters, _storage, _storageExports);
 
-    internal IReadOnlyDictionary<GraphicsResourceField, object> Fields() => _fields.ToDictionary(pair => pair.Key, pair => pair.Value);
+    internal IReadOnlyDictionary<GraphicsResourceField, object> Fields() => _fields;
 }

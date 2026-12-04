@@ -14,11 +14,11 @@ public class GraphBenchmarks
     private IGraphicsBuffer<uint> _source = null!;
 
     /// <summary>Gets or sets the bounded number of retained copies.</summary>
-    [Params(8, 32)]
+    [Params(4, 32, 128)]
     public int PassCount { get; set; }
 
     /// <summary>Gets or sets the dependency shape.</summary>
-    [Params(GraphShape.Chain, GraphShape.FanOutJoin, GraphShape.ImportedAlias)]
+    [Params(GraphShape.Chain, GraphShape.FanOutJoin, GraphShape.ImportedAlias, GraphShape.CullHeavy)]
     public GraphShape Shape { get; set; }
 
     /// <summary>Creates the reusable imported allocation, outside the measured boundary.</summary>

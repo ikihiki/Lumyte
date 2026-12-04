@@ -17,6 +17,12 @@ public sealed class GraphCpuTests
     /// <param name="shape">The dependency and alias shape.</param>
     /// <param name="passCount">The bounded live copy count.</param>
     [Theory]
+    [InlineData(GraphShape.Chain, 4)]
+    [InlineData(GraphShape.Chain, 128)]
+    [InlineData(GraphShape.FanOutJoin, 4)]
+    [InlineData(GraphShape.FanOutJoin, 128)]
+    [InlineData(GraphShape.ImportedAlias, 4)]
+    [InlineData(GraphShape.ImportedAlias, 128)]
     [InlineData(GraphShape.Chain, 8)]
     [InlineData(GraphShape.Chain, 32)]
     [InlineData(GraphShape.FanOutJoin, 8)]
@@ -52,6 +58,37 @@ public sealed class GraphCpuTests
 
         Assert.Equal(borrowed, device.Counters.LiveResources);
         Assert.Equal(64UL, source.Count);
+    }
+
+    /// <summary>Cull-heavy fresh compilation retains only the last independent write and allocates nothing before recording.</summary>
+    /// <param name="passCount">The authored branch count.</param>
+    [Theory]
+    [InlineData(4)]
+    [InlineData(32)]
+    [InlineData(128)]
+    public void CullHeavyCompilationPreservesOnlyObservedBranch(int passCount)
+    {
+        using var device = new CpuGraphicsDevice();
+        using IGraphicsBuffer<uint> source = device.CreateBuffer<uint>(new() { Count = 64, Usage = BufferUsage.CopySource | BufferUsage.CopyDestination });
+        long borrowed = device.Counters.LiveResources;
+        var order = new List<int>();
+        device.ResetCounters();
+        using (Graph graph = GraphWorkloads.Build(device, source, passCount, GraphShape.CullHeavy, order))
+        using (CompiledGraphicsPipeline plan = graph.Compile())
+        {
+            Assert.Equal(1, plan.Statistics.LivePasses);
+            Assert.Equal(passCount, plan.CulledPassNames.Count);
+            Assert.Equal(0, device.Counters.BufferCreates);
+            using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
+            plan.Record(commands);
+            commands.Finish();
+            Assert.Equal(new[] { passCount - 1 }, order);
+            Assert.Equal(1, device.Counters.Copies);
+            Assert.Equal(1, device.Counters.BufferCreates);
+            Assert.Equal(0, device.Counters.Submissions);
+        }
+
+        Assert.Equal(borrowed, device.Counters.LiveResources);
     }
 
     /// <summary>Built-in effects prepare and record nonempty stages; shared DAG nodes expand only once.</summary>
