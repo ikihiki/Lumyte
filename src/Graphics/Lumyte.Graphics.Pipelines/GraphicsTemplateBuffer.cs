@@ -18,7 +18,9 @@ public sealed class GraphicsTemplateBuffer<T> : GraphicsTemplateStorage
     public BufferDesc<T> Description { get; }
 
     /// <summary>Gets the required typed input parameter, or null for temporary storage.</summary>
-    public GraphicsTemplateParameter<GraphicsPipelineBuffer<T>>? Binding { get; }
+    internal GraphicsTemplateParameter<GraphicsPipelineBuffer<T>>? Binding { get; }
+
+    internal override bool OwnsBinding(GraphicsTemplateParameter parameter) => ReferenceEquals(Binding, parameter);
 
     internal override GraphicsPipelineResource Instantiate(GraphicsPipelineBuilder builder, IReadOnlyDictionary<GraphicsTemplateParameter, object?> arguments)
         => Binding is null ? builder.CreateBuffer(Description, Name) : (GraphicsPipelineBuffer<T>)arguments[Binding]!;
@@ -36,21 +38,14 @@ public sealed class GraphicsTemplateBuffer<T> : GraphicsTemplateStorage
         }
     }
 
-    internal override void Declare(GraphicsPipelinePass pass, GraphicsPipelineResource resource, ulong offset, ulong count, BarrierScope scope, bool discard)
+    internal override void Declare(GraphicsPipelinePass pass, GraphicsPipelineResource resource, ulong offset, ulong count, BarrierScope scope, bool discard, bool registerReference = true)
     {
-        if (discard)
+        if (discard && (offset != 0 || count != Count))
         {
-            if (offset != 0 || count != Count)
-            {
-                throw new ArgumentException("Discard requires the entire buffer.");
-            }
+            throw new ArgumentException("Discard requires the entire buffer.");
+        }
 
-            pass.UseBuffer((GraphicsPipelineBuffer<T>)resource, scope, true);
-        }
-        else
-        {
-            pass.UseBuffer((GraphicsPipelineBuffer<T>)resource, offset, count, scope);
-        }
+        pass.UseBufferCore((GraphicsPipelineBuffer<T>)resource, offset, count, scope, discard, repeated: true, registerReference);
     }
 
     internal override void ValidateUse(ulong offset, ulong count, BarrierScope scope, bool discard)

@@ -1,39 +1,24 @@
 # Lumyte.Graphics.RenderGraph
 
-RenderGraphはdevice-freeのテンプレート作者adapterです。runtime builderは継承せず、
-`Compile()`は [Graphics.Pipelines](../Lumyte.Graphics.Pipelines/README.md) の
-`GraphicsPipelineTemplate`を返します。GPU資源・pass・use・state/scope・依存・準備recipeを
-テンプレートとして保持し、実行時の画像・prepared ownerは保存しません。
+RenderGraphはdevice-freeの専用宣言adapterです。AddPass/Create/Import/Use/DependsOnはこの名前空間の宣言だけに属し、共通pipeline作者や実行builderの公開APIにはありません。
+
+`Compile(inputStage)`は明示的な`GraphicsInputStage<TFrame,TInput>`を受け、通常の`GraphicsPipelineTemplate<TFrame,RenderGraphOutput>`を返します。入力stageも独立したContractを持ち、全入力symbolとnative取得fieldを一対一に対応させます。`TextureField`/`BufferField`/`ShaderDataField`で対応する論理fieldを構築し、input ContractのOriginsとInputProjectionを宣言してください。
 
 ```csharp
-var author = new RenderGraph();
-GraphicsTemplateTexture input = author.InputTexture(inputDescription);
-GraphicsTemplateTexture result = author.CreateTexture(outputDescription);
-// author.AddPass(...).UseTexture(...)でsymbolに対するrecord recipeと依存を宣言する。
-author.MarkOutput(result);
-using GraphicsPipelineTemplate template = author.Compile();
-
+using GraphicsPipelineTemplate<Frame, RenderGraphOutput> template =
+    author.Compile(inputStage);
 using var builder = new GraphicsPipelineBuilder(device);
-GraphicsPipelineTemplateInstance call = builder.Invoke(template,
-    new Dictionary<GraphicsTemplateTexture, GraphicsPipelineTexture> { [input] = liveInput });
-builder.MarkOutput(call.Texture(result));
+builder.Invoke(template, frame);
 using CompiledGraphicsPipeline plan = builder.Compile();
-// Record / Finish / Submit / Wait / 完了後のDispose。
+// RecordAsync / Finish / Submit / Wait / 完了後のDispose。
 ```
 
-この抜粋ではwriterのrecord recipeを省略しています。未初期化の結果は実際のCompileで拒否します。
-作成済みtemplateは通常のInvokeへ渡します。`builder.AddRenderGraph(rawAuthor, inputs, arguments)`は
-未CompileのRenderGraphだけを受け、内部でCompile→Invoke→一時template閉鎖を行う省略記法です。
-この拡張は上位assemblyに置き、共通側からRenderGraphへ依存しません。
+完全な画像・buffer入力とcopyの例は`samples/Lumyte.Graphics.Shared/RenderGraphExercise.cs`にあります。引数map、binding map、未Compileの作者を実行builderへ渡す入口はありません。input native allocationを再利用templateのclosureへcaptureしないでください。
 
-専用GraphicsPipelineTemplateBuilderでも同じGPU定義を直接作れます。
-InputBuffer/CreateBuffer/ShaderDataBufferとtyped parameter、range/accessの宣言にも対応します。
-入力native allocationはテンプレートにcaptureせず、Invokeへ明示bindingします。
-MarkOutputは戻り値projectionであり、挿入した全passを強制的に生存させません。
-最終出力はcallerがMarkOutputし、Exportは観測可能な外部最終state/scopeとして区別します。
+adapterは全資源・pass・use・依存とfield対応をコピーした内部immutable宣言を、共通側の検査付きlowering境界へ一括で渡します。callback時に作者を再生したりtopologyを追加したりしません。各挿入は通常の共通stage契約、準備・参照・記録、culling、barrier、所有権の検査を通ります。
 
-旧RenderGraph(device).Compileの一回記録用APIは残しません。
-raw imperativeなconsumerはGraphicsPipelineBuilderを直接使い、
-旧RenderGraphTexture/Context等は共通GraphicsPipeline型へ移行してください。
-同じ一つのcompilerがInvoke後の全体のculling/barrier/allocation/preparation/record/lifetimeを管理します。
-詳細は [GRAPHICS-0072](../../../docs/adr/graphics/GRAPHICS-0072-image-effect-pipelines.md) を参照してください。
+`RenderGraphRecordingContext`は宣言されたGetTexture/GetBuffer/GetShaderDataBuffer、正確な宣言済みCreateTextureViewと同期Commandsを提供します。attachment viewも`UseTexture(texture,view,state,scope)`へ静的に宣言します。ビューは計画からの借用で、callback外ではcontextを使用できません。ビュー予算は全挿入で4096、準備/native確保前に検査します。
+
+既存engineの入力取り込みは`RenderGraphInputImports`の型付きinputstage便利入口を利用できます。これらもCompile(inputStage)と通常Invokeを通り、GPU確保や命令記録を挿入時には行いません。最終出力をrootにしない挿入には`GraphicsOutputSelection.None`を明示し、外部write/Observableだけを保持します。
+
+[共通作者API](../Lumyte.Graphics.Pipelines/README.md)と[GRAPHICS-0074](../../../docs/adr/graphics/GRAPHICS-0074-contract-based-graphics-pipelines.md)を参照してください。

@@ -3,7 +3,7 @@ using Lumyte.Graphics.Pipelines;
 namespace Lumyte.Graphics.RenderGraph;
 
 /// <summary>Provides raw-source convenience over the ordinary graphics template insertion path.</summary>
-public static class RenderGraphPipelineExtensions
+internal static class RenderGraphPipelineExtensions
 {
     /// <summary>Compiles an uncompiled author graph and inserts it through normal Invoke.</summary>
     /// <param name="builder">The final common plan builder.</param>

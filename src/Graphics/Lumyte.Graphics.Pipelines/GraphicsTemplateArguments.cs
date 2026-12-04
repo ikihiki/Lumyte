@@ -1,7 +1,7 @@
 namespace Lumyte.Graphics.Pipelines;
 
 /// <summary>Collects typed invocation values which are snapshotted at admission.</summary>
-public sealed class GraphicsTemplateArguments
+internal sealed class GraphicsTemplateArguments
 {
     private readonly Dictionary<GraphicsTemplateParameter, object?> _values = [];
 

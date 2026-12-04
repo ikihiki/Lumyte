@@ -140,6 +140,46 @@ internal sealed class PipelineBindingLookup
         throw new ArgumentException("No shader registration was found for this exact typed buffer offset/count. Declare the requested range and shader access on the pass before compilation.");
     }
 
+    internal IGpuRef<IGraphicsSampler> ResolvePreparedSampler(GraphicsPipelinePass pass, SamplerDesc desc)
+    {
+        _owner.ValidateLookup(Core, pass);
+        foreach ((ResourceKey key, object? reference) in _references)
+        {
+            if (key.Resource is GraphicsPipelineSampler sampler && sampler.Key is SamplerDesc declared && declared == desc && reference is IGpuRef<IGraphicsSampler> typed)
+            {
+                return typed;
+            }
+        }
+
+        throw new ArgumentException("Declare this sampler before preparation.");
+    }
+
+    internal IGpuRef<T> ResolvePreparedBuffer<T>(GraphicsPipelinePass pass, GraphicsPipelineResource buffer, ulong offset, ulong count)
+    {
+        _owner.ValidateLookup(Core, pass);
+        ArgumentOutOfRangeException.ThrowIfZero(count);
+        foreach ((ResourceKey key, object? reference) in _references)
+        {
+            if (ReferenceEquals(key.Resource, buffer) && reference is IGpuRef<T> typed && key.Offset == offset && key.Count == count)
+            {
+                return typed;
+            }
+        }
+
+        throw new ArgumentException("Declare this exact shader range before preparation.");
+    }
+
+    internal IGpuRef<IGraphicsTextureView> ResolvePreparedTexture(GraphicsPipelinePass pass, GraphicsPipelineTexture texture, TextureViewDesc? desc)
+    {
+        _owner.ValidateLookup(Core, pass);
+        if (_references.TryGetValue(new(texture, desc ?? new TextureViewDesc(), 0, 0, ArgumentBufferAccess.Read), out object? reference) && reference is IGpuRef<IGraphicsTextureView> typed)
+        {
+            return typed;
+        }
+
+        throw new ArgumentException("Declare this exact sampled view before preparation.");
+    }
+
     private bool Add(ResourceKey key)
     {
         _owner.ValidateBuilding();

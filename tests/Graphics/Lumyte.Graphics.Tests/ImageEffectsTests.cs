@@ -154,7 +154,7 @@ public sealed class ImageEffectsTests
         Assert.Equal(3, pipeline.StageCount);
         var reusableBounds = new EffectPixelRect(17, -9, 2, 2);
         using ImageEffectGraphicsTemplate graphicsTemplate = pipeline.Specialize([new(reusableBounds, EffectColorSemantic.SceneLinear, new TextureDesc { Width = 2, Height = 2, Format = TextureFormat.Rgba16Float, Usage = TextureUsage.RenderAttachment | TextureUsage.Sampled })]);
-        Assert.Equal(2, graphicsTemplate.Template.PassCount);
+        Assert.Equal(6, graphicsTemplate.Template.PassCount);
         for (int frame = 0; frame < 2; frame++)
         {
             var origin = new EffectPixelRect(17 + frame, -9, 2, 2);
@@ -313,16 +313,19 @@ public sealed class ImageEffectsTests
         /// <inheritdoc/>
         public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder plan, ReadOnlySpan<EffectTemplateImage> inputs)
         {
-            GraphicsTemplateTexture texture = plan.CreateTexture(new() { Width = checked((uint)Bounds.Width), Height = checked((uint)Bounds.Height), Format = TextureFormat.Rgba16Float, Usage = TextureUsage.Sampled | TextureUsage.RenderAttachment });
-            plan.AddPass("custom-solid-image", pass =>
+            EffectTemplateImage image = context.AllocateImage(plan, new() { Width = checked((uint)Bounds.Width), Height = checked((uint)Bounds.Height), Format = TextureFormat.Rgba16Float, Usage = TextureUsage.Sampled | TextureUsage.RenderAttachment }, Bounds, context.ColorSemantic);
+            GraphicsResourceField<EffectStageData, IGraphicsTexture> field = image.Field!;
+            var contract = new GraphicsStageContract<EffectStageData, EffectStageData>(image.Value.Shape, image.Value.Shape, [new(field, GraphicsResourceSource.Field(field))], [new(field, GraphicsAccessKind.Write, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite), new(new TextureViewDesc { MipLevelCount = 1, ArrayLayerCount = 1 }), discard: true)], GraphicsStageEffects.None);
+            GraphicsValue<EffectStageData> value = plan.Stage("custom-solid-image", image.Value, new GraphicsRecordingStage<EffectStageData, EffectStageData>(contract, (recording, data) =>
             {
-                IRenderEncoder encoder = pass.Context.Commands.BeginRenderPass(new()
+                using GraphicsPipelineRenderEncoder encoder = recording.BeginRenderPass(new()
                 {
-                    ColorAttachments = [new() { View = pass.Context.CreateTextureView(pass.Texture(texture)), LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store, ClearValue = new(Color.X, Color.Y, Color.Z, Color.W) }],
+                    ColorAttachments = [new() { Texture = data.Images[0], ViewDesc = new() { MipLevelCount = 1, ArrayLayerCount = 1 }, LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store, ClearValue = new(Color.X, Color.Y, Color.Z, Color.W) }],
                 });
                 encoder.End();
-            }).UseTexture(texture, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite));
-            return new(texture, Bounds, context.ColorSemantic);
+                return data;
+            }));
+            return EffectTemplateImage.FromStage(value, field, Bounds, context.ColorSemantic);
         }
     }
 }

@@ -5,7 +5,7 @@ namespace Lumyte.Graphics.RenderGraph;
 
 /// <summary>Authors reusable graphics declarations without holding a device or recording owner.</summary>
 /// <remarks>Compile returns a graphics template. Insert it through the common builder's Invoke before final compilation.</remarks>
-public sealed class RenderGraph
+public sealed partial class RenderGraph
 {
     private readonly GraphicsPipelineTemplateBuilder _declarations = new();
 
@@ -53,25 +53,11 @@ public sealed class RenderGraph
     /// <param name="scope">The external accesses.</param>
     public void ExportBuffer(GraphicsTemplateStorage storage, BarrierScope scope) => _declarations.ExportBuffer(storage, scope);
 
-    /// <summary>Declares a typed per-invocation value without capturing it in this definition.</summary>
-    /// <typeparam name="T">The exact value type.</typeparam>
-    /// <returns>The immutable parameter identity.</returns>
-    public GraphicsTemplateParameter<T> Parameter<T>() => _declarations.Parameter<T>();
-
     /// <summary>Declares a fixed recording stage.</summary>
     /// <param name="name">The diagnostic name.</param>
     /// <param name="record">The immutable borrowed recording recipe.</param>
     /// <returns>The pass declaration.</returns>
-    public GraphicsTemplatePass AddPass(string name, Action<GraphicsTemplateContext> record) => _declarations.AddPass(name, record);
-
-    /// <summary>Declares a stage with fresh instance-owned preparation.</summary>
-    /// <typeparam name="T">The prepared payload.</typeparam>
-    /// <param name="name">The diagnostic name.</param>
-    /// <param name="prepare">The allocation-only preparation recipe.</param>
-    /// <param name="record">The recording recipe.</param>
-    /// <returns>The pass declaration.</returns>
-    public GraphicsTemplatePass AddPass<T>(string name, Func<GraphicsTemplatePreparationContext, T> prepare, Action<GraphicsTemplateContext, T> record)
-        where T : class, IDisposable => _declarations.AddPass(name, prepare, record);
+    public RenderGraphPass AddPass(string name, Action<RenderGraphRecordingContext> record) => new(_declarations.AddPass(name, context => record(new(context))));
 
     /// <summary>Declares a projected result without making each insertion a global output root.</summary>
     /// <param name="texture">The result symbol.</param>
@@ -83,9 +69,23 @@ public sealed class RenderGraph
     /// <param name="scope">The final accesses.</param>
     public void ExportTexture(GraphicsTemplateTexture texture, TextureState state, BarrierScope scope) => _declarations.ExportTexture(texture, state, scope);
 
+    /// <summary>Declares a typed per-invocation value without capturing it in this definition.</summary>
+    /// <typeparam name="T">The exact value type.</typeparam>
+    /// <returns>The immutable parameter identity.</returns>
+    internal GraphicsTemplateParameter<T> Parameter<T>() => _declarations.Parameter<T>();
+
+    /// <summary>Declares a stage with fresh instance-owned preparation.</summary>
+    /// <typeparam name="T">The prepared payload.</typeparam>
+    /// <param name="name">The diagnostic name.</param>
+    /// <param name="prepare">The allocation-only preparation recipe.</param>
+    /// <param name="record">The recording recipe.</param>
+    /// <returns>The pass declaration.</returns>
+    internal GraphicsTemplatePass AddPass<T>(string name, Func<GraphicsTemplatePreparationContext, T> prepare, Action<GraphicsTemplateContext, T> record)
+        where T : class, IDisposable => _declarations.AddPass(name, prepare, record);
+
     /// <summary>Analyzes reusable graphics declarations rather than producing a native recording plan.</summary>
     /// <returns>The immutable graphics-specific template.</returns>
-    public GraphicsPipelineTemplate Compile() => _declarations.Compile();
+    internal GraphicsPipelineTemplate Compile() => _declarations.Compile();
 
     internal void ValidateInvocation(GraphicsPipelineBuilder destination, IReadOnlyDictionary<GraphicsTemplateTexture, GraphicsPipelineTexture>? inputs, GraphicsTemplateArguments? arguments)
         => _declarations.ValidateInvocation(destination, inputs, arguments);

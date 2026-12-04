@@ -55,6 +55,7 @@ public sealed class GraphicsPipelineTemplateTests
         Assert.Empty(payloads);
         using var commands = new RecordingCommands();
         plan.Record(commands);
+        Assert.Throws<InvalidOperationException>(() => first.Dispose());
         Assert.Equal(2, records);
         Assert.Equal(2, device.Textures);
         Assert.NotSame(allocated[0], allocated[1]);
@@ -308,7 +309,7 @@ public sealed class GraphicsPipelineTemplateTests
         int copies = 0;
         author.AddPass("copy", context =>
         {
-            context.Context.Commands.CopyBuffer(context.Context.GetBuffer(context.Buffer(input)).SliceElements(0, 16), context.Context.GetBuffer(context.Buffer(output)).SliceElements(0, 16));
+            context.Context.Commands.CopyBuffer(context.GetBuffer(input).SliceElements(0, 16), context.GetBuffer(output).SliceElements(0, 16));
             copies++;
         }).UseBuffer(input, Read).UseBuffer(output, Write, discard: true);
         author.ExportBuffer(output, new(PipelineStage.Host, ResourceAccess.HostRead));
@@ -510,6 +511,312 @@ public sealed class GraphicsPipelineTemplateTests
         using GraphicsPipelineTemplate template = author.Compile();
         Assert.Equal(textures, template.TextureCount);
         Assert.Equal(0, template.PassCount);
+    }
+
+    /// <summary>Checks suspended preparation resolves fresh resources and arguments across frames.</summary>
+    /// <returns>The regression operation.</returns>
+    [Fact]
+    public async Task AsyncPreparationIsFreshAndSyncRejectionDoesNotConsumePlanAsync()
+    {
+        var author = new GraphicsPipelineTemplateBuilder();
+        GraphicsTemplateTexture image = author.CreateTexture(Description);
+        GraphicsTemplateParameter<int> value = author.Parameter<int>();
+        var prepared = new List<Payload>();
+        var values = new List<int>();
+        GraphicsTemplatePreparationContext? escaped = null;
+        author.AddPassAsync<Payload>(
+            "async",
+            async (context, token) =>
+        {
+            escaped = context;
+            await Task.Yield();
+            token.ThrowIfCancellationRequested();
+            values.Add(context.Parameter(value));
+            var payload = new Payload(context.GetTexture(image));
+            prepared.Add(payload);
+            return payload;
+        },
+            (context, payload) => Assert.Same(payload.Texture, context.Context.GetTexture(context.Texture(image))))
+            .UseTexture(image, TextureState.CopyDestination, Write, true);
+        author.MarkOutput(image);
+        using GraphicsPipelineTemplate template = author.Compile();
+        for (int frame = 0; frame < 2; frame++)
+        {
+            using var builder = new GraphicsPipelineBuilder(new TestDevice());
+            GraphicsPipelineTemplateInstance instance = builder.Invoke(template, arguments: new GraphicsTemplateArguments().Set(value, frame));
+            builder.MarkOutput(instance.Texture(image));
+            using CompiledGraphicsPipeline plan = builder.Compile();
+            using var commands = new RecordingCommands();
+            Assert.Throws<InvalidOperationException>(() => plan.Record(commands));
+            await plan.RecordAsync(commands);
+            Assert.NotNull(escaped);
+            Assert.Throws<InvalidOperationException>(() => escaped.Parameter(value));
+            commands.Dispose();
+            plan.Dispose();
+        }
+
+        Assert.Equal([0, 1], values);
+        Assert.NotSame(prepared[0].Texture, prepared[1].Texture);
+        Assert.All(prepared, payload => Assert.True(payload.Disposed));
+    }
+
+    /// <summary>Checks dead stages never prepare, even asynchronously.</summary>
+    /// <returns>The regression operation.</returns>
+    [Fact]
+    public async Task AsyncDeadStageIsCulledAsync()
+    {
+        var author = new GraphicsPipelineTemplateBuilder();
+        author.AddPassAsync<Payload>("dead", (_, _) => throw new InvalidOperationException("culled"), (_, _) => Assert.Fail("culled"));
+        author.AddPass("live", _ => { }).KeepAlive();
+        using GraphicsPipelineTemplate template = author.Compile();
+        using var builder = new GraphicsPipelineBuilder();
+        builder.Invoke(template);
+        using CompiledGraphicsPipeline plan = builder.Compile();
+        using var commands = new RecordingCommands();
+        await plan.RecordAsync(commands);
+        Assert.Equal(1, plan.Statistics.CulledPasses);
+        commands.Dispose();
+    }
+
+    /// <summary>Checks partial async owners survive failure and retirement remains retryable.</summary>
+    /// <returns>The regression operation.</returns>
+    [Fact]
+    public async Task AsyncFailureRetainsPartialOwnersForRetryableRetirementAsync()
+    {
+        var events = new List<string>();
+        var author = new GraphicsPipelineTemplateBuilder();
+        GraphicsTemplatePreparationContext? escaped = null;
+        author.AddPassAsync<Payload>(
+            "fail",
+            async (context, _) =>
+        {
+            escaped = context;
+            context.Own(new RetryPayload("first", events));
+            context.Own(new RetryPayload("second", events, true));
+            await Task.Yield();
+            throw new InvalidOperationException("injected");
+        },
+            (_, _) => Assert.Fail("must not record")).KeepAlive();
+        using GraphicsPipelineTemplate template = author.Compile();
+        using var builder = new GraphicsPipelineBuilder();
+        builder.Invoke(template);
+        CompiledGraphicsPipeline plan = builder.Compile();
+        using var commands = new RecordingCommands();
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await plan.RecordAsync(commands));
+        Assert.NotNull(escaped);
+        Assert.Throws<InvalidOperationException>(() => escaped.Own(new Payload(null)));
+        Assert.Empty(events);
+        commands.Dispose();
+        Assert.Throws<InvalidOperationException>(() => plan.Dispose());
+        plan.Dispose();
+        Assert.Equal(["second", "second", "first"], events);
+    }
+
+    /// <summary>Checks cancellation after payload return still owns the payload and prevents recording.</summary>
+    /// <returns>The regression operation.</returns>
+    [Fact]
+    public async Task AsyncCancellationRetiresReturnedPayloadAsync()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var payload = new Payload(null);
+        var author = new GraphicsPipelineTemplateBuilder();
+        author.AddPassAsync<Payload>(
+            "cancel",
+            async (_, _) =>
+        {
+            await Task.Yield();
+            cancellation.Cancel();
+            return payload;
+        },
+            (_, _) => Assert.Fail("cancelled")).KeepAlive();
+        using GraphicsPipelineTemplate template = author.Compile();
+        using var builder = new GraphicsPipelineBuilder();
+        builder.Invoke(template);
+        using CompiledGraphicsPipeline plan = builder.Compile();
+        using var commands = new RecordingCommands();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await plan.RecordAsync(commands, cancellation.Token));
+        Assert.False(payload.Disposed);
+        commands.Dispose();
+        plan.Dispose();
+        Assert.True(payload.Disposed);
+    }
+
+    /// <summary>Checks command discard cannot retire owners while asynchronous preparation is running.</summary>
+    /// <returns>The regression operation.</returns>
+    [Fact]
+    public async Task PendingPreparationBlocksRetirementAsync()
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var author = new GraphicsPipelineTemplateBuilder();
+        author.AddPassAsync<Payload>(
+            "pending",
+            async (_, _) =>
+        {
+            entered.SetResult();
+            await release.Task;
+            throw new InvalidOperationException("injected");
+        },
+            (_, _) => Assert.Fail("must not record")).KeepAlive();
+        using GraphicsPipelineTemplate template = author.Compile();
+        using var builder = new GraphicsPipelineBuilder();
+        GraphicsPipelineTemplateInstance instance = builder.Invoke(template);
+        using CompiledGraphicsPipeline plan = builder.Compile();
+        using var commands = new RecordingCommands();
+        ValueTask recording = plan.RecordAsync(commands);
+        await entered.Task;
+        commands.Dispose();
+        try
+        {
+            Assert.Throws<InvalidOperationException>(() => plan.Dispose());
+            Assert.Throws<InvalidOperationException>(() => instance.Dispose());
+        }
+        finally
+        {
+            release.SetResult();
+        }
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await recording);
+        plan.Dispose();
+    }
+
+    /// <summary>Checks independent authors can compose and replace typed child components across two fresh invocations.</summary>
+    /// <returns>The component integration regression.</returns>
+    [Fact]
+    public async Task TypedComponentSubpipelinesUseFreshInvocationStateAsync()
+    {
+        var child = new GraphicsPreparationPipelineBuilder<int>();
+        GraphicsPreparationValue<int> shifted = child.Stage("custom-offset", child.Input, (_, value) => value + 7);
+        GraphicsPreparationPipeline<int, int> component = child.Compile(shifted);
+        var author = new GraphicsPipelineTemplateBuilder();
+        GraphicsTemplateParameter<int> input = author.Parameter<int>();
+        var preparation = new GraphicsPreparationPipelineBuilder<int>();
+        GraphicsPreparationValue<int> composed = preparation.SubPipeline("custom-component", preparation.Input, component);
+        GraphicsPreparationValue<int> doubled = preparation.StageAsync("async-component", composed, async (_, value, token) =>
+        {
+            await Task.Yield();
+            token.ThrowIfCancellationRequested();
+            return value * 2;
+        });
+        var results = new List<int>();
+        var owners = new List<Payload>();
+        GraphicsPreparationValue<Payload> output = preparation.Stage("native-owner", doubled, (_, value) =>
+        {
+            results.Add(value);
+            var owner = new Payload(null);
+            owners.Add(owner);
+            return owner;
+        });
+        GraphicsPreparationPipeline<int, Payload> pipeline = preparation.Compile(output);
+        author.AddPass("component-draw", pipeline, input, (_, payload) => Assert.False(payload.Disposed)).KeepAlive();
+        using GraphicsPipelineTemplate template = author.Compile();
+        for (int instance = 0; instance < 2; instance++)
+        {
+            using var builder = new GraphicsPipelineBuilder();
+            builder.Invoke(template, arguments: new GraphicsTemplateArguments().Set(input, instance));
+            using CompiledGraphicsPipeline plan = builder.Compile();
+            using var commands = new RecordingCommands();
+            await plan.RecordAsync(commands);
+            commands.Dispose();
+            plan.Dispose();
+        }
+
+        Assert.Equal([14, 16], results);
+        Assert.NotSame(owners[0], owners[1]);
+        Assert.All(owners, owner => Assert.True(owner.Disposed));
+    }
+
+    /// <summary>Checks default and foreign typed component values and pass parameters reject before mutation.</summary>
+    [Fact]
+    public void TypedComponentsRejectForeignAndDefaultSymbols()
+    {
+        var first = new GraphicsPreparationPipelineBuilder<int>();
+        var second = new GraphicsPreparationPipelineBuilder<int>();
+        Assert.Throws<ArgumentException>(() => first.Stage("foreign", second.Input, (_, value) => value));
+        Assert.Throws<ArgumentException>(() => first.Stage("default", default(GraphicsPreparationValue<int>), (_, value) => value));
+        Assert.Throws<ArgumentException>(() => first.Compile(second.Input));
+        GraphicsPreparationPipeline<int, int> identity = first.Compile(first.Input);
+        Assert.Equal(0, identity.StageCount);
+        Assert.Throws<ObjectDisposedException>(() => first.Stage("closed", first.Input, (_, value) => value));
+        var preparation = new GraphicsPreparationPipelineBuilder<int>();
+        GraphicsPreparationValue<Payload> payload = preparation.Stage("payload", preparation.Input, (_, _) => new Payload(null));
+        GraphicsPreparationPipeline<int, Payload> pipeline = preparation.Compile(payload);
+        var author = new GraphicsPipelineTemplateBuilder();
+        var foreign = new GraphicsPipelineTemplateBuilder();
+        Assert.Throws<ArgumentException>(() => author.AddPass("foreign", pipeline, foreign.Parameter<int>(), (_, _) => { }));
+        using GraphicsPipelineTemplate template = author.Compile();
+        Assert.Equal(0, template.PassCount);
+    }
+
+    /// <summary>Checks explicit faulted cancellation exceptions remain faults even when cancellation arrives during a started body.</summary>
+    /// <param name="cancel">Whether the started component also requests cancellation.</param>
+    /// <param name="nested">Whether the fault crosses a public typed component subpipeline.</param>
+    /// <returns>The terminal-state regression.</returns>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task FaultedCancellationExceptionKeepsFaultStatusAsync(bool cancel, bool nested)
+    {
+        using var cancellation = new CancellationTokenSource();
+        var error = new OperationCanceledException("deliberately faulted", cancellation.Token);
+        ValueTask<Payload> Fault()
+        {
+            if (cancel)
+            {
+                cancellation.Cancel();
+            }
+
+            return ValueTask.FromException<Payload>(error);
+        }
+
+        var author = new GraphicsPipelineTemplateBuilder();
+        GraphicsTemplateArguments? arguments = null;
+        if (nested)
+        {
+            var child = new GraphicsPreparationPipelineBuilder<int>();
+            GraphicsPreparationValue<Payload> fault = child.StageAsync("fault", child.Input, (_, _, _) => Fault());
+            var parent = new GraphicsPreparationPipelineBuilder<int>();
+            GraphicsPreparationValue<Payload> output = parent.SubPipeline("child", parent.Input, child.Compile(fault));
+            GraphicsTemplateParameter<int> input = author.Parameter<int>();
+            arguments = new GraphicsTemplateArguments().Set(input, 0);
+            author.AddPass("nested", parent.Compile(output), input, (_, _) => Assert.Fail("faulted")).KeepAlive();
+        }
+        else
+        {
+            author.AddPassAsync<Payload>("fault", (_, _) => Fault(), (_, _) => Assert.Fail("faulted")).KeepAlive();
+        }
+
+        using GraphicsPipelineTemplate template = author.Compile();
+        using var builder = new GraphicsPipelineBuilder();
+        builder.Invoke(template, arguments: arguments);
+        using CompiledGraphicsPipeline plan = builder.Compile();
+        using var commands = new RecordingCommands();
+        Task work = plan.RecordAsync(commands, cancellation.Token).AsTask();
+        OperationCanceledException observed = await Assert.ThrowsAsync<OperationCanceledException>(() => work);
+        Assert.Same(error, observed);
+        Assert.True(work.IsFaulted);
+        Assert.False(work.IsCanceled);
+        commands.Dispose();
+    }
+
+    /// <summary>Checks neutral execution uses the admitted graph's exact finite budget rather than imposing an unrelated new default ceiling.</summary>
+    [Fact]
+    public void LargeLowLevelSyncGraphKeepsItsExistingAdmissionContract()
+    {
+        using var builder = new GraphicsPipelineBuilder();
+        int recorded = 0;
+        for (int index = 0; index < 65536; index++)
+        {
+            builder.AddPass("ordered", _ => recorded++).KeepAlive();
+        }
+
+        using CompiledGraphicsPipeline plan = builder.Compile();
+        using var commands = new RecordingCommands();
+        plan.Record(commands);
+        Assert.Equal(65536, recorded);
+        commands.Dispose();
     }
 
     /// <summary>Fails only after insertion has already created its resource and pass declarations.</summary>

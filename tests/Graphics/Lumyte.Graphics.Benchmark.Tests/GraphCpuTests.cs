@@ -72,7 +72,7 @@ public sealed class GraphCpuTests
             using (Graph graph = EffectWorkloads.Build(device, source, definition))
             using (CompiledGraphicsPipeline plan = graph.Compile())
             {
-                Assert.Equal(passes, plan.Statistics.LivePasses);
+                Assert.Equal(passes * 3, plan.Statistics.LivePasses);
                 Assert.Empty(plan.CulledPassNames);
                 Assert.Equal(0, device.Counters.ShaderCreates);
                 Assert.Equal(0, device.Counters.PipelineCreates);

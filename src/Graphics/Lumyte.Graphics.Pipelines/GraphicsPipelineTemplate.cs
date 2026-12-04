@@ -2,7 +2,7 @@ namespace Lumyte.Graphics.Pipelines;
 
 /// <summary>Stores graphics declarations and recipes, never frame allocations or a native compiled plan.</summary>
 /// <remarks>Callbacks are borrowed immutable author data. Closing prevents new admissions; admitted instances remain valid.</remarks>
-public sealed class GraphicsPipelineTemplate : IDisposable
+internal sealed class GraphicsPipelineTemplate : IDisposable
 {
     private readonly object _gate = new();
     private bool _closed;
@@ -44,6 +44,14 @@ public sealed class GraphicsPipelineTemplate : IDisposable
         lock (_gate)
         {
             _closed = true;
+        }
+    }
+
+    internal void CheckAdmission()
+    {
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_closed, this);
         }
     }
 

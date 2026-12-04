@@ -2,6 +2,7 @@ using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
 using Lumyte.Graphics.Drawing2D.Tests;
 using Lumyte.Graphics.Pipelines;
+using Lumyte.Graphics.RenderGraph;
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI.SampleSupport;
 using Xunit;
@@ -82,7 +83,7 @@ public sealed class GraphFrameTests
         var renderers = new DispatchRenderers();
         await Assert.ThrowsAsync<ArgumentException>(async () => await UiGraphFrame.AppendAsync(graph, List(), Target(graph, texture), new(other), renderers.CreateTable()));
         Assert.Empty(renderers.Batches);
-        other.AddPass("still borrowed", _ => { }).KeepAlive();
+        Append(other, adapter => adapter.AddPass("still borrowed", _ => { }).KeepAlive());
     }
 
     /// <summary>Checks compile/record failures leave prepared resources owned until commands and plan have been discarded.</summary>
@@ -99,14 +100,16 @@ public sealed class GraphFrameTests
         using UiGraphFrame frame = await UiGraphFrame.AppendAsync(graph, List(), Target(graph, texture), new(graph), renderers.CreateTable());
         if (compileFailure)
         {
-            GraphicsPipelinePass first = graph.AddPass("cycle.first", _ => { }).KeepAlive();
-            GraphicsPipelinePass second = graph.AddPass("cycle.second", _ => { }).DependsOn(first).KeepAlive();
-            first.DependsOn(second);
-            Assert.Throws<InvalidOperationException>(() => graph.Compile());
+            Assert.Throws<InvalidOperationException>(() => Append(graph, adapter =>
+            {
+                RenderGraphPass first = adapter.AddPass("cycle.first", _ => { }).KeepAlive();
+                RenderGraphPass second = adapter.AddPass("cycle.second", _ => { }).DependsOn(first).KeepAlive();
+                first.DependsOn(second);
+            }));
         }
         else
         {
-            graph.AddPass("host failure", _ => throw new InvalidOperationException("Record failed.")).KeepAlive();
+            Append(graph, adapter => adapter.AddPass("host failure", _ => throw new InvalidOperationException("Record failed.")).KeepAlive());
             using CompiledGraphicsPipeline plan = graph.Compile();
             using var commands = new DispatchCommands();
             Assert.Throws<InvalidOperationException>(() => plan.Record(commands));
@@ -116,6 +119,16 @@ public sealed class GraphFrameTests
         graph.Dispose();
         frame.Dispose();
         Assert.Equal(1, Assert.Single(renderers.Batches).DisposeCount);
+    }
+
+    private static void Append(Graph graph, Action<Lumyte.Graphics.RenderGraph.RenderGraph> declare)
+    {
+        var adapter = new Lumyte.Graphics.RenderGraph.RenderGraph();
+        declare(adapter);
+        var shape = new GraphicsShape<int>([]);
+        var contract = new GraphicsStageContract<int, int>(shape, shape, [], [], GraphicsStageEffects.None, inputProjection: _ => 0);
+        using GraphicsPipelineTemplate<int, RenderGraphOutput> template = adapter.Compile(new GraphicsInputStage<int, int>(contract));
+        graph.Invoke(template, 0, GraphicsOutputSelection.None);
     }
 
     private static RenderGraphDrawList2D List()
@@ -131,7 +144,7 @@ public sealed class GraphFrameTests
 
     private static RenderTargetBinding2D Target(Graph graph, DispatchTexture texture) => new()
     {
-        Texture = graph.ImportTexture(texture, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite)),
+        Texture = RenderGraphInputImports.Texture(graph, texture, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite)),
         Description = new() { Width = 16, Height = 16, Format = texture.Format, Usage = texture.Usage },
         LoadOp = AttachmentLoadOp.Load,
         PixelScale = 1,

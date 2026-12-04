@@ -3,7 +3,7 @@ using Lumyte.Graphics.Abstractions;
 namespace Lumyte.Graphics.Pipelines;
 
 /// <summary>Maps one admitted reusable definition to fresh resources, passes and preparation ownership.</summary>
-public sealed class GraphicsPipelineTemplateInstance : IGraphicsPipelinePreparation
+public sealed partial class GraphicsPipelineTemplateInstance : IGraphicsPipelinePhasedPreparation
 {
     private readonly GraphicsPipelineTemplate _template;
     private readonly GraphicsPipelineTexture[] _textures;
@@ -13,9 +13,14 @@ public sealed class GraphicsPipelineTemplateInstance : IGraphicsPipelinePreparat
     private readonly Dictionary<int, IDisposable> _payloads = [];
     private readonly List<IDisposable> _owned = [];
     private readonly GraphicsPipelineResource[] _storage;
+    private IReadOnlySet<GraphicsPipelinePass>? _compiledLivePasses;
     private bool _closing;
     private bool _disposed;
     private bool _prepared;
+    private bool _referencesPrepared;
+    private bool _running;
+    private IGraphicsCommandBuffer? _commands;
+    private bool _preparing;
 
     internal GraphicsPipelineTemplateInstance(GraphicsPipelineTemplate template, GraphicsPipelineBuilder builder, IReadOnlyDictionary<GraphicsTemplateTexture, GraphicsPipelineTexture> inputs, GraphicsTemplateArguments? arguments)
     {
@@ -49,7 +54,7 @@ public sealed class GraphicsPipelineTemplateInstance : IGraphicsPipelinePreparat
             }
         }
 
-        if (builder.Device is null && ((template.Textures.Any(texture => !texture.IsInput) || template.Storage.Any(storage => !storage.IsInput)) || template.Passes.Any(pass => pass.Samplers.Length != 0 || pass.Uses.Any(use => use.State == TextureState.Sampled))))
+        if (builder.Device is null && ((template.Textures.Any(texture => !texture.IsInput) || template.Storage.Any(storage => !storage.IsInput)) || template.Passes.Any(pass => pass.Samplers.Length != 0 || pass.Uses.Any(use => use.RegisterReference && use.State == TextureState.Sampled))))
         {
             throw new InvalidOperationException("Temporary template resources require a device.");
         }
@@ -74,6 +79,9 @@ public sealed class GraphicsPipelineTemplateInstance : IGraphicsPipelinePreparat
         _textures = new GraphicsPipelineTexture[template.Textures.Length];
         _passes = new GraphicsPipelinePass[template.Passes.Length];
     }
+
+    /// <inheritdoc/>
+    public bool RequiresAsyncPreparation => _template.Passes.Any(pass => pass.PrepareAsync is not null && (_compiledLivePasses is null || _compiledLivePasses.Contains(_passes[pass.Symbol.Index])));
 
     internal IGraphicDevice? Device { get; }
 
@@ -111,36 +119,28 @@ public sealed class GraphicsPipelineTemplateInstance : IGraphicsPipelinePreparat
     /// <inheritdoc/>
     public void Prepare(GraphicsPipelinePreparationContext context)
     {
-        Validate();
-        if (_prepared)
+        if (RequiresAsyncPreparation)
         {
-            throw new InvalidOperationException("An instance prepares only once.");
+            throw new InvalidOperationException("Use RecordAsync for asynchronous template preparation.");
         }
 
-        _prepared = true;
-        foreach (GraphicsTemplatePass.Declaration declaration in _template.Passes)
-        {
-            int index = declaration.Symbol.Index;
-            if (declaration.Prepare is { } prepare && context.LivePasses.Contains(_passes[index]))
-            {
-                var preparation = new GraphicsTemplatePreparationContext(this, _passes[index], context);
-                try
-                {
-                    IDisposable payload = prepare(preparation) ?? throw new InvalidOperationException("Preparation returned no payload.");
-                    Own(payload);
-                    _payloads.Add(index, payload);
-                }
-                finally
-                {
-                    preparation.Close();
-                }
-            }
-        }
+        PrepareAsync(context, default).GetAwaiter().GetResult();
     }
+
+    /// <inheritdoc/>
+    public ValueTask PrepareAsync(GraphicsPipelinePreparationContext context, CancellationToken cancellationToken) => PrepareCoreAsync(context, cancellationToken, false);
+
+    /// <inheritdoc/>
+    ValueTask IGraphicsPipelinePhasedPreparation.PrepareReferencesAsync(GraphicsPipelinePreparationContext context, CancellationToken cancellationToken) => PrepareCoreAsync(context, cancellationToken, true);
 
     /// <inheritdoc/>
     public void Dispose()
     {
+        if (_preparing || _running || (_commands is not null && _commands.State is not (CommandBufferState.Completed or CommandBufferState.Faulted or CommandBufferState.Disposed)))
+        {
+            throw new InvalidOperationException("Drain preparation and complete or discard commands before retiring an instance.");
+        }
+
         _closing = true;
         while (_owned.Count != 0)
         {
@@ -149,7 +149,9 @@ public sealed class GraphicsPipelineTemplateInstance : IGraphicsPipelinePreparat
         }
 
         _payloads.Clear();
+        _arguments.Clear();
         _disposed = true;
+        _commands = null;
     }
 
     internal void Expand(GraphicsPipelineBuilder builder)
@@ -170,6 +172,8 @@ public sealed class GraphicsPipelineTemplateInstance : IGraphicsPipelinePreparat
         {
             int index = declaration.Symbol.Index;
             GraphicsPipelinePass pass = builder.AddPass(declaration.Symbol.Name, context => declaration.Record(new(this, index, context)));
+            pass.InvocationIdentity = this;
+            pass.ProducesReferences = declaration.ProducesReferences;
             _passes[index] = pass;
             foreach (IGrouping<GraphicsPipelineTexture, GraphicsTemplatePass.TextureUse> group in declaration.Uses.GroupBy(use => Texture(use.Texture)))
             {
@@ -180,12 +184,19 @@ public sealed class GraphicsPipelineTemplateInstance : IGraphicsPipelinePreparat
                 }
 
                 var scope = new BarrierScope(group.Aggregate(PipelineStage.None, (stages, use) => stages | use.Scope.Stages), group.Aggregate(ResourceAccess.None, (access, use) => access | use.Scope.Access));
-                if (group.Any(use => use.View is null))
+                if (group.Any(use => use.View is null || use.State != TextureState.Sampled))
                 {
-                    pass.UseTexture(group.Key, first.State, scope, group.All(use => use.Discard));
+                    if (group.Any(use => use.View is null && use.RegisterReference))
+                    {
+                        pass.UseTexture(group.Key, first.State, scope, group.All(use => use.Discard));
+                    }
+                    else
+                    {
+                        pass.UseTextureAccess(group.Key, first.State, scope, group.All(use => use.Discard));
+                    }
                 }
 
-                foreach (TextureViewDesc view in group.Where(use => use.View is not null).Select(use => use.View!).Distinct())
+                foreach (TextureViewDesc view in group.Where(use => use.View is not null && use.State == TextureState.Sampled).Select(use => use.View!).Distinct())
                 {
                     pass.UseTexture(group.Key, view, first.State, scope);
                 }
@@ -193,7 +204,7 @@ public sealed class GraphicsPipelineTemplateInstance : IGraphicsPipelinePreparat
 
             foreach (GraphicsTemplatePass.StorageUse use in declaration.StorageUses)
             {
-                use.Storage.Declare(pass, _storage[use.Storage.Index], use.Offset, use.Count, use.Scope, use.Discard);
+                use.Storage.Declare(pass, _storage[use.Storage.Index], use.Offset, use.Count, use.Scope, use.Discard, use.RegisterReference);
             }
 
             foreach (SamplerDesc sampler in declaration.Samplers)
@@ -209,6 +220,11 @@ public sealed class GraphicsPipelineTemplateInstance : IGraphicsPipelinePreparat
 
         foreach (GraphicsTemplatePass.Declaration declaration in template.Passes)
         {
+            if (declaration.DataDependency is { } dataDependency)
+            {
+                _passes[declaration.Symbol.Index].DataDependency = _passes[dataDependency];
+            }
+
             foreach (int dependency in declaration.Dependencies)
             {
                 _passes[declaration.Symbol.Index].DependsOn(_passes[dependency]);
@@ -225,10 +241,36 @@ public sealed class GraphicsPipelineTemplateInstance : IGraphicsPipelinePreparat
             storage.Export(builder, _storage[storage.Index], scope);
         }
 
-        if (template.Passes.Any(pass => pass.Samplers.Length != 0 || pass.Uses.Any(use => use.State == TextureState.Sampled) || pass.StorageUses.Any(use => (use.Scope.Access & (ResourceAccess.ShaderRead | ResourceAccess.ShaderWrite)) != 0)))
+        if (template.Passes.Any(pass => pass.Samplers.Length != 0 || pass.Uses.Any(use => use.RegisterReference && use.State == TextureState.Sampled) || pass.StorageUses.Any(use => use.RegisterReference && (use.Scope.Access & (ResourceAccess.ShaderRead | ResourceAccess.ShaderWrite)) != 0)))
         {
             PipelineShaderResourceOwner.Get(builder);
         }
+    }
+
+    internal void EnterRun(IGraphicsCommandBuffer commands)
+    {
+        Validate();
+        if (_running)
+        {
+            throw new InvalidOperationException("An instance cannot enter two execution runs.");
+        }
+
+        _commands = commands;
+        _running = true;
+    }
+
+    internal void ExitRun() => _running = false;
+
+    internal GraphicsPipelinePass Pass(GraphicsTemplatePass symbol)
+    {
+        Validate();
+        ArgumentNullException.ThrowIfNull(symbol);
+        if ((uint)symbol.Index >= (uint)_template.Passes.Length || !ReferenceEquals(_template.Passes[symbol.Index].Symbol, symbol))
+        {
+            throw new ArgumentException("Pass belongs to another definition.", nameof(symbol));
+        }
+
+        return _passes[symbol.Index];
     }
 
     internal void Own(IDisposable resource)
@@ -247,7 +289,104 @@ public sealed class GraphicsPipelineTemplateInstance : IGraphicsPipelinePreparat
         return _arguments.TryGetValue(parameter, out object? value) ? (T)value! : throw new ArgumentException("Parameter belongs to another definition.", nameof(parameter));
     }
 
+    internal GraphicsTemplatePass.Declaration Declaration(int index) => _template.Passes[index];
+
     internal IDisposable Payload(int index) => !_disposed && _payloads.TryGetValue(index, out IDisposable? payload) ? payload : throw new InvalidOperationException("Payload is not prepared.");
+
+    private ValueTask PrepareCoreAsync(GraphicsPipelinePreparationContext context, CancellationToken cancellationToken, bool references)
+    {
+        Validate();
+        if (references ? _referencesPrepared || !_prepared : _prepared)
+        {
+            throw new InvalidOperationException("Preparation phases execute once, in native/reference order.");
+        }
+
+        if (references)
+        {
+            _referencesPrepared = true;
+        }
+        else
+        {
+            _prepared = true;
+        }
+
+        _preparing = true;
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _ = CompleteAsync();
+        return new(completion.Task);
+
+        async Task CompleteAsync()
+        {
+            Task<IDisposable>? work = null;
+            Exception? failure = null;
+            bool canceled = false;
+            try
+            {
+                foreach (GraphicsTemplatePass.Declaration declaration in _template.Passes)
+                {
+                    int index = declaration.Symbol.Index;
+                    if (declaration.AfterShaderReferences == references && (declaration.Prepare is not null || declaration.PrepareAsync is not null) && context.LivePasses.Contains(_passes[index]))
+                    {
+                        if (cancellationToken.IsCancellationRequested)
+                        {
+                            canceled = true;
+                            throw new OperationCanceledException(cancellationToken);
+                        }
+
+                        var preparation = new GraphicsTemplatePreparationContext(this, _passes[index], context);
+                        try
+                        {
+                            IDisposable payload;
+                            if (declaration.PrepareAsync is { } prepareAsync)
+                            {
+                                work = prepareAsync(preparation, cancellationToken).AsTask();
+                                payload = await work.ConfigureAwait(false);
+                                work = null;
+                            }
+                            else
+                            {
+                                payload = declaration.Prepare!(preparation);
+                            }
+
+                            Own(payload ?? throw new InvalidOperationException("Preparation returned no payload."));
+                            _payloads.Add(index, payload);
+                            if (cancellationToken.IsCancellationRequested)
+                            {
+                                canceled = true;
+                                throw new OperationCanceledException(cancellationToken);
+                            }
+                        }
+                        finally
+                        {
+                            preparation.Close();
+                        }
+                    }
+                }
+            }
+            catch (Exception error)
+            {
+                failure = error;
+                canceled |= work?.IsCanceled == true;
+            }
+            finally
+            {
+                _preparing = false;
+            }
+
+            if (failure is null)
+            {
+                completion.TrySetResult();
+            }
+            else if (canceled)
+            {
+                completion.TrySetCanceled(cancellationToken.IsCancellationRequested ? cancellationToken : new CancellationToken(true));
+            }
+            else
+            {
+                completion.TrySetException(failure);
+            }
+        }
+    }
 
     private GraphicsPipelineResource Storage(GraphicsTemplateStorage storage)
     {
