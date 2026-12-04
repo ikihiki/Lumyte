@@ -264,6 +264,69 @@ catch (InvalidOperationException) { /* 非同期定義は未消費のまま。 *
 await plan.RecordAsync(commands, cancellationToken);
 ```
 
+### 宣言済みの画像ビューと描画スコープを使う
+
+同期記録部品は`CreateTextureView`、`BeginRenderPass`、`BeginComputePass`を使える。これらは既に宣言した資源へ命令を記録する操作であり、パス追加や資源スキーマの変更ではない。既存の`GraphicsPipelineRenderEncoder`と`GraphicsPipelineComputeEncoder`は共通の同期記録用としてPipelinesに残し、ImageEffectsとPipelinesからRenderGraphへの依存を追加しない。
+
+画像ビューは部品の`accesses`へ`GraphicsResourceRange(view)`で正確な記述子を宣言する。`CreateTextureView`と添付画像の`ViewDesc`は、その部品に属する論理画像と宣言済みのビュー範囲へ一致させる。既定のビューを使う場合も、記述子に基づいて正規化した同じ範囲を宣言する。
+
+取得するビューは計画から借用し、呼び出し側は直接破棄しない。同じ挿入の同じ論理画像と正規化した記述子には同じビューを使い、別の挿入とは寿命を分ける。ビューもGPUの実使用終了まで保持し、記録失敗時には先のキャンセルと解放の契約に従う。
+
+ビューの宣言量には有限の上限を設け、展開後の宣言と重複除去後の必要数をネイティブビューの確保前に検査する。実行中の異なる記述子の要求で宣言を増やさない。上限と計数方法は宣言量の節に従う。
+
+以下は外部作者が宣言済み画像を消去する記録部品を接続する例である。前の画像入力例の`inputStage`、`inputShape`、`logical`、`result`と`descriptor`を使い、別のビルダーへ接続する。画像は単一ミップ、単一レイヤーとし、記述子のusageは添付画像への書込みを許可する。
+
+```csharp
+var view = new TextureViewDesc { MipLevelCount = 1, ArrayLayerCount = 1 };
+var scope = new BarrierScope(PipelineStage.ColorOutput, ResourceAccess.ColorWrite);
+var clearContract = new GraphicsStageContract<ImageInput, ImagePayload>(
+    inputShape, new GraphicsShape<ImagePayload>([result]),
+    [new GraphicsResourceOrigin(result, GraphicsResourceSource.Field(logical))],
+    [new GraphicsResourceAccess(result, GraphicsAccessKind.Write,
+        TextureState.ColorAttachment, scope, new GraphicsResourceRange(view), discard: true)],
+    GraphicsStageEffects.None);
+var clear = new GraphicsRecordingStage<ImageInput, ImagePayload>(clearContract,
+    (context, value) =>
+    {
+        var target = context.Output(result);
+        var borrowedView = context.CreateTextureView(target, view);
+        // borrowedViewは借用であり、Disposeしない。添付画像にも同じビューを使う。
+        using var encoder = context.BeginRenderPass(new GraphicsStageRenderPassDesc
+        {
+            ColorAttachments = [new GraphicsStageColorAttachmentDesc
+            {
+                Texture = target, ViewDesc = view,
+                LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store,
+                ClearValue = new ClearColor(0, 0, 0, 1),
+            }],
+        });
+        // usingによってこの描画スコープを終了してから部品を抜ける。
+        return new ImagePayload(target, value.Multiplier);
+    });
+var clearPipeline = new GraphicsPipelineTemplateBuilder();
+var source = clearPipeline.Input(inputStage);
+var cleared = clearPipeline.Stage("clear", source, clear);
+using var template = clearPipeline.Compile<ImageFrame, ImagePayload>(cleared);
+parent.Invoke(template, new ImageFrame(frameTexture, initialState, initialScope, 1));
+// Compile、RecordAsync、送信とGPU完了待ちは冒頭の利用例に従う。
+```
+
+この部品は画像全体を消去するため`discard: true`を宣言できる。部分描画だけの部品はこの宣言を流用しない。`LoadOp.Load`へ変える場合は`ReadWrite`と`ColorRead`も宣言し、読取りのない契約は記録時に拒否する。
+
+上の部品本体で次のビューを要求すると、宣言した記述子との不一致を記録時に拒否する。資源の所属だけが一致していても、新しいビュー範囲を追加しない。
+
+```csharp
+// contextとtargetは上の記録部品本体の値である。
+context.CreateTextureView(target, view with { Dimension = TextureViewDimension.D2Array });
+// 宣言外の記述子なのでArgumentExceptionとなり、ビューを確保しない。
+```
+
+`BeginRenderPass`は添付画像の所属、状態と実アクセスに対応する同期範囲を検査する。色添付画像の重複、空の添付構成、デバイスの個数制限とビュー範囲も検査する。深度とステンシルは各読込み操作に応じた読取りと、深度ステンシルの書込みを宣言する。
+
+エンコーダーは部品の同期コールバックの中だけで使い、保存しない。一つのスコープを終了してから次の描画か計算を始める。コールバックを抜けると未終了スコープも終了処理を行い、失敗時も元の失敗と解放失敗の両方を保持する。
+
+描画用と計算用のエンコーダーは、その部品の宣言済み参照と準備済み引数だけを選択する。`SetPipeline`、`SetArguments`から描画か`Dispatch`へ進み、記録中に未知の資源や参照を追加しない。CPUの参照確定とパッキングの順序は引き続き既存の契約に従う。
+
 ### 準備部品が転送用メモリへ書き込む
 
 非同期CPU部品は`WriteUploadAsync`と`WriteShaderDataUploadAsync`で、宣言済みのUploadメモリへ書き込む。両APIは`ReadOnlyMemory<T>`とキャンセル要求を受け取り、マップした領域やネイティブバッファは返さない。GPUへのコピー命令は後続の同期記録部品に残す。
@@ -452,6 +515,8 @@ await submission.WaitAsync();
 ### 宣言量と依存を検査する
 
 静的スキーマでも宣言数は無制限にしない。基準実装の宣言予算を引き継ぎ、資源65536個、部品4096個、アクセス宣言と依存辺それぞれ262144個、型付きのCPU入力フィールド4096個までとする。サンプラー、参照要件と子境界も対応する資源、アクセス、依存と部品の数へ含める。
+
+記録ヘルパー用の画像ビューは全挿入を展開した計画につき4096個までとする。同じ挿入の論理画像と正規化したビュー記述子を組にして重複を除き、別の挿入は別に数える。全宣言の展開と重複除去後に予算を検査し、上限超過は最初のネイティブビューの確保前に拒否する。
 
 宣言のコピー前と、子やアダプターを展開して親へ追加する前に残りの上限を確認する。全挿入を合計した展開後の量、配列長、個数とバイト数には検査付き算術を使い、ネイティブ確保より前に拒否する。子の深さも部品数の上限に含め、明示的なスタックで検査し、APIを経由するファクトリーの再帰と構築コールバックの再入を拒否する。任意のC#本体の停止性までは証明せず、作者はこの検査を通さない再帰や無制限の処理を記述しない。
 
@@ -694,10 +759,42 @@ Graphicsの作者に公開するのは型付きの接続と、閉じた部品定
 +        public ValueTask WriteShaderDataUploadAsync<T>(GraphicsResourceValue<IGraphicsShaderDataBuffer<T>> buffer,
 +            ulong elementOffset, ReadOnlyMemory<T> values, CancellationToken cancellationToken = default) where T : struct, IShaderArguments;
 +    }
++    public sealed record GraphicsStageRenderPassDesc
++    {
++        public string? Label { get; init; }
++        public IReadOnlyList<GraphicsStageColorAttachmentDesc> ColorAttachments { get; init; } = [];
++        public GraphicsStageDepthStencilAttachmentDesc? DepthStencilAttachment { get; init; }
++    }
++    public sealed record GraphicsStageColorAttachmentDesc
++    {
++        public required GraphicsResourceValue<IGraphicsTexture> Texture { get; init; }
++        public TextureViewDesc? ViewDesc { get; init; }
++        public required AttachmentLoadOp LoadOp { get; init; }
++        public required AttachmentStoreOp StoreOp { get; init; }
++        public ClearColor ClearValue { get; init; }
++    }
++    public sealed record GraphicsStageDepthStencilAttachmentDesc
++    {
++        public required GraphicsResourceValue<IGraphicsTexture> Texture { get; init; }
++        public TextureViewDesc? ViewDesc { get; init; }
++        public AttachmentLoadOp DepthLoadOp { get; init; } = AttachmentLoadOp.Clear;
++        public AttachmentStoreOp DepthStoreOp { get; init; } = AttachmentStoreOp.Store;
++        // 有限の0以上1以下とし、ステンシル値は8ビットへ制限する。
++        public float DepthClearValue { get; init; } = 1;
++        public AttachmentLoadOp StencilLoadOp { get; init; } = AttachmentLoadOp.Clear;
++        public AttachmentStoreOp StencilStoreOp { get; init; } = AttachmentStoreOp.Store;
++        public uint StencilClearValue { get; init; }
++    }
 +    public sealed class GraphicsRecordingStageContext
 +    {
 +        internal GraphicsRecordingStageContext();
 +        public IGraphicsCommandBuffer Commands { get; }
++        // 宣言した正確なビュー範囲だけを使う。戻り値は計画からの借用。
++        public IGraphicsTextureView CreateTextureView(GraphicsResourceValue<IGraphicsTexture> texture,
++            TextureViewDesc? description = null);
++        // 同期コールバック内でだけ使い、スコープの重複を拒否する。
++        public GraphicsPipelineRenderEncoder BeginRenderPass(GraphicsStageRenderPassDesc description);
++        public GraphicsPipelineComputeEncoder BeginComputePass(string? label = null);
 +        public TResource Resolve<TResource>(GraphicsResourceValue<TResource> resource) where TResource : class;
 +        public GraphicsResourceValue<TResource> Output<T, TResource>(GraphicsResourceField<T, TResource> field) where TResource : class;
 +    }
@@ -853,4 +950,4 @@ RenderGraphの可変パスと記録コンテキストは、アダプターの名
 
 受け入れ条件として、入力部品を含む各部品の契約の集約、フレーム型と入力根の検査、取得関数の一度だけの評価、明示したコピーと借用の区別、複数実行の資源分離、出所の誤接続の拒否、子境界での対応の維持を確認する。不要な準備の抑止と、観測可能なCPU作用や外部書込みの保持も検証する。固定参照とパッキングの順序、キャンセル、元例外、部分構築、解放の再試行を確認する。
 
-外部アセンブリの部品作者が公開コンストラクターだけで契約を構築できることを確認する。NativeAOTでは画像コピーの実送信と画素の読戻しを行う。ソフトウェアGPUでの確認を、実ハードウェアや全バックエンドでの保証に置き換えない。
+外部アセンブリの部品作者が公開コンストラクターだけで契約と添付画像の記録部品を構築できることを確認する。宣言外ビューの拒否、ビューの重複除去と予算、添付画像の読込み、スコープの重複と失敗時の終了、宣言済み引数による描画と計算を検証する。NativeAOTでは画像コピーの実送信と画素の読戻しを行う。ソフトウェアGPUでの確認を、実ハードウェアや全バックエンドでの保証に置き換えない。
