@@ -5,7 +5,7 @@
 - 基準コミット: `e333ff63d17ab7390041908ff0f840f3fec4cf62`
 - 変更関係: 一部変更
 - 変更元: [GRAPHICS-0072の決定](GRAPHICS-0072-image-effect-pipelines.md#決定)
-- 変更対象: 共通Graphicsテンプレートの作者API、入力契約、実行ごとの準備と資源保持
+- 変更対象: 共通Graphicsテンプレートの作者API、入力契約、実行ごとの準備と資源保持、RenderGraphの単独利用境界
 - 継続する判断: 共通テンプレートへの資源管理の集約、画像効果の合成規則
 
 ## 背景
@@ -20,7 +20,7 @@ Graphics部品の作者はCPUの準備とGPUの記録を接続し、資源の出
 
 ## 決定
 
-Graphicsの作者APIを`Stage`、`StageAsync`、`SubPipeline`へ統一し、資源契約を型付きの接続へ結び付ける。入力部品を含む各部品が、それぞれ不変の資源契約を持ち、準備と同期記録を同じ実行で管理する。命令的な宣言はRenderGraphアダプターへ限定するため、部品作者は別の資源表を管理しなくてよくなる。
+Graphicsの作者APIを`Stage`、`StageAsync`、`SubPipeline`へ統一し、資源契約を型付きの接続へ結び付ける。入力部品を含む各部品が、それぞれ不変の資源契約を持ち、準備と同期記録を同じ実行で管理する。命令的な宣言はRenderGraphへ限定し、単独利用では共通パイプラインの概念を呼び出し側へ要求しない。
 
 ### 利用者の変更前・変更後
 
@@ -64,16 +64,16 @@ await submission.WaitAsync();
 // 外側の所有者は両画像を実完了まで保持する。
 ```
 
-変更後は以下の提案APIを使う。単一ミップ、単一レイヤーで同寸のコピー可能な画像と、その初期状態の生成だけを省略する。入力部品とその契約の構築から送信と正常終了時の解放までを示す。
+変更後は以下の単独利用APIを使う。単一ミップ、単一レイヤーで同寸のコピー可能な画像と、その初期状態の生成だけを省略する。グラフの作成から送信と正常終了時の解放まで、RenderGraphとAbstractionsの型だけで記述できる。
 
 ```csharp
 using Lumyte.Graphics.Abstractions;
-using Lumyte.Graphics.Pipelines;
 using Lumyte.Graphics.RenderGraph;
 
-var graph = new RenderGraph();
-var source = graph.InputTexture(description, "source");
-var destination = graph.InputTexture(description, "destination");
+using var graph = new RenderGraph(device);
+var source = graph.ImportTexture(sourceTexture, sourceState, sourceScope, "source");
+var destination = graph.ImportTexture(destinationTexture, destinationState,
+    destinationScope, "destination");
 graph.AddPass("copy", context =>
 {
     context.Commands.CopyTexture(
@@ -86,42 +86,14 @@ graph.AddPass("copy", context =>
   .UseTexture(destination, TextureState.CopyDestination,
     new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyWrite));
 graph.MarkOutput(destination);
-
-var descriptor = GraphicsResourceDescriptor.Texture(description);
-var sourceNative = new GraphicsNativeResourceField<CopyFrame, IGraphicsTexture>(
-    "source", descriptor, x => x.Source,
-    x => new GraphicsResourceInitialState(x.SourceState, x.SourceScope));
-var destinationNative = new GraphicsNativeResourceField<CopyFrame, IGraphicsTexture>(
-    "destination", descriptor, x => x.Destination,
-    x => new GraphicsResourceInitialState(x.DestinationState, x.DestinationScope));
-var sourceField = graph.TextureField<CopyInput>(source, x => x.Source);
-var destinationField = graph.TextureField<CopyInput>(destination, x => x.Destination);
-var contract = new GraphicsStageContract<CopyFrame, CopyInput>(
-    new GraphicsShape<CopyFrame>([sourceNative, destinationNative]),
-    new GraphicsShape<CopyInput>([sourceField, destinationField]),
-    [new GraphicsResourceOrigin(sourceField, GraphicsResourceSource.Field(sourceNative)),
-     new GraphicsResourceOrigin(destinationField, GraphicsResourceSource.Field(destinationNative))],
-    [], GraphicsStageEffects.None,
-    inputProjection: x => new CopyInput(x.Resource(sourceNative), x.Resource(destinationNative)));
-var inputStage = new GraphicsInputStage<CopyFrame, CopyInput>(contract);
-using var template = graph.Compile(inputStage);
-using var parent = new GraphicsPipelineBuilder(device);
-parent.Invoke(template, new CopyFrame(sourceTexture, sourceState, sourceScope,
-    destinationTexture, destinationState, destinationScope));
-using var plan = parent.Compile();
+using CompiledRenderGraph plan = graph.Compile();
 using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
 await plan.RecordAsync(commands, cancellationToken);
 commands.Finish();
 using IGraphicsSubmission submission = device.Queue.Submit([commands]);
 await submission.WaitAsync();
-// GPU実完了後にsubmission、commands、plan、parent、templateを解放する。
+// GPU実完了後にsubmission、commands、plan、graphを解放する。
 // 外側の所有者は両画像を実完了まで保持する。
-
-sealed record CopyFrame(IGraphicsTexture Source, TextureState SourceState,
-    BarrierScope SourceScope, IGraphicsTexture Destination,
-    TextureState DestinationState, BarrierScope DestinationScope);
-sealed record CopyInput(GraphicsResourceValue<IGraphicsTexture> Source,
-    GraphicsResourceValue<IGraphicsTexture> Destination);
 ```
 
 `RecordAsync`は準備と記録を行い、送信は行わない。失敗時は以下の解放契約に従い、単純な逆順解放だけで使用終了を判断しない。
@@ -526,21 +498,89 @@ await submission.WaitAsync();
 
 一つの生産者の値を複数の部品へ渡すと、その実行では同じ生産者と所有者を共有する。同じテンプレートを二回`Invoke`すると生産者も状態も二組になり、定義の再利用だけで共有実行にはならない。
 
-### RenderGraphの宣言をアダプターへ限定する
+### RenderGraphの単独利用と明示的な合成を分ける
 
-`RenderGraph`の`AddPass`、資源宣言、読み書き宣言は専用アダプターの機能として残す。`Compile`は宣言を検査し、Graphicsの部品、資源スキーマ、依存と境界へ変換する。記録中に`AppendAsync`を再生してグラフを追加する方法は使わない。
+RenderGraphを単独で使う利用者は、デバイスとネイティブ資源をグラフへ渡してパスとアクセスを宣言する。引数なしの`Compile()`から得た計画へ`Record`か`RecordAsync`を呼び、送信と実完了待ちは呼び出し側が行う。入力部品、契約、共通ビルダーと`Invoke`は単独利用の操作に含めない。
 
-`GraphicsPipelineTemplateBuilder`と`GraphicsPipelineBuilder`の両方から、命令的なパス追加、資源作成と取り込みを取り除く。後者は`Invoke`、最終`Compile`と実行資源の管理を担い、公開グラフエンジンを兼ねない。グラフハンドルを使う既存の呼び出しは、アダプター側の宣言へ移す必要がある。
+単独経路の資源ハンドル、パス、記録コンテキストとコンパイル結果はRenderGraphの名前空間で所有する。描画と計算のエンコーダーや記述子を含め、この経路から推移的に使う公開型に共通Pipelinesの型を要求しない。型付きバッファとシェーダーデータも同じ境界で扱う。
 
-アセンブリ間の変換には明示的な内部境界を設ける。`Lumyte.Graphics.Pipelines`が検査付きの内部`GraphicsAdapterLowering`を所有し、`Lumyte.Graphics.RenderGraph`だけを内部境界へアクセスできるアセンブリとして許可する。アダプターは完全な静的宣言を一括で渡し、返された通常の型付き`GraphicsPipelineTemplate<TFrame, TOutput>`を公開する。
+共通パイプラインへ意図的に合成する利用者には、デバイスを保持しない`RenderGraphTemplateBuilder`と`Compile(inputStage)`を別の経路として残す。こちらは明示した入力部品を持つ通常の型付きGraphicsテンプレートを返し、呼び出し側が`Invoke`する。単独経路のネイティブ取込みと、合成経路の実行ごとの型付き入力を混同しない。
+
+両経路は同じエンジンを使う。単独経路も内部で入力取得と各パスの契約を作り、通常の型付きテンプレートを通常の`Invoke`へ渡して最終コンパイルする。別のグラフ実行器や、共通パイプラインへ命令的なパスを追加する迂回路は設けない。
+
+単独経路の画像出力指定は返却値のルート選択となり、外部書込みとエクスポートの観測可能性は共通契約に従う。バッファの`MarkOutput`はHostReadへの公開も宣言し、別の最終用途には明示的な`ExportBuffer`を使う。最終状態と同期範囲、初期化前の読取り、別のグラフのハンドルと宣言量の検査を保持する。グラフを変更しながら記録したり、実行中に資源宣言を増やしたりしない。記録中に`AppendAsync`を再生してグラフを追加する方法も使わない。
+
+`Compile()`は宣言を閉じ、返された計画は作者の破棄後も独立して保持できる。取込み資源は借用し、計画が所有する一時資源とビューもGPUの実使用終了まで保持する。記録の完了は送信やGPU完了ではなく、単独計画の破棄も使用終了の確認を代行しない。失敗時の開始済み処理の終了、コマンド先行の破棄と解放失敗の再試行は共通の所有権契約に従う。
+
+`GraphicsPipelineTemplateBuilder`と`GraphicsPipelineBuilder`の両方から、命令的なパス追加、資源作成と取り込みを取り除く。後者は`Invoke`、最終`Compile`と実行資源の管理を担い、公開グラフエンジンを兼ねない。グラフハンドルを使う既存の呼び出しはRenderGraph側の宣言へ移す。
+
+アセンブリ間の変換には明示的な内部境界を設ける。`Lumyte.Graphics.Pipelines`が検査付きの内部`GraphicsAdapterLowering`を所有し、`Lumyte.Graphics.RenderGraph`だけを内部境界へアクセスできるアセンブリとして許可する。アダプターは完全な静的宣言を一括で渡し、通常の型付きテンプレートへ変換する。
 
 内部境界も資源の出所、状態、範囲、依存の検査を省略できない。外部部品作者からこの内部境界は使わず、公開する型付き部品APIを使う。非公開メソッドへ別アセンブリから暗黙に到達できることを前提にしない。
 
-アダプターの入力シンボルは`GraphicsTemplateTexture`などを保持する。`TextureField`、`BufferField`、`ShaderDataField`は、そのシンボルに対応する論理入力フィールドのメタデータだけを作る。実体の取得は入力部品自身の`GraphicsStageContract`へ宣言する。アダプターの`Compile(inputStage)`はその入力部品を接続し、全入力シンボルとの一対一対応を検査する。各パスも自身の契約を持つ記録部品へ変換し、通常のテンプレートとして集約する。
-
-冒頭の変更後の画像コピー例では、シンボルと型付きフィールドの対応を同じ契約へ宣言する。
+合成経路の`TextureField`、`BufferField`、`ShaderDataField`は入力シンボルに対応する論理入力フィールドのメタデータだけを作る。実体の取得は入力部品自身の`GraphicsStageContract`へ宣言する。`Compile(inputStage)`は全入力シンボルとの一対一対応を検査し、各パスを自身の契約を持つ記録部品へ変換する。
 
 フィールドの宣言元、入力であること、型、記述子と出所をコンパイル時に検査する。別のグラフや出力専用のシンボルは拒否する。契約とシンボルの対応もコンパイルしたスナップショットに固定し、実行時に追加したり差し替えたりする別表は設けない。
+
+以下は同じ画像コピーを共通パイプラインへ合成する場合である。単独利用とは別に、作者が型付き入力と入力部品を構築する。画像、デバイス、記述子と初期状態の生成を省略し、契約の構築から実完了待ちまでを示す。
+
+```csharp
+using Lumyte.Graphics.Abstractions;
+using Lumyte.Graphics.Pipelines;
+using Lumyte.Graphics.RenderGraph;
+
+var graph = new RenderGraphTemplateBuilder();
+var source = graph.InputTexture(description, "source");
+var destination = graph.InputTexture(description, "destination");
+graph.AddPass("copy", context =>
+{
+    context.Commands.CopyTexture(
+        new TextureCopyRegion { Texture = context.GetTexture(source),
+            Width = description.Width, Height = description.Height },
+        new TextureCopyRegion { Texture = context.GetTexture(destination),
+            Width = description.Width, Height = description.Height });
+}).UseTexture(source, TextureState.CopySource,
+    new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyRead))
+  .UseTexture(destination, TextureState.CopyDestination,
+    new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyWrite));
+graph.MarkOutput(destination);
+
+var descriptor = GraphicsResourceDescriptor.Texture(description);
+var sourceNative = new GraphicsNativeResourceField<CopyFrame, IGraphicsTexture>(
+    "source", descriptor, x => x.Source,
+    x => new GraphicsResourceInitialState(x.SourceState, x.SourceScope));
+var destinationNative = new GraphicsNativeResourceField<CopyFrame, IGraphicsTexture>(
+    "destination", descriptor, x => x.Destination,
+    x => new GraphicsResourceInitialState(x.DestinationState, x.DestinationScope));
+var sourceField = graph.TextureField<CopyInput>(source, x => x.Source);
+var destinationField = graph.TextureField<CopyInput>(destination, x => x.Destination);
+var contract = new GraphicsStageContract<CopyFrame, CopyInput>(
+    new GraphicsShape<CopyFrame>([sourceNative, destinationNative]),
+    new GraphicsShape<CopyInput>([sourceField, destinationField]),
+    [new GraphicsResourceOrigin(sourceField, GraphicsResourceSource.Field(sourceNative)),
+     new GraphicsResourceOrigin(destinationField, GraphicsResourceSource.Field(destinationNative))],
+    [], GraphicsStageEffects.None,
+    inputProjection: x => new CopyInput(x.Resource(sourceNative), x.Resource(destinationNative)));
+var inputStage = new GraphicsInputStage<CopyFrame, CopyInput>(contract);
+using var template = graph.Compile(inputStage);
+using var parent = new GraphicsPipelineBuilder(device);
+parent.Invoke(template, new CopyFrame(sourceTexture, sourceState, sourceScope,
+    destinationTexture, destinationState, destinationScope));
+using var plan = parent.Compile();
+using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
+await plan.RecordAsync(commands, cancellationToken);
+commands.Finish();
+using IGraphicsSubmission submission = device.Queue.Submit([commands]);
+await submission.WaitAsync();
+// GPU実完了後にsubmission、commands、plan、parent、templateを解放する。
+// 外側の所有者は両画像を実完了まで保持する。
+
+sealed record CopyFrame(IGraphicsTexture Source, TextureState SourceState,
+    BarrierScope SourceScope, IGraphicsTexture Destination,
+    TextureState DestinationState, BarrierScope DestinationScope);
+sealed record CopyInput(GraphicsResourceValue<IGraphicsTexture> Source,
+    GraphicsResourceValue<IGraphicsTexture> Destination);
+```
 
 ### 公開APIの差分
 
@@ -853,19 +893,24 @@ Graphicsの作者に公開するのは型付きの接続と、閉じた部品定
 
 この差分は基準時点に存在しない準備専用ビルダーを追加しない。公開する準備専用のパイプライン、値、ビルダーは設けず、一般の型付き接続だけを使う。
 
-RenderGraphの可変パスと記録コンテキストは、アダプターの名前空間へ限定する。旧入力シンボルの型は互換の識別子として残すが、パイプラインの作者メソッドからは返さない。以下は上のコピー例と、バッファ入力の対応に必要な宣言である。
+単独利用の`RenderGraph`と、合成用の`RenderGraphTemplateBuilder`を分ける。合成用の入力シンボルは互換の識別子として残すが、単独利用と共通パイプラインの作者メソッドからは返さない。以下は両経路の公開境界と基準コミットからの改名を示す。
 
 ```diff
  namespace Lumyte.Graphics.RenderGraph
  {
-     public sealed class RenderGraph
+-    public sealed class RenderGraph
++    public sealed partial class RenderGraphTemplateBuilder
      {
+         public GraphicsTemplateTexture CreateTexture(TextureDesc description, string name = "texture");
          public GraphicsTemplateTexture InputTexture(TextureDesc description, string name = "input");
          public GraphicsTemplateBuffer<T> InputBuffer<T>(BufferDesc<T> description, string name = "buffer-input") where T : unmanaged;
 -        public GraphicsTemplatePass AddPass(string name, Action<GraphicsTemplateContext> record);
 +        public RenderGraphPass AddPass(string name, Action<RenderGraphRecordingContext> record);
          public void MarkOutput(GraphicsTemplateTexture texture);
 -        public GraphicsPipelineTemplate Compile();
+-        public GraphicsTemplateParameter<T> Parameter<T>();
+-        public GraphicsTemplatePass AddPass<T>(string name, Func<GraphicsTemplatePreparationContext, T> prepare,
+-            Action<GraphicsTemplateContext, T> record) where T : class, IDisposable;
 +        public GraphicsPipelineTemplate<TFrame, RenderGraphOutput> Compile<TFrame, TInput>(GraphicsInputStage<TFrame, TInput> inputStage);
 +        // シンボルと論理フィールドを構築時に関連付ける。実体は契約だけが取得する。
 +        public GraphicsResourceField<TInput, IGraphicsTexture> TextureField<TInput>(GraphicsTemplateTexture input,
@@ -895,6 +940,78 @@ RenderGraphの可変パスと記録コンテキストは、アダプターの名
 +        public IGraphicsShaderDataBuffer<T> GetShaderDataBuffer<T>(GraphicsTemplateShaderDataBuffer<T> buffer) where T : struct, IShaderArguments;
 +    }
 +    public sealed class RenderGraphOutput { internal RenderGraphOutput(); }
++    // 単独利用の作者。Compile後は宣言を閉じ、取込み資源の所有権は移さない。
++    public sealed class RenderGraph : IDisposable
++    {
++        public RenderGraph(IGraphicDevice device, string name = "render-graph");
++        public RenderGraphTexture CreateTexture(TextureDesc description, string name = "texture");
++        public RenderGraphBuffer<T> CreateBuffer<T>(BufferDesc<T> description, string name = "buffer") where T : unmanaged;
++        public RenderGraphShaderData<T> CreateShaderDataBuffer<T>(ShaderArtifact artifact, ulong count, string name = "shader-data") where T : struct, IShaderArguments;
++        public RenderGraphTexture ImportTexture(IGraphicsTexture texture, TextureState state, BarrierScope scope, string name = "input");
++        public RenderGraphBuffer<T> ImportBuffer<T>(IGraphicsBuffer<T> buffer, BarrierScope scope, string name = "buffer-input") where T : unmanaged;
++        public RenderGraphShaderData<T> ImportShaderDataBuffer<T>(IGraphicsShaderDataBuffer<T> buffer,
++            ShaderArtifact artifact, BarrierScope scope, string name = "shader-data-input") where T : struct, IShaderArguments;
++        public StandaloneRenderGraphPass AddPass(string name, Action<StandaloneRenderGraphContext> record);
++        public void MarkOutput(RenderGraphTexture texture);
++        // バッファ出力はHostReadへの外部公開も宣言する。
++        public void MarkOutput<T>(RenderGraphBuffer<T> buffer) where T : unmanaged;
++        public void ExportTexture(RenderGraphTexture texture, TextureState state, BarrierScope scope);
++        public void ExportBuffer<T>(RenderGraphBuffer<T> buffer, BarrierScope scope) where T : unmanaged;
++        public void ExportShaderDataBuffer<T>(RenderGraphShaderData<T> buffer, BarrierScope scope) where T : struct, IShaderArguments;
++        // 内部で型付き入力部品、各パスの契約と通常のInvokeを使う。
++        public CompiledRenderGraph Compile();
++        // 取込み元のネイティブ所有者や生成済み計画を破棄しない。
++        public void Dispose();
++    }
++    // ハンドルは作者だけが生成する。基底型に公開コンストラクターはない。
++    public abstract class RenderGraphResource { }
++    public sealed class RenderGraphTexture : RenderGraphResource
++    {
++        public TextureDesc Description { get; }
++    }
++    public sealed class RenderGraphBuffer<T> : RenderGraphResource where T : unmanaged
++    {
++        public BufferDesc<T> Description { get; }
++    }
++    public sealed class RenderGraphShaderData<T> : RenderGraphResource where T : struct, IShaderArguments { }
++    public sealed class StandaloneRenderGraphPass
++    {
++        public string Name { get; }
++        public StandaloneRenderGraphPass UseTexture(RenderGraphTexture texture, TextureState state, BarrierScope scope, bool discard = false);
++        public StandaloneRenderGraphPass UseTexture(RenderGraphTexture texture, TextureViewDesc view, TextureState state, BarrierScope scope, bool discard = false);
++        public StandaloneRenderGraphPass UseTextureView(RenderGraphTexture texture, TextureViewDesc view, BarrierScope scope);
++        public StandaloneRenderGraphPass UseBuffer<T>(RenderGraphBuffer<T> buffer, BarrierScope scope, ulong offset = 0, ulong? count = null, bool discard = false) where T : unmanaged;
++        public StandaloneRenderGraphPass UseShaderDataBuffer<T>(RenderGraphShaderData<T> buffer, BarrierScope scope, ulong offset = 0, ulong? count = null, bool discard = false) where T : struct, IShaderArguments;
++        public StandaloneRenderGraphPass UseSampler(SamplerDesc description);
++        public StandaloneRenderGraphPass DependsOn(StandaloneRenderGraphPass pass);
++        public StandaloneRenderGraphPass KeepAlive();
++    }
++    public sealed class StandaloneRenderGraphContext
++    {
++        public IGraphicsCommandBuffer Commands { get; }
++        public IGraphicsTexture GetTexture(RenderGraphTexture texture);
++        public IGraphicsBuffer<T> GetBuffer<T>(RenderGraphBuffer<T> buffer) where T : unmanaged;
++        public IGraphicsShaderDataBuffer<T> GetShaderDataBuffer<T>(RenderGraphShaderData<T> buffer) where T : struct, IShaderArguments;
++        // ビューは宣言した正確な範囲だけから作り、計画から借用する。
++        public IGraphicsTextureView CreateTextureView(RenderGraphTexture texture, TextureViewDesc? description = null);
++    }
++    public sealed class CompiledRenderGraph : IDisposable
++    {
++        public IReadOnlyList<string> PassNames { get; }
++        public IReadOnlyList<string> CulledPassNames { get; }
++        public void Record(IGraphicsCommandBuffer commands);
++        public ValueTask RecordAsync(IGraphicsCommandBuffer commands, CancellationToken cancellationToken = default);
++        public IGraphicsTexture GetTexture(RenderGraphTexture texture);
++        public IGraphicsBuffer<T> GetBuffer<T>(RenderGraphBuffer<T> buffer) where T : unmanaged;
++        public IGraphicsShaderDataBuffer<T> GetShaderDataBuffer<T>(RenderGraphShaderData<T> buffer) where T : struct, IShaderArguments;
++        public TextureState GetFinalTextureState(RenderGraphTexture texture);
++        public BarrierScope GetFinalScope(RenderGraphTexture texture);
++        public BarrierScope GetFinalScope<T>(RenderGraphBuffer<T> buffer) where T : unmanaged;
++        public BarrierScope GetFinalScope<T>(RenderGraphShaderData<T> buffer) where T : struct, IShaderArguments;
++        // 呼び出し側はコマンドを先に破棄し、GPU実使用終了まで計画を保持する。
++        public void Dispose();
++    }
+
  }
 ```
 
@@ -924,6 +1041,7 @@ RenderGraphの可変パスと記録コンテキストは、アダプターの名
 
 比較した案と不採用理由は以下のとおりである。
 
+- **単独RenderGraphにも共通パイプラインの構築を要求する案**: 合成経路は一つになるが、グラフだけを使う利用者にも入力部品と挿入の知識を要求する。公開の利用境界を分け、内部の実行基盤を共有する。
 - **テンプレート全体へ一つの契約を渡す案**: 全体の入口はまとめられるが、部品自身が持つ契約と接続の集約を区別しにくい。入力取得も独立した入力部品へ属させる。
 - **パス追加をStageへ改名する案**: 移行量は少ないが、命令的なグラフ宣言と部品の型付き接続を区別できない。
 - **準備専用の公開ビルダーを分ける案**: CPU準備をまとめられるが、部品作者が二種類の接続と境界を管理することになる。
@@ -935,7 +1053,7 @@ RenderGraphの可変パスと記録コンテキストは、アダプターの名
 
 ## 結果と影響
 
-利用者はCPU準備とGPU記録を同じGraphicsテンプレートへ接続できる。部品作者はスキーマと型付き処理を構成し、全挿入を展開した後に不要な準備と描画を除去する。
+利用者はCPU準備とGPU記録を同じGraphicsテンプレートへ接続できる。RenderGraphだけを使う利用者はグラフと記録計画だけを操作し、明示的に合成するときだけ共通パイプラインの型を扱う。部品作者はスキーマと型付き処理を構成し、全挿入を展開した後に不要な準備と描画を除去する。
 
 追加責務と互換性への影響は以下のとおりである。
 
@@ -950,4 +1068,8 @@ RenderGraphの可変パスと記録コンテキストは、アダプターの名
 
 受け入れ条件として、入力部品を含む各部品の契約の集約、フレーム型と入力根の検査、取得関数の一度だけの評価、明示したコピーと借用の区別、複数実行の資源分離、出所の誤接続の拒否、子境界での対応の維持を確認する。不要な準備の抑止と、観測可能なCPU作用や外部書込みの保持も検証する。固定参照とパッキングの順序、キャンセル、元例外、部分構築、解放の再試行を確認する。
 
-外部アセンブリの部品作者が公開コンストラクターだけで契約と添付画像の記録部品を構築できることを確認する。宣言外ビューの拒否、ビューの重複除去と予算、添付画像の読込み、スコープの重複と失敗時の終了、宣言済み引数による描画と計算を検証する。NativeAOTでは画像コピーの実送信と画素の読戻しを行う。ソフトウェアGPUでの確認を、実ハードウェアや全バックエンドでの保証に置き換えない。
+外部アセンブリからRenderGraphとAbstractionsだけを使う単独コピーと描画を検証し、その公開型の推移的な署名へ共通Pipelinesの型が漏れないことを確認する。単独経路も同じ型付き実行基盤を使い、出力のカリング、最終状態と寿命の規則を保持することを検証する。
+
+外部の部品作者が公開コンストラクターだけで契約と添付画像の記録部品を構築できることも確認する。宣言外ビューの拒否、ビューの重複除去と予算、添付画像の読込み、スコープの重複と失敗時の終了、宣言済み引数による描画と計算を検証する。
+
+NativeAOTでは単独RenderGraphと明示的な合成の両方で画像コピーの実送信と画素の読戻しを行う。ソフトウェアGPUでの確認を、実ハードウェアや全バックエンドでの保証に置き換えない。
