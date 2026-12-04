@@ -25,7 +25,7 @@ public sealed class GraphicsContractPublicSurfaceTests
         MethodInfo compile = Assert.Single(typeof(GraphicsPipelineTemplateBuilder).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly), method => method.Name == "Compile");
         Assert.Single(compile.GetParameters());
         Assert.Equal(typeof(GraphicsValue<>), compile.GetParameters()[0].ParameterType.GetGenericTypeDefinition());
-        MethodInfo invoke = Assert.Single(typeof(GraphicsPipelineBuilder).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly), method => method.Name == "Invoke");
+        MethodInfo invoke = Assert.Single(typeof(GraphicsPipelineBuilder).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly), method => method.Name == "Invoke" && method.IsGenericMethod);
         Assert.Equal(typeof(GraphicsPipelineTemplate<,>), invoke.GetParameters()[0].ParameterType.GetGenericTypeDefinition());
         Assert.DoesNotContain(typeof(GraphicsPipelineBuilder).Assembly.GetExportedTypes(), type => type.Name is "GraphicsTemplateArguments" or "GraphicsTemplatePass" or "GraphicsTemplateContext" or "GraphicsTemplatePreparationContext" or "GraphicsTemplateParameter" or "GraphicsPipelineTemplate");
     }
@@ -75,7 +75,9 @@ public sealed class GraphicsContractPublicSurfaceTests
         Assert.Equal(typeof(StandaloneRenderGraphPass), pass.ReturnType);
         Assert.Equal(typeof(Action<StandaloneRenderGraphContext>), pass.GetParameters()[1].ParameterType);
         MethodInfo compile = Assert.Single(adapter.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly), method => method.Name == "CompileToTemplate");
-        Assert.Equal(typeof(GraphicsInputStage<,>), compile.GetParameters()[0].ParameterType.GetGenericTypeDefinition());
+        Assert.Empty(compile.GetParameters());
+        Assert.Equal(typeof(GraphicsBoundPipelineTemplate), compile.ReturnType);
+        Assert.DoesNotContain(adapter.GetMethods(BindingFlags.Public | BindingFlags.Instance), method => method.Name is "InputTexture" or "InputBuffer" or "InputShaderDataBuffer" or "TextureField" or "BufferField" or "ShaderDataField");
         Assert.DoesNotContain(adapter.Assembly.GetExportedTypes(), type => type.Name is "RenderGraphTemplateBuilder" or "RenderGraphPass" or "RenderGraphRecordingContext");
     }
 }

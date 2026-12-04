@@ -27,12 +27,6 @@ public sealed partial class RenderGraph : IDisposable
 
     private bool _closed;
 
-    /// <summary>Initializes a new instance of the <see cref="RenderGraph"/> class for device-free template composition.</summary>
-    public RenderGraph()
-    {
-        _name = "render-graph-template";
-    }
-
     /// <summary>Initializes a new instance of the <see cref="RenderGraph"/> class for standalone recording.</summary>
     /// <param name="device">The device value.</param>
     /// <param name="name">The name value.</param>
@@ -41,6 +35,12 @@ public sealed partial class RenderGraph : IDisposable
         ArgumentNullException.ThrowIfNull(device);
         _device = device;
         _name = name;
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="RenderGraph"/> class for device-free template composition.</summary>
+    internal RenderGraph()
+    {
+        _name = "render-graph-template";
     }
 
     /// <summary>Provides standalone RenderGraph functionality.</summary>
@@ -242,15 +242,19 @@ public sealed partial class RenderGraph : IDisposable
         CheckStandalone();
         _closed = true;
 
-        var contract = new GraphicsStageContract<Frame, Input>(new(_native), new(_logical), _origins, [], GraphicsStageEffects.None, inputProjection: projection => new(_project.Select(read => read(projection)).ToArray()));
-
-        using GraphicsPipelineTemplate<Frame, RenderGraphOutput> template = _adapter.Compile(new GraphicsInputStage<Frame, Input>(contract));
-
+        using GraphicsBoundPipelineTemplate template = Bind();
         using var builder = new GraphicsPipelineBuilder(_device!, _name);
-
-        GraphicsPipelineTemplateInstance instance = builder.Invoke(template, new Frame(_inputs.ToArray(), _states.ToArray()));
-
+        GraphicsPipelineTemplateInstance instance = builder.Invoke(template);
         return new(this, builder.Compile(), instance);
+    }
+
+    /// <summary>Freezes concrete borrowed imports and states into a one-admission common template.</summary>
+    /// <returns>A bound template consumed by ordinary Invoke without a caller frame.</returns>
+    public GraphicsBoundPipelineTemplate CompileToTemplate()
+    {
+        CheckStandalone();
+        _closed = true;
+        return Bind();
     }
 
     /// <summary>Provides standalone RenderGraph functionality.</summary>
@@ -281,12 +285,21 @@ public sealed partial class RenderGraph : IDisposable
 
     internal void Check() => ObjectDisposedException.ThrowIf(_closed, this);
 
+    private GraphicsBoundPipelineTemplate Bind()
+    {
+        var contract = new GraphicsStageContract<Frame, Input>(new(_native), new(_logical), _origins, [], GraphicsStageEffects.None, inputProjection: projection => new(_project.Select(read => read(projection)).ToArray()));
+        GraphicsPipelineTemplate<Frame, RenderGraphOutput> template = _adapter.Compile(new GraphicsInputStage<Frame, Input>(contract));
+        var frame = new Frame(_inputs.ToArray(), _states.ToArray());
+        _inputs.Clear();
+        return new(_device!, (builder, outputs) => builder.Invoke(template, frame, outputs), template.Dispose);
+    }
+
     private void CheckStandalone()
     {
         Check();
         if (_device is null)
         {
-            throw new InvalidOperationException("Native imports and standalone Compile require RenderGraph(device). Use symbolic inputs and CompileToTemplate on RenderGraph().");
+            throw new InvalidOperationException("Native imports and compilation require RenderGraph(device).");
         }
     }
 

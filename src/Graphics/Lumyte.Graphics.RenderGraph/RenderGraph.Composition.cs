@@ -10,7 +10,7 @@ public sealed partial class RenderGraph
     /// <param name="description">The exact descriptor.</param>
     /// <param name="name">The static name.</param>
     /// <returns>The author-owned symbolic image handle.</returns>
-    public RenderGraphTexture InputTexture(TextureDesc description, string name = "input")
+    internal RenderGraphTexture InputTexture(TextureDesc description, string name = "input")
     {
         CheckDeviceFree();
         return new(this, _adapter.InputTexture(description, name));
@@ -21,7 +21,7 @@ public sealed partial class RenderGraph
     /// <param name="description">The exact descriptor.</param>
     /// <param name="name">The static name.</param>
     /// <returns>The symbolic storage handle.</returns>
-    public RenderGraphBuffer<T> InputBuffer<T>(BufferDesc<T> description, string name = "buffer-input")
+    internal RenderGraphBuffer<T> InputBuffer<T>(BufferDesc<T> description, string name = "buffer-input")
         where T : unmanaged
     {
         CheckDeviceFree();
@@ -35,7 +35,7 @@ public sealed partial class RenderGraph
     /// <param name="name">The static name.</param>
     /// <param name="memory">The exact memory purpose.</param>
     /// <returns>The symbolic shader-data handle.</returns>
-    public RenderGraphShaderData<T> InputShaderDataBuffer<T>(ShaderArtifact artifact, ulong count, string name = "shader-data-input", MemoryPreference memory = MemoryPreference.Automatic)
+    internal RenderGraphShaderData<T> InputShaderDataBuffer<T>(ShaderArtifact artifact, ulong count, string name = "shader-data-input", MemoryPreference memory = MemoryPreference.Automatic)
         where T : struct, IShaderArguments
     {
         CheckDeviceFree();
@@ -47,7 +47,7 @@ public sealed partial class RenderGraph
     /// <param name="texture">The symbolic input.</param>
     /// <param name="read">The logical projection.</param>
     /// <returns>The checked schema field.</returns>
-    public GraphicsResourceField<TInput, IGraphicsTexture> TextureField<TInput>(RenderGraphTexture texture, Func<TInput, GraphicsResourceValue<IGraphicsTexture>> read)
+    internal GraphicsResourceField<TInput, IGraphicsTexture> TextureField<TInput>(RenderGraphTexture texture, Func<TInput, GraphicsResourceValue<IGraphicsTexture>> read)
     {
         CheckDeviceFree();
         CheckOwner(texture);
@@ -60,7 +60,7 @@ public sealed partial class RenderGraph
     /// <param name="buffer">The symbolic input.</param>
     /// <param name="read">The logical projection.</param>
     /// <returns>The checked schema field.</returns>
-    public GraphicsResourceField<TInput, IGraphicsBuffer<T>> BufferField<TInput, T>(RenderGraphBuffer<T> buffer, Func<TInput, GraphicsResourceValue<IGraphicsBuffer<T>>> read)
+    internal GraphicsResourceField<TInput, IGraphicsBuffer<T>> BufferField<TInput, T>(RenderGraphBuffer<T> buffer, Func<TInput, GraphicsResourceValue<IGraphicsBuffer<T>>> read)
         where T : unmanaged
     {
         CheckDeviceFree();
@@ -74,7 +74,7 @@ public sealed partial class RenderGraph
     /// <param name="buffer">The symbolic input.</param>
     /// <param name="read">The logical projection.</param>
     /// <returns>The checked schema field.</returns>
-    public GraphicsResourceField<TInput, IGraphicsShaderDataBuffer<T>> ShaderDataField<TInput, T>(RenderGraphShaderData<T> buffer, Func<TInput, GraphicsResourceValue<IGraphicsShaderDataBuffer<T>>> read)
+    internal GraphicsResourceField<TInput, IGraphicsShaderDataBuffer<T>> ShaderDataField<TInput, T>(RenderGraphShaderData<T> buffer, Func<TInput, GraphicsResourceValue<IGraphicsShaderDataBuffer<T>>> read)
         where T : struct, IShaderArguments
     {
         CheckDeviceFree();
@@ -87,7 +87,7 @@ public sealed partial class RenderGraph
     /// <typeparam name="TInput">The logical input payload type.</typeparam>
     /// <param name="inputStage">The stage owning explicit acquisition and projection.</param>
     /// <returns>The ordinary reusable typed template.</returns>
-    public GraphicsPipelineTemplate<TFrame, RenderGraphOutput> CompileToTemplate<TFrame, TInput>(GraphicsInputStage<TFrame, TInput> inputStage)
+    internal GraphicsPipelineTemplate<TFrame, RenderGraphOutput> CompileToTemplate<TFrame, TInput>(GraphicsInputStage<TFrame, TInput> inputStage)
     {
         CheckDeviceFree();
         ArgumentNullException.ThrowIfNull(inputStage);

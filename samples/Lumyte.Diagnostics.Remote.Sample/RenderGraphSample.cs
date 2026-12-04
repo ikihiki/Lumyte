@@ -8,9 +8,11 @@ namespace Lumyte.Diagnostics.Remote.Sample;
 
 internal static class RenderGraphSample
 {
-    internal static CaptureSource Create(RenderGraphDiagnostics observer)
+    internal static CaptureSource Create(RenderGraphDiagnostics observer) => new(observer);
+
+    private static GraphicsBoundPipelineTemplate BuildTemplate(IGraphicDevice device)
     {
-        var graph = new Graph();
+        var graph = new Graph(device);
         var copyWrite = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyWrite);
         var copyRead = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyRead);
         var computeRead = new BarrierScope(PipelineStage.ComputeShader, ResourceAccess.ShaderRead);
@@ -65,10 +67,7 @@ internal static class RenderGraphSample
         graph.AddPass("frame-marker", UnsupportedRecording).DependsOn(copy).KeepAlive();
         graph.AddPass("unused-debug", UnsupportedRecording).UseBuffer(debug, computeWrite);
         graph.ExportTexture(output, TextureState.Sampled, sampledRead);
-        var cpu = new GraphicsShape<int>([]);
-        var contract = new GraphicsStageContract<int, int>(cpu, cpu, [], [], GraphicsStageEffects.None, inputProjection: _ => 0);
-        GraphicsPipelineTemplate<int, RenderGraphOutput> template = graph.CompileToTemplate(new GraphicsInputStage<int, int>(contract));
-        return new(template, observer);
+        return graph.CompileToTemplate();
     }
 
     private static RenderGraphTexture CreateTexture(Graph graph, string name, TextureFormat format = TextureFormat.Rgba8Unorm)
@@ -85,14 +84,17 @@ internal static class RenderGraphSample
 
     private static void UnsupportedRecording(StandaloneRenderGraphContext context) => throw new NotSupportedException("This sample provides declarations for compile diagnostics only.");
 
-    internal sealed class CaptureSource(GraphicsPipelineTemplate<int, RenderGraphOutput> template, RenderGraphDiagnostics observer) : IDisposable
+    internal sealed class CaptureSource(RenderGraphDiagnostics observer) : IDisposable
     {
-        public void Dispose() => template.Dispose();
+        public void Dispose()
+        {
+        }
 
         internal CompiledGraphicsPipeline Compile(long frameId)
         {
             using var execution = new GraphicsPipelineBuilder(new CompileOnlyDevice(), "sample-frame", observer);
-            execution.Invoke(template, 0);
+            using GraphicsBoundPipelineTemplate template = BuildTemplate(execution.Device!);
+            execution.Invoke(template);
             return execution.Compile(frameId);
         }
     }

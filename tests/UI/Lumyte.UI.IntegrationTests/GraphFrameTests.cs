@@ -123,12 +123,10 @@ public sealed class GraphFrameTests
 
     private static void Append(Graph graph, Action<Lumyte.Graphics.RenderGraph.RenderGraph> declare)
     {
-        var adapter = new Lumyte.Graphics.RenderGraph.RenderGraph();
+        var adapter = new Lumyte.Graphics.RenderGraph.RenderGraph(graph.Device!);
         declare(adapter);
-        var shape = new GraphicsShape<int>([]);
-        var contract = new GraphicsStageContract<int, int>(shape, shape, [], [], GraphicsStageEffects.None, inputProjection: _ => 0);
-        using GraphicsPipelineTemplate<int, RenderGraphOutput> template = adapter.CompileToTemplate(new GraphicsInputStage<int, int>(contract));
-        graph.Invoke(template, 0, GraphicsOutputSelection.None);
+        using GraphicsBoundPipelineTemplate template = adapter.CompileToTemplate();
+        graph.Invoke(template, GraphicsOutputSelection.None);
     }
 
     private static RenderGraphDrawList2D List()
