@@ -20,7 +20,7 @@ Graphics部品の作者はCPUの準備とGPUの記録を接続し、資源の出
 
 ## 決定
 
-Graphicsの作者APIを`Stage`、`StageAsync`、`SubPipeline`へ統一し、資源契約を型付きの接続へ結び付ける。入力の取得、出所、アクセスを一つの不変な契約に固定し、準備と同期記録を同じ実行で管理する。命令的な宣言はRenderGraphアダプターへ限定するため、部品作者は別の資源表を管理しなくてよくなる。
+Graphicsの作者APIを`Stage`、`StageAsync`、`SubPipeline`へ統一し、資源契約を型付きの接続へ結び付ける。入力部品を含む各部品が、それぞれ不変の資源契約を持ち、準備と同期記録を同じ実行で管理する。命令的な宣言はRenderGraphアダプターへ限定するため、部品作者は別の資源表を管理しなくてよくなる。
 
 ### 利用者の変更前・変更後
 
@@ -64,7 +64,7 @@ await submission.WaitAsync();
 // 外側の所有者は両画像を実完了まで保持する。
 ```
 
-変更後は以下の提案APIを使う。単一ミップ、単一レイヤーで同寸のコピー可能な画像と、その初期状態の生成だけを省略する。契約の構築から送信と正常終了時の解放までを示す。
+変更後は以下の提案APIを使う。単一ミップ、単一レイヤーで同寸のコピー可能な画像と、その初期状態の生成だけを省略する。入力部品とその契約の構築から送信と正常終了時の解放までを示す。
 
 ```csharp
 using Lumyte.Graphics.Abstractions;
@@ -103,7 +103,8 @@ var contract = new GraphicsStageContract<CopyFrame, CopyInput>(
      new GraphicsResourceOrigin(destinationField, GraphicsResourceSource.Field(destinationNative))],
     [], GraphicsStageEffects.None,
     inputProjection: x => new CopyInput(x.Resource(sourceNative), x.Resource(destinationNative)));
-using var template = graph.Compile(contract);
+var inputStage = new GraphicsInputStage<CopyFrame, CopyInput>(contract);
+using var template = graph.Compile(inputStage);
 using var parent = new GraphicsPipelineBuilder(device);
 parent.Invoke(template, new CopyFrame(sourceTexture, sourceState, sourceScope,
     destinationTexture, destinationState, destinationScope));
@@ -127,7 +128,7 @@ sealed record CopyInput(GraphicsResourceValue<IGraphicsTexture> Source,
 
 ### 定義と実行ごとの入力を分ける
 
-契約には型付きフィールドの取得関数と静的スキーマを保持する。スキーマは資源の種類、寸法、ビュー、範囲とシェーダー引数のABIを表し、宣言リストは予算検査後にコピーして凍結する。ネイティブ所有者や準備状態は定義へ保存せず、型付きフレーム入力から実行ごとに借用する。
+入力部品の契約には型付きフィールドの取得関数と静的スキーマを保持する。スキーマは資源の種類、寸法、ビュー、範囲とシェーダー引数のABIを表し、宣言リストは予算検査後にコピーして凍結する。ネイティブ所有者や準備状態は定義へ保存せず、型付きフレーム入力から実行ごとに借用する。
 
 `Invoke(template, frame)`は取得した実体、初期状態と同期範囲を実行側へ保存する。記述子、ABI、状態、範囲と実体の同一性による別名を、最終カリングと準備より前に検査する。契約以外の資源表や引数表を渡す経路は設けない。
 
@@ -137,15 +138,21 @@ sealed record CopyInput(GraphicsResourceValue<IGraphicsTexture> Source,
 
 ### 部品を同じ作者APIで接続する
 
+`Contract`はテンプレート全体の属性ではなく、入力部品を含む各部品の属性とする。`GraphicsInputStage<TFrame, TInput>`はネイティブ入力の取得とCPUデータの投影を宣言する。通常のCPU部品と記録部品も、自身の入力、出力、資源の出所とアクセスを契約に持つ。
+
+`Input(inputStage)`で入力部品を登録し、`Compile(output)`で部品群、各部品の契約、接続と返却値を集約する。コンパイル時に全体用の契約を渡さず、テンプレートにも単一の`Contract`を設けない。入力根は一つとし、未接続、別の定義の返却値とフレーム型の不一致は拒否する。
+
+以下の非ジェネリックなビルダーでは、`Compile`の型引数を明示する。`GraphicsValue<TOutput>`だけからフレーム型は推論できないためであり、実行時にも登録した入力部品のフレーム型と照合する。
+
 `GraphicsValue<T>`は処理結果への依存を表し、ホスト側から結果を取り出す機能を持たない。別の定義の値や既定値は構築時に拒否する。入力スキーマを受け取るファクトリーは構築時に一度だけ特殊化し、部品のメタデータを固定する。
 
-以下は後述する画像部品`component`を子境界へ接続する例である。`inputContract`と`component`は次節の公開コンストラクターで作る。
+以下は後述する画像部品`component`を子境界へ接続する例である。`inputStage`と`component`は次節の公開コンストラクターで作る。
 
 ```csharp
-var input = pipeline.Input(inputContract);
+var input = pipeline.Input(inputStage);
 var adjusted = pipeline.SubPipeline("image", input, child =>
     child.Stage("adjust", child.Input, component));
-using var template = pipeline.Compile(inputContract, adjusted);
+using var template = pipeline.Compile<ImageFrame, ImagePayload>(adjusted);
 ```
 
 子入力にも同じ資源の出所を写し、子の返却値と全終端の完了依存を親へ返す。子の途中の値は返却値以外から親へ持ち出せない。準備済み所有者は今回の実行へ属し、再利用する定義に捕捉しない。
@@ -156,9 +163,10 @@ using var template = pipeline.Compile(inputContract, adjusted);
 
 スキーマはフィールドの型と所属を検査する。入力根のネイティブ資源には専用フィールドを使い、通常の部品の資源フィールドは静的記述子と論理資源のアクセサーで構成する。出力の各フィールドは入力からの引き継ぎか、静的記述子による新規確保のどちらかを宣言する。新規確保は出力メタデータであり、ビルダー上で資源を作る操作ではない。
 
-以下は外部作者が画像の取得方法と、論理画像を引き継ぐCPU部品を定義する例である。`pipeline`は新しいビルダーとし、画像の記述子と実体の生成は省略する。入力の取得は契約の投影だけが行い、部品本体には論理画像を渡す。
+以下は外部作者が画像の取得方法と、論理画像を引き継ぐCPU部品を定義する例である。画像の記述子と実体、挿入先の生成は省略する。入力の取得は契約の投影だけが行い、部品本体には論理画像を渡す。
 
 ```csharp
+var pipeline = new GraphicsPipelineTemplateBuilder();
 var descriptor = GraphicsResourceDescriptor.Texture(description);
 var native = new GraphicsNativeResourceField<ImageFrame, IGraphicsTexture>(
     "image", descriptor, x => x.Image,
@@ -174,15 +182,16 @@ var inputContract = new GraphicsStageContract<ImageFrame, ImageInput>(
     [new GraphicsResourceOrigin(logical, GraphicsResourceSource.Field(native))], [],
     GraphicsStageEffects.None,
     inputProjection: x => new ImageInput(x.Resource(native), x.Value(factor)));
+var inputStage = new GraphicsInputStage<ImageFrame, ImageInput>(inputContract);
 var componentContract = new GraphicsStageContract<ImageInput, ImagePayload>(
     inputShape, new GraphicsShape<ImagePayload>([result]),
     [new GraphicsResourceOrigin(result, GraphicsResourceSource.Field(logical))], [],
     GraphicsStageEffects.None);
 var component = new GraphicsCpuStage<ImageInput, ImagePayload>(componentContract,
     (_, x) => new ImagePayload(x.Image, x.Multiplier * 2));
-var value = pipeline.Input(inputContract);
+var value = pipeline.Input(inputStage);
 var adjusted = pipeline.Stage("adjust", value, component);
-using var template = pipeline.Compile(inputContract, adjusted);
+using var template = pipeline.Compile<ImageFrame, ImagePayload>(adjusted);
 parent.Invoke(template, new ImageFrame(frameTexture, initialState, initialScope, 0.5f));
 
 sealed record ImageFrame(IGraphicsTexture Image, TextureState State,
@@ -195,9 +204,9 @@ sealed record ImagePayload(GraphicsResourceValue<IGraphicsTexture> Image, float 
 
 契約の`inputProjection`は取得済みの値から論理入力を作る。`GraphicsInputProjection.Resource`は検査済みの論理資源だけを返し、元の入力オブジェクトやネイティブ資源を公開しない。外部部品の作者も同じ公開コンストラクターで画像、バッファ、シェーダーデータの入力を宣言できる。
 
-`Input`に渡す契約の資源出力は、宣言したネイティブ入力フィールドからの投影に限る。資源の新規確保や観測可能な作用は通常の部品へ宣言する。
+`Input`に渡す入力部品の契約の資源出力は、宣言したネイティブ入力フィールドからの投影に限る。資源の新規確保や観測可能な作用は通常の部品へ宣言する。
 
-入力契約の投影は値の取得と論理化だけを行い、シェーダー生成、マップ、転送データのパッキングや所有資源の確保を行わない。これらの準備は引き続きコンパイル済み実行のCPU部品で行う。取得関数、コピー関数と事前検査は純粋な処理とし、作者は外側の可変なビューや所有者を捕捉しない。
+入力部品の契約にある投影は値の取得と論理化だけを行い、シェーダー生成、マップ、転送データのパッキングや所有資源の確保を行わない。これらの準備は引き続きコンパイル済み実行のCPU部品で行う。取得関数、コピー関数と事前検査は純粋な処理とし、作者は外側の可変なビューや所有者を捕捉しない。
 
 `validateInput`は取得前に一度だけ呼び、配列の個数などを検査する。取得関数と初期状態の関数を各一度、指定されたコピー関数も一度評価してから投影し、出力フィールドの出所を照合する。この事前検査で失敗した入力は挿入先を変更せず、追加を始めた後の失敗は挿入先を封鎖する。
 
@@ -259,9 +268,10 @@ await plan.RecordAsync(commands, cancellationToken);
 
 非同期CPU部品は`WriteUploadAsync`と`WriteShaderDataUploadAsync`で、宣言済みのUploadメモリへ書き込む。両APIは`ReadOnlyMemory<T>`とキャンセル要求を受け取り、マップした領域やネイティブバッファは返さない。GPUへのコピー命令は後続の同期記録部品に残す。
 
-以下は外部作者が4要素の転送用バッファを作る部品である。`pipeline`は新しいビルダーとし、記録側への接続は省略する。出力の個数とメモリ種別は構築時に固定する。
+以下は外部作者が4要素の転送用バッファを作る部品である。挿入先の生成と記録側への接続は省略する。出力の個数とメモリ種別は構築時に固定する。
 
 ```csharp
+var pipeline = new GraphicsPipelineTemplateBuilder();
 var uploadDescriptor = GraphicsResourceDescriptor.Buffer(new BufferDesc<uint>
 {
     Count = 4, Usage = BufferUsage.CopySource, Memory = MemoryPreference.Upload,
@@ -297,9 +307,10 @@ var frameContract = new GraphicsStageContract<UploadValues, UploadValues>(
     {
         if (x.Values.Length != 4) throw new ArgumentException("Four values required.");
     });
-var source = pipeline.Input(frameContract);
+var inputStage = new GraphicsInputStage<UploadValues, UploadValues>(frameContract);
+var source = pipeline.Input(inputStage);
 var uploaded = pipeline.StageAsync("upload", source, upload);
-using var template = pipeline.Compile(frameContract, uploaded);
+using var template = pipeline.Compile<UploadValues, UploadedValues>(uploaded);
 parent.Invoke(template, new UploadValues(new uint[] { 1, 2, 3, 4 }));
 // GPUコピー部品はuploadedの資源をCopyReadとして宣言する。
 
@@ -369,7 +380,7 @@ readonly record struct SampleArguments(IGpuRef<IGraphicsTextureView> Image,
 
 ### カリングと部分構築の資源を管理する
 
-`Compile(contract, output)`は入力契約と返す値を固定するが、それだけで全挿入を観測可能にはしない。`Invoke`の`GraphicsOutputSelection.All`は返却値をルートに選び、`None`は選ばない。外部資源への書き込み、エクスポート、副作用を宣言したCPU部品は、返却値を選ばなくてもルートとして残す。
+`Compile(output)`は全部品の契約と接続、返す値を固定するが、それだけで全挿入を観測可能にはしない。`Invoke`の`GraphicsOutputSelection.All`は返却値をルートに選び、`None`は選ばない。外部資源への書き込み、エクスポート、副作用を宣言したCPU部品は、返却値を選ばなくてもルートとして残す。
 
 入力の取得と明示的なコピーは挿入時の検査であり、カリングされた部品本体の実行とは区別する。CPU部品の観測可能な作用は`GraphicsStageEffects.Observable`で宣言する。`None`は不要なら実行しない純粋な部品であり、ログや外部状態の更新を隠してよい指定ではない。グラフ用の`KeepAlive`をパイプラインのメソッドとして公開しない。
 
@@ -460,7 +471,7 @@ await submission.WaitAsync();
 
 内部境界も資源の出所、状態、範囲、依存の検査を省略できない。外部部品作者からこの内部境界は使わず、公開する型付き部品APIを使う。非公開メソッドへ別アセンブリから暗黙に到達できることを前提にしない。
 
-アダプターの入力シンボルは`GraphicsTemplateTexture`などを保持する。`TextureField`、`BufferField`、`ShaderDataField`は、そのシンボルに対応する論理入力フィールドのメタデータだけを作る。実体の取得は通常の`GraphicsStageContract`へ宣言し、`Compile(contract)`が全入力との一対一対応を検査する。
+アダプターの入力シンボルは`GraphicsTemplateTexture`などを保持する。`TextureField`、`BufferField`、`ShaderDataField`は、そのシンボルに対応する論理入力フィールドのメタデータだけを作る。実体の取得は入力部品自身の`GraphicsStageContract`へ宣言する。アダプターの`Compile(inputStage)`はその入力部品を接続し、全入力シンボルとの一対一対応を検査する。各パスも自身の契約を持つ記録部品へ変換し、通常のテンプレートとして集約する。
 
 冒頭の変更後の画像コピー例では、シンボルと型付きフィールドの対応を同じ契約へ宣言する。
 
@@ -512,8 +523,8 @@ Graphicsの作者に公開するのは型付きの接続と、閉じた部品定
 -        public void ExportBuffer(GraphicsTemplateStorage storage, BarrierScope scope);
 -        public GraphicsPipelineTemplate Compile();
 -        public GraphicsTemplateParameter<T> Parameter<T>();
-+        // 契約は不変で、ネイティブ値の取得はInvokeごとに行う。入力根は一つだけ。
-+        public GraphicsValue<TInput> Input<TFrame, TInput>(GraphicsStageContract<TFrame, TInput> contract);
++        // 入力部品は自身の契約を持つ。取得はInvokeごとに行い、入力根は一つだけ。
++        public GraphicsValue<TInput> Input<TFrame, TInput>(GraphicsInputStage<TFrame, TInput> stage);
 +        public GraphicsValue<R> Stage<T, R>(string name, GraphicsValue<T> input, GraphicsCpuStage<T, R> stage);
 +        public GraphicsValue<R> Stage<T, R>(string name, GraphicsValue<T> input, GraphicsRecordingStage<T, R> stage);
 +        public GraphicsValue<R> StageAsync<T, R>(string name, GraphicsValue<T> input, GraphicsAsyncCpuStage<T, R> stage);
@@ -522,9 +533,8 @@ Graphicsの作者に公開するのは型付きの接続と、閉じた部品定
 +        public GraphicsValue<R> Stage<T, R>(string name, GraphicsValue<T> input, GraphicsRecordingStageFactory<T, R> stage);
 +        public GraphicsValue<R> StageAsync<T, R>(string name, GraphicsValue<T> input, GraphicsAsyncCpuStageFactory<T, R> stage);
 +        public GraphicsValue<R> SubPipeline<T, R>(string name, GraphicsValue<T> input, Func<GraphicsSubPipeline<T>, GraphicsValue<R>> define);
-+        // Inputに使った同じ契約を必須とし、未接続の入力根を拒否する。
-+        public GraphicsPipelineTemplate<TFrame, TOutput> Compile<TFrame, TInput, TOutput>(
-+            GraphicsStageContract<TFrame, TInput> contract, GraphicsValue<TOutput> output);
++        // 各部品の契約と接続を集約する。入力根とTFrameの不一致を拒否する。
++        public GraphicsPipelineTemplate<TFrame, TOutput> Compile<TFrame, TOutput>(GraphicsValue<TOutput> output);
      }
  }
 ```
@@ -623,22 +633,31 @@ Graphicsの作者に公開するのは型付きの接続と、閉じた部品定
 +            IReadOnlyList<GraphicsReferenceRequirement>? references = null,
 +            Func<GraphicsInputProjection<T>, R>? inputProjection = null,
 +            Action<T>? validateInput = null);
-+        // inputProjectionを持つ契約だけをInput/アダプターのCompileへ渡せる。
++        // inputProjectionを持つ契約だけから入力部品を構築できる。
 +        // validateInputは根の取得前に一度だけ実行し、個数等を検査する。
 +        // 通常のStage契約は論理データを接続し、この二つのコールバックを持たない。
 +    }
++    public sealed class GraphicsInputStage<TFrame, TInput>
++    {
++        // 純粋な取得と投影だけを許可し、新規確保や観測可能な作用は拒否する。
++        public GraphicsInputStage(GraphicsStageContract<TFrame, TInput> contract);
++        public GraphicsStageContract<TFrame, TInput> Contract { get; }
++    }
 +    public sealed class GraphicsCpuStage<T, R>
 +    {
++        public GraphicsStageContract<T, R> Contract { get; }
 +        public GraphicsCpuStage(GraphicsStageContract<T, R> contract,
 +            Func<GraphicsCpuStageContext, T, R> body);
 +    }
 +    public sealed class GraphicsAsyncCpuStage<T, R>
 +    {
++        public GraphicsStageContract<T, R> Contract { get; }
 +        public GraphicsAsyncCpuStage(GraphicsStageContract<T, R> contract,
 +            Func<GraphicsCpuStageContext, T, CancellationToken, ValueTask<R>> body);
 +    }
 +    public sealed class GraphicsRecordingStage<T, R>
 +    {
++        public GraphicsStageContract<T, R> Contract { get; }
 +        public GraphicsRecordingStage(GraphicsStageContract<T, R> contract,
 +            Func<GraphicsRecordingStageContext, T, R> body);
 +    }
@@ -693,7 +712,7 @@ Graphicsの作者に公開するのは型付きの接続と、閉じた部品定
 -    public sealed class GraphicsPipelineTemplate : IDisposable
 +    public sealed class GraphicsPipelineTemplate<TFrame, TOutput> : IDisposable
      {
-+        // InputとCompileが検査した契約とメタデータだけから生成する。
++        // 入力部品、各部品の契約、接続と返却値を検査して集約する。
 +        internal GraphicsPipelineTemplate();
          public int PassCount { get; }
          public int TextureCount { get; }
@@ -750,7 +769,7 @@ RenderGraphの可変パスと記録コンテキストは、アダプターの名
 +        public RenderGraphPass AddPass(string name, Action<RenderGraphRecordingContext> record);
          public void MarkOutput(GraphicsTemplateTexture texture);
 -        public GraphicsPipelineTemplate Compile();
-+        public GraphicsPipelineTemplate<TFrame, RenderGraphOutput> Compile<TFrame, TInput>(GraphicsStageContract<TFrame, TInput> contract);
++        public GraphicsPipelineTemplate<TFrame, RenderGraphOutput> Compile<TFrame, TInput>(GraphicsInputStage<TFrame, TInput> inputStage);
 +        // シンボルと論理フィールドを構築時に関連付ける。実体は契約だけが取得する。
 +        public GraphicsResourceField<TInput, IGraphicsTexture> TextureField<TInput>(GraphicsTemplateTexture input,
 +            Func<TInput, GraphicsResourceValue<IGraphicsTexture>> read);
@@ -794,7 +813,7 @@ RenderGraphの可変パスと記録コンテキストは、アダプターの名
 +        // パイプライン側で定義する不変の静的宣言データ。
 +        // 閉じた資源スキーマと依存を全検査して通常のテンプレートへ変換する。
 +        internal static GraphicsPipelineTemplate<TFrame, TOutput> Compile<TFrame, TInput, TOutput>(
-+            GraphicsAdapterDeclaration<TInput, TOutput> declaration, GraphicsStageContract<TFrame, TInput> contract);
++            GraphicsAdapterDeclaration<TInput, TOutput> declaration, GraphicsInputStage<TFrame, TInput> inputStage);
 +    }
 +    internal sealed class GraphicsAdapterDeclaration<TInput, TOutput>
 +    {
@@ -808,6 +827,7 @@ RenderGraphの可変パスと記録コンテキストは、アダプターの名
 
 比較した案と不採用理由は以下のとおりである。
 
+- **テンプレート全体へ一つの契約を渡す案**: 全体の入口はまとめられるが、部品自身が持つ契約と接続の集約を区別しにくい。入力取得も独立した入力部品へ属させる。
 - **パス追加をStageへ改名する案**: 移行量は少ないが、命令的なグラフ宣言と部品の型付き接続を区別できない。
 - **準備専用の公開ビルダーを分ける案**: CPU準備をまとめられるが、部品作者が二種類の接続と境界を管理することになる。
 - **レンダラー全体を一つの非同期処理で包む案**: 接続は少なく済むが、資源の出所、部品の差し替え、準備と描画の境界が隠れる。
@@ -831,6 +851,6 @@ RenderGraphの可変パスと記録コンテキストは、アダプターの名
 
 対象は静的スキーマと単一キューの記録である。一般のCPU関数からGPU依存を推測せず、実行時に増える資源構造や自動送信、暗黙のホスト読戻しは扱わない。
 
-受け入れ条件として、取得関数の一度だけの評価、明示したコピーと借用の区別、複数実行の資源分離、出所の誤接続の拒否、子境界での対応の維持を確認する。不要な準備の抑止と、観測可能なCPU作用や外部書込みの保持も検証する。固定参照とパッキングの順序、キャンセル、元例外、部分構築、解放の再試行を確認する。
+受け入れ条件として、入力部品を含む各部品の契約の集約、フレーム型と入力根の検査、取得関数の一度だけの評価、明示したコピーと借用の区別、複数実行の資源分離、出所の誤接続の拒否、子境界での対応の維持を確認する。不要な準備の抑止と、観測可能なCPU作用や外部書込みの保持も検証する。固定参照とパッキングの順序、キャンセル、元例外、部分構築、解放の再試行を確認する。
 
 外部アセンブリの部品作者が公開コンストラクターだけで契約を構築できることを確認する。NativeAOTでは画像コピーの実送信と画素の読戻しを行う。ソフトウェアGPUでの確認を、実ハードウェアや全バックエンドでの保証に置き換えない。
