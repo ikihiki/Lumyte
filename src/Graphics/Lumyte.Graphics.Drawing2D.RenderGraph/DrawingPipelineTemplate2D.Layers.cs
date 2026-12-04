@@ -22,7 +22,8 @@ public sealed partial class DrawingPipelineTemplate2D
         ArgumentNullException.ThrowIfNull(list);
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(capabilities);
-        DrawingPipelineAnalysis2D.ValidateTarget(target);
+        DrawingRecordCompiler2D.ValidateTarget(target);
+        target = DrawingRecordCompiler2D.CopyGeometry(target);
         foreach (DrawingCommand2D command in list.Commands.Commands)
         {
             if (command is BeginLayerCommand2D { Options.Effects: not null } or DrawBackdropEffectCommand2D { Options.Effects: not null })
@@ -71,10 +72,10 @@ public sealed partial class DrawingPipelineTemplate2D
             }
 
             int offset = external.Count;
-            var analysis = DrawingPipelineAnalysis2D.Analyze(new DrawList2D(commands), geometry with { LoadOp = AttachmentLoadOp.Load }, capabilities, cancellationToken, (slot, view) => inputDiscovered?.Invoke(offset + slot, view));
+            DrawingRecordCompilation2D analysis = DrawingRecordCompiler2D.Compile(new DrawList2D(commands), geometry with { LoadOp = AttachmentLoadOp.Load }, capabilities, cancellationToken, (slot, view) => inputDiscovered?.Invoke(offset + slot, view));
             GraphicsTemplateTexture[] sampled = analysis.Textures.Select(schema => builder.InputTexture(schema.Texture, $"drawing2d.input-{external.Count}")).ToArray();
             external.AddRange(sampled);
-            Declare(builder, analysis, image, sampled, resources);
+            DeclareCore(builder, analysis, image, sampled, resources);
         }
 
         (GraphicsTemplateTexture Image, DrawingTargetInfo2D Geometry) Intermediate(EffectPixelRect bounds)

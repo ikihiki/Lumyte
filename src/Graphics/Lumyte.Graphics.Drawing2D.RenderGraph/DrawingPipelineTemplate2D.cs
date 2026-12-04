@@ -25,7 +25,7 @@ public sealed partial class DrawingPipelineTemplate2D : IDisposable
     /// <summary>Gets the explicitly bound destination symbol.</summary>
     public GraphicsTemplateTexture Target { get; }
 
-    /// <summary>Gets sampled resource symbols corresponding to the analysis's texture slots.</summary>
+    /// <summary>Gets sampled resource symbols in first-use order for explicit per-invocation binding.</summary>
     public IReadOnlyList<GraphicsTemplateTexture> Textures { get; }
 
     /// <summary>Gets the native shader owner parameter required independently on every invocation.</summary>
@@ -35,28 +35,48 @@ public sealed partial class DrawingPipelineTemplate2D : IDisposable
     public GraphicsTemplateParameter<ImageEffectShaders?>? EffectShaders { get; }
 
     /// <summary>Declares builtin drawing with fixed topology before final graphics culling.</summary>
-    /// <param name="analysis">The detached geometry, clips, paints and sampled resource schemas.</param>
+    /// <param name="list">The source drawing recording, borrowed only during compilation.</param>
+    /// <param name="target">The fixed target geometry and attachment contract.</param>
+    /// <param name="capabilities">The immutable device capability schema.</param>
+    /// <param name="cancellationToken">Cancels compilation before native preparation.</param>
+    /// <param name="inputDiscovered">Visits borrowed source views in slot order during compilation only; never retained.</param>
     /// <returns>A graphics-specific reusable definition containing no native owner or frame handles.</returns>
-    public static DrawingPipelineTemplate2D Compile(DrawingPipelineAnalysis2D analysis)
+    public static DrawingPipelineTemplate2D Compile(DrawList2D list, DrawingTargetInfo2D target, DeviceCaps capabilities, CancellationToken cancellationToken = default, Action<int, IGraphicsTextureView>? inputDiscovered = null)
     {
-        ArgumentNullException.ThrowIfNull(analysis);
+        DrawingRecordCompilation2D analysis = DrawingRecordCompiler2D.Compile(list, target, capabilities, cancellationToken, inputDiscovered);
         var builder = new GraphicsPipelineTemplateBuilder();
-        GraphicsTemplateTexture target = builder.InputTexture(analysis.Target.Description, "drawing2d.target");
+        GraphicsTemplateTexture destination = builder.InputTexture(analysis.Target.Description, "drawing2d.target");
         GraphicsTemplateTexture[] textures = analysis.Textures.Select((schema, index) => builder.InputTexture(schema.Texture, $"drawing2d.image-{index}")).ToArray();
         GraphicsTemplateParameter<DrawingPipelineResources2D> resources = builder.Parameter<DrawingPipelineResources2D>();
-        Declare(builder, analysis, target, textures, resources);
+        DeclareCore(builder, analysis, destination, textures, resources);
 
-        builder.MarkOutput(target);
-        return new(builder.Compile(), target, textures, resources);
+        builder.MarkOutput(destination);
+        return new(builder.Compile(), destination, textures, resources);
     }
 
-    /// <summary>Declares detached builtin drawing as a typed component in a caller-owned symbolic definition.</summary>
+    /// <summary>Compiles a drawing recording directly into a caller-owned symbolic definition.</summary>
     /// <param name="builder">The shared graphics-specific template author.</param>
-    /// <param name="analysis">The immutable analyzed stream schema.</param>
+    /// <param name="list">The source recording, borrowed only during this declaration.</param>
+    /// <param name="geometry">The fixed target geometry and attachment contract.</param>
     /// <param name="target">The target symbol in that definition.</param>
-    /// <param name="sampled">The exact ordered sampled symbols matching analysis.Textures.</param>
+    /// <param name="sampled">The exact ordered sampled symbols matching source first-use order.</param>
     /// <param name="resources">The explicit native-resource parameter, never a captured owner.</param>
-    public static void Declare(GraphicsPipelineTemplateBuilder builder, DrawingPipelineAnalysis2D analysis, GraphicsTemplateTexture target, IReadOnlyList<GraphicsTemplateTexture> sampled, GraphicsTemplateParameter<DrawingPipelineResources2D> resources)
+    /// <param name="capabilities">The immutable device capability schema.</param>
+    /// <param name="cancellationToken">Cancels compilation before native preparation.</param>
+    /// <param name="inputDiscovered">Visits borrowed source views in slot order during compilation only; never retained.</param>
+    public static void Declare(GraphicsPipelineTemplateBuilder builder, DrawList2D list, DrawingTargetInfo2D geometry, GraphicsTemplateTexture target, IReadOnlyList<GraphicsTemplateTexture> sampled, GraphicsTemplateParameter<DrawingPipelineResources2D> resources, DeviceCaps capabilities, CancellationToken cancellationToken = default, Action<int, IGraphicsTextureView>? inputDiscovered = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder.Check(target);
+        builder.CheckParameter(resources);
+        DrawingRecordCompilation2D compilation = DrawingRecordCompiler2D.Compile(list, geometry, capabilities, cancellationToken, inputDiscovered);
+        DeclareCore(builder, compilation, target, sampled, resources);
+    }
+
+    /// <summary>Closes new admissions without invalidating previously admitted instances.</summary>
+    public void Dispose() => Template.Dispose();
+
+    private static void DeclareCore(GraphicsPipelineTemplateBuilder builder, DrawingRecordCompilation2D analysis, GraphicsTemplateTexture target, IReadOnlyList<GraphicsTemplateTexture> sampled, GraphicsTemplateParameter<DrawingPipelineResources2D> resources)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(analysis);
@@ -93,10 +113,7 @@ public sealed partial class DrawingPipelineTemplate2D : IDisposable
         }
     }
 
-    /// <summary>Closes new admissions without invalidating previously admitted instances.</summary>
-    public void Dispose() => Template.Dispose();
-
-    private static void AddPage(GraphicsPipelineTemplateBuilder builder, DrawingPipelineAnalysis2D analysis, DrawingPageAnalysis2D page, GraphicsTemplateTexture target, GraphicsTemplateTexture[] textures, GraphicsTemplateParameter<DrawingPipelineResources2D> resources)
+    private static void AddPage(GraphicsPipelineTemplateBuilder builder, DrawingRecordCompilation2D analysis, DrawingPageAnalysis2D page, GraphicsTemplateTexture target, GraphicsTemplateTexture[] textures, GraphicsTemplateParameter<DrawingPipelineResources2D> resources)
     {
         int mode = page.IsSimple ? 4 : DrawRecordResources2D.SelectPipelineMode((page.Masks.Length > 0 ? 1 : 0) | (page.Images.Length > 0 ? 2 : 0), page.PaintClosureBound);
         string variant = mode switch { 0 => "-basic", 1 => "-mask", 2 => "-image", 4 => "-solid", 6 => "-image-small", 7 => "-image-medium", _ => string.Empty };

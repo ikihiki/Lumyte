@@ -12,7 +12,7 @@
 
 ## 決定
 
-2Dの組込み描画を、切り離されたCPU解析、Graphics専用テンプレートの宣言、実行ごとの非同期準備と同期描画へ分ける。準備と描画は同じ型付きEnvironmentを使うcompiled runの子境界で実行し、利用者が別の準備処理を先に完了させる構成にはしない。
+2Dの組込み描画をDrawListから直接Graphics専用テンプレートへコンパイルし、実行ごとに非同期準備と同期描画を行う。利用者が解析用の中間オブジェクトを作成・保持する段階は設けない。準備と描画は同じ型付きEnvironmentを使うcompiled runの子境界で実行し、利用者が別の準備処理を先に完了させる構成にはしない。
 
 ### 利用者の変更前・変更後
 
@@ -25,16 +25,15 @@ plan.Record(commands);
 // Finish、Submit、完了待ちの後にcommands、plan、preparedを解放する。
 ```
 
-変更後は、組込みCanvasのCPU記録を解析し、同じ定義を明示的なフレーム入力へ展開する。以下は今回追加するAPIの利用例であり、device、list、description、commandsの取得とGPU完了待ちは省略している。
+変更後は、組込みCanvasのCPU記録を直接コンパイルし、同じ定義を明示的なフレーム入力へ展開する。以下は今回追加するAPIの利用例であり、device、list、description、commandsの取得とGPU完了待ちは省略している。
 
 ```csharp
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
 using Lumyte.Graphics.Pipelines;
 
-var analysis = DrawingPipelineAnalysis2D.Analyze(list,
+using var drawing = DrawingPipelineTemplate2D.Compile(list,
     new DrawingTargetInfo2D { Description = description }, device.Caps);
-using var drawing = DrawingPipelineTemplate2D.Compile(analysis);
 using var resources = new DrawingPipelineResources2D(device);
 using var parent = new GraphicsPipelineBuilder(device);
 var target = parent.CreateTexture(description);
@@ -51,7 +50,7 @@ await plan.RecordAsync(commands, cancellationToken);
 // 入力画像がある場合はdrawing.Texturesにも今回のgraphのhandleを渡す。
 ```
 
-`Description`は解析時と挿入時で一致させる。例のLoadは初期化済みtargetを必要とし、新規targetなら解析の`LoadOp`を`AttachmentLoadOp.Clear`にする。解析結果は元DrawListやnative viewを保持しない。画像を含む記録では解析中の`inputDiscovered`でslot対応を受け取り、各実行で対応する画像を明示的にbindする。
+`Description`はコンパイル時と挿入時で一致させる。例のLoadは初期化済みtargetを必要とし、新規targetならコンパイル引数の`LoadOp`を`AttachmentLoadOp.Clear`にする。生成された定義は元DrawListやnative viewを保持しない。画像を含む記録ではコンパイル中の`inputDiscovered`でslot対応を受け取り、各実行で対応する画像を明示的にbindする。
 
 ### コンポーネント作者の組立
 
@@ -91,13 +90,13 @@ sealed record PreparedComponent(int Value) : IDisposable
 
 AddPassへ渡す最終payloadはclassかつIDisposableとし、実行ownerが退役まで保持する。中間の型付き値は値型でもよい。実際のGPU用途では、このpassにread/writeとstate/scopeを宣言する。`KeepAlive`は宣言で表せない副作用のrootであり、宣言不足を補わない。複数部品の2D宣言は`DrawingPipelineTemplate2D.Declare`で、effect宣言は`ImageEffectPipeline.Declare`で同じGraphicsテンプレートへ接続できる。
 
-組込みのpageはgeometry record、paint、clip、image、mask、metadata、数値streamの型付き準備Stageと、native資源の子パイプライン、upload pass、draw passで構成する。CPU解析でschemaとpageを固定した後、実行時に今回のGPU参照をpayloadへ解決する。任意の外部strategyの内部アルゴリズムまで自動で解析する契約ではない。
+組込みのpageはgeometry record、paint、clip、image、mask、metadata、数値streamの型付き準備Stageと、native資源の子パイプライン、upload pass、draw passで構成する。Compile内部でschemaとpageを固定した後、実行時に今回のGPU参照をpayloadへ解決する。任意の外部strategyの内部アルゴリズムまで自動で解析する契約ではない。
 
 ### コンパイル後の構造
 
 ```text
 Canvas/DrawListまたはlayer記録
-  → CPU解析（geometry・paint・clip・資源schemaをsnapshot）
+  → 内部コンパイル（geometry・paint・clip・資源schemaをsnapshot）
   → GraphicsPipelineTemplate（資源・pass・use・依存・出力）
   → Invoke（今回のtarget・画像・native ownerをbind）
   → 全体Compile（カリング・hazard・barrier）
@@ -121,7 +120,7 @@ Environmentは実行ごとに作る。子境界は同じroot内の完了能力�
 - 取消は未開始処理を抑止し、開始済み処理をdrainする。FaultedなOperationCanceledExceptionは型だけで取消へ変換しない。
 - 準備中のplan・instanceの解放を拒否する。記録失敗時はcommandsを破棄してからplanを解放し、解放失敗entryは再試行できる。
 - GPU送信後は実完了またはbackendの退役確認までplanと入力を保持する。待機取消はGPU完了ではない。
-- topology、描画データ、対象geometry、資源schemaを変える場合は再解析する。フレームのnative handle差替えと定義の構造変更を混同しない。
+- topology、描画データ、対象geometry、資源schemaを変える場合は再コンパイルする。フレームのnative handle差替えと定義の構造変更を混同しない。
 
 ### layer・backdropと互換経路
 
@@ -151,22 +150,23 @@ parent.Invoke(layered.Template,
 ### 公開APIの差分
 
 ```diff
- namespace Lumyte.Graphics.Drawing2D
- {
-+    public sealed class DrawingPipelineAnalysis2D
-+    {
-+        // 元listは解析呼出し中だけ借用し、返却値にはsnapshotを保持する。
-+        public static DrawingPipelineAnalysis2D Analyze(DrawList2D list,
-+            DrawingTargetInfo2D target, DeviceCaps capabilities,
-+            CancellationToken cancellationToken = default,
-+            Action<int, IGraphicsTextureView>? inputDiscovered = null);
-+    }
- }
  namespace Lumyte.Graphics.Drawing2D.RenderGraph
  {
 +    public sealed partial class DrawingPipelineTemplate2D : IDisposable
 +    {
-+        public static DrawingPipelineTemplate2D Compile(DrawingPipelineAnalysis2D analysis);
++        // 元listはコンパイル中だけ借用し、定義には必要なstreamだけをsnapshotする。
++        public static DrawingPipelineTemplate2D Compile(DrawList2D list,
++            DrawingTargetInfo2D target, DeviceCaps capabilities,
++            CancellationToken cancellationToken = default,
++            Action<int, IGraphicsTextureView>? inputDiscovered = null);
++        // 部品作者も中間解析型を受け取らず、listから同じ定義へ直接宣言する。
++        public static void Declare(GraphicsPipelineTemplateBuilder builder,
++            DrawList2D list, DrawingTargetInfo2D geometry,
++            GraphicsTemplateTexture target,
++            IReadOnlyList<GraphicsTemplateTexture> sampled,
++            GraphicsTemplateParameter<DrawingPipelineResources2D> resources,
++            DeviceCaps capabilities, CancellationToken cancellationToken = default,
++            Action<int, IGraphicsTextureView>? inputDiscovered = null);
 +        public GraphicsPipelineTemplate Template { get; }
 +        public GraphicsTemplateTexture Target { get; }
 +        public IReadOnlyList<GraphicsTemplateTexture> Textures { get; }
@@ -234,6 +234,6 @@ parent.Invoke(layered.Template,
 
 ## 結果と影響
 
-利用者は2Dとeffectを同じGraphicsテンプレートで合成でき、部品の準備を型付きStageと子定義で記述できる。カリングと資源依存は展開後にまとめて処理する。解析済みschemaを変更するときの再解析と、GPU完了までの寿命管理は利用者に残る。
+利用者は2Dとeffectを同じGraphicsテンプレートで合成でき、部品の準備を型付きStageと子定義で記述できる。カリングと資源依存は展開後にまとめて処理する。定義のschemaを変更するときの再コンパイルと、GPU完了までの寿命管理は利用者に残る。
 
 検証では、複数frameのfresh資源、未使用passの準備抑止、固定参照とpackingの順序、取消drain、元例外保持、部分失敗と再回収、layer/backdropの独立画素oracleを確認する。通常の直接描画との比較に加え、外部assemblyの公開API経路とstrict NativeAOTでも実送信・読戻しを検証する。

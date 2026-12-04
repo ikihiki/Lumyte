@@ -212,7 +212,7 @@ public sealed partial class Drawing2DTests
     {
         var inputDescription = new TextureDesc { Width = 1, Height = 1, Format = TextureFormat.Rgba8Unorm, Usage = TextureUsage.Sampled | TextureUsage.CopyDestination };
         var targetDescription = new TextureDesc { Width = 8, Height = 4, Format = TextureFormat.Rgba16Float, Usage = TextureUsage.RenderAttachment | TextureUsage.CopySource };
-        DrawingPipelineAnalysis2D analysis;
+        DrawingPipelineTemplate2D template;
         using (IGraphicsTexture source = device.CreateTexture(inputDescription))
         using (IGraphicsTextureView view = source.CreateView())
         using (IGraphicsSampler sampler = device.CreateSampler(new()))
@@ -225,11 +225,11 @@ public sealed partial class Drawing2DTests
             canvas.FillCircle(new(2, 2), 100, new SRgba<float>(0, 0, 1, 0.5f));
             canvas.Restore();
             canvas.DrawImage(new(view, sampler), new(0, 0, 1, 1), new(6, 0, 2, 4));
-            analysis = DrawingPipelineAnalysis2D.Analyze(canvas.End(), new() { Description = targetDescription, LoadOp = AttachmentLoadOp.Clear }, device.Caps);
+            template = DrawingPipelineTemplate2D.Compile(canvas.End(), new() { Description = targetDescription, LoadOp = AttachmentLoadOp.Clear }, device.Caps);
         }
 
-        Assert.Single(analysis.Textures);
-        using var template = DrawingPipelineTemplate2D.Compile(analysis);
+        using DrawingPipelineTemplate2D lifetime = template;
+        Assert.Single(template.Textures);
         for (int frame = 0; frame < 2; frame++)
         {
             using IGraphicsTexture input = device.CreateTexture(inputDescription);

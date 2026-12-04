@@ -4,8 +4,8 @@
 図形、パス、画像、外部文字の描画形式、塗りとclipをCPUに記録し、Graphics command bufferへ直接描画します。
 レイヤーと画像エフェクトは別パッケージのDrawing2D.RenderGraphに分離しています。
 
-同パッケージの`DrawingPipelineTemplate2D`は、`DrawingPipelineAnalysis2D`の切り離したCPU解析を
-Graphics専用テンプレートへ宣言します。実行時は型付き準備Stageと描画を同じcompiled runで行い、
+同パッケージの`DrawingPipelineTemplate2D.Compile(list, targetInfo, device.Caps)`は、
+DrawListから直接Graphics専用テンプレートを構築します。解析用の公開中間オブジェクトは使いません。実行時は型付き準備Stageと描画を同じcompiled runで行い、
 フレームごとのtarget・画像・native ownerを明示的に渡します。直接Rendererの経路は引き続き使えます。
 [GRAPHICS-0073](../../../docs/adr/graphics/GRAPHICS-0073-drawing2d-pipeline-components.md)を参照してください。
 

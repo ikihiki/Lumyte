@@ -4,32 +4,8 @@ using Lumyte.Mathematics.Colors;
 
 namespace Lumyte.Graphics.Drawing2D;
 
-/// <summary>Stores detached builtin geometry, clip and paint streams and symbolic external resource schemas.</summary>
-/// <remarks>Contains no source draw list, native resource, device, argument owner or preparation context.</remarks>
-public sealed class DrawingPipelineAnalysis2D
+internal static class DrawingRecordCompiler2D
 {
-    private DrawingPipelineAnalysis2D(DrawingTargetInfo2D target, DrawingPageAnalysis2D[] pages, DrawingTextureSchema2D[] textures, SamplerDesc[] samplers)
-    {
-        Target = target with { Description = target.Description with { } };
-        Pages = pages;
-        Textures = Array.AsReadOnly(textures);
-        Samplers = Array.AsReadOnly(samplers);
-    }
-
-    /// <summary>Gets the immutable target geometry and initial attachment contract.</summary>
-    public DrawingTargetInfo2D Target { get; }
-
-    /// <summary>Gets the exact sampled slots in first-use order, bound explicitly for every invocation.</summary>
-    public IReadOnlyList<DrawingTextureSchema2D> Textures { get; }
-
-    /// <summary>Gets the immutable sampler recipes in first-use order.</summary>
-    public IReadOnlyList<SamplerDesc> Samplers { get; }
-
-    /// <summary>Gets the analyzed painter-ordered page count.</summary>
-    public int PageCount => Pages.Length;
-
-    internal DrawingPageAnalysis2D[] Pages { get; }
-
     /// <summary>Runs the builtin CPU algorithms without allocating or retaining native resources.</summary>
     /// <param name="list">The source CPU recording, borrowed only during analysis.</param>
     /// <param name="target">The fixed geometry and attachment contract.</param>
@@ -37,7 +13,7 @@ public sealed class DrawingPipelineAnalysis2D
     /// <param name="cancellationToken">Cancels analysis before any graph is mutated.</param>
     /// <param name="inputDiscovered">Visits a borrowed source view at first symbolic use; never retained by the result.</param>
     /// <returns>The detached reusable stream and resource schemas.</returns>
-    public static DrawingPipelineAnalysis2D Analyze(DrawList2D list, DrawingTargetInfo2D target, DeviceCaps capabilities, CancellationToken cancellationToken = default, Action<int, IGraphicsTextureView>? inputDiscovered = null)
+    internal static DrawingRecordCompilation2D Compile(DrawList2D list, DrawingTargetInfo2D target, DeviceCaps capabilities, CancellationToken cancellationToken = default, Action<int, IGraphicsTextureView>? inputDiscovered = null)
     {
         ArgumentNullException.ThrowIfNull(list);
         ArgumentNullException.ThrowIfNull(target);
@@ -184,6 +160,15 @@ public sealed class DrawingPipelineAnalysis2D
         cancellationToken.ThrowIfCancellationRequested();
         return new(target, pages.ToArray(), textures.ToArray(), samplers.ToArray());
     }
+
+    internal static DrawingTargetInfo2D CopyGeometry(DrawingTargetInfo2D target) => new()
+    {
+        Description = target.Description with { },
+        PixelScale = target.PixelScale,
+        PixelOrigin = target.PixelOrigin,
+        LoadOp = target.LoadOp,
+        ClearColor = target.ClearColor,
+    };
 
     internal static void ValidateTarget(DrawingTargetInfo2D target)
     {

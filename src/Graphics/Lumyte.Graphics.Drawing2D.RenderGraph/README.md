@@ -5,8 +5,8 @@ RenderGraphCanvas2Dはレイヤーと背景効果を記録します。組込み�
 
 ## テンプレートと同一runの準備・描画
 
-`DrawingPipelineAnalysis2D.Analyze(list, targetInfo, device.Caps)`はCPU描画streamと画像schemaを切り離します。
-`DrawingPipelineTemplate2D.Compile(analysis)`の`Template`を通常の`GraphicsPipelineBuilder.Invoke`へ挿入し、
+`DrawingPipelineTemplate2D.Compile(list, targetInfo, device.Caps)`で直接コンパイルします。
+返された定義の`Template`を通常の`GraphicsPipelineBuilder.Invoke`へ挿入し、
 `Target`と`Textures`に今回のgraphのhandle、`Resources`に今回の`DrawingPipelineResources2D`を渡します。
 `plan.RecordAsync(commands, token)`は同じcompiled runで非同期準備の子境界から同期描画の子境界へ進みます。
 Finish／Submit／実完了待ちは呼出元の責任です。
@@ -17,7 +17,7 @@ GraphicsテンプレートのAddPassへ型付き入力と同期記録を結び�
 layer／backdropの新経路は`PipelineEffects`へ`ImageEffectPipeline`を渡し、任意の旧`Effects`callbackとは区別します。
 layer記録をCompileした場合は`EffectShaders`も必須引数です。組込み版でも
 `arguments.Set(drawing.EffectShaders!, null)`と明示し、外部shader ownerを渡す場合はGPU退役まで保持します。
-定義はgeometry・描画内容・資源schemaで特殊化し、構造変更時には再解析します。
+定義はgeometry・描画内容・資源schemaで特殊化し、構造変更時には再コンパイルします。
 
 具体的なコード、資源寿命、コンパイル後の構造は
 [GRAPHICS-0073](../../../docs/adr/graphics/GRAPHICS-0073-drawing2d-pipeline-components.md)に記載しています。
