@@ -115,7 +115,7 @@ internal static class UiGraphExercise
         using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
         if (plan is not null)
         {
-            plan.Record(commands);
+            await plan.RecordAsync(commands);
         }
         else
         {

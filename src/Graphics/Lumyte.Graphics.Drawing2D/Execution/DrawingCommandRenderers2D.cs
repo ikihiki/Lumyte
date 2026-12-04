@@ -85,6 +85,12 @@ public sealed class DrawingCommandRenderers2D
     /// <summary>Gets the configured DrawPaintGraph renderer.</summary>
     public IDrawPaintGraphRenderer2D DrawPaintGraph { get; }
 
+    /// <summary>Gets a value indicating whether every strategy is the builtin symbolic-analysis implementation.</summary>
+    public bool IsBuiltin => FillRect is DefaultFillRectRenderer2D && FillRoundedRect is DefaultFillRoundedRectRenderer2D && FillCircle is DefaultFillCircleRenderer2D
+        && DrawLine is DefaultDrawLineRenderer2D && FillPath is DefaultFillPathRenderer2D && StrokePath is DefaultStrokePathRenderer2D
+        && DrawImage is DefaultDrawImageRenderer2D && DrawCoverageMask is DefaultDrawCoverageMaskRenderer2D && DrawDistanceField is DefaultDrawDistanceFieldRenderer2D
+        && DrawMesh is DefaultDrawMeshRenderer2D && DrawPaintGraph is DefaultDrawPaintGraphRenderer2D;
+
     /// <summary>Creates a new table and eleven stateless defaults without DI or GPU allocations.</summary>
     /// <returns>The new rendering strategy table.</returns>
     public static DrawingCommandRenderers2D CreateDefault() => new(

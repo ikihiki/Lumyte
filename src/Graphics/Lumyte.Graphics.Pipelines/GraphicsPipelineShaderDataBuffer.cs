@@ -28,7 +28,7 @@ public sealed class GraphicsPipelineShaderDataBuffer<T> : GraphicsPipelineResour
 
     internal override string Kind => "ShaderDataBuffer";
 
-    internal override IDisposable Create(IGraphicDevice device) => device.CreateShaderDataBuffer<T>(_artifact!, _count);
+    internal override IDisposable Create(IGraphicDevice device) => device.CreateShaderDataBuffer<T>(_artifact!, _count, _declaredMemory);
 
     internal override void Validate(TextureState state, BarrierScope scope)
     {

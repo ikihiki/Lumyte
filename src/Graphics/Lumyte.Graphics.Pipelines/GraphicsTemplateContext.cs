@@ -21,6 +21,18 @@ public sealed class GraphicsTemplateContext
     /// <summary>Gets the instance-owned payload after successful preparation.</summary>
     public IDisposable Payload => _instance.Payload(_pass);
 
+    /// <summary>Borrows an instance-owned result from a declared live preparation producer.</summary>
+    /// <typeparam name="T">The exact payload type.</typeparam>
+    /// <param name="pass">The producer symbol from this immutable definition.</param>
+    /// <returns>The prepared payload, valid only during this recording callback.</returns>
+    public T GetPayload<T>(GraphicsTemplatePass pass)
+        where T : class, IDisposable
+    {
+        Context.EnsureActive();
+        _instance.Pass(pass);
+        return (T)_instance.Payload(pass.Index);
+    }
+
     /// <summary>Resolves an immutable definition symbol to this insertion's live handle.</summary>
     /// <param name="texture">The definition symbol.</param>
     /// <returns>A graph-local handle accepted by the common recording context.</returns>

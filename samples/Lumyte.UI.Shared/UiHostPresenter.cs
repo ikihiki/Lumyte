@@ -89,7 +89,7 @@ internal sealed class UiHostPresenter : IDisposable
             {
                 if (plan is not null)
                 {
-                    plan.Record(commands);
+                    await plan.RecordAsync(commands);
                 }
                 else
                 {

@@ -8,7 +8,7 @@ using RenderGraphBuilder = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 
-/// <summary>Prepares typed drawing commands and image effects for a single-queue render graph.</summary>
+/// <summary>Legacy/custom-strategy adapter for graph callbacks; builtin reusable definitions use DrawingPipelineTemplate2D.</summary>
 /// <param name="list">The reusable layered recording.</param>
 /// <param name="target">The graph-local destination.</param>
 /// <param name="bindings">The external resource bindings.</param>
@@ -64,6 +64,11 @@ public sealed class RenderGraphRenderer2D(DrawingCommandRenderers2D renderers, R
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(graph);
+        if (_list.Commands.Any(command => command is BeginLayerCommand2D { Options.PipelineEffects: not null } or DrawBackdropEffectCommand2D { Options.PipelineEffects: not null }))
+        {
+            throw new NotSupportedException("Use DrawingPipelineTemplate2D for pipeline-mode layer effects; this is the explicit legacy callback adapter.");
+        }
+
         DrawList2D list = _list;
         using IDisposable preparationImages = ImageResourceRegistry2D.Retain([list]);
         RenderTargetBinding2D target = _target;

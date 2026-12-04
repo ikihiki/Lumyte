@@ -10,13 +10,14 @@ public sealed class GraphicsTemplatePass
     private readonly List<SamplerDesc> _samplers = [];
     private readonly List<StorageUse> _storageUses = [];
 
-    internal GraphicsTemplatePass(GraphicsPipelineTemplateBuilder owner, int index, string name, Action<GraphicsTemplateContext> record, Func<GraphicsTemplatePreparationContext, IDisposable>? prepare)
+    internal GraphicsTemplatePass(GraphicsPipelineTemplateBuilder owner, int index, string name, Action<GraphicsTemplateContext> record, Func<GraphicsTemplatePreparationContext, IDisposable>? prepare, Func<GraphicsTemplatePreparationContext, CancellationToken, ValueTask<IDisposable>>? prepareAsync = null)
     {
         Owner = owner;
         Index = index;
         Name = name;
         Record = record;
         Prepare = prepare;
+        PrepareAsync = prepareAsync;
     }
 
     /// <summary>Gets the immutable diagnostic identity.</summary>
@@ -29,6 +30,10 @@ public sealed class GraphicsTemplatePass
     internal Action<GraphicsTemplateContext> Record { get; }
 
     internal Func<GraphicsTemplatePreparationContext, IDisposable>? Prepare { get; }
+
+    internal Func<GraphicsTemplatePreparationContext, CancellationToken, ValueTask<IDisposable>>? PrepareAsync { get; }
+
+    internal bool AfterShaderReferences { get; private set; }
 
     internal bool HasSideEffects { get; private set; }
 
@@ -132,6 +137,15 @@ public sealed class GraphicsTemplatePass
         return this;
     }
 
+    /// <summary>Schedules this preparation after fixed shader-reference materialization, still before all command recording.</summary>
+    /// <returns>This immutable-after-compilation declaration.</returns>
+    public GraphicsTemplatePass PrepareAfterShaderReferences()
+    {
+        Owner.EnsureBuilding();
+        AfterShaderReferences = true;
+        return this;
+    }
+
     /// <summary>Retains this stage independently of resource outputs.</summary>
     /// <returns>This declaration.</returns>
     public GraphicsTemplatePass KeepAlive()
@@ -141,7 +155,7 @@ public sealed class GraphicsTemplatePass
         return this;
     }
 
-    internal Declaration Snapshot() => new(this, _uses.ToArray(), _dependencies.Select(pass => pass.Index).ToArray(), _samplers.ToArray(), _storageUses.ToArray(), HasSideEffects, Record, Prepare);
+    internal Declaration Snapshot() => new(this, _uses.ToArray(), _dependencies.Select(pass => pass.Index).ToArray(), _samplers.ToArray(), _storageUses.ToArray(), HasSideEffects, Record, Prepare, PrepareAsync, AfterShaderReferences);
 
     private GraphicsTemplatePass UseStorage(GraphicsTemplateStorage storage, BarrierScope scope, ulong offset, ulong? count, bool discard)
     {
@@ -162,5 +176,5 @@ public sealed class GraphicsTemplatePass
 
     internal sealed record TextureUse(GraphicsTemplateTexture Texture, TextureState State, BarrierScope Scope, bool Discard, TextureViewDesc? View = null);
 
-    internal sealed record Declaration(GraphicsTemplatePass Symbol, TextureUse[] Uses, int[] Dependencies, SamplerDesc[] Samplers, StorageUse[] StorageUses, bool KeepAlive, Action<GraphicsTemplateContext> Record, Func<GraphicsTemplatePreparationContext, IDisposable>? Prepare);
+    internal sealed record Declaration(GraphicsTemplatePass Symbol, TextureUse[] Uses, int[] Dependencies, SamplerDesc[] Samplers, StorageUse[] StorageUses, bool KeepAlive, Action<GraphicsTemplateContext> Record, Func<GraphicsTemplatePreparationContext, IDisposable>? Prepare, Func<GraphicsTemplatePreparationContext, CancellationToken, ValueTask<IDisposable>>? PrepareAsync, bool AfterShaderReferences);
 }

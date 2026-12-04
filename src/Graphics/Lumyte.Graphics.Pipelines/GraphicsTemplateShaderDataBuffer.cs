@@ -25,7 +25,7 @@ public sealed class GraphicsTemplateShaderDataBuffer<T> : GraphicsTemplateStorag
     public GraphicsTemplateParameter<GraphicsPipelineShaderDataBuffer<T>>? Binding { get; }
 
     internal override GraphicsPipelineResource Instantiate(GraphicsPipelineBuilder builder, IReadOnlyDictionary<GraphicsTemplateParameter, object?> arguments)
-        => Binding is null ? builder.CreateShaderDataBuffer<T>(Artifact, Count, Name) : (GraphicsPipelineShaderDataBuffer<T>)arguments[Binding]!;
+        => Binding is null ? (Memory == MemoryPreference.Upload ? builder.CreateUploadShaderDataBuffer<T>(Artifact, Count, Name) : builder.CreateShaderDataBuffer<T>(Artifact, Count, Name)) : (GraphicsPipelineShaderDataBuffer<T>)arguments[Binding]!;
 
     internal override void ValidateInput(GraphicsPipelineBuilder builder, IReadOnlyDictionary<GraphicsTemplateParameter, object?> arguments)
     {

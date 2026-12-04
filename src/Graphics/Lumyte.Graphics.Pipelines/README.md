@@ -1,6 +1,6 @@
 # Lumyte.Graphics.Pipelines
 
-共通 command API 上で pass の依存関係、barrier、不要 pass の除去、一時 texture／buffer の寿命を管理します。Wgpu／Vulkan／Browser が同じグラフを利用でき、共通管理は `Lumyte.Graphics.Abstractions` と `Lumyte.Graphics.Shared` だけに依存し、RenderGraphには依存しません。
+共通 command API 上で pass の依存関係、barrier、不要 pass の除去、一時 texture／buffer の寿命を管理します。Wgpu／Vulkan／Browser が同じグラフを利用でき、共通管理は `Lumyte.Graphics.Abstractions`、`Lumyte.Graphics.Shared` と中立実行基盤 `Lumyte.Pipelines` に依存し、RenderGraphには依存しません。
 
 ```csharp
 using Lumyte.Graphics.Abstractions;
@@ -332,3 +332,14 @@ partial Invokeはownerを先に保持し、失敗時はbuilderをsealedにして
 旧RenderGraph接頭辞のhandle/context等にはbinary/source互換shimを提供しません。
 profilerの既存EventSource名とencoder cleanup例外keyは収集側との接続のため維持します。
 詳細は [GRAPHICS-0072](../../../docs/adr/graphics/GRAPHICS-0072-image-effect-pipelines.md) を参照してください。
+
+## 非同期準備と型付き部品
+
+`GraphicsPreparationPipelineBuilder<TInput>`で同期Stage・非同期StageAsync・再利用SubPipelineを定義し、
+Compileした部品を`GraphicsPipelineTemplateBuilder.AddPass`へ渡せます。disposable出力と部分構築ownerは
+実行ごとに保持し、失敗時にも解放台帳から失われません。
+`PrepareAfterShaderReferences`は固定参照materialize後のpackingを選びます。
+
+`CompiledGraphicsPipeline.RecordAsync`では準備と同期記録を中立compiled planの子境界として同一runで実行します。
+追加schedulerや自動Submitはありません。取消時にも開始済み処理をdrainし、記録後のGPU完了までplanを保持してください。
+非同期定義に同期Recordを使うと、消費前に拒否します。

@@ -1,14 +1,37 @@
 # Lumyte.Graphics.Drawing2D.RenderGraph
 
-RenderGraphCanvas2Dはレイヤーと背景効果を記録し、親RenderGraph.Append2D(renderer)へ展開します。
+RenderGraphCanvas2Dはレイヤーと背景効果を記録します。組込み描画は`DrawingPipelineTemplate2D.Compile`でGraphics専用テンプレートへ解析し、共通builderの`Invoke`へ展開します。
 通常描画は別パッケージDrawing2DのCanvas2D・Renderer2Dで直接記録できます。
+
+## テンプレートと同一runの準備・描画
+
+`DrawingPipelineAnalysis2D.Analyze(list, targetInfo, device.Caps)`はCPU描画streamと画像schemaを切り離します。
+`DrawingPipelineTemplate2D.Compile(analysis)`の`Template`を通常の`GraphicsPipelineBuilder.Invoke`へ挿入し、
+`Target`と`Textures`に今回のgraphのhandle、`Resources`に今回の`DrawingPipelineResources2D`を渡します。
+`plan.RecordAsync(commands, token)`は同じcompiled runで非同期準備の子境界から同期描画の子境界へ進みます。
+Finish／Submit／実完了待ちは呼出元の責任です。
+
+準備部品は`GraphicsPreparationPipelineBuilder<T>`のStage／StageAsync／SubPipelineで記述し、
+GraphicsテンプレートのAddPassへ型付き入力と同期記録を結び付けます。
+共有宣言には`DrawingPipelineTemplate2D.Declare`を使います。
+layer／backdropの新経路は`PipelineEffects`へ`ImageEffectPipeline`を渡し、任意の旧`Effects`callbackとは区別します。
+layer記録をCompileした場合は`EffectShaders`も必須引数です。組込み版でも
+`arguments.Set(drawing.EffectShaders!, null)`と明示し、外部shader ownerを渡す場合はGPU退役まで保持します。
+定義はgeometry・描画内容・資源schemaで特殊化し、構造変更時には再解析します。
+
+具体的なコード、資源寿命、コンパイル後の構造は
+[GRAPHICS-0073](../../../docs/adr/graphics/GRAPHICS-0073-drawing2d-pipeline-components.md)に記載しています。
+
+## 互換adapter経路
+
+以下は任意のcallbackやcustom strategy向けに残す旧準備経路です。再利用テンプレートの実行例ではありません。
 
 ```csharp
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Mathematics.Colors;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
-using RenderGraphBuilder = Lumyte.Graphics.RenderGraph.RenderGraph;
+using RenderGraphBuilder = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 var canvas = new RenderGraphCanvas2D();
 canvas.Begin();

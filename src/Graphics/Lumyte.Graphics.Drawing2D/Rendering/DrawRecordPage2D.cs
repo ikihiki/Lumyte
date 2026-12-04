@@ -422,6 +422,16 @@ internal sealed class DrawRecordPage2D
         Records.Add(new(kind, 0, paint, clip, new(bounds.X, bounds.Y, checked(bounds.X + bounds.Width), checked(bounds.Y + bounds.Height)), inverseX, inverseY, kind is 1 or 2 or 3 or 7 or 8 ? shape.A : default, offset, count, kind == 4 ? shape.Mode : kind == 6 ? 1u : 0u, kind == 2 ? BitConverter.SingleToUInt32Bits(shape.B.X) : 0));
     }
 
+    internal DrawingPageAnalysis2D Snapshot(Func<IGraphicsTextureView, int> texture, Func<IGraphicsSampler, int> sampler)
+    {
+        DrawingPageReference2D[] references = _references.Select(item =>
+        {
+            (IGraphicsTextureView? view, IGraphicsSampler? selected) = item.Program.InputIdentity(item.Program.Instructions[(int)item.Instruction]);
+            return new DrawingPageReference2D(item.Descriptor, item.Image, view is null ? -1 : texture(view), selected is null ? -1 : sampler(selected));
+        }).ToArray();
+        return new(Records.ToArray(), Paints.ToArray(), Clips.ToArray(), Numeric.ToArray(), Images.ToArray(), Masks.ToArray(), references, IsSimple, PaintClosureBound);
+    }
+
     internal void Resolve(IGpuRef<IGraphicsTextureView> fallback, IGpuRef<IGraphicsSampler> sampler)
     {
         foreach (DrawingProgram2D program in _references.Select(item => item.Program).Distinct())

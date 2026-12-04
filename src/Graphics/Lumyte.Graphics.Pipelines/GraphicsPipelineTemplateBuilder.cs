@@ -50,16 +50,16 @@ public sealed class GraphicsPipelineTemplateBuilder
     /// <param name="count">The positive logical count.</param>
     /// <param name="name">The diagnostic name.</param>
     /// <param name="input">Whether an existing graph handle must be explicitly bound.</param>
-    /// <param name="memory">The exact bound input memory purpose; temporaries require Automatic.</param>
+    /// <param name="memory">The exact storage memory purpose, including template-local Upload staging.</param>
     /// <returns>A typed shader data symbol.</returns>
     public GraphicsTemplateShaderDataBuffer<T> ShaderDataBuffer<T>(ShaderArtifact artifact, ulong count, string name = "shader-data", bool input = false, MemoryPreference memory = MemoryPreference.Automatic)
         where T : struct, IShaderArguments
     {
         ArgumentNullException.ThrowIfNull(artifact);
         ValidateStorage(count, name);
-        if ((!input && memory != MemoryPreference.Automatic) || memory is not (MemoryPreference.Automatic or MemoryPreference.Upload))
+        if (memory is not (MemoryPreference.Automatic or MemoryPreference.Upload))
         {
-            throw new ArgumentException("Shader data supports Automatic temporary storage or explicitly bound Automatic/Upload inputs.", nameof(memory));
+            throw new ArgumentException("Shader data supports Automatic or Upload storage.", nameof(memory));
         }
 
         GraphicsTemplateParameter<GraphicsPipelineShaderDataBuffer<T>>? binding = input ? Parameter<GraphicsPipelineShaderDataBuffer<T>>() : null;
@@ -97,6 +97,44 @@ public sealed class GraphicsPipelineTemplateBuilder
         ArgumentNullException.ThrowIfNull(prepare);
         ArgumentNullException.ThrowIfNull(record);
         return Add(name, context => record(context, (T)context.Payload), context => prepare(context));
+    }
+
+    /// <summary>Adds a recording stage composed from reusable typed preparation components.</summary>
+    /// <typeparam name="TInput">The fresh invocation input type.</typeparam>
+    /// <typeparam name="TPayload">The instance-owned recording payload.</typeparam>
+    /// <param name="name">The immutable pass identity.</param>
+    /// <param name="pipeline">The immutable preparation component definition.</param>
+    /// <param name="input">The explicitly supplied per-invocation input.</param>
+    /// <param name="record">The synchronous draw component.</param>
+    /// <returns>The pass on which all fixed resource uses must be declared.</returns>
+    public GraphicsTemplatePass AddPass<TInput, TPayload>(string name, GraphicsPreparationPipeline<TInput, TPayload> pipeline, GraphicsTemplateParameter<TInput> input, Action<GraphicsTemplateContext, TPayload> record)
+        where TPayload : class, IDisposable
+    {
+        EnsureBuilding();
+        ArgumentNullException.ThrowIfNull(pipeline);
+        ArgumentNullException.ThrowIfNull(input);
+        if (!_parameters.Contains(input))
+        {
+            throw new ArgumentException("Input parameter belongs to another definition.", nameof(input));
+        }
+
+        return pipeline.IsAsynchronous
+            ? AddPassAsync(name, (context, token) => pipeline.ExecuteAsync(context, context.Parameter(input), token), record)
+            : AddPass(name, context => pipeline.ExecuteAsync(context, context.Parameter(input), default).GetAwaiter().GetResult(), record);
+    }
+
+    /// <summary>Adds a fixed stage with cancellable fresh asynchronous preparation after culling.</summary>
+    /// <typeparam name="T">The instance-owned payload type.</typeparam>
+    /// <param name="name">The diagnostic name.</param>
+    /// <param name="prepare">Prepares only live instances; transfer partial owners with context.Own.</param>
+    /// <param name="record">Records with the completed instance payload.</param>
+    /// <returns>The fixed pass declaration.</returns>
+    public GraphicsTemplatePass AddPassAsync<T>(string name, Func<GraphicsTemplatePreparationContext, CancellationToken, ValueTask<T>> prepare, Action<GraphicsTemplateContext, T> record)
+        where T : class, IDisposable
+    {
+        ArgumentNullException.ThrowIfNull(prepare);
+        ArgumentNullException.ThrowIfNull(record);
+        return Add(name, context => record(context, (T)context.Payload), null, (context, token) => GraphicsPreparationOperation.Map(prepare(context, token), payload => (IDisposable)payload));
     }
 
     /// <summary>Marks an observable result symbol.</summary>
@@ -231,6 +269,16 @@ public sealed class GraphicsPipelineTemplateBuilder
         return parameter;
     }
 
+    internal void CheckParameter(GraphicsTemplateParameter parameter)
+    {
+        EnsureBuilding();
+        ArgumentNullException.ThrowIfNull(parameter);
+        if (!_parameters.Contains(parameter))
+        {
+            throw new ArgumentException("Parameter belongs to another definition.", nameof(parameter));
+        }
+    }
+
     internal void ReserveUse()
     {
         EnsureBuilding();
@@ -322,7 +370,7 @@ public sealed class GraphicsPipelineTemplateBuilder
         return texture;
     }
 
-    private GraphicsTemplatePass Add(string name, Action<GraphicsTemplateContext> record, Func<GraphicsTemplatePreparationContext, IDisposable>? prepare)
+    private GraphicsTemplatePass Add(string name, Action<GraphicsTemplateContext> record, Func<GraphicsTemplatePreparationContext, IDisposable>? prepare, Func<GraphicsTemplatePreparationContext, CancellationToken, ValueTask<IDisposable>>? prepareAsync = null)
     {
         EnsureBuilding();
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -337,7 +385,7 @@ public sealed class GraphicsPipelineTemplateBuilder
             throw new InvalidOperationException("Template pass declarations exceed the 4096 stage budget.");
         }
 
-        var pass = new GraphicsTemplatePass(this, _passes.Count, name, record, prepare);
+        var pass = new GraphicsTemplatePass(this, _passes.Count, name, record, prepare, prepareAsync);
         _passes.Add(pass);
         return pass;
     }

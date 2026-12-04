@@ -202,6 +202,23 @@ public class GraphicsPipelineBuilder : IDisposable
         return resource;
     }
 
+    /// <summary>Declares a fresh typed upload allocation for pipeline-owned asynchronous initialization.</summary>
+    /// <typeparam name="T">The generated shader-data type.</typeparam>
+    /// <param name="artifact">The immutable ABI artifact.</param>
+    /// <param name="count">The positive element count.</param>
+    /// <param name="name">The diagnostic name.</param>
+    /// <returns>A graph-owned upload handle with no native allocation yet.</returns>
+    public GraphicsPipelineShaderDataBuffer<T> CreateUploadShaderDataBuffer<T>(ShaderArtifact artifact, ulong count, string? name = null)
+        where T : struct, IShaderArguments
+    {
+        ArgumentNullException.ThrowIfNull(artifact);
+        ArgumentOutOfRangeException.ThrowIfZero(count);
+        RequireDevice();
+        var resource = new GraphicsPipelineShaderDataBuffer<T>(this, artifact, count, ResourceName(name), MemoryPreference.Upload);
+        Register(resource);
+        return resource;
+    }
+
     /// <summary>Declares ordinary unmanaged shader storage through the existing raw graph buffer path.</summary>
     /// <typeparam name="T">The unmanaged element type.</typeparam>
     /// <param name="artifact">The artifact used only for explicitly enabled layout diagnostics.</param>
@@ -773,13 +790,33 @@ public class GraphicsPipelineBuilder : IDisposable
         }
     }
 
-    private sealed class LifetimeGroup(List<IGraphicsPipelineLifetime> lifetimes) : IGraphicsPipelinePreparation
+    private sealed class LifetimeGroup(List<IGraphicsPipelineLifetime> lifetimes) : IGraphicsPipelineAsyncPreparation, IGraphicsPipelinePreparationGroup
     {
+        public IReadOnlyList<IGraphicsPipelineLifetime> Members => lifetimes;
+
+        public bool RequiresAsyncPreparation => lifetimes.OfType<IGraphicsPipelineAsyncPreparation>().Any(lifetime => lifetime.RequiresAsyncPreparation);
+
         public void Validate()
         {
             foreach (IGraphicsPipelineLifetime lifetime in lifetimes)
             {
                 lifetime.Validate();
+            }
+        }
+
+        public async ValueTask PrepareAsync(GraphicsPipelinePreparationContext context, CancellationToken cancellationToken)
+        {
+            foreach (IGraphicsPipelinePreparation preparation in lifetimes.OfType<IGraphicsPipelinePreparation>())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (preparation is IGraphicsPipelineAsyncPreparation asynchronous)
+                {
+                    await asynchronous.PrepareAsync(context, cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    preparation.Prepare(context);
+                }
             }
         }
 
