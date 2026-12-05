@@ -114,8 +114,8 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.text-letter-spacing`: 未対応
 - `layout.text-justify`: 未対応
 - `layout.text-radial-offset`: 制限付き（point、literal／feature・zoom式、em距離をanchor方向へ適用、text-offsetより優先。公式/GPU比較未検証）
-- `layout.text-variable-anchor`: 未対応
-- `layout.text-variable-anchor-offset`: 未対応
+- `layout.text-variable-anchor`: 制限付き（point、literal anchor列を最大9候補で順に試行。衝突・edge失敗時のみ次候補。公式配置履歴／GPU比較未検証）
+- `layout.text-variable-anchor-offset`: 制限付き（point、literal anchor／em offset対を最大9候補。個別offsetは各軸512 local pixel上限、通常anchor列より優先）
 - `layout.text-anchor`: 基本対応（point、literal 9 anchors、prepared bounds基準）
 - `layout.text-max-angle`: 部分対応（literal 0..180度、prepared outline間のbend制限）
 - `layout.text-writing-mode`: 未対応
@@ -520,3 +520,20 @@ edge containment and recording; camera-only expressions validate without feature
 Line-placement offsets, variable anchors and exact official radial geometry/
 shaping/GPU pixel comparisons remain unfinished. Large conservative margins may
 hit existing world-copy/tile/CPU limits rather than bypassing them.
+
+
+## Variable point-anchor retry group
+
+WithVariableAnchors copies up to nine normalized anchors with optional bounded
+local offsets while sharing immutable prepared catalog resources. The text
+importer maps literal text-variable-anchor and text-variable-anchor-offset
+(anchor/em-offset pairs); the paired property takes precedence over a plain list.
+The recorder tries candidates in order, recomputing local/radial offset for that
+anchor before scale/rotation. It stops after the first accepted candidate;
+collision/edge rejection leaves no canvas commands or accepted collision box.
+Candidate and recording CPU reservations multiply by retry count before recording,
+and visibility margins include alternate anchor and offset bounds. Existing
+MaxLabels, source ownership and resource/stop contracts remain.
+Expressions in anchor lists, previous-frame anchor reuse, cross-tile placement
+history, automatic justification/reflow, combined icon/text and GPU/reference
+equivalence remain unfinished.

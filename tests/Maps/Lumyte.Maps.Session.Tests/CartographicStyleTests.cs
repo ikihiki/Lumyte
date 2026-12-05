@@ -811,6 +811,47 @@ public sealed class CartographicStyleTests
         Assert.Equal(0, canvas.End().Count);
     }
 
+    /// <summary>Variable anchors retry after collisions and explicit em offsets replace the shared local offset.</summary>
+    /// <param name="paired">Use anchor/offset pairs rather than an anchor list.</param>
+    /// <returns>Recorded placement assertions.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task VariableTextAnchorsAsync(bool paired)
+    {
+        string variable = paired ? "\"text-variable-anchor-offset\":[\"center\",[0,0],\"right\",[0,0]]" : "\"text-variable-anchor\":[\"center\",\"right\"]";
+        string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"x\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"text-font\":[\"Test Font\"],\"text-field\":\"Cafe\",\"text-padding\":0," + variable + "},\"paint\":{\"text-color\":\"red\"}}]}";
+        var texts = new Dictionary<string, MapLibreTextCatalog> { ["x"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, ["Test Font"]) };
+        MapStyle style = MapLibreStyle.Parse(json, "schema", "revision", "osm", null, texts);
+        var blocker = MapStyleLayer.Symbols("poi", Layout("blocker"), scale: 0.1f);
+        await using Scene scene = await Scene.CreateAsync([blocker, .. style.Layers]);
+        DrawList2D recording = Record(scene.Map);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        FillPathCommand2D red = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(recording)!).OfType<FillPathCommand2D>().First(command => Assert.IsType<SolidPaintNode2D>(command.Paint.Root).Color.R == 1);
+        Assert.Equal(104, red.State.Transform.M31);
+        Assert.Equal(2, style.Layers[0].Label!.VariableAnchors.Count);
+    }
+
+    /// <summary>Anchor retry lists are copied and attempts remain covered by candidate reservations.</summary>
+    /// <returns>Lifetime and bounded candidate assertions.</returns>
+    [Fact]
+    public async Task VariableAnchorBudgetAsync()
+    {
+        var original = MapLabelStyle.Icons(new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") }, MapStyleExpression.Parse("\"marker\""));
+        Vector2[] anchors = [new(0.5f, 0.5f), new(1, 0.5f)];
+        MapLabelStyle changed = original.WithVariableAnchors(anchors);
+        anchors[1] = default;
+        Assert.Equal(new Vector2(1, 0.5f), changed.VariableAnchors[1]);
+        Assert.Empty(original.VariableAnchors);
+        Assert.Throws<ArgumentException>(() => original.WithVariableAnchors([]));
+        Assert.Throws<ArgumentException>(() => original.WithVariableAnchors([new(2, 0)]));
+        await using Scene scene = await Scene.CreateAsync([MapStyleLayer.Labels("poi", changed)], new() { MaxLabels = 3, MaxLabelCandidates = 3 });
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
     /// <summary>Local offsets use feature/zoom expressions before size and rotation with correct text em units.</summary>
     /// <param name="text">Use text em units instead of icon logical pixels.</param>
     /// <returns>Recorded point transform assertions.</returns>

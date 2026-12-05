@@ -295,7 +295,7 @@ public static class MapLibreStyle
 
     private static MapStyleLayer TextSymbol(string id, string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts)
     {
-        Check(layout, "visibility", "symbol-sort-key", "symbol-avoid-edges", "symbol-placement", "text-field", "text-font", "text-size", "text-anchor", "text-offset", "text-radial-offset", "text-padding", "text-allow-overlap", "text-ignore-placement", "text-transform", "symbol-spacing", "text-keep-upright", "text-max-angle", "text-rotate");
+        Check(layout, "visibility", "symbol-sort-key", "symbol-avoid-edges", "symbol-placement", "text-field", "text-font", "text-size", "text-anchor", "text-offset", "text-radial-offset", "text-variable-anchor", "text-variable-anchor-offset", "text-padding", "text-allow-overlap", "text-ignore-placement", "text-transform", "symbol-spacing", "text-keep-upright", "text-max-angle", "text-rotate");
         Check(paint, "text-color", "text-opacity", "text-halo-width", "text-halo-color", "text-translate", "text-translate-anchor");
         if (texts is null || !texts.TryGetValue(id, out MapLibreTextCatalog? catalog) || catalog is null)
         {
@@ -437,7 +437,52 @@ public static class MapLibreStyle
 
         (Vector2 screenTranslation, MapStyleExpression? screenExpression) = Translation(paint, "text");
         bool overlap = layout.TryGetProperty("text-allow-overlap", out JsonElement allow) && allow.GetBoolean();
-        return MapStyleLayer.Labels(sourceLayer, PointOffsetStyle(MapLabelStyle.Icons(prepared, selector, offset, anchor, !overlap, (float)Number(layout, "text-padding", 2), haloWidth, haloColor, placement, placementName == "line" ? spacing : 0, upright, maxAngle, pointScale: pointScale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "text"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: sizeExpression, colorExpression: colorExpression, colorOpacity: (float)opacity, haloColorExpression: haloColorExpression, opacityExpression: opacityExpression, haloWidthExpression: haloWidthExpression), offsetExpression, catalog.Size, radialOffset), rule);
+        return MapStyleLayer.Labels(sourceLayer, VariableAnchorsStyle(PointOffsetStyle(MapLabelStyle.Icons(prepared, selector, offset, anchor, !overlap, (float)Number(layout, "text-padding", 2), haloWidth, haloColor, placement, placementName == "line" ? spacing : 0, upright, maxAngle, pointScale: pointScale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "text"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: sizeExpression, colorExpression: colorExpression, colorOpacity: (float)opacity, haloColorExpression: haloColorExpression, opacityExpression: opacityExpression, haloWidthExpression: haloWidthExpression), offsetExpression, catalog.Size, radialOffset), layout, catalog.Size), rule);
+    }
+
+    private static MapLabelStyle VariableAnchorsStyle(MapLabelStyle style, JsonElement layout, float size)
+    {
+        bool paired = layout.TryGetProperty("text-variable-anchor-offset", out JsonElement values);
+        if (!paired && !layout.TryGetProperty("text-variable-anchor", out values))
+        {
+            return style;
+        }
+
+        if (values.ValueKind != JsonValueKind.Array || values.GetArrayLength() == 0 || values.GetArrayLength() > (paired ? 18 : 9) || (paired && values.GetArrayLength() % 2 != 0))
+        {
+            throw new NotSupportedException("Variable anchors require one to nine literal entries.");
+        }
+
+        var anchors = new List<Vector2>();
+        var offsets = new List<Vector2>();
+        for (int index = 0; index < values.GetArrayLength(); index += paired ? 2 : 1)
+        {
+            anchors.Add(values[index].GetString() switch
+            {
+                "center" => new(0.5f, 0.5f),
+                "left" => new(0, 0.5f),
+                "right" => new(1, 0.5f),
+                "top" => new(0.5f, 0),
+                "bottom" => new(0.5f, 1),
+                "top-left" => new(0, 0),
+                "top-right" => new(1, 0),
+                "bottom-left" => new(0, 1),
+                "bottom-right" => new(1, 1),
+                _ => throw new NotSupportedException("Unknown variable text anchor."),
+            });
+            if (paired)
+            {
+                JsonElement pair = values[index + 1];
+                if (pair.ValueKind != JsonValueKind.Array || pair.GetArrayLength() != 2 || pair[0].ValueKind != JsonValueKind.Number || pair[1].ValueKind != JsonValueKind.Number)
+                {
+                    throw new NotSupportedException("Variable anchor offsets require literal em pairs.");
+                }
+
+                offsets.Add(new(pair[0].GetSingle() * size, pair[1].GetSingle() * size));
+            }
+        }
+
+        return style.WithVariableAnchors(anchors, paired ? offsets : null);
     }
 
     private static MapLabelStyle PointOffsetStyle(MapLabelStyle style, MapStyleExpression? expression, float multiplier, bool radial)

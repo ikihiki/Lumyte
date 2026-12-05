@@ -229,6 +229,11 @@ public sealed class MapLabelStyle
     /// <summary>Gets the optional feature/zoom logical halo stroke width expression.</summary>
     public MapStyleExpression? HaloWidthExpression { get; }
 
+    /// <summary>Gets the bounded point-anchor retry sequence, or an empty list for the fixed anchor.</summary>
+    public IReadOnlyList<Vector2> VariableAnchors { get; private set; } = Array.Empty<Vector2>();
+
+    private IReadOnlyList<Vector2>? VariableAnchorOffsets { get; set; }
+
     private float PointOffsetMultiplier { get; set; } = 1;
 
     private bool RadialPointOffset { get; set; }
@@ -302,6 +307,39 @@ public sealed class MapLabelStyle
         return style;
     }
 
+    /// <summary>Copies this point catalog style with up to nine ordered anchor retries.</summary>
+    /// <param name="anchors">Normalized anchor pairs in [0,1].</param>
+    /// <param name="offsets">Optional local logical-pixel offset for each anchor, bounded to 512 per axis.</param>
+    /// <returns>An independent configuration sharing immutable prepared snapshots.</returns>
+    public MapLabelStyle WithVariableAnchors(IReadOnlyList<Vector2> anchors, IReadOnlyList<Vector2>? offsets = null)
+    {
+        ArgumentNullException.ThrowIfNull(anchors);
+        if (Placement != MapLabelPlacement.Point || _icons is null || anchors.Count is < 1 or > 9 || (offsets is not null && offsets.Count != anchors.Count))
+        {
+            throw new ArgumentException("Variable anchors require a point catalog and one to nine paired entries.");
+        }
+
+        foreach (Vector2 anchor in anchors)
+        {
+            if (!float.IsFinite(anchor.X) || !float.IsFinite(anchor.Y) || anchor.X < 0 || anchor.X > 1 || anchor.Y < 0 || anchor.Y > 1)
+            {
+                throw new ArgumentException("Variable anchors must be finite normalized pairs.");
+            }
+        }
+
+        if (offsets is not null && offsets.Any(offset => !float.IsFinite(offset.X) || !float.IsFinite(offset.Y) || Math.Abs(offset.X) > 512 || Math.Abs(offset.Y) > 512))
+        {
+            throw new ArgumentException("Variable anchor offsets exceed local bounds.");
+        }
+
+        var copy = (MapLabelStyle)MemberwiseClone();
+        copy.VariableAnchors = Array.AsReadOnly(anchors.ToArray());
+        copy.VariableAnchorOffsets = offsets is null ? null : Array.AsReadOnly(offsets.ToArray());
+        double margin = _icons.Values.Select(entry => (double)entry.Layout.Bounds.Width + entry.Layout.Bounds.Height).DefaultIfEmpty(0).Max();
+        copy._visibilityMargin += (margin + (offsets is null ? 0 : 725)) * (PointScaleExpression is null ? PointScale : 1);
+        return copy;
+    }
+
     /// <summary>Copies this immutable prepared style with a bounded local point offset expression.</summary>
     /// <param name="expression">Pair expression, or scalar radial distance when radial is true.</param>
     /// <param name="multiplier">Positive conversion from expression units to local logical pixels.</param>
@@ -332,38 +370,7 @@ public sealed class MapLabelStyle
     /// <param name="feature">Immutable feature attributes.</param>
     /// <param name="zoom">Camera zoom.</param>
     /// <returns>The local point offset.</returns>
-    public Vector2 ResolvePointOffset(MapTileFeature feature, double zoom)
-    {
-        if (PointOffsetExpression is null)
-        {
-            return Offset;
-        }
-
-        object? value = PointOffsetExpression.Evaluate(feature, zoom);
-        Vector2 result;
-        if (RadialPointOffset)
-        {
-            if (value is not double distance || !double.IsFinite(distance) || Math.Abs(distance * PointOffsetMultiplier) > 512)
-            {
-                throw new InvalidOperationException("Radial point offset must be a finite bounded number.");
-            }
-
-            Vector2 direction = new(0.5f - _iconAnchor.X, 0.5f - _iconAnchor.Y);
-            result = direction == Vector2.Zero ? Vector2.Zero : Vector2.Normalize(direction) * (float)(distance * PointOffsetMultiplier);
-        }
-        else
-        {
-            if (value is not IReadOnlyList<object?> pair || pair.Count != 2 || pair[0] is not double x || pair[1] is not double y
-                || !double.IsFinite(x) || !double.IsFinite(y) || Math.Abs(x * PointOffsetMultiplier) > 512 || Math.Abs(y * PointOffsetMultiplier) > 512)
-            {
-                throw new InvalidOperationException("Point offset must produce a pair bounded to 512 logical pixels per axis.");
-            }
-
-            result = new((float)(x * PointOffsetMultiplier), (float)(y * PointOffsetMultiplier));
-        }
-
-        return result;
-    }
+    public Vector2 ResolvePointOffset(MapTileFeature feature, double zoom) => ResolvePointOffset(feature, zoom, _iconAnchor);
 
     /// <summary>Resolves the finite screen translation at the current camera zoom.</summary>
     /// <param name="zoom">Finite camera zoom.</param>
@@ -657,6 +664,13 @@ public sealed class MapLabelStyle
     internal Vector2 PointOffset(TextLayout2D layout, MapTileFeature feature, double zoom)
         => _icons is null ? ResolvePointOffset(feature, zoom) : ResolvePointOffset(feature, zoom) - new Vector2(layout.Bounds.X + (layout.Bounds.Width * _iconAnchor.X), layout.Bounds.Y + (layout.Bounds.Height * _iconAnchor.Y));
 
+    internal Vector2 VariablePointOffset(TextLayout2D layout, MapTileFeature feature, double zoom, int index)
+    {
+        Vector2 anchor = VariableAnchors[index];
+        Vector2 offset = VariableAnchorOffsets is null ? ResolvePointOffset(feature, zoom, anchor) : VariableAnchorOffsets[index];
+        return offset - new Vector2(layout.Bounds.X + (layout.Bounds.Width * anchor.X), layout.Bounds.Y + (layout.Bounds.Height * anchor.Y));
+    }
+
     private static double MeasureVisibilityMargin(TextLayout2D layout, Vector2 offset, float haloWidth, float padding, float scale = 1)
     {
         Rect2D bounds = layout.Bounds;
@@ -692,5 +706,38 @@ public sealed class MapLabelStyle
         }
 
         return value;
+    }
+
+    private Vector2 ResolvePointOffset(MapTileFeature feature, double zoom, Vector2 anchor)
+    {
+        if (PointOffsetExpression is null)
+        {
+            return Offset;
+        }
+
+        object? value = PointOffsetExpression.Evaluate(feature, zoom);
+        Vector2 result;
+        if (RadialPointOffset)
+        {
+            if (value is not double distance || !double.IsFinite(distance) || Math.Abs(distance * PointOffsetMultiplier) > 512)
+            {
+                throw new InvalidOperationException("Radial point offset must be a finite bounded number.");
+            }
+
+            Vector2 direction = new(0.5f - anchor.X, 0.5f - anchor.Y);
+            result = direction == Vector2.Zero ? Vector2.Zero : Vector2.Normalize(direction) * (float)(distance * PointOffsetMultiplier);
+        }
+        else
+        {
+            if (value is not IReadOnlyList<object?> pair || pair.Count != 2 || pair[0] is not double x || pair[1] is not double y
+                || !double.IsFinite(x) || !double.IsFinite(y) || Math.Abs(x * PointOffsetMultiplier) > 512 || Math.Abs(y * PointOffsetMultiplier) > 512)
+            {
+                throw new InvalidOperationException("Point offset must produce a pair bounded to 512 logical pixels per axis.");
+            }
+
+            result = new((float)(x * PointOffsetMultiplier), (float)(y * PointOffsetMultiplier));
+        }
+
+        return result;
     }
 }

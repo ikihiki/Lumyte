@@ -231,12 +231,19 @@ public sealed partial class MapSession
                         {
                             if (TryLabelAnchor(point, layer.Extent, item, placement, copy, cameraX, cameraY, out Vector2 anchor))
                             {
-                                Matrix3x2 transform = Matrix3x2.CreateTranslation(style.PointOffset(layout!, feature, Camera.Zoom))
-                                    * Matrix3x2.CreateScale(style.ResolvePointScale(feature, Camera.Zoom))
-                                    * Matrix3x2.CreateRotation(style.ResolvePointRotation(feature, Camera.Zoom) * MathF.PI / 180)
-                                    * Matrix3x2.CreateTranslation(anchor);
-                                GlyphPlacement[] glyphs = layout!.Geometry.Select(geometry => new GlyphPlacement(geometry, transform)).ToArray();
-                                RecordLabel(canvas, layout, style, feature, default, glyphs, accepted, tileBounds);
+                                for (int candidate = 0; candidate < Math.Max(1, style.VariableAnchors.Count); candidate++)
+                                {
+                                    Vector2 offset = style.VariableAnchors.Count == 0 ? style.PointOffset(layout!, feature, Camera.Zoom) : style.VariablePointOffset(layout!, feature, Camera.Zoom, candidate);
+                                    Matrix3x2 transform = Matrix3x2.CreateTranslation(offset)
+                                        * Matrix3x2.CreateScale(style.ResolvePointScale(feature, Camera.Zoom))
+                                        * Matrix3x2.CreateRotation(style.ResolvePointRotation(feature, Camera.Zoom) * MathF.PI / 180)
+                                        * Matrix3x2.CreateTranslation(anchor);
+                                    GlyphPlacement[] glyphs = layout!.Geometry.Select(geometry => new GlyphPlacement(geometry, transform)).ToArray();
+                                    if (RecordLabel(canvas, layout, style, feature, default, glyphs, accepted, tileBounds))
+                                    {
+                                        break;
+                                    }
+                                }
                             }
                         }
                     }
@@ -324,11 +331,11 @@ public sealed partial class MapSession
         return result;
     }
 
-    private void RecordLabel(DrawingCanvas2D canvas, TextLayout2D layout, MapLabelStyle style, MapTileFeature feature, Vector2 origin, GlyphPlacement[]? curved, List<LabelBox> accepted, LabelBox? tileBounds)
+    private bool RecordLabel(DrawingCanvas2D canvas, TextLayout2D layout, MapLabelStyle style, MapTileFeature feature, Vector2 origin, GlyphPlacement[]? curved, List<LabelBox> accepted, LabelBox? tileBounds)
     {
         if (accepted.Count >= _options.MaxLabels || layout.Geometry.Count == 0)
         {
-            return;
+            return false;
         }
 
         GlyphPlacement[] placements = curved ?? layout.Geometry.Select(geometry => new GlyphPlacement(geometry, Matrix3x2.CreateTranslation(origin))).ToArray();
@@ -346,13 +353,13 @@ public sealed partial class MapSession
         LabelBox bounds = new(ink.Left - style.CollisionPadding, ink.Top - style.CollisionPadding, ink.Right + style.CollisionPadding, ink.Bottom + style.CollisionPadding);
         if (tileBounds is { } tile && (bounds.Left < tile.Left || bounds.Right > tile.Right || bounds.Top < tile.Top || bounds.Bottom > tile.Bottom))
         {
-            return;
+            return false;
         }
 
         if (ink.Left >= _viewport.X || ink.Right <= 0 || ink.Top >= _viewport.Y || ink.Bottom <= 0
             || (style.AvoidCollisions && accepted.Any(other => !other.IgnorePlacement && bounds.Left < other.Right && bounds.Right > other.Left && bounds.Top < other.Bottom && bounds.Bottom > other.Top)))
         {
-            return;
+            return false;
         }
 
         Lumyte.Mathematics.Colors.SRgba<float>? colorOverride = style.ResolveColor(feature, Camera.Zoom);
@@ -381,6 +388,8 @@ public sealed partial class MapSession
                 }
             }
         }
+
+        return true;
     }
 
     private readonly record struct GlyphPlacement(TextGeometry2D Geometry, Matrix3x2 Transform);
