@@ -126,11 +126,17 @@ public static class MapLibreStyle
                     break;
                 case "circle":
                     Check(layout, "visibility");
-                    Check(paint, "circle-color", "circle-opacity", "circle-radius");
+                    Check(paint, "circle-color", "circle-opacity", "circle-radius", "circle-stroke-width", "circle-stroke-color", "circle-stroke-opacity");
                     float radius = (float)Number(paint, "circle-radius", 5);
-                    if (radius > 0)
+                    float circleWidth = (float)Number(paint, "circle-stroke-width", 0);
+                    if (!float.IsFinite(radius) || radius < 0 || !float.IsFinite(circleWidth) || circleWidth < 0)
                     {
-                        layers.Add(new(sourceLayer, color, pointRadius: radius, rule: rule));
+                        throw new NotSupportedException("Circle radius and stroke width must be finite and nonnegative.");
+                    }
+
+                    if (radius > 0 || circleWidth > 0)
+                    {
+                        layers.Add(new(sourceLayer, color, pointRadius: radius, rule: rule, circleStrokeWidth: circleWidth, circleStrokeColor: Color(paint, "circle-stroke-color", Number(paint, "circle-stroke-opacity", 1))));
                     }
 
                     break;

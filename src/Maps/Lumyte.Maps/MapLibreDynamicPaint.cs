@@ -29,8 +29,9 @@ internal static class MapLibreDynamicPaint
                 expressions.Add(key, MapStyleExpression.Parse(expressionNode.ToJsonString()));
                 properties[key] = key switch
                 {
-                    "fill-color" or "line-color" or "circle-color" or "fill-outline-color" => JsonValue.Create("#000000"),
-                    "fill-opacity" or "line-opacity" or "circle-opacity" => JsonValue.Create(1d),
+                    "fill-color" or "line-color" or "circle-color" or "fill-outline-color" or "circle-stroke-color" => JsonValue.Create("#000000"),
+                    "fill-opacity" or "line-opacity" or "circle-opacity" or "circle-stroke-opacity" => JsonValue.Create(1d),
+                    "circle-stroke-width" => JsonValue.Create(1d),
                     "line-width" => JsonValue.Create(1d),
                     "circle-radius" => JsonValue.Create(5d),
                     "line-miter-limit" => JsonValue.Create(2d),
@@ -53,6 +54,9 @@ internal static class MapLibreDynamicPaint
 
         // Preserve the unmultiplied literal color and opacity when only one is an expression.
         object literalColor = paint?[type + "-color"]?.GetValue<string>() ?? "#000000";
+        string literalCircleStroke = paint?["circle-stroke-color"]?.GetValue<string>() ?? "#000000";
+        double literalCircleWidth = paint?["circle-stroke-width"]?.GetValue<double>() ?? 0;
+        double literalCircleOpacity = paint?["circle-stroke-opacity"]?.GetValue<double>() ?? 1;
         string? literalOutline = paint?["fill-outline-color"]?.GetValue<string>();
         double literalOpacity = paint?[type + "-opacity"]?.GetValue<double>() ?? 1;
         double literalWidth = paint?["line-width"]?.GetValue<double>() ?? 1;
@@ -111,10 +115,25 @@ internal static class MapLibreDynamicPaint
                     pattern = new(literalDash.Select(item => (float)item * width).ToArray());
                 }
             }
-            else if (type == "circle")
+
+            float circleWidth = 0;
+            SRgba<float>? circleColor = null;
+            if (type == "circle")
             {
+                circleWidth = (float)Number("circle-stroke-width", literalCircleWidth);
+                object? value = Value("circle-stroke-color", literalCircleStroke);
+                SRgba<float> selected = value is SRgba<float> directCircle ? directCircle
+                    : value is string circleText && MapStyleColor.TryParse(circleText, out SRgba<float> parsedCircle) ? parsedCircle
+                    : throw new InvalidOperationException("Expected circle stroke color.");
+                double alpha = Number("circle-stroke-opacity", literalCircleOpacity);
+                if (!double.IsFinite(alpha) || alpha < 0 || alpha > 1)
+                {
+                    throw new InvalidOperationException("Circle stroke opacity outside [0,1].");
+                }
+
+                circleColor = new(selected.R, selected.G, selected.B, selected.A * (float)alpha);
                 radius = (float)Number("circle-radius", basis.PointRadius ?? 5);
-                if (radius == 0)
+                if (radius == 0 && circleWidth == 0)
                 {
                     return null;
                 }
@@ -130,7 +149,7 @@ internal static class MapLibreDynamicPaint
                 outlineColor = new(outline.R, outline.G, outline.B, outline.A * (float)opacity);
             }
 
-            return new(basis.SourceLayer, color, stroke, radius, basis.Rule, pattern, outlineColor: outlineColor);
+            return new(basis.SourceLayer, color, stroke, radius, basis.Rule, pattern, outlineColor: outlineColor, circleStrokeWidth: circleWidth, circleStrokeColor: circleColor);
         };
         using var document = JsonDocument.Parse(node.ToJsonString());
         return document.RootElement.Clone();
