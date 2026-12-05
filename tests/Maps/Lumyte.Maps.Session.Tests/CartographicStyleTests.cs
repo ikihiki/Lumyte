@@ -533,6 +533,59 @@ public sealed class CartographicStyleTests
         Assert.Throws<ArgumentOutOfRangeException>(() => MapLabelStyle.Icons(icons, MapStyleExpression.Parse("\"marker\"")));
     }
 
+    /// <summary>Prepared point text uses exact fonts/size, expression selection and bounded collision placement.</summary>
+    /// <param name="field">Text-field expression or literal.</param>
+    /// <param name="overlap">Whether nearby points may overlap.</param>
+    /// <param name="count">Expected recording command count.</param>
+    /// <returns>The prepared text recording assertions.</returns>
+    [Theory]
+    [InlineData("\"Cafe\"", false, 2)]
+    [InlineData("\"Cafe\"", true, 3)]
+    [InlineData("""["get","name"]""", true, 3)]
+    [InlineData("""["concat",["get","name"],"!"]""", true, 1)]
+    public async Task MapLibrePreparedTextAsync(string field, bool overlap, int count)
+    {
+        var layouts = new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") };
+        string[] fonts = ["Test Font"];
+        var catalog = new MapLibreTextCatalog(layouts, fonts);
+        layouts.Clear();
+        fonts[0] = "Changed";
+        var texts = new Dictionary<string, MapLibreTextCatalog> { ["labels"] = catalog };
+        MapStyle style = MapLibreStyle.Parse(
+            "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"labels\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"text-font\":[\"Test Font\"],\"text-field\":" + field + ",\"text-offset\":[1,-0.5],\"text-allow-overlap\":" + (overlap ? "true" : "false") + "},\"paint\":{\"text-color\":\"red\",\"text-opacity\":0.5}}]}", "schema", "revision", "osm", null, texts);
+        texts.Clear();
+        Assert.Equal(new Vector2(16, -8), style.Layers[0].Label!.Offset);
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        DrawList2D recording = Record(scene.Map);
+        Assert.Equal(count, recording.Count);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        foreach (FillPathCommand2D command in ((IReadOnlyList<DrawingCommand2D>)property.GetValue(recording)!).OfType<FillPathCommand2D>())
+        {
+            Assert.Equal(new Lumyte.Mathematics.Colors.SRgba<float>(1, 0, 0, 0.5f), Assert.IsType<SolidPaintNode2D>(command.Paint.Root).Color);
+        }
+    }
+
+    /// <summary>Prepared text cannot silently use mismatched shaping metadata or unsupported combined symbols.</summary>
+    /// <param name="layout">Unimplemented or incompatible text settings.</param>
+    [Theory]
+    [InlineData("""{"text-field":"Cafe","text-font":["Other"]}""")]
+    [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"text-size":20}""")]
+    [InlineData("""{"text-field":"{name}","text-font":["Test Font"]}""")]
+    [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"icon-image":"marker"}""")]
+    [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"text-letter-spacing":1}""")]
+    [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"symbol-placement":"line"}""")]
+    public void RejectsIncompatiblePreparedText(string layout) => Assert.Throws<NotSupportedException>(() => MapLibreStyle.Parse(
+        "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"labels\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":" + layout + "}]}", "schema", "revision", "osm", null, new Dictionary<string, MapLibreTextCatalog> { ["labels"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, ["Test Font"]) }));
+
+    /// <summary>Catalogs reject mismatched text keys, invalid size and empty font stacks before recording.</summary>
+    [Fact]
+    public void PreparedTextCatalogContracts()
+    {
+        Assert.Throws<ArgumentException>(() => new MapLibreTextCatalog(new Dictionary<string, TextLayout2D> { ["wrong"] = Layout("Cafe") }, ["Test Font"]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MapLibreTextCatalog(new Dictionary<string, TextLayout2D>(), ["Test Font"], float.NaN));
+        Assert.Throws<ArgumentException>(() => new MapLibreTextCatalog(new Dictionary<string, TextLayout2D>(), []));
+    }
+
     /// <summary>Public style inputs fail early rather than creating unbounded conversion loops.</summary>
     [Fact]
     public void RejectsInvalidStyleInputs()

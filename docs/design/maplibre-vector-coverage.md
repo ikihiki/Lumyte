@@ -99,9 +99,9 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.icon-pitch-alignment`: 未対応
 - `layout.text-pitch-alignment`: 未対応
 - `layout.text-rotation-alignment`: 未対応
-- `layout.text-field`: 未対応
-- `layout.text-font`: 未対応
-- `layout.text-size`: 未対応
+- `layout.text-field`: 部分対応（literal／対応済み文字列式、application-shaped catalog必須）
+- `layout.text-font`: 部分対応（literal stackとprepared catalogの完全一致を検証。font取得・整形は外部）
+- `layout.text-size`: 部分対応（literal、prepared catalogのsizeと一致必須。動的resizeなし）
 - `layout.text-max-width`: 未対応
 - `layout.text-line-height`: 未対応
 - `layout.text-letter-spacing`: 未対応
@@ -109,15 +109,15 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.text-radial-offset`: 未対応
 - `layout.text-variable-anchor`: 未対応
 - `layout.text-variable-anchor-offset`: 未対応
-- `layout.text-anchor`: 未対応
+- `layout.text-anchor`: 基本対応（point、literal 9 anchors、prepared bounds基準）
 - `layout.text-max-angle`: 未対応
 - `layout.text-writing-mode`: 未対応
 - `layout.text-rotate`: 未対応
-- `layout.text-padding`: 未対応
+- `layout.text-padding`: 基本対応（point、literal logical pixels）
 - `layout.text-keep-upright`: 未対応
 - `layout.text-transform`: 未対応
-- `layout.text-offset`: 未対応
-- `layout.text-allow-overlap`: 未対応
+- `layout.text-offset`: 基本対応（literal em pair、prepared sizeでlogical pixelsへ変換）
+- `layout.text-allow-overlap`: 基本対応（point、literal boolean）
 - `layout.text-overlap`: 未対応
 - `layout.text-ignore-placement`: 未対応
 - `layout.text-optional`: 未対応
@@ -131,8 +131,8 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `paint.icon-halo-blur`: 未対応
 - `paint.icon-translate`: 未対応
 - `paint.icon-translate-anchor`: 未対応
-- `paint.text-opacity`: 未対応
-- `paint.text-color`: 未対応
+- `paint.text-opacity`: 基本対応（prepared point text、literalのみ）
+- `paint.text-color`: 基本対応（prepared point text、literalのみ）
 - `paint.text-halo-color`: 未対応
 - `paint.text-halo-width`: 未対応
 - `paint.text-halo-blur`: 未対応
@@ -229,3 +229,10 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - icon-imageにget／match／case／step等の対応済み文字列式を受け入れます。未登録名・空文字列は描画しません。非文字列結果は描画前のpreflightで拒否します。literal不明名は引き続きimport時に拒否します。
 - catalog内の全iconのanchor補正後boundsから保守的visibility marginを準備し、選択されたiconごとに正しいpoint originを使います。catalog変更後もsnapshotを保持し、Recordでnetwork／font／sprite生成は行いません。
 - Session 180 passed / GPU 7 skipped。属性別選択、zoomによる異なるgeometry選択、未登録名、非文字列atomic failure、catalog上限を確認。image型operator、token置換、text、sprite取得、GPU／公式差分検証は未完です。
+
+## Prepared point text-field checkpoint
+
+- MapLibreTextCatalogは最大4096件のexact text／outline snapshot、ordered font stack、shaping sizeをコピーして保持します。MapLibreStyle.Parseの6引数版でlayer idごとに渡します。font／glyph取得やshapingはRecord外のapplication責任です。
+- text-fieldのliteral／対応済み文字列式をprepared text catalogへ接続。text-font／text-sizeのmetadata一致を要求します。9 anchors、em offset、padding、overlap、literal text-color／opacityを処理します。色はimport時にshared solid paintへ変換します。
+- 未登録文字列は描画せず、非文字列は既存selector preflightで拒否します。iconとの同時配置、formatted text、token置換、文字間隔／折返し／variable anchor／halo、line placementは未対応で拒否します。catalog自体の文字整形と公式レイアウト既定値の一致は未検証です。
+- CPU Session 191 passed / GPU 7 skipped。literal／属性式の選択、衝突、catalog/font list変更後の保持、em offset、実recordingの色／opacity、font／size不一致と未対応設定の拒否を確認。公式differential／GPU比較は未完です。
