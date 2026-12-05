@@ -832,3 +832,19 @@ Maps162 passed; Session422 passed/GPU7 skipped:
 logs /tmp/lumyte-composite-overzoom-final.log and /tmp/lumyte-composite-overzoom-session.log.
 No seam/pixel parity, simplification, arbitrary CRS resampling or dynamic viewport
 registration claim is made; these finite bounds can require large explicit profiles.
+
+## Sprite atlas metadata preparation (CPU verified; not raster rendering)
+MapLibreSpriteManifest parses already acquired JSON against independently validated
+atlas dimensions, copying up to4096 ordinal immutable descriptors: texel regions,
+pixel ratio/logical size, SDF declaration, content rectangles and ordered disjoint
+stretch intervals (<=256 per axis). JSON4Mi/depth16, names256, dimensions16384,
+explicit RGBA capacity and conservative retained descriptor budget are validated
+before returning usable metadata. Region arithmetic uses wide integers; pixel
+ratio underflow/nonfinite logical sizes, duplicates/unknown fields and invalid
+content/stretch ranges reject. Cancellation checked during descriptor preparation.
+Session432 passed/GPU7 skipped: /tmp/lumyte-sprite-metadata-verified.log.
+This does NOT decode/acquire/upload PNG, render raster icons/patterns, or interpret
+MapLibre single-channel SDF as own MSDF. Existing vector-only font/icon snapshots
+remain independent of borrowed GPU images; future atlas owners must explicitly
+retain pixels/views through recording and GPU completion, with drained shutdown.
+No new style property is marked supported by metadata parsing alone.
