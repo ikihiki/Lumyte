@@ -558,3 +558,19 @@ means unbounded); no generic Parley letter-spacing mapping is supplied here.
 Tests use a deterministic outline backend, not native typography/GPU comparisons.
 Font acquisition, concrete backend adapters, auto justification, dynamic reflow,
 upstream glyph PBF and resource caches remain unfinished.
+
+## Concrete optional Parley preparation adapter group
+
+Lumyte.Maps.Text.Parley now connects the bounded preparation API to Lumyte's own
+registered-font Parley/Skrifa outline engine. It maps explicit MapLibre font aliases
+and ordered fallback families, em width to logical-pixel wrapping, line height and
+paragraph alignment. Core Maps has no new native dependency; the optional project
+and its real-font test project are registered in the solution.
+Native tests use repository-licensed Latin/Japanese fonts, verify wrapping and
+fallback glyph-family selection, dispose the engine, then record retained outlines
+and import the resulting catalog. Alias/spacing/cancellation/output-budget errors
+are tested. Nonzero letter spacing and unsupported color-paint snapshots reject.
+This supplies a concrete native backend, not font acquisition, glyph PBF decoding,
+automatic dynamic reflow or proof of official MapLibre typography. Start/End
+alignment with auto bidi is not verified as exact physical left/right alignment.
+GPU/Browser/AOT lifetime and native packaging across platforms remain unverified.

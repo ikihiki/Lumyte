@@ -1,11 +1,13 @@
 <Solution>
   <Folder Name="/src/Maps/">
+    <Project Path="src/Maps/Lumyte.Maps.Text.Parley/Lumyte.Maps.Text.Parley.csproj" />
     <Project Path="src/Maps/Lumyte.Maps.Http/Lumyte.Maps.Http.csproj" />
     <Project Path="src/Maps/Lumyte.Maps.UI/Lumyte.Maps.UI.csproj" />
     <Project Path="src/Maps/Lumyte.Maps/Lumyte.Maps.csproj" />
     <Project Path="src/Maps/Lumyte.Maps.Mvt/Lumyte.Maps.Mvt.csproj" />
   </Folder>
   <Folder Name="/tests/Maps/">
+    <Project Path="tests/Maps/Lumyte.Maps.Text.Parley.Tests/Lumyte.Maps.Text.Parley.Tests.csproj" />
     <Project Path="tests/Maps/Lumyte.Maps.Session.Tests/Lumyte.Maps.Session.Tests.csproj" />
     <Project Path="tests/Maps/Lumyte.Maps.UI.Tests/Lumyte.Maps.UI.Tests.csproj" />
     <Project Path="tests/Maps/Lumyte.Maps.Tests/Lumyte.Maps.Tests.csproj" />

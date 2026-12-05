@@ -1,0 +1,13 @@
+# Optional MapLibre text preparation with Parley
+
+This adapter uses Lumyte's own Parley/Skrifa vector-outline engine, not a MapLibre renderer. Reference this optional project only when native/Parley preparation is needed; the core Maps project has no new native dependency.
+
+Before parsing/recording a style:
+1. Create a caller-owned ParleyTextEngine2D and explicitly register licensed font bytes using AddFont. No operating-system font discovery or network fetch occurs here.
+2. Map exact MapLibre font-stack names to the returned registered family names.
+3. Call MapLibreParleyText.Prepare with the finite text set, ordered stack, size and MapLibreTextLayoutOptions. Wrapping width is maxWidth * size logical pixels; zero means unbounded. Line height and alignment use the existing Parley options.
+4. Pass the returned catalog by style-layer id to MapLibreStyle.Parse. Completed vector snapshots remain usable after disposing the engine and closing all font streams.
+
+Preparation inherits catalog enumeration, text, snapshot-output budget and cancellation checks. Cancellation is checked between synchronous native shaping calls, not within one native call. The caller owns backend peak allocations and engine disposal even on failure.
+
+Nonzero letter spacing is rejected rather than ignored. Color-font paint geometry not representable by the current vector-only map catalog is rejected. Left/right map to Parley Start/End with automatic bidi direction; exact physical justification and MapLibre shaping/wrapping parity remain unverified. This does not implement glyph PBF acquisition, dynamic reflow, sprite loading, or GPU/Browser compatibility validation.
