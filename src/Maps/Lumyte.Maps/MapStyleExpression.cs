@@ -166,7 +166,7 @@ public sealed class MapStyleExpression
             "get" or "has" or "!" or "to-string" or "typeof" or "length" or "upcase" or "downcase" or "abs" or "ceil" or "floor" or "round" or "sqrt" or "ln" or "log2" or "sin" or "cos" or "tan" or "asin" or "acos" or "atan" or "log10" => n == 1,
             "==" or "!=" or ">" or ">=" or "<" or "<=" or "/" or "%" or "^" or "at" or "at-interpolated" or "in" or "!in" => n == 2,
             "-" => n is 1 or 2,
-            "slice" => n is 2 or 3,
+            "slice" or "index-of" => n is 2 or 3,
             "+" or "*" or "min" or "max" or "all" or "any" or "concat" or "coalesce" or "to-number" or "number" or "string" or "boolean" => n >= 1,
             "case" => n >= 3 && n % 2 == 1,
             "match" => n >= 4 && n % 2 == 0,
@@ -331,6 +331,7 @@ public sealed class MapStyleExpression
                     double upperSample = Numeric(samples[lowerIndex + 1]);
                     double fraction = fractionalIndex - lowerIndex;
                     return Finite((lowerSample * (1 - fraction)) + (upperSample * fraction));
+                case "index-of": return IndexOf(A(0), A(1), n == 3 ? D(2) : 0);
                 case "at":
                     double index = D(0);
                     if (A(1) is not IReadOnlyList<object?> values || index < 0 || index >= values.Count || index != Math.Truncate(index))
@@ -343,8 +344,12 @@ public sealed class MapStyleExpression
                 case "!in":
                     object? needle = A(0);
                     object? haystack = A(1);
-                    bool contains = haystack is string textHaystack && needle is string textNeedle ? textHaystack.Contains(textNeedle, StringComparison.Ordinal)
-                        : haystack is IReadOnlyList<object?> arrayHaystack && arrayHaystack.Any(item => Equal(needle, item));
+                    bool contains = haystack switch
+                    {
+                        string textHaystack when needle is string textNeedle => textHaystack.Contains(textNeedle, StringComparison.Ordinal),
+                        IReadOnlyList<object?> arrayHaystack => arrayHaystack.Any(item => Equal(needle, item)),
+                        _ => throw new InvalidOperationException("Membership requires a string pair or array haystack."),
+                    };
                     return op == "in" ? contains : !contains;
                 case "rgb":
                 case "rgba": return MapStyleColor.Rgba(D(0), D(1), D(2), n == 4 ? D(3) : 1);
@@ -399,6 +404,44 @@ public sealed class MapStyleExpression
                 default: throw new NotSupportedException(op);
             }
         };
+    }
+
+    private static double IndexOf(object? needle, object? haystack, double start)
+    {
+        if (needle is not (null or string or bool or double))
+        {
+            throw new InvalidOperationException("Search needle must be a scalar.");
+        }
+
+        double integer = Math.Truncate(start);
+        if (haystack is string text)
+        {
+            string search = needle switch
+            {
+                null => "null",
+                bool boolean => boolean ? "true" : "false",
+                _ => Convert.ToString(needle, CultureInfo.InvariantCulture)!,
+            };
+            int first = (int)Math.Clamp(integer, 0, text.Length);
+            int rawIndex = text.IndexOf(search, first, StringComparison.Ordinal);
+            return rawIndex < 0 ? -1 : CodePointCount(text[..rawIndex]);
+        }
+
+        if (haystack is IReadOnlyList<object?> values)
+        {
+            int first = (int)Math.Clamp(integer < 0 ? values.Count + integer : integer, 0, values.Count);
+            for (int i = first; i < values.Count; i++)
+            {
+                if (Equal(needle, values[i]))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        throw new InvalidOperationException("Search requires a string pair or array haystack.");
     }
 
     private static object Slice(object? input, double begin, double? end)

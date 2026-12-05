@@ -350,3 +350,16 @@ PointRotationExpression now accepts feature attributes, with public ResolvePoint
 
 ## Interpolated array lookup
 Bounded expressions now support numeric `at-interpolated`: integer endpoints and fractional linear interpolation, feature-derived indices, explicit out-of-range/empty/type failures and lazy inactive branches. Lookup creates no scratch arrays. Session311 passed / GPU7 skipped; hand-authored CPU regression tests only. Whole-array static typing, property-default fallback and official differential fixtures remain unfinished; property coverage counts do not increase.
+
+## Sequence search group (local)
+
+Added `index-of` for scalar needles in strings/arrays and optional start offsets.
+Manually checked upstream `src/expression/definitions/index_of.ts`: string search
+uses UTF-16 starting offsets but returns code-point indices; arrays use relative
+negative offsets and strict equality. Fractional starts truncate. Scalar-to-string
+conversion is supported (general JavaScript number formatting parity remains open).
+Membership (`in`/`!in`) now rejects invalid haystacks/string needle types rather
+than silently returning false. Regression cases cover offsets, surrogate pairs,
+typed equality, feature input, lazy branches and invalid inputs/arity.
+This is hand-authored reference-informed CPU coverage, not upstream differential
+fixture execution or additional rendered-property coverage.

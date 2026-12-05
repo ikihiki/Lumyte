@@ -25,6 +25,44 @@ public sealed class MapStyleExpressionTests
     public void NumericResults(string json, double expected)
         => Assert.Equal(expected, Convert.ToDouble(MapStyleExpression.Parse(json).Evaluate(_feature, 5)), 6);
 
+    /// <summary>Search supports ordinal strings, typed arrays and explicit starting offsets.</summary>
+    /// <param name="json">Search expression.</param>
+    /// <param name="expected">Expected offset.</param>
+    [Theory]
+    [InlineData("""["index-of","a","banana"]""", 1)]
+    [InlineData("""["index-of","a","banana",2]""", 3)]
+    [InlineData("""["index-of","B","A😀B"]""", 2)]
+    [InlineData("""["index-of","x","abc"]""", -1)]
+    [InlineData("""["index-of",2,["literal",[1,"2",2,2]],3]""", 3)]
+    [InlineData("""["index-of",2,["literal",["2"]]]""", -1)]
+    [InlineData("""["index-of",["get","kind"],["literal",["road","park"]]]""", 1)]
+    [InlineData("""["index-of","a","abc",99]""", -1)]
+    [InlineData("""["index-of","a","abc",-1]""", 0)]
+    [InlineData("""["index-of","a","abc",0.5]""", 0)]
+    [InlineData("""["index-of",2,"a2b"]""", 1)]
+    [InlineData("""["index-of",2,["literal",[2,1,2]],-1]""", 2)]
+    public void SequenceSearch(string json, double expected)
+        => Assert.Equal(expected, MapStyleExpression.Parse(json).Evaluate(_feature, 0));
+
+    /// <summary>Search and membership reject invalid types and offsets instead of silently reporting no match.</summary>
+    /// <param name="json">Invalid expression.</param>
+    [Theory]
+    [InlineData("""["index-of","a",1]""")]
+    [InlineData("""["in",1,"abc"]""")]
+    [InlineData("""["!in","a",null]""")]
+    public void SequenceSearchErrors(string json)
+        => Assert.Throws<InvalidOperationException>(() => MapStyleExpression.Parse(json).Evaluate(_feature, 0));
+
+    /// <summary>Inactive search errors stay lazy and arities are checked when parsing.</summary>
+    [Fact]
+    public void SequenceSearchValidation()
+    {
+        Assert.Equal(7d, MapStyleExpression.Parse("""["case",true,7,["index-of",1,"abc"]]""").Evaluate(_feature, 0));
+        Assert.Throws<NotSupportedException>(() => MapStyleExpression.Parse("""["index-of","a"]"""));
+        Assert.Throws<NotSupportedException>(() => MapStyleExpression.Parse("""["index-of","a","abc",0,1]"""));
+        Assert.True(Assert.IsType<bool>(MapStyleExpression.Parse("""["in",2,["literal",["2",2]]]""").Evaluate(_feature, 0)));
+    }
+
     /// <summary>Fractional array lookup interpolates bounded numeric samples without scratch arrays.</summary>
     /// <param name="index">Lookup position.</param>
     /// <param name="expected">Interpolated value.</param>
