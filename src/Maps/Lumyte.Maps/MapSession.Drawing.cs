@@ -404,6 +404,11 @@ public sealed partial class MapSession
 
             _ = paint.ResolveTranslation(Camera.Zoom);
             _ = paint.Label?.ResolveScreenTranslation(Camera.Zoom);
+            if (paint.Label?.PointOffsetExpression is not { IsFeatureConstant: false } && paint.Label is { } offsetStyle)
+            {
+                _ = offsetStyle.ResolvePointOffset(Camera.Zoom);
+            }
+
             if (paint.Label?.PointRotationExpression is not { IsFeatureConstant: false })
             {
                 _ = paint.Label?.ResolvePointRotation(Camera.Zoom);

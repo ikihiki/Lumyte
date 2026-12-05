@@ -295,7 +295,7 @@ public static class MapLibreStyle
 
     private static MapStyleLayer TextSymbol(string id, string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts)
     {
-        Check(layout, "visibility", "symbol-sort-key", "symbol-avoid-edges", "symbol-placement", "text-field", "text-font", "text-size", "text-anchor", "text-offset", "text-padding", "text-allow-overlap", "text-ignore-placement", "text-transform", "symbol-spacing", "text-keep-upright", "text-max-angle", "text-rotate");
+        Check(layout, "visibility", "symbol-sort-key", "symbol-avoid-edges", "symbol-placement", "text-field", "text-font", "text-size", "text-anchor", "text-offset", "text-radial-offset", "text-padding", "text-allow-overlap", "text-ignore-placement", "text-transform", "symbol-spacing", "text-keep-upright", "text-max-angle", "text-rotate");
         Check(paint, "text-color", "text-opacity", "text-halo-width", "text-halo-color", "text-translate", "text-translate-anchor");
         if (texts is null || !texts.TryGetValue(id, out MapLibreTextCatalog? catalog) || catalog is null)
         {
@@ -387,15 +387,28 @@ public static class MapLibreStyle
         }
 
         Vector2 offset = default;
-        if (layout.TryGetProperty("text-offset", out JsonElement pair))
+        MapStyleExpression? offsetExpression = null;
+        bool radialOffset = layout.TryGetProperty("text-radial-offset", out JsonElement radialValue);
+        if (radialOffset)
         {
-            if (pair.ValueKind != JsonValueKind.Array || pair.GetArrayLength() != 2 ||
-                pair[0].ValueKind != JsonValueKind.Number || pair[1].ValueKind != JsonValueKind.Number)
-            {
-                throw new NotSupportedException("text-offset requires two em values.");
-            }
+            offsetExpression = MapStyleExpression.Parse(radialValue.GetRawText());
+        }
 
-            offset = new(pair[0].GetSingle() * catalog.Size, pair[1].GetSingle() * catalog.Size);
+        if (!radialOffset && layout.TryGetProperty("text-offset", out JsonElement pair))
+        {
+            if (pair.ValueKind == JsonValueKind.Array && pair.GetArrayLength() > 0 && pair[0].ValueKind == JsonValueKind.String)
+            {
+                offsetExpression = MapStyleExpression.Parse(pair.GetRawText());
+            }
+            else
+            {
+                if (pair.ValueKind != JsonValueKind.Array || pair.GetArrayLength() != 2 || pair[0].ValueKind != JsonValueKind.Number || pair[1].ValueKind != JsonValueKind.Number)
+                {
+                    throw new NotSupportedException("text-offset requires two em values.");
+                }
+
+                offset = new(pair[0].GetSingle() * catalog.Size, pair[1].GetSingle() * catalog.Size);
+            }
         }
 
         Vector2 anchor = String(layout, "text-anchor", "center") switch
@@ -424,8 +437,11 @@ public static class MapLibreStyle
 
         (Vector2 screenTranslation, MapStyleExpression? screenExpression) = Translation(paint, "text");
         bool overlap = layout.TryGetProperty("text-allow-overlap", out JsonElement allow) && allow.GetBoolean();
-        return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(prepared, selector, offset, anchor, !overlap, (float)Number(layout, "text-padding", 2), haloWidth, haloColor, placement, placementName == "line" ? spacing : 0, upright, maxAngle, pointScale: pointScale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "text"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: sizeExpression, colorExpression: colorExpression, colorOpacity: (float)opacity, haloColorExpression: haloColorExpression, opacityExpression: opacityExpression, haloWidthExpression: haloWidthExpression), rule);
+        return MapStyleLayer.Labels(sourceLayer, PointOffsetStyle(MapLabelStyle.Icons(prepared, selector, offset, anchor, !overlap, (float)Number(layout, "text-padding", 2), haloWidth, haloColor, placement, placementName == "line" ? spacing : 0, upright, maxAngle, pointScale: pointScale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "text"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: sizeExpression, colorExpression: colorExpression, colorOpacity: (float)opacity, haloColorExpression: haloColorExpression, opacityExpression: opacityExpression, haloWidthExpression: haloWidthExpression), offsetExpression, catalog.Size, radialOffset), rule);
     }
+
+    private static MapLabelStyle PointOffsetStyle(MapLabelStyle style, MapStyleExpression? expression, float multiplier, bool radial)
+        => expression is null ? style : style.WithPointOffsetExpression(expression, multiplier, radial);
 
     private static bool SymbolAvoidEdges(JsonElement layout)
     {
@@ -482,17 +498,25 @@ public static class MapLibreStyle
 
         var selector = MapStyleExpression.Parse(image.GetRawText());
         Vector2 offset = default;
+        MapStyleExpression? offsetExpression = null;
         if (layout.ValueKind != JsonValueKind.Undefined && layout.TryGetProperty("icon-offset", out JsonElement pair))
         {
-            if (pair.ValueKind != JsonValueKind.Array || pair.GetArrayLength() != 2 ||
-                pair[0].ValueKind != JsonValueKind.Number || pair[1].ValueKind != JsonValueKind.Number ||
-                !pair[0].TryGetSingle(out float x) || !pair[1].TryGetSingle(out float y) ||
-                !float.IsFinite(x) || !float.IsFinite(y))
+            if (pair.ValueKind == JsonValueKind.Array && pair.GetArrayLength() > 0 && pair[0].ValueKind == JsonValueKind.String)
             {
-                throw new NotSupportedException("icon-offset requires two finite logical-pixel numbers.");
+                offsetExpression = MapStyleExpression.Parse(pair.GetRawText());
             }
+            else
+            {
+                if (pair.ValueKind != JsonValueKind.Array || pair.GetArrayLength() != 2 ||
+                    pair[0].ValueKind != JsonValueKind.Number || pair[1].ValueKind != JsonValueKind.Number ||
+                    !pair[0].TryGetSingle(out float x) || !pair[1].TryGetSingle(out float y) ||
+                    !float.IsFinite(x) || !float.IsFinite(y))
+                {
+                    throw new NotSupportedException("icon-offset requires two finite logical-pixel numbers.");
+                }
 
-            offset = new(x, y);
+                offset = new(x, y);
+            }
         }
 
         (float ax, float ay) = String(layout, "icon-anchor", "center") switch
@@ -547,10 +571,10 @@ public static class MapLibreStyle
                 haloWidthExpression = MapStyleExpression.Parse(new JsonArray("*", JsonNode.Parse(halo.GetRawText()), 2).ToJsonString());
             }
 
-            return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(icons, selector, offset, new Vector2(ax, ay), !overlap, (float)Number(layout, "icon-padding", 2), pointScale: scale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "icon"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: scaleExpression, colorExpression: colorExpression, haloColorExpression: haloColorExpression, opacityExpression: opacityExpression, haloWidthExpression: haloWidthExpression), rule);
+            return MapStyleLayer.Labels(sourceLayer, PointOffsetStyle(MapLabelStyle.Icons(icons, selector, offset, new Vector2(ax, ay), !overlap, (float)Number(layout, "icon-padding", 2), pointScale: scale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "icon"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: scaleExpression, colorExpression: colorExpression, haloColorExpression: haloColorExpression, opacityExpression: opacityExpression, haloWidthExpression: haloWidthExpression), offsetExpression, 1, false), rule);
         }
 
-        if (image.ValueKind == JsonValueKind.String)
+        if (image.ValueKind == JsonValueKind.String && offsetExpression is null)
         {
             TextLayout2D icon = icons[image.GetString()!];
             Rect2D bounds = icon.Bounds;
@@ -558,7 +582,7 @@ public static class MapLibreStyle
             return MapStyleLayer.Symbols(sourceLayer, icon, origin, !overlap, rule, (float)Number(layout, "icon-padding", 2), scale, rotation, IgnorePlacement(layout, "icon"), screenTranslation, screenExpression, rotationExpression, scaleExpression);
         }
 
-        return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(icons, selector, offset, new Vector2(ax, ay), !overlap, (float)Number(layout, "icon-padding", 2), pointScale: scale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "icon"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: scaleExpression), rule);
+        return MapStyleLayer.Labels(sourceLayer, PointOffsetStyle(MapLabelStyle.Icons(icons, selector, offset, new Vector2(ax, ay), !overlap, (float)Number(layout, "icon-padding", 2), pointScale: scale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "icon"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: scaleExpression), offsetExpression, 1, false), rule);
     }
 
     private static (float Value, MapStyleExpression? Expression) Rotation(JsonElement layout, string property)

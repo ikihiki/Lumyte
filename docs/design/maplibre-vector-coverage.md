@@ -101,7 +101,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.icon-rotate`: 基本対応（prepared point icon、literal／feature・camera式のsigned clockwise度。公式/GPU比較は未検証）
 - `layout.icon-padding`: 基本対応（literal、logical pixels）
 - `layout.icon-keep-upright`: 未対応
-- `layout.icon-offset`: 基本対応（literal 2要素、icon-sizeで拡大後icon-rotateで回転するlocal offset）
+- `layout.icon-offset`: 基本対応（literal／feature・zoom pair式、icon-sizeで拡大後icon-rotateで回転するlocal offset。式は各軸512上限）
 - `layout.icon-anchor`: 基本対応（literal 9 anchors、prepared icon bounds基準）
 - `layout.icon-pitch-alignment`: 未対応
 - `layout.text-pitch-alignment`: 未対応
@@ -113,7 +113,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.text-line-height`: 未対応
 - `layout.text-letter-spacing`: 未対応
 - `layout.text-justify`: 未対応
-- `layout.text-radial-offset`: 未対応
+- `layout.text-radial-offset`: 制限付き（point、literal／feature・zoom式、em距離をanchor方向へ適用、text-offsetより優先。公式/GPU比較未検証）
 - `layout.text-variable-anchor`: 未対応
 - `layout.text-variable-anchor-offset`: 未対応
 - `layout.text-anchor`: 基本対応（point、literal 9 anchors、prepared bounds基準）
@@ -123,7 +123,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.text-padding`: 基本対応（point、literal logical pixels）
 - `layout.text-keep-upright`: 基本対応（prepared line text、literal boolean）
 - `layout.text-transform`: 基本対応（literal none／uppercase／lowercase。Invariant case、公式Unicode差分未検証）
-- `layout.text-offset`: 基本対応（literal em pair、prepared sizeでlogical pixelsへ変換）
+- `layout.text-offset`: 基本対応（literal／feature・zoom pair式、emをprepared sizeでlogical pixelsへ変換。式は各軸512上限）
 - `layout.text-allow-overlap`: 基本対応（point、literal boolean）
 - `layout.text-overlap`: 未対応
 - `layout.text-ignore-placement`: 基本対応（literal boolean、後続の衝突判定のみ抑制。配置数・候補数上限は保持）
@@ -503,3 +503,20 @@ format/image expressions and GPU/Browser display parity remain unfinished.
 Reference audit: at-interpolated is NOT recognized by the pinned MapLibre 27.1.0 evaluator. It remains a local extension with local regression tests, excluded from official compatibility claims/corpus. Earlier operator checkpoint wording does not establish MapLibre support.
 
 Official differential correction: string membership coerces scalar needles, and null/false haystacks produce false. The earlier hand-authored strict string-pair membership restriction was incorrect and is superseded by official-reference expectations.
+
+
+## Prepared point local/radial offset group
+
+WithPointOffsetExpression returns an independent immutable style configuration
+sharing existing prepared snapshots. Pair offsets for icons/text evaluate against
+feature and camera before scale/rotation; text converts em using catalog size.
+text-radial-offset uses scalar em distance in the prepared anchor direction and
+takes precedence over text-offset; center anchors produce zero displacement.
+Expression values are bounded to 512 local logical pixels per axis (radial
+magnitude512). Visibility planning adds conservative local displacement bounds,
+scaled by the existing scale bound, without acquiring resources or extra glyph
+arrays. Eligible-feature preflight resolves the same values used by collision,
+edge containment and recording; camera-only expressions validate without features.
+Line-placement offsets, variable anchors and exact official radial geometry/
+shaping/GPU pixel comparisons remain unfinished. Large conservative margins may
+hit existing world-copy/tile/CPU limits rather than bypassing them.

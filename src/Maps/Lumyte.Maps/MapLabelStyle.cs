@@ -202,6 +202,9 @@ public sealed class MapLabelStyle
     /// <summary>Gets the clockwise point-symbol rotation in degrees.</summary>
     public float PointRotation { get; }
 
+    /// <summary>Gets the optional bounded local point offset expression.</summary>
+    public MapStyleExpression? PointOffsetExpression { get; private set; }
+
     /// <summary>Gets the optional zoom-only translation expression.</summary>
     public MapStyleExpression? ScreenTranslationExpression { get; }
 
@@ -225,6 +228,10 @@ public sealed class MapLabelStyle
 
     /// <summary>Gets the optional feature/zoom logical halo stroke width expression.</summary>
     public MapStyleExpression? HaloWidthExpression { get; }
+
+    private float PointOffsetMultiplier { get; set; } = 1;
+
+    private bool RadialPointOffset { get; set; }
 
     /// <summary>Creates a bounded prepared vector icon catalog with a feature/zoom expression selector.</summary>
     /// <param name="icons">Named immutable vector snapshots; copied before returning.</param>
@@ -293,6 +300,69 @@ public sealed class MapLabelStyle
         }
 
         return style;
+    }
+
+    /// <summary>Copies this immutable prepared style with a bounded local point offset expression.</summary>
+    /// <param name="expression">Pair expression, or scalar radial distance when radial is true.</param>
+    /// <param name="multiplier">Positive conversion from expression units to local logical pixels.</param>
+    /// <param name="radial">Resolve scalar distance along the prepared icon/text anchor direction.</param>
+    /// <returns>An independent style configuration sharing immutable prepared resources.</returns>
+    public MapLabelStyle WithPointOffsetExpression(MapStyleExpression expression, float multiplier = 1, bool radial = false)
+    {
+        ArgumentNullException.ThrowIfNull(expression);
+        if (Placement != MapLabelPlacement.Point || (radial && _icons is null) || !float.IsFinite(multiplier) || multiplier <= 0)
+        {
+            throw new ArgumentException("Offset expressions require point placement and a finite positive unit multiplier.");
+        }
+
+        var copy = (MapLabelStyle)MemberwiseClone();
+        copy.PointOffsetExpression = expression;
+        copy.PointOffsetMultiplier = multiplier;
+        copy.RadialPointOffset = radial;
+        copy._visibilityMargin += 725 * (PointScaleExpression is null ? PointScale : 1);
+        return copy;
+    }
+
+    /// <summary>Resolves camera-only local point offset without feature attributes.</summary>
+    /// <param name="zoom">Camera zoom.</param>
+    /// <returns>The resolved local point offset.</returns>
+    public Vector2 ResolvePointOffset(double zoom) => ResolvePointOffset(_translationFeature, zoom);
+
+    /// <summary>Resolves local point offset before scaling and rotation, bounded to 512 per axis.</summary>
+    /// <param name="feature">Immutable feature attributes.</param>
+    /// <param name="zoom">Camera zoom.</param>
+    /// <returns>The local point offset.</returns>
+    public Vector2 ResolvePointOffset(MapTileFeature feature, double zoom)
+    {
+        if (PointOffsetExpression is null)
+        {
+            return Offset;
+        }
+
+        object? value = PointOffsetExpression.Evaluate(feature, zoom);
+        Vector2 result;
+        if (RadialPointOffset)
+        {
+            if (value is not double distance || !double.IsFinite(distance) || Math.Abs(distance * PointOffsetMultiplier) > 512)
+            {
+                throw new InvalidOperationException("Radial point offset must be a finite bounded number.");
+            }
+
+            Vector2 direction = new(0.5f - _iconAnchor.X, 0.5f - _iconAnchor.Y);
+            result = direction == Vector2.Zero ? Vector2.Zero : Vector2.Normalize(direction) * (float)(distance * PointOffsetMultiplier);
+        }
+        else
+        {
+            if (value is not IReadOnlyList<object?> pair || pair.Count != 2 || pair[0] is not double x || pair[1] is not double y
+                || !double.IsFinite(x) || !double.IsFinite(y) || Math.Abs(x * PointOffsetMultiplier) > 512 || Math.Abs(y * PointOffsetMultiplier) > 512)
+            {
+                throw new InvalidOperationException("Point offset must produce a pair bounded to 512 logical pixels per axis.");
+            }
+
+            result = new((float)(x * PointOffsetMultiplier), (float)(y * PointOffsetMultiplier));
+        }
+
+        return result;
     }
 
     /// <summary>Resolves the finite screen translation at the current camera zoom.</summary>
@@ -527,6 +597,7 @@ public sealed class MapLabelStyle
 
     internal bool TryGet(MapTileFeature feature, double zoom, out TextLayout2D? layout, out long charge)
     {
+        _ = ResolvePointOffset(feature, zoom);
         _ = ResolveHaloWidth(feature, zoom);
         _ = ResolvePointRotation(feature, zoom);
         _ = ResolveColorOpacity(feature, zoom);
@@ -582,6 +653,9 @@ public sealed class MapLabelStyle
 
     internal Vector2 PointOffset(TextLayout2D layout)
         => _icons is null ? Offset : Offset - new Vector2(layout.Bounds.X + (layout.Bounds.Width * _iconAnchor.X), layout.Bounds.Y + (layout.Bounds.Height * _iconAnchor.Y));
+
+    internal Vector2 PointOffset(TextLayout2D layout, MapTileFeature feature, double zoom)
+        => _icons is null ? ResolvePointOffset(feature, zoom) : ResolvePointOffset(feature, zoom) - new Vector2(layout.Bounds.X + (layout.Bounds.Width * _iconAnchor.X), layout.Bounds.Y + (layout.Bounds.Height * _iconAnchor.Y));
 
     private static double MeasureVisibilityMargin(TextLayout2D layout, Vector2 offset, float haloWidth, float padding, float scale = 1)
     {

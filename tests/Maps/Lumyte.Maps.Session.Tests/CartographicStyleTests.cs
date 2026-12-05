@@ -811,6 +811,66 @@ public sealed class CartographicStyleTests
         Assert.Equal(0, canvas.End().Count);
     }
 
+    /// <summary>Local offsets use feature/zoom expressions before size and rotation with correct text em units.</summary>
+    /// <param name="text">Use text em units instead of icon logical pixels.</param>
+    /// <returns>Recorded point transform assertions.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PointOffsetExpressionsAsync(bool text)
+    {
+        string fields = text ? "\"text-font\":[\"Test Font\"],\"text-field\":\"Cafe\",\"text-size\":32" : "\"icon-image\":\"marker\",\"icon-size\":2";
+        string prefix = text ? "text" : "icon";
+        string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"x\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{" + fields + ",\"" + prefix + "-allow-overlap\":true,\"" + prefix + "-offset\":[\"case\",[\"has\",\"name\"],[\"literal\",[1,-2]],[\"literal\",[0,0]]]}}]}";
+        var texts = new Dictionary<string, MapLibreTextCatalog> { ["x"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, ["Test Font"]) };
+        MapStyle style = MapLibreStyle.Parse(json, "schema", "revision", "osm", new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") }, texts);
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        DrawList2D recording = Record(scene.Map);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        FillPathCommand2D fill = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(recording)!).OfType<FillPathCommand2D>().First(command => Vector2.Transform(new(12, 5), command.State.Transform).X > 0);
+        var center = Vector2.Transform(new(12, 5), fill.State.Transform);
+        Assert.Equal(text ? 160 : 130, center.X);
+        Assert.Equal(text ? 64 : 124, center.Y);
+    }
+
+    /// <summary>Radial displacement follows anchors and replaces text-offset without changing prepared catalog data.</summary>
+    /// <param name="anchor">Text anchor.</param>
+    /// <param name="x">Expected local x offset.</param>
+    /// <param name="y">Expected local y offset.</param>
+    [Theory]
+    [InlineData("center", 0, 0)]
+    [InlineData("top", 0, 16)]
+    [InlineData("bottom", 0, -16)]
+    [InlineData("left", 16, 0)]
+    [InlineData("right", -16, 0)]
+    public void TextRadialOffsets(string anchor, float x, float y)
+    {
+        string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"x\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"text-font\":[\"Test Font\"],\"text-field\":\"Cafe\",\"text-anchor\":\"" + anchor + "\",\"text-radial-offset\":1,\"text-offset\":[99,99]}}]}";
+        var texts = new Dictionary<string, MapLibreTextCatalog> { ["x"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, ["Test Font"]) };
+        MapStyle style = MapLibreStyle.Parse(json, "schema", "revision", "osm", null, texts);
+        Assert.Equal(new Vector2(x, y), style.Layers[0].Label!.ResolvePointOffset(0));
+    }
+
+    /// <summary>Malformed local offset results fail before recording and style copies retain independent configuration.</summary>
+    /// <param name="expression">Invalid pair expression.</param>
+    /// <returns>Atomic failure assertions.</returns>
+    [Theory]
+    [InlineData("null")]
+    [InlineData("""["literal",[1]]""")]
+    [InlineData("""["literal",[513,0]]""")]
+    [InlineData("""["get","missing"]""")]
+    public async Task InvalidPointOffsetAsync(string expression)
+    {
+        var original = MapLabelStyle.Icons(new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") }, MapStyleExpression.Parse("\"marker\""));
+        MapLabelStyle changed = original.WithPointOffsetExpression(MapStyleExpression.Parse(expression));
+        Assert.Null(original.PointOffsetExpression);
+        await using Scene scene = await Scene.CreateAsync([MapStyleLayer.Labels("poi", changed)]);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
     /// <summary>Symbol keys establish stable collision priority or painter order for prepared text and icons.</summary>
     /// <param name="text">Use a prepared text catalog.</param>
     /// <param name="overlap">Allow all symbols to paint in key order.</param>
