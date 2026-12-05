@@ -114,3 +114,13 @@ text-transformのnone／uppercase／lowercaseは整形済みcatalogの選択前�
 catalogには変換後の文字列を用意してください。文字case変換の公式Unicode／locale差分試験は未完です。
 literal text-halo-color／text-halo-widthにも対応し、text-opacityはfillとhaloの両方へ適用します。
 haloはベクター輪郭strokeで近似し、MapLibreのSDFやblurとの画素一致は保証しません。
+
+ 
+### Prepared line text（限定）
+
+text symbol-placementのline／line-centerにも対応します。LineStringから、single-lineのprepared outlinesを線に沿って配置します。
+lineはsymbol-spacing（literal、既定250 logical pixels）で反復、line-centerは中央に1候補です。
+text-keep-upright（既定true）とtext-max-angle（既定45度、0..180）を扱います。
+lineの場合はcenter anchorとoffset 0に限定し、他はエラーにします。
+prepared drawingがglyph単位に分離されていることを前提とする近似です。
+polygon境界への配置、公式のanchor選択やtile間のlabel連結、GPU画素一致は未検証です。

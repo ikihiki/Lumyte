@@ -572,7 +572,7 @@ public sealed class CartographicStyleTests
     [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"text-size":20}""")]
     [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"icon-image":"marker"}""")]
     [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"text-letter-spacing":1}""")]
-    [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"symbol-placement":"line"}""")]
+    [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"symbol-placement":"line","text-offset":[1,0]}""")]
     public void RejectsIncompatiblePreparedText(string layout) => Assert.Throws<NotSupportedException>(() => MapLibreStyle.Parse(
         "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"labels\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":" + layout + "}]}", "schema", "revision", "osm", null, new Dictionary<string, MapLibreTextCatalog> { ["labels"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, ["Test Font"]) }));
 
@@ -628,6 +628,39 @@ public sealed class CartographicStyleTests
         canvas.Begin();
         Assert.Throws<InvalidOperationException>(() => tight.Map.Record(canvas));
         Assert.Equal(0, canvas.End().Count);
+    }
+
+    /// <summary>Prepared road text follows line direction, repeats at bounded spacing and checks bend limits.</summary>
+    /// <param name="placement">Line placement mode.</param>
+    /// <param name="spacing">Logical-pixel repeat spacing.</param>
+    /// <param name="lineCase">Source orientation or bend.</param>
+    /// <param name="maxAngle">Maximum inter-outline bend.</param>
+    /// <param name="commands">Expected recording commands.</param>
+    /// <returns>The line recording and candidate budget assertions.</returns>
+    [Theory]
+    [InlineData("line-center", 250, 0, 45, 3)]
+    [InlineData("line", 64, 0, 45, 9)]
+    [InlineData("line", 64, 1, 45, 9)]
+    [InlineData("line", 64, 2, 45, 9)]
+    [InlineData("line-center", 250, 3, 45, 1)]
+    [InlineData("line-center", 250, 3, 180, 3)]
+    public async Task MapLibrePreparedLineTextAsync(string placement, int spacing, int lineCase, int maxAngle, int commands)
+    {
+        var catalogs = new Dictionary<string, MapLibreTextCatalog> { ["labels"] = new(new Dictionary<string, TextLayout2D> { ["Main"] = Layout("Main", 2) }, ["Test Font"]) };
+        string layout = "{\"text-font\":[\"Test Font\"],\"text-field\":\"{name}\",\"text-allow-overlap\":true,\"symbol-placement\":\"" + placement + "\",\"symbol-spacing\":" + spacing + ",\"text-max-angle\":" + maxAngle + "}";
+        MapStyle style = MapLibreStyle.Parse("{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"labels\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"roads\",\"layout\":" + layout + "}]}", "schema", "revision", "osm", null, catalogs);
+        Assert.Equal(MapLabelPlacement.AlongLine, style.Layers[0].Label!.Placement);
+        Assert.Equal(maxAngle, style.Layers[0].Label!.MaxAngle);
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray(), lineCase: lineCase);
+        Assert.Equal(commands, Record(scene.Map).Count);
+        if (placement == "line")
+        {
+            await using Scene tight = await Scene.CreateAsync(style.Layers.ToArray(), new() { MaxLabels = 1, MaxLabelCandidates = 1 }, lineCase: lineCase);
+            var canvas = new Canvas2D();
+            canvas.Begin();
+            Assert.Throws<InvalidOperationException>(() => tight.Map.Record(canvas));
+            Assert.Equal(0, canvas.End().Count);
+        }
     }
 
     /// <summary>Public style inputs fail early rather than creating unbounded conversion loops.</summary>

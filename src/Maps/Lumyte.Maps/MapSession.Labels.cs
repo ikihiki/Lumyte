@@ -76,7 +76,7 @@ public sealed partial class MapSession
         return (points.Length == 0 ? default : points[0], 0);
     }
 
-    private static GlyphPlacement[]? CurvedGlyphs(TextLayout2D layout, Vector2[] line, Vector2 offset, double centerDistance, bool keepUpright)
+    private static GlyphPlacement[]? CurvedGlyphs(TextLayout2D layout, Vector2[] line, Vector2 offset, double centerDistance, bool keepUpright, float maxAngle)
     {
         double length = LineLength(line);
         if (length < layout.Bounds.Width + 4 || layout.Geometry.Count == 0 || centerDistance < layout.Bounds.Width / 2 || centerDistance + (layout.Bounds.Width / 2) > length)
@@ -93,7 +93,7 @@ public sealed partial class MapSession
             var center = new Vector2(bounds.X + (bounds.Width / 2), layout.Bounds.Y + (layout.Bounds.Height / 2));
             double distance = centerDistance - (layout.Bounds.Width / 2) + center.X - layout.Bounds.X;
             (Vector2 point, float angle) = PointOnLine(line, distance);
-            if ((keepUpright && Math.Abs(angle) > (Math.PI / 2) + 0.00001) || (previousAngle is { } previous && Math.Abs(Math.IEEERemainder(angle - previous, Math.PI * 2)) > Math.PI / 4))
+            if ((keepUpright && Math.Abs(angle) > (Math.PI / 2) + 0.00001) || (previousAngle is { } previous && Math.Abs(Math.IEEERemainder(angle - previous, Math.PI * 2)) > maxAngle * Math.PI / 180))
             {
                 return null;
             }
@@ -272,7 +272,7 @@ public sealed partial class MapSession
 
                             if (style.Placement == MapLabelPlacement.AlongLine)
                             {
-                                GlyphPlacement[]? glyphs = CurvedGlyphs(layout, line, style.Offset, distance, style.KeepUpright);
+                                GlyphPlacement[]? glyphs = CurvedGlyphs(layout, line, style.Offset, distance, style.KeepUpright, style.MaxAngle);
                                 if (glyphs is not null)
                                 {
                                     RecordLabel(canvas, layout, style, default, glyphs, accepted);
