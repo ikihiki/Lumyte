@@ -201,6 +201,25 @@ fn cleanup(primary: i32, result: &mut Option<i32>) -> io::Result<()> {
         thread::sleep(Duration::from_millis(10));
     }
 }
+fn remove_owned_root(root: &Path, identity: &fs::Metadata) -> io::Result<()> {
+    let deadline = Instant::now() + Duration::from_secs(1);
+    loop {
+        validate_root(root)?;
+        let current = fs::symlink_metadata(root)?;
+        if current.dev() != identity.dev() || current.ino() != identity.ino() {
+            return Err(io::Error::other("private root identity changed; retained"));
+        }
+        match fs::remove_dir_all(root) {
+            // The managed owner can publish its one stop marker after our
+            // directory enumeration, even though the helper is already reaped.
+            // Retry only this race, within a bound and against the same inode.
+            Err(e) if e.kind() == io::ErrorKind::DirectoryNotEmpty && Instant::now() < deadline => {
+                thread::sleep(Duration::from_millis(10));
+            }
+            result => return result,
+        }
+    }
+}
 fn encoded_address(path: &Path) -> String {
     let mut s = String::from("unix:path=");
     for &b in path.as_os_str().as_bytes() {
@@ -350,7 +369,7 @@ fn run(o: Options) -> io::Result<i32> {
             Err(e) => return Err(e),
         }
     } else {
-        fs::remove_dir_all(&o.root)?;
+        remove_owned_root(&o.root, &root_identity)?;
     }
     Ok(code)
 }

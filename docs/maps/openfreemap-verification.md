@@ -43,3 +43,10 @@ PNGのencodingだけは既存UIサンプルの実装を再利用する。全透�
 - 一部の試行（直接Vulkanの実都市描画、建物・道路面を含む密なスタイル）では全透明readbackを観測した。既存の小さい解析的なVulkan試験は成功しており、backend全体の非対応とは断定しない。原因は未解決で、該当画像を成功の証拠には使わない。
 - 動作確認した表示経路はwgpu、水域fill、道路strokeに限定する。建物・道路面を追加するときは、この組合せを独立に再検証する。
 - 物理モニター、利用者の端末、Browser、全世界の連続移動、SLA、性能・フレームレートは未検証。
+
+## main統合後の回帰検証
+
+main `afe39ffdfe53ed1d31e3744cddf3a8b4487db761` のカートグラフィ機能との競合を統合し、
+明示的なfixture layer・Point geometry・decoder variant v3と、OpenMapTilesのschema分離を併存させた。
+統合後にMaps.Testsは108件、GPU opt-inのMaps.Session.Testsは75件が成功し、失敗・skipはなかった。
+これは上記の実都市画像を再取得したという意味ではなく、最新mainとの統合に対する回帰検証である。

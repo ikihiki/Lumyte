@@ -56,8 +56,9 @@ public sealed partial class MapSession
         (double x, double y) = Camera.Project();
         double world = 512 * Math.Pow(2, Camera.Zoom);
         double count = 1 << id.Zoom;
-        double halfWidth = _viewport.X / (2 * world);
-        double halfHeight = _viewport.Y / (2 * world);
+        double margin = LabelVisibilityMargin;
+        double halfWidth = ((_viewport.X / 2.0) + margin) / world;
+        double halfHeight = ((_viewport.Y / 2.0) + margin) / world;
         if ((id.Y / count) >= y + halfHeight || ((id.Y + 1) / count) <= y - halfHeight)
         {
             return false;

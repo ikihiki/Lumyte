@@ -7,6 +7,54 @@ namespace Lumyte.Maps.Tests;
 /// <summary>Hand-authored protobuf fixtures; no network or OSM redistribution.</summary>
 public sealed class MvtDecoderTests
 {
+    /// <summary>Point batches retain signed deltas, duplicates and buffer coordinates.</summary>
+    /// <param name="packed">Whether fields use packed encoding.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PointsAndMultipoints(bool packed)
+    {
+        byte[] tile = Tile("poi", 4096, [25, 1, 0, 22, 10, 0, 0, 9, 2, 1], packed);
+        MapTileFeature feature = MvtDecoder.Decode(tile, new("points")).Layers[0].Features[0];
+        Assert.Equal(MapGeometryType.Point, feature.GeometryType);
+        Assert.Equal([new MapPoint(-1, 0), new(10, 5), new(10, 5), new(11, 4)], feature.Paths[0].Points.ToArray());
+        Assert.Throws<InvalidDataException>(() => MvtDecoder.Decode(tile, new("points", maxVertices: 3)));
+        MapTileContent content = MvtDecoder.Decode(tile, new("points"));
+        Assert.Throws<InvalidDataException>(() => MvtDecoder.Decode(tile, new("points", maxReservationBytesPerTile: content.PeakBuildBytes - 1)));
+    }
+
+    /// <summary>Point geometry permits only nonempty bounded MoveTo batches.</summary>
+    /// <param name="geometry">Invalid point commands.</param>
+    [Theory]
+    [InlineData(new uint[] { })]
+    [InlineData(new uint[] { 1 })]
+    [InlineData(new uint[] { 9, 0 })]
+    [InlineData(new uint[] { 17, 0, 0 })]
+    [InlineData(new uint[] { 9, 0, 0, 10, 2, 2 })]
+    [InlineData(new uint[] { 9, 0, 0, 15 })]
+    [InlineData(new uint[] { 17, 4294967294, 0, 2, 0 })]
+    public void RejectsPointCommands(uint[] geometry)
+        => Assert.Throws<InvalidDataException>(() => MvtDecoder.Decode(Tile("poi", 4096, geometry), new("points")));
+
+    /// <summary>Explicit cartographic source layers preserve their required geometry contracts.</summary>
+    /// <param name="name">Schema layer name.</param>
+    /// <param name="line">Whether the layer contains lines rather than polygons.</param>
+    [Theory]
+    [InlineData("railways", true)]
+    [InlineData("waterways", true)]
+    [InlineData("boundaries", true)]
+    [InlineData("landuse", false)]
+    [InlineData("landcover", false)]
+    [InlineData("parks", false)]
+    [InlineData("aeroways", false)]
+    public void CartographicLayers(string name, bool line)
+    {
+        uint[] geometry = line ? [9, 0, 0, 10, 20, 20] : [9, 0, 0, 26, 20, 0, 0, 20, 19, 0, 15];
+        MapTileContent content = MvtDecoder.Decode(Tile(name, 4096, geometry), new("cartographic"));
+        Assert.Equal(name, content.Layers[0].Name);
+        Assert.Equal(line ? MapGeometryType.LineString : MapGeometryType.Polygon, content.Layers[0].Features[0].GeometryType);
+    }
+
     /// <summary>Preserves extent, typed tags and line buffer coordinates.</summary>
     /// <param name="packed">Whether repeated fields are packed.</param>
     [Theory]
@@ -189,7 +237,7 @@ public sealed class MvtDecoderTests
 
     internal static byte[] Tile(string name, uint extent, uint[] geometry, bool packed = true, int featureCount = 1, uint[]? tags = null, uint? geometryType = null)
     {
-        byte[] feature = Join(Scalar(3, geometryType ?? (name == "roads" || name == "transportation" ? 2U : 3U)), Repeated(2, tags ?? [0, 0], packed), Repeated(4, geometry, packed));
+        byte[] feature = Join(Scalar(3, geometryType ?? (name == "poi" ? 1U : name is "roads" or "transportation" or "railways" or "waterways" or "boundaries" ? 2U : 3U)), Repeated(2, tags ?? [0, 0], packed), Repeated(4, geometry, packed));
         byte[] layer = Join([Field(1, Encoding.UTF8.GetBytes(name)), Scalar(15, 2), Scalar(5, extent), Field(3, "class"u8.ToArray()), Field(4, Field(1, "primary"u8.ToArray())), .. Enumerable.Repeat(Field(2, feature), featureCount)]);
         return Field(3, layer);
     }
