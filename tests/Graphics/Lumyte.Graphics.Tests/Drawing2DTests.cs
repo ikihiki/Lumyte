@@ -332,6 +332,34 @@ public sealed partial class Drawing2DTests
         AssertPixel(pixels, 8, 3, 2, new(0.21404114f, 0.21404114f, 0.21404114f, 1));
         AssertPixel(pixels, 8, 4, 3, new(0.875f, 0.875f, 0.875f, 1));
 
+        Vector4[] srgb = await RenderAsync(device, 1, 2, canvas =>
+        {
+            canvas.FillRect(new(0, 0, 1, 1), PaintGraph2D.LinearGradient(new(-4999.5f, 0), new(5000.5f, 0), blackToWhite, interpolateSrgb: true));
+            canvas.FillRect(new(0, 1, 1, 1), PaintGraph2D.RadialGradient(new(-4999.5f, 1.5f), 10000, blackToWhite, interpolateSrgb: true));
+        });
+        AssertPixel(srgb, 1, 0, 0, new(0.21404114f, 0.21404114f, 0.21404114f, 1), 0.003f);
+        AssertPixel(srgb, 1, 0, 1, new(0.21404114f, 0.21404114f, 0.21404114f, 1), 0.003f);
+
+        var gradientSvg = Lumyte.Graphics.Svg.SvgDocument2D.Parse(System.Text.Encoding.UTF8.GetBytes("""
+            <svg xmlns="http://www.w3.org/2000/svg" width="8" height="12">
+            <defs>
+            <linearGradient id="alpha" gradientUnits="userSpaceOnUse" x1="-4999.5" x2="5000.5"><stop stop-color="red"/><stop offset="1" stop-color="blue" stop-opacity="0"/></linearGradient>
+            <radialGradient id="radialAlpha" gradientUnits="userSpaceOnUse" cx="-4999.5" cy="1.5" r="10000"><stop stop-color="red"/><stop offset="1" stop-color="blue" stop-opacity="0"/></radialGradient>
+            <linearGradient id="point" x1="0" y1="0" x2="0" y2="0"><stop stop-color="red"/><stop offset="1" stop-color="blue" stop-opacity=".5"/></linearGradient>
+            <radialGradient id="external" gradientUnits="userSpaceOnUse" cx="5" cy="5" r="2" fx="10" fy="5"><stop stop-color="red"/><stop offset="1" stop-color="blue"/></radialGradient>
+            </defs>
+            <rect width="1" height="1" fill="url(#alpha)"/>
+            <rect y="1" width="1" height="1" fill="url(#radialAlpha)"/>
+            <rect y="2" width="1" height="1" fill="url(#point)"/>
+            <rect x="1" width="7" height="12" fill="url(#external)"/>
+            </svg>
+            """));
+        Vector4[] svgGradientPixels = await RenderAsync(device, 8, 12, canvas => gradientSvg.Draw(canvas));
+        AssertPixel(svgGradientPixels, 8, 0, 0, new(0.10702057f, 0, 0.10702057f, 0.5f), 0.003f);
+        AssertPixel(svgGradientPixels, 8, 0, 1, new(0.10702057f, 0, 0.10702057f, 0.5f), 0.003f);
+        AssertPixel(svgGradientPixels, 8, 0, 2, new(0, 0, 0.5f, 0.5f), 0.003f);
+        AssertPixel(svgGradientPixels, 8, 5, 10, new(0, 0, 1, 1), 0.003f);
+
         Vector4[] otherGradients = await RenderAsync(device, 12, 4, canvas =>
         {
             canvas.FillRect(new(0, 0, 4, 4), PaintGraph2D.RadialGradient(new(0.5f, 0.5f), 4, blackToWhite));
@@ -403,6 +431,38 @@ public sealed partial class Drawing2DTests
 
     private static async Task CheckPaintOpacityAsync(IGraphicDevice device)
     {
+        var svg = Lumyte.Graphics.Svg.SvgDocument2D.Parse(System.Text.Encoding.UTF8.GetBytes("""
+            <svg xmlns="http://www.w3.org/2000/svg" width="8" height="3">
+            <g opacity=".5"><rect x="1" y="1" width="4" height="2" fill="red"/>
+            <rect x="3" y="1" width="4" height="2" fill="blue"/></g>
+            </svg>
+            """));
+        Vector4[] svgPixels = await RenderAsync(device, 8, 3, canvas => svg.Draw(canvas));
+        AssertPixel(svgPixels, 8, 1, 1, new(0.5f, 0, 0, 0.5f));
+        AssertPixel(svgPixels, 8, 3, 1, new(0, 0, 0.5f, 0.5f));
+        AssertPixel(svgPixels, 8, 6, 1, new(0, 0, 0.5f, 0.5f));
+
+        var clippedSvg = Lumyte.Graphics.Svg.SvgDocument2D.Parse(System.Text.Encoding.UTF8.GetBytes("""
+            <svg xmlns="http://www.w3.org/2000/svg" width="8" height="3">
+            <defs>
+            <clipPath id="limit"><rect width="2" height="3"/></clipPath>
+            <clipPath id="top"><rect width="6" height="1"/></clipPath>
+            <clipPath id="outer" clip-path="url(#top)">
+            <rect width="4" height="3" clip-path="url(#limit)"/>
+            <rect x="4" width="2" height="3"/>
+            </clipPath>
+            </defs>
+            <g transform="translate(1 0)" opacity=".5">
+            <rect width="6" height="3" fill="red" clip-path="url(#outer)"/>
+            </g></svg>
+            """));
+        Vector4[] clippedPixels = await RenderAsync(device, 8, 3, canvas => clippedSvg.Draw(canvas));
+        AssertPixel(clippedPixels, 8, 1, 0, new(0.5f, 0, 0, 0.5f));
+        AssertPixel(clippedPixels, 8, 3, 0, Vector4.Zero);
+        AssertPixel(clippedPixels, 8, 5, 0, new(0.5f, 0, 0, 0.5f));
+        AssertPixel(clippedPixels, 8, 1, 1, Vector4.Zero);
+        AssertPixel(clippedPixels, 8, 5, 1, Vector4.Zero);
+
         var paint = PaintGraph2D.Opacity(0.5f, PaintGraph2D.Layers(
         [
             PaintGraph2D.Clip(Rectangle(0, 0, 4, 2), PaintGraph2D.Solid(_red)),

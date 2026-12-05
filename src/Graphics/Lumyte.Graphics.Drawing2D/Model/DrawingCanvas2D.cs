@@ -146,6 +146,30 @@ public abstract class DrawingCanvas2D
         _state = _state with { Clip = _state.Clip.Add(new ClipElement2D(path, _state.Transform, rule)) };
     }
 
+    /// <summary>Intersects the clip with the union of independently filled paths in the current transform.</summary>
+    /// <param name="paths">The nonempty contours and their individual fill rules, copied before recording.</param>
+    public void ClipPathUnion(IEnumerable<(Path2D Path, FillRule2D Rule)> paths)
+    {
+        RequireRecording();
+        ArgumentNullException.ThrowIfNull(paths);
+        (Path2D Path, FillRule2D Rule)[] snapshot = paths.ToArray();
+        if (snapshot.Length == 0 || snapshot.Length > 4096)
+        {
+            throw new ArgumentException("Clip unions require between 1 and 4096 paths.", nameof(paths));
+        }
+
+        foreach ((Path2D path, FillRule2D rule) in snapshot)
+        {
+            ArgumentNullException.ThrowIfNull(path);
+            ModelValidation2D.EnumValue(rule, nameof(paths));
+        }
+
+        for (int i = 0; i < snapshot.Length; i++)
+        {
+            _state = _state with { Clip = _state.Clip.Add(new ClipElement2D(snapshot[i].Path, _state.Transform, snapshot[i].Rule) { UnionWithPrevious = i != 0 }) };
+        }
+    }
+
     /// <summary>Replays retained commands under the current transform and clip without changing the recording state.</summary>
     /// <param name="drawing">The immutable retained drawing; borrowed resources must remain alive through GPU use.</param>
     public void Replay(DrawList2D drawing)
