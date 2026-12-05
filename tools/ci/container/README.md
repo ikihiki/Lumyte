@@ -218,3 +218,43 @@ bash tools/ci/container/smoke-precompiled.sh IMAGE browser /absolute/new/evidenc
 After changing this image recipe, publish new images from main and update the
 consumer digests. Existing registry digests cannot acquire new prebuilt caches.
 This is Linux-image coverage; Windows/ARM/AOT image adoption remains separate.
+
+## Dependency-key discovery (no digest-edit PR per merge)
+
+`image-map.py` stores the mapping in GHCR itself:
+`ghcr.io/<owner>/<repo>/ci-{native,browser}-dependencies:deps-v1-<sha256>`.
+The key hashes tracked SDK/mise/lock/project/imported-build inputs, native tool
+recipes, image helpers and `image-policy.json`, with separate profile domains.
+Ordinary product `.cs`/`.rs` changes do not change the key. Increment policy `epoch`
+for an intentional OS/base-image security refresh; a mutable SDK base tag alone
+must not overwrite an existing key. GPU/browser builds still validate their tool
+compatibility and standard Cargo evaluates changed product sources.
+
+Normal CI has one `resolve-ci-images` job. It queries only these key tags, verifies
+the returned manifest digest and platform, then exports native/browser `@sha256`
+references to all image-backed jobs. Later jobs never re-resolve the tag. Keys,
+mode and exact digests are recorded in job logs and GitHub Actions Summary.
+Credentials are sent only to GHCR's expected HTTPS token endpoint; redirects are
+refused. Authentication, network and integrity errors fail instead of silently
+changing execution modes.
+
+If either matching tag is genuinely absent (HTTP 404), the whole run explicitly
+selects host fallback: native/browser producers use their original SDK/dependency
+setup, CPU uses tools/runtime-only setup, and immutable product consumers still
+cannot compile or restore. No `latest` image or arbitrary main build is selected.
+This permits dependency-update PRs to pass before their trusted main images exist.
+The next trusted main publication creates those tags; subsequent matching runs
+use the prebuilt images without changing the workflow. Manual A/B refuses missing
+images rather than mistakenly reporting a host-vs-host comparison.
+
+The main publisher first checks whether the key already exists. If so, it reuses
+that record and skips rebuilding. A new key is published only after the image's
+full build and offline/warm smoke checks pass, and only from main. Publication
+checks the local image's key label and never retags/pushes an existing key.
+Main publication is serialized by the workflow concurrency group; PR tokens never
+publish. Administrators with separate registry write access must also respect the
+no-overwrite rule (GHCR tags are not inherently immutable). Runtime digest snapshots
+remain immutable even if someone later violates that administrative rule.
+
+A merge that changes only product sources needs no image rebuild or digest edit.
+A dependency/recipe change may use host fallback until main publishes its new key.

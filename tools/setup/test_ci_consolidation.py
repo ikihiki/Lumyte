@@ -14,6 +14,27 @@ class ConsolidationTests(unittest.TestCase):
     def setUp(self):
         self.jobs = yaml.safe_load((ROOT / ".github/workflows/composition.yml").read_text())["jobs"]
 
+    def test_images_resolve_once_and_only_explicit_fallback_installs(self):
+        resolver = self.jobs['resolve-ci-images']
+        self.assertEqual(resolver['permissions']['packages'], 'read')
+        self.assertIn('available', resolver['outputs'])
+        for name in ('native-build-linux-x64', 'cpu-linux-x64', 'browser-build'):
+            job = self.jobs[name]
+            self.assertIn('resolve-ci-images', job['needs'])
+            self.assertIn('needs.resolve-ci-images.outputs.', job['env']['LUMYTE_CI_IMAGE'])
+            checkout = next(step for step in job['steps'] if 'actions/checkout@' in step.get('uses', ''))
+            self.assertIs(checkout['with']['persist-credentials'], False)
+            for step in job['steps']:
+                if any(tool in step.get('uses', '') for tool in ('setup-dotnet', 'cache-dependencies', 'setup-linux')):
+                    self.assertEqual(step['if'], "needs.resolve-ci-images.outputs.available != 'true'")
+        publisher = yaml.safe_load((ROOT / '.github/workflows/ci-dependency-image.yml').read_text())
+        for job in publisher['jobs'].values():
+            check = next(step for step in job['steps'] if step.get('id') == 'published')
+            self.assertIn("github.ref == 'refs/heads/main'", check['if'])
+            for step in job['steps']:
+                if step.get('name', '').startswith('Build '):
+                    self.assertEqual(step['if'], "steps.published.outputs.exists != 'true'")
+
     def test_native_build_once_matching_dependencies(self):
         jobs = self.jobs
         producers = {key for key in jobs if key.startswith("native-build-")}
@@ -32,7 +53,7 @@ class ConsolidationTests(unittest.TestCase):
                 if consumer not in jobs:
                     continue
                 consumers.add(consumer)
-                self.assertEqual(jobs[consumer]["needs"], [key])
+                self.assertEqual([need for need in jobs[consumer]["needs"] if need != "resolve-ci-images"], [key])
                 self.assertEqual(jobs[consumer]["runs-on"], jobs[key]["runs-on"])
                 self.assertEqual(jobs[consumer]["env"]["LUMYTE_PREBUILT_CONSUMER"], "1")
                 self.assertEqual(jobs[consumer]["env"]["LUMYTE_PREBUILT_ROOT"], "$" + "{{ github.workspace }}")
@@ -43,7 +64,7 @@ class ConsolidationTests(unittest.TestCase):
 
     def test_consumers_cannot_rebuild_or_depend_on_output_cache(self):
         for key, job in self.jobs.items():
-            if "needs" not in job or key == "package":
+            if "needs" not in job or key == "package" or not any("actions/download-artifact@" in step.get("uses", "") for step in job["steps"]):
                 continue
             steps = job["steps"]
             commands = "\n".join(step.get("run", "") for step in steps)
@@ -54,8 +75,9 @@ class ConsolidationTests(unittest.TestCase):
             self.assertFalse(any("setup-linux" in step.get("uses", "") or "cache-native" in step.get("uses", "") for step in steps))
             self.assertIn("prebuilt.py extract", commands)
             if key == "cpu-linux-x64":
-                self.assertIn("@sha256:", job["env"]["LUMYTE_CI_IMAGE"])
-                self.assertNotIn("install-ci-runtime.sh", commands)
+                self.assertEqual(job["env"]["LUMYTE_CI_IMAGE"], "${{ needs.resolve-ci-images.outputs.native }}")
+                fallback = next(step for step in steps if step.get('name') == 'Provision explicit host fallback (no product build)')
+                self.assertEqual(fallback['if'], "needs.resolve-ci-images.outputs.available != 'true'")
                 self.assertNotIn("apt-get", commands)
             else:
                 self.assertIn("LUMYTE_SETUP_TOOLS_ONLY", commands)
@@ -74,7 +96,7 @@ class ConsolidationTests(unittest.TestCase):
             job = jobs["aot-" + group]
             self.assertEqual(job["needs"], ["aot-build"])
             self.assertIn("--aot-group " + group, str(job))
-        expected = {key for key in jobs if "needs" in jobs[key] and key != "package"}
+        expected = {key for key in jobs if key != "package" and any("actions/download-artifact@" in step.get("uses", "") for step in jobs[key]["steps"])}
         self.assertEqual(set(jobs["package"]["needs"]), expected)
         self.assertNotIn("if", jobs["package"])
         gpu = jobs["gpu-linux-x64"]["steps"]
@@ -85,15 +107,16 @@ class ConsolidationTests(unittest.TestCase):
     def test_image_builders_do_not_reinstall_cached_dependencies(self):
         for name in ('native-build-linux-x64', 'browser-build'):
             job = self.jobs[name]
-            self.assertIn('@sha256:', job['env']['LUMYTE_CI_IMAGE'])
+            self.assertEqual(job['env']['LUMYTE_CI_IMAGE'], '${{ needs.resolve-ci-images.outputs.browser }}')
             self.assertEqual(job['permissions']['packages'], 'read')
             commands = '\n'.join(step.get('run', '') for step in job['steps'])
             self.assertIn('exec-build.sh dotnet build build', commands)
             self.assertIn('exec-build.sh python3 tools/ci/prebuilt.py create', commands)
             for forbidden in ('apt-get', 'mise install', 'setup.sh', 'workload install'):
                 self.assertNotIn(forbidden, commands)
-            self.assertFalse(any('setup-dotnet' in step.get('uses', '') or 'cache-dependencies' in step.get('uses', '')
-                                 or 'setup-linux' in step.get('uses', '') for step in job['steps']))
+            for step in job['steps']:
+                if any(name in step.get('uses', '') for name in ('setup-dotnet', 'cache-dependencies', 'setup-linux')):
+                    self.assertEqual(step['if'], "needs.resolve-ci-images.outputs.available != 'true'")
         cargo = next(step for step in self.jobs['native-build-linux-x64']['steps'] if step.get('name') == 'Restore native Cargo compilation')
         self.assertIn('container-image', cargo['with'])
         self.assertEqual(cargo['if'], "env.LUMYTE_IMAGE_CARGO_CACHE_READY != '1'")
@@ -105,7 +128,7 @@ class ConsolidationTests(unittest.TestCase):
         self.assertEqual(set(manual['on']), {'workflow_dispatch'})
         original = manual['jobs']['cpu-linux-x64']
         candidate = manual['jobs']['cpu-container-linux-x64']
-        self.assertEqual(candidate['needs'], original['needs'])
+        self.assertEqual([need for need in candidate['needs'] if need != 'resolve-ci-images'], original['needs'])
         self.assertEqual(candidate['runs-on'], original['runs-on'])
         for job in (original, candidate, self.jobs['cpu-linux-x64']):
             tests = next(step['run'] for step in job['steps'] if step.get('name') == 'Run CPU tests')
@@ -117,10 +140,10 @@ class ConsolidationTests(unittest.TestCase):
         self.assertEqual(normal['permissions']['packages'], 'read')
         commands = '\n'.join(step.get('run', '') for step in normal['steps'])
         self.assertIn('docker pull "$LUMYTE_CI_IMAGE"', commands)
-        for forbidden in ('LUMYTE_SETUP_TOOLS_ONLY', 'setup.sh', 'apt-get', 'mise install'):
-            self.assertNotIn(forbidden, commands)
-        self.assertFalse(any('setup-dotnet' in step.get('uses', '') or 'cache-' in step.get('uses', '')
-                             for step in normal['steps']))
+        self.assertNotIn('mise install', commands)
+        for step in normal['steps']:
+            if 'setup-dotnet' in step.get('uses', '') or 'LUMYTE_SETUP_TOOLS_ONLY' in step.get('run', ''):
+                self.assertEqual(step['if'], "needs.resolve-ci-images.outputs.available != 'true'")
         self.assertNotIn('cpu-container-linux-x64', self.jobs['package']['needs'])
 
     def test_retry_uploads_replace_instead_of_merging_attempts(self):
@@ -132,7 +155,7 @@ class ConsolidationTests(unittest.TestCase):
 
     def test_runtime_validation_follows_tools_only_provisioning(self):
         for key, job in self.jobs.items():
-            if 'needs' not in job or key == 'package':
+            if 'needs' not in job or key == 'package' or not any('actions/download-artifact@' in step.get('uses', '') for step in job['steps']):
                 continue
             commands = '\n'.join(step.get('run', '') for step in job['steps'])
             self.assertIn('--check-runtime', commands)
@@ -152,12 +175,14 @@ class ConsolidationTests(unittest.TestCase):
 
     def test_runtime_roles_use_signed_helper_before_reverification(self):
         for key, job in self.jobs.items():
-            if 'needs' not in job or key == 'package' or job['runs-on'].startswith('windows'):
+            if 'needs' not in job or key == 'package' or job['runs-on'].startswith('windows') or not any('actions/download-artifact@' in step.get('uses', '') for step in job['steps']):
                 continue
             if key == 'cpu-linux-x64':
                 commands = '\n'.join(step.get('run', '') for step in job['steps'])
                 self.assertIn('dpkg-query -W libopenal1 xvfb xauth', commands)
-                self.assertNotIn('install-ci-runtime.sh', commands)
+                fallback = next(step for step in job['steps'] if step.get('name') == 'Provision explicit host fallback (no product build)')
+                self.assertEqual(fallback['if'], "needs.resolve-ci-images.outputs.available != 'true'")
+                self.assertIn('install-ci-runtime.sh native', fallback['run'])
                 self.assertIn('--check-runtime', commands)
                 continue
             step = next(step for step in job['steps'] if step.get('name') == 'Provision tools and runtime only (no product compilation)')

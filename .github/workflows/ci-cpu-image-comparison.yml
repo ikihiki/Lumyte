@@ -11,6 +11,27 @@ concurrency:
   group: cpu-image-comparison-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  resolve-ci-images:
+    name: Resolve dependency images once
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      native: ${{ steps.images.outputs.native }}
+      browser: ${{ steps.images.outputs.browser }}
+      available: ${{ steps.images.outputs.available }}
+    steps:
+    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        persist-credentials: false
+    - name: Resolve dependency-key tags to immutable digests
+      id: images
+      env:
+        GHCR_USER: ${{ github.actor }}
+        GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: python3 tools/ci/container/image-map.py resolve
   native-build-linux-x64:
     name: Native build (linux-x64, Release)
     runs-on: ubuntu-24.04
@@ -128,6 +149,7 @@ jobs:
   cpu-container-linux-x64:
     name: Cpu container (linux-x64, cold image pull)
     needs:
+    - resolve-ci-images
     - native-build-linux-x64
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -136,6 +158,12 @@ jobs:
       packages: read
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        persist-credentials: false
+    - name: Require matching published images for comparison
+      env:
+        IMAGES_AVAILABLE: ${{ needs.resolve-ci-images.outputs.available }}
+      run: test "$IMAGES_AVAILABLE" = true
     - name: Pull pinned native image on a fresh runner
       shell: bash
       env:
@@ -185,8 +213,7 @@ jobs:
         if-no-files-found: ignore
         overwrite: true
     env:
-      # Published by main dependency-image run 47531708379.
-      LUMYTE_CI_IMAGE: ghcr.io/ikihiki/lumyte/ci-native-dependencies@sha256:ee764aef540fd711447670a7e782a3bcc8145c1d73d12d159717c5a01d42bcc0
+      LUMYTE_CI_IMAGE: ${{ needs.resolve-ci-images.outputs.native }}
       LUMYTE_PREBUILT_CONSUMER: '1'
       LumyteBuildParleyNative: 'false'
       LumyteBuildWgpuNative: 'false'

@@ -4,6 +4,11 @@ set -euo pipefail
 mode="${1:?Supply build or test mode}"
 shift
 case "$mode" in build|test) ;; *) echo 'Mode must be build or test.' >&2; exit 2 ;; esac
+if [[ "${LUMYTE_CI_USE_HOST_SETUP:-false}" == true ]]; then
+    [[ $# -gt 0 ]] || exit 2
+    source tools/setup/activate.sh
+    exec "$@"
+fi
 : "${LUMYTE_CI_IMAGE:?Supply the published image by digest}"
 : "${GITHUB_WORKSPACE:?Run from a GitHub Actions workspace}"
 : "${RUNNER_TEMP:?Run from a GitHub Actions runner}"

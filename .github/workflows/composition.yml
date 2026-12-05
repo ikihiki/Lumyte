@@ -9,18 +9,44 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  resolve-ci-images:
+    name: Resolve dependency images once
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      native: ${{ steps.images.outputs.native }}
+      browser: ${{ steps.images.outputs.browser }}
+      available: ${{ steps.images.outputs.available }}
+    steps:
+    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        persist-credentials: false
+    - name: Resolve dependency-key tags to immutable digests
+      id: images
+      env:
+        GHCR_USER: ${{ github.actor }}
+        GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: python3 tools/ci/container/image-map.py resolve
   native-build-linux-x64:
     name: Native build (linux-x64, Release)
+    needs: [resolve-ci-images]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
       contents: read
       packages: read
     env:
-      LUMYTE_CI_IMAGE: ghcr.io/ikihiki/lumyte/ci-browser-dependencies@sha256:b0923e088349373341a66214eb3d5fc6afabf3a93754af9944647c1c8408d4ca
+      LUMYTE_CI_IMAGE: ${{ needs.resolve-ci-images.outputs.browser }}
+      LUMYTE_CI_USE_HOST_SETUP: ${{ needs.resolve-ci-images.outputs.available != 'true' }}
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        persist-credentials: false
     - name: Pull pinned build environment
+      if: needs.resolve-ci-images.outputs.available == 'true'
       shell: bash
       env:
         GHCR_USER: ${{ github.actor }}
@@ -31,7 +57,21 @@ jobs:
         export DOCKER_CONFIG="$auth"
         printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
         docker pull "$LUMYTE_CI_IMAGE"
+    - name: Prepare SDK only when dependency images are unavailable
+      if: needs.resolve-ci-images.outputs.available != 'true'
+      uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+      with:
+        global-json-file: global.json
+    - name: Restore dependencies only for explicit host fallback
+      if: needs.resolve-ci-images.outputs.available != 'true'
+      uses: ./.github/actions/cache-dependencies
+      with:
+        profile: native
+    - name: Set up tools only for explicit host fallback
+      if: needs.resolve-ci-images.outputs.available != 'true'
+      uses: ./.github/actions/setup-linux
     - name: Bootstrap build runner from image dependencies
+      if: needs.resolve-ci-images.outputs.available == 'true'
       shell: bash
       run: bash tools/ci/container/exec-build.sh dotnet build build -c Release -p:UseSharedCompilation=false
     - name: Restore native Cargo compilation
@@ -189,6 +229,7 @@ jobs:
   cpu-linux-x64:
     name: Cpu (linux-x64)
     needs:
+    - resolve-ci-images
     - native-build-linux-x64
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -197,7 +238,10 @@ jobs:
       packages: read
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        persist-credentials: false
     - name: Pull pinned native image on a fresh runner
+      if: needs.resolve-ci-images.outputs.available == 'true'
       shell: bash
       env:
         GHCR_USER: ${{ github.actor }}
@@ -214,7 +258,19 @@ jobs:
         printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
         docker pull "$LUMYTE_CI_IMAGE"
         docker image inspect "$LUMYTE_CI_IMAGE" --format 'Image bytes: {{.Size}}'
+    - name: Prepare SDK only when dependency images are unavailable
+      if: needs.resolve-ci-images.outputs.available != 'true'
+      uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+      with:
+        global-json-file: global.json
+    - name: Provision explicit host fallback (no product build)
+      if: needs.resolve-ci-images.outputs.available != 'true'
+      shell: bash
+      run: |
+        LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh
+        bash tools/setup/install-ci-runtime.sh native
     - name: Verify image toolchain and installed runtime (no provisioning)
+      if: needs.resolve-ci-images.outputs.available == 'true'
       shell: bash
       run: |
         bash tools/ci/container/exec-cpu.sh bash -euc '
@@ -246,8 +302,8 @@ jobs:
         if-no-files-found: ignore
         overwrite: true
     env:
-      # Published by main dependency-image run 47531708379.
-      LUMYTE_CI_IMAGE: ghcr.io/ikihiki/lumyte/ci-native-dependencies@sha256:ee764aef540fd711447670a7e782a3bcc8145c1d73d12d159717c5a01d42bcc0
+      LUMYTE_CI_IMAGE: ${{ needs.resolve-ci-images.outputs.native }}
+      LUMYTE_CI_USE_HOST_SETUP: ${{ needs.resolve-ci-images.outputs.available != 'true' }}
       LUMYTE_PREBUILT_CONSUMER: '1'
       LumyteBuildParleyNative: 'false'
       LumyteBuildWgpuNative: 'false'
@@ -767,16 +823,21 @@ jobs:
       LUMYTE_PREBUILT_ROOT: ${{ github.workspace }}
   browser-build:
     name: Browser publish (one shared workspace)
+    needs: [resolve-ci-images]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
       contents: read
       packages: read
     env:
-      LUMYTE_CI_IMAGE: ghcr.io/ikihiki/lumyte/ci-browser-dependencies@sha256:b0923e088349373341a66214eb3d5fc6afabf3a93754af9944647c1c8408d4ca
+      LUMYTE_CI_IMAGE: ${{ needs.resolve-ci-images.outputs.browser }}
+      LUMYTE_CI_USE_HOST_SETUP: ${{ needs.resolve-ci-images.outputs.available != 'true' }}
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        persist-credentials: false
     - name: Pull pinned build environment
+      if: needs.resolve-ci-images.outputs.available == 'true'
       shell: bash
       env:
         GHCR_USER: ${{ github.actor }}
@@ -787,7 +848,21 @@ jobs:
         export DOCKER_CONFIG="$auth"
         printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
         docker pull "$LUMYTE_CI_IMAGE"
+    - name: Prepare SDK only when dependency images are unavailable
+      if: needs.resolve-ci-images.outputs.available != 'true'
+      uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+      with:
+        global-json-file: global.json
+    - name: Restore dependencies only for explicit host fallback
+      if: needs.resolve-ci-images.outputs.available != 'true'
+      uses: ./.github/actions/cache-dependencies
+      with:
+        profile: browser
+    - name: Set up tools only for explicit host fallback
+      if: needs.resolve-ci-images.outputs.available != 'true'
+      uses: ./.github/actions/setup-linux
     - name: Bootstrap build runner from image dependencies
+      if: needs.resolve-ci-images.outputs.available == 'true'
       shell: bash
       run: bash tools/ci/container/exec-build.sh dotnet build build -c Release -p:UseSharedCompilation=false
     - name: Publish all browser outputs once

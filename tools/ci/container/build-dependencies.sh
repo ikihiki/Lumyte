@@ -16,7 +16,7 @@ for file in build/Build.Prefetch.cs build/Build.Tools.cs tools/ci/prebuilt.py \
     tools/ci/container/nuget-base.py tools/ci/container/Dependencies.Dockerfile \
     tools/ci/container/install-browser.sh tools/ci/container/chrome.json \
     tools/ci/container/cargo-prebuilt.py tools/ci/container/precompile-cargo.py \
-    tools/ci/container/prepare-precompiled.sh; do
+    tools/ci/container/prepare-precompiled.sh tools/ci/container/image-policy.json; do
     mkdir -p "$context/$(dirname "$file")"
     cp "$repo/$file" "$context/$file"
 done
@@ -28,13 +28,14 @@ files=['build/Build.Prefetch.cs','build/Build.Tools.cs','tools/ci/prebuilt.py',
        'tools/ci/container/nuget-base.py','tools/ci/container/Dependencies.Dockerfile',
        'tools/ci/container/install-browser.sh','tools/ci/container/chrome.json',
        'tools/ci/container/cargo-prebuilt.py','tools/ci/container/precompile-cargo.py',
-       'tools/ci/container/prepare-precompiled.sh']
+       'tools/ci/container/prepare-precompiled.sh','tools/ci/container/image-policy.json']
 (root/'tools/ci/container/prefetch-inputs.json').write_text(json.dumps({
     'main_commit':sys.argv[2], 'helper_sha256':{name:hashlib.sha256((root/name).read_bytes()).hexdigest() for name in files}},indent=2)+'\n')
 PYPROVENANCE
 # Resolve the mutable SDK tag once; all build stages use the same digest.
 docker pull "$base"
 base="$(docker image inspect "$base" --format '{{index .RepoDigests 0}}')"
-docker build --target "$profile" --build-arg "BASE_IMAGE=$base" --build-arg "MAIN_COMMIT=$main" \
+key="$(python3 "$repo/tools/ci/container/image-map.py" key --profile "$profile")"
+docker build --target "$profile" --label "dev.lumyte.dependency-key=$key" --build-arg "BASE_IMAGE=$base" --build-arg "MAIN_COMMIT=$main" \
     -f "$context/tools/ci/container/Dependencies.Dockerfile" -t "$image" "$context"
 printf 'Dependency image: %s\nMain commit: %s\n' "$image" "$main"
