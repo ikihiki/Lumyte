@@ -164,7 +164,7 @@ internal sealed class DrawingProgram2D
                 paint = Paint(c.Paint.Root, transform);
                 break;
             case FillPathCommand2D c:
-                shape = Path(c.Path, c.Rule, transform);
+                shape = Path(c.Path, c.Rule, transform, antialias: c.State.PathAntialias);
                 paint = Paint(c.Paint.Root, transform);
                 break;
             case StrokePathCommand2D c:
@@ -434,7 +434,7 @@ internal sealed class DrawingProgram2D
         }
     }
 
-    private uint Path(Path2D path, FillRule2D rule, Matrix3x2 transform, bool rectangularClip = false)
+    private uint Path(Path2D path, FillRule2D rule, Matrix3x2 transform, bool rectangularClip = false, bool antialias = true)
     {
         // Nested UI rectangle clips need neither flattened edges nor geometry uploads.
         if (rectangularClip && TryRectangle(path, out Rect2D rectangle))
@@ -457,7 +457,7 @@ internal sealed class DrawingProgram2D
             }
         }
 
-        return Add(Node(4, transform) with { First = first, Count = (uint)Data.Count - first, Mode = (uint)rule });
+        return Add(Node(4, transform) with { First = first, Count = (uint)Data.Count - first, Mode = (uint)rule | (antialias ? 0u : 2u) });
     }
 
     private uint Stroke(Path2D path, StrokeStyle2D style, Matrix3x2 transform)

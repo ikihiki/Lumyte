@@ -26,7 +26,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 
 - `layout.fill-sort-key`: 制限付き（literal／数値式、source tile内で昇順・同値は入力順。GPU／公式bucket比較未検証）
 - `layout.visibility`: 基本対応（literal／camera式 visible/none。属性依存は拒否、GPU比較未検証）
-- `paint.fill-antialias`: 未対応
+- `paint.fill-antialias`: 制限付き（literal／camera boolean式、default true。falseはnative FillPath maskをphysical pixel centerで判定し明示outlineを省略。paint filtering／clip samplingは保持、feature依存・legacy関数・公式edge比較未完）
 - `paint.fill-opacity`: 基本対応（literal／対応済み式）
 - `paint.fill-layer-opacity`: 未対応
 - `paint.fill-layer-blend`: 未対応
@@ -1874,3 +1874,42 @@ Session stop reaches zero session residency before manager/source-owner cleanup.
 These are actual HTTP/decode/CPU-record checks, not new GPU pixel, official renderer,
 Browser/AOT or full automatic-resource/materialization evidence. All verified
 changes remain local/unpushed; comprehensive objective is unfinished.
+
+
+## Local native polygon path sampling / fill-antialias group
+
+Added immutable DrawingState2D.PathAntialias default true and recorder
+SetPathAntialias(bool). Save/Restore/reset, immediate replay and retained scene
+transform/clip rebasing preserve captured coverage. Only FillPath root shape
+sampling changes: false tests winding at the physical target pixel center; paint
+filtering and geometric clip sampling remain integrated independently. Native
+path mode bit0 keeps nonzero/even-odd and bit1 selects hard shape coverage in both
+fixed-record and generic shaders. No typed GPU record layout/size change, new
+image/offscreen allocations, resource owner or submission lifetime change.
+
+MapStyleLayer.WithFillAntialias literal/camera snapshots and strict resolver connect
+fill-antialias to solid/dynamic-color and prepared image polygon fills. Feature
+dependence rejects preparation; invalid camera outputs fail whole-record preflight
+even without matching features. Defaults stay true; clones preserve the setting
+through dynamic paint resolution. Disabled antialias suppresses the explicit
+outline as required by the pinned fill-outline-color prerequisite, while existing
+outline CPU charges remain conservative. Existing pattern-outline restriction,
+source ownership clips, geometry/candidate budgets and stop/drain remain unchanged.
+Caller canvas state is restored. No official edge-fringe/gamma/transition parity or
+comprehensive coverage claim.
+
+Verified with full official Fallout Drawing2D517 passed/0 skipped
+(/tmp/lumyte-fill-antialias-native-verified.log;2s tests/39s group) and full
+MapsSession686 passed/0 skipped including23 actual software-Vulkan tests
+(/tmp/lumyte-fill-antialias-maps-verified.log;88s tests/124s group).
+New native tests cover recorder lifetime/default/reset/save/restore, replay and
+retained rebasing, both winding rules and encoded mode bits. Map tests cover
+literal/camera flags through feature paint resolution, outline prerequisites,
+strict invalid camera outputs and empty-layer zero-write preflight. New GPU
+fixture performs24 readbacks across solid/prepared-image fills, zoom0/1,
+DPI1/1.5/2 and immediate/retained nonidentity transforms, checking soft vs hard
+diagonals, holes, interior/source alpha and complete buffer equality. Submission
+pins retire after actual consuming completion. Mesa lavapipe evidence does not
+establish hardware, Browser/AOT, legacy generic-shader pixel or official renderer
+fringe/gamma parity. No implemented-unverified changes remain in this group;
+all progress remains local/unpushed and the comprehensive objective is unfinished.

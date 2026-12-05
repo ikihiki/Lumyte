@@ -32,6 +32,14 @@ public abstract class DrawingCanvas2D
         _recording = true;
     }
 
+    /// <summary>Selects FillPath shape antialiasing without changing paint filtering or geometric clip sampling.</summary>
+    /// <param name="enabled">True integrates the path mask; false tests the physical pixel center.</param>
+    public void SetPathAntialias(bool enabled)
+    {
+        RequireRecording();
+        _state = _state with { PathAntialias = enabled };
+    }
+
     /// <summary>Saves the current transform and clip within the current recording scope.</summary>
     public void Save()
     {
@@ -184,7 +192,7 @@ public abstract class DrawingCanvas2D
                 clip = clip.Add(element with { Transform = element.Transform * _state.Transform });
             }
 
-            _commands.Add(command with { State = new(command.State.Transform * _state.Transform, clip) });
+            _commands.Add(command with { State = command.State with { Transform = command.State.Transform * _state.Transform, Clip = clip } });
         }
     }
 

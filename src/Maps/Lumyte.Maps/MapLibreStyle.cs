@@ -215,7 +215,7 @@ public static class MapLibreStyle
             if (type == "fill" && paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("fill-pattern", out JsonElement fillPattern))
             {
                 Check(layout, "visibility", "fill-sort-key");
-                Check(paint, "fill-color", "fill-opacity", "fill-pattern", "fill-translate", "fill-translate-anchor");
+                Check(paint, "fill-color", "fill-opacity", "fill-antialias", "fill-pattern", "fill-translate", "fill-translate-anchor");
                 if (rasters is null)
                 {
                     throw new NotSupportedException("Fill patterns require a prepared raster catalog.");
@@ -223,7 +223,7 @@ public static class MapLibreStyle
 
                 var selector = MapStyleExpression.Parse(fillPattern.GetRawText());
                 MapStyleExpression? opacity = paint.TryGetProperty("fill-opacity", out JsonElement fillOpacity) ? MapStyleExpression.Parse(fillOpacity.GetRawText()) : null;
-                layers.Add(MapStyleLayer.FillPatternPass(sourceLayer, rasters, selector, rule, opacity, translation, translationExpression));
+                layers.Add(FillAntialiasStyle(MapStyleLayer.FillPatternPass(sourceLayer, rasters, selector, rule, opacity, translation, translationExpression), paint));
                 continue;
             }
 
@@ -240,8 +240,8 @@ public static class MapLibreStyle
                     break;
                 case "fill":
                     Check(layout, "visibility", "fill-sort-key");
-                    Check(paint, "fill-color", "fill-opacity", "fill-outline-color", "fill-translate", "fill-translate-anchor");
-                    layers.Add(new(sourceLayer, color, rule: rule, outlineColor: paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("fill-outline-color", out _) ? Color(paint, "fill-outline-color", Number(paint, "fill-opacity", 1)) : null, translation: translation, translationExpression: translationExpression));
+                    Check(paint, "fill-color", "fill-opacity", "fill-antialias", "fill-outline-color", "fill-translate", "fill-translate-anchor");
+                    layers.Add(FillAntialiasStyle(new(sourceLayer, color, rule: rule, outlineColor: paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("fill-outline-color", out _) ? Color(paint, "fill-outline-color", Number(paint, "fill-opacity", 1)) : null, translation: translation, translationExpression: translationExpression), paint));
                     break;
                 case "circle":
                     Check(layout, "visibility", "circle-sort-key");
@@ -648,6 +648,22 @@ public static class MapLibreStyle
         (Vector2 screenTranslation, MapStyleExpression? screenExpression) = Translation(paint, "text");
         bool overlap = PlacementBoolean(layout, "text-allow-overlap");
         return MapStyleLayer.Labels(sourceLayer, LinePoliciesStyle(VariableAnchorsStyle(TextOffsetStyle(MapLabelStyle.Icons(prepared, selector, placement == MapLabelPlacement.AlongLine ? Vector2.Zero : offset, anchor, !overlap, (float)Number(layout, "text-padding", 2), haloWidth, haloColor, placement, placementName == "line" ? spacing : 0, upright, maxAngle, pointScale: pointScale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "text"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: sizeExpression, colorExpression: colorExpression, colorOpacity: (float)opacity, haloColorExpression: haloColorExpression, opacityExpression: opacityExpression, haloWidthExpression: haloWidthExpression), offsetExpression, catalog.Size, radialOffset, offset), layout, catalog.Size), spacingExpression, uprightExpression, angleExpression), rule);
+    }
+
+    private static MapStyleLayer FillAntialiasStyle(MapStyleLayer style, JsonElement paint)
+    {
+        if (paint.ValueKind == JsonValueKind.Undefined || !paint.TryGetProperty("fill-antialias", out JsonElement value))
+        {
+            return style;
+        }
+
+        return value.ValueKind switch
+        {
+            JsonValueKind.True => style.WithFillAntialias(true),
+            JsonValueKind.False => style.WithFillAntialias(false),
+            JsonValueKind.Array => style.WithFillAntialias(MapStyleExpression.Parse(value.GetRawText())),
+            _ => throw new NotSupportedException("Fill antialias requires a boolean or camera expression."),
+        };
     }
 
     private static MapStyleExpression? LinePolicyExpression(JsonElement layout, string name, bool supported)

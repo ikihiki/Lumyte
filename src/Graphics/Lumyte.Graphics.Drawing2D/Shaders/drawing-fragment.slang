@@ -177,7 +177,7 @@ float pathCoverage(DrawingInstruction n,float2 p)
         if(edge.y<=p.y && edge.w>p.y && side>0) winding++;
         if(edge.w<=p.y && edge.y>p.y && side<0) winding--;
     }
-    return n.Mode==0 ? (winding!=0 ? 1 : 0) : ((abs(winding)%2)!=0 ? 1 : 0);
+    return (n.Mode&1)==0 ? (winding!=0 ? 1 : 0) : ((abs(winding)%2)!=0 ? 1 : 0);
 }
 float meshCoverage(DrawingInstruction n,float2 p)
 {
@@ -214,7 +214,12 @@ float4 evaluate<let capacity : int>(float2 pixel)
             value=length(max(q,0))+min(max(q.x,q.y),0)<=n.B.x && all(n.A.zw>0) ? 1 : 0;
         }
         else if(n.Kind==3) value=distance(p,n.A.xy)<n.A.z ? 1 : 0;
-        else if(n.Kind==4) value=pathCoverage(n,p);
+        else if(n.Kind==4)
+        {
+            float2 center=floor(pixel)+0.5;
+            float2 pathPoint=(n.Mode&2)!=0 ? float2(dot(n.T0.xyz,float3(center,1)),dot(n.T1.xyz,float3(center,1))) : p;
+            value=pathCoverage(n,pathPoint);
+        }
         else if(n.Kind==5)
         {
             float2 center=floor(pixel)+0.5;

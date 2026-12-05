@@ -11,6 +11,74 @@ namespace Lumyte.Maps.Session.Tests;
 /// <summary>Bounded cartographic paint selection, line work, symbols and text placement.</summary>
 public sealed class CartographicStyleTests
 {
+    /// <summary>Literal/camera coverage controls apply to dynamic fill paint and suppress outlines only while disabled.</summary>
+    /// <param name="expression">Select the coverage flag through a camera expression.</param>
+    /// <param name="zoom">Camera state.</param>
+    /// <returns>Captured path state, outline count and caller-state restoration.</returns>
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    [InlineData(true, 1)]
+    public async Task FillAntialiasRecordingAsync(bool expression, int zoom)
+    {
+        string flag = expression ? "[\"step\",[\"zoom\"],true,1,false]" : "false";
+        string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"fill\",\"type\":\"fill\",\"source\":\"osm\",\"source-layer\":\"parks\",\"paint\":{\"fill-antialias\":" + flag + ",\"fill-color\":[\"case\",[\"has\",\"name\"],\"green\",\"red\"],\"fill-outline-color\":\"blue\"}}]}";
+        MapStyle style = MapLibreStyle.Parse(json, "schema", "v1", "osm");
+        bool enabled = expression && zoom == 0;
+        Assert.Equal(enabled, style.Layers[0].ResolveFillAntialias(zoom));
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        scene.Map.SetCamera(new(0, 0, zoom));
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        canvas.SetPathAntialias(false);
+        scene.Map.Record(canvas);
+        var path = new PathBuilder2D();
+        path.MoveTo(Vector2.Zero);
+        path.LineTo(new(1, 0));
+        path.LineTo(new(0, 1));
+        canvas.FillPath(path.Build(), new Lumyte.Mathematics.Colors.SRgba<float>(1, 1, 1, 1));
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        var commands = (IReadOnlyList<DrawingCommand2D>)property.GetValue(canvas.End())!;
+        FillPathCommand2D[] fills = commands.OfType<FillPathCommand2D>().ToArray();
+        Assert.Equal(enabled, fills[0].State.PathAntialias);
+        Assert.False(fills[^1].State.PathAntialias);
+        Assert.Equal(enabled ? 1 : 0, commands.OfType<StrokePathCommand2D>().Count());
+    }
+
+    /// <summary>Malformed camera flags fail before any writes even on an empty source layer.</summary>
+    /// <param name="value">Nonboolean camera result.</param>
+    /// <returns>Whole-record preflight rejection.</returns>
+    [Theory]
+    [InlineData("null")]
+    [InlineData("1")]
+    [InlineData("\"true\"")]
+    public async Task InvalidFillAntialiasAsync(string value)
+    {
+        MapStyleLayer style = new MapStyleLayer("absent", new(0, 1, 0, 1)).WithFillAntialias(MapStyleExpression.Parse("[\"literal\"," + value + "]"));
+        await using Scene scene = await Scene.CreateAsync([style]);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
+    /// <summary>Static defaults, immutable reset, dependency and target validation retain explicit coverage contracts.</summary>
+    [Fact]
+    public void FillAntialiasSnapshots()
+    {
+        var original = new MapStyleLayer("parks", new(1, 0, 0, 1));
+        MapStyleLayer camera = original.WithFillAntialias(MapStyleExpression.Parse("false"));
+        MapStyleLayer reset = camera.WithFillAntialias(true);
+        Assert.True(original.FillAntialias);
+        Assert.False(camera.ResolveFillAntialias(0));
+        Assert.True(reset.ResolveFillAntialias(0));
+        Assert.Null(reset.FillAntialiasExpression);
+        Assert.Throws<NotSupportedException>(() => original.WithFillAntialias(MapStyleExpression.Parse("[\"get\",\"flag\"]")));
+        Assert.Throws<NotSupportedException>(() => new MapStyleLayer("roads", new(1, 0, 0, 1), new()).WithFillAntialias(false));
+        Assert.Throws<ArgumentOutOfRangeException>(() => camera.ResolveFillAntialias(double.NaN));
+    }
+
     /// <summary>Composed sources retain borrowed raster commands, original text ids and interleaved patterns.</summary>
     /// <param name="pattern">Whether a middle background uses the shared image catalog.</param>
     /// <returns>Namespace, snapshot, command order and resource identity checks.</returns>

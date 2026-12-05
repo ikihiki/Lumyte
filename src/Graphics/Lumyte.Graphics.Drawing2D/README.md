@@ -184,3 +184,21 @@ device、renderer、target、commands の初期化と target の ColorAttachment
 平行移動、軸平行の拡縮、反転に対応します。記録、Replay、保持型sceneの変換で加わる回転・せん断は準備時に明示的に拒否し、アンチエイリアス付きclipへ暗黙に切り替えません。特異変換は空領域になります。Replayと保持型ページの再配置でも所有情報を維持し、構造的なclip cacheは所有範囲とアンチエイリアス形状を区別します。外側のUI境界には通常の`ClipRect`を使用してください。
 
 共有端点を持つ呼出側は `ClipOwnershipRect(Vector2 minimum, Vector2 maximum)` で幅への変換と再加算を避け、端点をそのまま記録できます。矩形 overload と同じ device 中心の所有・変換契約を使います。
+
+## FillPath shape coverage selection
+
+`DrawingCanvas2D.SetPathAntialias(bool)` records an immutable
+`DrawingState2D.PathAntialias` snapshot, default true. Save/Restore and fresh Begin
+retain/reset it like other state; immediate replay and retained scene transform/
+clip rebasing preserve each recorded command's value rather than replacing it
+with the caller's current setting. It affects FillPath only, not strokes, mesh
+coverage, paint/image filtering, distance-field reconstruction or geometric clips.
+
+Enabled paths keep integrated subpixel shape coverage. Disabled paths evaluate
+winding at the physical target pixel center, while paint and clip sampling remain
+unchanged. Both nonzero and even-odd rules are retained. The existing native path
+mode carries bit0 for fill rule and bit1 for pixel-center shape coverage; fixed
+record and generic paint-program shader routes interpret both bits. Typed GPU
+record size/layout is unchanged. No new offscreen target, image allocation,
+resource ownership or submission lifetime is introduced. This is a path mask
+control, not a promise that filtered paints or geometric clip edges become binary.

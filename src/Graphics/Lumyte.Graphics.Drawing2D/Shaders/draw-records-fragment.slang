@@ -234,7 +234,7 @@ float pathCoverage(EvaluationNode n,float2 p,GpuBufferRef<float4> data)
         if(edge.y<=p.y && edge.w>p.y && side>0) winding++;
         if(edge.w<=p.y && edge.y>p.y && side<0) winding--;
     }
-    return n.Mode==0 ? (winding!=0 ? 1 : 0) : ((abs(winding)%2)!=0 ? 1 : 0);
+    return (n.Mode&1)==0 ? (winding!=0 ? 1 : 0) : ((abs(winding)%2)!=0 ? 1 : 0);
 }
 float meshCoverage(EvaluationNode n,float2 p,GpuBufferRef<float4> data)
 {
@@ -357,7 +357,15 @@ float shapeCoverage(DrawRecord2D r,DrawPageMetadata2D page,MaskDescriptor2D mask
     if(r.Kind==3) return distance(p,r.Shape0.xy)<r.Shape0.z ? 1 : 0;
     EvaluationNode n=(EvaluationNode)0;
     n.First=r.PayloadOffset16; n.Count=r.PayloadCount; n.Mode=r.Mode;
-    if(r.Kind==4) return pathCoverage(n,p,page.NumericPayload);
+    if(r.Kind==4)
+    {
+        if((r.Mode&2)!=0)
+        {
+            float2 center=floor(pixel)+0.5;
+            p=float2(dot(r.InverseX.xyz,float3(center,1)),dot(r.InverseY.xyz,float3(center,1)));
+        }
+        return pathCoverage(n,p,page.NumericPayload);
+    }
     if(r.Kind==5 || r.Kind==6)
     {
         if(r.Kind==6)

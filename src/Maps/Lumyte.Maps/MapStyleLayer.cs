@@ -365,6 +365,11 @@ public sealed partial class MapStyleLayer
             return null;
         }
 
+        if (FillAntialiasExpression is not null || !FillAntialias)
+        {
+            active = active.WithFillAntialias(ResolveFillAntialias(zoom));
+        }
+
         if (IconTextFitExpression is not null || IconTextFitPaddingExpression is not null)
         {
             (MapIconTextFit mode, Vector4 padding) = ResolveIconTextFit(zoom);
