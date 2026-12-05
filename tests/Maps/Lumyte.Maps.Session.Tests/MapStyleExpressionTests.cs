@@ -33,6 +33,31 @@ public sealed class MapStyleExpressionTests
         Assert.Equal("PARK42", MapStyleExpression.Parse("""["concat",["upcase",["get","kind"]],["to-string",["id"]]]""").Evaluate(_feature, 5));
     }
 
+    /// <summary>Repeated variable expansion is bounded independently of compiled syntax size.</summary>
+    [Fact]
+    public void EvaluationBudgetBoundsVariableExpansion()
+    {
+        var bindings = new List<string> { "\"x0\",1" };
+        for (int i = 1; i <= 15; i++)
+        {
+            bindings.Add($"\"x{i}\", [\"+\",[\"var\",\"x{i - 1}\"],[\"var\",\"x{i - 1}\"]]");
+        }
+
+        string json = "[\"let\"," + string.Join(",", bindings) + ",[\"var\",\"x15\"]]";
+        var expression = MapStyleExpression.Parse(json);
+        Assert.Throws<InvalidOperationException>(() => expression.Evaluate(_feature, 5));
+        Assert.Throws<InvalidOperationException>(() => expression.Evaluate(_feature, 5));
+    }
+
+    /// <summary>Feature strings cannot bypass result limits through property access.</summary>
+    [Fact]
+    public void FeatureStringResultsAreBounded()
+    {
+        var feature = new MapTileFeature(1, MapGeometryType.Point, [], [new("large", new string('a', 16385))]);
+        Assert.Throws<InvalidOperationException>(() => MapStyleExpression.Parse("""["get","large"]""").Evaluate(feature, 0));
+        Assert.Equal("park", MapStyleExpression.Parse("""["get","kind"]""").Evaluate(_feature, 0));
+    }
+
     /// <summary>Color values interpolate as RGBA rather than attempting string arithmetic.</summary>
     [Fact]
     public void ColorInterpolation()

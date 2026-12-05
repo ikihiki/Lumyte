@@ -7,9 +7,9 @@ namespace Lumyte.Maps;
 /// <summary>A bounded, immutable MapLibre expression compiled outside frame recording.</summary>
 public sealed class MapStyleExpression
 {
-    private readonly Func<MapTileFeature, double, object?> _evaluate;
+    private readonly Func<Evaluation, object?> _evaluate;
 
-    private MapStyleExpression(Func<MapTileFeature, double, object?> evaluate)
+    private MapStyleExpression(Func<Evaluation, object?> evaluate)
     {
         _evaluate = evaluate;
     }
@@ -42,10 +42,30 @@ public sealed class MapStyleExpression
             throw new ArgumentOutOfRangeException(nameof(zoom));
         }
 
-        return _evaluate(feature, zoom);
+        return _evaluate(new Evaluation(feature, zoom));
     }
 
-    private static Func<MapTileFeature, double, object?> Compile(JsonElement value, ref int nodes, Dictionary<string, Func<MapTileFeature, double, object?>>? variables = null)
+    private static Func<Evaluation, object?> Compile(JsonElement value, ref int nodes, Dictionary<string, Func<Evaluation, object?>>? variables = null)
+    {
+        Func<Evaluation, object?> compiled = CompileCore(value, ref nodes, variables);
+        return context =>
+        {
+            if (--context.Remaining < 0)
+            {
+                throw new InvalidOperationException("Expression evaluation budget exceeded.");
+            }
+
+            object? result = compiled(context);
+            if (result is string text)
+            {
+                Bounded(text);
+            }
+
+            return result;
+        };
+    }
+
+    private static Func<Evaluation, object?> CompileCore(JsonElement value, ref int nodes, Dictionary<string, Func<Evaluation, object?>>? variables)
     {
         if (++nodes > 1024)
         {
@@ -55,7 +75,7 @@ public sealed class MapStyleExpression
         if (value.ValueKind != JsonValueKind.Array)
         {
             object? scalar = Literal(value);
-            return (_, _) => scalar;
+            return _ => scalar;
         }
 
         if (value.GetArrayLength() == 0 || value[0].ValueKind != JsonValueKind.String)
@@ -68,14 +88,14 @@ public sealed class MapStyleExpression
         {
             Require(value.GetArrayLength() == 2 && value[1].ValueKind == JsonValueKind.String, op);
             string name = value[1].GetString()!;
-            return variables is not null && variables.TryGetValue(name, out Func<MapTileFeature, double, object?>? variable)
+            return variables is not null && variables.TryGetValue(name, out Func<Evaluation, object?>? variable)
                 ? variable : throw new NotSupportedException($"Unbound variable: {name}.");
         }
 
         if (op == "let")
         {
             Require(value.GetArrayLength() >= 4 && value.GetArrayLength() % 2 == 0, op);
-            Dictionary<string, Func<MapTileFeature, double, object?>> scope = variables is null ? new Dictionary<string, Func<MapTileFeature, double, object?>>(StringComparer.Ordinal) : new(variables, StringComparer.Ordinal);
+            Dictionary<string, Func<Evaluation, object?>> scope = variables is null ? new Dictionary<string, Func<Evaluation, object?>>(StringComparer.Ordinal) : new(variables, StringComparer.Ordinal);
             for (int i = 1; i < value.GetArrayLength() - 1; i += 2)
             {
                 Require(value[i].ValueKind == JsonValueKind.String, op);
@@ -90,11 +110,11 @@ public sealed class MapStyleExpression
         {
             Require(value.GetArrayLength() == 2, op);
             object? literal = Literal(value[1]);
-            return (_, _) => literal;
+            return _ => literal;
         }
 
         int n = value.GetArrayLength() - 1;
-        var args = new Func<MapTileFeature, double, object?>[n];
+        var args = new Func<Evaluation, object?>[n];
         if (op == "interpolate")
         {
             Require(n >= 6 && n % 2 == 0, op);
@@ -104,7 +124,7 @@ public sealed class MapStyleExpression
             Require((curve == "linear" && mode.GetArrayLength() == 1) || (curve == "exponential" && mode.GetArrayLength() == 2), op);
             double basis = curve == "linear" ? 1 : mode[1].GetDouble();
             Require(double.IsFinite(basis) && basis > 0, op);
-            args[0] = (_, _) => basis;
+            args[0] = _ => basis;
         }
 
         for (int i = op == "interpolate" ? 1 : 0; i < n; i++)
@@ -112,7 +132,7 @@ public sealed class MapStyleExpression
             if (op == "match" && i % 2 == 1 && i < n - 1)
             {
                 object? labels = Literal(value[i + 1]);
-                args[i] = (_, _) => labels;
+                args[i] = _ => labels;
             }
             else
             {
@@ -149,20 +169,20 @@ public sealed class MapStyleExpression
             }
         }
 
-        return (feature, zoom) =>
+        return context =>
         {
-            object? A(int index) => args[index](feature, zoom);
+            object? A(int index) => args[index](context);
             double D(int index) => Numeric(A(index));
             bool B(int index) => A(index) is bool result ? result : throw new InvalidOperationException("Expected boolean expression value.");
             switch (op)
             {
-                case "zoom": return zoom;
-                case "id": return feature.Id;
-                case "geometry-type": return feature.GeometryType.ToString() switch { "LineString" => "LineString", "Point" => "Point", _ => "Polygon" };
+                case "zoom": return context.Zoom;
+                case "id": return context.Feature.Id;
+                case "geometry-type": return context.Feature.GeometryType.ToString() switch { "LineString" => "LineString", "Point" => "Point", _ => "Polygon" };
                 case "get":
                 case "has":
                     string key = A(0) as string ?? throw new InvalidOperationException("Property name must be a string.");
-                    foreach (MapTileAttribute attribute in feature.Attributes)
+                    foreach (MapTileAttribute attribute in context.Feature.Attributes)
                     {
                         if (attribute.Name == key)
                         {
@@ -379,5 +399,14 @@ public sealed class MapStyleExpression
         }
 
         return Finite(Numeric(a) + ((Numeric(b) - Numeric(a)) * t));
+    }
+
+    private sealed class Evaluation(MapTileFeature feature, double zoom)
+    {
+        public MapTileFeature Feature { get; } = feature;
+
+        public double Zoom { get; } = zoom;
+
+        public int Remaining { get; set; } = 8192;
     }
 }
