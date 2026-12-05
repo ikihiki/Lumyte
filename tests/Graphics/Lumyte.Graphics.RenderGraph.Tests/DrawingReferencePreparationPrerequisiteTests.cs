@@ -66,5 +66,28 @@ public sealed class DrawingReferencePreparationPrerequisiteTests
         Assert.Contains("reads uninitialized", Assert.Throws<InvalidOperationException>(() => execution.Compile()).Message);
     }
 
+    /// <summary>An unused writable reference is metadata, not an observable write into borrowed GPU storage.</summary>
+    [Fact]
+    public void UnusedWritableCpuReferenceIsNotAnExternalWriteRoot()
+    {
+        var description = new BufferDesc<uint> { Count = 1, Usage = BufferUsage.ShaderWrite };
+        var device = new TestDevice();
+        using IGraphicsBuffer<uint> buffer = device.CreateBuffer(description);
+        var descriptor = GraphicsResourceDescriptor.Buffer(description);
+        var native = new GraphicsNativeResourceField<IGraphicsBuffer<uint>, IGraphicsBuffer<uint>>("native", descriptor, value => value, _ => new(TextureState.Undefined, default));
+        var field = new GraphicsResourceField<Storage, IGraphicsBuffer<uint>>("data", descriptor, value => value.Buffer);
+        var shape = new GraphicsShape<Storage>([field]);
+        var root = new GraphicsStageContract<IGraphicsBuffer<uint>, Storage>(new([native]), shape, [new(field, GraphicsResourceSource.Field(native))], [], GraphicsStageEffects.None, inputProjection: projection => new(projection.Resource(native)));
+        var references = new GraphicsStageContract<Storage, Storage>(shape, shape, [new(field, GraphicsResourceSource.Field(field))], [new(field, GraphicsAccessKind.Write, TextureState.Undefined, new(PipelineStage.FragmentShader, ResourceAccess.ShaderWrite), GraphicsResourceRange.Whole)], GraphicsStageEffects.None, references: [GraphicsReferenceRequirement.Buffer(field, 0, 1)]);
+        var author = new GraphicsPipelineTemplateBuilder();
+        GraphicsValue<Storage> input = author.Input(new GraphicsInputStage<IGraphicsBuffer<uint>, Storage>(root));
+        GraphicsValue<Storage> output = author.Stage("unused-writable-reference", input, new GraphicsCpuStage<Storage, Storage>(references, (_, _) => throw new InvalidOperationException("culled metadata")));
+        using GraphicsPipelineTemplate<IGraphicsBuffer<uint>, Storage> template = author.Compile<IGraphicsBuffer<uint>, Storage>(output);
+        using var execution = new GraphicsPipelineBuilder(device);
+        execution.Invoke(template, buffer, GraphicsOutputSelection.None);
+        using CompiledGraphicsPipeline plan = execution.Compile();
+        Assert.Empty(plan.PassNames);
+    }
+
     private sealed record Storage(GraphicsResourceValue<IGraphicsBuffer<uint>> Buffer);
 }

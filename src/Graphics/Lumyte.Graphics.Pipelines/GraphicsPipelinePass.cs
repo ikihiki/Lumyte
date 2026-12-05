@@ -26,7 +26,7 @@ public sealed class GraphicsPipelinePass
 
     internal object? InvocationIdentity { get; set; }
 
-    internal bool IsRoot => HasSideEffects || _uses.Any(use => !use.Resource.IsTransient && use.Resource.LocalPassOwner is null && GraphicsPipelineValidation.IsWrite(use.Scope));
+    internal bool IsRoot => HasSideEffects || _uses.Any(use => Executes(use) && !use.Resource.IsTransient && use.Resource.LocalPassOwner is null && GraphicsPipelineValidation.IsWrite(use.Scope));
 
     internal bool HasSideEffects { get; private set; }
 
