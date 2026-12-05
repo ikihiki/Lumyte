@@ -20,7 +20,8 @@ public sealed class TileJsonLoaderTests
         using var handler = new Script((_, _) => Task.FromResult(Ok(Encoding.UTF8.GetBytes(Json))));
         using var client = new HttpClient(handler);
         await using var loader = HttpTileJsonLoader.BorrowTrustedClient(new(_scope, "public"), client, true, 256);
-        MapLibreTileJson manifest = await loader.LoadAsync(new(_scope, "source.json"));
+        var source = MapLibreVectorSource.Parse("""{"version":8,"sources":{"base":{"type":"vector","url":"source.json"}}}""", new(_scope, "style.json"), "base", new(_scope, "public"));
+        MapLibreTileJson manifest = await source.ResolveAsync(loader);
         await Assert.ThrowsAsync<InvalidOperationException>(() => loader.LoadAsync(new Uri("https://outside.test/source.json")));
         Assert.Equal(1, handler.Count);
         await loader.DisposeAsync();

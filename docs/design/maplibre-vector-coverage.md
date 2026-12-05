@@ -701,3 +701,17 @@ invalid/duplicate schemas and retained metadata capacities.
 Official Fallout Maps.Tests140 passed, 0 skipped; /tmp/lumyte-vector-schema-pass.log.
 Automatic style-source binding, multi-source session routing and GPU/Browser
 verification remain unfinished.
+
+## Selected style source preparation (CPU verified)
+MapLibreVectorSource selects one ordinal source ID from an already acquired v8 style,
+copies inline vector templates into bounded TileJSON metadata or resolves a scoped
+relative TileJSON URL. ResolveAsync uses the caller-owned HttpTileJsonLoader for URL
+sources, retaining its admission/deadline/stop/transport constraints; inline sources
+perform no network work. Parsing limits4Mi characters/depth32, source count256 and
+source IDs256; duplicate identities/properties reject. URL source overrides and
+unsupported source settings (including promoteId) reject explicitly, not silently.
+Tests cover inline coverage/TMS/attribution, relative scoped URLs, URL-to-loader
+acquisition, cancellation, ambiguous declarations and capacities.
+Official Fallout Maps.Tests151 passed, 0 skipped; /tmp/lumyte-style-source-group-final.log.
+This does not acquire the style document, automatically install session registrations,
+or implement multi-source rendering; resources still prepare outside Record.
