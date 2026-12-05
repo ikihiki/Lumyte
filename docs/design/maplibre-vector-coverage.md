@@ -328,3 +328,7 @@ Session276成功／GPU7スキップ。recorded stroke paintのred→blueとalpha
 ## Camera text opacity
 public OpacityExpression／ResolveColorOpacityを追加しtext-opacityのzoom-only式を接続。型はnumberに限定し[0,1]外を拒否する。literal／camera式のfill・halo色alphaへ乗算し、catalog snapshotは不変。prepared vector固形色のみを対象にし、camera opacity APIはfill override必須。候補なしでも不正値をpre-canvas検出し、feature依存opacityは拒否する。
 Session281成功／GPU7スキップ。実record paintの半透明fillとhaloのalpha、zoom補間、null／文字列／負値／1超の候補なしatomic failureを試験。公式default fallback・GPU差分・feature依存opacityは未対応／未検証。
+
+## Camera point-text halo width
+public HaloWidthExpressionを追加しtext-halo-widthのzoom-only式をlogical stroke幅（2倍）へ接続。pointのみ対応し、local幅はtext-size scaleを補償する。visibility／需要marginに現在のhalo幅を加え、collisionとstrokeは同じ解決幅を使用。式が現在0でも最初からhalo二重CPU chargeを予約し、後のzoomで増加しても予算を迂回しない。null・文字列・負値・float overflowは候補なしでもpre-canvas拒否、feature依存とlineは拒否。
+Session288成功／GPU7スキップ。size0／8／32との併用でrecorded stroke幅×transformと件数、不正camera結果のatomic failureを試験。公式fallback・GPU画素比較・line halo式は未対応／未検証。

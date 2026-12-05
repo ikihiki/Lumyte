@@ -334,7 +334,9 @@ public static class MapLibreStyle
         MapStyleExpression? opacityExpression = paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("text-opacity", out JsonElement opacityValue) && opacityValue.ValueKind == JsonValueKind.Array
             ? MapStyleExpression.Parse(opacityValue.GetRawText()) : null;
         double opacity = opacityExpression is null ? Number(paint, "text-opacity", 1) : 1;
-        float haloWidth = (float)(2 * Number(paint, "text-halo-width", 0) / (pointScale > 0 ? pointScale : 1));
+        MapStyleExpression? haloWidthExpression = paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("text-halo-width", out JsonElement haloWidthValue) && haloWidthValue.ValueKind == JsonValueKind.Array
+            ? MapStyleExpression.Parse(new JsonArray("*", JsonNode.Parse(haloWidthValue.GetRawText()), 2).ToJsonString()) : null;
+        float haloWidth = haloWidthExpression is null ? (float)(2 * Number(paint, "text-halo-width", 0) / (pointScale > 0 ? pointScale : 1)) : 0;
         MapStyleExpression? haloColorExpression = paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("text-halo-color", out JsonElement haloValue) && haloValue.ValueKind == JsonValueKind.Array
             ? MapStyleExpression.Parse(haloValue.GetRawText()) : null;
         SRgba<float> haloColor = haloColorExpression is null && paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("text-halo-color", out _)
@@ -398,7 +400,7 @@ public static class MapLibreStyle
 
         (Vector2 screenTranslation, MapStyleExpression? screenExpression) = Translation(paint, "text");
         bool overlap = layout.TryGetProperty("text-allow-overlap", out JsonElement allow) && allow.GetBoolean();
-        return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(prepared, selector, offset, anchor, !overlap, (float)Number(layout, "text-padding", 2), haloWidth, haloColor, placement, placementName == "line" ? spacing : 0, upright, maxAngle, pointScale: pointScale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "text"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: sizeExpression, colorExpression: colorExpression, colorOpacity: (float)opacity, haloColorExpression: haloColorExpression, opacityExpression: opacityExpression), rule);
+        return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(prepared, selector, offset, anchor, !overlap, (float)Number(layout, "text-padding", 2), haloWidth, haloColor, placement, placementName == "line" ? spacing : 0, upright, maxAngle, pointScale: pointScale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "text"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: sizeExpression, colorExpression: colorExpression, colorOpacity: (float)opacity, haloColorExpression: haloColorExpression, opacityExpression: opacityExpression, haloWidthExpression: haloWidthExpression), rule);
     }
 
     private static bool IgnorePlacement(JsonElement layout, string prefix)

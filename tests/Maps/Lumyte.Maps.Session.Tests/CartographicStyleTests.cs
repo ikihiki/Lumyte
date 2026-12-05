@@ -773,6 +773,31 @@ public sealed class CartographicStyleTests
         }
     }
 
+    /// <summary>Camera-sized prepared text retains logical halo width and doubles drawing charges.</summary>
+    /// <param name="size">Camera-selected text size.</param>
+    /// <returns>The halo recording assertions.</returns>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(8)]
+    [InlineData(32)]
+    public async Task CameraTextDynamicHaloAsync(float size)
+    {
+        var catalogs = new Dictionary<string, MapLibreTextCatalog> { ["labels"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, ["Test Font"]) };
+        string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"labels\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"text-font\":[\"Test Font\"],\"text-field\":\"Cafe\",\"text-allow-overlap\":true,\"text-size\":[\"step\",[\"zoom\"]," + size.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",1,16]},\"paint\":{\"text-halo-width\":[\"step\",[\"zoom\"],2,1,4],\"text-halo-color\":\"blue\"}}]}";
+        MapStyle style = MapLibreStyle.Parse(json, "schema", "revision", "osm", null, catalogs);
+        MapLabelStyle label = style.Layers[0].Label!;
+        Assert.Equal(size == 0 ? 0 : 4, label.ResolveHaloWidth(0) * label.ResolvePointScale(0));
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        DrawList2D recording = Record(scene.Map);
+        Assert.Equal(size == 0 ? 1 : 5, recording.Count);
+        if (size > 0)
+        {
+            System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+            StrokePathCommand2D stroke = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(recording)!).OfType<StrokePathCommand2D>().First();
+            Assert.Equal(4, stroke.Style.Width * stroke.State.Transform.M11);
+        }
+    }
+
     /// <summary>Overflow during halo compensation fails before drawing even with no candidates.</summary>
     /// <returns>The atomic preflight assertions.</returns>
     [Fact]
@@ -913,6 +938,25 @@ public sealed class CartographicStyleTests
         Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
         Assert.Equal(0, canvas.End().Count);
         Assert.Throws<ArgumentException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D>(), colorExpression: MapStyleExpression.Parse("\"red\""), opacityExpression: MapStyleExpression.Parse("""["get","opacity"]""")));
+    }
+
+    /// <summary>Invalid camera halo widths fail atomically with absent candidates.</summary>
+    /// <param name="result">Invalid width.</param>
+    /// <returns>The preflight assertions.</returns>
+    [Theory]
+    [InlineData("null")]
+    [InlineData("-1")]
+    [InlineData("1e100")]
+    [InlineData("\"2\"")]
+    public async Task InvalidCameraHaloWidthAsync(string result)
+    {
+        var label = new MapLabelStyle(new Dictionary<string, TextLayout2D>(), haloWidthExpression: MapStyleExpression.Parse(result));
+        await using Scene scene = await Scene.CreateAsync([MapStyleLayer.Labels("absent", label)]);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+        Assert.Throws<ArgumentException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D>(), haloWidthExpression: MapStyleExpression.Parse("""["get","width"]""")));
     }
 
     /// <summary>Camera rotation reaches literal and selected icon transforms.</summary>

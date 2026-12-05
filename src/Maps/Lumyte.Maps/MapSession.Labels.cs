@@ -334,7 +334,7 @@ public sealed partial class MapSession
             }
         }
 
-        LabelBox ink = PlacementBounds(placements, style.PointScaleExpression is null ? ((double)style.HaloWidth / 2) * style.PointScale : (double)style.HaloWidth / 2);
+        LabelBox ink = PlacementBounds(placements, ((double)style.ResolveHaloWidth(Camera.Zoom) / 2) * style.ResolvePointScale(Camera.Zoom));
         LabelBox bounds = new(ink.Left - style.CollisionPadding, ink.Top - style.CollisionPadding, ink.Right + style.CollisionPadding, ink.Bottom + style.CollisionPadding);
         if (ink.Left >= _viewport.X || ink.Right <= 0 || ink.Top >= _viewport.Y || ink.Bottom <= 0
             || (style.AvoidCollisions && accepted.Any(other => !other.IgnorePlacement && bounds.Left < other.Right && bounds.Right > other.Left && bounds.Top < other.Bottom && bounds.Bottom > other.Top)))
@@ -345,7 +345,7 @@ public sealed partial class MapSession
         Lumyte.Mathematics.Colors.SRgba<float>? colorOverride = style.ResolveColor(Camera.Zoom);
         PaintGraph2D? fillOverride = colorOverride is { } color ? PaintGraph2D.Solid(color) : null;
         accepted.Add(bounds with { IgnorePlacement = style.IgnorePlacement });
-        for (int pass = style.HaloWidth > 0 ? 0 : 1; pass < 2; pass++)
+        for (int pass = style.ResolveHaloWidth(Camera.Zoom) > 0 ? 0 : 1; pass < 2; pass++)
         {
             foreach (GlyphPlacement placement in placements)
             {
