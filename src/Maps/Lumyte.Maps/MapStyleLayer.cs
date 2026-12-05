@@ -10,7 +10,8 @@ public sealed class MapStyleLayer
     /// <param name="sourceLayer">Schema layer name.</param>
     /// <param name="color">Straight-alpha sRGB paint.</param>
     /// <param name="stroke">Stroke settings; null fills polygons.</param>
-    public MapStyleLayer(string sourceLayer, SRgba<float> color, StrokeStyle2D? stroke = null)
+    /// <param name="pointRadius">Point circle radius in logical pixels; null selects paths.</param>
+    public MapStyleLayer(string sourceLayer, SRgba<float> color, StrokeStyle2D? stroke = null, float? pointRadius = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceLayer);
         _ = PaintGraph2D.Solid(color);
@@ -21,10 +22,24 @@ public sealed class MapStyleLayer
             throw new ArgumentOutOfRangeException(nameof(stroke));
         }
 
+        if (pointRadius is { } radius && (!float.IsFinite(radius) || radius <= 0 || !float.IsFinite(radius * 2)))
+        {
+            throw new ArgumentOutOfRangeException(nameof(pointRadius));
+        }
+
+        if (pointRadius is not null && stroke is not null)
+        {
+            throw new ArgumentException("Point circles cannot also specify a path stroke.", nameof(stroke));
+        }
+
+        PointRadius = pointRadius;
         SourceLayer = sourceLayer;
         Color = color;
         Stroke = stroke;
     }
+
+    /// <summary>Gets the point circle radius in logical pixels, or null for path rendering.</summary>
+    public float? PointRadius { get; }
 
     /// <summary>Gets the source layer name.</summary>
     public string SourceLayer { get; }

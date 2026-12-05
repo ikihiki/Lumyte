@@ -102,6 +102,42 @@ public sealed class MapRecordingTests
         Assert.Equal(0, Record(map).Count);
     }
 
+    /// <summary>Points use logical-pixel circles and never become line strokes or polygon fills.</summary>
+    /// <returns>The recording and preflight assertions.</returns>
+    [Fact]
+    public async Task PointCirclesUseDedicatedStyleAndRecordingBudgetAsync()
+    {
+        await using var memory = new MemoryManager();
+        await using var manager = new ResourceManager("points", new Source(), [new Stage(false)], memory, new Runtime());
+        var style = new MapStyle("recording", "points", new(0, 0, 0, 1), [new("poi", new(1, 0, 0, 1), pointRadius: 6), new("poi", new(0, 1, 0, 1)), new("poi", new(0, 0, 1, 1), new StrokeStyle2D { Width = 2 })]);
+        await using var map = new MapSession(manager, new Tiles(0, 2), style, new(), [new(0, 0, 0)]);
+        map.SetViewport(new(128, 128));
+        await AdoptCountAsync(map, 1);
+        DrawList2D list = Record(map);
+        Assert.Equal(3, list.Count);
+        map.SetCamera(new(0, 0, 1));
+        Assert.Equal(3, Record(map).Count);
+        await using var tight = new MapSession(manager, new Tiles(0), style, new() { MaxRecordingCpuBytes = 4096 }, [new(0, 0, 0)]);
+        tight.SetViewport(new(128, 128));
+        await AdoptCountAsync(tight, 1);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => tight.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
+    /// <summary>Invalid point sizes and incompatible paints fail at style construction.</summary>
+    [Fact]
+    public void PointStylesValidateRadiusAndStroke()
+    {
+        foreach (float radius in new[] { 0f, -1, float.NaN, float.PositiveInfinity, float.MaxValue })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => new MapStyleLayer("poi", new(1, 0, 0, 1), pointRadius: radius));
+        }
+
+        Assert.Throws<ArgumentException>(() => new MapStyleLayer("poi", new(1, 0, 0, 1), new StrokeStyle2D { Width = 1 }, 3));
+    }
+
     private static async Task AdoptCountAsync(MapSession map, int count)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -154,7 +190,7 @@ public sealed class MapRecordingTests
             bool offscreen = dense && context.Address.Id.Value!.EndsWith('3');
             ImmutableArray<MapTileFeature> water = offscreen ? Enumerable.Repeat(polygon, 1000).ToImmutableArray() : [polygon];
             ImmutableArray<MapTileFeature> ineligible = dense ? Enumerable.Repeat(polygon, 1000).ToImmutableArray() : [];
-            return ValueTask.FromResult(new MapTileContent([new("water", 1024, water), new("roads", 1024, ineligible)], "v1", 65536, 65536));
+            return ValueTask.FromResult(new MapTileContent([new("water", 1024, water), new("roads", 1024, ineligible), new("poi", 1024, [new MapTileFeature(2, MapGeometryType.Point, [new([new(512, 512), new(520, 512)], false)], [])])], "v1", 65536, 65536));
         }
 
         public ValueTask ReleaseAsync(MapTileContent resource) => ValueTask.CompletedTask;

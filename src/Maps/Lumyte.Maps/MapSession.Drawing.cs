@@ -67,6 +67,20 @@ public sealed partial class MapSession
                                         double sourceLeft = (((sourceX / sourceCount) - cameraX) * placement.World) + (_viewport.X / 2.0);
                                         double sourceTop = (((entry.Id.Y / sourceCount) - cameraY) * placement.World) + (_viewport.Y / 2.0);
                                         Placement sourcePlacement = new(sourceLeft, sourceTop, placement.World / sourceCount, placement.World, 0);
+                                        if (paint.PointRadius is { } radius)
+                                        {
+                                            foreach (MapTilePath path in feature.Paths)
+                                            {
+                                                foreach (MapPoint point in path.Points)
+                                                {
+                                                    var center = new Vector2((float)(sourceLeft + (point.X * sourcePlacement.Size / layer.Extent)), (float)(sourceTop + (point.Y * sourcePlacement.Size / layer.Extent)));
+                                                    canvas.FillCircle(center, radius, paint.Color);
+                                                }
+                                            }
+
+                                            continue;
+                                        }
+
                                         Path2D geometry = BuildPath(feature, layer.Extent, sourceLeft, sourcePlacement);
                                         if (paint.Stroke is { } stroke)
                                         {
@@ -99,7 +113,9 @@ public sealed partial class MapSession
     }
 
     private static bool Eligible(MapTileFeature feature, MapStyleLayer paint)
-        => (paint.Stroke is null) == (feature.GeometryType == MapGeometryType.Polygon);
+        => paint.PointRadius is not null
+            ? feature.GeometryType == MapGeometryType.Point
+            : feature.GeometryType != MapGeometryType.Point && (paint.Stroke is null) == (feature.GeometryType == MapGeometryType.Polygon);
 
     private static Path2D BuildPath(MapTileFeature feature, uint extent, double left, Placement placement)
     {
@@ -227,7 +243,7 @@ public sealed partial class MapSession
                         long charge = 1024;
                         foreach (MapTilePath path in feature.Paths)
                         {
-                            charge = checked(charge + 256 + (192L * (path.Points.Length + 1)));
+                            charge = checked(charge + 256 + ((paint.PointRadius is null ? 192L : 2048L) * (path.Points.Length + 1)));
                         }
 
                         perCopy = checked(perCopy + charge);

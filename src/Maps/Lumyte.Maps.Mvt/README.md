@@ -1,6 +1,6 @@
 # 容量制限付きのローカルMVT入力
 
-M1は非圧縮のローカルMVT 2に対応します。OSM XML/PBF、HTTP、gzip、任意の配信元スキーマ、点、ラベル、スタイル適用は対象外です。スキーマ`lumyte.roads-buildings-water.v1`ではroads（LineString）、buildings（Polygon）、water（Polygon）だけを受け付け、未知のレイヤー名や形状型の不一致は拒否します。属性はprotobufのスカラー型を保持し、意味の暗黙変換は行いません。レイヤーの省略を許可します。extentを省略した場合だけMVTの既定値を使い、指定された正のuint32値はそのまま保持します。
+M1は非圧縮のローカルMVT 2に対応します。OSM XML/PBF、HTTP、gzip、任意の配信元スキーマ、ラベル、スタイル適用は対象外です。スキーマ`lumyte.roads-buildings-water.v1`ではroads（LineString）、buildings（Polygon）、water（Polygon）、任意のpoi（Point／MultiPoint）を受け付け、未知のレイヤー名や形状型の不一致は拒否します。既存v1入力は変更せず、poiを省略可能な拡張として受理します。点は正のcountを持つMoveToだけを受け付け、符号付き差分、重複点、余白座標を保持します。LineTo／ClosePath、空形状、切れたbatch、座標overflowは拒否し、頂点数・確保前予算は線・面と共通です。属性はprotobufのスカラー型を保持し、意味の暗黙変換は行いません。レイヤーの省略を許可します。extentを省略した場合だけMVTの既定値を使い、指定された正のuint32値はそのまま保持します。
 
 ## 既存ライブラリとアプリ側の責務
 

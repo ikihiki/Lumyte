@@ -62,3 +62,19 @@ CPU試験は記録までを対象とします。NativeのGPU実行、trim付きp
 `BeginStop` は未配送要求を取消し、新規公開を止めます。spatial の `Advance` による `IsStopped` は、retain・退役・maintenance を実回収して producer が quiescent になったことを表します。そこから最終 `DisposeAsync`／Retire に入った後は、非同期の最終 sweep があっても quiescence を false に戻しません。最終 cleanup の完了・失敗は `DisposeAsync` の Task と `MaintenanceFailure` で観測し、失敗時は charge と後始末状態を保って再試行します。quiescence 前の早期 `DisposeAsync` は配送済み retain の終端を省略せず、未完了の間に `IsStopped` を true と主張しません。同期 wait を UI owner へ押し込みません。失敗は `MaintenanceFailure`、進行は `PendingTiles`／`RetiringTiles`／`IsMaintenanceInFlight`／`ReadyVisibleTiles` で確認できます。`ReleasedGenerationCount` は自身の trim が実際に解放した Manager generation 数であり、性能値や session 専用の物理 tile 数ではありません。
 
 fixed／finite の通常の停止・描画規則は変えませんが、最終 `DisposeAsync` は spatial と同じ終端回収／Manager maintenance を使います。他の spatial session が先に共有 pin を返していても、最後の fixed／finite owner の解放後に未使用 generation を残し続けません。通常の fixed／finite `BeginStop` の `IsStopped` は従来どおり配送済み処理の回収を表し、最終 cleanup は `DisposeAsync` を await して確認します。すでに確立した producer quiescence は解放中や解放失敗後も保持します。最終解放失敗は `DisposeAsync` を再試行し、その実完了を await してください。
+
+## POIの円シンボル
+
+点と複数点は`MapGeometryType.Point`として保持し、`MapStyleLayer`の`pointRadius`で円を記録します。
+半径は画面上の論理pixelで、ズームや入力extentによって拡大せず、DPIはホストが適用します。
+
+```csharp
+var points = new MapStyleLayer("poi", new(1f, 0.2f, 0.1f, 1f), pointRadius: 5);
+```
+
+半径は正の有限値で直径も有限である必要があり、同じpassでpath strokeとは併用できません。
+既存のfill／stroke passは点を対象にせず、円passは線や面を対象にしません。
+円は既存のstyle順、world wrap、親fallback、タイル所有clipへ接続します。
+記録予算は点ごとの円命令をパス確保前に保守的に計上します。
+タイルをまたぐ円を完全表示するには配信元が隣接tileにも余白付きfeatureを供給する必要があります。
+ラベル、アイコンatlas、衝突回避や任意のOSM配信元スキーマの解釈は、この円表示には含みません。

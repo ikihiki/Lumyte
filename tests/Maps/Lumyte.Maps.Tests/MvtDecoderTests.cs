@@ -7,6 +7,35 @@ namespace Lumyte.Maps.Tests;
 /// <summary>Hand-authored protobuf fixtures; no network or OSM redistribution.</summary>
 public sealed class MvtDecoderTests
 {
+    /// <summary>Point batches retain signed deltas, duplicates and buffer coordinates.</summary>
+    /// <param name="packed">Whether fields use packed encoding.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PointsAndMultipoints(bool packed)
+    {
+        byte[] tile = Tile("poi", 4096, [25, 1, 0, 22, 10, 0, 0, 9, 2, 1], packed);
+        MapTileFeature feature = MvtDecoder.Decode(tile, new("points")).Layers[0].Features[0];
+        Assert.Equal(MapGeometryType.Point, feature.GeometryType);
+        Assert.Equal([new MapPoint(-1, 0), new(10, 5), new(10, 5), new(11, 4)], feature.Paths[0].Points.ToArray());
+        Assert.Throws<InvalidDataException>(() => MvtDecoder.Decode(tile, new("points", maxVertices: 3)));
+        MapTileContent content = MvtDecoder.Decode(tile, new("points"));
+        Assert.Throws<InvalidDataException>(() => MvtDecoder.Decode(tile, new("points", maxReservationBytesPerTile: content.PeakBuildBytes - 1)));
+    }
+
+    /// <summary>Point geometry permits only nonempty bounded MoveTo batches.</summary>
+    /// <param name="geometry">Invalid point commands.</param>
+    [Theory]
+    [InlineData(new uint[] { })]
+    [InlineData(new uint[] { 1 })]
+    [InlineData(new uint[] { 9, 0 })]
+    [InlineData(new uint[] { 17, 0, 0 })]
+    [InlineData(new uint[] { 9, 0, 0, 10, 2, 2 })]
+    [InlineData(new uint[] { 9, 0, 0, 15 })]
+    [InlineData(new uint[] { 17, 4294967294, 0, 2, 0 })]
+    public void RejectsPointCommands(uint[] geometry)
+        => Assert.Throws<InvalidDataException>(() => MvtDecoder.Decode(Tile("poi", 4096, geometry), new("points")));
+
     /// <summary>Preserves extent, typed tags and line buffer coordinates.</summary>
     /// <param name="packed">Whether repeated fields are packed.</param>
     [Theory]
@@ -189,7 +218,7 @@ public sealed class MvtDecoderTests
 
     internal static byte[] Tile(string name, uint extent, uint[] geometry, bool packed = true, int featureCount = 1, uint[]? tags = null)
     {
-        byte[] feature = Join(Scalar(3, name == "roads" || name == "transportation" ? 2U : 3U), Repeated(2, tags ?? [0, 0], packed), Repeated(4, geometry, packed));
+        byte[] feature = Join(Scalar(3, name == "poi" ? 1U : name == "roads" || name == "transportation" ? 2U : 3U), Repeated(2, tags ?? [0, 0], packed), Repeated(4, geometry, packed));
         byte[] layer = Join([Field(1, Encoding.UTF8.GetBytes(name)), Scalar(15, 2), Scalar(5, extent), Field(3, "class"u8.ToArray()), Field(4, Field(1, "primary"u8.ToArray())), .. Enumerable.Repeat(Field(2, feature), featureCount)]);
         return Field(3, layer);
     }

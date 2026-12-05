@@ -42,9 +42,9 @@ public sealed partial class MapSession : IAsyncDisposable
             throw new ArgumentException("Schema or fixed-session budgets are invalid.", nameof(options));
         }
 
-        if (style.Layers.Any(layer => layer.SourceLayer is not "roads" and not "water" and not "buildings"))
+        if (style.Layers.Any(layer => layer.SourceLayer is not "roads" and not "water" and not "buildings" and not "poi"))
         {
-            throw new ArgumentException("The initial map schema supports roads, water and buildings only.", nameof(style));
+            throw new ArgumentException("The map schema supports roads, water, buildings and poi only.", nameof(style));
         }
 
         _resources = resources;
