@@ -97,7 +97,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.icon-size`: 基本対応（prepared point icon、literal／camera・feature式の非負scale。feature scale上限64）
 - `layout.icon-text-fit`: 未対応
 - `layout.icon-text-fit-padding`: 未対応
-- `layout.icon-image`: 部分対応（literal／文字列式をprepared vectorまたは明示borrowed raster catalogから解決。別APIでsprite取得・PNG decode対応、GPU upload owner／image型式／SDFは未完）
+- `layout.icon-image`: 部分対応（literal／文字列式をprepared vector／color raster／明示encoding付きalpha SDFから解決。SDFはall-SDF catalog、raw linear view・range/contour指定・既存GPU完了lease必須。取得/PNG decodeは別API、upload自動化／image型式／公式pixel parity未完）
 - `layout.icon-rotate`: 基本対応（prepared point icon、literal／feature・camera式のsigned clockwise度。公式/GPU比較は未検証）
 - `layout.icon-padding`: 基本対応（literal、logical pixels）
 - `layout.icon-keep-upright`: 未対応
@@ -131,8 +131,8 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.symbol-height-offset`: 未対応
 - `layout.symbol-height-anchor`: 未対応
 - `layout.visibility`: 基本対応（literal／camera式 visible/none。属性依存は拒否、GPU比較未検証）
-- `paint.icon-opacity`: 制限付き（vectorは明示icon-color併用、rasterは独立opacity対応。literal／feature・zoom式。rasterのsource alpha合成はVulkan画素検証済み、SDF／公式比較未完）
-- `paint.icon-color`: 制限付き（事前準備vectorを単色maskとして明示tint。literal／feature・zoom式。GPU／SDF sprite比較未検証）
+- `paint.icon-opacity`: 制限付き（vectorは明示icon-color併用、color raster／明示encoding SDFは独立opacity。literal／feature・zoom式。raster source alpha／SDF tint合成はVulkan画素検証、公式比較未完）
+- `paint.icon-color`: 制限付き（prepared vectorまたは明示encoding all-SDF catalogを単色maskとしてtint。literal／feature・zoom式、SDF既定色black。SDFのrotation/DPI/opacityはVulkan画素検証。color bitmap tint／公式比較未対応）
 - `paint.icon-halo-color`: 制限付き（明示icon-color併用時のみ。literal／feature・zoom式。GPU／SDF sprite比較未検証）
 - `paint.icon-halo-width`: 制限付き（明示icon-color併用時のみ。literal／zoom・feature式、feature stroke幅上限512、論理幅をscale補償。GPU／SDF sprite比較未検証）
 - `paint.icon-halo-blur`: 未対応
@@ -1115,3 +1115,21 @@ images or guess missing encoder parameters. Explicit prepared SDF metadata,
 fill/halo/blur integration, glyph acquisition, official field/rasterization
 comparison, hardware/Browser/AOT and comprehensive style coverage remain open.
 All progress local/unpushed.
+
+## Local explicit SDF sprite integration
+
+Prepared alpha SDF point icons now connect to the importer and existing scoped
+atlas ownership. Encoding range/contour must be explicitly supplied; linear view
+format and sdf metadata must agree. All-SDF styles accept feature/camera tint and
+opacity, default black, and retain shared transforms/placement/preflight. Halo,
+blur, mixed bitmap/SDF catalogs and SDF patterns still reject. Plain bitmap tint
+is not silently enabled. See SPRITE-LIFETIMES.md for external GPU ownership.
+
+Full MapsSession484 passed/0 skipped including10 actual software-Vulkan tests.
+CPU regressions cover source/pixelRatio/contour/tint commands, bad encodings,
+sRGB/mismatched metadata, failed-adoption ownership, pending-fence drained stop
+and invalid feature tint/opacity zero-write failure. Existing alpha-SDF GPU test
+now retains a real SDF atlas owner for direct masks and imported icons, checking
+feature tint+opacity, atlas region, rotation0/90 and DPI1/2. No new GPU test count
+is claimed: the existing test was extended. All local/unpushed; full style,
+encoder/halo/glyph/reference/hardware/Browser/AOT coverage remains incomplete.

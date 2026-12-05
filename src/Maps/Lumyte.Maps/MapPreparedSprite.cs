@@ -12,12 +12,17 @@ public sealed class MapPreparedSprite
     /// <param name="image">Borrowed sampled color atlas.</param>
     /// <param name="entry">Validated metadata for a non-SDF sprite inside the atlas view.</param>
     public MapPreparedSprite(Image2D image, MapLibreSpriteEntry entry)
+        : this(image, entry, null)
+    {
+    }
+
+    private MapPreparedSprite(Image2D image, MapLibreSpriteEntry entry, MapSpriteSdfEncoding? encoding)
     {
         ArgumentNullException.ThrowIfNull(image);
         ArgumentNullException.ThrowIfNull(entry);
-        if (entry.IsSdf)
+        if (entry.IsSdf != (encoding is not null))
         {
-            throw new NotSupportedException("Single-channel SDF sprites require a separate renderer.");
+            throw new NotSupportedException("SDF metadata requires an explicit encoding; color images cannot be reinterpreted as SDF.");
         }
 
         if (!float.IsFinite(entry.LogicalWidth) || !float.IsFinite(entry.LogicalHeight)
@@ -27,7 +32,7 @@ public sealed class MapPreparedSprite
         }
 
         // Validate image source and view before a session can begin writing commands.
-        OpacityPaint = PaintGraph2D.ImagePattern(new()
+        var pattern = new ImagePattern2D
         {
             View = image.View,
             Source = entry.Region,
@@ -36,8 +41,12 @@ public sealed class MapPreparedSprite
             TileX = ImageTileMode2D.Decal,
             TileY = ImageTileMode2D.Decal,
             Filter = image.Sampler.Desc.MagFilter == FilterMode.Nearest ? ImageFilter2D.Nearest : ImageFilter2D.Linear,
-        });
-        OpacitySamplingSupported = image.Sampler.Desc.MinFilter == image.Sampler.Desc.MagFilter && image.Sampler.Desc.MaxAnisotropy == 1;
+        };
+        SdfEncoding = encoding;
+        SdfPattern = encoding is null ? null : pattern;
+        OpacityPaint = encoding is null ? PaintGraph2D.ImagePattern(pattern)
+            : PaintGraph2D.DistanceField(pattern, encoding.DistanceRange, PaintGraph2D.Solid(new(1, 1, 1, 1)), DistanceFieldMode2D.Alpha, encoding.Contour);
+        OpacitySamplingSupported = encoding is not null || (image.Sampler.Desc.MinFilter == image.Sampler.Desc.MagFilter && image.Sampler.Desc.MaxAnisotropy == 1);
         Image = image;
         Entry = entry;
     }
@@ -48,7 +57,27 @@ public sealed class MapPreparedSprite
     /// <summary>Gets immutable atlas metadata.</summary>
     public MapLibreSpriteEntry Entry { get; }
 
+    /// <summary>Gets the explicit alpha-distance interpretation, or null for a color image.</summary>
+    public MapSpriteSdfEncoding? SdfEncoding { get; }
+
     internal PaintGraph2D OpacityPaint { get; }
 
     internal bool OpacitySamplingSupported { get; }
+
+    private ImagePattern2D? SdfPattern { get; }
+
+    /// <summary>Prepares a borrowed alpha SDF using raw linear storage and explicitly declared encoder parameters.</summary>
+    /// <param name="image">Borrowed linear RGBA8/RGBA16 atlas. Field reconstruction uses linear filtering, not its color sampler.</param>
+    /// <param name="entry">Metadata explicitly marked sdf.</param>
+    /// <param name="encoding">Application-verified encoder range and contour; no guessing from the sdf boolean.</param>
+    /// <returns>An immutable field descriptor borrowing graphics resources through GPU completion.</returns>
+    public static MapPreparedSprite CreateSdf(Image2D image, MapLibreSpriteEntry entry, MapSpriteSdfEncoding encoding)
+    {
+        ArgumentNullException.ThrowIfNull(encoding);
+        return new(image, entry, encoding);
+    }
+
+    internal PaintGraph2D SdfPaint(PaintGraph2D ink)
+        => SdfEncoding is { } encoding ? PaintGraph2D.DistanceField(SdfPattern!, encoding.DistanceRange, ink, DistanceFieldMode2D.Alpha, encoding.Contour)
+            : throw new InvalidOperationException("Color sprite has no signed-distance encoding.");
 }

@@ -215,7 +215,7 @@ public sealed partial class MapLabelStyle
     public MapStyleExpression? PointScaleExpression { get; }
 
     /// <summary>Gets the optional feature/zoom solid fill override.</summary>
-    public MapStyleExpression? ColorExpression { get; }
+    public MapStyleExpression? ColorExpression { get; private set; }
 
     /// <summary>Gets the opacity multiplier of the fill override.</summary>
     public float ColorOpacity { get; }

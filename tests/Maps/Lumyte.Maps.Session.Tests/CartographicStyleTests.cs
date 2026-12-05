@@ -11,6 +11,97 @@ namespace Lumyte.Maps.Session.Tests;
 /// <summary>Bounded cartographic paint selection, line work, symbols and text placement.</summary>
 public sealed class CartographicStyleTests
 {
+    /// <summary>Explicit SDF descriptors import feature tint/opacity and retain field metadata outside recording.</summary>
+    /// <returns>Field command and unsupported-preparation assertions.</returns>
+    [Fact]
+    public async Task SdfSpriteRecordingAsync()
+    {
+        using var texture = new RasterTexture();
+        using IGraphicsTextureView view = texture.CreateView();
+        using var sampler = new RasterSampler();
+        var image = new Image2D(view, sampler);
+        var manifest = MapLibreSpriteManifest.Parse("""{"mask":{"x":4,"y":2,"width":8,"height":4,"pixelRatio":2,"sdf":true}}""", 16, 16);
+        var encoding = new MapSpriteSdfEncoding(8, 0.75f);
+        var sprite = MapPreparedSprite.CreateSdf(image, manifest.Entries["mask"], encoding);
+        var catalog = new Dictionary<string, MapPreparedSprite> { ["mask"] = sprite };
+        const string Json = """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[{"id":"icons","type":"symbol","source":"osm","source-layer":"poi","layout":{"icon-image":"mask"},"paint":{"icon-color":["case",["has","name"],"#00ff00","red"],"icon-opacity":0.5}}]}""";
+        MapStyle imported = MapLibreStyle.ParseWithRasterIcons(Json, "schema", "v1", "osm", catalog);
+        catalog.Clear();
+        await using Scene scene = await Scene.CreateAsync(imported.Layers.ToArray());
+        DrawList2D draw = Record(scene.Map);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        FillPathCommand2D command = Assert.Single(((IReadOnlyList<DrawingCommand2D>)property.GetValue(draw)!).OfType<FillPathCommand2D>());
+        DistanceFieldPaintNode2D node = Assert.IsType<DistanceFieldPaintNode2D>(command.Paint.Root);
+        Assert.Equal(8, node.DistanceRange);
+        Assert.Equal(0.75f, node.Contour);
+        Assert.Equal(DistanceFieldMode2D.Alpha, node.Mode);
+        Assert.Equal(new Rect2D(4, 2, 8, 4), node.Pattern.Source);
+        Assert.Equal(0.5f, node.Pattern.PatternToLocal.M11);
+        Assert.Equal(new Lumyte.Mathematics.Colors.SRgba<float>(0, 1, 0, 0.5f), Assert.IsType<SolidPaintNode2D>(node.Child).Color);
+        Assert.Throws<ArgumentException>(() => MapStyleLayer.FillPatternPass("parks", new Dictionary<string, MapPreparedSprite> { ["mask"] = sprite }, MapStyleExpression.Parse("\"mask\"")));
+        var bitmap = MapLibreSpriteManifest.Parse("""{"mask":{"x":0,"y":0,"width":1,"height":1}}""", 16, 16);
+        Assert.Throws<NotSupportedException>(() => MapPreparedSprite.CreateSdf(image, bitmap.Entries["mask"], encoding));
+        using var srgb = new RasterTexture { Format = TextureFormat.Rgba8Srgb };
+        using IGraphicsTextureView srgbView = srgb.CreateView();
+        Assert.Throws<ArgumentException>(() => MapPreparedSprite.CreateSdf(new(srgbView, sampler), manifest.Entries["mask"], encoding));
+        Assert.False(srgb.Disposed);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MapSpriteSdfEncoding(0, 0.75f));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MapSpriteSdfEncoding(257, 0.75f));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MapSpriteSdfEncoding(8, 1));
+    }
+
+    /// <summary>Explicit SDF adoption retains failed-adoption ownership and waits for confirmed consuming GPU completion.</summary>
+    /// <returns>The pending stop, disposal and use-retirement assertions.</returns>
+    [Fact]
+    public async Task SdfAtlasOwnershipAsync()
+    {
+        var texture = new RasterTexture();
+        var view = (RasterView)texture.CreateView();
+        var sampler = new RasterSampler();
+        var manifest = MapLibreSpriteManifest.Parse("""{"mask":{"x":0,"y":0,"width":2,"height":2,"sdf":true}}""", 16, 16);
+        Assert.Throws<NotSupportedException>(() => MapSpriteAtlasOwner.AdoptUploaded(texture, view, sampler, manifest));
+        Assert.False(texture.Disposed);
+        await using var owner = MapSpriteAtlasOwner.AdoptSdfUploaded(texture, view, sampler, manifest, new(8, 0.75f));
+        using MapSpriteAtlasUse use = owner.BeginUse();
+        Assert.NotNull(use.Sprites["mask"].SdfEncoding);
+        using var submission = new RasterSubmission();
+        use.AttachSubmission(submission);
+        Task stopped = owner.DisposeAsync().AsTask();
+        Assert.False(stopped.IsCompleted);
+        Assert.Throws<InvalidOperationException>(() => use.Retire());
+        Assert.False(texture.Disposed);
+        submission.Complete();
+        use.Retire();
+        await stopped;
+        Assert.Equal(1, texture.DisposeCount);
+        Assert.Equal(1, view.DisposeCount);
+        Assert.Equal(1, sampler.DisposeCount);
+    }
+
+    /// <summary>Invalid SDF tint or opacity results fail before any map canvas writes.</summary>
+    /// <param name="color">Tint expression.</param>
+    /// <param name="opacity">Opacity expression.</param>
+    /// <returns>Failure atomicity assertions.</returns>
+    [Theory]
+    [InlineData("false", "1")]
+    [InlineData("[\"get\",\"missing\"]", "1")]
+    [InlineData("\"green\"", "2")]
+    [InlineData("\"green\"", "\"0.5\"")]
+    public async Task InvalidSdfPaintAsync(string color, string opacity)
+    {
+        using var texture = new RasterTexture();
+        using IGraphicsTextureView view = texture.CreateView();
+        using var sampler = new RasterSampler();
+        var manifest = MapLibreSpriteManifest.Parse("""{"mask":{"x":0,"y":0,"width":2,"height":2,"sdf":true}}""", 16, 16);
+        var sprite = MapPreparedSprite.CreateSdf(new(view, sampler), manifest.Entries["mask"], new(8, 0.75f));
+        MapLabelStyle style = MapLabelStyle.RasterIcons(new Dictionary<string, MapPreparedSprite> { ["mask"] = sprite }, MapStyleExpression.Parse("\"mask\""), opacityExpression: MapStyleExpression.Parse(opacity)).WithSdfColor(MapStyleExpression.Parse(color));
+        await using Scene scene = await Scene.CreateAsync([MapStyleLayer.Labels("poi", style)]);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
     /// <summary>Camera cubic timing reaches the shared dynamic line paint recorder, not only isolated expression results.</summary>
     /// <returns>Actual recorded stroke widths.</returns>
     [Fact]
@@ -2400,7 +2491,7 @@ public sealed class CartographicStyleTests
 
         public uint ArrayLayers => 1;
 
-        public TextureFormat Format => TextureFormat.Rgba8Unorm;
+        public TextureFormat Format { get; init; } = TextureFormat.Rgba8Unorm;
 
         public TextureUsage Usage => TextureUsage.Sampled;
 
@@ -2433,7 +2524,7 @@ public sealed class CartographicStyleTests
 
         public TextureViewInfo Info { get; } = new()
         {
-            Format = TextureFormat.Rgba8Unorm,
+            Format = texture.Format,
             Dimension = TextureViewDimension.D2,
             BaseMipLevel = 0,
             MipLevelCount = 1,

@@ -460,7 +460,11 @@ public sealed partial class MapSession
                     if (style.TryGetRasterSprite(placement.Geometry, out MapPreparedSprite? sprite))
                     {
                         float opacity = style.ResolveColorOpacity(feature, Camera.Zoom);
-                        if (opacity == 1)
+                        if (sprite!.SdfEncoding is not null)
+                        {
+                            canvas.FillPath(placement.Geometry.Path, sprite.SdfPaint(fillOverride!));
+                        }
+                        else if (opacity == 1)
                         {
                             canvas.DrawImage(sprite!.Image, sprite.Entry.Region, new(0, 0, sprite.Entry.LogicalWidth, sprite.Entry.LogicalHeight));
                         }

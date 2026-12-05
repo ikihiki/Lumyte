@@ -64,7 +64,28 @@ public sealed partial class MapLabelStyle
 
         MapLabelStyle style = Icons(layouts, selector, offset, anchor, avoidCollisions, collisionPadding, pointScale: pointScale, pointRotation: pointRotation, ignorePlacement: ignorePlacement, screenTranslation: screenTranslation, screenTranslationExpression: screenTranslationExpression, pointRotationExpression: pointRotationExpression, pointScaleExpression: pointScaleExpression, colorExpression: opacityExpression is null ? null : MapStyleExpression.Parse("\"#ffffff\""), colorOpacity: opacity, opacityExpression: opacityExpression);
         style._rasterSprites = images;
+        if (images.Values.Any(sprite => sprite.SdfEncoding is not null))
+        {
+            style = style.WithSdfColor(MapStyleExpression.Parse("\"#000000\""));
+        }
+
         return style;
+    }
+
+    /// <summary>Clones an all-SDF point style with a feature/camera tint; color-image tinting remains unsupported.</summary>
+    /// <param name="color">Finite unit-range color expression, validated before recording.</param>
+    /// <returns>A clone sharing immutable prepared resources and their explicit external lifetime.</returns>
+    public MapLabelStyle WithSdfColor(MapStyleExpression color)
+    {
+        ArgumentNullException.ThrowIfNull(color);
+        if (_rasterSprites is null || _rasterSprites.Values.Any(sprite => sprite.SdfEncoding is null))
+        {
+            throw new NotSupportedException("SDF tint requires an all-SDF prepared catalog.");
+        }
+
+        var clone = (MapLabelStyle)MemberwiseClone();
+        clone.ColorExpression = color;
+        return clone;
     }
 
     internal bool TryGetRasterSprite(TextGeometry2D geometry, out MapPreparedSprite? sprite)

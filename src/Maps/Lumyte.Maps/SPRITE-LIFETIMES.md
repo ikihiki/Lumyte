@@ -101,3 +101,33 @@ Software-Vulkan readback checks actual attribute-selected polygon fill regions,
 source alpha plus camera-opacity expression, holes/outside exclusion, translated
 pattern phase and DPI1/2. This is not full MapLibre rasterization parity, nor
 line-pattern support.
+
+## Explicit alpha-SDF point sprites
+
+`MapPreparedSprite.CreateSdf` requires an entry marked sdf plus an immutable
+`MapSpriteSdfEncoding` (source-texel range in(0,256], contour in(0,1)). Sprite JSON
+alone does not describe these encoder values; callers must supply verified
+parameters. Data must use a raw linear Rgba8Unorm/Rgba16Float sampled view, never
+sRGB decoding. Field reconstruction explicitly uses native linear filtering,
+independent of the retained Image2D color sampler. Ordinary constructor/adoption
+continue rejecting sdf entries instead of guessing.
+
+`MapSpriteAtlasOwner.AdoptSdfUploaded` adopts an already uploaded all-SDF atlas
+with the same fail-without-transfer, nonqueued use cap, stopped admission,
+submission proof, drained disposal and retry contracts as color atlases. GPU
+allocation/upload are still application-managed and must already be complete.
+Never dispose a source view while a style/draw list/submission can use it.
+
+`RasterIcons` recognizes all-SDF catalogs and supplies the default black tint.
+`WithSdfColor` returns a clone sharing prepared data, validates before recording
+through the existing feature/camera color/opacity preflight, and rejects bitmap
+or mixed bitmap/SDF catalogs. The raster importer accepts icon-color only for
+this SDF preparation path. Native field masking applies tint/opacity once, with
+existing point size/rotation/anchors/collision and candidate/resource limits.
+
+This group does not add SDF halo/blur, mixed color/SDF sampling, field generation,
+encoder auto-detection, automatic upload or official contour/AA/anchor parity.
+Pattern layers reject SDF resources explicitly. Dedicated software-Vulkan checks
+cover actual imported SDF icons, feature tint/opacity, subregions, rotation/DPI,
+collision and real consuming atlas-use retirement; they are not comprehensive
+MapLibre visual-equivalence or hardware/Browser/AOT proof.

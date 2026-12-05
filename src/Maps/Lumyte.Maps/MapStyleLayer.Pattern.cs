@@ -87,7 +87,7 @@ public sealed partial class MapStyleLayer
         foreach ((string name, MapPreparedSprite sprite) in sprites)
         {
             ArgumentNullException.ThrowIfNull(sprite);
-            if (name.Length is 0 or > 513 || !sprite.OpacitySamplingSupported)
+            if (name.Length is 0 or > 513 || !sprite.OpacitySamplingSupported || sprite.SdfEncoding is not null)
             {
                 throw new ArgumentException("Pattern names or sampler settings are unsupported.", nameof(sprites));
             }

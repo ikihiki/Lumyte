@@ -50,24 +50,20 @@ public sealed class MapSpriteAtlasOwner : IAsyncDisposable
     /// <param name="maxUses">Nonqueued recording/submission lease cap, from1 to4096.</param>
     /// <returns>The sole resource owner. On failure all arguments remain caller-owned and undisposed.</returns>
     public static MapSpriteAtlasOwner AdoptUploaded(IGraphicsTexture texture, IGraphicsTextureView view, IGraphicsSampler sampler, MapLibreSpriteManifest manifest, int maxUses = 64)
+        => AdoptCore(texture, view, sampler, manifest, null, maxUses);
+
+    /// <summary>Adopts an already uploaded all-SDF linear atlas with explicit encoder parameters.</summary>
+    /// <param name="texture">Exclusive completed-upload allocation.</param>
+    /// <param name="view">Exclusive sampled view of this texture.</param>
+    /// <param name="sampler">Exclusive sampler retained with the borrowed image; SDF reconstruction always filters linearly.</param>
+    /// <param name="manifest">All entries must explicitly declare sdf.</param>
+    /// <param name="encoding">Application-verified encoded range and contour.</param>
+    /// <param name="maxUses">Nonqueued use capacity.</param>
+    /// <returns>An owner with unchanged stop/drain/submission-retirement contracts; failure transfers nothing.</returns>
+    public static MapSpriteAtlasOwner AdoptSdfUploaded(IGraphicsTexture texture, IGraphicsTextureView view, IGraphicsSampler sampler, MapLibreSpriteManifest manifest, MapSpriteSdfEncoding encoding, int maxUses = 64)
     {
-        ArgumentNullException.ThrowIfNull(texture);
-        ArgumentNullException.ThrowIfNull(view);
-        ArgumentNullException.ThrowIfNull(sampler);
-        ArgumentNullException.ThrowIfNull(manifest);
-        if (!ReferenceEquals(view.Texture, texture) || maxUses is < 1 or > 4096)
-        {
-            throw new ArgumentException("Atlas view ownership or use capacity is invalid.");
-        }
-
-        var image = new Image2D(view, sampler);
-        var sprites = new Dictionary<string, MapPreparedSprite>(StringComparer.Ordinal);
-        foreach ((string name, MapLibreSpriteEntry entry) in manifest.Entries)
-        {
-            sprites.Add(name, new(image, entry));
-        }
-
-        return new(texture, view, sampler, new ReadOnlyDictionary<string, MapPreparedSprite>(sprites), maxUses);
+        ArgumentNullException.ThrowIfNull(encoding);
+        return AdoptCore(texture, view, sampler, manifest, encoding, maxUses);
     }
 
     /// <summary>Reserves atlas lifetime before recording/preparation; no new lease is admitted after stop starts.</summary>
@@ -148,6 +144,27 @@ public sealed class MapSpriteAtlasOwner : IAsyncDisposable
                 _drained.TrySetResult();
             }
         }
+    }
+
+    private static MapSpriteAtlasOwner AdoptCore(IGraphicsTexture texture, IGraphicsTextureView view, IGraphicsSampler sampler, MapLibreSpriteManifest manifest, MapSpriteSdfEncoding? encoding, int maxUses)
+    {
+        ArgumentNullException.ThrowIfNull(texture);
+        ArgumentNullException.ThrowIfNull(view);
+        ArgumentNullException.ThrowIfNull(sampler);
+        ArgumentNullException.ThrowIfNull(manifest);
+        if (!ReferenceEquals(view.Texture, texture) || maxUses is < 1 or > 4096)
+        {
+            throw new ArgumentException("Atlas view ownership or use capacity is invalid.");
+        }
+
+        var image = new Image2D(view, sampler);
+        var sprites = new Dictionary<string, MapPreparedSprite>(StringComparer.Ordinal);
+        foreach ((string name, MapLibreSpriteEntry entry) in manifest.Entries)
+        {
+            sprites.Add(name, encoding is null ? new(image, entry) : MapPreparedSprite.CreateSdf(image, entry, encoding));
+        }
+
+        return new(texture, view, sampler, new ReadOnlyDictionary<string, MapPreparedSprite>(sprites), maxUses);
     }
 
     private async Task DisposeCoreAsync()
