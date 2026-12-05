@@ -25,6 +25,37 @@ public sealed class MapStyleExpressionTests
     public void NumericResults(string json, double expected)
         => Assert.Equal(expected, Convert.ToDouble(MapStyleExpression.Parse(json).Evaluate(_feature, 5)), 6);
 
+    /// <summary>Mathematical constants and inverse functions compose with bounded arithmetic.</summary>
+    /// <param name="json">Numeric expression.</param>
+    /// <param name="expected">Expected result.</param>
+    [Theory]
+    [InlineData("""["ln",["e"]]""", 1)]
+    [InlineData("""["cos",["pi"]]""", -1)]
+    [InlineData("""["/",["ln2"],["ln",2]]""", 1)]
+    [InlineData("""["log10",1000]""", 3)]
+    [InlineData("""["asin",1]""", Math.PI / 2)]
+    [InlineData("""["acos",-1]""", Math.PI)]
+    [InlineData("""["atan",1]""", Math.PI / 4)]
+    public void MathematicalExpressions(string json, double expected)
+        => Assert.Equal(expected, Assert.IsType<double>(MapStyleExpression.Parse(json).Evaluate(_feature, 0)), 12);
+
+    /// <summary>Domain errors stay explicit and invalid arities fail at import.</summary>
+    [Fact]
+    public void MathematicalErrors()
+    {
+        foreach (string json in new[] { """["asin",2]""", """["acos",-2]""", """["log10",0]""", """["log10",-1]""" })
+        {
+            Assert.Throws<InvalidOperationException>(() => MapStyleExpression.Parse(json).Evaluate(_feature, 0));
+        }
+
+        foreach (string json in new[] { """["pi",1]""", """["e",1]""", """["ln2",1]""", """["atan",1,2]""", """["log10"]""" })
+        {
+            Assert.Throws<NotSupportedException>(() => MapStyleExpression.Parse(json));
+        }
+
+        Assert.Equal(1d, MapStyleExpression.Parse("""["case",true,1,["asin",2]]""").Evaluate(_feature, 0));
+    }
+
     /// <summary>Slice follows code-point string indexing and clamped, truncated relative bounds.</summary>
     /// <param name="json">Slice expression.</param>
     /// <param name="expected">Expected string.</param>

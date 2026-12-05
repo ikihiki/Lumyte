@@ -341,3 +341,6 @@ Session289成功／GPU7スキップ。属性の有無によるred／blue分岐�
 ## Feature-dependent halo color and text opacity
 text-halo-colorとtext-opacityのfeature式を許可。public ResolveHaloColor(feature,zoom)／ResolveColorOpacity(feature,zoom)を追加しfill・halo・opacityを同一source featureで解決する。TryGetの共通preflightで全paintを検証し、camera-only値は候補なしでも検証を維持。feature opacityに依存するconstant色の全体preflightではdummy featureを使わず、実featureのpreflightへ回す。catalog／glyph geometry／halo予約は不変。
 Session290成功／GPU7スキップ。属性の有無によるhalo red／blueとopacity0.5／0.25、実record fill/stroke alpha、不正な欠損属性opacityのcanvas atomic failureを確認。paint batchのMaps回帰も別途実行。feature transform／halo幅、公式default／GPU差分は未対応／未検証。
+
+## Additional numeric expression family
+Mathematical constants e/pi/ln2 and log10/asin/acos/atan now evaluate through the bounded expression engine. Inverse trigonometric results use radians. Nonfinite domain results fail explicitly under the existing preflight-error contract; invalid arities reject at import and lazy branches remain lazy. Session298 passed / GPU7 skipped. These are hand-authored CPU tests, not upstream differential or GPU parity verification; property coverage counts are unchanged.

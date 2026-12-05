@@ -162,8 +162,8 @@ public sealed class MapStyleExpression
 
         bool valid = op switch
         {
-            "zoom" or "id" or "geometry-type" => n == 0,
-            "get" or "has" or "!" or "to-string" or "typeof" or "length" or "upcase" or "downcase" or "abs" or "ceil" or "floor" or "round" or "sqrt" or "ln" or "log2" or "sin" or "cos" or "tan" => n == 1,
+            "zoom" or "id" or "geometry-type" or "e" or "pi" or "ln2" => n == 0,
+            "get" or "has" or "!" or "to-string" or "typeof" or "length" or "upcase" or "downcase" or "abs" or "ceil" or "floor" or "round" or "sqrt" or "ln" or "log2" or "sin" or "cos" or "tan" or "asin" or "acos" or "atan" or "log10" => n == 1,
             "==" or "!=" or ">" or ">=" or "<" or "<=" or "/" or "%" or "^" or "at" or "in" or "!in" => n == 2,
             "-" => n is 1 or 2,
             "slice" => n is 2 or 3,
@@ -197,6 +197,9 @@ public sealed class MapStyleExpression
             bool B(int index) => A(index) is bool result ? result : throw new InvalidOperationException("Expected boolean expression value.");
             switch (op)
             {
+                case "e": return Math.E;
+                case "pi": return Math.PI;
+                case "ln2": return Math.Log(2);
                 case "zoom": return context.Zoom;
                 case "id": return context.Feature.Id;
                 case "geometry-type": return context.Feature.GeometryType.ToString() switch { "LineString" => "LineString", "Point" => "Point", _ => "Polygon" };
@@ -297,6 +300,10 @@ public sealed class MapStyleExpression
                 case "sqrt": return Finite(Math.Sqrt(D(0)));
                 case "ln": return Finite(Math.Log(D(0)));
                 case "log2": return Finite(Math.Log2(D(0)));
+                case "log10": return Finite(Math.Log10(D(0)));
+                case "asin": return Finite(Math.Asin(D(0)));
+                case "acos": return Finite(Math.Acos(D(0)));
+                case "atan": return Math.Atan(D(0));
                 case "sin": return Math.Sin(D(0));
                 case "cos": return Math.Cos(D(0));
                 case "tan": return Finite(Math.Tan(D(0)));
