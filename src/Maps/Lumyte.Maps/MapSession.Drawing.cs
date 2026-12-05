@@ -31,6 +31,7 @@ public sealed partial class MapSession
                 canvas.FillRect(new(0, 0, _viewport.X, _viewport.Y), _style.Background);
                 foreach (MapStyleLayer paint in _style.Layers)
                 {
+                    Vector2 translation = paint.ResolveTranslation(Camera.Zoom);
                     foreach (DrawItem item in items)
                     {
                         Entry entry = item.Entry;
@@ -56,7 +57,7 @@ public sealed partial class MapSession
                             canvas.Save();
                             try
                             {
-                                canvas.ClipOwnershipRect(new Vector2((float)left + paint.Translation.X, (float)placement.Top + paint.Translation.Y), new Vector2((float)right + paint.Translation.X, (float)bottom + paint.Translation.Y));
+                                canvas.ClipOwnershipRect(new Vector2((float)left + translation.X, (float)placement.Top + translation.Y), new Vector2((float)right + translation.X, (float)bottom + translation.Y));
                                 foreach (MapTileLayer layer in entry.Lease!.Value.Layers)
                                 {
                                     if (layer.Name != paint.SourceLayer)
@@ -80,8 +81,8 @@ public sealed partial class MapSession
                                         MapStyleLayer active = resolved;
                                         double sourceCount = 1 << entry.Id.Zoom;
                                         double sourceX = entry.Id.X + ((placement.First + copy) * sourceCount);
-                                        double sourceLeft = (((sourceX / sourceCount) - cameraX) * placement.World) + (_viewport.X / 2.0) + active.Translation.X;
-                                        double sourceTop = (((entry.Id.Y / sourceCount) - cameraY) * placement.World) + (_viewport.Y / 2.0) + active.Translation.Y;
+                                        double sourceLeft = (((sourceX / sourceCount) - cameraX) * placement.World) + (_viewport.X / 2.0) + translation.X;
+                                        double sourceTop = (((entry.Id.Y / sourceCount) - cameraY) * placement.World) + (_viewport.Y / 2.0) + translation.Y;
                                         Placement sourcePlacement = new(sourceLeft, sourceTop, placement.World / sourceCount, placement.World, 0);
                                         if (active.PointRadius is { } radius)
                                         {
@@ -195,8 +196,15 @@ public sealed partial class MapSession
     }
 
     private double ActiveLabelMargin(MapStyleLayer paint)
-        => (paint.Rule is null || (Camera.Zoom >= paint.Rule.MinZoom && Camera.Zoom < paint.Rule.MaxZoom))
-            ? Math.Max(paint.Label?.VisibilityMargin ?? 0, Math.Max(Math.Abs((double)paint.Translation.X), Math.Abs((double)paint.Translation.Y))) : 0;
+    {
+        if (paint.Rule is not null && (Camera.Zoom < paint.Rule.MinZoom || Camera.Zoom >= paint.Rule.MaxZoom))
+        {
+            return 0;
+        }
+
+        Vector2 translation = paint.ResolveTranslation(Camera.Zoom);
+        return Math.Max(paint.Label?.VisibilityMargin ?? 0, Math.Max(Math.Abs((double)translation.X), Math.Abs((double)translation.Y)));
+    }
 
     private bool Eligible(MapTileFeature feature, MapStyleLayer paint)
         => (paint.Rule is null || paint.Rule.Matches(feature, Camera.Zoom)) && (paint.Label is not null
@@ -299,6 +307,7 @@ public sealed partial class MapSession
         long labelCandidates = 0;
         foreach (MapStyleLayer paint in _style.Layers)
         {
+            _ = paint.ResolveTranslation(Camera.Zoom);
             foreach (DrawItem item in items)
             {
                 Entry entry = item.Entry;

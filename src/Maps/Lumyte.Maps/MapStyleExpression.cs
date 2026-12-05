@@ -9,10 +9,14 @@ public sealed class MapStyleExpression
 {
     private readonly Func<Evaluation, object?> _evaluate;
 
-    private MapStyleExpression(Func<Evaluation, object?> evaluate)
+    private MapStyleExpression(Func<Evaluation, object?> evaluate, bool isFeatureConstant)
     {
         _evaluate = evaluate;
+        IsFeatureConstant = isFeatureConstant;
     }
+
+    /// <summary>Gets a value indicating whether the expression can be evaluated without feature data.</summary>
+    public bool IsFeatureConstant { get; }
 
     /// <summary>Compiles supported expression syntax, rejecting unknown operators before recording.</summary>
     /// <param name="json">Expression JSON, at most 64 KiB characters, 1024 nodes and depth 32.</param>
@@ -27,7 +31,7 @@ public sealed class MapStyleExpression
 
         using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 32 });
         int nodes = 0;
-        return new(Compile(document.RootElement, ref nodes));
+        return new(Compile(document.RootElement, ref nodes), FeatureConstant(document.RootElement));
     }
 
     /// <summary>Evaluates against immutable feature data and a finite camera zoom.</summary>
@@ -43,6 +47,22 @@ public sealed class MapStyleExpression
         }
 
         return _evaluate(new Evaluation(feature, zoom));
+    }
+
+    private static bool FeatureConstant(JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() == 0 || value[0].ValueKind != JsonValueKind.String)
+        {
+            return true;
+        }
+
+        string? op = value[0].GetString();
+        if (op == "literal")
+        {
+            return true;
+        }
+
+        return op is not ("get" or "has" or "id" or "geometry-type") && value.EnumerateArray().Skip(1).All(FeatureConstant);
     }
 
     private static Func<Evaluation, object?> Compile(JsonElement value, ref int nodes, Dictionary<string, Func<Evaluation, object?>>? variables = null)

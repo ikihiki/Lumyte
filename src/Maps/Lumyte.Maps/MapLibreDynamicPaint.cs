@@ -20,6 +20,11 @@ internal static class MapLibreDynamicPaint
 
             foreach ((string key, JsonNode? value) in properties.ToArray())
             {
+                if (key is "fill-translate" or "line-translate" or "circle-translate")
+                {
+                    continue;
+                }
+
                 JsonNode? expressionNode = value is JsonObject identity && identity["type"]?.GetValue<string>() == "identity" ? LegacyIdentity(key, identity)
                     : value is JsonObject function && function.ContainsKey("stops") ? LegacyFunction(function) : value;
                 if (expressionNode is not JsonArray array || array.Count == 0 || array[0] is not JsonValue first || !first.TryGetValue(out string? op))
@@ -150,7 +155,7 @@ internal static class MapLibreDynamicPaint
                 outlineColor = new(outline.R, outline.G, outline.B, outline.A * (float)opacity);
             }
 
-            return new(basis.SourceLayer, color, stroke, radius, basis.Rule, pattern, outlineColor: outlineColor, circleStrokeWidth: circleWidth, circleStrokeColor: circleColor, translation: basis.Translation);
+            return new(basis.SourceLayer, color, stroke, radius, basis.Rule, pattern, outlineColor: outlineColor, circleStrokeWidth: circleWidth, circleStrokeColor: circleColor, translation: basis.Translation, translationExpression: basis.TranslationExpression);
         };
         using var document = JsonDocument.Parse(node.ToJsonString());
         return document.RootElement.Clone();
