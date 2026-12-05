@@ -131,7 +131,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.symbol-height-offset`: 未対応
 - `layout.symbol-height-anchor`: 未対応
 - `layout.visibility`: 基本対応（literal／camera式 visible/none。属性依存は拒否、GPU比較未検証）
-- `paint.icon-opacity`: 制限付き（明示icon-color併用時のみ。literal／feature・zoom式、塗りとhaloのalphaへ合成。GPU／SDF sprite比較未検証）
+- `paint.icon-opacity`: 制限付き（vectorは明示icon-color併用、rasterは独立opacity対応。literal／feature・zoom式。rasterのsource alpha合成はVulkan画素検証済み、SDF／公式比較未完）
 - `paint.icon-color`: 制限付き（事前準備vectorを単色maskとして明示tint。literal／feature・zoom式。GPU／SDF sprite比較未検証）
 - `paint.icon-halo-color`: 制限付き（明示icon-color併用時のみ。literal／feature・zoom式。GPU／SDF sprite比較未検証）
 - `paint.icon-halo-width`: 制限付き（明示icon-color併用時のみ。literal／zoom・feature式、feature stroke幅上限512、論理幅をscale補償。GPU／SDF sprite比較未検証）
@@ -960,3 +960,23 @@ pixel proof, not just prior baseline tests. It is not official MapLibre pixel pa
 or hardware/Browser/AOT proof. Production upload/fence owner helper, bitmap opacity/
 SDF/tint policy, multi-atlas ownership/merge and automatic complete style preparation
 remain unfinished.
+
+## Raster icon opacity expressions (CPU + Vulkan pixels verified)
+Prepared raster icons accept literal/feature/camera icon-opacity independently of
+icon-color. Existing bounded expression/range validation runs before canvas writes.
+Opacity1 retains DrawImage;0 emits no image commands while retaining normal label
+placement/collision semantics; fractional opacity fills prepared rectangle geometry
+with source-relative image pattern +native PaintGraph2D.Opacity. Atlas sampling
+uses entry pixel ratio, source-relative decal extension and straight/premultiplied
+alpha metadata. No bitmap RGB tint/mask approximation or GPU ownership transfer.
+Fractional-opacity preparation explicitly requires matching min/mag filters and
+anisotropy1 (nearest or linear), rather than silently changing other sampler modes.
+CPU tests check camera interpolation and bad range/type/missing-attribute failure
+atomicity. Dedicated Vulkan atlas tests now cover opacity0/0.5/1 across0/90 rotation
+and DPI1/2; feature-driven0.5 composes source blue alpha128 into output SRGB137,
+while opaque green at0.5 yields188. Existing input/view owners remain alive until
+submission completion.
+Official Fallout Session449 passed/0 skipped (441 CPU +8 actual Vulkan tests):
+/tmp/lumyte-raster-opacity-verified.log, Mesa lavapipe. Production fence-aware atlas
+ownership/upload, SDF/tint/halo, arbitrary sampler/minification parity, pattern/style
+completion and official/hardware/Browser comparisons remain unfinished.

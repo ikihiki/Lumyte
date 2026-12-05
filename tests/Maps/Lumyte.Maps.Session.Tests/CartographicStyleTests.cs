@@ -71,6 +71,33 @@ public sealed class CartographicStyleTests
         Assert.False(texture.Disposed);
     }
 
+    /// <summary>Raster opacity reuses feature/camera preflight and cannot leave partial background/image commands.</summary>
+    /// <param name="alpha">Invalid opacity expression.</param>
+    /// <returns>The failure-atomicity assertions.</returns>
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("1.1")]
+    [InlineData("""["get","absent"]""")]
+    [InlineData("""["literal","bad"]""")]
+    public async Task RasterOpacityPreflightAsync(string alpha)
+    {
+        using var texture = new RasterTexture();
+        using IGraphicsTextureView view = texture.CreateView();
+        using var sampler = new RasterSampler();
+        var manifest = MapLibreSpriteManifest.Parse("""{"icon":{"x":0,"y":0,"width":1,"height":1}}""", 16, 16);
+        var catalog = new Dictionary<string, MapPreparedSprite> { ["icon"] = new(new(view, sampler), manifest.Entries["icon"]) };
+        string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"icons\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":\"icon\"},\"paint\":{\"icon-opacity\":" + alpha + "}}]}";
+        MapStyle imported = MapLibreStyle.ParseWithRasterIcons(json, "cartographic", "v1", "osm", catalog);
+        await using Scene scene = await Scene.CreateAsync(imported.Layers.ToArray());
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+        string cameraJson = json.Replace(alpha, """["interpolate",["linear"],["zoom"],0,0,10,1]""", StringComparison.Ordinal);
+        MapStyle camera = MapLibreStyle.ParseWithRasterIcons(cameraJson, "cartographic", "v1", "osm", catalog);
+        Assert.Equal(0.5f, camera.Layers[0].Label!.ResolveColorOpacity(5));
+    }
+
     /// <summary>Unsupported SDF and invalid image regions fail during preparation, never midway through recording.</summary>
     [Fact]
     public void RasterPreparationValidation()

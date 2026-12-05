@@ -459,7 +459,15 @@ public sealed partial class MapSession
                     canvas.ConcatTransform(placement.Transform);
                     if (style.TryGetRasterSprite(placement.Geometry, out MapPreparedSprite? sprite))
                     {
-                        canvas.DrawImage(sprite!.Image, sprite.Entry.Region, new(0, 0, sprite.Entry.LogicalWidth, sprite.Entry.LogicalHeight));
+                        float opacity = style.ResolveColorOpacity(feature, Camera.Zoom);
+                        if (opacity == 1)
+                        {
+                            canvas.DrawImage(sprite!.Image, sprite.Entry.Region, new(0, 0, sprite.Entry.LogicalWidth, sprite.Entry.LogicalHeight));
+                        }
+                        else if (opacity > 0)
+                        {
+                            canvas.FillPath(placement.Geometry.Path, PaintGraph2D.Opacity(opacity, sprite!.OpacityPaint));
+                        }
                     }
                     else if (pass == 0)
                     {

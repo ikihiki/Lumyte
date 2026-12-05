@@ -23,8 +23,10 @@ public sealed partial class MapLabelStyle
     /// <param name="screenTranslationExpression">Optional camera-only translation pair.</param>
     /// <param name="pointRotationExpression">Optional feature/zoom rotation.</param>
     /// <param name="pointScaleExpression">Optional feature/zoom scale.</param>
+    /// <param name="opacity">Literal alpha multiplier in [0,1].</param>
+    /// <param name="opacityExpression">Optional feature/zoom opacity multiplier.</param>
     /// <returns>Bounded image commands with shared anchors/collision/stop preflight; no texture ownership transfer.</returns>
-    public static MapLabelStyle RasterIcons(IReadOnlyDictionary<string, MapPreparedSprite> icons, MapStyleExpression selector, Vector2 offset = default, Vector2? anchor = null, bool avoidCollisions = true, float collisionPadding = 2, float pointScale = 1, float pointRotation = 0, bool ignorePlacement = false, Vector2 screenTranslation = default, MapStyleExpression? screenTranslationExpression = null, MapStyleExpression? pointRotationExpression = null, MapStyleExpression? pointScaleExpression = null)
+    public static MapLabelStyle RasterIcons(IReadOnlyDictionary<string, MapPreparedSprite> icons, MapStyleExpression selector, Vector2 offset = default, Vector2? anchor = null, bool avoidCollisions = true, float collisionPadding = 2, float pointScale = 1, float pointRotation = 0, bool ignorePlacement = false, Vector2 screenTranslation = default, MapStyleExpression? screenTranslationExpression = null, MapStyleExpression? pointRotationExpression = null, MapStyleExpression? pointScaleExpression = null, float opacity = 1, MapStyleExpression? opacityExpression = null)
     {
         ArgumentNullException.ThrowIfNull(icons);
         if (icons.Count > 4096)
@@ -38,6 +40,11 @@ public sealed partial class MapLabelStyle
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(name);
             ArgumentNullException.ThrowIfNull(sprite);
+            if ((opacity != 1 || opacityExpression is not null) && !sprite.OpacitySamplingSupported)
+            {
+                throw new NotSupportedException("Raster opacity requires matching min/mag filters without anisotropy.");
+            }
+
             if (name.Length > 513)
             {
                 throw new ArgumentException("Raster icon namespace capacity exceeded.");
@@ -55,7 +62,7 @@ public sealed partial class MapLabelStyle
             images.Add(geometry, sprite);
         }
 
-        MapLabelStyle style = Icons(layouts, selector, offset, anchor, avoidCollisions, collisionPadding, pointScale: pointScale, pointRotation: pointRotation, ignorePlacement: ignorePlacement, screenTranslation: screenTranslation, screenTranslationExpression: screenTranslationExpression, pointRotationExpression: pointRotationExpression, pointScaleExpression: pointScaleExpression);
+        MapLabelStyle style = Icons(layouts, selector, offset, anchor, avoidCollisions, collisionPadding, pointScale: pointScale, pointRotation: pointRotation, ignorePlacement: ignorePlacement, screenTranslation: screenTranslation, screenTranslationExpression: screenTranslationExpression, pointRotationExpression: pointRotationExpression, pointScaleExpression: pointScaleExpression, colorExpression: opacityExpression is null ? null : MapStyleExpression.Parse("\"#ffffff\""), colorOpacity: opacity, opacityExpression: opacityExpression);
         style._rasterSprites = images;
         return style;
     }

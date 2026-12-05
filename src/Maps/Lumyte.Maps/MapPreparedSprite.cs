@@ -1,3 +1,5 @@
+using System.Numerics;
+using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
 
 namespace Lumyte.Maps;
@@ -25,7 +27,17 @@ public sealed class MapPreparedSprite
         }
 
         // Validate image source and view before a session can begin writing commands.
-        _ = PaintGraph2D.ImagePattern(new() { View = image.View, Source = entry.Region, Alpha = image.Alpha });
+        OpacityPaint = PaintGraph2D.ImagePattern(new()
+        {
+            View = image.View,
+            Source = entry.Region,
+            Alpha = image.Alpha,
+            PatternToLocal = Matrix3x2.CreateScale(1 / entry.PixelRatio),
+            TileX = ImageTileMode2D.Decal,
+            TileY = ImageTileMode2D.Decal,
+            Filter = image.Sampler.Desc.MagFilter == FilterMode.Nearest ? ImageFilter2D.Nearest : ImageFilter2D.Linear,
+        });
+        OpacitySamplingSupported = image.Sampler.Desc.MinFilter == image.Sampler.Desc.MagFilter && image.Sampler.Desc.MaxAnisotropy == 1;
         Image = image;
         Entry = entry;
     }
@@ -35,4 +47,8 @@ public sealed class MapPreparedSprite
 
     /// <summary>Gets immutable atlas metadata.</summary>
     public MapLibreSpriteEntry Entry { get; }
+
+    internal PaintGraph2D OpacityPaint { get; }
+
+    internal bool OpacitySamplingSupported { get; }
 }

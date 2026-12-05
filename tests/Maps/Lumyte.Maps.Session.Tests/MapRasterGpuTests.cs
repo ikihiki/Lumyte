@@ -47,31 +47,36 @@ public sealed partial class MapVisualTests
         var image = new Image2D(view, sampler);
         var manifest = MapLibreSpriteManifest.Parse("""{"icon":{"x":2,"y":0,"width":2,"height":2}}""", 4, 2);
         var catalog = new Dictionary<string, MapPreparedSprite> { ["Point"] = new(image, manifest.Entries["icon"]) };
-        foreach (float dpi in new[] { 1f, 2f })
+        foreach (float opacity in new[] { 0f, 0.5f, 1f })
         {
-            foreach (int rotation in new[] { 0, 90 })
+            foreach (float dpi in new[] { 1f, 2f })
             {
-                string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"icon\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":[\"get\",\"name\"],\"icon-size\":8,\"icon-rotate\":" + rotation + "}}]}";
-                MapStyle imported = MapLibreStyle.ParseWithRasterIcons(json, "cartographic-gpu", "v1", "osm", catalog);
-                var style = new MapStyle(imported.SchemaId, "v1", new(0, 0, 0, 1), imported.Layers);
-                await using var memory = new MemoryManager();
-                await using var manager = new ResourceManager("raster-gpu", new Source(), [new CartographicStage()], memory, new Runtime());
-                await using var map = new MapSession(manager, new CartographicTiles(), style, new(), [new(0, 0, 0)]);
-                map.SetViewport(new(512, 128));
-                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                while (map.PublishedTiles != 1)
+                foreach (int rotation in new[] { 0, 90 })
                 {
-                    map.Advance();
-                    await Task.Delay(1, deadline.Token);
-                }
+                    string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"icon\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":[\"get\",\"name\"],\"icon-size\":8,\"icon-rotate\":" + rotation + "}}]}";
+                    string alpha = opacity == 0.5f ? """["case",["has","name"],0.5,1]""" : opacity == 0 ? "0" : "1";
+                    json = json.Replace("}}]}", "},\"paint\":{\"icon-opacity\":" + alpha + "}}]}", StringComparison.Ordinal);
+                    MapStyle imported = MapLibreStyle.ParseWithRasterIcons(json, "cartographic-gpu", "v1", "osm", catalog);
+                    var style = new MapStyle(imported.SchemaId, "v1", new(0, 0, 0, 1), imported.Layers);
+                    await using var memory = new MemoryManager();
+                    await using var manager = new ResourceManager("raster-gpu", new Source(), [new CartographicStage()], memory, new Runtime());
+                    await using var map = new MapSession(manager, new CartographicTiles(), style, new(), [new(0, 0, 0)]);
+                    map.SetViewport(new(512, 128));
+                    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                    while (map.PublishedTiles != 1)
+                    {
+                        map.Advance();
+                        await Task.Delay(1, deadline.Token);
+                    }
 
-                var canvas = new Canvas2D();
-                canvas.Begin();
-                map.Record(canvas);
-                byte[] pixels = await RenderAsync(device, canvas.End(), null, dpi);
-                Pixel(pixels, dpi, rotation == 0 ? 252 : 256, rotation == 0 ? 64 : 60, 0, 255, 0);
-                Pixel(pixels, dpi, rotation == 0 ? 260 : 256, rotation == 0 ? 64 : 68, 0, 0, 188);
-                Pixel(pixels, dpi, 244, 64, 0, 0, 0);
+                    var canvas = new Canvas2D();
+                    canvas.Begin();
+                    map.Record(canvas);
+                    byte[] pixels = await RenderAsync(device, canvas.End(), null, dpi);
+                    Pixel(pixels, dpi, rotation == 0 ? 252 : 256, rotation == 0 ? 64 : 60, 0, opacity == 0 ? (byte)0 : opacity == 1 ? (byte)255 : (byte)188, 0);
+                    Pixel(pixels, dpi, rotation == 0 ? 260 : 256, rotation == 0 ? 64 : 68, 0, 0, opacity == 0 ? (byte)0 : opacity == 1 ? (byte)188 : (byte)137);
+                    Pixel(pixels, dpi, 244, 64, 0, 0, 0);
+                }
             }
         }
     }
