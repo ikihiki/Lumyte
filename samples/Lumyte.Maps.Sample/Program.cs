@@ -9,6 +9,12 @@ using Lumyte.UI.Application.Desktop;
 using Lumyte.UI.Application.Headless;
 using Microsoft.Extensions.DependencyInjection;
 
+if (args.Contains("--openfreemap", StringComparer.Ordinal))
+{
+    await OpenFreeMapSample.RunAsync(args);
+    return;
+}
+
 bool desktop = args.Contains("desktop", StringComparer.Ordinal);
 if (args.Any(argument => argument is not "headless" and not "desktop"))
 {

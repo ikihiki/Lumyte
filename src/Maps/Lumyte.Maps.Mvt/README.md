@@ -39,3 +39,13 @@ BoundedMvtRegistrationはHTTP等の信頼したadapter向けの有限ID・profil
 その内容revisionを受理する。input/reservation上限はここでも検査し、stageはaddressのvariant/subresourceと
 owner identityを検査する。adapterが元storageを変更しない責任を持つ。local/memory経路のowner検査は維持する。
 Mvt assemblyはHttpへ依存しない。
+
+## 明示的なOpenMapTilesの部分対応
+
+`MvtSchema.OpenMapTilesBaseGeometry` をdecodeまたはlocal/bounded/HTTP registrationに指定すると、
+`transportation` の線・面と `building` / `water` の面を、元のレイヤー名のまま読みます。
+その他のレイヤーは描画対象外です。外側のwireと属性の読取り・割当ても同じ容量制限へ計上しますが、
+対象外featureのgeometryの意味検証はしません。全OpenMapTiles仕様や任意のMapLibre Styleの互換性を意味しません。
+対応するtile setとstyleには `MvtDecoder.OpenMapTilesSchemaId` を指定してください。
+既定の `MvtSchema.Fixture` は従来どおりroads/buildings/water以外を拒否します。
+schemaの異なるlocal/bounded/HTTP登録はResourceIdとvariantを共有しません。

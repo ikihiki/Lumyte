@@ -187,9 +187,9 @@ public sealed class MvtDecoderTests
         Assert.Throws<InvalidDataException>(() => MvtDecoder.Decode(Field(3, Join(Field(1, "roads"u8.ToArray()), Scalar(15, 2), Field(4, [56, 2]))), new("bool")));
     }
 
-    internal static byte[] Tile(string name, uint extent, uint[] geometry, bool packed = true, int featureCount = 1, uint[]? tags = null)
+    internal static byte[] Tile(string name, uint extent, uint[] geometry, bool packed = true, int featureCount = 1, uint[]? tags = null, uint? geometryType = null)
     {
-        byte[] feature = Join(Scalar(3, name == "roads" || name == "transportation" ? 2U : 3U), Repeated(2, tags ?? [0, 0], packed), Repeated(4, geometry, packed));
+        byte[] feature = Join(Scalar(3, geometryType ?? (name == "roads" || name == "transportation" ? 2U : 3U)), Repeated(2, tags ?? [0, 0], packed), Repeated(4, geometry, packed));
         byte[] layer = Join([Field(1, Encoding.UTF8.GetBytes(name)), Scalar(15, 2), Scalar(5, extent), Field(3, "class"u8.ToArray()), Field(4, Field(1, "primary"u8.ToArray())), .. Enumerable.Repeat(Field(2, feature), featureCount)]);
         return Field(3, layer);
     }

@@ -49,7 +49,7 @@ public sealed class MvtResourceStage : IResourceSourceStage<MapTileContent>
         ResourceSourceSnapshot snapshot = await context.OpenSourceAsync(context.Address.Id, cancellationToken: cancellationToken);
         if (snapshot is LocalMvtSource.Snapshot local && ReferenceEquals(local.Registration, _local))
         {
-            return MvtDecoder.Decode(local.Content, _local!.Profile, snapshot.Revision);
+            return MvtDecoder.Decode(local.Content, _local!.Profile, snapshot.Revision, _local.Schema);
         }
 
         if (snapshot is InMemoryMvtSource.Snapshot memory && ReferenceEquals(memory.Registration, _memory))
@@ -59,7 +59,7 @@ public sealed class MvtResourceStage : IResourceSourceStage<MapTileContent>
 
         if (snapshot is BoundedMvtRegistration.Snapshot bounded && ReferenceEquals(bounded.Registration, _bounded))
         {
-            return MvtDecoder.Decode(bounded.Content, _bounded!.Profile, snapshot.Revision);
+            return MvtDecoder.Decode(bounded.Content, _bounded!.Profile, snapshot.Revision, _bounded.Schema);
         }
 
         throw new InvalidOperationException("The registered source must supply its own bounded memory snapshot.");
