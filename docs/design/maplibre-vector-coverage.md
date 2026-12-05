@@ -295,3 +295,7 @@ legacy function／anchor式／公式GPU差分は未対応。既存回転なしca
 
 ## UTF-16 slice preservation and scratch removal
 文字列sliceのRune配列・StringBuilder・文字ごとの一時文字列を廃止し、bounded UTF-16文字列を走査して結果substringのみ生成する。正常なsurrogate pairは1 code point、単独surrogateは元のUTF-16 unitのまま保持する。lengthとsliceのindex規則を統一。最大16384文字と不正surrogate混在のfeature属性を試験。Session249成功／GPU7スキップ。公式fixture差分・全体の割当会計は未完で、描画プロパティ数の増加とは数えない。
+
+## Camera point rotation
+public PointRotationExpression／ResolvePointRotationを追加し、point icon/text-rotateのzoom-only式を共有transform recorderへ接続。有限numberのみ許可、mod360正規化。feature依存式とline placementは拒否し、候補ゼロでもcanvas書込み前に解決検証。既存anchor・offset・collision経路とconservative visibility marginを維持。
+Session254成功／GPU7スキップ。literal／式選択iconの実record行列・補間・型不正・overflow・候補なしatomic failureを試験。属性依存rotation／legacy関数／line rotation／公式GPU差分は未対応。

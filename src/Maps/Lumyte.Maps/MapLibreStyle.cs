@@ -366,7 +366,7 @@ public static class MapLibreStyle
             throw new NotSupportedException("Prepared line text currently requires center anchor and zero offset.");
         }
 
-        float rotation = layout.TryGetProperty("text-rotate", out JsonElement rotationValue) ? rotationValue.GetSingle() : 0;
+        (float rotation, MapStyleExpression? rotationExpression) = Rotation(layout, "text-rotate");
         if (!float.IsFinite(rotation) || (placement == MapLabelPlacement.AlongLine && rotation != 0))
         {
             throw new NotSupportedException("text-rotate requires finite point rotation; line rotation is unsupported.");
@@ -374,7 +374,7 @@ public static class MapLibreStyle
 
         (Vector2 screenTranslation, MapStyleExpression? screenExpression) = Translation(paint, "text");
         bool overlap = layout.TryGetProperty("text-allow-overlap", out JsonElement allow) && allow.GetBoolean();
-        return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(prepared, selector, offset, anchor, !overlap, (float)Number(layout, "text-padding", 2), haloWidth, haloColor, placement, placementName == "line" ? spacing : 0, upright, maxAngle, pointScale: pointScale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "text"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression), rule);
+        return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(prepared, selector, offset, anchor, !overlap, (float)Number(layout, "text-padding", 2), haloWidth, haloColor, placement, placementName == "line" ? spacing : 0, upright, maxAngle, pointScale: pointScale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "text"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression), rule);
     }
 
     private static bool IgnorePlacement(JsonElement layout, string prefix)
@@ -456,7 +456,7 @@ public static class MapLibreStyle
 
         (Vector2 screenTranslation, MapStyleExpression? screenExpression) = Translation(paint, "icon");
         float scale = (float)Number(layout, "icon-size", 1);
-        float rotation = layout.TryGetProperty("icon-rotate", out JsonElement rotationValue) ? rotationValue.GetSingle() : 0;
+        (float rotation, MapStyleExpression? rotationExpression) = Rotation(layout, "icon-rotate");
         if (!float.IsFinite(rotation) || !float.IsFinite(scale))
         {
             throw new NotSupportedException("icon-size and icon-rotate must be finite.");
@@ -467,10 +467,22 @@ public static class MapLibreStyle
             TextLayout2D icon = icons[image.GetString()!];
             Rect2D bounds = icon.Bounds;
             Vector2 origin = offset - new Vector2(bounds.X + (bounds.Width * ax), bounds.Y + (bounds.Height * ay));
-            return MapStyleLayer.Symbols(sourceLayer, icon, origin, !overlap, rule, (float)Number(layout, "icon-padding", 2), scale, rotation, IgnorePlacement(layout, "icon"), screenTranslation, screenExpression);
+            return MapStyleLayer.Symbols(sourceLayer, icon, origin, !overlap, rule, (float)Number(layout, "icon-padding", 2), scale, rotation, IgnorePlacement(layout, "icon"), screenTranslation, screenExpression, rotationExpression);
         }
 
-        return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(icons, selector, offset, new Vector2(ax, ay), !overlap, (float)Number(layout, "icon-padding", 2), pointScale: scale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "icon"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression), rule);
+        return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(icons, selector, offset, new Vector2(ax, ay), !overlap, (float)Number(layout, "icon-padding", 2), pointScale: scale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "icon"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression), rule);
+    }
+
+    private static (float Value, MapStyleExpression? Expression) Rotation(JsonElement layout, string property)
+    {
+        if (!layout.TryGetProperty(property, out JsonElement value))
+        {
+            return (0, null);
+        }
+
+        return value.ValueKind == JsonValueKind.Array
+            ? (0, MapStyleExpression.Parse(value.GetRawText()))
+            : (value.GetSingle(), null);
     }
 
     private static (Vector2 Offset, MapStyleExpression? Expression) Translation(JsonElement paint, string type)

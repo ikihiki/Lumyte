@@ -225,7 +225,7 @@ public sealed partial class MapSession
                             {
                                 Matrix3x2 transform = Matrix3x2.CreateTranslation(style.PointOffset(layout!))
                                     * Matrix3x2.CreateScale(style.PointScale)
-                                    * Matrix3x2.CreateRotation(style.PointRotation * MathF.PI / 180)
+                                    * Matrix3x2.CreateRotation(style.ResolvePointRotation(Camera.Zoom) * MathF.PI / 180)
                                     * Matrix3x2.CreateTranslation(anchor);
                                 GlyphPlacement[] glyphs = layout!.Geometry.Select(geometry => new GlyphPlacement(geometry, transform)).ToArray();
                                 RecordLabel(canvas, layout, style, default, glyphs, accepted);

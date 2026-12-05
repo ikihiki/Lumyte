@@ -710,6 +710,46 @@ public sealed class CartographicStyleTests
         Assert.Equal(0, canvas.End().Count);
     }
 
+    /// <summary>Camera rotation reaches literal and selected icon transforms.</summary>
+    /// <param name="selected">Whether selection uses an expression.</param>
+    /// <returns>The recording assertions.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SymbolCameraRotationAsync(bool selected)
+    {
+        string image = selected ? """["literal","marker"]""" : "\"marker\"";
+        string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"icons\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":" + image + ",\"icon-allow-overlap\":true,\"icon-rotate\":[\"interpolate\",[\"linear\"],[\"zoom\"],0,90,2,270]}}]}";
+        MapStyle style = MapLibreStyle.Parse(json, "schema", "revision", "osm", new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") });
+        Assert.Equal(180, style.Layers[0].Label!.ResolvePointRotation(1));
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        DrawList2D recording = Record(scene.Map);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        FillPathCommand2D first = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(recording)!).OfType<FillPathCommand2D>().First();
+        Assert.InRange(first.State.Transform.M12, 0.9999f, 1.0001f);
+        Assert.InRange(first.State.Transform.M11, -0.0001f, 0.0001f);
+    }
+
+    /// <summary>Rotation failures are detected even without matching candidates.</summary>
+    /// <param name="result">Invalid expression output.</param>
+    /// <returns>The atomic failure assertions.</returns>
+    [Theory]
+    [InlineData("null")]
+    [InlineData("\"90\"")]
+    [InlineData("1e100")]
+    public async Task InvalidCameraRotationAsync(string result)
+    {
+        var label = new MapLabelStyle(new Dictionary<string, TextLayout2D>(), pointRotationExpression: MapStyleExpression.Parse("[\"step\",[\"zoom\"],0,1," + result + "]"));
+        await using Scene scene = await Scene.CreateAsync([MapStyleLayer.Labels("absent", label)]);
+        scene.Map.SetCamera(new(0, 0, 1));
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+        Assert.Throws<ArgumentException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D>(), pointRotationExpression: MapStyleExpression.Parse("""["get","angle"]""")));
+        Assert.Throws<ArgumentException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D>(), placement: MapLabelPlacement.AlongLine, pointRotationExpression: MapStyleExpression.Parse("""["zoom"]""")));
+    }
+
     /// <summary>Camera translation pairs resolve identically for rendering and public inspection.</summary>
     /// <param name="selected">Whether the icon name is expression-selected.</param>
     /// <returns>The recorded camera expression assertions.</returns>
