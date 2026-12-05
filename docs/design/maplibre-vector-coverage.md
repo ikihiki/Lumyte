@@ -1831,3 +1831,46 @@ request prevalidation, caller/owner stop midway without a third request, and a
 broader loader attempting to escape the original style directory. No new GPU/
 Browser/AOT or official renderer evidence. All local/unpushed; comprehensive
 requested implementation remains unfinished.
+
+
+## Local resolved metadata -> finite source graph / own-session bootstrap group
+
+MapLibreVectorSourceBinding supplies explicit distinct dataset ids/revisions,
+decoder profiles and fallback credit. MapLibreResolvedVectorSources.Prepare
+copies exact ordinal bindings and one to256 examined root ids (including repeats),
+normalizes/deduplicates/sorts demand and prepares immutable matching tile-set/HTTP/
+decoder registrations. Known zoom/coverage exclusion remains explicit; root zoom
+must fit the selected union. No clients, IO or owners are created by preparation.
+
+Explicit overzoom0..8 is recorded with the preparation; enabled projection derives
+nearest finite source ancestors and deduplicates shared sibling dependencies.
+CreateCompositeTileSet uses the same allowance and existing required aggregate
+wrapper/projection/decode/geometry budgets. CreateSourceGroup is a separate explicit
+caller-owned native owner with existing per-source summed residency/admission
+limits and no immediate requests. At most16 sources x256 root routes/4096 total
+endpoints; source-specific entry caps still apply. Session/manager/group ordering,
+tracked resident dependencies, all-required failure and source HTTP shutdown are
+unchanged. Prepared dictionaries/root arrays do not retain mutable caller config.
+
+This connects style URL/selected metadata preparation to the existing own map
+session, not font/glyph/sprite acquisition/upload, dynamic viewport materialization,
+general resampling, Browser or comprehensive renderer compatibility.
+
+Full official Fallout Maps tile/HTTP224 passed/0 skipped
+(/tmp/lumyte-prepared-sources-verified.log;530ms tests/37s group), including prior
+transport/style/metadata/decode regressions. New preparation tests cover mutable
+input snapshot isolation, wrapped/duplicate root demand, exact source/stage keys,
+read-only views, aggregate owner/decode budget rejection, explicit shared ancestor
+routes, disabled overzoom, invalid/missing/duplicate dataset bindings, root count/
+zoom/Y validation and cancellation. A declaration analyzer issue was fixed before
+successful full verification.
+
+Real native loopback integration acquires the style URL, selects inline source
+metadata without extra requests, prepares registrations and a composed style,
+creates the explicit HTTP owner/manager, fetches and decodes both MVT sources,
+bootstraps MapSession and records own drawing commands without additional HTTP.
+Required source404 fails the composite rather than publishing partial data.
+Session stop reaches zero session residency before manager/source-owner cleanup.
+These are actual HTTP/decode/CPU-record checks, not new GPU pixel, official renderer,
+Browser/AOT or full automatic-resource/materialization evidence. All verified
+changes remain local/unpushed; comprehensive objective is unfinished.

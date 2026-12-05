@@ -105,7 +105,8 @@ dataset/route/policyが異なる内容を混同しない。明示した集約予
 groupは各HTTP sourceを所有し、DisposeAsyncで全sourceを停止して終端を回収する。
 managerと利用sessionを先に解放する。現在のgroupはnative公開配信向けで、
 認証header・borrowed client注入を持たない。styleの複数sourceレイヤーを1枚へ描画する
-painter統合は別の未完作業であり、この取得groupだけでは複数source styleは表示できない。
+painter統合には以下のcomposite graphと対応style準備を利用する。
+この取得group単体は表示を開始しない。
 
 ## 複数ソースを1つのSessionへ合成
 
@@ -125,7 +126,7 @@ sourceの取得・デコードはResourcesのresident依存として追跡する
 decoded/peak/feature/vertex最大値の合計に加え、wrapper8Mi／scratch64Ki以上が必要。
 sessionのresident予算もこの集約profile以上にする。停止順はsession→manager→group。
 metadataで既知のzoom／地理範囲外は空入力になるが、範囲内の未登録tileやHTTP404は失敗のまま。
-異なるsource zoomのresamplingやviewportでの再登録は未対応。
+明示的ancestor overzoom以外の一般的なresamplingやviewportでの再登録は未対応。
 
 ### 明示的なsource overzoom
 
@@ -204,3 +205,37 @@ allocation pool or exact GC/RSS/TLS accounting. Transport/parser/selection worki
 memory remains separately bounded and budgeted; a manifest can be acquired and
 then rejected when its charge exceeds the remaining result allowance. No result
 or global cache is published in that case, and the loader remains usable.
+
+## Resolved metadata to finite own-session source graphs
+
+Call `resolved.Prepare(bindings, candidates, maxOverzoom, cancellationToken)` with
+exact selected source-id keys and immutable `MapLibreVectorSourceBinding` values.
+Each binding supplies a distinct nonsecret dataset id/revision, decoder profile
+and fallback attribution. Preparation copies bindings, examines at most256 root
+identities including duplicates, normalizes/wraps and deduplicates/sorts them, and
+creates matching `MapLibreHttpTileSet`/HTTP/decoder registrations for all sources.
+It opens no clients and makes no requests. Root zoom must fit the selected union;
+known source coverage/zoom exclusions do not become fictitious endpoint routes.
+
+With explicit `maxOverzoom:1..8`, nearest source ancestors needed by selected root
+children are registered automatically and shared across siblings. Default0 does
+not enable projection. This does not invent ancestor content or register an
+unbounded viewport: every leaf route derives from finite root demand, retains
+per-source policy entry limits, and the total is at most4096 endpoints.
+
+First call `prepared.CreateCompositeTileSet` with explicit aggregate decode/peak/
+geometry budgets and complete attribution; existing composite wrapper/projection
+allowances are still required. Then explicitly create the caller-owned source
+transport with `prepared.CreateSourceGroup(maxResidentBytes, maxInFlight)`.
+`TransportResidentBytes`/`TransportMaxInFlight` expose the minimum sums, not a new
+shared global allocation pool. Owner creation starts no HTTP. Use
+`tiles.CreateStage(group.Stage)` in the existing manager, prepare the corresponding
+style with `tiles.Composition`, and pass `prepared.Candidates` for fixed session
+demand. Stop/dispose in order session -> manager -> source group. Preparation
+failure/cancellation owns nothing to stop and publishes no partial graph.
+
+The helper does not construct font/sprite uploads, dynamic viewport registrations,
+arbitrary resampling, Browser transports or a complete compatible renderer.
+Registration/selection metadata and parser scratch remain separately bounded from
+transport cache and tile decode/residency budgets. Creating additional groups is
+an explicit additional owner/budget, never an implicit shared instance.

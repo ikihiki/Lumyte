@@ -16,6 +16,70 @@ namespace Lumyte.Maps.Tests;
 /// <param name="output">Functional fixture counters.</param>
 public sealed class HttpMvtLoopbackTests(ITestOutputHelper output)
 {
+    /// <summary>A scoped style URL prepares finite routes, decodes all required sources and bootstraps the own map session.</summary>
+    /// <param name="missing">Fail a required source tile instead of publishing a partial composite.</param>
+    /// <returns>Real style/MVT requests, exact prepared graph use and drained session/manager/source shutdown.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NativePreparedStylePipelineAsync(bool missing)
+    {
+        const string Json = "{\"version\":8,\"sources\":{\"a\":{\"type\":\"vector\",\"tiles\":[\"a/{z}/{x}/{y}.pbf\"],\"maxzoom\":0},\"b\":{\"type\":\"vector\",\"tiles\":[\"b/{z}/{x}/{y}.pbf\"],\"maxzoom\":0}},\"layers\":[{\"id\":\"a\",\"type\":\"line\",\"source\":\"a\",\"source-layer\":\"roads\",\"paint\":{\"line-color\":\"red\"}},{\"id\":\"b\",\"type\":\"line\",\"source\":\"b\",\"source-layer\":\"roads\",\"paint\":{\"line-color\":\"blue\"}}]}";
+        byte[] payload = MvtDecoderTests.Tile("roads", 4096, [9, 4096, 4096, 10, 200, 0]);
+        await using var server = new Loopback((_, request) => Task.FromResult(request.Contains("style.json", StringComparison.Ordinal) ? Response(200, Encoding.UTF8.GetBytes(Json)) : missing && request.Contains("/b/", StringComparison.Ordinal) ? Response(404, []) : Response(200, payload, "ETag: \"one\"")));
+        var policy = new HttpMvtPolicy(server.Scope, "public");
+        await using var styles = new HttpMapLibreStyleLoader(policy, 4096);
+        MapLibreStyleDocument document = await styles.LoadAsync(new(server.Scope, "style.json"));
+        await using var manifests = new HttpTileJsonLoader(policy, 256);
+        MapLibreResolvedVectorSources resolved = await document.ResolveVectorSourcesAsync(manifests, ["a", "b"], 1024 * 1024);
+        var leaf = new MapTileLoadProfile("prepared-leaf", maxDecodedBytes: 1024 * 1024, maxFeatures: 10, maxVertices: 100, maxReservationBytesPerTile: 8 * 1024 * 1024);
+        var bindings = new Dictionary<string, MapLibreVectorSourceBinding> { ["a"] = new("prepared-a", "v1", leaf, "credit-a"), ["b"] = new("prepared-b", "v1", leaf, "credit-b") };
+        MapLibrePreparedVectorSources prepared = resolved.Prepare(bindings, [new(0, 0, 0)]);
+        bindings.Clear();
+        var aggregate = new MapTileLoadProfile("prepared-composite", maxDecodedBytes: 16 * 1024 * 1024, maxFeatures: 20, maxVertices: 200, maxReservationBytesPerTile: 32 * 1024 * 1024);
+        MapCompositeTileSet tiles = prepared.CreateCompositeTileSet("prepared", "v1", "prepared", aggregate, "credits");
+        MapStyle style = tiles.Composition.ParseStyle(document.Json, tiles.SchemaId, "v1");
+        Assert.Equal(1, server.Count);
+        await using HttpMvtSourceGroup group = prepared.CreateSourceGroup(prepared.TransportResidentBytes, prepared.TransportMaxInFlight);
+        Assert.Equal(1, server.Count);
+        await using MemoryManager memory = new();
+        await using ResourceManager manager = new("prepared-pipeline", group, [tiles.CreateStage(group.Stage)], memory, new GroupRuntime());
+        if (missing)
+        {
+            await Assert.ThrowsAsync<FileNotFoundException>(async () => await manager.RetainAsync(tiles.GetKey(new(0, 0, 0))));
+            await manager.DisposeAsync();
+            return;
+        }
+
+        using (ResourceReference<MapTileContent> reference = await manager.RetainAsync(tiles.GetKey(new(0, 0, 0))))
+        using (ResourceLease<MapTileContent> lease = reference.Pin())
+        {
+            Assert.Equal(2, lease.Value.Layers.Length);
+            Assert.NotEqual(lease.Value.Layers[0].Name, lease.Value.Layers[1].Name);
+        }
+
+        Assert.Equal(3, server.Count);
+        await using var session = new MapSession(manager, tiles, style, new(), prepared.Candidates);
+        session.SetViewport(new(100, 100));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (session.PublishedTiles == 0)
+        {
+            session.Advance();
+            await Task.Delay(1, deadline.Token);
+        }
+
+        var canvas = new Lumyte.Graphics.Drawing2D.Canvas2D();
+        canvas.Begin();
+        session.Record(canvas);
+        Assert.True(canvas.End().Count >= 2);
+        Assert.Equal(3, server.Count);
+        session.BeginStop();
+        await session.DisposeAsync();
+        Assert.True(session.IsStopped);
+        Assert.Equal(0, session.ResidentCpuBytes);
+        await manager.DisposeAsync();
+    }
+
     /// <summary>Two independent finite sources decode through one manager without registration or cache aliasing.</summary>
     /// <returns>Completion.</returns>
     [Fact]

@@ -121,4 +121,13 @@ public sealed class MapLibreResolvedVectorSources
             }
         }
     }
+
+    /// <summary>Prepares finite leaf routes and optional overzoom ancestors without acquiring tiles.</summary>
+    /// <param name="bindings">Exact selected source ids mapped to distinct explicit application identities/profiles.</param>
+    /// <param name="candidates">At most256 examined root identities, copied and normalized.</param>
+    /// <param name="maxOverzoom">Explicit ancestor projection allowance, from0 to8.</param>
+    /// <param name="cancellationToken">Preparation stop signal.</param>
+    /// <returns>Immutable registrations ready for an explicitly budgeted composite graph and source owner.</returns>
+    public MapLibrePreparedVectorSources Prepare(IReadOnlyDictionary<string, MapLibreVectorSourceBinding> bindings, IEnumerable<MapTileId> candidates, int maxOverzoom = 0, CancellationToken cancellationToken = default)
+        => MapLibrePreparedVectorSources.Create(this, bindings, candidates, maxOverzoom, cancellationToken);
 }
