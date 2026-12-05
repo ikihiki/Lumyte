@@ -484,6 +484,55 @@ public sealed class CartographicStyleTests
     public void RejectsUnsupportedPreparedIcons(string layout) => Assert.Throws<NotSupportedException>(() => MapLibreStyle.Parse(
         "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"icons\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":" + layout + "}]}", "schema", "revision", "osm", new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") }));
 
+    /// <summary>Feature/zoom icon expressions select prepared snapshots without retaining a mutable catalog.</summary>
+    /// <param name="selector">Icon name expression.</param>
+    /// <param name="commands">Expected commands at zoom zero.</param>
+    /// <returns>The selected icon recording assertions.</returns>
+    [Theory]
+    [InlineData("""["match",["get","name"],"Cafe","marker","missing"]""", 3)]
+    [InlineData("""["get","name"]""", 1)]
+    [InlineData("""["step",["zoom"],"marker",1,"large"]""", 3)]
+    public async Task MapLibreIconSelectorsAsync(string selector, int commands)
+    {
+        var icons = new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker"), ["large"] = Layout("large", 2) };
+        MapStyle style = MapLibreStyle.Parse(
+            "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"icons\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-allow-overlap\":true,\"icon-image\":" + selector + "}}]}", "schema", "revision", "osm", icons);
+        icons.Clear();
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        Assert.Equal(commands, Record(scene.Map).Count);
+        if (selector.Contains("step", StringComparison.Ordinal))
+        {
+            scene.Map.SetCamera(new(0, 0, 1));
+            Assert.Equal(5, Record(scene.Map).Count);
+        }
+    }
+
+    /// <summary>Wrong-type selectors fail in preflight before writing any canvas commands.</summary>
+    /// <param name="selector">Expression that does not produce an icon-name string.</param>
+    /// <returns>The atomic failure assertions.</returns>
+    [Theory]
+    [InlineData("1")]
+    [InlineData("""["get","missing"]""")]
+    [InlineData("""["literal",["marker"]]""")]
+    public async Task IconSelectorFailureIsAtomicAsync(string selector)
+    {
+        var labels = MapLabelStyle.Icons(new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") }, MapStyleExpression.Parse(selector));
+        await using Scene scene = await Scene.CreateAsync([MapStyleLayer.Labels("poi", labels)]);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
+    /// <summary>Prepared icon catalogs cannot exceed the fixed entry bound.</summary>
+    [Fact]
+    public void IconSelectorCatalogIsBounded()
+    {
+        TextLayout2D layout = Layout("marker");
+        var icons = Enumerable.Range(0, 4097).ToDictionary(index => index.ToString(System.Globalization.CultureInfo.InvariantCulture), _ => layout);
+        Assert.Throws<ArgumentOutOfRangeException>(() => MapLabelStyle.Icons(icons, MapStyleExpression.Parse("\"marker\"")));
+    }
+
     /// <summary>Public style inputs fail early rather than creating unbounded conversion loops.</summary>
     [Fact]
     public void RejectsInvalidStyleInputs()

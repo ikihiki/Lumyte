@@ -210,7 +210,7 @@ public sealed partial class MapSession
 
             foreach (MapTileFeature feature in layer.Features)
             {
-                if (accepted.Count >= _options.MaxLabels || !Eligible(feature, paint) || !style.TryGet(feature, out TextLayout2D? layout, out _))
+                if (accepted.Count >= _options.MaxLabels || !Eligible(feature, paint) || !style.TryGet(feature, Camera.Zoom, out TextLayout2D? layout, out _))
                 {
                     continue;
                 }
@@ -223,7 +223,7 @@ public sealed partial class MapSession
                         {
                             if (TryLabelAnchor(point, layer.Extent, item, placement, copy, cameraX, cameraY, out Vector2 anchor))
                             {
-                                RecordLabel(canvas, layout!, style, anchor + style.Offset, null, accepted);
+                                RecordLabel(canvas, layout!, style, anchor + style.PointOffset(layout!), null, accepted);
                             }
                         }
                     }

@@ -219,12 +219,21 @@ public static class MapLibreStyle
             throw new NotSupportedException("Prepared icons currently require point placement.");
         }
 
-        string image = String(layout, "icon-image", string.Empty);
-        if (string.IsNullOrWhiteSpace(image) || image.Contains('{') || icons is null || !icons.TryGetValue(image, out TextLayout2D? icon) || icon is null)
+        if (icons is null || layout.ValueKind == JsonValueKind.Undefined || !layout.TryGetProperty("icon-image", out JsonElement image))
         {
-            throw new NotSupportedException("A literal icon-image must name an application-prepared vector snapshot.");
+            throw new NotSupportedException("icon-image requires an application-prepared icon catalog.");
         }
 
+        if (image.ValueKind == JsonValueKind.String)
+        {
+            string name = image.GetString()!;
+            if (string.IsNullOrWhiteSpace(name) || name.Contains('{') || !icons.ContainsKey(name))
+            {
+                throw new NotSupportedException("Literal icon-image must name a prepared vector snapshot.");
+            }
+        }
+
+        var selector = MapStyleExpression.Parse(image.GetRawText());
         Vector2 offset = default;
         if (layout.ValueKind != JsonValueKind.Undefined && layout.TryGetProperty("icon-offset", out JsonElement pair))
         {
@@ -239,7 +248,6 @@ public static class MapLibreStyle
             offset = new(x, y);
         }
 
-        Rect2D bounds = icon.Bounds;
         (float ax, float ay) = String(layout, "icon-anchor", "center") switch
         {
             "center" => (0.5f, 0.5f),
@@ -253,7 +261,6 @@ public static class MapLibreStyle
             "bottom-right" => (1f, 1f),
             _ => throw new NotSupportedException("Unsupported icon-anchor."),
         };
-        offset -= new Vector2(bounds.X + (bounds.Width * ax), bounds.Y + (bounds.Height * ay));
         bool overlap = false;
         if (layout.ValueKind != JsonValueKind.Undefined && layout.TryGetProperty("icon-allow-overlap", out JsonElement allow))
         {
@@ -265,7 +272,15 @@ public static class MapLibreStyle
             overlap = allow.GetBoolean();
         }
 
-        return MapStyleLayer.Symbols(sourceLayer, icon, offset, !overlap, rule, (float)Number(layout, "icon-padding", 2));
+        if (image.ValueKind == JsonValueKind.String)
+        {
+            TextLayout2D icon = icons[image.GetString()!];
+            Rect2D bounds = icon.Bounds;
+            Vector2 origin = offset - new Vector2(bounds.X + (bounds.Width * ax), bounds.Y + (bounds.Height * ay));
+            return MapStyleLayer.Symbols(sourceLayer, icon, origin, !overlap, rule, (float)Number(layout, "icon-padding", 2));
+        }
+
+        return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(icons, selector, offset, new Vector2(ax, ay), !overlap, (float)Number(layout, "icon-padding", 2)), rule);
     }
 
     private static (Vector2 Offset, MapStyleExpression? Expression) Translation(JsonElement paint, string type)
