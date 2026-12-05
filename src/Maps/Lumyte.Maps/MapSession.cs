@@ -43,9 +43,12 @@ public sealed partial class MapSession : IAsyncDisposable
             throw new ArgumentException("Schema or fixed-session budgets are invalid.", nameof(options));
         }
 
-        if (style.Layers.Any(layer => layer.SourceLayer is not "roads" and not "water" and not "buildings" and not "poi" and not "railways" and not "waterways" and not "landuse" and not "landcover" and not "parks" and not "boundaries" and not "aeroways"))
+        bool openMapTiles = style.SchemaId == MapTileSchemaIds.OpenMapTilesBaseGeometry;
+        if (style.Layers.Any(layer => openMapTiles
+            ? layer.SourceLayer is not ("transportation" or "water" or "building")
+            : layer.SourceLayer is not ("roads" or "water" or "buildings" or "poi" or "railways" or "waterways" or "landuse" or "landcover" or "parks" or "boundaries" or "aeroways")))
         {
-            throw new ArgumentException("Unsupported map style source layer.", nameof(style));
+            throw new ArgumentException("Style layers must belong to the explicitly selected base-geometry schema.", nameof(style));
         }
 
         _resources = resources;

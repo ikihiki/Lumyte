@@ -13,17 +13,30 @@ public sealed class LocalMvtRegistration
     /// <param name="contentVersion">Immutable application content version.</param>
     /// <param name="profile">Shared input and decode profile.</param>
     /// <param name="files">Normalized XYZ IDs and local filenames.</param>
-    public LocalMvtRegistration(string dataSetId, string contentVersion, MapTileLoadProfile profile, IReadOnlyDictionary<MapTileId, string> files)
+    /// <param name="schema">Explicit decoder schema included in resource identity.</param>
+    public LocalMvtRegistration(string dataSetId, string contentVersion, MapTileLoadProfile profile, IReadOnlyDictionary<MapTileId, string> files, MvtSchema schema = MvtSchema.Fixture)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dataSetId);
         ArgumentException.ThrowIfNullOrWhiteSpace(contentVersion);
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(files);
+        if (!Enum.IsDefined(schema))
+        {
+            throw new ArgumentOutOfRangeException(nameof(schema));
+        }
+
+        Schema = schema;
         DataSetId = dataSetId;
         ContentVersion = contentVersion;
         Profile = profile;
         Prefix = $"mvt/{Uri.EscapeDataString(dataSetId)}/{Uri.EscapeDataString(contentVersion)}/{profile.Fingerprint}";
-        Variant = $"mvt2-bounded-v3/{MvtDecoder.SchemaId}/{profile.Fingerprint}";
+        string schemaId = schema == MvtSchema.Fixture ? MvtDecoder.SchemaId : MvtDecoder.OpenMapTilesSchemaId;
+        if (schema != MvtSchema.Fixture)
+        {
+            Prefix += $"/{schemaId}";
+        }
+
+        Variant = $"mvt2-bounded-v3/{schemaId}/{profile.Fingerprint}";
         var copied = new Dictionary<ResourceId, string>();
         foreach (KeyValuePair<MapTileId, string> pair in files)
         {
@@ -32,6 +45,9 @@ public sealed class LocalMvtRegistration
 
         _files = copied;
     }
+
+    /// <summary>Gets the explicit decoder schema.</summary>
+    public MvtSchema Schema { get; }
 
     /// <summary>Gets the immutable dataset identity.</summary>
     public string DataSetId { get; }

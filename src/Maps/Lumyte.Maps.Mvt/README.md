@@ -44,3 +44,13 @@ Mvt assemblyはHttpへ依存しない。
 
 従来のlayerに加え、railways／waterways／boundariesはLineString、landuse／landcover／parks／aerowaysはPolygonとして受理します。道路階層・橋・トンネル等の原始タグを文字列属性へ残すと、`MapStyleRule`で描き分けられます。
 decoder variantを更新してcache identityを分離します。任意の第三者MVT schemaやCartoCSSへの互換性を意味しません。[表現とデータ契約](../../../docs/design/map-cartographic-capabilities.md)を参照してください。
+
+## 明示的なOpenMapTilesの部分対応
+
+`MvtSchema.OpenMapTilesBaseGeometry` をdecodeまたはlocal/bounded/HTTP registrationに指定すると、
+`transportation` の線・面と `building` / `water` の面を、元のレイヤー名のまま読みます。
+その他のレイヤーは描画対象外です。外側のwireと属性の読取り・割当ても同じ容量制限へ計上しますが、
+対象外featureのgeometryの意味検証はしません。全OpenMapTiles仕様や任意のMapLibre Styleの互換性を意味しません。
+対応するtile setとstyleには `MvtDecoder.OpenMapTilesSchemaId` を指定してください。
+既定の `MvtSchema.Fixture` は上記の明示的なカートグラフィlayerだけを受理し、未知のlayerを拒否します。OpenMapTilesのlayer名を自動推測しません。
+schemaの異なるlocal/bounded/HTTP登録はResourceIdとvariantを共有しません。

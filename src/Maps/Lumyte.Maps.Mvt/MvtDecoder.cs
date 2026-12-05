@@ -4,11 +4,14 @@ using System.Text;
 
 namespace Lumyte.Maps.Mvt;
 
-/// <summary>Strict bounded MVT 2 decoder for explicit cartographic source layers.</summary>
+/// <summary>Bounded MVT 2 decoder with explicit fixture or OpenMapTiles base-geometry selection.</summary>
 public static class MvtDecoder
 {
     /// <summary>The supported application schema, not a general OSM convention.</summary>
-    public const string SchemaId = "lumyte.roads-buildings-water.v1";
+    public const string SchemaId = MapTileSchemaIds.Fixture;
+
+    /// <summary>The supported OpenMapTiles water/building/transportation subset.</summary>
+    public const string OpenMapTilesSchemaId = MapTileSchemaIds.OpenMapTilesBaseGeometry;
 
     private static readonly UTF8Encoding _utf8 = new(false, true);
 
@@ -16,14 +19,20 @@ public static class MvtDecoder
     /// <param name="input">An uncompressed MVT tile.</param>
     /// <param name="profile">Immutable registered limits.</param>
     /// <param name="sourceRevision">Observed snapshot revision.</param>
+    /// <param name="schema">Explicit layer selection; never inferred from extension or geometry.</param>
     /// <returns>Immutable CPU content.</returns>
-    public static MapTileContent Decode(ReadOnlyMemory<byte> input, MapTileLoadProfile profile, string sourceRevision = "")
+    public static MapTileContent Decode(ReadOnlyMemory<byte> input, MapTileLoadProfile profile, string sourceRevision = "", MvtSchema schema = MvtSchema.Fixture)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(sourceRevision);
+        if (!Enum.IsDefined(schema))
+        {
+            throw new ArgumentOutOfRangeException(nameof(schema));
+        }
+
         try
         {
-            return DecodeCore(input, profile, sourceRevision);
+            return DecodeCore(input, profile, sourceRevision, schema);
         }
         catch (Exception exception) when (exception is ProtoBuf.ProtoException or EndOfStreamException or OverflowException or InvalidOperationException)
         {
@@ -35,14 +44,15 @@ public static class MvtDecoder
     /// <param name="input">An uncompressed MVT tile.</param>
     /// <param name="profile">Immutable registered limits.</param>
     /// <param name="sourceRevision">Observed snapshot revision.</param>
+    /// <param name="schema">Explicit layer selection; never inferred from extension or geometry.</param>
     /// <returns>Immutable CPU content.</returns>
-    public static MapTileContent Decode(byte[] input, MapTileLoadProfile profile, string sourceRevision = "")
+    public static MapTileContent Decode(byte[] input, MapTileLoadProfile profile, string sourceRevision = "", MvtSchema schema = MvtSchema.Fixture)
     {
         ArgumentNullException.ThrowIfNull(input);
-        return Decode((ReadOnlyMemory<byte>)input, profile, sourceRevision);
+        return Decode((ReadOnlyMemory<byte>)input, profile, sourceRevision, schema);
     }
 
-    private static MapTileContent DecodeCore(ReadOnlyMemory<byte> input, MapTileLoadProfile profile, string sourceRevision)
+    private static MapTileContent DecodeCore(ReadOnlyMemory<byte> input, MapTileLoadProfile profile, string sourceRevision, MvtSchema schema)
     {
         var budget = new DecodeBudget(profile, input.Length);
         budget.Charge(256, false);
@@ -58,7 +68,12 @@ public static class MvtDecoder
                 int tag = reader.Tag();
                 if (tag == 26)
                 {
-                    MapTileLayer layer = Layer(reader.Message(), budget);
+                    MapTileLayer? layer = Layer(reader.Message(), budget, schema);
+                    if (layer is null)
+                    {
+                        continue;
+                    }
+
                     for (int i = 0; i < index; i++)
                     {
                         Require(layers[i].Name != layer.Name, "Duplicate layer name.");
@@ -73,6 +88,13 @@ public static class MvtDecoder
                 }
             }
 
+            if (index != layers.Length)
+            {
+                MapTileLayer[] selected = budget.Array<MapTileLayer>(index, 8);
+                Array.Copy(layers, selected, index);
+                layers = selected;
+            }
+
             budget.Charge(48);
             return new MapTileContent(ImmutableCollectionsMarshal.AsImmutableArray(layers), sourceRevision, budget.Retained, budget.Total + input.Length);
         }
@@ -82,7 +104,7 @@ public static class MvtDecoder
         }
     }
 
-    private static MapTileLayer Layer(ReadOnlyMemory<byte> bytes, DecodeBudget budget)
+    private static MapTileLayer? Layer(ReadOnlyMemory<byte> bytes, DecodeBudget budget, MvtSchema schema)
     {
         string? name = null;
         uint extent = 4096;
@@ -134,7 +156,21 @@ public static class MvtDecoder
                 }
             }
 
-            Require(version && extent > 0 && name is "roads" or "buildings" or "water" or "poi" or "railways" or "waterways" or "landuse" or "landcover" or "parks" or "boundaries" or "aeroways", "Unsupported layer schema, extent or version.");
+            Require(version && extent > 0 && !string.IsNullOrEmpty(name), "Invalid layer name, extent or version.");
+            if (schema == MvtSchema.OpenMapTilesBaseGeometry)
+            {
+                // Labels, POIs, landuse and other layers are deliberately outside this subset.
+                // Their enclosing wire structure and attribute allocations are still bounded.
+                if (name is not ("transportation" or "building" or "water"))
+                {
+                    return null;
+                }
+            }
+            else
+            {
+                Require(name is "roads" or "buildings" or "water" or "poi" or "railways" or "waterways" or "landuse" or "landcover" or "parks" or "boundaries" or "aeroways", "Unsupported cartographic fixture layer schema.");
+            }
+
             reader.Reset();
             int featureIndex = 0;
             while (!reader.End)
@@ -203,7 +239,7 @@ public static class MvtDecoder
                 }
             }
 
-            Require(hasType && (layer == "poi" ? type == 1 : layer is "roads" or "railways" or "waterways" or "boundaries" ? type == 2 : type == 3), "Layer geometry does not match schema.");
+            Require(hasType && (layer == "transportation" ? type is 2 or 3 : layer == "poi" ? type == 1 : layer is "roads" or "railways" or "waterways" or "boundaries" ? type == 2 : type == 3), "Layer geometry does not match schema.");
             MapTileAttribute[] attributes = budget.Array<MapTileAttribute>(tagCount / 2, 16);
             string[] attributeNames = budget.Array<string>(attributes.Length, 8, false);
             for (int i = 0; i < attributes.Length; i++)

@@ -392,6 +392,21 @@ public sealed class SessionTests
         Assert.Equal(0, stage.Builds);
     }
 
+    /// <summary>The named OpenMapTiles subset permits its native layer names without weakening the fixture guard.</summary>
+    /// <returns>Completion of session cleanup.</returns>
+    [Fact]
+    public async Task AcceptsOnlyLayersFromTheExplicitBaseSchemaAsync()
+    {
+        await using var memory = new MemoryManager();
+        await using var manager = new ResourceManager("schema", new Source(), [new Stage()], memory, new Runtime());
+        var style = new MapStyle(MapTileSchemaIds.OpenMapTilesBaseGeometry, "v1", new(0, 0, 0, 1), [new("transportation", new(1, 1, 1, 1), new StrokeStyle2D { Width = 2 }), new("building", new(1, 1, 1, 1))]);
+        await using var session = new MapSession(manager, new OpenTiles(), style, new(), []);
+        var invalid = new MapStyle(MapTileSchemaIds.OpenMapTilesBaseGeometry, "v1", new(0, 0, 0, 1), [new("roads", new(1, 1, 1, 1))]);
+        Assert.Throws<ArgumentException>(() => new MapSession(manager, new OpenTiles(), invalid, new(), []));
+        var fixture = new MapStyle("test", "v1", new(0, 0, 0, 1), [new("transportation", new(1, 1, 1, 1))]);
+        Assert.Throws<ArgumentException>(() => new MapSession(manager, new Tiles(), fixture, new(), []));
+    }
+
     private static MapStyle Style() => new("test", "v1", new(0, 0, 0, 1), []);
 
     private static async Task AdoptAsync(MapSession session)
@@ -407,6 +422,11 @@ public sealed class SessionTests
     private sealed class Tiles() : MapTileSet("tests", "v1", "test", 1, 1, "handmade", new("test"))
     {
         public override ResourceKey<MapTileContent> GetKey(MapTileId id) => new($"test/{id.Zoom}/{id.X}/{id.Y}");
+    }
+
+    private sealed class OpenTiles() : MapTileSet("open", "v1", MapTileSchemaIds.OpenMapTilesBaseGeometry, 1, 1, "handmade", new("test"))
+    {
+        public override ResourceKey<MapTileContent> GetKey(MapTileId id) => new($"open/{id.Zoom}/{id.X}/{id.Y}");
     }
 
     private sealed class Source : IResourceSource
