@@ -93,3 +93,16 @@ fallbackAttribution)は範囲外候補を除外し、有限の登録とMapTileSe
 - TileIdsは正規化・安定順序のread-only copy。GetKeyは未登録tileを拒否する。
 - TileSetはnetwork/managerを所有しない。session→manager→HTTP sourceの順で停止・解放する。
 - 空間的な無限tile demand・自動再登録・複数ソースの描画統合はこのAPIの対象外。
+
+## 複数ソースの取得・デコード
+
+HttpMvtSourceGroup(registrations, maxResidentBytes, maxInFlight)は最大16の有限登録を
+1つのIResourceSourceへまとめる。ResourceManagerにはgroupと[group.Stage]を渡す。
+各sourceのnative HTTP制限とcache identityは維持し、同じXYZ／source-layer名でも
+dataset/route/policyが異なる内容を混同しない。明示した集約予算は各policy上限の合計以上が必須、
+登録tile総数は4096以下。重複resource identityを作成前に拒否する。
+
+groupは各HTTP sourceを所有し、DisposeAsyncで全sourceを停止して終端を回収する。
+managerと利用sessionを先に解放する。現在のgroupはnative公開配信向けで、
+認証header・borrowed client注入を持たない。styleの複数sourceレイヤーを1枚へ描画する
+painter統合は別の未完作業であり、この取得groupだけでは複数source styleは表示できない。

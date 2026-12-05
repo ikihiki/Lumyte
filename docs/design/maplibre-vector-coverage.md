@@ -728,3 +728,18 @@ Capacity/cancellation/empty coverage/version/attribution/collection lifetime tes
 also pass. Official Fallout Maps.Tests154 passed, 0 skipped:
 /tmp/lumyte-http-session-bridge-final.log. This is finite single-source integration,
 not multi-source rendering, automatic viewport registration, GPU or Browser proof.
+
+## Finite multi-source acquisition/decoder routing (CPU/native HTTP verified)
+HttpMvtSourceGroup owns1..16 independent native sources under explicit aggregate
+transport resident/admission budgets (sum of per-source maxima) and4096 total keys.
+One MvtResourceStage routes exact registered addresses and validates snapshot owner
+identity, preserving old single/local/memory registration behavior. Duplicate keys
+reject before transport creation; construction failure disposes unpublished owners.
+Group disposal cancels/drains every child and is idempotent; manager/session and
+process-wide budgets remain separate. Native loopback tests verify two sources with
+identical XYZ/layer names decode through one manager without revision/cache aliasing.
+Budget/duplicate/enumeration limits and post-stop rejection are tested.
+Official Fallout Maps156 passed and Session417 passed/GPU7 skipped:
+logs /tmp/lumyte-multi-source-verified.log and
+/tmp/lumyte-multi-source-session-regression.log. This is acquisition routing only;
+multi-source style painter/session composition and GPU/Browser remain unfinished.

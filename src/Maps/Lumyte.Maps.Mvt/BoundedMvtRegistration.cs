@@ -18,6 +18,7 @@ public sealed class BoundedMvtRegistration
         ArgumentNullException.ThrowIfNull(tiles);
         _identity = new(dataSetId, contentVersion, profile, new Dictionary<MapTileId, string>());
         _ids = [];
+        var normalized = new List<MapTileId>();
         foreach (MapTileId tile in tiles)
         {
             if (_ids.Count >= 4096)
@@ -29,8 +30,15 @@ public sealed class BoundedMvtRegistration
             {
                 throw new ArgumentException("Duplicate normalized tile identity.", nameof(tiles));
             }
+
+            normalized.Add(tile.Normalize());
         }
+
+        TileIds = Array.AsReadOnly(normalized.ToArray());
     }
+
+    /// <summary>Gets copied finite normalized tile identities.</summary>
+    public IReadOnlyList<MapTileId> TileIds { get; }
 
     /// <summary>Gets the exact shared decoder profile.</summary>
     public MapTileLoadProfile Profile => _identity.Profile;

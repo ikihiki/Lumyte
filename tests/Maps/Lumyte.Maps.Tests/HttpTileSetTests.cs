@@ -35,6 +35,20 @@ public sealed class HttpTileSetTests
         Assert.NotEqual(tiles.ContentVersion, revised.ContentVersion);
     }
 
+    /// <summary>Groups reserve aggregate budgets and reject duplicate identities before creating transports.</summary>
+    [Fact]
+    public void GroupBudgetsAndIdentities()
+    {
+        var registration = new HttpMvtRegistration("a", "v1", new("p"), _policy, new Dictionary<MapTileId, Uri> { [new(0, 0, 0)] = new(_document, "0.pbf") });
+        Assert.Throws<ArgumentException>(() => new HttpMvtSourceGroup([registration], _policy.MaxResidentBytes - 1, _policy.MaxInFlight));
+        Assert.Throws<ArgumentException>(() => new HttpMvtSourceGroup([registration], _policy.MaxResidentBytes, _policy.MaxInFlight - 1));
+        Assert.Throws<ArgumentException>(() => new HttpMvtSourceGroup([registration, registration], 2 * _policy.MaxResidentBytes, 2 * _policy.MaxInFlight));
+        Assert.Throws<ArgumentException>(() => new HttpMvtSourceGroup([], long.MaxValue, int.MaxValue));
+        Assert.Throws<ArgumentException>(() => new HttpMvtSourceGroup(Enumerable.Repeat(registration, 17), long.MaxValue, int.MaxValue));
+        Assert.Throws<ArgumentException>(() => new MvtResourceStage([registration.Mvt, registration.Mvt]));
+        Assert.Equal(new MapTileId(0, 0, 0), Assert.Single(registration.Mvt.TileIds));
+    }
+
     /// <summary>Empty coverage remains valid; attribution, cancellation and candidate limits remain enforced.</summary>
     [Fact]
     public void PreparationLimits()

@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using Lumyte.Maps.Http;
+using Lumyte.Memory;
 using Lumyte.Resources;
 using Xunit;
 using Xunit.Abstractions;
@@ -14,6 +15,38 @@ namespace Lumyte.Maps.Tests;
 /// <param name="output">Functional fixture counters.</param>
 public sealed class HttpMvtLoopbackTests(ITestOutputHelper output)
 {
+    /// <summary>Two independent finite sources decode through one manager without registration or cache aliasing.</summary>
+    /// <returns>Completion.</returns>
+    [Fact]
+    public async Task NativeGroupedSourcesAsync()
+    {
+        byte[] roads = MvtDecoderTests.Tile("roads", 4096, [9, 0, 0, 10, 2, 2]);
+        byte[] water = MvtDecoderTests.Tile("roads", 4096, [9, 0, 0, 10, 4, 4]);
+        await using var server = new Loopback((_, request) => Task.FromResult(Response(200, request.Contains("a.pbf", StringComparison.Ordinal) ? roads : water, "ETag: \"one\"")));
+        var policy = new HttpMvtPolicy(server.Scope, "public");
+        MapTileId tile = new(0, 0, 0);
+        var first = new HttpMvtRegistration("a", "v1", new("p"), policy, new Dictionary<MapTileId, Uri> { [tile] = new(server.Scope, "a.pbf") });
+        var second = new HttpMvtRegistration("b", "v1", new("p"), policy, new Dictionary<MapTileId, Uri> { [tile] = new(server.Scope, "b.pbf") });
+        await using var group = new HttpMvtSourceGroup([first, second], 2 * policy.MaxResidentBytes, 2 * policy.MaxInFlight);
+        await using MemoryManager memory = new();
+        await using ResourceManager manager = new("grouped", group, [group.Stage], memory, new GroupRuntime());
+        using (ResourceReference<MapTileContent> a = await manager.RetainAsync(first.GetKey(tile)))
+        using (ResourceReference<MapTileContent> b = await manager.RetainAsync(second.GetKey(tile)))
+        using (ResourceLease<MapTileContent> left = a.Pin())
+        using (ResourceLease<MapTileContent> right = b.Pin())
+        {
+            Assert.Equal("roads", Assert.Single(left.Value.Layers).Name);
+            Assert.Equal("roads", Assert.Single(right.Value.Layers).Name);
+            Assert.NotEqual(left.Value.SourceRevision, right.Value.SourceRevision);
+            Assert.Equal(2, server.Count);
+        }
+
+        await manager.DisposeAsync();
+        await group.DisposeAsync();
+        await group.DisposeAsync();
+        Assert.Throws<ObjectDisposedException>(() => { _ = group.GetRevisionAsync(first.GetKey(tile).Address.Id); });
+    }
+
     /// <summary>Native source handles conditional 304, 404, 401 and selected 429/5xx retries.</summary>
     /// <param name="status">Initial server status.</param>
     /// <returns>Completion.</returns>
@@ -312,6 +345,15 @@ public sealed class HttpMvtLoopbackTests(ITestOutputHelper output)
         }
 
         return [.. Encoding.ASCII.GetBytes(headers + "\r\n"), .. body];
+    }
+
+    private sealed class GroupRuntime : IResourceRuntime, IResourceExecutor
+    {
+        public IResourceExecutor Executor => this;
+
+        public ValueTask BuildAsync(ResourceBuildContext context, CancellationToken cancellationToken) => context.ExecuteAsync(cancellationToken);
+
+        public ValueTask ReleaseAsync(IResourceStage stage, IResourceRuntime runtime, object resource) => stage.ReleaseAsync(resource, runtime);
     }
 
     private sealed class UnreadKeepAlive : IAsyncDisposable
