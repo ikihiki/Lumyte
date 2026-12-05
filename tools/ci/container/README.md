@@ -129,28 +129,32 @@ Browser publication is main-only at `ghcr.io/<owner>/<repo>/ci-browser-dependenc
 PR jobs validate without publishing. Production CI adoption and cold-image
 end-to-end timing remain separate from preparing and validating the environment.
 
-## Published-image CPU A/B rollout
+## Published-image CPU rollout and manual comparison
 
-`composition.yml` keeps the existing `cpu-linux-x64` job and adds a separately
-required `cpu-container-linux-x64` job using the published native image by digest.
-Both consume the same native artifact, run the complete CPU lane with concurrency
-4, and prohibit product build/restore. This is not the earlier Memory subset probe.
-The candidate fails if its image is already present, measures an authenticated
-cold pull on a fresh GitHub-hosted runner, and installs no OS packages or SDK.
+Normal `composition.yml` runs exactly one `cpu-linux-x64` job using the published
+native image by digest. It does not run setup-dotnet, mise installation, APT runtime
+installation, or a dependency-cache restore/save inside that image-backed job.
+The previous baseline is retained only in `ci-cpu-image-comparison.yml`, which has
+`workflow_dispatch` and no push/PR trigger. The earlier runtime microbenchmark is
+also manual-only, avoiding repeated image builds and duplicate tests in ordinary CI.
+Producer jobs and Windows/ARM jobs not migrated to images still need their setup.
+
+The manual comparison builds one native artifact, then runs the original host CPU
+job and the image job against that same artifact and complete CPU scope, concurrency
+4. Both prohibit product rebuild/restore. Cold-pull timing requires the published
+image to be absent on a fresh runner. The normal CPU job also measures pull explicitly.
 
 A job-level `container:` would rewrite workspace paths, breaking strict prebuilt
 identity. `exec-cpu.sh` instead bind-mounts the original workspace and runner temp
 at exactly the producer's absolute paths. It activates image tools but explicitly
-keeps `NUGET_PACKAGES` at the producer root. The existing full artifact still
-supplies the NuGet closure in this comparison: image-baseline NuGet delta transport
-is deliberately not enabled, so both arms download identical product artifacts.
-The first comparison isolates runtime/tool provisioning versus cold image pull.
-Any later package-delta rollout must preserve consumer package-root compatibility.
+keeps `NUGET_PACKAGES` at the producer root. The existing full artifact supplies the
+NuGet closure: image-baseline NuGet delta transport is not enabled in this rollout.
+Any later delta rollout must preserve consumer package-root compatibility.
 
 Compare actual job `started_at`/`completed_at` and per-step timings, including
 image pull and artifact download/extraction, not test duration alone. Check both
-TRX sets for matching test outcomes. One paired run is preliminary evidence;
-runner/network variation requires repeated runs before asserting a stable speedup.
-Registry login uses an ephemeral Docker config which is deleted before tests;
-only explicit build-context variables are passed into test containers, not tokens
-or the Docker socket. Both CPU jobs gate the final package job during the rollout.
+TRX sets for matching outcomes. One paired run is preliminary evidence; repeated
+runs are needed before asserting a stable speedup. Registry login uses an ephemeral
+Docker config deleted before tests. Only explicit build-context variables enter
+test containers, never tokens or the Docker socket. Normal packaging depends on
+one CPU result, not two duplicate CPU jobs.

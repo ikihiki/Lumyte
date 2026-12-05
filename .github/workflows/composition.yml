@@ -188,52 +188,6 @@ jobs:
     - native-build-linux-x64
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    steps:
-    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
-    - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
-      with:
-        global-json-file: global.json
-    - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
-      with:
-        name: prebuilt-native-linux-x64
-        path: ${{ runner.temp }}/prebuilt
-    - name: Verify and extract immutable build outputs
-      shell: bash
-      run: |-
-        test "$(dotnet --version)" = 10.0.403
-        python tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
-    - name: Provision tools and runtime only (no product compilation)
-      shell: bash
-      run: |
-        LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh
-        source tools/setup/activate.sh
-        test "$(dotnet --version)" = 10.0.403
-        bash tools/setup/install-ci-runtime.sh native
-        python tools/ci/prebuilt.py verify "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
-    - name: Run CPU tests
-      run: |
-        source tools/setup/activate.sh
-        dotnet run --project build -c Release --no-build --no-restore -- --target Test --lane cpu --host-only --test-concurrency 4 --no-build --no-restore
-    - name: Upload cpu results
-      if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-      with:
-        name: test-results-cpu-linux-x64
-        path: artifacts/test-results/
-        if-no-files-found: ignore
-        overwrite: true
-    env:
-      LUMYTE_PREBUILT_CONSUMER: '1'
-      LumyteBuildParleyNative: 'false'
-      LumyteBuildWgpuNative: 'false'
-      LumyteBuildUsvgNative: 'false'
-      LUMYTE_PREBUILT_ROOT: ${{ github.workspace }}
-  cpu-container-linux-x64:
-    name: Cpu container (linux-x64, cold image pull)
-    needs:
-    - native-build-linux-x64
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
     permissions:
       contents: read
       packages: read
@@ -283,7 +237,7 @@ jobs:
       if: always()
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
-        name: test-results-cpu-container-linux-x64
+        name: test-results-cpu-linux-x64
         path: artifacts/test-results/
         if-no-files-found: ignore
         overwrite: true
@@ -1504,7 +1458,6 @@ jobs:
     needs:
     - integration-linux-x64
     - cpu-linux-x64
-    - cpu-container-linux-x64
     - gpu-linux-x64
     - quality-linux-x64
     - integration-linux-arm64
