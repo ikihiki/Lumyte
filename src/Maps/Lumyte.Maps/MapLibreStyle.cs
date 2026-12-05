@@ -116,7 +116,7 @@ public static class MapLibreStyle
                 FeaturePredicate = layer.TryGetProperty("filter", out JsonElement filter) ? CompileFilter(filter) : null,
             };
 
-            Vector2 translation = Translation(paint, type);
+            (Vector2 translation, MapStyleExpression? translationExpression) = Translation(paint, type);
             int firstPass = layers.Count;
             SRgba<float> color = Color(paint, type + "-color", Number(paint, type + "-opacity", 1));
             switch (type)
@@ -124,7 +124,7 @@ public static class MapLibreStyle
                 case "fill":
                     Check(layout, "visibility");
                     Check(paint, "fill-color", "fill-opacity", "fill-outline-color", "fill-translate", "fill-translate-anchor");
-                    layers.Add(new(sourceLayer, color, rule: rule, outlineColor: paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("fill-outline-color", out _) ? Color(paint, "fill-outline-color", Number(paint, "fill-opacity", 1)) : null, translation: translation));
+                    layers.Add(new(sourceLayer, color, rule: rule, outlineColor: paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("fill-outline-color", out _) ? Color(paint, "fill-outline-color", Number(paint, "fill-opacity", 1)) : null, translation: translation, translationExpression: translationExpression));
                     break;
                 case "circle":
                     Check(layout, "visibility");
@@ -138,7 +138,7 @@ public static class MapLibreStyle
 
                     if (radius > 0 || circleWidth > 0)
                     {
-                        layers.Add(new(sourceLayer, color, pointRadius: radius, rule: rule, circleStrokeWidth: circleWidth, circleStrokeColor: Color(paint, "circle-stroke-color", Number(paint, "circle-stroke-opacity", 1)), translation: translation));
+                        layers.Add(new(sourceLayer, color, pointRadius: radius, rule: rule, circleStrokeWidth: circleWidth, circleStrokeColor: Color(paint, "circle-stroke-color", Number(paint, "circle-stroke-opacity", 1)), translation: translation, translationExpression: translationExpression));
                     }
 
                     break;
@@ -177,7 +177,7 @@ public static class MapLibreStyle
                         dash = new MapDashStyle(pattern.EnumerateArray().Select(value => value.GetSingle() * width).ToArray());
                     }
 
-                    layers.Add(new(sourceLayer, color, stroke, rule: rule, dash: dash, translation: translation));
+                    layers.Add(new(sourceLayer, color, stroke, rule: rule, dash: dash, translation: translation, translationExpression: translationExpression));
                     break;
             }
 
@@ -191,7 +191,7 @@ public static class MapLibreStyle
         return new(schemaId, version, background, layers);
     }
 
-    private static Vector2 Translation(JsonElement paint, string type)
+    private static (Vector2 Offset, MapStyleExpression? Expression) Translation(JsonElement paint, string type)
     {
         string anchor = String(paint, type + "-translate-anchor", "map");
         if (anchor is not ("map" or "viewport"))
@@ -204,6 +204,17 @@ public static class MapLibreStyle
             return default;
         }
 
+        if (value.ValueKind == JsonValueKind.Array && value.GetArrayLength() > 0 && value[0].ValueKind == JsonValueKind.String)
+        {
+            var expression = MapStyleExpression.Parse(value.GetRawText());
+            if (!expression.IsFeatureConstant)
+            {
+                throw new NotSupportedException("Translation expressions cannot depend on feature data.");
+            }
+
+            return (default, expression);
+        }
+
         if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() != 2 ||
             value[0].ValueKind != JsonValueKind.Number || value[1].ValueKind != JsonValueKind.Number ||
             !value[0].TryGetSingle(out float x) || !value[1].TryGetSingle(out float y) ||
@@ -213,7 +224,7 @@ public static class MapLibreStyle
         }
 
         // Map and viewport axes coincide for the rotation-free MapCamera.
-        return new(x, y);
+        return (new(x, y), null);
     }
 
     private static Func<MapTileFeature, double, bool> CompileFilter(JsonElement filter)

@@ -384,9 +384,12 @@ public sealed class CartographicStyleTests
     }
 
     /// <summary>Geometry translation moves recorded centers without mutating host canvas state.</summary>
+    /// <param name="dynamic">Whether to resolve a zoom-only expression offset.</param>
     /// <returns>The logical-pixel geometry assertions.</returns>
-    [Fact]
-    public async Task TranslatedCircleGeometryAsync()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TranslatedCircleGeometryAsync(bool dynamic)
     {
         static FillCircleCommand2D Circle(DrawList2D list)
         {
@@ -397,13 +400,33 @@ public sealed class CartographicStyleTests
         }
 
         await using Scene original = await Scene.CreateAsync([new("poi", new(1, 0, 0, 1), pointRadius: 2)]);
-        await using Scene shifted = await Scene.CreateAsync([new("poi", new(1, 0, 0, 1), pointRadius: 2, translation: new(-12, 7))]);
-        FillCircleCommand2D before = Circle(Record(original.Map));
-        FillCircleCommand2D after = Circle(Record(shifted.Map));
-        Assert.Equal(before.Center + new Vector2(-12, 7), after.Center);
-        Assert.Equal(before.Radius, after.Radius);
-        Assert.Equal(before.State.Transform, after.State.Transform);
+        await using Scene shifted = await Scene.CreateAsync([new("poi", new(1, 0, 0, 1), pointRadius: 2, translation: new(-12, 7), translationExpression: dynamic ? MapStyleExpression.Parse("""["interpolate",["linear"],["zoom"],0,["literal",[-12,7]],2,["literal",[12,-7]]]""") : null)]);
+        foreach (double zoom in new[] { 0d, 0.5, 1, 2 })
+        {
+            original.Map.SetCamera(new(0, 0, zoom));
+            shifted.Map.SetCamera(new(0, 0, zoom));
+            FillCircleCommand2D before = Circle(Record(original.Map));
+            FillCircleCommand2D after = Circle(Record(shifted.Map));
+            Vector2 offset = dynamic ? new((float)(-12 + (12 * zoom)), (float)(7 - (7 * zoom))) : new(-12, 7);
+            Assert.Equal(before.Center + offset, after.Center);
+            Assert.Equal(before.Radius, after.Radius);
+            Assert.Equal(before.State.Transform, after.State.Transform);
+        }
+
         Assert.Throws<ArgumentOutOfRangeException>(() => new MapStyleLayer("poi", default, translation: new(float.NaN, 0)));
+    }
+
+    /// <summary>Translation pairs must be finite numeric values, not coerced strings or oversized arrays.</summary>
+    /// <param name="json">Invalid expression result.</param>
+    [Theory]
+    [InlineData("""["literal",[1]]""")]
+    [InlineData("""["literal",["1",2]]""")]
+    [InlineData("""["literal",[1e100,0]]""")]
+    [InlineData("""["literal",[0,0,0]]""")]
+    public void RejectsInvalidTranslationExpressionResult(string json)
+    {
+        var layer = new MapStyleLayer("poi", default, translationExpression: MapStyleExpression.Parse(json));
+        Assert.Throws<InvalidOperationException>(() => layer.ResolveTranslation(1));
     }
 
     /// <summary>Public style inputs fail early rather than creating unbounded conversion loops.</summary>

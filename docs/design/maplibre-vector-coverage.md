@@ -25,7 +25,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `paint.fill-layer-blend`: 未対応
 - `paint.fill-color`: 基本対応（literal／対応済み式）
 - `paint.fill-outline-color`: 基本対応（明示色literal／対応済み式、1 logical pixelの輪郭。既定境界AAとの仕様差分は未検証）
-- `paint.fill-translate`: 部分対応（literal 2要素、logical pixels。式・GPU画素比較は未対応）
+- `paint.fill-translate`: 基本対応（literal／zoom-only式、logical pixels。GPU画素比較は未検証）
 - `paint.fill-translate-anchor`: 基本対応（literal map／viewport、回転なしcameraで同一軸）
 - `paint.fill-pattern`: 未対応
 - `paint.fill-rounded-corner-distance`: 未対応
@@ -42,7 +42,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `paint.line-layer-opacity`: 未対応
 - `paint.line-layer-blend`: 未対応
 - `paint.line-color`: 基本対応（literal／対応済み式）
-- `paint.line-translate`: 部分対応（literal 2要素、logical pixels。式・GPU画素比較は未対応）
+- `paint.line-translate`: 基本対応（literal／zoom-only式、logical pixels。GPU画素比較は未検証）
 - `paint.line-translate-anchor`: 基本対応（literal map／viewport、回転なしcameraで同一軸）
 - `paint.line-width`: 基本対応（literal／対応済み式）
 - `paint.line-gap-width`: 未対応
@@ -60,7 +60,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `paint.circle-color`: 基本対応（literal／対応済み式）
 - `paint.circle-blur`: 未対応
 - `paint.circle-opacity`: 基本対応（literal／対応済み式）
-- `paint.circle-translate`: 部分対応（literal 2要素、logical pixels。式・GPU画素比較は未対応）
+- `paint.circle-translate`: 基本対応（literal／zoom-only式、logical pixels。GPU画素比較は未検証）
 - `paint.circle-translate-anchor`: 基本対応（literal map／viewport、回転なしcameraで同一軸）
 - `paint.circle-pitch-scale`: 未対応
 - `paint.circle-pitch-alignment`: 未対応
@@ -207,3 +207,11 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - viewport clipは固定し、tile ownership clipは同じoffsetで移動して隣接ownerの境界を維持します。visibility／tile-demand marginにもoffsetの最大絶対値を反映し、既存のtile／world-copy／CPU予約上限を適用します。
 - importerはliteral 2要素のみ。map／viewport anchorは回転なしのMapCameraで同じ座標軸です。translate式、回転camera、translated tile seam／parent fallbackのGPU画素検証は未完です。
 - Session 143 passed / GPU 7 skipped。signed import（3 layer型）、不正要素数／非有限offset／anchor拒否、実recordingのcircle center移動、host transform不変を確認しました。GPU表示一致は主張しません。
+
+## Zoom-only translation expression checkpoint
+
+- MapStyleExpression.IsFeatureConstantでliteral内部を除くfeature参照を検出し、translateではget／has／id／geometry-typeに依存する式をimport時に拒否します。未使用branch内の参照も拒否し、tile ownership clipがfeatureごとに異なる問題を避けます。
+- MapStyleLayer.TranslationExpression／ResolveTranslationでzoomに応じた有限numeric pairを評価。logical geometry、ownership clip、visibility／tile demand marginが同じcamera offsetを使います。既存paint resolverもexpressionを保持します。
+- 全layerのtranslationをpreflightで検証してからcanvasへ記録します。文字列の数値変換、非有限float変換、不正pairは例外にし、既存の式compile／評価量上限を維持します。
+- CPU Session 154 passed / GPU 7 skipped。3 layer型の補間・clamp、未使用branchを含むfeature参照拒否、不正結果、4段階zoomでrecord済みcircle center移動を試験。
+- legacy camera stops形式translate、translate-anchor式、公式differential／GPU seam・fallback画素一致は未完です。包括互換は主張しません。

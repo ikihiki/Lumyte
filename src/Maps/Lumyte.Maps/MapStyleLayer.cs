@@ -8,6 +8,8 @@ namespace Lumyte.Maps;
 /// <summary>An immutable ordered paint layer for a named MVT layer.</summary>
 public sealed class MapStyleLayer
 {
+    private static readonly MapTileFeature _translationFeature = new(0, MapGeometryType.Point, [], []);
+
     /// <summary>Initializes a new instance of the <see cref="MapStyleLayer"/> class.</summary>
     /// <param name="sourceLayer">Schema layer name.</param>
     /// <param name="color">Straight-alpha sRGB paint.</param>
@@ -20,7 +22,8 @@ public sealed class MapStyleLayer
     /// <param name="circleStrokeWidth">Nonnegative outward point-circle stroke width in logical pixels.</param>
     /// <param name="circleStrokeColor">Circle stroke color; defaults to opaque black.</param>
     /// <param name="translation">Geometry translation in logical pixels, independent of zoom and DPI.</param>
-    public MapStyleLayer(string sourceLayer, SRgba<float> color, StrokeStyle2D? stroke = null, float? pointRadius = null, MapStyleRule? rule = null, MapDashStyle? dash = null, PaintGraph2D? paint = null, SRgba<float>? outlineColor = null, float circleStrokeWidth = 0, SRgba<float>? circleStrokeColor = null, Vector2 translation = default)
+    /// <param name="translationExpression">Optional feature-independent logical-pixel pair expression, evaluated at camera zoom.</param>
+    public MapStyleLayer(string sourceLayer, SRgba<float> color, StrokeStyle2D? stroke = null, float? pointRadius = null, MapStyleRule? rule = null, MapDashStyle? dash = null, PaintGraph2D? paint = null, SRgba<float>? outlineColor = null, float circleStrokeWidth = 0, SRgba<float>? circleStrokeColor = null, Vector2 translation = default, MapStyleExpression? translationExpression = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceLayer);
         _ = PaintGraph2D.Solid(color);
@@ -58,6 +61,12 @@ public sealed class MapStyleLayer
             throw new ArgumentOutOfRangeException(nameof(translation));
         }
 
+        if (translationExpression is { IsFeatureConstant: false })
+        {
+            throw new ArgumentException("Translation expressions cannot depend on feature data.", nameof(translationExpression));
+        }
+
+        TranslationExpression = translationExpression;
         Translation = translation;
         CircleStrokeWidth = circleStrokeWidth;
         CircleStrokeColor = circleStrokeColor ?? new(0, 0, 0, 1);
@@ -126,6 +135,9 @@ public sealed class MapStyleLayer
     /// <summary>Gets the geometry translation in logical pixels.</summary>
     public Vector2 Translation { get; }
 
+    /// <summary>Gets the optional zoom-only translation expression.</summary>
+    public MapStyleExpression? TranslationExpression { get; }
+
     internal Func<MapTileFeature, double, MapStyleLayer?>? ResolvePaint { get; set; }
 
     /// <summary>Creates an ordered horizontal point-label pass using prepared outline paints.</summary>
@@ -148,6 +160,31 @@ public sealed class MapStyleLayer
     /// <returns>A bounded vector-symbol pass.</returns>
     public static MapStyleLayer Symbols(string sourceLayer, TextLayout2D symbol, Vector2 offset = default, bool avoidCollisions = false, MapStyleRule? rule = null)
         => Labels(sourceLayer, MapLabelStyle.ForSymbol(symbol, offset, avoidCollisions), rule);
+
+    /// <summary>Resolves a finite logical-pixel offset without feature data.</summary>
+    /// <param name="zoom">Finite continuous camera zoom.</param>
+    /// <returns>The literal offset or the evaluated expression pair.</returns>
+    public Vector2 ResolveTranslation(double zoom)
+    {
+        if (!double.IsFinite(zoom))
+        {
+            throw new ArgumentOutOfRangeException(nameof(zoom));
+        }
+
+        if (TranslationExpression is null)
+        {
+            return Translation;
+        }
+
+        if (TranslationExpression.Evaluate(_translationFeature, zoom) is not IReadOnlyList<object?> values ||
+            values.Count != 2 || values[0] is not double x || values[1] is not double y ||
+            !float.IsFinite((float)x) || !float.IsFinite((float)y))
+        {
+            throw new InvalidOperationException("Translation expression must produce two finite numbers.");
+        }
+
+        return new((float)x, (float)y);
+    }
 
     internal MapStyleLayer? Resolve(MapTileFeature feature, double zoom) => ResolvePaint?.Invoke(feature, zoom) ?? (ResolvePaint is null ? this : null);
 }

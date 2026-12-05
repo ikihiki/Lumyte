@@ -102,6 +102,29 @@ public sealed class MapLibreStyleTests
     public void RejectsInvalidTranslation(string paint) => Assert.Throws<NotSupportedException>(() => Parse(
         "{\"id\":\"x\",\"type\":\"circle\",\"source\":\"osm\",\"source-layer\":\"poi\",\"paint\":" + paint + "}"));
 
+    /// <summary>Zoom-only translations resolve identical offsets for all geometry types.</summary>
+    /// <param name="type">Geometry layer type.</param>
+    [Theory]
+    [InlineData("fill")]
+    [InlineData("line")]
+    [InlineData("circle")]
+    public void ImportsZoomTranslation(string type)
+    {
+        MapStyle style = Parse("{\"id\":\"x\",\"type\":\"" + type + "\",\"source\":\"osm\",\"source-layer\":\"layer\",\"paint\":{\"" + type + "-translate\":[\"interpolate\",[\"linear\"],[\"zoom\"],0,[\"literal\",[-12,0]],2,[\"literal\",[12,8]]]}}");
+        Assert.Equal(new System.Numerics.Vector2(-12, 0), style.Layers[0].ResolveTranslation(0));
+        Assert.Equal(new System.Numerics.Vector2(0, 4), style.Layers[0].ResolveTranslation(1));
+        Assert.Equal(new System.Numerics.Vector2(12, 8), style.Layers[0].ResolveTranslation(3));
+    }
+
+    /// <summary>Feature-dependent translation is rejected so tile ownership cannot diverge per feature.</summary>
+    /// <param name="expression">Feature-dependent expression, including lazy unused branches.</param>
+    [Theory]
+    [InlineData("""["get","offset"]""")]
+    [InlineData("""["case",true,["literal",[0,0]],["get","offset"]]""")]
+    [InlineData("""["let","x",["id"],["literal",[0,0]]]""")]
+    public void RejectsFeatureTranslation(string expression) => Assert.Throws<NotSupportedException>(() => Parse(
+        "{\"id\":\"x\",\"type\":\"circle\",\"source\":\"osm\",\"source-layer\":\"poi\",\"paint\":{\"circle-translate\":" + expression + "}}"));
+
     /// <summary>Filter trees have a total logical-node bound before any recording occurs.</summary>
     [Fact]
     public void RejectsOversizedFilterTree()
