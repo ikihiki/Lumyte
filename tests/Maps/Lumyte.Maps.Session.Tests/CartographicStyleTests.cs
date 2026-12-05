@@ -429,6 +429,61 @@ public sealed class CartographicStyleTests
         Assert.Throws<InvalidOperationException>(() => layer.ResolveTranslation(1));
     }
 
+    /// <summary>Prepared MapLibre icons retain snapshots and use point collisions without any font or network work.</summary>
+    /// <param name="overlap">Whether both nearby points may draw.</param>
+    /// <param name="commands">Expected background and symbol commands.</param>
+    /// <returns>The symbol recording assertions.</returns>
+    [Theory]
+    [InlineData(false, 2)]
+    [InlineData(true, 3)]
+    public async Task MapLibrePreparedIconsAsync(bool overlap, int commands)
+    {
+        var icons = new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") };
+        MapStyle style = MapLibreStyle.Parse(
+            "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"icons\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":\"marker\",\"icon-allow-overlap\":" + (overlap ? "true" : "false") + "}}]}", "schema", "revision", "osm", icons);
+        icons.Clear();
+        Assert.Equal(new Vector2(-12, -5), style.Layers[0].Label!.Offset);
+        Assert.Equal(!overlap, style.Layers[0].Label!.AvoidCollisions);
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        Assert.Equal(commands, Record(scene.Map).Count);
+    }
+
+    /// <summary>All prepared icon anchors convert layout bounds into explicit logical-pixel origins.</summary>
+    /// <param name="anchor">MapLibre anchor.</param>
+    /// <param name="x">Expected offset X.</param>
+    /// <param name="y">Expected offset Y.</param>
+    [Theory]
+    [InlineData("center", -9, -7)]
+    [InlineData("left", 3, -7)]
+    [InlineData("right", -21, -7)]
+    [InlineData("top", -9, -2)]
+    [InlineData("bottom", -9, -12)]
+    [InlineData("top-left", 3, -2)]
+    [InlineData("top-right", -21, -2)]
+    [InlineData("bottom-left", 3, -12)]
+    [InlineData("bottom-right", -21, -12)]
+    public void MapLibreIconAnchors(string anchor, float x, float y)
+    {
+        MapStyle style = MapLibreStyle.Parse(
+            "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"icons\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":\"marker\",\"icon-offset\":[3,-2],\"icon-padding\":4,\"icon-anchor\":\"" + anchor + "\"}}]}", "schema", "revision", "osm", new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") });
+        Assert.Equal(new Vector2(x, y), style.Layers[0].Label!.Offset);
+        Assert.Equal(4, style.Layers[0].Label!.CollisionPadding);
+    }
+
+    /// <summary>Unprepared images, unknown properties and unsupported placement fail instead of disappearing.</summary>
+    /// <param name="layout">Unsupported or malformed symbol layout.</param>
+    [Theory]
+    [InlineData("""{"icon-image":"missing"}""")]
+    [InlineData("""{"icon-image":"{class}"}""")]
+    [InlineData("""{"icon-image":"marker","symbol-placement":"line"}""")]
+    [InlineData("""{"icon-image":"marker","icon-size":2}""")]
+    [InlineData("""{"icon-image":"marker","text-field":"text"}""")]
+    [InlineData("""{"icon-image":"marker","icon-allow-overlap":"true"}""")]
+    [InlineData("""{"icon-image":"marker","icon-offset":[0]}""")]
+    [InlineData("""{"icon-image":"marker","icon-anchor":"invalid"}""")]
+    public void RejectsUnsupportedPreparedIcons(string layout) => Assert.Throws<NotSupportedException>(() => MapLibreStyle.Parse(
+        "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"icons\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":" + layout + "}]}", "schema", "revision", "osm", new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") }));
+
     /// <summary>Public style inputs fail early rather than creating unbounded conversion loops.</summary>
     [Fact]
     public void RejectsInvalidStyleInputs()

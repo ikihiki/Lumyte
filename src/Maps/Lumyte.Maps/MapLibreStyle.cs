@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text.Json;
 using Lumyte.Graphics.Drawing2D;
+using Lumyte.Graphics.Text;
 using Lumyte.Mathematics.Colors;
 
 namespace Lumyte.Maps;
@@ -16,7 +17,22 @@ public static class MapLibreStyle
     /// <returns>An immutable style with the document's painter order.</returns>
     /// <exception cref="NotSupportedException">A visible layer uses an unsupported feature.</exception>
     public static MapStyle Parse(string json, string schemaId, string version, string sourceId)
+        => Parse(json, schemaId, version, sourceId, null);
+
+    /// <summary>Parses a style using application-prepared immutable vector icon snapshots.</summary>
+    /// <param name="json">Bounded style JSON.</param>
+    /// <param name="schemaId">Application-owned MVT schema.</param>
+    /// <param name="version">Immutable style revision.</param>
+    /// <param name="sourceId">Bound vector source.</param>
+    /// <param name="icons">Up to 4096 named vector snapshots, prepared outside recording; no sprite fetching occurs.</param>
+    /// <returns>An immutable style independent of the supplied dictionary.</returns>
+    public static MapStyle Parse(string json, string schemaId, string version, string sourceId, IReadOnlyDictionary<string, TextLayout2D>? icons)
     {
+        if (icons is { Count: > 4096 })
+        {
+            throw new ArgumentOutOfRangeException(nameof(icons));
+        }
+
         ArgumentNullException.ThrowIfNull(json);
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceId);
         if (json.Length > 4 * 1024 * 1024)
@@ -105,7 +121,7 @@ public static class MapLibreStyle
             {
                 "fill" => MapGeometryType.Polygon,
                 "line" => null,
-                "circle" => MapGeometryType.Point,
+                "circle" or "symbol" => MapGeometryType.Point,
                 _ => throw new NotSupportedException($"Unsupported layer type {type} in {id}."),
             };
 
@@ -121,6 +137,9 @@ public static class MapLibreStyle
             SRgba<float> color = Color(paint, type + "-color", Number(paint, type + "-opacity", 1));
             switch (type)
             {
+                case "symbol":
+                    layers.Add(Symbol(sourceLayer, layout, paint, rule, icons));
+                    break;
                 case "fill":
                     Check(layout, "visibility");
                     Check(paint, "fill-color", "fill-opacity", "fill-outline-color", "fill-translate", "fill-translate-anchor");
@@ -189,6 +208,64 @@ public static class MapLibreStyle
         }
 
         return new(schemaId, version, background, layers);
+    }
+
+    private static MapStyleLayer Symbol(string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, TextLayout2D>? icons)
+    {
+        Check(layout, "visibility", "symbol-placement", "icon-image", "icon-offset", "icon-anchor", "icon-padding", "icon-allow-overlap");
+        Check(paint);
+        if (String(layout, "symbol-placement", "point") != "point")
+        {
+            throw new NotSupportedException("Prepared icons currently require point placement.");
+        }
+
+        string image = String(layout, "icon-image", string.Empty);
+        if (string.IsNullOrWhiteSpace(image) || image.Contains('{') || icons is null || !icons.TryGetValue(image, out TextLayout2D? icon) || icon is null)
+        {
+            throw new NotSupportedException("A literal icon-image must name an application-prepared vector snapshot.");
+        }
+
+        Vector2 offset = default;
+        if (layout.ValueKind != JsonValueKind.Undefined && layout.TryGetProperty("icon-offset", out JsonElement pair))
+        {
+            if (pair.ValueKind != JsonValueKind.Array || pair.GetArrayLength() != 2 ||
+                pair[0].ValueKind != JsonValueKind.Number || pair[1].ValueKind != JsonValueKind.Number ||
+                !pair[0].TryGetSingle(out float x) || !pair[1].TryGetSingle(out float y) ||
+                !float.IsFinite(x) || !float.IsFinite(y))
+            {
+                throw new NotSupportedException("icon-offset requires two finite logical-pixel numbers.");
+            }
+
+            offset = new(x, y);
+        }
+
+        Rect2D bounds = icon.Bounds;
+        (float ax, float ay) = String(layout, "icon-anchor", "center") switch
+        {
+            "center" => (0.5f, 0.5f),
+            "left" => (0f, 0.5f),
+            "right" => (1f, 0.5f),
+            "top" => (0.5f, 0f),
+            "bottom" => (0.5f, 1f),
+            "top-left" => (0f, 0f),
+            "top-right" => (1f, 0f),
+            "bottom-left" => (0f, 1f),
+            "bottom-right" => (1f, 1f),
+            _ => throw new NotSupportedException("Unsupported icon-anchor."),
+        };
+        offset -= new Vector2(bounds.X + (bounds.Width * ax), bounds.Y + (bounds.Height * ay));
+        bool overlap = false;
+        if (layout.ValueKind != JsonValueKind.Undefined && layout.TryGetProperty("icon-allow-overlap", out JsonElement allow))
+        {
+            if (allow.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            {
+                throw new NotSupportedException("icon-allow-overlap must be boolean.");
+            }
+
+            overlap = allow.GetBoolean();
+        }
+
+        return MapStyleLayer.Symbols(sourceLayer, icon, offset, !overlap, rule, (float)Number(layout, "icon-padding", 2));
     }
 
     private static (Vector2 Offset, MapStyleExpression? Expression) Translation(JsonElement paint, string type)

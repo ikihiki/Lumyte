@@ -158,8 +158,9 @@ public sealed class MapStyleLayer
     /// <param name="avoidCollisions">Whether earlier accepted labels block this symbol.</param>
     /// <param name="rule">Optional typed feature and zoom selection.</param>
     /// <returns>A bounded vector-symbol pass.</returns>
-    public static MapStyleLayer Symbols(string sourceLayer, TextLayout2D symbol, Vector2 offset = default, bool avoidCollisions = false, MapStyleRule? rule = null)
-        => Labels(sourceLayer, MapLabelStyle.ForSymbol(symbol, offset, avoidCollisions), rule);
+    /// <param name="collisionPadding">Nonnegative logical-pixel collision padding.</param>
+    public static MapStyleLayer Symbols(string sourceLayer, TextLayout2D symbol, Vector2 offset = default, bool avoidCollisions = false, MapStyleRule? rule = null, float collisionPadding = 2)
+        => Labels(sourceLayer, MapLabelStyle.ForSymbol(symbol, offset, avoidCollisions, collisionPadding), rule);
 
     /// <summary>Resolves a finite logical-pixel offset without feature data.</summary>
     /// <param name="zoom">Finite continuous camera zoom.</param>
