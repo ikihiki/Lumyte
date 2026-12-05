@@ -77,3 +77,19 @@ body framing/length、gzip/br cap、deadline/cancel/stop、旧snapshot寿命、R
 review回帰試験はkeep-aliveの未読bodyをbarrierで保留し、redirect/retry/rejectionの終端後に
 connectionが閉じ、停止後に遅延bodyを書き込む対象が残らないことをsocket側のcounterで検査する。
 1秒のfixture cleanup deadlineは機能の終端条件であり、性能測定値・合否指標の公表ではない。
+
+## TileJSONから既存Sessionへ接続
+
+取得済みstyleの1ソースをMapLibreVectorSource.Parseで選択し、
+ResolveAsync(loader)でinline/URLのTileJSONを準備する。Record内で取得しない。
+MapLibreHttpTileSet.Create(manifest, datasetId, version, profile, finiteCandidates,
+fallbackAttribution)は範囲外候補を除外し、有限の登録とMapTileSetを同時に作る。
+
+- tiles.RegistrationをHttpMvtSourceとMvtResourceStageの両方へ渡す。
+- MapLibreStyle.Parseにはtiles.SchemaIdと同じschemaを渡す。
+- 固定集合MapSessionにはtilesとtiles.TileIdsを渡す。既存sessionのslot/CPU制限は緩和しない。
+  単一zoom制約も既存どおり。全件が範囲外なら空集合となる。
+- manifestにattributionがなければアプリの明示fallbackが必須。
+- TileIdsは正規化・安定順序のread-only copy。GetKeyは未登録tileを拒否する。
+- TileSetはnetwork/managerを所有しない。session→manager→HTTP sourceの順で停止・解放する。
+- 空間的な無限tile demand・自動再登録・複数ソースの描画統合はこのAPIの対象外。

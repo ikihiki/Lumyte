@@ -1,0 +1,53 @@
+using Lumyte.Maps.Http;
+using Lumyte.Maps.Mvt;
+using Xunit;
+
+namespace Lumyte.Maps.Tests;
+
+/// <summary>Finite session/source/stage identities and TileJSON coverage preparation.</summary>
+public sealed class HttpTileSetTests
+{
+    private static readonly Uri _document = new("https://example.test/maps/source.json");
+    private static readonly HttpMvtPolicy _policy = new(new("https://example.test/maps/"), "public", maxEntries: 4);
+
+    /// <summary>Session keys match the exact decoder registration and retain immutable finite demand.</summary>
+    [Fact]
+    public void PreparedSessionIdentity()
+    {
+        var manifest = MapLibreTileJson.Parse("""{"tilejson":"3.0.0","tiles":["{z}/{x}/{y}"],"minzoom":2,"maxzoom":4,"bounds":[10,10,80,80],"attribution":"Manifest credit"}""", _document, _policy);
+        MapTileId[] input = [new(2, 6, 1), new(2, 1, 1)];
+        var profile = new MapTileLoadProfile("p");
+        var tiles = MapLibreHttpTileSet.Create(manifest, "dataset", "v1", profile, input, "fallback");
+        input[0] = new(2, 0, 0);
+        Assert.Equal(new MapTileId(2, 2, 1), Assert.Single(tiles.TileIds));
+        Assert.Equal("dataset", tiles.Id);
+        Assert.Equal("Manifest credit", tiles.Attribution);
+        Assert.Equal(MvtDecoder.SchemaId, tiles.SchemaId);
+        Assert.Same(profile, tiles.LoadProfile);
+        Assert.Equal(2, tiles.MinZoom);
+        Assert.Equal(4, tiles.MaxZoom);
+        Assert.Equal(tiles.Registration.ContentVersion, tiles.ContentVersion);
+        Assert.Equal(tiles.Registration.GetKey(new(2, 2, 1)), tiles.GetKey(new(2, 6, 1)));
+        Assert.Throws<FileNotFoundException>(() => tiles.GetKey(new(2, 1, 1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => tiles.GetKey(new(0, 0, 0)));
+        Assert.Throws<NotSupportedException>(() => ((IList<MapTileId>)tiles.TileIds).Add(new(2, 2, 1)));
+        var revised = MapLibreHttpTileSet.Create(manifest, "dataset", "v2", profile, [new(2, 2, 1)], "fallback");
+        Assert.NotEqual(tiles.ContentVersion, revised.ContentVersion);
+    }
+
+    /// <summary>Empty coverage remains valid; attribution, cancellation and candidate limits remain enforced.</summary>
+    [Fact]
+    public void PreparationLimits()
+    {
+        var manifest = MapLibreTileJson.Parse("""{"tilejson":"3.0.0","tiles":["{z}/{x}/{y}"],"bounds":[10,10,80,80]}""", _document, _policy);
+        var tiles = MapLibreHttpTileSet.Create(manifest, "dataset", "v1", new("p"), [new(2, 0, 0)], "Fallback credit");
+        Assert.Empty(tiles.TileIds);
+        Assert.Equal("Fallback credit", tiles.Attribution);
+        Assert.Throws<ArgumentException>(() => MapLibreHttpTileSet.Create(manifest, "dataset", "v1", new("p"), [], string.Empty));
+        Assert.Throws<ArgumentException>(() => MapLibreHttpTileSet.Create(manifest, "dataset", "v1", new("p"), [], new string('a', 4097)));
+        Assert.Throws<InvalidOperationException>(() => MapLibreHttpTileSet.Create(manifest, "dataset", "v1", new("p"), Enumerable.Repeat(new MapTileId(2, 0, 0), 5), "credit"));
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+        Assert.Throws<OperationCanceledException>(() => MapLibreHttpTileSet.Create(manifest, "dataset", "v1", new("p"), [], "credit", stop.Token));
+    }
+}

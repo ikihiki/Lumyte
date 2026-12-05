@@ -715,3 +715,16 @@ acquisition, cancellation, ambiguous declarations and capacities.
 Official Fallout Maps.Tests151 passed, 0 skipped; /tmp/lumyte-style-source-group-final.log.
 This does not acquire the style document, automatically install session registrations,
 or implement multi-source rendering; resources still prepare outside Record.
+
+## Finite HTTP session bridge (CPU integration verified)
+MapLibreHttpTileSet prepares coverage-filtered TileJSON endpoints and a MapTileSet
+with exact registration content/route/policy identity, decoder schema/profile and
+attribution. Copied stable normalized TileIds feed existing fixed-set MapSession;
+unregistered keys reject before network work. Caller owns source/manager/session;
+no hidden lifetime, extra admission or unbounded viewport registration is introduced.
+Integration tests load real fixture MVT through scripted HTTP, shared registration
+decoder and MapSession, then stop/drain the session and confirm reservation release.
+Capacity/cancellation/empty coverage/version/attribution/collection lifetime tests
+also pass. Official Fallout Maps.Tests154 passed, 0 skipped:
+/tmp/lumyte-http-session-bridge-final.log. This is finite single-source integration,
+not multi-source rendering, automatic viewport registration, GPU or Browser proof.

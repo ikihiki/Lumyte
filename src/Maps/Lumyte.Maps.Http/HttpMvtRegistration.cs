@@ -39,13 +39,25 @@ public sealed class HttpMvtRegistration
         // Endpoints are representation identity too: equal datasets cannot alias different routes.
         string routes = string.Join("|", endpoints.OrderBy(p => p.Key.Normalize().Zoom).ThenBy(p => p.Key.Normalize().X).ThenBy(p => p.Key.Normalize().Y).Select(p => string.Create(CultureInfo.InvariantCulture, $"{p.Key.Normalize().Zoom}/{p.Key.Normalize().X}/{p.Key.Normalize().Y}:{p.Value.AbsoluteUri.Length}:{p.Value.AbsoluteUri}")));
         string identity = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{contentVersion.Length}:{contentVersion}|{policy.Identity}|{routes}")));
-        Mvt = new(dataSetId, identity, profile, endpoints.Keys);
+        DataSetId = dataSetId;
+        ContentVersion = identity;
+        TileIds = Array.AsReadOnly(endpoints.Keys.Select(tile => tile.Normalize()).OrderBy(tile => tile.Zoom).ThenBy(tile => tile.X).ThenBy(tile => tile.Y).ToArray());
+        Mvt = new(dataSetId, identity, profile, TileIds);
         foreach (KeyValuePair<MapTileId, Uri> pair in endpoints)
         {
             policy.Validate(pair.Value);
             _endpoints.Add(GetKey(pair.Key).Address.Id, pair.Value);
         }
     }
+
+    /// <summary>Gets the application dataset identity.</summary>
+    public string DataSetId { get; }
+
+    /// <summary>Gets complete immutable content, route and policy identity.</summary>
+    public string ContentVersion { get; }
+
+    /// <summary>Gets copied normalized explicit tile identities in stable order.</summary>
+    public IReadOnlyList<MapTileId> TileIds { get; }
 
     /// <summary>Gets the exact transport-neutral stage registration.</summary>
     public BoundedMvtRegistration Mvt { get; }
