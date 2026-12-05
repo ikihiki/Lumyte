@@ -106,3 +106,18 @@ groupは各HTTP sourceを所有し、DisposeAsyncで全sourceを停止して終�
 managerと利用sessionを先に解放する。現在のgroupはnative公開配信向けで、
 認証header・borrowed client注入を持たない。styleの複数sourceレイヤーを1枚へ描画する
 painter統合は別の未完作業であり、この取得groupだけでは複数source styleは表示できない。
+
+## 複数ソースを1つのSessionへ合成
+
+1. 各MapLibreHttpTileSetを準備し、style source IDをkeyにした辞書を作る。
+2. MapCompositeTileSet.Createへ辞書・有限candidate・集約profile・全sourceのattributionを渡す。
+   全sourceが各candidateの同じXYZを登録している必要がある。最大256candidate／16source。
+3. group.Stageの代わりにcomposite.CreateStage(group.Stage)をmanagerへ登録する。
+4. composite.Composition.ParseStyleで同じsource IDを持つstyleを準備する。
+5. 既存MapSessionへcomposite、準備style、composite.TileIdsを渡す。
+
+sourceの取得・デコードはResourcesのresident依存として追跡する。片方が失敗すれば
+合成全体が失敗し、片方だけの描画データは採用しない。集約profileには各sourceの
+decoded/peak/feature/vertex最大値の合計に加え、wrapper8Mi／scratch64Ki以上が必要。
+sessionのresident予算もこの集約profile以上にする。停止順はsession→manager→group。
+異なるsource zoomのresampling、coverage欠落の自動空tile化、viewportでの再登録は未対応。

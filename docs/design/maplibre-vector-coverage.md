@@ -762,3 +762,22 @@ and verifies exactly red→blue→green strokes; full Session420 passed/GPU7 ski
 log /tmp/lumyte-source-composition-verified.log.
 This is prepared same-XYZ composition, not automatic HTTP dependency acquisition,
 mixed source zoom resampling, incremental source publication or GPU/Browser proof.
+
+## Resource-owned composite dependency stage (native HTTP/CPU verified)
+MapCompositeTileSet prepares up to256 finite same-XYZ composite keys over1..16
+source tile sets. Every source must register each requested identity and share an
+overlapping zoom range; missing required inputs fail atomically. Composite profiles
+must cover summed source decoded/peak/feature/vertex maxima plus8Mi wrapper and64Ki
+scratch allowances before any acquisition. Keys fingerprint source IDs/content
+versions/schemas/profiles and the application version; source dictionaries are not
+retained. Composition.CreateStage(leafDecoder) routes leaf decoding and requires all
+source keys through ResourceBuildContext resident dependencies, preserving manager
+provenance/invalidations/lifetimes. Leaf release runs as resident tracked cleanup,
+not as an untracked task or a mistaken composite-output release.
+Native loopback integration proves two source HTTP downloads→tracked decoder
+dependencies→one composite resource→one existing MapSession adoption, cache reuse,
+drained session/manager release and missing-source failure without partial output.
+Official Fallout Maps159 passed/0 skipped:
+/tmp/lumyte-composite-dependencies-verified.log.
+This is finite all-required same-zoom integration, not viewport re-registration,
+source-specific overzoom/resampling, partial-source streaming, GPU or Browser proof.

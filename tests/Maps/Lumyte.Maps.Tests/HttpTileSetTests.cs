@@ -49,6 +49,26 @@ public sealed class HttpTileSetTests
         Assert.Equal(new MapTileId(0, 0, 0), Assert.Single(registration.Mvt.TileIds));
     }
 
+    /// <summary>Composite preparation reserves source peaks and rejects incomplete or excessive finite demand.</summary>
+    [Fact]
+    public void CompositePreparationContracts()
+    {
+        var manifest = MapLibreTileJson.Parse("""{"tilejson":"3.0.0","tiles":["{z}/{x}/{y}"],"maxzoom":0,"attribution":"Fixture"}""", _document, _policy);
+        var a = MapLibreHttpTileSet.Create(manifest, "a", "v1", new("p"), [new(0, 0, 0)], "fallback");
+        var sources = new Dictionary<string, MapTileSet> { ["a"] = a };
+        var adequate = new MapTileLoadProfile("composite", maxDecodedBytes: 32 * 1024 * 1024, maxReservationBytesPerTile: 48 * 1024 * 1024);
+        Assert.Throws<ArgumentException>(() => MapCompositeTileSet.Create("c", "v1", "s", sources, [new(0, 0, 0)], new("small"), "credit"));
+        var tiles = MapCompositeTileSet.Create("c", "v1", "s", sources, [new(0, 0, 0)], adequate, "credit");
+        sources.Clear();
+        Assert.Single(tiles.Composition.SourceIds);
+        Assert.Single(tiles.TileIds);
+        Assert.Throws<FileNotFoundException>(() => tiles.GetKey(new(1, 0, 0)));
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+        Assert.Throws<OperationCanceledException>(() => MapCompositeTileSet.Create("c", "v1", "s", sources, [], adequate, "credit", stop.Token));
+        Assert.Throws<ArgumentException>(() => MapCompositeTileSet.Create("c", "v1", "s", new Dictionary<string, MapTileSet> { ["a"] = a }, [new(0, 0, 0), new(0, 0, 0)], adequate, "credit"));
+    }
+
     /// <summary>Empty coverage remains valid; attribution, cancellation and candidate limits remain enforced.</summary>
     [Fact]
     public void PreparationLimits()

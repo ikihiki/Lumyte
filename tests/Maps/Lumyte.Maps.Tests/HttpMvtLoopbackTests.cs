@@ -47,6 +47,61 @@ public sealed class HttpMvtLoopbackTests(ITestOutputHelper output)
         Assert.Throws<ObjectDisposedException>(() => { _ = group.GetRevisionAsync(first.GetKey(tile).Address.Id); });
     }
 
+    /// <summary>HTTP dependencies are acquired atomically and adopted by one session, or fail without partial output.</summary>
+    /// <param name="missing">Whether the second required source is missing.</param>
+    /// <returns>Completion.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NativeCompositeSessionAsync(bool missing)
+    {
+        byte[] payload = MvtDecoderTests.Tile("roads", 4096, [9, 0, 0, 10, 2, 2]);
+        await using var server = new Loopback((count, _) => Task.FromResult(missing && count == 2 ? Response(404, []) : Response(200, payload, "ETag: \"one\"")));
+        var policy = new HttpMvtPolicy(server.Scope, "public");
+        var manifest = MapLibreTileJson.Parse("""{"tilejson":"3.0.0","tiles":["{z}/{x}/{y}.pbf"],"maxzoom":0,"attribution":"Fixture"}""", new(server.Scope, "source.json"), policy);
+        var a = MapLibreHttpTileSet.Create(manifest, "a", "v1", new("p"), [new(0, 0, 0)], "fallback");
+        var b = MapLibreHttpTileSet.Create(manifest, "b", "v1", new("p"), [new(0, 0, 0)], "fallback");
+        var profile = new MapTileLoadProfile("composite", maxDecodedBytes: 48 * 1024 * 1024, maxFeatures: 200000, maxVertices: 2000000, maxReservationBytesPerTile: 80 * 1024 * 1024);
+        var tiles = MapCompositeTileSet.Create("combined", "v1", "combined", new Dictionary<string, MapTileSet> { ["a"] = a, ["b"] = b }, [new(0, 0, 0)], profile, "Fixture");
+        await using var group = new HttpMvtSourceGroup([a.Registration, b.Registration], 2 * policy.MaxResidentBytes, 2 * policy.MaxInFlight);
+        await using MemoryManager memory = new();
+        await using ResourceManager manager = new("composite-session", group, [tiles.CreateStage(group.Stage)], memory, new GroupRuntime());
+        if (missing)
+        {
+            await Assert.ThrowsAsync<FileNotFoundException>(async () => await manager.RetainAsync(tiles.GetKey(new(0, 0, 0))));
+            Assert.Equal(2, server.Count);
+            await manager.DisposeAsync();
+            return;
+        }
+
+        using (ResourceReference<MapTileContent> reference = await manager.RetainAsync(tiles.GetKey(new(0, 0, 0))))
+        using (ResourceLease<MapTileContent> lease = reference.Pin())
+        {
+            Assert.Equal(2, lease.Value.Layers.Length);
+            Assert.NotEqual(lease.Value.Layers[0].Name, lease.Value.Layers[1].Name);
+            Assert.True(lease.Value.RetainedBytes > 0);
+        }
+
+        Assert.Equal(2, server.Count);
+        MapStyle style = tiles.Composition.ParseStyle("""{"version":8,"sources":{"a":{"type":"vector"},"b":{"type":"vector"}},"layers":[{"id":"a","type":"line","source":"a","source-layer":"roads"},{"id":"b","type":"line","source":"b","source-layer":"roads"}]}""", tiles.SchemaId, "v1");
+        await using var session = new MapSession(manager, tiles, style, new(), tiles.TileIds);
+        session.SetViewport(new(100, 100));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (session.PublishedTiles == 0)
+        {
+            session.Advance();
+            await Task.Delay(1, deadline.Token);
+        }
+
+        Assert.Equal(1, session.PublishedTiles);
+        Assert.Equal(2, server.Count);
+        session.BeginStop();
+        await session.DisposeAsync();
+        Assert.True(session.IsStopped);
+        Assert.Equal(0, session.ResidentCpuBytes);
+        await manager.DisposeAsync();
+    }
+
     /// <summary>Native source handles conditional 304, 404, 401 and selected 429/5xx retries.</summary>
     /// <param name="status">Initial server status.</param>
     /// <returns>Completion.</returns>
