@@ -75,6 +75,8 @@ public sealed class MapStyleLayer
     /// <summary>Gets the immutable stroke, or null for fills.</summary>
     public StrokeStyle2D? Stroke { get; }
 
+    internal Func<MapTileFeature, double, MapStyleLayer?>? ResolvePaint { get; set; }
+
     /// <summary>Creates an ordered horizontal point-label pass using prepared outline paints.</summary>
     /// <param name="sourceLayer">Point source layer, normally poi.</param>
     /// <param name="labels">Immutable prepared label catalog.</param>
@@ -95,4 +97,6 @@ public sealed class MapStyleLayer
     /// <returns>A bounded vector-symbol pass.</returns>
     public static MapStyleLayer Symbols(string sourceLayer, TextLayout2D symbol, Vector2 offset = default, bool avoidCollisions = false, MapStyleRule? rule = null)
         => Labels(sourceLayer, MapLabelStyle.ForSymbol(symbol, offset, avoidCollisions), rule);
+
+    internal MapStyleLayer? Resolve(MapTileFeature feature, double zoom) => ResolvePaint?.Invoke(feature, zoom) ?? (ResolvePaint is null ? this : null);
 }

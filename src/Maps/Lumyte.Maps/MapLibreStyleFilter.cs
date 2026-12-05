@@ -27,22 +27,22 @@ internal static class MapLibreStyleFilter
         }
 
         string key = args[0].GetString()!;
-        if (key.StartsWith('$') && key != "$type")
+        if (key.StartsWith('$') && key is not ("$type" or "$id"))
         {
-            throw new NotSupportedException("Only $type is supported among special filter keys.");
+            throw new NotSupportedException("Only $type and $id are supported among special filter keys.");
         }
 
         object[] values = args.Skip(1).Select(Scalar).ToArray();
         if ((op is "has" or "!has" && values.Length != 0)
-            || (op is "==" or "!=" && values.Length != 1)
-            || op is not ("has" or "!has" or "==" or "!=" or "in" or "!in"))
+            || (op is "==" or "!=" or ">" or ">=" or "<" or "<=" && values.Length != 1)
+            || op is not ("has" or "!has" or "==" or "!=" or "in" or "!in" or ">" or ">=" or "<" or "<="))
         {
             throw new NotSupportedException($"Unsupported filter operator or arity: {op}.");
         }
 
         return feature =>
         {
-            object? actual = key == "$type" ? feature.GeometryType switch
+            object? actual = key == "$id" ? feature.Id : key == "$type" ? feature.GeometryType switch
             {
                 MapGeometryType.Point => "Point",
                 MapGeometryType.LineString => "LineString",
@@ -50,7 +50,7 @@ internal static class MapLibreStyleFilter
             } : null;
             foreach (MapTileAttribute attribute in feature.Attributes)
             {
-                if (key == attribute.Name)
+                if (!key.StartsWith('$') && key == attribute.Name)
                 {
                     actual = attribute.Value;
                     break;
@@ -63,6 +63,10 @@ internal static class MapLibreStyleFilter
                 "has" => actual is not null,
                 "!has" => actual is null,
                 "==" or "in" => equal,
+                ">" => Compare(actual, values[0]) is > 0,
+                ">=" => Compare(actual, values[0]) is >= 0,
+                "<" => Compare(actual, values[0]) is < 0,
+                "<=" => Compare(actual, values[0]) is <= 0,
                 _ => !equal,
             };
         };
@@ -76,6 +80,28 @@ internal static class MapLibreStyleFilter
         JsonValueKind.False => false,
         _ => throw new NotSupportedException("Filter values must be scalar strings, numbers or booleans."),
     };
+
+    private static int? Compare(object? left, object right)
+    {
+        if (left is string a && right is string b)
+        {
+            return string.CompareOrdinal(a, b);
+        }
+
+        if (right is decimal && left is float or double or long or ulong)
+        {
+            try
+            {
+                return Convert.ToDecimal(left, CultureInfo.InvariantCulture).CompareTo((decimal)right);
+            }
+            catch (OverflowException)
+            {
+                return null;
+            }
+        }
+
+        return null;
+    }
 
     private static bool Equal(object left, object right)
     {

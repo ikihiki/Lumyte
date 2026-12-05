@@ -1,6 +1,6 @@
 # 容量制限付きのローカルMVT入力
 
-M1は非圧縮のローカルMVT 2に対応します。OSM XML/PBF、HTTP、gzip、任意の配信元スキーマ、ラベル、スタイル適用は対象外です。スキーマ`lumyte.roads-buildings-water.v1`ではroads（LineString）、buildings（Polygon）、water（Polygon）、任意のpoi（Point／MultiPoint）を受け付け、未知のレイヤー名や形状型の不一致は拒否します。既存v1入力は変更せず、poiを省略可能な拡張として受理します。点は正のcountを持つMoveToだけを受け付け、符号付き差分、重複点、余白座標を保持します。LineTo／ClosePath、空形状、切れたbatch、座標overflowは拒否し、頂点数・確保前予算は線・面と共通です。属性はprotobufのスカラー型を保持し、意味の暗黙変換は行いません。レイヤーの省略を許可します。extentを省略した場合だけMVTの既定値を使い、指定された正のuint32値はそのまま保持します。
+非圧縮のMVT 2を容量検査付きで読み込みます。MapLibreの任意の`source-layer`に対応するため、非空のレイヤー名とfeature自身のPoint／LineString／Polygon型を保持します。名前から形状型を決めつけず、未知レイヤー名や同一layer内の形状型混在だけを理由に拒否しません。従来の`MvtDecoder.SchemaId`は既存アプリ向けの既定スキーマ識別子として維持しますが、decoderによるOSMタグの意味解釈やスキーマ推測を表しません。アプリ側でtile setとstyleのスキーマ一致を管理してください。OSM XML/PBFの変換やスタイル適用はdecoderの責務ではありません。点は正のcountを持つMoveToだけを受け付け、符号付き差分、重複点、余白座標を保持します。LineTo／ClosePath、空形状、切れたbatch、座標overflowは拒否し、頂点数・確保前予算は線・面と共通です。属性はprotobufのスカラー型を保持し、意味の暗黙変換は行いません。レイヤーの省略を許可します。extentを省略した場合だけMVTの既定値を使い、指定された正のuint32値はそのまま保持します。
 
 ## 既存ライブラリとアプリ側の責務
 

@@ -29,6 +29,66 @@ public sealed class CartographicStyleTests
         }
     }
 
+    /// <summary>Data-driven width/color and zoom opacity use the same resolution in budget and drawing.</summary>
+    /// <returns>The recording assertions.</returns>
+    [Fact]
+    public async Task MapLibreDynamicPaintAsync()
+    {
+        string json = """
+            {"version":8,"sources":{"osm":{"type":"vector"}},"layers":[
+              {"id":"road","type":"line","source":"osm","source-layer":"roads",
+               "filter":["==",["get","class"],"primary"],
+               "paint":{"line-width":["step",["zoom"],0,1,3],
+                        "line-color":["match",["get","class"],"primary","red","blue"],
+                        "line-opacity":["interpolate",["linear"],["zoom"],0,0,2,1]}}
+            ]}
+            """;
+        MapStyle style = MapLibreStyle.Parse(json, "schema", "revision", "osm");
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        Assert.Equal(1, Record(scene.Map).Count);
+        scene.Map.SetCamera(new(0, 0, 1));
+        Assert.Equal(2, Record(scene.Map).Count);
+        scene.Map.SetCamera(new(0, 0, 2));
+        Assert.Equal(2, Record(scene.Map).Count);
+    }
+
+    /// <summary>Legacy camera stops are converted once and evaluated at continuous zoom.</summary>
+    /// <returns>The recording assertions.</returns>
+    [Fact]
+    public async Task MapLibreLegacyStopsAsync()
+    {
+        string json = """
+            {"version":8,"sources":{"osm":{"type":"vector"}},"layers":[
+              {"id":"road","type":"line","source":"osm","source-layer":"roads",
+               "paint":{"line-width":{"stops":[[0,0],[2,4]]}}}
+            ]}
+            """;
+        MapStyle style = MapLibreStyle.Parse(json, "schema", "revision", "osm");
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        Assert.Equal(1, Record(scene.Map).Count);
+        scene.Map.SetCamera(new(0, 0, 1));
+        Assert.Equal(2, Record(scene.Map).Count);
+    }
+
+    /// <summary>Invalid evaluated paint fails during preflight without partially recording a map.</summary>
+    /// <returns>The atomic-recording assertion.</returns>
+    [Fact]
+    public async Task MapLibrePaintFailureBeforeRecordingAsync()
+    {
+        string json = """
+            {"version":8,"sources":{"osm":{"type":"vector"}},"layers":[
+              {"id":"road","type":"line","source":"osm","source-layer":"roads",
+               "paint":{"line-width":["/",1,0]}}
+            ]}
+            """;
+        MapStyle style = MapLibreStyle.Parse(json, "schema", "revision", "osm");
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
     /// <summary>Attribute conditions keep scalar types and half-open continuous zoom ranges.</summary>
     /// <returns>The recording assertions.</returns>
     [Fact]

@@ -1,0 +1,176 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Lumyte.Graphics.Drawing2D;
+using Lumyte.Mathematics.Colors;
+
+namespace Lumyte.Maps;
+
+internal static class MapLibreDynamicPaint
+{
+    internal static JsonElement Prepare(JsonElement original, out Func<MapStyleLayer, MapTileFeature, double, MapStyleLayer?>? resolver)
+    {
+        var expressions = new Dictionary<string, MapStyleExpression>(StringComparer.Ordinal);
+        JsonObject node = JsonNode.Parse(original.GetRawText())!.AsObject();
+        foreach (string group in new[] { "paint", "layout" })
+        {
+            if (node[group] is not JsonObject properties)
+            {
+                continue;
+            }
+
+            foreach ((string key, JsonNode? value) in properties.ToArray())
+            {
+                JsonNode? expressionNode = value is JsonObject function && function.ContainsKey("stops") ? LegacyFunction(function) : value;
+                if (expressionNode is not JsonArray array || array.Count == 0 || array[0] is not JsonValue first || !first.TryGetValue(out string? op))
+                {
+                    continue;
+                }
+
+                expressions.Add(key, MapStyleExpression.Parse(expressionNode.ToJsonString()));
+                properties[key] = key switch
+                {
+                    "fill-color" or "line-color" or "circle-color" => JsonValue.Create("#000000"),
+                    "fill-opacity" or "line-opacity" or "circle-opacity" => JsonValue.Create(1d),
+                    "line-width" => JsonValue.Create(1d),
+                    "circle-radius" => JsonValue.Create(5d),
+                    "line-miter-limit" => JsonValue.Create(2d),
+                    "line-cap" => JsonValue.Create("butt"),
+                    "line-join" => JsonValue.Create("miter"),
+                    "line-dasharray" => new JsonArray(1d, 1d),
+                    _ => throw new NotSupportedException($"Expression-valued property is not implemented: {key} ({op})."),
+                };
+            }
+        }
+
+        if (expressions.Count == 0)
+        {
+            resolver = null;
+            return original;
+        }
+
+        string type = node["type"]!.GetValue<string>();
+        var paint = node["paint"] as JsonObject;
+
+        // Preserve the unmultiplied literal color and opacity when only one is an expression.
+        object literalColor = paint?[type + "-color"]?.GetValue<string>() ?? "#000000";
+        double literalOpacity = paint?[type + "-opacity"]?.GetValue<double>() ?? 1;
+        double literalWidth = paint?["line-width"]?.GetValue<double>() ?? 1;
+        double[]? literalDash = paint?["line-dasharray"] is JsonArray dash ? dash.Select(item => item!.GetValue<double>()).ToArray() : null;
+        resolver = (basis, feature, zoom) =>
+        {
+            object? Value(string key, object? fallback) => expressions.TryGetValue(key, out MapStyleExpression? expression) ? expression.Evaluate(feature, zoom) : fallback;
+            double Number(string key, double fallback) => Value(key, fallback) is { } value ? Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture) : fallback;
+            object? colorValue = Value(type + "-color", literalColor);
+            SRgba<float> color = colorValue is SRgba<float> rgba ? rgba
+                : colorValue is string text && MapStyleColor.TryParse(text, out SRgba<float> parsed) ? parsed : throw new InvalidOperationException("Expected color paint expression result.");
+            double opacity = Number(type + "-opacity", literalOpacity);
+            if (!double.IsFinite(opacity) || opacity < 0 || opacity > 1)
+            {
+                throw new InvalidOperationException("Opacity expression outside [0,1].");
+            }
+
+            color = new(color.R, color.G, color.B, color.A * (float)opacity);
+            StrokeStyle2D? stroke = basis.Stroke;
+            float? radius = basis.PointRadius;
+            MapDashStyle? pattern = basis.Dash;
+            if (type == "line")
+            {
+                float width = (float)Number("line-width", literalWidth);
+                if (width == 0)
+                {
+                    return null;
+                }
+
+                stroke = stroke! with
+                {
+                    Width = width,
+                    MiterLimit = (float)Number("line-miter-limit", stroke!.MiterLimit),
+                    Cap = Value("line-cap", stroke.Cap.ToString().ToLowerInvariant()) switch
+                    {
+                        "butt" => LineCap2D.Butt,
+                        "round" => LineCap2D.Round,
+                        "square" => LineCap2D.Square,
+                        _ => throw new InvalidOperationException("Invalid evaluated line-cap."),
+                    },
+                    Join = Value("line-join", stroke.Join.ToString().ToLowerInvariant()) switch
+                    {
+                        "miter" => LineJoin2D.Miter,
+                        "round" => LineJoin2D.Round,
+                        "bevel" => LineJoin2D.Bevel,
+                        _ => throw new InvalidOperationException("Invalid evaluated line-join."),
+                    },
+                };
+                if (expressions.ContainsKey("line-dasharray"))
+                {
+                    IReadOnlyList<object?> array = Value("line-dasharray", null) as IReadOnlyList<object?> ?? throw new InvalidOperationException("Expected dash array.");
+                    pattern = new(array.Select(item => (float)Convert.ToDouble(item, System.Globalization.CultureInfo.InvariantCulture) * width).ToArray());
+                }
+                else if (literalDash is not null)
+                {
+                    pattern = new(literalDash.Select(item => (float)item * width).ToArray());
+                }
+            }
+            else if (type == "circle")
+            {
+                radius = (float)Number("circle-radius", basis.PointRadius ?? 5);
+                if (radius == 0)
+                {
+                    return null;
+                }
+            }
+
+            return new(basis.SourceLayer, color, stroke, radius, basis.Rule, pattern);
+        };
+        using var document = JsonDocument.Parse(node.ToJsonString());
+        return document.RootElement.Clone();
+    }
+
+    private static JsonArray LegacyFunction(JsonObject function)
+    {
+        string type = function["type"]?.GetValue<string>() ?? "exponential";
+        JsonArray input = function["property"] is JsonValue property ? new("get", property.DeepClone()) : new("zoom");
+        if (function["stops"] is not JsonArray stops || stops.Count == 0)
+        {
+            throw new NotSupportedException("Legacy functions require nonempty stops.");
+        }
+
+        if (type == "categorical")
+        {
+            var match = new JsonArray("match", input);
+            foreach (JsonNode? stop in stops)
+            {
+                match.Add(stop![0]!.DeepClone());
+                match.Add(stop[1]!.DeepClone());
+            }
+
+            match.Add(function["default"]?.DeepClone() ?? stops[0]![1]!.DeepClone());
+            return match;
+        }
+
+        if (type == "interval")
+        {
+            var step = new JsonArray("step", input, stops[0]![1]!.DeepClone());
+            foreach (JsonNode? stop in stops.Skip(1))
+            {
+                step.Add(stop![0]!.DeepClone());
+                step.Add(stop[1]!.DeepClone());
+            }
+
+            return step;
+        }
+
+        if (type != "exponential" || stops.Count < 2)
+        {
+            throw new NotSupportedException("Unsupported legacy function type or stop count.");
+        }
+
+        var interpolate = new JsonArray("interpolate", new JsonArray("exponential", function["base"]?.DeepClone() ?? JsonValue.Create(1d)), input);
+        foreach (JsonNode? stop in stops)
+        {
+            interpolate.Add(stop![0]!.DeepClone());
+            interpolate.Add(stop[1]!.DeepClone());
+        }
+
+        return interpolate;
+    }
+}

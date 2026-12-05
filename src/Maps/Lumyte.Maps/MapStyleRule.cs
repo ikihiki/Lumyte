@@ -61,7 +61,7 @@ public sealed class MapStyleRule
 
     internal bool IncludePolygonOutlines { get; init; }
 
-    internal Func<MapTileFeature, bool>? FeaturePredicate { get; init; }
+    internal Func<MapTileFeature, double, bool>? FeaturePredicate { get; init; }
 
     internal bool Matches(MapTileFeature feature, double zoom)
     {
@@ -101,6 +101,6 @@ public sealed class MapStyleRule
             }
         }
 
-        return FeaturePredicate?.Invoke(feature) ?? true;
+        return FeaturePredicate?.Invoke(feature, zoom) ?? true;
     }
 }
