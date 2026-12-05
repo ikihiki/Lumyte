@@ -91,7 +91,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.symbol-z-order`: 未対応
 - `layout.icon-allow-overlap`: 基本対応（literal boolean、point iconのcollision判定）
 - `layout.icon-overlap`: 未対応
-- `layout.icon-ignore-placement`: 未対応
+- `layout.icon-ignore-placement`: 基本対応（literal boolean、後続の衝突判定のみ抑制。配置数・候補数上限は保持）
 - `layout.icon-optional`: 未対応
 - `layout.icon-rotation-alignment`: 未対応
 - `layout.icon-size`: 基本対応（prepared point icon、literal非負scale。式は未対応）
@@ -126,7 +126,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.text-offset`: 基本対応（literal em pair、prepared sizeでlogical pixelsへ変換）
 - `layout.text-allow-overlap`: 基本対応（point、literal boolean）
 - `layout.text-overlap`: 未対応
-- `layout.text-ignore-placement`: 未対応
+- `layout.text-ignore-placement`: 基本対応（literal boolean、後続の衝突判定のみ抑制。配置数・候補数上限は保持）
 - `layout.text-optional`: 未対応
 - `layout.symbol-height-offset`: 未対応
 - `layout.symbol-height-anchor`: 未対応
@@ -264,3 +264,9 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - icon-size（既定1、literal非負）とicon-rotate（既定0、literal signed clockwise degrees）をimport。literal iconとexpression-selected iconの両方へ接続します。size0は描画・selector選択を省略します。
 - transformed cornersでcollision／viewport clippingを計算し、visibility marginはscaleに応じ保守的に拡大。halo付きpointのboundsにもscaleを反映し、collision paddingはlogical pixelsのままです。line placementへの非既定point transformは拒否します。
 - Session 209 passed / GPU 7 skipped。recording matrixのanchor／offset変換、正負90度回転、size0、scaled collision box、非有限public input拒否を検証しました。dynamic size／rotation、camera回転alignment、official／GPU比較は未完です。
+
+## 衝突予約の独立制御
+icon/text-ignore-placementを公開MapLabelStyle.IgnorePlacementへ接続。
+allow-overlapは先行予約を無視するか、ignore-placementは後続をブロックするかを独立制御する。
+無視する配置もacceptedの件数には保持し、MaxLabelsや候補・CPU上限を迂回しない。
+Session 215成功／GPU7スキップ。公式配置順序・画素比較は未検証、式値は未対応。

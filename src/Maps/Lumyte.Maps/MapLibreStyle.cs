@@ -271,7 +271,7 @@ public static class MapLibreStyle
 
     private static MapStyleLayer TextSymbol(string id, string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts)
     {
-        Check(layout, "visibility", "symbol-placement", "text-field", "text-font", "text-size", "text-anchor", "text-offset", "text-padding", "text-allow-overlap", "text-transform", "symbol-spacing", "text-keep-upright", "text-max-angle");
+        Check(layout, "visibility", "symbol-placement", "text-field", "text-font", "text-size", "text-anchor", "text-offset", "text-padding", "text-allow-overlap", "text-ignore-placement", "text-transform", "symbol-spacing", "text-keep-upright", "text-max-angle");
         Check(paint, "text-color", "text-opacity", "text-halo-width", "text-halo-color");
         if (texts is null || !texts.TryGetValue(id, out MapLibreTextCatalog? catalog) || catalog is null)
         {
@@ -359,12 +359,27 @@ public static class MapLibreStyle
         }
 
         bool overlap = layout.TryGetProperty("text-allow-overlap", out JsonElement allow) && allow.GetBoolean();
-        return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(prepared, selector, offset, anchor, !overlap, (float)Number(layout, "text-padding", 2), haloWidth, haloColor, placement, placementName == "line" ? spacing : 0, upright, maxAngle), rule);
+        return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(prepared, selector, offset, anchor, !overlap, (float)Number(layout, "text-padding", 2), haloWidth, haloColor, placement, placementName == "line" ? spacing : 0, upright, maxAngle, ignorePlacement: IgnorePlacement(layout, "text")), rule);
+    }
+
+    private static bool IgnorePlacement(JsonElement layout, string prefix)
+    {
+        if (!layout.TryGetProperty(prefix + "-ignore-placement", out JsonElement value))
+        {
+            return false;
+        }
+
+        if (value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            throw new NotSupportedException(prefix + "-ignore-placement must be boolean.");
+        }
+
+        return value.GetBoolean();
     }
 
     private static MapStyleLayer Symbol(string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, TextLayout2D>? icons)
     {
-        Check(layout, "visibility", "symbol-placement", "icon-image", "icon-offset", "icon-anchor", "icon-padding", "icon-allow-overlap", "icon-size", "icon-rotate");
+        Check(layout, "visibility", "symbol-placement", "icon-image", "icon-offset", "icon-anchor", "icon-padding", "icon-allow-overlap", "icon-ignore-placement", "icon-size", "icon-rotate");
         Check(paint);
         if (String(layout, "symbol-placement", "point") != "point")
         {
@@ -436,10 +451,10 @@ public static class MapLibreStyle
             TextLayout2D icon = icons[image.GetString()!];
             Rect2D bounds = icon.Bounds;
             Vector2 origin = offset - new Vector2(bounds.X + (bounds.Width * ax), bounds.Y + (bounds.Height * ay));
-            return MapStyleLayer.Symbols(sourceLayer, icon, origin, !overlap, rule, (float)Number(layout, "icon-padding", 2), scale, rotation);
+            return MapStyleLayer.Symbols(sourceLayer, icon, origin, !overlap, rule, (float)Number(layout, "icon-padding", 2), scale, rotation, IgnorePlacement(layout, "icon"));
         }
 
-        return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(icons, selector, offset, new Vector2(ax, ay), !overlap, (float)Number(layout, "icon-padding", 2), pointScale: scale, pointRotation: rotation), rule);
+        return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(icons, selector, offset, new Vector2(ax, ay), !overlap, (float)Number(layout, "icon-padding", 2), pointScale: scale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "icon")), rule);
     }
 
     private static (Vector2 Offset, MapStyleExpression? Expression) Translation(JsonElement paint, string type)

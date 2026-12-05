@@ -327,12 +327,12 @@ public sealed partial class MapSession
         LabelBox ink = PlacementBounds(placements, ((double)style.HaloWidth / 2) * style.PointScale);
         LabelBox bounds = new(ink.Left - style.CollisionPadding, ink.Top - style.CollisionPadding, ink.Right + style.CollisionPadding, ink.Bottom + style.CollisionPadding);
         if (ink.Left >= _viewport.X || ink.Right <= 0 || ink.Top >= _viewport.Y || ink.Bottom <= 0
-            || (style.AvoidCollisions && accepted.Any(other => bounds.Left < other.Right && bounds.Right > other.Left && bounds.Top < other.Bottom && bounds.Bottom > other.Top)))
+            || (style.AvoidCollisions && accepted.Any(other => !other.IgnorePlacement && bounds.Left < other.Right && bounds.Right > other.Left && bounds.Top < other.Bottom && bounds.Bottom > other.Top)))
         {
             return;
         }
 
-        accepted.Add(bounds);
+        accepted.Add(bounds with { IgnorePlacement = style.IgnorePlacement });
         for (int pass = style.HaloWidth > 0 ? 0 : 1; pass < 2; pass++)
         {
             foreach (GlyphPlacement placement in placements)
@@ -360,5 +360,5 @@ public sealed partial class MapSession
 
     private readonly record struct GlyphPlacement(TextGeometry2D Geometry, Matrix3x2 Transform);
 
-    private readonly record struct LabelBox(double Left, double Top, double Right, double Bottom);
+    private readonly record struct LabelBox(double Left, double Top, double Right, double Bottom, bool IgnorePlacement = false);
 }

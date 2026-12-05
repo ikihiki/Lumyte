@@ -448,6 +448,45 @@ public sealed class CartographicStyleTests
         Assert.Equal(commands, Record(scene.Map).Count);
     }
 
+    /// <summary>Ignoring placement differs from overlap and still consumes the label limit.</summary>
+    /// <param name="overlap">Whether the first pass ignores earlier collisions.</param>
+    /// <param name="ignore">Whether it blocks later labels.</param>
+    /// <param name="commands">Expected background plus accepted labels.</param>
+    /// <returns>The recorded collision assertions.</returns>
+    [Theory]
+    [InlineData(false, false, 2)]
+    [InlineData(true, false, 3)]
+    [InlineData(false, true, 4)]
+    [InlineData(true, true, 4)]
+    public async Task MapLibreIgnorePlacementAsync(bool overlap, bool ignore, int commands)
+    {
+        string first = "{\"icon-image\":\"marker\",\"icon-allow-overlap\":" + (overlap ? "true" : "false") + ",\"icon-ignore-placement\":" + (ignore ? "true" : "false") + "}";
+        string layer = "{\"id\":\"first\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":" + first + "}";
+        string second = "{\"id\":\"second\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":[\"literal\",\"marker\"]}}";
+        MapStyle style = MapLibreStyle.Parse("{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[" + layer + "," + second + "]}", "schema", "revision", "osm", new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") });
+        Assert.Equal(ignore, style.Layers[0].Label!.IgnorePlacement);
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        Assert.Equal(commands, Record(scene.Map).Count);
+    }
+
+    /// <summary>Prepared text can leave later labels unblocked without bypassing candidate limits.</summary>
+    /// <returns>The text placement assertions.</returns>
+    [Fact]
+    public async Task MapLibreTextIgnorePlacementAsync()
+    {
+        var catalog = new MapLibreTextCatalog(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, ["Test Font"]);
+        string layer = """{"id":"labels","type":"symbol","source":"osm","source-layer":"poi","layout":{"text-font":["Test Font"],"text-field":"Cafe","text-ignore-placement":true}}""";
+        MapStyle style = MapLibreStyle.Parse("{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[" + layer + "]}", "schema", "revision", "osm", null, new Dictionary<string, MapLibreTextCatalog> { ["labels"] = catalog });
+        Assert.True(style.Layers[0].Label!.IgnorePlacement);
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        Assert.Equal(3, Record(scene.Map).Count);
+        await using Scene tight = await Scene.CreateAsync(style.Layers.ToArray(), new() { MaxLabels = 1, MaxLabelCandidates = 1 });
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => tight.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
     /// <summary>All prepared icon anchors convert layout bounds into explicit logical-pixel origins.</summary>
     /// <param name="anchor">MapLibre anchor.</param>
     /// <param name="x">Expected offset X.</param>
@@ -479,6 +518,7 @@ public sealed class CartographicStyleTests
     [InlineData("""{"icon-image":"marker","icon-size":-1}""")]
     [InlineData("""{"icon-image":"marker","text-field":"text"}""")]
     [InlineData("""{"icon-image":"marker","icon-allow-overlap":"true"}""")]
+    [InlineData("""{"icon-image":"marker","icon-ignore-placement":"true"}""")]
     [InlineData("""{"icon-image":"marker","icon-offset":[0]}""")]
     [InlineData("""{"icon-image":"marker","icon-anchor":"invalid"}""")]
     public void RejectsUnsupportedPreparedIcons(string layout) => Assert.Throws<NotSupportedException>(() => MapLibreStyle.Parse(
