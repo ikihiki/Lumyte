@@ -1,7 +1,6 @@
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
-using Lumyte.Graphics.Pipelines;
 using Lumyte.Resources;
 using Lumyte.Resources.Graphics.Drawing2D;
 using Lumyte.Resources.Graphics.Drawing2D.RenderGraph;
@@ -37,10 +36,10 @@ internal sealed class UiGraphFrame : IDisposable
         }
     }
 
-    internal static async ValueTask<UiGraphFrame> AppendAsync(Graph graph, RenderGraphDrawList2D list, RenderTargetBinding2D target, DrawingGraphBindings2D bindings, DrawingCommandRenderers2D renderers, ResourceReference<Renderer2DResource>? reference = null, CancellationToken cancellationToken = default)
+    internal static async ValueTask<UiGraphFrame> AppendAsync(Graph graph, RenderGraphDrawList2D list, RenderTargetBinding2D target, DrawingGraphBindings2D bindings, DrawingCommandRenderers2D renderers, ResourceReference<Renderer2DResource>? reference = null, CancellationToken cancellationToken = default, DrawingTextureInput2D? frameTarget = null)
     {
         ArgumentNullException.ThrowIfNull(graph);
-        if (reference is null && renderers.IsBuiltin && !list.HasCallbackEffects)
+        if (reference is null && renderers.IsBuiltin && !list.HasCallbackEffects && frameTarget is { } nativeTarget)
         {
             IGraphicDevice device = graph.Device ?? throw new InvalidOperationException("Drawing templates require a device.");
             var sources = new List<IGraphicsTextureView>();
@@ -48,13 +47,8 @@ internal sealed class UiGraphFrame : IDisposable
             var resources = new DrawingPipelineResources2D(device);
             try
             {
-                var inputs = new Dictionary<GraphicsTemplateTexture, GraphicsPipelineTexture> { [template.Target] = target.Texture };
-                for (int slot = 0; slot < sources.Count; slot++)
-                {
-                    inputs.Add(template.Textures[slot], bindings.GetTexture(sources[slot].Texture));
-                }
-
-                graph.Invoke(template.Template, inputs, new GraphicsTemplateArguments().Set(template.Resources, resources).Set(template.EffectShaders!, null));
+                DrawingTextureInput2D[] textures = sources.Select(view => new DrawingTextureInput2D(view.Texture, TextureState.Sampled, new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead))).ToArray();
+                graph.Invoke(template.Template, new DrawingFrameInput2D(nativeTarget, textures, resources));
                 return new(template, resources);
             }
             catch

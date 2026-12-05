@@ -75,7 +75,7 @@ internal sealed class UiHostPresenter : IDisposable
             using IGraphicsTextureView targetView = target.CreateView();
             using var graph = new Graph(_device, "UI host parent graph");
             GraphicsPipelineTexture imported = Lumyte.Graphics.RenderGraph.RenderGraphInputImports.Texture(graph, target, TextureState.Undefined, default);
-            using UiGraphFrame? ui = layered is null ? null : await UiGraphFrame.AppendAsync(graph, layered, new() { Texture = imported, Description = description, PixelScale = 1, LoadOp = AttachmentLoadOp.Clear, ClearColor = new(0.04f, 0.04f, 0.06f, 1) }, new(graph), DrawingCommandRenderers2D.CreateDefault(), reference);
+            using UiGraphFrame? ui = layered is null ? null : await UiGraphFrame.AppendAsync(graph, layered, new() { Texture = imported, Description = description, PixelScale = 1, LoadOp = AttachmentLoadOp.Clear, ClearColor = new(0.04f, 0.04f, 0.06f, 1) }, new(graph), DrawingCommandRenderers2D.CreateDefault(), reference, frameTarget: new(target, TextureState.Undefined, default));
             Lumyte.Graphics.RenderGraph.RenderGraphInputImports.ExportTexture(graph, imported, TextureState.Sampled, new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead));
             using PreparedDraw2D? prepared = list is null ? null : await _renderer.PrepareAsync(list, new() { View = targetView, PixelScale = 1, LoadOp = AttachmentLoadOp.Clear, ClearColor = new(0.04f, 0.04f, 0.06f, 1) });
             using CompiledGraphicsPipeline? plan = layered is null ? null : graph.Compile();
@@ -100,14 +100,23 @@ internal sealed class UiHostPresenter : IDisposable
 
                 commands.Barrier(new TextureBarrierDesc { Texture = frame.Texture, Range = new(0, 1, 0, 1), BeforeState = TextureState.Undefined, AfterState = TextureState.ColorAttachment, Before = default, After = color });
                 IRenderEncoder render = commands.BeginRenderPass(new() { ColorAttachments = [new() { View = display, LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store }] });
-                render.SetPipeline(_pipeline);
-                render.SetArgumentTable(table);
-                render.SetRenderState(new() { ColorTargets = [new()], Rasterization = new() { Cull = CullMode.None } });
-                render.SetViewport(new(0, 0, target.Width, target.Height, 0, 1));
-                render.SetScissor(new(0, 0, target.Width, target.Height));
-                render.SetArguments(in arguments);
-                render.Draw(3);
-                render.End();
+                try
+                {
+                    render.SetPipeline(_pipeline);
+                    render.SetArgumentTable(table);
+                    render.SetRenderState(new() { ColorTargets = [new()], Rasterization = new() { Cull = CullMode.None } });
+                    render.SetViewport(new(0, 0, target.Width, target.Height, 0, 1));
+                    render.SetScissor(new(0, 0, target.Width, target.Height));
+                    render.SetBlendConstant(default);
+                    render.SetStencilReference(0);
+                    render.SetArguments(in arguments);
+                    render.Draw(3);
+                }
+                finally
+                {
+                    render.End();
+                }
+
                 commands.Barrier(new TextureBarrierDesc { Texture = frame.Texture, Range = new(0, 1, 0, 1), BeforeState = TextureState.ColorAttachment, AfterState = TextureState.Present, Before = color, After = default });
                 commands.Finish();
                 using IGraphicsSubmission submission = _device.Queue.Submit(new QueueSubmitDesc { CommandBuffers = [commands], WaitSemaphores = [new() { Semaphore = acquired, Stages = PipelineStage.AllCommands }], SignalSemaphores = [rendered] });
@@ -128,8 +137,8 @@ internal sealed class UiHostPresenter : IDisposable
             {
                 // Keep the acquired image and every referenced resource alive through release.
                 await frame.WaitForReleaseAsync();
-                display.Dispose();
                 commands.Dispose();
+                display.Dispose();
                 frame.Dispose();
                 released = true;
             }

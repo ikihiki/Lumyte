@@ -1,128 +1,65 @@
 # Lumyte.Graphics.Drawing2D.RenderGraph
 
-RenderGraphCanvas2Dはレイヤーと背景効果を記録します。組込み描画は`DrawingPipelineTemplate2D.Compile`でGraphics専用テンプレートへ解析し、共通builderの`Invoke`へ展開します。
-通常描画は別パッケージDrawing2DのCanvas2D・Renderer2Dで直接記録できます。
+組込み2D描画、レイヤー、背景効果を共通Graphicsの型付き部品として接続します。
+通常描画は下位パッケージDrawing2DのCanvas2D・Renderer2Dから直接記録することもできます。
 
-## テンプレートと同一runの準備・描画
-
-`DrawingPipelineTemplate2D.Compile(list, targetInfo, device.Caps)`で直接コンパイルします。
-返された定義の`Template`を通常の`GraphicsPipelineBuilder.Invoke`へ挿入し、
-`Target`と`Textures`に今回のgraphのhandle、`Resources`に今回の`DrawingPipelineResources2D`を渡します。
-`plan.RecordAsync(commands, token)`は同じcompiled runで非同期準備の子境界から同期描画の子境界へ進みます。
-Finish／Submit／実完了待ちは呼出元の責任です。
-
-準備部品は`GraphicsPreparationPipelineBuilder<T>`のStage／StageAsync／SubPipelineで記述し、
-GraphicsテンプレートのAddPassへ型付き入力と同期記録を結び付けます。
-共有宣言には`DrawingPipelineTemplate2D.Declare`を使います。
-layer／backdropの新経路は`PipelineEffects`へ`ImageEffectPipeline`を渡し、任意の旧`Effects`callbackとは区別します。
-layer記録をCompileした場合は`EffectShaders`も必須引数です。組込み版でも
-`arguments.Set(drawing.EffectShaders!, null)`と明示し、外部shader ownerを渡す場合はGPU退役まで保持します。
-定義はgeometry・描画内容・資源schemaで特殊化し、構造変更時には再コンパイルします。
-
-具体的なコード、資源寿命、コンパイル後の構造は
-[GRAPHICS-0073](../../../docs/adr/graphics/GRAPHICS-0073-drawing2d-pipeline-components.md)に記載しています。
-
-## 互換adapter経路
-
-以下は任意のcallbackやcustom strategy向けに残す旧準備経路です。再利用テンプレートの実行例ではありません。
+## 再利用する型付き定義
 
 ```csharp
-using Lumyte.Graphics.Abstractions;
-using Lumyte.Graphics.Drawing2D;
-using Lumyte.Mathematics.Colors;
-using Lumyte.Graphics.Drawing2D.RenderGraph;
-using RenderGraphBuilder = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
+using var drawing = DrawingPipelineTemplate2D.Compile(list, targetInfo, device.Caps);
+using var resources = new DrawingPipelineResources2D(device);
+var frame = new DrawingFrameInput2D(
+    new DrawingTextureInput2D(targetTexture, initialState, initialScope),
+    frameTextures, resources, effectShaders: null);
+using var execution = new GraphicsPipelineBuilder(device);
+execution.Invoke(drawing.Template, frame);
+using CompiledGraphicsPipeline plan = execution.Compile();
+using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
+await plan.RecordAsync(commands, cancellationToken);
+commands.Finish();
+using IGraphicsSubmission submission = device.Queue.Submit([commands]);
+await submission.WaitAsync();
+```
 
-var canvas = new RenderGraphCanvas2D();
-canvas.Begin();
-canvas.BeginLayer(new LayerOptions2D
+`Compile`は元のDrawListと静的な資源スキーマをコピーし、ネイティブ画像やシェーダー所有者を定義に保存しません。
+別フレームでは同じ定義に新しい型付きframeを渡します。具体的な取込みを一回だけ保持するRenderGraphの束縛テンプレートとは異なります。
+入力画像はCompile時の`inputDiscovered`と同じ順序・個数で渡し、画像の初期状態とscopeも明示します。
+画像、サービスと外部EffectShadersの所有者は実GPU完了まで保持します。Finish、Submit、完了待ちは呼出元の責任です。
+
+## 部品を接続する
+
+```csharp
+var author = new GraphicsPipelineTemplateBuilder();
+var input = author.Input(DrawingStages.InputStage(list, targetInfo, device.Caps));
+var target = DrawingStages.Target(input);
+var prepared = author.SubPipeline("prepare", input, child =>
 {
-    ContentBounds = new Rect2D(20, 20, 200, 100),
-    Effects = graph => graph.AppendGaussianBlur(graph.Source, 3, 3),
-    Opacity = 0.8f,
+    var geometry = child.Stage("geometry", child.Input, DrawingStages.BuildGeometry);
+    var references = child.Stage("references", geometry, DrawingStages.ResolveReferences);
+    return child.StageAsync("pack", references, DrawingStages.PrepareUploadAsync);
 });
-canvas.FillRoundedRect(new Rect2D(40, 40, 100, 50), 8, new SRgba<float>(1, 0, 0, 1));
-canvas.EndLayer();
-RenderGraphDrawList2D list = canvas.End();
-
-var parent = new RenderGraphBuilder(device, "frame");
-var description = new TextureDesc
+var output = author.SubPipeline("record", prepared, child =>
 {
-    Width = 512,
-    Height = 256,
-    Format = TextureFormat.Rgba16Float,
-    Usage = TextureUsage.RenderAttachment | TextureUsage.Sampled,
-};
-var target = new RenderTargetBinding2D
-{
-    Texture = parent.CreateTexture(description, "2d-output"),
-    Description = description,
-    LoadOp = AttachmentLoadOp.Clear,
-};
-using var renderer = new RenderGraphRenderer2D(
-    DrawingCommandRenderers2D.CreateDefault(), list, target,
-    new DrawingGraphBindings2D(parent));
-using PreparedDrawingPasses2D drawing = await parent.Append2D(renderer);
-parent.MarkOutput(target.Texture);
-// 同じparentへ3Dや後処理のpassを追加できる。
-using (var plan = parent.Compile())
-using (IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new()))
-{
-    plan.Record(commands);
-    commands.Finish();
-    using IGraphicsSubmission submission = device.Queue.Submit([commands]);
-    await submission.WaitAsync();
-}
-```
-
-EffectsのgraphはImageEffectSubgraphです。Sourceは適用対象の入力画像、Graphは親graphの借用参照です。
-AppendGaussianBlur等は数値を直接受け取り、EffectImageを返します。内部の固定資源を部分ビューが所有し、
-Append2Dの準備ownerが保持します。独立したgraph、再import、Compile、Record、Submitはありません。
-独自効果はscope.AppendEffect、新しい便利拡張メソッド、またはscope.Graphへのpass宣言で追加できます。
-
-背景への適用は記録中に次のように指定します。
-
-```csharp
-canvas.DrawBackdropEffect(new BackdropEffectOptions2D
-{
-    OutputBounds = new Rect2D(250, 20, 200, 100),
-    Effects = graph =>
-    {
-        var source = graph.Source;
-        var blurred = graph.AppendGaussianBlur(source, 3, 3);
-        return graph.AppendOpacity(blurred, 0.8f);
-    },
+    var transferred = child.Stage("transfer", child.Input, DrawingStages.Transfer);
+    return child.Stage("draw", transferred, DrawingStages.Draw2D(target));
 });
+using var template = author.Compile<DrawingFrameInput2D, DrawOutput>(output);
 ```
 
-任意のコールバックには必要入力ROIの照会契約がないため、背景は現在描画先の有限領域全体を取得します。
-効果の出力は最後にclipされ、元背景との置換はeffect*c + original*(1-c)です。
-Append失敗時は親graphを捨てて再構築します。GPU完了後にcommand、compiled plan、準備ownerの順で解放します。準備ownerのDisposeに失敗した場合は、成功したentryを再解放せず、失敗したentryだけを次回Disposeで再試行できます。
+各部品は自身のStageContractを持ちます。図形の宣言、固定参照の確定、追跡付き非同期Upload書込み、CopyWrite転送、ShaderRead描画は別の型付き境界です。
+CPU上の参照取得だけではGPUデータを初期化しません。転送を省いたGPU読取りは共通の検査で拒否します。
+`DrawingPipelineTemplate2D.Declare(author, input)`は同じ部品構成をまとめて接続します。
+再利用する解析専用ハンドル、準備専用builder、引数辞書、公開AddPassを使う経路はありません。
 
-設計・APIは [GRAPHICS-0022](../../../docs/adr/graphics/GRAPHICS-0022-2d-render-graph-layers.md)、
-共通の部分グラフは [GRAPHICS-0017](../../../docs/adr/graphics/GRAPHICS-0017-image-effects.md) を参照してください。
+レイヤーと背景効果は`RenderGraphCanvas2D`に記録し、`LayerOptions2D.PipelineEffects`または`BackdropEffectOptions2D.PipelineEffects`にImageEffectPipelineを指定します。
+クリップ、描画順序、premultiplied alphaと一度だけ適用するレイヤーopacityを保ち、ImageEffectsの実際の型付き部品を同じauthorへ合成します。
 
-## Resourcesからの生成
+## 明示的な互換adapter
 
-`Lumyte.Resources.Graphics.Drawing2D.RenderGraph`を参照すると、純粋な2Dと同じ生成用リソースを使えます。
+任意の旧`Effects`callback、custom strategy、Resources管理の既存入口は`RenderGraphRenderer2D`と`Append2D`に残します。
+この互換入口と組込みの再利用テンプレートは区別します。新しい定義で旧callbackを指定すると、ネイティブ準備前に拒否します。
+RenderGraph名前空間の通常の具体的なImport/Create/AddPassと`CompileToTemplate()`は、共通engineの別の作者入口として引き続き利用できます。
+2Dの再利用定義へ束縛済みRenderGraphを閉じ込めたり、RenderGraphへ抽象入力slotを追加したりしません。
 
-```csharp
-using var resource = await manager.AcquireRenderer2DAsync();
-using var renderer = resource.CreateRenderGraphRenderer(
-    commandRenderers, layeredList, target, bindings);
-using var prepared = await parent.Append2D(renderer);
-```
-
-起動時の`UseGraphicsShaders<Renderer2DResource>(vertex, fragment)`で描画用のシェーダを設定します。
-Effectも同じAPIの`UseGraphicsShaders<ImageEffectShaderResource>(vertex, fragment)`で指定します。
-親graphには`AddImageEffects(manager)`で接続します。省略時はそれぞれ埋め込み版を使います。
-
-生成したレンダラーは一世代を固定し、preparedはGPU使用終了まで独立して保持します。
-HotReloadやdevice復旧後は、同じReferenceからレンダラーを生成し直します。
-入力画像とEffectsもpublicationを揃える場合だけ、生成のsnapshot引数と
-`parent.ImportResources().UseSnapshot(snapshot)`へ同じSnapshotを渡します。
-compiled planの記録前にもprogramの失効を検査します。
-
-手動構成ではconstructorへDrawingResources2Dを渡します。GPU資源は利用側が保持するか、
-resourceOwnerへ所有者を渡してrendererとpreparedの内部共有に移譲します。
-fragment artifactはpipelineのshaderから取得し、別のprogram取得経路は持ちません。
+詳細な契約は[GRAPHICS-0073](../../../docs/adr/graphics/GRAPHICS-0073-drawing2d-pipeline-components.md)と
+[GRAPHICS-0074](../../../docs/adr/graphics/GRAPHICS-0074-contract-based-graphics-pipelines.md)を参照してください。

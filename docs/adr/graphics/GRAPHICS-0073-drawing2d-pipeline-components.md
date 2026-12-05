@@ -36,7 +36,9 @@ plan.Record(commands);
 // commands、plan、preparedの順に解放する。
 ```
 
-変更後の以下のコードは本ADRで定める提案APIである。`Compile`へ元のDrawListを渡し、凍結された契約に従う型付きのフレーム入力を通常の`Invoke`へ渡す。入力画像を使わない正常終了例とし、描画リスト、デバイス、描画先とその初期状態の生成は省略する。
+変更後の以下のコードは本ADRで定める提案APIである。2Dの定義は入力未束縛の型付きテンプレートとし、具体的な取込みを一回分だけ保持するRenderGraphの束縛テンプレートには変換しない。
+
+`Compile`へ元のDrawListを渡し、凍結された契約に従う型付きのフレーム入力を通常の`Invoke`へ渡す。入力画像を使わない正常終了例とし、描画リスト、デバイス、描画先とその初期状態の生成は省略する。
 
 ```csharp
 using Lumyte.Graphics.Abstractions;
@@ -67,6 +69,8 @@ await submission.WaitAsync();
 ### 描画内容を固定し、実行ごとの画像を渡す
 
 `DrawingPipelineTemplate2D.Compile`は描画配列と静的な資源スキーマをコピーする。元のDrawList、画像ビュー、ネイティブ所有者、準備コンテキストは再利用する定義に保存しない。`DrawingPipelineResources2D`とnullableな`EffectShaders`は型付きフレーム入力へ含める。
+
+`DrawingFrameInput2D`は入力画像のリストをコピーするが、画像とサービスのネイティブ所有権は借用のままとする。リストのコピーをGPU内容やネイティブ資源の複製とは扱わない。
 
 画像の順序は`inputDiscovered`で呼び出し側へ通知する。以下は入力画像を使う例で、ビューの外側の所有者と今回の画像を対応付ける処理は省略する。
 
@@ -104,7 +108,11 @@ var prepared = pipeline.SubPipeline("prepare", input, child =>
     return child.StageAsync("upload-data", referenced,
         DrawingStages.PrepareUploadAsync);
 });
-var output = pipeline.Stage("draw", prepared, DrawingStages.Draw2D(target));
+var output = pipeline.SubPipeline("record", prepared, child =>
+{
+    var transferred = child.Stage("transfer", child.Input, DrawingStages.Transfer);
+    return child.Stage("draw", transferred, DrawingStages.Draw2D(target));
+});
 using var template = pipeline.Compile<DrawingFrameInput2D, DrawOutput>(output);
 // parent.Invoke(template, frame)へDrawingFrameInput2Dを渡す。
 ```
@@ -113,9 +121,9 @@ using var template = pipeline.Compile<DrawingFrameInput2D, DrawOutput>(output);
 
 `BuildGeometry`などは裸のデリゲートではなく、入力スキーマから閉じた部品定義を作るファクトリーである。構築時に一度だけ実行し、メタデータを確定する。`Draw2D(target)`は出力の出所に`GraphicsResourceSource.Logical(target)`を宣言し、描画先の依存を持つ同期記録部品を返す。
 
-`DrawInput`、`GeometryDraw`、`ReferencedDraw`、`PreparedDraw`は今回の入力と部品データを表す。図形、塗り、クリップ、画像、マスク、転送データの各部品を同じ方式で分ける。準備済みのネイティブ所有者を再利用する定義へ閉じ込めない。
+`DrawInput`、`GeometryDraw`、`ReferencedDraw`、`PreparedDraw`、`TransferredDraw`は今回の入力と部品データを表す。図形、塗り、クリップ、画像、マスク、転送データの各部品を同じ方式で分ける。準備済みのネイティブ所有者を再利用する定義へ閉じ込めない。
 
-### 参照確定から転送データと描画へ接続する
+### 参照確定から転送と描画へ接続する
 
 2Dの資源サービスと外部シェーダーは、入力契約のCPUフィールドとして論理入力へ借用する。描画内容を表す不変データだけを定義へ保存し、実際の所有者は今回の入力から受け取る。サービスを通じて共通の資源宣言を迂回しない。
 
@@ -130,14 +138,19 @@ DrawListから静的な資源スキーマと部品の接続を固定
       │    必要な宣言資源を確保 → 図形、塗り、クリップの準備
       │    → 固定シェーダー参照の確定 → 非同期の転送データ作成
       └─ 描画の子境界
-           転送命令 → 順序付き描画命令 → 出力の同期命令
+           Transferのコピー命令 → Draw2Dの順序付き描画命令
+           → 出力の同期命令
 ```
 
 後続の描画は準備の成功と子境界の完了を両方必要とする。準備と記録の能力の分離、失敗時の開始抑止、開始済み処理の終了管理には共通の実行契約を使う。
 
 固定シェーダー参照は`ResolveReferences`の型付き出力へ含める。`PrepareUploadAsync`は`ReferencedDraw`を入力に要求するため、参照確定が成功するまでパッキングを始めない。参照確定の部品には資源とABIのメタデータがあり、実行中に宣言を増やさない。
 
-先の部品例では`geometry`を直接`PrepareUploadAsync`へ渡せない。型と接続の検査で順序を固定するので、後から順序フラグを指定する必要はない。ネイティブのシェーダー、固定参照とバッチは今回の環境で生成し、再利用する定義へ戻さない。
+`PrepareUploadAsync`は転送元のUploadメモリへHostWriteするCPU部品であり、転送先のGPUデータを初期化したことにはしない。`Transfer`は`PreparedDraw`を受ける同期記録部品とし、転送元のCopyReadと転送先のCopyWriteを宣言してコピーする。`Draw2D`はその`TransferredDraw`を受け、転送先のShaderReadを宣言する。
+
+固定参照を確定しても、その参照先のGPU内容が初期化されたとは扱わない。転送先の生産者は`Transfer`であり、参照の取得やホスト上のパッキングで代用しない。準備と転送を一つの不透明な記録コールバックへ戻さず、共通の静的な読取り検査と依存へ接続する。
+
+先の部品例では`geometry`を直接`PrepareUploadAsync`へ渡せず、`PreparedDraw`を直接`Draw2D`へ渡すこともできない。型と接続の検査で順序を固定するので、後から順序フラグを指定する必要はない。ネイティブのシェーダー、固定参照とバッチは今回の環境で生成し、再利用する定義へ戻さない。
 
 出力の一時画像を次の`Draw2D`の描画先に使う場合も、共通の論理資源の投影で接続する。GPUの画素をCPUの準備結果として読み出す操作にはしない。
 
@@ -163,7 +176,7 @@ parent.Invoke(layered.Template, frame);
 
 ### 公開APIの差分
 
-以下は基準コミットとの差分であり、変更後は本ADRで定める提案APIである。共通Graphics型は前提の型として使い、その宣言は重複して掲載しない。
+以下は基準コミットとの差分であり、変更後は本ADRで定める提案APIである。共通Graphics型は前提の型として使い、その宣言は重複して掲載しない。部品データの非公開メンバーは省略する。
 
 2D側も同じ契約と型付き入力を使う。入力部品と接続をまとめて作る利用者は直接`Compile`を使い、部品作者は`InputStage`と`Declare`を使う。テンプレートは部品と各部品の契約、接続を集約し、全体用の`Contract`は持たない。
 
@@ -177,7 +190,7 @@ parent.Invoke(layered.Template, frame);
 +    {
 +        public DrawingFrameInput2D(DrawingTextureInput2D target,
 +            IReadOnlyList<DrawingTextureInput2D> textures,
-+            DrawingPipelineResources2D resources, ImageEffectShaders? effectShaders);
++            DrawingPipelineResources2D resources, ImageEffectShaders? effectShaders = null);
 +        public DrawingTextureInput2D Target { get; }
 +        public IReadOnlyList<DrawingTextureInput2D> Textures { get; }
 +        public DrawingPipelineResources2D Resources { get; }
@@ -201,11 +214,12 @@ parent.Invoke(layered.Template, frame);
 +        public void Dispose();
 +    }
 +    // 今回の論理入力と部品データ。ネイティブ所有者を公開するgetterは持たない。
-+    public sealed class DrawInput { internal DrawInput(); }
-+    public sealed class GeometryDraw { internal GeometryDraw(); }
-+    public sealed class ReferencedDraw { internal ReferencedDraw(); }
-+    public sealed class PreparedDraw { internal PreparedDraw(); }
-+    public sealed class DrawOutput { internal DrawOutput(); }
++    public sealed class DrawInput { /* 公開コンストラクターはない。 */ }
++    public sealed class GeometryDraw { /* 公開コンストラクターはない。 */ }
++    public sealed class ReferencedDraw { /* 公開コンストラクターはない。 */ }
++    public sealed class PreparedDraw { /* 公開コンストラクターはない。 */ }
++    public sealed class TransferredDraw { /* 公開コンストラクターはない。 */ }
++    public sealed class DrawOutput { /* 公開コンストラクターはない。 */ }
 +    public static class DrawingStages
 +    {
 +        // 配列をコピーし、画像の順序はコンパイル中だけ通知する。
@@ -222,7 +236,8 @@ parent.Invoke(layered.Template, frame);
 +        public static GraphicsCpuStageFactory<DrawInput, GeometryDraw> BuildGeometry { get; }
 +        public static GraphicsCpuStageFactory<GeometryDraw, ReferencedDraw> ResolveReferences { get; }
 +        public static GraphicsAsyncCpuStageFactory<ReferencedDraw, PreparedDraw> PrepareUploadAsync { get; }
-+        public static GraphicsRecordingStageFactory<PreparedDraw, DrawOutput> Draw2D(GraphicsResourceValue<IGraphicsTexture> target);
++        public static GraphicsRecordingStageFactory<PreparedDraw, TransferredDraw> Transfer { get; }
++        public static GraphicsRecordingStageFactory<TransferredDraw, DrawOutput> Draw2D(GraphicsResourceValue<IGraphicsTexture> target);
 +    }
 +    public sealed class DrawingPipelineResources2D : IDisposable
 +    {
@@ -261,6 +276,8 @@ parent.Invoke(layered.Template, frame);
 - 通知された画像の数と順序を保持し、GPU使用終了まで画像とサービスの所有者を保持する。
 - 任意の旧コールバックと、静的スキーマを提供しないカスタム方式は互換経路で使う。
 
-受け入れ条件として、描画配列のコピー、画像通知と入力フィールドの対応、画像数の不一致の拒否、複数フレームの資源分離を確認する。`ResolveReferences`から`PrepareUploadAsync`への型付き順序と、準備が失敗した場合に描画しないことを検証する。不要な2D出力の準備が共通のカリングで抑止されることも確認する。
+受け入れ条件として、描画配列のコピー、画像通知と入力フィールドの対応、画像数の不一致の拒否、複数フレームの資源分離を確認する。
+
+`ResolveReferences`、`PrepareUploadAsync`、`Transfer`、`Draw2D`の型付き順序を検証する。準備が失敗した場合に転送と描画を始めず、転送先の初期化は明示したCopyWriteの生産者だけで成立することを確認する。転送を省いたGPU側の読取りは最終コンパイルで拒否し、参照確定だけで検査を通過させない。不要な2D出力の準備が共通のカリングで抑止されることも確認する。
 
 レイヤーと背景効果は、直接描画との比較と独立した期待画素で検証する。クリップ、乗算済みアルファ、不透明度と描画順を含め、`PipelineEffects`と組込みシェーダーの選択を確認する。直接Renderer、ResourceManager参照と旧`Effects`の互換経路も検証する。

@@ -93,7 +93,7 @@ internal static class UiGraphExercise
             Lumyte.Graphics.RenderGraph.RenderGraphInputImports.ClearTexture(graph, target, new(0, 0, 1, 1), "scene.display-linear-background");
         }
 
-        using UiGraphFrame? ui = layered is null ? null : await UiGraphFrame.AppendAsync(graph, layered, new() { Texture = target, Description = description, PixelScale = 1, LoadOp = load ? AttachmentLoadOp.Load : AttachmentLoadOp.Clear, ClearColor = clearColor ?? new(0, 0, 1, 1) }, new(graph), DrawingCommandRenderers2D.CreateDefault(), reference);
+        using UiGraphFrame? ui = layered is null ? null : await UiGraphFrame.AppendAsync(graph, layered, new() { Texture = target, Description = description, PixelScale = 1, LoadOp = load ? AttachmentLoadOp.Load : AttachmentLoadOp.Clear, ClearColor = clearColor ?? new(0, 0, 1, 1) }, new(graph), DrawingCommandRenderers2D.CreateDefault(), reference, frameTarget: new(texture, reused ? TextureState.CopySource : TextureState.Undefined, reused ? new(PipelineStage.Copy, ResourceAccess.CopyRead) : default));
         if (layered is not null)
         {
             Lumyte.Graphics.RenderGraph.RenderGraphInputImports.ReadbackTexture(graph, target, readback, width, height, pitch, "ui.readback");

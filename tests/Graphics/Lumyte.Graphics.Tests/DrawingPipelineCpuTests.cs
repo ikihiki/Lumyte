@@ -29,7 +29,7 @@ public sealed class DrawingPipelineCpuTests
             using (var graph = new GraphicsPipelineBuilder(device))
             {
                 GraphicsPipelineTexture target = graph.CreateTexture(Target);
-                graph.Invoke(template.Template, new Dictionary<GraphicsTemplateTexture, GraphicsPipelineTexture> { [template.Target] = target }, new GraphicsTemplateArguments().Set(template.Resources, resources));
+                graph.Invoke(template.Template, new DrawingFrameInput2D(target, [], resources), GraphicsOutputSelection.None);
                 graph.MarkOutput(target);
                 using CompiledGraphicsPipeline plan = graph.Compile();
                 using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
@@ -54,7 +54,7 @@ public sealed class DrawingPipelineCpuTests
         using DrawingPipelineTemplate2D template = CreateTemplate(device);
         using var resources = new DrawingPipelineResources2D(device);
         using var graph = new GraphicsPipelineBuilder(device);
-        graph.Invoke(template.Template, new Dictionary<GraphicsTemplateTexture, GraphicsPipelineTexture> { [template.Target] = graph.CreateTexture(Target) }, new GraphicsTemplateArguments().Set(template.Resources, resources));
+        graph.Invoke(template.Template, new DrawingFrameInput2D(graph.CreateTexture(Target), [], resources), GraphicsOutputSelection.None);
         using CompiledGraphicsPipeline plan = graph.Compile();
         using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
         await plan.RecordAsync(commands);
@@ -77,7 +77,7 @@ public sealed class DrawingPipelineCpuTests
         using (var graph = new GraphicsPipelineBuilder(device))
         {
             GraphicsPipelineTexture target = graph.CreateTexture(Target);
-            graph.Invoke(template.Template, new Dictionary<GraphicsTemplateTexture, GraphicsPipelineTexture> { [template.Target] = target }, new GraphicsTemplateArguments().Set(template.Resources, resources));
+            graph.Invoke(template.Template, new DrawingFrameInput2D(target, [], resources), GraphicsOutputSelection.None);
             graph.MarkOutput(target);
             using CompiledGraphicsPipeline plan = graph.Compile();
             using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
@@ -92,7 +92,7 @@ public sealed class DrawingPipelineCpuTests
         using (var graph = new GraphicsPipelineBuilder(device))
         {
             GraphicsPipelineTexture target = graph.CreateTexture(Target);
-            graph.Invoke(template.Template, new Dictionary<GraphicsTemplateTexture, GraphicsPipelineTexture> { [template.Target] = target }, new GraphicsTemplateArguments().Set(template.Resources, resources));
+            graph.Invoke(template.Template, new DrawingFrameInput2D(target, [], resources), GraphicsOutputSelection.None);
             graph.MarkOutput(target);
             using CompiledGraphicsPipeline plan = graph.Compile();
             using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
@@ -131,17 +131,17 @@ public sealed class DrawingPipelineCpuTests
         canvas.FillRect(new(0, 0, 8, 8), new SRgba<float>(1, 0, 0, 1));
         DrawList2D list = canvas.End();
         var author = new GraphicsPipelineTemplateBuilder();
-        GraphicsTemplateTexture output = author.InputTexture(Target);
-        GraphicsTemplateParameter<DrawingPipelineResources2D> native = author.Parameter<DrawingPipelineResources2D>();
-        DrawingPipelineTemplate2D.Declare(author, list, new() { Description = Target, LoadOp = AttachmentLoadOp.Clear }, output, [], native, device.Caps);
-        using GraphicsPipelineTemplate template = author.Compile();
+        GraphicsInputStage<DrawingFrameInput2D, DrawInput> inputStage = DrawingStages.InputStage(list, new() { Description = Target, LoadOp = AttachmentLoadOp.Clear }, device.Caps);
+        GraphicsValue<DrawInput> input = author.Input(inputStage);
+        GraphicsValue<DrawOutput> output = DrawingPipelineTemplate2D.Declare(author, input);
+        using GraphicsPipelineTemplate<DrawingFrameInput2D, DrawOutput> template = author.Compile<DrawingFrameInput2D, DrawOutput>(output);
         AssertDetached(template, new HashSet<object>(ReferenceEqualityComparer.Instance));
         for (int frame = 0; frame < 2; frame++)
         {
             using var resources = new DrawingPipelineResources2D(device);
             using var graph = new GraphicsPipelineBuilder(device);
             GraphicsPipelineTexture target = graph.CreateTexture(Target);
-            graph.Invoke(template, new Dictionary<GraphicsTemplateTexture, GraphicsPipelineTexture> { [output] = target }, new GraphicsTemplateArguments().Set(native, resources));
+            graph.Invoke(template, new DrawingFrameInput2D(target, [], resources));
             graph.MarkOutput(target);
             using CompiledGraphicsPipeline plan = graph.Compile();
             using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());

@@ -121,13 +121,7 @@ public sealed partial class Drawing2DTests
         }
 
         GraphicsPipelineTexture target = graph.CreateTexture(description);
-        var bindings = new Dictionary<GraphicsTemplateTexture, GraphicsPipelineTexture> { [template.Target] = target };
-        for (int slot = 0; slot < template.Textures.Count; slot++)
-        {
-            bindings.Add(template.Textures[slot], imported[discovered[slot].Texture]);
-        }
-
-        graph.Invoke(template.Template, bindings, new GraphicsTemplateArguments().Set(template.Resources, resources).Set(template.EffectShaders!, null));
+        graph.Invoke(template.Template, new DrawingFrameInput2D(target, discovered.Select(view => imported[view.Texture]).ToArray(), resources));
         TextureCopyLayout layout = device.GetTextureCopyLayout(description.Format);
         uint pitch = ((((uint)width * 8) + layout.BytesPerRowAlignment - 1) / layout.BytesPerRowAlignment) * layout.BytesPerRowAlignment;
         uint byteCount = pitch * (uint)height;
@@ -180,7 +174,7 @@ public sealed partial class Drawing2DTests
             using var resources = new DrawingPipelineResources2D(device);
             using var graph = new GraphicsPipelineBuilder(device);
             GraphicsPipelineTexture target = graph.CreateTexture(description);
-            graph.Invoke(template.Template, new Dictionary<GraphicsTemplateTexture, GraphicsPipelineTexture> { [template.Target] = target }, new GraphicsTemplateArguments().Set(template.Resources, resources).Set(template.EffectShaders!, null));
+            graph.Invoke(template.Template, new DrawingFrameInput2D(target, [], resources));
             TextureCopyLayout layout = device.GetTextureCopyLayout(description.Format);
             uint pitch = ((64 + layout.BytesPerRowAlignment - 1) / layout.BytesPerRowAlignment) * layout.BytesPerRowAlignment;
             uint byteCount = pitch * 4;
@@ -229,7 +223,7 @@ public sealed partial class Drawing2DTests
         }
 
         using DrawingPipelineTemplate2D lifetime = template;
-        Assert.Single(template.Textures);
+        Assert.Single(template.InputStage.Contract.Input.Fields.OfType<GraphicsResourceField>(), field => field.Name.StartsWith("drawing2d.image-", StringComparison.Ordinal));
         for (int frame = 0; frame < 2; frame++)
         {
             using IGraphicsTexture input = device.CreateTexture(inputDescription);
@@ -238,7 +232,7 @@ public sealed partial class Drawing2DTests
             using var graph = new GraphicsPipelineBuilder(device);
             GraphicsPipelineTexture target = graph.CreateTexture(targetDescription);
             GraphicsPipelineTexture sampled = graph.ImportTexture(input, TextureState.Sampled, _sampleRead);
-            graph.Invoke(template.Template, new Dictionary<GraphicsTemplateTexture, GraphicsPipelineTexture> { [template.Target] = target, [template.Textures[0]] = sampled }, new GraphicsTemplateArguments().Set(template.Resources, resources));
+            graph.Invoke(template.Template, new DrawingFrameInput2D(target, [sampled], resources));
             TextureCopyLayout layout = device.GetTextureCopyLayout(targetDescription.Format);
             uint pitch = ((64 + layout.BytesPerRowAlignment - 1) / layout.BytesPerRowAlignment) * layout.BytesPerRowAlignment;
             uint byteCount = pitch * 4;
