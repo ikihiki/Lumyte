@@ -139,7 +139,8 @@ public static class MapLibreStyle
             {
                 "fill" => MapGeometryType.Polygon,
                 "line" => null,
-                "circle" or "symbol" => MapGeometryType.Point,
+                "circle" => MapGeometryType.Point,
+                "symbol" => String(layout, "symbol-placement", "point") is "line" or "line-center" ? MapGeometryType.LineString : MapGeometryType.Point,
                 _ => throw new NotSupportedException($"Unsupported layer type {type} in {id}."),
             };
 
@@ -270,14 +271,28 @@ public static class MapLibreStyle
 
     private static MapStyleLayer TextSymbol(string id, string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts)
     {
-        Check(layout, "visibility", "symbol-placement", "text-field", "text-font", "text-size", "text-anchor", "text-offset", "text-padding", "text-allow-overlap", "text-transform");
+        Check(layout, "visibility", "symbol-placement", "text-field", "text-font", "text-size", "text-anchor", "text-offset", "text-padding", "text-allow-overlap", "text-transform", "symbol-spacing", "text-keep-upright", "text-max-angle");
         Check(paint, "text-color", "text-opacity", "text-halo-width", "text-halo-color");
-        if (texts is null || !texts.TryGetValue(id, out MapLibreTextCatalog? catalog) || catalog is null ||
-            String(layout, "symbol-placement", "point") != "point")
+        if (texts is null || !texts.TryGetValue(id, out MapLibreTextCatalog? catalog) || catalog is null)
         {
-            throw new NotSupportedException("Point text requires a prepared catalog keyed by style layer id.");
+            throw new NotSupportedException("Text requires a prepared catalog keyed by style layer id.");
         }
 
+        string placementName = String(layout, "symbol-placement", "point");
+        MapLabelPlacement placement = placementName switch
+        {
+            "point" => MapLabelPlacement.Point,
+            "line" or "line-center" => MapLabelPlacement.AlongLine,
+            _ => throw new NotSupportedException("Unsupported text symbol-placement."),
+        };
+        float spacing = (float)Number(layout, "symbol-spacing", 250);
+        if (!float.IsFinite(spacing) || spacing < 1)
+        {
+            throw new NotSupportedException("symbol-spacing must be finite and at least one logical pixel.");
+        }
+
+        bool upright = !layout.TryGetProperty("text-keep-upright", out JsonElement uprightValue) || uprightValue.GetBoolean();
+        float maxAngle = (float)Number(layout, "text-max-angle", 45);
         string[] fonts = layout.TryGetProperty("text-font", out JsonElement fontValue)
             ? fontValue.EnumerateArray().Select(value => value.GetString() ?? throw new NotSupportedException("Invalid text-font.")).ToArray()
             : ["Open Sans Regular", "Arial Unicode MS Regular"];
@@ -338,8 +353,13 @@ public static class MapLibreStyle
             "bottom-right" => new(1, 1),
             _ => throw new NotSupportedException("Unsupported text-anchor."),
         };
+        if (placement == MapLabelPlacement.AlongLine && (offset != Vector2.Zero || anchor != new Vector2(0.5f, 0.5f)))
+        {
+            throw new NotSupportedException("Prepared line text currently requires center anchor and zero offset.");
+        }
+
         bool overlap = layout.TryGetProperty("text-allow-overlap", out JsonElement allow) && allow.GetBoolean();
-        return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(prepared, selector, offset, anchor, !overlap, (float)Number(layout, "text-padding", 2), haloWidth, haloColor), rule);
+        return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(prepared, selector, offset, anchor, !overlap, (float)Number(layout, "text-padding", 2), haloWidth, haloColor, placement, placementName == "line" ? spacing : 0, upright, maxAngle), rule);
     }
 
     private static MapStyleLayer Symbol(string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, TextLayout2D>? icons)

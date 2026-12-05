@@ -29,7 +29,8 @@ public sealed class MapLabelStyle
     /// <param name="haloColor">Halo color, default white.</param>
     /// <param name="repeatDistance">Line label spacing in logical pixels; zero places one centered label.</param>
     /// <param name="keepUpright">Normalize line text direction; false preserves directional symbol orientation.</param>
-    public MapLabelStyle(IReadOnlyDictionary<string, TextLayout2D> layouts, string attributeName = "name", Vector2 offset = default, int maxLayouts = 4096, MapLabelPlacement placement = MapLabelPlacement.Point, bool avoidCollisions = false, float collisionPadding = 2, float haloWidth = 0, SRgba<float>? haloColor = null, float repeatDistance = 0, bool keepUpright = true)
+    /// <param name="maxAngle">Maximum bend in degrees between prepared glyph outlines, from zero to 180.</param>
+    public MapLabelStyle(IReadOnlyDictionary<string, TextLayout2D> layouts, string attributeName = "name", Vector2 offset = default, int maxLayouts = 4096, MapLabelPlacement placement = MapLabelPlacement.Point, bool avoidCollisions = false, float collisionPadding = 2, float haloWidth = 0, SRgba<float>? haloColor = null, float repeatDistance = 0, bool keepUpright = true, float maxAngle = 45)
     {
         ArgumentNullException.ThrowIfNull(layouts);
         ArgumentException.ThrowIfNullOrWhiteSpace(attributeName);
@@ -53,6 +54,12 @@ public sealed class MapLabelStyle
             throw new ArgumentOutOfRangeException(nameof(repeatDistance));
         }
 
+        if (!float.IsFinite(maxAngle) || maxAngle < 0 || maxAngle > 180)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxAngle));
+        }
+
+        MaxAngle = maxAngle;
         KeepUpright = keepUpright;
         RepeatDistance = repeatDistance;
         Placement = placement;
@@ -114,6 +121,9 @@ public sealed class MapLabelStyle
     /// <summary>Gets a value indicating whether line text is kept upright instead of following source direction.</summary>
     public bool KeepUpright { get; }
 
+    /// <summary>Gets the maximum bend in degrees between prepared glyph outlines.</summary>
+    public float MaxAngle { get; }
+
     internal double VisibilityMargin => _visibilityMargin;
 
     /// <summary>Creates a bounded prepared vector icon catalog with a feature/zoom expression selector.</summary>
@@ -126,7 +136,11 @@ public sealed class MapLabelStyle
     /// <returns>An immutable prepared icon style; no loading or shaping occurs during selection.</returns>
     /// <param name="haloWidth">Logical-pixel outline stroke width; zero disables halos.</param>
     /// <param name="haloColor">Independent halo color.</param>
-    public static MapLabelStyle Icons(IReadOnlyDictionary<string, TextLayout2D> icons, MapStyleExpression selector, Vector2 offset = default, Vector2? anchor = null, bool avoidCollisions = true, float collisionPadding = 2, float haloWidth = 0, SRgba<float>? haloColor = null)
+    /// <param name="placement">Point or line placement for the prepared snapshots.</param>
+    /// <param name="repeatDistance">Positive logical-pixel line spacing, or zero for one centered label.</param>
+    /// <param name="keepUpright">Whether line text is kept upright.</param>
+    /// <param name="maxAngle">Maximum bend between prepared glyph outlines in degrees.</param>
+    public static MapLabelStyle Icons(IReadOnlyDictionary<string, TextLayout2D> icons, MapStyleExpression selector, Vector2 offset = default, Vector2? anchor = null, bool avoidCollisions = true, float collisionPadding = 2, float haloWidth = 0, SRgba<float>? haloColor = null, MapLabelPlacement placement = MapLabelPlacement.Point, float repeatDistance = 0, bool keepUpright = true, float maxAngle = 45)
     {
         ArgumentNullException.ThrowIfNull(icons);
         ArgumentNullException.ThrowIfNull(selector);
@@ -141,7 +155,7 @@ public sealed class MapLabelStyle
             throw new ArgumentOutOfRangeException(nameof(anchor));
         }
 
-        var style = new MapLabelStyle(new Dictionary<string, TextLayout2D>(), offset: offset, avoidCollisions: avoidCollisions, collisionPadding: collisionPadding, haloWidth: haloWidth, haloColor: haloColor)
+        var style = new MapLabelStyle(new Dictionary<string, TextLayout2D>(), offset: offset, avoidCollisions: avoidCollisions, collisionPadding: collisionPadding, haloWidth: haloWidth, haloColor: haloColor, placement: placement, repeatDistance: repeatDistance, keepUpright: keepUpright, maxAngle: maxAngle)
         {
             _icons = new(StringComparer.Ordinal),
             _iconSelector = selector,
@@ -151,6 +165,11 @@ public sealed class MapLabelStyle
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(name);
             ArgumentNullException.ThrowIfNull(layout);
+            if (placement == MapLabelPlacement.AlongLine && layout.LineCount > 1)
+            {
+                throw new ArgumentException("Line-following labels require single-line snapshots.", nameof(icons));
+            }
+
             Vector2 origin = style.PointOffset(layout);
             if (!float.IsFinite(origin.X) || !float.IsFinite(origin.Y))
             {

@@ -77,8 +77,8 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 
 ### symbol
 
-- `layout.symbol-placement`: 部分対応（literal point、prepared vector iconのみ）
-- `layout.symbol-spacing`: 未対応
+- `layout.symbol-placement`: 部分対応（point icon/text、line／line-center text。LineStringのみ、line anchor center／offset 0に限定）
+- `layout.symbol-spacing`: 基本対応（prepared line text、literal logical pixels、最小1）
 - `layout.symbol-avoid-edges`: 未対応
 - `layout.symbol-sort-key`: 未対応
 - `layout.symbol-z-order`: 未対応
@@ -110,11 +110,11 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.text-variable-anchor`: 未対応
 - `layout.text-variable-anchor-offset`: 未対応
 - `layout.text-anchor`: 基本対応（point、literal 9 anchors、prepared bounds基準）
-- `layout.text-max-angle`: 未対応
+- `layout.text-max-angle`: 部分対応（literal 0..180度、prepared outline間のbend制限）
 - `layout.text-writing-mode`: 未対応
 - `layout.text-rotate`: 未対応
 - `layout.text-padding`: 基本対応（point、literal logical pixels）
-- `layout.text-keep-upright`: 未対応
+- `layout.text-keep-upright`: 基本対応（prepared line text、literal boolean）
 - `layout.text-transform`: 基本対応（literal none／uppercase／lowercase。Invariant case、公式Unicode差分未検証）
 - `layout.text-offset`: 基本対応（literal em pair、prepared sizeでlogical pixelsへ変換）
 - `layout.text-allow-overlap`: 基本対応（point、literal boolean）
@@ -243,3 +243,10 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - text-transform none／uppercase／lowercaseはcatalog lookup前に適用。catalogには変換後に整形済みの文字列を登録します。Invariant caseのため公式Unicode／locale互換は未検証です。
 - literal text-halo-color／widthをprepared selector styleへ接続。halo alphaにもtext-opacityを適用し、既定色は透明黒。MapLibre外側距離をown outline stroke幅の2倍へ写像します。SDF／AA／blurとの画素一致は未検証です。
 - halo付きsnapshotのpreflight chargeとvisibility／collision marginを増やします。Session 197 passed / GPU 7 skipped。token周囲文字・missing・括弧・case、実recordingのhalo件数／width、独立color alpha、tight CPU budgetでのatomic failureを試験しました。
+
+## Prepared line text checkpoint
+
+- text symbol-placementのline／line-centerをLumyteのAlongLine recorderへ接続。lineはliteral symbol-spacing（既定250 logical pixels）で反復、line-centerは1候補を中央へ置きます。
+- text-keep-uprightとtext-max-angleを既存own outline placementへ接続。MapLabelStyleにもMaxAngleを公開し、既定45度の固定値を検証済み0..180度の設定に置換しました。
+- line snapshotはsingle-lineのみ。現状はLineString入力・center anchor・offset 0限定で、polygon boundaryや非中央anchor／offsetを公式互換としません。glyph単位に分離したprepared outlinesを前提とする近似で、公式layout／GPU画素比較は未完です。
+- repeat候補の既存CPU／MaxLabelCandidates preflight予約を再利用。Session 203 passed / GPU 7 skipped。正方向／逆方向／縦線、反復件数、bend拒否／許可、tight candidate budget時のatomic failureを確認しました。
