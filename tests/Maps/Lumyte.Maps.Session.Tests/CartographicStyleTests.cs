@@ -11,6 +11,65 @@ namespace Lumyte.Maps.Session.Tests;
 /// <summary>Bounded cartographic paint selection, line work, symbols and text placement.</summary>
 public sealed class CartographicStyleTests
 {
+    /// <summary>Outward SDF halo fade converts logical pixels through point scale/pixelRatio and does not soften fill.</summary>
+    /// <param name="scale">Point icon scale.</param>
+    /// <param name="contour">Expected expanded and shifted contour.</param>
+    /// <param name="feather">Expected source transition half-width.</param>
+    /// <returns>Native node and immutable-clone assertions.</returns>
+    [Theory]
+    [InlineData(1, 0.65625f, 0.25f)]
+    [InlineData(2, 0.703125f, 0.125f)]
+    public async Task SdfHaloBlurRecordingAsync(int scale, float contour, float feather)
+    {
+        using var texture = new RasterTexture();
+        using IGraphicsTextureView view = texture.CreateView();
+        using var sampler = new RasterSampler();
+        var manifest = MapLibreSpriteManifest.Parse("""{"mask":{"x":0,"y":0,"width":8,"height":4,"pixelRatio":2,"sdf":true}}""", 16, 16);
+        var sprite = MapPreparedSprite.CreateSdf(new(view, sampler), manifest.Entries["mask"], new(8, 0.75f, 1));
+        var catalog = new Dictionary<string, MapPreparedSprite> { ["mask"] = sprite };
+        string json = """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[{"id":"icons","type":"symbol","source":"osm","source-layer":"poi","layout":{"icon-image":"mask","icon-size":SCALE},"paint":{"icon-color":"#00ff00","icon-halo-color":"red","icon-halo-width":0.25,"icon-halo-blur":["case",["has","name"],0.25,0]}}]}""".Replace("SCALE", scale.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        MapStyle imported = MapLibreStyle.ParseWithRasterIcons(json, "schema", "v1", "osm", catalog);
+        await using Scene scene = await Scene.CreateAsync(imported.Layers.ToArray());
+        DrawList2D draw = Record(scene.Map);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        FillPathCommand2D[] paths = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(draw)!).OfType<FillPathCommand2D>().ToArray();
+        Assert.Equal(2, paths.Length);
+        DistanceFieldPaintNode2D halo = Assert.IsType<DistanceFieldPaintNode2D>(paths[0].Paint.Root);
+        DistanceFieldPaintNode2D fill = Assert.IsType<DistanceFieldPaintNode2D>(paths[1].Paint.Root);
+        Assert.Equal(contour, halo.Contour);
+        Assert.Equal(feather, halo.Feather);
+        Assert.Equal(0.75f, fill.Contour);
+        Assert.Equal(0, fill.Feather);
+        MapLabelStyle original = MapLabelStyle.RasterIcons(catalog, MapStyleExpression.Parse("\"mask\"")).WithSdfHalo(MapStyleExpression.Parse("0.5"), MapStyleExpression.Parse("\"red\""));
+        MapLabelStyle clone = original.WithSdfHaloBlur(MapStyleExpression.Parse("0.25"));
+        Assert.Equal(0, original.ResolveSdfHaloBlur(0));
+        Assert.Equal(0.25f, clone.ResolveSdfHaloBlur(0));
+    }
+
+    /// <summary>Blur must be bounded numeric data and share the finite source padding with halo expansion.</summary>
+    /// <param name="blur">Invalid or over-capacity logical fade expression.</param>
+    /// <returns>Whole-record zero-write failure assertions.</returns>
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("513")]
+    [InlineData("false")]
+    [InlineData("[\"get\",\"missing\"]")]
+    [InlineData("0.25")]
+    public async Task InvalidSdfHaloBlurAsync(string blur)
+    {
+        using var texture = new RasterTexture();
+        using IGraphicsTextureView view = texture.CreateView();
+        using var sampler = new RasterSampler();
+        var manifest = MapLibreSpriteManifest.Parse("""{"mask":{"x":0,"y":0,"width":8,"height":4,"pixelRatio":2,"sdf":true}}""", 16, 16);
+        var sprite = MapPreparedSprite.CreateSdf(new(view, sampler), manifest.Entries["mask"], new(8, 0.75f, 1));
+        MapLabelStyle style = MapLabelStyle.RasterIcons(new Dictionary<string, MapPreparedSprite> { ["mask"] = sprite }, MapStyleExpression.Parse("\"mask\"")).WithSdfHalo(MapStyleExpression.Parse("1"), MapStyleExpression.Parse("\"red\"")).WithSdfHaloBlur(MapStyleExpression.Parse(blur));
+        await using Scene scene = await Scene.CreateAsync([MapStyleLayer.Labels("poi", style)]);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
     /// <summary>SDF halo masks adjust encoded contour with pixelRatio and compensate point scale before fill.</summary>
     /// <param name="scale">Point icon scale.</param>
     /// <param name="expectedContour">Expected expanded-mask contour.</param>

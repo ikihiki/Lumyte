@@ -135,7 +135,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `paint.icon-color`: 制限付き（prepared vectorまたは明示encoding all-SDF catalogを単色maskとしてtint。literal／feature・zoom式、SDF既定色black。SDFのrotation/DPI/opacityはVulkan画素検証。color bitmap tint／公式比較未対応）
 - `paint.icon-halo-color`: 制限付き（prepared vectorの明示tint、または余白宣言付きall-SDF catalog。literal／feature・zoom式、icon-opacity適用。SDFのhalo→fill順序をVulkan検証、公式比較未完）
 - `paint.icon-halo-width`: 制限付き（vector stroke近似、または余白宣言付きSDF contour拡張。literal／zoom・feature式、feature stroke幅上限512、point scale／pixelRatio補償。SDF宣言距離／余白超過は描画前拒否。Vulkan検証、公式比較未完）
-- `paint.icon-halo-blur`: 未対応
+- `paint.icon-halo-blur`: 制限付き（余白宣言付きall-SDF catalogのみ、literal／feature・camera式の外向きlinear fade、logical pixels上限512。halo+fade全幅をsource paddingへ換算して描画前検証。native AA併用、Gaussian／vector icon／公式gamma比較未対応）
 - `paint.icon-translate`: 部分対応（literal、rotation-free camera。式／公式GPU比較未検証）
 - `paint.icon-translate-anchor`: 部分対応（literal、rotation-free camera。式／公式GPU比較未検証）
 - `paint.text-opacity`: 基本対応（prepared text、literal／camera-only色式。属性式は未対応）
@@ -1152,3 +1152,28 @@ with actual submission-aware atlas pins. Source data/padding truth is the caller
 preparation contract, not GPU pixel validation. Exact corners/AA, translucent
 group-opacity equivalence, encoder profiles, blur and full style/platform parity
 remain unfinished. All changes local, no push/publication.
+
+## Local native SDF feather and outward halo fade group
+
+Native DistanceField gains an additive explicit-feather overload, keeping all
+older signatures/defaults. Source transition half-width is bounded[0,256];
+instructionD.W and existing typed-image reserved bits carry it to both shaders.
+Native antialiasing remains the lower softness bound. No buffer layout growth or
+new render resources. SDF icon halo blur uses outward linear fade, not Gaussian:
+contour shifts by radius+fade/2, feather=fade/2, fill remains unchanged.
+
+Map expressions accept finite logical blur[0,512], including feature/camera
+values. Point-scale/pixelRatio conversion, full radius+fade padding checks and
+strict type errors occur before any canvas writes. Placement/visibility bounds
+include fade; two-pass reservations are retained even for blur-only halos.
+
+Full Drawing2D506 tests and MapsSession499 tests passed,0 skipped; combined1005,
+including11 actual software-Vulkan tests. CPU tests cover compiler feather bits,
+old defaults, scale/ratio math, unchanged fill, clone isolation, wrong/missing/
+negative/excessive blur and shared-padding failures. Existing GPU halo test now
+checks blur0/2 and partial red channels222/205 at DPI1/2, rotations0/90, alongside
+halo interior/fill/outside. No additional GPU test count is implied. Native path
+is compiled in both shader implementations; readback proves normal renderer, not
+every fallback/hardware/backend. Official gamma/corners/transitions, translucent
+group-opacity, vector/text blur and comprehensive style/platform parity remain
+unfinished. Changes local/unpushed.

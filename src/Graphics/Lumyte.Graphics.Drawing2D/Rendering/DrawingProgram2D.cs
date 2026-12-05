@@ -379,7 +379,7 @@ internal sealed class DrawingProgram2D
                 {
                     Kind = 15,
                     First = child,
-                    D = new(node.DistanceRange, (float)node.Mode, node.Contour, 0),
+                    D = new(node.DistanceRange, (float)node.Mode, node.Contour, node.Feather),
                 });
             case OpacityPaintNode2D node:
                 return node.Opacity == 1

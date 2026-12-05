@@ -82,22 +82,23 @@ public sealed class MapPreparedSprite
         return new(image, entry, encoding);
     }
 
-    internal PaintGraph2D SdfPaint(PaintGraph2D ink, float localRadius = 0)
+    internal PaintGraph2D SdfPaint(PaintGraph2D ink, float localRadius = 0, float localBlur = 0)
     {
-        float contour = SdfHaloContour(localRadius);
-        return PaintGraph2D.DistanceField(SdfPattern!, SdfEncoding!.DistanceRange, ink, DistanceFieldMode2D.Alpha, contour);
+        float contour = SdfHaloContour(localRadius, localBlur);
+        return PaintGraph2D.DistanceField(SdfPattern!, SdfEncoding!.DistanceRange, ink, DistanceFieldMode2D.Alpha, contour, localBlur * Entry.PixelRatio / 2);
     }
 
-    internal float SdfHaloContour(float localRadius)
+    internal float SdfHaloContour(float localRadius, float localBlur = 0)
     {
         if (SdfEncoding is not { } encoding)
         {
             throw new InvalidOperationException("Color sprite has no signed-distance encoding.");
         }
 
-        float sourceRadius = localRadius * Entry.PixelRatio;
+        float sourceRadius = (localRadius + (localBlur / 2)) * Entry.PixelRatio;
+        float fullExpansion = (localRadius + localBlur) * Entry.PixelRatio;
         float contour = encoding.Contour - (sourceRadius / encoding.DistanceRange);
-        if (!float.IsFinite(sourceRadius) || sourceRadius < 0 || sourceRadius > encoding.HaloPadding || !float.IsFinite(contour) || contour <= 0)
+        if (!float.IsFinite(sourceRadius) || sourceRadius < 0 || !float.IsFinite(localBlur) || localBlur < 0 || !float.IsFinite(fullExpansion) || fullExpansion > encoding.HaloPadding || !float.IsFinite(contour) || contour <= 0)
         {
             throw new InvalidOperationException("SDF halo exceeds declared encoded-distance/padding capacity.");
         }

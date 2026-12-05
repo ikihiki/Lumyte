@@ -423,6 +423,11 @@ public sealed partial class MapSession
             _ = label?.ResolvePointScale(Camera.Zoom);
         }
 
+        if (cameraScale && label?.SdfHaloBlurExpression is not { IsFeatureConstant: false })
+        {
+            _ = label?.ResolveSdfHaloBlur(Camera.Zoom);
+        }
+
         if (cameraScale && label?.HaloWidthExpression is not { IsFeatureConstant: false })
         {
             _ = label?.ResolveHaloWidth(Camera.Zoom);

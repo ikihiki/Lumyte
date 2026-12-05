@@ -160,6 +160,17 @@ public sealed class PaintGraph2D
     /// <param name="contour">Finite encoded zero-distance value strictly between zero and one.</param>
     /// <returns>An immutable mask borrowing the atlas through GPU completion.</returns>
     public static PaintGraph2D DistanceField(ImagePattern2D pattern, float distanceRange, PaintGraph2D paint, DistanceFieldMode2D mode, float contour)
+        => DistanceField(pattern, distanceRange, paint, mode, contour, 0);
+
+    /// <summary>Masks child paint with an explicitly feathered linear distance field.</summary>
+    /// <param name="pattern">Borrowed raw linear atlas and source-relative transform.</param>
+    /// <param name="distanceRange">Positive finite encoded range in source texels.</param>
+    /// <param name="paint">Independent child paint.</param>
+    /// <param name="mode">Distance-channel interpretation.</param>
+    /// <param name="contour">Encoded zero-distance value in(0,1).</param>
+    /// <param name="feather">Finite transition half-width in source texels, from zero to256.</param>
+    /// <returns>A distance mask retaining the wider of explicit feather and native antialiasing.</returns>
+    public static PaintGraph2D DistanceField(ImagePattern2D pattern, float distanceRange, PaintGraph2D paint, DistanceFieldMode2D mode, float contour, float feather)
     {
         ArgumentNullException.ThrowIfNull(pattern);
         ArgumentNullException.ThrowIfNull(paint);
@@ -168,6 +179,11 @@ public sealed class PaintGraph2D
         if (!float.IsFinite(contour) || contour <= 0 || contour >= 1)
         {
             throw new ArgumentOutOfRangeException(nameof(contour));
+        }
+
+        if (!float.IsFinite(feather) || feather < 0 || feather > 256)
+        {
+            throw new ArgumentOutOfRangeException(nameof(feather));
         }
 
         ModelValidation2D.EnumValue(mode, nameof(mode));
@@ -183,7 +199,7 @@ public sealed class PaintGraph2D
             TileY = ImageTileMode2D.Decal,
             Filter = ImageFilter2D.Linear,
         }).Root;
-        return Unary(new DistanceFieldPaintNode2D(normalized.Pattern, distanceRange, mode, paint.Root) { Contour = contour }, paint);
+        return Unary(new DistanceFieldPaintNode2D(normalized.Pattern, distanceRange, mode, paint.Root) { Contour = contour, Feather = feather }, paint);
     }
 
     /// <summary>Multiplies the completed child graph's premultiplied RGBA once.</summary>

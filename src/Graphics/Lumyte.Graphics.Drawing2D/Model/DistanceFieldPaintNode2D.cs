@@ -9,4 +9,7 @@ public sealed record DistanceFieldPaintNode2D(ImagePattern2D Pattern, float Dist
 {
     /// <summary>Gets the normalized zero-distance contour, strictly between zero and one.</summary>
     public float Contour { get; init; } = 0.5f;
+
+    /// <summary>Gets the source-texel transition half-width; zero keeps native antialiasing only.</summary>
+    public float Feather { get; init; }
 }

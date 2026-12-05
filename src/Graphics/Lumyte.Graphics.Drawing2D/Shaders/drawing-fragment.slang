@@ -163,7 +163,9 @@ float distanceFieldCoverage(DrawingInstruction n,float2 p)
     float screenRange=n.D.x*0.5*(1/footprint.x+1/footprint.y);
     // evaluate is integrated over 4x4 correlated shape/clip samples. A quarter-pixel
     // ramp here avoids applying a full-pixel reconstruction filter sixteen times.
-    return saturate((sd-n.D.z)*screenRange*4+0.5);
+    float slope=screenRange*4;
+    if(n.D.w>0) slope=min(slope,n.D.x/(2*n.D.w));
+    return saturate((sd-n.D.z)*slope+0.5);
 }
 float pathCoverage(DrawingInstruction n,float2 p)
 {

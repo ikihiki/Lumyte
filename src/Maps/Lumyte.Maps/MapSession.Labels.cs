@@ -361,7 +361,7 @@ public sealed partial class MapSession
             }
         }
 
-        LabelBox ink = PlacementBounds(placements, ((double)style.ResolveHaloWidth(feature, Camera.Zoom) / 2) * style.ResolvePointScale(feature, Camera.Zoom));
+        LabelBox ink = PlacementBounds(placements, (((double)style.ResolveHaloWidth(feature, Camera.Zoom) / 2) + style.ResolveSdfHaloBlur(feature, Camera.Zoom)) * style.ResolvePointScale(feature, Camera.Zoom));
         LabelBox bounds = new(ink.Left - style.CollisionPadding, ink.Top - style.CollisionPadding, ink.Right + style.CollisionPadding, ink.Bottom + style.CollisionPadding);
         if (tileBounds is { } tile && (bounds.Left < tile.Left || bounds.Right > tile.Right || bounds.Top < tile.Top || bounds.Bottom > tile.Bottom))
         {
@@ -392,7 +392,7 @@ public sealed partial class MapSession
 
     private LabelBox PaddedBounds(GlyphPlacement[] placements, MapLabelStyle style, MapTileFeature feature)
     {
-        LabelBox ink = PlacementBounds(placements, ((double)style.ResolveHaloWidth(feature, Camera.Zoom) / 2) * style.ResolvePointScale(feature, Camera.Zoom));
+        LabelBox ink = PlacementBounds(placements, (((double)style.ResolveHaloWidth(feature, Camera.Zoom) / 2) + style.ResolveSdfHaloBlur(feature, Camera.Zoom)) * style.ResolvePointScale(feature, Camera.Zoom));
         return new(ink.Left - style.CollisionPadding, ink.Top - style.CollisionPadding, ink.Right + style.CollisionPadding, ink.Bottom + style.CollisionPadding);
     }
 
@@ -449,7 +449,7 @@ public sealed partial class MapSession
     {
         Lumyte.Mathematics.Colors.SRgba<float>? colorOverride = style.ResolveColor(feature, Camera.Zoom);
         PaintGraph2D? fillOverride = colorOverride is { } color ? PaintGraph2D.Solid(color) : null;
-        for (int pass = style.ResolveHaloWidth(feature, Camera.Zoom) > 0 ? 0 : 1; pass < 2; pass++)
+        for (int pass = style.ResolveHaloWidth(feature, Camera.Zoom) > 0 || style.ResolveSdfHaloBlur(feature, Camera.Zoom) > 0 ? 0 : 1; pass < 2; pass++)
         {
             foreach (GlyphPlacement placement in placements)
             {
@@ -464,7 +464,8 @@ public sealed partial class MapSession
                         {
                             PaintGraph2D ink = pass == 0 ? PaintGraph2D.Solid(style.ResolveHaloColor(feature, Camera.Zoom)) : fillOverride!;
                             float radius = pass == 0 ? style.ResolveHaloWidth(feature, Camera.Zoom) / 2 : 0;
-                            canvas.FillPath(placement.Geometry.Path, sprite.SdfPaint(ink, radius));
+                            float blur = pass == 0 ? style.ResolveSdfHaloBlur(feature, Camera.Zoom) : 0;
+                            canvas.FillPath(placement.Geometry.Path, sprite.SdfPaint(ink, radius, blur));
                         }
                         else if (opacity == 1)
                         {

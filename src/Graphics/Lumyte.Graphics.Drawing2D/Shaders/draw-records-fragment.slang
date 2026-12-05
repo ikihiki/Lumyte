@@ -220,7 +220,9 @@ float distanceFieldCoverage(EvaluationNode n,float2 p)
     float screenRange=n.D.x*0.5*(1/footprint.x+1/footprint.y);
     // evaluate is integrated over 4x4 correlated shape/clip samples. A quarter-pixel
     // ramp here avoids applying a full-pixel reconstruction filter sixteen times.
-    return saturate((sd-n.D.z)*screenRange*4+0.5);
+    float slope=screenRange*4;
+    if(n.D.w>0) slope=min(slope,n.D.x/(2*n.D.w));
+    return saturate((sd-n.D.z)*slope+0.5);
 }
 float pathCoverage(EvaluationNode n,float2 p,GpuBufferRef<float4> data)
 {
@@ -337,7 +339,7 @@ EvaluationNode imageNode(ImagePaintData2D image)
     n.T0=image.InverseX; n.T1=image.InverseY; n.A=image.Source;
     n.B=float4(image.TextureSizeAndRange.xy,float(image.TileX),float(image.TileY));
     n.C=float4(float(image.Filter),float(image.Alpha),0,0);
-    n.D=float4(image.TextureSizeAndRange.z,float(image.FieldMode),image.TextureSizeAndRange.w,0);
+    n.D=float4(image.TextureSizeAndRange.z,float(image.FieldMode),image.TextureSizeAndRange.w,asfloat(image.Reserved0));
     n.Texture=image.Texture; n.Sampler=image.Sampler;
     return n;
 }

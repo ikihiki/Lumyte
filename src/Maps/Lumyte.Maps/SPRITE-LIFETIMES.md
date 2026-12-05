@@ -125,7 +125,7 @@ or mixed bitmap/SDF catalogs. The raster importer accepts icon-color only for
 this SDF preparation path. Native field masking applies tint/opacity once, with
 existing point size/rotation/anchors/collision and candidate/resource limits.
 
-This preparation does not add SDF blur, mixed color/SDF sampling, field generation,
+This preparation does not add mixed color/SDF sampling, field generation,
 encoder auto-detection, automatic upload or official contour/AA/anchor parity.
 Pattern layers reject SDF resources explicitly. Dedicated software-Vulkan checks
 cover actual imported SDF icons, feature tint/opacity, subregions, rotation/DPI,
@@ -155,5 +155,29 @@ Placement and visibility conservatively include the halo. Submission pins/stop
 contracts do not change. Straight-edge reference-independent Vulkan readback
 checks halo-only/fill/outside pixels with declared padded test data at rotations
 0/90 and DPI1/2. Encoder calibration, exact corner/AA/reference rasterization,
-translucent halo+fill group-opacity semantics and blur remain incomplete; this is
+translucent halo+fill group-opacity semantics and official blur calibration remain incomplete; this is
 not comprehensive MapLibre visual parity.
+
+## Outward SDF halo fades
+
+WithSdfHaloBlur clones an explicitly prepared SDF halo style. Its logical-pixel
+fade expression must produce finite numeric values in[0,512]; point-scale and
+pixelRatio conversions happen before recording. Preflight checks the full sum
+of outward radius plus fade against declared source padding and encoded range.
+Collision/visibility margins include the entire fade, and the existing two-pass
+geometry charges remain in force. Bitmap/vector icon blur still rejects.
+
+The native distance-field node now carries a bounded source-texel Feather
+half-width. The original factory overloads keep feather0. Both paint shader
+paths preserve native antialiasing when it is wider; typed draw pages bit-pack
+the feather through an existing reserved slot, without changing payload sizes.
+Map halos lower the contour by radius+fade/2 and set feather=fade/2, producing
+an outward linear fade: opaque at the halo boundary, zero at radius+fade. Fill
+keeps its original unfeathered contour. No Gaussian/offscreen image filter,
+texture allocation, upload, IO or new resource owner is introduced in Record.
+
+Software-Vulkan tests verify actual imported feature fades, partial red pixels
+(including DPI-dependent pixel-center sampling), unchanged fill and outside
+black at rotation0/90,DPI1/2. This is not official MapLibre gamma/corner/transition
+or translucent group-opacity parity. Caller-verified source padding remains
+mandatory; blur never silently clamps requests that exceed it.

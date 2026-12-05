@@ -51,31 +51,35 @@ public sealed partial class MapVisualTests
         IGraphicsSampler sampler = device.CreateSampler(new() { MinFilter = FilterMode.Linear, MagFilter = FilterMode.Linear, MipmapFilter = FilterMode.Nearest });
         var manifest = MapLibreSpriteManifest.Parse("""{"mask":{"x":0,"y":0,"width":10,"height":10,"sdf":true}}""", 10, 10);
         await using var owner = MapSpriteAtlasOwner.AdoptSdfUploaded(texture, view, sampler, manifest, new(8, 0.75f, 2));
-        foreach (float dpi in new[] { 1f, 2f })
+        foreach (float blur in new[] { 0f, 2f })
         {
-            foreach (int rotation in new[] { 0, 90 })
+            foreach (float dpi in new[] { 1f, 2f })
             {
-                using MapSpriteAtlasUse use = owner.BeginUse();
-                string json = """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[{"id":"mask","type":"symbol","source":"osm","source-layer":"poi","layout":{"icon-image":"mask","icon-size":4,"icon-rotate":ROTATION},"paint":{"icon-color":"#00ff00","icon-halo-color":"red","icon-halo-width":["case",["has","name"],4,0]}}]}""".Replace("ROTATION", rotation.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
-                MapStyle imported = MapLibreStyle.ParseWithRasterIcons(json, "cartographic-gpu", "v1", "osm", use.Sprites);
-                await using var memory = new MemoryManager();
-                await using var manager = new ResourceManager("sdf-halo-gpu", new Source(), [new CartographicStage()], memory, new Runtime());
-                await using var map = new MapSession(manager, new CartographicTiles(), new(imported.SchemaId, "v1", new(0, 0, 0, 1), imported.Layers), new(), [new(0, 0, 0)]);
-                map.SetViewport(new(512, 128));
-                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                while (map.PublishedTiles != 1)
+                foreach (int rotation in new[] { 0, 90 })
                 {
-                    map.Advance();
-                    await Task.Delay(1, deadline.Token);
-                }
+                    using MapSpriteAtlasUse use = owner.BeginUse();
+                    string json = """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[{"id":"mask","type":"symbol","source":"osm","source-layer":"poi","layout":{"icon-image":"mask","icon-size":4,"icon-rotate":ROTATION},"paint":{"icon-color":"#00ff00","icon-halo-color":"red","icon-halo-width":["case",["has","name"],4,0],"icon-halo-blur":["case",["has","name"],BLUR,0]}}]}""".Replace("ROTATION", rotation.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal).Replace("BLUR", blur.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+                    MapStyle imported = MapLibreStyle.ParseWithRasterIcons(json, "cartographic-gpu", "v1", "osm", use.Sprites);
+                    await using var memory = new MemoryManager();
+                    await using var manager = new ResourceManager("sdf-halo-gpu", new Source(), [new CartographicStage()], memory, new Runtime());
+                    await using var map = new MapSession(manager, new CartographicTiles(), new(imported.SchemaId, "v1", new(0, 0, 0, 1), imported.Layers), new(), [new(0, 0, 0)]);
+                    map.SetViewport(new(512, 128));
+                    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                    while (map.PublishedTiles != 1)
+                    {
+                        map.Advance();
+                        await Task.Delay(1, deadline.Token);
+                    }
 
-                var canvas = new Canvas2D();
-                canvas.Begin();
-                map.Record(canvas);
-                byte[] pixels = await RenderAsync(device, canvas.End(), null, dpi, spriteUse: use);
-                Pixel(pixels, dpi, rotation == 0 ? 244 : 256, rotation == 0 ? 64 : 52, 255, 0, 0);
-                Pixel(pixels, dpi, rotation == 0 ? 250 : 256, rotation == 0 ? 64 : 58, 0, 255, 0);
-                Pixel(pixels, dpi, rotation == 0 ? 238 : 256, rotation == 0 ? 64 : 46, 0, 0, 0);
+                    var canvas = new Canvas2D();
+                    canvas.Begin();
+                    map.Record(canvas);
+                    byte[] pixels = await RenderAsync(device, canvas.End(), null, dpi, spriteUse: use);
+                    Pixel(pixels, dpi, rotation == 0 ? 244 : 256, rotation == 0 ? 64 : 52, 255, 0, 0);
+                    Pixel(pixels, dpi, rotation == 0 ? 250 : 256, rotation == 0 ? 64 : 58, 0, 255, 0);
+                    Pixel(pixels, dpi, rotation == 0 ? 238 : 256, rotation == 0 ? 64 : 46, 0, 0, 0);
+                    Pixel(pixels, dpi, rotation == 0 ? 241 : 256, rotation == 0 ? 64 : 49, blur == 0 ? (byte)0 : dpi == 1 ? (byte)222 : (byte)205, 0, 0);
+                }
             }
         }
     }

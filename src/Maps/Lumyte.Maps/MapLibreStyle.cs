@@ -629,7 +629,7 @@ public static class MapLibreStyle
     {
         Check(layout, "visibility", "symbol-sort-key", "symbol-avoid-edges", "symbol-placement", "icon-image", "icon-offset", "icon-anchor", "icon-padding", "icon-allow-overlap", "icon-optional", "icon-ignore-placement", "icon-size", "icon-rotate");
         _ = OptionalFlag(layout, "icon-optional");
-        Check(paint, "icon-translate", "icon-translate-anchor", "icon-color", "icon-opacity", "icon-halo-color", "icon-halo-width");
+        Check(paint, "icon-translate", "icon-translate-anchor", "icon-color", "icon-opacity", "icon-halo-color", "icon-halo-width", "icon-halo-blur");
         if (String(layout, "symbol-placement", "point") != "point")
         {
             throw new NotSupportedException("Prepared icons currently require point placement.");
@@ -717,7 +717,7 @@ public static class MapLibreStyle
                 rasterStyle = rasterStyle.WithSdfColor(MapStyleExpression.Parse(rasterColor.GetRawText()));
             }
 
-            if (paint.ValueKind != JsonValueKind.Undefined && (paint.TryGetProperty("icon-halo-width", out _) || paint.TryGetProperty("icon-halo-color", out _)))
+            if (paint.ValueKind != JsonValueKind.Undefined && (paint.TryGetProperty("icon-halo-width", out _) || paint.TryGetProperty("icon-halo-color", out _) || paint.TryGetProperty("icon-halo-blur", out _)))
             {
                 JsonNode radius = paint.TryGetProperty("icon-halo-width", out JsonElement sdfHaloWidth) ? JsonNode.Parse(sdfHaloWidth.GetRawText())! : JsonValue.Create(0)!;
                 var strokeWidth = MapStyleExpression.Parse(new JsonArray("*", radius, 2).ToJsonString());
@@ -725,7 +725,17 @@ public static class MapLibreStyle
                 rasterStyle = rasterStyle.WithSdfHalo(strokeWidth, haloColor);
             }
 
+            if (paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("icon-halo-blur", out JsonElement sdfHaloBlur))
+            {
+                rasterStyle = rasterStyle.WithSdfHaloBlur(MapStyleExpression.Parse(sdfHaloBlur.GetRawText()));
+            }
+
             return MapStyleLayer.Labels(sourceLayer, PointOffsetStyle(rasterStyle, offsetExpression, 1, false), rule);
+        }
+
+        if (paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("icon-halo-blur", out _))
+        {
+            throw new NotSupportedException("Vector icon halo blur is not implemented.");
         }
 
         if (painted)

@@ -9,6 +9,9 @@ public sealed partial class MapLabelStyle
 {
     private Dictionary<TextGeometry2D, MapPreparedSprite>? _rasterSprites;
 
+    /// <summary>Gets the optional bounded logical-pixel outward SDF halo fade expression.</summary>
+    public MapStyleExpression? SdfHaloBlurExpression { get; private set; }
+
     /// <summary>Prepares point raster symbols outside Record; all GPU resource owners must outlive consuming GPU work.</summary>
     /// <param name="icons">Up to4096 exact names mapped to explicit borrowed raster sprites; copied.</param>
     /// <param name="selector">Feature/zoom string expression selecting an icon.</param>
@@ -108,6 +111,39 @@ public sealed partial class MapLabelStyle
         return clone;
     }
 
+    /// <summary>Clones a prepared SDF halo style with an outward linear fade, not a Gaussian image filter.</summary>
+    /// <param name="blur">Feature/camera logical-pixel fade width in[0,512].</param>
+    /// <returns>A clone retaining the existing two-pass charges and immutable source data.</returns>
+    public MapLabelStyle WithSdfHaloBlur(MapStyleExpression blur)
+    {
+        ArgumentNullException.ThrowIfNull(blur);
+        if (_rasterSprites is null || HaloWidthExpression is null || HaloColorExpression is null || _rasterSprites.Values.Any(sprite => sprite.SdfEncoding is null))
+        {
+            throw new NotSupportedException("SDF blur requires an explicitly prepared SDF halo style.");
+        }
+
+        var clone = (MapLabelStyle)MemberwiseClone();
+        clone.SdfHaloBlurExpression = blur;
+        return clone;
+    }
+
+    /// <summary>Resolves camera-only outward fade width in local coordinates.</summary>
+    /// <param name="zoom">Finite camera zoom.</param>
+    /// <returns>Point-scale-compensated fade width.</returns>
+    public float ResolveSdfHaloBlur(double zoom) => ResolveSdfHaloBlur(_translationFeature, zoom);
+
+    /// <summary>Resolves a bounded outward fade before recording without coercing types.</summary>
+    /// <param name="feature">Immutable feature data.</param>
+    /// <param name="zoom">Finite camera zoom.</param>
+    /// <returns>Point-scale-compensated local fade width, or zero for hidden points.</returns>
+    public float ResolveSdfHaloBlur(MapTileFeature feature, double zoom)
+    {
+        float logical = LogicalSdfBlur(feature, zoom);
+        float scale = ResolvePointScale(feature, zoom);
+        float local = scale > 0 ? logical / scale : 0;
+        return float.IsFinite(local) ? local : throw new InvalidOperationException("SDF blur exceeds finite local coordinates.");
+    }
+
     internal bool TryGetRasterSprite(TextGeometry2D geometry, out MapPreparedSprite? sprite)
     {
         sprite = null;
@@ -122,12 +158,28 @@ public sealed partial class MapLabelStyle
         }
 
         float radius = ResolveHaloWidth(feature, zoom) / 2;
+        float blur = ResolveSdfHaloBlur(feature, zoom);
         foreach (TextDrawing2D drawing in layout.Drawings)
         {
             if (drawing is TextGeometry2D geometry && _rasterSprites.TryGetValue(geometry, out MapPreparedSprite? sprite) && sprite.SdfEncoding is not null)
             {
-                _ = sprite.SdfHaloContour(radius);
+                _ = sprite.SdfHaloContour(radius, blur);
             }
         }
+    }
+
+    private float LogicalSdfBlur(MapTileFeature feature, double zoom)
+    {
+        if (SdfHaloBlurExpression is null)
+        {
+            return 0;
+        }
+
+        if (SdfHaloBlurExpression.Evaluate(feature, zoom) is not double value || !double.IsFinite(value) || value < 0 || value > 512)
+        {
+            throw new InvalidOperationException("SDF halo blur must produce a finite number in[0,512].");
+        }
+
+        return (float)value;
     }
 }
