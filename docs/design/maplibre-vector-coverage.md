@@ -89,9 +89,9 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.symbol-avoid-edges`: 制限付き（literal boolean、最終ink・halo・paddingがsource tile内に収まる配置のみ。parent fallback／GPU比較未検証）
 - `layout.symbol-sort-key`: 制限付き（literal／feature・zoom数値式、tile内で安定昇順。衝突時は低key優先、overlap時は高keyを後描画。global bucket比較未検証）
 - `layout.symbol-z-order`: 未対応
-- `layout.icon-allow-overlap`: 基本対応（literal boolean、point iconのcollision判定）
+- `layout.icon-allow-overlap`: 制限付き（literal／camera式boolean、strict型検証。never／alwaysへ解決、明示icon-overlap優先。Vulkanズーム切替検証、公式配置履歴未検証）
 - `layout.icon-overlap`: 制限付き（literal／camera式 never／always／cooperative。先行symbolのmodeを保持し協調衝突判定、明示値はallow-overlapより優先。paired／fit／可変anchor共通、Vulkan検証。公式配置履歴比較未完）
-- `layout.icon-ignore-placement`: 基本対応（literal boolean、後続の衝突判定のみ抑制。配置数・候補数上限は保持）
+- `layout.icon-ignore-placement`: 制限付き（literal／camera式boolean、後続の衝突判定のみ抑制。自身の可視性と配置数・候補数上限は保持、Vulkan検証）
 - `layout.icon-optional`: 制限付き（literal boolean、固定point pairでicon欠落／衝突時にtextを許可。単独iconでは効果なし）
 - `layout.icon-rotation-alignment`: 未対応
 - `layout.icon-size`: 基本対応（prepared point icon、literal／camera・feature式の非負scale。feature scale上限64）
@@ -124,9 +124,9 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.text-keep-upright`: 基本対応（prepared line text、literal boolean）
 - `layout.text-transform`: 基本対応（literal none／uppercase／lowercase。Invariant case、公式Unicode差分未検証）
 - `layout.text-offset`: 基本対応（literal／feature・zoom pair式、emをprepared sizeでlogical pixelsへ変換。式は各軸512上限）
-- `layout.text-allow-overlap`: 基本対応（point、literal boolean）
+- `layout.text-allow-overlap`: 制限付き（literal／camera式boolean、strict型検証。明示text-overlap優先、iconと共通の配置規則）
 - `layout.text-overlap`: 制限付き（literal／camera式 never／always／cooperative。iconと同じ方向付き衝突規則、ignore-placement／候補・配置上限を保持。公式配置履歴比較未完）
-- `layout.text-ignore-placement`: 基本対応（literal boolean、後続の衝突判定のみ抑制。配置数・候補数上限は保持）
+- `layout.text-ignore-placement`: 制限付き（literal／camera式boolean、後続の衝突判定のみ抑制。配置数・候補数上限は保持、iconと共通の配置規則）
 - `layout.text-optional`: 制限付き（literal boolean、固定point pairでtext欠落／衝突時にiconを許可。単独textでは効果なし）
 - `layout.symbol-height-offset`: 未対応
 - `layout.symbol-height-anchor`: 未対応
@@ -1488,3 +1488,33 @@ expressions and half-opacity blue over red; checks expected hidden-red versus
 visible-purple pixels and outside black. Official bucket ordering/placement-history,
 allow-overlap boolean expressions, broad resources/rendering/platform parity and
 comprehensive requested coverage remain unfinished. All changes local/unpushed.
+
+
+## Local camera boolean symbol-policy group
+
+Legacy icon/text-allow-overlap and icon/text-ignore-placement now accept camera-only
+boolean expressions as well as literals. WithAllowOverlap and WithIgnorePlacement
+clone prepared styles; static setters clear their expressions, and explicit
+WithOverlap clears legacy allow selection. Imported explicit overlap takes priority
+over an inactive legacy allow expression. Boolean flags reject feature dependence
+at preparation and string/number/null outputs during whole-record preflight; no
+truthiness conversion. Public literal getters remain static configuration; use
+ResolveOverlap/ResolveIgnorePlacement for a camera state.
+
+Incoming allow-overlap resolves Never/Always. Ignore-placement affects only the
+accepted box's ability to block later symbols, not visibility of the incoming
+symbol. AcceptedSymbolBounds stores the resolved boolean for this Record, reusing
+all single/paired/fitted-variable paths and existing bounded lists. Candidate,
+MaxLabels, CPU and resource/stop/submission-retirement contracts remain unchanged;
+no retained placement history, IO, uploads or new graphics owners.
+
+Final full MapsSession604 passed/0 skipped, including16 actual software-Vulkan
+tests. CPU covers both flags on icon/text imports at zoom0/1, immutable/reset APIs,
+feature-dependency rejection, strict invalid-result zero-write checks and explicit
+mode precedence. New GPU fixture covers both independent flag transitions at
+DPI1/1.5/2 (12 readbacks), checking hidden-red versus half-blue-over-red purple and
+outside black. Its tile-set zoom range was corrected from max0 to max1, with an
+explicit camera assertion, before verified status (the first failed GPU check was
+fixture zoom clamping, not a product fix). Native drawing suites are unchanged by
+this group. Official placement-history/order/static typing/global-state/platform
+parity and comprehensive requested coverage remain unfinished. All local/unpushed.

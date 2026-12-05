@@ -50,6 +50,53 @@ public sealed partial class MapVisualTests
         }
     }
 
+    /// <summary>Camera booleans affect actual incoming drawing and subsequent blocking independently.</summary>
+    /// <returns>Allow-overlap and ignore-placement pixel transitions at three DPI scales.</returns>
+    [Trait("Execution", "Gpu")]
+    [MapGpuFact]
+    public async Task CameraPlacementFlagsPixelsAsync()
+    {
+        using var device = VulkanDevice.Create();
+        foreach (float dpi in new[] { 1f, 1.5f, 2f })
+        {
+            foreach (bool ignore in new[] { false, true })
+            {
+                foreach (int zoom in new[] { 0, 1 })
+                {
+                    const string Flag = "[\"step\",[\"zoom\"],false,1,true]";
+                    string Layer(string id, string color, float opacity, string? property) => "{\"id\":\"" + id + "\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":\"marker\"" + (property is null ? string.Empty : ",\"" + property + "\":" + Flag) + "},\"paint\":{\"icon-color\":\"" + color + "\",\"icon-opacity\":" + opacity.ToString(System.Globalization.CultureInfo.InvariantCulture) + "}}";
+                    string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[" + Layer("first", "red", 1, ignore ? "icon-ignore-placement" : null) + "," + Layer("second", "blue", 0.5f, ignore ? null : "icon-allow-overlap") + "]}";
+                    MapStyle imported = MapLibreStyle.Parse(json, "cartographic-gpu", "v1", "osm", new Dictionary<string, TextLayout2D> { ["marker"] = RectangleLayout("marker", 1) });
+                    var style = new MapStyle(imported.SchemaId, "v1", new(0, 0, 0, 1), imported.Layers);
+                    await using var memory = new MemoryManager();
+                    await using var manager = new ResourceManager("camera-placement-gpu", new Source(), [new OverlapStage()], memory, new Runtime());
+                    await using var map = new MapSession(manager, new CameraOverlapTiles(), style, new(), [new(0, 0, 0)]);
+                    map.SetViewport(new(512, 128));
+                    map.SetCamera(new(0, 0, zoom));
+                    Assert.Equal((double)zoom, map.Camera.Zoom);
+                    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                    while (map.PublishedTiles != 1)
+                    {
+                        map.Advance();
+                        await Task.Delay(1, deadline.Token);
+                    }
+
+                    var canvas = new Canvas2D();
+                    canvas.Begin();
+                    map.Record(canvas);
+                    byte[] pixels = await RenderAsync(device, canvas.End(), null, dpi);
+                    Pixel(pixels, dpi, 256, 64, zoom == 1 ? (byte)188 : (byte)255, 0, zoom == 1 ? (byte)188 : (byte)0);
+                    Pixel(pixels, dpi, 230, 64, 0, 0, 0);
+                }
+            }
+        }
+    }
+
+    private sealed class CameraOverlapTiles() : MapTileSet("cartographic-gpu", "v1", "cartographic-gpu", 0, 1, "bounded camera policy fixture", new("cartographic-gpu"))
+    {
+        public override ResourceKey<MapTileContent> GetKey(MapTileId id) => new("cartographic-gpu/tile");
+    }
+
     private sealed class OverlapStage : IResourceSourceStage<MapTileContent>
     {
         public ValueTask<MapTileContent> BuildAsync(ResourceBuildContext context, CancellationToken cancellationToken)

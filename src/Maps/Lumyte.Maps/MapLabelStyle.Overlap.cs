@@ -20,6 +20,7 @@ public sealed partial class MapLabelStyle
         }
 
         var clone = (MapLabelStyle)MemberwiseClone();
+        clone.AllowOverlapExpression = null;
         clone.Overlap = mode;
         clone.OverlapExpression = null;
         return clone;
@@ -37,6 +38,7 @@ public sealed partial class MapLabelStyle
         }
 
         var clone = (MapLabelStyle)MemberwiseClone();
+        clone.AllowOverlapExpression = null;
         clone.OverlapExpression = mode;
         return clone;
     }
@@ -49,6 +51,12 @@ public sealed partial class MapLabelStyle
         if (!double.IsFinite(zoom))
         {
             throw new ArgumentOutOfRangeException(nameof(zoom));
+        }
+
+        if (AllowOverlapExpression is not null)
+        {
+            return AllowOverlapExpression.Evaluate(_translationFeature, zoom) is bool allow ? allow ? MapSymbolOverlap.Always : MapSymbolOverlap.Never
+                : throw new InvalidOperationException("Allow-overlap must produce a boolean.");
         }
 
         return OverlapExpression is null ? Overlap : OverlapExpression.Evaluate(_translationFeature, zoom) switch

@@ -329,7 +329,22 @@ public static class MapLibreStyle
 
     private static MapLabelStyle? OverlapPolicy(MapLabelStyle? style, JsonElement layout, string prefix)
     {
-        if (style is null || layout.ValueKind == JsonValueKind.Undefined || !layout.TryGetProperty(prefix + "-overlap", out JsonElement value))
+        if (style is null || layout.ValueKind == JsonValueKind.Undefined)
+        {
+            return style;
+        }
+
+        if (layout.TryGetProperty(prefix + "-allow-overlap", out JsonElement allow) && allow.ValueKind == JsonValueKind.Array)
+        {
+            style = style.WithAllowOverlap(MapStyleExpression.Parse(allow.GetRawText()));
+        }
+
+        if (layout.TryGetProperty(prefix + "-ignore-placement", out JsonElement ignore) && ignore.ValueKind == JsonValueKind.Array)
+        {
+            style = style.WithIgnorePlacement(MapStyleExpression.Parse(ignore.GetRawText()));
+        }
+
+        if (!layout.TryGetProperty(prefix + "-overlap", out JsonElement value))
         {
             return style;
         }
@@ -634,7 +649,7 @@ public static class MapLibreStyle
         }
 
         (Vector2 screenTranslation, MapStyleExpression? screenExpression) = Translation(paint, "text");
-        bool overlap = layout.TryGetProperty("text-allow-overlap", out JsonElement allow) && allow.GetBoolean();
+        bool overlap = PlacementBoolean(layout, "text-allow-overlap");
         return MapStyleLayer.Labels(sourceLayer, VariableAnchorsStyle(PointOffsetStyle(MapLabelStyle.Icons(prepared, selector, offset, anchor, !overlap, (float)Number(layout, "text-padding", 2), haloWidth, haloColor, placement, placementName == "line" ? spacing : 0, upright, maxAngle, pointScale: pointScale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "text"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: sizeExpression, colorExpression: colorExpression, colorOpacity: (float)opacity, haloColorExpression: haloColorExpression, opacityExpression: opacityExpression, haloWidthExpression: haloWidthExpression), offsetExpression, catalog.Size, radialOffset), layout, catalog.Size), rule);
     }
 
@@ -716,19 +731,17 @@ public static class MapLibreStyle
         };
     }
 
-    private static bool IgnorePlacement(JsonElement layout, string prefix)
+    private static bool IgnorePlacement(JsonElement layout, string prefix) => PlacementBoolean(layout, prefix + "-ignore-placement");
+
+    private static bool PlacementBoolean(JsonElement layout, string property)
     {
-        if (!layout.TryGetProperty(prefix + "-ignore-placement", out JsonElement value))
+        if (layout.ValueKind == JsonValueKind.Undefined || !layout.TryGetProperty(property, out JsonElement value) || value.ValueKind == JsonValueKind.Array)
         {
             return false;
         }
 
-        if (value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-        {
-            throw new NotSupportedException(prefix + "-ignore-placement must be boolean.");
-        }
-
-        return value.GetBoolean();
+        return value.ValueKind is JsonValueKind.True or JsonValueKind.False ? value.GetBoolean()
+            : throw new NotSupportedException(property + " requires a boolean or camera expression.");
     }
 
     private static MapStyleLayer Symbol(string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, TextLayout2D>? icons, IReadOnlyDictionary<string, MapPreparedSprite>? rasters, bool forceCatalog = false)
@@ -797,16 +810,7 @@ public static class MapLibreStyle
             "bottom-right" => (1f, 1f),
             _ => throw new NotSupportedException("Unsupported icon-anchor."),
         };
-        bool overlap = false;
-        if (layout.ValueKind != JsonValueKind.Undefined && layout.TryGetProperty("icon-allow-overlap", out JsonElement allow))
-        {
-            if (allow.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-            {
-                throw new NotSupportedException("icon-allow-overlap must be boolean.");
-            }
-
-            overlap = allow.GetBoolean();
-        }
+        bool overlap = PlacementBoolean(layout, "icon-allow-overlap");
 
         (Vector2 screenTranslation, MapStyleExpression? screenExpression) = Translation(paint, "icon");
         MapStyleExpression? scaleExpression = layout.TryGetProperty("icon-size", out JsonElement sizeValue) && sizeValue.ValueKind == JsonValueKind.Array

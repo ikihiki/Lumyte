@@ -406,7 +406,7 @@ public sealed partial class MapSession
     }
 
     private LabelBox AcceptedSymbolBounds(LabelBox bounds, MapLabelStyle style)
-        => bounds with { IgnorePlacement = style.IgnorePlacement, Overlap = style.ResolveOverlap(Camera.Zoom) };
+        => bounds with { IgnorePlacement = style.ResolveIgnorePlacement(Camera.Zoom), Overlap = style.ResolveOverlap(Camera.Zoom) };
 
     private bool HasSymbolCollision(LabelBox bounds, MapLabelStyle style, List<LabelBox> accepted)
     {

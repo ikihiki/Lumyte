@@ -574,6 +574,88 @@ public sealed class CartographicStyleTests
         }
     }
 
+    /// <summary>Legacy camera booleans affect incoming visibility or the blocking state of already accepted symbols.</summary>
+    /// <param name="ignore">Animate ignore-placement instead of allow-overlap.</param>
+    /// <param name="zoom">Camera boolean step state.</param>
+    /// <returns>Icon and text import assertions.</returns>
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    [InlineData(true, 1)]
+    public async Task CameraSymbolFlagsAsync(bool ignore, double zoom)
+    {
+        foreach (bool text in new[] { false, true })
+        {
+            string prefix = text ? "text" : "icon";
+            string field = text ? "\"text-font\":[\"Test Font\"],\"text-field\":\"Cafe\"" : "\"icon-image\":\"marker\"";
+            const string Flag = "[\"step\",[\"zoom\"],false,1,true]";
+            string Layer(string id, string color, string? property) => "{\"id\":\"" + id + "\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{" + field + (property is null ? string.Empty : ",\"" + prefix + property + "\":" + Flag) + "},\"paint\":{\"" + prefix + "-color\":\"" + color + "\"}}";
+            string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[" + Layer("first", "red", ignore ? "-ignore-placement" : null) + "," + Layer("second", "blue", ignore ? null : "-allow-overlap") + "]}";
+            var catalog = new MapLibreTextCatalog(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, ["Test Font"]);
+            MapStyle imported = MapLibreStyle.Parse(json, "schema", "v1", "osm", new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") }, new Dictionary<string, MapLibreTextCatalog> { ["first"] = catalog, ["second"] = catalog });
+            var point = new MapTileFeature(1, MapGeometryType.Point, [new([new(512, 512)], false)], []);
+            var content = new MapTileContent([new("poi", 1024, [point])], "v1", 65536, 65536);
+            await using Scene scene = await Scene.CreateAsync(imported.Layers.ToArray(), content: content);
+            scene.Map.SetCamera(new(0, 0, zoom));
+            System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+            FillPathCommand2D[] fills = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(Record(scene.Map))!).OfType<FillPathCommand2D>().ToArray();
+            Assert.Equal(zoom == 1 ? 2 : 1, fills.Length);
+            if (zoom == 1)
+            {
+                Assert.Equal(1, Assert.IsType<SolidPaintNode2D>(fills[1].Paint.Root).Color.B);
+            }
+        }
+    }
+
+    /// <summary>Boolean policy snapshots are independent and explicit overlap takes precedence over an inactive legacy expression.</summary>
+    /// <returns>Prototype/reset/import precedence assertions.</returns>
+    [Fact]
+    public async Task SymbolFlagClonesAndPrecedenceAsync()
+    {
+        var original = MapLabelStyle.Icons(new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") }, MapStyleExpression.Parse("\"marker\""));
+        var flag = MapStyleExpression.Parse("[\"step\",[\"zoom\"],false,1,true]");
+        MapLabelStyle changed = original.WithAllowOverlap(flag).WithIgnorePlacement(flag);
+        Assert.Equal(MapSymbolOverlap.Always, changed.ResolveOverlap(1));
+        Assert.True(changed.ResolveIgnorePlacement(1));
+        Assert.Null(original.AllowOverlapExpression);
+        Assert.Null(original.IgnorePlacementExpression);
+        Assert.False(original.IgnorePlacement);
+        Assert.Null(changed.WithAllowOverlap(true).AllowOverlapExpression);
+        Assert.Null(changed.WithOverlap(MapSymbolOverlap.Cooperative).AllowOverlapExpression);
+        Assert.Null(changed.WithIgnorePlacement(true).IgnorePlacementExpression);
+        Assert.Throws<NotSupportedException>(() => original.WithAllowOverlap(MapStyleExpression.Parse("[\"has\",\"name\"]")));
+        Assert.Throws<NotSupportedException>(() => original.WithIgnorePlacement(MapStyleExpression.Parse("[\"has\",\"name\"]")));
+        const string Json = """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[{"id":"x","type":"symbol","source":"osm","source-layer":"poi","layout":{"icon-image":"marker","icon-allow-overlap":["literal",1],"icon-overlap":"always"}}]}""";
+        MapStyle imported = MapLibreStyle.Parse(Json, "schema", "v1", "osm", new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") });
+        Assert.Null(imported.Layers[0].Label!.AllowOverlapExpression);
+        await using Scene scene = await Scene.CreateAsync(imported.Layers.ToArray());
+        Assert.True(Record(scene.Map).Count > 1);
+    }
+
+    /// <summary>Flag expressions are strict booleans and reject malformed outputs before any canvas writes.</summary>
+    /// <param name="ignore">Validate ignore-placement rather than allow-overlap.</param>
+    /// <param name="expression">Nonboolean expression JSON.</param>
+    /// <returns>Zero-write validation assertions.</returns>
+    [Theory]
+    [InlineData(false, "[\"literal\",1]")]
+    [InlineData(false, "[\"literal\",\"true\"]")]
+    [InlineData(false, "[\"literal\",null]")]
+    [InlineData(true, "[\"literal\",1]")]
+    [InlineData(true, "[\"literal\",\"true\"]")]
+    [InlineData(true, "[\"literal\",null]")]
+    public async Task SymbolFlagPreflightAsync(bool ignore, string expression)
+    {
+        string property = ignore ? "icon-ignore-placement" : "icon-allow-overlap";
+        string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"x\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":\"marker\",\"" + property + "\":" + expression + "}}]}";
+        MapStyle imported = MapLibreStyle.Parse(json, "schema", "v1", "osm", new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") });
+        await using Scene scene = await Scene.CreateAsync(imported.Layers.ToArray());
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
     /// <summary>Circle blur preserves color/opacity resolution and records independent center-local radial fades.</summary>
     /// <returns>Adaptive stops, transforms and immutable clone assertions.</returns>
     [Fact]

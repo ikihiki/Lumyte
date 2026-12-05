@@ -176,7 +176,7 @@ public sealed partial class MapLabelStyle
     public bool AvoidCollisions => Overlap != MapSymbolOverlap.Always;
 
     /// <summary>Gets a value indicating whether this label does not block later collision placement.</summary>
-    public bool IgnorePlacement { get; }
+    public bool IgnorePlacement { get; private set; }
 
     /// <summary>Gets the nonnegative logical-pixel collision margin.</summary>
     public float CollisionPadding { get; }
