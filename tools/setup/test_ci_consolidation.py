@@ -82,6 +82,21 @@ class ConsolidationTests(unittest.TestCase):
         self.assertLess(names.index("Native / cold-cache maximum drawing program"), names.index("Cache ordinary GPU compiled shaders"))
         self.assertIn("--pipeline-validation", str(gpu))
 
+    def test_image_builders_do_not_reinstall_cached_dependencies(self):
+        for name in ('native-build-linux-x64', 'browser-build'):
+            job = self.jobs[name]
+            self.assertIn('@sha256:', job['env']['LUMYTE_CI_IMAGE'])
+            self.assertEqual(job['permissions']['packages'], 'read')
+            commands = '\n'.join(step.get('run', '') for step in job['steps'])
+            self.assertIn('exec-build.sh dotnet build build', commands)
+            self.assertIn('exec-build.sh python3 tools/ci/prebuilt.py create', commands)
+            for forbidden in ('apt-get', 'mise install', 'setup.sh', 'workload install'):
+                self.assertNotIn(forbidden, commands)
+            self.assertFalse(any('setup-dotnet' in step.get('uses', '') or 'cache-dependencies' in step.get('uses', '')
+                                 or 'setup-linux' in step.get('uses', '') for step in job['steps']))
+        cargo = next(step for step in self.jobs['native-build-linux-x64']['steps'] if step.get('name') == 'Restore native Cargo compilation')
+        self.assertIn('container-image', cargo['with'])
+
     def test_cpu_image_comparison_is_manual_and_normal_cpu_has_no_legacy_setup(self):
         manual = yaml.safe_load((ROOT / '.github/workflows/ci-cpu-image-comparison.yml').read_text())
         self.assertEqual(set(manual['on']), {'workflow_dispatch'})

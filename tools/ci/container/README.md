@@ -158,3 +158,26 @@ runs are needed before asserting a stable speedup. Registry login uses an epheme
 Docker config deleted before tests. Only explicit build-context variables enter
 test containers, never tokens or the Docker socket. Normal packaging depends on
 one CPU result, not two duplicate CPU jobs.
+
+## Image-backed build producers
+
+Linux x64 native and browser producers use the published browser/GPU image because
+native Slang compilation also needs DXC. They do not run setup-dotnet, mise install,
+APT, or the dependency-cache composite. `exec-build.sh` uses the shared
+`exec-image.sh` path-preserving runner, seeds the writable producer NuGet root from
+the image once, and copies DXC/Lavapipe runtime closure into the prebuilt artifact
+for consumers that still use host setup. Only changed/new PR packages need restore.
+The build runner itself is compiled from the current checkout before product builds;
+no stale main build-runner executable is reused.
+
+The Cargo **compilation** cache remains: image mode fingerprints the installed
+Rust/compiler directly, without toolchain setup. This caches product intermediates,
+not dependencies already supplied by the image. Browser publication verifies the
+installed workload-set version and wasm-tools listing and does not run `workload
+install` when image mode is selected. A missing/mismatched workload fails closed.
+Nested native workers reuse the image's verified Python via `LUMYTE_PYTHON` unless
+an explicit `--python` overrides it. Test mode still prohibits product restoration.
+
+AOT, Windows and ARM producers have not been moved to these images. Their platform
+setup is retained rather than using a Linux x64 image or assuming missing AOT
+compiler prerequisites exist. Those require appropriately built/published images.

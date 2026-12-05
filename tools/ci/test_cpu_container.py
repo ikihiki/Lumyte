@@ -10,7 +10,7 @@ HELPER = Path(__file__).resolve().parent / 'container/exec-cpu.sh'
 
 
 class CpuContainerTests(unittest.TestCase):
-    def run_helper(self, image):
+    def run_helper(self, image, build=False):
         with tempfile.TemporaryDirectory() as root:
             base = Path(root)
             docker = base / 'docker'
@@ -21,13 +21,23 @@ class CpuContainerTests(unittest.TestCase):
                    'RUNNER_TEMP': '/producer/temp with spaces', 'GITHUB_RUN_ID': '123',
                    'GITHUB_RUN_ATTEMPT': '2', 'GITHUB_TOKEN': 'not-for-container',
                    'LUMYTE_PREBUILT_CONSUMER': '1'}
-            return subprocess.run(['bash', str(HELPER), 'dotnet', '--version'],
+            helper = HELPER.with_name('exec-build.sh') if build else HELPER
+            return subprocess.run(['bash', str(helper), 'dotnet', '--version'],
                                   env=env, capture_output=True, text=True)
 
     def test_mutable_image_is_rejected(self):
         result = self.run_helper('ghcr.io/owner/repo:latest')
         self.assertEqual(result.returncode, 2)
         self.assertIn('immutable image digest', result.stderr)
+
+    def test_build_wrapper_selects_dependency_seeding_without_tokens(self):
+        result = self.run_helper('ghcr.io/owner/repo@sha256:' + 'a' * 64, build=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        args = json.loads(result.stdout)
+        self.assertIn('LUMYTE_CONTAINER_MODE=build', args)
+        self.assertIn('LUMYTE_CI_IMAGE', args)
+        self.assertNotIn('GITHUB_TOKEN', args)
+        self.assertEqual(args[-2:], ['dotnet', '--version'])
 
     def test_mounts_keep_producer_paths_and_no_token_is_forwarded(self):
         result = self.run_helper('ghcr.io/owner/repo@sha256:' + 'a' * 64)
