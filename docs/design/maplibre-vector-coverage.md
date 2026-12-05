@@ -797,3 +797,18 @@ registration, and real HTTP/session adoption across disjoint source zoom ranges
 with exactly one request instead of two. Official Fallout Maps161 passed/0 skipped:
 /tmp/lumyte-composite-coverage-verified.log. No mixed-zoom resampling or overzoom
 approximation is performed; GPU/Browser remain unverified.
+
+## Bounded ancestor geometry projection (CPU verified)
+MapTileOverzoom.Project transforms already decoded ancestor geometry into same or
+descendant XYZ coordinates, up to8 source zoom levels. Wrapped identities normalize;
+unrelated ancestry and signed coordinate overflow reject before geometry allocation.
+Integer affine projection preserves layer extents, feature IDs, immutable attributes,
+polygon holes and unclipped buffer vertices. It clones geometry outside Record and
+charges original retained/build bytes plus conservative cloned wrappers/arrays/scratch
+against an explicit profile; feature/vertex limits and per-vertex cancellation apply.
+Revision identity includes original revision and exact normalized source/target XYZ.
+CPU tests cover quadrant coordinates, buffers/holes, immutability, wrapped revision,
+invalid ancestry/scale/overflow and resident/peak/vertex/cancellation failures.
+Official Fallout Session422 passed/GPU7 skipped: /tmp/lumyte-overzoom-geometry-final.log.
+This preparation primitive is not yet selected automatically by the composite resource
+stage and does not establish seam/pixel parity, simplification or below-minzoom merging.
