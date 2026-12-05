@@ -39,7 +39,7 @@ PNGのencodingだけは既存UIサンプルの実装を再利用する。全透�
 
 ## 検証の境界と未解決事項
 
-- RadeonからXvfbへのpresentはDRI3不足で失敗した。offscreen画像の成功をnative windowのpresent成功とは扱わない。
+- RadeonからXvfbへのpresentはDRI3不足で失敗した。software Vulkanのwindow試行も有界な確認内で完了しなかったため停止した。offscreen画像の成功をnative windowのpresent成功とは扱わない。
 - 一部の試行（直接Vulkanの実都市描画、建物・道路面を含む密なスタイル）では全透明readbackを観測した。既存の小さい解析的なVulkan試験は成功しており、backend全体の非対応とは断定しない。原因は未解決で、該当画像を成功の証拠には使わない。
 - 動作確認した表示経路はwgpu、水域fill、道路strokeに限定する。建物・道路面を追加するときは、この組合せを独立に再検証する。
 - 物理モニター、利用者の端末、Browser、全世界の連続移動、SLA、性能・フレームレートは未検証。
