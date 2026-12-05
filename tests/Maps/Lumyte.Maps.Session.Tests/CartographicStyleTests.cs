@@ -44,7 +44,8 @@ public sealed class CartographicStyleTests
     /// <param name="setting">Malformed or unsupported fit setting.</param>
     [Theory]
     [InlineData("\"icon-text-fit\":\"unknown\"")]
-    [InlineData("\"icon-text-fit\":[\"literal\",\"both\"]")]
+    [InlineData("\"icon-text-fit\":[\"get\",\"fit\"]")]
+    [InlineData("\"icon-text-fit\":\"both\",\"icon-text-fit-padding\":[\"get\",\"padding\"]")]
     [InlineData("\"icon-text-fit\":\"both\",\"icon-text-fit-padding\":[1,2]")]
     [InlineData("\"icon-text-fit\":\"both\",\"icon-text-fit-padding\":[0,-1,0,0]")]
     [InlineData("\"icon-text-fit\":\"both\",\"icon-rotate\":30")]
@@ -74,6 +75,68 @@ public sealed class CartographicStyleTests
         await using Scene fallback = await Scene.CreateAsync([optional]);
         Assert.True(Record(fallback.Map).Count > 1);
         Assert.Throws<ArgumentOutOfRangeException>(() => optional.WithIconTextFit(MapIconTextFit.Both, new(0, 513, 0, 0)));
+    }
+
+    /// <summary>Camera fit selection and interpolated padding match literal styles at each camera, without mutating prototypes.</summary>
+    /// <param name="zoom">Continuous camera zoom.</param>
+    /// <param name="mode">Expected discrete fit mode.</param>
+    /// <returns>Recorded geometry and immutable style assertions.</returns>
+    [Theory]
+    [InlineData(0, "none")]
+    [InlineData(1, "width")]
+    [InlineData(1.5, "width")]
+    [InlineData(2, "height")]
+    [InlineData(3, "both")]
+    public async Task CameraIconTextFitAsync(double zoom, string mode)
+    {
+        const string Json = """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[{"id":"fit","type":"symbol","source":"osm","source-layer":"poi","layout":{"icon-image":"marker","icon-text-fit":MODE,"icon-text-fit-padding":PADDING,"icon-allow-overlap":true,"text-font":["Test Font"],"text-field":"Cafe","text-allow-overlap":true}}]}""";
+        var texts = new Dictionary<string, MapLibreTextCatalog> { ["fit"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe", 2) }, ["Test Font"]) };
+        var icons = new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") };
+        string dynamicJson = Json.Replace("MODE", "[\"step\",[\"zoom\"],\"none\",1,\"width\",2,\"height\",3,\"both\"]", StringComparison.Ordinal)
+            .Replace("PADDING", "[\"interpolate\",[\"linear\"],[\"zoom\"],0,[\"literal\",[0,0,0,0]],4,[\"literal\",[4,8,12,16]]]", StringComparison.Ordinal);
+        string literalJson = Json.Replace("MODE", "\"" + mode + "\"", StringComparison.Ordinal)
+            .Replace("PADDING", System.Text.Json.JsonSerializer.Serialize(new[] { zoom, zoom * 2, zoom * 3, zoom * 4 }), StringComparison.Ordinal);
+        MapStyle dynamicStyle = MapLibreStyle.Parse(dynamicJson, "schema", "v1", "osm", icons, texts);
+        MapStyle literalStyle = MapLibreStyle.Parse(literalJson, "schema", "v1", "osm", icons, texts);
+        await using Scene actual = await Scene.CreateAsync(dynamicStyle.Layers.ToArray());
+        await using Scene expected = await Scene.CreateAsync(literalStyle.Layers.ToArray());
+        actual.Map.SetCamera(new(0, 0, zoom));
+        expected.Map.SetCamera(new(0, 0, zoom));
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        FillPathCommand2D[] actualFills = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(Record(actual.Map))!).OfType<FillPathCommand2D>().ToArray();
+        FillPathCommand2D[] expectedFills = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(Record(expected.Map))!).OfType<FillPathCommand2D>().ToArray();
+        Assert.NotEmpty(actualFills);
+        Assert.Equal(expectedFills.Select(fill => fill.State.Transform), actualFills.Select(fill => fill.State.Transform));
+        Assert.Equal(MapIconTextFit.None, dynamicStyle.Layers[0].IconTextFit);
+        Assert.NotNull(dynamicStyle.Layers[0].IconTextFitExpression);
+        Assert.Equal(Vector4.Zero, dynamicStyle.Layers[0].IconTextFitPadding);
+    }
+
+    /// <summary>Invalid camera outputs fail before any canvas write, including padding while fitting is disabled.</summary>
+    /// <param name="mode">Mode expression JSON.</param>
+    /// <param name="padding">Padding expression JSON.</param>
+    /// <returns>Strict preflight failure assertions.</returns>
+    [Theory]
+    [InlineData("[\"literal\",\"invalid\"]", "[\"literal\",[0,0,0,0]]")]
+    [InlineData("[\"literal\",42]", "[\"literal\",[0,0,0,0]]")]
+    [InlineData("[\"literal\",\"both\"]", "[\"literal\",[0,0,0]]")]
+    [InlineData("[\"literal\",\"both\"]", "[\"literal\",[0,513,0,0]]")]
+    [InlineData("[\"literal\",\"none\"]", "[\"literal\",[0,-1,0,0]]")]
+    [InlineData("[\"literal\",\"both\"]", "[\"literal\",[0,\"2\",0,0]]")]
+    public async Task InvalidCameraIconFitOutputAsync(string mode, string padding)
+    {
+        var icon = MapLabelStyle.Icons(new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") }, MapStyleExpression.Parse("\"marker\""));
+        var text = MapLabelStyle.Icons(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, MapStyleExpression.Parse("\"Cafe\""));
+        var original = MapStyleLayer.PairedSymbols("poi", icon, text);
+        MapStyleLayer dynamic = original.WithIconTextFitExpressions(MapStyleExpression.Parse(mode), MapStyleExpression.Parse(padding));
+        Assert.Null(original.IconTextFitExpression);
+        Assert.Null(dynamic.WithIconTextFit(MapIconTextFit.None).IconTextFitExpression);
+        Assert.Throws<NotSupportedException>(() => original.WithIconTextFitExpressions(MapStyleExpression.Parse("[\"get\",\"mode\"]")));
+        await using Scene failed = await Scene.CreateAsync([dynamic]);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => failed.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
     }
 
     /// <summary>Circle blur preserves color/opacity resolution and records independent center-local radial fades.</summary>

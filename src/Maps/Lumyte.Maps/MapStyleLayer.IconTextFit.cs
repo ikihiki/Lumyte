@@ -11,6 +11,12 @@ public sealed partial class MapStyleLayer
     /// <summary>Gets logical-pixel padding in top/right/bottom/left order.</summary>
     public Vector4 IconTextFitPadding { get; private set; }
 
+    /// <summary>Gets the optional camera-only fit-mode expression.</summary>
+    public MapStyleExpression? IconTextFitExpression { get; private set; }
+
+    /// <summary>Gets the optional camera-only four-value padding expression.</summary>
+    public MapStyleExpression? IconTextFitPaddingExpression { get; private set; }
+
     /// <summary>Clones a paired point pass with literal fit and copied value padding.</summary>
     /// <param name="mode">Affine fit mode; no nine-patch or SDF stretching is inferred.</param>
     /// <param name="padding">Finite nonnegative top/right/bottom/left logical padding, each at most512.</param>
@@ -32,8 +38,61 @@ public sealed partial class MapStyleLayer
         }
 
         var clone = (MapStyleLayer)MemberwiseClone();
+        clone.IconTextFitExpression = null;
+        clone.IconTextFitPaddingExpression = null;
         clone.IconTextFit = mode;
         clone.IconTextFitPadding = padding;
         return clone;
+    }
+
+    /// <summary>Clones a compatible paired point pass with camera-only fit selection and padding.</summary>
+    /// <param name="mode">Optional noninterpolated mode expression; null retains the literal mode.</param>
+    /// <param name="padding">Optional four-number expression; null retains literal padding.</param>
+    /// <returns>An immutable style sharing its prepared resources.</returns>
+    public MapStyleLayer WithIconTextFitExpressions(MapStyleExpression? mode = null, MapStyleExpression? padding = null)
+    {
+        if (mode is { IsFeatureConstant: false } || padding is { IsFeatureConstant: false })
+        {
+            throw new NotSupportedException("Icon fitting mode and padding must be camera-only expressions.");
+        }
+
+        // Validate the possible active path even when the current literal mode is none.
+        _ = WithIconTextFit(MapIconTextFit.Both, IconTextFitPadding);
+        var clone = (MapStyleLayer)MemberwiseClone();
+        clone.IconTextFitExpression = mode;
+        clone.IconTextFitPaddingExpression = padding;
+        return clone;
+    }
+
+    internal (MapIconTextFit Mode, Vector4 Padding) ResolveIconTextFit(double zoom)
+    {
+        MapIconTextFit mode = IconTextFit;
+        if (IconTextFitExpression is not null)
+        {
+            mode = IconTextFitExpression.Evaluate(_translationFeature, zoom) switch
+            {
+                "none" => MapIconTextFit.None,
+                "width" => MapIconTextFit.Width,
+                "height" => MapIconTextFit.Height,
+                "both" => MapIconTextFit.Both,
+                _ => throw new InvalidOperationException("Icon text fit must produce none/width/height/both."),
+            };
+        }
+
+        Vector4 padding = IconTextFitPadding;
+        if (IconTextFitPaddingExpression is not null)
+        {
+            if (IconTextFitPaddingExpression.Evaluate(_translationFeature, zoom) is not IReadOnlyList<object?> values || values.Count != 4 ||
+                values[0] is not double top || values[1] is not double right || values[2] is not double bottom || values[3] is not double left ||
+                !double.IsFinite(top) || !double.IsFinite(right) || !double.IsFinite(bottom) || !double.IsFinite(left) ||
+                top < 0 || right < 0 || bottom < 0 || left < 0 || top > 512 || right > 512 || bottom > 512 || left > 512)
+            {
+                throw new InvalidOperationException("Icon fit padding must produce four finite numbers in[0,512].");
+            }
+
+            padding = new((float)top, (float)right, (float)bottom, (float)left);
+        }
+
+        return (mode, padding);
     }
 }

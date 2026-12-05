@@ -376,55 +376,72 @@ public static class MapLibreStyle
             return document.RootElement.Clone();
         }
 
-        (MapIconTextFit mode, Vector4 padding) = IconFit(layout);
-        MapStyleLayer icon = Symbol(sourceLayer, Component(layout, "text-"), Component(paint, "text-"), rule, icons, rasters, mode != MapIconTextFit.None);
+        (MapIconTextFit mode, Vector4 padding, MapStyleExpression? modeExpression, MapStyleExpression? paddingExpression) = IconFit(layout);
+        MapStyleLayer icon = Symbol(sourceLayer, Component(layout, "text-"), Component(paint, "text-"), rule, icons, rasters, mode != MapIconTextFit.None || modeExpression is not null || paddingExpression is not null);
         MapStyleLayer text = TextSymbol(id, sourceLayer, Component(layout, "icon-"), Component(paint, "icon-"), rule, texts);
-        return MapStyleLayer.PairedSymbols(sourceLayer, icon.Label!, text.Label!, rule, OptionalFlag(layout, "icon-optional"), OptionalFlag(layout, "text-optional")).WithIconTextFit(mode, padding);
+        MapStyleLayer paired = MapStyleLayer.PairedSymbols(sourceLayer, icon.Label!, text.Label!, rule, OptionalFlag(layout, "icon-optional"), OptionalFlag(layout, "text-optional")).WithIconTextFit(mode, padding);
+        return modeExpression is null && paddingExpression is null ? paired : paired.WithIconTextFitExpressions(modeExpression, paddingExpression);
     }
 
-    private static (MapIconTextFit Mode, Vector4 Padding) IconFit(JsonElement layout)
+    private static (MapIconTextFit Mode, Vector4 Padding, MapStyleExpression? ModeExpression, MapStyleExpression? PaddingExpression) IconFit(JsonElement layout)
     {
         MapIconTextFit mode = MapIconTextFit.None;
+        MapStyleExpression? modeExpression = null;
+        MapStyleExpression? paddingExpression = null;
         if (layout.ValueKind != JsonValueKind.Undefined && layout.TryGetProperty("icon-text-fit", out JsonElement fit))
         {
-            if (fit.ValueKind != JsonValueKind.String)
+            if (fit.ValueKind == JsonValueKind.Array)
             {
-                throw new NotSupportedException("Icon text fit currently requires a literal mode.");
+                modeExpression = MapStyleExpression.Parse(fit.GetRawText());
             }
-
-            mode = fit.GetString() switch
+            else
             {
-                "none" => MapIconTextFit.None,
-                "width" => MapIconTextFit.Width,
-                "height" => MapIconTextFit.Height,
-                "both" => MapIconTextFit.Both,
-                _ => throw new NotSupportedException("Invalid icon-text-fit mode."),
-            };
+                mode = fit.ValueKind == JsonValueKind.String ? fit.GetString() switch
+                {
+                    "none" => MapIconTextFit.None,
+                    "width" => MapIconTextFit.Width,
+                    "height" => MapIconTextFit.Height,
+                    "both" => MapIconTextFit.Both,
+                    _ => throw new NotSupportedException("Invalid icon-text-fit mode."),
+                } : throw new NotSupportedException("Invalid icon-text-fit mode.");
+            }
         }
 
         Vector4 padding = default;
         if (layout.ValueKind != JsonValueKind.Undefined && layout.TryGetProperty("icon-text-fit-padding", out JsonElement values))
         {
-            if (values.ValueKind != JsonValueKind.Array || values.GetArrayLength() != 4)
+            if (values.ValueKind == JsonValueKind.Array && values.GetArrayLength() > 0 && values[0].ValueKind == JsonValueKind.String)
             {
-                throw new NotSupportedException("Icon text fit padding requires four literal values.");
+                paddingExpression = MapStyleExpression.Parse(values.GetRawText());
             }
-
-            float[] numbers = new float[4];
-            for (int index = 0; index < 4; index++)
+            else
             {
-                if (values[index].ValueKind != JsonValueKind.Number || !values[index].TryGetDouble(out double value) || !double.IsFinite(value) || value < 0 || value > 512)
+                if (values.ValueKind != JsonValueKind.Array || values.GetArrayLength() != 4)
                 {
-                    throw new NotSupportedException("Icon fit padding must be finite numeric values in[0,512].");
+                    throw new NotSupportedException("Icon text fit padding requires four literal values.");
                 }
 
-                numbers[index] = (float)value;
-            }
+                float[] numbers = new float[4];
+                for (int index = 0; index < 4; index++)
+                {
+                    if (values[index].ValueKind != JsonValueKind.Number || !values[index].TryGetDouble(out double value) || !double.IsFinite(value) || value < 0 || value > 512)
+                    {
+                        throw new NotSupportedException("Icon fit padding must be finite numeric values in[0,512].");
+                    }
 
-            padding = new(numbers[0], numbers[1], numbers[2], numbers[3]);
+                    numbers[index] = (float)value;
+                }
+
+                padding = new(numbers[0], numbers[1], numbers[2], numbers[3]);
+            }
         }
 
-        return (mode, padding);
+        if (modeExpression is { IsFeatureConstant: false } || paddingExpression is { IsFeatureConstant: false })
+        {
+            throw new NotSupportedException("Icon fitting expressions must be camera-only.");
+        }
+
+        return (mode, padding, modeExpression, paddingExpression);
     }
 
     private static MapStyleLayer TextSymbol(string id, string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts)
@@ -680,7 +697,8 @@ public static class MapLibreStyle
     private static MapStyleLayer Symbol(string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, TextLayout2D>? icons, IReadOnlyDictionary<string, MapPreparedSprite>? rasters, bool forceCatalog = false)
     {
         Check(layout, "visibility", "symbol-sort-key", "symbol-avoid-edges", "symbol-placement", "icon-text-fit", "icon-text-fit-padding", "icon-image", "icon-offset", "icon-anchor", "icon-padding", "icon-allow-overlap", "icon-optional", "icon-ignore-placement", "icon-size", "icon-rotate");
-        if (IconFit(layout).Mode != MapIconTextFit.None)
+        (MapIconTextFit Mode, Vector4 Padding, MapStyleExpression? ModeExpression, MapStyleExpression? PaddingExpression) fit = IconFit(layout);
+        if (fit.Mode != MapIconTextFit.None || fit.ModeExpression is not null || fit.PaddingExpression is not null)
         {
             throw new NotSupportedException("Icon fitting requires a paired text field.");
         }

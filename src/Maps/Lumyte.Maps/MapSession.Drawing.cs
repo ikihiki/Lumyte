@@ -54,6 +54,13 @@ public sealed partial class MapSession
                         continue;
                     }
 
+                    MapStyleLayer labelPaint = paint;
+                    if (paint.IconTextFitExpression is not null || paint.IconTextFitPaddingExpression is not null)
+                    {
+                        (MapIconTextFit mode, Vector4 padding) = paint.ResolveIconTextFit(Camera.Zoom);
+                        labelPaint = paint.WithIconTextFit(mode, padding);
+                    }
+
                     Vector2 translation = paint.ResolveTranslation(Camera.Zoom);
                     foreach (DrawItem item in items)
                     {
@@ -73,7 +80,7 @@ public sealed partial class MapSession
                             double bottom = ((((item.Owner.Y + 1) / count) - cameraY) * placement.World) + (_viewport.Y / 2.0);
                             if (paint.Label is not null)
                             {
-                                RecordLabels(canvas, paint, item, placement, copy, cameraX, cameraY, labelBoxes);
+                                RecordLabels(canvas, labelPaint, item, placement, copy, cameraX, cameraY, labelBoxes);
                                 continue;
                             }
 
@@ -281,7 +288,8 @@ public sealed partial class MapSession
         }
 
         Vector2 translation = paint.ResolveTranslation(Camera.Zoom);
-        return (paint.IconTextFit == MapIconTextFit.None ? 0 : paint.IconTextFitPadding.X + paint.IconTextFitPadding.Y + paint.IconTextFitPadding.Z + paint.IconTextFitPadding.W) + Math.Max(Math.Max(paint.Label?.VisibilityMarginAt(Camera.Zoom) ?? 0, paint.CompanionLabel?.VisibilityMarginAt(Camera.Zoom) ?? 0), Math.Max(Math.Abs((double)translation.X), Math.Abs((double)translation.Y)) + (paint.LineGapWidth > 0 || paint.LineGapWidthExpression is not null ? 4096 : 4 * (paint.LineOffsetExpression is null ? Math.Abs(paint.LineOffset) : 512)));
+        (MapIconTextFit fit, Vector4 padding) = paint.ResolveIconTextFit(Camera.Zoom);
+        return (fit == MapIconTextFit.None ? 0 : padding.X + padding.Y + padding.Z + padding.W) + Math.Max(Math.Max(paint.Label?.VisibilityMarginAt(Camera.Zoom) ?? 0, paint.CompanionLabel?.VisibilityMarginAt(Camera.Zoom) ?? 0), Math.Max(Math.Abs((double)translation.X), Math.Abs((double)translation.Y)) + (paint.LineGapWidth > 0 || paint.LineGapWidthExpression is not null ? 4096 : 4 * (paint.LineOffsetExpression is null ? Math.Abs(paint.LineOffset) : 512)));
     }
 
     private bool Eligible(MapTileFeature feature, MapStyleLayer paint)

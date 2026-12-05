@@ -365,6 +365,12 @@ public sealed partial class MapStyleLayer
             return null;
         }
 
+        if (IconTextFitExpression is not null || IconTextFitPaddingExpression is not null)
+        {
+            (MapIconTextFit mode, Vector4 padding) = ResolveIconTextFit(zoom);
+            active = active.WithIconTextFit(mode, padding);
+        }
+
         if (CircleBlurExpression is not null)
         {
             if (CircleBlurExpression.Evaluate(feature, zoom) is not double value || !double.IsFinite(value) || value < 0 || value > 64)

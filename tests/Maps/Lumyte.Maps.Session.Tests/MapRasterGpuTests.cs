@@ -138,7 +138,7 @@ public sealed partial class MapVisualTests
         foreach (float dpi in new[] { 1f, 2f })
         {
             using var use = MapSpriteCatalogUse.Acquire(new Dictionary<string, MapSpriteAtlasOwner> { ["default"] = atlas });
-            const string Json = """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[{"id":"fitted","type":"symbol","source":"osm","source-layer":"poi","layout":{"icon-image":"icon","icon-text-fit":"both","icon-text-fit-padding":[2,4,2,4],"text-font":["Test Font"],"text-field":"Point"},"paint":{"text-color":"white"}}]}""";
+            const string Json = """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[{"id":"fitted","type":"symbol","source":"osm","source-layer":"poi","layout":{"icon-image":"icon","icon-text-fit":["step",["zoom"],"both",5,"none"],"icon-text-fit-padding":["interpolate",["linear"],["zoom"],0,["literal",[2,4,2,4]],4,["literal",[6,8,6,8]]],"text-font":["Test Font"],"text-field":"Point"},"paint":{"text-color":"white"}}]}""";
             var texts = new Dictionary<string, MapLibreTextCatalog> { ["fitted"] = new(new Dictionary<string, TextLayout2D> { ["Point"] = RectangleLayout("Point", 1) }, ["Test Font"]) };
             MapStyle imported = MapLibreStyle.ParseWithRasterIcons(Json, "cartographic-gpu", "v1", "osm", use.Sprites, texts);
             var style = new MapStyle(imported.SchemaId, "v1", new(0, 0, 0, 1), imported.Layers);

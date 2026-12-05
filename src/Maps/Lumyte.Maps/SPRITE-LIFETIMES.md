@@ -205,3 +205,18 @@ inside live atlas/catalog-use pins until consuming GPU completion. There are no
 new textures, uploads, IO or owners. Software-Vulkan tests check source subregion,
 alpha, padding, text overlay and collision at DPI1/2. Official anchor/size/fit
 semantics, nine-patch/SDF and hardware/Browser/AOT parity remain unfinished.
+
+
+## Camera-controlled affine fitting
+
+WithIconTextFitExpressions and imported fit settings accept bounded camera-only
+mode/padding expressions; feature dependencies are rejected, matching the pinned
+style-spec data-constant zoom declarations. Padding interpolates as four numbers
+in[0,512], mode evaluates to none/width/height/both. Even inactive fit mode validates
+its configured padding during preflight. Literal WithIconTextFit resets expressions.
+The resolved padding controls visibility margin; one literal style snapshot per
+render pass reaches the paired symbol recorder. Preflight resolves the same mode
+and bounds before any canvas writes. Resource pins/submission retirement remain
+unchanged. Existing affine fitting restrictions still apply to every possible
+expression branch, even one whose current mode is none. No global-state/static
+property typing or official full-layout parity is claimed.

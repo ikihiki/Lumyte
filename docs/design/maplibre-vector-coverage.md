@@ -95,8 +95,8 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.icon-optional`: 制限付き（literal boolean、固定point pairでicon欠落／衝突時にtextを許可。単独iconでは効果なし）
 - `layout.icon-rotation-alignment`: 未対応
 - `layout.icon-size`: 基本対応（prepared point icon、literal／camera・feature式の非負scale。feature scale上限64）
-- `layout.icon-text-fit`: 制限付き（literal none／width／height／both、中央・無回転・無offsetのpoint pair、prepared text boundsへaffine fitting。vector／plain color bitmapのみ。SDF・nine-patch・content crop・可変anchor・icon haloは拒否。Vulkan atlas描画検証、公式比較未完）
-- `layout.icon-text-fit-padding`: 制限付き（literal top/right/bottom/left logical pixels、各[0,512]。fit対象軸のみ適用、出力寸法上限65536、変換／容量を描画前検証。式／公式比較未対応）
+- `layout.icon-text-fit`: 制限付き（literal／camera式 none／width／height／both、中央・無回転・無offsetのpoint pair、prepared text boundsへaffine fitting。vector／plain color bitmapのみ。SDF・nine-patch・content crop・可変anchor・icon haloは拒否。Vulkan atlas描画検証、公式比較未完）
+- `layout.icon-text-fit-padding`: 制限付き（literal／camera式 top/right/bottom/left logical pixels、各[0,512]。zoom補間、fit対象軸のみ適用、出力寸法上限65536、変換／容量を描画前検証。feature依存は仕様に合わせ拒否。公式比較未完）
 - `layout.icon-image`: 部分対応（literal／文字列式をprepared vector／color raster／明示encoding付きalpha SDFから解決。SDFはall-SDF catalog、raw linear view・range/contour指定・既存GPU完了lease必須。取得/PNG decodeは別API、upload自動化／image型式／公式pixel parity未完）
 - `layout.icon-rotate`: 基本対応（prepared point icon、literal／feature・camera式のsigned clockwise度。公式/GPU比較は未検証）
 - `layout.icon-padding`: 基本対応（literal、logical pixels）
@@ -1252,3 +1252,29 @@ padding colors/source alpha/text overlay/outside black and collision at DPI1/2,
 using real catalog submission retirement. No new GPU test count is implied.
 Official fitting/anchor/size semantics, nine-patch/SDF and platform/full coverage
 remain unfinished. All changes local/unpushed.
+
+
+## Local camera-controlled icon fitting group
+
+Added camera-only icon-text-fit and icon-text-fit-padding expressions, matching
+pinned style-spec27.1.0 data-constant zoom parameter declarations (not a claim of
+full static typing/global-state support). Step/conditional modes select only
+none/width/height/both; four-number padding can use zoom interpolation. Feature
+attribute/id/geometry-dependent expressions are rejected during preparation.
+WithIconTextFitExpressions clones compatible prepared pairs, and literal reset
+clears both expressions without altering the original snapshot. Whole-record
+preflight checks strict result types, lengths and[0,512] padding even when the
+resolved mode is none. Demand margin uses resolved padding. Rendering resolves
+one literal label configuration per pass and propagates it into paired label
+recording, matching the dimensions checked by preflight. No IO/upload/resource
+ownership changes; existing fit geometry/reservation/collision bounds remain.
+
+Regression exposed a missing resolved-style handoff in the separate label path;
+fixed it before verification, rather than treating preflight-only support as
+implemented rendering. Final full MapsSession531 passed/0 skipped, including12
+actual software-Vulkan tests. Five continuous/discrete camera cases match literal
+recorded transforms; malformed outputs prove zero-write rejection. Existing real
+atlas fixture now exercises camera mode/padding expressions with unchanged DPI1/2
+source-alpha/padding/text/collision pixels. All changes local/unpushed. Central
+unrotated affine scope remains; official renderer parity, nine-patch/SDF fitting,
+advanced symbols, line patterns/gradient/blur and comprehensive coverage unfinished.
