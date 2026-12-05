@@ -1,0 +1,56 @@
+using Xunit;
+
+namespace Lumyte.Maps.Session.Tests;
+
+/// <summary>Owned CPU atlas capacity, immutable copies, exact region extraction and shutdown.</summary>
+public sealed class SpritePixelTests
+{
+    /// <summary>Input mutation cannot alter upload/extraction bytes; pixels and metadata both identify content.</summary>
+    [Fact]
+    public void OwnedAtlasAndRegions()
+    {
+        var manifest = MapLibreSpriteManifest.Parse("""{"icon":{"x":1,"y":0,"width":1,"height":2,"pixelRatio":2,"sdf":true}}""", 2, 2);
+        byte[] rgba = [255, 0, 0, 128, 0, 255, 0, 64, 0, 0, 255, 255, 255, 255, 255, 0];
+        using var pixels = MapLibreSpritePixels.Prepare(manifest, rgba, 100000);
+        byte[] original = rgba.ToArray();
+        Array.Clear(rgba);
+        byte[] upload = new byte[16];
+        pixels.CopyAtlasTo(upload);
+        Assert.Equal(original, upload);
+        byte[] cropped = new byte[8];
+        pixels.CopySpriteTo("icon", cropped);
+        Assert.Equal(new byte[] { 0, 255, 0, 64, 255, 255, 255, 0 }, cropped);
+        Assert.Equal(16, pixels.ResidentPixelBytes);
+        using var same = MapLibreSpritePixels.Prepare(manifest, original, 100000);
+        Assert.Equal(pixels.ContentRevision, same.ContentRevision);
+        using var changedPixels = MapLibreSpritePixels.Prepare(manifest, rgba, 100000);
+        Assert.NotEqual(pixels.ContentRevision, changedPixels.ContentRevision);
+        var other = MapLibreSpriteManifest.Parse("""{"icon":{"x":0,"y":0,"width":1,"height":2}}""", 2, 2);
+        using var changedMetadata = MapLibreSpritePixels.Prepare(other, original, 100000);
+        Assert.NotEqual(pixels.ContentRevision, changedMetadata.ContentRevision);
+        pixels.Dispose();
+        pixels.Dispose();
+        Assert.Equal(0, pixels.ResidentPixelBytes);
+        Assert.Single(pixels.Manifest.Entries);
+        Assert.Throws<ObjectDisposedException>(() => pixels.CopyAtlasTo(upload));
+        Assert.Throws<ObjectDisposedException>(() => pixels.CopySpriteTo("icon", cropped));
+    }
+
+    /// <summary>Invalid lengths, capacity, regions, names and cancellation reject without exposing owner storage.</summary>
+    [Fact]
+    public void PreparationAndReadLimits()
+    {
+        var manifest = MapLibreSpriteManifest.Parse("""{"icon":{"x":0,"y":0,"width":2,"height":2}}""", 2, 2);
+        Assert.Throws<ArgumentException>(() => MapLibreSpritePixels.Prepare(manifest, new byte[15], 100000));
+        Assert.Throws<ArgumentException>(() => MapLibreSpritePixels.Prepare(manifest, new byte[16], 16));
+        using var pixels = MapLibreSpritePixels.Prepare(manifest, new byte[16], 100000);
+        Assert.Throws<ArgumentException>(() => pixels.CopyAtlasTo(new byte[15]));
+        Assert.Throws<ArgumentException>(() => pixels.CopySpriteTo("icon", new byte[15]));
+        Assert.Throws<KeyNotFoundException>(() => pixels.CopySpriteTo("Icon", new byte[16]));
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+        Assert.Throws<OperationCanceledException>(() => MapLibreSpritePixels.Prepare(manifest, new byte[16], 100000, stop.Token));
+        Assert.Throws<OperationCanceledException>(() => pixels.CopyAtlasTo(new byte[16], stop.Token));
+        Assert.Throws<OperationCanceledException>(() => pixels.CopySpriteTo("icon", new byte[16], stop.Token));
+    }
+}

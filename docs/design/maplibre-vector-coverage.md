@@ -848,3 +848,24 @@ MapLibre single-channel SDF as own MSDF. Existing vector-only font/icon snapshot
 remain independent of borrowed GPU images; future atlas owners must explicitly
 retain pixels/views through recording and GPU completion, with drained shutdown.
 No new style property is marked supported by metadata parsing alone.
+
+## Owned CPU sprite pixels (CPU verified; no decoder/GPU claim)
+MapLibreSpritePixels.Prepare copies already decoded straight RGBA8 atlas bytes,
+validates exact dimension-derived length and explicit capacity (pixels +retained
+manifest +64Ki allowance), hashes exact metadata/dimensions/pixels and retains no
+writable input or decoder callback. Input must not mutate concurrently during
+preparation. CopyAtlasTo/CopySpriteTo expose copies only, preserving raw channels
+(including SDF flags) and row orientation. Copies are bounded/cancellable; disposal
+serializes behind current reads, drops owner references and rejects later reads.
+Reported capacity is owned referenced bytes, not guaranteed immediate GC reclamation.
+Tests verify caller mutation isolation, exact rectangular row extraction/alpha,
+metadata/pixel revision changes, destination/budget/name/cancellation errors and
+idempotent disposal. Session434 passed/GPU7 skipped:
+/tmp/lumyte-sprite-pixels-verified.log.
+Decoder preflight: existing repo provides UiPng encoding, not decoding. StbImageSharp
+README recommends StbImageNext; StbImageNext exposes managed PNG→RGBA APIs and MIT/
+public-domain licensing (https://github.com/StbSharp/StbImageNext, inspected tree
+6af884d5a323d2b27ccd77cc3260c2860d186faa). No decoder package was added in this
+group: internal allocation/cancellation controls still need evaluation. Existing
+PreparedImage/ImagePattern conventions borrow GPU views through final GPU completion;
+this CPU owner introduces no hidden borrowed view into vector TextLayout2D snapshots.

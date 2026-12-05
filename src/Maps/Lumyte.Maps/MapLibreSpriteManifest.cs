@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Lumyte.Graphics.Drawing2D;
 
@@ -7,13 +9,17 @@ namespace Lumyte.Maps;
 /// <summary>Copied bounded sprite atlas metadata, without image decoding, GPU resources or network ownership.</summary>
 public sealed class MapLibreSpriteManifest
 {
-    private MapLibreSpriteManifest(int width, int height, Dictionary<string, MapLibreSpriteEntry> entries, long metadataBytes)
+    private MapLibreSpriteManifest(int width, int height, Dictionary<string, MapLibreSpriteEntry> entries, long metadataBytes, string fingerprint)
     {
+        Fingerprint = fingerprint;
         Width = width;
         Height = height;
         Entries = new ReadOnlyDictionary<string, MapLibreSpriteEntry>(entries);
         EstimatedMetadataBytes = metadataBytes;
     }
+
+    /// <summary>Gets the exact metadata document SHA256 identity.</summary>
+    public string Fingerprint { get; }
 
     /// <summary>Gets validated atlas texel width.</summary>
     public int Width { get; }
@@ -120,7 +126,7 @@ public sealed class MapLibreSpriteManifest
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        return new(width, height, entries, charge);
+        return new(width, height, entries, charge, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json))));
     }
 
     private static IReadOnlyList<MapLibreSpriteStretch> ReadStretch(JsonElement entry, string name, int extent)
