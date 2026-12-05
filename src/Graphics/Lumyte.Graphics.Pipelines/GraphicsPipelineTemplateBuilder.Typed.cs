@@ -158,6 +158,25 @@ public sealed partial class GraphicsPipelineTemplateBuilder
     {
         EnsureTypedBuilding();
         ArgumentNullException.ThrowIfNull(stage);
+        if (stage.Expand is { } expand)
+        {
+            _typedCaller = _typedBoundaries.Count == 0 ? null : _typedBoundaries.Peek();
+            CheckTyped(input, input.Shape);
+            _typedCaller = _typedBoundaries.Count == 0 ? null : _typedBoundaries.Peek();
+            try
+            {
+                if (expand(this, name, input) is { } expanded)
+                {
+                    return expanded;
+                }
+            }
+            catch
+            {
+                _typedFaulted = true;
+                throw;
+            }
+        }
+
         GraphicsCpuStage<T, TResult> specialized;
         _specializing = true;
         try
@@ -189,6 +208,25 @@ public sealed partial class GraphicsPipelineTemplateBuilder
     {
         EnsureTypedBuilding();
         ArgumentNullException.ThrowIfNull(stage);
+        if (stage.Expand is { } expand)
+        {
+            _typedCaller = _typedBoundaries.Count == 0 ? null : _typedBoundaries.Peek();
+            CheckTyped(input, input.Shape);
+            _typedCaller = _typedBoundaries.Count == 0 ? null : _typedBoundaries.Peek();
+            try
+            {
+                if (expand(this, name, input) is { } expanded)
+                {
+                    return expanded;
+                }
+            }
+            catch
+            {
+                _typedFaulted = true;
+                throw;
+            }
+        }
+
         GraphicsRecordingStage<T, TResult> specialized;
         _specializing = true;
         try
@@ -220,6 +258,25 @@ public sealed partial class GraphicsPipelineTemplateBuilder
     {
         EnsureTypedBuilding();
         ArgumentNullException.ThrowIfNull(stage);
+        if (stage.Expand is { } expand)
+        {
+            _typedCaller = _typedBoundaries.Count == 0 ? null : _typedBoundaries.Peek();
+            CheckTyped(input, input.Shape);
+            _typedCaller = _typedBoundaries.Count == 0 ? null : _typedBoundaries.Peek();
+            try
+            {
+                if (expand(this, name, input) is { } expanded)
+                {
+                    return expanded;
+                }
+            }
+            catch
+            {
+                _typedFaulted = true;
+                throw;
+            }
+        }
+
         GraphicsAsyncCpuStage<T, TResult> specialized;
         _specializing = true;
         try

@@ -9,6 +9,16 @@ internal sealed class DrawingProgramLayout
     internal DrawingProgramLayout(DrawingRecordCompilation2D definition)
     {
         Definition = definition;
+        if (definition.Pages.Length > 1)
+        {
+            Group = new(definition);
+            Resources = Group.Resources;
+            Streams = [];
+            Pages = Group.Programs.Select(program => program.Pages[0]).ToArray();
+            Samplers = [];
+            return;
+        }
+
         var resources = new List<DrawingStageResource>();
         var streams = new List<IDrawingStageStream>();
         var pages = new List<DrawingStagePage>();
@@ -109,6 +119,8 @@ internal sealed class DrawingProgramLayout
     }
 
     internal static SamplerDesc Nearest { get; } = new() { MinFilter = FilterMode.Nearest, MagFilter = FilterMode.Nearest, MipmapFilter = FilterMode.Nearest, AddressU = AddressMode.ClampToEdge, AddressV = AddressMode.ClampToEdge, LodMaxClamp = 0 };
+
+    internal DrawingProgramGroup? Group { get; }
 
     internal DrawingCompositeDefinition? Composite { get; }
 

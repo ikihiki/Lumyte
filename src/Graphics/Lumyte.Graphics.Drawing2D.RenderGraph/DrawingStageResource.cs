@@ -12,5 +12,9 @@ internal abstract class DrawingStageResource(int index, string name, GraphicsRes
 
     internal abstract GraphicsResourceField Field<T>(Func<T, DrawingStageRun> run);
 
+    internal abstract DrawingStageResource Remap(int index, string name);
+
+    internal abstract GraphicsResourceSource Source<T>(GraphicsValue<T> input, GraphicsResourceField field);
+
     internal abstract object Output<T>(GraphicsCpuStageContext context, GraphicsResourceField field);
 }

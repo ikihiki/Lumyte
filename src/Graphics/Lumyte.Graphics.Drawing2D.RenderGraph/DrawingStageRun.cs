@@ -14,6 +14,10 @@ internal sealed class DrawingStageRun(DrawInput input, object[] logical, int ref
 
     internal IGraphicsPipeline[] Pipelines { get; set; } = [];
 
+    internal DrawingStageRun[] Pages { get; set; } = [];
+
+    internal DrawingStageRun? Parent { get; init; }
+
     internal ShaderTarget ShaderTarget { get; set; }
 
     internal T Value<T>(int index) => (T)Logical[index];
