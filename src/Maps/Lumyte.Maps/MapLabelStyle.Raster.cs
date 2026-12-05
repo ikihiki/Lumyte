@@ -88,15 +88,15 @@ public sealed partial class MapLabelStyle
         return style;
     }
 
-    /// <summary>Clones an all-SDF point style with a feature/camera tint; color-image tinting remains unsupported.</summary>
+    /// <summary>Clones a raster style with a feature/camera SDF tint; ordinary color sprites remain untinted.</summary>
     /// <param name="color">Finite unit-range color expression, validated before recording.</param>
     /// <returns>A clone sharing immutable prepared resources and their explicit external lifetime.</returns>
     public MapLabelStyle WithSdfColor(MapStyleExpression color)
     {
         ArgumentNullException.ThrowIfNull(color);
-        if (_rasterSprites is null || _rasterSprites.Values.Any(sprite => sprite.SdfEncoding is null))
+        if (_rasterSprites is null || !_rasterSprites.Values.Any(sprite => sprite.SdfEncoding is not null))
         {
-            throw new NotSupportedException("SDF tint requires an all-SDF prepared catalog.");
+            throw new NotSupportedException("SDF tint requires at least one explicitly prepared field.");
         }
 
         var clone = (MapLabelStyle)MemberwiseClone();

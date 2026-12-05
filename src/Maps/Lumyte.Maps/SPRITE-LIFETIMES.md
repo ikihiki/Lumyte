@@ -118,16 +118,16 @@ submission proof, drained disposal and retry contracts as color atlases. GPU
 allocation/upload are still application-managed and must already be complete.
 Never dispose a source view while a style/draw list/submission can use it.
 
-`RasterIcons` recognizes all-SDF catalogs and supplies the default black tint.
-`WithSdfColor` returns a clone sharing prepared data, validates before recording
-through the existing feature/camera color/opacity preflight, and rejects bitmap
-or mixed bitmap/SDF catalogs. The raster importer accepts icon-color only for
-this SDF preparation path. Native field masking applies tint/opacity once, with
+`RasterIcons` recognizes explicit fields in all-SDF or mixed prepared catalogs and
+supplies the default black field tint. `WithSdfColor` clones prepared data and
+validates through existing color/opacity preflight; it requires at least one field.
+Mixed color images retain sampled RGB and are not tinted. Color-only bitmap tinting
+remains unsupported. Native field masking applies tint/opacity once, with
 existing point size/rotation/anchors/collision and candidate/resource limits.
 
-This preparation does not add mixed color/SDF sampling, field generation,
+This preparation does not add single-physical-atlas mixed-format adoption, field generation,
 encoder auto-detection, automatic upload or official contour/AA/anchor parity.
-Pattern layers reject SDF resources explicitly. Dedicated software-Vulkan checks
+Pattern layers reject a selected SDF explicitly; unused fields in a mixed catalog are allowed. Dedicated software-Vulkan checks
 cover actual imported SDF icons, feature tint/opacity, subregions, rotation/DPI,
 collision and real consuming atlas-use retirement; they are not comprehensive
 MapLibre visual-equivalence or hardware/Browser/AOT proof.
@@ -325,7 +325,7 @@ unverified; this is not a complete style-spec claim.
 
 Explicit-profile alpha-SDF icons participate in affine and piecewise text fitting,
 including content boxes. Keep raw linear storage, verified distance range/contour,
-all-SDF catalog admission and native field reconstruction; never reinterpret
+explicit field admission and native field reconstruction; never reinterpret
 encoded field alpha as image opacity or infer encoder values from sdf=true.
 Original field geometry/atlas references and tint/opacity remain shared. Icon
 halo/blur fitting is rejected, so local anisotropic transforms do not silently
@@ -340,3 +340,26 @@ verified analytic RGB0/alpha field with affine and content/stretch fits, three D
 scales and two opacities, retaining resource fences. These checks do not prove
 arbitrary field generators, detailed antialiasing/gamma, halo fitting or official
 MapLibre/platform parity.
+
+
+## Mixed prepared color and field catalogs
+
+Keep each sprite's own Image2D/view/profile. A namespaced catalog may combine color
+and explicit SDF resources acquired from separate owners; selecting one preserves
+its encoding, alpha and sampler behavior. SDF tint applies only to masks, never to
+sampled bitmap RGB. Mixed halo/blur style preparation still rejects so bitmap
+entries cannot accidentally render in both halo and fill passes. Caller-supplied
+color/opacity results retain strict preflight validation.
+
+Pattern catalogs may contain unused fields if at least one ordinary color sprite
+exists. Resolve the selected entry before any commands: color repeats normally,
+encoded SDF selection throws, never reinterprets alpha distance as color opacity.
+SDF-only pattern preparation remains unsupported. No owner is adopted or released
+by a style. Existing catalog acquisition pins every distinct participating owner,
+attaches each once to the consuming submission, and retires only after confirmed
+completion; stop/drain/unknown failure retention are unchanged.
+
+Actual Vulkan checks combine an sRGB color texture and a separate raw SDF texture
+under one catalog use, including untinted bitmap alpha, tinted field opacity and
+background pattern selection at three DPI scales. This does not establish mixed
+views over one physical atlas, upload automation, mixed halos or official parity.

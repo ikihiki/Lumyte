@@ -87,7 +87,7 @@ public sealed partial class MapStyleLayer
         foreach ((string name, MapPreparedSprite sprite) in sprites)
         {
             ArgumentNullException.ThrowIfNull(sprite);
-            if (name.Length is 0 or > 513 || !sprite.OpacitySamplingSupported || sprite.SdfEncoding is not null)
+            if (name.Length is 0 or > 513 || !sprite.OpacitySamplingSupported)
             {
                 throw new ArgumentException("Pattern names or sampler settings are unsupported.", nameof(sprites));
             }
@@ -95,11 +95,21 @@ public sealed partial class MapStyleLayer
             copy.Add(name, sprite);
         }
 
+        if (copy.Count > 0 && copy.Values.All(sprite => sprite.SdfEncoding is not null))
+        {
+            throw new ArgumentException("Patterns require at least one prepared color sprite.", nameof(sprites));
+        }
+
         return new ReadOnlyDictionary<string, MapPreparedSprite>(copy);
     }
 
     private static PaintGraph2D RepeatedPattern(MapPreparedSprite sprite, MapCamera camera, Vector2 viewport, float opacity, Vector2 translation)
     {
+        if (sprite.SdfEncoding is not null)
+        {
+            throw new NotSupportedException("A distance field cannot be selected as a repeated color pattern.");
+        }
+
         double scale = Math.Pow(2, camera.Zoom - Math.Floor(camera.Zoom));
         double world = 512 * Math.Pow(2, camera.Zoom);
         (double x, double y) = camera.Project();

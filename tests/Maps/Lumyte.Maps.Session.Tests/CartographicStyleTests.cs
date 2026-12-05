@@ -695,6 +695,74 @@ public sealed class CartographicStyleTests
         Assert.Throws<NotSupportedException>(() => MapStyleLayer.PairedSymbols("poi", halo, text).WithIconTextFit(mode));
     }
 
+    /// <summary>One prepared catalog may select color images or explicit fields without tinting bitmap pixels.</summary>
+    /// <returns>Source routing, field child paint, unchanged source references and halo restrictions.</returns>
+    [Fact]
+    public async Task MixedRasterFieldCatalogAsync()
+    {
+        using var texture = new RasterTexture();
+        using IGraphicsTextureView view = texture.CreateView();
+        using var sampler = new RasterSampler();
+        var manifest = MapLibreSpriteManifest.Parse("""{"color":{"x":0,"y":0,"width":4,"height":4},"field":{"x":4,"y":0,"width":8,"height":8,"sdf":true}}""", 16, 16);
+        var bitmap = new MapPreparedSprite(new(view, sampler), manifest.Entries["color"]);
+        var field = MapPreparedSprite.CreateSdf(new(view, sampler), manifest.Entries["field"], new(8, 0.75f, 1));
+        var catalog = new Dictionary<string, MapPreparedSprite> { ["color"] = bitmap, ["field"] = field };
+        const string Json = """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[{"id":"mixed","type":"symbol","source":"osm","source-layer":"poi","layout":{"icon-image":["get","kind"]},"paint":{"icon-color":"#00ff00"}}]}""";
+        MapStyle imported = MapLibreStyle.ParseWithRasterIcons(Json, "schema", "v1", "osm", catalog);
+        var a = new MapTileFeature(1, MapGeometryType.Point, [new([new(320, 512)], false)], [new("kind", "color")]);
+        var b = new MapTileFeature(2, MapGeometryType.Point, [new([new(704, 512)], false)], [new("kind", "field")]);
+        var content = new MapTileContent([new("poi", 1024, [a, b])], "v1", 65536, 65536);
+        await using Scene scene = await Scene.CreateAsync(imported.Layers.ToArray(), content: content);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        DrawingCommand2D[] commands = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(Record(scene.Map))!).ToArray();
+        DrawImageCommand2D image = Assert.Single(commands.OfType<DrawImageCommand2D>());
+        Assert.Same(bitmap.Image, image.Image);
+        DistanceFieldPaintNode2D mask = Assert.IsType<DistanceFieldPaintNode2D>(Assert.Single(commands.OfType<FillPathCommand2D>()).Paint.Root);
+        Assert.Same(field.Image.View, mask.Pattern.View);
+        Assert.Equal(1, Assert.IsType<SolidPaintNode2D>(mask.Child).Color.G);
+        MapLabelStyle style = imported.Layers[0].Label!;
+        Assert.Throws<NotSupportedException>(() => style.WithSdfHalo(MapStyleExpression.Parse("1"), MapStyleExpression.Parse("\"red\"")));
+        var plain = MapLabelStyle.RasterIcons(new Dictionary<string, MapPreparedSprite> { ["color"] = bitmap }, MapStyleExpression.Parse("\"color\""));
+        Assert.Throws<NotSupportedException>(() => plain.WithSdfColor(MapStyleExpression.Parse("\"green\"")));
+    }
+
+    /// <summary>Color patterns may share an icon catalog containing SDFs, but cannot select an encoded field.</summary>
+    /// <param name="background">Use background rather than polygon pattern.</param>
+    /// <param name="fieldSelected">Select the unsupported encoded field.</param>
+    /// <returns>Valid color selection or zero-write field rejection.</returns>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task MixedPatternCatalogAsync(bool background, bool fieldSelected)
+    {
+        using var texture = new RasterTexture();
+        using IGraphicsTextureView view = texture.CreateView();
+        using var sampler = new RasterSampler();
+        var manifest = MapLibreSpriteManifest.Parse("""{"color":{"x":0,"y":0,"width":4,"height":4},"field":{"x":4,"y":0,"width":8,"height":8,"sdf":true}}""", 16, 16);
+        var catalog = new Dictionary<string, MapPreparedSprite>
+        {
+            ["color"] = new(new(view, sampler), manifest.Entries["color"]),
+            ["field"] = MapPreparedSprite.CreateSdf(new(view, sampler), manifest.Entries["field"], new(8, 0.75f)),
+        };
+        var selector = MapStyleExpression.Parse(fieldSelected ? "\"field\"" : "\"color\"");
+        MapStyleLayer layer = background ? MapStyleLayer.BackgroundPatternPass(catalog, selector) : MapStyleLayer.FillPatternPass("parks", catalog, selector);
+        await using Scene scene = await Scene.CreateAsync([layer]);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        if (fieldSelected)
+        {
+            Assert.Throws<NotSupportedException>(() => scene.Map.Record(canvas));
+            Assert.Equal(0, canvas.End().Count);
+        }
+        else
+        {
+            scene.Map.Record(canvas);
+            Assert.True(canvas.End().Count > 1);
+        }
+    }
+
     /// <summary>Circle blur preserves color/opacity resolution and records independent center-local radial fades.</summary>
     /// <returns>Adaptive stops, transforms and immutable clone assertions.</returns>
     [Fact]

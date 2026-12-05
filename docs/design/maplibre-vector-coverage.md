@@ -95,9 +95,9 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.icon-optional`: 制限付き（literal boolean、固定point pairでicon欠落／衝突時にtextを許可。単独iconでは効果なし）
 - `layout.icon-rotation-alignment`: 未対応
 - `layout.icon-size`: 基本対応（prepared point icon、literal／camera・feature式の非負scale。feature scale上限64）
-- `layout.icon-text-fit`: 制限付き（literal／camera式 none／width／height／both、中央icon＋固定9方向／最大9可変text-anchor、text-offset／radial式・text scale対応の無回転point pair、prepared text boundsへfitting。vector／color bitmap／明示profile付きhaloなしalpha-SDF、複数stretch区間へ比例配分しborder／内部固定領域を保持（候補ごとに最大1024分割）。content内枠をtext＋paddingへ合わせ外側装飾を保持。icon offset・icon halo／blurは拒否。SDFはall-SDF catalogとraw linear view・明示range／contourが必要。可変候補ごとにfit／衝突判定、全候補を試してからoptional fallback。Vulkan atlas描画検証、公式比較未完）
+- `layout.icon-text-fit`: 制限付き（literal／camera式 none／width／height／both、中央icon＋固定9方向／最大9可変text-anchor、text-offset／radial式・text scale対応の無回転point pair、prepared text boundsへfitting。vector／color bitmap／明示profile付きhaloなしalpha-SDF、複数stretch区間へ比例配分しborder／内部固定領域を保持（候補ごとに最大1024分割）。content内枠をtext＋paddingへ合わせ外側装飾を保持。icon offset・icon halo／blurは拒否。SDFはraw linear view・明示range／contourが必要、準備済みcolorとの混在選択可。可変候補ごとにfit／衝突判定、全候補を試してからoptional fallback。Vulkan atlas描画検証、公式比較未完）
 - `layout.icon-text-fit-padding`: 制限付き（literal／camera式 top/right/bottom/left logical pixels、各[0,512]。zoom補間、fit対象軸のみ適用、出力寸法上限65536、変換／容量を描画前検証。feature依存は仕様に合わせ拒否。公式比較未完）
-- `layout.icon-image`: 部分対応（literal／文字列式をprepared vector／color raster／明示encoding付きalpha SDFから解決。SDFはall-SDF catalog、raw linear view・range/contour指定・既存GPU完了lease必須。取得/PNG decodeは別API、upload自動化／image型式／公式pixel parity未完）
+- `layout.icon-image`: 部分対応（literal／文字列式をprepared vector／color raster／明示encoding付きalpha SDFから解決。SDFはraw linear view・range/contour指定・既存GPU完了lease必須、colorとの混在catalog選択可（異なるview／ownerを保持）。取得/PNG decodeは別API、upload自動化／image型式／公式pixel parity未完）
 - `layout.icon-rotate`: 基本対応（prepared point icon、literal／feature・camera式のsigned clockwise度。公式/GPU比較は未検証）
 - `layout.icon-padding`: 基本対応（literal、logical pixels）
 - `layout.icon-keep-upright`: 未対応
@@ -132,7 +132,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.symbol-height-anchor`: 未対応
 - `layout.visibility`: 基本対応（literal／camera式 visible/none。属性依存は拒否、GPU比較未検証）
 - `paint.icon-opacity`: 制限付き（vectorは明示icon-color併用、color raster／明示encoding SDFは独立opacity。literal／feature・zoom式。raster source alpha／SDF tint合成はVulkan画素検証、公式比較未完）
-- `paint.icon-color`: 制限付き（prepared vectorまたは明示encoding all-SDF catalogを単色maskとしてtint。literal／feature・zoom式、SDF既定色black。SDFのrotation/DPI/opacityはVulkan画素検証。color bitmap tint／公式比較未対応）
+- `paint.icon-color`: 制限付き（prepared vectorまたは明示encoding SDFを単色maskとしてtint。混在catalogのcolor画像は元の色を保持。literal／feature・zoom式、SDF既定色black。SDFのrotation/DPI/opacityはVulkan画素検証。color bitmap tint／公式比較未対応）
 - `paint.icon-halo-color`: 制限付き（prepared vectorの明示tint、または余白宣言付きall-SDF catalog。literal／feature・zoom式、icon-opacity適用。SDFのhalo→fill順序をVulkan検証、公式比較未完）
 - `paint.icon-halo-width`: 制限付き（vector stroke近似、または余白宣言付きSDF contour拡張。literal／zoom・feature式、feature stroke幅上限512、point scale／pixelRatio補償。SDF宣言距離／余白超過は描画前拒否。Vulkan検証、公式比較未完）
 - `paint.icon-halo-blur`: 制限付き（余白宣言付きall-SDF catalogのみ、literal／feature・camera式の外向きlinear fade、logical pixels上限512。halo+fade全幅をsource paddingへ換算して描画前検証。native AA併用、Gaussian／vector icon／公式gamma比較未対応）
@@ -1549,3 +1549,35 @@ expanded content-frame pixels versus affine exterior, inside/outside and confirm
 atlas-use retirement. Deep interior/exterior checks do not establish full AA/gamma,
 SDF stretch-field generation, halo fitting or official renderer/platform parity.
 All local/unpushed; comprehensive implementation remains unfinished.
+
+
+## Local mixed prepared color/field catalog group
+
+RasterIcons/WithSdfColor now admit prepared catalogs containing both ordinary color
+sprites and explicitly profiled alpha SDFs. Select by the same literal/feature/
+camera name expression: SDFs use their distance mask and tint, color images retain
+their sampled RGB and independent opacity (they are not painted with the SDF tint).
+A catalog with no SDF still rejects WithSdfColor; mixed halos/blur remain rejected
+to avoid painting bitmap entries twice. No implicit source-format reinterpretation.
+
+Background/fill pattern factories may copy mixed icon catalogs with at least one
+color entry. Selecting a color pattern works even if unused fields are present;
+selecting an encoded field as a color pattern explicitly fails whole-record
+preflight before any writes. SDF-only pattern catalogs still reject preparation.
+Copied names/metadata retain existing limits and borrowed lifetime requirements.
+
+No new ownership API, GPU upload or disposal path: color and SDF can retain their
+own correctly typed views/atlas owners under existing bounded MapSpriteCatalogUse.
+This is not single-physical-atlas mixed-format adoption. All involved owner pins
+attach to and retire from the one actual consuming submission as before.
+
+Full MapsSession615 passed/0 skipped, including18 actual software-Vulkan tests.
+CPU checks image versus field commands, unchanged views and green SDF child paint,
+color-only tint/mixed-halo rejection, mixed pattern selection and field zero-write
+failure. New real GPU fixture combines an sRGB color owner with a raw-linear SDF
+owner, selects both by feature names with tint and opacity, and draws a color
+background pattern from the same full catalog. DPI1/1.5/2 readbacks (six cases)
+confirm untinted red137 versus field green188, source-alpha composition/outside
+and completed two-owner catalog retirement. Single physical mixed-atlas creation,
+mixed halos, broad filtering/official/resource acquisition/platform parity and
+comprehensive requested coverage remain unfinished. All local/unpushed.
