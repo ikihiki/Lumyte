@@ -3,6 +3,8 @@
 
 Usage: prebuilt.py {create,verify,extract} FILE --rid linux-x64
        --configuration Release --sdk 10.0.403 [--workspace PATH] [--nuget-root PATH]
+Optional create --nuget-base-manifest FILE omits identical preinstalled NuGet files.
+Consumers verify every omitted file before extraction; no baseline means fail closed.
 SDK is the caller's resolved SDK version, not its installation path. Use trusted same-run artifact
 storage: hashes detect corruption, not malicious replacement. Exclusive workspace
 required. Existing files must be identical; no existing file is overwritten.
@@ -262,7 +264,7 @@ def collect(root, nuget):
     return paths
 
 
-def create(archive, root, nuget, expected):
+def create(archive, root, nuget, expected, nuget_base=None):
     paths = collect(root, nuget)
     tracked = set(git(root, 'ls-files', '-z').decode().split(chr(0)))
     entries = {}
@@ -271,7 +273,14 @@ def create(archive, root, nuget, expected):
         require(not (name.startswith('workspace/') and name[10:] in tracked), 'tracked payload')
         entries[name] = describe(p, name)
     validate_links(entries)
-    manifest = dict(version=1, identity=expected, entries=entries,
+    base = json.loads(nuget_base.read_text()) if nuget_base else {}
+    require(isinstance(base, dict), 'invalid NuGet base manifest')
+    external = sorted(name for name, entry in entries.items()
+                      if name.startswith('nuget/') and entry['kind'] == 'file'
+                      and base.get(name) == entry)
+    external_set = set(external)
+    manifest = dict(version=2 if external else 1, identity=expected, entries=entries,
+                    external=external,
                     producer_attempt=os.environ.get('GITHUB_RUN_ATTEMPT', ''))
     with ExitStack() as stack:
         output = stack.enter_context(archive.open('xb'))
@@ -284,6 +293,8 @@ def create(archive, root, nuget, expected):
         info.size, info.mode = len(data), 0o644
         tf.addfile(info, io.BytesIO(data))
         for name, entry in entries.items():
+            if name in external_set:
+                continue
             info = tarfile.TarInfo(name)
             info.mode = entry['mode']
             if entry['kind'] == 'link':
@@ -325,20 +336,34 @@ def verify(archive, root, nuget, expected, extract=False, check_runtime=False):
     with archive.open('rb') as raw:
         with read_archive(raw) as tf:
             manifest = read_manifest(tf)
-            require(manifest.get('version') == 1, 'unsupported manifest')
+            require(manifest.get('version') in (1, 2), 'unsupported manifest')
             require_identity(manifest.get('identity'), expected)
             require(expected['rid'].startswith('win-') == (platform.system() == 'Windows'), 'RID/OS mismatch')
             machine = platform.machine().lower()
             require(expected['rid'].endswith('-arm64') == (machine in ('aarch64', 'arm64')), 'RID/architecture mismatch')
             entries = manifest['entries']
-            require(isinstance(entries, dict) and entries, 'empty payload')
+            require(isinstance(entries, dict) and entries and all(isinstance(n, str) for n in entries), 'empty/invalid payload')
+            require(len({n.casefold() for n in entries}) == len(entries), 'case-colliding manifest entry')
+            external = manifest.get('external', [])
+            require(isinstance(external, list) and all(isinstance(n, str) for n in external)
+                    and len(external) == len(set(external)), 'invalid external entries')
+            require(not external or manifest['version'] == 2, 'external entries require manifest v2')
+            external = set(external)
+            for name in external:
+                require(name.startswith('nuget/') and name in entries
+                        and entries[name]['kind'] == 'file', 'external entry must be a NuGet file')
+                destination = target(name, root, nuget)
+                no_link_parents(destination.parent)
+                require(destination.is_file() and not destination.is_symlink()
+                        and describe(destination, name) == entries[name],
+                        'missing or changed base NuGet file: ' + name)
             seen, folded, required_packages = set(), set(), set()
             # tf.next() avoids iterating the already-consumed manifest twice.
             while (info := tf.next()) is not None:
                 name = info.name
                 require(name.casefold() not in folded, 'case-colliding archive member')
                 folded.add(name.casefold())
-                require(name not in seen and name in entries, 'duplicate/unknown archive member')
+                require(name not in seen and name in entries and name not in external, 'duplicate/unknown archive member')
                 seen.add(name)
                 destination = target(name, root, nuget)
                 require(not (name.startswith('workspace/') and name[10:] in tracked), 'tracked source payload')
@@ -389,7 +414,7 @@ def verify(archive, root, nuget, expected, extract=False, check_runtime=False):
             for name in entries:
                 require(not any('/'.join(name.split('/')[:i]) in entries
                                 for i in range(1, len(name.split('/')))), 'payload ancestor collision')
-            require(seen == set(entries), 'missing payload member')
+            require(seen == set(entries) - external, 'missing payload member')
         # Entire archive, metadata closure and gzip CRC passed before these writes.
         if extract:
             (root / 'artifacts/nuget').mkdir(parents=True, exist_ok=True)
@@ -419,6 +444,8 @@ def main():
     parser.add_argument('--workspace', type=Path, default=Path.cwd())
     parser.add_argument('--nuget-root', type=Path,
                         default=Path(os.environ.get('NUGET_PACKAGES', str(Path.home() / '.nuget/packages'))))
+    parser.add_argument('--nuget-base-manifest', type=Path,
+                        help='create only: omit identical preinstalled NuGet files; consumers verify every omitted hash')
     parser.add_argument('--check-runtime', action='store_true',
                         help='After runtime provisioning, require external ICD libraries to exist')
     parser.add_argument('--kind', choices=('native', 'browser', 'aot'), default='native')
@@ -436,8 +463,9 @@ def main():
         expected['kind'] = args.kind
         require(json.loads((root / 'global.json').read_text())['sdk']['version'] == args.sdk, 'SDK differs from source pin')
         if args.command == 'create':
-            create(args.archive, root, nuget, expected)
+            create(args.archive, root, nuget, expected, args.nuget_base_manifest)
         else:
+            require(args.nuget_base_manifest is None, '--nuget-base-manifest is create-only')
             verify(args.archive, root, nuget, expected, args.command == 'extract', args.check_runtime)
         print('prebuilt ' + args.command + ': verified')
     except (Invalid, OSError, EOFError, ValueError, KeyError, TypeError, tarfile.TarError, zlib.error,

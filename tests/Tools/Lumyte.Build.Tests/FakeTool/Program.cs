@@ -32,6 +32,11 @@ internal static class Program
         File.WriteAllText(Path.Combine(log, tool + ".json"), record);
         File.AppendAllText(Path.Combine(log, tool + ".jsonl"), record + "\n");
 
+        if (tool == "cargo" && args.Contains("fetch", StringComparer.Ordinal))
+        {
+            return 0;
+        }
+
         if (tool == "dotnet")
         {
             string? failingCommand = Environment.GetEnvironmentVariable("LUMYTE_TEST_DOTNET_FAIL_COMMAND");

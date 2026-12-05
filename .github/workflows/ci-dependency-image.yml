@@ -1,0 +1,75 @@
+name: Main CI dependency image
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '**/*.csproj'
+      - '**/packages.lock.json'
+      - '**/Cargo.toml'
+      - '**/Cargo.lock'
+      - 'global.json'
+      - 'mise.toml'
+      - 'mise.lock'
+      - 'Directory.Build.*'
+      - 'NuGet.config'
+      - 'build/**'
+      - 'tools/setup/**'
+      - 'tools/ci/container/**'
+      - '.github/workflows/ci-dependency-image.yml'
+  pull_request:
+    paths:
+      - 'build/Build.Prefetch.cs'
+      - 'tools/ci/container/Dependencies.Dockerfile'
+      - 'tools/ci/container/build-dependencies.sh'
+      - 'tools/ci/container/nuget-base.py'
+      - '.github/workflows/ci-dependency-image.yml'
+permissions:
+  contents: read
+concurrency:
+  group: ci-dependency-image-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-dependencies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build packages from exact origin/main snapshot
+        run: bash tools/ci/container/build-dependencies.sh lumyte-ci-dependencies:validated
+      - name: Verify dependency cache inventory
+        run: |
+          docker run --rm lumyte-ci-dependencies:validated bash -euc '
+            test -s /opt/lumyte/nuget-base.json
+            test -s /opt/lumyte/main-commit
+            test -d "$CARGO_HOME/registry"
+            test -d "$RUSTUP_HOME/toolchains"
+            test ! -d /source
+          '
+      - name: Verify offline restore, Cargo fetch and NuGet delta transport
+        run: bash tools/ci/container/smoke-dependencies.sh lumyte-ci-dependencies:validated "$RUNNER_TEMP/dependency-smoke"
+      - name: Publish only from main (never from pull requests)
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          image="ghcr.io/${REPOSITORY,,}/ci-native-dependencies"
+          main=$(git rev-parse origin/main)
+          helper=$(git rev-parse HEAD)
+          tag="main-${main:0:12}-${helper:0:12}"
+          auth=$(mktemp -d)
+          trap 'rm -rf -- "$auth"' EXIT
+          export DOCKER_CONFIG="$auth"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+          docker tag lumyte-ci-dependencies:validated "$image:$tag"
+          docker push "$image:$tag"
+          docker image inspect "$image:$tag" --format '{{json .RepoDigests}}' >> "$GITHUB_STEP_SUMMARY"
