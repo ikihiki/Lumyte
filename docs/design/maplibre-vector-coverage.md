@@ -1085,3 +1085,33 @@ existing perceptual test extended; not9 new tests). Nested unclipped gamut
 retention, comprehensive static typing/property defaults/CSS and hardware/
 Browser/AOT/full visual equivalence remain unfinished. No new IO/upload/resource
 ownership or unbounded preparation is introduced; all progress local/unpushed.
+
+## Local single-channel SDF drawing foundation
+
+Own Drawing2D now supports alpha-only signed-distance masks through
+DistanceFieldMode2D.Alpha. A new explicit-contour overload keeps the original
+DistanceField factory signature and default0.5 contour unchanged; encoded contour
+must be finite and strictly within(0,1). The same source-texel range, borrowed
+linear RGBA8/RGBA16 view, filtered source-relative transform and child paint
+contracts apply. RGB is ignored for this mode, never treated as MSDF median.
+
+Contour/channel data propagate through instruction and typed draw-page packing,
+including descriptor dedup identity. Both shader implementations reconstruct
+coverage using the declared contour, while existing MSDF/MTSDF keep defaults.
+No field allocations, uploads, new sampler ownership or disposal behavior is
+introduced into recording. All source views remain caller-owned through every
+consuming GPU completion.
+
+Group verification: complete Drawing2D506 tests passed; complete MapsSession478
+passed with0 skipped, including10 actual software-Vulkan tests. New alpha-SDF
+fixture uploads conflicting RGB/alpha channels, samples a subregion, compares
+contours0.5/0.75, tint/opacity, rotations0/90 and DPI1/2. Native compiler tests check
+channel/contour packing and unchanged mask/child coordinate separation. This is
+normal-renderer readback, not proof of every fallback/backend/AA edge condition.
+
+MapPreparedSprite/importer STILL reject SDF sprites. This checkpoint supplies the
+required native 2D capability; it does not silently reinterpret existing sprite
+images or guess missing encoder parameters. Explicit prepared SDF metadata,
+fill/halo/blur integration, glyph acquisition, official field/rasterization
+comparison, hardware/Browser/AOT and comprehensive style coverage remain open.
+All progress local/unpushed.

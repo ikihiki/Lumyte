@@ -510,7 +510,7 @@ internal sealed class DrawRecordPage2D
         => MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref left, 1)).SequenceEqual(MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref right, 1)));
 
     private static ImagePaintData2D ImageDescriptor(DrawingInstruction n, uint child)
-        => new(n.T0, n.T1, n.A, new(n.B.X, n.B.Y, n.Kind == 15 ? n.D.X : 0, 0), child, checked((uint)n.B.Z), checked((uint)n.B.W), checked((uint)n.C.X), checked((uint)n.C.Y), n.Kind == 15 ? checked((uint)n.D.Y) : 0, 0, 0, null!, null!);
+        => new(n.T0, n.T1, n.A, new(n.B.X, n.B.Y, n.Kind == 15 ? n.D.X : 0, n.Kind == 15 ? n.D.Z : 0), child, checked((uint)n.B.Z), checked((uint)n.B.W), checked((uint)n.C.X), checked((uint)n.C.Y), n.Kind == 15 ? checked((uint)n.D.Y) : 0, 0, 0, null!, null!);
 
     private static Vector4 Bits(uint x, uint y, uint z, uint w) => new(
         BitConverter.UInt32BitsToSingle(x), BitConverter.UInt32BitsToSingle(y), BitConverter.UInt32BitsToSingle(z), BitConverter.UInt32BitsToSingle(w));

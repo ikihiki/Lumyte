@@ -143,18 +143,33 @@ public sealed class PaintGraph2D
         return new PaintGraph2D(new ImagePaintNode2D(pattern with { }));
     }
 
-    /// <summary>Masks paint with an MSDF or MTSDF atlas region, retaining sharp corners under magnification.</summary>
+    /// <summary>Masks paint with a linear signed-distance atlas region at the default 0.5 contour.</summary>
     /// <param name="pattern">The borrowed linear RGBA atlas, integer source region and source-relative transform. Sampling is normalized to raw, linear-filtered channels with transparent extension.</param>
     /// <param name="distanceRange">The positive finite total encoded range in source texels; 0.5 is the contour and values above 0.5 are inside.</param>
     /// <param name="paint">The immutable paint in the same logical coordinates as the field.</param>
-    /// <param name="mode">RGB median for MSDF, with alpha true-distance minification fallback for MTSDF.</param>
+    /// <param name="mode">RGB median for MSDF, alpha minification fallback for MTSDF, or alpha-only distance.</param>
     /// <returns>The immutable masked paint graph, borrowing the atlas until GPU completion.</returns>
     public static PaintGraph2D DistanceField(ImagePattern2D pattern, float distanceRange, PaintGraph2D paint, DistanceFieldMode2D mode = DistanceFieldMode2D.Msdf)
+        => DistanceField(pattern, distanceRange, paint, mode, 0.5f);
+
+    /// <summary>Masks paint using linear distance channels with an explicitly declared encoded contour.</summary>
+    /// <param name="pattern">Borrowed raw linear atlas region and source-relative transform.</param>
+    /// <param name="distanceRange">Positive finite total distance range in source texels.</param>
+    /// <param name="paint">Child paint, independent of the distance-channel values.</param>
+    /// <param name="mode">RGB median, MTSDF or alpha-only distance selection.</param>
+    /// <param name="contour">Finite encoded zero-distance value strictly between zero and one.</param>
+    /// <returns>An immutable mask borrowing the atlas through GPU completion.</returns>
+    public static PaintGraph2D DistanceField(ImagePattern2D pattern, float distanceRange, PaintGraph2D paint, DistanceFieldMode2D mode, float contour)
     {
         ArgumentNullException.ThrowIfNull(pattern);
         ArgumentNullException.ThrowIfNull(paint);
         ArgumentNullException.ThrowIfNull(pattern.View);
         ModelValidation2D.Positive(distanceRange, nameof(distanceRange));
+        if (!float.IsFinite(contour) || contour <= 0 || contour >= 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(contour));
+        }
+
         ModelValidation2D.EnumValue(mode, nameof(mode));
         if (pattern.View.Info.Format is not TextureFormat.Rgba8Unorm and not TextureFormat.Rgba16Float)
         {
@@ -168,7 +183,7 @@ public sealed class PaintGraph2D
             TileY = ImageTileMode2D.Decal,
             Filter = ImageFilter2D.Linear,
         }).Root;
-        return Unary(new DistanceFieldPaintNode2D(normalized.Pattern, distanceRange, mode, paint.Root), paint);
+        return Unary(new DistanceFieldPaintNode2D(normalized.Pattern, distanceRange, mode, paint.Root) { Contour = contour }, paint);
     }
 
     /// <summary>Multiplies the completed child graph's premultiplied RGBA once.</summary>
