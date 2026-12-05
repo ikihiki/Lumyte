@@ -121,6 +121,8 @@ public sealed class CartographicStyleTests
     [InlineData("""{"type":"interval","stops":[[0,[1,1]],[1,[4,2]]]}""", """["step",["zoom"],["literal",[1,1]],1,["literal",[4,2]]]""")]
     [InlineData("""{"type":"categorical","property":"class","stops":[["primary",[4,2]]],"default":[1,1]}""", """["match",["get","class"],"primary",["literal",[4,2]],["literal",[1,1]]]""")]
     [InlineData("""{"stops":[[0,[4,2]]]}""", """["literal",[4,2]]""")]
+    [InlineData("""{"type":"categorical","property":"class","stops":[[{"zoom":0,"value":"primary"},[1,1]],[{"zoom":2,"value":"primary"},[4,2]]],"default":[2,2]}""", """["interpolate",["exponential",1],["zoom"],0,["match",["get","class"],"primary",["literal",[1,1]],["literal",[2,2]]],2,["match",["get","class"],"primary",["literal",[4,2]],["literal",[2,2]]]]""")]
+    [InlineData("""{"type":"categorical","property":"class","stops":[[{"zoom":0,"value":"primary"},[4,2]]],"default":[1,1]}""", """["match",["get","class"],"primary",["literal",[4,2]],["literal",[1,1]]]""")]
     public async Task MapLibreLegacyArrayStopsAsync(string legacy, string modern)
     {
         static MapStyle ParseDash(string value) => MapLibreStyle.Parse(
