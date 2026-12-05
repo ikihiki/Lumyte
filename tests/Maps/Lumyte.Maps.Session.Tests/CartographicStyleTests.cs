@@ -608,6 +608,7 @@ public sealed class CartographicStyleTests
     /// <summary>Prepared text cannot silently use mismatched shaping metadata or unsupported combined symbols.</summary>
     /// <param name="layout">Unimplemented or incompatible text settings.</param>
     [Theory]
+    [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"symbol-placement":"line","text-rotate":10}""")]
     [InlineData("""{"text-field":"Cafe","text-font":["Other"]}""")]
     [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"text-size":20}""")]
     [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"icon-image":"marker"}""")]
@@ -615,6 +616,23 @@ public sealed class CartographicStyleTests
     [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"symbol-placement":"line","text-offset":[1,0]}""")]
     public void RejectsIncompatiblePreparedText(string layout) => Assert.Throws<NotSupportedException>(() => MapLibreStyle.Parse(
         "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"labels\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":" + layout + "}]}", "schema", "revision", "osm", null, new Dictionary<string, MapLibreTextCatalog> { ["labels"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, ["Test Font"]) }));
+
+    /// <summary>Point text rotation reaches the shared transformed snapshot recorder.</summary>
+    /// <param name="rotation">Clockwise angle in degrees.</param>
+    /// <returns>The recording assertions.</returns>
+    [Theory]
+    [InlineData(90)]
+    [InlineData(-90)]
+    [InlineData(450)]
+    public async Task MapLibrePointTextRotationAsync(float rotation)
+    {
+        var catalogs = new Dictionary<string, MapLibreTextCatalog> { ["labels"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, ["Test Font"]) };
+        string layout = "{\"text-font\":[\"Test Font\"],\"text-field\":\"Cafe\",\"text-allow-overlap\":true,\"text-rotate\":" + rotation.ToString(System.Globalization.CultureInfo.InvariantCulture) + "}";
+        MapStyle style = MapLibreStyle.Parse("{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"labels\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":" + layout + "}]}", "schema", "revision", "osm", null, catalogs);
+        Assert.Equal(rotation % 360, style.Layers[0].Label!.PointRotation);
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        Assert.Equal(3, Record(scene.Map).Count);
+    }
 
     /// <summary>Catalogs reject mismatched text keys, invalid size and empty font stacks before recording.</summary>
     [Fact]
