@@ -18,7 +18,7 @@ public sealed partial class MapStyleLayer
     public MapStyleExpression? IconTextFitPaddingExpression { get; private set; }
 
     /// <summary>Clones a paired point pass with literal fit and copied value padding.</summary>
-    /// <param name="mode">Affine fit mode; no nine-patch or SDF stretching is inferred.</param>
+    /// <param name="mode">Affine fit mode; explicit color-sprite stretch intervals preserve borders; no SDF profile is inferred.</param>
     /// <param name="padding">Finite nonnegative top/right/bottom/left logical padding, each at most512.</param>
     /// <returns>A clone retaining immutable prepared resources and existing optional-member semantics.</returns>
     public MapStyleLayer WithIconTextFit(MapIconTextFit mode, Vector4 padding = default)
@@ -34,7 +34,7 @@ public sealed partial class MapStyleLayer
         if (mode != MapIconTextFit.None &&
             (Label is null || CompanionLabel is null || !Label.SupportsIconFit || !CompanionLabel.SupportsFitText))
         {
-            throw new NotSupportedException("Icon fitting requires centered icons and unrotated point pairs without icon offsets, SDF, nine-patch or icon halos.");
+            throw new NotSupportedException("Icon fitting requires centered icons and unrotated point pairs without icon offsets, SDF, multiple stretch intervals, content crop or icon halos.");
         }
 
         var clone = (MapStyleLayer)MemberwiseClone();

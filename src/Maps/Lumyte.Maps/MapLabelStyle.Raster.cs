@@ -16,7 +16,7 @@ public sealed partial class MapLabelStyle
         PointRotation == 0 && PointRotationExpression is null && ScreenTranslation == Vector2.Zero && ScreenTranslationExpression is null;
 
     internal bool SupportsIconFit => SupportsFitText && VariableAnchors.Count == 0 && _iconAnchor == new Vector2(0.5f, 0.5f) && Offset == Vector2.Zero && PointOffsetExpression is null && HaloWidth == 0 && HaloWidthExpression is null && SdfHaloBlurExpression is null &&
-        (_rasterSprites is null || _rasterSprites.Values.All(sprite => sprite.SdfEncoding is null && sprite.Entry.StretchX.Count == 0 && sprite.Entry.StretchY.Count == 0 && sprite.Entry.Content == new Rect2D(0, 0, sprite.Entry.Region.Width, sprite.Entry.Region.Height)));
+        (_rasterSprites is null || _rasterSprites.Values.All(sprite => sprite.SdfEncoding is null && sprite.Entry.StretchX.Count <= 1 && sprite.Entry.StretchY.Count <= 1 && sprite.Entry.Content == new Rect2D(0, 0, sprite.Entry.Region.Width, sprite.Entry.Region.Height)));
 
     /// <summary>Prepares point raster symbols outside Record; all GPU resource owners must outlive consuming GPU work.</summary>
     /// <param name="icons">Up to4096 exact names mapped to explicit borrowed raster sprites; copied.</param>

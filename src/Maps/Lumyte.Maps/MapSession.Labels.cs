@@ -114,7 +114,7 @@ public sealed partial class MapSession
         double bottom = double.NegativeInfinity;
         foreach (GlyphPlacement placement in placements)
         {
-            Rect2D bounds = OutlineBounds(placement.Geometry.Path);
+            Rect2D bounds = placement.SourceClip ?? OutlineBounds(placement.Geometry.Path);
             foreach (Vector2 corner in new Vector2[] { new(bounds.X, bounds.Y), new(bounds.X + bounds.Width, bounds.Y), new(bounds.X, bounds.Y + bounds.Height), new(bounds.X + bounds.Width, bounds.Y + bounds.Height) })
             {
                 var point = Vector2.Transform(corner, placement.Transform);
@@ -526,6 +526,11 @@ public sealed partial class MapSession
                 try
                 {
                     canvas.ConcatTransform(placement.Transform);
+                    if (placement.SourceClip is { } sourceClip)
+                    {
+                        canvas.ClipOwnershipRect(sourceClip);
+                    }
+
                     if (style.TryGetRasterSprite(placement.Geometry, out MapPreparedSprite? sprite))
                     {
                         float opacity = style.ResolveColorOpacity(feature, Camera.Zoom);
@@ -562,7 +567,10 @@ public sealed partial class MapSession
         }
     }
 
-    private readonly record struct GlyphPlacement(TextGeometry2D Geometry, Matrix3x2 Transform);
+    private readonly record struct GlyphPlacement(TextGeometry2D Geometry, Matrix3x2 Transform)
+    {
+        public Rect2D? SourceClip { get; init; }
+    }
 
     private readonly record struct LabelBox(double Left, double Top, double Right, double Bottom, bool IgnorePlacement = false);
 }

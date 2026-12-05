@@ -40,12 +40,19 @@ public sealed partial class MapSession
             throw new InvalidOperationException("Icon fitting exceeds finite transform capacity.");
         }
 
+        if (StretchSprite(icon, iconLayout) is { } sprite)
+        {
+            _ = FitSlices(iconLayout.Bounds.Width, (double)result.M11 * iconLayout.Bounds.Width, iconScale, sprite.Entry.PixelRatio, sprite.Entry.StretchX);
+            _ = FitSlices(iconLayout.Bounds.Height, (double)result.M22 * iconLayout.Bounds.Height, iconScale, sprite.Entry.PixelRatio, sprite.Entry.StretchY);
+        }
+
         return result;
     }
 
     private GlyphPlacement[] FittedIconGlyphs(MapStyleLayer paint, TextLayout2D icon, TextLayout2D text, MapTileFeature feature, Vector2 anchor, int candidate = -1)
     {
         Matrix3x2 transform = IconFitTransform(paint, icon, text, feature, Camera.Zoom, anchor, candidate);
-        return icon.Geometry.Select(geometry => new GlyphPlacement(geometry, transform)).ToArray();
+        return StretchSprite(paint.Label!, icon) is { } sprite ? NinePatchGlyphs(icon, sprite, transform, paint.Label!.ResolvePointScale(feature, Camera.Zoom))
+            : icon.Geometry.Select(geometry => new GlyphPlacement(geometry, transform)).ToArray();
     }
 }

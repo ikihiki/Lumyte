@@ -180,6 +180,94 @@ public sealed class CartographicStyleTests
         Assert.Equal(0, canvas.End().Count);
     }
 
+    /// <summary>Explicit single stretch bands preserve scaled border widths while sharing one source atlas.</summary>
+    /// <param name="ratio">Source texels per logical pixel.</param>
+    /// <param name="scale">Intrinsic icon border scale.</param>
+    /// <param name="mode">Axes fitted around text.</param>
+    /// <param name="width">Expected target width.</param>
+    /// <param name="height">Expected target height.</param>
+    /// <returns>Nine independent ownership clips and unchanged source resource assertions.</returns>
+    [Theory]
+    [InlineData(1, 1, MapIconTextFit.Both, 28, 14)]
+    [InlineData(2, 1, MapIconTextFit.Both, 28, 14)]
+    [InlineData(2, 2, MapIconTextFit.Both, 28, 14)]
+    [InlineData(1, 1, MapIconTextFit.Width, 28, 8)]
+    [InlineData(1, 1, MapIconTextFit.Height, 8, 14)]
+    public async Task NinePatchFitRecordingAsync(int ratio, int scale, MapIconTextFit mode, float width, float height)
+    {
+        using var texture = new RasterTexture();
+        using IGraphicsTextureView view = texture.CreateView();
+        using var sampler = new RasterSampler();
+        var image = new Image2D(view, sampler);
+        string metadata = "{\"panel\":{\"x\":0,\"y\":0,\"width\":8,\"height\":8,\"pixelRatio\":" + ratio + ",\"stretchX\":[[2,6]],\"stretchY\":[[2,6]]}}";
+        var manifest = MapLibreSpriteManifest.Parse(metadata, 16, 16);
+        var sprite = new MapPreparedSprite(image, manifest.Entries["panel"]);
+        var icon = MapLabelStyle.RasterIcons(new Dictionary<string, MapPreparedSprite> { ["panel"] = sprite }, MapStyleExpression.Parse("\"panel\""), pointScale: scale, avoidCollisions: false);
+        var text = MapLabelStyle.Icons(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, MapStyleExpression.Parse("\"Cafe\""), avoidCollisions: false);
+        MapStyleLayer pair = MapStyleLayer.PairedSymbols("poi", icon, text).WithIconTextFit(mode, new(2, 2, 2, 2));
+        await using Scene scene = await Scene.CreateAsync([pair]);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        DrawImageCommand2D[] images = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(Record(scene.Map))!).OfType<DrawImageCommand2D>().ToArray();
+        Assert.Equal(18, images.Length);
+        Assert.All(images, command => Assert.Same(image, command.Image));
+        Assert.All(images, command => Assert.True(command.State.Clip.Elements[^1].IsOwnership));
+        Assert.Equal(scale, images[0].State.Transform.M11, 4);
+        Assert.Equal(scale, images[0].State.Transform.M22, 4);
+        Assert.Equal((width - (4f * scale / ratio)) / (4f / ratio), images[4].State.Transform.M11, 4);
+        Assert.Equal((height - (4f * scale / ratio)) / (4f / ratio), images[4].State.Transform.M22, 4);
+        Assert.Equal(128 - (width / 2), images[0].State.Transform.M31, 4);
+        Assert.Equal(128 - (height / 2), images[0].State.Transform.M32, 4);
+        Assert.False(texture.Disposed);
+    }
+
+    /// <summary>Unsupported multiple stretch bands and cropped content are not silently treated as ordinary borders.</summary>
+    /// <param name="setting">Unsupported stretch or content declaration.</param>
+    [Theory]
+    [InlineData("\"stretchX\":[[1,2],[4,6]]")]
+    [InlineData("\"stretchX\":[[2,6]],\"content\":[1,1,7,7]")]
+    public void UnsupportedNinePatchProfile(string setting)
+    {
+        using var texture = new RasterTexture();
+        using IGraphicsTextureView view = texture.CreateView();
+        using var sampler = new RasterSampler();
+        var manifest = MapLibreSpriteManifest.Parse("{\"panel\":{\"x\":0,\"y\":0,\"width\":8,\"height\":8," + setting + "}}", 16, 16);
+        var sprite = new MapPreparedSprite(new(view, sampler), manifest.Entries["panel"]);
+        var icon = MapLabelStyle.RasterIcons(new Dictionary<string, MapPreparedSprite> { ["panel"] = sprite }, MapStyleExpression.Parse("\"panel\""));
+        var text = MapLabelStyle.Icons(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, MapStyleExpression.Parse("\"Cafe\""));
+        var pair = MapStyleLayer.PairedSymbols("poi", icon, text);
+        Assert.Throws<NotSupportedException>(() => pair.WithIconTextFit(MapIconTextFit.Both));
+    }
+
+    /// <summary>Fixed-border capacity and recording budgets reject before writes, including empty feature paths.</summary>
+    /// <param name="empty">Use no source paths to exercise the base preflight reservation.</param>
+    /// <returns>Zero-write capacity and CPU budget assertions.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NinePatchFitPreflightAsync(bool empty)
+    {
+        using var texture = new RasterTexture();
+        using IGraphicsTextureView view = texture.CreateView();
+        using var sampler = new RasterSampler();
+        var manifest = MapLibreSpriteManifest.Parse("""{"panel":{"x":0,"y":0,"width":8,"height":8,"stretchX":[[2,6]],"stretchY":[[2,6]]}}""", 16, 16);
+        var sprite = new MapPreparedSprite(new(view, sampler), manifest.Entries["panel"]);
+        var icon = MapLabelStyle.RasterIcons(new Dictionary<string, MapPreparedSprite> { ["panel"] = sprite }, MapStyleExpression.Parse("\"panel\""));
+        var text = MapLabelStyle.Icons(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, MapStyleExpression.Parse("\"Cafe\""));
+        MapStyleLayer pair = MapStyleLayer.PairedSymbols("poi", icon, text).WithIconTextFit(MapIconTextFit.Both);
+        MapTileContent? content = empty ? new([new("poi", 1024, [new(1, MapGeometryType.Point, [], [])])], "v1", 65536, 65536) : null;
+        await using Scene budget = await Scene.CreateAsync([pair], new() { MaxRecordingCpuBytes = 8192 }, content: content);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => budget.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+        var largeIcon = MapLabelStyle.RasterIcons(new Dictionary<string, MapPreparedSprite> { ["panel"] = sprite }, MapStyleExpression.Parse("\"panel\""), pointScale: 4);
+        MapStyleLayer tooSmall = MapStyleLayer.PairedSymbols("poi", largeIcon, text).WithIconTextFit(MapIconTextFit.Both);
+        await using Scene capacity = await Scene.CreateAsync([tooSmall], content: content);
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => capacity.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
     /// <summary>Camera fit selection and interpolated padding match literal styles at each camera, without mutating prototypes.</summary>
     /// <param name="zoom">Continuous camera zoom.</param>
     /// <param name="mode">Expected discrete fit mode.</param>
