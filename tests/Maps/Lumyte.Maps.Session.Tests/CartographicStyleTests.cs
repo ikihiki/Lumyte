@@ -220,10 +220,9 @@ public sealed class CartographicStyleTests
         Assert.False(texture.Disposed);
     }
 
-    /// <summary>Unsupported multiple stretch bands and cropped content are not silently treated as ordinary borders.</summary>
+    /// <summary>Cropped content is not silently treated as ordinary full-image borders.</summary>
     /// <param name="setting">Unsupported stretch or content declaration.</param>
     [Theory]
-    [InlineData("\"stretchX\":[[1,2],[4,6]]")]
     [InlineData("\"stretchX\":[[2,6]],\"content\":[1,1,7,7]")]
     public void UnsupportedNinePatchProfile(string setting)
     {
@@ -236,6 +235,57 @@ public sealed class CartographicStyleTests
         var text = MapLabelStyle.Icons(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, MapStyleExpression.Parse("\"Cafe\""));
         var pair = MapStyleLayer.PairedSymbols("poi", icon, text);
         Assert.Throws<NotSupportedException>(() => pair.WithIconTextFit(MapIconTextFit.Both));
+    }
+
+    /// <summary>Multiple stretches share expansion in proportion to source lengths and preserve internal fixed regions.</summary>
+    /// <param name="ratio">Source density.</param>
+    /// <returns>Recorded patch counts, scales and shared output clipping assertions.</returns>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task MultiBandFitRecordingAsync(int ratio)
+    {
+        using var texture = new RasterTexture();
+        using IGraphicsTextureView view = texture.CreateView();
+        using var sampler = new RasterSampler();
+        string metadata = "{\"panel\":{\"x\":0,\"y\":0,\"width\":8,\"height\":8,\"pixelRatio\":" + ratio + ",\"stretchX\":[[1,2],[4,6]],\"stretchY\":[[1,2],[4,6]]}}";
+        var manifest = MapLibreSpriteManifest.Parse(metadata, 16, 16);
+        var sprite = new MapPreparedSprite(new(view, sampler), manifest.Entries["panel"]);
+        var icon = MapLabelStyle.RasterIcons(new Dictionary<string, MapPreparedSprite> { ["panel"] = sprite }, MapStyleExpression.Parse("\"panel\""), avoidCollisions: false);
+        var text = MapLabelStyle.Icons(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, MapStyleExpression.Parse("\"Cafe\""), avoidCollisions: false);
+        MapStyleLayer pair = MapStyleLayer.PairedSymbols("poi", icon, text).WithIconTextFit(MapIconTextFit.Both, new(2, 2, 2, 2));
+        await using Scene scene = await Scene.CreateAsync([pair]);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        DrawImageCommand2D[] images = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(Record(scene.Map))!).OfType<DrawImageCommand2D>().ToArray();
+        Assert.Equal(50, images.Length);
+        Assert.Equal(1, images[0].State.Transform.M11, 4);
+        Assert.Equal(1, images[2].State.Transform.M11, 4);
+        Assert.Equal((28 - (5f / ratio)) / (3f / ratio), images[1].State.Transform.M11, 4);
+        Assert.Equal(images[1].State.Transform.M11, images[3].State.Transform.M11, 4);
+        Assert.All(images, command => Assert.Same(sprite.Image, command.Image));
+        Assert.All(images, command => Assert.Equal(Matrix3x2.Identity, command.State.Clip.Elements[^1].Transform));
+    }
+
+    /// <summary>Declared interval products are capped before allocating placements or writing commands.</summary>
+    /// <returns>Patch-cap zero-write rejection.</returns>
+    [Fact]
+    public async Task MultiBandPatchCapacityAsync()
+    {
+        using var texture = new RasterTexture { Width = 128, Height = 128 };
+        using IGraphicsTextureView view = texture.CreateView();
+        using var sampler = new RasterSampler();
+        string bands = System.Text.Json.JsonSerializer.Serialize(Enumerable.Range(0, 32).Select(index => new[] { (index * 2) + 1, (index * 2) + 2 }));
+        var manifest = MapLibreSpriteManifest.Parse("{\"panel\":{\"x\":0,\"y\":0,\"width\":128,\"height\":128,\"stretchX\":" + bands + ",\"stretchY\":" + bands + "}}", 128, 128);
+        var sprite = new MapPreparedSprite(new(view, sampler), manifest.Entries["panel"]);
+        var icon = MapLabelStyle.RasterIcons(new Dictionary<string, MapPreparedSprite> { ["panel"] = sprite }, MapStyleExpression.Parse("\"panel\""), pointScale: 0.01f);
+        var text = MapLabelStyle.Icons(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, MapStyleExpression.Parse("\"Cafe\""));
+        MapStyleLayer pair = MapStyleLayer.PairedSymbols("poi", icon, text).WithIconTextFit(MapIconTextFit.Both);
+        await using Scene scene = await Scene.CreateAsync([pair]);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Contains("1024", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(0, canvas.End().Count);
     }
 
     /// <summary>Fixed-border capacity and recording budgets reject before writes, including empty feature paths.</summary>
@@ -3022,9 +3072,9 @@ public sealed class CartographicStyleTests
 
     private sealed class RasterTexture : IGraphicsTexture
     {
-        public uint Width => 16;
+        public uint Width { get; init; } = 16;
 
-        public uint Height => 16;
+        public uint Height { get; init; } = 16;
 
         public uint MipLevels => 1;
 

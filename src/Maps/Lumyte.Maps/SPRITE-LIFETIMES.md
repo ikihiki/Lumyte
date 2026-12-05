@@ -193,9 +193,9 @@ axes. Output dimensions are positive and at most65536; finite nondegenerate
 transforms are preflighted before recording. No text reshaping occurs.
 
 This path rejects icon offsets, rotation/screen translation, noncentral icon
-anchors, SDF icons/halos, content-cropped and multiple-stretch-band sprites. Fixed
+anchors, SDF icons/halos, content-cropped sprites. Fixed
 and bounded variable text anchors/offsets are supported. Ordinary images use
-affine scaling; explicit single-band stretch metadata preserves fixed borders. Dynamic icon/
+affine scaling; explicit stretch metadata preserves fixed borders and internal fixed regions. Dynamic icon/
 text size remains supported within existing bounds. Optional missing text leaves
 its intrinsic icon; missing optional icons leave text, with no invented fit box.
 Existing collision/edge tests use the fitted geometry. Conservative visibility
@@ -233,7 +233,7 @@ the point. The original text snapshot is neither reshaped nor moved by fitting.
 Icon anchor must remain centered with no icon offset; both members remain
 unrotated without screen translation. Bounded text variable-anchor retries also
 refit the icon per candidate. SDF/halo and
-multiple-stretch-band/cropped icon restrictions remain. Existing text offset preflight,
+cropped icon restrictions remain. Existing text offset preflight,
 visibility bounds and GPU lifetime contracts are reused. Real atlas GPU checks
 include a top-left text anchor plus em offset at DPI1/2; official renderer parity
 is not established.
@@ -250,30 +250,50 @@ text fallback, otherwise the first allowed icon fallback; record at most once.
 Missing text still uses the intrinsic optional icon route, with no fitted text box.
 Preflight validates all fitted transforms, and existing paired candidate/CPU
 reservations account for every attempt before recording. Fixed icon anchors,
-rotation, SDF/halo/cropped/multiple-band restrictions and resource pin/retirement/stop
+rotation, SDF/halo/cropped restrictions and resource pin/retirement/stop
 contracts remain unchanged. Vulkan readback covers a blocked initial pair followed
 by a successful fitted alternative, not official renderer placement parity.
 
 
-## Explicit single-band color sprite stretching
+## Explicit color sprite stretching
 
-One declared source-texel stretch interval per axis produces at most nine clipped
-placements of the original immutable raster rectangle. Nonstretch border widths
+Sorted disjoint source-texel stretch intervals produce at most1024 clipped
+placements of the original immutable raster rectangle per candidate. Nonstretch border widths
 are converted by pixelRatio and scaled by icon-size; center intervals receive the
 remaining fitted extent. An undeclared axis scales affinely. Reject target sizes
 not exceeding fixed borders and any degenerate slice transform during preflight;
-there is no silent border compression. Multiple intervals, custom content bounds,
-SDF/halo sprites and icon offsets/rotation remain unsupported for fitting.
+there is no silent border compression. Custom content bounds, SDF/halo sprites and icon offsets/rotation remain unsupported for fitting.
 
 Each placement borrows the same geometry/image/atlas source and adds a hard
-half-open ownership clip over its source slice. No CPU pixel copies, uploads,
+half-open output-space ownership clip captured before its local transform. No CPU pixel copies, uploads,
 views, samplers, allocations with disposal obligations or independent owners are
 created. Collision/edge tests use slice bounds. CPU recording accounting includes
-up to nine image/clip placements per candidate and base preflight work even for
-empty feature paths. Catalog-use pins must cover every slice through confirmed
+the actual bounded image/clip count per candidate and base preflight work even
+for empty feature paths. Catalog-use pins must cover every slice through confirmed
 GPU completion; existing stop/drain and failure-retention contracts are unchanged.
 
 A real nearest-sampled ratio2 atlas test checks nine-band colors, opacity/source
 alpha, border widths and outside pixels at DPI1/2 and icon-size1/2. Arbitrary
 fractional seam behavior, linear filtering and official MapLibre content/stretch
 layout equivalence remain unverified; no comprehensive nine-patch claim is made.
+
+
+## Multi-band fitting and shared output endpoints
+
+Accept up to256 sorted disjoint intervals per axis from immutable metadata, with
+at most513 source slices on one axis and a hard1024 Cartesian patch cap per
+candidate. Preserve fixed-region size at icon scale and allocate remaining target
+extent proportionally across stretch lengths. Reject nonpositive remaining extent,
+collapsed float scales or over-cap products in whole-record preflight. Account
+65536 bytes per feature/candidate before allocating slice arrays, even without
+source paths, then scale recording charges by actual patch count. No unbounded
+candidate expansion, new graphics resources, uploads or disposal paths exist.
+
+Store shared axis destination endpoints and derive output rectangles from them.
+Capture ownership in output space before the piece transform, not by independently
+transforming source clip bounds. Use these rectangles for collision bounds too.
+Original geometry, image paint, atlas source and submission pins are still shared;
+stop/drain/unknown completion retains all original resource contracts. Real Vulkan
+readback includes multiple bands and internal alpha samples at DPI1/1.5/2 under
+nearest filtering. This does not prove arbitrary filtering/seam or official content,
+SDF and layout parity.

@@ -58,9 +58,9 @@ public sealed partial class MapVisualTests
 
         IGraphicsTextureView view = texture.CreateView();
         IGraphicsSampler sampler = device.CreateSampler(new() { MinFilter = FilterMode.Nearest, MagFilter = FilterMode.Nearest, MipmapFilter = FilterMode.Nearest, AddressU = AddressMode.ClampToEdge, AddressV = AddressMode.ClampToEdge });
-        var manifest = MapLibreSpriteManifest.Parse("""{"panel":{"x":0,"y":0,"width":16,"height":16,"pixelRatio":2,"stretchX":[[4,12]],"stretchY":[[4,12]]}}""", 16, 16);
+        var manifest = MapLibreSpriteManifest.Parse("""{"panel":{"x":0,"y":0,"width":16,"height":16,"pixelRatio":2,"stretchX":[[4,12]],"stretchY":[[4,12]]},"bands":{"x":0,"y":0,"width":16,"height":16,"pixelRatio":2,"stretchX":[[4,6],[10,12]],"stretchY":[[4,6],[10,12]]}}""", 16, 16);
         await using var atlas = MapSpriteAtlasOwner.AdoptUploaded(texture, view, sampler, manifest);
-        foreach (float dpi in new[] { 1f, 2f })
+        foreach ((float dpi, bool multiband) in new[] { (1f, false), (1.5f, false), (2f, false), (1f, true), (1.5f, true), (2f, true) })
         {
             foreach (int scale in new[] { 1, 2 })
             {
@@ -68,6 +68,11 @@ public sealed partial class MapVisualTests
                 {
                     using var use = MapSpriteCatalogUse.Acquire(new Dictionary<string, MapSpriteAtlasOwner> { ["default"] = atlas });
                     string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"panel\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":\"panel\",\"icon-size\":" + scale + ",\"icon-text-fit\":\"both\",\"icon-text-fit-padding\":[4,4,4,4],\"text-font\":[\"Test Font\"],\"text-field\":\"Point\"},\"paint\":{\"text-opacity\":0,\"icon-opacity\":" + opacity.ToString(System.Globalization.CultureInfo.InvariantCulture) + "}}]}";
+                    if (multiband)
+                    {
+                        json = json.Replace("\"icon-image\":\"panel\"", "\"icon-image\":\"bands\"", StringComparison.Ordinal);
+                    }
+
                     var texts = new Dictionary<string, MapLibreTextCatalog> { ["panel"] = new(new Dictionary<string, TextLayout2D> { ["Point"] = RectangleLayout("Point", 1) }, ["Test Font"]) };
                     MapStyle imported = MapLibreStyle.ParseWithRasterIcons(json, "cartographic-gpu", "v1", "osm", use.Sprites, texts);
                     var style = new MapStyle(imported.SchemaId, "v1", new(0, 0, 0, 1), imported.Layers);
@@ -97,6 +102,11 @@ public sealed partial class MapVisualTests
                     Pixel(pixels, dpi, 256, 72, 0, solid, solid);
                     Pixel(pixels, dpi, 269, 72, solid, solid, solid);
                     Pixel(pixels, dpi, 256, 64, 0, half, half);
+                    for (int x = 250; x <= 262; x++)
+                    {
+                        Pixel(pixels, dpi, x, 64, 0, half, half);
+                    }
+
                     Pixel(pixels, dpi, 245, 56, scale == 1 ? (byte)0 : solid, scale == 1 ? solid : (byte)0, 0);
                     Pixel(pixels, dpi, 240, 64, 0, 0, 0);
                     Pixel(pixels, dpi, 256, 54, 0, 0, 0);

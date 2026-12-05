@@ -570,14 +570,23 @@ public sealed partial class MapSession
                             if (active.IconTextFit != MapIconTextFit.None && fitIcon is not null && fitText is not null && fitIcon.Geometry.Count > 0 && fitText.Geometry.Count > 0)
                             {
                                 int fitCandidates = active.CompanionLabel!.VariableAnchors.Count;
-                                for (int candidate = 0; candidate < Math.Max(1, fitCandidates); candidate++)
+                                bool stretched = StretchSprite(labels, fitIcon) is not null;
+                                if (stretched)
                                 {
-                                    _ = IconFitTransform(active, fitIcon, fitText, feature, Camera.Zoom, Vector2.Zero, fitCandidates == 0 ? -1 : candidate);
+                                    perCopy = checked(perCopy + (65536L * Math.Max(1, fitCandidates)));
+                                    if (perCopy > remaining / copies)
+                                    {
+                                        throw new InvalidOperationException("Map stretch preflight reservation exceeded before allocating slices.");
+                                    }
                                 }
 
-                                bool stretched = StretchSprite(labels, fitIcon) is not null;
-                                labelCharge = checked((labelCharge * (stretched ? 10 : 2)) + (stretched ? 8192 : 1024));
-                                perCopy = checked(perCopy + (stretched ? 8192 : 0));
+                                int fitPatches = 1;
+                                for (int candidate = 0; candidate < Math.Max(1, fitCandidates); candidate++)
+                                {
+                                    _ = IconFitTransform(active, fitIcon, fitText, feature, Camera.Zoom, Vector2.Zero, out fitPatches, fitCandidates == 0 ? -1 : candidate);
+                                }
+
+                                labelCharge = checked((labelCharge * (stretched ? fitPatches + 1 : 2)) + (stretched ? 65536 : 1024));
                             }
 
                             long vertices = feature.Paths.Sum(path => (long)path.Points.Length);

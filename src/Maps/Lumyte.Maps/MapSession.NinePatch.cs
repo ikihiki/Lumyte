@@ -13,42 +13,49 @@ public sealed partial class MapSession
             return [new(0, extent, 0, (float)target)];
         }
 
-        if (stretches.Count != 1)
+        double stretchedSource = 0;
+        foreach (MapLibreSpriteStretch interval in stretches)
         {
-            throw new NotSupportedException("Fitted sprites currently support one stretch interval per axis.");
+            stretchedSource += (interval.End / ratio) - (double)(interval.Start / ratio);
         }
 
-        float start = stretches[0].Start / ratio;
-        float end = stretches[0].End / ratio;
-        double leading = start * (double)scale;
-        double trailing = (extent - (double)end) * scale;
-        double center = target - leading - trailing;
-        if (!double.IsFinite(center) || center <= 0 || (float)center <= 0)
+        double fixedSource = extent - stretchedSource;
+        double remaining = target - (fixedSource * scale);
+        if (!double.IsFinite(remaining) || remaining <= 0 || stretchedSource <= 0)
         {
-            throw new InvalidOperationException("Fitted sprite dimensions must exceed their fixed scaled borders.");
+            throw new InvalidOperationException("Fitted sprite dimensions must exceed their fixed scaled regions.");
         }
 
-        var slices = new List<FitSlice>(3);
-        if (start > 0)
+        var slices = new List<FitSlice>((stretches.Count * 2) + 1);
+        double destination = 0;
+        float source = 0;
+        void Append(float sourceEnd, bool stretch)
         {
-            slices.Add(new(0, start, 0, (float)leading));
-        }
+            if (sourceEnd == source)
+            {
+                return;
+            }
 
-        slices.Add(new(start, end - start, (float)leading, (float)center));
-        if (end < extent)
-        {
-            slices.Add(new(end, extent - end, (float)(leading + center), (float)trailing));
-        }
-
-        foreach (FitSlice slice in slices)
-        {
+            double next = sourceEnd == extent ? target : destination + ((sourceEnd - (double)source) * (stretch ? remaining / stretchedSource : scale));
+            var slice = new FitSlice(source, sourceEnd, (float)destination, (float)next);
             float factor = slice.DestinationLength / slice.SourceLength;
             if (!float.IsFinite(factor) || factor <= 0)
             {
                 throw new InvalidOperationException("Fitted stretch slice transform must remain positive and finite.");
             }
+
+            slices.Add(slice);
+            destination = next;
+            source = sourceEnd;
         }
 
+        foreach (MapLibreSpriteStretch interval in stretches)
+        {
+            Append(interval.Start / ratio, false);
+            Append(interval.End / ratio, true);
+        }
+
+        Append(extent, false);
         return slices.ToArray();
     }
 
@@ -69,12 +76,20 @@ public sealed partial class MapSession
                 float sx = x.DestinationLength / x.SourceLength;
                 float sy = y.DestinationLength / y.SourceLength;
                 Matrix3x2 transform = Matrix3x2.CreateScale(sx, sy) * Matrix3x2.CreateTranslation(fitted.M31 + x.DestinationStart - (x.SourceStart * sx), fitted.M32 + y.DestinationStart - (y.SourceStart * sy));
-                placements[index++] = new(layout.Geometry[0], transform) { SourceClip = new(x.SourceStart, y.SourceStart, x.SourceLength, y.SourceLength) };
+                placements[index++] = new(layout.Geometry[0], transform)
+                {
+                    OwnershipClip = new(fitted.M31 + x.DestinationStart, fitted.M32 + y.DestinationStart, fitted.M31 + x.DestinationEnd, fitted.M32 + y.DestinationEnd),
+                };
             }
         }
 
         return placements;
     }
 
-    private readonly record struct FitSlice(float SourceStart, float SourceLength, float DestinationStart, float DestinationLength);
+    private readonly record struct FitSlice(float SourceStart, float SourceEnd, float DestinationStart, float DestinationEnd)
+    {
+        public float SourceLength => SourceEnd - SourceStart;
+
+        public float DestinationLength => DestinationEnd - DestinationStart;
+    }
 }

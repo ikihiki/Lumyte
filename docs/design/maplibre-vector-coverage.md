@@ -95,7 +95,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.icon-optional`: 制限付き（literal boolean、固定point pairでicon欠落／衝突時にtextを許可。単独iconでは効果なし）
 - `layout.icon-rotation-alignment`: 未対応
 - `layout.icon-size`: 基本対応（prepared point icon、literal／camera・feature式の非負scale。feature scale上限64）
-- `layout.icon-text-fit`: 制限付き（literal／camera式 none／width／height／both、中央icon＋固定9方向／最大9可変text-anchor、text-offset／radial式・text scale対応の無回転point pair、prepared text boundsへfitting。vector／color bitmap、各軸1stretch区間の最大9分割で固定border幅を保持。icon offset・SDF・複数stretch区間・content crop・icon haloは拒否。可変候補ごとにfit／衝突判定、全候補を試してからoptional fallback。Vulkan atlas描画検証、公式比較未完）
+- `layout.icon-text-fit`: 制限付き（literal／camera式 none／width／height／both、中央icon＋固定9方向／最大9可変text-anchor、text-offset／radial式・text scale対応の無回転point pair、prepared text boundsへfitting。vector／color bitmap、複数stretch区間へ比例配分しborder／内部固定領域を保持（候補ごとに最大1024分割）。icon offset・SDF・content crop・icon haloは拒否。可変候補ごとにfit／衝突判定、全候補を試してからoptional fallback。Vulkan atlas描画検証、公式比較未完）
 - `layout.icon-text-fit-padding`: 制限付き（literal／camera式 top/right/bottom/left logical pixels、各[0,512]。zoom補間、fit対象軸のみ適用、出力寸法上限65536、変換／容量を描画前検証。feature依存は仕様に合わせ拒否。公式比較未完）
 - `layout.icon-image`: 部分対応（literal／文字列式をprepared vector／color raster／明示encoding付きalpha SDFから解決。SDFはall-SDF catalog、raw linear view・range/contour指定・既存GPU完了lease必須。取得/PNG decodeは別API、upload自動化／image型式／公式pixel parity未完）
 - `layout.icon-rotate`: 基本対応（prepared point icon、literal／feature・camera式のsigned clockwise度。公式/GPU比較は未検証）
@@ -1358,3 +1358,35 @@ nearest sampling; actual owner pins attach/retire against completed submission.
 Arbitrary fractional seams/linear-filter behavior, content bounds, multiple bands,
 SDF stretching and official renderer parity are not established. Local/unpushed;
 comprehensive requested coverage remains unfinished.
+
+
+## Local multi-band stretch and output ownership group
+
+Sprite fit now handles the manifest's sorted/disjoint stretch interval lists, not
+just one interval per axis. Remaining fitted space is shared in proportion to
+stretch-source lengths; outer borders and internal fixed regions preserve icon
+scale/pixelRatio. Adjacent intervals omit zero-length gaps. Each axis is bounded
+by manifest256 intervals (at most513 slices), and the Cartesian product explicitly
+caps1024 patches per candidate before placement allocation or canvas writes.
+Too-small target or collapsed/nonfinite float slice scales still reject.
+
+Each axis retains shared destination endpoints; output-space hard ownership clips
+are captured before individual piece transforms. Adjacent slices use identical
+translated endpoints rather than independently transformed source clips, and
+collision bounds use the same output rectangles. The superseded source-clip field
+was removed, replacing rather than duplicating per-placement clipping storage.
+Source geometry/images/atlas pins remain unchanged. CPU preflight reserves65536
+bytes per candidate/feature before constructing slices (including no source paths),
+and member charges scale by actual patch count+1 with65536 additional per-attempt
+allowance. Existing total recording/candidate/resource limits still apply.
+
+Final full MapsSession562 passed/0 skipped, including13 actual software-Vulkan
+tests. Added unequal multi-band proportional-scale/fixed-inner-band checks at
+ratios1/2, source identity/output clip transform assertions, and4225-patch input
+zero-write rejection at the1024 cap. Existing ordinary/empty-feature CPU rejection
+and single-band/width/height tests remain. Real atlas fixture now includes two
+bands per axis and DPI1/1.5/2, sizes1/2, opacities1/0.5 (24 combinations), checking
+alpha across internal ownership boundaries without gaps/double paint at sampled
+pixel centers. Nearest sampling only; broad fractional/linear-filter/official
+renderer content/SDF/layout equivalence remain unfinished. All local/unpushed;
+comprehensive requested implementation remains unfinished.

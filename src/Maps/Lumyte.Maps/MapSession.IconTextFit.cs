@@ -6,7 +6,7 @@ namespace Lumyte.Maps;
 /// <summary>Fits prepared icon geometry without reshaping text, loading resources or mutating snapshots.</summary>
 public sealed partial class MapSession
 {
-    private static Matrix3x2 IconFitTransform(MapStyleLayer paint, TextLayout2D iconLayout, TextLayout2D textLayout, MapTileFeature feature, double zoom, Vector2 anchor, int candidate = -1)
+    private static Matrix3x2 IconFitTransform(MapStyleLayer paint, TextLayout2D iconLayout, TextLayout2D textLayout, MapTileFeature feature, double zoom, Vector2 anchor, out int patchCount, int candidate = -1)
     {
         MapLabelStyle icon = paint.Label!;
         MapLabelStyle text = paint.CompanionLabel!;
@@ -40,10 +40,16 @@ public sealed partial class MapSession
             throw new InvalidOperationException("Icon fitting exceeds finite transform capacity.");
         }
 
+        patchCount = 1;
         if (StretchSprite(icon, iconLayout) is { } sprite)
         {
-            _ = FitSlices(iconLayout.Bounds.Width, (double)result.M11 * iconLayout.Bounds.Width, iconScale, sprite.Entry.PixelRatio, sprite.Entry.StretchX);
-            _ = FitSlices(iconLayout.Bounds.Height, (double)result.M22 * iconLayout.Bounds.Height, iconScale, sprite.Entry.PixelRatio, sprite.Entry.StretchY);
+            FitSlice[] horizontal = FitSlices(iconLayout.Bounds.Width, (double)result.M11 * iconLayout.Bounds.Width, iconScale, sprite.Entry.PixelRatio, sprite.Entry.StretchX);
+            FitSlice[] vertical = FitSlices(iconLayout.Bounds.Height, (double)result.M22 * iconLayout.Bounds.Height, iconScale, sprite.Entry.PixelRatio, sprite.Entry.StretchY);
+            patchCount = checked(horizontal.Length * vertical.Length);
+            if (patchCount > 1024)
+            {
+                throw new InvalidOperationException("Fitted sprite slice capacity exceeds1024 patches per candidate.");
+            }
         }
 
         return result;
@@ -51,7 +57,7 @@ public sealed partial class MapSession
 
     private GlyphPlacement[] FittedIconGlyphs(MapStyleLayer paint, TextLayout2D icon, TextLayout2D text, MapTileFeature feature, Vector2 anchor, int candidate = -1)
     {
-        Matrix3x2 transform = IconFitTransform(paint, icon, text, feature, Camera.Zoom, anchor, candidate);
+        Matrix3x2 transform = IconFitTransform(paint, icon, text, feature, Camera.Zoom, anchor, out _, candidate);
         return StretchSprite(paint.Label!, icon) is { } sprite ? NinePatchGlyphs(icon, sprite, transform, paint.Label!.ResolvePointScale(feature, Camera.Zoom))
             : icon.Geometry.Select(geometry => new GlyphPlacement(geometry, transform)).ToArray();
     }
