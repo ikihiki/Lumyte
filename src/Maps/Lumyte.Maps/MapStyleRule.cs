@@ -59,6 +59,10 @@ public sealed class MapStyleRule
     /// <summary>Gets the optional geometry restriction.</summary>
     public MapGeometryType? GeometryType { get; }
 
+    internal bool IncludePolygonOutlines { get; init; }
+
+    internal Func<MapTileFeature, bool>? FeaturePredicate { get; init; }
+
     internal bool Matches(MapTileFeature feature, double zoom)
     {
         if (zoom < MinZoom || zoom >= MaxZoom || (GeometryType is not null && feature.GeometryType != GeometryType))
@@ -97,6 +101,6 @@ public sealed class MapStyleRule
             }
         }
 
-        return true;
+        return FeaturePredicate?.Invoke(feature) ?? true;
     }
 }

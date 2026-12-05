@@ -1,0 +1,53 @@
+using Lumyte.Graphics.Drawing2D;
+using Xunit;
+
+namespace Lumyte.Maps.Session.Tests;
+
+/// <summary>MapLibre literal v8 import contracts and fail-closed unsupported features.</summary>
+public sealed class MapLibreStyleTests
+{
+    /// <summary>Painter order, defaults, color alpha, zoom selection and dash units survive import.</summary>
+    [Fact]
+    public void ImportsLiteralPaints()
+    {
+        MapStyle style = Parse("""
+            {"id":"background","type":"background","paint":{"background-color":"#abc"}},
+            {"id":"land","type":"fill","source":"osm","source-layer":"land"},
+            {"id":"roads","type":"line","source":"osm","source-layer":"roads","minzoom":5,"maxzoom":15,
+             "paint":{"line-color":"#ff000080","line-opacity":0.5,"line-width":3,"line-dasharray":[2,4]},
+             "layout":{"line-cap":"round","line-join":"bevel"}},
+            {"id":"poi","type":"circle","source":"osm","source-layer":"poi"}
+            """);
+        Assert.Equal("schema", style.SchemaId);
+        Assert.Equal(3, style.Layers.Count);
+        Assert.Equal("land", style.Layers[0].SourceLayer);
+        Assert.Equal(5, style.Layers[1].Rule!.MinZoom);
+        Assert.Equal(15, style.Layers[1].Rule!.MaxZoom);
+        Assert.Equal(LineCap2D.Round, style.Layers[1].Stroke!.Cap);
+        Assert.Equal(new float[] { 6, 12 }, style.Layers[1].Dash!.Pattern);
+        Assert.Equal(5, style.Layers[2].PointRadius);
+    }
+
+    /// <summary>Unsupported visible rendering is not silently approximated.</summary>
+    /// <param name="layer">Unsupported layer definition.</param>
+    [Theory]
+    [InlineData("{\"id\":\"x\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\"}")]
+    [InlineData("{\"id\":\"x\",\"type\":\"fill\",\"source\":\"other\",\"source-layer\":\"land\"}")]
+    [InlineData("{\"id\":\"x\",\"type\":\"fill\",\"source\":\"osm\",\"source-layer\":\"land\",\"paint\":{\"fill-pattern\":\"x\"}}")]
+    [InlineData("{\"id\":\"x\",\"type\":\"fill\",\"source\":\"osm\",\"source-layer\":\"land\",\"filter\":[\"unknown\",\"class\"]}")]
+    public void RejectsUnsupportedLayers(string layer) => Assert.Throws<NotSupportedException>(() => Parse(layer));
+
+    /// <summary>Hidden unsupported layers need not have their resources resolved.</summary>
+    [Fact]
+    public void SkipsHiddenLayers() => Assert.Empty(Parse("""{"id":"hidden","type":"symbol","layout":{"visibility":"none"}}""").Layers);
+
+    /// <summary>Duplicate layer ids fail before returning a style.</summary>
+    [Fact]
+    public void RejectsDuplicateIds() => Assert.Throws<ArgumentException>(() => Parse("""
+        {"id":"x","type":"circle","source":"osm","source-layer":"poi"},
+        {"id":"x","type":"circle","source":"osm","source-layer":"poi"}
+        """));
+
+    private static MapStyle Parse(string layers) => MapLibreStyle.Parse(
+        "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[" + layers + "]}", "schema", "revision", "osm");
+}

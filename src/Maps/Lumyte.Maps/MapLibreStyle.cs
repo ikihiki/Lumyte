@@ -1,0 +1,253 @@
+using System.Globalization;
+using System.Text.Json;
+using Lumyte.Graphics.Drawing2D;
+using Lumyte.Mathematics.Colors;
+
+namespace Lumyte.Maps;
+
+/// <summary>Imports the literal, single-vector-source 2D subset of MapLibre Style Specification v8.</summary>
+public static class MapLibreStyle
+{
+    /// <summary>Parses a style without fetching sources, sprites, glyphs or other network resources.</summary>
+    /// <param name="json">Style JSON, limited to 4 MiB of characters and depth 32.</param>
+    /// <param name="schemaId">Application-owned MVT schema matching the selected source.</param>
+    /// <param name="version">Application-owned immutable style revision.</param>
+    /// <param name="sourceId">Vector source to bind to the session's tile set.</param>
+    /// <returns>An immutable style with the document's painter order.</returns>
+    /// <exception cref="NotSupportedException">A visible layer uses an unsupported feature.</exception>
+    public static MapStyle Parse(string json, string schemaId, string version, string sourceId)
+    {
+        ArgumentNullException.ThrowIfNull(json);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceId);
+        if (json.Length > 4 * 1024 * 1024)
+        {
+            throw new ArgumentException("Style exceeds the 4 MiB character limit.", nameof(json));
+        }
+
+        using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 32 });
+        JsonElement root = document.RootElement;
+        Check(root, "version", "name", "metadata", "sources", "layers", "center", "zoom", "bearing", "pitch", "glyphs", "sprite");
+        if (root.GetProperty("version").GetInt32() != 8)
+        {
+            throw new NotSupportedException("Only MapLibre style version 8 is supported.");
+        }
+
+        JsonElement source = root.GetProperty("sources").GetProperty(sourceId);
+        if (source.GetProperty("type").GetString() != "vector")
+        {
+            throw new NotSupportedException("The bound source must be vector MVT.");
+        }
+
+        JsonElement input = root.GetProperty("layers");
+        if (input.GetArrayLength() > 4096)
+        {
+            throw new NotSupportedException("At most 4096 style layers are supported.");
+        }
+
+        var layers = new List<MapStyleLayer>();
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        SRgba<float> background = default;
+        bool hasBackground = false;
+        foreach (JsonElement layer in input.EnumerateArray())
+        {
+            string id = Text(layer, "id");
+            if (!ids.Add(id))
+            {
+                throw new ArgumentException($"Duplicate layer id: {id}.", nameof(json));
+            }
+
+            JsonElement layout = Object(layer, "layout");
+            string visibility = String(layout, "visibility", "visible");
+            if (visibility == "none")
+            {
+                continue;
+            }
+
+            if (visibility != "visible")
+            {
+                throw new NotSupportedException($"Invalid visibility in layer {id}.");
+            }
+
+            Check(layer, "id", "type", "source", "source-layer", "minzoom", "maxzoom", "filter", "layout", "paint", "metadata");
+            string type = Text(layer, "type");
+            JsonElement paint = Object(layer, "paint");
+            double minZoom = Number(layer, "minzoom", 0);
+            double maxZoom = Number(layer, "maxzoom", 24);
+            if (minZoom < 0 || maxZoom > 24 || minZoom >= maxZoom)
+            {
+                throw new NotSupportedException($"Invalid zoom range in layer {id}.");
+            }
+
+            if (type == "background")
+            {
+                Check(layout, "visibility");
+                Check(paint, "background-color", "background-opacity");
+                if (hasBackground || layers.Count != 0 || minZoom != 0 || maxZoom != 24 || layer.TryGetProperty("filter", out _))
+                {
+                    throw new NotSupportedException("Only one unfiltered, full-zoom background before geometry is supported.");
+                }
+
+                background = Color(paint, "background-color", Number(paint, "background-opacity", 1));
+                hasBackground = true;
+                continue;
+            }
+
+            if (Text(layer, "source") != sourceId)
+            {
+                throw new NotSupportedException($"Layer {id} uses a different source; multi-source sessions are unsupported.");
+            }
+
+            string sourceLayer = Text(layer, "source-layer");
+            MapGeometryType? geometry = type switch
+            {
+                "fill" => MapGeometryType.Polygon,
+                "line" => null,
+                "circle" => MapGeometryType.Point,
+                _ => throw new NotSupportedException($"Unsupported layer type {type} in {id}."),
+            };
+
+            // The engine camera ends at 22; a spec maxzoom of 24 includes that endpoint.
+            var rule = new MapStyleRule(minZoom: Math.Min(minZoom, 22.999), maxZoom: Math.Min(maxZoom, 23), geometryType: geometry)
+            {
+                IncludePolygonOutlines = type == "line",
+                FeaturePredicate = layer.TryGetProperty("filter", out JsonElement filter) ? MapLibreStyleFilter.Compile(filter) : null,
+            };
+
+            SRgba<float> color = Color(paint, type + "-color", Number(paint, type + "-opacity", 1));
+            switch (type)
+            {
+                case "fill":
+                    Check(layout, "visibility");
+                    Check(paint, "fill-color", "fill-opacity");
+                    layers.Add(new(sourceLayer, color, rule: rule));
+                    break;
+                case "circle":
+                    Check(layout, "visibility");
+                    Check(paint, "circle-color", "circle-opacity", "circle-radius");
+                    float radius = (float)Number(paint, "circle-radius", 5);
+                    if (radius > 0)
+                    {
+                        layers.Add(new(sourceLayer, color, pointRadius: radius, rule: rule));
+                    }
+
+                    break;
+                case "line":
+                    Check(layout, "visibility", "line-cap", "line-join", "line-miter-limit");
+                    Check(paint, "line-color", "line-opacity", "line-width", "line-dasharray");
+                    float width = (float)Number(paint, "line-width", 1);
+                    if (width <= 0)
+                    {
+                        break;
+                    }
+
+                    var stroke = new StrokeStyle2D
+                    {
+                        Width = width,
+                        Cap = String(layout, "line-cap", "butt") switch
+                        {
+                            "butt" => LineCap2D.Butt,
+                            "round" => LineCap2D.Round,
+                            "square" => LineCap2D.Square,
+                            _ => throw new NotSupportedException("Unsupported line-cap."),
+                        },
+                        Join = String(layout, "line-join", "miter") switch
+                        {
+                            "miter" => LineJoin2D.Miter,
+                            "round" => LineJoin2D.Round,
+                            "bevel" => LineJoin2D.Bevel,
+                            _ => throw new NotSupportedException("Unsupported line-join."),
+                        },
+                        MiterLimit = (float)Number(layout, "line-miter-limit", 2),
+                    };
+                    MapDashStyle? dash = null;
+                    if (paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("line-dasharray", out JsonElement pattern))
+                    {
+                        // Spec units are multiples of line width; engine units are logical pixels.
+                        dash = new MapDashStyle(pattern.EnumerateArray().Select(value => value.GetSingle() * width).ToArray());
+                    }
+
+                    layers.Add(new(sourceLayer, color, stroke, rule: rule, dash: dash));
+                    break;
+            }
+        }
+
+        return new(schemaId, version, background, layers);
+    }
+
+    private static void Check(JsonElement value, params string[] allowed)
+    {
+        if (value.ValueKind == JsonValueKind.Undefined)
+        {
+            return;
+        }
+
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (JsonProperty property in value.EnumerateObject())
+        {
+            if (!names.Add(property.Name) || !allowed.Contains(property.Name, StringComparer.Ordinal))
+            {
+                throw new NotSupportedException($"Unsupported or duplicate property: {property.Name}.");
+            }
+        }
+    }
+
+    private static JsonElement Object(JsonElement value, string name)
+        => value.TryGetProperty(name, out JsonElement result) ? result : default;
+
+    private static string Text(JsonElement value, string name)
+    {
+        string? result = value.GetProperty(name).GetString();
+        ArgumentException.ThrowIfNullOrWhiteSpace(result);
+        return result;
+    }
+
+    private static string String(JsonElement value, string name, string fallback)
+        => value.ValueKind != JsonValueKind.Undefined && value.TryGetProperty(name, out JsonElement result) ? result.GetString() ?? throw new NotSupportedException(name) : fallback;
+
+    private static double Number(JsonElement value, string name, double fallback)
+    {
+        double result = value.ValueKind != JsonValueKind.Undefined && value.TryGetProperty(name, out JsonElement item) ? item.GetDouble() : fallback;
+        if (!double.IsFinite(result) || result < 0)
+        {
+            throw new NotSupportedException($"Invalid literal number: {name}.");
+        }
+
+        return result;
+    }
+
+    private static SRgba<float> Color(JsonElement paint, string name, double opacity)
+    {
+        if (opacity > 1)
+        {
+            throw new NotSupportedException("Opacity must be between zero and one.");
+        }
+
+        string color = String(paint, name, "#000000");
+        color = color switch
+        {
+            "black" => "#000000",
+            "white" => "#ffffff",
+            "red" => "#ff0000",
+            "transparent" => "#00000000",
+            _ => color,
+        };
+        if (!color.StartsWith('#') || color.Length is not (4 or 5 or 7 or 9))
+        {
+            throw new NotSupportedException($"Unsupported color {color}; use hexadecimal RGB/RGBA literals.");
+        }
+
+        string hex = color[1..];
+        if (hex.Length <= 4)
+        {
+            hex = string.Concat(hex.Select(character => new string(character, 2)));
+        }
+
+        uint rgba = uint.Parse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        if (hex.Length == 6)
+        {
+            rgba = (rgba << 8) | 255;
+        }
+
+        return new((rgba >> 24) / 255f, ((rgba >> 16) & 255) / 255f, ((rgba >> 8) & 255) / 255f, (float)((rgba & 255) / 255d * opacity));
+    }
+}

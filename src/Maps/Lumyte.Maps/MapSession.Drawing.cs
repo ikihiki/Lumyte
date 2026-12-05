@@ -166,7 +166,7 @@ public sealed partial class MapSession
             : paint.PointRadius is not null
             ? feature.GeometryType == MapGeometryType.Point
             : paint.Stroke is null ? feature.GeometryType == MapGeometryType.Polygon
-            : feature.GeometryType == MapGeometryType.LineString || (feature.GeometryType == MapGeometryType.Polygon && paint.Rule?.GeometryType == MapGeometryType.Polygon));
+            : feature.GeometryType == MapGeometryType.LineString || (feature.GeometryType == MapGeometryType.Polygon && (paint.Rule?.GeometryType == MapGeometryType.Polygon || paint.Rule?.IncludePolygonOutlines == true)));
 
     private bool TryLabelAnchor(MapPoint point, uint extent, DrawItem item, Placement placement, int copy, double cameraX, double cameraY, out Vector2 anchor)
     {

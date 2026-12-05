@@ -9,6 +9,26 @@ namespace Lumyte.Maps.Session.Tests;
 /// <summary>Bounded cartographic paint selection, line work, symbols and text placement.</summary>
 public sealed class CartographicStyleTests
 {
+    /// <summary>Imported filters retain numeric semantics after their JSON document is disposed.</summary>
+    /// <returns>The recording assertions.</returns>
+    [Fact]
+    public async Task MapLibreFilterRecordingAsync()
+    {
+        foreach ((string filter, int count) in new[]
+        {
+            ("[\"all\",[\"==\",\"class\",\"primary\"],[\"in\",\"layer\",1,2]]", 2),
+            ("[\"==\",\"layer\",\"1\"]", 1),
+            ("[\"!has\",\"absent\"]", 2),
+            ("[\"none\",[\"has\",\"class\"]]", 1),
+        })
+        {
+            string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"roads\",\"type\":\"line\",\"source\":\"osm\",\"source-layer\":\"roads\",\"filter\":" + filter + "}]}";
+            MapStyle style = MapLibreStyle.Parse(json, "schema", "revision", "osm");
+            await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+            Assert.Equal(count, Record(scene.Map).Count);
+        }
+    }
+
     /// <summary>Attribute conditions keep scalar types and half-open continuous zoom ranges.</summary>
     /// <returns>The recording assertions.</returns>
     [Fact]
