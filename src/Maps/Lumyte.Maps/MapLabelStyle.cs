@@ -12,6 +12,7 @@ public sealed class MapLabelStyle
     private readonly Dictionary<string, long> _charges;
     private TextLayout2D? _symbol;
     private long _symbolCharge;
+    private double _visibilityMargin;
 
     /// <summary>Initializes a new instance of the <see cref="MapLabelStyle"/> class.</summary>
     /// <param name="layouts">Exact ordinal strings mapped to CPU text snapshots. Shape these outside Record.</param>
@@ -73,6 +74,7 @@ public sealed class MapLabelStyle
                 throw new ArgumentException("Line-following labels require a single shaped line.", nameof(layouts));
             }
 
+            _visibilityMargin = Math.Max(_visibilityMargin, MeasureVisibilityMargin(layout, offset, haloWidth, collisionPadding));
             long charge = Charge(layout, haloWidth);
             _layouts.Add(text, layout);
             _charges.Add(text, charge);
@@ -109,12 +111,15 @@ public sealed class MapLabelStyle
     /// <summary>Gets a value indicating whether line text is kept upright instead of following source direction.</summary>
     public bool KeepUpright { get; }
 
+    internal double VisibilityMargin => _visibilityMargin;
+
     internal static MapLabelStyle ForSymbol(TextLayout2D symbol, Vector2 offset, bool avoidCollisions)
     {
         ArgumentNullException.ThrowIfNull(symbol);
         var style = new MapLabelStyle(new Dictionary<string, TextLayout2D>(), offset: offset, avoidCollisions: avoidCollisions);
         style._symbolCharge = Charge(symbol, 0);
         style._symbol = symbol;
+        style._visibilityMargin = MeasureVisibilityMargin(symbol, offset, 0, style.CollisionPadding);
         return style;
     }
 
@@ -139,6 +144,17 @@ public sealed class MapLabelStyle
         layout = null;
         charge = 0;
         return false;
+    }
+
+    private static double MeasureVisibilityMargin(TextLayout2D layout, Vector2 offset, float haloWidth, float padding)
+    {
+        Rect2D bounds = layout.Bounds;
+        double x = Math.Max(Math.Abs((double)bounds.X), Math.Abs((double)bounds.X + bounds.Width));
+        double y = Math.Max(Math.Abs((double)bounds.Y), Math.Abs((double)bounds.Y + bounds.Height));
+
+        // Curved glyphs can extend beyond a centered layout's corner radius along an arc.
+        double radius = Math.Max(Math.Sqrt((x * x) + (y * y)), (double)bounds.Width + bounds.Height);
+        return radius + Math.Sqrt(((double)offset.X * offset.X) + ((double)offset.Y * offset.Y)) + ((double)haloWidth / 2) + padding;
     }
 
     private static long Charge(TextLayout2D layout, float haloWidth)

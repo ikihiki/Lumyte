@@ -128,31 +128,57 @@ public sealed partial class MapSession
         return new(left - margin, top - margin, right + margin, bottom + margin);
     }
 
-    private static bool OwnsLabelAnchor(Vector2 anchor, Placement placement, int copy)
+    private static bool OwnsSourceAnchor(double x, double y, uint extent, DrawItem item)
     {
-        double left = placement.Left + (copy * placement.World);
-        return anchor.X >= left && anchor.X < left + placement.Size && anchor.Y >= placement.Top && anchor.Y < placement.Top + placement.Size;
+        long factor = 1L << (item.Owner.Zoom - item.Entry.Id.Zoom);
+        Int128 left = (Int128)(item.Owner.X - (item.Entry.Id.X * factor)) * extent;
+        Int128 top = (Int128)(item.Owner.Y - (item.Entry.Id.Y * factor)) * extent;
+        var sourceX = (Int128)Math.Floor(x * factor);
+        var sourceY = (Int128)Math.Floor(y * factor);
+        return sourceX >= left && sourceX < left + extent && sourceY >= top && sourceY < top + extent;
     }
 
-    private static bool InteriorAnchor(Vector2[][] rings, out Vector2 anchor)
+    private static (double X, double Y, double Angle) SourceAnchorAt(MapTilePath path, double fraction)
+    {
+        double remaining = SourceLineLength(path, 1, 1) * Math.Clamp(fraction, 0, 1);
+        for (int index = 1; index < path.Points.Length; index++)
+        {
+            MapPoint a = path.Points[index - 1];
+            MapPoint b = path.Points[index];
+            double dx = (double)b.X - a.X;
+            double dy = (double)b.Y - a.Y;
+            double length = Math.Sqrt((dx * dx) + (dy * dy));
+            if (length > 0 && (remaining <= length || index == path.Points.Length - 1))
+            {
+                double amount = Math.Clamp(remaining / length, 0, 1);
+                return (a.X + (dx * amount), a.Y + (dy * amount), Math.Atan2(dy, dx));
+            }
+
+            remaining -= length;
+        }
+
+        return default;
+    }
+
+    private static bool InteriorAnchor(MapTileFeature feature, out (double X, double Y) anchor)
     {
         anchor = default;
-        if (rings.Length == 0 || rings[0].Length == 0)
+        if (feature.Paths.Length == 0 || feature.Paths[0].Points.Length == 0)
         {
             return false;
         }
 
-        float y = (rings[0].Min(point => point.Y) / 2) + (rings[0].Max(point => point.Y) / 2);
+        double y = ((double)feature.Paths[0].Points.Min(point => point.Y) + feature.Paths[0].Points.Max(point => point.Y)) / 2;
         var intersections = new List<double>();
-        foreach (Vector2[] ring in rings)
+        foreach (MapTilePath path in feature.Paths)
         {
-            for (int index = 0; index < ring.Length; index++)
+            for (int index = 0; index < path.Points.Length; index++)
             {
-                Vector2 a = ring[index];
-                Vector2 b = ring[(index + 1) % ring.Length];
+                MapPoint a = path.Points[index];
+                MapPoint b = path.Points[(index + 1) % path.Points.Length];
                 if ((a.Y > y) != (b.Y > y))
                 {
-                    intersections.Add(a.X + (((double)y - a.Y) * ((double)b.X - a.X) / ((double)b.Y - a.Y)));
+                    intersections.Add(a.X + ((y - a.Y) * ((double)b.X - a.X) / ((double)b.Y - a.Y)));
                 }
             }
         }
@@ -165,7 +191,7 @@ public sealed partial class MapSession
             if (width > best)
             {
                 best = width;
-                anchor = new((float)((intersections[index] / 2) + (intersections[index - 1] / 2)), y);
+                anchor = ((intersections[index] / 2) + (intersections[index - 1] / 2), y);
             }
         }
 
@@ -204,9 +230,9 @@ public sealed partial class MapSession
                 }
                 else if (style.Placement == MapLabelPlacement.PolygonInterior)
                 {
-                    Vector2[][] rings = feature.Paths.Select(path => ProjectLabelPath(path, layer.Extent, item, placement, copy, cameraX, cameraY)).ToArray();
-                    if (InteriorAnchor(rings, out Vector2 anchor) && OwnsLabelAnchor(anchor, placement, copy))
+                    if (InteriorAnchor(feature, out (double X, double Y) sourceAnchor) && OwnsSourceAnchor(sourceAnchor.X, sourceAnchor.Y, layer.Extent, item))
                     {
+                        Vector2 anchor = ProjectSourceAnchor(sourceAnchor.X, sourceAnchor.Y, layer.Extent, item, placement, copy, cameraX, cameraY);
                         Rect2D bounds = layout!.Bounds;
                         RecordLabel(canvas, layout, style, anchor + style.Offset - new Vector2(bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2)), null, accepted);
                     }
@@ -216,17 +242,19 @@ public sealed partial class MapSession
                     foreach (MapTilePath path in feature.Paths)
                     {
                         Vector2[] line = ProjectLabelPath(path, layer.Extent, item, placement, copy, cameraX, cameraY);
-                        double length = LineLength(line);
+                        double length = SourceLineLength(path, placement.World / (1 << item.Entry.Id.Zoom), layer.Extent);
                         if (length < layout!.Bounds.Width)
                         {
                             continue;
                         }
 
-                        float middleAngle = PointOnLine(line, length / 2).Angle;
+                        double middleAngle = SourceAnchorAt(path, 0.5).Angle;
+                        bool reversed = false;
                         double directionX = Math.Cos(middleAngle);
                         if (style.KeepUpright && (directionX < -0.000001 || (Math.Abs(directionX) <= 0.000001 && Math.Sin(middleAngle) < 0)))
                         {
                             Array.Reverse(line);
+                            reversed = true;
                         }
 
                         double reserved = style.RepeatDistance > 0 ? 1 + Math.Ceiling(SourceLineLength(path, placement.World / (1 << item.Entry.Id.Zoom), layer.Extent) / style.RepeatDistance) : 1;
@@ -234,8 +262,10 @@ public sealed partial class MapSession
                         for (int repeat = 0; repeat < repeats; repeat++)
                         {
                             double distance = style.RepeatDistance > 0 ? Math.Min(style.RepeatDistance / 2, length / 2) + (repeat * (double)style.RepeatDistance) : length / 2;
-                            Vector2 anchor = PointOnLine(line, distance).Point;
-                            if (distance > length || !OwnsLabelAnchor(anchor, placement, copy))
+                            double fraction = length > 0 ? distance / length : 0;
+                            (double X, double Y, double Angle) sourceAnchor = SourceAnchorAt(path, reversed ? 1 - fraction : fraction);
+                            Vector2 anchor = ProjectSourceAnchor(sourceAnchor.X, sourceAnchor.Y, layer.Extent, item, placement, copy, cameraX, cameraY);
+                            if (distance > length || !OwnsSourceAnchor(sourceAnchor.X, sourceAnchor.Y, layer.Extent, item))
                             {
                                 continue;
                             }
@@ -260,6 +290,13 @@ public sealed partial class MapSession
         }
     }
 
+    private Vector2 ProjectSourceAnchor(double x, double y, uint extent, DrawItem item, Placement placement, int copy, double cameraX, double cameraY)
+    {
+        double count = 1 << item.Entry.Id.Zoom;
+        double tileX = item.Entry.Id.X + ((placement.First + copy) * count);
+        return new((float)(((((tileX + (x / extent)) / count) - cameraX) * placement.World) + (_viewport.X / 2.0)), (float)(((((item.Entry.Id.Y + (y / extent)) / count) - cameraY) * placement.World) + (_viewport.Y / 2.0)));
+    }
+
     private Vector2[] ProjectLabelPath(MapTilePath path, uint extent, DrawItem item, Placement placement, int copy, double cameraX, double cameraY)
     {
         double count = 1 << item.Entry.Id.Zoom;
@@ -282,8 +319,9 @@ public sealed partial class MapSession
         }
 
         GlyphPlacement[] placements = curved ?? layout.Geometry.Select(geometry => new GlyphPlacement(geometry, Matrix3x2.CreateTranslation(origin))).ToArray();
-        LabelBox bounds = PlacementBounds(placements, style.CollisionPadding + ((double)style.HaloWidth / 2));
-        if (bounds.Left >= _viewport.X || bounds.Right <= 0 || bounds.Top >= _viewport.Y || bounds.Bottom <= 0
+        LabelBox ink = PlacementBounds(placements, (double)style.HaloWidth / 2);
+        LabelBox bounds = new(ink.Left - style.CollisionPadding, ink.Top - style.CollisionPadding, ink.Right + style.CollisionPadding, ink.Bottom + style.CollisionPadding);
+        if (ink.Left >= _viewport.X || ink.Right <= 0 || ink.Top >= _viewport.Y || ink.Bottom <= 0
             || (style.AvoidCollisions && accepted.Any(other => bounds.Left < other.Right && bounds.Right > other.Left && bounds.Top < other.Bottom && bounds.Bottom > other.Top)))
         {
             return;

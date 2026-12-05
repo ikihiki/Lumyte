@@ -6,6 +6,8 @@ namespace Lumyte.Maps;
 /// <summary>Records immutable adopted map data through the borrowed host canvas.</summary>
 public sealed partial class MapSession
 {
+    private double LabelVisibilityMargin => _style.Layers.Count == 0 ? 0 : _style.Layers.Max(paint => ActiveLabelMargin(paint));
+
     /// <summary>Records background and globally ordered style passes; no loading or publication occurs.</summary>
     /// <param name="canvas">Already begun canvas. Its transform and clip are restored even on failure.</param>
     public void Record(DrawingCanvas2D canvas)
@@ -32,7 +34,7 @@ public sealed partial class MapSession
                     foreach (DrawItem item in items)
                     {
                         Entry entry = item.Entry;
-                        if (!TryPlacement(item, out Placement placement, out int copies))
+                        if (!TryPlacement(item, paint, out Placement placement, out int copies))
                         {
                             continue;
                         }
@@ -153,6 +155,9 @@ public sealed partial class MapSession
         return builder.Build();
     }
 
+    private double ActiveLabelMargin(MapStyleLayer paint)
+        => paint.Label is not null && (paint.Rule is null || (Camera.Zoom >= paint.Rule.MinZoom && Camera.Zoom < paint.Rule.MaxZoom)) ? paint.Label.VisibilityMargin : 0;
+
     private bool Eligible(MapTileFeature feature, MapStyleLayer paint)
         => (paint.Rule is null || paint.Rule.Matches(feature, Camera.Zoom)) && (paint.Label is not null
             ? (paint.Label.Placement == MapLabelPlacement.Point ? feature.GeometryType == MapGeometryType.Point
@@ -165,13 +170,19 @@ public sealed partial class MapSession
 
     private bool TryLabelAnchor(MapPoint point, uint extent, DrawItem item, Placement placement, int copy, double cameraX, double cameraY, out Vector2 anchor)
     {
-        double sourceCount = 1 << item.Entry.Id.Zoom;
-        double sourceX = item.Entry.Id.X + ((placement.First + copy) * sourceCount);
-        double x = ((((sourceX + ((double)point.X / extent)) / sourceCount) - cameraX) * placement.World) + (_viewport.X / 2.0);
-        double y = ((((item.Entry.Id.Y + ((double)point.Y / extent)) / sourceCount) - cameraY) * placement.World) + (_viewport.Y / 2.0);
-        double ownerLeft = placement.Left + (copy * placement.World);
-        anchor = new((float)x, (float)y);
-        return x >= ownerLeft && x < ownerLeft + placement.Size && y >= placement.Top && y < placement.Top + placement.Size;
+        anchor = default;
+        long factor = 1L << (item.Owner.Zoom - item.Entry.Id.Zoom);
+        Int128 left = (Int128)(item.Owner.X - (item.Entry.Id.X * factor)) * extent;
+        Int128 top = (Int128)(item.Owner.Y - (item.Entry.Id.Y * factor)) * extent;
+        Int128 x = (Int128)point.X * factor;
+        Int128 y = (Int128)point.Y * factor;
+        if (x < left || x >= left + extent || y < top || y >= top + extent)
+        {
+            return false;
+        }
+
+        anchor = ProjectSourceAnchor(point.X, point.Y, extent, item, placement, copy, cameraX, cameraY);
+        return true;
     }
 
     private List<DrawItem> GetDrawItems()
@@ -202,7 +213,7 @@ public sealed partial class MapSession
         return result;
     }
 
-    private bool TryPlacement(DrawItem item, out Placement placement, out int copies)
+    private bool TryPlacement(DrawItem item, MapStyleLayer paint, out Placement placement, out int copies)
     {
         placement = default;
         copies = 0;
@@ -216,15 +227,16 @@ public sealed partial class MapSession
         double world = 512 * Math.Pow(2, Camera.Zoom);
         double count = 1 << item.Owner.Zoom;
         double size = world / count;
+        double margin = ActiveLabelMargin(paint);
         double top = (((item.Owner.Y / count) - cameraY) * world) + (_viewport.Y / 2.0);
-        if (top >= _viewport.Y || top + size <= 0)
+        if (top >= _viewport.Y + margin || top + size <= -margin)
         {
             return false;
         }
 
         double left = (((item.Owner.X / count) - cameraX) * world) + (_viewport.X / 2.0);
-        double first = Math.Floor((-size - left) / world) + 1;
-        double last = Math.Ceiling((_viewport.X - left) / world) - 1;
+        double first = Math.Floor((-margin - size - left) / world) + 1;
+        double last = Math.Ceiling((_viewport.X + margin - left) / world) - 1;
         double total = last - first + 1;
         if (total <= 0)
         {
@@ -250,7 +262,7 @@ public sealed partial class MapSession
             foreach (DrawItem item in items)
             {
                 Entry entry = item.Entry;
-                if (!TryPlacement(item, out _, out int copies))
+                if (!TryPlacement(item, paint, out _, out int copies))
                 {
                     continue;
                 }

@@ -73,6 +73,19 @@ public sealed partial class MapVisualTests
         }
     }
 
+    /// <summary>Ink from an owner ending at viewport X=0 remains visible across that ownership edge.</summary>
+    /// <returns>The completed Vulkan readback assertions.</returns>
+    [Trait("Execution", "Gpu")]
+    [MapGpuFact]
+    public async Task OffscreenOwnerLabelPixelsAsync()
+    {
+        using var device = VulkanDevice.Create();
+        await using LabelBoundaryScene scene = await LabelBoundaryScene.CreateAsync(2, new(1000, 512));
+        byte[] pixels = await RenderAsync(device, scene.Record(), null, 1);
+        Pixel(pixels, 1, 8, 68, 0, 0, 0);
+        Pixel(pixels, 1, 24, 68, 255, 255, 255);
+    }
+
     private static TextLayout2D RectangleLayout(string text, int glyphs)
     {
         var drawings = new List<TextDrawing2D>();
