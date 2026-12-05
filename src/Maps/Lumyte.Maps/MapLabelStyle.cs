@@ -36,7 +36,7 @@ public sealed class MapLabelStyle
     /// <param name="ignorePlacement">Whether accepted labels leave later collision placement unblocked.</param>
     /// <param name="screenTranslation">Logical-pixel translation after placement, scale and rotation.</param>
     /// <param name="screenTranslationExpression">Optional zoom-only translation pair expression.</param>
-    /// <param name="pointRotationExpression">Optional zoom-only point rotation in degrees.</param>
+    /// <param name="pointRotationExpression">Optional feature/zoom point rotation in degrees.</param>
     /// <param name="pointScaleExpression">Optional zoom-only point scale; halo width remains in logical pixels.</param>
     /// <param name="colorExpression">Optional feature/zoom solid fill override.</param>
     /// <param name="colorOpacity">Opacity multiplied into fill and halo color overrides.</param>
@@ -88,9 +88,9 @@ public sealed class MapLabelStyle
             throw new ArgumentException("Symbol translation cannot depend on feature data.", nameof(screenTranslationExpression));
         }
 
-        if (pointRotationExpression is not null && (!pointRotationExpression.IsFeatureConstant || placement != MapLabelPlacement.Point))
+        if (pointRotationExpression is not null && placement != MapLabelPlacement.Point)
         {
-            throw new ArgumentException("Rotation expressions require point placement and cannot depend on features.", nameof(pointRotationExpression));
+            throw new ArgumentException("Rotation expressions require point placement.", nameof(pointRotationExpression));
         }
 
         if (pointScaleExpression is not null && (!pointScaleExpression.IsFeatureConstant || placement != MapLabelPlacement.Point))
@@ -205,7 +205,7 @@ public sealed class MapLabelStyle
     /// <summary>Gets the optional zoom-only translation expression.</summary>
     public MapStyleExpression? ScreenTranslationExpression { get; }
 
-    /// <summary>Gets the optional camera-only point rotation expression.</summary>
+    /// <summary>Gets the optional feature/zoom point rotation expression.</summary>
     public MapStyleExpression? PointRotationExpression { get; }
 
     /// <summary>Gets the optional camera-only point scale expression.</summary>
@@ -245,7 +245,7 @@ public sealed class MapLabelStyle
     /// <param name="ignorePlacement">Whether accepted labels leave later collision placement unblocked.</param>
     /// <param name="screenTranslation">Logical-pixel translation after placement, scale and rotation.</param>
     /// <param name="screenTranslationExpression">Optional zoom-only translation pair expression.</param>
-    /// <param name="pointRotationExpression">Optional zoom-only point rotation in degrees.</param>
+    /// <param name="pointRotationExpression">Optional feature/zoom point rotation in degrees.</param>
     /// <param name="pointScaleExpression">Optional zoom-only point scale; halo width remains in logical pixels.</param>
     /// <param name="colorExpression">Optional feature/zoom solid fill override.</param>
     /// <param name="colorOpacity">Opacity multiplied into fill and halo color overrides.</param>
@@ -323,7 +323,13 @@ public sealed class MapLabelStyle
     /// <summary>Resolves finite point rotation in degrees at camera zoom.</summary>
     /// <param name="zoom">Finite camera zoom.</param>
     /// <returns>Normalized clockwise rotation.</returns>
-    public float ResolvePointRotation(double zoom)
+    public float ResolvePointRotation(double zoom) => ResolvePointRotation(_translationFeature, zoom);
+
+    /// <summary>Resolves point rotation against feature attributes and camera zoom.</summary>
+    /// <param name="feature">The source feature.</param>
+    /// <param name="zoom">Finite camera zoom.</param>
+    /// <returns>Normalized clockwise rotation.</returns>
+    public float ResolvePointRotation(MapTileFeature feature, double zoom)
     {
         if (!double.IsFinite(zoom))
         {
@@ -335,7 +341,7 @@ public sealed class MapLabelStyle
             return PointRotation;
         }
 
-        if (PointRotationExpression.Evaluate(_translationFeature, zoom) is not double value || !float.IsFinite((float)value))
+        if (PointRotationExpression.Evaluate(feature, zoom) is not double value || !float.IsFinite((float)value))
         {
             throw new InvalidOperationException("Point rotation must produce a finite number.");
         }
@@ -507,6 +513,7 @@ public sealed class MapLabelStyle
 
     internal bool TryGet(MapTileFeature feature, double zoom, out TextLayout2D? layout, out long charge)
     {
+        _ = ResolvePointRotation(feature, zoom);
         _ = ResolveColorOpacity(feature, zoom);
         _ = ResolveColor(feature, zoom);
         _ = ResolveHaloColor(feature, zoom);

@@ -98,7 +98,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.icon-text-fit`: 未対応
 - `layout.icon-text-fit-padding`: 未対応
 - `layout.icon-image`: 部分対応（literal／文字列式をprepared vector snapshotから解決。sprite取得・image型式は未対応）
-- `layout.icon-rotate`: 基本対応（prepared point icon、literal／camera-only式のsigned clockwise度。属性式は未対応）
+- `layout.icon-rotate`: 基本対応（prepared point icon、literal／feature・camera式のsigned clockwise度。公式/GPU比較は未検証）
 - `layout.icon-padding`: 基本対応（literal、logical pixels）
 - `layout.icon-keep-upright`: 未対応
 - `layout.icon-offset`: 基本対応（literal 2要素、icon-sizeで拡大後icon-rotateで回転するlocal offset）
@@ -119,7 +119,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.text-anchor`: 基本対応（point、literal 9 anchors、prepared bounds基準）
 - `layout.text-max-angle`: 部分対応（literal 0..180度、prepared outline間のbend制限）
 - `layout.text-writing-mode`: 未対応
-- `layout.text-rotate`: 部分対応（prepared point textの有限literal角度。式・line rotation・公式/GPU比較は未対応）
+- `layout.text-rotate`: 部分対応（prepared point textのliteral／feature・camera式角度。line rotation・公式/GPU比較は未対応）
 - `layout.text-padding`: 基本対応（point、literal logical pixels）
 - `layout.text-keep-upright`: 基本対応（prepared line text、literal boolean）
 - `layout.text-transform`: 基本対応（literal none／uppercase／lowercase。Invariant case、公式Unicode差分未検証）
@@ -344,3 +344,6 @@ Session290成功／GPU7スキップ。属性の有無によるhalo red／blueと
 
 ## Additional numeric expression family
 Mathematical constants e/pi/ln2 and log10/asin/acos/atan now evaluate through the bounded expression engine. Inverse trigonometric results use radians. Nonfinite domain results fail explicitly under the existing preflight-error contract; invalid arities reject at import and lazy branches remain lazy. Session298 passed / GPU7 skipped. These are hand-authored CPU tests, not upstream differential or GPU parity verification; property coverage counts are unchanged.
+
+## Feature-dependent point-symbol rotation
+PointRotationExpression now accepts feature attributes, with public ResolvePointRotation(feature,zoom). Both text/icon importers use the common prepared point-symbol transform; rotation-independent conservative visibility margins remain unchanged. TryGet preflights rotation for every eligible source feature before canvas writes; camera-only rotations retain empty-candidate validation. Line placement still rejects rotation expressions. Session300 passed / GPU7 skipped: literal and expression-selected icon transforms, attribute branching and invalid missing-angle atomicity. Official layout/default/GPU parity remains unverified.

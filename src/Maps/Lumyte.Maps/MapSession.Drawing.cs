@@ -309,7 +309,11 @@ public sealed partial class MapSession
         {
             _ = paint.ResolveTranslation(Camera.Zoom);
             _ = paint.Label?.ResolveScreenTranslation(Camera.Zoom);
-            _ = paint.Label?.ResolvePointRotation(Camera.Zoom);
+            if (paint.Label?.PointRotationExpression is not { IsFeatureConstant: false })
+            {
+                _ = paint.Label?.ResolvePointRotation(Camera.Zoom);
+            }
+
             _ = paint.Label?.ResolvePointScale(Camera.Zoom);
             _ = paint.Label?.ResolveHaloWidth(Camera.Zoom);
             bool cameraOpacity = paint.Label?.OpacityExpression is not { IsFeatureConstant: false };

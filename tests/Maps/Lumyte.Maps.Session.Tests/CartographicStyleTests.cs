@@ -1031,6 +1031,33 @@ public sealed class CartographicStyleTests
         Assert.InRange(first.State.Transform.M11, -0.0001f, 0.0001f);
     }
 
+    /// <summary>Attribute rotation reaches both literal and selected icons without mutating catalogs.</summary>
+    /// <param name="selected">Whether the icon is dynamically selected.</param>
+    /// <returns>The recorded transform assertions.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SymbolFeatureRotationAsync(bool selected)
+    {
+        string image = selected ? """["literal","marker"]""" : "\"marker\"";
+        string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"icons\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":" + image + ",\"icon-allow-overlap\":true,\"icon-rotate\":[\"case\",[\"has\",\"name\"],90,180]}}]}";
+        MapStyle style = MapLibreStyle.Parse(json, "schema", "revision", "osm", new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") });
+        var missing = new MapTileFeature(2, MapGeometryType.Point, [], []);
+        Assert.Equal(180, style.Layers[0].Label!.ResolvePointRotation(missing, 0));
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        DrawList2D recording = Record(scene.Map);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        FillPathCommand2D first = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(recording)!).OfType<FillPathCommand2D>().First();
+        Assert.InRange(first.State.Transform.M12, 0.9999f, 1.0001f);
+        Assert.InRange(first.State.Transform.M11, -0.0001f, 0.0001f);
+        var invalid = MapLabelStyle.Icons(new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") }, MapStyleExpression.Parse("\"marker\""), pointRotationExpression: MapStyleExpression.Parse("""["get","missing-angle"]"""));
+        await using Scene badScene = await Scene.CreateAsync([MapStyleLayer.Labels("poi", invalid)]);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => badScene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
     /// <summary>Rotation failures are detected even without matching candidates.</summary>
     /// <param name="result">Invalid expression output.</param>
     /// <returns>The atomic failure assertions.</returns>
@@ -1047,7 +1074,6 @@ public sealed class CartographicStyleTests
         canvas.Begin();
         Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
         Assert.Equal(0, canvas.End().Count);
-        Assert.Throws<ArgumentException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D>(), pointRotationExpression: MapStyleExpression.Parse("""["get","angle"]""")));
         Assert.Throws<ArgumentException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D>(), placement: MapLabelPlacement.AlongLine, pointRotationExpression: MapStyleExpression.Parse("""["zoom"]""")));
     }
 
