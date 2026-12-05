@@ -347,3 +347,6 @@ Mathematical constants e/pi/ln2 and log10/asin/acos/atan now evaluate through th
 
 ## Feature-dependent point-symbol rotation
 PointRotationExpression now accepts feature attributes, with public ResolvePointRotation(feature,zoom). Both text/icon importers use the common prepared point-symbol transform; rotation-independent conservative visibility margins remain unchanged. TryGet preflights rotation for every eligible source feature before canvas writes; camera-only rotations retain empty-candidate validation. Line placement still rejects rotation expressions. Session300 passed / GPU7 skipped: literal and expression-selected icon transforms, attribute branching and invalid missing-angle atomicity. Official layout/default/GPU parity remains unverified.
+
+## Interpolated array lookup
+Bounded expressions now support numeric `at-interpolated`: integer endpoints and fractional linear interpolation, feature-derived indices, explicit out-of-range/empty/type failures and lazy inactive branches. Lookup creates no scratch arrays. Session311 passed / GPU7 skipped; hand-authored CPU regression tests only. Whole-array static typing, property-default fallback and official differential fixtures remain unfinished; property coverage counts do not increase.

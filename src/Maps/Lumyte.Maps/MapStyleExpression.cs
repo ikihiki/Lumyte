@@ -164,7 +164,7 @@ public sealed class MapStyleExpression
         {
             "zoom" or "id" or "geometry-type" or "e" or "pi" or "ln2" => n == 0,
             "get" or "has" or "!" or "to-string" or "typeof" or "length" or "upcase" or "downcase" or "abs" or "ceil" or "floor" or "round" or "sqrt" or "ln" or "log2" or "sin" or "cos" or "tan" or "asin" or "acos" or "atan" or "log10" => n == 1,
-            "==" or "!=" or ">" or ">=" or "<" or "<=" or "/" or "%" or "^" or "at" or "in" or "!in" => n == 2,
+            "==" or "!=" or ">" or ">=" or "<" or "<=" or "/" or "%" or "^" or "at" or "at-interpolated" or "in" or "!in" => n == 2,
             "-" => n is 1 or 2,
             "slice" => n is 2 or 3,
             "+" or "*" or "min" or "max" or "all" or "any" or "concat" or "coalesce" or "to-number" or "number" or "string" or "boolean" => n >= 1,
@@ -314,6 +314,23 @@ public sealed class MapStyleExpression
                 case "typeof": return A(0) switch { null => "null", string => "string", bool => "boolean", IReadOnlyList<object?> => "array", SRgba<float> => "color", _ => "number" };
                 case "length": return A(0) switch { string lengthText => (double)CodePointCount(lengthText), IReadOnlyList<object?> array => (double)array.Count, _ => throw new InvalidOperationException("Expected string or array.") };
                 case "slice": return Slice(A(0), D(1), n == 3 ? D(2) : null);
+                case "at-interpolated":
+                    double fractionalIndex = D(0);
+                    if (A(1) is not IReadOnlyList<object?> samples || fractionalIndex < 0 || fractionalIndex > samples.Count - 1)
+                    {
+                        throw new InvalidOperationException("Interpolated array index must be in range.");
+                    }
+
+                    int lowerIndex = (int)Math.Floor(fractionalIndex);
+                    double lowerSample = Numeric(samples[lowerIndex]);
+                    if (fractionalIndex == lowerIndex)
+                    {
+                        return lowerSample;
+                    }
+
+                    double upperSample = Numeric(samples[lowerIndex + 1]);
+                    double fraction = fractionalIndex - lowerIndex;
+                    return Finite((lowerSample * (1 - fraction)) + (upperSample * fraction));
                 case "at":
                     double index = D(0);
                     if (A(1) is not IReadOnlyList<object?> values || index < 0 || index >= values.Count || index != Math.Truncate(index))

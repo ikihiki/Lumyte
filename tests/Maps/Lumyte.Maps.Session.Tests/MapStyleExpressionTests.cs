@@ -25,6 +25,37 @@ public sealed class MapStyleExpressionTests
     public void NumericResults(string json, double expected)
         => Assert.Equal(expected, Convert.ToDouble(MapStyleExpression.Parse(json).Evaluate(_feature, 5)), 6);
 
+    /// <summary>Fractional array lookup interpolates bounded numeric samples without scratch arrays.</summary>
+    /// <param name="index">Lookup position.</param>
+    /// <param name="expected">Interpolated value.</param>
+    [Theory]
+    [InlineData(0, 10)]
+    [InlineData(0.25, 15)]
+    [InlineData(1, 30)]
+    [InlineData(1.5, 25)]
+    [InlineData(2, 20)]
+    public void InterpolatedArrayLookup(double index, double expected)
+    {
+        var feature = new MapTileFeature(1, MapGeometryType.Point, [], [new("index", index)]);
+        Assert.Equal(expected, MapStyleExpression.Parse("""["at-interpolated",["get","index"],["literal",[10,30,20]]]""").Evaluate(feature, 0));
+    }
+
+    /// <summary>Invalid positions and nonnumeric samples fail explicitly, while inactive branches stay lazy.</summary>
+    /// <param name="json">Invalid lookup.</param>
+    [Theory]
+    [InlineData("""["at-interpolated",-0.1,["literal",[1,2]]]""")]
+    [InlineData("""["at-interpolated",1.1,["literal",[1,2]]]""")]
+    [InlineData("""["at-interpolated",0,["literal",[]]]""")]
+    [InlineData("""["at-interpolated",0,["literal",["x"]]]""")]
+    [InlineData("""["at-interpolated",0.5,["literal",[1,"x"]]]""")]
+    [InlineData("""["at-interpolated","0",["literal",[1]]]""")]
+    public void InterpolatedArrayErrors(string json)
+    {
+        Assert.Throws<InvalidOperationException>(() => MapStyleExpression.Parse(json).Evaluate(_feature, 0));
+        Assert.Equal(7d, MapStyleExpression.Parse("""["case",true,7,["at-interpolated",0,["literal",[]]]]""").Evaluate(_feature, 0));
+        Assert.Throws<NotSupportedException>(() => MapStyleExpression.Parse("""["at-interpolated",0]"""));
+    }
+
     /// <summary>Mathematical constants and inverse functions compose with bounded arithmetic.</summary>
     /// <param name="json">Numeric expression.</param>
     /// <param name="expected">Expected result.</param>
