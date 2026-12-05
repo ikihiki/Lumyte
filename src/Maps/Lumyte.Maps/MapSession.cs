@@ -37,14 +37,15 @@ public sealed partial class MapSession : IAsyncDisposable
         if (tiles.SchemaId != style.SchemaId || options.MaxPendingTiles <= 0 || options.MaxInFlightTiles <= 0
             || options.MaxCompletedTiles <= 0 || options.MaxPublicationsPerAdvance <= 0 || options.MaxRecordingCpuBytes <= 0
             || options.MaxResidentCpuBytes < tiles.LoadProfile.MaxReservationBytesPerTile
-            || fixedTiles.Count > options.MaxPendingTiles)
+            || fixedTiles.Count > options.MaxPendingTiles || options.MaxLabelCandidates is < 1 or > 65536
+            || options.MaxLabels < 1 || options.MaxLabels > options.MaxLabelCandidates)
         {
             throw new ArgumentException("Schema or fixed-session budgets are invalid.", nameof(options));
         }
 
-        if (style.Layers.Any(layer => layer.SourceLayer is not "roads" and not "water" and not "buildings" and not "poi"))
+        if (style.Layers.Any(layer => layer.SourceLayer is not "roads" and not "water" and not "buildings" and not "poi" and not "railways" and not "waterways" and not "landuse" and not "landcover" and not "parks" and not "boundaries" and not "aeroways"))
         {
-            throw new ArgumentException("The map schema supports roads, water, buildings and poi only.", nameof(style));
+            throw new ArgumentException("Unsupported map style source layer.", nameof(style));
         }
 
         _resources = resources;

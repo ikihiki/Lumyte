@@ -36,6 +36,25 @@ public sealed class MvtDecoderTests
     public void RejectsPointCommands(uint[] geometry)
         => Assert.Throws<InvalidDataException>(() => MvtDecoder.Decode(Tile("poi", 4096, geometry), new("points")));
 
+    /// <summary>Explicit cartographic source layers preserve their required geometry contracts.</summary>
+    /// <param name="name">Schema layer name.</param>
+    /// <param name="line">Whether the layer contains lines rather than polygons.</param>
+    [Theory]
+    [InlineData("railways", true)]
+    [InlineData("waterways", true)]
+    [InlineData("boundaries", true)]
+    [InlineData("landuse", false)]
+    [InlineData("landcover", false)]
+    [InlineData("parks", false)]
+    [InlineData("aeroways", false)]
+    public void CartographicLayers(string name, bool line)
+    {
+        uint[] geometry = line ? [9, 0, 0, 10, 20, 20] : [9, 0, 0, 26, 20, 0, 0, 20, 19, 0, 15];
+        MapTileContent content = MvtDecoder.Decode(Tile(name, 4096, geometry), new("cartographic"));
+        Assert.Equal(name, content.Layers[0].Name);
+        Assert.Equal(line ? MapGeometryType.LineString : MapGeometryType.Polygon, content.Layers[0].Features[0].GeometryType);
+    }
+
     /// <summary>Preserves extent, typed tags and line buffer coordinates.</summary>
     /// <param name="packed">Whether repeated fields are packed.</param>
     [Theory]
@@ -218,7 +237,7 @@ public sealed class MvtDecoderTests
 
     internal static byte[] Tile(string name, uint extent, uint[] geometry, bool packed = true, int featureCount = 1, uint[]? tags = null)
     {
-        byte[] feature = Join(Scalar(3, name == "poi" ? 1U : name == "roads" || name == "transportation" ? 2U : 3U), Repeated(2, tags ?? [0, 0], packed), Repeated(4, geometry, packed));
+        byte[] feature = Join(Scalar(3, name == "poi" ? 1U : name is "roads" or "transportation" or "railways" or "waterways" or "boundaries" ? 2U : 3U), Repeated(2, tags ?? [0, 0], packed), Repeated(4, geometry, packed));
         byte[] layer = Join([Field(1, Encoding.UTF8.GetBytes(name)), Scalar(15, 2), Scalar(5, extent), Field(3, "class"u8.ToArray()), Field(4, Field(1, "primary"u8.ToArray())), .. Enumerable.Repeat(Field(2, feature), featureCount)]);
         return Field(3, layer);
     }

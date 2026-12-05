@@ -4,7 +4,7 @@ using System.Text;
 
 namespace Lumyte.Maps.Mvt;
 
-/// <summary>Strict MVT 2 decoder for the explicit roads/buildings/water/poi schema.</summary>
+/// <summary>Strict bounded MVT 2 decoder for explicit cartographic source layers.</summary>
 public static class MvtDecoder
 {
     /// <summary>The supported application schema, not a general OSM convention.</summary>
@@ -134,7 +134,7 @@ public static class MvtDecoder
                 }
             }
 
-            Require(version && extent > 0 && name is "roads" or "buildings" or "water" or "poi", "Unsupported layer schema, extent or version.");
+            Require(version && extent > 0 && name is "roads" or "buildings" or "water" or "poi" or "railways" or "waterways" or "landuse" or "landcover" or "parks" or "boundaries" or "aeroways", "Unsupported layer schema, extent or version.");
             reader.Reset();
             int featureIndex = 0;
             while (!reader.End)
@@ -203,7 +203,7 @@ public static class MvtDecoder
                 }
             }
 
-            Require(hasType && (layer == "poi" ? type == 1 : layer == "roads" ? type == 2 : type == 3), "Layer geometry does not match schema.");
+            Require(hasType && (layer == "poi" ? type == 1 : layer is "roads" or "railways" or "waterways" or "boundaries" ? type == 2 : type == 3), "Layer geometry does not match schema.");
             MapTileAttribute[] attributes = budget.Array<MapTileAttribute>(tagCount / 2, 16);
             string[] attributeNames = budget.Array<string>(attributes.Length, 8, false);
             for (int i = 0; i < attributes.Length; i++)

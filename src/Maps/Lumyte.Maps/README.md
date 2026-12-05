@@ -81,7 +81,7 @@ var points = new MapStyleLayer("poi", new(1f, 0.2f, 0.1f, 1f), pointRadius: 5);
 
 ## POI名・地名の水平文字ラベル
 
-`MapStyleLayer.Labels`はpoint featureの文字列属性（既定`name`）を、明示的に登録した`TextLayout2D`へ解決します。
+`MapStyleLayer.Labels`はfeatureの文字列属性（既定`name`）を、明示的に登録した`TextLayout2D`へ解決します。
 フォント取得・文字組み・catalog作成は`Record`の外で行います。例えばParleyで日本語フォントを明示登録します。
 
 ```csharp
@@ -111,7 +111,12 @@ snapshotとpaintは不変参照を保持し、フォントengineの破棄後も�
 
 point anchorが表示owner tileの半開領域にある場合だけ描き、余白featureや親fallbackの所有外anchorを除外します。
 文字全体はtile境界で切らず、viewportでclipします。同じ名前でも異なるanchorは別のラベルです。
-衝突回避、feature IDによる重複統合、道路曲線沿いの文字、面からの自動anchor生成、縁取りは未対応です。
+縁取り、衝突回避、線・面への配置、曲線沿い文字、繰返しと記号については[2D地図表現の対応範囲](../../../docs/design/map-cartographic-capabilities.md)を参照してください。
+feature IDによるtile横断の重複統合は未対応です。
 候補点数・snapshotの描画数とpath segment数から、記録前に保守的な命令領域予算を検査します。
 所有外anchorも予算には含めるため、余白が多い入力では実記録より大きく予約します。
 文字snapshot・catalogの常駐領域とpaintが参照する外部資源はホストが別に予算・寿命を管理してください。
+
+## 属性・ズーム・交通・土地利用・文字配置
+
+[2D地図表現の対応範囲とAPI例](../../../docs/design/map-cartographic-capabilities.md)に、`MapCartographicStyle`、属性条件、追加MVT layer、破線、面輪郭、共通paint、halo、線／面／曲線沿いの文字、衝突・優先度、繰返し・記号、予算と制限をまとめています。

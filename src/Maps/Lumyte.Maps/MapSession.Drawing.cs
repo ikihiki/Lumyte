@@ -1,6 +1,5 @@
 using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
-using Lumyte.Graphics.Text;
 
 namespace Lumyte.Maps;
 
@@ -22,6 +21,7 @@ public sealed partial class MapSession
 
             List<DrawItem> items = GetDrawItems();
             ValidateRecordingBudget(items);
+            var labelBoxes = new List<LabelBox>();
             canvas.Save();
             try
             {
@@ -47,7 +47,7 @@ public sealed partial class MapSession
                             double bottom = ((((item.Owner.Y + 1) / count) - cameraY) * placement.World) + (_viewport.Y / 2.0);
                             if (paint.Label is not null)
                             {
-                                RecordLabels(canvas, paint, item, placement, copy, cameraX, cameraY);
+                                RecordLabels(canvas, paint, item, placement, copy, cameraX, cameraY, labelBoxes);
                                 continue;
                             }
 
@@ -81,21 +81,27 @@ public sealed partial class MapSession
                                                 foreach (MapPoint point in path.Points)
                                                 {
                                                     var center = new Vector2((float)(sourceLeft + (point.X * sourcePlacement.Size / layer.Extent)), (float)(sourceTop + (point.Y * sourcePlacement.Size / layer.Extent)));
-                                                    canvas.FillCircle(center, radius, paint.Color);
+                                                    canvas.FillCircle(center, radius, paint.Paint);
                                                 }
                                             }
 
                                             continue;
                                         }
 
+                                        if (paint.Dash is not null)
+                                        {
+                                            RecordDashed(canvas, feature, layer.Extent, sourcePlacement, paint);
+                                            continue;
+                                        }
+
                                         Path2D geometry = BuildPath(feature, layer.Extent, sourceLeft, sourcePlacement);
                                         if (paint.Stroke is { } stroke)
                                         {
-                                            canvas.StrokePath(geometry, paint.Color, stroke);
+                                            canvas.StrokePath(geometry, paint.Paint, stroke);
                                         }
                                         else
                                         {
-                                            canvas.FillPath(geometry, paint.Color, FillRule2D.NonZero);
+                                            canvas.FillPath(geometry, paint.Paint, FillRule2D.NonZero);
                                         }
                                     }
                                 }
@@ -118,13 +124,6 @@ public sealed partial class MapSession
             _entered = false;
         }
     }
-
-    private static bool Eligible(MapTileFeature feature, MapStyleLayer paint)
-        => paint.Label is not null
-            ? feature.GeometryType == MapGeometryType.Point && paint.Label.TryGet(feature, out _, out _)
-            : paint.PointRadius is not null
-            ? feature.GeometryType == MapGeometryType.Point
-            : feature.GeometryType != MapGeometryType.Point && (paint.Stroke is null) == (feature.GeometryType == MapGeometryType.Polygon);
 
     private static Path2D BuildPath(MapTileFeature feature, uint extent, double left, Placement placement)
     {
@@ -154,42 +153,15 @@ public sealed partial class MapSession
         return builder.Build();
     }
 
-    private void RecordLabels(DrawingCanvas2D canvas, MapStyleLayer paint, DrawItem item, Placement placement, int copy, double cameraX, double cameraY)
-    {
-        foreach (MapTileLayer layer in item.Entry.Lease!.Value.Layers)
-        {
-            if (layer.Name != paint.SourceLayer)
-            {
-                continue;
-            }
-
-            foreach (MapTileFeature feature in layer.Features)
-            {
-                if (!Eligible(feature, paint) || !paint.Label!.TryGet(feature, out TextLayout2D? layout, out _))
-                {
-                    continue;
-                }
-
-                foreach (MapTilePath path in feature.Paths)
-                {
-                    foreach (MapPoint point in path.Points)
-                    {
-                        if (TryLabelAnchor(point, layer.Extent, item, placement, copy, cameraX, cameraY, out Vector2 anchor))
-                        {
-                            Vector2 origin = anchor + paint.Label.Offset;
-                            Rect2D bounds = layout!.Bounds;
-                            double left = (double)origin.X + bounds.X;
-                            double top = (double)origin.Y + bounds.Y;
-                            if (left < _viewport.X && left + bounds.Width > 0 && top < _viewport.Y && top + bounds.Height > 0)
-                            {
-                                canvas.DrawText(layout, origin);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
+    private bool Eligible(MapTileFeature feature, MapStyleLayer paint)
+        => (paint.Rule is null || paint.Rule.Matches(feature, Camera.Zoom)) && (paint.Label is not null
+            ? (paint.Label.Placement == MapLabelPlacement.Point ? feature.GeometryType == MapGeometryType.Point
+                : paint.Label.Placement == MapLabelPlacement.PolygonInterior ? feature.GeometryType == MapGeometryType.Polygon
+                : feature.GeometryType == MapGeometryType.LineString) && paint.Label.TryGet(feature, out _, out _)
+            : paint.PointRadius is not null
+            ? feature.GeometryType == MapGeometryType.Point
+            : paint.Stroke is null ? feature.GeometryType == MapGeometryType.Polygon
+            : feature.GeometryType == MapGeometryType.LineString || (feature.GeometryType == MapGeometryType.Polygon && paint.Rule?.GeometryType == MapGeometryType.Polygon));
 
     private bool TryLabelAnchor(MapPoint point, uint extent, DrawItem item, Placement placement, int copy, double cameraX, double cameraY, out Vector2 anchor)
     {
@@ -272,6 +244,7 @@ public sealed partial class MapSession
     private void ValidateRecordingBudget(List<DrawItem> items)
     {
         long remaining = _options.MaxRecordingCpuBytes;
+        long labelCandidates = 0;
         foreach (MapStyleLayer paint in _style.Layers)
         {
             foreach (DrawItem item in items)
@@ -299,15 +272,62 @@ public sealed partial class MapSession
 
                         if (paint.Label is { } labels && labels.TryGet(feature, out _, out long labelCharge))
                         {
-                            foreach (MapTilePath path in feature.Paths)
+                            long vertices = feature.Paths.Sum(path => (long)path.Points.Length);
+                            long candidates = labels.Placement == MapLabelPlacement.Point ? vertices
+                                : labels.Placement == MapLabelPlacement.PolygonInterior ? 1 : feature.Paths.Length;
+                            if (labels.RepeatDistance > 0)
                             {
-                                perCopy = checked(perCopy + (labelCharge * path.Points.Length));
+                                double sourceSize = (512 * Math.Pow(2, Camera.Zoom)) / (1 << entry.Id.Zoom);
+                                double repeats = 0;
+                                foreach (MapTilePath path in feature.Paths)
+                                {
+                                    repeats += 1 + Math.Ceiling(SourceLineLength(path, sourceSize, layer.Extent) / labels.RepeatDistance);
+                                }
+
+                                if (!double.IsFinite(repeats) || repeats > _options.MaxLabelCandidates)
+                                {
+                                    throw new InvalidOperationException("Map repeated-label candidate reservation exceeded before recording.");
+                                }
+
+                                candidates = (long)repeats;
                             }
 
+                            labelCandidates = checked(labelCandidates + (candidates * copies));
+                            if (labelCandidates > _options.MaxLabelCandidates)
+                            {
+                                throw new InvalidOperationException("Map label candidate reservation exceeded before recording.");
+                            }
+
+                            perCopy = checked(perCopy + (labelCharge * candidates) + (vertices * 128));
                             continue;
                         }
 
                         long charge = 1024;
+                        if (paint.Dash is { } dash)
+                        {
+                            double size = (512 * Math.Pow(2, Camera.Zoom)) / (1 << entry.Id.Zoom);
+                            double fragments = 0;
+                            foreach (MapTilePath path in feature.Paths)
+                            {
+                                int segments = feature.GeometryType == MapGeometryType.Polygon ? path.Points.Length : path.Points.Length - 1;
+                                for (int i = 0; i < segments; i++)
+                                {
+                                    MapPoint a = path.Points[i];
+                                    MapPoint b = path.Points[(i + 1) % path.Points.Length];
+                                    double dx = (double)b.X - a.X;
+                                    double dy = (double)b.Y - a.Y;
+                                    fragments += 2 + (Math.Sqrt((dx * dx) + (dy * dy)) * size / layer.Extent / dash.Minimum);
+                                }
+                            }
+
+                            if (!double.IsFinite(fragments) || fragments > remaining / 1024)
+                            {
+                                throw new InvalidOperationException("Map dash conversion exceeds its CPU recording reservation.");
+                            }
+
+                            charge = checked(charge + ((long)Math.Ceiling(fragments) * 1024));
+                        }
+
                         foreach (MapTilePath path in feature.Paths)
                         {
                             charge = checked(charge + 256 + ((paint.PointRadius is null ? 192L : 2048L) * (path.Points.Length + 1)));
