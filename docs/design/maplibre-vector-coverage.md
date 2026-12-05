@@ -304,3 +304,8 @@ Session254成功／GPU7スキップ。literal／式選択iconの実record行列�
 ## Camera icon scale
 public PointScaleExpression／ResolvePointScaleを追加。icon-sizeのcamera-only式をliteral／式選択icon双方に接続。有限非負値を描画前に検証し、scale0は非表示。需要／可視marginはunit scale boundsから現在zoomのscaleで保守的に拡張し、anchor offset・glyph transform・collisionは同じscaleを使用。halo付きpublic styleとline placementのscale式は明示拒否。
 Session260成功／GPU7スキップ。literal／selected iconのrecord行列・補間、型／負値／overflow、候補なしatomic failureを試験。text-size式・属性依存・公式GPU比較は未対応。
+
+
+## Camera prepared point text sizing
+text-sizeのzoom-only式をcatalog.Sizeで除算し、共有PointScaleExpressionへ接続。em offset・anchor・collision・需要marginが同じscaleに追従し、size0は描画なし。再整形はしない。halo付きcamera sizing、line placement、feature依存式は明示拒否（literal text sizeとhaloは従来通り）。
+Session264成功／GPU7スキップ。0／8／32のrecord行列とem offset、zoom補間、halo／line／属性式拒否を試験。公式shaping・画素比較とhalo付きcamera sizingは未対応。

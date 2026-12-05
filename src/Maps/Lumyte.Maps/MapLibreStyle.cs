@@ -296,7 +296,19 @@ public static class MapLibreStyle
         string[] fonts = layout.TryGetProperty("text-font", out JsonElement fontValue)
             ? fontValue.EnumerateArray().Select(value => value.GetString() ?? throw new NotSupportedException("Invalid text-font.")).ToArray()
             : ["Open Sans Regular", "Arial Unicode MS Regular"];
-        float textSize = (float)Number(layout, "text-size", 16);
+        MapStyleExpression? sizeExpression = null;
+        if (layout.TryGetProperty("text-size", out JsonElement textSizeValue) && textSizeValue.ValueKind == JsonValueKind.Array)
+        {
+            if (placement != MapLabelPlacement.Point)
+            {
+                throw new NotSupportedException("Text size expressions currently require point placement.");
+            }
+
+            var scaleNode = new JsonArray("/", JsonNode.Parse(textSizeValue.GetRawText()), JsonValue.Create(catalog.Size));
+            sizeExpression = MapStyleExpression.Parse(scaleNode.ToJsonString());
+        }
+
+        float textSize = sizeExpression is null ? (float)Number(layout, "text-size", 16) : catalog.Size;
         if (!fonts.SequenceEqual(catalog.Fonts, StringComparer.Ordinal) || !float.IsFinite(textSize)
             || (placement != MapLabelPlacement.Point && textSize != catalog.Size))
         {
@@ -374,7 +386,7 @@ public static class MapLibreStyle
 
         (Vector2 screenTranslation, MapStyleExpression? screenExpression) = Translation(paint, "text");
         bool overlap = layout.TryGetProperty("text-allow-overlap", out JsonElement allow) && allow.GetBoolean();
-        return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(prepared, selector, offset, anchor, !overlap, (float)Number(layout, "text-padding", 2), haloWidth, haloColor, placement, placementName == "line" ? spacing : 0, upright, maxAngle, pointScale: pointScale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "text"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression), rule);
+        return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(prepared, selector, offset, anchor, !overlap, (float)Number(layout, "text-padding", 2), haloWidth, haloColor, placement, placementName == "line" ? spacing : 0, upright, maxAngle, pointScale: pointScale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "text"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: sizeExpression), rule);
     }
 
     private static bool IgnorePlacement(JsonElement layout, string prefix)

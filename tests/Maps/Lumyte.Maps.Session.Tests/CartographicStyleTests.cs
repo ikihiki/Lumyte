@@ -710,6 +710,45 @@ public sealed class CartographicStyleTests
         Assert.Equal(0, canvas.End().Count);
     }
 
+    /// <summary>Camera text size scales prepared outlines and em offsets without reshaping.</summary>
+    /// <param name="size">Text size at zoom zero.</param>
+    /// <returns>The recording assertions.</returns>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(8)]
+    [InlineData(32)]
+    public async Task CameraTextSizeAsync(float size)
+    {
+        var catalogs = new Dictionary<string, MapLibreTextCatalog> { ["labels"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, ["Test Font"]) };
+        string layout = "{\"text-font\":[\"Test Font\"],\"text-field\":\"Cafe\",\"text-allow-overlap\":true,\"text-offset\":[1,0],\"text-size\":[\"interpolate\",[\"linear\"],[\"zoom\"],0," + size.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",2,64]}";
+        MapStyle style = MapLibreStyle.Parse("{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"labels\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":" + layout + "}]}", "schema", "revision", "osm", null, catalogs);
+        MapLabelStyle label = style.Layers[0].Label!;
+        Assert.Equal(size / 16, label.ResolvePointScale(0));
+        Assert.Equal((size + 64) / 32, label.ResolvePointScale(1));
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        DrawList2D recording = Record(scene.Map);
+        Assert.Equal(size == 0 ? 1 : 3, recording.Count);
+        if (size > 0)
+        {
+            System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+            FillPathCommand2D first = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(recording)!).OfType<FillPathCommand2D>().First();
+            Assert.Equal(size / 16, first.State.Transform.M11);
+            Assert.InRange(Vector2.Distance(new Vector2(128 + size, 128), Vector2.Transform(new(12, 5), first.State.Transform)), 0, 0.0001f);
+        }
+    }
+
+    /// <summary>Unprepared camera text sizing combinations are explicitly rejected.</summary>
+    [Fact]
+    public void CameraTextSizeRejectsUnsupportedCombinations()
+    {
+        var catalogs = new Dictionary<string, MapLibreTextCatalog> { ["labels"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, ["Test Font"]) };
+        string prefix = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"labels\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",";
+        string layout = "\"layout\":{\"text-font\":[\"Test Font\"],\"text-field\":\"Cafe\",\"text-size\":[\"step\",[\"zoom\"],16,1,32]";
+        Assert.Throws<ArgumentException>(() => MapLibreStyle.Parse(prefix + layout + "},\"paint\":{\"text-halo-width\":2}}]}", "schema", "revision", "osm", null, catalogs));
+        Assert.Throws<NotSupportedException>(() => MapLibreStyle.Parse(prefix + layout + ",\"symbol-placement\":\"line\"}}]}", "schema", "revision", "osm", null, catalogs));
+        Assert.Throws<ArgumentException>(() => MapLibreStyle.Parse(prefix + "\"layout\":{\"text-font\":[\"Test Font\"],\"text-field\":\"Cafe\",\"text-size\":[\"get\",\"size\"]}}]}", "schema", "revision", "osm", null, catalogs));
+    }
+
     /// <summary>Camera rotation reaches literal and selected icon transforms.</summary>
     /// <param name="selected">Whether selection uses an expression.</param>
     /// <returns>The recording assertions.</returns>
