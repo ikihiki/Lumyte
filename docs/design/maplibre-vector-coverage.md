@@ -24,7 +24,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 
 ### fill
 
-- `layout.fill-sort-key`: 未対応
+- `layout.fill-sort-key`: 制限付き（literal／数値式、source tile内で昇順・同値は入力順。GPU／公式bucket比較未検証）
 - `layout.visibility`: 基本対応（literal visible/none）
 - `paint.fill-antialias`: 未対応
 - `paint.fill-opacity`: 基本対応（literal／対応済み式）
@@ -43,7 +43,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.line-join`: 基本対応（literal／対応済み式）
 - `layout.line-miter-limit`: 基本対応（literal／対応済み式）
 - `layout.line-round-limit`: 未対応
-- `layout.line-sort-key`: 未対応
+- `layout.line-sort-key`: 制限付き（literal／数値式、source tile内で昇順・同値は入力順。GPU／公式bucket比較未検証）
 - `layout.visibility`: 基本対応（literal visible/none）
 - `paint.line-opacity`: 基本対応（literal／対応済み式）
 - `paint.line-layer-opacity`: 未対応
@@ -61,7 +61,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 
 ### circle
 
-- `layout.circle-sort-key`: 未対応
+- `layout.circle-sort-key`: 制限付き（literal／数値式、source tile内で昇順・同値は入力順。GPU／公式bucket比較未検証）
 - `layout.visibility`: 基本対応（literal visible/none）
 - `paint.circle-radius`: 基本対応（literal／対応済み式）
 - `paint.circle-color`: 基本対応（literal／対応済み式）
@@ -392,3 +392,17 @@ Halos reserve double recording charges even when currently zero. Zero scale hide
 the symbol. Line sizing, reshaping, official pixel equivalence and GPU display
 verification remain open. Large conservative margins may encounter existing tile
 demand limits; this does not bypass resource or stop contracts.
+
+
+## Geometry ordering group
+
+Public MapStyleRule.SortKeyExpression/ResolveSortKey connects fill, line and
+circle sort keys to stable ascending feature order inside each source tile.
+The source content remains immutable; resolved dynamic paints retain the same
+rule. Ineligible features do not evaluate sort expressions. Missing/nonnumeric
+keys fail in preflight before canvas writes. Sorting reserves 1024+64N scratch
+bytes per source layer/copy in the recording budget, before allocating the tuple
+array at recording time; a sorted layer is limited to 65536 source features.
+Ties use original source index. No sorting runs when no key is configured.
+Cross-tile bucket equivalence, symbol-sort-key/overlap-priority rules, GPU pixel
+comparisons and official fixture differentials remain open.

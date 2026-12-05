@@ -810,6 +810,54 @@ public sealed class CartographicStyleTests
         Assert.Equal(0, canvas.End().Count);
     }
 
+    /// <summary>Geometry sort keys reorder source features stably before dynamic paint resolution.</summary>
+    /// <param name="type">MapLibre geometry paint type.</param>
+    /// <param name="source">Source layer name.</param>
+    /// <returns>Recorded painter order assertions.</returns>
+    [Theory]
+    [InlineData("fill", "parks")]
+    [InlineData("line", "roads")]
+    [InlineData("circle", "poi")]
+    public async Task GeometrySortKeysAsync(string type, string source)
+    {
+        string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"x\",\"type\":\"" + type + "\",\"source\":\"osm\",\"source-layer\":\"" + source + "\",\"layout\":{\"" + type + "-sort-key\":[\"case\",[\"==\",[\"id\"],1],2,1]},\"paint\":{\"" + type + "-color\":[\"match\",[\"id\"],1,\"red\",2,\"blue\",\"green\"]}}]}";
+        MapStyle style = MapLibreStyle.Parse(json, "schema", "revision", "osm");
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray(), lineCase: 4);
+        DrawList2D recording = Record(scene.Map);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        var commands = (IReadOnlyList<DrawingCommand2D>)property.GetValue(recording)!;
+        Lumyte.Mathematics.Colors.SRgba<float>[] colors = commands.Select(command => command switch
+        {
+            FillPathCommand2D fill => Assert.IsType<SolidPaintNode2D>(fill.Paint.Root).Color,
+            FillCircleCommand2D circle => Assert.IsType<SolidPaintNode2D>(circle.Paint.Root).Color,
+            StrokePathCommand2D stroke => Assert.IsType<SolidPaintNode2D>(stroke.Paint.Root).Color,
+            _ => (Lumyte.Mathematics.Colors.SRgba<float>?)null,
+        }).Where(color => color is not null).Select(color => color!.Value).ToArray();
+        int copies = type == "circle" ? 2 : 1;
+        Assert.Equal(3 * copies, colors.Length);
+        Assert.All(colors.Take(copies), color => Assert.Equal(1, color.B));
+        Assert.All(colors.Skip(copies).Take(copies), color => Assert.True(color.G > 0));
+        Assert.All(colors.Skip(2 * copies), color => Assert.Equal(1, color.R));
+    }
+
+    /// <summary>Invalid sort keys and sorting scratch exhaustion fail before canvas writes.</summary>
+    /// <param name="key">Ordering expression.</param>
+    /// <param name="budget">Recording budget.</param>
+    /// <returns>Atomic rejection assertions.</returns>
+    [Theory]
+    [InlineData("""["get","missing"]""", 1048576)]
+    [InlineData("""["literal","1"]""", 1048576)]
+    [InlineData("0", 256)]
+    public async Task InvalidGeometryOrderingAsync(string key, long budget)
+    {
+        var rule = new MapStyleRule(sortKeyExpression: MapStyleExpression.Parse(key));
+        await using Scene scene = await Scene.CreateAsync([new("poi", new(1, 0, 0, 1), pointRadius: 2, rule: rule)], new() { MaxRecordingCpuBytes = budget }, lineCase: 4);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
     /// <summary>Feature sizing and halos share preflight, transformed bounds and recorded width compensation.</summary>
     /// <param name="text">Use a text catalog rather than an icon mask.</param>
     /// <returns>Recorded transform and halo assertions.</returns>
@@ -1480,6 +1528,13 @@ public sealed class CartographicStyleTests
             var line = new MapTileFeature(1, MapGeometryType.LineString, [new(System.Collections.Immutable.ImmutableArray.CreateRange(linePoints), false)], [new("class", "primary"), new("layer", 1L), new("name", "Main")]);
             var polygon = new MapTileFeature(2, MapGeometryType.Polygon, [new([new(200, 200), new(824, 200), new(824, 824), new(200, 824)], false), new([new(400, 400), new(400, 624), new(624, 624), new(624, 400)], true)], [new("name", "Park")]);
             var points = new MapTileFeature(3, MapGeometryType.Point, [new([new(512, 512), new(520, 512)], false)], [new("name", "Cafe")]);
+            if (lineCase == 4)
+            {
+                System.Collections.Immutable.ImmutableArray<MapTileFeature> Ordered(MapTileFeature basis) =>
+                    [basis with { Id = 1 }, basis with { Id = 2 }, basis with { Id = 3 }];
+                return ValueTask.FromResult(new MapTileContent([new("roads", 1024, Ordered(line)), new("parks", 1024, Ordered(polygon)), new("poi", 1024, Ordered(points))], "v1", 65536, 65536));
+            }
+
             return ValueTask.FromResult(new MapTileContent([new("roads", 1024, [line]), new("parks", 1024, [polygon]), new("poi", 1024, [points])], "v1", 65536, 65536));
         }
 

@@ -9,7 +9,8 @@ public sealed class MapStyleRule
     /// <param name="maxZoom">Exclusive maximum zoom; 23 includes zoom 22.</param>
     /// <param name="geometryType">Optional geometry restriction, including polygon outlines.</param>
     /// <param name="excludedAttributes">Any exact match rejects the feature; missing attributes are not matches.</param>
-    public MapStyleRule(IReadOnlyList<MapTileAttribute>? attributes = null, double minZoom = 0, double maxZoom = 23, MapGeometryType? geometryType = null, IReadOnlyList<MapTileAttribute>? excludedAttributes = null)
+    /// <param name="sortKeyExpression">Optional finite numeric geometry sort key; stable ascending within each source tile.</param>
+    public MapStyleRule(IReadOnlyList<MapTileAttribute>? attributes = null, double minZoom = 0, double maxZoom = 23, MapGeometryType? geometryType = null, IReadOnlyList<MapTileAttribute>? excludedAttributes = null, MapStyleExpression? sortKeyExpression = null)
     {
         if (!double.IsFinite(minZoom) || !double.IsFinite(maxZoom) || minZoom < 0 || maxZoom > 23 || minZoom >= maxZoom)
         {
@@ -37,6 +38,7 @@ public sealed class MapStyleRule
             }
         }
 
+        SortKeyExpression = sortKeyExpression;
         ExcludedAttributes = Array.AsReadOnly(excluded);
         Attributes = Array.AsReadOnly(snapshot);
         MinZoom = minZoom;
@@ -59,9 +61,27 @@ public sealed class MapStyleRule
     /// <summary>Gets the optional geometry restriction.</summary>
     public MapGeometryType? GeometryType { get; }
 
+    /// <summary>Gets the optional tile-local ascending geometry sort key.</summary>
+    public MapStyleExpression? SortKeyExpression { get; }
+
     internal bool IncludePolygonOutlines { get; init; }
 
     internal Func<MapTileFeature, double, bool>? FeaturePredicate { get; init; }
+
+    /// <summary>Resolves a finite numeric ordering key without type coercion.</summary>
+    /// <param name="feature">Immutable source feature.</param>
+    /// <param name="zoom">Current camera zoom.</param>
+    /// <returns>A finite ordering key.</returns>
+    public double ResolveSortKey(MapTileFeature feature, double zoom)
+    {
+        if (SortKeyExpression is null)
+        {
+            return 0;
+        }
+
+        return SortKeyExpression.Evaluate(feature, zoom) is double value && double.IsFinite(value)
+            ? value : throw new InvalidOperationException("Geometry sort key must produce a finite number.");
+    }
 
     internal bool Matches(MapTileFeature feature, double zoom)
     {

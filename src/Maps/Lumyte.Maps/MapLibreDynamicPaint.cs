@@ -26,7 +26,7 @@ internal static class MapLibreDynamicPaint
 
             foreach ((string key, JsonNode? value) in properties.ToArray())
             {
-                if (key is "fill-translate" or "line-translate" or "circle-translate")
+                if (key is "fill-sort-key" or "line-sort-key" or "circle-sort-key" or "fill-translate" or "line-translate" or "circle-translate")
                 {
                     continue;
                 }

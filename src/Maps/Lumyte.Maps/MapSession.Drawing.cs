@@ -65,7 +65,7 @@ public sealed partial class MapSession
                                         continue;
                                     }
 
-                                    foreach (MapTileFeature feature in layer.Features)
+                                    foreach (MapTileFeature feature in OrderedGeometryFeatures(layer, paint))
                                     {
                                         if (!Eligible(feature, paint))
                                         {
@@ -301,6 +301,36 @@ public sealed partial class MapSession
         return true;
     }
 
+    private IEnumerable<MapTileFeature> OrderedGeometryFeatures(MapTileLayer layer, MapStyleLayer paint)
+    {
+        if (paint.Rule?.SortKeyExpression is null)
+        {
+            foreach (MapTileFeature feature in layer.Features)
+            {
+                yield return feature;
+            }
+
+            yield break;
+        }
+
+        var entries = new (MapTileFeature Feature, double Key, int Index)[layer.Features.Length];
+        for (int i = 0; i < entries.Length; i++)
+        {
+            MapTileFeature feature = layer.Features[i];
+            entries[i] = (feature, Eligible(feature, paint) ? paint.Rule.ResolveSortKey(feature, Camera.Zoom) : 0, i);
+        }
+
+        Array.Sort(entries, (a, b) =>
+        {
+            int result = a.Key.CompareTo(b.Key);
+            return result != 0 ? result : a.Index.CompareTo(b.Index);
+        });
+        foreach ((MapTileFeature Feature, double Key, int Index) entry in entries)
+        {
+            yield return entry.Feature;
+        }
+    }
+
     private void ValidateRecordingBudget(List<DrawItem> items)
     {
         long remaining = _options.MaxRecordingCpuBytes;
@@ -357,6 +387,16 @@ public sealed partial class MapSession
                         continue;
                     }
 
+                    if (paint.Rule?.SortKeyExpression is not null)
+                    {
+                        if (layer.Features.Length > 65536)
+                        {
+                            throw new InvalidOperationException("Geometry sorting exceeds the feature limit.");
+                        }
+
+                        perCopy = checked(perCopy + 1024 + (64L * layer.Features.Length));
+                    }
+
                     foreach (MapTileFeature feature in layer.Features)
                     {
                         if (!Eligible(feature, paint))
@@ -364,6 +404,7 @@ public sealed partial class MapSession
                             continue;
                         }
 
+                        _ = paint.Rule?.ResolveSortKey(feature, Camera.Zoom);
                         MapStyleLayer? active = paint.Resolve(feature, Camera.Zoom);
                         if (active is null || !Eligible(feature, active))
                         {

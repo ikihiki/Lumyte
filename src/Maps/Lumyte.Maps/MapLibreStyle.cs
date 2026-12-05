@@ -145,7 +145,7 @@ public static class MapLibreStyle
             };
 
             // The engine camera ends at 22; a spec maxzoom of 24 includes that endpoint.
-            var rule = new MapStyleRule(minZoom: Math.Min(minZoom, 22.999), maxZoom: Math.Min(maxZoom, 23), geometryType: geometry)
+            var rule = new MapStyleRule(minZoom: Math.Min(minZoom, 22.999), maxZoom: Math.Min(maxZoom, 23), geometryType: geometry, sortKeyExpression: type is "fill" or "line" or "circle" && layout.ValueKind != JsonValueKind.Undefined && layout.TryGetProperty(type + "-sort-key", out JsonElement sortKey) ? MapStyleExpression.Parse(sortKey.GetRawText()) : null)
             {
                 IncludePolygonOutlines = type == "line",
                 FeaturePredicate = layer.TryGetProperty("filter", out JsonElement filter) ? CompileFilter(filter) : null,
@@ -162,12 +162,12 @@ public static class MapLibreStyle
                         : Symbol(sourceLayer, layout, paint, rule, icons));
                     break;
                 case "fill":
-                    Check(layout, "visibility");
+                    Check(layout, "visibility", "fill-sort-key");
                     Check(paint, "fill-color", "fill-opacity", "fill-outline-color", "fill-translate", "fill-translate-anchor");
                     layers.Add(new(sourceLayer, color, rule: rule, outlineColor: paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("fill-outline-color", out _) ? Color(paint, "fill-outline-color", Number(paint, "fill-opacity", 1)) : null, translation: translation, translationExpression: translationExpression));
                     break;
                 case "circle":
-                    Check(layout, "visibility");
+                    Check(layout, "visibility", "circle-sort-key");
                     Check(paint, "circle-color", "circle-opacity", "circle-radius", "circle-stroke-width", "circle-stroke-color", "circle-stroke-opacity", "circle-translate", "circle-translate-anchor");
                     float radius = (float)Number(paint, "circle-radius", 5);
                     float circleWidth = (float)Number(paint, "circle-stroke-width", 0);
@@ -183,7 +183,7 @@ public static class MapLibreStyle
 
                     break;
                 case "line":
-                    Check(layout, "visibility", "line-cap", "line-join", "line-miter-limit");
+                    Check(layout, "visibility", "line-cap", "line-join", "line-miter-limit", "line-sort-key");
                     Check(paint, "line-color", "line-opacity", "line-width", "line-dasharray", "line-translate", "line-translate-anchor");
                     float width = (float)Number(paint, "line-width", 1);
                     if (width <= 0)
