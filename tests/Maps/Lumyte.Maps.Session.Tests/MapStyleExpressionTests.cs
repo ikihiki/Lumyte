@@ -25,6 +25,44 @@ public sealed class MapStyleExpressionTests
     public void NumericResults(string json, double expected)
         => Assert.Equal(expected, Convert.ToDouble(MapStyleExpression.Parse(json).Evaluate(_feature, 5)), 6);
 
+    /// <summary>Slice follows code-point string indexing and clamped, truncated relative bounds.</summary>
+    /// <param name="json">Slice expression.</param>
+    /// <param name="expected">Expected string.</param>
+    [Theory]
+    [InlineData("""["slice","A😀BC",1,3]""", "😀B")]
+    [InlineData("""["slice","A😀BC",-2]""", "BC")]
+    [InlineData("""["slice","abcd",1.9,3.9]""", "bc")]
+    [InlineData("""["slice","abcd",-99,99]""", "abcd")]
+    [InlineData("""["slice","abcd",3,1]""", "")]
+    [InlineData("""["slice","abcd",1e100]""", "")]
+    public void StringSlices(string json, string expected)
+        => Assert.Equal(expected, MapStyleExpression.Parse(json).Evaluate(_feature, 5));
+
+    /// <summary>Array slices are immutable and length counts Unicode code points.</summary>
+    [Fact]
+    public void CollectionExpressions()
+    {
+        object? result = MapStyleExpression.Parse("""["slice",["literal",[1,2,3,4]],-3,-1]""").Evaluate(_feature, 0);
+        IReadOnlyList<object?> array = Assert.IsAssignableFrom<IReadOnlyList<object?>>(result);
+        Assert.Equal(new object?[] { 2d, 3d }, array);
+        Assert.Throws<NotSupportedException>(() => ((IList<object?>)array)[0] = 99d);
+        Assert.Equal(3d, MapStyleExpression.Parse("""["length","A😀B"]""").Evaluate(_feature, 0));
+        Assert.Equal(2d, MapStyleExpression.Parse("""["at",1,["literal",[1,2]]]""").Evaluate(_feature, 0));
+        Assert.Equal("ok", MapStyleExpression.Parse("""["case",true,"ok",["slice",42,0]]""").Evaluate(_feature, 0));
+    }
+
+    /// <summary>Invalid collection inputs and fractional array indexes fail explicitly.</summary>
+    /// <param name="json">Invalid expression.</param>
+    [Theory]
+    [InlineData("""["at",0.5,["literal",[1,2]]]""")]
+    [InlineData("""["at",-1,["literal",[1,2]]]""")]
+    [InlineData("""["at",2,["literal",[1,2]]]""")]
+    [InlineData("""["at",0,"abc"]""")]
+    [InlineData("""["slice",42,0]""")]
+    [InlineData("""["slice","abc","0"]""")]
+    public void InvalidCollectionExpressions(string json)
+        => Assert.Throws<InvalidOperationException>(() => MapStyleExpression.Parse(json).Evaluate(_feature, 0));
+
     /// <summary>Unused branches are not evaluated and numeric equality spans MVT numeric types.</summary>
     [Fact]
     public void LazyBranches()
