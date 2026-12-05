@@ -636,3 +636,20 @@ Preflight multiplies both-member candidate and output reservations by the larger
 anchor retry count. Icon variable anchors remain explicitly unsupported, while
 previous-frame anchor reuse, automatic anchor-specific justification, text-fit,
 line placement and global/GPU/reference parity remain unfinished.
+
+## Bounded TileJSON registration group
+
+MapLibreTileJson parses already acquired TileJSON version2/3 outside Record.
+It copies up to8 templates, attribution and source zooms, expands relative/absolute
+z/x/y URLs, wraps XYZ X, supports XYZ/TMS endpoint rows and deterministically
+selects a template. Manifest content fingerprint joins application version and
+existing HTTP policy/route/decoder identities in a finite HttpMvtRegistration.
+Input is bounded to256Ki characters/depth16, attribution4096, URI2048, engine
+zooms0..22, and explicit endpoint enumeration is bounded/cancellable by the
+existing policy entry capacity. Origin/directory, no-query/no-credential and
+encoded-path constraints are validated at parse and expansion; normalized duplicate
+tiles reject. Existing HTTP cache/deadline/decoder/resource contracts remain.
+This does not fetch TileJSON or auto-bind style source URLs, enumerate an unbounded
+pyramid, interpret coverage bounds/vector_layers, support quadkeys/secret queries,
+or implement multi-source sessions. Those remain unfinished, as do network
+manifest acquisition/cache/shutdown and Browser/GPU/reference validation.
