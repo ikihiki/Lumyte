@@ -421,7 +421,7 @@ public static class MapLibreStyle
     private static MapStyleLayer Symbol(string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, TextLayout2D>? icons)
     {
         Check(layout, "visibility", "symbol-placement", "icon-image", "icon-offset", "icon-anchor", "icon-padding", "icon-allow-overlap", "icon-ignore-placement", "icon-size", "icon-rotate");
-        Check(paint, "icon-translate", "icon-translate-anchor");
+        Check(paint, "icon-translate", "icon-translate-anchor", "icon-color", "icon-opacity", "icon-halo-color", "icon-halo-width");
         if (String(layout, "symbol-placement", "point") != "point")
         {
             throw new NotSupportedException("Prepared icons currently require point placement.");
@@ -488,6 +488,27 @@ public static class MapLibreStyle
         if (!float.IsFinite(rotation) || !float.IsFinite(scale))
         {
             throw new NotSupportedException("icon-size and icon-rotate must be finite.");
+        }
+
+        bool painted = paint.ValueKind != JsonValueKind.Undefined && paint.EnumerateObject().Any(property => property.Name is "icon-color" or "icon-opacity" or "icon-halo-color" or "icon-halo-width");
+        if (painted)
+        {
+            if (!paint.TryGetProperty("icon-color", out JsonElement iconColor))
+            {
+                throw new NotSupportedException("Prepared vector icon paint currently requires explicit icon-color (mask tint).");
+            }
+
+            var colorExpression = MapStyleExpression.Parse(iconColor.GetRawText());
+            var opacityExpression = MapStyleExpression.Parse(paint.TryGetProperty("icon-opacity", out JsonElement iconOpacity) ? iconOpacity.GetRawText() : "1");
+            var haloColorExpression = MapStyleExpression.Parse(paint.TryGetProperty("icon-halo-color", out JsonElement haloColor) ? haloColor.GetRawText() : "\"#00000000\"");
+            MapStyleExpression? haloWidthExpression = null;
+            if (paint.TryGetProperty("icon-halo-width", out JsonElement halo))
+            {
+                // Resolve logical width independently of static or camera icon scale.
+                haloWidthExpression = MapStyleExpression.Parse(new JsonArray("*", JsonNode.Parse(halo.GetRawText()), 2).ToJsonString());
+            }
+
+            return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(icons, selector, offset, new Vector2(ax, ay), !overlap, (float)Number(layout, "icon-padding", 2), pointScale: scale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "icon"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: scaleExpression, colorExpression: colorExpression, haloColorExpression: haloColorExpression, opacityExpression: opacityExpression, haloWidthExpression: haloWidthExpression), rule);
         }
 
         if (image.ValueKind == JsonValueKind.String)

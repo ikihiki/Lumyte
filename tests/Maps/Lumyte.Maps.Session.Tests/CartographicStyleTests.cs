@@ -811,6 +811,55 @@ public sealed class CartographicStyleTests
         Assert.Equal(0, canvas.End().Count);
     }
 
+    /// <summary>Prepared mask tint and halo compose camera width with feature color/opacity for both selectors.</summary>
+    /// <param name="selected">Use a computed icon selector.</param>
+    /// <returns>Recorded paint and transform assertions.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PaintedVectorIconsAsync(bool selected)
+    {
+        string image = selected ? """["literal","marker"]""" : "\"marker\"";
+        string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"icons\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":" + image + ",\"icon-allow-overlap\":true,\"icon-size\":2},\"paint\":{\"icon-color\":[\"case\",[\"has\",\"name\"],\"red\",\"blue\"],\"icon-opacity\":[\"case\",[\"has\",\"name\"],0.5,0.25],\"icon-halo-color\":\"#0000ff80\",\"icon-halo-width\":[\"step\",[\"zoom\"],2,1,4]}}]}";
+        var icons = new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") };
+        MapStyle style = MapLibreStyle.Parse(json, "schema", "revision", "osm", icons);
+        icons.Clear();
+        MapLabelStyle label = style.Layers[0].Label!;
+        Assert.Equal(2, label.ResolveHaloWidth(0));
+        Assert.Equal(4, label.ResolveHaloWidth(1));
+        var missing = new MapTileFeature(1, MapGeometryType.Point, [], []);
+        Assert.Equal(0.25f, label.ResolveColor(missing, 0)!.Value.A);
+        Assert.Equal(1, label.ResolveColor(missing, 0)!.Value.B);
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        DrawList2D recording = Record(scene.Map);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        var commands = (IReadOnlyList<DrawingCommand2D>)property.GetValue(recording)!;
+        FillPathCommand2D fill = commands.OfType<FillPathCommand2D>().First();
+        Assert.Equal(new Lumyte.Mathematics.Colors.SRgba<float>(1, 0, 0, 0.5f), Assert.IsType<SolidPaintNode2D>(fill.Paint.Root).Color);
+        StrokePathCommand2D stroke = commands.OfType<StrokePathCommand2D>().First();
+        Assert.Equal(2, stroke.State.Transform.M11);
+        Assert.InRange(Assert.IsType<SolidPaintNode2D>(stroke.Paint.Root).Color.A, 0.2509f, 0.2511f);
+    }
+
+    /// <summary>Bad icon paint values fail atomically before any drawing is recorded.</summary>
+    /// <param name="paint">Invalid evaluated paint.</param>
+    /// <returns>Atomic failure assertions.</returns>
+    [Theory]
+    [InlineData("""{"icon-color":["get","missing"]}""")]
+    [InlineData("""{"icon-color":"red","icon-opacity":2}""")]
+    [InlineData("""{"icon-color":"red","icon-halo-width":-1}""")]
+    [InlineData("""{"icon-color":"red","icon-halo-color":["literal",false]}""")]
+    public async Task InvalidVectorIconPaintAsync(string paint)
+    {
+        string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"icons\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":\"marker\"},\"paint\":" + paint + "}]}";
+        MapStyle style = MapLibreStyle.Parse(json, "schema", "revision", "osm", new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") });
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
     /// <summary>Camera text color overrides preserve prepared geometry and compose opacity.</summary>
     /// <returns>The recorded paint assertions.</returns>
     [Fact]

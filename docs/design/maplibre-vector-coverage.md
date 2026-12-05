@@ -131,10 +131,10 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.symbol-height-offset`: 未対応
 - `layout.symbol-height-anchor`: 未対応
 - `layout.visibility`: 基本対応（literal visible/none）
-- `paint.icon-opacity`: 未対応
-- `paint.icon-color`: 未対応
-- `paint.icon-halo-color`: 未対応
-- `paint.icon-halo-width`: 未対応
+- `paint.icon-opacity`: 制限付き（明示icon-color併用時のみ。literal／feature・zoom式、塗りとhaloのalphaへ合成。GPU／SDF sprite比較未検証）
+- `paint.icon-color`: 制限付き（事前準備vectorを単色maskとして明示tint。literal／feature・zoom式。GPU／SDF sprite比較未検証）
+- `paint.icon-halo-color`: 制限付き（明示icon-color併用時のみ。literal／feature・zoom式。GPU／SDF sprite比較未検証）
+- `paint.icon-halo-width`: 制限付き（明示icon-color併用時のみ。literal／zoom式、論理幅をscale補償。GPU／SDF sprite比較未検証）
 - `paint.icon-halo-blur`: 未対応
 - `paint.icon-translate`: 部分対応（literal、rotation-free camera。式／公式GPU比較未検証）
 - `paint.icon-translate-anchor`: 部分対応（literal、rotation-free camera。式／公式GPU比較未検証）
@@ -363,3 +363,17 @@ than silently returning false. Regression cases cover offsets, surrogate pairs,
 typed equality, feature input, lazy branches and invalid inputs/arity.
 This is hand-authored reference-informed CPU coverage, not upstream differential
 fixture execution or additional rendered-property coverage.
+
+
+## Prepared vector icon paint group
+
+Explicit icon-color opts prepared vector outlines into uniform mask tint; the
+unpainted icon path retains its original catalog paints. Tint, opacity and halo
+color reuse feature-aware label preflight and recording; halo width uses the
+camera-only point halo path with doubled recording reservations and logical-width
+scale compensation. Literal and computed icon selectors share immutable copied
+catalog resources. No IO/shaping is introduced into Record.
+Opacity/halo settings without explicit icon-color are rejected, not silently
+applied to multicolor snapshots. Raster/SDF sprites, blur, feature halo width and
+official GPU pixel equivalence remain open. These are partial property entries,
+not comprehensive icon support.
