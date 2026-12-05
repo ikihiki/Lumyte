@@ -91,6 +91,12 @@ internal static class ModelValidation2D
         EnumValue(style.Cap, name);
         EnumValue(style.Join, name);
         Finite(style.MiterLimit, name);
+        Finite(style.RoundLimit, name);
+        if (style.RoundLimit < 0)
+        {
+            throw new ArgumentOutOfRangeException(name, "The round limit must be nonnegative.");
+        }
+
         if (style.MiterLimit < 1)
         {
             throw new ArgumentOutOfRangeException(name, "The miter limit must be at least one.");

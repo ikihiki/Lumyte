@@ -42,7 +42,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.line-cap`: 基本対応（literal／対応済み式）
 - `layout.line-join`: 基本対応（literal／対応済み式）
 - `layout.line-miter-limit`: 基本対応（literal／対応済み式）
-- `layout.line-round-limit`: 未対応
+- `layout.line-round-limit`: 制限付き（literal／feature・zoom式／legacy関数、有限非負ratio。浅いround joinをmiterへ変換、default1.05。native StrokeStyle2D.RoundLimitは既定0で既存描画を維持。bounds／gap envelope対応、Vulkan限定検証、公式比較未完）
 - `layout.line-sort-key`: 制限付き（literal／数値式、source tile内で昇順・同値は入力順。GPU／公式bucket比較未検証）
 - `layout.visibility`: 基本対応（literal／camera式 visible/none。属性依存は拒否、GPU比較未検証）
 - `paint.line-opacity`: 基本対応（literal／対応済み式）
@@ -1422,3 +1422,37 @@ corners/edges, source-alpha center, fixed border widths and outside pixels throu
 confirmed atlas retirement. Nearest sampling; broad filtering/official content/
 SDF/layout/platform parity and comprehensive requested coverage remain unfinished.
 All changes local/unpushed.
+
+
+## Local native adaptive round-join group
+
+Added additive StrokeStyle2D.RoundLimit with native default0 (preserves prior
+round joins). For a round join, the local tangent miter ratio sqrt(2/(1+dot))
+selects a miter when at most the positive threshold; other joins/caps and zero
+remain unchanged. Converted joins use their own threshold, independent of ordinary
+MiterLimit. Existing flattening tolerance/subdivision/triangle budgets remain;
+conversion adds two triangles instead of a disc, with no new IO/owners/GPU assets.
+Native stroke scissor bounds and map gapped-line envelope now include RoundLimit
+when Join is round. Public canvas/map validation rejects negative/nonfinite limits.
+
+Importer accepts line-round-limit literal/feature/camera expressions, legacy
+stops and identity functions, with MapLibre default1.05. Strict evaluated numeric
+scalars include typed float/double/signed/unsigned attributes, not string/bool/null
+coercion. Regression found raw Int64 identity values initially rejected by a
+double-only check; corrected before verification. Native default remains0 to avoid
+changing non-map clients. No broad static property validation claim is made.
+
+Full Drawing2D511 passed/0 skipped and MapsSession578 passed/0 skipped, including
+14 actual software-Vulkan tests (1089 successful tests across the two suites).
+Native tests check round versus sharp outer-corner geometry independent of the
+ordinary miter limit, unchanged default, invalid-before-write and conservative
+scissor bounds. Map tests record literal/camera/feature/legacy values and reject
+malformed results before background writes. New real Vulkan fixture tests limits
+0/1.05/2 with ordinary miter-limit1 and opacity0.5 at DPI1/1.5/2: only the eligible
+join fills the sharp-corner pixel, segments/outside remain correct. Official
+threshold/extreme-angle/gamma/platform parity remains unfinished. Local/unpushed.
+
+The pinned style reference declares line-gradient only for GeoJSON with lineMetrics;
+MVT tile-local progress must not be silently substituted for whole-source metrics.
+Line patterns/gradient/blur, glyph/resource recovery and comprehensive coverage
+remain open.

@@ -48,6 +48,7 @@ internal static class MapLibreDynamicPaint
                     "line-width" => JsonValue.Create(1d),
                     "circle-radius" => JsonValue.Create(5d),
                     "line-miter-limit" => JsonValue.Create(2d),
+                    "line-round-limit" => JsonValue.Create(1.05d),
                     "line-cap" => JsonValue.Create("butt"),
                     "line-join" => JsonValue.Create("miter"),
                     "line-dasharray" => new JsonArray(1d, 1d),
@@ -99,8 +100,21 @@ internal static class MapLibreDynamicPaint
                     return null;
                 }
 
+                object? roundValue = Value("line-round-limit", (double)stroke!.RoundLimit);
+                if (roundValue is not (double or float or long or ulong or int or uint))
+                {
+                    throw new InvalidOperationException("Line round limit must produce a numeric scalar.");
+                }
+
+                double roundLimit = Convert.ToDouble(roundValue, System.Globalization.CultureInfo.InvariantCulture);
+                if (!float.IsFinite((float)roundLimit) || roundLimit < 0)
+                {
+                    throw new InvalidOperationException("Line round limit must produce a finite nonnegative number.");
+                }
+
                 stroke = stroke! with
                 {
+                    RoundLimit = (float)roundLimit,
                     Width = width,
                     MiterLimit = (float)Number("line-miter-limit", stroke!.MiterLimit),
                     Cap = Value("line-cap", stroke.Cap.ToString().ToLowerInvariant()) switch
@@ -182,6 +196,7 @@ internal static class MapLibreDynamicPaint
             "circle-radius" => JsonValue.Create(5d)!,
             "circle-stroke-width" => JsonValue.Create(0d)!,
             "line-miter-limit" => JsonValue.Create(2d)!,
+            "line-round-limit" => JsonValue.Create(1.05d)!,
             "line-cap" => JsonValue.Create("butt")!,
             "line-join" => JsonValue.Create("miter")!,
             "fill-opacity" or "line-opacity" or "circle-opacity" or "circle-stroke-opacity" or "line-width" => JsonValue.Create(1d)!,

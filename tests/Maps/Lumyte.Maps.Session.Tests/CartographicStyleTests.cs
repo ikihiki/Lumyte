@@ -425,6 +425,48 @@ public sealed class CartographicStyleTests
         Assert.Equal(0, canvas.End().Count);
     }
 
+    /// <summary>Round limits reach native stroke styles through literal, camera, feature and legacy function paths.</summary>
+    /// <param name="value">Style property JSON.</param>
+    /// <param name="expected">Expected recorded limit at zoom one.</param>
+    /// <returns>Actual native stroke assertions.</returns>
+    [Theory]
+    [InlineData("2", 2)]
+    [InlineData("[\"interpolate\",[\"linear\"],[\"zoom\"],0,1.05,2,3.05]", 2.05f)]
+    [InlineData("[\"case\",[\"has\",\"class\"],2,1.05]", 2)]
+    [InlineData("{\"stops\":[[0,1],[2,3]]}", 2)]
+    [InlineData("{\"type\":\"identity\",\"property\":\"layer\"}", 1)]
+    public async Task LineRoundLimitRecordingAsync(string value, float expected)
+    {
+        string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"line\",\"type\":\"line\",\"source\":\"osm\",\"source-layer\":\"roads\",\"layout\":{\"line-join\":\"round\",\"line-round-limit\":" + value + "}}]}";
+        MapStyle imported = MapLibreStyle.Parse(json, "schema", "v1", "osm");
+        await using Scene scene = await Scene.CreateAsync(imported.Layers.ToArray());
+        scene.Map.SetCamera(new(0, 0, 1));
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        StrokePathCommand2D[] strokes = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(Record(scene.Map))!).OfType<StrokePathCommand2D>().ToArray();
+        Assert.NotEmpty(strokes);
+        Assert.All(strokes, command => Assert.Equal(expected, command.Style.RoundLimit, 5));
+        MapStyle defaults = MapLibreStyle.Parse(json.Replace(",\"line-round-limit\":" + value, string.Empty, StringComparison.Ordinal), "schema", "v1", "osm");
+        Assert.Equal(1.05f, defaults.Layers[0].Stroke!.RoundLimit);
+    }
+
+    /// <summary>Wrong round-limit results are rejected before even a background command is recorded.</summary>
+    /// <param name="value">Invalid expression result.</param>
+    /// <returns>Zero-write preflight assertions.</returns>
+    [Theory]
+    [InlineData("[\"literal\",\"2\"]")]
+    [InlineData("[\"literal\",-1]")]
+    [InlineData("[\"literal\",null]")]
+    public async Task LineRoundLimitPreflightAsync(string value)
+    {
+        string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"line\",\"type\":\"line\",\"source\":\"osm\",\"source-layer\":\"roads\",\"layout\":{\"line-join\":\"round\",\"line-round-limit\":" + value + "}}]}";
+        MapStyle imported = MapLibreStyle.Parse(json, "schema", "v1", "osm");
+        await using Scene scene = await Scene.CreateAsync(imported.Layers.ToArray());
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
     /// <summary>Circle blur preserves color/opacity resolution and records independent center-local radial fades.</summary>
     /// <returns>Adaptive stops, transforms and immutable clone assertions.</returns>
     [Fact]

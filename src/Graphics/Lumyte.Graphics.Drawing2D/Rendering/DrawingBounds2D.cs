@@ -21,7 +21,7 @@ internal static class DrawingBounds2D
                 FillCircleCommand2D c => new(c.Center.X - c.Radius, c.Center.Y - c.Radius, c.Radius * 2, c.Radius * 2),
                 DrawLineCommand2D c => Outset(LineBounds(c.Start, c.End), c.Style.Width * (c.Style.Cap == LineCap2D.Square ? 0.707107f : 0.5f)),
                 FillPathCommand2D c => PathBounds(c.Path),
-                StrokePathCommand2D c => Outset(PathBounds(c.Path), c.Style.Width * MathF.Max(c.Style.Cap == LineCap2D.Square ? 1.414214f : 1, c.Style.MiterLimit) * 0.5f),
+                StrokePathCommand2D c => Outset(PathBounds(c.Path), c.Style.Width * MathF.Max(c.Style.Cap == LineCap2D.Square ? 1.414214f : 1, MathF.Max(c.Style.MiterLimit, c.Style.Join == LineJoin2D.Round ? c.Style.RoundLimit : 0)) * 0.5f),
                 DrawImageCommand2D c => c.Destination,
                 DrawCoverageMaskCommand2D c => c.Destination,
                 DrawDistanceFieldCommand2D c => c.Destination,

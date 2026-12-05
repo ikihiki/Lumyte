@@ -129,6 +129,41 @@ public sealed class RenderingGeometryTests
         Assert.False(Contains(bevel, roundedCorner));
     }
 
+    /// <summary>Round joins convert at their own ratio threshold without being capped by the ordinary miter limit.</summary>
+    /// <param name="limit">Round-to-miter threshold.</param>
+    /// <param name="sharp">Whether the right-angle outer corner becomes a miter.</param>
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1.05f, false)]
+    [InlineData(1.5f, true)]
+    [InlineData(2, true)]
+    public void RoundJoinLimitControlsOuterCorner(float limit, bool sharp)
+    {
+        var path = new PathBuilder2D();
+        path.MoveTo(new(20, 20));
+        path.LineTo(new(30, 20));
+        path.LineTo(new(30, 30));
+        List<PathFlattening2D.Contour> contours = PathFlattening2D.Flatten(path.Build(), Matrix3x2.Identity);
+        var style = new StrokeStyle2D { Width = 10, Join = LineJoin2D.Round, MiterLimit = 1, RoundLimit = limit };
+        List<Vector4> triangles = PathFlattening2D.Stroke(contours, style, Matrix3x2.Identity);
+        Assert.Equal(sharp, Contains(triangles, new(34.5f, 15.5f)));
+        Assert.Equal(0, new StrokeStyle2D().RoundLimit);
+        Assert.True(Contains(triangles, new(30, 20)));
+    }
+
+    /// <summary>Invalid limits are refused by the canvas before recording a native stroke.</summary>
+    [Fact]
+    public void InvalidRoundLimitsRejectBeforeRecording()
+    {
+        foreach (float limit in new[] { -1f, float.NaN, float.PositiveInfinity })
+        {
+            var canvas = new Canvas2D();
+            canvas.Begin();
+            Assert.Throws<ArgumentOutOfRangeException>(() => canvas.DrawLine(Vector2.Zero, Vector2.One, new SRgba<float>(1, 1, 1, 1), new StrokeStyle2D { RoundLimit = limit }));
+            Assert.Equal(0, canvas.End().Count);
+        }
+    }
+
     /// <summary>Round tessellation accounts for the maximum stretch of a sheared transform.</summary>
     [Fact]
     public void ShearedRoundCapStaysWithinItsPixelErrorBudget()

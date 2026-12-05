@@ -266,7 +266,7 @@ public static class MapLibreStyle
 
                     break;
                 case "line":
-                    Check(layout, "visibility", "line-cap", "line-join", "line-miter-limit", "line-sort-key");
+                    Check(layout, "visibility", "line-cap", "line-join", "line-miter-limit", "line-round-limit", "line-sort-key");
                     Check(paint, "line-color", "line-opacity", "line-width", "line-dasharray", "line-translate", "line-translate-anchor", "line-offset", "line-gap-width");
                     float width = (float)Number(paint, "line-width", 1);
                     if (width <= 0)
@@ -292,6 +292,7 @@ public static class MapLibreStyle
                             _ => throw new NotSupportedException("Unsupported line-join."),
                         },
                         MiterLimit = (float)Number(layout, "line-miter-limit", 2),
+                        RoundLimit = (float)Number(layout, "line-round-limit", 1.05),
                     };
                     MapDashStyle? dash = null;
                     if (paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("line-dasharray", out JsonElement pattern))

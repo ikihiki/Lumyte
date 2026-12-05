@@ -14,4 +14,8 @@ public sealed record StrokeStyle2D
 
     /// <summary>Gets the finite miter limit, at least one; longer joins become bevels.</summary>
     public float MiterLimit { get; init; } = 4;
+
+    /// <summary>Gets the finite nonnegative round-to-miter ratio threshold; zero preserves round joins.</summary>
+    /// <remarks>Only round joins are affected. Converted joins use this threshold independently of the ordinary miter limit.</remarks>
+    public float RoundLimit { get; init; }
 }
