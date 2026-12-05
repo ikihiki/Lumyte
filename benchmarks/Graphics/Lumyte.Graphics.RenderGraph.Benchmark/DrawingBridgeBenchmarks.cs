@@ -46,10 +46,10 @@ public class DrawingBridgeBenchmarks
         using (var graph = new Graph(_device))
         {
             var description = new TextureDesc { Width = 64, Height = 64, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.RenderAttachment | TextureUsage.Sampled };
-            GraphicsPipelineTexture target = graph.CreateTexture(description);
+            GraphicsPipelineTexture target = Lumyte.Graphics.RenderGraph.RenderGraphInputImports.CreateTexture(graph, description);
             using var renderer = new RenderGraphRenderer2D(_renderers, _list, new() { Texture = target, Description = description, LoadOp = AttachmentLoadOp.Clear }, new DrawingGraphBindings2D(graph));
             using PreparedDrawingPasses2D prepared = await graph.Append2D(renderer);
-            graph.ExportTexture(target, TextureState.Sampled, new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead));
+            Lumyte.Graphics.RenderGraph.RenderGraphInputImports.ExportTexture(graph, target, TextureState.Sampled, new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead));
             using CompiledGraphicsPipeline plan = graph.Compile();
             using IGraphicsCommandBuffer commands = _device.CreateCommandBuffer(new());
             plan.Record(commands);

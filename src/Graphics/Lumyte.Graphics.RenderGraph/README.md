@@ -1,39 +1,49 @@
 # Lumyte.Graphics.RenderGraph
 
-RenderGraphはdevice-freeのテンプレート作者adapterです。runtime builderは継承せず、
-`Compile()`は [Graphics.Pipelines](../Lumyte.Graphics.Pipelines/README.md) の
-`GraphicsPipelineTemplate`を返します。GPU資源・pass・use・state/scope・依存・準備recipeを
-テンプレートとして保持し、実行時の画像・prepared ownerは保存しません。
+## 単独のRenderGraph
+
+`RenderGraph(device)`は、共通pipelineのInputStage/Contract/Builder/Invokeを利用者へ要求しない一回記録用の作者です。公開ハンドル、pass、context、compiled facadeもこの名前空間に属します。
 
 ```csharp
-var author = new RenderGraph();
-GraphicsTemplateTexture input = author.InputTexture(inputDescription);
-GraphicsTemplateTexture result = author.CreateTexture(outputDescription);
-// author.AddPass(...).UseTexture(...)でsymbolに対するrecord recipeと依存を宣言する。
-author.MarkOutput(result);
-using GraphicsPipelineTemplate template = author.Compile();
+using Lumyte.Graphics.Abstractions;
+using Lumyte.Graphics.RenderGraph;
 
-using var builder = new GraphicsPipelineBuilder(device);
-GraphicsPipelineTemplateInstance call = builder.Invoke(template,
-    new Dictionary<GraphicsTemplateTexture, GraphicsPipelineTexture> { [input] = liveInput });
-builder.MarkOutput(call.Texture(result));
-using CompiledGraphicsPipeline plan = builder.Compile();
-// Record / Finish / Submit / Wait / 完了後のDispose。
+using var graph = new RenderGraph(device);
+RenderGraphTexture source = graph.ImportTexture(nativeSource, TextureState.CopySource,
+    new(PipelineStage.Copy, ResourceAccess.CopyRead));
+RenderGraphTexture output = graph.CreateTexture(outputDescription);
+graph.AddPass("copy", context => context.Commands.CopyTexture(
+    new() { Texture = context.GetTexture(source), Width = nativeSource.Width, Height = nativeSource.Height },
+    new() { Texture = context.GetTexture(output), Width = nativeSource.Width, Height = nativeSource.Height }))
+    .UseTexture(source, TextureState.CopySource, new(PipelineStage.Copy, ResourceAccess.CopyRead))
+    .UseTexture(output, TextureState.CopyDestination, new(PipelineStage.Copy, ResourceAccess.CopyWrite), discard: true);
+graph.MarkOutput(output);
+using CompiledRenderGraph plan = graph.Compile();
+// await plan.RecordAsync(commands); commands.Finish(); Queue.Submit / Wait は呼出側が行う。
 ```
 
-この抜粋ではwriterのrecord recipeを省略しています。未初期化の結果は実際のCompileで拒否します。
-作成済みtemplateは通常のInvokeへ渡します。`builder.AddRenderGraph(rawAuthor, inputs, arguments)`は
-未CompileのRenderGraphだけを受け、内部でCompile→Invoke→一時template閉鎖を行う省略記法です。
-この拡張は上位assemblyに置き、共通側からRenderGraphへ依存しません。
+取込み元は借用です。Compileで作者を閉じても、生成済み計画の寿命は独立します。未使用pass/allocationの除去、同期、静的ビュー予算4096、callbackの所属と終了、GPU退役までの保持、解放失敗のretryは共通engineと同じ検査を使います。ビューは正確なrecipeをUseTexture/UseTextureViewへ宣言し、計画から借用します。
 
-専用GraphicsPipelineTemplateBuilderでも同じGPU定義を直接作れます。
-InputBuffer/CreateBuffer/ShaderDataBufferとtyped parameter、range/accessの宣言にも対応します。
-入力native allocationはテンプレートにcaptureせず、Invokeへ明示bindingします。
-MarkOutputは戻り値projectionであり、挿入した全passを強制的に生存させません。
-最終出力はcallerがMarkOutputし、Exportは観測可能な外部最終state/scopeとして区別します。
+内部でも専用の入力stage契約、immutable adapter snapshot、通常のtyped Invokeと同じ単一engineを通り、第二のgraph engineや命令型pipelineへの迂回路は作りません。型付きbufferとshaderdataのGet/Export/GetFinalScopeにも対応します。MarkOutputはtexture/buffer/shaderdataの結果保持だけを宣言し、最終状態やHostReadを追加しません。CPU読取りなどの最終用途はExportBuffer/ExportShaderDataBufferへ明示し、そのscopeとmemoryの検査を受けます。
 
-旧RenderGraph(device).Compileの一回記録用APIは残しません。
-raw imperativeなconsumerはGraphicsPipelineBuilderを直接使い、
-旧RenderGraphTexture/Context等は共通GraphicsPipeline型へ移行してください。
-同じ一つのcompilerがInvoke後の全体のculling/barrier/allocation/preparation/record/lifetimeを管理します。
-詳細は [GRAPHICS-0072](../../../docs/adr/graphics/GRAPHICS-0072-image-effect-pipelines.md) を参照してください。
+## 明示的なpipeline部品としての利用
+
+通常と同じ`RenderGraph(device)`へ具体的なnative資源と初期状態をImportし、Create/AddPass/Use/出力を宣言します。`CompileToTemplate()`は呼出側の入力stage、frame、入力の再指定なしで、共通`GraphicsBoundPipelineTemplate`を返します。
+
+```csharp
+using GraphicsBoundPipelineTemplate template = graph.CompileToTemplate();
+using var execution = new GraphicsPipelineBuilder(device);
+GraphicsPipelineTemplateInstance instance = execution.Invoke(template);
+// instance.Texture(texture) / Buffer(buffer) / ShaderDataBuffer(shaderData) を後続部品へ渡す。
+// ImageEffects参照がある場合、同じexecutionへそのまま合成できます。
+// EffectImage effected = execution.AppendOpacity(new(instance.Texture(color),
+//     new(0, 0, width, height), EffectColorSemantic.SceneLinear), 0.5f);
+using CompiledGraphicsPipeline plan = execution.Compile();
+// Record / Finish / Submit / Wait は呼出側が行う。
+```
+
+これはdevice-freeの再利用レシピではなく、具体的な借用importと明示した初期状態を保持するbound定義です。資源所有権は移転せず、呼出側がGPU退役まで資源を生存させます。同じdeviceへの一度のInvokeだけを許し、失敗したadmissionも消費します。再実行は現在の初期状態で新しいgraphを宣言してください。別deviceや不正な出力選択など消費前の検査失敗はadmissionを消費しません。
+
+共通typed pipelineのstage-local Contract/InputStage/typed frame APIは変更しません。RenderGraphの内部acquisitionは、その同じ検査付きimmutable loweringと通常typed Invokeを通ります。公開symbolic入力slotやbinding map、第二のengineはありません。
+
+[共通作者API](../Lumyte.Graphics.Pipelines/README.md)を参照してください。

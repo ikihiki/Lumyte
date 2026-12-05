@@ -39,22 +39,7 @@ public sealed class GraphicsPipelineTexture : GraphicsPipelineResource
         var texture = Allocation as IGraphicsTexture;
         TextureFormat format = texture?.Format ?? _desc!.Format;
         TextureUsage permittedUsage = texture?.Usage ?? _desc!.Usage;
-        bool depth = format is TextureFormat.Depth32Float or TextureFormat.Depth24Stencil8;
-        (TextureUsage usage, ResourceAccess access) = state switch
-        {
-            TextureState.Undefined => ((TextureUsage)0, ResourceAccess.None),
-            TextureState.CopySource => (TextureUsage.CopySource, ResourceAccess.CopyRead),
-            TextureState.CopyDestination => (TextureUsage.CopyDestination, ResourceAccess.CopyWrite),
-            TextureState.Sampled => (TextureUsage.Sampled, ResourceAccess.ShaderRead),
-            TextureState.ColorAttachment when !depth => (TextureUsage.RenderAttachment, ResourceAccess.ColorRead | ResourceAccess.ColorWrite),
-            TextureState.DepthStencilAttachment when depth => (TextureUsage.RenderAttachment, ResourceAccess.DepthStencilRead | ResourceAccess.DepthStencilWrite),
-            TextureState.Present when !IsTransient => ((TextureUsage)0, ResourceAccess.None),
-            _ => throw new ArgumentException("Invalid texture state or format."),
-        };
-        if ((permittedUsage & usage) != usage || (scope.Access & ~access) != 0)
-        {
-            throw new ArgumentException("Texture usage or access conflicts with its state.");
-        }
+        GraphicsPipelineValidation.ValidateTextureState(format, permittedUsage, IsTransient, state, scope);
     }
 
     internal override void Barrier(IGraphicsCommandBuffer commands, object allocation, TextureState beforeState, TextureState afterState, BarrierScope before, BarrierScope after)

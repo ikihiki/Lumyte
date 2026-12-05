@@ -14,11 +14,11 @@ public class GraphBenchmarks
     private IGraphicsBuffer<uint> _source = null!;
 
     /// <summary>Gets or sets the bounded number of retained copies.</summary>
-    [Params(8, 32)]
+    [Params(4, 32, 128)]
     public int PassCount { get; set; }
 
     /// <summary>Gets or sets the dependency shape.</summary>
-    [Params(GraphShape.Chain, GraphShape.FanOutJoin, GraphShape.ImportedAlias)]
+    [Params(GraphShape.Chain, GraphShape.FanOutJoin, GraphShape.ImportedAlias, GraphShape.CullHeavy)]
     public GraphShape Shape { get; set; }
 
     /// <summary>Creates the reusable imported allocation, outside the measured boundary.</summary>
@@ -27,6 +27,13 @@ public class GraphBenchmarks
     {
         _device = new();
         _source = _device.CreateBuffer<uint>(new() { Count = 64, Usage = BufferUsage.CopySource | BufferUsage.CopyDestination });
+    }
+
+    /// <summary>Authors and disposes only; excludes CompileToTemplate, Invoke and final Compile.</summary>
+    [Benchmark]
+    public void AuthorOnly()
+    {
+        using RenderGraph graph = GraphWorkloads.Define(_device, _source, PassCount, Shape);
     }
 
     /// <summary>Builds and compiles a fresh graph; does not allocate its temporary buffers.</summary>

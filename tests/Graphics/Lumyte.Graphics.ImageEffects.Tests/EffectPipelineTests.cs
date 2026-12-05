@@ -267,7 +267,7 @@ public sealed class EffectPipelineTests
         Assert.Equal(inputBounds.Outset(1, 2), output.Bounds);
         Assert.Equal(EffectColorSemantic.DisplayLinear, output.ColorSemantic);
         Assert.NotSame(input.Texture, output.Texture);
-        Assert.Equal(1, dynamic.Template.PassCount);
+        Assert.Equal(2, dynamic.Template.PassCount);
     }
 
     private static IGraphicDevice Device() => DispatchProxy.Create<IGraphicDevice, ImageEffectTests.UnusedDeviceProxy>();
@@ -302,7 +302,7 @@ public sealed class EffectPipelineTests
     {
         public override EffectPixelRect GetOutputBounds(ReadOnlySpan<EffectPixelRect> inputs) => new(0, 0, 4, 4);
 
-        public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder plan, ReadOnlySpan<EffectTemplateImage> inputs) => TemplateSource(plan) with { ColorSemantic = context.ColorSemantic };
+        public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder plan, ReadOnlySpan<EffectTemplateImage> inputs) => context.AllocateImage(plan, new() { Width = 4, Height = 4, Format = TextureFormat.Rgba16Float, Usage = TextureUsage.Sampled | TextureUsage.RenderAttachment }, new(0, 0, 4, 4), context.ColorSemantic);
     }
 
     private sealed record Foreign(EffectTemplateImage Image) : Forward
@@ -342,11 +342,7 @@ public sealed class EffectPipelineTests
         public override EffectColorSemantic GetOutputColorSemantic(EffectColorSemantic input) => EffectColorSemantic.DisplayLinear;
 
         public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, GraphicsPipelineTemplateBuilder plan, ReadOnlySpan<EffectTemplateImage> inputs)
-        {
-            GraphicsTemplateTexture texture = plan.CreateTexture(Description);
-            plan.AddPass("generate", _ => { }).UseTexture(texture, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite), discard: true);
-            return new(texture, GetOutputBounds([]), EffectColorSemantic.DisplayLinear);
-        }
+            => EffectStageFixture.Generate(context, plan, Description, GetOutputBounds([]), EffectColorSemantic.DisplayLinear);
     }
 
     private sealed record DynamicOutputSchema : ImageEffectDefinition
@@ -362,9 +358,7 @@ public sealed class EffectPipelineTests
         public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, GraphicsPipelineTemplateBuilder plan, ReadOnlySpan<EffectTemplateImage> inputs)
         {
             EffectPixelRect bounds = GetOutputBounds([inputs[0].Bounds]);
-            GraphicsTemplateTexture texture = plan.CreateTexture(new TextureDesc { Width = checked((uint)bounds.Width), Height = checked((uint)bounds.Height), Format = TextureFormat.Rgba16Float, Usage = TextureUsage.Sampled | TextureUsage.RenderAttachment });
-            plan.AddPass("dynamic-output", _ => { }).UseTexture(texture, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite), discard: true);
-            return new(texture, bounds, EffectColorSemantic.DisplayLinear);
+            return EffectStageFixture.Generate(context, plan, new TextureDesc { Width = checked((uint)bounds.Width), Height = checked((uint)bounds.Height), Format = TextureFormat.Rgba16Float, Usage = TextureUsage.Sampled | TextureUsage.RenderAttachment }, bounds, EffectColorSemantic.DisplayLinear);
         }
     }
 

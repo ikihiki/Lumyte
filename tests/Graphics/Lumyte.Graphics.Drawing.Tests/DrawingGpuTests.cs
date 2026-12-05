@@ -279,7 +279,7 @@ public sealed class DrawingGpuTests
             .UseBuffer(readbackHandle, copyWrite);
         graph.ExportBuffer(readbackHandle, new(PipelineStage.Host, ResourceAccess.HostRead));
         using CompiledGraphicsPipeline plan = graph.Compile();
-        Assert.Equal(toneMap ? new[] { "model", "image-effect", "image-effect", "readback" } : new[] { "model", "image-effect", "readback" }, plan.PassNames);
+        Assert.Equal(toneMap ? new[] { "model", "effect-resources", "effect-arguments", "image-effect", "effect-resources", "effect-arguments", "image-effect", "readback" } : new[] { "model", "effect-resources", "effect-arguments", "image-effect", "readback" }, plan.PassNames);
         plan.Record(commands);
         commands.Finish();
         using IGraphicsSubmission submission = device.Queue.Submit([commands]);

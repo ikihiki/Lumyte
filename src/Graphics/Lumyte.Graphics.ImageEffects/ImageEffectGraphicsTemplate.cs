@@ -8,18 +8,16 @@ public sealed class ImageEffectGraphicsTemplate : IDisposable
 {
     private readonly EffectTemplateImage[] _inputs;
     private readonly EffectTemplateImage _output;
-    private readonly GraphicsTemplateParameter<ImageEffectShaders?> _shaders;
 
-    internal ImageEffectGraphicsTemplate(GraphicsPipelineTemplate template, EffectTemplateImage[] inputs, EffectTemplateImage output, GraphicsTemplateParameter<ImageEffectShaders?> shaders)
+    internal ImageEffectGraphicsTemplate(GraphicsPipelineTemplate<ImageEffectFrame, EffectStageData> template, EffectTemplateImage[] inputs, EffectTemplateImage output)
     {
         Template = template;
         _inputs = inputs;
         _output = output;
-        _shaders = shaders;
     }
 
     /// <summary>Gets the canonical GPU recipe template used by normal common Invoke.</summary>
-    public GraphicsPipelineTemplate Template { get; }
+    public GraphicsPipelineTemplate<ImageEffectFrame, EffectStageData> Template { get; }
 
     /// <summary>Inserts fresh execution identities with explicitly bound images and shader providers.</summary>
     /// <param name="builder">The final common plan builder.</param>
@@ -34,7 +32,7 @@ public sealed class ImageEffectGraphicsTemplate : IDisposable
             throw new ArgumentException("Input count does not match specialization.", nameof(inputs));
         }
 
-        var bindings = new Dictionary<GraphicsTemplateTexture, GraphicsPipelineTexture>();
+        EffectImage[] snapshot = inputs.ToArray();
         for (int index = 0; index < inputs.Length; index++)
         {
             ImageEffectPipelineExtensions.ValidateImage(inputs[index]);
@@ -42,11 +40,9 @@ public sealed class ImageEffectGraphicsTemplate : IDisposable
             {
                 throw new ArgumentException("Image metadata differs from this specialization; specialize the reusable effect topology again.", nameof(inputs));
             }
-
-            bindings.Add(_inputs[index].Texture, inputs[index].Texture);
         }
 
-        GraphicsPipelineTemplateInstance instance = builder.Invoke(Template, bindings, new GraphicsTemplateArguments().Set(_shaders, shaders));
+        GraphicsPipelineTemplateInstance instance = builder.Invoke(Template, new ImageEffectFrame(builder.Device ?? throw new InvalidOperationException("Effects require a device."), snapshot, shaders), GraphicsOutputSelection.None);
         return new(instance.Texture(_output.Texture), _output.Bounds, _output.ColorSemantic);
     }
 

@@ -5,7 +5,7 @@ namespace Lumyte.Graphics.Pipelines;
 
 /// <summary>Owns temporary allocations and an immutable one-shot recording plan.</summary>
 /// <remarks>Dispose after GPU completion, or after discarding the recording command buffer on failure.</remarks>
-public sealed class CompiledGraphicsPipeline : IDisposable
+public sealed partial class CompiledGraphicsPipeline : IDisposable
 {
     private readonly GraphicsPipelineBuilder _owner;
     private readonly PipelineShaderResourceOwner? _shaderResourceOwner;
@@ -16,12 +16,13 @@ public sealed class CompiledGraphicsPipeline : IDisposable
     private readonly HashSet<GraphicsPipelineResource> _outputs;
     private readonly List<IDisposable> _owned = [];
     private readonly List<IGraphicsTextureView> _views = [];
-    private readonly Dictionary<(GraphicsPipelineTexture Texture, TextureViewDesc Description), IGraphicsTextureView> _viewCache = [];
+    private readonly Dictionary<(object? Invocation, GraphicsPipelineTexture Texture, TextureViewDesc Description), IGraphicsTextureView> _viewCache = [];
     private readonly List<CompiledPass> _passes = [];
     private readonly List<PlannedBarrier> _exports = [];
     private List<IGraphicsPipelineLifetime>? _lifetimes;
     private IGraphicsCommandBuffer? _commands;
     private bool _recorded;
+    private bool _recording;
     private bool _successful;
     private bool _disposed;
 
@@ -185,116 +186,19 @@ public sealed class CompiledGraphicsPipeline : IDisposable
     public void Record(IGraphicsCommandBuffer commands)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        ArgumentNullException.ThrowIfNull(commands);
-        if (_recorded || commands.State != CommandBufferState.Recording)
+        if (_lifetimes?.OfType<IGraphicsPipelineAsyncPreparation>().Any(lifetime => lifetime.RequiresAsyncPreparation) == true)
         {
-            throw new InvalidOperationException("Plan must be unused and command buffer must be recording.");
+            throw new InvalidOperationException("Use RecordAsync for asynchronous preparation.");
         }
 
-        if (_lifetimes is { } lifetimes)
-        {
-            foreach (IGraphicsPipelineLifetime lifetime in lifetimes)
-            {
-                lifetime.Validate();
-            }
-        }
-
-        _recorded = true;
-        _commands = commands;
-        IGraphicsPipelineObserver? observer = _owner.Observer is { IsEnabled: true } ? _owner.Observer : null;
-        using IDisposable? diagnostic = observer?.Begin(Run, "record");
-        long started = observer is null ? 0 : Stopwatch.GetTimestamp();
-        GraphicsPipelineProfiling.ProfileScope? profile = GraphicsPipelineProfiling.Log.Begin(5, Run, _profileRunId, _profileFrameId, operation: 2);
-        profile?.Add(7, 0);
-        profile?.Add(8, 0);
-        profile?.Add(9, 0);
-        int operationOutcome = 2;
-        try
-        {
-            foreach (GraphicsPipelineResource resource in _passes.SelectMany(pass => pass.Uses).Select(use => use.Resource).Distinct())
-            {
-                EnsureAllocation(resource);
-            }
-
-            var preparation = new GraphicsPipelinePreparationContext(this, Array.AsReadOnly(_passes.Select(pass => pass.Identity).ToArray()), _passes.ToDictionary(pass => pass.Identity, pass => pass.Uses));
-            try
-            {
-                if (_lifetimes is { } retained)
-                {
-                    foreach (IGraphicsPipelinePreparation initializer in retained.OfType<IGraphicsPipelinePreparation>())
-                    {
-                        initializer.Prepare(preparation);
-                    }
-                }
-            }
-            finally
-            {
-                preparation.Close();
-            }
-
-            int executionIndex = 0;
-            foreach (CompiledPass pass in _passes)
-            {
-                foreach (GraphicsPipelineUse use in pass.Uses)
-                {
-                    EnsureAllocation(use.Resource);
-                }
-
-                RecordBarriers(commands, pass.Barriers);
-                var context = new GraphicsPipelineContext(commands, pass.Uses, this, pass.Identity);
-                using GraphicsPipelineProfiling.ProfileScope? passProfile = GraphicsPipelineProfiling.Log.BeginChild(8, executionIndex++);
-                Exception? callbackError = null;
-                try
-                {
-                    pass.Callback(context);
-                    if (commands.State != CommandBufferState.Recording)
-                    {
-                        throw new InvalidOperationException("A graph callback must leave the command buffer recording.");
-                    }
-
-                    GraphicsPipelineProfiling.Count(8);
-                }
-                catch (Exception exception)
-                {
-                    callbackError = exception;
-                    passProfile?.Fail(exception);
-                    throw;
-                }
-                finally
-                {
-                    context.Close(callbackError);
-                }
-
-                passProfile?.Complete();
-            }
-
-            RecordBarriers(commands, _exports);
-            _successful = true;
-            profile?.Complete();
-            profile?.Dispose();
-            observer?.Recorded(Run, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-            operationOutcome = 0;
-        }
-        catch (Exception exception)
-        {
-            operationOutcome = exception is OperationCanceledException ? 1 : 2;
-            if (!_successful)
-            {
-                profile?.Fail(exception);
-            }
-
-            observer?.Failed(Run, "record", exception);
-            throw;
-        }
-        finally
-        {
-            profile?.Dispose();
-            if (profile is not null)
-            {
-                GraphicsPipelineProfiling.Log.GraphOperationResult(Run.RunId, profile.SpanId, 2, operationOutcome);
-            }
-        }
+        RecordCoreAsync(commands, false, default).GetAwaiter().GetResult();
     }
+
+    /// <summary>Awaits live preparation before recording any commands; topology is already fixed and culled.</summary>
+    /// <param name="commands">A same-device recording command buffer outside any active encoder.</param>
+    /// <param name="cancellationToken">Cancels preparation; discard commands before retirement on failure.</param>
+    /// <returns>The one-shot preparation and recording operation.</returns>
+    public ValueTask RecordAsync(IGraphicsCommandBuffer commands, CancellationToken cancellationToken = default) => RecordCoreAsync(commands, true, cancellationToken);
 
     /// <summary>Disposes owned views and temporary allocations without waiting or disposing imports.</summary>
     /// <exception cref="InvalidOperationException">The recording has not completed or been discarded.</exception>
@@ -303,6 +207,11 @@ public sealed class CompiledGraphicsPipeline : IDisposable
         if (_disposed)
         {
             return;
+        }
+
+        if (_recording)
+        {
+            throw new InvalidOperationException("Await recording completion before retiring its resources.");
         }
 
         if (_commands is not null && _commands.State is not (CommandBufferState.Completed or CommandBufferState.Faulted or CommandBufferState.Disposed))
@@ -368,7 +277,7 @@ public sealed class CompiledGraphicsPipeline : IDisposable
         return _allocations[resource];
     }
 
-    internal IGraphicsTextureView CreateView(GraphicsPipelineTexture resource, TextureViewDesc? desc)
+    internal IGraphicsTextureView CreateView(GraphicsPipelineTexture resource, TextureViewDesc? desc, object? invocation = null)
     {
         var texture = (IGraphicsTexture)Resolve(resource);
         desc ??= new();
@@ -382,10 +291,15 @@ public sealed class CompiledGraphicsPipeline : IDisposable
             MipLevelCount = desc.MipLevelCount ?? (texture.MipLevels - desc.BaseMipLevel),
             ArrayLayerCount = desc.ArrayLayerCount ?? (desc.Dimension == TextureViewDimension.D2 ? 1u : desc.Dimension == TextureViewDimension.Cube ? 6u : texture.ArrayLayers - desc.BaseArrayLayer),
         };
-        (GraphicsPipelineTexture Texture, TextureViewDesc Description) key = (resource, normalized);
+        (object? Invocation, GraphicsPipelineTexture Texture, TextureViewDesc Description) key = (invocation, resource, normalized);
         if (_viewCache.TryGetValue(key, out IGraphicsTextureView? existing))
         {
             return existing;
+        }
+
+        if (_viewCache.Count >= GraphicsViewRecipe.MaximumViews)
+        {
+            throw new InvalidOperationException("Compiled plan exceeds the 4096 declared view budget.");
         }
 
         IGraphicsTextureView view = texture.CreateView(normalized);
@@ -448,6 +362,89 @@ public sealed class CompiledGraphicsPipeline : IDisposable
         }
 
         return bytes;
+    }
+
+    private ValueTask RecordCoreAsync(IGraphicsCommandBuffer commands, bool asynchronous, CancellationToken cancellationToken)
+    {
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _ = CompleteAsync();
+        return new(completion.Task);
+
+        async Task CompleteAsync()
+        {
+            Task? work = null;
+            try
+            {
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                ArgumentNullException.ThrowIfNull(commands);
+                if (_recorded || commands.State != CommandBufferState.Recording)
+                {
+                    throw new InvalidOperationException("Plan must be unused and command buffer must be recording.");
+                }
+
+                if (_lifetimes is { } lifetimes)
+                {
+                    foreach (IGraphicsPipelineLifetime lifetime in lifetimes)
+                    {
+                        lifetime.Validate();
+                    }
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                _recorded = true;
+                _commands = commands;
+                IGraphicsPipelineObserver? observer = _owner.Observer is { IsEnabled: true } ? _owner.Observer : null;
+                using IDisposable? diagnostic = observer?.Begin(Run, "record");
+                long started = observer is null ? 0 : Stopwatch.GetTimestamp();
+                GraphicsPipelineProfiling.ProfileScope? profile = GraphicsPipelineProfiling.Log.Begin(5, Run, _profileRunId, _profileFrameId, operation: 2);
+                profile?.Add(7, 0);
+                profile?.Add(8, 0);
+                profile?.Add(9, 0);
+                int operationOutcome = 2;
+                _recording = true;
+                try
+                {
+                    using var execution = new RecordingEnvironment(this, commands, asynchronous, cancellationToken);
+                    work = execution.ExecuteAsync().AsTask();
+                    await work.ConfigureAwait(false);
+                    _successful = true;
+                    profile?.Complete();
+                    profile?.Dispose();
+                    observer?.Recorded(Run, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                    operationOutcome = 0;
+                }
+                catch (Exception exception)
+                {
+                    operationOutcome = work?.IsCanceled == true ? 1 : 2;
+                    if (!_successful)
+                    {
+                        profile?.Fail(exception);
+                    }
+
+                    observer?.Failed(Run, "record", exception);
+                    throw;
+                }
+                finally
+                {
+                    _recording = false;
+                    profile?.Dispose();
+                    if (profile is not null)
+                    {
+                        GraphicsPipelineProfiling.Log.GraphOperationResult(Run.RunId, profile.SpanId, 2, operationOutcome);
+                    }
+                }
+
+                completion.TrySetResult();
+            }
+            catch (OperationCanceledException error) when (work?.IsCanceled == true || (!_recorded && cancellationToken.IsCancellationRequested))
+            {
+                completion.TrySetCanceled(error.CancellationToken);
+            }
+            catch (Exception error)
+            {
+                completion.TrySetException(error);
+            }
+        }
     }
 
     private GraphicsPipelineSnapshot CaptureSnapshot(GraphicsPipelinePass[] declared, IReadOnlyList<int> order, GraphicsPipelineResource[] resources, HashSet<int>[] ordering, Dictionary<int, int> execution, long estimatedBytes)

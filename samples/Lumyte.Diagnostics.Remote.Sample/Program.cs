@@ -144,7 +144,7 @@ try
         long frame = 0;
         long graphFrame = 0;
         long lastGraphCompile = 0;
-        GraphicsPipelineBuilder? graph = renderGraphEnabled ? RenderGraphSample.Create(game.GetRequiredService<RenderGraphDiagnostics>()) : null;
+        RenderGraphSample.CaptureSource? graph = renderGraphEnabled ? RenderGraphSample.Create(game.GetRequiredService<RenderGraphDiagnostics>()) : null;
         bool previous = false;
         if (graph is not null)
         {
