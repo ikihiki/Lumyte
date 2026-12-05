@@ -203,7 +203,7 @@ public sealed partial class MapSession
         }
 
         Vector2 translation = paint.ResolveTranslation(Camera.Zoom);
-        return Math.Max(paint.Label?.VisibilityMargin ?? 0, Math.Max(Math.Abs((double)translation.X), Math.Abs((double)translation.Y)));
+        return Math.Max(paint.Label?.VisibilityMarginAt(Camera.Zoom) ?? 0, Math.Max(Math.Abs((double)translation.X), Math.Abs((double)translation.Y)));
     }
 
     private bool Eligible(MapTileFeature feature, MapStyleLayer paint)
@@ -308,6 +308,7 @@ public sealed partial class MapSession
         foreach (MapStyleLayer paint in _style.Layers)
         {
             _ = paint.ResolveTranslation(Camera.Zoom);
+            _ = paint.Label?.ResolveScreenTranslation(Camera.Zoom);
             foreach (DrawItem item in items)
             {
                 Entry entry = item.Entry;
