@@ -37,6 +37,19 @@ public sealed class MapLibreStyleTests
     [InlineData("{\"id\":\"x\",\"type\":\"fill\",\"source\":\"osm\",\"source-layer\":\"land\",\"filter\":[\"unknown\",\"class\"]}")]
     public void RejectsUnsupportedLayers(string layer) => Assert.Throws<NotSupportedException>(() => Parse(layer));
 
+    /// <summary>Malformed and composite legacy stops fail before returning a usable style.</summary>
+    /// <param name="stops">Unsupported stop data.</param>
+    [Theory]
+    [InlineData("[[0]]")]
+    [InlineData("[[0,1,2]]")]
+    [InlineData("[[0,null]]")]
+    [InlineData("[[{},1]]")]
+    [InlineData("[[\"bad\",1]]")]
+    [InlineData("[[1,1],[0,2]]")]
+    [InlineData("[[1,1],[1,2]]")]
+    public void RejectsMalformedLegacyStops(string stops) => Assert.Throws<NotSupportedException>(() => Parse(
+        "{\"id\":\"x\",\"type\":\"line\",\"source\":\"osm\",\"source-layer\":\"roads\",\"paint\":{\"line-width\":{\"stops\":" + stops + "}}}"));
+
     /// <summary>Hidden unsupported layers need not have their resources resolved.</summary>
     [Fact]
     public void SkipsHiddenLayers() => Assert.Empty(Parse("""{"id":"hidden","type":"symbol","layout":{"visibility":"none"}}""").Layers);
