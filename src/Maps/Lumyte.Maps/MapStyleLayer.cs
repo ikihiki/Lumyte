@@ -6,7 +6,7 @@ using Lumyte.Mathematics.Colors;
 namespace Lumyte.Maps;
 
 /// <summary>An immutable ordered paint layer for a named MVT layer.</summary>
-public sealed class MapStyleLayer
+public sealed partial class MapStyleLayer
 {
     private static readonly MapTileFeature _translationFeature = new(0, MapGeometryType.Point, [], []);
 

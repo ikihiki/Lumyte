@@ -143,10 +143,26 @@ public static class MapLibreStyle
             if (type == "background")
             {
                 Check(layout, "visibility");
-                Check(paint, "background-color", "background-opacity");
+                Check(paint, "background-color", "background-opacity", "background-pattern");
                 if (layer.TryGetProperty("filter", out _))
                 {
                     throw new NotSupportedException("Background passes cannot have feature filters.");
+                }
+
+                if (paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("background-pattern", out JsonElement pattern))
+                {
+                    if (rasters is null)
+                    {
+                        throw new NotSupportedException("Background patterns require a prepared raster catalog.");
+                    }
+
+                    var selector = MapStyleExpression.Parse(pattern.GetRawText());
+                    MapStyleExpression alpha = paint.TryGetProperty("background-opacity", out JsonElement patternOpacity)
+                        ? MapStyleExpression.Parse(patternOpacity.GetRawText()) : MapStyleExpression.Parse("1");
+                    var patternRule = new MapStyleRule(minZoom: Math.Min(minZoom, 22.999), maxZoom: Math.Min(maxZoom, 23), visibilityExpression: visibilityExpression);
+                    layers.Add(MapStyleLayer.BackgroundPatternPass(rasters, selector, patternRule, alpha));
+                    hasBackground = true;
+                    continue;
                 }
 
                 MapStyleExpression? backgroundColorExpression = paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("background-color", out JsonElement bgColor) && bgColor.ValueKind == JsonValueKind.Array

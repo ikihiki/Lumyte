@@ -80,5 +80,28 @@ public sealed partial class MapVisualTests
                 }
             }
         }
+
+        foreach (float dpi in new[] { 1f, 2f })
+        {
+            foreach (bool pan in new[] { false, true })
+            {
+                using var use = MapSpriteCatalogUse.Acquire(new Dictionary<string, MapSpriteAtlasOwner> { ["default"] = atlas });
+                const string Json = """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[{"id":"pattern","type":"background","paint":{"background-pattern":"icon","background-opacity":0.5}}]}""";
+                MapStyle imported = MapLibreStyle.ParseWithRasterIcons(Json, "cartographic-gpu", "v1", "osm", use.Sprites);
+                var style = new MapStyle(imported.SchemaId, "v1", new(0, 0, 0, 1), imported.Layers);
+                await using var memory = new MemoryManager();
+                await using var manager = new ResourceManager("pattern-gpu", new Source(), [new CartographicStage()], memory, new Runtime());
+                await using var map = new MapSession(manager, new CartographicTiles(), style, new(), [new(0, 0, 0)]);
+                map.SetViewport(new(512, 128));
+                map.SetCamera(new(pan ? 360.0 / 512 : 0, 0, 0));
+                var canvas = new Canvas2D();
+                canvas.Begin();
+                map.Record(canvas);
+                byte[] pixels = await RenderAsync(device, canvas.End(), null, dpi, spriteCatalogUse: use);
+                Pixel(pixels, dpi, 32, 32, 0, pan ? (byte)0 : (byte)188, pan ? (byte)137 : (byte)0);
+                Pixel(pixels, dpi, 33, 32, 0, pan ? (byte)188 : (byte)0, pan ? (byte)0 : (byte)137);
+                Pixel(pixels, dpi, 200, 100, 0, pan ? (byte)0 : (byte)188, pan ? (byte)137 : (byte)0);
+            }
+        }
     }
 }

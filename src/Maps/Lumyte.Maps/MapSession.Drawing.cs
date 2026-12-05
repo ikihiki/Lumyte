@@ -38,7 +38,14 @@ public sealed partial class MapSession
 
                     if (paint.IsBackground)
                     {
-                        if (paint.ResolveBackgroundColor(Camera.Zoom) is { } backgroundColor)
+                        if (paint.HasBackgroundPattern)
+                        {
+                            if (paint.ResolveBackgroundPattern(Camera, _viewport) is { } pattern)
+                            {
+                                canvas.FillRect(new(0, 0, _viewport.X, _viewport.Y), pattern);
+                            }
+                        }
+                        else if (paint.ResolveBackgroundColor(Camera.Zoom) is { } backgroundColor)
                         {
                             canvas.FillRect(new(0, 0, _viewport.X, _viewport.Y), backgroundColor);
                         }
@@ -440,7 +447,15 @@ public sealed partial class MapSession
 
             if (paint.IsBackground)
             {
-                _ = paint.ResolveBackgroundColor(Camera.Zoom);
+                if (paint.HasBackgroundPattern)
+                {
+                    _ = paint.ResolveBackgroundPattern(Camera, _viewport);
+                }
+                else
+                {
+                    _ = paint.ResolveBackgroundColor(Camera.Zoom);
+                }
+
                 remaining -= 1024;
                 if (remaining < 0)
                 {

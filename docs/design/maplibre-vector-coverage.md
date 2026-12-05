@@ -79,7 +79,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 
 - `layout.visibility`: 基本対応（literal／camera式 visible/none。属性依存は拒否、GPU比較未検証）
 - `paint.background-color`: 基本対応（literal／camera式、任意のpainter順序・複数背景・zoom範囲。GPU比較未検証）
-- `paint.background-pattern`: 未対応
+- `paint.background-pattern`: 制限付き（prepared raster catalogのliteral／camera式、world原点反復・pixelRatio・fractional zoom拡大・独立opacity・順序／visibility。欠損名はpass省略、SDF／crossfade／公式位相比較未対応。Vulkanでsubregion反復・pan・alpha・DPI1/2実画素検証）
 - `paint.background-opacity`: 基本対応（literal／camera式、任意のpainter順序・複数背景・zoom範囲。GPU比較未検証）
 
 ### symbol

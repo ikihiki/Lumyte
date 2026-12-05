@@ -11,6 +11,45 @@ namespace Lumyte.Maps.Session.Tests;
 /// <summary>Bounded cartographic paint selection, line work, symbols and text placement.</summary>
 public sealed class CartographicStyleTests
 {
+    /// <summary>Background patterns copy catalogs, retain atlas regions and reject bad results before any writes.</summary>
+    /// <returns>World phase, omission and preflight assertions.</returns>
+    [Fact]
+    public async Task BackgroundPatternsAsync()
+    {
+        using var texture = new RasterTexture();
+        using IGraphicsTextureView view = texture.CreateView();
+        using var sampler = new RasterSampler();
+        var manifest = MapLibreSpriteManifest.Parse("""{"tile":{"x":4,"y":2,"width":8,"height":4,"pixelRatio":2}}""", 16, 16);
+        var sprite = new MapPreparedSprite(new(view, sampler), manifest.Entries["tile"]);
+        var catalog = new Dictionary<string, MapPreparedSprite> { ["tile"] = sprite };
+        const string Json = """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[{"id":"pattern","type":"background","paint":{"background-pattern":["step",["zoom"],"tile",1,"absent"],"background-opacity":0.5}}]}""";
+        MapStyle imported = MapLibreStyle.ParseWithRasterIcons(Json, "schema", "v1", "osm", catalog);
+        Assert.Single(imported.Layers);
+        MapStyleLayer layer = imported.Layers[0];
+        catalog.Clear();
+        PaintGraph2D paint = layer.ResolveBackgroundPattern(new(0, 0, 0), new(256, 256))!;
+        OpacityPaintNode2D alpha = Assert.IsType<OpacityPaintNode2D>(paint.Root);
+        Assert.Equal(0.5f, alpha.Opacity);
+        ImagePaintNode2D image = Assert.IsType<ImagePaintNode2D>(alpha.Child);
+        Assert.Equal(sprite.Entry.Region, image.Pattern.Source);
+        Assert.Equal(ImageTileMode2D.Repeat, image.Pattern.TileX);
+        Assert.Equal(0.5f, image.Pattern.PatternToLocal.M11);
+        Assert.Null(layer.ResolveBackgroundPattern(new(0, 0, 1), new(256, 256)));
+        await using Scene scene = await Scene.CreateAsync([layer]);
+        Assert.True(Record(scene.Map).Count > 1);
+        Assert.Throws<NotSupportedException>(() => MapLibreStyle.Parse(Json, "schema", "v1", "osm"));
+        Assert.Throws<ArgumentException>(() => MapStyleLayer.BackgroundPatternPass(new Dictionary<string, MapPreparedSprite>(), MapStyleExpression.Parse("""["get","name"]""")));
+        foreach (string selector in new[] { "false", "null", "5" })
+        {
+            var invalid = MapStyleLayer.BackgroundPatternPass(new Dictionary<string, MapPreparedSprite>(), MapStyleExpression.Parse(selector));
+            await using Scene bad = await Scene.CreateAsync([layer, invalid]);
+            var canvas = new Canvas2D();
+            canvas.Begin();
+            Assert.Throws<InvalidOperationException>(() => bad.Map.Record(canvas));
+            Assert.Equal(0, canvas.End().Count);
+        }
+    }
+
     /// <summary>Same-layer names from different prepared sources preserve interleaved painter order.</summary>
     /// <returns>The CPU command assertions.</returns>
     [Fact]

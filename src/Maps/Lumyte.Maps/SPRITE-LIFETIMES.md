@@ -53,3 +53,28 @@ unconfirmed waits do not allow release. Keep handles and catalog available on
 attachment/retirement errors; never force rollback a possibly submitted atlas.
 Access after retirement begins rejects; pre-retirement references are borrowed,
 not independent owners. Each atlas owner still stops/disposes independently.
+
+## Background patterns
+
+`MapStyleLayer.BackgroundPatternPass` and `ParseWithRasterIcons` accept a copied
+prepared catalog for `background-pattern`. The same live atlas/catalog-use
+requirement covers these cached styles, recording, retained draw lists and GPU
+submissions: a paint graph borrows its source view and never owns the atlas.
+No loading, decoding or upload occurs in `Record`.
+
+The initial implementation repeats the exact source region in both axes,
+converts texels using the entry pixelRatio, anchors phase at the Mercator world
+origin and scales periods by `2^(zoom-floor(zoom))`. Double-precision modulo
+reduces camera displacement before producing the float sampling matrix.
+Image names and opacity may depend on camera zoom, not features; missing image
+names omit the pass instead of drawing background-color. Background order,
+visibility, zoom intervals and opacity remain independent. Catalogs are copied
+with at most4096 entries and513 characters per name. Sampling requires matching
+min/mag filters and anisotropy1, as for fractional-opacity raster icons.
+
+This is not official pattern crossfade/transition or SDF support. Fractional
+zoom phase parity with MapLibre, seam behavior at world wrapping, arbitrary
+minification, hardware/Browser/AOT and all other pattern layer types still need
+separate implementation/comparison. Current software-Vulkan readback proves
+subregion repetition without neighboring atlas texels, camera pan, opacity,
+source alpha and DPI1/2, not comprehensive visual equivalence.
