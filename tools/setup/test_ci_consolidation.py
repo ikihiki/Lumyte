@@ -53,7 +53,12 @@ class ConsolidationTests(unittest.TestCase):
             self.assertTrue(any("actions/download-artifact@" in step.get("uses", "") for step in steps))
             self.assertFalse(any("setup-linux" in step.get("uses", "") or "cache-native" in step.get("uses", "") for step in steps))
             self.assertIn("prebuilt.py extract", commands)
-            self.assertIn("LUMYTE_SETUP_TOOLS_ONLY", commands)
+            if key == "cpu-linux-x64":
+                self.assertIn("@sha256:", job["env"]["LUMYTE_CI_IMAGE"])
+                self.assertNotIn("install-ci-runtime.sh", commands)
+                self.assertNotIn("apt-get", commands)
+            else:
+                self.assertIn("LUMYTE_SETUP_TOOLS_ONLY", commands)
             self.assertFalse(any(step.get("continue-on-error") for step in steps))
 
     def test_browser_aot_and_final_gate(self):
@@ -77,6 +82,47 @@ class ConsolidationTests(unittest.TestCase):
         self.assertLess(names.index("Native / cold-cache maximum drawing program"), names.index("Cache ordinary GPU compiled shaders"))
         self.assertIn("--pipeline-validation", str(gpu))
 
+    def test_image_builders_do_not_reinstall_cached_dependencies(self):
+        for name in ('native-build-linux-x64', 'browser-build'):
+            job = self.jobs[name]
+            self.assertIn('@sha256:', job['env']['LUMYTE_CI_IMAGE'])
+            self.assertEqual(job['permissions']['packages'], 'read')
+            commands = '\n'.join(step.get('run', '') for step in job['steps'])
+            self.assertIn('exec-build.sh dotnet build build', commands)
+            self.assertIn('exec-build.sh python3 tools/ci/prebuilt.py create', commands)
+            for forbidden in ('apt-get', 'mise install', 'setup.sh', 'workload install'):
+                self.assertNotIn(forbidden, commands)
+            self.assertFalse(any('setup-dotnet' in step.get('uses', '') or 'cache-dependencies' in step.get('uses', '')
+                                 or 'setup-linux' in step.get('uses', '') for step in job['steps']))
+        cargo = next(step for step in self.jobs['native-build-linux-x64']['steps'] if step.get('name') == 'Restore native Cargo compilation')
+        self.assertIn('container-image', cargo['with'])
+        self.assertEqual(cargo['if'], "env.LUMYTE_IMAGE_CARGO_CACHE_READY != '1'")
+        checkpoint = next(step for step in self.jobs['native-build-linux-x64']['steps'] if step.get('name') == 'Checkpoint verified native Cargo compilation')
+        self.assertEqual(checkpoint['if'], cargo['if'])
+
+    def test_cpu_image_comparison_is_manual_and_normal_cpu_has_no_legacy_setup(self):
+        manual = yaml.safe_load((ROOT / '.github/workflows/ci-cpu-image-comparison.yml').read_text())
+        self.assertEqual(set(manual['on']), {'workflow_dispatch'})
+        original = manual['jobs']['cpu-linux-x64']
+        candidate = manual['jobs']['cpu-container-linux-x64']
+        self.assertEqual(candidate['needs'], original['needs'])
+        self.assertEqual(candidate['runs-on'], original['runs-on'])
+        for job in (original, candidate, self.jobs['cpu-linux-x64']):
+            tests = next(step['run'] for step in job['steps'] if step.get('name') == 'Run CPU tests')
+            self.assertIn('--target Test --lane cpu --host-only --test-concurrency 4 --no-build --no-restore', tests)
+            self.assertNotIn('--filter', tests)
+        normal = self.jobs['cpu-linux-x64']
+        self.assertNotIn('cpu-container-linux-x64', self.jobs)
+        self.assertNotIn('container', normal)
+        self.assertEqual(normal['permissions']['packages'], 'read')
+        commands = '\n'.join(step.get('run', '') for step in normal['steps'])
+        self.assertIn('docker pull "$LUMYTE_CI_IMAGE"', commands)
+        for forbidden in ('LUMYTE_SETUP_TOOLS_ONLY', 'setup.sh', 'apt-get', 'mise install'):
+            self.assertNotIn(forbidden, commands)
+        self.assertFalse(any('setup-dotnet' in step.get('uses', '') or 'cache-' in step.get('uses', '')
+                             for step in normal['steps']))
+        self.assertNotIn('cpu-container-linux-x64', self.jobs['package']['needs'])
+
     def test_retry_uploads_replace_instead_of_merging_attempts(self):
         for job in self.jobs.values():
             for step in job['steps']:
@@ -90,7 +136,8 @@ class ConsolidationTests(unittest.TestCase):
                 continue
             commands = '\n'.join(step.get('run', '') for step in job['steps'])
             self.assertIn('--check-runtime', commands)
-            self.assertLess(commands.index('LUMYTE_SETUP_TOOLS_ONLY'), commands.index('--check-runtime'))
+            marker = 'dpkg-query -W' if key == 'cpu-linux-x64' else 'LUMYTE_SETUP_TOOLS_ONLY'
+            self.assertLess(commands.index(marker), commands.index('--check-runtime'))
             extract = next(step['run'] for step in job['steps'] if 'prebuilt.py extract' in step.get('run', ''))
             self.assertNotIn('--check-runtime', extract)
 
@@ -106,6 +153,12 @@ class ConsolidationTests(unittest.TestCase):
     def test_runtime_roles_use_signed_helper_before_reverification(self):
         for key, job in self.jobs.items():
             if 'needs' not in job or key == 'package' or job['runs-on'].startswith('windows'):
+                continue
+            if key == 'cpu-linux-x64':
+                commands = '\n'.join(step.get('run', '') for step in job['steps'])
+                self.assertIn('dpkg-query -W libopenal1 xvfb xauth', commands)
+                self.assertNotIn('install-ci-runtime.sh', commands)
+                self.assertIn('--check-runtime', commands)
                 continue
             step = next(step for step in job['steps'] if step.get('name') == 'Provision tools and runtime only (no product compilation)')
             kind = 'browser' if key.startswith('browser-') else 'aot' if key.startswith('aot-') else 'native'

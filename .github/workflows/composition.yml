@@ -13,35 +13,42 @@ jobs:
     name: Native build (linux-x64, Release)
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: read
+    env:
+      LUMYTE_CI_IMAGE: ghcr.io/ikihiki/lumyte/ci-browser-dependencies@sha256:b0923e088349373341a66214eb3d5fc6afabf3a93754af9944647c1c8408d4ca
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
-    - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
-      with:
-        global-json-file: global.json
-    - name: Cache dependencies
-      uses: ./.github/actions/cache-dependencies
-      with:
-        profile: native
-    - name: Mise setup (Linux)
-      uses: ./.github/actions/setup-linux
-    - name: Prepare Linux validation dependencies
+    - name: Pull pinned build environment
       shell: bash
+      env:
+        GHCR_USER: ${{ github.actor }}
+        GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
-        sudo apt-get update
-        sudo apt-get install -y libopenal1
+        auth=$(mktemp -d "$RUNNER_TEMP/build-image-auth-XXXXXX")
+        trap 'rm -rf -- "$auth"' EXIT
+        export DOCKER_CONFIG="$auth"
+        printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+        docker pull "$LUMYTE_CI_IMAGE"
+    - name: Bootstrap build runner from image dependencies
+      shell: bash
+      run: bash tools/ci/container/exec-build.sh dotnet build build -c Release -p:UseSharedCompilation=false
     - name: Restore native Cargo compilation
+      if: env.LUMYTE_IMAGE_CARGO_CACHE_READY != '1'
       uses: ./.github/actions/cache-native
+      with:
+        container-image: ${{ env.LUMYTE_CI_IMAGE }}
     - name: Build solution (Linux)
       shell: bash
       run: |
-        source tools/setup/activate.sh
-        dotnet run --project build -c Release --no-build --no-restore -- --target Compile --configuration Release --host-only
+        bash tools/ci/container/exec-build.sh dotnet run --project build -c Release --no-build --no-restore -- --target Compile --configuration Release --host-only
     - name: Browser cleanup supervisor contracts (CEF-free)
       shell: bash
       run: |
-        source tools/setup/activate.sh
-        dotnet run --project build -c Release --no-build --no-restore -- --target Test --suite native --no-build --no-restore
+        bash tools/ci/container/exec-build.sh dotnet run --project build -c Release --no-build --no-restore -- --target Test --suite native --no-build --no-restore
     - name: Checkpoint verified native Cargo compilation
+      if: env.LUMYTE_IMAGE_CARGO_CACHE_READY != '1'
       uses: ./.github/actions/cache-native
       with:
         mode: save
@@ -64,11 +71,8 @@ jobs:
     - name: Seal immutable build outputs
       shell: bash
       run: |-
-        test "$(dotnet --version)" = 10.0.403
-        source tools/setup/activate.sh
-        test "$(dotnet --version)" = 10.0.403
         mkdir -p "$RUNNER_TEMP/prebuilt"
-        python tools/ci/prebuilt.py create "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
+        bash tools/ci/container/exec-build.sh python3 tools/ci/prebuilt.py create "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
         name: prebuilt-native-linux-x64
@@ -188,11 +192,35 @@ jobs:
     - native-build-linux-x64
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: read
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
-    - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
-      with:
-        global-json-file: global.json
+    - name: Pull pinned native image on a fresh runner
+      shell: bash
+      env:
+        GHCR_USER: ${{ github.actor }}
+        GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        # Fail rather than mistake a warm image for a cold-pull measurement.
+        if docker image inspect "$LUMYTE_CI_IMAGE" >/dev/null 2>&1; then
+          echo 'Expected the comparison image to be absent on a fresh runner.' >&2
+          exit 1
+        fi
+        auth=$(mktemp -d "$RUNNER_TEMP/cpu-image-auth-XXXXXX")
+        trap 'rm -rf -- "$auth"' EXIT
+        export DOCKER_CONFIG="$auth"
+        printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+        docker pull "$LUMYTE_CI_IMAGE"
+        docker image inspect "$LUMYTE_CI_IMAGE" --format 'Image bytes: {{.Size}}'
+    - name: Verify image toolchain and installed runtime (no provisioning)
+      shell: bash
+      run: |
+        bash tools/ci/container/exec-cpu.sh bash -euc '
+          test "$(dotnet --version)" = 10.0.403
+          dpkg-query -W libopenal1 xvfb xauth
+        '
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
         name: prebuilt-native-linux-x64
@@ -200,20 +228,15 @@ jobs:
     - name: Verify and extract immutable build outputs
       shell: bash
       run: |-
-        test "$(dotnet --version)" = 10.0.403
-        python tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
-    - name: Provision tools and runtime only (no product compilation)
+        bash tools/ci/container/exec-cpu.sh python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
+    - name: Reverify immutable build outputs against image runtime
       shell: bash
       run: |
-        LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh
-        source tools/setup/activate.sh
-        test "$(dotnet --version)" = 10.0.403
-        bash tools/setup/install-ci-runtime.sh native
-        python tools/ci/prebuilt.py verify "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
+        bash tools/ci/container/exec-cpu.sh python3 tools/ci/prebuilt.py verify "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
     - name: Run CPU tests
+      shell: bash
       run: |
-        source tools/setup/activate.sh
-        dotnet run --project build -c Release --no-build --no-restore -- --target Test --lane cpu --host-only --test-concurrency 4 --no-build --no-restore
+        bash tools/ci/container/exec-cpu.sh dotnet run --project build -c Release --no-build --no-restore -- --target Test --lane cpu --host-only --test-concurrency 4 --no-build --no-restore
     - name: Upload cpu results
       if: always()
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -223,6 +246,8 @@ jobs:
         if-no-files-found: ignore
         overwrite: true
     env:
+      # Published by main dependency-image run 47531708379.
+      LUMYTE_CI_IMAGE: ghcr.io/ikihiki/lumyte/ci-native-dependencies@sha256:ee764aef540fd711447670a7e782a3bcc8145c1d73d12d159717c5a01d42bcc0
       LUMYTE_PREBUILT_CONSUMER: '1'
       LumyteBuildParleyNative: 'false'
       LumyteBuildWgpuNative: 'false'
@@ -744,30 +769,36 @@ jobs:
     name: Browser publish (one shared workspace)
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: read
+    env:
+      LUMYTE_CI_IMAGE: ghcr.io/ikihiki/lumyte/ci-browser-dependencies@sha256:b0923e088349373341a66214eb3d5fc6afabf3a93754af9944647c1c8408d4ca
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
-    - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
-      with:
-        global-json-file: global.json
-    - name: Cache dependencies
-      uses: ./.github/actions/cache-dependencies
-      with:
-        profile: browser
-    - name: Prepare Browser tools
-      uses: ./.github/actions/setup-linux
+    - name: Pull pinned build environment
+      shell: bash
+      env:
+        GHCR_USER: ${{ github.actor }}
+        GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        auth=$(mktemp -d "$RUNNER_TEMP/build-image-auth-XXXXXX")
+        trap 'rm -rf -- "$auth"' EXIT
+        export DOCKER_CONFIG="$auth"
+        printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+        docker pull "$LUMYTE_CI_IMAGE"
+    - name: Bootstrap build runner from image dependencies
+      shell: bash
+      run: bash tools/ci/container/exec-build.sh dotnet build build -c Release -p:UseSharedCompilation=false
     - name: Publish all browser outputs once
       shell: bash
       run: |-
-        source tools/setup/activate.sh
-        dotnet run --project build -c Release --no-build --no-restore -- --target Compile --build-kind browser --configuration Release --host-only
+        bash tools/ci/container/exec-build.sh dotnet run --project build -c Release --no-build --no-restore -- --target Compile --build-kind browser --configuration Release --host-only
     - name: Seal immutable build outputs
       shell: bash
       run: |-
-        test "$(dotnet --version)" = 10.0.403
-        source tools/setup/activate.sh
-        test "$(dotnet --version)" = 10.0.403
         mkdir -p "$RUNNER_TEMP/prebuilt"
-        python tools/ci/prebuilt.py create "$RUNNER_TEMP/prebuilt/browser-linux-x64.tar.gz" --kind browser --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
+        bash tools/ci/container/exec-build.sh python3 tools/ci/prebuilt.py create "$RUNNER_TEMP/prebuilt/browser-linux-x64.tar.gz" --kind browser --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
         name: prebuilt-browser-linux-x64
