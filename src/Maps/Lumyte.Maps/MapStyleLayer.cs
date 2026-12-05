@@ -1,4 +1,6 @@
+using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
+using Lumyte.Graphics.Text;
 using Lumyte.Mathematics.Colors;
 
 namespace Lumyte.Maps;
@@ -10,7 +12,11 @@ public sealed class MapStyleLayer
     /// <param name="sourceLayer">Schema layer name.</param>
     /// <param name="color">Straight-alpha sRGB paint.</param>
     /// <param name="stroke">Stroke settings; null fills polygons.</param>
-    public MapStyleLayer(string sourceLayer, SRgba<float> color, StrokeStyle2D? stroke = null)
+    /// <param name="pointRadius">Point circle radius in logical pixels; null selects paths.</param>
+    /// <param name="rule">Optional typed attribute, geometry and zoom selection.</param>
+    /// <param name="dash">Optional logical-pixel dash pattern; requires a stroke.</param>
+    /// <param name="paint">Optional shared 2D paint graph, otherwise the solid color is used.</param>
+    public MapStyleLayer(string sourceLayer, SRgba<float> color, StrokeStyle2D? stroke = null, float? pointRadius = null, MapStyleRule? rule = null, MapDashStyle? dash = null, PaintGraph2D? paint = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceLayer);
         _ = PaintGraph2D.Solid(color);
@@ -21,10 +27,44 @@ public sealed class MapStyleLayer
             throw new ArgumentOutOfRangeException(nameof(stroke));
         }
 
+        if (pointRadius is { } radius && (!float.IsFinite(radius) || radius <= 0 || !float.IsFinite(radius * 2)))
+        {
+            throw new ArgumentOutOfRangeException(nameof(pointRadius));
+        }
+
+        if (pointRadius is not null && stroke is not null)
+        {
+            throw new ArgumentException("Point circles cannot also specify a path stroke.", nameof(stroke));
+        }
+
+        if (dash is not null && stroke is null)
+        {
+            throw new ArgumentException("Dashes require a path stroke.", nameof(dash));
+        }
+
+        Paint = paint ?? PaintGraph2D.Solid(color);
+        Rule = rule;
+        Dash = dash;
+        PointRadius = pointRadius;
         SourceLayer = sourceLayer;
         Color = color;
         Stroke = stroke;
     }
+
+    /// <summary>Gets the immutable shared 2D paint, in logical-pixel coordinates.</summary>
+    public PaintGraph2D Paint { get; }
+
+    /// <summary>Gets the immutable selection rule.</summary>
+    public MapStyleRule? Rule { get; }
+
+    /// <summary>Gets the optional logical-pixel dash pattern.</summary>
+    public MapDashStyle? Dash { get; }
+
+    /// <summary>Gets the prepared label style, or null for geometry passes.</summary>
+    public MapLabelStyle? Label { get; private init; }
+
+    /// <summary>Gets the point circle radius in logical pixels, or null for path rendering.</summary>
+    public float? PointRadius { get; }
 
     /// <summary>Gets the source layer name.</summary>
     public string SourceLayer { get; }
@@ -34,4 +74,25 @@ public sealed class MapStyleLayer
 
     /// <summary>Gets the immutable stroke, or null for fills.</summary>
     public StrokeStyle2D? Stroke { get; }
+
+    /// <summary>Creates an ordered horizontal point-label pass using prepared outline paints.</summary>
+    /// <param name="sourceLayer">Point source layer, normally poi.</param>
+    /// <param name="labels">Immutable prepared label catalog.</param>
+    /// <param name="rule">Optional typed feature and zoom selection.</param>
+    /// <returns>A label-only style pass.</returns>
+    public static MapStyleLayer Labels(string sourceLayer, MapLabelStyle labels, MapStyleRule? rule = null)
+    {
+        ArgumentNullException.ThrowIfNull(labels);
+        return new MapStyleLayer(sourceLayer, default, rule: rule) { Label = labels };
+    }
+
+    /// <summary>Creates a point-symbol pass using immutable vector outlines, independent of a font or atlas.</summary>
+    /// <param name="sourceLayer">Point source layer.</param>
+    /// <param name="symbol">Prepared vector snapshot representing the symbol.</param>
+    /// <param name="offset">Logical-pixel symbol origin offset.</param>
+    /// <param name="avoidCollisions">Whether earlier accepted labels block this symbol.</param>
+    /// <param name="rule">Optional typed feature and zoom selection.</param>
+    /// <returns>A bounded vector-symbol pass.</returns>
+    public static MapStyleLayer Symbols(string sourceLayer, TextLayout2D symbol, Vector2 offset = default, bool avoidCollisions = false, MapStyleRule? rule = null)
+        => Labels(sourceLayer, MapLabelStyle.ForSymbol(symbol, offset, avoidCollisions), rule);
 }

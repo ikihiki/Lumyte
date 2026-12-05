@@ -36,7 +36,7 @@ public sealed class LocalMvtRegistration
             Prefix += $"/{schemaId}";
         }
 
-        Variant = $"mvt2-bounded-v1/{schemaId}/{profile.Fingerprint}";
+        Variant = $"mvt2-bounded-v3/{schemaId}/{profile.Fingerprint}";
         var copied = new Dictionary<ResourceId, string>();
         foreach (KeyValuePair<MapTileId, string> pair in files)
         {

@@ -37,7 +37,8 @@ public sealed partial class MapSession : IAsyncDisposable
         if (tiles.SchemaId != style.SchemaId || options.MaxPendingTiles <= 0 || options.MaxInFlightTiles <= 0
             || options.MaxCompletedTiles <= 0 || options.MaxPublicationsPerAdvance <= 0 || options.MaxRecordingCpuBytes <= 0
             || options.MaxResidentCpuBytes < tiles.LoadProfile.MaxReservationBytesPerTile
-            || fixedTiles.Count > options.MaxPendingTiles)
+            || fixedTiles.Count > options.MaxPendingTiles || options.MaxLabelCandidates is < 1 or > 65536
+            || options.MaxLabels < 1 || options.MaxLabels > options.MaxLabelCandidates)
         {
             throw new ArgumentException("Schema or fixed-session budgets are invalid.", nameof(options));
         }
@@ -45,7 +46,7 @@ public sealed partial class MapSession : IAsyncDisposable
         bool openMapTiles = style.SchemaId == MapTileSchemaIds.OpenMapTilesBaseGeometry;
         if (style.Layers.Any(layer => openMapTiles
             ? layer.SourceLayer is not ("transportation" or "water" or "building")
-            : layer.SourceLayer is not ("roads" or "water" or "buildings")))
+            : layer.SourceLayer is not ("roads" or "water" or "buildings" or "poi" or "railways" or "waterways" or "landuse" or "landcover" or "parks" or "boundaries" or "aeroways")))
         {
             throw new ArgumentException("Style layers must belong to the explicitly selected base-geometry schema.", nameof(style));
         }
