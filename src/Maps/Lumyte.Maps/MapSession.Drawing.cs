@@ -1,5 +1,6 @@
 using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
+using Lumyte.Graphics.Text;
 
 namespace Lumyte.Maps;
 
@@ -44,6 +45,12 @@ public sealed partial class MapSession
                             double left = (((tileX / count) - cameraX) * placement.World) + (_viewport.X / 2.0);
                             double right = ((((tileX + 1) / count) - cameraX) * placement.World) + (_viewport.X / 2.0);
                             double bottom = ((((item.Owner.Y + 1) / count) - cameraY) * placement.World) + (_viewport.Y / 2.0);
+                            if (paint.Label is not null)
+                            {
+                                RecordLabels(canvas, paint, item, placement, copy, cameraX, cameraY);
+                                continue;
+                            }
+
                             canvas.Save();
                             try
                             {
@@ -113,7 +120,9 @@ public sealed partial class MapSession
     }
 
     private static bool Eligible(MapTileFeature feature, MapStyleLayer paint)
-        => paint.PointRadius is not null
+        => paint.Label is not null
+            ? feature.GeometryType == MapGeometryType.Point && paint.Label.TryGet(feature, out _, out _)
+            : paint.PointRadius is not null
             ? feature.GeometryType == MapGeometryType.Point
             : feature.GeometryType != MapGeometryType.Point && (paint.Stroke is null) == (feature.GeometryType == MapGeometryType.Polygon);
 
@@ -143,6 +152,54 @@ public sealed partial class MapSession
         }
 
         return builder.Build();
+    }
+
+    private void RecordLabels(DrawingCanvas2D canvas, MapStyleLayer paint, DrawItem item, Placement placement, int copy, double cameraX, double cameraY)
+    {
+        foreach (MapTileLayer layer in item.Entry.Lease!.Value.Layers)
+        {
+            if (layer.Name != paint.SourceLayer)
+            {
+                continue;
+            }
+
+            foreach (MapTileFeature feature in layer.Features)
+            {
+                if (!Eligible(feature, paint) || !paint.Label!.TryGet(feature, out TextLayout2D? layout, out _))
+                {
+                    continue;
+                }
+
+                foreach (MapTilePath path in feature.Paths)
+                {
+                    foreach (MapPoint point in path.Points)
+                    {
+                        if (TryLabelAnchor(point, layer.Extent, item, placement, copy, cameraX, cameraY, out Vector2 anchor))
+                        {
+                            Vector2 origin = anchor + paint.Label.Offset;
+                            Rect2D bounds = layout!.Bounds;
+                            double left = (double)origin.X + bounds.X;
+                            double top = (double)origin.Y + bounds.Y;
+                            if (left < _viewport.X && left + bounds.Width > 0 && top < _viewport.Y && top + bounds.Height > 0)
+                            {
+                                canvas.DrawText(layout, origin);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private bool TryLabelAnchor(MapPoint point, uint extent, DrawItem item, Placement placement, int copy, double cameraX, double cameraY, out Vector2 anchor)
+    {
+        double sourceCount = 1 << item.Entry.Id.Zoom;
+        double sourceX = item.Entry.Id.X + ((placement.First + copy) * sourceCount);
+        double x = ((((sourceX + ((double)point.X / extent)) / sourceCount) - cameraX) * placement.World) + (_viewport.X / 2.0);
+        double y = ((((item.Entry.Id.Y + ((double)point.Y / extent)) / sourceCount) - cameraY) * placement.World) + (_viewport.Y / 2.0);
+        double ownerLeft = placement.Left + (copy * placement.World);
+        anchor = new((float)x, (float)y);
+        return x >= ownerLeft && x < ownerLeft + placement.Size && y >= placement.Top && y < placement.Top + placement.Size;
     }
 
     private List<DrawItem> GetDrawItems()
@@ -237,6 +294,16 @@ public sealed partial class MapSession
                     {
                         if (!Eligible(feature, paint))
                         {
+                            continue;
+                        }
+
+                        if (paint.Label is { } labels && labels.TryGet(feature, out _, out long labelCharge))
+                        {
+                            foreach (MapTilePath path in feature.Paths)
+                            {
+                                perCopy = checked(perCopy + (labelCharge * path.Points.Length));
+                            }
+
                             continue;
                         }
 
