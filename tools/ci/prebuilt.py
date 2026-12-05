@@ -3,7 +3,7 @@
 
 Usage: prebuilt.py {create,verify,extract} FILE --rid linux-x64
        --configuration Release --sdk 10.0.403 [--workspace PATH] [--nuget-root PATH]
-SDK is the caller's resolved setup-dotnet identity. Use trusted same-run artifact
+SDK is the caller's resolved SDK version, not its installation path. Use trusted same-run artifact
 storage: hashes detect corruption, not malicious replacement. Exclusive workspace
 required. Existing files must be identical; no existing file is overwritten.
 Run identity excludes consumer attempt; producer_attempt is informational.
@@ -119,7 +119,6 @@ def identity(root, nuget, rid, configuration, sdk):
                 source_sha256=digest(canonical(closure)), workspace=str(root),
                 nuget_root=str(nuget), os=platform.system(), architecture=platform.machine(),
                 rid=rid, configuration=configuration, sdk=sdk, run=run,
-                sdk_root=os.environ.get('LUMYTE_PREBUILT_SDK_ROOT', os.environ.get('DOTNET_ROOT', '')),
                 abi=list(platform.libc_ver()))
 
 

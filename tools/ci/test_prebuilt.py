@@ -112,6 +112,20 @@ class TransportTests(unittest.TestCase):
         self.assertEqual((self.nuget / 'example/1.0/build/Example.targets').read_text(), 'import')
         self.verify(extract=True)  # identical destinations are idempotent
 
+    def test_sdk_installation_path_is_not_identity(self):
+        with patch.dict(os.environ, DOTNET_ROOT='/producer/sdk',
+                        LUMYTE_PREBUILT_SDK_ROOT='/legacy/producer/sdk'):
+            self.expected = self.identity()
+            self.create()
+        self.fresh()
+        with patch.dict(os.environ, DOTNET_ROOT='/consumer/sdk',
+                        LUMYTE_PREBUILT_SDK_ROOT='/legacy/consumer/sdk'):
+            consumer = self.identity()
+            self.assertEqual(self.expected, consumer)
+            self.verify(consumer, extract=True)
+        self.assertNotIn('sdk_root', consumer)
+        self.assertEqual(consumer['sdk'], '10.0.403')
+
     def test_missing_archive(self):
         with self.assertRaises(FileNotFoundError):
             self.verify(extract=True)
