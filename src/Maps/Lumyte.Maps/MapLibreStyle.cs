@@ -179,8 +179,10 @@ public static class MapLibreStyle
             switch (type)
             {
                 case "symbol":
-                    layers.Add(layout.ValueKind != JsonValueKind.Undefined && layout.TryGetProperty("text-field", out _)
-                        ? TextSymbol(id, sourceLayer, layout, paint, rule, texts)
+                    bool hasText = layout.ValueKind != JsonValueKind.Undefined && layout.TryGetProperty("text-field", out _);
+                    bool hasIcon = layout.ValueKind != JsonValueKind.Undefined && layout.TryGetProperty("icon-image", out _);
+                    layers.Add(hasText && hasIcon ? PairedSymbol(id, sourceLayer, layout, paint, rule, icons, texts)
+                        : hasText ? TextSymbol(id, sourceLayer, layout, paint, rule, texts)
                         : Symbol(sourceLayer, layout, paint, rule, icons));
                     break;
                 case "fill":
@@ -291,6 +293,33 @@ public static class MapLibreStyle
         }
 
         return result;
+    }
+
+    private static MapStyleLayer PairedSymbol(string id, string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, TextLayout2D>? icons, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts)
+    {
+        JsonElement Component(JsonElement value, string excludedPrefix)
+        {
+            if (value.ValueKind == JsonValueKind.Undefined)
+            {
+                return value;
+            }
+
+            var node = new JsonObject();
+            foreach (JsonProperty property in value.EnumerateObject())
+            {
+                if (!property.Name.StartsWith(excludedPrefix, StringComparison.Ordinal))
+                {
+                    node.Add(property.Name, JsonNode.Parse(property.Value.GetRawText()));
+                }
+            }
+
+            using var document = JsonDocument.Parse(node.ToJsonString());
+            return document.RootElement.Clone();
+        }
+
+        MapStyleLayer icon = Symbol(sourceLayer, Component(layout, "text-"), Component(paint, "text-"), rule, icons);
+        MapStyleLayer text = TextSymbol(id, sourceLayer, Component(layout, "icon-"), Component(paint, "icon-"), rule, texts);
+        return MapStyleLayer.PairedSymbols(sourceLayer, icon.Label!, text.Label!, rule);
     }
 
     private static MapStyleLayer TextSymbol(string id, string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts)

@@ -231,6 +231,12 @@ public sealed partial class MapSession
                         {
                             if (TryLabelAnchor(point, layer.Extent, item, placement, copy, cameraX, cameraY, out Vector2 anchor))
                             {
+                                if (paint.CompanionLabel is { } companion)
+                                {
+                                    RecordPairedPoint(canvas, style, companion, feature, layout!, anchor, accepted, tileBounds);
+                                    continue;
+                                }
+
                                 for (int candidate = 0; candidate < Math.Max(1, style.VariableAnchors.Count); candidate++)
                                 {
                                     Vector2 offset = style.VariableAnchors.Count == 0 ? style.PointOffset(layout!, feature, Camera.Zoom) : style.VariablePointOffset(layout!, feature, Camera.Zoom, candidate);
@@ -362,9 +368,58 @@ public sealed partial class MapSession
             return false;
         }
 
+        accepted.Add(bounds with { IgnorePlacement = style.IgnorePlacement });
+        DrawPlacedLabel(canvas, style, feature, placements);
+
+        return true;
+    }
+
+    private GlyphPlacement[] PointGlyphs(MapLabelStyle style, TextLayout2D layout, MapTileFeature feature, Vector2 anchor)
+    {
+        Matrix3x2 transform = Matrix3x2.CreateTranslation(style.PointOffset(layout, feature, Camera.Zoom))
+            * Matrix3x2.CreateScale(style.ResolvePointScale(feature, Camera.Zoom))
+            * Matrix3x2.CreateRotation(style.ResolvePointRotation(feature, Camera.Zoom) * MathF.PI / 180)
+            * Matrix3x2.CreateTranslation(anchor + style.ResolveScreenTranslation(Camera.Zoom));
+        return layout.Geometry.Select(geometry => new GlyphPlacement(geometry, transform)).ToArray();
+    }
+
+    private LabelBox PaddedBounds(GlyphPlacement[] placements, MapLabelStyle style, MapTileFeature feature)
+    {
+        LabelBox ink = PlacementBounds(placements, ((double)style.ResolveHaloWidth(feature, Camera.Zoom) / 2) * style.ResolvePointScale(feature, Camera.Zoom));
+        return new(ink.Left - style.CollisionPadding, ink.Top - style.CollisionPadding, ink.Right + style.CollisionPadding, ink.Bottom + style.CollisionPadding);
+    }
+
+    private bool PairComponentFits(LabelBox bounds, MapLabelStyle style, List<LabelBox> accepted, LabelBox? tile)
+        => bounds.Left + style.CollisionPadding < _viewport.X && bounds.Right - style.CollisionPadding > 0 && bounds.Top + style.CollisionPadding < _viewport.Y && bounds.Bottom - style.CollisionPadding > 0
+            && (tile is null || (bounds.Left >= tile.Value.Left && bounds.Right <= tile.Value.Right && bounds.Top >= tile.Value.Top && bounds.Bottom <= tile.Value.Bottom))
+            && (!style.AvoidCollisions || !accepted.Any(other => !other.IgnorePlacement && bounds.Left < other.Right && bounds.Right > other.Left && bounds.Top < other.Bottom && bounds.Bottom > other.Top));
+
+    private void RecordPairedPoint(DrawingCanvas2D canvas, MapLabelStyle icon, MapLabelStyle text, MapTileFeature feature, TextLayout2D iconLayout, Vector2 anchor, List<LabelBox> accepted, LabelBox? tile)
+    {
+        if (accepted.Count > _options.MaxLabels - 2 || !text.TryGet(feature, Camera.Zoom, out TextLayout2D? textLayout, out _) || iconLayout.Geometry.Count == 0 || textLayout!.Geometry.Count == 0)
+        {
+            return;
+        }
+
+        GlyphPlacement[] iconGlyphs = PointGlyphs(icon, iconLayout, feature, anchor);
+        GlyphPlacement[] textGlyphs = PointGlyphs(text, textLayout, feature, anchor);
+        LabelBox iconBounds = PaddedBounds(iconGlyphs, icon, feature);
+        LabelBox textBounds = PaddedBounds(textGlyphs, text, feature);
+        if (!PairComponentFits(iconBounds, icon, accepted, tile) || !PairComponentFits(textBounds, text, accepted, tile))
+        {
+            return;
+        }
+
+        accepted.Add(iconBounds with { IgnorePlacement = icon.IgnorePlacement });
+        accepted.Add(textBounds with { IgnorePlacement = text.IgnorePlacement });
+        DrawPlacedLabel(canvas, icon, feature, iconGlyphs);
+        DrawPlacedLabel(canvas, text, feature, textGlyphs);
+    }
+
+    private void DrawPlacedLabel(DrawingCanvas2D canvas, MapLabelStyle style, MapTileFeature feature, GlyphPlacement[] placements)
+    {
         Lumyte.Mathematics.Colors.SRgba<float>? colorOverride = style.ResolveColor(feature, Camera.Zoom);
         PaintGraph2D? fillOverride = colorOverride is { } color ? PaintGraph2D.Solid(color) : null;
-        accepted.Add(bounds with { IgnorePlacement = style.IgnorePlacement });
         for (int pass = style.ResolveHaloWidth(feature, Camera.Zoom) > 0 ? 0 : 1; pass < 2; pass++)
         {
             foreach (GlyphPlacement placement in placements)
@@ -388,8 +443,6 @@ public sealed partial class MapSession
                 }
             }
         }
-
-        return true;
     }
 
     private readonly record struct GlyphPlacement(TextGeometry2D Geometry, Matrix3x2 Transform);

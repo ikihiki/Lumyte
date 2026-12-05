@@ -138,6 +138,9 @@ public sealed class MapStyleLayer
     /// <summary>Gets the prepared label style, or null for geometry passes.</summary>
     public MapLabelStyle? Label { get; private init; }
 
+    /// <summary>Gets the required companion text label for an atomic paired point symbol.</summary>
+    public MapLabelStyle? CompanionLabel { get; private init; }
+
     /// <summary>Gets the point circle radius in logical pixels, or null for path rendering.</summary>
     public float? PointRadius { get; }
 
@@ -186,6 +189,24 @@ public sealed class MapStyleLayer
     {
         ArgumentNullException.ThrowIfNull(labels);
         return new MapStyleLayer(sourceLayer, default, rule: rule) { Label = labels };
+    }
+
+    /// <summary>Creates an atomic point icon/text pair with independent transforms and collision settings.</summary>
+    /// <param name="sourceLayer">Point source layer.</param>
+    /// <param name="icon">Required prepared icon style.</param>
+    /// <param name="text">Required prepared text style.</param>
+    /// <param name="rule">Shared feature, zoom and sort selection.</param>
+    /// <returns>A paired pass; both components must be available and placeable.</returns>
+    public static MapStyleLayer PairedSymbols(string sourceLayer, MapLabelStyle icon, MapLabelStyle text, MapStyleRule? rule = null)
+    {
+        ArgumentNullException.ThrowIfNull(icon);
+        ArgumentNullException.ThrowIfNull(text);
+        if (icon.Placement != MapLabelPlacement.Point || text.Placement != MapLabelPlacement.Point || icon.VariableAnchors.Count != 0 || text.VariableAnchors.Count != 0)
+        {
+            throw new NotSupportedException("Paired symbols currently require fixed point anchors.");
+        }
+
+        return new(sourceLayer, new(0, 0, 0, 0), rule: rule) { Label = icon, CompanionLabel = text };
     }
 
     /// <summary>Creates a point-symbol pass using immutable vector outlines, independent of a font or atlas.</summary>

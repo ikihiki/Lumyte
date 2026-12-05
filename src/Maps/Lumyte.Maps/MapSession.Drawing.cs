@@ -246,14 +246,14 @@ public sealed partial class MapSession
         }
 
         Vector2 translation = paint.ResolveTranslation(Camera.Zoom);
-        return Math.Max(paint.Label?.VisibilityMarginAt(Camera.Zoom) ?? 0, Math.Max(Math.Abs((double)translation.X), Math.Abs((double)translation.Y)) + (paint.LineGapWidth > 0 || paint.LineGapWidthExpression is not null ? 4096 : 4 * (paint.LineOffsetExpression is null ? Math.Abs(paint.LineOffset) : 512)));
+        return Math.Max(Math.Max(paint.Label?.VisibilityMarginAt(Camera.Zoom) ?? 0, paint.CompanionLabel?.VisibilityMarginAt(Camera.Zoom) ?? 0), Math.Max(Math.Abs((double)translation.X), Math.Abs((double)translation.Y)) + (paint.LineGapWidth > 0 || paint.LineGapWidthExpression is not null ? 4096 : 4 * (paint.LineOffsetExpression is null ? Math.Abs(paint.LineOffset) : 512)));
     }
 
     private bool Eligible(MapTileFeature feature, MapStyleLayer paint)
         => (paint.Rule is null || paint.Rule.Matches(feature, Camera.Zoom)) && (paint.Label is not null
             ? (paint.Label.Placement == MapLabelPlacement.Point ? feature.GeometryType == MapGeometryType.Point
                 : paint.Label.Placement == MapLabelPlacement.PolygonInterior ? feature.GeometryType == MapGeometryType.Polygon
-                : feature.GeometryType == MapGeometryType.LineString) && paint.Label.TryGet(feature, Camera.Zoom, out _, out _)
+                : feature.GeometryType == MapGeometryType.LineString) && paint.Label.TryGet(feature, Camera.Zoom, out _, out _) && (paint.CompanionLabel is null || paint.CompanionLabel.TryGet(feature, Camera.Zoom, out _, out _))
             : paint.PointRadius is not null
             ? feature.GeometryType == MapGeometryType.Point
             : paint.Stroke is null ? feature.GeometryType == MapGeometryType.Polygon
@@ -379,6 +379,47 @@ public sealed partial class MapSession
         }
     }
 
+    private void ValidateLabelCamera(MapLabelStyle? label)
+    {
+        _ = label?.ResolveScreenTranslation(Camera.Zoom);
+        if (label?.PointOffsetExpression is not { IsFeatureConstant: false } && label is { } offsetStyle)
+        {
+            _ = offsetStyle.ResolvePointOffset(Camera.Zoom);
+        }
+
+        if (label?.PointRotationExpression is not { IsFeatureConstant: false })
+        {
+            _ = label?.ResolvePointRotation(Camera.Zoom);
+        }
+
+        bool cameraScale = label?.PointScaleExpression is not { IsFeatureConstant: false };
+        if (cameraScale)
+        {
+            _ = label?.ResolvePointScale(Camera.Zoom);
+        }
+
+        if (cameraScale && label?.HaloWidthExpression is not { IsFeatureConstant: false })
+        {
+            _ = label?.ResolveHaloWidth(Camera.Zoom);
+        }
+
+        bool cameraOpacity = label?.OpacityExpression is not { IsFeatureConstant: false };
+        if (cameraOpacity)
+        {
+            _ = label?.ResolveColorOpacity(Camera.Zoom);
+        }
+
+        if (cameraOpacity && label?.ColorExpression is not { IsFeatureConstant: false })
+        {
+            _ = label?.ResolveColor(Camera.Zoom);
+        }
+
+        if (cameraOpacity && label?.HaloColorExpression is not { IsFeatureConstant: false })
+        {
+            _ = label?.ResolveHaloColor(Camera.Zoom);
+        }
+    }
+
     private void ValidateRecordingBudget(List<DrawItem> items)
     {
         long remaining = _options.MaxRecordingCpuBytes;
@@ -403,43 +444,8 @@ public sealed partial class MapSession
             }
 
             _ = paint.ResolveTranslation(Camera.Zoom);
-            _ = paint.Label?.ResolveScreenTranslation(Camera.Zoom);
-            if (paint.Label?.PointOffsetExpression is not { IsFeatureConstant: false } && paint.Label is { } offsetStyle)
-            {
-                _ = offsetStyle.ResolvePointOffset(Camera.Zoom);
-            }
-
-            if (paint.Label?.PointRotationExpression is not { IsFeatureConstant: false })
-            {
-                _ = paint.Label?.ResolvePointRotation(Camera.Zoom);
-            }
-
-            bool cameraScale = paint.Label?.PointScaleExpression is not { IsFeatureConstant: false };
-            if (cameraScale)
-            {
-                _ = paint.Label?.ResolvePointScale(Camera.Zoom);
-            }
-
-            if (cameraScale && paint.Label?.HaloWidthExpression is not { IsFeatureConstant: false })
-            {
-                _ = paint.Label?.ResolveHaloWidth(Camera.Zoom);
-            }
-
-            bool cameraOpacity = paint.Label?.OpacityExpression is not { IsFeatureConstant: false };
-            if (cameraOpacity)
-            {
-                _ = paint.Label?.ResolveColorOpacity(Camera.Zoom);
-            }
-
-            if (cameraOpacity && paint.Label?.ColorExpression is not { IsFeatureConstant: false })
-            {
-                _ = paint.Label?.ResolveColor(Camera.Zoom);
-            }
-
-            if (cameraOpacity && paint.Label?.HaloColorExpression is not { IsFeatureConstant: false })
-            {
-                _ = paint.Label?.ResolveHaloColor(Camera.Zoom);
-            }
+            ValidateLabelCamera(paint.Label);
+            ValidateLabelCamera(paint.CompanionLabel);
 
             foreach (DrawItem item in items)
             {
@@ -486,6 +492,11 @@ public sealed partial class MapSession
                         double lineEnvelope = Math.Abs(lineOffset) + (gap > 0 ? (gap + active.Stroke!.Width) / 2 : 0);
                         if (active.Label is { } labels && labels.TryGet(feature, Camera.Zoom, out _, out long labelCharge))
                         {
+                            if (active.CompanionLabel is { } companion && companion.TryGet(feature, Camera.Zoom, out _, out long companionCharge))
+                            {
+                                labelCharge = checked(labelCharge + companionCharge);
+                            }
+
                             long vertices = feature.Paths.Sum(path => (long)path.Points.Length);
                             long candidates = labels.Placement == MapLabelPlacement.Point ? vertices
                                 : labels.Placement == MapLabelPlacement.PolygonInterior ? 1 : feature.Paths.Length;
@@ -507,7 +518,7 @@ public sealed partial class MapSession
                             }
 
                             candidates = checked(candidates * Math.Max(1, labels.VariableAnchors.Count));
-                            labelCandidates = checked(labelCandidates + (candidates * copies));
+                            labelCandidates = checked(labelCandidates + (candidates * copies * (active.CompanionLabel is null ? 1 : 2)));
                             if (labelCandidates > _options.MaxLabelCandidates)
                             {
                                 throw new InvalidOperationException("Map label candidate reservation exceeded before recording.");

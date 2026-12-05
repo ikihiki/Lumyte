@@ -590,3 +590,20 @@ Real-font regressions exercise expanded/condensed advances, wrapped paragraphs,
 zero-spacing existing behavior, and MapLibre em conversion. Exact MapLibre
 ligature/cluster spacing, Browser/AOT exports and cross-platform native packages
 remain unverified; native archives must be rebuilt to use the new capability.
+
+
+## Required paired point symbols group
+
+MapStyleLayer.PairedSymbols/CompanionLabel connects prepared icon and text styles
+as one atomic point candidate. The importer splits icon/text properties into the
+existing validated component pipelines; unknown or unsupported owned properties
+still reject. Both members must resolve and fit; they do not collide with each
+other. External collisions, viewport/edge containment and independent transforms,
+paint/halo/opacity/ignore-placement are checked before accepting either member.
+Each pair consumes two MaxLabels/candidate slots and reserves both outline charges
+before recording; both camera-only styles are preflighted even without source data.
+Members record icon then text per point. Missing members omit the entire pair.
+Fixed point anchors only: optional-member flags, variable-anchor paired retries,
+line placement, icon-text-fit, global icon/text bucket ordering and official/GPU
+pixel equivalence remain unfinished. Earlier notes rejecting all combined symbols
+are superseded only for this required fixed-point subset.
