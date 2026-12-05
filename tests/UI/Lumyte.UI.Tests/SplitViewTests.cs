@@ -399,6 +399,85 @@ public sealed class SplitViewTests
         Assert.Equal(0, commits);
     }
 
+    /// <summary>A nested declaration update cannot receive the previous topology's completion.</summary>
+    /// <param name="orientationOnly">Whether to change the axis rather than the panes.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ChangedCallbackRebuildSuppressesStaleCompletion(bool orientationOnly)
+    {
+        UiSurface? surface = null;
+        int commits = 0;
+        surface = new UiSurface(SplitView(
+            onChanged: _ =>
+        {
+            surface!.Rebuild(orientationOnly
+                ? SplitView(orientation: UiOrientation.Vertical, onCommitted: _ => commits++)[SizedBox(), SizedBox()]
+                : SplitView(onCommitted: _ => commits++)[SizedBox(), SizedBox(), SizedBox()]);
+            surface.UpdateLayout();
+        },
+            onCommitted: _ => commits++)[SizedBox(), SizedBox()]);
+        using (surface)
+        {
+            surface.SetViewport(new(204, 100));
+            surface.UpdateLayout();
+            surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Down, new(102, 30)));
+            surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Move, new(122, 30)));
+            surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Up, new(122, 30)));
+            surface.UpdateLayout();
+            Assert.Equal(0, commits);
+        }
+    }
+
+    /// <summary>Non-present panes do not interrupt a participating divider's capture.</summary>
+    [Fact]
+    public void NonPresentThirdPanePreservesDrag()
+    {
+        int commits = 0;
+        using var surface = new UiSurface(SplitView(onCommitted: _ => commits++)[
+            SizedBox(), SizedBox(), SizedBox(isPresent: false)]);
+        surface.SetViewport(new(204, 100));
+        surface.UpdateLayout();
+        surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Down, new(102, 30)));
+        surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Move, new(112, 30)));
+        surface.UpdateLayout();
+        surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Move, new(122, 30)));
+        surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Up, new(122, 30)));
+        surface.UpdateLayout();
+        Assert.Equal(120, ((SplitViewElement)surface.RootElement).PaneSizes[0]);
+        Assert.Equal(1, commits);
+    }
+
+    /// <summary>Resizing fallback panes establishes positive saved weights for viewport changes.</summary>
+    [Fact]
+    public void ZeroWeightVisiblePanesPreserveNewRatio()
+    {
+        var visible = Signal.Create(true);
+        using var surface = new UiSurface(SplitView()[SizedBox(), SizedBox(), SizedBox(isVisible: visible)]);
+        surface.SetViewport(new(608, 100));
+        surface.UpdateLayout();
+        surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Down, new(202, 30)));
+        surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Move, new(2, 30)));
+        surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Up, new(2, 30)));
+        surface.UpdateLayout();
+        surface.Dispatch(new UiPointerInput(2, UiPointerPhase.Down, new(406, 30)));
+        surface.Dispatch(new UiPointerInput(2, UiPointerPhase.Move, new(6, 30)));
+        surface.Dispatch(new UiPointerInput(2, UiPointerPhase.Up, new(6, 30)));
+        surface.UpdateLayout();
+        Assert.Equal(new float[] { 0, 0, 600 }, ((SplitViewElement)surface.RootElement).PaneSizes);
+        visible.Value = false;
+        surface.SetViewport(new(204, 100));
+        surface.UpdateLayout();
+        surface.Dispatch(new UiPointerInput(3, UiPointerPhase.Down, new(102, 30)));
+        surface.Dispatch(new UiPointerInput(3, UiPointerPhase.Move, new(122, 30)));
+        surface.Dispatch(new UiPointerInput(3, UiPointerPhase.Up, new(122, 30)));
+        surface.UpdateLayout();
+        Assert.Equal(new float[] { 120, 80 }, ((SplitViewElement)surface.RootElement).PaneSizes);
+        surface.SetViewport(new(404, 100));
+        surface.UpdateLayout();
+        Assert.Equal(new float[] { 240, 160 }, ((SplitViewElement)surface.RootElement).PaneSizes);
+    }
+
     private sealed class CountedPane : Definitions.Widget
     {
         internal int Calls { get; private set; }

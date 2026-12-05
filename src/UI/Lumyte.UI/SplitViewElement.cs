@@ -66,8 +66,9 @@ public sealed class SplitViewElement(SplitDeclaration widget) : UiElement<SplitD
         if (_active is not null)
         {
             UiElement[] panes = PreparationChildren.Where(child => child is not SplitDivider.DividerElement).ToArray();
-            UiElement[] visible = panes.Where(child => child.PreparationWidget.IsVisible).ToArray();
-            _cancelActive = !_activeTopology.SequenceEqual(panes) || !_activeVisible.SequenceEqual(visible)
+
+            // The accepted layout below validates presence and content activity together.
+            _cancelActive = !_activeTopology.SequenceEqual(panes)
                 || ((SplitDeclaration)PreparationWidget).Orientation != _activeOrientation
                 || !_activeEnabled.SequenceEqual(panes.Select(child => child.PreparationWidget.IsEnabled));
         }
@@ -120,6 +121,8 @@ public sealed class SplitViewElement(SplitDeclaration widget) : UiElement<SplitD
         bool committed = _notifyCommitted;
         _notifyChanged = false;
         _notifyCommitted = false;
+        UiElement[]? topology = _commitTopology;
+        UiOrientation orientation = _commitOrientation;
         _commitTopology = null;
         if (!changed && !committed)
         {
@@ -142,7 +145,9 @@ public sealed class SplitViewElement(SplitDeclaration widget) : UiElement<SplitD
                 }
             }
 
-            if (committed && IsMounted)
+            if (committed && IsMounted && topology is not null
+                && topology.SequenceEqual(GetChildren(Widget.Children)) && Widget.Orientation == orientation
+                && sizes.SequenceEqual(_sizes))
             {
                 try
                 {
@@ -262,6 +267,11 @@ public sealed class SplitViewElement(SplitDeclaration widget) : UiElement<SplitD
         accepted[index + 1] = second;
         double sum = Enumerable.Range(0, accepted.Length).Sum(index => Math.Max(0, (double)accepted[index] - _minimums[index]));
         double totalWeight = _visible.Sum(child => (_requestedWeights ?? _weights).TryGetValue(child, out (float Declared, double Accepted) current) ? current.Accepted : Metadata(child.Widget).Weight);
+        if (totalWeight <= 0)
+        {
+            totalWeight = _visible.Sum(child => (double)Metadata(child.Widget).Weight);
+        }
+
         var requested = new Dictionary<UiElement, (float Declared, double Accepted)>(_weights, ReferenceEqualityComparer.Instance);
         for (int pane = 0; pane < accepted.Length; pane++)
         {
