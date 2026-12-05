@@ -121,8 +121,8 @@ public static class MapLibreStyle
             {
                 case "fill":
                     Check(layout, "visibility");
-                    Check(paint, "fill-color", "fill-opacity");
-                    layers.Add(new(sourceLayer, color, rule: rule));
+                    Check(paint, "fill-color", "fill-opacity", "fill-outline-color");
+                    layers.Add(new(sourceLayer, color, rule: rule, outlineColor: paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("fill-outline-color", out _) ? Color(paint, "fill-outline-color", Number(paint, "fill-opacity", 1)) : null));
                     break;
                 case "circle":
                     Check(layout, "visibility");

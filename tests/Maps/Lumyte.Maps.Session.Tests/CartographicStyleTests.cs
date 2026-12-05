@@ -146,6 +146,35 @@ public sealed class CartographicStyleTests
         Assert.Equal(1, Record(legacy.Map).Count);
     }
 
+    /// <summary>Fill outlines share the fill geometry and retain both literal and expression paints.</summary>
+    /// <returns>The ordered recording assertions.</returns>
+    [Fact]
+    public async Task FillOutlinePaintAsync()
+    {
+        await using Scene direct = await Scene.CreateAsync([
+            new("parks", new(0, 1, 0, 1), outlineColor: new(1, 0, 0, 1)),
+        ]);
+        Assert.Equal(3, Record(direct.Map).Count);
+        string json = """
+            {"version":8,"sources":{"osm":{"type":"vector"}},"layers":[
+              {"id":"park","type":"fill","source":"osm","source-layer":"parks",
+               "paint":{"fill-outline-color":["case",[">",["zoom"],0],"red","blue"],"fill-opacity":0.5}}
+            ]}
+            """;
+        MapStyle style = MapLibreStyle.Parse(json, "schema", "revision", "osm");
+        await using Scene imported = await Scene.CreateAsync(style.Layers.ToArray());
+        Assert.Equal(3, Record(imported.Map).Count);
+        imported.Map.SetCamera(new(0, 0, 1));
+        Assert.Equal(3, Record(imported.Map).Count);
+        await using Scene tight = await Scene.CreateAsync([new("parks", new(0, 1, 0, 1), outlineColor: new(1, 0, 0, 1))], new() { MaxRecordingCpuBytes = 4096 });
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => tight.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+        Assert.Throws<ArgumentException>(() => new MapStyleLayer("roads", default, new StrokeStyle2D(), outlineColor: new(1, 0, 0, 1)));
+        Assert.Throws<ArgumentException>(() => new MapStyleLayer("poi", default, pointRadius: 2, outlineColor: new(1, 0, 0, 1)));
+    }
+
     /// <summary>Dash patterns split strokes, preserve phase and reject excessive expansion before touching canvas.</summary>
     /// <returns>The fragmentation and preflight assertions.</returns>
     [Fact]

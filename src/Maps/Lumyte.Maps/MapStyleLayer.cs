@@ -16,7 +16,8 @@ public sealed class MapStyleLayer
     /// <param name="rule">Optional typed attribute, geometry and zoom selection.</param>
     /// <param name="dash">Optional logical-pixel dash pattern; requires a stroke.</param>
     /// <param name="paint">Optional shared 2D paint graph, otherwise the solid color is used.</param>
-    public MapStyleLayer(string sourceLayer, SRgba<float> color, StrokeStyle2D? stroke = null, float? pointRadius = null, MapStyleRule? rule = null, MapDashStyle? dash = null, PaintGraph2D? paint = null)
+    /// <param name="outlineColor">Optional one-logical-pixel polygon outline, drawn after the fill.</param>
+    public MapStyleLayer(string sourceLayer, SRgba<float> color, StrokeStyle2D? stroke = null, float? pointRadius = null, MapStyleRule? rule = null, MapDashStyle? dash = null, PaintGraph2D? paint = null, SRgba<float>? outlineColor = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceLayer);
         _ = PaintGraph2D.Solid(color);
@@ -42,6 +43,18 @@ public sealed class MapStyleLayer
             throw new ArgumentException("Dashes require a path stroke.", nameof(dash));
         }
 
+        if (outlineColor is { } outline)
+        {
+            _ = PaintGraph2D.Solid(outline);
+            if (stroke is not null || pointRadius is not null)
+            {
+                throw new ArgumentException("Polygon outlines require a polygon fill.", nameof(outlineColor));
+            }
+
+            OutlinePaint = PaintGraph2D.Solid(outline);
+        }
+
+        OutlineColor = outlineColor;
         Paint = paint ?? PaintGraph2D.Solid(color);
         Rule = rule;
         Dash = dash;
@@ -74,6 +87,12 @@ public sealed class MapStyleLayer
 
     /// <summary>Gets the immutable stroke, or null for fills.</summary>
     public StrokeStyle2D? Stroke { get; }
+
+    /// <summary>Gets the optional one-logical-pixel polygon outline color.</summary>
+    public SRgba<float>? OutlineColor { get; }
+
+    /// <summary>Gets the prepared polygon outline paint.</summary>
+    public PaintGraph2D? OutlinePaint { get; }
 
     internal Func<MapTileFeature, double, MapStyleLayer?>? ResolvePaint { get; set; }
 
