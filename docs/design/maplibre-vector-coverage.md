@@ -109,10 +109,10 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.text-field`: 部分対応（literal／対応済み文字列式、application-shaped catalog必須）
 - `layout.text-font`: 部分対応（literal stackとprepared catalogの完全一致を検証。font取得・整形は外部）
 - `layout.text-size`: 部分対応（prepared point catalogのoutlineをliteral／camera・feature式で拡縮。feature scale上限64、再整形なし）
-- `layout.text-max-width`: 未対応
-- `layout.text-line-height`: 未対応
-- `layout.text-letter-spacing`: 未対応
-- `layout.text-justify`: 未対応
+- `layout.text-max-width`: 部分対応（literal em、prepared catalogの折返しmetadataと一致を検証。実整形はapplication backend。公式shaping／GPU比較未検証）
+- `layout.text-line-height`: 部分対応（literal em、prepared catalogの行高metadataと一致を検証。実整形はapplication backend。公式shaping／GPU比較未検証）
+- `layout.text-letter-spacing`: 部分対応（literal em、prepared catalogの字間metadataと一致を検証。backend対応必須。公式shaping／GPU比較未検証）
+- `layout.text-justify`: 部分対応（literal left／center／right、prepared metadataと一致を検証。auto／anchor別再整形は未対応。公式shaping／GPU比較未検証）
 - `layout.text-radial-offset`: 制限付き（point、literal／feature・zoom式、em距離をanchor方向へ適用、text-offsetより優先。公式/GPU比較未検証）
 - `layout.text-variable-anchor`: 制限付き（point、literal anchor列を最大9候補で順に試行。衝突・edge失敗時のみ次候補。公式配置履歴／GPU比較未検証）
 - `layout.text-variable-anchor-offset`: 制限付き（point、literal anchor／em offset対を最大9候補。個別offsetは各軸512 local pixel上限、通常anchor列より優先）
@@ -537,3 +537,24 @@ MaxLabels, source ownership and resource/stop contracts remain.
 Expressions in anchor lists, previous-frame anchor reuse, cross-tile placement
 history, automatic justification/reflow, combined icon/text and GPU/reference
 equivalence remain unfinished.
+
+
+## Bounded text preparation and typography contract group
+
+MapLibreTextCatalog.Prepare invokes an application-owned text backend outside
+Record, passing immutable font stack, size, layout options and cancellation token.
+It deduplicates keys, limits enumeration8192/unique4096/text16384/total1Mi characters,
+and validates copied vector snapshots against an estimated outline-byte budget.
+Cancellation is checked before/after every backend call and before publishing the
+catalog; the returned catalog retains no delegate or font engine resource.
+MapLibreTextLayoutOptions records wrapping width/line height/letter spacing in em
+and literal left/center/right justification. Import verifies style values match
+the prepared snapshots instead of silently accepting stale layout geometry.
+This is a preparation integration/validation contract, NOT a built-in font loader
+or proof of actual paragraph shaping. Backends must implement requested options
+or reject them. Lumyte's optional Parley engine can provide wrapping/line-height/
+alignment in a preparation callback (pixel wrapping width=maxWidth*size; zero
+means unbounded); no generic Parley letter-spacing mapping is supplied here.
+Tests use a deterministic outline backend, not native typography/GPU comparisons.
+Font acquisition, concrete backend adapters, auto justification, dynamic reflow,
+upstream glyph PBF and resource caches remain unfinished.

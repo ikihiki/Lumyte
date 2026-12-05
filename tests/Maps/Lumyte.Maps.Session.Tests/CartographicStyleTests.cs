@@ -811,6 +811,70 @@ public sealed class CartographicStyleTests
         Assert.Equal(0, canvas.End().Count);
     }
 
+    /// <summary>Preparation snapshots fonts/options, deduplicates texts and validates typographic import contracts.</summary>
+    /// <returns>Preparation and recording lifetime assertions.</returns>
+    [Fact]
+    public async Task PreparedTypographyContractAsync()
+    {
+        int calls = 0;
+        string[] fonts = ["Test Font"];
+        var options = new MapLibreTextLayoutOptions(4, 1.5f, 0.1f, "left");
+        TextLayout2D Backend(string text, IReadOnlyList<string> stack, float size, MapLibreTextLayoutOptions requested, CancellationToken token)
+        {
+            calls++;
+            Assert.Equal("Test Font", Assert.Single(stack));
+            Assert.Equal(16, size);
+            Assert.Same(options, requested);
+            token.ThrowIfCancellationRequested();
+            return Layout(text);
+        }
+
+        var catalog = MapLibreTextCatalog.Prepare(["Cafe", "Road", "Cafe"], fonts, Backend, layoutOptions: options);
+        fonts[0] = "Mutated";
+        Assert.Equal(2, calls);
+        Assert.Equal("Test Font", Assert.Single(catalog.Fonts));
+        const string Json = """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[{"id":"x","type":"symbol","source":"osm","source-layer":"poi","layout":{"text-font":["Test Font"],"text-field":"Cafe","text-max-width":4,"text-line-height":1.5,"text-letter-spacing":0.1,"text-justify":"left"}}]}""";
+        var catalogs = new Dictionary<string, MapLibreTextCatalog> { ["x"] = catalog };
+        MapStyle style = MapLibreStyle.Parse(Json, "schema", "revision", "osm", null, catalogs);
+        Assert.Throws<NotSupportedException>(() => MapLibreStyle.Parse(Json.Replace("\"text-max-width\":4", "\"text-max-width\":5", StringComparison.Ordinal), "schema", "revision", "osm", null, catalogs));
+        catalogs.Clear();
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        Assert.True(Record(scene.Map).Count > 1);
+        Assert.Equal(2, calls);
+    }
+
+    /// <summary>Preparation honors cancellation and input/snapshot limits without retaining a partial catalog.</summary>
+    [Fact]
+    public void TextPreparationLimits()
+    {
+        using var cancelled = new CancellationTokenSource();
+        int calls = 0;
+        TextLayout2D Backend(string text, IReadOnlyList<string> fonts, float size, MapLibreTextLayoutOptions options, CancellationToken token)
+        {
+            calls++;
+            return Layout(text);
+        }
+
+        cancelled.Cancel();
+        Assert.Throws<OperationCanceledException>(() => MapLibreTextCatalog.Prepare(["Cafe"], ["Test Font"], Backend, cancellationToken: cancelled.Token));
+        Assert.Equal(0, calls);
+        Assert.Throws<InvalidOperationException>(() => MapLibreTextCatalog.Prepare(["Cafe"], ["Test Font"], Backend, maxSnapshotBytes: 1));
+        Assert.Equal(0, calls);
+        Assert.Throws<InvalidOperationException>(() => MapLibreTextCatalog.Prepare(Enumerable.Repeat("Cafe", 8193), ["Test Font"], Backend));
+        Assert.Equal(1, calls);
+        Assert.Throws<ArgumentException>(() => MapLibreTextCatalog.Prepare(["Cafe"], ["Test Font"], (text, fonts, size, options, token) => Layout("different")));
+        using var stopped = new CancellationTokenSource();
+        TextLayout2D StopBackend(string text, IReadOnlyList<string> fonts, float size, MapLibreTextLayoutOptions options, CancellationToken token)
+        {
+            stopped.Cancel();
+            return Layout(text);
+        }
+
+        Assert.Throws<OperationCanceledException>(() => MapLibreTextCatalog.Prepare(["Cafe"], ["Test Font"], StopBackend, cancellationToken: stopped.Token));
+        Assert.Throws<ArgumentException>(() => new MapLibreTextLayoutOptions(letterSpacing: -1));
+        Assert.Throws<ArgumentException>(() => new MapLibreTextLayoutOptions(justify: "auto"));
+    }
+
     /// <summary>Variable anchors retry after collisions and explicit em offsets replace the shared local offset.</summary>
     /// <param name="paired">Use anchor/offset pairs rather than an anchor list.</param>
     /// <returns>Recorded placement assertions.</returns>

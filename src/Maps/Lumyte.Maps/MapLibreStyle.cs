@@ -295,11 +295,20 @@ public static class MapLibreStyle
 
     private static MapStyleLayer TextSymbol(string id, string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts)
     {
-        Check(layout, "visibility", "symbol-sort-key", "symbol-avoid-edges", "symbol-placement", "text-field", "text-font", "text-size", "text-anchor", "text-offset", "text-radial-offset", "text-variable-anchor", "text-variable-anchor-offset", "text-padding", "text-allow-overlap", "text-ignore-placement", "text-transform", "symbol-spacing", "text-keep-upright", "text-max-angle", "text-rotate");
+        Check(layout, "visibility", "symbol-sort-key", "symbol-avoid-edges", "symbol-placement", "text-field", "text-font", "text-size", "text-max-width", "text-line-height", "text-letter-spacing", "text-justify", "text-anchor", "text-offset", "text-radial-offset", "text-variable-anchor", "text-variable-anchor-offset", "text-padding", "text-allow-overlap", "text-ignore-placement", "text-transform", "symbol-spacing", "text-keep-upright", "text-max-angle", "text-rotate");
         Check(paint, "text-color", "text-opacity", "text-halo-width", "text-halo-color", "text-translate", "text-translate-anchor");
         if (texts is null || !texts.TryGetValue(id, out MapLibreTextCatalog? catalog) || catalog is null)
         {
             throw new NotSupportedException("Text requires a prepared catalog keyed by style layer id.");
+        }
+
+        MapLibreTextLayoutOptions expectedLayout = catalog.LayoutOptions;
+        if ((float)Number(layout, "text-max-width", 10) != expectedLayout.MaxWidth
+            || (float)Number(layout, "text-line-height", 1.2) != expectedLayout.LineHeight
+            || (float)Number(layout, "text-letter-spacing", 0) != expectedLayout.LetterSpacing
+            || String(layout, "text-justify", "center") != expectedLayout.Justify)
+        {
+            throw new NotSupportedException("Text wrapping, spacing and justification must match the prepared catalog.");
         }
 
         string placementName = String(layout, "symbol-placement", "point");
