@@ -653,3 +653,23 @@ This does not fetch TileJSON or auto-bind style source URLs, enumerate an unboun
 pyramid, interpret coverage bounds/vector_layers, support quadkeys/secret queries,
 or implement multi-source sessions. Those remain unfinished, as do network
 manifest acquisition/cache/shutdown and Browser/GPU/reference validation.
+
+## Bounded native TileJSON acquisition group
+
+HttpTileJsonLoader acquires one scoped manifest outside Record and returns copied
+MapLibreTileJson metadata. Native handlers disable redirects, decompression,
+cookies, proxy/credentials and response draining. Non-2xx/redirect/compressed/
+oversized/invalid-UTF8 bodies reject; a cap+1 read detects undeclared overflow.
+The body cap is at most256KiB and both wire/expanded policy caps; admission is
+nonqueuing up to policy.MaxInFlight, with a conservative16x body scratch allowance
+per admitted operation checked against the owner's resident budget. This is not
+a bound on networking/TLS runtime internals or caller-retained result metadata.
+Caller cancellation, total deadline and loader stop link through headers/reads/
+parse publication; DisposeAsync stops admission and awaits all admitted work
+before disposing owned clients. Borrowed clients require the same explicit,
+unverified strict-handler acknowledgement as existing HTTP MVT sources and remain
+caller-owned. Browser fetch is explicitly unsupported by this strict native API.
+Tests include real loopback acquisition, unknown-length overflow, bad responses,
+nonqueuing admission, deadline/caller-stop capacity reuse and drained idempotent
+shutdown. There is no cache/revalidation/retry/redirect following or automatic
+style-source binding yet; glyph/sprite resources and multi-source sessions remain.
