@@ -921,3 +921,23 @@ Maps184 passed/0 skipped (/tmp/lumyte-style-sprites-verified.log), including act
 named2x style declaration→native HTTP→metadata/PNG→independent pixels, namespace/
 relative/density behavior, source count/duplicate/cancel and unsafe URL rejection.
 This does not merge all atlas owners, upload GPU resources or render raster symbols.
+
+## Explicit raster point icon recording (CPU command + existing Vulkan regression verified)
+MapPreparedSprite explicitly borrows Image2D/view/sampler/allocation through final
+consuming GPU completion, validates atlas region/logical size before Record, and
+rejects single-channel SDF until a separate renderer exists. MapLabelStyle.RasterIcons
+copies<=4096 selectors/resources and uses resource-independent rectangle geometry
+only for existing bounded anchor/size/rotation/translation/collision placement.
+Borrowed image references live in the explicit raster style, NOT inside TextLayout2D
+snapshots. Recording emits DrawImage with exact atlas source and pixel-ratio logical
+destination. Session disposal never disposes application-owned GPU resources.
+CPU tests cover selected image identity, copied dictionary, region/logical size,
+rotation/scale, overlap/collision, preparation rejection and borrowed owner lifetime.
+No tint/opacity/halo, automatic upload or style importer raster resources yet.
+Full official Fallout Session444 passed/0 skipped:
+/tmp/lumyte-raster-icons-gpu-regression.log. This includes437 CPU tests and7 EXISTING
+actual Vulkan readback regressions using Mesa lavapipe:
+LUMYTE_MAPS_GPU_TESTS=1; VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json.
+These existing GPU cases prove baseline map regressions, NOT new raster-icon pixel
+correctness or hardware/Browser equivalence. Add dedicated atlas image readback cases
+when connecting upload/resource owners and importer catalogs.

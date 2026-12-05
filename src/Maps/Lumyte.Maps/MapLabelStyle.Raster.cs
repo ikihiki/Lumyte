@@ -1,0 +1,68 @@
+using System.Numerics;
+using Lumyte.Graphics.Drawing2D;
+using Lumyte.Graphics.Text;
+
+namespace Lumyte.Maps;
+
+/// <summary>Explicit borrowed raster icon catalogs sharing bounded point placement, without changing vector snapshots.</summary>
+public sealed partial class MapLabelStyle
+{
+    private Dictionary<TextGeometry2D, MapPreparedSprite>? _rasterSprites;
+
+    /// <summary>Prepares point raster symbols outside Record; all GPU resource owners must outlive consuming GPU work.</summary>
+    /// <param name="icons">Up to4096 exact names mapped to explicit borrowed raster sprites; copied.</param>
+    /// <param name="selector">Feature/zoom string expression selecting an icon.</param>
+    /// <param name="offset">Local logical-pixel offset.</param>
+    /// <param name="anchor">Normalized anchor, default center.</param>
+    /// <param name="avoidCollisions">Whether existing symbols block this icon.</param>
+    /// <param name="collisionPadding">Logical-pixel collision padding.</param>
+    /// <param name="pointScale">Nonnegative static scale.</param>
+    /// <param name="pointRotation">Static clockwise degrees.</param>
+    /// <param name="ignorePlacement">Whether this icon leaves later placement unblocked.</param>
+    /// <param name="screenTranslation">Post-transform logical translation.</param>
+    /// <param name="screenTranslationExpression">Optional camera-only translation pair.</param>
+    /// <param name="pointRotationExpression">Optional feature/zoom rotation.</param>
+    /// <param name="pointScaleExpression">Optional feature/zoom scale.</param>
+    /// <returns>Bounded image commands with shared anchors/collision/stop preflight; no texture ownership transfer.</returns>
+    public static MapLabelStyle RasterIcons(IReadOnlyDictionary<string, MapPreparedSprite> icons, MapStyleExpression selector, Vector2 offset = default, Vector2? anchor = null, bool avoidCollisions = true, float collisionPadding = 2, float pointScale = 1, float pointRotation = 0, bool ignorePlacement = false, Vector2 screenTranslation = default, MapStyleExpression? screenTranslationExpression = null, MapStyleExpression? pointRotationExpression = null, MapStyleExpression? pointScaleExpression = null)
+    {
+        ArgumentNullException.ThrowIfNull(icons);
+        if (icons.Count > 4096)
+        {
+            throw new ArgumentException("Raster icon catalog capacity exceeded.");
+        }
+
+        var layouts = new Dictionary<string, TextLayout2D>(StringComparer.Ordinal);
+        var images = new Dictionary<TextGeometry2D, MapPreparedSprite>(ReferenceEqualityComparer.Instance);
+        foreach ((string name, MapPreparedSprite sprite) in icons)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(name);
+            ArgumentNullException.ThrowIfNull(sprite);
+            if (name.Length > 513)
+            {
+                throw new ArgumentException("Raster icon namespace capacity exceeded.");
+            }
+
+            var bounds = new Rect2D(0, 0, sprite.Entry.LogicalWidth, sprite.Entry.LogicalHeight);
+            var path = new PathBuilder2D();
+            path.MoveTo(new(0, 0));
+            path.LineTo(new(bounds.Width, 0));
+            path.LineTo(new(bounds.Width, bounds.Height));
+            path.LineTo(new(0, bounds.Height));
+            path.Close();
+            var geometry = new TextGeometry2D(path.Build(), PaintGraph2D.Solid(new(0, 0, 0, 0)));
+            layouts.Add(name, TextLayout2D.FromDrawings(name, bounds, bounds, 1, [geometry]));
+            images.Add(geometry, sprite);
+        }
+
+        MapLabelStyle style = Icons(layouts, selector, offset, anchor, avoidCollisions, collisionPadding, pointScale: pointScale, pointRotation: pointRotation, ignorePlacement: ignorePlacement, screenTranslation: screenTranslation, screenTranslationExpression: screenTranslationExpression, pointRotationExpression: pointRotationExpression, pointScaleExpression: pointScaleExpression);
+        style._rasterSprites = images;
+        return style;
+    }
+
+    internal bool TryGetRasterSprite(TextGeometry2D geometry, out MapPreparedSprite? sprite)
+    {
+        sprite = null;
+        return _rasterSprites is not null && _rasterSprites.TryGetValue(geometry, out sprite);
+    }
+}

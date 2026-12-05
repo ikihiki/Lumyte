@@ -6,7 +6,7 @@ using Lumyte.Mathematics.Colors;
 namespace Lumyte.Maps;
 
 /// <summary>An immutable, bounded catalog of shaped point, line and area labels.</summary>
-public sealed class MapLabelStyle
+public sealed partial class MapLabelStyle
 {
     private static readonly MapTileFeature _translationFeature = new(0, MapGeometryType.Point, [], []);
     private readonly Dictionary<string, TextLayout2D> _layouts;

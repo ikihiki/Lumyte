@@ -1,4 +1,5 @@
 using System.Numerics;
+using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Text;
 using Lumyte.Memory;
@@ -35,6 +36,51 @@ public sealed class CartographicStyleTests
         Assert.Equal(1, Assert.IsType<SolidPaintNode2D>(strokes[0].Paint.Root).Color.R);
         Assert.Equal(1, Assert.IsType<SolidPaintNode2D>(strokes[1].Paint.Root).Color.B);
         Assert.True(Assert.IsType<SolidPaintNode2D>(strokes[2].Paint.Root).Color.G > 0);
+    }
+
+    /// <summary>Explicit raster catalogs record borrowed image regions with existing scale, rotation, anchor and collision.</summary>
+    /// <param name="overlap">Whether both adjacent points may display.</param>
+    /// <returns>The image command assertions.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RasterIconRecordingAsync(bool overlap)
+    {
+        using var texture = new RasterTexture();
+        using IGraphicsTextureView view = texture.CreateView();
+        using var sampler = new RasterSampler();
+        var image = new Image2D(view, sampler);
+        var manifest = MapLibreSpriteManifest.Parse("""{"cafe":{"x":4,"y":2,"width":8,"height":4,"pixelRatio":2}}""", 16, 16);
+        var sprite = new MapPreparedSprite(image, manifest.Entries["cafe"]);
+        var catalog = new Dictionary<string, MapPreparedSprite> { ["Cafe"] = sprite };
+        var style = MapLabelStyle.RasterIcons(catalog, MapStyleExpression.Parse("""["get","name"]"""), avoidCollisions: !overlap, collisionPadding: 1, pointScale: 2, pointRotation: 90);
+        catalog.Clear();
+        await using Scene scene = await Scene.CreateAsync([MapStyleLayer.Labels("poi", style)]);
+        DrawList2D recording = Record(scene.Map);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        DrawImageCommand2D[] commands = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(recording)!).OfType<DrawImageCommand2D>().ToArray();
+        Assert.Equal(overlap ? 2 : 1, commands.Length);
+        Assert.Same(image, commands[0].Image);
+        Assert.Equal(new Rect2D(4, 2, 8, 4), commands[0].Source);
+        Assert.Equal(new Rect2D(0, 0, 4, 2), commands[0].Destination);
+        Assert.InRange(commands[0].State.Transform.M12, 1.9999f, 2.0001f);
+        Assert.False(texture.Disposed);
+        await scene.Map.DisposeAsync();
+        Assert.False(texture.Disposed);
+    }
+
+    /// <summary>Unsupported SDF and invalid image regions fail during preparation, never midway through recording.</summary>
+    [Fact]
+    public void RasterPreparationValidation()
+    {
+        using var texture = new RasterTexture();
+        using IGraphicsTextureView view = texture.CreateView();
+        using var sampler = new RasterSampler();
+        var image = new Image2D(view, sampler);
+        var sdf = MapLibreSpriteManifest.Parse("""{"icon":{"x":0,"y":0,"width":1,"height":1,"sdf":true}}""", 16, 16);
+        Assert.Throws<NotSupportedException>(() => new MapPreparedSprite(image, sdf.Entries["icon"]));
+        var outside = MapLibreSpriteManifest.Parse("""{"icon":{"x":16,"y":0,"width":1,"height":1}}""", 32, 16);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MapPreparedSprite(image, outside.Entries["icon"]));
     }
 
     /// <summary>Imported filters retain numeric semantics after their JSON document is disposed.</summary>
@@ -2081,6 +2127,57 @@ public sealed class CartographicStyleTests
             }
 
             return scene;
+        }
+    }
+
+    private sealed class RasterTexture : IGraphicsTexture
+    {
+        public uint Width => 16;
+
+        public uint Height => 16;
+
+        public uint MipLevels => 1;
+
+        public uint ArrayLayers => 1;
+
+        public TextureFormat Format => TextureFormat.Rgba8Unorm;
+
+        public TextureUsage Usage => TextureUsage.Sampled;
+
+        internal bool Disposed { get; private set; }
+
+        public (uint Width, uint Height) GetMipSize(uint mipLevel) => (Width, Height);
+
+        public IGraphicsTextureView CreateView(TextureViewDesc? desc = null) => new RasterView(this);
+
+        public void Dispose() => Disposed = true;
+    }
+
+    private sealed class RasterView(IGraphicsTexture texture) : IGraphicsTextureView
+    {
+        public IGraphicsTexture Texture => texture;
+
+        public TextureViewInfo Info { get; } = new()
+        {
+            Format = TextureFormat.Rgba8Unorm,
+            Dimension = TextureViewDimension.D2,
+            BaseMipLevel = 0,
+            MipLevelCount = 1,
+            BaseArrayLayer = 0,
+            ArrayLayerCount = 1,
+        };
+
+        public void Dispose()
+        {
+        }
+    }
+
+    private sealed class RasterSampler : IGraphicsSampler
+    {
+        public SamplerDesc Desc { get; } = new();
+
+        public void Dispose()
+        {
         }
     }
 

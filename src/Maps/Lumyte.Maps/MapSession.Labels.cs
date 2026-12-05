@@ -457,7 +457,11 @@ public sealed partial class MapSession
                 try
                 {
                     canvas.ConcatTransform(placement.Transform);
-                    if (pass == 0)
+                    if (style.TryGetRasterSprite(placement.Geometry, out MapPreparedSprite? sprite))
+                    {
+                        canvas.DrawImage(sprite!.Image, sprite.Entry.Region, new(0, 0, sprite.Entry.LogicalWidth, sprite.Entry.LogicalHeight));
+                    }
+                    else if (pass == 0)
                     {
                         canvas.StrokePath(placement.Geometry.Path, style.ResolveHaloColor(feature, Camera.Zoom), new StrokeStyle2D { Width = style.ResolveHaloWidth(feature, Camera.Zoom), Join = LineJoin2D.Round });
                     }
