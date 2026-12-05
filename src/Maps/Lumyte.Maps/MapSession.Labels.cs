@@ -79,8 +79,9 @@ public sealed partial class MapSession
         return (points.Length == 0 ? default : points[0], 0);
     }
 
-    private static GlyphPlacement[]? CurvedGlyphs(TextLayout2D layout, Vector2[] line, Vector2 offset, double centerDistance, bool keepUpright, float maxAngle, float scale)
+    private static GlyphPlacement[]? CurvedGlyphs(TextLayout2D layout, Vector2[] line, Vector2 offset, double centerDistance, bool keepUpright, float maxAngle, float scale, Vector2 lineOffset)
     {
+        centerDistance += lineOffset.X * (double)scale;
         double length = LineLength(line);
         double scaledWidth = layout.Bounds.Width * (double)scale;
         if (length < scaledWidth + 4 || layout.Geometry.Count == 0 || centerDistance < scaledWidth / 2 || centerDistance + (scaledWidth / 2) > length)
@@ -103,6 +104,7 @@ public sealed partial class MapSession
             }
 
             previousAngle = angle;
+            point += new Vector2(-MathF.Sin(angle), MathF.Cos(angle)) * (lineOffset.Y * scale);
             Matrix3x2 transform = Matrix3x2.CreateTranslation(-center) * Matrix3x2.CreateScale(scale) * Matrix3x2.CreateRotation(angle) * Matrix3x2.CreateTranslation(point + (offset * scale));
             placements[index] = new(glyph, transform);
         }
@@ -321,7 +323,7 @@ public sealed partial class MapSession
 
                             if (style.Placement == MapLabelPlacement.AlongLine)
                             {
-                                GlyphPlacement[]? glyphs = CurvedGlyphs(layout, line, style.Offset, distance, keepUpright, maxAngle, scale);
+                                GlyphPlacement[]? glyphs = CurvedGlyphs(layout, line, style.Offset, distance, keepUpright, maxAngle, scale, style.ResolveLineOffset(feature, Camera.Zoom));
                                 if (glyphs is not null)
                                 {
                                     RecordLabel(canvas, layout, style, feature, default, glyphs, accepted, tileBounds);

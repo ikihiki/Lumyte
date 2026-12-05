@@ -11,6 +11,109 @@ namespace Lumyte.Maps.Session.Tests;
 /// <summary>Bounded cartographic paint selection, line work, symbols and text placement.</summary>
 public sealed class CartographicStyleTests
 {
+    /// <summary>Displaced line ink remains subject to source tile edge policy.</summary>
+    /// <param name="edges">Whether symbols must fit inside the original source tile.</param>
+    /// <returns>Placement count before viewport clipping.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LineOffsetEdgesAsync(bool edges)
+    {
+        MapLabelStyle label = new MapLabelStyle(new Dictionary<string, TextLayout2D> { ["Main"] = Layout("Main", 2) }, placement: MapLabelPlacement.AlongLine).WithLineOffset(new Vector2(0, 256));
+        await using Scene scene = await Scene.CreateAsync([MapStyleLayer.Labels("roads", label, new(avoidSymbolEdges: edges))]);
+        scene.Map.SetViewport(new(600, 600));
+        Assert.Equal(edges ? 1 : 3, Record(scene.Map).Count);
+    }
+
+    /// <summary>Line offsets move along the sampled path and its normal, not screen axes.</summary>
+    /// <param name="source">Horizontal, reversed or vertical geometry.</param>
+    /// <param name="upright">Whether reversed paths normalize text direction.</param>
+    /// <param name="expression">Whether a feature pair supplies the em offset.</param>
+    /// <param name="x">Expected first glyph center X.</param>
+    /// <param name="y">Expected first glyph center Y.</param>
+    /// <returns>Actual native transformed glyph center checks.</returns>
+    [Theory]
+    [InlineData(0, true, false, 132, 144)]
+    [InlineData(0, true, true, 132, 144)]
+    [InlineData(1, true, true, 132, 144)]
+    [InlineData(1, false, true, 124, 112)]
+    [InlineData(2, true, true, 112, 132)]
+    public async Task TangentLineOffsetAsync(int source, bool upright, bool expression, float x, float y)
+    {
+        string offset = expression ? "[\"case\",[\"has\",\"name\"],[\"literal\",[1,0.5]],[\"literal\",[0,0]]]" : "[1,0.5]";
+        MapStyle style = ScaledLineStyle("line-center", "32", "0", offset, upright);
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray(), lineCase: source);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        FillPathCommand2D first = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(Record(scene.Map))!).OfType<FillPathCommand2D>().First();
+        var center = Vector2.Transform(new(10, 5), first.State.Transform);
+        Assert.InRange(Vector2.Distance(new(x, y), center), 0, 0.001f);
+        Assert.Null(style.Layers[0].Label!.PointOffsetExpression);
+    }
+
+    /// <summary>Tangent displacement rejects labels that no longer fit the source path.</summary>
+    /// <param name="offset">Em displacement beyond either end.</param>
+    /// <returns>No clipped or extrapolated glyph commands.</returns>
+    [Theory]
+    [InlineData("[32,0]")]
+    [InlineData("[-32,0]")]
+    public async Task LineOffsetPathCapacityAsync(string offset)
+    {
+        MapStyle style = ScaledLineStyle("line-center", "16", "0", offset);
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        Assert.Equal(1, Record(scene.Map).Count);
+    }
+
+    /// <summary>Line pair expressions validate strict types and converted bounds before any writes.</summary>
+    /// <param name="offset">Malformed or out-of-range pair expression.</param>
+    /// <param name="size">Display size, including hidden labels.</param>
+    /// <returns>Atomic camera or feature validation failure.</returns>
+    [Theory]
+    [InlineData("[\"literal\",null]", "16")]
+    [InlineData("[\"literal\",[1]]", "16")]
+    [InlineData("[\"literal\",[1,2,3]]", "16")]
+    [InlineData("[\"literal\",[\"1\",2]]", "16")]
+    [InlineData("[\"literal\",[33,0]]", "16")]
+    [InlineData("[\"get\",\"name\"]", "16")]
+    [InlineData("[\"get\",\"name\"]", "0")]
+    public async Task InvalidLineOffsetAsync(string offset, string size)
+    {
+        MapStyle style = ScaledLineStyle("line-center", size, "0", offset);
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
+    /// <summary>Camera line offsets validate even without matching features; clones do not accumulate mutable state.</summary>
+    /// <returns>Public configuration and empty-source preflight checks.</returns>
+    [Fact]
+    public async Task LineOffsetSnapshotsAsync()
+    {
+        var original = new MapLabelStyle(new Dictionary<string, TextLayout2D>(), placement: MapLabelPlacement.AlongLine);
+        MapLabelStyle expression = original.WithLineOffset(MapStyleExpression.Parse("[\"literal\",[1,2]]"), 16);
+        MapLabelStyle literal = expression.WithLineOffset(new Vector2(3, 4));
+        Assert.Null(original.LineOffsetExpression);
+        Assert.Equal(new Vector2(16, 32), expression.ResolveLineOffset(0));
+        Assert.Equal(new Vector2(3, 4), literal.ResolveLineOffset(0));
+        Assert.Null(literal.LineOffsetExpression);
+        System.Reflection.MethodInfo margin = typeof(MapLabelStyle).GetMethod("VisibilityMarginAt", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        Assert.Equal(1024d, (double)margin.Invoke(original.WithLineOffset(new Vector2(512, 512)), [0d])!);
+        Assert.Equal(1024d, (double)margin.Invoke(expression, [0d])!);
+        var huge = new MapLabelStyle(new Dictionary<string, TextLayout2D>(), placement: MapLabelPlacement.AlongLine, pointScale: float.MaxValue);
+        Assert.Throws<InvalidOperationException>(() => huge.WithLineOffset(new Vector2(512, 512)).ResolveLineOffset(0));
+        Assert.Throws<ArgumentException>(() => original.WithLineOffset(new Vector2(513, 0)));
+        Assert.Throws<ArgumentException>(() => original.WithLineOffset(MapStyleExpression.Parse("0"), 0));
+        Assert.Throws<ArgumentException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D>()).WithLineOffset(Vector2.Zero));
+        MapLabelStyle invalid = original.WithLineOffset(MapStyleExpression.Parse("[\"step\",[\"zoom\"],[\"literal\",[0,0]],1,[\"literal\",[0,33]]]"), 16);
+        await using Scene scene = await Scene.CreateAsync([MapStyleLayer.Labels("absent", invalid)]);
+        scene.Map.SetCamera(new(0, 0, 1));
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
     /// <summary>Native curved-line offsets scale consistently with visibility reservations.</summary>
     /// <param name="scale">Static uniform prepared-outline scale.</param>
     /// <returns>Recorded glyph center and scale checks.</returns>
@@ -2247,7 +2350,7 @@ public sealed class CartographicStyleTests
     [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"text-size":-1,"symbol-placement":"line"}""")]
     [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"icon-image":"marker"}""")]
     [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"text-letter-spacing":1}""")]
-    [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"symbol-placement":"line","text-offset":[1,0]}""")]
+    [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"symbol-placement":"line","text-anchor":"left"}""")]
     public void RejectsIncompatiblePreparedText(string layout) => Assert.Throws<NotSupportedException>(() => MapLibreStyle.Parse(
         "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"labels\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":" + layout + "}]}", "schema", "revision", "osm", null, new Dictionary<string, MapLibreTextCatalog> { ["labels"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, ["Test Font"]) }));
 
@@ -3631,10 +3734,10 @@ public sealed class CartographicStyleTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D>(), placement: (MapLabelPlacement)99));
     }
 
-    private static MapStyle ScaledLineStyle(string placement, string size, string halo)
+    private static MapStyle ScaledLineStyle(string placement, string size, string halo, string offset = "[0,0]", bool upright = true)
     {
         var catalogs = new Dictionary<string, MapLibreTextCatalog> { ["labels"] = new(new Dictionary<string, TextLayout2D> { ["Main"] = Layout("Main", 2) }, ["Test Font"]) };
-        string layout = "{\"text-font\":[\"Test Font\"],\"text-field\":\"Main\",\"text-allow-overlap\":true,\"symbol-placement\":\"" + placement + "\",\"symbol-spacing\":128,\"text-max-angle\":180,\"text-size\":" + size + "}";
+        string layout = "{\"text-font\":[\"Test Font\"],\"text-field\":\"Main\",\"text-allow-overlap\":true,\"symbol-placement\":\"" + placement + "\",\"symbol-spacing\":128,\"text-max-angle\":180,\"text-size\":" + size + ",\"text-offset\":" + offset + ",\"text-keep-upright\":" + (upright ? "true" : "false") + "}";
         string paint = "{\"text-color\":\"red\",\"text-opacity\":0.5,\"text-halo-color\":\"blue\",\"text-halo-width\":" + halo + "}";
         return MapLibreStyle.Parse("{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"labels\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"roads\",\"layout\":" + layout + ",\"paint\":" + paint + "}]}", "schema", "revision", "osm", null, catalogs);
     }

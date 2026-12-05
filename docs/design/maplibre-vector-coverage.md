@@ -84,7 +84,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 
 ### symbol
 
-- `layout.symbol-placement`: 部分対応（point icon/text、line／line-center text。LineStringのみ、line anchor center／offset 0に限定）
+- `layout.symbol-placement`: 部分対応（point icon/text、line／line-center text。LineStringのみ、line anchor center。line offsetはtangent／normalとして対応）
 - `layout.symbol-spacing`: 制限付き（prepared line text、literal／camera数値式、logical pixels最小1。候補容量予約と実配置で同じ解決値。line-centerの式・feature依存は拒否、公式配置履歴未検証）
 - `layout.symbol-avoid-edges`: 制限付き（literal boolean、最終ink・halo・paddingがsource tile内に収まる配置のみ。parent fallback／GPU比較未検証）
 - `layout.symbol-sort-key`: 制限付き（literal／feature・zoom数値式、tile内で安定昇順。衝突時は低key優先、overlap時は高keyを後描画。global bucket比較未検証）
@@ -123,7 +123,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.text-padding`: 基本対応（point、literal logical pixels）
 - `layout.text-keep-upright`: 制限付き（prepared line text、literal／camera boolean式、strict型検証。line方向とglyph単位方向判定へ適用、公式比較未完）
 - `layout.text-transform`: 基本対応（literal none／uppercase／lowercase。Invariant case、公式Unicode差分未検証）
-- `layout.text-offset`: 基本対応（literal／feature・zoom pair式、emをprepared sizeでlogical pixelsへ変換。式は各軸512上限）
+- `layout.text-offset`: 制限付き（point／line・line-centerのliteral／feature・zoom pair式、em→prepared local pixels各軸512上限。lineはXをpath距離へ、Yをglyph tangentのright-normalへ適用しtext-size追従。path容量超過は省略、公式配置比較未完）
 - `layout.text-allow-overlap`: 制限付き（literal／camera式boolean、strict型検証。明示text-overlap優先、iconと共通の配置規則）
 - `layout.text-overlap`: 制限付き（literal／camera式 never／always／cooperative。iconと同じ方向付き衝突規則、ignore-placement／候補・配置上限を保持。公式配置履歴比較未完）
 - `layout.text-ignore-placement`: 制限付き（literal／camera式boolean、後続の衝突判定のみ抑制。配置数・候補数上限は保持、iconと共通の配置規則）
@@ -1678,3 +1678,46 @@ against the shared128-high render target; corrected the fixture (not product)
 before the successful full run. Analyzer declaration errors were also fixed.
 No official shaping/gamma/render equivalence, hardware/Browser/AOT or comprehensive
 coverage claim. All changes are verified locally and remain unpushed.
+
+
+## Local tangent/normal prepared line displacement group
+
+MapLabelStyle.WithLineOffset literal/pair-expression snapshots provide bounded
+along-path X and right-normal Y in prepared local pixels. Imported line and
+line-center text-offset converts em by the prepared catalog size; display size
+then scales both displacement axes. Point offsets and the native constructor's
+legacy screen-axis Offset remain separate and unchanged. Curved placement shifts
+its sample distance before full-layout path capacity checks; the per-glyph normal
+uses the resulting tangent, respecting upright direction normalization. Labels
+which no longer fit either path end are omitted, not extrapolated or clipped.
+
+Pairs require exactly two finite numbers, converted magnitude<=512/axis, and
+finite scaled native coordinates. Camera-only invalid values fail even with no
+matching features; feature-dependent values validate before writes even at size0.
+Visibility demand reserves the sum of both absolute displacements (maximum1024
+local pixels), not their Euclidean norm: on a curved path the travel chord and
+normal may align. Existing source-anchor ownership remains at the original
+candidate, with actual displaced ink/halo/padding driving edge and collision
+checks. Candidate counts and geometry charges remain conservative and unchanged;
+no extra snapshots/history, IO, uploads, owners, submission/stop/drain changes.
+Cloning resets literal/expression state without accumulating visibility margins.
+Non-center anchors, variable/radial line offsets and official renderer/seam/
+platform parity remain unfinished. No comprehensive coverage claim.
+
+Full official Fallout MapsSession673 passed/0 skipped, including21 actual software-
+Vulkan tests (/tmp/lumyte-line-offset-complete.log;77s tests/112s group). CPU checks
+literal/feature pairs on forward/reversed/upright/vertical lines, scaled first
+glyph centers, end-of-path rejection, invalid shape/type/unit bounds (including
+size0), camera validation without matching features, clone/reset behavior, L1
+visibility bound and scaled overflow. Edge fixture places displaced ink visibly
+across a source boundary with/without symbol-avoid-edges; the initial fixture was
+fully outside the viewport and correctly culled independently of edge policy,
+so its viewport/displacement were corrected before successful verification.
+
+New actual Vulkan fixture covers forward, reversed and vertical geometry at
+DPI1/1.5/2, camera0/1 and feature/camera offset selection (18 readbacks). Complete
+literal/expression buffers agree; shifted glyph fill, normal-direction halo and
+exterior pixels are sampled. Existing native screen-offset/scaled-line tests
+remain green. A declaration analyzer issue was also fixed before the final full
+run. No official path-anchor/seam/glyph-placement or hardware/Browser/AOT parity
+claim. Verified changes are local/unpushed; comprehensive coverage remains open.

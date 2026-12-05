@@ -451,6 +451,11 @@ public sealed partial class MapSession
         }
 
         bool cameraScale = label?.PointScaleExpression is not { IsFeatureConstant: false };
+        if (cameraScale && label?.LineOffsetExpression is not { IsFeatureConstant: false })
+        {
+            _ = label?.ResolveLineOffset(Camera.Zoom);
+        }
+
         if (cameraScale)
         {
             _ = label?.ResolvePointScale(Camera.Zoom);

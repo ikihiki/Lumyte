@@ -597,14 +597,16 @@ public sealed partial class MapLabelStyle
     {
         Vector2 translation = ResolveScreenTranslation(zoom);
         double scale = PointScaleExpression is { IsFeatureConstant: false } ? 64 : ResolvePointScale(zoom);
+        double lineOffsetMargin = LineOffsetExpression is null ? Math.Abs((double)LineOffset.X) + Math.Abs((double)LineOffset.Y) : 1024;
         double haloMargin = HaloWidthExpression is { IsFeatureConstant: false } ? 256
             : HaloWidthExpression is null ? 0 : LogicalHaloWidth(zoom) / 2;
         double blurMargin = SdfHaloBlurExpression is { IsFeatureConstant: false } ? 512 : LogicalSdfBlur(_translationFeature, zoom);
-        return blurMargin + haloMargin + (_visibilityMargin * (PointScaleExpression is null ? 1 : Math.Max(1, scale))) + Math.Max(Math.Abs((double)translation.X), Math.Abs((double)translation.Y));
+        return (lineOffsetMargin * scale) + blurMargin + haloMargin + (_visibilityMargin * (PointScaleExpression is null ? 1 : Math.Max(1, scale))) + Math.Max(Math.Abs((double)translation.X), Math.Abs((double)translation.Y));
     }
 
     internal bool TryGet(MapTileFeature feature, double zoom, out TextLayout2D? layout, out long charge)
     {
+        _ = ResolveLineOffset(feature, zoom);
         _ = ResolvePointOffset(feature, zoom);
         _ = ResolveHaloWidth(feature, zoom);
         _ = ResolveSdfHaloBlur(feature, zoom);

@@ -634,9 +634,9 @@ public static class MapLibreStyle
             "bottom-right" => new(1, 1),
             _ => throw new NotSupportedException("Unsupported text-anchor."),
         };
-        if (placement == MapLabelPlacement.AlongLine && (offset != Vector2.Zero || anchor != new Vector2(0.5f, 0.5f)))
+        if (placement == MapLabelPlacement.AlongLine && anchor != new Vector2(0.5f, 0.5f))
         {
-            throw new NotSupportedException("Prepared line text currently requires center anchor and zero offset.");
+            throw new NotSupportedException("Prepared line text currently requires a center anchor.");
         }
 
         (float rotation, MapStyleExpression? rotationExpression) = Rotation(layout, "text-rotate");
@@ -647,7 +647,7 @@ public static class MapLibreStyle
 
         (Vector2 screenTranslation, MapStyleExpression? screenExpression) = Translation(paint, "text");
         bool overlap = PlacementBoolean(layout, "text-allow-overlap");
-        return MapStyleLayer.Labels(sourceLayer, LinePoliciesStyle(VariableAnchorsStyle(PointOffsetStyle(MapLabelStyle.Icons(prepared, selector, offset, anchor, !overlap, (float)Number(layout, "text-padding", 2), haloWidth, haloColor, placement, placementName == "line" ? spacing : 0, upright, maxAngle, pointScale: pointScale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "text"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: sizeExpression, colorExpression: colorExpression, colorOpacity: (float)opacity, haloColorExpression: haloColorExpression, opacityExpression: opacityExpression, haloWidthExpression: haloWidthExpression), offsetExpression, catalog.Size, radialOffset), layout, catalog.Size), spacingExpression, uprightExpression, angleExpression), rule);
+        return MapStyleLayer.Labels(sourceLayer, LinePoliciesStyle(VariableAnchorsStyle(TextOffsetStyle(MapLabelStyle.Icons(prepared, selector, placement == MapLabelPlacement.AlongLine ? Vector2.Zero : offset, anchor, !overlap, (float)Number(layout, "text-padding", 2), haloWidth, haloColor, placement, placementName == "line" ? spacing : 0, upright, maxAngle, pointScale: pointScale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "text"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: sizeExpression, colorExpression: colorExpression, colorOpacity: (float)opacity, haloColorExpression: haloColorExpression, opacityExpression: opacityExpression, haloWidthExpression: haloWidthExpression), offsetExpression, catalog.Size, radialOffset, offset), layout, catalog.Size), spacingExpression, uprightExpression, angleExpression), rule);
     }
 
     private static MapStyleExpression? LinePolicyExpression(JsonElement layout, string name, bool supported)
@@ -724,6 +724,21 @@ public static class MapLibreStyle
         }
 
         return style.WithVariableAnchors(anchors, paired ? offsets : null);
+    }
+
+    private static MapLabelStyle TextOffsetStyle(MapLabelStyle style, MapStyleExpression? expression, float multiplier, bool radial, Vector2 literal)
+    {
+        if (style.Placement != MapLabelPlacement.AlongLine)
+        {
+            return PointOffsetStyle(style, expression, multiplier, radial);
+        }
+
+        if (radial)
+        {
+            throw new NotSupportedException("Curved-line radial offsets are not supported.");
+        }
+
+        return expression is null ? style.WithLineOffset(literal) : style.WithLineOffset(expression, multiplier);
     }
 
     private static MapLabelStyle PointOffsetStyle(MapLabelStyle style, MapStyleExpression? expression, float multiplier, bool radial)
