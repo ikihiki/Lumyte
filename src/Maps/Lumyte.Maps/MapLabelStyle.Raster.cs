@@ -88,9 +88,46 @@ public sealed partial class MapLabelStyle
         return clone;
     }
 
+    /// <summary>Clones an all-SDF point style with halo paint and an independently scaled logical stroke width.</summary>
+    /// <param name="strokeWidth">Feature/camera logical stroke width: twice the desired outward halo radius.</param>
+    /// <param name="color">Feature/camera halo color, multiplied by the shared icon opacity.</param>
+    /// <returns>A clone with doubled geometry reservations; actual selected fields enforce their declared padding before recording.</returns>
+    public MapLabelStyle WithSdfHalo(MapStyleExpression strokeWidth, MapStyleExpression color)
+    {
+        ArgumentNullException.ThrowIfNull(strokeWidth);
+        ArgumentNullException.ThrowIfNull(color);
+        if (_rasterSprites is null || _icons is null || _rasterSprites.Values.Any(sprite => sprite.SdfEncoding is null))
+        {
+            throw new NotSupportedException("SDF halos require an all-SDF point catalog.");
+        }
+
+        var clone = (MapLabelStyle)MemberwiseClone();
+        clone.HaloWidthExpression = strokeWidth;
+        clone.HaloColorExpression = color;
+        clone._icons = _icons.ToDictionary(entry => entry.Key, entry => (entry.Value.Layout, Charge(entry.Value.Layout, 1)), StringComparer.Ordinal);
+        return clone;
+    }
+
     internal bool TryGetRasterSprite(TextGeometry2D geometry, out MapPreparedSprite? sprite)
     {
         sprite = null;
         return _rasterSprites is not null && _rasterSprites.TryGetValue(geometry, out sprite);
+    }
+
+    private void ValidateSdfHalo(TextLayout2D layout, MapTileFeature feature, double zoom)
+    {
+        if (_rasterSprites is null)
+        {
+            return;
+        }
+
+        float radius = ResolveHaloWidth(feature, zoom) / 2;
+        foreach (TextDrawing2D drawing in layout.Drawings)
+        {
+            if (drawing is TextGeometry2D geometry && _rasterSprites.TryGetValue(geometry, out MapPreparedSprite? sprite) && sprite.SdfEncoding is not null)
+            {
+                _ = sprite.SdfHaloContour(radius);
+            }
+        }
     }
 }

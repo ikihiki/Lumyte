@@ -133,8 +133,8 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.visibility`: 基本対応（literal／camera式 visible/none。属性依存は拒否、GPU比較未検証）
 - `paint.icon-opacity`: 制限付き（vectorは明示icon-color併用、color raster／明示encoding SDFは独立opacity。literal／feature・zoom式。raster source alpha／SDF tint合成はVulkan画素検証、公式比較未完）
 - `paint.icon-color`: 制限付き（prepared vectorまたは明示encoding all-SDF catalogを単色maskとしてtint。literal／feature・zoom式、SDF既定色black。SDFのrotation/DPI/opacityはVulkan画素検証。color bitmap tint／公式比較未対応）
-- `paint.icon-halo-color`: 制限付き（明示icon-color併用時のみ。literal／feature・zoom式。GPU／SDF sprite比較未検証）
-- `paint.icon-halo-width`: 制限付き（明示icon-color併用時のみ。literal／zoom・feature式、feature stroke幅上限512、論理幅をscale補償。GPU／SDF sprite比較未検証）
+- `paint.icon-halo-color`: 制限付き（prepared vectorの明示tint、または余白宣言付きall-SDF catalog。literal／feature・zoom式、icon-opacity適用。SDFのhalo→fill順序をVulkan検証、公式比較未完）
+- `paint.icon-halo-width`: 制限付き（vector stroke近似、または余白宣言付きSDF contour拡張。literal／zoom・feature式、feature stroke幅上限512、point scale／pixelRatio補償。SDF宣言距離／余白超過は描画前拒否。Vulkan検証、公式比較未完）
 - `paint.icon-halo-blur`: 未対応
 - `paint.icon-translate`: 部分対応（literal、rotation-free camera。式／公式GPU比較未検証）
 - `paint.icon-translate-anchor`: 部分対応（literal、rotation-free camera。式／公式GPU比較未検証）
@@ -1133,3 +1133,22 @@ now retains a real SDF atlas owner for direct masks and imported icons, checking
 feature tint+opacity, atlas region, rotation0/90 and DPI1/2. No new GPU test count
 is claimed: the existing test was extended. All local/unpushed; full style,
 encoder/halo/glyph/reference/hardware/Browser/AOT coverage remains incomplete.
+
+## Local padding-bounded SDF halo group
+
+Explicit source padding now gates SDF icon halo expansion. Existing encoding
+constructor keeps zero-padding behavior; the additive overload declares bounded
+caller-verified clearance. Whole-record preflight converts logical width through
+point scale and pixelRatio, checks padding/encoded range, and rejects invalid
+width/color or undeclared expansion before canvas writes. Immutable style cloning
+recomputes two-pass charges; existing placement/visibility bounds remain
+conservative. Halo color/opacity masks draw before the unchanged fill contour.
+
+Full MapsSession492 passed/0 skipped, including11 actual software-Vulkan tests.
+CPU checks scale1/2 and pixelRatio2 contour math, colors/opacity/order, unchanged
+prototype, capacity/type/missing-value atomic failures. New GPU padded rectangle
+field checks halo-only red, fill green and outside black at rotation0/90,DPI1/2,
+with actual submission-aware atlas pins. Source data/padding truth is the caller's
+preparation contract, not GPU pixel validation. Exact corners/AA, translucent
+group-opacity equivalence, encoder profiles, blur and full style/platform parity
+remain unfinished. All changes local, no push/publication.

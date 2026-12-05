@@ -709,17 +709,20 @@ public static class MapLibreStyle
         bool painted = paint.ValueKind != JsonValueKind.Undefined && paint.EnumerateObject().Any(property => property.Name is "icon-color" or "icon-opacity" or "icon-halo-color" or "icon-halo-width");
         if (rasters is not null)
         {
-            if (paint.ValueKind != JsonValueKind.Undefined && paint.EnumerateObject().Any(property => property.Name is "icon-halo-color" or "icon-halo-width"))
-            {
-                throw new NotSupportedException("Raster/SDF halo paints require a separate preparation path.");
-            }
-
             MapStyleExpression? rasterOpacity = paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("icon-opacity", out JsonElement alpha)
                 ? MapStyleExpression.Parse(alpha.GetRawText()) : null;
             var rasterStyle = MapLabelStyle.RasterIcons(rasters, selector, offset, new Vector2(ax, ay), !overlap, (float)Number(layout, "icon-padding", 2), pointScale: scale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "icon"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: scaleExpression, opacityExpression: rasterOpacity);
             if (paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("icon-color", out JsonElement rasterColor))
             {
                 rasterStyle = rasterStyle.WithSdfColor(MapStyleExpression.Parse(rasterColor.GetRawText()));
+            }
+
+            if (paint.ValueKind != JsonValueKind.Undefined && (paint.TryGetProperty("icon-halo-width", out _) || paint.TryGetProperty("icon-halo-color", out _)))
+            {
+                JsonNode radius = paint.TryGetProperty("icon-halo-width", out JsonElement sdfHaloWidth) ? JsonNode.Parse(sdfHaloWidth.GetRawText())! : JsonValue.Create(0)!;
+                var strokeWidth = MapStyleExpression.Parse(new JsonArray("*", radius, 2).ToJsonString());
+                var haloColor = MapStyleExpression.Parse(paint.TryGetProperty("icon-halo-color", out JsonElement sdfHaloColor) ? sdfHaloColor.GetRawText() : "\"#00000000\"");
+                rasterStyle = rasterStyle.WithSdfHalo(strokeWidth, haloColor);
             }
 
             return MapStyleLayer.Labels(sourceLayer, PointOffsetStyle(rasterStyle, offsetExpression, 1, false), rule);

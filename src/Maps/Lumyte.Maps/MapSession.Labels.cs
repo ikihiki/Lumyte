@@ -462,7 +462,9 @@ public sealed partial class MapSession
                         float opacity = style.ResolveColorOpacity(feature, Camera.Zoom);
                         if (sprite!.SdfEncoding is not null)
                         {
-                            canvas.FillPath(placement.Geometry.Path, sprite.SdfPaint(fillOverride!));
+                            PaintGraph2D ink = pass == 0 ? PaintGraph2D.Solid(style.ResolveHaloColor(feature, Camera.Zoom)) : fillOverride!;
+                            float radius = pass == 0 ? style.ResolveHaloWidth(feature, Camera.Zoom) / 2 : 0;
+                            canvas.FillPath(placement.Geometry.Path, sprite.SdfPaint(ink, radius));
                         }
                         else if (opacity == 1)
                         {

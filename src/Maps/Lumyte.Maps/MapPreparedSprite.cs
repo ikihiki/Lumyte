@@ -31,6 +31,11 @@ public sealed class MapPreparedSprite
             throw new ArgumentException("Raster sprite logical dimensions exceed capacity.");
         }
 
+        if (encoding is not null && encoding.HaloPadding > Math.Min(entry.Region.Width, entry.Region.Height) / 2)
+        {
+            throw new ArgumentException("Declared SDF halo padding exceeds the sprite dimensions.", nameof(encoding));
+        }
+
         // Validate image source and view before a session can begin writing commands.
         var pattern = new ImagePattern2D
         {
@@ -77,7 +82,26 @@ public sealed class MapPreparedSprite
         return new(image, entry, encoding);
     }
 
-    internal PaintGraph2D SdfPaint(PaintGraph2D ink)
-        => SdfEncoding is { } encoding ? PaintGraph2D.DistanceField(SdfPattern!, encoding.DistanceRange, ink, DistanceFieldMode2D.Alpha, encoding.Contour)
-            : throw new InvalidOperationException("Color sprite has no signed-distance encoding.");
+    internal PaintGraph2D SdfPaint(PaintGraph2D ink, float localRadius = 0)
+    {
+        float contour = SdfHaloContour(localRadius);
+        return PaintGraph2D.DistanceField(SdfPattern!, SdfEncoding!.DistanceRange, ink, DistanceFieldMode2D.Alpha, contour);
+    }
+
+    internal float SdfHaloContour(float localRadius)
+    {
+        if (SdfEncoding is not { } encoding)
+        {
+            throw new InvalidOperationException("Color sprite has no signed-distance encoding.");
+        }
+
+        float sourceRadius = localRadius * Entry.PixelRatio;
+        float contour = encoding.Contour - (sourceRadius / encoding.DistanceRange);
+        if (!float.IsFinite(sourceRadius) || sourceRadius < 0 || sourceRadius > encoding.HaloPadding || !float.IsFinite(contour) || contour <= 0)
+        {
+            throw new InvalidOperationException("SDF halo exceeds declared encoded-distance/padding capacity.");
+        }
+
+        return contour;
+    }
 }

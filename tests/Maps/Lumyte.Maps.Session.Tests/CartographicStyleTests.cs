@@ -11,6 +11,69 @@ namespace Lumyte.Maps.Session.Tests;
 /// <summary>Bounded cartographic paint selection, line work, symbols and text placement.</summary>
 public sealed class CartographicStyleTests
 {
+    /// <summary>SDF halo masks adjust encoded contour with pixelRatio and compensate point scale before fill.</summary>
+    /// <param name="scale">Point icon scale.</param>
+    /// <param name="expectedContour">Expected expanded-mask contour.</param>
+    /// <returns>Halo/fill ordering and clone assertions.</returns>
+    [Theory]
+    [InlineData(1, 0.625f)]
+    [InlineData(2, 0.6875f)]
+    public async Task SdfHaloRecordingAsync(int scale, float expectedContour)
+    {
+        using var texture = new RasterTexture();
+        using IGraphicsTextureView view = texture.CreateView();
+        using var sampler = new RasterSampler();
+        var manifest = MapLibreSpriteManifest.Parse("""{"mask":{"x":4,"y":2,"width":8,"height":4,"pixelRatio":2,"sdf":true}}""", 16, 16);
+        var sprite = MapPreparedSprite.CreateSdf(new(view, sampler), manifest.Entries["mask"], new(8, 0.75f, 1));
+        var catalog = new Dictionary<string, MapPreparedSprite> { ["mask"] = sprite };
+        string json = """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[{"id":"icons","type":"symbol","source":"osm","source-layer":"poi","layout":{"icon-image":"mask","icon-size":SCALE},"paint":{"icon-color":"#00ff00","icon-opacity":0.5,"icon-halo-color":["case",["has","name"],"red","blue"],"icon-halo-width":["case",["has","name"],0.5,0]}}]}""".Replace("SCALE", scale.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        MapStyle imported = MapLibreStyle.ParseWithRasterIcons(json, "schema", "v1", "osm", catalog);
+        await using Scene scene = await Scene.CreateAsync(imported.Layers.ToArray());
+        DrawList2D draw = Record(scene.Map);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        FillPathCommand2D[] paths = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(draw)!).OfType<FillPathCommand2D>().ToArray();
+        Assert.Equal(2, paths.Length);
+        DistanceFieldPaintNode2D halo = Assert.IsType<DistanceFieldPaintNode2D>(paths[0].Paint.Root);
+        DistanceFieldPaintNode2D fill = Assert.IsType<DistanceFieldPaintNode2D>(paths[1].Paint.Root);
+        Assert.Equal(expectedContour, halo.Contour);
+        Assert.Equal(0.75f, fill.Contour);
+        Assert.Equal(0.5f, Assert.IsType<SolidPaintNode2D>(halo.Child).Color.A);
+        Assert.Equal(1, Assert.IsType<SolidPaintNode2D>(halo.Child).Color.R);
+        Assert.Equal(1, Assert.IsType<SolidPaintNode2D>(fill.Child).Color.G);
+        var original = MapLabelStyle.RasterIcons(catalog, MapStyleExpression.Parse("\"mask\""));
+        MapLabelStyle clone = original.WithSdfHalo(MapStyleExpression.Parse("1"), MapStyleExpression.Parse("\"red\""));
+        Assert.Equal(0, original.ResolveHaloWidth(0));
+        Assert.Equal(1, clone.ResolveHaloWidth(0));
+    }
+
+    /// <summary>Excessive/undeclared padding, bad halo paint and tiny point scales fail before any canvas writes.</summary>
+    /// <param name="width">Logical stroke width expression.</param>
+    /// <param name="color">Halo color expression.</param>
+    /// <param name="padding">Verified source padding.</param>
+    /// <returns>Whole-record atomicity assertions.</returns>
+    [Theory]
+    [InlineData("1", "\"red\"", 0)]
+    [InlineData("2", "\"red\"", 1)]
+    [InlineData("-1", "\"red\"", 1)]
+    [InlineData("1", "false", 1)]
+    [InlineData("[\"get\",\"missing\"]", "\"red\"", 1)]
+    public async Task InvalidSdfHaloAsync(string width, string color, float padding)
+    {
+        using var texture = new RasterTexture();
+        using IGraphicsTextureView view = texture.CreateView();
+        using var sampler = new RasterSampler();
+        var manifest = MapLibreSpriteManifest.Parse("""{"mask":{"x":0,"y":0,"width":8,"height":4,"pixelRatio":2,"sdf":true}}""", 16, 16);
+        var sprite = MapPreparedSprite.CreateSdf(new(view, sampler), manifest.Entries["mask"], new(8, 0.75f, padding));
+        MapLabelStyle style = MapLabelStyle.RasterIcons(new Dictionary<string, MapPreparedSprite> { ["mask"] = sprite }, MapStyleExpression.Parse("\"mask\"")).WithSdfHalo(MapStyleExpression.Parse(width), MapStyleExpression.Parse(color));
+        await using Scene scene = await Scene.CreateAsync([MapStyleLayer.Labels("poi", style)]);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MapSpriteSdfEncoding(8, 0.75f, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MapSpriteSdfEncoding(8, 0.75f, 6));
+    }
+
     /// <summary>Explicit SDF descriptors import feature tint/opacity and retain field metadata outside recording.</summary>
     /// <returns>Field command and unsupported-preparation assertions.</returns>
     [Fact]

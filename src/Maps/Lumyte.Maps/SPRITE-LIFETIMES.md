@@ -125,9 +125,35 @@ or mixed bitmap/SDF catalogs. The raster importer accepts icon-color only for
 this SDF preparation path. Native field masking applies tint/opacity once, with
 existing point size/rotation/anchors/collision and candidate/resource limits.
 
-This group does not add SDF halo/blur, mixed color/SDF sampling, field generation,
+This preparation does not add SDF blur, mixed color/SDF sampling, field generation,
 encoder auto-detection, automatic upload or official contour/AA/anchor parity.
 Pattern layers reject SDF resources explicitly. Dedicated software-Vulkan checks
 cover actual imported SDF icons, feature tint/opacity, subregions, rotation/DPI,
 collision and real consuming atlas-use retirement; they are not comprehensive
 MapLibre visual-equivalence or hardware/Browser/AOT proof.
+
+## Padding-bounded SDF halos
+
+The three-argument MapSpriteSdfEncoding overload adds caller-verified minimum
+outward padding in source texels. The two-argument constructor still declares
+zero padding, so existing preparations cannot silently grow a halo. Positive
+padding must be finite, smaller than contour*range, and no larger than half the
+sprite's smaller dimension. These checks bound an explicit declaration; they do
+not inspect GPU pixels or prove that a caller supplied truthful encoder padding.
+
+WithSdfHalo clones an all-SDF point style, shares immutable sources, copies the
+icon-charge table and reserves both halo/fill geometry. Its width argument uses
+the existing label stroke convention: twice the outward logical radius. The
+importer converts icon-halo-width accordingly. Feature/camera color and width,
+shared icon opacity, point-scale compensation and pixelRatio conversion apply.
+For every selected field, whole-record preflight rejects expansion beyond the
+declared source padding or encoded contour capacity before any canvas commands.
+The halo is drawn using a lowered distance contour, then the original fill mask;
+no path-stroke substitute or implicit source-format conversion is used.
+
+Placement and visibility conservatively include the halo. Submission pins/stop
+contracts do not change. Straight-edge reference-independent Vulkan readback
+checks halo-only/fill/outside pixels with declared padded test data at rotations
+0/90 and DPI1/2. Encoder calibration, exact corner/AA/reference rasterization,
+translucent halo+fill group-opacity semantics and blur remain incomplete; this is
+not comprehensive MapLibre visual parity.

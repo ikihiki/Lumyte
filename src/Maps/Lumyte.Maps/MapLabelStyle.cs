@@ -221,13 +221,13 @@ public sealed partial class MapLabelStyle
     public float ColorOpacity { get; }
 
     /// <summary>Gets the optional feature/zoom halo color expression.</summary>
-    public MapStyleExpression? HaloColorExpression { get; }
+    public MapStyleExpression? HaloColorExpression { get; private set; }
 
     /// <summary>Gets the optional feature/zoom opacity multiplier expression.</summary>
     public MapStyleExpression? OpacityExpression { get; }
 
     /// <summary>Gets the optional feature/zoom logical halo stroke width expression.</summary>
-    public MapStyleExpression? HaloWidthExpression { get; }
+    public MapStyleExpression? HaloWidthExpression { get; private set; }
 
     /// <summary>Gets the bounded point-anchor retry sequence, or an empty list for the fixed anchor.</summary>
     public IReadOnlyList<Vector2> VariableAnchors { get; private set; } = Array.Empty<Vector2>();
@@ -627,6 +627,7 @@ public sealed partial class MapLabelStyle
 
             if (_icons.TryGetValue(name, out (TextLayout2D Layout, long Charge) icon))
             {
+                ValidateSdfHalo(icon.Layout, feature, zoom);
                 layout = icon.Layout;
                 charge = icon.Charge;
                 return true;
