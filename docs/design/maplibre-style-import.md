@@ -85,11 +85,12 @@ MapLibreStyle.Parse(json, schemaId, version, sourceId, icons) の icons には�
 アプリケーションが事前に作成した IReadOnlyDictionary<string, TextLayout2D> を渡せます。
 値はfont/GPUに依存しないvector outline snapshotです。元dictionaryを変更しても返されたstyleは変化しません。
 
-この入口は symbol のliteral icon-imageをcatalog名で解決し、
+この入口は symbol のliteralまたは対応済み文字列式のicon-imageをcatalog名で解決し、
 symbol-placement: point、icon-anchor（9方向）、icon-offset、
 icon-padding、icon-allow-overlapを扱います。既定では中央anchor・衝突回避ありです。
 icon-sizeは既定の1のみ（明示設定はまだ未対応）です。
 
 これはsprite URL／PNG atlasの自動読込みではありません。
-文字、式による画像選択、拡大縮小・回転、icon paint、line placementは未対応でエラーになります。
+文字、image型operator、token置換、拡大縮小・回転、icon paint、line placementは未対応でエラーになります。
+文字列式では属性やzoomでprepared iconを選択できます。未登録名は省略し、非文字列結果はpreflightで拒否します。
 ネットワーク取得や文字整形をRecord内へ追加しないためのprepared-resource入口です。

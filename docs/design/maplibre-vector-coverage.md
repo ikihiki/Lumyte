@@ -90,7 +90,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.icon-size`: 未対応
 - `layout.icon-text-fit`: 未対応
 - `layout.icon-text-fit-padding`: 未対応
-- `layout.icon-image`: 部分対応（literal名をapplication-prepared vector snapshotから解決。sprite取得・式は未対応）
+- `layout.icon-image`: 部分対応（literal／文字列式をprepared vector snapshotから解決。sprite取得・image型式は未対応）
 - `layout.icon-rotate`: 未対応
 - `layout.icon-padding`: 基本対応（literal、logical pixels）
 - `layout.icon-keep-upright`: 未対応
@@ -222,3 +222,10 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - symbolレイヤーのliteral icon-image、point placement、9方向anchor、offset、padding、allow-overlapを既存Lumyte symbol recorderへ接続。filter／zoom rule／painter order／candidate・CPU予約・shutdown契約を再利用します。
 - 画像名のtokenや式、text-field、icon-size／rotate／paint、line placement等は黙って省略せず拒否します。実sprite sheetの読込みとtext symbolは未実装です。
 - CPU Session 173 passed / GPU 7 skipped。catalog変更後のsnapshot保持、衝突有無のrecording件数、全anchor位置、不正値／未対応設定の拒否を確認。公式差分・GPU表示検証は未完です。
+
+## Prepared icon expression selector checkpoint
+
+- MapLabelStyle.Iconsを追加。最大4096件のprepared catalogをコピーし、selector式をfeature／zoomごとに評価します。候補ごとのsnapshot chargeをpreflightへ返し、recording側も同じselectorを使います。
+- icon-imageにget／match／case／step等の対応済み文字列式を受け入れます。未登録名・空文字列は描画しません。非文字列結果は描画前のpreflightで拒否します。literal不明名は引き続きimport時に拒否します。
+- catalog内の全iconのanchor補正後boundsから保守的visibility marginを準備し、選択されたiconごとに正しいpoint originを使います。catalog変更後もsnapshotを保持し、Recordでnetwork／font／sprite生成は行いません。
+- Session 180 passed / GPU 7 skipped。属性別選択、zoomによる異なるgeometry選択、未登録名、非文字列atomic failure、catalog上限を確認。image型operator、token置換、text、sprite取得、GPU／公式差分検証は未完です。

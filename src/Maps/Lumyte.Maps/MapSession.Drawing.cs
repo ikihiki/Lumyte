@@ -210,7 +210,7 @@ public sealed partial class MapSession
         => (paint.Rule is null || paint.Rule.Matches(feature, Camera.Zoom)) && (paint.Label is not null
             ? (paint.Label.Placement == MapLabelPlacement.Point ? feature.GeometryType == MapGeometryType.Point
                 : paint.Label.Placement == MapLabelPlacement.PolygonInterior ? feature.GeometryType == MapGeometryType.Polygon
-                : feature.GeometryType == MapGeometryType.LineString) && paint.Label.TryGet(feature, out _, out _)
+                : feature.GeometryType == MapGeometryType.LineString) && paint.Label.TryGet(feature, Camera.Zoom, out _, out _)
             : paint.PointRadius is not null
             ? feature.GeometryType == MapGeometryType.Point
             : paint.Stroke is null ? feature.GeometryType == MapGeometryType.Polygon
@@ -337,7 +337,7 @@ public sealed partial class MapSession
                             continue;
                         }
 
-                        if (active.Label is { } labels && labels.TryGet(feature, out _, out long labelCharge))
+                        if (active.Label is { } labels && labels.TryGet(feature, Camera.Zoom, out _, out long labelCharge))
                         {
                             long vertices = feature.Paths.Sum(path => (long)path.Points.Length);
                             long candidates = labels.Placement == MapLabelPlacement.Point ? vertices

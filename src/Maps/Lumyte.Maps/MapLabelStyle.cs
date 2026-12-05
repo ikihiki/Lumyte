@@ -10,6 +10,9 @@ public sealed class MapLabelStyle
 {
     private readonly Dictionary<string, TextLayout2D> _layouts;
     private readonly Dictionary<string, long> _charges;
+    private Dictionary<string, (TextLayout2D Layout, long Charge)>? _icons;
+    private MapStyleExpression? _iconSelector;
+    private Vector2 _iconAnchor;
     private TextLayout2D? _symbol;
     private long _symbolCharge;
     private double _visibilityMargin;
@@ -113,6 +116,52 @@ public sealed class MapLabelStyle
 
     internal double VisibilityMargin => _visibilityMargin;
 
+    /// <summary>Creates a bounded prepared vector icon catalog with a feature/zoom expression selector.</summary>
+    /// <param name="icons">Named immutable vector snapshots; copied before returning.</param>
+    /// <param name="selector">Expression producing an icon name. Missing names omit the icon.</param>
+    /// <param name="offset">Logical-pixel offset.</param>
+    /// <param name="anchor">Normalized bounds anchor, default center.</param>
+    /// <param name="avoidCollisions">Whether earlier placements block this icon.</param>
+    /// <param name="collisionPadding">Nonnegative collision margin.</param>
+    /// <returns>An immutable prepared icon style; no loading or shaping occurs during selection.</returns>
+    public static MapLabelStyle Icons(IReadOnlyDictionary<string, TextLayout2D> icons, MapStyleExpression selector, Vector2 offset = default, Vector2? anchor = null, bool avoidCollisions = true, float collisionPadding = 2)
+    {
+        ArgumentNullException.ThrowIfNull(icons);
+        ArgumentNullException.ThrowIfNull(selector);
+        if (icons.Count > 4096)
+        {
+            throw new ArgumentOutOfRangeException(nameof(icons));
+        }
+
+        Vector2 selectedAnchor = anchor ?? new Vector2(0.5f, 0.5f);
+        if (!float.IsFinite(selectedAnchor.X) || !float.IsFinite(selectedAnchor.Y) || selectedAnchor.X < 0 || selectedAnchor.X > 1 || selectedAnchor.Y < 0 || selectedAnchor.Y > 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(anchor));
+        }
+
+        var style = new MapLabelStyle(new Dictionary<string, TextLayout2D>(), offset: offset, avoidCollisions: avoidCollisions, collisionPadding: collisionPadding)
+        {
+            _icons = new(StringComparer.Ordinal),
+            _iconSelector = selector,
+            _iconAnchor = selectedAnchor,
+        };
+        foreach ((string name, TextLayout2D layout) in icons)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(name);
+            ArgumentNullException.ThrowIfNull(layout);
+            Vector2 origin = style.PointOffset(layout);
+            if (!float.IsFinite(origin.X) || !float.IsFinite(origin.Y))
+            {
+                throw new ArgumentException("Icon anchor origin must be finite.", nameof(icons));
+            }
+
+            style._icons.Add(name, (layout, Charge(layout, 0)));
+            style._visibilityMargin = Math.Max(style._visibilityMargin, MeasureVisibilityMargin(layout, origin, 0, collisionPadding));
+        }
+
+        return style;
+    }
+
     internal static MapLabelStyle ForSymbol(TextLayout2D symbol, Vector2 offset, bool avoidCollisions, float collisionPadding)
     {
         ArgumentNullException.ThrowIfNull(symbol);
@@ -123,8 +172,28 @@ public sealed class MapLabelStyle
         return style;
     }
 
-    internal bool TryGet(MapTileFeature feature, out TextLayout2D? layout, out long charge)
+    internal bool TryGet(MapTileFeature feature, double zoom, out TextLayout2D? layout, out long charge)
     {
+        if (_icons is not null)
+        {
+            object? selected = _iconSelector!.Evaluate(feature, zoom);
+            if (selected is not string name)
+            {
+                throw new InvalidOperationException("Icon selector must produce a string.");
+            }
+
+            if (_icons.TryGetValue(name, out (TextLayout2D Layout, long Charge) icon))
+            {
+                layout = icon.Layout;
+                charge = icon.Charge;
+                return true;
+            }
+
+            layout = null;
+            charge = 0;
+            return false;
+        }
+
         if (_symbol is not null)
         {
             layout = _symbol;
@@ -145,6 +214,9 @@ public sealed class MapLabelStyle
         charge = 0;
         return false;
     }
+
+    internal Vector2 PointOffset(TextLayout2D layout)
+        => _icons is null ? Offset : Offset - new Vector2(layout.Bounds.X + (layout.Bounds.Width * _iconAnchor.X), layout.Bounds.Y + (layout.Bounds.Height * _iconAnchor.Y));
 
     private static double MeasureVisibilityMargin(TextLayout2D layout, Vector2 offset, float haloWidth, float padding)
     {

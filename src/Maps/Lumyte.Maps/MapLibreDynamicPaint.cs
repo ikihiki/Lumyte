@@ -9,6 +9,12 @@ internal static class MapLibreDynamicPaint
 {
     internal static JsonElement Prepare(JsonElement original, out Func<MapStyleLayer, MapTileFeature, double, MapStyleLayer?>? resolver)
     {
+        if (original.GetProperty("type").GetString() == "symbol")
+        {
+            resolver = null;
+            return original;
+        }
+
         var expressions = new Dictionary<string, MapStyleExpression>(StringComparer.Ordinal);
         JsonObject node = JsonNode.Parse(original.GetRawText())!.AsObject();
         foreach (string group in new[] { "paint", "layout" })
