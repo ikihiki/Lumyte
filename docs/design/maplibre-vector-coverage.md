@@ -119,7 +119,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.text-anchor`: 基本対応（point、literal 9 anchors、prepared bounds基準）
 - `layout.text-max-angle`: 部分対応（literal 0..180度、prepared outline間のbend制限）
 - `layout.text-writing-mode`: 未対応
-- `layout.text-rotate`: 未対応
+- `layout.text-rotate`: 部分対応（prepared point textの有限literal角度。式・line rotation・公式/GPU比較は未対応）
 - `layout.text-padding`: 基本対応（point、literal logical pixels）
 - `layout.text-keep-upright`: 基本対応（prepared line text、literal boolean）
 - `layout.text-transform`: 基本対応（literal none／uppercase／lowercase。Invariant case、公式Unicode差分未検証）
@@ -270,3 +270,6 @@ icon/text-ignore-placementを公開MapLabelStyle.IgnorePlacementへ接続。
 allow-overlapは先行予約を無視するか、ignore-placementは後続をブロックするかを独立制御する。
 無視する配置もacceptedの件数には保持し、MaxLabelsや候補・CPU上限を迂回しない。
 Session 215成功／GPU7スキップ。公式配置順序・画素比較は未検証、式値は未対応。
+
+## Prepared point text rotation
+有限literal text-rotateを既存PointRotationへ接続。anchor・offset・halo・collisionは共有point transform経路を使用。lineへの非ゼロ回転は明示拒否。Session 219成功、GPU7スキップ。正負90度・450度正規化とrecord件数、line拒否を試験。公式画素一致と式値は未検証。

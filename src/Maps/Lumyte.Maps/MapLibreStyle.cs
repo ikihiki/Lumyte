@@ -271,7 +271,7 @@ public static class MapLibreStyle
 
     private static MapStyleLayer TextSymbol(string id, string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts)
     {
-        Check(layout, "visibility", "symbol-placement", "text-field", "text-font", "text-size", "text-anchor", "text-offset", "text-padding", "text-allow-overlap", "text-ignore-placement", "text-transform", "symbol-spacing", "text-keep-upright", "text-max-angle");
+        Check(layout, "visibility", "symbol-placement", "text-field", "text-font", "text-size", "text-anchor", "text-offset", "text-padding", "text-allow-overlap", "text-ignore-placement", "text-transform", "symbol-spacing", "text-keep-upright", "text-max-angle", "text-rotate");
         Check(paint, "text-color", "text-opacity", "text-halo-width", "text-halo-color");
         if (texts is null || !texts.TryGetValue(id, out MapLibreTextCatalog? catalog) || catalog is null)
         {
@@ -358,8 +358,14 @@ public static class MapLibreStyle
             throw new NotSupportedException("Prepared line text currently requires center anchor and zero offset.");
         }
 
+        float rotation = layout.TryGetProperty("text-rotate", out JsonElement rotationValue) ? rotationValue.GetSingle() : 0;
+        if (!float.IsFinite(rotation) || (placement == MapLabelPlacement.AlongLine && rotation != 0))
+        {
+            throw new NotSupportedException("text-rotate requires finite point rotation; line rotation is unsupported.");
+        }
+
         bool overlap = layout.TryGetProperty("text-allow-overlap", out JsonElement allow) && allow.GetBoolean();
-        return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(prepared, selector, offset, anchor, !overlap, (float)Number(layout, "text-padding", 2), haloWidth, haloColor, placement, placementName == "line" ? spacing : 0, upright, maxAngle, ignorePlacement: IgnorePlacement(layout, "text")), rule);
+        return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(prepared, selector, offset, anchor, !overlap, (float)Number(layout, "text-padding", 2), haloWidth, haloColor, placement, placementName == "line" ? spacing : 0, upright, maxAngle, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "text")), rule);
     }
 
     private static bool IgnorePlacement(JsonElement layout, string prefix)
