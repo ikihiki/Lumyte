@@ -181,3 +181,40 @@ an explicit `--python` overrides it. Test mode still prohibits product restorati
 AOT, Windows and ARM producers have not been moved to these images. Their platform
 setup is retained rather than using a Linux x64 image or assuming missing AOT
 compiler prerequisites exist. Those require appropriately built/published images.
+
+## Precompiled native and Wasm Cargo dependencies
+
+Newly built dependency images compile the normal Cargo graphs from main at the
+exact hosted-CI source path `/home/runner/work/Lumyte/Lumyte`. Native Parley, usvg,
+and wgpu target caches are stored in `/opt/lumyte/prebuilt-cargo/native`. The browser
+image adds a separate Wasm cache, including `-Zbuild-std=std,panic_abort`, under
+`/opt/lumyte/prebuilt-cargo/browser`; it does not duplicate the native cache layer.
+Verified Wgpu source/header/libclang prerequisites and license notices are retained.
+
+`cargo-prebuilt.py seed` verifies compiler versions, SDK/workload, OS/architecture,
+compile flags, recipe hashes, every file's SHA-256/size/mode, path safety and existing
+outputs before writing. Copies preserve mtime. It never replaces differing PR build
+outputs. An incompatible compiler/recipe returns a distinct status and requests a
+fresh standard build; corruption is an error, not a silent fallback. Added/changed
+product sources are still evaluated by Cargo, not bypassed by copying staged libs.
+
+`exec-build.sh` seeds these standard target caches once per image/workspace.
+When present and compatible, normal CI skips both restore and save of the older
+GitHub native-compilation cache. Previously published images lacking the compiled
+cache keep the existing fallback until a new main image is published and its digest
+is pinned. The existing immutable-artifact consumers retain `--no-build --no-restore`.
+
+Image construction runs the normal native/Wasm builds and repeats them, rejecting
+any dependency or Rust-standard-library `Compiling` event. Fresh-container smoke
+runs offline, restores the cache into a new source snapshot at the same path, and
+allows recompilation only of Lumyte's changed root crates. It verifies both actual
+Cargo completion and the absence of dependency/std recompilation, including colored
+logs. No product compiler is simply disabled to obtain a green check.
+
+```bash
+bash tools/ci/container/smoke-precompiled.sh IMAGE browser /absolute/new/evidence
+```
+
+After changing this image recipe, publish new images from main and update the
+consumer digests. Existing registry digests cannot acquire new prebuilt caches.
+This is Linux-image coverage; Windows/ARM/AOT image adoption remains separate.

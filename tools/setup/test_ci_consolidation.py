@@ -96,6 +96,9 @@ class ConsolidationTests(unittest.TestCase):
                                  or 'setup-linux' in step.get('uses', '') for step in job['steps']))
         cargo = next(step for step in self.jobs['native-build-linux-x64']['steps'] if step.get('name') == 'Restore native Cargo compilation')
         self.assertIn('container-image', cargo['with'])
+        self.assertEqual(cargo['if'], "env.LUMYTE_IMAGE_CARGO_CACHE_READY != '1'")
+        checkpoint = next(step for step in self.jobs['native-build-linux-x64']['steps'] if step.get('name') == 'Checkpoint verified native Cargo compilation')
+        self.assertEqual(checkpoint['if'], cargo['if'])
 
     def test_cpu_image_comparison_is_manual_and_normal_cpu_has_no_legacy_setup(self):
         manual = yaml.safe_load((ROOT / '.github/workflows/ci-cpu-image-comparison.yml').read_text())

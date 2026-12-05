@@ -27,6 +27,10 @@ on:
       - 'tools/ci/container/install-browser.sh'
       - 'tools/ci/container/chrome.json'
       - 'tools/ci/container/smoke-browser-gpu.sh'
+      - 'tools/ci/container/cargo-prebuilt.py'
+      - 'tools/ci/container/precompile-cargo.py'
+      - 'tools/ci/container/prepare-precompiled.sh'
+      - 'tools/ci/container/smoke-precompiled.sh'
       - '.github/workflows/ci-dependency-image.yml'
 permissions:
   contents: read
@@ -56,6 +60,8 @@ jobs:
             test -d "$RUSTUP_HOME/toolchains"
             test ! -d /source
           '
+      - name: Verify fresh-container native dependencies do not recompile
+        run: bash tools/ci/container/smoke-precompiled.sh lumyte-ci-dependencies:validated native "$RUNNER_TEMP/native-precompiled-smoke"
       - name: Verify offline restore, Cargo fetch and NuGet delta transport
         run: bash tools/ci/container/smoke-dependencies.sh lumyte-ci-dependencies:validated "$RUNNER_TEMP/dependency-smoke"
       - name: Publish only from main (never from pull requests)
@@ -90,6 +96,8 @@ jobs:
           persist-credentials: false
       - name: Build browser and GPU environment from exact main
         run: bash tools/ci/container/build-dependencies.sh lumyte-ci-dependencies:browser browser
+      - name: Verify fresh-container native and Wasm dependencies do not recompile
+        run: bash tools/ci/container/smoke-precompiled.sh lumyte-ci-dependencies:browser browser "$RUNNER_TEMP/browser-precompiled-smoke"
       - name: Verify offline Lavapipe, shaders, .NET WebGPU and Playwright
         run: bash tools/ci/container/smoke-browser-gpu.sh lumyte-ci-dependencies:browser "$RUNNER_TEMP/browser-gpu-smoke"
       - name: Upload browser and GPU evidence

@@ -35,6 +35,7 @@ jobs:
       shell: bash
       run: bash tools/ci/container/exec-build.sh dotnet build build -c Release -p:UseSharedCompilation=false
     - name: Restore native Cargo compilation
+      if: env.LUMYTE_IMAGE_CARGO_CACHE_READY != '1'
       uses: ./.github/actions/cache-native
       with:
         container-image: ${{ env.LUMYTE_CI_IMAGE }}
@@ -47,6 +48,7 @@ jobs:
       run: |
         bash tools/ci/container/exec-build.sh dotnet run --project build -c Release --no-build --no-restore -- --target Test --suite native --no-build --no-restore
     - name: Checkpoint verified native Cargo compilation
+      if: env.LUMYTE_IMAGE_CARGO_CACHE_READY != '1'
       uses: ./.github/actions/cache-native
       with:
         mode: save
