@@ -94,11 +94,11 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.icon-ignore-placement`: 基本対応（literal boolean、後続の衝突判定のみ抑制。配置数・候補数上限は保持）
 - `layout.icon-optional`: 未対応
 - `layout.icon-rotation-alignment`: 未対応
-- `layout.icon-size`: 基本対応（prepared point icon、literal非負scale。式は未対応）
+- `layout.icon-size`: 基本対応（prepared point icon、literal／camera-only式の非負scale。属性式は未対応）
 - `layout.icon-text-fit`: 未対応
 - `layout.icon-text-fit-padding`: 未対応
 - `layout.icon-image`: 部分対応（literal／文字列式をprepared vector snapshotから解決。sprite取得・image型式は未対応）
-- `layout.icon-rotate`: 基本対応（prepared point icon、literal signed clockwise度。式は未対応）
+- `layout.icon-rotate`: 基本対応（prepared point icon、literal／camera-only式のsigned clockwise度。属性式は未対応）
 - `layout.icon-padding`: 基本対応（literal、logical pixels）
 - `layout.icon-keep-upright`: 未対応
 - `layout.icon-offset`: 基本対応（literal 2要素、icon-sizeで拡大後icon-rotateで回転するlocal offset）
@@ -138,7 +138,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `paint.icon-halo-blur`: 未対応
 - `paint.icon-translate`: 部分対応（literal、rotation-free camera。式／公式GPU比較未検証）
 - `paint.icon-translate-anchor`: 部分対応（literal、rotation-free camera。式／公式GPU比較未検証）
-- `paint.text-opacity`: 基本対応（prepared point text、literalのみ）
+- `paint.text-opacity`: 基本対応（prepared text、literal／camera-only色式。属性式は未対応）
 - `paint.text-color`: 基本対応（prepared point text、literalのみ）
 - `paint.text-halo-color`: 基本対応（prepared point text、literal、text-opacityを適用）
 - `paint.text-halo-width`: 部分対応（literal、own path strokeで外側距離を近似。GPU/SDF一致未検証）
@@ -292,3 +292,29 @@ icon/text-translateに対応済みcamera expressionを接続。public ScreenTran
 全label layerのtranslationをcanvas書込み前に検証し、候補なしでも不正pair・型・非有限結果を検出する。
 Session247成功／GPU7スキップ。literal／expression-selected iconの補間とrecord座標、textのexpression pair、欠損・短い配列・数値文字列・float overflow、候補なしatomic failureを試験。
 legacy function／anchor式／公式GPU差分は未対応。既存回転なしcameraのmapとviewport anchorは同値。
+
+## UTF-16 slice preservation and scratch removal
+文字列sliceのRune配列・StringBuilder・文字ごとの一時文字列を廃止し、bounded UTF-16文字列を走査して結果substringのみ生成する。正常なsurrogate pairは1 code point、単独surrogateは元のUTF-16 unitのまま保持する。lengthとsliceのindex規則を統一。最大16384文字と不正surrogate混在のfeature属性を試験。Session249成功／GPU7スキップ。公式fixture差分・全体の割当会計は未完で、描画プロパティ数の増加とは数えない。
+
+## Camera point rotation
+public PointRotationExpression／ResolvePointRotationを追加し、point icon/text-rotateのzoom-only式を共有transform recorderへ接続。有限numberのみ許可、mod360正規化。feature依存式とline placementは拒否し、候補ゼロでもcanvas書込み前に解決検証。既存anchor・offset・collision経路とconservative visibility marginを維持。
+Session254成功／GPU7スキップ。literal／式選択iconの実record行列・補間・型不正・overflow・候補なしatomic failureを試験。属性依存rotation／legacy関数／line rotation／公式GPU差分は未対応。
+
+
+## Camera icon scale
+public PointScaleExpression／ResolvePointScaleを追加。icon-sizeのcamera-only式をliteral／式選択icon双方に接続。有限非負値を描画前に検証し、scale0は非表示。需要／可視marginはunit scale boundsから現在zoomのscaleで保守的に拡張し、anchor offset・glyph transform・collisionは同じscaleを使用。halo付きpublic styleとline placementのscale式は明示拒否。
+Session260成功／GPU7スキップ。literal／selected iconのrecord行列・補間、型／負値／overflow、候補なしatomic failureを試験。text-size式・属性依存・公式GPU比較は未対応。
+
+
+## Camera prepared point text sizing
+text-sizeのzoom-only式をcatalog.Sizeで除算し、共有PointScaleExpressionへ接続。em offset・anchor・collision・需要marginが同じscaleに追従し、size0は描画なし。再整形はしない。halo付きcamera sizing、line placement、feature依存式は明示拒否（literal text sizeとhaloは従来通り）。
+Session264成功／GPU7スキップ。0／8／32のrecord行列とem offset、zoom補間、halo／line／属性式拒否を試験。公式shaping・画素比較とhalo付きcamera sizingは未対応。
+
+## Camera text sizing with logical halo
+camera scale expressionとhaloの併用制限を解除。public ResolveHaloWidthはlocal stroke幅をscaleで補償し、logical画面幅を維持する（従来のliteral scaleの意味は変更しない）。collision boundsにはlogical haloを使用し、visibility marginは保守的なunit-scale boundsを拡張する。既存Chargeのhalo二重予約を維持。size0は非表示、補償幅のfloat overflowは候補なしでもcanvas書込み前に拒否。
+Session268成功／GPU7スキップ。size0／8／32のstroke幅×record transformと件数、空候補でのoverflow atomic failureを確認。GPU画素一致、極小サイズの公式fallback、shapingは未検証。直前のcamera text size節のhalo制限はこのcheckpointで解消済み。
+
+
+## Camera prepared text color and batched verification
+public ColorExpression／ColorOpacity／ResolveColorをprepared label APIへ追加し、text-colorのcamera-only式をfill overrideとして接続。元snapshotは不変、halo色は独立、literal text-opacityと色alphaを乗算する。camera値は候補ゼロでもpre-canvas検証。色文字列／typed colorのみ許可し、属性依存は拒否。固形paint overrideのみで、formatted textやglyph別の色指定ではない。
+Session272成功／GPU7スキップ、Maps104成功。record済みpaintのred→blue切替とalpha、候補なし不正色atomic failureを検証。まとめたcamera rotation／icon size／text size／halo／color batchの回帰試験。公式fixture差分・GPU／Browser表示・動的opacity／halo色・feature依存paint等は未対応／未検証。

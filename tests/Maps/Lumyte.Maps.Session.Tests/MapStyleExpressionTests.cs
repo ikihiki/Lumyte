@@ -63,6 +63,28 @@ public sealed class MapStyleExpressionTests
     public void InvalidCollectionExpressions(string json)
         => Assert.Throws<InvalidOperationException>(() => MapStyleExpression.Parse(json).Evaluate(_feature, 0));
 
+    /// <summary>Feature strings preserve unpaired UTF-16 units without Rune replacement or scratch arrays.</summary>
+    [Fact]
+    public void SlicePreservesUnpairedSurrogates()
+    {
+        string input = "A" + (char)0xd800 + "😀" + (char)0xdc00 + "Z";
+        var feature = new MapTileFeature(1, MapGeometryType.Point, [], [new("value", input)]);
+        Assert.Equal(5d, MapStyleExpression.Parse("""["length",["get","value"]]""").Evaluate(feature, 0));
+        Assert.Equal(input.Substring(1, 4), MapStyleExpression.Parse("""["slice",["get","value"],1,4]""").Evaluate(feature, 0));
+        Assert.Equal(input.Substring(4, 1), MapStyleExpression.Parse("""["slice",["get","value"],-2,-1]""").Evaluate(feature, 0));
+        Assert.Equal(input, MapStyleExpression.Parse("""["slice",["get","value"],0]""").Evaluate(feature, 0));
+    }
+
+    /// <summary>Maximum bounded strings can be sliced without per-codepoint temporary storage.</summary>
+    [Fact]
+    public void SliceMaximumString()
+    {
+        string input = new('x', 16384);
+        var feature = new MapTileFeature(1, MapGeometryType.Point, [], [new("value", input)]);
+        Assert.Equal(input[1..^1], MapStyleExpression.Parse("""["slice",["get","value"],1,-1]""").Evaluate(feature, 0));
+        Assert.Equal(string.Empty, MapStyleExpression.Parse("""["slice",["get","value"],16384]""").Evaluate(feature, 0));
+    }
+
     /// <summary>Unused branches are not evaluated and numeric equality spans MVT numeric types.</summary>
     [Fact]
     public void LazyBranches()

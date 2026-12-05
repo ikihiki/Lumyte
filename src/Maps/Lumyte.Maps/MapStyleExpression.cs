@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using System.Text.Json;
 using Lumyte.Mathematics.Colors;
 
@@ -306,7 +305,7 @@ public sealed class MapStyleExpression
                 case "downcase": return ((string)A(0)!).ToLowerInvariant();
                 case "concat": return Bounded(string.Concat(Enumerable.Range(0, n).Select(i => Convert.ToString(A(i), CultureInfo.InvariantCulture))));
                 case "typeof": return A(0) switch { null => "null", string => "string", bool => "boolean", IReadOnlyList<object?> => "array", SRgba<float> => "color", _ => "number" };
-                case "length": return A(0) switch { string lengthText => (double)lengthText.EnumerateRunes().Count(), IReadOnlyList<object?> array => (double)array.Count, _ => throw new InvalidOperationException("Expected string or array.") };
+                case "length": return A(0) switch { string lengthText => (double)CodePointCount(lengthText), IReadOnlyList<object?> array => (double)array.Count, _ => throw new InvalidOperationException("Expected string or array.") };
                 case "slice": return Slice(A(0), D(1), n == 3 ? D(2) : null);
                 case "at":
                     double index = D(0);
@@ -382,16 +381,12 @@ public sealed class MapStyleExpression
     {
         if (input is string text)
         {
-            Rune[] runes = text.EnumerateRunes().ToArray();
-            int start = SliceIndex(begin, runes.Length);
-            int finish = Math.Max(start, SliceIndex(end ?? runes.Length, runes.Length));
-            var result = new StringBuilder();
-            for (int i = start; i < finish; i++)
-            {
-                result.Append(runes[i].ToString());
-            }
-
-            return Bounded(result.ToString());
+            int count = CodePointCount(text);
+            int start = SliceIndex(begin, count);
+            int finish = Math.Max(start, SliceIndex(end ?? count, count));
+            int startOffset = CodePointOffset(text, start);
+            int endOffset = CodePointOffset(text, finish);
+            return text[startOffset..endOffset];
         }
 
         if (input is IReadOnlyList<object?> values && values.Count <= 4096)
@@ -408,6 +403,28 @@ public sealed class MapStyleExpression
         }
 
         throw new InvalidOperationException("Slice requires a bounded string or array.");
+    }
+
+    private static int CodePointCount(string text)
+    {
+        int count = 0;
+        for (int offset = 0; offset < text.Length; count++)
+        {
+            offset += char.IsSurrogatePair(text, offset) ? 2 : 1;
+        }
+
+        return count;
+    }
+
+    private static int CodePointOffset(string text, int index)
+    {
+        int offset = 0;
+        for (int i = 0; i < index; i++)
+        {
+            offset += char.IsSurrogatePair(text, offset) ? 2 : 1;
+        }
+
+        return offset;
     }
 
     private static int SliceIndex(double index, int length)

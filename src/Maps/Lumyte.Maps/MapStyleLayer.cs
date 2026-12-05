@@ -164,8 +164,10 @@ public sealed class MapStyleLayer
     /// <param name="ignorePlacement">Whether the symbol leaves later collision placement unblocked.</param>
     /// <param name="screenTranslation">Logical-pixel translation after placement, scale and rotation.</param>
     /// <param name="screenTranslationExpression">Optional zoom-only translation pair expression.</param>
-    public static MapStyleLayer Symbols(string sourceLayer, TextLayout2D symbol, Vector2 offset = default, bool avoidCollisions = false, MapStyleRule? rule = null, float collisionPadding = 2, float scale = 1, float rotation = 0, bool ignorePlacement = false, Vector2 screenTranslation = default, MapStyleExpression? screenTranslationExpression = null)
-        => Labels(sourceLayer, MapLabelStyle.ForSymbol(symbol, offset, avoidCollisions, collisionPadding, scale, rotation, ignorePlacement, screenTranslation, screenTranslationExpression), rule);
+    /// <param name="pointRotationExpression">Optional zoom-only point rotation in degrees.</param>
+    /// <param name="pointScaleExpression">Optional zoom-only point scale; halo width remains in logical pixels.</param>
+    public static MapStyleLayer Symbols(string sourceLayer, TextLayout2D symbol, Vector2 offset = default, bool avoidCollisions = false, MapStyleRule? rule = null, float collisionPadding = 2, float scale = 1, float rotation = 0, bool ignorePlacement = false, Vector2 screenTranslation = default, MapStyleExpression? screenTranslationExpression = null, MapStyleExpression? pointRotationExpression = null, MapStyleExpression? pointScaleExpression = null)
+        => Labels(sourceLayer, MapLabelStyle.ForSymbol(symbol, offset, avoidCollisions, collisionPadding, scale, rotation, ignorePlacement, screenTranslation, screenTranslationExpression, pointRotationExpression, pointScaleExpression), rule);
 
     /// <summary>Resolves a finite logical-pixel offset without feature data.</summary>
     /// <param name="zoom">Finite continuous camera zoom.</param>
