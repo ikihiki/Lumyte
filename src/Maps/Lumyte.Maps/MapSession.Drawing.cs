@@ -434,6 +434,9 @@ public sealed partial class MapSession
 
     private void ValidateLabelCamera(MapLabelStyle? label)
     {
+        _ = label?.ResolveRepeatDistance(Camera.Zoom);
+        _ = label?.ResolveKeepUpright(Camera.Zoom);
+        _ = label?.ResolveMaxAngle(Camera.Zoom);
         _ = label?.ResolveOverlap(Camera.Zoom);
         _ = label?.ResolveIgnorePlacement(Camera.Zoom);
         _ = label?.ResolveScreenTranslation(Camera.Zoom);
@@ -597,13 +600,14 @@ public sealed partial class MapSession
                             long vertices = feature.Paths.Sum(path => (long)path.Points.Length);
                             long candidates = labels.Placement == MapLabelPlacement.Point ? vertices
                                 : labels.Placement == MapLabelPlacement.PolygonInterior ? 1 : feature.Paths.Length;
-                            if (labels.RepeatDistance > 0)
+                            float repeatDistance = labels.ResolveRepeatDistance(Camera.Zoom);
+                            if (repeatDistance > 0)
                             {
                                 double sourceSize = (512 * Math.Pow(2, Camera.Zoom)) / (1 << entry.Id.Zoom);
                                 double repeats = 0;
                                 foreach (MapTilePath path in feature.Paths)
                                 {
-                                    repeats += 1 + Math.Ceiling(SourceLineLength(path, sourceSize, layer.Extent) / labels.RepeatDistance);
+                                    repeats += 1 + Math.Ceiling(SourceLineLength(path, sourceSize, layer.Extent) / repeatDistance);
                                 }
 
                                 if (!double.IsFinite(repeats) || repeats > _options.MaxLabelCandidates)

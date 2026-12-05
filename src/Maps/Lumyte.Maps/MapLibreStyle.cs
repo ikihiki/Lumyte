@@ -522,14 +522,17 @@ public static class MapLibreStyle
             "line" or "line-center" => MapLabelPlacement.AlongLine,
             _ => throw new NotSupportedException("Unsupported text symbol-placement."),
         };
-        float spacing = (float)Number(layout, "symbol-spacing", 250);
+        MapStyleExpression? spacingExpression = LinePolicyExpression(layout, "symbol-spacing", placementName == "line");
+        MapStyleExpression? uprightExpression = LinePolicyExpression(layout, "text-keep-upright", placement != MapLabelPlacement.Point);
+        MapStyleExpression? angleExpression = LinePolicyExpression(layout, "text-max-angle", placement != MapLabelPlacement.Point);
+        float spacing = spacingExpression is null ? (float)Number(layout, "symbol-spacing", 250) : 250;
         if (!float.IsFinite(spacing) || spacing < 1)
         {
             throw new NotSupportedException("symbol-spacing must be finite and at least one logical pixel.");
         }
 
-        bool upright = !layout.TryGetProperty("text-keep-upright", out JsonElement uprightValue) || uprightValue.GetBoolean();
-        float maxAngle = (float)Number(layout, "text-max-angle", 45);
+        bool upright = uprightExpression is not null || !layout.TryGetProperty("text-keep-upright", out JsonElement uprightValue) || uprightValue.GetBoolean();
+        float maxAngle = angleExpression is null ? (float)Number(layout, "text-max-angle", 45) : 45;
         string[] fonts = layout.TryGetProperty("text-font", out JsonElement fontValue)
             ? fontValue.EnumerateArray().Select(value => value.GetString() ?? throw new NotSupportedException("Invalid text-font.")).ToArray()
             : ["Open Sans Regular", "Arial Unicode MS Regular"];
@@ -650,7 +653,38 @@ public static class MapLibreStyle
 
         (Vector2 screenTranslation, MapStyleExpression? screenExpression) = Translation(paint, "text");
         bool overlap = PlacementBoolean(layout, "text-allow-overlap");
-        return MapStyleLayer.Labels(sourceLayer, VariableAnchorsStyle(PointOffsetStyle(MapLabelStyle.Icons(prepared, selector, offset, anchor, !overlap, (float)Number(layout, "text-padding", 2), haloWidth, haloColor, placement, placementName == "line" ? spacing : 0, upright, maxAngle, pointScale: pointScale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "text"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: sizeExpression, colorExpression: colorExpression, colorOpacity: (float)opacity, haloColorExpression: haloColorExpression, opacityExpression: opacityExpression, haloWidthExpression: haloWidthExpression), offsetExpression, catalog.Size, radialOffset), layout, catalog.Size), rule);
+        return MapStyleLayer.Labels(sourceLayer, LinePoliciesStyle(VariableAnchorsStyle(PointOffsetStyle(MapLabelStyle.Icons(prepared, selector, offset, anchor, !overlap, (float)Number(layout, "text-padding", 2), haloWidth, haloColor, placement, placementName == "line" ? spacing : 0, upright, maxAngle, pointScale: pointScale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "text"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: sizeExpression, colorExpression: colorExpression, colorOpacity: (float)opacity, haloColorExpression: haloColorExpression, opacityExpression: opacityExpression, haloWidthExpression: haloWidthExpression), offsetExpression, catalog.Size, radialOffset), layout, catalog.Size), spacingExpression, uprightExpression, angleExpression), rule);
+    }
+
+    private static MapStyleExpression? LinePolicyExpression(JsonElement layout, string name, bool supported)
+    {
+        if (!layout.TryGetProperty(name, out JsonElement value) || value.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        var expression = MapStyleExpression.Parse(value.GetRawText());
+        if (!supported || !expression.IsFeatureConstant)
+        {
+            throw new NotSupportedException("Line layout expressions require their corresponding line placement and camera-only data.");
+        }
+
+        return expression;
+    }
+
+    private static MapLabelStyle LinePoliciesStyle(MapLabelStyle style, MapStyleExpression? spacing, MapStyleExpression? upright, MapStyleExpression? angle)
+    {
+        if (spacing is not null)
+        {
+            style = style.WithRepeatDistance(spacing);
+        }
+
+        if (upright is not null)
+        {
+            style = style.WithKeepUpright(upright);
+        }
+
+        return angle is null ? style : style.WithMaxAngle(angle);
     }
 
     private static MapLabelStyle VariableAnchorsStyle(MapLabelStyle style, JsonElement layout, float size)

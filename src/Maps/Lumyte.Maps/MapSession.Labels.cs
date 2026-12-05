@@ -213,6 +213,9 @@ public sealed partial class MapSession
     private void RecordLabels(DrawingCanvas2D canvas, MapStyleLayer paint, DrawItem item, Placement placement, int copy, double cameraX, double cameraY, List<LabelBox> accepted)
     {
         MapLabelStyle style = paint.Label!;
+        float repeatDistance = style.ResolveRepeatDistance(Camera.Zoom);
+        bool keepUpright = style.ResolveKeepUpright(Camera.Zoom);
+        float maxAngle = style.ResolveMaxAngle(Camera.Zoom);
         foreach (MapTileLayer layer in item.Entry.Lease!.Value.Layers)
         {
             if (layer.Name != paint.SourceLayer)
@@ -295,17 +298,17 @@ public sealed partial class MapSession
                         double middleAngle = SourceAnchorAt(path, 0.5).Angle;
                         bool reversed = false;
                         double directionX = Math.Cos(middleAngle);
-                        if (style.KeepUpright && (directionX < -0.000001 || (Math.Abs(directionX) <= 0.000001 && Math.Sin(middleAngle) < 0)))
+                        if (keepUpright && (directionX < -0.000001 || (Math.Abs(directionX) <= 0.000001 && Math.Sin(middleAngle) < 0)))
                         {
                             Array.Reverse(line);
                             reversed = true;
                         }
 
-                        double reserved = style.RepeatDistance > 0 ? 1 + Math.Ceiling(SourceLineLength(path, placement.World / (1 << item.Entry.Id.Zoom), layer.Extent) / style.RepeatDistance) : 1;
-                        int repeats = style.RepeatDistance > 0 ? (int)Math.Min(Math.Ceiling(length / style.RepeatDistance), reserved) : 1;
+                        double reserved = repeatDistance > 0 ? 1 + Math.Ceiling(SourceLineLength(path, placement.World / (1 << item.Entry.Id.Zoom), layer.Extent) / repeatDistance) : 1;
+                        int repeats = repeatDistance > 0 ? (int)Math.Min(Math.Ceiling(length / repeatDistance), reserved) : 1;
                         for (int repeat = 0; repeat < repeats; repeat++)
                         {
-                            double distance = style.RepeatDistance > 0 ? Math.Min(style.RepeatDistance / 2, length / 2) + (repeat * (double)style.RepeatDistance) : length / 2;
+                            double distance = repeatDistance > 0 ? Math.Min(repeatDistance / 2, length / 2) + (repeat * (double)repeatDistance) : length / 2;
                             double fraction = length > 0 ? distance / length : 0;
                             (double X, double Y, double Angle) sourceAnchor = SourceAnchorAt(path, reversed ? 1 - fraction : fraction);
                             Vector2 anchor = ProjectSourceAnchor(sourceAnchor.X, sourceAnchor.Y, layer.Extent, item, placement, copy, cameraX, cameraY);
@@ -316,7 +319,7 @@ public sealed partial class MapSession
 
                             if (style.Placement == MapLabelPlacement.AlongLine)
                             {
-                                GlyphPlacement[]? glyphs = CurvedGlyphs(layout, line, style.Offset, distance, style.KeepUpright, style.MaxAngle);
+                                GlyphPlacement[]? glyphs = CurvedGlyphs(layout, line, style.Offset, distance, keepUpright, maxAngle);
                                 if (glyphs is not null)
                                 {
                                     RecordLabel(canvas, layout, style, feature, default, glyphs, accepted, tileBounds);

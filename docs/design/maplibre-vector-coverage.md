@@ -85,7 +85,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 ### symbol
 
 - `layout.symbol-placement`: 部分対応（point icon/text、line／line-center text。LineStringのみ、line anchor center／offset 0に限定）
-- `layout.symbol-spacing`: 基本対応（prepared line text、literal logical pixels、最小1）
+- `layout.symbol-spacing`: 制限付き（prepared line text、literal／camera数値式、logical pixels最小1。候補容量予約と実配置で同じ解決値。line-centerの式・feature依存は拒否、公式配置履歴未検証）
 - `layout.symbol-avoid-edges`: 制限付き（literal boolean、最終ink・halo・paddingがsource tile内に収まる配置のみ。parent fallback／GPU比較未検証）
 - `layout.symbol-sort-key`: 制限付き（literal／feature・zoom数値式、tile内で安定昇順。衝突時は低key優先、overlap時は高keyを後描画。global bucket比較未検証）
 - `layout.symbol-z-order`: 未対応
@@ -117,11 +117,11 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.text-variable-anchor`: 制限付き（point、literal anchor列を最大9候補で順に試行。衝突・edge失敗時のみ次候補。fit pairも候補ごとにicon追従、Vulkan限定検証。公式配置履歴未検証）
 - `layout.text-variable-anchor-offset`: 制限付き（point、literal anchor／em offset対を最大9候補。個別offsetは各軸512 local pixel上限、通常anchor列より優先）
 - `layout.text-anchor`: 基本対応（point、literal 9 anchors、prepared bounds基準）
-- `layout.text-max-angle`: 部分対応（literal 0..180度、prepared outline間のbend制限）
+- `layout.text-max-angle`: 制限付き（literal／camera数値式、0..180度、prepared outline間のbend制限。feature依存は拒否、公式glyph配置比較未完）
 - `layout.text-writing-mode`: 未対応
 - `layout.text-rotate`: 部分対応（prepared point textのliteral／feature・camera式角度。line rotation・公式/GPU比較は未対応）
 - `layout.text-padding`: 基本対応（point、literal logical pixels）
-- `layout.text-keep-upright`: 基本対応（prepared line text、literal boolean）
+- `layout.text-keep-upright`: 制限付き（prepared line text、literal／camera boolean式、strict型検証。line方向とglyph単位方向判定へ適用、公式比較未完）
 - `layout.text-transform`: 基本対応（literal none／uppercase／lowercase。Invariant case、公式Unicode差分未検証）
 - `layout.text-offset`: 基本対応（literal／feature・zoom pair式、emをprepared sizeでlogical pixelsへ変換。式は各軸512上限）
 - `layout.text-allow-overlap`: 制限付き（literal／camera式boolean、strict型検証。明示text-overlap優先、iconと共通の配置規則）
@@ -1604,3 +1604,33 @@ and confirmed two-owner submission retirement. This does not establish group
 opacity parity (halo and fill retain independent alpha), Gaussian blur, halo-fit,
 single physical mixed-atlas preparation, hardware/Browser/AOT or official renderer
 parity. Comprehensive requested coverage remains unfinished; all local/unpushed.
+
+
+## Local camera line layout policy group
+
+Prepared line labels expose immutable WithRepeatDistance, WithKeepUpright and
+WithMaxAngle expression snapshots and matching Resolve methods. Each expression
+must be camera-only; unsupported point placement and feature dependence reject
+preparation. Strict spacing>=1, bend0..180 and boolean result validation occurs
+before canvas writes, including empty source tiles. Repeat spacing drives both
+whole-record candidate/CPU reservation and actual repetition; dense camera states
+cannot bypass existing MaxLabelCandidates/MaxLabels or recording memory limits.
+Line-center retains zero repeat distance; spacing expressions require repeated
+line placement. Upright policy drives source-line reversal and per-outline checks;
+bend policy changes per-outline rejection without modifying prepared resources.
+No font shaping, resource IO/uploads, persistent placement history, owner lifetime,
+submission retirement or stop/drain contracts change. Existing literal defaults
+and public constructor behavior remain intact. Official renderer line anchors,
+source seams, glyph placement and hardware/Browser/AOT parity remain unverified.
+
+Verified with full official Fallout MapsSession634 passed/0 skipped, including19
+actual software-Vulkan tests (/tmp/lumyte-line-policy-final.log;62s tests/98s
+group). CPU coverage includes zoom-selected repetition and bend rejection,
+recorded reversed glyph transforms, immutable cloning, feature/placement/range/type
+rejection (empty-content zero-write checks), invalid camera inputs and dense
+spacing exceeding the candidate budget. New Vulkan fixture compares complete
+camera-expression versus equivalent literal readbacks for spacing/upright/bend
+profiles at zoom0/1 and DPI1/1.5/2 (36 readbacks), with visible/hidden green-outline
+assertions and actual camera-state checks. This is internal expression/literal
+render equivalence, not official MapLibre golden comparison. Analyzer failures
+were fixed before the successful full run. All changes remain local/unpushed.

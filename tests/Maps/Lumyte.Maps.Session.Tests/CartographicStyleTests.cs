@@ -11,6 +11,105 @@ namespace Lumyte.Maps.Session.Tests;
 /// <summary>Bounded cartographic paint selection, line work, symbols and text placement.</summary>
 public sealed class CartographicStyleTests
 {
+    /// <summary>Camera spacing and bend controls drive actual repetition and outline rejection.</summary>
+    /// <param name="bend">Whether a bent centered line replaces straight repetition.</param>
+    /// <param name="zoom">Camera selection input.</param>
+    /// <param name="commands">Expected bounded command count.</param>
+    /// <returns>Recorded command and resolved policy checks.</returns>
+    [Theory]
+    [InlineData(false, 0, 9)]
+    [InlineData(false, 1, 3)]
+    [InlineData(true, 0, 1)]
+    [InlineData(true, 1, 3)]
+    public async Task CameraLineNumbersAsync(bool bend, int zoom, int commands)
+    {
+        string property = bend ? "text-max-angle" : "symbol-spacing";
+        string expression = bend ? "[\"step\",[\"zoom\"],0,1,180]" : "[\"step\",[\"zoom\"],64,1,512]";
+        MapStyle style = CameraLineStyle(property, expression, bend ? "line-center" : "line");
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray(), lineCase: bend ? 3 : 0);
+        scene.Map.SetCamera(new(0, 0, zoom));
+        Assert.Equal(zoom, scene.Map.Camera.Zoom);
+        Assert.Equal(commands, Record(scene.Map).Count);
+    }
+
+    /// <summary>Camera upright selection reverses actual glyph direction without changing the source.</summary>
+    /// <returns>Signed recorded transform and immutable clone checks.</returns>
+    [Fact]
+    public async Task CameraLineDirectionAsync()
+    {
+        MapStyle style = CameraLineStyle("text-keep-upright", "[\"step\",[\"zoom\"],true,1,false]", "line-center");
+        MapLabelStyle label = style.Layers[0].Label!;
+        Assert.True(label.ResolveKeepUpright(0));
+        Assert.False(label.ResolveKeepUpright(1));
+        MapLabelStyle clone = label.WithMaxAngle(MapStyleExpression.Parse("180"));
+        Assert.Null(label.MaxAngleExpression);
+        Assert.Equal(180, clone.ResolveMaxAngle(0));
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray(), lineCase: 1);
+        foreach (int zoom in new[] { 0, 1 })
+        {
+            scene.Map.SetCamera(new(0, 0, zoom));
+            System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+            FillPathCommand2D first = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(Record(scene.Map))!).OfType<FillPathCommand2D>().First();
+            Assert.Equal(zoom == 0, first.State.Transform.M11 > 0);
+        }
+    }
+
+    /// <summary>Invalid camera results fail before any writes, even without matching features.</summary>
+    /// <param name="name">Line policy property.</param>
+    /// <param name="expression">Invalid result or range.</param>
+    /// <returns>Atomic empty-content rejection.</returns>
+    [Theory]
+    [InlineData("symbol-spacing", "[\"literal\",0]")]
+    [InlineData("symbol-spacing", "[\"literal\",\"64\"]")]
+    [InlineData("text-max-angle", "[\"literal\",181]")]
+    [InlineData("text-max-angle", "[\"literal\",-1]")]
+    [InlineData("text-max-angle", "[\"literal\",null]")]
+    [InlineData("text-keep-upright", "[\"literal\",1]")]
+    [InlineData("text-keep-upright", "[\"literal\",\"true\"]")]
+    public async Task CameraLineInvalidAsync(string name, string expression)
+    {
+        MapStyle style = CameraLineStyle(name, expression);
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray(), content: new MapTileContent([], "v1", 64, 64));
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
+    /// <summary>Line policy expressions reject feature data and incompatible placement during preparation.</summary>
+    /// <param name="name">Line policy property.</param>
+    [Theory]
+    [InlineData("symbol-spacing")]
+    [InlineData("text-max-angle")]
+    [InlineData("text-keep-upright")]
+    public void CameraLineDependency(string name)
+    {
+        Assert.Throws<NotSupportedException>(() => CameraLineStyle(name, "[\"get\",\"name\"]"));
+        Assert.Throws<NotSupportedException>(() => CameraLineStyle(name, "[\"literal\",1]", "point"));
+        MapLabelStyle label = CameraLineStyle("symbol-spacing", "64").Layers[0].Label!;
+        Assert.Throws<NotSupportedException>(() => label.WithRepeatDistance(MapStyleExpression.Parse("[\"get\",\"name\"]")));
+        Assert.Throws<NotSupportedException>(() => label.WithMaxAngle(MapStyleExpression.Parse("[\"get\",\"name\"]")));
+        Assert.Throws<NotSupportedException>(() => label.WithKeepUpright(MapStyleExpression.Parse("[\"get\",\"name\"]")));
+        Assert.Throws<ArgumentOutOfRangeException>(() => label.ResolveRepeatDistance(double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => label.ResolveMaxAngle(double.PositiveInfinity));
+        Assert.Throws<ArgumentOutOfRangeException>(() => label.ResolveKeepUpright(double.NaN));
+    }
+
+    /// <summary>Resolved spacing participates in whole-record candidate reservation.</summary>
+    /// <returns>Zoom-selected over-budget rejection before drawing.</returns>
+    [Fact]
+    public async Task CameraLineBudgetAsync()
+    {
+        MapStyle style = CameraLineStyle("symbol-spacing", "[\"step\",[\"zoom\"],512,1,1]");
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray(), new() { MaxLabels = 2, MaxLabelCandidates = 2 });
+        Assert.Equal(3, Record(scene.Map).Count);
+        scene.Map.SetCamera(new(0, 0, 1));
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
     /// <summary>Literal width/height/both fitting uses prepared advance bounds and asymmetric logical padding.</summary>
     /// <param name="mode">MapLibre fit mode.</param>
     /// <param name="sx">Expected icon horizontal scale.</param>
@@ -3417,6 +3516,13 @@ public sealed class CartographicStyleTests
         Assert.Throws<ArgumentException>(() => new MapStyleRule([new("value", 1)]));
         Assert.Throws<ArgumentOutOfRangeException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D>(), haloWidth: float.NaN));
         Assert.Throws<ArgumentOutOfRangeException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D>(), placement: (MapLabelPlacement)99));
+    }
+
+    private static MapStyle CameraLineStyle(string name, string expression, string placement = "line")
+    {
+        var catalogs = new Dictionary<string, MapLibreTextCatalog> { ["labels"] = new(new Dictionary<string, TextLayout2D> { ["Main"] = Layout("Main", 2) }, ["Test Font"]) };
+        string layout = "{\"text-font\":[\"Test Font\"],\"text-field\":\"{name}\",\"text-allow-overlap\":true,\"symbol-placement\":\"" + placement + "\",\"" + name + "\":" + expression + "}";
+        return MapLibreStyle.Parse("{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"labels\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"roads\",\"layout\":" + layout + "}]}", "schema", "revision", "osm", null, catalogs);
     }
 
     private static TextLayout2D Layout(string text, int glyphs = 1)
