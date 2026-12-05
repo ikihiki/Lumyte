@@ -20,7 +20,8 @@ internal static class MapLibreDynamicPaint
 
             foreach ((string key, JsonNode? value) in properties.ToArray())
             {
-                JsonNode? expressionNode = value is JsonObject function && function.ContainsKey("stops") ? LegacyFunction(function) : value;
+                JsonNode? expressionNode = value is JsonObject identity && identity["type"]?.GetValue<string>() == "identity" ? LegacyIdentity(key, identity)
+                    : value is JsonObject function && function.ContainsKey("stops") ? LegacyFunction(function) : value;
                 if (expressionNode is not JsonArray array || array.Count == 0 || array[0] is not JsonValue first || !first.TryGetValue(out string? op))
                 {
                     continue;
@@ -153,6 +154,48 @@ internal static class MapLibreDynamicPaint
         };
         using var document = JsonDocument.Parse(node.ToJsonString());
         return document.RootElement.Clone();
+    }
+
+    private static JsonArray LegacyIdentity(string key, JsonObject function)
+    {
+        if (function["property"] is not JsonValue property || !property.TryGetValue(out string? name) || string.IsNullOrWhiteSpace(name))
+        {
+            throw new NotSupportedException("Identity functions require a named feature property.");
+        }
+
+        var input = new JsonArray("get", name);
+        JsonNode fallback = function["default"]?.DeepClone() ?? key switch
+        {
+            "fill-color" or "line-color" or "circle-color" or "fill-outline-color" or "circle-stroke-color" => JsonValue.Create("#000000")!,
+            "circle-radius" => JsonValue.Create(5d)!,
+            "circle-stroke-width" => JsonValue.Create(0d)!,
+            "line-miter-limit" => JsonValue.Create(2d)!,
+            "line-cap" => JsonValue.Create("butt")!,
+            "line-join" => JsonValue.Create("miter")!,
+            "fill-opacity" or "line-opacity" or "circle-opacity" or "circle-stroke-opacity" or "line-width" => JsonValue.Create(1d)!,
+            _ => throw new NotSupportedException($"Identity function is not implemented for {key}."),
+        };
+
+        if (key.EndsWith("-color", StringComparison.Ordinal))
+        {
+            return new JsonArray("to-color", input, fallback);
+        }
+
+        string[]? choices = key == "line-cap" ? ["butt", "round", "square"] : key == "line-join" ? ["miter", "round", "bevel"] : null;
+        if (choices is not null)
+        {
+            var match = new JsonArray("match", input);
+            foreach (string choice in choices)
+            {
+                match.Add(choice);
+                match.Add(choice);
+            }
+
+            match.Add(fallback);
+            return match;
+        }
+
+        return new JsonArray("number", input, fallback);
     }
 
     private static JsonNode LegacyOutput(JsonNode value) => value is JsonArray ? new JsonArray("literal", value.DeepClone()) : value.DeepClone();

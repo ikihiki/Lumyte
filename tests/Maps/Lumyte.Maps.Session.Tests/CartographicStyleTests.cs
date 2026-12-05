@@ -112,6 +112,28 @@ public sealed class CartographicStyleTests
         Assert.Equal(2, Record(scene.Map).Count);
     }
 
+    /// <summary>Identity functions select typed attributes and fall back without numeric string coercion.</summary>
+    /// <param name="property">Feature attribute.</param>
+    /// <param name="fallback">Optional identity default.</param>
+    /// <param name="width">Expected literal width.</param>
+    /// <returns>The recording assertions.</returns>
+    [Theory]
+    [InlineData("layer", "", 1)]
+    [InlineData("missing", "", 1)]
+    [InlineData("class", "", 1)]
+    [InlineData("missing", ",\"default\":4", 4)]
+    [InlineData("class", ",\"default\":4", 4)]
+    public async Task MapLibreIdentityWidthAsync(string property, string fallback, int width)
+    {
+        static MapStyle ParseWidth(string value) => MapLibreStyle.Parse(
+            "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"road\",\"type\":\"line\",\"source\":\"osm\",\"source-layer\":\"roads\",\"paint\":{\"line-width\":" + value + "}}]}", "schema", "revision", "osm");
+        string identity = "{\"type\":\"identity\",\"property\":\"" + property + "\"" + fallback + "}";
+        await using Scene actual = await Scene.CreateAsync(ParseWidth(identity).Layers.ToArray());
+        await using Scene expected = await Scene.CreateAsync(ParseWidth(width.ToString(System.Globalization.CultureInfo.InvariantCulture)).Layers.ToArray());
+        Assert.Equal(Record(expected.Map).Count, Record(actual.Map).Count);
+        Assert.True(Record(actual.Map).Count > 0);
+    }
+
     /// <summary>Legacy array stops preserve data arrays rather than compiling them as operators.</summary>
     /// <param name="legacy">Legacy dash function.</param>
     /// <param name="modern">Equivalent explicit expression.</param>
