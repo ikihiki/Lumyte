@@ -22,7 +22,26 @@ public sealed class MapLibreTileJson
         Fingerprint = fingerprint;
         Bounds = Array.AsReadOnly(bounds);
         VectorLayers = Array.AsReadOnly(vectorLayers);
+        long bytes = 2048 + (8L * (document.AbsoluteUri.Length + policy.Scope.AbsoluteUri.Length + policy.Identity.Length)) + (2L * (scheme.Length + attribution.Length + fingerprint.Length));
+        foreach (string template in templates)
+        {
+            bytes = checked(bytes + 128 + (2L * template.Length));
+        }
+
+        foreach (MapLibreVectorLayer layer in vectorLayers)
+        {
+            bytes = checked(bytes + 512 + (2L * (layer.Id.Length + layer.Description.Length)));
+            foreach ((string name, string type) in layer.Fields)
+            {
+                bytes = checked(bytes + 128 + (2L * (name.Length + type.Length)));
+            }
+        }
+
+        RetainedMetadataBytes = bytes;
     }
+
+    /// <summary>Gets a conservative managed metadata/policy residency charge, not exact process or TLS memory.</summary>
+    public long RetainedMetadataBytes { get; }
 
     /// <summary>Gets the scoped document URI for relative template resolution.</summary>
     public Uri DocumentUri { get; }

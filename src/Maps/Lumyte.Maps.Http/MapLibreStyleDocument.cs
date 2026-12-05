@@ -111,6 +111,25 @@ public sealed class MapLibreStyleDocument
     public IReadOnlyList<MapLibreSpriteSource> SelectSprites(int pixelRatio = 1, CancellationToken cancellationToken = default)
         => MapLibreSpriteSource.Parse(Json, Uri, _policy, pixelRatio, cancellationToken);
 
+    /// <summary>Resolves an explicit finite vector selection outside recording, without publishing partial metadata.</summary>
+    /// <param name="loader">Caller-owned bounded TileJSON transport, never disposed by this operation.</param>
+    /// <param name="sourceIds">One to16 unique selected style source ids.</param>
+    /// <param name="maxRetainedMetadataBytes">Positive result metadata charge limit; transport/parser scratch remains separately budgeted.</param>
+    /// <param name="cancellationToken">Stop signal checked through selection, acquisition and final publication.</param>
+    /// <returns>Immutable source metadata with per-operation duplicate-URL reuse and original selected order.</returns>
+    public Task<MapLibreResolvedVectorSources> ResolveVectorSourcesAsync(HttpTileJsonLoader loader, IEnumerable<string> sourceIds, long maxRetainedMetadataBytes, CancellationToken cancellationToken = default)
+        => MapLibreResolvedVectorSources.ResolveAsync(this, loader, sourceIds, maxRetainedMetadataBytes, cancellationToken);
+
+    internal void ValidateResolvedManifest(MapLibreTileJson manifest)
+    {
+        _policy.Validate(manifest.DocumentUri);
+        foreach (string template in manifest.Templates)
+        {
+            string probe = template.Replace("{z}", "0", StringComparison.Ordinal).Replace("{x}", "0", StringComparison.Ordinal).Replace("{y}", "0", StringComparison.Ordinal);
+            _policy.Validate(new Uri(manifest.DocumentUri, probe));
+        }
+    }
+
     private static void ValidatePropertyNames(JsonElement element)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);

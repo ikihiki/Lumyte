@@ -175,3 +175,32 @@ boundaries rather than claiming immediate parser interruption. Stop rejects new
 admission, cancels active work and waits for every admitted response/body/parser
 to release, even when a borrowed test stream ignores cancellation. No font/glyph
 fetch, GPU upload, resource owner transfer or complete map materialization occurs.
+
+## Finite selected vector metadata batches
+
+`document.ResolveVectorSourcesAsync(tileJsonLoader, selectedIds,
+maxRetainedMetadataBytes, cancellationToken)` resolves one to16 explicit unique
+vector sources outside recording. All ids, inline descriptors and remote manifest
+URIs are checked before the first request, including both the document scope and
+the supplied loader's manifest scope. Inline metadata performs no HTTP. Remote
+metadata is fetched sequentially through the borrowed loader's existing finite
+admission/deadline/stop contract. The same normalized remote URI is fetched once
+per operation; this is operation-local snapshot reuse, not a persistent cache or
+an implicit retry. Different URIs remain distinct even with identical JSON.
+
+`MapLibreResolvedVectorSources.SourceIds` preserves copied selected order;
+`Manifests` is immutable and keeps original source identities. An exception or stop
+returns no partial result and never disposes the caller's loader. Already-issued
+GETs are not rolled back. A remote manifest cannot widen the original document
+scope by using a broader loader: every returned tile template is checked again
+against the style document policy before publication. Subsequent tile-set/source
+registration, finite tile demand, sprite acquisition and uploads remain explicit.
+
+`MapLibreTileJson.RetainedMetadataBytes` reports a conservative managed charge for
+copied URI/policy/template/attribution/schema data. A batch charges its id/wrapper
+metadata and each distinct retained manifest object once, so remote aliases share
+one charge. The positive supplied limit constrains returned metadata, not a global
+allocation pool or exact GC/RSS/TLS accounting. Transport/parser/selection working
+memory remains separately bounded and budgeted; a manifest can be acquired and
+then rejected when its charge exceeds the remaining result allowance. No result
+or global cache is published in that case, and the loader remains usable.

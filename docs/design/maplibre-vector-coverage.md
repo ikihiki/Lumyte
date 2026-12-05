@@ -1800,3 +1800,34 @@ XML/member-order analyzer errors and a test expecting exact JsonException rather
 than its depth-reader subtype were corrected before successful verification.
 No graphics changes or new GPU/Browser/AOT evidence in this group. All verified
 changes remain local/unpushed; comprehensive requested coverage is unfinished.
+
+
+## Local finite vector-source metadata batch / residency group
+
+MapLibreStyleDocument.ResolveVectorSourcesAsync and immutable
+MapLibreResolvedVectorSources prepare one to16 explicit sources in copied selected
+order. Prevalidate ids, inline metadata and all remote manifest URIs against both
+style and loader scopes before HTTP. Resolve sequentially through the caller-owned
+bounded loader; duplicate normalized remote URIs share one immutable manifest per
+operation, not a global cache. Errors/cancellation return no partial result and do
+not dispose the loader. Revalidate every resolved template against the original
+style policy so a broader loader cannot widen resource scope through TileJSON.
+
+MapLibreTileJson now caches a conservative retained metadata/policy/URI/schema
+byte charge. Batches bound returned id/wrapper/unique-manifest charges explicitly,
+counting aliases once. Transport/parser/selection scratch remains separately
+budgeted; rejected acquired metadata is not published or cached. No exact GC/RSS/
+TLS/process-wide memory guarantee and no rollback of completed GETs. No sprite/
+glyph acquisition, tile demand/registration, native rendering, GPU owner transfer
+or stop/drain/submission retirement changes.
+
+Full official Fallout Maps tile/HTTP219 passed/0 skipped
+(/tmp/lumyte-resolved-sources-group.log;532ms tests/48s group), including prior
+native HTTP/TileJSON/style regressions. New tests cover inline/no-request plus
+remote URL reuse, copied order/read-only snapshots after loader disposal, exact
+unique-object charge/alias allowance, distinct-URI budget rejection and subsequent
+loader reuse, schema charge growth, all-id/scope/loader-scope/count/budget zero-
+request prevalidation, caller/owner stop midway without a third request, and a
+broader loader attempting to escape the original style directory. No new GPU/
+Browser/AOT or official renderer evidence. All local/unpushed; comprehensive
+requested implementation remains unfinished.

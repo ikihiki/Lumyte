@@ -47,4 +47,6 @@ public sealed class HttpTileJsonLoader : IAsyncDisposable
     /// <summary>Stops admission, cancels active work and drains all admitted reads; repeated disposal shares completion.</summary>
     /// <returns>Completion after active operations release response/body resources.</returns>
     public ValueTask DisposeAsync() => _reader.DisposeAsync();
+
+    internal void ValidateManifestUri(Uri uri) => _policy.Validate(uri);
 }
