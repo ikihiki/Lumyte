@@ -17,7 +17,7 @@ class CpuContainerTests(unittest.TestCase):
             docker.write_text('#!/usr/bin/env python3\nimport json,sys\nprint(json.dumps(sys.argv[1:]))\n')
             docker.chmod(0o755)
             env = {**os.environ, 'PATH': str(base) + os.pathsep + os.environ['PATH'],
-                   'LUMYTE_CI_IMAGE': image, 'GITHUB_WORKSPACE': '/producer/repo with spaces',
+                   'LUMYTE_CI_IMAGE': image, 'LUMYTE_CI_USE_HOST_SETUP': 'false', 'GITHUB_WORKSPACE': '/producer/repo with spaces',
                    'RUNNER_TEMP': '/producer/temp with spaces', 'GITHUB_RUN_ID': '123',
                    'GITHUB_RUN_ATTEMPT': '2', 'GITHUB_TOKEN': 'not-for-container',
                    'LUMYTE_PREBUILT_CONSUMER': '1'}
@@ -29,12 +29,26 @@ class CpuContainerTests(unittest.TestCase):
         source = HELPER.with_name('exec-image.sh').read_text()
         self.assertLess(source.index('source tools/ci/container/workspace-ownership.sh'),
                         source.index('source tools/setup/environment.sh'))
-        self.assertNotIn('exec "$@"', source)
+        self.assertNotIn('exec "$@"', source[source.index('docker run '):])
         cleanup = HELPER.with_name('workspace-ownership.sh').read_text()
         self.assertIn('trap _lumyte_restore_workspace_owner EXIT', cleanup)
         self.assertIn('--no-dereference', cleanup)
         self.assertIn('-xdev', cleanup)
         self.assertIn('local status=$?', cleanup)
+
+    def test_explicit_host_fallback_preserves_consumer_guard(self):
+        with tempfile.TemporaryDirectory() as root:
+            work = Path(root)
+            setup = work / 'tools/setup'
+            setup.mkdir(parents=True)
+            (setup / 'activate.sh').write_text('export HOST_FALLBACK_PROBE=host-setup\n')
+            env = {**os.environ, 'LUMYTE_CI_USE_HOST_SETUP': 'true', 'LUMYTE_CI_IMAGE': '',
+                   'LUMYTE_PREBUILT_CONSUMER': '1'}
+            result = subprocess.run(['bash', str(HELPER), 'bash', '-c',
+                                     'printf "%s:%s" "$HOST_FALLBACK_PROBE" "$LUMYTE_PREBUILT_CONSUMER"'],
+                                    cwd=work, env=env, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, 'host-setup:1')
 
     def test_mutable_image_is_rejected(self):
         result = self.run_helper('ghcr.io/owner/repo:latest')

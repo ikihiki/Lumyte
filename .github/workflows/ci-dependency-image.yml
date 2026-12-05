@@ -31,6 +31,8 @@ on:
       - 'tools/ci/container/precompile-cargo.py'
       - 'tools/ci/container/prepare-precompiled.sh'
       - 'tools/ci/container/smoke-precompiled.sh'
+      - 'tools/ci/container/image-map.py'
+      - 'tools/ci/container/image-policy.json'
       - '.github/workflows/ci-dependency-image.yml'
 permissions:
   contents: read
@@ -49,9 +51,18 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Check immutable published dependency key
+        id: published
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+        run: python3 tools/ci/container/image-map.py lookup --profile native
       - name: Build packages from exact origin/main snapshot
+        if: steps.published.outputs.exists != 'true'
         run: bash tools/ci/container/build-dependencies.sh lumyte-ci-dependencies:validated
       - name: Verify dependency cache inventory
+        if: steps.published.outputs.exists != 'true'
         run: |
           docker run --rm lumyte-ci-dependencies:validated bash -euc '
             test -s /opt/lumyte/nuget-base.json
@@ -61,8 +72,10 @@ jobs:
             test ! -d /source
           '
       - name: Verify fresh-container native dependencies do not recompile
+        if: steps.published.outputs.exists != 'true'
         run: bash tools/ci/container/smoke-precompiled.sh lumyte-ci-dependencies:validated native "$RUNNER_TEMP/native-precompiled-smoke"
       - name: Verify offline restore, Cargo fetch and NuGet delta transport
+        if: steps.published.outputs.exists != 'true'
         run: bash tools/ci/container/smoke-dependencies.sh lumyte-ci-dependencies:validated "$RUNNER_TEMP/dependency-smoke"
       - name: Publish only from main (never from pull requests)
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -72,17 +85,14 @@ jobs:
           REPOSITORY: ${{ github.repository }}
         shell: bash
         run: |
-          image="ghcr.io/${REPOSITORY,,}/ci-native-dependencies"
-          main=$(git rev-parse origin/main)
-          helper=$(git rev-parse HEAD)
-          tag="main-${main:0:12}-${helper:0:12}"
           auth=$(mktemp -d)
           trap 'rm -rf -- "$auth"' EXIT
           export DOCKER_CONFIG="$auth"
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
-          docker tag lumyte-ci-dependencies:validated "$image:$tag"
-          docker push "$image:$tag"
-          docker image inspect "$image:$tag" --format '{{json .RepoDigests}}' >> "$GITHUB_STEP_SUMMARY"
+          if [[ "${{ steps.published.outputs.exists }}" != true ]]; then
+            printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+          fi
+          python3 tools/ci/container/image-map.py publish --profile native --local-image lumyte-ci-dependencies:validated --repository "$REPOSITORY"
+
   browser-gpu-dependencies:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -94,11 +104,21 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Check immutable published dependency key
+        id: published
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+        run: python3 tools/ci/container/image-map.py lookup --profile browser
       - name: Build browser and GPU environment from exact main
+        if: steps.published.outputs.exists != 'true'
         run: bash tools/ci/container/build-dependencies.sh lumyte-ci-dependencies:browser browser
       - name: Verify fresh-container native and Wasm dependencies do not recompile
+        if: steps.published.outputs.exists != 'true'
         run: bash tools/ci/container/smoke-precompiled.sh lumyte-ci-dependencies:browser browser "$RUNNER_TEMP/browser-precompiled-smoke"
       - name: Verify offline Lavapipe, shaders, .NET WebGPU and Playwright
+        if: steps.published.outputs.exists != 'true'
         run: bash tools/ci/container/smoke-browser-gpu.sh lumyte-ci-dependencies:browser "$RUNNER_TEMP/browser-gpu-smoke"
       - name: Upload browser and GPU evidence
         if: always()
@@ -117,14 +137,10 @@ jobs:
           REPOSITORY: ${{ github.repository }}
         shell: bash
         run: |
-          image="ghcr.io/${REPOSITORY,,}/ci-browser-dependencies"
-          main=$(git rev-parse origin/main)
-          helper=$(git rev-parse HEAD)
-          tag="main-${main:0:12}-${helper:0:12}"
           auth=$(mktemp -d)
           trap 'rm -rf -- "$auth"' EXIT
           export DOCKER_CONFIG="$auth"
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
-          docker tag lumyte-ci-dependencies:browser "$image:$tag"
-          docker push "$image:$tag"
-          docker image inspect "$image:$tag" --format '{{json .RepoDigests}}' >> "$GITHUB_STEP_SUMMARY"
+          if [[ "${{ steps.published.outputs.exists }}" != true ]]; then
+            printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+          fi
+          python3 tools/ci/container/image-map.py publish --profile browser --local-image lumyte-ci-dependencies:browser --repository "$REPOSITORY"
