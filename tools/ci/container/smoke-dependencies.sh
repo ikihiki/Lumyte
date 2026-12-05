@@ -10,6 +10,9 @@ git archive HEAD | tar -xf - -C "$out"
 # Exercise the current transport even before these edits are committed.
 cp "$repo/tools/ci/prebuilt.py" "$out/tools/ci/prebuilt.py"
 docker run --rm --network none -v "$out:/workspace" -w /workspace "$image" bash -euc '
+    # This generated bind-mount belongs to the host runner, not container root.
+    # Trust only this owned disposable snapshot, never a wildcard.
+    git config --global --add safe.directory /workspace
     git init -q
     git add .
     git -c user.name=Smoke -c user.email=smoke@invalid commit -qm fixture
