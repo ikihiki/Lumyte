@@ -29,7 +29,7 @@ internal static class MapLibreDynamicPaint
                 expressions.Add(key, MapStyleExpression.Parse(expressionNode.ToJsonString()));
                 properties[key] = key switch
                 {
-                    "fill-color" or "line-color" or "circle-color" => JsonValue.Create("#000000"),
+                    "fill-color" or "line-color" or "circle-color" or "fill-outline-color" => JsonValue.Create("#000000"),
                     "fill-opacity" or "line-opacity" or "circle-opacity" => JsonValue.Create(1d),
                     "line-width" => JsonValue.Create(1d),
                     "circle-radius" => JsonValue.Create(5d),
@@ -53,6 +53,7 @@ internal static class MapLibreDynamicPaint
 
         // Preserve the unmultiplied literal color and opacity when only one is an expression.
         object literalColor = paint?[type + "-color"]?.GetValue<string>() ?? "#000000";
+        string? literalOutline = paint?["fill-outline-color"]?.GetValue<string>();
         double literalOpacity = paint?[type + "-opacity"]?.GetValue<double>() ?? 1;
         double literalWidth = paint?["line-width"]?.GetValue<double>() ?? 1;
         double[]? literalDash = paint?["line-dasharray"] is JsonArray dash ? dash.Select(item => item!.GetValue<double>()).ToArray() : null;
@@ -119,7 +120,17 @@ internal static class MapLibreDynamicPaint
                 }
             }
 
-            return new(basis.SourceLayer, color, stroke, radius, basis.Rule, pattern);
+            SRgba<float>? outlineColor = null;
+            if (type == "fill" && (literalOutline is not null || expressions.ContainsKey("fill-outline-color")))
+            {
+                object? value = Value("fill-outline-color", literalOutline);
+                SRgba<float> outline = value is SRgba<float> direct ? direct
+                    : value is string outlineText && MapStyleColor.TryParse(outlineText, out SRgba<float> parsedOutline) ? parsedOutline
+                    : throw new InvalidOperationException("Expected outline color expression result.");
+                outlineColor = new(outline.R, outline.G, outline.B, outline.A * (float)opacity);
+            }
+
+            return new(basis.SourceLayer, color, stroke, radius, basis.Rule, pattern, outlineColor: outlineColor);
         };
         using var document = JsonDocument.Parse(node.ToJsonString());
         return document.RootElement.Clone();

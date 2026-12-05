@@ -28,6 +28,15 @@ public sealed class MapLibreStyleTests
         Assert.Equal(5, style.Layers[2].PointRadius);
     }
 
+    /// <summary>Explicit polygon outline alpha is multiplied by fill opacity.</summary>
+    [Fact]
+    public void ImportsFillOutline()
+    {
+        MapStyle style = Parse("""{"id":"x","type":"fill","source":"osm","source-layer":"land","paint":{"fill-outline-color":"#ff000080","fill-opacity":0.5}}""");
+        Assert.NotNull(style.Layers[0].OutlinePaint);
+        Assert.Equal(128f / 255 * 0.5f, style.Layers[0].OutlineColor!.Value.A, 6);
+    }
+
     /// <summary>Unsupported visible rendering is not silently approximated.</summary>
     /// <param name="layer">Unsupported layer definition.</param>
     [Theory]

@@ -24,7 +24,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `paint.fill-layer-opacity`: 未対応
 - `paint.fill-layer-blend`: 未対応
 - `paint.fill-color`: 基本対応（literal／対応済み式）
-- `paint.fill-outline-color`: 未対応
+- `paint.fill-outline-color`: 基本対応（明示色literal／対応済み式、1 logical pixelの輪郭。既定境界AAとの仕様差分は未検証）
 - `paint.fill-translate`: 未対応
 - `paint.fill-translate-anchor`: 未対応
 - `paint.fill-pattern`: 未対応
@@ -162,3 +162,12 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - 単一exponential stopは定数として扱います。数値stop入力は有限・昇順・重複なしを要求し、不正なpair形状や未実装のcomposite入力はimport時に拒否します。
 - CPU試験は同等のmodern expressionと5ズームでdash描画コマンド数を比較します。公式エンジンとのピクセル一致やGPU表示試験ではありません。
 - identity／composite functions、型不一致時の仕様どおりのdefault選択は未対応です。
+
+
+## Polygon outline milestone
+
+- MapStyleLayerにoutlineColor／OutlinePaintを追加し、同じpolygon pathをfill後に1 logical pixelでstrokeします。穴も輪郭対象です。
+- importerのfill-outline-colorとfill-opacityを結合し、式／旧式functionの解決をpreflightと記録で共有します。
+- 追加strokeのCPU予約は保守的に2倍計上し、予約不足時はcanvasへ出力する前に拒否します。
+- CPU試験: API、import、alpha、zoom式、非fillへの指定拒否、予約不足時のatomicity。
+- GPU試験にDPI=2の外周／穴境界／内部色チェックを追加しましたが、このcheckpointではGPU試験はskipです。MapLibreの既定AAフリンジ・fill-antialias切替・ピクセル一致は未対応／未検証です。

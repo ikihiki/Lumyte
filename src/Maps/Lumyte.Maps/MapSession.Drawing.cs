@@ -111,6 +111,10 @@ public sealed partial class MapSession
                                         else
                                         {
                                             canvas.FillPath(geometry, active.Paint, FillRule2D.NonZero);
+                                            if (active.OutlinePaint is { } outline)
+                                            {
+                                                canvas.StrokePath(geometry, outline, new StrokeStyle2D { Width = 1 });
+                                            }
                                         }
                                     }
                                 }
@@ -356,6 +360,11 @@ public sealed partial class MapSession
                         foreach (MapTilePath path in feature.Paths)
                         {
                             charge = checked(charge + 256 + ((active.PointRadius is null ? 192L : 2048L) * (path.Points.Length + 1)));
+                        }
+
+                        if (active.OutlinePaint is not null)
+                        {
+                            charge = checked(charge * 2);
                         }
 
                         perCopy = checked(perCopy + charge);
