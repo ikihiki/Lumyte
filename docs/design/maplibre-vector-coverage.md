@@ -1990,3 +1990,48 @@ renderer output near an original source boundary. No implemented-unverified work
 remains in this group. Mesa lavapipe is not hardware, Browser/AOT, cross-tile
 placement history or official renderer golden equivalence. Progress is local and
 unpushed; comprehensive requested coverage remains unfinished.
+
+## Local bounded glyph PBF bitmap / metrics preparation group
+
+MapLibreGlyphDecoder uses existing protobuf-net.Core via MvtWireReader and
+DecodeBudget rather than introducing a custom wire implementation. Explicit
+expected font-stack identity and256-aligned Unicode range prevent unrelated
+responses from becoming valid snapshots. Exactly one stack, matching range text,
+unique required glyph fields/ids, correct wire types and strict UTF8 are enforced;
+unknown legal wire fields skip within bounded input. Up to256 Unicode scalars
+including supplementary planes are copied, with no synthesized missing glyphs.
+Surrogate blocks/ids, oversized metrics, duplicate stacks/metadata/glyphs and
+malformed/truncated/group wire encodings reject without partial publication.
+
+Immutable CPU glyphs retain raw alpha bytes, source-unit width/height/advance and
+signed bearings. The protocol's three-texel border is checked against bitmap
+length; dimensions are bounded256 each, bearing magnitude/advance4096, and blank
+glyphs require zero width/height/bitmap. No SDF contour/range/encoding profile is
+inferred from bitmap appearance. Input hard cap4MiB composes with explicit profile
+input/cumulative decode/reservation limits. MaxFeatures bounds glyph count,
+MaxVertices bounds bitmap texels, MaxAttributeBytes bounds metadata/shared scratch.
+Fixed256-entry scratch and final arrays/strings/records are charged conservatively;
+PeakBuildBytes includes the full original input, not just the nested stack view.
+Cancellation is checked before/after bounded scans and between fields/glyphs.
+Callers must not mutate input during decode; final snapshots retain no input view.
+
+This prepares CPU data only: no glyph URI acquisition/cache/font shaping, atlas
+upload, native text binding, GPU pins or owner/stop/drain changes. Generic HTTP
+scope still rejects percent-encoded paths; future font-stack URL integration must
+provide narrow validated glyph-segment handling rather than loosening that policy.
+Wire-field/border reference: MapLibre GL JS src/style/parse_glyph_pbf.ts
+(https://github.com/maplibre/maplibre-gl-js/blob/main/src/style/parse_glyph_pbf.ts).
+No glyph rendering compatibility is claimed from successful PBF parsing.
+
+Full official Fallout Maps tile/HTTP243 passed/0 skipped
+(/tmp/lumyte-glyph-range-complete.log;535ms tests/36s group), including19 glyph
+regressions plus existing MVT/HTTP/style/source/resource lifecycle tests. Fixtures
+cover bitmap copy isolation, signed metrics, empty glyphs/ranges, supplementary
+Unicode through U+10FFFF, reordered/unknown fields, identity/type/duplicate/size/
+truncation/UTF8 rejection, individual metric overflow, exact reservation success
+and one-byte-short failure, profile input/decode/attribute/count/texel caps, hard
+input cap and cancellation. A trailing-newline analyzer issue was corrected before
+verification; final boundary hardening was followed by the complete suite again.
+No implemented-unverified work remains in this group. No new GPU/Browser/AOT or
+live glyph-service evidence is claimed. Changes remain local/unpushed and the
+comprehensive objective remains unfinished.

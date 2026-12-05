@@ -44,3 +44,25 @@ Mvt assemblyはHttpへ依存しない。
 
 従来のlayerに加え、railways／waterways／boundariesはLineString、landuse／landcover／parks／aerowaysはPolygonとして受理します。道路階層・橋・トンネル等の原始タグを文字列属性へ残すと、`MapStyleRule`で描き分けられます。
 decoder variantを更新してcache identityを分離します。任意の第三者MVT schemaやCartoCSSへの互換性を意味しません。[表現とデータ契約](../../../docs/design/map-cartographic-capabilities.md)を参照してください。
+
+## MapLibre glyph PBFのCPU準備
+
+`MapLibreGlyphDecoder.Decode(input, expectedFontStack, rangeStart, profile, token)`は、
+明示した1 font stack／256コードポイント範囲の文字画像とmetricsを入力からコピーします。
+`MapLibreGlyphRange.Glyphs`は最大256の一意なUnicode scalarを入力順に保持し、欠損文字を
+補完しません。font stack／range宣言の完全一致、正しいwire型、required field、重複、
+UTF8、符号付きbearing、bitmapの寸法を検証します。画像は3texel borderを含むraw byte列で、
+ink幅・高さ各256まで、空白glyphは幅・高さ・bitmap全て0を受理します。advance／bearingは
+有限の準備上限4096、入力はprofileと別に4MiB hard capです。
+
+既存protobuf-net.Coreと共通wire adapter／DecodeBudgetを利用します。
+profileのMaxFeaturesはglyph数、MaxVerticesはbitmap texel総数、MaxAttributeBytesは
+metadataと共通scratch上限、MaxDecodedBytes／MaxReservationBytesPerTileはそれぞれ
+累積decoder領域／入力を含む領域を制限します。RetainedBytes／PeakBuildBytesは保守的な
+managed領域の課金で、process RSS／protobuf runtimeの全内部領域を保証するものではありません。
+入力はDecode中に変更しないでください。完了後は入力を変更・解放してもsnapshotは独立します。
+wire scanとglyph処理の境界でtokenを検査し、キャンセル／不正入力は部分結果を返しません。
+
+これはCPU bitmap／metricsの準備だけです。glyph URL取得・cache・shaping・atlas upload・
+描画への接続はまだありません。SDFのrange／contour／sampling profileを推測せず、既存GPU
+owner・submission完了・MapSession stop契約を変更しません。
