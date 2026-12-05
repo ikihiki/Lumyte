@@ -71,7 +71,9 @@ CPU snapshot・style・font engine・画像patternの常駐領域はホストが
 衝突判定は単純AABB列であり、既定1,024採用の上限を持つ。大規模な空間indexや一定の処理時間は保証しない。
 
 ラベル／記号はtileの所有外anchorを除外するが、文字全体をtile境界で切らずviewportでclipする。
-view外の隣接tileを文字のためだけに取得することはない。
+準備済み文字／記号のbounds・offset・haloから保守的な余白を求め、fixed／finite／spatial共通で画面外ownerの重なりも記録する。
+spatial需要にも同じ余白を適用し、追加tileを既存のMaxPendingTiles・常駐予算・fallback・LRUへ含める。巨大な余白で需要上限を超えた場合も部分走査せず既存のoverflow扱いにする。
+所有判定は投影前のsource／owner tile座標で行う。整数pointはInt128の交差積比較、線／面のanchorもsource座標で計算し、cameraの浮動小数点丸めで半開境界が変わらないようにする。
 同じfeatureのiconとtextを別passにすると互いを衝突対象にするため、組として扱う場合は一つのsnapshotにまとめる。
 
 ## 現時点で保証しないこと
