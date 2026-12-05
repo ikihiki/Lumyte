@@ -40,18 +40,18 @@ public sealed class GraphicsTemplateBuffer<T> : GraphicsTemplateStorage
 
     internal override void Declare(GraphicsPipelinePass pass, GraphicsPipelineResource resource, ulong offset, ulong count, BarrierScope scope, bool discard, bool registerReference = true)
     {
-        if (discard && (offset != 0 || count != Count))
-        {
-            throw new ArgumentException("Discard requires the entire buffer.");
-        }
+        GraphicsPipelineValidation.WholeDiscard(offset, count, Count, discard);
 
         pass.UseBufferCore((GraphicsPipelineBuffer<T>)resource, offset, count, scope, discard, repeated: true, registerReference);
     }
 
     internal override void ValidateUse(ulong offset, ulong count, BarrierScope scope, bool discard)
     {
-        using var owner = new GraphicsPipelineBuilder();
-        Declare(owner.AddPass("validate", _ => { }), new GraphicsPipelineBuffer<T>(owner, Description, Name), offset, count, scope, discard);
+        GraphicsPipelineValidation.WholeDiscard(offset, count, Count, discard);
+        GraphicsPipelineValidation.BufferRange(offset, count, Count);
+        GraphicsPipelineValidation.Scope(scope, required: true);
+        GraphicsPipelineValidation.BufferAccess(Description.Usage, Description.Memory, scope);
+        GraphicsPipelineValidation.Discard(scope, discard);
     }
 
     internal override void Export(GraphicsPipelineBuilder builder, GraphicsPipelineResource resource, BarrierScope scope) => builder.ExportBuffer((GraphicsPipelineBuffer<T>)resource, scope);

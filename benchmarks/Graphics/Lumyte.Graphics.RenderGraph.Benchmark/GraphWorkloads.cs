@@ -17,6 +17,22 @@ public static class GraphWorkloads
     /// <returns>The caller-owned graph.</returns>
     public static Graph Build(CpuGraphicsDevice device, IGraphicsBuffer<uint> source, int passCount, GraphShape shape, IList<int>? order = null)
     {
+        using RenderGraph graph = Define(device, source, passCount, shape, order);
+        using GraphicsBoundPipelineTemplate template = graph.CompileToTemplate();
+        var execution = new Graph(device);
+        execution.Invoke(template);
+        return execution;
+    }
+
+    /// <summary>Authors a fresh public graph without compiling a template or admitting an invocation.</summary>
+    /// <param name="device">The borrowed mock device.</param>
+    /// <param name="source">The concrete borrowed input.</param>
+    /// <param name="passCount">The authored pass count.</param>
+    /// <param name="shape">The dependency shape.</param>
+    /// <param name="order">The optional correctness observer.</param>
+    /// <returns>The open author, owned by the caller.</returns>
+    public static RenderGraph Define(CpuGraphicsDevice device, IGraphicsBuffer<uint> source, int passCount, GraphShape shape, IList<int>? order = null)
+    {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(passCount);
         var graph = new Lumyte.Graphics.RenderGraph.RenderGraph(device);
         BarrierScope read = new(PipelineStage.Copy, ResourceAccess.CopyRead);
@@ -76,9 +92,6 @@ public static class GraphWorkloads
         graph.ExportBuffer(previous, read);
         RenderGraphBuffer<uint> dead = graph.CreateBuffer(new BufferDesc<uint> { Count = 64, Usage = BufferUsage.CopyDestination }, "dead");
         graph.AddPass("dead", _ => throw new InvalidOperationException("Culled branch was recorded.")).UseBuffer(dead, write);
-        using GraphicsBoundPipelineTemplate template = graph.CompileToTemplate();
-        var execution = new Graph(device);
-        execution.Invoke(template);
-        return execution;
+        return graph;
     }
 }

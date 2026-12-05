@@ -135,9 +135,8 @@ public sealed partial class GraphicsPipelineTemplateBuilder
 
         if (state != TextureState.Present)
         {
-            using var validation = new GraphicsPipelineBuilder();
-            var symbol = new GraphicsPipelineTexture(validation, texture.Description, texture.Name);
-            validation.ExportTexture(symbol, state, scope);
+            GraphicsPipelineValidation.Scope(scope, required: true);
+            GraphicsPipelineValidation.ValidateTextureState(texture.Description.Format, texture.Description.Usage, true, state, scope);
         }
 
         _outputs.Add(texture);

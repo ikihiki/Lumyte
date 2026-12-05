@@ -30,16 +30,7 @@ public sealed class GraphicsPipelineShaderDataBuffer<T> : GraphicsPipelineResour
 
     internal override IDisposable Create(IGraphicDevice device) => device.CreateShaderDataBuffer<T>(_artifact!, _count, _declaredMemory);
 
-    internal override void Validate(TextureState state, BarrierScope scope)
-    {
-        ResourceAccess allowed = Memory == MemoryPreference.Upload
-            ? ResourceAccess.HostWrite | ResourceAccess.CopyRead
-            : ResourceAccess.CopyWrite | ResourceAccess.ShaderRead;
-        if ((scope.Access & ~allowed) != 0)
-        {
-            throw new ArgumentException("Shader data access conflicts with its memory preference.");
-        }
-    }
+    internal override void Validate(TextureState state, BarrierScope scope) => GraphicsPipelineValidation.ShaderDataAccess(Memory, scope);
 
     internal override void Barrier(IGraphicsCommandBuffer commands, object allocation, TextureState beforeState, TextureState afterState, BarrierScope before, BarrierScope after)
     {

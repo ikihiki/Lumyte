@@ -29,6 +29,13 @@ public class GraphBenchmarks
         _source = _device.CreateBuffer<uint>(new() { Count = 64, Usage = BufferUsage.CopySource | BufferUsage.CopyDestination });
     }
 
+    /// <summary>Authors and disposes only; excludes CompileToTemplate, Invoke and final Compile.</summary>
+    [Benchmark]
+    public void AuthorOnly()
+    {
+        using RenderGraph graph = GraphWorkloads.Define(_device, _source, PassCount, Shape);
+    }
+
     /// <summary>Builds and compiles a fresh graph; does not allocate its temporary buffers.</summary>
     /// <returns>The nonempty plan's statistics.</returns>
     [Benchmark]

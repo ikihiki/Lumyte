@@ -339,37 +339,50 @@ public sealed partial class GraphicsPipelineTemplateBuilder
             pass.KeepAlive();
         }
 
-        var all = new Dictionary<GraphicsResourceField, GraphicsLogicalResource>(input.Resources);
+        foreach (GraphicsLogicalResource resource in output.Values)
+        {
+            if (resource.IsAllocation && resource.Producer is null)
+            {
+                resource.Producer = pass;
+            }
+        }
+
+        // Preserve merged-dictionary insertion order without cloning either immutable correspondence.
+        foreach ((GraphicsResourceField field, GraphicsLogicalResource resource) in input.Resources)
+        {
+            AddDependency(output.TryGetValue(field, out GraphicsLogicalResource? replacement) ? replacement : resource);
+        }
+
         foreach ((GraphicsResourceField field, GraphicsLogicalResource resource) in output)
         {
-            all[field] = resource;
+            if (!input.Resources.ContainsKey(field))
+            {
+                AddDependency(resource);
+            }
         }
 
-        foreach (GraphicsLogicalResource resource in output.Values.Where(resource => resource.IsAllocation && resource.Producer is null))
+        void AddDependency(GraphicsLogicalResource resource)
         {
-            resource.Producer = pass;
-        }
-
-        foreach (GraphicsTemplatePass dependency in all.Values.Select(resource => resource.Producer).OfType<GraphicsTemplatePass>().Distinct())
-        {
-            if (!ReferenceEquals(dependency, pass) && !ReferenceEquals(dependency, input.Producer))
+            if (resource.Producer is { } dependency && !ReferenceEquals(dependency, pass) && !ReferenceEquals(dependency, input.Producer))
             {
                 pass.DependsOn(dependency);
             }
         }
 
+        GraphicsLogicalResource Resolve(GraphicsResourceField field) => output.TryGetValue(field, out GraphicsLogicalResource? resource) ? resource : input.Resources[field];
+
         foreach (GraphicsResourceAccess access in contract.Accesses)
         {
             if (access.Range.View is { } view)
             {
-                GraphicsLogicalResource logical = all[access.Field];
+                GraphicsLogicalResource logical = Resolve(access.Field);
                 if (_typedViews.Add((logical, GraphicsViewRecipe.Normalize((Lumyte.Graphics.Abstractions.TextureDesc)logical.Descriptor.Recipe, view))) && _typedViews.Count > GraphicsViewRecipe.MaximumViews)
                 {
                     throw new InvalidOperationException("Expanded stage declarations exceed the 4096 view budget.");
                 }
             }
 
-            GraphicsTypedLowering.Access(pass, all[access.Field].Symbol, access);
+            GraphicsTypedLowering.Access(pass, Resolve(access.Field).Symbol, access);
         }
 
         foreach (GraphicsReferenceRequirement reference in contract.References)
@@ -381,7 +394,7 @@ public sealed partial class GraphicsPipelineTemplateBuilder
             else
             {
                 var resource = (GraphicsReferenceRequirement.ResourceReference)reference;
-                GraphicsLogicalResource logical = all[resource.Field];
+                GraphicsLogicalResource logical = Resolve(resource.Field);
                 GraphicsResourceAccess access = GraphicsContractValidation.ReferenceAccess(resource, contract.Accesses);
                 if (logical.Symbol is GraphicsTemplateTexture texture)
                 {
@@ -403,7 +416,7 @@ public sealed partial class GraphicsPipelineTemplateBuilder
 
         foreach (GraphicsResourceExport export in contract.Exports)
         {
-            object symbol = all[export.Field].Symbol;
+            object symbol = Resolve(export.Field).Symbol;
             if (symbol is GraphicsTemplateTexture texture)
             {
                 ExportTexture(texture, export.State, export.Scope);

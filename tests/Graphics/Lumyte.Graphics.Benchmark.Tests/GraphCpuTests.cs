@@ -91,6 +91,62 @@ public sealed class GraphCpuTests
         Assert.Equal(borrowed, device.Counters.LiveResources);
     }
 
+    /// <summary>The typed correspondence fixture compiles fresh nonempty stage and child graphs.</summary>
+    /// <param name="count">The authored stage count.</param>
+    /// <param name="children">Whether child completion gates are included.</param>
+    /// <param name="live">The expected live stage count.</param>
+    [Theory]
+    [InlineData(4, false, 4)]
+    [InlineData(4, true, 5)]
+    [InlineData(32, false, 32)]
+    [InlineData(32, true, 40)]
+    [InlineData(128, false, 128)]
+    [InlineData(128, true, 160)]
+    public void TypedAuthorFixtureUsesIndependentFreshDefinitions(int count, bool children, int live)
+    {
+        var fixture = new TypedAuthorBenchmarks { PassCount = count, SubPipelines = children };
+        fixture.Setup();
+        try
+        {
+            for (int iteration = 0; iteration < 2; iteration++)
+            {
+                fixture.AuthorOnly();
+                GraphicsPipelineStatistics statistics = fixture.BuildCompile();
+                Assert.Equal(live, statistics.LivePasses);
+                Assert.Equal(8, statistics.Resources);
+                Assert.Equal(0, statistics.TransientResources);
+            }
+        }
+        finally
+        {
+            fixture.Cleanup();
+        }
+    }
+
+    /// <summary>The texture validation fixture is a fresh full chain with no skipped branches.</summary>
+    /// <param name="count">The exact copy count.</param>
+    [Theory]
+    [InlineData(4)]
+    [InlineData(32)]
+    [InlineData(128)]
+    public void TextureAuthorFixtureUsesIndependentFreshDefinitions(int count)
+    {
+        var fixture = new TextureAuthorBenchmarks { PassCount = count };
+        fixture.Setup();
+        try
+        {
+            fixture.AuthorOnly();
+            GraphicsPipelineStatistics statistics = fixture.BuildCompile();
+            Assert.Equal(count, statistics.LivePasses);
+            Assert.Equal(count + 1, statistics.Resources);
+            Assert.Equal(count, statistics.TransientResources);
+        }
+        finally
+        {
+            fixture.Cleanup();
+        }
+    }
+
     /// <summary>Built-in effects prepare and record nonempty stages; shared DAG nodes expand only once.</summary>
     /// <param name="scenario">The built-in effect DAG.</param>
     /// <param name="passes">The exact expected fullscreen pass count.</param>

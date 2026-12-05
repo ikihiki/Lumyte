@@ -44,10 +44,7 @@ public sealed class GraphicsPipelinePass
     /// <returns>This pass for further declarations.</returns>
     internal GraphicsPipelinePass UseTexture(GraphicsPipelineTexture texture, TextureState state, BarrierScope scope, bool discard = false)
     {
-        if (state is TextureState.Undefined or TextureState.Present)
-        {
-            throw new ArgumentException("A pass must declare a defined texture state.", nameof(state));
-        }
+        GraphicsPipelineValidation.PassTextureState(state);
 
         PipelineShaderBinding? binding = state == TextureState.Sampled && (scope.Access & ResourceAccess.ShaderRead) != 0
             ? new(texture, 0, 0, false, ArgumentBufferAccess.Read, lookup => lookup.ReadTexture(texture)) : null;
@@ -98,10 +95,7 @@ public sealed class GraphicsPipelinePass
     internal GraphicsPipelinePass UseTexture(GraphicsPipelineTexture texture, TextureViewDesc view, TextureState state, BarrierScope scope)
     {
         ArgumentNullException.ThrowIfNull(view);
-        if (state != TextureState.Sampled || (scope.Access & ResourceAccess.ShaderRead) == 0)
-        {
-            throw new ArgumentException("Exact argument views require sampled shader-read access.");
-        }
+        GraphicsPipelineValidation.TextureBindingState(state, scope);
 
         AddUse(texture, state, scope, false, new(texture, 0, 0, false, ArgumentBufferAccess.Read, lookup => lookup.ReadTexture(texture, view), view), repeated: true);
         return this;
@@ -188,7 +182,7 @@ public sealed class GraphicsPipelinePass
         where T : unmanaged
     {
         ArgumentNullException.ThrowIfNull(buffer);
-        Range(offset, count, buffer.Count);
+        GraphicsPipelineValidation.BufferRange(offset, count, buffer.Count);
         ArgumentBufferAccess? access = registerReference ? ShaderAccess(scope) : null;
         PipelineShaderBinding binding = new(buffer, offset, count, false, access, access is { } actual ? lookup => lookup.ReadBuffer(buffer, offset, count, actual) : null);
         AddUse(buffer, TextureState.Undefined, scope, discard, binding, repeated);
@@ -199,7 +193,7 @@ public sealed class GraphicsPipelinePass
         where T : struct, IShaderArguments
     {
         ArgumentNullException.ThrowIfNull(buffer);
-        Range(offset, count, buffer.Count);
+        GraphicsPipelineValidation.BufferRange(offset, count, buffer.Count);
         ArgumentBufferAccess? access = registerReference ? ShaderAccess(scope) : null;
         PipelineShaderBinding binding = new(buffer, offset, count, true, access, access is not null ? lookup => lookup.ReadBuffer(buffer, offset, count) : null);
         AddUse(buffer, TextureState.Undefined, scope, discard, binding, repeated);
@@ -210,14 +204,6 @@ public sealed class GraphicsPipelinePass
     {
         ResourceAccess access = scope.Access & (ResourceAccess.ShaderRead | ResourceAccess.ShaderWrite);
         return access == ResourceAccess.None ? null : access == ResourceAccess.ShaderRead ? ArgumentBufferAccess.Read : access == ResourceAccess.ShaderWrite ? ArgumentBufferAccess.Write : ArgumentBufferAccess.ReadWrite;
-    }
-
-    private static void Range(ulong offset, ulong count, ulong total)
-    {
-        if (count == 0 || offset > total || count > total - offset)
-        {
-            throw new ArgumentOutOfRangeException(nameof(count));
-        }
     }
 
     private GraphicsPipelinePass UseSamplerCore(GraphicsPipelineSampler sampler)
@@ -243,10 +229,7 @@ public sealed class GraphicsPipelinePass
 
         GraphicsPipelineValidation.Scope(scope, required: true);
         resource.Validate(state, scope);
-        if (discard && (!GraphicsPipelineValidation.IsWrite(scope) || (scope.Access & ~GraphicsPipelineValidation.Writes) != 0))
-        {
-            throw new ArgumentException("Discard requires write-only access and overwrites the entire allocation.", nameof(discard));
-        }
+        GraphicsPipelineValidation.Discard(scope, discard);
 
         int previous = _uses.FindIndex(use => ReferenceEquals(use.Resource, resource));
         if (previous >= 0)
