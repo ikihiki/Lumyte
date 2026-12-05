@@ -128,7 +128,7 @@ public sealed partial class MapLabelStyle
         KeepUpright = keepUpright;
         RepeatDistance = repeatDistance;
         Placement = placement;
-        AvoidCollisions = avoidCollisions;
+        Overlap = avoidCollisions ? MapSymbolOverlap.Never : MapSymbolOverlap.Always;
         IgnorePlacement = ignorePlacement;
         CollisionPadding = collisionPadding;
         HaloWidth = haloWidth;
@@ -172,8 +172,8 @@ public sealed partial class MapLabelStyle
     /// <summary>Gets the anchor strategy.</summary>
     public MapLabelPlacement Placement { get; }
 
-    /// <summary>Gets a value indicating whether earlier accepted labels block this pass.</summary>
-    public bool AvoidCollisions { get; }
+    /// <summary>Gets a value indicating whether the static collision policy tests earlier symbols; resolve camera policies with ResolveOverlap.</summary>
+    public bool AvoidCollisions => Overlap != MapSymbolOverlap.Always;
 
     /// <summary>Gets a value indicating whether this label does not block later collision placement.</summary>
     public bool IgnorePlacement { get; }

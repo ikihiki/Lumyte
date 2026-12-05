@@ -378,12 +378,12 @@ public sealed partial class MapSession
         }
 
         if (ink.Left >= _viewport.X || ink.Right <= 0 || ink.Top >= _viewport.Y || ink.Bottom <= 0
-            || (style.AvoidCollisions && accepted.Any(other => !other.IgnorePlacement && bounds.Left < other.Right && bounds.Right > other.Left && bounds.Top < other.Bottom && bounds.Bottom > other.Top)))
+            || HasSymbolCollision(bounds, style, accepted))
         {
             return false;
         }
 
-        accepted.Add(bounds with { IgnorePlacement = style.IgnorePlacement });
+        accepted.Add(AcceptedSymbolBounds(bounds, style));
         DrawPlacedLabel(canvas, style, feature, placements);
 
         return true;
@@ -405,10 +405,21 @@ public sealed partial class MapSession
         return new(ink.Left - style.CollisionPadding, ink.Top - style.CollisionPadding, ink.Right + style.CollisionPadding, ink.Bottom + style.CollisionPadding);
     }
 
+    private LabelBox AcceptedSymbolBounds(LabelBox bounds, MapLabelStyle style)
+        => bounds with { IgnorePlacement = style.IgnorePlacement, Overlap = style.ResolveOverlap(Camera.Zoom) };
+
+    private bool HasSymbolCollision(LabelBox bounds, MapLabelStyle style, List<LabelBox> accepted)
+    {
+        MapSymbolOverlap mode = style.ResolveOverlap(Camera.Zoom);
+        return mode != MapSymbolOverlap.Always && accepted.Any(other => !other.IgnorePlacement &&
+            (mode == MapSymbolOverlap.Never || other.Overlap == MapSymbolOverlap.Never) &&
+            bounds.Left < other.Right && bounds.Right > other.Left && bounds.Top < other.Bottom && bounds.Bottom > other.Top);
+    }
+
     private bool PairComponentFits(LabelBox bounds, MapLabelStyle style, List<LabelBox> accepted, LabelBox? tile)
         => bounds.Left + style.CollisionPadding < _viewport.X && bounds.Right - style.CollisionPadding > 0 && bounds.Top + style.CollisionPadding < _viewport.Y && bounds.Bottom - style.CollisionPadding > 0
             && (tile is null || (bounds.Left >= tile.Value.Left && bounds.Right <= tile.Value.Right && bounds.Top >= tile.Value.Top && bounds.Bottom <= tile.Value.Bottom))
-            && (!style.AvoidCollisions || !accepted.Any(other => !other.IgnorePlacement && bounds.Left < other.Right && bounds.Right > other.Left && bounds.Top < other.Bottom && bounds.Bottom > other.Top));
+            && !HasSymbolCollision(bounds, style, accepted);
 
     private void RecordPairedPoint(DrawingCanvas2D canvas, MapStyleLayer paint, MapTileFeature feature, Vector2 anchor, List<LabelBox> accepted, LabelBox? tile)
     {
@@ -445,11 +456,11 @@ public sealed partial class MapSession
 
                 if (iconFits)
                 {
-                    accepted.Add(iconBounds with { IgnorePlacement = icon.IgnorePlacement });
+                    accepted.Add(AcceptedSymbolBounds(iconBounds, icon));
                     DrawPlacedLabel(canvas, icon, feature, iconGlyphs);
                 }
 
-                accepted.Add(textBounds with { IgnorePlacement = text.IgnorePlacement });
+                accepted.Add(AcceptedSymbolBounds(textBounds, text));
                 DrawPlacedLabel(canvas, text, feature, textGlyphs);
                 return;
             }
@@ -457,7 +468,7 @@ public sealed partial class MapSession
 
         if (paint.TextOptional && iconFits && accepted.Count < _options.MaxLabels)
         {
-            accepted.Add(iconBounds with { IgnorePlacement = icon.IgnorePlacement });
+            accepted.Add(AcceptedSymbolBounds(iconBounds, icon));
             DrawPlacedLabel(canvas, icon, feature, iconGlyphs);
         }
     }
@@ -485,9 +496,9 @@ public sealed partial class MapSession
             bool iconFits = iconLayout is not null && PairComponentFits(iconBounds, icon, accepted, tile);
             if (textFits && iconFits && accepted.Count <= _options.MaxLabels - 2)
             {
-                accepted.Add(iconBounds with { IgnorePlacement = icon.IgnorePlacement });
+                accepted.Add(AcceptedSymbolBounds(iconBounds, icon));
                 DrawPlacedLabel(canvas, icon, feature, iconGlyphs);
-                accepted.Add(textBounds with { IgnorePlacement = text.IgnorePlacement });
+                accepted.Add(AcceptedSymbolBounds(textBounds, text));
                 DrawPlacedLabel(canvas, text, feature, textGlyphs);
                 return;
             }
@@ -513,12 +524,12 @@ public sealed partial class MapSession
 
         if (textFallback is not null)
         {
-            accepted.Add(textFallbackBounds with { IgnorePlacement = text.IgnorePlacement });
+            accepted.Add(AcceptedSymbolBounds(textFallbackBounds, text));
             DrawPlacedLabel(canvas, text, feature, textFallback);
         }
         else if (iconFallback is not null)
         {
-            accepted.Add(iconFallbackBounds with { IgnorePlacement = icon.IgnorePlacement });
+            accepted.Add(AcceptedSymbolBounds(iconFallbackBounds, icon));
             DrawPlacedLabel(canvas, icon, feature, iconFallback);
         }
     }
@@ -582,5 +593,5 @@ public sealed partial class MapSession
         public Vector4? OwnershipClip { get; init; }
     }
 
-    private readonly record struct LabelBox(double Left, double Top, double Right, double Bottom, bool IgnorePlacement = false);
+    private readonly record struct LabelBox(double Left, double Top, double Right, double Bottom, bool IgnorePlacement = false, MapSymbolOverlap Overlap = MapSymbolOverlap.Never);
 }

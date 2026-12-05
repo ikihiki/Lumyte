@@ -467,6 +467,113 @@ public sealed class CartographicStyleTests
         Assert.Equal(0, canvas.End().Count);
     }
 
+    /// <summary>Both icon and text overlap obey the directed policy matrix and override legacy allow-overlap.</summary>
+    /// <param name="prior">Previously accepted mode.</param>
+    /// <param name="incoming">Incoming symbol mode.</param>
+    /// <param name="visible">Whether the incoming symbol paints.</param>
+    /// <returns>Recorded collision-policy truth table.</returns>
+    [Theory]
+    [InlineData("never", "never", false)]
+    [InlineData("never", "always", true)]
+    [InlineData("never", "cooperative", false)]
+    [InlineData("always", "never", false)]
+    [InlineData("always", "always", true)]
+    [InlineData("always", "cooperative", true)]
+    [InlineData("cooperative", "never", false)]
+    [InlineData("cooperative", "always", true)]
+    [InlineData("cooperative", "cooperative", true)]
+    public async Task SymbolOverlapMatrixAsync(string prior, string incoming, bool visible)
+    {
+        foreach (bool text in new[] { false, true })
+        {
+            string prefix = text ? "text" : "icon";
+            string field = text ? "\"text-font\":[\"Test Font\"],\"text-field\":\"Cafe\"" : "\"icon-image\":\"marker\"";
+            string Layer(string id, string mode, string color) => "{\"id\":\"" + id + "\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{" + field + ",\"" + prefix + "-allow-overlap\":true,\"" + prefix + "-overlap\":\"" + mode + "\"},\"paint\":{\"" + prefix + "-color\":\"" + color + "\"}}";
+            string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[" + Layer("first", prior, "red") + "," + Layer("second", incoming, "blue") + "]}";
+            var catalog = new MapLibreTextCatalog(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, ["Test Font"]);
+            MapStyle imported = MapLibreStyle.Parse(json, "schema", "v1", "osm", new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") }, new Dictionary<string, MapLibreTextCatalog> { ["first"] = catalog, ["second"] = catalog });
+            var point = new MapTileFeature(1, MapGeometryType.Point, [new([new(512, 512)], false)], []);
+            var content = new MapTileContent([new("poi", 1024, [point])], "v1", 65536, 65536);
+            await using Scene scene = await Scene.CreateAsync(imported.Layers.ToArray(), content: content);
+            System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+            FillPathCommand2D[] fills = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(Record(scene.Map))!).OfType<FillPathCommand2D>().ToArray();
+            Assert.Equal(visible ? 2 : 1, fills.Length);
+            if (visible)
+            {
+                Assert.Equal(1, Assert.IsType<SolidPaintNode2D>(fills[1].Paint.Root).Color.B);
+            }
+        }
+    }
+
+    /// <summary>Camera policy changes reach fitted-pair retries while static clones remain unchanged.</summary>
+    /// <param name="zoom">Camera selecting never or cooperative.</param>
+    /// <param name="left">Expected fitted icon origin.</param>
+    /// <returns>Atomic pair and policy clone assertions.</returns>
+    [Theory]
+    [InlineData(0, 86)]
+    [InlineData(1, 114)]
+    public async Task CooperativeFittedPairAsync(double zoom, float left)
+    {
+        var shapes = new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") };
+        var original = MapLabelStyle.Icons(shapes, MapStyleExpression.Parse("\"marker\""), collisionPadding: 0);
+        var expression = MapStyleExpression.Parse("[\"step\",[\"zoom\"],\"never\",1,\"cooperative\"]");
+        MapLabelStyle icon = original.WithOverlap(expression);
+        MapLabelStyle text = original.WithVariableAnchors([new(0.5f, 0.5f), new(1, 0.5f)], [Vector2.Zero, new(-16, 0)]).WithOverlap(expression);
+        MapStyleLayer pair = MapStyleLayer.PairedSymbols("poi", icon, text).WithIconTextFit(MapIconTextFit.Both, new(2, 2, 2, 2));
+        var blocker = MapStyleLayer.Symbols("poi", Layout("blocker"), scale: 0.1f);
+        var point = new MapTileFeature(1, MapGeometryType.Point, [new([new(512, 512)], false)], []);
+        var content = new MapTileContent([new("poi", 1024, [point])], "v1", 65536, 65536);
+        await using Scene scene = await Scene.CreateAsync([blocker, pair], content: content);
+        scene.Map.SetCamera(new(0, 0, zoom));
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        FillPathCommand2D[] fills = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(Record(scene.Map))!).OfType<FillPathCommand2D>().ToArray();
+        Assert.Equal(3, fills.Length);
+        Assert.Equal(left, fills[1].State.Transform.M31, 4);
+        Assert.Null(original.OverlapExpression);
+        Assert.Equal(MapSymbolOverlap.Never, original.Overlap);
+        Assert.Null(icon.WithOverlap(MapSymbolOverlap.Always).OverlapExpression);
+        Assert.Throws<NotSupportedException>(() => original.WithOverlap(MapStyleExpression.Parse("[\"get\",\"mode\"]")));
+        Assert.Throws<ArgumentOutOfRangeException>(() => original.WithOverlap((MapSymbolOverlap)99));
+    }
+
+    /// <summary>Ignore-placement still wins over collision modes; Always cannot bypass record and label budgets.</summary>
+    /// <returns>Ignored box and bounded recording assertions.</returns>
+    [Fact]
+    public async Task SymbolOverlapBudgetsAsync()
+    {
+        var shapes = new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") };
+        var first = MapLabelStyle.Icons(shapes, MapStyleExpression.Parse("\"marker\""), ignorePlacement: true);
+        MapLabelStyle second = first.WithOverlap(MapSymbolOverlap.Always);
+        MapStyleLayer[] layers = [MapStyleLayer.Labels("poi", first), MapStyleLayer.Labels("poi", second)];
+        var point = new MapTileFeature(1, MapGeometryType.Point, [new([new(512, 512)], false)], []);
+        var content = new MapTileContent([new("poi", 1024, [point])], "v1", 65536, 65536);
+        await using Scene limited = await Scene.CreateAsync(layers, new() { MaxLabels = 1, MaxLabelCandidates = 4 }, content: content);
+        await using Scene ignored = await Scene.CreateAsync([layers[0], MapStyleLayer.Labels("poi", first.WithOverlap(MapSymbolOverlap.Cooperative))], content: content);
+        Assert.Equal(3, Record(ignored.Map).Count);
+        Assert.Equal(2, Record(limited.Map).Count);
+        await using Scene budget = await Scene.CreateAsync(layers, new() { MaxLabels = 1, MaxLabelCandidates = 1 }, content: content);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => budget.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
+    /// <summary>Invalid camera mode results fail before any canvas write.</summary>
+    /// <returns>Preflight rejection of unknown mode and non-string output.</returns>
+    [Fact]
+    public async Task SymbolOverlapPreflightAsync()
+    {
+        foreach (string expression in new[] { "[\"literal\",\"bad\"]", "[\"literal\",1]" })
+        {
+            var style = MapLabelStyle.Icons(new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") }, MapStyleExpression.Parse("\"marker\""));
+            await using Scene failed = await Scene.CreateAsync([MapStyleLayer.Labels("poi", style.WithOverlap(MapStyleExpression.Parse(expression)))]);
+            var canvas = new Canvas2D();
+            canvas.Begin();
+            Assert.Throws<InvalidOperationException>(() => failed.Map.Record(canvas));
+            Assert.Equal(0, canvas.End().Count);
+        }
+    }
+
     /// <summary>Circle blur preserves color/opacity resolution and records independent center-local radial fades.</summary>
     /// <returns>Adaptive stops, transforms and immutable clone assertions.</returns>
     [Fact]

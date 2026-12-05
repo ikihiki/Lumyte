@@ -434,6 +434,7 @@ public sealed partial class MapSession
 
     private void ValidateLabelCamera(MapLabelStyle? label)
     {
+        _ = label?.ResolveOverlap(Camera.Zoom);
         _ = label?.ResolveScreenTranslation(Camera.Zoom);
         if (label?.PointOffsetExpression is not { IsFeatureConstant: false } && label is { } offsetStyle)
         {

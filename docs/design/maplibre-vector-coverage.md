@@ -90,7 +90,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.symbol-sort-key`: 制限付き（literal／feature・zoom数値式、tile内で安定昇順。衝突時は低key優先、overlap時は高keyを後描画。global bucket比較未検証）
 - `layout.symbol-z-order`: 未対応
 - `layout.icon-allow-overlap`: 基本対応（literal boolean、point iconのcollision判定）
-- `layout.icon-overlap`: 未対応
+- `layout.icon-overlap`: 制限付き（literal／camera式 never／always／cooperative。先行symbolのmodeを保持し協調衝突判定、明示値はallow-overlapより優先。paired／fit／可変anchor共通、Vulkan検証。公式配置履歴比較未完）
 - `layout.icon-ignore-placement`: 基本対応（literal boolean、後続の衝突判定のみ抑制。配置数・候補数上限は保持）
 - `layout.icon-optional`: 制限付き（literal boolean、固定point pairでicon欠落／衝突時にtextを許可。単独iconでは効果なし）
 - `layout.icon-rotation-alignment`: 未対応
@@ -125,7 +125,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.text-transform`: 基本対応（literal none／uppercase／lowercase。Invariant case、公式Unicode差分未検証）
 - `layout.text-offset`: 基本対応（literal／feature・zoom pair式、emをprepared sizeでlogical pixelsへ変換。式は各軸512上限）
 - `layout.text-allow-overlap`: 基本対応（point、literal boolean）
-- `layout.text-overlap`: 未対応
+- `layout.text-overlap`: 制限付き（literal／camera式 never／always／cooperative。iconと同じ方向付き衝突規則、ignore-placement／候補・配置上限を保持。公式配置履歴比較未完）
 - `layout.text-ignore-placement`: 基本対応（literal boolean、後続の衝突判定のみ抑制。配置数・候補数上限は保持）
 - `layout.text-optional`: 制限付き（literal boolean、固定point pairでtext欠落／衝突時にiconを許可。単独textでは効果なし）
 - `layout.symbol-height-offset`: 未対応
@@ -1456,3 +1456,35 @@ The pinned style reference declares line-gradient only for GeoJSON with lineMetr
 MVT tile-local progress must not be silently substituted for whole-source metrics.
 Line patterns/gradient/blur, glyph/resource recovery and comprehensive coverage
 remain open.
+
+
+## Local cooperative symbol-overlap group
+
+Added MapSymbolOverlap Never/Always/Cooperative and immutable MapLabelStyle
+WithOverlap literal/camera-expression clones. Legacy avoidCollisions=true maps to
+Never, false to Always, preserving existing public getter semantics for those
+modes; the static getter indicates whether collision tests are needed, not the
+resolved camera mode. Cooperative rejects only overlapping earlier Never symbols;
+Never rejects all nonignored earlier modes, Always rejects none. Accepted boxes
+retain their resolved mode for this Record only. IgnorePlacement still removes a
+box from blocking regardless of its mode. No persistent placement history added.
+
+Importer accepts icon-overlap/text-overlap with explicit mode overriding legacy
+allow-overlap; camera-only expressions reject feature dependencies at preparation
+and validate string results before writes. Policy clones preserve prepared label
+snapshots and paired/fitted style fields. Single labels, fixed pairs, optional
+fallbacks and fitted variable-anchor retries share the same directed collision
+predicate. Bounds/candidates/accepted-label caps and CPU reservations remain; no
+IO/upload/graphics owners/disposal or resource pin changes. Existing private label
+setters are assigned only on cloned style snapshots for importer policy application.
+
+Final full MapsSession592 passed/0 skipped, including15 actual software-Vulkan
+tests. CPU exercises all nine directed pairs for both text and icons, explicit
+precedence, camera-driven fitted retry versus cooperative acceptance, prototype
+immutability/reset, invalid mode/dependency, ignore-placement and zero-write budget
+rejection/accepted-label cap. New real vector-icon GPU fixture exercises all nine
+prior/incoming combinations at DPI1/1.5/2 (27 readbacks), with incoming camera
+expressions and half-opacity blue over red; checks expected hidden-red versus
+visible-purple pixels and outside black. Official bucket ordering/placement-history,
+allow-overlap boolean expressions, broad resources/rendering/platform parity and
+comprehensive requested coverage remain unfinished. All changes local/unpushed.

@@ -307,6 +307,16 @@ public static class MapLibreStyle
                     break;
             }
 
+            if (type == "symbol")
+            {
+                for (int pass = firstPass; pass < layers.Count; pass++)
+                {
+                    MapStyleLayer symbols = layers[pass];
+                    bool textOnly = symbols.CompanionLabel is null && layout.TryGetProperty("text-field", out _);
+                    layers[pass] = symbols.WithLabelPolicies(OverlapPolicy(symbols.Label, layout, textOnly ? "text" : "icon"), OverlapPolicy(symbols.CompanionLabel, layout, "text"));
+                }
+            }
+
             for (int pass = firstPass; pass < layers.Count && resolve is not null; pass++)
             {
                 MapStyleLayer basis = layers[pass];
@@ -315,6 +325,32 @@ public static class MapLibreStyle
         }
 
         return new(schemaId, version, background, layers);
+    }
+
+    private static MapLabelStyle? OverlapPolicy(MapLabelStyle? style, JsonElement layout, string prefix)
+    {
+        if (style is null || layout.ValueKind == JsonValueKind.Undefined || !layout.TryGetProperty(prefix + "-overlap", out JsonElement value))
+        {
+            return style;
+        }
+
+        if (value.ValueKind == JsonValueKind.String)
+        {
+            return style.WithOverlap(value.GetString() switch
+            {
+                "never" => MapSymbolOverlap.Never,
+                "always" => MapSymbolOverlap.Always,
+                "cooperative" => MapSymbolOverlap.Cooperative,
+                _ => throw new NotSupportedException("Unsupported symbol overlap mode."),
+            });
+        }
+
+        if (value.ValueKind != JsonValueKind.Array)
+        {
+            throw new NotSupportedException("Symbol overlap requires a string or camera expression.");
+        }
+
+        return style.WithOverlap(MapStyleExpression.Parse(value.GetRawText()));
     }
 
     private static JsonNode TextTokens(string text)
@@ -447,7 +483,7 @@ public static class MapLibreStyle
 
     private static MapStyleLayer TextSymbol(string id, string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts)
     {
-        Check(layout, "visibility", "symbol-sort-key", "symbol-avoid-edges", "symbol-placement", "text-field", "text-font", "text-size", "text-max-width", "text-line-height", "text-letter-spacing", "text-justify", "text-anchor", "text-offset", "text-radial-offset", "text-variable-anchor", "text-variable-anchor-offset", "text-padding", "text-allow-overlap", "text-optional", "text-ignore-placement", "text-transform", "symbol-spacing", "text-keep-upright", "text-max-angle", "text-rotate");
+        Check(layout, "visibility", "symbol-sort-key", "symbol-avoid-edges", "symbol-placement", "text-field", "text-font", "text-size", "text-max-width", "text-line-height", "text-letter-spacing", "text-justify", "text-anchor", "text-offset", "text-radial-offset", "text-variable-anchor", "text-variable-anchor-offset", "text-padding", "text-allow-overlap", "text-overlap", "text-optional", "text-ignore-placement", "text-transform", "symbol-spacing", "text-keep-upright", "text-max-angle", "text-rotate");
         _ = OptionalFlag(layout, "text-optional");
         Check(paint, "text-color", "text-opacity", "text-halo-width", "text-halo-color", "text-translate", "text-translate-anchor");
         if (texts is null || !texts.TryGetValue(id, out MapLibreTextCatalog? catalog) || catalog is null)
@@ -697,7 +733,7 @@ public static class MapLibreStyle
 
     private static MapStyleLayer Symbol(string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, TextLayout2D>? icons, IReadOnlyDictionary<string, MapPreparedSprite>? rasters, bool forceCatalog = false)
     {
-        Check(layout, "visibility", "symbol-sort-key", "symbol-avoid-edges", "symbol-placement", "icon-text-fit", "icon-text-fit-padding", "icon-image", "icon-offset", "icon-anchor", "icon-padding", "icon-allow-overlap", "icon-optional", "icon-ignore-placement", "icon-size", "icon-rotate");
+        Check(layout, "visibility", "symbol-sort-key", "symbol-avoid-edges", "symbol-placement", "icon-text-fit", "icon-text-fit-padding", "icon-image", "icon-offset", "icon-anchor", "icon-padding", "icon-allow-overlap", "icon-overlap", "icon-optional", "icon-ignore-placement", "icon-size", "icon-rotate");
         (MapIconTextFit Mode, Vector4 Padding, MapStyleExpression? ModeExpression, MapStyleExpression? PaddingExpression) fit = IconFit(layout);
         if (fit.Mode != MapIconTextFit.None || fit.ModeExpression is not null || fit.PaddingExpression is not null)
         {

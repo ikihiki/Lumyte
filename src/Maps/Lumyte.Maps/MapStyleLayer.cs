@@ -136,10 +136,10 @@ public sealed partial class MapStyleLayer
     public MapDashStyle? Dash { get; }
 
     /// <summary>Gets the prepared label style, or null for geometry passes.</summary>
-    public MapLabelStyle? Label { get; private init; }
+    public MapLabelStyle? Label { get; private set; }
 
     /// <summary>Gets the required companion text label for an atomic paired point symbol.</summary>
-    public MapLabelStyle? CompanionLabel { get; private init; }
+    public MapLabelStyle? CompanionLabel { get; private set; }
 
     /// <summary>Gets a value indicating whether paired text may survive a missing or blocked icon.</summary>
     public bool IconOptional { get; private init; }
