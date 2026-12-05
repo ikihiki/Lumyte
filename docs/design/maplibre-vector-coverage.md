@@ -1040,3 +1040,26 @@ imported camera line-width recording is checked as well. Full Session469 passed,
 GPU parity claim. Static output typing/property defaults, LAB/HCL/OKLab/OKLCH
 interpolation, arbitrary-magnitude solver/reference error bounds and comprehensive
 upstream fixtures remain unfinished. All changes local; no push/publication.
+
+## Local LAB/HCL interpolation group
+
+`interpolate-lab` and `interpolate-hcl` now share bounded linear/exponential/cubic
+mode parsing and ordered stops. They convert color outputs (including endpoints
+and single-stop constants) to straight SRgba, use D50 CIELAB and shortest-arc HCL
+with neutral-hue rules, interpolate alpha independently and clip final output to
+Drawing2D's bounded sRGB. Single-stop functions no longer evaluate unused inputs.
+
+Compatibility math was adapted from pinned MapLibre style-spec27.1.0
+color_spaces.ts/Color.interpolate rather than adding an unreviewed color engine.
+Full upstream MapLibre/Mapbox/d3-color notices are retained in
+src/Maps/Lumyte.Maps/MapLibre-LICENSE.txt and configured for output/package copying.
+No JavaScript execution, IO, new GPU resource lifetime or unbounded work is added
+to recording; existing expression node/evaluation budgets remain.
+
+Official authored corpus176→323; color fixtures use explicit2e-5 absolute channel
+tolerance (5e-5 with Bezier). Real imported feature-driven polygon midpoints match
+reference RGB bytes at DPI1/2 in a new software-Vulkan readback test; holes/outside
+remain black. Final full Session473 passed/0 skipped, including9 actual GPU tests.
+This does not establish all CSS/static typing/property defaults, arbitrary nested
+unclipped-gamut interpolation, OKLab/OKLCH, hardware/Browser/AOT or full MapLibre
+visual equivalence. All progress local, no push/publication.

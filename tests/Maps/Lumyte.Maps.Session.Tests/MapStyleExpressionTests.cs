@@ -8,6 +8,36 @@ public sealed class MapStyleExpressionTests
 {
     private static readonly MapTileFeature _feature = new(42, MapGeometryType.Point, [], [new("kind", "park"), new("rank", 2L)]);
 
+    /// <summary>CIELAB and HCL outputs are bounded straight-alpha colors, including clamped and single-stop outputs.</summary>
+    /// <param name="op">Perceptual color interpolation operator.</param>
+    [Theory]
+    [InlineData("interpolate-lab")]
+    [InlineData("interpolate-hcl")]
+    public void PerceptualColorResults(string op)
+    {
+        string expression = "[\"" + op + "\",[\"linear\"],[\"zoom\"],0,\"red\",10,\"blue\"]";
+        SRgba<float> first = Assert.IsType<SRgba<float>>(MapStyleExpression.Parse(expression).Evaluate(_feature, -1));
+        Assert.Equal(new SRgba<float>(1, 0, 0, 1), first);
+        SRgba<float> last = Assert.IsType<SRgba<float>>(MapStyleExpression.Parse(expression).Evaluate(_feature, 11));
+        Assert.Equal(new SRgba<float>(0, 0, 1, 1), last);
+        SRgba<float> midpoint = Assert.IsType<SRgba<float>>(MapStyleExpression.Parse(expression).Evaluate(_feature, 5));
+        Assert.InRange(midpoint.R, 0, 1);
+        Assert.InRange(midpoint.G, 0, 1);
+        Assert.InRange(midpoint.B, 0, 1);
+        string single = "[\"" + op + "\",[\"linear\"],[\"get\",\"missing\"],0,\"red\"]";
+        Assert.Equal(first, Assert.IsType<SRgba<float>>(MapStyleExpression.Parse(single).Evaluate(_feature, 5)));
+        string invalid = "[\"" + op + "\",[\"linear\"],0.5,0,1,1,2]";
+        Assert.Throws<InvalidOperationException>(() => MapStyleExpression.Parse(invalid).Evaluate(_feature, 5));
+    }
+
+    /// <summary>Single-stop interpolation does not evaluate an unused missing or failing input.</summary>
+    [Fact]
+    public void SingleStopInputIsLazy()
+    {
+        Assert.Equal(23d, MapStyleExpression.Parse("""["interpolate",["linear"],["get","missing"],0,23]""").Evaluate(_feature, 0));
+        Assert.Equal(23d, MapStyleExpression.Parse("""["interpolate",["linear"],["/",1,0],0,23]""").Evaluate(_feature, 0));
+    }
+
     /// <summary>Bezier interpolation reuses the bounded Mathematics inverse-x solver with exact endpoints and interval scaling.</summary>
     /// <param name="input">Interpolation input.</param>
     /// <param name="expected">Analytically known output.</param>

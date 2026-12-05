@@ -2715,6 +2715,3117 @@
         1
       ],
       "error": true
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        -1,
+        0,
+        "red",
+        1,
+        "blue"
+      ],
+      "expectedColor": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0,
+        0,
+        "red",
+        1,
+        "blue"
+      ],
+      "expectedColor": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0.125,
+        0,
+        "red",
+        1,
+        "blue"
+      ],
+      "expectedColor": [
+        0.9466431048033582,
+        0,
+        0.1910294013144169,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0.5,
+        0,
+        "red",
+        1,
+        "blue"
+      ],
+      "expectedColor": [
+        0.7568197711923849,
+        0,
+        0.5340083308745921,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0.875,
+        0,
+        "red",
+        1,
+        "blue"
+      ],
+      "expectedColor": [
+        0.41845309875142067,
+        0,
+        0.8798581304549217,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        1,
+        0,
+        "red",
+        1,
+        "blue"
+      ],
+      "expectedColor": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        2,
+        0,
+        "red",
+        1,
+        "blue"
+      ],
+      "expectedColor": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        -1,
+        0,
+        "#ff00ff",
+        1,
+        "#00ffff"
+      ],
+      "expectedColor": [
+        1,
+        0,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0,
+        0,
+        "#ff00ff",
+        1,
+        "#00ffff"
+      ],
+      "expectedColor": [
+        1,
+        0,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0.125,
+        0,
+        "#ff00ff",
+        1,
+        "#00ffff"
+      ],
+      "expectedColor": [
+        0.9557674069496117,
+        0.3359894269687404,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0.5,
+        0,
+        "#ff00ff",
+        1,
+        "#00ffff"
+      ],
+      "expectedColor": [
+        0.7767637583775371,
+        0.6814924483538142,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0.875,
+        0,
+        "#ff00ff",
+        1,
+        "#00ffff"
+      ],
+      "expectedColor": [
+        0.42981165343322997,
+        0.9258230924054969,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        1,
+        0,
+        "#ff00ff",
+        1,
+        "#00ffff"
+      ],
+      "expectedColor": [
+        0,
+        1,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        2,
+        0,
+        "#ff00ff",
+        1,
+        "#00ffff"
+      ],
+      "expectedColor": [
+        0,
+        1,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        -1,
+        0,
+        "black",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0,
+        0,
+        "black",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0.125,
+        0,
+        "black",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0.1419271645763159,
+        0.05957683520901711,
+        0.015409992026732034,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0.5,
+        0,
+        "black",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0.47791902598020336,
+        0.1074492987040947,
+        0.044827615968464095,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0.875,
+        0,
+        "black",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0.8633520593398595,
+        0.07244996561037811,
+        0.019142116149936318,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        1,
+        0,
+        "black",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        2,
+        0,
+        "black",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        -1,
+        0,
+        "white",
+        1,
+        "blue"
+      ],
+      "expectedColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0,
+        0,
+        "white",
+        1,
+        "blue"
+      ],
+      "expectedColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0.125,
+        0,
+        "white",
+        1,
+        "blue"
+      ],
+      "expectedColor": [
+        0.9287588590863592,
+        0.8820919773056315,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0.5,
+        0,
+        "white",
+        1,
+        "blue"
+      ],
+      "expectedColor": [
+        0.6859329807294571,
+        0.5379389397427117,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0.875,
+        0,
+        "white",
+        1,
+        "blue"
+      ],
+      "expectedColor": [
+        0.3347936926649259,
+        0.18823409165764554,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        1,
+        0,
+        "white",
+        1,
+        "blue"
+      ],
+      "expectedColor": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        2,
+        0,
+        "white",
+        1,
+        "blue"
+      ],
+      "expectedColor": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        -1,
+        0,
+        "gray",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0.5019607843137255,
+        0.5019607843137255,
+        0.5019607843137255,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0,
+        0,
+        "gray",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0.5019607843137255,
+        0.5019607843137255,
+        0.5019607843137255,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0.125,
+        0,
+        "gray",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0.5862937958756259,
+        0.4778783688819474,
+        0.4458820249383459,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0.5,
+        0,
+        "gray",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0.7855939215840726,
+        0.3817968925751476,
+        0.2784843492128638,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0.875,
+        0,
+        "gray",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0.949231881054354,
+        0.1986816102229496,
+        0.09491681028902671,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        1,
+        0,
+        "gray",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        2,
+        0,
+        "gray",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        -1,
+        0,
+        "black",
+        1,
+        "white"
+      ],
+      "expectedColor": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0,
+        0,
+        "black",
+        1,
+        "white"
+      ],
+      "expectedColor": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0.125,
+        0,
+        "black",
+        1,
+        "white"
+      ],
+      "expectedColor": [
+        0.1274887262670834,
+        0.12748873037429648,
+        0.12748873166243876,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0.5,
+        0,
+        "black",
+        1,
+        "white"
+      ],
+      "expectedColor": [
+        0.4663265994382841,
+        0.4663266111716085,
+        0.46632661485152266,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0.875,
+        0,
+        "black",
+        1,
+        "white"
+      ],
+      "expectedColor": [
+        0.8598616064219058,
+        0.8598616270123918,
+        0.8598616334701712,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        1,
+        0,
+        "black",
+        1,
+        "white"
+      ],
+      "expectedColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        2,
+        0,
+        "black",
+        1,
+        "white"
+      ],
+      "expectedColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        -1,
+        0,
+        "#999999",
+        1,
+        "#999999"
+      ],
+      "expectedColor": [
+        0.6,
+        0.6,
+        0.6,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0,
+        0,
+        "#999999",
+        1,
+        "#999999"
+      ],
+      "expectedColor": [
+        0.6,
+        0.6,
+        0.6,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0.125,
+        0,
+        "#999999",
+        1,
+        "#999999"
+      ],
+      "expectedColor": [
+        0.5999999876303247,
+        0.6000000023721916,
+        0.6000000069956729,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0.5,
+        0,
+        "#999999",
+        1,
+        "#999999"
+      ],
+      "expectedColor": [
+        0.5999999876303247,
+        0.6000000023721916,
+        0.6000000069956729,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0.875,
+        0,
+        "#999999",
+        1,
+        "#999999"
+      ],
+      "expectedColor": [
+        0.5999999876303247,
+        0.6000000023721916,
+        0.6000000069956729,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        1,
+        0,
+        "#999999",
+        1,
+        "#999999"
+      ],
+      "expectedColor": [
+        0.6,
+        0.6,
+        0.6,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        2,
+        0,
+        "#999999",
+        1,
+        "#999999"
+      ],
+      "expectedColor": [
+        0.6,
+        0.6,
+        0.6,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        -1,
+        0,
+        [
+          "rgba",
+          255,
+          0,
+          0,
+          0
+        ],
+        1,
+        [
+          "rgba",
+          0,
+          0,
+          255,
+          0.75
+        ]
+      ],
+      "expectedColor": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0,
+        0,
+        [
+          "rgba",
+          255,
+          0,
+          0,
+          0
+        ],
+        1,
+        [
+          "rgba",
+          0,
+          0,
+          255,
+          0.75
+        ]
+      ],
+      "expectedColor": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0.125,
+        0,
+        [
+          "rgba",
+          255,
+          0,
+          0,
+          0
+        ],
+        1,
+        [
+          "rgba",
+          0,
+          0,
+          255,
+          0.75
+        ]
+      ],
+      "expectedColor": [
+        0.9466431048033582,
+        0,
+        0.1910294013144169,
+        0.09375
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0.5,
+        0,
+        [
+          "rgba",
+          255,
+          0,
+          0,
+          0
+        ],
+        1,
+        [
+          "rgba",
+          0,
+          0,
+          255,
+          0.75
+        ]
+      ],
+      "expectedColor": [
+        0.7568197711923849,
+        0,
+        0.5340083308745921,
+        0.375
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0.875,
+        0,
+        [
+          "rgba",
+          255,
+          0,
+          0,
+          0
+        ],
+        1,
+        [
+          "rgba",
+          0,
+          0,
+          255,
+          0.75
+        ]
+      ],
+      "expectedColor": [
+        0.41845309875142067,
+        0,
+        0.8798581304549218,
+        0.65625
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        1,
+        0,
+        [
+          "rgba",
+          255,
+          0,
+          0,
+          0
+        ],
+        1,
+        [
+          "rgba",
+          0,
+          0,
+          255,
+          0.75
+        ]
+      ],
+      "expectedColor": [
+        0,
+        0,
+        1,
+        0.75
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        2,
+        0,
+        [
+          "rgba",
+          255,
+          0,
+          0,
+          0
+        ],
+        1,
+        [
+          "rgba",
+          0,
+          0,
+          255,
+          0.75
+        ]
+      ],
+      "expectedColor": [
+        0,
+        0,
+        1,
+        0.75
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        -1,
+        0,
+        "transparent",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0,
+        0,
+        "transparent",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0.125,
+        0,
+        "transparent",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0.1419271645763159,
+        0.05957683520901711,
+        0.015409992026732034,
+        0.125
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0.5,
+        0,
+        "transparent",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0.47791902598020336,
+        0.1074492987040947,
+        0.044827615968464095,
+        0.5
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0.875,
+        0,
+        "transparent",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0.8633520593398595,
+        0.07244996561037811,
+        0.019142116149936318,
+        0.875
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        1,
+        0,
+        "transparent",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        2,
+        0,
+        "transparent",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "exponential",
+          2
+        ],
+        0.125,
+        0,
+        "red",
+        1,
+        "blue"
+      ],
+      "expectedColor": [
+        0.9616505537704455,
+        0,
+        0.15346227606808407,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "exponential",
+          2
+        ],
+        0.125,
+        0,
+        "#ff00ff",
+        1,
+        "#00ffff"
+      ],
+      "expectedColor": [
+        0.9685602313941469,
+        0.28499202834090875,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "exponential",
+          2
+        ],
+        0.125,
+        0,
+        "black",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0.11640837797509446,
+        0.04563825845192767,
+        0.011118962026333109,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "cubic-bezier",
+          0,
+          1,
+          0,
+          1
+        ],
+        0.125,
+        0,
+        "red",
+        1,
+        "blue"
+      ],
+      "expectedColor": [
+        0.41845282666434,
+        0,
+        0.8798583005405431,
+        1
+      ],
+      "tolerance": 0.00005
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "cubic-bezier",
+          0,
+          1,
+          0,
+          1
+        ],
+        0.125,
+        0,
+        "#ff00ff",
+        1,
+        "#00ffff"
+      ],
+      "expectedColor": [
+        0.42981137314639684,
+        0.9258232003246435,
+        1,
+        1
+      ],
+      "tolerance": 0.00005
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "cubic-bezier",
+          0,
+          1,
+          0,
+          1
+        ],
+        0.125,
+        0,
+        "black",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0.8633522521440784,
+        0.07244990640953039,
+        0.01914209288071619,
+        1
+      ],
+      "tolerance": 0.00005
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0.5,
+        0,
+        0,
+        1,
+        1
+      ],
+      "error": true
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0.5,
+        0,
+        "red",
+        1,
+        2
+      ],
+      "error": true
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        0.5,
+        0,
+        [
+          "literal",
+          [
+            1,
+            2
+          ]
+        ],
+        1,
+        "blue"
+      ],
+      "error": true
+    },
+    {
+      "expression": [
+        "interpolate-lab",
+        [
+          "linear"
+        ],
+        [
+          "get",
+          "missing"
+        ],
+        0,
+        "red"
+      ],
+      "expectedColor": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        -1,
+        0,
+        "red",
+        1,
+        "blue"
+      ],
+      "expectedColor": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0,
+        0,
+        "red",
+        1,
+        "blue"
+      ],
+      "expectedColor": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0.125,
+        0,
+        "red",
+        1,
+        "blue"
+      ],
+      "expectedColor": [
+        1,
+        0,
+        0.17074835525380214,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0.5,
+        0,
+        "red",
+        1,
+        "blue"
+      ],
+      "expectedColor": [
+        0.9605860648865453,
+        0,
+        0.5258828589872249,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0.875,
+        0,
+        "red",
+        1,
+        "blue"
+      ],
+      "expectedColor": [
+        0.5326672287149826,
+        0,
+        0.9029919315802268,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        1,
+        0,
+        "red",
+        1,
+        "blue"
+      ],
+      "expectedColor": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        2,
+        0,
+        "red",
+        1,
+        "blue"
+      ],
+      "expectedColor": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        -1,
+        0,
+        "#ff00ff",
+        1,
+        "#00ffff"
+      ],
+      "expectedColor": [
+        1,
+        0,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0,
+        0,
+        "#ff00ff",
+        1,
+        "#00ffff"
+      ],
+      "expectedColor": [
+        1,
+        0,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0.125,
+        0,
+        "#ff00ff",
+        1,
+        "#00ffff"
+      ],
+      "expectedColor": [
+        0.8291743053838975,
+        0.3993419786976851,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0.5,
+        0,
+        "#ff00ff",
+        1,
+        "#00ffff"
+      ],
+      "expectedColor": [
+        0,
+        0.7754564174744158,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0.875,
+        0,
+        "#ff00ff",
+        1,
+        "#00ffff"
+      ],
+      "expectedColor": [
+        0,
+        0.9594263895691658,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        1,
+        0,
+        "#ff00ff",
+        1,
+        "#00ffff"
+      ],
+      "expectedColor": [
+        0,
+        1,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        2,
+        0,
+        "#ff00ff",
+        1,
+        "#00ffff"
+      ],
+      "expectedColor": [
+        0,
+        1,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        -1,
+        0,
+        "black",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0,
+        0,
+        "black",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0.125,
+        0,
+        "black",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0.41235526556056523,
+        0,
+        0,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0.5,
+        0,
+        "black",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0.6513646081217551,
+        0,
+        0,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0.875,
+        0,
+        "black",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0.9107780929793093,
+        0,
+        0,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        1,
+        0,
+        "black",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        2,
+        0,
+        "black",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        -1,
+        0,
+        "white",
+        1,
+        "blue"
+      ],
+      "expectedColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0,
+        0,
+        "white",
+        1,
+        "blue"
+      ],
+      "expectedColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0.125,
+        0,
+        "white",
+        1,
+        "blue"
+      ],
+      "expectedColor": [
+        0.9287588590863592,
+        0.8820919773056315,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0.5,
+        0,
+        "white",
+        1,
+        "blue"
+      ],
+      "expectedColor": [
+        0.685932980729457,
+        0.5379389397427118,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0.875,
+        0,
+        "white",
+        1,
+        "blue"
+      ],
+      "expectedColor": [
+        0.3347936926649243,
+        0.18823409165764624,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        1,
+        0,
+        "white",
+        1,
+        "blue"
+      ],
+      "expectedColor": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        2,
+        0,
+        "white",
+        1,
+        "blue"
+      ],
+      "expectedColor": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        -1,
+        0,
+        "gray",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0.5019607843137255,
+        0.5019607843137255,
+        0.5019607843137255,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0,
+        0,
+        "gray",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0.5019607843137255,
+        0.5019607843137255,
+        0.5019607843137255,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0.125,
+        0,
+        "gray",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0.5862937958756259,
+        0.4778783688819474,
+        0.4458820249383459,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0.5,
+        0,
+        "gray",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0.7855939215840726,
+        0.3817968925751476,
+        0.2784843492128638,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0.875,
+        0,
+        "gray",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0.949231881054354,
+        0.1986816102229496,
+        0.09491681028902671,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        1,
+        0,
+        "gray",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        2,
+        0,
+        "gray",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        -1,
+        0,
+        "black",
+        1,
+        "white"
+      ],
+      "expectedColor": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0,
+        0,
+        "black",
+        1,
+        "white"
+      ],
+      "expectedColor": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0.125,
+        0,
+        "black",
+        1,
+        "white"
+      ],
+      "expectedColor": [
+        0.1274887262670834,
+        0.12748873037429648,
+        0.12748873166243876,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0.5,
+        0,
+        "black",
+        1,
+        "white"
+      ],
+      "expectedColor": [
+        0.4663265994382841,
+        0.4663266111716085,
+        0.46632661485152266,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0.875,
+        0,
+        "black",
+        1,
+        "white"
+      ],
+      "expectedColor": [
+        0.8598616064219058,
+        0.8598616270123918,
+        0.8598616334701712,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        1,
+        0,
+        "black",
+        1,
+        "white"
+      ],
+      "expectedColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        2,
+        0,
+        "black",
+        1,
+        "white"
+      ],
+      "expectedColor": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        -1,
+        0,
+        "#999999",
+        1,
+        "#999999"
+      ],
+      "expectedColor": [
+        0.6,
+        0.6,
+        0.6,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0,
+        0,
+        "#999999",
+        1,
+        "#999999"
+      ],
+      "expectedColor": [
+        0.6,
+        0.6,
+        0.6,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0.125,
+        0,
+        "#999999",
+        1,
+        "#999999"
+      ],
+      "expectedColor": [
+        0.5999999876303247,
+        0.6000000023721916,
+        0.6000000069956729,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0.5,
+        0,
+        "#999999",
+        1,
+        "#999999"
+      ],
+      "expectedColor": [
+        0.5999999876303247,
+        0.6000000023721916,
+        0.6000000069956729,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0.875,
+        0,
+        "#999999",
+        1,
+        "#999999"
+      ],
+      "expectedColor": [
+        0.5999999876303247,
+        0.6000000023721916,
+        0.6000000069956729,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        1,
+        0,
+        "#999999",
+        1,
+        "#999999"
+      ],
+      "expectedColor": [
+        0.6,
+        0.6,
+        0.6,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        2,
+        0,
+        "#999999",
+        1,
+        "#999999"
+      ],
+      "expectedColor": [
+        0.6,
+        0.6,
+        0.6,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        -1,
+        0,
+        [
+          "rgba",
+          255,
+          0,
+          0,
+          0
+        ],
+        1,
+        [
+          "rgba",
+          0,
+          0,
+          255,
+          0.75
+        ]
+      ],
+      "expectedColor": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0,
+        0,
+        [
+          "rgba",
+          255,
+          0,
+          0,
+          0
+        ],
+        1,
+        [
+          "rgba",
+          0,
+          0,
+          255,
+          0.75
+        ]
+      ],
+      "expectedColor": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0.125,
+        0,
+        [
+          "rgba",
+          255,
+          0,
+          0,
+          0
+        ],
+        1,
+        [
+          "rgba",
+          0,
+          0,
+          255,
+          0.75
+        ]
+      ],
+      "expectedColor": [
+        1,
+        0,
+        0.17074835525380214,
+        0.09375
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0.5,
+        0,
+        [
+          "rgba",
+          255,
+          0,
+          0,
+          0
+        ],
+        1,
+        [
+          "rgba",
+          0,
+          0,
+          255,
+          0.75
+        ]
+      ],
+      "expectedColor": [
+        0.9605860648865453,
+        0,
+        0.5258828589872249,
+        0.375
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0.875,
+        0,
+        [
+          "rgba",
+          255,
+          0,
+          0,
+          0
+        ],
+        1,
+        [
+          "rgba",
+          0,
+          0,
+          255,
+          0.75
+        ]
+      ],
+      "expectedColor": [
+        0.5326672287149826,
+        0,
+        0.9029919315802268,
+        0.65625
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        1,
+        0,
+        [
+          "rgba",
+          255,
+          0,
+          0,
+          0
+        ],
+        1,
+        [
+          "rgba",
+          0,
+          0,
+          255,
+          0.75
+        ]
+      ],
+      "expectedColor": [
+        0,
+        0,
+        1,
+        0.75
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        2,
+        0,
+        [
+          "rgba",
+          255,
+          0,
+          0,
+          0
+        ],
+        1,
+        [
+          "rgba",
+          0,
+          0,
+          255,
+          0.75
+        ]
+      ],
+      "expectedColor": [
+        0,
+        0,
+        1,
+        0.75
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        -1,
+        0,
+        "transparent",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0,
+        0,
+        "transparent",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0.125,
+        0,
+        "transparent",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0.41235526556056523,
+        0,
+        0,
+        0.125
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0.5,
+        0,
+        "transparent",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0.6513646081217551,
+        0,
+        0,
+        0.5
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0.875,
+        0,
+        "transparent",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0.9107780929793093,
+        0,
+        0,
+        0.875
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        1,
+        0,
+        "transparent",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        2,
+        0,
+        "transparent",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "exponential",
+          2
+        ],
+        0.125,
+        0,
+        "red",
+        1,
+        "blue"
+      ],
+      "expectedColor": [
+        1,
+        0,
+        0.1365448380170254,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "exponential",
+          2
+        ],
+        0.125,
+        0,
+        "#ff00ff",
+        1,
+        "#00ffff"
+      ],
+      "expectedColor": [
+        0.8820947420236948,
+        0.3387553269404437,
+        1,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "exponential",
+          2
+        ],
+        0.125,
+        0,
+        "black",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0.3929120639300744,
+        0,
+        0,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "cubic-bezier",
+          0,
+          1,
+          0,
+          1
+        ],
+        0.125,
+        0,
+        "red",
+        1,
+        "blue"
+      ],
+      "expectedColor": [
+        0.5326668641769885,
+        0,
+        0.9029920875735183,
+        1
+      ],
+      "tolerance": 0.00005
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "cubic-bezier",
+          0,
+          1,
+          0,
+          1
+        ],
+        0.125,
+        0,
+        "#ff00ff",
+        1,
+        "#00ffff"
+      ],
+      "expectedColor": [
+        0,
+        0.9594264537730693,
+        1,
+        1
+      ],
+      "tolerance": 0.00005
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "cubic-bezier",
+          0,
+          1,
+          0,
+          1
+        ],
+        0.125,
+        0,
+        "black",
+        1,
+        "red"
+      ],
+      "expectedColor": [
+        0.9107782200532799,
+        0,
+        0,
+        1
+      ],
+      "tolerance": 0.00005
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0.5,
+        0,
+        0,
+        1,
+        1
+      ],
+      "error": true
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0.5,
+        0,
+        "red",
+        1,
+        2
+      ],
+      "error": true
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        0.5,
+        0,
+        [
+          "literal",
+          [
+            1,
+            2
+          ]
+        ],
+        1,
+        "blue"
+      ],
+      "error": true
+    },
+    {
+      "expression": [
+        "interpolate-hcl",
+        [
+          "linear"
+        ],
+        [
+          "get",
+          "missing"
+        ],
+        0,
+        "red"
+      ],
+      "expectedColor": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        [
+          "get",
+          "missing"
+        ],
+        0,
+        23
+      ],
+      "expected": 23
     }
   ]
 }

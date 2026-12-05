@@ -138,8 +138,9 @@ public sealed class MapStyleExpression
 
         int n = value.GetArrayLength() - 1;
         var args = new Func<Evaluation, object?>[n];
+        bool interpolates = op is "interpolate" or "interpolate-lab" or "interpolate-hcl";
         CubicBezierTiming? timing = null;
-        if (op == "interpolate")
+        if (interpolates)
         {
             Require(n >= 4 && n % 2 == 0, op);
             JsonElement mode = value[1];
@@ -174,7 +175,7 @@ public sealed class MapStyleExpression
             args[0] = _ => basis;
         }
 
-        for (int i = op == "interpolate" ? 1 : 0; i < n; i++)
+        for (int i = interpolates ? 1 : 0; i < n; i++)
         {
             if (op == "match" && i % 2 == 1 && i < n - 1)
             {
@@ -198,14 +199,14 @@ public sealed class MapStyleExpression
             "case" => n >= 3 && n % 2 == 1,
             "match" => n >= 4 && n % 2 == 0,
             "step" => n >= 2 && n % 2 == 0,
-            "interpolate" => true,
+            "interpolate" or "interpolate-lab" or "interpolate-hcl" => true,
             "rgb" => n == 3,
             "rgba" => n == 4,
             "to-color" => n >= 1,
             _ => false,
         };
         Require(valid, op);
-        if (op is "step" or "interpolate")
+        if (op == "step" || interpolates)
         {
             double previous = double.NegativeInfinity;
             for (int i = 3; i < value.GetArrayLength(); i += 2)
@@ -284,10 +285,18 @@ public sealed class MapStyleExpression
 
                     return output;
                 case "interpolate":
+                case "interpolate-lab":
+                case "interpolate-hcl":
+                    object? Stop(int index) => op == "interpolate" ? A(index) : MapStylePerceptualColor.Color(A(index));
+                    if (n == 4)
+                    {
+                        return Stop(3);
+                    }
+
                     double x = D(1);
                     if (x <= D(2))
                     {
-                        return A(3);
+                        return Stop(3);
                     }
 
                     for (int i = 4; i < n; i += 2)
@@ -299,11 +308,12 @@ public sealed class MapStyleExpression
                             double basis = D(0);
                             double t = basis == 1 ? (x - lower) / (upper - lower) : (Math.Pow(basis, x - lower) - 1) / (Math.Pow(basis, upper - lower) - 1);
                             t = Finite(timing is null ? t : timing.Transform(t));
-                            return Interpolate(A(i - 1), A(i + 1), t);
+                            return op == "interpolate" ? Interpolate(A(i - 1), A(i + 1), t)
+                                : MapStylePerceptualColor.Interpolate(MapStylePerceptualColor.Color(A(i - 1)), MapStylePerceptualColor.Color(A(i + 1)), t, op == "interpolate-hcl");
                         }
                     }
 
-                    return A(n - 1);
+                    return Stop(n - 1);
                 case "all": return Enumerable.Range(0, n).All(B);
                 case "any": return Enumerable.Range(0, n).Any(B);
                 case "!": return !B(0);

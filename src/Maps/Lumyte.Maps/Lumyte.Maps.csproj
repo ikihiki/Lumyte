@@ -4,6 +4,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <None Update="MapLibre-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" Pack="true" PackagePath="" />
     <ProjectReference Include="../../Core/Lumyte.Resources/Lumyte.Resources.csproj" />
     <ProjectReference Include="../../Graphics/Lumyte.Graphics.Drawing2D/Lumyte.Graphics.Drawing2D.csproj" />
     <ProjectReference Include="../../Graphics/Lumyte.Graphics.Text/Lumyte.Graphics.Text.csproj" />

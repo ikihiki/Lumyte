@@ -25,3 +25,12 @@ all other numeric cases retain1e-10. The test limits accepted tolerance values.
 Analytical native tests separately assert exact curve results to12 decimal places.
 These normalized authored examples do not establish arbitrary-magnitude error
 bounds, full static expression typing or comprehensive upstream compatibility.
+
+The corpus now totals323 authored cases after147 LAB/HCL/degenerate additions.
+Color-valued official results serialize via Color.rgb as straight, bounded sRGB
+plus alpha. The test compares against SRgba<float> with explicit per-fixture
+absolute tolerance2e-5 (5e-5 for cubic timing), reflecting float storage and the
+reference timing solver. These cases include neutral hues, shortest-arc hue
+selection, transparent colored endpoints, gamut clipping, endpoint coercion,
+single-stop unused inputs and rejected noncolor outputs. Full nested unclipped
+gamut retention and CSS color parsing equivalence are not established.

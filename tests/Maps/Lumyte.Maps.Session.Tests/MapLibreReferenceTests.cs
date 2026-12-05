@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Lumyte.Mathematics.Colors;
 using Xunit;
 
 namespace Lumyte.Maps.Session.Tests;
@@ -21,6 +22,18 @@ public sealed class MapLibreReferenceTests
             {
                 Exception? error = Record.Exception(() => MapStyleExpression.Parse(expression).Evaluate(feature, 5));
                 Assert.True(error is InvalidOperationException or NotSupportedException, expression);
+            }
+            else if (fixture.TryGetProperty("expectedColor", out JsonElement components))
+            {
+                double tolerance = fixture.GetProperty("tolerance").GetDouble();
+                Assert.InRange(tolerance, 1e-10, 5e-5);
+                SRgba<float> color = Assert.IsType<SRgba<float>>(MapStyleExpression.Parse(expression).Evaluate(feature, 5));
+                float[] actual = [color.R, color.G, color.B, color.A];
+                Assert.Equal(4, components.GetArrayLength());
+                for (int component = 0; component < 4; component++)
+                {
+                    Assert.True(Math.Abs(components[component].GetDouble() - actual[component]) <= tolerance, expression);
+                }
             }
             else
             {

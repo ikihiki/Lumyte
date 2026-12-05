@@ -12,6 +12,10 @@ const cases = input.map((expression, index) => {
   if (parsed.result !== 'success') return {expression, error: true};
   try {
     const expected = parsed.value.evaluateWithoutErrorHandling({zoom: 5}, {type: 1, id: 42, properties: {kind: 'park', rank: 2}});
+    if (expected instanceof spec.Color) {
+      const tolerance = expression[1]?.[0] === 'cubic-bezier' ? 5e-5 : 2e-5;
+      return {expression, expectedColor: expected.rgb, tolerance};
+    }
     if (typeof expected === 'number' && !Number.isFinite(expected)) return {expression, error: true};
     // The official unit-Bezier solver terminates at x-error1e-6; our existing
     // bounded Mathematics solver is more precise. Tolerance is explicit per fixture.
