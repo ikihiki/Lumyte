@@ -10,19 +10,6 @@ public static partial class DrawingStages
 {
     private static readonly ConditionalWeakTable<GraphicsShape<DrawInput>, InputSchema> _inputSchemas = new();
 
-    /// <summary>Copies builtin drawing data and declares an explicit per-frame acquisition stage.</summary>
-    /// <param name="list">The recording borrowed during authoring only.</param>
-    /// <param name="target">The fixed target geometry.</param>
-    /// <param name="capabilities">The immutable device capability schema.</param>
-    /// <param name="cancellationToken">Cancellation before native preparation.</param>
-    /// <param name="inputDiscovered">Visits original views during compilation only, in fixed input order.</param>
-    /// <returns>A constructible input stage with its own acquisition contract.</returns>
-    public static GraphicsInputStage<DrawingFrameInput2D, DrawInput> InputStage(DrawList2D list, DrawingTargetInfo2D target, DeviceCaps capabilities, CancellationToken cancellationToken = default, Action<int, IGraphicsTextureView>? inputDiscovered = null)
-    {
-        DrawingRecordCompilation2D definition = DrawingRecordCompiler2D.Compile(list, target, capabilities, cancellationToken, inputDiscovered);
-        return CreateInputStage(definition, null);
-    }
-
     /// <summary>Projects only the builtin drawing destination from its exact input schema.</summary>
     /// <param name="input">The definition-local drawing input edge.</param>
     /// <returns>The logical target identity.</returns>
@@ -34,6 +21,19 @@ public static partial class DrawingStages
         }
 
         return input.Resource(schema.Fields[0]);
+    }
+
+    /// <summary>Copies builtin drawing data and declares an explicit per-frame acquisition stage.</summary>
+    /// <param name="list">The recording borrowed during authoring only.</param>
+    /// <param name="target">The fixed target geometry.</param>
+    /// <param name="capabilities">The immutable device capability schema.</param>
+    /// <param name="cancellationToken">Cancellation before native preparation.</param>
+    /// <param name="inputDiscovered">Visits original views during compilation only, in fixed input order.</param>
+    /// <returns>A constructible input stage with its own acquisition contract.</returns>
+    internal static GraphicsInputStage<DrawingFrameInput2D, DrawInput> InputStage(DrawList2D list, DrawingTargetInfo2D target, DeviceCaps capabilities, CancellationToken cancellationToken = default, Action<int, IGraphicsTextureView>? inputDiscovered = null)
+    {
+        DrawingRecordCompilation2D definition = DrawingRecordCompiler2D.Compile(list, target, capabilities, cancellationToken, inputDiscovered);
+        return CreateInputStage(definition, null);
     }
 
     private static GraphicsInputStage<DrawingFrameInput2D, DrawInput> CreateInputStage(DrawingRecordCompilation2D definition, DrawingLayerNode[]? layers)

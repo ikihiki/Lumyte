@@ -17,6 +17,8 @@ public sealed class DrawingTypedStageIntegrationTests
     [Fact]
     public void PublicSurfaceRequiresDistinctTransferOutput()
     {
+        Assert.Single(typeof(DrawOutput).GetConstructors());
+        Assert.Equal(typeof(GraphicsResourceValue<IGraphicsTexture>), typeof(DrawOutput).GetProperty(nameof(DrawOutput.Target))!.PropertyType);
         Assert.IsType<GraphicsRecordingStageFactory<PreparedDraw, TransferredDraw>>(DrawingStages.Transfer);
         Assert.Equal(typeof(GraphicsRecordingStageFactory<TransferredDraw, DrawOutput>), typeof(DrawingStages).GetMethod(nameof(DrawingStages.Draw2D))!.ReturnType);
         Assert.Equal(typeof(GraphicsPipelineTemplate<DrawingFrameInput2D, DrawOutput>), typeof(DrawingPipelineTemplate2D).GetProperty(nameof(DrawingPipelineTemplate2D.Template))!.PropertyType);
@@ -25,7 +27,7 @@ public sealed class DrawingTypedStageIntegrationTests
             Assert.Null(typeof(DrawingPipelineTemplate2D).GetProperty(name));
         }
 
-        foreach (Type type in new[] { typeof(DrawInput), typeof(GeometryDraw), typeof(ReferencedDraw), typeof(PreparedDraw), typeof(TransferredDraw), typeof(DrawOutput) })
+        foreach (Type type in new[] { typeof(DrawInput), typeof(GeometryDraw), typeof(ReferencedDraw), typeof(PreparedDraw), typeof(TransferredDraw) })
         {
             Assert.Empty(type.GetConstructors());
             Assert.Empty(type.GetProperties());

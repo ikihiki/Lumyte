@@ -4,7 +4,7 @@ using Lumyte.Graphics.Pipelines;
 namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 
 /// <summary>Compiles layered recordings to the same unbound typed template and shared execution engine.</summary>
-public sealed partial class DrawingPipelineTemplate2D
+internal sealed partial class DrawingPipelineTemplate2D
 {
     /// <summary>Copies finite layer topology and connects ordinary typed drawing and effect components.</summary>
     /// <param name="list">The layered recording borrowed during compilation only.</param>

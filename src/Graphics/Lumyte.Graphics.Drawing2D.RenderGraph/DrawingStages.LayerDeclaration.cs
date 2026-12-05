@@ -88,7 +88,7 @@ public static partial class DrawingStages
             return result;
         }
 
-        void Segment(DrawingRecordCompilation2D definition, GraphicsResourceValue<IGraphicsTexture> destination, GraphicsResourceValue<IGraphicsTexture>[] sampled, DrawingCompositeDefinition? composite = null)
+        void Segment(DrawingRecordCompilation2D definition, GraphicsResourceValue<IGraphicsTexture> destination, GraphicsResourceValue<IGraphicsTexture>[] sampled, DrawingCompositeDefinition? composite = null, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, GraphicsValue<DrawOutput>>? compose = null)
         {
             var fields = new GraphicsResourceField<DrawInput, IGraphicsTexture>[sampled.Length + 1];
             fields[0] = new("drawing2d.target", GraphicsResourceDescriptor.Texture(definition.Target.Description), data => data.Target);
@@ -103,7 +103,7 @@ public static partial class DrawingStages
             var contract = new GraphicsStageContract<DrawInput, DrawInput>(input.Shape, shape, origins, [], GraphicsStageEffects.None);
             _inputSchemas.Add(shape, new(fields, definition, Composite: composite));
             GraphicsValue<DrawInput> segment = builder.Stage("drawing2d.segment-input", input, new GraphicsCpuStage<DrawInput, DrawInput>(contract, (context, data) => new(context.Output(fields[0]), fields.Skip(1).Select(context.Output).ToArray(), data.Resources, data.EffectShaders, definition)));
-            DrawingPipelineTemplate2D.Declare(builder, segment);
+            (compose ?? DrawingPipelineBuilder2D.Standard)(builder, segment);
         }
 
         void Composite(GraphicsResourceValue<IGraphicsTexture> destination, DrawingTargetInfo2D geometry, EffectTemplateImage source, DrawingState2D state, EffectTemplateImage? original = null, bool replace = false)
@@ -134,7 +134,7 @@ public static partial class DrawingStages
                 if (node is DrawingLayerNode.Segment segment)
                 {
                     GraphicsResourceValue<IGraphicsTexture>[] sampled = Enumerable.Range(0, segment.Definition.Textures.Count).Select(index => input.Resource(schema.Fields[segment.FirstTexture + index + 1])).ToArray();
-                    Segment(segment.Definition, destination, sampled);
+                    Segment(segment.Definition, destination, sampled, compose: segment.Compose);
                 }
                 else if (node is DrawingLayerNode.Layer layer)
                 {

@@ -15,8 +15,9 @@ public static partial class DrawingStages
     /// <param name="capabilities">The immutable device capabilities.</param>
     /// <param name="cancellationToken">Cancellation before native preparation.</param>
     /// <param name="inputDiscovered">Visits borrowed source views in fixed schema order during compilation only.</param>
+    /// <param name="select">Selects components for ordered command runs without crossing structural boundaries.</param>
     /// <returns>The contract-bearing unbound root input stage.</returns>
-    public static GraphicsInputStage<DrawingFrameInput2D, DrawInput> InputStage(RenderGraphDrawList2D list, DrawingTargetInfo2D target, DeviceCaps capabilities, CancellationToken cancellationToken = default, Action<int, IGraphicsTextureView>? inputDiscovered = null)
+    internal static GraphicsInputStage<DrawingFrameInput2D, DrawInput> InputStage(RenderGraphDrawList2D list, DrawingTargetInfo2D target, DeviceCaps capabilities, CancellationToken cancellationToken = default, Action<int, IGraphicsTextureView>? inputDiscovered = null, Func<DrawingCommand2D, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, GraphicsValue<DrawOutput>>>? select = null)
     {
         ArgumentNullException.ThrowIfNull(list);
         ArgumentNullException.ThrowIfNull(target);
@@ -67,8 +68,14 @@ public static partial class DrawingStages
                 else
                 {
                     int first = index;
+                    Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, GraphicsValue<DrawOutput>>? component = select?.Invoke(commands[first]);
                     while (index < end && commands[index] is not (BeginLayerCommand2D or EndLayerCommand2D or DrawBackdropEffectCommand2D))
                     {
+                        if (index != first && select is not null && select(commands[index]) != component)
+                        {
+                            break;
+                        }
+
                         index++;
                     }
 
@@ -80,7 +87,7 @@ public static partial class DrawingStages
                     int offset = textures.Count;
                     DrawingRecordCompilation2D segment = DrawingRecordCompiler2D.Compile(new DrawList2D(commands.Skip(first).Take(index - first).ToArray()), geometry with { LoadOp = AttachmentLoadOp.Load }, capabilities, cancellationToken, (slot, view) => inputDiscovered?.Invoke(offset + slot, view));
                     textures.AddRange(segment.Textures);
-                    nodes.Add(new DrawingLayerNode.Segment(segment, offset));
+                    nodes.Add(new DrawingLayerNode.Segment(segment, offset, component));
                 }
             }
 

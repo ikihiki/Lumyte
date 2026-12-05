@@ -4,7 +4,7 @@ using Lumyte.Graphics.Pipelines;
 namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 
 /// <summary>Supplies borrowed native images and services for one reusable drawing invocation.</summary>
-public sealed record DrawingFrameInput2D
+internal sealed record DrawingFrameInput2D
 {
     /// <summary>Initializes a new instance of the <see cref="DrawingFrameInput2D"/> class.</summary>
     /// <param name="target">The destination image and current initial state.</param>

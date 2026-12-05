@@ -42,18 +42,29 @@ internal sealed class UiGraphFrame : IDisposable
         if (reference is null && renderers.IsBuiltin && !list.HasCallbackEffects && frameTarget is { } nativeTarget)
         {
             IGraphicDevice device = graph.Device ?? throw new InvalidOperationException("Drawing templates require a device.");
-            var sources = new List<IGraphicsTextureView>();
-            var template = DrawingPipelineTemplate2D.Compile(list, new() { Description = target.Description, PixelScale = target.PixelScale, PixelOrigin = target.PixelOrigin, LoadOp = target.LoadOp, ClearColor = target.ClearColor }, device.Caps, cancellationToken, (slot, view) => sources.Add(view));
+            DrawingRenderer2D standard = new StandardDrawingPipelineBuilder2D().Build(device.Caps);
             var resources = new DrawingPipelineResources2D(device);
             try
             {
-                DrawingTextureInput2D[] textures = sources.Select(view => new DrawingTextureInput2D(view.Texture, TextureState.Sampled, new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead))).ToArray();
-                graph.Invoke(template.Template, new DrawingFrameInput2D(nativeTarget, textures, resources));
-                return new(template, resources);
+                standard.AppendTo(
+                    graph,
+                    list,
+                    new DrawingTarget2D
+                    {
+                        Image = nativeTarget,
+                        Description = target.Description,
+                        PixelScale = target.PixelScale,
+                        PixelOrigin = target.PixelOrigin,
+                        LoadOp = target.LoadOp,
+                        ClearColor = target.ClearColor,
+                    },
+                    resources,
+                    cancellationToken: cancellationToken);
+                return new(standard, resources);
             }
             catch
             {
-                template.Dispose();
+                standard.Dispose();
                 resources.Dispose();
                 throw;
             }

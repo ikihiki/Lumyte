@@ -4,7 +4,7 @@ using Lumyte.Graphics.Pipelines;
 namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 
 /// <summary>Aggregates ordinary typed drawing components into an unbound reusable definition.</summary>
-public sealed partial class DrawingPipelineTemplate2D : IDisposable
+internal sealed partial class DrawingPipelineTemplate2D : IDisposable
 {
     private DrawingPipelineTemplate2D(GraphicsInputStage<DrawingFrameInput2D, DrawInput> inputStage, GraphicsPipelineTemplate<DrawingFrameInput2D, DrawOutput> template)
     {

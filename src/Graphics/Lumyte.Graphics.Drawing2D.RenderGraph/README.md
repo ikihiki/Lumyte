@@ -1,65 +1,78 @@
-# Lumyte.Graphics.Drawing2D.RenderGraph
+# Drawing2D pipeline renderers
 
-組込み2D描画、レイヤー、背景効果を共通Graphicsの型付き部品として接続します。
-通常描画は下位パッケージDrawing2DのCanvas2D・Renderer2Dから直接記録することもできます。
-
-## 再利用する型付き定義
+Build a processing policy once; supply commands at each admission:
 
 ```csharp
-using var drawing = DrawingPipelineTemplate2D.Compile(list, targetInfo, device.Caps);
-using var resources = new DrawingPipelineResources2D(device);
-var frame = new DrawingFrameInput2D(
-    new DrawingTextureInput2D(targetTexture, initialState, initialScope),
-    frameTextures, resources, effectShaders: null);
-using var execution = new GraphicsPipelineBuilder(device);
-execution.Invoke(drawing.Template, frame);
-using CompiledGraphicsPipeline plan = execution.Compile();
-using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
-await plan.RecordAsync(commands, cancellationToken);
-commands.Finish();
-using IGraphicsSubmission submission = device.Queue.Submit([commands]);
-await submission.WaitAsync();
+using DrawingRenderer2D renderer =
+    new StandardDrawingPipelineBuilder2D().Build(device.Caps);
+
+renderer.AppendTo(pipeline, commands, new DrawingTarget2D
+{
+    Image = new(targetTexture, initialState, initialScope),
+    Description = targetDescription,
+    LoadOp = AttachmentLoadOp.Clear,
+}, resources);
 ```
 
-`Compile`は元のDrawListと静的な資源スキーマをコピーし、ネイティブ画像やシェーダー所有者を定義に保存しません。
-別フレームでは同じ定義に新しい型付きframeを渡します。具体的な取込みを一回だけ保持するRenderGraphの束縛テンプレートとは異なります。
-入力画像はCompile時の`inputDiscovered`と同じ順序・個数で渡し、画像の初期状態とscopeも明示します。
-画像、サービスと外部EffectShadersの所有者は実GPU完了まで保持します。Finish、Submit、完了待ちは呼出元の責任です。
+`commands` may be a `DrawList2D` or `RenderGraphDrawList2D`. The renderer stores
+policy, not drawing commands, frame resources or retained analysis. Every call
+snapshots and analyzes the new recording, declares a fresh common pipeline and
+admits it to the receiving run. There is no inter-frame cache or pool.
 
-## 部品を接続する
+`DrawingTarget2D` carries drawing geometry and a borrowed native destination with
+its exact initial state/scope. Drawing services and sampled images remain borrowed
+through GPU completion and plan disposal. Sampled images default to Sampled /
+FragmentShader ShaderRead; supply `imageInput` to describe their actual initial
+state or substitute a descriptor-compatible native image.
+
+## Custom component policies
+
+`DrawingPipelineBuilder2D` produces the same renderer. `SelectCommand` selects a
+real typed composer by command kind or attributes. Consecutive commands selecting
+the same composer form a run; runs never cross structural layer/backdrop
+boundaries. The standard layer initialization, clipping, pipeline effects and
+compositing remain in painter order.
 
 ```csharp
-var author = new GraphicsPipelineTemplateBuilder();
-var input = author.Input(DrawingStages.InputStage(list, targetInfo, device.Caps));
-var target = DrawingStages.Target(input);
-var prepared = author.SubPipeline("prepare", input, child =>
-{
-    var geometry = child.Stage("geometry", child.Input, DrawingStages.BuildGeometry);
-    var references = child.Stage("references", geometry, DrawingStages.ResolveReferences);
-    return child.StageAsync("pack", references, DrawingStages.PrepareUploadAsync);
-});
-var output = author.SubPipeline("record", prepared, child =>
-{
-    var transferred = child.Stage("transfer", child.Input, DrawingStages.Transfer);
-    return child.Stage("draw", transferred, DrawingStages.Draw2D(target));
-});
-using var template = author.Compile<DrawingFrameInput2D, DrawOutput>(output);
+var builder = new DrawingPipelineBuilder2D();
+builder.SelectCommand(command => command is FillRectCommand2D,
+    (author, input) =>
+    {
+        var target = DrawingStages.Target(input);
+        var geometry = author.Stage("geometry", input, DrawingStages.BuildGeometry);
+        var refs = author.Stage("references", geometry, DrawingStages.ResolveReferences);
+        var prepared = author.StageAsync("pack", refs, DrawingStages.PrepareUploadAsync);
+        var transferred = author.Stage("transfer", prepared, DrawingStages.Transfer);
+        return author.Stage("draw", transferred, DrawingStages.Draw2D(target));
+    });
+using DrawingRenderer2D custom = builder.Build(device.Caps);
 ```
 
-各部品は自身のStageContractを持ちます。図形の宣言、固定参照の確定、追跡付き非同期Upload書込み、CopyWrite転送、ShaderRead描画は別の型付き境界です。
-CPU上の参照取得だけではGPUデータを初期化しません。転送を省いたGPU読取りは共通の検査で拒否します。
-`DrawingPipelineTemplate2D.Declare(author, input)`は同じ部品構成をまとめて接続します。
-再利用する解析専用ハンドル、準備専用builder、引数辞書、公開AddPassを使う経路はありません。
+`Select` provides a whole-recording extension point: its predicate sees the entire
+ordered command list, and its composer receives the full recording input. This is
+where an independently implemented cross-command optimizer can construct actual
+Stage/StageAsync/SubPipeline components. No Compute renderer is currently supplied
+or claimed. Rule order is first-match; Build snapshots rule registrations, not
+mutable state captured by caller delegates. Callbacks must not retain recordings
+or mutate policy during admission.
 
-レイヤーと背景効果は`RenderGraphCanvas2D`に記録し、`LayerOptions2D.PipelineEffects`または`BackdropEffectOptions2D.PipelineEffects`にImageEffectPipelineを指定します。
-クリップ、描画順序、premultiplied alphaと一度だけ適用するレイヤーopacityを保ち、ImageEffectsの実際の型付き部品を同じauthorへ合成します。
+Component contracts must preserve the logical destination and the drawing
+semantics they replace. The standard composer is available as
+`DrawingPipelineBuilder2D.Standard`. Geometry, reference preparation, tracked
+asynchronous upload, explicit transfer and drawing execute within the same common
+run; admission never performs asynchronous preparation outside that run.
 
-## 明示的な互換adapter
+## Lifetime and compatibility
 
-任意の旧`Effects`callback、custom strategy、Resources管理の既存入口は`RenderGraphRenderer2D`と`Append2D`に残します。
-この互換入口と組込みの再利用テンプレートは区別します。新しい定義で旧callbackを指定すると、ネイティブ準備前に拒否します。
-RenderGraph名前空間の通常の具体的なImport/Create/AddPassと`CompileToTemplate()`は、共通engineの別の作者入口として引き続き利用できます。
-2Dの再利用定義へ束縛済みRenderGraphを閉じ込めたり、RenderGraphへ抽象入力slotを追加したりしません。
+Disposing a renderer closes future admissions without invalidating admitted work.
+The internal command-specific template closes after admission; its frame/schema
+wrappers are not public API. Cancellation, fault draining, culling, finite static
+budgets and retryable retirement are provided by the common pipeline engine.
+Caller code explicitly finishes/submits/waits its command buffer before retiring
+the compiled plan and borrowed resources.
 
-詳細な契約は[GRAPHICS-0073](../../../docs/adr/graphics/GRAPHICS-0073-drawing2d-pipeline-components.md)と
-[GRAPHICS-0074](../../../docs/adr/graphics/GRAPHICS-0074-contract-based-graphics-pipelines.md)を参照してください。
+PipelineEffects uses the lower ImageEffects typed composition path. Arbitrary
+callback effects and resource-manager/custom legacy strategies keep their explicit
+`RenderGraphRenderer2D` compatibility adapter; they are not silently treated as
+standard contract-based components. Common RenderGraph remains a separate concrete
+resource author and does not gain Drawing2D input slots.

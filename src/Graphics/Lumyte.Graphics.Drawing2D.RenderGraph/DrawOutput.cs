@@ -4,12 +4,9 @@ using Lumyte.Graphics.Pipelines;
 namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 
 /// <summary>Identifies the declared logical image produced by an ordered drawing component.</summary>
-public sealed class DrawOutput
+/// <param name="target">The contract-declared logical destination, never a native allocation.</param>
+public sealed class DrawOutput(GraphicsResourceValue<IGraphicsTexture> target)
 {
-    internal DrawOutput(GraphicsResourceValue<IGraphicsTexture> target)
-    {
-        Target = target;
-    }
-
-    internal GraphicsResourceValue<IGraphicsTexture> Target { get; }
+    /// <summary>Gets the logical destination used by the component output contract.</summary>
+    public GraphicsResourceValue<IGraphicsTexture> Target { get; } = target;
 }
