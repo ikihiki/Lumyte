@@ -1760,3 +1760,43 @@ submission and confirmed retirement. A method-body analyzer issue was corrected
 before full verification. This is prepared multi-source rendering, not network
 resource automation, mixed physical-atlas adoption, official goldens or platform
 parity. All changes remain local/unpushed; comprehensive objective is unfinished.
+
+
+## Local bounded style URL acquisition / resource selection group
+
+Added HttpMapLibreStyleLoader and immutable MapLibreStyleDocument so acquired
+style text can feed the existing source/sprite/composition preparation APIs.
+Scoped original URI, copied vector IDs and original JSON remain usable after
+response/loader disposal. Selecting relative inline/remote vector metadata or
+sprite URLs performs no request and retains the original policy. Structural
+version/depth/count/key/id validation is explicit; it does not silently declare
+unsupported layer/source/render properties implemented. No implicit glyph/font
+fetch, atlas upload or full map materialization.
+
+Extracted one internal counted document reader from the already-tested TileJSON
+loader, preserving its262144-byte cap, strict native handler, unverified borrowed-
+client contract, nonqueuing admission and cancelled/drained shutdown. Styles
+use default512KiB / maximum4MiB UTF8 wire bodies and the same16x active parse/
+buffer reservation against policy residency. No redirects/retries/decompression
+or hidden cache. Returned snapshots are caller-owned memory; independent owners'
+budgets are not a shared global pool. No process-wide runtime/TLS memory claim.
+Deadline/caller/stop signals stay linked through parsing, with cooperative checks
+between bounded metadata entries. Stop waits for body release rather than force-
+releasing an admitted stream that ignores cancellation. No rendering/resource
+ownership or existing confirmed GPU retirement/stop contract changes.
+
+Full official Fallout Maps tile/HTTP suite207 passed/0 skipped
+(/tmp/lumyte-style-document-complete.log;529ms tests/36s group), including all
+existing TileJSON/source/HTTP regressions. New checks cover UTF8/BOM snapshots,
+relative vector/sprite selection without hidden requests, original URI and client
+lifetime after loader stop, explicit subsequent TileJSON resolution and composed
+style preparation, declared/counted cap/compression/invalid UTF8/redirect/JSON
+failure plus admission recovery, nonqueuing concurrent rejection, total deadline,
+caller stop, idempotent drain and a body that ignores cancellation until released.
+Duplicate/depth/source/layer count boundaries, scope escape, explicit trusted-
+handler/default-header and residency constructor guards are tested. Real native
+loopback HTTP style acquisition verifies the scoped request and copied metadata.
+XML/member-order analyzer errors and a test expecting exact JsonException rather
+than its depth-reader subtype were corrected before successful verification.
+No graphics changes or new GPU/Browser/AOT evidence in this group. All verified
+changes remain local/unpushed; comprehensive requested coverage is unfinished.

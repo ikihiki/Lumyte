@@ -139,3 +139,39 @@ sourceのMinZoomより浅いtileの統合や、祖先の自動登録は行わな
 予約する。上限が大きいsource profileでは必要予算も大きくなるため、
 実データに合う有限feature/vertex上限を指定する。容量不足は通信前に拒否する。
 祖先の地理coverage判定は保守的で、境界seam/GPU画素一致は未検証。
+
+## Bounded style URL acquisition
+
+`HttpMapLibreStyleLoader` acquires a version8 style outside `Record`. Its copied
+`MapLibreStyleDocument` retains `Json`, the original scoped `Uri` and copied
+`VectorSourceIds`. `SelectVectorSource(id)` prepares existing inline/TileJSON
+metadata; `SelectSprites(pixelRatio)` prepares scoped1x/2x sprite declarations.
+Selection makes no HTTP requests. Use the existing TileJSON/sprite loaders and
+caller-owned prepared catalogs explicitly, then compile `document.Json` with
+`MapLibreStyle` or a matching `MapLibreSourceComposition`. The snapshot remains
+usable after loader/response disposal. Unsupported source types remain in the
+original JSON; structural acquisition does not promise their rendering support.
+
+The native loader shares the counted transport core with `HttpTileJsonLoader`:
+no redirects, retries, decompression, cookies, proxy, response draining or hidden
+cache. Borrowed clients require the same explicit unverified handler contract and
+empty default headers. Browser fetch cannot provide these native controls and
+is rejected. TileJSON's262144-byte limit is unchanged. Style bodies default to
+512KiB, at most4MiB, and must fit both wire/expanded policy limits and a16x
+`(maxStyleBytes + 1) * MaxInFlight` active buffer/parse scratch reservation.
+An explicit larger policy/admission budget is required for larger styles.
+Returned immutable snapshots are caller-owned retained memory, not an internal
+cache; separate loaders do not share a global aggregate budget. These limits do
+not claim process-wide networking/TLS/GC memory bounds.
+
+Style structure is limited to depth32/4Mi characters,64 top-level properties,
+256 sources,4096 layers,256-character source/layer identities, and64 properties
+per source/layer entry. Duplicate root/source/layer keys and duplicate identities
+reject. Full rendering/property compatibility is checked by the later importer,
+not by successful download. Resource selection enforces the original policy scope
+before any later request. Cancellation/deadline covers body read and metadata
+parse; bounded synchronous JSON parsing checks cancellation at cooperative entry
+boundaries rather than claiming immediate parser interruption. Stop rejects new
+admission, cancels active work and waits for every admitted response/body/parser
+to release, even when a borrowed test stream ignores cancellation. No font/glyph
+fetch, GPU upload, resource owner transfer or complete map materialization occurs.
