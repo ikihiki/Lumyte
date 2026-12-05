@@ -103,5 +103,35 @@ public sealed partial class MapVisualTests
                 Pixel(pixels, dpi, 200, 100, 0, pan ? (byte)0 : (byte)188, pan ? (byte)137 : (byte)0);
             }
         }
+
+        foreach (float dpi in new[] { 1f, 2f })
+        {
+            foreach (bool translate in new[] { false, true })
+            {
+                using var use = MapSpriteCatalogUse.Acquire(new Dictionary<string, MapSpriteAtlasOwner> { ["default"] = atlas });
+                string json = """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[{"id":"pattern","type":"fill","source":"osm","source-layer":"parks","paint":{"fill-pattern":["case",["has","name"],"icon","absent"],"fill-opacity":["step",["zoom"],0.5,1,1],"fill-translate":[SHIFT,0]}}]}""".Replace("SHIFT", translate ? "1" : "0", StringComparison.Ordinal);
+                MapStyle imported = MapLibreStyle.ParseWithRasterIcons(json, "cartographic-gpu", "v1", "osm", use.Sprites);
+                var style = new MapStyle(imported.SchemaId, "v1", new(0, 0, 0, 1), imported.Layers);
+                await using var memory = new MemoryManager();
+                await using var manager = new ResourceManager("fill-pattern-gpu", new Source(), [new CartographicStage()], memory, new Runtime());
+                await using var map = new MapSession(manager, new CartographicTiles(), style, new(), [new(0, 0, 0)]);
+                map.SetViewport(new(512, 128));
+                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                while (map.PublishedTiles != 1)
+                {
+                    map.Advance();
+                    await Task.Delay(1, deadline.Token);
+                }
+
+                var canvas = new Canvas2D();
+                canvas.Begin();
+                map.Record(canvas);
+                byte[] pixels = await RenderAsync(device, canvas.End(), null, dpi, spriteCatalogUse: use);
+                Pixel(pixels, dpi, 160, 32, 0, translate ? (byte)0 : (byte)188, translate ? (byte)137 : (byte)0);
+                Pixel(pixels, dpi, 161, 32, 0, translate ? (byte)188 : (byte)0, translate ? (byte)0 : (byte)137);
+                Pixel(pixels, dpi, 256, 64, 0, 0, 0);
+                Pixel(pixels, dpi, 100, 32, 0, 0, 0);
+            }
+        }
     }
 }

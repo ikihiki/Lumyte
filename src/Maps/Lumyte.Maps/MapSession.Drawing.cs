@@ -142,7 +142,18 @@ public sealed partial class MapSession
                                         }
 
                                         Path2D geometry = BuildPath(feature, layer.Extent, sourceLeft, sourcePlacement, active.ResolveLineOffset(feature, Camera.Zoom));
-                                        canvas.FillPath(geometry, active.Paint, FillRule2D.NonZero);
+                                        if (active.HasFillPattern)
+                                        {
+                                            if (active.ResolveFillPattern(feature, Camera, _viewport) is { } fillPattern)
+                                            {
+                                                canvas.FillPath(geometry, fillPattern, FillRule2D.NonZero);
+                                            }
+                                        }
+                                        else
+                                        {
+                                            canvas.FillPath(geometry, active.Paint, FillRule2D.NonZero);
+                                        }
+
                                         if (active.OutlinePaint is { } outline)
                                         {
                                             canvas.StrokePath(geometry, outline, new StrokeStyle2D { Width = 1 });
@@ -507,6 +518,11 @@ public sealed partial class MapSession
                         if (active is null || !Eligible(feature, active))
                         {
                             continue;
+                        }
+
+                        if (active.HasFillPattern)
+                        {
+                            _ = active.ResolveFillPattern(feature, Camera, _viewport);
                         }
 
                         float lineOffset = active.ResolveLineOffset(feature, Camera.Zoom);

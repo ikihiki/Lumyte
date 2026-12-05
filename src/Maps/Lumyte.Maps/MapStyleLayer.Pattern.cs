@@ -34,29 +34,13 @@ public sealed partial class MapStyleLayer
             throw new ArgumentException("Background patterns cannot depend on features.", nameof(selector));
         }
 
-        if (sprites.Count > 4096)
-        {
-            throw new ArgumentException("Background sprite catalog exceeds capacity.", nameof(sprites));
-        }
-
-        var copy = new Dictionary<string, MapPreparedSprite>(StringComparer.Ordinal);
-        foreach ((string name, MapPreparedSprite sprite) in sprites)
-        {
-            ArgumentNullException.ThrowIfNull(sprite);
-            if (name.Length is 0 or > 513 || !sprite.OpacitySamplingSupported)
-            {
-                throw new ArgumentException("Pattern names or sampler settings are unsupported.", nameof(sprites));
-            }
-
-            copy.Add(name, sprite);
-        }
-
+        IReadOnlyDictionary<string, MapPreparedSprite> copy = CopySprites(sprites);
         MapStyleLayer background = BackgroundPass(new(1, 1, 1, 1), rule, opacityExpression: opacity);
         return new("$background", background.Color, rule: rule)
         {
             IsBackground = true,
             BackgroundOpacityExpression = opacity,
-            BackgroundSprites = new ReadOnlyDictionary<string, MapPreparedSprite>(copy),
+            BackgroundSprites = copy,
             BackgroundPatternExpression = selector,
         };
     }
@@ -89,6 +73,33 @@ public sealed partial class MapStyleLayer
             return null;
         }
 
+        return RepeatedPattern(sprite, camera, viewport, color.A, Vector2.Zero);
+    }
+
+    private static IReadOnlyDictionary<string, MapPreparedSprite> CopySprites(IReadOnlyDictionary<string, MapPreparedSprite> sprites)
+    {
+        if (sprites.Count > 4096)
+        {
+            throw new ArgumentException("Background sprite catalog exceeds capacity.", nameof(sprites));
+        }
+
+        var copy = new Dictionary<string, MapPreparedSprite>(StringComparer.Ordinal);
+        foreach ((string name, MapPreparedSprite sprite) in sprites)
+        {
+            ArgumentNullException.ThrowIfNull(sprite);
+            if (name.Length is 0 or > 513 || !sprite.OpacitySamplingSupported)
+            {
+                throw new ArgumentException("Pattern names or sampler settings are unsupported.", nameof(sprites));
+            }
+
+            copy.Add(name, sprite);
+        }
+
+        return new ReadOnlyDictionary<string, MapPreparedSprite>(copy);
+    }
+
+    private static PaintGraph2D RepeatedPattern(MapPreparedSprite sprite, MapCamera camera, Vector2 viewport, float opacity, Vector2 translation)
+    {
         double scale = Math.Pow(2, camera.Zoom - Math.Floor(camera.Zoom));
         double world = 512 * Math.Pow(2, camera.Zoom);
         (double x, double y) = camera.Project();
@@ -96,8 +107,8 @@ public sealed partial class MapStyleLayer
         double height = sprite.Entry.LogicalHeight * scale;
 
         // Reduce world phase in double precision before constructing a float matrix.
-        float left = (float)(((((viewport.X / 2.0) - (x * world)) % width) + width) % width);
-        float top = (float)(((((viewport.Y / 2.0) - (y * world)) % height) + height) % height);
+        float left = (float)((((((viewport.X / 2.0) - (x * world)) + translation.X) % width) + width) % width);
+        float top = (float)((((((viewport.Y / 2.0) - (y * world)) + translation.Y) % height) + height) % height);
         var pattern = PaintGraph2D.ImagePattern(new()
         {
             View = sprite.Image.View,
@@ -108,6 +119,6 @@ public sealed partial class MapStyleLayer
             TileY = ImageTileMode2D.Repeat,
             Filter = sprite.Image.Sampler.Desc.MagFilter == FilterMode.Nearest ? ImageFilter2D.Nearest : ImageFilter2D.Linear,
         });
-        return color.A == 1 ? pattern : PaintGraph2D.Opacity(color.A, pattern);
+        return opacity == 1 ? pattern : PaintGraph2D.Opacity(opacity, pattern);
     }
 }

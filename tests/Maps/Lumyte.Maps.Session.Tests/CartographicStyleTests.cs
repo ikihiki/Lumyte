@@ -11,6 +11,58 @@ namespace Lumyte.Maps.Session.Tests;
 /// <summary>Bounded cartographic paint selection, line work, symbols and text placement.</summary>
 public sealed class CartographicStyleTests
 {
+    /// <summary>Polygon patterns select by attributes, preserve borrowed catalog copies and translate world phase with geometry.</summary>
+    /// <returns>Exact source region, opacity and omission assertions.</returns>
+    [Fact]
+    public async Task FillPatternsAsync()
+    {
+        using var texture = new RasterTexture();
+        using IGraphicsTextureView view = texture.CreateView();
+        using var sampler = new RasterSampler();
+        var manifest = MapLibreSpriteManifest.Parse("""{"tile":{"x":4,"y":2,"width":8,"height":4,"pixelRatio":2}}""", 16, 16);
+        var sprite = new MapPreparedSprite(new(view, sampler), manifest.Entries["tile"]);
+        var catalog = new Dictionary<string, MapPreparedSprite> { ["Park"] = sprite };
+        const string Json = """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[{"id":"area","type":"fill","source":"osm","source-layer":"parks","paint":{"fill-pattern":["get","name"],"fill-opacity":["case",["has","name"],0.5,1],"fill-translate":[1,0]}}]}""";
+        MapStyle imported = MapLibreStyle.ParseWithRasterIcons(Json, "schema", "v1", "osm", catalog);
+        MapStyleLayer layer = Assert.Single(imported.Layers);
+        catalog.Clear();
+        await using Scene scene = await Scene.CreateAsync([layer]);
+        DrawList2D draw = Record(scene.Map);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        FillPathCommand2D command = Assert.Single(((IReadOnlyList<DrawingCommand2D>)property.GetValue(draw)!).OfType<FillPathCommand2D>());
+        OpacityPaintNode2D alpha = Assert.IsType<OpacityPaintNode2D>(command.Paint.Root);
+        Assert.Equal(0.5f, alpha.Opacity);
+        ImagePaintNode2D image = Assert.IsType<ImagePaintNode2D>(alpha.Child);
+        Assert.Equal(sprite.Entry.Region, image.Pattern.Source);
+        Assert.Equal(ImageTileMode2D.Repeat, image.Pattern.TileY);
+        Assert.Equal(1, image.Pattern.PatternToLocal.M31);
+        var absent = new MapTileFeature(5, MapGeometryType.Polygon, [], [new("name", "missing")]);
+        Assert.Null(layer.ResolveFillPattern(absent, new(0, 0, 0), new(256, 256)));
+        Assert.Throws<NotSupportedException>(() => MapLibreStyle.Parse(Json, "schema", "v1", "osm"));
+        Assert.Throws<NotSupportedException>(() => MapLibreStyle.ParseWithRasterIcons(Json.Replace("\"fill-translate\":[1,0]", "\"fill-outline-color\":\"red\"", StringComparison.Ordinal), "schema", "v1", "osm", new Dictionary<string, MapPreparedSprite>()));
+    }
+
+    /// <summary>Invalid feature selector or opacity results fail before drawing a background or any polygon.</summary>
+    /// <param name="selector">Image selector expression.</param>
+    /// <param name="opacity">Opacity expression.</param>
+    /// <returns>Failure atomicity assertions.</returns>
+    [Theory]
+    [InlineData("false", "1")]
+    [InlineData("null", "1")]
+    [InlineData("\"absent\"", "-1")]
+    [InlineData("\"absent\"", "1.1")]
+    [InlineData("\"absent\"", "\"0.5\"")]
+    [InlineData("\"absent\"", "[\"get\",\"missing\"]")]
+    public async Task InvalidFillPatternAsync(string selector, string opacity)
+    {
+        var layer = MapStyleLayer.FillPatternPass("parks", new Dictionary<string, MapPreparedSprite>(), MapStyleExpression.Parse(selector), opacity: MapStyleExpression.Parse(opacity));
+        await using Scene scene = await Scene.CreateAsync([layer]);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
     /// <summary>Background patterns copy catalogs, retain atlas regions and reject bad results before any writes.</summary>
     /// <returns>World phase, omission and preflight assertions.</returns>
     [Fact]

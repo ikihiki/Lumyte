@@ -34,7 +34,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `paint.fill-outline-color`: 基本対応（明示色literal／対応済み式、1 logical pixelの輪郭。既定境界AAとの仕様差分は未検証）
 - `paint.fill-translate`: 基本対応（literal／zoom-only式、logical pixels。GPU画素比較は未検証）
 - `paint.fill-translate-anchor`: 基本対応（literal map／viewport、回転なしcameraで同一軸）
-- `paint.fill-pattern`: 未対応
+- `paint.fill-pattern`: 制限付き（prepared raster catalogのliteral／feature・camera式、world位相反復・pixelRatio・独立fill-opacity・translate追従。穴は既存nonzero windingでclip、欠損名はfill省略。outline併用／legacy stops／crossfade／SDF／公式位相比較未対応。Vulkanでsubregion・穴・透明度・移動・DPI1/2検証）
 - `paint.fill-rounded-corner-distance`: 未対応
 
 ### line

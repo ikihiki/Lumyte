@@ -78,3 +78,26 @@ minification, hardware/Browser/AOT and all other pattern layer types still need
 separate implementation/comparison. Current software-Vulkan readback proves
 subregion repetition without neighboring atlas texels, camera pan, opacity,
 source alpha and DPI1/2, not comprehensive visual equivalence.
+
+## Polygon fill patterns
+
+`MapStyleLayer.FillPatternPass` uses the same copied, bounded borrowed catalog
+and source-relative world-phase sampler as background patterns. Feature and
+camera expressions may select names and opacity. A missing image omits the
+fill, while invalid selector/opacity values fail whole-record preflight before
+any canvas writes. `fill-color` does not tint images. Existing polygon winding
+preserves holes; geometry and pattern phase follow `fill-translate` together.
+Tile ownership clipping and existing CPU/geometry reservations remain in force.
+
+The importer handles this path separately from solid dynamic paints so image
+metadata cannot be lost through an unrelated color resolver clone. It rejects
+explicit `fill-outline-color` together with patterns and does not yet translate
+legacy stops, pattern transitions/crossfades, SDF patterns or provide official
+world-wrap/fractional zoom phase equivalence. All source views still need live
+atlas/catalog-use pins through final consuming GPU completion. No network,
+decoding, upload or extra texture ownership is introduced inside recording.
+
+Software-Vulkan readback checks actual attribute-selected polygon fill regions,
+source alpha plus camera-opacity expression, holes/outside exclusion, translated
+pattern phase and DPI1/2. This is not full MapLibre rasterization parity, nor
+line-pattern support.

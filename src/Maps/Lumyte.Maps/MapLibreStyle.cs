@@ -212,6 +212,21 @@ public static class MapLibreStyle
             };
 
             (Vector2 translation, MapStyleExpression? translationExpression) = Translation(paint, type);
+            if (type == "fill" && paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("fill-pattern", out JsonElement fillPattern))
+            {
+                Check(layout, "visibility", "fill-sort-key");
+                Check(paint, "fill-color", "fill-opacity", "fill-pattern", "fill-translate", "fill-translate-anchor");
+                if (rasters is null)
+                {
+                    throw new NotSupportedException("Fill patterns require a prepared raster catalog.");
+                }
+
+                var selector = MapStyleExpression.Parse(fillPattern.GetRawText());
+                MapStyleExpression? opacity = paint.TryGetProperty("fill-opacity", out JsonElement fillOpacity) ? MapStyleExpression.Parse(fillOpacity.GetRawText()) : null;
+                layers.Add(MapStyleLayer.FillPatternPass(sourceLayer, rasters, selector, rule, opacity, translation, translationExpression));
+                continue;
+            }
+
             int firstPass = layers.Count;
             SRgba<float> color = Color(paint, type + "-color", Number(paint, type + "-opacity", 1));
             switch (type)

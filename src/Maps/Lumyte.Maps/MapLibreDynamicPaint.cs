@@ -9,7 +9,8 @@ internal static class MapLibreDynamicPaint
 {
     internal static JsonElement Prepare(JsonElement original, out Func<MapStyleLayer, MapTileFeature, double, MapStyleLayer?>? resolver)
     {
-        if (original.GetProperty("type").GetString() == "symbol")
+        if (original.GetProperty("type").GetString() == "symbol" ||
+            (original.GetProperty("type").GetString() == "fill" && original.TryGetProperty("paint", out JsonElement fillPaint) && fillPaint.TryGetProperty("fill-pattern", out _)))
         {
             resolver = null;
             return original;
