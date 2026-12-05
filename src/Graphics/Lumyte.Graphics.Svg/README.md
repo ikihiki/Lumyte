@@ -37,7 +37,7 @@ word stream adds clip/save/restore opcodes; managed and native builds must match
 Linear/radial paints preserve usvg-resolved gradient transforms, focal points,
 spread modes and stop alpha. SVG's unit [0,1] spread interval is retained even
 when the first/last source stops are inset. The paint engine interpolates
-premultiplied encoded sRGB, then unpremultiplies, decodes and premultiplies the
+straight-alpha encoded sRGB, then decodes and premultiplies the
 linear-light result for composition. Existing paint factories keep linear-light
 interpolation by default; SVG explicitly selects sRGB. Both GPU interpreters and
 the fixed-record gradient-sharing key preserve this distinction.
@@ -62,3 +62,6 @@ support for SVG mask elements; those remain rejected.
 
 Masks, patterns, images, text and filters remain later extensions. Active content,
 external-resource loading and raster-only fallback remain outside the contract.
+
+Coincident linear endpoints use the final stop. External radial focal points are
+projected to the outer circle with a one-part-per-million inward numerical inset.

@@ -167,8 +167,9 @@ float4 colorLineRaw(EvaluationNode n, float t, GpuBufferRef<float4> data)
 float4 colorLine(EvaluationNode n, float t, GpuBufferRef<float4> data)
 {
     float4 value=colorLineRaw(n,t,data);
-    if(n.C.x==0 || value.a<=0) return value;
-    float3 encoded=saturate(value.rgb/value.a);
+    if(n.C.x==0) return value;
+    if(value.a<=0) return float4(0);
+    float3 encoded=saturate(value.rgb);
     float3 linear;
     linear.x=encoded.x<=0.04045 ? encoded.x/12.92 : pow((encoded.x+0.055)/1.055,2.4);
     linear.y=encoded.y<=0.04045 ? encoded.y/12.92 : pow((encoded.y+0.055)/1.055,2.4);

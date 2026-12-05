@@ -11,6 +11,6 @@ namespace Lumyte.Graphics.Drawing2D;
 /// <param name="Extend">The Extend value.</param>
 public sealed record RadialPaintNode2D(Vector2 C0, float R0, Vector2 C1, float R1, IReadOnlyList<ColorStop2D> Stops, ExtendMode2D Extend) : PaintNode2D
 {
-    /// <summary>Gets a value indicating whether stops interpolate in premultiplied sRGB before decoding the result to linear light.</summary>
+    /// <summary>Gets a value indicating whether stops interpolate in straight-alpha sRGB before decoding the result to linear light.</summary>
     public bool InterpolateSrgb { get; init; }
 }

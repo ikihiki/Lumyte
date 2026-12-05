@@ -200,9 +200,27 @@ public sealed class SvgDocument2D
                     index += 5;
                 }
 
-                paint = operation is 7 or 8
-                    ? PaintGraph2D.LinearGradient(c0, c1, stops, extend, interpolateSrgb: true)
-                    : PaintGraph2D.RadialGradient(c0, r0, c1, r1, stops, extend, interpolateSrgb: true);
+                if (operation is 7 or 8)
+                {
+                    paint = c0 == c1
+                        ? PaintGraph2D.Solid(stops[^1].Color)
+                        : PaintGraph2D.LinearGradient(c0, c1, stops, extend, interpolateSrgb: true);
+                }
+                else
+                {
+                    // SVG constrains the focus to the outer circle. Keep it just inside
+                    // the boundary to avoid a degenerate two-circle equation on the GPU.
+                    double dx = (double)c0.X - c1.X, dy = (double)c0.Y - c1.Y;
+                    double distance = Math.Sqrt((dx * dx) + (dy * dy));
+                    if (distance >= r1 && distance > 0)
+                    {
+                        double scale = (r1 * 0.999999) / distance;
+                        c0 = new((float)(c1.X + (dx * scale)), (float)(c1.Y + (dy * scale)));
+                    }
+
+                    paint = PaintGraph2D.RadialGradient(c0, r0, c1, r1, stops, extend, interpolateSrgb: true);
+                }
+
                 paint = PaintGraph2D.Transform(gradientTransform, paint);
             }
 

@@ -165,6 +165,43 @@ public sealed class SvgTests
         Assert.True(Assert.IsType<RadialPaintNode2D>(radialTransform.Child).InterpolateSrgb);
     }
 
+    /// <summary>Coincident linear endpoints paint the final stop including paint opacity.</summary>
+    /// <param name="paintKind">The SVG paint attribute.</param>
+    [Theory]
+    [InlineData("fill")]
+    [InlineData("stroke")]
+    public void CoincidentGradientUsesLastStop(string paintKind)
+    {
+        SvgDocument2D svg = Parse($"<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20'><defs><linearGradient id='g' x1='0' y1='0' x2='0' y2='0'><stop stop-color='red'/><stop offset='1' stop-color='blue' stop-opacity='.5'/></linearGradient></defs><rect width='20' height='20' {paintKind}='url(#g)' {paintKind}-opacity='.5'/></svg>");
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        svg.Draw(canvas);
+        DrawList2D list = canvas.End();
+        PaintGraph2D paint = paintKind == "fill"
+            ? Assert.IsType<FillPathCommand2D>(list.Commands[0]).Paint
+            : Assert.IsType<StrokePathCommand2D>(list.Commands[1]).Paint;
+        TransformPaintNode2D transform = Assert.IsType<TransformPaintNode2D>(paint.Root);
+        SolidPaintNode2D solid = Assert.IsType<SolidPaintNode2D>(transform.Child);
+        Assert.Equal(new Lumyte.Mathematics.Colors.SRgba<float>(0, 0, 1, 0.25f), solid.Color);
+    }
+
+    /// <summary>External and boundary focal points are projected inside the SVG outer circle.</summary>
+    /// <param name="focusX">The focal point x coordinate.</param>
+    [Theory]
+    [InlineData(10)]
+    [InlineData(7)]
+    public void RadialFocusIsConstrained(int focusX)
+    {
+        SvgDocument2D svg = Parse($"<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20'><defs><radialGradient id='g' gradientUnits='userSpaceOnUse' cx='5' cy='5' r='2' fx='{focusX}' fy='5'><stop stop-color='red'/><stop offset='1' stop-color='blue'/></radialGradient></defs><rect width='20' height='20' fill='url(#g)'/></svg>");
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        svg.Draw(canvas);
+        TransformPaintNode2D transform = Assert.IsType<TransformPaintNode2D>(Assert.IsType<FillPathCommand2D>(canvas.End().Commands[0]).Paint.Root);
+        RadialPaintNode2D radial = Assert.IsType<RadialPaintNode2D>(transform.Child);
+        Assert.InRange(Vector2.Distance(radial.C0, radial.C1), 1.99999f, 1.9999999f);
+        Assert.Equal(new Vector2(5, 5), radial.C1);
+    }
+
     /// <summary>Group alpha wraps the complete ordered vector source once, including outlined strokes and nested groups.</summary>
     [Fact]
     public void GroupOpacityWrapsCompletedVectorSource()

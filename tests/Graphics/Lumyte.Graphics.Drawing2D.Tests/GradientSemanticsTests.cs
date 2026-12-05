@@ -79,11 +79,11 @@ public sealed class GradientSemanticsTests
         Assert.Equal(new Vector4(0, 0, 1, 1), program.Data[first + 5]);
     }
 
-    /// <summary>sRGB stops stay encoded and premultiplied until after interpolation in both gradient geometries.</summary>
+    /// <summary>sRGB stops stay encoded and straight-alpha until after interpolation in both gradient geometries.</summary>
     [Fact]
     public void SrgbStopsAreNotDecodedBeforeInterpolation()
     {
-        ColorStop2D[] stops = [new(0, new SRgba<float>(0.5f, 0.25f, 1, 0.5f)), new(1, new SRgba<float>(0, 0, 0, 0))];
+        ColorStop2D[] stops = [new(0, new SRgba<float>(0.5f, 0.25f, 1, 0.5f)), new(1, new SRgba<float>(0, 0, 1, 0))];
         PaintGraph2D[] paints =
         [
             PaintGraph2D.LinearGradient(Vector2.Zero, Vector2.One, stops, interpolateSrgb: true),
@@ -94,8 +94,8 @@ public sealed class GradientSemanticsTests
             DrawingProgram2D program = Compile(paint);
             DrawingInstruction gradient = Assert.Single(program.Instructions, instruction => instruction.Kind is 6 or 7);
             Assert.Equal(1, gradient.C.X);
-            Assert.Equal(new Vector4(0.25f, 0.125f, 0.5f, 0.5f), program.Data[(int)gradient.First + 1]);
-            Assert.Equal(Vector4.Zero, program.Data[(int)gradient.First + 3]);
+            Assert.Equal(new Vector4(0.5f, 0.25f, 1, 0.5f), program.Data[(int)gradient.First + 1]);
+            Assert.Equal(new Vector4(0, 0, 1, 0), program.Data[(int)gradient.First + 3]);
         }
     }
 

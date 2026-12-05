@@ -482,7 +482,7 @@ internal sealed class DrawingProgram2D
         {
             Data.Add(new(stop.Offset, 0, 0, 0));
             Data.Add(interpolateSrgb
-                ? new(stop.Color.R * stop.Color.A, stop.Color.G * stop.Color.A, stop.Color.B * stop.Color.A, stop.Color.A)
+                ? new(stop.Color.R, stop.Color.G, stop.Color.B, stop.Color.A)
                 : Linear(stop.Color));
         }
 

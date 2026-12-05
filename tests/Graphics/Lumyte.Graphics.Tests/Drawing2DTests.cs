@@ -340,6 +340,26 @@ public sealed partial class Drawing2DTests
         AssertPixel(srgb, 1, 0, 0, new(0.21404114f, 0.21404114f, 0.21404114f, 1), 0.003f);
         AssertPixel(srgb, 1, 0, 1, new(0.21404114f, 0.21404114f, 0.21404114f, 1), 0.003f);
 
+        var gradientSvg = Lumyte.Graphics.Svg.SvgDocument2D.Parse(System.Text.Encoding.UTF8.GetBytes("""
+            <svg xmlns="http://www.w3.org/2000/svg" width="8" height="12">
+            <defs>
+            <linearGradient id="alpha" gradientUnits="userSpaceOnUse" x1="-4999.5" x2="5000.5"><stop stop-color="red"/><stop offset="1" stop-color="blue" stop-opacity="0"/></linearGradient>
+            <radialGradient id="radialAlpha" gradientUnits="userSpaceOnUse" cx="-4999.5" cy="1.5" r="10000"><stop stop-color="red"/><stop offset="1" stop-color="blue" stop-opacity="0"/></radialGradient>
+            <linearGradient id="point" x1="0" y1="0" x2="0" y2="0"><stop stop-color="red"/><stop offset="1" stop-color="blue" stop-opacity=".5"/></linearGradient>
+            <radialGradient id="external" gradientUnits="userSpaceOnUse" cx="5" cy="5" r="2" fx="10" fy="5"><stop stop-color="red"/><stop offset="1" stop-color="blue"/></radialGradient>
+            </defs>
+            <rect width="1" height="1" fill="url(#alpha)"/>
+            <rect y="1" width="1" height="1" fill="url(#radialAlpha)"/>
+            <rect y="2" width="1" height="1" fill="url(#point)"/>
+            <rect x="1" width="7" height="12" fill="url(#external)"/>
+            </svg>
+            """));
+        Vector4[] svgGradientPixels = await RenderAsync(device, 8, 12, canvas => gradientSvg.Draw(canvas));
+        AssertPixel(svgGradientPixels, 8, 0, 0, new(0.10702057f, 0, 0.10702057f, 0.5f), 0.003f);
+        AssertPixel(svgGradientPixels, 8, 0, 1, new(0.10702057f, 0, 0.10702057f, 0.5f), 0.003f);
+        AssertPixel(svgGradientPixels, 8, 0, 2, new(0, 0, 0.5f, 0.5f), 0.003f);
+        AssertPixel(svgGradientPixels, 8, 5, 10, new(0, 0, 1, 1), 0.003f);
+
         Vector4[] otherGradients = await RenderAsync(device, 12, 4, canvas =>
         {
             canvas.FillRect(new(0, 0, 4, 4), PaintGraph2D.RadialGradient(new(0.5f, 0.5f), 4, blackToWhite));

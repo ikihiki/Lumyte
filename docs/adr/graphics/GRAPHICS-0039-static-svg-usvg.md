@@ -112,7 +112,7 @@ XML と SVG の解析エラー、未対応の正規化結果、深さ 128 また
 
 単一路径の clipPath は、穴の fill rule・変換・入れ子グループの交差を保持してベクトル clip stack に記録する。兄弟への clip 漏れを回帰テストする。複数の路径子は独立した winding 判定のサンプル単位 OR として和集合を表現し、入れ子 clip stack とは AND を取る。逆 winding の相殺や異なる fill rule を保持し、clip cache の同値判定にも和集合境界を含める。clip 内の正規化グループ・子要素の clip は opaque vector source DAG で表現し、各分岐の交差を計算した後に兄弟との和集合を取る。native word stream に clip/save/restore と vector source/capture を追加するため managed/native は一致したビルドを配布する。
 
-線形・放射グラデーションは usvg の transform・焦点・spread・stop alpha を保持する。SVG の repeat/reflect は [0,1] を周期として扱うため端点 stop を補う。Drawing2D に既定値を変えない明示的 sRGB 補間を追加し、encoded premultiplied sRGB で補間した結果を一度だけ線形光へ変換して合成する。直接 evaluator と fixed-record evaluator、gradient 共有キーに補間指定を保持する。usvg の公開 tree が保持しない明示的非 sRGB 属性と CSS color-interpolation 指定は例外とし、stop の近似で代用しない。
+線形・放射グラデーションは usvg の transform・焦点・spread・stop alpha を保持する。SVG の repeat/reflect は [0,1] を周期として扱うため端点 stop を補う。Drawing2D に既定値を変えない明示的 sRGB 補間を追加し、encoded straight-alpha sRGB で補間した結果を一度だけ線形光へ変換して合成する。直接 evaluator と fixed-record evaluator、gradient 共有キーに補間指定を保持する。usvg の公開 tree が保持しない明示的非 sRGB 属性と CSS color-interpolation 指定は例外とし、stop の近似で代用しない。
 
 不透明度グループ内の線は usvg/tiny-skia により破線分割後にベクトル輪郭へ展開し、塗り・線順序と gradient 空間を維持する。グループを独立した記録として構築し、その完成 source を一つの DrawPaintGraph として親へ戻す。clip の和集合は sample 単位の不透明な mask graph とし、入れ子 clip は source-in の交差とする。既存の paint DAG depth/node 制限を適用する。
 
