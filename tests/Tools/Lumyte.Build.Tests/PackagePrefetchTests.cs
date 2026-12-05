@@ -58,5 +58,4 @@ public sealed class PackagePrefetchTests
         Assert.False(File.Exists(Path.Combine(fixture.Log, "dotnet.jsonl")));
         Assert.False(File.Exists(Path.Combine(fixture.Log, "cargo.jsonl")));
     }
-
 }
