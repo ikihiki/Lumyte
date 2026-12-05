@@ -17,11 +17,11 @@ public sealed partial class MapVisualTests
     public async Task PerceptualColorPixelsAsync()
     {
         using var device = VulkanDevice.Create();
-        foreach (bool hcl in new[] { false, true })
+        foreach (string op in new[] { "interpolate-lab", "interpolate-hcl", "interpolate-oklab", "interpolate-oklch" })
         {
             foreach (float dpi in new[] { 1f, 2f })
             {
-                string json = """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[{"id":"area","type":"fill","source":"osm","source-layer":"parks","paint":{"fill-color":["OP",["linear"],["case",["has","name"],0.5,0],0,"red",1,"blue"]}}]}""".Replace("OP", hcl ? "interpolate-hcl" : "interpolate-lab", StringComparison.Ordinal);
+                string json = """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[{"id":"area","type":"fill","source":"osm","source-layer":"parks","paint":{"fill-color":["OP",["linear"],["case",["has","name"],0.5,0],0,"red",1,"blue"]}}]}""".Replace("OP", op, StringComparison.Ordinal);
                 MapStyle imported = MapLibreStyle.Parse(json, "cartographic-gpu", "v1", "osm");
                 await using var memory = new MemoryManager();
                 await using var manager = new ResourceManager("perceptual-color-gpu", new Source(), [new CartographicStage()], memory, new Runtime());
@@ -38,7 +38,14 @@ public sealed partial class MapVisualTests
                 canvas.Begin();
                 map.Record(canvas);
                 byte[] pixels = await RenderAsync(device, canvas.End(), null, dpi);
-                Pixel(pixels, dpi, 160, 32, hcl ? (byte)245 : (byte)193, 0, hcl ? (byte)134 : (byte)136);
+                (byte Red, byte Green, byte Blue) expected = op switch
+                {
+                    "interpolate-lab" => (193, 0, 136),
+                    "interpolate-hcl" => (245, 0, 134),
+                    "interpolate-oklab" => (140, 83, 162),
+                    _ => (186, 0, 194),
+                };
+                Pixel(pixels, dpi, 160, 32, expected.Red, expected.Green, expected.Blue);
                 Pixel(pixels, dpi, 256, 64, 0, 0, 0);
                 Pixel(pixels, dpi, 100, 32, 0, 0, 0);
             }

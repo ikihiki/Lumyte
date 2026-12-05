@@ -1063,3 +1063,25 @@ remain black. Final full Session473 passed/0 skipped, including9 actual GPU test
 This does not establish all CSS/static typing/property defaults, arbitrary nested
 unclipped-gamut interpolation, OKLab/OKLCH, hardware/Browser/AOT or full MapLibre
 visual equivalence. All progress local, no push/publication.
+
+## Local OKLab/OKLCH interpolation group
+
+`interpolate-oklab` and `interpolate-oklch` now use the shared bounded timing/stop
+pipeline and retained MapLibre license/provenance. D65 conversion uses the pinned
+reference's fixed matrices. OKLab interpolates alpha-weighted L/a/b; OKLCH weights
+L/chroma, borrows missing powerless hues, and takes the shortest angular path
+without alpha-weighting hue. Zero-alpha division uses a finite fallback and
+powerless chroma threshold is0.000004. Output clips to Drawing2D bounded sRGB.
+
+Official authored corpus323→517 cases, including asymmetric/zero alpha,
+neutral/gamut/control/end-point variants. Existing color tolerances2e-5/5e-5 with
+Bezier remain unchanged. Native tests exercise finite zero-alpha and opaque blue
+retention from transparent-red→blue Cartesian interpolation. Actual imported
+feature-driven fills now test all four color spaces at DPI1/2; OK midpoints match
+reference bytes140/83/162 and186/0/194 while holes/outside remain black.
+
+Full Session477 passed/0 skipped, including9 actual software-Vulkan tests (the
+existing perceptual test extended; not9 new tests). Nested unclipped gamut
+retention, comprehensive static typing/property defaults/CSS and hardware/
+Browser/AOT/full visual equivalence remain unfinished. No new IO/upload/resource
+ownership or unbounded preparation is introduced; all progress local/unpushed.

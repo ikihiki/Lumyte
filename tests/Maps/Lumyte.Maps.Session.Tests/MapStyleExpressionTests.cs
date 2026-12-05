@@ -13,6 +13,8 @@ public sealed class MapStyleExpressionTests
     [Theory]
     [InlineData("interpolate-lab")]
     [InlineData("interpolate-hcl")]
+    [InlineData("interpolate-oklab")]
+    [InlineData("interpolate-oklch")]
     public void PerceptualColorResults(string op)
     {
         string expression = "[\"" + op + "\",[\"linear\"],[\"zoom\"],0,\"red\",10,\"blue\"]";
@@ -28,6 +30,28 @@ public sealed class MapStyleExpressionTests
         Assert.Equal(first, Assert.IsType<SRgba<float>>(MapStyleExpression.Parse(single).Evaluate(_feature, 5)));
         string invalid = "[\"" + op + "\",[\"linear\"],0.5,0,1,1,2]";
         Assert.Throws<InvalidOperationException>(() => MapStyleExpression.Parse(invalid).Evaluate(_feature, 5));
+    }
+
+    /// <summary>OKLab/OKLCH premultiply interpolation components by alpha and remain finite when alpha vanishes.</summary>
+    /// <param name="op">OK color-space interpolation operator.</param>
+    [Theory]
+    [InlineData("interpolate-oklab")]
+    [InlineData("interpolate-oklch")]
+    public void OkColorAlpha(string op)
+    {
+        string invisible = "[\"" + op + "\",[\"linear\"],0.5,0,[\"rgba\",255,0,0,0],1,[\"rgba\",0,0,255,0]]";
+        Assert.Equal(default, Assert.IsType<SRgba<float>>(MapStyleExpression.Parse(invisible).Evaluate(_feature, 0)));
+        string mixed = "[\"" + op + "\",[\"linear\"],0.5,0,[\"rgba\",255,0,0,0],1,[\"rgba\",0,0,255,1]]";
+        SRgba<float> result = Assert.IsType<SRgba<float>>(MapStyleExpression.Parse(mixed).Evaluate(_feature, 0));
+        Assert.Equal(0.5f, result.A);
+        Assert.InRange(result.R, 0, 1);
+        Assert.InRange(result.G, 0, 1);
+        Assert.InRange(result.B, 0, 1);
+        if (op == "interpolate-oklab")
+        {
+            Assert.InRange(result.R, 0, 0.00001f);
+            Assert.InRange(result.B, 0.99999f, 1);
+        }
     }
 
     /// <summary>Single-stop interpolation does not evaluate an unused missing or failing input.</summary>

@@ -34,3 +34,10 @@ reference timing solver. These cases include neutral hues, shortest-arc hue
 selection, transparent colored endpoints, gamut clipping, endpoint coercion,
 single-stop unused inputs and rejected noncolor outputs. Full nested unclipped
 gamut retention and CSS color parsing equivalence are not established.
+
+The corpus now totals517 cases after194 OKLab/OKLCH additions. These reuse the
+LAB/HCL control/end-point/neutral/gamut cases and add asymmetric alpha weights,
+fully transparent endpoints and powerless hues. OKLab interpolates alpha-weighted
+Cartesian components; OKLCH weights lightness/chroma but interpolates shortest-arc
+hue separately, matching the pinned reference. Existing color tolerance limits
+remain unchanged; no extra blanket precision relaxation is introduced.

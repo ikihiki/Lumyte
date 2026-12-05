@@ -6,7 +6,7 @@ namespace Lumyte.Maps;
 // including D50 adaptation, neutral-hue and shortest-arc behavior.
 // Copyright (c) 2020 MapLibre contributors; portions Copyright2010-2016 Mike Bostock.
 // See MapLibre-LICENSE.txt for retained BSD-3-Clause notices and distribution terms.
-internal static class MapStylePerceptualColor
+internal static partial class MapStylePerceptualColor
 {
     internal static SRgba<float> Color(object? value) => value switch
     {
@@ -15,7 +15,11 @@ internal static class MapStylePerceptualColor
         _ => throw new InvalidOperationException("Perceptual interpolation requires color outputs."),
     };
 
-    internal static SRgba<float> Interpolate(SRgba<float> from, SRgba<float> to, double amount, bool cylindrical)
+    internal static SRgba<float> Interpolate(SRgba<float> from, SRgba<float> to, double amount, string op)
+        => op is "interpolate-oklab" or "interpolate-oklch" ? InterpolateOk(from, to, amount, op == "interpolate-oklch")
+            : InterpolateLab(from, to, amount, op == "interpolate-hcl");
+
+    private static SRgba<float> InterpolateLab(SRgba<float> from, SRgba<float> to, double amount, bool cylindrical)
     {
         (double l0, double a0, double b0) = ToLab(from);
         (double l1, double a1, double b1) = ToLab(to);

@@ -138,7 +138,7 @@ public sealed class MapStyleExpression
 
         int n = value.GetArrayLength() - 1;
         var args = new Func<Evaluation, object?>[n];
-        bool interpolates = op is "interpolate" or "interpolate-lab" or "interpolate-hcl";
+        bool interpolates = op is "interpolate" or "interpolate-lab" or "interpolate-hcl" or "interpolate-oklab" or "interpolate-oklch";
         CubicBezierTiming? timing = null;
         if (interpolates)
         {
@@ -199,7 +199,7 @@ public sealed class MapStyleExpression
             "case" => n >= 3 && n % 2 == 1,
             "match" => n >= 4 && n % 2 == 0,
             "step" => n >= 2 && n % 2 == 0,
-            "interpolate" or "interpolate-lab" or "interpolate-hcl" => true,
+            "interpolate" or "interpolate-lab" or "interpolate-hcl" or "interpolate-oklab" or "interpolate-oklch" => true,
             "rgb" => n == 3,
             "rgba" => n == 4,
             "to-color" => n >= 1,
@@ -287,6 +287,8 @@ public sealed class MapStyleExpression
                 case "interpolate":
                 case "interpolate-lab":
                 case "interpolate-hcl":
+                case "interpolate-oklab":
+                case "interpolate-oklch":
                     object? Stop(int index) => op == "interpolate" ? A(index) : MapStylePerceptualColor.Color(A(index));
                     if (n == 4)
                     {
@@ -309,7 +311,7 @@ public sealed class MapStyleExpression
                             double t = basis == 1 ? (x - lower) / (upper - lower) : (Math.Pow(basis, x - lower) - 1) / (Math.Pow(basis, upper - lower) - 1);
                             t = Finite(timing is null ? t : timing.Transform(t));
                             return op == "interpolate" ? Interpolate(A(i - 1), A(i + 1), t)
-                                : MapStylePerceptualColor.Interpolate(MapStylePerceptualColor.Color(A(i - 1)), MapStylePerceptualColor.Color(A(i + 1)), t, op == "interpolate-hcl");
+                                : MapStylePerceptualColor.Interpolate(MapStylePerceptualColor.Color(A(i - 1)), MapStylePerceptualColor.Color(A(i + 1)), t, op);
                         }
                     }
 
