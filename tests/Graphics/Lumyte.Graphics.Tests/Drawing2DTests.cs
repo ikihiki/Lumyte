@@ -637,6 +637,11 @@ public sealed partial class Drawing2DTests
 
     private static async Task<Vector4[]> RenderAsync(IGraphicDevice device, int width, int height, Action<RenderGraphCanvas2D> draw, IGraphicsTexture[]? inputs = null, float pixelScale = 1, bool useDefaultResources = false, bool individualPaths = false, Func<IGraphicsCommandBuffer, IGraphicsCommandBuffer>? observe = null)
     {
+        if (_pipelineTemplateDrawing.Value && (!_pipelineTemplateFixedComparison.Value || useDefaultResources))
+        {
+            return await RenderTemplateSceneAsync(device, width, height, draw, inputs, pixelScale);
+        }
+
         useDefaultResources |= _fixedRecordEffects.Value;
         DrawingResourceState2D? shared = _serialResources.Value?.Get(device, useDefaultResources);
         using ExternalDrawingResources? resources = useDefaultResources || shared is not null ? null : new(device);

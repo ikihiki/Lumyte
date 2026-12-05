@@ -7,8 +7,7 @@ namespace Lumyte.Graphics.Pipelines;
 [EventSource(Name = "Lumyte-RenderGraph-Profiling")]
 internal sealed class GraphicsPipelineProfiling : EventSource
 {
-    [ThreadStatic]
-    private static ProfileScope? _current;
+    private static readonly AsyncLocal<ProfileScope?> _current = new();
     private static long _nextSpan;
 
     private GraphicsPipelineProfiling()
@@ -17,9 +16,9 @@ internal sealed class GraphicsPipelineProfiling : EventSource
 
     internal static GraphicsPipelineProfiling Log { get; } = new();
 
-    internal static Guid CurrentRunId => _current?.ProfileRunId ?? default;
+    internal static Guid CurrentRunId => Live(_current.Value)?.ProfileRunId ?? default;
 
-    internal static long CurrentFrameId => _current?.FrameId ?? 0;
+    internal static long CurrentFrameId => Live(_current.Value)?.FrameId ?? 0;
 
     internal bool HasMeasurements => IsEnabled(EventLevel.Informational, Keywords.Stages | Keywords.Counters | Keywords.Passes | Keywords.Control);
 
@@ -92,9 +91,9 @@ internal sealed class GraphicsPipelineProfiling : EventSource
     [NonEvent]
     internal static void Count(int id, long value = 1)
     {
-        for (ProfileScope? scope = _current; scope is not null; scope = scope.Parent)
+        for (ProfileScope? scope = _current.Value; scope is not null; scope = scope.Parent)
         {
-            if (scope.Stage is 1 or 5 or 7)
+            if (!scope.IsDisposed && scope.Stage is 1 or 5 or 7)
             {
                 scope.Add(id, value);
                 return;
@@ -118,8 +117,8 @@ internal sealed class GraphicsPipelineProfiling : EventSource
             return null;
         }
 
-        var scope = new ProfileScope(this, _current, stage, profileRunId, frameId, passIndex, events);
-        _current = scope;
+        var scope = new ProfileScope(this, Live(_current.Value), stage, profileRunId, frameId, passIndex, events);
+        _current.Value = scope;
         if (operation != 0 && IsEnabled(EventLevel.Informational, Keywords.Control))
         {
             int match = run.FrameId == 0 || frameId == 0 ? 0 : run.FrameId == frameId ? 1 : 2;
@@ -133,8 +132,19 @@ internal sealed class GraphicsPipelineProfiling : EventSource
     [NonEvent]
     internal ProfileScope? BeginChild(int stage, int passIndex = -1)
     {
-        ProfileScope? parent = _current;
+        ProfileScope? parent = Live(_current.Value);
         return parent is null ? null : Begin(stage, default, parent.ProfileRunId, parent.FrameId, passIndex: passIndex);
+    }
+
+    [NonEvent]
+    private static ProfileScope? Live(ProfileScope? scope)
+    {
+        while (scope is { IsDisposed: true })
+        {
+            scope = scope.Parent;
+        }
+
+        return scope;
     }
 
     private static unsafe EventData Data(void* pointer, int size) => new() { DataPointer = (IntPtr)pointer, Size = size };
@@ -169,9 +179,9 @@ internal sealed class GraphicsPipelineProfiling : EventSource
         private readonly bool _events;
         private readonly int _passIndex;
         private readonly long[]? _counts;
-        private uint _present;
+        private int _present;
         private int _outcome = 2;
-        private bool _disposed;
+        private int _disposed;
 
         internal ProfileScope(GraphicsPipelineProfiling source, ProfileScope? parent, int stage, Guid runId, long frameId, int passIndex, bool events)
         {
@@ -201,22 +211,27 @@ internal sealed class GraphicsPipelineProfiling : EventSource
 
         internal int Outcome => _outcome;
 
+        internal bool IsDisposed => Volatile.Read(ref _disposed) != 0;
+
         public void Dispose()
         {
-            if (_disposed)
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
             {
                 return;
             }
 
-            _disposed = true;
-            _current = Parent;
+            if (ReferenceEquals(_current.Value, this))
+            {
+                _current.Value = Live(Parent);
+            }
+
             if (_counts is not null && _source.IsEnabled(EventLevel.Informational, Keywords.Counters))
             {
                 for (int id = 1; id < _counts.Length; id++)
                 {
-                    if ((_present & (1U << id)) != 0)
+                    if ((Volatile.Read(ref _present) & (1 << id)) != 0)
                     {
-                        _source.StageCounter(ProfileRunId, FrameId, SpanId, ParentSpanId, Stage, id, _counts[id]);
+                        _source.StageCounter(ProfileRunId, FrameId, SpanId, ParentSpanId, Stage, id, Volatile.Read(ref _counts[id]));
                     }
                 }
             }
@@ -253,7 +268,7 @@ internal sealed class GraphicsPipelineProfiling : EventSource
 
         internal void Fail(Exception exception)
         {
-            if (!_disposed)
+            if (Volatile.Read(ref _disposed) == 0)
             {
                 _outcome = exception is OperationCanceledException ? 1 : 2;
             }
@@ -263,8 +278,8 @@ internal sealed class GraphicsPipelineProfiling : EventSource
         {
             if (_counts is not null)
             {
-                _present |= 1U << id;
-                _counts[id] += value;
+                Interlocked.Add(ref _counts[id], value);
+                Interlocked.Or(ref _present, 1 << id);
             }
         }
     }

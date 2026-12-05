@@ -7,7 +7,7 @@ namespace Lumyte.Graphics.Drawing2D;
 internal sealed class DrawingProgram2D
 {
     internal const int MaximumInstructions = 256;
-    private readonly ShaderResources _plan;
+    private readonly ShaderResources? _plan;
     private readonly bool _recordLowering;
     private readonly List<IGpuRef<IGraphicsTextureView>?> _textures = [];
     private readonly List<IGpuRef<IGraphicsSampler>?> _samplers = [];
@@ -19,9 +19,9 @@ internal sealed class DrawingProgram2D
 
     private int _outerMaskAdmissionCells;
 
-    internal DrawingProgram2D(ShaderResources plan, DrawingTargetInfo2D target, ClipNormalizationCache2D? clips = null, bool recordLowering = false)
+    internal DrawingProgram2D(ShaderResources? plan, DrawingTargetInfo2D target, ClipNormalizationCache2D? clips = null, bool recordLowering = false)
     {
-        _plan = plan ?? throw new ArgumentNullException(nameof(plan));
+        _plan = plan;
         _recordLowering = recordLowering;
         _clips = clips ?? new(target);
         _pixelTransform = Matrix3x2.CreateScale(target.PixelScale) * Matrix3x2.CreateTranslation(-target.PixelOrigin);
@@ -107,7 +107,7 @@ internal sealed class DrawingProgram2D
 
     internal void ResolveReferences(IGpuRef<IGraphicsTextureView> fallback, IGpuRef<IGraphicsSampler> nearest)
     {
-        if (!_plan.IsReady)
+        if (_plan is null || !_plan.IsReady)
         {
             throw new InvalidOperationException("Materialize the resource set before resolving instructions.");
         }
@@ -538,7 +538,7 @@ internal sealed class DrawingProgram2D
         _textures.Add(null);
         _textureInputs.Add(view);
         List<IGpuRef<IGraphicsTextureView>?> references = _textures;
-        _plan.RegisterTexture(view, reference => references[index] = reference);
+        _plan?.RegisterTexture(view, reference => references[index] = reference);
         return index;
     }
 
@@ -549,7 +549,7 @@ internal sealed class DrawingProgram2D
         _samplers.Add(null);
         _samplerInputs.Add(sampler);
         List<IGpuRef<IGraphicsSampler>?> references = _samplers;
-        _plan.RegisterSampler(sampler, reference => references[index] = reference);
+        _plan?.RegisterSampler(sampler, reference => references[index] = reference);
         return index;
     }
 

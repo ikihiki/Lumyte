@@ -19,14 +19,19 @@ internal sealed class GraphicsLinkedTextureField<TFrame> : GraphicsResourceField
 
     internal override bool IsNative => true;
 
-    internal override object Read(object? frame)
+    internal static GraphicsNativeInput Acquire(GraphicsPipelineTexture resource, GraphicsResourceDescriptor descriptor)
     {
-        GraphicsPipelineTexture resource = _read((TFrame)frame!) ?? throw new ArgumentException("Linked image is null.");
-        if (!Descriptor.Compatible(GraphicsResourceDescriptor.Texture(resource.Description)))
+        if (!descriptor.Compatible(GraphicsResourceDescriptor.Texture(resource.Description)))
         {
             throw new ArgumentException("Linked resource descriptor differs from its stage contract.");
         }
 
         return new GraphicsNativeInput(resource, new(resource.InitialState, resource.InitialScope));
+    }
+
+    internal override object Read(object? frame)
+    {
+        GraphicsPipelineTexture resource = _read((TFrame)frame!) ?? throw new ArgumentException("Linked image is null.");
+        return Acquire(resource, Descriptor);
     }
 }

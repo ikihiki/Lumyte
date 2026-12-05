@@ -9,7 +9,7 @@ namespace Lumyte.Graphics.RenderGraph.Tests;
 
 /// <summary>Exercises the actual graph EventSource with real recording and lifetime boundaries.</summary>
 [Collection("Graph profiling events")]
-public sealed class RenderGraphProfilingTests
+public sealed partial class RenderGraphProfilingTests
 {
     /// <summary>Distinguishes multiple unattributed graphs by mapping root spans to their graph runs.</summary>
     [Fact]

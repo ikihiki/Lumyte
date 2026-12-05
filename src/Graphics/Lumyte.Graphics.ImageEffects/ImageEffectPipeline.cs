@@ -145,6 +145,42 @@ public sealed class ImageEffectPipeline
         }
     }
 
+    /// <summary>Composes this immutable topology through existing typed stage inputs and services.</summary>
+    /// <param name="builder">The common typed definition author.</param>
+    /// <param name="context">The CPU-service producer and color interpretation.</param>
+    /// <param name="inputs">Exact typed logical image producers in source order.</param>
+    /// <returns>The checked typed logical output of the composed effect stages.</returns>
+    public EffectTemplateImage Compose(GraphicsPipelineTemplateBuilder builder, EffectTemplateContext context, ReadOnlySpan<EffectTemplateImage> inputs)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(context);
+        if (inputs.Length != InputCount)
+        {
+            throw new ArgumentException("Effect input count differs from the frozen topology.", nameof(inputs));
+        }
+
+        foreach (EffectTemplateImage input in inputs)
+        {
+            if (input.Field is null)
+            {
+                throw new ArgumentException("Composition requires a declared typed image producer.", nameof(inputs));
+            }
+
+            _ = input.Value.Resource(input.Field);
+        }
+
+        var environment = new Environment(builder, context, inputs.ToArray(), new EffectTemplateImage[_operations.Length]);
+        using var plan = new CompiledPipelinePlan<Environment>(_template, budget: _budget);
+        ValueTask execution = plan.ExecuteAsync(new Executor(_operations), environment);
+        if (!execution.IsCompleted)
+        {
+            throw new InvalidOperationException("Effect declaration must complete inline.");
+        }
+
+        execution.GetAwaiter().GetResult();
+        return environment.Results[^1];
+    }
+
     internal static ImageEffectPipeline FromGraph(ImageEffectGraph graph)
     {
         var operations = new List<Operation>();

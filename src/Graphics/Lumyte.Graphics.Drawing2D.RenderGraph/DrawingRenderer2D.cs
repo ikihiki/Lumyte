@@ -1,0 +1,96 @@
+using Lumyte.Graphics.Abstractions;
+using Lumyte.Graphics.ImageEffects;
+using Lumyte.Graphics.Pipelines;
+
+namespace Lumyte.Graphics.Drawing2D.RenderGraph;
+
+/// <summary>Retains immutable processing policy, not commands, native resources or inter-frame analysis.</summary>
+public sealed class DrawingRenderer2D : IDisposable
+{
+    private readonly DeviceCaps _capabilities;
+    private readonly (Predicate<IReadOnlyList<DrawingCommand2D>> Matches, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, IReadOnlyList<DrawingCommand2D>, GraphicsValue<DrawOutput>> Compose)[] _rules;
+    private readonly (Predicate<DrawingCommand2D> Matches, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, GraphicsValue<DrawOutput>> Compose)[] _commandRules;
+    private bool _disposed;
+
+    internal DrawingRenderer2D(DeviceCaps capabilities, (Predicate<IReadOnlyList<DrawingCommand2D>> Matches, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, IReadOnlyList<DrawingCommand2D>, GraphicsValue<DrawOutput>> Compose)[] rules, (Predicate<DrawingCommand2D> Matches, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, GraphicsValue<DrawOutput>> Compose)[] commandRules)
+    {
+        ArgumentNullException.ThrowIfNull(capabilities);
+        _capabilities = capabilities;
+        _rules = rules;
+        _commandRules = commandRules;
+    }
+
+    /// <summary>Snapshots commands and declares fresh preparation, transfer and drawing in the receiving run.</summary>
+    /// <remarks>Resources and images remain borrowed through GPU completion and plan disposal. Selection is over the entire ordered recording, never an implicit reorder or split.</remarks>
+    /// <param name="pipeline">The receiving common pipeline.</param>
+    /// <param name="commands">Commands borrowed during this call only.</param>
+    /// <param name="target">This admission's native destination and geometry.</param>
+    /// <param name="resources">Borrowed per-run drawing services.</param>
+    /// <param name="effectShaders">Borrowed optional effect services.</param>
+    /// <param name="imageInput">Optional exact native image/state projection; omission requires sampled images.</param>
+    /// <param name="cancellationToken">Cancellation during command analysis and subsequent run preparation.</param>
+    public void AppendTo(GraphicsPipelineBuilder pipeline, DrawList2D commands, DrawingTarget2D target, DrawingPipelineResources2D resources, ImageEffectShaders? effectShaders = null, Func<IGraphicsTextureView, DrawingTextureInput2D>? imageInput = null, CancellationToken cancellationToken = default)
+        => Append(pipeline, commands, null, target, resources, effectShaders, imageInput, cancellationToken);
+
+    /// <summary>Snapshots a layered recording and declares fresh shared-run preparation and drawing.</summary>
+    /// <param name="pipeline">The receiving common pipeline.</param>
+    /// <param name="commands">Layered commands borrowed during this call only.</param>
+    /// <param name="target">This admission's native destination and geometry.</param>
+    /// <param name="resources">Borrowed per-run drawing services.</param>
+    /// <param name="effectShaders">Borrowed optional effect services.</param>
+    /// <param name="imageInput">Optional exact native image/state projection.</param>
+    /// <param name="cancellationToken">Cancellation during analysis and subsequent preparation.</param>
+    public void AppendTo(GraphicsPipelineBuilder pipeline, RenderGraphDrawList2D commands, DrawingTarget2D target, DrawingPipelineResources2D resources, ImageEffectShaders? effectShaders = null, Func<IGraphicsTextureView, DrawingTextureInput2D>? imageInput = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(commands);
+        Append(pipeline, commands.Commands, commands, target, resources, effectShaders, imageInput, cancellationToken);
+    }
+
+    /// <summary>Closes future admissions without invalidating already admitted execution.</summary>
+    public void Dispose() => _disposed = true;
+
+    private void Append(GraphicsPipelineBuilder pipeline, DrawList2D commands, RenderGraphDrawList2D? layers, DrawingTarget2D target, DrawingPipelineResources2D resources, ImageEffectShaders? shaders, Func<IGraphicsTextureView, DrawingTextureInput2D>? imageInput, CancellationToken token)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(pipeline);
+        ArgumentNullException.ThrowIfNull(commands);
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(resources);
+        token.ThrowIfCancellationRequested();
+        IReadOnlyList<DrawingCommand2D> snapshot = Array.AsReadOnly(commands.Commands.ToArray());
+        Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, GraphicsValue<DrawOutput>> compose = DrawingPipelineBuilder2D.Standard;
+        foreach ((Predicate<IReadOnlyList<DrawingCommand2D>> Matches, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, IReadOnlyList<DrawingCommand2D>, GraphicsValue<DrawOutput>> Compose) rule in _rules)
+        {
+            if (rule.Matches(snapshot))
+            {
+                compose = (author, input) => rule.Compose(author, input, snapshot);
+                break;
+            }
+        }
+
+        var images = new List<DrawingTextureInput2D>();
+        void Image(int slot, IGraphicsTextureView view) => images.Add(imageInput is null ? new(view.Texture, TextureState.Sampled, new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead)) : imageInput(view));
+        Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, GraphicsValue<DrawOutput>> SelectCommand(DrawingCommand2D command)
+        {
+            foreach ((Predicate<DrawingCommand2D> Matches, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, GraphicsValue<DrawOutput>> Compose) rule in _commandRules)
+            {
+                if (rule.Matches(command))
+                {
+                    return rule.Compose;
+                }
+            }
+
+            return DrawingPipelineBuilder2D.Standard;
+        }
+
+        GraphicsInputStage<DrawingFrameInput2D, DrawInput> input = _commandRules.Length != 0
+            ? DrawingStages.InputStage(layers ?? new RenderGraphDrawList2D(commands), target, _capabilities, token, Image, SelectCommand)
+            : layers is null
+            ? DrawingStages.InputStage(commands, target, _capabilities, token, Image)
+            : DrawingStages.InputStage(layers, target, _capabilities, token, Image);
+        var author = new GraphicsPipelineTemplateBuilder();
+        GraphicsValue<DrawOutput> output = compose(author, author.Input(input));
+        using GraphicsPipelineTemplate<DrawingFrameInput2D, DrawOutput> template = author.Compile<DrawingFrameInput2D, DrawOutput>(output);
+        pipeline.Invoke(template, new DrawingFrameInput2D(target.Image, images, resources, shaders));
+    }
+}

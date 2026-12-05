@@ -59,5 +59,15 @@ public sealed class GraphicsInputProjection<TFrame>
         return new(resource);
     }
 
+    internal GraphicsResourceValue<Lumyte.Graphics.Abstractions.IGraphicsTexture> Resource(GraphicsNativeOrLinkedTextureField<TFrame> field)
+    {
+        if (!_values.ContainsKey(field) || _resources is null || !_resources.TryGetValue(field, out GraphicsLogicalResource? resource))
+        {
+            throw new ArgumentException("Foreign acquired input field.", nameof(field));
+        }
+
+        return new(resource);
+    }
+
     internal GraphicsNativeInput Native(GraphicsResourceField field) => (GraphicsNativeInput)_values[field]!;
 }

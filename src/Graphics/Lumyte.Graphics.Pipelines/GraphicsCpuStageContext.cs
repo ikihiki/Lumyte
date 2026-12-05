@@ -16,6 +16,15 @@ public sealed partial class GraphicsCpuStageContext
         _scope = scope;
     }
 
+    internal Lumyte.Graphics.Abstractions.IGraphicDevice ExecutionDevice
+    {
+        get
+        {
+            Check();
+            return _context.Device;
+        }
+    }
+
     /// <summary>Transfers partial ownership immediately to this invocation.</summary>
     /// <param name="owner">The owner retained until recording consumers retire.</param>
     public void Own(IDisposable owner)

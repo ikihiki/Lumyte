@@ -38,11 +38,13 @@ await submission.WaitAsync();
 
 `GraphicsResourceAccess`、`GraphicsReferenceRequirement`、`GraphicsResourceExport`で読み書き・固定shader参照・末尾同期を宣言します。未初期化read、範囲外アクセス、外国field、未宣言のreferenceを拒否します。`GraphicsCpuStageContext`はnativeやCommandsを公開せず、宣言済みUploadへの書込みと部分ownerの即時移譲を扱います。`GraphicsRecordingStageContext`は同期の資源解決、宣言済みビューとrender/compute encoderだけを提供します。
 
+CPU部品のshader accessは、固定参照のABIと後続のGPU用途を宣言するメタデータです。参照を取得してもGPU内容を読んだり初期化したりしたことにはせず、それだけでは外部GPU書込みのrootにもなりません。宣言は参照の範囲検査、表への登録、容量と保持期間の検査に使います。CPU部品ではHostスコープだけを実行時のアクセスとして扱い、実際のGPU依存・状態遷移・初期化は同期記録部品のaccessから決定します。UploadへのHostWriteの後は、明示したCopyWrite転送を終えてからShaderRead描画へ接続してください。未初期化GPU読取りと、読取りを含むdiscardの拒否は維持します。
+
 ビューはaccessの`GraphicsResourceRange(view)`へ正確なrecipeを宣言します。既定recipeもdescriptorに基づく正規化後の一致が必要です。同じ挿入・論理画像・recipeを重複除去し、別挿入は別に数えます。展開済み計画の上限4096をnative確保前に検査し、記録中には宣言を追加しません。ビューは計画から借用し、直接Disposeしないでください。
 
 `Stage`は同期CPU/記録、`StageAsync`は非同期CPU、`SubPipeline`は静的子境界です。子の返却値と全終端の完了依存を親へ返し、子の中間値は持ち出せません。静的factoryは作者時点に一回だけ実行し、準備/記録中にtopologyを追加しません。
 
-命令型の`AddPass`/Create/Import/Use/DependsOnは共通作者APIではありません。[RenderGraph adapter](../Lumyte.Graphics.RenderGraph/README.md)の専用宣言を`Compile(inputStage)`して通常の`Invoke(template,frame)`へ接続します。実例は`samples/Lumyte.Graphics.Shared/RenderGraphExercise.cs`、共通stage部品は`Lumyte.Graphics.ImageEffects/EffectGpuPass.cs`、完全な公開契約は[GRAPHICS-0074](../../../docs/adr/graphics/GRAPHICS-0074-contract-based-graphics-pipelines.md)を参照してください。
+命令型の`AddPass`/Create/Import/Use/DependsOnは共通作者APIではありません。[RenderGraph adapter](../Lumyte.Graphics.RenderGraph/README.md)では具体的な資源を専用の作者へ取り込み、`Compile()`で単独記録するか、引数なし`CompileToTemplate()`で一度だけ挿入できる資源付き定義を作り、通常の`Invoke(template)`へ接続します。2Dなどの入力未束縛の型付き定義は、それぞれの入力stageとframeを使います。実例は`samples/Lumyte.Graphics.Shared/RenderGraphExercise.cs`、共通stage部品は`Lumyte.Graphics.ImageEffects/EffectGpuPass.cs`、完全な公開契約は[GRAPHICS-0074](../../../docs/adr/graphics/GRAPHICS-0074-contract-based-graphics-pipelines.md)を参照してください。
 
 ## 実行と所有権
 

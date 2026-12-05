@@ -1,3 +1,4 @@
+using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
 using Lumyte.Resources;
@@ -35,9 +36,41 @@ internal sealed class UiGraphFrame : IDisposable
         }
     }
 
-    internal static async ValueTask<UiGraphFrame> AppendAsync(Graph graph, RenderGraphDrawList2D list, RenderTargetBinding2D target, DrawingGraphBindings2D bindings, DrawingCommandRenderers2D renderers, ResourceReference<Renderer2DResource>? reference = null, CancellationToken cancellationToken = default)
+    internal static async ValueTask<UiGraphFrame> AppendAsync(Graph graph, RenderGraphDrawList2D list, RenderTargetBinding2D target, DrawingGraphBindings2D bindings, DrawingCommandRenderers2D renderers, ResourceReference<Renderer2DResource>? reference = null, CancellationToken cancellationToken = default, DrawingTextureInput2D? frameTarget = null)
     {
         ArgumentNullException.ThrowIfNull(graph);
+        if (reference is null && renderers.IsBuiltin && !list.HasCallbackEffects && frameTarget is { } nativeTarget)
+        {
+            IGraphicDevice device = graph.Device ?? throw new InvalidOperationException("Drawing templates require a device.");
+            DrawingRenderer2D standard = new StandardDrawingPipelineBuilder2D().Build(device.Caps);
+            var resources = new DrawingPipelineResources2D(device);
+            try
+            {
+                standard.AppendTo(
+                    graph,
+                    list,
+                    new DrawingTarget2D
+                    {
+                        Image = nativeTarget,
+                        Description = target.Description,
+                        PixelScale = target.PixelScale,
+                        PixelOrigin = target.PixelOrigin,
+                        LoadOp = target.LoadOp,
+                        ClearColor = target.ClearColor,
+                    },
+                    resources,
+                    cancellationToken: cancellationToken);
+                return new(standard, resources);
+            }
+            catch
+            {
+                standard.Dispose();
+                resources.Dispose();
+                throw;
+            }
+        }
+
+        // Explicit resource-manager/custom-strategy or arbitrary-callback compatibility adapter.
         RenderGraphRenderer2D renderer = reference is null
             ? new(renderers, list, target, bindings)
             : reference.CreateRenderGraphRenderer(renderers, list, target, bindings);
