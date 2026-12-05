@@ -290,6 +290,7 @@ public sealed partial class GraphicsPipelineTemplateBuilder
             }
 
             GraphicsTemplatePass pass = asynchronous ? AddPassAsync(name, Prepare, (_, _) => { }) : AddPass(name, context => Prepare(context, default).GetAwaiter().GetResult(), (_, _) => { });
+            pass.CpuOnly = true;
             pass.ProducesReferences = contract.References.Length != 0;
             Connect(pass, input, contract, resources);
             if (contract.References.Length != 0 || input.Producer?.AfterShaderReferences == true)

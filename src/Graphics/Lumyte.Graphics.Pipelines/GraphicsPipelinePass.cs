@@ -22,6 +22,8 @@ public sealed class GraphicsPipelinePass
 
     internal bool ProducesReferences { get; set; }
 
+    internal bool CpuOnly { get; set; }
+
     internal object? InvocationIdentity { get; set; }
 
     internal bool IsRoot => HasSideEffects || _uses.Any(use => !use.Resource.IsTransient && use.Resource.LocalPassOwner is null && GraphicsPipelineValidation.IsWrite(use.Scope));
@@ -35,6 +37,9 @@ public sealed class GraphicsPipelinePass
     internal IReadOnlyList<GraphicsPipelineUse> Uses => _uses;
 
     internal IReadOnlySet<GraphicsPipelinePass> Dependencies => _dependencies;
+
+    // CPU shader accesses describe reference ABI membership, not a GPU content read.
+    internal bool Executes(GraphicsPipelineUse use) => !CpuOnly || (use.Scope.Access & (ResourceAccess.HostRead | ResourceAccess.HostWrite)) != 0;
 
     /// <summary>Declares a whole-texture access; use a combined scope for read/write attachments.</summary>
     /// <param name="texture">A texture declared in this graph.</param>

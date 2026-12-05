@@ -38,6 +38,8 @@ internal sealed class GraphicsTemplatePass
 
     internal bool ProducesReferences { get; set; }
 
+    internal bool CpuOnly { get; set; }
+
     internal bool AfterShaderReferences { get; private set; }
 
     internal bool HasSideEffects { get; private set; }
@@ -239,7 +241,7 @@ internal sealed class GraphicsTemplatePass
         _uses[index] = existing with { Scope = new(existing.Scope.Stages | scope.Stages, existing.Scope.Access | scope.Access), Discard = existing.Discard && discard };
     }
 
-    internal Declaration Snapshot() => new(this, _uses.ToArray(), _dependencies.ToArray(), _samplers.ToArray(), _storageUses.ToArray(), HasSideEffects, Record, Prepare, PrepareAsync, AfterShaderReferences, DataDependency?.Index, ProducesReferences);
+    internal Declaration Snapshot() => new(this, _uses.ToArray(), _dependencies.ToArray(), _samplers.ToArray(), _storageUses.ToArray(), HasSideEffects, Record, Prepare, PrepareAsync, AfterShaderReferences, DataDependency?.Index, ProducesReferences, CpuOnly);
 
     internal GraphicsTemplatePass UseStorage(GraphicsTemplateStorage storage, BarrierScope scope, ulong offset, ulong? count, bool discard, bool registerReference = true)
     {
@@ -267,5 +269,5 @@ internal sealed class GraphicsTemplatePass
 
     internal sealed record TextureUse(GraphicsTemplateTexture Texture, TextureState State, BarrierScope Scope, bool Discard, TextureViewDesc? View = null, bool RegisterReference = true);
 
-    internal sealed record Declaration(GraphicsTemplatePass Symbol, TextureUse[] Uses, int[] Dependencies, SamplerDesc[] Samplers, StorageUse[] StorageUses, bool KeepAlive, Action<GraphicsTemplateContext> Record, Func<GraphicsTemplatePreparationContext, IDisposable>? Prepare, Func<GraphicsTemplatePreparationContext, CancellationToken, ValueTask<IDisposable>>? PrepareAsync, bool AfterShaderReferences, int? DataDependency = null, bool ProducesReferences = false);
+    internal sealed record Declaration(GraphicsTemplatePass Symbol, TextureUse[] Uses, int[] Dependencies, SamplerDesc[] Samplers, StorageUse[] StorageUses, bool KeepAlive, Action<GraphicsTemplateContext> Record, Func<GraphicsTemplatePreparationContext, IDisposable>? Prepare, Func<GraphicsTemplatePreparationContext, CancellationToken, ValueTask<IDisposable>>? PrepareAsync, bool AfterShaderReferences, int? DataDependency = null, bool ProducesReferences = false, bool CpuOnly = false);
 }

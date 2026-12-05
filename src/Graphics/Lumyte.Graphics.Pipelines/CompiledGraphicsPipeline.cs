@@ -51,6 +51,11 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
             GraphicsPipelineUse[] uses = pass.Uses.ToArray();
             foreach (GraphicsPipelineUse use in uses)
             {
+                if (!pass.Executes(use))
+                {
+                    continue;
+                }
+
                 bool reads = (use.Scope.Access & ~GraphicsPipelineValidation.Writes) != 0;
                 if (reads && !initialized.Contains(use.Resource))
                 {
@@ -320,7 +325,7 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
         {
             foreach (GraphicsPipelineUse use in passes[index].Uses)
             {
-                if (use.Resource != current.Resource)
+                if (!passes[index].Executes(use) || use.Resource != current.Resource)
                 {
                     continue;
                 }

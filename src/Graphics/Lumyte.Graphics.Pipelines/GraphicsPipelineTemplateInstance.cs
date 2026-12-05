@@ -174,6 +174,7 @@ public sealed partial class GraphicsPipelineTemplateInstance : IGraphicsPipeline
             GraphicsPipelinePass pass = builder.AddPass(declaration.Symbol.Name, context => declaration.Record(new(this, index, context)));
             pass.InvocationIdentity = this;
             pass.ProducesReferences = declaration.ProducesReferences;
+            pass.CpuOnly = declaration.CpuOnly;
             _passes[index] = pass;
             foreach (IGrouping<GraphicsPipelineTexture, GraphicsTemplatePass.TextureUse> group in declaration.Uses.GroupBy(use => Texture(use.Texture)))
             {

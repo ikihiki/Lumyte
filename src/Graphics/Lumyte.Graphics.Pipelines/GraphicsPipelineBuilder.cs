@@ -600,6 +600,11 @@ public partial class GraphicsPipelineBuilder : IDisposable
 
                 foreach (GraphicsPipelineUse use in pass.Uses)
                 {
+                    if (!pass.Executes(use))
+                    {
+                        continue;
+                    }
+
                     bool write = GraphicsPipelineValidation.IsWrite(use.Scope);
                     bool requiresContents = (use.Scope.Access & ~GraphicsPipelineValidation.Writes) != 0 || (write && !use.Discard);
                     if (requiresContents && lastWriters.TryGetValue(use.Resource, out int producer))
