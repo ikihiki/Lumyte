@@ -228,6 +228,73 @@ jobs:
       LumyteBuildWgpuNative: 'false'
       LumyteBuildUsvgNative: 'false'
       LUMYTE_PREBUILT_ROOT: ${{ github.workspace }}
+  cpu-container-linux-x64:
+    name: Cpu container (linux-x64, cold image pull)
+    needs:
+    - native-build-linux-x64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: read
+    steps:
+    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+    - name: Pull pinned native image on a fresh runner
+      shell: bash
+      env:
+        GHCR_USER: ${{ github.actor }}
+        GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        # Fail rather than mistake a warm image for a cold-pull measurement.
+        if docker image inspect "$LUMYTE_CI_IMAGE" >/dev/null 2>&1; then
+          echo 'Expected the comparison image to be absent on a fresh runner.' >&2
+          exit 1
+        fi
+        auth=$(mktemp -d "$RUNNER_TEMP/cpu-image-auth-XXXXXX")
+        trap 'rm -rf -- "$auth"' EXIT
+        export DOCKER_CONFIG="$auth"
+        printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+        docker pull "$LUMYTE_CI_IMAGE"
+        docker image inspect "$LUMYTE_CI_IMAGE" --format 'Image bytes: {{.Size}}'
+    - name: Verify image toolchain and installed runtime (no provisioning)
+      shell: bash
+      run: |
+        bash tools/ci/container/exec-cpu.sh bash -euc '
+          test "$(dotnet --version)" = 10.0.403
+          dpkg-query -W libopenal1 xvfb xauth
+        '
+    - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+      with:
+        name: prebuilt-native-linux-x64
+        path: ${{ runner.temp }}/prebuilt
+    - name: Verify and extract immutable build outputs
+      shell: bash
+      run: |-
+        bash tools/ci/container/exec-cpu.sh python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
+    - name: Reverify immutable build outputs against image runtime
+      shell: bash
+      run: |
+        bash tools/ci/container/exec-cpu.sh python3 tools/ci/prebuilt.py verify "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
+    - name: Run CPU tests
+      shell: bash
+      run: |
+        bash tools/ci/container/exec-cpu.sh dotnet run --project build -c Release --no-build --no-restore -- --target Test --lane cpu --host-only --test-concurrency 4 --no-build --no-restore
+    - name: Upload cpu results
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: test-results-cpu-container-linux-x64
+        path: artifacts/test-results/
+        if-no-files-found: ignore
+        overwrite: true
+    env:
+      # Published by main dependency-image run 47531708379.
+      LUMYTE_CI_IMAGE: ghcr.io/ikihiki/lumyte/ci-native-dependencies@sha256:ee764aef540fd711447670a7e782a3bcc8145c1d73d12d159717c5a01d42bcc0
+      LUMYTE_PREBUILT_CONSUMER: '1'
+      LumyteBuildParleyNative: 'false'
+      LumyteBuildWgpuNative: 'false'
+      LumyteBuildUsvgNative: 'false'
+      LUMYTE_PREBUILT_ROOT: ${{ github.workspace }}
   gpu-linux-x64:
     name: Gpu (linux-x64)
     needs:
@@ -1437,6 +1504,7 @@ jobs:
     needs:
     - integration-linux-x64
     - cpu-linux-x64
+    - cpu-container-linux-x64
     - gpu-linux-x64
     - quality-linux-x64
     - integration-linux-arm64

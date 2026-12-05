@@ -128,3 +128,29 @@ browser sample, not a claim that every UI/audio/GPU regression suite has run.
 Browser publication is main-only at `ghcr.io/<owner>/<repo>/ci-browser-dependencies`;
 PR jobs validate without publishing. Production CI adoption and cold-image
 end-to-end timing remain separate from preparing and validating the environment.
+
+## Published-image CPU A/B rollout
+
+`composition.yml` keeps the existing `cpu-linux-x64` job and adds a separately
+required `cpu-container-linux-x64` job using the published native image by digest.
+Both consume the same native artifact, run the complete CPU lane with concurrency
+4, and prohibit product build/restore. This is not the earlier Memory subset probe.
+The candidate fails if its image is already present, measures an authenticated
+cold pull on a fresh GitHub-hosted runner, and installs no OS packages or SDK.
+
+A job-level `container:` would rewrite workspace paths, breaking strict prebuilt
+identity. `exec-cpu.sh` instead bind-mounts the original workspace and runner temp
+at exactly the producer's absolute paths. It activates image tools but explicitly
+keeps `NUGET_PACKAGES` at the producer root. The existing full artifact still
+supplies the NuGet closure in this comparison: image-baseline NuGet delta transport
+is deliberately not enabled, so both arms download identical product artifacts.
+The first comparison isolates runtime/tool provisioning versus cold image pull.
+Any later package-delta rollout must preserve consumer package-root compatibility.
+
+Compare actual job `started_at`/`completed_at` and per-step timings, including
+image pull and artifact download/extraction, not test duration alone. Check both
+TRX sets for matching test outcomes. One paired run is preliminary evidence;
+runner/network variation requires repeated runs before asserting a stable speedup.
+Registry login uses an ephemeral Docker config which is deleted before tests;
+only explicit build-context variables are passed into test containers, not tokens
+or the Docker socket. Both CPU jobs gate the final package job during the rollout.

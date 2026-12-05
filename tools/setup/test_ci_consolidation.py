@@ -53,7 +53,12 @@ class ConsolidationTests(unittest.TestCase):
             self.assertTrue(any("actions/download-artifact@" in step.get("uses", "") for step in steps))
             self.assertFalse(any("setup-linux" in step.get("uses", "") or "cache-native" in step.get("uses", "") for step in steps))
             self.assertIn("prebuilt.py extract", commands)
-            self.assertIn("LUMYTE_SETUP_TOOLS_ONLY", commands)
+            if key == "cpu-container-linux-x64":
+                self.assertIn("@sha256:", job["env"]["LUMYTE_CI_IMAGE"])
+                self.assertNotIn("install-ci-runtime.sh", commands)
+                self.assertNotIn("apt-get", commands)
+            else:
+                self.assertIn("LUMYTE_SETUP_TOOLS_ONLY", commands)
             self.assertFalse(any(step.get("continue-on-error") for step in steps))
 
     def test_browser_aot_and_final_gate(self):
@@ -77,6 +82,24 @@ class ConsolidationTests(unittest.TestCase):
         self.assertLess(names.index("Native / cold-cache maximum drawing program"), names.index("Cache ordinary GPU compiled shaders"))
         self.assertIn("--pipeline-validation", str(gpu))
 
+    def test_cpu_image_comparison_uses_identical_producer_and_test_scope(self):
+        original = self.jobs['cpu-linux-x64']
+        candidate = self.jobs['cpu-container-linux-x64']
+        self.assertEqual(candidate['needs'], original['needs'])
+        self.assertEqual(candidate['runs-on'], original['runs-on'])
+        self.assertEqual(candidate['permissions']['packages'], 'read')
+        self.assertNotIn('container', candidate)  # Preserve producer absolute paths.
+        commands = '\n'.join(step.get('run', '') for step in candidate['steps'])
+        self.assertIn('docker image inspect', commands)
+        self.assertIn('docker pull "$LUMYTE_CI_IMAGE"', commands)
+        self.assertNotIn('--target Compile', commands)
+        for job in (original, candidate):
+            tests = next(step['run'] for step in job['steps'] if step.get('name') == 'Run CPU tests')
+            self.assertIn('--target Test --lane cpu --host-only --test-concurrency 4 --no-build --no-restore', tests)
+            self.assertNotIn('--filter', tests)
+            self.assertNotIn('--project tests/', tests)
+        self.assertIn('cpu-container-linux-x64', self.jobs['package']['needs'])
+
     def test_retry_uploads_replace_instead_of_merging_attempts(self):
         for job in self.jobs.values():
             for step in job['steps']:
@@ -90,7 +113,8 @@ class ConsolidationTests(unittest.TestCase):
                 continue
             commands = '\n'.join(step.get('run', '') for step in job['steps'])
             self.assertIn('--check-runtime', commands)
-            self.assertLess(commands.index('LUMYTE_SETUP_TOOLS_ONLY'), commands.index('--check-runtime'))
+            marker = 'dpkg-query -W' if key == 'cpu-container-linux-x64' else 'LUMYTE_SETUP_TOOLS_ONLY'
+            self.assertLess(commands.index(marker), commands.index('--check-runtime'))
             extract = next(step['run'] for step in job['steps'] if 'prebuilt.py extract' in step.get('run', ''))
             self.assertNotIn('--check-runtime', extract)
 
@@ -106,6 +130,12 @@ class ConsolidationTests(unittest.TestCase):
     def test_runtime_roles_use_signed_helper_before_reverification(self):
         for key, job in self.jobs.items():
             if 'needs' not in job or key == 'package' or job['runs-on'].startswith('windows'):
+                continue
+            if key == 'cpu-container-linux-x64':
+                commands = '\n'.join(step.get('run', '') for step in job['steps'])
+                self.assertIn('dpkg-query -W libopenal1 xvfb xauth', commands)
+                self.assertNotIn('install-ci-runtime.sh', commands)
+                self.assertIn('--check-runtime', commands)
                 continue
             step = next(step for step in job['steps'] if step.get('name') == 'Provision tools and runtime only (no product compilation)')
             kind = 'browser' if key.startswith('browser-') else 'aot' if key.startswith('aot-') else 'native'
