@@ -37,7 +37,7 @@ public sealed class MapLabelStyle
     /// <param name="screenTranslation">Logical-pixel translation after placement, scale and rotation.</param>
     /// <param name="screenTranslationExpression">Optional zoom-only translation pair expression.</param>
     /// <param name="pointRotationExpression">Optional zoom-only point rotation in degrees.</param>
-    /// <param name="pointScaleExpression">Optional zoom-only point scale, without halos.</param>
+    /// <param name="pointScaleExpression">Optional zoom-only point scale; halo width remains in logical pixels.</param>
     public MapLabelStyle(IReadOnlyDictionary<string, TextLayout2D> layouts, string attributeName = "name", Vector2 offset = default, int maxLayouts = 4096, MapLabelPlacement placement = MapLabelPlacement.Point, bool avoidCollisions = false, float collisionPadding = 2, float haloWidth = 0, SRgba<float>? haloColor = null, float repeatDistance = 0, bool keepUpright = true, float maxAngle = 45, float pointScale = 1, float pointRotation = 0, bool ignorePlacement = false, Vector2 screenTranslation = default, MapStyleExpression? screenTranslationExpression = null, MapStyleExpression? pointRotationExpression = null, MapStyleExpression? pointScaleExpression = null)
     {
         ArgumentNullException.ThrowIfNull(layouts);
@@ -88,9 +88,9 @@ public sealed class MapLabelStyle
             throw new ArgumentException("Rotation expressions require point placement and cannot depend on features.", nameof(pointRotationExpression));
         }
 
-        if (pointScaleExpression is not null && (!pointScaleExpression.IsFeatureConstant || placement != MapLabelPlacement.Point || haloWidth != 0))
+        if (pointScaleExpression is not null && (!pointScaleExpression.IsFeatureConstant || placement != MapLabelPlacement.Point))
         {
-            throw new ArgumentException("Scale expressions require camera-only point placement without halos.", nameof(pointScaleExpression));
+            throw new ArgumentException("Scale expressions require camera-only point placement.", nameof(pointScaleExpression));
         }
 
         PointScaleExpression = pointScaleExpression;
@@ -206,7 +206,7 @@ public sealed class MapLabelStyle
     /// <param name="screenTranslation">Logical-pixel translation after placement, scale and rotation.</param>
     /// <param name="screenTranslationExpression">Optional zoom-only translation pair expression.</param>
     /// <param name="pointRotationExpression">Optional zoom-only point rotation in degrees.</param>
-    /// <param name="pointScaleExpression">Optional zoom-only point scale, without halos.</param>
+    /// <param name="pointScaleExpression">Optional zoom-only point scale; halo width remains in logical pixels.</param>
     public static MapLabelStyle Icons(IReadOnlyDictionary<string, TextLayout2D> icons, MapStyleExpression selector, Vector2 offset = default, Vector2? anchor = null, bool avoidCollisions = true, float collisionPadding = 2, float haloWidth = 0, SRgba<float>? haloColor = null, MapLabelPlacement placement = MapLabelPlacement.Point, float repeatDistance = 0, bool keepUpright = true, float maxAngle = 45, float pointScale = 1, float pointRotation = 0, bool ignorePlacement = false, Vector2 screenTranslation = default, MapStyleExpression? screenTranslationExpression = null, MapStyleExpression? pointRotationExpression = null, MapStyleExpression? pointScaleExpression = null)
     {
         ArgumentNullException.ThrowIfNull(icons);
@@ -319,6 +319,26 @@ public sealed class MapLabelStyle
         }
 
         return (float)value;
+    }
+
+    /// <summary>Resolves local stroke width, compensating camera scaling to retain logical halo width.</summary>
+    /// <param name="zoom">Finite camera zoom.</param>
+    /// <returns>Finite local stroke width, or zero for a hidden point.</returns>
+    public float ResolveHaloWidth(double zoom)
+    {
+        float scale = ResolvePointScale(zoom);
+        if (PointScaleExpression is null)
+        {
+            return HaloWidth;
+        }
+
+        float width = scale > 0 ? HaloWidth / scale : 0;
+        if (!float.IsFinite(width))
+        {
+            throw new InvalidOperationException("Scaled halo width exceeds the finite recording range.");
+        }
+
+        return width;
     }
 
     internal static MapLabelStyle ForSymbol(TextLayout2D symbol, Vector2 offset, bool avoidCollisions, float collisionPadding, float pointScale, float pointRotation, bool ignorePlacement, Vector2 screenTranslation, MapStyleExpression? screenTranslationExpression, MapStyleExpression? pointRotationExpression, MapStyleExpression? pointScaleExpression)

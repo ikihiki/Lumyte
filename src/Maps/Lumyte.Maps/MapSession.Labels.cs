@@ -334,7 +334,7 @@ public sealed partial class MapSession
             }
         }
 
-        LabelBox ink = PlacementBounds(placements, ((double)style.HaloWidth / 2) * style.ResolvePointScale(Camera.Zoom));
+        LabelBox ink = PlacementBounds(placements, style.PointScaleExpression is null ? ((double)style.HaloWidth / 2) * style.PointScale : (double)style.HaloWidth / 2);
         LabelBox bounds = new(ink.Left - style.CollisionPadding, ink.Top - style.CollisionPadding, ink.Right + style.CollisionPadding, ink.Bottom + style.CollisionPadding);
         if (ink.Left >= _viewport.X || ink.Right <= 0 || ink.Top >= _viewport.Y || ink.Bottom <= 0
             || (style.AvoidCollisions && accepted.Any(other => !other.IgnorePlacement && bounds.Left < other.Right && bounds.Right > other.Left && bounds.Top < other.Bottom && bounds.Bottom > other.Top)))
@@ -353,7 +353,7 @@ public sealed partial class MapSession
                     canvas.ConcatTransform(placement.Transform);
                     if (pass == 0)
                     {
-                        canvas.StrokePath(placement.Geometry.Path, style.HaloColor, new StrokeStyle2D { Width = style.HaloWidth, Join = LineJoin2D.Round });
+                        canvas.StrokePath(placement.Geometry.Path, style.HaloColor, new StrokeStyle2D { Width = style.ResolveHaloWidth(Camera.Zoom), Join = LineJoin2D.Round });
                     }
                     else
                     {

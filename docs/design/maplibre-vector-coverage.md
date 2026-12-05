@@ -309,3 +309,7 @@ Session260成功／GPU7スキップ。literal／selected iconのrecord行列・�
 ## Camera prepared point text sizing
 text-sizeのzoom-only式をcatalog.Sizeで除算し、共有PointScaleExpressionへ接続。em offset・anchor・collision・需要marginが同じscaleに追従し、size0は描画なし。再整形はしない。halo付きcamera sizing、line placement、feature依存式は明示拒否（literal text sizeとhaloは従来通り）。
 Session264成功／GPU7スキップ。0／8／32のrecord行列とem offset、zoom補間、halo／line／属性式拒否を試験。公式shaping・画素比較とhalo付きcamera sizingは未対応。
+
+## Camera text sizing with logical halo
+camera scale expressionとhaloの併用制限を解除。public ResolveHaloWidthはlocal stroke幅をscaleで補償し、logical画面幅を維持する（従来のliteral scaleの意味は変更しない）。collision boundsにはlogical haloを使用し、visibility marginは保守的なunit-scale boundsを拡張する。既存Chargeのhalo二重予約を維持。size0は非表示、補償幅のfloat overflowは候補なしでもcanvas書込み前に拒否。
+Session268成功／GPU7スキップ。size0／8／32のstroke幅×record transformと件数、空候補でのoverflow atomic failureを確認。GPU画素一致、極小サイズの公式fallback、shapingは未検証。直前のcamera text size節のhalo制限はこのcheckpointで解消済み。
