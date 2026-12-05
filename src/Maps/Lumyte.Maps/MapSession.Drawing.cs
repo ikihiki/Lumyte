@@ -313,6 +313,7 @@ public sealed partial class MapSession
             _ = paint.Label?.ResolvePointScale(Camera.Zoom);
             _ = paint.Label?.ResolveHaloWidth(Camera.Zoom);
             _ = paint.Label?.ResolveColor(Camera.Zoom);
+            _ = paint.Label?.ResolveHaloColor(Camera.Zoom);
             foreach (DrawItem item in items)
             {
                 Entry entry = item.Entry;
