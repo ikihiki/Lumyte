@@ -7,7 +7,7 @@ internal sealed partial class Build
     [Parameter("Native backend: parley, parley-wasm, wgpu, usvg, direct3d12, or cef-supervisor.")]
     public string NativeBackend { get; set; } = "parley";
 
-    [Parameter("Setup tool: wasm, parley, parley-wasm, dxc, lavapipe, or wasm-python.")]
+    [Parameter("Setup tool: wasm, parley, parley-wasm, dxc, lavapipe, wasm-python, or packages.")]
     public string SetupTool { get; set; } = "wasm";
 
     [Parameter("Verification scope: environment, sdk, or native.")]
@@ -31,6 +31,7 @@ internal sealed partial class Build
     {
         switch (SetupTool)
         {
+            case "packages": await PrefetchPackagesAsync().ConfigureAwait(false); break;
             case "wasm": await InstallWasmToolsAsync().ConfigureAwait(false); break;
             case "parley": await SetupAsync(wasm: false).ConfigureAwait(false); break;
             case "parley-wasm": await SetupAsync(wasm: true).ConfigureAwait(false); break;

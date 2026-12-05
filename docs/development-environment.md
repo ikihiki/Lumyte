@@ -251,3 +251,22 @@ CHROME=/path/to/chrome-linux64/chrome LUMYTE_REQUIRE_SOFTWARE_WEBGPU=1 mise run 
 Linux arm64／WindowsのCIジョブは通常のソリューションビルド・テストを実行し、Wasm workloadは導入しません。Windows verifierの既存backend選択は保持します。Linux x64のnative GPUテストは、Browserとは別に共通環境が準備したlavapipeを使用します。
 
 SDK または workload を更新するときは、mise の SDK バージョン・チェックサム、`global.json`、workload-set の互換性を確認し、`vars.dotnet_workload_version` を更新します。CI で workload の導入、Wasm publish、実 WebGPU の実行が成功することを確認してください。
+
+## Prebuilt成果物とSDKの配置
+
+同一runのprebuilt成果物はSDKのバージョンを照合するが、SDKのインストール先は照合しない。
+`global.json`の固定バージョンと各ジョブで実行する`dotnet --version`の検証は維持する。
+workspaceとNuGet root、ソース、RID、OS／アーキテクチャ、ABIの一致条件は変更しない。
+SDKパスを移動しても、workspaceやNuGetの絶対パスまで移動できるという意味ではない。
+既存のsetup／activateは引き続きmiseのSDKを使うため、この変更だけではコンテナのSDKを自動選択しない。
+
+Linuxでは、完全なSDKインストール先を次のように指定し、実際のSDK移動を検証できる。
+ハーネスは専用一時ディレクトリにSDKをコピーし、ビルド後にそのコピーを別パスへ移動する。
+元のSDKは変更せず、producer側パスが存在しない状態で成果物を展開してテストする。
+
+```bash
+LUMYTE_SMOKE_SDK_ROOT=/path/to/dotnet-sdk bash tools/ci/smoke-prebuilt.sh product
+```
+
+この検証はMemoryテストを対象とする。Wasm workload、AOT、GPU、ブラウザ、Windowsでの
+SDK移動は別途検証する。SDKバージョンの一致だけで、これらの追加依存の一致は保証しない。

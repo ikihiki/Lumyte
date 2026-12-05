@@ -66,7 +66,7 @@ jobs:
       run: |-
         test "$(dotnet --version)" = 10.0.403
         source tools/setup/activate.sh
-        test "$DOTNET_ROOT" = "$LUMYTE_PREBUILT_SDK_ROOT"
+        test "$(dotnet --version)" = 10.0.403
         mkdir -p "$RUNNER_TEMP/prebuilt"
         python tools/ci/prebuilt.py create "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -77,8 +77,6 @@ jobs:
         retention-days: 1
         overwrite: true
         compression-level: 0
-    env:
-      LUMYTE_PREBUILT_SDK_ROOT: ${{ github.workspace }}/artifacts/dev-env/mise/data/installs/http-dotnet/10.0.403
   integration-linux-x64:
     name: Integration (linux-x64)
     needs:
@@ -104,7 +102,7 @@ jobs:
       run: |
         LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh
         source tools/setup/activate.sh
-        test "$DOTNET_ROOT" = "$LUMYTE_PREBUILT_SDK_ROOT"
+        test "$(dotnet --version)" = 10.0.403
         bash tools/setup/install-ci-runtime.sh native
         python tools/ci/prebuilt.py verify "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
     - name: Run integration tests (Linux)
@@ -180,7 +178,6 @@ jobs:
       if: always()
     env:
       LUMYTE_PREBUILT_CONSUMER: '1'
-      LUMYTE_PREBUILT_SDK_ROOT: ${{ github.workspace }}/artifacts/dev-env/mise/data/installs/http-dotnet/10.0.403
       LumyteBuildParleyNative: 'false'
       LumyteBuildWgpuNative: 'false'
       LumyteBuildUsvgNative: 'false'
@@ -210,7 +207,7 @@ jobs:
       run: |
         LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh
         source tools/setup/activate.sh
-        test "$DOTNET_ROOT" = "$LUMYTE_PREBUILT_SDK_ROOT"
+        test "$(dotnet --version)" = 10.0.403
         bash tools/setup/install-ci-runtime.sh native
         python tools/ci/prebuilt.py verify "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
     - name: Run CPU tests
@@ -227,7 +224,6 @@ jobs:
         overwrite: true
     env:
       LUMYTE_PREBUILT_CONSUMER: '1'
-      LUMYTE_PREBUILT_SDK_ROOT: ${{ github.workspace }}/artifacts/dev-env/mise/data/installs/http-dotnet/10.0.403
       LumyteBuildParleyNative: 'false'
       LumyteBuildWgpuNative: 'false'
       LumyteBuildUsvgNative: 'false'
@@ -257,7 +253,7 @@ jobs:
       run: |
         LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh
         source tools/setup/activate.sh
-        test "$DOTNET_ROOT" = "$LUMYTE_PREBUILT_SDK_ROOT"
+        test "$(dotnet --version)" = 10.0.403
         bash tools/setup/install-ci-runtime.sh native
         python tools/ci/prebuilt.py verify "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
     - name: Native / cold-cache maximum drawing program
@@ -306,7 +302,6 @@ jobs:
         overwrite: true
     env:
       LUMYTE_PREBUILT_CONSUMER: '1'
-      LUMYTE_PREBUILT_SDK_ROOT: ${{ github.workspace }}/artifacts/dev-env/mise/data/installs/http-dotnet/10.0.403
       LumyteBuildParleyNative: 'false'
       LumyteBuildWgpuNative: 'false'
       LumyteBuildUsvgNative: 'false'
@@ -336,7 +331,7 @@ jobs:
       run: |
         LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh
         source tools/setup/activate.sh
-        test "$DOTNET_ROOT" = "$LUMYTE_PREBUILT_SDK_ROOT"
+        test "$(dotnet --version)" = 10.0.403
         bash tools/setup/install-ci-runtime.sh native
         python tools/ci/prebuilt.py verify "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
     - name: Quality / format and lint (Linux)
@@ -354,7 +349,6 @@ jobs:
         overwrite: true
     env:
       LUMYTE_PREBUILT_CONSUMER: '1'
-      LUMYTE_PREBUILT_SDK_ROOT: ${{ github.workspace }}/artifacts/dev-env/mise/data/installs/http-dotnet/10.0.403
       LumyteBuildParleyNative: 'false'
       LumyteBuildWgpuNative: 'false'
       LumyteBuildUsvgNative: 'false'
@@ -403,7 +397,7 @@ jobs:
       run: |-
         test "$(dotnet --version)" = 10.0.403
         source tools/setup/activate.sh
-        test "$DOTNET_ROOT" = "$LUMYTE_PREBUILT_SDK_ROOT"
+        test "$(dotnet --version)" = 10.0.403
         mkdir -p "$RUNNER_TEMP/prebuilt"
         python tools/ci/prebuilt.py create "$RUNNER_TEMP/prebuilt/native-linux-arm64.tar.gz" --kind native --rid linux-arm64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -414,8 +408,6 @@ jobs:
         retention-days: 1
         overwrite: true
         compression-level: 0
-    env:
-      LUMYTE_PREBUILT_SDK_ROOT: ${{ github.workspace }}/artifacts/dev-env/mise/data/installs/http-dotnet/10.0.403
   integration-linux-arm64:
     name: Integration (linux-arm64)
     needs:
@@ -441,7 +433,7 @@ jobs:
       run: |
         LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh
         source tools/setup/activate.sh
-        test "$DOTNET_ROOT" = "$LUMYTE_PREBUILT_SDK_ROOT"
+        test "$(dotnet --version)" = 10.0.403
         bash tools/setup/install-ci-runtime.sh native
         python tools/ci/prebuilt.py verify "$RUNNER_TEMP/prebuilt/native-linux-arm64.tar.gz" --kind native --rid linux-arm64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
     - name: Run integration tests (Linux)
@@ -476,7 +468,6 @@ jobs:
       if: always()
     env:
       LUMYTE_PREBUILT_CONSUMER: '1'
-      LUMYTE_PREBUILT_SDK_ROOT: ${{ github.workspace }}/artifacts/dev-env/mise/data/installs/http-dotnet/10.0.403
       LumyteBuildParleyNative: 'false'
       LumyteBuildWgpuNative: 'false'
       LumyteBuildUsvgNative: 'false'
@@ -524,7 +515,7 @@ jobs:
       run: |-
         if ((dotnet --version).Trim() -ne '10.0.403') { throw 'SDK mismatch' }
         . ./tools/setup/activate.ps1
-        if ([IO.Path]::GetFullPath($env:DOTNET_ROOT) -ne [IO.Path]::GetFullPath($env:LUMYTE_PREBUILT_SDK_ROOT)) { throw "SDK root mismatch" }
+        if ((dotnet --version) -ne "10.0.403") { throw "SDK version mismatch" }
         New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/prebuilt" | Out-Null
         Invoke-LumyteCommand python @('tools/ci/prebuilt.py', 'create', "$env:RUNNER_TEMP/prebuilt/native-win-x64.tar.gz", '--rid', 'win-x64', '--configuration', 'Release', '--sdk', '10.0.403', '--kind', 'native')
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -535,8 +526,6 @@ jobs:
         retention-days: 1
         overwrite: true
         compression-level: 0
-    env:
-      LUMYTE_PREBUILT_SDK_ROOT: ${{ github.workspace }}/artifacts/dev-env/mise/data/installs/http-dotnet/10.0.403
   integration-windows-x64:
     name: Integration (win-x64)
     needs:
@@ -563,7 +552,7 @@ jobs:
         $env:LUMYTE_SETUP_TOOLS_ONLY='1'
         .\tools\setup\setup.ps1
         . ./tools/setup/activate.ps1
-        if ([IO.Path]::GetFullPath($env:DOTNET_ROOT) -ne [IO.Path]::GetFullPath($env:LUMYTE_PREBUILT_SDK_ROOT)) { throw "SDK root mismatch" }
+        if ((dotnet --version) -ne "10.0.403") { throw "SDK version mismatch" }
         Invoke-LumyteCommand python @('tools/ci/prebuilt.py', 'verify', "$env:RUNNER_TEMP/prebuilt/native-win-x64.tar.gz", '--rid', 'win-x64', '--configuration', 'Release', '--sdk', '10.0.403', '--kind', 'native', '--check-runtime')
     - name: Run integration tests (Windows)
       shell: powershell
@@ -593,7 +582,6 @@ jobs:
       if: always()
     env:
       LUMYTE_PREBUILT_CONSUMER: '1'
-      LUMYTE_PREBUILT_SDK_ROOT: ${{ github.workspace }}/artifacts/dev-env/mise/data/installs/http-dotnet/10.0.403
       LumyteBuildParleyNative: 'false'
       LumyteBuildWgpuNative: 'false'
       LumyteBuildUsvgNative: 'false'
@@ -624,7 +612,7 @@ jobs:
         $env:LUMYTE_SETUP_TOOLS_ONLY='1'
         .\tools\setup\setup.ps1
         . ./tools/setup/activate.ps1
-        if ([IO.Path]::GetFullPath($env:DOTNET_ROOT) -ne [IO.Path]::GetFullPath($env:LUMYTE_PREBUILT_SDK_ROOT)) { throw "SDK root mismatch" }
+        if ((dotnet --version) -ne "10.0.403") { throw "SDK version mismatch" }
         Invoke-LumyteCommand python @('tools/ci/prebuilt.py', 'verify', "$env:RUNNER_TEMP/prebuilt/native-win-x64.tar.gz", '--rid', 'win-x64', '--configuration', 'Release', '--sdk', '10.0.403', '--kind', 'native', '--check-runtime')
     - name: Quality / format (Windows)
       shell: powershell
@@ -641,7 +629,6 @@ jobs:
         overwrite: true
     env:
       LUMYTE_PREBUILT_CONSUMER: '1'
-      LUMYTE_PREBUILT_SDK_ROOT: ${{ github.workspace }}/artifacts/dev-env/mise/data/installs/http-dotnet/10.0.403
       LumyteBuildParleyNative: 'false'
       LumyteBuildWgpuNative: 'false'
       LumyteBuildUsvgNative: 'false'
@@ -689,7 +676,7 @@ jobs:
       run: |-
         if ((dotnet --version).Trim() -ne '10.0.403') { throw 'SDK mismatch' }
         . ./tools/setup/activate.ps1
-        if ([IO.Path]::GetFullPath($env:DOTNET_ROOT) -ne [IO.Path]::GetFullPath($env:LUMYTE_PREBUILT_SDK_ROOT)) { throw "SDK root mismatch" }
+        if ((dotnet --version) -ne "10.0.403") { throw "SDK version mismatch" }
         New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/prebuilt" | Out-Null
         Invoke-LumyteCommand python @('tools/ci/prebuilt.py', 'create', "$env:RUNNER_TEMP/prebuilt/native-win-arm64.tar.gz", '--rid', 'win-arm64', '--configuration', 'Release', '--sdk', '10.0.403', '--kind', 'native')
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -700,8 +687,6 @@ jobs:
         retention-days: 1
         overwrite: true
         compression-level: 0
-    env:
-      LUMYTE_PREBUILT_SDK_ROOT: ${{ github.workspace }}/artifacts/dev-env/mise/data/installs/http-dotnet/10.0.403
   integration-windows-arm64:
     name: Integration (win-arm64)
     needs:
@@ -728,7 +713,7 @@ jobs:
         $env:LUMYTE_SETUP_TOOLS_ONLY='1'
         .\tools\setup\setup.ps1
         . ./tools/setup/activate.ps1
-        if ([IO.Path]::GetFullPath($env:DOTNET_ROOT) -ne [IO.Path]::GetFullPath($env:LUMYTE_PREBUILT_SDK_ROOT)) { throw "SDK root mismatch" }
+        if ((dotnet --version) -ne "10.0.403") { throw "SDK version mismatch" }
         Invoke-LumyteCommand python @('tools/ci/prebuilt.py', 'verify', "$env:RUNNER_TEMP/prebuilt/native-win-arm64.tar.gz", '--rid', 'win-arm64', '--configuration', 'Release', '--sdk', '10.0.403', '--kind', 'native', '--check-runtime')
     - name: Run integration tests (Windows)
       shell: powershell
@@ -751,7 +736,6 @@ jobs:
       if: always()
     env:
       LUMYTE_PREBUILT_CONSUMER: '1'
-      LUMYTE_PREBUILT_SDK_ROOT: ${{ github.workspace }}/artifacts/dev-env/mise/data/installs/http-dotnet/10.0.403
       LumyteBuildParleyNative: 'false'
       LumyteBuildWgpuNative: 'false'
       LumyteBuildUsvgNative: 'false'
@@ -781,7 +765,7 @@ jobs:
       run: |-
         test "$(dotnet --version)" = 10.0.403
         source tools/setup/activate.sh
-        test "$DOTNET_ROOT" = "$LUMYTE_PREBUILT_SDK_ROOT"
+        test "$(dotnet --version)" = 10.0.403
         mkdir -p "$RUNNER_TEMP/prebuilt"
         python tools/ci/prebuilt.py create "$RUNNER_TEMP/prebuilt/browser-linux-x64.tar.gz" --kind browser --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -792,8 +776,6 @@ jobs:
         retention-days: 1
         overwrite: true
         compression-level: 0
-    env:
-      LUMYTE_PREBUILT_SDK_ROOT: ${{ github.workspace }}/artifacts/dev-env/mise/data/installs/http-dotnet/10.0.403
   browser-graphics:
     name: Browser (graphics)
     needs:
@@ -819,7 +801,7 @@ jobs:
       run: |
         LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh
         source tools/setup/activate.sh
-        test "$DOTNET_ROOT" = "$LUMYTE_PREBUILT_SDK_ROOT"
+        test "$(dotnet --version)" = 10.0.403
         bash tools/setup/install-ci-runtime.sh browser
         python tools/ci/prebuilt.py verify "$RUNNER_TEMP/prebuilt/browser-linux-x64.tar.gz" --kind browser --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
     - name: Install pinned Chrome with bundled SwiftShader
@@ -864,7 +846,6 @@ jobs:
         overwrite: true
     env:
       LUMYTE_PREBUILT_CONSUMER: '1'
-      LUMYTE_PREBUILT_SDK_ROOT: ${{ github.workspace }}/artifacts/dev-env/mise/data/installs/http-dotnet/10.0.403
       LumyteBuildParleyNative: 'false'
       LumyteBuildWgpuNative: 'false'
       LumyteBuildUsvgNative: 'false'
@@ -894,7 +875,7 @@ jobs:
       run: |
         LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh
         source tools/setup/activate.sh
-        test "$DOTNET_ROOT" = "$LUMYTE_PREBUILT_SDK_ROOT"
+        test "$(dotnet --version)" = 10.0.403
         bash tools/setup/install-ci-runtime.sh browser
         python tools/ci/prebuilt.py verify "$RUNNER_TEMP/prebuilt/browser-linux-x64.tar.gz" --kind browser --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
     - name: Install pinned Chrome with bundled SwiftShader
@@ -939,7 +920,6 @@ jobs:
         overwrite: true
     env:
       LUMYTE_PREBUILT_CONSUMER: '1'
-      LUMYTE_PREBUILT_SDK_ROOT: ${{ github.workspace }}/artifacts/dev-env/mise/data/installs/http-dotnet/10.0.403
       LumyteBuildParleyNative: 'false'
       LumyteBuildWgpuNative: 'false'
       LumyteBuildUsvgNative: 'false'
@@ -969,7 +949,7 @@ jobs:
       run: |
         LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh
         source tools/setup/activate.sh
-        test "$DOTNET_ROOT" = "$LUMYTE_PREBUILT_SDK_ROOT"
+        test "$(dotnet --version)" = 10.0.403
         bash tools/setup/install-ci-runtime.sh browser
         python tools/ci/prebuilt.py verify "$RUNNER_TEMP/prebuilt/browser-linux-x64.tar.gz" --kind browser --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
     - name: Install pinned Chrome with bundled SwiftShader
@@ -1014,7 +994,6 @@ jobs:
         overwrite: true
     env:
       LUMYTE_PREBUILT_CONSUMER: '1'
-      LUMYTE_PREBUILT_SDK_ROOT: ${{ github.workspace }}/artifacts/dev-env/mise/data/installs/http-dotnet/10.0.403
       LumyteBuildParleyNative: 'false'
       LumyteBuildWgpuNative: 'false'
       LumyteBuildUsvgNative: 'false'
@@ -1044,7 +1023,7 @@ jobs:
       run: |
         LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh
         source tools/setup/activate.sh
-        test "$DOTNET_ROOT" = "$LUMYTE_PREBUILT_SDK_ROOT"
+        test "$(dotnet --version)" = 10.0.403
         bash tools/setup/install-ci-runtime.sh browser
         python tools/ci/prebuilt.py verify "$RUNNER_TEMP/prebuilt/browser-linux-x64.tar.gz" --kind browser --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
     - name: Install pinned Chrome with bundled SwiftShader
@@ -1089,7 +1068,6 @@ jobs:
         overwrite: true
     env:
       LUMYTE_PREBUILT_CONSUMER: '1'
-      LUMYTE_PREBUILT_SDK_ROOT: ${{ github.workspace }}/artifacts/dev-env/mise/data/installs/http-dotnet/10.0.403
       LumyteBuildParleyNative: 'false'
       LumyteBuildWgpuNative: 'false'
       LumyteBuildUsvgNative: 'false'
@@ -1119,7 +1097,7 @@ jobs:
       run: |
         LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh
         source tools/setup/activate.sh
-        test "$DOTNET_ROOT" = "$LUMYTE_PREBUILT_SDK_ROOT"
+        test "$(dotnet --version)" = 10.0.403
         bash tools/setup/install-ci-runtime.sh browser
         python tools/ci/prebuilt.py verify "$RUNNER_TEMP/prebuilt/browser-linux-x64.tar.gz" --kind browser --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
     - name: Install pinned Chrome with bundled SwiftShader
@@ -1164,7 +1142,6 @@ jobs:
         overwrite: true
     env:
       LUMYTE_PREBUILT_CONSUMER: '1'
-      LUMYTE_PREBUILT_SDK_ROOT: ${{ github.workspace }}/artifacts/dev-env/mise/data/installs/http-dotnet/10.0.403
       LumyteBuildParleyNative: 'false'
       LumyteBuildWgpuNative: 'false'
       LumyteBuildUsvgNative: 'false'
@@ -1194,7 +1171,7 @@ jobs:
       run: |
         LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh
         source tools/setup/activate.sh
-        test "$DOTNET_ROOT" = "$LUMYTE_PREBUILT_SDK_ROOT"
+        test "$(dotnet --version)" = 10.0.403
         bash tools/setup/install-ci-runtime.sh browser
         python tools/ci/prebuilt.py verify "$RUNNER_TEMP/prebuilt/browser-linux-x64.tar.gz" --kind browser --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
     - name: Install pinned Chrome with bundled SwiftShader
@@ -1249,7 +1226,6 @@ jobs:
         overwrite: true
     env:
       LUMYTE_PREBUILT_CONSUMER: '1'
-      LUMYTE_PREBUILT_SDK_ROOT: ${{ github.workspace }}/artifacts/dev-env/mise/data/installs/http-dotnet/10.0.403
       LumyteBuildParleyNative: 'false'
       LumyteBuildWgpuNative: 'false'
       LumyteBuildUsvgNative: 'false'
@@ -1279,7 +1255,7 @@ jobs:
       run: |
         LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh
         source tools/setup/activate.sh
-        test "$DOTNET_ROOT" = "$LUMYTE_PREBUILT_SDK_ROOT"
+        test "$(dotnet --version)" = 10.0.403
         bash tools/setup/install-ci-runtime.sh browser
         python tools/ci/prebuilt.py verify "$RUNNER_TEMP/prebuilt/browser-linux-x64.tar.gz" --kind browser --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
     - name: Install pinned Chrome with bundled SwiftShader
@@ -1324,7 +1300,6 @@ jobs:
         overwrite: true
     env:
       LUMYTE_PREBUILT_CONSUMER: '1'
-      LUMYTE_PREBUILT_SDK_ROOT: ${{ github.workspace }}/artifacts/dev-env/mise/data/installs/http-dotnet/10.0.403
       LumyteBuildParleyNative: 'false'
       LumyteBuildWgpuNative: 'false'
       LumyteBuildUsvgNative: 'false'
@@ -1354,7 +1329,7 @@ jobs:
       run: |-
         test "$(dotnet --version)" = 10.0.403
         source tools/setup/activate.sh
-        test "$DOTNET_ROOT" = "$LUMYTE_PREBUILT_SDK_ROOT"
+        test "$(dotnet --version)" = 10.0.403
         mkdir -p "$RUNNER_TEMP/prebuilt"
         python tools/ci/prebuilt.py create "$RUNNER_TEMP/prebuilt/aot-linux-x64.tar.gz" --kind aot --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -1365,8 +1340,6 @@ jobs:
         retention-days: 1
         overwrite: true
         compression-level: 0
-    env:
-      LUMYTE_PREBUILT_SDK_ROOT: ${{ github.workspace }}/artifacts/dev-env/mise/data/installs/http-dotnet/10.0.403
   aot-balanced-1:
     name: Aot (balanced-1)
     needs:
@@ -1392,7 +1365,7 @@ jobs:
       run: |
         LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh
         source tools/setup/activate.sh
-        test "$DOTNET_ROOT" = "$LUMYTE_PREBUILT_SDK_ROOT"
+        test "$(dotnet --version)" = 10.0.403
         bash tools/setup/install-ci-runtime.sh aot
         python tools/ci/prebuilt.py verify "$RUNNER_TEMP/prebuilt/aot-linux-x64.tar.gz" --kind aot --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
     - name: Execute prebuilt AOT outputs
@@ -1409,7 +1382,6 @@ jobs:
         overwrite: true
     env:
       LUMYTE_PREBUILT_CONSUMER: '1'
-      LUMYTE_PREBUILT_SDK_ROOT: ${{ github.workspace }}/artifacts/dev-env/mise/data/installs/http-dotnet/10.0.403
       LumyteBuildParleyNative: 'false'
       LumyteBuildWgpuNative: 'false'
       LumyteBuildUsvgNative: 'false'
@@ -1439,7 +1411,7 @@ jobs:
       run: |
         LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh
         source tools/setup/activate.sh
-        test "$DOTNET_ROOT" = "$LUMYTE_PREBUILT_SDK_ROOT"
+        test "$(dotnet --version)" = 10.0.403
         bash tools/setup/install-ci-runtime.sh aot
         python tools/ci/prebuilt.py verify "$RUNNER_TEMP/prebuilt/aot-linux-x64.tar.gz" --kind aot --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
     - name: Execute prebuilt AOT outputs
@@ -1456,7 +1428,6 @@ jobs:
         overwrite: true
     env:
       LUMYTE_PREBUILT_CONSUMER: '1'
-      LUMYTE_PREBUILT_SDK_ROOT: ${{ github.workspace }}/artifacts/dev-env/mise/data/installs/http-dotnet/10.0.403
       LumyteBuildParleyNative: 'false'
       LumyteBuildWgpuNative: 'false'
       LumyteBuildUsvgNative: 'false'
