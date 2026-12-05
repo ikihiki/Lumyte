@@ -32,3 +32,26 @@ ImageResult is a managed-array object, not IDisposable.
 Tests cover exact transparent RGBA roundtrip, RGB/gray/gray-alpha and an independent
 Python-zlib indexed palette+tRNS fixture, output region extraction, mismatched
 dimensions, chunk checksum/truncation, capacity and pre-cancellation errors.
+
+## Scoped native acquisition
+
+HttpSpriteAtlasLoader accepts explicit JSON and PNG URIs under one immutable
+HttpMvtPolicy origin/directory. Both bodies and decoding share one total deadline,
+caller cancellation and owner stop. It queues no work: maxOperations<=policy
+MaxInFlight and aggregate conservative per-operation working reservation must fit
+policy.MaxResidentBytes before creating a client. Per-operation allowance is
+16*(jsonCap+1)+2*(pngCap+1)+8*rgbaCap+12Mi, covering metadata, encoded buffers,
+decode copies and scratch, not runtime TLS/process allocations or caller-retained
+returned atlases.
+
+Native handlers disable redirects, decompression, cookies, proxy, credential
+injection and response draining, with16Ki response headers. Bodies are counted to
+cap+1; non-success/redirect/compressed/unsupported declared media reject. No retries,
+disk/memory cache or style URL discovery is introduced. Browser strict native
+handler behavior is explicitly unsupported.
+
+DisposeAsync stops admission, cancels HTTP and bounded decoder preparation, drains
+all admitted operations and then disposes owned transport. BorrowTrustedClient
+requires explicit acknowledgement of an uninspectable cancellation/handler
+contract; its client remains caller-owned. Returned pixel owners remain caller-owned
+and usable after loader shutdown; keep/release them with explicit application budgets.

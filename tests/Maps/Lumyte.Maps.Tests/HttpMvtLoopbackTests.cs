@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using Lumyte.Maps.Http;
+using Lumyte.Maps.Images.Stb;
 using Lumyte.Memory;
 using Lumyte.Resources;
 using Xunit;
@@ -159,6 +160,24 @@ public sealed class HttpMvtLoopbackTests(ITestOutputHelper output)
         Assert.True(session.IsStopped);
         Assert.Equal(0, session.ResidentCpuBytes);
         await manager.DisposeAsync();
+    }
+
+    /// <summary>Native atlas transport acquires exact JSON/PNG media and returns pixels independent of loader shutdown.</summary>
+    /// <returns>Completion.</returns>
+    [Fact]
+    public async Task NativeSpriteAtlasAsync()
+    {
+        byte[] png = StbImageNext.Encoders.PngEncoder.EncodeToByteArray(new byte[] { 10, 20, 30, 128 }, 1, 1, StbImageNext.ColorComponents.RedGreenBlueAlpha);
+        await using var server = new Loopback((_, request) => Task.FromResult(request.Contains("atlas.json", StringComparison.Ordinal)
+            ? Response(200, Encoding.UTF8.GetBytes("""{"icon":{"x":0,"y":0,"width":1,"height":1}}"""), mediaType: "application/json")
+            : Response(200, png, mediaType: "image/png")));
+        await using var loader = new HttpSpriteAtlasLoader(new(server.Scope, "public"), 256, 1024, 4);
+        using MapLibreSpritePixels pixels = await loader.LoadAsync(new(server.Scope, "atlas.json"), new(server.Scope, "atlas.png"));
+        await loader.DisposeAsync();
+        byte[] rgba = new byte[4];
+        pixels.CopySpriteTo("icon", rgba);
+        Assert.Equal(new byte[] { 10, 20, 30, 128 }, rgba);
+        Assert.Equal(2, server.Count);
     }
 
     /// <summary>Native source handles conditional 304, 404, 401 and selected 429/5xx retries.</summary>
@@ -445,9 +464,9 @@ public sealed class HttpMvtLoopbackTests(ITestOutputHelper output)
 
     private static HttpMvtRegistration Registration(Uri scope, int maxWire = 4096, int maxExpanded = 4096) => new("native-local", "1", new("native"), new(scope, "fixture", maxWireBytes: maxWire, maxExpandedBytes: maxExpanded), new Dictionary<MapTileId, Uri> { [new(0, 0, 0)] = new(scope, "0.pbf") });
 
-    private static byte[] Response(int status, byte[] body, string? extra = null, int? length = null)
+    private static byte[] Response(int status, byte[] body, string? extra = null, int? length = null, string mediaType = "application/vnd.mapbox-vector-tile")
     {
-        string headers = $"HTTP/1.1 {status} fixture\r\nContent-Type: application/vnd.mapbox-vector-tile\r\nConnection: close\r\n";
+        string headers = $"HTTP/1.1 {status} fixture\r\nContent-Type: {mediaType}\r\nConnection: close\r\n";
         if (length != -1)
         {
             headers += $"Content-Length: {length ?? body.Length}\r\n";

@@ -887,3 +887,22 @@ dimensions/chunk CRC/truncation/capacity/cancellation errors. No PNG codec was
 hand-written; existing own pixel/metadata/stop contracts remain intact.
 HTTP atlas acquisition, GPU ownership/upload, raster icon/pattern rendering,
 full PNG variants/color management and Browser/AOT validation remain unfinished.
+
+## Bounded atlas HTTP acquisition (native loopback/CPU verified)
+HttpSpriteAtlasLoader acquires explicit scoped JSON+PNG URLs, strictUTF8 metadata,
+header-bounded dimensions and optional managed PNG decoding outside Record.
+One total deadline/caller-stop/owner-stop token spans both requests and preparation.
+Nonqueued concurrent complete preparations require aggregate conservative per-operation
+working capacities to fit policy.MaxResidentBytes; returned caller-owned atlas
+storage and runtime TLS/GC remain separate. Native transport disables redirects/
+decompression/cookies/proxy/credentials/draining, caps headers and counts bodies to
+cap+1; unsupported declared media/compression/statuses reject, with no retries/cache.
+Public HttpMvtPolicy.Validate exposes the SAME immutable scoped URL validation
+(no relaxation), reused by the separate optional decoder/acquisition project.
+Dispose stops/cancels/drains complete preparations before owned client release;
+borrowed clients and published pixel owners remain independently owned.
+Official Fallout Maps177 passed/0 skipped: /tmp/lumyte-atlas-acquisition-pass.log,
+including native two-resource loopback decode, borrowed/pixel lifetimes, saturation/
+drained cancellation, total deadline and slot reuse, unknown-length overflow,
+declared capacity/compression/media/redirect/scope errors.
+Style sprite URL discovery, GPU upload/ownership and raster map rendering remain open.
