@@ -95,7 +95,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.icon-optional`: 制限付き（literal boolean、固定point pairでicon欠落／衝突時にtextを許可。単独iconでは効果なし）
 - `layout.icon-rotation-alignment`: 未対応
 - `layout.icon-size`: 基本対応（prepared point icon、literal／camera・feature式の非負scale。feature scale上限64）
-- `layout.icon-text-fit`: 制限付き（literal／camera式 none／width／height／both、中央icon＋固定9方向／最大9可変text-anchor、text-offset／radial式・text scale対応の無回転point pair、prepared text boundsへfitting。vector／color bitmap、複数stretch区間へ比例配分しborder／内部固定領域を保持（候補ごとに最大1024分割）。icon offset・SDF・content crop・icon haloは拒否。可変候補ごとにfit／衝突判定、全候補を試してからoptional fallback。Vulkan atlas描画検証、公式比較未完）
+- `layout.icon-text-fit`: 制限付き（literal／camera式 none／width／height／both、中央icon＋固定9方向／最大9可変text-anchor、text-offset／radial式・text scale対応の無回転point pair、prepared text boundsへfitting。vector／color bitmap、複数stretch区間へ比例配分しborder／内部固定領域を保持（候補ごとに最大1024分割）。content内枠をtext＋paddingへ合わせ外側装飾を保持。icon offset・SDF・icon haloは拒否。可変候補ごとにfit／衝突判定、全候補を試してからoptional fallback。Vulkan atlas描画検証、公式比較未完）
 - `layout.icon-text-fit-padding`: 制限付き（literal／camera式 top/right/bottom/left logical pixels、各[0,512]。zoom補間、fit対象軸のみ適用、出力寸法上限65536、変換／容量を描画前検証。feature依存は仕様に合わせ拒否。公式比較未完）
 - `layout.icon-image`: 部分対応（literal／文字列式をprepared vector／color raster／明示encoding付きalpha SDFから解決。SDFはall-SDF catalog、raw linear view・range/contour指定・既存GPU完了lease必須。取得/PNG decodeは別API、upload自動化／image型式／公式pixel parity未完）
 - `layout.icon-rotate`: 基本対応（prepared point icon、literal／feature・camera式のsigned clockwise度。公式/GPU比較は未検証）
@@ -1390,3 +1390,35 @@ alpha across internal ownership boundaries without gaps/double paint at sampled
 pixel centers. Nearest sampling only; broad fractional/linear-filter/official
 renderer content/SDF/layout equivalence remain unfinished. All local/unpushed;
 comprehensive requested implementation remains unfinished.
+
+
+## Local sprite content-box fitting group
+
+Fitting now honors the sprite content rectangle rather than treating the entire
+image as its text box. On fitted axes, affine images scale the designated content
+extent to padded text; declared-stretch images solve the stretch factor from the
+content's fixed/stretch overlap, preserving fixed regions and expanding the full
+outer image accordingly. Content prefix mapping positions the full frame around
+the text. Unfitted axes retain intrinsic whole-image size centered on the point.
+The source is not cropped: all outer decoration remains renderable and included
+in collision/edge bounds. If content has no stretch overlap, its fixed size must
+match the requested size exactly; impossible fits explicitly reject. Whole-image
+positive/finite/65536 output and patch/candidate/CPU caps still apply before writes.
+
+Prepared sprites cache an expansion bound, and raster styles cache its maximum
+plus a content-presence flag outside Record. Visibility/demand margin adds a
+conservative whole-frame extension, capped by the existing65536 output extent,
+without inspecting GPU pixels or iterating catalogs per frame. No new textures,
+uploads, owners, shaping calls or resource retirement changes. Endpoint density
+conversion matches the actual slice coordinates, including ratio3 CPU cases.
+
+Final full MapsSession569 passed/0 skipped, including13 actual software-Vulkan
+tests. CPU cases verify content corners map to padded text for affine/stretch
+profiles and ratios1/2/3, source identity, enlarged visibility, no-overlap constraints
+and whole-frame overflow zero-write rejection. Real atlas fixture adds a content
+inset with outer borders, alongside existing full-content and multi-band profiles:
+DPI1/1.5/2 × icon-size1/2 × opacity1/0.5 (36 combinations), checking expanded outer
+corners/edges, source-alpha center, fixed border widths and outside pixels through
+confirmed atlas retirement. Nearest sampling; broad filtering/official content/
+SDF/layout/platform parity and comprehensive requested coverage remain unfinished.
+All changes local/unpushed.

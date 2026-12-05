@@ -8,15 +8,21 @@ namespace Lumyte.Maps;
 public sealed partial class MapLabelStyle
 {
     private Dictionary<TextGeometry2D, MapPreparedSprite>? _rasterSprites;
+    private double _fitContentExpansion = 1;
+    private bool _hasFitContent;
 
     /// <summary>Gets the optional bounded logical-pixel outward SDF halo fade expression.</summary>
     public MapStyleExpression? SdfHaloBlurExpression { get; private set; }
+
+    internal double FitContentExpansion => _fitContentExpansion;
+
+    internal bool HasFitContent => _hasFitContent;
 
     internal bool SupportsFitText => Placement == MapLabelPlacement.Point && _icons is not null &&
         PointRotation == 0 && PointRotationExpression is null && ScreenTranslation == Vector2.Zero && ScreenTranslationExpression is null;
 
     internal bool SupportsIconFit => SupportsFitText && VariableAnchors.Count == 0 && _iconAnchor == new Vector2(0.5f, 0.5f) && Offset == Vector2.Zero && PointOffsetExpression is null && HaloWidth == 0 && HaloWidthExpression is null && SdfHaloBlurExpression is null &&
-        (_rasterSprites is null || _rasterSprites.Values.All(sprite => sprite.SdfEncoding is null && sprite.Entry.Content == new Rect2D(0, 0, sprite.Entry.Region.Width, sprite.Entry.Region.Height)));
+        (_rasterSprites is null || _rasterSprites.Values.All(sprite => sprite.SdfEncoding is null));
 
     /// <summary>Prepares point raster symbols outside Record; all GPU resource owners must outlive consuming GPU work.</summary>
     /// <param name="icons">Up to4096 exact names mapped to explicit borrowed raster sprites; copied.</param>
@@ -73,6 +79,8 @@ public sealed partial class MapLabelStyle
 
         MapLabelStyle style = Icons(layouts, selector, offset, anchor, avoidCollisions, collisionPadding, pointScale: pointScale, pointRotation: pointRotation, ignorePlacement: ignorePlacement, screenTranslation: screenTranslation, screenTranslationExpression: screenTranslationExpression, pointRotationExpression: pointRotationExpression, pointScaleExpression: pointScaleExpression, colorExpression: opacityExpression is null ? null : MapStyleExpression.Parse("\"#ffffff\""), colorOpacity: opacity, opacityExpression: opacityExpression);
         style._rasterSprites = images;
+        style._fitContentExpansion = images.Values.Select(sprite => sprite.FitContentExpansion).DefaultIfEmpty(1).Max();
+        style._hasFitContent = images.Values.Any(sprite => sprite.Entry.Content != new Rect2D(0, 0, sprite.Entry.Region.Width, sprite.Entry.Region.Height));
         if (images.Values.Any(sprite => sprite.SdfEncoding is not null))
         {
             style = style.WithSdfColor(MapStyleExpression.Parse("\"#000000\""));

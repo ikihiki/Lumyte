@@ -21,6 +21,22 @@ public sealed partial class MapSession
         Vector4 pad = paint.IconTextFitPadding;
         double width = fitWidth ? textWidth + pad.W + pad.Y : intrinsicWidth;
         double height = fitHeight ? textHeight + pad.X + pad.Z : intrinsicHeight;
+        double contentX = 0;
+        double contentY = 0;
+        if (iconLayout.Geometry.Count == 1 && icon.TryGetRasterSprite(iconLayout.Geometry[0], out MapPreparedSprite? raster))
+        {
+            MapLibreSpriteEntry entry = raster!.Entry;
+            if (fitWidth)
+            {
+                (width, contentX) = ContentFitAxis(iconLayout.Bounds.Width, entry.Content.X / entry.PixelRatio, (entry.Content.X + entry.Content.Width) / entry.PixelRatio, width, iconScale, entry.PixelRatio, entry.StretchX);
+            }
+
+            if (fitHeight)
+            {
+                (height, contentY) = ContentFitAxis(iconLayout.Bounds.Height, entry.Content.Y / entry.PixelRatio, (entry.Content.Y + entry.Content.Height) / entry.PixelRatio, height, iconScale, entry.PixelRatio, entry.StretchY);
+            }
+        }
+
         if (iconLayout.Bounds.Width <= 0 || iconLayout.Bounds.Height <= 0 ||
             !double.IsFinite(width) || !double.IsFinite(height) || width <= 0 || height <= 0 || width > 65536 || height > 65536)
         {
@@ -30,8 +46,8 @@ public sealed partial class MapSession
         Vector2 textOffset = candidate < 0 ? text.PointOffset(textLayout, feature, zoom) : text.VariablePointOffset(textLayout, feature, zoom, candidate);
         double textLeft = anchor.X + ((textLayout.Bounds.X + (double)textOffset.X) * textScale);
         double textTop = anchor.Y + ((textLayout.Bounds.Y + (double)textOffset.Y) * textScale);
-        double left = fitWidth ? textLeft - pad.W : anchor.X - (width / 2);
-        double top = fitHeight ? textTop - pad.X : anchor.Y - (height / 2);
+        double left = fitWidth ? textLeft - pad.W - contentX : anchor.X - (width / 2);
+        double top = fitHeight ? textTop - pad.X - contentY : anchor.Y - (height / 2);
         Matrix3x2 result = Matrix3x2.CreateTranslation(-iconLayout.Bounds.X, -iconLayout.Bounds.Y)
             * Matrix3x2.CreateScale((float)(width / iconLayout.Bounds.Width), (float)(height / iconLayout.Bounds.Height))
             * Matrix3x2.CreateTranslation((float)left, (float)top);

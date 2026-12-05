@@ -289,7 +289,10 @@ public sealed partial class MapSession
 
         Vector2 translation = paint.ResolveTranslation(Camera.Zoom);
         (MapIconTextFit fit, Vector4 padding) = paint.ResolveIconTextFit(Camera.Zoom);
-        return (fit == MapIconTextFit.None ? 0 : padding.X + padding.Y + padding.Z + padding.W) + Math.Max(Math.Max(paint.Label?.VisibilityMarginAt(Camera.Zoom) ?? 0, paint.CompanionLabel?.VisibilityMarginAt(Camera.Zoom) ?? 0), Math.Max(Math.Abs((double)translation.X), Math.Abs((double)translation.Y)) + (paint.LineGapWidth > 0 || paint.LineGapWidthExpression is not null ? 4096 : 4 * (paint.LineOffsetExpression is null ? Math.Abs(paint.LineOffset) : 512)));
+        double contentMargin = fit != MapIconTextFit.None && paint.Label is { HasFitContent: true } icon
+            ? Math.Min(65536, icon.VisibilityMarginAt(Camera.Zoom) + (((paint.CompanionLabel?.VisibilityMarginAt(Camera.Zoom) ?? 0) + padding.X + padding.Y + padding.Z + padding.W) * icon.FitContentExpansion))
+            : 0;
+        return contentMargin + (fit == MapIconTextFit.None ? 0 : padding.X + padding.Y + padding.Z + padding.W) + Math.Max(Math.Max(paint.Label?.VisibilityMarginAt(Camera.Zoom) ?? 0, paint.CompanionLabel?.VisibilityMarginAt(Camera.Zoom) ?? 0), Math.Max(Math.Abs((double)translation.X), Math.Abs((double)translation.Y)) + (paint.LineGapWidth > 0 || paint.LineGapWidthExpression is not null ? 4096 : 4 * (paint.LineOffsetExpression is null ? Math.Abs(paint.LineOffset) : 512)));
     }
 
     private bool Eligible(MapTileFeature feature, MapStyleLayer paint)

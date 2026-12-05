@@ -193,7 +193,7 @@ axes. Output dimensions are positive and at most65536; finite nondegenerate
 transforms are preflighted before recording. No text reshaping occurs.
 
 This path rejects icon offsets, rotation/screen translation, noncentral icon
-anchors, SDF icons/halos, content-cropped sprites. Fixed
+anchors and SDF icons/halos. Fixed
 and bounded variable text anchors/offsets are supported. Ordinary images use
 affine scaling; explicit stretch metadata preserves fixed borders and internal fixed regions. Dynamic icon/
 text size remains supported within existing bounds. Optional missing text leaves
@@ -233,7 +233,7 @@ the point. The original text snapshot is neither reshaped nor moved by fitting.
 Icon anchor must remain centered with no icon offset; both members remain
 unrotated without screen translation. Bounded text variable-anchor retries also
 refit the icon per candidate. SDF/halo and
-cropped icon restrictions remain. Existing text offset preflight,
+SDF icon restrictions remain. Existing text offset preflight,
 visibility bounds and GPU lifetime contracts are reused. Real atlas GPU checks
 include a top-left text anchor plus em offset at DPI1/2; official renderer parity
 is not established.
@@ -250,7 +250,7 @@ text fallback, otherwise the first allowed icon fallback; record at most once.
 Missing text still uses the intrinsic optional icon route, with no fitted text box.
 Preflight validates all fitted transforms, and existing paired candidate/CPU
 reservations account for every attempt before recording. Fixed icon anchors,
-rotation, SDF/halo/cropped restrictions and resource pin/retirement/stop
+rotation, SDF/halo restrictions and resource pin/retirement/stop
 contracts remain unchanged. Vulkan readback covers a blocked initial pair followed
 by a successful fitted alternative, not official renderer placement parity.
 
@@ -262,7 +262,7 @@ placements of the original immutable raster rectangle per candidate. Nonstretch 
 are converted by pixelRatio and scaled by icon-size; center intervals receive the
 remaining fitted extent. An undeclared axis scales affinely. Reject target sizes
 not exceeding fixed borders and any degenerate slice transform during preflight;
-there is no silent border compression. Custom content bounds, SDF/halo sprites and icon offsets/rotation remain unsupported for fitting.
+there is no silent border compression. SDF/halo sprites and icon offsets/rotation remain unsupported for fitting.
 
 Each placement borrows the same geometry/image/atlas source and adds a hard
 half-open output-space ownership clip captured before its local transform. No CPU pixel copies, uploads,
@@ -297,3 +297,26 @@ stop/drain/unknown completion retains all original resource contracts. Real Vulk
 readback includes multiple bands and internal alpha samples at DPI1/1.5/2 under
 nearest filtering. This does not prove arbitrary filtering/seam or official content,
 SDF and layout parity.
+
+
+## Content-aware frame fitting
+
+MapLibreSpriteEntry.Content is the designated interior text rectangle, not a source
+pixel crop. On fitted axes, map this interior to prepared text bounds plus padding
+and keep all outer source pixels. Ordinary images scale affinely; stretch images
+solve from fixed/stretch lengths inside content, preserving all fixed regions.
+Use the mapped source prefix to position the expanded frame. Axes not fitted keep
+the whole intrinsic icon extent and original centered placement. Reject impossible
+fixed-only content sizing and oversized/nonfinite whole frames before writes.
+
+Cache expansion metadata during sprite/style preparation. Demand margin includes
+potential frame decoration, using the existing whole-frame output cap. Rendering
+uses the same immutable image/geometry/atlas views and existing output ownership
+clips; no pixel copy, IO, upload, font work or new disposal obligation occurs.
+Resource pins must cover the complete expanded frame through confirmed GPU
+completion. Existing candidate/patch/recording budgets and stop/drain behavior hold.
+
+Real nearest-sampled readback includes content insets at DPI1/1.5/2, icon sizes1/2
+and opacity1/0.5 with retained outer colors and source alpha. Content/stretch sizing
+against the official renderer, broad filtering, SDF and platform parity remain
+unverified; this is not a complete style-spec claim.

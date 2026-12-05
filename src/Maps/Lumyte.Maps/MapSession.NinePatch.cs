@@ -6,6 +6,37 @@ namespace Lumyte.Maps;
 /// <summary>Bounded source-interval slicing; atlas resources remain borrowed and immutable.</summary>
 public sealed partial class MapSession
 {
+    private static (double Extent, double Prefix) ContentFitAxis(float extent, float start, float end, double desired, float scale, float ratio, IReadOnlyList<MapLibreSpriteStretch> stretches)
+    {
+        double length = end - (double)start;
+        if (stretches.Count == 0)
+        {
+            double factor = desired / length;
+            return (extent * factor, start * factor);
+        }
+
+        double total = 0;
+        double inside = 0;
+        double prefix = 0;
+        foreach (MapLibreSpriteStretch interval in stretches)
+        {
+            double a = interval.Start / ratio;
+            double b = interval.End / ratio;
+            total += b - a;
+            inside += Math.Max(0, Math.Min(b, end) - Math.Max(a, start));
+            prefix += Math.Max(0, Math.Min(b, start) - a);
+        }
+
+        double fixedContent = length - inside;
+        double factorInContent = inside > 0 ? (desired - (fixedContent * scale)) / inside : scale;
+        if (!double.IsFinite(factorInContent) || factorInContent <= 0 || (inside == 0 && desired != length * (double)scale))
+        {
+            throw new InvalidOperationException("Sprite content cannot fit the requested size within its declared stretch regions.");
+        }
+
+        return (((extent - total) * scale) + (total * factorInContent), ((start - prefix) * scale) + (prefix * factorInContent));
+    }
+
     private static FitSlice[] FitSlices(float extent, double target, float scale, float ratio, IReadOnlyList<MapLibreSpriteStretch> stretches)
     {
         if (stretches.Count == 0)

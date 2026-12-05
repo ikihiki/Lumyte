@@ -58,9 +58,9 @@ public sealed partial class MapVisualTests
 
         IGraphicsTextureView view = texture.CreateView();
         IGraphicsSampler sampler = device.CreateSampler(new() { MinFilter = FilterMode.Nearest, MagFilter = FilterMode.Nearest, MipmapFilter = FilterMode.Nearest, AddressU = AddressMode.ClampToEdge, AddressV = AddressMode.ClampToEdge });
-        var manifest = MapLibreSpriteManifest.Parse("""{"panel":{"x":0,"y":0,"width":16,"height":16,"pixelRatio":2,"stretchX":[[4,12]],"stretchY":[[4,12]]},"bands":{"x":0,"y":0,"width":16,"height":16,"pixelRatio":2,"stretchX":[[4,6],[10,12]],"stretchY":[[4,6],[10,12]]}}""", 16, 16);
+        var manifest = MapLibreSpriteManifest.Parse("""{"panel":{"x":0,"y":0,"width":16,"height":16,"pixelRatio":2,"stretchX":[[4,12]],"stretchY":[[4,12]]},"bands":{"x":0,"y":0,"width":16,"height":16,"pixelRatio":2,"stretchX":[[4,6],[10,12]],"stretchY":[[4,6],[10,12]]},"content":{"x":0,"y":0,"width":16,"height":16,"pixelRatio":2,"content":[4,4,12,12],"stretchX":[[4,12]],"stretchY":[[4,12]]}}""", 16, 16);
         await using var atlas = MapSpriteAtlasOwner.AdoptUploaded(texture, view, sampler, manifest);
-        foreach ((float dpi, bool multiband) in new[] { (1f, false), (1.5f, false), (2f, false), (1f, true), (1.5f, true), (2f, true) })
+        foreach ((float dpi, int profile) in new[] { (1f, 0), (1.5f, 0), (2f, 0), (1f, 1), (1.5f, 1), (2f, 1), (1f, 2), (1.5f, 2), (2f, 2) })
         {
             foreach (int scale in new[] { 1, 2 })
             {
@@ -68,9 +68,9 @@ public sealed partial class MapVisualTests
                 {
                     using var use = MapSpriteCatalogUse.Acquire(new Dictionary<string, MapSpriteAtlasOwner> { ["default"] = atlas });
                     string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"panel\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":\"panel\",\"icon-size\":" + scale + ",\"icon-text-fit\":\"both\",\"icon-text-fit-padding\":[4,4,4,4],\"text-font\":[\"Test Font\"],\"text-field\":\"Point\"},\"paint\":{\"text-opacity\":0,\"icon-opacity\":" + opacity.ToString(System.Globalization.CultureInfo.InvariantCulture) + "}}]}";
-                    if (multiband)
+                    if (profile != 0)
                     {
-                        json = json.Replace("\"icon-image\":\"panel\"", "\"icon-image\":\"bands\"", StringComparison.Ordinal);
+                        json = json.Replace("\"icon-image\":\"panel\"", profile == 1 ? "\"icon-image\":\"bands\"" : "\"icon-image\":\"content\"", StringComparison.Ordinal);
                     }
 
                     var texts = new Dictionary<string, MapLibreTextCatalog> { ["panel"] = new(new Dictionary<string, TextLayout2D> { ["Point"] = RectangleLayout("Point", 1) }, ["Test Font"]) };
@@ -93,23 +93,27 @@ public sealed partial class MapVisualTests
                     byte[] pixels = await RenderAsync(device, canvas.End(), null, dpi, spriteCatalogUse: use);
                     byte solid = opacity == 1 ? (byte)255 : (byte)188;
                     byte half = opacity == 1 ? (byte)188 : (byte)137;
-                    Pixel(pixels, dpi, 243, 56, solid, 0, 0);
-                    Pixel(pixels, dpi, 256, 56, 0, solid, 0);
-                    Pixel(pixels, dpi, 269, 56, 0, 0, solid);
-                    Pixel(pixels, dpi, 243, 64, solid, solid, 0);
-                    Pixel(pixels, dpi, 269, 64, solid, 0, solid);
-                    Pixel(pixels, dpi, 243, 72, 0, 0, solid);
-                    Pixel(pixels, dpi, 256, 72, 0, solid, solid);
-                    Pixel(pixels, dpi, 269, 72, solid, solid, solid);
+                    int left = profile == 2 ? 242 - (2 * scale) : 242;
+                    int top = profile == 2 ? 55 - (2 * scale) : 55;
+                    int right = profile == 2 ? 270 + (2 * scale) : 270;
+                    int bottom = profile == 2 ? 73 + (2 * scale) : 73;
+                    Pixel(pixels, dpi, left + 1, top + 1, solid, 0, 0);
+                    Pixel(pixels, dpi, 256, top + 1, 0, solid, 0);
+                    Pixel(pixels, dpi, right - 1, top + 1, 0, 0, solid);
+                    Pixel(pixels, dpi, left + 1, 64, solid, solid, 0);
+                    Pixel(pixels, dpi, right - 1, 64, solid, 0, solid);
+                    Pixel(pixels, dpi, left + 1, bottom - 1, 0, 0, solid);
+                    Pixel(pixels, dpi, 256, bottom - 1, 0, solid, solid);
+                    Pixel(pixels, dpi, right - 1, bottom - 1, solid, solid, solid);
                     Pixel(pixels, dpi, 256, 64, 0, half, half);
                     for (int x = 250; x <= 262; x++)
                     {
                         Pixel(pixels, dpi, x, 64, 0, half, half);
                     }
 
-                    Pixel(pixels, dpi, 245, 56, scale == 1 ? (byte)0 : solid, scale == 1 ? solid : (byte)0, 0);
-                    Pixel(pixels, dpi, 240, 64, 0, 0, 0);
-                    Pixel(pixels, dpi, 256, 54, 0, 0, 0);
+                    Pixel(pixels, dpi, left + 3, top + 1, scale == 1 ? (byte)0 : solid, scale == 1 ? solid : (byte)0, 0);
+                    Pixel(pixels, dpi, left - 2, 64, 0, 0, 0);
+                    Pixel(pixels, dpi, 256, top - 1, 0, 0, 0);
                 }
             }
         }

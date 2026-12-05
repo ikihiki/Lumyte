@@ -47,6 +47,7 @@ public sealed class MapPreparedSprite
             TileY = ImageTileMode2D.Decal,
             Filter = image.Sampler.Desc.MagFilter == FilterMode.Nearest ? ImageFilter2D.Nearest : ImageFilter2D.Linear,
         };
+        FitContentExpansion = Math.Max(ContentExpansion(entry.Region.Width, entry.Content.X, entry.Content.Width, entry.StretchX), ContentExpansion(entry.Region.Height, entry.Content.Y, entry.Content.Height, entry.StretchY));
         SdfEncoding = encoding;
         SdfPattern = encoding is null ? null : pattern;
         OpacityPaint = encoding is null ? PaintGraph2D.ImagePattern(pattern)
@@ -64,6 +65,8 @@ public sealed class MapPreparedSprite
 
     /// <summary>Gets the explicit alpha-distance interpretation, or null for a color image.</summary>
     public MapSpriteSdfEncoding? SdfEncoding { get; }
+
+    internal double FitContentExpansion { get; }
 
     internal PaintGraph2D OpacityPaint { get; }
 
@@ -104,5 +107,23 @@ public sealed class MapPreparedSprite
         }
 
         return contour;
+    }
+
+    private static double ContentExpansion(float extent, float start, float length, IReadOnlyList<MapLibreSpriteStretch> stretches)
+    {
+        if (stretches.Count == 0)
+        {
+            return extent / (double)length;
+        }
+
+        double total = 0;
+        double inside = 0;
+        foreach (MapLibreSpriteStretch interval in stretches)
+        {
+            total += interval.End - interval.Start;
+            inside += Math.Max(0, Math.Min(interval.End, (double)start + length) - Math.Max(interval.Start, start));
+        }
+
+        return inside > 0 ? Math.Max(1, total / inside) : 1;
     }
 }
