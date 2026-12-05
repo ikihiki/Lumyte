@@ -522,6 +522,7 @@ public sealed class CartographicStyleTests
     [InlineData("""{"icon-image":"marker","icon-offset":[0]}""")]
     [InlineData("""{"icon-image":"marker","icon-anchor":"invalid"}""")]
     [InlineData("""{"icon-image":"marker","symbol-avoid-edges":"true"}""")]
+    [InlineData("""{"icon-image":"marker","icon-optional":"true"}""")]
     public void RejectsUnsupportedPreparedIcons(string layout) => Assert.Throws<NotSupportedException>(() => MapLibreStyle.Parse(
         "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"icons\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":" + layout + "}]}", "schema", "revision", "osm", new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") }));
 
@@ -813,22 +814,30 @@ public sealed class CartographicStyleTests
 
     /// <summary>Required paired symbols paint icon then text without self-collision and skip both on missing members.</summary>
     /// <param name="missing">Make the icon selector miss its catalog.</param>
+    /// <param name="optional">Allow text without its missing icon.</param>
     /// <returns>Recorded pair paint assertions.</returns>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task PairedSymbolImportAsync(bool missing)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task PairedSymbolImportAsync(bool missing, bool optional)
     {
         string image = missing ? """["literal","absent"]""" : "\"marker\"";
         string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"x\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":" + image + ",\"icon-allow-overlap\":true,\"text-font\":[\"Test Font\"],\"text-field\":\"Cafe\",\"text-allow-overlap\":true},\"paint\":{\"icon-color\":\"blue\",\"text-color\":\"red\"}}]}";
         var texts = new Dictionary<string, MapLibreTextCatalog> { ["x"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, ["Test Font"]) };
+        if (optional)
+        {
+            json = json.Replace("\"icon-allow-overlap\":true", "\"icon-allow-overlap\":true,\"icon-optional\":true", StringComparison.Ordinal);
+        }
+
         MapStyle style = MapLibreStyle.Parse(json, "schema", "revision", "osm", new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") }, texts);
         Assert.NotNull(style.Layers[0].CompanionLabel);
         await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
         DrawList2D recording = Record(scene.Map);
         System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
         FillPathCommand2D[] fills = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(recording)!).OfType<FillPathCommand2D>().ToArray();
-        Assert.Equal(missing ? 0 : 4, fills.Length);
+        Assert.Equal(missing ? (optional ? 2 : 0) : 4, fills.Length);
         if (!missing)
         {
             Assert.Equal(1, Assert.IsType<SolidPaintNode2D>(fills[0].Paint.Root).Color.B);
@@ -837,17 +846,20 @@ public sealed class CartographicStyleTests
     }
 
     /// <summary>A text collision rejects its paired icon atomically; malformed companion paint fails in preflight.</summary>
+    /// <param name="optional">Allow the icon to survive blocked text.</param>
     /// <returns>Pair collision and paint error assertions.</returns>
-    [Fact]
-    public async Task PairedSymbolAtomicPlacementAsync()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PairedSymbolAtomicPlacementAsync(bool optional)
     {
         var icons = new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") };
         var icon = MapLabelStyle.Icons(icons, MapStyleExpression.Parse("\"marker\""), avoidCollisions: false);
         var text = MapLabelStyle.Icons(icons, MapStyleExpression.Parse("\"marker\""), offset: new(32, 0));
-        var pair = MapStyleLayer.PairedSymbols("poi", icon, text);
+        var pair = MapStyleLayer.PairedSymbols("poi", icon, text, textOptional: optional);
         var blocker = MapStyleLayer.Symbols("poi", Layout("blocker"), offset: new(20, -5));
         await using Scene scene = await Scene.CreateAsync([blocker, pair]);
-        Assert.Equal(3, Record(scene.Map).Count);
+        Assert.Equal(optional ? 5 : 3, Record(scene.Map).Count);
         var invalid = MapLabelStyle.Icons(icons, MapStyleExpression.Parse("\"marker\""), colorExpression: MapStyleExpression.Parse("""["get","missing"]"""));
         await using Scene failed = await Scene.CreateAsync([MapStyleLayer.PairedSymbols("poi", icon, invalid)]);
         var canvas = new Canvas2D();
@@ -855,6 +867,20 @@ public sealed class CartographicStyleTests
         Assert.Throws<InvalidOperationException>(() => failed.Map.Record(canvas));
         Assert.Equal(0, canvas.End().Count);
         Assert.Throws<NotSupportedException>(() => MapStyleLayer.PairedSymbols("poi", icon, text.WithVariableAnchors([new(0.5f, 0.5f)])));
+    }
+
+    /// <summary>Missing optional text preserves only its icon, with no ghost companion collision box.</summary>
+    /// <returns>Optional selector and flag validation assertions.</returns>
+    [Fact]
+    public async Task MissingOptionalTextAsync()
+    {
+        var catalog = new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") };
+        var icon = MapLabelStyle.Icons(catalog, MapStyleExpression.Parse("\"marker\""), avoidCollisions: false);
+        var text = MapLabelStyle.Icons(catalog, MapStyleExpression.Parse("\"absent\""));
+        await using Scene scene = await Scene.CreateAsync([MapStyleLayer.PairedSymbols("poi", icon, text, textOptional: true)]);
+        Assert.Equal(3, Record(scene.Map).Count);
+        await using Scene required = await Scene.CreateAsync([MapStyleLayer.PairedSymbols("poi", icon, text)]);
+        Assert.Equal(1, Record(required.Map).Count);
     }
 
     /// <summary>Paired members reserve both candidate slots and recording storage before any drawing.</summary>

@@ -218,7 +218,13 @@ public sealed partial class MapSession
 
             foreach (MapTileFeature feature in OrderedGeometryFeatures(layer, paint))
             {
-                if (accepted.Count >= _options.MaxLabels || !Eligible(feature, paint) || !style.TryGet(feature, Camera.Zoom, out TextLayout2D? layout, out _))
+                if (accepted.Count >= _options.MaxLabels || !Eligible(feature, paint))
+                {
+                    continue;
+                }
+
+                bool primaryAvailable = style.TryGet(feature, Camera.Zoom, out TextLayout2D? layout, out _);
+                if (!primaryAvailable && paint.CompanionLabel is null)
                 {
                     continue;
                 }
@@ -231,9 +237,9 @@ public sealed partial class MapSession
                         {
                             if (TryLabelAnchor(point, layer.Extent, item, placement, copy, cameraX, cameraY, out Vector2 anchor))
                             {
-                                if (paint.CompanionLabel is { } companion)
+                                if (paint.CompanionLabel is not null)
                                 {
-                                    RecordPairedPoint(canvas, style, companion, feature, layout!, anchor, accepted, tileBounds);
+                                    RecordPairedPoint(canvas, paint, feature, anchor, accepted, tileBounds);
                                     continue;
                                 }
 
@@ -394,26 +400,35 @@ public sealed partial class MapSession
             && (tile is null || (bounds.Left >= tile.Value.Left && bounds.Right <= tile.Value.Right && bounds.Top >= tile.Value.Top && bounds.Bottom <= tile.Value.Bottom))
             && (!style.AvoidCollisions || !accepted.Any(other => !other.IgnorePlacement && bounds.Left < other.Right && bounds.Right > other.Left && bounds.Top < other.Bottom && bounds.Bottom > other.Top));
 
-    private void RecordPairedPoint(DrawingCanvas2D canvas, MapLabelStyle icon, MapLabelStyle text, MapTileFeature feature, TextLayout2D iconLayout, Vector2 anchor, List<LabelBox> accepted, LabelBox? tile)
+    private void RecordPairedPoint(DrawingCanvas2D canvas, MapStyleLayer paint, MapTileFeature feature, Vector2 anchor, List<LabelBox> accepted, LabelBox? tile)
     {
-        if (accepted.Count > _options.MaxLabels - 2 || !text.TryGet(feature, Camera.Zoom, out TextLayout2D? textLayout, out _) || iconLayout.Geometry.Count == 0 || textLayout!.Geometry.Count == 0)
+        MapLabelStyle icon = paint.Label!;
+        MapLabelStyle text = paint.CompanionLabel!;
+        bool iconAvailable = icon.TryGet(feature, Camera.Zoom, out TextLayout2D? iconLayout, out _) && iconLayout!.Geometry.Count > 0;
+        bool textAvailable = text.TryGet(feature, Camera.Zoom, out TextLayout2D? textLayout, out _) && textLayout!.Geometry.Count > 0;
+        GlyphPlacement[] iconGlyphs = iconAvailable ? PointGlyphs(icon, iconLayout!, feature, anchor) : [];
+        GlyphPlacement[] textGlyphs = textAvailable ? PointGlyphs(text, textLayout!, feature, anchor) : [];
+        LabelBox iconBounds = iconAvailable ? PaddedBounds(iconGlyphs, icon, feature) : default;
+        LabelBox textBounds = textAvailable ? PaddedBounds(textGlyphs, text, feature) : default;
+        bool iconFits = iconAvailable && PairComponentFits(iconBounds, icon, accepted, tile);
+        bool textFits = textAvailable && PairComponentFits(textBounds, text, accepted, tile);
+        if ((!iconFits && !paint.IconOptional) || (!textFits && !paint.TextOptional)
+            || (!iconFits && !textFits) || accepted.Count > _options.MaxLabels - (iconFits ? 1 : 0) - (textFits ? 1 : 0))
         {
             return;
         }
 
-        GlyphPlacement[] iconGlyphs = PointGlyphs(icon, iconLayout, feature, anchor);
-        GlyphPlacement[] textGlyphs = PointGlyphs(text, textLayout, feature, anchor);
-        LabelBox iconBounds = PaddedBounds(iconGlyphs, icon, feature);
-        LabelBox textBounds = PaddedBounds(textGlyphs, text, feature);
-        if (!PairComponentFits(iconBounds, icon, accepted, tile) || !PairComponentFits(textBounds, text, accepted, tile))
+        if (iconFits)
         {
-            return;
+            accepted.Add(iconBounds with { IgnorePlacement = icon.IgnorePlacement });
+            DrawPlacedLabel(canvas, icon, feature, iconGlyphs);
         }
 
-        accepted.Add(iconBounds with { IgnorePlacement = icon.IgnorePlacement });
-        accepted.Add(textBounds with { IgnorePlacement = text.IgnorePlacement });
-        DrawPlacedLabel(canvas, icon, feature, iconGlyphs);
-        DrawPlacedLabel(canvas, text, feature, textGlyphs);
+        if (textFits)
+        {
+            accepted.Add(textBounds with { IgnorePlacement = text.IgnorePlacement });
+            DrawPlacedLabel(canvas, text, feature, textGlyphs);
+        }
     }
 
     private void DrawPlacedLabel(DrawingCanvas2D canvas, MapLabelStyle style, MapTileFeature feature, GlyphPlacement[] placements)

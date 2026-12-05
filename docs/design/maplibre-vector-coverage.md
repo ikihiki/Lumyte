@@ -92,7 +92,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.icon-allow-overlap`: 基本対応（literal boolean、point iconのcollision判定）
 - `layout.icon-overlap`: 未対応
 - `layout.icon-ignore-placement`: 基本対応（literal boolean、後続の衝突判定のみ抑制。配置数・候補数上限は保持）
-- `layout.icon-optional`: 未対応
+- `layout.icon-optional`: 制限付き（literal boolean、固定point pairでicon欠落／衝突時にtextを許可。単独iconでは効果なし）
 - `layout.icon-rotation-alignment`: 未対応
 - `layout.icon-size`: 基本対応（prepared point icon、literal／camera・feature式の非負scale。feature scale上限64）
 - `layout.icon-text-fit`: 未対応
@@ -127,7 +127,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.text-allow-overlap`: 基本対応（point、literal boolean）
 - `layout.text-overlap`: 未対応
 - `layout.text-ignore-placement`: 基本対応（literal boolean、後続の衝突判定のみ抑制。配置数・候補数上限は保持）
-- `layout.text-optional`: 未対応
+- `layout.text-optional`: 制限付き（literal boolean、固定point pairでtext欠落／衝突時にiconを許可。単独textでは効果なし）
 - `layout.symbol-height-offset`: 未対応
 - `layout.symbol-height-anchor`: 未対応
 - `layout.visibility`: 基本対応（literal／camera式 visible/none。属性依存は拒否、GPU比較未検証）
@@ -607,3 +607,18 @@ Fixed point anchors only: optional-member flags, variable-anchor paired retries,
 line placement, icon-text-fit, global icon/text bucket ordering and official/GPU
 pixel equivalence remain unfinished. Earlier notes rejecting all combined symbols
 are superseded only for this required fixed-point subset.
+
+
+## Optional paired member group
+
+PairedSymbols now accepts iconOptional/textOptional and imports literal
+icon-optional/text-optional flags. Missing or blocked icon/text can be omitted
+only when that member is optional; required members preserve atomic pair rejection.
+Both missing members produce no draw. Each available member uses its own paint,
+transform, collisions, edge containment and ignore-placement flag; rejected members
+leave no ghost collision boxes. Eligibility now validates both selectors while
+allowing a missing primary icon when optional. Preflight conservatively reserves
+two candidate slots and sums available member charges, including text-only cases.
+Invalid member paint still fails in preflight rather than being silently treated
+as an optional missing resource. Fixed point anchors only; paired variable-anchor
+retry, line placement, icon-text-fit and official/GPU equivalence remain unfinished.

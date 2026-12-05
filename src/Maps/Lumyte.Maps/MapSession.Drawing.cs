@@ -253,11 +253,18 @@ public sealed partial class MapSession
         => (paint.Rule is null || paint.Rule.Matches(feature, Camera.Zoom)) && (paint.Label is not null
             ? (paint.Label.Placement == MapLabelPlacement.Point ? feature.GeometryType == MapGeometryType.Point
                 : paint.Label.Placement == MapLabelPlacement.PolygonInterior ? feature.GeometryType == MapGeometryType.Polygon
-                : feature.GeometryType == MapGeometryType.LineString) && paint.Label.TryGet(feature, Camera.Zoom, out _, out _) && (paint.CompanionLabel is null || paint.CompanionLabel.TryGet(feature, Camera.Zoom, out _, out _))
+                : feature.GeometryType == MapGeometryType.LineString) && (paint.CompanionLabel is null ? paint.Label.TryGet(feature, Camera.Zoom, out _, out _) : EligiblePair(feature, paint))
             : paint.PointRadius is not null
             ? feature.GeometryType == MapGeometryType.Point
             : paint.Stroke is null ? feature.GeometryType == MapGeometryType.Polygon
             : feature.GeometryType == MapGeometryType.LineString || (feature.GeometryType == MapGeometryType.Polygon && (paint.Rule?.GeometryType == MapGeometryType.Polygon || paint.Rule?.IncludePolygonOutlines == true)));
+
+    private bool EligiblePair(MapTileFeature feature, MapStyleLayer paint)
+    {
+        bool icon = paint.Label!.TryGet(feature, Camera.Zoom, out _, out _);
+        bool text = paint.CompanionLabel!.TryGet(feature, Camera.Zoom, out _, out _);
+        return (icon || text) && (icon || paint.IconOptional) && (text || paint.TextOptional);
+    }
 
     private bool TryLabelAnchor(MapPoint point, uint extent, DrawItem item, Placement placement, int copy, double cameraX, double cameraY, out Vector2 anchor)
     {
@@ -490,8 +497,9 @@ public sealed partial class MapSession
                         float lineOffset = active.ResolveLineOffset(feature, Camera.Zoom);
                         float gap = active.ResolveLineGapWidth(feature, Camera.Zoom);
                         double lineEnvelope = Math.Abs(lineOffset) + (gap > 0 ? (gap + active.Stroke!.Width) / 2 : 0);
-                        if (active.Label is { } labels && labels.TryGet(feature, Camera.Zoom, out _, out long labelCharge))
+                        if (active.Label is { } labels)
                         {
+                            _ = labels.TryGet(feature, Camera.Zoom, out _, out long labelCharge);
                             if (active.CompanionLabel is { } companion && companion.TryGet(feature, Camera.Zoom, out _, out long companionCharge))
                             {
                                 labelCharge = checked(labelCharge + companionCharge);

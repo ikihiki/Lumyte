@@ -141,6 +141,12 @@ public sealed class MapStyleLayer
     /// <summary>Gets the required companion text label for an atomic paired point symbol.</summary>
     public MapLabelStyle? CompanionLabel { get; private init; }
 
+    /// <summary>Gets a value indicating whether paired text may survive a missing or blocked icon.</summary>
+    public bool IconOptional { get; private init; }
+
+    /// <summary>Gets a value indicating whether a paired icon may survive missing or blocked text.</summary>
+    public bool TextOptional { get; private init; }
+
     /// <summary>Gets the point circle radius in logical pixels, or null for path rendering.</summary>
     public float? PointRadius { get; }
 
@@ -191,13 +197,15 @@ public sealed class MapStyleLayer
         return new MapStyleLayer(sourceLayer, default, rule: rule) { Label = labels };
     }
 
-    /// <summary>Creates an atomic point icon/text pair with independent transforms and collision settings.</summary>
+    /// <summary>Creates a point icon/text pair with atomic required members and optional-member fallback.</summary>
     /// <param name="sourceLayer">Point source layer.</param>
     /// <param name="icon">Required prepared icon style.</param>
     /// <param name="text">Required prepared text style.</param>
     /// <param name="rule">Shared feature, zoom and sort selection.</param>
-    /// <returns>A paired pass; both components must be available and placeable.</returns>
-    public static MapStyleLayer PairedSymbols(string sourceLayer, MapLabelStyle icon, MapLabelStyle text, MapStyleRule? rule = null)
+    /// <returns>A paired pass respecting required and optional member placement.</returns>
+    /// <param name="iconOptional">Permit text without a missing or blocked icon.</param>
+    /// <param name="textOptional">Permit an icon without missing or blocked text.</param>
+    public static MapStyleLayer PairedSymbols(string sourceLayer, MapLabelStyle icon, MapLabelStyle text, MapStyleRule? rule = null, bool iconOptional = false, bool textOptional = false)
     {
         ArgumentNullException.ThrowIfNull(icon);
         ArgumentNullException.ThrowIfNull(text);
@@ -206,7 +214,7 @@ public sealed class MapStyleLayer
             throw new NotSupportedException("Paired symbols currently require fixed point anchors.");
         }
 
-        return new(sourceLayer, new(0, 0, 0, 0), rule: rule) { Label = icon, CompanionLabel = text };
+        return new(sourceLayer, new(0, 0, 0, 0), rule: rule) { Label = icon, CompanionLabel = text, IconOptional = iconOptional, TextOptional = textOptional };
     }
 
     /// <summary>Creates a point-symbol pass using immutable vector outlines, independent of a font or atlas.</summary>
