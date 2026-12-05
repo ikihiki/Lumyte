@@ -100,6 +100,53 @@ public sealed class TileJsonTests
         Assert.Throws<OperationCanceledException>(() => manifest.CreateCoveredRegistration("map", "v1", new("p"), [new(2, 2, 1)], stop.Token));
     }
 
+    /// <summary>Source schemas remain copied, ordinal and advisory rather than filtering decoded content.</summary>
+    [Fact]
+    public void VectorLayerSchemas()
+    {
+        var manifest = MapLibreTileJson.Parse("""{"tilejson":"3.0.0","tiles":["{z}/{x}/{y}"],"minzoom":2,"maxzoom":12,"vector_layers":[{"id":"roads","description":"Road network","fields":{"name":"String","lanes":"Number","bridge":"Boolean"}},{"id":"Roads","fields":{},"minzoom":4,"maxzoom":10}]}""", _document, _policy);
+        Assert.Equal(2, manifest.VectorLayers.Count);
+        MapLibreVectorLayer roads = manifest.VectorLayers[0];
+        Assert.Equal("roads", roads.Id);
+        Assert.Equal("Road network", roads.Description);
+        Assert.Equal(2, roads.MinZoom);
+        Assert.Equal(12, roads.MaxZoom);
+        Assert.Equal("String", roads.Fields["name"]);
+        Assert.Equal("Number", roads.Fields["lanes"]);
+        Assert.Equal("Boolean", roads.Fields["bridge"]);
+        Assert.Equal(4, manifest.VectorLayers[1].MinZoom);
+        Assert.Empty(MapLibreTileJson.Parse("""{"tilejson":"2.2.0","tiles":["{z}/{x}/{y}"]}""", _document, _policy).VectorLayers);
+        Assert.Throws<NotSupportedException>(() => ((IDictionary<string, string>)roads.Fields).Add("mutated", "String"));
+    }
+
+    /// <summary>Layer, field and string capacities bound retained metadata.</summary>
+    [Fact]
+    public void VectorLayerSchemaLimits()
+    {
+        string fields = string.Join(",", Enumerable.Range(0, 257).Select(i => "\"f" + i + "\":\"String\""));
+        RejectsVectorLayerSchemas("[{\"id\":\"a\",\"fields\":{" + fields + "}}]");
+        string layers = string.Join(",", Enumerable.Range(0, 257).Select(i => "{\"id\":\"l" + i + "\",\"fields\":{}}"));
+        RejectsVectorLayerSchemas("[" + layers + "]");
+        RejectsVectorLayerSchemas("[{\"id\":\"" + new string('a', 257) + "\",\"fields\":{}}]");
+        RejectsVectorLayerSchemas("[{\"id\":\"a\",\"description\":\"" + new string('a', 4097) + "\",\"fields\":{}}]");
+    }
+
+    /// <summary>Schema errors reject before resource registration or network acquisition.</summary>
+    /// <param name="schemas">Malformed layer schemas.</param>
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""[{"id":"","fields":{}}]""")]
+    [InlineData("""[{"id":"a","fields":{}},{"id":"a","fields":{}}]""")]
+    [InlineData("""[{"id":"a","fields":{"v":"Object"}}]""")]
+    [InlineData("""[{"id":"a","fields":{"v":"String","v":"Number"}}]""")]
+    [InlineData("""[{"id":"a","fields":[]}]""")]
+    [InlineData("""[{"id":"a","fields":{},"minzoom":10,"maxzoom":1}]""")]
+    public void RejectsVectorLayerSchemas(string schemas)
+    {
+        string json = "{\"tilejson\":\"3.0.0\",\"tiles\":[\"{z}/{x}/{y}\"],\"vector_layers\":" + schemas + "}";
+        Assert.Throws<ArgumentException>(() => MapLibreTileJson.Parse(json, _document, _policy));
+    }
+
     /// <summary>Malformed geographic coverage rejects before resource use.</summary>
     /// <param name="bounds">Invalid coordinates.</param>
     [Theory]

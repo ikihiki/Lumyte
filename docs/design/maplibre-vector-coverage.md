@@ -689,3 +689,15 @@ enumeration bound; cancellation, normalized duplicate detection, route identity
 and decoder/transport budgets remain enforced. Existing CreateRegistration retains
 its explicit unfiltered behavior. This does not automatically change session demand.
 Official Fallout Maps.Tests: 131 passed, 0 skipped; /tmp/lumyte-covered-registration.log.
+
+## TileJSON vector source-layer schemas (CPU verified)
+Optional vector_layers metadata is copied outside Record: up to256 ordinally unique
+layer IDs, 256 fields per layer, bounded IDs/descriptions and advisory zoom ranges.
+This initial schema reader accepts String/Number/Boolean field types, rejecting
+unknown types explicitly. Immutable collections survive document/loader disposal.
+Schemas are advisory: they neither filter decoder content nor imply completeness
+when absent. Tests cover copied metadata, case-sensitive identities, defaults,
+invalid/duplicate schemas and retained metadata capacities.
+Official Fallout Maps.Tests140 passed, 0 skipped; /tmp/lumyte-vector-schema-pass.log.
+Automatic style-source binding, multi-source session routing and GPU/Browser
+verification remain unfinished.

@@ -10,7 +10,7 @@ public sealed class MapLibreTileJson
 {
     private readonly HttpMvtPolicy _policy;
 
-    private MapLibreTileJson(Uri document, HttpMvtPolicy policy, string[] templates, int minimum, int maximum, string scheme, string attribution, string fingerprint, double[] bounds)
+    private MapLibreTileJson(Uri document, HttpMvtPolicy policy, string[] templates, int minimum, int maximum, string scheme, string attribution, string fingerprint, double[] bounds, MapLibreVectorLayer[] vectorLayers)
     {
         DocumentUri = document;
         _policy = policy;
@@ -21,6 +21,7 @@ public sealed class MapLibreTileJson
         Attribution = attribution;
         Fingerprint = fingerprint;
         Bounds = Array.AsReadOnly(bounds);
+        VectorLayers = Array.AsReadOnly(vectorLayers);
     }
 
     /// <summary>Gets the scoped document URI for relative template resolution.</summary>
@@ -46,6 +47,9 @@ public sealed class MapLibreTileJson
 
     /// <summary>Gets west, south, east, north coverage in geographic degrees.</summary>
     public IReadOnlyList<double> Bounds { get; }
+
+    /// <summary>Gets copied optional vector layer schemas; absence does not imply an empty tile.</summary>
+    public IReadOnlyList<MapLibreVectorLayer> VectorLayers { get; }
 
     /// <summary>Parses already acquired TileJSON; does not fetch resources.</summary>
     /// <param name="json">At most 256 KiB characters, depth at most 16.</param>
@@ -127,7 +131,31 @@ public sealed class MapLibreTileJson
             }
         }
 
-        return new(documentUri, policy, templates, minimum, maximum, scheme, attribution, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json))), bounds);
+        MapLibreVectorLayer[] layers = [];
+        if (root.TryGetProperty("vector_layers", out JsonElement schemas))
+        {
+            if (schemas.ValueKind != JsonValueKind.Array || schemas.GetArrayLength() > 256)
+            {
+                throw new ArgumentException("Vector layer schema capacity exceeded.");
+            }
+
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            var parsed = new List<MapLibreVectorLayer>();
+            foreach (JsonElement schema in schemas.EnumerateArray())
+            {
+                var layer = MapLibreVectorLayer.Parse(schema, minimum, maximum);
+                if (!names.Add(layer.Id))
+                {
+                    throw new ArgumentException("Duplicate vector layer identity.");
+                }
+
+                parsed.Add(layer);
+            }
+
+            layers = parsed.ToArray();
+        }
+
+        return new(documentUri, policy, templates, minimum, maximum, scheme, attribution, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json))), bounds, layers);
     }
 
     /// <summary>Tests positive-area tile intersection with source coverage, including antimeridian bounds.</summary>
