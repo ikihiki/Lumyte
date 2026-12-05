@@ -193,3 +193,9 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - 単一zoom group、categorical配列値と既定値を5段階zoomで明示式と比較するCPU recording試験を追加。Session 127 passed / GPU 7 skipped。
 - zoomは有限の0..24、group順序は昇順、property必須。既存の式サイズ・評価量制限を維持します。
 - 公式reference differential fixture、全出力型のzoom補間互換、property型不一致時の仕様既定値fallback、identity function、GPU画素比較は未完です。描画propertyの網羅数を増やしたものではありません。
+
+## Legacy identity function checkpoint
+
+- 対応済みの数値・色・line-cap／line-joinにproperty identityを追加。数値文字列の暗黙変換をせず、欠落／型不一致は明示defaultまたはproperty既定値へfallbackします。色は既存to-color、enumは許可値matchで評価します。
+- property欠落／非文字列／空文字列はimport時に拒否。既存のcompile／評価量上限とpreflight atomicityを維持します。
+- CPU Session 135 passed / GPU 7 skipped。numeric attribute選択・欠落・型不一致・default・不正propertyを試験。色／enumの公式差分試験、範囲外値の仕様fallback、array identityは未完です。

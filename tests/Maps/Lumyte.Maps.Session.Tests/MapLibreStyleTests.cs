@@ -70,6 +70,15 @@ public sealed class MapLibreStyleTests
     public void RejectsMalformedLegacyStops(string stops) => Assert.Throws<NotSupportedException>(() => Parse(
         "{\"id\":\"x\",\"type\":\"line\",\"source\":\"osm\",\"source-layer\":\"roads\",\"paint\":{\"line-width\":{\"stops\":" + stops + "}}}"));
 
+    /// <summary>Identity functions without a named property are rejected during import.</summary>
+    /// <param name="function">Malformed identity function.</param>
+    [Theory]
+    [InlineData("""{"type":"identity"}""")]
+    [InlineData("""{"type":"identity","property":1}""")]
+    [InlineData("""{"type":"identity","property":""}""")]
+    public void RejectsMalformedIdentity(string function) => Assert.Throws<NotSupportedException>(() => Parse(
+        "{\"id\":\"x\",\"type\":\"line\",\"source\":\"osm\",\"source-layer\":\"roads\",\"paint\":{\"line-width\":" + function + "}}"));
+
     /// <summary>Filter trees have a total logical-node bound before any recording occurs.</summary>
     [Fact]
     public void RejectsOversizedFilterTree()
