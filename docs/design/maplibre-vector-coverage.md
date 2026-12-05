@@ -65,7 +65,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.visibility`: 基本対応（literal／camera式 visible/none。属性依存は拒否、GPU比較未検証）
 - `paint.circle-radius`: 基本対応（literal／対応済み式）
 - `paint.circle-color`: 基本対応（literal／対応済み式）
-- `paint.circle-blur`: 制限付き（solid circleのliteral／feature・camera式、normalized blur[0,64]、radius上限65536、stroke併用は正blur時に拒否。65-stop native radialによる内向きsmoothstep近似、色/opacity連動。Vulkanで2中心・blur0.5/1/2・DPI1/2検証、公式gamma/transition比較未完）
+- `paint.circle-blur`: 制限付き（solid circleのliteral／feature・camera式、normalized blur[0,64]、outer radius上限65536、fill/strokeを独立alphaで1pass合成。最大67-stop native radialによる内向きsmoothstep近似、色/opacity連動。Vulkanで2中心・blur0.5/1/2・DPI1/2検証、公式gamma/transition比較未完）
 - `paint.circle-opacity`: 基本対応（literal／対応済み式）
 - `paint.circle-translate`: 基本対応（literal／zoom-only式、logical pixels。GPU画素比較は未検証）
 - `paint.circle-translate-anchor`: 基本対応（literal map／viewport、回転なしcameraで同一軸）
@@ -1205,3 +1205,26 @@ DPI1/2 against independently sampled ideal smoothstep coverage, within1 byte at
 interior/fade/outside samples. This is not official MapLibre pixel/gamma/transition
 or stroke-blur parity. All changes local/unpushed; comprehensive coverage remains
 unfinished.
+
+## Local blurred circle fill/stroke composition group
+
+Positive circle blur now supports outward circle strokes. A single radial paint
+uses outer radius=fill radius+stroke width, adaptive smoothstep opacity stops and
+stable duplicate stops at the fill/stroke boundary. Fill opacity and stroke
+opacity stay independent without two overlapping draw calls. Zero fill radius
+produces a stroke-colored faded disk; blur0 keeps the old solid/ring route.
+The outer-radius safety cap remains65536. No texture/offscreen/IO is added.
+
+At most67 gradient stops are needed. Unstroked/zero-fill cases use a borrowed
+List span consumed immediately by the native snapshot factory, avoiding extra
+sort/copy allocations; mixed fill/stroke uses stable ordering. Existing doubled
+stroke reservations remain conservative, including empty-feature conversion.
+
+Full MapsSession508 passed/0 skipped, including12 existing actual GPU tests.
+CPU checks stable boundary colors/alphas, no separate ring commands, outer radius,
+stroke-only geometry and immutable source. The GPU circle test now covers stroke
+width0/8, blur0.5/1/2, two centers, independent fill alpha0.75/stroke alpha0.5,
+DPI1/2 and diagonal boundary coverage versus independent sampled goldens within
+1 byte. This extends an existing GPU test, not12 new tests. Official MapLibre
+stroke/gamma/transition and hardware/Browser/AOT parity remain unverified; local
+progress only, no push/publication.

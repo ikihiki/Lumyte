@@ -113,37 +113,37 @@ public sealed partial class MapSession
                                                 foreach (MapPoint point in path.Points)
                                                 {
                                                     var center = new Vector2((float)(sourceLeft + (point.X * sourcePlacement.Size / layer.Extent)), (float)(sourceTop + (point.Y * sourcePlacement.Size / layer.Extent)));
-                                                    if (radius > 0)
+                                                    if (active.CircleBlur > 0)
                                                     {
-                                                        if (active.CircleBlur > 0)
+                                                        canvas.Save();
+                                                        try
                                                         {
-                                                            canvas.Save();
-                                                            try
-                                                            {
-                                                                canvas.Translate(center);
-                                                                canvas.FillCircle(Vector2.Zero, radius, active.Paint);
-                                                            }
-                                                            finally
-                                                            {
-                                                                canvas.Restore();
-                                                            }
+                                                            canvas.Translate(center);
+                                                            canvas.FillCircle(Vector2.Zero, radius + active.CircleStrokeWidth, active.Paint);
                                                         }
-                                                        else
+                                                        finally
+                                                        {
+                                                            canvas.Restore();
+                                                        }
+                                                    }
+                                                    else
+                                                    {
+                                                        if (radius > 0)
                                                         {
                                                             canvas.FillCircle(center, radius, active.Paint);
                                                         }
-                                                    }
 
-                                                    if (active.CircleStrokeWidth > 0)
-                                                    {
-                                                        var ring = new PathBuilder2D();
-                                                        AddCircle(ring, center, radius + active.CircleStrokeWidth);
-                                                        if (radius > 0)
+                                                        if (active.CircleStrokeWidth > 0)
                                                         {
-                                                            AddCircle(ring, center, radius);
-                                                        }
+                                                            var ring = new PathBuilder2D();
+                                                            AddCircle(ring, center, radius + active.CircleStrokeWidth);
+                                                            if (radius > 0)
+                                                            {
+                                                                AddCircle(ring, center, radius);
+                                                            }
 
-                                                        canvas.FillPath(ring.Build(), active.CircleStrokePaint, FillRule2D.EvenOdd);
+                                                            canvas.FillPath(ring.Build(), active.CircleStrokePaint, FillRule2D.EvenOdd);
+                                                        }
                                                     }
                                                 }
                                             }

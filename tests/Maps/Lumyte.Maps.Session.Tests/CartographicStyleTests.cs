@@ -42,7 +42,37 @@ public sealed class CartographicStyleTests
         Assert.Equal(0.5f, wide.Stops[32].Color.A);
     }
 
-    /// <summary>Invalid, unsupported stroke and capacity combinations fail before any background or circle writes.</summary>
+    /// <summary>Fill/stroke share one radial mask with independent alpha and an explicit, stable color boundary.</summary>
+    /// <returns>Single-pass and zero-fill-radius stroke assertions.</returns>
+    [Fact]
+    public async Task BlurredCircleStrokeAsync()
+    {
+        var original = new MapStyleLayer("poi", new(0, 1, 0, 0.75f), pointRadius: 24, circleStrokeWidth: 8, circleStrokeColor: new(1, 0, 0, 0.5f));
+        MapStyleLayer style = original.WithCircleBlur(1);
+        RadialPaintNode2D radial = Assert.IsType<RadialPaintNode2D>(style.Paint.Root);
+        Assert.Equal(32, radial.R1);
+        Assert.InRange(radial.Stops.Count, 65, 67);
+        ColorStop2D[] boundary = radial.Stops.Where(stop => stop.Offset == 0.75f).ToArray();
+        Assert.Equal(2, boundary.Length);
+        Assert.Equal(1, boundary[0].Color.G);
+        Assert.Equal(0.1171875f, boundary[0].Color.A);
+        Assert.Equal(1, boundary[1].Color.R);
+        Assert.Equal(0.078125f, boundary[1].Color.A);
+        await using Scene scene = await Scene.CreateAsync([style]);
+        DrawList2D draw = Record(scene.Map);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        var commands = (IReadOnlyList<DrawingCommand2D>)property.GetValue(draw)!;
+        Assert.Equal(2, commands.OfType<FillCircleCommand2D>().Count());
+        Assert.Empty(commands.OfType<FillPathCommand2D>());
+        Assert.All(commands.OfType<FillCircleCommand2D>(), command => Assert.Equal(32, command.Radius));
+        MapStyleLayer strokeOnly = new MapStyleLayer("poi", new(0, 1, 0, 1), pointRadius: 0, circleStrokeWidth: 8, circleStrokeColor: new(1, 0, 0, 1)).WithCircleBlur(1);
+        RadialPaintNode2D disk = Assert.IsType<RadialPaintNode2D>(strokeOnly.Paint.Root);
+        Assert.Equal(8, disk.R1);
+        Assert.All(disk.Stops, stop => Assert.Equal(1, stop.Color.R));
+        Assert.Equal(0, original.CircleBlur);
+    }
+
+    /// <summary>Invalid and unsupported outer-radius combinations fail before any background or circle writes.</summary>
     /// <param name="blur">Invalid normalized fade expression.</param>
     /// <returns>Whole-record failure atomicity.</returns>
     [Theory]
@@ -58,7 +88,7 @@ public sealed class CartographicStyleTests
         canvas.Begin();
         Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
         Assert.Equal(0, canvas.End().Count);
-        Assert.Throws<NotSupportedException>(() => new MapStyleLayer("poi", new(0, 1, 0, 1), pointRadius: 16, circleStrokeWidth: 1).WithCircleBlur(1));
+        Assert.Throws<NotSupportedException>(() => new MapStyleLayer("poi", new(0, 1, 0, 1), pointRadius: 16, circleStrokeWidth: 65536).WithCircleBlur(1));
         Assert.Throws<NotSupportedException>(() => new MapStyleLayer("poi", new(0, 1, 0, 1), pointRadius: 65537).WithCircleBlur(1));
     }
 

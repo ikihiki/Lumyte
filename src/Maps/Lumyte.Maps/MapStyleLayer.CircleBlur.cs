@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Mathematics.Colors;
 
@@ -15,7 +16,7 @@ public sealed partial class MapStyleLayer
 
     /// <summary>Copies a solid circle pass with a bounded inward smoothstep fade.</summary>
     /// <param name="blur">Finite nonnegative normalized blur, at most64; one fades from center to edge.</param>
-    /// <returns>A clone with a center-local radial paint. Stroke combinations are currently unsupported for positive blur.</returns>
+    /// <returns>A clone with a center-local radial fill/stroke paint and one opacity application per sample.</returns>
     public MapStyleLayer WithCircleBlur(float blur)
     {
         if (PointRadius is not { } radius || !float.IsFinite(blur) || blur < 0 || blur > 64)
@@ -23,9 +24,10 @@ public sealed partial class MapStyleLayer
             throw new ArgumentOutOfRangeException(nameof(blur));
         }
 
-        if (blur > 0 && (CircleStrokeWidth > 0 || radius > 65536))
+        double outerRadius = (double)radius + CircleStrokeWidth;
+        if (blur > 0 && outerRadius > 65536)
         {
-            throw new NotSupportedException("Blurred circles currently require no stroke and radius at most65536.");
+            throw new NotSupportedException("Blurred circle outer radius must be at most65536.");
         }
 
         if (CircleBlur == 0 && Paint.Root is not SolidPaintNode2D)
@@ -36,7 +38,7 @@ public sealed partial class MapStyleLayer
         var clone = (MapStyleLayer)MemberwiseClone();
         clone.CircleBlurExpression = null;
         clone.CircleBlur = blur;
-        if (blur == 0 || radius == 0)
+        if (blur == 0 || outerRadius == 0)
         {
             clone.Paint = PaintGraph2D.Solid(Color);
             return clone;
@@ -44,15 +46,35 @@ public sealed partial class MapStyleLayer
 
         // A 64-interval piecewise-linear smoothstep has normalized alpha error at most3/(4*64^2).
         // Native gradients allow negative stop offsets, preserving blur>1 center attenuation.
-        var stops = new ColorStop2D[65];
-        for (int index = 0; index < stops.Length; index++)
+        var stops = new List<ColorStop2D>(67);
+        float boundary = (float)(radius / outerRadius);
+        bool hasBoundary = radius > 0 && CircleStrokeWidth > 0;
+        for (int index = 0; index <= 64; index++)
         {
             double amount = index / 64d;
+            float offset = (1 - blur) + (blur * (float)amount);
+            if (hasBoundary && offset == boundary)
+            {
+                continue;
+            }
+
             double alpha = 1 - (amount * amount * (3 - (2 * amount)));
-            stops[index] = new((1 - blur) + (blur * (float)amount), new SRgba<float>(Color.R, Color.G, Color.B, Color.A * (float)alpha));
+            SRgba<float> source = CircleStrokeWidth > 0 && (radius == 0 || offset >= boundary) ? CircleStrokeColor : Color;
+            stops.Add(new(offset, new SRgba<float>(source.R, source.G, source.B, source.A * (float)alpha)));
         }
 
-        clone.Paint = PaintGraph2D.RadialGradient(Vector2.Zero, radius, stops);
+        if (hasBoundary)
+        {
+            double amount = Math.Clamp((boundary - (1 - blur)) / blur, 0, 1);
+            float alpha = (float)(1 - (amount * amount * (3 - (2 * amount))));
+            stops.Add(new(boundary, new SRgba<float>(Color.R, Color.G, Color.B, Color.A * alpha)));
+            stops.Add(new(boundary, new SRgba<float>(CircleStrokeColor.R, CircleStrokeColor.G, CircleStrokeColor.B, CircleStrokeColor.A * alpha)));
+        }
+
+        // Stable ordering retains fill then stroke at the shared boundary, including negative stops.
+        clone.Paint = hasBoundary
+            ? PaintGraph2D.RadialGradient(Vector2.Zero, (float)outerRadius, stops.OrderBy(stop => stop.Offset).ToArray())
+            : PaintGraph2D.RadialGradient(Vector2.Zero, (float)outerRadius, CollectionsMarshal.AsSpan(stops));
         return clone;
     }
 
