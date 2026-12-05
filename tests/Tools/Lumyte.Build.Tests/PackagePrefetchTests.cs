@@ -12,6 +12,7 @@ public sealed class PackagePrefetchTests
     public async Task RestoresAndFetchesOnlyAsync()
     {
         using var fixture = new BuildFixture();
+        fixture.Environment["LUMYTE_PREBUILT_CONSUMER"] = null;
         string extra = Path.Combine(fixture.Root, "native", "second");
         Directory.CreateDirectory(extra);
         File.WriteAllText(Path.Combine(extra, "Cargo.toml"), "[package]\nname = \"second\"\nversion = \"0.1.0\"\n");
@@ -36,9 +37,26 @@ public sealed class PackagePrefetchTests
     public async Task RejectsNoRestoreBeforeToolsAsync()
     {
         using var fixture = new BuildFixture();
+        fixture.Environment["LUMYTE_PREBUILT_CONSUMER"] = null;
         BuildFixture.ProcessResult result = await fixture.RunAsync("Setup", "--setup-tool", "packages", "--no-restore", "--dotnet-path", fixture.DotnetTool);
         Assert.NotEqual(0, result.ExitCode);
         Assert.False(File.Exists(Path.Combine(fixture.Log, "dotnet.jsonl")));
         Assert.False(File.Exists(Path.Combine(fixture.Log, "cargo.jsonl")));
     }
+
+    /// <summary>Real consumer mode rejects package preparation before any subprocess.</summary>
+    /// <returns>The completed no-tool assertion.</returns>
+    [Fact]
+    [Trait("Execution", "Integration")]
+    public async Task RejectsConsumerBeforeToolsAsync()
+    {
+        using var fixture = new BuildFixture();
+        fixture.Environment["LUMYTE_PREBUILT_CONSUMER"] = "1";
+        BuildFixture.ProcessResult result = await fixture.RunAsync("Setup", "--setup-tool", "packages", "--dotnet-path", fixture.DotnetTool);
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("cannot run in a prebuilt consumer", result.Output + result.Error, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(fixture.Log, "dotnet.jsonl")));
+        Assert.False(File.Exists(Path.Combine(fixture.Log, "cargo.jsonl")));
+    }
+
 }
