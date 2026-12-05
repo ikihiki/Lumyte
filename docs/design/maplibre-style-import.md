@@ -105,5 +105,12 @@ styleのtext-fontとtext-sizeはcatalog metadataに一致する必要があり�
 text-fieldのliteralまたは対応済み文字列式、point placement、text-anchor、
 em単位text-offset、text-padding、text-allow-overlap、literal text-color／text-opacityを扱います。
 未登録文字列は省略されます。font/glyphの自動取得や整形、文字折返しの再計算、
-formatted text、token置換、iconとの同時配置、halo、line placementはまだ実装していません。
+formatted text、iconとの同時配置、halo blur、line placementはまだ実装していません。
 catalogは既に完成した配置を使うため、公式styleの全shaping設定との一致を保証するものではありません。
+
+
+Prepared point textではliteral text-field内の{name} tokenを展開でき、missing属性は空文字列になります。
+text-transformのnone／uppercase／lowercaseは整形済みcatalogの選択前に適用します。
+catalogには変換後の文字列を用意してください。文字case変換の公式Unicode／locale差分試験は未完です。
+literal text-halo-color／text-halo-widthにも対応し、text-opacityはfillとhaloの両方へ適用します。
+haloはベクター輪郭strokeで近似し、MapLibreのSDFやblurとの画素一致は保証しません。

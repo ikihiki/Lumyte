@@ -570,7 +570,6 @@ public sealed class CartographicStyleTests
     [Theory]
     [InlineData("""{"text-field":"Cafe","text-font":["Other"]}""")]
     [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"text-size":20}""")]
-    [InlineData("""{"text-field":"{name}","text-font":["Test Font"]}""")]
     [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"icon-image":"marker"}""")]
     [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"text-letter-spacing":1}""")]
     [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"symbol-placement":"line"}""")]
@@ -584,6 +583,51 @@ public sealed class CartographicStyleTests
         Assert.Throws<ArgumentException>(() => new MapLibreTextCatalog(new Dictionary<string, TextLayout2D> { ["wrong"] = Layout("Cafe") }, ["Test Font"]));
         Assert.Throws<ArgumentOutOfRangeException>(() => new MapLibreTextCatalog(new Dictionary<string, TextLayout2D>(), ["Test Font"], float.NaN));
         Assert.Throws<ArgumentException>(() => new MapLibreTextCatalog(new Dictionary<string, TextLayout2D>(), []));
+    }
+
+    /// <summary>Literal text tokens expand before case conversion and select already-shaped catalog entries.</summary>
+    /// <param name="field">Literal tokenized field.</param>
+    /// <param name="transform">Case transform.</param>
+    /// <param name="text">Prepared output text.</param>
+    /// <returns>The token selection assertions.</returns>
+    [Theory]
+    [InlineData("{name}", "none", "Cafe")]
+    [InlineData("Place {name}", "none", "Place Cafe")]
+    [InlineData("{missing}{name}", "uppercase", "CAFE")]
+    [InlineData("{name}", "lowercase", "cafe")]
+    [InlineData("{{name}}", "none", "{Cafe}")]
+    [InlineData("{name", "none", "{name")]
+    public async Task MapLibreTextTokensAsync(string field, string transform, string text)
+    {
+        var catalogs = new Dictionary<string, MapLibreTextCatalog> { ["labels"] = new(new Dictionary<string, TextLayout2D> { [text] = Layout(text) }, ["Test Font"]) };
+        string layout = "{\"text-font\":[\"Test Font\"],\"text-field\":" + System.Text.Json.JsonSerializer.Serialize(field) + ",\"text-transform\":\"" + transform + "\",\"text-allow-overlap\":true}";
+        MapStyle style = MapLibreStyle.Parse("{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"labels\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":" + layout + "}]}", "schema", "revision", "osm", null, catalogs);
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        Assert.Equal(3, Record(scene.Map).Count);
+    }
+
+    /// <summary>Halo width expands outward and opacity applies independently to its color, with doubled CPU charge.</summary>
+    /// <returns>The recorded halo and atomic budget assertions.</returns>
+    [Fact]
+    public async Task MapLibrePreparedTextHaloAsync()
+    {
+        var catalogs = new Dictionary<string, MapLibreTextCatalog> { ["labels"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, ["Test Font"]) };
+        MapStyle style = MapLibreStyle.Parse(
+            """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[{"id":"labels","type":"symbol","source":"osm","source-layer":"poi","layout":{"text-font":["Test Font"],"text-field":"{name}","text-allow-overlap":true},"paint":{"text-opacity":0.25,"text-halo-width":2,"text-halo-color":"blue"}}]}""", "schema", "revision", "osm", null, catalogs);
+        Assert.Equal(4, style.Layers[0].Label!.HaloWidth);
+        Assert.Equal(new Lumyte.Mathematics.Colors.SRgba<float>(0, 0, 1, 0.25f), style.Layers[0].Label!.HaloColor);
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        DrawList2D recording = Record(scene.Map);
+        Assert.Equal(5, recording.Count);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        StrokePathCommand2D[] halos = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(recording)!).OfType<StrokePathCommand2D>().ToArray();
+        Assert.Equal(2, halos.Length);
+        Assert.All(halos, halo => Assert.Equal(4, halo.Style.Width));
+        await using Scene tight = await Scene.CreateAsync(style.Layers.ToArray(), new() { MaxRecordingCpuBytes = 4096 });
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => tight.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
     }
 
     /// <summary>Public style inputs fail early rather than creating unbounded conversion loops.</summary>
