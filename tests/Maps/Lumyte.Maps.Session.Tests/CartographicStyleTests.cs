@@ -10,6 +10,33 @@ namespace Lumyte.Maps.Session.Tests;
 /// <summary>Bounded cartographic paint selection, line work, symbols and text placement.</summary>
 public sealed class CartographicStyleTests
 {
+    /// <summary>Same-layer names from different prepared sources preserve interleaved painter order.</summary>
+    /// <returns>The CPU command assertions.</returns>
+    [Fact]
+    public async Task CompositeSourcePainterOrderAsync()
+    {
+        var composition = new MapLibreSourceComposition(["base", "overlay"]);
+        var feature = new MapTileFeature(1, MapGeometryType.LineString, [new([new(100, 200), new(800, 200)], false)], []);
+        MapTileContent input = new([new("roads", 1024, [feature])], "v1", 4096, 4096);
+        MapTileContent content = composition.ComposeTile(new Dictionary<string, MapTileContent> { ["base"] = input, ["overlay"] = input with { SourceRevision = "v2" } }, 65536, 131072);
+        const string Json = """
+            {"version":8,"sources":{"base":{"type":"vector"},"overlay":{"type":"vector"}},"layers":[
+            {"id":"a","type":"line","source":"overlay","source-layer":"roads","paint":{"line-color":"red"}},
+            {"id":"b","type":"line","source":"base","source-layer":"roads","paint":{"line-color":"blue"}},
+            {"id":"c","type":"line","source":"overlay","source-layer":"roads","paint":{"line-color":"green"}}]}
+            """;
+        MapStyle style = composition.ParseStyle(Json, "cartographic", "v1");
+        Assert.NotEqual(content.Layers[0].Name, content.Layers[1].Name);
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray(), content: content);
+        DrawList2D recording = Record(scene.Map);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        StrokePathCommand2D[] strokes = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(recording)!).OfType<StrokePathCommand2D>().ToArray();
+        Assert.Equal(3, strokes.Length);
+        Assert.Equal(1, Assert.IsType<SolidPaintNode2D>(strokes[0].Paint.Root).Color.R);
+        Assert.Equal(1, Assert.IsType<SolidPaintNode2D>(strokes[1].Paint.Root).Color.B);
+        Assert.True(Assert.IsType<SolidPaintNode2D>(strokes[2].Paint.Root).Color.G > 0);
+    }
+
     /// <summary>Imported filters retain numeric semantics after their JSON document is disposed.</summary>
     /// <returns>The recording assertions.</returns>
     [Fact]
@@ -2027,9 +2054,9 @@ public sealed class CartographicStyleTests
         private readonly MemoryManager _memory = new();
         private readonly ResourceManager _manager;
 
-        private Scene(MapStyleLayer[] passes, MapSessionOptions? options, int lineCase)
+        private Scene(MapStyleLayer[] passes, MapSessionOptions? options, int lineCase, MapTileContent? content)
         {
-            _manager = new ResourceManager("cartographic", new Source(), [new Stage(lineCase)], _memory, new Runtime());
+            _manager = new ResourceManager("cartographic", new Source(), [new Stage(lineCase, content)], _memory, new Runtime());
             Map = new(_manager, new Tiles(), new("cartographic", "v1", new(1, 1, 1, 1), passes), options ?? new(), [new(0, 0, 0)]);
             Map.SetViewport(new(256, 256));
         }
@@ -2043,9 +2070,9 @@ public sealed class CartographicStyleTests
             await _memory.DisposeAsync();
         }
 
-        internal static async Task<Scene> CreateAsync(MapStyleLayer[] passes, MapSessionOptions? options = null, int lineCase = 0)
+        internal static async Task<Scene> CreateAsync(MapStyleLayer[] passes, MapSessionOptions? options = null, int lineCase = 0, MapTileContent? content = null)
         {
-            var scene = new Scene(passes, options, lineCase);
+            var scene = new Scene(passes, options, lineCase, content);
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             while (scene.Map.PublishedTiles != 1)
             {
@@ -2062,10 +2089,15 @@ public sealed class CartographicStyleTests
         public override ResourceKey<MapTileContent> GetKey(MapTileId id) => new($"cartographic/{id.Zoom}/{id.X}/{id.Y}");
     }
 
-    private sealed class Stage(int lineCase) : IResourceSourceStage<MapTileContent>
+    private sealed class Stage(int lineCase, MapTileContent? content) : IResourceSourceStage<MapTileContent>
     {
         public ValueTask<MapTileContent> BuildAsync(ResourceBuildContext context, CancellationToken cancellationToken)
         {
+            if (content is not null)
+            {
+                return ValueTask.FromResult(content);
+            }
+
             MapPoint[] linePoints = lineCase switch
             {
                 1 => [new(768, 512), new(256, 512)],

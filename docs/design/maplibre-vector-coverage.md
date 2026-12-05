@@ -743,3 +743,22 @@ Official Fallout Maps156 passed and Session417 passed/GPU7 skipped:
 logs /tmp/lumyte-multi-source-verified.log and
 /tmp/lumyte-multi-source-session-regression.log. This is acquisition routing only;
 multi-source style painter/session composition and GPU/Browser remain unfinished.
+
+## Prepared multi-source painter composition (CPU command verified)
+MapLibreSourceComposition copies1..16 source IDs and qualifies source-layer names
+with length-prefixed source identities, preventing overlapping names from aliasing.
+ParseStyle rewrites already acquired vector passes into one composite namespace,
+preserving original interleaving, filters, dynamic paint, prepared catalog IDs and
+background handling through the existing importer. ComposeTile combines already
+decoded immutable layers outside Record, shares immutable feature arrays, charges
+all source residency/build peaks plus wrapper/scratch overhead, caps4096 layers,
+and fingerprints ordered source/revision identities. Dictionary order does not
+change revisions; content revisions do. Unknown/missing sources and resource excess
+reject before returning composite content. Cancellation is checked through preparation.
+Input tiles MUST describe the same XYZ (caller precondition; MapTileContent has no
+tile coordinate), and missing coverage must be explicit empty content.
+CPU session test records overlay→base→overlay passes with the same roads layer name
+and verifies exactly red→blue→green strokes; full Session420 passed/GPU7 skipped,
+log /tmp/lumyte-source-composition-verified.log.
+This is prepared same-XYZ composition, not automatic HTTP dependency acquisition,
+mixed source zoom resampling, incremental source publication or GPU/Browser proof.
