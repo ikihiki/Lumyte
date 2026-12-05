@@ -8,6 +8,7 @@ ENV LUMYTE_ENV_ROOT=/opt/lumyte/dev-env \
 WORKDIR /tmp/bootstrap
 # Keep tools independent of changing product sources and package references.
 COPY global.json mise.toml mise.lock ./
+COPY .mise/ .mise/
 COPY tools/setup/ tools/setup/
 COPY build/Bootstrap/ build/Bootstrap/
 RUN LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh \
