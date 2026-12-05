@@ -178,7 +178,7 @@ public sealed partial class MapLabelStyle
     /// <summary>Gets a value indicating whether this label does not block later collision placement.</summary>
     public bool IgnorePlacement { get; private set; }
 
-    /// <summary>Gets the nonnegative logical-pixel collision margin.</summary>
+    /// <summary>Gets the original scalar collision margin; ResolveCollisionPadding returns configured directional or dynamic insets.</summary>
     public float CollisionPadding { get; }
 
     /// <summary>Gets the outline stroke width, or zero to disable halos.</summary>
@@ -601,11 +601,12 @@ public sealed partial class MapLabelStyle
         double haloMargin = HaloWidthExpression is { IsFeatureConstant: false } ? 256
             : HaloWidthExpression is null ? 0 : LogicalHaloWidth(zoom) / 2;
         double blurMargin = SdfHaloBlurExpression is { IsFeatureConstant: false } ? 512 : LogicalSdfBlur(_translationFeature, zoom);
-        return (lineOffsetMargin * scale) + blurMargin + haloMargin + (_visibilityMargin * (PointScaleExpression is null ? 1 : Math.Max(1, scale))) + Math.Max(Math.Abs((double)translation.X), Math.Abs((double)translation.Y));
+        return CollisionPaddingMargin(zoom) + (lineOffsetMargin * scale) + blurMargin + haloMargin + (_visibilityMargin * (PointScaleExpression is null ? 1 : Math.Max(1, scale))) + Math.Max(Math.Abs((double)translation.X), Math.Abs((double)translation.Y));
     }
 
     internal bool TryGet(MapTileFeature feature, double zoom, out TextLayout2D? layout, out long charge)
     {
+        _ = ResolveCollisionPadding(feature, zoom);
         _ = ResolveLineOffset(feature, zoom);
         _ = ResolvePointOffset(feature, zoom);
         _ = ResolveHaloWidth(feature, zoom);

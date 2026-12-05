@@ -436,6 +436,11 @@ public sealed partial class MapSession
 
     private void ValidateLabelCamera(MapLabelStyle? label)
     {
+        if (label?.CollisionPaddingExpression is not { IsFeatureConstant: false })
+        {
+            _ = label?.ResolveCollisionPadding(Camera.Zoom);
+        }
+
         _ = label?.ResolveRepeatDistance(Camera.Zoom);
         _ = label?.ResolveKeepUpright(Camera.Zoom);
         _ = label?.ResolveMaxAngle(Camera.Zoom);

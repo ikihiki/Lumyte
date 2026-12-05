@@ -9,7 +9,7 @@ using Xunit;
 namespace Lumyte.Maps.Session.Tests;
 
 /// <summary>Bounded cartographic paint selection, line work, symbols and text placement.</summary>
-public sealed class CartographicStyleTests
+public sealed partial class CartographicStyleTests
 {
     /// <summary>Literal/camera coverage controls apply to dynamic fill paint and suppress outlines only while disabled.</summary>
     /// <param name="expression">Select the coverage flag through a camera expression.</param>

@@ -327,6 +327,39 @@ public static class MapLibreStyle
         return new(schemaId, version, background, layers);
     }
 
+    private static float InitialCollisionPadding(JsonElement layout, string prefix)
+        => layout.TryGetProperty(prefix + "-padding", out JsonElement value) && value.ValueKind == JsonValueKind.Number ? (float)Number(layout, prefix + "-padding", 2) : 2;
+
+    private static MapLabelStyle CollisionPaddingStyle(MapLabelStyle style, JsonElement layout, string prefix)
+    {
+        if (!layout.TryGetProperty(prefix + "-padding", out JsonElement value))
+        {
+            return style;
+        }
+
+        bool text = prefix == "text";
+        bool expression = value.ValueKind == JsonValueKind.Array && value.GetArrayLength() > 0 && value[0].ValueKind == JsonValueKind.String;
+        string json = expression || value.ValueKind != JsonValueKind.Array ? value.GetRawText() : "[\"literal\"," + value.GetRawText() + "]";
+        var parsed = MapStyleExpression.Parse(json);
+        if (text && !parsed.IsFeatureConstant)
+        {
+            throw new NotSupportedException("Text padding expressions must be camera-only.");
+        }
+
+        if (text)
+        {
+            parsed = MapStyleExpression.Parse("[\"number\"," + json + "]");
+        }
+
+        MapLabelStyle result = style.WithCollisionPadding(parsed);
+        if (!expression)
+        {
+            _ = result.ResolveCollisionPadding(0);
+        }
+
+        return result;
+    }
+
     private static MapLabelStyle? OverlapPolicy(MapLabelStyle? style, JsonElement layout, string prefix)
     {
         if (style is null || layout.ValueKind == JsonValueKind.Undefined)
@@ -334,6 +367,7 @@ public static class MapLibreStyle
             return style;
         }
 
+        style = CollisionPaddingStyle(style, layout, prefix);
         if (layout.TryGetProperty(prefix + "-allow-overlap", out JsonElement allow) && allow.ValueKind == JsonValueKind.Array)
         {
             style = style.WithAllowOverlap(MapStyleExpression.Parse(allow.GetRawText()));
@@ -647,7 +681,7 @@ public static class MapLibreStyle
 
         (Vector2 screenTranslation, MapStyleExpression? screenExpression) = Translation(paint, "text");
         bool overlap = PlacementBoolean(layout, "text-allow-overlap");
-        return MapStyleLayer.Labels(sourceLayer, LinePoliciesStyle(VariableAnchorsStyle(TextOffsetStyle(MapLabelStyle.Icons(prepared, selector, placement == MapLabelPlacement.AlongLine ? Vector2.Zero : offset, anchor, !overlap, (float)Number(layout, "text-padding", 2), haloWidth, haloColor, placement, placementName == "line" ? spacing : 0, upright, maxAngle, pointScale: pointScale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "text"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: sizeExpression, colorExpression: colorExpression, colorOpacity: (float)opacity, haloColorExpression: haloColorExpression, opacityExpression: opacityExpression, haloWidthExpression: haloWidthExpression), offsetExpression, catalog.Size, radialOffset, offset), layout, catalog.Size), spacingExpression, uprightExpression, angleExpression), rule);
+        return MapStyleLayer.Labels(sourceLayer, LinePoliciesStyle(VariableAnchorsStyle(TextOffsetStyle(MapLabelStyle.Icons(prepared, selector, placement == MapLabelPlacement.AlongLine ? Vector2.Zero : offset, anchor, !overlap, InitialCollisionPadding(layout, "text"), haloWidth, haloColor, placement, placementName == "line" ? spacing : 0, upright, maxAngle, pointScale: pointScale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "text"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: sizeExpression, colorExpression: colorExpression, colorOpacity: (float)opacity, haloColorExpression: haloColorExpression, opacityExpression: opacityExpression, haloWidthExpression: haloWidthExpression), offsetExpression, catalog.Size, radialOffset, offset), layout, catalog.Size), spacingExpression, uprightExpression, angleExpression), rule);
     }
 
     private static MapStyleLayer FillAntialiasStyle(MapStyleLayer style, JsonElement paint)
@@ -886,7 +920,7 @@ public static class MapLibreStyle
         {
             MapStyleExpression? rasterOpacity = paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("icon-opacity", out JsonElement alpha)
                 ? MapStyleExpression.Parse(alpha.GetRawText()) : null;
-            var rasterStyle = MapLabelStyle.RasterIcons(rasters, selector, offset, new Vector2(ax, ay), !overlap, (float)Number(layout, "icon-padding", 2), pointScale: scale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "icon"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: scaleExpression, opacityExpression: rasterOpacity);
+            var rasterStyle = MapLabelStyle.RasterIcons(rasters, selector, offset, new Vector2(ax, ay), !overlap, InitialCollisionPadding(layout, "icon"), pointScale: scale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "icon"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: scaleExpression, opacityExpression: rasterOpacity);
             if (paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("icon-color", out JsonElement rasterColor))
             {
                 rasterStyle = rasterStyle.WithSdfColor(MapStyleExpression.Parse(rasterColor.GetRawText()));
@@ -930,7 +964,7 @@ public static class MapLibreStyle
                 haloWidthExpression = MapStyleExpression.Parse(new JsonArray("*", JsonNode.Parse(halo.GetRawText()), 2).ToJsonString());
             }
 
-            return MapStyleLayer.Labels(sourceLayer, PointOffsetStyle(MapLabelStyle.Icons(icons!, selector, offset, new Vector2(ax, ay), !overlap, (float)Number(layout, "icon-padding", 2), pointScale: scale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "icon"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: scaleExpression, colorExpression: colorExpression, haloColorExpression: haloColorExpression, opacityExpression: opacityExpression, haloWidthExpression: haloWidthExpression), offsetExpression, 1, false), rule);
+            return MapStyleLayer.Labels(sourceLayer, PointOffsetStyle(MapLabelStyle.Icons(icons!, selector, offset, new Vector2(ax, ay), !overlap, InitialCollisionPadding(layout, "icon"), pointScale: scale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "icon"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: scaleExpression, colorExpression: colorExpression, haloColorExpression: haloColorExpression, opacityExpression: opacityExpression, haloWidthExpression: haloWidthExpression), offsetExpression, 1, false), rule);
         }
 
         if (image.ValueKind == JsonValueKind.String && offsetExpression is null && !forceCatalog)
@@ -938,10 +972,10 @@ public static class MapLibreStyle
             TextLayout2D icon = icons![image.GetString()!];
             Rect2D bounds = icon.Bounds;
             Vector2 origin = offset - new Vector2(bounds.X + (bounds.Width * ax), bounds.Y + (bounds.Height * ay));
-            return MapStyleLayer.Symbols(sourceLayer, icon, origin, !overlap, rule, (float)Number(layout, "icon-padding", 2), scale, rotation, IgnorePlacement(layout, "icon"), screenTranslation, screenExpression, rotationExpression, scaleExpression);
+            return MapStyleLayer.Symbols(sourceLayer, icon, origin, !overlap, rule, InitialCollisionPadding(layout, "icon"), scale, rotation, IgnorePlacement(layout, "icon"), screenTranslation, screenExpression, rotationExpression, scaleExpression);
         }
 
-        return MapStyleLayer.Labels(sourceLayer, PointOffsetStyle(MapLabelStyle.Icons(icons!, selector, offset, new Vector2(ax, ay), !overlap, (float)Number(layout, "icon-padding", 2), pointScale: scale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "icon"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: scaleExpression), offsetExpression, 1, false), rule);
+        return MapStyleLayer.Labels(sourceLayer, PointOffsetStyle(MapLabelStyle.Icons(icons!, selector, offset, new Vector2(ax, ay), !overlap, InitialCollisionPadding(layout, "icon"), pointScale: scale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "icon"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: scaleExpression), offsetExpression, 1, false), rule);
     }
 
     private static (float Value, MapStyleExpression? Expression) Rotation(JsonElement layout, string property)

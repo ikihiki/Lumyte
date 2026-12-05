@@ -120,3 +120,20 @@ feature IDによるtile横断の重複統合は未対応です。
 ## 属性・ズーム・交通・土地利用・文字配置
 
 [2D地図表現の対応範囲とAPI例](../../../docs/design/map-cartographic-capabilities.md)に、`MapCartographicStyle`、属性条件、追加MVT layer、破線、面輪郭、共通paint、halo、線／面／曲線沿いの文字、衝突・優先度、繰返し・記号、予算と制限をまとめています。
+
+### 記号の方向別・動的な衝突余白
+
+`MapLabelStyle.WithCollisionPadding(Vector4)` は top/right/bottom/left のscreen軸
+logical pixelsを不変snapshotへ設定します。各値は有限の[0,512]です。
+`WithCollisionPadding(MapStyleExpression)` はscalarまたはCSS順1〜4要素配列を解決し、
+`ResolveCollisionPadding(feature, zoom)` で実際の4方向値を取得できます。
+元の`CollisionPadding`プロパティはconstructorのscalar値を保持するため、追加設定後は
+resolverを使用してください。文字・iconの拡縮・回転で余白は変わらず、fit用paddingや
+実際のink寸法とは別です。単独・組合せ・可変anchor・fitの衝突／source edge判定で共通です。
+
+MapLibre importerでは`icon-padding`にscalar／1〜4要素literal・feature／camera式、
+`text-padding`にscalar literal／camera式を使用できます。textのfeature依存や配列は
+拒否します。不正なcamera出力は空layerでも、feature出力はlayout欠損やsize0でも
+canvas書込み前に検査します。feature依存時の可視域予約は最大512の余白で保守的に行い、
+候補数・配置数・CPU容量制限と、GPU resourceの所有・submission完了・stop/drain契約は
+変えません。公式rendererの配置履歴やpixel一致の保証ではありません。

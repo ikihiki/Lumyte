@@ -99,7 +99,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.icon-text-fit-padding`: 制限付き（literal／camera式 top/right/bottom/left logical pixels、各[0,512]。zoom補間、fit対象軸のみ適用、出力寸法上限65536、変換／容量を描画前検証。feature依存は仕様に合わせ拒否。公式比較未完）
 - `layout.icon-image`: 部分対応（literal／文字列式をprepared vector／color raster／明示encoding付きalpha SDFから解決。SDFはraw linear view・range/contour指定・既存GPU完了lease必須、colorとの混在catalog選択可（異なるview／ownerを保持）。取得/PNG decodeは別API、upload自動化／image型式／公式pixel parity未完）
 - `layout.icon-rotate`: 基本対応（prepared point icon、literal／feature・camera式のsigned clockwise度。公式/GPU比較は未検証）
-- `layout.icon-padding`: 基本対応（literal、logical pixels）
+- `layout.icon-padding`: 制限付き（scalar／CSS順1〜4要素literal・feature／camera式、top/right/bottom/leftのscreen軸logical pixels各[0,512]。ink scale／rotationと独立、singleton／pair／fit／可変anchor共通。公式配置比較未完）
 - `layout.icon-keep-upright`: 未対応
 - `layout.icon-offset`: 基本対応（literal／feature・zoom pair式、icon-sizeで拡大後icon-rotateで回転するlocal offset。式は各軸512上限）
 - `layout.icon-anchor`: 基本対応（literal 9 anchors、prepared icon bounds基準）
@@ -120,7 +120,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.text-max-angle`: 制限付き（literal／camera数値式、0..180度、prepared outline間のbend制限。feature依存は拒否、公式glyph配置比較未完）
 - `layout.text-writing-mode`: 未対応
 - `layout.text-rotate`: 部分対応（prepared point textのliteral／feature・camera式角度。line rotation・公式/GPU比較は未対応）
-- `layout.text-padding`: 基本対応（point、literal logical pixels）
+- `layout.text-padding`: 制限付き（scalar literal／camera数値式、logical pixels[0,512]、point／lineの衝突・source edge判定。feature依存・配列は仕様に合わせ拒否、公式配置比較未完）
 - `layout.text-keep-upright`: 制限付き（prepared line text、literal／camera boolean式、strict型検証。line方向とglyph単位方向判定へ適用、公式比較未完）
 - `layout.text-transform`: 基本対応（literal none／uppercase／lowercase。Invariant case、公式Unicode差分未検証）
 - `layout.text-offset`: 制限付き（point／line・line-centerのliteral／feature・zoom pair式、em→prepared local pixels各軸512上限。lineはXをpath距離へ、Yをglyph tangentのright-normalへ適用しtext-size追従。path容量超過は省略、公式配置比較未完）
@@ -1913,3 +1913,44 @@ pins retire after actual consuming completion. Mesa lavapipe evidence does not
 establish hardware, Browser/AOT, legacy generic-shader pixel or official renderer
 fringe/gamma parity. No implemented-unverified changes remain in this group;
 all progress remains local/unpushed and the comprehensive objective is unfinished.
+
+
+## Local directional/dynamic symbol collision padding group
+
+MapLabelStyle.WithCollisionPadding snapshots support explicit Vector4 insets or
+scalar/one-to-four component expressions. ResolveCollisionPadding returns CSS
+top/right/bottom/left screen-axis logical pixels, independent of glyph scale,
+rotation, local offsets, fitting dimensions or raster/SDF effects. Each configured
+component is finite and bounded to[0,512]; the original constructor scalar and
+CollisionPadding metadata remain backward-compatible. A literal snapshot resets
+the expression. Icon import accepts scalar/short-array literals and feature/camera
+expressions; text import requires a scalar camera-only number per pinned27.1.0
+spec. Legacy function objects and interpolated padding-array type parity are not
+claimed. Generic MapStyleExpression support remains the evaluator's bounded subset.
+
+Singleton/curved/point recording and paired/fitted/variable-anchor component tests
+use resolved directional boxes. Accepted boxes store the padded result; incoming
+ink visibility subtracts the same directional values, avoiding accidental ink
+clipping from asymmetric padding. Camera values validate before canvas writes
+even with no matching features; feature values validate before layout lookup or
+hidden-size omission. Conservative visibility adds resolved max inset or512 for
+feature-dependent values, without scanning catalogs or accumulating clone margins.
+Existing collision policies, source ownership/avoid-edge checks, candidate/label/
+CPU budgets, optional-member ordering, resource pins and stop/drain remain intact.
+No new GPU allocations, texture upload, resource acquisition or placement history.
+
+Full official Fallout MapsSession711 passed/0 skipped including24 actual
+software-Vulkan tests (/tmp/lumyte-collision-padding-complete.log;99s tests/135s
+group). New CPU tests cover scalar/CSS normalization, immutable reset, invalid
+camera outputs on absent layers, feature validation with missing layouts/zero
+size, singleton/paired right-vs-left collisions and source-edge touching vs crossing.
+Import tests reject text feature dependencies/array values and overlong icon arrays.
+New actual Vulkan fixture48 readbacks covers feature-selected right/left icon
+insets, camera-interpolated scalar text and paired symbols, zoom0/1 and DPI1/1.5/2;
+visible/hidden pixels and complete dynamic/literal buffer equivalence verify that
+padding changes placement rather than moving ink. A declaration analyzer error
+and an edge fixture incorrectly expecting boundary-touching ink to reject were
+corrected before full successful verification; product edge semantics unchanged.
+No implemented-unverified changes remain in this group. Software Mesa lavapipe
+is not hardware, Browser/AOT or official symbol history/golden parity. All changes
+remain local/unpushed; comprehensive requested coverage is still unfinished.

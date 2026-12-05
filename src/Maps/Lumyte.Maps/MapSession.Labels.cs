@@ -381,7 +381,8 @@ public sealed partial class MapSession
         }
 
         LabelBox ink = PlacementBounds(placements, LabelEffectMargin(style, feature, placements));
-        LabelBox bounds = new(ink.Left - style.CollisionPadding, ink.Top - style.CollisionPadding, ink.Right + style.CollisionPadding, ink.Bottom + style.CollisionPadding);
+        Vector4 padding = style.ResolveCollisionPadding(feature, Camera.Zoom);
+        LabelBox bounds = new(ink.Left - padding.W, ink.Top - padding.X, ink.Right + padding.Y, ink.Bottom + padding.Z);
         if (tileBounds is { } tile && (bounds.Left < tile.Left || bounds.Right > tile.Right || bounds.Top < tile.Top || bounds.Bottom > tile.Bottom))
         {
             return false;
@@ -412,7 +413,8 @@ public sealed partial class MapSession
     private LabelBox PaddedBounds(GlyphPlacement[] placements, MapLabelStyle style, MapTileFeature feature)
     {
         LabelBox ink = PlacementBounds(placements, LabelEffectMargin(style, feature, placements));
-        return new(ink.Left - style.CollisionPadding, ink.Top - style.CollisionPadding, ink.Right + style.CollisionPadding, ink.Bottom + style.CollisionPadding);
+        Vector4 padding = style.ResolveCollisionPadding(feature, Camera.Zoom);
+        return new(ink.Left - padding.W, ink.Top - padding.X, ink.Right + padding.Y, ink.Bottom + padding.Z);
     }
 
     private double LabelEffectMargin(MapLabelStyle style, MapTileFeature feature, GlyphPlacement[] placements)
@@ -429,10 +431,13 @@ public sealed partial class MapSession
             bounds.Left < other.Right && bounds.Right > other.Left && bounds.Top < other.Bottom && bounds.Bottom > other.Top);
     }
 
-    private bool PairComponentFits(LabelBox bounds, MapLabelStyle style, List<LabelBox> accepted, LabelBox? tile)
-        => bounds.Left + style.CollisionPadding < _viewport.X && bounds.Right - style.CollisionPadding > 0 && bounds.Top + style.CollisionPadding < _viewport.Y && bounds.Bottom - style.CollisionPadding > 0
+    private bool PairComponentFits(LabelBox bounds, MapLabelStyle style, MapTileFeature feature, List<LabelBox> accepted, LabelBox? tile)
+    {
+        Vector4 padding = style.ResolveCollisionPadding(feature, Camera.Zoom);
+        return bounds.Left + padding.W < _viewport.X && bounds.Right - padding.Y > 0 && bounds.Top + padding.X < _viewport.Y && bounds.Bottom - padding.Z > 0
             && (tile is null || (bounds.Left >= tile.Value.Left && bounds.Right <= tile.Value.Right && bounds.Top >= tile.Value.Top && bounds.Bottom <= tile.Value.Bottom))
             && !HasSymbolCollision(bounds, style, accepted);
+    }
 
     private void RecordPairedPoint(DrawingCanvas2D canvas, MapStyleLayer paint, MapTileFeature feature, Vector2 anchor, List<LabelBox> accepted, LabelBox? tile)
     {
@@ -450,7 +455,7 @@ public sealed partial class MapSession
             ? paint.IconTextFit != MapIconTextFit.None && textAvailable ? FittedIconGlyphs(paint, iconLayout!, textLayout!, feature, anchor) : PointGlyphs(icon, iconLayout!, feature, anchor)
             : [];
         LabelBox iconBounds = iconAvailable ? PaddedBounds(iconGlyphs, icon, feature) : default;
-        bool iconFits = iconAvailable && PairComponentFits(iconBounds, icon, accepted, tile);
+        bool iconFits = iconAvailable && PairComponentFits(iconBounds, icon, feature, accepted, tile);
         if (!iconFits && !paint.IconOptional)
         {
             return;
@@ -462,7 +467,7 @@ public sealed partial class MapSession
             {
                 GlyphPlacement[] textGlyphs = PointGlyphs(text, textLayout!, feature, anchor, text.VariableAnchors.Count == 0 ? -1 : candidate);
                 LabelBox textBounds = PaddedBounds(textGlyphs, text, feature);
-                if (!PairComponentFits(textBounds, text, accepted, tile) || accepted.Count > _options.MaxLabels - (iconFits ? 1 : 0) - 1)
+                if (!PairComponentFits(textBounds, text, feature, accepted, tile) || accepted.Count > _options.MaxLabels - (iconFits ? 1 : 0) - 1)
                 {
                     continue;
                 }
@@ -503,10 +508,10 @@ public sealed partial class MapSession
         {
             GlyphPlacement[] textGlyphs = PointGlyphs(text, textLayout, feature, anchor, candidate);
             LabelBox textBounds = PaddedBounds(textGlyphs, text, feature);
-            bool textFits = PairComponentFits(textBounds, text, accepted, tile);
+            bool textFits = PairComponentFits(textBounds, text, feature, accepted, tile);
             GlyphPlacement[] iconGlyphs = iconLayout is null ? [] : FittedIconGlyphs(paint, iconLayout, textLayout, feature, anchor, candidate);
             LabelBox iconBounds = iconLayout is null ? default : PaddedBounds(iconGlyphs, icon, feature);
-            bool iconFits = iconLayout is not null && PairComponentFits(iconBounds, icon, accepted, tile);
+            bool iconFits = iconLayout is not null && PairComponentFits(iconBounds, icon, feature, accepted, tile);
             if (textFits && iconFits && accepted.Count <= _options.MaxLabels - 2)
             {
                 accepted.Add(AcceptedSymbolBounds(iconBounds, icon));
