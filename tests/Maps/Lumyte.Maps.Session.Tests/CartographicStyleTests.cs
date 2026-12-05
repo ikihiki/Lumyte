@@ -656,6 +656,45 @@ public sealed class CartographicStyleTests
         Assert.Equal(0, canvas.End().Count);
     }
 
+    /// <summary>Fitted SDF icons retain explicit alpha-field profiles and tint instead of becoming color bitmaps.</summary>
+    /// <param name="mode">Fit axes.</param>
+    /// <param name="stretch">Use declared bands and content insets.</param>
+    /// <returns>Native distance-field/ownership and halo restriction assertions.</returns>
+    [Theory]
+    [InlineData(MapIconTextFit.Both, false)]
+    [InlineData(MapIconTextFit.Width, false)]
+    [InlineData(MapIconTextFit.Height, false)]
+    [InlineData(MapIconTextFit.Both, true)]
+    public async Task SdfIconTextFitAsync(MapIconTextFit mode, bool stretch)
+    {
+        using var texture = new RasterTexture();
+        using IGraphicsTextureView view = texture.CreateView();
+        using var sampler = new RasterSampler();
+        string bands = stretch ? ",\"content\":[2,2,6,6],\"stretchX\":[[2,6]],\"stretchY\":[[2,6]]" : string.Empty;
+        var manifest = MapLibreSpriteManifest.Parse("{\"mask\":{\"x\":0,\"y\":0,\"width\":8,\"height\":8,\"sdf\":true" + bands + "}}", 16, 16);
+        var sprite = MapPreparedSprite.CreateSdf(new(view, sampler), manifest.Entries["mask"], new(8, 0.75f, 1));
+        MapLabelStyle icon = MapLabelStyle.RasterIcons(new Dictionary<string, MapPreparedSprite> { ["mask"] = sprite }, MapStyleExpression.Parse("\"mask\""), avoidCollisions: false).WithSdfColor(MapStyleExpression.Parse("\"#00ff00\""));
+        var text = MapLabelStyle.Icons(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, MapStyleExpression.Parse("\"Cafe\""), avoidCollisions: false);
+        MapStyleLayer pair = MapStyleLayer.PairedSymbols("poi", icon, text).WithIconTextFit(mode, new(2, 2, 2, 2));
+        await using Scene scene = await Scene.CreateAsync([pair]);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        FillPathCommand2D[] masks = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(Record(scene.Map))!).OfType<FillPathCommand2D>().Where(command => command.Paint.Root is DistanceFieldPaintNode2D).ToArray();
+        Assert.Equal(stretch ? 18 : 2, masks.Length);
+        foreach (FillPathCommand2D command in masks)
+        {
+            DistanceFieldPaintNode2D field = Assert.IsType<DistanceFieldPaintNode2D>(command.Paint.Root);
+            Assert.Equal(DistanceFieldMode2D.Alpha, field.Mode);
+            Assert.Equal(0.75f, field.Contour);
+            Assert.Equal(8, field.DistanceRange);
+            Assert.Equal(1, Assert.IsType<SolidPaintNode2D>(field.Child).Color.G);
+            Assert.Equal(0, field.Feather);
+        }
+
+        Assert.False(texture.Disposed);
+        MapLabelStyle halo = icon.WithSdfHalo(MapStyleExpression.Parse("0.5"), MapStyleExpression.Parse("\"red\""));
+        Assert.Throws<NotSupportedException>(() => MapStyleLayer.PairedSymbols("poi", halo, text).WithIconTextFit(mode));
+    }
+
     /// <summary>Circle blur preserves color/opacity resolution and records independent center-local radial fades.</summary>
     /// <returns>Adaptive stops, transforms and immutable clone assertions.</returns>
     [Fact]

@@ -95,7 +95,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.icon-optional`: 制限付き（literal boolean、固定point pairでicon欠落／衝突時にtextを許可。単独iconでは効果なし）
 - `layout.icon-rotation-alignment`: 未対応
 - `layout.icon-size`: 基本対応（prepared point icon、literal／camera・feature式の非負scale。feature scale上限64）
-- `layout.icon-text-fit`: 制限付き（literal／camera式 none／width／height／both、中央icon＋固定9方向／最大9可変text-anchor、text-offset／radial式・text scale対応の無回転point pair、prepared text boundsへfitting。vector／color bitmap、複数stretch区間へ比例配分しborder／内部固定領域を保持（候補ごとに最大1024分割）。content内枠をtext＋paddingへ合わせ外側装飾を保持。icon offset・SDF・icon haloは拒否。可変候補ごとにfit／衝突判定、全候補を試してからoptional fallback。Vulkan atlas描画検証、公式比較未完）
+- `layout.icon-text-fit`: 制限付き（literal／camera式 none／width／height／both、中央icon＋固定9方向／最大9可変text-anchor、text-offset／radial式・text scale対応の無回転point pair、prepared text boundsへfitting。vector／color bitmap／明示profile付きhaloなしalpha-SDF、複数stretch区間へ比例配分しborder／内部固定領域を保持（候補ごとに最大1024分割）。content内枠をtext＋paddingへ合わせ外側装飾を保持。icon offset・icon halo／blurは拒否。SDFはall-SDF catalogとraw linear view・明示range／contourが必要。可変候補ごとにfit／衝突判定、全候補を試してからoptional fallback。Vulkan atlas描画検証、公式比較未完）
 - `layout.icon-text-fit-padding`: 制限付き（literal／camera式 top/right/bottom/left logical pixels、各[0,512]。zoom補間、fit対象軸のみ適用、出力寸法上限65536、変換／容量を描画前検証。feature依存は仕様に合わせ拒否。公式比較未完）
 - `layout.icon-image`: 部分対応（literal／文字列式をprepared vector／color raster／明示encoding付きalpha SDFから解決。SDFはall-SDF catalog、raw linear view・range/contour指定・既存GPU完了lease必須。取得/PNG decodeは別API、upload自動化／image型式／公式pixel parity未完）
 - `layout.icon-rotate`: 基本対応（prepared point icon、literal／feature・camera式のsigned clockwise度。公式/GPU比較は未検証）
@@ -1518,3 +1518,34 @@ explicit camera assertion, before verified status (the first failed GPU check wa
 fixture zoom clamping, not a product fix). Native drawing suites are unchanged by
 this group. Official placement-history/order/static typing/global-state/platform
 parity and comprehensive requested coverage remain unfinished. All local/unpushed.
+
+
+## Local explicit-profile SDF fitting group
+
+Halo-free prepared alpha-SDF icons now use the existing icon-text-fit paths instead
+of an unconditional type rejection: affine width/height/both, content boxes and
+declared piecewise stretch geometry retain native distance-field reconstruction.
+Tint/opacity use the field's child paint; encoded alpha is not ordinary image
+opacity and zero RGB must not become a black bitmap. Existing raw linear view,
+explicit range/contour, all-SDF catalog and immutable prepared metadata requirements
+remain; no encoder range is guessed from sprite JSON. Icon halos/blur, rotation
+and icon offsets remain rejected for fitting, so no anisotropic halo expansion or
+undeclared source padding is silently admitted.
+
+No native shader, textures, uploads, views, samplers, owners or disposal paths were
+added. Fit candidate/patch/CPU/output limits, ownership clips, conservative content
+visibility and existing atlas use/submission/stop contracts are reused. Underlying
+geometry is still shared. Public raster-import docs now distinguish ordinary color
+images from explicit-profile alpha fields rather than claiming all inputs non-SDF.
+
+Full MapsSession609 passed/0 skipped, including17 actual software-Vulkan tests.
+CPU checks all affine fit modes and content/stretch fitting: native Alpha mode,
+range8/contour0.75/feather0, green tint, expected1/9 masks per source point, borrowed
+resource lifetime and continued halo-fit rejection. New actual Vulkan fixture
+uploads an analytic rectangle field with RGB0, adopts with verified encoding and
+padding, then renders affine versus content/stretch profiles at DPI1/1.5/2 and
+opacity1/0.5 (12 readbacks). Checks independent source-field reconstruction/tint,
+expanded content-frame pixels versus affine exterior, inside/outside and confirmed
+atlas-use retirement. Deep interior/exterior checks do not establish full AA/gamma,
+SDF stretch-field generation, halo fitting or official renderer/platform parity.
+All local/unpushed; comprehensive implementation remains unfinished.

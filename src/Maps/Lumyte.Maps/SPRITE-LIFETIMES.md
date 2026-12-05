@@ -193,8 +193,8 @@ axes. Output dimensions are positive and at most65536; finite nondegenerate
 transforms are preflighted before recording. No text reshaping occurs.
 
 This path rejects icon offsets, rotation/screen translation, noncentral icon
-anchors and SDF icons/halos. Fixed
-and bounded variable text anchors/offsets are supported. Ordinary images use
+anchors and icon halos/blur. Explicit-profile halo-free alpha SDF is supported.
+Fixed and bounded variable text anchors/offsets are supported. Ordinary images use
 affine scaling; explicit stretch metadata preserves fixed borders and internal fixed regions. Dynamic icon/
 text size remains supported within existing bounds. Optional missing text leaves
 its intrinsic icon; missing optional icons leave text, with no invented fit box.
@@ -232,8 +232,7 @@ padding is outside that box. Unfitted icon axes remain intrinsic and centered on
 the point. The original text snapshot is neither reshaped nor moved by fitting.
 Icon anchor must remain centered with no icon offset; both members remain
 unrotated without screen translation. Bounded text variable-anchor retries also
-refit the icon per candidate. SDF/halo and
-SDF icon restrictions remain. Existing text offset preflight,
+refit the icon per candidate. Icon halo/blur restrictions remain. Existing text offset preflight,
 visibility bounds and GPU lifetime contracts are reused. Real atlas GPU checks
 include a top-left text anchor plus em offset at DPI1/2; official renderer parity
 is not established.
@@ -250,7 +249,7 @@ text fallback, otherwise the first allowed icon fallback; record at most once.
 Missing text still uses the intrinsic optional icon route, with no fitted text box.
 Preflight validates all fitted transforms, and existing paired candidate/CPU
 reservations account for every attempt before recording. Fixed icon anchors,
-rotation, SDF/halo restrictions and resource pin/retirement/stop
+rotation and icon-halo/blur restrictions and resource pin/retirement/stop
 contracts remain unchanged. Vulkan readback covers a blocked initial pair followed
 by a successful fitted alternative, not official renderer placement parity.
 
@@ -262,7 +261,7 @@ placements of the original immutable raster rectangle per candidate. Nonstretch 
 are converted by pixelRatio and scaled by icon-size; center intervals receive the
 remaining fitted extent. An undeclared axis scales affinely. Reject target sizes
 not exceeding fixed borders and any degenerate slice transform during preflight;
-there is no silent border compression. SDF/halo sprites and icon offsets/rotation remain unsupported for fitting.
+there is no silent border compression. Icon halos/blur and icon offsets/rotation remain unsupported for fitting.
 
 Each placement borrows the same geometry/image/atlas source and adds a hard
 half-open output-space ownership clip captured before its local transform. No CPU pixel copies, uploads,
@@ -320,3 +319,24 @@ Real nearest-sampled readback includes content insets at DPI1/1.5/2, icon sizes1
 and opacity1/0.5 with retained outer colors and source alpha. Content/stretch sizing
 against the official renderer, broad filtering, SDF and platform parity remain
 unverified; this is not a complete style-spec claim.
+
+
+## Halo-free alpha-SDF fitting
+
+Explicit-profile alpha-SDF icons participate in affine and piecewise text fitting,
+including content boxes. Keep raw linear storage, verified distance range/contour,
+all-SDF catalog admission and native field reconstruction; never reinterpret
+encoded field alpha as image opacity or infer encoder values from sdf=true.
+Original field geometry/atlas references and tint/opacity remain shared. Icon
+halo/blur fitting is rejected, so local anisotropic transforms do not silently
+change outward halo/padding semantics. Rotation/icon-offset limitations remain.
+
+No shader or graphics ownership changes occur. Existing preflight capacity,
+candidate/CPU/patch bounds, content visibility, source ownership clips and confirmed
+submission retirement cover fitted fields just like prepared color sprites. Atlas
+pins must remain live until all consuming field-mask work completes; stop/drain
+and unknown completion retention are unchanged. New actual Vulkan checks use a
+verified analytic RGB0/alpha field with affine and content/stretch fits, three DPI
+scales and two opacities, retaining resource fences. These checks do not prove
+arbitrary field generators, detailed antialiasing/gamma, halo fitting or official
+MapLibre/platform parity.

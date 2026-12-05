@@ -47,7 +47,7 @@ public static class MapLibreStyle
     /// <param name="schemaId">Application MVT schema.</param>
     /// <param name="version">Immutable style version.</param>
     /// <param name="sourceId">Selected vector source.</param>
-    /// <param name="rasters">Copied prepared non-SDF raster catalog; owners remain application-owned.</param>
+    /// <param name="rasters">Copied prepared color or explicit-profile alpha-SDF catalog; owners remain application-owned.</param>
     /// <param name="texts">Optional prepared text for paired icon/text placement.</param>
     /// <returns>Immutable style with explicit borrowed image resources, no upload or acquisition inside Record.</returns>
     public static MapStyle ParseWithRasterIcons(string json, string schemaId, string version, string sourceId, IReadOnlyDictionary<string, MapPreparedSprite> rasters, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts = null)
