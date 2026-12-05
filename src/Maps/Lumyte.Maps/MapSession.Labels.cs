@@ -223,7 +223,12 @@ public sealed partial class MapSession
                         {
                             if (TryLabelAnchor(point, layer.Extent, item, placement, copy, cameraX, cameraY, out Vector2 anchor))
                             {
-                                RecordLabel(canvas, layout!, style, anchor + style.PointOffset(layout!), null, accepted);
+                                Matrix3x2 transform = Matrix3x2.CreateTranslation(style.PointOffset(layout!))
+                                    * Matrix3x2.CreateScale(style.PointScale)
+                                    * Matrix3x2.CreateRotation(style.PointRotation * MathF.PI / 180)
+                                    * Matrix3x2.CreateTranslation(anchor);
+                                GlyphPlacement[] glyphs = layout!.Geometry.Select(geometry => new GlyphPlacement(geometry, transform)).ToArray();
+                                RecordLabel(canvas, layout, style, default, glyphs, accepted);
                             }
                         }
                     }
@@ -319,7 +324,7 @@ public sealed partial class MapSession
         }
 
         GlyphPlacement[] placements = curved ?? layout.Geometry.Select(geometry => new GlyphPlacement(geometry, Matrix3x2.CreateTranslation(origin))).ToArray();
-        LabelBox ink = PlacementBounds(placements, (double)style.HaloWidth / 2);
+        LabelBox ink = PlacementBounds(placements, ((double)style.HaloWidth / 2) * style.PointScale);
         LabelBox bounds = new(ink.Left - style.CollisionPadding, ink.Top - style.CollisionPadding, ink.Right + style.CollisionPadding, ink.Bottom + style.CollisionPadding);
         if (ink.Left >= _viewport.X || ink.Right <= 0 || ink.Top >= _viewport.Y || ink.Bottom <= 0
             || (style.AvoidCollisions && accepted.Any(other => bounds.Left < other.Right && bounds.Right > other.Left && bounds.Top < other.Bottom && bounds.Bottom > other.Top)))

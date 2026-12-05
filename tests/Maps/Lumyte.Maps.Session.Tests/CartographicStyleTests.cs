@@ -476,7 +476,7 @@ public sealed class CartographicStyleTests
     [InlineData("""{"icon-image":"missing"}""")]
     [InlineData("""{"icon-image":"{class}"}""")]
     [InlineData("""{"icon-image":"marker","symbol-placement":"line"}""")]
-    [InlineData("""{"icon-image":"marker","icon-size":2}""")]
+    [InlineData("""{"icon-image":"marker","icon-size":-1}""")]
     [InlineData("""{"icon-image":"marker","text-field":"text"}""")]
     [InlineData("""{"icon-image":"marker","icon-allow-overlap":"true"}""")]
     [InlineData("""{"icon-image":"marker","icon-offset":[0]}""")]
@@ -661,6 +661,51 @@ public sealed class CartographicStyleTests
             Assert.Throws<InvalidOperationException>(() => tight.Map.Record(canvas));
             Assert.Equal(0, canvas.End().Count);
         }
+    }
+
+    /// <summary>Point icon size and signed rotation transform both anchor-relative outlines and local offsets.</summary>
+    /// <param name="scale">Icon scale, including invisible zero.</param>
+    /// <param name="rotation">Clockwise degrees.</param>
+    /// <param name="expression">Whether the image name is expression-selected.</param>
+    /// <returns>The recorded transform assertions.</returns>
+    [Theory]
+    [InlineData(2, 0, false)]
+    [InlineData(2, 90, false)]
+    [InlineData(2, -90, true)]
+    [InlineData(0, 90, true)]
+    public async Task MapLibreIconTransformsAsync(float scale, float rotation, bool expression)
+    {
+        string image = expression ? """["literal","marker"]""" : "\"marker\"";
+        string layout = "{\"icon-image\":" + image + ",\"icon-offset\":[3,4],\"icon-allow-overlap\":true,\"icon-size\":" + scale.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"icon-rotate\":" + rotation.ToString(System.Globalization.CultureInfo.InvariantCulture) + "}";
+        MapStyle style = MapLibreStyle.Parse("{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"icons\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":" + layout + "}]}", "schema", "revision", "osm", new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") });
+        Assert.Equal(scale, style.Layers[0].Label!.PointScale);
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        DrawList2D recording = Record(scene.Map);
+        Assert.Equal(scale == 0 ? 1 : 3, recording.Count);
+        if (scale > 0)
+        {
+            System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+            FillPathCommand2D first = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(recording)!).OfType<FillPathCommand2D>().First();
+            var center = Vector2.Transform(new(12, 5), first.State.Transform);
+            Vector2 expected = new Vector2(128, 128) + Vector2.Transform(new Vector2(3, 4) * scale, Matrix3x2.CreateRotation(rotation * MathF.PI / 180));
+            Assert.InRange(Vector2.Distance(expected, center), 0, 0.0001f);
+            Assert.InRange(Math.Abs(Math.Sqrt((first.State.Transform.M11 * first.State.Transform.M11) + (first.State.Transform.M12 * first.State.Transform.M12)) - scale), 0, 0.0001);
+        }
+    }
+
+    /// <summary>Collision boxes use scaled ink bounds rather than the unscaled snapshot dimensions.</summary>
+    /// <param name="scale">Point-symbol scale.</param>
+    /// <param name="commands">Expected recording commands.</param>
+    /// <returns>The collision assertions.</returns>
+    [Theory]
+    [InlineData(0.1f, 3)]
+    [InlineData(1, 2)]
+    public async Task ScaledIconCollisionsAsync(float scale, int commands)
+    {
+        await using Scene scene = await Scene.CreateAsync([MapStyleLayer.Symbols("poi", Layout("marker"), new(-12, -5), true, collisionPadding: 0, scale: scale)]);
+        Assert.Equal(commands, Record(scene.Map).Count);
+        Assert.Throws<ArgumentOutOfRangeException>(() => MapStyleLayer.Symbols("poi", Layout("marker"), scale: float.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => MapStyleLayer.Symbols("poi", Layout("marker"), rotation: float.PositiveInfinity));
     }
 
     /// <summary>Public style inputs fail early rather than creating unbounded conversion loops.</summary>

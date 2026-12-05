@@ -364,7 +364,7 @@ public static class MapLibreStyle
 
     private static MapStyleLayer Symbol(string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, TextLayout2D>? icons)
     {
-        Check(layout, "visibility", "symbol-placement", "icon-image", "icon-offset", "icon-anchor", "icon-padding", "icon-allow-overlap");
+        Check(layout, "visibility", "symbol-placement", "icon-image", "icon-offset", "icon-anchor", "icon-padding", "icon-allow-overlap", "icon-size", "icon-rotate");
         Check(paint);
         if (String(layout, "symbol-placement", "point") != "point")
         {
@@ -424,15 +424,22 @@ public static class MapLibreStyle
             overlap = allow.GetBoolean();
         }
 
+        float scale = (float)Number(layout, "icon-size", 1);
+        float rotation = layout.TryGetProperty("icon-rotate", out JsonElement rotationValue) ? rotationValue.GetSingle() : 0;
+        if (!float.IsFinite(rotation) || !float.IsFinite(scale))
+        {
+            throw new NotSupportedException("icon-size and icon-rotate must be finite.");
+        }
+
         if (image.ValueKind == JsonValueKind.String)
         {
             TextLayout2D icon = icons[image.GetString()!];
             Rect2D bounds = icon.Bounds;
             Vector2 origin = offset - new Vector2(bounds.X + (bounds.Width * ax), bounds.Y + (bounds.Height * ay));
-            return MapStyleLayer.Symbols(sourceLayer, icon, origin, !overlap, rule, (float)Number(layout, "icon-padding", 2));
+            return MapStyleLayer.Symbols(sourceLayer, icon, origin, !overlap, rule, (float)Number(layout, "icon-padding", 2), scale, rotation);
         }
 
-        return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(icons, selector, offset, new Vector2(ax, ay), !overlap, (float)Number(layout, "icon-padding", 2)), rule);
+        return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(icons, selector, offset, new Vector2(ax, ay), !overlap, (float)Number(layout, "icon-padding", 2), pointScale: scale, pointRotation: rotation), rule);
     }
 
     private static (Vector2 Offset, MapStyleExpression? Expression) Translation(JsonElement paint, string type)
