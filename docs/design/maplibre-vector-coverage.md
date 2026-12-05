@@ -95,7 +95,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.icon-optional`: 制限付き（literal boolean、固定point pairでicon欠落／衝突時にtextを許可。単独iconでは効果なし）
 - `layout.icon-rotation-alignment`: 未対応
 - `layout.icon-size`: 基本対応（prepared point icon、literal／camera・feature式の非負scale。feature scale上限64）
-- `layout.icon-text-fit`: 制限付き（literal／camera式 none／width／height／both、中央・無回転・無offsetのpoint pair、prepared text boundsへaffine fitting。vector／plain color bitmapのみ。SDF・nine-patch・content crop・可変anchor・icon haloは拒否。Vulkan atlas描画検証、公式比較未完）
+- `layout.icon-text-fit`: 制限付き（literal／camera式 none／width／height／both、中央icon＋固定9方向text-anchor、text-offset／radial式・text scale対応の無回転point pair、prepared text boundsへaffine fitting。vector／plain color bitmapのみ。icon offset・SDF・nine-patch・content crop・可変anchor・icon haloは拒否。Vulkan atlas描画検証、公式比較未完）
 - `layout.icon-text-fit-padding`: 制限付き（literal／camera式 top/right/bottom/left logical pixels、各[0,512]。zoom補間、fit対象軸のみ適用、出力寸法上限65536、変換／容量を描画前検証。feature依存は仕様に合わせ拒否。公式比較未完）
 - `layout.icon-image`: 部分対応（literal／文字列式をprepared vector／color raster／明示encoding付きalpha SDFから解決。SDFはall-SDF catalog、raw linear view・range/contour指定・既存GPU完了lease必須。取得/PNG decodeは別API、upload自動化／image型式／公式pixel parity未完）
 - `layout.icon-rotate`: 基本対応（prepared point icon、literal／feature・camera式のsigned clockwise度。公式/GPU比較は未検証）
@@ -1278,3 +1278,27 @@ atlas fixture now exercises camera mode/padding expressions with unchanged DPI1/
 source-alpha/padding/text/collision pixels. All changes local/unpushed. Central
 unrotated affine scope remains; official renderer parity, nine-patch/SDF fitting,
 advanced symbols, line patterns/gradient/blur and comprehensive coverage unfinished.
+
+
+## Local anchored text fitting group
+
+Expanded affine fitting from centered text to all nine fixed text anchors and
+existing literal/feature/camera local text offsets, including radial offsets.
+Fitted axes derive their origin from the actual prepared text PointOffset and
+resolved text scale, then apply asymmetric fit padding. Unfitted axes retain the
+intrinsic icon size centered at the source anchor. Text geometry and shaping are
+not changed. Icon anchor remains center; icon offsets, text/icon rotation, screen
+translation, variable-anchor retries, SDF/nine-patch/cropped sprites still reject.
+Existing text offset validation, conservative visibility and full fit preflight
+apply before recording; fitting shares the same placement offset calculation as
+the visible text. No new uploads, owners, caches or unbounded candidate expansion.
+
+Full MapsSession542 passed/0 skipped, including12 actual software-Vulkan tests.
+Eleven theory cases cover nine fixed anchors plus width/height-only fitting;
+each checks literal em offsets, feature-selected offsets and radial offsets at
+text scale2, comparing actual icon transforms with actual text placements.
+Existing atlas pixel fixture extends center cases to top-left text plus an em
+offset at DPI1/2, checks translated padding/text/outside samples, source alpha and
+collision under confirmed resource retirement. This is own-renderer verification,
+not official MapLibre layout parity. All changes local/unpushed. Remaining fitting
+restrictions and the comprehensive coverage objective are still open.

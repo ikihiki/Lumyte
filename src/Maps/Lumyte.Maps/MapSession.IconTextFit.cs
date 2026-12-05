@@ -27,8 +27,11 @@ public sealed partial class MapSession
             throw new InvalidOperationException("Fitted icon dimensions must be positive and at most65536 logical pixels.");
         }
 
-        double left = anchor.X - (fitWidth ? (textWidth / 2) + pad.W : width / 2);
-        double top = anchor.Y - (fitHeight ? (textHeight / 2) + pad.X : height / 2);
+        Vector2 textOffset = text.PointOffset(textLayout, feature, zoom);
+        double textLeft = anchor.X + ((textLayout.Bounds.X + (double)textOffset.X) * textScale);
+        double textTop = anchor.Y + ((textLayout.Bounds.Y + (double)textOffset.Y) * textScale);
+        double left = fitWidth ? textLeft - pad.W : anchor.X - (width / 2);
+        double top = fitHeight ? textTop - pad.X : anchor.Y - (height / 2);
         Matrix3x2 result = Matrix3x2.CreateTranslation(-iconLayout.Bounds.X, -iconLayout.Bounds.Y)
             * Matrix3x2.CreateScale((float)(width / iconLayout.Bounds.Width), (float)(height / iconLayout.Bounds.Height))
             * Matrix3x2.CreateTranslation((float)left, (float)top);

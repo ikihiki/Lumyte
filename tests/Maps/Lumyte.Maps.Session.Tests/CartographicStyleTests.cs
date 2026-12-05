@@ -49,7 +49,7 @@ public sealed class CartographicStyleTests
     [InlineData("\"icon-text-fit\":\"both\",\"icon-text-fit-padding\":[1,2]")]
     [InlineData("\"icon-text-fit\":\"both\",\"icon-text-fit-padding\":[0,-1,0,0]")]
     [InlineData("\"icon-text-fit\":\"both\",\"icon-rotate\":30")]
-    [InlineData("\"icon-text-fit\":\"both\",\"text-offset\":[1,0]")]
+    [InlineData("\"icon-text-fit\":\"both\",\"text-rotate\":30")]
     public void InvalidIconTextFitImport(string setting)
     {
         string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"fit\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":\"marker\",\"text-font\":[\"Test Font\"],\"text-field\":\"Cafe\"," + setting + "}}]}";
@@ -75,6 +75,43 @@ public sealed class CartographicStyleTests
         await using Scene fallback = await Scene.CreateAsync([optional]);
         Assert.True(Record(fallback.Map).Count > 1);
         Assert.Throws<ArgumentOutOfRangeException>(() => optional.WithIconTextFit(MapIconTextFit.Both, new(0, 513, 0, 0)));
+    }
+
+    /// <summary>Fitted icon axes follow the actual text anchor and local literal/feature offsets at scaled text size.</summary>
+    /// <param name="anchor">One of the nine prepared text anchors.</param>
+    /// <param name="mode">Fit axes to test.</param>
+    /// <returns>Recorded icon/text bound alignment checks.</returns>
+    [Theory]
+    [InlineData("center", "both")]
+    [InlineData("top", "both")]
+    [InlineData("bottom", "both")]
+    [InlineData("left", "both")]
+    [InlineData("right", "both")]
+    [InlineData("top-left", "both")]
+    [InlineData("top-right", "both")]
+    [InlineData("bottom-left", "both")]
+    [InlineData("bottom-right", "both")]
+    [InlineData("top-left", "width")]
+    [InlineData("bottom-right", "height")]
+    public async Task AnchoredIconTextFitAsync(string anchor, string mode)
+    {
+        foreach (string offset in new[] { "\"text-offset\":[1,0.5]", "\"text-offset\":[\"case\",[\"has\",\"name\"],[\"literal\",[1,0.5]],[\"literal\",[0,0]]]", "\"text-radial-offset\":[\"case\",[\"has\",\"name\"],1,0]" })
+        {
+            string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"fit\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":\"marker\",\"icon-text-fit\":\"" + mode + "\",\"icon-text-fit-padding\":[2,3,4,5],\"icon-allow-overlap\":true,\"text-font\":[\"Test Font\"],\"text-field\":\"Cafe\",\"text-size\":32,\"text-anchor\":\"" + anchor + "\",\"text-allow-overlap\":true," + offset + "}}]}";
+            var texts = new Dictionary<string, MapLibreTextCatalog> { ["fit"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe", 2) }, ["Test Font"]) };
+            MapStyle imported = MapLibreStyle.Parse(json, "schema", "v1", "osm", new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") }, texts);
+            await using Scene scene = await Scene.CreateAsync(imported.Layers.ToArray());
+            System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+            FillPathCommand2D[] fills = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(Record(scene.Map))!).OfType<FillPathCommand2D>().ToArray();
+            Assert.Equal(6, fills.Length);
+            Matrix3x2 icon = fills[0].State.Transform;
+            Matrix3x2 text = fills[1].State.Transform;
+            Assert.Equal(mode is "both" or "width" ? text.M31 - 5 : 116, icon.M31, 4);
+            Assert.Equal(mode is "both" or "height" ? text.M32 - 2 : 123, icon.M32, 4);
+            Assert.Equal(mode is "both" or "width" ? 104f / 24 : 1, icon.M11, 4);
+            Assert.Equal(mode is "both" or "height" ? 2.6f : 1, icon.M22, 4);
+            Assert.Equal(2, text.M11);
+        }
     }
 
     /// <summary>Camera fit selection and interpolated padding match literal styles at each camera, without mutating prototypes.</summary>

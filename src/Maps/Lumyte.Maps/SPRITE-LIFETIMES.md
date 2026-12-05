@@ -220,3 +220,18 @@ and bounds before any canvas writes. Resource pins/submission retirement remain
 unchanged. Existing affine fitting restrictions still apply to every possible
 expression branch, even one whose current mode is none. No global-state/static
 property typing or official full-layout parity is claimed.
+
+
+## Fixed text anchors and local offsets in affine fitting
+
+Fitting now accepts all nine fixed text anchors and existing local text offsets
+(literal or feature/camera expressions, including radial offsets). Fitted axes
+follow the actual text layout origin after PointOffset and text scale; asymmetric
+padding is outside that box. Unfitted icon axes remain intrinsic and centered on
+the point. The original text snapshot is neither reshaped nor moved by fitting.
+Icon anchor must remain centered with no icon offset; both members remain
+unrotated without screen translation or variable-anchor retries. SDF/halo and
+nine-patch/cropped icon restrictions remain. Existing text offset preflight,
+visibility bounds and GPU lifetime contracts are reused. Real atlas GPU checks
+include a top-left text anchor plus em offset at DPI1/2; official renderer parity
+is not established.
