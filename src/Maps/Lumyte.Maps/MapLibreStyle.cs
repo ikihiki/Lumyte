@@ -1,11 +1,10 @@
-using System.Globalization;
 using System.Text.Json;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Mathematics.Colors;
 
 namespace Lumyte.Maps;
 
-/// <summary>Imports the literal, single-vector-source 2D subset of MapLibre Style Specification v8.</summary>
+/// <summary>Imports the single-vector-source 2D subset of MapLibre Style Specification v8.</summary>
 public static class MapLibreStyle
 {
     /// <summary>Parses a style without fetching sources, sprites, glyphs or other network resources.</summary>
@@ -48,8 +47,9 @@ public static class MapLibreStyle
         var ids = new HashSet<string>(StringComparer.Ordinal);
         SRgba<float> background = default;
         bool hasBackground = false;
-        foreach (JsonElement layer in input.EnumerateArray())
+        foreach (JsonElement original in input.EnumerateArray())
         {
+            JsonElement layer = original;
             string id = Text(layer, "id");
             if (!ids.Add(id))
             {
@@ -68,6 +68,8 @@ public static class MapLibreStyle
                 throw new NotSupportedException($"Invalid visibility in layer {id}.");
             }
 
+            layer = MapLibreDynamicPaint.Prepare(original, out Func<MapStyleLayer, MapTileFeature, double, MapStyleLayer?>? resolve);
+            layout = Object(layer, "layout");
             Check(layer, "id", "type", "source", "source-layer", "minzoom", "maxzoom", "filter", "layout", "paint", "metadata");
             string type = Text(layer, "type");
             JsonElement paint = Object(layer, "paint");
@@ -110,9 +112,10 @@ public static class MapLibreStyle
             var rule = new MapStyleRule(minZoom: Math.Min(minZoom, 22.999), maxZoom: Math.Min(maxZoom, 23), geometryType: geometry)
             {
                 IncludePolygonOutlines = type == "line",
-                FeaturePredicate = layer.TryGetProperty("filter", out JsonElement filter) ? MapLibreStyleFilter.Compile(filter) : null,
+                FeaturePredicate = layer.TryGetProperty("filter", out JsonElement filter) ? CompileFilter(filter) : null,
             };
 
+            int firstPass = layers.Count;
             SRgba<float> color = Color(paint, type + "-color", Number(paint, type + "-opacity", 1));
             switch (type)
             {
@@ -169,9 +172,40 @@ public static class MapLibreStyle
                     layers.Add(new(sourceLayer, color, stroke, rule: rule, dash: dash));
                     break;
             }
+
+            for (int pass = firstPass; pass < layers.Count && resolve is not null; pass++)
+            {
+                MapStyleLayer basis = layers[pass];
+                basis.ResolvePaint = (feature, zoom) => resolve(basis, feature, zoom);
+            }
         }
 
         return new(schemaId, version, background, layers);
+    }
+
+    private static Func<MapTileFeature, double, bool> CompileFilter(JsonElement filter)
+    {
+        bool IsExpression(JsonElement value)
+        {
+            if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() == 0)
+            {
+                return false;
+            }
+
+            string? op = value[0].GetString();
+            return op is "all" or "any" or "none"
+                ? value.EnumerateArray().Skip(1).Any(IsExpression)
+                : value.GetArrayLength() > 1 && value[1].ValueKind == JsonValueKind.Array;
+        }
+
+        if (IsExpression(filter))
+        {
+            var expression = MapStyleExpression.Parse(filter.GetRawText());
+            return (feature, zoom) => expression.Evaluate(feature, zoom) is true;
+        }
+
+        Func<MapTileFeature, bool> predicate = MapLibreStyleFilter.Compile(filter);
+        return (feature, _) => predicate(feature);
     }
 
     private static void Check(JsonElement value, params string[] allowed)
@@ -222,32 +256,12 @@ public static class MapLibreStyle
             throw new NotSupportedException("Opacity must be between zero and one.");
         }
 
-        string color = String(paint, name, "#000000");
-        color = color switch
+        string text = String(paint, name, "#000000");
+        if (!MapStyleColor.TryParse(text, out SRgba<float> color))
         {
-            "black" => "#000000",
-            "white" => "#ffffff",
-            "red" => "#ff0000",
-            "transparent" => "#00000000",
-            _ => color,
-        };
-        if (!color.StartsWith('#') || color.Length is not (4 or 5 or 7 or 9))
-        {
-            throw new NotSupportedException($"Unsupported color {color}; use hexadecimal RGB/RGBA literals.");
+            throw new NotSupportedException($"Unsupported color: {text}.");
         }
 
-        string hex = color[1..];
-        if (hex.Length <= 4)
-        {
-            hex = string.Concat(hex.Select(character => new string(character, 2)));
-        }
-
-        uint rgba = uint.Parse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-        if (hex.Length == 6)
-        {
-            rgba = (rgba << 8) | 255;
-        }
-
-        return new((rgba >> 24) / 255f, ((rgba >> 16) & 255) / 255f, ((rgba >> 8) & 255) / 255f, (float)((rgba & 255) / 255d * opacity));
+        return new(color.R, color.G, color.B, color.A * (float)opacity);
     }
 }

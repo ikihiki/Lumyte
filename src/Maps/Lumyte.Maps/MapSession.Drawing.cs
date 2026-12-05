@@ -71,39 +71,46 @@ public sealed partial class MapSession
                                             continue;
                                         }
 
+                                        MapStyleLayer? resolved = paint.Resolve(feature, Camera.Zoom);
+                                        if (resolved is null || !Eligible(feature, resolved))
+                                        {
+                                            continue;
+                                        }
+
+                                        MapStyleLayer active = resolved;
                                         double sourceCount = 1 << entry.Id.Zoom;
                                         double sourceX = entry.Id.X + ((placement.First + copy) * sourceCount);
                                         double sourceLeft = (((sourceX / sourceCount) - cameraX) * placement.World) + (_viewport.X / 2.0);
                                         double sourceTop = (((entry.Id.Y / sourceCount) - cameraY) * placement.World) + (_viewport.Y / 2.0);
                                         Placement sourcePlacement = new(sourceLeft, sourceTop, placement.World / sourceCount, placement.World, 0);
-                                        if (paint.PointRadius is { } radius)
+                                        if (active.PointRadius is { } radius)
                                         {
                                             foreach (MapTilePath path in feature.Paths)
                                             {
                                                 foreach (MapPoint point in path.Points)
                                                 {
                                                     var center = new Vector2((float)(sourceLeft + (point.X * sourcePlacement.Size / layer.Extent)), (float)(sourceTop + (point.Y * sourcePlacement.Size / layer.Extent)));
-                                                    canvas.FillCircle(center, radius, paint.Paint);
+                                                    canvas.FillCircle(center, radius, active.Paint);
                                                 }
                                             }
 
                                             continue;
                                         }
 
-                                        if (paint.Dash is not null)
+                                        if (active.Dash is not null)
                                         {
-                                            RecordDashed(canvas, feature, layer.Extent, sourcePlacement, paint);
+                                            RecordDashed(canvas, feature, layer.Extent, sourcePlacement, active);
                                             continue;
                                         }
 
                                         Path2D geometry = BuildPath(feature, layer.Extent, sourceLeft, sourcePlacement);
-                                        if (paint.Stroke is { } stroke)
+                                        if (active.Stroke is { } stroke)
                                         {
-                                            canvas.StrokePath(geometry, paint.Paint, stroke);
+                                            canvas.StrokePath(geometry, active.Paint, stroke);
                                         }
                                         else
                                         {
-                                            canvas.FillPath(geometry, paint.Paint, FillRule2D.NonZero);
+                                            canvas.FillPath(geometry, active.Paint, FillRule2D.NonZero);
                                         }
                                     }
                                 }
@@ -282,7 +289,13 @@ public sealed partial class MapSession
                             continue;
                         }
 
-                        if (paint.Label is { } labels && labels.TryGet(feature, out _, out long labelCharge))
+                        MapStyleLayer? active = paint.Resolve(feature, Camera.Zoom);
+                        if (active is null || !Eligible(feature, active))
+                        {
+                            continue;
+                        }
+
+                        if (active.Label is { } labels && labels.TryGet(feature, out _, out long labelCharge))
                         {
                             long vertices = feature.Paths.Sum(path => (long)path.Points.Length);
                             long candidates = labels.Placement == MapLabelPlacement.Point ? vertices
@@ -315,7 +328,7 @@ public sealed partial class MapSession
                         }
 
                         long charge = 1024;
-                        if (paint.Dash is { } dash)
+                        if (active.Dash is { } dash)
                         {
                             double size = (512 * Math.Pow(2, Camera.Zoom)) / (1 << entry.Id.Zoom);
                             double fragments = 0;
@@ -342,7 +355,7 @@ public sealed partial class MapSession
 
                         foreach (MapTilePath path in feature.Paths)
                         {
-                            charge = checked(charge + 256 + ((paint.PointRadius is null ? 192L : 2048L) * (path.Points.Length + 1)));
+                            charge = checked(charge + 256 + ((active.PointRadius is null ? 192L : 2048L) * (path.Points.Length + 1)));
                         }
 
                         perCopy = checked(perCopy + charge);

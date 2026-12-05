@@ -1,7 +1,7 @@
 # MapLibre Style v8の読込み
 
 `Lumyte.Maps.MapLibreStyle.Parse`はMapLibre Style Specification v8の
-単一vector source・リテラル値による2D subsetを既存`MapStyle`へ変換します。
+単一vector source・リテラル値および対応済み式による2D subsetを既存`MapStyle`へ変換します。
 MapLibre Native/GL JSを組み込む実装ではなく、完全互換ではありません。
 
 ```csharp
@@ -21,7 +21,7 @@ MapStyle style = MapLibreStyle.Parse(
 - `background`（先頭・単一・全zoom）、`fill`、`line`、`circle`に対応します。
   背景なしは透明、色なしは黒、opacityなしは1です。
 - `*-color`は`#RGB`/`#RGBA`/`#RRGGBB`/`#RRGGBBAA`、
-  `black`/`white`/`red`/`transparent`に対応します。
+  CSS色名、`transparent`、従来形式の`rgb()`/`rgba()`/`hsl()`/`hsla()`に対応します。
   `*-opacity`を色のalphaへ乗算します。
 - `line-width`、`line-cap`、`line-join`、`line-miter-limit`、
   正の偶数長（2～32要素）の`line-dasharray`、`circle-radius`に対応します。
@@ -29,19 +29,41 @@ MapStyle style = MapLibreStyle.Parse(
   lineは線形状とpolygon輪郭、fillはpolygon、circleはpointを描きます。
 - `minzoom`はinclusive、`maxzoom`はexclusiveです。実カメラ範囲は0～22です。
 - legacy filterの`==`/`!=`/`in`/`!in`/`has`/`!has`と
-  `all`/`any`/`none`、特殊keyの`$type`に対応します。
+  `all`/`any`/`none`、大小比較と特殊keyの`$type`/`$id`に対応します。
   数値はMVTの数値型にまたがって比較し、文字列・booleanへ暗黙変換しません。
-  `$id`は未対応です。JSONの寿命に依存しないpredicateへ変換します。
+  JSONの寿命に依存しないpredicateへ変換します。
 - `layout.visibility: none`のlayerは無描画として読み飛ばします。
   残りのlayer順を保持します。id重複は拒否します。
 - 入力は4 MiB文字、JSON深度32、layer数4096までです。
   描画・tile取得の予算と停止契約は既存sessionに従います。
 
+## 式とデータ駆動paint
+
+`MapStyleExpression.Parse`はJSONとは独立した式をコンパイルします。
+`get`/`has`/`id`/`geometry-type`/`zoom`、型変換・型assertion、
+比較・算術・論理、`case`/`match`/`coalesce`、`step`、
+linear/exponentialの`interpolate`、`let`/`var`、文字列結合・大文字小文字、
+配列literal・要素取得・包含検査、`rgb`/`rgba`/`to-color`に対応します。
+未知operator、不正arity、順序の壊れたstopはコンパイル時に拒否します。
+式単体は64 KiB文字・深度32・1024 node、文字列出力は16384文字までです。
+公式expression fixture全体の互換性は未検証です。
+
+fill/line/circleの色・opacity、line幅・dash・cap/join/miter limit、
+circle半径をfeatureと連続zoomで解決します。
+旧式の非複合exponential/interval/categorical stopsも式へ変換します。
+modern expression filterにも対応します。
+同じ解決器を描画前の予算検査と実記録で使い、評価失敗はcanvas変更前に通知します。
+現在はMapLibreのproperty既定値への自動fallbackではなく、明示的な例外です。
+従来手書きAPIの厳密型属性条件は変更しません。
+MVT layer名は特定のOSMスキーマの固定一覧ではなく、任意の非空名を保持します。
+
+全項目の進捗は[2Dベクタースタイル対応台帳](maplibre-vector-coverage.md)で管理します。
+
 ## 未対応
 
-式（`get`/`match`/`step`/`interpolate`等）、旧式zoom stops、symbol/text/icon、
+未実装の式operator・複合旧式stops、symbol/text/icon、
 raster、terrain、hillshade、fill-extrusion、複数source、pattern、gradient、
-transition、feature-state、CSSのrgb/hsl色指定などは未対応です。
+transition、feature-stateなどは未対応です。
 未知の可視layer・paint・layout・root propertyを黙って無視せず拒否します。
 `name`/`metadata`と初期camera情報は保存・適用しません。
 オンラインの既製スタイル（OpenFreeMap Liberty等）がそのまま表示できるとは主張しません。

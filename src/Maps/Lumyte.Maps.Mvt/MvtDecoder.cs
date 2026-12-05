@@ -134,7 +134,7 @@ public static class MvtDecoder
                 }
             }
 
-            Require(version && extent > 0 && name is "roads" or "buildings" or "water" or "poi" or "railways" or "waterways" or "landuse" or "landcover" or "parks" or "boundaries" or "aeroways", "Unsupported layer schema, extent or version.");
+            Require(version && extent > 0 && !string.IsNullOrWhiteSpace(name), "Unsupported layer schema, extent or version.");
             reader.Reset();
             int featureIndex = 0;
             while (!reader.End)
@@ -142,7 +142,7 @@ public static class MvtDecoder
                 int tag = reader.Tag();
                 if (tag == 18)
                 {
-                    features[featureIndex++] = Feature(reader.Message(), keys, values, name!, budget);
+                    features[featureIndex++] = Feature(reader.Message(), keys, values, budget);
                 }
                 else
                 {
@@ -159,7 +159,7 @@ public static class MvtDecoder
         }
     }
 
-    private static MapTileFeature Feature(ReadOnlyMemory<byte> bytes, string[] keys, object[] values, string layer, DecodeBudget budget)
+    private static MapTileFeature Feature(ReadOnlyMemory<byte> bytes, string[] keys, object[] values, DecodeBudget budget)
     {
         ulong? id = null;
         uint type = 0;
@@ -203,7 +203,7 @@ public static class MvtDecoder
                 }
             }
 
-            Require(hasType && (layer == "poi" ? type == 1 : layer is "roads" or "railways" or "waterways" or "boundaries" ? type == 2 : type == 3), "Layer geometry does not match schema.");
+            Require(hasType && type is >= 1 and <= 3, "Feature geometry type must be point, line or polygon.");
             MapTileAttribute[] attributes = budget.Array<MapTileAttribute>(tagCount / 2, 16);
             string[] attributeNames = budget.Array<string>(attributes.Length, 8, false);
             for (int i = 0; i < attributes.Length; i++)

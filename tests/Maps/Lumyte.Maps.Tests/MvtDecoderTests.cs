@@ -127,11 +127,12 @@ public sealed class MvtDecoderTests
         Assert.Throws<InvalidDataException>(() => MvtDecoder.Decode(tile, new("test", maxReservationBytesPerTile: content.PeakBuildBytes - 1)));
     }
 
-    /// <summary>Schema is explicit, not inferred from geometry.</summary>
+    /// <summary>Schema identity remains explicit while layer names are application-defined.</summary>
     [Fact]
-    public void RejectsUnknownSchemaAndInvalidTags()
+    public void AcceptsApplicationLayerNamesAndRejectsInvalidTags()
     {
-        Assert.Throws<InvalidDataException>(() => MvtDecoder.Decode(Tile("transportation", 4096, [9, 0, 0, 10, 2, 2]), new("test")));
+        Assert.Equal("transportation", MvtDecoder.Decode(Tile("transportation", 4096, [9, 0, 0, 10, 2, 2]), new("test")).Layers[0].Name);
+        Assert.Throws<InvalidDataException>(() => MvtDecoder.Decode(Tile(string.Empty, 4096, [9, 0, 0, 10, 2, 2]), new("test")));
         Assert.Throws<InvalidDataException>(() => MvtDecoder.Decode(Tile("roads", 0, [9, 0, 0, 10, 2, 2]), new("test")));
         Assert.Throws<InvalidDataException>(() => MvtDecoder.Decode(Tile("roads", 4096, [9, 0, 0, 10, 2, 2], tags: [0]), new("test")));
         Assert.Throws<InvalidDataException>(() => MvtDecoder.Decode(Tile("roads", 4096, [9, 0, 0, 10, 2, 2], tags: [1, 0]), new("test")));

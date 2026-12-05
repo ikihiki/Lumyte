@@ -1,0 +1,157 @@
+# MapLibre 2Dベクタースタイル対応台帳
+
+目標はLumyte自身の2D描画能力を拡張し、ベクタースタイルの全項目を扱うことです。
+未対応項目を読み飛ばして網羅とみなさず、項目ごとの実装・試験・制限を管理します。
+raster/terrain/hillshade/fill-extrusion等はこの2D目標の対象外です。
+
+## 仕様スナップショット
+
+Source: https://github.com/maplibre/maplibre-style-spec/blob/main/src/reference/v8.json
+SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
+
+## Layerプロパティ
+
+以下はスナップショットの全プロパティです。
+「基本対応」は完全な仕様互換やGPU実表示確認を意味しません。
+式対応はMapStyleExpressionの実装operatorに限定され、公式差分試験は未完です。
+
+### fill
+
+- `layout.fill-sort-key`: 未対応
+- `layout.visibility`: 基本対応（literal visible/none）
+- `paint.fill-antialias`: 未対応
+- `paint.fill-opacity`: 基本対応（literal／対応済み式）
+- `paint.fill-layer-opacity`: 未対応
+- `paint.fill-layer-blend`: 未対応
+- `paint.fill-color`: 基本対応（literal／対応済み式）
+- `paint.fill-outline-color`: 未対応
+- `paint.fill-translate`: 未対応
+- `paint.fill-translate-anchor`: 未対応
+- `paint.fill-pattern`: 未対応
+- `paint.fill-rounded-corner-distance`: 未対応
+
+### line
+
+- `layout.line-cap`: 基本対応（literal／対応済み式）
+- `layout.line-join`: 基本対応（literal／対応済み式）
+- `layout.line-miter-limit`: 基本対応（literal／対応済み式）
+- `layout.line-round-limit`: 未対応
+- `layout.line-sort-key`: 未対応
+- `layout.visibility`: 基本対応（literal visible/none）
+- `paint.line-opacity`: 基本対応（literal／対応済み式）
+- `paint.line-layer-opacity`: 未対応
+- `paint.line-layer-blend`: 未対応
+- `paint.line-color`: 基本対応（literal／対応済み式）
+- `paint.line-translate`: 未対応
+- `paint.line-translate-anchor`: 未対応
+- `paint.line-width`: 基本対応（literal／対応済み式）
+- `paint.line-gap-width`: 未対応
+- `paint.line-offset`: 未対応
+- `paint.line-blur`: 未対応
+- `paint.line-dasharray`: 基本対応（literal／対応済み式）
+- `paint.line-pattern`: 未対応
+- `paint.line-gradient`: 未対応
+
+### circle
+
+- `layout.circle-sort-key`: 未対応
+- `layout.visibility`: 基本対応（literal visible/none）
+- `paint.circle-radius`: 基本対応（literal／対応済み式）
+- `paint.circle-color`: 基本対応（literal／対応済み式）
+- `paint.circle-blur`: 未対応
+- `paint.circle-opacity`: 基本対応（literal／対応済み式）
+- `paint.circle-translate`: 未対応
+- `paint.circle-translate-anchor`: 未対応
+- `paint.circle-pitch-scale`: 未対応
+- `paint.circle-pitch-alignment`: 未対応
+- `paint.circle-stroke-width`: 未対応
+- `paint.circle-stroke-color`: 未対応
+- `paint.circle-stroke-opacity`: 未対応
+
+### background
+
+- `layout.visibility`: 基本対応（literal visible/none）
+- `paint.background-color`: 基本対応（背景はliteral・先頭単一のみ）
+- `paint.background-pattern`: 未対応
+- `paint.background-opacity`: 基本対応（背景はliteral・先頭単一のみ）
+
+### symbol
+
+- `layout.symbol-placement`: 未対応
+- `layout.symbol-spacing`: 未対応
+- `layout.symbol-avoid-edges`: 未対応
+- `layout.symbol-sort-key`: 未対応
+- `layout.symbol-z-order`: 未対応
+- `layout.icon-allow-overlap`: 未対応
+- `layout.icon-overlap`: 未対応
+- `layout.icon-ignore-placement`: 未対応
+- `layout.icon-optional`: 未対応
+- `layout.icon-rotation-alignment`: 未対応
+- `layout.icon-size`: 未対応
+- `layout.icon-text-fit`: 未対応
+- `layout.icon-text-fit-padding`: 未対応
+- `layout.icon-image`: 未対応
+- `layout.icon-rotate`: 未対応
+- `layout.icon-padding`: 未対応
+- `layout.icon-keep-upright`: 未対応
+- `layout.icon-offset`: 未対応
+- `layout.icon-anchor`: 未対応
+- `layout.icon-pitch-alignment`: 未対応
+- `layout.text-pitch-alignment`: 未対応
+- `layout.text-rotation-alignment`: 未対応
+- `layout.text-field`: 未対応
+- `layout.text-font`: 未対応
+- `layout.text-size`: 未対応
+- `layout.text-max-width`: 未対応
+- `layout.text-line-height`: 未対応
+- `layout.text-letter-spacing`: 未対応
+- `layout.text-justify`: 未対応
+- `layout.text-radial-offset`: 未対応
+- `layout.text-variable-anchor`: 未対応
+- `layout.text-variable-anchor-offset`: 未対応
+- `layout.text-anchor`: 未対応
+- `layout.text-max-angle`: 未対応
+- `layout.text-writing-mode`: 未対応
+- `layout.text-rotate`: 未対応
+- `layout.text-padding`: 未対応
+- `layout.text-keep-upright`: 未対応
+- `layout.text-transform`: 未対応
+- `layout.text-offset`: 未対応
+- `layout.text-allow-overlap`: 未対応
+- `layout.text-overlap`: 未対応
+- `layout.text-ignore-placement`: 未対応
+- `layout.text-optional`: 未対応
+- `layout.symbol-height-offset`: 未対応
+- `layout.symbol-height-anchor`: 未対応
+- `layout.visibility`: 基本対応（literal visible/none）
+- `paint.icon-opacity`: 未対応
+- `paint.icon-color`: 未対応
+- `paint.icon-halo-color`: 未対応
+- `paint.icon-halo-width`: 未対応
+- `paint.icon-halo-blur`: 未対応
+- `paint.icon-translate`: 未対応
+- `paint.icon-translate-anchor`: 未対応
+- `paint.text-opacity`: 未対応
+- `paint.text-color`: 未対応
+- `paint.text-halo-color`: 未対応
+- `paint.text-halo-width`: 未対応
+- `paint.text-halo-blur`: 未対応
+- `paint.text-translate`: 未対応
+- `paint.text-translate-anchor`: 未対応
+
+## 残作業の実装順
+
+1. 式の公式fixture差分試験・エラー時の既定値・型検査・変数・文字列／配列操作・feature-state。
+2. fillのoutline/pattern/translation、lineのoffset/gap/gradient/pattern/blur/sort、circleのstroke/blur/translation/sort。
+3. symbolのtext-field/size/font/paint/anchor/offset/rotation/spacing/overlap、アイコン・sprite atlas、衝突／優先度。
+4. 背景の順序・ズーム式、複数vector source・TileJSON取得・glyph/spriteの有界リソース連携。
+5. Native/Browserの実表示・公式fixture／実スタイル比較、負荷／上限・停止・AOT/trim検証。
+
+完了条件: 対象仕様の全項目に実装・回帰試験・実表示根拠があり、制限を明示した対応台帳に未対応が残らないこと。
+
+## 式評価の資源境界
+
+- 1回のEvaluateに8192ノード実行の独立budgetを設け、let/varの再展開による指数的な評価を途中で拒否します。
+- feature由来を含む各ノードの文字列結果は16384文字まで。評価contextは呼出しごとに分離し、失敗後もbudgetを共有しません。
+- 回帰試験: 深いlet/var再利用、連続したbudget超過、巨大feature文字列、通常のproperty取得。
+- これは完全なメモリ会計・公式互換試験ではありません。既存のpreflight例外契約を維持し、既定値へのfallbackは未対応です。
