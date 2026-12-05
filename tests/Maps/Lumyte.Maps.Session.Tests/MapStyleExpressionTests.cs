@@ -1,0 +1,137 @@
+using Lumyte.Mathematics.Colors;
+using Xunit;
+
+namespace Lumyte.Maps.Session.Tests;
+
+/// <summary>Bounded feature/zoom expression evaluation independent of JSON lifetime.</summary>
+public sealed class MapStyleExpressionTests
+{
+    private static readonly MapTileFeature _feature = new(42, MapGeometryType.Point, [], [new("kind", "park"), new("rank", 2L)]);
+
+    /// <summary>Numbers, branches and zoom functions evaluate without implicit scalar equality coercion.</summary>
+    /// <param name="json">Expression.</param>
+    /// <param name="expected">Expected numeric result at zoom five.</param>
+    [Theory]
+    [InlineData("[\"+\",[\"get\",\"rank\"],3]", 5)]
+    [InlineData("[\"case\",[\"has\",\"missing\"],99,4]", 4)]
+    [InlineData("[\"match\",[\"get\",\"kind\"],[\"park\",\"forest\"],7,1]", 7)]
+    [InlineData("[\"step\",[\"zoom\"],1,4,2,6,3]", 2)]
+    [InlineData("[\"interpolate\",[\"linear\"],[\"zoom\"],0,2,10,6]", 4)]
+    [InlineData("[\"interpolate\",[\"exponential\",2],[\"zoom\"],0,0,10,1023]", 31)]
+    [InlineData("[\"to-number\",\"invalid\",\"12\"]", 12)]
+    [InlineData("[\"case\",[\"==\",[\"get\",\"rank\"],\"2\"],99,1]", 1)]
+    [InlineData("[\"let\",\"rank\",[\"get\",\"rank\"],[\"*\",[\"var\",\"rank\"],5]]", 10)]
+    [InlineData("[\"coalesce\",[\"get\",\"missing\"],8]", 8)]
+    public void NumericResults(string json, double expected)
+        => Assert.Equal(expected, Convert.ToDouble(MapStyleExpression.Parse(json).Evaluate(_feature, 5)), 6);
+
+    /// <summary>Slice follows code-point string indexing and clamped, truncated relative bounds.</summary>
+    /// <param name="json">Slice expression.</param>
+    /// <param name="expected">Expected string.</param>
+    [Theory]
+    [InlineData("""["slice","A😀BC",1,3]""", "😀B")]
+    [InlineData("""["slice","A😀BC",-2]""", "BC")]
+    [InlineData("""["slice","abcd",1.9,3.9]""", "bc")]
+    [InlineData("""["slice","abcd",-99,99]""", "abcd")]
+    [InlineData("""["slice","abcd",3,1]""", "")]
+    [InlineData("""["slice","abcd",1e100]""", "")]
+    public void StringSlices(string json, string expected)
+        => Assert.Equal(expected, MapStyleExpression.Parse(json).Evaluate(_feature, 5));
+
+    /// <summary>Array slices are immutable and length counts Unicode code points.</summary>
+    [Fact]
+    public void CollectionExpressions()
+    {
+        object? result = MapStyleExpression.Parse("""["slice",["literal",[1,2,3,4]],-3,-1]""").Evaluate(_feature, 0);
+        IReadOnlyList<object?> array = Assert.IsAssignableFrom<IReadOnlyList<object?>>(result);
+        Assert.Equal(new object?[] { 2d, 3d }, array);
+        Assert.Throws<NotSupportedException>(() => ((IList<object?>)array)[0] = 99d);
+        Assert.Equal(3d, MapStyleExpression.Parse("""["length","A😀B"]""").Evaluate(_feature, 0));
+        Assert.Equal(2d, MapStyleExpression.Parse("""["at",1,["literal",[1,2]]]""").Evaluate(_feature, 0));
+        Assert.Equal("ok", MapStyleExpression.Parse("""["case",true,"ok",["slice",42,0]]""").Evaluate(_feature, 0));
+    }
+
+    /// <summary>Invalid collection inputs and fractional array indexes fail explicitly.</summary>
+    /// <param name="json">Invalid expression.</param>
+    [Theory]
+    [InlineData("""["at",0.5,["literal",[1,2]]]""")]
+    [InlineData("""["at",-1,["literal",[1,2]]]""")]
+    [InlineData("""["at",2,["literal",[1,2]]]""")]
+    [InlineData("""["at",0,"abc"]""")]
+    [InlineData("""["slice",42,0]""")]
+    [InlineData("""["slice","abc","0"]""")]
+    public void InvalidCollectionExpressions(string json)
+        => Assert.Throws<InvalidOperationException>(() => MapStyleExpression.Parse(json).Evaluate(_feature, 0));
+
+    /// <summary>Feature strings preserve unpaired UTF-16 units without Rune replacement or scratch arrays.</summary>
+    [Fact]
+    public void SlicePreservesUnpairedSurrogates()
+    {
+        string input = "A" + (char)0xd800 + "😀" + (char)0xdc00 + "Z";
+        var feature = new MapTileFeature(1, MapGeometryType.Point, [], [new("value", input)]);
+        Assert.Equal(5d, MapStyleExpression.Parse("""["length",["get","value"]]""").Evaluate(feature, 0));
+        Assert.Equal(input.Substring(1, 4), MapStyleExpression.Parse("""["slice",["get","value"],1,4]""").Evaluate(feature, 0));
+        Assert.Equal(input.Substring(4, 1), MapStyleExpression.Parse("""["slice",["get","value"],-2,-1]""").Evaluate(feature, 0));
+        Assert.Equal(input, MapStyleExpression.Parse("""["slice",["get","value"],0]""").Evaluate(feature, 0));
+    }
+
+    /// <summary>Maximum bounded strings can be sliced without per-codepoint temporary storage.</summary>
+    [Fact]
+    public void SliceMaximumString()
+    {
+        string input = new('x', 16384);
+        var feature = new MapTileFeature(1, MapGeometryType.Point, [], [new("value", input)]);
+        Assert.Equal(input[1..^1], MapStyleExpression.Parse("""["slice",["get","value"],1,-1]""").Evaluate(feature, 0));
+        Assert.Equal(string.Empty, MapStyleExpression.Parse("""["slice",["get","value"],16384]""").Evaluate(feature, 0));
+    }
+
+    /// <summary>Unused branches are not evaluated and numeric equality spans MVT numeric types.</summary>
+    [Fact]
+    public void LazyBranches()
+    {
+        Assert.Equal(true, MapStyleExpression.Parse("""["any",["==",["get","rank"],2],["==",["/",1,0],0]]""").Evaluate(_feature, 5));
+        Assert.Equal("PARK42", MapStyleExpression.Parse("""["concat",["upcase",["get","kind"]],["to-string",["id"]]]""").Evaluate(_feature, 5));
+    }
+
+    /// <summary>Repeated variable expansion is bounded independently of compiled syntax size.</summary>
+    [Fact]
+    public void EvaluationBudgetBoundsVariableExpansion()
+    {
+        var bindings = new List<string> { "\"x0\",1" };
+        for (int i = 1; i <= 15; i++)
+        {
+            bindings.Add($"\"x{i}\", [\"+\",[\"var\",\"x{i - 1}\"],[\"var\",\"x{i - 1}\"]]");
+        }
+
+        string json = "[\"let\"," + string.Join(",", bindings) + ",[\"var\",\"x15\"]]";
+        var expression = MapStyleExpression.Parse(json);
+        Assert.Throws<InvalidOperationException>(() => expression.Evaluate(_feature, 5));
+        Assert.Throws<InvalidOperationException>(() => expression.Evaluate(_feature, 5));
+    }
+
+    /// <summary>Feature strings cannot bypass result limits through property access.</summary>
+    [Fact]
+    public void FeatureStringResultsAreBounded()
+    {
+        var feature = new MapTileFeature(1, MapGeometryType.Point, [], [new("large", new string('a', 16385))]);
+        Assert.Throws<InvalidOperationException>(() => MapStyleExpression.Parse("""["get","large"]""").Evaluate(feature, 0));
+        Assert.Equal("park", MapStyleExpression.Parse("""["get","kind"]""").Evaluate(_feature, 0));
+    }
+
+    /// <summary>Color values interpolate as RGBA rather than attempting string arithmetic.</summary>
+    [Fact]
+    public void ColorInterpolation()
+    {
+        object? value = MapStyleExpression.Parse("""["interpolate",["linear"],["zoom"],0,"#000000",10,"rgb(255,255,255)"]""").Evaluate(_feature, 5);
+        Assert.Equal(new SRgba<float>(0.5f, 0.5f, 0.5f, 1), value);
+    }
+
+    /// <summary>Unknown syntax and unordered stops fail during compilation.</summary>
+    /// <param name="json">Invalid expression.</param>
+    [Theory]
+    [InlineData("[\"unknown\",1]")]
+    [InlineData("[\"get\"]")]
+    [InlineData("[\"interpolate\",[\"linear\"],[\"zoom\"],10,1,0,2]")]
+    [InlineData("[\"step\",[\"zoom\"],1,2,3,2,4]")]
+    public void RejectsInvalidSyntax(string json) => Assert.Throws<NotSupportedException>(() => MapStyleExpression.Parse(json));
+}

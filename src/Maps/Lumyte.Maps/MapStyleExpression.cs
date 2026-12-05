@@ -1,0 +1,497 @@
+using System.Globalization;
+using System.Text.Json;
+using Lumyte.Mathematics.Colors;
+
+namespace Lumyte.Maps;
+
+/// <summary>A bounded, immutable MapLibre expression compiled outside frame recording.</summary>
+public sealed class MapStyleExpression
+{
+    private readonly Func<Evaluation, object?> _evaluate;
+
+    private MapStyleExpression(Func<Evaluation, object?> evaluate, bool isFeatureConstant)
+    {
+        _evaluate = evaluate;
+        IsFeatureConstant = isFeatureConstant;
+    }
+
+    /// <summary>Gets a value indicating whether the expression can be evaluated without feature data.</summary>
+    public bool IsFeatureConstant { get; }
+
+    /// <summary>Compiles supported expression syntax, rejecting unknown operators before recording.</summary>
+    /// <param name="json">Expression JSON, at most 64 KiB characters, 1024 nodes and depth 32.</param>
+    /// <returns>An immutable expression independent of the JSON document.</returns>
+    public static MapStyleExpression Parse(string json)
+    {
+        ArgumentNullException.ThrowIfNull(json);
+        if (json.Length > 65536)
+        {
+            throw new ArgumentException("Expression character limit exceeded.", nameof(json));
+        }
+
+        using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 32 });
+        int nodes = 0;
+        return new(Compile(document.RootElement, ref nodes), FeatureConstant(document.RootElement));
+    }
+
+    /// <summary>Evaluates against immutable feature data and a finite camera zoom.</summary>
+    /// <param name="feature">Feature data; missing properties evaluate to null.</param>
+    /// <param name="zoom">Continuous camera zoom.</param>
+    /// <returns>A scalar, color or immutable array value.</returns>
+    public object? Evaluate(MapTileFeature feature, double zoom)
+    {
+        ArgumentNullException.ThrowIfNull(feature);
+        if (!double.IsFinite(zoom))
+        {
+            throw new ArgumentOutOfRangeException(nameof(zoom));
+        }
+
+        return _evaluate(new Evaluation(feature, zoom));
+    }
+
+    private static bool FeatureConstant(JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() == 0 || value[0].ValueKind != JsonValueKind.String)
+        {
+            return true;
+        }
+
+        string? op = value[0].GetString();
+        if (op == "literal")
+        {
+            return true;
+        }
+
+        return op is not ("get" or "has" or "id" or "geometry-type") && value.EnumerateArray().Skip(1).All(FeatureConstant);
+    }
+
+    private static Func<Evaluation, object?> Compile(JsonElement value, ref int nodes, Dictionary<string, Func<Evaluation, object?>>? variables = null)
+    {
+        Func<Evaluation, object?> compiled = CompileCore(value, ref nodes, variables);
+        return context =>
+        {
+            if (--context.Remaining < 0)
+            {
+                throw new InvalidOperationException("Expression evaluation budget exceeded.");
+            }
+
+            object? result = compiled(context);
+            if (result is string text)
+            {
+                Bounded(text);
+            }
+
+            return result;
+        };
+    }
+
+    private static Func<Evaluation, object?> CompileCore(JsonElement value, ref int nodes, Dictionary<string, Func<Evaluation, object?>>? variables)
+    {
+        if (++nodes > 1024)
+        {
+            throw new NotSupportedException("Expression node limit exceeded.");
+        }
+
+        if (value.ValueKind != JsonValueKind.Array)
+        {
+            object? scalar = Literal(value);
+            return _ => scalar;
+        }
+
+        if (value.GetArrayLength() == 0 || value[0].ValueKind != JsonValueKind.String)
+        {
+            throw new NotSupportedException("Expression arrays require an operator; wrap data arrays in literal.");
+        }
+
+        string op = value[0].GetString()!;
+        if (op == "var")
+        {
+            Require(value.GetArrayLength() == 2 && value[1].ValueKind == JsonValueKind.String, op);
+            string name = value[1].GetString()!;
+            return variables is not null && variables.TryGetValue(name, out Func<Evaluation, object?>? variable)
+                ? variable : throw new NotSupportedException($"Unbound variable: {name}.");
+        }
+
+        if (op == "let")
+        {
+            Require(value.GetArrayLength() >= 4 && value.GetArrayLength() % 2 == 0, op);
+            Dictionary<string, Func<Evaluation, object?>> scope = variables is null ? new Dictionary<string, Func<Evaluation, object?>>(StringComparer.Ordinal) : new(variables, StringComparer.Ordinal);
+            for (int i = 1; i < value.GetArrayLength() - 1; i += 2)
+            {
+                Require(value[i].ValueKind == JsonValueKind.String, op);
+                string name = value[i].GetString()!;
+                scope[name] = Compile(value[i + 1], ref nodes, scope);
+            }
+
+            return Compile(value[value.GetArrayLength() - 1], ref nodes, scope);
+        }
+
+        if (op == "literal")
+        {
+            Require(value.GetArrayLength() == 2, op);
+            object? literal = Literal(value[1]);
+            return _ => literal;
+        }
+
+        int n = value.GetArrayLength() - 1;
+        var args = new Func<Evaluation, object?>[n];
+        if (op == "interpolate")
+        {
+            Require(n >= 6 && n % 2 == 0, op);
+            JsonElement mode = value[1];
+            Require(mode.ValueKind == JsonValueKind.Array && mode.GetArrayLength() >= 1, op);
+            string? curve = mode[0].GetString();
+            Require((curve == "linear" && mode.GetArrayLength() == 1) || (curve == "exponential" && mode.GetArrayLength() == 2), op);
+            double basis = curve == "linear" ? 1 : mode[1].GetDouble();
+            Require(double.IsFinite(basis) && basis > 0, op);
+            args[0] = _ => basis;
+        }
+
+        for (int i = op == "interpolate" ? 1 : 0; i < n; i++)
+        {
+            if (op == "match" && i % 2 == 1 && i < n - 1)
+            {
+                object? labels = Literal(value[i + 1]);
+                args[i] = _ => labels;
+            }
+            else
+            {
+                args[i] = Compile(value[i + 1], ref nodes, variables);
+            }
+        }
+
+        bool valid = op switch
+        {
+            "zoom" or "id" or "geometry-type" => n == 0,
+            "get" or "has" or "!" or "to-string" or "typeof" or "length" or "upcase" or "downcase" or "abs" or "ceil" or "floor" or "round" or "sqrt" or "ln" or "log2" or "sin" or "cos" or "tan" => n == 1,
+            "==" or "!=" or ">" or ">=" or "<" or "<=" or "/" or "%" or "^" or "at" or "in" or "!in" => n == 2,
+            "-" => n is 1 or 2,
+            "slice" => n is 2 or 3,
+            "+" or "*" or "min" or "max" or "all" or "any" or "concat" or "coalesce" or "to-number" or "number" or "string" or "boolean" => n >= 1,
+            "case" => n >= 3 && n % 2 == 1,
+            "match" => n >= 4 && n % 2 == 0,
+            "step" => n >= 2 && n % 2 == 0,
+            "interpolate" => true,
+            "rgb" => n == 3,
+            "rgba" => n == 4,
+            "to-color" => n >= 1,
+            _ => false,
+        };
+        Require(valid, op);
+        if (op is "step" or "interpolate")
+        {
+            double previous = double.NegativeInfinity;
+            for (int i = 3; i < value.GetArrayLength(); i += 2)
+            {
+                Require(value[i].ValueKind == JsonValueKind.Number, op);
+                double stop = value[i].GetDouble();
+                Require(double.IsFinite(stop) && stop > previous, op);
+                previous = stop;
+            }
+        }
+
+        return context =>
+        {
+            object? A(int index) => args[index](context);
+            double D(int index) => Numeric(A(index));
+            bool B(int index) => A(index) is bool result ? result : throw new InvalidOperationException("Expected boolean expression value.");
+            switch (op)
+            {
+                case "zoom": return context.Zoom;
+                case "id": return context.Feature.Id;
+                case "geometry-type": return context.Feature.GeometryType.ToString() switch { "LineString" => "LineString", "Point" => "Point", _ => "Polygon" };
+                case "get":
+                case "has":
+                    string key = A(0) as string ?? throw new InvalidOperationException("Property name must be a string.");
+                    foreach (MapTileAttribute attribute in context.Feature.Attributes)
+                    {
+                        if (attribute.Name == key)
+                        {
+                            return op == "has" ? true : attribute.Value;
+                        }
+                    }
+
+                    return op == "has" ? false : null;
+                case "coalesce":
+                    for (int i = 0; i < n; i++)
+                    {
+                        if (A(i) is { } item)
+                        {
+                            return item;
+                        }
+                    }
+
+                    return null;
+                case "case":
+                    for (int i = 0; i < n - 1; i += 2)
+                    {
+                        if (B(i))
+                        {
+                            return A(i + 1);
+                        }
+                    }
+
+                    return A(n - 1);
+                case "match":
+                    object? input = A(0);
+                    for (int i = 1; i < n - 1; i += 2)
+                    {
+                        object? labels = A(i);
+                        if (labels is IReadOnlyList<object?> list ? list.Any(label => Equal(input, label)) : Equal(input, labels))
+                        {
+                            return A(i + 1);
+                        }
+                    }
+
+                    return A(n - 1);
+                case "step":
+                    double stepInput = D(0);
+                    object? output = A(1);
+                    for (int i = 2; i < n && stepInput >= D(i); i += 2)
+                    {
+                        output = A(i + 1);
+                    }
+
+                    return output;
+                case "interpolate":
+                    double x = D(1);
+                    if (x <= D(2))
+                    {
+                        return A(3);
+                    }
+
+                    for (int i = 4; i < n; i += 2)
+                    {
+                        double upper = D(i);
+                        if (x < upper)
+                        {
+                            double lower = D(i - 2);
+                            double basis = D(0);
+                            double t = basis == 1 ? (x - lower) / (upper - lower) : (Math.Pow(basis, x - lower) - 1) / (Math.Pow(basis, upper - lower) - 1);
+                            return Interpolate(A(i - 1), A(i + 1), t);
+                        }
+                    }
+
+                    return A(n - 1);
+                case "all": return Enumerable.Range(0, n).All(B);
+                case "any": return Enumerable.Range(0, n).Any(B);
+                case "!": return !B(0);
+                case "==": return Equal(A(0), A(1));
+                case "!=": return !Equal(A(0), A(1));
+                case ">": return Compare(A(0), A(1)) > 0;
+                case ">=": return Compare(A(0), A(1)) >= 0;
+                case "<": return Compare(A(0), A(1)) < 0;
+                case "<=": return Compare(A(0), A(1)) <= 0;
+                case "+": return Finite(Enumerable.Range(0, n).Sum(D));
+                case "*": return Finite(Enumerable.Range(0, n).Aggregate(1d, (a, i) => a * D(i)));
+                case "-": return Finite(n == 1 ? -D(0) : D(0) - D(1));
+                case "/": return Finite(D(0) / D(1));
+                case "%": return Finite(D(0) % D(1));
+                case "^": return Finite(Math.Pow(D(0), D(1)));
+                case "min": return Enumerable.Range(0, n).Min(D);
+                case "max": return Enumerable.Range(0, n).Max(D);
+                case "abs": return Math.Abs(D(0));
+                case "ceil": return Math.Ceiling(D(0));
+                case "floor": return Math.Floor(D(0));
+                case "round": return Math.Floor(D(0) + 0.5);
+                case "sqrt": return Finite(Math.Sqrt(D(0)));
+                case "ln": return Finite(Math.Log(D(0)));
+                case "log2": return Finite(Math.Log2(D(0)));
+                case "sin": return Math.Sin(D(0));
+                case "cos": return Math.Cos(D(0));
+                case "tan": return Finite(Math.Tan(D(0)));
+                case "to-string": return A(0) is { } text ? Convert.ToString(text, CultureInfo.InvariantCulture) ?? string.Empty : string.Empty;
+                case "upcase": return ((string)A(0)!).ToUpperInvariant();
+                case "downcase": return ((string)A(0)!).ToLowerInvariant();
+                case "concat": return Bounded(string.Concat(Enumerable.Range(0, n).Select(i => Convert.ToString(A(i), CultureInfo.InvariantCulture))));
+                case "typeof": return A(0) switch { null => "null", string => "string", bool => "boolean", IReadOnlyList<object?> => "array", SRgba<float> => "color", _ => "number" };
+                case "length": return A(0) switch { string lengthText => (double)CodePointCount(lengthText), IReadOnlyList<object?> array => (double)array.Count, _ => throw new InvalidOperationException("Expected string or array.") };
+                case "slice": return Slice(A(0), D(1), n == 3 ? D(2) : null);
+                case "at":
+                    double index = D(0);
+                    if (A(1) is not IReadOnlyList<object?> values || index < 0 || index >= values.Count || index != Math.Truncate(index))
+                    {
+                        throw new InvalidOperationException("Array index must be an in-range integer.");
+                    }
+
+                    return values[(int)index];
+                case "in":
+                case "!in":
+                    object? needle = A(0);
+                    object? haystack = A(1);
+                    bool contains = haystack is string textHaystack && needle is string textNeedle ? textHaystack.Contains(textNeedle, StringComparison.Ordinal)
+                        : haystack is IReadOnlyList<object?> arrayHaystack && arrayHaystack.Any(item => Equal(needle, item));
+                    return op == "in" ? contains : !contains;
+                case "rgb":
+                case "rgba": return MapStyleColor.Rgba(D(0), D(1), D(2), n == 4 ? D(3) : 1);
+                case "to-color":
+                    for (int i = 0; i < n; i++)
+                    {
+                        object? color = A(i);
+                        if (color is SRgba<float> rgba)
+                        {
+                            return rgba;
+                        }
+
+                        if (color is string name && MapStyleColor.TryParse(name, out SRgba<float> parsed))
+                        {
+                            return parsed;
+                        }
+                    }
+
+                    throw new InvalidOperationException("No color conversion succeeded.");
+                case "number":
+                case "string":
+                case "boolean":
+                case "to-number":
+                    for (int i = 0; i < n; i++)
+                    {
+                        object? item = A(i);
+                        if ((op == "string" && item is string) || (op == "boolean" && item is bool) || (op == "number" && IsNumber(item)))
+                        {
+                            return item;
+                        }
+
+                        if (op == "to-number")
+                        {
+                            if (item is null)
+                            {
+                                return 0d;
+                            }
+
+                            if (item is bool flag)
+                            {
+                                return flag ? 1d : 0d;
+                            }
+
+                            if (double.TryParse(Convert.ToString(item, CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out double number) && double.IsFinite(number))
+                            {
+                                return number;
+                            }
+                        }
+                    }
+
+                    throw new InvalidOperationException("No expression type assertion or conversion succeeded.");
+                default: throw new NotSupportedException(op);
+            }
+        };
+    }
+
+    private static object Slice(object? input, double begin, double? end)
+    {
+        if (input is string text)
+        {
+            int count = CodePointCount(text);
+            int start = SliceIndex(begin, count);
+            int finish = Math.Max(start, SliceIndex(end ?? count, count));
+            int startOffset = CodePointOffset(text, start);
+            int endOffset = CodePointOffset(text, finish);
+            return text[startOffset..endOffset];
+        }
+
+        if (input is IReadOnlyList<object?> values && values.Count <= 4096)
+        {
+            int start = SliceIndex(begin, values.Count);
+            int finish = Math.Max(start, SliceIndex(end ?? values.Count, values.Count));
+            object?[] result = new object?[finish - start];
+            for (int i = start; i < finish; i++)
+            {
+                result[i - start] = values[i];
+            }
+
+            return Array.AsReadOnly(result);
+        }
+
+        throw new InvalidOperationException("Slice requires a bounded string or array.");
+    }
+
+    private static int CodePointCount(string text)
+    {
+        int count = 0;
+        for (int offset = 0; offset < text.Length; count++)
+        {
+            offset += char.IsSurrogatePair(text, offset) ? 2 : 1;
+        }
+
+        return count;
+    }
+
+    private static int CodePointOffset(string text, int index)
+    {
+        int offset = 0;
+        for (int i = 0; i < index; i++)
+        {
+            offset += char.IsSurrogatePair(text, offset) ? 2 : 1;
+        }
+
+        return offset;
+    }
+
+    private static int SliceIndex(double index, int length)
+    {
+        double integer = Math.Truncate(index);
+        return (int)Math.Clamp(integer < 0 ? length + integer : integer, 0, length);
+    }
+
+    private static object? Literal(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.Null => null,
+        JsonValueKind.String => Bounded(value.GetString()!),
+        JsonValueKind.True => true,
+        JsonValueKind.False => false,
+        JsonValueKind.Number => Finite(value.GetDouble()),
+        JsonValueKind.Array when value.GetArrayLength() <= 4096 => Array.AsReadOnly(value.EnumerateArray().Select(Literal).ToArray()),
+        _ => throw new NotSupportedException("Unsupported expression literal."),
+    };
+
+    private static string Bounded(string value) => value.Length <= 16384 ? value : throw new InvalidOperationException("Expression string limit exceeded.");
+
+    private static void Require(bool condition, string op)
+    {
+        if (!condition)
+        {
+            throw new NotSupportedException($"Unsupported expression syntax: {op}.");
+        }
+    }
+
+    private static bool IsNumber(object? value) => value is double or float or long or ulong or int or decimal;
+
+    private static double Numeric(object? value) => IsNumber(value) ? Finite(Convert.ToDouble(value, CultureInfo.InvariantCulture)) : throw new InvalidOperationException("Expected numeric expression value.");
+
+    private static double Finite(double value) => double.IsFinite(value) ? value : throw new InvalidOperationException("Non-finite expression result.");
+
+    private static bool Equal(object? left, object? right) => IsNumber(left) && IsNumber(right) ? Convert.ToDecimal(left, CultureInfo.InvariantCulture) == Convert.ToDecimal(right, CultureInfo.InvariantCulture) : Equals(left, right);
+
+    private static int Compare(object? left, object? right) => left is string a && right is string b ? string.CompareOrdinal(a, b) : Numeric(left).CompareTo(Numeric(right));
+
+    private static object Interpolate(object? a, object? b, double t)
+    {
+        if (a is string textA && b is string textB && MapStyleColor.TryParse(textA, out SRgba<float> parsedA) && MapStyleColor.TryParse(textB, out SRgba<float> parsedB))
+        {
+            a = parsedA;
+            b = parsedB;
+        }
+
+        if (a is SRgba<float> ca && b is SRgba<float> cb)
+        {
+            float f = (float)t;
+            return new SRgba<float>(ca.R + ((cb.R - ca.R) * f), ca.G + ((cb.G - ca.G) * f), ca.B + ((cb.B - ca.B) * f), ca.A + ((cb.A - ca.A) * f));
+        }
+
+        if (a is IReadOnlyList<object?> aa && b is IReadOnlyList<object?> bb && aa.Count == bb.Count)
+        {
+            return Array.AsReadOnly(Enumerable.Range(0, aa.Count).Select(i => (object?)(Numeric(aa[i]) + ((Numeric(bb[i]) - Numeric(aa[i])) * t))).ToArray());
+        }
+
+        return Finite(Numeric(a) + ((Numeric(b) - Numeric(a)) * t));
+    }
+
+    private sealed class Evaluation(MapTileFeature feature, double zoom)
+    {
+        public MapTileFeature Feature { get; } = feature;
+
+        public double Zoom { get; } = zoom;
+
+        public int Remaining { get; set; } = 8192;
+    }
+}

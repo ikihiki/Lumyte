@@ -43,11 +43,6 @@ public sealed partial class MapSession : IAsyncDisposable
             throw new ArgumentException("Schema or fixed-session budgets are invalid.", nameof(options));
         }
 
-        if (style.Layers.Any(layer => layer.SourceLayer is not "roads" and not "water" and not "buildings" and not "poi" and not "railways" and not "waterways" and not "landuse" and not "landcover" and not "parks" and not "boundaries" and not "aeroways"))
-        {
-            throw new ArgumentException("Unsupported map style source layer.", nameof(style));
-        }
-
         _resources = resources;
         _coordinator = MapMaintenanceCoordinator.For(resources);
         _tiles = tiles;

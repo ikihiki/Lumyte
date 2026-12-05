@@ -21,6 +21,15 @@ public sealed partial class MapVisualTests
         Pixel(dashed, 1, 8, 64, 255, 255, 255);
         Pixel(dashed, 1, 24, 64, 0, 0, 0);
         Pixel(dashed, 1, 40, 64, 255, 255, 255);
+        byte[] outlined = await RenderCaseAsync([new("parks", new(0, 1, 0, 1), outlineColor: new(1, 0, 0, 1))], 2);
+        Pixel(outlined, 2, 128, 64, 255, 0, 0);
+        Pixel(outlined, 2, 176, 64, 0, 255, 0);
+        Pixel(outlined, 2, 224, 64, 255, 0, 0);
+        Pixel(outlined, 2, 256, 64, 0, 0, 0);
+        byte[] circles = await RenderCaseAsync([new("poi", new(0, 1, 0, 1), pointRadius: 4, circleStrokeWidth: 2, circleStrokeColor: new(1, 0, 0, 1))], 2);
+        Pixel(circles, 2, 251, 64, 255, 0, 0);
+        Pixel(circles, 2, 257, 64, 0, 255, 0);
+        Pixel(circles, 2, 248, 64, 0, 0, 0);
         var pointLabels = new MapLabelStyle(new Dictionary<string, TextLayout2D> { ["Point"] = RectangleLayout("Point", 1) }, avoidCollisions: true, haloWidth: 4, haloColor: new(1, 0, 0, 1));
         byte[] halo = await RenderCaseAsync([MapStyleLayer.Labels("poi", pointLabels)]);
         Pixel(halo, 1, 256, 68, 255, 255, 255);
@@ -53,7 +62,7 @@ public sealed partial class MapVisualTests
         Pixel(arrows, 1, 252, 60, 0, 0, 0);
         Pixel(arrows, 1, 264, 60, 255, 255, 255);
 
-        async Task<byte[]> RenderCaseAsync(MapStyleLayer[] passes)
+        async Task<byte[]> RenderCaseAsync(MapStyleLayer[] passes, float dpi = 1)
         {
             await using var memory = new MemoryManager();
             await using var manager = new ResourceManager("cartographic-gpu", new Source(), [new CartographicStage()], memory, new Runtime());
@@ -69,7 +78,7 @@ public sealed partial class MapVisualTests
             var canvas = new Canvas2D();
             canvas.Begin();
             map.Record(canvas);
-            return await RenderAsync(device, canvas.End(), null, 1);
+            return await RenderAsync(device, canvas.End(), null, dpi);
         }
     }
 

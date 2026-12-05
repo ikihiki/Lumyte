@@ -1,0 +1,320 @@
+# MapLibre 2Dベクタースタイル対応台帳
+
+目標はLumyte自身の2D描画能力を拡張し、ベクタースタイルの全項目を扱うことです。
+未対応項目を読み飛ばして網羅とみなさず、項目ごとの実装・試験・制限を管理します。
+raster/terrain/hillshade/fill-extrusion等はこの2D目標の対象外です。
+
+## 描画基盤の統合確認
+
+main `5b60f7f3`（静的SVG拡張、クリップunion、sRGBグラデーション補間）を取り込み済み。
+既存MapLibre APIはそのまま利用可能で、追加の互換修正は不要でした。
+Fallout TestでMaps Session 209件成功／GPU 7件スキップ、Maps 104件成功、Drawing2D 504件成功。
+GPU画素一致・Browser表示検証や、SVG機能を利用した新しいMapLibreプロパティ対応は含みません。
+
+## 仕様スナップショット
+
+Source: https://github.com/maplibre/maplibre-style-spec/blob/main/src/reference/v8.json
+SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
+
+## Layerプロパティ
+
+以下はスナップショットの全プロパティです。
+「基本対応」は完全な仕様互換やGPU実表示確認を意味しません。
+式対応はMapStyleExpressionの実装operatorに限定され、公式差分試験は未完です。
+
+### fill
+
+- `layout.fill-sort-key`: 未対応
+- `layout.visibility`: 基本対応（literal visible/none）
+- `paint.fill-antialias`: 未対応
+- `paint.fill-opacity`: 基本対応（literal／対応済み式）
+- `paint.fill-layer-opacity`: 未対応
+- `paint.fill-layer-blend`: 未対応
+- `paint.fill-color`: 基本対応（literal／対応済み式）
+- `paint.fill-outline-color`: 基本対応（明示色literal／対応済み式、1 logical pixelの輪郭。既定境界AAとの仕様差分は未検証）
+- `paint.fill-translate`: 基本対応（literal／zoom-only式、logical pixels。GPU画素比較は未検証）
+- `paint.fill-translate-anchor`: 基本対応（literal map／viewport、回転なしcameraで同一軸）
+- `paint.fill-pattern`: 未対応
+- `paint.fill-rounded-corner-distance`: 未対応
+
+### line
+
+- `layout.line-cap`: 基本対応（literal／対応済み式）
+- `layout.line-join`: 基本対応（literal／対応済み式）
+- `layout.line-miter-limit`: 基本対応（literal／対応済み式）
+- `layout.line-round-limit`: 未対応
+- `layout.line-sort-key`: 未対応
+- `layout.visibility`: 基本対応（literal visible/none）
+- `paint.line-opacity`: 基本対応（literal／対応済み式）
+- `paint.line-layer-opacity`: 未対応
+- `paint.line-layer-blend`: 未対応
+- `paint.line-color`: 基本対応（literal／対応済み式）
+- `paint.line-translate`: 基本対応（literal／zoom-only式、logical pixels。GPU画素比較は未検証）
+- `paint.line-translate-anchor`: 基本対応（literal map／viewport、回転なしcameraで同一軸）
+- `paint.line-width`: 基本対応（literal／対応済み式）
+- `paint.line-gap-width`: 未対応
+- `paint.line-offset`: 未対応
+- `paint.line-blur`: 未対応
+- `paint.line-dasharray`: 基本対応（literal／対応済み式）
+- `paint.line-pattern`: 未対応
+- `paint.line-gradient`: 未対応
+
+### circle
+
+- `layout.circle-sort-key`: 未対応
+- `layout.visibility`: 基本対応（literal visible/none）
+- `paint.circle-radius`: 基本対応（literal／対応済み式）
+- `paint.circle-color`: 基本対応（literal／対応済み式）
+- `paint.circle-blur`: 未対応
+- `paint.circle-opacity`: 基本対応（literal／対応済み式）
+- `paint.circle-translate`: 基本対応（literal／zoom-only式、logical pixels。GPU画素比較は未検証）
+- `paint.circle-translate-anchor`: 基本対応（literal map／viewport、回転なしcameraで同一軸）
+- `paint.circle-pitch-scale`: 未対応
+- `paint.circle-pitch-alignment`: 未対応
+- `paint.circle-stroke-width`: 基本対応（literal／対応済み式、外向きring、GPU一致未検証）
+- `paint.circle-stroke-color`: 基本対応（literal／対応済み式、外向きring、GPU一致未検証）
+- `paint.circle-stroke-opacity`: 基本対応（literal／対応済み式、外向きring、GPU一致未検証）
+
+### background
+
+- `layout.visibility`: 基本対応（literal visible/none）
+- `paint.background-color`: 基本対応（背景はliteral・先頭単一のみ）
+- `paint.background-pattern`: 未対応
+- `paint.background-opacity`: 基本対応（背景はliteral・先頭単一のみ）
+
+### symbol
+
+- `layout.symbol-placement`: 部分対応（point icon/text、line／line-center text。LineStringのみ、line anchor center／offset 0に限定）
+- `layout.symbol-spacing`: 基本対応（prepared line text、literal logical pixels、最小1）
+- `layout.symbol-avoid-edges`: 未対応
+- `layout.symbol-sort-key`: 未対応
+- `layout.symbol-z-order`: 未対応
+- `layout.icon-allow-overlap`: 基本対応（literal boolean、point iconのcollision判定）
+- `layout.icon-overlap`: 未対応
+- `layout.icon-ignore-placement`: 基本対応（literal boolean、後続の衝突判定のみ抑制。配置数・候補数上限は保持）
+- `layout.icon-optional`: 未対応
+- `layout.icon-rotation-alignment`: 未対応
+- `layout.icon-size`: 基本対応（prepared point icon、literal／camera-only式の非負scale。属性式は未対応）
+- `layout.icon-text-fit`: 未対応
+- `layout.icon-text-fit-padding`: 未対応
+- `layout.icon-image`: 部分対応（literal／文字列式をprepared vector snapshotから解決。sprite取得・image型式は未対応）
+- `layout.icon-rotate`: 基本対応（prepared point icon、literal／camera-only式のsigned clockwise度。属性式は未対応）
+- `layout.icon-padding`: 基本対応（literal、logical pixels）
+- `layout.icon-keep-upright`: 未対応
+- `layout.icon-offset`: 基本対応（literal 2要素、icon-sizeで拡大後icon-rotateで回転するlocal offset）
+- `layout.icon-anchor`: 基本対応（literal 9 anchors、prepared icon bounds基準）
+- `layout.icon-pitch-alignment`: 未対応
+- `layout.text-pitch-alignment`: 未対応
+- `layout.text-rotation-alignment`: 未対応
+- `layout.text-field`: 部分対応（literal／対応済み文字列式、application-shaped catalog必須）
+- `layout.text-font`: 部分対応（literal stackとprepared catalogの完全一致を検証。font取得・整形は外部）
+- `layout.text-size`: 部分対応（literal、prepared catalogのsizeと一致必須。動的resizeなし）
+- `layout.text-max-width`: 未対応
+- `layout.text-line-height`: 未対応
+- `layout.text-letter-spacing`: 未対応
+- `layout.text-justify`: 未対応
+- `layout.text-radial-offset`: 未対応
+- `layout.text-variable-anchor`: 未対応
+- `layout.text-variable-anchor-offset`: 未対応
+- `layout.text-anchor`: 基本対応（point、literal 9 anchors、prepared bounds基準）
+- `layout.text-max-angle`: 部分対応（literal 0..180度、prepared outline間のbend制限）
+- `layout.text-writing-mode`: 未対応
+- `layout.text-rotate`: 部分対応（prepared point textの有限literal角度。式・line rotation・公式/GPU比較は未対応）
+- `layout.text-padding`: 基本対応（point、literal logical pixels）
+- `layout.text-keep-upright`: 基本対応（prepared line text、literal boolean）
+- `layout.text-transform`: 基本対応（literal none／uppercase／lowercase。Invariant case、公式Unicode差分未検証）
+- `layout.text-offset`: 基本対応（literal em pair、prepared sizeでlogical pixelsへ変換）
+- `layout.text-allow-overlap`: 基本対応（point、literal boolean）
+- `layout.text-overlap`: 未対応
+- `layout.text-ignore-placement`: 基本対応（literal boolean、後続の衝突判定のみ抑制。配置数・候補数上限は保持）
+- `layout.text-optional`: 未対応
+- `layout.symbol-height-offset`: 未対応
+- `layout.symbol-height-anchor`: 未対応
+- `layout.visibility`: 基本対応（literal visible/none）
+- `paint.icon-opacity`: 未対応
+- `paint.icon-color`: 未対応
+- `paint.icon-halo-color`: 未対応
+- `paint.icon-halo-width`: 未対応
+- `paint.icon-halo-blur`: 未対応
+- `paint.icon-translate`: 部分対応（literal、rotation-free camera。式／公式GPU比較未検証）
+- `paint.icon-translate-anchor`: 部分対応（literal、rotation-free camera。式／公式GPU比較未検証）
+- `paint.text-opacity`: 基本対応（prepared text、literal／camera-only色式。属性式は未対応）
+- `paint.text-color`: 基本対応（prepared point text、literalのみ）
+- `paint.text-halo-color`: 基本対応（prepared point text、literal、text-opacityを適用）
+- `paint.text-halo-width`: 部分対応（literal、own path strokeで外側距離を近似。GPU/SDF一致未検証）
+- `paint.text-halo-blur`: 未対応
+- `paint.text-translate`: 部分対応（literal、rotation-free camera。式／公式GPU比較未検証）
+- `paint.text-translate-anchor`: 部分対応（literal、rotation-free camera。式／公式GPU比較未検証）
+
+## 残作業の実装順
+
+1. 式の公式fixture差分試験・エラー時の既定値・型検査・変数・文字列／配列操作・feature-state。
+2. fillのoutline/pattern/translation、lineのoffset/gap/gradient/pattern/blur/sort、circleのstroke/blur/translation/sort。
+3. symbolのtext-field/size/font/paint/anchor/offset/rotation/spacing/overlap、アイコン・sprite atlas、衝突／優先度。
+4. 背景の順序・ズーム式、複数vector source・TileJSON取得・glyph/spriteの有界リソース連携。
+5. Native/Browserの実表示・公式fixture／実スタイル比較、負荷／上限・停止・AOT/trim検証。
+
+完了条件: 対象仕様の全項目に実装・回帰試験・実表示根拠があり、制限を明示した対応台帳に未対応が残らないこと。
+
+## 式評価の資源境界
+
+- 1回のEvaluateに8192ノード実行の独立budgetを設け、let/varの再展開による指数的な評価を途中で拒否します。
+- feature由来を含む各ノードの文字列結果は16384文字まで。評価contextは呼出しごとに分離し、失敗後もbudgetを共有しません。
+- 回帰試験: 深いlet/var再利用、連続したbudget超過、巨大feature文字列、通常のproperty取得。
+- これは完全なメモリ会計・公式互換試験ではありません。既存のpreflight例外契約を維持し、既定値へのfallbackは未対応です。
+
+## 旧式functionの配列値
+
+- exponential／interval／categorical stopsの配列出力およびcategorical defaultをliteralとして保持します。line-dasharrayでズーム・属性別の旧式配列値を評価できます。
+- 単一exponential stopは定数として扱います。数値stop入力は有限・昇順・重複なしを要求し、不正なpair形状や未実装のcomposite入力はimport時に拒否します。
+- CPU試験は同等のmodern expressionと5ズームでdash描画コマンド数を比較します。公式エンジンとのピクセル一致やGPU表示試験ではありません。
+- identity／composite functions、型不一致時の仕様どおりのdefault選択は未対応です。
+
+
+## Polygon outline milestone
+
+- MapStyleLayerにoutlineColor／OutlinePaintを追加し、同じpolygon pathをfill後に1 logical pixelでstrokeします。穴も輪郭対象です。
+- importerのfill-outline-colorとfill-opacityを結合し、式／旧式functionの解決をpreflightと記録で共有します。
+- 追加strokeのCPU予約は保守的に2倍計上し、予約不足時はcanvasへ出力する前に拒否します。
+- CPU試験: API、import、alpha、zoom式、非fillへの指定拒否、予約不足時のatomicity。
+- GPU試験にDPI=2の外周／穴境界／内部色チェックを追加しましたが、このcheckpointではGPU試験はskipです。MapLibreの既定AAフリンジ・fill-antialias切替・ピクセル一致は未対応／未検証です。
+
+## Circle stroke milestone
+
+- MapStyleLayerにcircleStrokeWidth／circleStrokeColor／prepared paintを追加。点の半径の外側へ幅を拡張するringをEvenOdd pathとして記録し、半透明fillの下へstrokeが重なる近似はしません。
+- ringは4本のcubicによる円近似です。仕様の解析的円・AA／blurとのピクセル一致は未検証です。
+- circle-stroke-width/color/opacityはliteral／対応済み式を受け入れ、stroke alphaはcircle-opacityから独立します。半径0はstroke幅が正の場合のみ許可し、従来の空point style拒否契約を維持します。
+- CPU予約はstroke付きpointで保守的に倍増。予約不足はpreflightで拒否します。CPU試験はAPI・import・式・独立alpha・ring-only・不正width・予約不足のatomicityを確認します。
+- GPU pixel試験へring／fill／外側のチェックを追加しましたが、このcheckpointではGPUはskipです。
+
+## Filter composition milestone
+
+- all／any／noneごとに子predicateをcompileし、legacy property条件とmodern expressionを混在可能にします。短絡評価と型付き比較を保持します。
+- expression-onlyの比較、計算されたhasキー、boolean constantも扱います。非boolean結果は黙ってfalseにせずpreflightで例外にします（公式のdefault fallbackとは異なる既存契約）。
+- filter JSONは65536文字、logical treeは1024ノード、各expression leafは既存のcompile/evaluation上限を適用します。style JSONのdepth上限も維持します。
+- CPU回帰試験: nested mixed構成、none、短絡時の無効算術スキップ、constant、computed has、非booleanのatomic failure、tree上限。公式style-specとの差分検証は未完です。
+
+## Legacy composite function checkpoint
+
+- zoom/value形式のstopsをzoom groupごとのproperty functionに変換し、group間をzoom補間します。categorical／interval／exponentialの既存評価器と配列literal保護を再利用します。
+- 単一zoom group、categorical配列値と既定値を5段階zoomで明示式と比較するCPU recording試験を追加。Session 127 passed / GPU 7 skipped。
+- zoomは有限の0..24、group順序は昇順、property必須。既存の式サイズ・評価量制限を維持します。
+- 公式reference differential fixture、全出力型のzoom補間互換、property型不一致時の仕様既定値fallback、identity function、GPU画素比較は未完です。描画propertyの網羅数を増やしたものではありません。
+
+## Legacy identity function checkpoint
+
+- 対応済みの数値・色・line-cap／line-joinにproperty identityを追加。数値文字列の暗黙変換をせず、欠落／型不一致は明示defaultまたはproperty既定値へfallbackします。色は既存to-color、enumは許可値matchで評価します。
+- property欠落／非文字列／空文字列はimport時に拒否。既存のcompile／評価量上限とpreflight atomicityを維持します。
+- CPU Session 135 passed / GPU 7 skipped。numeric attribute選択・欠落・型不一致・default・不正propertyを試験。色／enumの公式差分試験、範囲外値の仕様fallback、array identityは未完です。
+
+
+## Geometry translation checkpoint
+
+- MapStyleLayer.Translationを公開APIへ追加。fill／outline、line／dash、circle／strokeの投影座標をlogical pixelsで平行移動します。色等の式評価後にも値を保持します。
+- viewport clipは固定し、tile ownership clipは同じoffsetで移動して隣接ownerの境界を維持します。visibility／tile-demand marginにもoffsetの最大絶対値を反映し、既存のtile／world-copy／CPU予約上限を適用します。
+- importerはliteral 2要素のみ。map／viewport anchorは回転なしのMapCameraで同じ座標軸です。translate式、回転camera、translated tile seam／parent fallbackのGPU画素検証は未完です。
+- Session 143 passed / GPU 7 skipped。signed import（3 layer型）、不正要素数／非有限offset／anchor拒否、実recordingのcircle center移動、host transform不変を確認しました。GPU表示一致は主張しません。
+
+## Zoom-only translation expression checkpoint
+
+- MapStyleExpression.IsFeatureConstantでliteral内部を除くfeature参照を検出し、translateではget／has／id／geometry-typeに依存する式をimport時に拒否します。未使用branch内の参照も拒否し、tile ownership clipがfeatureごとに異なる問題を避けます。
+- MapStyleLayer.TranslationExpression／ResolveTranslationでzoomに応じた有限numeric pairを評価。logical geometry、ownership clip、visibility／tile demand marginが同じcamera offsetを使います。既存paint resolverもexpressionを保持します。
+- 全layerのtranslationをpreflightで検証してからcanvasへ記録します。文字列の数値変換、非有限float変換、不正pairは例外にし、既存の式compile／評価量上限を維持します。
+- CPU Session 154 passed / GPU 7 skipped。3 layer型の補間・clamp、未使用branchを含むfeature参照拒否、不正結果、4段階zoomでrecord済みcircle center移動を試験。
+- legacy camera stops形式translate、translate-anchor式、公式differential／GPU seam・fallback画素一致は未完です。包括互換は主張しません。
+
+## Prepared point icon importer checkpoint
+
+- MapLibreStyle.Parseの5引数overloadへ最大4096件のnamed TextLayout2D catalogを渡せます。vector snapshotはparse時に解決し、元dictionaryは保持しません。Record内でnetwork／sprite decoding／font shapingを行いません。
+- symbolレイヤーのliteral icon-image、point placement、9方向anchor、offset、padding、allow-overlapを既存Lumyte symbol recorderへ接続。filter／zoom rule／painter order／candidate・CPU予約・shutdown契約を再利用します。
+- 画像名のtokenや式、text-field、icon-size／rotate／paint、line placement等は黙って省略せず拒否します。実sprite sheetの読込みとtext symbolは未実装です。
+- CPU Session 173 passed / GPU 7 skipped。catalog変更後のsnapshot保持、衝突有無のrecording件数、全anchor位置、不正値／未対応設定の拒否を確認。公式差分・GPU表示検証は未完です。
+
+## Prepared icon expression selector checkpoint
+
+- MapLabelStyle.Iconsを追加。最大4096件のprepared catalogをコピーし、selector式をfeature／zoomごとに評価します。候補ごとのsnapshot chargeをpreflightへ返し、recording側も同じselectorを使います。
+- icon-imageにget／match／case／step等の対応済み文字列式を受け入れます。未登録名・空文字列は描画しません。非文字列結果は描画前のpreflightで拒否します。literal不明名は引き続きimport時に拒否します。
+- catalog内の全iconのanchor補正後boundsから保守的visibility marginを準備し、選択されたiconごとに正しいpoint originを使います。catalog変更後もsnapshotを保持し、Recordでnetwork／font／sprite生成は行いません。
+- Session 180 passed / GPU 7 skipped。属性別選択、zoomによる異なるgeometry選択、未登録名、非文字列atomic failure、catalog上限を確認。image型operator、token置換、text、sprite取得、GPU／公式差分検証は未完です。
+
+## Prepared point text-field checkpoint
+
+- MapLibreTextCatalogは最大4096件のexact text／outline snapshot、ordered font stack、shaping sizeをコピーして保持します。MapLibreStyle.Parseの6引数版でlayer idごとに渡します。font／glyph取得やshapingはRecord外のapplication責任です。
+- text-fieldのliteral／対応済み文字列式をprepared text catalogへ接続。text-font／text-sizeのmetadata一致を要求します。9 anchors、em offset、padding、overlap、literal text-color／opacityを処理します。色はimport時にshared solid paintへ変換します。
+- 未登録文字列は描画せず、非文字列は既存selector preflightで拒否します。iconとの同時配置、formatted text、token置換、文字間隔／折返し／variable anchor／halo、line placementは未対応で拒否します。catalog自体の文字整形と公式レイアウト既定値の一致は未検証です。
+- CPU Session 191 passed / GPU 7 skipped。literal／属性式の選択、衝突、catalog/font list変更後の保持、em offset、実recordingの色／opacity、font／size不一致と未対応設定の拒否を確認。公式differential／GPU比較は未完です。
+
+## Prepared text tokens, transform and halo checkpoint
+
+- literal text-fieldの{name}形式をimport時にbounded concat/get/to-string式へ変換します。missing値は空文字列、token外文字はそのまま保持します。変換後の式にも既存compile／evaluation制限を適用します。
+- text-transform none／uppercase／lowercaseはcatalog lookup前に適用。catalogには変換後に整形済みの文字列を登録します。Invariant caseのため公式Unicode／locale互換は未検証です。
+- literal text-halo-color／widthをprepared selector styleへ接続。halo alphaにもtext-opacityを適用し、既定色は透明黒。MapLibre外側距離をown outline stroke幅の2倍へ写像します。SDF／AA／blurとの画素一致は未検証です。
+- halo付きsnapshotのpreflight chargeとvisibility／collision marginを増やします。Session 197 passed / GPU 7 skipped。token周囲文字・missing・括弧・case、実recordingのhalo件数／width、独立color alpha、tight CPU budgetでのatomic failureを試験しました。
+
+## Prepared line text checkpoint
+
+- text symbol-placementのline／line-centerをLumyteのAlongLine recorderへ接続。lineはliteral symbol-spacing（既定250 logical pixels）で反復、line-centerは1候補を中央へ置きます。
+- text-keep-uprightとtext-max-angleを既存own outline placementへ接続。MapLabelStyleにもMaxAngleを公開し、既定45度の固定値を検証済み0..180度の設定に置換しました。
+- line snapshotはsingle-lineのみ。現状はLineString入力・center anchor・offset 0限定で、polygon boundaryや非中央anchor／offsetを公式互換としません。glyph単位に分離したprepared outlinesを前提とする近似で、公式layout／GPU画素比較は未完です。
+- repeat候補の既存CPU／MaxLabelCandidates preflight予約を再利用。Session 203 passed / GPU 7 skipped。正方向／逆方向／縦線、反復件数、bend拒否／許可、tight candidate budget時のatomic failureを確認しました。
+
+## Prepared point icon transform checkpoint
+
+- public MapLabelStyleのPointScale／PointRotationとMapStyleLayer.Symbolsのscale／rotationを追加。point glyph snapshotとlocal offsetを選択anchor基準で拡大・回転します。paintも同じcanvas transformで処理し、host stateを変更しません。
+- icon-size（既定1、literal非負）とicon-rotate（既定0、literal signed clockwise degrees）をimport。literal iconとexpression-selected iconの両方へ接続します。size0は描画・selector選択を省略します。
+- transformed cornersでcollision／viewport clippingを計算し、visibility marginはscaleに応じ保守的に拡大。halo付きpointのboundsにもscaleを反映し、collision paddingはlogical pixelsのままです。line placementへの非既定point transformは拒否します。
+- Session 209 passed / GPU 7 skipped。recording matrixのanchor／offset変換、正負90度回転、size0、scaled collision box、非有限public input拒否を検証しました。dynamic size／rotation、camera回転alignment、official／GPU比較は未完です。
+
+## 衝突予約の独立制御
+icon/text-ignore-placementを公開MapLabelStyle.IgnorePlacementへ接続。
+allow-overlapは先行予約を無視するか、ignore-placementは後続をブロックするかを独立制御する。
+無視する配置もacceptedの件数には保持し、MaxLabelsや候補・CPU上限を迂回しない。
+Session 215成功／GPU7スキップ。公式配置順序・画素比較は未検証、式値は未対応。
+
+## Prepared point text rotation
+有限literal text-rotateを既存PointRotationへ接続。anchor・offset・halo・collisionは共有point transform経路を使用。lineへの非ゼロ回転は明示拒否。Session 219成功、GPU7スキップ。正負90度・450度正規化とrecord件数、line拒否を試験。公式画素一致と式値は未検証。
+
+## Prepared point text sizing
+Point text-sizeの有限非負literalをcatalog sizeに対するuniform scaleへ接続。offsetはemとして追従し、halo幅はlogical pixelsを維持。size0は非表示。再整形・折返し変更は行わず、lineはcatalogと同じsizeのみ許可。Session222成功／GPU7スキップ。0・半分・2倍の記録件数、変換後offset、halo幅を確認。式・公式shaping／GPU比較は未対応。
+
+## Collection expression checkpoint
+slice（文字列／最大4096要素配列）を追加。省略end、負の相対index、小数切捨て、範囲外clampに対応。
+lengthをUTF-16単位数からUnicode code point数へ修正し、atの小数index黙示切捨てを拒否。
+文字列結果16384文字、immutable配列、既存evaluation budgetを維持。
+上流src/expression/definitions/slice.ts・length.tsのevaluateを参照して境界例を試験したが、公式fixtureの自動差分実行ではない。単独surrogate文字のsliceは.NET Rune置換の差分が残る。
+Session235成功／GPU7スキップ。描画プロパティ対応数の増加とは数えない。
+
+## Symbol screen translation
+public ScreenTranslationをlabel/icon APIへ追加し、icon/text-translate literal pairを接続。scale／rotation／配置後のscreen logical pixelsとして適用し、halo・collision・viewport clipも同じ最終座標を使用。追加配列なしで既存glyph placement配列を更新し、visibility marginを拡大。map/viewport anchorは回転なしcameraで同値。式は拒否。Session240成功／GPU7スキップ。literal/selected iconの回転後変位、text size＋haloの変位、collision／clip、candidate budget atomic failure、malformed pairを試験。line textの公式配置／実GPU差分は未検証。
+
+## Symbol camera translation expressions
+icon/text-translateに対応済みcamera expressionを接続。public ScreenTranslationExpression／ResolveScreenTranslationを追加し、feature依存は未使用branchも含め拒否。viewport／需要margin／record時で同じzoom解決を使用。
+全label layerのtranslationをcanvas書込み前に検証し、候補なしでも不正pair・型・非有限結果を検出する。
+Session247成功／GPU7スキップ。literal／expression-selected iconの補間とrecord座標、textのexpression pair、欠損・短い配列・数値文字列・float overflow、候補なしatomic failureを試験。
+legacy function／anchor式／公式GPU差分は未対応。既存回転なしcameraのmapとviewport anchorは同値。
+
+## UTF-16 slice preservation and scratch removal
+文字列sliceのRune配列・StringBuilder・文字ごとの一時文字列を廃止し、bounded UTF-16文字列を走査して結果substringのみ生成する。正常なsurrogate pairは1 code point、単独surrogateは元のUTF-16 unitのまま保持する。lengthとsliceのindex規則を統一。最大16384文字と不正surrogate混在のfeature属性を試験。Session249成功／GPU7スキップ。公式fixture差分・全体の割当会計は未完で、描画プロパティ数の増加とは数えない。
+
+## Camera point rotation
+public PointRotationExpression／ResolvePointRotationを追加し、point icon/text-rotateのzoom-only式を共有transform recorderへ接続。有限numberのみ許可、mod360正規化。feature依存式とline placementは拒否し、候補ゼロでもcanvas書込み前に解決検証。既存anchor・offset・collision経路とconservative visibility marginを維持。
+Session254成功／GPU7スキップ。literal／式選択iconの実record行列・補間・型不正・overflow・候補なしatomic failureを試験。属性依存rotation／legacy関数／line rotation／公式GPU差分は未対応。
+
+
+## Camera icon scale
+public PointScaleExpression／ResolvePointScaleを追加。icon-sizeのcamera-only式をliteral／式選択icon双方に接続。有限非負値を描画前に検証し、scale0は非表示。需要／可視marginはunit scale boundsから現在zoomのscaleで保守的に拡張し、anchor offset・glyph transform・collisionは同じscaleを使用。halo付きpublic styleとline placementのscale式は明示拒否。
+Session260成功／GPU7スキップ。literal／selected iconのrecord行列・補間、型／負値／overflow、候補なしatomic failureを試験。text-size式・属性依存・公式GPU比較は未対応。
+
+
+## Camera prepared point text sizing
+text-sizeのzoom-only式をcatalog.Sizeで除算し、共有PointScaleExpressionへ接続。em offset・anchor・collision・需要marginが同じscaleに追従し、size0は描画なし。再整形はしない。halo付きcamera sizing、line placement、feature依存式は明示拒否（literal text sizeとhaloは従来通り）。
+Session264成功／GPU7スキップ。0／8／32のrecord行列とem offset、zoom補間、halo／line／属性式拒否を試験。公式shaping・画素比較とhalo付きcamera sizingは未対応。
+
+## Camera text sizing with logical halo
+camera scale expressionとhaloの併用制限を解除。public ResolveHaloWidthはlocal stroke幅をscaleで補償し、logical画面幅を維持する（従来のliteral scaleの意味は変更しない）。collision boundsにはlogical haloを使用し、visibility marginは保守的なunit-scale boundsを拡張する。既存Chargeのhalo二重予約を維持。size0は非表示、補償幅のfloat overflowは候補なしでもcanvas書込み前に拒否。
+Session268成功／GPU7スキップ。size0／8／32のstroke幅×record transformと件数、空候補でのoverflow atomic failureを確認。GPU画素一致、極小サイズの公式fallback、shapingは未検証。直前のcamera text size節のhalo制限はこのcheckpointで解消済み。
+
+
+## Camera prepared text color and batched verification
+public ColorExpression／ColorOpacity／ResolveColorをprepared label APIへ追加し、text-colorのcamera-only式をfill overrideとして接続。元snapshotは不変、halo色は独立、literal text-opacityと色alphaを乗算する。camera値は候補ゼロでもpre-canvas検証。色文字列／typed colorのみ許可し、属性依存は拒否。固形paint overrideのみで、formatted textやglyph別の色指定ではない。
+Session272成功／GPU7スキップ、Maps104成功。record済みpaintのred→blue切替とalpha、候補なし不正色atomic failureを検証。まとめたcamera rotation／icon size／text size／halo／color batchの回帰試験。公式fixture差分・GPU／Browser表示・動的opacity／halo色・feature依存paint等は未対応／未検証。
