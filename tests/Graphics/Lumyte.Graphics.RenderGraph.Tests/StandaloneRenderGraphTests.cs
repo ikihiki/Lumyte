@@ -26,7 +26,7 @@ public sealed class StandaloneRenderGraphTests
         commands.Dispose();
     }
 
-    /// <summary>Buffer projection roots its writer and declares the standalone HostRead output contract.</summary>
+    /// <summary>Buffer retention is idempotent and an explicit export declares HostRead.</summary>
     [Fact]
     public void BufferOutputRootsOnlyItsLiveWriter()
     {
@@ -39,6 +39,7 @@ public sealed class StandaloneRenderGraphTests
         graph.AddPass("dead", _ => { }).UseBuffer(unused, write, discard: true);
         graph.MarkOutput(output);
         graph.MarkOutput(output);
+        graph.ExportBuffer(output, new(PipelineStage.Host, ResourceAccess.HostRead));
         using CompiledRenderGraph plan = graph.Compile();
         Assert.Equal(["live"], plan.PassNames);
         Assert.Equal(["dead"], plan.CulledPassNames);

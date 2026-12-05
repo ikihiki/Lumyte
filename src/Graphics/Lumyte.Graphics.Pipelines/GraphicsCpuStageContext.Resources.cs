@@ -205,12 +205,22 @@ public sealed partial class GraphicsCpuStageContext
 
     private sealed class MappedUploadOwner(Func<bool> mapped, Action unmap) : IDisposable
     {
+        private bool _completed;
+
         public void Dispose()
         {
+            if (_completed)
+            {
+                return;
+            }
+
             if (mapped())
             {
                 unmap();
             }
+
+            // Only a failed unmap retains ownership of this mapping for retry.
+            _completed = true;
         }
     }
 }

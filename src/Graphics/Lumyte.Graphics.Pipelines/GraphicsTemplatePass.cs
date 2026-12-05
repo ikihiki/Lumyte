@@ -136,7 +136,7 @@ internal sealed class GraphicsTemplatePass
             {
                 if (_dependencies[index] == pass.Index)
                 {
-                    return this;
+                    return CompleteDependency(pass);
                 }
             }
 
@@ -144,7 +144,7 @@ internal sealed class GraphicsTemplatePass
             if (_dependencies.Count < 4)
             {
                 _dependencies.Add(pass.Index);
-                return this;
+                return CompleteDependency(pass);
             }
 
             int words = word + 1;
@@ -164,7 +164,7 @@ internal sealed class GraphicsTemplatePass
         {
             if (word < _dependencyBits.Length && (_dependencyBits[word] & mask) != 0)
             {
-                return this;
+                return CompleteDependency(pass);
             }
 
             Owner.ReserveDependency();
@@ -178,7 +178,7 @@ internal sealed class GraphicsTemplatePass
         _dependencyBits[word] |= mask;
         _dependencies.Add(pass.Index);
 
-        return this;
+        return CompleteDependency(pass);
     }
 
     /// <summary>Schedules this preparation after fixed shader-reference materialization, still before all command recording.</summary>
@@ -253,6 +253,13 @@ internal sealed class GraphicsTemplatePass
         storage.ValidateUse(offset, actual, scope, discard);
         Owner.ReserveUse();
         _storageUses.Add(new(storage, offset, actual, scope, discard, registerReference));
+        return this;
+    }
+
+    private GraphicsTemplatePass CompleteDependency(GraphicsTemplatePass dependency)
+    {
+        // Preparation cannot run in an earlier phase than any completion dependency.
+        AfterShaderReferences |= dependency.AfterShaderReferences;
         return this;
     }
 

@@ -48,6 +48,11 @@ internal static class GraphicsAdapterLowering
             {
                 builder.MarkOutput(instance.Texture(texture));
             }
+
+            foreach (GraphicsTemplateStorage storage in definition.StorageOutputs)
+            {
+                builder.MarkOutput(instance.Storage(storage));
+            }
         },
             definition.Passes.SelectMany(pass => pass.Uses).Where(use => use.View is not null || use.State is Lumyte.Graphics.Abstractions.TextureState.ColorAttachment or Lumyte.Graphics.Abstractions.TextureState.DepthStencilAttachment or Lumyte.Graphics.Abstractions.TextureState.Sampled)
                 .Select(use => new GraphicsDeclaredView(use.Texture, GraphicsViewRecipe.Normalize(use.Texture.Description, use.View))).Distinct().ToArray(),

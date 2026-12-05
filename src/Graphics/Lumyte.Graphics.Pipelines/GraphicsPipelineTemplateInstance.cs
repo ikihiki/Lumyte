@@ -293,6 +293,17 @@ public sealed partial class GraphicsPipelineTemplateInstance : IGraphicsPipeline
 
     internal IDisposable Payload(int index) => !_disposed && _payloads.TryGetValue(index, out IDisposable? payload) ? payload : throw new InvalidOperationException("Payload is not prepared.");
 
+    internal GraphicsPipelineResource Storage(GraphicsTemplateStorage storage)
+    {
+        ArgumentNullException.ThrowIfNull(storage);
+        if (storage.Index >= _template.Storage.Length || !ReferenceEquals(_template.Storage[storage.Index], storage))
+        {
+            throw new ArgumentException("Storage belongs to another definition.", nameof(storage));
+        }
+
+        return _storage[storage.Index];
+    }
+
     private ValueTask PrepareCoreAsync(GraphicsPipelinePreparationContext context, CancellationToken cancellationToken, bool references)
     {
         Validate();
@@ -386,16 +397,5 @@ public sealed partial class GraphicsPipelineTemplateInstance : IGraphicsPipeline
                 completion.TrySetException(failure);
             }
         }
-    }
-
-    private GraphicsPipelineResource Storage(GraphicsTemplateStorage storage)
-    {
-        ArgumentNullException.ThrowIfNull(storage);
-        if (storage.Index >= _template.Storage.Length || !ReferenceEquals(_template.Storage[storage.Index], storage))
-        {
-            throw new ArgumentException("Storage belongs to another definition.", nameof(storage));
-        }
-
-        return _storage[storage.Index];
     }
 }

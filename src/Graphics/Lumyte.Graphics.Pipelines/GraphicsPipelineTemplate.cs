@@ -7,7 +7,7 @@ internal sealed class GraphicsPipelineTemplate : IDisposable
     private readonly object _gate = new();
     private bool _closed;
 
-    internal GraphicsPipelineTemplate(GraphicsTemplateTexture[] textures, GraphicsTemplatePass.Declaration[] passes, GraphicsTemplateTexture[] outputs, GraphicsPipelineTemplateBuilder.TextureExport[] exports, GraphicsTemplateParameter[] parameters, GraphicsTemplateStorage[] storage, KeyValuePair<GraphicsTemplateStorage, Lumyte.Graphics.Abstractions.BarrierScope>[] storageExports)
+    internal GraphicsPipelineTemplate(GraphicsTemplateTexture[] textures, GraphicsTemplatePass.Declaration[] passes, GraphicsTemplateTexture[] outputs, GraphicsPipelineTemplateBuilder.TextureExport[] exports, GraphicsTemplateParameter[] parameters, GraphicsTemplateStorage[] storage, KeyValuePair<GraphicsTemplateStorage, Lumyte.Graphics.Abstractions.BarrierScope>[] storageExports, GraphicsTemplateStorage[]? storageOutputs = null)
     {
         Textures = textures;
         Passes = passes;
@@ -16,6 +16,7 @@ internal sealed class GraphicsPipelineTemplate : IDisposable
         Parameters = parameters;
         Storage = storage;
         StorageExports = storageExports;
+        StorageOutputs = storageOutputs ?? [];
     }
 
     /// <summary>Gets the number of analyzed recording stages.</summary>
@@ -37,6 +38,8 @@ internal sealed class GraphicsPipelineTemplate : IDisposable
     internal GraphicsTemplateStorage[] Storage { get; }
 
     internal KeyValuePair<GraphicsTemplateStorage, Lumyte.Graphics.Abstractions.BarrierScope>[] StorageExports { get; }
+
+    internal GraphicsTemplateStorage[] StorageOutputs { get; }
 
     /// <summary>Closes admission without invalidating consumers which already hold the definition.</summary>
     public void Dispose()

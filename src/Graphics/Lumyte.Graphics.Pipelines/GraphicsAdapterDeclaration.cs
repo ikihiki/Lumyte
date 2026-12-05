@@ -11,6 +11,7 @@ internal sealed class GraphicsAdapterDeclaration<TInput, TOutput>
     private readonly GraphicsPipelineTemplateBuilder.TextureExport[] _exports;
     private readonly GraphicsTemplateParameter[] _parameters;
     private readonly GraphicsTemplateStorage[] _storage;
+    private readonly GraphicsTemplateStorage[] _storageOutputs;
     private readonly KeyValuePair<GraphicsTemplateStorage, Lumyte.Graphics.Abstractions.BarrierScope>[] _storageExports;
     private readonly IReadOnlyDictionary<GraphicsResourceField, object> _fields;
 
@@ -32,6 +33,7 @@ internal sealed class GraphicsAdapterDeclaration<TInput, TOutput>
         _exports = snapshot.Exports;
         _parameters = snapshot.Parameters;
         _storage = snapshot.Storage;
+        _storageOutputs = snapshot.StorageOutputs;
         _storageExports = snapshot.StorageExports;
         _fields = new System.Collections.ObjectModel.ReadOnlyDictionary<GraphicsResourceField, object>(new Dictionary<GraphicsResourceField, object>(fields));
         Parameter = parameter;
@@ -39,7 +41,7 @@ internal sealed class GraphicsAdapterDeclaration<TInput, TOutput>
 
     internal GraphicsTemplateParameter<GraphicsInvocationState> Parameter { get; }
 
-    internal GraphicsPipelineTemplate Materialize() => new(_textures, _passes, _outputs, _exports, _parameters, _storage, _storageExports);
+    internal GraphicsPipelineTemplate Materialize() => new(_textures, _passes, _outputs, _exports, _parameters, _storage, _storageExports, _storageOutputs);
 
     internal IReadOnlyDictionary<GraphicsResourceField, object> Fields() => _fields;
 }

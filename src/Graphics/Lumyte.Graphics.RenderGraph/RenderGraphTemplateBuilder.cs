@@ -63,6 +63,10 @@ internal sealed partial class RenderGraphTemplateBuilder
     /// <param name="texture">The result symbol.</param>
     public void MarkOutput(GraphicsTemplateTexture texture) => _declarations.MarkOutput(texture);
 
+    /// <summary>Declares a projected storage result, not an observable export.</summary>
+    /// <param name="storage">The declared storage result.</param>
+    public void MarkOutput(GraphicsTemplateStorage storage) => _declarations.MarkOutput(storage);
+
     /// <summary>Declares an observable final state and scope for an exported image.</summary>
     /// <param name="texture">The exported symbol.</param>
     /// <param name="state">The final state.</param>

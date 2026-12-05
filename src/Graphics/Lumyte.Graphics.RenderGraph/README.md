@@ -24,7 +24,7 @@ using CompiledRenderGraph plan = graph.Compile();
 
 取込み元は借用です。Compileで作者を閉じても、生成済み計画の寿命は独立します。未使用pass/allocationの除去、同期、静的ビュー予算4096、callbackの所属と終了、GPU退役までの保持、解放失敗のretryは共通engineと同じ検査を使います。ビューは正確なrecipeをUseTexture/UseTextureViewへ宣言し、計画から借用します。
 
-内部でも専用の入力stage契約、immutable adapter snapshot、通常のtyped Invokeと同じ単一engineを通り、第二のgraph engineや命令型pipelineへの迂回路は作りません。型付きbufferとshaderdataのGet/Export/GetFinalScopeにも対応します。
+内部でも専用の入力stage契約、immutable adapter snapshot、通常のtyped Invokeと同じ単一engineを通り、第二のgraph engineや命令型pipelineへの迂回路は作りません。型付きbufferとshaderdataのGet/Export/GetFinalScopeにも対応します。MarkOutputはtexture/buffer/shaderdataの結果保持だけを宣言し、最終状態やHostReadを追加しません。CPU読取りなどの最終用途はExportBuffer/ExportShaderDataBufferへ明示し、そのscopeとmemoryの検査を受けます。
 
 ## 明示的なpipeline部品としての利用
 

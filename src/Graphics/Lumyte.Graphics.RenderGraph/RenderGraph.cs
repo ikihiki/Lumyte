@@ -200,7 +200,17 @@ public sealed partial class RenderGraph : IDisposable
     where T : unmanaged
     {
         Check(buffer);
-        _adapter.ExportBuffer((GraphicsTemplateBuffer<T>)buffer.Symbol, new(PipelineStage.Host, ResourceAccess.HostRead));
+        _adapter.MarkOutput((GraphicsTemplateStorage)buffer.Symbol);
+    }
+
+    /// <summary>Retains a shader-data result without requesting host access or an export transition.</summary>
+    /// <typeparam name="T">The shader-data argument type.</typeparam>
+    /// <param name="buffer">The result storage.</param>
+    public void MarkOutput<T>(RenderGraphShaderData<T> buffer)
+        where T : struct, IShaderArguments
+    {
+        Check(buffer);
+        _adapter.MarkOutput((GraphicsTemplateStorage)buffer.Symbol);
     }
 
     /// <summary>Provides standalone RenderGraph functionality.</summary>

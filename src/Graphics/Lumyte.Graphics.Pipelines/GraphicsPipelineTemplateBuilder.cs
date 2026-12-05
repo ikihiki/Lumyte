@@ -12,6 +12,7 @@ public sealed partial class GraphicsPipelineTemplateBuilder
     private readonly List<GraphicsTemplateParameter> _parameters = [];
     private readonly List<GraphicsTemplateStorage> _storage = [];
     private readonly Dictionary<GraphicsTemplateStorage, BarrierScope> _storageExports = [];
+    private HashSet<GraphicsTemplateStorage>? _storageOutputs;
     private int _uses;
     private int _dependencies;
     private bool _compiled;
@@ -121,6 +122,14 @@ public sealed partial class GraphicsPipelineTemplateBuilder
         _outputs.Add(texture);
     }
 
+    /// <summary>Declares a storage result root without requesting an external access or state transition.</summary>
+    /// <param name="storage">The definition-owned storage symbol.</param>
+    internal void MarkOutput(GraphicsTemplateStorage storage)
+    {
+        Check(storage);
+        (_storageOutputs ??= []).Add(storage);
+    }
+
     /// <summary>Declares an externally observable texture state transition for each insertion.</summary>
     /// <param name="texture">The exported symbol.</param>
     /// <param name="state">The final external state.</param>
@@ -225,7 +234,7 @@ public sealed partial class GraphicsPipelineTemplateBuilder
         }
 
         _compiled = true;
-        return new(_textures.ToArray(), passes, _outputs.ToArray(), _exports.Values.ToArray(), _parameters.ToArray(), _storage.ToArray(), _storageExports.ToArray());
+        return new(_textures.ToArray(), passes, _outputs.ToArray(), _exports.Values.ToArray(), _parameters.ToArray(), _storage.ToArray(), _storageExports.ToArray(), _storageOutputs?.ToArray());
     }
 
     /// <summary>Declares a typed per-invocation value, never retained in the reusable definition.</summary>
