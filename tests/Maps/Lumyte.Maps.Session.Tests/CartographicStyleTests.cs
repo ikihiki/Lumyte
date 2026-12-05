@@ -895,7 +895,6 @@ public sealed class CartographicStyleTests
         canvas.Begin();
         Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
         Assert.Equal(0, canvas.End().Count);
-        Assert.Throws<ArgumentException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D>(), haloColorExpression: MapStyleExpression.Parse("""["get","color"]""")));
     }
 
     /// <summary>Camera opacity composes with fill and halo alpha without modifying snapshots.</summary>
@@ -936,7 +935,6 @@ public sealed class CartographicStyleTests
         canvas.Begin();
         Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
         Assert.Equal(0, canvas.End().Count);
-        Assert.Throws<ArgumentException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D>(), colorExpression: MapStyleExpression.Parse("\"red\""), opacityExpression: MapStyleExpression.Parse("""["get","opacity"]""")));
     }
 
     /// <summary>Invalid camera halo widths fail atomically with absent candidates.</summary>
@@ -977,6 +975,35 @@ public sealed class CartographicStyleTests
         FillPathCommand2D fill = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(recording)!).OfType<FillPathCommand2D>().First();
         Assert.Equal(0.5f, Assert.IsType<SolidPaintNode2D>(fill.Paint.Root).Color.A);
         var invalid = MapLabelStyle.Icons(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, MapStyleExpression.Parse("\"Cafe\""), colorExpression: MapStyleExpression.Parse("""["get","missing-color"]"""));
+        await using Scene badScene = await Scene.CreateAsync([MapStyleLayer.Labels("poi", invalid)]);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => badScene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
+    /// <summary>Feature colors resolve independently and missing attributes fail before any writes.</summary>
+    /// <returns>The recorded feature paint assertions.</returns>
+    [Fact]
+    public async Task FeatureTextHaloOpacityAsync()
+    {
+        var catalogs = new Dictionary<string, MapLibreTextCatalog> { ["labels"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, ["Test Font"]) };
+        const string Json = """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[{"id":"labels","type":"symbol","source":"osm","source-layer":"poi","layout":{"text-font":["Test Font"],"text-field":"Cafe","text-allow-overlap":true},"paint":{"text-color":"red","text-halo-width":2,"text-halo-color":["case",["has","name"],"red","blue"],"text-opacity":["case",["has","name"],0.5,0.25]}}]}""";
+        MapStyle style = MapLibreStyle.Parse(Json, "schema", "revision", "osm", null, catalogs);
+        MapLabelStyle label = style.Layers[0].Label!;
+        var named = new MapTileFeature(1, MapGeometryType.Point, [], [new("name", "Cafe")]);
+        var missing = new MapTileFeature(2, MapGeometryType.Point, [], []);
+        Assert.Equal(1, label.ResolveHaloColor(named, 0).R);
+        Assert.Equal(1, label.ResolveHaloColor(missing, 0).B);
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        DrawList2D recording = Record(scene.Map);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        FillPathCommand2D fill = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(recording)!).OfType<FillPathCommand2D>().First();
+        Assert.Equal(0.5f, Assert.IsType<SolidPaintNode2D>(fill.Paint.Root).Color.A);
+        Assert.Equal(0.25f, label.ResolveColorOpacity(missing, 0));
+        StrokePathCommand2D stroke = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(recording)!).OfType<StrokePathCommand2D>().First();
+        Assert.Equal(0.5f, Assert.IsType<SolidPaintNode2D>(stroke.Paint.Root).Color.A);
+        var invalid = MapLabelStyle.Icons(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, MapStyleExpression.Parse("\"Cafe\""), colorExpression: MapStyleExpression.Parse("\"red\""), opacityExpression: MapStyleExpression.Parse("""["get","missing-opacity"]"""));
         await using Scene badScene = await Scene.CreateAsync([MapStyleLayer.Labels("poi", invalid)]);
         var canvas = new Canvas2D();
         canvas.Begin();
