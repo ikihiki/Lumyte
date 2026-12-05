@@ -92,7 +92,9 @@ public static class MapLibreStyle
             }
 
             JsonElement layout = Object(layer, "layout");
-            string visibility = String(layout, "visibility", "visible");
+            MapStyleExpression? visibilityExpression = layout.ValueKind != JsonValueKind.Undefined && layout.TryGetProperty("visibility", out JsonElement visibilityValue) && visibilityValue.ValueKind == JsonValueKind.Array
+                ? MapStyleExpression.Parse(visibilityValue.GetRawText()) : null;
+            string visibility = visibilityExpression is null ? String(layout, "visibility", "visible") : "visible";
             if (visibility == "none")
             {
                 continue;
@@ -135,13 +137,13 @@ public static class MapLibreStyle
                     backgroundOpacityExpression = MapStyleExpression.Parse(Number(paint, "background-opacity", 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
                 }
 
-                if (!hasBackground && layers.Count == 0 && minZoom == 0 && maxZoom == 24 && backgroundColorExpression is null && backgroundOpacityExpression is null)
+                if (!hasBackground && layers.Count == 0 && minZoom == 0 && maxZoom == 24 && backgroundColorExpression is null && backgroundOpacityExpression is null && visibilityExpression is null)
                 {
                     background = literal;
                 }
                 else
                 {
-                    var backgroundRule = new MapStyleRule(minZoom: Math.Min(minZoom, 22.999), maxZoom: Math.Min(maxZoom, 23));
+                    var backgroundRule = new MapStyleRule(minZoom: Math.Min(minZoom, 22.999), maxZoom: Math.Min(maxZoom, 23), visibilityExpression: visibilityExpression);
                     layers.Add(MapStyleLayer.BackgroundPass(literal, backgroundRule, backgroundColorExpression, backgroundOpacityExpression));
                 }
 
@@ -165,7 +167,7 @@ public static class MapLibreStyle
             };
 
             // The engine camera ends at 22; a spec maxzoom of 24 includes that endpoint.
-            var rule = new MapStyleRule(minZoom: Math.Min(minZoom, 22.999), maxZoom: Math.Min(maxZoom, 23), geometryType: geometry, sortKeyExpression: type is "fill" or "line" or "circle" && layout.ValueKind != JsonValueKind.Undefined && layout.TryGetProperty(type + "-sort-key", out JsonElement sortKey) ? MapStyleExpression.Parse(sortKey.GetRawText()) : null)
+            var rule = new MapStyleRule(minZoom: Math.Min(minZoom, 22.999), maxZoom: Math.Min(maxZoom, 23), geometryType: geometry, sortKeyExpression: type is "fill" or "line" or "circle" && layout.ValueKind != JsonValueKind.Undefined && layout.TryGetProperty(type + "-sort-key", out JsonElement sortKey) ? MapStyleExpression.Parse(sortKey.GetRawText()) : null, visibilityExpression: visibilityExpression)
             {
                 IncludePolygonOutlines = type == "line",
                 FeaturePredicate = layer.TryGetProperty("filter", out JsonElement filter) ? CompileFilter(filter) : null,

@@ -810,6 +810,68 @@ public sealed class CartographicStyleTests
         Assert.Equal(0, canvas.End().Count);
     }
 
+    /// <summary>Camera visibility gates all geometry, prepared symbols and background viewport passes.</summary>
+    /// <param name="kind">Style layer family.</param>
+    /// <returns>Hidden/visible recording assertions.</returns>
+    [Theory]
+    [InlineData("fill")]
+    [InlineData("line")]
+    [InlineData("circle")]
+    [InlineData("background")]
+    [InlineData("icon")]
+    [InlineData("text")]
+    public async Task CameraLayerVisibilityAsync(string kind)
+    {
+        string type = kind is "icon" or "text" ? "symbol" : kind;
+        string source = kind == "fill" ? "parks" : kind == "line" ? "roads" : "poi";
+        string extra = kind == "icon" ? ",\"icon-image\":\"marker\"" : kind == "text" ? ",\"text-font\":[\"Test Font\"],\"text-field\":\"Cafe\"" : string.Empty;
+        string binding = type == "background" ? string.Empty : ",\"source\":\"osm\",\"source-layer\":\"" + source + "\"";
+        string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"x\",\"type\":\"" + type + "\"" + binding + ",\"layout\":{\"visibility\":[\"step\",[\"zoom\"],\"none\",1,\"visible\"]" + extra + "}}]}";
+        var texts = new Dictionary<string, MapLibreTextCatalog> { ["x"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, ["Test Font"]) };
+        MapStyle style = MapLibreStyle.Parse(json, "schema", "revision", "osm", new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") }, texts);
+        Assert.False(style.Layers[0].Rule!.IsVisible(0));
+        Assert.True(style.Layers[0].Rule!.IsVisible(1));
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        Assert.Equal(1, Record(scene.Map).Count);
+        scene.Map.SetCamera(new(0, 0, 1));
+        Assert.True(Record(scene.Map).Count > 1);
+    }
+
+    /// <summary>Bad visibility values fail atomically without source matches and cannot depend on features.</summary>
+    /// <param name="result">Invalid visibility result.</param>
+    /// <returns>Atomic failure assertions.</returns>
+    [Theory]
+    [InlineData("null")]
+    [InlineData("true")]
+    [InlineData("\"hidden\"")]
+    [InlineData("1")]
+    public async Task InvalidLayerVisibilityAsync(string result)
+    {
+        var rule = new MapStyleRule(visibilityExpression: MapStyleExpression.Parse(result));
+        await using Scene scene = await Scene.CreateAsync([new("absent", default, rule: rule)]);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+        Assert.Throws<ArgumentException>(() => new MapStyleRule(visibilityExpression: MapStyleExpression.Parse("""["case",true,"visible",["get","visibility"]]""")));
+    }
+
+    /// <summary>Hidden layers do not evaluate feature paint and become validated when made visible.</summary>
+    /// <returns>Lazy hidden-paint assertions.</returns>
+    [Fact]
+    public async Task HiddenLayerPaintValidationAsync()
+    {
+        var rule = new MapStyleRule(visibilityExpression: MapStyleExpression.Parse("""["step",["zoom"],"none",1,"visible"]"""));
+        var layer = new MapStyleLayer("roads", default, new StrokeStyle2D(), rule: rule, lineOffsetExpression: MapStyleExpression.Parse("""["get","missing"]"""));
+        await using Scene scene = await Scene.CreateAsync([layer]);
+        Assert.Equal(1, Record(scene.Map).Count);
+        scene.Map.SetCamera(new(0, 0, 1));
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
     /// <summary>Center gaps produce two colored lanes without erasing the underlying map.</summary>
     /// <param name="dashed">Use dashed lane strokes.</param>
     /// <param name="gap">Logical center gap.</param>

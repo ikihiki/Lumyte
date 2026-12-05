@@ -267,7 +267,7 @@ public sealed class MapStyleLayer
             throw new ArgumentOutOfRangeException(nameof(zoom));
         }
 
-        if (!IsBackground || (Rule is not null && (zoom < Rule.MinZoom || zoom >= Rule.MaxZoom)))
+        if (!IsBackground || (Rule is not null && !Rule.IsVisible(zoom)))
         {
             return null;
         }

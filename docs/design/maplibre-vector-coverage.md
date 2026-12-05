@@ -25,7 +25,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 ### fill
 
 - `layout.fill-sort-key`: 制限付き（literal／数値式、source tile内で昇順・同値は入力順。GPU／公式bucket比較未検証）
-- `layout.visibility`: 基本対応（literal visible/none）
+- `layout.visibility`: 基本対応（literal／camera式 visible/none。属性依存は拒否、GPU比較未検証）
 - `paint.fill-antialias`: 未対応
 - `paint.fill-opacity`: 基本対応（literal／対応済み式）
 - `paint.fill-layer-opacity`: 未対応
@@ -44,7 +44,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.line-miter-limit`: 基本対応（literal／対応済み式）
 - `layout.line-round-limit`: 未対応
 - `layout.line-sort-key`: 制限付き（literal／数値式、source tile内で昇順・同値は入力順。GPU／公式bucket比較未検証）
-- `layout.visibility`: 基本対応（literal visible/none）
+- `layout.visibility`: 基本対応（literal／camera式 visible/none。属性依存は拒否、GPU比較未検証）
 - `paint.line-opacity`: 基本対応（literal／対応済み式）
 - `paint.line-layer-opacity`: 未対応
 - `paint.line-layer-blend`: 未対応
@@ -62,7 +62,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 ### circle
 
 - `layout.circle-sort-key`: 制限付き（literal／数値式、source tile内で昇順・同値は入力順。GPU／公式bucket比較未検証）
-- `layout.visibility`: 基本対応（literal visible/none）
+- `layout.visibility`: 基本対応（literal／camera式 visible/none。属性依存は拒否、GPU比較未検証）
 - `paint.circle-radius`: 基本対応（literal／対応済み式）
 - `paint.circle-color`: 基本対応（literal／対応済み式）
 - `paint.circle-blur`: 未対応
@@ -77,7 +77,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 
 ### background
 
-- `layout.visibility`: 基本対応（literal visible/none）
+- `layout.visibility`: 基本対応（literal／camera式 visible/none。属性依存は拒否、GPU比較未検証）
 - `paint.background-color`: 基本対応（literal／camera式、任意のpainter順序・複数背景・zoom範囲。GPU比較未検証）
 - `paint.background-pattern`: 未対応
 - `paint.background-opacity`: 基本対応（literal／camera式、任意のpainter順序・複数背景・zoom範囲。GPU比較未検証）
@@ -130,7 +130,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.text-optional`: 未対応
 - `layout.symbol-height-offset`: 未対応
 - `layout.symbol-height-anchor`: 未対応
-- `layout.visibility`: 基本対応（literal visible/none）
+- `layout.visibility`: 基本対応（literal／camera式 visible/none。属性依存は拒否、GPU比較未検証）
 - `paint.icon-opacity`: 制限付き（明示icon-color併用時のみ。literal／feature・zoom式、塗りとhaloのalphaへ合成。GPU／SDF sprite比較未検証）
 - `paint.icon-color`: 制限付き（事前準備vectorを単色maskとして明示tint。literal／feature・zoom式。GPU／SDF sprite比較未検証）
 - `paint.icon-halo-color`: 制限付き（明示icon-color併用時のみ。literal／feature・zoom式。GPU／SDF sprite比較未検証）
@@ -453,3 +453,18 @@ stroke join/cap envelope must stay within 1024 logical pixels, with a conservati
 the displaced segment length before recording either lane.
 Sharp corners, independent dash phase around curves, joined end caps, overlapping
 lane alpha, tile seams and official/GPU pixel equivalence remain unverified.
+
+
+## Camera visibility group
+
+MapStyleRule.VisibilityExpression/IsVisible adds shared camera-only visible/none
+evaluation for fill, line, circle, background, prepared text and icons.
+Zoom range gates visibility first; invisible passes skip paint preflight,
+tile/world-copy placement, label margins, sorting, labels and drawing.
+Active invalid visibility outputs fail before canvas writes even when the source
+layer is absent. Hidden invalid paint is checked when the layer becomes visible.
+Feature dependencies are rejected even in unused branches, and a single immutable
+dummy feature avoids per-query allocations. Backgrounds with expressions remain
+ordered passes, not the always-on first-background fast path.
+Feature visibility, official default/fallback/typechecking differential tests and
+GPU/Browser parity remain open.

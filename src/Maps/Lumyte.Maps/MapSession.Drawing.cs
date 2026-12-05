@@ -31,6 +31,11 @@ public sealed partial class MapSession
                 canvas.FillRect(new(0, 0, _viewport.X, _viewport.Y), _style.Background);
                 foreach (MapStyleLayer paint in _style.Layers)
                 {
+                    if (paint.Rule is not null && !paint.Rule.IsVisible(Camera.Zoom))
+                    {
+                        continue;
+                    }
+
                     if (paint.IsBackground)
                     {
                         if (paint.ResolveBackgroundColor(Camera.Zoom) is { } backgroundColor)
@@ -235,7 +240,7 @@ public sealed partial class MapSession
 
     private double ActiveLabelMargin(MapStyleLayer paint)
     {
-        if (paint.Rule is not null && (Camera.Zoom < paint.Rule.MinZoom || Camera.Zoom >= paint.Rule.MaxZoom))
+        if (paint.Rule is not null && !paint.Rule.IsVisible(Camera.Zoom))
         {
             return 0;
         }
@@ -303,6 +308,11 @@ public sealed partial class MapSession
     {
         placement = default;
         copies = 0;
+        if (paint.Rule is not null && !paint.Rule.IsVisible(Camera.Zoom))
+        {
+            return false;
+        }
+
         Entry entry = item.Entry;
         if (entry.Lease is null || (_spatial ? !IsCurrent(entry) : _options.SelectVisibleTiles && entry.Id.Zoom != SourceZoom))
         {
@@ -375,6 +385,11 @@ public sealed partial class MapSession
         long labelCandidates = 0;
         foreach (MapStyleLayer paint in _style.Layers)
         {
+            if (paint.Rule is not null && !paint.Rule.IsVisible(Camera.Zoom))
+            {
+                continue;
+            }
+
             if (paint.IsBackground)
             {
                 _ = paint.ResolveBackgroundColor(Camera.Zoom);
