@@ -151,6 +151,65 @@ public sealed class CartographicStyleTests
         Assert.Equal(2, texture.DisposeCount);
     }
 
+    /// <summary>Alias namespaces pin one owner once and stop waits for the complete catalog submission.</summary>
+    /// <returns>The grouped lifetime assertions.</returns>
+    [Fact]
+    public async Task RasterCatalogNamespacesAsync()
+    {
+        var texture = new RasterTexture();
+        var view = (RasterView)texture.CreateView();
+        var sampler = new RasterSampler();
+        var manifest = MapLibreSpriteManifest.Parse("""{"icon":{"x":0,"y":0,"width":1,"height":1}}""", 16, 16);
+        await using var owner = MapSpriteAtlasOwner.AdoptUploaded(texture, view, sampler, manifest, 1);
+        var input = new Dictionary<string, MapSpriteAtlasOwner> { ["default"] = owner, ["theme"] = owner };
+        using var catalog = MapSpriteCatalogUse.Acquire(input);
+        input.Clear();
+        Assert.Equal(2, catalog.Sprites.Count);
+        Assert.Same(catalog.Sprites["icon"], catalog.Sprites["theme:icon"]);
+        using var submission = new RasterSubmission();
+        catalog.AttachSubmission(submission);
+        Task stop = owner.DisposeAsync().AsTask();
+        Assert.False(stop.IsCompleted);
+        Assert.Throws<InvalidOperationException>(() => catalog.Retire());
+        Assert.False(texture.Disposed);
+        submission.Complete();
+        catalog.Retire();
+        catalog.Retire();
+        await stop;
+        Assert.True(texture.Disposed);
+        Assert.Throws<ObjectDisposedException>(() => _ = catalog.Sprites);
+    }
+
+    /// <summary>Qualified collisions, stopped members, cancellation and metadata excess rollback every acquired member.</summary>
+    /// <returns>The preparation rollback assertions.</returns>
+    [Fact]
+    public async Task RasterCatalogRollbackAsync()
+    {
+        var a = new RasterTexture();
+        var b = new RasterTexture();
+        var first = MapLibreSpriteManifest.Parse("""{"theme:icon":{"x":0,"y":0,"width":1,"height":1}}""", 16, 16);
+        var second = MapLibreSpriteManifest.Parse("""{"icon":{"x":0,"y":0,"width":1,"height":1}}""", 16, 16);
+        await using var left = MapSpriteAtlasOwner.AdoptUploaded(a, a.CreateView(), new RasterSampler(), first, 1);
+        await using var right = MapSpriteAtlasOwner.AdoptUploaded(b, b.CreateView(), new RasterSampler(), second, 1);
+        var owners = new Dictionary<string, MapSpriteAtlasOwner> { ["default"] = left, ["theme"] = right };
+        Assert.Throws<ArgumentException>(() => MapSpriteCatalogUse.Acquire(owners));
+        using (MapSpriteAtlasUse proof = left.BeginUse())
+        {
+            Assert.Single(proof.Sprites);
+        }
+
+        owners = new() { ["a"] = left, ["b"] = right };
+        Assert.Throws<InvalidOperationException>(() => MapSpriteCatalogUse.Acquire(owners, maxEntries: 1));
+        Assert.Throws<InvalidOperationException>(() => MapSpriteCatalogUse.Acquire(owners, maxMetadataBytes: 512));
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+        Assert.Throws<OperationCanceledException>(() => MapSpriteCatalogUse.Acquire(owners, cancellationToken: stop.Token));
+        await right.DisposeAsync();
+        Assert.Throws<ObjectDisposedException>(() => MapSpriteCatalogUse.Acquire(owners));
+        using MapSpriteAtlasUse finalProof = left.BeginUse();
+        Assert.False(a.Disposed);
+    }
+
     /// <summary>Unsupported SDF and invalid image regions fail during preparation, never midway through recording.</summary>
     [Fact]
     public void RasterPreparationValidation()

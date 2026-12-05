@@ -34,3 +34,22 @@ Directly borrowed MapPreparedSprite remains available when the host already owns
 equivalent GPU lifetime management. CPU MapLibreSpritePixels can be disposed after
 a completed upload has independently established GPU content; no raster style
 borrows CPU pixel storage.
+
+## Namespaced multi-atlas frame catalogs
+
+MapSpriteCatalogUse.Acquire(namespaceOwners) reserves all member uses before recording.
+It supports1..16 namespaces,4096 total qualified images and an explicit flattened
+metadata budget. Namespace default keeps image names; others produce id:name.
+Qualified collisions (including default image names containing namespace prefixes)
+reject instead of overwriting. The same owner under multiple namespace aliases is
+pinned once. Preparation failure/cancellation rolls back all acquired unsubmitted
+uses; original owners are never transferred to the catalog.
+
+Pass catalog.Sprites to ParseWithRasterIcons, attach the consuming submission to the
+catalog, then retire it after confirmed completion and BEFORE disposing the handle.
+The same submission pins every distinct member atlas. Catalog disposal follows
+the same unsubmitted/completed-only rules as single-atlas uses; cancelled/failed/
+unconfirmed waits do not allow release. Keep handles and catalog available on
+attachment/retirement errors; never force rollback a possibly submitted atlas.
+Access after retirement begins rejects; pre-retirement references are borrowed,
+not independent owners. Each atlas owner still stops/disposes independently.

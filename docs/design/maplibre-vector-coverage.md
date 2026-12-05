@@ -1003,3 +1003,21 @@ attachment/retirement across all opacity/rotation/DPI cases. Full Session451 pas
 0 skipped (443 CPU +8 actual Vulkan), /tmp/lumyte-atlas-fence-owner-final.log.
 Upload remains application-managed and must complete BEFORE adoption; this helper
 does not solve failed-upload/device-loss teardown or hardware/Browser/AOT equivalence.
+
+## Namespaced multi-atlas catalog uses (CPU + Vulkan verified)
+MapSpriteCatalogUse atomically reserves1..16 namespaces/owners, flattens<=4096
+qualified images under a metadata budget and copies read-only references. Default
+names remain unprefixed; other IDs use id:name. Duplicate qualified names reject
+rather than overwrite, including default-prefix collisions. Reference-identical
+owners across aliases consume one use only. Any preparation exception/cancellation/
+stopped-member/admission/capacity error rolls back all unsubmitted acquired leases.
+One consuming submission attaches to every distinct member; only confirmed completion
+(or no submission) permits retirement. Resources stay pinned on unconfirmed work,
+and partial retirement progress cannot expose a catalog for new recording.
+Tests verify alias deduplication under owner use-cap1, copied inputs, pending stop/
+no early release, collision/capacity/cancellation/stopped-member rollback. Dedicated
+actual raster Vulkan fixture now imports theme:icon from a flattened default/theme
+catalog and retires through the real consuming submission for all alpha/rotation/DPI
+pixel checks. Official Fallout Session453 passed/0 skipped (445 CPU +8 Vulkan):
+/tmp/lumyte-sprite-catalog-verified.log. This does not automate HTTP acquisition/
+upload of every atlas or implement SDF/bitmap tint/halo/pattern compatibility.
