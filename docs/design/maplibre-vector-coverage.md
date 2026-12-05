@@ -292,3 +292,6 @@ icon/text-translateに対応済みcamera expressionを接続。public ScreenTran
 全label layerのtranslationをcanvas書込み前に検証し、候補なしでも不正pair・型・非有限結果を検出する。
 Session247成功／GPU7スキップ。literal／expression-selected iconの補間とrecord座標、textのexpression pair、欠損・短い配列・数値文字列・float overflow、候補なしatomic failureを試験。
 legacy function／anchor式／公式GPU差分は未対応。既存回転なしcameraのmapとviewport anchorは同値。
+
+## UTF-16 slice preservation and scratch removal
+文字列sliceのRune配列・StringBuilder・文字ごとの一時文字列を廃止し、bounded UTF-16文字列を走査して結果substringのみ生成する。正常なsurrogate pairは1 code point、単独surrogateは元のUTF-16 unitのまま保持する。lengthとsliceのindex規則を統一。最大16384文字と不正surrogate混在のfeature属性を試験。Session249成功／GPU7スキップ。公式fixture差分・全体の割当会計は未完で、描画プロパティ数の増加とは数えない。
