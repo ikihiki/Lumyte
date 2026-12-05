@@ -138,7 +138,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `paint.icon-halo-blur`: 未対応
 - `paint.icon-translate`: 部分対応（literal、rotation-free camera。式／公式GPU比較未検証）
 - `paint.icon-translate-anchor`: 部分対応（literal、rotation-free camera。式／公式GPU比較未検証）
-- `paint.text-opacity`: 基本対応（prepared point text、literalのみ）
+- `paint.text-opacity`: 基本対応（prepared text、literal／camera-only色式。属性式は未対応）
 - `paint.text-color`: 基本対応（prepared point text、literalのみ）
 - `paint.text-halo-color`: 基本対応（prepared point text、literal、text-opacityを適用）
 - `paint.text-halo-width`: 部分対応（literal、own path strokeで外側距離を近似。GPU/SDF一致未検証）
@@ -313,3 +313,8 @@ Session264成功／GPU7スキップ。0／8／32のrecord行列とem offset、zo
 ## Camera text sizing with logical halo
 camera scale expressionとhaloの併用制限を解除。public ResolveHaloWidthはlocal stroke幅をscaleで補償し、logical画面幅を維持する（従来のliteral scaleの意味は変更しない）。collision boundsにはlogical haloを使用し、visibility marginは保守的なunit-scale boundsを拡張する。既存Chargeのhalo二重予約を維持。size0は非表示、補償幅のfloat overflowは候補なしでもcanvas書込み前に拒否。
 Session268成功／GPU7スキップ。size0／8／32のstroke幅×record transformと件数、空候補でのoverflow atomic failureを確認。GPU画素一致、極小サイズの公式fallback、shapingは未検証。直前のcamera text size節のhalo制限はこのcheckpointで解消済み。
+
+
+## Camera prepared text color and batched verification
+public ColorExpression／ColorOpacity／ResolveColorをprepared label APIへ追加し、text-colorのcamera-only式をfill overrideとして接続。元snapshotは不変、halo色は独立、literal text-opacityと色alphaを乗算する。camera値は候補ゼロでもpre-canvas検証。色文字列／typed colorのみ許可し、属性依存は拒否。固形paint overrideのみで、formatted textやglyph別の色指定ではない。
+Session272成功／GPU7スキップ、Maps104成功。record済みpaintのred→blue切替とalpha、候補なし不正色atomic failureを検証。まとめたcamera rotation／icon size／text size／halo／color batchの回帰試験。公式fixture差分・GPU／Browser表示・動的opacity／halo色・feature依存paint等は未対応／未検証。

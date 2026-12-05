@@ -342,6 +342,8 @@ public sealed partial class MapSession
             return;
         }
 
+        Lumyte.Mathematics.Colors.SRgba<float>? colorOverride = style.ResolveColor(Camera.Zoom);
+        PaintGraph2D? fillOverride = colorOverride is { } color ? PaintGraph2D.Solid(color) : null;
         accepted.Add(bounds with { IgnorePlacement = style.IgnorePlacement });
         for (int pass = style.HaloWidth > 0 ? 0 : 1; pass < 2; pass++)
         {
@@ -357,7 +359,7 @@ public sealed partial class MapSession
                     }
                     else
                     {
-                        canvas.FillPath(placement.Geometry.Path, placement.Geometry.Paint);
+                        canvas.FillPath(placement.Geometry.Path, fillOverride ?? placement.Geometry.Paint);
                     }
                 }
                 finally

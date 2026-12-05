@@ -786,6 +786,50 @@ public sealed class CartographicStyleTests
         Assert.Equal(0, canvas.End().Count);
     }
 
+    /// <summary>Camera text color overrides preserve prepared geometry and compose opacity.</summary>
+    /// <returns>The recorded paint assertions.</returns>
+    [Fact]
+    public async Task CameraTextColorAsync()
+    {
+        var catalogs = new Dictionary<string, MapLibreTextCatalog> { ["labels"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, ["Test Font"]) };
+        const string Json = """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[{"id":"labels","type":"symbol","source":"osm","source-layer":"poi","layout":{"text-font":["Test Font"],"text-field":"Cafe","text-allow-overlap":true},"paint":{"text-color":["step",["zoom"],"red",1,"#0000ff80"],"text-opacity":0.5}}]}""";
+        MapStyle style = MapLibreStyle.Parse(Json, "schema", "revision", "osm", null, catalogs);
+        MapLabelStyle label = style.Layers[0].Label!;
+        Assert.Equal(0.5f, label.ResolveColor(0)!.Value.A);
+        Assert.InRange(label.ResolveColor(1)!.Value.A, 0.2509f, 0.2511f);
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        DrawList2D redRecording = Record(scene.Map);
+        Assert.Equal(3, redRecording.Count);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        FillPathCommand2D red = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(redRecording)!).OfType<FillPathCommand2D>().First();
+        Assert.Equal(new Lumyte.Mathematics.Colors.SRgba<float>(1, 0, 0, 0.5f), Assert.IsType<SolidPaintNode2D>(red.Paint.Root).Color);
+        scene.Map.SetCamera(new(0, 0, 1));
+        DrawList2D blueRecording = Record(scene.Map);
+        Assert.Equal(3, blueRecording.Count);
+        FillPathCommand2D blue = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(blueRecording)!).OfType<FillPathCommand2D>().First();
+        Assert.Equal(1, Assert.IsType<SolidPaintNode2D>(blue.Paint.Root).Color.B);
+        Assert.InRange(Assert.IsType<SolidPaintNode2D>(blue.Paint.Root).Color.A, 0.2509f, 0.2511f);
+    }
+
+    /// <summary>Invalid camera color results fail before canvas writes without candidates.</summary>
+    /// <param name="result">Invalid color output.</param>
+    /// <returns>The atomic assertions.</returns>
+    [Theory]
+    [InlineData("null")]
+    [InlineData("42")]
+    [InlineData("\"bad-color\"")]
+    public async Task InvalidCameraColorAsync(string result)
+    {
+        var label = new MapLabelStyle(new Dictionary<string, TextLayout2D>(), colorExpression: MapStyleExpression.Parse("[\"step\",[\"zoom\"],\"red\",1," + result + "]"));
+        await using Scene scene = await Scene.CreateAsync([MapStyleLayer.Labels("absent", label)]);
+        scene.Map.SetCamera(new(0, 0, 1));
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+        Assert.Throws<ArgumentException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D>(), colorExpression: MapStyleExpression.Parse("""["get","color"]""")));
+    }
+
     /// <summary>Camera rotation reaches literal and selected icon transforms.</summary>
     /// <param name="selected">Whether selection uses an expression.</param>
     /// <returns>The recording assertions.</returns>
