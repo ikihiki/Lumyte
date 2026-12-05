@@ -4,6 +4,13 @@
 未対応項目を読み飛ばして網羅とみなさず、項目ごとの実装・試験・制限を管理します。
 raster/terrain/hillshade/fill-extrusion等はこの2D目標の対象外です。
 
+## 描画基盤の統合確認
+
+main `5b60f7f3`（静的SVG拡張、クリップunion、sRGBグラデーション補間）を取り込み済み。
+既存MapLibre APIはそのまま利用可能で、追加の互換修正は不要でした。
+Fallout TestでMaps Session 209件成功／GPU 7件スキップ、Maps 104件成功、Drawing2D 504件成功。
+GPU画素一致・Browser表示検証や、SVG機能を利用した新しいMapLibreプロパティ対応は含みません。
+
 ## 仕様スナップショット
 
 Source: https://github.com/maplibre/maplibre-style-spec/blob/main/src/reference/v8.json
