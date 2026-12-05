@@ -32,7 +32,8 @@ public sealed class MapLabelStyle
     /// <param name="maxAngle">Maximum bend in degrees between prepared glyph outlines, from zero to 180.</param>
     /// <param name="pointScale">Nonnegative finite point-symbol scale.</param>
     /// <param name="pointRotation">Finite clockwise point-symbol rotation in degrees.</param>
-    public MapLabelStyle(IReadOnlyDictionary<string, TextLayout2D> layouts, string attributeName = "name", Vector2 offset = default, int maxLayouts = 4096, MapLabelPlacement placement = MapLabelPlacement.Point, bool avoidCollisions = false, float collisionPadding = 2, float haloWidth = 0, SRgba<float>? haloColor = null, float repeatDistance = 0, bool keepUpright = true, float maxAngle = 45, float pointScale = 1, float pointRotation = 0)
+    /// <param name="ignorePlacement">Whether accepted labels leave later collision placement unblocked.</param>
+    public MapLabelStyle(IReadOnlyDictionary<string, TextLayout2D> layouts, string attributeName = "name", Vector2 offset = default, int maxLayouts = 4096, MapLabelPlacement placement = MapLabelPlacement.Point, bool avoidCollisions = false, float collisionPadding = 2, float haloWidth = 0, SRgba<float>? haloColor = null, float repeatDistance = 0, bool keepUpright = true, float maxAngle = 45, float pointScale = 1, float pointRotation = 0, bool ignorePlacement = false)
     {
         ArgumentNullException.ThrowIfNull(layouts);
         ArgumentException.ThrowIfNullOrWhiteSpace(attributeName);
@@ -74,6 +75,7 @@ public sealed class MapLabelStyle
         RepeatDistance = repeatDistance;
         Placement = placement;
         AvoidCollisions = avoidCollisions;
+        IgnorePlacement = ignorePlacement;
         CollisionPadding = collisionPadding;
         HaloWidth = haloWidth;
         HaloColor = haloColor ?? new SRgba<float>(1, 1, 1, 1);
@@ -115,6 +117,9 @@ public sealed class MapLabelStyle
 
     /// <summary>Gets a value indicating whether earlier accepted labels block this pass.</summary>
     public bool AvoidCollisions { get; }
+
+    /// <summary>Gets a value indicating whether this label does not block later collision placement.</summary>
+    public bool IgnorePlacement { get; }
 
     /// <summary>Gets the nonnegative logical-pixel collision margin.</summary>
     public float CollisionPadding { get; }
@@ -158,7 +163,8 @@ public sealed class MapLabelStyle
     /// <param name="maxAngle">Maximum bend between prepared glyph outlines in degrees.</param>
     /// <param name="pointScale">Nonnegative finite point-symbol scale.</param>
     /// <param name="pointRotation">Clockwise point-symbol rotation in degrees.</param>
-    public static MapLabelStyle Icons(IReadOnlyDictionary<string, TextLayout2D> icons, MapStyleExpression selector, Vector2 offset = default, Vector2? anchor = null, bool avoidCollisions = true, float collisionPadding = 2, float haloWidth = 0, SRgba<float>? haloColor = null, MapLabelPlacement placement = MapLabelPlacement.Point, float repeatDistance = 0, bool keepUpright = true, float maxAngle = 45, float pointScale = 1, float pointRotation = 0)
+    /// <param name="ignorePlacement">Whether accepted labels leave later collision placement unblocked.</param>
+    public static MapLabelStyle Icons(IReadOnlyDictionary<string, TextLayout2D> icons, MapStyleExpression selector, Vector2 offset = default, Vector2? anchor = null, bool avoidCollisions = true, float collisionPadding = 2, float haloWidth = 0, SRgba<float>? haloColor = null, MapLabelPlacement placement = MapLabelPlacement.Point, float repeatDistance = 0, bool keepUpright = true, float maxAngle = 45, float pointScale = 1, float pointRotation = 0, bool ignorePlacement = false)
     {
         ArgumentNullException.ThrowIfNull(icons);
         ArgumentNullException.ThrowIfNull(selector);
@@ -173,7 +179,7 @@ public sealed class MapLabelStyle
             throw new ArgumentOutOfRangeException(nameof(anchor));
         }
 
-        var style = new MapLabelStyle(new Dictionary<string, TextLayout2D>(), offset: offset, avoidCollisions: avoidCollisions, collisionPadding: collisionPadding, haloWidth: haloWidth, haloColor: haloColor, placement: placement, repeatDistance: repeatDistance, keepUpright: keepUpright, maxAngle: maxAngle, pointScale: pointScale, pointRotation: pointRotation)
+        var style = new MapLabelStyle(new Dictionary<string, TextLayout2D>(), offset: offset, avoidCollisions: avoidCollisions, collisionPadding: collisionPadding, haloWidth: haloWidth, haloColor: haloColor, placement: placement, repeatDistance: repeatDistance, keepUpright: keepUpright, maxAngle: maxAngle, pointScale: pointScale, pointRotation: pointRotation, ignorePlacement: ignorePlacement)
         {
             _icons = new(StringComparer.Ordinal),
             _iconSelector = selector,
@@ -201,10 +207,10 @@ public sealed class MapLabelStyle
         return style;
     }
 
-    internal static MapLabelStyle ForSymbol(TextLayout2D symbol, Vector2 offset, bool avoidCollisions, float collisionPadding, float pointScale, float pointRotation)
+    internal static MapLabelStyle ForSymbol(TextLayout2D symbol, Vector2 offset, bool avoidCollisions, float collisionPadding, float pointScale, float pointRotation, bool ignorePlacement)
     {
         ArgumentNullException.ThrowIfNull(symbol);
-        var style = new MapLabelStyle(new Dictionary<string, TextLayout2D>(), offset: offset, avoidCollisions: avoidCollisions, collisionPadding: collisionPadding, pointScale: pointScale, pointRotation: pointRotation);
+        var style = new MapLabelStyle(new Dictionary<string, TextLayout2D>(), offset: offset, avoidCollisions: avoidCollisions, collisionPadding: collisionPadding, pointScale: pointScale, pointRotation: pointRotation, ignorePlacement: ignorePlacement);
         style._symbolCharge = Charge(symbol, 0);
         style._symbol = symbol;
         style._visibilityMargin = MeasureVisibilityMargin(symbol, offset, 0, style.CollisionPadding, pointScale);
