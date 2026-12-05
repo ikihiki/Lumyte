@@ -10,7 +10,7 @@
 
 ## 決定
 
-固定した usvg 0.45.1 で SVG を正規化し、表現可能な静的な単色図形だけを既存の二次元コマンドへ変換する。XML、CSS、パス構文を独自実装せず、描画エンジンの拡張や画像化による代用も行わない。正規化後に未対応の機能が残る場合は文書全体を拒否する。
+固定した usvg 0.45.1 で SVG を正規化し、表現可能な静的図形を二次元コマンドへ変換する。XML、CSS、パス構文を独自実装せず、画像化による代用も行わない。描画エンジンには既定動作を維持する明示的 sRGB 補間と clip 和集合を追加する。正規化後に未対応の機能が残る場合は文書全体を拒否する。
 
 ### 利用者の変更前・変更後
 
@@ -46,15 +46,17 @@ DrawList2D drawing = canvas.End();
 
 ### 対応範囲と誤差
 
-基本図形、相対命令と円弧を含むパス、内部 use、usvg が解決する CSS と継承、viewBox、アフィン変換を扱う。描画対象は単色の塗りと線、NonZero と EvenOdd、塗りと線の順序、塗りと線それぞれの不透明度である。線は実線、butt・round・square の端点、miter・round・bevel の接合に限定する。
+基本図形、相対命令と円弧を含むパス、内部 use、usvg が解決する CSS と継承、viewBox、アフィン変換を扱う。描画対象は単色および sRGB 線形・放射グラデーションの塗りと線、NonZero と EvenOdd、塗りと線の順序、塗りと線それぞれの不透明度である。線は実線と破線（オフセットを含む）、butt・round・square の端点、miter・round・bevel の接合に限定する。
+
+破線は usvg が正規化した配列とオフセットを tiny-skia-path でローカル座標の部分パスへ分割し、既存の線描画へ渡す。塗りのパスは変更しない。曲線長の数値近似と既存の幾何・出力予算に従い、画像化しない。
 
 ルートの表示領域で切り抜き、既存の DrawingCanvas2D の変換とクリップの内側で再生する。呼び出し元の状態は変更しない。96 DPI でサイズを解決し、サイズ変更は呼び出し側の変換で行う。単精度の幾何と既存の曲線分割・アンチエイリアスを使うため、別の SVG 描画系との画素一致は保証しない。
 
 ### 変換側で拒否する機能
 
-正規化された木のグループ不透明度、任意の clipPath、アルファ・輝度マスク、フィルター、非通常ブレンド、明示的な分離、線の破線・オフセット・miter-clip、shape-rendering の crispEdges・optimizeSpeed を拒否する。入力の none 以外の vector-effect も拒否する。既存の RenderGraph のグループ不透明度や一部の画像効果は存在するが、初期 API は純粋な DrawingCanvas2D と共通の記録だけを返す。PaintGraph2D の合成は描画先をサンプルしないため、レイヤーブレンドの代用にはしない。
+正規化された木のアルファ・輝度マスク、フィルター、非通常ブレンド、明示的な分離、線の miter-clip、shape-rendering の crispEdges・optimizeSpeed を拒否する。入力の none 以外の vector-effect も拒否する。既存の RenderGraph のグループ不透明度や一部の画像効果は存在するが、API は純粋な DrawingCanvas2D と共通の記録だけを返す。通常合成のグループ不透明度は完了した静的ベクトル source を Layers/Opacity DAG にまとめ、一度だけ適用する。PaintGraph2D の合成は描画先をサンプルしないため、描画先依存のレイヤーブレンドの代用にはしない。
 
-線形・放射グラデーションとベクトルパターンも拒否する。既存のグラデーションは線形光で評価される一方、SVG の既定は sRGB であり、色空間を黙って置き換えない。パターンのためのタイル描画も追加しない。画像、文字、foreignObject、script、animate、animateMotion、animateTransform、set は入力 XML で検出して拒否する。文字の flattened 表現や画像のデコードは初期範囲に含めず、システムフォントも読み込まない。
+ベクトルパターンを拒否する。既存のグラデーションの既定は線形光のまま維持し、SVG は明示的 sRGB 補間を選ぶ。色空間を黙って置き換えない。パターンのためのタイル描画も追加しない。画像、文字、foreignObject、script、animate、animateMotion、animateTransform、set は入力 XML で検出して拒否する。文字の flattened 表現や画像のデコードは初期範囲に含めず、システムフォントも読み込まない。
 
 ### 上流の解析で省略される機能
 
@@ -104,6 +106,14 @@ XML と SVG の解析エラー、未対応の正規化結果、深さ 128 また
 
 ## 結果と影響
 
-静的な単色アイコンを既存の二次元描画と同じ送信経路で利用できる。既存 API を変更しない一方、利用者は対応範囲を確認し、ネイティブライブラリを配布する必要がある。
+静的な多色アイコンを既存の二次元描画と同じ送信経路で利用できる。既定の補間動作を変更しない一方、利用者は対応範囲を確認し、ネイティブライブラリを配布する必要がある。
 
 受け入れ条件は実際の usvg 解析から既存のパス・塗り・線・変換・クリップに至る検証、未対応機能と無効入力の拒否、ネイティブの所有権とエラーの検証である。描画経路のスモーク検証と、対象環境のビルド・配布確認を行い、未検証のプラットフォームの画素一致を保証しない。
+
+単一路径の clipPath は、穴の fill rule・変換・入れ子グループの交差を保持してベクトル clip stack に記録する。兄弟への clip 漏れを回帰テストする。複数の路径子は独立した winding 判定のサンプル単位 OR として和集合を表現し、入れ子 clip stack とは AND を取る。逆 winding の相殺や異なる fill rule を保持し、clip cache の同値判定にも和集合境界を含める。clip 内の正規化グループ・子要素の clip は opaque vector source DAG で表現し、各分岐の交差を計算した後に兄弟との和集合を取る。native word stream に clip/save/restore と vector source/capture を追加するため managed/native は一致したビルドを配布する。
+
+線形・放射グラデーションは usvg の transform・焦点・spread・stop alpha を保持する。SVG の repeat/reflect は [0,1] を周期として扱うため端点 stop を補う。Drawing2D に既定値を変えない明示的 sRGB 補間を追加し、encoded premultiplied sRGB で補間した結果を一度だけ線形光へ変換して合成する。直接 evaluator と fixed-record evaluator、gradient 共有キーに補間指定を保持する。usvg の公開 tree が保持しない明示的非 sRGB 属性と CSS color-interpolation 指定は例外とし、stop の近似で代用しない。
+
+不透明度グループ内の線は usvg/tiny-skia により破線分割後にベクトル輪郭へ展開し、塗り・線順序と gradient 空間を維持する。グループを独立した記録として構築し、その完成 source を一つの DrawPaintGraph として親へ戻す。clip の和集合は sample 単位の不透明な mask graph とし、入れ子 clip は source-in の交差とする。既存の paint DAG depth/node 制限を適用する。
+
+clip 内で交差する子と通常の兄弟が混在する場合は、clip tree をベクトル DAG として保持する。clipPath 自体への clip 指定、子の clip、親 transform とグループ不透明度を組み合わせた画素テストを Vulkan/wgpu の通常・pipeline-template 経路で検証する。SVG として無効な clipPath 子（例: 直接の g）は upstream usvg による破棄の可能性があり、ブラウザー全体との同一性は保証しない。

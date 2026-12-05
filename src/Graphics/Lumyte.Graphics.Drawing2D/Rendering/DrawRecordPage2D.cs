@@ -496,7 +496,7 @@ internal sealed class DrawRecordPage2D
     private static bool SameGradient(List<Vector4> leftData, DrawingInstruction left, List<Vector4> rightData, DrawingInstruction right)
     {
         if (left.Kind != right.Kind || left.Mode != right.Mode || left.Count != right.Count
-            || !SameBits(left.T0, right.T0) || !SameBits(left.T1, right.T1) || !SameBits(left.A, right.A) || !SameBits(left.B, right.B))
+            || !SameBits(left.T0, right.T0) || !SameBits(left.T1, right.T1) || !SameBits(left.A, right.A) || !SameBits(left.B, right.B) || !SameBits(left.C, right.C))
         {
             return false;
         }
@@ -564,7 +564,7 @@ internal sealed class DrawRecordPage2D
                     Numeric.Add(n.B);
                 }
 
-                Numeric.Add(Bits(stops, n.Count, n.Mode, 0));
+                Numeric.Add(Bits(stops, n.Count, n.Mode, (uint)n.C.X));
                 kind = n.Kind - 4; length = n.Kind == 8 ? 4u : 5u; break;
             case 9:
             case 15:

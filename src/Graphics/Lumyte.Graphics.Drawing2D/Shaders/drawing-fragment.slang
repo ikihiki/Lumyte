@@ -75,7 +75,7 @@ float4 composite(float4 s, float4 b, uint mode)
     else mixed = float3(blendChannel(cs.r,cb.r,mode),blendChannel(cs.g,cb.g,mode),blendChannel(cs.b,cb.b,mode));
     return float4(s.rgb*(1-b.a)+b.rgb*(1-s.a)+s.a*b.a*mixed,s.a+b.a-s.a*b.a);
 }
-float4 colorLine(DrawingInstruction n, float t)
+float4 colorLineRaw(DrawingInstruction n, float t)
 {
     if(n.Count == 0) return 0;
     if(n.Count == 1) return arguments.Data.Load(n.First+1);
@@ -105,6 +105,18 @@ float4 colorLine(DrawingInstruction n, float t)
         left=i;
     }
     return arguments.Data.Load(n.First+(n.Count-1)*2+1);
+}
+// SVG gradients interpolate premultiplied encoded sRGB, not linear-light stops.
+float4 colorLine(DrawingInstruction n, float t)
+{
+    float4 value=colorLineRaw(n,t);
+    if(n.C.x==0 || value.a<=0) return value;
+    float3 encoded=saturate(value.rgb/value.a);
+    float3 linear;
+    linear.x=encoded.x<=0.04045 ? encoded.x/12.92 : pow((encoded.x+0.055)/1.055,2.4);
+    linear.y=encoded.y<=0.04045 ? encoded.y/12.92 : pow((encoded.y+0.055)/1.055,2.4);
+    linear.z=encoded.z<=0.04045 ? encoded.z/12.92 : pow((encoded.z+0.055)/1.055,2.4);
+    return float4(linear*value.a,value.a);
 }
 int tiled(int index, int extent, uint mode)
 {

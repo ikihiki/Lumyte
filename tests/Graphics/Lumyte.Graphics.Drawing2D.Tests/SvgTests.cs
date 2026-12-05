@@ -63,20 +63,141 @@ public sealed class SvgTests
         Assert.NotEmpty(PathFlattening2D.Stroke(PathFlattening2D.Flatten(stroke.Path, Matrix3x2.Identity), stroke.Style, stroke.State.Transform));
     }
 
+    /// <summary>Dash splitting happens before the SVG transform and retains stroke style.</summary>
+    [Fact]
+    public void PreservesDashedStrokeGeometryAndCallerState()
+    {
+        SvgDocument2D svg = Parse("<svg xmlns='http://www.w3.org/2000/svg' width='40' height='20'><path d='M0 5H20' fill='none' stroke='red' stroke-width='2' stroke-linecap='round' stroke-dasharray='4 2' stroke-dashoffset='2' transform='scale(2 1)'/></svg>");
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        canvas.Translate(new(3, 4));
+        svg.Draw(canvas);
+        canvas.FillRect(new(0, 0, 1, 1), new Lumyte.Mathematics.Colors.SRgba<float>(0, 0, 0, 1));
+        DrawList2D list = canvas.End();
+        StrokePathCommand2D stroke = Assert.IsType<StrokePathCommand2D>(list.Commands[0]);
+        Assert.Equal(2, stroke.Style.Width);
+        Assert.Equal(LineCap2D.Round, stroke.Style.Cap);
+        Assert.Equal(new Matrix3x2(2, 0, 0, 1, 3, 4), stroke.State.Transform);
+        Assert.Equal(4, stroke.Path.Segments.Count(segment => segment.Verb == PathVerb2D.Move));
+        Assert.NotEmpty(PathFlattening2D.Stroke(PathFlattening2D.Flatten(stroke.Path, Matrix3x2.Identity), stroke.Style, stroke.State.Transform));
+        Assert.Empty(list.Commands[1].State.Clip.Elements);
+        Assert.Equal(Matrix3x2.CreateTranslation(3, 4), list.Commands[1].State.Transform);
+    }
+
+    /// <summary>Vector clips intersect, transform independently, and do not leak to siblings.</summary>
+    [Fact]
+    public void ReplaysNestedSinglePathClipsWithoutLeakingState()
+    {
+        SvgDocument2D svg = Parse("""
+            <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40">
+            <defs>
+            <clipPath id="a" transform="translate(2 3)"><path clip-rule="evenodd" d="M0 0H8V8H0Z M2 2H6V6H2Z"/></clipPath>
+            <clipPath id="b"><circle cx="4" cy="4" r="4"/></clipPath>
+            </defs>
+            <g transform="translate(5 6)" clip-path="url(#a)">
+            <rect width="10" height="10" clip-path="url(#b)"/></g>
+            <rect width="2" height="2"/>
+            </svg>
+            """);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        canvas.Translate(new(10, 20));
+        svg.Draw(canvas);
+        DrawList2D list = canvas.End();
+        Assert.Equal(2, list.Commands.Count);
+        Assert.Equal(3, list.Commands[0].State.Clip.Elements.Count);
+        Assert.Single(list.Commands[1].State.Clip.Elements);
+        ClipElement2D outer = list.Commands[0].State.Clip.Elements[1];
+        Assert.Equal(FillRule2D.EvenOdd, outer.Rule);
+        Assert.Equal(new Vector2(7, 9), outer.Path.Segments[0].P0);
+        Assert.Equal(Matrix3x2.CreateTranslation(10, 20), outer.Transform);
+    }
+
+    /// <summary>Sibling clip contours remain a union with independent rules rather than cancelling or intersecting.</summary>
+    [Fact]
+    public void ImportsSiblingClipUnion()
+    {
+        SvgDocument2D svg = Parse("""
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">
+            <defs><clipPath id="c">
+            <path d="M1 1H9L1 9Z"/>
+            <path clip-rule="evenodd" d="M1 1V9L9 1Z"/>
+            </clipPath></defs>
+            <rect width="20" height="20" clip-path="url(#c)"/>
+            </svg>
+            """);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        svg.Draw(canvas);
+        DrawList2D list = canvas.End();
+        IReadOnlyList<ClipElement2D> clips = list.Commands[0].State.Clip.Elements;
+        Assert.Equal(3, clips.Count);
+        Assert.False(clips[1].UnionWithPrevious);
+        Assert.True(clips[2].UnionWithPrevious);
+        Assert.Equal(FillRule2D.EvenOdd, clips[2].Rule);
+    }
+
+    /// <summary>Resolved SVG gradients preserve transforms, spread, alpha and encoded-sRGB interpolation.</summary>
+    [Fact]
+    public void ImportsLinearAndRadialGradients()
+    {
+        SvgDocument2D svg = Parse("""
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">
+            <defs>
+            <linearGradient id="l" spreadMethod="reflect"><stop stop-color="red" stop-opacity=".5"/><stop offset="1" stop-color="blue"/></linearGradient>
+            <radialGradient id="r" cx=".5" cy=".5" r=".5" fx=".25" fy=".25"><stop stop-color="black"/><stop offset="1" stop-color="white"/></radialGradient>
+            </defs>
+            <rect width="20" height="10" fill="url(#l)" fill-opacity=".5"/>
+            <path d="M0 12L20 18" stroke="url(#r)" stroke-width="2" fill="none"/>
+            </svg>
+            """);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        svg.Draw(canvas);
+        DrawList2D list = canvas.End();
+        TransformPaintNode2D linearTransform = Assert.IsType<TransformPaintNode2D>(Assert.IsType<FillPathCommand2D>(list.Commands[0]).Paint.Root);
+        LinearPaintNode2D linear = Assert.IsType<LinearPaintNode2D>(linearTransform.Child);
+        Assert.True(linear.InterpolateSrgb);
+        Assert.Equal(ExtendMode2D.Reflect, linear.Extend);
+        Assert.Equal(0.25f, linear.Stops[0].Color.A);
+        Assert.Equal(0.5f, linear.Stops[^1].Color.A);
+        TransformPaintNode2D radialTransform = Assert.IsType<TransformPaintNode2D>(Assert.IsType<StrokePathCommand2D>(list.Commands[1]).Paint.Root);
+        Assert.True(Assert.IsType<RadialPaintNode2D>(radialTransform.Child).InterpolateSrgb);
+    }
+
+    /// <summary>Group alpha wraps the complete ordered vector source once, including outlined strokes and nested groups.</summary>
+    [Fact]
+    public void GroupOpacityWrapsCompletedVectorSource()
+    {
+        SvgDocument2D svg = Parse("""
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">
+            <g opacity=".5"><rect width="12" height="12" fill="red"/>
+            <g opacity=".5"><path d="M2 2L16 16" stroke="blue" stroke-width="3" stroke-dasharray="2 1"/></g>
+            </g><rect x="18" width="2" height="2"/>
+            </svg>
+            """);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        svg.Draw(canvas);
+        DrawList2D list = canvas.End();
+        Assert.Equal(2, list.Commands.Count);
+        DrawPaintGraphCommand2D group = Assert.IsType<DrawPaintGraphCommand2D>(list.Commands[0]);
+        Assert.Equal(0.5f, Assert.IsType<OpacityPaintNode2D>(group.Graph.Root).Opacity);
+        Assert.IsType<FillPathCommand2D>(list.Commands[1]);
+    }
+
     /// <summary>Unrepresentable normalized features fail rather than returning a partial drawing.</summary>
     /// <param name="content">The rejected content.</param>
     /// <param name="diagnostic">The explicit diagnostic fragment.</param>
     [Theory]
-    [InlineData("<g opacity='.5'><rect width='8' height='8'/></g>", "opacity")]
-    [InlineData("<path d='M0 0L8 8' stroke='red' stroke-dasharray='1 2'/>", "dash")]
-    [InlineData("<defs><linearGradient id='g'><stop stop-color='red'/><stop offset='1' stop-color='blue'/></linearGradient></defs><rect width='8' height='8' fill='url(#g)'/>", "gradient")]
     [InlineData("<rect width='8' height='8' shape-rendering='crispEdges'/>", "shape-rendering")]
     [InlineData("<rect width='8' height='8' shape-rendering='optimizeSpeed'/>", "shape-rendering")]
     [InlineData("<path d='M0 0L8 8' vector-effect='non-scaling-stroke'/>", "vector-effect")]
-    [InlineData("<defs><clipPath id='c'><rect width='4' height='4'/></clipPath></defs><rect width='8' height='8' clip-path='url(#c)'/>", "clip")]
     [InlineData("<defs><mask id='m'><rect width='4' height='4' fill='white'/></mask></defs><rect width='8' height='8' mask='url(#m)'/>", "mask")]
     [InlineData("<defs><filter id='f'><feGaussianBlur stdDeviation='1'/></filter></defs><rect width='8' height='8' filter='url(#f)'/>", "filter")]
     [InlineData("<rect width='8' height='8' style='mix-blend-mode:multiply'/>", "blend")]
+    [InlineData("<rect width='8' height='8' color-interpolation='linearRGB'/>", "color-interpolation")]
+    [InlineData("<style>.x {color-interpolation:linearRGB}</style>", "color-interpolation")]
     [InlineData("<text>hello</text>", "text")]
     [InlineData("<image href='https://example.invalid/image.png'/>", "image")]
     [InlineData("<image href='file:///etc/passwd'/>", "image")]

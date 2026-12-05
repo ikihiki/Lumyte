@@ -41,8 +41,9 @@ public sealed class PaintGraph2D
     /// <param name="end">The distinct finite end point.</param>
     /// <param name="stops">Nondecreasing finite color stops, copied in order.</param>
     /// <param name="extend">The extension rule.</param>
+    /// <param name="interpolateSrgb">Interpolate premultiplied sRGB, then decode once; false preserves linear-light interpolation.</param>
     /// <returns>The immutable paint graph.</returns>
-    public static PaintGraph2D LinearGradient(Vector2 start, Vector2 end, ReadOnlySpan<ColorStop2D> stops, ExtendMode2D extend = ExtendMode2D.Pad)
+    public static PaintGraph2D LinearGradient(Vector2 start, Vector2 end, ReadOnlySpan<ColorStop2D> stops, ExtendMode2D extend = ExtendMode2D.Pad, bool interpolateSrgb = false)
     {
         ModelValidation2D.Vector(start, nameof(start));
         ModelValidation2D.Vector(end, nameof(end));
@@ -52,7 +53,7 @@ public sealed class PaintGraph2D
         }
 
         Vector2 difference = end - start;
-        return LinearGradient(start, end, start + new Vector2(-difference.Y, difference.X), stops, extend);
+        return LinearGradient(start, end, start + new Vector2(-difference.Y, difference.X), stops, extend, interpolateSrgb);
     }
 
     /// <summary>Creates a full three-point COLRv1 linear gradient, preserving degenerate definitions.</summary>
@@ -61,14 +62,15 @@ public sealed class PaintGraph2D
     /// <param name="p2">The direction defining the origin's perpendicular line.</param>
     /// <param name="stops">Nondecreasing finite color stops, copied in order.</param>
     /// <param name="extend">The extension rule.</param>
+    /// <param name="interpolateSrgb">Interpolate premultiplied sRGB, then decode once; false preserves linear-light interpolation.</param>
     /// <returns>The immutable paint graph.</returns>
-    public static PaintGraph2D LinearGradient(Vector2 p0, Vector2 p1, Vector2 p2, ReadOnlySpan<ColorStop2D> stops, ExtendMode2D extend)
+    public static PaintGraph2D LinearGradient(Vector2 p0, Vector2 p1, Vector2 p2, ReadOnlySpan<ColorStop2D> stops, ExtendMode2D extend, bool interpolateSrgb = false)
     {
         ModelValidation2D.Vector(p0, nameof(p0));
         ModelValidation2D.Vector(p1, nameof(p1));
         ModelValidation2D.Vector(p2, nameof(p2));
         ModelValidation2D.EnumValue(extend, nameof(extend));
-        return new PaintGraph2D(new LinearPaintNode2D(p0, p1, p2, SnapshotStops(stops), extend));
+        return new PaintGraph2D(new LinearPaintNode2D(p0, p1, p2, SnapshotStops(stops), extend) { InterpolateSrgb = interpolateSrgb });
     }
 
     /// <summary>Creates a full two-circle COLRv1 radial gradient.</summary>
@@ -78,15 +80,16 @@ public sealed class PaintGraph2D
     /// <param name="r1">The finite signed second radius.</param>
     /// <param name="stops">Nondecreasing finite color stops, copied in order.</param>
     /// <param name="extend">The extension rule.</param>
+    /// <param name="interpolateSrgb">Interpolate premultiplied sRGB, then decode once; false preserves linear-light interpolation.</param>
     /// <returns>The immutable paint graph.</returns>
-    public static PaintGraph2D RadialGradient(Vector2 c0, float r0, Vector2 c1, float r1, ReadOnlySpan<ColorStop2D> stops, ExtendMode2D extend)
+    public static PaintGraph2D RadialGradient(Vector2 c0, float r0, Vector2 c1, float r1, ReadOnlySpan<ColorStop2D> stops, ExtendMode2D extend, bool interpolateSrgb = false)
     {
         ModelValidation2D.Vector(c0, nameof(c0));
         ModelValidation2D.Vector(c1, nameof(c1));
         ModelValidation2D.Finite(r0, nameof(r0));
         ModelValidation2D.Finite(r1, nameof(r1));
         ModelValidation2D.EnumValue(extend, nameof(extend));
-        return new PaintGraph2D(new RadialPaintNode2D(c0, r0, c1, r1, SnapshotStops(stops), extend));
+        return new PaintGraph2D(new RadialPaintNode2D(c0, r0, c1, r1, SnapshotStops(stops), extend) { InterpolateSrgb = interpolateSrgb });
     }
 
     /// <summary>Creates a concentric radial gradient with a zero-radius inner circle.</summary>
@@ -94,11 +97,12 @@ public sealed class PaintGraph2D
     /// <param name="radius">The finite positive outer radius.</param>
     /// <param name="stops">Nondecreasing finite color stops, copied in order.</param>
     /// <param name="extend">The extension rule.</param>
+    /// <param name="interpolateSrgb">Interpolate premultiplied sRGB, then decode once; false preserves linear-light interpolation.</param>
     /// <returns>The immutable paint graph.</returns>
-    public static PaintGraph2D RadialGradient(Vector2 center, float radius, ReadOnlySpan<ColorStop2D> stops, ExtendMode2D extend = ExtendMode2D.Pad)
+    public static PaintGraph2D RadialGradient(Vector2 center, float radius, ReadOnlySpan<ColorStop2D> stops, ExtendMode2D extend = ExtendMode2D.Pad, bool interpolateSrgb = false)
     {
         ModelValidation2D.Positive(radius, nameof(radius));
-        return RadialGradient(center, 0, center, radius, stops, extend);
+        return RadialGradient(center, 0, center, radius, stops, extend, interpolateSrgb);
     }
 
     /// <summary>Creates a sweep gradient in radians, clockwise from positive X in Y-down coordinates.</summary>
