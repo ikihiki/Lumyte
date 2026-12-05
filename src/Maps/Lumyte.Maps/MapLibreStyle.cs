@@ -455,7 +455,9 @@ public static class MapLibreStyle
         }
 
         (Vector2 screenTranslation, MapStyleExpression? screenExpression) = Translation(paint, "icon");
-        float scale = (float)Number(layout, "icon-size", 1);
+        MapStyleExpression? scaleExpression = layout.TryGetProperty("icon-size", out JsonElement sizeValue) && sizeValue.ValueKind == JsonValueKind.Array
+            ? MapStyleExpression.Parse(sizeValue.GetRawText()) : null;
+        float scale = scaleExpression is null ? (float)Number(layout, "icon-size", 1) : 1;
         (float rotation, MapStyleExpression? rotationExpression) = Rotation(layout, "icon-rotate");
         if (!float.IsFinite(rotation) || !float.IsFinite(scale))
         {
@@ -467,10 +469,10 @@ public static class MapLibreStyle
             TextLayout2D icon = icons[image.GetString()!];
             Rect2D bounds = icon.Bounds;
             Vector2 origin = offset - new Vector2(bounds.X + (bounds.Width * ax), bounds.Y + (bounds.Height * ay));
-            return MapStyleLayer.Symbols(sourceLayer, icon, origin, !overlap, rule, (float)Number(layout, "icon-padding", 2), scale, rotation, IgnorePlacement(layout, "icon"), screenTranslation, screenExpression, rotationExpression);
+            return MapStyleLayer.Symbols(sourceLayer, icon, origin, !overlap, rule, (float)Number(layout, "icon-padding", 2), scale, rotation, IgnorePlacement(layout, "icon"), screenTranslation, screenExpression, rotationExpression, scaleExpression);
         }
 
-        return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(icons, selector, offset, new Vector2(ax, ay), !overlap, (float)Number(layout, "icon-padding", 2), pointScale: scale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "icon"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression), rule);
+        return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(icons, selector, offset, new Vector2(ax, ay), !overlap, (float)Number(layout, "icon-padding", 2), pointScale: scale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "icon"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: scaleExpression), rule);
     }
 
     private static (float Value, MapStyleExpression? Expression) Rotation(JsonElement layout, string property)

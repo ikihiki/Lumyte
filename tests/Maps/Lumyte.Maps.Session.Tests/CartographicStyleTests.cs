@@ -750,6 +750,47 @@ public sealed class CartographicStyleTests
         Assert.Throws<ArgumentException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D>(), placement: MapLabelPlacement.AlongLine, pointRotationExpression: MapStyleExpression.Parse("""["zoom"]""")));
     }
 
+    /// <summary>Camera scale reaches literal and selected icon transforms.</summary>
+    /// <param name="selected">Whether selection uses an expression.</param>
+    /// <returns>The recording assertions.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SymbolCameraScaleAsync(bool selected)
+    {
+        string image = selected ? """["literal","marker"]""" : "\"marker\"";
+        string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"icons\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":" + image + ",\"icon-allow-overlap\":true,\"icon-size\":[\"interpolate\",[\"linear\"],[\"zoom\"],0,2,2,4]}}]}";
+        MapStyle style = MapLibreStyle.Parse(json, "schema", "revision", "osm", new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") });
+        Assert.Equal(3, style.Layers[0].Label!.ResolvePointScale(1));
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        DrawList2D recording = Record(scene.Map);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        FillPathCommand2D first = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(recording)!).OfType<FillPathCommand2D>().First();
+        Assert.InRange(first.State.Transform.M22, 1.9999f, 2.0001f);
+        Assert.InRange(first.State.Transform.M11, 1.9999f, 2.0001f);
+    }
+
+    /// <summary>Scale failures are detected even without matching candidates.</summary>
+    /// <param name="result">Invalid expression output.</param>
+    /// <returns>The atomic failure assertions.</returns>
+    [Theory]
+    [InlineData("null")]
+    [InlineData("\"90\"")]
+    [InlineData("1e100")]
+    [InlineData("-1")]
+    public async Task InvalidCameraScaleAsync(string result)
+    {
+        var label = new MapLabelStyle(new Dictionary<string, TextLayout2D>(), pointScaleExpression: MapStyleExpression.Parse("[\"step\",[\"zoom\"],0,1," + result + "]"));
+        await using Scene scene = await Scene.CreateAsync([MapStyleLayer.Labels("absent", label)]);
+        scene.Map.SetCamera(new(0, 0, 1));
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+        Assert.Throws<ArgumentException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D>(), pointScaleExpression: MapStyleExpression.Parse("""["get","angle"]""")));
+        Assert.Throws<ArgumentException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D>(), placement: MapLabelPlacement.AlongLine, pointScaleExpression: MapStyleExpression.Parse("""["zoom"]""")));
+    }
+
     /// <summary>Camera translation pairs resolve identically for rendering and public inspection.</summary>
     /// <param name="selected">Whether the icon name is expression-selected.</param>
     /// <returns>The recorded camera expression assertions.</returns>

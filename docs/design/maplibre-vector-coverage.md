@@ -94,11 +94,11 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.icon-ignore-placement`: 基本対応（literal boolean、後続の衝突判定のみ抑制。配置数・候補数上限は保持）
 - `layout.icon-optional`: 未対応
 - `layout.icon-rotation-alignment`: 未対応
-- `layout.icon-size`: 基本対応（prepared point icon、literal非負scale。式は未対応）
+- `layout.icon-size`: 基本対応（prepared point icon、literal／camera-only式の非負scale。属性式は未対応）
 - `layout.icon-text-fit`: 未対応
 - `layout.icon-text-fit-padding`: 未対応
 - `layout.icon-image`: 部分対応（literal／文字列式をprepared vector snapshotから解決。sprite取得・image型式は未対応）
-- `layout.icon-rotate`: 基本対応（prepared point icon、literal signed clockwise度。式は未対応）
+- `layout.icon-rotate`: 基本対応（prepared point icon、literal／camera-only式のsigned clockwise度。属性式は未対応）
 - `layout.icon-padding`: 基本対応（literal、logical pixels）
 - `layout.icon-keep-upright`: 未対応
 - `layout.icon-offset`: 基本対応（literal 2要素、icon-sizeで拡大後icon-rotateで回転するlocal offset）
@@ -299,3 +299,8 @@ legacy function／anchor式／公式GPU差分は未対応。既存回転なしca
 ## Camera point rotation
 public PointRotationExpression／ResolvePointRotationを追加し、point icon/text-rotateのzoom-only式を共有transform recorderへ接続。有限numberのみ許可、mod360正規化。feature依存式とline placementは拒否し、候補ゼロでもcanvas書込み前に解決検証。既存anchor・offset・collision経路とconservative visibility marginを維持。
 Session254成功／GPU7スキップ。literal／式選択iconの実record行列・補間・型不正・overflow・候補なしatomic failureを試験。属性依存rotation／legacy関数／line rotation／公式GPU差分は未対応。
+
+
+## Camera icon scale
+public PointScaleExpression／ResolvePointScaleを追加。icon-sizeのcamera-only式をliteral／式選択icon双方に接続。有限非負値を描画前に検証し、scale0は非表示。需要／可視marginはunit scale boundsから現在zoomのscaleで保守的に拡張し、anchor offset・glyph transform・collisionは同じscaleを使用。halo付きpublic styleとline placementのscale式は明示拒否。
+Session260成功／GPU7スキップ。literal／selected iconのrecord行列・補間、型／負値／overflow、候補なしatomic failureを試験。text-size式・属性依存・公式GPU比較は未対応。
