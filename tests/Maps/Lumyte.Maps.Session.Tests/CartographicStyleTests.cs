@@ -645,7 +645,7 @@ public sealed class CartographicStyleTests
     {
         var catalogs = new Dictionary<string, MapLibreTextCatalog> { ["labels"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, ["Test Font"]) };
         string layout = "{\"text-font\":[\"Test Font\"],\"text-field\":\"Cafe\",\"text-allow-overlap\":true,\"text-offset\":[1,0],\"text-size\":" + size.ToString(System.Globalization.CultureInfo.InvariantCulture) + "}";
-        MapStyle style = MapLibreStyle.Parse("{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"labels\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":" + layout + ",\"paint\":{\"text-halo-width\":2,\"text-halo-color\":\"blue\",\"text-translate\":[20,-10]}}]}", "schema", "revision", "osm", null, catalogs);
+        MapStyle style = MapLibreStyle.Parse("{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"labels\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":" + layout + ",\"paint\":{\"text-halo-width\":2,\"text-halo-color\":\"blue\",\"text-translate\":[\"literal\",[20,-10]]}}]}", "schema", "revision", "osm", null, catalogs);
         MapLabelStyle label = style.Layers[0].Label!;
         Assert.Equal(size / 16, label.PointScale);
         if (size > 0)
@@ -684,7 +684,7 @@ public sealed class CartographicStyleTests
         var center = Vector2.Transform(new(12, 5), first.State.Transform);
         Assert.InRange(Vector2.Distance(new(148, 118), center), 0, 0.0001f);
         Assert.Throws<NotSupportedException>(() => MapLibreStyle.Parse(json.Replace("[20,-10]", "[20]"), "schema", "revision", "osm", new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") }));
-        Assert.Throws<NotSupportedException>(() => MapLibreStyle.Parse(json.Replace("[20,-10]", """["literal",[20,-10]]"""), "schema", "revision", "osm", new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") }));
+        Assert.Throws<NotSupportedException>(() => MapLibreStyle.Parse(json.Replace("[20,-10]", """["case",true,["literal",[20,-10]],["get","unused"]]"""), "schema", "revision", "osm", new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") }));
         Assert.Throws<ArgumentOutOfRangeException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D>(), screenTranslation: new(float.NaN, 0)));
     }
 
@@ -708,6 +708,50 @@ public sealed class CartographicStyleTests
         canvas.Begin();
         Assert.Throws<InvalidOperationException>(() => tight.Map.Record(canvas));
         Assert.Equal(0, canvas.End().Count);
+    }
+
+    /// <summary>Camera translation pairs resolve identically for rendering and public inspection.</summary>
+    /// <param name="selected">Whether the icon name is expression-selected.</param>
+    /// <returns>The recorded camera expression assertions.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SymbolCameraTranslationAsync(bool selected)
+    {
+        string image = selected ? """["literal","marker"]""" : "\"marker\"";
+        string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"icons\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":" + image + ",\"icon-allow-overlap\":true},\"paint\":{\"icon-translate\":[\"interpolate\",[\"linear\"],[\"zoom\"],0,[\"literal\",[20,-10]],2,[\"literal\",[40,10]]]}}]}";
+        MapStyle style = MapLibreStyle.Parse(json, "schema", "revision", "osm", new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") });
+        MapLabelStyle label = style.Layers[0].Label!;
+        Assert.Equal(new Vector2(30, 0), label.ResolveScreenTranslation(1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => label.ResolveScreenTranslation(double.NaN));
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        DrawList2D recording = Record(scene.Map);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        FillPathCommand2D first = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(recording)!).OfType<FillPathCommand2D>().First();
+        var center = Vector2.Transform(new(12, 5), first.State.Transform);
+        Assert.InRange(Vector2.Distance(new(148, 118), center), 0, 0.0001f);
+    }
+
+    /// <summary>Bad camera translation results fail before any canvas writes, even without matching labels.</summary>
+    /// <param name="result">Invalid result selected at zoom one.</param>
+    /// <returns>The atomic preflight assertions.</returns>
+    [Theory]
+    [InlineData("null")]
+    [InlineData("1")]
+    [InlineData("""["literal",[1]]""")]
+    [InlineData("""["literal",["1",2]]""")]
+    [InlineData("""["literal",[1e100,2]]""")]
+    public async Task InvalidCameraSymbolTranslationAsync(string result)
+    {
+        var expression = MapStyleExpression.Parse("[\"step\",[\"zoom\"],[\"literal\",[0,0]],1," + result + "]");
+        var label = new MapLabelStyle(new Dictionary<string, TextLayout2D>(), screenTranslationExpression: expression);
+        await using Scene scene = await Scene.CreateAsync([MapStyleLayer.Labels("absent", label)]);
+        scene.Map.SetCamera(new(0, 0, 1));
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+        Assert.Throws<ArgumentException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D>(), screenTranslationExpression: MapStyleExpression.Parse("""["get","offset"]""")));
     }
 
     /// <summary>Catalogs reject mismatched text keys, invalid size and empty font stacks before recording.</summary>

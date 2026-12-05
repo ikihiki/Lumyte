@@ -324,9 +324,10 @@ public sealed partial class MapSession
         }
 
         GlyphPlacement[] placements = curved ?? layout.Geometry.Select(geometry => new GlyphPlacement(geometry, Matrix3x2.CreateTranslation(origin))).ToArray();
-        if (style.ScreenTranslation != Vector2.Zero)
+        Vector2 screenTranslation = style.ResolveScreenTranslation(Camera.Zoom);
+        if (screenTranslation != Vector2.Zero)
         {
-            var translation = Matrix3x2.CreateTranslation(style.ScreenTranslation);
+            var translation = Matrix3x2.CreateTranslation(screenTranslation);
             for (int i = 0; i < placements.Length; i++)
             {
                 placements[i] = placements[i] with { Transform = placements[i].Transform * translation };

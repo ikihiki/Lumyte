@@ -286,3 +286,9 @@ Session235成功／GPU7スキップ。描画プロパティ対応数の増加と
 
 ## Symbol screen translation
 public ScreenTranslationをlabel/icon APIへ追加し、icon/text-translate literal pairを接続。scale／rotation／配置後のscreen logical pixelsとして適用し、halo・collision・viewport clipも同じ最終座標を使用。追加配列なしで既存glyph placement配列を更新し、visibility marginを拡大。map/viewport anchorは回転なしcameraで同値。式は拒否。Session240成功／GPU7スキップ。literal/selected iconの回転後変位、text size＋haloの変位、collision／clip、candidate budget atomic failure、malformed pairを試験。line textの公式配置／実GPU差分は未検証。
+
+## Symbol camera translation expressions
+icon/text-translateに対応済みcamera expressionを接続。public ScreenTranslationExpression／ResolveScreenTranslationを追加し、feature依存は未使用branchも含め拒否。viewport／需要margin／record時で同じzoom解決を使用。
+全label layerのtranslationをcanvas書込み前に検証し、候補なしでも不正pair・型・非有限結果を検出する。
+Session247成功／GPU7スキップ。literal／expression-selected iconの補間とrecord座標、textのexpression pair、欠損・短い配列・数値文字列・float overflow、候補なしatomic failureを試験。
+legacy function／anchor式／公式GPU差分は未対応。既存回転なしcameraのmapとviewport anchorは同値。
