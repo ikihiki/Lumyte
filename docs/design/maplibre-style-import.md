@@ -78,3 +78,18 @@ importの値・順序・拒否条件に加え、既存sessionでfilterを適用�
 GPU、Browser、NativeAOTでの実表示確認とは別です。
 
 仕様: <https://maplibre.org/maplibre-style-spec/>
+
+### Prepared vector icons（限定）
+
+MapLibreStyle.Parse(json, schemaId, version, sourceId, icons) の icons には、
+アプリケーションが事前に作成した IReadOnlyDictionary<string, TextLayout2D> を渡せます。
+値はfont/GPUに依存しないvector outline snapshotです。元dictionaryを変更しても返されたstyleは変化しません。
+
+この入口は symbol のliteral icon-imageをcatalog名で解決し、
+symbol-placement: point、icon-anchor（9方向）、icon-offset、
+icon-padding、icon-allow-overlapを扱います。既定では中央anchor・衝突回避ありです。
+icon-sizeは既定の1のみ（明示設定はまだ未対応）です。
+
+これはsprite URL／PNG atlasの自動読込みではありません。
+文字、式による画像選択、拡大縮小・回転、icon paint、line placementは未対応でエラーになります。
+ネットワーク取得や文字整形をRecord内へ追加しないためのprepared-resource入口です。

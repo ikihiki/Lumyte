@@ -113,10 +113,10 @@ public sealed class MapLabelStyle
 
     internal double VisibilityMargin => _visibilityMargin;
 
-    internal static MapLabelStyle ForSymbol(TextLayout2D symbol, Vector2 offset, bool avoidCollisions)
+    internal static MapLabelStyle ForSymbol(TextLayout2D symbol, Vector2 offset, bool avoidCollisions, float collisionPadding)
     {
         ArgumentNullException.ThrowIfNull(symbol);
-        var style = new MapLabelStyle(new Dictionary<string, TextLayout2D>(), offset: offset, avoidCollisions: avoidCollisions);
+        var style = new MapLabelStyle(new Dictionary<string, TextLayout2D>(), offset: offset, avoidCollisions: avoidCollisions, collisionPadding: collisionPadding);
         style._symbolCharge = Charge(symbol, 0);
         style._symbol = symbol;
         style._visibilityMargin = MeasureVisibilityMargin(symbol, offset, 0, style.CollisionPadding);

@@ -77,12 +77,12 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 
 ### symbol
 
-- `layout.symbol-placement`: 未対応
+- `layout.symbol-placement`: 部分対応（literal point、prepared vector iconのみ）
 - `layout.symbol-spacing`: 未対応
 - `layout.symbol-avoid-edges`: 未対応
 - `layout.symbol-sort-key`: 未対応
 - `layout.symbol-z-order`: 未対応
-- `layout.icon-allow-overlap`: 未対応
+- `layout.icon-allow-overlap`: 基本対応（literal boolean、point iconのcollision判定）
 - `layout.icon-overlap`: 未対応
 - `layout.icon-ignore-placement`: 未対応
 - `layout.icon-optional`: 未対応
@@ -90,12 +90,12 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.icon-size`: 未対応
 - `layout.icon-text-fit`: 未対応
 - `layout.icon-text-fit-padding`: 未対応
-- `layout.icon-image`: 未対応
+- `layout.icon-image`: 部分対応（literal名をapplication-prepared vector snapshotから解決。sprite取得・式は未対応）
 - `layout.icon-rotate`: 未対応
-- `layout.icon-padding`: 未対応
+- `layout.icon-padding`: 基本対応（literal、logical pixels）
 - `layout.icon-keep-upright`: 未対応
-- `layout.icon-offset`: 未対応
-- `layout.icon-anchor`: 未対応
+- `layout.icon-offset`: 基本対応（literal 2要素、icon-size=1のlogical pixels）
+- `layout.icon-anchor`: 基本対応（literal 9 anchors、prepared icon bounds基準）
 - `layout.icon-pitch-alignment`: 未対応
 - `layout.text-pitch-alignment`: 未対応
 - `layout.text-rotation-alignment`: 未対応
@@ -215,3 +215,10 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - 全layerのtranslationをpreflightで検証してからcanvasへ記録します。文字列の数値変換、非有限float変換、不正pairは例外にし、既存の式compile／評価量上限を維持します。
 - CPU Session 154 passed / GPU 7 skipped。3 layer型の補間・clamp、未使用branchを含むfeature参照拒否、不正結果、4段階zoomでrecord済みcircle center移動を試験。
 - legacy camera stops形式translate、translate-anchor式、公式differential／GPU seam・fallback画素一致は未完です。包括互換は主張しません。
+
+## Prepared point icon importer checkpoint
+
+- MapLibreStyle.Parseの5引数overloadへ最大4096件のnamed TextLayout2D catalogを渡せます。vector snapshotはparse時に解決し、元dictionaryは保持しません。Record内でnetwork／sprite decoding／font shapingを行いません。
+- symbolレイヤーのliteral icon-image、point placement、9方向anchor、offset、padding、allow-overlapを既存Lumyte symbol recorderへ接続。filter／zoom rule／painter order／candidate・CPU予約・shutdown契約を再利用します。
+- 画像名のtokenや式、text-field、icon-size／rotate／paint、line placement等は黙って省略せず拒否します。実sprite sheetの読込みとtext symbolは未実装です。
+- CPU Session 173 passed / GPU 7 skipped。catalog変更後のsnapshot保持、衝突有無のrecording件数、全anchor位置、不正値／未対応設定の拒否を確認。公式差分・GPU表示検証は未完です。
