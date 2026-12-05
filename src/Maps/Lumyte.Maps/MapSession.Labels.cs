@@ -324,6 +324,15 @@ public sealed partial class MapSession
         }
 
         GlyphPlacement[] placements = curved ?? layout.Geometry.Select(geometry => new GlyphPlacement(geometry, Matrix3x2.CreateTranslation(origin))).ToArray();
+        if (style.ScreenTranslation != Vector2.Zero)
+        {
+            var translation = Matrix3x2.CreateTranslation(style.ScreenTranslation);
+            for (int i = 0; i < placements.Length; i++)
+            {
+                placements[i] = placements[i] with { Transform = placements[i].Transform * translation };
+            }
+        }
+
         LabelBox ink = PlacementBounds(placements, ((double)style.HaloWidth / 2) * style.PointScale);
         LabelBox bounds = new(ink.Left - style.CollisionPadding, ink.Top - style.CollisionPadding, ink.Right + style.CollisionPadding, ink.Bottom + style.CollisionPadding);
         if (ink.Left >= _viewport.X || ink.Right <= 0 || ink.Top >= _viewport.Y || ink.Bottom <= 0

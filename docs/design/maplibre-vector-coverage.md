@@ -136,15 +136,15 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `paint.icon-halo-color`: 未対応
 - `paint.icon-halo-width`: 未対応
 - `paint.icon-halo-blur`: 未対応
-- `paint.icon-translate`: 未対応
-- `paint.icon-translate-anchor`: 未対応
+- `paint.icon-translate`: 部分対応（literal、rotation-free camera。式／公式GPU比較未検証）
+- `paint.icon-translate-anchor`: 部分対応（literal、rotation-free camera。式／公式GPU比較未検証）
 - `paint.text-opacity`: 基本対応（prepared point text、literalのみ）
 - `paint.text-color`: 基本対応（prepared point text、literalのみ）
 - `paint.text-halo-color`: 基本対応（prepared point text、literal、text-opacityを適用）
 - `paint.text-halo-width`: 部分対応（literal、own path strokeで外側距離を近似。GPU/SDF一致未検証）
 - `paint.text-halo-blur`: 未対応
-- `paint.text-translate`: 未対応
-- `paint.text-translate-anchor`: 未対応
+- `paint.text-translate`: 部分対応（literal、rotation-free camera。式／公式GPU比較未検証）
+- `paint.text-translate-anchor`: 部分対応（literal、rotation-free camera。式／公式GPU比較未検証）
 
 ## 残作業の実装順
 
@@ -283,3 +283,6 @@ lengthをUTF-16単位数からUnicode code point数へ修正し、atの小数ind
 文字列結果16384文字、immutable配列、既存evaluation budgetを維持。
 上流src/expression/definitions/slice.ts・length.tsのevaluateを参照して境界例を試験したが、公式fixtureの自動差分実行ではない。単独surrogate文字のsliceは.NET Rune置換の差分が残る。
 Session235成功／GPU7スキップ。描画プロパティ対応数の増加とは数えない。
+
+## Symbol screen translation
+public ScreenTranslationをlabel/icon APIへ追加し、icon/text-translate literal pairを接続。scale／rotation／配置後のscreen logical pixelsとして適用し、halo・collision・viewport clipも同じ最終座標を使用。追加配列なしで既存glyph placement配列を更新し、visibility marginを拡大。map/viewport anchorは回転なしcameraで同値。式は拒否。Session240成功／GPU7スキップ。literal/selected iconの回転後変位、text size＋haloの変位、collision／clip、candidate budget atomic failure、malformed pairを試験。line textの公式配置／実GPU差分は未検証。
