@@ -159,8 +159,10 @@ public sealed class MapStyleLayer
     /// <param name="rule">Optional typed feature and zoom selection.</param>
     /// <returns>A bounded vector-symbol pass.</returns>
     /// <param name="collisionPadding">Nonnegative logical-pixel collision padding.</param>
-    public static MapStyleLayer Symbols(string sourceLayer, TextLayout2D symbol, Vector2 offset = default, bool avoidCollisions = false, MapStyleRule? rule = null, float collisionPadding = 2)
-        => Labels(sourceLayer, MapLabelStyle.ForSymbol(symbol, offset, avoidCollisions, collisionPadding), rule);
+    /// <param name="scale">Nonnegative finite point-symbol scale.</param>
+    /// <param name="rotation">Clockwise point-symbol rotation in degrees.</param>
+    public static MapStyleLayer Symbols(string sourceLayer, TextLayout2D symbol, Vector2 offset = default, bool avoidCollisions = false, MapStyleRule? rule = null, float collisionPadding = 2, float scale = 1, float rotation = 0)
+        => Labels(sourceLayer, MapLabelStyle.ForSymbol(symbol, offset, avoidCollisions, collisionPadding, scale, rotation), rule);
 
     /// <summary>Resolves a finite logical-pixel offset without feature data.</summary>
     /// <param name="zoom">Finite continuous camera zoom.</param>

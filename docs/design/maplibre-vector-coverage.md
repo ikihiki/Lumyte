@@ -87,14 +87,14 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.icon-ignore-placement`: 未対応
 - `layout.icon-optional`: 未対応
 - `layout.icon-rotation-alignment`: 未対応
-- `layout.icon-size`: 未対応
+- `layout.icon-size`: 基本対応（prepared point icon、literal非負scale。式は未対応）
 - `layout.icon-text-fit`: 未対応
 - `layout.icon-text-fit-padding`: 未対応
 - `layout.icon-image`: 部分対応（literal／文字列式をprepared vector snapshotから解決。sprite取得・image型式は未対応）
-- `layout.icon-rotate`: 未対応
+- `layout.icon-rotate`: 基本対応（prepared point icon、literal signed clockwise度。式は未対応）
 - `layout.icon-padding`: 基本対応（literal、logical pixels）
 - `layout.icon-keep-upright`: 未対応
-- `layout.icon-offset`: 基本対応（literal 2要素、icon-size=1のlogical pixels）
+- `layout.icon-offset`: 基本対応（literal 2要素、icon-sizeで拡大後icon-rotateで回転するlocal offset）
 - `layout.icon-anchor`: 基本対応（literal 9 anchors、prepared icon bounds基準）
 - `layout.icon-pitch-alignment`: 未対応
 - `layout.text-pitch-alignment`: 未対応
@@ -250,3 +250,10 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - text-keep-uprightとtext-max-angleを既存own outline placementへ接続。MapLabelStyleにもMaxAngleを公開し、既定45度の固定値を検証済み0..180度の設定に置換しました。
 - line snapshotはsingle-lineのみ。現状はLineString入力・center anchor・offset 0限定で、polygon boundaryや非中央anchor／offsetを公式互換としません。glyph単位に分離したprepared outlinesを前提とする近似で、公式layout／GPU画素比較は未完です。
 - repeat候補の既存CPU／MaxLabelCandidates preflight予約を再利用。Session 203 passed / GPU 7 skipped。正方向／逆方向／縦線、反復件数、bend拒否／許可、tight candidate budget時のatomic failureを確認しました。
+
+## Prepared point icon transform checkpoint
+
+- public MapLabelStyleのPointScale／PointRotationとMapStyleLayer.Symbolsのscale／rotationを追加。point glyph snapshotとlocal offsetを選択anchor基準で拡大・回転します。paintも同じcanvas transformで処理し、host stateを変更しません。
+- icon-size（既定1、literal非負）とicon-rotate（既定0、literal signed clockwise degrees）をimport。literal iconとexpression-selected iconの両方へ接続します。size0は描画・selector選択を省略します。
+- transformed cornersでcollision／viewport clippingを計算し、visibility marginはscaleに応じ保守的に拡大。halo付きpointのboundsにもscaleを反映し、collision paddingはlogical pixelsのままです。line placementへの非既定point transformは拒否します。
+- Session 209 passed / GPU 7 skipped。recording matrixのanchor／offset変換、正負90度回転、size0、scaled collision box、非有限public input拒否を検証しました。dynamic size／rotation、camera回転alignment、official／GPU比較は未完です。

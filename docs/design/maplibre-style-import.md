@@ -88,10 +88,10 @@ MapLibreStyle.Parse(json, schemaId, version, sourceId, icons) の icons には�
 この入口は symbol のliteralまたは対応済み文字列式のicon-imageをcatalog名で解決し、
 symbol-placement: point、icon-anchor（9方向）、icon-offset、
 icon-padding、icon-allow-overlapを扱います。既定では中央anchor・衝突回避ありです。
-icon-sizeは既定の1のみ（明示設定はまだ未対応）です。
+icon-size（literal、非負、既定1）とicon-rotate（literal、clockwise degrees、既定0）を扱います。
 
 これはsprite URL／PNG atlasの自動読込みではありません。
-文字、image型operator、token置換、拡大縮小・回転、icon paint、line placementは未対応でエラーになります。
+image型operator、icon token置換、式によるsize／rotation、icon paint、icon line placementは未対応でエラーになります。
 文字列式では属性やzoomでprepared iconを選択できます。未登録名は省略し、非文字列結果はpreflightで拒否します。
 ネットワーク取得や文字整形をRecord内へ追加しないためのprepared-resource入口です。
 
@@ -115,7 +115,7 @@ catalogには変換後の文字列を用意してください。文字case変換
 literal text-halo-color／text-halo-widthにも対応し、text-opacityはfillとhaloの両方へ適用します。
 haloはベクター輪郭strokeで近似し、MapLibreのSDFやblurとの画素一致は保証しません。
 
- 
+
 ### Prepared line text（限定）
 
 text symbol-placementのline／line-centerにも対応します。LineStringから、single-lineのprepared outlinesを線に沿って配置します。
@@ -124,3 +124,8 @@ text-keep-upright（既定true）とtext-max-angle（既定45度、0..180）を�
 lineの場合はcenter anchorとoffset 0に限定し、他はエラーにします。
 prepared drawingがglyph単位に分離されていることを前提とする近似です。
 polygon境界への配置、公式のanchor選択やtile間のlabel連結、GPU画素一致は未検証です。
+
+
+prepared point iconのoffsetはsizeで拡大してからicon-rotateで回転します。
+anchor／glyph／paintに同じ変換を適用し、collisionとvisibility boundsも追従します。
+size0は非表示です。cameraは回転なしで、rotation alignmentの完全互換とGPU比較は未検証です。
