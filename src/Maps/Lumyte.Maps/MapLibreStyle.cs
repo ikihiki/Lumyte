@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text.Json;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Mathematics.Colors;
@@ -115,18 +116,19 @@ public static class MapLibreStyle
                 FeaturePredicate = layer.TryGetProperty("filter", out JsonElement filter) ? CompileFilter(filter) : null,
             };
 
+            Vector2 translation = Translation(paint, type);
             int firstPass = layers.Count;
             SRgba<float> color = Color(paint, type + "-color", Number(paint, type + "-opacity", 1));
             switch (type)
             {
                 case "fill":
                     Check(layout, "visibility");
-                    Check(paint, "fill-color", "fill-opacity", "fill-outline-color");
-                    layers.Add(new(sourceLayer, color, rule: rule, outlineColor: paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("fill-outline-color", out _) ? Color(paint, "fill-outline-color", Number(paint, "fill-opacity", 1)) : null));
+                    Check(paint, "fill-color", "fill-opacity", "fill-outline-color", "fill-translate", "fill-translate-anchor");
+                    layers.Add(new(sourceLayer, color, rule: rule, outlineColor: paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("fill-outline-color", out _) ? Color(paint, "fill-outline-color", Number(paint, "fill-opacity", 1)) : null, translation: translation));
                     break;
                 case "circle":
                     Check(layout, "visibility");
-                    Check(paint, "circle-color", "circle-opacity", "circle-radius", "circle-stroke-width", "circle-stroke-color", "circle-stroke-opacity");
+                    Check(paint, "circle-color", "circle-opacity", "circle-radius", "circle-stroke-width", "circle-stroke-color", "circle-stroke-opacity", "circle-translate", "circle-translate-anchor");
                     float radius = (float)Number(paint, "circle-radius", 5);
                     float circleWidth = (float)Number(paint, "circle-stroke-width", 0);
                     if (!float.IsFinite(radius) || radius < 0 || !float.IsFinite(circleWidth) || circleWidth < 0)
@@ -136,13 +138,13 @@ public static class MapLibreStyle
 
                     if (radius > 0 || circleWidth > 0)
                     {
-                        layers.Add(new(sourceLayer, color, pointRadius: radius, rule: rule, circleStrokeWidth: circleWidth, circleStrokeColor: Color(paint, "circle-stroke-color", Number(paint, "circle-stroke-opacity", 1))));
+                        layers.Add(new(sourceLayer, color, pointRadius: radius, rule: rule, circleStrokeWidth: circleWidth, circleStrokeColor: Color(paint, "circle-stroke-color", Number(paint, "circle-stroke-opacity", 1)), translation: translation));
                     }
 
                     break;
                 case "line":
                     Check(layout, "visibility", "line-cap", "line-join", "line-miter-limit");
-                    Check(paint, "line-color", "line-opacity", "line-width", "line-dasharray");
+                    Check(paint, "line-color", "line-opacity", "line-width", "line-dasharray", "line-translate", "line-translate-anchor");
                     float width = (float)Number(paint, "line-width", 1);
                     if (width <= 0)
                     {
@@ -175,7 +177,7 @@ public static class MapLibreStyle
                         dash = new MapDashStyle(pattern.EnumerateArray().Select(value => value.GetSingle() * width).ToArray());
                     }
 
-                    layers.Add(new(sourceLayer, color, stroke, rule: rule, dash: dash));
+                    layers.Add(new(sourceLayer, color, stroke, rule: rule, dash: dash, translation: translation));
                     break;
             }
 
@@ -187,6 +189,31 @@ public static class MapLibreStyle
         }
 
         return new(schemaId, version, background, layers);
+    }
+
+    private static Vector2 Translation(JsonElement paint, string type)
+    {
+        string anchor = String(paint, type + "-translate-anchor", "map");
+        if (anchor is not ("map" or "viewport"))
+        {
+            throw new NotSupportedException("Translation anchor must be map or viewport.");
+        }
+
+        if (paint.ValueKind == JsonValueKind.Undefined || !paint.TryGetProperty(type + "-translate", out JsonElement value))
+        {
+            return default;
+        }
+
+        if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() != 2 ||
+            value[0].ValueKind != JsonValueKind.Number || value[1].ValueKind != JsonValueKind.Number ||
+            !value[0].TryGetSingle(out float x) || !value[1].TryGetSingle(out float y) ||
+            !float.IsFinite(x) || !float.IsFinite(y))
+        {
+            throw new NotSupportedException("Translation requires two finite logical-pixel numbers.");
+        }
+
+        // Map and viewport axes coincide for the rotation-free MapCamera.
+        return new(x, y);
     }
 
     private static Func<MapTileFeature, double, bool> CompileFilter(JsonElement filter)

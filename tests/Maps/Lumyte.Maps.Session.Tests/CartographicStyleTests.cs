@@ -1,3 +1,4 @@
+using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Text;
 using Lumyte.Memory;
@@ -380,6 +381,29 @@ public sealed class CartographicStyleTests
         var labels = new MapLabelStyle(new Dictionary<string, TextLayout2D> { ["Main"] = Layout("Main", 2) }, placement: MapLabelPlacement.AlongLine);
         await using Scene scene = await Scene.CreateAsync([MapStyleLayer.Labels("roads", labels)], lineCase: lineCase);
         Assert.Equal(commands, Record(scene.Map).Count);
+    }
+
+    /// <summary>Geometry translation moves recorded centers without mutating host canvas state.</summary>
+    /// <returns>The logical-pixel geometry assertions.</returns>
+    [Fact]
+    public async Task TranslatedCircleGeometryAsync()
+    {
+        static FillCircleCommand2D Circle(DrawList2D list)
+        {
+            System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+            FillCircleCommand2D[] circles = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(list)!).OfType<FillCircleCommand2D>().ToArray();
+            Assert.Equal(2, circles.Length);
+            return circles[0];
+        }
+
+        await using Scene original = await Scene.CreateAsync([new("poi", new(1, 0, 0, 1), pointRadius: 2)]);
+        await using Scene shifted = await Scene.CreateAsync([new("poi", new(1, 0, 0, 1), pointRadius: 2, translation: new(-12, 7))]);
+        FillCircleCommand2D before = Circle(Record(original.Map));
+        FillCircleCommand2D after = Circle(Record(shifted.Map));
+        Assert.Equal(before.Center + new Vector2(-12, 7), after.Center);
+        Assert.Equal(before.Radius, after.Radius);
+        Assert.Equal(before.State.Transform, after.State.Transform);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MapStyleLayer("poi", default, translation: new(float.NaN, 0)));
     }
 
     /// <summary>Public style inputs fail early rather than creating unbounded conversion loops.</summary>

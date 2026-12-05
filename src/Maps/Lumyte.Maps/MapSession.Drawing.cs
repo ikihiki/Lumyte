@@ -56,7 +56,7 @@ public sealed partial class MapSession
                             canvas.Save();
                             try
                             {
-                                canvas.ClipOwnershipRect(new Vector2((float)left, (float)placement.Top), new Vector2((float)right, (float)bottom));
+                                canvas.ClipOwnershipRect(new Vector2((float)left + paint.Translation.X, (float)placement.Top + paint.Translation.Y), new Vector2((float)right + paint.Translation.X, (float)bottom + paint.Translation.Y));
                                 foreach (MapTileLayer layer in entry.Lease!.Value.Layers)
                                 {
                                     if (layer.Name != paint.SourceLayer)
@@ -80,8 +80,8 @@ public sealed partial class MapSession
                                         MapStyleLayer active = resolved;
                                         double sourceCount = 1 << entry.Id.Zoom;
                                         double sourceX = entry.Id.X + ((placement.First + copy) * sourceCount);
-                                        double sourceLeft = (((sourceX / sourceCount) - cameraX) * placement.World) + (_viewport.X / 2.0);
-                                        double sourceTop = (((entry.Id.Y / sourceCount) - cameraY) * placement.World) + (_viewport.Y / 2.0);
+                                        double sourceLeft = (((sourceX / sourceCount) - cameraX) * placement.World) + (_viewport.X / 2.0) + active.Translation.X;
+                                        double sourceTop = (((entry.Id.Y / sourceCount) - cameraY) * placement.World) + (_viewport.Y / 2.0) + active.Translation.Y;
                                         Placement sourcePlacement = new(sourceLeft, sourceTop, placement.World / sourceCount, placement.World, 0);
                                         if (active.PointRadius is { } radius)
                                         {
@@ -195,7 +195,8 @@ public sealed partial class MapSession
     }
 
     private double ActiveLabelMargin(MapStyleLayer paint)
-        => paint.Label is not null && (paint.Rule is null || (Camera.Zoom >= paint.Rule.MinZoom && Camera.Zoom < paint.Rule.MaxZoom)) ? paint.Label.VisibilityMargin : 0;
+        => (paint.Rule is null || (Camera.Zoom >= paint.Rule.MinZoom && Camera.Zoom < paint.Rule.MaxZoom))
+            ? Math.Max(paint.Label?.VisibilityMargin ?? 0, Math.Max(Math.Abs((double)paint.Translation.X), Math.Abs((double)paint.Translation.Y))) : 0;
 
     private bool Eligible(MapTileFeature feature, MapStyleLayer paint)
         => (paint.Rule is null || paint.Rule.Matches(feature, Camera.Zoom)) && (paint.Label is not null
