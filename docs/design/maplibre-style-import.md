@@ -94,3 +94,16 @@ icon-sizeは既定の1のみ（明示設定はまだ未対応）です。
 文字、image型operator、token置換、拡大縮小・回転、icon paint、line placementは未対応でエラーになります。
 文字列式では属性やzoomでprepared iconを選択できます。未登録名は省略し、非文字列結果はpreflightで拒否します。
 ネットワーク取得や文字整形をRecord内へ追加しないためのprepared-resource入口です。
+
+### Prepared point text（限定）
+
+6引数のParseに、layer idをkeyにしたMapLibreTextCatalogのdictionaryを渡せます。
+catalogには事前に整形済みのexact text-to-TextLayout2D、ordered font names、text sizeを指定します。
+styleのtext-fontとtext-sizeはcatalog metadataに一致する必要があります。
+既定font stackはOpen Sans Regular／Arial Unicode MS Regular、sizeは16です。
+
+text-fieldのliteralまたは対応済み文字列式、point placement、text-anchor、
+em単位text-offset、text-padding、text-allow-overlap、literal text-color／text-opacityを扱います。
+未登録文字列は省略されます。font/glyphの自動取得や整形、文字折返しの再計算、
+formatted text、token置換、iconとの同時配置、halo、line placementはまだ実装していません。
+catalogは既に完成した配置を使うため、公式styleの全shaping設定との一致を保証するものではありません。

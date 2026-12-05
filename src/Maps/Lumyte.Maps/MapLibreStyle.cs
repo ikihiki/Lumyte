@@ -27,7 +27,23 @@ public static class MapLibreStyle
     /// <param name="icons">Up to 4096 named vector snapshots, prepared outside recording; no sprite fetching occurs.</param>
     /// <returns>An immutable style independent of the supplied dictionary.</returns>
     public static MapStyle Parse(string json, string schemaId, string version, string sourceId, IReadOnlyDictionary<string, TextLayout2D>? icons)
+        => Parse(json, schemaId, version, sourceId, icons, null);
+
+    /// <summary>Parses prepared point icons or application-shaped text without loading fonts or sprites.</summary>
+    /// <param name="json">Bounded style JSON.</param>
+    /// <param name="schemaId">Application MVT schema.</param>
+    /// <param name="version">Immutable style revision.</param>
+    /// <param name="sourceId">Bound vector source.</param>
+    /// <param name="icons">Optional prepared vector icon catalog.</param>
+    /// <param name="texts">Optional per-style-layer shaped text catalogs, keyed by layer id.</param>
+    /// <returns>An immutable style with bounded prepared resource references.</returns>
+    public static MapStyle Parse(string json, string schemaId, string version, string sourceId, IReadOnlyDictionary<string, TextLayout2D>? icons, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts)
     {
+        if (texts is { Count: > 4096 })
+        {
+            throw new ArgumentOutOfRangeException(nameof(texts));
+        }
+
         if (icons is { Count: > 4096 })
         {
             throw new ArgumentOutOfRangeException(nameof(icons));
@@ -138,7 +154,9 @@ public static class MapLibreStyle
             switch (type)
             {
                 case "symbol":
-                    layers.Add(Symbol(sourceLayer, layout, paint, rule, icons));
+                    layers.Add(layout.ValueKind != JsonValueKind.Undefined && layout.TryGetProperty("text-field", out _)
+                        ? TextSymbol(id, sourceLayer, layout, paint, rule, texts)
+                        : Symbol(sourceLayer, layout, paint, rule, icons));
                     break;
                 case "fill":
                     Check(layout, "visibility");
@@ -208,6 +226,73 @@ public static class MapLibreStyle
         }
 
         return new(schemaId, version, background, layers);
+    }
+
+    private static MapStyleLayer TextSymbol(string id, string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts)
+    {
+        Check(layout, "visibility", "symbol-placement", "text-field", "text-font", "text-size", "text-anchor", "text-offset", "text-padding", "text-allow-overlap");
+        Check(paint, "text-color", "text-opacity");
+        if (texts is null || !texts.TryGetValue(id, out MapLibreTextCatalog? catalog) || catalog is null ||
+            String(layout, "symbol-placement", "point") != "point")
+        {
+            throw new NotSupportedException("Point text requires a prepared catalog keyed by style layer id.");
+        }
+
+        string[] fonts = layout.TryGetProperty("text-font", out JsonElement fontValue)
+            ? fontValue.EnumerateArray().Select(value => value.GetString() ?? throw new NotSupportedException("Invalid text-font.")).ToArray()
+            : ["Open Sans Regular", "Arial Unicode MS Regular"];
+        if (!fonts.SequenceEqual(catalog.Fonts, StringComparer.Ordinal) || (float)Number(layout, "text-size", 16) != catalog.Size)
+        {
+            throw new NotSupportedException("text-font and text-size must match the application-shaped catalog.");
+        }
+
+        JsonElement field = layout.GetProperty("text-field");
+        if (field.ValueKind == JsonValueKind.String && field.GetString()!.Contains('{'))
+        {
+            throw new NotSupportedException("Text token substitution is not implemented; use an explicit string expression.");
+        }
+
+        var selector = MapStyleExpression.Parse(field.GetRawText());
+        SRgba<float> color = Color(paint, "text-color", Number(paint, "text-opacity", 1));
+        var textPaint = PaintGraph2D.Solid(color);
+        var prepared = new Dictionary<string, TextLayout2D>(StringComparer.Ordinal);
+        foreach ((string text, TextLayout2D snapshot) in catalog.Layouts)
+        {
+            if (snapshot.Drawings.Any(drawing => drawing is not TextGeometry2D))
+            {
+                throw new NotSupportedException("Prepared text requires vector outline snapshots.");
+            }
+
+            prepared.Add(text, TextLayout2D.FromDrawings(text, snapshot.Bounds, snapshot.AdvanceBounds, snapshot.LineCount, snapshot.Geometry.Select(geometry => new TextGeometry2D(geometry.Path, textPaint))));
+        }
+
+        Vector2 offset = default;
+        if (layout.TryGetProperty("text-offset", out JsonElement pair))
+        {
+            if (pair.ValueKind != JsonValueKind.Array || pair.GetArrayLength() != 2 ||
+                pair[0].ValueKind != JsonValueKind.Number || pair[1].ValueKind != JsonValueKind.Number)
+            {
+                throw new NotSupportedException("text-offset requires two em values.");
+            }
+
+            offset = new(pair[0].GetSingle() * catalog.Size, pair[1].GetSingle() * catalog.Size);
+        }
+
+        Vector2 anchor = String(layout, "text-anchor", "center") switch
+        {
+            "center" => new(0.5f, 0.5f),
+            "left" => new(0, 0.5f),
+            "right" => new(1, 0.5f),
+            "top" => new(0.5f, 0),
+            "bottom" => new(0.5f, 1),
+            "top-left" => new(0, 0),
+            "top-right" => new(1, 0),
+            "bottom-left" => new(0, 1),
+            "bottom-right" => new(1, 1),
+            _ => throw new NotSupportedException("Unsupported text-anchor."),
+        };
+        bool overlap = layout.TryGetProperty("text-allow-overlap", out JsonElement allow) && allow.GetBoolean();
+        return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(prepared, selector, offset, anchor, !overlap, (float)Number(layout, "text-padding", 2)), rule);
     }
 
     private static MapStyleLayer Symbol(string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, TextLayout2D>? icons)
