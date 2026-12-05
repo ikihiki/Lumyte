@@ -14,7 +14,6 @@ Supports solid and sRGB linear/radial gradient fills/strokes (including normaliz
 
 Native desktop source builds use the repository Fallout/RustToolchain workflow and copy the platform library and notices to output/publish. Browser and NuGet packaging are not supported. Cross deployment requires a tested target library plus its notices, LumyteBuildUsvgNative=false, and both LumyteUsvgNativeOutput (including notices) and LumyteUsvgNativePath (explicit target library) overrides. Missing libraries remain explicit .NET loader errors.
 
-
 ## Static SVG expansion
 
 The first incremental extension splits dashed strokes into vector subpaths using
