@@ -38,6 +38,9 @@ public sealed class MapStyleLayer
         Stroke = stroke;
     }
 
+    /// <summary>Gets the prepared label style, or null for geometry passes.</summary>
+    public MapLabelStyle? Label { get; private init; }
+
     /// <summary>Gets the point circle radius in logical pixels, or null for path rendering.</summary>
     public float? PointRadius { get; }
 
@@ -49,4 +52,14 @@ public sealed class MapStyleLayer
 
     /// <summary>Gets the immutable stroke, or null for fills.</summary>
     public StrokeStyle2D? Stroke { get; }
+
+    /// <summary>Creates an ordered horizontal point-label pass using prepared outline paints.</summary>
+    /// <param name="sourceLayer">Point source layer, normally poi.</param>
+    /// <param name="labels">Immutable prepared label catalog.</param>
+    /// <returns>A label-only style pass.</returns>
+    public static MapStyleLayer Labels(string sourceLayer, MapLabelStyle labels)
+    {
+        ArgumentNullException.ThrowIfNull(labels);
+        return new MapStyleLayer(sourceLayer, default) { Label = labels };
+    }
 }

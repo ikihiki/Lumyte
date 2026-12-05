@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Lumyte.Graphics.Drawing2D;
+using Lumyte.Graphics.Text;
 using Lumyte.Memory;
 using Lumyte.Resources;
 using Xunit;
@@ -138,6 +139,85 @@ public sealed class MapRecordingTests
         Assert.Throws<ArgumentException>(() => new MapStyleLayer("poi", new(1, 0, 0, 1), new StrokeStyle2D { Width = 1 }, 3));
     }
 
+    /// <summary>Exact string attributes select prepared snapshots; absent names do not become arbitrary text.</summary>
+    /// <returns>The text recording and budget assertions.</returns>
+    [Fact]
+    public async Task PreparedPointLabelsUseAttributesAndPreflightAsync()
+    {
+        var builder = new PathBuilder2D();
+        builder.MoveTo(new(0, 0));
+        builder.LineTo(new(20, 0));
+        builder.LineTo(new(20, 10));
+        builder.Close();
+        Path2D glyph = builder.Build();
+        var layout = TextLayout2D.FromDrawings("東京", new(0, 0, 20, 10), new(0, 0, 20, 10), 1, [new TextGeometry2D(glyph, PaintGraph2D.Solid(new(1, 1, 1, 1)))]);
+        var catalog = new Dictionary<string, TextLayout2D> { ["東京"] = layout };
+        var labels = new MapLabelStyle(catalog, offset: new(8, -10));
+        catalog.Clear();
+        var style = new MapStyle("recording", "labels", new(0, 0, 0, 1), [MapStyleLayer.Labels("poi", labels)]);
+        await using var memory = new MemoryManager();
+        await using var manager = new ResourceManager("labels", new Source(), [new Stage(false)], memory, new Runtime());
+        await using var map = new MapSession(manager, new Tiles(0, 2), style, new(), [new(0, 0, 0)]);
+        map.SetViewport(new(128, 128));
+        await AdoptCountAsync(map, 1);
+        Assert.Equal(3, Record(map).Count);
+        map.SetCamera(new(0, 0, 1));
+        Assert.Equal(3, Record(map).Count);
+        map.SetViewport(new(2100, 128));
+        Assert.True(Record(map).Count > 3);
+
+        var missing = new MapStyle("recording", "missing", new(0, 0, 0, 1), [MapStyleLayer.Labels("poi", new MapLabelStyle(new Dictionary<string, TextLayout2D>(), "missing"))]);
+        await using var empty = new MapSession(manager, new Tiles(0), missing, new(), [new(0, 0, 0)]);
+        empty.SetViewport(new(128, 128));
+        await AdoptCountAsync(empty, 1);
+        Assert.Equal(1, Record(empty).Count);
+
+        await using var tight = new MapSession(manager, new Tiles(0), style, new() { MaxRecordingCpuBytes = 4096 }, [new(0, 0, 0)]);
+        tight.SetViewport(new(128, 128));
+        await AdoptCountAsync(tight, 1);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => tight.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
+    /// <summary>Only half-open owner anchors label; scalar attributes are never implicitly converted.</summary>
+    /// <param name="numeric">Whether the attribute is a non-string scalar.</param>
+    /// <returns>The owner and attribute assertions.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LabelsUseOwnerAnchorsAndStringAttributesAsync(bool numeric)
+    {
+        var builder = new PathBuilder2D();
+        builder.MoveTo(new(0, 0));
+        builder.LineTo(new(10, 0));
+        builder.LineTo(new(10, 10));
+        builder.Close();
+        var layout = TextLayout2D.FromDrawings("東京", new(0, 0, 10, 10), new(0, 0, 10, 10), 1, [new TextGeometry2D(builder.Build(), PaintGraph2D.Solid(new(1, 1, 1, 1)))]);
+        var style = new MapStyle("recording", "owner-labels", new(0, 0, 0, 1), [MapStyleLayer.Labels("poi", new MapLabelStyle(new Dictionary<string, TextLayout2D> { ["東京"] = layout }))]);
+        await using var memory = new MemoryManager();
+        await using var manager = new ResourceManager("owner-labels", new Source(), [new Stage(false, true, numeric ? 42 : "東京")], memory, new Runtime());
+        await using var map = new MapSession(manager, new Tiles(0), style, new(), [new(0, 0, 0)]);
+        map.SetViewport(new(512, 128));
+        await AdoptCountAsync(map, 1);
+        Assert.Equal(numeric ? 1 : 2, Record(map).Count);
+        map.SetCamera(new(179, 0, 0));
+        Assert.Equal(numeric ? 1 : 2, Record(map).Count);
+    }
+
+    /// <summary>Catalog validation rejects incorrect keys, excessive entries, nonfinite offsets and unsupported drawings.</summary>
+    [Fact]
+    public void LabelCatalogValidation()
+    {
+        var layout = TextLayout2D.FromDrawings("name", default, default, 0, []);
+        Assert.Throws<ArgumentException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D> { ["other"] = layout }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D>(), offset: new(float.NaN, 0)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D>(), maxLayouts: 0));
+        var color = TextLayout2D.FromDrawings("color", default, default, 1, [new TextPaintGeometry2D(PaintGraph2D.Solid(new(1, 0, 0, 1)), default)]);
+        Assert.Throws<ArgumentException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D> { ["color"] = color }));
+    }
+
     private static async Task AdoptCountAsync(MapSession map, int count)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -179,7 +259,7 @@ public sealed class MapRecordingTests
         public override ResourceKey<MapTileContent> GetKey(MapTileId id) => new($"recording/{id.Zoom}/{id.X}/{id.Y}");
     }
 
-    private sealed class Stage(bool dense) : IResourceSourceStage<MapTileContent>
+    private sealed class Stage(bool dense, bool seam = false, object? labelValue = null) : IResourceSourceStage<MapTileContent>
     {
         internal int Builds { get; private set; }
 
@@ -190,7 +270,7 @@ public sealed class MapRecordingTests
             bool offscreen = dense && context.Address.Id.Value!.EndsWith('3');
             ImmutableArray<MapTileFeature> water = offscreen ? Enumerable.Repeat(polygon, 1000).ToImmutableArray() : [polygon];
             ImmutableArray<MapTileFeature> ineligible = dense ? Enumerable.Repeat(polygon, 1000).ToImmutableArray() : [];
-            return ValueTask.FromResult(new MapTileContent([new("water", 1024, water), new("roads", 1024, ineligible), new("poi", 1024, [new MapTileFeature(2, MapGeometryType.Point, [new([new(512, 512), new(520, 512)], false)], [])])], "v1", 65536, 65536));
+            return ValueTask.FromResult(new MapTileContent([new("water", 1024, water), new("roads", 1024, ineligible), new("poi", 1024, [new MapTileFeature(2, MapGeometryType.Point, [new(seam ? [new(0, 512), new(1024, 512), new(-1, 512)] : [new(512, 512), new(520, 512)], false)], [new("name", labelValue ?? "東京")])])], "v1", 65536, 65536));
         }
 
         public ValueTask ReleaseAsync(MapTileContent resource) => ValueTask.CompletedTask;

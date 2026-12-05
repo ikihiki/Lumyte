@@ -77,4 +77,41 @@ var points = new MapStyleLayer("poi", new(1f, 0.2f, 0.1f, 1f), pointRadius: 5);
 円は既存のstyle順、world wrap、親fallback、タイル所有clipへ接続します。
 記録予算は点ごとの円命令をパス確保前に保守的に計上します。
 タイルをまたぐ円を完全表示するには配信元が隣接tileにも余白付きfeatureを供給する必要があります。
-ラベル、アイコンatlas、衝突回避や任意のOSM配信元スキーマの解釈は、この円表示には含みません。
+水平ラベルは次節を参照してください。アイコンatlas、衝突回避や任意のOSM配信元スキーマの解釈は、この円表示には含みません。
+
+## POI名・地名の水平文字ラベル
+
+`MapStyleLayer.Labels`はpoint featureの文字列属性（既定`name`）を、明示的に登録した`TextLayout2D`へ解決します。
+フォント取得・文字組み・catalog作成は`Record`の外で行います。例えばParleyで日本語フォントを明示登録します。
+
+```csharp
+// ParleyTextEngine2D / ParleyTextOptions2D は Lumyte.Graphics.Text.Parley。
+using var engine = new ParleyTextEngine2D();
+string family = engine.AddFont(japaneseFontStream);
+TextLayout2D tokyo = engine.CreateLayout("東京", new ParleyTextOptions2D
+{
+    FontFamily = family,
+    FontSize = 16,
+    Locale = "ja",
+});
+var labels = new MapLabelStyle(
+    new Dictionary<string, TextLayout2D> { ["東京"] = tokyo },
+    attributeName: "name",
+    offset: new Vector2(8, -8));
+MapStyleLayer pass = MapStyleLayer.Labels("poi", labels);
+// passをMapStyleのLayersへ、円や道路より後ろの描画順として追加する。
+```
+
+catalogはordinal一致の辞書をコピーし、既定上限4096件をコピー前に検査します。
+snapshotとpaintは不変参照を保持し、フォントengineの破棄後も利用できます。
+文字サイズ・色はsnapshot側で指定し、offsetとともに論理pixelで維持します。
+未登録文字列、属性なし、非文字列属性は表示せず、暗黙変換・フォント取得・文字組みは行いません。
+新しい地名が入るストリーミングではアプリ側がcatalogを事前準備する必要があり、無制限の動的ラベルcacheではありません。
+現在のcatalogは輪郭型`TextGeometry2D`に限定し、COLR paint geometryは登録時に拒否します。
+
+point anchorが表示owner tileの半開領域にある場合だけ描き、余白featureや親fallbackの所有外anchorを除外します。
+文字全体はtile境界で切らず、viewportでclipします。同じ名前でも異なるanchorは別のラベルです。
+衝突回避、feature IDによる重複統合、道路曲線沿いの文字、面からの自動anchor生成、縁取りは未対応です。
+候補点数・snapshotの描画数とpath segment数から、記録前に保守的な命令領域予算を検査します。
+所有外anchorも予算には含めるため、余白が多い入力では実記録より大きく予約します。
+文字snapshot・catalogの常駐領域とpaintが参照する外部資源はホストが別に予算・寿命を管理してください。
