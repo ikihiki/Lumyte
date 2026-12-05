@@ -17,7 +17,9 @@ public sealed class MapStyleLayer
     /// <param name="dash">Optional logical-pixel dash pattern; requires a stroke.</param>
     /// <param name="paint">Optional shared 2D paint graph, otherwise the solid color is used.</param>
     /// <param name="outlineColor">Optional one-logical-pixel polygon outline, drawn after the fill.</param>
-    public MapStyleLayer(string sourceLayer, SRgba<float> color, StrokeStyle2D? stroke = null, float? pointRadius = null, MapStyleRule? rule = null, MapDashStyle? dash = null, PaintGraph2D? paint = null, SRgba<float>? outlineColor = null)
+    /// <param name="circleStrokeWidth">Nonnegative outward point-circle stroke width in logical pixels.</param>
+    /// <param name="circleStrokeColor">Circle stroke color; defaults to opaque black.</param>
+    public MapStyleLayer(string sourceLayer, SRgba<float> color, StrokeStyle2D? stroke = null, float? pointRadius = null, MapStyleRule? rule = null, MapDashStyle? dash = null, PaintGraph2D? paint = null, SRgba<float>? outlineColor = null, float circleStrokeWidth = 0, SRgba<float>? circleStrokeColor = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceLayer);
         _ = PaintGraph2D.Solid(color);
@@ -28,7 +30,7 @@ public sealed class MapStyleLayer
             throw new ArgumentOutOfRangeException(nameof(stroke));
         }
 
-        if (pointRadius is { } radius && (!float.IsFinite(radius) || radius <= 0 || !float.IsFinite(radius * 2)))
+        if (pointRadius is { } radius && (!float.IsFinite(radius) || radius < 0 || (radius == 0 && circleStrokeWidth == 0) || !float.IsFinite(radius * 2)))
         {
             throw new ArgumentOutOfRangeException(nameof(pointRadius));
         }
@@ -42,6 +44,17 @@ public sealed class MapStyleLayer
         {
             throw new ArgumentException("Dashes require a path stroke.", nameof(dash));
         }
+
+        if (!float.IsFinite(circleStrokeWidth) || circleStrokeWidth < 0
+            || (circleStrokeWidth > 0 && pointRadius is null)
+            || (pointRadius is { } r && !float.IsFinite((r + circleStrokeWidth) * 2)))
+        {
+            throw new ArgumentOutOfRangeException(nameof(circleStrokeWidth));
+        }
+
+        CircleStrokeWidth = circleStrokeWidth;
+        CircleStrokeColor = circleStrokeColor ?? new(0, 0, 0, 1);
+        CircleStrokePaint = PaintGraph2D.Solid(CircleStrokeColor);
 
         if (outlineColor is { } outline)
         {
@@ -93,6 +106,15 @@ public sealed class MapStyleLayer
 
     /// <summary>Gets the prepared polygon outline paint.</summary>
     public PaintGraph2D? OutlinePaint { get; }
+
+    /// <summary>Gets the outward point-circle stroke width.</summary>
+    public float CircleStrokeWidth { get; }
+
+    /// <summary>Gets the independent point-circle stroke color.</summary>
+    public SRgba<float> CircleStrokeColor { get; }
+
+    /// <summary>Gets the prepared circle stroke paint.</summary>
+    public PaintGraph2D CircleStrokePaint { get; }
 
     internal Func<MapTileFeature, double, MapStyleLayer?>? ResolvePaint { get; set; }
 

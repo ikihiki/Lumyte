@@ -26,6 +26,10 @@ public sealed partial class MapVisualTests
         Pixel(outlined, 2, 176, 64, 0, 255, 0);
         Pixel(outlined, 2, 224, 64, 255, 0, 0);
         Pixel(outlined, 2, 256, 64, 0, 0, 0);
+        byte[] circles = await RenderCaseAsync([new("poi", new(0, 1, 0, 1), pointRadius: 4, circleStrokeWidth: 2, circleStrokeColor: new(1, 0, 0, 1))], 2);
+        Pixel(circles, 2, 251, 64, 255, 0, 0);
+        Pixel(circles, 2, 257, 64, 0, 255, 0);
+        Pixel(circles, 2, 248, 64, 0, 0, 0);
         var pointLabels = new MapLabelStyle(new Dictionary<string, TextLayout2D> { ["Point"] = RectangleLayout("Point", 1) }, avoidCollisions: true, haloWidth: 4, haloColor: new(1, 0, 0, 1));
         byte[] halo = await RenderCaseAsync([MapStyleLayer.Labels("poi", pointLabels)]);
         Pixel(halo, 1, 256, 68, 255, 255, 255);

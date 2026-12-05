@@ -37,6 +37,16 @@ public sealed class MapLibreStyleTests
         Assert.Equal(128f / 255 * 0.5f, style.Layers[0].OutlineColor!.Value.A, 6);
     }
 
+    /// <summary>Circle stroke opacity is independent of the fill opacity, including zero-radius circles.</summary>
+    [Fact]
+    public void ImportsCircleStroke()
+    {
+        MapStyle style = Parse("""{"id":"x","type":"circle","source":"osm","source-layer":"poi","paint":{"circle-radius":0,"circle-opacity":0,"circle-stroke-width":2,"circle-stroke-color":"#ff000080","circle-stroke-opacity":0.5}}""");
+        Assert.Equal(0, style.Layers[0].PointRadius);
+        Assert.Equal(2, style.Layers[0].CircleStrokeWidth);
+        Assert.Equal(128f / 255 * 0.5f, style.Layers[0].CircleStrokeColor.A, 6);
+    }
+
     /// <summary>Unsupported visible rendering is not silently approximated.</summary>
     /// <param name="layer">Unsupported layer definition.</param>
     [Theory]

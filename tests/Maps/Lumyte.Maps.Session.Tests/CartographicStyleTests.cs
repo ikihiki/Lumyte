@@ -175,6 +175,38 @@ public sealed class CartographicStyleTests
         Assert.Throws<ArgumentException>(() => new MapStyleLayer("poi", default, pointRadius: 2, outlineColor: new(1, 0, 0, 1)));
     }
 
+    /// <summary>Circle strokes are separate outward rings with independent alpha and preflight costs.</summary>
+    /// <returns>The recording assertions.</returns>
+    [Fact]
+    public async Task CircleStrokePaintAsync()
+    {
+        await using Scene direct = await Scene.CreateAsync([new("poi", new(0, 1, 0, 0.5f), pointRadius: 4, circleStrokeWidth: 2, circleStrokeColor: new(1, 0, 0, 0.5f))]);
+        Assert.Equal(5, Record(direct.Map).Count);
+        await using Scene ringOnly = await Scene.CreateAsync([new("poi", default, pointRadius: 0, circleStrokeWidth: 2)]);
+        Assert.Equal(3, Record(ringOnly.Map).Count);
+        string json = """
+            {"version":8,"sources":{"osm":{"type":"vector"}},"layers":[
+              {"id":"points","type":"circle","source":"osm","source-layer":"poi",
+               "paint":{"circle-radius":4,"circle-opacity":0.25,
+                        "circle-stroke-width":["step",["zoom"],0,1,2],
+                        "circle-stroke-color":["to-color","red"],
+                        "circle-stroke-opacity":["interpolate",["linear"],["zoom"],0,0.5,2,1]}}
+            ]}
+            """;
+        MapStyle style = MapLibreStyle.Parse(json, "schema", "revision", "osm");
+        await using Scene imported = await Scene.CreateAsync(style.Layers.ToArray());
+        Assert.Equal(3, Record(imported.Map).Count);
+        imported.Map.SetCamera(new(0, 0, 1));
+        Assert.Equal(5, Record(imported.Map).Count);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MapStyleLayer("poi", default, pointRadius: 1, circleStrokeWidth: -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MapStyleLayer("roads", default, circleStrokeWidth: 1));
+        await using Scene tight = await Scene.CreateAsync([new("poi", default, pointRadius: 2, circleStrokeWidth: 1)], new() { MaxRecordingCpuBytes = 4096 });
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => tight.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
     /// <summary>Dash patterns split strokes, preserve phase and reject excessive expansion before touching canvas.</summary>
     /// <returns>The fragmentation and preflight assertions.</returns>
     [Fact]

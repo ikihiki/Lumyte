@@ -90,7 +90,22 @@ public sealed partial class MapSession
                                                 foreach (MapPoint point in path.Points)
                                                 {
                                                     var center = new Vector2((float)(sourceLeft + (point.X * sourcePlacement.Size / layer.Extent)), (float)(sourceTop + (point.Y * sourcePlacement.Size / layer.Extent)));
-                                                    canvas.FillCircle(center, radius, active.Paint);
+                                                    if (radius > 0)
+                                                    {
+                                                        canvas.FillCircle(center, radius, active.Paint);
+                                                    }
+
+                                                    if (active.CircleStrokeWidth > 0)
+                                                    {
+                                                        var ring = new PathBuilder2D();
+                                                        AddCircle(ring, center, radius + active.CircleStrokeWidth);
+                                                        if (radius > 0)
+                                                        {
+                                                            AddCircle(ring, center, radius);
+                                                        }
+
+                                                        canvas.FillPath(ring.Build(), active.CircleStrokePaint, FillRule2D.EvenOdd);
+                                                    }
                                                 }
                                             }
 
@@ -136,6 +151,19 @@ public sealed partial class MapSession
         {
             _entered = false;
         }
+    }
+
+    private static void AddCircle(PathBuilder2D path, Vector2 center, float radius)
+    {
+        float k = radius * 0.55228475f;
+        float x = center.X;
+        float y = center.Y;
+        path.MoveTo(new(x + radius, y));
+        path.CubicTo(new(x + radius, y + k), new(x + k, y + radius), new(x, y + radius));
+        path.CubicTo(new(x - k, y + radius), new(x - radius, y + k), new(x - radius, y));
+        path.CubicTo(new(x - radius, y - k), new(x - k, y - radius), new(x, y - radius));
+        path.CubicTo(new(x + k, y - radius), new(x + radius, y - k), new(x + radius, y));
+        path.Close();
     }
 
     private static Path2D BuildPath(MapTileFeature feature, uint extent, double left, Placement placement)
@@ -362,7 +390,7 @@ public sealed partial class MapSession
                             charge = checked(charge + 256 + ((active.PointRadius is null ? 192L : 2048L) * (path.Points.Length + 1)));
                         }
 
-                        if (active.OutlinePaint is not null)
+                        if (active.OutlinePaint is not null || active.CircleStrokeWidth > 0)
                         {
                             charge = checked(charge * 2);
                         }

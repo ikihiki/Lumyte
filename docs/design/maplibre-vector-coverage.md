@@ -64,9 +64,9 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `paint.circle-translate-anchor`: 未対応
 - `paint.circle-pitch-scale`: 未対応
 - `paint.circle-pitch-alignment`: 未対応
-- `paint.circle-stroke-width`: 未対応
-- `paint.circle-stroke-color`: 未対応
-- `paint.circle-stroke-opacity`: 未対応
+- `paint.circle-stroke-width`: 基本対応（literal／対応済み式、外向きring、GPU一致未検証）
+- `paint.circle-stroke-color`: 基本対応（literal／対応済み式、外向きring、GPU一致未検証）
+- `paint.circle-stroke-opacity`: 基本対応（literal／対応済み式、外向きring、GPU一致未検証）
 
 ### background
 
@@ -171,3 +171,11 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - 追加strokeのCPU予約は保守的に2倍計上し、予約不足時はcanvasへ出力する前に拒否します。
 - CPU試験: API、import、alpha、zoom式、非fillへの指定拒否、予約不足時のatomicity。
 - GPU試験にDPI=2の外周／穴境界／内部色チェックを追加しましたが、このcheckpointではGPU試験はskipです。MapLibreの既定AAフリンジ・fill-antialias切替・ピクセル一致は未対応／未検証です。
+
+## Circle stroke milestone
+
+- MapStyleLayerにcircleStrokeWidth／circleStrokeColor／prepared paintを追加。点の半径の外側へ幅を拡張するringをEvenOdd pathとして記録し、半透明fillの下へstrokeが重なる近似はしません。
+- ringは4本のcubicによる円近似です。仕様の解析的円・AA／blurとのピクセル一致は未検証です。
+- circle-stroke-width/color/opacityはliteral／対応済み式を受け入れ、stroke alphaはcircle-opacityから独立します。半径0はstroke幅が正の場合のみ許可し、従来の空point style拒否契約を維持します。
+- CPU予約はstroke付きpointで保守的に倍増。予約不足はpreflightで拒否します。CPU試験はAPI・import・式・独立alpha・ring-only・不正width・予約不足のatomicityを確認します。
+- GPU pixel試験へring／fill／外側のチェックを追加しましたが、このcheckpointではGPUはskipです。
