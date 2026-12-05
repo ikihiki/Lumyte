@@ -273,3 +273,6 @@ Session 215成功／GPU7スキップ。公式配置順序・画素比較は未�
 
 ## Prepared point text rotation
 有限literal text-rotateを既存PointRotationへ接続。anchor・offset・halo・collisionは共有point transform経路を使用。lineへの非ゼロ回転は明示拒否。Session 219成功、GPU7スキップ。正負90度・450度正規化とrecord件数、line拒否を試験。公式画素一致と式値は未検証。
+
+## Prepared point text sizing
+Point text-sizeの有限非負literalをcatalog sizeに対するuniform scaleへ接続。offsetはemとして追従し、halo幅はlogical pixelsを維持。size0は非表示。再整形・折返し変更は行わず、lineはcatalogと同じsizeのみ許可。Session222成功／GPU7スキップ。0・半分・2倍の記録件数、変換後offset、halo幅を確認。式・公式shaping／GPU比較は未対応。

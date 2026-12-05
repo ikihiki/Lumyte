@@ -610,7 +610,7 @@ public sealed class CartographicStyleTests
     [Theory]
     [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"symbol-placement":"line","text-rotate":10}""")]
     [InlineData("""{"text-field":"Cafe","text-font":["Other"]}""")]
-    [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"text-size":20}""")]
+    [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"text-size":20,"symbol-placement":"line"}""")]
     [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"icon-image":"marker"}""")]
     [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"text-letter-spacing":1}""")]
     [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"symbol-placement":"line","text-offset":[1,0]}""")]
@@ -632,6 +632,37 @@ public sealed class CartographicStyleTests
         Assert.Equal(rotation % 360, style.Layers[0].Label!.PointRotation);
         await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
         Assert.Equal(3, Record(scene.Map).Count);
+    }
+
+    /// <summary>Prepared point text scales without reshaping and keeps halo width in logical pixels.</summary>
+    /// <param name="size">Requested text size.</param>
+    /// <returns>The transform and halo assertions.</returns>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(8)]
+    [InlineData(32)]
+    public async Task MapLibrePointTextSizeAsync(float size)
+    {
+        var catalogs = new Dictionary<string, MapLibreTextCatalog> { ["labels"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, ["Test Font"]) };
+        string layout = "{\"text-font\":[\"Test Font\"],\"text-field\":\"Cafe\",\"text-allow-overlap\":true,\"text-offset\":[1,0],\"text-size\":" + size.ToString(System.Globalization.CultureInfo.InvariantCulture) + "}";
+        MapStyle style = MapLibreStyle.Parse("{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"labels\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":" + layout + ",\"paint\":{\"text-halo-width\":2,\"text-halo-color\":\"blue\"}}]}", "schema", "revision", "osm", null, catalogs);
+        MapLabelStyle label = style.Layers[0].Label!;
+        Assert.Equal(size / 16, label.PointScale);
+        if (size > 0)
+        {
+            Assert.Equal(4, label.HaloWidth * label.PointScale);
+        }
+
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        DrawList2D recording = Record(scene.Map);
+        Assert.Equal(size == 0 ? 1 : 5, recording.Count);
+        if (size > 0)
+        {
+            System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+            FillPathCommand2D first = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(recording)!).OfType<FillPathCommand2D>().First();
+            var center = Vector2.Transform(new(12, 5), first.State.Transform);
+            Assert.InRange(Vector2.Distance(new(128 + size, 128), center), 0, 0.0001f);
+        }
     }
 
     /// <summary>Catalogs reject mismatched text keys, invalid size and empty font stacks before recording.</summary>
