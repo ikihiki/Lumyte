@@ -16,6 +16,7 @@ docker run --rm --network none -v "$out:/workspace" -w /workspace "$image" bash 
     mkdir -p /opt/lumyte/empty-feed artifacts/nuget
     export RestoreSources=/opt/lumyte/empty-feed NuGetAudit=false
     export GITHUB_RUN_ID=dependency-image-smoke GITHUB_RUN_ATTEMPT=1
+    source tools/setup/environment.sh
     /opt/lumyte/dev-env/mise-bin/mise trust /workspace/mise.toml
     source tools/setup/activate.sh
     dotnet run --project build -c Release -p:UseSharedCompilation=false -- --target Compile --project tests/Core/Lumyte.Memory.Tests --host-only

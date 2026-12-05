@@ -11,6 +11,7 @@ on:
       - 'global.json'
       - 'mise.toml'
       - 'mise.lock'
+      - '.mise/**'
       - 'Directory.Build.*'
       - 'NuGet.config'
       - 'build/**'

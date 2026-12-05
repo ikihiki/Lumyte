@@ -26,8 +26,7 @@ WORKDIR /source
 COPY . .
 RUN test -n "$MAIN_COMMIT" \
     && mkdir -p artifacts/nuget \
-    && /opt/lumyte/dev-env/mise-bin/mise trust /source/mise.toml \
-    && bash -euc 'source tools/setup/activate.sh; dotnet run --project build -c Release -p:UseSharedCompilation=false -- --target Setup --setup-tool packages --host-only' \
+    && bash -euc 'source tools/setup/environment.sh; /opt/lumyte/dev-env/mise-bin/mise trust /source/mise.toml; source tools/setup/activate.sh; dotnet run --project build -c Release -p:UseSharedCompilation=false -- --target Setup --setup-tool packages --host-only' \
     && mkdir -p /opt/lumyte/cargo/bin \
     && cp -a /source/artifacts/build/tools/cargo/bin/. /opt/lumyte/cargo/bin/ \
     && python3 tools/ci/container/nuget-base.py /opt/lumyte/dev-env/nuget-packages /opt/lumyte/nuget-base.json \
