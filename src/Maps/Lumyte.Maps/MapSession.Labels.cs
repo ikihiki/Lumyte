@@ -227,7 +227,7 @@ public sealed partial class MapSession
             }
 
             LabelBox? tileBounds = null;
-            if (paint.Rule?.AvoidSymbolEdges == true)
+            if (paint.Rule?.ResolveAvoidSymbolEdges(Camera.Zoom) == true)
             {
                 Vector2 first = ProjectSourceAnchor(0, 0, layer.Extent, item, placement, copy, cameraX, cameraY);
                 Vector2 last = ProjectSourceAnchor(layer.Extent, layer.Extent, layer.Extent, item, placement, copy, cameraX, cameraY);
@@ -456,7 +456,7 @@ public sealed partial class MapSession
             : [];
         LabelBox iconBounds = iconAvailable ? PaddedBounds(iconGlyphs, icon, feature) : default;
         bool iconFits = iconAvailable && PairComponentFits(iconBounds, icon, feature, accepted, tile);
-        if (!iconFits && !paint.IconOptional)
+        if (!iconFits && !paint.ResolveIconOptional(Camera.Zoom))
         {
             return;
         }
@@ -484,7 +484,7 @@ public sealed partial class MapSession
             }
         }
 
-        if (paint.TextOptional && iconFits && accepted.Count < _options.MaxLabels)
+        if (paint.ResolveTextOptional(Camera.Zoom) && iconFits && accepted.Count < _options.MaxLabels)
         {
             accepted.Add(AcceptedSymbolBounds(iconBounds, icon));
             DrawPlacedLabel(canvas, icon, feature, iconGlyphs);
@@ -493,7 +493,7 @@ public sealed partial class MapSession
 
     private void RecordVariableFittedPair(DrawingCanvas2D canvas, MapStyleLayer paint, MapTileFeature feature, Vector2 anchor, List<LabelBox> accepted, LabelBox? tile, TextLayout2D? iconLayout, TextLayout2D textLayout)
     {
-        if (iconLayout is null && !paint.IconOptional)
+        if (iconLayout is null && !paint.ResolveIconOptional(Camera.Zoom))
         {
             return;
         }
@@ -521,13 +521,13 @@ public sealed partial class MapSession
                 return;
             }
 
-            if (textFits && paint.IconOptional && textFallback is null)
+            if (textFits && paint.ResolveIconOptional(Camera.Zoom) && textFallback is null)
             {
                 textFallback = textGlyphs;
                 textFallbackBounds = textBounds;
             }
 
-            if (iconFits && paint.TextOptional && iconFallback is null)
+            if (iconFits && paint.ResolveTextOptional(Camera.Zoom) && iconFallback is null)
             {
                 iconFallback = iconGlyphs;
                 iconFallbackBounds = iconBounds;

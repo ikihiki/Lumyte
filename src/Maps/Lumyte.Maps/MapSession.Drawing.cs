@@ -311,7 +311,7 @@ public sealed partial class MapSession
     {
         bool icon = paint.Label!.TryGet(feature, Camera.Zoom, out _, out _);
         bool text = paint.CompanionLabel!.TryGet(feature, Camera.Zoom, out _, out _);
-        return (icon || text) && (icon || paint.IconOptional) && (text || paint.TextOptional);
+        return (icon || text) && (icon || paint.ResolveIconOptional(Camera.Zoom)) && (text || paint.ResolveTextOptional(Camera.Zoom));
     }
 
     private bool TryLabelAnchor(MapPoint point, uint extent, DrawItem item, Placement placement, int copy, double cameraX, double cameraY, out Vector2 anchor)
@@ -506,6 +506,9 @@ public sealed partial class MapSession
                 continue;
             }
 
+            _ = paint.Rule?.ResolveAvoidSymbolEdges(Camera.Zoom);
+            _ = paint.ResolveIconOptional(Camera.Zoom);
+            _ = paint.ResolveTextOptional(Camera.Zoom);
             _ = paint.ResolveFillAntialias(Camera.Zoom);
             if (paint.IsBackground)
             {

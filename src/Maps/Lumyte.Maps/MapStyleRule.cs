@@ -1,7 +1,7 @@
 namespace Lumyte.Maps;
 
 /// <summary>Immutable typed attribute and continuous-zoom selection for one ordered paint pass.</summary>
-public sealed class MapStyleRule
+public sealed partial class MapStyleRule
 {
     private static readonly MapTileFeature _visibilityFeature = new(0, MapGeometryType.Point, [], []);
 
@@ -78,8 +78,8 @@ public sealed class MapStyleRule
     /// <summary>Gets the camera-only visible/none expression.</summary>
     public MapStyleExpression? VisibilityExpression { get; }
 
-    /// <summary>Gets a value indicating whether symbols must fit within source tile boundaries.</summary>
-    public bool AvoidSymbolEdges { get; }
+    /// <summary>Gets a value indicating whether the literal policy requires symbols within source bounds; use ResolveAvoidSymbolEdges for camera state.</summary>
+    public bool AvoidSymbolEdges { get; private set; }
 
     internal bool IncludePolygonOutlines { get; init; }
 

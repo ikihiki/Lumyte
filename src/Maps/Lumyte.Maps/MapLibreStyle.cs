@@ -211,6 +211,11 @@ public static class MapLibreStyle
                 FeaturePredicate = layer.TryGetProperty("filter", out JsonElement filter) ? CompileFilter(filter) : null,
             };
 
+            if (type == "symbol" && layout.ValueKind != JsonValueKind.Undefined && layout.TryGetProperty("symbol-avoid-edges", out JsonElement edges) && edges.ValueKind == JsonValueKind.Array)
+            {
+                rule = rule.WithAvoidSymbolEdges(MapStyleExpression.Parse(edges.GetRawText()));
+            }
+
             (Vector2 translation, MapStyleExpression? translationExpression) = Translation(paint, type);
             if (type == "fill" && paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("fill-pattern", out JsonElement fillPattern))
             {
@@ -309,6 +314,11 @@ public static class MapLibreStyle
 
             if (type == "symbol")
             {
+                if (layers[firstPass].CompanionLabel is null && (OptionalExpression(layout, "icon-optional") is not null || OptionalExpression(layout, "text-optional") is not null))
+                {
+                    throw new NotSupportedException("Camera optional-member flags require paired icon/text placement.");
+                }
+
                 for (int pass = firstPass; pass < layers.Count; pass++)
                 {
                     MapStyleLayer symbols = layers[pass];
@@ -466,6 +476,7 @@ public static class MapLibreStyle
         MapStyleLayer icon = Symbol(sourceLayer, Component(layout, "text-"), Component(paint, "text-"), rule, icons, rasters, mode != MapIconTextFit.None || modeExpression is not null || paddingExpression is not null);
         MapStyleLayer text = TextSymbol(id, sourceLayer, Component(layout, "icon-"), Component(paint, "icon-"), rule, texts);
         MapStyleLayer paired = MapStyleLayer.PairedSymbols(sourceLayer, icon.Label!, text.Label!, rule, OptionalFlag(layout, "icon-optional"), OptionalFlag(layout, "text-optional")).WithIconTextFit(mode, padding);
+        paired = paired.WithOptionalMembers(OptionalExpression(layout, "icon-optional"), OptionalExpression(layout, "text-optional"));
         return modeExpression is null && paddingExpression is null ? paired : paired.WithIconTextFitExpressions(modeExpression, paddingExpression);
     }
 
@@ -794,6 +805,22 @@ public static class MapLibreStyle
     private static MapLabelStyle PointOffsetStyle(MapLabelStyle style, MapStyleExpression? expression, float multiplier, bool radial)
         => expression is null ? style : style.WithPointOffsetExpression(expression, multiplier, radial);
 
+    private static MapStyleExpression? OptionalExpression(JsonElement layout, string name)
+    {
+        if (layout.ValueKind == JsonValueKind.Undefined || !layout.TryGetProperty(name, out JsonElement value) || value.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        var expression = MapStyleExpression.Parse(value.GetRawText());
+        if (!expression.IsFeatureConstant)
+        {
+            throw new NotSupportedException("Optional-member flags must be camera-only.");
+        }
+
+        return expression;
+    }
+
     private static bool OptionalFlag(JsonElement layout, string name)
     {
         if (layout.ValueKind == JsonValueKind.Undefined || !layout.TryGetProperty(name, out JsonElement value))
@@ -805,7 +832,8 @@ public static class MapLibreStyle
         {
             JsonValueKind.True => true,
             JsonValueKind.False => false,
-            _ => throw new NotSupportedException(name + " requires a literal boolean."),
+            JsonValueKind.Array => false,
+            _ => throw new NotSupportedException(name + " requires a boolean or camera expression."),
         };
     }
 
@@ -820,7 +848,8 @@ public static class MapLibreStyle
         {
             JsonValueKind.True => true,
             JsonValueKind.False => false,
-            _ => throw new NotSupportedException("symbol-avoid-edges requires a literal boolean."),
+            JsonValueKind.Array => false,
+            _ => throw new NotSupportedException("symbol-avoid-edges requires a boolean or camera expression."),
         };
     }
 

@@ -86,13 +86,13 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 
 - `layout.symbol-placement`: 部分対応（point icon/text、line／line-center text。LineStringのみ、line anchor center。line offsetはtangent／normalとして対応）
 - `layout.symbol-spacing`: 制限付き（prepared line text、literal／camera数値式、logical pixels最小1。候補容量予約と実配置で同じ解決値。line-centerの式・feature依存は拒否、公式配置履歴未検証）
-- `layout.symbol-avoid-edges`: 制限付き（literal boolean、最終ink・halo・paddingがsource tile内に収まる配置のみ。parent fallback／GPU比較未検証）
+- `layout.symbol-avoid-edges`: 制限付き（literal／camera boolean式、最終ink・halo・directional paddingがsource tile内に収まる配置のみ。空layerでもstrict事前検証、公式parent fallback／配置履歴比較未完）
 - `layout.symbol-sort-key`: 制限付き（literal／feature・zoom数値式、tile内で安定昇順。衝突時は低key優先、overlap時は高keyを後描画。global bucket比較未検証）
 - `layout.symbol-z-order`: 未対応
 - `layout.icon-allow-overlap`: 制限付き（literal／camera式boolean、strict型検証。never／alwaysへ解決、明示icon-overlap優先。Vulkanズーム切替検証、公式配置履歴未検証）
 - `layout.icon-overlap`: 制限付き（literal／camera式 never／always／cooperative。先行symbolのmodeを保持し協調衝突判定、明示値はallow-overlapより優先。paired／fit／可変anchor共通、Vulkan検証。公式配置履歴比較未完）
 - `layout.icon-ignore-placement`: 制限付き（literal／camera式boolean、後続の衝突判定のみ抑制。自身の可視性と配置数・候補数上限は保持、Vulkan検証）
-- `layout.icon-optional`: 制限付き（literal boolean、固定point pairでicon欠落／衝突時にtextを許可。単独iconでは効果なし）
+- `layout.icon-optional`: 制限付き（literal／camera boolean式、point pairのicon欠落／衝突時にtextを許可。fit／可変anchorでも全pair候補を試してからfallback、camera式はpair必須。公式配置履歴比較未完）
 - `layout.icon-rotation-alignment`: 未対応
 - `layout.icon-size`: 基本対応（prepared point icon、literal／camera・feature式の非負scale。feature scale上限64）
 - `layout.icon-text-fit`: 制限付き（literal／camera式 none／width／height／both、中央icon＋固定9方向／最大9可変text-anchor、text-offset／radial式・text scale対応の無回転point pair、prepared text boundsへfitting。vector／color bitmap／明示profile付きhaloなしalpha-SDF、複数stretch区間へ比例配分しborder／内部固定領域を保持（候補ごとに最大1024分割）。content内枠をtext＋paddingへ合わせ外側装飾を保持。icon offset・icon halo／blurは拒否。SDFはraw linear view・明示range／contourが必要、準備済みcolorとの混在選択可。可変候補ごとにfit／衝突判定、全候補を試してからoptional fallback。Vulkan atlas描画検証、公式比較未完）
@@ -127,7 +127,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.text-allow-overlap`: 制限付き（literal／camera式boolean、strict型検証。明示text-overlap優先、iconと共通の配置規則）
 - `layout.text-overlap`: 制限付き（literal／camera式 never／always／cooperative。iconと同じ方向付き衝突規則、ignore-placement／候補・配置上限を保持。公式配置履歴比較未完）
 - `layout.text-ignore-placement`: 制限付き（literal／camera式boolean、後続の衝突判定のみ抑制。配置数・候補数上限は保持、iconと共通の配置規則）
-- `layout.text-optional`: 制限付き（literal boolean、固定point pairでtext欠落／衝突時にiconを許可。単独textでは効果なし）
+- `layout.text-optional`: 制限付き（literal／camera boolean式、point pairのtext欠落／衝突時にiconを許可。fit／可変anchorでも全pair候補を試してからfallback、camera式はpair必須。公式配置履歴比較未完）
 - `layout.symbol-height-offset`: 未対応
 - `layout.symbol-height-anchor`: 未対応
 - `layout.visibility`: 基本対応（literal／camera式 visible/none。属性依存は拒否、GPU比較未検証）
@@ -1954,3 +1954,39 @@ corrected before full successful verification; product edge semantics unchanged.
 No implemented-unverified changes remain in this group. Software Mesa lavapipe
 is not hardware, Browser/AOT or official symbol history/golden parity. All changes
 remain local/unpushed; comprehensive requested coverage is still unfinished.
+
+
+## Local camera source-edge and paired optional-member policy group
+
+MapStyleRule.WithAvoidSymbolEdges literal/expression snapshots preserve existing
+filters, source geometry restrictions and sort keys. ResolveAvoidSymbolEdges
+evaluates strict finite-camera booleans; no feature dependence or truthiness.
+MapStyleLayer.WithOptionalMembers literal/expression snapshots retain paired
+resources and fitting. ResolveIconOptional/ResolveTextOptional are used by both
+feature eligibility and all ordinary/variable/fitted fallback decisions, avoiding
+static/default flags accidentally discarding a permitted missing member. All
+complete pair candidates still precede optional single-member fallback. Literal
+resets clear expressions; null expression arguments retain existing literal flags.
+
+The importer accepts all three camera boolean properties according to pinned
+27.1.0 data-constant zoom declarations. Optional-member expressions require both
+icon and text; existing singleton literal flags remain ineffective. Every visible
+pass validates all camera flags before any canvas writes even if no feature or
+layout matches. The same resolved edge policy checks actual ink/halo/directional
+padding against original source tile bounds; camera flags do not change anchor
+ownership, world copies, candidate capacity, visibility resources or source routes.
+No placement history, extra retries, font/sprite IO, GPU owner or stop/drain changes.
+
+First full official Fallout group verification passed: MapsSession730 passed/0
+skipped, including25 actual software-Vulkan tests
+(/tmp/lumyte-camera-pair-policies-group.log;114s tests/165s group). CPU tests cover
+missing icon/text camera gating, strict null/number/string outputs for all three
+flags on absent layers, immutable reset/dependency/target/finite-zoom guards,
+variable fitted fallback precedence and candidate-budget zero-write rejection.
+New Vulkan fixture performs60 readbacks: missing icon/text, blocked icon/text and
+padded source-edge crossing, zoom0/1 x DPI1/1.5/2 x literal/expression styles.
+Expected fallback/blocked pixels and complete buffer equality check actual own
+renderer output near an original source boundary. No implemented-unverified work
+remains in this group. Mesa lavapipe is not hardware, Browser/AOT, cross-tile
+placement history or official renderer golden equivalence. Progress is local and
+unpushed; comprehensive requested coverage remains unfinished.

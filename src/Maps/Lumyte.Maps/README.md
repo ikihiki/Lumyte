@@ -137,3 +137,20 @@ MapLibre importerでは`icon-padding`にscalar／1〜4要素literal・feature／
 canvas書込み前に検査します。feature依存時の可視域予約は最大512の余白で保守的に行い、
 候補数・配置数・CPU容量制限と、GPU resourceの所有・submission完了・stop/drain契約は
 変えません。公式rendererの配置履歴やpixel一致の保証ではありません。
+
+### camera式による境界・組合せ表示ポリシー
+
+`MapStyleRule.WithAvoidSymbolEdges(bool / MapStyleExpression)`と
+`ResolveAvoidSymbolEdges(zoom)`で、source tile境界を越えるink／halo／衝突余白の
+配置拒否をズームごとに切り替えられます。owner anchorやtileの取得範囲は変えません。
+
+`MapStyleLayer.WithOptionalMembers(bool, bool)`またはcamera式2個のoverloadは、
+icon欠損／衝突時のtext-only、text欠損／衝突時のicon-only fallbackを指定します。
+全ての組合せ候補を先に試し、その後にoptional fallbackを選びます。fit・可変anchorの
+上限と候補予約は変えません。`ResolveIconOptional`／`ResolveTextOptional`が現在の値を
+返し、既存boolプロパティはliteral値です。literal setterは式を解除します。
+
+MapLibreの`symbol-avoid-edges`／`icon-optional`／`text-optional`はliteralまたは
+camera-only boolean式に対応します。optional式にはiconとtextの両方が必要です。
+数値や文字列をbooleanへ変換せず、feature依存は準備時、不正なcamera出力は空layerでも
+canvas書込み前に拒否します。resource／submission／stop契約は保持します。

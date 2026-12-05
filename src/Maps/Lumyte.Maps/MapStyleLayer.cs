@@ -141,11 +141,11 @@ public sealed partial class MapStyleLayer
     /// <summary>Gets the required companion text label for an atomic paired point symbol.</summary>
     public MapLabelStyle? CompanionLabel { get; private set; }
 
-    /// <summary>Gets a value indicating whether paired text may survive a missing or blocked icon.</summary>
-    public bool IconOptional { get; private init; }
+    /// <summary>Gets a value indicating whether the literal policy permits paired text without its icon; use ResolveIconOptional for camera state.</summary>
+    public bool IconOptional { get; private set; }
 
-    /// <summary>Gets a value indicating whether a paired icon may survive missing or blocked text.</summary>
-    public bool TextOptional { get; private init; }
+    /// <summary>Gets a value indicating whether the literal policy permits a paired icon without text; use ResolveTextOptional for camera state.</summary>
+    public bool TextOptional { get; private set; }
 
     /// <summary>Gets the point circle radius in logical pixels, or null for path rendering.</summary>
     public float? PointRadius { get; }
