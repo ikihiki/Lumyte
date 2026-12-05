@@ -7,6 +7,8 @@ namespace Lumyte.Maps;
 /// <summary>A bounded, immutable MapLibre expression compiled outside frame recording.</summary>
 public sealed class MapStyleExpression
 {
+    private static readonly JsonSerializerOptions _stringJson = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
     private readonly Func<Evaluation, object?> _evaluate;
 
     private MapStyleExpression(Func<Evaluation, object?> evaluate, bool isFeatureConstant)
@@ -296,7 +298,7 @@ public sealed class MapStyleExpression
                 case "abs": return Math.Abs(D(0));
                 case "ceil": return Math.Ceiling(D(0));
                 case "floor": return Math.Floor(D(0));
-                case "round": return Math.Floor(D(0) + 0.5);
+                case "round": return Math.Round(D(0), MidpointRounding.AwayFromZero);
                 case "sqrt": return Finite(Math.Sqrt(D(0)));
                 case "ln": return Finite(Math.Log(D(0)));
                 case "log2": return Finite(Math.Log2(D(0)));
@@ -307,7 +309,7 @@ public sealed class MapStyleExpression
                 case "sin": return Math.Sin(D(0));
                 case "cos": return Math.Cos(D(0));
                 case "tan": return Finite(Math.Tan(D(0)));
-                case "to-string": return A(0) is { } text ? Convert.ToString(text, CultureInfo.InvariantCulture) ?? string.Empty : string.Empty;
+                case "to-string": return StringValue(A(0));
                 case "upcase": return ((string)A(0)!).ToUpperInvariant();
                 case "downcase": return ((string)A(0)!).ToLowerInvariant();
                 case "concat": return Bounded(string.Concat(Enumerable.Range(0, n).Select(i => Convert.ToString(A(i), CultureInfo.InvariantCulture))));
@@ -344,9 +346,15 @@ public sealed class MapStyleExpression
                 case "!in":
                     object? needle = A(0);
                     object? haystack = A(1);
+                    if (needle is not (null or string or bool) && !IsNumber(needle))
+                    {
+                        throw new InvalidOperationException("Membership needle must be a scalar.");
+                    }
+
                     bool contains = haystack switch
                     {
-                        string textHaystack when needle is string textNeedle => textHaystack.Contains(textNeedle, StringComparison.Ordinal),
+                        null or false => false,
+                        string textHaystack => textHaystack.Contains(needle is null ? "null" : StringValue(needle), StringComparison.Ordinal),
                         IReadOnlyList<object?> arrayHaystack => arrayHaystack.Any(item => Equal(needle, item)),
                         _ => throw new InvalidOperationException("Membership requires a string pair or array haystack."),
                     };
@@ -393,7 +401,7 @@ public sealed class MapStyleExpression
                                 return flag ? 1d : 0d;
                             }
 
-                            if (double.TryParse(Convert.ToString(item, CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out double number) && double.IsFinite(number))
+                            if (TryNumber(item, out double number))
                             {
                                 return number;
                             }
@@ -406,9 +414,94 @@ public sealed class MapStyleExpression
         };
     }
 
+    private static string StringValue(object? value) => value switch
+    {
+        null => string.Empty,
+        string text => text,
+        bool flag => flag ? "true" : "false",
+        IReadOnlyList<object?> array => JsonArrayString(array),
+        _ => Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty,
+    };
+
+    private static string JsonArrayString(IReadOnlyList<object?> array)
+    {
+        string json = JsonSerializer.Serialize(array, _stringJson);
+        System.Text.StringBuilder? result = null;
+        int copied = 0;
+        for (int index = 0; index + 1 < json.Length; index++)
+        {
+            if (json[index] != '\\')
+            {
+                continue;
+            }
+
+            if (json[index + 1] == '\\')
+            {
+                index++;
+                continue;
+            }
+
+            if (index + 11 < json.Length && json[index + 1] == 'u' && json[index + 6] == '\\' && json[index + 7] == 'u'
+                && ushort.TryParse(json.AsSpan(index + 2, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ushort high)
+                && ushort.TryParse(json.AsSpan(index + 8, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ushort low)
+                && char.IsHighSurrogate((char)high) && char.IsLowSurrogate((char)low))
+            {
+                result ??= new System.Text.StringBuilder(json.Length);
+                result.Append(json, copied, index - copied).Append((char)high).Append((char)low);
+                copied = index + 12;
+                index += 11;
+            }
+        }
+
+        return result is null ? json : result.Append(json, copied, json.Length - copied).ToString();
+    }
+
+    private static bool TryNumber(object value, out double number)
+    {
+        object? scalar = value;
+        while (scalar is IReadOnlyList<object?> array)
+        {
+            if (array.Count > 1)
+            {
+                number = 0;
+                return false;
+            }
+
+            scalar = array.Count == 0 ? null : array[0];
+        }
+
+        string text = StringValue(scalar).Trim();
+        if (text.Length == 0)
+        {
+            number = 0;
+            return true;
+        }
+
+        if (text.Length > 2 && text[0] == '0' && char.ToLowerInvariant(text[1]) is 'x' or 'b' or 'o')
+        {
+            int radix = char.ToLowerInvariant(text[1]) switch { 'x' => 16, 'b' => 2, _ => 8 };
+            number = 0;
+            foreach (char character in text.AsSpan(2))
+            {
+                int digit = character is >= '0' and <= '9' ? character - '0'
+                    : char.ToLowerInvariant(character) is >= 'a' and <= 'f' ? char.ToLowerInvariant(character) - 'a' + 10 : -1;
+                if (digit < 0 || digit >= radix)
+                {
+                    return false;
+                }
+
+                number = (number * radix) + digit;
+            }
+
+            return double.IsFinite(number);
+        }
+
+        return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out number) && double.IsFinite(number);
+    }
+
     private static double IndexOf(object? needle, object? haystack, double start)
     {
-        if (needle is not (null or string or bool or double))
+        if (needle is not (null or string or bool) && !IsNumber(needle))
         {
             throw new InvalidOperationException("Search needle must be a scalar.");
         }

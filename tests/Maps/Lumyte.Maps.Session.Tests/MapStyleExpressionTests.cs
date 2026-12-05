@@ -48,8 +48,6 @@ public sealed class MapStyleExpressionTests
     /// <param name="json">Invalid expression.</param>
     [Theory]
     [InlineData("""["index-of","a",1]""")]
-    [InlineData("""["in",1,"abc"]""")]
-    [InlineData("""["!in","a",null]""")]
     public void SequenceSearchErrors(string json)
         => Assert.Throws<InvalidOperationException>(() => MapStyleExpression.Parse(json).Evaluate(_feature, 0));
 
