@@ -1557,8 +1557,8 @@ RasterIcons/WithSdfColor now admit prepared catalogs containing both ordinary co
 sprites and explicitly profiled alpha SDFs. Select by the same literal/feature/
 camera name expression: SDFs use their distance mask and tint, color images retain
 their sampled RGB and independent opacity (they are not painted with the SDF tint).
-A catalog with no SDF still rejects WithSdfColor; mixed halos/blur remain rejected
-to avoid painting bitmap entries twice. No implicit source-format reinterpretation.
+A catalog with no SDF still rejects WithSdfColor. Mixed halo/blur support is
+extended by the verified group below; bitmap entries remain single-pass. No implicit source-format reinterpretation.
 
 Background/fill pattern factories may copy mixed icon catalogs with at least one
 color entry. Selecting a color pattern works even if unused fields are present;
@@ -1581,3 +1581,26 @@ confirm untinted red137 versus field green188, source-alpha composition/outside
 and completed two-owner catalog retirement. Single physical mixed-atlas creation,
 mixed halos, broad filtering/official/resource acquisition/platform parity and
 comprehensive requested coverage remain unfinished. All local/unpushed.
+
+
+## Local selected-field mixed halo/blur group
+
+Prepared mixed bitmap/SDF catalogs now accept explicit SDF halo and halo-blur
+styles when at least one encoded field exists. Selected fields retain existing
+padding validation and native mask/halo reconstruction. Selected color images
+skip the halo pass entirely and retain their original source RGB/alpha/opacity;
+collision/edge bounds do not inflate bitmap entries by unused field effects.
+Strict expression preflight remains in force, including unused halo values on
+bitmap features. No changes to upload, owner acquisition, submission retirement,
+stop/drain or memory/candidate limits. Bitmap-only SDF effects still reject.
+
+Full official Fallout MapsSession617 passed/0 skipped, including18 actual
+software-Vulkan tests (/tmp/lumyte-mixed-halo-group.log;53s tests/103s group).
+CPU checks mixed field two-pass versus bitmap single-pass recording and adjacent
+bitmap collision acceptance with halo/blur configured. Extended real mixed-owner
+GPU fixture covers baseline, color pattern, halo and blurred halo at DPI1/1.5/2
+(12 readbacks): untinted half-alpha bitmap, field center/halo-only/outside pixels,
+and confirmed two-owner submission retirement. This does not establish group
+opacity parity (halo and fill retain independent alpha), Gaussian blur, halo-fit,
+single physical mixed-atlas preparation, hardware/Browser/AOT or official renderer
+parity. Comprehensive requested coverage remains unfinished; all local/unpushed.

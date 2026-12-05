@@ -721,7 +721,11 @@ public sealed class CartographicStyleTests
         Assert.Same(field.Image.View, mask.Pattern.View);
         Assert.Equal(1, Assert.IsType<SolidPaintNode2D>(mask.Child).Color.G);
         MapLabelStyle style = imported.Layers[0].Label!;
-        Assert.Throws<NotSupportedException>(() => style.WithSdfHalo(MapStyleExpression.Parse("1"), MapStyleExpression.Parse("\"red\"")));
+        MapLabelStyle halo = style.WithSdfHalo(MapStyleExpression.Parse("1"), MapStyleExpression.Parse("\"red\""));
+        await using Scene haloScene = await Scene.CreateAsync([MapStyleLayer.Labels("poi", halo)], content: content);
+        DrawingCommand2D[] haloCommands = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(Record(haloScene.Map))!).ToArray();
+        Assert.Single(haloCommands.OfType<DrawImageCommand2D>());
+        Assert.Equal(2, haloCommands.OfType<FillPathCommand2D>().Count());
         var plain = MapLabelStyle.RasterIcons(new Dictionary<string, MapPreparedSprite> { ["color"] = bitmap }, MapStyleExpression.Parse("\"color\""));
         Assert.Throws<NotSupportedException>(() => plain.WithSdfColor(MapStyleExpression.Parse("\"green\"")));
     }
@@ -761,6 +765,39 @@ public sealed class CartographicStyleTests
             scene.Map.Record(canvas);
             Assert.True(canvas.End().Count > 1);
         }
+    }
+
+    /// <summary>Unused SDF halo/blur configuration neither duplicates bitmap commands nor inflates their collision boxes.</summary>
+    /// <param name="blur">Enable the SDF fade expression.</param>
+    /// <returns>Two neighboring bitmap placements remain independently visible.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MixedHaloBitmapCollisionAsync(bool blur)
+    {
+        using var texture = new RasterTexture();
+        using IGraphicsTextureView view = texture.CreateView();
+        using var sampler = new RasterSampler();
+        var manifest = MapLibreSpriteManifest.Parse("""{"color":{"x":0,"y":0,"width":4,"height":4},"field":{"x":4,"y":0,"width":8,"height":8,"sdf":true}}""", 16, 16);
+        var catalog = new Dictionary<string, MapPreparedSprite>
+        {
+            ["color"] = new(new(view, sampler), manifest.Entries["color"]),
+            ["field"] = MapPreparedSprite.CreateSdf(new(view, sampler), manifest.Entries["field"], new(8, 0.75f, 1)),
+        };
+        MapLabelStyle style = MapLabelStyle.RasterIcons(catalog, MapStyleExpression.Parse("\"color\""))
+            .WithSdfHalo(MapStyleExpression.Parse("16"), MapStyleExpression.Parse("\"red\""));
+        if (blur)
+        {
+            style = style.WithSdfHaloBlur(MapStyleExpression.Parse("1"));
+        }
+
+        var feature = new MapTileFeature(1, MapGeometryType.Point, [new([new(320, 512), new(336, 512)], false)], []);
+        var content = new MapTileContent([new("poi", 1024, [feature])], "v1", 65536, 65536);
+        await using Scene scene = await Scene.CreateAsync([MapStyleLayer.Labels("poi", style)], content: content);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        DrawingCommand2D[] commands = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(Record(scene.Map))!).ToArray();
+        Assert.Equal(2, commands.OfType<DrawImageCommand2D>().Count());
+        Assert.Empty(commands.OfType<FillPathCommand2D>());
     }
 
     /// <summary>Circle blur preserves color/opacity resolution and records independent center-local radial fades.</summary>

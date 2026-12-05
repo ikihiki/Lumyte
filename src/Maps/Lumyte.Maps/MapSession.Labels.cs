@@ -7,6 +7,9 @@ namespace Lumyte.Maps;
 /// <summary>Places bounded text and vector symbols without acquiring fonts or textures during recording.</summary>
 public sealed partial class MapSession
 {
+    private static bool IsColorSpritePlacement(MapLabelStyle style, GlyphPlacement[] placements)
+        => placements.Length > 0 && style.TryGetRasterSprite(placements[0].Geometry, out MapPreparedSprite? sprite) && sprite!.SdfEncoding is null;
+
     private static Rect2D OutlineBounds(Path2D path)
     {
         float left = float.PositiveInfinity;
@@ -370,7 +373,7 @@ public sealed partial class MapSession
             }
         }
 
-        LabelBox ink = PlacementBounds(placements, (((double)style.ResolveHaloWidth(feature, Camera.Zoom) / 2) + style.ResolveSdfHaloBlur(feature, Camera.Zoom)) * style.ResolvePointScale(feature, Camera.Zoom));
+        LabelBox ink = PlacementBounds(placements, LabelEffectMargin(style, feature, placements));
         LabelBox bounds = new(ink.Left - style.CollisionPadding, ink.Top - style.CollisionPadding, ink.Right + style.CollisionPadding, ink.Bottom + style.CollisionPadding);
         if (tileBounds is { } tile && (bounds.Left < tile.Left || bounds.Right > tile.Right || bounds.Top < tile.Top || bounds.Bottom > tile.Bottom))
         {
@@ -401,9 +404,12 @@ public sealed partial class MapSession
 
     private LabelBox PaddedBounds(GlyphPlacement[] placements, MapLabelStyle style, MapTileFeature feature)
     {
-        LabelBox ink = PlacementBounds(placements, (((double)style.ResolveHaloWidth(feature, Camera.Zoom) / 2) + style.ResolveSdfHaloBlur(feature, Camera.Zoom)) * style.ResolvePointScale(feature, Camera.Zoom));
+        LabelBox ink = PlacementBounds(placements, LabelEffectMargin(style, feature, placements));
         return new(ink.Left - style.CollisionPadding, ink.Top - style.CollisionPadding, ink.Right + style.CollisionPadding, ink.Bottom + style.CollisionPadding);
     }
+
+    private double LabelEffectMargin(MapLabelStyle style, MapTileFeature feature, GlyphPlacement[] placements)
+        => IsColorSpritePlacement(style, placements) ? 0 : (((double)style.ResolveHaloWidth(feature, Camera.Zoom) / 2) + style.ResolveSdfHaloBlur(feature, Camera.Zoom)) * style.ResolvePointScale(feature, Camera.Zoom);
 
     private LabelBox AcceptedSymbolBounds(LabelBox bounds, MapLabelStyle style)
         => bounds with { IgnorePlacement = style.ResolveIgnorePlacement(Camera.Zoom), Overlap = style.ResolveOverlap(Camera.Zoom) };
@@ -538,7 +544,7 @@ public sealed partial class MapSession
     {
         Lumyte.Mathematics.Colors.SRgba<float>? colorOverride = style.ResolveColor(feature, Camera.Zoom);
         PaintGraph2D? fillOverride = colorOverride is { } color ? PaintGraph2D.Solid(color) : null;
-        for (int pass = style.ResolveHaloWidth(feature, Camera.Zoom) > 0 || style.ResolveSdfHaloBlur(feature, Camera.Zoom) > 0 ? 0 : 1; pass < 2; pass++)
+        for (int pass = !IsColorSpritePlacement(style, placements) && (style.ResolveHaloWidth(feature, Camera.Zoom) > 0 || style.ResolveSdfHaloBlur(feature, Camera.Zoom) > 0) ? 0 : 1; pass < 2; pass++)
         {
             foreach (GlyphPlacement placement in placements)
             {

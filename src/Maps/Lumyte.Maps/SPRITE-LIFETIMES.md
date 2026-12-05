@@ -347,8 +347,9 @@ MapLibre/platform parity.
 Keep each sprite's own Image2D/view/profile. A namespaced catalog may combine color
 and explicit SDF resources acquired from separate owners; selecting one preserves
 its encoding, alpha and sampler behavior. SDF tint applies only to masks, never to
-sampled bitmap RGB. Mixed halo/blur style preparation still rejects so bitmap
-entries cannot accidentally render in both halo and fill passes. Caller-supplied
+sampled bitmap RGB. Mixed halo/blur styles require at least one encoded field. Selected bitmap
+entries skip the halo pass and its collision margin; selected fields retain
+strict padding validation and native halo/blur reconstruction. Caller-supplied
 color/opacity results retain strict preflight validation.
 
 Pattern catalogs may contain unused fields if at least one ordinary color sprite
@@ -362,4 +363,6 @@ completion; stop/drain/unknown failure retention are unchanged.
 Actual Vulkan checks combine an sRGB color texture and a separate raw SDF texture
 under one catalog use, including untinted bitmap alpha, tinted field opacity and
 background pattern selection at three DPI scales. This does not establish mixed
-views over one physical atlas, upload automation, mixed halos or official parity.
+views over one physical atlas, upload automation or official parity. Extended
+readbacks cover field halos/blur without duplicating half-alpha bitmap draws.
+Halo/fill alpha remains independent rather than verified group-opacity parity.

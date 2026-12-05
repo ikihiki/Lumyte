@@ -104,7 +104,7 @@ public sealed partial class MapLabelStyle
         return clone;
     }
 
-    /// <summary>Clones an all-SDF point style with halo paint and an independently scaled logical stroke width.</summary>
+    /// <summary>Clones a point style with halo paint for selected SDFs; selected color sprites remain single-pass.</summary>
     /// <param name="strokeWidth">Feature/camera logical stroke width: twice the desired outward halo radius.</param>
     /// <param name="color">Feature/camera halo color, multiplied by the shared icon opacity.</param>
     /// <returns>A clone with doubled geometry reservations; actual selected fields enforce their declared padding before recording.</returns>
@@ -112,9 +112,9 @@ public sealed partial class MapLabelStyle
     {
         ArgumentNullException.ThrowIfNull(strokeWidth);
         ArgumentNullException.ThrowIfNull(color);
-        if (_rasterSprites is null || _icons is null || _rasterSprites.Values.Any(sprite => sprite.SdfEncoding is null))
+        if (_rasterSprites is null || _icons is null || !_rasterSprites.Values.Any(sprite => sprite.SdfEncoding is not null))
         {
-            throw new NotSupportedException("SDF halos require an all-SDF point catalog.");
+            throw new NotSupportedException("SDF halos require an explicitly prepared field in the point catalog.");
         }
 
         var clone = (MapLabelStyle)MemberwiseClone();
@@ -130,7 +130,7 @@ public sealed partial class MapLabelStyle
     public MapLabelStyle WithSdfHaloBlur(MapStyleExpression blur)
     {
         ArgumentNullException.ThrowIfNull(blur);
-        if (_rasterSprites is null || HaloWidthExpression is null || HaloColorExpression is null || _rasterSprites.Values.Any(sprite => sprite.SdfEncoding is null))
+        if (_rasterSprites is null || HaloWidthExpression is null || HaloColorExpression is null || !_rasterSprites.Values.Any(sprite => sprite.SdfEncoding is not null))
         {
             throw new NotSupportedException("SDF blur requires an explicitly prepared SDF halo style.");
         }

@@ -21,12 +21,18 @@ public sealed partial class MapVisualTests
         await using MapSpriteAtlasOwner field = await PrepareMixedAtlasAsync(device, true);
         foreach (float dpi in new[] { 1f, 1.5f, 2f })
         {
-            foreach (bool pattern in new[] { false, true })
+            foreach (int profile in new[] { 0, 1, 2, 3 })
             {
                 using var use = MapSpriteCatalogUse.Acquire(new Dictionary<string, MapSpriteAtlasOwner> { ["color"] = color, ["sdf"] = field });
+                bool pattern = profile == 1;
                 string json = pattern
                     ? "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"pattern\",\"type\":\"background\",\"paint\":{\"background-pattern\":\"color:icon\",\"background-opacity\":0.5}}]}"
                     : "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"mixed\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":[\"get\",\"kind\"],\"icon-size\":4},\"paint\":{\"icon-color\":\"#00ff00\",\"icon-opacity\":0.5}}]}";
+                if (profile >= 2)
+                {
+                    json = json.Replace("\"icon-opacity\":0.5", "\"icon-opacity\":0.5,\"icon-halo-color\":\"blue\",\"icon-halo-width\":4" + (profile == 3 ? ",\"icon-halo-blur\":2" : string.Empty), StringComparison.Ordinal);
+                }
+
                 MapStyle imported = MapLibreStyle.ParseWithRasterIcons(json, "cartographic-gpu", "v1", "osm", use.Sprites);
                 var style = new MapStyle(imported.SchemaId, "v1", new(0, 0, 0, 1), imported.Layers);
                 await using var memory = new MemoryManager();
@@ -45,9 +51,10 @@ public sealed partial class MapVisualTests
                 map.Record(canvas);
                 byte[] pixels = await RenderAsync(device, canvas.End(), null, dpi, spriteCatalogUse: use);
                 Pixel(pixels, dpi, 200, 64, 137, 0, 0);
-                Pixel(pixels, dpi, 320, 64, pattern ? (byte)137 : (byte)0, pattern ? (byte)0 : (byte)188, 0);
+                Pixel(pixels, dpi, 320, 64, pattern ? (byte)137 : (byte)0, pattern ? (byte)0 : (byte)188, profile >= 2 ? (byte)137 : (byte)0);
                 Pixel(pixels, dpi, 180, 64, pattern ? (byte)137 : (byte)0, 0, 0);
                 Pixel(pixels, dpi, 350, 64, pattern ? (byte)137 : (byte)0, 0, 0);
+                Pixel(pixels, dpi, 308, 64, pattern ? (byte)137 : (byte)0, 0, profile >= 2 ? (byte)188 : (byte)0);
             }
         }
     }
