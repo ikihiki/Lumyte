@@ -407,6 +407,12 @@ public sealed partial class MapSession
         MapLabelStyle text = paint.CompanionLabel!;
         bool iconAvailable = icon.TryGet(feature, Camera.Zoom, out TextLayout2D? iconLayout, out _) && iconLayout!.Geometry.Count > 0;
         bool textAvailable = text.TryGet(feature, Camera.Zoom, out TextLayout2D? textLayout, out _) && textLayout!.Geometry.Count > 0;
+        if (paint.IconTextFit != MapIconTextFit.None && textAvailable && text.VariableAnchors.Count > 0)
+        {
+            RecordVariableFittedPair(canvas, paint, feature, anchor, accepted, tile, iconAvailable ? iconLayout : null, textLayout!);
+            return;
+        }
+
         GlyphPlacement[] iconGlyphs = iconAvailable
             ? paint.IconTextFit != MapIconTextFit.None && textAvailable ? FittedIconGlyphs(paint, iconLayout!, textLayout!, feature, anchor) : PointGlyphs(icon, iconLayout!, feature, anchor)
             : [];
@@ -444,6 +450,67 @@ public sealed partial class MapSession
         {
             accepted.Add(iconBounds with { IgnorePlacement = icon.IgnorePlacement });
             DrawPlacedLabel(canvas, icon, feature, iconGlyphs);
+        }
+    }
+
+    private void RecordVariableFittedPair(DrawingCanvas2D canvas, MapStyleLayer paint, MapTileFeature feature, Vector2 anchor, List<LabelBox> accepted, LabelBox? tile, TextLayout2D? iconLayout, TextLayout2D textLayout)
+    {
+        if (iconLayout is null && !paint.IconOptional)
+        {
+            return;
+        }
+
+        MapLabelStyle icon = paint.Label!;
+        MapLabelStyle text = paint.CompanionLabel!;
+        GlyphPlacement[]? iconFallback = null;
+        GlyphPlacement[]? textFallback = null;
+        LabelBox iconFallbackBounds = default;
+        LabelBox textFallbackBounds = default;
+        for (int candidate = 0; candidate < text.VariableAnchors.Count; candidate++)
+        {
+            GlyphPlacement[] textGlyphs = PointGlyphs(text, textLayout, feature, anchor, candidate);
+            LabelBox textBounds = PaddedBounds(textGlyphs, text, feature);
+            bool textFits = PairComponentFits(textBounds, text, accepted, tile);
+            GlyphPlacement[] iconGlyphs = iconLayout is null ? [] : FittedIconGlyphs(paint, iconLayout, textLayout, feature, anchor, candidate);
+            LabelBox iconBounds = iconLayout is null ? default : PaddedBounds(iconGlyphs, icon, feature);
+            bool iconFits = iconLayout is not null && PairComponentFits(iconBounds, icon, accepted, tile);
+            if (textFits && iconFits && accepted.Count <= _options.MaxLabels - 2)
+            {
+                accepted.Add(iconBounds with { IgnorePlacement = icon.IgnorePlacement });
+                DrawPlacedLabel(canvas, icon, feature, iconGlyphs);
+                accepted.Add(textBounds with { IgnorePlacement = text.IgnorePlacement });
+                DrawPlacedLabel(canvas, text, feature, textGlyphs);
+                return;
+            }
+
+            if (textFits && paint.IconOptional && textFallback is null)
+            {
+                textFallback = textGlyphs;
+                textFallbackBounds = textBounds;
+            }
+
+            if (iconFits && paint.TextOptional && iconFallback is null)
+            {
+                iconFallback = iconGlyphs;
+                iconFallbackBounds = iconBounds;
+            }
+        }
+
+        // Prefer a complete pair anywhere in the bounded list before optional single-member fallback.
+        if (accepted.Count >= _options.MaxLabels)
+        {
+            return;
+        }
+
+        if (textFallback is not null)
+        {
+            accepted.Add(textFallbackBounds with { IgnorePlacement = text.IgnorePlacement });
+            DrawPlacedLabel(canvas, text, feature, textFallback);
+        }
+        else if (iconFallback is not null)
+        {
+            accepted.Add(iconFallbackBounds with { IgnorePlacement = icon.IgnorePlacement });
+            DrawPlacedLabel(canvas, icon, feature, iconFallback);
         }
     }
 

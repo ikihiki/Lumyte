@@ -192,9 +192,9 @@ Padding is top/right/bottom/left logical pixels, each[0,512], applied only on fi
 axes. Output dimensions are positive and at most65536; finite nondegenerate
 transforms are preflighted before recording. No text reshaping occurs.
 
-This initial path explicitly rejects rotation/offset/screen translation,
-noncentral or variable anchors, SDF icons/halos, content-cropped and stretch-region
-sprites. It is affine scaling, not nine-patch border preservation. Dynamic icon/
+This path rejects icon offsets, rotation/screen translation, noncentral icon
+anchors, SDF icons/halos, content-cropped and stretch-region sprites. Fixed and
+bounded variable text anchors/offsets are supported. It is affine scaling, not nine-patch border preservation. Dynamic icon/
 text size remains supported within existing bounds. Optional missing text leaves
 its intrinsic icon; missing optional icons leave text, with no invented fit box.
 Existing collision/edge tests use the fitted geometry. Conservative visibility
@@ -230,8 +230,25 @@ follow the actual text layout origin after PointOffset and text scale; asymmetri
 padding is outside that box. Unfitted icon axes remain intrinsic and centered on
 the point. The original text snapshot is neither reshaped nor moved by fitting.
 Icon anchor must remain centered with no icon offset; both members remain
-unrotated without screen translation or variable-anchor retries. SDF/halo and
+unrotated without screen translation. Bounded text variable-anchor retries also
+refit the icon per candidate. SDF/halo and
 nine-patch/cropped icon restrictions remain. Existing text offset preflight,
 visibility bounds and GPU lifetime contracts are reused. Real atlas GPU checks
 include a top-left text anchor plus em offset at DPI1/2; official renderer parity
 is not established.
+
+
+## Variable-anchor fitting and atomic placement
+
+At each of at most nine prepared text anchor/offset candidates, fitting uses that
+candidate's actual text origin and derives an independent icon placement. Test
+both members against existing accepted boxes and edges before writing either;
+rejected candidates publish neither boxes nor commands. Prefer any complete pair
+before single-member optional fallback. If no pair fits, prefer the first allowed
+text fallback, otherwise the first allowed icon fallback; record at most once.
+Missing text still uses the intrinsic optional icon route, with no fitted text box.
+Preflight validates all fitted transforms, and existing paired candidate/CPU
+reservations account for every attempt before recording. Fixed icon anchors,
+rotation, SDF/halo/cropped/nine-patch restrictions and resource pin/retirement/stop
+contracts remain unchanged. Vulkan readback covers a blocked initial pair followed
+by a successful fitted alternative, not official renderer placement parity.

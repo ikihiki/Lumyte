@@ -114,6 +114,72 @@ public sealed class CartographicStyleTests
         }
     }
 
+    /// <summary>Fitted icon geometry retries with text rather than rejecting a blocked initial icon or taking an optional shortcut.</summary>
+    /// <param name="offsetPairs">Use explicit candidate em offsets instead of radial offsets.</param>
+    /// <param name="optional">Permit both single-member fallbacks, but prefer the complete later pair.</param>
+    /// <returns>Atomic retry and no duplicate-member assertions.</returns>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task VariableFittedPairRetriesAsync(bool offsetPairs, bool optional)
+    {
+        string variable = offsetPairs ? "\"text-variable-anchor-offset\":[\"center\",[0,0],\"right\",[-1,0]]" : "\"text-variable-anchor\":[\"center\",\"right\"],\"text-radial-offset\":1";
+        string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"fit\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":\"marker\",\"icon-text-fit\":\"both\",\"icon-text-fit-padding\":[2,2,2,2],\"icon-padding\":0,\"text-font\":[\"Test Font\"],\"text-field\":\"Cafe\",\"text-padding\":0,\"icon-optional\":" + (optional ? "true" : "false") + ",\"text-optional\":" + (optional ? "true" : "false") + "," + variable + "},\"paint\":{\"icon-color\":\"blue\",\"text-color\":\"red\"}}]}";
+        var texts = new Dictionary<string, MapLibreTextCatalog> { ["fit"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, ["Test Font"]) };
+        MapStyle imported = MapLibreStyle.Parse(json, "schema", "v1", "osm", new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") }, texts);
+        var blocker = MapStyleLayer.Symbols("poi", Layout("blocker"), scale: 0.1f);
+        var point = new MapTileFeature(1, MapGeometryType.Point, [new([new(512, 512)], false)], []);
+        var content = new MapTileContent([new("poi", 1024, [point])], "v1", 65536, 65536);
+        await using Scene scene = await Scene.CreateAsync([blocker, .. imported.Layers], content: content);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        FillPathCommand2D[] fills = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(Record(scene.Map))!).OfType<FillPathCommand2D>().ToArray();
+        Assert.Equal(3, fills.Length);
+        Assert.Equal(1, Assert.IsType<SolidPaintNode2D>(fills[1].Paint.Root).Color.B);
+        Assert.Equal(1, Assert.IsType<SolidPaintNode2D>(fills[2].Paint.Root).Color.R);
+        Assert.Equal(86, fills[1].State.Transform.M31, 4);
+        Assert.Equal(88, fills[2].State.Transform.M31, 4);
+        Assert.Equal(28f / 24, fills[1].State.Transform.M11, 4);
+    }
+
+    /// <summary>After exhausting fitted retries, only explicitly optional members may survive, with one accepted box.</summary>
+    /// <param name="iconOptional">Permit text-only fallback when padded icons collide.</param>
+    /// <param name="textOptional">Permit icon-only fallback when text collides.</param>
+    /// <returns>Fallback draw counts and candidate-budget zero-write assertions.</returns>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task VariableFittedPairFallbackAsync(bool iconOptional, bool textOptional)
+    {
+        var catalog = new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") };
+        var icon = MapLabelStyle.Icons(catalog, MapStyleExpression.Parse("\"marker\""), avoidCollisions: iconOptional, collisionPadding: 0, colorExpression: MapStyleExpression.Parse("\"blue\""));
+        MapLabelStyle text = MapLabelStyle.Icons(catalog, MapStyleExpression.Parse("\"marker\""), collisionPadding: 0, colorExpression: MapStyleExpression.Parse("\"red\""))
+            .WithVariableAnchors([new(0.5f, 0.5f), new(1, 0.5f)], [Vector2.Zero, new(-16, 0)]);
+        MapStyleLayer pair = MapStyleLayer.PairedSymbols("poi", icon, text, iconOptional: iconOptional, textOptional: textOptional).WithIconTextFit(MapIconTextFit.Both, iconOptional ? new(32, 32, 32, 32) : new(2, 2, 2, 2));
+        MapStyleLayer blocker = iconOptional ? MapStyleLayer.Symbols("poi", Layout("blocker"), scale: 0.1f) : MapStyleLayer.Symbols("poi", Layout("blocker"), offset: new(-12.5f, -5), scale: 4);
+        var point = new MapTileFeature(1, MapGeometryType.Point, [new([new(512, 512)], false)], []);
+        var content = new MapTileContent([new("poi", 1024, [point])], "v1", 65536, 65536);
+        await using Scene scene = await Scene.CreateAsync([blocker, pair], content: content);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        FillPathCommand2D[] fills = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(Record(scene.Map))!).OfType<FillPathCommand2D>().ToArray();
+        Assert.Equal(iconOptional || textOptional ? 2 : 1, fills.Length);
+        if (iconOptional || textOptional)
+        {
+            SolidPaintNode2D fallback = Assert.IsType<SolidPaintNode2D>(fills[1].Paint.Root);
+            Assert.Equal(iconOptional ? 1 : 0, fallback.Color.R);
+            Assert.Equal(iconOptional ? 0 : 1, fallback.Color.B);
+        }
+
+        await using Scene budget = await Scene.CreateAsync([pair], new() { MaxLabels = 3, MaxLabelCandidates = 3 }, content: content);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => budget.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
     /// <summary>Camera fit selection and interpolated padding match literal styles at each camera, without mutating prototypes.</summary>
     /// <param name="zoom">Continuous camera zoom.</param>
     /// <param name="mode">Expected discrete fit mode.</param>

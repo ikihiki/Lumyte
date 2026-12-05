@@ -135,14 +135,18 @@ public sealed partial class MapVisualTests
             }
         }
 
-        foreach ((float dpi, bool shifted) in new[] { (1f, false), (2f, false), (1f, true), (2f, true) })
+        foreach ((float dpi, int scenario) in new[] { (1f, 0), (2f, 0), (1f, 1), (2f, 1), (1f, 2), (2f, 2) })
         {
             using var use = MapSpriteCatalogUse.Acquire(new Dictionary<string, MapSpriteAtlasOwner> { ["default"] = atlas });
             const string Json = """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[{"id":"fitted","type":"symbol","source":"osm","source-layer":"poi","layout":{"icon-image":"icon","icon-text-fit":["step",["zoom"],"both",5,"none"],"icon-text-fit-padding":["interpolate",["linear"],["zoom"],0,["literal",[2,4,2,4]],4,["literal",[6,8,6,8]]],"text-font":["Test Font"],"text-field":"Point"},"paint":{"text-color":"white"}}]}""";
             var texts = new Dictionary<string, MapLibreTextCatalog> { ["fitted"] = new(new Dictionary<string, TextLayout2D> { ["Point"] = RectangleLayout("Point", 1) }, ["Test Font"]) };
-            string json = shifted ? Json.Replace("\"text-field\":\"Point\"", "\"text-field\":\"Point\",\"text-anchor\":\"top-left\",\"text-offset\":[0.5,0.25]", StringComparison.Ordinal) : Json;
+            bool shifted = scenario != 0;
+            bool retry = scenario == 2;
+            string json = retry ? Json.Replace("\"text-field\":\"Point\"", "\"text-field\":\"Point\",\"text-variable-anchor-offset\":[\"center\",[0,0],\"top-left\",[0.75,0.25]]", StringComparison.Ordinal)
+                : shifted ? Json.Replace("\"text-field\":\"Point\"", "\"text-field\":\"Point\",\"text-anchor\":\"top-left\",\"text-offset\":[0.5,0.25]", StringComparison.Ordinal) : Json;
             MapStyle imported = MapLibreStyle.ParseWithRasterIcons(json, "cartographic-gpu", "v1", "osm", use.Sprites, texts);
-            var style = new MapStyle(imported.SchemaId, "v1", new(0, 0, 0, 1), imported.Layers);
+            MapStyleLayer[] layers = retry ? [MapStyleLayer.Symbols("poi", RectangleLayout("blocker", 1), collisionPadding: 0, scale: 0.1f), .. imported.Layers] : imported.Layers.ToArray();
+            var style = new MapStyle(imported.SchemaId, "v1", new(0, 0, 0, 1), layers);
             await using var memory = new MemoryManager();
             await using var manager = new ResourceManager("icon-text-fit-gpu", new Source(), [new CartographicStage()], memory, new Runtime());
             await using var map = new MapSession(manager, new CartographicTiles(), style, new(), [new(0, 0, 0)]);
@@ -158,7 +162,7 @@ public sealed partial class MapVisualTests
             canvas.Begin();
             map.Record(canvas);
             byte[] pixels = await RenderAsync(device, canvas.End(), null, dpi, spriteCatalogUse: use);
-            int dx = shifted ? 18 : 0;
+            int dx = retry ? 22 : shifted ? 18 : 0;
             int dy = shifted ? 9 : 0;
             Pixel(pixels, dpi, 244 + dx, 64 + dy, 0, 255, 0);
             Pixel(pixels, dpi, 268 + dx, 64 + dy, 0, 0, 188);
@@ -166,6 +170,11 @@ public sealed partial class MapVisualTests
             Pixel(pixels, dpi, 252 + dx, 64 + dy, 255, 255, 255);
             Pixel(pixels, dpi, 240 + dx, 64 + dy, 0, 0, 0);
             Pixel(pixels, dpi, 252 + dx, 55 + dy, 0, 0, 0);
+            if (retry)
+            {
+                Pixel(pixels, dpi, 256, 64, 255, 255, 255);
+                Pixel(pixels, dpi, 244, 64, 0, 0, 0);
+            }
         }
     }
 }

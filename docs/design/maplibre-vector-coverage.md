@@ -95,7 +95,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.icon-optional`: 制限付き（literal boolean、固定point pairでicon欠落／衝突時にtextを許可。単独iconでは効果なし）
 - `layout.icon-rotation-alignment`: 未対応
 - `layout.icon-size`: 基本対応（prepared point icon、literal／camera・feature式の非負scale。feature scale上限64）
-- `layout.icon-text-fit`: 制限付き（literal／camera式 none／width／height／both、中央icon＋固定9方向text-anchor、text-offset／radial式・text scale対応の無回転point pair、prepared text boundsへaffine fitting。vector／plain color bitmapのみ。icon offset・SDF・nine-patch・content crop・可変anchor・icon haloは拒否。Vulkan atlas描画検証、公式比較未完）
+- `layout.icon-text-fit`: 制限付き（literal／camera式 none／width／height／both、中央icon＋固定9方向／最大9可変text-anchor、text-offset／radial式・text scale対応の無回転point pair、prepared text boundsへaffine fitting。vector／plain color bitmapのみ。icon offset・SDF・nine-patch・content crop・icon haloは拒否。可変候補ごとにfit／衝突判定、全候補を試してからoptional fallback。Vulkan atlas描画検証、公式比較未完）
 - `layout.icon-text-fit-padding`: 制限付き（literal／camera式 top/right/bottom/left logical pixels、各[0,512]。zoom補間、fit対象軸のみ適用、出力寸法上限65536、変換／容量を描画前検証。feature依存は仕様に合わせ拒否。公式比較未完）
 - `layout.icon-image`: 部分対応（literal／文字列式をprepared vector／color raster／明示encoding付きalpha SDFから解決。SDFはall-SDF catalog、raw linear view・range/contour指定・既存GPU完了lease必須。取得/PNG decodeは別API、upload自動化／image型式／公式pixel parity未完）
 - `layout.icon-rotate`: 基本対応（prepared point icon、literal／feature・camera式のsigned clockwise度。公式/GPU比較は未検証）
@@ -114,7 +114,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.text-letter-spacing`: 部分対応（literal em、prepared catalogの字間metadataと一致を検証。backend対応必須。公式shaping／GPU比較未検証）
 - `layout.text-justify`: 部分対応（literal left／center／right、prepared metadataと一致を検証。auto／anchor別再整形は未対応。公式shaping／GPU比較未検証）
 - `layout.text-radial-offset`: 制限付き（point、literal／feature・zoom式、em距離をanchor方向へ適用、text-offsetより優先。公式/GPU比較未検証）
-- `layout.text-variable-anchor`: 制限付き（point、literal anchor列を最大9候補で順に試行。衝突・edge失敗時のみ次候補。公式配置履歴／GPU比較未検証）
+- `layout.text-variable-anchor`: 制限付き（point、literal anchor列を最大9候補で順に試行。衝突・edge失敗時のみ次候補。fit pairも候補ごとにicon追従、Vulkan限定検証。公式配置履歴未検証）
 - `layout.text-variable-anchor-offset`: 制限付き（point、literal anchor／em offset対を最大9候補。個別offsetは各軸512 local pixel上限、通常anchor列より優先）
 - `layout.text-anchor`: 基本対応（point、literal 9 anchors、prepared bounds基準）
 - `layout.text-max-angle`: 部分対応（literal 0..180度、prepared outline間のbend制限）
@@ -1302,3 +1302,27 @@ offset at DPI1/2, checks translated padding/text/outside samples, source alpha a
 collision under confirmed resource retirement. This is own-renderer verification,
 not official MapLibre layout parity. All changes local/unpushed. Remaining fitting
 restrictions and the comprehensive coverage objective are still open.
+
+
+## Local variable-anchor fitted pair group
+
+Fitted paired icons now follow each text-variable-anchor/anchor-offset candidate
+instead of rejecting the first blocked icon or fixing its box at candidate zero.
+Each of at most nine candidates computes its own prepared text origin, affine
+icon transform, member collision/edge tests and accepted-label capacity. A complete
+pair is preferred anywhere in the candidate list before optional fallback. Only
+after exhausting pairs, the first permitted text-only fallback is preferred, then
+the first permitted icon-only fallback. Missing required icons still reject;
+missing text retains existing intrinsic-icon fallback. Rejected attempts add no
+accepted box or draw commands. Non-fit and fixed-fit paths remain unchanged.
+
+Preflight validates every fitted candidate before recording; existing candidate
+charges already multiply both members by the bounded retry count. No additional
+unbounded storage/work, ownership or IO is introduced. Full MapsSession550 passed/
+0 skipped, including12 actual software-Vulkan tests. CPU regressions cover both
+variable syntaxes, optional flags without premature fallback, blocked members and
+zero-write candidate-budget rejection. Actual atlas fixture now blocks the center
+candidate, checks a later fitted candidate at DPI1/2, verifies no original icon
+pixels, and preserves source alpha/padding/text/collision/retirement assertions.
+Official placement-history/optional semantics parity, rotation, SDF/nine-patch,
+line paints and comprehensive requested coverage remain unfinished. Local only.

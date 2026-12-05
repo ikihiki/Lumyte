@@ -569,7 +569,12 @@ public sealed partial class MapSession
 
                             if (active.IconTextFit != MapIconTextFit.None && fitIcon is not null && fitText is not null && fitIcon.Geometry.Count > 0 && fitText.Geometry.Count > 0)
                             {
-                                _ = IconFitTransform(active, fitIcon, fitText, feature, Camera.Zoom, Vector2.Zero);
+                                int fitCandidates = active.CompanionLabel!.VariableAnchors.Count;
+                                for (int candidate = 0; candidate < Math.Max(1, fitCandidates); candidate++)
+                                {
+                                    _ = IconFitTransform(active, fitIcon, fitText, feature, Camera.Zoom, Vector2.Zero, fitCandidates == 0 ? -1 : candidate);
+                                }
+
                                 labelCharge = checked((labelCharge * 2) + 1024);
                             }
 

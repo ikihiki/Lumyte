@@ -6,7 +6,7 @@ namespace Lumyte.Maps;
 /// <summary>Fits prepared icon geometry without reshaping text, loading resources or mutating snapshots.</summary>
 public sealed partial class MapSession
 {
-    private static Matrix3x2 IconFitTransform(MapStyleLayer paint, TextLayout2D iconLayout, TextLayout2D textLayout, MapTileFeature feature, double zoom, Vector2 anchor)
+    private static Matrix3x2 IconFitTransform(MapStyleLayer paint, TextLayout2D iconLayout, TextLayout2D textLayout, MapTileFeature feature, double zoom, Vector2 anchor, int candidate = -1)
     {
         MapLabelStyle icon = paint.Label!;
         MapLabelStyle text = paint.CompanionLabel!;
@@ -27,7 +27,7 @@ public sealed partial class MapSession
             throw new InvalidOperationException("Fitted icon dimensions must be positive and at most65536 logical pixels.");
         }
 
-        Vector2 textOffset = text.PointOffset(textLayout, feature, zoom);
+        Vector2 textOffset = candidate < 0 ? text.PointOffset(textLayout, feature, zoom) : text.VariablePointOffset(textLayout, feature, zoom, candidate);
         double textLeft = anchor.X + ((textLayout.Bounds.X + (double)textOffset.X) * textScale);
         double textTop = anchor.Y + ((textLayout.Bounds.Y + (double)textOffset.Y) * textScale);
         double left = fitWidth ? textLeft - pad.W : anchor.X - (width / 2);
@@ -43,9 +43,9 @@ public sealed partial class MapSession
         return result;
     }
 
-    private GlyphPlacement[] FittedIconGlyphs(MapStyleLayer paint, TextLayout2D icon, TextLayout2D text, MapTileFeature feature, Vector2 anchor)
+    private GlyphPlacement[] FittedIconGlyphs(MapStyleLayer paint, TextLayout2D icon, TextLayout2D text, MapTileFeature feature, Vector2 anchor, int candidate = -1)
     {
-        Matrix3x2 transform = IconFitTransform(paint, icon, text, feature, Camera.Zoom, anchor);
+        Matrix3x2 transform = IconFitTransform(paint, icon, text, feature, Camera.Zoom, anchor, candidate);
         return icon.Geometry.Select(geometry => new GlyphPlacement(geometry, transform)).ToArray();
     }
 }
