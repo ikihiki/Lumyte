@@ -4,7 +4,7 @@ using System.Text;
 
 namespace Lumyte.Maps.Mvt;
 
-/// <summary>Strict MVT 2 decoder for the explicit roads/buildings/water schema.</summary>
+/// <summary>Strict bounded MVT 2 decoder for explicit cartographic source layers.</summary>
 public static class MvtDecoder
 {
     /// <summary>The supported application schema, not a general OSM convention.</summary>
@@ -134,7 +134,7 @@ public static class MvtDecoder
                 }
             }
 
-            Require(version && extent > 0 && name is "roads" or "buildings" or "water", "Unsupported layer schema, extent or version.");
+            Require(version && extent > 0 && name is "roads" or "buildings" or "water" or "poi" or "railways" or "waterways" or "landuse" or "landcover" or "parks" or "boundaries" or "aeroways", "Unsupported layer schema, extent or version.");
             reader.Reset();
             int featureIndex = 0;
             while (!reader.End)
@@ -203,7 +203,7 @@ public static class MvtDecoder
                 }
             }
 
-            Require(hasType && (layer == "roads" ? type == 2 : type == 3), "Layer geometry does not match schema.");
+            Require(hasType && (layer == "poi" ? type == 1 : layer is "roads" or "railways" or "waterways" or "boundaries" ? type == 2 : type == 3), "Layer geometry does not match schema.");
             MapTileAttribute[] attributes = budget.Array<MapTileAttribute>(tagCount / 2, 16);
             string[] attributeNames = budget.Array<string>(attributes.Length, 8, false);
             for (int i = 0; i < attributes.Length; i++)
@@ -233,10 +233,53 @@ public static class MvtDecoder
 
     private static ImmutableArray<MapTilePath> Geometry(uint[] commands, MapGeometryType type, DecodeBudget budget)
     {
+        if (type == MapGeometryType.Point)
+        {
+            int count = WalkPoints(commands, null, budget);
+            MapPoint[] points = budget.Array<MapPoint>(count, 8);
+            WalkPoints(commands, points, budget);
+            MapTilePath[] pointPaths = budget.Array<MapTilePath>(1, 8);
+            budget.Charge(32);
+            pointPaths[0] = new(ImmutableCollectionsMarshal.AsImmutableArray(points), false);
+            return ImmutableCollectionsMarshal.AsImmutableArray(pointPaths);
+        }
+
         int pathCount = Walk(commands, type, null, budget);
         MapTilePath[] paths = budget.Array<MapTilePath>(pathCount, 8);
         Walk(commands, type, paths, budget);
         return ImmutableCollectionsMarshal.AsImmutableArray(paths);
+    }
+
+    private static int WalkPoints(uint[] commands, MapPoint[]? points, DecodeBudget budget)
+    {
+        int cursor = 0;
+        int x = 0;
+        int y = 0;
+        int index = 0;
+        while (cursor < commands.Length)
+        {
+            uint command = commands[cursor++];
+            uint count = command >> 3;
+            Require((command & 7) == 1 && count > 0 && count <= (commands.Length - cursor) / 2, "Invalid point MoveTo count.");
+            if (points is null)
+            {
+                budget.Vertices(checked((int)count));
+            }
+
+            for (uint i = 0; i < count; i++)
+            {
+                ReadPoint(commands, ref cursor, ref x, ref y);
+                if (points is not null)
+                {
+                    points[index] = new(x, y);
+                }
+
+                index = checked(index + 1);
+            }
+        }
+
+        Require(index > 0, "Empty point geometry.");
+        return index;
     }
 
     private static int Walk(uint[] commands, MapGeometryType type, MapTilePath[]? paths, DecodeBudget budget)

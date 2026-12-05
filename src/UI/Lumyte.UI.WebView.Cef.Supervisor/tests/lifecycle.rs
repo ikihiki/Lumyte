@@ -107,6 +107,47 @@ fn serialized_native_lifecycle() {
         assert_eq!(wait(&mut c), 143);
         assert!(!r.exists());
     }
+    // A late owner stop marker can race the final directory enumeration after
+    // an early helper exit. Cleanup must still remove the same owned root and
+    // preserve the helper status, never manufacture a cleanup failure/success.
+    fs::write(&helper, "#!/bin/bash\nexit 134\n").unwrap();
+    for _ in 0..16 {
+        let r = root();
+        for index in 0..200 {
+            fs::write(r.join(format!("entry-{index}")), []).unwrap();
+        }
+        let mut c = Command::new(supervisor)
+            .args([
+                "--owner",
+                &std::process::id().to_string(),
+                "--root",
+                r.to_str().unwrap(),
+                "--stop",
+                r.join("stop").to_str().unwrap(),
+                "--",
+                helper.to_str().unwrap(),
+                "--lumyte-helper",
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        let racing_root = r.clone();
+        let writer = thread::spawn(move || {
+            let deadline = Instant::now() + Duration::from_millis(50);
+            while Instant::now() < deadline {
+                match fs::write(racing_root.join("stop"), []) {
+                    Ok(()) => (),
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => break,
+                    Err(e) => panic!("stop marker: {e}"),
+                }
+            }
+        });
+        let status = wait(&mut c);
+        writer.join().unwrap();
+        assert_eq!(status, 134, "late stop must preserve the primary exit");
+        assert!(!r.exists(), "late stop must not retain the owned root");
+    }
     // Invalid roots and owner identity fail before child launch/root mutation.
     let r = root();
     fs::set_permissions(&r, fs::Permissions::from_mode(0o755)).unwrap();
