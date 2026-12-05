@@ -178,6 +178,44 @@ public sealed class MapLibreTileJson
         return uri;
     }
 
+    /// <summary>Registers only covered candidates, bounding examined inputs even when every tile is excluded.</summary>
+    /// <param name="dataSetId">Dataset identity.</param>
+    /// <param name="contentVersion">Nonsecret application content version.</param>
+    /// <param name="profile">Shared decoder limits.</param>
+    /// <param name="tiles">Candidate identities; at most policy.MaxEntries inputs may be examined.</param>
+    /// <param name="cancellationToken">Enumeration stop signal.</param>
+    /// <returns>A finite registration excluding tiles outside source bounds or zooms.</returns>
+    public HttpMvtRegistration CreateCoveredRegistration(string dataSetId, string contentVersion, MapTileLoadProfile profile, IEnumerable<MapTileId> tiles, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(tiles);
+        return CreateRegistration(dataSetId, contentVersion, profile, CoveredTiles(), cancellationToken);
+
+        IEnumerable<MapTileId> CoveredTiles()
+        {
+            int examined = 0;
+            using IEnumerator<MapTileId> iterator = tiles.GetEnumerator();
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!iterator.MoveNext())
+                {
+                    yield break;
+                }
+
+                if (examined++ >= _policy.MaxEntries)
+                {
+                    throw new InvalidOperationException("Candidate enumeration capacity exceeded.");
+                }
+
+                MapTileId tile = iterator.Current.Normalize();
+                if (CoversTile(tile))
+                {
+                    yield return tile;
+                }
+            }
+        }
+    }
+
     /// <summary>Creates an explicit finite HTTP registration retaining existing transport/decoder limits.</summary>
     /// <param name="dataSetId">Dataset identity.</param>
     /// <param name="contentVersion">Nonsecret content version, at most 256 characters.</param>

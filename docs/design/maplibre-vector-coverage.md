@@ -681,3 +681,11 @@ intersection, wrapped X and antimeridian coverage. Invalid bounds reject at pars
 This is an explicit query API, not automatic session demand filtering; registrations
 and URL expansion remain unchanged. Official Fallout Maps.Tests: 130 passed, 0 skipped; log
 /tmp/lumyte-coverage-bounds-pass.log. No GPU or Browser verification claimed.
+
+Coverage-aware registration now explicitly filters candidate endpoints by geographic
+bounds and zoom before registration. Examined inputs (including rejected tiles)
+are capped by policy.MaxEntries, so excluded infinite sequences cannot bypass the
+enumeration bound; cancellation, normalized duplicate detection, route identity
+and decoder/transport budgets remain enforced. Existing CreateRegistration retains
+its explicit unfiltered behavior. This does not automatically change session demand.
+Official Fallout Maps.Tests: 131 passed, 0 skipped; /tmp/lumyte-covered-registration.log.

@@ -84,6 +84,22 @@ public sealed class TileJsonTests
         Assert.Equal(new double[] { -180, -90, 180, 90 }, world.Bounds);
     }
 
+    /// <summary>Coverage filtering retains exact route identity and limits excluded input enumeration.</summary>
+    [Fact]
+    public void CoveredRegistration()
+    {
+        var manifest = MapLibreTileJson.Parse("""{"tilejson":"3.0.0","tiles":["{z}/{x}/{y}"],"bounds":[10,10,80,80],"minzoom":1}""", _document, _policy);
+        HttpMvtRegistration filtered = manifest.CreateCoveredRegistration("map", "v1", new("p"), [new(2, 1, 1), new(2, 6, 1)]);
+        HttpMvtRegistration expected = manifest.CreateRegistration("map", "v1", new("p"), [new(2, 2, 1)]);
+        Assert.Equal(expected.GetKey(new(2, 2, 1)), filtered.GetKey(new(2, 2, 1)));
+        Assert.Throws<InvalidOperationException>(() => manifest.CreateCoveredRegistration("map", "v1", new("p"), [new(0, 0, 0), new(0, 0, 0), new(0, 0, 0)]));
+        Assert.Throws<ArgumentException>(() => manifest.CreateCoveredRegistration("map", "v1", new("p"), [new(2, 2, 1), new(2, 6, 1)]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => manifest.CreateCoveredRegistration("map", "v1", new("p"), [new(2, 2, -1)]));
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+        Assert.Throws<OperationCanceledException>(() => manifest.CreateCoveredRegistration("map", "v1", new("p"), [new(2, 2, 1)], stop.Token));
+    }
+
     /// <summary>Malformed geographic coverage rejects before resource use.</summary>
     /// <param name="bounds">Invalid coordinates.</param>
     [Theory]
