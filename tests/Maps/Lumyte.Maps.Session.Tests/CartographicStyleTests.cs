@@ -29,6 +29,48 @@ public sealed class CartographicStyleTests
         }
     }
 
+    /// <summary>Logical filters compose legacy predicates and expression leaves without changing either syntax.</summary>
+    /// <param name="filter">Filter definition.</param>
+    /// <param name="visible">Whether the road passes.</param>
+    /// <returns>The recording assertions.</returns>
+    [Theory]
+    [InlineData("""["all",["==","class","primary"],["==",["get","layer"],1]]""", true)]
+    [InlineData("""["all",["==","class","primary"],["==",["get","layer"],2]]""", false)]
+    [InlineData("""["none",["==","class","secondary"],["==",["get","layer"],2]]""", true)]
+    [InlineData("""["any",["==","class","secondary"],["==",["get","layer"],1]]""", true)]
+    [InlineData("""["all",["any",["==","class","secondary"],["==",["get","layer"],1]],["has","class"]]""", true)]
+    [InlineData("""["==",1,1]""", true)]
+    [InlineData("""["has",["concat","cl","ass"]]""", true)]
+    [InlineData("""["all",false,["==",["/",1,0],0]]""", false)]
+    [InlineData("""["any",true,["==",["/",1,0],0]]""", true)]
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    public async Task MixedMapLibreFiltersAsync(string filter, bool visible)
+    {
+        string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"roads\",\"type\":\"line\",\"source\":\"osm\",\"source-layer\":\"roads\",\"filter\":" + filter + "}]}";
+        MapStyle style = MapLibreStyle.Parse(json, "schema", "revision", "osm");
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        Assert.Equal(visible ? 2 : 1, Record(scene.Map).Count);
+    }
+
+    /// <summary>Nonboolean filter results fail before recording the background or features.</summary>
+    /// <returns>The atomic recording assertion.</returns>
+    [Fact]
+    public async Task NonBooleanFilterFailsBeforeRecordingAsync()
+    {
+        string json = """
+            {"version":8,"sources":{"osm":{"type":"vector"}},"layers":[
+              {"id":"roads","type":"line","source":"osm","source-layer":"roads","filter":["get","class"]}
+            ]}
+            """;
+        MapStyle style = MapLibreStyle.Parse(json, "schema", "revision", "osm");
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
     /// <summary>Data-driven width/color and zoom opacity use the same resolution in budget and drawing.</summary>
     /// <returns>The recording assertions.</returns>
     [Fact]

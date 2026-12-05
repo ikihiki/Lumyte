@@ -69,6 +69,14 @@ public sealed class MapLibreStyleTests
     public void RejectsMalformedLegacyStops(string stops) => Assert.Throws<NotSupportedException>(() => Parse(
         "{\"id\":\"x\",\"type\":\"line\",\"source\":\"osm\",\"source-layer\":\"roads\",\"paint\":{\"line-width\":{\"stops\":" + stops + "}}}"));
 
+    /// <summary>Filter trees have a total logical-node bound before any recording occurs.</summary>
+    [Fact]
+    public void RejectsOversizedFilterTree()
+    {
+        string filter = "[\"all\"," + string.Join(",", Enumerable.Repeat("true", 1024)) + "]";
+        Assert.Throws<NotSupportedException>(() => Parse("{\"id\":\"x\",\"type\":\"fill\",\"source\":\"osm\",\"source-layer\":\"land\",\"filter\":" + filter + "}"));
+    }
+
     /// <summary>Hidden unsupported layers need not have their resources resolved.</summary>
     [Fact]
     public void SkipsHiddenLayers() => Assert.Empty(Parse("""{"id":"hidden","type":"symbol","layout":{"visibility":"none"}}""").Layers);
