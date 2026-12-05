@@ -810,6 +810,63 @@ public sealed class CartographicStyleTests
         Assert.Equal(0, canvas.End().Count);
     }
 
+    /// <summary>Lateral offsets share geometry across solid/dashed strokes and dynamic paint.</summary>
+    /// <param name="lineCase">Source direction.</param>
+    /// <param name="dashed">Record dash fragments.</param>
+    /// <param name="offset">Signed displacement.</param>
+    /// <returns>Recorded path coordinate assertions.</returns>
+    [Theory]
+    [InlineData(0, false, 8)]
+    [InlineData(0, true, 8)]
+    [InlineData(1, false, 8)]
+    [InlineData(1, true, -8)]
+    [InlineData(2, false, 8)]
+    [InlineData(2, true, -8)]
+    [InlineData(3, false, 8)]
+    public async Task LateralLineOffsetsAsync(int lineCase, bool dashed, float offset)
+    {
+        string dash = dashed ? ",\"line-dasharray\":[2,2]" : string.Empty;
+        string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"x\",\"type\":\"line\",\"source\":\"osm\",\"source-layer\":\"roads\",\"paint\":{\"line-offset\":[\"case\",[\"has\",\"name\"]," + offset.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",0],\"line-color\":[\"literal\",\"red\"]" + dash + "}}]}";
+        MapStyle style = MapLibreStyle.Parse(json, "schema", "revision", "osm");
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray(), lineCase: lineCase);
+        DrawList2D recording = Record(scene.Map);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        StrokePathCommand2D stroke = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(recording)!).OfType<StrokePathCommand2D>().First(command => lineCase != 2 || (command.Path.Segments[0].P0.X >= 0 && command.Path.Segments[0].P0.X <= 256));
+        Vector2 point = stroke.Path.Segments[0].P0;
+        if (lineCase == 3)
+        {
+            Assert.InRange(stroke.Path.Segments[1].P0.Y, 128 + (offset * MathF.Sqrt(2)) - 0.001f, 128 + (offset * MathF.Sqrt(2)) + 0.001f);
+        }
+        else if (lineCase == 2)
+        {
+            Assert.Equal(128 - offset, point.X);
+        }
+        else
+        {
+            Assert.Equal(128 + (lineCase == 1 ? -offset : offset), point.Y);
+        }
+
+        Assert.Equal(1, Assert.IsType<SolidPaintNode2D>(stroke.Paint.Root).Color.R);
+    }
+
+    /// <summary>Invalid lateral offsets fail atomically before path or dash recording.</summary>
+    /// <param name="expression">Offset expression.</param>
+    /// <returns>Preflight rejection assertions.</returns>
+    [Theory]
+    [InlineData("""["get","missing"]""")]
+    [InlineData("513")]
+    [InlineData("-513")]
+    [InlineData("\"8\"")]
+    public async Task InvalidLateralOffsetAsync(string expression)
+    {
+        var layer = new MapStyleLayer("roads", new(1, 0, 0, 1), new StrokeStyle2D(), lineOffsetExpression: MapStyleExpression.Parse(expression));
+        await using Scene scene = await Scene.CreateAsync([layer]);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
     /// <summary>Multiple backgrounds retain painter order, zoom intervals and camera alpha.</summary>
     /// <returns>Recorded viewport pass assertions.</returns>
     [Fact]

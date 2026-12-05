@@ -204,7 +204,7 @@ public static class MapLibreStyle
                     break;
                 case "line":
                     Check(layout, "visibility", "line-cap", "line-join", "line-miter-limit", "line-sort-key");
-                    Check(paint, "line-color", "line-opacity", "line-width", "line-dasharray", "line-translate", "line-translate-anchor");
+                    Check(paint, "line-color", "line-opacity", "line-width", "line-dasharray", "line-translate", "line-translate-anchor", "line-offset");
                     float width = (float)Number(paint, "line-width", 1);
                     if (width <= 0)
                     {
@@ -237,7 +237,8 @@ public static class MapLibreStyle
                         dash = new MapDashStyle(pattern.EnumerateArray().Select(value => value.GetSingle() * width).ToArray());
                     }
 
-                    layers.Add(new(sourceLayer, color, stroke, rule: rule, dash: dash, translation: translation, translationExpression: translationExpression));
+                    MapStyleExpression? offsetExpression = paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("line-offset", out JsonElement offsetValue) && offsetValue.ValueKind == JsonValueKind.Array ? MapStyleExpression.Parse(offsetValue.GetRawText()) : null;
+                    layers.Add(new(sourceLayer, color, stroke, rule: rule, dash: dash, translation: translation, translationExpression: translationExpression, lineOffset: offsetExpression is null ? (float)Number(paint, "line-offset", 0) : 0, lineOffsetExpression: offsetExpression));
                     break;
             }
 

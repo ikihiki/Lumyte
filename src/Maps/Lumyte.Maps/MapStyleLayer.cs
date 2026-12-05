@@ -23,7 +23,9 @@ public sealed class MapStyleLayer
     /// <param name="circleStrokeColor">Circle stroke color; defaults to opaque black.</param>
     /// <param name="translation">Geometry translation in logical pixels, independent of zoom and DPI.</param>
     /// <param name="translationExpression">Optional feature-independent logical-pixel pair expression, evaluated at camera zoom.</param>
-    public MapStyleLayer(string sourceLayer, SRgba<float> color, StrokeStyle2D? stroke = null, float? pointRadius = null, MapStyleRule? rule = null, MapDashStyle? dash = null, PaintGraph2D? paint = null, SRgba<float>? outlineColor = null, float circleStrokeWidth = 0, SRgba<float>? circleStrokeColor = null, Vector2 translation = default, MapStyleExpression? translationExpression = null)
+    /// <param name="lineOffset">Signed lateral logical-pixel offset, bounded to 512; requires stroke.</param>
+    /// <param name="lineOffsetExpression">Optional feature/zoom signed lateral offset, bounded to 512.</param>
+    public MapStyleLayer(string sourceLayer, SRgba<float> color, StrokeStyle2D? stroke = null, float? pointRadius = null, MapStyleRule? rule = null, MapDashStyle? dash = null, PaintGraph2D? paint = null, SRgba<float>? outlineColor = null, float circleStrokeWidth = 0, SRgba<float>? circleStrokeColor = null, Vector2 translation = default, MapStyleExpression? translationExpression = null, float lineOffset = 0, MapStyleExpression? lineOffsetExpression = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceLayer);
         _ = PaintGraph2D.Solid(color);
@@ -66,6 +68,13 @@ public sealed class MapStyleLayer
             throw new ArgumentException("Translation expressions cannot depend on feature data.", nameof(translationExpression));
         }
 
+        if (!float.IsFinite(lineOffset) || Math.Abs(lineOffset) > 512 || (stroke is null && (lineOffset != 0 || lineOffsetExpression is not null)))
+        {
+            throw new ArgumentOutOfRangeException(nameof(lineOffset));
+        }
+
+        LineOffset = lineOffset;
+        LineOffsetExpression = lineOffsetExpression;
         TranslationExpression = translationExpression;
         Translation = translation;
         CircleStrokeWidth = circleStrokeWidth;
@@ -95,6 +104,12 @@ public sealed class MapStyleLayer
 
     /// <summary>Gets a value indicating whether this pass covers the viewport independently of tile availability.</summary>
     public bool IsBackground { get; private init; }
+
+    /// <summary>Gets the signed lateral logical-pixel line offset.</summary>
+    public float LineOffset { get; }
+
+    /// <summary>Gets the optional bounded feature/zoom lateral offset expression.</summary>
+    public MapStyleExpression? LineOffsetExpression { get; }
 
     /// <summary>Gets the immutable shared 2D paint, in logical-pixel coordinates.</summary>
     public PaintGraph2D Paint { get; }
@@ -255,6 +270,25 @@ public sealed class MapStyleLayer
         }
 
         return new(color.R, color.G, color.B, color.A * (float)opacity);
+    }
+
+    /// <summary>Resolves a bounded signed line offset without numeric coercion.</summary>
+    /// <param name="feature">Immutable source feature.</param>
+    /// <param name="zoom">Camera zoom.</param>
+    /// <returns>A signed logical-pixel displacement at most 512 in magnitude.</returns>
+    public float ResolveLineOffset(MapTileFeature feature, double zoom)
+    {
+        if (LineOffsetExpression is null)
+        {
+            return LineOffset;
+        }
+
+        if (LineOffsetExpression.Evaluate(feature, zoom) is not double value || !double.IsFinite(value) || Math.Abs(value) > 512)
+        {
+            throw new InvalidOperationException("Line offset must produce a finite number in [-512,512].");
+        }
+
+        return (float)value;
     }
 
     internal MapStyleLayer? Resolve(MapTileFeature feature, double zoom) => ResolvePaint?.Invoke(feature, zoom) ?? (ResolvePaint is null ? this : null);

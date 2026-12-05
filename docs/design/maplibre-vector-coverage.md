@@ -53,7 +53,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `paint.line-translate-anchor`: 基本対応（literal map／viewport、回転なしcameraで同一軸）
 - `paint.line-width`: 基本対応（literal／対応済み式）
 - `paint.line-gap-width`: 未対応
-- `paint.line-offset`: 未対応
+- `paint.line-offset`: 制限付き（literal／feature・zoom式、signed logical pixels、絶対値上限512。solid／dash共通、miter長を4倍で制限。公式joint／seam・GPU比較未検証）
 - `paint.line-blur`: 未対応
 - `paint.line-dasharray`: 基本対応（literal／対応済み式）
 - `paint.line-pattern`: 未対応
@@ -421,3 +421,20 @@ matches. Feature-dependent expressions and background filters are rejected.
 Patterns, official GPU blending/pixel equivalence and visibility expressions
 remain open. Earlier checkpoint notes describing a single-only background are
 historical and superseded by this group.
+
+
+## Lateral line geometry group
+
+MapStyleLayer.LineOffset/LineOffsetExpression/ResolveLineOffset adds bounded
+signed perpendicular displacement to solid and dashed line paths. A shared
+source-direction normal/miter calculation handles endpoints, interior corners,
+polygon closure and degenerate immediate segments without per-vertex scratch
+arrays. Miter magnitude is limited to four times the requested displacement;
+this is a bounded approximation, not official MapLibre join equivalence.
+Dynamic paint clones preserve offset settings. Visibility uses conservative
+four-times offset bounds (512 maximum for feature expressions), and dash
+preflight adds eight-times offset per source segment to its length reservation.
+Missing/wrong-type/overlimit results fail before canvas writes.
+Positive offset follows the right side of screen-projected source direction.
+Line gap, blur, pattern/gradient, exact sharp/reversed/duplicate-vertex joins,
+tile-seam behavior and GPU/reference pixel comparisons remain unfinished.

@@ -125,11 +125,11 @@ public sealed partial class MapSession
 
                                         if (active.Dash is not null)
                                         {
-                                            RecordDashed(canvas, feature, layer.Extent, sourcePlacement, active);
+                                            RecordDashed(canvas, feature, layer.Extent, sourcePlacement, active, active.ResolveLineOffset(feature, Camera.Zoom));
                                             continue;
                                         }
 
-                                        Path2D geometry = BuildPath(feature, layer.Extent, sourceLeft, sourcePlacement);
+                                        Path2D geometry = BuildPath(feature, layer.Extent, sourceLeft, sourcePlacement, active.ResolveLineOffset(feature, Camera.Zoom));
                                         if (active.Stroke is { } stroke)
                                         {
                                             canvas.StrokePath(geometry, active.Paint, stroke);
@@ -177,7 +177,41 @@ public sealed partial class MapSession
         path.Close();
     }
 
-    private static Path2D BuildPath(MapTileFeature feature, uint extent, double left, Placement placement)
+    private static Vector2 LateralOffset(MapTilePath path, int index, bool closed, float offset)
+    {
+        if (offset == 0 || path.Points.Length < 2)
+        {
+            return default;
+        }
+
+        Vector2 Normal(int a, int b)
+        {
+            double dx = (double)path.Points[b].X - path.Points[a].X;
+            double dy = (double)path.Points[b].Y - path.Points[a].Y;
+            double length = Math.Sqrt((dx * dx) + (dy * dy));
+            return length > 0 ? new((float)(-dy / length), (float)(dx / length)) : default;
+        }
+
+        int count = path.Points.Length;
+        Vector2 before = index > 0 ? Normal(index - 1, index) : closed ? Normal(count - 1, 0) : Normal(0, 1);
+        Vector2 after = index + 1 < count ? Normal(index, index + 1) : closed ? Normal(count - 1, 0) : before;
+        if (before == Vector2.Zero)
+        {
+            before = after;
+        }
+
+        if (after == Vector2.Zero)
+        {
+            after = before;
+        }
+
+        float denominator = 1 + Vector2.Dot(before, after);
+        Vector2 miter = denominator > 0.0001f ? (before + after) / denominator : after;
+        float magnitude = miter.Length();
+        return offset * (magnitude > 4 ? miter * (4 / magnitude) : miter);
+    }
+
+    private static Path2D BuildPath(MapTileFeature feature, uint extent, double left, Placement placement, float lineOffset = 0)
     {
         var builder = new PathBuilder2D();
         foreach (MapTilePath path in feature.Paths)
@@ -186,6 +220,7 @@ public sealed partial class MapSession
             {
                 MapPoint point = path.Points[index];
                 var position = new Vector2((float)(left + (point.X * placement.Size / extent)), (float)(placement.Top + (point.Y * placement.Size / extent)));
+                position += LateralOffset(path, index, feature.GeometryType == MapGeometryType.Polygon, lineOffset);
                 if (index == 0)
                 {
                     builder.MoveTo(position);
@@ -213,7 +248,7 @@ public sealed partial class MapSession
         }
 
         Vector2 translation = paint.ResolveTranslation(Camera.Zoom);
-        return Math.Max(paint.Label?.VisibilityMarginAt(Camera.Zoom) ?? 0, Math.Max(Math.Abs((double)translation.X), Math.Abs((double)translation.Y)));
+        return Math.Max(paint.Label?.VisibilityMarginAt(Camera.Zoom) ?? 0, Math.Max(Math.Abs((double)translation.X), Math.Abs((double)translation.Y)) + (4 * (paint.LineOffsetExpression is null ? Math.Abs(paint.LineOffset) : 512)));
     }
 
     private bool Eligible(MapTileFeature feature, MapStyleLayer paint)
@@ -433,6 +468,7 @@ public sealed partial class MapSession
                             continue;
                         }
 
+                        float lineOffset = active.ResolveLineOffset(feature, Camera.Zoom);
                         if (active.Label is { } labels && labels.TryGet(feature, Camera.Zoom, out _, out long labelCharge))
                         {
                             long vertices = feature.Paths.Sum(path => (long)path.Points.Length);
@@ -479,7 +515,7 @@ public sealed partial class MapSession
                                     MapPoint b = path.Points[(i + 1) % path.Points.Length];
                                     double dx = (double)b.X - a.X;
                                     double dy = (double)b.Y - a.Y;
-                                    fragments += 2 + (Math.Sqrt((dx * dx) + (dy * dy)) * size / layer.Extent / dash.Minimum);
+                                    fragments += 2 + (((Math.Sqrt((dx * dx) + (dy * dy)) * size / layer.Extent) + (8 * Math.Abs(lineOffset))) / dash.Minimum);
                                 }
                             }
 

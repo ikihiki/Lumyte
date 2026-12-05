@@ -6,7 +6,7 @@ namespace Lumyte.Maps;
 /// <summary>Records logical-pixel dash fragments after the shared preflight reservation.</summary>
 public sealed partial class MapSession
 {
-    private static void RecordDashed(DrawingCanvas2D canvas, MapTileFeature feature, uint extent, Placement placement, MapStyleLayer paint)
+    private static void RecordDashed(DrawingCanvas2D canvas, MapTileFeature feature, uint extent, Placement placement, MapStyleLayer paint, float lineOffset)
     {
         MapDashStyle dash = paint.Dash!;
         foreach (MapTilePath path in feature.Paths)
@@ -30,6 +30,12 @@ public sealed partial class MapSession
                 double ay = placement.Top + (a.Y * placement.Size / extent);
                 double dx = ((double)b.X - a.X) * placement.Size / extent;
                 double dy = ((double)b.Y - a.Y) * placement.Size / extent;
+                Vector2 offsetA = LateralOffset(path, i, feature.GeometryType == MapGeometryType.Polygon, lineOffset);
+                Vector2 offsetB = LateralOffset(path, (i + 1) % path.Points.Length, feature.GeometryType == MapGeometryType.Polygon, lineOffset);
+                ax += offsetA.X;
+                ay += offsetA.Y;
+                dx += (double)offsetB.X - offsetA.X;
+                dy += (double)offsetB.Y - offsetA.Y;
                 double length = Math.Sqrt((dx * dx) + (dy * dy));
                 double cursor = 0;
                 while (cursor < length)
