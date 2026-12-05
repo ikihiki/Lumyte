@@ -6,6 +6,25 @@ namespace Lumyte.Maps;
 /// <summary>Records logical-pixel dash fragments after the shared preflight reservation.</summary>
 public sealed partial class MapSession
 {
+    private static void RecordLine(DrawingCanvas2D canvas, MapTileFeature feature, uint extent, Placement placement, MapStyleLayer paint, double zoom)
+    {
+        float offset = paint.ResolveLineOffset(feature, zoom);
+        float gap = paint.ResolveLineGapWidth(feature, zoom);
+        float side = gap > 0 ? (gap + paint.Stroke!.Width) / 2 : 0;
+        for (int pass = 0; pass < (gap > 0 ? 2 : 1); pass++)
+        {
+            float displacement = offset + (gap > 0 ? (pass == 0 ? -side : side) : 0);
+            if (paint.Dash is not null)
+            {
+                RecordDashed(canvas, feature, extent, placement, paint, displacement);
+            }
+            else
+            {
+                canvas.StrokePath(BuildPath(feature, extent, placement.Left, placement, displacement), paint.Paint, paint.Stroke!);
+            }
+        }
+    }
+
     private static void RecordDashed(DrawingCanvas2D canvas, MapTileFeature feature, uint extent, Placement placement, MapStyleLayer paint, float lineOffset)
     {
         MapDashStyle dash = paint.Dash!;

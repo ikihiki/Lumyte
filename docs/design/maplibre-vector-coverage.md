@@ -52,7 +52,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `paint.line-translate`: 基本対応（literal／zoom-only式、logical pixels。GPU画素比較は未検証）
 - `paint.line-translate-anchor`: 基本対応（literal map／viewport、回転なしcameraで同一軸）
 - `paint.line-width`: 基本対応（literal／対応済み式）
-- `paint.line-gap-width`: 未対応
+- `paint.line-gap-width`: 制限付き（literal／feature・zoom式、中央gap上限512、実線／破線を二本のstrokeで描画。joint／cap／GPU一致未検証）
 - `paint.line-offset`: 制限付き（literal／feature・zoom式、signed logical pixels、絶対値上限512。solid／dash共通、miter長を4倍で制限。公式joint／seam・GPU比較未検証）
 - `paint.line-blur`: 未対応
 - `paint.line-dasharray`: 基本対応（literal／対応済み式）
@@ -438,3 +438,18 @@ Missing/wrong-type/overlimit results fail before canvas writes.
 Positive offset follows the right side of screen-projected source direction.
 Line gap, blur, pattern/gradient, exact sharp/reversed/duplicate-vertex joins,
 tile-seam behavior and GPU/reference pixel comparisons remain unfinished.
+
+
+## Gapped line geometry group
+
+LineGapWidth/LineGapWidthExpression/ResolveLineGapWidth adds two outline lanes
+around a transparent center gap, without painting over the existing background.
+Each lane retains the specified line-width; center displacements are
+line-offset +/- (gap+width)/2. Solid and dashed paths share lateral geometry.
+Zero gap preserves the original single-stroke path. Dynamic paints preserve gap
+settings. Gap values are bounded to [0,512]; the combined offset, lane center and
+stroke join/cap envelope must stay within 1024 logical pixels, with a conservative
+4096 visibility margin. Preflight doubles geometry/dash charge and accounts for
+the displaced segment length before recording either lane.
+Sharp corners, independent dash phase around curves, joined end caps, overlapping
+lane alpha, tile seams and official/GPU pixel equivalence remain unverified.

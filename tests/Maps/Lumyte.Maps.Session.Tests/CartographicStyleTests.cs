@@ -810,6 +810,58 @@ public sealed class CartographicStyleTests
         Assert.Equal(0, canvas.End().Count);
     }
 
+    /// <summary>Center gaps produce two colored lanes without erasing the underlying map.</summary>
+    /// <param name="dashed">Use dashed lane strokes.</param>
+    /// <param name="gap">Logical center gap.</param>
+    /// <returns>Lane geometry and paint assertions.</returns>
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(false, 8)]
+    [InlineData(true, 8)]
+    [InlineData(true, 16)]
+    public async Task GappedLineGeometryAsync(bool dashed, float gap)
+    {
+        string dash = dashed ? ",\"line-dasharray\":[2,2]" : string.Empty;
+        string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"x\",\"type\":\"line\",\"source\":\"osm\",\"source-layer\":\"roads\",\"paint\":{\"line-width\":[\"literal\",4],\"line-gap-width\":[\"case\",[\"has\",\"name\"]," + gap.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",0],\"line-offset\":3,\"line-color\":\"#ff000080\"" + dash + "}}]}";
+        MapStyle style = MapLibreStyle.Parse(json, "schema", "revision", "osm");
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        DrawList2D recording = Record(scene.Map);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        var commands = (IReadOnlyList<DrawingCommand2D>)property.GetValue(recording)!;
+        StrokePathCommand2D[] strokes = commands.OfType<StrokePathCommand2D>().ToArray();
+        Assert.NotEmpty(strokes);
+        float side = gap > 0 ? (gap + 4) / 2 : 0;
+        float[] lanes = strokes.Select(command => command.Path.Segments[0].P0.Y).Distinct().Order().ToArray();
+        Assert.Equal(gap > 0 ? new[] { 131 - side, 131 + side } : new[] { 131f }, lanes);
+        Assert.All(strokes, stroke =>
+        {
+            Assert.Equal(4, stroke.Style.Width);
+            Assert.InRange(Assert.IsType<SolidPaintNode2D>(stroke.Paint.Root).Color.A, 0.5019f, 0.5021f);
+        });
+        Assert.Single(commands.OfType<FillRectCommand2D>());
+    }
+
+    /// <summary>Gap validation and conservative dual-stroke recording reservation fail atomically.</summary>
+    /// <param name="gap">Gap expression.</param>
+    /// <param name="width">Stroke width.</param>
+    /// <returns>Atomic failure assertions.</returns>
+    [Theory]
+    [InlineData("""["get","missing"]""", 4)]
+    [InlineData("-1", 4)]
+    [InlineData("513", 4)]
+    [InlineData("\"8\"", 4)]
+    [InlineData("512", 2000)]
+    [InlineData("1", 600)]
+    public async Task InvalidLineGapAsync(string gap, float width)
+    {
+        var layer = new MapStyleLayer("roads", new(1, 0, 0, 1), new StrokeStyle2D { Width = width }, lineGapWidthExpression: MapStyleExpression.Parse(gap));
+        await using Scene scene = await Scene.CreateAsync([layer]);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
     /// <summary>Lateral offsets share geometry across solid/dashed strokes and dynamic paint.</summary>
     /// <param name="lineCase">Source direction.</param>
     /// <param name="dashed">Record dash fragments.</param>

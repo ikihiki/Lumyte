@@ -204,7 +204,7 @@ public static class MapLibreStyle
                     break;
                 case "line":
                     Check(layout, "visibility", "line-cap", "line-join", "line-miter-limit", "line-sort-key");
-                    Check(paint, "line-color", "line-opacity", "line-width", "line-dasharray", "line-translate", "line-translate-anchor", "line-offset");
+                    Check(paint, "line-color", "line-opacity", "line-width", "line-dasharray", "line-translate", "line-translate-anchor", "line-offset", "line-gap-width");
                     float width = (float)Number(paint, "line-width", 1);
                     if (width <= 0)
                     {
@@ -238,7 +238,8 @@ public static class MapLibreStyle
                     }
 
                     MapStyleExpression? offsetExpression = paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("line-offset", out JsonElement offsetValue) && offsetValue.ValueKind == JsonValueKind.Array ? MapStyleExpression.Parse(offsetValue.GetRawText()) : null;
-                    layers.Add(new(sourceLayer, color, stroke, rule: rule, dash: dash, translation: translation, translationExpression: translationExpression, lineOffset: offsetExpression is null ? (float)Number(paint, "line-offset", 0) : 0, lineOffsetExpression: offsetExpression));
+                    MapStyleExpression? gapExpression = paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("line-gap-width", out JsonElement gapValue) && gapValue.ValueKind == JsonValueKind.Array ? MapStyleExpression.Parse(gapValue.GetRawText()) : null;
+                    layers.Add(new(sourceLayer, color, stroke, rule: rule, dash: dash, translation: translation, translationExpression: translationExpression, lineOffset: offsetExpression is null ? (float)Number(paint, "line-offset", 0) : 0, lineOffsetExpression: offsetExpression, lineGapWidth: gapExpression is null ? (float)Number(paint, "line-gap-width", 0) : 0, lineGapWidthExpression: gapExpression));
                     break;
             }
 

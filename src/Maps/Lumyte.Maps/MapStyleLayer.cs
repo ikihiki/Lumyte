@@ -25,7 +25,9 @@ public sealed class MapStyleLayer
     /// <param name="translationExpression">Optional feature-independent logical-pixel pair expression, evaluated at camera zoom.</param>
     /// <param name="lineOffset">Signed lateral logical-pixel offset, bounded to 512; requires stroke.</param>
     /// <param name="lineOffsetExpression">Optional feature/zoom signed lateral offset, bounded to 512.</param>
-    public MapStyleLayer(string sourceLayer, SRgba<float> color, StrokeStyle2D? stroke = null, float? pointRadius = null, MapStyleRule? rule = null, MapDashStyle? dash = null, PaintGraph2D? paint = null, SRgba<float>? outlineColor = null, float circleStrokeWidth = 0, SRgba<float>? circleStrokeColor = null, Vector2 translation = default, MapStyleExpression? translationExpression = null, float lineOffset = 0, MapStyleExpression? lineOffsetExpression = null)
+    /// <param name="lineGapWidth">Nonnegative center gap, bounded to 512 logical pixels.</param>
+    /// <param name="lineGapWidthExpression">Optional feature/zoom center gap expression.</param>
+    public MapStyleLayer(string sourceLayer, SRgba<float> color, StrokeStyle2D? stroke = null, float? pointRadius = null, MapStyleRule? rule = null, MapDashStyle? dash = null, PaintGraph2D? paint = null, SRgba<float>? outlineColor = null, float circleStrokeWidth = 0, SRgba<float>? circleStrokeColor = null, Vector2 translation = default, MapStyleExpression? translationExpression = null, float lineOffset = 0, MapStyleExpression? lineOffsetExpression = null, float lineGapWidth = 0, MapStyleExpression? lineGapWidthExpression = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceLayer);
         _ = PaintGraph2D.Solid(color);
@@ -73,6 +75,13 @@ public sealed class MapStyleLayer
             throw new ArgumentOutOfRangeException(nameof(lineOffset));
         }
 
+        if (!float.IsFinite(lineGapWidth) || lineGapWidth < 0 || lineGapWidth > 512 || (stroke is null && (lineGapWidth != 0 || lineGapWidthExpression is not null)))
+        {
+            throw new ArgumentOutOfRangeException(nameof(lineGapWidth));
+        }
+
+        LineGapWidth = lineGapWidth;
+        LineGapWidthExpression = lineGapWidthExpression;
         LineOffset = lineOffset;
         LineOffsetExpression = lineOffsetExpression;
         TranslationExpression = translationExpression;
@@ -110,6 +119,12 @@ public sealed class MapStyleLayer
 
     /// <summary>Gets the optional bounded feature/zoom lateral offset expression.</summary>
     public MapStyleExpression? LineOffsetExpression { get; }
+
+    /// <summary>Gets the nonnegative logical-pixel center gap.</summary>
+    public float LineGapWidth { get; }
+
+    /// <summary>Gets the optional feature/zoom center gap expression.</summary>
+    public MapStyleExpression? LineGapWidthExpression { get; }
 
     /// <summary>Gets the immutable shared 2D paint, in logical-pixel coordinates.</summary>
     public PaintGraph2D Paint { get; }
@@ -289,6 +304,28 @@ public sealed class MapStyleLayer
         }
 
         return (float)value;
+    }
+
+    /// <summary>Resolves a bounded center gap and validates the offset stroke envelope.</summary>
+    /// <param name="feature">Immutable source feature.</param>
+    /// <param name="zoom">Camera zoom.</param>
+    /// <returns>A center gap in [0,512] logical pixels.</returns>
+    public float ResolveLineGapWidth(MapTileFeature feature, double zoom)
+    {
+        double gap = LineGapWidthExpression is null ? LineGapWidth
+            : LineGapWidthExpression.Evaluate(feature, zoom) is double value ? value
+            : throw new InvalidOperationException("Line gap must produce a number.");
+        if (!double.IsFinite(gap) || gap < 0 || gap > 512)
+        {
+            throw new InvalidOperationException("Line gap must be in [0,512].");
+        }
+
+        if (gap > 0 && (Stroke is null || Math.Abs(ResolveLineOffset(feature, zoom)) + ((gap + Stroke.Width) / 2) + (Stroke.Width * Math.Max(Stroke.MiterLimit, 1.414214f) / 2) > 1024))
+        {
+            throw new InvalidOperationException("Gapped line offset envelope exceeds 1024 logical pixels.");
+        }
+
+        return (float)gap;
     }
 
     internal MapStyleLayer? Resolve(MapTileFeature feature, double zoom) => ResolvePaint?.Invoke(feature, zoom) ?? (ResolvePaint is null ? this : null);

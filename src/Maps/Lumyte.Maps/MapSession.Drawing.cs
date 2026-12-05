@@ -123,24 +123,17 @@ public sealed partial class MapSession
                                             continue;
                                         }
 
-                                        if (active.Dash is not null)
+                                        if (active.Stroke is not null)
                                         {
-                                            RecordDashed(canvas, feature, layer.Extent, sourcePlacement, active, active.ResolveLineOffset(feature, Camera.Zoom));
+                                            RecordLine(canvas, feature, layer.Extent, sourcePlacement, active, Camera.Zoom);
                                             continue;
                                         }
 
                                         Path2D geometry = BuildPath(feature, layer.Extent, sourceLeft, sourcePlacement, active.ResolveLineOffset(feature, Camera.Zoom));
-                                        if (active.Stroke is { } stroke)
+                                        canvas.FillPath(geometry, active.Paint, FillRule2D.NonZero);
+                                        if (active.OutlinePaint is { } outline)
                                         {
-                                            canvas.StrokePath(geometry, active.Paint, stroke);
-                                        }
-                                        else
-                                        {
-                                            canvas.FillPath(geometry, active.Paint, FillRule2D.NonZero);
-                                            if (active.OutlinePaint is { } outline)
-                                            {
-                                                canvas.StrokePath(geometry, outline, new StrokeStyle2D { Width = 1 });
-                                            }
+                                            canvas.StrokePath(geometry, outline, new StrokeStyle2D { Width = 1 });
                                         }
                                     }
                                 }
@@ -248,7 +241,7 @@ public sealed partial class MapSession
         }
 
         Vector2 translation = paint.ResolveTranslation(Camera.Zoom);
-        return Math.Max(paint.Label?.VisibilityMarginAt(Camera.Zoom) ?? 0, Math.Max(Math.Abs((double)translation.X), Math.Abs((double)translation.Y)) + (4 * (paint.LineOffsetExpression is null ? Math.Abs(paint.LineOffset) : 512)));
+        return Math.Max(paint.Label?.VisibilityMarginAt(Camera.Zoom) ?? 0, Math.Max(Math.Abs((double)translation.X), Math.Abs((double)translation.Y)) + (paint.LineGapWidth > 0 || paint.LineGapWidthExpression is not null ? 4096 : 4 * (paint.LineOffsetExpression is null ? Math.Abs(paint.LineOffset) : 512)));
     }
 
     private bool Eligible(MapTileFeature feature, MapStyleLayer paint)
@@ -469,6 +462,8 @@ public sealed partial class MapSession
                         }
 
                         float lineOffset = active.ResolveLineOffset(feature, Camera.Zoom);
+                        float gap = active.ResolveLineGapWidth(feature, Camera.Zoom);
+                        double lineEnvelope = Math.Abs(lineOffset) + (gap > 0 ? (gap + active.Stroke!.Width) / 2 : 0);
                         if (active.Label is { } labels && labels.TryGet(feature, Camera.Zoom, out _, out long labelCharge))
                         {
                             long vertices = feature.Paths.Sum(path => (long)path.Points.Length);
@@ -515,7 +510,7 @@ public sealed partial class MapSession
                                     MapPoint b = path.Points[(i + 1) % path.Points.Length];
                                     double dx = (double)b.X - a.X;
                                     double dy = (double)b.Y - a.Y;
-                                    fragments += 2 + (((Math.Sqrt((dx * dx) + (dy * dy)) * size / layer.Extent) + (8 * Math.Abs(lineOffset))) / dash.Minimum);
+                                    fragments += 2 + (((Math.Sqrt((dx * dx) + (dy * dy)) * size / layer.Extent) + (8 * lineEnvelope)) / dash.Minimum);
                                 }
                             }
 
@@ -532,7 +527,7 @@ public sealed partial class MapSession
                             charge = checked(charge + 256 + ((active.PointRadius is null ? 192L : 2048L) * (path.Points.Length + 1)));
                         }
 
-                        if (active.OutlinePaint is not null || active.CircleStrokeWidth > 0)
+                        if (active.OutlinePaint is not null || active.CircleStrokeWidth > 0 || gap > 0)
                         {
                             charge = checked(charge * 2);
                         }

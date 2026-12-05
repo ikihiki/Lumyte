@@ -26,7 +26,7 @@ internal static class MapLibreDynamicPaint
 
             foreach ((string key, JsonNode? value) in properties.ToArray())
             {
-                if (key is "line-offset" or "fill-sort-key" or "line-sort-key" or "circle-sort-key" or "fill-translate" or "line-translate" or "circle-translate")
+                if (key is "line-gap-width" or "line-offset" or "fill-sort-key" or "line-sort-key" or "circle-sort-key" or "fill-translate" or "line-translate" or "circle-translate")
                 {
                     continue;
                 }
@@ -161,7 +161,7 @@ internal static class MapLibreDynamicPaint
                 outlineColor = new(outline.R, outline.G, outline.B, outline.A * (float)opacity);
             }
 
-            return new(basis.SourceLayer, color, stroke, radius, basis.Rule, pattern, outlineColor: outlineColor, circleStrokeWidth: circleWidth, circleStrokeColor: circleColor, translation: basis.Translation, translationExpression: basis.TranslationExpression, lineOffset: basis.LineOffset, lineOffsetExpression: basis.LineOffsetExpression);
+            return new(basis.SourceLayer, color, stroke, radius, basis.Rule, pattern, outlineColor: outlineColor, circleStrokeWidth: circleWidth, circleStrokeColor: circleColor, translation: basis.Translation, translationExpression: basis.TranslationExpression, lineOffset: basis.LineOffset, lineOffsetExpression: basis.LineOffsetExpression, lineGapWidth: basis.LineGapWidth, lineGapWidthExpression: basis.LineGapWidthExpression);
         };
         using var document = JsonDocument.Parse(node.ToJsonString());
         return document.RootElement.Clone();
