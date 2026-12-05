@@ -3,7 +3,9 @@
 set -euo pipefail
 repo="$(git rev-parse --show-toplevel)"
 main="$(git rev-parse origin/main^{commit})"
-image="${1:-lumyte-ci-dependencies:main-${main:0:12}}"
+profile="${2:-native}"
+case "$profile" in native|gpu|browser) ;; *) echo 'Profile must be native, gpu, or browser.' >&2; exit 2 ;; esac
+image="${1:-lumyte-ci-dependencies:${profile}-${main:0:12}}"
 sdk="$(git show "$main:global.json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["sdk"]["version"])')"
 base="${LUMYTE_CI_BASE_IMAGE:-mcr.microsoft.com/dotnet/sdk:${sdk}-noble}"
 context="$(mktemp -d "${TMPDIR:-/tmp}/lumyte-dependencies-context-XXXXXX")"
@@ -11,7 +13,8 @@ trap 'rm -rf -- "$context"' EXIT
 git archive "$main" | tar -xf - -C "$context"
 # These additions are not on main until this PR lands. Preserve main product files.
 for file in build/Build.Prefetch.cs build/Build.Tools.cs tools/ci/prebuilt.py \
-    tools/ci/container/nuget-base.py tools/ci/container/Dependencies.Dockerfile; do
+    tools/ci/container/nuget-base.py tools/ci/container/Dependencies.Dockerfile \
+    tools/ci/container/install-browser.sh tools/ci/container/chrome.json; do
     mkdir -p "$context/$(dirname "$file")"
     cp "$repo/$file" "$context/$file"
 done
@@ -20,13 +23,14 @@ import hashlib,json,sys
 from pathlib import Path
 root=Path(sys.argv[1])
 files=['build/Build.Prefetch.cs','build/Build.Tools.cs','tools/ci/prebuilt.py',
-       'tools/ci/container/nuget-base.py','tools/ci/container/Dependencies.Dockerfile']
+       'tools/ci/container/nuget-base.py','tools/ci/container/Dependencies.Dockerfile',
+       'tools/ci/container/install-browser.sh','tools/ci/container/chrome.json']
 (root/'tools/ci/container/prefetch-inputs.json').write_text(json.dumps({
     'main_commit':sys.argv[2], 'helper_sha256':{name:hashlib.sha256((root/name).read_bytes()).hexdigest() for name in files}},indent=2)+'\n')
 PYPROVENANCE
 # Resolve the mutable SDK tag once; all build stages use the same digest.
 docker pull "$base"
 base="$(docker image inspect "$base" --format '{{index .RepoDigests 0}}')"
-docker build --build-arg "BASE_IMAGE=$base" --build-arg "MAIN_COMMIT=$main" \
+docker build --target "$profile" --build-arg "BASE_IMAGE=$base" --build-arg "MAIN_COMMIT=$main" \
     -f "$context/tools/ci/container/Dependencies.Dockerfile" -t "$image" "$context"
 printf 'Dependency image: %s\nMain commit: %s\n' "$image" "$main"

@@ -33,7 +33,7 @@ RUN test -n "$MAIN_COMMIT" \
     && printf '%s\n' "$MAIN_COMMIT" > /opt/lumyte/main-commit \
     && cp tools/ci/container/prefetch-inputs.json /opt/lumyte/prefetch-inputs.json
 
-FROM tools
+FROM tools AS native
 ARG MAIN_COMMIT
 LABEL org.opencontainers.image.source="https://github.com/ikihiki/Lumyte" \
       org.opencontainers.image.revision="$MAIN_COMMIT"
@@ -46,3 +46,23 @@ ENV NUGET_PACKAGES=/opt/lumyte/dev-env/nuget-packages \
     PATH=/opt/lumyte/cargo/bin:$PATH \
     DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 WORKDIR /workspace
+
+FROM prefetch AS gpu-prefetch
+RUN bash -euc 'source tools/setup/activate.sh; dotnet run --project build -c Release --no-build --no-restore -- --target Setup --setup-tool dxc; dotnet run --project build -c Release --no-build --no-restore -- --target Setup --setup-tool lavapipe'
+
+FROM native AS gpu
+COPY --from=gpu-prefetch /opt/lumyte/dev-env/dxc /opt/lumyte/dev-env/dxc
+COPY --from=gpu-prefetch /opt/lumyte/dev-env/lavapipe.json /opt/lumyte/dev-env/lavapipe.json
+ENV LUMYTE_LAVAPIPE_ICD=/opt/lumyte/dev-env/lavapipe.json
+
+FROM gpu AS browser
+COPY tools/ci/container/install-browser.sh tools/ci/container/chrome.json /tmp/browser-install/
+RUN --mount=from=gpu-prefetch,source=/source,target=/baseline,ro \
+    cp -a /baseline /tmp/browser-source \
+    && bash /tmp/browser-install/install-browser.sh \
+    && bash -euc 'cd /tmp/browser-source; source tools/setup/environment.sh; /opt/lumyte/dev-env/mise-bin/mise trust /tmp/browser-source/mise.toml; source tools/setup/activate.sh; dotnet run --project build -c Release --no-build --no-restore -- --target Setup --setup-tool wasm; dotnet run --project build -c Release --no-build --no-restore -- --target Setup --setup-tool parley-wasm; mkdir -p /opt/lumyte/browser-tools; dotnet run --project build -c Release --no-build --no-restore -- --target Setup --setup-tool wasm-python --repository-root /opt/lumyte/browser-tools --python-path-file /opt/lumyte/python-path; dotnet run --project build -c Release --no-build --no-restore -- --target Setup --setup-tool packages --host-only --runtime browser-wasm' \
+    && "$(cat /opt/lumyte/python-path)" -m pip download --disable-pip-version-check playwright==1.58.0 --dest /opt/lumyte/python-wheels \
+    && python3 /tmp/browser-source/tools/ci/container/nuget-base.py /opt/lumyte/dev-env/nuget-packages /opt/lumyte/nuget-base.json \
+    && rm -rf /tmp/browser-source /tmp/browser-install /var/lib/apt/lists/*
+ENV CHROME=/opt/lumyte/chrome/chrome-linux64/chrome \
+    PIP_FIND_LINKS=/opt/lumyte/python-wheels

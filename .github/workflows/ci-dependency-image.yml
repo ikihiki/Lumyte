@@ -24,6 +24,9 @@ on:
       - 'tools/ci/container/Dependencies.Dockerfile'
       - 'tools/ci/container/build-dependencies.sh'
       - 'tools/ci/container/nuget-base.py'
+      - 'tools/ci/container/install-browser.sh'
+      - 'tools/ci/container/chrome.json'
+      - 'tools/ci/container/smoke-browser-gpu.sh'
       - '.github/workflows/ci-dependency-image.yml'
 permissions:
   contents: read
@@ -72,5 +75,48 @@ jobs:
           export DOCKER_CONFIG="$auth"
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
           docker tag lumyte-ci-dependencies:validated "$image:$tag"
+          docker push "$image:$tag"
+          docker image inspect "$image:$tag" --format '{{json .RepoDigests}}' >> "$GITHUB_STEP_SUMMARY"
+  browser-gpu-dependencies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build browser and GPU environment from exact main
+        run: bash tools/ci/container/build-dependencies.sh lumyte-ci-dependencies:browser browser
+      - name: Verify offline Lavapipe, shaders, .NET WebGPU and Playwright
+        run: bash tools/ci/container/smoke-browser-gpu.sh lumyte-ci-dependencies:browser "$RUNNER_TEMP/browser-gpu-smoke"
+      - name: Upload browser and GPU evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: browser-gpu-image-evidence
+          path: |
+            ${{ runner.temp }}/browser-gpu-smoke/artifacts/container-gpu-smoke/shader.*
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Publish browser image only from main
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          image="ghcr.io/${REPOSITORY,,}/ci-browser-dependencies"
+          main=$(git rev-parse origin/main)
+          helper=$(git rev-parse HEAD)
+          tag="main-${main:0:12}-${helper:0:12}"
+          auth=$(mktemp -d)
+          trap 'rm -rf -- "$auth"' EXIT
+          export DOCKER_CONFIG="$auth"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+          docker tag lumyte-ci-dependencies:browser "$image:$tag"
           docker push "$image:$tag"
           docker image inspect "$image:$tag" --format '{{json .RepoDigests}}' >> "$GITHUB_STEP_SUMMARY"
