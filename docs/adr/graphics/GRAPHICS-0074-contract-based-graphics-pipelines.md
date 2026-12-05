@@ -224,7 +224,9 @@ var attachment = new GraphicsResourceAccess(targetField,
 
 子がスキップされた場合は本体と資源確保を行わない。失敗やキャンセルでは開始済みの子だけを完了まで待つ。後続の記録は準備の成功と子境界の完了を両方必要とする。
 
-登録と固定参照の確定はパッキングの前に行う。資源とABIは静的メタデータで宣言し、実行中に宣言を増やさない。ネイティブのシェーダー、固定参照と部品状態は今回の環境で生成する。
+登録と固定参照の確定はパッキングの前に行う。子の合流は返却値の生産者だけでなく、全終端が属する準備フェーズのうち最も遅いものを引き継ぐ。参照確定後に実行する終端があれば、合流と親の後続CPU処理も参照確定後へ置き、全終端の成功前にパッキングを開始しない。
+
+この条件は複数の終端と入れ子の子境界にも適用する。失敗やキャンセル時は後続を開始せず、開始済み処理の終了を待つ。資源とABIは静的メタデータで宣言し、ネイティブのシェーダー、固定参照と部品状態は今回の環境で生成する。
 
 CPUの値依存とGPU資源の依存は区別する。`GraphicsValue<T>.Resource(field)`はスキーマのフィールドから論理資源だけを投影する。例えば出力に確保した一時画像を、次の記録部品の入力へ渡せる。
 
@@ -359,7 +361,9 @@ sealed record UploadedValues(GraphicsResourceValue<IGraphicsBuffer<uint>> Buffer
 
 内部で既存の`MapAsync`と転送処理を使い、成功したマップは`finally`でアンマップする。生のバッファは型付き範囲へコピーし、シェーダーデータは既存の`IShaderArguments`の転送処理を使う。呼び出し側は返された処理が終了するまで入力メモリを変更しない。
 
-マップ要求を開始した後はキャンセル要求だけでネイティブ処理を放置しない。開始済み要求の終了を待ち、マップ状態を回収してから部品を終える。部分的な書込みやアンマップの失敗でも所有者を残し、元の失敗と後始末の失敗を保持して解放を再試行する。
+マップ要求を開始した後はキャンセル要求だけでネイティブ処理を放置しない。開始済み要求の終了を待ち、マップ状態を回収してから部品を終える。アンマップに失敗した後始末の所有者は未完了のまま残し、元の失敗と後始末の失敗を保持して解放を再試行する。
+
+アンマップが成功すると、その転送の後始末を完了済みにする。後から同じ所有者を破棄しても、バッファのマップ状態を再検査したりアンマップしたりしない。GPUの使用終了後に呼び出し側が新しく取得したマップは、その呼び出し側が解放する。
 
 ### 既存の不透明なGPU参照を使ってパッキングする
 
@@ -522,7 +526,40 @@ RenderGraphの利用者は`RenderGraph(device)`へネイティブ資源を取り
 
 単独経路と合成経路で、資源ハンドル、パスと記録コンテキストは同じRenderGraph型を使う。単独操作の引数と戻り値には、描画と計算のエンコーダーや記述子を含め、共通Pipelinesの型を要求しない。型付きバッファとシェーダーデータも同じ境界で扱う。
 
-画像出力の指定は返却値のルート選択となり、外部書込みとエクスポートの観測可能性は共通契約に従う。バッファの`MarkOutput`はHostReadへの公開も宣言し、別の最終用途には明示的な`ExportBuffer`を使う。最終状態、同期範囲、初期化前の読取り、他のグラフのハンドル、宣言量とビュー予算の検査を保持する。
+画像、型付きバッファとシェーダーデータの`MarkOutput`は、出力の保持とカリングのルート選択だけを宣言する。Automatic、Upload、Readbackのどのメモリ目的にもHostReadやホスト可読性を要求せず、アクセス自体に必要な用途とメモリの検査は維持する。外部書込みと明示的なエクスポートの観測可能性は共通契約に従う。
+
+バッファの最終同期範囲を指定する場合は`ExportBuffer`か`ExportShaderDataBuffer`を使う。`GetFinalScope`は計画した最終アクセスを返し、明示的なエクスポートがあればその範囲を含む。`MarkOutput`だけではHostReadへ変換せず、生存アクセスから計画した最終範囲を保つ。互換な読取りの範囲は蓄積でき、アクセスがない取込み資源は初期範囲を保つ。
+
+最終状態、同期範囲、初期化前の読取り、他のグラフのハンドル、宣言量とビュー予算の検査を保持する。計画した範囲を取得しても、記録の成功やGPUの実完了を意味しない。出力の取得と解放は引き続き実行と所有権の契約に従う。
+
+以下はGPU用バッファを保持する例である。4要素のコピー元バッファ、デバイスと初期同期範囲の生成を省略する。`ExportBuffer`は呼ばず、最終範囲はCopyWriteとなる。
+
+```csharp
+using var graph = new RenderGraph(device);
+var source = graph.ImportBuffer(sourceBuffer, sourceScope);
+var output = graph.CreateBuffer(new BufferDesc<uint>
+{
+    Count = 4, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Automatic,
+});
+graph.AddPass("copy-buffer", context => context.Commands.CopyBuffer(
+    context.GetBuffer(source).SliceElements(0, 4),
+    context.GetBuffer(output).SliceElements(0, 4)))
+    .UseBuffer(source, new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyRead))
+    .UseBuffer(output, new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyWrite));
+graph.MarkOutput(output);
+using var plan = graph.Compile();
+using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
+await plan.RecordAsync(commands, cancellationToken);
+var borrowed = plan.GetBuffer(output); // 記録成功後の借用。直接破棄しない。
+BarrierScope finalScope = plan.GetFinalScope(output); // Copy/CopyWrite。
+commands.Finish();
+using IGraphicsSubmission submission = device.Queue.Submit([commands]);
+await submission.WaitAsync();
+// 実完了後にsubmission、commands、plan、graphを解放する。
+// sourceBufferの外側の所有者も実完了まで保持する。
+```
+
+呼び出し側がホスト読取りを必要とする場合は、対応するメモリと明示的なHostReadのエクスポートを選ぶ。出力保持からホスト読取りを推測せず、不正な明示的エクスポートは拒否する。
 
 両経路は同じエンジンを使う。RenderGraph内部で取込みの取得と各パスの契約を作り、通常の型付きテンプレートを通常の型付き`Invoke`へ渡す。公開の取込み束縛テンプレートはこの入力を保持する境界であり、別のグラフ実行器ではない。
 
@@ -952,8 +989,9 @@ Graphicsの作者に公開するのは型付きの接続と、閉じた部品定
 -        public GraphicsTemplateParameter<T> Parameter<T>();
 -        public void MarkOutput(GraphicsTemplateTexture texture);
 +        public void MarkOutput(RenderGraphTexture texture);
-+        // バッファ出力はHostReadへの外部公開も宣言する。
++        // 出力を保持するだけとし、HostReadなどの最終アクセスを追加しない。
 +        public void MarkOutput<T>(RenderGraphBuffer<T> buffer) where T : unmanaged;
++        public void MarkOutput<T>(RenderGraphShaderData<T> buffer) where T : struct, IShaderArguments;
 -        public void ExportTexture(GraphicsTemplateTexture texture, TextureState state, BarrierScope scope);
 +        public void ExportTexture(RenderGraphTexture texture, TextureState state, BarrierScope scope);
 -        public void ExportBuffer(GraphicsTemplateStorage storage, BarrierScope scope);
@@ -1011,6 +1049,7 @@ Graphicsの作者に公開するのは型付きの接続と、閉じた部品定
 +        public IGraphicsShaderDataBuffer<T> GetShaderDataBuffer<T>(RenderGraphShaderData<T> buffer) where T : struct, IShaderArguments;
 +        public TextureState GetFinalTextureState(RenderGraphTexture texture);
 +        public BarrierScope GetFinalScope(RenderGraphTexture texture);
++        // 計画の最終範囲を返す。出力保持だけではHostReadへ変換しない。
 +        public BarrierScope GetFinalScope<T>(RenderGraphBuffer<T> buffer) where T : unmanaged;
 +        public BarrierScope GetFinalScope<T>(RenderGraphShaderData<T> buffer) where T : struct, IShaderArguments;
 +        // 呼び出し側はコマンドを先に破棄し、GPU実使用終了まで計画を保持する。
@@ -1084,9 +1123,11 @@ Graphicsの作者に公開するのは型付きの接続と、閉じた部品定
 
 対象は静的スキーマと単一キューの記録である。一般のCPU関数からGPU依存を推測せず、実行時に増える資源構造や自動送信、暗黙のホスト読戻しは扱わない。
 
-受け入れ条件として、入力部品を含む各部品の契約の集約、フレーム型と入力根の検査、取得関数の一度だけの評価、明示したコピーと借用の区別、複数実行の資源分離、出所の誤接続の拒否、子境界での対応の維持を確認する。不要な準備の抑止と、観測可能なCPU作用や外部書込みの保持も検証する。固定参照とパッキングの順序、キャンセル、元例外、部分構築、解放の再試行を確認する。
+受け入れ条件として、入力部品を含む各部品の契約の集約、フレーム型と入力根の検査、取得関数の一度だけの評価、明示したコピーと借用の区別、複数実行の資源分離、出所の誤接続の拒否、子境界での対応の維持を確認する。不要な準備の抑止と、観測可能なCPU作用や外部書込みの保持も検証する。複数終端や入れ子の子から親へ参照確定フェーズが伝わり、失敗とキャンセルでは後続のパッキングを始めないことを確認する。正常アンマップ後の再マップに古い後始末が干渉せず、失敗したアンマップだけを再試行することも検証する。元例外、部分構築と解放の再試行を引き続き確認する。
 
 外部アセンブリからRenderGraphとAbstractionsだけを使う単独コピーと描画を検証し、単独操作とその戻り値から使う署名へ共通Pipelinesの型が漏れないことを確認する。単独経路も同じ型付き実行基盤を使い、出力のカリング、最終状態と寿命の規則を保持することを検証する。束縛テンプレートの事前拒否と未消費の維持、開始後の失敗やカリングでも一回分を消費すること、作者のコンパイル失敗時の封鎖を検証する。入力未束縛テンプレートの複数フレームでの実行値の分離も引き続き検証する。
+
+型付きバッファとシェーダーデータの出力保持をAutomatic、Upload、Readbackで検証し、他のルートや観測可能な作用がない未指定出力のカリングと区別する。保持後の取得と最終範囲、明示的エクスポートの適用、不正なHostReadエクスポートの拒否を確認する。
 
 外部の部品作者が公開コンストラクターだけで契約と添付画像の記録部品を構築できることも確認する。宣言外ビューの拒否、ビューの重複除去と予算、添付画像の読込み、スコープの重複と失敗時の終了、宣言済み引数による描画と計算を検証する。
 
