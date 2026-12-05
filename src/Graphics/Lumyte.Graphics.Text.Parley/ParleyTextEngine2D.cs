@@ -178,6 +178,11 @@ public sealed unsafe class ParleyTextEngine2D : IDisposable
     {
         Positive(options.FontSize, nameof(options.FontSize));
         Positive(options.LineHeight, nameof(options.LineHeight));
+        if (!float.IsFinite(options.LetterSpacing) || Math.Abs(options.LetterSpacing) > 1024)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options.LetterSpacing));
+        }
+
         if (float.IsNaN(options.WrappingLength) || options.WrappingLength <= 0)
         {
             throw new ArgumentOutOfRangeException(nameof(options.WrappingLength));
@@ -315,7 +320,22 @@ public sealed unsafe class ParleyTextEngine2D : IDisposable
                                 locale_len = (nuint)locale.Length,
                             };
                             LpLayout* layout = null;
-                            ParleyNativeStatus.Check(NativeMethods.lp_layout_create((LpEngine*)_handle.DangerousGetHandle(), textBytes, (nuint)source.Bytes.Length, &settings, spanValues, (nuint)spans.Length, &layout));
+                            if (options.LetterSpacing == 0)
+                            {
+                                ParleyNativeStatus.Check(NativeMethods.lp_layout_create((LpEngine*)_handle.DangerousGetHandle(), textBytes, (nuint)source.Bytes.Length, &settings, spanValues, (nuint)spans.Length, &layout));
+                            }
+                            else
+                            {
+                                try
+                                {
+                                    ParleyNativeStatus.Check(NativeMethods.lp_layout_create_with_spacing((LpEngine*)_handle.DangerousGetHandle(), textBytes, (nuint)source.Bytes.Length, &settings, spanValues, (nuint)spans.Length, options.LetterSpacing, &layout));
+                                }
+                                catch (EntryPointNotFoundException error)
+                                {
+                                    throw new NotSupportedException("The loaded Parley library lacks letter-spacing support; rebuild the native library.", error);
+                                }
+                            }
+
                             if (layout is null)
                             {
                                 throw new InvalidOperationException("The native engine returned an empty layout owner.");

@@ -21,6 +21,9 @@ public sealed record ParleyTextOptions2D
     /// <summary>Gets the positive finite line-height multiplier relative to the em size.</summary>
     public float LineHeight { get; init; } = 1.2f;
 
+    /// <summary>Gets the signed logical-pixel letter spacing, bounded to 1024 in magnitude.</summary>
+    public float LetterSpacing { get; init; }
+
     /// <summary>Gets the alignment inside the wrapping width.</summary>
     public ParleyTextAlignment2D Alignment { get; init; }
 

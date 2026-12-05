@@ -42,6 +42,19 @@ public sealed class PreparationTests
         Assert.NotNull(Assert.Single(style.Layers).Label);
     }
 
+    /// <summary>MapLibre em spacing is applied by native shaping and retained in the immutable catalog contract.</summary>
+    [Fact]
+    public void EmSpacingUsesNativeBackend()
+    {
+        using var engine = new ParleyTextEngine2D();
+        string family = AddFont(engine, "DejaVuSans.ttf");
+        var aliases = new Dictionary<string, string> { ["Map"] = family };
+        MapLibreTextCatalog normal = MapLibreParleyText.Prepare(engine, ["abcd"], ["Map"], aliases, 20);
+        MapLibreTextCatalog spaced = MapLibreParleyText.Prepare(engine, ["abcd"], ["Map"], aliases, 20, new(letterSpacing: 0.15f));
+        Assert.Equal(0.15f, spaced.LayoutOptions.LetterSpacing);
+        Assert.True(spaced.Layouts["abcd"].AdvanceBounds.Width > normal.Layouts["abcd"].AdvanceBounds.Width + 6);
+    }
+
     /// <summary>Adapter refuses unsupported spacing/missing aliases and observes cancellation before shaping.</summary>
     [Fact]
     public void RejectsUnsupportedPreparation()
@@ -49,7 +62,7 @@ public sealed class PreparationTests
         using var engine = new ParleyTextEngine2D();
         string family = AddFont(engine, "DejaVuSans.ttf");
         var aliases = new Dictionary<string, string> { ["Map"] = family };
-        Assert.Throws<NotSupportedException>(() => MapLibreParleyText.Prepare(engine, ["word"], ["Map"], aliases, layoutOptions: new(letterSpacing: 0.1f)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => MapLibreParleyText.Prepare(engine, ["word"], ["Map"], aliases, 32, new(letterSpacing: 64)));
         Assert.Throws<ArgumentException>(() => MapLibreParleyText.Prepare(engine, ["word"], ["missing"], aliases));
         using var stopped = new CancellationTokenSource();
         stopped.Cancel();

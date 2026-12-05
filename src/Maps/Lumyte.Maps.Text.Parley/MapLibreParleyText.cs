@@ -12,7 +12,7 @@ public static class MapLibreParleyText
     /// <param name="fonts">Ordered MapLibre font names.</param>
     /// <param name="registeredFamilies">MapLibre names mapped to exact engine-registered family names.</param>
     /// <param name="size">Logical-pixel em size.</param>
-    /// <param name="layoutOptions">Typographic contract; nonzero letter spacing is explicitly unsupported.</param>
+    /// <param name="layoutOptions">Typographic wrapping, spacing and alignment contract.</param>
     /// <param name="maxSnapshotBytes">Estimated outline-snapshot reservation.</param>
     /// <param name="cancellationToken">Stop signal checked between native shaping calls.</param>
     /// <returns>A catalog independent of the engine and its registered font lifetimes.</returns>
@@ -23,9 +23,9 @@ public static class MapLibreParleyText
         ArgumentNullException.ThrowIfNull(registeredFamilies);
         cancellationToken.ThrowIfCancellationRequested();
         var contract = new MapLibreTextCatalog(new Dictionary<string, TextLayout2D>(), fonts, size, layoutOptions);
-        if (registeredFamilies.Count > 4096 || contract.LayoutOptions.LetterSpacing != 0)
+        if (registeredFamilies.Count > 4096)
         {
-            throw new NotSupportedException("Parley map preparation requires bounded font aliases and zero letter spacing.");
+            throw new NotSupportedException("Parley map preparation requires bounded font aliases.");
         }
 
         string[] families = contract.Fonts.Select(font => registeredFamilies.TryGetValue(font, out string? family) && !string.IsNullOrWhiteSpace(family)
@@ -37,6 +37,7 @@ public static class MapLibreParleyText
             FontSize = size,
             WrappingLength = contract.LayoutOptions.MaxWidth == 0 ? float.PositiveInfinity : contract.LayoutOptions.MaxWidth * size,
             LineHeight = contract.LayoutOptions.LineHeight,
+            LetterSpacing = contract.LayoutOptions.LetterSpacing * size,
             Alignment = contract.LayoutOptions.Justify switch
             {
                 "left" => ParleyTextAlignment2D.Start,

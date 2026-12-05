@@ -164,6 +164,19 @@ pub fn create(
     options: &LpOptions,
     spans: &[LpSpan],
 ) -> Result<LpLayout, String> {
+    create_with_spacing(engine, text, options, spans, 0.0)
+}
+
+pub fn create_with_spacing(
+    engine: &mut LpEngine,
+    text: &str,
+    options: &LpOptions,
+    spans: &[LpSpan],
+    letter_spacing: f32,
+) -> Result<LpLayout, String> {
+    if !letter_spacing.is_finite() || letter_spacing.abs() > 1024.0 {
+        return Err("Letter spacing must be finite and bounded to 1024 logical pixels.".into());
+    }
     if text.len() > MAX_TEXT_BYTES {
         return Err("The paragraph exceeds the 1048576-byte input limit.".into());
     }
@@ -268,6 +281,7 @@ pub fn create(
     builder.set_base_direction(direction);
     builder.push_default(font_families);
     builder.push_default(StyleProperty::FontSize(options.font_size));
+    builder.push_default(StyleProperty::LetterSpacing(letter_spacing));
     builder.push_default(StyleProperty::LineHeight(LineHeight::FontSizeRelative(
         options.line_height,
     )));

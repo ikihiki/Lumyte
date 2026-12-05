@@ -574,3 +574,19 @@ This supplies a concrete native backend, not font acquisition, glyph PBF decodin
 automatic dynamic reflow or proof of official MapLibre typography. Start/End
 alignment with auto bidi is not verified as exact physical left/right alignment.
 GPU/Browser/AOT lifetime and native packaging across platforms remain unverified.
+
+
+## Native letter-spacing group (supersedes zero-spacing restriction)
+
+ParleyTextOptions2D.LetterSpacing now exposes bounded signed logical-pixel spacing.
+The native Parley style property is set before shaping/line breaking, not simulated
+by moving glyph outlines after layout. MapLibreParleyText converts the catalog's
+nonnegative em spacing to size*spacing pixels, retaining the exact metadata.
+An additive lp_layout_create_with_spacing export leaves LpOptions and ABI2 intact.
+Zero-spacing clients keep using the original export; missing nonzero-spacing
+capability on an older native library produces a clear unsupported-feature error.
+Native bounds and managed validation both reject nonfinite/abs>1024 spacing.
+Real-font regressions exercise expanded/condensed advances, wrapped paragraphs,
+zero-spacing existing behavior, and MapLibre em conversion. Exact MapLibre
+ligature/cluster spacing, Browser/AOT exports and cross-platform native packages
+remain unverified; native archives must be rebuilt to use the new capability.
