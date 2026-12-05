@@ -53,7 +53,9 @@ public sealed class CartographicStyleTests
         var manifest = MapLibreSpriteManifest.Parse("""{"cafe":{"x":4,"y":2,"width":8,"height":4,"pixelRatio":2}}""", 16, 16);
         var sprite = new MapPreparedSprite(image, manifest.Entries["cafe"]);
         var catalog = new Dictionary<string, MapPreparedSprite> { ["Cafe"] = sprite };
-        var style = MapLabelStyle.RasterIcons(catalog, MapStyleExpression.Parse("""["get","name"]"""), avoidCollisions: !overlap, collisionPadding: 1, pointScale: 2, pointRotation: 90);
+        string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"icons\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":[\"get\",\"name\"],\"icon-size\":2,\"icon-rotate\":90,\"icon-padding\":1,\"icon-allow-overlap\":" + (overlap ? "true" : "false") + "}}]}";
+        MapStyle imported = MapLibreStyle.ParseWithRasterIcons(json, "cartographic", "v1", "osm", catalog);
+        MapLabelStyle style = imported.Layers[0].Label!;
         catalog.Clear();
         await using Scene scene = await Scene.CreateAsync([MapStyleLayer.Labels("poi", style)]);
         DrawList2D recording = Record(scene.Map);

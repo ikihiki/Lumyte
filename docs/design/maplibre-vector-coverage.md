@@ -97,7 +97,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.icon-size`: 基本対応（prepared point icon、literal／camera・feature式の非負scale。feature scale上限64）
 - `layout.icon-text-fit`: 未対応
 - `layout.icon-text-fit-padding`: 未対応
-- `layout.icon-image`: 部分対応（literal／文字列式をprepared vector snapshotから解決。sprite取得・image型式は未対応）
+- `layout.icon-image`: 部分対応（literal／文字列式をprepared vectorまたは明示borrowed raster catalogから解決。別APIでsprite取得・PNG decode対応、GPU upload owner／image型式／SDFは未完）
 - `layout.icon-rotate`: 基本対応（prepared point icon、literal／feature・camera式のsigned clockwise度。公式/GPU比較は未検証）
 - `layout.icon-padding`: 基本対応（literal、logical pixels）
 - `layout.icon-keep-upright`: 未対応
@@ -941,3 +941,22 @@ LUMYTE_MAPS_GPU_TESTS=1; VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json.
 These existing GPU cases prove baseline map regressions, NOT new raster-icon pixel
 correctness or hardware/Browser equivalence. Add dedicated atlas image readback cases
 when connecting upload/resource owners and importer catalogs.
+
+## Raster icon style import and dedicated Vulkan pixels (verified)
+MapLibreStyle.ParseWithRasterIcons explicitly accepts a copied prepared raster
+catalog, preserving old vector Parse overloads. Literal/string-expression icon-image,
+existing point transforms/anchors/offsets/collision/edge rules and paired text
+preparation route through raster labels. Unsupported raster tint/opacity/halo
+paints reject rather than treating bitmap pixels as a vector mask; SDF remains
+rejected at preparation. No upload or network work is introduced in Record.
+Dedicated software-Vulkan readback uploads a real4x2 SRGB atlas, selects a2x2
+subregion (excluding adjacent red texels), imports expression-selected point icons,
+and verifies green opaque /blue half-alpha on black, outside bounds,0/90-degree
+rotation and1x/2x host DPI. Upload staging and all texture/view/sampler owners live
+until corresponding upload/render submissions finish.
+Full official Fallout Session445 passed/0 skipped (437 CPU +8 actual Vulkan cases),
+/tmp/lumyte-raster-import-gpu-group.log, Mesa lavapipe. This now includes NEW raster
+pixel proof, not just prior baseline tests. It is not official MapLibre pixel parity
+or hardware/Browser/AOT proof. Production upload/fence owner helper, bitmap opacity/
+SDF/tint policy, multi-atlas ownership/merge and automatic complete style preparation
+remain unfinished.

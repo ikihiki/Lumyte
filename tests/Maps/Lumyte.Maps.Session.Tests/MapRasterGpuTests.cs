@@ -1,0 +1,78 @@
+using Lumyte.Graphics.Abstractions;
+using Lumyte.Graphics.Drawing2D;
+using Lumyte.Graphics.Vulkan;
+using Lumyte.Memory;
+using Lumyte.Resources;
+using Xunit;
+
+namespace Lumyte.Maps.Session.Tests;
+
+/// <summary>Actual sampled sprite region, alpha, density and point transform readback.</summary>
+public sealed partial class MapVisualTests
+{
+    /// <summary>Uploaded atlas subregions render imported icons at both DPI scales and rotations without neighbor leakage.</summary>
+    /// <returns>Completed Vulkan pixel checks; all borrowed resources remain alive until submission completion.</returns>
+    [Trait("Execution", "Gpu")]
+    [MapGpuFact]
+    public async Task RasterSpritePixelsAsync()
+    {
+        using var device = VulkanDevice.Create();
+        using IGraphicsTexture texture = device.CreateTexture(new() { Width = 4, Height = 2, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.CopyDestination | TextureUsage.Sampled });
+        byte[] row = [255, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 128];
+        byte[] rgba = [.. row, .. row];
+        uint alignment = device.GetTextureCopyLayout(texture.Format).BytesPerRowAlignment;
+        uint pitch = ((16 + alignment - 1) / alignment) * alignment;
+        byte[] padded = new byte[pitch * 2];
+        rgba.AsSpan(0, 16).CopyTo(padded);
+        rgba.AsSpan(16, 16).CopyTo(padded.AsSpan((int)pitch));
+        using (IGraphicsBuffer<byte> upload = device.CreateBuffer<byte>(new() { Count = (ulong)padded.Length, Usage = BufferUsage.CopySource, Memory = MemoryPreference.Upload }))
+        using (IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new()))
+        {
+            await upload.MapAsync();
+            upload.CopyFrom(padded);
+            upload.Unmap();
+            var read = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyRead);
+            var write = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyWrite);
+            commands.Barrier(new BufferBarrierDesc<byte> { Buffer = upload.SliceElements(0, upload.Count), Before = new(PipelineStage.Host, ResourceAccess.HostWrite), After = read });
+            commands.Barrier(new TextureBarrierDesc { Texture = texture, Range = new(0, 1, 0, 1), BeforeState = TextureState.Undefined, AfterState = TextureState.CopyDestination, Before = default, After = write });
+            commands.CopyBufferToTexture(new() { Buffer = upload.SliceElements(0, upload.Count), BytesPerRow = pitch, RowsPerImage = 2 }, new() { Texture = texture, Width = 4, Height = 2 });
+            commands.Barrier(new TextureBarrierDesc { Texture = texture, Range = new(0, 1, 0, 1), BeforeState = TextureState.CopyDestination, AfterState = TextureState.Sampled, Before = write, After = new(PipelineStage.VertexShader | PipelineStage.FragmentShader | PipelineStage.ComputeShader, ResourceAccess.ShaderRead) });
+            commands.Finish();
+            using IGraphicsSubmission submitted = device.Queue.Submit([commands]);
+            await submitted.WaitAsync();
+        }
+
+        using IGraphicsTextureView view = texture.CreateView();
+        using IGraphicsSampler sampler = device.CreateSampler(new() { MinFilter = FilterMode.Nearest, MagFilter = FilterMode.Nearest, MipmapFilter = FilterMode.Nearest, AddressU = AddressMode.ClampToEdge, AddressV = AddressMode.ClampToEdge });
+        var image = new Image2D(view, sampler);
+        var manifest = MapLibreSpriteManifest.Parse("""{"icon":{"x":2,"y":0,"width":2,"height":2}}""", 4, 2);
+        var catalog = new Dictionary<string, MapPreparedSprite> { ["Point"] = new(image, manifest.Entries["icon"]) };
+        foreach (float dpi in new[] { 1f, 2f })
+        {
+            foreach (int rotation in new[] { 0, 90 })
+            {
+                string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"icon\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":[\"get\",\"name\"],\"icon-size\":8,\"icon-rotate\":" + rotation + "}}]}";
+                MapStyle imported = MapLibreStyle.ParseWithRasterIcons(json, "cartographic-gpu", "v1", "osm", catalog);
+                var style = new MapStyle(imported.SchemaId, "v1", new(0, 0, 0, 1), imported.Layers);
+                await using var memory = new MemoryManager();
+                await using var manager = new ResourceManager("raster-gpu", new Source(), [new CartographicStage()], memory, new Runtime());
+                await using var map = new MapSession(manager, new CartographicTiles(), style, new(), [new(0, 0, 0)]);
+                map.SetViewport(new(512, 128));
+                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                while (map.PublishedTiles != 1)
+                {
+                    map.Advance();
+                    await Task.Delay(1, deadline.Token);
+                }
+
+                var canvas = new Canvas2D();
+                canvas.Begin();
+                map.Record(canvas);
+                byte[] pixels = await RenderAsync(device, canvas.End(), null, dpi);
+                Pixel(pixels, dpi, rotation == 0 ? 252 : 256, rotation == 0 ? 64 : 60, 0, 255, 0);
+                Pixel(pixels, dpi, rotation == 0 ? 260 : 256, rotation == 0 ? 64 : 68, 0, 0, 188);
+                Pixel(pixels, dpi, 244, 64, 0, 0, 0);
+            }
+        }
+    }
+}

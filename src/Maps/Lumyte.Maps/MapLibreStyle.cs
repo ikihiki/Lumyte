@@ -40,7 +40,29 @@ public static class MapLibreStyle
     /// <param name="texts">Optional per-style-layer shaped text catalogs, keyed by layer id.</param>
     /// <returns>An immutable style with bounded prepared resource references.</returns>
     public static MapStyle Parse(string json, string schemaId, string version, string sourceId, IReadOnlyDictionary<string, TextLayout2D>? icons, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts)
+        => ParseCore(json, schemaId, version, sourceId, icons, texts, null);
+
+    /// <summary>Parses point raster icons borrowing all atlas resources through final consuming GPU completion.</summary>
+    /// <param name="json">Bounded style document.</param>
+    /// <param name="schemaId">Application MVT schema.</param>
+    /// <param name="version">Immutable style version.</param>
+    /// <param name="sourceId">Selected vector source.</param>
+    /// <param name="rasters">Copied prepared non-SDF raster catalog; owners remain application-owned.</param>
+    /// <param name="texts">Optional prepared text for paired icon/text placement.</param>
+    /// <returns>Immutable style with explicit borrowed image resources, no upload or acquisition inside Record.</returns>
+    public static MapStyle ParseWithRasterIcons(string json, string schemaId, string version, string sourceId, IReadOnlyDictionary<string, MapPreparedSprite> rasters, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts = null)
     {
+        ArgumentNullException.ThrowIfNull(rasters);
+        return ParseCore(json, schemaId, version, sourceId, null, texts, rasters);
+    }
+
+    private static MapStyle ParseCore(string json, string schemaId, string version, string sourceId, IReadOnlyDictionary<string, TextLayout2D>? icons, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts, IReadOnlyDictionary<string, MapPreparedSprite>? rasters)
+    {
+        if (rasters is { Count: > 4096 })
+        {
+            throw new ArgumentOutOfRangeException(nameof(rasters));
+        }
+
         if (texts is { Count: > 4096 })
         {
             throw new ArgumentOutOfRangeException(nameof(texts));
@@ -181,9 +203,9 @@ public static class MapLibreStyle
                 case "symbol":
                     bool hasText = layout.ValueKind != JsonValueKind.Undefined && layout.TryGetProperty("text-field", out _);
                     bool hasIcon = layout.ValueKind != JsonValueKind.Undefined && layout.TryGetProperty("icon-image", out _);
-                    layers.Add(hasText && hasIcon ? PairedSymbol(id, sourceLayer, layout, paint, rule, icons, texts)
+                    layers.Add(hasText && hasIcon ? PairedSymbol(id, sourceLayer, layout, paint, rule, icons, texts, rasters)
                         : hasText ? TextSymbol(id, sourceLayer, layout, paint, rule, texts)
-                        : Symbol(sourceLayer, layout, paint, rule, icons));
+                        : Symbol(sourceLayer, layout, paint, rule, icons, rasters));
                     break;
                 case "fill":
                     Check(layout, "visibility", "fill-sort-key");
@@ -295,7 +317,7 @@ public static class MapLibreStyle
         return result;
     }
 
-    private static MapStyleLayer PairedSymbol(string id, string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, TextLayout2D>? icons, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts)
+    private static MapStyleLayer PairedSymbol(string id, string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, TextLayout2D>? icons, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts, IReadOnlyDictionary<string, MapPreparedSprite>? rasters)
     {
         JsonElement Component(JsonElement value, string excludedPrefix)
         {
@@ -317,7 +339,7 @@ public static class MapLibreStyle
             return document.RootElement.Clone();
         }
 
-        MapStyleLayer icon = Symbol(sourceLayer, Component(layout, "text-"), Component(paint, "text-"), rule, icons);
+        MapStyleLayer icon = Symbol(sourceLayer, Component(layout, "text-"), Component(paint, "text-"), rule, icons, rasters);
         MapStyleLayer text = TextSymbol(id, sourceLayer, Component(layout, "icon-"), Component(paint, "icon-"), rule, texts);
         return MapStyleLayer.PairedSymbols(sourceLayer, icon.Label!, text.Label!, rule, OptionalFlag(layout, "icon-optional"), OptionalFlag(layout, "text-optional"));
     }
@@ -572,7 +594,7 @@ public static class MapLibreStyle
         return value.GetBoolean();
     }
 
-    private static MapStyleLayer Symbol(string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, TextLayout2D>? icons)
+    private static MapStyleLayer Symbol(string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, TextLayout2D>? icons, IReadOnlyDictionary<string, MapPreparedSprite>? rasters)
     {
         Check(layout, "visibility", "symbol-sort-key", "symbol-avoid-edges", "symbol-placement", "icon-image", "icon-offset", "icon-anchor", "icon-padding", "icon-allow-overlap", "icon-optional", "icon-ignore-placement", "icon-size", "icon-rotate");
         _ = OptionalFlag(layout, "icon-optional");
@@ -582,7 +604,7 @@ public static class MapLibreStyle
             throw new NotSupportedException("Prepared icons currently require point placement.");
         }
 
-        if (icons is null || layout.ValueKind == JsonValueKind.Undefined || !layout.TryGetProperty("icon-image", out JsonElement image))
+        if ((icons is null && rasters is null) || layout.ValueKind == JsonValueKind.Undefined || !layout.TryGetProperty("icon-image", out JsonElement image))
         {
             throw new NotSupportedException("icon-image requires an application-prepared icon catalog.");
         }
@@ -590,7 +612,7 @@ public static class MapLibreStyle
         if (image.ValueKind == JsonValueKind.String)
         {
             string name = image.GetString()!;
-            if (string.IsNullOrWhiteSpace(name) || name.Contains('{') || !icons.ContainsKey(name))
+            if (string.IsNullOrWhiteSpace(name) || name.Contains('{') || !(icons?.ContainsKey(name) ?? rasters!.ContainsKey(name)))
             {
                 throw new NotSupportedException("Literal icon-image must name a prepared vector snapshot.");
             }
@@ -654,6 +676,16 @@ public static class MapLibreStyle
         }
 
         bool painted = paint.ValueKind != JsonValueKind.Undefined && paint.EnumerateObject().Any(property => property.Name is "icon-color" or "icon-opacity" or "icon-halo-color" or "icon-halo-width");
+        if (rasters is not null)
+        {
+            if (painted)
+            {
+                throw new NotSupportedException("Raster icon tint/opacity/halo paints are not supported by this preparation path.");
+            }
+
+            return MapStyleLayer.Labels(sourceLayer, PointOffsetStyle(MapLabelStyle.RasterIcons(rasters, selector, offset, new Vector2(ax, ay), !overlap, (float)Number(layout, "icon-padding", 2), pointScale: scale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "icon"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: scaleExpression), offsetExpression, 1, false), rule);
+        }
+
         if (painted)
         {
             if (!paint.TryGetProperty("icon-color", out JsonElement iconColor))
@@ -671,18 +703,18 @@ public static class MapLibreStyle
                 haloWidthExpression = MapStyleExpression.Parse(new JsonArray("*", JsonNode.Parse(halo.GetRawText()), 2).ToJsonString());
             }
 
-            return MapStyleLayer.Labels(sourceLayer, PointOffsetStyle(MapLabelStyle.Icons(icons, selector, offset, new Vector2(ax, ay), !overlap, (float)Number(layout, "icon-padding", 2), pointScale: scale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "icon"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: scaleExpression, colorExpression: colorExpression, haloColorExpression: haloColorExpression, opacityExpression: opacityExpression, haloWidthExpression: haloWidthExpression), offsetExpression, 1, false), rule);
+            return MapStyleLayer.Labels(sourceLayer, PointOffsetStyle(MapLabelStyle.Icons(icons!, selector, offset, new Vector2(ax, ay), !overlap, (float)Number(layout, "icon-padding", 2), pointScale: scale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "icon"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: scaleExpression, colorExpression: colorExpression, haloColorExpression: haloColorExpression, opacityExpression: opacityExpression, haloWidthExpression: haloWidthExpression), offsetExpression, 1, false), rule);
         }
 
         if (image.ValueKind == JsonValueKind.String && offsetExpression is null)
         {
-            TextLayout2D icon = icons[image.GetString()!];
+            TextLayout2D icon = icons![image.GetString()!];
             Rect2D bounds = icon.Bounds;
             Vector2 origin = offset - new Vector2(bounds.X + (bounds.Width * ax), bounds.Y + (bounds.Height * ay));
             return MapStyleLayer.Symbols(sourceLayer, icon, origin, !overlap, rule, (float)Number(layout, "icon-padding", 2), scale, rotation, IgnorePlacement(layout, "icon"), screenTranslation, screenExpression, rotationExpression, scaleExpression);
         }
 
-        return MapStyleLayer.Labels(sourceLayer, PointOffsetStyle(MapLabelStyle.Icons(icons, selector, offset, new Vector2(ax, ay), !overlap, (float)Number(layout, "icon-padding", 2), pointScale: scale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "icon"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: scaleExpression), offsetExpression, 1, false), rule);
+        return MapStyleLayer.Labels(sourceLayer, PointOffsetStyle(MapLabelStyle.Icons(icons!, selector, offset, new Vector2(ax, ay), !overlap, (float)Number(layout, "icon-padding", 2), pointScale: scale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "icon"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: scaleExpression), offsetExpression, 1, false), rule);
     }
 
     private static (float Value, MapStyleExpression? Expression) Rotation(JsonElement layout, string property)
