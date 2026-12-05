@@ -124,7 +124,9 @@ public sealed class MapLabelStyle
     /// <param name="avoidCollisions">Whether earlier placements block this icon.</param>
     /// <param name="collisionPadding">Nonnegative collision margin.</param>
     /// <returns>An immutable prepared icon style; no loading or shaping occurs during selection.</returns>
-    public static MapLabelStyle Icons(IReadOnlyDictionary<string, TextLayout2D> icons, MapStyleExpression selector, Vector2 offset = default, Vector2? anchor = null, bool avoidCollisions = true, float collisionPadding = 2)
+    /// <param name="haloWidth">Logical-pixel outline stroke width; zero disables halos.</param>
+    /// <param name="haloColor">Independent halo color.</param>
+    public static MapLabelStyle Icons(IReadOnlyDictionary<string, TextLayout2D> icons, MapStyleExpression selector, Vector2 offset = default, Vector2? anchor = null, bool avoidCollisions = true, float collisionPadding = 2, float haloWidth = 0, SRgba<float>? haloColor = null)
     {
         ArgumentNullException.ThrowIfNull(icons);
         ArgumentNullException.ThrowIfNull(selector);
@@ -139,7 +141,7 @@ public sealed class MapLabelStyle
             throw new ArgumentOutOfRangeException(nameof(anchor));
         }
 
-        var style = new MapLabelStyle(new Dictionary<string, TextLayout2D>(), offset: offset, avoidCollisions: avoidCollisions, collisionPadding: collisionPadding)
+        var style = new MapLabelStyle(new Dictionary<string, TextLayout2D>(), offset: offset, avoidCollisions: avoidCollisions, collisionPadding: collisionPadding, haloWidth: haloWidth, haloColor: haloColor)
         {
             _icons = new(StringComparer.Ordinal),
             _iconSelector = selector,
@@ -155,8 +157,8 @@ public sealed class MapLabelStyle
                 throw new ArgumentException("Icon anchor origin must be finite.", nameof(icons));
             }
 
-            style._icons.Add(name, (layout, Charge(layout, 0)));
-            style._visibilityMargin = Math.Max(style._visibilityMargin, MeasureVisibilityMargin(layout, origin, 0, collisionPadding));
+            style._icons.Add(name, (layout, Charge(layout, haloWidth)));
+            style._visibilityMargin = Math.Max(style._visibilityMargin, MeasureVisibilityMargin(layout, origin, haloWidth, collisionPadding));
         }
 
         return style;

@@ -1,5 +1,7 @@
 using System.Numerics;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Text;
 using Lumyte.Mathematics.Colors;
@@ -228,10 +230,48 @@ public static class MapLibreStyle
         return new(schemaId, version, background, layers);
     }
 
+    private static JsonNode TextTokens(string text)
+    {
+        if (text.Length > 65536)
+        {
+            throw new NotSupportedException("Text field character limit exceeded.");
+        }
+
+        var result = new JsonArray("concat");
+        int cursor = 0;
+        foreach (Match match in Regex.Matches(text, @"\{([^{}]+)\}", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking))
+        {
+            if (result.Count > 1024)
+            {
+                throw new NotSupportedException("Text token count limit exceeded.");
+            }
+
+            if (match.Index > cursor)
+            {
+                result.Add(text[cursor..match.Index]);
+            }
+
+            result.Add(new JsonArray("to-string", new JsonArray("get", match.Groups[1].Value)));
+            cursor = match.Index + match.Length;
+        }
+
+        if (cursor == 0)
+        {
+            return JsonValue.Create(text)!;
+        }
+
+        if (cursor < text.Length)
+        {
+            result.Add(text[cursor..]);
+        }
+
+        return result;
+    }
+
     private static MapStyleLayer TextSymbol(string id, string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts)
     {
-        Check(layout, "visibility", "symbol-placement", "text-field", "text-font", "text-size", "text-anchor", "text-offset", "text-padding", "text-allow-overlap");
-        Check(paint, "text-color", "text-opacity");
+        Check(layout, "visibility", "symbol-placement", "text-field", "text-font", "text-size", "text-anchor", "text-offset", "text-padding", "text-allow-overlap", "text-transform");
+        Check(paint, "text-color", "text-opacity", "text-halo-width", "text-halo-color");
         if (texts is null || !texts.TryGetValue(id, out MapLibreTextCatalog? catalog) || catalog is null ||
             String(layout, "symbol-placement", "point") != "point")
         {
@@ -247,12 +287,19 @@ public static class MapLibreStyle
         }
 
         JsonElement field = layout.GetProperty("text-field");
-        if (field.ValueKind == JsonValueKind.String && field.GetString()!.Contains('{'))
+        JsonNode fieldNode = field.ValueKind == JsonValueKind.String ? TextTokens(field.GetString()!) : JsonNode.Parse(field.GetRawText())!;
+        fieldNode = String(layout, "text-transform", "none") switch
         {
-            throw new NotSupportedException("Text token substitution is not implemented; use an explicit string expression.");
-        }
-
-        var selector = MapStyleExpression.Parse(field.GetRawText());
+            "none" => fieldNode,
+            "uppercase" => new JsonArray("upcase", fieldNode),
+            "lowercase" => new JsonArray("downcase", fieldNode),
+            _ => throw new NotSupportedException("Unsupported text-transform."),
+        };
+        var selector = MapStyleExpression.Parse(fieldNode.ToJsonString());
+        double opacity = Number(paint, "text-opacity", 1);
+        float haloWidth = (float)(2 * Number(paint, "text-halo-width", 0));
+        SRgba<float> haloColor = paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("text-halo-color", out _)
+            ? Color(paint, "text-halo-color", opacity) : new(0, 0, 0, 0);
         SRgba<float> color = Color(paint, "text-color", Number(paint, "text-opacity", 1));
         var textPaint = PaintGraph2D.Solid(color);
         var prepared = new Dictionary<string, TextLayout2D>(StringComparer.Ordinal);
@@ -292,7 +339,7 @@ public static class MapLibreStyle
             _ => throw new NotSupportedException("Unsupported text-anchor."),
         };
         bool overlap = layout.TryGetProperty("text-allow-overlap", out JsonElement allow) && allow.GetBoolean();
-        return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(prepared, selector, offset, anchor, !overlap, (float)Number(layout, "text-padding", 2)), rule);
+        return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(prepared, selector, offset, anchor, !overlap, (float)Number(layout, "text-padding", 2), haloWidth, haloColor), rule);
     }
 
     private static MapStyleLayer Symbol(string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, TextLayout2D>? icons)

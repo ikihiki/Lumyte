@@ -115,7 +115,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.text-rotate`: 未対応
 - `layout.text-padding`: 基本対応（point、literal logical pixels）
 - `layout.text-keep-upright`: 未対応
-- `layout.text-transform`: 未対応
+- `layout.text-transform`: 基本対応（literal none／uppercase／lowercase。Invariant case、公式Unicode差分未検証）
 - `layout.text-offset`: 基本対応（literal em pair、prepared sizeでlogical pixelsへ変換）
 - `layout.text-allow-overlap`: 基本対応（point、literal boolean）
 - `layout.text-overlap`: 未対応
@@ -133,8 +133,8 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `paint.icon-translate-anchor`: 未対応
 - `paint.text-opacity`: 基本対応（prepared point text、literalのみ）
 - `paint.text-color`: 基本対応（prepared point text、literalのみ）
-- `paint.text-halo-color`: 未対応
-- `paint.text-halo-width`: 未対応
+- `paint.text-halo-color`: 基本対応（prepared point text、literal、text-opacityを適用）
+- `paint.text-halo-width`: 部分対応（literal、own path strokeで外側距離を近似。GPU/SDF一致未検証）
 - `paint.text-halo-blur`: 未対応
 - `paint.text-translate`: 未対応
 - `paint.text-translate-anchor`: 未対応
@@ -236,3 +236,10 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - text-fieldのliteral／対応済み文字列式をprepared text catalogへ接続。text-font／text-sizeのmetadata一致を要求します。9 anchors、em offset、padding、overlap、literal text-color／opacityを処理します。色はimport時にshared solid paintへ変換します。
 - 未登録文字列は描画せず、非文字列は既存selector preflightで拒否します。iconとの同時配置、formatted text、token置換、文字間隔／折返し／variable anchor／halo、line placementは未対応で拒否します。catalog自体の文字整形と公式レイアウト既定値の一致は未検証です。
 - CPU Session 191 passed / GPU 7 skipped。literal／属性式の選択、衝突、catalog/font list変更後の保持、em offset、実recordingの色／opacity、font／size不一致と未対応設定の拒否を確認。公式differential／GPU比較は未完です。
+
+## Prepared text tokens, transform and halo checkpoint
+
+- literal text-fieldの{name}形式をimport時にbounded concat/get/to-string式へ変換します。missing値は空文字列、token外文字はそのまま保持します。変換後の式にも既存compile／evaluation制限を適用します。
+- text-transform none／uppercase／lowercaseはcatalog lookup前に適用。catalogには変換後に整形済みの文字列を登録します。Invariant caseのため公式Unicode／locale互換は未検証です。
+- literal text-halo-color／widthをprepared selector styleへ接続。halo alphaにもtext-opacityを適用し、既定色は透明黒。MapLibre外側距離をown outline stroke幅の2倍へ写像します。SDF／AA／blurとの画素一致は未検証です。
+- halo付きsnapshotのpreflight chargeとvisibility／collision marginを増やします。Session 197 passed / GPU 7 skipped。token周囲文字・missing・括弧・case、実recordingのhalo件数／width、独立color alpha、tight CPU budgetでのatomic failureを試験しました。
