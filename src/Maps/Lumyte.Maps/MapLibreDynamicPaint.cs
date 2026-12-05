@@ -150,7 +150,7 @@ internal static class MapLibreDynamicPaint
                 outlineColor = new(outline.R, outline.G, outline.B, outline.A * (float)opacity);
             }
 
-            return new(basis.SourceLayer, color, stroke, radius, basis.Rule, pattern, outlineColor: outlineColor, circleStrokeWidth: circleWidth, circleStrokeColor: circleColor);
+            return new(basis.SourceLayer, color, stroke, radius, basis.Rule, pattern, outlineColor: outlineColor, circleStrokeWidth: circleWidth, circleStrokeColor: circleColor, translation: basis.Translation);
         };
         using var document = JsonDocument.Parse(node.ToJsonString());
         return document.RootElement.Clone();

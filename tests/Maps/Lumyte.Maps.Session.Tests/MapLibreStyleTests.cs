@@ -79,6 +79,29 @@ public sealed class MapLibreStyleTests
     public void RejectsMalformedIdentity(string function) => Assert.Throws<NotSupportedException>(() => Parse(
         "{\"id\":\"x\",\"type\":\"line\",\"source\":\"osm\",\"source-layer\":\"roads\",\"paint\":{\"line-width\":" + function + "}}"));
 
+    /// <summary>Signed translations and both anchors use logical pixels on the rotation-free camera.</summary>
+    /// <param name="type">Geometry layer type.</param>
+    /// <param name="anchor">Translation anchor.</param>
+    [Theory]
+    [InlineData("fill", "map")]
+    [InlineData("line", "viewport")]
+    [InlineData("circle", "map")]
+    public void ImportsGeometryTranslation(string type, string anchor)
+    {
+        MapStyle style = Parse("{\"id\":\"x\",\"type\":\"" + type + "\",\"source\":\"osm\",\"source-layer\":\"layer\",\"paint\":{\"" + type + "-translate\":[-12,7],\"" + type + "-translate-anchor\":\"" + anchor + "\"}}");
+        Assert.Equal(new System.Numerics.Vector2(-12, 7), style.Layers[0].Translation);
+    }
+
+    /// <summary>Malformed translations cannot introduce nonfinite geometry or unrecognized anchors.</summary>
+    /// <param name="paint">Invalid paint properties.</param>
+    [Theory]
+    [InlineData("""{"circle-translate":[1]}""")]
+    [InlineData("""{"circle-translate":[1,2,3]}""")]
+    [InlineData("""{"circle-translate":[1e100,0]}""")]
+    [InlineData("""{"circle-translate-anchor":"invalid"}""")]
+    public void RejectsInvalidTranslation(string paint) => Assert.Throws<NotSupportedException>(() => Parse(
+        "{\"id\":\"x\",\"type\":\"circle\",\"source\":\"osm\",\"source-layer\":\"poi\",\"paint\":" + paint + "}"));
+
     /// <summary>Filter trees have a total logical-node bound before any recording occurs.</summary>
     [Fact]
     public void RejectsOversizedFilterTree()

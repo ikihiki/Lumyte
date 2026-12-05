@@ -19,7 +19,8 @@ public sealed class MapStyleLayer
     /// <param name="outlineColor">Optional one-logical-pixel polygon outline, drawn after the fill.</param>
     /// <param name="circleStrokeWidth">Nonnegative outward point-circle stroke width in logical pixels.</param>
     /// <param name="circleStrokeColor">Circle stroke color; defaults to opaque black.</param>
-    public MapStyleLayer(string sourceLayer, SRgba<float> color, StrokeStyle2D? stroke = null, float? pointRadius = null, MapStyleRule? rule = null, MapDashStyle? dash = null, PaintGraph2D? paint = null, SRgba<float>? outlineColor = null, float circleStrokeWidth = 0, SRgba<float>? circleStrokeColor = null)
+    /// <param name="translation">Geometry translation in logical pixels, independent of zoom and DPI.</param>
+    public MapStyleLayer(string sourceLayer, SRgba<float> color, StrokeStyle2D? stroke = null, float? pointRadius = null, MapStyleRule? rule = null, MapDashStyle? dash = null, PaintGraph2D? paint = null, SRgba<float>? outlineColor = null, float circleStrokeWidth = 0, SRgba<float>? circleStrokeColor = null, Vector2 translation = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceLayer);
         _ = PaintGraph2D.Solid(color);
@@ -52,6 +53,12 @@ public sealed class MapStyleLayer
             throw new ArgumentOutOfRangeException(nameof(circleStrokeWidth));
         }
 
+        if (!float.IsFinite(translation.X) || !float.IsFinite(translation.Y))
+        {
+            throw new ArgumentOutOfRangeException(nameof(translation));
+        }
+
+        Translation = translation;
         CircleStrokeWidth = circleStrokeWidth;
         CircleStrokeColor = circleStrokeColor ?? new(0, 0, 0, 1);
         CircleStrokePaint = PaintGraph2D.Solid(CircleStrokeColor);
@@ -115,6 +122,9 @@ public sealed class MapStyleLayer
 
     /// <summary>Gets the prepared circle stroke paint.</summary>
     public PaintGraph2D CircleStrokePaint { get; }
+
+    /// <summary>Gets the geometry translation in logical pixels.</summary>
+    public Vector2 Translation { get; }
 
     internal Func<MapTileFeature, double, MapStyleLayer?>? ResolvePaint { get; set; }
 
