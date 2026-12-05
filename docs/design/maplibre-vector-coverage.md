@@ -276,3 +276,10 @@ Session 215成功／GPU7スキップ。公式配置順序・画素比較は未�
 
 ## Prepared point text sizing
 Point text-sizeの有限非負literalをcatalog sizeに対するuniform scaleへ接続。offsetはemとして追従し、halo幅はlogical pixelsを維持。size0は非表示。再整形・折返し変更は行わず、lineはcatalogと同じsizeのみ許可。Session222成功／GPU7スキップ。0・半分・2倍の記録件数、変換後offset、halo幅を確認。式・公式shaping／GPU比較は未対応。
+
+## Collection expression checkpoint
+slice（文字列／最大4096要素配列）を追加。省略end、負の相対index、小数切捨て、範囲外clampに対応。
+lengthをUTF-16単位数からUnicode code point数へ修正し、atの小数index黙示切捨てを拒否。
+文字列結果16384文字、immutable配列、既存evaluation budgetを維持。
+上流src/expression/definitions/slice.ts・length.tsのevaluateを参照して境界例を試験したが、公式fixtureの自動差分実行ではない。単独surrogate文字のsliceは.NET Rune置換の差分が残る。
+Session235成功／GPU7スキップ。描画プロパティ対応数の増加とは数えない。

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Lumyte.Mathematics.Colors;
 
@@ -166,6 +167,7 @@ public sealed class MapStyleExpression
             "get" or "has" or "!" or "to-string" or "typeof" or "length" or "upcase" or "downcase" or "abs" or "ceil" or "floor" or "round" or "sqrt" or "ln" or "log2" or "sin" or "cos" or "tan" => n == 1,
             "==" or "!=" or ">" or ">=" or "<" or "<=" or "/" or "%" or "^" or "at" or "in" or "!in" => n == 2,
             "-" => n is 1 or 2,
+            "slice" => n is 2 or 3,
             "+" or "*" or "min" or "max" or "all" or "any" or "concat" or "coalesce" or "to-number" or "number" or "string" or "boolean" => n >= 1,
             "case" => n >= 3 && n % 2 == 1,
             "match" => n >= 4 && n % 2 == 0,
@@ -304,8 +306,16 @@ public sealed class MapStyleExpression
                 case "downcase": return ((string)A(0)!).ToLowerInvariant();
                 case "concat": return Bounded(string.Concat(Enumerable.Range(0, n).Select(i => Convert.ToString(A(i), CultureInfo.InvariantCulture))));
                 case "typeof": return A(0) switch { null => "null", string => "string", bool => "boolean", IReadOnlyList<object?> => "array", SRgba<float> => "color", _ => "number" };
-                case "length": return A(0) switch { string lengthText => (double)lengthText.Length, IReadOnlyList<object?> array => (double)array.Count, _ => throw new InvalidOperationException("Expected string or array.") };
-                case "at": return ((IReadOnlyList<object?>)A(1)!)[checked((int)D(0))];
+                case "length": return A(0) switch { string lengthText => (double)lengthText.EnumerateRunes().Count(), IReadOnlyList<object?> array => (double)array.Count, _ => throw new InvalidOperationException("Expected string or array.") };
+                case "slice": return Slice(A(0), D(1), n == 3 ? D(2) : null);
+                case "at":
+                    double index = D(0);
+                    if (A(1) is not IReadOnlyList<object?> values || index < 0 || index >= values.Count || index != Math.Truncate(index))
+                    {
+                        throw new InvalidOperationException("Array index must be an in-range integer.");
+                    }
+
+                    return values[(int)index];
                 case "in":
                 case "!in":
                     object? needle = A(0);
@@ -366,6 +376,44 @@ public sealed class MapStyleExpression
                 default: throw new NotSupportedException(op);
             }
         };
+    }
+
+    private static object Slice(object? input, double begin, double? end)
+    {
+        if (input is string text)
+        {
+            Rune[] runes = text.EnumerateRunes().ToArray();
+            int start = SliceIndex(begin, runes.Length);
+            int finish = Math.Max(start, SliceIndex(end ?? runes.Length, runes.Length));
+            var result = new StringBuilder();
+            for (int i = start; i < finish; i++)
+            {
+                result.Append(runes[i].ToString());
+            }
+
+            return Bounded(result.ToString());
+        }
+
+        if (input is IReadOnlyList<object?> values && values.Count <= 4096)
+        {
+            int start = SliceIndex(begin, values.Count);
+            int finish = Math.Max(start, SliceIndex(end ?? values.Count, values.Count));
+            object?[] result = new object?[finish - start];
+            for (int i = start; i < finish; i++)
+            {
+                result[i - start] = values[i];
+            }
+
+            return Array.AsReadOnly(result);
+        }
+
+        throw new InvalidOperationException("Slice requires a bounded string or array.");
+    }
+
+    private static int SliceIndex(double index, int length)
+    {
+        double integer = Math.Truncate(index);
+        return (int)Math.Clamp(integer < 0 ? length + integer : integer, 0, length);
     }
 
     private static object? Literal(JsonElement value) => value.ValueKind switch
