@@ -20,6 +20,7 @@ for name in LUMYTE_CI_IMAGE GITHUB_OUTPUT GITHUB_WORKSPACE RUNNER_TEMP GITHUB_RU
     if [[ -v "$name" ]]; then args+=(-e "$name"); fi
 done
 docker run "${args[@]}" "$LUMYTE_CI_IMAGE" bash -euc '
+    source tools/ci/container/workspace-ownership.sh
     source tools/setup/environment.sh
     /opt/lumyte/dev-env/mise-bin/mise trust "$GITHUB_WORKSPACE/mise.toml"
     source tools/setup/activate.sh
@@ -30,7 +31,7 @@ docker run "${args[@]}" "$LUMYTE_CI_IMAGE" bash -euc '
         marker="$GITHUB_WORKSPACE/artifacts/dev-env/.image-dependencies-ready"
         if [[ ! -f "$marker" || "$(cat "$marker")" != "$LUMYTE_CI_IMAGE" ]]; then
             mkdir -p "$NUGET_PACKAGES"
-            cp -an /opt/lumyte/dev-env/nuget-packages/. "$NUGET_PACKAGES/"
+            cp -a --update=none /opt/lumyte/dev-env/nuget-packages/. "$NUGET_PACKAGES/"
             # Legacy consumers still require runtime closures in the prebuilt archive.
             cp -a /opt/lumyte/dev-env/dxc "$GITHUB_WORKSPACE/artifacts/dev-env/"
             cp /opt/lumyte/dev-env/lavapipe.json "$GITHUB_WORKSPACE/artifacts/dev-env/lavapipe.json"
@@ -43,5 +44,5 @@ docker run "${args[@]}" "$LUMYTE_CI_IMAGE" bash -euc '
         export LumyteParleyPythonPath="$LUMYTE_PYTHON"
     fi
     git config --global --add safe.directory "$GITHUB_WORKSPACE"
-    exec "$@"
+    "$@"
 ' lumyte-image "$@"

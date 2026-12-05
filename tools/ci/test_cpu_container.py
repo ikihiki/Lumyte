@@ -25,6 +25,17 @@ class CpuContainerTests(unittest.TestCase):
             return subprocess.run(['bash', str(helper), 'dotnet', '--version'],
                                   env=env, capture_output=True, text=True)
 
+    def test_output_ownership_cleanup_is_wired_before_container_writes(self):
+        source = HELPER.with_name('exec-image.sh').read_text()
+        self.assertLess(source.index('source tools/ci/container/workspace-ownership.sh'),
+                        source.index('source tools/setup/environment.sh'))
+        self.assertNotIn('exec "$@"', source)
+        cleanup = HELPER.with_name('workspace-ownership.sh').read_text()
+        self.assertIn('trap _lumyte_restore_workspace_owner EXIT', cleanup)
+        self.assertIn('--no-dereference', cleanup)
+        self.assertIn('-xdev', cleanup)
+        self.assertIn('local status=$?', cleanup)
+
     def test_mutable_image_is_rejected(self):
         result = self.run_helper('ghcr.io/owner/repo:latest')
         self.assertEqual(result.returncode, 2)
