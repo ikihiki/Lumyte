@@ -312,7 +312,22 @@ public sealed partial class MapSession
             _ = paint.Label?.ResolvePointRotation(Camera.Zoom);
             _ = paint.Label?.ResolvePointScale(Camera.Zoom);
             _ = paint.Label?.ResolveHaloWidth(Camera.Zoom);
-            _ = paint.Label?.ResolveColor(Camera.Zoom);
+            bool cameraOpacity = paint.Label?.OpacityExpression is not { IsFeatureConstant: false };
+            if (cameraOpacity)
+            {
+                _ = paint.Label?.ResolveColorOpacity(Camera.Zoom);
+            }
+
+            if (cameraOpacity && paint.Label?.ColorExpression is not { IsFeatureConstant: false })
+            {
+                _ = paint.Label?.ResolveColor(Camera.Zoom);
+            }
+
+            if (cameraOpacity && paint.Label?.HaloColorExpression is not { IsFeatureConstant: false })
+            {
+                _ = paint.Label?.ResolveHaloColor(Camera.Zoom);
+            }
+
             foreach (DrawItem item in items)
             {
                 Entry entry = item.Entry;

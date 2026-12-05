@@ -318,3 +318,26 @@ Session268成功／GPU7スキップ。size0／8／32のstroke幅×record transfo
 ## Camera prepared text color and batched verification
 public ColorExpression／ColorOpacity／ResolveColorをprepared label APIへ追加し、text-colorのcamera-only式をfill overrideとして接続。元snapshotは不変、halo色は独立、literal text-opacityと色alphaを乗算する。camera値は候補ゼロでもpre-canvas検証。色文字列／typed colorのみ許可し、属性依存は拒否。固形paint overrideのみで、formatted textやglyph別の色指定ではない。
 Session272成功／GPU7スキップ、Maps104成功。record済みpaintのred→blue切替とalpha、候補なし不正色atomic failureを検証。まとめたcamera rotation／icon size／text size／halo／color batchの回帰試験。公式fixture差分・GPU／Browser表示・動的opacity／halo色・feature依存paint等は未対応／未検証。
+
+
+## Camera halo color
+public HaloColorExpression／ResolveHaloColorをprepared labelへ追加しtext-halo-colorのzoom-only式を接続。fill色／既存snapshotは変更せず、literal text-opacityと色alphaを乗算。halo幅0／候補ゼロでも不正camera色をcanvas書込み前に拒否し、feature依存式も拒否する。既存halo二重charge・サイズ補償・shutdown契約を維持。
+Session276成功／GPU7スキップ。recorded stroke paintのred→blueとalpha、候補なしnull／数値／不正色のatomic failureを試験。動的opacity・feature依存halo・GPU画素比較は未対応／未検証。
+
+
+## Camera text opacity
+public OpacityExpression／ResolveColorOpacityを追加しtext-opacityのzoom-only式を接続。型はnumberに限定し[0,1]外を拒否する。literal／camera式のfill・halo色alphaへ乗算し、catalog snapshotは不変。prepared vector固形色のみを対象にし、camera opacity APIはfill override必須。候補なしでも不正値をpre-canvas検出し、feature依存opacityは拒否する。
+Session281成功／GPU7スキップ。実record paintの半透明fillとhaloのalpha、zoom補間、null／文字列／負値／1超の候補なしatomic failureを試験。公式default fallback・GPU差分・feature依存opacityは未対応／未検証。
+
+## Camera point-text halo width
+public HaloWidthExpressionを追加しtext-halo-widthのzoom-only式をlogical stroke幅（2倍）へ接続。pointのみ対応し、local幅はtext-size scaleを補償する。visibility／需要marginに現在のhalo幅を加え、collisionとstrokeは同じ解決幅を使用。式が現在0でも最初からhalo二重CPU chargeを予約し、後のzoomで増加しても予算を迂回しない。null・文字列・負値・float overflowは候補なしでもpre-canvas拒否、feature依存とlineは拒否。
+Session288成功／GPU7スキップ。size0／8／32との併用でrecorded stroke幅×transformと件数、不正camera結果のatomic failureを試験。公式fallback・GPU画素比較・line halo式は未対応／未検証。
+
+## Feature-dependent prepared text fill
+text-colorのfeature依存式を許可し、public ResolveColor(feature,zoom)を追加。recordの全label placement経路へ対象featureを渡し、prepared glyph paintを変えずsolid overrideを適用する。TryGetの共通preflightでも同じfeature色を評価するため、不正な属性結果はcanvasへ一切書く前に失敗する。camera-only式は従来通り候補ゼロでも検証、feature式はeligibleなsource featureに対して検証する。評価node/string予算と既存record chargeを維持。
+Session289成功／GPU7スキップ。属性の有無によるred／blue分岐、literal opacity、実record fill、不正な欠損属性色のatomic failureを確認。halo色／opacity／transformのfeature依存・公式fallback・GPU差分は未対応／未検証。
+
+
+## Feature-dependent halo color and text opacity
+text-halo-colorとtext-opacityのfeature式を許可。public ResolveHaloColor(feature,zoom)／ResolveColorOpacity(feature,zoom)を追加しfill・halo・opacityを同一source featureで解決する。TryGetの共通preflightで全paintを検証し、camera-only値は候補なしでも検証を維持。feature opacityに依存するconstant色の全体preflightではdummy featureを使わず、実featureのpreflightへ回す。catalog／glyph geometry／halo予約は不変。
+Session290成功／GPU7スキップ。属性の有無によるhalo red／blueとopacity0.5／0.25、実record fill/stroke alpha、不正な欠損属性opacityのcanvas atomic failureを確認。paint batchのMaps回帰も別途実行。feature transform／halo幅、公式default／GPU差分は未対応／未検証。

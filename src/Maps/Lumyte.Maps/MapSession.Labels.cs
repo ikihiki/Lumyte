@@ -228,7 +228,7 @@ public sealed partial class MapSession
                                     * Matrix3x2.CreateRotation(style.ResolvePointRotation(Camera.Zoom) * MathF.PI / 180)
                                     * Matrix3x2.CreateTranslation(anchor);
                                 GlyphPlacement[] glyphs = layout!.Geometry.Select(geometry => new GlyphPlacement(geometry, transform)).ToArray();
-                                RecordLabel(canvas, layout, style, default, glyphs, accepted);
+                                RecordLabel(canvas, layout, style, feature, default, glyphs, accepted);
                             }
                         }
                     }
@@ -239,7 +239,7 @@ public sealed partial class MapSession
                     {
                         Vector2 anchor = ProjectSourceAnchor(sourceAnchor.X, sourceAnchor.Y, layer.Extent, item, placement, copy, cameraX, cameraY);
                         Rect2D bounds = layout!.Bounds;
-                        RecordLabel(canvas, layout, style, anchor + style.Offset - new Vector2(bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2)), null, accepted);
+                        RecordLabel(canvas, layout, style, feature, anchor + style.Offset - new Vector2(bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2)), null, accepted);
                     }
                 }
                 else
@@ -280,13 +280,13 @@ public sealed partial class MapSession
                                 GlyphPlacement[]? glyphs = CurvedGlyphs(layout, line, style.Offset, distance, style.KeepUpright, style.MaxAngle);
                                 if (glyphs is not null)
                                 {
-                                    RecordLabel(canvas, layout, style, default, glyphs, accepted);
+                                    RecordLabel(canvas, layout, style, feature, default, glyphs, accepted);
                                 }
                             }
                             else
                             {
                                 Rect2D bounds = layout.Bounds;
-                                RecordLabel(canvas, layout, style, anchor + style.Offset - new Vector2(bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2)), null, accepted);
+                                RecordLabel(canvas, layout, style, feature, anchor + style.Offset - new Vector2(bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2)), null, accepted);
                             }
                         }
                     }
@@ -316,7 +316,7 @@ public sealed partial class MapSession
         return result;
     }
 
-    private void RecordLabel(DrawingCanvas2D canvas, TextLayout2D layout, MapLabelStyle style, Vector2 origin, GlyphPlacement[]? curved, List<LabelBox> accepted)
+    private void RecordLabel(DrawingCanvas2D canvas, TextLayout2D layout, MapLabelStyle style, MapTileFeature feature, Vector2 origin, GlyphPlacement[]? curved, List<LabelBox> accepted)
     {
         if (accepted.Count >= _options.MaxLabels || layout.Geometry.Count == 0)
         {
@@ -334,7 +334,7 @@ public sealed partial class MapSession
             }
         }
 
-        LabelBox ink = PlacementBounds(placements, style.PointScaleExpression is null ? ((double)style.HaloWidth / 2) * style.PointScale : (double)style.HaloWidth / 2);
+        LabelBox ink = PlacementBounds(placements, ((double)style.ResolveHaloWidth(Camera.Zoom) / 2) * style.ResolvePointScale(Camera.Zoom));
         LabelBox bounds = new(ink.Left - style.CollisionPadding, ink.Top - style.CollisionPadding, ink.Right + style.CollisionPadding, ink.Bottom + style.CollisionPadding);
         if (ink.Left >= _viewport.X || ink.Right <= 0 || ink.Top >= _viewport.Y || ink.Bottom <= 0
             || (style.AvoidCollisions && accepted.Any(other => !other.IgnorePlacement && bounds.Left < other.Right && bounds.Right > other.Left && bounds.Top < other.Bottom && bounds.Bottom > other.Top)))
@@ -342,10 +342,10 @@ public sealed partial class MapSession
             return;
         }
 
-        Lumyte.Mathematics.Colors.SRgba<float>? colorOverride = style.ResolveColor(Camera.Zoom);
+        Lumyte.Mathematics.Colors.SRgba<float>? colorOverride = style.ResolveColor(feature, Camera.Zoom);
         PaintGraph2D? fillOverride = colorOverride is { } color ? PaintGraph2D.Solid(color) : null;
         accepted.Add(bounds with { IgnorePlacement = style.IgnorePlacement });
-        for (int pass = style.HaloWidth > 0 ? 0 : 1; pass < 2; pass++)
+        for (int pass = style.ResolveHaloWidth(Camera.Zoom) > 0 ? 0 : 1; pass < 2; pass++)
         {
             foreach (GlyphPlacement placement in placements)
             {
@@ -355,7 +355,7 @@ public sealed partial class MapSession
                     canvas.ConcatTransform(placement.Transform);
                     if (pass == 0)
                     {
-                        canvas.StrokePath(placement.Geometry.Path, style.HaloColor, new StrokeStyle2D { Width = style.ResolveHaloWidth(Camera.Zoom), Join = LineJoin2D.Round });
+                        canvas.StrokePath(placement.Geometry.Path, style.ResolveHaloColor(feature, Camera.Zoom), new StrokeStyle2D { Width = style.ResolveHaloWidth(Camera.Zoom), Join = LineJoin2D.Round });
                     }
                     else
                     {
