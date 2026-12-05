@@ -31,18 +31,18 @@ public sealed partial class MapLabelStyle
     /// <param name="repeatDistance">Line label spacing in logical pixels; zero places one centered label.</param>
     /// <param name="keepUpright">Normalize line text direction; false preserves directional symbol orientation.</param>
     /// <param name="maxAngle">Maximum bend in degrees between prepared glyph outlines, from zero to 180.</param>
-    /// <param name="pointScale">Nonnegative finite point-symbol scale.</param>
+    /// <param name="pointScale">Nonnegative finite point or curved-line uniform scale.</param>
     /// <param name="pointRotation">Finite clockwise point-symbol rotation in degrees.</param>
     /// <param name="ignorePlacement">Whether accepted labels leave later collision placement unblocked.</param>
     /// <param name="screenTranslation">Logical-pixel translation after placement, scale and rotation.</param>
     /// <param name="screenTranslationExpression">Optional zoom-only translation pair expression.</param>
     /// <param name="pointRotationExpression">Optional feature/zoom point rotation in degrees.</param>
-    /// <param name="pointScaleExpression">Optional zoom-only point scale; halo width remains in logical pixels.</param>
+    /// <param name="pointScaleExpression">Optional feature/zoom point or curved-line scale; halo width remains in logical pixels.</param>
     /// <param name="colorExpression">Optional feature/zoom solid fill override.</param>
     /// <param name="colorOpacity">Opacity multiplied into fill and halo color overrides.</param>
     /// <param name="haloColorExpression">Optional feature/zoom halo color override.</param>
     /// <param name="opacityExpression">Optional feature/zoom opacity multiplier; requires a fill override.</param>
-    /// <param name="haloWidthExpression">Optional feature/zoom logical halo stroke width (feature values at most 512), point placement only.</param>
+    /// <param name="haloWidthExpression">Optional feature/zoom logical halo stroke width (feature values at most 512), point or curved-line placement.</param>
     public MapLabelStyle(IReadOnlyDictionary<string, TextLayout2D> layouts, string attributeName = "name", Vector2 offset = default, int maxLayouts = 4096, MapLabelPlacement placement = MapLabelPlacement.Point, bool avoidCollisions = false, float collisionPadding = 2, float haloWidth = 0, SRgba<float>? haloColor = null, float repeatDistance = 0, bool keepUpright = true, float maxAngle = 45, float pointScale = 1, float pointRotation = 0, bool ignorePlacement = false, Vector2 screenTranslation = default, MapStyleExpression? screenTranslationExpression = null, MapStyleExpression? pointRotationExpression = null, MapStyleExpression? pointScaleExpression = null, MapStyleExpression? colorExpression = null, float colorOpacity = 1, MapStyleExpression? haloColorExpression = null, MapStyleExpression? opacityExpression = null, MapStyleExpression? haloWidthExpression = null)
     {
         ArgumentNullException.ThrowIfNull(layouts);
@@ -73,7 +73,7 @@ public sealed partial class MapLabelStyle
         }
 
         if (!float.IsFinite(pointScale) || pointScale < 0 || !float.IsFinite(pointRotation)
-            || (placement != MapLabelPlacement.Point && (pointScale != 1 || pointRotation != 0)))
+            || ((placement is not MapLabelPlacement.Point and not MapLabelPlacement.AlongLine && pointScale != 1) || (placement != MapLabelPlacement.Point && pointRotation != 0)))
         {
             throw new ArgumentOutOfRangeException(nameof(pointScale));
         }
@@ -93,9 +93,9 @@ public sealed partial class MapLabelStyle
             throw new ArgumentException("Rotation expressions require point placement.", nameof(pointRotationExpression));
         }
 
-        if (pointScaleExpression is not null && placement != MapLabelPlacement.Point)
+        if (pointScaleExpression is not null && placement is not MapLabelPlacement.Point and not MapLabelPlacement.AlongLine)
         {
-            throw new ArgumentException("Scale expressions require point placement.", nameof(pointScaleExpression));
+            throw new ArgumentException("Scale expressions require point or curved-line placement.", nameof(pointScaleExpression));
         }
 
         if (!float.IsFinite(colorOpacity) || colorOpacity < 0 || colorOpacity > 1)
@@ -108,9 +108,9 @@ public sealed partial class MapLabelStyle
             throw new ArgumentException("Opacity expressions require a fill override.", nameof(opacityExpression));
         }
 
-        if (haloWidthExpression is not null && placement != MapLabelPlacement.Point)
+        if (haloWidthExpression is not null && placement is not MapLabelPlacement.Point and not MapLabelPlacement.AlongLine)
         {
-            throw new ArgumentException("Halo width expressions require point placement.", nameof(haloWidthExpression));
+            throw new ArgumentException("Halo width expressions require point or curved-line placement.", nameof(haloWidthExpression));
         }
 
         HaloWidthExpression = haloWidthExpression;
@@ -196,7 +196,7 @@ public sealed partial class MapLabelStyle
     /// <summary>Gets the maximum bend in degrees between prepared glyph outlines.</summary>
     public float MaxAngle { get; }
 
-    /// <summary>Gets the nonnegative scale of point-symbol geometry and offsets.</summary>
+    /// <summary>Gets the nonnegative uniform scale of point or curved-line geometry and offsets.</summary>
     public float PointScale { get; }
 
     /// <summary>Gets the clockwise point-symbol rotation in degrees.</summary>
@@ -252,18 +252,18 @@ public sealed partial class MapLabelStyle
     /// <param name="repeatDistance">Positive logical-pixel line spacing, or zero for one centered label.</param>
     /// <param name="keepUpright">Whether line text is kept upright.</param>
     /// <param name="maxAngle">Maximum bend between prepared glyph outlines in degrees.</param>
-    /// <param name="pointScale">Nonnegative finite point-symbol scale.</param>
+    /// <param name="pointScale">Nonnegative finite point or curved-line uniform scale.</param>
     /// <param name="pointRotation">Clockwise point-symbol rotation in degrees.</param>
     /// <param name="ignorePlacement">Whether accepted labels leave later collision placement unblocked.</param>
     /// <param name="screenTranslation">Logical-pixel translation after placement, scale and rotation.</param>
     /// <param name="screenTranslationExpression">Optional zoom-only translation pair expression.</param>
     /// <param name="pointRotationExpression">Optional feature/zoom point rotation in degrees.</param>
-    /// <param name="pointScaleExpression">Optional zoom-only point scale; halo width remains in logical pixels.</param>
+    /// <param name="pointScaleExpression">Optional feature/zoom point or curved-line scale; halo width remains in logical pixels.</param>
     /// <param name="colorExpression">Optional feature/zoom solid fill override.</param>
     /// <param name="colorOpacity">Opacity multiplied into fill and halo color overrides.</param>
     /// <param name="haloColorExpression">Optional feature/zoom halo color override.</param>
     /// <param name="opacityExpression">Optional feature/zoom opacity multiplier; requires a fill override.</param>
-    /// <param name="haloWidthExpression">Optional feature/zoom logical halo stroke width (feature values at most 512), point placement only.</param>
+    /// <param name="haloWidthExpression">Optional feature/zoom logical halo stroke width (feature values at most 512), point or curved-line placement.</param>
     public static MapLabelStyle Icons(IReadOnlyDictionary<string, TextLayout2D> icons, MapStyleExpression selector, Vector2 offset = default, Vector2? anchor = null, bool avoidCollisions = true, float collisionPadding = 2, float haloWidth = 0, SRgba<float>? haloColor = null, MapLabelPlacement placement = MapLabelPlacement.Point, float repeatDistance = 0, bool keepUpright = true, float maxAngle = 45, float pointScale = 1, float pointRotation = 0, bool ignorePlacement = false, Vector2 screenTranslation = default, MapStyleExpression? screenTranslationExpression = null, MapStyleExpression? pointRotationExpression = null, MapStyleExpression? pointScaleExpression = null, MapStyleExpression? colorExpression = null, float colorOpacity = 1, MapStyleExpression? haloColorExpression = null, MapStyleExpression? opacityExpression = null, MapStyleExpression? haloWidthExpression = null)
     {
         ArgumentNullException.ThrowIfNull(icons);
@@ -612,7 +612,7 @@ public sealed partial class MapLabelStyle
         _ = ResolveColorOpacity(feature, zoom);
         _ = ResolveColor(feature, zoom);
         _ = ResolveHaloColor(feature, zoom);
-        if (Placement == MapLabelPlacement.Point && ResolvePointScale(feature, zoom) == 0)
+        if (Placement is MapLabelPlacement.Point or MapLabelPlacement.AlongLine && ResolvePointScale(feature, zoom) == 0)
         {
             layout = null;
             charge = 0;

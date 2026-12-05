@@ -11,6 +11,118 @@ namespace Lumyte.Maps.Session.Tests;
 /// <summary>Bounded cartographic paint selection, line work, symbols and text placement.</summary>
 public sealed class CartographicStyleTests
 {
+    /// <summary>Native curved-line offsets scale consistently with visibility reservations.</summary>
+    /// <param name="scale">Static uniform prepared-outline scale.</param>
+    /// <returns>Recorded glyph center and scale checks.</returns>
+    [Theory]
+    [InlineData(0.5f)]
+    [InlineData(2f)]
+    public async Task NativeScaledLineOffsetAsync(float scale)
+    {
+        var label = new MapLabelStyle(new Dictionary<string, TextLayout2D> { ["Main"] = Layout("Main", 2) }, offset: new(20, 10), placement: MapLabelPlacement.AlongLine, pointScale: scale);
+        await using Scene scene = await Scene.CreateAsync([MapStyleLayer.Labels("roads", label)]);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        FillPathCommand2D first = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(Record(scene.Map))!).OfType<FillPathCommand2D>().First();
+        var center = Vector2.Transform(new(10, 5), first.State.Transform);
+        Assert.InRange(Vector2.Distance(new(128 + (6 * scale), 128 + (10 * scale)), center), 0, 0.001f);
+        Assert.Equal(scale, first.State.Transform.M11);
+    }
+
+    /// <summary>Prepared line text scales glyph geometry and spacing while halos retain logical width.</summary>
+    /// <param name="placement">Repeated or centered source-line anchors.</param>
+    /// <param name="size">Prepared-outline display size.</param>
+    /// <param name="feature">Whether attributes select both scale and halo.</param>
+    /// <returns>Actual transform, local stroke and snapshot identity checks.</returns>
+    [Theory]
+    [InlineData("line", 0, false)]
+    [InlineData("line", 8, false)]
+    [InlineData("line", 32, true)]
+    [InlineData("line", 128, false)]
+    [InlineData("line-center", 0, true)]
+    [InlineData("line-center", 8, true)]
+    [InlineData("line-center", 16, false)]
+    [InlineData("line-center", 32, false)]
+    [InlineData("line-center", 128, true)]
+    public async Task ScaledLineTextHaloAsync(string placement, int size, bool feature)
+    {
+        string selected = feature ? "[\"case\",[\"has\",\"name\"]," + size + ",16]" : "[\"step\",[\"zoom\"]," + size + ",2,16]";
+        string halo = feature ? "[\"case\",[\"has\",\"name\"],3,1]" : "[\"step\",[\"zoom\"],3,2,1]";
+        MapStyle style = ScaledLineStyle(placement, selected, halo);
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        DrawList2D recorded = Record(scene.Map);
+        var commands = (IReadOnlyList<DrawingCommand2D>)property.GetValue(recorded)!;
+        bool hidden = size is 0 or 128;
+        int copies = placement == "line" ? 2 : 1;
+        Assert.Equal(hidden ? 1 : 1 + (copies * 4), recorded.Count);
+        foreach (StrokePathCommand2D stroke in commands.OfType<StrokePathCommand2D>())
+        {
+            Assert.Equal(size / 16f, stroke.State.Transform.M11);
+            Assert.Equal(6, stroke.Style.Width * stroke.State.Transform.M11);
+            Assert.Equal(new Lumyte.Mathematics.Colors.SRgba<float>(0, 0, 1, 0.5f), Assert.IsType<SolidPaintNode2D>(stroke.Paint.Root).Color);
+        }
+
+        foreach (FillPathCommand2D fill in commands.OfType<FillPathCommand2D>())
+        {
+            Assert.Equal(size / 16f, fill.State.Transform.M11);
+            Assert.Equal(new Lumyte.Mathematics.Colors.SRgba<float>(1, 0, 0, 0.5f), Assert.IsType<SolidPaintNode2D>(fill.Paint.Root).Color);
+        }
+    }
+
+    /// <summary>Literal scaling and expression scaling retain identical prepared paths and placements.</summary>
+    /// <returns>Whole recorded glyph transforms at a bend and both source directions.</returns>
+    [Fact]
+    public async Task LiteralLineScaleAsync()
+    {
+        foreach (int lineCase in new[] { 0, 1, 3 })
+        {
+            MapStyle literal = ScaledLineStyle("line-center", "32", "3");
+            MapStyle expression = ScaledLineStyle("line-center", "[\"literal\",32]", "[\"literal\",3]");
+            await using Scene first = await Scene.CreateAsync(literal.Layers.ToArray(), lineCase: lineCase);
+            await using Scene second = await Scene.CreateAsync(expression.Layers.ToArray(), lineCase: lineCase);
+            System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+            FillPathCommand2D[] a = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(Record(first.Map))!).OfType<FillPathCommand2D>().ToArray();
+            FillPathCommand2D[] b = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(Record(second.Map))!).OfType<FillPathCommand2D>().ToArray();
+            Assert.Equal(2, a.Length);
+            Assert.Equal(a.Select(command => command.State.Transform), b.Select(command => command.State.Transform));
+        }
+    }
+
+    /// <summary>Feature-dependent scale and halo errors precede canvas writes, including hidden-size paint validation.</summary>
+    /// <param name="size">Display-size expression.</param>
+    /// <param name="halo">Outward halo radius expression.</param>
+    /// <returns>Whole-record atomic rejection.</returns>
+    [Theory]
+    [InlineData("[\"get\",\"name\"]", "0")]
+    [InlineData("[\"case\",[\"has\",\"name\"],2048,16]", "0")]
+    [InlineData("[\"literal\",-1]", "0")]
+    [InlineData("[\"literal\",null]", "0")]
+    [InlineData("16", "[\"get\",\"name\"]")]
+    [InlineData("16", "[\"case\",[\"has\",\"name\"],300,0]")]
+    [InlineData("0", "[\"get\",\"name\"]")]
+    public async Task InvalidScaledLineAsync(string size, string halo)
+    {
+        MapStyle style = ScaledLineStyle("line-center", size, halo);
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
+    /// <summary>Scaled line halo geometry keeps doubled recording reservations.</summary>
+    /// <returns>Failure before writes under a constrained CPU budget.</returns>
+    [Fact]
+    public async Task ScaledLineCpuBudgetAsync()
+    {
+        MapStyle style = ScaledLineStyle("line", "[\"literal\",32]", "[\"literal\",3]");
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray(), new() { MaxRecordingCpuBytes = 4096 });
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
     /// <summary>Camera spacing and bend controls drive actual repetition and outline rejection.</summary>
     /// <param name="bend">Whether a bent centered line replaces straight repetition.</param>
     /// <param name="zoom">Camera selection input.</param>
@@ -2132,7 +2244,7 @@ public sealed class CartographicStyleTests
     [Theory]
     [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"symbol-placement":"line","text-rotate":10}""")]
     [InlineData("""{"text-field":"Cafe","text-font":["Other"]}""")]
-    [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"text-size":20,"symbol-placement":"line"}""")]
+    [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"text-size":-1,"symbol-placement":"line"}""")]
     [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"icon-image":"marker"}""")]
     [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"text-letter-spacing":1}""")]
     [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"symbol-placement":"line","text-offset":[1,0]}""")]
@@ -2259,14 +2371,15 @@ public sealed class CartographicStyleTests
         }
     }
 
-    /// <summary>Unprepared camera text sizing combinations are explicitly rejected.</summary>
+    /// <summary>Prepared line text accepts uniform camera scaling without reshaping.</summary>
     [Fact]
-    public void CameraTextSizeRejectsUnsupportedCombinations()
+    public void CameraTextSizeSupportsLineScaling()
     {
         var catalogs = new Dictionary<string, MapLibreTextCatalog> { ["labels"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, ["Test Font"]) };
         string prefix = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"labels\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",";
         string layout = "\"layout\":{\"text-font\":[\"Test Font\"],\"text-field\":\"Cafe\",\"text-size\":[\"step\",[\"zoom\"],16,1,32]";
-        Assert.Throws<NotSupportedException>(() => MapLibreStyle.Parse(prefix + layout + ",\"symbol-placement\":\"line\"}}]}", "schema", "revision", "osm", null, catalogs));
+        MapStyle style = MapLibreStyle.Parse(prefix + layout + ",\"symbol-placement\":\"line\"}}]}", "schema", "revision", "osm", null, catalogs);
+        Assert.Equal(2, style.Layers[0].Label!.ResolvePointScale(1));
     }
 
     /// <summary>Camera-sized prepared text retains logical halo width and doubles drawing charges.</summary>
@@ -3324,7 +3437,7 @@ public sealed class CartographicStyleTests
         canvas.Begin();
         Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
         Assert.Equal(0, canvas.End().Count);
-        Assert.Throws<ArgumentException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D>(), placement: MapLabelPlacement.AlongLine, pointScaleExpression: MapStyleExpression.Parse("""["zoom"]""")));
+        Assert.Throws<ArgumentException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D>(), placement: MapLabelPlacement.PolygonInterior, pointScaleExpression: MapStyleExpression.Parse("""["zoom"]""")));
     }
 
     /// <summary>Camera translation pairs resolve identically for rendering and public inspection.</summary>
@@ -3516,6 +3629,14 @@ public sealed class CartographicStyleTests
         Assert.Throws<ArgumentException>(() => new MapStyleRule([new("value", 1)]));
         Assert.Throws<ArgumentOutOfRangeException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D>(), haloWidth: float.NaN));
         Assert.Throws<ArgumentOutOfRangeException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D>(), placement: (MapLabelPlacement)99));
+    }
+
+    private static MapStyle ScaledLineStyle(string placement, string size, string halo)
+    {
+        var catalogs = new Dictionary<string, MapLibreTextCatalog> { ["labels"] = new(new Dictionary<string, TextLayout2D> { ["Main"] = Layout("Main", 2) }, ["Test Font"]) };
+        string layout = "{\"text-font\":[\"Test Font\"],\"text-field\":\"Main\",\"text-allow-overlap\":true,\"symbol-placement\":\"" + placement + "\",\"symbol-spacing\":128,\"text-max-angle\":180,\"text-size\":" + size + "}";
+        string paint = "{\"text-color\":\"red\",\"text-opacity\":0.5,\"text-halo-color\":\"blue\",\"text-halo-width\":" + halo + "}";
+        return MapLibreStyle.Parse("{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"labels\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"roads\",\"layout\":" + layout + ",\"paint\":" + paint + "}]}", "schema", "revision", "osm", null, catalogs);
     }
 
     private static MapStyle CameraLineStyle(string name, string expression, string placement = "line")

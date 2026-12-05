@@ -539,23 +539,17 @@ public static class MapLibreStyle
         MapStyleExpression? sizeExpression = null;
         if (layout.TryGetProperty("text-size", out JsonElement textSizeValue) && textSizeValue.ValueKind == JsonValueKind.Array)
         {
-            if (placement != MapLabelPlacement.Point)
-            {
-                throw new NotSupportedException("Text size expressions currently require point placement.");
-            }
-
             var scaleNode = new JsonArray("/", JsonNode.Parse(textSizeValue.GetRawText()), JsonValue.Create(catalog.Size));
             sizeExpression = MapStyleExpression.Parse(scaleNode.ToJsonString());
         }
 
         float textSize = sizeExpression is null ? (float)Number(layout, "text-size", 16) : catalog.Size;
-        if (!fonts.SequenceEqual(catalog.Fonts, StringComparer.Ordinal) || !float.IsFinite(textSize)
-            || (placement != MapLabelPlacement.Point && textSize != catalog.Size))
+        if (!fonts.SequenceEqual(catalog.Fonts, StringComparer.Ordinal) || !float.IsFinite(textSize) || textSize < 0)
         {
-            throw new NotSupportedException("text-font must match the shaped catalog; line text-size must also match.");
+            throw new NotSupportedException("text-font must match the shaped catalog and text-size must be finite and nonnegative.");
         }
 
-        float pointScale = placement == MapLabelPlacement.Point ? textSize / catalog.Size : 1;
+        float pointScale = textSize / catalog.Size;
         if (!float.IsFinite(pointScale))
         {
             throw new NotSupportedException("Prepared text scale must be finite.");

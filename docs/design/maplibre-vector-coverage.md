@@ -108,7 +108,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.text-rotation-alignment`: 未対応
 - `layout.text-field`: 部分対応（literal／対応済み文字列式、application-shaped catalog必須）
 - `layout.text-font`: 部分対応（literal stackとprepared catalogの完全一致を検証。font取得・整形は外部）
-- `layout.text-size`: 部分対応（prepared point catalogのoutlineをliteral／camera・feature式で拡縮。feature scale上限64、再整形なし）
+- `layout.text-size`: 制限付き（prepared point／line・line-center outlineをliteral／camera・feature式でuniform拡縮。lineはglyph間隔・path適合もscale、0は非表示、feature scale上限64。再整形・公式glyph配置一致は未完）
 - `layout.text-max-width`: 部分対応（literal em、prepared catalogの折返しmetadataと一致を検証。実整形はapplication backend。公式shaping／GPU比較未検証）
 - `layout.text-line-height`: 部分対応（literal em、prepared catalogの行高metadataと一致を検証。実整形はapplication backend。公式shaping／GPU比較未検証）
 - `layout.text-letter-spacing`: 部分対応（literal em、prepared catalogの字間metadataと一致を検証。backend対応必須。公式shaping／GPU比較未検証）
@@ -133,15 +133,15 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.visibility`: 基本対応（literal／camera式 visible/none。属性依存は拒否、GPU比較未検証）
 - `paint.icon-opacity`: 制限付き（vectorは明示icon-color併用、color raster／明示encoding SDFは独立opacity。literal／feature・zoom式。raster source alpha／SDF tint合成はVulkan画素検証、公式比較未完）
 - `paint.icon-color`: 制限付き（prepared vectorまたは明示encoding SDFを単色maskとしてtint。混在catalogのcolor画像は元の色を保持。literal／feature・zoom式、SDF既定色black。SDFのrotation/DPI/opacityはVulkan画素検証。color bitmap tint／公式比較未対応）
-- `paint.icon-halo-color`: 制限付き（prepared vectorの明示tint、または余白宣言付きall-SDF catalog。literal／feature・zoom式、icon-opacity適用。SDFのhalo→fill順序をVulkan検証、公式比較未完）
+- `paint.icon-halo-color`: 制限付き（prepared vectorの明示tint、または余白宣言付きSDF。混在catalogでは選択SDFのみに適用しcolor画像は単一pass。literal／feature・zoom式、icon-opacity適用。SDFのhalo→fill順序をVulkan検証、公式比較未完）
 - `paint.icon-halo-width`: 制限付き（vector stroke近似、または余白宣言付きSDF contour拡張。literal／zoom・feature式、feature stroke幅上限512、point scale／pixelRatio補償。SDF宣言距離／余白超過は描画前拒否。Vulkan検証、公式比較未完）
-- `paint.icon-halo-blur`: 制限付き（余白宣言付きall-SDF catalogのみ、literal／feature・camera式の外向きlinear fade、logical pixels上限512。halo+fade全幅をsource paddingへ換算して描画前検証。native AA併用、Gaussian／vector icon／公式gamma比較未対応）
+- `paint.icon-halo-blur`: 制限付き（余白宣言付きSDFのみ（混在catalog選択可）、literal／feature・camera式の外向きlinear fade、logical pixels上限512。halo+fade全幅をsource paddingへ換算して描画前検証。native AA併用、Gaussian／vector icon／公式gamma比較未対応）
 - `paint.icon-translate`: 部分対応（literal、rotation-free camera。式／公式GPU比較未検証）
 - `paint.icon-translate-anchor`: 部分対応（literal、rotation-free camera。式／公式GPU比較未検証）
-- `paint.text-opacity`: 基本対応（prepared text、literal／camera-only色式。属性式は未対応）
-- `paint.text-color`: 基本対応（prepared point text、literalのみ）
-- `paint.text-halo-color`: 基本対応（prepared point text、literal、text-opacityを適用）
-- `paint.text-halo-width`: 部分対応（literal／zoom・feature式、feature stroke幅上限512。own path strokeで外側距離を近似。GPU/SDF一致未検証）
+- `paint.text-opacity`: 制限付き（prepared point／line text、literal／feature・camera式、fill／haloへ独立適用。group opacity／公式比較未完）
+- `paint.text-color`: 制限付き（prepared point／line text、literal／feature・camera式、strict色検証、公式比較未完）
+- `paint.text-halo-color`: 制限付き（prepared point／line text、literal／feature・camera式、text-opacity適用。vector strokeとSDF内側alphaの差は未解消）
+- `paint.text-halo-width`: 制限付き（point／line・line-centerのliteral／zoom・feature式、feature stroke幅上限512。scale補償でlogical幅維持、own path strokeで外側距離を近似。vectorとSDFの輪郭内alpha差・公式比較未完）
 - `paint.text-halo-blur`: 未対応
 - `paint.text-translate`: 部分対応（literal、rotation-free camera。式／公式GPU比較未検証）
 - `paint.text-translate-anchor`: 部分対応（literal、rotation-free camera。式／公式GPU比較未検証）
@@ -1634,3 +1634,47 @@ profiles at zoom0/1 and DPI1/1.5/2 (36 readbacks), with visible/hidden green-out
 assertions and actual camera-state checks. This is internal expression/literal
 render equivalence, not official MapLibre golden comparison. Analyzer failures
 were fixed before the successful full run. All changes remain local/unpushed.
+
+
+## Local scaled prepared line text / dynamic halo group
+
+Imported line and line-center text-size now uniformly scales prepared outline
+geometry and advances instead of requiring a size identical to the catalog.
+Curved placement samples each glyph center at its scaled along-path distance,
+checks the scaled full layout against source-path capacity, then composes local
+scale before tangent rotation. Size0 omits the label. Static/camera/feature scale
+uses existing finite validation, feature maximum64 and conservative visibility
+margin. No re-shaping or glyph acquisition occurs in Record; font/wrapping/line
+metadata must still match the prepared snapshot. Offsets/anchors/line rotation
+remain restricted as documented rather than silently approximated.
+
+Curved-line halo widths now accept the existing feature/camera stroke expression
+path, compensating uniform scale to retain logical width; opacity and halo/fill
+colors use the same prepared native paint paths. Declared expression halos reserve
+doubled geometry charges even at width0. Whole-record validation, candidate/CPU
+limits, collision and edge margins, borrowed resources, stop/drain and submission
+retirement contracts remain unchanged. Direct non-curved LineCenter and polygon
+scale expressions remain rejected by the native API; imported line-center uses
+AlongLine with one centered anchor. Vector stroke halos cover outlines, not SDF
+expanded filled masks; translucent interior composition is not identical between
+these representations. No official glyph layout/gamma/halo parity claim.
+
+Verified full official Fallout MapsSession655 passed/0 skipped, including20 actual
+software-Vulkan tests (/tmp/lumyte-scaled-line-complete.log;70s tests/106s group).
+CPU tests cover repeated/centered scale0/0.5/1/2 and too-large-for-path layouts,
+static versus expression transforms through forward/reversed/bent geometry,
+scaled native offsets matching visibility reservations, logical halo width,
+opacity/color, invalid feature/camera results before writes (even size0), feature
+scale/halo bounds and doubled recording CPU reservation. Existing incompatible
+size rejection tests now exercise the newly supported line path; unrelated
+polygon scaling and line rotation remain explicitly rejected.
+
+New actual Vulkan fixture uses completed native drawing submissions at three DPI
+scales and zoom0/1, feature/camera size selection, literal versus expression size
+and halo (24 readbacks). It verifies glyph fill, independently composed stroke
+halo/interior alpha, constant logical halo thickness, exterior and complete
+expression/literal pixel equality. An initial fixture used viewport height256
+against the shared128-high render target; corrected the fixture (not product)
+before the successful full run. Analyzer declaration errors were also fixed.
+No official shaping/gamma/render equivalence, hardware/Browser/AOT or comprehensive
+coverage claim. All changes are verified locally and remain unpushed.
