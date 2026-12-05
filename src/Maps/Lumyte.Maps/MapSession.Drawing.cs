@@ -1,5 +1,6 @@
 using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
+using Lumyte.Graphics.Text;
 
 namespace Lumyte.Maps;
 
@@ -280,7 +281,7 @@ public sealed partial class MapSession
         }
 
         Vector2 translation = paint.ResolveTranslation(Camera.Zoom);
-        return Math.Max(Math.Max(paint.Label?.VisibilityMarginAt(Camera.Zoom) ?? 0, paint.CompanionLabel?.VisibilityMarginAt(Camera.Zoom) ?? 0), Math.Max(Math.Abs((double)translation.X), Math.Abs((double)translation.Y)) + (paint.LineGapWidth > 0 || paint.LineGapWidthExpression is not null ? 4096 : 4 * (paint.LineOffsetExpression is null ? Math.Abs(paint.LineOffset) : 512)));
+        return (paint.IconTextFit == MapIconTextFit.None ? 0 : paint.IconTextFitPadding.X + paint.IconTextFitPadding.Y + paint.IconTextFitPadding.Z + paint.IconTextFitPadding.W) + Math.Max(Math.Max(paint.Label?.VisibilityMarginAt(Camera.Zoom) ?? 0, paint.CompanionLabel?.VisibilityMarginAt(Camera.Zoom) ?? 0), Math.Max(Math.Abs((double)translation.X), Math.Abs((double)translation.Y)) + (paint.LineGapWidth > 0 || paint.LineGapWidthExpression is not null ? 4096 : 4 * (paint.LineOffsetExpression is null ? Math.Abs(paint.LineOffset) : 512)));
     }
 
     private bool Eligible(MapTileFeature feature, MapStyleLayer paint)
@@ -551,10 +552,17 @@ public sealed partial class MapSession
                         double lineEnvelope = Math.Abs(lineOffset) + (gap > 0 ? (gap + active.Stroke!.Width) / 2 : 0);
                         if (active.Label is { } labels)
                         {
-                            _ = labels.TryGet(feature, Camera.Zoom, out _, out long labelCharge);
-                            if (active.CompanionLabel is { } companion && companion.TryGet(feature, Camera.Zoom, out _, out long companionCharge))
+                            _ = labels.TryGet(feature, Camera.Zoom, out TextLayout2D? fitIcon, out long labelCharge);
+                            TextLayout2D? fitText = null;
+                            if (active.CompanionLabel is { } companion && companion.TryGet(feature, Camera.Zoom, out fitText, out long companionCharge))
                             {
                                 labelCharge = checked(labelCharge + companionCharge);
+                            }
+
+                            if (active.IconTextFit != MapIconTextFit.None && fitIcon is not null && fitText is not null && fitIcon.Geometry.Count > 0 && fitText.Geometry.Count > 0)
+                            {
+                                _ = IconFitTransform(active, fitIcon, fitText, feature, Camera.Zoom, Vector2.Zero);
+                                labelCharge = checked((labelCharge * 2) + 1024);
                             }
 
                             long vertices = feature.Paths.Sum(path => (long)path.Points.Length);

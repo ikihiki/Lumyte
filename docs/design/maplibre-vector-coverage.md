@@ -95,8 +95,8 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.icon-optional`: 制限付き（literal boolean、固定point pairでicon欠落／衝突時にtextを許可。単独iconでは効果なし）
 - `layout.icon-rotation-alignment`: 未対応
 - `layout.icon-size`: 基本対応（prepared point icon、literal／camera・feature式の非負scale。feature scale上限64）
-- `layout.icon-text-fit`: 未対応
-- `layout.icon-text-fit-padding`: 未対応
+- `layout.icon-text-fit`: 制限付き（literal none／width／height／both、中央・無回転・無offsetのpoint pair、prepared text boundsへaffine fitting。vector／plain color bitmapのみ。SDF・nine-patch・content crop・可変anchor・icon haloは拒否。Vulkan atlas描画検証、公式比較未完）
+- `layout.icon-text-fit-padding`: 制限付き（literal top/right/bottom/left logical pixels、各[0,512]。fit対象軸のみ適用、出力寸法上限65536、変換／容量を描画前検証。式／公式比較未対応）
 - `layout.icon-image`: 部分対応（literal／文字列式をprepared vector／color raster／明示encoding付きalpha SDFから解決。SDFはall-SDF catalog、raw linear view・range/contour指定・既存GPU完了lease必須。取得/PNG decodeは別API、upload自動化／image型式／公式pixel parity未完）
 - `layout.icon-rotate`: 基本対応（prepared point icon、literal／feature・camera式のsigned clockwise度。公式/GPU比較は未検証）
 - `layout.icon-padding`: 基本対応（literal、logical pixels）
@@ -1228,3 +1228,27 @@ DPI1/2 and diagonal boundary coverage versus independent sampled goldens within
 1 byte. This extends an existing GPU test, not12 new tests. Official MapLibre
 stroke/gamma/transition and hardware/Browser/AOT parity remain unverified; local
 progress only, no push/publication.
+
+## Local bounded affine icon/text fit group
+
+Added literal icon-text-fit none/width/height/both and four-value logical padding.
+Paired centered point symbols fit the icon around the prepared text layout box,
+not newly shaped text. Fitted axes use text dimensions plus padding, unfitted axes
+retain intrinsic scaled icon size. Output dimensions cap65536; zero/nonfinite/
+oversized transforms fail whole-record preflight. Fitting has additional CPU
+reservation and conservative demand margin; collision/edge uses fitted geometry.
+Optional missing text keeps the original icon; optional missing icon keeps text.
+
+The initial path rejects rotation/offset/translation, noncentral/variable anchors,
+SDF/halo icons, content crop and nine-patch/stretch metadata explicitly. Existing
+non-fit paths remain unchanged. Plain vector literal icons use catalog placement
+when fitting so bounds/anchor metadata are not lost by a symbol optimization.
+
+Full MapsSession519 passed/0 skipped, including12 actual software-Vulkan tests.
+CPU checks all modes, asymmetric padding, unchanged text transform, malformed or
+unsupported settings, oversized-output zero-write failure and optional fallback.
+Existing real atlas GPU test extended with fitted bitmap+prepared text, checking
+padding colors/source alpha/text overlay/outside black and collision at DPI1/2,
+using real catalog submission retirement. No new GPU test count is implied.
+Official fitting/anchor/size semantics, nine-patch/SDF and platform/full coverage
+remain unfinished. All changes local/unpushed.

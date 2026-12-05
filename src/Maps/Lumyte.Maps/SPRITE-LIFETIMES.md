@@ -181,3 +181,27 @@ Software-Vulkan tests verify actual imported feature fades, partial red pixels
 black at rotation0/90,DPI1/2. This is not official MapLibre gamma/corner/transition
 or translucent group-opacity parity. Caller-verified source padding remains
 mandatory; blur never silently clamps requests that exceed it.
+
+## Initial affine icon/text fitting
+
+WithIconTextFit and paired importer settings fit ordinary prepared vector icons
+or plain color sprite rectangles around the centered prepared text layout box.
+Modes width/height/both replace fitted dimensions with text size plus literal
+padding; unfitted axes retain intrinsic scaled icon size and stay centered.
+Padding is top/right/bottom/left logical pixels, each[0,512], applied only on fit
+axes. Output dimensions are positive and at most65536; finite nondegenerate
+transforms are preflighted before recording. No text reshaping occurs.
+
+This initial path explicitly rejects rotation/offset/screen translation,
+noncentral or variable anchors, SDF icons/halos, content-cropped and stretch-region
+sprites. It is affine scaling, not nine-patch border preservation. Dynamic icon/
+text size remains supported within existing bounds. Optional missing text leaves
+its intrinsic icon; missing optional icons leave text, with no invented fit box.
+Existing collision/edge tests use the fitted geometry. Conservative visibility
+includes padding, and two-member charges gain an additional fitting reservation.
+
+Fitted bitmap commands borrow exactly the same atlas sources and must remain
+inside live atlas/catalog-use pins until consuming GPU completion. There are no
+new textures, uploads, IO or owners. Software-Vulkan tests check source subregion,
+alpha, padding, text overlay and collision at DPI1/2. Official anchor/size/fit
+semantics, nine-patch/SDF and hardware/Browser/AOT parity remain unfinished.

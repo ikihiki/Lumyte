@@ -1,0 +1,48 @@
+using System.Numerics;
+using Lumyte.Graphics.Text;
+
+namespace Lumyte.Maps;
+
+/// <summary>Fits prepared icon geometry without reshaping text, loading resources or mutating snapshots.</summary>
+public sealed partial class MapSession
+{
+    private static Matrix3x2 IconFitTransform(MapStyleLayer paint, TextLayout2D iconLayout, TextLayout2D textLayout, MapTileFeature feature, double zoom, Vector2 anchor)
+    {
+        MapLabelStyle icon = paint.Label!;
+        MapLabelStyle text = paint.CompanionLabel!;
+        float iconScale = icon.ResolvePointScale(feature, zoom);
+        float textScale = text.ResolvePointScale(feature, zoom);
+        double intrinsicWidth = iconLayout.Bounds.Width * (double)iconScale;
+        double intrinsicHeight = iconLayout.Bounds.Height * (double)iconScale;
+        double textWidth = textLayout.Bounds.Width * (double)textScale;
+        double textHeight = textLayout.Bounds.Height * (double)textScale;
+        bool fitWidth = paint.IconTextFit is MapIconTextFit.Width or MapIconTextFit.Both;
+        bool fitHeight = paint.IconTextFit is MapIconTextFit.Height or MapIconTextFit.Both;
+        Vector4 pad = paint.IconTextFitPadding;
+        double width = fitWidth ? textWidth + pad.W + pad.Y : intrinsicWidth;
+        double height = fitHeight ? textHeight + pad.X + pad.Z : intrinsicHeight;
+        if (iconLayout.Bounds.Width <= 0 || iconLayout.Bounds.Height <= 0 ||
+            !double.IsFinite(width) || !double.IsFinite(height) || width <= 0 || height <= 0 || width > 65536 || height > 65536)
+        {
+            throw new InvalidOperationException("Fitted icon dimensions must be positive and at most65536 logical pixels.");
+        }
+
+        double left = anchor.X - (fitWidth ? (textWidth / 2) + pad.W : width / 2);
+        double top = anchor.Y - (fitHeight ? (textHeight / 2) + pad.X : height / 2);
+        Matrix3x2 result = Matrix3x2.CreateTranslation(-iconLayout.Bounds.X, -iconLayout.Bounds.Y)
+            * Matrix3x2.CreateScale((float)(width / iconLayout.Bounds.Width), (float)(height / iconLayout.Bounds.Height))
+            * Matrix3x2.CreateTranslation((float)left, (float)top);
+        if (!float.IsFinite(result.M11) || !float.IsFinite(result.M22) || result.M11 <= 0 || result.M22 <= 0 || !float.IsFinite(result.M31) || !float.IsFinite(result.M32))
+        {
+            throw new InvalidOperationException("Icon fitting exceeds finite transform capacity.");
+        }
+
+        return result;
+    }
+
+    private GlyphPlacement[] FittedIconGlyphs(MapStyleLayer paint, TextLayout2D icon, TextLayout2D text, MapTileFeature feature, Vector2 anchor)
+    {
+        Matrix3x2 transform = IconFitTransform(paint, icon, text, feature, Camera.Zoom, anchor);
+        return icon.Geometry.Select(geometry => new GlyphPlacement(geometry, transform)).ToArray();
+    }
+}

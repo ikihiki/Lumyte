@@ -407,7 +407,9 @@ public sealed partial class MapSession
         MapLabelStyle text = paint.CompanionLabel!;
         bool iconAvailable = icon.TryGet(feature, Camera.Zoom, out TextLayout2D? iconLayout, out _) && iconLayout!.Geometry.Count > 0;
         bool textAvailable = text.TryGet(feature, Camera.Zoom, out TextLayout2D? textLayout, out _) && textLayout!.Geometry.Count > 0;
-        GlyphPlacement[] iconGlyphs = iconAvailable ? PointGlyphs(icon, iconLayout!, feature, anchor) : [];
+        GlyphPlacement[] iconGlyphs = iconAvailable
+            ? paint.IconTextFit != MapIconTextFit.None && textAvailable ? FittedIconGlyphs(paint, iconLayout!, textLayout!, feature, anchor) : PointGlyphs(icon, iconLayout!, feature, anchor)
+            : [];
         LabelBox iconBounds = iconAvailable ? PaddedBounds(iconGlyphs, icon, feature) : default;
         bool iconFits = iconAvailable && PairComponentFits(iconBounds, icon, accepted, tile);
         if (!iconFits && !paint.IconOptional)

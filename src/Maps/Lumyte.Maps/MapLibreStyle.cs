@@ -366,7 +366,7 @@ public static class MapLibreStyle
             var node = new JsonObject();
             foreach (JsonProperty property in value.EnumerateObject())
             {
-                if (!property.Name.StartsWith(excludedPrefix, StringComparison.Ordinal))
+                if (!property.Name.StartsWith(excludedPrefix, StringComparison.Ordinal) && property.Name is not ("icon-text-fit" or "icon-text-fit-padding"))
                 {
                     node.Add(property.Name, JsonNode.Parse(property.Value.GetRawText()));
                 }
@@ -376,9 +376,55 @@ public static class MapLibreStyle
             return document.RootElement.Clone();
         }
 
-        MapStyleLayer icon = Symbol(sourceLayer, Component(layout, "text-"), Component(paint, "text-"), rule, icons, rasters);
+        (MapIconTextFit mode, Vector4 padding) = IconFit(layout);
+        MapStyleLayer icon = Symbol(sourceLayer, Component(layout, "text-"), Component(paint, "text-"), rule, icons, rasters, mode != MapIconTextFit.None);
         MapStyleLayer text = TextSymbol(id, sourceLayer, Component(layout, "icon-"), Component(paint, "icon-"), rule, texts);
-        return MapStyleLayer.PairedSymbols(sourceLayer, icon.Label!, text.Label!, rule, OptionalFlag(layout, "icon-optional"), OptionalFlag(layout, "text-optional"));
+        return MapStyleLayer.PairedSymbols(sourceLayer, icon.Label!, text.Label!, rule, OptionalFlag(layout, "icon-optional"), OptionalFlag(layout, "text-optional")).WithIconTextFit(mode, padding);
+    }
+
+    private static (MapIconTextFit Mode, Vector4 Padding) IconFit(JsonElement layout)
+    {
+        MapIconTextFit mode = MapIconTextFit.None;
+        if (layout.ValueKind != JsonValueKind.Undefined && layout.TryGetProperty("icon-text-fit", out JsonElement fit))
+        {
+            if (fit.ValueKind != JsonValueKind.String)
+            {
+                throw new NotSupportedException("Icon text fit currently requires a literal mode.");
+            }
+
+            mode = fit.GetString() switch
+            {
+                "none" => MapIconTextFit.None,
+                "width" => MapIconTextFit.Width,
+                "height" => MapIconTextFit.Height,
+                "both" => MapIconTextFit.Both,
+                _ => throw new NotSupportedException("Invalid icon-text-fit mode."),
+            };
+        }
+
+        Vector4 padding = default;
+        if (layout.ValueKind != JsonValueKind.Undefined && layout.TryGetProperty("icon-text-fit-padding", out JsonElement values))
+        {
+            if (values.ValueKind != JsonValueKind.Array || values.GetArrayLength() != 4)
+            {
+                throw new NotSupportedException("Icon text fit padding requires four literal values.");
+            }
+
+            float[] numbers = new float[4];
+            for (int index = 0; index < 4; index++)
+            {
+                if (values[index].ValueKind != JsonValueKind.Number || !values[index].TryGetDouble(out double value) || !double.IsFinite(value) || value < 0 || value > 512)
+                {
+                    throw new NotSupportedException("Icon fit padding must be finite numeric values in[0,512].");
+                }
+
+                numbers[index] = (float)value;
+            }
+
+            padding = new(numbers[0], numbers[1], numbers[2], numbers[3]);
+        }
+
+        return (mode, padding);
     }
 
     private static MapStyleLayer TextSymbol(string id, string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts)
@@ -631,9 +677,14 @@ public static class MapLibreStyle
         return value.GetBoolean();
     }
 
-    private static MapStyleLayer Symbol(string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, TextLayout2D>? icons, IReadOnlyDictionary<string, MapPreparedSprite>? rasters)
+    private static MapStyleLayer Symbol(string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, TextLayout2D>? icons, IReadOnlyDictionary<string, MapPreparedSprite>? rasters, bool forceCatalog = false)
     {
-        Check(layout, "visibility", "symbol-sort-key", "symbol-avoid-edges", "symbol-placement", "icon-image", "icon-offset", "icon-anchor", "icon-padding", "icon-allow-overlap", "icon-optional", "icon-ignore-placement", "icon-size", "icon-rotate");
+        Check(layout, "visibility", "symbol-sort-key", "symbol-avoid-edges", "symbol-placement", "icon-text-fit", "icon-text-fit-padding", "icon-image", "icon-offset", "icon-anchor", "icon-padding", "icon-allow-overlap", "icon-optional", "icon-ignore-placement", "icon-size", "icon-rotate");
+        if (IconFit(layout).Mode != MapIconTextFit.None)
+        {
+            throw new NotSupportedException("Icon fitting requires a paired text field.");
+        }
+
         _ = OptionalFlag(layout, "icon-optional");
         Check(paint, "icon-translate", "icon-translate-anchor", "icon-color", "icon-opacity", "icon-halo-color", "icon-halo-width", "icon-halo-blur");
         if (String(layout, "symbol-placement", "point") != "point")
@@ -764,7 +815,7 @@ public static class MapLibreStyle
             return MapStyleLayer.Labels(sourceLayer, PointOffsetStyle(MapLabelStyle.Icons(icons!, selector, offset, new Vector2(ax, ay), !overlap, (float)Number(layout, "icon-padding", 2), pointScale: scale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "icon"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: scaleExpression, colorExpression: colorExpression, haloColorExpression: haloColorExpression, opacityExpression: opacityExpression, haloWidthExpression: haloWidthExpression), offsetExpression, 1, false), rule);
         }
 
-        if (image.ValueKind == JsonValueKind.String && offsetExpression is null)
+        if (image.ValueKind == JsonValueKind.String && offsetExpression is null && !forceCatalog)
         {
             TextLayout2D icon = icons![image.GetString()!];
             Rect2D bounds = icon.Bounds;

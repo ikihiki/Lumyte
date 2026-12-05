@@ -11,6 +11,71 @@ namespace Lumyte.Maps.Session.Tests;
 /// <summary>Bounded cartographic paint selection, line work, symbols and text placement.</summary>
 public sealed class CartographicStyleTests
 {
+    /// <summary>Literal width/height/both fitting uses prepared advance bounds and asymmetric logical padding.</summary>
+    /// <param name="mode">MapLibre fit mode.</param>
+    /// <param name="sx">Expected icon horizontal scale.</param>
+    /// <param name="sy">Expected icon vertical scale.</param>
+    /// <param name="left">Expected horizontal screen-space origin.</param>
+    /// <param name="top">Expected vertical screen-space origin.</param>
+    /// <returns>Actual recorded paired transforms.</returns>
+    [Theory]
+    [InlineData("both", 56f / 24, 1.6f, 99, 121)]
+    [InlineData("width", 56f / 24, 1, 99, 123)]
+    [InlineData("height", 1, 1.6f, 116, 121)]
+    [InlineData("none", 1, 1, 116, 123)]
+    public async Task IconTextFitRecordingAsync(string mode, float sx, float sy, float left, float top)
+    {
+        string json = """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[{"id":"fit","type":"symbol","source":"osm","source-layer":"poi","layout":{"icon-image":"marker","icon-text-fit":"MODE","icon-text-fit-padding":[2,3,4,5],"icon-allow-overlap":true,"text-font":["Test Font"],"text-field":"Cafe","text-allow-overlap":true},"paint":{"icon-color":"blue","text-color":"red"}}]}""".Replace("MODE", mode, StringComparison.Ordinal);
+        var texts = new Dictionary<string, MapLibreTextCatalog> { ["fit"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe", 2) }, ["Test Font"]) };
+        MapStyle imported = MapLibreStyle.Parse(json, "schema", "v1", "osm", new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") }, texts);
+        await using Scene scene = await Scene.CreateAsync(imported.Layers.ToArray());
+        DrawList2D draw = Record(scene.Map);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        FillPathCommand2D[] fills = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(draw)!).OfType<FillPathCommand2D>().ToArray();
+        Assert.Equal(6, fills.Length);
+        Assert.Equal(sx, fills[0].State.Transform.M11, 5);
+        Assert.Equal(sy, fills[0].State.Transform.M22, 5);
+        Assert.Equal(left, fills[0].State.Transform.M31, 5);
+        Assert.Equal(top, fills[0].State.Transform.M32, 5);
+        Assert.Equal(1, fills[1].State.Transform.M11);
+    }
+
+    /// <summary>Fit preparation refuses unsupported transforms and validates literal modes/padding before recording.</summary>
+    /// <param name="setting">Malformed or unsupported fit setting.</param>
+    [Theory]
+    [InlineData("\"icon-text-fit\":\"unknown\"")]
+    [InlineData("\"icon-text-fit\":[\"literal\",\"both\"]")]
+    [InlineData("\"icon-text-fit\":\"both\",\"icon-text-fit-padding\":[1,2]")]
+    [InlineData("\"icon-text-fit\":\"both\",\"icon-text-fit-padding\":[0,-1,0,0]")]
+    [InlineData("\"icon-text-fit\":\"both\",\"icon-rotate\":30")]
+    [InlineData("\"icon-text-fit\":\"both\",\"text-offset\":[1,0]")]
+    public void InvalidIconTextFitImport(string setting)
+    {
+        string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"fit\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":\"marker\",\"text-font\":[\"Test Font\"],\"text-field\":\"Cafe\"," + setting + "}}]}";
+        var texts = new Dictionary<string, MapLibreTextCatalog> { ["fit"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, ["Test Font"]) };
+        Assert.Throws<NotSupportedException>(() => MapLibreStyle.Parse(json, "schema", "v1", "osm", new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") }, texts));
+    }
+
+    /// <summary>Oversized fitted output fails before background writes and optional missing text keeps the intrinsic icon.</summary>
+    /// <returns>Fit preflight and optional-member assertions.</returns>
+    [Fact]
+    public async Task IconTextFitPreflightAsync()
+    {
+        var icon = MapLabelStyle.Icons(new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") }, MapStyleExpression.Parse("\"marker\""));
+        var text = MapLabelStyle.Icons(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, MapStyleExpression.Parse("\"Cafe\""), pointScale: 4096);
+        MapStyleLayer huge = MapStyleLayer.PairedSymbols("poi", icon, text).WithIconTextFit(MapIconTextFit.Both);
+        await using Scene failed = await Scene.CreateAsync([huge]);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => failed.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+        var absent = MapLabelStyle.Icons(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, MapStyleExpression.Parse("\"absent\""));
+        MapStyleLayer optional = MapStyleLayer.PairedSymbols("poi", icon, absent, textOptional: true).WithIconTextFit(MapIconTextFit.Both, new(4, 4, 4, 4));
+        await using Scene fallback = await Scene.CreateAsync([optional]);
+        Assert.True(Record(fallback.Map).Count > 1);
+        Assert.Throws<ArgumentOutOfRangeException>(() => optional.WithIconTextFit(MapIconTextFit.Both, new(0, 513, 0, 0)));
+    }
+
     /// <summary>Circle blur preserves color/opacity resolution and records independent center-local radial fades.</summary>
     /// <returns>Adaptive stops, transforms and immutable clone assertions.</returns>
     [Fact]

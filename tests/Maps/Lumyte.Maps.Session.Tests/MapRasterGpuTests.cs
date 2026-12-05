@@ -1,5 +1,6 @@
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
+using Lumyte.Graphics.Text;
 using Lumyte.Graphics.Vulkan;
 using Lumyte.Memory;
 using Lumyte.Resources;
@@ -132,6 +133,36 @@ public sealed partial class MapVisualTests
                 Pixel(pixels, dpi, 256, 64, 0, 0, 0);
                 Pixel(pixels, dpi, 100, 32, 0, 0, 0);
             }
+        }
+
+        foreach (float dpi in new[] { 1f, 2f })
+        {
+            using var use = MapSpriteCatalogUse.Acquire(new Dictionary<string, MapSpriteAtlasOwner> { ["default"] = atlas });
+            const string Json = """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[{"id":"fitted","type":"symbol","source":"osm","source-layer":"poi","layout":{"icon-image":"icon","icon-text-fit":"both","icon-text-fit-padding":[2,4,2,4],"text-font":["Test Font"],"text-field":"Point"},"paint":{"text-color":"white"}}]}""";
+            var texts = new Dictionary<string, MapLibreTextCatalog> { ["fitted"] = new(new Dictionary<string, TextLayout2D> { ["Point"] = RectangleLayout("Point", 1) }, ["Test Font"]) };
+            MapStyle imported = MapLibreStyle.ParseWithRasterIcons(Json, "cartographic-gpu", "v1", "osm", use.Sprites, texts);
+            var style = new MapStyle(imported.SchemaId, "v1", new(0, 0, 0, 1), imported.Layers);
+            await using var memory = new MemoryManager();
+            await using var manager = new ResourceManager("icon-text-fit-gpu", new Source(), [new CartographicStage()], memory, new Runtime());
+            await using var map = new MapSession(manager, new CartographicTiles(), style, new(), [new(0, 0, 0)]);
+            map.SetViewport(new(512, 128));
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            while (map.PublishedTiles != 1)
+            {
+                map.Advance();
+                await Task.Delay(1, deadline.Token);
+            }
+
+            var canvas = new Canvas2D();
+            canvas.Begin();
+            map.Record(canvas);
+            byte[] pixels = await RenderAsync(device, canvas.End(), null, dpi, spriteCatalogUse: use);
+            Pixel(pixels, dpi, 244, 64, 0, 255, 0);
+            Pixel(pixels, dpi, 268, 64, 0, 0, 188);
+            Pixel(pixels, dpi, 252, 58, 0, 255, 0);
+            Pixel(pixels, dpi, 252, 64, 255, 255, 255);
+            Pixel(pixels, dpi, 240, 64, 0, 0, 0);
+            Pixel(pixels, dpi, 252, 55, 0, 0, 0);
         }
     }
 }
