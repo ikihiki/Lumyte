@@ -359,9 +359,9 @@ internal sealed class DrawingProgram2D
             case SolidPaintNode2D node:
                 return Solid(Linear(node.Color));
             case LinearPaintNode2D node:
-                return Gradient(Node(6, transform) with { A = new(node.P0, node.P1.X, node.P1.Y), B = new(node.P2, 0, 0), Mode = (uint)node.Extend }, node.Stops);
+                return Gradient(Node(6, transform) with { A = new(node.P0, node.P1.X, node.P1.Y), B = new(node.P2, 0, 0), Mode = (uint)node.Extend, C = new(node.InterpolateSrgb ? 1 : 0, 0, 0, 0) }, node.Stops, node.InterpolateSrgb);
             case RadialPaintNode2D node:
-                return Gradient(Node(7, transform) with { A = new(node.C0, node.R0, 0), B = new(node.C1, node.R1, 0), Mode = (uint)node.Extend }, node.Stops);
+                return Gradient(Node(7, transform) with { A = new(node.C0, node.R0, 0), B = new(node.C1, node.R1, 0), Mode = (uint)node.Extend, C = new(node.InterpolateSrgb ? 1 : 0, 0, 0, 0) }, node.Stops, node.InterpolateSrgb);
             case SweepPaintNode2D node:
                 return Gradient(Node(8, transform) with { A = new(node.Center, node.StartAngle, node.EndAngle), Mode = (uint)node.Extend }, node.Stops);
             case ImagePaintNode2D node:
@@ -475,13 +475,15 @@ internal sealed class DrawingProgram2D
 
     private uint Composite(uint source, uint backdrop, CompositeMode2D mode) => Add(Node(12, Matrix3x2.Identity) with { First = source, Count = backdrop, Mode = (uint)mode });
 
-    private uint Gradient(DrawingInstruction instruction, IReadOnlyList<ColorStop2D> stops)
+    private uint Gradient(DrawingInstruction instruction, IReadOnlyList<ColorStop2D> stops, bool interpolateSrgb = false)
     {
         uint first = (uint)Data.Count;
         foreach (ColorStop2D stop in stops)
         {
             Data.Add(new(stop.Offset, 0, 0, 0));
-            Data.Add(Linear(stop.Color));
+            Data.Add(interpolateSrgb
+                ? new(stop.Color.R, stop.Color.G, stop.Color.B, stop.Color.A)
+                : Linear(stop.Color));
         }
 
         return Add(instruction with { First = first, Count = (uint)stops.Count });

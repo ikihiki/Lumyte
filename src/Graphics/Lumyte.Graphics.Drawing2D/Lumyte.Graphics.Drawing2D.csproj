@@ -11,6 +11,7 @@
     <ProjectReference Include="../../Core/Lumyte.Mathematics/Lumyte.Mathematics.csproj" />
     <ProjectReference Include="../Lumyte.Graphics.Abstractions/Lumyte.Graphics.Abstractions.csproj" />
     <ProjectReference Include="../Lumyte.Graphics.Generators/Lumyte.Graphics.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <InternalsVisibleTo Include="Lumyte.Graphics.Svg" />
     <InternalsVisibleTo Include="Lumyte.Graphics.Drawing2D.Tests" />
     <InternalsVisibleTo Include="Lumyte.Graphics.Tests" />
     <InternalsVisibleTo Include="Lumyte.UI.IntegrationTests" />

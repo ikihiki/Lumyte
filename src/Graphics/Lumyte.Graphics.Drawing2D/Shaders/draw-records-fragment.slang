@@ -132,7 +132,7 @@ float4 composite(float4 s, float4 b, uint mode)
     else mixed = float3(blendChannel(cs.r,cb.r,mode),blendChannel(cs.g,cb.g,mode),blendChannel(cs.b,cb.b,mode));
     return float4(s.rgb*(1-b.a)+b.rgb*(1-s.a)+s.a*b.a*mixed,s.a+b.a-s.a*b.a);
 }
-float4 colorLine(EvaluationNode n, float t, GpuBufferRef<float4> data)
+float4 colorLineRaw(EvaluationNode n, float t, GpuBufferRef<float4> data)
 {
     if(n.Count == 0) return 0;
     if(n.Count == 1) return numericLoad(data,n.First+1);
@@ -162,6 +162,19 @@ float4 colorLine(EvaluationNode n, float t, GpuBufferRef<float4> data)
         left=i;
     }
     return numericLoad(data,n.First+(n.Count-1)*2+1);
+}
+// SVG gradients interpolate premultiplied encoded sRGB, not linear-light stops.
+float4 colorLine(EvaluationNode n, float t, GpuBufferRef<float4> data)
+{
+    float4 value=colorLineRaw(n,t,data);
+    if(n.C.x==0) return value;
+    if(value.a<=0) return float4(0);
+    float3 encoded=saturate(value.rgb);
+    float3 linear;
+    linear.x=encoded.x<=0.04045 ? encoded.x/12.92 : pow((encoded.x+0.055)/1.055,2.4);
+    linear.y=encoded.y<=0.04045 ? encoded.y/12.92 : pow((encoded.y+0.055)/1.055,2.4);
+    linear.z=encoded.z<=0.04045 ? encoded.z/12.92 : pow((encoded.z+0.055)/1.055,2.4);
+    return float4(linear*value.a,value.a);
 }
 int tiled(int index, int extent, uint mode)
 {
@@ -402,7 +415,7 @@ EvaluationNode paintLeaf(DrawPageMetadata2D page,DrawDirectoryEntry2D entry)
         n.A=page.NumericPayload.Load(min(first+2,page.NumericPayload.Count-1));
         if(entry.Kind!=4) n.B=page.NumericPayload.Load(min(first+3,page.NumericPayload.Count-1));
         uint4 stops=asuint(page.NumericPayload.Load(min(first+(entry.Kind==4 ? 3 : 4),page.NumericPayload.Count-1)));
-        n.Kind=entry.Kind+4; n.First=stops.x; n.Count=stops.y; n.Mode=stops.z;
+        n.Kind=entry.Kind+4; n.First=stops.x; n.Count=stops.y; n.Mode=stops.z; n.C.x=float(stops.w);
     }
     else if(entry.Kind==5 || entry.Kind==9)
     {
