@@ -60,6 +60,15 @@ public abstract class MapTileSet
     /// <returns>The profile and content-version specific key.</returns>
     public abstract ResourceKey<MapTileContent> GetKey(MapTileId id);
 
+    /// <summary>Tests metadata-known coverage without fetching; true does not guarantee a registered or existing tile.</summary>
+    /// <param name="id">XYZ identity with wrapped X.</param>
+    /// <returns>Whether the source can contribute at this zoom and location.</returns>
+    public virtual bool CoversTile(MapTileId id)
+    {
+        id = id.Normalize();
+        return id.Zoom >= MinZoom && id.Zoom <= MaxZoom;
+    }
+
     /// <summary>Gets an optional manifest-known source revision checked before adopting a completed tile.</summary>
     /// <param name="id">Normalized tile identity.</param>
     /// <returns>The immutable expected revision, or null when the manifest does not fix an input revision.</returns>

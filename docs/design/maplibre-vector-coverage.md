@@ -765,8 +765,9 @@ mixed source zoom resampling, incremental source publication or GPU/Browser proo
 
 ## Resource-owned composite dependency stage (native HTTP/CPU verified)
 MapCompositeTileSet prepares up to256 finite same-XYZ composite keys over1..16
-source tile sets. Every source must register each requested identity and share an
-overlapping zoom range; missing required inputs fail atomically. Composite profiles
+source tile sets. Every covering source must register each requested identity; metadata-known
+geographic/zoom exclusions become empty inputs, with union source zoom range.
+Unexpected missing required inputs still fail atomically. Composite profiles
 must cover summed source decoded/peak/feature/vertex maxima plus8Mi wrapper and64Ki
 scratch allowances before any acquisition. Keys fingerprint source IDs/content
 versions/schemas/profiles and the application version; source dictionaries are not
@@ -781,3 +782,18 @@ Official Fallout Maps159 passed/0 skipped:
 /tmp/lumyte-composite-dependencies-verified.log.
 This is finite all-required same-zoom integration, not viewport re-registration,
 source-specific overzoom/resampling, partial-source streaming, GPU or Browser proof.
+
+## Composite metadata-known coverage (CPU/native HTTP verified)
+MapTileSet.CoversTile exposes metadata coverage without promising availability.
+HTTP tile sets include immutable TileJSON geographic bounds and zooms. Composite
+demand spans the union of source zoom ranges; a known exclusion supplies stable empty
+content without a source dependency or HTTP request. Covered-but-unregistered tiles
+still reject preparation; unexpected HTTP404 still fails the required composite.
+Per-tile keys additionally fingerprint exact child addresses and exclusion masks,
+and source metadata identity includes zoom ranges. Aggregate worst-case source
+reservations remain conservative even for excluded inputs.
+Tests cover geographic partitions, all-excluded candidates, in-coverage missing
+registration, and real HTTP/session adoption across disjoint source zoom ranges
+with exactly one request instead of two. Official Fallout Maps161 passed/0 skipped:
+/tmp/lumyte-composite-coverage-verified.log. No mixed-zoom resampling or overzoom
+approximation is performed; GPU/Browser remain unverified.

@@ -6,9 +6,12 @@ namespace Lumyte.Maps.Http;
 /// <summary>Finite coverage-filtered TileJSON registration bridge to the existing single-source session.</summary>
 public sealed class MapLibreHttpTileSet : MapTileSet
 {
+    private readonly MapLibreTileJson _manifest;
+
     private MapLibreHttpTileSet(MapLibreTileJson manifest, HttpMvtRegistration registration, string attribution)
         : base(registration.DataSetId, registration.ContentVersion, MvtDecoder.SchemaId, manifest.MinZoom, manifest.MaxZoom, attribution, registration.Mvt.Profile)
     {
+        _manifest = manifest;
         Registration = registration;
     }
 
@@ -40,6 +43,9 @@ public sealed class MapLibreHttpTileSet : MapTileSet
         HttpMvtRegistration registration = manifest.CreateCoveredRegistration(dataSetId, contentVersion, profile, candidates, cancellationToken);
         return new(manifest, registration, attribution);
     }
+
+    /// <inheritdoc />
+    public override bool CoversTile(MapTileId id) => _manifest.CoversTile(id);
 
     /// <inheritdoc />
     public override ResourceKey<MapTileContent> GetKey(MapTileId id)

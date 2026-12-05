@@ -49,18 +49,21 @@ public sealed class HttpMvtLoopbackTests(ITestOutputHelper output)
 
     /// <summary>HTTP dependencies are acquired atomically and adopted by one session, or fail without partial output.</summary>
     /// <param name="missing">Whether the second required source is missing.</param>
+    /// <param name="outside">Whether the second source is known to exclude the requested zoom.</param>
     /// <returns>Completion.</returns>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task NativeCompositeSessionAsync(bool missing)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task NativeCompositeSessionAsync(bool missing, bool outside)
     {
         byte[] payload = MvtDecoderTests.Tile("roads", 4096, [9, 0, 0, 10, 2, 2]);
         await using var server = new Loopback((count, _) => Task.FromResult(missing && count == 2 ? Response(404, []) : Response(200, payload, "ETag: \"one\"")));
         var policy = new HttpMvtPolicy(server.Scope, "public");
         var manifest = MapLibreTileJson.Parse("""{"tilejson":"3.0.0","tiles":["{z}/{x}/{y}.pbf"],"maxzoom":0,"attribution":"Fixture"}""", new(server.Scope, "source.json"), policy);
         var a = MapLibreHttpTileSet.Create(manifest, "a", "v1", new("p"), [new(0, 0, 0)], "fallback");
-        var b = MapLibreHttpTileSet.Create(manifest, "b", "v1", new("p"), [new(0, 0, 0)], "fallback");
+        MapLibreTileJson otherManifest = outside ? MapLibreTileJson.Parse("""{"tilejson":"3.0.0","tiles":["{z}/{x}/{y}.pbf"],"minzoom":1,"maxzoom":1,"attribution":"Fixture"}""", new(server.Scope, "source.json"), policy) : manifest;
+        var b = MapLibreHttpTileSet.Create(otherManifest, "b", "v1", new("p"), [outside ? new(1, 0, 0) : new(0, 0, 0)], "fallback");
         var profile = new MapTileLoadProfile("composite", maxDecodedBytes: 48 * 1024 * 1024, maxFeatures: 200000, maxVertices: 2000000, maxReservationBytesPerTile: 80 * 1024 * 1024);
         var tiles = MapCompositeTileSet.Create("combined", "v1", "combined", new Dictionary<string, MapTileSet> { ["a"] = a, ["b"] = b }, [new(0, 0, 0)], profile, "Fixture");
         await using var group = new HttpMvtSourceGroup([a.Registration, b.Registration], 2 * policy.MaxResidentBytes, 2 * policy.MaxInFlight);
@@ -69,7 +72,7 @@ public sealed class HttpMvtLoopbackTests(ITestOutputHelper output)
         if (missing)
         {
             await Assert.ThrowsAsync<FileNotFoundException>(async () => await manager.RetainAsync(tiles.GetKey(new(0, 0, 0))));
-            Assert.Equal(2, server.Count);
+            Assert.Equal(outside ? 1 : 2, server.Count);
             await manager.DisposeAsync();
             return;
         }
@@ -77,12 +80,16 @@ public sealed class HttpMvtLoopbackTests(ITestOutputHelper output)
         using (ResourceReference<MapTileContent> reference = await manager.RetainAsync(tiles.GetKey(new(0, 0, 0))))
         using (ResourceLease<MapTileContent> lease = reference.Pin())
         {
-            Assert.Equal(2, lease.Value.Layers.Length);
-            Assert.NotEqual(lease.Value.Layers[0].Name, lease.Value.Layers[1].Name);
+            Assert.Equal(outside ? 1 : 2, lease.Value.Layers.Length);
+            if (!outside)
+            {
+                Assert.NotEqual(lease.Value.Layers[0].Name, lease.Value.Layers[1].Name);
+            }
+
             Assert.True(lease.Value.RetainedBytes > 0);
         }
 
-        Assert.Equal(2, server.Count);
+        Assert.Equal(outside ? 1 : 2, server.Count);
         MapStyle style = tiles.Composition.ParseStyle("""{"version":8,"sources":{"a":{"type":"vector"},"b":{"type":"vector"}},"layers":[{"id":"a","type":"line","source":"a","source-layer":"roads"},{"id":"b","type":"line","source":"b","source-layer":"roads"}]}""", tiles.SchemaId, "v1");
         await using var session = new MapSession(manager, tiles, style, new(), tiles.TileIds);
         session.SetViewport(new(100, 100));
@@ -94,7 +101,7 @@ public sealed class HttpMvtLoopbackTests(ITestOutputHelper output)
         }
 
         Assert.Equal(1, session.PublishedTiles);
-        Assert.Equal(2, server.Count);
+        Assert.Equal(outside ? 1 : 2, server.Count);
         session.BeginStop();
         await session.DisposeAsync();
         Assert.True(session.IsStopped);

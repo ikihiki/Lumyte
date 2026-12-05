@@ -69,6 +69,25 @@ public sealed class HttpTileSetTests
         Assert.Throws<ArgumentException>(() => MapCompositeTileSet.Create("c", "v1", "s", new Dictionary<string, MapTileSet> { ["a"] = a }, [new(0, 0, 0), new(0, 0, 0)], adequate, "credit"));
     }
 
+    /// <summary>Known geographic exclusions differ from in-coverage missing registrations.</summary>
+    [Fact]
+    public void CompositeGeographicCoverage()
+    {
+        var east = MapLibreTileJson.Parse("""{"tilejson":"3.0.0","tiles":["{z}/{x}/{y}"],"bounds":[10,10,80,80],"attribution":"Fixture"}""", _document, _policy);
+        var west = MapLibreTileJson.Parse("""{"tilejson":"3.0.0","tiles":["{z}/{x}/{y}"],"bounds":[-80,10,-10,80],"attribution":"Fixture"}""", _document, _policy);
+        var a = MapLibreHttpTileSet.Create(east, "a", "v1", new("p"), [new(2, 2, 1)], "credit");
+        var b = MapLibreHttpTileSet.Create(west, "b", "v1", new("p"), [new(2, 1, 1)], "credit");
+        Assert.True(a.CoversTile(new(2, 2, 1)));
+        Assert.False(a.CoversTile(new(2, 1, 1)));
+        var profile = new MapTileLoadProfile("composite", maxDecodedBytes: 48 * 1024 * 1024, maxFeatures: 200000, maxVertices: 2000000, maxReservationBytesPerTile: 80 * 1024 * 1024);
+        var sources = new Dictionary<string, MapTileSet> { ["east"] = a, ["west"] = b };
+        var tiles = MapCompositeTileSet.Create("c", "v1", "s", sources, [new(2, 2, 1), new(2, 1, 1), new(2, 0, 0)], profile, "credit");
+        Assert.Equal(3, tiles.TileIds.Count);
+        Assert.NotEqual(tiles.GetKey(new(2, 2, 1)), tiles.GetKey(new(2, 1, 1)));
+        var incomplete = MapLibreHttpTileSet.Create(east, "empty", "v1", new("p"), [], "credit");
+        Assert.Throws<FileNotFoundException>(() => MapCompositeTileSet.Create("c", "v1", "s", new Dictionary<string, MapTileSet> { ["east"] = incomplete }, [new(2, 2, 1)], profile, "credit"));
+    }
+
     /// <summary>Empty coverage remains valid; attribution, cancellation and candidate limits remain enforced.</summary>
     [Fact]
     public void PreparationLimits()

@@ -9,9 +9,9 @@ namespace Lumyte.Maps;
 public sealed class MapCompositeTileSet : MapTileSet
 {
     private readonly Dictionary<MapTileId, ResourceKey<MapTileContent>> _keys;
-    private readonly Dictionary<ResourceAddress, ResourceKey<MapTileContent>[]> _dependencies;
+    private readonly Dictionary<ResourceAddress, ResourceKey<MapTileContent>?[]> _dependencies;
 
-    private MapCompositeTileSet(string id, string version, string schema, int minimum, int maximum, string attribution, MapTileLoadProfile profile, MapLibreSourceComposition composition, Dictionary<MapTileId, ResourceKey<MapTileContent>> keys, Dictionary<ResourceAddress, ResourceKey<MapTileContent>[]> dependencies)
+    private MapCompositeTileSet(string id, string version, string schema, int minimum, int maximum, string attribution, MapTileLoadProfile profile, MapLibreSourceComposition composition, Dictionary<MapTileId, ResourceKey<MapTileContent>> keys, Dictionary<ResourceAddress, ResourceKey<MapTileContent>?[]> dependencies)
         : base(id, version, schema, minimum, maximum, attribution, profile)
     {
         Composition = composition;
@@ -30,8 +30,8 @@ public sealed class MapCompositeTileSet : MapTileSet
     /// <param name="id">Composite dataset identity, at most256 characters.</param>
     /// <param name="version">Application version, at most256 characters.</param>
     /// <param name="schema">Composite schema identity.</param>
-    /// <param name="sources">One to16 named source tile sets sharing an overlapping zoom range.</param>
-    /// <param name="candidates">At most256 composite identities; each must be registered by every source.</param>
+    /// <param name="sources">One to16 named source tile sets with explicit zoom and geographic coverage.</param>
+    /// <param name="candidates">At most256 composite identities; each must be registered by every covering source.</param>
     /// <param name="profile">Aggregate limits including all source profiles plus8Mi wrapper and64Ki scratch allowances.</param>
     /// <param name="attribution">Application-composed attribution for all sources.</param>
     /// <param name="cancellationToken">Preparation stop signal.</param>
@@ -51,8 +51,8 @@ public sealed class MapCompositeTileSet : MapTileSet
 
         KeyValuePair<string, MapTileSet>[] copied = sources.ToArray();
         var composition = new MapLibreSourceComposition(copied.Select(pair => pair.Key));
-        int minimum = 0;
-        int maximum = 22;
+        int minimum = 22;
+        int maximum = 0;
         long decoded = 8 * 1024 * 1024;
         long peak = decoded + 65536;
         long features = 0;
@@ -66,8 +66,8 @@ public sealed class MapCompositeTileSet : MapTileSet
                 throw new ArgumentException("Source identity capacity exceeded.");
             }
 
-            minimum = Math.Max(minimum, source.MinZoom);
-            maximum = Math.Min(maximum, source.MaxZoom);
+            minimum = Math.Min(minimum, source.MinZoom);
+            maximum = Math.Max(maximum, source.MaxZoom);
             decoded = checked(decoded + source.LoadProfile.MaxDecodedBytes);
             peak = checked(peak + source.LoadProfile.MaxReservationBytesPerTile);
             features += source.LoadProfile.MaxFeatures;
@@ -76,7 +76,8 @@ public sealed class MapCompositeTileSet : MapTileSet
                 .Append('|').Append(source.Id.Length.ToString(CultureInfo.InvariantCulture)).Append(':').Append(source.Id)
                 .Append('|').Append(source.ContentVersion.Length.ToString(CultureInfo.InvariantCulture)).Append(':').Append(source.ContentVersion)
                 .Append('|').Append(source.SchemaId.Length.ToString(CultureInfo.InvariantCulture)).Append(':').Append(source.SchemaId)
-                .Append('|').Append(source.LoadProfile.Fingerprint);
+                .Append('|').Append(source.LoadProfile.Fingerprint)
+                .Append('|').Append(source.MinZoom.ToString(CultureInfo.InvariantCulture)).Append(':').Append(source.MaxZoom.ToString(CultureInfo.InvariantCulture));
         }
 
         if (minimum > maximum || decoded > profile.MaxDecodedBytes || peak > profile.MaxReservationBytesPerTile || features > profile.MaxFeatures || vertices > profile.MaxVertices)
@@ -86,7 +87,7 @@ public sealed class MapCompositeTileSet : MapTileSet
 
         string fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity.ToString())));
         var keys = new Dictionary<MapTileId, ResourceKey<MapTileContent>>();
-        var dependencies = new Dictionary<ResourceAddress, ResourceKey<MapTileContent>[]>();
+        var dependencies = new Dictionary<ResourceAddress, ResourceKey<MapTileContent>?[]>();
         foreach (MapTileId candidate in candidates)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -101,9 +102,13 @@ public sealed class MapCompositeTileSet : MapTileSet
                 throw new ArgumentOutOfRangeException(nameof(candidates));
             }
 
-            string path = string.Create(CultureInfo.InvariantCulture, $"map-composite/{Uri.EscapeDataString(id)}/{fingerprint}/{tile.Zoom}/{tile.X}/{tile.Y}");
+            ResourceKey<MapTileContent>?[] required = copied.Select(pair => pair.Value.CoversTile(tile) ? (ResourceKey<MapTileContent>?)pair.Value.GetKey(tile) : null).ToArray();
+            string routes = string.Concat(required.Select(value => value is { } key
+                ? string.Create(CultureInfo.InvariantCulture, $"{key.Address.Id.Value!.Length}:{key.Address.Id.Value}{key.Address.Subresource.Length}:{key.Address.Subresource}{key.Address.Variant.Length}:{key.Address.Variant}")
+                : "-"));
+            string routeFingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(routes)));
+            string path = string.Create(CultureInfo.InvariantCulture, $"map-composite/{Uri.EscapeDataString(id)}/{fingerprint}/{routeFingerprint}/{tile.Zoom}/{tile.X}/{tile.Y}");
             var key = new ResourceKey<MapTileContent>(path, variant: profile.Fingerprint);
-            ResourceKey<MapTileContent>[] required = copied.Select(pair => pair.Value.GetKey(tile)).ToArray();
             keys.Add(tile, key);
             dependencies.Add(key.Address, required);
         }
@@ -129,7 +134,7 @@ public sealed class MapCompositeTileSet : MapTileSet
     {
         public async ValueTask<MapTileContent> BuildAsync(ResourceBuildContext context, CancellationToken cancellationToken)
         {
-            if (!owner._dependencies.TryGetValue(context.Address, out ResourceKey<MapTileContent>[]? keys))
+            if (!owner._dependencies.TryGetValue(context.Address, out ResourceKey<MapTileContent>?[]? keys))
             {
                 MapTileContent decoded = await leaf.BuildAsync(context, cancellationToken);
                 context.RegisterCleanup(() => leaf.ReleaseAsync(decoded), ResourceDependencyLifetime.Resident);
@@ -140,7 +145,10 @@ public sealed class MapCompositeTileSet : MapTileSet
             for (int i = 0; i < keys.Length; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                prepared.Add(owner.Composition.SourceIds[i], await context.RequireAsync(keys[i], ResourceDependencyLifetime.Resident, cancellationToken));
+                MapTileContent content = keys[i] is { } key
+                    ? await context.RequireAsync(key, ResourceDependencyLifetime.Resident, cancellationToken)
+                    : new([], "outside-source-coverage", 0, 0);
+                prepared.Add(owner.Composition.SourceIds[i], content);
             }
 
             return owner.Composition.ComposeTile(prepared, owner.LoadProfile.MaxDecodedBytes, owner.LoadProfile.MaxReservationBytesPerTile, cancellationToken);
