@@ -186,3 +186,10 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - expression-onlyの比較、計算されたhasキー、boolean constantも扱います。非boolean結果は黙ってfalseにせずpreflightで例外にします（公式のdefault fallbackとは異なる既存契約）。
 - filter JSONは65536文字、logical treeは1024ノード、各expression leafは既存のcompile/evaluation上限を適用します。style JSONのdepth上限も維持します。
 - CPU回帰試験: nested mixed構成、none、短絡時の無効算術スキップ、constant、computed has、非booleanのatomic failure、tree上限。公式style-specとの差分検証は未完です。
+
+## Legacy composite function checkpoint
+
+- zoom/value形式のstopsをzoom groupごとのproperty functionに変換し、group間をzoom補間します。categorical／interval／exponentialの既存評価器と配列literal保護を再利用します。
+- 単一zoom group、categorical配列値と既定値を5段階zoomで明示式と比較するCPU recording試験を追加。Session 127 passed / GPU 7 skipped。
+- zoomは有限の0..24、group順序は昇順、property必須。既存の式サイズ・評価量制限を維持します。
+- 公式reference differential fixture、全出力型のzoom補間互換、property型不一致時の仕様既定値fallback、identity function、GPU画素比較は未完です。描画propertyの網羅数を増やしたものではありません。

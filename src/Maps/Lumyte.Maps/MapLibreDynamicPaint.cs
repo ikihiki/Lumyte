@@ -157,6 +157,59 @@ internal static class MapLibreDynamicPaint
 
     private static JsonNode LegacyOutput(JsonNode value) => value is JsonArray ? new JsonArray("literal", value.DeepClone()) : value.DeepClone();
 
+    private static JsonArray LegacyComposite(JsonObject function, JsonArray stops)
+    {
+        if (function["property"] is not JsonValue)
+        {
+            throw new NotSupportedException("Composite functions require a feature property.");
+        }
+
+        var groups = new List<(double Zoom, JsonArray Stops)>();
+        foreach (JsonNode? stop in stops)
+        {
+            if (stop is not JsonArray pair || pair.Count != 2 || pair[0] is not JsonObject key ||
+                key["zoom"] is not JsonValue zoomValue || !zoomValue.TryGetValue(out double zoom) ||
+                !double.IsFinite(zoom) || zoom < 0 || zoom > 24 ||
+                key["value"] is not JsonValue || pair[1] is null)
+            {
+                throw new NotSupportedException("Composite stops require finite zoom/value keys and outputs.");
+            }
+
+            if (groups.Count == 0 || zoom != groups[^1].Zoom)
+            {
+                if (groups.Count > 0 && zoom <= groups[^1].Zoom)
+                {
+                    throw new NotSupportedException("Composite zoom groups must be strictly increasing.");
+                }
+
+                groups.Add((zoom, new JsonArray()));
+            }
+
+            groups[^1].Stops.Add(new JsonArray(key["value"]!.DeepClone(), pair[1]!.DeepClone()));
+        }
+
+        JsonArray Inner(JsonArray values)
+        {
+            var inner = (JsonObject)function.DeepClone();
+            inner["stops"] = values.DeepClone();
+            return LegacyFunction(inner);
+        }
+
+        if (groups.Count == 1)
+        {
+            return Inner(groups[0].Stops);
+        }
+
+        var result = new JsonArray("interpolate", new JsonArray("exponential", function["base"]?.DeepClone() ?? JsonValue.Create(1d)), new JsonArray("zoom"));
+        foreach ((double zoom, JsonArray values) in groups)
+        {
+            result.Add(zoom);
+            result.Add(Inner(values));
+        }
+
+        return result;
+    }
+
     private static JsonArray LegacyFunction(JsonObject function)
     {
         string type = function["type"]?.GetValue<string>() ?? "exponential";
@@ -164,6 +217,11 @@ internal static class MapLibreDynamicPaint
         if (function["stops"] is not JsonArray stops || stops.Count == 0)
         {
             throw new NotSupportedException("Legacy functions require nonempty stops.");
+        }
+
+        if (stops[0] is JsonArray firstPair && firstPair.Count == 2 && firstPair[0] is JsonObject)
+        {
+            return LegacyComposite(function, stops);
         }
 
         foreach (JsonNode? stop in stops)

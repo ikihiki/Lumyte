@@ -56,7 +56,7 @@ public sealed class MapLibreStyleTests
     [InlineData("{\"id\":\"x\",\"type\":\"fill\",\"source\":\"osm\",\"source-layer\":\"land\",\"filter\":[\"unknown\",\"class\"]}")]
     public void RejectsUnsupportedLayers(string layer) => Assert.Throws<NotSupportedException>(() => Parse(layer));
 
-    /// <summary>Malformed and composite legacy stops fail before returning a usable style.</summary>
+    /// <summary>Malformed legacy stops fail before returning a usable style.</summary>
     /// <param name="stops">Unsupported stop data.</param>
     [Theory]
     [InlineData("[[0]]")]
@@ -66,6 +66,7 @@ public sealed class MapLibreStyleTests
     [InlineData("[[\"bad\",1]]")]
     [InlineData("[[1,1],[0,2]]")]
     [InlineData("[[1,1],[1,2]]")]
+    [InlineData("""[[{"zoom":0,"value":1},1]]""")]
     public void RejectsMalformedLegacyStops(string stops) => Assert.Throws<NotSupportedException>(() => Parse(
         "{\"id\":\"x\",\"type\":\"line\",\"source\":\"osm\",\"source-layer\":\"roads\",\"paint\":{\"line-width\":{\"stops\":" + stops + "}}}"));
 
