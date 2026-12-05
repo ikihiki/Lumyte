@@ -42,7 +42,7 @@ public sealed class MapLabelStyle
     /// <param name="colorOpacity">Opacity multiplied into fill and halo color overrides.</param>
     /// <param name="haloColorExpression">Optional feature/zoom halo color override.</param>
     /// <param name="opacityExpression">Optional feature/zoom opacity multiplier; requires a fill override.</param>
-    /// <param name="haloWidthExpression">Optional camera-only logical halo stroke width, point placement only.</param>
+    /// <param name="haloWidthExpression">Optional feature/zoom logical halo stroke width (feature values at most 512), point placement only.</param>
     public MapLabelStyle(IReadOnlyDictionary<string, TextLayout2D> layouts, string attributeName = "name", Vector2 offset = default, int maxLayouts = 4096, MapLabelPlacement placement = MapLabelPlacement.Point, bool avoidCollisions = false, float collisionPadding = 2, float haloWidth = 0, SRgba<float>? haloColor = null, float repeatDistance = 0, bool keepUpright = true, float maxAngle = 45, float pointScale = 1, float pointRotation = 0, bool ignorePlacement = false, Vector2 screenTranslation = default, MapStyleExpression? screenTranslationExpression = null, MapStyleExpression? pointRotationExpression = null, MapStyleExpression? pointScaleExpression = null, MapStyleExpression? colorExpression = null, float colorOpacity = 1, MapStyleExpression? haloColorExpression = null, MapStyleExpression? opacityExpression = null, MapStyleExpression? haloWidthExpression = null)
     {
         ArgumentNullException.ThrowIfNull(layouts);
@@ -93,9 +93,9 @@ public sealed class MapLabelStyle
             throw new ArgumentException("Rotation expressions require point placement.", nameof(pointRotationExpression));
         }
 
-        if (pointScaleExpression is not null && (!pointScaleExpression.IsFeatureConstant || placement != MapLabelPlacement.Point))
+        if (pointScaleExpression is not null && placement != MapLabelPlacement.Point)
         {
-            throw new ArgumentException("Scale expressions require camera-only point placement.", nameof(pointScaleExpression));
+            throw new ArgumentException("Scale expressions require point placement.", nameof(pointScaleExpression));
         }
 
         if (!float.IsFinite(colorOpacity) || colorOpacity < 0 || colorOpacity > 1)
@@ -108,9 +108,9 @@ public sealed class MapLabelStyle
             throw new ArgumentException("Opacity expressions require a fill override.", nameof(opacityExpression));
         }
 
-        if (haloWidthExpression is not null && (!haloWidthExpression.IsFeatureConstant || placement != MapLabelPlacement.Point))
+        if (haloWidthExpression is not null && placement != MapLabelPlacement.Point)
         {
-            throw new ArgumentException("Halo width expressions require camera-only point placement.", nameof(haloWidthExpression));
+            throw new ArgumentException("Halo width expressions require point placement.", nameof(haloWidthExpression));
         }
 
         HaloWidthExpression = haloWidthExpression;
@@ -208,7 +208,7 @@ public sealed class MapLabelStyle
     /// <summary>Gets the optional feature/zoom point rotation expression.</summary>
     public MapStyleExpression? PointRotationExpression { get; }
 
-    /// <summary>Gets the optional camera-only point scale expression.</summary>
+    /// <summary>Gets the optional feature/zoom point scale expression (feature results at most 64).</summary>
     public MapStyleExpression? PointScaleExpression { get; }
 
     /// <summary>Gets the optional feature/zoom solid fill override.</summary>
@@ -223,7 +223,7 @@ public sealed class MapLabelStyle
     /// <summary>Gets the optional feature/zoom opacity multiplier expression.</summary>
     public MapStyleExpression? OpacityExpression { get; }
 
-    /// <summary>Gets the optional camera-only logical halo stroke width expression.</summary>
+    /// <summary>Gets the optional feature/zoom logical halo stroke width expression.</summary>
     public MapStyleExpression? HaloWidthExpression { get; }
 
     /// <summary>Creates a bounded prepared vector icon catalog with a feature/zoom expression selector.</summary>
@@ -251,7 +251,7 @@ public sealed class MapLabelStyle
     /// <param name="colorOpacity">Opacity multiplied into fill and halo color overrides.</param>
     /// <param name="haloColorExpression">Optional feature/zoom halo color override.</param>
     /// <param name="opacityExpression">Optional feature/zoom opacity multiplier; requires a fill override.</param>
-    /// <param name="haloWidthExpression">Optional camera-only logical halo stroke width, point placement only.</param>
+    /// <param name="haloWidthExpression">Optional feature/zoom logical halo stroke width (feature values at most 512), point placement only.</param>
     public static MapLabelStyle Icons(IReadOnlyDictionary<string, TextLayout2D> icons, MapStyleExpression selector, Vector2 offset = default, Vector2? anchor = null, bool avoidCollisions = true, float collisionPadding = 2, float haloWidth = 0, SRgba<float>? haloColor = null, MapLabelPlacement placement = MapLabelPlacement.Point, float repeatDistance = 0, bool keepUpright = true, float maxAngle = 45, float pointScale = 1, float pointRotation = 0, bool ignorePlacement = false, Vector2 screenTranslation = default, MapStyleExpression? screenTranslationExpression = null, MapStyleExpression? pointRotationExpression = null, MapStyleExpression? pointScaleExpression = null, MapStyleExpression? colorExpression = null, float colorOpacity = 1, MapStyleExpression? haloColorExpression = null, MapStyleExpression? opacityExpression = null, MapStyleExpression? haloWidthExpression = null)
     {
         ArgumentNullException.ThrowIfNull(icons);
@@ -352,7 +352,13 @@ public sealed class MapLabelStyle
     /// <summary>Resolves nonnegative finite point scale at camera zoom.</summary>
     /// <param name="zoom">Finite camera zoom.</param>
     /// <returns>The point scale.</returns>
-    public float ResolvePointScale(double zoom)
+    public float ResolvePointScale(double zoom) => ResolvePointScale(_translationFeature, zoom);
+
+    /// <summary>Resolves point scale; feature-dependent results are bounded to 64 for visibility planning.</summary>
+    /// <param name="feature">Immutable source feature.</param>
+    /// <param name="zoom">Finite camera zoom.</param>
+    /// <returns>Nonnegative finite point scale.</returns>
+    public float ResolvePointScale(MapTileFeature feature, double zoom)
     {
         if (!double.IsFinite(zoom))
         {
@@ -364,7 +370,7 @@ public sealed class MapLabelStyle
             return PointScale;
         }
 
-        if (PointScaleExpression.Evaluate(_translationFeature, zoom) is not double value || value < 0 || !float.IsFinite((float)value))
+        if (PointScaleExpression.Evaluate(feature, zoom) is not double value || value < 0 || !float.IsFinite((float)value) || (!PointScaleExpression.IsFeatureConstant && value > 64))
         {
             throw new InvalidOperationException("Point scale must produce a nonnegative finite number.");
         }
@@ -375,13 +381,19 @@ public sealed class MapLabelStyle
     /// <summary>Resolves local stroke width, compensating camera scaling to retain logical halo width.</summary>
     /// <param name="zoom">Finite camera zoom.</param>
     /// <returns>Finite local stroke width, or zero for a hidden point.</returns>
-    public float ResolveHaloWidth(double zoom)
+    public float ResolveHaloWidth(double zoom) => ResolveHaloWidth(_translationFeature, zoom);
+
+    /// <summary>Resolves compensated local halo width; feature-dependent logical widths are bounded to 512.</summary>
+    /// <param name="feature">Immutable source feature.</param>
+    /// <param name="zoom">Finite camera zoom.</param>
+    /// <returns>Finite local stroke width, or zero for hidden points.</returns>
+    public float ResolveHaloWidth(MapTileFeature feature, double zoom)
     {
-        float scale = ResolvePointScale(zoom);
+        float scale = ResolvePointScale(feature, zoom);
         float logicalWidth = HaloWidth;
         if (HaloWidthExpression is not null)
         {
-            if (HaloWidthExpression.Evaluate(_translationFeature, zoom) is not double value || value < 0 || !float.IsFinite((float)value))
+            if (HaloWidthExpression.Evaluate(feature, zoom) is not double value || value < 0 || !float.IsFinite((float)value) || (!HaloWidthExpression.IsFeatureConstant && value > 512))
             {
                 throw new InvalidOperationException("Halo width must produce a nonnegative finite number.");
             }
@@ -507,17 +519,20 @@ public sealed class MapLabelStyle
     internal double VisibilityMarginAt(double zoom)
     {
         Vector2 translation = ResolveScreenTranslation(zoom);
-        double haloMargin = HaloWidthExpression is null ? 0 : ((double)ResolveHaloWidth(zoom) * ResolvePointScale(zoom) / 2);
-        return haloMargin + (_visibilityMargin * (PointScaleExpression is null ? 1 : Math.Max(1, ResolvePointScale(zoom)))) + Math.Max(Math.Abs((double)translation.X), Math.Abs((double)translation.Y));
+        double scale = PointScaleExpression is { IsFeatureConstant: false } ? 64 : ResolvePointScale(zoom);
+        double haloMargin = HaloWidthExpression is { IsFeatureConstant: false } ? 256
+            : HaloWidthExpression is null ? 0 : LogicalHaloWidth(zoom) / 2;
+        return haloMargin + (_visibilityMargin * (PointScaleExpression is null ? 1 : Math.Max(1, scale))) + Math.Max(Math.Abs((double)translation.X), Math.Abs((double)translation.Y));
     }
 
     internal bool TryGet(MapTileFeature feature, double zoom, out TextLayout2D? layout, out long charge)
     {
+        _ = ResolveHaloWidth(feature, zoom);
         _ = ResolvePointRotation(feature, zoom);
         _ = ResolveColorOpacity(feature, zoom);
         _ = ResolveColor(feature, zoom);
         _ = ResolveHaloColor(feature, zoom);
-        if (Placement == MapLabelPlacement.Point && ResolvePointScale(zoom) == 0)
+        if (Placement == MapLabelPlacement.Point && ResolvePointScale(feature, zoom) == 0)
         {
             layout = null;
             charge = 0;
@@ -593,5 +608,15 @@ public sealed class MapLabelStyle
         }
 
         return charge;
+    }
+
+    private double LogicalHaloWidth(double zoom)
+    {
+        if (HaloWidthExpression!.Evaluate(_translationFeature, zoom) is not double value || value < 0 || !float.IsFinite((float)value))
+        {
+            throw new InvalidOperationException("Halo width must produce a nonnegative finite number.");
+        }
+
+        return value;
     }
 }

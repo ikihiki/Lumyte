@@ -314,8 +314,17 @@ public sealed partial class MapSession
                 _ = paint.Label?.ResolvePointRotation(Camera.Zoom);
             }
 
-            _ = paint.Label?.ResolvePointScale(Camera.Zoom);
-            _ = paint.Label?.ResolveHaloWidth(Camera.Zoom);
+            bool cameraScale = paint.Label?.PointScaleExpression is not { IsFeatureConstant: false };
+            if (cameraScale)
+            {
+                _ = paint.Label?.ResolvePointScale(Camera.Zoom);
+            }
+
+            if (cameraScale && paint.Label?.HaloWidthExpression is not { IsFeatureConstant: false })
+            {
+                _ = paint.Label?.ResolveHaloWidth(Camera.Zoom);
+            }
+
             bool cameraOpacity = paint.Label?.OpacityExpression is not { IsFeatureConstant: false };
             if (cameraOpacity)
             {

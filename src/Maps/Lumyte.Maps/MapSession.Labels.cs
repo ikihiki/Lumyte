@@ -224,7 +224,7 @@ public sealed partial class MapSession
                             if (TryLabelAnchor(point, layer.Extent, item, placement, copy, cameraX, cameraY, out Vector2 anchor))
                             {
                                 Matrix3x2 transform = Matrix3x2.CreateTranslation(style.PointOffset(layout!))
-                                    * Matrix3x2.CreateScale(style.ResolvePointScale(Camera.Zoom))
+                                    * Matrix3x2.CreateScale(style.ResolvePointScale(feature, Camera.Zoom))
                                     * Matrix3x2.CreateRotation(style.ResolvePointRotation(feature, Camera.Zoom) * MathF.PI / 180)
                                     * Matrix3x2.CreateTranslation(anchor);
                                 GlyphPlacement[] glyphs = layout!.Geometry.Select(geometry => new GlyphPlacement(geometry, transform)).ToArray();
@@ -334,7 +334,7 @@ public sealed partial class MapSession
             }
         }
 
-        LabelBox ink = PlacementBounds(placements, ((double)style.ResolveHaloWidth(Camera.Zoom) / 2) * style.ResolvePointScale(Camera.Zoom));
+        LabelBox ink = PlacementBounds(placements, ((double)style.ResolveHaloWidth(feature, Camera.Zoom) / 2) * style.ResolvePointScale(feature, Camera.Zoom));
         LabelBox bounds = new(ink.Left - style.CollisionPadding, ink.Top - style.CollisionPadding, ink.Right + style.CollisionPadding, ink.Bottom + style.CollisionPadding);
         if (ink.Left >= _viewport.X || ink.Right <= 0 || ink.Top >= _viewport.Y || ink.Bottom <= 0
             || (style.AvoidCollisions && accepted.Any(other => !other.IgnorePlacement && bounds.Left < other.Right && bounds.Right > other.Left && bounds.Top < other.Bottom && bounds.Bottom > other.Top)))
@@ -345,7 +345,7 @@ public sealed partial class MapSession
         Lumyte.Mathematics.Colors.SRgba<float>? colorOverride = style.ResolveColor(feature, Camera.Zoom);
         PaintGraph2D? fillOverride = colorOverride is { } color ? PaintGraph2D.Solid(color) : null;
         accepted.Add(bounds with { IgnorePlacement = style.IgnorePlacement });
-        for (int pass = style.ResolveHaloWidth(Camera.Zoom) > 0 ? 0 : 1; pass < 2; pass++)
+        for (int pass = style.ResolveHaloWidth(feature, Camera.Zoom) > 0 ? 0 : 1; pass < 2; pass++)
         {
             foreach (GlyphPlacement placement in placements)
             {
@@ -355,7 +355,7 @@ public sealed partial class MapSession
                     canvas.ConcatTransform(placement.Transform);
                     if (pass == 0)
                     {
-                        canvas.StrokePath(placement.Geometry.Path, style.ResolveHaloColor(feature, Camera.Zoom), new StrokeStyle2D { Width = style.ResolveHaloWidth(Camera.Zoom), Join = LineJoin2D.Round });
+                        canvas.StrokePath(placement.Geometry.Path, style.ResolveHaloColor(feature, Camera.Zoom), new StrokeStyle2D { Width = style.ResolveHaloWidth(feature, Camera.Zoom), Join = LineJoin2D.Round });
                     }
                     else
                     {

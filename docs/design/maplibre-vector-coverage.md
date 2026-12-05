@@ -94,7 +94,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.icon-ignore-placement`: 基本対応（literal boolean、後続の衝突判定のみ抑制。配置数・候補数上限は保持）
 - `layout.icon-optional`: 未対応
 - `layout.icon-rotation-alignment`: 未対応
-- `layout.icon-size`: 基本対応（prepared point icon、literal／camera-only式の非負scale。属性式は未対応）
+- `layout.icon-size`: 基本対応（prepared point icon、literal／camera・feature式の非負scale。feature scale上限64）
 - `layout.icon-text-fit`: 未対応
 - `layout.icon-text-fit-padding`: 未対応
 - `layout.icon-image`: 部分対応（literal／文字列式をprepared vector snapshotから解決。sprite取得・image型式は未対応）
@@ -108,7 +108,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.text-rotation-alignment`: 未対応
 - `layout.text-field`: 部分対応（literal／対応済み文字列式、application-shaped catalog必須）
 - `layout.text-font`: 部分対応（literal stackとprepared catalogの完全一致を検証。font取得・整形は外部）
-- `layout.text-size`: 部分対応（literal、prepared catalogのsizeと一致必須。動的resizeなし）
+- `layout.text-size`: 部分対応（prepared point catalogのoutlineをliteral／camera・feature式で拡縮。feature scale上限64、再整形なし）
 - `layout.text-max-width`: 未対応
 - `layout.text-line-height`: 未対応
 - `layout.text-letter-spacing`: 未対応
@@ -134,14 +134,14 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `paint.icon-opacity`: 制限付き（明示icon-color併用時のみ。literal／feature・zoom式、塗りとhaloのalphaへ合成。GPU／SDF sprite比較未検証）
 - `paint.icon-color`: 制限付き（事前準備vectorを単色maskとして明示tint。literal／feature・zoom式。GPU／SDF sprite比較未検証）
 - `paint.icon-halo-color`: 制限付き（明示icon-color併用時のみ。literal／feature・zoom式。GPU／SDF sprite比較未検証）
-- `paint.icon-halo-width`: 制限付き（明示icon-color併用時のみ。literal／zoom式、論理幅をscale補償。GPU／SDF sprite比較未検証）
+- `paint.icon-halo-width`: 制限付き（明示icon-color併用時のみ。literal／zoom・feature式、feature stroke幅上限512、論理幅をscale補償。GPU／SDF sprite比較未検証）
 - `paint.icon-halo-blur`: 未対応
 - `paint.icon-translate`: 部分対応（literal、rotation-free camera。式／公式GPU比較未検証）
 - `paint.icon-translate-anchor`: 部分対応（literal、rotation-free camera。式／公式GPU比較未検証）
 - `paint.text-opacity`: 基本対応（prepared text、literal／camera-only色式。属性式は未対応）
 - `paint.text-color`: 基本対応（prepared point text、literalのみ）
 - `paint.text-halo-color`: 基本対応（prepared point text、literal、text-opacityを適用）
-- `paint.text-halo-width`: 部分対応（literal、own path strokeで外側距離を近似。GPU/SDF一致未検証）
+- `paint.text-halo-width`: 部分対応（literal／zoom・feature式、feature stroke幅上限512。own path strokeで外側距離を近似。GPU/SDF一致未検証）
 - `paint.text-halo-blur`: 未対応
 - `paint.text-translate`: 部分対応（literal、rotation-free camera。式／公式GPU比較未検証）
 - `paint.text-translate-anchor`: 部分対応（literal、rotation-free camera。式／公式GPU比較未検証）
@@ -377,3 +377,18 @@ Opacity/halo settings without explicit icon-color are rejected, not silently
 applied to multicolor snapshots. Raster/SDF sprites, blur, feature halo width and
 official GPU pixel equivalence remain open. These are partial property entries,
 not comprehensive icon support.
+
+
+## Feature-sized prepared symbols (current, supersedes camera-only restrictions)
+
+Point icon/text scale and halo stroke width can depend on feature attributes.
+Feature-dependent scales are bounded to 64 and logical halo stroke widths to 512
+(MapLibre halo radius 256); these are explicit resource/visibility limits, not
+silent clamps. Camera-only values retain finite-number validation. Planning uses
+the conservative maxima without loading feature attributes; actual transforms,
+collision bounds, halo compensation and preflight use the real feature.
+Feature values that are missing, invalid or above bounds fail before canvas writes.
+Halos reserve double recording charges even when currently zero. Zero scale hides
+the symbol. Line sizing, reshaping, official pixel equivalence and GPU display
+verification remain open. Large conservative margins may encounter existing tile
+demand limits; this does not bypass resource or stop contracts.
