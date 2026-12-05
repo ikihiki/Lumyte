@@ -906,3 +906,18 @@ including native two-resource loopback decode, borrowed/pixel lifetimes, saturat
 drained cancellation, total deadline and slot reuse, unknown-length overflow,
 declared capacity/compression/media/redirect/scope errors.
 Style sprite URL discovery, GPU upload/ownership and raster map rendering remain open.
+
+## Style-declared sprite URLs/namespaces/density (native HTTP/CPU verified)
+MapLibreSpriteSource copies legacy string or <=16 unique ordinal named sprite
+declarations from an already acquired v8 style (4Mi/depth32, IDs256, URIs2048).
+Deterministic1x/2x suffix expansion and relative URI resolution preserve scope checks
+on both base and expanded targets; no query/credentials/fragment or implicit density
+fallback. Default and named image namespace qualification follows default/name vs
+id:name. Duplicate style sprite properties/source IDs/owned fields and unknown
+declaration fields reject; copied declaration collections are read-only.
+HttpSpriteAtlasLoader.LoadSourceAsync connects one declaration to existing bounded
+JSON+PNG acquisition without changing the old URI API or creating a new cache.
+Maps184 passed/0 skipped (/tmp/lumyte-style-sprites-verified.log), including actual
+named2x style declaration→native HTTP→metadata/PNG→independent pixels, namespace/
+relative/density behavior, source count/duplicate/cancel and unsafe URL rejection.
+This does not merge all atlas owners, upload GPU resources or render raster symbols.

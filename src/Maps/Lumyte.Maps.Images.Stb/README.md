@@ -55,3 +55,20 @@ all admitted operations and then disposes owned transport. BorrowTrustedClient
 requires explicit acknowledgement of an uninspectable cancellation/handler
 contract; its client remains caller-owned. Returned pixel owners remain caller-owned
 and usable after loader shutdown; keep/release them with explicit application budgets.
+
+## Style sprite declarations
+
+MapLibreSpriteSource.Parse(styleJson, styleUri, policy, pixelRatio:1 or2) prepares
+a legacy sprite URL string or up to16 named {id,url} entries, outside recording.
+Relative base URLs resolve against styleUri, then append .json/.png or @2x.json/
+@2x.png. Both base and expanded URLs must satisfy the immutable origin/directory
+scope; query/fragment/credentials are not allowed and no density fallback is hidden.
+Absent sprite gives no declarations.
+
+LoadSourceAsync(declaration) uses the same bounded LoadAsync acquisition/stop
+contract; it does not fetch every declaration or retain an unbounded atlas catalog.
+Keep the declaration ID with the returned pixel owner. QualifyImageName maps default
+sprites to their original names and other namespaces to id:name. Actual image
+logical sizes still use each entry's pixelRatio metadata, not the URL suffix alone.
+Namespace merging, duplicate qualified image handling and GPU icon binding are
+separate preparation work, not automatically established by URL parsing.

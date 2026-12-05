@@ -168,11 +168,14 @@ public sealed class HttpMvtLoopbackTests(ITestOutputHelper output)
     public async Task NativeSpriteAtlasAsync()
     {
         byte[] png = StbImageNext.Encoders.PngEncoder.EncodeToByteArray(new byte[] { 10, 20, 30, 128 }, 1, 1, StbImageNext.ColorComponents.RedGreenBlueAlpha);
-        await using var server = new Loopback((_, request) => Task.FromResult(request.Contains("atlas.json", StringComparison.Ordinal)
-            ? Response(200, Encoding.UTF8.GetBytes("""{"icon":{"x":0,"y":0,"width":1,"height":1}}"""), mediaType: "application/json")
+        await using var server = new Loopback((_, request) => Task.FromResult(request.Contains("atlas@2x.json", StringComparison.Ordinal)
+            ? Response(200, Encoding.UTF8.GetBytes("""{"icon":{"x":0,"y":0,"width":1,"height":1,"pixelRatio":2}}"""), mediaType: "application/json")
             : Response(200, png, mediaType: "image/png")));
         await using var loader = new HttpSpriteAtlasLoader(new(server.Scope, "public"), 256, 1024, 4);
-        using MapLibreSpritePixels pixels = await loader.LoadAsync(new(server.Scope, "atlas.json"), new(server.Scope, "atlas.png"));
+        MapLibreSpriteSource declaration = Assert.Single(MapLibreSpriteSource.Parse("""{"version":8,"sprite":[{"id":"custom","url":"atlas"}]}""", new(server.Scope, "style.json"), new(server.Scope, "public"), 2));
+        using MapLibreSpritePixels pixels = await loader.LoadSourceAsync(declaration);
+        Assert.Equal("custom:icon", declaration.QualifyImageName("icon"));
+        Assert.Equal(2, pixels.Manifest.Entries["icon"].PixelRatio);
         await loader.DisposeAsync();
         byte[] rgba = new byte[4];
         pixels.CopySpriteTo("icon", rgba);

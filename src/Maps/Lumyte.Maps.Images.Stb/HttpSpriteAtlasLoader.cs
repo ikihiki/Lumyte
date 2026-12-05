@@ -92,6 +92,16 @@ public sealed class HttpSpriteAtlasLoader : IAsyncDisposable
         return new(policy, maxJsonBytes, maxPngBytes, maxRgbaBytes, maxOperations, client);
     }
 
+    /// <summary>Loads one copied style sprite declaration under this loader's scope and admission limits.</summary>
+    /// <param name="source">Prepared1x/2x sprite URLs.</param>
+    /// <param name="cancellationToken">Caller stop signal.</param>
+    /// <returns>Independent caller-owned atlas; namespace remains in source.Id.</returns>
+    public Task<MapLibreSpritePixels> LoadSourceAsync(MapLibreSpriteSource source, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return LoadAsync(source.JsonUri, source.PngUri, cancellationToken);
+    }
+
     /// <summary>Acquires both scoped resources and returns independent owned pixels outside recording.</summary>
     /// <param name="jsonUri">Explicit metadata URI.</param>
     /// <param name="pngUri">Explicit PNG URI.</param>
