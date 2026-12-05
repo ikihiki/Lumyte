@@ -812,3 +812,23 @@ invalid ancestry/scale/overflow and resident/peak/vertex/cancellation failures.
 Official Fallout Session422 passed/GPU7 skipped: /tmp/lumyte-overzoom-geometry-final.log.
 This preparation primitive is not yet selected automatically by the composite resource
 stage and does not establish seam/pixel parity, simplification or below-minzoom merging.
+
+## Opt-in automatic source overzoom (native HTTP/CPU verified)
+MapCompositeTileSet.Create(maxOverzoom:1..8) selects a source's maximum-zoom ancestor
+when a requested composite target is deeper, then projects its immutable geometry
+into target coordinates before composition. Default0 preserves exclusion behavior.
+Ancestor geographic coverage is tested conservatively; no below-minzoom merging.
+Required parent keys must already be explicitly registered. Resident resource
+dependencies share parent downloads/decodes between sibling composites; projected
+outputs have distinct target revisions and retain normal owner clipping.
+Before IO, aggregate profile reservation adds per-source projection allowance:
+1024 +4096*128 +MaxFeatures*256 +MaxVertices*136 bytes, plus4096 peak scratch.
+Runtime projection applies a source-specific profile and its checked geometry/
+cancellation limits. The overzoom policy is part of composite key identity.
+Native tests combine maximum-zoom0 and maximum-zoom1 sources into two target children,
+verify exact projected vs native coordinates, exactly3 HTTP requests (one shared
+parent +two native children), session adoption, cache reuse and drained stop.
+Maps162 passed; Session422 passed/GPU7 skipped:
+logs /tmp/lumyte-composite-overzoom-final.log and /tmp/lumyte-composite-overzoom-session.log.
+No seam/pixel parity, simplification, arbitrary CRS resampling or dynamic viewport
+registration claim is made; these finite bounds can require large explicit profiles.

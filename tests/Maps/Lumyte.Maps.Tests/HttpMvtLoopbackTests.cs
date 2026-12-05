@@ -109,6 +109,58 @@ public sealed class HttpMvtLoopbackTests(ITestOutputHelper output)
         await manager.DisposeAsync();
     }
 
+    /// <summary>Different source maximum zooms use one shared ancestor dependency across two child composites.</summary>
+    /// <returns>Completion.</returns>
+    [Fact]
+    public async Task NativeCompositeOverzoomAsync()
+    {
+        byte[] payload = MvtDecoderTests.Tile("roads", 4096, [9, 0, 0, 10, 2, 2]);
+        await using var server = new Loopback((_, _) => Task.FromResult(Response(200, payload, "ETag: \"one\"")));
+        var policy = new HttpMvtPolicy(server.Scope, "public");
+        var low = MapLibreTileJson.Parse("""{"tilejson":"3.0.0","tiles":["{z}/{x}/{y}.pbf"],"maxzoom":0,"attribution":"Fixture"}""", new(server.Scope, "source.json"), policy);
+        var high = MapLibreTileJson.Parse("""{"tilejson":"3.0.0","tiles":["{z}/{x}/{y}.pbf"],"minzoom":1,"maxzoom":1,"attribution":"Fixture"}""", new(server.Scope, "source.json"), policy);
+        var leafProfile = new MapTileLoadProfile("small", maxDecodedBytes: 1024 * 1024, maxFeatures: 10, maxVertices: 100, maxReservationBytesPerTile: 8 * 1024 * 1024);
+        MapTileId[] children = [new(1, 0, 0), new(1, 1, 0)];
+        var a = MapLibreHttpTileSet.Create(low, "a", "v1", leafProfile, [new(0, 0, 0)], "credit");
+        var b = MapLibreHttpTileSet.Create(high, "b", "v1", leafProfile, children, "credit");
+        var profile = new MapTileLoadProfile("combined", maxDecodedBytes: 16 * 1024 * 1024, maxFeatures: 20, maxVertices: 200, maxReservationBytesPerTile: 32 * 1024 * 1024);
+        var sources = new Dictionary<string, MapTileSet> { ["a"] = a, ["b"] = b };
+        var tiles = MapCompositeTileSet.Create("overzoom", "v1", "combined", sources, children, profile, "credit", maxOverzoom: 1);
+        Assert.Throws<ArgumentException>(() => MapCompositeTileSet.Create("overzoom", "v1", "combined", sources, children, profile, "credit", maxOverzoom: 9));
+        Assert.Throws<ArgumentException>(() => MapCompositeTileSet.Create("overzoom", "v1", "combined", sources, children, new("small", maxReservationBytesPerTile: 1), "credit", maxOverzoom: 1));
+        await using var group = new HttpMvtSourceGroup([a.Registration, b.Registration], 2 * policy.MaxResidentBytes, 2 * policy.MaxInFlight);
+        await using MemoryManager memory = new();
+        await using ResourceManager manager = new("composite-overzoom", group, [tiles.CreateStage(group.Stage)], memory, new GroupRuntime());
+        foreach (MapTileId child in children)
+        {
+            using ResourceReference<MapTileContent> reference = await manager.RetainAsync(tiles.GetKey(child));
+            using ResourceLease<MapTileContent> lease = reference.Pin();
+            Assert.Equal(2, lease.Value.Layers.Length);
+            MapPoint projected = lease.Value.Layers[0].Features[0].Paths[0].Points[0];
+            Assert.Equal(new MapPoint(-child.X * 4096, 0), projected);
+            Assert.Equal(new MapPoint(0, 0), lease.Value.Layers[1].Features[0].Paths[0].Points[0]);
+        }
+
+        Assert.Equal(3, server.Count);
+        var style = new MapStyle(tiles.SchemaId, "v1", default, []);
+        await using var session = new MapSession(manager, tiles, style, new(), tiles.TileIds);
+        session.SetViewport(new(256, 256));
+        session.SetCamera(new(0, 0, 1));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (session.PublishedTiles < 2)
+        {
+            session.Advance();
+            await Task.Delay(1, deadline.Token);
+        }
+
+        Assert.Equal(3, server.Count);
+        session.BeginStop();
+        await session.DisposeAsync();
+        Assert.True(session.IsStopped);
+        Assert.Equal(0, session.ResidentCpuBytes);
+        await manager.DisposeAsync();
+    }
+
     /// <summary>Native source handles conditional 304, 404, 401 and selected 429/5xx retries.</summary>
     /// <param name="status">Initial server status.</param>
     /// <returns>Completion.</returns>

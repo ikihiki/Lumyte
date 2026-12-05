@@ -122,3 +122,16 @@ decoded/peak/feature/vertex最大値の合計に加え、wrapper8Mi／scratch64K
 sessionのresident予算もこの集約profile以上にする。停止順はsession→manager→group。
 metadataで既知のzoom／地理範囲外は空入力になるが、範囲内の未登録tileやHTTP404は失敗のまま。
 異なるsource zoomのresamplingやviewportでの再登録は未対応。
+
+### 明示的なsource overzoom
+
+MapCompositeTileSet.CreateのmaxOverzoom:1..8で、source.MaxZoomより深いcandidateに
+登録済み祖先tileを使い、子tile座標へ図形を変換できる（default0は無効）。
+同じ親を使う兄弟candidateはResourcesの依存・HTTP cacheを共有する。
+sourceのMinZoomより浅いtileの統合や、祖先の自動登録は行わない。
+
+有効時のprofileは従来の合計予算に加え、各sourceのprojection上限
+1024 +4096*128 +MaxFeatures*256 +MaxVertices*136 bytes（peakにはさらに4096）を
+予約する。上限が大きいsource profileでは必要予算も大きくなるため、
+実データに合う有限feature/vertex上限を指定する。容量不足は通信前に拒否する。
+祖先の地理coverage判定は保守的で、境界seam/GPU画素一致は未検証。
