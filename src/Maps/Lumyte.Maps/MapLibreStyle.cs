@@ -296,9 +296,17 @@ public static class MapLibreStyle
         string[] fonts = layout.TryGetProperty("text-font", out JsonElement fontValue)
             ? fontValue.EnumerateArray().Select(value => value.GetString() ?? throw new NotSupportedException("Invalid text-font.")).ToArray()
             : ["Open Sans Regular", "Arial Unicode MS Regular"];
-        if (!fonts.SequenceEqual(catalog.Fonts, StringComparer.Ordinal) || (float)Number(layout, "text-size", 16) != catalog.Size)
+        float textSize = (float)Number(layout, "text-size", 16);
+        if (!fonts.SequenceEqual(catalog.Fonts, StringComparer.Ordinal) || !float.IsFinite(textSize)
+            || (placement != MapLabelPlacement.Point && textSize != catalog.Size))
         {
-            throw new NotSupportedException("text-font and text-size must match the application-shaped catalog.");
+            throw new NotSupportedException("text-font must match the shaped catalog; line text-size must also match.");
+        }
+
+        float pointScale = placement == MapLabelPlacement.Point ? textSize / catalog.Size : 1;
+        if (!float.IsFinite(pointScale))
+        {
+            throw new NotSupportedException("Prepared text scale must be finite.");
         }
 
         JsonElement field = layout.GetProperty("text-field");
@@ -312,7 +320,7 @@ public static class MapLibreStyle
         };
         var selector = MapStyleExpression.Parse(fieldNode.ToJsonString());
         double opacity = Number(paint, "text-opacity", 1);
-        float haloWidth = (float)(2 * Number(paint, "text-halo-width", 0));
+        float haloWidth = (float)(2 * Number(paint, "text-halo-width", 0) / (pointScale > 0 ? pointScale : 1));
         SRgba<float> haloColor = paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("text-halo-color", out _)
             ? Color(paint, "text-halo-color", opacity) : new(0, 0, 0, 0);
         SRgba<float> color = Color(paint, "text-color", Number(paint, "text-opacity", 1));
@@ -365,7 +373,7 @@ public static class MapLibreStyle
         }
 
         bool overlap = layout.TryGetProperty("text-allow-overlap", out JsonElement allow) && allow.GetBoolean();
-        return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(prepared, selector, offset, anchor, !overlap, (float)Number(layout, "text-padding", 2), haloWidth, haloColor, placement, placementName == "line" ? spacing : 0, upright, maxAngle, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "text")), rule);
+        return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(prepared, selector, offset, anchor, !overlap, (float)Number(layout, "text-padding", 2), haloWidth, haloColor, placement, placementName == "line" ? spacing : 0, upright, maxAngle, pointScale: pointScale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "text")), rule);
     }
 
     private static bool IgnorePlacement(JsonElement layout, string prefix)
