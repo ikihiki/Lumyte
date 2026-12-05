@@ -869,3 +869,21 @@ public-domain licensing (https://github.com/StbSharp/StbImageNext, inspected tre
 group: internal allocation/cancellation controls still need evaluation. Existing
 PreparedImage/ImagePattern conventions borrow GPU views through final GPU completion;
 this CPU owner introduces no hidden borrowed view into vector TextLayout2D snapshots.
+
+## Optional managed sprite PNG decoding (CPU verified)
+New Lumyte.Maps.Images.Stb adapter pins StbImageNext1.2.2 (Unlicense OR MIT;
+package source commit57c25bd9e65a3be2cbbfd78ba0988252ad80dbba inspected separately
+from newer upstream main). Uses rolling IDAT inflate/row blocks and checks
+signature/IHDR dimensions, <=1024 chunk framing/CRC, consecutive IDAT, final IEND,
+and encoded<=16Mi before decoding. Static noninterlaced8-bit standard grayscale/
+RGB/indexed/alpha modes supported;16-bit/interlaced/APNG/nonstandard critical chunks
+explicitly reject. Explicit per-call encoded+8RGBA+metadata+4Mi allowance covers
+managed conversions and independent output copying, not process-wide runtime memory.
+Cancellation flows through validator and decoder stream reads; bounded synchronous
+row-filter work is not hard-preempted. Returned MapLibreSpritePixels is independent.
+Official Fallout Maps168 passed/0 skipped (/tmp/lumyte-sprite-png-pass.log),
+including independent indexed+tRNS fixture, transparentRGBA and RGB/gray layouts,
+dimensions/chunk CRC/truncation/capacity/cancellation errors. No PNG codec was
+hand-written; existing own pixel/metadata/stop contracts remain intact.
+HTTP atlas acquisition, GPU ownership/upload, raster icon/pattern rendering,
+full PNG variants/color management and Browser/AOT validation remain unfinished.

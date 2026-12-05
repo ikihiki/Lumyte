@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/Maps/">
+    <Project Path="src/Maps/Lumyte.Maps.Images.Stb/Lumyte.Maps.Images.Stb.csproj" />
     <Project Path="src/Maps/Lumyte.Maps.Text.Parley/Lumyte.Maps.Text.Parley.csproj" />
     <Project Path="src/Maps/Lumyte.Maps.Http/Lumyte.Maps.Http.csproj" />
     <Project Path="src/Maps/Lumyte.Maps.UI/Lumyte.Maps.UI.csproj" />

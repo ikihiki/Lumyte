@@ -1,0 +1,34 @@
+# Optional sprite PNG preparation
+
+MapLibreSpritePng.Decode uses the maintained managed StbImageNext decoder, pinned
+to NuGet1.2.2 (Unlicense OR MIT). Package provenance:
+https://github.com/StbSharp/StbImageNext/commit/57c25bd9e65a3be2cbbfd78ba0988252ad80dbba
+
+This adapter supports static noninterlaced8-bit grayscale, grayscale-alpha, RGB,
+RGBA and indexed PNG. Other bit depths, interlace, APNG and nonstandard critical
+chunks explicitly reject. It does not implement general image/color-management
+compatibility, HTTP acquisition, GPU upload or raster map drawing.
+
+Prepare a bounded MapLibreSpriteManifest with expected image dimensions first.
+Decode outside Record with an explicit per-call working capacity. Before invoking
+the decoder, the adapter copies at most16Mi encoded bytes, checks signature,
+IHDR/dimensions/format, <=1024 bounded chunks, chunk CRC32, consecutive IDAT and final
+IEND/no trailing container bytes. Mutable input must not change during copying.
+
+The exact pinned PNG source uses seekable IDAT streams and ~64Ki row blocks, not
+unbounded full-image inflate storage. Noninterlace/8-bit restrictions bound managed
+conversion arrays. Conservative per-call reservation is encoded bytes +8 RGBA
+capacities +manifest storage +4Mi scratch allowance, including independent returned
+pixel ownership. This is not a process-wide GC/native allocator/network bound or a
+concurrent admission owner; callers must separately bound parallel preparations.
+
+Cancellation is checked through validation/CRC blocks, decoder stream Read/ReadByte
+and before/after decoding and output copying. Synchronous decoder row-filter loops
+finish a bounded row block before the next stream check; cancellation is not hard
+preemption. Decode returns MapLibreSpritePixels owning a private RGBA copy. No
+GPU resources are borrowed and no decoder object is retained. The packaged1.2.2
+ImageResult is a managed-array object, not IDisposable.
+
+Tests cover exact transparent RGBA roundtrip, RGB/gray/gray-alpha and an independent
+Python-zlib indexed palette+tRNS fixture, output region extraction, mismatched
+dimensions, chunk checksum/truncation, capacity and pre-cancellation errors.
