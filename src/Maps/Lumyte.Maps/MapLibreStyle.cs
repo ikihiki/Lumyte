@@ -272,7 +272,7 @@ public static class MapLibreStyle
     private static MapStyleLayer TextSymbol(string id, string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts)
     {
         Check(layout, "visibility", "symbol-placement", "text-field", "text-font", "text-size", "text-anchor", "text-offset", "text-padding", "text-allow-overlap", "text-ignore-placement", "text-transform", "symbol-spacing", "text-keep-upright", "text-max-angle", "text-rotate");
-        Check(paint, "text-color", "text-opacity", "text-halo-width", "text-halo-color");
+        Check(paint, "text-color", "text-opacity", "text-halo-width", "text-halo-color", "text-translate", "text-translate-anchor");
         if (texts is null || !texts.TryGetValue(id, out MapLibreTextCatalog? catalog) || catalog is null)
         {
             throw new NotSupportedException("Text requires a prepared catalog keyed by style layer id.");
@@ -373,7 +373,7 @@ public static class MapLibreStyle
         }
 
         bool overlap = layout.TryGetProperty("text-allow-overlap", out JsonElement allow) && allow.GetBoolean();
-        return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(prepared, selector, offset, anchor, !overlap, (float)Number(layout, "text-padding", 2), haloWidth, haloColor, placement, placementName == "line" ? spacing : 0, upright, maxAngle, pointScale: pointScale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "text")), rule);
+        return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(prepared, selector, offset, anchor, !overlap, (float)Number(layout, "text-padding", 2), haloWidth, haloColor, placement, placementName == "line" ? spacing : 0, upright, maxAngle, pointScale: pointScale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "text"), screenTranslation: SymbolTranslation(paint, "text")), rule);
     }
 
     private static bool IgnorePlacement(JsonElement layout, string prefix)
@@ -394,7 +394,7 @@ public static class MapLibreStyle
     private static MapStyleLayer Symbol(string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, TextLayout2D>? icons)
     {
         Check(layout, "visibility", "symbol-placement", "icon-image", "icon-offset", "icon-anchor", "icon-padding", "icon-allow-overlap", "icon-ignore-placement", "icon-size", "icon-rotate");
-        Check(paint);
+        Check(paint, "icon-translate", "icon-translate-anchor");
         if (String(layout, "symbol-placement", "point") != "point")
         {
             throw new NotSupportedException("Prepared icons currently require point placement.");
@@ -465,10 +465,21 @@ public static class MapLibreStyle
             TextLayout2D icon = icons[image.GetString()!];
             Rect2D bounds = icon.Bounds;
             Vector2 origin = offset - new Vector2(bounds.X + (bounds.Width * ax), bounds.Y + (bounds.Height * ay));
-            return MapStyleLayer.Symbols(sourceLayer, icon, origin, !overlap, rule, (float)Number(layout, "icon-padding", 2), scale, rotation, IgnorePlacement(layout, "icon"));
+            return MapStyleLayer.Symbols(sourceLayer, icon, origin, !overlap, rule, (float)Number(layout, "icon-padding", 2), scale, rotation, IgnorePlacement(layout, "icon"), SymbolTranslation(paint, "icon"));
         }
 
-        return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(icons, selector, offset, new Vector2(ax, ay), !overlap, (float)Number(layout, "icon-padding", 2), pointScale: scale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "icon")), rule);
+        return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(icons, selector, offset, new Vector2(ax, ay), !overlap, (float)Number(layout, "icon-padding", 2), pointScale: scale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "icon"), screenTranslation: SymbolTranslation(paint, "icon")), rule);
+    }
+
+    private static Vector2 SymbolTranslation(JsonElement paint, string type)
+    {
+        (Vector2 offset, MapStyleExpression? expression) = Translation(paint, type);
+        if (expression is not null)
+        {
+            throw new NotSupportedException("Symbol translation currently requires a literal pair.");
+        }
+
+        return offset;
     }
 
     private static (Vector2 Offset, MapStyleExpression? Expression) Translation(JsonElement paint, string type)
