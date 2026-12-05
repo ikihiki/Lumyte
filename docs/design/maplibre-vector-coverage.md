@@ -323,3 +323,8 @@ Session272成功／GPU7スキップ、Maps104成功。record済みpaintのred→
 ## Camera halo color
 public HaloColorExpression／ResolveHaloColorをprepared labelへ追加しtext-halo-colorのzoom-only式を接続。fill色／既存snapshotは変更せず、literal text-opacityと色alphaを乗算。halo幅0／候補ゼロでも不正camera色をcanvas書込み前に拒否し、feature依存式も拒否する。既存halo二重charge・サイズ補償・shutdown契約を維持。
 Session276成功／GPU7スキップ。recorded stroke paintのred→blueとalpha、候補なしnull／数値／不正色のatomic failureを試験。動的opacity・feature依存halo・GPU画素比較は未対応／未検証。
+
+
+## Camera text opacity
+public OpacityExpression／ResolveColorOpacityを追加しtext-opacityのzoom-only式を接続。型はnumberに限定し[0,1]外を拒否する。literal／camera式のfill・halo色alphaへ乗算し、catalog snapshotは不変。prepared vector固形色のみを対象にし、camera opacity APIはfill override必須。候補なしでも不正値をpre-canvas検出し、feature依存opacityは拒否する。
+Session281成功／GPU7スキップ。実record paintの半透明fillとhaloのalpha、zoom補間、null／文字列／負値／1超の候補なしatomic failureを試験。公式default fallback・GPU差分・feature依存opacityは未対応／未検証。

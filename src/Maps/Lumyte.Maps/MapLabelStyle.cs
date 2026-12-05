@@ -41,7 +41,8 @@ public sealed class MapLabelStyle
     /// <param name="colorExpression">Optional camera-only solid fill override.</param>
     /// <param name="colorOpacity">Opacity multiplied into fill and halo color overrides.</param>
     /// <param name="haloColorExpression">Optional camera-only halo color override.</param>
-    public MapLabelStyle(IReadOnlyDictionary<string, TextLayout2D> layouts, string attributeName = "name", Vector2 offset = default, int maxLayouts = 4096, MapLabelPlacement placement = MapLabelPlacement.Point, bool avoidCollisions = false, float collisionPadding = 2, float haloWidth = 0, SRgba<float>? haloColor = null, float repeatDistance = 0, bool keepUpright = true, float maxAngle = 45, float pointScale = 1, float pointRotation = 0, bool ignorePlacement = false, Vector2 screenTranslation = default, MapStyleExpression? screenTranslationExpression = null, MapStyleExpression? pointRotationExpression = null, MapStyleExpression? pointScaleExpression = null, MapStyleExpression? colorExpression = null, float colorOpacity = 1, MapStyleExpression? haloColorExpression = null)
+    /// <param name="opacityExpression">Optional camera-only opacity multiplier; requires a fill override.</param>
+    public MapLabelStyle(IReadOnlyDictionary<string, TextLayout2D> layouts, string attributeName = "name", Vector2 offset = default, int maxLayouts = 4096, MapLabelPlacement placement = MapLabelPlacement.Point, bool avoidCollisions = false, float collisionPadding = 2, float haloWidth = 0, SRgba<float>? haloColor = null, float repeatDistance = 0, bool keepUpright = true, float maxAngle = 45, float pointScale = 1, float pointRotation = 0, bool ignorePlacement = false, Vector2 screenTranslation = default, MapStyleExpression? screenTranslationExpression = null, MapStyleExpression? pointRotationExpression = null, MapStyleExpression? pointScaleExpression = null, MapStyleExpression? colorExpression = null, float colorOpacity = 1, MapStyleExpression? haloColorExpression = null, MapStyleExpression? opacityExpression = null)
     {
         ArgumentNullException.ThrowIfNull(layouts);
         ArgumentException.ThrowIfNullOrWhiteSpace(attributeName);
@@ -101,6 +102,12 @@ public sealed class MapLabelStyle
             throw new ArgumentException("Fill overrides require camera-only expressions and bounded opacity.", nameof(colorExpression));
         }
 
+        if (opacityExpression is not null && (!opacityExpression.IsFeatureConstant || colorExpression is null))
+        {
+            throw new ArgumentException("Opacity expressions require camera-only evaluation and a fill override.", nameof(opacityExpression));
+        }
+
+        OpacityExpression = opacityExpression;
         HaloColorExpression = haloColorExpression;
         ColorExpression = colorExpression;
         ColorOpacity = colorOpacity;
@@ -206,6 +213,9 @@ public sealed class MapLabelStyle
     /// <summary>Gets the optional camera-only halo color expression.</summary>
     public MapStyleExpression? HaloColorExpression { get; }
 
+    /// <summary>Gets the optional camera-only opacity multiplier expression.</summary>
+    public MapStyleExpression? OpacityExpression { get; }
+
     /// <summary>Creates a bounded prepared vector icon catalog with a feature/zoom expression selector.</summary>
     /// <param name="icons">Named immutable vector snapshots; copied before returning.</param>
     /// <param name="selector">Expression producing an icon name. Missing names omit the icon.</param>
@@ -230,7 +240,8 @@ public sealed class MapLabelStyle
     /// <param name="colorExpression">Optional camera-only solid fill override.</param>
     /// <param name="colorOpacity">Opacity multiplied into fill and halo color overrides.</param>
     /// <param name="haloColorExpression">Optional camera-only halo color override.</param>
-    public static MapLabelStyle Icons(IReadOnlyDictionary<string, TextLayout2D> icons, MapStyleExpression selector, Vector2 offset = default, Vector2? anchor = null, bool avoidCollisions = true, float collisionPadding = 2, float haloWidth = 0, SRgba<float>? haloColor = null, MapLabelPlacement placement = MapLabelPlacement.Point, float repeatDistance = 0, bool keepUpright = true, float maxAngle = 45, float pointScale = 1, float pointRotation = 0, bool ignorePlacement = false, Vector2 screenTranslation = default, MapStyleExpression? screenTranslationExpression = null, MapStyleExpression? pointRotationExpression = null, MapStyleExpression? pointScaleExpression = null, MapStyleExpression? colorExpression = null, float colorOpacity = 1, MapStyleExpression? haloColorExpression = null)
+    /// <param name="opacityExpression">Optional camera-only opacity multiplier; requires a fill override.</param>
+    public static MapLabelStyle Icons(IReadOnlyDictionary<string, TextLayout2D> icons, MapStyleExpression selector, Vector2 offset = default, Vector2? anchor = null, bool avoidCollisions = true, float collisionPadding = 2, float haloWidth = 0, SRgba<float>? haloColor = null, MapLabelPlacement placement = MapLabelPlacement.Point, float repeatDistance = 0, bool keepUpright = true, float maxAngle = 45, float pointScale = 1, float pointRotation = 0, bool ignorePlacement = false, Vector2 screenTranslation = default, MapStyleExpression? screenTranslationExpression = null, MapStyleExpression? pointRotationExpression = null, MapStyleExpression? pointScaleExpression = null, MapStyleExpression? colorExpression = null, float colorOpacity = 1, MapStyleExpression? haloColorExpression = null, MapStyleExpression? opacityExpression = null)
     {
         ArgumentNullException.ThrowIfNull(icons);
         ArgumentNullException.ThrowIfNull(selector);
@@ -245,7 +256,7 @@ public sealed class MapLabelStyle
             throw new ArgumentOutOfRangeException(nameof(anchor));
         }
 
-        var style = new MapLabelStyle(new Dictionary<string, TextLayout2D>(), offset: offset, avoidCollisions: avoidCollisions, collisionPadding: collisionPadding, haloWidth: haloWidth, haloColor: haloColor, placement: placement, repeatDistance: repeatDistance, keepUpright: keepUpright, maxAngle: maxAngle, pointScale: pointScale, pointRotation: pointRotation, ignorePlacement: ignorePlacement, screenTranslation: screenTranslation, screenTranslationExpression: screenTranslationExpression, pointRotationExpression: pointRotationExpression, pointScaleExpression: pointScaleExpression, colorExpression: colorExpression, colorOpacity: colorOpacity, haloColorExpression: haloColorExpression)
+        var style = new MapLabelStyle(new Dictionary<string, TextLayout2D>(), offset: offset, avoidCollisions: avoidCollisions, collisionPadding: collisionPadding, haloWidth: haloWidth, haloColor: haloColor, placement: placement, repeatDistance: repeatDistance, keepUpright: keepUpright, maxAngle: maxAngle, pointScale: pointScale, pointRotation: pointRotation, ignorePlacement: ignorePlacement, screenTranslation: screenTranslation, screenTranslationExpression: screenTranslationExpression, pointRotationExpression: pointRotationExpression, pointScaleExpression: pointScaleExpression, colorExpression: colorExpression, colorOpacity: colorOpacity, haloColorExpression: haloColorExpression, opacityExpression: opacityExpression)
         {
             _icons = new(StringComparer.Ordinal),
             _iconSelector = selector,
@@ -383,7 +394,7 @@ public sealed class MapLabelStyle
         SRgba<float> color = value is SRgba<float> rgba ? rgba
             : value is string text && MapStyleColor.TryParse(text, out SRgba<float> parsed) ? parsed
             : throw new InvalidOperationException("Symbol fill must produce a color.");
-        color = new(color.R, color.G, color.B, color.A * ColorOpacity);
+        color = new(color.R, color.G, color.B, color.A * ResolveColorOpacity(zoom));
         _ = PaintGraph2D.Solid(color);
         return color;
     }
@@ -407,9 +418,32 @@ public sealed class MapLabelStyle
         SRgba<float> color = value is SRgba<float> rgba ? rgba
             : value is string text && MapStyleColor.TryParse(text, out SRgba<float> parsed) ? parsed
             : throw new InvalidOperationException("Symbol halo must produce a color.");
-        color = new(color.R, color.G, color.B, color.A * ColorOpacity);
+        color = new(color.R, color.G, color.B, color.A * ResolveColorOpacity(zoom));
         _ = PaintGraph2D.Solid(color);
         return color;
+    }
+
+    /// <summary>Resolves the bounded opacity multiplier before recording.</summary>
+    /// <param name="zoom">Finite camera zoom.</param>
+    /// <returns>Opacity in the closed interval zero to one.</returns>
+    public float ResolveColorOpacity(double zoom)
+    {
+        if (!double.IsFinite(zoom))
+        {
+            throw new ArgumentOutOfRangeException(nameof(zoom));
+        }
+
+        if (OpacityExpression is null)
+        {
+            return ColorOpacity;
+        }
+
+        if (OpacityExpression.Evaluate(_translationFeature, zoom) is not double value || !double.IsFinite(value) || value < 0 || value > 1)
+        {
+            throw new InvalidOperationException("Symbol opacity must produce a number in [0,1].");
+        }
+
+        return (float)value * ColorOpacity;
     }
 
     internal static MapLabelStyle ForSymbol(TextLayout2D symbol, Vector2 offset, bool avoidCollisions, float collisionPadding, float pointScale, float pointRotation, bool ignorePlacement, Vector2 screenTranslation, MapStyleExpression? screenTranslationExpression, MapStyleExpression? pointRotationExpression, MapStyleExpression? pointScaleExpression)

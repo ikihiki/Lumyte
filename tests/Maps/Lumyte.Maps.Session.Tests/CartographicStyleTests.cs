@@ -874,6 +874,47 @@ public sealed class CartographicStyleTests
         Assert.Throws<ArgumentException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D>(), haloColorExpression: MapStyleExpression.Parse("""["get","color"]""")));
     }
 
+    /// <summary>Camera opacity composes with fill and halo alpha without modifying snapshots.</summary>
+    /// <returns>The actual recorded paint assertions.</returns>
+    [Fact]
+    public async Task CameraTextOpacityAsync()
+    {
+        var catalogs = new Dictionary<string, MapLibreTextCatalog> { ["labels"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, ["Test Font"]) };
+        const string Json = """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[{"id":"labels","type":"symbol","source":"osm","source-layer":"poi","layout":{"text-font":["Test Font"],"text-field":"Cafe","text-allow-overlap":true},"paint":{"text-color":"#ff000080","text-halo-color":"blue","text-halo-width":2,"text-opacity":["interpolate",["linear"],["zoom"],0,0,2,1]}}]}""";
+        MapStyle style = MapLibreStyle.Parse(Json, "schema", "revision", "osm", null, catalogs);
+        MapLabelStyle label = style.Layers[0].Label!;
+        Assert.Equal(0, label.ResolveColorOpacity(0));
+        Assert.Equal(0.5f, label.ResolveColorOpacity(1));
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        scene.Map.SetCamera(new(0, 0, 1));
+        DrawList2D recording = Record(scene.Map);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        var commands = (IReadOnlyList<DrawingCommand2D>)property.GetValue(recording)!;
+        FillPathCommand2D fill = commands.OfType<FillPathCommand2D>().First();
+        StrokePathCommand2D stroke = commands.OfType<StrokePathCommand2D>().First();
+        Assert.InRange(Assert.IsType<SolidPaintNode2D>(fill.Paint.Root).Color.A, 0.2509f, 0.2511f);
+        Assert.Equal(0.5f, Assert.IsType<SolidPaintNode2D>(stroke.Paint.Root).Color.A);
+    }
+
+    /// <summary>Bad opacity fails before recording even without candidates.</summary>
+    /// <param name="result">Invalid opacity result.</param>
+    /// <returns>The atomic assertions.</returns>
+    [Theory]
+    [InlineData("null")]
+    [InlineData("-0.01")]
+    [InlineData("1.01")]
+    [InlineData("\"0.5\"")]
+    public async Task InvalidCameraOpacityAsync(string result)
+    {
+        var label = new MapLabelStyle(new Dictionary<string, TextLayout2D>(), colorExpression: MapStyleExpression.Parse("\"red\""), opacityExpression: MapStyleExpression.Parse(result));
+        await using Scene scene = await Scene.CreateAsync([MapStyleLayer.Labels("absent", label)]);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+        Assert.Throws<ArgumentException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D>(), colorExpression: MapStyleExpression.Parse("\"red\""), opacityExpression: MapStyleExpression.Parse("""["get","opacity"]""")));
+    }
+
     /// <summary>Camera rotation reaches literal and selected icon transforms.</summary>
     /// <param name="selected">Whether selection uses an expression.</param>
     /// <returns>The recording assertions.</returns>
