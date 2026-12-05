@@ -13,7 +13,8 @@ public sealed class MapStyleRule
     /// <param name="excludedAttributes">Any exact match rejects the feature; missing attributes are not matches.</param>
     /// <param name="sortKeyExpression">Optional finite numeric geometry sort key; stable ascending within each source tile.</param>
     /// <param name="visibilityExpression">Optional camera-only expression producing visible or none.</param>
-    public MapStyleRule(IReadOnlyList<MapTileAttribute>? attributes = null, double minZoom = 0, double maxZoom = 23, MapGeometryType? geometryType = null, IReadOnlyList<MapTileAttribute>? excludedAttributes = null, MapStyleExpression? sortKeyExpression = null, MapStyleExpression? visibilityExpression = null)
+    /// <param name="avoidSymbolEdges">Reject symbols whose padded ink crosses a source tile edge.</param>
+    public MapStyleRule(IReadOnlyList<MapTileAttribute>? attributes = null, double minZoom = 0, double maxZoom = 23, MapGeometryType? geometryType = null, IReadOnlyList<MapTileAttribute>? excludedAttributes = null, MapStyleExpression? sortKeyExpression = null, MapStyleExpression? visibilityExpression = null, bool avoidSymbolEdges = false)
     {
         if (!double.IsFinite(minZoom) || !double.IsFinite(maxZoom) || minZoom < 0 || maxZoom > 23 || minZoom >= maxZoom)
         {
@@ -46,6 +47,7 @@ public sealed class MapStyleRule
             throw new ArgumentException("Layer visibility cannot depend on feature data.", nameof(visibilityExpression));
         }
 
+        AvoidSymbolEdges = avoidSymbolEdges;
         VisibilityExpression = visibilityExpression;
         SortKeyExpression = sortKeyExpression;
         ExcludedAttributes = Array.AsReadOnly(excluded);
@@ -75,6 +77,9 @@ public sealed class MapStyleRule
 
     /// <summary>Gets the camera-only visible/none expression.</summary>
     public MapStyleExpression? VisibilityExpression { get; }
+
+    /// <summary>Gets a value indicating whether symbols must fit within source tile boundaries.</summary>
+    public bool AvoidSymbolEdges { get; }
 
     internal bool IncludePolygonOutlines { get; init; }
 

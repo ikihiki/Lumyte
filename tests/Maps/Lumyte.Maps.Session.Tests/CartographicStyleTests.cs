@@ -521,6 +521,7 @@ public sealed class CartographicStyleTests
     [InlineData("""{"icon-image":"marker","icon-ignore-placement":"true"}""")]
     [InlineData("""{"icon-image":"marker","icon-offset":[0]}""")]
     [InlineData("""{"icon-image":"marker","icon-anchor":"invalid"}""")]
+    [InlineData("""{"icon-image":"marker","symbol-avoid-edges":"true"}""")]
     public void RejectsUnsupportedPreparedIcons(string layout) => Assert.Throws<NotSupportedException>(() => MapLibreStyle.Parse(
         "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"icons\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":" + layout + "}]}", "schema", "revision", "osm", new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") }));
 
@@ -808,6 +809,51 @@ public sealed class CartographicStyleTests
         canvas.Begin();
         Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
         Assert.Equal(0, canvas.End().Count);
+    }
+
+    /// <summary>Symbol keys establish stable collision priority or painter order for prepared text and icons.</summary>
+    /// <param name="text">Use a prepared text catalog.</param>
+    /// <param name="overlap">Allow all symbols to paint in key order.</param>
+    /// <returns>Priority and paint assertions.</returns>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task SymbolSortPriorityAsync(bool text, bool overlap)
+    {
+        string prefix = text ? "text" : "icon";
+        string fields = text ? "\"text-font\":[\"Test Font\"],\"text-field\":\"Cafe\"" : "\"icon-image\":\"marker\"";
+        string layout = "{\"symbol-sort-key\":[\"case\",[\"==\",[\"id\"],1],2,1]," + fields + ",\"" + prefix + "-allow-overlap\":" + (overlap ? "true" : "false") + "}";
+        string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"x\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":" + layout + ",\"paint\":{\"" + prefix + "-color\":[\"match\",[\"id\"],1,\"red\",2,\"blue\",\"green\"]}}]}";
+        var texts = new Dictionary<string, MapLibreTextCatalog> { ["x"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, ["Test Font"]) };
+        MapStyle style = MapLibreStyle.Parse(json, "schema", "revision", "osm", new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") }, texts);
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray(), lineCase: 4);
+        DrawList2D recording = Record(scene.Map);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        FillPathCommand2D[] fills = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(recording)!).OfType<FillPathCommand2D>().ToArray();
+        Assert.Equal(overlap ? 6 : 1, fills.Length);
+        Assert.Equal(1, Assert.IsType<SolidPaintNode2D>(fills[0].Paint.Root).Color.B);
+        if (overlap)
+        {
+            Assert.Equal(1, Assert.IsType<SolidPaintNode2D>(fills[^1].Paint.Root).Color.R);
+        }
+    }
+
+    /// <summary>Edge avoidance checks transformed padded ink against the source tile, not only the viewport.</summary>
+    /// <param name="avoid">Require containment.</param>
+    /// <returns>Containment recording assertions.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SymbolAvoidSourceEdgesAsync(bool avoid)
+    {
+        string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"x\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":\"marker\",\"icon-size\":32,\"icon-allow-overlap\":true,\"symbol-avoid-edges\":" + (avoid ? "true" : "false") + "}}]}";
+        MapStyle style = MapLibreStyle.Parse(json, "schema", "revision", "osm", new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") });
+        Assert.Equal(avoid, style.Layers[0].Rule!.AvoidSymbolEdges);
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        DrawList2D recording = Record(scene.Map);
+        Assert.Equal(avoid ? 1 : 3, recording.Count);
     }
 
     /// <summary>Camera visibility gates all geometry, prepared symbols and background viewport passes.</summary>

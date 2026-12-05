@@ -86,8 +86,8 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 
 - `layout.symbol-placement`: 部分対応（point icon/text、line／line-center text。LineStringのみ、line anchor center／offset 0に限定）
 - `layout.symbol-spacing`: 基本対応（prepared line text、literal logical pixels、最小1）
-- `layout.symbol-avoid-edges`: 未対応
-- `layout.symbol-sort-key`: 未対応
+- `layout.symbol-avoid-edges`: 制限付き（literal boolean、最終ink・halo・paddingがsource tile内に収まる配置のみ。parent fallback／GPU比較未検証）
+- `layout.symbol-sort-key`: 制限付き（literal／feature・zoom数値式、tile内で安定昇順。衝突時は低key優先、overlap時は高keyを後描画。global bucket比較未検証）
 - `layout.symbol-z-order`: 未対応
 - `layout.icon-allow-overlap`: 基本対応（literal boolean、point iconのcollision判定）
 - `layout.icon-overlap`: 未対応
@@ -468,3 +468,17 @@ dummy feature avoids per-query allocations. Backgrounds with expressions remain
 ordered passes, not the always-on first-background fast path.
 Feature visibility, official default/fallback/typechecking differential tests and
 GPU/Browser parity remain open.
+
+
+## Symbol priority and source-edge group
+
+Prepared text/icon feature ordering reuses bounded stable sort-key machinery.
+Collision placement considers lower keys first; with overlap allowed, higher keys
+paint later. Ties preserve source feature order within each source tile; all
+sorting scratch/candidate reservations and invalid-key preflight remain shared.
+symbol-avoid-edges checks the final transformed ink, halo and collision padding
+against projected source-tile boundaries before accepting a collision box.
+Rejected edge candidates do not block later symbols. No per-glyph extra array or
+resource acquisition is added. Cross-tile/global symbol priorities, viewport-y
+symbol-z-order, combined icon/text placements, parent-fallback seam equivalence
+and GPU/reference comparisons remain open.

@@ -167,7 +167,7 @@ public static class MapLibreStyle
             };
 
             // The engine camera ends at 22; a spec maxzoom of 24 includes that endpoint.
-            var rule = new MapStyleRule(minZoom: Math.Min(minZoom, 22.999), maxZoom: Math.Min(maxZoom, 23), geometryType: geometry, sortKeyExpression: type is "fill" or "line" or "circle" && layout.ValueKind != JsonValueKind.Undefined && layout.TryGetProperty(type + "-sort-key", out JsonElement sortKey) ? MapStyleExpression.Parse(sortKey.GetRawText()) : null, visibilityExpression: visibilityExpression)
+            var rule = new MapStyleRule(minZoom: Math.Min(minZoom, 22.999), maxZoom: Math.Min(maxZoom, 23), geometryType: geometry, sortKeyExpression: type is "fill" or "line" or "circle" or "symbol" && layout.ValueKind != JsonValueKind.Undefined && layout.TryGetProperty(type + "-sort-key", out JsonElement sortKey) ? MapStyleExpression.Parse(sortKey.GetRawText()) : null, visibilityExpression: visibilityExpression, avoidSymbolEdges: type == "symbol" && SymbolAvoidEdges(layout))
             {
                 IncludePolygonOutlines = type == "line",
                 FeaturePredicate = layer.TryGetProperty("filter", out JsonElement filter) ? CompileFilter(filter) : null,
@@ -295,7 +295,7 @@ public static class MapLibreStyle
 
     private static MapStyleLayer TextSymbol(string id, string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts)
     {
-        Check(layout, "visibility", "symbol-placement", "text-field", "text-font", "text-size", "text-anchor", "text-offset", "text-padding", "text-allow-overlap", "text-ignore-placement", "text-transform", "symbol-spacing", "text-keep-upright", "text-max-angle", "text-rotate");
+        Check(layout, "visibility", "symbol-sort-key", "symbol-avoid-edges", "symbol-placement", "text-field", "text-font", "text-size", "text-anchor", "text-offset", "text-padding", "text-allow-overlap", "text-ignore-placement", "text-transform", "symbol-spacing", "text-keep-upright", "text-max-angle", "text-rotate");
         Check(paint, "text-color", "text-opacity", "text-halo-width", "text-halo-color", "text-translate", "text-translate-anchor");
         if (texts is null || !texts.TryGetValue(id, out MapLibreTextCatalog? catalog) || catalog is null)
         {
@@ -427,6 +427,21 @@ public static class MapLibreStyle
         return MapStyleLayer.Labels(sourceLayer, MapLabelStyle.Icons(prepared, selector, offset, anchor, !overlap, (float)Number(layout, "text-padding", 2), haloWidth, haloColor, placement, placementName == "line" ? spacing : 0, upright, maxAngle, pointScale: pointScale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "text"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: sizeExpression, colorExpression: colorExpression, colorOpacity: (float)opacity, haloColorExpression: haloColorExpression, opacityExpression: opacityExpression, haloWidthExpression: haloWidthExpression), rule);
     }
 
+    private static bool SymbolAvoidEdges(JsonElement layout)
+    {
+        if (layout.ValueKind == JsonValueKind.Undefined || !layout.TryGetProperty("symbol-avoid-edges", out JsonElement value))
+        {
+            return false;
+        }
+
+        return value.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            _ => throw new NotSupportedException("symbol-avoid-edges requires a literal boolean."),
+        };
+    }
+
     private static bool IgnorePlacement(JsonElement layout, string prefix)
     {
         if (!layout.TryGetProperty(prefix + "-ignore-placement", out JsonElement value))
@@ -444,7 +459,7 @@ public static class MapLibreStyle
 
     private static MapStyleLayer Symbol(string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, TextLayout2D>? icons)
     {
-        Check(layout, "visibility", "symbol-placement", "icon-image", "icon-offset", "icon-anchor", "icon-padding", "icon-allow-overlap", "icon-ignore-placement", "icon-size", "icon-rotate");
+        Check(layout, "visibility", "symbol-sort-key", "symbol-avoid-edges", "symbol-placement", "icon-image", "icon-offset", "icon-anchor", "icon-padding", "icon-allow-overlap", "icon-ignore-placement", "icon-size", "icon-rotate");
         Check(paint, "icon-translate", "icon-translate-anchor", "icon-color", "icon-opacity", "icon-halo-color", "icon-halo-width");
         if (String(layout, "symbol-placement", "point") != "point")
         {

@@ -219,7 +219,7 @@ public sealed class MapStyleLayer
             throw new ArgumentException("Background paint cannot depend on feature data.");
         }
 
-        if (rule is not null && (rule.Attributes.Count != 0 || rule.ExcludedAttributes.Count != 0 || rule.GeometryType is not null || rule.FeaturePredicate is not null || rule.SortKeyExpression is not null))
+        if (rule is not null && (rule.AvoidSymbolEdges || rule.Attributes.Count != 0 || rule.ExcludedAttributes.Count != 0 || rule.GeometryType is not null || rule.FeaturePredicate is not null || rule.SortKeyExpression is not null))
         {
             throw new ArgumentException("Background rules may only constrain zoom.", nameof(rule));
         }

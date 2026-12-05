@@ -208,7 +208,15 @@ public sealed partial class MapSession
                 continue;
             }
 
-            foreach (MapTileFeature feature in layer.Features)
+            LabelBox? tileBounds = null;
+            if (paint.Rule?.AvoidSymbolEdges == true)
+            {
+                Vector2 first = ProjectSourceAnchor(0, 0, layer.Extent, item, placement, copy, cameraX, cameraY);
+                Vector2 last = ProjectSourceAnchor(layer.Extent, layer.Extent, layer.Extent, item, placement, copy, cameraX, cameraY);
+                tileBounds = new(first.X, first.Y, last.X, last.Y);
+            }
+
+            foreach (MapTileFeature feature in OrderedGeometryFeatures(layer, paint))
             {
                 if (accepted.Count >= _options.MaxLabels || !Eligible(feature, paint) || !style.TryGet(feature, Camera.Zoom, out TextLayout2D? layout, out _))
                 {
@@ -228,7 +236,7 @@ public sealed partial class MapSession
                                     * Matrix3x2.CreateRotation(style.ResolvePointRotation(feature, Camera.Zoom) * MathF.PI / 180)
                                     * Matrix3x2.CreateTranslation(anchor);
                                 GlyphPlacement[] glyphs = layout!.Geometry.Select(geometry => new GlyphPlacement(geometry, transform)).ToArray();
-                                RecordLabel(canvas, layout, style, feature, default, glyphs, accepted);
+                                RecordLabel(canvas, layout, style, feature, default, glyphs, accepted, tileBounds);
                             }
                         }
                     }
@@ -239,7 +247,7 @@ public sealed partial class MapSession
                     {
                         Vector2 anchor = ProjectSourceAnchor(sourceAnchor.X, sourceAnchor.Y, layer.Extent, item, placement, copy, cameraX, cameraY);
                         Rect2D bounds = layout!.Bounds;
-                        RecordLabel(canvas, layout, style, feature, anchor + style.Offset - new Vector2(bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2)), null, accepted);
+                        RecordLabel(canvas, layout, style, feature, anchor + style.Offset - new Vector2(bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2)), null, accepted, tileBounds);
                     }
                 }
                 else
@@ -280,13 +288,13 @@ public sealed partial class MapSession
                                 GlyphPlacement[]? glyphs = CurvedGlyphs(layout, line, style.Offset, distance, style.KeepUpright, style.MaxAngle);
                                 if (glyphs is not null)
                                 {
-                                    RecordLabel(canvas, layout, style, feature, default, glyphs, accepted);
+                                    RecordLabel(canvas, layout, style, feature, default, glyphs, accepted, tileBounds);
                                 }
                             }
                             else
                             {
                                 Rect2D bounds = layout.Bounds;
-                                RecordLabel(canvas, layout, style, feature, anchor + style.Offset - new Vector2(bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2)), null, accepted);
+                                RecordLabel(canvas, layout, style, feature, anchor + style.Offset - new Vector2(bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2)), null, accepted, tileBounds);
                             }
                         }
                     }
@@ -316,7 +324,7 @@ public sealed partial class MapSession
         return result;
     }
 
-    private void RecordLabel(DrawingCanvas2D canvas, TextLayout2D layout, MapLabelStyle style, MapTileFeature feature, Vector2 origin, GlyphPlacement[]? curved, List<LabelBox> accepted)
+    private void RecordLabel(DrawingCanvas2D canvas, TextLayout2D layout, MapLabelStyle style, MapTileFeature feature, Vector2 origin, GlyphPlacement[]? curved, List<LabelBox> accepted, LabelBox? tileBounds)
     {
         if (accepted.Count >= _options.MaxLabels || layout.Geometry.Count == 0)
         {
@@ -336,6 +344,11 @@ public sealed partial class MapSession
 
         LabelBox ink = PlacementBounds(placements, ((double)style.ResolveHaloWidth(feature, Camera.Zoom) / 2) * style.ResolvePointScale(feature, Camera.Zoom));
         LabelBox bounds = new(ink.Left - style.CollisionPadding, ink.Top - style.CollisionPadding, ink.Right + style.CollisionPadding, ink.Bottom + style.CollisionPadding);
+        if (tileBounds is { } tile && (bounds.Left < tile.Left || bounds.Right > tile.Right || bounds.Top < tile.Top || bounds.Bottom > tile.Bottom))
+        {
+            return;
+        }
+
         if (ink.Left >= _viewport.X || ink.Right <= 0 || ink.Top >= _viewport.Y || ink.Bottom <= 0
             || (style.AvoidCollisions && accepted.Any(other => !other.IgnorePlacement && bounds.Left < other.Right && bounds.Right > other.Left && bounds.Top < other.Bottom && bounds.Bottom > other.Top)))
         {
