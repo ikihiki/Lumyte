@@ -14,3 +14,14 @@ The direct evaluator does not apply property fallback; parse/runtime errors are
 recorded as errors. Number formatting, property-specific defaults/type checking,
 color/format/image values and comprehensive upstream fixtures remain out of scope
 for this small corpus. No renderer is delegated to JavaScript.
+
+The corpus now includes176 cases, including118 added interpolation inputs:
+cubic-Bezier numeric curves and arrays, interval/end-point clamping, single-stop
+constants, zero-base exponential behavior and rejected control specifications.
+Cubic timing reuses Lumyte.Mathematics.CubicBezierTiming, whose bounded inverse-x
+solver is more precise than the official package's unit-Bezier x-error1e-6
+termination. Only those fixtures carry an explicit absolute result tolerance5e-6;
+all other numeric cases retain1e-10. The test limits accepted tolerance values.
+Analytical native tests separately assert exact curve results to12 decimal places.
+These normalized authored examples do not establish arbitrary-magnitude error
+bounds, full static expression typing or comprehensive upstream compatibility.

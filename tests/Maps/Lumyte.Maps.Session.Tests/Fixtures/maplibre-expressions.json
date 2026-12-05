@@ -566,6 +566,2155 @@
         "123"
       ],
       "expected": true
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          0,
+          1,
+          1
+        ],
+        -5,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          0,
+          1,
+          1
+        ],
+        -3,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          0,
+          1,
+          1
+        ],
+        -2,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.05000009252140515,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          0,
+          1,
+          1
+        ],
+        0,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.15000056928667263,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          0,
+          1,
+          1
+        ],
+        2,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.25000000143119466,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          0,
+          1,
+          1
+        ],
+        5,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.40000006483998635,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          0,
+          1,
+          1
+        ],
+        10,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.6499999999996023,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          0,
+          1,
+          1
+        ],
+        16,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.9499999074785948,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          0,
+          1,
+          1
+        ],
+        17,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 1,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          0,
+          1,
+          1
+        ],
+        20,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 1,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0.25,
+          0.1,
+          0.25,
+          1
+        ],
+        -5,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0.25,
+          0.1,
+          0.25,
+          1
+        ],
+        -3,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0.25,
+          0.1,
+          0.25,
+          1
+        ],
+        -2,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.03295146749129379,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0.25,
+          0.1,
+          0.25,
+          1
+        ],
+        0,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.1854559034339236,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0.25,
+          0.1,
+          0.25,
+          1
+        ],
+        2,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.40851059301560033,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0.25,
+          0.1,
+          0.25,
+          1
+        ],
+        5,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.682540506014571,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0.25,
+          0.1,
+          0.25,
+          1
+        ],
+        10,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.9159338487889679,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0.25,
+          0.1,
+          0.25,
+          1
+        ],
+        16,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.9986245414504091,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0.25,
+          0.1,
+          0.25,
+          1
+        ],
+        17,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 1,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0.25,
+          0.1,
+          0.25,
+          1
+        ],
+        20,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 1,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0.42,
+          0,
+          1,
+          1
+        ],
+        -5,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0.42,
+          0,
+          1,
+          1
+        ],
+        -3,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0.42,
+          0,
+          1,
+          1
+        ],
+        -2,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.004474615375935143,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0.42,
+          0,
+          1,
+          1
+        ],
+        0,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.03657746602908313,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0.42,
+          0,
+          1,
+          1
+        ],
+        2,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.09346465099396767,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0.42,
+          0,
+          1,
+          1
+        ],
+        5,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.21486093875274645,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0.42,
+          0,
+          1,
+          1
+        ],
+        10,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.4905382884397863,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0.42,
+          0,
+          1,
+          1
+        ],
+        16,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.9177577958848219,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0.42,
+          0,
+          1,
+          1
+        ],
+        17,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 1,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0.42,
+          0,
+          1,
+          1
+        ],
+        20,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 1,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          0,
+          0.58,
+          1
+        ],
+        -5,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          0,
+          0.58,
+          1
+        ],
+        -3,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          0,
+          0.58,
+          1
+        ],
+        -2,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.08224220411517791,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          0,
+          0.58,
+          1
+        ],
+        0,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.2358694041032102,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          0,
+          0.58,
+          1
+        ],
+        2,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.378138130826099,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          0,
+          0.58,
+          1
+        ],
+        5,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.5708802366036794,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          0,
+          0.58,
+          1
+        ],
+        10,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.829833063662277,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          0,
+          0.58,
+          1
+        ],
+        16,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.9955253846240648,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          0,
+          0.58,
+          1
+        ],
+        17,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 1,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          0,
+          0.58,
+          1
+        ],
+        20,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 1,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          1,
+          0,
+          1
+        ],
+        -5,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          1,
+          0,
+          1
+        ],
+        -3,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          1,
+          0,
+          1
+        ],
+        -2,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.7480446371679359,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          1,
+          0,
+          1
+        ],
+        0,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.8970559707941586,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          1,
+          0,
+          1
+        ],
+        2,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.9493307858669767,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          1,
+          0,
+          1
+        ],
+        5,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.9817683430959336,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          1,
+          0,
+          1
+        ],
+        10,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.9976067533071363,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          1,
+          0,
+          1
+        ],
+        16,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.9999951281300394,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          1,
+          0,
+          1
+        ],
+        17,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 1,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          1,
+          0,
+          1
+        ],
+        20,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 1,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          1,
+          0,
+          1,
+          0
+        ],
+        -5,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          1,
+          0,
+          1,
+          0
+        ],
+        -3,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          1,
+          0,
+          1,
+          0
+        ],
+        -2,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.0000048718699607403,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          1,
+          0,
+          1,
+          0
+        ],
+        0,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.00014662781679485208,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          1,
+          0,
+          1,
+          0
+        ],
+        2,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.0007645474226511322,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          1,
+          0,
+          1,
+          0
+        ],
+        5,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.0038379837809347215,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          1,
+          0,
+          1,
+          0
+        ],
+        10,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.02574296294763483,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          1,
+          0,
+          1,
+          0
+        ],
+        16,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.2519553628320643,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          1,
+          0,
+          1,
+          0
+        ],
+        17,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 1,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          1,
+          0,
+          1,
+          0
+        ],
+        20,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 1,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0.1,
+          0.9,
+          0.9,
+          0.1
+        ],
+        -5,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0.1,
+          0.9,
+          0.9,
+          0.1
+        ],
+        -3,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0.1,
+          0.9,
+          0.9,
+          0.1
+        ],
+        -2,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.22344855882331252,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0.1,
+          0.9,
+          0.9,
+          0.1
+        ],
+        0,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.3807920190096552,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0.1,
+          0.9,
+          0.9,
+          0.1
+        ],
+        2,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.4468223045781649,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0.1,
+          0.9,
+          0.9,
+          0.1
+        ],
+        5,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.4874185174643188,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0.1,
+          0.9,
+          0.9,
+          0.1
+        ],
+        10,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.5217414561154889,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0.1,
+          0.9,
+          0.9,
+          0.1
+        ],
+        16,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 0.7765514411766871,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0.1,
+          0.9,
+          0.9,
+          0.1
+        ],
+        17,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 1,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0.1,
+          0.9,
+          0.9,
+          0.1
+        ],
+        20,
+        -3,
+        0,
+        17,
+        1
+      ],
+      "expected": 1,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          0,
+          1,
+          1
+        ],
+        [
+          "get",
+          "rank"
+        ],
+        0,
+        [
+          "literal",
+          [
+            0,
+            10
+          ]
+        ],
+        10,
+        [
+          "literal",
+          [
+            10,
+            0
+          ]
+        ]
+      ],
+      "expected": [
+        2.0000003302068428,
+        7.999999669793157
+      ],
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0.25,
+          0.1,
+          0.25,
+          1
+        ],
+        [
+          "get",
+          "rank"
+        ],
+        0,
+        [
+          "literal",
+          [
+            0,
+            10
+          ]
+        ],
+        10,
+        [
+          "literal",
+          [
+            10,
+            0
+          ]
+        ]
+      ],
+      "expected": [
+        2.9524455671683443,
+        7.047554432831656
+      ],
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0.42,
+          0,
+          1,
+          1
+        ],
+        [
+          "get",
+          "rank"
+        ],
+        0,
+        [
+          "literal",
+          [
+            0,
+            10
+          ]
+        ],
+        10,
+        [
+          "literal",
+          [
+            10,
+            0
+          ]
+        ]
+      ],
+      "expected": [
+        0.6228200132556937,
+        9.377179986744306
+      ],
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          0,
+          0.58,
+          1
+        ],
+        [
+          "get",
+          "rank"
+        ],
+        0,
+        [
+          "literal",
+          [
+            0,
+            10
+          ]
+        ],
+        10,
+        [
+          "literal",
+          [
+            10,
+            0
+          ]
+        ]
+      ],
+      "expected": [
+        3.083660667166552,
+        6.916339332833449
+      ],
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        -1,
+        0,
+        23
+      ],
+      "expected": 23
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        0,
+        0,
+        23
+      ],
+      "expected": 23
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        1,
+        0,
+        23
+      ],
+      "expected": 23
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "linear"
+        ],
+        5,
+        0,
+        23
+      ],
+      "expected": 23
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "exponential",
+          0
+        ],
+        -1,
+        0,
+        23
+      ],
+      "expected": 23
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "exponential",
+          0
+        ],
+        0,
+        0,
+        23
+      ],
+      "expected": 23
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "exponential",
+          0
+        ],
+        1,
+        0,
+        23
+      ],
+      "expected": 23
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "exponential",
+          0
+        ],
+        5,
+        0,
+        23
+      ],
+      "expected": 23
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          1,
+          0,
+          1
+        ],
+        -1,
+        0,
+        23
+      ],
+      "expected": 23,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          1,
+          0,
+          1
+        ],
+        0,
+        0,
+        23
+      ],
+      "expected": 23,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          1,
+          0,
+          1
+        ],
+        1,
+        0,
+        23
+      ],
+      "expected": 23,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          1,
+          0,
+          1
+        ],
+        5,
+        0,
+        23
+      ],
+      "expected": 23,
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "exponential",
+          0
+        ],
+        -1,
+        0,
+        0,
+        10,
+        1
+      ],
+      "expected": 0
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "exponential",
+          0
+        ],
+        0,
+        0,
+        0,
+        10,
+        1
+      ],
+      "expected": 0
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "exponential",
+          0
+        ],
+        1,
+        0,
+        0,
+        10,
+        1
+      ],
+      "expected": 1
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "exponential",
+          0
+        ],
+        5,
+        0,
+        0,
+        10,
+        1
+      ],
+      "expected": 1
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "exponential",
+          0
+        ],
+        10,
+        0,
+        0,
+        10,
+        1
+      ],
+      "expected": 1
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "exponential",
+          0
+        ],
+        11,
+        0,
+        0,
+        10,
+        1
+      ],
+      "expected": 1
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "exponential",
+          0.5
+        ],
+        -1,
+        0,
+        0,
+        10,
+        1
+      ],
+      "expected": 0
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "exponential",
+          0.5
+        ],
+        0,
+        0,
+        0,
+        10,
+        1
+      ],
+      "expected": 0
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "exponential",
+          0.5
+        ],
+        1,
+        0,
+        0,
+        10,
+        1
+      ],
+      "expected": 0.5004887585532747
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "exponential",
+          0.5
+        ],
+        5,
+        0,
+        0,
+        10,
+        1
+      ],
+      "expected": 0.9696969696969697
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "exponential",
+          0.5
+        ],
+        10,
+        0,
+        0,
+        10,
+        1
+      ],
+      "expected": 1
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "exponential",
+          0.5
+        ],
+        11,
+        0,
+        0,
+        10,
+        1
+      ],
+      "expected": 1
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "exponential",
+          1
+        ],
+        -1,
+        0,
+        0,
+        10,
+        1
+      ],
+      "expected": 0
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "exponential",
+          1
+        ],
+        0,
+        0,
+        0,
+        10,
+        1
+      ],
+      "expected": 0
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "exponential",
+          1
+        ],
+        1,
+        0,
+        0,
+        10,
+        1
+      ],
+      "expected": 0.1
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "exponential",
+          1
+        ],
+        5,
+        0,
+        0,
+        10,
+        1
+      ],
+      "expected": 0.5
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "exponential",
+          1
+        ],
+        10,
+        0,
+        0,
+        10,
+        1
+      ],
+      "expected": 1
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "exponential",
+          1
+        ],
+        11,
+        0,
+        0,
+        10,
+        1
+      ],
+      "expected": 1
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "exponential",
+          2
+        ],
+        -1,
+        0,
+        0,
+        10,
+        1
+      ],
+      "expected": 0
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "exponential",
+          2
+        ],
+        0,
+        0,
+        0,
+        10,
+        1
+      ],
+      "expected": 0
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "exponential",
+          2
+        ],
+        1,
+        0,
+        0,
+        10,
+        1
+      ],
+      "expected": 0.0009775171065493646
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "exponential",
+          2
+        ],
+        5,
+        0,
+        0,
+        10,
+        1
+      ],
+      "expected": 0.030303030303030304
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "exponential",
+          2
+        ],
+        10,
+        0,
+        0,
+        10,
+        1
+      ],
+      "expected": 1
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "exponential",
+          2
+        ],
+        11,
+        0,
+        0,
+        10,
+        1
+      ],
+      "expected": 1
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier"
+        ],
+        5,
+        0,
+        0,
+        10,
+        1
+      ],
+      "error": true
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          0,
+          1
+        ],
+        5,
+        0,
+        0,
+        10,
+        1
+      ],
+      "error": true
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          0,
+          1,
+          1,
+          1
+        ],
+        5,
+        0,
+        0,
+        10,
+        1
+      ],
+      "error": true
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          -0.1,
+          0,
+          1,
+          1
+        ],
+        5,
+        0,
+        0,
+        10,
+        1
+      ],
+      "error": true
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          0,
+          1,
+          1.1
+        ],
+        5,
+        0,
+        0,
+        10,
+        1
+      ],
+      "error": true
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          0,
+          "0",
+          1,
+          1
+        ],
+        5,
+        0,
+        0,
+        10,
+        1
+      ],
+      "error": true
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          null,
+          0,
+          1,
+          1
+        ],
+        5,
+        0,
+        0,
+        10,
+        1
+      ],
+      "error": true
+    },
+    {
+      "expression": [
+        "interpolate",
+        [
+          "cubic-bezier",
+          [
+            "get",
+            "rank"
+          ],
+          0,
+          1,
+          1
+        ],
+        5,
+        0,
+        0,
+        10,
+        1
+      ],
+      "error": true
     }
   ]
 }

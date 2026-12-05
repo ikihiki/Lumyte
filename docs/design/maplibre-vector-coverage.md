@@ -1021,3 +1021,22 @@ catalog and retires through the real consuming submission for all alpha/rotation
 pixel checks. Official Fallout Session453 passed/0 skipped (445 CPU +8 Vulkan):
 /tmp/lumyte-sprite-catalog-verified.log. This does not automate HTTP acquisition/
 upload of every atlas or implement SDF/bitmap tint/halo/pattern compatibility.
+
+## Local cubic interpolation/reference group
+
+`interpolate` now accepts cubic-bezier modes with four finite literal controls in
+[0,1], reusing the existing bounded Mathematics inverse-x timing solver (no new
+package or copied JavaScript renderer). Numeric values, numeric arrays and colors
+share the timing factor; clamp endpoints and lazy inactive stop outputs remain.
+Single-stop interpolation constants and exponential base0 are now accepted.
+Malformed mode controls and nonascending stops reject before recording.
+
+Official27.1.0 authored differential corpus expanded58→176 cases. Bezier fixtures
+alone explicitly permit5e-6 absolute output difference because the reference
+solver terminates at x-error1e-6; existing fixtures retain1e-10. Analytical numeric
+results and array/color behavior have separate native regression tests; actual
+imported camera line-width recording is checked as well. Full Session469 passed,
+0 skipped, including8 existing actual software-Vulkan tests; no new cubic-specific
+GPU parity claim. Static output typing/property defaults, LAB/HCL/OKLab/OKLCH
+interpolation, arbitrary-magnitude solver/reference error bounds and comprehensive
+upstream fixtures remain unfinished. All changes local; no push/publication.

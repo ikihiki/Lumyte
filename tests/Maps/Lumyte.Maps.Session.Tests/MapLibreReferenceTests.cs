@@ -24,17 +24,19 @@ public sealed class MapLibreReferenceTests
             }
             else
             {
-                Compare(fixture.GetProperty("expected"), MapStyleExpression.Parse(expression).Evaluate(feature, 5), expression);
+                double tolerance = fixture.TryGetProperty("tolerance", out JsonElement precision) ? precision.GetDouble() : 1e-10;
+                Assert.InRange(tolerance, 1e-10, 5e-6);
+                Compare(fixture.GetProperty("expected"), MapStyleExpression.Parse(expression).Evaluate(feature, 5), expression, tolerance);
             }
         }
     }
 
-    private static void Compare(JsonElement expected, object? actual, string expression)
+    private static void Compare(JsonElement expected, object? actual, string expression, double tolerance)
     {
         switch (expected.ValueKind)
         {
             case JsonValueKind.Number:
-                Assert.True(actual is double or float or long or ulong && Math.Abs(Convert.ToDouble(actual, System.Globalization.CultureInfo.InvariantCulture) - expected.GetDouble()) <= 1e-10, expression);
+                Assert.True(actual is double or float or long or ulong && Math.Abs(Convert.ToDouble(actual, System.Globalization.CultureInfo.InvariantCulture) - expected.GetDouble()) <= tolerance, expression);
                 break;
             case JsonValueKind.String:
                 Assert.Equal(expected.GetString(), Assert.IsType<string>(actual));
@@ -51,7 +53,7 @@ public sealed class MapLibreReferenceTests
                 Assert.Equal(expected.GetArrayLength(), values.Count);
                 for (int index = 0; index < values.Count; index++)
                 {
-                    Compare(expected[index], values[index], expression);
+                    Compare(expected[index], values[index], expression, tolerance);
                 }
 
                 break;

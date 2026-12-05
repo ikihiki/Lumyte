@@ -11,6 +11,22 @@ namespace Lumyte.Maps.Session.Tests;
 /// <summary>Bounded cartographic paint selection, line work, symbols and text placement.</summary>
 public sealed class CartographicStyleTests
 {
+    /// <summary>Camera cubic timing reaches the shared dynamic line paint recorder, not only isolated expression results.</summary>
+    /// <returns>Actual recorded stroke widths.</returns>
+    [Fact]
+    public async Task CubicCameraLinePaintAsync()
+    {
+        const string Json = """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[{"id":"line","type":"line","source":"osm","source-layer":"roads","paint":{"line-width":["interpolate",["cubic-bezier",0,1,0,1],["zoom"],0,0,8,8]}}]}""";
+        MapStyle imported = MapLibreStyle.Parse(Json, "schema", "v1", "osm");
+        await using Scene scene = await Scene.CreateAsync(imported.Layers.ToArray());
+        scene.Map.SetCamera(new(0, 0, 1));
+        DrawList2D draw = Record(scene.Map);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        StrokePathCommand2D[] strokes = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(draw)!).OfType<StrokePathCommand2D>().ToArray();
+        Assert.NotEmpty(strokes);
+        Assert.All(strokes, stroke => Assert.Equal(7f, stroke.Style.Width));
+    }
+
     /// <summary>Polygon patterns select by attributes, preserve borrowed catalog copies and translate world phase with geometry.</summary>
     /// <returns>Exact source region, opacity and omission assertions.</returns>
     [Fact]

@@ -8,6 +8,52 @@ public sealed class MapStyleExpressionTests
 {
     private static readonly MapTileFeature _feature = new(42, MapGeometryType.Point, [], [new("kind", "park"), new("rank", 2L)]);
 
+    /// <summary>Bezier interpolation reuses the bounded Mathematics inverse-x solver with exact endpoints and interval scaling.</summary>
+    /// <param name="input">Interpolation input.</param>
+    /// <param name="expected">Analytically known output.</param>
+    [Theory]
+    [InlineData(-1, 10)]
+    [InlineData(0, 10)]
+    [InlineData(0.125, 17)]
+    [InlineData(1, 18)]
+    [InlineData(2, 18)]
+    public void CubicBezierResults(double input, double expected)
+    {
+        var feature = new MapTileFeature(1, MapGeometryType.Point, [], [new("input", input)]);
+        Assert.Equal(expected, Assert.IsType<double>(MapStyleExpression.Parse("""["interpolate",["cubic-bezier",0,1,0,1],["get","input"],0,10,1,18]""").Evaluate(feature, 0)), 12);
+    }
+
+    /// <summary>Colors, numeric arrays, non-unit intervals and lazy stop branches use the same timing curve.</summary>
+    [Fact]
+    public void CubicBezierOutputTypes()
+    {
+        SRgba<float> color = Assert.IsType<SRgba<float>>(MapStyleExpression.Parse("""["interpolate",["cubic-bezier",0,1,0,1],0.125,0,["rgba",255,0,0,0.25],1,["rgba",0,0,255,0.75]]""").Evaluate(_feature, 0));
+        Assert.Equal(0.125f, color.R);
+        Assert.Equal(0.875f, color.B);
+        Assert.Equal(0.6875f, color.A);
+        IReadOnlyList<object?> values = Assert.IsAssignableFrom<IReadOnlyList<object?>>(MapStyleExpression.Parse("""["interpolate",["cubic-bezier",0,1,0,1],2,0,["literal",[0,10]],16,["literal",[8,2]]]""").Evaluate(_feature, 0));
+        Assert.Equal(new object?[] { 7d, 3d }, values);
+        Assert.Throws<NotSupportedException>(() => ((IList<object?>)values)[0] = 1);
+        Assert.Equal(7d, MapStyleExpression.Parse("""["interpolate",["cubic-bezier",0,1,0,1],-1,0,7,1,["/",1,0]]""").Evaluate(_feature, 0));
+    }
+
+    /// <summary>Single-stop functions are constant and zero-base exponentials retain their discontinuity.</summary>
+    [Fact]
+    public void DegenerateInterpolation()
+    {
+        foreach (double input in new[] { -1d, 0d, 1d, 5d })
+        {
+            var feature = new MapTileFeature(1, MapGeometryType.Point, [], [new("input", input)]);
+            Assert.Equal(23d, MapStyleExpression.Parse("""["interpolate",["linear"],["get","input"],0,23]""").Evaluate(feature, 0));
+        }
+
+        Assert.Equal(0d, MapStyleExpression.Parse("""["interpolate",["exponential",0],0,0,0,10,1]""").Evaluate(_feature, 0));
+        Assert.Equal(1d, MapStyleExpression.Parse("""["interpolate",["exponential",0],0.1,0,0,10,1]""").Evaluate(_feature, 0));
+        Assert.Throws<NotSupportedException>(() => MapStyleExpression.Parse("""["interpolate",["linear"],0]"""));
+        Assert.Throws<NotSupportedException>(() => MapStyleExpression.Parse("""["interpolate",["cubic-bezier",0,0,1,1],0,1,3,1,4]"""));
+        Assert.Throws<NotSupportedException>(() => MapStyleExpression.Parse("""["interpolate",["cubic-bezier",0,0,1,1],0,1,3,0,4]"""));
+    }
+
     /// <summary>Numbers, branches and zoom functions evaluate without implicit scalar equality coercion.</summary>
     /// <param name="json">Expression.</param>
     /// <param name="expected">Expected numeric result at zoom five.</param>

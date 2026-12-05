@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Lumyte.Mathematics;
 using Lumyte.Mathematics.Colors;
 
 namespace Lumyte.Maps;
@@ -137,15 +138,39 @@ public sealed class MapStyleExpression
 
         int n = value.GetArrayLength() - 1;
         var args = new Func<Evaluation, object?>[n];
+        CubicBezierTiming? timing = null;
         if (op == "interpolate")
         {
-            Require(n >= 6 && n % 2 == 0, op);
+            Require(n >= 4 && n % 2 == 0, op);
             JsonElement mode = value[1];
             Require(mode.ValueKind == JsonValueKind.Array && mode.GetArrayLength() >= 1, op);
+            Require(mode[0].ValueKind == JsonValueKind.String, op);
             string? curve = mode[0].GetString();
-            Require((curve == "linear" && mode.GetArrayLength() == 1) || (curve == "exponential" && mode.GetArrayLength() == 2), op);
-            double basis = curve == "linear" ? 1 : mode[1].GetDouble();
-            Require(double.IsFinite(basis) && basis > 0, op);
+            Require(
+                (curve == "linear" && mode.GetArrayLength() == 1) ||
+                (curve == "exponential" && mode.GetArrayLength() == 2) ||
+                (curve == "cubic-bezier" && mode.GetArrayLength() == 5),
+                op);
+            double basis = 1;
+            if (curve == "exponential")
+            {
+                Require(mode[1].ValueKind == JsonValueKind.Number, op);
+                basis = mode[1].GetDouble();
+                Require(double.IsFinite(basis) && basis >= 0, op);
+            }
+            else if (curve == "cubic-bezier")
+            {
+                for (int control = 1; control <= 4; control++)
+                {
+                    Require(
+                        mode[control].ValueKind == JsonValueKind.Number &&
+                        mode[control].TryGetDouble(out double coordinate) && double.IsFinite(coordinate) && coordinate is >= 0 and <= 1,
+                        op);
+                }
+
+                timing = new(mode[1].GetDouble(), mode[2].GetDouble(), mode[3].GetDouble(), mode[4].GetDouble());
+            }
+
             args[0] = _ => basis;
         }
 
@@ -273,6 +298,7 @@ public sealed class MapStyleExpression
                             double lower = D(i - 2);
                             double basis = D(0);
                             double t = basis == 1 ? (x - lower) / (upper - lower) : (Math.Pow(basis, x - lower) - 1) / (Math.Pow(basis, upper - lower) - 1);
+                            t = Finite(timing is null ? t : timing.Transform(t));
                             return Interpolate(A(i - 1), A(i + 1), t);
                         }
                     }
