@@ -49,6 +49,14 @@ internal static class DrawingBounds2D
             for (int i = 0; i < elements.Count; i++)
             {
                 ClipElement2D element = elements[i];
+
+                // A union must not be reduced to the bounds of one member.
+                // Normalized clips supply tight bounds; this fallback stays conservative.
+                if (element.UnionWithPrevious || (i + 1 < elements.Count && elements[i + 1].UnionWithPrevious))
+                {
+                    continue;
+                }
+
                 Intersect(PathBounds(element.Path), element.Transform * pixels);
             }
         }

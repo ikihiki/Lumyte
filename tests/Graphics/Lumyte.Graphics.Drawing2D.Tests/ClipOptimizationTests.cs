@@ -153,6 +153,89 @@ public sealed class ClipOptimizationTests
         Assert.Throws<NotSupportedException>(() => new ClipNormalizationCache2D(target).Get(new object(), Matrix3x2.Identity, tooMany));
     }
 
+    /// <summary>Union applies OR to independent winding predicates, then intersects the next stack member.</summary>
+    [Fact]
+    public void UnionPreservesOppositeWindingsAndIntersectsTheParent()
+    {
+        var first = new PathBuilder2D();
+        first.MoveTo(new(1, 1));
+        first.LineTo(new(9, 1));
+        first.LineTo(new(1, 9));
+        first.Close();
+        var reverse = new PathBuilder2D();
+        reverse.MoveTo(new(1, 1));
+        reverse.LineTo(new(1, 9));
+        reverse.LineTo(new(9, 1));
+        reverse.Close();
+        ClipElement2D a = new(first.Build(), Matrix3x2.Identity, FillRule2D.NonZero);
+        ClipElement2D b = new(reverse.Build(), Matrix3x2.Identity, FillRule2D.EvenOdd) { UnionWithPrevious = true };
+        var expected = NormalizedClip2D.Create([a], Target());
+        var union = NormalizedClip2D.Create([a, b], Target());
+        Assert.Equal(expected, union with { Mask = expected.Mask });
+        Assert.Equal(expected.Mask, union.Mask);
+
+        // A degenerate member contributes empty coverage, not an empty union.
+        var singular = NormalizedClip2D.Create([a, b with { Transform = default }], Target());
+        Assert.Equal(expected.Mask, singular.Mask);
+        Assert.Equal(expected.Bounds, singular.Bounds);
+
+        ClipElement2D shifted = a with { Transform = Matrix3x2.CreateTranslation(2, 0) };
+        var intersection = NormalizedClip2D.Create([a, b, shifted], Target());
+        var reference = ScalarClipReference2D.Create([a, shifted], Target());
+        Assert.Equal(reference.Bounds, intersection.Bounds);
+        Assert.Equal(reference.Mask, intersection.Mask);
+        Assert.Equal(reference.Kind, intersection.Kind);
+
+        // Structural cache keys must distinguish union from intersection.
+        var cache = new ClipNormalizationCache2D(Target());
+        NormalizedClip2D cachedUnion = cache.Get(new object(), Matrix3x2.Identity, [a, shifted with { UnionWithPrevious = true }]);
+        NormalizedClip2D cachedIntersection = cache.Get(new object(), Matrix3x2.Identity, [a, shifted]);
+        Assert.NotEqual(cachedUnion.Bounds, cachedIntersection.Bounds);
+    }
+
+    /// <summary>Disjoint and overlapping unions match the bitwise OR of independently normalized coverage.</summary>
+    [Fact]
+    public void UnionMatchesIndependentSampleMasks()
+    {
+        var builder = new PathBuilder2D();
+        builder.MoveTo(new(1.125f, 1.375f));
+        builder.LineTo(new(6.25f, 1.5f));
+        builder.LineTo(new(1.75f, 6.125f));
+        builder.Close();
+        ClipElement2D a = new(builder.Build(), Matrix3x2.Identity, FillRule2D.NonZero);
+        for (int trial = 0; trial < 32; trial++)
+        {
+            ClipElement2D b = a with
+            {
+                Transform = Matrix3x2.CreateRotation(trial * 0.03f) * Matrix3x2.CreateTranslation(trial * 0.125f, trial * 0.0625f),
+                Rule = FillRule2D.EvenOdd,
+            };
+            var left = NormalizedClip2D.Create([a], Target());
+            var right = NormalizedClip2D.Create([b], Target());
+            var union = NormalizedClip2D.Create([a, b with { UnionWithPrevious = true }], Target());
+            for (int y = 0; y < 12; y++)
+            {
+                for (int x = 0; x < 12; x++)
+                {
+                    Assert.Equal(Bits(left, x, y) | Bits(right, x, y), Bits(union, x, y));
+                }
+            }
+        }
+
+        static uint Bits(NormalizedClip2D clip, int x, int y)
+        {
+            int column = x - (int)clip.Bounds.X, row = y - (int)clip.Bounds.Y;
+            if (column < 0 || row < 0 || column >= clip.Bounds.Width || row >= clip.Bounds.Height)
+            {
+                return 0;
+            }
+
+            Assert.Equal(NormalizedClipKind2D.SampleMask, clip.Kind);
+            int index = (row * (int)clip.Bounds.Width) + column;
+            return (uint)clip.Mask[index / 4][index % 4];
+        }
+    }
+
     private static DrawingTargetInfo2D Target() => new()
     {
         Description = new() { Width = 12, Height = 12, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.RenderAttachment },
