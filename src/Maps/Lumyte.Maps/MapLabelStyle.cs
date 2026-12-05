@@ -38,7 +38,7 @@ public sealed class MapLabelStyle
     /// <param name="screenTranslationExpression">Optional zoom-only translation pair expression.</param>
     /// <param name="pointRotationExpression">Optional zoom-only point rotation in degrees.</param>
     /// <param name="pointScaleExpression">Optional zoom-only point scale; halo width remains in logical pixels.</param>
-    /// <param name="colorExpression">Optional camera-only solid fill override.</param>
+    /// <param name="colorExpression">Optional feature/zoom solid fill override.</param>
     /// <param name="colorOpacity">Opacity multiplied into fill and halo color overrides.</param>
     /// <param name="haloColorExpression">Optional camera-only halo color override.</param>
     /// <param name="opacityExpression">Optional camera-only opacity multiplier; requires a fill override.</param>
@@ -98,7 +98,7 @@ public sealed class MapLabelStyle
             throw new ArgumentException("Scale expressions require camera-only point placement.", nameof(pointScaleExpression));
         }
 
-        if (colorExpression is { IsFeatureConstant: false } || haloColorExpression is { IsFeatureConstant: false } || !float.IsFinite(colorOpacity) || colorOpacity < 0 || colorOpacity > 1)
+        if (haloColorExpression is { IsFeatureConstant: false } || !float.IsFinite(colorOpacity) || colorOpacity < 0 || colorOpacity > 1)
         {
             throw new ArgumentException("Fill overrides require camera-only expressions and bounded opacity.", nameof(colorExpression));
         }
@@ -211,7 +211,7 @@ public sealed class MapLabelStyle
     /// <summary>Gets the optional camera-only point scale expression.</summary>
     public MapStyleExpression? PointScaleExpression { get; }
 
-    /// <summary>Gets the optional camera-only solid fill override.</summary>
+    /// <summary>Gets the optional feature/zoom solid fill override.</summary>
     public MapStyleExpression? ColorExpression { get; }
 
     /// <summary>Gets the opacity multiplier of the fill override.</summary>
@@ -247,7 +247,7 @@ public sealed class MapLabelStyle
     /// <param name="screenTranslationExpression">Optional zoom-only translation pair expression.</param>
     /// <param name="pointRotationExpression">Optional zoom-only point rotation in degrees.</param>
     /// <param name="pointScaleExpression">Optional zoom-only point scale; halo width remains in logical pixels.</param>
-    /// <param name="colorExpression">Optional camera-only solid fill override.</param>
+    /// <param name="colorExpression">Optional feature/zoom solid fill override.</param>
     /// <param name="colorOpacity">Opacity multiplied into fill and halo color overrides.</param>
     /// <param name="haloColorExpression">Optional camera-only halo color override.</param>
     /// <param name="opacityExpression">Optional camera-only opacity multiplier; requires a fill override.</param>
@@ -399,8 +399,15 @@ public sealed class MapLabelStyle
     /// <summary>Resolves the optional solid fill at camera zoom before recording.</summary>
     /// <param name="zoom">Finite camera zoom.</param>
     /// <returns>A solid color override, or null to preserve prepared paint.</returns>
-    public SRgba<float>? ResolveColor(double zoom)
+    public SRgba<float>? ResolveColor(double zoom) => ResolveColor(_translationFeature, zoom);
+
+    /// <summary>Resolves a solid fill override for a feature and camera zoom.</summary>
+    /// <param name="feature">Immutable feature attributes.</param>
+    /// <param name="zoom">Finite camera zoom.</param>
+    /// <returns>The optional color override.</returns>
+    public SRgba<float>? ResolveColor(MapTileFeature feature, double zoom)
     {
+        ArgumentNullException.ThrowIfNull(feature);
         if (!double.IsFinite(zoom))
         {
             throw new ArgumentOutOfRangeException(nameof(zoom));
@@ -411,7 +418,7 @@ public sealed class MapLabelStyle
             return null;
         }
 
-        object? value = ColorExpression.Evaluate(_translationFeature, zoom);
+        object? value = ColorExpression.Evaluate(feature, zoom);
         SRgba<float> color = value is SRgba<float> rgba ? rgba
             : value is string text && MapStyleColor.TryParse(text, out SRgba<float> parsed) ? parsed
             : throw new InvalidOperationException("Symbol fill must produce a color.");
@@ -486,6 +493,7 @@ public sealed class MapLabelStyle
 
     internal bool TryGet(MapTileFeature feature, double zoom, out TextLayout2D? layout, out long charge)
     {
+        _ = ResolveColor(feature, zoom);
         if (Placement == MapLabelPlacement.Point && ResolvePointScale(zoom) == 0)
         {
             layout = null;

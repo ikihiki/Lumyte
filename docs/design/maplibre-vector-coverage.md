@@ -332,3 +332,7 @@ Session281成功／GPU7スキップ。実record paintの半透明fillとhaloのa
 ## Camera point-text halo width
 public HaloWidthExpressionを追加しtext-halo-widthのzoom-only式をlogical stroke幅（2倍）へ接続。pointのみ対応し、local幅はtext-size scaleを補償する。visibility／需要marginに現在のhalo幅を加え、collisionとstrokeは同じ解決幅を使用。式が現在0でも最初からhalo二重CPU chargeを予約し、後のzoomで増加しても予算を迂回しない。null・文字列・負値・float overflowは候補なしでもpre-canvas拒否、feature依存とlineは拒否。
 Session288成功／GPU7スキップ。size0／8／32との併用でrecorded stroke幅×transformと件数、不正camera結果のatomic failureを試験。公式fallback・GPU画素比較・line halo式は未対応／未検証。
+
+## Feature-dependent prepared text fill
+text-colorのfeature依存式を許可し、public ResolveColor(feature,zoom)を追加。recordの全label placement経路へ対象featureを渡し、prepared glyph paintを変えずsolid overrideを適用する。TryGetの共通preflightでも同じfeature色を評価するため、不正な属性結果はcanvasへ一切書く前に失敗する。camera-only式は従来通り候補ゼロでも検証、feature式はeligibleなsource featureに対して検証する。評価node/string予算と既存record chargeを維持。
+Session289成功／GPU7スキップ。属性の有無によるred／blue分岐、literal opacity、実record fill、不正な欠損属性色のatomic failureを確認。halo色／opacity／transformのfeature依存・公式fallback・GPU差分は未対応／未検証。
