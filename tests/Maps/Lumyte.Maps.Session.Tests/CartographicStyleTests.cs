@@ -11,6 +11,74 @@ namespace Lumyte.Maps.Session.Tests;
 /// <summary>Bounded cartographic paint selection, line work, symbols and text placement.</summary>
 public sealed class CartographicStyleTests
 {
+    /// <summary>Circle blur preserves color/opacity resolution and records independent center-local radial fades.</summary>
+    /// <returns>Adaptive stops, transforms and immutable clone assertions.</returns>
+    [Fact]
+    public async Task CircleBlurRecordingAsync()
+    {
+        const string Json = """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[{"id":"dots","type":"circle","source":"osm","source-layer":"poi","paint":{"circle-radius":16,"circle-color":["case",["has","name"],"#00ff00","red"],"circle-opacity":0.5,"circle-blur":["case",["has","name"],1,0]}}]}""";
+        MapStyle imported = MapLibreStyle.Parse(Json, "schema", "v1", "osm");
+        await using Scene scene = await Scene.CreateAsync(imported.Layers.ToArray());
+        DrawList2D draw = Record(scene.Map);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        FillCircleCommand2D[] circles = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(draw)!).OfType<FillCircleCommand2D>().ToArray();
+        Assert.Equal(2, circles.Length);
+        Assert.Equal(Vector2.Zero, circles[0].Center);
+        Assert.NotEqual(circles[0].State.Transform.M31, circles[1].State.Transform.M31);
+        RadialPaintNode2D radial = Assert.IsType<RadialPaintNode2D>(circles[0].Paint.Root);
+        Assert.Equal(65, radial.Stops.Count);
+        Assert.Equal(0.5f, radial.Stops[0].Color.A);
+        Assert.Equal(0.25f, radial.Stops[32].Color.A);
+        Assert.Equal(0, radial.Stops[^1].Color.A);
+        Assert.Equal(1, radial.Stops[32].Color.G);
+        var original = new MapStyleLayer("poi", new(0, 1, 0, 1), pointRadius: 16);
+        MapStyleLayer blurred = original.WithCircleBlur(1);
+        Assert.Equal(0, original.CircleBlur);
+        Assert.IsType<SolidPaintNode2D>(original.Paint.Root);
+        Assert.Equal(1, blurred.CircleBlur);
+        Assert.IsType<SolidPaintNode2D>(blurred.WithCircleBlur(0).Paint.Root);
+        RadialPaintNode2D wide = Assert.IsType<RadialPaintNode2D>(original.WithCircleBlur(2).Paint.Root);
+        Assert.Equal(-1, wide.Stops[0].Offset);
+        Assert.Equal(0.5f, wide.Stops[32].Color.A);
+    }
+
+    /// <summary>Invalid, unsupported stroke and capacity combinations fail before any background or circle writes.</summary>
+    /// <param name="blur">Invalid normalized fade expression.</param>
+    /// <returns>Whole-record failure atomicity.</returns>
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("65")]
+    [InlineData("false")]
+    [InlineData("[\"get\",\"missing\"]")]
+    public async Task InvalidCircleBlurAsync(string blur)
+    {
+        MapStyleLayer layer = new MapStyleLayer("poi", new(0, 1, 0, 1), pointRadius: 16).WithCircleBlur(MapStyleExpression.Parse(blur));
+        await using Scene scene = await Scene.CreateAsync([layer]);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+        Assert.Throws<NotSupportedException>(() => new MapStyleLayer("poi", new(0, 1, 0, 1), pointRadius: 16, circleStrokeWidth: 1).WithCircleBlur(1));
+        Assert.Throws<NotSupportedException>(() => new MapStyleLayer("poi", new(0, 1, 0, 1), pointRadius: 65537).WithCircleBlur(1));
+    }
+
+    /// <summary>Per-point and empty-feature gradient storage is reserved conservatively before recording.</summary>
+    /// <param name="empty">Whether the selected feature has no geometry paths.</param>
+    /// <returns>Low-budget atomic rejection assertions.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CircleBlurBudgetAsync(bool empty)
+    {
+        MapStyleLayer layer = new MapStyleLayer("poi", new(0, 1, 0, 1), pointRadius: 16).WithCircleBlur(1);
+        MapTileContent? content = empty ? new([new("poi", 1024, [new(1, MapGeometryType.Point, [], [])])], "v1", 65536, 65536) : null;
+        await using Scene scene = await Scene.CreateAsync([layer], new MapSessionOptions { MaxRecordingCpuBytes = 8192 }, content: content);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
     /// <summary>Outward SDF halo fade converts logical pixels through point scale/pixelRatio and does not soften fill.</summary>
     /// <param name="scale">Point icon scale.</param>
     /// <param name="contour">Expected expanded and shifted contour.</param>

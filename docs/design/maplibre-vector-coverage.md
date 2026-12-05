@@ -65,7 +65,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.visibility`: 基本対応（literal／camera式 visible/none。属性依存は拒否、GPU比較未検証）
 - `paint.circle-radius`: 基本対応（literal／対応済み式）
 - `paint.circle-color`: 基本対応（literal／対応済み式）
-- `paint.circle-blur`: 未対応
+- `paint.circle-blur`: 制限付き（solid circleのliteral／feature・camera式、normalized blur[0,64]、radius上限65536、stroke併用は正blur時に拒否。65-stop native radialによる内向きsmoothstep近似、色/opacity連動。Vulkanで2中心・blur0.5/1/2・DPI1/2検証、公式gamma/transition比較未完）
 - `paint.circle-opacity`: 基本対応（literal／対応済み式）
 - `paint.circle-translate`: 基本対応（literal／zoom-only式、logical pixels。GPU画素比較は未検証）
 - `paint.circle-translate-anchor`: 基本対応（literal map／viewport、回転なしcameraで同一軸）
@@ -1177,3 +1177,31 @@ is compiled in both shader implementations; readback proves normal renderer, not
 every fallback/hardware/backend. Official gamma/corners/transitions, translucent
 group-opacity, vector/text blur and comprehensive style/platform parity remain
 unfinished. Changes local/unpushed.
+
+## Local bounded circle blur group
+
+WithCircleBlur composes ordinary solid point-circle paint with a normalized
+inward smoothstep fade, preserving dynamic circle color/radius/opacity resolution.
+One fades from center to edge; values above one attenuate the center too. Strict
+feature/camera values must be finite numeric[0,64]. Positive blur currently rejects
+circle stroke combinations, custom source paints and radius>65536 explicitly.
+Zero retains the ordinary solid path. Circle placement temporarily translates
+the canvas so each shared radial paint is centered correctly, then restores it.
+
+This uses existing native radial gradients with65 adaptive stops (64 intervals),
+not an offscreen Gaussian filter or new texture. Ideal piecewise-linear normalized
+alpha error is at most3/(4*64^2), excluding float offset quantization and backend
+rasterization. Negative gradient offsets preserve blur>1 behavior. Preflight
+reserves8192 base conversion bytes per blurred feature, including empty geometry,
+and conservative8192 units per point; no process-wide GC/driver allocation claim.
+Invalid values, unsupported combinations and insufficient reservations fail
+before any canvas commands.
+
+Full MapsSession507 passed/0 skipped including12 actual software-Vulkan tests.
+CPU tests check stops/opacity/dynamic color, independent centers, immutable source/
+reset, blur2 offsets, strict failures and low-budget ordinary/empty-feature cases.
+New GPU test compares two nonoverlapping centers, blur0.5/1/2, opacity0.75 and
+DPI1/2 against independently sampled ideal smoothstep coverage, within1 byte at
+interior/fade/outside samples. This is not official MapLibre pixel/gamma/transition
+or stroke-blur parity. All changes local/unpushed; comprehensive coverage remains
+unfinished.

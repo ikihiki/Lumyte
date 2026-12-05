@@ -115,7 +115,23 @@ public sealed partial class MapSession
                                                     var center = new Vector2((float)(sourceLeft + (point.X * sourcePlacement.Size / layer.Extent)), (float)(sourceTop + (point.Y * sourcePlacement.Size / layer.Extent)));
                                                     if (radius > 0)
                                                     {
-                                                        canvas.FillCircle(center, radius, active.Paint);
+                                                        if (active.CircleBlur > 0)
+                                                        {
+                                                            canvas.Save();
+                                                            try
+                                                            {
+                                                                canvas.Translate(center);
+                                                                canvas.FillCircle(Vector2.Zero, radius, active.Paint);
+                                                            }
+                                                            finally
+                                                            {
+                                                                canvas.Restore();
+                                                            }
+                                                        }
+                                                        else
+                                                        {
+                                                            canvas.FillCircle(center, radius, active.Paint);
+                                                        }
                                                     }
 
                                                     if (active.CircleStrokeWidth > 0)
@@ -572,7 +588,7 @@ public sealed partial class MapSession
                             continue;
                         }
 
-                        long charge = 1024;
+                        long charge = active.CircleBlur > 0 ? 8192 : 1024;
                         if (active.Dash is { } dash)
                         {
                             double size = (512 * Math.Pow(2, Camera.Zoom)) / (1 << entry.Id.Zoom);
@@ -600,7 +616,7 @@ public sealed partial class MapSession
 
                         foreach (MapTilePath path in feature.Paths)
                         {
-                            charge = checked(charge + 256 + ((active.PointRadius is null ? 192L : 2048L) * (path.Points.Length + 1)));
+                            charge = checked(charge + 256 + ((active.PointRadius is null ? 192L : active.CircleBlur > 0 ? 8192L : 2048L) * (path.Points.Length + 1)));
                         }
 
                         if (active.OutlinePaint is not null || active.CircleStrokeWidth > 0 || gap > 0)

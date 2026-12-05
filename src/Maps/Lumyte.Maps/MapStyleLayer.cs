@@ -127,7 +127,7 @@ public sealed partial class MapStyleLayer
     public MapStyleExpression? LineGapWidthExpression { get; }
 
     /// <summary>Gets the immutable shared 2D paint, in logical-pixel coordinates.</summary>
-    public PaintGraph2D Paint { get; }
+    public PaintGraph2D Paint { get; private set; }
 
     /// <summary>Gets the immutable selection rule.</summary>
     public MapStyleRule? Rule { get; }
@@ -357,5 +357,24 @@ public sealed partial class MapStyleLayer
         return (float)gap;
     }
 
-    internal MapStyleLayer? Resolve(MapTileFeature feature, double zoom) => ResolvePaint?.Invoke(feature, zoom) ?? (ResolvePaint is null ? this : null);
+    internal MapStyleLayer? Resolve(MapTileFeature feature, double zoom)
+    {
+        MapStyleLayer? active = ResolvePaint?.Invoke(feature, zoom) ?? (ResolvePaint is null ? this : null);
+        if (active is null)
+        {
+            return null;
+        }
+
+        if (CircleBlurExpression is not null)
+        {
+            if (CircleBlurExpression.Evaluate(feature, zoom) is not double value || !double.IsFinite(value) || value < 0 || value > 64)
+            {
+                throw new InvalidOperationException("Circle blur must produce a finite number in[0,64].");
+            }
+
+            return active.WithCircleBlur((float)value);
+        }
+
+        return !ReferenceEquals(active, this) && CircleBlur > 0 ? active.WithCircleBlur(CircleBlur) : active;
+    }
 }

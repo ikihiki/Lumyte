@@ -245,7 +245,7 @@ public static class MapLibreStyle
                     break;
                 case "circle":
                     Check(layout, "visibility", "circle-sort-key");
-                    Check(paint, "circle-color", "circle-opacity", "circle-radius", "circle-stroke-width", "circle-stroke-color", "circle-stroke-opacity", "circle-translate", "circle-translate-anchor");
+                    Check(paint, "circle-color", "circle-opacity", "circle-blur", "circle-radius", "circle-stroke-width", "circle-stroke-color", "circle-stroke-opacity", "circle-translate", "circle-translate-anchor");
                     float radius = (float)Number(paint, "circle-radius", 5);
                     float circleWidth = (float)Number(paint, "circle-stroke-width", 0);
                     if (!float.IsFinite(radius) || radius < 0 || !float.IsFinite(circleWidth) || circleWidth < 0)
@@ -255,7 +255,13 @@ public static class MapLibreStyle
 
                     if (radius > 0 || circleWidth > 0)
                     {
-                        layers.Add(new(sourceLayer, color, pointRadius: radius, rule: rule, circleStrokeWidth: circleWidth, circleStrokeColor: Color(paint, "circle-stroke-color", Number(paint, "circle-stroke-opacity", 1)), translation: translation, translationExpression: translationExpression));
+                        var circle = new MapStyleLayer(sourceLayer, color, pointRadius: radius, rule: rule, circleStrokeWidth: circleWidth, circleStrokeColor: Color(paint, "circle-stroke-color", Number(paint, "circle-stroke-opacity", 1)), translation: translation, translationExpression: translationExpression);
+                        if (paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("circle-blur", out JsonElement circleBlur))
+                        {
+                            circle = circle.WithCircleBlur(MapStyleExpression.Parse(circleBlur.GetRawText()));
+                        }
+
+                        layers.Add(circle);
                     }
 
                     break;
