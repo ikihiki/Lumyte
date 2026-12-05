@@ -191,27 +191,57 @@ public static class MapLibreStyle
 
     private static Func<MapTileFeature, double, bool> CompileFilter(JsonElement filter)
     {
-        bool IsExpression(JsonElement value)
+        if (filter.GetRawText().Length > 65536)
         {
-            if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() == 0)
+            throw new NotSupportedException("Filter character limit exceeded.");
+        }
+
+        int nodes = 0;
+        return CompileFilterNode(filter, ref nodes);
+    }
+
+    private static Func<MapTileFeature, double, bool> CompileFilterNode(JsonElement filter, ref int nodes)
+    {
+        if (++nodes > 1024)
+        {
+            throw new NotSupportedException("Filter node limit exceeded.");
+        }
+
+        if (filter.ValueKind is JsonValueKind.True or JsonValueKind.False)
+        {
+            bool constant = filter.GetBoolean();
+            return (_, _) => constant;
+        }
+
+        if (filter.ValueKind != JsonValueKind.Array || filter.GetArrayLength() == 0 || filter[0].ValueKind != JsonValueKind.String)
+        {
+            throw new NotSupportedException("Expected a boolean filter expression.");
+        }
+
+        string op = filter[0].GetString()!;
+        if (op is "all" or "any" or "none")
+        {
+            var children = new Func<MapTileFeature, double, bool>[filter.GetArrayLength() - 1];
+            for (int i = 0; i < children.Length; i++)
             {
-                return false;
+                children[i] = CompileFilterNode(filter[i + 1], ref nodes);
             }
 
-            string? op = value[0].GetString();
-            return op is "all" or "any" or "none"
-                ? value.EnumerateArray().Skip(1).Any(IsExpression)
-                : value.GetArrayLength() > 1 && value[1].ValueKind == JsonValueKind.Array;
+            return (feature, zoom) => op == "all" ? children.All(child => child(feature, zoom))
+                : op == "any" ? children.Any(child => child(feature, zoom)) : !children.Any(child => child(feature, zoom));
         }
 
-        if (IsExpression(filter))
+        bool legacy = (op is "has" or "!has" or "==" or "!=" or ">" or ">=" or "<" or "<=" or "in" or "!in")
+            && filter.GetArrayLength() > 1 && filter[1].ValueKind == JsonValueKind.String;
+        if (legacy)
         {
-            var expression = MapStyleExpression.Parse(filter.GetRawText());
-            return (feature, zoom) => expression.Evaluate(feature, zoom) is true;
+            Func<MapTileFeature, bool> predicate = MapLibreStyleFilter.Compile(filter);
+            return (feature, _) => predicate(feature);
         }
 
-        Func<MapTileFeature, bool> predicate = MapLibreStyleFilter.Compile(filter);
-        return (feature, _) => predicate(feature);
+        var expression = MapStyleExpression.Parse(filter.GetRawText());
+        return (feature, zoom) => expression.Evaluate(feature, zoom) is bool result
+            ? result : throw new InvalidOperationException("Filter expression must evaluate to boolean.");
     }
 
     private static void Check(JsonElement value, params string[] allowed)

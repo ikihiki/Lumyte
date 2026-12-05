@@ -179,3 +179,10 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - circle-stroke-width/color/opacityはliteral／対応済み式を受け入れ、stroke alphaはcircle-opacityから独立します。半径0はstroke幅が正の場合のみ許可し、従来の空point style拒否契約を維持します。
 - CPU予約はstroke付きpointで保守的に倍増。予約不足はpreflightで拒否します。CPU試験はAPI・import・式・独立alpha・ring-only・不正width・予約不足のatomicityを確認します。
 - GPU pixel試験へring／fill／外側のチェックを追加しましたが、このcheckpointではGPUはskipです。
+
+## Filter composition milestone
+
+- all／any／noneごとに子predicateをcompileし、legacy property条件とmodern expressionを混在可能にします。短絡評価と型付き比較を保持します。
+- expression-onlyの比較、計算されたhasキー、boolean constantも扱います。非boolean結果は黙ってfalseにせずpreflightで例外にします（公式のdefault fallbackとは異なる既存契約）。
+- filter JSONは65536文字、logical treeは1024ノード、各expression leafは既存のcompile/evaluation上限を適用します。style JSONのdepth上限も維持します。
+- CPU回帰試験: nested mixed構成、none、短絡時の無効算術スキップ、constant、computed has、非booleanのatomic failure、tree上限。公式style-specとの差分検証は未完です。
