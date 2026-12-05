@@ -125,6 +125,8 @@ internal static class MapLibreDynamicPaint
         return document.RootElement.Clone();
     }
 
+    private static JsonNode LegacyOutput(JsonNode value) => value is JsonArray ? new JsonArray("literal", value.DeepClone()) : value.DeepClone();
+
     private static JsonArray LegacyFunction(JsonObject function)
     {
         string type = function["type"]?.GetValue<string>() ?? "exponential";
@@ -134,32 +136,59 @@ internal static class MapLibreDynamicPaint
             throw new NotSupportedException("Legacy functions require nonempty stops.");
         }
 
+        foreach (JsonNode? stop in stops)
+        {
+            if (stop is not JsonArray pair || pair.Count != 2 || pair[0] is not JsonValue || pair[1] is null)
+            {
+                throw new NotSupportedException("Legacy stops require scalar-input/output pairs; composite functions are not implemented.");
+            }
+        }
+
+        if (type is "interval" or "exponential")
+        {
+            double previous = double.NegativeInfinity;
+            foreach (JsonNode? stop in stops)
+            {
+                if (stop![0] is not JsonValue key || !key.TryGetValue(out double number) || !double.IsFinite(number) || number <= previous)
+                {
+                    throw new NotSupportedException("Numeric legacy stop inputs must be finite and strictly increasing.");
+                }
+
+                previous = number;
+            }
+        }
+
         if (type == "categorical")
         {
             var match = new JsonArray("match", input);
             foreach (JsonNode? stop in stops)
             {
                 match.Add(stop![0]!.DeepClone());
-                match.Add(stop[1]!.DeepClone());
+                match.Add(LegacyOutput(stop[1]!));
             }
 
-            match.Add(function["default"]?.DeepClone() ?? stops[0]![1]!.DeepClone());
+            match.Add(LegacyOutput(function["default"] ?? stops[0]![1]!));
             return match;
         }
 
         if (type == "interval")
         {
-            var step = new JsonArray("step", input, stops[0]![1]!.DeepClone());
+            var step = new JsonArray("step", input, LegacyOutput(stops[0]![1]!));
             foreach (JsonNode? stop in stops.Skip(1))
             {
                 step.Add(stop![0]!.DeepClone());
-                step.Add(stop[1]!.DeepClone());
+                step.Add(LegacyOutput(stop[1]!));
             }
 
             return step;
         }
 
-        if (type != "exponential" || stops.Count < 2)
+        if (type == "exponential" && stops.Count == 1)
+        {
+            return new JsonArray("literal", stops[0]![1]!.DeepClone());
+        }
+
+        if (type != "exponential")
         {
             throw new NotSupportedException("Unsupported legacy function type or stop count.");
         }
@@ -168,7 +197,7 @@ internal static class MapLibreDynamicPaint
         foreach (JsonNode? stop in stops)
         {
             interpolate.Add(stop![0]!.DeepClone());
-            interpolate.Add(stop[1]!.DeepClone());
+            interpolate.Add(LegacyOutput(stop[1]!));
         }
 
         return interpolate;

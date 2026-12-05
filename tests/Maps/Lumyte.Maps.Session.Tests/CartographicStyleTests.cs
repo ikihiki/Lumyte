@@ -70,6 +70,31 @@ public sealed class CartographicStyleTests
         Assert.Equal(2, Record(scene.Map).Count);
     }
 
+    /// <summary>Legacy array stops preserve data arrays rather than compiling them as operators.</summary>
+    /// <param name="legacy">Legacy dash function.</param>
+    /// <param name="modern">Equivalent explicit expression.</param>
+    /// <returns>The recording assertions.</returns>
+    [Theory]
+    [InlineData("""{"stops":[[0,[1,1]],[2,[4,2]]]}""", """["interpolate",["exponential",1],["zoom"],0,["literal",[1,1]],2,["literal",[4,2]]]""")]
+    [InlineData("""{"type":"interval","stops":[[0,[1,1]],[1,[4,2]]]}""", """["step",["zoom"],["literal",[1,1]],1,["literal",[4,2]]]""")]
+    [InlineData("""{"type":"categorical","property":"class","stops":[["primary",[4,2]]],"default":[1,1]}""", """["match",["get","class"],"primary",["literal",[4,2]],["literal",[1,1]]]""")]
+    [InlineData("""{"stops":[[0,[4,2]]]}""", """["literal",[4,2]]""")]
+    public async Task MapLibreLegacyArrayStopsAsync(string legacy, string modern)
+    {
+        static MapStyle ParseDash(string value) => MapLibreStyle.Parse(
+            "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"road\",\"type\":\"line\",\"source\":\"osm\",\"source-layer\":\"roads\",\"paint\":{\"line-dasharray\":" + value + "}}]}", "schema", "revision", "osm");
+        await using Scene actual = await Scene.CreateAsync(ParseDash(legacy).Layers.ToArray());
+        await using Scene expected = await Scene.CreateAsync(ParseDash(modern).Layers.ToArray());
+        foreach (double zoom in new[] { 0d, 0.5, 1, 2, 3 })
+        {
+            actual.Map.SetCamera(new(0, 0, zoom));
+            expected.Map.SetCamera(new(0, 0, zoom));
+            int count = Record(actual.Map).Count;
+            Assert.True(count > 1);
+            Assert.Equal(Record(expected.Map).Count, count);
+        }
+    }
+
     /// <summary>Invalid evaluated paint fails during preflight without partially recording a map.</summary>
     /// <returns>The atomic-recording assertion.</returns>
     [Fact]

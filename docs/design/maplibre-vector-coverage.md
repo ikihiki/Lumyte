@@ -155,3 +155,10 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - feature由来を含む各ノードの文字列結果は16384文字まで。評価contextは呼出しごとに分離し、失敗後もbudgetを共有しません。
 - 回帰試験: 深いlet/var再利用、連続したbudget超過、巨大feature文字列、通常のproperty取得。
 - これは完全なメモリ会計・公式互換試験ではありません。既存のpreflight例外契約を維持し、既定値へのfallbackは未対応です。
+
+## 旧式functionの配列値
+
+- exponential／interval／categorical stopsの配列出力およびcategorical defaultをliteralとして保持します。line-dasharrayでズーム・属性別の旧式配列値を評価できます。
+- 単一exponential stopは定数として扱います。数値stop入力は有限・昇順・重複なしを要求し、不正なpair形状や未実装のcomposite入力はimport時に拒否します。
+- CPU試験は同等のmodern expressionと5ズームでdash描画コマンド数を比較します。公式エンジンとのピクセル一致やGPU表示試験ではありません。
+- identity／composite functions、型不一致時の仕様どおりのdefault選択は未対応です。
