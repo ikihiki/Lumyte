@@ -103,7 +103,8 @@ public static class MapLibreStyle
                 throw new NotSupportedException($"Invalid visibility in layer {id}.");
             }
 
-            layer = MapLibreDynamicPaint.Prepare(original, out Func<MapStyleLayer, MapTileFeature, double, MapStyleLayer?>? resolve);
+            Func<MapStyleLayer, MapTileFeature, double, MapStyleLayer?>? resolve = null;
+            layer = Text(original, "type") == "background" ? original : MapLibreDynamicPaint.Prepare(original, out resolve);
             layout = Object(layer, "layout");
             Check(layer, "id", "type", "source", "source-layer", "minzoom", "maxzoom", "filter", "layout", "paint", "metadata");
             string type = Text(layer, "type");
@@ -119,12 +120,31 @@ public static class MapLibreStyle
             {
                 Check(layout, "visibility");
                 Check(paint, "background-color", "background-opacity");
-                if (hasBackground || layers.Count != 0 || minZoom != 0 || maxZoom != 24 || layer.TryGetProperty("filter", out _))
+                if (layer.TryGetProperty("filter", out _))
                 {
-                    throw new NotSupportedException("Only one unfiltered, full-zoom background before geometry is supported.");
+                    throw new NotSupportedException("Background passes cannot have feature filters.");
                 }
 
-                background = Color(paint, "background-color", Number(paint, "background-opacity", 1));
+                MapStyleExpression? backgroundColorExpression = paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("background-color", out JsonElement bgColor) && bgColor.ValueKind == JsonValueKind.Array
+                    ? MapStyleExpression.Parse(bgColor.GetRawText()) : null;
+                MapStyleExpression? backgroundOpacityExpression = paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("background-opacity", out JsonElement bgOpacity) && bgOpacity.ValueKind == JsonValueKind.Array
+                    ? MapStyleExpression.Parse(bgOpacity.GetRawText()) : null;
+                SRgba<float> literal = backgroundColorExpression is null ? Color(paint, "background-color", backgroundOpacityExpression is null ? Number(paint, "background-opacity", 1) : 1) : new(0, 0, 0, 1);
+                if (backgroundColorExpression is not null && backgroundOpacityExpression is null)
+                {
+                    backgroundOpacityExpression = MapStyleExpression.Parse(Number(paint, "background-opacity", 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+                }
+
+                if (!hasBackground && layers.Count == 0 && minZoom == 0 && maxZoom == 24 && backgroundColorExpression is null && backgroundOpacityExpression is null)
+                {
+                    background = literal;
+                }
+                else
+                {
+                    var backgroundRule = new MapStyleRule(minZoom: Math.Min(minZoom, 22.999), maxZoom: Math.Min(maxZoom, 23));
+                    layers.Add(MapStyleLayer.BackgroundPass(literal, backgroundRule, backgroundColorExpression, backgroundOpacityExpression));
+                }
+
                 hasBackground = true;
                 continue;
             }

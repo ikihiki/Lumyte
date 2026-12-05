@@ -810,6 +810,53 @@ public sealed class CartographicStyleTests
         Assert.Equal(0, canvas.End().Count);
     }
 
+    /// <summary>Multiple backgrounds retain painter order, zoom intervals and camera alpha.</summary>
+    /// <returns>Recorded viewport pass assertions.</returns>
+    [Fact]
+    public async Task OrderedBackgroundsAsync()
+    {
+        const string Json = """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[{"id":"base","type":"background","paint":{"background-color":"red"}},{"id":"poi","type":"circle","source":"osm","source-layer":"poi"},{"id":"overlay","type":"background","minzoom":1,"maxzoom":2,"paint":{"background-color":["step",["zoom"],"blue",1,"#00ff0080"],"background-opacity":["interpolate",["linear"],["zoom"],0,0,2,1]}},{"id":"last","type":"background","paint":{"background-color":"blue","background-opacity":0.25}}]}""";
+        MapStyle style = MapLibreStyle.Parse(Json, "schema", "revision", "osm");
+        Assert.Equal(3, style.Layers.Count);
+        Assert.Equal(1, style.Background.R);
+        Assert.True(style.Layers[1].IsBackground);
+        Assert.Throws<ArgumentException>(() => MapStyleLayer.BackgroundPass(default, new MapStyleRule(geometryType: MapGeometryType.Point)));
+        Assert.Null(style.Layers[1].ResolveBackgroundColor(0));
+        Assert.Null(style.Layers[1].ResolveBackgroundColor(2));
+        Assert.InRange(style.Layers[1].ResolveBackgroundColor(1)!.Value.A, 0.2509f, 0.2511f);
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray());
+        scene.Map.SetCamera(new(0, 0, 1));
+        DrawList2D recording = Record(scene.Map);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        var commands = (IReadOnlyList<DrawingCommand2D>)property.GetValue(recording)!;
+        DrawingCommand2D[] paints = commands.Where(command => command is FillCircleCommand2D or FillRectCommand2D).ToArray();
+        Assert.IsType<FillCircleCommand2D>(paints[^3]);
+        FillRectCommand2D overlay = Assert.IsType<FillRectCommand2D>(paints[^2]);
+        Assert.Equal(1, Assert.IsType<SolidPaintNode2D>(overlay.Paint.Root).Color.G);
+        FillRectCommand2D last = Assert.IsType<FillRectCommand2D>(paints[^1]);
+        Assert.Equal(0.25f, Assert.IsType<SolidPaintNode2D>(last.Paint.Root).Color.A);
+    }
+
+    /// <summary>Bad background results fail before drawing even without matching source data.</summary>
+    /// <param name="color">Color expression.</param>
+    /// <param name="opacity">Opacity expression.</param>
+    /// <returns>Atomic rejection assertions.</returns>
+    [Theory]
+    [InlineData("null", "1")]
+    [InlineData("false", "1")]
+    [InlineData("\"red\"", "2")]
+    [InlineData("\"red\"", "\"0.5\"")]
+    public async Task InvalidBackgroundPaintAsync(string color, string opacity)
+    {
+        var background = MapStyleLayer.BackgroundPass(new(0, 0, 0, 1), colorExpression: MapStyleExpression.Parse(color), opacityExpression: MapStyleExpression.Parse(opacity));
+        await using Scene scene = await Scene.CreateAsync([background]);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+        Assert.Throws<ArgumentException>(() => MapStyleLayer.BackgroundPass(default, colorExpression: MapStyleExpression.Parse("""["get","color"]""")));
+    }
+
     /// <summary>Geometry sort keys reorder source features stably before dynamic paint resolution.</summary>
     /// <param name="type">MapLibre geometry paint type.</param>
     /// <param name="source">Source layer name.</param>

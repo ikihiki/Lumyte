@@ -78,9 +78,9 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 ### background
 
 - `layout.visibility`: 基本対応（literal visible/none）
-- `paint.background-color`: 基本対応（背景はliteral・先頭単一のみ）
+- `paint.background-color`: 基本対応（literal／camera式、任意のpainter順序・複数背景・zoom範囲。GPU比較未検証）
 - `paint.background-pattern`: 未対応
-- `paint.background-opacity`: 基本対応（背景はliteral・先頭単一のみ）
+- `paint.background-opacity`: 基本対応（literal／camera式、任意のpainter順序・複数背景・zoom範囲。GPU比較未検証）
 
 ### symbol
 
@@ -406,3 +406,18 @@ array at recording time; a sorted layer is limited to 65536 source features.
 Ties use original source index. No sorting runs when no key is configured.
 Cross-tile bucket equivalence, symbol-sort-key/overlap-priority rules, GPU pixel
 comparisons and official fixture differentials remain open.
+
+
+## Ordered background viewport group
+
+MapStyleLayer.BackgroundPass/IsBackground/ResolveBackgroundColor adds tile-independent
+viewport paint passes. Multiple backgrounds, backgrounds after geometry and
+minzoom/maxzoom are preserved. Color/opacity camera expressions compose alpha.
+The first full-range literal background keeps the compatible MapStyle.Background
+fast path; later or dynamic backgrounds remain ordered passes.
+Session preflight resolves active backgrounds before canvas writes and reserves
+1024 bytes per pass; recording fills the clipped viewport even if no source layer
+matches. Feature-dependent expressions and background filters are rejected.
+Patterns, official GPU blending/pixel equivalence and visibility expressions
+remain open. Earlier checkpoint notes describing a single-only background are
+historical and superseded by this group.

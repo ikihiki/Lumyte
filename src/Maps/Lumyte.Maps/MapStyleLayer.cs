@@ -93,6 +93,9 @@ public sealed class MapStyleLayer
         Stroke = stroke;
     }
 
+    /// <summary>Gets a value indicating whether this pass covers the viewport independently of tile availability.</summary>
+    public bool IsBackground { get; private init; }
+
     /// <summary>Gets the immutable shared 2D paint, in logical-pixel coordinates.</summary>
     public PaintGraph2D Paint { get; }
 
@@ -140,6 +143,10 @@ public sealed class MapStyleLayer
 
     internal Func<MapTileFeature, double, MapStyleLayer?>? ResolvePaint { get; set; }
 
+    private MapStyleExpression? BackgroundColorExpression { get; init; }
+
+    private MapStyleExpression? BackgroundOpacityExpression { get; init; }
+
     /// <summary>Creates an ordered horizontal point-label pass using prepared outline paints.</summary>
     /// <param name="sourceLayer">Point source layer, normally poi.</param>
     /// <param name="labels">Immutable prepared label catalog.</param>
@@ -169,6 +176,32 @@ public sealed class MapStyleLayer
     public static MapStyleLayer Symbols(string sourceLayer, TextLayout2D symbol, Vector2 offset = default, bool avoidCollisions = false, MapStyleRule? rule = null, float collisionPadding = 2, float scale = 1, float rotation = 0, bool ignorePlacement = false, Vector2 screenTranslation = default, MapStyleExpression? screenTranslationExpression = null, MapStyleExpression? pointRotationExpression = null, MapStyleExpression? pointScaleExpression = null)
         => Labels(sourceLayer, MapLabelStyle.ForSymbol(symbol, offset, avoidCollisions, collisionPadding, scale, rotation, ignorePlacement, screenTranslation, screenTranslationExpression, pointRotationExpression, pointScaleExpression), rule);
 
+    /// <summary>Creates an ordered viewport pass with camera-only color and opacity expressions.</summary>
+    /// <param name="color">Literal straight-alpha background color.</param>
+    /// <param name="rule">Optional zoom interval.</param>
+    /// <param name="colorExpression">Optional feature-independent color.</param>
+    /// <param name="opacityExpression">Optional feature-independent opacity, multiplied with color alpha.</param>
+    /// <returns>An immutable tile-independent paint pass.</returns>
+    public static MapStyleLayer BackgroundPass(SRgba<float> color, MapStyleRule? rule = null, MapStyleExpression? colorExpression = null, MapStyleExpression? opacityExpression = null)
+    {
+        if (colorExpression is { IsFeatureConstant: false } || opacityExpression is { IsFeatureConstant: false })
+        {
+            throw new ArgumentException("Background paint cannot depend on feature data.");
+        }
+
+        if (rule is not null && (rule.Attributes.Count != 0 || rule.ExcludedAttributes.Count != 0 || rule.GeometryType is not null || rule.FeaturePredicate is not null || rule.SortKeyExpression is not null))
+        {
+            throw new ArgumentException("Background rules may only constrain zoom.", nameof(rule));
+        }
+
+        return new("$background", color, rule: rule)
+        {
+            IsBackground = true,
+            BackgroundColorExpression = colorExpression,
+            BackgroundOpacityExpression = opacityExpression,
+        };
+    }
+
     /// <summary>Resolves a finite logical-pixel offset without feature data.</summary>
     /// <param name="zoom">Finite continuous camera zoom.</param>
     /// <returns>The literal offset or the evaluated expression pair.</returns>
@@ -192,6 +225,36 @@ public sealed class MapStyleLayer
         }
 
         return new((float)x, (float)y);
+    }
+
+    /// <summary>Resolves an active background pass, validating all paint values before recording.</summary>
+    /// <param name="zoom">Finite camera zoom.</param>
+    /// <returns>The viewport color, or null outside the zoom interval.</returns>
+    public SRgba<float>? ResolveBackgroundColor(double zoom)
+    {
+        if (!double.IsFinite(zoom))
+        {
+            throw new ArgumentOutOfRangeException(nameof(zoom));
+        }
+
+        if (!IsBackground || (Rule is not null && (zoom < Rule.MinZoom || zoom >= Rule.MaxZoom)))
+        {
+            return null;
+        }
+
+        object? result = BackgroundColorExpression is null ? Color : BackgroundColorExpression.Evaluate(_translationFeature, zoom);
+        SRgba<float> color = result is SRgba<float> direct ? direct
+            : result is string text && MapStyleColor.TryParse(text, out SRgba<float> parsed) ? parsed
+            : throw new InvalidOperationException("Background color must produce a color.");
+        double opacity = BackgroundOpacityExpression is null ? 1
+            : BackgroundOpacityExpression.Evaluate(_translationFeature, zoom) is double value ? value
+            : throw new InvalidOperationException("Background opacity must produce a number.");
+        if (!double.IsFinite(opacity) || opacity < 0 || opacity > 1)
+        {
+            throw new InvalidOperationException("Background opacity must be in [0,1].");
+        }
+
+        return new(color.R, color.G, color.B, color.A * (float)opacity);
     }
 
     internal MapStyleLayer? Resolve(MapTileFeature feature, double zoom) => ResolvePaint?.Invoke(feature, zoom) ?? (ResolvePaint is null ? this : null);

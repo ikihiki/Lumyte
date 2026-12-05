@@ -31,6 +31,16 @@ public sealed partial class MapSession
                 canvas.FillRect(new(0, 0, _viewport.X, _viewport.Y), _style.Background);
                 foreach (MapStyleLayer paint in _style.Layers)
                 {
+                    if (paint.IsBackground)
+                    {
+                        if (paint.ResolveBackgroundColor(Camera.Zoom) is { } backgroundColor)
+                        {
+                            canvas.FillRect(new(0, 0, _viewport.X, _viewport.Y), backgroundColor);
+                        }
+
+                        continue;
+                    }
+
                     Vector2 translation = paint.ResolveTranslation(Camera.Zoom);
                     foreach (DrawItem item in items)
                     {
@@ -337,6 +347,18 @@ public sealed partial class MapSession
         long labelCandidates = 0;
         foreach (MapStyleLayer paint in _style.Layers)
         {
+            if (paint.IsBackground)
+            {
+                _ = paint.ResolveBackgroundColor(Camera.Zoom);
+                remaining -= 1024;
+                if (remaining < 0)
+                {
+                    throw new InvalidOperationException("Background recording CPU reservation exceeded.");
+                }
+
+                continue;
+            }
+
             _ = paint.ResolveTranslation(Camera.Zoom);
             _ = paint.Label?.ResolveScreenTranslation(Camera.Zoom);
             if (paint.Label?.PointRotationExpression is not { IsFeatureConstant: false })
