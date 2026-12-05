@@ -11,6 +11,42 @@ namespace Lumyte.Maps.Session.Tests;
 /// <summary>Bounded cartographic paint selection, line work, symbols and text placement.</summary>
 public sealed class CartographicStyleTests
 {
+    /// <summary>Composed sources retain borrowed raster commands, original text ids and interleaved patterns.</summary>
+    /// <param name="pattern">Whether a middle background uses the shared image catalog.</param>
+    /// <returns>Namespace, snapshot, command order and resource identity checks.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CompositePreparedResourcesAsync(bool pattern)
+    {
+        using var texture = new RasterTexture();
+        using IGraphicsTextureView view = texture.CreateView();
+        using var sampler = new RasterSampler();
+        var manifest = MapLibreSpriteManifest.Parse("{\"marker\":{\"x\":0,\"y\":0,\"width\":8,\"height\":4}}", 16, 16);
+        var sprite = new MapPreparedSprite(new(view, sampler), manifest.Entries["marker"]);
+        var rasters = new Dictionary<string, MapPreparedSprite> { ["marker"] = sprite };
+        var texts = new Dictionary<string, MapLibreTextCatalog> { ["combo"] = new(new Dictionary<string, TextLayout2D> { ["Main"] = Layout("Main") }, ["Test Font"]) };
+        var composition = new MapLibreSourceComposition(["a", "ab"]);
+        string background = pattern ? "{\"background-pattern\":\"marker\",\"background-opacity\":0.5}" : "{\"background-color\":\"black\"}";
+        string json = "{\"version\":8,\"sources\":{\"a\":{\"type\":\"vector\"},\"ab\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"first\",\"type\":\"symbol\",\"source\":\"ab\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":\"marker\",\"icon-allow-overlap\":true}},{\"id\":\"middle\",\"type\":\"background\",\"paint\":" + background + "},{\"id\":\"combo\",\"type\":\"symbol\",\"source\":\"a\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":\"marker\",\"icon-allow-overlap\":true,\"text-font\":[\"Test Font\"],\"text-field\":\"Main\",\"text-allow-overlap\":true}}]}";
+        MapStyle style = composition.ParseStyleWithRasterIcons(json, "cartographic", "v1", rasters, texts);
+        rasters.Clear();
+        texts.Clear();
+        Assert.Equal(3, style.Layers.Count);
+        Assert.Equal(pattern, style.Layers[1].HasBackgroundPattern);
+        Assert.NotEqual(style.Layers[0].SourceLayer, style.Layers[2].SourceLayer);
+        MapTileContent Tile(int x) => new([new("poi", 1024, [new(1, MapGeometryType.Point, [new([new(x, 512)], false)], [])])], "v1", 4096, 4096);
+        MapTileContent content = composition.ComposeTile(new Dictionary<string, MapTileContent> { ["a"] = Tile(512), ["ab"] = Tile(640) }, 65536, 131072);
+        await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray(), content: content);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        DrawImageCommand2D[] images = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(Record(scene.Map))!).OfType<DrawImageCommand2D>().ToArray();
+        Assert.Equal(2, images.Length);
+        Assert.Equal(192, Vector2.Transform(new(4, 2), images[0].State.Transform).X);
+        Assert.Equal(128, Vector2.Transform(new(4, 2), images[1].State.Transform).X);
+        Assert.All(images, command => Assert.Same(view, command.Image.View));
+        Assert.Throws<ArgumentOutOfRangeException>(() => composition.ParseStyleWithRasterIcons(json, "schema", "v1", Enumerable.Range(0, 4097).ToDictionary(index => index.ToString(System.Globalization.CultureInfo.InvariantCulture), _ => sprite), texts));
+    }
+
     /// <summary>Displaced line ink remains subject to source tile edge policy.</summary>
     /// <param name="edges">Whether symbols must fit inside the original source tile.</param>
     /// <returns>Placement count before viewport clipping.</returns>

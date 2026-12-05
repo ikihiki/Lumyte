@@ -366,3 +366,23 @@ background pattern selection at three DPI scales. This does not establish mixed
 views over one physical atlas, upload automation or official parity. Extended
 readbacks cover field halos/blur without duplicating half-alpha bitmap draws.
 Halo/fill alpha remains independent rather than verified group-opacity parity.
+
+## Composed vector sources with shared prepared images
+
+Use `MapLibreSourceComposition.ParseStyleWithRasterIcons` (also available through
+`MapCompositeTileSet.Composition`) to compile the existing source-qualified style
+with a global prepared color/SDF catalog and optional text catalogs keyed by the
+original style layer ids. Only source-layer identities are qualified; image names,
+text catalog ids and interleaved painter order remain unchanged. Background/fill
+patterns, mixed point icons and paired fitted text retain the single-source
+preparation contracts. Legacy `ParseStyle` still accepts vector snapshots.
+
+Acquire the catalog use outside recording and retain it through the one actual
+submission consuming all source passes. Source composition does not acquire,
+adopt, upload or dispose an atlas, and it does not multiply pins per source.
+Cancellation of style preparation transfers no ownership: caller-owned catalogs
+and already-acquired uses remain the caller's responsibility. Preparation checks
+cancellation before rewriting, between bounded source/layer entries and before
+returning the compiled style; this is not interruptible network acquisition or a
+new render-time cancellation mechanism. Existing unknown/pending submission pin
+retention, confirmed retirement and stop/drain ordering are unchanged.

@@ -114,6 +114,10 @@ painter統合は別の未完作業であり、この取得groupだけでは複�
    各candidateをcoverageに含むsourceは同じXYZを登録する。範囲外sourceは取得せず空入力とする。最大256candidate／16source。
 3. group.Stageの代わりにcomposite.CreateStage(group.Stage)をmanagerへ登録する。
 4. composite.Composition.ParseStyleで同じsource IDを持つstyleを準備する。
+   prepared bitmap／SDF画像やpatternを使う場合はParseStyleWithRasterIconsへ
+   catalog-use.Spritesと元のstyle layer IDで引いたtext catalogを渡す。
+   source namespaceはimage名・text catalog IDを書き換えない。
+   atlas-useは全sourceの描画を含む実submissionの完了まで保持する。
 5. 既存MapSessionへcomposite、準備style、composite.TileIdsを渡す。
 
 sourceの取得・デコードはResourcesのresident依存として追跡する。片方が失敗すれば

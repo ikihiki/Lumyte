@@ -1721,3 +1721,42 @@ exterior pixels are sampled. Existing native screen-offset/scaled-line tests
 remain green. A declaration analyzer issue was also fixed before the final full
 run. No official path-anchor/seam/glyph-placement or hardware/Browser/AOT parity
 claim. Verified changes are local/unpushed; comprehensive coverage remains open.
+
+
+## Local composite prepared image/text resource integration group
+
+MapLibreSourceComposition.ParseStyleWithRasterIcons bridges the existing composed
+source namespace and prepared bitmap/explicit SDF catalogs. Reuses one bounded
+source/layer rewrite with legacy ParseStyle, then the same raster importer for
+patterns, feature selectors, mixed color/field profiles, paired prepared text and
+fitting. Image namespaces remain global, text catalogs keep original style layer
+ids, same source-layer names remain distinct and painter order stays interleaved.
+Catalog dictionaries are copied by existing preparation, never retained as mutable
+configuration. The new API checks cancellation before/through bounded rewrite and
+before returning; it transfers no GPU/resource ownership on failure/cancellation.
+
+No new source registration, IO, decoder, upload, atlas owner, resource pin or
+stop/drain mechanism. Existing finite composite dependency/residency accounting,
+per-style resource/candidate limits and one confirmed consuming-submission catalog
+retirement remain authoritative. This connects existing prepared resources to
+multiple sources; it does not implement automatic style/sprite/glyph acquisition,
+a single physical mixed atlas, renderer goldens or comprehensive coverage.
+
+Verified complete official Fallout suites: MapsSession677 passed/0 skipped,
+including22 actual software-Vulkan tests (/tmp/lumyte-composite-resources-verified.log;
+78s tests/114s group), plus Maps tile/HTTP184 passed/0 skipped
+(/tmp/lumyte-composite-resources-mvt.log;533ms tests/36s group). CPU checks shared
+raster view identity, original-id paired text, dictionary mutation after parsing,
+interleaved background pattern/solid passes, same-named source layers, resource
+catalog bounds, source validation, oversized documents and cancelled preparation.
+Legacy vector-style/source/HTTP composition regressions remain green.
+
+New actual Vulkan test combines independently owned sRGB bitmap and raw-linear
+SDF atlases in two source namespaces with identical source-layer names. Both
+painter orders at DPI1/1.5/2 (six readbacks) verify different red/green overlap,
+untinted source-alpha bitmap exterior, original-id fitted text/icon composition
+and outside pixels. One catalog use pins both owners through the actual consuming
+submission and confirmed retirement. A method-body analyzer issue was corrected
+before full verification. This is prepared multi-source rendering, not network
+resource automation, mixed physical-atlas adoption, official goldens or platform
+parity. All changes remain local/unpushed; comprehensive objective is unfinished.

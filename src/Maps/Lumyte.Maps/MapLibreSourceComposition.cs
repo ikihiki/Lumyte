@@ -51,45 +51,24 @@ public sealed class MapLibreSourceComposition
     /// <param name="texts">Optional prepared text catalogs keyed by original layer ID.</param>
     /// <returns>Namespaced immutable style; no network or shaping occurs.</returns>
     public MapStyle ParseStyle(string json, string schemaId, string version, IReadOnlyDictionary<string, TextLayout2D>? icons = null, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts = null)
+        => MapLibreStyle.Parse(PrepareStyleJson(json, default), schemaId, version, UnifiedSource, icons, texts);
+
+    /// <summary>Compiles interleaved source passes with one prepared borrowed bitmap/SDF namespace catalog.</summary>
+    /// <param name="json">Already acquired bounded version8 style.</param>
+    /// <param name="schemaId">Composite application schema.</param>
+    /// <param name="version">Immutable composite style revision.</param>
+    /// <param name="rasters">Prepared global image namespace; all owners must outlive consuming GPU completion.</param>
+    /// <param name="texts">Optional shaped text catalogs keyed by original style layer id, not source namespace.</param>
+    /// <param name="cancellationToken">Preparation stop signal; no ownership is transferred on cancellation.</param>
+    /// <returns>A copied style retaining original painter order and borrowed image profiles.</returns>
+    public MapStyle ParseStyleWithRasterIcons(string json, string schemaId, string version, IReadOnlyDictionary<string, MapPreparedSprite> rasters, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts = null, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(json);
-        if (json.Length > 4 * 1024 * 1024)
-        {
-            throw new ArgumentException("Composite style capacity exceeded.");
-        }
-
-        JsonObject root = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { MaxDepth = 32 }) as JsonObject ?? throw new ArgumentException("Style must be an object.");
-        JsonObject sources = root["sources"] as JsonObject ?? throw new ArgumentException("Style requires sources.");
-        foreach (string id in SourceIds)
-        {
-            if (sources[id]?["type"]?.GetValue<string>() != "vector")
-            {
-                throw new NotSupportedException("Every composed source must be vector.");
-            }
-        }
-
-        JsonArray layers = root["layers"] as JsonArray ?? throw new ArgumentException("Style requires layers.");
-        if (layers.Count > 4096)
-        {
-            throw new ArgumentException("Composite style layer capacity exceeded.");
-        }
-
-        foreach (JsonNode? node in layers)
-        {
-            JsonObject layer = node as JsonObject ?? throw new ArgumentException("Style layer must be an object.");
-            if (layer["type"]?.GetValue<string>() == "background")
-            {
-                continue;
-            }
-
-            string source = layer["source"]?.GetValue<string>() ?? string.Empty;
-            string name = layer["source-layer"]?.GetValue<string>() ?? string.Empty;
-            layer["source-layer"] = QualifiedLayer(source, name);
-            layer["source"] = UnifiedSource;
-        }
-
-        root["sources"] = new JsonObject { [UnifiedSource] = new JsonObject { ["type"] = "vector" } };
-        return MapLibreStyle.Parse(root.ToJsonString(), schemaId, version, UnifiedSource, icons, texts);
+        ArgumentNullException.ThrowIfNull(rasters);
+        cancellationToken.ThrowIfCancellationRequested();
+        string prepared = PrepareStyleJson(json, cancellationToken);
+        MapStyle style = MapLibreStyle.ParseWithRasterIcons(prepared, schemaId, version, UnifiedSource, rasters, texts);
+        cancellationToken.ThrowIfCancellationRequested();
+        return style;
     }
 
     /// <summary>Combines already decoded immutable source tiles outside recording with explicit aggregate limits.</summary>
@@ -154,6 +133,52 @@ public sealed class MapLibreSourceComposition
         cancellationToken.ThrowIfCancellationRequested();
         string revision = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity.ToString())));
         return new(output.MoveToImmutable(), revision, retained, peak);
+    }
+
+    private string PrepareStyleJson(string json, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(json);
+        if (json.Length > 4 * 1024 * 1024)
+        {
+            throw new ArgumentException("Composite style capacity exceeded.");
+        }
+
+        JsonObject root = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { MaxDepth = 32 }) as JsonObject ?? throw new ArgumentException("Style must be an object.");
+        JsonObject sources = root["sources"] as JsonObject ?? throw new ArgumentException("Style requires sources.");
+        foreach (string id in SourceIds)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (sources[id]?["type"]?.GetValue<string>() != "vector")
+            {
+                throw new NotSupportedException("Every composed source must be vector.");
+            }
+        }
+
+        JsonArray layers = root["layers"] as JsonArray ?? throw new ArgumentException("Style requires layers.");
+        if (layers.Count > 4096)
+        {
+            throw new ArgumentException("Composite style layer capacity exceeded.");
+        }
+
+        foreach (JsonNode? node in layers)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            JsonObject layer = node as JsonObject ?? throw new ArgumentException("Style layer must be an object.");
+            if (layer["type"]?.GetValue<string>() == "background")
+            {
+                continue;
+            }
+
+            string source = layer["source"]?.GetValue<string>() ?? string.Empty;
+            string name = layer["source-layer"]?.GetValue<string>() ?? string.Empty;
+            layer["source-layer"] = QualifiedLayer(source, name);
+            layer["source"] = UnifiedSource;
+        }
+
+        root["sources"] = new JsonObject { [UnifiedSource] = new JsonObject { ["type"] = "vector" } };
+        cancellationToken.ThrowIfCancellationRequested();
+        return root.ToJsonString();
     }
 
     private string QualifiedLayer(string source, string layer)

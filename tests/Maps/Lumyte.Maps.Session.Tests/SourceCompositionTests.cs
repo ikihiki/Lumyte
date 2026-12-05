@@ -5,6 +5,21 @@ namespace Lumyte.Maps.Session.Tests;
 /// <summary>Prepared source namespaces, revision identity and resource boundaries.</summary>
 public sealed class SourceCompositionTests
 {
+    /// <summary>Raster composition preserves source validation and bounds without acquiring any resources.</summary>
+    [Fact]
+    public void RasterCompositionPreparationSafety()
+    {
+        var composition = new MapLibreSourceComposition(["a"]);
+        var empty = new Dictionary<string, MapPreparedSprite>();
+        Assert.Throws<ArgumentNullException>(() => composition.ParseStyleWithRasterIcons("{}", "schema", "v1", null!));
+        Assert.Throws<NotSupportedException>(() => composition.ParseStyleWithRasterIcons("{\"version\":8,\"sources\":{\"a\":{\"type\":\"raster\"}},\"layers\":[]}", "schema", "v1", empty));
+        Assert.Throws<ArgumentException>(() => composition.ParseStyleWithRasterIcons("{\"version\":8,\"sources\":{\"a\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"x\",\"type\":\"symbol\",\"source\":\"other\",\"source-layer\":\"poi\"}]}", "schema", "v1", empty));
+        Assert.Throws<ArgumentException>(() => composition.ParseStyleWithRasterIcons(new string(' ', (4 * 1024 * 1024) + 1), "schema", "v1", empty));
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+        Assert.Throws<OperationCanceledException>(() => composition.ParseStyleWithRasterIcons("{}", "schema", "v1", empty, cancellationToken: stop.Token));
+    }
+
     /// <summary>Ordered revisions are deterministic, source-qualified and independent of dictionary order.</summary>
     [Fact]
     public void CompositionIdentityAndLimits()
