@@ -1,0 +1,67 @@
+using System.Numerics;
+using Lumyte.Graphics.Drawing2D;
+using ChartWidget = Lumyte.UI.Charts.Compose.Definitions.TimeSeriesChart;
+
+namespace Lumyte.UI.Charts;
+
+/// <summary>Owns clipped geometry and retained drawing for a mounted plot.</summary>
+public class TimeSeriesChartElement : UiElement<ChartWidget>
+{
+    private IReadOnlyList<ChartSegment>[] _geometry = [];
+
+    /// <summary>Initializes a new instance of the <see cref="TimeSeriesChartElement"/> class.</summary>
+    /// <param name="widget">The passive declaration.</param>
+    protected internal TimeSeriesChartElement(ChartWidget widget)
+        : base(widget)
+    {
+    }
+
+    /// <inheritdoc/>
+    protected override bool CacheRetainedDrawing => true;
+
+    /// <inheritdoc/>
+    protected override bool CanReceiveFocus => false;
+
+    /// <inheritdoc/>
+    protected override UiAutomationActions AutomationActions => UiAutomationActions.None;
+
+    /// <inheritdoc/>
+    protected override UiInvalidation CompareConfiguration(ChartWidget previous, ChartWidget next) =>
+        previous.Viewport == next.Viewport && previous.Series.SequenceEqual(next.Series) && previous.StrokeWidth == next.StrokeWidth
+            ? UiInvalidation.None : UiInvalidation.Layout | UiInvalidation.Visual;
+
+    /// <inheritdoc/>
+    protected override Vector2 LayoutOverride(UiBoxConstraints constraints)
+    {
+        // Build before publication of this layout; recording only reads immutable geometry.
+        _geometry = Widget.Series.Select(series => TimeSeriesGeometry.Build(series, Widget.Viewport)).ToArray();
+        return constraints.Constrain(new(320, 160));
+    }
+
+    /// <inheritdoc/>
+    protected override void OnRecord(DrawingCanvas2D canvas)
+    {
+        if (ContentSize.X <= 0 || ContentSize.Y <= 0)
+        {
+            return;
+        }
+
+        canvas.Save();
+        try
+        {
+            canvas.ClipRect(new(0, 0, ContentSize.X, ContentSize.Y));
+            var stroke = new StrokeStyle2D { Width = Widget.StrokeWidth };
+            for (int i = 0; i < _geometry.Length; i++)
+            {
+                foreach (ChartSegment segment in _geometry[i])
+                {
+                    canvas.DrawLine(segment.Start * ContentSize, segment.End * ContentSize, Widget.Series[i].Color, stroke);
+                }
+            }
+        }
+        finally
+        {
+            canvas.Restore();
+        }
+    }
+}
