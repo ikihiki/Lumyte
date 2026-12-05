@@ -1,76 +1,56 @@
 # Lumyte.Graphics.Pipelines
 
-共通 command API 上で pass の依存関係、barrier、不要 pass の除去、一時 texture／buffer の寿命を管理します。Wgpu／Vulkan／Browser が同じグラフを利用でき、共通管理は `Lumyte.Graphics.Abstractions` と `Lumyte.Graphics.Shared` だけに依存し、RenderGraphには依存しません。
+共通Graphicsの型付き部品APIです。各入力・CPU・非同期CPU・記録stageが、それぞれの`GraphicsStageContract<TInput,TOutput>`を所有します。`Compile(output)`は接続済み契約を集約し、pipeline全体のContractや引数mapを受け取りません。RenderGraphへの依存はありません。
 
 ```csharp
-using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Pipelines;
 
-using var graph = new GraphicsPipelineBuilder(device, "frame");
-GraphicsPipelineTexture color = graph.CreateTexture(new TextureDesc
-{
-    Width = 64,
-    Height = 64,
-    Format = TextureFormat.Rgba8Unorm,
-    Usage = TextureUsage.RenderAttachment | TextureUsage.Sampled,
-}, "color");
-graph.AddPass("clear", context =>
-{
-    IRenderEncoder encoder = context.Commands.BeginRenderPass(new RenderPassDesc
+var number = new GraphicsInputField<int, int>("number", value => value);
+var shape = new GraphicsShape<int>([]);
+var inputContract = new GraphicsStageContract<int, int>(
+    new([number]), shape, [], [], GraphicsStageEffects.None,
+    inputProjection: projection => projection.Value(number));
+var contract = new GraphicsStageContract<int, int>(
+    shape, shape, [], [], GraphicsStageEffects.None);
+var author = new GraphicsPipelineTemplateBuilder();
+GraphicsValue<int> input = author.Input(new GraphicsInputStage<int, int>(inputContract));
+GraphicsValue<int> output = author.StageAsync("prepare", input,
+    new GraphicsAsyncCpuStage<int, int>(contract, async (_, value, token) =>
     {
-        ColorAttachments = new[]
-        {
-            new RenderColorAttachmentDesc
-            {
-                View = context.CreateTextureView(color), // plan が所有。利用者は Dispose しない。
-                LoadOp = AttachmentLoadOp.Clear,
-                StoreOp = AttachmentStoreOp.Store,
-                ClearValue = new ClearColor(0, 0, 0, 1),
-            },
-        },
-    });
-    encoder.End();
-}).UseTexture(color, TextureState.ColorAttachment,
-    new BarrierScope(PipelineStage.ColorOutput, ResourceAccess.ColorWrite), discard: true);
-graph.ExportTexture(color, TextureState.Sampled,
-    new BarrierScope(PipelineStage.FragmentShader, ResourceAccess.ShaderRead));
-
+        await Task.Yield();
+        token.ThrowIfCancellationRequested();
+        return checked(value * 2);
+    }));
+using GraphicsPipelineTemplate<int, int> template = author.Compile<int, int>(output);
+using var graph = new GraphicsPipelineBuilder(device, "frame");
+graph.Invoke(template, 3);
 using CompiledGraphicsPipeline plan = graph.Compile();
-using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new CommandBufferDesc());
-plan.Record(commands);
+using var commands = device.CreateCommandBuffer(new());
+await plan.RecordAsync(commands);
 commands.Finish();
-using IGraphicsSubmission submission = device.Queue.Submit(new[] { commands });
+using var submission = device.Queue.Submit(new[] { commands });
 await submission.WaitAsync();
-IGraphicsTexture result = plan.GetTexture(color); // 借用。plan の Dispose まで有効。
-// result を別 submission で使用するなら、その完了まで plan を保持する。
 ```
 
-## 宣言と出力
+## 資源と記録
 
-- `ImportTexture`／`ImportBuffer<T>`／`ImportShaderDataBuffer<T>` は外部 allocation を借用します。実際の初期 state／scope と内容の初期化は利用者が指定します。同じ allocation の二重登録、別 graph の handle、pass 内の重複 use を拒否します。
-- `CreateTexture`／`CreateBuffer<T>` は未初期化 resource を宣言します。Compile は GPU work を行わず、live pass の Record 時に descriptor どおり確保します。graph constructor に同じ device を渡してください。shader data buffer は import を提供します。
-- `UseTexture`／`UseBuffer`／`UseShaderDataBuffer` の Access flags から read／write を判定します。attachment Load は read＋write、Clear は write。shader arguments、参照先、index／indirect buffer、copy 元・先も宣言してください。初回未初期化 read／read-write を Compile 時に拒否します。部分 write の初期化範囲と attachment discard 後の内容は callback の責任です。
-- `MarkOutput` が最後の producer を保持します。`ExportTexture`／`ExportBuffer`／`ExportShaderDataBuffer` はさらに末尾の final barrier を指定します。readback は Host／HostRead、借用 frame texture の提示は Present／空 scope を指定します。Acquire／Submit／Present と semaphore は従来どおり利用者が管理します。
-- 外部 resource への write は副作用として保持します。resource 宣言で表せない副作用は `KeepAlive()` を指定します。root の read と通常 write が必要とする直前の producer、および明示 dependency を保持し、不要な pass と allocation は除去します。
-- `UseTexture`／`UseBuffer`／`UseShaderDataBuffer` の `discard` は既定で false です。部分 copy や単一 layer／mip の clear でも先行 producer を保持します。全 allocation を上書きすると保証できる場合だけ `discard: true` にすると、古い producer の値への依存を除けます。read-only／read-write と true の組合せは拒否します。上の例は単一 mip／layer 全体の clear なので true を指定できます。
+入力stageの`GraphicsNativeResourceField`が静的descriptor、native取得、初期state/scopeを宣言します。通常stageは`GraphicsResourceField`と論理resourceを使い、`Origins`に引き継ぎか新規allocationを宣言します。通常のCPU入力フィールドへGPU資源を隠さないでください。取得関数はInvoke時に一度だけ評価し、descriptor、出所、初期同期と別名を検査します。
 
-## 順序と同期
+`GraphicsResourceAccess`、`GraphicsReferenceRequirement`、`GraphicsResourceExport`で読み書き・固定shader参照・末尾同期を宣言します。未初期化read、範囲外アクセス、外国field、未宣言のreferenceを拒否します。`GraphicsCpuStageContext`はnativeやCommandsを公開せず、宣言済みUploadへの書込みと部分ownerの即時移譲を扱います。`GraphicsRecordingStageContext`は同期の資源解決、宣言済みビューとrender/compute encoderだけを提供します。
 
-resource hazard は追加順を保ち、RAW／WAR／WAW と texture state 変更で依存を生成します。独立した pass の順序は `DependsOn` で指定します。実行可能な pass のうち追加順が早いものを選び、循環を Compile 時に拒否します。
+ビューはaccessの`GraphicsResourceRange(view)`へ正確なrecipeを宣言します。既定recipeもdescriptorに基づく正規化後の一致が必要です。同じ挿入・論理画像・recipeを重複除去し、別挿入は別に数えます。展開済み計画の上限4096をnative確保前に検査し、記録中には宣言を追加しません。ビューは計画から借用し、直接Disposeしないでください。
 
-全 mip／layer／buffer 要素を同期します。同 state の write 間にも barrier を発行し、read scope は合併します。write／state 変更から read への barrier の After には、次の write／state 変更までの全 reader stage と同 state の外部 export reader を含めます。
+`Stage`は同期CPU/記録、`StageAsync`は非同期CPU、`SubPipeline`は静的子境界です。子の返却値と全終端の完了依存を親へ返し、子の中間値は持ち出せません。静的factoryは作者時点に一回だけ実行し、準備/記録中にtopologyを追加しません。
 
-`GetFinalTextureState`／`GetFinalScope` は正常実行後の予定値で、GPU query ではありません。次の graph には生存する allocation と成功した実行の state／scope を渡してください。import 後に同じ state の read が新しい stage／access へ広がる場合も、その可視性を確保する barrier を生成します。利用者は command の順序を保証してください。
+命令型の`AddPass`/Create/Import/Use/DependsOnは共通作者APIではありません。[RenderGraph adapter](../Lumyte.Graphics.RenderGraph/README.md)の専用宣言を`Compile(inputStage)`して通常の`Invoke(template,frame)`へ接続します。実例は`samples/Lumyte.Graphics.Shared/RenderGraphExercise.cs`、共通stage部品は`Lumyte.Graphics.ImageEffects/EffectGpuPass.cs`、完全な公開契約は[GRAPHICS-0074](../../../docs/adr/graphics/GRAPHICS-0074-contract-based-graphics-pipelines.md)を参照してください。
 
-## 記録と所有権
+## 実行と所有権
 
-Compile は宣言と callback を snapshot します。拡張構成・拡張状態・Retainした所有権があるgraphは、成功したCompileで構築を閉じます。その後の追加、pass宣言の変更、再Compileは拒否します。これらを持たない従来の借用だけのgraphは複数回Compileでき、builderの後続変更は既存planに影響しません。callbackがcaptureするmutable値は利用者が管理します。`PassNames`は実行順、`CulledPassNames`は除去されたpass、`Statistics`は固定サイズの件数です。`Snapshot`は単発要求がある場合だけ生成されるnullableな診断用情報で、native resourceとcallbackを保持しません。
+単一のneutral compiled runがCPU準備→参照確定/Upload→同期記録を実行します。CPU準備の失敗後は記録を開始せず、開始済み作業とUploadを終了までdrainします。例外型だけでキャンセルを判断しません。不要stageとallocationはcullし、宣言済みObservable副作用は保持します。`GraphicsOutputSelection.None`は純粋な返却値をrootにしません。
 
-Record は一度だけで、callback 失敗時も消費されます。context の Get 系 API は当該 pass の宣言だけを解決し、callback 後は無効です。encoder を End してから返し、callback 内で Finish／Submit／Wait／resource 解放を行わないでください。実命令と宣言の一致、同一 device と owner thread は利用者の契約です。
+Record/RecordAsyncは一度だけで、失敗時も消費されます。各contextとencoderはcallback-scopedです。encoderをEndしてから返し、callback内でFinish/Submit/Wait/資源解放を行わないでください。GPUのAcquire/Submit/Presentと完了待ちは呼出側の責任です。
 
-planは一時allocation、contextが作成したview、graphから移譲された外部所有権を保持します。GPU完了後にview→allocation→外部所有権の順でDisposeします。Recordが失敗した場合はcommand bufferを破棄してからplanを解放します。DisposeはGPUを待ちません。記録先がCompleted／Faulted／Disposedになるまで拒否します。待機キャンセルはGPU完了ではありません。device loss時はbackendの退役確認を済ませてから子資源を解放します。planのGet系APIが返す出力は借用で、Record成功後から所有者のDisposeまで有効です。
-
-Retainしていない外部allocation／view／pipeline／Argument Tableと、command／submissionの寿命は利用者が管理します。外部commandで一時出力を使う場合も、そのGPU完了まで元planを保持してください。
+planはビュー→allocation→外部所有者の順で解放します。GPU完了まで保持し、記録失敗時はcommand bufferを破棄してから解放します。DisposeはGPUを待たず、未退役commandの使用中は拒否します。解放失敗は同じownerからretryでき、成功済みの解放を繰り返しません。出力Get系APIは正常記録後の借用で、別submissionから使う場合も完了までplanを保持します。
 
 ## 診断と検証
 

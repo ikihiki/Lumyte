@@ -123,7 +123,7 @@ public sealed class ModelMesh : IDisposable
     public ModelMeshGraphResources Import(Graph graph, BarrierScope vertexScope, BarrierScope indexScope)
     {
         ArgumentNullException.ThrowIfNull(graph);
-        GraphicsPipelineBuffer<ModelVertex> vertices = graph.ImportBuffer(Vertices, vertexScope, "model-vertices");
+        GraphicsPipelineBuffer<ModelVertex> vertices = Lumyte.Graphics.RenderGraph.RenderGraphInputImports.Buffer(graph, Vertices, vertexScope, "model-vertices");
         return new(vertices, _indices.Import(graph, indexScope));
     }
 
@@ -280,8 +280,8 @@ public sealed class ModelMesh : IDisposable
 
         public Action<GraphicsPipelinePass> Import(Graph graph, BarrierScope scope)
         {
-            GraphicsPipelineBuffer<T> buffer = graph.ImportBuffer(storage, scope, "model-indices");
-            return pass => pass.UseBuffer(buffer, new(PipelineStage.IndexInput, ResourceAccess.IndexRead));
+            GraphicsPipelineBuffer<T> buffer = Lumyte.Graphics.RenderGraph.RenderGraphInputImports.Buffer(graph, storage, scope, "model-indices");
+            return pass => Lumyte.Graphics.RenderGraph.RenderGraphEngineDeclarations.UseBuffer(pass, buffer, new(PipelineStage.IndexInput, ResourceAccess.IndexRead));
         }
 
         public void ReleaseUpload()

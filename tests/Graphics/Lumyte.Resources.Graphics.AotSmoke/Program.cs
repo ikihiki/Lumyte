@@ -170,7 +170,7 @@ internal static class Program
 
     private static EffectImage CreateImage(Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder graph)
     {
-        GraphicsPipelineTexture texture = graph.CreateTexture(new TextureDesc
+        GraphicsPipelineTexture texture = Lumyte.Graphics.RenderGraph.RenderGraphInputImports.CreateTexture(graph, new TextureDesc
         {
             Width = 1,
             Height = 1,

@@ -128,6 +128,26 @@ internal sealed class PipelineShaderResourceOwner : IGraphicsPipelinePreparation
                 }
             }
 
+            // Opaque references packed by a CPU producer retain their native table identity.
+            // Join only explicit typed dataflow ancestors, not unrelated resource hazards or
+            // callback closures, so a recording consumer uses the declared producer's table.
+            foreach (GraphicsPipelinePass consumer in context.LivePasses)
+            {
+                var seen = new HashSet<GraphicsPipelinePass>();
+                for (GraphicsPipelinePass? producer = consumer.DataDependency; producer is not null; producer = producer.DataDependency)
+                {
+                    if (!seen.Add(producer))
+                    {
+                        throw new InvalidOperationException("Typed shader-reference dataflow contains a cycle.");
+                    }
+
+                    if (producer.ProducesReferences)
+                    {
+                        ((ModuleResources)_lookups[consumer].Core).CoRecord(_lookups[producer].Core);
+                    }
+                }
+            }
+
             _collectingDeclarations = false;
 
             // Whole-table binding makes even root-unreachable sampled entries active.

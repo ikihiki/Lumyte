@@ -132,7 +132,7 @@ public sealed class GraphicsPipelineContext
     public IGraphicsTextureView CreateTextureView(GraphicsPipelineTexture texture, TextureViewDesc? desc = null)
     {
         Check(texture);
-        return _plan.CreateView(texture, desc);
+        return _plan.CreateView(texture, desc, Pass.InvocationIdentity);
     }
 
     /// <summary>Begins a render scope using declared logical attachments and plan-owned views.</summary>

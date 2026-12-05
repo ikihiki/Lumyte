@@ -59,7 +59,9 @@ GetRequiredSourceBoundsはGPUを使わないCPU上の逆領域照会です。
 
 ImageEffectDefinitionのGetOutputBounds/GetRequiredInputBoundsとDeclarePassesを実装します。
 DeclarePassesはEffectTemplateContext、GraphicsPipelineTemplateBuilder、EffectTemplateImageを受け取り、
-symbolic outputと固定GPU recipeを返します。旧native AppendPassesのfallbackはありません。
+`EffectTemplateImage.Value`/`Field`による型付き論理出力と固定GPU recipeを返します。
+新規画像は`context.AllocateImage(builder, description, bounds, semantic)`でallocation契約stageとして宣言し、`GraphicsStageContract`を持つ共通Stage/StageAsyncへ接続します。
+標準effectもCPU資源準備・固定参照packing・同期記録の別stageとして同じneutral runへ展開します。旧native AppendPassesのfallbackはありません。
 Prepare/Record中に作者callbackを呼び直してtopologyを追加することはしません。
 
 EffectTemplateContext.Prepare(builder, initialize)で必要なnative準備をrecipeとして宣言できます。
@@ -68,7 +70,7 @@ EffectTemplateContext.Prepare(builder, initialize)で必要なnative準備をrec
 未準備の借用資源を、作者宣言が失敗しただけでDisposeする契約にはしません。
 
 native shader/pipelineを作者のclosureへ隠さず、ImageEffectShadersをInvokeへ渡してください。
-shader providerはtyped parameterとなり、native資源生成はlive Prepareまで遅延します。
+shader providerは明示的な入力stageのCPUサービスfieldとなり、native資源生成はlive Prepareまで遅延します。
 既存shaderを渡す場合は借用で、最後のGPU利用と回収が終わるまで所有者を保持します。
 Resources連携も共通extension configurationから各Invokeへproviderを渡します。
 

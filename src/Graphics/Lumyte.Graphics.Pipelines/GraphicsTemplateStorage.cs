@@ -27,11 +27,13 @@ public abstract class GraphicsTemplateStorage
 
     internal int Index { get; }
 
+    internal abstract bool OwnsBinding(GraphicsTemplateParameter parameter);
+
     internal abstract GraphicsPipelineResource Instantiate(GraphicsPipelineBuilder builder, IReadOnlyDictionary<GraphicsTemplateParameter, object?> arguments);
 
     internal abstract void ValidateInput(GraphicsPipelineBuilder builder, IReadOnlyDictionary<GraphicsTemplateParameter, object?> arguments);
 
-    internal abstract void Declare(GraphicsPipelinePass pass, GraphicsPipelineResource resource, ulong offset, ulong count, BarrierScope scope, bool discard);
+    internal abstract void Declare(GraphicsPipelinePass pass, GraphicsPipelineResource resource, ulong offset, ulong count, BarrierScope scope, bool discard, bool registerReference = true);
 
     internal abstract void ValidateUse(ulong offset, ulong count, BarrierScope scope, bool discard);
 

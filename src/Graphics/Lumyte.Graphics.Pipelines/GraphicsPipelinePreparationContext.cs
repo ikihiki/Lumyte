@@ -41,7 +41,7 @@ public sealed class GraphicsPipelinePreparationContext
             throw new ArgumentException("Sampled argument views require a Sampled declaration.", nameof(texture));
         }
 
-        return _plan.CreateView(texture, desc);
+        return _plan.CreateView(texture, desc, pass.InvocationIdentity);
     }
 
     /// <summary>Resolves a declared raw shader range source.</summary>
@@ -73,6 +73,84 @@ public sealed class GraphicsPipelinePreparationContext
     {
         Check(pass, buffer, ResourceAccess.ShaderRead);
         return (IGraphicsShaderDataBuffer<T>)_plan.Resolve(buffer);
+    }
+
+    /// <summary>Resolves a typed upload allocation declared for host initialization by this live pass.</summary>
+    /// <typeparam name="T">The shader-data type.</typeparam>
+    /// <param name="pass">The host-write producer.</param>
+    /// <param name="buffer">The graph-owned upload handle.</param>
+    /// <returns>The borrowed staging allocation; unmap before completing preparation.</returns>
+    public IGraphicsShaderDataBuffer<T> GetUploadShaderDataBuffer<T>(GraphicsPipelinePass pass, GraphicsPipelineShaderDataBuffer<T> buffer)
+        where T : struct, IShaderArguments
+    {
+        Check(pass, buffer, ResourceAccess.HostWrite);
+        return buffer.Memory == MemoryPreference.Upload ? (IGraphicsShaderDataBuffer<T>)_plan.Resolve(buffer) : throw new ArgumentException("Storage is not Upload memory.", nameof(buffer));
+    }
+
+    /// <summary>Resolves raw Upload storage declared for host initialization.</summary>
+    /// <typeparam name="T">The unmanaged element type.</typeparam>
+    /// <param name="pass">The host-write producer.</param>
+    /// <param name="buffer">The graph-owned upload handle.</param>
+    /// <returns>The borrowed staging allocation.</returns>
+    public IGraphicsBuffer<T> GetUploadBuffer<T>(GraphicsPipelinePass pass, GraphicsPipelineBuffer<T> buffer)
+        where T : unmanaged
+    {
+        Check(pass, buffer, ResourceAccess.HostWrite);
+        return buffer.Description.Memory == MemoryPreference.Upload ? (IGraphicsBuffer<T>)_plan.Resolve(buffer) : throw new ArgumentException("Storage is not Upload memory.", nameof(buffer));
+    }
+
+    /// <summary>Resolves an immutable sampler recipe registered by a live consumer.</summary>
+    /// <param name="pass">The consuming live pass.</param>
+    /// <param name="sampler">The exact declared sampler recipe.</param>
+    /// <returns>The invocation-local prepared reference.</returns>
+    public IGpuRef<IGraphicsSampler> GetGpuRef(GraphicsPipelinePass pass, SamplerDesc sampler)
+    {
+        GetUses(pass);
+        return Lookup(pass).ResolvePreparedSampler(pass, sampler);
+    }
+
+    /// <summary>Resolves an already registered typed shader-data reference for transfer preparation.</summary>
+    /// <typeparam name="T">The shader-data element type.</typeparam>
+    /// <param name="pass">The consuming live pass.</param>
+    /// <param name="buffer">The declared storage.</param>
+    /// <param name="offset">The exact registered offset.</param>
+    /// <param name="count">The exact registered count.</param>
+    /// <returns>The invocation-local prepared reference.</returns>
+    public IGpuRef<T> GetGpuRef<T>(GraphicsPipelinePass pass, GraphicsPipelineShaderDataBuffer<T> buffer, ulong offset = 0, ulong? count = null)
+        where T : struct, IShaderArguments
+    {
+        Check(pass, buffer, ResourceAccess.ShaderRead);
+        return Lookup(pass).ResolvePreparedBuffer<T>(pass, buffer, offset, count ?? buffer.Count);
+    }
+
+    /// <summary>Resolves an already registered raw shader reference during preparation.</summary>
+    /// <typeparam name="T">The unmanaged element type.</typeparam>
+    /// <param name="pass">The consuming live pass.</param>
+    /// <param name="buffer">The declared storage.</param>
+    /// <param name="offset">The exact registered offset.</param>
+    /// <param name="count">The exact registered count.</param>
+    /// <returns>The invocation-local prepared reference.</returns>
+    public IGpuRef<T> GetGpuRef<T>(GraphicsPipelinePass pass, GraphicsPipelineBuffer<T> buffer, ulong offset = 0, ulong? count = null)
+        where T : unmanaged
+    {
+        GraphicsPipelineUse declared = Check(pass, buffer, ResourceAccess.None);
+        if ((declared.Scope.Access & (ResourceAccess.ShaderRead | ResourceAccess.ShaderWrite)) == 0)
+        {
+            throw new ArgumentException("A buffer reference requires a declared shader access.", nameof(buffer));
+        }
+
+        return Lookup(pass).ResolvePreparedBuffer<T>(pass, buffer, offset, count ?? buffer.Count);
+    }
+
+    /// <summary>Resolves a sampled reference registered by a fixed live declaration.</summary>
+    /// <param name="pass">The consuming live pass.</param>
+    /// <param name="texture">The sampled texture.</param>
+    /// <param name="desc">The exact declared view.</param>
+    /// <returns>The invocation-local prepared reference.</returns>
+    public IGpuRef<IGraphicsTextureView> GetGpuRef(GraphicsPipelinePass pass, GraphicsPipelineTexture texture, TextureViewDesc? desc = null)
+    {
+        Check(pass, texture, ResourceAccess.ShaderRead);
+        return Lookup(pass).ResolvePreparedTexture(pass, texture, desc);
     }
 
     internal IReadOnlyList<GraphicsPipelineUse> GetUses(GraphicsPipelinePass pass)
@@ -113,6 +191,8 @@ public sealed class GraphicsPipelinePreparationContext
     }
 
     internal void Close() => _active = false;
+
+    private PipelineBindingLookup Lookup(GraphicsPipelinePass pass) => _plan.ShaderResourceOwner?.Lookup(pass) ?? throw new InvalidOperationException("Shader registrations have not been prepared.");
 
     private GraphicsPipelineUse Check(GraphicsPipelinePass pass, GraphicsPipelineResource resource, ResourceAccess required)
     {

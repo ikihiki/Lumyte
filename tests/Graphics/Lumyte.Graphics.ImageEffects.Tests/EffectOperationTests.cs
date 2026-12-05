@@ -330,8 +330,10 @@ public sealed class EffectOperationTests
 
             if (AddPasses)
             {
-                GraphicsTemplatePass first = plan.AddPass("effect.first", _ => { }).KeepAlive();
-                plan.AddPass("effect.second", _ => { }).DependsOn(first).KeepAlive();
+                GraphicsResourceOrigin[] origins = context.Input.Shape.Fields.OfType<GraphicsResourceField>().Select(field => new GraphicsResourceOrigin(field, GraphicsResourceSource.Field(field))).ToArray();
+                var contract = new GraphicsStageContract<EffectStageData, EffectStageData>(context.Input.Shape, context.Input.Shape, origins, [], GraphicsStageEffects.Observable);
+                GraphicsValue<EffectStageData> first = plan.Stage("effect.first", context.Input, new GraphicsCpuStage<EffectStageData, EffectStageData>(contract, (_, data) => data));
+                plan.Stage("effect.second", first, new GraphicsCpuStage<EffectStageData, EffectStageData>(contract, (_, data) => data));
             }
 
             return inputs[0] with { Bounds = inputs[0].Bounds.Offset(X, Y) };
@@ -394,10 +396,7 @@ public sealed class EffectOperationTests
 
         /// <inheritdoc/>
         public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder plan, ReadOnlySpan<EffectTemplateImage> inputs)
-        {
-            GraphicsTemplateTexture texture = plan.CreateTexture(new() { Width = checked((uint)Bounds.Width), Height = checked((uint)Bounds.Height), Format = TextureFormat.Rgba16Float, Usage = TextureUsage.Sampled | TextureUsage.RenderAttachment });
-            return new(texture, Bounds, context.ColorSemantic);
-        }
+            => context.AllocateImage(plan, new() { Width = checked((uint)Bounds.Width), Height = checked((uint)Bounds.Height), Format = TextureFormat.Rgba16Float, Usage = TextureUsage.Sampled | TextureUsage.RenderAttachment }, Bounds, context.ColorSemantic);
     }
 
     private sealed record ManyInputs(int Count) : ImageEffectDefinition
