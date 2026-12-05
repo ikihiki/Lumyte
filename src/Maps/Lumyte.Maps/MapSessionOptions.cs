@@ -36,4 +36,10 @@ public sealed record MapSessionOptions
 
     /// <summary>Gets the CPU storage and build reservation budget.</summary>
     public long MaxResidentCpuBytes { get; init; } = 128 * 1024 * 1024;
+
+    /// <summary>Gets the maximum label/symbol candidates reserved before recording; at most 65,536.</summary>
+    public int MaxLabelCandidates { get; init; } = 4096;
+
+    /// <summary>Gets the maximum accepted labels/symbols; style pass order sets collision priority.</summary>
+    public int MaxLabels { get; init; } = 1024;
 }

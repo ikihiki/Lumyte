@@ -23,7 +23,7 @@ public sealed class LocalMvtRegistration
         ContentVersion = contentVersion;
         Profile = profile;
         Prefix = $"mvt/{Uri.EscapeDataString(dataSetId)}/{Uri.EscapeDataString(contentVersion)}/{profile.Fingerprint}";
-        Variant = $"mvt2-bounded-v2/{MvtDecoder.SchemaId}/{profile.Fingerprint}";
+        Variant = $"mvt2-bounded-v3/{MvtDecoder.SchemaId}/{profile.Fingerprint}";
         var copied = new Dictionary<ResourceId, string>();
         foreach (KeyValuePair<MapTileId, string> pair in files)
         {

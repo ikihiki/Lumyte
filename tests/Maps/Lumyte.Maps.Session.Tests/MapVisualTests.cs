@@ -11,7 +11,7 @@ using Xunit;
 namespace Lumyte.Maps.Session.Tests;
 
 /// <summary>Analytic hardware pixels for tile ownership, host DPI, UI parent bounds and overlay order.</summary>
-public sealed class MapVisualTests
+public sealed partial class MapVisualTests
 {
     /// <summary>Executes both host DPI scales against independent known interior and seam colors.</summary>
     /// <returns>The actual GPU readback checks.</returns>

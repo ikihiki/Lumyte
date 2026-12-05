@@ -39,3 +39,8 @@ BoundedMvtRegistrationはHTTP等の信頼したadapter向けの有限ID・profil
 その内容revisionを受理する。input/reservation上限はここでも検査し、stageはaddressのvariant/subresourceと
 owner identityを検査する。adapterが元storageを変更しない責任を持つ。local/memory経路のowner検査は維持する。
 Mvt assemblyはHttpへ依存しない。
+
+## 追加のカートグラフィlayer
+
+従来のlayerに加え、railways／waterways／boundariesはLineString、landuse／landcover／parks／aerowaysはPolygonとして受理します。道路階層・橋・トンネル等の原始タグを文字列属性へ残すと、`MapStyleRule`で描き分けられます。
+decoder variantを更新してcache identityを分離します。任意の第三者MVT schemaやCartoCSSへの互換性を意味しません。[表現とデータ契約](../../../docs/design/map-cartographic-capabilities.md)を参照してください。
