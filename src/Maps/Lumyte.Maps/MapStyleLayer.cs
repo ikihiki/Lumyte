@@ -209,9 +209,9 @@ public sealed class MapStyleLayer
     {
         ArgumentNullException.ThrowIfNull(icon);
         ArgumentNullException.ThrowIfNull(text);
-        if (icon.Placement != MapLabelPlacement.Point || text.Placement != MapLabelPlacement.Point || icon.VariableAnchors.Count != 0 || text.VariableAnchors.Count != 0)
+        if (icon.Placement != MapLabelPlacement.Point || text.Placement != MapLabelPlacement.Point || icon.VariableAnchors.Count != 0)
         {
-            throw new NotSupportedException("Paired symbols currently require fixed point anchors.");
+            throw new NotSupportedException("Paired symbols require point placement and a fixed icon anchor.");
         }
 
         return new(sourceLayer, new(0, 0, 0, 0), rule: rule) { Label = icon, CompanionLabel = text, IconOptional = iconOptional, TextOptional = textOptional };

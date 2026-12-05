@@ -866,7 +866,7 @@ public sealed class CartographicStyleTests
         canvas.Begin();
         Assert.Throws<InvalidOperationException>(() => failed.Map.Record(canvas));
         Assert.Equal(0, canvas.End().Count);
-        Assert.Throws<NotSupportedException>(() => MapStyleLayer.PairedSymbols("poi", icon, text.WithVariableAnchors([new(0.5f, 0.5f)])));
+        Assert.Throws<NotSupportedException>(() => MapStyleLayer.PairedSymbols("poi", icon.WithVariableAnchors([new(0.5f, 0.5f)]), text));
     }
 
     /// <summary>Missing optional text preserves only its icon, with no ghost companion collision box.</summary>
@@ -967,23 +967,52 @@ public sealed class CartographicStyleTests
 
     /// <summary>Variable anchors retry after collisions and explicit em offsets replace the shared local offset.</summary>
     /// <param name="paired">Use anchor/offset pairs rather than an anchor list.</param>
+    /// <param name="combined">Pair optional text with a fixed icon.</param>
     /// <returns>Recorded placement assertions.</returns>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task VariableTextAnchorsAsync(bool paired)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task VariableTextAnchorsAsync(bool paired, bool combined)
     {
         string variable = paired ? "\"text-variable-anchor-offset\":[\"center\",[0,0],\"right\",[0,0]]" : "\"text-variable-anchor\":[\"center\",\"right\"]";
         string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"x\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"text-font\":[\"Test Font\"],\"text-field\":\"Cafe\",\"text-padding\":0," + variable + "},\"paint\":{\"text-color\":\"red\"}}]}";
         var texts = new Dictionary<string, MapLibreTextCatalog> { ["x"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, ["Test Font"]) };
-        MapStyle style = MapLibreStyle.Parse(json, "schema", "revision", "osm", null, texts);
+        if (combined)
+        {
+            json = json.Replace("\"text-padding\":0", "\"text-padding\":0,\"text-optional\":true,\"icon-image\":\"marker\",\"icon-allow-overlap\":true", StringComparison.Ordinal)
+                .Replace("\"text-color\":\"red\"", "\"text-color\":\"red\",\"icon-color\":\"blue\"", StringComparison.Ordinal);
+        }
+
+        MapStyle style = MapLibreStyle.Parse(json, "schema", "revision", "osm", new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") }, texts);
         var blocker = MapStyleLayer.Symbols("poi", Layout("blocker"), scale: 0.1f);
         await using Scene scene = await Scene.CreateAsync([blocker, .. style.Layers]);
         DrawList2D recording = Record(scene.Map);
         System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
         FillPathCommand2D red = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(recording)!).OfType<FillPathCommand2D>().First(command => Assert.IsType<SolidPaintNode2D>(command.Paint.Root).Color.R == 1);
         Assert.Equal(104, red.State.Transform.M31);
-        Assert.Equal(2, style.Layers[0].Label!.VariableAnchors.Count);
+        Assert.Equal(2, (combined ? style.Layers[0].CompanionLabel : style.Layers[0].Label)!.VariableAnchors.Count);
+        if (combined)
+        {
+            int icons = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(recording)!).OfType<FillPathCommand2D>().Count(command => Assert.IsType<SolidPaintNode2D>(command.Paint.Root).Color.B == 1);
+            Assert.Equal(2, icons);
+        }
+    }
+
+    /// <summary>Paired text retries reserve all member attempts before canvas writes.</summary>
+    /// <returns>Retry budget rejection assertions.</returns>
+    [Fact]
+    public async Task PairedAnchorRetryBudgetAsync()
+    {
+        var label = MapLabelStyle.Icons(new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") }, MapStyleExpression.Parse("\"marker\""));
+        MapLabelStyle text = label.WithVariableAnchors([new(0.5f, 0.5f), new(1, 0.5f)]);
+        var pair = MapStyleLayer.PairedSymbols("poi", label, text, textOptional: true);
+        await using Scene scene = await Scene.CreateAsync([pair], new() { MaxLabels = 3, MaxLabelCandidates = 7 });
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
     }
 
     /// <summary>Anchor retry lists are copied and attempts remain covered by candidate reservations.</summary>

@@ -380,9 +380,10 @@ public sealed partial class MapSession
         return true;
     }
 
-    private GlyphPlacement[] PointGlyphs(MapLabelStyle style, TextLayout2D layout, MapTileFeature feature, Vector2 anchor)
+    private GlyphPlacement[] PointGlyphs(MapLabelStyle style, TextLayout2D layout, MapTileFeature feature, Vector2 anchor, int candidate = -1)
     {
-        Matrix3x2 transform = Matrix3x2.CreateTranslation(style.PointOffset(layout, feature, Camera.Zoom))
+        Vector2 offset = candidate < 0 ? style.PointOffset(layout, feature, Camera.Zoom) : style.VariablePointOffset(layout, feature, Camera.Zoom, candidate);
+        Matrix3x2 transform = Matrix3x2.CreateTranslation(offset)
             * Matrix3x2.CreateScale(style.ResolvePointScale(feature, Camera.Zoom))
             * Matrix3x2.CreateRotation(style.ResolvePointRotation(feature, Camera.Zoom) * MathF.PI / 180)
             * Matrix3x2.CreateTranslation(anchor + style.ResolveScreenTranslation(Camera.Zoom));
@@ -407,27 +408,40 @@ public sealed partial class MapSession
         bool iconAvailable = icon.TryGet(feature, Camera.Zoom, out TextLayout2D? iconLayout, out _) && iconLayout!.Geometry.Count > 0;
         bool textAvailable = text.TryGet(feature, Camera.Zoom, out TextLayout2D? textLayout, out _) && textLayout!.Geometry.Count > 0;
         GlyphPlacement[] iconGlyphs = iconAvailable ? PointGlyphs(icon, iconLayout!, feature, anchor) : [];
-        GlyphPlacement[] textGlyphs = textAvailable ? PointGlyphs(text, textLayout!, feature, anchor) : [];
         LabelBox iconBounds = iconAvailable ? PaddedBounds(iconGlyphs, icon, feature) : default;
-        LabelBox textBounds = textAvailable ? PaddedBounds(textGlyphs, text, feature) : default;
         bool iconFits = iconAvailable && PairComponentFits(iconBounds, icon, accepted, tile);
-        bool textFits = textAvailable && PairComponentFits(textBounds, text, accepted, tile);
-        if ((!iconFits && !paint.IconOptional) || (!textFits && !paint.TextOptional)
-            || (!iconFits && !textFits) || accepted.Count > _options.MaxLabels - (iconFits ? 1 : 0) - (textFits ? 1 : 0))
+        if (!iconFits && !paint.IconOptional)
         {
             return;
         }
 
-        if (iconFits)
+        if (textAvailable)
+        {
+            for (int candidate = 0; candidate < Math.Max(1, text.VariableAnchors.Count); candidate++)
+            {
+                GlyphPlacement[] textGlyphs = PointGlyphs(text, textLayout!, feature, anchor, text.VariableAnchors.Count == 0 ? -1 : candidate);
+                LabelBox textBounds = PaddedBounds(textGlyphs, text, feature);
+                if (!PairComponentFits(textBounds, text, accepted, tile) || accepted.Count > _options.MaxLabels - (iconFits ? 1 : 0) - 1)
+                {
+                    continue;
+                }
+
+                if (iconFits)
+                {
+                    accepted.Add(iconBounds with { IgnorePlacement = icon.IgnorePlacement });
+                    DrawPlacedLabel(canvas, icon, feature, iconGlyphs);
+                }
+
+                accepted.Add(textBounds with { IgnorePlacement = text.IgnorePlacement });
+                DrawPlacedLabel(canvas, text, feature, textGlyphs);
+                return;
+            }
+        }
+
+        if (paint.TextOptional && iconFits && accepted.Count < _options.MaxLabels)
         {
             accepted.Add(iconBounds with { IgnorePlacement = icon.IgnorePlacement });
             DrawPlacedLabel(canvas, icon, feature, iconGlyphs);
-        }
-
-        if (textFits)
-        {
-            accepted.Add(textBounds with { IgnorePlacement = text.IgnorePlacement });
-            DrawPlacedLabel(canvas, text, feature, textGlyphs);
         }
     }
 

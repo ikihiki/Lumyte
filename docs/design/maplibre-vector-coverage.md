@@ -622,3 +622,17 @@ two candidate slots and sums available member charges, including text-only cases
 Invalid member paint still fails in preflight rather than being silently treated
 as an optional missing resource. Fixed point anchors only; paired variable-anchor
 retry, line placement, icon-text-fit and official/GPU equivalence remain unfinished.
+
+## Paired text-anchor retry group
+
+Paired point symbols now keep the icon anchor fixed while trying up to nine text
+anchors/anchor-offset pairs. Each attempt uses the text's radial/local offset,
+size, rotation, halo, collision and edge checks. Required members remain atomic.
+When text is optional, all text candidates are tried before accepting icon-only
+fallback; rejected candidates do not draw or leave collision boxes, and the icon
+is emitted at most once per point. Optional missing/blocked icons can still allow
+text-only anchor retries.
+Preflight multiplies both-member candidate and output reservations by the larger
+anchor retry count. Icon variable anchors remain explicitly unsupported, while
+previous-frame anchor reuse, automatic anchor-specific justification, text-fit,
+line placement and global/GPU/reference parity remain unfinished.

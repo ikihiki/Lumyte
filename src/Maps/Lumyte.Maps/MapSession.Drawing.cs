@@ -525,7 +525,7 @@ public sealed partial class MapSession
                                 candidates = (long)repeats;
                             }
 
-                            candidates = checked(candidates * Math.Max(1, labels.VariableAnchors.Count));
+                            candidates = checked(candidates * Math.Max(1, Math.Max(labels.VariableAnchors.Count, active.CompanionLabel?.VariableAnchors.Count ?? 0)));
                             labelCandidates = checked(labelCandidates + (candidates * copies * (active.CompanionLabel is null ? 1 : 2)));
                             if (labelCandidates > _options.MaxLabelCandidates)
                             {
