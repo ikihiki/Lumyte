@@ -10,7 +10,7 @@ public sealed class MapLibreTileJson
 {
     private readonly HttpMvtPolicy _policy;
 
-    private MapLibreTileJson(Uri document, HttpMvtPolicy policy, string[] templates, int minimum, int maximum, string scheme, string attribution, string fingerprint)
+    private MapLibreTileJson(Uri document, HttpMvtPolicy policy, string[] templates, int minimum, int maximum, string scheme, string attribution, string fingerprint, double[] bounds)
     {
         DocumentUri = document;
         _policy = policy;
@@ -20,6 +20,7 @@ public sealed class MapLibreTileJson
         Scheme = scheme;
         Attribution = attribution;
         Fingerprint = fingerprint;
+        Bounds = Array.AsReadOnly(bounds);
     }
 
     /// <summary>Gets the scoped document URI for relative template resolution.</summary>
@@ -42,6 +43,9 @@ public sealed class MapLibreTileJson
 
     /// <summary>Gets the exact manifest content fingerprint.</summary>
     public string Fingerprint { get; }
+
+    /// <summary>Gets west, south, east, north coverage in geographic degrees.</summary>
+    public IReadOnlyList<double> Bounds { get; }
 
     /// <summary>Parses already acquired TileJSON; does not fetch resources.</summary>
     /// <param name="json">At most 256 KiB characters, depth at most 16.</param>
@@ -106,7 +110,46 @@ public sealed class MapLibreTileJson
             throw new ArgumentException("Attribution capacity exceeded.");
         }
 
-        return new(documentUri, policy, templates, minimum, maximum, scheme, attribution, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json))));
+        double[] bounds = [-180, -90, 180, 90];
+        if (root.TryGetProperty("bounds", out JsonElement coverage))
+        {
+            if (coverage.ValueKind != JsonValueKind.Array || coverage.GetArrayLength() != 4)
+            {
+                throw new ArgumentException("TileJSON bounds require four geographic numbers.");
+            }
+
+            bounds = coverage.EnumerateArray().Select(value => value.GetDouble()).ToArray();
+            if (bounds.Any(value => !double.IsFinite(value))
+                || bounds[0] < -180 || bounds[0] > 180 || bounds[2] < -180 || bounds[2] > 180
+                || bounds[1] < -90 || bounds[3] > 90 || bounds[1] >= bounds[3] || bounds[0] == bounds[2])
+            {
+                throw new ArgumentException("Invalid TileJSON geographic bounds.");
+            }
+        }
+
+        return new(documentUri, policy, templates, minimum, maximum, scheme, attribution, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json))), bounds);
+    }
+
+    /// <summary>Tests positive-area tile intersection with source coverage, including antimeridian bounds.</summary>
+    /// <param name="tile">XYZ identity with wrapping X.</param>
+    /// <returns>Whether zoom and geographic coverage intersect the tile.</returns>
+    public bool CoversTile(MapTileId tile)
+    {
+        tile = tile.Normalize();
+        if (tile.Zoom < MinZoom || tile.Zoom > MaxZoom)
+        {
+            return false;
+        }
+
+        double count = 1 << tile.Zoom;
+        double west = ((tile.X / count) * 360) - 180;
+        double east = (((tile.X + 1) / count) * 360) - 180;
+        double north = Math.Atan(Math.Sinh(Math.PI * (1 - ((2 * tile.Y) / count)))) * 180 / Math.PI;
+        double south = Math.Atan(Math.Sinh(Math.PI * (1 - ((2 * (tile.Y + 1)) / count)))) * 180 / Math.PI;
+        bool longitude = Bounds[0] <= Bounds[2]
+            ? west < Bounds[2] && east > Bounds[0]
+            : east > Bounds[0] || west < Bounds[2];
+        return longitude && south < Bounds[3] && north > Bounds[1];
     }
 
     /// <summary>Expands a normalized XYZ identity with deterministic template selection and TMS conversion.</summary>

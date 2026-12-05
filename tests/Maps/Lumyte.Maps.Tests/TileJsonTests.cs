@@ -63,4 +63,40 @@ public sealed class TileJsonTests
         Assert.Throws<OperationCanceledException>(() => manifest.CreateRegistration("map", "v1", new("p"), [new(0, 0, 0)], stop.Token));
         Assert.Throws<ArgumentException>(() => MapLibreTileJson.Parse(new string(' ', 262145), _document, _policy));
     }
+
+    /// <summary>Coverage distinguishes ordinary and antimeridian bounds without requesting tiles.</summary>
+    [Fact]
+    public void GeographicCoverage()
+    {
+        var manifest = MapLibreTileJson.Parse("""{"tilejson":"3.0.0","tiles":["{z}/{x}/{y}"],"bounds":[10,10,80,80],"minzoom":1}""", _document, _policy);
+        Assert.True(manifest.CoversTile(new(2, 2, 1)));
+        Assert.False(manifest.CoversTile(new(2, 1, 1)));
+        Assert.False(manifest.CoversTile(new(2, 2, 2)));
+        Assert.False(manifest.CoversTile(new(0, 0, 0)));
+        Assert.True(manifest.CoversTile(new(2, 6, 1)));
+        var crossing = MapLibreTileJson.Parse("""{"tilejson":"3.0.0","tiles":["{z}/{x}/{y}"],"bounds":[170,-20,-170,20]}""", _document, _policy);
+        Assert.True(crossing.CoversTile(new(2, 0, 1)));
+        Assert.True(crossing.CoversTile(new(2, 3, 1)));
+        Assert.False(crossing.CoversTile(new(2, 1, 1)));
+        Assert.True(crossing.CoversTile(new(0, 0, 0)));
+        var world = MapLibreTileJson.Parse("""{"tilejson":"3.0.0","tiles":["{z}/{x}/{y}"]}""", _document, _policy);
+        Assert.True(world.CoversTile(new(22, 0, 0)));
+        Assert.Equal(new double[] { -180, -90, 180, 90 }, world.Bounds);
+    }
+
+    /// <summary>Malformed geographic coverage rejects before resource use.</summary>
+    /// <param name="bounds">Invalid coordinates.</param>
+    [Theory]
+    [InlineData("[0,0,1]")]
+    [InlineData("[0,0,0,10]")]
+    [InlineData("[-181,0,10,10]")]
+    [InlineData("[0,-91,10,10]")]
+    [InlineData("[0,10,10,0]")]
+    [InlineData("[0,0,181,10]")]
+    [InlineData("[0,0,10,91]")]
+    public void RejectsGeographicCoverage(string bounds)
+    {
+        string json = "{\"tilejson\":\"3.0.0\",\"tiles\":[\"{z}/{x}/{y}\"],\"bounds\":" + bounds + "}";
+        Assert.Throws<ArgumentException>(() => MapLibreTileJson.Parse(json, _document, _policy));
+    }
 }

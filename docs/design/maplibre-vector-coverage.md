@@ -673,3 +673,11 @@ Tests include real loopback acquisition, unknown-length overflow, bad responses,
 nonqueuing admission, deadline/caller-stop capacity reuse and drained idempotent
 shutdown. There is no cache/revalidation/retry/redirect following or automatic
 style-source binding yet; glyph/sprite resources and multi-source sessions remain.
+
+## Geographic TileJSON coverage (CPU verified)
+
+Copied geographic bounds and CoversTile provide zoom-aware positive-area XYZ tile
+intersection, wrapped X and antimeridian coverage. Invalid bounds reject at parse.
+This is an explicit query API, not automatic session demand filtering; registrations
+and URL expansion remain unchanged. Official Fallout Maps.Tests: 130 passed, 0 skipped; log
+/tmp/lumyte-coverage-bounds-pass.log. No GPU or Browser verification claimed.
