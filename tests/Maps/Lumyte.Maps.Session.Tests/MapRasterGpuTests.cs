@@ -17,7 +17,7 @@ public sealed partial class MapVisualTests
     public async Task RasterSpritePixelsAsync()
     {
         using var device = VulkanDevice.Create();
-        using IGraphicsTexture texture = device.CreateTexture(new() { Width = 4, Height = 2, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.CopyDestination | TextureUsage.Sampled });
+        IGraphicsTexture texture = device.CreateTexture(new() { Width = 4, Height = 2, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.CopyDestination | TextureUsage.Sampled });
         byte[] row = [255, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 128];
         byte[] rgba = [.. row, .. row];
         uint alignment = device.GetTextureCopyLayout(texture.Format).BytesPerRowAlignment;
@@ -42,17 +42,18 @@ public sealed partial class MapVisualTests
             await submitted.WaitAsync();
         }
 
-        using IGraphicsTextureView view = texture.CreateView();
-        using IGraphicsSampler sampler = device.CreateSampler(new() { MinFilter = FilterMode.Nearest, MagFilter = FilterMode.Nearest, MipmapFilter = FilterMode.Nearest, AddressU = AddressMode.ClampToEdge, AddressV = AddressMode.ClampToEdge });
-        var image = new Image2D(view, sampler);
+        IGraphicsTextureView view = texture.CreateView();
+        IGraphicsSampler sampler = device.CreateSampler(new() { MinFilter = FilterMode.Nearest, MagFilter = FilterMode.Nearest, MipmapFilter = FilterMode.Nearest, AddressU = AddressMode.ClampToEdge, AddressV = AddressMode.ClampToEdge });
         var manifest = MapLibreSpriteManifest.Parse("""{"icon":{"x":2,"y":0,"width":2,"height":2}}""", 4, 2);
-        var catalog = new Dictionary<string, MapPreparedSprite> { ["Point"] = new(image, manifest.Entries["icon"]) };
+        await using var atlas = MapSpriteAtlasOwner.AdoptUploaded(texture, view, sampler, manifest);
         foreach (float opacity in new[] { 0f, 0.5f, 1f })
         {
             foreach (float dpi in new[] { 1f, 2f })
             {
                 foreach (int rotation in new[] { 0, 90 })
                 {
+                    using MapSpriteAtlasUse use = atlas.BeginUse();
+                    var catalog = new Dictionary<string, MapPreparedSprite> { ["Point"] = use.Sprites["icon"] };
                     string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"icon\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":[\"get\",\"name\"],\"icon-size\":8,\"icon-rotate\":" + rotation + "}}]}";
                     string alpha = opacity == 0.5f ? """["case",["has","name"],0.5,1]""" : opacity == 0 ? "0" : "1";
                     json = json.Replace("}}]}", "},\"paint\":{\"icon-opacity\":" + alpha + "}}]}", StringComparison.Ordinal);
@@ -72,7 +73,7 @@ public sealed partial class MapVisualTests
                     var canvas = new Canvas2D();
                     canvas.Begin();
                     map.Record(canvas);
-                    byte[] pixels = await RenderAsync(device, canvas.End(), null, dpi);
+                    byte[] pixels = await RenderAsync(device, canvas.End(), null, dpi, use);
                     Pixel(pixels, dpi, rotation == 0 ? 252 : 256, rotation == 0 ? 64 : 60, 0, opacity == 0 ? (byte)0 : opacity == 1 ? (byte)255 : (byte)188, 0);
                     Pixel(pixels, dpi, rotation == 0 ? 260 : 256, rotation == 0 ? 64 : 68, 0, 0, opacity == 0 ? (byte)0 : opacity == 1 ? (byte)188 : (byte)137);
                     Pixel(pixels, dpi, 244, 64, 0, 0, 0);

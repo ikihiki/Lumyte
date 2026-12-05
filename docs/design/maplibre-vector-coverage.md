@@ -980,3 +980,26 @@ Official Fallout Session449 passed/0 skipped (441 CPU +8 actual Vulkan tests):
 /tmp/lumyte-raster-opacity-verified.log, Mesa lavapipe. Production fence-aware atlas
 ownership/upload, SDF/tint/halo, arbitrary sampler/minification parity, pattern/style
 completion and official/hardware/Browser comparisons remain unfinished.
+
+## Explicit submission-confirmed atlas ownership (CPU + Vulkan verified)
+MapSpriteAtlasOwner.AdoptUploaded takes exclusive ownership of an already uploaded,
+completed texture/view/sampler only after all descriptors validate. Failure transfers
+nothing. BeginUse reserves<=configured1..4096 nonqueued uses before recording/
+preparation; stopped owners reject new uses. Each MapSpriteAtlasUse exposes borrowed
+sprites and accepts at most one live consuming submission. Retire (before submission
+handle disposal) releases only unsubmitted or confirmed Completed uses; pending,
+failed or disposed/unconfirmed submissions keep resources pinned.
+DisposeAsync stops admission and drains explicit uses before view→sampler→texture
+release. Per-resource successful cleanup progress survives retry after an exception.
+The application MUST cover every cached-style/draw-list use with a live lease,
+attach every consuming submission and keep its handle until retirement; this is not
+automatic tracking of arbitrary external GPU access. Cancelled waits do not confirm
+completion: drain without cancellation before retirement. Failed/device-loss
+submissions require external lifetime resolution; no unsafe force-release exists.
+Tests verify bounded admission, pending-use stop wait/no early release, failed
+adoption retaining ownership, disposal retry not repeating successful cleanup.
+Dedicated raster Vulkan test now uses adopted resources and explicit real submission
+attachment/retirement across all opacity/rotation/DPI cases. Full Session451 passed,
+0 skipped (443 CPU +8 actual Vulkan), /tmp/lumyte-atlas-fence-owner-final.log.
+Upload remains application-managed and must complete BEFORE adoption; this helper
+does not solve failed-upload/device-loss teardown or hardware/Browser/AOT equivalence.

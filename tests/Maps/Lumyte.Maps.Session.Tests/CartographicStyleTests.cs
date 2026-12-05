@@ -98,6 +98,59 @@ public sealed class CartographicStyleTests
         Assert.Equal(0.5f, camera.Layers[0].Label!.ResolveColorOpacity(5));
     }
 
+    /// <summary>Owner stop drains explicit uses and cannot release a pending submission or admit new recordings.</summary>
+    /// <returns>The ownership assertions.</returns>
+    [Fact]
+    public async Task RasterAtlasOwnerDrainAsync()
+    {
+        var texture = new RasterTexture();
+        IGraphicsTextureView view = texture.CreateView();
+        var sampler = new RasterSampler();
+        var manifest = MapLibreSpriteManifest.Parse("""{"icon":{"x":0,"y":0,"width":1,"height":1}}""", 16, 16);
+        await using var owner = MapSpriteAtlasOwner.AdoptUploaded(texture, view, sampler, manifest, 1);
+        using MapSpriteAtlasUse use = owner.BeginUse();
+        Assert.Single(use.Sprites);
+        Assert.Throws<InvalidOperationException>(() => owner.BeginUse());
+        using var submission = new RasterSubmission();
+        use.AttachSubmission(submission);
+        Task stop = owner.DisposeAsync().AsTask();
+        Assert.False(stop.IsCompleted);
+        Assert.False(texture.Disposed);
+        Assert.Throws<ObjectDisposedException>(() => owner.BeginUse());
+        Assert.Throws<InvalidOperationException>(() => use.Dispose());
+        submission.Complete();
+        use.Retire();
+        await stop;
+        Assert.True(owner.IsStopped);
+        Assert.True(texture.Disposed);
+        Assert.Throws<ObjectDisposedException>(() => _ = use.Sprites);
+    }
+
+    /// <summary>Cleanup retries preserve already released view/sampler progress; failed adoption transfers nothing.</summary>
+    /// <returns>The retry assertions.</returns>
+    [Fact]
+    public async Task RasterAtlasOwnerRetryAsync()
+    {
+        var texture = new RasterTexture { FailNextDispose = true };
+        var view = (RasterView)texture.CreateView();
+        var sampler = new RasterSampler();
+        var manifest = MapLibreSpriteManifest.Parse("""{"icon":{"x":0,"y":0,"width":1,"height":1}}""", 16, 16);
+        using var other = new RasterTexture();
+        Assert.Throws<ArgumentException>(() => MapSpriteAtlasOwner.AdoptUploaded(other, view, sampler, manifest));
+        Assert.Equal(0, view.DisposeCount);
+        Assert.Equal(0, sampler.DisposeCount);
+        await using var owner = MapSpriteAtlasOwner.AdoptUploaded(texture, view, sampler, manifest);
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await owner.DisposeAsync());
+        Assert.False(owner.IsStopped);
+        Assert.Equal(1, view.DisposeCount);
+        Assert.Equal(1, sampler.DisposeCount);
+        await owner.DisposeAsync();
+        Assert.True(owner.IsStopped);
+        Assert.Equal(1, view.DisposeCount);
+        Assert.Equal(1, sampler.DisposeCount);
+        Assert.Equal(2, texture.DisposeCount);
+    }
+
     /// <summary>Unsupported SDF and invalid image regions fail during preparation, never midway through recording.</summary>
     [Fact]
     public void RasterPreparationValidation()
@@ -2159,6 +2212,18 @@ public sealed class CartographicStyleTests
         }
     }
 
+    private sealed class RasterSubmission : IGraphicsSubmission
+    {
+        public SubmissionStatus Status { get; private set; } = SubmissionStatus.Pending;
+
+        public ValueTask WaitAsync(CancellationToken cancellationToken = default)
+            => Status == SubmissionStatus.Completed ? ValueTask.CompletedTask : ValueTask.FromException(new InvalidOperationException("Submission is pending."));
+
+        public void Dispose() => Status = SubmissionStatus.Disposed;
+
+        internal void Complete() => Status = SubmissionStatus.Completed;
+    }
+
     private sealed class RasterTexture : IGraphicsTexture
     {
         public uint Width => 16;
@@ -2175,11 +2240,25 @@ public sealed class CartographicStyleTests
 
         internal bool Disposed { get; private set; }
 
+        internal bool FailNextDispose { get; set; }
+
+        internal int DisposeCount { get; private set; }
+
         public (uint Width, uint Height) GetMipSize(uint mipLevel) => (Width, Height);
 
         public IGraphicsTextureView CreateView(TextureViewDesc? desc = null) => new RasterView(this);
 
-        public void Dispose() => Disposed = true;
+        public void Dispose()
+        {
+            DisposeCount++;
+            if (FailNextDispose)
+            {
+                FailNextDispose = false;
+                throw new InvalidOperationException("Retry texture release.");
+            }
+
+            Disposed = true;
+        }
     }
 
     private sealed class RasterView(IGraphicsTexture texture) : IGraphicsTextureView
@@ -2196,18 +2275,18 @@ public sealed class CartographicStyleTests
             ArrayLayerCount = 1,
         };
 
-        public void Dispose()
-        {
-        }
+        internal int DisposeCount { get; private set; }
+
+        public void Dispose() => DisposeCount++;
     }
 
     private sealed class RasterSampler : IGraphicsSampler
     {
         public SamplerDesc Desc { get; } = new();
 
-        public void Dispose()
-        {
-        }
+        internal int DisposeCount { get; private set; }
+
+        public void Dispose() => DisposeCount++;
     }
 
     private sealed class Tiles() : MapTileSet("cartographic", "v1", "cartographic", 0, 4, "handmade", new("cartographic"))
