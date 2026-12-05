@@ -26,42 +26,43 @@ internal static class EffectGpuPass
             Format = TextureFormat.Rgba16Float,
             Usage = TextureUsage.Sampled | TextureUsage.RenderAttachment | TextureUsage.CopySource,
         };
-        GraphicsTemplateTexture output = graph.CreateTexture(descriptor, "image-effect-output");
-        SamplerDesc samplerDesc = new() { MinFilter = FilterMode.Nearest, MagFilter = FilterMode.Nearest, MipmapFilter = FilterMode.Nearest, AddressU = AddressMode.ClampToEdge, AddressV = AddressMode.ClampToEdge, LodMaxClamp = 0 };
-        GraphicsTemplatePass pass = graph.AddPass(
-            "image-effect",
-            preparation =>
-            {
-                var resources = new EffectPreparationContext(preparation.Device, owner.ColorSemantic, preparation.Parameter(owner.Shaders));
-                preparation.Own(resources);
-                ImageEffectShaders shaders = resources.Shaders ?? ImageEffectShaders.Embedded;
-                IGraphicsShader vertex = shaders.FullscreenShader ?? resources.Add(preparation.Device.CreateShader(shaders.Fullscreen));
-                IGraphicsShader fragment = shaders.EffectsShader ?? resources.Add(preparation.Device.CreateShader(shaders.Effects));
-                IGraphicsPipeline pipeline = shaders.Pipeline ?? resources.Add(preparation.Device.CreateGraphicsPipeline(new() { VertexShader = vertex, FragmentShader = fragment, Label = "image-effect" }));
-                return new Payload(resources, pipeline);
-            },
-            (invocation, payload) =>
+        var targetDescriptor = GraphicsResourceDescriptor.Texture(descriptor);
+        var sourceField = new GraphicsResourceField<EffectStageData, IGraphicsTexture>("source", (GraphicsResourceDescriptor<IGraphicsTexture>)input.Field!.Descriptor, data => data.Images[0]);
+        var backdropField = new GraphicsResourceField<EffectStageData, IGraphicsTexture>("backdrop", (GraphicsResourceDescriptor<IGraphicsTexture>)backdrop.Field!.Descriptor, data => data.Images[1]);
+        var targetField = new GraphicsResourceField<EffectStageData, IGraphicsTexture>("target", targetDescriptor, data => data.Images[2]);
+        var shape = new GraphicsShape<EffectStageData>([sourceField, backdropField, targetField]);
+        GraphicsResourceOrigin[] origins =
+        [
+            new(sourceField, GraphicsResourceSource.Logical(input.Value.Resource(input.Field))),
+            new(backdropField, GraphicsResourceSource.Logical(backdrop.Value.Resource(backdrop.Field))),
+            new(targetField, GraphicsResourceSource.Allocation(targetDescriptor)),
+        ];
+        var prepareContract = new GraphicsStageContract<EffectStageData, EffectStageData>(owner.Input.Shape, shape, origins, [], GraphicsStageEffects.None);
+        GraphicsValue<EffectStageData> prepared = graph.Stage("effect-resources", owner.Input, new GraphicsCpuStage<EffectStageData, EffectStageData>(prepareContract, (context, data) =>
         {
-            GraphicsPipelineContext context = invocation.Context;
-            GraphicsPipelineTexture inputTexture = invocation.Texture(input.Texture);
-            GraphicsPipelineTexture backdropTexture = invocation.Texture(backdrop.Texture);
-            GraphicsPipelineTexture outputTexture = invocation.Texture(output);
-            ValidateAllocation(context.GetTexture(inputTexture), input.Bounds);
-            ValidateAllocation(context.GetTexture(backdropTexture), backdrop.Bounds);
-            using GraphicsPipelineRenderEncoder render = context.BeginRenderPass(new()
-            {
-                ColorAttachments = [new() { Texture = outputTexture, LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store }],
-            });
-            render.SetPipeline(payload.Pipeline);
-            render.SetRenderState(new() { ColorTargets = [new()], Rasterization = new() { Cull = CullMode.None } });
-            render.SetViewport(new(0, 0, descriptor.Width, descriptor.Height, 0, 1));
-            render.SetScissor(new(0, 0, descriptor.Width, descriptor.Height));
-            render.SetBlendConstant(new(0, 0, 0, 0));
-            render.SetStencilReference(0);
-            var arguments = new EffectArguments(
-                context.GetGpuRef(inputTexture),
-                context.GetGpuRef(backdropTexture),
-                context.GetGpuRef(samplerDesc),
+            var resources = new EffectPreparationContext(data.Device, owner.ColorSemantic, data.Shaders);
+            context.Own(resources);
+            ImageEffectShaders shaders = resources.Shaders ?? ImageEffectShaders.Embedded;
+            IGraphicsShader vertex = shaders.FullscreenShader ?? resources.Add(data.Device.CreateShader(shaders.Fullscreen));
+            IGraphicsShader fragment = shaders.EffectsShader ?? resources.Add(data.Device.CreateShader(shaders.Effects));
+            IGraphicsPipeline pipeline = shaders.Pipeline ?? resources.Add(data.Device.CreateGraphicsPipeline(new() { VertexShader = vertex, FragmentShader = fragment, Label = "image-effect" }));
+            var payload = new Payload(resources, pipeline);
+            context.Own(payload);
+            return new(data.Device, data.Shaders, [context.Output(sourceField), context.Output(backdropField), context.Output(targetField)], payload);
+        }));
+        SamplerDesc samplerDesc = new() { MinFilter = FilterMode.Nearest, MagFilter = FilterMode.Nearest, MipmapFilter = FilterMode.Nearest, AddressU = AddressMode.ClampToEdge, AddressV = AddressMode.ClampToEdge, LodMaxClamp = 0 };
+        TextureViewDesc sampledView = new() { MipLevelCount = 1, ArrayLayerCount = 1 };
+        GraphicsReferenceRequirement[] references = [GraphicsReferenceRequirement.Texture(sourceField, sampledView), GraphicsReferenceRequirement.Texture(backdropField, sampledView), GraphicsReferenceRequirement.Sampler(samplerDesc)];
+        GraphicsResourceOrigin[] inherited = [new(sourceField, GraphicsResourceSource.Field(sourceField)), new(backdropField, GraphicsResourceSource.Field(backdropField)), new(targetField, GraphicsResourceSource.Field(targetField))];
+        GraphicsResourceAccess[] samples = [new(sourceField, GraphicsAccessKind.Read, TextureState.Sampled, _sample, GraphicsResourceRange.Whole), new(backdropField, GraphicsAccessKind.Read, TextureState.Sampled, _sample, GraphicsResourceRange.Whole)];
+        var packingContract = new GraphicsStageContract<EffectStageData, EffectStageData>(shape, shape, inherited, samples, GraphicsStageEffects.None, references: references);
+        GraphicsValue<EffectStageData> packed = graph.Stage("effect-arguments", prepared, new GraphicsCpuStage<EffectStageData, EffectStageData>(packingContract, (context, data) =>
+        {
+            var payload = (Payload)data.State!;
+            payload.Arguments = new EffectArguments(
+                context.TextureReference(data.Images[0], sampledView),
+                context.TextureReference(data.Images[1], sampledView),
+                context.SamplerReference(samplerDesc),
                 RelativeBounds(input.Bounds.Offset(offsetX, offsetY), outputBounds),
                 RelativeBounds(backdrop.Bounds, outputBounds),
                 new Vector4(0, 0, outputBounds.Width, outputBounds.Height),
@@ -71,18 +72,29 @@ internal static class EffectGpuPass
                 Row(matrix, 2),
                 Row(matrix, 3),
                 Constants(matrix));
+            return data;
+        }));
+        var recordingContract = new GraphicsStageContract<EffectStageData, EffectStageData>(shape, shape, inherited, [.. samples, new(targetField, GraphicsAccessKind.Write, TextureState.ColorAttachment, _write, new(sampledView), discard: true)], GraphicsStageEffects.None, references: references);
+        GraphicsValue<EffectStageData> result = graph.Stage("image-effect", packed, new GraphicsRecordingStage<EffectStageData, EffectStageData>(recordingContract, (context, data) =>
+        {
+            var payload = (Payload)data.State!;
+            using GraphicsPipelineRenderEncoder render = context.BeginRenderPass(new()
+            {
+                ColorAttachments = [new() { Texture = data.Images[2], ViewDesc = sampledView, LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store }],
+            });
+            render.SetPipeline(payload.Pipeline);
+            render.SetRenderState(new() { ColorTargets = [new()], Rasterization = new() { Cull = CullMode.None } });
+            render.SetViewport(new(0, 0, descriptor.Width, descriptor.Height, 0, 1));
+            render.SetScissor(new(0, 0, descriptor.Width, descriptor.Height));
+            render.SetBlendConstant(new(0, 0, 0, 0));
+            render.SetStencilReference(0);
+            EffectArguments arguments = payload.Arguments;
             render.SetArguments(in arguments);
             render.Draw(3);
             render.End();
-        }).UseTexture(input.Texture, TextureState.Sampled, _sample);
-        if (backdrop.Texture != input.Texture)
-        {
-            pass.UseTexture(backdrop.Texture, TextureState.Sampled, _sample);
-        }
-
-        pass.UseTexture(output, TextureState.ColorAttachment, _write);
-        pass.UseSampler(samplerDesc);
-        return new(output, outputBounds, outputSemantic ?? input.ColorSemantic);
+            return data;
+        }));
+        return EffectTemplateImage.FromStage(result, targetField, outputBounds, outputSemantic ?? input.ColorSemantic);
     }
 
     // Subtract integer origins before conversion so neighboring pixels remain distinct beyond 2^24.
@@ -103,6 +115,8 @@ internal static class EffectGpuPass
     private sealed class Payload(EffectPreparationContext resources, IGraphicsPipeline pipeline) : IDisposable
     {
         internal IGraphicsPipeline Pipeline { get; } = pipeline;
+
+        internal EffectArguments Arguments { get; set; }
 
         public void Dispose() => resources.Dispose();
     }

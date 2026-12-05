@@ -1,6 +1,7 @@
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Pipelines;
-using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
+using Lumyte.Graphics.RenderGraph;
+using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
 
 namespace Lumyte.Graphics.Samples;
 
@@ -30,10 +31,10 @@ public static class RenderGraphExercise
         await upload.MapAsync();
         upload.CopyFrom(expected);
         upload.Unmap();
-        var graph = new Graph(device, "buffer-readback");
-        GraphicsPipelineBuffer<uint> source = graph.ImportBuffer(upload, new(PipelineStage.Host, ResourceAccess.HostWrite), "upload");
-        GraphicsPipelineBuffer<uint> temporary = graph.CreateBuffer<uint>(new() { Count = 8, Usage = BufferUsage.CopySource | BufferUsage.CopyDestination }, "temporary");
-        GraphicsPipelineBuffer<uint> result = graph.CreateBuffer<uint>(new() { Count = 8, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback }, "readback");
+        var graph = new Graph(device);
+        RenderGraphBuffer<uint> source = graph.ImportBuffer(upload, new(PipelineStage.Host, ResourceAccess.HostWrite), "upload");
+        RenderGraphBuffer<uint> temporary = graph.CreateBuffer<uint>(new() { Count = 8, Usage = BufferUsage.CopySource | BufferUsage.CopyDestination }, "temporary");
+        RenderGraphBuffer<uint> result = graph.CreateBuffer<uint>(new() { Count = 8, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback }, "readback");
         graph.AddPass("upload-first-half", context => context.Commands.CopyBuffer(context.GetBuffer(source).SliceElements(0, 4), context.GetBuffer(temporary).SliceElements(0, 4)))
             .UseBuffer(source, _copyRead).UseBuffer(temporary, _copyWrite);
         graph.AddPass("upload-second-half", context => context.Commands.CopyBuffer(context.GetBuffer(source).SliceElements(4, 4), context.GetBuffer(temporary).SliceElements(4, 4)))
@@ -41,14 +42,17 @@ public static class RenderGraphExercise
         graph.AddPass("readback", context => context.Commands.CopyBuffer(context.GetBuffer(temporary).SliceElements(0, 8), context.GetBuffer(result).SliceElements(0, 8)))
             .UseBuffer(temporary, _copyRead).UseBuffer(result, _copyWrite);
         graph.ExportBuffer(result, _hostRead);
-        using CompiledGraphicsPipeline plan = graph.Compile();
+        using GraphicsBoundPipelineTemplate template = graph.CompileToTemplate();
+        using var execution = new GraphicsPipelineBuilder(device, "buffer-readback");
+        GraphicsPipelineTemplateInstance instance = execution.Invoke(template);
+        using CompiledGraphicsPipeline plan = execution.Compile();
         Require(plan.PassNames.SequenceEqual(["upload-first-half", "upload-second-half", "readback"]), "A partial buffer producer was culled.");
         using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
         plan.Record(commands);
         commands.Finish();
         using IGraphicsSubmission submission = device.Queue.Submit([commands]);
         await submission.WaitAsync();
-        IGraphicsBuffer<uint> readback = plan.GetBuffer(result);
+        IGraphicsBuffer<uint> readback = plan.GetBuffer(instance.Buffer(result));
         await readback.MapAsync();
         uint[] actual = new uint[8];
         readback.CopyTo(actual);
@@ -66,9 +70,9 @@ public static class RenderGraphExercise
             rows++;
         }
 
-        var graph = new Graph(device, "texture-layer-readback");
-        GraphicsPipelineTexture color = graph.CreateTexture(new() { Width = 4, Height = 3, ArrayLayers = 2, Format = TextureFormat.Rgba8Unorm, Usage = TextureUsage.RenderAttachment | TextureUsage.CopySource }, "color-layers");
-        GraphicsPipelineBuffer<byte> result = graph.CreateBuffer<byte>(new() { Count = pitch * rows * 2, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback }, "readback");
+        var graph = new Graph(device);
+        RenderGraphTexture color = graph.CreateTexture(new() { Width = 4, Height = 3, ArrayLayers = 2, Format = TextureFormat.Rgba8Unorm, Usage = TextureUsage.RenderAttachment | TextureUsage.CopySource }, "color-layers");
+        RenderGraphBuffer<byte> result = graph.CreateBuffer<byte>(new() { Count = pitch * rows * 2, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback }, "readback");
         for (uint layer = 0; layer < 2; layer++)
         {
             uint selectedLayer = layer;
@@ -81,7 +85,7 @@ public static class RenderGraphExercise
                     ColorAttachments = [new() { View = view, LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store, ClearValue = clear }],
                 });
                 render.End();
-            }).UseTexture(color, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite));
+            }).UseTexture(color, new TextureViewDesc { BaseArrayLayer = selectedLayer, ArrayLayerCount = 1 }, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite));
         }
 
         graph.AddPass("readback", context => context.Commands.CopyTextureToBuffer(
@@ -89,14 +93,17 @@ public static class RenderGraphExercise
             new() { Buffer = context.GetBuffer(result).SliceElements(0, pitch * rows * 2), BytesPerRow = pitch, RowsPerImage = rows }))
             .UseTexture(color, TextureState.CopySource, _copyRead).UseBuffer(result, _copyWrite);
         graph.ExportBuffer(result, _hostRead);
-        using CompiledGraphicsPipeline plan = graph.Compile();
+        using GraphicsBoundPipelineTemplate template = graph.CompileToTemplate();
+        using var execution = new GraphicsPipelineBuilder(device, "texture-readback");
+        GraphicsPipelineTemplateInstance instance = execution.Invoke(template);
+        using CompiledGraphicsPipeline plan = execution.Compile();
         Require(plan.PassNames.SequenceEqual(["clear-layer-0", "clear-layer-1", "readback"]), "A texture layer producer was culled.");
         using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
         plan.Record(commands);
         commands.Finish();
         using IGraphicsSubmission submission = device.Queue.Submit([commands]);
         await submission.WaitAsync();
-        IGraphicsBuffer<byte> readback = plan.GetBuffer(result);
+        IGraphicsBuffer<byte> readback = plan.GetBuffer(instance.Buffer(result));
         await readback.MapAsync();
         byte[] actual = new byte[checked((int)readback.Count)];
         readback.CopyTo(actual);
@@ -119,11 +126,11 @@ public static class RenderGraphExercise
     {
         TextureCopyLayout layout = device.GetTextureCopyLayout(TextureFormat.Rgba8Unorm);
         uint pitch = Math.Max(layout.BytesPerRowAlignment, 16);
-        var graph = new Graph(device, "texture-readback");
-        GraphicsPipelineTexture color = graph.CreateTexture(new() { Width = 4, Height = 3, Format = TextureFormat.Rgba8Unorm, Usage = TextureUsage.RenderAttachment | TextureUsage.CopySource }, "color");
-        GraphicsPipelineTexture copied = graph.CreateTexture(new() { Width = 4, Height = 3, Format = TextureFormat.Rgba8Unorm, Usage = TextureUsage.CopyDestination | TextureUsage.CopySource }, "copied");
-        GraphicsPipelineTexture unused = graph.CreateTexture(new() { Width = 4, Height = 3, Format = TextureFormat.Rgba8Unorm, Usage = TextureUsage.CopyDestination }, "unused");
-        GraphicsPipelineBuffer<byte> result = graph.CreateBuffer<byte>(new() { Count = pitch * 3, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback }, "readback");
+        var graph = new Graph(device);
+        RenderGraphTexture color = graph.CreateTexture(new() { Width = 4, Height = 3, Format = TextureFormat.Rgba8Unorm, Usage = TextureUsage.RenderAttachment | TextureUsage.CopySource }, "color");
+        RenderGraphTexture copied = graph.CreateTexture(new() { Width = 4, Height = 3, Format = TextureFormat.Rgba8Unorm, Usage = TextureUsage.CopyDestination | TextureUsage.CopySource }, "copied");
+        RenderGraphTexture unused = graph.CreateTexture(new() { Width = 4, Height = 3, Format = TextureFormat.Rgba8Unorm, Usage = TextureUsage.CopyDestination }, "unused");
+        RenderGraphBuffer<byte> result = graph.CreateBuffer<byte>(new() { Count = pitch * 3, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback }, "readback");
         graph.AddPass("clear", context =>
         {
             IRenderEncoder render = context.Commands.BeginRenderPass(new()
@@ -143,14 +150,17 @@ public static class RenderGraphExercise
             new() { Buffer = context.GetBuffer(result).SliceElements(0, pitch * 3), BytesPerRow = pitch, RowsPerImage = 3 }))
             .UseTexture(copied, TextureState.CopySource, _copyRead).UseBuffer(result, _copyWrite);
         graph.ExportBuffer(result, _hostRead);
-        using CompiledGraphicsPipeline plan = graph.Compile();
+        using GraphicsBoundPipelineTemplate template = graph.CompileToTemplate();
+        using var execution = new GraphicsPipelineBuilder(device, "texture-readback");
+        GraphicsPipelineTemplateInstance instance = execution.Invoke(template);
+        using CompiledGraphicsPipeline plan = execution.Compile();
         Require(plan.CulledPassNames.SequenceEqual(["dead"]), "Unused graph branch was not culled.");
         using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
         plan.Record(commands);
         commands.Finish();
         using IGraphicsSubmission submission = device.Queue.Submit([commands]);
         await submission.WaitAsync();
-        IGraphicsBuffer<byte> readback = plan.GetBuffer(result);
+        IGraphicsBuffer<byte> readback = plan.GetBuffer(instance.Buffer(result));
         await readback.MapAsync();
         byte[] actual = new byte[checked((int)readback.Count)];
         readback.CopyTo(actual);

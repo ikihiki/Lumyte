@@ -3,12 +3,13 @@ using Lumyte.Graphics.Abstractions;
 namespace Lumyte.Graphics.Pipelines;
 
 /// <summary>Declares fixed texture accesses and dependencies for a reusable recording stage.</summary>
-public sealed class GraphicsTemplatePass
+internal sealed class GraphicsTemplatePass
 {
-    private readonly List<TextureUse> _uses = [];
-    private readonly HashSet<GraphicsTemplatePass> _dependencies = [];
-    private readonly List<SamplerDesc> _samplers = [];
-    private readonly List<StorageUse> _storageUses = [];
+    private GraphicsDeclarationList<TextureUse> _uses;
+    private GraphicsDeclarationList<int> _dependencies;
+    private uint[]? _dependencyBits;
+    private GraphicsDeclarationList<SamplerDesc> _samplers;
+    private GraphicsDeclarationList<StorageUse> _storageUses;
 
     internal GraphicsTemplatePass(GraphicsPipelineTemplateBuilder owner, int index, string name, Action<GraphicsTemplateContext> record, Func<GraphicsTemplatePreparationContext, IDisposable>? prepare, Func<GraphicsTemplatePreparationContext, CancellationToken, ValueTask<IDisposable>>? prepareAsync = null)
     {
@@ -33,6 +34,10 @@ public sealed class GraphicsTemplatePass
 
     internal Func<GraphicsTemplatePreparationContext, CancellationToken, ValueTask<IDisposable>>? PrepareAsync { get; }
 
+    internal GraphicsTemplatePass? DataDependency { get; set; }
+
+    internal bool ProducesReferences { get; set; }
+
     internal bool AfterShaderReferences { get; private set; }
 
     internal bool HasSideEffects { get; private set; }
@@ -51,10 +56,7 @@ public sealed class GraphicsTemplatePass
             throw new ArgumentException("Combine accesses for one texture.", nameof(texture));
         }
 
-        // Validate against the same low-level declaration rules without allocating GPU resources.
-        using var validation = new GraphicsPipelineBuilder();
-        var symbol = new GraphicsPipelineTexture(validation, texture.Description, texture.Name);
-        validation.AddPass(Name, _ => { }).UseTexture(symbol, state, scope, discard);
+        GraphicsPipelineValidation.TexturePass(texture.Description, state, scope, discard);
         Owner.ReserveUse();
         _uses.Add(new(texture, state, scope, discard));
         return this;
@@ -74,9 +76,7 @@ public sealed class GraphicsTemplatePass
             throw new ArgumentException("Exact sampled views require one Sampled state per pass.", nameof(texture));
         }
 
-        using var validation = new GraphicsPipelineBuilder();
-        var symbol = new GraphicsPipelineTexture(validation, texture.Description, texture.Name);
-        validation.AddPass(Name, _ => { }).UseTexture(symbol, view, TextureState.Sampled, scope);
+        GraphicsPipelineValidation.TextureViewPass(texture.Description, scope);
         Owner.ReserveUse();
         _uses.Add(new(texture, TextureState.Sampled, scope, false, view with { }));
         return this;
@@ -128,13 +128,57 @@ public sealed class GraphicsTemplatePass
             throw new ArgumentException("Dependency must belong to this definition and differ from this pass.", nameof(pass));
         }
 
-        if (!_dependencies.Contains(pass))
+        int word = pass.Index >> 5;
+        uint mask = 1u << (pass.Index & 31);
+        if (_dependencyBits is null)
         {
+            for (int index = 0; index < _dependencies.Count; index++)
+            {
+                if (_dependencies[index] == pass.Index)
+                {
+                    return CompleteDependency(pass);
+                }
+            }
+
             Owner.ReserveDependency();
-            _dependencies.Add(pass);
+            if (_dependencies.Count < 4)
+            {
+                _dependencies.Add(pass.Index);
+                return CompleteDependency(pass);
+            }
+
+            int words = word + 1;
+            for (int index = 0; index < _dependencies.Count; index++)
+            {
+                words = Math.Max(words, (_dependencies[index] >> 5) + 1);
+            }
+
+            _dependencyBits = new uint[words];
+            for (int index = 0; index < _dependencies.Count; index++)
+            {
+                int dependency = _dependencies[index];
+                _dependencyBits[dependency >> 5] |= 1u << (dependency & 31);
+            }
+        }
+        else
+        {
+            if (word < _dependencyBits.Length && (_dependencyBits[word] & mask) != 0)
+            {
+                return CompleteDependency(pass);
+            }
+
+            Owner.ReserveDependency();
         }
 
-        return this;
+        if (word >= _dependencyBits.Length)
+        {
+            Array.Resize(ref _dependencyBits, word + 1);
+        }
+
+        _dependencyBits[word] |= mask;
+        _dependencies.Add(pass.Index);
+
+        return CompleteDependency(pass);
     }
 
     /// <summary>Schedules this preparation after fixed shader-reference materialization, still before all command recording.</summary>
@@ -155,9 +199,49 @@ public sealed class GraphicsTemplatePass
         return this;
     }
 
-    internal Declaration Snapshot() => new(this, _uses.ToArray(), _dependencies.Select(pass => pass.Index).ToArray(), _samplers.ToArray(), _storageUses.ToArray(), HasSideEffects, Record, Prepare, PrepareAsync, AfterShaderReferences);
+    internal void UseAttachmentView(GraphicsTemplateTexture texture, TextureViewDesc view, TextureState state, BarrierScope scope, bool discard)
+    {
+        if (state == TextureState.Sampled)
+        {
+            UseTextureView(texture, view, scope);
+            return;
+        }
 
-    private GraphicsTemplatePass UseStorage(GraphicsTemplateStorage storage, BarrierScope scope, ulong offset, ulong? count, bool discard)
+        Owner.Check(texture);
+        TextureViewDesc normalized = GraphicsViewRecipe.Normalize(texture.Description, view);
+        GraphicsPipelineValidation.TexturePass(texture.Description, state, scope, discard);
+        if (_uses.Any(use => ReferenceEquals(use.Texture, texture) && use.State != state))
+        {
+            throw new ArgumentException("One adapter pass requires one compatible texture state.");
+        }
+
+        Owner.ReserveUse();
+        _uses.Add(new(texture, state, scope, discard, normalized, false));
+    }
+
+    internal void UseCombinedTexture(GraphicsTemplateTexture texture, TextureState state, BarrierScope scope, bool discard)
+    {
+        int index = _uses.FindIndex(use => ReferenceEquals(use.Texture, texture) && use.View is null);
+        if (index < 0)
+        {
+            UseTexture(texture, state, scope, discard);
+            _uses[_uses.Count - 1] = _uses[_uses.Count - 1] with { RegisterReference = false };
+            return;
+        }
+
+        TextureUse existing = _uses[index];
+        if (existing.State != state)
+        {
+            throw new ArgumentException("One stage cannot use one texture in incompatible states.");
+        }
+
+        Owner.ReserveUse();
+        _uses[index] = existing with { Scope = new(existing.Scope.Stages | scope.Stages, existing.Scope.Access | scope.Access), Discard = existing.Discard && discard };
+    }
+
+    internal Declaration Snapshot() => new(this, _uses.ToArray(), _dependencies.ToArray(), _samplers.ToArray(), _storageUses.ToArray(), HasSideEffects, Record, Prepare, PrepareAsync, AfterShaderReferences, DataDependency?.Index, ProducesReferences);
+
+    internal GraphicsTemplatePass UseStorage(GraphicsTemplateStorage storage, BarrierScope scope, ulong offset, ulong? count, bool discard, bool registerReference = true)
     {
         Owner.Check(storage);
         if (offset > storage.Count)
@@ -168,13 +252,20 @@ public sealed class GraphicsTemplatePass
         ulong actual = count ?? storage.Count - offset;
         storage.ValidateUse(offset, actual, scope, discard);
         Owner.ReserveUse();
-        _storageUses.Add(new(storage, offset, actual, scope, discard));
+        _storageUses.Add(new(storage, offset, actual, scope, discard, registerReference));
         return this;
     }
 
-    internal sealed record StorageUse(GraphicsTemplateStorage Storage, ulong Offset, ulong Count, BarrierScope Scope, bool Discard);
+    private GraphicsTemplatePass CompleteDependency(GraphicsTemplatePass dependency)
+    {
+        // Preparation cannot run in an earlier phase than any completion dependency.
+        AfterShaderReferences |= dependency.AfterShaderReferences;
+        return this;
+    }
 
-    internal sealed record TextureUse(GraphicsTemplateTexture Texture, TextureState State, BarrierScope Scope, bool Discard, TextureViewDesc? View = null);
+    internal sealed record StorageUse(GraphicsTemplateStorage Storage, ulong Offset, ulong Count, BarrierScope Scope, bool Discard, bool RegisterReference = true);
 
-    internal sealed record Declaration(GraphicsTemplatePass Symbol, TextureUse[] Uses, int[] Dependencies, SamplerDesc[] Samplers, StorageUse[] StorageUses, bool KeepAlive, Action<GraphicsTemplateContext> Record, Func<GraphicsTemplatePreparationContext, IDisposable>? Prepare, Func<GraphicsTemplatePreparationContext, CancellationToken, ValueTask<IDisposable>>? PrepareAsync, bool AfterShaderReferences);
+    internal sealed record TextureUse(GraphicsTemplateTexture Texture, TextureState State, BarrierScope Scope, bool Discard, TextureViewDesc? View = null, bool RegisterReference = true);
+
+    internal sealed record Declaration(GraphicsTemplatePass Symbol, TextureUse[] Uses, int[] Dependencies, SamplerDesc[] Samplers, StorageUse[] StorageUses, bool KeepAlive, Action<GraphicsTemplateContext> Record, Func<GraphicsTemplatePreparationContext, IDisposable>? Prepare, Func<GraphicsTemplatePreparationContext, CancellationToken, ValueTask<IDisposable>>? PrepareAsync, bool AfterShaderReferences, int? DataDependency = null, bool ProducesReferences = false);
 }

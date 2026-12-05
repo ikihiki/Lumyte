@@ -2,7 +2,7 @@ namespace Lumyte.Graphics.Pipelines;
 
 /// <summary>Authors typed preparation components without a device, graph handles or runtime work.</summary>
 /// <typeparam name="TInput">The fresh invocation input type.</typeparam>
-public sealed class GraphicsPreparationPipelineBuilder<TInput>
+internal sealed class GraphicsPreparationPipelineBuilder<TInput>
 {
     private readonly object _owner = new();
     private readonly List<GraphicsPreparationNode> _nodes = [];

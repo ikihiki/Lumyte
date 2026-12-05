@@ -128,14 +128,14 @@ public sealed class ResourceModelWorkload : IAsyncDisposable
         DrawingCommandRenderers2D strategies = scope.ServiceProvider.GetRequiredService<DrawingCommandRenderers2D>();
         using var graph = new Graph(Device);
         var description = new TextureDesc { Width = 32, Height = 32, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.RenderAttachment | TextureUsage.Sampled };
-        GraphicsPipelineTexture target = graph.CreateTexture(description);
+        GraphicsPipelineTexture target = Lumyte.Graphics.RenderGraph.RenderGraphInputImports.CreateTexture(graph, description);
         var canvas = new RenderGraphCanvas2D();
         canvas.Begin();
         canvas.FillRect(new(2, 3, 12, 10), new SRgba<float>(0.2f, 0.4f, 0.8f, 1));
         RenderGraphDrawList2D list = canvas.End();
         using RenderGraphRenderer2D renderer = reference.CreateRenderGraphRenderer(strategies, list, new() { Texture = target, Description = description, LoadOp = AttachmentLoadOp.Clear }, new DrawingGraphBindings2D(graph));
         using PreparedDrawingPasses2D prepared = await graph.Append2D(renderer);
-        graph.ExportTexture(target, TextureState.Sampled, new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead));
+        Lumyte.Graphics.RenderGraph.RenderGraphInputImports.ExportTexture(graph, target, TextureState.Sampled, new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead));
         using CompiledGraphicsPipeline plan = graph.Compile();
         using IGraphicsCommandBuffer commands = Device.CreateCommandBuffer(new());
         plan.Record(commands);

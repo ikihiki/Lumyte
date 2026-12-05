@@ -39,6 +39,13 @@ public sealed class GraphicsPipelineBuffer<T> : GraphicsPipelineResource
 
     internal override void Validate(TextureState state, BarrierScope scope)
     {
+        if (Allocation is null && _desc is not null)
+        {
+            GraphicsPipelineValidation.BufferAccess(_desc.Usage, _desc.Memory, scope);
+            return;
+        }
+
+        // Native getters retain their original lazy evaluation and exception ordering.
         ResourceAccess access = scope.Access;
         if (Conflicts(access, ResourceAccess.CopyRead, BufferUsage.CopySource) ||
             Conflicts(access, ResourceAccess.CopyWrite, BufferUsage.CopyDestination) ||

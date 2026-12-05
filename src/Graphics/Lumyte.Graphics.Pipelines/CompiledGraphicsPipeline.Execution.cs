@@ -54,9 +54,7 @@ public sealed partial class CompiledGraphicsPipeline
         private readonly bool _asynchronous;
         private readonly CancellationToken _token;
         private readonly CompiledPipelinePlan<RecordingEnvironment> _root;
-        private readonly CompiledPipelinePlan<RecordingEnvironment> _preparation;
-        private readonly CompiledPipelinePlan<RecordingEnvironment> _drawing;
-        private readonly (IGraphicsPipelinePreparation Owner, bool References)[] _initializers;
+        private readonly GraphicsPreparationStep[] _initializers;
         private readonly GraphicsPipelineTemplateInstance[] _instances;
         private int _entered;
         private GraphicsPipelinePreparationContext? _context;
@@ -69,25 +67,19 @@ public sealed partial class CompiledGraphicsPipeline
             _token = token;
             IGraphicsPipelinePreparation[] preparations = Preparations(owner._lifetimes ?? []).ToArray();
             _instances = preparations.OfType<GraphicsPipelineTemplateInstance>().ToArray();
-            _initializers = preparations.OfType<IGraphicsPipelinePhasedPreparation>().Select(preparation => ((IGraphicsPipelinePreparation)preparation, false))
-                .Concat(preparations.Where(preparation => preparation is not IGraphicsPipelinePhasedPreparation).Select(preparation => (preparation, false)))
-                .Concat(preparations.OfType<IGraphicsPipelinePhasedPreparation>().Select(preparation => ((IGraphicsPipelinePreparation)preparation, true))).ToArray();
-            _root = new(SequentialTemplate(["preparation", "drawing"]), [0, 1], ExecutionBudget(2));
-            _preparation = new(SequentialTemplate(Enumerable.Range(0, _initializers.Length + 1).Select(index => $"prepare-{index}")), budget: ExecutionBudget(_initializers.Length + 1));
-            _drawing = new(SequentialTemplate(Enumerable.Range(0, owner._passes.Count).Select(index => $"draw-{index}").Append("exports")), budget: ExecutionBudget(owner._passes.Count + 1));
+            var live = owner._passes.Select(pass => pass.Identity).ToHashSet();
+            _initializers = preparations.OfType<IGraphicsPipelinePhasedPreparation>().SelectMany(preparation => PreparationSteps(preparation, false, live))
+                .Concat(preparations.Where(preparation => preparation is not IGraphicsPipelinePhasedPreparation).Select(preparation => PreparationStep(preparation, false)))
+                .Concat(preparations.OfType<IGraphicsPipelinePhasedPreparation>().SelectMany(preparation => PreparationSteps(preparation, true, live))).ToArray();
+            IEnumerable<string> names = new[] { "prepare-allocations" }
+                .Concat(_initializers.Select((step, index) => $"prepare-{index}-{step.Name}"))
+                .Concat(Enumerable.Range(0, owner._passes.Count).Select(index => $"draw-{index}"))
+                .Append("exports");
+            _root = new(SequentialTemplate(names), budget: ExecutionBudget(checked(_initializers.Length + owner._passes.Count + 2)));
         }
 
         public void EnterBoundary(LogicalStageKey key, int callSiteId, RecordingEnvironment environment, PipelineStageCompletionToken completion)
-            => _ = CompleteBoundaryAsync(callSiteId == 0 ? _preparation : _drawing, completion);
-
-        public void ExitBoundary(LogicalStageKey key, int callSiteId, RecordingEnvironment environment, PipelineBoundaryOutcome outcome)
-        {
-            if (callSiteId == 0)
-            {
-                _context?.Close();
-                _context = null;
-            }
-        }
+            => completion.TryFail(new InvalidOperationException("The compiled graphics execution has no opaque preparation boundaries."));
 
         public void Start(LogicalStageKey key, int callSiteId, RecordingEnvironment environment, PipelineStageCompletionToken completion)
         {
@@ -110,9 +102,16 @@ public sealed partial class CompiledGraphicsPipeline
             }
             else
             {
-                if (callSiteId < _owner._passes.Count)
+                int drawingIndex = callSiteId - _initializers.Length - 1;
+                if (drawingIndex == 0)
                 {
-                    _owner.RecordPass(_commands, callSiteId);
+                    _context?.Close();
+                    _context = null;
+                }
+
+                if (drawingIndex < _owner._passes.Count)
+                {
+                    _owner.RecordPass(_commands, drawingIndex);
                 }
                 else
                 {
@@ -126,8 +125,6 @@ public sealed partial class CompiledGraphicsPipeline
         public void Dispose()
         {
             _root.Dispose();
-            _preparation.Dispose();
-            _drawing.Dispose();
             _context?.Close();
             while (_entered != 0)
             {
@@ -164,45 +161,33 @@ public sealed partial class CompiledGraphicsPipeline
             }
         }
 
-        private async Task CompleteBoundaryAsync(CompiledPipelinePlan<RecordingEnvironment> child, PipelineStageCompletionToken completion)
-        {
-            Task? work = null;
-            try
-            {
-                work = child.ExecuteAsync(this, this, _token).AsTask();
-                await work.ConfigureAwait(false);
-                completion.TryComplete();
-            }
-            catch (OperationCanceledException) when (work?.IsCanceled == true)
-            {
-                completion.TryCancel();
-            }
-            catch (Exception error)
-            {
-                completion.TryFail(error);
-            }
-        }
+        private static IEnumerable<GraphicsPreparationStep> PreparationSteps(IGraphicsPipelinePhasedPreparation preparation, bool references, IReadOnlySet<GraphicsPipelinePass> live)
+            => preparation is GraphicsPipelineTemplateInstance instance ? instance.Steps(references, live) : [PreparationStep(preparation, references)];
 
-        private async Task CompletePreparationAsync((IGraphicsPipelinePreparation Owner, bool References) step, PipelineStageCompletionToken completion)
+        private static GraphicsPreparationStep PreparationStep(IGraphicsPipelinePreparation preparation, bool references)
+            => new(preparation.GetType().Name, (context, asynchronous, token) =>
+            {
+                if (preparation is IGraphicsPipelinePhasedPreparation phased)
+                {
+                    return references ? phased.PrepareReferencesAsync(context, token) : phased.PrepareAsync(context, token);
+                }
+
+                if (asynchronous && preparation is IGraphicsPipelineAsyncPreparation asyncPreparation)
+                {
+                    return asyncPreparation.PrepareAsync(context, token);
+                }
+
+                preparation.Prepare(context);
+                return ValueTask.CompletedTask;
+            });
+
+        private async Task CompletePreparationAsync(GraphicsPreparationStep step, PipelineStageCompletionToken completion)
         {
             Task? work = null;
             try
             {
-                IGraphicsPipelinePreparation initializer = step.Owner;
-                if (initializer is IGraphicsPipelinePhasedPreparation phased)
-                {
-                    work = (step.References ? phased.PrepareReferencesAsync(_context!, _token) : phased.PrepareAsync(_context!, _token)).AsTask();
-                    await work.ConfigureAwait(false);
-                }
-                else if (_asynchronous && initializer is IGraphicsPipelineAsyncPreparation asynchronous)
-                {
-                    work = asynchronous.PrepareAsync(_context!, _token).AsTask();
-                    await work.ConfigureAwait(false);
-                }
-                else
-                {
-                    initializer.Prepare(_context!);
-                }
+                work = step.Run(_context!, _asynchronous, _token).AsTask();
+                await work.ConfigureAwait(false);
 
                 completion.TryComplete();
             }

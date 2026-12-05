@@ -5,7 +5,7 @@ namespace Lumyte.Graphics.Pipelines;
 /// <summary>Immutable typed component metadata executed inside one graphics preparation boundary.</summary>
 /// <typeparam name="TInput">The fresh input type.</typeparam>
 /// <typeparam name="TOutput">The exported component result type.</typeparam>
-public sealed class GraphicsPreparationPipeline<TInput, TOutput>
+internal sealed class GraphicsPreparationPipeline<TInput, TOutput>
 {
     private readonly GraphicsPreparationNode[] _nodes;
     private readonly int _output;

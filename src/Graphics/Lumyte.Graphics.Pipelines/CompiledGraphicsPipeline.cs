@@ -16,7 +16,7 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
     private readonly HashSet<GraphicsPipelineResource> _outputs;
     private readonly List<IDisposable> _owned = [];
     private readonly List<IGraphicsTextureView> _views = [];
-    private readonly Dictionary<(GraphicsPipelineTexture Texture, TextureViewDesc Description), IGraphicsTextureView> _viewCache = [];
+    private readonly Dictionary<(object? Invocation, GraphicsPipelineTexture Texture, TextureViewDesc Description), IGraphicsTextureView> _viewCache = [];
     private readonly List<CompiledPass> _passes = [];
     private readonly List<PlannedBarrier> _exports = [];
     private List<IGraphicsPipelineLifetime>? _lifetimes;
@@ -277,7 +277,7 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
         return _allocations[resource];
     }
 
-    internal IGraphicsTextureView CreateView(GraphicsPipelineTexture resource, TextureViewDesc? desc)
+    internal IGraphicsTextureView CreateView(GraphicsPipelineTexture resource, TextureViewDesc? desc, object? invocation = null)
     {
         var texture = (IGraphicsTexture)Resolve(resource);
         desc ??= new();
@@ -291,10 +291,15 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
             MipLevelCount = desc.MipLevelCount ?? (texture.MipLevels - desc.BaseMipLevel),
             ArrayLayerCount = desc.ArrayLayerCount ?? (desc.Dimension == TextureViewDimension.D2 ? 1u : desc.Dimension == TextureViewDimension.Cube ? 6u : texture.ArrayLayers - desc.BaseArrayLayer),
         };
-        (GraphicsPipelineTexture Texture, TextureViewDesc Description) key = (resource, normalized);
+        (object? Invocation, GraphicsPipelineTexture Texture, TextureViewDesc Description) key = (invocation, resource, normalized);
         if (_viewCache.TryGetValue(key, out IGraphicsTextureView? existing))
         {
             return existing;
+        }
+
+        if (_viewCache.Count >= GraphicsViewRecipe.MaximumViews)
+        {
+            throw new InvalidOperationException("Compiled plan exceeds the 4096 declared view budget.");
         }
 
         IGraphicsTextureView view = texture.CreateView(normalized);

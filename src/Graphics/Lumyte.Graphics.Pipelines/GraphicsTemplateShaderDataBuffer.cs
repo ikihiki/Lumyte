@@ -22,7 +22,9 @@ public sealed class GraphicsTemplateShaderDataBuffer<T> : GraphicsTemplateStorag
     public MemoryPreference Memory { get; }
 
     /// <summary>Gets the explicit typed binding parameter, or null for temporary data.</summary>
-    public GraphicsTemplateParameter<GraphicsPipelineShaderDataBuffer<T>>? Binding { get; }
+    internal GraphicsTemplateParameter<GraphicsPipelineShaderDataBuffer<T>>? Binding { get; }
+
+    internal override bool OwnsBinding(GraphicsTemplateParameter parameter) => ReferenceEquals(Binding, parameter);
 
     internal override GraphicsPipelineResource Instantiate(GraphicsPipelineBuilder builder, IReadOnlyDictionary<GraphicsTemplateParameter, object?> arguments)
         => Binding is null ? (Memory == MemoryPreference.Upload ? builder.CreateUploadShaderDataBuffer<T>(Artifact, Count, Name) : builder.CreateShaderDataBuffer<T>(Artifact, Count, Name)) : (GraphicsPipelineShaderDataBuffer<T>)arguments[Binding]!;
@@ -40,27 +42,20 @@ public sealed class GraphicsTemplateShaderDataBuffer<T> : GraphicsTemplateStorag
         }
     }
 
-    internal override void Declare(GraphicsPipelinePass pass, GraphicsPipelineResource resource, ulong offset, ulong count, BarrierScope scope, bool discard)
+    internal override void Declare(GraphicsPipelinePass pass, GraphicsPipelineResource resource, ulong offset, ulong count, BarrierScope scope, bool discard, bool registerReference = true)
     {
-        if (discard)
-        {
-            if (offset != 0 || count != Count)
-            {
-                throw new ArgumentException("Discard requires the entire shader data buffer.");
-            }
+        GraphicsPipelineValidation.WholeDiscard(offset, count, Count, discard);
 
-            pass.UseShaderDataBuffer((GraphicsPipelineShaderDataBuffer<T>)resource, scope, true);
-        }
-        else
-        {
-            pass.UseShaderDataBuffer((GraphicsPipelineShaderDataBuffer<T>)resource, offset, count, scope);
-        }
+        pass.UseShaderDataCore((GraphicsPipelineShaderDataBuffer<T>)resource, offset, count, scope, discard, repeated: true, registerReference);
     }
 
     internal override void ValidateUse(ulong offset, ulong count, BarrierScope scope, bool discard)
     {
-        using var owner = new GraphicsPipelineBuilder();
-        Declare(owner.AddPass("validate", _ => { }), new GraphicsPipelineShaderDataBuffer<T>(owner, Artifact, Count, Name, Memory), offset, count, scope, discard);
+        GraphicsPipelineValidation.WholeDiscard(offset, count, Count, discard);
+        GraphicsPipelineValidation.BufferRange(offset, count, Count);
+        GraphicsPipelineValidation.Scope(scope, required: true);
+        GraphicsPipelineValidation.ShaderDataAccess(Memory, scope);
+        GraphicsPipelineValidation.Discard(scope, discard);
     }
 
     internal override void Export(GraphicsPipelineBuilder builder, GraphicsPipelineResource resource, BarrierScope scope) => builder.ExportShaderDataBuffer((GraphicsPipelineShaderDataBuffer<T>)resource, scope);

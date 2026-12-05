@@ -5,7 +5,7 @@ namespace Lumyte.Graphics.Pipelines;
 
 /// <summary>Builds a single-queue render graph with explicit outputs and plan-owned temporary resources.</summary>
 /// <remarks>The caller manages thread synchronization, imported resource lifetime and submission.</remarks>
-public class GraphicsPipelineBuilder : IDisposable
+public partial class GraphicsPipelineBuilder : IDisposable
 {
     private readonly HashSet<object> _allocations = new(ReferenceEqualityComparer.Instance);
     private readonly List<GraphicsPipelineResource> _resources = [];
@@ -77,266 +77,10 @@ public class GraphicsPipelineBuilder : IDisposable
         (_lifetimes ??= []).Add(lifetime);
     }
 
-    /// <summary>Imports a whole texture without transferring ownership.</summary>
-    /// <param name="texture">The allocation or borrowed surface image.</param>
-    /// <param name="initialState">The preceding state; Undefined requires initialization.</param>
-    /// <param name="initialScope">The preceding accesses.</param>
-    /// <param name="name">The optional diagnostic name.</param>
-    /// <returns>A graph-local handle.</returns>
-    public GraphicsPipelineTexture ImportTexture(IGraphicsTexture texture, TextureState initialState, BarrierScope initialScope, string? name = null)
-    {
-        ArgumentNullException.ThrowIfNull(texture);
-        var resource = new GraphicsPipelineTexture(this, texture, initialState, initialScope, ResourceName(name));
-        Register(resource);
-        return resource;
-    }
-
-    /// <summary>Imports a whole typed buffer without transferring ownership.</summary>
-    /// <typeparam name="T">The unmanaged element type.</typeparam>
-    /// <param name="buffer">The allocation, initialized if read before a write.</param>
-    /// <param name="initialScope">The preceding accesses.</param>
-    /// <param name="name">The optional diagnostic name.</param>
-    /// <returns>A graph-local handle.</returns>
-    public GraphicsPipelineBuffer<T> ImportBuffer<T>(IGraphicsBuffer<T> buffer, BarrierScope initialScope, string? name = null)
-        where T : unmanaged
-    {
-        ArgumentNullException.ThrowIfNull(buffer);
-        var resource = new GraphicsPipelineBuffer<T>(this, buffer, initialScope, ResourceName(name));
-        Register(resource);
-        return resource;
-    }
-
-    /// <summary>Imports shader data with its explicit transfer and dependency metadata.</summary>
-    /// <typeparam name="T">The application shader data structure.</typeparam>
-    /// <param name="buffer">The caller-owned allocation.</param>
-    /// <param name="initialScope">The preceding accesses.</param>
-    /// <param name="name">The optional diagnostic name.</param>
-    /// <returns>A graph-local handle.</returns>
-    public GraphicsPipelineShaderDataBuffer<T> ImportShaderDataBuffer<T>(IGraphicsShaderDataBuffer<T> buffer, BarrierScope initialScope, string? name = null)
-        where T : struct, IShaderArguments
-    {
-        ArgumentNullException.ThrowIfNull(buffer);
-        var resource = new GraphicsPipelineShaderDataBuffer<T>(this, buffer, initialScope, ResourceName(name));
-        Register(resource);
-        return resource;
-    }
-
-    /// <summary>Reuses a typed imported allocation or imports it without transferring ownership.</summary>
-    /// <typeparam name="T">The storage element.</typeparam>
-    /// <param name="buffer">The borrowed allocation.</param>
-    /// <param name="initialScope">Preceding accesses, used only for a new import.</param>
-    /// <param name="name">The optional name of a new import.</param>
-    /// <returns>The unique graph handle; an existing import retains its initial scope.</returns>
-    public GraphicsPipelineBuffer<T> GetOrImportBuffer<T>(IGraphicsBuffer<T> buffer, BarrierScope initialScope, string? name = null)
-        where T : unmanaged
-    {
-        EnsureBuilding();
-        return _resources.OfType<GraphicsPipelineBuffer<T>>().FirstOrDefault(resource => ReferenceEquals(resource.Allocation, buffer)) ?? ImportBuffer(buffer, initialScope, name);
-    }
-
-    /// <summary>Reuses imported shader data or imports it without changing transfer provenance.</summary>
-    /// <typeparam name="T">The logical element.</typeparam>
-    /// <param name="buffer">The borrowed allocation.</param>
-    /// <param name="initialScope">Preceding accesses, used only for a new import.</param>
-    /// <param name="name">The optional name of a new import.</param>
-    /// <returns>The unique graph handle; an existing import retains its initial scope.</returns>
-    public GraphicsPipelineShaderDataBuffer<T> GetOrImportShaderDataBuffer<T>(IGraphicsShaderDataBuffer<T> buffer, BarrierScope initialScope, string? name = null)
-        where T : struct, IShaderArguments
-    {
-        EnsureBuilding();
-        return _resources.OfType<GraphicsPipelineShaderDataBuffer<T>>().FirstOrDefault(resource => ReferenceEquals(resource.Allocation, buffer)) ?? ImportShaderDataBuffer(buffer, initialScope, name);
-    }
-
-    /// <summary>Declares an uninitialized temporary texture, allocated only if used by live work.</summary>
-    /// <param name="desc">The exact allocation requirements.</param>
-    /// <param name="name">The optional diagnostic name.</param>
-    /// <returns>A handle whose allocation is owned by each compiled plan.</returns>
-    public GraphicsPipelineTexture CreateTexture(TextureDesc desc, string? name = null)
-    {
-        ArgumentNullException.ThrowIfNull(desc);
-        RequireDevice();
-        if (desc.Width == 0 || desc.Height == 0 || desc.MipLevels == 0 || desc.ArrayLayers == 0)
-        {
-            throw new ArgumentException("Temporary textures must have positive dimensions.", nameof(desc));
-        }
-
-        var resource = new GraphicsPipelineTexture(this, desc, ResourceName(name));
-        Register(resource);
-        return resource;
-    }
-
-    /// <summary>Declares an uninitialized temporary typed buffer.</summary>
-    /// <typeparam name="T">The unmanaged element type.</typeparam>
-    /// <param name="desc">The exact allocation requirements.</param>
-    /// <param name="name">The optional diagnostic name.</param>
-    /// <returns>A handle whose allocation is owned by each compiled plan.</returns>
-    public GraphicsPipelineBuffer<T> CreateBuffer<T>(BufferDesc<T> desc, string? name = null)
-        where T : unmanaged
-    {
-        ArgumentNullException.ThrowIfNull(desc);
-        RequireDevice();
-        if (desc.Count == 0)
-        {
-            throw new ArgumentException("Temporary buffers must be nonempty.", nameof(desc));
-        }
-
-        var resource = new GraphicsPipelineBuffer<T>(this, desc, ResourceName(name));
-        Register(resource);
-        return resource;
-    }
-
-    /// <summary>Declares graph-owned, uninitialized Automatic shader data, allocated only for live uses.</summary>
-    /// <typeparam name="T">The logical shader data type.</typeparam>
-    /// <param name="artifact">The target ABI and element schema.</param>
-    /// <param name="count">The positive logical element count.</param>
-    /// <param name="name">The optional diagnostic name.</param>
-    /// <returns>A temporary whose first read requires an explicit graph copy-write producer.</returns>
-    public GraphicsPipelineShaderDataBuffer<T> CreateShaderDataBuffer<T>(ShaderArtifact artifact, ulong count, string? name = null)
-        where T : struct, IShaderArguments
-    {
-        ArgumentNullException.ThrowIfNull(artifact);
-        ArgumentOutOfRangeException.ThrowIfZero(count);
-        RequireDevice();
-        var resource = new GraphicsPipelineShaderDataBuffer<T>(this, artifact, count, ResourceName(name));
-        Register(resource);
-        return resource;
-    }
-
-    /// <summary>Declares a fresh typed upload allocation for pipeline-owned asynchronous initialization.</summary>
-    /// <typeparam name="T">The generated shader-data type.</typeparam>
-    /// <param name="artifact">The immutable ABI artifact.</param>
-    /// <param name="count">The positive element count.</param>
-    /// <param name="name">The diagnostic name.</param>
-    /// <returns>A graph-owned upload handle with no native allocation yet.</returns>
-    public GraphicsPipelineShaderDataBuffer<T> CreateUploadShaderDataBuffer<T>(ShaderArtifact artifact, ulong count, string? name = null)
-        where T : struct, IShaderArguments
-    {
-        ArgumentNullException.ThrowIfNull(artifact);
-        ArgumentOutOfRangeException.ThrowIfZero(count);
-        RequireDevice();
-        var resource = new GraphicsPipelineShaderDataBuffer<T>(this, artifact, count, ResourceName(name), MemoryPreference.Upload);
-        Register(resource);
-        return resource;
-    }
-
-    /// <summary>Declares ordinary unmanaged shader storage through the existing raw graph buffer path.</summary>
-    /// <typeparam name="T">The unmanaged element type.</typeparam>
-    /// <param name="artifact">The artifact used only for explicitly enabled layout diagnostics.</param>
-    /// <param name="count">The positive element count.</param>
-    /// <param name="name">The optional diagnostic name.</param>
-    /// <param name="usage">The permitted raw buffer usages.</param>
-    /// <returns>A plan-owned raw graph buffer without reference dependency metadata.</returns>
-    public GraphicsPipelineBuffer<T> CreateShaderDataBuffer<T>(ShaderArtifact artifact, ulong count, string? name = null, BufferUsage usage = BufferUsage.ShaderRead | BufferUsage.CopyDestination)
-        where T : unmanaged
-    {
-        ArgumentNullException.ThrowIfNull(artifact);
-        RequireDevice();
-        if (Device!.ValidationEnabled)
-        {
-            Lumyte.Graphics.Shared.ShaderDataLayout.ValidateUnmanaged<T>(artifact, Device!.Caps.ShaderTarget);
-        }
-
-        return CreateBuffer<T>(new() { Count = count, Usage = usage }, name);
-    }
-
-    /// <summary>Retains the last producer of a resource as an observable graph output.</summary>
-    /// <param name="resource">The graph-local resource.</param>
-    /// <returns>This graph.</returns>
-    public GraphicsPipelineBuilder MarkOutput(GraphicsPipelineResource resource)
-    {
-        EnsureBuilding();
-        ArgumentNullException.ThrowIfNull(resource);
-        if (resource.LocalPassOwner is not null)
-        {
-            throw new ArgumentException("Pass-local storage cannot be a graph output.", nameof(resource));
-        }
-
-        CheckResource(resource);
-        _outputs.Add(resource);
-        return this;
-    }
-
-    /// <summary>Retains a texture output and transitions it for subsequent external use.</summary>
-    /// <param name="texture">The graph-local resource.</param>
-    /// <param name="state">The defined final state, including Present for a borrowed surface image.</param>
-    /// <param name="scope">The subsequent accesses; Present requires an empty scope.</param>
-    /// <returns>This graph.</returns>
-    public GraphicsPipelineBuilder ExportTexture(GraphicsPipelineTexture texture, TextureState state, BarrierScope scope)
-    {
-        if (state == TextureState.Undefined)
-        {
-            throw new ArgumentException("Export requires a defined state.", nameof(state));
-        }
-
-        Export(texture, state, scope);
-        return this;
-    }
-
-    /// <summary>Retains a buffer output and synchronizes it for subsequent external use.</summary>
-    /// <typeparam name="T">The unmanaged element type.</typeparam>
-    /// <param name="buffer">The graph-local resource.</param>
-    /// <param name="scope">The subsequent accesses, such as HostRead for completed readback.</param>
-    /// <returns>This graph.</returns>
-    public GraphicsPipelineBuilder ExportBuffer<T>(GraphicsPipelineBuffer<T> buffer, BarrierScope scope)
-        where T : unmanaged
-    {
-        Export(buffer, TextureState.Undefined, scope);
-        return this;
-    }
-
-    /// <summary>Retains shader data and synchronizes its subsequent external accesses.</summary>
-    /// <typeparam name="T">The application shader data structure.</typeparam>
-    /// <param name="buffer">The graph-local resource.</param>
-    /// <param name="scope">The subsequent accesses.</param>
-    /// <returns>This graph.</returns>
-    public GraphicsPipelineBuilder ExportShaderDataBuffer<T>(GraphicsPipelineShaderDataBuffer<T> buffer, BarrierScope scope)
-        where T : struct, IShaderArguments
-    {
-        Export(buffer, TextureState.Undefined, scope);
-        return this;
-    }
-
-    /// <summary>Adds a recording callback; imported writes are retained automatically.</summary>
-    /// <param name="name">A diagnostic name of at most 256 characters.</param>
-    /// <param name="record">Records commands and closes all encoders without submitting.</param>
-    /// <returns>The pass for declarations; use KeepAlive for other side effects.</returns>
-    public GraphicsPipelinePass AddPass(string name, Action<GraphicsPipelineContext> record)
-    {
-        EnsureBuilding();
-        ValidateName(name);
-        ArgumentNullException.ThrowIfNull(record);
-        var pass = new GraphicsPipelinePass(this, name, record);
-        _passes.Add(pass);
-        return pass;
-    }
-
     /// <summary>Checks a non-owning resource identity without changing declarations.</summary>
     /// <param name="resource">The candidate resource.</param>
     /// <returns>True when the resource belongs to this builder.</returns>
     public bool Contains(GraphicsPipelineResource resource) => resource is not null && ReferenceEquals(resource.Owner, this);
-
-    /// <summary>Expands an admitted graphics template into this builder before the common final compile.</summary>
-    /// <param name="template">The reusable immutable definition.</param>
-    /// <param name="inputs">Explicit definition-symbol to graph-handle bindings.</param>
-    /// <param name="arguments">The checked per-invocation typed values.</param>
-    /// <returns>Fresh resource and pass identities for this insertion.</returns>
-    public GraphicsPipelineTemplateInstance Invoke(GraphicsPipelineTemplate template, IReadOnlyDictionary<GraphicsTemplateTexture, GraphicsPipelineTexture>? inputs = null, GraphicsTemplateArguments? arguments = null)
-    {
-        EnsureBuilding();
-        ArgumentNullException.ThrowIfNull(template);
-        GraphicsPipelineTemplateInstance instance = template.Admit(this, inputs ?? new Dictionary<GraphicsTemplateTexture, GraphicsPipelineTexture>(), arguments);
-        Retain(instance);
-        try
-        {
-            instance.Expand(this);
-            return instance;
-        }
-        catch
-        {
-            _faulted = true;
-            throw;
-        }
-    }
 
     /// <summary>Compiles dependencies, culls unused work and plans barriers without GPU allocation.</summary>
     /// <param name="frameId">The nonnegative application frame number, or zero when unspecified.</param>
@@ -460,6 +204,262 @@ public class GraphicsPipelineBuilder : IDisposable
         }
     }
 
+    /// <summary>Imports a whole texture without transferring ownership.</summary>
+    /// <param name="texture">The allocation or borrowed surface image.</param>
+    /// <param name="initialState">The preceding state; Undefined requires initialization.</param>
+    /// <param name="initialScope">The preceding accesses.</param>
+    /// <param name="name">The optional diagnostic name.</param>
+    /// <returns>A graph-local handle.</returns>
+    internal GraphicsPipelineTexture ImportTexture(IGraphicsTexture texture, TextureState initialState, BarrierScope initialScope, string? name = null)
+    {
+        ArgumentNullException.ThrowIfNull(texture);
+        var resource = new GraphicsPipelineTexture(this, texture, initialState, initialScope, ResourceName(name));
+        Register(resource);
+        return resource;
+    }
+
+    /// <summary>Imports a whole typed buffer without transferring ownership.</summary>
+    /// <typeparam name="T">The unmanaged element type.</typeparam>
+    /// <param name="buffer">The allocation, initialized if read before a write.</param>
+    /// <param name="initialScope">The preceding accesses.</param>
+    /// <param name="name">The optional diagnostic name.</param>
+    /// <returns>A graph-local handle.</returns>
+    internal GraphicsPipelineBuffer<T> ImportBuffer<T>(IGraphicsBuffer<T> buffer, BarrierScope initialScope, string? name = null)
+        where T : unmanaged
+    {
+        ArgumentNullException.ThrowIfNull(buffer);
+        var resource = new GraphicsPipelineBuffer<T>(this, buffer, initialScope, ResourceName(name));
+        Register(resource);
+        return resource;
+    }
+
+    /// <summary>Imports shader data with its explicit transfer and dependency metadata.</summary>
+    /// <typeparam name="T">The application shader data structure.</typeparam>
+    /// <param name="buffer">The caller-owned allocation.</param>
+    /// <param name="initialScope">The preceding accesses.</param>
+    /// <param name="name">The optional diagnostic name.</param>
+    /// <returns>A graph-local handle.</returns>
+    internal GraphicsPipelineShaderDataBuffer<T> ImportShaderDataBuffer<T>(IGraphicsShaderDataBuffer<T> buffer, BarrierScope initialScope, string? name = null)
+        where T : struct, IShaderArguments
+    {
+        ArgumentNullException.ThrowIfNull(buffer);
+        var resource = new GraphicsPipelineShaderDataBuffer<T>(this, buffer, initialScope, ResourceName(name));
+        Register(resource);
+        return resource;
+    }
+
+    /// <summary>Reuses a typed imported allocation or imports it without transferring ownership.</summary>
+    /// <typeparam name="T">The storage element.</typeparam>
+    /// <param name="buffer">The borrowed allocation.</param>
+    /// <param name="initialScope">Preceding accesses, used only for a new import.</param>
+    /// <param name="name">The optional name of a new import.</param>
+    /// <returns>The unique graph handle; an existing import retains its initial scope.</returns>
+    internal GraphicsPipelineBuffer<T> GetOrImportBuffer<T>(IGraphicsBuffer<T> buffer, BarrierScope initialScope, string? name = null)
+        where T : unmanaged
+    {
+        EnsureBuilding();
+        return _resources.OfType<GraphicsPipelineBuffer<T>>().FirstOrDefault(resource => ReferenceEquals(resource.Allocation, buffer)) ?? ImportBuffer(buffer, initialScope, name);
+    }
+
+    /// <summary>Reuses imported shader data or imports it without changing transfer provenance.</summary>
+    /// <typeparam name="T">The logical element.</typeparam>
+    /// <param name="buffer">The borrowed allocation.</param>
+    /// <param name="initialScope">Preceding accesses, used only for a new import.</param>
+    /// <param name="name">The optional name of a new import.</param>
+    /// <returns>The unique graph handle; an existing import retains its initial scope.</returns>
+    internal GraphicsPipelineShaderDataBuffer<T> GetOrImportShaderDataBuffer<T>(IGraphicsShaderDataBuffer<T> buffer, BarrierScope initialScope, string? name = null)
+        where T : struct, IShaderArguments
+    {
+        EnsureBuilding();
+        return _resources.OfType<GraphicsPipelineShaderDataBuffer<T>>().FirstOrDefault(resource => ReferenceEquals(resource.Allocation, buffer)) ?? ImportShaderDataBuffer(buffer, initialScope, name);
+    }
+
+    /// <summary>Declares an uninitialized temporary texture, allocated only if used by live work.</summary>
+    /// <param name="desc">The exact allocation requirements.</param>
+    /// <param name="name">The optional diagnostic name.</param>
+    /// <returns>A handle whose allocation is owned by each compiled plan.</returns>
+    internal GraphicsPipelineTexture CreateTexture(TextureDesc desc, string? name = null)
+    {
+        ArgumentNullException.ThrowIfNull(desc);
+        RequireDevice();
+        if (desc.Width == 0 || desc.Height == 0 || desc.MipLevels == 0 || desc.ArrayLayers == 0)
+        {
+            throw new ArgumentException("Temporary textures must have positive dimensions.", nameof(desc));
+        }
+
+        var resource = new GraphicsPipelineTexture(this, desc, ResourceName(name));
+        Register(resource);
+        return resource;
+    }
+
+    /// <summary>Declares an uninitialized temporary typed buffer.</summary>
+    /// <typeparam name="T">The unmanaged element type.</typeparam>
+    /// <param name="desc">The exact allocation requirements.</param>
+    /// <param name="name">The optional diagnostic name.</param>
+    /// <returns>A handle whose allocation is owned by each compiled plan.</returns>
+    internal GraphicsPipelineBuffer<T> CreateBuffer<T>(BufferDesc<T> desc, string? name = null)
+        where T : unmanaged
+    {
+        ArgumentNullException.ThrowIfNull(desc);
+        RequireDevice();
+        if (desc.Count == 0)
+        {
+            throw new ArgumentException("Temporary buffers must be nonempty.", nameof(desc));
+        }
+
+        var resource = new GraphicsPipelineBuffer<T>(this, desc, ResourceName(name));
+        Register(resource);
+        return resource;
+    }
+
+    /// <summary>Declares graph-owned, uninitialized Automatic shader data, allocated only for live uses.</summary>
+    /// <typeparam name="T">The logical shader data type.</typeparam>
+    /// <param name="artifact">The target ABI and element schema.</param>
+    /// <param name="count">The positive logical element count.</param>
+    /// <param name="name">The optional diagnostic name.</param>
+    /// <returns>A temporary whose first read requires an explicit graph copy-write producer.</returns>
+    internal GraphicsPipelineShaderDataBuffer<T> CreateShaderDataBuffer<T>(ShaderArtifact artifact, ulong count, string? name = null)
+        where T : struct, IShaderArguments
+    {
+        ArgumentNullException.ThrowIfNull(artifact);
+        ArgumentOutOfRangeException.ThrowIfZero(count);
+        RequireDevice();
+        var resource = new GraphicsPipelineShaderDataBuffer<T>(this, artifact, count, ResourceName(name));
+        Register(resource);
+        return resource;
+    }
+
+    /// <summary>Declares a fresh typed upload allocation for pipeline-owned asynchronous initialization.</summary>
+    /// <typeparam name="T">The generated shader-data type.</typeparam>
+    /// <param name="artifact">The immutable ABI artifact.</param>
+    /// <param name="count">The positive element count.</param>
+    /// <param name="name">The diagnostic name.</param>
+    /// <returns>A graph-owned upload handle with no native allocation yet.</returns>
+    internal GraphicsPipelineShaderDataBuffer<T> CreateUploadShaderDataBuffer<T>(ShaderArtifact artifact, ulong count, string? name = null)
+        where T : struct, IShaderArguments
+    {
+        ArgumentNullException.ThrowIfNull(artifact);
+        ArgumentOutOfRangeException.ThrowIfZero(count);
+        RequireDevice();
+        var resource = new GraphicsPipelineShaderDataBuffer<T>(this, artifact, count, ResourceName(name), MemoryPreference.Upload);
+        Register(resource);
+        return resource;
+    }
+
+    /// <summary>Declares ordinary unmanaged shader storage through the existing raw graph buffer path.</summary>
+    /// <typeparam name="T">The unmanaged element type.</typeparam>
+    /// <param name="artifact">The artifact used only for explicitly enabled layout diagnostics.</param>
+    /// <param name="count">The positive element count.</param>
+    /// <param name="name">The optional diagnostic name.</param>
+    /// <param name="usage">The permitted raw buffer usages.</param>
+    /// <returns>A plan-owned raw graph buffer without reference dependency metadata.</returns>
+    internal GraphicsPipelineBuffer<T> CreateShaderDataBuffer<T>(ShaderArtifact artifact, ulong count, string? name = null, BufferUsage usage = BufferUsage.ShaderRead | BufferUsage.CopyDestination)
+        where T : unmanaged
+    {
+        ArgumentNullException.ThrowIfNull(artifact);
+        RequireDevice();
+        if (Device!.ValidationEnabled)
+        {
+            Lumyte.Graphics.Shared.ShaderDataLayout.ValidateUnmanaged<T>(artifact, Device!.Caps.ShaderTarget);
+        }
+
+        return CreateBuffer<T>(new() { Count = count, Usage = usage }, name);
+    }
+
+    /// <summary>Retains the last producer of a resource as an observable graph output.</summary>
+    /// <param name="resource">The graph-local resource.</param>
+    /// <returns>This graph.</returns>
+    internal GraphicsPipelineBuilder MarkOutput(GraphicsPipelineResource resource)
+    {
+        EnsureBuilding();
+        ArgumentNullException.ThrowIfNull(resource);
+        if (resource.LocalPassOwner is not null)
+        {
+            throw new ArgumentException("Pass-local storage cannot be a graph output.", nameof(resource));
+        }
+
+        CheckResource(resource);
+        _outputs.Add(resource);
+        return this;
+    }
+
+    /// <summary>Retains a texture output and transitions it for subsequent external use.</summary>
+    /// <param name="texture">The graph-local resource.</param>
+    /// <param name="state">The defined final state, including Present for a borrowed surface image.</param>
+    /// <param name="scope">The subsequent accesses; Present requires an empty scope.</param>
+    /// <returns>This graph.</returns>
+    internal GraphicsPipelineBuilder ExportTexture(GraphicsPipelineTexture texture, TextureState state, BarrierScope scope)
+    {
+        if (state == TextureState.Undefined)
+        {
+            throw new ArgumentException("Export requires a defined state.", nameof(state));
+        }
+
+        Export(texture, state, scope);
+        return this;
+    }
+
+    /// <summary>Retains a buffer output and synchronizes it for subsequent external use.</summary>
+    /// <typeparam name="T">The unmanaged element type.</typeparam>
+    /// <param name="buffer">The graph-local resource.</param>
+    /// <param name="scope">The subsequent accesses, such as HostRead for completed readback.</param>
+    /// <returns>This graph.</returns>
+    internal GraphicsPipelineBuilder ExportBuffer<T>(GraphicsPipelineBuffer<T> buffer, BarrierScope scope)
+        where T : unmanaged
+    {
+        Export(buffer, TextureState.Undefined, scope);
+        return this;
+    }
+
+    /// <summary>Retains shader data and synchronizes its subsequent external accesses.</summary>
+    /// <typeparam name="T">The application shader data structure.</typeparam>
+    /// <param name="buffer">The graph-local resource.</param>
+    /// <param name="scope">The subsequent accesses.</param>
+    /// <returns>This graph.</returns>
+    internal GraphicsPipelineBuilder ExportShaderDataBuffer<T>(GraphicsPipelineShaderDataBuffer<T> buffer, BarrierScope scope)
+        where T : struct, IShaderArguments
+    {
+        Export(buffer, TextureState.Undefined, scope);
+        return this;
+    }
+
+    /// <summary>Adds a recording callback; imported writes are retained automatically.</summary>
+    /// <param name="name">A diagnostic name of at most 256 characters.</param>
+    /// <param name="record">Records commands and closes all encoders without submitting.</param>
+    /// <returns>The pass for declarations; use KeepAlive for other side effects.</returns>
+    internal GraphicsPipelinePass AddPass(string name, Action<GraphicsPipelineContext> record)
+    {
+        EnsureBuilding();
+        ValidateName(name);
+        ArgumentNullException.ThrowIfNull(record);
+        var pass = new GraphicsPipelinePass(this, name, record);
+        _passes.Add(pass);
+        return pass;
+    }
+
+    /// <summary>Expands an admitted graphics template into this builder before the common final compile.</summary>
+    /// <param name="template">The reusable immutable definition.</param>
+    /// <param name="inputs">Explicit definition-symbol to graph-handle bindings.</param>
+    /// <param name="arguments">The checked per-invocation typed values.</param>
+    /// <returns>Fresh resource and pass identities for this insertion.</returns>
+    internal GraphicsPipelineTemplateInstance Invoke(GraphicsPipelineTemplate template, IReadOnlyDictionary<GraphicsTemplateTexture, GraphicsPipelineTexture>? inputs = null, GraphicsTemplateArguments? arguments = null)
+    {
+        EnsureBuilding();
+        ArgumentNullException.ThrowIfNull(template);
+        GraphicsPipelineTemplateInstance instance = template.Admit(this, inputs ?? new Dictionary<GraphicsTemplateTexture, GraphicsPipelineTexture>(), arguments);
+        Retain(instance);
+        try
+        {
+            instance.Expand(this);
+            return instance;
+        }
+        catch
+        {
+            _faulted = true;
+            throw;
+        }
+    }
+
     internal void EnsureBuilding()
     {
         ObjectDisposedException.ThrowIf(_closed, this);
@@ -577,6 +577,7 @@ public class GraphicsPipelineBuilder : IDisposable
 
     private CompiledGraphicsPipeline CompileCore(GraphicsPipelineRun run, GraphicsPipelineCaptureOptions? capture)
     {
+        ValidateExpandedViews();
         using GraphicsPipelineProfiling.ProfileScope? dependenciesProfile = GraphicsPipelineProfiling.Log.BeginChild(2);
         GraphicsPipelineProfiling.ProfileScope? orderProfile = null;
         GraphicsPipelineProfiling.ProfileScope? planProfile = null;
@@ -584,6 +585,7 @@ public class GraphicsPipelineBuilder : IDisposable
         {
             var indexes = _passes.Select((pass, index) => (pass, index)).ToDictionary(item => item.pass, item => item.index);
             HashSet<int>[] ordering = _passes.Select(pass => pass.Dependencies.Select(dependency => indexes[dependency]).ToHashSet()).ToArray();
+            int dependencyCount = ordering.Sum(edges => edges.Count);
             HashSet<int>[] required = ordering.Select(dependencies => new HashSet<int>(dependencies)).ToArray();
             var lastWriters = new Dictionary<GraphicsPipelineResource, int>();
             var accesses = new Dictionary<GraphicsPipelineResource, List<(int Index, GraphicsPipelineUse Use)>>();
@@ -615,7 +617,10 @@ public class GraphicsPipelineBuilder : IDisposable
                     {
                         if (write || GraphicsPipelineValidation.IsWrite(previous.Scope) || use.State != previous.State)
                         {
-                            ordering[index].Add(before);
+                            if (ordering[index].Add(before) && checked(++dependencyCount) > 262144)
+                            {
+                                throw new InvalidOperationException("Expanded inferred dependency budget exceeded.");
+                            }
                         }
                     }
 
@@ -698,6 +703,23 @@ public class GraphicsPipelineBuilder : IDisposable
             orderProfile?.Complete();
             orderProfile?.Dispose();
             planProfile = GraphicsPipelineProfiling.Log.BeginChild(4);
+            var livePasses = ordered.Select(index => _passes[index]).ToHashSet();
+            var pendingLifetimes = new Stack<IGraphicsPipelineLifetime>(_lifetimes ?? []);
+            while (pendingLifetimes.TryPop(out IGraphicsPipelineLifetime? lifetime))
+            {
+                if (lifetime is GraphicsPipelineTemplateInstance instance)
+                {
+                    instance.ConfigureLivePasses(livePasses);
+                }
+                else if (lifetime is IGraphicsPipelinePreparationGroup group)
+                {
+                    foreach (IGraphicsPipelineLifetime member in group.Members)
+                    {
+                        pendingLifetimes.Push(member);
+                    }
+                }
+            }
+
             var plan = new CompiledGraphicsPipeline(this, _passes.ToArray(), ordered, _resources.ToArray(), _outputs.ToHashSet(), _exports.Values.ToArray(), ordering, run, capture);
             planProfile?.Complete();
             return plan;

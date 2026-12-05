@@ -23,7 +23,7 @@ public sealed class ModelMeshGraphResources
     public GraphicsPipelinePass Use(GraphicsPipelinePass pass)
     {
         ArgumentNullException.ThrowIfNull(pass);
-        pass.UseBuffer(Vertices, new(PipelineStage.VertexShader, ResourceAccess.ShaderRead));
+        Lumyte.Graphics.RenderGraph.RenderGraphEngineDeclarations.UseBuffer(pass, Vertices, new(PipelineStage.VertexShader, ResourceAccess.ShaderRead));
         _useIndices(pass);
         return pass;
     }

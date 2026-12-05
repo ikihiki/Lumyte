@@ -79,59 +79,70 @@ public sealed class ImageEffectPipeline
         }
 
         var builder = new GraphicsPipelineTemplateBuilder();
-        GraphicsTemplateParameter<ImageEffectShaders?> shaders = builder.Parameter<ImageEffectShaders?>();
-        var symbols = new EffectTemplateImage[inputs.Length];
-        for (int index = 0; index < inputs.Length; index++)
+        EffectImageSchema[] schemas = inputs.ToArray();
+        var native = new GraphicsLinkedTextureField<ImageEffectFrame>[schemas.Length];
+        var logical = new GraphicsResourceField<EffectStageData, IGraphicsTexture>[schemas.Length];
+        var origins = new GraphicsResourceOrigin[schemas.Length];
+        for (int index = 0; index < schemas.Length; index++)
         {
-            EffectImageSchema schema = inputs[index];
+            EffectImageSchema schema = schemas[index];
             ArgumentNullException.ThrowIfNull(schema.Description);
             if (schema.Bounds.IsEmpty || !Enum.IsDefined(schema.ColorSemantic) || schema.Description.Width != schema.Bounds.Width || schema.Description.Height != schema.Bounds.Height || schema.Description.Format != TextureFormat.Rgba16Float || schema.Description.MipLevels != 1 || schema.Description.ArrayLayers != 1 || (schema.Description.Usage & TextureUsage.Sampled) == 0)
             {
                 throw new ArgumentException("Input schema must describe a sampled Rgba16Float image matching positive bounds.", nameof(inputs));
             }
 
-            symbols[index] = new(builder.InputTexture(schema.Description, $"effect-input-{index}"), schema.Bounds, schema.ColorSemantic);
+            int slot = index;
+            var descriptor = GraphicsResourceDescriptor.Texture(schema.Description);
+            native[index] = new($"effect-input-{index}", descriptor, frame => frame.Inputs[slot].Texture);
+            logical[index] = new($"effect-input-{index}", descriptor, data => data.Images[slot]);
+            origins[index] = new(logical[index], GraphicsResourceSource.Field(native[index]));
         }
 
-        EffectTemplateImage output = Declare(builder, symbols, shaders, generatorSemantic);
-        builder.MarkOutput(output.Texture);
-        return new(builder.Compile(), symbols, output, shaders);
-    }
-
-    /// <summary>Declares this analyzed effect as a component of a larger canonical graphics definition.</summary>
-    /// <param name="builder">The shared symbolic definition, never a frame builder.</param>
-    /// <param name="inputs">The fixed input symbols and image metadata.</param>
-    /// <param name="shaders">The explicit per-invocation native shader parameter.</param>
-    /// <param name="generatorSemantic">The zero-input generator interpretation.</param>
-    /// <returns>The output symbol in the same definition.</returns>
-    public EffectTemplateImage Declare(GraphicsPipelineTemplateBuilder builder, ReadOnlySpan<EffectTemplateImage> inputs, GraphicsTemplateParameter<ImageEffectShaders?> shaders, EffectColorSemantic generatorSemantic = EffectColorSemantic.DisplayLinear)
-    {
-        ArgumentNullException.ThrowIfNull(builder);
-        builder.CheckParameter(shaders);
-        if (inputs.Length != InputCount || !Enum.IsDefined(generatorSemantic))
+        var services = new GraphicsInputField<ImageEffectFrame, (IGraphicDevice Device, ImageEffectShaders? Shaders)>("services", frame => (frame.Device, frame.Shaders));
+        var rootContract = new GraphicsStageContract<ImageEffectFrame, EffectStageData>(
+            new([.. native, services]),
+            new(logical),
+            origins,
+            [],
+            GraphicsStageEffects.None,
+            inputProjection: projection =>
         {
-            throw new ArgumentException("Effect input count or color interpretation differs from the definition.", nameof(inputs));
-        }
-
-        foreach (EffectTemplateImage input in inputs)
+            (IGraphicDevice device, ImageEffectShaders? shaders) = projection.Value(services);
+            return new(device, shaders, native.Select(projection.Resource).ToArray());
+        },
+            validateInput: frame =>
         {
-            builder.Check(input.Texture);
-            if (input.Bounds.IsEmpty || !Enum.IsDefined(input.ColorSemantic) || input.Texture.Description.Width != input.Bounds.Width || input.Texture.Description.Height != input.Bounds.Height || input.Texture.Description.Format != TextureFormat.Rgba16Float || input.Texture.Description.MipLevels != 1 || input.Texture.Description.ArrayLayers != 1 || (input.Texture.Description.Usage & TextureUsage.Sampled) == 0)
+            if (frame.Inputs.Count != schemas.Length)
             {
-                throw new ArgumentException("Effect inputs require matching sampled Rgba16Float schemas.", nameof(inputs));
+                throw new ArgumentException("Effect input count differs from specialization.");
             }
-        }
 
-        var environment = new Environment(builder, new EffectTemplateContext(generatorSemantic, shaders), inputs.ToArray(), new EffectTemplateImage[_operations.Length]);
+            for (int index = 0; index < schemas.Length; index++)
+            {
+                EffectImage image = frame.Inputs[index];
+                ImageEffectPipelineExtensions.ValidateImage(image);
+                if (image.Bounds != schemas[index].Bounds || image.ColorSemantic != schemas[index].ColorSemantic || !ReferenceEquals(image.Texture.Owner.Device, frame.Device))
+                {
+                    throw new ArgumentException("Effect input metadata or device differs from specialization.");
+                }
+            }
+        });
+        GraphicsValue<EffectStageData> root = builder.Input(new GraphicsInputStage<ImageEffectFrame, EffectStageData>(rootContract));
+        EffectTemplateImage[] symbols = logical.Select((field, index) => EffectTemplateImage.FromStage(root, field, schemas[index].Bounds, schemas[index].ColorSemantic)).ToArray();
+        var environment = new Environment(builder, new EffectTemplateContext(generatorSemantic, root), symbols, new EffectTemplateImage[_operations.Length]);
         using var plan = new CompiledPipelinePlan<Environment>(_template, budget: _budget);
-        ValueTask execution = plan.ExecuteAsync(new Executor(_operations), environment);
-        if (!execution.IsCompleted)
         {
-            throw new InvalidOperationException("Effect declaration must finish inline.");
-        }
+            ValueTask execution = plan.ExecuteAsync(new Executor(_operations), environment);
+            if (!execution.IsCompleted)
+            {
+                throw new InvalidOperationException("Effect pass declaration must finish inline.");
+            }
 
-        execution.GetAwaiter().GetResult();
-        return environment.Results[^1];
+            execution.GetAwaiter().GetResult();
+            EffectTemplateImage output = environment.Results[^1];
+            return new(builder.Compile<ImageEffectFrame, EffectStageData>(output.Value), symbols, output);
+        }
     }
 
     internal static ImageEffectPipeline FromGraph(ImageEffectGraph graph)

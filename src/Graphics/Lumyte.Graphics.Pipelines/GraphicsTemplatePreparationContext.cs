@@ -3,7 +3,7 @@ using Lumyte.Graphics.Abstractions;
 namespace Lumyte.Graphics.Pipelines;
 
 /// <summary>Provides allocation-only resolution for one live template stage's preparation recipe.</summary>
-public sealed class GraphicsTemplatePreparationContext
+internal sealed class GraphicsTemplatePreparationContext
 {
     private readonly GraphicsPipelineTemplateInstance _instance;
     private readonly GraphicsPipelinePass _pass;

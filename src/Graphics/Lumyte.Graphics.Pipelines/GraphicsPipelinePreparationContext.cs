@@ -41,7 +41,7 @@ public sealed class GraphicsPipelinePreparationContext
             throw new ArgumentException("Sampled argument views require a Sampled declaration.", nameof(texture));
         }
 
-        return _plan.CreateView(texture, desc);
+        return _plan.CreateView(texture, desc, pass.InvocationIdentity);
     }
 
     /// <summary>Resolves a declared raw shader range source.</summary>
@@ -133,7 +133,12 @@ public sealed class GraphicsPipelinePreparationContext
     public IGpuRef<T> GetGpuRef<T>(GraphicsPipelinePass pass, GraphicsPipelineBuffer<T> buffer, ulong offset = 0, ulong? count = null)
         where T : unmanaged
     {
-        Check(pass, buffer, ResourceAccess.ShaderRead);
+        GraphicsPipelineUse declared = Check(pass, buffer, ResourceAccess.None);
+        if ((declared.Scope.Access & (ResourceAccess.ShaderRead | ResourceAccess.ShaderWrite)) == 0)
+        {
+            throw new ArgumentException("A buffer reference requires a declared shader access.", nameof(buffer));
+        }
+
         return Lookup(pass).ResolvePreparedBuffer<T>(pass, buffer, offset, count ?? buffer.Count);
     }
 

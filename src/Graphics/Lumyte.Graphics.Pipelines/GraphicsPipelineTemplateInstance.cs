@@ -3,7 +3,7 @@ using Lumyte.Graphics.Abstractions;
 namespace Lumyte.Graphics.Pipelines;
 
 /// <summary>Maps one admitted reusable definition to fresh resources, passes and preparation ownership.</summary>
-public sealed class GraphicsPipelineTemplateInstance : IGraphicsPipelinePhasedPreparation
+public sealed partial class GraphicsPipelineTemplateInstance : IGraphicsPipelinePhasedPreparation
 {
     private readonly GraphicsPipelineTemplate _template;
     private readonly GraphicsPipelineTexture[] _textures;
@@ -13,6 +13,7 @@ public sealed class GraphicsPipelineTemplateInstance : IGraphicsPipelinePhasedPr
     private readonly Dictionary<int, IDisposable> _payloads = [];
     private readonly List<IDisposable> _owned = [];
     private readonly GraphicsPipelineResource[] _storage;
+    private IReadOnlySet<GraphicsPipelinePass>? _compiledLivePasses;
     private bool _closing;
     private bool _disposed;
     private bool _prepared;
@@ -53,7 +54,7 @@ public sealed class GraphicsPipelineTemplateInstance : IGraphicsPipelinePhasedPr
             }
         }
 
-        if (builder.Device is null && ((template.Textures.Any(texture => !texture.IsInput) || template.Storage.Any(storage => !storage.IsInput)) || template.Passes.Any(pass => pass.Samplers.Length != 0 || pass.Uses.Any(use => use.State == TextureState.Sampled))))
+        if (builder.Device is null && ((template.Textures.Any(texture => !texture.IsInput) || template.Storage.Any(storage => !storage.IsInput)) || template.Passes.Any(pass => pass.Samplers.Length != 0 || pass.Uses.Any(use => use.RegisterReference && use.State == TextureState.Sampled))))
         {
             throw new InvalidOperationException("Temporary template resources require a device.");
         }
@@ -80,7 +81,7 @@ public sealed class GraphicsPipelineTemplateInstance : IGraphicsPipelinePhasedPr
     }
 
     /// <inheritdoc/>
-    public bool RequiresAsyncPreparation => _template.Passes.Any(pass => pass.PrepareAsync is not null);
+    public bool RequiresAsyncPreparation => _template.Passes.Any(pass => pass.PrepareAsync is not null && (_compiledLivePasses is null || _compiledLivePasses.Contains(_passes[pass.Symbol.Index])));
 
     internal IGraphicDevice? Device { get; }
 
@@ -148,6 +149,7 @@ public sealed class GraphicsPipelineTemplateInstance : IGraphicsPipelinePhasedPr
         }
 
         _payloads.Clear();
+        _arguments.Clear();
         _disposed = true;
         _commands = null;
     }
@@ -170,6 +172,8 @@ public sealed class GraphicsPipelineTemplateInstance : IGraphicsPipelinePhasedPr
         {
             int index = declaration.Symbol.Index;
             GraphicsPipelinePass pass = builder.AddPass(declaration.Symbol.Name, context => declaration.Record(new(this, index, context)));
+            pass.InvocationIdentity = this;
+            pass.ProducesReferences = declaration.ProducesReferences;
             _passes[index] = pass;
             foreach (IGrouping<GraphicsPipelineTexture, GraphicsTemplatePass.TextureUse> group in declaration.Uses.GroupBy(use => Texture(use.Texture)))
             {
@@ -180,12 +184,19 @@ public sealed class GraphicsPipelineTemplateInstance : IGraphicsPipelinePhasedPr
                 }
 
                 var scope = new BarrierScope(group.Aggregate(PipelineStage.None, (stages, use) => stages | use.Scope.Stages), group.Aggregate(ResourceAccess.None, (access, use) => access | use.Scope.Access));
-                if (group.Any(use => use.View is null))
+                if (group.Any(use => use.View is null || use.State != TextureState.Sampled))
                 {
-                    pass.UseTexture(group.Key, first.State, scope, group.All(use => use.Discard));
+                    if (group.Any(use => use.View is null && use.RegisterReference))
+                    {
+                        pass.UseTexture(group.Key, first.State, scope, group.All(use => use.Discard));
+                    }
+                    else
+                    {
+                        pass.UseTextureAccess(group.Key, first.State, scope, group.All(use => use.Discard));
+                    }
                 }
 
-                foreach (TextureViewDesc view in group.Where(use => use.View is not null).Select(use => use.View!).Distinct())
+                foreach (TextureViewDesc view in group.Where(use => use.View is not null && use.State == TextureState.Sampled).Select(use => use.View!).Distinct())
                 {
                     pass.UseTexture(group.Key, view, first.State, scope);
                 }
@@ -193,7 +204,7 @@ public sealed class GraphicsPipelineTemplateInstance : IGraphicsPipelinePhasedPr
 
             foreach (GraphicsTemplatePass.StorageUse use in declaration.StorageUses)
             {
-                use.Storage.Declare(pass, _storage[use.Storage.Index], use.Offset, use.Count, use.Scope, use.Discard);
+                use.Storage.Declare(pass, _storage[use.Storage.Index], use.Offset, use.Count, use.Scope, use.Discard, use.RegisterReference);
             }
 
             foreach (SamplerDesc sampler in declaration.Samplers)
@@ -209,6 +220,11 @@ public sealed class GraphicsPipelineTemplateInstance : IGraphicsPipelinePhasedPr
 
         foreach (GraphicsTemplatePass.Declaration declaration in template.Passes)
         {
+            if (declaration.DataDependency is { } dataDependency)
+            {
+                _passes[declaration.Symbol.Index].DataDependency = _passes[dataDependency];
+            }
+
             foreach (int dependency in declaration.Dependencies)
             {
                 _passes[declaration.Symbol.Index].DependsOn(_passes[dependency]);
@@ -225,7 +241,7 @@ public sealed class GraphicsPipelineTemplateInstance : IGraphicsPipelinePhasedPr
             storage.Export(builder, _storage[storage.Index], scope);
         }
 
-        if (template.Passes.Any(pass => pass.Samplers.Length != 0 || pass.Uses.Any(use => use.State == TextureState.Sampled) || pass.StorageUses.Any(use => (use.Scope.Access & (ResourceAccess.ShaderRead | ResourceAccess.ShaderWrite)) != 0)))
+        if (template.Passes.Any(pass => pass.Samplers.Length != 0 || pass.Uses.Any(use => use.RegisterReference && use.State == TextureState.Sampled) || pass.StorageUses.Any(use => use.RegisterReference && (use.Scope.Access & (ResourceAccess.ShaderRead | ResourceAccess.ShaderWrite)) != 0)))
         {
             PipelineShaderResourceOwner.Get(builder);
         }
@@ -273,7 +289,20 @@ public sealed class GraphicsPipelineTemplateInstance : IGraphicsPipelinePhasedPr
         return _arguments.TryGetValue(parameter, out object? value) ? (T)value! : throw new ArgumentException("Parameter belongs to another definition.", nameof(parameter));
     }
 
+    internal GraphicsTemplatePass.Declaration Declaration(int index) => _template.Passes[index];
+
     internal IDisposable Payload(int index) => !_disposed && _payloads.TryGetValue(index, out IDisposable? payload) ? payload : throw new InvalidOperationException("Payload is not prepared.");
+
+    internal GraphicsPipelineResource Storage(GraphicsTemplateStorage storage)
+    {
+        ArgumentNullException.ThrowIfNull(storage);
+        if (storage.Index >= _template.Storage.Length || !ReferenceEquals(_template.Storage[storage.Index], storage))
+        {
+            throw new ArgumentException("Storage belongs to another definition.", nameof(storage));
+        }
+
+        return _storage[storage.Index];
+    }
 
     private ValueTask PrepareCoreAsync(GraphicsPipelinePreparationContext context, CancellationToken cancellationToken, bool references)
     {
@@ -368,16 +397,5 @@ public sealed class GraphicsPipelineTemplateInstance : IGraphicsPipelinePhasedPr
                 completion.TrySetException(failure);
             }
         }
-    }
-
-    private GraphicsPipelineResource Storage(GraphicsTemplateStorage storage)
-    {
-        ArgumentNullException.ThrowIfNull(storage);
-        if (storage.Index >= _template.Storage.Length || !ReferenceEquals(_template.Storage[storage.Index], storage))
-        {
-            throw new ArgumentException("Storage belongs to another definition.", nameof(storage));
-        }
-
-        return _storage[storage.Index];
     }
 }

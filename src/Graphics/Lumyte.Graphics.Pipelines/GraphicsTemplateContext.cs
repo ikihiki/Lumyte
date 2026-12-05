@@ -3,7 +3,7 @@ using Lumyte.Graphics.Abstractions;
 namespace Lumyte.Graphics.Pipelines;
 
 /// <summary>Resolves definition symbols in exactly one recording invocation.</summary>
-public sealed class GraphicsTemplateContext
+internal sealed class GraphicsTemplateContext
 {
     private readonly GraphicsPipelineTemplateInstance _instance;
     private readonly int _pass;
@@ -20,6 +20,8 @@ public sealed class GraphicsTemplateContext
 
     /// <summary>Gets the instance-owned payload after successful preparation.</summary>
     public IDisposable Payload => _instance.Payload(_pass);
+
+    internal GraphicsTemplatePass.Declaration Declaration => _instance.Declaration(_pass);
 
     /// <summary>Borrows an instance-owned result from a declared live preparation producer.</summary>
     /// <typeparam name="T">The exact payload type.</typeparam>
@@ -57,4 +59,6 @@ public sealed class GraphicsTemplateContext
     /// <param name="parameter">The declared parameter identity.</param>
     /// <returns>This instance's value.</returns>
     public T Parameter<T>(GraphicsTemplateParameter<T> parameter) => _instance.Parameter(parameter);
+
+    internal void Own(IDisposable owner) => _instance.Own(owner);
 }

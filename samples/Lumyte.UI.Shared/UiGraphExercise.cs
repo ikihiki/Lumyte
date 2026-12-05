@@ -84,24 +84,19 @@ internal static class UiGraphExercise
         uint pitch = (((width * 4) + alignment - 1) / alignment) * alignment;
         using IGraphicsBuffer<byte> readback = device.CreateBuffer<byte>(new() { Count = pitch * height, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback });
         using var graph = new Graph(device, "UI parent frame");
-        GraphicsPipelineTexture target = graph.ImportTexture(texture, reused ? TextureState.CopySource : TextureState.Undefined, reused ? new(PipelineStage.Copy, ResourceAccess.CopyRead) : default);
+        GraphicsPipelineTexture target = Lumyte.Graphics.RenderGraph.RenderGraphInputImports.Texture(graph, texture, reused ? TextureState.CopySource : TextureState.Undefined, reused ? new(PipelineStage.Copy, ResourceAccess.CopyRead) : default);
         var color = new BarrierScope(PipelineStage.ColorOutput, ResourceAccess.ColorWrite);
         var copy = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyRead);
         var host = new BarrierScope(PipelineStage.Host, ResourceAccess.HostRead);
         if (layered is not null && load)
         {
-            graph.AddPass("scene.display-linear-background", context => Clear(context.Commands, context.CreateTextureView(target)))
-                .UseTexture(target, TextureState.ColorAttachment, color);
+            Lumyte.Graphics.RenderGraph.RenderGraphInputImports.ClearTexture(graph, target, new(0, 0, 1, 1), "scene.display-linear-background");
         }
 
         using UiGraphFrame? ui = layered is null ? null : await UiGraphFrame.AppendAsync(graph, layered, new() { Texture = target, Description = description, PixelScale = 1, LoadOp = load ? AttachmentLoadOp.Load : AttachmentLoadOp.Clear, ClearColor = clearColor ?? new(0, 0, 1, 1) }, new(graph), DrawingCommandRenderers2D.CreateDefault(), reference);
-        GraphicsPipelineBuffer<byte> output = graph.ImportBuffer(readback, default);
         if (layered is not null)
         {
-            graph.AddPass("ui.readback", context => Copy(context.Commands))
-                .UseTexture(target, TextureState.CopySource, copy)
-                .UseBuffer(output, new(PipelineStage.Copy, ResourceAccess.CopyWrite));
-            graph.ExportBuffer(output, host);
+            Lumyte.Graphics.RenderGraph.RenderGraphInputImports.ReadbackTexture(graph, target, readback, width, height, pitch, "ui.readback");
         }
 
         using Renderer2D? renderer = direct is null ? null : reference?.CreateRenderer() ?? new(device, DrawingCommandRenderers2D.CreateDefault());
