@@ -320,7 +320,15 @@ public sealed partial class Drawing2DTests
             Caps = native.Caps with { ArgumentTableBindingLimits = native.Caps.ArgumentTableBindingLimits with { TextureSlots = textureSlots } };
         }
 
+        internal PartitionDevice(IGraphicDevice native, DeviceCaps capabilities)
+        {
+            _native = native;
+            Caps = capabilities;
+        }
+
         public event EventHandler<GraphicsDeviceLostEventArgs>? DeviceLost { add => _native.DeviceLost += value; remove => _native.DeviceLost -= value; }
+
+        public bool ValidationEnabled => _native.ValidationEnabled;
 
         public GraphicsDeviceStatus Status => _native.Status;
 

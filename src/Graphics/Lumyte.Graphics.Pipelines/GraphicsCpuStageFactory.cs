@@ -13,5 +13,14 @@ public sealed class GraphicsCpuStageFactory<T, TResult>
         Specialize = specialize;
     }
 
+    internal GraphicsCpuStageFactory(Func<GraphicsShape<T>, GraphicsCpuStage<T, TResult>> specialize, Func<GraphicsPipelineTemplateBuilder, string, GraphicsValue<T>, GraphicsValue<TResult>?> expand)
+        : this(specialize)
+    {
+        ArgumentNullException.ThrowIfNull(expand);
+        Expand = expand;
+    }
+
+    internal Func<GraphicsPipelineTemplateBuilder, string, GraphicsValue<T>, GraphicsValue<TResult>?>? Expand { get; }
+
     internal Func<GraphicsShape<T>, GraphicsCpuStage<T, TResult>> Specialize { get; }
 }

@@ -76,3 +76,22 @@ callback effects and resource-manager/custom legacy strategies keep their explic
 `RenderGraphRenderer2D` compatibility adapter; they are not silently treated as
 standard contract-based components. Common RenderGraph remains a separate concrete
 resource author and does not gain Drawing2D input slots.
+
+## Page-local argument budgets
+
+Record analysis partitions commands against the enabled storage, texture, sampler
+and combined binding limits. The ordinary reference, upload, transfer and draw
+factories expand multi-page inputs into closed, page-scoped common subpipelines;
+custom policies using these factories get the same bounded operations.
+
+Each page packs references from its own table namespace and keeps shader-data
+copy/table identity through the declared allocations. Aggregate resource joins
+are not a single reference-registration operation. Execution dependencies,
+all-terminal preparation joins, ownership and final culling remain common-engine
+responsibilities. Only the first page applies the requested attachment load/clear;
+later pages load the preserved target in painter order. Structural layer and
+backdrop boundaries remain separate.
+
+Expansion consumes the existing finite common stage/view budgets. It does not
+raise device limits, hide undeclared registrations, or retain analysis between
+admissions.

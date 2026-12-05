@@ -42,83 +42,97 @@ public static partial class DrawingStages
             context.Own(value.Resources.Retain(context.ExecutionDevice));
             run.ShaderTarget = context.ExecutionDevice.Caps.ShaderTarget;
             run.Pipelines = program.Composite is null ? program.Pages.Select(page => value.Resources.Pipeline(page.Mode)).ToArray() : [value.Resources.RootPipeline];
+            if (program.Group is { } group)
+            {
+                run.Pages = group.Programs.Select((page, index) =>
+                {
+                    object[] pageLogical = group.Mappings[index].Select(slot => logical[slot]).ToArray();
+                    var pageInput = new DrawInput(value.Target, pageLogical.Skip(1).Take(page.Definition.Textures.Count).Cast<GraphicsResourceValue<IGraphicsTexture>>().ToArray(), value.Resources, value.EffectShaders, page.Definition);
+                    return new DrawingStageRun(pageInput, pageLogical, pageLogical.Length) { Parent = run, ShaderTarget = run.ShaderTarget, Pipelines = [run.Pipelines[index]] };
+                }).ToArray();
+            }
+
             return new(run);
         });
     });
 
     /// <summary>Gets a factory resolving only the exact fixed references declared by this drawing schema.</summary>
-    public static GraphicsCpuStageFactory<GeometryDraw, ReferencedDraw> ResolveReferences { get; } = new(shape =>
-    {
-        if (!_geometrySchemas.TryGetValue(shape, out DrawingStageShape<GeometryDraw>? input))
+    public static GraphicsCpuStageFactory<GeometryDraw, ReferencedDraw> ResolveReferences { get; } = new(
+        shape =>
         {
-            throw new ArgumentException("Reference resolution requires geometry output.", nameof(shape));
-        }
+            if (!_geometrySchemas.TryGetValue(shape, out DrawingStageShape<GeometryDraw>? input))
+            {
+                throw new ArgumentException("Reference resolution requires geometry output.", nameof(shape));
+            }
 
-        DrawingProgramLayout program = input.Program;
-        var output = new DrawingStageShape<ReferencedDraw>(program, value => value.Run);
-        var accesses = new List<GraphicsResourceAccess>();
-        var references = new List<GraphicsReferenceRequirement>();
-        foreach (IDrawingStageStream stream in program.Streams)
-        {
-            accesses.Add(new(input.Fields[stream.Data], GraphicsAccessKind.Read, TextureState.Undefined, new(PipelineStage.VertexShader | PipelineStage.FragmentShader, ResourceAccess.ShaderRead), GraphicsResourceRange.Whole));
-            references.Add(stream.Reference<GeometryDraw>(input.Fields[stream.Data]));
-        }
-
-        for (int index = 0; index < program.Definition.Textures.Count; index++)
-        {
-            accesses.Add(new(input.Fields[index + 1], GraphicsAccessKind.Read, TextureState.Sampled, new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead), new(program.Definition.Textures[index].View)));
-            references.Add(GraphicsReferenceRequirement.Texture((GraphicsResourceField<GeometryDraw, IGraphicsTexture>)input.Fields[index + 1], program.Definition.Textures[index].View));
-        }
-
-        references.AddRange(program.Samplers.Select(GraphicsReferenceRequirement.Sampler));
-        GraphicsResourceOrigin[] origins = output.Fields.Select((field, index) => new GraphicsResourceOrigin(field, GraphicsResourceSource.Field(input.Fields[index]))).ToArray();
-        var contract = new GraphicsStageContract<GeometryDraw, ReferencedDraw>(shape, output.Shape, origins, accesses, GraphicsStageEffects.None, references: references);
-        _referenceSchemas.Add(output.Shape, output);
-        return new(contract, (context, value) =>
-        {
-            DrawingStageRun run = value.Run;
+            DrawingProgramLayout program = input.Program;
+            var output = new DrawingStageShape<ReferencedDraw>(program, value => value.Run);
+            var accesses = new List<GraphicsResourceAccess>();
+            var references = new List<GraphicsReferenceRequirement>();
             foreach (IDrawingStageStream stream in program.Streams)
             {
-                stream.Resolve(context, run);
+                accesses.Add(new(input.Fields[stream.Data], GraphicsAccessKind.Read, TextureState.Undefined, new(PipelineStage.VertexShader | PipelineStage.FragmentShader, ResourceAccess.ShaderRead), GraphicsResourceRange.Whole));
+                references.Add(stream.Reference<GeometryDraw>(input.Fields[stream.Data]));
             }
 
             for (int index = 0; index < program.Definition.Textures.Count; index++)
             {
-                run.References[index + 1] = context.TextureReference(run.Value<GraphicsResourceValue<IGraphicsTexture>>(index + 1), program.Definition.Textures[index].View);
+                accesses.Add(new(input.Fields[index + 1], GraphicsAccessKind.Read, TextureState.Sampled, new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead), new(program.Definition.Textures[index].View)));
+                references.Add(GraphicsReferenceRequirement.Texture((GraphicsResourceField<GeometryDraw, IGraphicsTexture>)input.Fields[index + 1], program.Definition.Textures[index].View));
             }
 
-            foreach (SamplerDesc sampler in program.Samplers)
+            references.AddRange(program.Samplers.Select(GraphicsReferenceRequirement.Sampler));
+            GraphicsResourceOrigin[] origins = output.Fields.Select((field, index) => new GraphicsResourceOrigin(field, GraphicsResourceSource.Field(input.Fields[index]))).ToArray();
+            var contract = new GraphicsStageContract<GeometryDraw, ReferencedDraw>(shape, output.Shape, origins, accesses, GraphicsStageEffects.None, references: references);
+            _referenceSchemas.Add(output.Shape, output);
+            return new(contract, (context, value) =>
             {
-                run.Samplers.Add(sampler, context.SamplerReference(sampler));
-            }
+                DrawingStageRun run = value.Run;
+                foreach (IDrawingStageStream stream in program.Streams)
+                {
+                    stream.Resolve(context, run);
+                }
 
-            return new(run);
-        });
-    });
+                for (int index = 0; index < program.Definition.Textures.Count; index++)
+                {
+                    run.References[index + 1] = context.TextureReference(run.Value<GraphicsResourceValue<IGraphicsTexture>>(index + 1), program.Definition.Textures[index].View);
+                }
+
+                foreach (SamplerDesc sampler in program.Samplers)
+                {
+                    run.Samplers.Add(sampler, context.SamplerReference(sampler));
+                }
+
+                return new(run);
+            });
+        },
+        ExpandReferences);
 
     /// <summary>Gets a factory packing and writing declared Upload storage after reference materialization.</summary>
-    public static GraphicsAsyncCpuStageFactory<ReferencedDraw, PreparedDraw> PrepareUploadAsync { get; } = new(shape =>
-    {
-        if (!_referenceSchemas.TryGetValue(shape, out DrawingStageShape<ReferencedDraw>? input))
+    public static GraphicsAsyncCpuStageFactory<ReferencedDraw, PreparedDraw> PrepareUploadAsync { get; } = new(
+        shape =>
         {
-            throw new ArgumentException("Packing requires fixed reference output.", nameof(shape));
-        }
-
-        DrawingProgramLayout program = input.Program;
-        var output = new DrawingStageShape<PreparedDraw>(program, value => value.Run);
-        GraphicsResourceOrigin[] origins = output.Fields.Select((field, index) => new GraphicsResourceOrigin(field, GraphicsResourceSource.Field(input.Fields[index]))).ToArray();
-        GraphicsResourceAccess[] accesses = program.Streams.Select(stream => new GraphicsResourceAccess(input.Fields[stream.Upload], GraphicsAccessKind.Write, TextureState.Undefined, new(PipelineStage.Host, ResourceAccess.HostWrite), GraphicsResourceRange.Whole, discard: true)).ToArray();
-        var contract = new GraphicsStageContract<ReferencedDraw, PreparedDraw>(shape, output.Shape, origins, accesses, GraphicsStageEffects.None);
-        _preparedSchemas.Add(output.Shape, output);
-        return new(contract, async (context, value, token) =>
-        {
-            foreach (IDrawingStageStream stream in program.Streams)
+            if (!_referenceSchemas.TryGetValue(shape, out DrawingStageShape<ReferencedDraw>? input))
             {
-                token.ThrowIfCancellationRequested();
-                await stream.PackAsync(context, value.Run, token).ConfigureAwait(false);
+                throw new ArgumentException("Packing requires fixed reference output.", nameof(shape));
             }
 
-            return new(value.Run);
-        });
-    });
+            DrawingProgramLayout program = input.Program;
+            var output = new DrawingStageShape<PreparedDraw>(program, value => value.Run);
+            GraphicsResourceOrigin[] origins = output.Fields.Select((field, index) => new GraphicsResourceOrigin(field, GraphicsResourceSource.Field(input.Fields[index]))).ToArray();
+            GraphicsResourceAccess[] accesses = program.Streams.Select(stream => new GraphicsResourceAccess(input.Fields[stream.Upload], GraphicsAccessKind.Write, TextureState.Undefined, new(PipelineStage.Host, ResourceAccess.HostWrite), GraphicsResourceRange.Whole, discard: true)).ToArray();
+            var contract = new GraphicsStageContract<ReferencedDraw, PreparedDraw>(shape, output.Shape, origins, accesses, GraphicsStageEffects.None);
+            _preparedSchemas.Add(output.Shape, output);
+            return new(contract, async (context, value, token) =>
+            {
+                foreach (IDrawingStageStream stream in program.Streams)
+                {
+                    token.ThrowIfCancellationRequested();
+                    await stream.PackAsync(context, value.Run, token).ConfigureAwait(false);
+                }
+
+                return new(value.Run);
+            });
+        },
+        ExpandUpload);
 }
