@@ -117,7 +117,7 @@ public sealed class MapStyleExpressionTests
         Assert.Equal(0d, channels[2]);
         Assert.Equal(0.25d, channels[3]);
         Assert.Equal(4d, MapStyleExpression.Parse("""["length",["to-rgba",["to-color","red"]]]""").Evaluate(_feature, 0));
-        Assert.Throws<InvalidOperationException>(() => MapStyleExpression.Parse("""["to-rgba","red"]""").Evaluate(_feature, 0));
+        Assert.Throws<InvalidOperationException>(() => MapStyleExpression.Parse("""["to-rgba","not-a-color"]""").Evaluate(_feature, 0));
         Assert.Equal(true, MapStyleExpression.Parse("""["to-boolean",["to-color","transparent"]]""").Evaluate(_feature, 0));
         Assert.Throws<NotSupportedException>(() => MapStyleExpression.Parse("""["to-boolean",0,1]"""));
         Assert.Throws<NotSupportedException>(() => MapStyleExpression.Parse("""["to-rgba"]"""));

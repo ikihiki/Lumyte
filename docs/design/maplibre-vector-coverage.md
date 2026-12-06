@@ -2489,3 +2489,8 @@ All changes local; publication remains stopped.
 - Referenced upstream expression/definitions/assertion.ts to match metadata argument positions; static type inference and official differential execution are still incomplete.
 - Each examined item consumes the shared evaluation budget; arrays and declared lengths are capped at4096. Successful assertions return the same read-only array, without copying it during recording.
 - Group boundary verification: Session870 passed,34 GPU skipped,0fail;20 regression cases include syntax/range/type rejection, fallback laziness and repeated scan budget exhaustion. No new property coverage or GPU parity claimed.
+
+## Official object/array/conversion comparison group
+- Pinned official corpus expanded517→640 cases with recursive object-result comparisons. Fixed typeof array element/length descriptions, surrogate-safe object JSON stringification and to-rgba CSS string color coercion.
+- Array type scans charge the execution budget; no GPU/resource ownership changes. Session870 passed,34 GPU skipped; official corpus is one test containing640 comparisons, not640 extra xUnit tests.
+- Native own-key lookup intentionally differs from inherited JavaScript prototype lookup. Prototype inheritance parity remains open and excluded from passing corpus counts. Static inference/defaults, full upstream fixtures and rendering parity remain incomplete.

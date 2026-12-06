@@ -19,7 +19,7 @@ const cases = input.map((expression, index) => {
     if (typeof expected === 'number' && !Number.isFinite(expected)) return {expression, error: true};
     // The official unit-Bezier solver terminates at x-error1e-6; our existing
     // bounded Mathematics solver is more precise. Tolerance is explicit per fixture.
-    const tolerance = expression[0] === 'interpolate' && expression[1][0] === 'cubic-bezier' ? 5e-6 : undefined;
+    const tolerance = expression[0] === 'to-rgba' || (expression[0] === 'interpolate' && expression[1][0] === 'cubic-bezier') ? 5e-6 : undefined;
     return tolerance === undefined ? {expression, expected} : {expression, expected, tolerance};
   } catch { return {expression, error: true}; }
 });

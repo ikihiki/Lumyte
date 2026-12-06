@@ -41,3 +41,15 @@ fully transparent endpoints and powerless hues. OKLab interpolates alpha-weighte
 Cartesian components; OKLCH weights lightness/chroma but interpolates shortest-arc
 hue separately, matching the pinned reference. Existing color tolerance limits
 remain unchanged; no extra blanket precision relaxation is introduced.
+
+The corpus now totals640 authored cases, adding123 object/typed-array/conversion
+comparisons. Recursive dictionary results are compared as well as arrays. These
+exposed and corrected array typeof element/length descriptions, object JSON
+serialization (including supplementary Unicode), and string-to-color coercion
+for to-rgba. Only to-rgba channel fixtures use5e-6 absolute tolerance for
+SRgba<float> storage multiplied by255; no global tolerance change.
+Inherited JavaScript prototype lookups (e.g. get "__proto__" on an object without
+that own key) are deliberately not included as passing compatibility cases:
+the native evaluator uses own ordinal JSON keys, whereas the JS evaluator can
+see inherited prototype members. This remains a documented semantic divergence,
+not a claim of full object compatibility. Explicit own "__proto__" keys are tested.

@@ -10458,6 +10458,1729 @@
         0.71875
       ],
       "tolerance": 0.00002
+    },
+    {
+      "expression": [
+        "typeof",
+        [
+          "literal",
+          {}
+        ]
+      ],
+      "expected": "object"
+    },
+    {
+      "expression": [
+        "to-string",
+        [
+          "literal",
+          {}
+        ]
+      ],
+      "expected": "{}"
+    },
+    {
+      "expression": [
+        "to-boolean",
+        [
+          "literal",
+          {}
+        ]
+      ],
+      "expected": true
+    },
+    {
+      "expression": [
+        "get",
+        "x",
+        [
+          "literal",
+          {}
+        ]
+      ],
+      "expected": null
+    },
+    {
+      "expression": [
+        "has",
+        "x",
+        [
+          "literal",
+          {}
+        ]
+      ],
+      "expected": false
+    },
+    {
+      "expression": [
+        "get",
+        "nested",
+        [
+          "literal",
+          {}
+        ]
+      ],
+      "expected": null
+    },
+    {
+      "expression": [
+        "has",
+        "nested",
+        [
+          "literal",
+          {}
+        ]
+      ],
+      "expected": false
+    },
+    {
+      "expression": [
+        "get",
+        "missing",
+        [
+          "literal",
+          {}
+        ]
+      ],
+      "expected": null
+    },
+    {
+      "expression": [
+        "has",
+        "missing",
+        [
+          "literal",
+          {}
+        ]
+      ],
+      "expected": false
+    },
+    {
+      "expression": [
+        "get",
+        "日本語",
+        [
+          "literal",
+          {}
+        ]
+      ],
+      "expected": null
+    },
+    {
+      "expression": [
+        "has",
+        "日本語",
+        [
+          "literal",
+          {}
+        ]
+      ],
+      "expected": false
+    },
+    {
+      "expression": [
+        "typeof",
+        [
+          "literal",
+          {
+            "x": null
+          }
+        ]
+      ],
+      "expected": "object"
+    },
+    {
+      "expression": [
+        "to-string",
+        [
+          "literal",
+          {
+            "x": null
+          }
+        ]
+      ],
+      "expected": "{\"x\":null}"
+    },
+    {
+      "expression": [
+        "to-boolean",
+        [
+          "literal",
+          {
+            "x": null
+          }
+        ]
+      ],
+      "expected": true
+    },
+    {
+      "expression": [
+        "get",
+        "x",
+        [
+          "literal",
+          {
+            "x": null
+          }
+        ]
+      ],
+      "expected": null
+    },
+    {
+      "expression": [
+        "has",
+        "x",
+        [
+          "literal",
+          {
+            "x": null
+          }
+        ]
+      ],
+      "expected": true
+    },
+    {
+      "expression": [
+        "get",
+        "nested",
+        [
+          "literal",
+          {
+            "x": null
+          }
+        ]
+      ],
+      "expected": null
+    },
+    {
+      "expression": [
+        "has",
+        "nested",
+        [
+          "literal",
+          {
+            "x": null
+          }
+        ]
+      ],
+      "expected": false
+    },
+    {
+      "expression": [
+        "get",
+        "missing",
+        [
+          "literal",
+          {
+            "x": null
+          }
+        ]
+      ],
+      "expected": null
+    },
+    {
+      "expression": [
+        "has",
+        "missing",
+        [
+          "literal",
+          {
+            "x": null
+          }
+        ]
+      ],
+      "expected": false
+    },
+    {
+      "expression": [
+        "get",
+        "日本語",
+        [
+          "literal",
+          {
+            "x": null
+          }
+        ]
+      ],
+      "expected": null
+    },
+    {
+      "expression": [
+        "has",
+        "日本語",
+        [
+          "literal",
+          {
+            "x": null
+          }
+        ]
+      ],
+      "expected": false
+    },
+    {
+      "expression": [
+        "typeof",
+        [
+          "literal",
+          {
+            "x": 2,
+            "nested": {
+              "yes": true
+            }
+          }
+        ]
+      ],
+      "expected": "object"
+    },
+    {
+      "expression": [
+        "to-string",
+        [
+          "literal",
+          {
+            "x": 2,
+            "nested": {
+              "yes": true
+            }
+          }
+        ]
+      ],
+      "expected": "{\"x\":2,\"nested\":{\"yes\":true}}"
+    },
+    {
+      "expression": [
+        "to-boolean",
+        [
+          "literal",
+          {
+            "x": 2,
+            "nested": {
+              "yes": true
+            }
+          }
+        ]
+      ],
+      "expected": true
+    },
+    {
+      "expression": [
+        "get",
+        "x",
+        [
+          "literal",
+          {
+            "x": 2,
+            "nested": {
+              "yes": true
+            }
+          }
+        ]
+      ],
+      "expected": 2
+    },
+    {
+      "expression": [
+        "has",
+        "x",
+        [
+          "literal",
+          {
+            "x": 2,
+            "nested": {
+              "yes": true
+            }
+          }
+        ]
+      ],
+      "expected": true
+    },
+    {
+      "expression": [
+        "get",
+        "nested",
+        [
+          "literal",
+          {
+            "x": 2,
+            "nested": {
+              "yes": true
+            }
+          }
+        ]
+      ],
+      "expected": {
+        "yes": true
+      }
+    },
+    {
+      "expression": [
+        "has",
+        "nested",
+        [
+          "literal",
+          {
+            "x": 2,
+            "nested": {
+              "yes": true
+            }
+          }
+        ]
+      ],
+      "expected": true
+    },
+    {
+      "expression": [
+        "get",
+        "missing",
+        [
+          "literal",
+          {
+            "x": 2,
+            "nested": {
+              "yes": true
+            }
+          }
+        ]
+      ],
+      "expected": null
+    },
+    {
+      "expression": [
+        "has",
+        "missing",
+        [
+          "literal",
+          {
+            "x": 2,
+            "nested": {
+              "yes": true
+            }
+          }
+        ]
+      ],
+      "expected": false
+    },
+    {
+      "expression": [
+        "get",
+        "日本語",
+        [
+          "literal",
+          {
+            "x": 2,
+            "nested": {
+              "yes": true
+            }
+          }
+        ]
+      ],
+      "expected": null
+    },
+    {
+      "expression": [
+        "has",
+        "日本語",
+        [
+          "literal",
+          {
+            "x": 2,
+            "nested": {
+              "yes": true
+            }
+          }
+        ]
+      ],
+      "expected": false
+    },
+    {
+      "expression": [
+        "typeof",
+        [
+          "literal",
+          {
+            "__proto__": 3,
+            "constructor": "safe"
+          }
+        ]
+      ],
+      "expected": "object"
+    },
+    {
+      "expression": [
+        "to-string",
+        [
+          "literal",
+          {
+            "__proto__": 3,
+            "constructor": "safe"
+          }
+        ]
+      ],
+      "expected": "{\"__proto__\":3,\"constructor\":\"safe\"}"
+    },
+    {
+      "expression": [
+        "to-boolean",
+        [
+          "literal",
+          {
+            "__proto__": 3,
+            "constructor": "safe"
+          }
+        ]
+      ],
+      "expected": true
+    },
+    {
+      "expression": [
+        "get",
+        "x",
+        [
+          "literal",
+          {
+            "__proto__": 3,
+            "constructor": "safe"
+          }
+        ]
+      ],
+      "expected": null
+    },
+    {
+      "expression": [
+        "has",
+        "x",
+        [
+          "literal",
+          {
+            "__proto__": 3,
+            "constructor": "safe"
+          }
+        ]
+      ],
+      "expected": false
+    },
+    {
+      "expression": [
+        "get",
+        "nested",
+        [
+          "literal",
+          {
+            "__proto__": 3,
+            "constructor": "safe"
+          }
+        ]
+      ],
+      "expected": null
+    },
+    {
+      "expression": [
+        "has",
+        "nested",
+        [
+          "literal",
+          {
+            "__proto__": 3,
+            "constructor": "safe"
+          }
+        ]
+      ],
+      "expected": false
+    },
+    {
+      "expression": [
+        "get",
+        "missing",
+        [
+          "literal",
+          {
+            "__proto__": 3,
+            "constructor": "safe"
+          }
+        ]
+      ],
+      "expected": null
+    },
+    {
+      "expression": [
+        "has",
+        "missing",
+        [
+          "literal",
+          {
+            "__proto__": 3,
+            "constructor": "safe"
+          }
+        ]
+      ],
+      "expected": false
+    },
+    {
+      "expression": [
+        "get",
+        "日本語",
+        [
+          "literal",
+          {
+            "__proto__": 3,
+            "constructor": "safe"
+          }
+        ]
+      ],
+      "expected": null
+    },
+    {
+      "expression": [
+        "has",
+        "日本語",
+        [
+          "literal",
+          {
+            "__proto__": 3,
+            "constructor": "safe"
+          }
+        ]
+      ],
+      "expected": false
+    },
+    {
+      "expression": [
+        "get",
+        "__proto__",
+        [
+          "literal",
+          {
+            "__proto__": 3,
+            "constructor": "safe"
+          }
+        ]
+      ],
+      "expected": 3
+    },
+    {
+      "expression": [
+        "has",
+        "__proto__",
+        [
+          "literal",
+          {
+            "__proto__": 3,
+            "constructor": "safe"
+          }
+        ]
+      ],
+      "expected": true
+    },
+    {
+      "expression": [
+        "typeof",
+        [
+          "literal",
+          {
+            "日本語": "😀"
+          }
+        ]
+      ],
+      "expected": "object"
+    },
+    {
+      "expression": [
+        "to-string",
+        [
+          "literal",
+          {
+            "日本語": "😀"
+          }
+        ]
+      ],
+      "expected": "{\"日本語\":\"😀\"}"
+    },
+    {
+      "expression": [
+        "to-boolean",
+        [
+          "literal",
+          {
+            "日本語": "😀"
+          }
+        ]
+      ],
+      "expected": true
+    },
+    {
+      "expression": [
+        "get",
+        "x",
+        [
+          "literal",
+          {
+            "日本語": "😀"
+          }
+        ]
+      ],
+      "expected": null
+    },
+    {
+      "expression": [
+        "has",
+        "x",
+        [
+          "literal",
+          {
+            "日本語": "😀"
+          }
+        ]
+      ],
+      "expected": false
+    },
+    {
+      "expression": [
+        "get",
+        "nested",
+        [
+          "literal",
+          {
+            "日本語": "😀"
+          }
+        ]
+      ],
+      "expected": null
+    },
+    {
+      "expression": [
+        "has",
+        "nested",
+        [
+          "literal",
+          {
+            "日本語": "😀"
+          }
+        ]
+      ],
+      "expected": false
+    },
+    {
+      "expression": [
+        "get",
+        "missing",
+        [
+          "literal",
+          {
+            "日本語": "😀"
+          }
+        ]
+      ],
+      "expected": null
+    },
+    {
+      "expression": [
+        "has",
+        "missing",
+        [
+          "literal",
+          {
+            "日本語": "😀"
+          }
+        ]
+      ],
+      "expected": false
+    },
+    {
+      "expression": [
+        "get",
+        "日本語",
+        [
+          "literal",
+          {
+            "日本語": "😀"
+          }
+        ]
+      ],
+      "expected": "😀"
+    },
+    {
+      "expression": [
+        "has",
+        "日本語",
+        [
+          "literal",
+          {
+            "日本語": "😀"
+          }
+        ]
+      ],
+      "expected": true
+    },
+    {
+      "expression": [
+        "to-boolean",
+        [
+          "literal",
+          []
+        ]
+      ],
+      "expected": true
+    },
+    {
+      "expression": [
+        "typeof",
+        [
+          "literal",
+          []
+        ]
+      ],
+      "expected": "array<value, 0>"
+    },
+    {
+      "expression": [
+        "array",
+        "number",
+        [
+          "literal",
+          []
+        ]
+      ],
+      "expected": []
+    },
+    {
+      "expression": [
+        "array",
+        "number",
+        null,
+        [
+          "literal",
+          []
+        ],
+        [
+          "literal",
+          []
+        ]
+      ],
+      "expected": []
+    },
+    {
+      "expression": [
+        "array",
+        "string",
+        [
+          "literal",
+          []
+        ]
+      ],
+      "expected": []
+    },
+    {
+      "expression": [
+        "array",
+        "string",
+        null,
+        [
+          "literal",
+          []
+        ],
+        [
+          "literal",
+          []
+        ]
+      ],
+      "expected": []
+    },
+    {
+      "expression": [
+        "array",
+        "boolean",
+        [
+          "literal",
+          []
+        ]
+      ],
+      "expected": []
+    },
+    {
+      "expression": [
+        "array",
+        "boolean",
+        null,
+        [
+          "literal",
+          []
+        ],
+        [
+          "literal",
+          []
+        ]
+      ],
+      "expected": []
+    },
+    {
+      "expression": [
+        "to-boolean",
+        [
+          "literal",
+          [
+            1,
+            2
+          ]
+        ]
+      ],
+      "expected": true
+    },
+    {
+      "expression": [
+        "typeof",
+        [
+          "literal",
+          [
+            1,
+            2
+          ]
+        ]
+      ],
+      "expected": "array<number, 2>"
+    },
+    {
+      "expression": [
+        "array",
+        "number",
+        [
+          "literal",
+          [
+            1,
+            2
+          ]
+        ]
+      ],
+      "expected": [
+        1,
+        2
+      ]
+    },
+    {
+      "expression": [
+        "array",
+        "number",
+        null,
+        [
+          "literal",
+          [
+            1,
+            2
+          ]
+        ],
+        [
+          "literal",
+          []
+        ]
+      ],
+      "expected": [
+        1,
+        2
+      ]
+    },
+    {
+      "expression": [
+        "array",
+        "string",
+        [
+          "literal",
+          [
+            1,
+            2
+          ]
+        ]
+      ],
+      "error": true
+    },
+    {
+      "expression": [
+        "array",
+        "string",
+        null,
+        [
+          "literal",
+          [
+            1,
+            2
+          ]
+        ],
+        [
+          "literal",
+          []
+        ]
+      ],
+      "expected": []
+    },
+    {
+      "expression": [
+        "array",
+        "boolean",
+        [
+          "literal",
+          [
+            1,
+            2
+          ]
+        ]
+      ],
+      "error": true
+    },
+    {
+      "expression": [
+        "array",
+        "boolean",
+        null,
+        [
+          "literal",
+          [
+            1,
+            2
+          ]
+        ],
+        [
+          "literal",
+          []
+        ]
+      ],
+      "expected": []
+    },
+    {
+      "expression": [
+        "to-boolean",
+        [
+          "literal",
+          [
+            "a",
+            "b"
+          ]
+        ]
+      ],
+      "expected": true
+    },
+    {
+      "expression": [
+        "typeof",
+        [
+          "literal",
+          [
+            "a",
+            "b"
+          ]
+        ]
+      ],
+      "expected": "array<string, 2>"
+    },
+    {
+      "expression": [
+        "array",
+        "number",
+        [
+          "literal",
+          [
+            "a",
+            "b"
+          ]
+        ]
+      ],
+      "error": true
+    },
+    {
+      "expression": [
+        "array",
+        "number",
+        null,
+        [
+          "literal",
+          [
+            "a",
+            "b"
+          ]
+        ],
+        [
+          "literal",
+          []
+        ]
+      ],
+      "expected": []
+    },
+    {
+      "expression": [
+        "array",
+        "string",
+        [
+          "literal",
+          [
+            "a",
+            "b"
+          ]
+        ]
+      ],
+      "expected": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "expression": [
+        "array",
+        "string",
+        null,
+        [
+          "literal",
+          [
+            "a",
+            "b"
+          ]
+        ],
+        [
+          "literal",
+          []
+        ]
+      ],
+      "expected": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "expression": [
+        "array",
+        "boolean",
+        [
+          "literal",
+          [
+            "a",
+            "b"
+          ]
+        ]
+      ],
+      "error": true
+    },
+    {
+      "expression": [
+        "array",
+        "boolean",
+        null,
+        [
+          "literal",
+          [
+            "a",
+            "b"
+          ]
+        ],
+        [
+          "literal",
+          []
+        ]
+      ],
+      "expected": []
+    },
+    {
+      "expression": [
+        "to-boolean",
+        [
+          "literal",
+          [
+            true,
+            false
+          ]
+        ]
+      ],
+      "expected": true
+    },
+    {
+      "expression": [
+        "typeof",
+        [
+          "literal",
+          [
+            true,
+            false
+          ]
+        ]
+      ],
+      "expected": "array<boolean, 2>"
+    },
+    {
+      "expression": [
+        "array",
+        "number",
+        [
+          "literal",
+          [
+            true,
+            false
+          ]
+        ]
+      ],
+      "error": true
+    },
+    {
+      "expression": [
+        "array",
+        "number",
+        null,
+        [
+          "literal",
+          [
+            true,
+            false
+          ]
+        ],
+        [
+          "literal",
+          []
+        ]
+      ],
+      "expected": []
+    },
+    {
+      "expression": [
+        "array",
+        "string",
+        [
+          "literal",
+          [
+            true,
+            false
+          ]
+        ]
+      ],
+      "error": true
+    },
+    {
+      "expression": [
+        "array",
+        "string",
+        null,
+        [
+          "literal",
+          [
+            true,
+            false
+          ]
+        ],
+        [
+          "literal",
+          []
+        ]
+      ],
+      "expected": []
+    },
+    {
+      "expression": [
+        "array",
+        "boolean",
+        [
+          "literal",
+          [
+            true,
+            false
+          ]
+        ]
+      ],
+      "expected": [
+        true,
+        false
+      ]
+    },
+    {
+      "expression": [
+        "array",
+        "boolean",
+        null,
+        [
+          "literal",
+          [
+            true,
+            false
+          ]
+        ],
+        [
+          "literal",
+          []
+        ]
+      ],
+      "expected": [
+        true,
+        false
+      ]
+    },
+    {
+      "expression": [
+        "to-boolean",
+        [
+          "literal",
+          [
+            1,
+            "x"
+          ]
+        ]
+      ],
+      "expected": true
+    },
+    {
+      "expression": [
+        "typeof",
+        [
+          "literal",
+          [
+            1,
+            "x"
+          ]
+        ]
+      ],
+      "expected": "array<value, 2>"
+    },
+    {
+      "expression": [
+        "array",
+        "number",
+        [
+          "literal",
+          [
+            1,
+            "x"
+          ]
+        ]
+      ],
+      "error": true
+    },
+    {
+      "expression": [
+        "array",
+        "number",
+        null,
+        [
+          "literal",
+          [
+            1,
+            "x"
+          ]
+        ],
+        [
+          "literal",
+          []
+        ]
+      ],
+      "expected": []
+    },
+    {
+      "expression": [
+        "array",
+        "string",
+        [
+          "literal",
+          [
+            1,
+            "x"
+          ]
+        ]
+      ],
+      "error": true
+    },
+    {
+      "expression": [
+        "array",
+        "string",
+        null,
+        [
+          "literal",
+          [
+            1,
+            "x"
+          ]
+        ],
+        [
+          "literal",
+          []
+        ]
+      ],
+      "expected": []
+    },
+    {
+      "expression": [
+        "array",
+        "boolean",
+        [
+          "literal",
+          [
+            1,
+            "x"
+          ]
+        ]
+      ],
+      "error": true
+    },
+    {
+      "expression": [
+        "array",
+        "boolean",
+        null,
+        [
+          "literal",
+          [
+            1,
+            "x"
+          ]
+        ],
+        [
+          "literal",
+          []
+        ]
+      ],
+      "expected": []
+    },
+    {
+      "expression": [
+        "to-boolean",
+        [
+          "literal",
+          [
+            null
+          ]
+        ]
+      ],
+      "expected": true
+    },
+    {
+      "expression": [
+        "typeof",
+        [
+          "literal",
+          [
+            null
+          ]
+        ]
+      ],
+      "expected": "array<null, 1>"
+    },
+    {
+      "expression": [
+        "array",
+        "number",
+        [
+          "literal",
+          [
+            null
+          ]
+        ]
+      ],
+      "error": true
+    },
+    {
+      "expression": [
+        "array",
+        "number",
+        null,
+        [
+          "literal",
+          [
+            null
+          ]
+        ],
+        [
+          "literal",
+          []
+        ]
+      ],
+      "expected": []
+    },
+    {
+      "expression": [
+        "array",
+        "string",
+        [
+          "literal",
+          [
+            null
+          ]
+        ]
+      ],
+      "error": true
+    },
+    {
+      "expression": [
+        "array",
+        "string",
+        null,
+        [
+          "literal",
+          [
+            null
+          ]
+        ],
+        [
+          "literal",
+          []
+        ]
+      ],
+      "expected": []
+    },
+    {
+      "expression": [
+        "array",
+        "boolean",
+        [
+          "literal",
+          [
+            null
+          ]
+        ]
+      ],
+      "error": true
+    },
+    {
+      "expression": [
+        "array",
+        "boolean",
+        null,
+        [
+          "literal",
+          [
+            null
+          ]
+        ],
+        [
+          "literal",
+          []
+        ]
+      ],
+      "expected": []
+    },
+    {
+      "expression": [
+        "to-boolean",
+        [
+          "literal",
+          [
+            {
+              "x": 1
+            }
+          ]
+        ]
+      ],
+      "expected": true
+    },
+    {
+      "expression": [
+        "typeof",
+        [
+          "literal",
+          [
+            {
+              "x": 1
+            }
+          ]
+        ]
+      ],
+      "expected": "array<object, 1>"
+    },
+    {
+      "expression": [
+        "array",
+        "number",
+        [
+          "literal",
+          [
+            {
+              "x": 1
+            }
+          ]
+        ]
+      ],
+      "error": true
+    },
+    {
+      "expression": [
+        "array",
+        "number",
+        null,
+        [
+          "literal",
+          [
+            {
+              "x": 1
+            }
+          ]
+        ],
+        [
+          "literal",
+          []
+        ]
+      ],
+      "expected": []
+    },
+    {
+      "expression": [
+        "array",
+        "string",
+        [
+          "literal",
+          [
+            {
+              "x": 1
+            }
+          ]
+        ]
+      ],
+      "error": true
+    },
+    {
+      "expression": [
+        "array",
+        "string",
+        null,
+        [
+          "literal",
+          [
+            {
+              "x": 1
+            }
+          ]
+        ],
+        [
+          "literal",
+          []
+        ]
+      ],
+      "expected": []
+    },
+    {
+      "expression": [
+        "array",
+        "boolean",
+        [
+          "literal",
+          [
+            {
+              "x": 1
+            }
+          ]
+        ]
+      ],
+      "error": true
+    },
+    {
+      "expression": [
+        "array",
+        "boolean",
+        null,
+        [
+          "literal",
+          [
+            {
+              "x": 1
+            }
+          ]
+        ],
+        [
+          "literal",
+          []
+        ]
+      ],
+      "expected": []
+    },
+    {
+      "expression": [
+        "to-boolean",
+        null
+      ],
+      "expected": false
+    },
+    {
+      "expression": [
+        "to-boolean",
+        false
+      ],
+      "expected": false
+    },
+    {
+      "expression": [
+        "to-boolean",
+        0
+      ],
+      "expected": false
+    },
+    {
+      "expression": [
+        "to-boolean",
+        1
+      ],
+      "expected": true
+    },
+    {
+      "expression": [
+        "to-boolean",
+        ""
+      ],
+      "expected": false
+    },
+    {
+      "expression": [
+        "to-boolean",
+        "false"
+      ],
+      "expected": true
+    },
+    {
+      "expression": [
+        "to-boolean",
+        "0"
+      ],
+      "expected": true
+    },
+    {
+      "expression": [
+        "to-rgba",
+        [
+          "rgba",
+          12,
+          24,
+          36,
+          0.5
+        ]
+      ],
+      "expected": [
+        12,
+        24,
+        36,
+        0.5
+      ],
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "to-rgba",
+        "red"
+      ],
+      "expected": [
+        255,
+        0,
+        0,
+        1
+      ],
+      "tolerance": 0.000005
+    },
+    {
+      "expression": [
+        "to-string",
+        [
+          "get",
+          "nested",
+          [
+            "literal",
+            {
+              "nested": {
+                "x": [
+                  1,
+                  null
+                ]
+              }
+            }
+          ]
+        ]
+      ],
+      "expected": "{\"x\":[1,null]}"
     }
   ]
 }

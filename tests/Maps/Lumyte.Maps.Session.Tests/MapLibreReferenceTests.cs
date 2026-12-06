@@ -70,6 +70,16 @@ public sealed class MapLibreReferenceTests
                 }
 
                 break;
+            case JsonValueKind.Object:
+                IReadOnlyDictionary<string, object?> properties = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(actual);
+                Assert.Equal(expected.EnumerateObject().Count(), properties.Count);
+                foreach (JsonProperty property in expected.EnumerateObject())
+                {
+                    Assert.True(properties.TryGetValue(property.Name, out object? item), expression);
+                    Compare(property.Value, item, expression, tolerance);
+                }
+
+                break;
             default:
                 throw new InvalidOperationException(expression);
         }

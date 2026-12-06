@@ -440,7 +440,13 @@ public sealed class MapStyleExpression
                         _ => true,
                     };
                 case "to-rgba":
-                    if (A(0) is not SRgba<float> channels)
+                    object? colorValue = A(0);
+                    if (colorValue is string colorText && MapStyleColor.TryParse(colorText, out SRgba<float> parsedChannels))
+                    {
+                        colorValue = parsedChannels;
+                    }
+
+                    if (colorValue is not SRgba<float> channels)
                     {
                         throw new InvalidOperationException("Expected a color expression value.");
                     }
@@ -450,7 +456,7 @@ public sealed class MapStyleExpression
                 case "upcase": return ((string)A(0)!).ToUpperInvariant();
                 case "downcase": return ((string)A(0)!).ToLowerInvariant();
                 case "concat": return Bounded(string.Concat(Enumerable.Range(0, n).Select(i => Convert.ToString(A(i), CultureInfo.InvariantCulture))));
-                case "typeof": return A(0) switch { null => "null", string => "string", bool => "boolean", IReadOnlyList<object?> => "array", SRgba<float> => "color", IReadOnlyDictionary<string, object?> => "object", _ => "number" };
+                case "typeof": return TypeName(A(0), context);
                 case "length": return A(0) switch { string lengthText => (double)CodePointCount(lengthText), IReadOnlyList<object?> array => (double)array.Count, _ => throw new InvalidOperationException("Expected string or array.") };
                 case "slice": return Slice(A(0), D(1), n == 3 ? D(2) : null);
                 case "at-interpolated":
@@ -552,16 +558,47 @@ public sealed class MapStyleExpression
         };
     }
 
+    private static string TypeName(object? value, Evaluation context)
+    {
+        if (--context.Remaining < 0)
+        {
+            throw new InvalidOperationException("Expression evaluation budget exceeded.");
+        }
+
+        if (value is IReadOnlyList<object?> array)
+        {
+            string? itemType = null;
+            foreach (object? item in array)
+            {
+                string next = TypeName(item, context);
+                itemType = itemType is null ? next : itemType == next ? itemType : "value";
+            }
+
+            return $"array<{itemType ?? "value"}, {array.Count}>";
+        }
+
+        return value switch
+        {
+            null => "null",
+            string => "string",
+            bool => "boolean",
+            SRgba<float> => "color",
+            IReadOnlyDictionary<string, object?> => "object",
+            _ => "number",
+        };
+    }
+
     private static string StringValue(object? value) => value switch
     {
         null => string.Empty,
         string text => text,
         bool flag => flag ? "true" : "false",
         IReadOnlyList<object?> array => JsonArrayString(array),
+        IReadOnlyDictionary<string, object?> dictionary => JsonArrayString(dictionary),
         _ => Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty,
     };
 
-    private static string JsonArrayString(IReadOnlyList<object?> array)
+    private static string JsonArrayString(object array)
     {
         string json = JsonSerializer.Serialize(array, _stringJson);
         System.Text.StringBuilder? result = null;
