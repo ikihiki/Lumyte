@@ -3494,3 +3494,9 @@ shaping and owned atlas upload. Full official Session CPU1687 and GPU100 passed,
 zero failures/skips (/tmp/lumyte-source-bound-render-cpu.log and
 /tmp/lumyte-source-bound-render-gpu.log). No fresh Browser, official parity or
 automatic resource-update coverage is claimed.
+
+Verified locally: source-bound glyph planning composes eligible demand with scoped
+glyph requests and combined retained metadata accounting. Full Maps.Tests: 360
+passed, zero failures/skips (/tmp/lumyte-source-glyph-plan-verified.log), covering
+Unicode selection, bounds, cancellation and retry. No new rendering or
+automatic-update coverage claim.

@@ -9,6 +9,29 @@ public sealed class GlyphSourceTests
     private static readonly Uri _style = new("https://example.test/maps/style.json");
     private static readonly HttpMvtPolicy _policy = new(new("https://example.test/maps/"), "public");
 
+    /// <summary>Source selection, eligibility and whole-plan reservations precede scoped glyph publication.</summary>
+    [Fact]
+    public void SourceBoundGlyphPlan()
+    {
+        const string Layer = """{"type":"symbol","source":"tiles","source-layer":"labels","filter":["==",["get","kind"],"road"],"layout":{"text-field":"{name}"}}""";
+        MapLibreGlyphSource source = MapLibreGlyphSource.Parse("""{"version":8,"glyphs":"fonts/{fontstack}/{range}.pbf"}""", _style, _policy)!;
+        var feature = new MapTileFeature(1, MapGeometryType.Point, [], [new("kind", "road"), new("name", "A😀")]);
+        var excluded = new MapTileFeature(2, MapGeometryType.Point, [], [new("kind", "water"), new("name", "日本語")]);
+        MapTileLayer[] layers = [new("Labels", 4096, default), new("labels", 4096, [feature, excluded]), new("labels", 4096, [feature])];
+        MapLibreGlyphPlan plan = source.PlanSourceLayer(Layer, "tiles", layers, [0, 1], ["Font"]);
+        Assert.Equal(new[] { 0, 0x1f600 }, plan.Requests.Select(request => request.Start));
+        Assert.Equal(plan.RetainedMetadataBytes, source.PlanSourceLayer(Layer, "tiles", layers, [0, 1], ["Font"], maxCombinedMetadataBytes: plan.RetainedMetadataBytes).RetainedMetadataBytes);
+        Assert.Throws<InvalidOperationException>(() => source.PlanSourceLayer(Layer, "tiles", layers, [0, 1], ["Font"], maxCombinedMetadataBytes: plan.RetainedMetadataBytes - 1));
+        Assert.Throws<InvalidOperationException>(() => source.PlanSourceLayer(Layer, "tiles", layers, [0], ["Font"], maxLayers: 1));
+        Assert.Throws<InvalidOperationException>(() => source.PlanSourceLayer(Layer, "tiles", layers, [0], ["Font"], maxEvaluations: 1));
+        Assert.Throws<ArgumentException>(() => source.PlanSourceLayer(Layer, "tiles", layers, [0], ["Font"], maxRanges: 1));
+        Assert.Throws<ArgumentException>(() => source.PlanSourceLayer(Layer, "wrong", layers, [0], ["Font"]));
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+        Assert.Throws<OperationCanceledException>(() => source.PlanSourceLayer(Layer, "tiles", layers, [0], ["Font"], cancellationToken: stop.Token));
+        Assert.Equal(2, source.PlanSourceLayer(Layer, "tiles", layers, [0], ["Font"]).Requests.Count);
+    }
+
     /// <summary>Font segment encoding, scalar ranges and copied metadata retain the original style scope.</summary>
     [Fact]
     public void UnicodeDemandAndSnapshots()

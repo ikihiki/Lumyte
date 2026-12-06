@@ -175,6 +175,26 @@ public sealed class MapLibreGlyphSource
         return new(plan.Requests.ToArray(), checked(plan.RetainedMetadataBytes + demand.RetainedBytes));
     }
 
+    /// <summary>Plans scoped glyph ranges from explicitly source-bound eligible text without fetching or shaping.</summary>
+    /// <param name="layerJson">Bounded symbol layer with source and source-layer identity.</param>
+    /// <param name="sourceId">Identity of the decoded vector source.</param>
+    /// <param name="layers">Finite decoded layers, selected ordinally.</param>
+    /// <param name="zooms">Explicit finite zoom samples.</param>
+    /// <param name="fonts">Explicit glyph font stack.</param>
+    /// <param name="maxLayers">Layer enumeration cap including unrelated layers.</param>
+    /// <param name="maxEvaluations">Demand evaluation cap.</param>
+    /// <param name="maxNodeEvaluations">Demand expression execution cap.</param>
+    /// <param name="maxPreparationBytes">Demand scratch and string-work cap.</param>
+    /// <param name="maxRanges">Unique glyph range cap.</param>
+    /// <param name="maxCombinedMetadataBytes">Combined retained demand and request metadata cap.</param>
+    /// <param name="cancellationToken">Checked throughout selection and planning.</param>
+    /// <returns>Complete scoped plan without retaining input layers.</returns>
+    public MapLibreGlyphPlan PlanSourceLayer(string layerJson, string sourceId, IEnumerable<MapTileLayer> layers, IEnumerable<double> zooms, IEnumerable<string> fonts, int maxLayers = 4096, int maxEvaluations = 8192, int maxNodeEvaluations = 1048576, long maxPreparationBytes = 8 * 1024 * 1024, int maxRanges = 128, long maxCombinedMetadataBytes = 8 * 1024 * 1024, CancellationToken cancellationToken = default)
+    {
+        var demand = MapLibreTextDemand.CollectSourceLayers(layerJson, sourceId, layers, zooms, maxLayers, maxEvaluations, maxNodeEvaluations, maxPreparationBytes, cancellationToken);
+        return PlanDemand(fonts, demand, maxRanges, maxCombinedMetadataBytes, cancellationToken);
+    }
+
     internal void ValidatePolicy(HttpMvtPolicy policy)
     {
         _policy.Validate(_directory);
