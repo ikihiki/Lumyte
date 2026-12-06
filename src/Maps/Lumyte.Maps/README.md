@@ -437,3 +437,30 @@ keys, clipped ResourceStage content, TileSet coverage and existing Session owner
 clips. Null policy retains world-only behavior. Host-owned address/input charges,
 full source reparsing per tile and finite/zoom/HTTP limitations are documented in
 that assembly; this is not an automatic unbounded GeoJSON tile service.
+
+### Genuine whole-layer fill/line opacity
+
+`fill-layer-opacity` and `line-layer-opacity` accept supported feature-constant
+literal/camera scalar expressions in [0,1]. They do **not** multiply opacity into
+each feature. Every visible style pass groups its entire tile/feature sequence,
+then composites that completed surface once. Ordinary feature paint opacity
+still accumulates inside that group; background and subsequent passes stay
+outside it. Feature-dependent group opacity rejects at import.
+
+A non-unit result requires the optional `IOpacityLayerCanvas2D` capability.
+`RenderGraphCanvas2D` implements it using existing isolated offscreen layers;
+record its `RenderGraphDrawList2D` with the host's supported layered
+`DrawingRenderer2D` pipeline. Maps retains no RenderGraph/ImageEffects dependency
+and creates no native owner during Record. Plain `Canvas2D`, the pure renderer
+and current plain/retained UI recording do not support these groups: Record
+rejects before **any** canvas write instead of silently applying per-feature
+alpha. Unit opacity remains the ordinary non-layered path.
+
+`MaxOpacityLayers` defaults to16 (maximum64); the total logical viewport area
+across admitted groups is capped by `MaxOpacityLayerLogicalPixels` (default and
+maximum16,777,216). Each group reserves an extra4KiB of CPU command storage before
+writes. These are logical recording limits, not DPI-adjusted GPU bytes; physical
+offscreen sizes/device/preparation capacity remain the layered host pipeline's
+responsibility. Scope restoration is guaranteed by finally blocks. Global state,
+transitions, whole-layer blend modes, retained UI routing and official/Browser
+parity remain unfinished.

@@ -1,12 +1,18 @@
 namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 
 /// <summary>Records 2D layers and effect subgraphs for insertion into a parent RenderGraph.</summary>
-public sealed class RenderGraphCanvas2D : DrawingCanvas2D
+public sealed class RenderGraphCanvas2D : DrawingCanvas2D, IOpacityLayerCanvas2D
 {
     private readonly Stack<LayerFrame> _layers = [];
 
     /// <inheritdoc/>
     protected override int SaveBoundary => _layers.TryPeek(out LayerFrame? layer) ? layer.SaveDepth : 0;
+
+    /// <inheritdoc/>
+    public void BeginOpacityLayer(Rect2D bounds, float opacity) => BeginLayer(new() { ContentBounds = bounds, Opacity = opacity });
+
+    /// <inheritdoc/>
+    public void EndOpacityLayer() => EndLayer();
 
     /// <summary>Begins a finite offscreen layer, deferring the parent clip until effect output composition.</summary>
     /// <param name="options">The input geometry clip, effects, group opacity, and optional output clip.</param>

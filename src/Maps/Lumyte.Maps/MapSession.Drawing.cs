@@ -24,6 +24,7 @@ public sealed partial class MapSession
 
             List<DrawItem> items = GetDrawItems();
             ValidateRecordingBudget(items);
+            ValidateOpacityLayers(canvas);
             var labelBoxes = new List<LabelBox>();
             canvas.Save();
             try
@@ -37,161 +38,171 @@ public sealed partial class MapSession
                         continue;
                     }
 
-                    if (paint.IsBackground)
+                    float groupOpacity = paint.ResolveLayerOpacity(Camera.Zoom);
+                    IOpacityLayerCanvas2D? groupCanvas = groupOpacity == 1 ? null : (IOpacityLayerCanvas2D)canvas;
+                    groupCanvas?.BeginOpacityLayer(new(0, 0, _viewport.X, _viewport.Y), groupOpacity);
+                    try
                     {
-                        if (paint.HasBackgroundPattern)
+                        if (paint.IsBackground)
                         {
-                            if (paint.ResolveBackgroundPattern(Camera, _viewport) is { } pattern)
+                            if (paint.HasBackgroundPattern)
                             {
-                                canvas.FillRect(new(0, 0, _viewport.X, _viewport.Y), pattern);
+                                if (paint.ResolveBackgroundPattern(Camera, _viewport) is { } pattern)
+                                {
+                                    canvas.FillRect(new(0, 0, _viewport.X, _viewport.Y), pattern);
+                                }
                             }
-                        }
-                        else if (paint.ResolveBackgroundColor(Camera.Zoom) is { } backgroundColor)
-                        {
-                            canvas.FillRect(new(0, 0, _viewport.X, _viewport.Y), backgroundColor);
-                        }
+                            else if (paint.ResolveBackgroundColor(Camera.Zoom) is { } backgroundColor)
+                            {
+                                canvas.FillRect(new(0, 0, _viewport.X, _viewport.Y), backgroundColor);
+                            }
 
-                        continue;
-                    }
-
-                    MapStyleLayer labelPaint = paint;
-                    if (paint.IconTextFitExpression is not null || paint.IconTextFitPaddingExpression is not null)
-                    {
-                        (MapIconTextFit mode, Vector4 padding) = paint.ResolveIconTextFit(Camera.Zoom);
-                        labelPaint = paint.WithIconTextFit(mode, padding);
-                    }
-
-                    if (paint.Label is not null)
-                    {
-                        RecordSymbolPass(canvas, labelPaint, items, labelBoxes);
-                        continue;
-                    }
-
-                    Vector2 translation = paint.ResolveTranslation(Camera.Zoom);
-                    foreach (DrawItem item in items)
-                    {
-                        Entry entry = item.Entry;
-                        if (!TryPlacement(item, paint, out Placement placement, out int copies))
-                        {
                             continue;
                         }
 
-                        for (int copy = 0; copy < copies; copy++)
+                        MapStyleLayer labelPaint = paint;
+                        if (paint.IconTextFitExpression is not null || paint.IconTextFitPaddingExpression is not null)
                         {
-                            (double cameraX, double cameraY) = Camera.Project();
-                            double count = 1 << item.Owner.Zoom;
-                            double tileX = item.Owner.X + ((placement.First + copy) * count);
-                            double left = (((tileX / count) - cameraX) * placement.World) + (_viewport.X / 2.0);
-                            double right = ((((tileX + 1) / count) - cameraX) * placement.World) + (_viewport.X / 2.0);
-                            double bottom = ((((item.Owner.Y + 1) / count) - cameraY) * placement.World) + (_viewport.Y / 2.0);
-                            canvas.Save();
-                            try
+                            (MapIconTextFit mode, Vector4 padding) = paint.ResolveIconTextFit(Camera.Zoom);
+                            labelPaint = paint.WithIconTextFit(mode, padding);
+                        }
+
+                        if (paint.Label is not null)
+                        {
+                            RecordSymbolPass(canvas, labelPaint, items, labelBoxes);
+                            continue;
+                        }
+
+                        Vector2 translation = paint.ResolveTranslation(Camera.Zoom);
+                        foreach (DrawItem item in items)
+                        {
+                            Entry entry = item.Entry;
+                            if (!TryPlacement(item, paint, out Placement placement, out int copies))
                             {
-                                canvas.ClipOwnershipRect(new Vector2((float)left + translation.X, (float)placement.Top + translation.Y), new Vector2((float)right + translation.X, (float)bottom + translation.Y));
-                                foreach (MapTileLayer layer in entry.Lease!.Value.Layers)
+                                continue;
+                            }
+
+                            for (int copy = 0; copy < copies; copy++)
+                            {
+                                (double cameraX, double cameraY) = Camera.Project();
+                                double count = 1 << item.Owner.Zoom;
+                                double tileX = item.Owner.X + ((placement.First + copy) * count);
+                                double left = (((tileX / count) - cameraX) * placement.World) + (_viewport.X / 2.0);
+                                double right = ((((tileX + 1) / count) - cameraX) * placement.World) + (_viewport.X / 2.0);
+                                double bottom = ((((item.Owner.Y + 1) / count) - cameraY) * placement.World) + (_viewport.Y / 2.0);
+                                canvas.Save();
+                                try
                                 {
-                                    if (layer.Name != paint.SourceLayer)
+                                    canvas.ClipOwnershipRect(new Vector2((float)left + translation.X, (float)placement.Top + translation.Y), new Vector2((float)right + translation.X, (float)bottom + translation.Y));
+                                    foreach (MapTileLayer layer in entry.Lease!.Value.Layers)
                                     {
-                                        continue;
-                                    }
-
-                                    foreach (MapTileFeature feature in OrderedGeometryFeatures(layer, paint))
-                                    {
-                                        if (!Eligible(feature, paint))
+                                        if (layer.Name != paint.SourceLayer)
                                         {
                                             continue;
                                         }
 
-                                        MapStyleLayer? resolved = paint.Resolve(feature, Camera.Zoom);
-                                        if (resolved is null || !Eligible(feature, resolved))
+                                        foreach (MapTileFeature feature in OrderedGeometryFeatures(layer, paint))
                                         {
-                                            continue;
-                                        }
-
-                                        MapStyleLayer active = resolved;
-                                        double sourceCount = 1 << entry.Id.Zoom;
-                                        double sourceX = entry.Id.X + ((placement.First + copy) * sourceCount);
-                                        double sourceLeft = (((sourceX / sourceCount) - cameraX) * placement.World) + (_viewport.X / 2.0) + translation.X;
-                                        double sourceTop = (((entry.Id.Y / sourceCount) - cameraY) * placement.World) + (_viewport.Y / 2.0) + translation.Y;
-                                        Placement sourcePlacement = new(sourceLeft, sourceTop, placement.World / sourceCount, placement.World, 0);
-                                        if (active.PointRadius is { } radius)
-                                        {
-                                            foreach (MapTilePath path in feature.Paths)
+                                            if (!Eligible(feature, paint))
                                             {
-                                                foreach (MapPoint point in path.Points)
-                                                {
-                                                    var center = new Vector2((float)(sourceLeft + (point.X * sourcePlacement.Size / layer.Extent)), (float)(sourceTop + (point.Y * sourcePlacement.Size / layer.Extent)));
-                                                    if (active.CircleBlur > 0)
-                                                    {
-                                                        canvas.Save();
-                                                        try
-                                                        {
-                                                            canvas.Translate(center);
-                                                            canvas.FillCircle(Vector2.Zero, radius + active.CircleStrokeWidth, active.Paint);
-                                                        }
-                                                        finally
-                                                        {
-                                                            canvas.Restore();
-                                                        }
-                                                    }
-                                                    else
-                                                    {
-                                                        if (radius > 0)
-                                                        {
-                                                            canvas.FillCircle(center, radius, active.Paint);
-                                                        }
+                                                continue;
+                                            }
 
-                                                        if (active.CircleStrokeWidth > 0)
+                                            MapStyleLayer? resolved = paint.Resolve(feature, Camera.Zoom);
+                                            if (resolved is null || !Eligible(feature, resolved))
+                                            {
+                                                continue;
+                                            }
+
+                                            MapStyleLayer active = resolved;
+                                            double sourceCount = 1 << entry.Id.Zoom;
+                                            double sourceX = entry.Id.X + ((placement.First + copy) * sourceCount);
+                                            double sourceLeft = (((sourceX / sourceCount) - cameraX) * placement.World) + (_viewport.X / 2.0) + translation.X;
+                                            double sourceTop = (((entry.Id.Y / sourceCount) - cameraY) * placement.World) + (_viewport.Y / 2.0) + translation.Y;
+                                            Placement sourcePlacement = new(sourceLeft, sourceTop, placement.World / sourceCount, placement.World, 0);
+                                            if (active.PointRadius is { } radius)
+                                            {
+                                                foreach (MapTilePath path in feature.Paths)
+                                                {
+                                                    foreach (MapPoint point in path.Points)
+                                                    {
+                                                        var center = new Vector2((float)(sourceLeft + (point.X * sourcePlacement.Size / layer.Extent)), (float)(sourceTop + (point.Y * sourcePlacement.Size / layer.Extent)));
+                                                        if (active.CircleBlur > 0)
                                                         {
-                                                            var ring = new PathBuilder2D();
-                                                            AddCircle(ring, center, radius + active.CircleStrokeWidth);
+                                                            canvas.Save();
+                                                            try
+                                                            {
+                                                                canvas.Translate(center);
+                                                                canvas.FillCircle(Vector2.Zero, radius + active.CircleStrokeWidth, active.Paint);
+                                                            }
+                                                            finally
+                                                            {
+                                                                canvas.Restore();
+                                                            }
+                                                        }
+                                                        else
+                                                        {
                                                             if (radius > 0)
                                                             {
-                                                                AddCircle(ring, center, radius);
+                                                                canvas.FillCircle(center, radius, active.Paint);
                                                             }
 
-                                                            canvas.FillPath(ring.Build(), active.CircleStrokePaint, FillRule2D.EvenOdd);
+                                                            if (active.CircleStrokeWidth > 0)
+                                                            {
+                                                                var ring = new PathBuilder2D();
+                                                                AddCircle(ring, center, radius + active.CircleStrokeWidth);
+                                                                if (radius > 0)
+                                                                {
+                                                                    AddCircle(ring, center, radius);
+                                                                }
+
+                                                                canvas.FillPath(ring.Build(), active.CircleStrokePaint, FillRule2D.EvenOdd);
+                                                            }
                                                         }
                                                     }
                                                 }
+
+                                                continue;
                                             }
 
-                                            continue;
-                                        }
-
-                                        if (active.Stroke is not null)
-                                        {
-                                            RecordLine(canvas, feature, layer.Extent, sourcePlacement, active, Camera.Zoom);
-                                            continue;
-                                        }
-
-                                        Path2D geometry = BuildPath(feature, layer.Extent, sourceLeft, sourcePlacement, active.ResolveLineOffset(feature, Camera.Zoom), entry.Id, active.ResolveFillRoundedCornerDistance(Camera.Zoom));
-                                        bool antialias = active.ResolveFillAntialias(Camera.Zoom);
-                                        canvas.SetPathAntialias(antialias);
-                                        if (active.HasFillPattern)
-                                        {
-                                            if (active.ResolveFillPattern(feature, Camera, _viewport) is { } fillPattern)
+                                            if (active.Stroke is not null)
                                             {
-                                                canvas.FillPath(geometry, fillPattern, FillRule2D.NonZero);
+                                                RecordLine(canvas, feature, layer.Extent, sourcePlacement, active, Camera.Zoom);
+                                                continue;
                                             }
-                                        }
-                                        else
-                                        {
-                                            canvas.FillPath(geometry, active.Paint, FillRule2D.NonZero);
-                                        }
 
-                                        if (antialias && active.OutlinePaint is { } outline)
-                                        {
-                                            canvas.StrokePath(geometry, outline, new StrokeStyle2D { Width = 1 });
+                                            Path2D geometry = BuildPath(feature, layer.Extent, sourceLeft, sourcePlacement, active.ResolveLineOffset(feature, Camera.Zoom), entry.Id, active.ResolveFillRoundedCornerDistance(Camera.Zoom));
+                                            bool antialias = active.ResolveFillAntialias(Camera.Zoom);
+                                            canvas.SetPathAntialias(antialias);
+                                            if (active.HasFillPattern)
+                                            {
+                                                if (active.ResolveFillPattern(feature, Camera, _viewport) is { } fillPattern)
+                                                {
+                                                    canvas.FillPath(geometry, fillPattern, FillRule2D.NonZero);
+                                                }
+                                            }
+                                            else
+                                            {
+                                                canvas.FillPath(geometry, active.Paint, FillRule2D.NonZero);
+                                            }
+
+                                            if (antialias && active.OutlinePaint is { } outline)
+                                            {
+                                                canvas.StrokePath(geometry, outline, new StrokeStyle2D { Width = 1 });
+                                            }
                                         }
                                     }
                                 }
-                            }
-                            finally
-                            {
-                                canvas.Restore();
+                                finally
+                                {
+                                    canvas.Restore();
+                                }
                             }
                         }
+                    }
+                    finally
+                    {
+                        groupCanvas?.EndOpacityLayer();
                     }
                 }
             }
@@ -365,6 +376,36 @@ public sealed partial class MapSession
         return result;
     }
 
+    private void ValidateOpacityLayers(DrawingCanvas2D canvas)
+    {
+        int count = 0;
+        double pixels = 0;
+        foreach (MapStyleLayer paint in _style.Layers)
+        {
+            if (paint.Rule is not null && !paint.Rule.IsVisible(Camera.Zoom))
+            {
+                continue;
+            }
+
+            float opacity = paint.ResolveLayerOpacity(Camera.Zoom);
+            if (opacity == 1)
+            {
+                continue;
+            }
+
+            pixels += (double)_viewport.X * _viewport.Y;
+            if (++count > _options.MaxOpacityLayers || !double.IsFinite(pixels) || pixels > _options.MaxOpacityLayerLogicalPixels)
+            {
+                throw new InvalidOperationException("Whole-layer opacity exceeds its logical recording capacity.");
+            }
+
+            if (canvas is not IOpacityLayerCanvas2D)
+            {
+                throw new NotSupportedException("Whole-layer opacity requires an isolated-opacity canvas, such as RenderGraphCanvas2D.");
+            }
+        }
+    }
+
     private bool TryPlacement(DrawItem item, MapStyleLayer paint, out Placement placement, out int copies)
     {
         placement = default;
@@ -517,6 +558,15 @@ public sealed partial class MapSession
             _ = paint.ResolveIconOptional(Camera.Zoom);
             _ = paint.ResolveTextOptional(Camera.Zoom);
             _ = paint.ResolveFillAntialias(Camera.Zoom);
+            if (paint.ResolveLayerOpacity(Camera.Zoom) != 1)
+            {
+                remaining -= 4096;
+                if (remaining < 0)
+                {
+                    throw new InvalidOperationException("Whole-layer command reservation exceeded.");
+                }
+            }
+
             double cornerMeters = paint.ResolveFillRoundedCornerDistance(Camera.Zoom);
             _ = paint.ResolveSymbolZOrder(Camera.Zoom);
             paint.ValidateFlatPitchPolicies(Camera.Zoom);

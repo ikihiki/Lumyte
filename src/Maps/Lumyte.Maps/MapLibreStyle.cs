@@ -234,7 +234,7 @@ public static class MapLibreStyle
             if (type == "fill" && paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("fill-pattern", out JsonElement fillPattern))
             {
                 Check(layout, "visibility", "fill-sort-key");
-                Check(paint, "fill-color", "fill-opacity", "fill-antialias", "fill-rounded-corner-distance", "fill-pattern", "fill-translate", "fill-translate-anchor");
+                Check(paint, "fill-layer-opacity", "fill-color", "fill-opacity", "fill-antialias", "fill-rounded-corner-distance", "fill-pattern", "fill-translate", "fill-translate-anchor");
                 if (rasters is null)
                 {
                     throw new NotSupportedException("Fill patterns require a prepared raster catalog.");
@@ -242,7 +242,7 @@ public static class MapLibreStyle
 
                 var selector = MapStyleExpression.Parse(fillPattern.GetRawText());
                 MapStyleExpression? opacity = paint.TryGetProperty("fill-opacity", out JsonElement fillOpacity) ? MapStyleExpression.Parse(fillOpacity.GetRawText()) : null;
-                layers.Add(FillAntialiasStyle(MapStyleLayer.FillPatternPass(sourceLayer, rasters, selector, rule, opacity, translation, translationExpression), paint));
+                layers.Add(LayerOpacityStyle(FillAntialiasStyle(MapStyleLayer.FillPatternPass(sourceLayer, rasters, selector, rule, opacity, translation, translationExpression), paint), original, type));
                 continue;
             }
 
@@ -280,7 +280,7 @@ public static class MapLibreStyle
                     break;
                 case "fill":
                     Check(layout, "visibility", "fill-sort-key");
-                    Check(paint, "fill-color", "fill-opacity", "fill-antialias", "fill-rounded-corner-distance", "fill-outline-color", "fill-translate", "fill-translate-anchor");
+                    Check(paint, "fill-layer-opacity", "fill-color", "fill-opacity", "fill-antialias", "fill-rounded-corner-distance", "fill-outline-color", "fill-translate", "fill-translate-anchor");
                     layers.Add(FillAntialiasStyle(new(sourceLayer, color, rule: rule, outlineColor: paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("fill-outline-color", out _) ? Color(paint, "fill-outline-color", Number(paint, "fill-opacity", 1)) : null, translation: translation, translationExpression: translationExpression), paint));
                     break;
                 case "circle":
@@ -307,7 +307,7 @@ public static class MapLibreStyle
                     break;
                 case "line":
                     Check(layout, "visibility", "line-cap", "line-join", "line-miter-limit", "line-round-limit", "line-sort-key");
-                    Check(paint, "line-color", "line-opacity", "line-blur", "line-gradient", "line-width", "line-dasharray", "line-translate", "line-translate-anchor", "line-offset", "line-gap-width");
+                    Check(paint, "line-layer-opacity", "line-color", "line-opacity", "line-blur", "line-gradient", "line-width", "line-dasharray", "line-translate", "line-translate-anchor", "line-offset", "line-gap-width");
                     float width = (float)Number(paint, "line-width", 1);
                     if (width <= 0)
                     {
@@ -403,6 +403,11 @@ public static class MapLibreStyle
                 }
             }
 
+            for (int pass = firstPass; pass < layers.Count; pass++)
+            {
+                layers[pass] = LayerOpacityStyle(layers[pass], original, type);
+            }
+
             for (int pass = firstPass; pass < layers.Count && resolve is not null; pass++)
             {
                 MapStyleLayer basis = layers[pass];
@@ -411,6 +416,13 @@ public static class MapLibreStyle
         }
 
         return new(schemaId, version, background, layers);
+    }
+
+    private static MapStyleLayer LayerOpacityStyle(MapStyleLayer layer, JsonElement original, string type)
+    {
+        JsonElement paint = Object(original, "paint");
+        return type is "fill" or "line" && paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty(type + "-layer-opacity", out JsonElement value)
+            ? layer.WithLayerOpacity(MapStyleExpression.Parse(value.GetRawText())) : layer;
     }
 
     private static float InitialCollisionPadding(JsonElement layout, string prefix)

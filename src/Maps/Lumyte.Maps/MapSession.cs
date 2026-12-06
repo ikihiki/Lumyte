@@ -37,6 +37,7 @@ public sealed partial class MapSession : IAsyncDisposable
         if (tiles.SchemaId != style.SchemaId || options.MaxPendingTiles <= 0 || options.MaxInFlightTiles <= 0
             || options.MaxCompletedTiles <= 0 || options.MaxPublicationsPerAdvance <= 0 || options.MaxRecordingCpuBytes <= 0
             || options.MaxResidentCpuBytes < tiles.LoadProfile.MaxReservationBytesPerTile
+            || options.MaxOpacityLayers is < 1 or > 64 || options.MaxOpacityLayerLogicalPixels is < 1 or > 16777216
             || fixedTiles.Count > options.MaxPendingTiles || options.MaxLabelCandidates is < 1 or > 65536
             || options.MaxLabels < 1 || options.MaxLabels > options.MaxLabelCandidates)
         {

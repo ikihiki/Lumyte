@@ -28,7 +28,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.visibility`: 基本対応（literal／camera式 visible/none。属性依存は拒否、GPU比較未検証）
 - `paint.fill-antialias`: 制限付き（literal／camera boolean式、default true。falseはnative FillPath maskをphysical pixel centerで判定し明示outlineを省略。paint filtering／clip samplingは保持、feature依存・legacy関数・公式edge比較未完）
 - `paint.fill-opacity`: 基本対応（literal／対応済み式）
-- `paint.fill-layer-opacity`: 未対応
+- `paint.fill-layer-opacity`: 制限付き（literal／camera数値式。IOpacityLayerCanvas2Dの実offscreenで全tile／featureを一度だけ合成、feature alphaの重なりを保持。RenderGraphCanvas2D対応、plain／retained UI canvasは非対応で描画前拒否。group数・logical総面積・CPU予約、Vulkan DPI1/1.5/2検証。global-state／transition／公式比較未完）
 - `paint.fill-layer-blend`: 未対応
 - `paint.fill-color`: 基本対応（literal／対応済み式）
 - `paint.fill-outline-color`: 基本対応（明示色literal／対応済み式、1 logical pixelの輪郭。既定境界AAとの仕様差分は未検証）
@@ -46,7 +46,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.line-sort-key`: 制限付き（literal／数値式、source tile内で昇順・同値は入力順。GPU／公式bucket比較未検証）
 - `layout.visibility`: 基本対応（literal／camera式 visible/none。属性依存は拒否、GPU比較未検証）
 - `paint.line-opacity`: 基本対応（literal／対応済み式）
-- `paint.line-layer-opacity`: 未対応
+- `paint.line-layer-opacity`: 制限付き（literal／camera数値式。実offscreenで全tile／featureを一度だけ合成、線の重なりalpha保持。RenderGraph対応canvas限定、plain／retained UI非対応は描画前拒否。group数・logical総面積・CPU予約、Vulkan DPI1/1.5/2検証。global-state／transition／公式比較未完）
 - `paint.line-layer-blend`: 未対応
 - `paint.line-color`: 基本対応（literal／対応済み式）
 - `paint.line-translate`: 基本対応（literal／zoom-only式、logical pixels。GPU画素比較は未検証）
@@ -2696,3 +2696,13 @@ All changes local; publication remains stopped.
 - New actual style→finite source/stage→Session→Vulkan fixture compares tiled gradients against full-world source data at the SAME camera zoom, including feature filter/width/opacity, transparent ordinary color, blur, translation, owner seam, DPI1/1.5/2 and .25logical direct/retained equality (12 readbacks). Full-world reference uses a test manifest allowing coarse fixed world data at zoom1; default world TileSet remains zoom0-only. Initial fixture incorrectly compared different manifest-clamped camera zooms; corrected the reference manifest/camera rather than changing product camera bounds or widening pixel tolerance.
 - Full official Fallout source/style/HTTP326 passed0skip (/tmp/lumyte-finite-geojson-source-cpu-verified.log); Session985 passed0skip including47 software-Vulkan tests (/tmp/lumyte-finite-geojson-source-native-verified.log). Strict blank-line/type-style diagnostics corrected before final passing suites; no suppressed/disabled checks.
 - LOCAL/unpushed. Finite single-zoom universe requires explicit host selection, adequate buffer and Session admission limits; each tile reparses full source under normal per-tile/concurrency budgets. No shared decoded-world cache, URL/HTTP source build, mixed source zooms, general GeoJSON geometry, arbitrary cap/join or official/Browser parity claim.
+
+## Local genuine whole-pass fill/line opacity groups
+
+- Added pure-model IOpacityLayerCanvas2D capability; RenderGraphCanvas2D forwards it to existing genuine isolated offscreen layers. Pure Canvas2D still has no layer operations/RenderGraph dependency. Maps depends only on pure drawing and capability-checks the caller before writes; no new offscreen/native owner is created in Record.
+- Immutable MapStyleLayer.WithLayerOpacity/ResolveLayerOpacity accept only feature-constant supported scalar expressions, finite [0,1], default1. Dynamic paint clones preserve policy independently. Import fill/line properties (including prepared fill-pattern branch); pinned27.1.0 declares these data-constant zoom/global-state properties, not per-feature alpha. Existing parser has no global-state support, so no claim for it.
+- Record wraps the entire visible pass (all source items/copies/features) once, not every primitive/tile; parent viewport/group scopes restore via finally even with pass continues/failures. Ordinary feature opacity accumulates within the layer; group opacity then applies once. Non-unit opacity on plain canvas rejects atomically; exact unit result uses ordinary path.
+- Whole-record preflight validates every policy and optional canvas capability before writes, reserves4KiB/group CPU commands and caps group count16 by default (maximum64) plus aggregate logical viewport pixels at16,777,216. Logical bounds are NOT a DPI-adjusted/native allocation claim; host layered pipeline still owns physical capacity/GPU lifetimes. No per-feature group multiplication shortcut.
+- Eight CPU theory/fact cases check fill/line camera import, begin/end grouping, plain-canvas zero-write rejection, null/bool/range results, clone immutability/feature-dependency rejection, logical area/count limits. New real Vulkan public DrawingRenderer2D pipeline fixture checks opaque and translucent overlapping fill AND line features, group alpha0.5, independent green post-map overlay and exterior, DPI1/1.5/2 (12 readbacks). Expected overlap is0.5 for opaque features,0.375 for feature-alpha0.5, versus single-feature0.25; these distinguish genuine offscreen grouping from incorrect per-feature multiplication.
+- Final official Fallout Session994 passed0skip including48 software-Vulkan tests (/tmp/lumyte-whole-layer-opacity-native-verified.log); Drawing2D536 passed0skip (/tmp/lumyte-whole-layer-opacity-drawing.log). Source/style/HTTP326 passed0skip (/tmp/lumyte-whole-layer-opacity-sources.log). Initial test harness used internal graph helpers; replaced with supported public layered pipeline/native target/readback rather than expanding friend access. Strict API ordering/type/test diagnostics corrected without suppression before verification.
+- LIMITED: RenderGraph-capable recording required; plain/retained UI routing, global-state, transitions, blend modes and official/Browser parity remain unfinished. LOCAL/unpushed; not comprehensive completion.

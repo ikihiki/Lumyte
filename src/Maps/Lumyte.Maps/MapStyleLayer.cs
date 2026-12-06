@@ -368,6 +368,11 @@ public sealed partial class MapStyleLayer
             return null;
         }
 
+        if (LayerOpacityExpression is not null)
+        {
+            active = active.WithLayerOpacity(LayerOpacityExpression);
+        }
+
         if (LineGradient is not null)
         {
             active = active.WithLineGradient(LineGradient, LineGradientOpacity);
