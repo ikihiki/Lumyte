@@ -92,3 +92,24 @@ GPU転送は依然としてhostの責任です。raw RGBA8 texture/viewへの転
 で所有し、BeginUse／AttachSubmission／完了確認後Retireを使えます。g65等のGlyphs.Nameが
 既存のprepared SDF sprite keyになります。atlas準備はnative資源の所有を取らず、upload失敗の
 自動復旧・device recovery・cache・文字runの自動生成は行いません。
+
+Explicit glyph GPU upload
+-------------------------
+MapLibreGlyphUpload.StartAsync(device, atlas, maxPreparationBytes, token)
+submits a row-aligned RGBA8-unorm copy with explicit host/copy/sample barriers.
+It returns an operation owning destination, staging, commands and submission.
+Use await using even if CompleteAsync is cancelled or fails. CompleteAsync
+waits for confirmed completion and transfers the destination exactly once into
+MapSpriteAtlasOwner; the original BeginUse/consuming-submission retirement
+contract still applies to that returned owner. A cancelled completion wait never
+releases in-flight resources. DisposeAsync waits without cancellation; failed
+waits retain allocations for explicit retry, not early release. Before ownership
+transfer, view/sampler creation failures remain operation-owned for cleanup.
+The borrowed device must outlive both operation and atlas owner.
+
+The explicit per-operation charge includes CPU atlas retention, padded CPU copy,
+staging bytes, logical destination texels and bookkeeping. It is not driver RSS
+or a global concurrent-device budget; the host accounts simultaneous operations,
+retained owners and opaque native allocation overhead separately. No upload is
+performed by MapSession.Record. Automatic device recovery, response-cache
+freshness policy and a managed global upload scheduler remain separate work.

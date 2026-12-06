@@ -2509,3 +2509,9 @@ All changes local; publication remains stopped.
 - Finite glyph plan loading can borrow an explicit host-authorized cache. All scopes validate before hits, no automatic miss insertion, no revalidation/cache-control claim. Cached-only batches need retained-memory capacity but no decoder scratch reservation.
 - Batch.PrepareAtlas keeps source range retention inside the combined preparation budget and forwards explicit encoding, cancellation and existing one-font/16-range limits.
 - Tile/HTTP285 passed0skip. Extended pipeline tests verify no repeated HTTP on full hits, exact range references/charges, undersized cached batch rejection, narrower-policy rejection before IO, atlas pixel determinism, exact peak bound and cancellation. GPU upload integration remains open.
+
+## Explicit GPU glyph upload operation
+- Added generic-device MapLibreGlyphUpload with checked row-aligned staging, explicit copy/sample barriers and per-operation CPU/staging/logical-destination charges before allocation. No Vulkan-specific dependency in production code and no IO/upload inside Record.
+- StartAsync returns an owned submitted operation. CompleteAsync only transfers destination/view/sampler into MapSpriteAtlasOwner after confirmed completion. Cancelling the wait retains in-flight resources; untransferred disposal waits without cancellation, and failed waits/cleanup retain progress for retry.
+- Native glyph pixel fixture now uses the production upload operation rather than a test-only uploader. It checks pre-cancel/budget rejection, cancelled completion then successful retry, single transfer, abandonment/drained repeated disposal and existing glyph alpha/halo/DPI/immediate-retained equality.
+- Session904 passed0skip including34 actual Vulkan tests; tile/HTTP285 passed0skip. Opaque driver memory, wait/device-loss failure injection, global upload scheduling, device recovery and Browser validation remain incomplete.
