@@ -79,7 +79,7 @@ public sealed partial class MapSession
         return (points.Length == 0 ? default : points[0], 0);
     }
 
-    private static GlyphPlacement[]? CurvedGlyphs(TextLayout2D layout, Vector2[] line, Vector2 offset, double centerDistance, bool keepUpright, float maxAngle, float scale, Vector2 lineOffset)
+    private static GlyphPlacement[]? CurvedGlyphs(TextLayout2D layout, Vector2[] line, Vector2 offset, double centerDistance, bool keepUpright, float maxAngle, float scale, Vector2 lineOffset, float rotation, bool tangentAlignment)
     {
         centerDistance += lineOffset.X * (double)scale;
         double length = LineLength(line);
@@ -98,14 +98,14 @@ public sealed partial class MapSession
             var center = new Vector2(bounds.X + (bounds.Width / 2), layout.Bounds.Y + (layout.Bounds.Height / 2));
             double distance = centerDistance - (scaledWidth / 2) + ((center.X - (double)layout.Bounds.X) * scale);
             (Vector2 point, float angle) = PointOnLine(line, distance);
-            if ((keepUpright && Math.Abs(angle) > (Math.PI / 2) + 0.00001) || (previousAngle is { } previous && Math.Abs(Math.IEEERemainder(angle - previous, Math.PI * 2)) > maxAngle * Math.PI / 180))
+            if ((keepUpright && Math.Abs(angle) > (Math.PI / 2) + 0.00001) || (tangentAlignment && previousAngle is { } previous && Math.Abs(Math.IEEERemainder(angle - previous, Math.PI * 2)) > maxAngle * Math.PI / 180))
             {
                 return null;
             }
 
             previousAngle = angle;
             point += new Vector2(-MathF.Sin(angle), MathF.Cos(angle)) * (lineOffset.Y * scale);
-            Matrix3x2 transform = Matrix3x2.CreateTranslation(-center) * Matrix3x2.CreateScale(scale) * Matrix3x2.CreateRotation(angle) * Matrix3x2.CreateTranslation(point + (offset * scale));
+            Matrix3x2 transform = Matrix3x2.CreateTranslation(-center) * Matrix3x2.CreateScale(scale) * Matrix3x2.CreateRotation((tangentAlignment ? angle : 0) + (rotation * MathF.PI / 180)) * Matrix3x2.CreateTranslation(point + (offset * scale));
             placements[index] = new(glyph, transform);
         }
 
@@ -243,6 +243,9 @@ public sealed partial class MapSession
         float repeatDistance = style.ResolveRepeatDistance(Camera.Zoom);
         bool keepUpright = style.ResolveKeepUpright(Camera.Zoom);
         float maxAngle = style.ResolveMaxAngle(Camera.Zoom);
+        MapSymbolRotationAlignment alignment = style.ResolveRotationAlignment(Camera.Zoom);
+        bool mapAligned = alignment == MapSymbolRotationAlignment.Map;
+        bool followsLine = style.Placement != MapLabelPlacement.AlongLine || alignment != MapSymbolRotationAlignment.Viewport;
         if (accepted.Count >= _options.MaxLabels || !Eligible(feature, paint))
         {
             return;
@@ -298,12 +301,17 @@ public sealed partial class MapSession
         }
         else
         {
+            if (layout is null)
+            {
+                return;
+            }
+
             foreach (MapTilePath path in feature.Paths)
             {
                 Vector2[] line = ProjectLabelPath(path, layer.Extent, item, placement, copy, cameraX, cameraY);
                 double length = SourceLineLength(path, placement.World / (1 << item.Entry.Id.Zoom), layer.Extent);
                 float scale = style.ResolvePointScale(feature, Camera.Zoom);
-                if (length < layout!.Bounds.Width * (double)scale)
+                if (line.Length < 2 || length <= 0 || (followsLine && length < layout!.Bounds.Width * (double)scale))
                 {
                     continue;
                 }
@@ -311,7 +319,7 @@ public sealed partial class MapSession
                 double middleAngle = SourceAnchorAt(path, 0.5).Angle;
                 bool reversed = false;
                 double directionX = Math.Cos(middleAngle);
-                if (keepUpright && (directionX < -0.000001 || (Math.Abs(directionX) <= 0.000001 && Math.Sin(middleAngle) < 0)))
+                if ((mapAligned || style.Placement != MapLabelPlacement.AlongLine) && keepUpright && (directionX < -0.000001 || (Math.Abs(directionX) <= 0.000001 && Math.Sin(middleAngle) < 0)))
                 {
                     Array.Reverse(line);
                     reversed = true;
@@ -333,7 +341,11 @@ public sealed partial class MapSession
 
                     if (style.Placement == MapLabelPlacement.AlongLine)
                     {
-                        GlyphPlacement[]? glyphs = CurvedGlyphs(layout, line, style.Offset, distance, keepUpright, maxAngle, scale, style.ResolveLineOffset(feature, Camera.Zoom));
+                        float rotation = style.ResolvePointRotation(feature, Camera.Zoom);
+                        Vector2 lineOffset = style.ResolveLineOffset(feature, Camera.Zoom);
+                        GlyphPlacement[]? glyphs = followsLine
+                            ? CurvedGlyphs(layout!, line, style.Offset, distance, mapAligned && keepUpright, maxAngle, scale, lineOffset, rotation, mapAligned)
+                            : PointGlyphs(style, layout!, feature, anchor + Vector2.TransformNormal(lineOffset * scale, Matrix3x2.CreateRotation(rotation * MathF.PI / 180)));
                         if (glyphs is not null)
                         {
                             RecordLabel(canvas, layout, style, feature, default, glyphs, accepted, tileBounds);

@@ -73,7 +73,7 @@ public sealed partial class MapLabelStyle
         }
 
         if (!float.IsFinite(pointScale) || pointScale < 0 || !float.IsFinite(pointRotation)
-            || ((placement is not MapLabelPlacement.Point and not MapLabelPlacement.AlongLine && pointScale != 1) || (placement != MapLabelPlacement.Point && pointRotation != 0)))
+            || ((placement is not MapLabelPlacement.Point and not MapLabelPlacement.AlongLine && pointScale != 1) || (placement is not MapLabelPlacement.Point and not MapLabelPlacement.AlongLine && pointRotation != 0)))
         {
             throw new ArgumentOutOfRangeException(nameof(pointScale));
         }
@@ -88,9 +88,9 @@ public sealed partial class MapLabelStyle
             throw new ArgumentException("Symbol translation cannot depend on feature data.", nameof(screenTranslationExpression));
         }
 
-        if (pointRotationExpression is not null && placement != MapLabelPlacement.Point)
+        if (pointRotationExpression is not null && placement is not MapLabelPlacement.Point and not MapLabelPlacement.AlongLine)
         {
-            throw new ArgumentException("Rotation expressions require point placement.", nameof(pointRotationExpression));
+            throw new ArgumentException("Rotation expressions require point or curved-line placement.", nameof(pointRotationExpression));
         }
 
         if (pointScaleExpression is not null && placement is not MapLabelPlacement.Point and not MapLabelPlacement.AlongLine)
@@ -199,7 +199,7 @@ public sealed partial class MapLabelStyle
     /// <summary>Gets the nonnegative uniform scale of point or curved-line geometry and offsets.</summary>
     public float PointScale { get; }
 
-    /// <summary>Gets the clockwise point-symbol rotation in degrees.</summary>
+    /// <summary>Gets additional clockwise point-symbol or along-line glyph rotation in degrees.</summary>
     public float PointRotation { get; }
 
     /// <summary>Gets the optional bounded local point offset expression.</summary>
@@ -208,7 +208,7 @@ public sealed partial class MapLabelStyle
     /// <summary>Gets the optional zoom-only translation expression.</summary>
     public MapStyleExpression? ScreenTranslationExpression { get; }
 
-    /// <summary>Gets the optional feature/zoom point rotation expression.</summary>
+    /// <summary>Gets the optional feature/zoom point or along-line glyph rotation expression.</summary>
     public MapStyleExpression? PointRotationExpression { get; }
 
     /// <summary>Gets the optional feature/zoom point scale expression (feature results at most 64).</summary>
@@ -397,12 +397,12 @@ public sealed partial class MapLabelStyle
         return new((float)x, (float)y);
     }
 
-    /// <summary>Resolves finite point rotation in degrees at camera zoom.</summary>
+    /// <summary>Resolves finite additional point or along-line glyph rotation in degrees at camera zoom.</summary>
     /// <param name="zoom">Finite camera zoom.</param>
     /// <returns>Normalized clockwise rotation.</returns>
     public float ResolvePointRotation(double zoom) => ResolvePointRotation(_translationFeature, zoom);
 
-    /// <summary>Resolves point rotation against feature attributes and camera zoom.</summary>
+    /// <summary>Resolves additional point or along-line glyph rotation against feature attributes and camera zoom.</summary>
     /// <param name="feature">The source feature.</param>
     /// <param name="zoom">Finite camera zoom.</param>
     /// <returns>Normalized clockwise rotation.</returns>

@@ -198,3 +198,11 @@ useを保持し、保持描画の再使用にもlive useが必要です。font�
 `WithSymbolZOrder(MapSymbolZOrder)`またはcamera-only式で`Auto`／`ViewportY`／`Source`を指定できます。手書きAPIの既定は従来どおりSource、MapLibre importの既定はAutoです。AutoとSourceは明示sort keyを優先し、ViewportYは明示keyを使いません。Autoにkeyがなく、またはViewportYで、いずれかのcomponentがoverlapを許可するかignore-placementなら、受理したsymbolを元anchorのviewport Y昇順で描画します。camera enum／overlap／ignore-placementはそのzoomで解決します。
 
 衝突判定は元の配置順で完了してからpainterだけを並べ替えます。glyphのoffset・rotation・可変anchorで元anchor Yを変えず、組み合わせたicon/textも同じanchorを共有します。同値は既存配置順で安定させます。追加queueは候補ごとの保守的CPU予約に含め、1passのfinallyで参照を破棄します。資源所有・GPU完了待ち・stop／drainの契約は変わりません。公式の丸め・同値逆feature順・cross-tile履歴との一致は保証しません。
+
+### 線上文字の向きと追加回転
+
+`MapLabelStyle.WithRotationAlignment`は`Auto`／`Map`／`Viewport`／`ViewportGlyph`またはcamera-only式を受け取ります。MapLibreの`text-rotation-alignment`も同じ経路です。単一行の準備済み文字に対し、line／line-centerのAutoはMap（glyphの中心と軸を線へ追従）、Viewportは元の線anchor位置でparagraph全体を水平配置、ViewportGlyphは中心だけ線へ追従しglyphの軸はviewportに保ちます。現在のcameraはbearing／pitchが0なのでpoint配置のMapとViewportは同じ結果です。
+
+既存`PointRotation`／式／`ResolvePointRotation`をline glyphの追加回転にも使えます。`text-rotate`は接線またはviewport軸に加算し、map-aligned glyphの中心位置は動かしません。viewport captionは全体をanchor周りに回します。viewport offsetは回転前のlocal座標、map-aligned offsetは既存のtangent／normal座標です。map-alignedのみkeep-uprightと曲がり角制限を使います。
+
+Viewportはcaption幅より短い有効な線でも配置しますが、空／退化した線からanchorを捏造しません。候補予約、元source anchorの所有権、衝突box、atlasの外部所有・GPU完了待ち、painter Yの元anchorは既存経路を共有します。文字整形／IO／uploadをRecord内へ追加しません。複数行line catalog、縦書き、非zero pitch／bearingや公式の曲線配置との一致は未対応／未検証です。

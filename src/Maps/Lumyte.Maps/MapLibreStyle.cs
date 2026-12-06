@@ -559,7 +559,7 @@ public static class MapLibreStyle
 
     private static MapStyleLayer TextSymbol(string id, string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts)
     {
-        Check(layout, "visibility", "symbol-sort-key", "symbol-z-order", "symbol-avoid-edges", "symbol-placement", "text-field", "text-font", "text-size", "text-max-width", "text-line-height", "text-letter-spacing", "text-justify", "text-anchor", "text-offset", "text-radial-offset", "text-variable-anchor", "text-variable-anchor-offset", "text-padding", "text-allow-overlap", "text-overlap", "text-optional", "text-ignore-placement", "text-transform", "symbol-spacing", "text-keep-upright", "text-max-angle", "text-rotate");
+        Check(layout, "visibility", "symbol-sort-key", "symbol-z-order", "symbol-avoid-edges", "symbol-placement", "text-field", "text-font", "text-size", "text-max-width", "text-line-height", "text-letter-spacing", "text-justify", "text-anchor", "text-offset", "text-radial-offset", "text-variable-anchor", "text-variable-anchor-offset", "text-padding", "text-allow-overlap", "text-overlap", "text-optional", "text-ignore-placement", "text-transform", "symbol-spacing", "text-keep-upright", "text-max-angle", "text-rotate", "text-rotation-alignment");
         _ = OptionalFlag(layout, "text-optional");
         Check(paint, "text-color", "text-opacity", "text-halo-width", "text-halo-color", "text-halo-blur", "text-translate", "text-translate-anchor");
         if (texts is null || !texts.TryGetValue(id, out MapLibreTextCatalog? catalog) || catalog is null)
@@ -707,14 +707,30 @@ public static class MapLibreStyle
         }
 
         (float rotation, MapStyleExpression? rotationExpression) = Rotation(layout, "text-rotate");
-        if (!float.IsFinite(rotation) || (placement == MapLabelPlacement.AlongLine && rotation != 0))
+        if (!float.IsFinite(rotation))
         {
-            throw new NotSupportedException("text-rotate requires finite point rotation; line rotation is unsupported.");
+            throw new NotSupportedException("text-rotate requires finite rotation.");
         }
 
         (Vector2 screenTranslation, MapStyleExpression? screenExpression) = Translation(paint, "text");
         bool overlap = PlacementBoolean(layout, "text-allow-overlap");
         MapLabelStyle labels = LinePoliciesStyle(VariableAnchorsStyle(TextOffsetStyle(MapLabelStyle.Icons(prepared, selector, placement == MapLabelPlacement.AlongLine ? Vector2.Zero : offset, anchor, !overlap, InitialCollisionPadding(layout, "text"), haloWidth, haloColor, placement, placementName == "line" ? spacing : 0, upright, maxAngle, pointScale: pointScale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "text"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: sizeExpression, colorExpression: colorExpression, colorOpacity: (float)opacity, haloColorExpression: haloColorExpression, opacityExpression: opacityExpression, haloWidthExpression: haloWidthExpression), offsetExpression, catalog.Size, radialOffset, offset), layout, catalog.Size), spacingExpression, uprightExpression, angleExpression);
+        if (layout.TryGetProperty("text-rotation-alignment", out JsonElement alignment) && alignment.ValueKind == JsonValueKind.Array)
+        {
+            labels = labels.WithRotationAlignment(MapStyleExpression.Parse(alignment.GetRawText()));
+        }
+        else
+        {
+            labels = labels.WithRotationAlignment(String(layout, "text-rotation-alignment", "auto") switch
+            {
+                "auto" => MapSymbolRotationAlignment.Auto,
+                "map" => MapSymbolRotationAlignment.Map,
+                "viewport" => MapSymbolRotationAlignment.Viewport,
+                "viewport-glyph" => MapSymbolRotationAlignment.ViewportGlyph,
+                _ => throw new NotSupportedException("Unsupported text-rotation-alignment."),
+            });
+        }
+
         if (glyphFields)
         {
             string widthJson = paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("text-halo-width", out JsonElement fieldWidth) ? fieldWidth.GetRawText() : "0";

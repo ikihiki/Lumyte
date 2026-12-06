@@ -2449,7 +2449,7 @@ public sealed partial class CartographicStyleTests
     /// <summary>Prepared text cannot silently use mismatched shaping metadata or unsupported combined symbols.</summary>
     /// <param name="layout">Unimplemented or incompatible text settings.</param>
     [Theory]
-    [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"symbol-placement":"line","text-rotate":10}""")]
+    [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"symbol-placement":"line","text-rotate":10,"text-rotation-alignment":"invalid"}""")]
     [InlineData("""{"text-field":"Cafe","text-font":["Other"]}""")]
     [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"text-size":-1,"symbol-placement":"line"}""")]
     [InlineData("""{"text-field":"Cafe","text-font":["Test Font"],"icon-image":"marker"}""")]
@@ -3604,7 +3604,7 @@ public sealed partial class CartographicStyleTests
         canvas.Begin();
         Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
         Assert.Equal(0, canvas.End().Count);
-        Assert.Throws<ArgumentException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D>(), placement: MapLabelPlacement.AlongLine, pointRotationExpression: MapStyleExpression.Parse("""["zoom"]""")));
+        Assert.Throws<ArgumentException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D>(), placement: MapLabelPlacement.LineCenter, pointRotationExpression: MapStyleExpression.Parse("""["zoom"]""")));
     }
 
     /// <summary>Camera scale reaches literal and selected icon transforms.</summary>

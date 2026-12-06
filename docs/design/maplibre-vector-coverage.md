@@ -105,7 +105,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.icon-anchor`: 基本対応（literal 9 anchors、prepared icon bounds基準）
 - `layout.icon-pitch-alignment`: 未対応
 - `layout.text-pitch-alignment`: 未対応
-- `layout.text-rotation-alignment`: 未対応
+- `layout.text-rotation-alignment`: 制限付き（prepared単一行textでauto／map／viewport／viewport-glyphのliteral・camera式。mapは線接線、viewportはanchor位置の全体label、viewport-glyphは線上glyph中心＋viewport軸。pointはbearing/pitch0でmapとviewport一致。公式曲線／縦書き／pitch比較未完）
 - `layout.text-field`: 部分対応（literal／対応済み文字列式、application-shaped outlineまたは明示的に配置済みSDF glyph run catalogが必須。自動glyph shapingは未完）
 - `layout.text-font`: 部分対応（literal stackとprepared catalogの完全一致を検証。font取得・整形は外部）
 - `layout.text-size`: 制限付き（prepared point／line・line-center outline／SDF runをliteral／camera・feature式でuniform拡縮。lineはglyph間隔・path適合もscale、0は非表示、feature scale上限64。再整形・公式glyph配置一致は未完）
@@ -119,7 +119,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.text-anchor`: 基本対応（point、literal 9 anchors、prepared bounds基準）
 - `layout.text-max-angle`: 制限付き（literal／camera数値式、0..180度、prepared outline間のbend制限。feature依存は拒否、公式glyph配置比較未完）
 - `layout.text-writing-mode`: 未対応
-- `layout.text-rotate`: 部分対応（prepared point textのliteral／feature・camera式角度。SDF runのcamera0/90・DPIをVulkan検証、line rotation／公式比較は未対応）
+- `layout.text-rotate`: 制限付き（prepared point／line textのliteral・feature／camera式角度。lineはmap接線またはviewport軸に追加回転、glyph中心を保持。SDF pointとvector lineの0/90・DPIをVulkan検証。公式曲線／shaping／pitch比較未完）
 - `layout.text-padding`: 制限付き（scalar literal／camera数値式、logical pixels[0,512]、point／lineの衝突・source edge判定。feature依存・配列は仕様に合わせ拒否、公式配置比較未完）
 - `layout.text-keep-upright`: 制限付き（prepared line text、literal／camera boolean式、strict型検証。line方向とglyph単位方向判定へ適用、公式比較未完）
 - `layout.text-transform`: 基本対応（literal none／uppercase／lowercase。Invariant case、公式Unicode差分未検証）
@@ -2307,3 +2307,43 @@ double-only resolver. All complete suites passed after that correction. No
 implemented-unverified work remains in this group; all changes local/unpushed.
 No hardware/Browser/AOT, official rounding/tie/bucket/history/golden equivalence
 is claimed. Comprehensive coverage and other ledger gaps remain unfinished.
+
+## Prepared line text rotation/alignment group
+
+MapSymbolRotationAlignment and immutable MapLabelStyle.WithRotationAlignment
+literal/camera-only policy connect text-rotation-alignment auto/map/viewport/
+viewport-glyph for prepared point and AlongLine text. Auto selects tangents for
+line and viewport for point. Whole-label Viewport uses source anchor plus rotated
+local offset with one shared paragraph transform; ViewportGlyph keeps line-following
+glyph centers but their axes in viewport coordinates. Map alignment retains
+existing direction normalization and tangent bend checks. Explicit text-rotate
+now composes literal/feature/camera rotation with tangent or viewport glyph axes;
+source positions stay separate from field sampling coordinates. Whole viewport
+captions rotate around the paragraph anchor. Current camera has bearing/pitch0;
+point map/viewport equivalence is not general camera alignment support.
+
+Only actual nonzero line segments produce viewport anchors; short valid segments
+can carry a wider viewport caption without imposing along-line text length.
+Legacy hand-written LineCenter admission remains unchanged. All prepared line
+catalogs still require one line. Existing candidate/CPU/output preflight,
+source/fallback/world-copy anchor ownership, collision padding/halo, painter queue
+anchorY and GPU use/submission/stop-drain contracts are preserved. Alignment is
+strictly prevalidated even with absent features; no shaping/network/native owner/
+cache/upload machinery is added inside Record. Existing point-named rotation API
+is retained for source/binary compatibility. Official curved shaping/vertical text/
+nonzero camera/reference pixel equivalence remain unfinished.
+
+Verified complete official Fallout MapsSession796 passed/0 skipped, including31
+actual software-Vulkan tests (/tmp/lumyte-line-orientation-complete.log;2m41s
+tests). Seven CPU transform scenarios cover map/auto/viewport/viewport-glyph with
+additional0/90 rotation; a camera alignment/feature rotation and clone/reset/enum
+fact, five malformed camera-output cases with no source features, a short valid
+line case and two empty/collapsed line cases pass. New native fixture36 readbacks
+covers three concrete modes x camera rotation0/90 xDPI1/1.5/2 x immediate/retained:
+known glyph centers, distinguishing rotated edges, outside ink and transformed
+whole-buffer equivalence. Nullable line-layout guard fixed, obsolete point-only
+rotation rejection tests updated to invalid enum/unsupported legacy placement,
+and final full suite rerun after degenerate-line hardening and viewport-glyph
+completion. No implemented-unverified work remains in this group; changes remain
+local/unpushed. Mesa lavapipe is not hardware/Browser/AOT or official golden/
+curved-shaping/pitch parity. Comprehensive coverage and other ledger gaps remain.
