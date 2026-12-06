@@ -3295,3 +3295,23 @@ Logs /tmp/lumyte-browser-wheel-diagnostics.log,
 /tmp/lumyte-browser-wheel-state.log and /tmp/lumyte-browser-wheel-main-thread.log.
 Verifier syntax check passed; no relaxed assertions, synthetic DOM wheel,
 increased original input timeout or success claim. Dedicated browsers cleaned up.
+
+Browser input/presentation diagnosis remains OPEN: minimal native DOM wheel,
+real pointer capture/drag/release and continuous WebGPU clear controls all passed
+under the same Chrome159/SwiftShader flags. The map's first native wheel before
+pan also passed; repositioning the scrolled canvas did not fix post-pan failure.
+Waiting two animation frames after observed camera mutation reveals WebGPU
+loss: `A valid external Instance reference no longer exists.` Device recreation
+can follow while the public app state again says Running. This is a concrete
+presentation/device-loss failure, not proof of its underlying root cause.
+The strict verifier now waits that frame boundary, classifies graphics failures
+from console warnings/info as well as errors, and rejects device loss promptly;
+no synthetic input, retries or reduced assertion coverage. Classification's two
+Node regressions passed; full strict Browser verifier still FAILED on the newly
+explicit loss (/tmp/lumyte-browser-loss-strict.log). Broader Browser group stays
+IMPLEMENTED/PARTIALLY VERIFIED, not complete. Temporary adapter/GPU wrapper
+retention experiment did not help and its generated artifact was restored.
+Control logs: /tmp/lumyte-minimal-wheel.log,
+/tmp/lumyte-minimal-wheel-capture.log, /tmp/lumyte-minimal-wheel-webgpu.log,
+/tmp/lumyte-browser-wheel-first.log, /tmp/lumyte-browser-wheel-visible.log,
+/tmp/lumyte-browser-wheel-frame.log, /tmp/lumyte-browser-adapter-lifetime.log.

@@ -1,5 +1,6 @@
 import { browserGpuArguments, requiresSoftwareWebGpu, installBrowserGpuAudit, verifySoftwareWebGpu } from "../../tools/graphics/browser-gpu.mjs";
 import assert from "node:assert/strict";
+import { isGraphicsFailure } from "./browser-diagnostics.mjs";
 import { spawn } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -76,14 +77,14 @@ try {
         } else if (message.method === "Log.entryAdded") {
             const entry = message.params.entry;
             if (entry.source !== "network") {
-                if (entry.level === "error" || /Destroyed texture|Validation Error|Error while parsing WGSL|[Ii]nvalid (?:command|bind|pipeline)/.test(entry.text)) errors.push(entry.text);
+                if (entry.level === "error" || isGraphicsFailure(entry.text)) errors.push(entry.text);
                 else progress.push(entry.text);
             }
         } else if (message.method === "Runtime.exceptionThrown") {
             errors.push(message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text);
         } else if (message.method === "Runtime.consoleAPICalled") {
             const text = message.params.args.map(value => value.description ?? String(value.value)).join(" ");
-            if (message.params.type === "error") { errors.push(text); }
+            if (message.params.type === "error" || isGraphicsFailure(text)) { errors.push(text); }
             else { progress.push(text); }
         }
     });
@@ -185,6 +186,7 @@ try {
     async function cameraUntil(predicate) {
         const limit = Date.now() + 10000;
         while (Date.now() < limit) {
+            assert.deepEqual(errors, [], "Browser input lost its graphics device: " + progress.slice(-10).join("\n"));
             const camera = await readCamera();
             if (predicate(camera)) return camera;
             await delay(25);
@@ -192,6 +194,10 @@ try {
         assert.fail("Actual input did not update camera: " + await readCamera() + "; state=" + await evaluate("globalThis.lumyteMapsProbe.GetState()") + "; DOM=" + JSON.stringify(await evaluate("globalThis.__mapInputEvents")) + "; errors=" + JSON.stringify(errors) + "; progress=" + JSON.stringify(progress.slice(-10)));
     }
     const panned = await cameraUntil(camera => Math.abs(camera[0] - initialCamera[0] + 28.125) < 1e-8);
+    // Camera mutation is not presentation completion; let the browser process the
+    // pan's frame boundary before routing the next physical wheel transaction.
+    await evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))");
+    assert.deepEqual(errors, [], "Pan presentation reported a graphics failure");
     const wheelPoint = { x: start.x + 80, y: start.y - 40 };
     await command("Input.dispatchMouseEvent", { type: "mouseMoved", ...wheelPoint });
     await command("Input.dispatchMouseEvent", { type: "mouseWheel", ...wheelPoint, deltaX: 0, deltaY: -120 });

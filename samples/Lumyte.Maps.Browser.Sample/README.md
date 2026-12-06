@@ -20,3 +20,5 @@ node samples/Lumyte.Maps.Browser.Sample/verify-browser.mjs
 現在の検証では、提示済み入力幾何の公開 hit-test を待ってから CDP 入力を配送します。パン・wheel anchor・取得 zoom 0→1 の追加4枚の採用／再記録は成功しましたが、終了時に `A valid external Instance reference no longer exists.` が報告される未解決条件があります。Browser 全体を合格とは扱いません。raw log と制約は [検証記録](../../tests/Maps/IMPLEMENTATION-EVIDENCE.md) を参照してください。
 
 MapLibre継続実装のローカル検証では、手書き`MapStyle`を背景・面・線・camera式を含むv8 JSONの読込みへ変更しています。厳格なtrim付きWASM生成で見つかったreflection依存を修正し、生成・実BrowserでのMVT採用・13命令の記録・保持描画再利用まで確認しました。ただし完全な検証はwheelのCDP入力timeoutで失敗しています。入力・終了処理・GPU画素まで合格したものではありません（`/tmp/lumyte-maplibre-browser-final-execution.log`）。
+
+追跡診断では、初回wheelは成功し、パン後の2 animation frameを待つと`A valid external Instance reference no longer exists.`というGPU喪失が見つかりました。検証器はconsoleのwarning/info経由のGPUエラーも失敗として扱い、パン後の描画境界で停止させます。最小DOM・pointer capture・単純WebGPUの対照試験は成功しましたが、地図のBrowser全体試験は未解決です。`node --test samples/Lumyte.Maps.Browser.Sample/browser-diagnostics.test.mjs`で診断分類を確認できます。
