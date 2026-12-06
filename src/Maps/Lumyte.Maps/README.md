@@ -417,3 +417,14 @@ expressions, nearest-edge colors at joins/crossings differ from official mesh
 interpolation, and source tiling/clipping/general geometry/official parity are
 unfinished. World-source high-zoom precision can reject collapsed float geometry
 rather than silently discard source fractions.
+
+Explicit inline source tile clipping is available through
+`GeoJsonLineTilePreparation.Parse` in the MVT preparation assembly. It preserves
+original fractional gradient ranges across adjacent tile pieces; it does not
+create new tile-local0..1 ranges. It is a host-driven CPU preparer, not automatic
+Session/source registration or buffered seam reconstruction. See that assembly's
+README for cumulative capacities, zoom/precision and inclusive-edge restrictions.
+
+The pinned MapLibre reference explicitly requires line-gradient to be absent
+when line-dasharray or line-pattern is present. Rejecting those combinations is
+a specification boundary, not a request to implement a nonstandard combination.

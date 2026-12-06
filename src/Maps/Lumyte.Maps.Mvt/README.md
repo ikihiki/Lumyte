@@ -235,3 +235,30 @@ legacy numeric opacity functions. Dash combinations still reject explicitly. Ori
 unchanged, including narrower supplied ranges; data tiling/clipping itself is
 still unimplemented. Sampled color curves/nearest-segment joins are approximate,
 not official render parity or comprehensive property support.
+
+#### Explicit one-tile source-metric clipping
+
+`GeoJsonLineTilePreparation.Parse` prepares one zoom0..16 XYZ tile from the same
+strict inline line-only FeatureCollection. X wraps; invalid Y/unsupported zoom
+reject before parsing. Source preparation and output clipping share one cumulative
+profile reservation. The output extent is `WorldExtent >> zoom`, so tile-local
+vertices keep the world quantization scale rather than silently resampling into
+an unrelated fixed MVT extent.
+
+Liang-Barsky cuts interpolate the **original source fractions** at cut endpoints,
+retain original total source-component length/IDs/attributes/revision, split
+exit/reentry into separate paths, and omit point-only tangencies. Positive-length
+pieces that collapse at quantization precision reject rather than quietly
+changing coverage. Output is immutable and detached from caller UTF8 bytes;
+shared immutable source metadata is conservatively included in retained charges.
+Cancellation is checked before preparation and between bounded vertices/features.
+
+This is explicit CPU preparation, not a new automatic tiled registration/stage,
+HTTP cache, or general GeoJSON source. Tile bounds are inclusive; default buffer is zero;
+boundary-aligned paths can appear in both adjacent tiles. An optional nonnegative
+tile-coordinate buffer (at most one extent, within signed coordinate capacity)
+keeps cut caps outside owner regions without changing the reported extent. The
+host must select sufficient buffer for its stroke envelope and preserve exact
+owner clipping/order; the zero-buffer default does not guarantee seam-free caps. World-coordinate
+quantization and interpolation of fractions on quantized segments remain explicit
+precision limits; no arbitrary curved/buffered seam or official parity claim.
