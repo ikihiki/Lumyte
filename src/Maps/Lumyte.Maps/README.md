@@ -228,3 +228,19 @@ point pair／fitは従来どおりです。lineのicon＋text pairは下記の�
 スタイルの数値評価はDoubleだけに限定せず、MVTのFloat／Double／Int64／UInt64／SInt64と、手書きfeatureのCLR整数・Decimalも有限数として扱います。size／rotation／opacity／halo／padding／offset／gap／blur／sortと配列componentで同じ型判定を使い、既存の非負・範囲・float変換上限は変えません。小整数型を含めても、Bool・Char・String・任意のIConvertibleは数値にしません。
 
 dynamic paint／dashの暗黙Convertは廃止しました。文字列やbooleanを数値へ変える場合は式の`to-number`を明示してください。既存paintのnull時literal fallbackは維持しており、全propertyのMapLibre default／型推論を完成させる変更ではありません。wire MVTに配列型を追加していません。準備・記録の予算、式の実行上限、原子性、GPU資源の外部所有／stop-drainは従来どおりです。
+
+Explicit color/SDF sprite upload
+-------------------------------
+MapSpriteUpload.StartAsync accepts immutable metadata plus caller-stable RGBA8
+memory and an explicit source-retention/preparation budget. Color sprites use
+sRGB textures and nearest sampling; explicitly encoded homogeneous SDF sprites
+use linear UNORM textures and linear reconstruction. Mixed color/SDF manifests
+are rejected before GPU allocation; split them into separate verified atlases.
+The source bytes are copied before submission and need not remain live after
+StartAsync returns. CompleteAsync transfers destination ownership once only
+after confirmed completion; cancelled waits keep the operation alive.
+Always await DisposeAsync, including on failure/abandonment, to drain staging.
+The returned MapSpriteAtlasOwner retains its separate consuming-submission lease
+contract. Logical byte charging does not prove driver RSS/global concurrency
+limits; the device and externally retained owners remain host-managed.
+MapLibreGlyphUpload now delegates to this same lifetime implementation.

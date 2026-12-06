@@ -1,4 +1,3 @@
-using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Text;
 using Lumyte.Graphics.Vulkan;
@@ -18,35 +17,17 @@ public sealed partial class MapVisualTests
     public async Task RasterSpritePixelsAsync()
     {
         using var device = VulkanDevice.Create();
-        IGraphicsTexture texture = device.CreateTexture(new() { Width = 4, Height = 2, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.CopyDestination | TextureUsage.Sampled });
         byte[] row = [255, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 128];
         byte[] rgba = [.. row, .. row];
-        uint alignment = device.GetTextureCopyLayout(texture.Format).BytesPerRowAlignment;
-        uint pitch = ((16 + alignment - 1) / alignment) * alignment;
-        byte[] padded = new byte[pitch * 2];
-        rgba.AsSpan(0, 16).CopyTo(padded);
-        rgba.AsSpan(16, 16).CopyTo(padded.AsSpan((int)pitch));
-        using (IGraphicsBuffer<byte> upload = device.CreateBuffer<byte>(new() { Count = (ulong)padded.Length, Usage = BufferUsage.CopySource, Memory = MemoryPreference.Upload }))
-        using (IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new()))
-        {
-            await upload.MapAsync();
-            upload.CopyFrom(padded);
-            upload.Unmap();
-            var read = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyRead);
-            var write = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyWrite);
-            commands.Barrier(new BufferBarrierDesc<byte> { Buffer = upload.SliceElements(0, upload.Count), Before = new(PipelineStage.Host, ResourceAccess.HostWrite), After = read });
-            commands.Barrier(new TextureBarrierDesc { Texture = texture, Range = new(0, 1, 0, 1), BeforeState = TextureState.Undefined, AfterState = TextureState.CopyDestination, Before = default, After = write });
-            commands.CopyBufferToTexture(new() { Buffer = upload.SliceElements(0, upload.Count), BytesPerRow = pitch, RowsPerImage = 2 }, new() { Texture = texture, Width = 4, Height = 2 });
-            commands.Barrier(new TextureBarrierDesc { Texture = texture, Range = new(0, 1, 0, 1), BeforeState = TextureState.CopyDestination, AfterState = TextureState.Sampled, Before = write, After = new(PipelineStage.VertexShader | PipelineStage.FragmentShader | PipelineStage.ComputeShader, ResourceAccess.ShaderRead) });
-            commands.Finish();
-            using IGraphicsSubmission submitted = device.Queue.Submit([commands]);
-            await submitted.WaitAsync();
-        }
-
-        IGraphicsTextureView view = texture.CreateView();
-        IGraphicsSampler sampler = device.CreateSampler(new() { MinFilter = FilterMode.Nearest, MagFilter = FilterMode.Nearest, MipmapFilter = FilterMode.Nearest, AddressU = AddressMode.ClampToEdge, AddressV = AddressMode.ClampToEdge });
         var manifest = MapLibreSpriteManifest.Parse("""{"icon":{"x":2,"y":0,"width":2,"height":2}}""", 4, 2);
-        await using var atlas = MapSpriteAtlasOwner.AdoptUploaded(texture, view, sampler, manifest);
+        long sourceBytes = rgba.Length + manifest.EstimatedMetadataBytes;
+        await Assert.ThrowsAsync<ArgumentException>(() => MapSpriteUpload.StartAsync(device, manifest, rgba.AsMemory(0, 4), sourceBytes, 1048576));
+        await Assert.ThrowsAsync<ArgumentException>(() => MapSpriteUpload.StartAsync(device, manifest, rgba, 1, 1048576));
+        await Assert.ThrowsAsync<ArgumentException>(() => MapSpriteUpload.StartAsync(device, manifest, rgba, sourceBytes, 1048576, new(8, 0.75f)));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => MapSpriteUpload.StartAsync(device, manifest, rgba, sourceBytes, 1));
+        await using MapSpriteUpload upload = await MapSpriteUpload.StartAsync(device, manifest, rgba, sourceBytes, 1048576);
+        Array.Fill(rgba, (byte)0);
+        await using MapSpriteAtlasOwner atlas = await upload.CompleteAsync();
         foreach (float opacity in new[] { 0f, 0.5f, 1f })
         {
             foreach (float dpi in new[] { 1f, 2f })

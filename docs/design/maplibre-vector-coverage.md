@@ -2515,3 +2515,9 @@ All changes local; publication remains stopped.
 - StartAsync returns an owned submitted operation. CompleteAsync only transfers destination/view/sampler into MapSpriteAtlasOwner after confirmed completion. Cancelling the wait retains in-flight resources; untransferred disposal waits without cancellation, and failed waits/cleanup retain progress for retry.
 - Native glyph pixel fixture now uses the production upload operation rather than a test-only uploader. It checks pre-cancel/budget rejection, cancelled completion then successful retry, single transfer, abandonment/drained repeated disposal and existing glyph alpha/halo/DPI/immediate-retained equality.
 - Session904 passed0skip including34 actual Vulkan tests; tile/HTTP285 passed0skip. Opaque driver memory, wait/device-loss failure injection, global upload scheduling, device recovery and Browser validation remain incomplete.
+
+## Shared color/SDF upload group
+- Generalized verified upload ownership into MapSpriteUpload in the own 2D map core, with an unchanged glyph adapter. Added sRGB color texture/nearest sampling and explicit all-SDF linear UNORM mode, checked source-memory/manifest/reservation compatibility before native allocation.
+- Copies source bytes before StartAsync returns; source mutation afterwards cannot alter submitted staging. Destination transfers only after completion; existing cancelled-wait/drain/retirement rules remain shared, not duplicated.
+- Native raster pixel fixture now uses production upload and verifies bad length/source charge/mode/budget rejection, source mutation independence, atlas subregions, color/alpha/rotation/DPI; glyph suite continues through same implementation.
+- Session904 passed0skip including34 Vulkan tests; tile/HTTP285 passed0skip. Mixed-format atlases must still be split. Global scheduling/device recovery/driver memory proof and Browser parity remain open.
