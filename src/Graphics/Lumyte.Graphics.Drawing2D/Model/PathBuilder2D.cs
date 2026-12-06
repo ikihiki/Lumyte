@@ -62,6 +62,81 @@ public sealed class PathBuilder2D
         _segments.Add(new PathSegment2D(PathVerb2D.Close, default, default, default));
     }
 
+    /// <summary>Appends a closed polygon with quadratic corner rounding, preserving winding and clipping trim distances to half adjacent edges.</summary>
+    /// <param name="vertices">Stable finite vertices; repeated closing and adjacent duplicate points are normalized.</param>
+    /// <param name="cornerDistance">Nonnegative logical distance trimmed along both edges of each corner, not a circular radius.</param>
+    /// <param name="maxVertices">Positive input cap, at most65536.</param>
+    /// <param name="cancellationToken">Preparation stop signal; failure or cancellation leaves existing contours unchanged.</param>
+    public void AddRoundedPolygon(ReadOnlySpan<Vector2> vertices, float cornerDistance, int maxVertices = 65536, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!float.IsFinite(cornerDistance) || cornerDistance < 0 || maxVertices is < 3 or > 65536 || vertices.Length > maxVertices)
+        {
+            throw new ArgumentOutOfRangeException(nameof(cornerDistance));
+        }
+
+        var points = new List<Vector2>(vertices.Length);
+        foreach (Vector2 point in vertices)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ModelValidation2D.Vector(point, nameof(vertices));
+            if (points.Count == 0 || points[^1] != point)
+            {
+                points.Add(point);
+            }
+        }
+
+        if (points.Count > 1 && points[0] == points[^1])
+        {
+            points.RemoveAt(points.Count - 1);
+        }
+
+        if (points.Count < 3)
+        {
+            throw new ArgumentException("A rounded polygon requires at least three nonadjacent vertices.", nameof(vertices));
+        }
+
+        var prepared = new PathBuilder2D();
+        for (int index = 0; index < points.Count; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Vector2 current = points[index];
+            Vector2 previous = points[(index + points.Count - 1) % points.Count];
+            Vector2 next = points[(index + 1) % points.Count];
+            double ax = previous.X - (double)current.X;
+            double ay = previous.Y - (double)current.Y;
+            double bx = next.X - (double)current.X;
+            double by = next.Y - (double)current.Y;
+            double beforeLength = Math.Sqrt((ax * ax) + (ay * ay));
+            double afterLength = Math.Sqrt((bx * bx) + (by * by));
+            double trim = Math.Min(cornerDistance, Math.Min(beforeLength, afterLength) / 2);
+            var before = new Vector2((float)(current.X + (ax * trim / beforeLength)), (float)(current.Y + (ay * trim / beforeLength)));
+            var after = new Vector2((float)(current.X + (bx * trim / afterLength)), (float)(current.Y + (by * trim / afterLength)));
+            if (index == 0)
+            {
+                prepared.MoveTo(before);
+            }
+            else
+            {
+                prepared.LineTo(before);
+            }
+
+            if (trim == 0)
+            {
+                prepared.LineTo(after);
+            }
+            else
+            {
+                prepared.QuadraticTo(current, after);
+            }
+        }
+
+        prepared.Close();
+        cancellationToken.ThrowIfCancellationRequested();
+        _segments.AddRange(prepared._segments);
+        _hasCurrentPoint = true;
+    }
+
     /// <summary>Copies the current segments into an independent immutable path.</summary>
     /// <returns>The immutable path.</returns>
     public Path2D Build() => new(_segments);

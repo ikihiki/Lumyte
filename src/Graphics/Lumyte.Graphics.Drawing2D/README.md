@@ -202,3 +202,16 @@ record and generic paint-program shader routes interpret both bits. Typed GPU
 record size/layout is unchanged. No new offscreen target, image allocation,
 resource ownership or submission lifetime is introduced. This is a path mask
 control, not a promise that filtered paints or geometric clip edges become binary.
+
+Rounded polygon path preparation
+-------------------------------
+PathBuilder2D.AddRoundedPolygon appends a closed quadratic-rounded contour while
+preserving input winding. cornerDistance trims along each adjacent edge (not a
+circular radius), clamped to half both edge lengths to avoid crossing neighboring
+corner cuts. Adjacent duplicate and repeated closing vertices normalize before
+construction. Input is bounded to at most65536 vertices; generation checks
+cancellation and commits segments only after complete validation/preparation.
+No native resources or references to mutable vertex input are retained. Opposite
+winding contours can be appended for holes. This is a logical-coordinate path
+primitive, not MapLibre meter-distance conversion or an arbitrary polygon offset
+/ boolean repair algorithm.
