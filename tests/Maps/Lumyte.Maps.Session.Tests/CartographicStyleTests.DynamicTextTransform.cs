@@ -102,4 +102,58 @@ public sealed partial class CartographicStyleTests
         string hidden = Layer.Replace("\"text-field\"", "\"visibility\":\"none\",\"text-field\"", StringComparison.Ordinal);
         Assert.Empty(MapLibreTextDemand.CollectLayer(hidden, [feature], [0], applyLayerEligibility: true).Texts);
     }
+
+    /// <summary>Admission limits apply before shaping even for hidden or short-circuited filters.</summary>
+    [Fact]
+    public void EligibleLogicalTextResourceLimits()
+    {
+        string wide = "[\"all\"," + string.Join(",", Enumerable.Repeat("true", 1024)) + "]";
+        string deep = "true";
+        for (int depth = 0; depth < 33; depth++)
+        {
+            deep = "[\"none\"," + deep + "]";
+        }
+
+        foreach (string filter in new[] { wide, deep, "[\"any\",true,[\"==\",\"kind\",\"road\"]]" })
+        {
+            string layer = "{\"type\":\"symbol\",\"filter\":" + filter + ",\"layout\":{\"visibility\":\"none\",\"text-field\":\"Road\"}}";
+            int callbacks = 0;
+            Assert.ThrowsAny<Exception>(() => MapLibreTextDemand.PrepareLayerCatalog(
+                layer,
+                [],
+                [0],
+                ["Font"],
+                (text, _, _, _, _) =>
+                {
+                    callbacks++;
+                    return Layout(text);
+                },
+                applyLayerEligibility: true));
+            Assert.Equal(0, callbacks);
+        }
+    }
+
+    /// <summary>Repeated lazy predicates consume the aggregate execution budget before any shaping callback.</summary>
+    [Fact]
+    public void EligibleLogicalTextExecutionLimits()
+    {
+        string filter = "[\"all\"," + string.Join(",", Enumerable.Repeat("[\"==\",[\"get\",\"kind\"],\"road\"]", 20)) + "]";
+        string layer = "{\"type\":\"symbol\",\"filter\":" + filter + ",\"layout\":{\"text-field\":\"Road\"}}";
+        var feature = new MapTileFeature(1, MapGeometryType.Point, [], [new("kind", "road")]);
+        Assert.Equal("Road", Assert.Single(MapLibreTextDemand.CollectLayer(layer, [feature], [0], applyLayerEligibility: true).Texts));
+        int callbacks = 0;
+        Assert.Throws<InvalidOperationException>(() => MapLibreTextDemand.PrepareLayerCatalog(
+            layer,
+            [feature],
+            [0, 1],
+            ["Font"],
+            (text, _, _, _, _) =>
+            {
+                callbacks++;
+                return Layout(text);
+            },
+            maxNodeEvaluations: 40,
+            applyLayerEligibility: true));
+        Assert.Equal(0, callbacks);
+    }
 }

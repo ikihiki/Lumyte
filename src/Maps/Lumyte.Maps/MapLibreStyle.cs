@@ -217,7 +217,7 @@ public static class MapLibreStyle
 
     private static JsonNode ModernDemandFilter(JsonElement filter, ref int nodes)
     {
-        if (++nodes > 1024 || filter.GetRawText().Length > 65536)
+        if (++nodes > 1024)
         {
             throw new NotSupportedException("Filter preparation limit exceeded.");
         }
@@ -241,9 +241,9 @@ public static class MapLibreStyle
             }
 
             var children = new JsonArray(op == "none" ? "any" : op);
-            foreach (JsonElement child in filter.EnumerateArray().Skip(1))
+            for (int index = 1; index < filter.GetArrayLength(); index++)
             {
-                children.Add(ModernDemandFilter(child, ref nodes));
+                children.Add(ModernDemandFilter(filter[index], ref nodes));
             }
 
             return op == "none" ? new JsonArray("!", children) : children;

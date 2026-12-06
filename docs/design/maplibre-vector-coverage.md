@@ -3609,3 +3609,11 @@ bounded selector compilation. Legacy filters still reject. Full official Session
 1709 passed, 67 GPU skipped; Maps363 passed, zero failures/build diagnostics
 (/tmp/lumyte-demand-logical-fixed.log and /tmp/lumyte-demand-logical-maps.log).
 No new GPU/official parity claim; comprehensive coverage remains unfinished.
+
+Demand-safety group VERIFIED LOCALLY for CPU: logical normalization avoids
+repeated subtree serialization; whole-layer64KiB/depth32 and1024 logical-node
+admission remain. Adversarial hidden/wide/deep/mixed-legacy admission and aggregate
+execution-budget regressions run before shaping. Full official Session1711 passed,
+67 GPU skipped; Maps363 passed, zero failures/build diagnostics
+(/tmp/lumyte-demand-safety-fixed.log and /tmp/lumyte-demand-safety-maps.log).
+No new property coverage, fresh GPU or official parity claim.
