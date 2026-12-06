@@ -19,15 +19,14 @@ public sealed partial class MapStyleLayer
     /// <param name="selector">String literal/feature/camera expression; camera evaluated at integer zoom.</param>
     /// <param name="opacity">Optional numeric policy at continuous camera zoom, default1.</param>
     /// <param name="floorWidth">Optional original width policy at integer zoom; null uses resolved stroke width.</param>
-    /// <returns>Immutable line pass. Dash/gradient/offset/gap combinations are explicitly unsupported here.</returns>
+    /// <returns>Immutable line pass. Dash/gradient combinations are explicitly unsupported here.</returns>
     public MapStyleLayer WithLinePattern(IReadOnlyDictionary<string, MapPreparedSprite> sprites, MapStyleExpression selector, MapStyleExpression? opacity = null, MapStyleExpression? floorWidth = null)
     {
         ArgumentNullException.ThrowIfNull(sprites);
         ArgumentNullException.ThrowIfNull(selector);
-        if (Stroke is null || Label is not null || PointRadius is not null || Dash is not null || LineGradient is not null
-            || LineOffset != 0 || LineOffsetExpression is not null || LineGapWidth != 0 || LineGapWidthExpression is not null)
+        if (Stroke is null || Label is not null || PointRadius is not null || Dash is not null || LineGradient is not null)
         {
-            throw new NotSupportedException("Line patterns currently require lines without dash/gradient/offset/gap.");
+            throw new NotSupportedException("Line patterns currently require lines without dash/gradient.");
         }
 
         var clone = (MapStyleLayer)MemberwiseClone();

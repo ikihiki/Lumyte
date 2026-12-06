@@ -52,11 +52,11 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `paint.line-translate`: 基本対応（literal／zoom-only式、logical pixels。GPU画素比較は未検証）
 - `paint.line-translate-anchor`: 基本対応（literal map／viewport、回転なしcameraで同一軸）
 - `paint.line-width`: 基本対応（literal／対応済み式）
-- `paint.line-gap-width`: 制限付き（literal／feature・zoom式、中央gap上限512、実線／破線を二本のstrokeで描画。joint／cap／GPU一致未検証）
-- `paint.line-offset`: 制限付き（literal／feature・zoom式、signed logical pixels、絶対値上限512。solid／dash共通、miter長を4倍で制限。公式joint／seam・GPU比較未検証）
+- `paint.line-gap-width`: 制限付き（literal／feature・zoom式、中央gap上限512、実線／破線／gradient／patternを二本のstrokeで描画。patternは共有centerline画像の中央をmask、Vulkan上下別色rowを検証。joint／cap／公式一致未完）
+- `paint.line-offset`: 制限付き（literal／feature・zoom式、signed logical pixels、絶対値上限512。solid／dash／gradient／pattern共通、miter長を4倍で制限。patternの正負offsetはVulkan検証、公式joint／seam比較未完）
 - `paint.line-blur`: 制限付き（literal／feature・camera式／対応済みlegacy関数、logical pixels[0,64]。nativeの16段階weighted width-mask近似をpaint前に合成、solid／dash／gap共通。単一stroke内の重なりalphaを保持、生成容量事前制限。Gaussian／公式gamma・butt端の接線方向blur・fragment間overlapの一致・transition未対応）
 - `paint.line-dasharray`: 基本対応（literal／対応済み式）
-- `paint.line-pattern`: 制限付き（prepared color catalog、文字列literal／feature・整数zoom式、widthは整数zoomで横周期・連続zoomで線幅、独立opacity・line-color無視、translate／blur・閉polygon ring。source metricsがあれば開始phaseを保持、MVTはpath-local。全件preflight／Native座標・capacity上限。selected幅power-of-two2..512、SDF／offset／gap／crossfade／公式seam比較未対応、dash／gradient併用禁止）
+- `paint.line-pattern`: 制限付き（prepared color catalog、文字列literal／feature・整数zoom式、widthは整数zoomで横周期・連続zoomで線幅、独立opacity・line-color無視、translate／blur・閉polygon ring。literal／feature・camera offset／gapは既存bounded miter、両bandで一つのcenterline画像を共有し中央をmask。source metricsがあれば開始phaseを保持、MVTはpath-local。全件preflight／Native座標・capacity上限。selected幅power-of-two2..512、SDF／crossfade／公式join・seam比較未対応、dash／gradient併用禁止）
 - `paint.line-gradient`: 制限付き（validated inline GeoJSON lineMetrics:true／explicit prepared-source schema、pure line-progress色式を65 sampleで事前準備、original source fractionsをnativeへ転送。literal／feature・camera／legacy opacity、translate／blur／gap／offset、全件preflightと容量予約。generic MVTは拒否、dash／pattern併用は仕様上禁止。明示zoom0..16 tile clip・source fraction保持・buffer・有限登録／Session接続対応。URL／汎用source自動化・step厳密再現／公式比較は未完）
 
 ### circle
@@ -2755,3 +2755,19 @@ DPI1/1.5/2, image selection/missing names, opacity/translation and retained repl
 Logs: `/tmp/lumyte-geojson-pattern-bundle-session-verified.log`,
 `/tmp/lumyte-geojson-pattern-bundle-sources.log`. Local/unpushed; no comprehensive
 coverage or automatic font/image acquisition claim.
+
+### Pattern offset / center-gap geometry verification
+
+Pattern passes now accept existing literal/feature/camera offset/gap policies.
+One bounded-miter offset centerline determines the image field, with its original
+source start phase preserved. Both gap bands share the same image (vertical span
+`gap + 2 * width`); their geometry masks its center. Per-band finite coordinate
+checks and doubled existing CPU reservations run before canvas writes.
+Session1025 passed0skip (52 software-Vulkan cases), source/style/HTTP326 passed0skip.
+Seven new CPU cases include miter bends, phase, envelope/capacity rejection; the
+new native two-row color oracle covers positive/negative offset, gap/no-gap,
+legacy opacity, blur/translate and DPI1/1.5/2 with direct/retained buffer equality.
+Logs: `/tmp/lumyte-pattern-gap-offset-session-verified.log`,
+`/tmp/lumyte-pattern-gap-offset-sources.log`. Native factory/shaders unchanged.
+Nearest-line mapping at bends/caps, quantized/offset arclength drift, MVT seams,
+crossfade and official/Browser parity remain LIMITED. All local/unpushed.

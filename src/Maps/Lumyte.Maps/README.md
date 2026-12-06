@@ -529,7 +529,8 @@ names omit the stroke; nonstring results reject before writes. Ordinary line-col
 (including alpha and expression) is ignored, while line-opacity remains a
 separate current-zoom typed policy, including supported legacy numeric functions.
 
-The source image height stretches across current stroke width; repeat distance
+The source image height stretches across current stroke width (or the full
+`gap + 2 * width` outer envelope for center gaps); repeat distance
 is source width/height times line-width evaluated at integer zoom. Literal/feature
 width policies are supported; fractional-zoom camera widths therefore affect
 stroke thickness independently of the repeat-size policy. This matches the
@@ -541,15 +542,22 @@ bounds remain explicit and may reject huge coarse-world geometry.
 
 LineStrings and polygon exterior/hole outline rings are supported; rings close
 their geometry. Translate/blur use existing line/owner behavior. Dash and gradient
-combinations reject, and this initial connector also explicitly rejects offset
-and center gaps. Image acquisition, decoding, upload and catalog copying remain
+combinations reject. Literal/feature/camera offset and center-gap policies use
+the existing signed lateral miter geometry and envelope limits. A single offset
+centerline image is shared by both gap bands: the gap masks the center of the
+image instead of stretching a separate copy onto each band. Both bands retain
+one source phase; at bends, the nearest-centerline mapping remains an
+approximation rather than an official join/texture reconstruction guarantee.
+Band coordinates are preflighted at the same2^20 logical bound. Existing gap
+recording charges double the pattern preparation reserve before any path writes.
+Image acquisition, decoding, upload and catalog copying remain
 outside Record; borrowed owners must stay live through every consuming submission.
 
 Original MapLineMetrics, when present, must match open geometry. The initial
 original-source distance is converted to logical pixels, reduced modulo repeat
 period in double precision, then passed to native float paint; clipped pieces do
-not restart at zero. Subsequent distance follows the prepared geometry, so
-quantization drift remains a limitation. Ordinary MVT without explicit metrics
+not restart at zero. Subsequent distance follows the prepared offset centerline geometry, so
+quantization/offset-length drift remains a limitation. Ordinary MVT without explicit metrics
 starts at path-local zero and does NOT guarantee inter-tile pattern continuity.
 
 Whole-record preflight reserves16KiB/path plus256bytes/source vertex, existing

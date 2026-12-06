@@ -47,8 +47,6 @@ public sealed partial class CartographicStyleTests
     [Theory]
     [InlineData(",\"line-dasharray\":[1,1]")]
     [InlineData(",\"line-gradient\":[\"literal\",\"red\"]")]
-    [InlineData(",\"line-offset\":1")]
-    [InlineData(",\"line-gap-width\":1")]
     public void LinePatternUnsupported(string extra)
     {
         using var texture = new RasterTexture();

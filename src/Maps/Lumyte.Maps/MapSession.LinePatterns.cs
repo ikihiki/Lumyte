@@ -19,6 +19,11 @@ public sealed partial class MapSession
             return;
         }
 
+        float offset = paint.ResolveLineOffset(feature, zoom);
+        float gap = paint.ResolveLineGapWidth(feature, zoom);
+        float strokeWidth = paint.Stroke!.Width;
+        float outerWidth = gap > 0 ? gap + (2 * strokeWidth) : strokeWidth;
+        float side = gap > 0 ? (gap + strokeWidth) / 2 : 0;
         double period = sprite.Entry.Region.Width * (double)floorWidth / sprite.Entry.Region.Height;
         foreach (MapTilePath path in feature.Paths)
         {
@@ -39,25 +44,14 @@ public sealed partial class MapSession
                 phase = (metrics.TotalProjectedLength * placement.World * metrics.Progress[0]) % period;
             }
 
+            // Both gap bands sample one offset centerline image, never two independently stretched images.
             var points = new Vector2[path.Points.Length + (ring ? 1 : 0)];
-            var builder = new PathBuilder2D();
             for (int i = 0; i < points.Length; i++)
             {
-                MapPoint point = path.Points[i % path.Points.Length];
+                int index = i % path.Points.Length;
+                MapPoint point = path.Points[index];
                 points[i] = new((float)(placement.Left + (point.X * placement.Size / extent)), (float)(placement.Top + (point.Y * placement.Size / extent)));
-                if (i == 0)
-                {
-                    builder.MoveTo(points[i]);
-                }
-                else
-                {
-                    builder.LineTo(points[i]);
-                }
-            }
-
-            if (ring)
-            {
-                builder.Close();
+                points[i] += LateralOffset(path, index, ring, offset);
             }
 
             var image = PaintGraph2D.PolylineImagePattern(points, new()
@@ -68,9 +62,38 @@ public sealed partial class MapSession
                 Filter = sprite.Image.Sampler.Desc.MagFilter == Graphics.Abstractions.FilterMode.Nearest ? ImageFilter2D.Nearest : ImageFilter2D.Linear,
                 TileX = ImageTileMode2D.Repeat,
                 TileY = ImageTileMode2D.Clamp,
-                PatternToLocal = Matrix3x2.CreateScale(floorWidth / sprite.Entry.Region.Height, paint.Stroke!.Width / sprite.Entry.Region.Height) * Matrix3x2.CreateTranslation(-(float)phase, -paint.Stroke.Width / 2),
+                PatternToLocal = Matrix3x2.CreateScale(floorWidth / sprite.Entry.Region.Height, outerWidth / sprite.Entry.Region.Height) * Matrix3x2.CreateTranslation(-(float)phase, -outerWidth / 2),
             });
-            canvas?.StrokePath(builder.Build(), opacity == 1 ? image : PaintGraph2D.Opacity(opacity, image), paint.Stroke!);
+            PaintGraph2D ink = opacity == 1 ? image : PaintGraph2D.Opacity(opacity, image);
+            for (int pass = 0; pass < (gap > 0 ? 2 : 1); pass++)
+            {
+                float displacement = gap > 0 ? (pass == 0 ? -side : side) : 0;
+                var builder = new PathBuilder2D();
+                for (int i = 0; i < points.Length; i++)
+                {
+                    Vector2 position = points[i] + LateralOffset(path, i % path.Points.Length, ring, displacement);
+                    if (!float.IsFinite(position.X) || !float.IsFinite(position.Y) || Math.Abs(position.X) > 1048576 || Math.Abs(position.Y) > 1048576)
+                    {
+                        throw new InvalidOperationException("Pattern stroke displacement exceeds logical coordinate capacity.");
+                    }
+
+                    if (i == 0)
+                    {
+                        builder.MoveTo(position);
+                    }
+                    else
+                    {
+                        builder.LineTo(position);
+                    }
+                }
+
+                if (ring)
+                {
+                    builder.Close();
+                }
+
+                canvas?.StrokePath(builder.Build(), ink, paint.Stroke!);
+            }
         }
     }
 
