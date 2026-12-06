@@ -556,7 +556,6 @@ public sealed partial class CartographicStyleTests
     [InlineData("\"icon-text-fit\":\"both\",\"icon-text-fit-padding\":[1,2]")]
     [InlineData("\"icon-text-fit\":\"both\",\"icon-text-fit-padding\":[0,-1,0,0]")]
     [InlineData("\"icon-text-fit\":\"both\",\"icon-rotate\":30")]
-    [InlineData("\"icon-text-fit\":\"both\",\"text-rotate\":30")]
     public void InvalidIconTextFitImport(string setting)
     {
         string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"fit\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":\"marker\",\"text-font\":[\"Test Font\"],\"text-field\":\"Cafe\"," + setting + "}}]}";

@@ -18,10 +18,9 @@ public sealed partial class MapLabelStyle
 
     internal bool HasFitContent => _hasFitContent;
 
-    internal bool SupportsFitText => Placement == MapLabelPlacement.Point && _icons is not null &&
-        PointRotation == 0 && PointRotationExpression is null;
+    internal bool SupportsFitText => Placement == MapLabelPlacement.Point && _icons is not null;
 
-    internal bool SupportsIconFit => _glyphBindings is null && SupportsFitText && VariableAnchors.Count == 0 && HaloWidth == 0 && HaloWidthExpression is null && SdfHaloBlurExpression is null;
+    internal bool SupportsIconFit => _glyphBindings is null && SupportsFitText && PointRotation == 0 && PointRotationExpression is null && VariableAnchors.Count == 0 && HaloWidth == 0 && HaloWidthExpression is null && SdfHaloBlurExpression is null;
 
     /// <summary>Prepares point raster symbols outside Record; all GPU resource owners must outlive consuming GPU work.</summary>
     /// <param name="icons">Up to4096 exact names mapped to explicit borrowed raster sprites; copied.</param>

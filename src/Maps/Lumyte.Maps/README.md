@@ -295,3 +295,10 @@ planes and circle perspective-scaling choices coincide exactly; auto stays
 declarative. This does NOT implement a tilted/perspective camera or silently
 approximate projected ellipses. Unknown modes, wrong result types and feature
 dependencies reject; camera results preflight before any recording writes.
+
+Text in fitted point pairs may rotate independently using the existing literal,
+feature or camera text-rotate path. Icon fit still uses prepared unrotated text
+layout bounds, so rotating text does not silently rotate/resize its icon frame.
+Actual rotated text placements determine collision/viewport acceptance. Fitted
+icons themselves must remain unrotated; sliced-clip rotation and line fitting
+are not implemented by this relaxation.

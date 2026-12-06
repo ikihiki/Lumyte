@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace Lumyte.Maps;
 
-/// <summary>Bounded affine fit for centered point icons around anchored prepared text.</summary>
+/// <summary>Bounded affine fit for unrotated point icons around independently transformed prepared text.</summary>
 public sealed partial class MapStyleLayer
 {
     /// <summary>Gets the literal affine fitting mode.</summary>
@@ -34,7 +34,7 @@ public sealed partial class MapStyleLayer
         if (mode != MapIconTextFit.None &&
             (Label is null || CompanionLabel is null || !Label.SupportsIconFit || !CompanionLabel.SupportsFitText))
         {
-            throw new NotSupportedException("Icon fitting requires unrotated point pairs without icon halos.");
+            throw new NotSupportedException("Icon fitting requires point pairs with unrotated icons and without icon halos.");
         }
 
         var clone = (MapStyleLayer)MemberwiseClone();
