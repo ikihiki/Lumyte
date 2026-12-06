@@ -3395,3 +3395,14 @@ convenience API. Added propagation/admission/cancellation regressions. Full offi
 boundary passed359 tests, zero failures/skips and zero build diagnostics
 (/tmp/lumyte-layer-distance-final.log). CPU preparation verified, not rendering
 parity or comprehensive coverage. No fresh GPU/Browser evidence. No publication.
+
+Verified local layer-to-owned-distance-atlas rendering boundary: the currency text
+GPU fixture now prepares directly from layer JSON through demand/shaping/field
+generation, then binds uploaded fields and renders point/line text at three DPI
+scales with camera size/rotation, opacity/halo and immediate/retained equality.
+All24 readbacks retained; backend exact text/font/size and nonempty fields asserted.
+Official SessionCPU1677 and SessionGPU100 passed, zero failures/skips or build
+diagnostics (/tmp/lumyte-layer-distance-render-{cpu,gpu}.log). Together with prior
+Maps359 preparation boundary this verifies the convenience pipeline locally,
+not official pixel parity, automatic resource updates or comprehensive coverage.
+No new Browser evidence. No publication.

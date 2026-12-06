@@ -20,18 +20,22 @@ public sealed partial class MapVisualTests
         using var device = VulkanDevice.Create();
         const string Field = """["concat",["get","name"],["number-format",12345.5,{"locale":"en-US","currency":"USD"}]]""";
         var feature = new MapTileFeature(1, MapGeometryType.Point, [], [new("name", "AB")]);
-        var demand = MapLibreTextDemand.Collect(MapLibreStyle.CompileTextField(Field), [feature], [0, 1]);
+        string layer = "{\"id\":\"labels\",\"type\":\"symbol\",\"layout\":{\"text-field\":" + Field + ",\"text-font\":[\"Own Font\"],\"text-size\":16}}";
         int shapeCalls = 0;
         TextLayout2D Shape(string text, IReadOnlyList<string> fonts, float size, MapLibreTextLayoutOptions options, CancellationToken stop)
         {
             stop.ThrowIfCancellationRequested();
             shapeCalls++;
+            Assert.Equal("AB$12,345.50", text);
+            Assert.Equal("Own Font", Assert.Single(fonts));
+            Assert.Equal(16, size);
             return RectangleLayout(text, 2);
         }
 
-        MapLibreTextCatalog outlines = demand.PrepareCatalog(["Own Font"], Shape);
+        MapLibreTextDistanceAtlas atlas = MapLibreTextDemand.PrepareLayerDistanceAtlas(layer, [feature], [0, 1], ["Own Font"], Shape, new(128, 64));
         Assert.Equal(1, shapeCalls);
-        var atlas = MapLibreTextDistanceAtlas.Prepare(outlines, new(128, 64));
+        Assert.Equal(1, atlas.TextCount);
+        Assert.True(atlas.FieldCount > 0);
         await using MapSpriteAtlasOwner owner = await UploadOwnedDistanceAtlasAsync(device, atlas);
         foreach (float dpi in new[] { 1f, 1.5f, 2f })
         {
@@ -41,7 +45,7 @@ public sealed partial class MapVisualTests
                 {
                     using MapSpriteAtlasUse use = owner.BeginUse();
                     MapLibreTextCatalog catalog = atlas.Bind(use.Sprites);
-                    Assert.Equal(outlines.Layouts["AB$12,345.50"].Bounds, catalog.Layouts["AB$12,345.50"].Bounds);
+                    Assert.Equal(RectangleLayout("AB$12,345.50", 2).Bounds, catalog.Layouts["AB$12,345.50"].Bounds);
                     string rotation = line ? "0" : "[\"step\",[\"zoom\"],0,1,90]";
                     string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"labels\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"text-field\":\"{name}\",\"text-font\":[\"Own Font\"],\"text-size\":[\"step\",[\"zoom\"],16,1,32],\"text-rotate\":" + rotation + ",\"symbol-placement\":\"" + (line ? "line-center" : "point") + "\"},\"paint\":{\"text-color\":\"#00ff00\",\"text-opacity\":0.5,\"text-halo-color\":\"blue\",\"text-halo-width\":1,\"text-halo-blur\":0.5}}]}";
                     json = json.Replace("\"text-field\":\"{name}\"", "\"text-field\":" + Field, StringComparison.Ordinal);
