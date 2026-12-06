@@ -15,7 +15,7 @@ public sealed partial class CartographicStyleTests
         MapStyle style = MapLibreStyle.ParsePreparedGeoJsonLineMetrics(json, "v1", "osm");
         Assert.Equal(MapLineMetrics.PreparedGeoJsonSchemaId, style.SchemaId);
         Assert.NotNull(style.Layers[0].LineGradient);
-        foreach (string extra in new[] { ",\"line-dasharray\":[1,1]", ",\"line-gap-width\":2", ",\"line-offset\":1" })
+        foreach (string extra in new[] { ",\"line-dasharray\":[1,1]" })
         {
             Assert.Throws<NotSupportedException>(() => MapLibreStyle.ParsePreparedGeoJsonLineMetrics(GradientDocument(extra), "v1", "osm"));
         }

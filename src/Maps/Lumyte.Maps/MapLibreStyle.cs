@@ -354,12 +354,8 @@ public static class MapLibreStyle
 
                         var colors = new MapLineGradient(MapStyleExpression.ParseLineGradient(gradient.GetRawText()));
                         JsonElement gradientPaint = Object(original, "paint");
-                        if (gradientPaint.TryGetProperty("line-opacity", out JsonElement opacityFunction) && opacityFunction.ValueKind == JsonValueKind.Object)
-                        {
-                            throw new NotSupportedException("Prepared gradient opacity legacy functions are not implemented.");
-                        }
-
-                        MapStyleExpression? alpha = gradientPaint.TryGetProperty("line-opacity", out JsonElement alphaValue) ? MapStyleExpression.Parse(alphaValue.GetRawText()) : null;
+                        MapStyleExpression? alpha = gradientPaint.TryGetProperty("line-opacity", out JsonElement alphaValue)
+                            ? MapLibreDynamicPaint.ParseNumericPolicy("line-opacity", alphaValue) : null;
                         layers[^1] = layers[^1].WithLineGradient(colors, alpha);
                     }
 

@@ -32,8 +32,7 @@ internal static class MapLibreDynamicPaint
                     continue;
                 }
 
-                JsonNode? expressionNode = value is JsonObject identity && identity["type"]?.GetValue<string>() == "identity" ? LegacyIdentity(key, identity)
-                    : value is JsonObject function && function.ContainsKey("stops") ? LegacyFunction(function) : value;
+                JsonNode? expressionNode = Policy(key, value);
                 if (expressionNode is not JsonArray array || array.Count == 0 || array[0] is not JsonValue first || !first.TryGetValue(out string? op))
                 {
                     continue;
@@ -177,6 +176,13 @@ internal static class MapLibreDynamicPaint
         using var document = JsonDocument.Parse(node.ToJsonString());
         return document.RootElement.Clone();
     }
+
+    internal static MapStyleExpression ParseNumericPolicy(string key, System.Text.Json.JsonElement value)
+        => MapStyleExpression.Parse(Policy(key, JsonNode.Parse(value.GetRawText()))?.ToJsonString() ?? "null");
+
+    private static JsonNode? Policy(string key, JsonNode? value)
+        => value is JsonObject identity && identity["type"]?.GetValue<string>() == "identity" ? LegacyIdentity(key, identity)
+            : value is JsonObject function && function.ContainsKey("stops") ? LegacyFunction(function) : value;
 
     private static JsonArray LegacyIdentity(string key, JsonObject function)
     {

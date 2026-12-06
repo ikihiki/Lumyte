@@ -15,9 +15,9 @@ public sealed partial class MapStyleLayer
     public MapStyleLayer WithLineGradient(MapLineGradient gradient, MapStyleExpression? opacity = null)
     {
         ArgumentNullException.ThrowIfNull(gradient);
-        if (Stroke is null || Label is not null || PointRadius is not null || Dash is not null || LineOffset != 0 || LineOffsetExpression is not null || LineGapWidth != 0 || LineGapWidthExpression is not null)
+        if (Stroke is null || Label is not null || PointRadius is not null || Dash is not null)
         {
-            throw new NotSupportedException("Prepared gradients require solid lines without dash, gap or offset.");
+            throw new NotSupportedException("Prepared gradients require lines without dash patterns.");
         }
 
         var clone = (MapStyleLayer)MemberwiseClone();

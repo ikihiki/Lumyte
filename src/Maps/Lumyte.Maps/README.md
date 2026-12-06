@@ -398,9 +398,10 @@ validating the original inline type:geojson,lineMetrics:true source.
 `MapStyleLayer.WithLineGradient` attaches immutable cached65-sample color
 preparation, propagates it through dynamic paint resolution and evaluates
 independent literal/feature/camera line-opacity. Original line-color alpha does
-not multiply gradient colors. Initial support explicitly rejects dash, gap,
-offset and opacity legacy-function combinations; translated/blurred solid lines
-are supported. Expert layer import caps prepared gradient passes at16.
+not multiply gradient colors. Literal/feature/camera gap and offset displace
+geometry without renormalizing original source progress. Legacy opacity functions
+use the same typed identity/stops converter as ordinary paint. Dash combinations
+still reject explicitly; translated/blurred side strokes are supported. Expert layer import caps prepared gradient passes at16.
 
 Whole-record preflight reserves an extra16KiB per path plus256 bytes per gradient vertex,
 with existing path/copy/outline/softness charges, before preparing any gradient

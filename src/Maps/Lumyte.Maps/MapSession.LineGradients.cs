@@ -14,31 +14,40 @@ public sealed partial class MapSession
         }
 
         float opacity = paint.ResolveLineGradientOpacity(feature, zoom);
-        foreach (MapTilePath path in feature.Paths)
+        float offset = paint.ResolveLineOffset(feature, zoom);
+        float gap = paint.ResolveLineGapWidth(feature, zoom);
+        float side = gap > 0 ? (gap + paint.Stroke!.Width) / 2 : 0;
+        for (int pass = 0; pass < (gap > 0 ? 2 : 1); pass++)
         {
-            if (path.IsHole || path.LineMetrics is not { } metrics || path.Points.Length != metrics.Progress.Count || path.Points.Length is < 2 or > 1025)
+            float displacement = offset + (gap > 0 ? (pass == 0 ? -side : side) : 0);
+            foreach (MapTilePath path in feature.Paths)
             {
-                throw new InvalidOperationException("Original source line metrics must match each geometry vertex.");
-            }
-
-            var points = new Vector2[path.Points.Length];
-            var builder = new PathBuilder2D();
-            for (int index = 0; index < points.Length; index++)
-            {
-                MapPoint point = path.Points[index];
-                points[index] = new((float)(placement.Left + (point.X * placement.Size / extent)), (float)(placement.Top + (point.Y * placement.Size / extent)));
-                if (index == 0)
+                if (path.IsHole || path.LineMetrics is not { } metrics || path.Points.Length != metrics.Progress.Count || path.Points.Length is < 2 or > 1025)
                 {
-                    builder.MoveTo(points[index]);
+                    throw new InvalidOperationException("Original source line metrics must match each geometry vertex.");
                 }
-                else
-                {
-                    builder.LineTo(points[index]);
-                }
-            }
 
-            PaintGraph2D color = paint.LineGradient!.CreatePaint(points, metrics, opacity);
-            canvas?.StrokePath(builder.Build(), color, paint.Stroke!);
+                var points = new Vector2[path.Points.Length];
+                var builder = new PathBuilder2D();
+                for (int index = 0; index < points.Length; index++)
+                {
+                    MapPoint point = path.Points[index];
+                    points[index] = new((float)(placement.Left + (point.X * placement.Size / extent)), (float)(placement.Top + (point.Y * placement.Size / extent)));
+                    points[index] += LateralOffset(path, index, false, displacement);
+                    if (index == 0)
+                    {
+                        builder.MoveTo(points[index]);
+                    }
+                    else
+                    {
+                        builder.LineTo(points[index]);
+                    }
+                }
+
+                // Displacement changes geometry only, never the original source fraction range.
+                PaintGraph2D color = paint.LineGradient!.CreatePaint(points, metrics, opacity);
+                canvas?.StrokePath(builder.Build(), color, paint.Stroke!);
+            }
         }
     }
 

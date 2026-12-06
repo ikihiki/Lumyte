@@ -230,8 +230,8 @@ logical cumulative sampler work/string/boxed-value capacity per declared gradien
 before native style construction. Existing shared profile limits can reject a
 bundle below document/layer count maxima; no policy is automatically increased.
 
-The first connector supports solid translated/blurred lines. Dash/gap/offset
-and opacity legacy functions reject explicitly. Original source fractions remain
+The connector supports translated/blurred lines, gap/offset side geometry and
+legacy numeric opacity functions. Dash combinations still reject explicitly. Original source fractions remain
 unchanged, including narrower supplied ranges; data tiling/clipping itself is
 still unimplemented. Sampled color curves/nearest-segment joins are approximate,
 not official render parity or comprehensive property support.
