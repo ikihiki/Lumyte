@@ -149,5 +149,14 @@ public sealed class TextDemandTests
         Assert.True(field.IsFeatureConstant);
     }
 
+    /// <summary>Plural selection follows visible rounded precision in finite text demand.</summary>
+    [Fact]
+    public void DurationDemandPrecision()
+    {
+        MapStyleExpression field = MapLibreStyle.CompileTextField("""["number-format",1,{"unit":"day","min-fraction-digits":["step",["zoom"],0,1,1]}]""");
+        var demand = MapLibreTextDemand.Collect(field, [Feature("Road")], [0, 1]);
+        Assert.Equal(new[] { "1 day", "1.0 days" }, demand.Texts);
+    }
+
     private static MapTileFeature Feature(string name) => new(1, MapGeometryType.Point, [], [new("name", name), new("rank", 2)]);
 }

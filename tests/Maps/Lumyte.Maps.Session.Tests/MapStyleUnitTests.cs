@@ -69,7 +69,7 @@ public sealed class MapStyleUnitTests
     /// <summary>Invalid unit identifiers/types reject instead of producing invented abbreviations.</summary>
     /// <param name="unit">Invalid unit expression.</param>
     [Theory]
-    [InlineData("\"day\"")]
+    [InlineData("\"week\"")]
     [InlineData("\"Meter\"")]
     [InlineData("1")]
     [InlineData("[\"literal\",null]")]

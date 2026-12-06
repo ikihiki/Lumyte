@@ -856,7 +856,7 @@ typing include currency expressions. No IO/upload/shaping occurs inside Record.
 ### Explicit short-unit formatting profile
 
 number-format supports unit expressions selecting meter, kilometer,
-meter-per-second, kilometer-per-hour, celsius or percent in existing locale
+meter-per-second, kilometer-per-hour, celsius, percent, day, hour, minute or second in existing locale
 profiles. Immutable short-unit suffix tables preserve exact localized symbols,
 spaces and Unicode punctuation. Percent is a UNIT:12.5 formats as12.5%, not1250%.
 There is no automatic conversion between measurement systems. Unit names are
@@ -867,3 +867,12 @@ preparation budgets and resource/stop contracts remain unchanged. Typed image
 and feature/progress dependency analysis include unit expressions. No runtime
 CLDR discovery, IO, upload or shaping occurs in Record. Other units/locales,
 plural-sensitive long names and full Intl/CLDR parity remain unfinished.
+
+Short duration profiles (day/hour/minute/second) select grammatical forms from
+the rounded VISIBLE numeric text, not the raw input: English1 day versus1.0 days,
+Italian1 giorno versus1.0 giorni, Brazilian Portuguese0/1/1.5 dia versus2 dias,
+and Indian English1 hr/min/sec versus2 hrs/mins/secs. French/Japanese and other
+short forms preserve their exact locale symbols/spaces. Negative operands use
+absolute plural operands; a value rounded to1 uses the singular when its visible
+precision permits. This is a bounded short-profile rule set, not general CLDR
+plural/long-unit support. Existing numeric/preparation/resource limits remain.

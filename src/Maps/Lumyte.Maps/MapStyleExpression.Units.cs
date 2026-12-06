@@ -3,7 +3,7 @@ namespace Lumyte.Maps;
 /// <summary>Immutable short-unit locale profiles without runtime CLDR lookup.</summary>
 public sealed partial class MapStyleExpression
 {
-    private static string UnitSuffix(string locale, string unit)
+    private static string UnitSuffix(string locale, string unit, string formatted, char point)
     {
         string canonical = locale switch
         {
@@ -17,6 +17,15 @@ public sealed partial class MapStyleExpression
             "hi" => "hi-in",
             _ => locale,
         };
+        if (unit is "day" or "hour" or "minute" or "second")
+        {
+            string absolute = formatted.TrimStart('-');
+            int decimalAt = absolute.IndexOf(point);
+            string whole = decimalAt < 0 ? absolute : absolute[..decimalAt];
+            bool singular = canonical == "pt-br" ? whole is "0" or "1" : whole == "1" && decimalAt < 0;
+            return DurationSuffix(canonical, unit, singular);
+        }
+
         return (canonical, unit) switch
         {
             ("en-us", "meter") => " m",

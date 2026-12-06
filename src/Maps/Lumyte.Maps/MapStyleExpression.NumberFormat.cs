@@ -66,7 +66,6 @@ public sealed partial class MapStyleExpression
                 throw new InvalidOperationException("Unit name exceeds32 characters.");
             }
 
-            string unitSuffix = unitName is null ? string.Empty : UnitSuffix(language.ToLowerInvariant(), unitName);
             string? code = currency is null ? null : currency(context) as string ?? throw new InvalidOperationException("Currency must be a string.");
             if (code is not null && (code.Length != 3 || code.Any(character => !((character >= 'A' && character <= 'Z') || (character >= 'a' && character <= 'z')))))
             {
@@ -84,6 +83,7 @@ public sealed partial class MapStyleExpression
             }
 
             string formatted = DecimalNumber(Numeric(number(context)), min, max, group, point, secondary, groupingMinimum);
+            string unitSuffix = unitName is null ? string.Empty : UnitSuffix(language.ToLowerInvariant(), unitName, formatted, point);
             return code is null ? formatted + unitSuffix : formatted.StartsWith('-') ? "-" + prefix + formatted[1..] + suffix : prefix + formatted + suffix;
         };
     }

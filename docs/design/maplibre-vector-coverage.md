@@ -3117,3 +3117,25 @@ suppressions. Native Drawing2D unchanged, prior549 not rerun/claimed fresh.
 Supported group verified locally/unpushed; other units/currencies/locales,
 plural-sensitive long forms/full Intl/CLDR, advanced layout/line fitting,
 resource orchestration and comprehensive official/Browser parity remain.
+
+### Rounded duration-unit plural integration (verified locally)
+Added day/hour/minute/second in the nine prepared locales. Short plural forms
+use rounded visible numeric operands: en1 day vs1.0 days, it1 giorno vs1.0 giorni,
+pt-BR0/1/1.5 dia vs2 dias; en-IN hr/min/sec pluralize unlike en-US abbreviations.
+Signs use absolute operands; values rounded to1 select singular where visible
+precision permits. Other short forms retain exact symbols/spacing. This is a
+bounded duration rule set, not general CLDR plural/long-unit support. Same
+operation/shared scratch/preparation/AST/string/resource/stop limits remain.
+Pinned183-case corpus matches /tmp/lumyte-duration-reference.ndjson and C# tests
+(9locales×4units×5precision/value cases plus3 signed/rounding cases). One demand
+case verifies camera precision yields distinct1 day/1.0 days keys. New actual
+finite-demand→owned test outlines→distance atlas→upload→Session→Vulkan fixture
+selects the same duration text during point/line rendering, scale/rotation/paint
+at three DPIs and exact immediate/retained equality (24readbacks). Borrowed leases
+unchanged. Cold runner exceeded90s tool window; inspected absence of active test
+runner then reran warm. Official Fallout Session1498 passed0skip including67
+software-Vulkan fixtures (/tmp/lumyte-duration-session-final.log); source/style/
+HTTP/demand342 passed0skip (/tmp/lumyte-duration-sources.log). Drawing2D unchanged,
+prior549 not rerun/claimed fresh. Supported group verified locally/unpushed;
+other units, general Intl/CLDR, advanced typography/line fitting, retained-layer
+routing, resource orchestration and comprehensive official/Browser parity remain.
