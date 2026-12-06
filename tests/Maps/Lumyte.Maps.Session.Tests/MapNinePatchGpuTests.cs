@@ -73,6 +73,7 @@ public sealed partial class MapVisualTests
                         json = json.Replace("\"icon-image\":\"panel\"", profile == 1 ? "\"icon-image\":\"bands\"" : "\"icon-image\":\"content\"", StringComparison.Ordinal);
                     }
 
+                    json = json.Replace("\"icon-text-fit\":\"both\"", "\"icon-text-fit\":\"both\",\"icon-anchor\":\"bottom-right\",\"icon-offset\":[\"case\",[\"has\",\"name\"],[\"literal\",[3,-2]],[\"literal\",[3,-2]]]", StringComparison.Ordinal);
                     json = json.Replace("\"text-opacity\":0", "\"text-opacity\":0,\"text-translate\":[-30,8],\"icon-translate\":[\"step\",[\"zoom\"],[\"literal\",[12,-4]],1,[\"literal\",[20,4]]]", StringComparison.Ordinal);
                     var texts = new Dictionary<string, MapLibreTextCatalog> { ["panel"] = new(new Dictionary<string, TextLayout2D> { ["Point"] = RectangleLayout("Point", 1) }, ["Test Font"]) };
                     MapStyle imported = MapLibreStyle.ParseWithRasterIcons(json, "cartographic-gpu", "v1", "osm", use.Sprites, texts);
@@ -116,7 +117,7 @@ public sealed partial class MapVisualTests
                     TranslatedPixel(left - 2, 64, 0, 0, 0);
                     TranslatedPixel(256, top - 1, 0, 0, 0);
 
-                    void TranslatedPixel(int x, int y, byte r, byte g, byte b) => Pixel(pixels, dpi, x + 12, y - 4, r, g, b);
+                    void TranslatedPixel(int x, int y, byte r, byte g, byte b) => Pixel(pixels, dpi, x + 12 + (3 * scale), y - 4 - (2 * scale), r, g, b);
                 }
             }
         }

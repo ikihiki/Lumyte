@@ -278,3 +278,10 @@ affine/nine-patch placements; text translation follows its normal point path.
 Collision/viewport checks consume translated placements and existing conservative
 visibility margins. Literal and camera expressions are supported as elsewhere;
 rotation, icon-local offset and halo-fit restrictions remain unchanged.
+
+Point icon-text-fit follows the upstream fitting offset order: icon-anchor is
+ignored while fit is active, and intrinsic icon offset is multiplied by icon-size
+rather than the fitted X/Y scale. The unfitted axis centers on the actual text
+bounds, not the raw feature anchor. This applies to affine and sliced sprites,
+including feature/zoom icon-offset expressions and independent paint translation.
+Rotation and halo fitting remain unsupported. No text reshaping is implied.

@@ -34,7 +34,7 @@ public sealed partial class MapStyleLayer
         if (mode != MapIconTextFit.None &&
             (Label is null || CompanionLabel is null || !Label.SupportsIconFit || !CompanionLabel.SupportsFitText))
         {
-            throw new NotSupportedException("Icon fitting requires centered icons and unrotated point pairs without icon offsets or icon halos.");
+            throw new NotSupportedException("Icon fitting requires unrotated point pairs without icon halos.");
         }
 
         var clone = (MapStyleLayer)MemberwiseClone();

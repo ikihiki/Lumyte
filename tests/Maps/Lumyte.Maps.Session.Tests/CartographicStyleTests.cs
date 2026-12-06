@@ -474,6 +474,8 @@ public sealed partial class CartographicStyleTests
         var icons = new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") };
         string translate = camera ? """["step",["zoom"],["literal",[20,-10]],1,["literal",[40,10]]]""" : "[20,-10]";
         string shifted = json.Replace("\"text-color\":\"red\"", "\"text-color\":\"red\",\"icon-translate\":" + translate + ",\"text-translate\":[-30,8]", StringComparison.Ordinal);
+        string localOffset = camera ? """["case",["has","name"],["literal",[3,-2]],["literal",[3,-2]]]""" : "[3,-2]";
+        shifted = shifted.Replace("\"icon-size\":2", "\"icon-size\":2,\"icon-anchor\":\"bottom-right\",\"icon-offset\":" + localOffset, StringComparison.Ordinal);
         MapStyle baseline = MapLibreStyle.Parse(json, "schema", "v1", "osm", icons, texts);
         MapStyle translated = MapLibreStyle.Parse(shifted, "schema", "v1", "osm", icons, texts);
         await using Scene first = await Scene.CreateAsync(baseline.Layers.ToArray());
@@ -486,8 +488,8 @@ public sealed partial class CartographicStyleTests
         {
             Assert.Equal(before[index].State.Transform.M11, after[index].State.Transform.M11);
             Assert.Equal(before[index].State.Transform.M22, after[index].State.Transform.M22);
-            Assert.Equal(before[index].State.Transform.M31 + (index % 3 == 0 ? 20 : -30), after[index].State.Transform.M31, 5);
-            Assert.Equal(before[index].State.Transform.M32 + (index % 3 == 0 ? -10 : 8), after[index].State.Transform.M32, 5);
+            Assert.Equal(before[index].State.Transform.M31 + (index % 3 == 0 ? 26 : -30), after[index].State.Transform.M31, 5);
+            Assert.Equal(before[index].State.Transform.M32 + (index % 3 == 0 ? -14 : 8), after[index].State.Transform.M32, 5);
         }
     }
 
@@ -557,8 +559,8 @@ public sealed partial class CartographicStyleTests
             Assert.Equal(6, fills.Length);
             Matrix3x2 icon = fills[0].State.Transform;
             Matrix3x2 text = fills[1].State.Transform;
-            Assert.Equal(mode is "both" or "width" ? text.M31 - 5 : 116, icon.M31, 4);
-            Assert.Equal(mode is "both" or "height" ? text.M32 - 2 : 123, icon.M32, 4);
+            Assert.Equal(mode is "both" or "width" ? text.M31 - 5 : text.M31 + 36, icon.M31, 4);
+            Assert.Equal(mode is "both" or "height" ? text.M32 - 2 : text.M32 + 5, icon.M32, 4);
             Assert.Equal(mode is "both" or "width" ? 104f / 24 : 1, icon.M11, 4);
             Assert.Equal(mode is "both" or "height" ? 2.6f : 1, icon.M22, 4);
             Assert.Equal(2, text.M11);
