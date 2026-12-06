@@ -33,6 +33,7 @@ public sealed partial class MapStyleLayer
         _ = PaintGraph2D.Solid(color);
         if (stroke is not null && (!float.IsFinite(stroke.Width) || stroke.Width <= 0
             || !float.IsFinite(stroke.MiterLimit) || stroke.MiterLimit < 1 || !float.IsFinite(stroke.RoundLimit) || stroke.RoundLimit < 0
+            || !float.IsFinite(stroke.EdgeSoftness) || stroke.EdgeSoftness < 0 || stroke.EdgeSoftness > 64 || !float.IsFinite(stroke.Width + (2 * stroke.EdgeSoftness))
             || !Enum.IsDefined(stroke.Cap) || !Enum.IsDefined(stroke.Join)))
         {
             throw new ArgumentOutOfRangeException(nameof(stroke));
@@ -351,7 +352,7 @@ public sealed partial class MapStyleLayer
             throw new InvalidOperationException("Line gap must be in [0,512].");
         }
 
-        if (gap > 0 && (Stroke is null || Math.Abs(ResolveLineOffset(feature, zoom)) + ((gap + Stroke.Width) / 2) + (Stroke.Width * Math.Max(Math.Max(Stroke.MiterLimit, Stroke.Join == LineJoin2D.Round ? Stroke.RoundLimit : 0), 1.414214f) / 2) > 1024))
+        if (gap > 0 && (Stroke is null || Math.Abs(ResolveLineOffset(feature, zoom)) + ((gap + Stroke.Width) / 2) + ((Stroke.Width + (2 * Stroke.EdgeSoftness)) * Math.Max(Math.Max(Stroke.MiterLimit, Stroke.Join == LineJoin2D.Round ? Stroke.RoundLimit : 0), 1.414214f) / 2) > 1024))
         {
             throw new InvalidOperationException("Gapped line offset envelope exceeds 1024 logical pixels.");
         }

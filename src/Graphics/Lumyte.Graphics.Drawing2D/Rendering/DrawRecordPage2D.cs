@@ -201,6 +201,16 @@ internal sealed class DrawRecordPage2D
 
             DrawingInstruction shape = program.Instructions[(int)terminal.First];
             numeric = checked(numeric + AdditionalCopy(program.Data, shape.First, shape.Kind == 4 ? shape.Count : shape.Kind == 5 ? checked(shape.Count * 3) : 0));
+            if (shape.Kind == 18)
+            {
+                numeric = checked(numeric + shape.Count);
+                for (uint index = 0; index < shape.Count; index++)
+                {
+                    Vector4 slice = program.Data[checked((int)(shape.First + index))];
+                    numeric = checked(numeric + AdditionalCopy(program.Data, (uint)slice.X, checked((uint)slice.Y * 3)));
+                }
+            }
+
             if (shape.Kind is 13 or 14)
             {
                 DrawingInstruction descriptor = shape;
@@ -392,6 +402,7 @@ internal sealed class DrawRecordPage2D
             5 => shape.Mode == 1 ? 6u : 5u,
             13 => 7,
             14 => 8,
+            18 => 10,
             _ => throw new NotSupportedException("Unknown logical draw shape."),
         };
         uint offset = 0, count = 0;
@@ -399,6 +410,22 @@ internal sealed class DrawRecordPage2D
         {
             count = shape.Count;
             offset = Copy(program.Data, shape.First, checked(shape.Count * (kind == 4 ? 1u : 3u)));
+        }
+        else if (kind == 10)
+        {
+            count = shape.Count;
+            offset = checked((uint)Numeric.Count);
+            for (uint index = 0; index < count; index++)
+            {
+                Numeric.Add(Vector4.Zero);
+            }
+
+            for (uint index = 0; index < count; index++)
+            {
+                Vector4 slice = program.Data[checked((int)(shape.First + index))];
+                uint first = Copy(program.Data, (uint)slice.X, checked((uint)slice.Y * 3));
+                Numeric[checked((int)(offset + index))] = new(first, slice.Y, slice.Z, 0);
+            }
         }
         else if (kind is 7 or 8)
         {

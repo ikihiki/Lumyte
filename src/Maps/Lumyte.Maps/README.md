@@ -348,3 +348,19 @@ cross-tile polygon corners remains unfinished. Input is bounded to 65,536
 vertices per rounded contour, with conservative generated-path CPU reservations
 validated before any canvas writes. No resource upload or background work is
 started by this property.
+
+### Approximate line edge blur
+
+`line-blur` accepts literal, feature/camera expressions and supported legacy
+functions in logical pixels, bounded to [0,64]. It uses native soft stroke
+coverage for solids, dash fragments and the two strokes of a center gap.
+Dynamic color/opacity/width remain independent; explicit null, string and
+boolean results are not numeric coercions. Map recording reserves sixteen
+times the existing line geometry charge plus bounded descriptor overhead
+before any canvas writes; gap envelopes include the expanded width.
+
+This is a smoothstep width-mask approximation, not MapLibre shader/gamma
+identity or Gaussian scene filtering. Butt endpoints do not blur tangentially;
+separate overlapping dash/gap fragments still composite independently.
+Transitions, global/feature-state expression parity and official/Browser
+comparisons remain unfinished. No uploads or background work start in Record.

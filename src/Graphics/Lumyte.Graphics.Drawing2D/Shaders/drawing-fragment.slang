@@ -226,6 +226,17 @@ float4 evaluate<let capacity : int>(float2 pixel)
             float2 meshPoint=n.Mode==1 ? float2(dot(n.T0.xyz,float3(center,1)),dot(n.T1.xyz,float3(center,1))) : p;
             value=meshCoverage(n,meshPoint);
         }
+        else if(n.Kind==18)
+        {
+            float coverage=0;
+            for(uint slice=0;slice<min(n.Count,16u);slice++)
+            {
+                float4 header=arguments.Data.Load(n.First+slice);
+                DrawingInstruction part=n; part.First=uint(header.x); part.Count=uint(header.y);
+                coverage+=header.z*meshCoverage(part,p);
+            }
+            value=saturate(coverage);
+        }
         else if(n.Kind==6)
         {
             float2 perpendicular=float2(n.B.y-n.A.y,n.A.x-n.B.x);

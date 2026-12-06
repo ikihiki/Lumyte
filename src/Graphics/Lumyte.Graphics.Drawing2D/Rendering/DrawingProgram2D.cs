@@ -462,9 +462,48 @@ internal sealed class DrawingProgram2D
 
     private uint Stroke(Path2D path, StrokeStyle2D style, Matrix3x2 transform)
     {
-        uint first = (uint)Data.Count;
-        Data.AddRange(PathFlattening2D.Stroke(PathFlattening2D.Flatten(path, transform), style, transform));
-        return Add(Node(5, transform) with { First = first, Count = ((uint)Data.Count - first) / 3 });
+        List<PathFlattening2D.Contour> contours = PathFlattening2D.Flatten(path, transform);
+        if (style.EdgeSoftness == 0)
+        {
+            return Mask(style);
+        }
+
+        // One bounded weighted-union descriptor feeds both legacy and fixed-record renderers.
+        // Apply paint once after coverage, so triangle seams and self-overlap do not darken alpha.
+        uint headers = (uint)Data.Count;
+        for (int index = 0; index < 16; index++)
+        {
+            Data.Add(Vector4.Zero);
+        }
+
+        for (int index = 0; index < 16; index++)
+        {
+            float low = index / 16f;
+            float high = (index + 1) / 16f;
+            float weight = (high * high * (3 - (2 * high))) - (low * low * (3 - (2 * low)));
+            float width = style.Width + (2 * style.EdgeSoftness * (low + high - 1));
+            if (width > 0)
+            {
+                uint first = (uint)Data.Count;
+                List<Vector4> triangles = PathFlattening2D.Stroke(contours, style with { Width = width, EdgeSoftness = 0 }, transform);
+                if ((long)AdmissionDataCount + triangles.Count > 262144)
+                {
+                    throw new NotSupportedException("Soft stroke geometry exceeds the numerical payload budget.");
+                }
+
+                Data.AddRange(triangles);
+                Data[(int)headers + index] = new(first, ((uint)Data.Count - first) / 3, weight, 0);
+            }
+        }
+
+        return Add(Node(18, transform) with { First = headers, Count = 16 });
+
+        uint Mask(StrokeStyle2D selected)
+        {
+            uint first = (uint)Data.Count;
+            Data.AddRange(PathFlattening2D.Stroke(contours, selected, transform));
+            return Add(Node(5, transform) with { First = first, Count = ((uint)Data.Count - first) / 3 });
+        }
     }
 
     private uint Rect(Rect2D rect, Matrix3x2 transform) => Add(Node(1, transform) with { A = Vector(rect) });

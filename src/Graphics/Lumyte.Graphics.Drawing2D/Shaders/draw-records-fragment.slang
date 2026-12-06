@@ -375,6 +375,17 @@ float shapeCoverage(DrawRecord2D r,DrawPageMetadata2D page,MaskDescriptor2D mask
         }
         return meshCoverage(n,p,page.NumericPayload);
     }
+    if(r.Kind==10)
+    {
+        float coverage=0;
+        for(uint slice=0;slice<min(r.PayloadCount,16u);slice++)
+        {
+            float4 header=page.NumericPayload.Load(r.PayloadOffset16+slice);
+            n.First=uint(header.x); n.Count=uint(header.y);
+            coverage+=header.z*meshCoverage(n,p,page.NumericPayload);
+        }
+        return saturate(coverage);
+    }
     if(any(p<r.Shape0.xy) || any(p>=r.Shape0.xy+r.Shape0.zw)) return 0;
     float2 texel=mask.Source.xy+(p-r.Shape0.xy)*mask.Source.zw/r.Shape0.zw;
     float2 dx=float2(r.InverseX.x,r.InverseY.x)*mask.Source.zw/r.Shape0.zw;

@@ -46,6 +46,7 @@ internal static class MapLibreDynamicPaint
                     "fill-opacity" or "line-opacity" or "circle-opacity" or "circle-stroke-opacity" => JsonValue.Create(1d),
                     "circle-stroke-width" => JsonValue.Create(1d),
                     "line-width" => JsonValue.Create(1d),
+                    "line-blur" => JsonValue.Create(0d),
                     "circle-radius" => JsonValue.Create(5d),
                     "line-miter-limit" => JsonValue.Create(2d),
                     "line-round-limit" => JsonValue.Create(1.05d),
@@ -109,6 +110,7 @@ internal static class MapLibreDynamicPaint
                 stroke = stroke! with
                 {
                     RoundLimit = (float)roundLimit,
+                    EdgeSoftness = (float)MapStyleNumber.Require(Value("line-blur", stroke!.EdgeSoftness)),
                     Width = width,
                     MiterLimit = (float)Number("line-miter-limit", stroke!.MiterLimit),
                     Cap = Value("line-cap", stroke.Cap.ToString().ToLowerInvariant()) switch

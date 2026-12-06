@@ -6,6 +6,10 @@ public sealed record StrokeStyle2D
     /// <summary>Gets the finite positive stroke width.</summary>
     public float Width { get; init; } = 1;
 
+    /// <summary>Gets the bounded logical-pixel half-width of an approximate smooth edge ramp, default zero.</summary>
+    /// <remarks>Sixteen weighted width masks compose once before paint; this is not a Gaussian convolution.</remarks>
+    public float EdgeSoftness { get; init; }
+
     /// <summary>Gets the open-end cap style.</summary>
     public LineCap2D Cap { get; init; } = LineCap2D.Butt;
 

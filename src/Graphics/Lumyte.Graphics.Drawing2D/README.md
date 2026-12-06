@@ -215,3 +215,22 @@ No native resources or references to mutable vertex input are retained. Opposite
 winding contours can be appended for holes. This is a logical-coordinate path
 primitive, not MapLibre meter-distance conversion or an arbitrary polygon offset
 / boolean repair algorithm.
+
+### Bounded soft stroke coverage
+
+`StrokeStyle2D.EdgeSoftness` is a nonnegative logical edge-ramp half-width,
+bounded to 65,536 and a finite expanded stroke width. Zero keeps the original
+single-mask lowering. Positive values integrate sixteen stroke union masks at
+smoothstep-weighted widths before applying paint once. Self-crossings and the
+triangles inside a stroke do not create darker overlapping paint. This is a
+bounded stepped approximation, not a Gaussian convolution or a blur of a
+completed scene. Butt caps retain their tangential cutoff; round/square cap
+expansion follows each sampled width.
+
+Both the instruction renderer (shape18) and compact records (shape10) carry
+sixteen float descriptors containing numeric payload offset, triangle count and
+weight. Compact records remap offsets and include all descriptors and triangle
+ranges in fixed-stream admission; no GPU resource ownership changes. Existing
+geometry/payload/instruction caps still reject excess preparation. Scissors use
+the expanded width, including square caps and miter/round-limit envelopes.
+Caller transforms and target DPI scale both the stroke and its softness.

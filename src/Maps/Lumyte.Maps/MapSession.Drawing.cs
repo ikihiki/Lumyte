@@ -612,7 +612,7 @@ public sealed partial class MapSession
 
                         float lineOffset = active.ResolveLineOffset(feature, Camera.Zoom);
                         float gap = active.ResolveLineGapWidth(feature, Camera.Zoom);
-                        double lineEnvelope = Math.Abs(lineOffset) + (gap > 0 ? (gap + active.Stroke!.Width) / 2 : 0);
+                        double lineEnvelope = Math.Abs(lineOffset) + (gap > 0 ? (gap + active.Stroke!.Width) / 2 : 0) + (active.Stroke?.EdgeSoftness ?? 0);
                         if (active.Label is { } labels)
                         {
                             _ = labels.TryGet(feature, Camera.Zoom, out TextLayout2D? fitIcon, out long labelCharge);
@@ -721,6 +721,12 @@ public sealed partial class MapSession
                             }
 
                             charge = checked(charge + 256 + ((active.PointRadius is null ? 192L : active.CircleBlur > 0 ? 8192L : 2048L) * (path.Points.Length + 1)));
+                        }
+
+                        if (active.Stroke is { EdgeSoftness: > 0 })
+                        {
+                            // Sixteen whole-stroke masks plus weighted-union instruction overhead.
+                            charge = checked((charge * 16) + 16384);
                         }
 
                         if (active.OutlinePaint is not null || active.CircleStrokeWidth > 0 || gap > 0)

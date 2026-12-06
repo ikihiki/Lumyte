@@ -293,7 +293,7 @@ public static class MapLibreStyle
                     break;
                 case "line":
                     Check(layout, "visibility", "line-cap", "line-join", "line-miter-limit", "line-round-limit", "line-sort-key");
-                    Check(paint, "line-color", "line-opacity", "line-width", "line-dasharray", "line-translate", "line-translate-anchor", "line-offset", "line-gap-width");
+                    Check(paint, "line-color", "line-opacity", "line-blur", "line-width", "line-dasharray", "line-translate", "line-translate-anchor", "line-offset", "line-gap-width");
                     float width = (float)Number(paint, "line-width", 1);
                     if (width <= 0)
                     {
@@ -303,6 +303,7 @@ public static class MapLibreStyle
                     var stroke = new StrokeStyle2D
                     {
                         Width = width,
+                        EdgeSoftness = (float)Number(paint, "line-blur", 0),
                         Cap = String(layout, "line-cap", "butt") switch
                         {
                             "butt" => LineCap2D.Butt,
