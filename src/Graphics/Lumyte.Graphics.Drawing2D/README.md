@@ -181,7 +181,7 @@ device、renderer、target、commands の初期化と target の ColorAttachment
 
 `DrawingCanvas2D.ClipOwnershipRect(rect)`は、通常のアンチエイリアス付き`ClipRect`によるUI境界とは別の矩形を記録します。準備時にtargetのpixel scaleと原点を適用し、変換後のdevice座標における半開領域`[minimum, maximum)`内に中心があるpixelを丸ごと含めます。含まれたpixelは形状・paintのすべてのアンチエイリアス用サンプルを維持するため、隣接する半透明の余白付き描画で、端数位置の継ぎ目に部分clip coverageが重ねて乗算されません。変えるのは所有範囲だけで、カメラ座標や形状は変更しません。
 
-平行移動、軸平行の拡縮、反転に対応します。記録、Replay、保持型sceneの変換で加わる回転・せん断は準備時に明示的に拒否し、アンチエイリアス付きclipへ暗黙に切り替えません。特異変換は空領域になります。Replayと保持型ページの再配置でも所有情報を維持し、構造的なclip cacheは所有範囲とアンチエイリアス形状を区別します。外側のUI境界には通常の`ClipRect`を使用してください。
+平行移動、軸平行の拡縮、反転は既存の矩形fast pathで処理します。記録、Replay、保持型sceneの変換で加わる回転・せん断にも対応します。共有端点をdevice座標へ変換し、向きを正規化した共有辺のFMA winding判定をpixel中心で評価します。所有したpixelは16サンプルすべてを維持し、所有しないpixelはすべて除外します。所有clipのunionは非対応です。特異変換は空領域になります。Replayと保持型ページの再配置でも所有情報を維持し、構造的なclip cacheは所有範囲とアンチエイリアス形状を区別します。外側のUI境界には通常の`ClipRect`を使用してください。
 
 共有端点を持つ呼出側は `ClipOwnershipRect(Vector2 minimum, Vector2 maximum)` で幅への変換と再加算を避け、端点をそのまま記録できます。矩形 overload と同じ device 中心の所有・変換契約を使います。
 
@@ -269,3 +269,5 @@ start/delta. A descriptor flag selects these channels in both shader backends;
 compact relocation preserves it. No ABI or resource-count increase is needed.
 Nearest-centerline projection still determines the edge and interpolation
 parameter, so join/self-intersection and extreme-precision restrictions remain.
+
+Affine ownership masks share existing preparation limits: 4096 captured clip elements, 65536 aggregate edges (four per affine owner), 1048576 mask pixels and 268435456 conservative sample-edge work. The existing clip cache and vector payload limits also apply. Oversized masks fail before allocation; no shader or GPU payload ABI is added. Outer antialiased clip samples remain independent of the hard ownership decision.

@@ -95,7 +95,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.icon-optional`: 制限付き（literal／camera boolean式、point／line pairのicon欠落／衝突時にtextを許可。point fit／可変anchorでも全pair候補を試してからfallback、camera式はpair必須。公式配置履歴比較未完）
 - `layout.icon-rotation-alignment`: 制限付き（prepared point／rigid line iconのauto／map／viewport literal・camera式。lineは接線に沿う全体iconまたはviewport全体icon、pointはbearing／pitch0で同値。viewport-glyphはiconでは拒否、公式比較未完）
 - `layout.icon-size`: 基本対応（prepared point／rigid line icon、literal／camera・feature式の非負scale。feature scale上限64）
-- `layout.icon-text-fit`: 制限付き（literal／camera式 none／width／height／both、icon-anchorをfit中無視＋固定9方向／最大9可変text-anchor、text-offset／radial式・text scale／text rotation／非slice icon rotation対応のpoint pair、prepared text boundsへfitting後icon/text-translateを独立適用（literal／camera式、fit寸法へは影響しない）。vector／color bitmap／明示profile付きhaloなしalpha-SDF、複数stretch区間へ比例配分しborder／内部固定領域を保持（候補ごとに最大1024分割）。content内枠をtext＋paddingへ合わせ外側装飾を保持。icon offsetはliteral／feature・zoom式をintrinsic icon-size倍で適用。icon halo／blurは拒否。SDFはraw linear view・明示range／contourが必要、準備済みcolorとの混在選択可。可変候補ごとにfit／衝突判定、全候補を試してからoptional fallback。Vulkan atlas描画検証、公式比較未完）
+- `layout.icon-text-fit`: 制限付き（literal／camera式 none／width／height／both、icon-anchorをfit中無視＋固定9方向／最大9可変text-anchor、text-offset／radial式・text scale／text rotation／非slice icon rotation対応のpoint pair、prepared text boundsへfitting後icon/text-translateを独立適用（literal／camera式、fit寸法へは影響しない）。vector／color bitmap／明示profile付きhaloなしalpha-SDF、複数stretch区間へ比例配分しborder／内部固定領域を保持（候補ごとに最大1024分割）。content内枠をtext＋paddingへ合わせ外側装飾を保持。icon offsetはliteral／feature・zoom式をintrinsic icon-size倍で適用。icon halo／blurは拒否。SDFはraw linear view・明示range／contourが必要、準備済みcolorとの混在選択可。可変候補ごとにfit／衝突判定、全候補を試してからoptional fallback。Vulkan atlas描画検証、親Replay／retained回転・せん断でslice所有を維持（intrinsic slice icon-rotateは未対応）、公式比較未完）
 - `layout.icon-text-fit-padding`: 制限付き（literal／camera式 top/right/bottom/left logical pixels、各[0,512]。zoom補間、fit対象軸のみ適用、出力寸法上限65536、変換／容量を描画前検証。feature依存は仕様に合わせ拒否。公式比較未完）
 - `layout.icon-image`: 部分対応（literal／文字列式／明示image・coalesce availability fallback／legacy名関数をprepared vector／color raster／明示encoding付きalpha SDFから解決。SDFはraw linear view・range/contour指定・既存GPU完了lease必須、colorとの混在catalog選択可（異なるview／ownerを保持）。取得/PNG decodeは別API、upload自動化／transition・crossfade／公式layout bucket・pixel parity未完）
 - `layout.icon-rotate`: 制限付き（prepared point／rigid line icon、literal／feature・camera式。line接線またはviewport軸に追加しoffsetも同時回転。vector／color／SDFのnative pixelsを検証、公式比較未完）
@@ -2880,3 +2880,31 @@ retained replay; callback count stays1 during recording. Logs:
 `/tmp/lumyte-text-demand-parley.log`. Native graphics unchanged. Live/unseen text,
 font/source discovery, automatic resource refresh and official/Browser typography
 parity remain incomplete. Local/unpushed.
+
+
+### Affine device-center ownership foundation (verified locally)
+Drawing2D preserves hard pixel ownership under parent rotation/shear, including
+Replay and retained scene placement. Existing axis-aligned/reflected fast path
+is unchanged. Shared transformed endpoints and canonically oriented FMA edges
+provide deterministic complementary center ties; each affine owner admits all
+16 AA samples or none. Ordinary outer AA masks still intersect independently.
+Owner unions remain unsupported; singular transforms remain empty. Four owner
+edges count toward existing65536 aggregate edges; existing4096 captured elements,
+1048576 mask pixels,268435456 conservative sample-edge work, clip cache and
+vector payload limits remain enforced. No shader/GPU payload ABI changes.
+
+Eight CPU cases cover rotation/shear/reflection at DPI1/1.5/2 with fractional
+origin, exact shared-center tie, independent inverse membership, ordinary AA
+intersection and oversized-mask rejection. Native Session fixture uploads a
+translucent fitted nine-patch and checks rotation/shear at three DPI values,
+independent interior alpha oracle and exact immediate/retained equality
+(12 readbacks). Submission-specific borrowed leases and completed stop remain.
+Official Fallout Drawing2D549, Session1107 (including59 software-Vulkan fixtures)
+and source/style/HTTP335 passed, zero skips/failures. Logs:
+/tmp/lumyte-affine-ownership-drawing-verified.log,
+/tmp/lumyte-affine-ownership-session-complete.log,
+/tmp/lumyte-affine-ownership-sources-complete.log.
+Intrinsic rotated stretch fitting and line fitting remain explicitly unsupported;
+this foundation does not implement camera bearing, automatic resources,
+whole-layer retained routing or comprehensive official/Browser parity.
+Local only; no push/publication.

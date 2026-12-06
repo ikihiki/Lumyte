@@ -28,7 +28,7 @@ CPU試験は記録までを対象とします。NativeのGPU実行、trim付きp
 
 ### タイルの所有境界と固定集合の繰返し表示
 
-内部の所有境界には`ClipOwnershipRect`を使います。targetのDPIと累積した軸平行変換を適用した後、device pixel centerが半開領域に含まれるかで所有を分割し、所有pixelでは形状のアンチエイリアス用サンプルを維持します。カメラ座標やパス頂点を丸めず、隣接する半透明の余白付きタイルで独立した部分clip coverageが乗算されることを防ぎます。平行移動、軸方向の拡縮、反転に対応します。保持型描画やReplayで加わるものを含め、回転・せん断は準備時に明示的に拒否します。外側のUI境界は通常のアンチエイリアス付きclipを維持します。
+内部の所有境界には`ClipOwnershipRect`を使います。targetのDPIと累積した変換を適用した後、device pixel centerの共有辺判定で所有を分割し、所有pixelでは形状のアンチエイリアス用サンプルを維持します。カメラ座標やパス頂点を丸めず、隣接する半透明の余白付きタイルで独立した部分clip coverageが乗算されることを防ぎます。平行移動、軸方向の拡縮、反転に加え、保持型描画やReplayで加わる回転・せん断に対応します。後者はDrawing2Dの既存edge／mask／work／payload上限を使い、巨大な物理maskは準備時に拒否します。外側のUI境界は通常のアンチエイリアス付きclipを維持します。
 
 採用済みの正規化Xタイルは、日付変更線の両側を含む可視の世界周回位置へ繰り返し表示します。固定の取得需要は変更せず、M3のタイル選択を開始しません。各表示コピーを同じ描画予算へ計上して事前検査します。記録と予算検査は投影・可視性・paintと形状型の適合条件を共有し、画面外や不適合の大量featureだけで小さな可視地図が拒否されないようにします。極端な繰返し表示数は、無制限にviewportを走査せず、パス確保前に拒否します。
 
@@ -307,9 +307,10 @@ Affine fitted icons (vector or sprites without stretch intervals) may rotate
 independently of text using literal/feature/camera icon-rotate. Rotation is
 applied around the source anchor after fitting and intrinsic local offset,
 but before independent paint translation. Finite rotated matrices are checked
-during fitting preflight. Stretch-sliced catalogs still reject rotation because
-their hard half-open ownership clips currently require axis alignment; this is
-not replaced with an incorrect axis-aligned bounding-box clip. Compatibility is
+during fitting preflight. Stretch-sliced catalogs still reject intrinsic icon-rotate: their fitting/slicing
+placement currently requires unrotated fitted matrices. Parent Replay/retained
+rotation and shear are supported separately by Drawing2D affine ownership masks,
+not an approximate axis-aligned bounding-box clip. Compatibility is
 cached during catalog preparation, not rescanned across sprites during Record.
 
 Upload completion and cleanup are separate retry phases. Once a submission has
@@ -728,3 +729,5 @@ replay. Registered Parley Latin/Japanese shaping is separately verified after
 finite demand collection and survives engine disposal. Automatic URL/font
 selection, live demand/cache updates and comprehensive official shaping/layout
 or Browser parity remain unfinished.
+
+Parent affine ownership verification uses an actual uploaded translucent nine-patch, ResourceManager/Session and native Vulkan readback. Rotation/shear at DPI1/1.5/2 preserve slice interiors without alpha seams and produce identical immediate/retained buffers. This does not implement intrinsic rotated stretch fitting, camera bearing, line fitting or official/Browser pixel parity. Physical mask admission remains a Drawing2D preparation budget, not a Map Record logical-byte guarantee.
