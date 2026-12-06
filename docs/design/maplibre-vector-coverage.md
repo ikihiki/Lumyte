@@ -3556,3 +3556,13 @@ VERIFIED LOCALLY: full official Parley suite122 passed, zero failures/skips,
 zero build diagnostics (/tmp/lumyte-real-font-line-final.log).
 Checks native glyph origins/bounds with unequal lines and negative spacing; not
 MapLibre official pixel parity or GPU validation. No coverage status upgraded yet.
+
+Real-font em measurement integration VERIFIED LOCALLY: six additional native
+DejaVu cases compare all glyph origins/bounds with independently configured
+20px layouts across no-wrap/4em/8em widths, signed spacing and line heights.
+Nonvacuous checks require wrapping, line-height and spacing changes to alter
+geometry. Backend adaptation maps max-width0 to positive infinity and uses
+explicit preparation size20 (layer text-size is not implicitly selected).
+Full official Parley128 passed, zero failures/skips/build diagnostics
+(/tmp/lumyte-real-font-measurements-final.log). Test-only; not GPU/official
+MapLibre shaping parity or dynamic typography support.
