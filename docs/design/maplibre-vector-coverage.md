@@ -4,6 +4,30 @@
 未対応項目を読み飛ばして網羅とみなさず、項目ごとの実装・試験・制限を管理します。
 raster/terrain/hillshade/fill-extrusion等はこの2D目標の対象外です。
 
+## 現行機能の優先順位と完了判定（2026-12-07 再監査）
+
+現行公式の [Expressions](https://maplibre.org/maplibre-style-spec/expressions/)、[Layers](https://maplibre.org/maplibre-style-spec/layers/)、[Deprecations](https://maplibre.org/maplibre-style-spec/deprecations/) を再取得して確認。公式はproperty expressionsを推奨し、旧式functions／filtersは新規スタイルには非推奨としている。以下は機能単位の残件であり、履歴に残る画素比較未完を再実装項目に数えない。
+
+### 必須：現行2D機能の不足（未完）
+
+1. **動的文字準備・配置**：font stack／折返し／行間／字間のfeature・camera別準備と選択、縦書き、可変anchorごとのauto行揃え、線上icon-text-fit。現在は固定metadata一致と事前catalog中心。基本可読性・衝突・有界準備を検証するが、公式と同一の字形座標は要求しない。
+2. **需要から資源更新までの統合**：表示・データ変更→必要glyph／sprite→取得／atlas生成→GPU採用と旧資源解放。個別のbounded APIは存在するが、自動更新の完了ではない。更新失敗・取消時に旧表示を維持し、終了時drainを保証する。
+3. **実用ソース接続**：GeoJSON URL取得と有限・単一zoom指定に依存しない接続。既存のinline／明示tile機能を再実装せず、容量・取得・cache・shutdown契約を共有する。
+4. **式・状態・装飾文字**：feature-state／global-stateと更新時の再評価、format等の装飾文字の準備・描画接続。MapStyleExpressionは未知operatorを拒否しており、単にoperator名を追加して接続完了とはしない。
+5. **実行経路・時間変化**：通常／保持UIでのlayer opacity・blend接続、transition／画像crossfade。色差の精密一致は不要だが、機能そのものの欠落は残件。
+
+各群の境界で関連全CPU suiteと実際に影響するGPU／Browser smokeを実行する。APIだけ・CPUだけで統合完了としない。上記は優先backlogであり、他の現行2D機能の網羅監査が完了したという宣言ではない。
+
+### 任意：完成を妨げない差分
+
+- exact pixels／glyph座標／曲線上の微小位置／AA／gamma／色域・公式goldenとの差分。
+- 旧式filter・stops・identity・compositeの追加網羅、および通貨・locale・単位の列挙拡大。
+- 既に使える角丸・blur・pattern・gradientの厳密な公式アルゴリズム一致。ただし欠落・破損・大きな継ぎ目・安全性違反は基本描画不良として修正する。
+
+### 保留した旧式変更（検証未完）
+
+00:16開始のcategorical legacy demandパッチは新しい必須群ではない。境界試験は1711成功／2失敗／GPU67スキップであり、検証済みにはしない。差分はnamed Git stash `Deferred optional legacy categorical demand: revised modern scope; two regression failures remain` に保存し、既存verified HEADへ戻した。失敗ログ `/tmp/lumyte-demand-categorical-fixed.log`。失敗は旧reject期待値との不一致だが、本スコープでは修正・追加網羅を優先しない。履歴のpending記載より本欄が優先。
+
 ## 描画基盤の統合確認
 
 main `5b60f7f3`（静的SVG拡張、クリップunion、sRGBグラデーション補間）を取り込み済み。
