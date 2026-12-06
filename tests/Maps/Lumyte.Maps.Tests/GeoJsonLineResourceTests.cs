@@ -8,7 +8,7 @@ using Xunit;
 namespace Lumyte.Maps.Tests;
 
 /// <summary>Immutable portable lineMetrics registration and actual resource pipeline admission.</summary>
-public sealed class GeoJsonLineResourceTests
+public sealed partial class GeoJsonLineResourceTests
 {
     /// <summary>Private bytes, observed revision, manifest and decoded source fractions agree after caller mutation.</summary>
     /// <returns>Actual shared-resource preparation and independent stream ownership checks.</returns>

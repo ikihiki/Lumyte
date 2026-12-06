@@ -428,3 +428,12 @@ README for cumulative capacities, zoom/precision and inclusive-edge restrictions
 The pinned MapLibre reference explicitly requires line-gradient to be absent
 when line-dasharray or line-pattern is present. Rejecting those combinations is
 a specification boundary, not a request to implement a nonstandard combination.
+
+
+For explicit finite source adoption, the preparation assembly now accepts a
+`GeoJsonLineTilePolicy` in registration or atomic inline style preparation.
+The same finite normalized single-zoom IDs and admitted buffer reach exact source
+keys, clipped ResourceStage content, TileSet coverage and existing Session owner
+clips. Null policy retains world-only behavior. Host-owned address/input charges,
+full source reparsing per tile and finite/zoom/HTTP limitations are documented in
+that assembly; this is not an automatic unbounded GeoJSON tile service.

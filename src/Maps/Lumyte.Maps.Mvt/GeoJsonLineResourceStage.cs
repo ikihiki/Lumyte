@@ -11,14 +11,16 @@ public sealed class GeoJsonLineResourceStage(GeoJsonLineRegistration registratio
     /// <inheritdoc />
     public async ValueTask<MapTileContent> BuildAsync(ResourceBuildContext context, CancellationToken cancellationToken)
     {
-        _registration.Validate(context.Address);
+        MapTileId tile = _registration.GetTile(context.Address);
         ResourceSourceSnapshot snapshot = await context.OpenSourceAsync(context.Address.Id, cancellationToken: cancellationToken);
         if (snapshot is not GeoJsonLineSource.Snapshot memory || !ReferenceEquals(memory.Registration, _registration))
         {
             throw new InvalidOperationException("GeoJSON stage requires its own exact registered memory snapshot.");
         }
 
-        return GeoJsonLinePreparation.Parse(memory.Content, _registration.Profile, _registration.LayerName, snapshot.Revision, cancellationToken);
+        return _registration.TilePolicy is { } policy
+            ? GeoJsonLineTilePreparation.Parse(memory.Content, tile, _registration.Profile, _registration.LayerName, snapshot.Revision, policy.Buffer, cancellationToken)
+            : GeoJsonLinePreparation.Parse(memory.Content, _registration.Profile, _registration.LayerName, snapshot.Revision, cancellationToken);
     }
 
     /// <inheritdoc />

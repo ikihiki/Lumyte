@@ -253,8 +253,9 @@ changing coverage. Output is immutable and detached from caller UTF8 bytes;
 shared immutable source metadata is conservatively included in retained charges.
 Cancellation is checked before preparation and between bounded vertices/features.
 
-This is explicit CPU preparation, not a new automatic tiled registration/stage,
-HTTP cache, or general GeoJSON source. Tile bounds are inclusive; default buffer is zero;
+This method alone is explicit CPU preparation, not registration or a general
+GeoJSON source. The finite policy route below connects it to resource staging;
+no automatic HTTP/cache/source discovery is introduced. Tile bounds are inclusive; default buffer is zero;
 boundary-aligned paths can appear in both adjacent tiles. An optional nonnegative
 tile-coordinate buffer (at most one extent, within signed coordinate capacity)
 keeps cut caps outside owner regions without changing the reported extent. The
@@ -262,3 +263,38 @@ host must select sufficient buffer for its stroke envelope and preserve exact
 owner clipping/order; the zero-buffer default does not guarantee seam-free caps. World-coordinate
 quantization and interpolation of fractions on quantized segments remain explicit
 precision limits; no arbitrary curved/buffered seam or official parity claim.
+
+
+#### Finite tiled source registration and atomic style binding
+
+Pass an explicit `GeoJsonLineTilePolicy` using the optional `tilePolicy:` parameter
+of `GeoJsonLineRegistration` or `GeoJsonLineStylePreparation.Create`. It snapshots
+1..256 unique normalized XYZ IDs at one zoom0..16 and a caller-selected buffer.
+Coverage, zoom, buffer and clip-version form a canonical order-independent policy
+fingerprint; tile keys additionally contain exact source SHA, dataset/content,
+layer/profile and XYZ identity. Null policy preserves the original world-only
+keys and decoder. Unknown tiles never fall back to a world tile.
+
+The existing source shares one private immutable input across all addresses;
+its stage validates exact registration reference/address/variant before invoking
+bounded tile clipping. TileSet supplies exact finite coverage, fixed source zoom
+and expected original source revision. A host can feed the same finite universe
+to MapSession; existing owner clipping, admission, retirement and completed-stop
+contracts remain unchanged. No new workers, manager ownership or native owners.
+
+`RetainedInputBytes` counts only the host input array. `RetainedAddressBytes`
+separately reports a conservative host address/dictionary preparation charge,
+admitted before input copying under profile decoded/combined limits. These host
+charges are not automatically added to each tile's ResourceManager residency.
+Style binding reserves address metadata and validates **every** declared clipped
+tile cumulatively under the shared preparation budget before exposing a bundle.
+There is no aggregate unlimited allowance per tile; a larger finite universe may
+exceed the style preparation budget despite fitting the256-address policy cap.
+
+Source decoding currently reparses the full immutable source for each requested
+tile under the existing per-tile/concurrency/residency limits; no shared decoded
+world cache or HTTP freshness is claimed. The host must choose adequate buffer
+for its stroke envelope and configure Session finite-input/residency limits;
+policy capacity is not automatic admission of256 resident tiles. Mixed source
+zooms, automatic source discovery, general GeoJSON geometry and complete official
+buffered join/cap parity remain unfinished.

@@ -21,7 +21,7 @@ public sealed class GeoJsonLineStylePreparation
     /// <summary>Gets the exact host-owned registration for GeoJsonLineSource/GeoJsonLineResourceStage.</summary>
     public GeoJsonLineRegistration Registration { get; }
 
-    /// <summary>Gets the world-only tile set bound to the returned style.</summary>
+    /// <summary>Gets the world-only or explicitly finite tiled set bound to the returned style.</summary>
     public GeoJsonLineTileSet Tiles { get; }
 
     /// <summary>Gets the imported painter-order style, requiring no caller source-layer synthesis.</summary>
@@ -38,8 +38,9 @@ public sealed class GeoJsonLineStylePreparation
     /// <param name="profile">Shared input/preparation/resource decoder capacity policy.</param>
     /// <param name="fallbackAttribution">Required if the source omits attribution.</param>
     /// <param name="cancellationToken">Checked around bounded parses and throughout validation/binding loops.</param>
+    /// <param name="tilePolicy">Optional immutable finite single-zoom clip/buffer universe; null keeps world-only preparation.</param>
     /// <returns>One coherent style/source registration/tile-set snapshot; no manager, worker, upload or network activity.</returns>
-    public static GeoJsonLineStylePreparation Create(string json, string sourceId, string dataSetId, string contentVersion, MapTileLoadProfile profile, string fallbackAttribution, CancellationToken cancellationToken = default)
+    public static GeoJsonLineStylePreparation Create(string json, string sourceId, string dataSetId, string contentVersion, MapTileLoadProfile profile, string fallbackAttribution, CancellationToken cancellationToken = default, GeoJsonLineTilePolicy? tilePolicy = null)
     {
         ArgumentNullException.ThrowIfNull(json);
         ArgumentNullException.ThrowIfNull(profile);
@@ -97,19 +98,26 @@ public sealed class GeoJsonLineStylePreparation
             }
 
             byte[] bytes = Encoding.UTF8.GetBytes(raw);
-            int decodedRemaining = checked((int)(profile.MaxDecodedBytes - budget.Total - dataBytes));
-            long reservationRemaining = profile.MaxReservationBytesPerTile - inputBytes - budget.Total;
-            if (decodedRemaining <= 0 || reservationRemaining <= 0)
+            budget.Charge(tilePolicy?.AddressBytes(dataSetId, contentVersion) ?? 0, false);
+            foreach (MapTileId tile in tilePolicy?.Tiles ?? [new(0, 0, 0)])
             {
-                throw new InvalidDataException("No remaining source preparation capacity.");
+                cancellationToken.ThrowIfCancellationRequested();
+                int decodedRemaining = checked((int)(profile.MaxDecodedBytes - budget.Total - dataBytes));
+                long reservationRemaining = profile.MaxReservationBytesPerTile - inputBytes - budget.Total;
+                if (decodedRemaining <= 0 || reservationRemaining <= 0)
+                {
+                    throw new InvalidDataException("No remaining source preparation capacity.");
+                }
+
+                var validation = new MapTileLoadProfile(profile.Id + "/style-validation", profile.MaxInputBytes, decodedRemaining, profile.MaxAttributeBytes, profile.MaxFeatures, profile.MaxVertices, reservationRemaining);
+                MapTileContent validated = tilePolicy is null
+                    ? GeoJsonLinePreparation.Parse(bytes, validation, PreparedLayer, cancellationToken: cancellationToken)
+                    : GeoJsonLineTilePreparation.Parse(bytes, tile, validation, PreparedLayer, buffer: tilePolicy.Buffer, cancellationToken: cancellationToken);
+                budget.Charge(validated.PeakBuildBytes, false);
             }
 
-            var validation = new MapTileLoadProfile(profile.Id + "/style-validation", profile.MaxInputBytes, decodedRemaining, profile.MaxAttributeBytes, profile.MaxFeatures, profile.MaxVertices, reservationRemaining);
-            MapTileContent validated = GeoJsonLinePreparation.Parse(bytes, validation, PreparedLayer, cancellationToken: cancellationToken);
-            budget.Charge(validated.PeakBuildBytes, false);
-
             string attribution = source.TryGetProperty("attribution", out JsonElement credit) ? credit.GetString()! : fallbackAttribution;
-            var registration = new GeoJsonLineRegistration(dataSetId, contentVersion, profile, PreparedLayer, bytes, true, cancellationToken);
+            var registration = new GeoJsonLineRegistration(dataSetId, contentVersion, profile, PreparedLayer, bytes, true, cancellationToken, tilePolicy);
             var tiles = new GeoJsonLineTileSet(registration, attribution);
             JsonObject normalized = JsonNode.Parse(json)!.AsObject();
             JsonArray layers = normalized["layers"]!.AsArray();
