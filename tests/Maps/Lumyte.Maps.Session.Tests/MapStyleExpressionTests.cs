@@ -8,6 +8,40 @@ public sealed class MapStyleExpressionTests
 {
     private static readonly MapTileFeature _feature = new(42, MapGeometryType.Point, [], [new("kind", "park"), new("rank", 2L)]);
 
+    /// <summary>Object lookups preserve null membership, nested values and immutable literal lifetime.</summary>
+    [Fact]
+    public void ObjectLookups()
+    {
+        Assert.Equal(3d, MapStyleExpression.Parse("""["get","x",["get","nested",["literal",{"nested":{"x":3}}]]]""").Evaluate(_feature, 0));
+        Assert.Equal(true, MapStyleExpression.Parse("""["has","x",["literal",{"x":null}]]""").Evaluate(_feature, 0));
+        Assert.Equal(false, MapStyleExpression.Parse("""["has","X",["literal",{"x":null}]]""").Evaluate(_feature, 0));
+        Assert.Null(MapStyleExpression.Parse("""["get","missing",["literal",{}]]""").Evaluate(_feature, 0));
+        Assert.Equal("object", MapStyleExpression.Parse("""["typeof",["object",null,["literal",{}]]]""").Evaluate(_feature, 0));
+        Assert.True(MapStyleExpression.Parse("""["get","x",["literal",{"x":1}]]""").IsFeatureConstant);
+        Assert.False(MapStyleExpression.Parse("""["get","x",["get","nested"]]""").IsFeatureConstant);
+        object? result = MapStyleExpression.Parse("""["literal",{"x":1}]""").Evaluate(_feature, 0);
+        IDictionary<string, object?> dictionary = Assert.IsAssignableFrom<IDictionary<string, object?>>(result);
+        Assert.Throws<NotSupportedException>(() => dictionary.Add("y", 2d));
+    }
+
+    /// <summary>Wrong object sources and oversized nested literals fail explicitly.</summary>
+    /// <param name="json">Invalid expression.</param>
+    [Theory]
+    [InlineData("""["get","x",null]""")]
+    [InlineData("""["has","x",["literal",[]]]""")]
+    [InlineData("""["get",1,["literal",{}]]""")]
+    [InlineData("""["object",1,false]""")]
+    public void ObjectTypeErrors(string json)
+        => Assert.Throws<InvalidOperationException>(() => MapStyleExpression.Parse(json).Evaluate(_feature, 0));
+
+    /// <summary>The literal allocation budget counts nested containers and entries together.</summary>
+    [Fact]
+    public void NestedLiteralBudget()
+    {
+        string values = string.Join(",", Enumerable.Repeat("0", 2100));
+        Assert.Throws<NotSupportedException>(() => MapStyleExpression.Parse("[\"literal\",[[ " + values + "],[" + values + "]]]"));
+    }
+
     /// <summary>Explicit boolean conversion follows scalar truthiness without numeric string coercion.</summary>
     /// <param name="value">JSON expression input.</param>
     /// <param name="expected">Expected boolean.</param>

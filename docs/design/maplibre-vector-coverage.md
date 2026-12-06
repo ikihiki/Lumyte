@@ -2478,3 +2478,8 @@ Eleven added cases cover truthiness, alpha/channel preservation, composition,
 strict input and arity. This group has CPU verification only, not new GPU or
 official differential coverage. Comprehensive implementation remains incomplete.
 All changes local; publication remains stopped.
+
+## Bounded object expression group
+- Immutable object literals, nested two-argument get/has, object assertion with fallback, and typeof object are supported. Missing keys return null; has distinguishes present-null from absence; ordinal keys are case-sensitive.
+- Object/array literal trees share a 4096-node preparation limit per literal, in addition to JSON size/depth bounds. Dictionaries and arrays are read-only and independent of the JSON document. No network, GPU ownership or Record IO introduced.
+- CPU Session regression: 850 passed, 34 GPU skipped. Official object differential, static inference/default fallback and comprehensive rendering compatibility remain open; property counts are unchanged.

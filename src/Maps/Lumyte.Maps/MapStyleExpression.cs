@@ -65,7 +65,7 @@ public sealed class MapStyleExpression
             return true;
         }
 
-        return op is not ("get" or "has" or "id" or "geometry-type") && value.EnumerateArray().Skip(1).All(FeatureConstant);
+        return (op is not ("get" or "has" or "id" or "geometry-type") || (op is "get" or "has" && value.GetArrayLength() == 3)) && value.EnumerateArray().Skip(1).All(FeatureConstant);
     }
 
     private static Func<Evaluation, object?> Compile(JsonElement value, ref int nodes, Dictionary<string, Func<Evaluation, object?>>? variables = null)
@@ -191,11 +191,11 @@ public sealed class MapStyleExpression
         bool valid = op switch
         {
             "zoom" or "id" or "geometry-type" or "e" or "pi" or "ln2" => n == 0,
-            "get" or "has" or "!" or "to-boolean" or "to-rgba" or "to-string" or "typeof" or "length" or "upcase" or "downcase" or "abs" or "ceil" or "floor" or "round" or "sqrt" or "ln" or "log2" or "sin" or "cos" or "tan" or "asin" or "acos" or "atan" or "log10" => n == 1,
+            "!" or "to-boolean" or "to-rgba" or "to-string" or "typeof" or "length" or "upcase" or "downcase" or "abs" or "ceil" or "floor" or "round" or "sqrt" or "ln" or "log2" or "sin" or "cos" or "tan" or "asin" or "acos" or "atan" or "log10" => n == 1,
             "==" or "!=" or ">" or ">=" or "<" or "<=" or "/" or "%" or "^" or "at" or "at-interpolated" or "in" or "!in" => n == 2,
-            "-" => n is 1 or 2,
+            "get" or "has" or "-" => n is 1 or 2,
             "slice" or "index-of" => n is 2 or 3,
-            "+" or "*" or "min" or "max" or "all" or "any" or "concat" or "coalesce" or "to-number" or "number" or "string" or "boolean" => n >= 1,
+            "+" or "*" or "min" or "max" or "all" or "any" or "concat" or "coalesce" or "to-number" or "number" or "string" or "boolean" or "object" => n >= 1,
             "case" => n >= 3 && n % 2 == 1,
             "match" => n >= 4 && n % 2 == 0,
             "step" => n >= 2 && n % 2 == 0,
@@ -234,6 +234,17 @@ public sealed class MapStyleExpression
                 case "get":
                 case "has":
                     string key = A(0) as string ?? throw new InvalidOperationException("Property name must be a string.");
+                    if (n == 2)
+                    {
+                        if (A(1) is not IReadOnlyDictionary<string, object?> source)
+                        {
+                            throw new InvalidOperationException("Property source must be an object.");
+                        }
+
+                        bool found = source.TryGetValue(key, out object? property);
+                        return op == "has" ? found : property;
+                    }
+
                     foreach (MapTileAttribute attribute in context.Feature.Attributes)
                     {
                         if (attribute.Name == key)
@@ -368,7 +379,7 @@ public sealed class MapStyleExpression
                 case "upcase": return ((string)A(0)!).ToUpperInvariant();
                 case "downcase": return ((string)A(0)!).ToLowerInvariant();
                 case "concat": return Bounded(string.Concat(Enumerable.Range(0, n).Select(i => Convert.ToString(A(i), CultureInfo.InvariantCulture))));
-                case "typeof": return A(0) switch { null => "null", string => "string", bool => "boolean", IReadOnlyList<object?> => "array", SRgba<float> => "color", _ => "number" };
+                case "typeof": return A(0) switch { null => "null", string => "string", bool => "boolean", IReadOnlyList<object?> => "array", SRgba<float> => "color", IReadOnlyDictionary<string, object?> => "object", _ => "number" };
                 case "length": return A(0) switch { string lengthText => (double)CodePointCount(lengthText), IReadOnlyList<object?> array => (double)array.Count, _ => throw new InvalidOperationException("Expected string or array.") };
                 case "slice": return Slice(A(0), D(1), n == 3 ? D(2) : null);
                 case "at-interpolated":
@@ -432,6 +443,7 @@ public sealed class MapStyleExpression
                     }
 
                     throw new InvalidOperationException("No color conversion succeeded.");
+                case "object":
                 case "number":
                 case "string":
                 case "boolean":
@@ -439,7 +451,7 @@ public sealed class MapStyleExpression
                     for (int i = 0; i < n; i++)
                     {
                         object? item = A(i);
-                        if ((op == "string" && item is string) || (op == "boolean" && item is bool) || (op == "number" && IsNumber(item)))
+                        if ((op == "object" && item is IReadOnlyDictionary<string, object?>) || (op == "string" && item is string) || (op == "boolean" && item is bool) || (op == "number" && IsNumber(item)))
                         {
                             return item;
                         }
@@ -648,16 +660,32 @@ public sealed class MapStyleExpression
         return (int)Math.Clamp(integer < 0 ? length + integer : integer, 0, length);
     }
 
-    private static object? Literal(JsonElement value) => value.ValueKind switch
+    private static object? Literal(JsonElement value)
     {
-        JsonValueKind.Null => null,
-        JsonValueKind.String => Bounded(value.GetString()!),
-        JsonValueKind.True => true,
-        JsonValueKind.False => false,
-        JsonValueKind.Number => Finite(value.GetDouble()),
-        JsonValueKind.Array when value.GetArrayLength() <= 4096 => Array.AsReadOnly(value.EnumerateArray().Select(Literal).ToArray()),
-        _ => throw new NotSupportedException("Unsupported expression literal."),
-    };
+        int remaining = 4096;
+        return Copy(value);
+
+        object? Copy(JsonElement item)
+        {
+            if (--remaining < 0)
+            {
+                throw new NotSupportedException("Expression literal node limit exceeded.");
+            }
+
+            return item.ValueKind switch
+            {
+                JsonValueKind.Null => null,
+                JsonValueKind.String => Bounded(item.GetString()!),
+                JsonValueKind.True => true,
+                JsonValueKind.False => false,
+                JsonValueKind.Number => Finite(item.GetDouble()),
+                JsonValueKind.Array => Array.AsReadOnly(item.EnumerateArray().Select(Copy).ToArray()),
+                JsonValueKind.Object => new System.Collections.ObjectModel.ReadOnlyDictionary<string, object?>(
+                    item.EnumerateObject().ToDictionary(property => Bounded(property.Name), property => Copy(property.Value), StringComparer.Ordinal)),
+                _ => throw new NotSupportedException("Unsupported expression literal."),
+            };
+        }
+    }
 
     private static string Bounded(string value) => value.Length <= 16384 ? value : throw new InvalidOperationException("Expression string limit exceeded.");
 
