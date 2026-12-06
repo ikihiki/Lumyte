@@ -14,7 +14,7 @@ public sealed partial class MapLibreTextCatalog
     {
         ArgumentNullException.ThrowIfNull(layouts);
         ArgumentNullException.ThrowIfNull(fonts);
-        if (layouts.Count > 4096 || fonts.Count == 0 || fonts.Count > 32 || fonts.Any(font => string.IsNullOrWhiteSpace(font) || font.Length > 16384))
+        if (layouts.Count > 4096 || fonts.Count == 0 || fonts.Count > 32)
         {
             throw new ArgumentException("Prepared text requires bounded layouts and an ordered font stack.");
         }
@@ -24,9 +24,27 @@ public sealed partial class MapLibreTextCatalog
             throw new ArgumentOutOfRangeException(nameof(size));
         }
 
+        // Snapshot once by the bounded index contract; never enumerate caller fonts twice.
+        string[] fontCopy = new string[fonts.Count];
+        for (int index = 0; index < fontCopy.Length; index++)
+        {
+            string font = fonts[index];
+            if (string.IsNullOrWhiteSpace(font) || font.Length > 16384)
+            {
+                throw new ArgumentException("Prepared text requires bounded font names.", nameof(fonts));
+            }
+
+            fontCopy[index] = font;
+        }
+
         var copy = new Dictionary<string, TextLayout2D>(StringComparer.Ordinal);
         foreach ((string text, TextLayout2D layout) in layouts)
         {
+            if (copy.Count == 4096)
+            {
+                throw new ArgumentException("Prepared text exceeds the layout count limit.", nameof(layouts));
+            }
+
             ArgumentException.ThrowIfNullOrWhiteSpace(text);
             ArgumentNullException.ThrowIfNull(layout);
             if (text.Length > 16384 || layout.Text != text)
@@ -38,7 +56,7 @@ public sealed partial class MapLibreTextCatalog
         }
 
         Layouts = new System.Collections.ObjectModel.ReadOnlyDictionary<string, TextLayout2D>(copy);
-        Fonts = Array.AsReadOnly(fonts.ToArray());
+        Fonts = Array.AsReadOnly(fontCopy);
         Size = size;
         LayoutOptions = layoutOptions ?? new();
     }

@@ -20,6 +20,7 @@ public sealed partial class MapLibreTextCatalog
     {
         ArgumentNullException.ThrowIfNull(runs);
         ArgumentNullException.ThrowIfNull(fonts);
+        cancellationToken.ThrowIfCancellationRequested();
         if (runs.Count > 4096 || maxSnapshotBytes <= 0 || fonts.Count is < 1 or > 32 || !float.IsFinite(size) || size <= 0)
         {
             throw new ArgumentOutOfRangeException(nameof(runs));

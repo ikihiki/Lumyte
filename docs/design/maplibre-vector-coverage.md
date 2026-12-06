@@ -3374,3 +3374,10 @@ prove no catalog is returned and immutable demand remains reusable for retry.
 Full official Maps suite348 passed, zero failures/skips, zero build warnings/errors
 (/tmp/lumyte-catalog-stop-group.log). Verified locally for CPU preparation/stop
 contracts only; no new GPU/Browser or comprehensive coverage claim.
+
+Verified local catalog ownership group: bounded single indexed font snapshot and
+actual enumerated layout-count admission; glyph catalog early cancellation.
+Added adversarial font enumeration/mutation and invalid-name regressions.
+Full official Maps352 and Session1677 CPU tests passed (2029 total), zero failures;
+Session67 GPU tests skipped. Logs /tmp/lumyte-catalog-index-final-{maps,session}.log.
+CPU ownership contracts verified; no new GPU/Browser/comprehensive coverage claim.
