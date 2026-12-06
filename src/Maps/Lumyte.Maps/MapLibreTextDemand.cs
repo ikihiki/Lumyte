@@ -157,8 +157,15 @@ public sealed class MapLibreTextDemand
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(prepare);
         MapLibreTextLayoutOptions options = MapLibreStyle.ReadTextLayoutOptions(layerJson);
+        var metadata = new MapLibreTextCatalog(new Dictionary<string, TextLayout2D>(), fonts, size, options);
+        if (maxCombinedBytes <= 0 || !float.IsFinite(options.MaxWidth * size) ||
+            !float.IsFinite(options.LineHeight * size) || !float.IsFinite(options.LetterSpacing * size))
+        {
+            throw new ArgumentException("Text preparation metadata or combined reservation exceeds bounds.");
+        }
+
         MapLibreTextDemand demand = CollectLayer(layerJson, features, zooms, maxEvaluations, maxNodeEvaluations, maxPreparationBytes, cancellationToken);
-        return demand.PrepareCatalog(fonts, prepare, size, options, maxCombinedBytes, cancellationToken);
+        return demand.PrepareCatalog(metadata.Fonts, prepare, size, options, maxCombinedBytes, cancellationToken);
     }
 
     /// <summary>Shapes the complete finite demand outside Record under a budget shared with retained demand metadata.</summary>

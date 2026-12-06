@@ -198,4 +198,36 @@ public sealed partial class CartographicStyleTests
         Assert.Equal(4, catalog.LayoutOptions.MaxWidth);
         Assert.Equal("right", catalog.LayoutOptions.Justify);
     }
+
+    /// <summary>Caller enumeration cannot mutate font metadata after preparation starts.</summary>
+    [Fact]
+    public void LayerCatalogSnapshotsBeforeDemandEnumeration()
+    {
+        const string Layer = """{"type":"symbol","layout":{"text-field":"x"}}""";
+        string[] fonts = ["Font"];
+        IEnumerable<MapTileFeature> Features()
+        {
+            fonts[0] = "Changed";
+            yield return new MapTileFeature(1, MapGeometryType.Point, [], []);
+        }
+
+        MapLibreTextCatalog catalog = MapLibreTextDemand.PrepareLayerCatalog(Layer, Features(), [0], fonts, (text, stack, size, options, token) =>
+        {
+            Assert.Equal("Font", Assert.Single(stack));
+            return Layout(text);
+        });
+        Assert.Equal("Font", Assert.Single(catalog.Fonts));
+    }
+
+    /// <summary>Invalid preparation metadata fails before demand enumerators execute.</summary>
+    [Fact]
+    public void LayerCatalogValidatesBeforeDemandEnumeration()
+    {
+        const string Layer = """{"type":"symbol","layout":{"text-field":"x"}}""";
+        IEnumerable<MapTileFeature> Features() => Enumerable.Range(0, 1).Select<int, MapTileFeature>(_ => throw new InvalidOperationException("Must not enumerate."));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => MapLibreTextDemand.PrepareLayerCatalog(Layer, Features(), [0], ["Font"], (text, stack, size, options, token) => Layout(text), size: 0));
+        Assert.Throws<ArgumentException>(() => MapLibreTextDemand.PrepareLayerCatalog(Layer, Features(), [0], [], (text, stack, size, options, token) => Layout(text)));
+        Assert.Throws<ArgumentException>(() => MapLibreTextDemand.PrepareLayerCatalog(Layer, Features(), [0], ["Font"], (text, stack, size, options, token) => Layout(text), maxCombinedBytes: 0));
+    }
 }

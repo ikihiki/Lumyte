@@ -3195,3 +3195,9 @@ invalid-demand/budget rejection, cancellation and backend failures. Full officia
 Session regression passed1670, skipped67 GPU tests, failed0; build zero warnings/errors
 (/tmp/lumyte-layer-catalog-recovered.log). No fresh GPU or comprehensive
 compatibility evidence claimed.
+
+Verified local preparation ownership hardening: snapshot fonts before
+caller-controlled demand enumeration and reject invalid metadata/budgets before
+feature enumeration. Mutation and early-rejection regressions passed in the full
+official CPU Session lane: 1672 passed, zero failures/skips; build zero warnings/errors
+(/tmp/lumyte-layer-snapshot-fixed.log). No fresh GPU/parity claim.
