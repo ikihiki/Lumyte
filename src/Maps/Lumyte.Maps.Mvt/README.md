@@ -181,3 +181,39 @@ MapStyle passes, not automatic parsing of GeoJSON `sources` declarations,
 line-gradient/line-progress style support, general geometry, HTTP loading or
 world-source tiling. The world-tile quantization/high-zoom limitations above
 still apply.
+
+### Atomic inline GeoJSON style/source binding
+
+`GeoJsonLineStylePreparation.Create` accepts one selected MapLibre v8 source
+declaring `type: geojson`, `lineMetrics: true` and an inline line-only
+FeatureCollection. It validates the complete source, then returns the coherent
+`Registration`, `Tiles` and imported `Style`. Callers no longer synthesize
+a fake source-layer or manually copy paint rules. Internally the validated
+source lowers to the existing strict layer importer; that private normalized
+document is not exposed as an exportable vector style.
+
+Only source fields type/data/lineMetrics/attribution are accepted. URL data,
+multiple sources, GeoJSON source-layer, unsupported source options or unsupported
+visible layer settings reject rather than fetching or silently dropping behavior.
+Source attribution is used when present; otherwise explicit fallback credit is
+required. Prepared font/image catalogs are not automatically fetched or attached.
+World-line geometry restrictions from the source preparer still apply.
+
+Keys/revisions for raw source data remain independent of paint-only changes.
+The immutable style version adds the exact original style-document SHA256 to
+the application content policy version. Dataset/profile/layer/source identity
+and manifest revision checks remain those of the exact registered source.
+
+Preparation preflights a conservative style DOM/normalization/model/metadata
+charge, then validates source geometry under remaining decoded/combined capacity
+before exposing a bundle. `PeakPreparationBytes` reports cumulative logical
+charges, not CLR RSS or future Session residency. Sharing one MapTileLoadProfile
+for both preparation and resource decoding intentionally rejects styles below
+the4MiB character limit when a smaller capacity binds. Bounded synchronous JSON
+parses are checked for cancellation before/after; object/layer/data loops also
+check it. No manager, worker, upload, network task or partial published result is
+created by this helper.
+
+This adds limited inline source/style orchestration, not line-gradient or
+line-progress evaluation, source tiling/clipping, HTTP GeoJSON or comprehensive
+MapLibre compatibility.

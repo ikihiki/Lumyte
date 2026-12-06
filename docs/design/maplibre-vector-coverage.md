@@ -57,7 +57,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `paint.line-blur`: 制限付き（literal／feature・camera式／対応済みlegacy関数、logical pixels[0,64]。nativeの16段階weighted width-mask近似をpaint前に合成、solid／dash／gap共通。単一stroke内の重なりalphaを保持、生成容量事前制限。Gaussian／公式gamma・butt端の接線方向blur・fragment間overlapの一致・transition未対応）
 - `paint.line-dasharray`: 基本対応（literal／対応済み式）
 - `paint.line-pattern`: 未対応
-- `paint.line-gradient`: 未対応（nativeのbounded polyline-arclength gradient基盤は実装・限定GPU検証済み。bounded GeoJSON線のsource metrics前処理も追加。explicit lineMetrics:true登録source→Session→native接続も追加。style source自動解決・tiling／clip・import／式接続は未完）
+- `paint.line-gradient`: 未対応（nativeのbounded polyline-arclength gradient基盤は実装・限定GPU検証済み。bounded GeoJSON線のsource metrics前処理も追加。explicit lineMetrics:true登録source→Session→native接続も追加。single inline source/style一括準備も追加。tiling／clip・line-progress／gradient接続・URL／複数GeoJSON sourceは未完）
 
 ### circle
 
@@ -2633,3 +2633,15 @@ All changes local; publication remains stopped.
 - Full official Fallout Maps301 passed0skip (/tmp/lumyte-geojson-source-resources-verified.log). Full Session958 passed0skip including41 software-Vulkan tests (/tmp/lumyte-geojson-source-session.log). New actual private registration→source→stage→tile set→Session→native fixture verifies line/exterior pixels at DPI1/1.5/2, nonidentity direct/retained whole-buffer equality (six readbacks), manifest revision acceptance after caller buffer wipe and completed Session disposal with zero published tiles.
 - Initial build primary-constructor and test string.Empty analyzer findings corrected before complete passing suites without suppression. All LOCAL; no publication.
 - Still limited to explicit world-line sources/manual schema-bound MapStyle passes. Automatic GeoJSON style sources, HTTP/general geometries, tiling/clipping/source-progress paint integration and paint.line-gradient remain unfinished. World-tile high-zoom precision restriction and other ledger limitations persist.
+
+
+## Local atomic inline GeoJSON style/source binding
+
+- Added GeoJsonLineStylePreparation.Create: exactly one selected inline type:geojson,lineMetrics:true source is fully validated before returning a coherent immutable registration/world TileSet/imported style. Original GeoJSON layers omit source-layer; a private canonical layer binding reuses the strict existing native importer, with no fake vector document exposed for export.
+- Explicit source options restricted to type/data/lineMetrics/attribution. URLs are never fetched; missing/false lineMetrics, vector/foreign/multiple sources, duplicate JSON members, GeoJSON source-layer, unsupported source settings/visible paint and invalid line data reject without returning a partial bundle. Root/layer importer feature limitations remain explicit.
+- Source keys/revisions depend on exact inline data and policy, independent of paint-only changes; style version adds exact original document SHA256 to host content version. Source attribution or guarded explicit fallback populate TileSet metadata.
+- Conservative style DOM/normalization/model/source-serialization/metadata charge preflighted against shared profile, then source parser receives remaining decoded and combined reservation capacity before its allocations. PeakPreparationBytes reports logical cumulative preparation charge, not RSS or future Session residency. Bounded parses check cancellation before/after and object/layer/data loops check throughout. No manager/worker/native upload/I/O/cache starts in this helper.
+- Ten new CPU style/source cases verify atomic actual manager decode/binding, independent source/style revision identities, fallback attribution, seven unsupported source contracts, malformed/duplicate input, unsupported visible line-gradient, decoded/combined peak capacities and cancellation.
+- Full official Fallout Maps311 passed0skip (/tmp/lumyte-geojson-style-source.log); Session959 passed0skip including42 software-Vulkan tests (/tmp/lumyte-geojson-style-native.log). New original inline style→source→stage→Session→native fixture has no caller source-layer, uses legacy attribute filter and feature-driven width/color plus opacity/blur, validates line/exterior pixels and .25logical immediate/retained full-buffer equality at DPI1/1.5/2 (six readbacks), then completed Session stop with zero published tiles.
+- All first full suites passed without build/test failures or analyzer suppression. All LOCAL; no publication.
+- paint.line-gradient remains UNSUPPORTED. Still needed: line-progress evaluation/import/paint connection, source-fraction-aware gradient metric transfer, tiling/clipping that preserves fractions, broader sources/URL/resources/official parity. Existing unsupported-gradient CPU assertion is intentionally a current-boundary guard and must be updated when that feature is implemented, not used to retain obsolete rejection.
