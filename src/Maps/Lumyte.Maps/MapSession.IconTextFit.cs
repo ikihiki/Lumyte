@@ -69,6 +69,23 @@ public sealed partial class MapSession
             }
         }
 
+        float rotation = icon.ResolvePointRotation(feature, zoom);
+        if (rotation != 0)
+        {
+            if (StretchSprite(icon, iconLayout) is not null)
+            {
+                throw new NotSupportedException("Rotated fitted stretch slices require non-axis-aligned ownership clips.");
+            }
+
+            Vector2 center = anchor + icon.ResolveScreenTranslation(zoom);
+            result *= Matrix3x2.CreateTranslation(-center) * Matrix3x2.CreateRotation(rotation * MathF.PI / 180) * Matrix3x2.CreateTranslation(center);
+            if (!float.IsFinite(result.M11) || !float.IsFinite(result.M12) || !float.IsFinite(result.M21) || !float.IsFinite(result.M22) ||
+                !float.IsFinite(result.M31) || !float.IsFinite(result.M32))
+            {
+                throw new InvalidOperationException("Rotated fitted icon exceeds finite transform capacity.");
+            }
+        }
+
         return result;
     }
 
