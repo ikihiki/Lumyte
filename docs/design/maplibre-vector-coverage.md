@@ -3508,3 +3508,11 @@ fixture checks no implicit cache mutation or partial batch. Full official Maps.T
 361 passed, zero failures/skips, successful build with zero diagnostics
 (/tmp/lumyte-source-glyph-acquisition.log). No new GPU, Browser, official parity or
 automatic-update coverage claim; comprehensive implementation remains unfinished.
+
+Verified locally: opt-in HttpMapLibreGlyphLoader.LoadAtlasAsync composes finite
+acquisition and CPU packing under disjoint decode/batch and atlas reservations.
+Invalid dimensions, encoding, font/range count and minimum packing reservation
+reject before HTTP. No cache insertion, GPU upload or automatic update is added.
+Full official Maps.Tests362 passed, zero failures/skips/build diagnostics
+(/tmp/lumyte-combined-glyph-atlas.log). Cancellation, pre-I/O admission,
+retry and atlas lifetime after loader shutdown covered; no fresh GPU parity claim.

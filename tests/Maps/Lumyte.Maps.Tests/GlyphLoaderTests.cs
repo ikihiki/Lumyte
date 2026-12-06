@@ -395,6 +395,33 @@ public sealed class GlyphLoaderTests
         Assert.False(handler.Disposed);
     }
 
+    /// <summary>Combined atlas admission rejects invalid requests before HTTP and preserves retry and lifetime.</summary>
+    /// <returns>Reservation, validation, cancellation and independent atlas assertions.</returns>
+    [Fact]
+    public async Task CombinedAtlasAdmissionAsync()
+    {
+        HttpMvtPolicy policy = Policy();
+        MapLibreGlyphSource source = MapLibreGlyphSource.Parse("""{"version":8,"glyphs":"fonts/{fontstack}/{range}.pbf"}""", new Uri(policy.Scope, "style.json"), policy)!;
+        MapLibreGlyphPlan plan = source.Plan(["Font"], ["A"]);
+        var handler = new Handler(_ => new(HttpStatusCode.OK) { Content = new ByteArrayContent(Payload(plan.Requests[0])) });
+        using var client = new HttpClient(handler);
+        await using var loader = HttpMapLibreGlyphLoader.BorrowTrustedClient(policy, Profile(), client, true, 4096);
+        var encoding = new MapSpriteSdfEncoding(8, 0.75f, 2);
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => loader.LoadAtlasAsync(plan, 0, 32, encoding, 1048576, 65536));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => loader.LoadAtlasAsync(plan, 32, 32, encoding, 1048576, 1));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => loader.LoadAtlasAsync(plan, 32, 32, encoding, 65537, 65536));
+        using var stopped = new CancellationTokenSource();
+        stopped.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => loader.LoadAtlasAsync(plan, 32, 32, encoding, 1048576, 65536, cancellationToken: stopped.Token));
+        Assert.Equal(0, handler.Count);
+        MapLibreGlyphAtlas atlas = await loader.LoadAtlasAsync(plan, 32, 32, encoding, 1048576, 65536);
+        Assert.Equal(1, handler.Count);
+        Assert.Single(atlas.Glyphs);
+        await loader.DisposeAsync();
+        Assert.Equal(4096, atlas.Pixels.Length);
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => loader.LoadAtlasAsync(plan, 32, 32, encoding, 1048576, 65536));
+    }
+
     private static HttpMvtPolicy Policy() => new(new Uri("https://example.test/maps/"), "public", maxInFlight: 1);
 
     private static MapTileLoadProfile Profile() => new("glyphs", maxInputBytes: 4096, maxDecodedBytes: 65536, maxAttributeBytes: 4096, maxFeatures: 256, maxVertices: 65536, maxReservationBytesPerTile: 131072);

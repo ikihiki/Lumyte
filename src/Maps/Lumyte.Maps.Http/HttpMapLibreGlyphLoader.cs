@@ -132,6 +132,45 @@ public sealed class HttpMapLibreGlyphLoader : IAsyncDisposable
         return new(ranges, retained);
     }
 
+    /// <summary>Acquires and packs a complete finite plan with disjoint decode and atlas reservations.</summary>
+    /// <param name="plan">Scoped finite demand limited to one atlas font stack.</param>
+    /// <param name="width">Atlas width from4 to4096 texels.</param>
+    /// <param name="height">Atlas height from4 to4096 texels.</param>
+    /// <param name="encoding">Explicit application-verified SDF encoding.</param>
+    /// <param name="maxCombinedBytes">Total batch and packing preparation cap, excluding independently counted transport.</param>
+    /// <param name="atlasPreparationBytes">Reserved packing capacity unavailable to acquisition.</param>
+    /// <param name="cache">Optional borrowed cache, never implicitly modified.</param>
+    /// <param name="pixelRatio">Finite positive texels per logical pixel, at most8.</param>
+    /// <param name="cancellationToken">Caller stop signal through acquisition and packing.</param>
+    /// <returns>Independent immutable CPU atlas only after complete success; no GPU or transport owner is retained.</returns>
+    public async Task<MapLibreGlyphAtlas> LoadAtlasAsync(MapLibreGlyphPlan plan, int width, int height, MapSpriteSdfEncoding encoding, long maxCombinedBytes, long atlasPreparationBytes, MapLibreGlyphCache? cache = null, float pixelRatio = 1, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(encoding);
+        ObjectDisposedException.ThrowIf(_stopped, this);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (width is < 4 or > 4096 || height is < 4 or > 4096 || !float.IsFinite(pixelRatio) || pixelRatio <= 0 || pixelRatio > 8 || encoding.HaloPadding > 3)
+        {
+            throw new ArgumentOutOfRangeException(nameof(width));
+        }
+
+        if (atlasPreparationBytes < 8192L + (width * height * 4L) || maxCombinedBytes <= atlasPreparationBytes)
+        {
+            throw new ArgumentOutOfRangeException(nameof(atlasPreparationBytes));
+        }
+
+        if (plan.Requests.Count is < 1 or > 16 || plan.Requests.Any(request => request.FontStack != plan.Requests[0].FontStack))
+        {
+            throw new ArgumentException("One atlas requires one font stack and one to16 ranges.", nameof(plan));
+        }
+
+        MapLibreGlyphBatch batch = await LoadPlanAsync(plan, maxCombinedBytes - atlasPreparationBytes, cache, cancellationToken).ConfigureAwait(false);
+        MapLibreGlyphAtlas atlas = batch.PrepareAtlas(width, height, encoding, checked(batch.RetainedBytes + atlasPreparationBytes), pixelRatio, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        ObjectDisposedException.ThrowIf(_stopped, this);
+        return atlas;
+    }
+
     /// <summary>Stops admission and cancels/drains all admitted reads and decoding before releasing owned transport.</summary>
     /// <returns>Shared completion after every active response/body/parser has released.</returns>
     public ValueTask DisposeAsync()
