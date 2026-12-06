@@ -18,3 +18,5 @@ node samples/Lumyte.Maps.Browser.Sample/verify-browser.mjs
 検証スクリプトは CDP の実マウス入力を DOM へ配送し、40×20 論理 pixel のパンと +0.25 zoom のポインター基準を camera の公開観測値で確認します。スクロール可能な埋込みfixtureで通常wheelとCtrl+wheelのカメラ変化、`window.scrollY`・canvas境界・viewport scaleの不変も要求します。これはブラウザーの実イベント経路の検証で、物理マウスや実画面での操作確認とは区別します。
 
 現在の検証では、提示済み入力幾何の公開 hit-test を待ってから CDP 入力を配送します。パン・wheel anchor・取得 zoom 0→1 の追加4枚の採用／再記録は成功しましたが、終了時に `A valid external Instance reference no longer exists.` が報告される未解決条件があります。Browser 全体を合格とは扱いません。raw log と制約は [検証記録](../../tests/Maps/IMPLEMENTATION-EVIDENCE.md) を参照してください。
+
+MapLibre継続実装のローカル検証では、手書き`MapStyle`を背景・面・線・camera式を含むv8 JSONの読込みへ変更しています。厳格なtrim付きWASM生成で見つかったreflection依存を修正し、生成・実BrowserでのMVT採用・13命令の記録・保持描画再利用まで確認しました。ただし完全な検証はwheelのCDP入力timeoutで失敗しています。入力・終了処理・GPU画素まで合格したものではありません（`/tmp/lumyte-maplibre-browser-final-execution.log`）。

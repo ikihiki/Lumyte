@@ -8,8 +8,6 @@ namespace Lumyte.Maps;
 /// <summary>A bounded, immutable MapLibre expression compiled outside frame recording.</summary>
 public sealed partial class MapStyleExpression
 {
-    private static readonly JsonSerializerOptions _stringJson = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-
     private static readonly MapTileFeature _lineFeature = new(null, MapGeometryType.LineString, [], []);
 
     private readonly Func<Evaluation, object?> _evaluate;
@@ -845,7 +843,13 @@ public sealed partial class MapStyleExpression
 
     private static string JsonArrayString(object array)
     {
-        string json = JsonSerializer.Serialize(array, _stringJson);
+        var buffer = new System.Buffers.ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
+        {
+            WriteJsonValue(writer, array, 0);
+        }
+
+        string json = System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan);
         System.Text.StringBuilder? result = null;
         int copied = 0;
         for (int index = 0; index + 1 < json.Length; index++)
@@ -874,6 +878,56 @@ public sealed partial class MapStyleExpression
         }
 
         return result is null ? json : result.Append(json, copied, json.Length - copied).ToString();
+    }
+
+    private static void WriteJsonValue(Utf8JsonWriter writer, object? value, int depth)
+    {
+        if (depth > 64 || writer.BytesCommitted + writer.BytesPending > 98304)
+        {
+            throw new InvalidOperationException("Expression JSON conversion capacity exceeded.");
+        }
+
+        switch (value)
+        {
+            case null: writer.WriteNullValue(); break;
+            case string text: writer.WriteStringValue(Bounded(text)); break;
+            case bool flag: writer.WriteBooleanValue(flag); break;
+            case long number: writer.WriteNumberValue(number); break;
+            case ulong number: writer.WriteNumberValue(number); break;
+            case decimal number: writer.WriteNumberValue(number); break;
+            case IReadOnlyDictionary<string, object?> dictionary:
+                writer.WriteStartObject();
+                foreach ((string key, object? item) in dictionary)
+                {
+                    writer.WritePropertyName(Bounded(key));
+                    WriteJsonValue(writer, item, depth + 1);
+                }
+
+                writer.WriteEndObject();
+                break;
+            case IReadOnlyList<object?> list:
+                writer.WriteStartArray();
+                foreach (object? item in list)
+                {
+                    WriteJsonValue(writer, item, depth + 1);
+                }
+
+                writer.WriteEndArray();
+                break;
+            default:
+                if (!MapStyleNumber.TryGet(value, out double numeric) || !double.IsFinite(numeric))
+                {
+                    throw new InvalidOperationException("Unsupported expression JSON scalar.");
+                }
+
+                writer.WriteNumberValue(numeric);
+                break;
+        }
+
+        if (writer.BytesCommitted + writer.BytesPending > 98304)
+        {
+            throw new InvalidOperationException("Expression JSON conversion capacity exceeded.");
+        }
     }
 
     private static bool TryNumber(object value, out double number)

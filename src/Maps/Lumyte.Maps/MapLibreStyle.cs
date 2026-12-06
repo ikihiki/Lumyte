@@ -621,10 +621,10 @@ public static class MapLibreStyle
 
             if (match.Index > cursor)
             {
-                result.Add(text[cursor..match.Index]);
+                result.Add((JsonNode?)JsonValue.Create(text[cursor..match.Index]));
             }
 
-            result.Add(new JsonArray("to-string", new JsonArray("get", match.Groups[1].Value)));
+            result.Add((JsonNode)new JsonArray("to-string", new JsonArray("get", match.Groups[1].Value)));
             cursor = match.Index + match.Length;
         }
 
@@ -635,7 +635,7 @@ public static class MapLibreStyle
 
         if (cursor < text.Length)
         {
-            result.Add(text[cursor..]);
+            result.Add((JsonNode?)JsonValue.Create(text[cursor..]));
         }
 
         return result;

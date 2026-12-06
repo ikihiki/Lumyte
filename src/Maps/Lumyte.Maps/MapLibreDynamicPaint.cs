@@ -241,8 +241,8 @@ internal static class MapLibreDynamicPaint
             var match = new JsonArray("match", input);
             foreach (string choice in choices)
             {
-                match.Add(choice);
-                match.Add(choice);
+                match.Add((JsonNode?)JsonValue.Create(choice));
+                match.Add((JsonNode?)JsonValue.Create(choice));
             }
 
             match.Add(fallback);
@@ -282,7 +282,7 @@ internal static class MapLibreDynamicPaint
                 groups.Add((zoom, new JsonArray()));
             }
 
-            groups[^1].Stops.Add(new JsonArray(key["value"]!.DeepClone(), pair[1]!.DeepClone()));
+            groups[^1].Stops.Add((JsonNode)new JsonArray(key["value"]!.DeepClone(), pair[1]!.DeepClone()));
         }
 
         JsonArray Inner(JsonArray values)
@@ -311,8 +311,8 @@ internal static class MapLibreDynamicPaint
             var step = new JsonArray("step", new JsonArray("zoom"), Inner(groups[0].Stops));
             foreach ((double zoom, JsonArray values) in groups.Skip(1))
             {
-                step.Add(zoom);
-                step.Add(Inner(values));
+                step.Add((JsonNode?)JsonValue.Create(zoom));
+                step.Add((JsonNode)Inner(values));
             }
 
             return step;
@@ -321,8 +321,8 @@ internal static class MapLibreDynamicPaint
         var result = new JsonArray("interpolate", new JsonArray("exponential", function["base"]?.DeepClone() ?? JsonValue.Create(1d)), new JsonArray("zoom"));
         foreach ((double zoom, JsonArray values) in groups)
         {
-            result.Add(zoom);
-            result.Add(Inner(values));
+            result.Add((JsonNode?)JsonValue.Create(zoom));
+            result.Add((JsonNode)Inner(values));
         }
 
         return result;

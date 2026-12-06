@@ -3264,3 +3264,19 @@ result and cancellation. Full official Maps CPU345 passed, no failures/skips,
 build zero warnings/errors (/tmp/lumyte-demand-glyph-group-final.log).
 Analyzer diagnostics fixed without suppression. No shaping from server glyph
 metrics, GPU upload automation, cache refresh or official/Browser parity claim.
+
+Trimmed Browser importer group IMPLEMENTED, NOT FULLY VERIFIED: Browser map sample
+now parses an actual v8 background/fill/line style including a camera expression,
+instead of constructing hand-written MapStyle layers. Strict local WASM publish
+exposed IL2026 reflection paths: replaced object JsonSerializer with a bounded
+known-value Utf8JsonWriter traversal, and selected non-generic JsonNode insertion
+for legacy composites/identity and text token construction. No trim/analyzer
+suppression or disabled trimming. Five new compact Unicode/nested/scalar/escape,
+UInt64 precision and output-cap regressions; full Session CPU1677 passed with
+zero failures/skips and build warnings/errors (/tmp/lumyte-trim-json-final-cpu.log).
+Strict trimmed WASM local artifact build PASSED
+(/tmp/lumyte-maplibre-browser-final-publish.log). Real Chrome adopted MVT and
+recorded13 commands, including retained reuse, but the full Browser verifier
+FAILED on CDP Input.dispatchMouseEvent mouseWheel timeout
+(/tmp/lumyte-maplibre-browser-final-execution.log). No complete input/shutdown,
+GPU pixel or Browser compatibility claim. Keep this group open for diagnosis.
