@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using Lumyte.Graphics.Drawing2D;
 
 namespace Lumyte.Maps;
 
@@ -66,6 +67,45 @@ public sealed class MapLibreSpritePixels : IDisposable
 
         cancellationToken.ThrowIfCancellationRequested();
         return new(manifest, copied, Convert.ToHexString(hash.GetHashAndReset()));
+    }
+
+    /// <summary>Copies one physical format into its tight bounding atlas before upload, avoiding two full-size textures.</summary>
+    /// <param name="sdf">True for SDF descriptors, false for color descriptors.</param>
+    /// <param name="maxPreparationBytes">Original pixels/metadata, selection/rebased metadata, both temporary/output pixels and hashing allowance.</param>
+    /// <param name="cancellationToken">Preparation stop signal checked between descriptors and rows.</param>
+    /// <returns>Independent pixel owner with rebased atlas regions and unchanged logical names/layout.</returns>
+    public MapLibreSpritePixels CropFormat(bool sdf, long maxPreparationBytes, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_sync)
+        {
+            byte[] pixels = _pixels ?? throw new ObjectDisposedException(nameof(MapLibreSpritePixels));
+            long original = checked(pixels.LongLength + Manifest.EstimatedMetadataBytes + 65536);
+            if (original >= maxPreparationBytes)
+            {
+                throw new InvalidOperationException("Sprite crop preparation capacity exceeded.");
+            }
+
+            MapLibreSpriteManifest selection = Manifest.SelectFormat(sdf, maxPreparationBytes - original, cancellationToken);
+            long selected = checked(original + selection.EstimatedMetadataBytes);
+            MapLibreSpriteManifest cropped = selection.CropToEntries(out Rect2D region, maxPreparationBytes - selected, cancellationToken);
+            long charge = checked(selected + cropped.EstimatedMetadataBytes + (2 * cropped.RequiredRgbaBytes));
+            if (charge > maxPreparationBytes)
+            {
+                throw new InvalidOperationException("Sprite crop pixel preparation capacity exceeded.");
+            }
+
+            byte[] output = new byte[checked((int)cropped.RequiredRgbaBytes)];
+            int rowBytes = checked(cropped.Width * 4);
+            for (int y = 0; y < cropped.Height; y++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                int offset = checked(((((int)region.Y + y) * Manifest.Width) + (int)region.X) * 4);
+                pixels.AsSpan(offset, rowBytes).CopyTo(output.AsSpan(y * rowBytes, rowBytes));
+            }
+
+            return Prepare(cropped, output, cropped.RequiredRgbaBytes + cropped.EstimatedMetadataBytes + 65536, cancellationToken);
+        }
     }
 
     /// <summary>Copies an atlas for application-owned upload without exposing mutable storage.</summary>

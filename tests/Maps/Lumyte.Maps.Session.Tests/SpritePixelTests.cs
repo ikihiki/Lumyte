@@ -5,6 +5,38 @@ namespace Lumyte.Maps.Session.Tests;
 /// <summary>Owned CPU atlas capacity, immutable copies, exact region extraction and shutdown.</summary>
 public sealed class SpritePixelTests
 {
+    /// <summary>Cropped format copies preserve texels and layout after source disposal and reject missing formats.</summary>
+    [Fact]
+    public void CroppedFormatOwnershipAndBounds()
+    {
+        var manifest = MapLibreSpriteManifest.Parse("""{"icon":{"x":1,"y":1,"width":2,"height":2},"mask":{"x":4,"y":2,"width":2,"height":3,"sdf":true,"pixelRatio":2,"content":[0,1,2,3],"stretchY":[[1,3]]}}""", 8, 8);
+        byte[] bytes = Enumerable.Range(0, 256).Select(value => (byte)value).ToArray();
+        using var source = MapLibreSpritePixels.Prepare(manifest, bytes, 1048576);
+        using MapLibreSpritePixels cropped = source.CropFormat(true, 1048576);
+        Assert.Equal(24, cropped.ResidentPixelBytes);
+        Assert.Equal(0, cropped.Manifest.Entries["mask"].Region.X);
+        Assert.Equal(0, cropped.Manifest.Entries["mask"].Region.Y);
+        Assert.Equal(manifest.Entries["mask"].Content, cropped.Manifest.Entries["mask"].Content);
+        Assert.Equal(manifest.Entries["mask"].StretchY, cropped.Manifest.Entries["mask"].StretchY);
+        Assert.Equal(1, cropped.Manifest.Entries["mask"].LogicalWidth);
+        byte[] expected = new byte[24];
+        source.CopySpriteTo("mask", expected);
+        byte[] actual = new byte[24];
+        cropped.CopyAtlasTo(actual);
+        Assert.Equal(expected, actual);
+        using MapLibreSpritePixels second = source.CropFormat(true, 1048576);
+        Assert.Equal(cropped.ContentRevision, second.ContentRevision);
+        Assert.Throws<InvalidOperationException>(() => source.CropFormat(true, 1));
+        Assert.Throws<ArgumentException>(() => cropped.CropFormat(false, 1048576));
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        Assert.Throws<OperationCanceledException>(() => source.CropFormat(false, 1048576, cancelled.Token));
+        source.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => source.CropFormat(true, 1048576));
+        cropped.CopyAtlasTo(actual);
+        Assert.Equal(expected, actual);
+    }
+
     /// <summary>Input mutation cannot alter upload/extraction bytes; pixels and metadata both identify content.</summary>
     [Fact]
     public void OwnedAtlasAndRegions()

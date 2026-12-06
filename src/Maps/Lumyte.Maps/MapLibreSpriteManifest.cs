@@ -165,6 +165,51 @@ public sealed class MapLibreSpriteManifest
         return new(Width, Height, selected, charge, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity))));
     }
 
+    /// <summary>Rebases descriptors to their tight integer bounding rectangle without changing logical sprite geometry.</summary>
+    /// <param name="sourceRegion">Original atlas rectangle whose pixels form the rebased atlas.</param>
+    /// <param name="maxMetadataBytes">Conservative copied descriptor budget.</param>
+    /// <param name="cancellationToken">Preparation stop signal.</param>
+    /// <returns>A cropped immutable manifest; empty selections reject.</returns>
+    public MapLibreSpriteManifest CropToEntries(out Rect2D sourceRegion, long maxMetadataBytes = 8 * 1024 * 1024, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (Entries.Count == 0 || maxMetadataBytes < 512)
+        {
+            throw new ArgumentException("Cropping requires nonempty bounded sprite metadata.");
+        }
+
+        int left = Width;
+        int top = Height;
+        int right = 0;
+        int bottom = 0;
+        foreach (MapLibreSpriteEntry entry in Entries.Values)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            left = Math.Min(left, (int)entry.Region.X);
+            top = Math.Min(top, (int)entry.Region.Y);
+            right = Math.Max(right, (int)(entry.Region.X + entry.Region.Width));
+            bottom = Math.Max(bottom, (int)(entry.Region.Y + entry.Region.Height));
+        }
+
+        long charge = 512;
+        var entries = new Dictionary<string, MapLibreSpriteEntry>(StringComparer.Ordinal);
+        foreach ((string name, MapLibreSpriteEntry entry) in Entries)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            charge = checked(charge + 1024 + (name.Length * 2L) + (64L * (entry.StretchX.Count + entry.StretchY.Count)));
+            if (charge > maxMetadataBytes)
+            {
+                throw new InvalidOperationException("Cropped sprite metadata capacity exceeded.");
+            }
+
+            entries.Add(name, new(new(entry.Region.X - left, entry.Region.Y - top, entry.Region.Width, entry.Region.Height), entry.PixelRatio, entry.IsSdf, entry.Content, entry.StretchX, entry.StretchY));
+        }
+
+        sourceRegion = new(left, top, right - left, bottom - top);
+        string identity = Fingerprint + ":crop-v1/" + left + "/" + top + "/" + right + "/" + bottom;
+        return new(right - left, bottom - top, entries, charge, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity))));
+    }
+
     private static IReadOnlyList<MapLibreSpriteStretch> ReadStretch(JsonElement entry, string name, int extent)
     {
         if (!entry.TryGetProperty(name, out JsonElement input))

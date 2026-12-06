@@ -85,8 +85,15 @@ public sealed partial class MapVisualTests
             }
         }
 
-        MapLibreSpriteManifest selected = manifest.SelectFormat(sdf);
-        await using MapSpriteUpload upload = await MapSpriteUpload.StartAsync(device, selected, pixels, pixels.Length + selected.EstimatedMetadataBytes, 1048576, sdf ? new(8, 0.75f, 2) : null);
+        using var source = MapLibreSpritePixels.Prepare(manifest, pixels, 1048576);
+        using MapLibreSpritePixels cropped = source.CropFormat(sdf, 1048576);
+        MapLibreSpriteManifest selected = cropped.Manifest;
+        Assert.Equal(sdf ? 10 : 2, selected.Width);
+        Assert.Equal(sdf ? 10 : 2, selected.Height);
+        byte[] compact = new byte[checked((int)selected.RequiredRgbaBytes)];
+        cropped.CopyAtlasTo(compact);
+        source.Dispose();
+        await using MapSpriteUpload upload = await MapSpriteUpload.StartAsync(device, selected, compact, compact.Length + selected.EstimatedMetadataBytes, 1048576, sdf ? new(8, 0.75f, 2) : null);
         return await upload.CompleteAsync();
     }
 

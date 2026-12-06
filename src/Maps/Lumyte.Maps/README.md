@@ -258,3 +258,15 @@ MapSpriteCatalogUse.AcquireUnqualified([colorOwner, sdfOwner]) pins both physica
 owners for one consuming submission while exposing original logical names.
 Duplicate names, insufficient metadata/entry capacity and cancellation roll back
 all unsubmitted leases. Existing namespaced Acquire behavior remains unchanged.
+
+Compact physical partitions:
+MapLibreSpritePixels.CropFormat selects one format and copies only its tight
+entry bounding rectangle. CropToEntries rebases atlas coordinates while keeping
+sprite dimensions, content/stretch coordinates and logical density unchanged.
+The returned pixel owner remains independent after source disposal. Preparation
+accounts original pixels/metadata, selection and rebased dictionaries, temporary
+and final cropped pixels plus hashing allowance, with row-level cancellation.
+An absent format rejects rather than synthesizing content. This removes unused
+outer borders, not gaps between widely separated entries; full bin repacking
+and added gutters are not implemented. Existing descriptor padding assumptions
+and explicit SDF encoding remain caller contracts.
