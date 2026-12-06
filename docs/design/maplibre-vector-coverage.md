@@ -106,7 +106,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.icon-pitch-alignment`: 制限付き（literal／camera式を厳密検証し保持。現在のpitch0・rotation-free 2D cameraではmap／viewportが同一平面、symbol autoも同一結果。傾斜／透視投影は未対応。Vulkan既存画素期待値でflat表示を検証）
 - `layout.text-pitch-alignment`: 制限付き（literal／camera式を厳密検証し保持。現在のpitch0・rotation-free 2D cameraではmap／viewportが同一平面、symbol autoも同一結果。傾斜／透視投影は未対応。Vulkan既存画素期待値でflat表示を検証）
 - `layout.text-rotation-alignment`: 制限付き（prepared単一行textでauto／map／viewport／viewport-glyphのliteral・camera式。mapは線接線、viewportはanchor位置の全体label、viewport-glyphは線上glyph中心＋viewport軸。pointはbearing/pitch0でmapとviewport一致。公式曲線／縦書き／pitch比較未完）
-- `layout.text-field`: 部分対応（literal／対応済み文字列式、application-shaped outlineまたは明示的に配置済みSDF glyph run catalogが必須。自動glyph shapingは未完）
+- `layout.text-field`: 部分対応（literal／対応済み文字列式・共通token/transform compiler、明示feature／有限zoom demandから外部backend準備可能、application-shaped outlineまたは明示的に配置済みSDF glyph run catalogが必須。source/filter選択・live demand更新／font取得自動化は未完）
 - `layout.text-font`: 部分対応（literal stackとprepared catalogの完全一致を検証。font取得・整形は外部）
 - `layout.text-size`: 制限付き（prepared point／line・line-center outline／SDF runをliteral／camera・feature式でuniform拡縮。lineはglyph間隔・path適合もscale、0は非表示、feature scale上限64。再整形・公式glyph配置一致は未完）
 - `layout.text-max-width`: 部分対応（literal em、prepared catalogの折返しmetadataと一致を検証。実整形はapplication backend。公式shaping／GPU比較未検証）
@@ -2860,3 +2860,23 @@ known-type forms (/tmp/lumyte-image-types-reference.ndjson). Regression logs:
 Earlier static null/image and numeric-image counterexamples are now rejected;
 other unknown/static/default, crossfade and full official/Browser gaps remain.
 Local/unpushed; native code and resource ownership unchanged.
+
+### Finite feature-to-text preparation demand
+
+Shared CompileTextField token/transform semantics now feed both style import and
+MapLibreTextDemand.Collect. Explicit host-selected features/finite zoom samples
+produce sorted immutable unique text; sources/filters/refresh policy remain host
+work. Preparation globally caps evaluations, executed nodes, intermediate/duplicate
+string work and cumulative logical bytes, not merely per-evaluation cost.
+PrepareCatalog shares retained demand with existing backend snapshot reservation;
+no shaping/IO/upload or new resource ownership in Record.
+
+Source/style/HTTP335 passed0skip, Session1106 passed0skip (58 software-Vulkan
+cases), native registered-font Parley5 passed0skip. New9 CPU cases, real Latin/
+Japanese demand→shaping→engine disposal→distance-generation case and24 native
+point/line/scale/rotation/halo/blur/DPI readbacks verify the handoff and exact
+retained replay; callback count stays1 during recording. Logs:
+`/tmp/lumyte-text-demand-sources-final.log`, `/tmp/lumyte-text-demand-session.log`,
+`/tmp/lumyte-text-demand-parley.log`. Native graphics unchanged. Live/unseen text,
+font/source discovery, automatic resource refresh and official/Browser typography
+parity remain incomplete. Local/unpushed.

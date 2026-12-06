@@ -97,6 +97,30 @@ public sealed class PreparationTests
         Assert.Throws<InvalidOperationException>(() => MapLibreParleyText.Prepare(engine, ["word"], ["Map"], aliases, maxSnapshotBytes: 1));
     }
 
+    /// <summary>Source feature demand drives actual native-font shaping and distance generation outside recording.</summary>
+    [Fact]
+    public void FeatureDemandNativeCatalog()
+    {
+        MapLibreTextCatalog catalog;
+        using (var engine = new ParleyTextEngine2D())
+        {
+            string latin = AddFont(engine, "DejaVuSans.ttf");
+            string japanese = AddFont(engine, "LumyteSampleJapanese.ttf");
+            var aliases = new Dictionary<string, string> { ["Map Latin"] = latin, ["Map Japanese"] = japanese };
+            MapTileFeature[] features = [new(1, MapGeometryType.Point, [], [new("name", "office")]), new(2, MapGeometryType.Point, [], [new("name", "日本語")])];
+            var demand = MapLibreTextDemand.Collect(MapLibreStyle.CompileTextField("\"{name}\""), features, [0, 1]);
+            TextLayout2D Shape(string text, IReadOnlyList<string> fonts, float size, MapLibreTextLayoutOptions options, CancellationToken stop)
+                => MapLibreParleyText.Prepare(engine, [text], fonts, aliases, size, options, cancellationToken: stop).Layouts[text];
+            catalog = demand.PrepareCatalog(["Map Latin", "Map Japanese"], Shape, size: 20);
+        }
+
+        Assert.NotEmpty(catalog.Layouts["office"].Geometry);
+        Assert.NotEmpty(catalog.Layouts["日本語"].Geometry);
+        var atlas = MapLibreTextDistanceAtlas.Prepare(catalog, new(256, 128, maxFieldDimension: 128));
+        Assert.Equal(2, atlas.TextCount);
+        Assert.True(atlas.FieldCount >= 5);
+    }
+
     private static string AddFont(ParleyTextEngine2D engine, string file)
     {
         using FileStream stream = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Fonts", file));

@@ -56,6 +56,31 @@ public static class MapLibreStyle
         return ParseCore(json, schemaId, version, sourceId, null, texts, rasters);
     }
 
+    /// <summary>Compiles the same plain text-field token/transform policy used by imported prepared text layers.</summary>
+    /// <param name="fieldJson">A bounded JSON string or supported string expression, not a complete layer.</param>
+    /// <param name="transform">Literal none, uppercase or lowercase.</param>
+    /// <returns>A pure bounded selector suitable for finite demand preparation outside Record.</returns>
+    public static MapStyleExpression CompileTextField(string fieldJson, string transform = "none")
+    {
+        ArgumentNullException.ThrowIfNull(fieldJson);
+        if (fieldJson.Length > 65536)
+        {
+            throw new ArgumentException("Text field exceeds expression capacity.", nameof(fieldJson));
+        }
+
+        using var document = JsonDocument.Parse(fieldJson, new JsonDocumentOptions { MaxDepth = 32 });
+        JsonElement field = document.RootElement;
+        JsonNode node = field.ValueKind == JsonValueKind.String ? TextTokens(field.GetString()!) : JsonNode.Parse(field.GetRawText())!;
+        node = transform switch
+        {
+            "none" => node,
+            "uppercase" => new JsonArray("upcase", node),
+            "lowercase" => new JsonArray("downcase", node),
+            _ => throw new NotSupportedException("Unsupported text-transform."),
+        };
+        return MapStyleExpression.Parse(node.ToJsonString());
+    }
+
     /// <summary>Imports native layers explicitly bound to prepared GeoJSON lineMetrics data, not generic MVT.</summary>
     /// <param name="json">Privately normalized layer document after host source validation.</param>
     /// <param name="version">Immutable style version.</param>
@@ -761,16 +786,7 @@ public static class MapLibreStyle
             throw new NotSupportedException("Prepared text scale must be finite.");
         }
 
-        JsonElement field = layout.GetProperty("text-field");
-        JsonNode fieldNode = field.ValueKind == JsonValueKind.String ? TextTokens(field.GetString()!) : JsonNode.Parse(field.GetRawText())!;
-        fieldNode = String(layout, "text-transform", "none") switch
-        {
-            "none" => fieldNode,
-            "uppercase" => new JsonArray("upcase", fieldNode),
-            "lowercase" => new JsonArray("downcase", fieldNode),
-            _ => throw new NotSupportedException("Unsupported text-transform."),
-        };
-        var selector = MapStyleExpression.Parse(fieldNode.ToJsonString());
+        MapStyleExpression selector = CompileTextField(layout.GetProperty("text-field").GetRawText(), String(layout, "text-transform", "none"));
         MapStyleExpression? opacityExpression = paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("text-opacity", out JsonElement opacityValue) && opacityValue.ValueKind == JsonValueKind.Array
             ? MapStyleExpression.Parse(opacityValue.GetRawText()) : null;
         double opacity = opacityExpression is null ? Number(paint, "text-opacity", 1) : 1;

@@ -1,0 +1,82 @@
+using Lumyte.Graphics.Text;
+using Xunit;
+
+namespace Lumyte.Maps.Tests;
+
+/// <summary>Finite text selection demand shares importer token semantics and bounds whole-plan work before backend preparation.</summary>
+public sealed class TextDemandTests
+{
+    /// <summary>Tokens, transforms and zoom fields collect exact sorted keys while retaining no mutable demand inputs.</summary>
+    [Fact]
+    public void SharedTokensTransformsAndSnapshots()
+    {
+        var features = new List<MapTileFeature> { Feature("beta"), Feature("alpha"), Feature("beta") };
+        var zooms = new List<double> { 2, 0, 2 };
+        MapStyleExpression selector = MapLibreStyle.CompileTextField("\"{name}-{rank}\"", "uppercase");
+        var demand = MapLibreTextDemand.Collect(selector, features, zooms);
+        features.Clear();
+        zooms.Clear();
+        Assert.Equal(new[] { "ALPHA-2", "BETA-2" }, demand.Texts);
+        Assert.Equal(6, demand.Evaluations);
+        Assert.True(demand.NodeEvaluations > demand.Evaluations);
+        Assert.True(demand.StringCharacters > 20);
+        Assert.True(demand.PeakPreparationBytes > demand.RetainedBytes + 65536);
+        var split = MapLibreTextDemand.Collect(MapLibreStyle.CompileTextField("[\"case\",[\">=\",[\"zoom\"],1],\"Detail\",\"Overview\"]"), [Feature("x")], [0, 2]);
+        Assert.Equal(new[] { "Detail", "Overview" }, split.Texts);
+        Assert.Empty(MapLibreTextDemand.Collect(MapLibreStyle.CompileTextField("\"{absent}\""), [Feature("x")], [0]).Texts);
+    }
+
+    /// <summary>Selection failure, enumeration, cumulative nodes/strings, input type and stop are atomic without backend work.</summary>
+    /// <param name="mode">Invalid work/capacity/data contract.</param>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    public void DemandBoundaries(int mode)
+    {
+        MapStyleExpression selector = MapLibreStyle.CompileTextField(mode == 4 ? "[\"get\",\"rank\"]" : "\"{name}\"");
+        using var stopped = new CancellationTokenSource();
+        if (mode == 6)
+        {
+            stopped.Cancel();
+        }
+
+        IEnumerable<double> zooms = mode == 3 ? Enumerable.Repeat(0d, 33) : [0];
+        IEnumerable<MapTileFeature> features = mode == 5 ? Enumerable.Repeat(Feature(new string('a', 1024)), 200) : [Feature("first"), Feature("second")];
+        Exception? error = Record.Exception(() => MapLibreTextDemand.Collect(selector, features, zooms, maxEvaluations: mode == 0 ? 1 : 8192, maxNodeEvaluations: mode == 1 ? 2 : 1048576, maxPreparationBytes: mode is 2 or 5 ? 70000 : 8388608, cancellationToken: stopped.Token));
+        Assert.True(error is InvalidOperationException or ArgumentException or OperationCanceledException);
+    }
+
+    /// <summary>Only unique finite keys reach the backend and combined retention is admitted before invoking it.</summary>
+    [Fact]
+    public void CatalogPreparationAndCombinedBudget()
+    {
+        var demand = MapLibreTextDemand.Collect(MapLibreStyle.CompileTextField("\"{name}\""), [Feature("One"), Feature("Two"), Feature("One")], [0]);
+        int calls = 0;
+        TextLayout2D Shape(string text, IReadOnlyList<string> fonts, float size, MapLibreTextLayoutOptions options, CancellationToken stop)
+        {
+            calls++;
+            Assert.Equal(new[] { "Test" }, fonts);
+            Assert.Equal(16, size);
+            Assert.Equal("center", options.Justify);
+            stop.ThrowIfCancellationRequested();
+            return TextLayout2D.FromDrawings(text, new(0, 0, 8, 8), new(0, 0, 8, 8), 1, []);
+        }
+
+        Assert.Throws<InvalidOperationException>(() => demand.PrepareCatalog(["Test"], Shape, maxCombinedBytes: demand.RetainedBytes));
+        Assert.Equal(0, calls);
+        MapLibreTextCatalog catalog = demand.PrepareCatalog(["Test"], Shape);
+        Assert.Equal(2, calls);
+        Assert.Equal(demand.Texts, catalog.Layouts.Keys);
+        using var stopped = new CancellationTokenSource();
+        stopped.Cancel();
+        Assert.Throws<OperationCanceledException>(() => demand.PrepareCatalog(["Test"], Shape, cancellationToken: stopped.Token));
+        Assert.Equal(2, calls);
+    }
+
+    private static MapTileFeature Feature(string name) => new(1, MapGeometryType.Point, [], [new("name", name), new("rank", 2)]);
+}

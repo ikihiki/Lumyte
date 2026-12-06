@@ -695,3 +695,36 @@ selectors retain immutable binding, existing64 image-operation/8192 execution
 limits and the existing image-enabled recording reservations. Unknown/dynamic
 values still undergo runtime checks before writes. This is a bounded image-type
 island, not a complete expression/property typechecker or default fallback system.
+
+### Finite source-feature text demand
+
+`MapLibreStyle.CompileTextField(fieldJson, transform)` shares the exact token,
+string-expression and invariant case-transform compiler used by text import.
+`MapLibreTextDemand.Collect` evaluates that selector against explicitly
+host-selected features and1..32 finite zoom samples outside Record. It returns
+ordinal-sorted unique nonblank strings, no feature/selector/zoom references.
+It does NOT select sources, apply style filters or discover every possible
+continuous/data-dependent output. Reprepare demand/catalogs when data/style or
+requested sample coverage changes; unseen strings remain absent from snapshots.
+
+Whole-plan limits include8192 evaluations by default (configurable up to65536),
+1048576 executed nodes by default (up to16777216),8192 nodes per evaluation,
+4096 unique strings/1048576 unique UTF16 units and the existing16384-unit result
+limit. Duplicate and intermediate string results are also cumulatively charged,
+not just unique output keys. The byte policy reserves65536 logical scratch,
+conservative string/container retention, and two bytes per charged expression
+string character. Available string allowance is admitted before every evaluation;
+whole-plan string work is additionally capped at16777216 characters. These are
+logical conservative preparation charges, not total CLR RSS or source/font bytes.
+Cancellation and capacity/type failures return no partial demand.
+
+`demand.PrepareCatalog` passes only unique finite keys to an existing explicit
+registered shaping backend outside recording, sharing its snapshot budget with
+demand retention. It never retains the delegate/font engine or adopts resources.
+Its result can feed existing distance-atlas generation, explicit upload and
+prepared SDF run binding. The native tests assert the shaping callback is not
+called during Record, including point/line, rotation/scale, halo/blur and retained
+replay. Registered Parley Latin/Japanese shaping is separately verified after
+finite demand collection and survives engine disposal. Automatic URL/font
+selection, live demand/cache updates and comprehensive official shaping/layout
+or Browser parity remain unfinished.

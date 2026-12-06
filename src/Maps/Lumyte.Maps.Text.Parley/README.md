@@ -20,3 +20,14 @@ absolute1024-pixel limit remains unchanged; large positive or negative products
 fail rather than silently clamp. For fixed-anchor text-justify:auto styles,
 prepare the concrete left/center/right layout selected by the anchor. Catalog
 matching validates that choice at import.
+
+Finite feature demand can be collected first with
+`MapLibreTextDemand.Collect(MapLibreStyle.CompileTextField(fieldJson, transform),
+selectedFeatures, zoomSamples)`. The shared field compiler preserves importer
+tokens/case transforms. Pass `demand.Texts` to the registered-font preparation
+adapter, or use `demand.PrepareCatalog` with a backend honoring the exact supplied
+font/size/layout contract. Account retained demand beside outline/atlas budgets;
+the planner's font/source selection is deliberately host-owned. No shaping is
+performed by a MapSession Record call. A real Latin/Japanese regression verifies
+finite demand→native registered shaping→engine disposal→distance generation;
+this does not provide automatic font URL discovery or live catalog refresh.

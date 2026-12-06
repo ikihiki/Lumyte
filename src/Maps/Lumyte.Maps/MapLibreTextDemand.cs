@@ -1,0 +1,152 @@
+using Lumyte.Graphics.Text;
+
+namespace Lumyte.Maps;
+
+/// <summary>Finite immutable text demand from explicitly selected features/zoom samples, never retained by recording.</summary>
+public sealed class MapLibreTextDemand
+{
+    private MapLibreTextDemand(string[] texts, int evaluations, int nodeEvaluations, int stringCharacters, long retainedBytes)
+    {
+        Texts = Array.AsReadOnly(texts);
+        Evaluations = evaluations;
+        NodeEvaluations = nodeEvaluations;
+        RetainedBytes = retainedBytes;
+        StringCharacters = stringCharacters;
+        PeakPreparationBytes = retainedBytes + 65536 + (2L * stringCharacters);
+    }
+
+    /// <summary>Gets ordinal-sorted unique nonblank exact lookup strings; feature/selector/zoom inputs are not retained.</summary>
+    public IReadOnlyList<string> Texts { get; }
+
+    /// <summary>Gets completed feature/zoom selector evaluations including duplicate or blank results.</summary>
+    public int Evaluations { get; }
+
+    /// <summary>Gets total charged expression nodes across the entire preparation, not only the final evaluation.</summary>
+    public int NodeEvaluations { get; }
+
+    /// <summary>Gets charged string results across all expression nodes/evaluations, including duplicate/intermediate values.</summary>
+    public int StringCharacters { get; }
+
+    /// <summary>Gets conservative result string/container retention, excluding source features or future shaping.</summary>
+    public long RetainedBytes { get; }
+
+    /// <summary>Gets result retention, charged cumulative UTF16 work and65536 logical preparation scratch; not a CLR RSS guarantee.</summary>
+    public long PeakPreparationBytes { get; }
+
+    /// <summary>Evaluates finite host-selected feature demand atomically without shaping, fetching, caching or GPU work.</summary>
+    /// <param name="selector">Use CompileTextField to share token/transform semantics with style import.</param>
+    /// <param name="features">Finite already-selected source features; this API does not apply style filters or source selection.</param>
+    /// <param name="zooms">One to32 enumerated finite samples in[0,22]; duplicate samples evaluate once.</param>
+    /// <param name="maxEvaluations">Whole-plan feature/zoom evaluation count from1 to65536.</param>
+    /// <param name="maxNodeEvaluations">Whole-plan node execution cap from1 to16777216, with8192 per evaluation.</param>
+    /// <param name="maxPreparationBytes">Cumulative string work/retention/container charges plus fixed scratch allowance.</param>
+    /// <param name="cancellationToken">Checked throughout bounded snapshot/evaluation/publication loops.</param>
+    /// <returns>One complete immutable demand; no partial result or callback invocation on failure.</returns>
+    public static MapLibreTextDemand Collect(MapStyleExpression selector, IEnumerable<MapTileFeature> features, IEnumerable<double> zooms, int maxEvaluations = 8192, int maxNodeEvaluations = 1048576, long maxPreparationBytes = 8 * 1024 * 1024, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(selector);
+        ArgumentNullException.ThrowIfNull(features);
+        ArgumentNullException.ThrowIfNull(zooms);
+        if (maxEvaluations is < 1 or > 65536 || maxNodeEvaluations is < 1 or > 16777216 || maxPreparationBytes <= 0 || selector.HasImageExpressions)
+        {
+            throw new ArgumentException("Text demand requires bounded pure string policies, not image availability.");
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        long bytes = 4096;
+        Check(bytes, 0, maxPreparationBytes);
+        var samples = new HashSet<double>();
+        int inputs = 0;
+        foreach (double zoom in zooms)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (++inputs > 32 || !double.IsFinite(zoom) || zoom is < 0 or > 22)
+            {
+                throw new ArgumentException("Text demand zoom samples exceed capacity.");
+            }
+
+            samples.Add(zoom);
+        }
+
+        if (samples.Count == 0)
+        {
+            throw new ArgumentException("Text demand requires an explicit zoom sample.");
+        }
+
+        double[] orderedSamples = samples.Order().ToArray();
+        var texts = new HashSet<string>(StringComparer.Ordinal);
+        int evaluations = 0;
+        int remaining = maxNodeEvaluations;
+        long characters = 0;
+        int stringWork = 0;
+        foreach (MapTileFeature feature in features)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ArgumentNullException.ThrowIfNull(feature);
+            foreach (double zoom in orderedSamples)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (evaluations == maxEvaluations)
+                {
+                    throw new InvalidOperationException("Text demand feature/zoom evaluation capacity exceeded.");
+                }
+
+                evaluations++;
+                long available = maxPreparationBytes - bytes - 65536 - (2L * stringWork);
+                int allowance = (int)Math.Clamp(available / 2, 0, 16777216 - stringWork);
+                int strings = allowance;
+                object? selected = selector.EvaluatePreparation(feature, zoom, ref remaining, ref strings);
+                stringWork += allowance - strings;
+                if (selected is not string text)
+                {
+                    throw new InvalidOperationException("Text field must produce a string before shaping.");
+                }
+
+                if (string.IsNullOrWhiteSpace(text) || texts.Contains(text))
+                {
+                    continue;
+                }
+
+                characters += text.Length;
+                if (texts.Count == 4096 || characters > 1048576)
+                {
+                    throw new InvalidOperationException("Text demand unique string capacity exceeded.");
+                }
+
+                bytes = checked(bytes + 512 + (4L * text.Length));
+                Check(bytes, stringWork, maxPreparationBytes);
+                texts.Add(text);
+            }
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return new(texts.Order(StringComparer.Ordinal).ToArray(), evaluations, maxNodeEvaluations - remaining, stringWork, bytes);
+    }
+
+    /// <summary>Shapes the complete finite demand outside Record under a budget shared with retained demand metadata.</summary>
+    /// <param name="fonts">Explicit registered font stack; no font discovery or fetching.</param>
+    /// <param name="prepare">Borrowed backend honoring typography and cancellation, not retained after preparation.</param>
+    /// <param name="size">Logical preparation em size.</param>
+    /// <param name="layoutOptions">Explicit wrapping/spacing/justification contract.</param>
+    /// <param name="maxCombinedBytes">Demand retention plus the existing cumulative catalog snapshot reservation.</param>
+    /// <param name="cancellationToken">Checked before/during/after bounded backend calls.</param>
+    /// <returns>An independent immutable catalog; no ownership transfer from the backend.</returns>
+    public MapLibreTextCatalog PrepareCatalog(IReadOnlyList<string> fonts, Func<string, IReadOnlyList<string>, float, MapLibreTextLayoutOptions, CancellationToken, TextLayout2D> prepare, float size = 16, MapLibreTextLayoutOptions? layoutOptions = null, long maxCombinedBytes = 64 * 1024 * 1024, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (maxCombinedBytes <= RetainedBytes)
+        {
+            throw new InvalidOperationException("Text demand and catalog combined reservation exceeded.");
+        }
+
+        return MapLibreTextCatalog.Prepare(Texts, fonts, prepare, size, layoutOptions, maxCombinedBytes - RetainedBytes, cancellationToken);
+    }
+
+    private static void Check(long retained, int stringWork, long limit)
+    {
+        if (retained > limit - 65536 - (2L * stringWork))
+        {
+            throw new InvalidOperationException("Text demand metadata/scratch preparation reservation exceeded.");
+        }
+    }
+}

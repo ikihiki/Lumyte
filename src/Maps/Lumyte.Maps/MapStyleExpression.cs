@@ -102,6 +102,28 @@ public sealed partial class MapStyleExpression
         return _evaluate(new Evaluation(_lineFeature, 0, progress));
     }
 
+    internal object? EvaluatePreparation(MapTileFeature feature, double zoom, ref int remainingNodes, ref int remainingStringCharacters)
+    {
+        ArgumentNullException.ThrowIfNull(feature);
+        if (!double.IsFinite(zoom) || remainingNodes <= 0)
+        {
+            throw new InvalidOperationException("Text demand evaluation budget or zoom is invalid.");
+        }
+
+        int allowance = Math.Min(8192, remainingNodes);
+        var strings = new LineProgressBudget { StringCharacters = remainingStringCharacters };
+        var context = new Evaluation(feature, zoom, progressBudget: strings, availableImages: _availableImages) { Remaining = allowance };
+        try
+        {
+            return _evaluate(context);
+        }
+        finally
+        {
+            remainingNodes -= allowance - Math.Max(0, context.Remaining);
+            remainingStringCharacters = Math.Max(0, strings.StringCharacters);
+        }
+    }
+
     internal string ResolveImageName(MapTileFeature feature, double zoom) => Evaluate(feature, zoom) switch
     {
         string name => name,
@@ -255,7 +277,7 @@ public sealed partial class MapStyleExpression
                 Bounded(text);
                 if (context.ProgressBudget is { } budget && (budget.StringCharacters -= text.Length) < 0)
                 {
-                    throw new InvalidOperationException("Line gradient cumulative string budget exceeded.");
+                    throw new InvalidOperationException("Expression cumulative string budget exceeded.");
                 }
             }
 
