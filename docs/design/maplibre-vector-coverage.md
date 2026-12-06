@@ -57,7 +57,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `paint.line-blur`: 制限付き（literal／feature・camera式／対応済みlegacy関数、logical pixels[0,64]。nativeの16段階weighted width-mask近似をpaint前に合成、solid／dash／gap共通。単一stroke内の重なりalphaを保持、生成容量事前制限。Gaussian／公式gamma・butt端の接線方向blur・fragment間overlapの一致・transition未対応）
 - `paint.line-dasharray`: 基本対応（literal／対応済み式）
 - `paint.line-pattern`: 未対応
-- `paint.line-gradient`: 未対応（nativeのbounded polyline-arclength gradient基盤は実装・限定GPU検証済み。bounded GeoJSON線のsource metrics前処理も追加。lineMetrics:trueのsource構築・tiling／clip・import／式接続は未完）
+- `paint.line-gradient`: 未対応（nativeのbounded polyline-arclength gradient基盤は実装・限定GPU検証済み。bounded GeoJSON線のsource metrics前処理も追加。explicit lineMetrics:true登録source→Session→native接続も追加。style source自動解決・tiling／clip・import／式接続は未完）
 
 ### circle
 
@@ -2621,3 +2621,15 @@ All changes local; publication remains stopped.
 - Full official Fallout Maps296 passed0skip (/tmp/lumyte-geojson-metrics-regression-verified.log). Added actual ResourceManager/Session adoption-to-path-recording fixture: prepared and detached world geometry reaches expected logical positions, source metrics remain unchanged; full Session957 passed0skip including existing40 software-Vulkan tests (/tmp/lumyte-geojson-metrics-session-regression.log). No new GeoJSON-specific native readback or gradient style import claim.
 - Initial build findings were constructor summary, multi-statement layout and expression-body analyzers; fixed before full passing suites without suppression. README updated with world-tile high-zoom quantization limitation, unsupported source types/schema, logical allocation accounting and bounded parse stop granularity.
 - paint.line-gradient remains UNSUPPORTED: lineMetrics:true source orchestration/registration, tiling/clipping that preserves fractions, line-progress expression/import/paint connection and official parity are still unfinished. This is finite world-source preparation, not complete GeoJSON support. All LOCAL; no publication.
+
+
+## Local explicit registered GeoJSON source orchestration
+
+- Added GeoJsonLineRegistration, GeoJsonLineSource, GeoJsonLineResourceStage and GeoJsonLineTileSet. Constructor requires explicit lineMetrics:true, bounds metadata and preflights input+DOM capacity before reading/copying caller payload. Registration owns a single immutable private UTF8 copy; no worker/network/source refresh is created.
+- Exact raw SHA256, dataset/content version, profile fingerprint, layer hash and decoder/schema/lineMetrics policy partition keys. World-only tile set requires explicit bounded attribution and supplies the expected source SHA256 through existing Session manifest revision checks. Wrapped world X normalizes; nonworld zooms reject.
+- Full-read-only snapshots reject range reads and new reads after disposal; already admitted streams may finish over immutable private bytes. Stage validates exact resource address policy before source access, then accepts only snapshots of its exact registration object. JSON/capacity/type validation occurs in the bounded preparation stage; malformed data never becomes adopted content.
+- Explicit host-owned registration input survives snapshots; RetainedInputBytes accounts only its conservative input-array charge. This is not decoded Session tile storage, aggregate registration admission, runtime metadata or process RSS accounting. Borrowed manager outlives Session; existing core build cancellation, retirement and disposal completion are preserved, with no custom bypass/new background path.
+- Five CPU resource cases cover caller mutation/private stream access/revision and real manager decoding, exact stage mismatch and variant rejection, key partition by bytes/profile/layer/data/version, world coverage/attribution, pre-copy rejection with unreadable memory, missing/range/cancel/disposed observations and malformed pipeline rejection.
+- Full official Fallout Maps301 passed0skip (/tmp/lumyte-geojson-source-resources-verified.log). Full Session958 passed0skip including41 software-Vulkan tests (/tmp/lumyte-geojson-source-session.log). New actual private registration→source→stage→tile set→Session→native fixture verifies line/exterior pixels at DPI1/1.5/2, nonidentity direct/retained whole-buffer equality (six readbacks), manifest revision acceptance after caller buffer wipe and completed Session disposal with zero published tiles.
+- Initial build primary-constructor and test string.Empty analyzer findings corrected before complete passing suites without suppression. All LOCAL; no publication.
+- Still limited to explicit world-line sources/manual schema-bound MapStyle passes. Automatic GeoJSON style sources, HTTP/general geometries, tiling/clipping/source-progress paint integration and paint.line-gradient remain unfinished. World-tile high-zoom precision restriction and other ledger limitations persist.

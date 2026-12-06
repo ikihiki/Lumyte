@@ -151,3 +151,33 @@ returns no partial content and starts no native work, I/O or asynchronous task.
 MapLibre source orchestration, lineMetrics:true validation, line-progress
 expression evaluation, style import, tiling and gradient connection are still
 unfinished. This API does not make paint.line-gradient supported.
+
+### Explicit registered GeoJSON source pipeline
+
+The limited world-line preparation can be hosted through
+`GeoJsonLineRegistration`, `GeoJsonLineSource`,
+`GeoJsonLineResourceStage` and `GeoJsonLineTileSet`. Supply the same exact
+registration to source and stage, and explicitly pass `lineMetrics: true`.
+The registration preflights input/DOM limits before copying, then owns a private
+bounded UTF8 copy. Raw input SHA256, dataset/content policy, profile fingerprint,
+layer identity and the versioned decoder/lineMetrics marker partition keys.
+Malformed JSON is rejected by the preparation stage, not hidden during admission.
+
+Snapshots expose only full read-only streams, reject new reads after disposal
+and allow previously admitted streams to finish over immutable storage. A stage
+rejects foreign registration snapshots and mismatched address variants before
+preparation. The world-only tile set exposes the exact expected source SHA256
+for ordinary Session revision checks, and requires explicit bounded attribution.
+
+The host owns registration/source/manager lifetimes; registration input storage
+is not duplicated per snapshot or counted as decoded Session tile storage.
+`RetainedInputBytes` reports its conservative input-array charge, not all CLR
+metadata or a process RSS guarantee. No worker, source refresh, network access
+or automatic cache is started. Existing Session disposal/resource retirement
+remain the completion boundary; the borrowed manager must outlive the Session.
+
+This is explicit source orchestration with manually constructed schema-bound
+MapStyle passes, not automatic parsing of GeoJSON `sources` declarations,
+line-gradient/line-progress style support, general geometry, HTTP loading or
+world-source tiling. The world-tile quantization/high-zoom limitations above
+still apply.
