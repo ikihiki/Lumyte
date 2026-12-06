@@ -3225,3 +3225,13 @@ zero build warnings/errors. Logs /tmp/lumyte-map-ui-fixed.log and
 unmount/session ownership, input capture, viewport sizing and source contracts;
 not GPU pixels, Browser rendering, AOT, or whole-layer UI composition parity.
 All changes local/unpublished; comprehensive implementation remains open.
+
+Portable/native/transport activation and application retirement group VERIFIED
+LOCALLY: added explicit DI regressions for local, in-memory (Browser-style) and
+single bounded stages, plus factory-routed multi-source validation (empty,
+duplicate and null inputs). Full official Maps.UI all-lane passed17/0fail/0skip,
+including three real headless application retirement modes previously excluded
+from CPU classification. Held resource cleanup keeps stopping incomplete,
+quiescent producers do not advance again, and retirement stays on the owner
+thread. Build zero warnings/errors; /tmp/lumyte-map-ui-all-contracts.log.
+No new rendering property, Browser runtime, GPU pixel or AOT evidence claimed.
