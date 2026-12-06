@@ -31,10 +31,12 @@ public sealed partial class MapVisualTests
             Assert.Equal("AB$12,345.50", text);
             Assert.Equal("Own Font", Assert.Single(fonts));
             Assert.Equal(16, size);
+            Assert.Equal("center", options.Justify);
             return RectangleLayout(text, 2);
         }
 
         layer = layer.Replace("\"type\":\"symbol\"", "\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\"", StringComparison.Ordinal);
+        layer = layer.Replace("\"text-size\":16", "\"text-size\":16,\"symbol-placement\":\"line-center\",\"text-justify\":\"left\"", StringComparison.Ordinal);
         MapTileLayer[] sourceLayers = [new("POI", 4096, default), new("poi", 4096, [excluded, feature]), new("poi", 4096, [feature])];
         MapLibreTextDistanceAtlas atlas = MapLibreTextDemand.PrepareSourceLayerDistanceAtlas(layer, "osm", sourceLayers, [0, 1], ["Own Font"], Shape, new(128, 64));
         Assert.Equal(1, shapeCalls);
@@ -50,9 +52,15 @@ public sealed partial class MapVisualTests
                     using MapSpriteAtlasUse use = owner.BeginUse();
                     MapLibreTextCatalog catalog = atlas.Bind(use.Sprites);
                     Assert.Equal(RectangleLayout("AB$12,345.50", 2).Bounds, catalog.Layouts["AB$12,345.50"].Bounds);
+                    Assert.Equal("center", catalog.LayoutOptions.Justify);
                     string rotation = line ? "0" : "[\"step\",[\"zoom\"],0,1,90]";
                     string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"labels\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"text-field\":\"{name}\",\"text-font\":[\"Own Font\"],\"text-size\":[\"step\",[\"zoom\"],16,1,32],\"text-rotate\":" + rotation + ",\"symbol-placement\":\"" + (line ? "line-center" : "point") + "\"},\"paint\":{\"text-color\":\"#00ff00\",\"text-opacity\":0.5,\"text-halo-color\":\"blue\",\"text-halo-width\":1,\"text-halo-blur\":0.5}}]}";
                     json = json.Replace("\"text-field\":\"{name}\"", "\"text-field\":" + Field, StringComparison.Ordinal);
+                    if (line)
+                    {
+                        json = json.Replace("\"symbol-placement\":\"line-center\"", "\"symbol-placement\":\"line-center\",\"text-justify\":\"" + (zoom == 0 ? "auto" : "right") + "\"", StringComparison.Ordinal);
+                    }
+
                     MapStyle imported = MapLibreStyle.Parse(json, "cartographic-gpu", "v1", "osm", null, new Dictionary<string, MapLibreTextCatalog> { ["labels"] = catalog });
                     var style = new MapStyle(imported.SchemaId, "v1", new(0, 0, 0, 1), imported.Layers);
                     await using var memory = new MemoryManager();

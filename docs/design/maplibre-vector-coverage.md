@@ -3541,3 +3541,12 @@ maplibre-gl-js/src/symbol/symbol_layout.ts textAlongLine and textJustify branche
 (upstream main fetched locally during implementation). Full official Session1697
 passed,67 GPU skipped,zero failures (/tmp/lumyte-line-justify-verified.log).
 No fresh GPU/shaping pixel parity or variable-anchor auto coverage claim.
+
+Line typography rendering group VERIFIED LOCALLY: all24 existing synthetic-outline
+distance-field point/line/DPI/camera/immediate-retained readbacks retained while
+preparation requests left tangent justification and checks normalized center metadata.
+Line imports exercise auto/right preferences. Full official Session CPU1697 and
+GPU100 passed, zero failures/skips, successful builds
+(/tmp/lumyte-line-typography-cpu.log, /tmp/lumyte-line-typography-gpu.log).
+Synthetic geometry integration only, not real-font paragraph or official pixel parity.
+Dynamic reshaping, variable-anchor auto and comprehensive coverage remain open.
