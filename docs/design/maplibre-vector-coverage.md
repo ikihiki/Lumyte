@@ -3500,3 +3500,11 @@ glyph requests and combined retained metadata accounting. Full Maps.Tests: 360
 passed, zero failures/skips (/tmp/lumyte-source-glyph-plan-verified.log), covering
 Unicode selection, bounds, cancellation and retry. No new rendering or
 automatic-update coverage claim.
+
+Verified locally: source-bound glyph acquisition integration exercises eligible
+source/layer demand through sequential transport, explicit cache reuse, combined
+atlas admission and independent CPU lifetimes. The second-range HTTP failure/retry
+fixture checks no implicit cache mutation or partial batch. Full official Maps.Tests:
+361 passed, zero failures/skips, successful build with zero diagnostics
+(/tmp/lumyte-source-glyph-acquisition.log). No new GPU, Browser, official parity or
+automatic-update coverage claim; comprehensive implementation remains unfinished.

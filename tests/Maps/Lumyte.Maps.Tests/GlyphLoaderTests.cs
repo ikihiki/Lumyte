@@ -188,7 +188,13 @@ public sealed class GlyphLoaderTests
     {
         HttpMvtPolicy policy = Policy();
         MapLibreGlyphSource source = MapLibreGlyphSource.Parse("{\"version\":8,\"glyphs\":\"fonts/{fontstack}/{range}.pbf\"}", new Uri(policy.Scope, "style.json"), policy)!;
-        MapLibreGlyphPlan plan = source.Plan(["Font"], ["A", "A", "Ā"]);
+        const string Layer = """{"type":"symbol","source":"tiles","source-layer":"labels","filter":["==",["get","kind"],"road"],"layout":{"text-field":"{name}"}}""";
+        var feature = new MapTileFeature(1, MapGeometryType.Point, [], [new("kind", "road"), new("name", "AĀ")]);
+        var excluded = new MapTileFeature(2, MapGeometryType.Point, [], [new("kind", "water"), new("name", "日本語😀")]);
+        MapTileLayer[] layers = [new("Labels", 4096, default), new("labels", 4096, [feature, excluded]), new("labels", 4096, [feature])];
+        MapLibreGlyphPlan plan = source.PlanSourceLayer(Layer, "tiles", layers, [0, 1], ["Font"]);
+        Assert.Equal(new[] { 0, 256 }, plan.Requests.Select(request => request.Start));
+        Assert.True(plan.RetainedMetadataBytes > source.Plan(["Font"], ["AĀ"]).RetainedMetadataBytes);
         var handler = new Handler(index =>
         {
             MapLibreGlyphRequest request = plan.Requests[(index - 1) % 2];
@@ -347,6 +353,46 @@ public sealed class GlyphLoaderTests
         stop.Cancel();
         Assert.Throws<OperationCanceledException>(() => source.PlanDemand(["Font"], demand, cancellationToken: stop.Token));
         Assert.Equal(1, handler.Count);
+    }
+
+    /// <summary>Source-bound acquisition failure publishes no batch or implicit cache entries and permits complete retry.</summary>
+    /// <returns>Second-range failure, cache isolation, retry and atlas independence assertions.</returns>
+    [Fact]
+    public async Task SourceBoundAcquisitionRetryAsync()
+    {
+        HttpMvtPolicy policy = Policy();
+        MapLibreGlyphSource source = MapLibreGlyphSource.Parse("""{"version":8,"glyphs":"fonts/{fontstack}/{range}.pbf"}""", new Uri(policy.Scope, "style.json"), policy)!;
+        const string Layer = """{"type":"symbol","source":"tiles","source-layer":"labels","layout":{"text-field":"AĀ"}}""";
+        MapTileLayer[] layers = [new("labels", 4096, [new MapTileFeature(1, MapGeometryType.Point, [], [])])];
+        MapLibreGlyphPlan plan = source.PlanSourceLayer(Layer, "tiles", layers, [0], ["Font"]);
+        var handler = new Handler(index =>
+        {
+            if (index == 2)
+            {
+                return new(HttpStatusCode.ServiceUnavailable);
+            }
+
+            MapLibreGlyphRequest request = plan.Requests[(index - 1) % 2];
+            byte[] glyph = Join(Field(1, (uint)(request.Start + 65)), Field(2, Enumerable.Repeat((byte)123, 56).ToArray()), Field(3, 1), Field(4, 2), Field(5, 0), Field(6, 0), Field(7, 9));
+            return new(HttpStatusCode.OK) { Content = new ByteArrayContent(Field(1, Join(Field(1, Encoding.UTF8.GetBytes(request.FontStack)), Field(2, Encoding.UTF8.GetBytes(request.Start + "-" + request.End)), Field(3, glyph)))) };
+        });
+        using var client = new HttpClient(handler);
+        await using var loader = HttpMapLibreGlyphLoader.BorrowTrustedClient(policy, Profile(), client, true, 4096);
+        using var cache = new MapLibreGlyphCache(4, 1048576, TimeSpan.FromMinutes(1));
+        await Assert.ThrowsAnyAsync<Exception>(() => loader.LoadPlanAsync(plan, 1048576, cache));
+        Assert.Equal(2, handler.Count);
+        Assert.Equal(0, cache.RetainedBytes);
+        Assert.All(plan.Requests, request => Assert.False(cache.TryGet(request, out _)));
+        MapLibreGlyphBatch batch = await loader.LoadPlanAsync(plan, 1048576, cache);
+        Assert.Equal(4, handler.Count);
+        Assert.Equal(0, cache.RetainedBytes);
+        Assert.Equal(new[] { 0, 256 }, batch.Ranges.Select(range => range.Start));
+        MapLibreGlyphAtlas atlas = batch.PrepareAtlas(32, 32, new MapSpriteSdfEncoding(8, 0.75f, 2), 1048576);
+        Assert.Equal(2, atlas.Glyphs.Count);
+        await loader.DisposeAsync();
+        Assert.Equal(123, batch.Ranges[1].Glyphs[0].Bitmap[0]);
+        Assert.Equal(2, atlas.Glyphs.Count);
+        Assert.False(handler.Disposed);
     }
 
     private static HttpMvtPolicy Policy() => new(new Uri("https://example.test/maps/"), "public", maxInFlight: 1);
