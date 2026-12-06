@@ -3211,3 +3211,17 @@ Logs: /tmp/lumyte-typography-boundary-maps.log and
 lane (1672 passed), this boundary has 2114 passing tests. This is regression
 evidence, not official pixel parity, Browser/UI verification or comprehensive
 coverage; dynamic typography, line fitting and resource orchestration remain open.
+
+UI/source integration recovery VERIFIED LOCALLY: the full map UI CPU suite
+exposed ambiguous MvtResourceStage DI activation after finite multi-source support
+added an IEnumerable constructor (DI resolves even an empty IEnumerable).
+Collection routing now uses explicit FromRegistrations factory; local, memory
+and single bounded constructors remain available for DI. Updated HTTP group and
+duplicate-registration regression call sites; no route validation was weakened.
+Official Fallout Maps.UI CPU10 and Maps CPU342 passed, zero failures/skips,
+zero build warnings/errors. Logs /tmp/lumyte-map-ui-fixed.log and
+/tmp/lumyte-map-ui-maps.log; initial10 activation failures in
+/tmp/lumyte-map-ui-boundary.log are superseded. Covers retained map reuse,
+unmount/session ownership, input capture, viewport sizing and source contracts;
+not GPU pixels, Browser rendering, AOT, or whole-layer UI composition parity.
+All changes local/unpublished; comprehensive implementation remains open.

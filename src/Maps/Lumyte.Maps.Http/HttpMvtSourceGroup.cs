@@ -41,7 +41,7 @@ public sealed class HttpMvtSourceGroup : IResourceSource, IAsyncDisposable
             copied.Add(registration);
         }
 
-        Stage = new MvtResourceStage(copied.Select(registration => registration.Mvt));
+        Stage = MvtResourceStage.FromRegistrations(copied.Select(registration => registration.Mvt));
         _sources = new HttpMvtSource[copied.Count];
         int created = 0;
         try

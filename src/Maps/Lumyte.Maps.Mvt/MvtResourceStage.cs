@@ -33,7 +33,7 @@ public sealed class MvtResourceStage : IResourceSourceStage<MapTileContent>
 
     /// <summary>Initializes a new instance of the <see cref="MvtResourceStage"/> class routing finite bounded sources.</summary>
     /// <param name="registrations">At most16 exact registrations and4096 aggregate tile identities.</param>
-    public MvtResourceStage(IEnumerable<BoundedMvtRegistration> registrations)
+    private MvtResourceStage(IEnumerable<BoundedMvtRegistration> registrations)
     {
         ArgumentNullException.ThrowIfNull(registrations);
         _registrations = [];
@@ -60,6 +60,11 @@ public sealed class MvtResourceStage : IResourceSourceStage<MapTileContent>
             throw new ArgumentException("At least one registration is required.");
         }
     }
+
+    /// <summary>Creates a stage routing finite bounded sources without an ambiguous DI collection constructor.</summary>
+    /// <param name="registrations">At most16 exact registrations and4096 aggregate tile identities.</param>
+    /// <returns>A stage retaining only the validated registration routes.</returns>
+    public static MvtResourceStage FromRegistrations(IEnumerable<BoundedMvtRegistration> registrations) => new(registrations);
 
     /// <inheritdoc />
     public async ValueTask<MapTileContent> BuildAsync(ResourceBuildContext context, CancellationToken cancellationToken)

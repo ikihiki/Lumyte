@@ -45,7 +45,7 @@ public sealed class HttpTileSetTests
         Assert.Throws<ArgumentException>(() => new HttpMvtSourceGroup([registration, registration], 2 * _policy.MaxResidentBytes, 2 * _policy.MaxInFlight));
         Assert.Throws<ArgumentException>(() => new HttpMvtSourceGroup([], long.MaxValue, int.MaxValue));
         Assert.Throws<ArgumentException>(() => new HttpMvtSourceGroup(Enumerable.Repeat(registration, 17), long.MaxValue, int.MaxValue));
-        Assert.Throws<ArgumentException>(() => new MvtResourceStage([registration.Mvt, registration.Mvt]));
+        Assert.Throws<ArgumentException>(() => MvtResourceStage.FromRegistrations([registration.Mvt, registration.Mvt]));
         Assert.Equal(new MapTileId(0, 0, 0), Assert.Single(registration.Mvt.TileIds));
     }
 
