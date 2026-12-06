@@ -3523,3 +3523,11 @@ limits, scope validation even on cache hits, cancellation, unchanged cache and
 retry, byte-identical atlas and lifetime after shutdown. Full official Maps.Tests362
 passed with zero failures/skips/build diagnostics (/tmp/lumyte-combined-atlas-cache.log).
 No fresh GPU/Browser/parity or automatic-update coverage is claimed.
+
+Combined atlas lifecycle VERIFIED LOCALLY: an uncooperative response body keeps
+owner stop pending until actual release; no atlas escapes shutdown. Second-range
+HTTP failure through LoadAtlasAsync leaves the explicit cache unchanged and
+permits complete retry. Empty/oversized plans and nonfinite pixel ratio reject
+before HTTP. Full official Maps.Tests363 passed, zero failures/skips/build
+diagnostics (/tmp/lumyte-combined-atlas-stop.log). CPU/transport evidence only;
+no new GPU, automatic-update or comprehensive compatibility claim.

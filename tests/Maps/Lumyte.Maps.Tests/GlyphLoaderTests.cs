@@ -126,12 +126,13 @@ public sealed class GlyphLoaderTests
     }
 
     /// <summary>Owner stop does not abandon an uncooperative admitted body or release its response early.</summary>
-    /// <param name="planned">Acquire through the finite plan pipeline instead of a single request.</param>
+    /// <param name="pipeline">Single request, finite plan or combined atlas acquisition.</param>
     /// <returns>Nonqueued admission, pending drain, late cleanup and borrowed ownership checks.</returns>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task StopDrainsUncooperativeBodyAsync(bool planned)
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task StopDrainsUncooperativeBodyAsync(int pipeline)
     {
         HttpMvtPolicy policy = Policy();
         MapLibreGlyphRequest request = Request(policy);
@@ -140,7 +141,13 @@ public sealed class GlyphLoaderTests
         using var client = new HttpClient(handler);
         var loader = HttpMapLibreGlyphLoader.BorrowTrustedClient(policy, Profile(), client, true, 4096);
         MapLibreGlyphSource source = MapLibreGlyphSource.Parse("{\"version\":8,\"glyphs\":\"fonts/{fontstack}/{range}.pbf\"}", new Uri(policy.Scope, "style.json"), policy)!;
-        Task active = planned ? loader.LoadPlanAsync(source.Plan(["Font"], ["A"]), 1048576) : loader.LoadAsync(request);
+        MapLibreGlyphPlan plan = source.Plan(["Font"], ["A"]);
+        Task active = pipeline switch
+        {
+            0 => loader.LoadAsync(request),
+            1 => loader.LoadPlanAsync(plan, 1048576),
+            _ => loader.LoadAtlasAsync(plan, 32, 32, new MapSpriteSdfEncoding(8, 0.75f, 2), 1048576, 65536),
+        };
         await body.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
         await Assert.ThrowsAsync<InvalidOperationException>(() => loader.LoadAsync(request));
         ValueTask stopped = loader.DisposeAsync();
@@ -392,7 +399,7 @@ public sealed class GlyphLoaderTests
         using var client = new HttpClient(handler);
         await using var loader = HttpMapLibreGlyphLoader.BorrowTrustedClient(policy, Profile(), client, true, 4096);
         using var cache = new MapLibreGlyphCache(4, 1048576, TimeSpan.FromMinutes(1));
-        await Assert.ThrowsAnyAsync<Exception>(() => loader.LoadPlanAsync(plan, 1048576, cache));
+        await Assert.ThrowsAnyAsync<Exception>(() => loader.LoadAtlasAsync(plan, 32, 32, new MapSpriteSdfEncoding(8, 0.75f, 2), 1048576, 65536, cache));
         Assert.Equal(2, handler.Count);
         Assert.Equal(0, cache.RetainedBytes);
         Assert.All(plan.Requests, request => Assert.False(cache.TryGet(request, out _)));
@@ -431,6 +438,11 @@ public sealed class GlyphLoaderTests
         using var stopped = new CancellationTokenSource();
         stopped.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => loader.LoadAtlasAsync(plan, 32, 32, encoding, 1048576, 65536, cancellationToken: stopped.Token));
+        await Assert.ThrowsAsync<ArgumentException>(() => loader.LoadAtlasAsync(source.Plan(["Font"], []), 32, 32, encoding, 1048576, 65536));
+        string manyRanges = string.Concat(Enumerable.Range(0, 17).Select(index => char.ConvertFromUtf32(index * 256)));
+        MapLibreGlyphPlan oversized = source.Plan(["Font"], [manyRanges]);
+        await Assert.ThrowsAsync<ArgumentException>(() => loader.LoadAtlasAsync(oversized, 32, 32, encoding, 1048576, 65536));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => loader.LoadAtlasAsync(plan, 32, 32, encoding, 1048576, 65536, pixelRatio: float.NaN));
         Assert.Equal(0, handler.Count);
         MapLibreGlyphAtlas atlas = await loader.LoadAtlasAsync(plan, 32, 32, encoding, 1048576, 65536);
         Assert.Equal(1, handler.Count);
