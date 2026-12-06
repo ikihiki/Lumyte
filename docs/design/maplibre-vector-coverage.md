@@ -3566,3 +3566,13 @@ explicit preparation size20 (layer text-size is not implicitly selected).
 Full official Parley128 passed, zero failures/skips/build diagnostics
 (/tmp/lumyte-real-font-measurements-final.log). Test-only; not GPU/official
 MapLibre shaping parity or dynamic typography support.
+
+Legacy filter strict numeric consistency VERIFIED LOCALLY for CPU: equality,
+membership and ordered comparisons now accept all11 CLR numeric representations
+via shared MapStyleNumber classification (including int/uint/short/ushort/byte/
+sbyte/decimal). Existing decimal comparison retains exact large integer behavior;
+strings/booleans are not coerced, NaN/infinity/decimal overflow remain nonmatching.
+End-to-end Session recording fixtures cover88 positive type/operator combinations
+and numeric boundary exclusions. Full official Session1699 passed,67 GPU skipped,
+zero failures/build diagnostics (/tmp/lumyte-legacy-numeric-filters-final.log).
+No fresh GPU, official numeric coercion parity or broader filter coverage claim.
