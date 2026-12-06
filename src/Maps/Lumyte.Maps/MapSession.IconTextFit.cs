@@ -6,7 +6,7 @@ namespace Lumyte.Maps;
 /// <summary>Fits prepared icon geometry without reshaping text, loading resources or mutating snapshots.</summary>
 public sealed partial class MapSession
 {
-    private static Matrix3x2 IconFitTransform(MapStyleLayer paint, TextLayout2D iconLayout, TextLayout2D textLayout, MapTileFeature feature, double zoom, Vector2 anchor, out int patchCount, int candidate = -1)
+    private static Matrix3x2 IconFitTransform(MapStyleLayer paint, TextLayout2D iconLayout, TextLayout2D textLayout, MapTileFeature feature, double zoom, Vector2 anchor, out int patchCount, int candidate = -1, bool rotate = true)
     {
         MapLabelStyle icon = paint.Label!;
         MapLabelStyle text = paint.CompanionLabel!;
@@ -70,13 +70,8 @@ public sealed partial class MapSession
         }
 
         float rotation = icon.ResolvePointRotation(feature, zoom);
-        if (rotation != 0)
+        if (rotate && rotation != 0)
         {
-            if (StretchSprite(icon, iconLayout) is not null)
-            {
-                throw new NotSupportedException("Rotated fitted stretch slices require non-axis-aligned ownership clips.");
-            }
-
             Vector2 center = anchor + icon.ResolveScreenTranslation(zoom);
             result *= Matrix3x2.CreateTranslation(-center) * Matrix3x2.CreateRotation(rotation * MathF.PI / 180) * Matrix3x2.CreateTranslation(center);
             if (!float.IsFinite(result.M11) || !float.IsFinite(result.M12) || !float.IsFinite(result.M21) || !float.IsFinite(result.M22) ||
@@ -91,8 +86,17 @@ public sealed partial class MapSession
 
     private GlyphPlacement[] FittedIconGlyphs(MapStyleLayer paint, TextLayout2D icon, TextLayout2D text, MapTileFeature feature, Vector2 anchor, int candidate = -1)
     {
-        Matrix3x2 transform = IconFitTransform(paint, icon, text, feature, Camera.Zoom, anchor, out _, candidate);
-        return StretchSprite(paint.Label!, icon) is { } sprite ? NinePatchGlyphs(icon, sprite, transform, paint.Label!.ResolvePointScale(feature, Camera.Zoom))
-            : icon.Geometry.Select(geometry => new GlyphPlacement(geometry, transform)).ToArray();
+        MapPreparedSprite? sprite = StretchSprite(paint.Label!, icon);
+        Matrix3x2 transform = IconFitTransform(paint, icon, text, feature, Camera.Zoom, anchor, out _, candidate, rotate: sprite is null);
+        if (sprite is null)
+        {
+            return icon.Geometry.Select(geometry => new GlyphPlacement(geometry, transform)).ToArray();
+        }
+
+        Vector2 center = anchor + paint.Label!.ResolveScreenTranslation(Camera.Zoom);
+        Matrix3x2 frame = Matrix3x2.CreateTranslation(-center)
+            * Matrix3x2.CreateRotation(paint.Label.ResolvePointRotation(feature, Camera.Zoom) * MathF.PI / 180)
+            * Matrix3x2.CreateTranslation(center);
+        return NinePatchGlyphs(icon, sprite, transform, paint.Label.ResolvePointScale(feature, Camera.Zoom), frame);
     }
 }

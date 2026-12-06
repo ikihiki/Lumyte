@@ -95,7 +95,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.icon-optional`: 制限付き（literal／camera boolean式、point／line pairのicon欠落／衝突時にtextを許可。point fit／可変anchorでも全pair候補を試してからfallback、camera式はpair必須。公式配置履歴比較未完）
 - `layout.icon-rotation-alignment`: 制限付き（prepared point／rigid line iconのauto／map／viewport literal・camera式。lineは接線に沿う全体iconまたはviewport全体icon、pointはbearing／pitch0で同値。viewport-glyphはiconでは拒否、公式比較未完）
 - `layout.icon-size`: 基本対応（prepared point／rigid line icon、literal／camera・feature式の非負scale。feature scale上限64）
-- `layout.icon-text-fit`: 制限付き（literal／camera式 none／width／height／both、icon-anchorをfit中無視＋固定9方向／最大9可変text-anchor、text-offset／radial式・text scale／text rotation／非slice icon rotation対応のpoint pair、prepared text boundsへfitting後icon/text-translateを独立適用（literal／camera式、fit寸法へは影響しない）。vector／color bitmap／明示profile付きhaloなしalpha-SDF、複数stretch区間へ比例配分しborder／内部固定領域を保持（候補ごとに最大1024分割）。content内枠をtext＋paddingへ合わせ外側装飾を保持。icon offsetはliteral／feature・zoom式をintrinsic icon-size倍で適用。icon halo／blurは拒否。SDFはraw linear view・明示range／contourが必要、準備済みcolorとの混在選択可。可変候補ごとにfit／衝突判定、全候補を試してからoptional fallback。Vulkan atlas描画検証、親Replay／retained回転・せん断でslice所有を維持（intrinsic slice icon-rotateは未対応）、公式比較未完）
+- `layout.icon-text-fit`: 制限付き（literal／camera式 none／width／height／both、icon-anchorをfit中無視＋固定9方向／最大9可変text-anchor、text-offset／radial式・text scale／text rotation／sliceを含む独立icon rotation対応のpoint pair、prepared text boundsへfitting後icon/text-translateを独立適用（literal／camera式、fit寸法へは影響しない）。vector／color bitmap／明示profile付きhaloなしalpha-SDF、複数stretch区間へ比例配分しborder／内部固定領域を保持（候補ごとに最大1024分割）。content内枠をtext＋paddingへ合わせ外側装飾を保持。icon offsetはliteral／feature・zoom式をintrinsic icon-size倍で適用。icon halo／blurは拒否。SDFはraw linear view・明示range／contourが必要、準備済みcolorとの混在選択可。可変候補ごとにfit／衝突判定、全候補を試してからoptional fallback。Vulkan atlas描画検証、親Replay／retained回転・せん断でslice所有を維持（intrinsic slice icon-rotateのliteral／feature・camera式も対応）、公式比較未完）
 - `layout.icon-text-fit-padding`: 制限付き（literal／camera式 top/right/bottom/left logical pixels、各[0,512]。zoom補間、fit対象軸のみ適用、出力寸法上限65536、変換／容量を描画前検証。feature依存は仕様に合わせ拒否。公式比較未完）
 - `layout.icon-image`: 部分対応（literal／文字列式／明示image・coalesce availability fallback／legacy名関数をprepared vector／color raster／明示encoding付きalpha SDFから解決。SDFはraw linear view・range/contour指定・既存GPU完了lease必須、colorとの混在catalog選択可（異なるview／ownerを保持）。取得/PNG decodeは別API、upload自動化／transition・crossfade／公式layout bucket・pixel parity未完）
 - `layout.icon-rotate`: 制限付き（prepared point／rigid line icon、literal／feature・camera式。line接線またはviewport軸に追加しoffsetも同時回転。vector／color／SDFのnative pixelsを検証、公式比較未完）
@@ -2908,3 +2908,34 @@ Intrinsic rotated stretch fitting and line fitting remain explicitly unsupported
 this foundation does not implement camera bearing, automatic resources,
 whole-layer retained routing or comprehensive official/Browser parity.
 Local only; no push/publication.
+
+
+### Intrinsic rotated stretch fitting (verified locally)
+Point fitted stretch sprites now accept literal/feature/camera icon-rotate,
+independently of text rotation/paint translation. Fitting and proportional
+multi-stretch/content dimensions remain in the unrotated frame. All slices
+capture the SAME rotation frame for both ownership and source sampling, then
+compose with any parent Replay/retained transform. Collision/viewport bounds
+use all four rotated ownership corners (allocation-free), not the unrotated
+rectangle or each full stretched source. Per-glyph/patch conservative recording
+metadata reserves32 additional bytes for the frame. Existing1024 patches per
+candidate, frame/recording admission, native clip limits and submission lifetime
+contracts remain; no new IO, shaping, upload, resource owner or shader ABI.
+
+Six CPU cases check signed literal/feature rotations, content/multiple stretch
+regions, unrotated local scales/shared clip frame; four more check horizontal
+and vertical collision decisions swap correctly at90degrees. Obsolete sliced
+rotation import-rejection probes now assert successful import. New actual
+uploaded translucent color fixture covers literal213, feature-37 and camera90,
+content/multiple stretches, intrinsic offsets and independent icon/text paint
+translation, parent shear, DPI1/1.5/2, inverse-frame interior alpha oracle and
+exact immediate/retained equality (36 readbacks). Existing actual explicit-SDF
+fit fixture additionally checks90degree rotation, tint/opacity/content/border
+pixels at three DPIs (12 additional readbacks). No tolerance widening.
+Official Fallout Session1118 passed0skip including60 software-Vulkan fixtures
+(/tmp/lumyte-rotated-fitting-session-final.log); source/style/HTTP335 passed0skip
+(/tmp/lumyte-rotated-fitting-sources-verified.log). Drawing2D unchanged since
+prior549 verification, not rerun/claimed fresh. Local only, no publication.
+Line fitting, icon halo fitting, full official fit/layout/pixel comparisons,
+whole-layer retained UI routing, automatic resource orchestration and Browser
+coverage remain incomplete; this does not establish comprehensive coverage.

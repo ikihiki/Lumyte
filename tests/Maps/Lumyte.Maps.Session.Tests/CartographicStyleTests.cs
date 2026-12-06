@@ -837,6 +837,85 @@ public sealed partial class CartographicStyleTests
         Assert.All(images, command => Assert.Equal(Matrix3x2.Identity, command.State.Clip.Elements[^1].Transform));
     }
 
+    /// <summary>All fitted slices share a rotation frame while retaining intrinsic border scales and shared endpoints.</summary>
+    /// <param name="rotation">Clockwise degrees.</param>
+    /// <param name="expression">Use a feature/camera expression instead of a literal.</param>
+    /// <returns>Captured image and ownership transforms.</returns>
+    [Theory]
+    [InlineData(90, false)]
+    [InlineData(-37, false)]
+    [InlineData(213, false)]
+    [InlineData(90, true)]
+    [InlineData(-37, true)]
+    [InlineData(213, true)]
+    public async Task RotatedMultiBandFitAsync(float rotation, bool expression)
+    {
+        using var texture = new RasterTexture();
+        using IGraphicsTextureView view = texture.CreateView();
+        using var sampler = new RasterSampler();
+        var manifest = MapLibreSpriteManifest.Parse("""{"panel":{"x":0,"y":0,"width":8,"height":8,"pixelRatio":2,"content":[1,1,7,7],"stretchX":[[1,2],[4,6]],"stretchY":[[1,2],[4,6]]}}""", 16, 16);
+        var sprite = new MapPreparedSprite(new(view, sampler), manifest.Entries["panel"]);
+        string angle = rotation.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var icon = MapLabelStyle.RasterIcons(
+            new Dictionary<string, MapPreparedSprite> { ["panel"] = sprite },
+            MapStyleExpression.Parse("\"panel\""),
+            avoidCollisions: false,
+            pointRotation: expression ? 0 : rotation,
+            screenTranslation: new(7, -3),
+            pointRotationExpression: expression ? MapStyleExpression.Parse("[\"case\",[\"has\",\"name\"]," + angle + "," + angle + "]") : null);
+        var text = MapLabelStyle.Icons(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, MapStyleExpression.Parse("\"Cafe\""), avoidCollisions: false);
+        MapStyleLayer pair = MapStyleLayer.PairedSymbols("poi", icon, text).WithIconTextFit(MapIconTextFit.Both, new(2, 2, 2, 2));
+        await using Scene scene = await Scene.CreateAsync([pair]);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        DrawImageCommand2D[] images = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(Record(scene.Map))!).OfType<DrawImageCommand2D>().ToArray();
+        Assert.Equal(50, images.Length);
+        float radians = rotation * MathF.PI / 180;
+        foreach (DrawImageCommand2D image in images)
+        {
+            Matrix3x2 frame = image.State.Clip.Elements[^1].Transform;
+            Assert.Equal(MathF.Cos(radians), frame.M11, 4);
+            Assert.Equal(MathF.Sin(radians), frame.M12, 4);
+            Assert.Equal(-frame.M12, frame.M21, 4);
+            Assert.Equal(frame.M11, frame.M22, 4);
+            Assert.True(Matrix3x2.Invert(frame, out Matrix3x2 inverse));
+            Matrix3x2 local = image.State.Transform * inverse;
+            Assert.Equal(0, local.M12, 4);
+            Assert.Equal(0, local.M21, 4);
+            Assert.True(local.M11 > 0 && local.M22 > 0);
+        }
+
+        Assert.Equal(1, images[0].State.Transform.GetDeterminant(), 4);
+        Assert.Equal(images[0].State.Clip.Elements[^1].Transform, images[24].State.Clip.Elements[^1].Transform);
+    }
+
+    /// <summary>Rotated ownership corners determine pair collision, rather than the unrotated fit rectangle.</summary>
+    /// <param name="rotation">Clockwise degrees.</param>
+    /// <param name="vertical">Separate anchors along Y instead of X.</param>
+    /// <param name="expected">Number of accepted nine-patch icons.</param>
+    /// <returns>Actual recorded slice counts under collision filtering.</returns>
+    [Theory]
+    [InlineData(0, false, 1)]
+    [InlineData(90, false, 2)]
+    [InlineData(0, true, 2)]
+    [InlineData(90, true, 1)]
+    public async Task RotatedFitCollisionAsync(float rotation, bool vertical, int expected)
+    {
+        using var texture = new RasterTexture();
+        using IGraphicsTextureView view = texture.CreateView();
+        using var sampler = new RasterSampler();
+        var manifest = MapLibreSpriteManifest.Parse("""{"panel":{"x":0,"y":0,"width":8,"height":8,"stretchX":[[2,6]],"stretchY":[[2,6]]}}""", 16, 16);
+        var sprite = new MapPreparedSprite(new(view, sampler), manifest.Entries["panel"]);
+        var icon = MapLabelStyle.RasterIcons(new Dictionary<string, MapPreparedSprite> { ["panel"] = sprite }, MapStyleExpression.Parse("\"panel\""), collisionPadding: 0, pointRotation: rotation);
+        var text = MapLabelStyle.Icons(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, MapStyleExpression.Parse("\"Cafe\""), avoidCollisions: false, ignorePlacement: true);
+        MapStyleLayer pair = MapStyleLayer.PairedSymbols("poi", icon, text).WithIconTextFit(MapIconTextFit.Both, new(2, 2, 2, 2));
+        var feature = new MapTileFeature(1, MapGeometryType.Point, [new([new(512, 512), vertical ? new(512, 556) : new(556, 512)], false)], []);
+        var content = new MapTileContent([new("poi", 1024, [feature])], "v1", 65536, 65536);
+        await using Scene scene = await Scene.CreateAsync([pair], content: content);
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        var commands = (IReadOnlyList<DrawingCommand2D>)property.GetValue(Record(scene.Map))!;
+        Assert.Equal(expected * 9, commands.OfType<DrawImageCommand2D>().Count());
+    }
+
     /// <summary>Declared interval products are capped before allocating placements or writing commands.</summary>
     /// <returns>Patch-cap zero-write rejection.</returns>
     [Fact]

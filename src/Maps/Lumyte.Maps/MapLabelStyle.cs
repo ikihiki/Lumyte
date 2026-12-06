@@ -697,7 +697,7 @@ public sealed partial class MapLabelStyle
                 throw new ArgumentException("Map labels and symbols require vector outline snapshots.", nameof(layout));
             }
 
-            charge = checked(charge + ((1024 + (192L * geometry.Path.Segments.Count)) * (haloWidth > 0 ? 2 : 1)));
+            charge = checked(charge + ((1056 + (192L * geometry.Path.Segments.Count)) * (haloWidth > 0 ? 2 : 1)));
         }
 
         return charge;

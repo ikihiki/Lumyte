@@ -56,38 +56,44 @@ public sealed partial class MapVisualTests
         {
             foreach (string name in new[] { "affine", "frame" })
             {
-                foreach (float opacity in new[] { 1f, 0.5f })
+                foreach (int rotation in new[] { 0, 90 })
                 {
-                    using MapSpriteAtlasUse use = owner.BeginUse();
-                    string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"mask\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":\"" + name + "\",\"icon-text-fit\":\"both\",\"icon-text-fit-padding\":[4,4,4,4],\"text-font\":[\"Test Font\"],\"text-field\":\"Point\"},\"paint\":{\"icon-color\":[\"case\",[\"has\",\"name\"],\"#00ff00\",\"red\"],\"icon-opacity\":" + opacity.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"text-opacity\":0}}]}";
-                    var texts = new Dictionary<string, MapLibreTextCatalog> { ["mask"] = new(new Dictionary<string, TextLayout2D> { ["Point"] = RectangleLayout("Point", 1) }, ["Test Font"]) };
-                    MapStyle imported = MapLibreStyle.ParseWithRasterIcons(json, "cartographic-gpu", "v1", "osm", use.Sprites, texts);
-                    await using var memory = new MemoryManager();
-                    await using var manager = new ResourceManager("sdf-fit-gpu", new Source(), [new CartographicStage()], memory, new Runtime());
-                    await using var map = new MapSession(manager, new CartographicTiles(), new(imported.SchemaId, "v1", new(0, 0, 0, 1), imported.Layers), new(), [new(0, 0, 0)]);
-                    map.SetViewport(new(512, 128));
-                    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                    while (map.PublishedTiles != 1)
+                    foreach (float opacity in new[] { 1f, 0.5f })
                     {
-                        map.Advance();
-                        await Task.Delay(1, deadline.Token);
-                    }
+                        using MapSpriteAtlasUse use = owner.BeginUse();
+                        string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"mask\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":\"" + name + "\",\"icon-text-fit\":\"both\",\"icon-rotate\":" + rotation + ",\"icon-text-fit-padding\":[4,4,4,4],\"text-font\":[\"Test Font\"],\"text-field\":\"Point\"},\"paint\":{\"icon-color\":[\"case\",[\"has\",\"name\"],\"#00ff00\",\"red\"],\"icon-opacity\":" + opacity.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"text-opacity\":0}}]}";
+                        var texts = new Dictionary<string, MapLibreTextCatalog> { ["mask"] = new(new Dictionary<string, TextLayout2D> { ["Point"] = RectangleLayout("Point", 1) }, ["Test Font"]) };
+                        MapStyle imported = MapLibreStyle.ParseWithRasterIcons(json, "cartographic-gpu", "v1", "osm", use.Sprites, texts);
+                        await using var memory = new MemoryManager();
+                        await using var manager = new ResourceManager("sdf-fit-gpu", new Source(), [new CartographicStage()], memory, new Runtime());
+                        await using var map = new MapSession(manager, new CartographicTiles(), new(imported.SchemaId, "v1", new(0, 0, 0, 1), imported.Layers), new(), [new(0, 0, 0)]);
+                        map.SetViewport(new(512, 128));
+                        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                        while (map.PublishedTiles != 1)
+                        {
+                            map.Advance();
+                            await Task.Delay(1, deadline.Token);
+                        }
 
-                    var canvas = new Canvas2D();
-                    canvas.Begin();
-                    map.Record(canvas);
-                    byte[] pixels = await RenderAsync(device, canvas.End(), null, dpi, spriteUse: use);
-                    byte green = opacity == 1 ? (byte)255 : (byte)188;
-                    Pixel(pixels, dpi, 256, 64, 0, green, 0);
-                    Pixel(pixels, dpi, 251, 64, 0, green, 0);
-                    Pixel(pixels, dpi, 261, 64, 0, green, 0);
-                    Pixel(pixels, dpi, 245, 64, 0, name == "frame" ? green : (byte)0, 0);
-                    Pixel(pixels, dpi, 267, 64, 0, name == "frame" ? green : (byte)0, 0);
-                    Pixel(pixels, dpi, 256, 57, 0, name == "frame" ? green : (byte)0, 0);
-                    Pixel(pixels, dpi, 256, 71, 0, name == "frame" ? green : (byte)0, 0);
-                    Pixel(pixels, dpi, 236, 64, 0, 0, 0);
-                    Pixel(pixels, dpi, 276, 64, 0, 0, 0);
-                    Pixel(pixels, dpi, 256, 50, 0, 0, 0);
+                        var canvas = new Canvas2D();
+                        canvas.Begin();
+                        map.Record(canvas);
+                        byte[] pixels = await RenderAsync(device, canvas.End(), null, dpi, spriteUse: use);
+                        byte green = opacity == 1 ? (byte)255 : (byte)188;
+                        FittedPixel(256, 64, 0, green, 0);
+                        FittedPixel(251, 64, 0, green, 0);
+                        FittedPixel(261, 64, 0, green, 0);
+                        FittedPixel(245, 64, 0, name == "frame" ? green : (byte)0, 0);
+                        FittedPixel(267, 64, 0, name == "frame" ? green : (byte)0, 0);
+                        FittedPixel(256, 57, 0, name == "frame" ? green : (byte)0, 0);
+                        FittedPixel(256, 71, 0, name == "frame" ? green : (byte)0, 0);
+                        FittedPixel(236, 64, 0, 0, 0);
+                        FittedPixel(276, 64, 0, 0, 0);
+                        FittedPixel(256, 50, 0, 0, 0);
+
+                        void FittedPixel(int x, int y, byte red, byte greenChannel, byte blue)
+                            => Pixel(pixels, dpi, rotation == 0 ? x : 320 - y, rotation == 0 ? y : x - 192, red, greenChannel, blue);
+                    }
                 }
             }
         }

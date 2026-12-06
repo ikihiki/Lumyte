@@ -94,7 +94,7 @@ public sealed partial class MapSession
         => layout.Geometry.Count == 1 && style.TryGetRasterSprite(layout.Geometry[0], out MapPreparedSprite? sprite) &&
             (sprite!.Entry.StretchX.Count > 0 || sprite.Entry.StretchY.Count > 0) ? sprite : null;
 
-    private static GlyphPlacement[] NinePatchGlyphs(TextLayout2D layout, MapPreparedSprite sprite, Matrix3x2 fitted, float scale)
+    private static GlyphPlacement[] NinePatchGlyphs(TextLayout2D layout, MapPreparedSprite sprite, Matrix3x2 fitted, float scale, Matrix3x2 frame)
     {
         FitSlice[] horizontal = FitSlices(layout.Bounds.Width, (double)fitted.M11 * layout.Bounds.Width, scale, sprite.Entry.PixelRatio, sprite.Entry.StretchX);
         FitSlice[] vertical = FitSlices(layout.Bounds.Height, (double)fitted.M22 * layout.Bounds.Height, scale, sprite.Entry.PixelRatio, sprite.Entry.StretchY);
@@ -109,6 +109,7 @@ public sealed partial class MapSession
                 Matrix3x2 transform = Matrix3x2.CreateScale(sx, sy) * Matrix3x2.CreateTranslation(fitted.M31 + x.DestinationStart - (x.SourceStart * sx), fitted.M32 + y.DestinationStart - (y.SourceStart * sy));
                 placements[index++] = new(layout.Geometry[0], transform)
                 {
+                    OwnershipFrame = frame,
                     OwnershipClip = new(fitted.M31 + x.DestinationStart, fitted.M32 + y.DestinationStart, fitted.M31 + x.DestinationEnd, fitted.M32 + y.DestinationEnd),
                 };
             }

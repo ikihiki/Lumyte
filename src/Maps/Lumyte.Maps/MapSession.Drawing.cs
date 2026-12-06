@@ -726,7 +726,7 @@ public sealed partial class MapSession
                                     _ = IconFitTransform(active, fitIcon, fitText, feature, Camera.Zoom, Vector2.Zero, out fitPatches, fitCandidates == 0 ? -1 : candidate);
                                 }
 
-                                labelCharge = checked((labelCharge * (stretched ? fitPatches + 1 : 2)) + (stretched ? 65536 : 1024));
+                                labelCharge = checked((labelCharge * (stretched ? fitPatches + 1 : 2)) + (stretched ? 65536 + (32L * fitPatches) : 1024));
                             }
 
                             long vertices = feature.Paths.Sum(path => (long)path.Points.Length);

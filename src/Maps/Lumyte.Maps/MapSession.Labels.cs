@@ -122,10 +122,16 @@ public sealed partial class MapSession
         {
             if (placement.OwnershipClip is { } ownership)
             {
-                left = Math.Min(left, ownership.X);
-                top = Math.Min(top, ownership.Y);
-                right = Math.Max(right, ownership.Z);
-                bottom = Math.Max(bottom, ownership.W);
+                for (int corner = 0; corner < 4; corner++)
+                {
+                    var position = new Vector2((corner & 1) == 0 ? ownership.X : ownership.Z, (corner & 2) == 0 ? ownership.Y : ownership.W);
+                    var point = Vector2.Transform(position, placement.OwnershipFrame);
+                    left = Math.Min(left, point.X);
+                    top = Math.Min(top, point.Y);
+                    right = Math.Max(right, point.X);
+                    bottom = Math.Max(bottom, point.Y);
+                }
+
                 continue;
             }
 
@@ -615,6 +621,7 @@ public sealed partial class MapSession
                 {
                     if (placement.OwnershipClip is { } ownership)
                     {
+                        canvas.ConcatTransform(placement.OwnershipFrame);
                         canvas.ClipOwnershipRect(new Vector2(ownership.X, ownership.Y), new Vector2(ownership.Z, ownership.W));
                     }
 
@@ -666,6 +673,8 @@ public sealed partial class MapSession
     private readonly record struct GlyphPlacement(TextGeometry2D Geometry, Matrix3x2 Transform)
     {
         public Vector4? OwnershipClip { get; init; }
+
+        public Matrix3x2 OwnershipFrame { get; init; } = Matrix3x2.Identity;
     }
 
     private readonly record struct LabelBox(double Left, double Top, double Right, double Bottom, bool IgnorePlacement = false, MapSymbolOverlap Overlap = MapSymbolOverlap.Never);

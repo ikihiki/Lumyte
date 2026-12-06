@@ -78,7 +78,7 @@ public sealed partial class MapVisualTests
                     json = json.Replace("\"text-field\":\"Point\"", "\"text-field\":\"Point\",\"text-pitch-alignment\":\"auto\",\"icon-pitch-alignment\":\"viewport\"", StringComparison.Ordinal);
                     var texts = new Dictionary<string, MapLibreTextCatalog> { ["panel"] = new(new Dictionary<string, TextLayout2D> { ["Point"] = RectangleLayout("Point", 1) }, ["Test Font"]) };
                     string rotatedSlices = json.Replace("\"icon-text-fit\":\"both\"", "\"icon-text-fit\":\"both\",\"icon-rotate\":30", StringComparison.Ordinal);
-                    Assert.Throws<NotSupportedException>(() => MapLibreStyle.ParseWithRasterIcons(rotatedSlices, "cartographic-gpu", "v1", "osm", use.Sprites, texts));
+                    Assert.Single(MapLibreStyle.ParseWithRasterIcons(rotatedSlices, "cartographic-gpu", "v1", "osm", use.Sprites, texts).Layers);
                     MapStyle imported = MapLibreStyle.ParseWithRasterIcons(json, "cartographic-gpu", "v1", "osm", use.Sprites, texts);
                     var style = new MapStyle(imported.SchemaId, "v1", new(0, 0, 0, 1), imported.Layers);
                     await using var memory = new MemoryManager();

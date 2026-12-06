@@ -10,7 +10,6 @@ public sealed partial class MapLabelStyle
     private Dictionary<TextGeometry2D, MapPreparedSprite>? _rasterSprites;
     private double _fitContentExpansion = 1;
     private bool _hasFitContent;
-    private bool _hasFitStretch;
 
     /// <summary>Gets the optional bounded logical-pixel outward SDF halo fade expression.</summary>
     public MapStyleExpression? SdfHaloBlurExpression { get; private set; }
@@ -22,7 +21,7 @@ public sealed partial class MapLabelStyle
     internal bool SupportsFitText => Placement == MapLabelPlacement.Point && _icons is not null;
 
     internal bool SupportsIconFit => _glyphBindings is null && SupportsFitText &&
-        ((PointRotation == 0 && PointRotationExpression is null) || !_hasFitStretch) && VariableAnchors.Count == 0 && HaloWidth == 0 && HaloWidthExpression is null && SdfHaloBlurExpression is null;
+        VariableAnchors.Count == 0 && HaloWidth == 0 && HaloWidthExpression is null && SdfHaloBlurExpression is null;
 
     /// <summary>Prepares point raster symbols outside Record; all GPU resource owners must outlive consuming GPU work.</summary>
     /// <param name="icons">Up to4096 exact names mapped to explicit borrowed raster sprites; copied.</param>
@@ -79,7 +78,6 @@ public sealed partial class MapLabelStyle
 
         MapLabelStyle style = Icons(layouts, selector, offset, anchor, avoidCollisions, collisionPadding, pointScale: pointScale, pointRotation: pointRotation, ignorePlacement: ignorePlacement, screenTranslation: screenTranslation, screenTranslationExpression: screenTranslationExpression, pointRotationExpression: pointRotationExpression, pointScaleExpression: pointScaleExpression, colorExpression: opacityExpression is null ? null : MapStyleExpression.Parse("\"#ffffff\""), colorOpacity: opacity, opacityExpression: opacityExpression);
         style._rasterSprites = images;
-        style._hasFitStretch = images.Values.Any(sprite => sprite.Entry.StretchX.Count > 0 || sprite.Entry.StretchY.Count > 0);
         style._fitContentExpansion = images.Values.Select(sprite => sprite.FitContentExpansion).DefaultIfEmpty(1).Max();
         style._hasFitContent = images.Values.Any(sprite => sprite.Entry.Content != new Rect2D(0, 0, sprite.Entry.Region.Width, sprite.Entry.Region.Height));
         if (images.Values.Any(sprite => sprite.SdfEncoding is not null))

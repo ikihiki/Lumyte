@@ -284,7 +284,7 @@ ignored while fit is active, and intrinsic icon offset is multiplied by icon-siz
 rather than the fitted X/Y scale. The unfitted axis centers on the actual text
 bounds, not the raw feature anchor. This applies to affine and sliced sprites,
 including feature/zoom icon-offset expressions and independent paint translation.
-Stretch-slice rotation and halo fitting remain unsupported. No text reshaping is implied.
+Stretch-sliced icons also support literal/feature/camera rotation; halo fitting remains unsupported. No text reshaping is implied.
 
 Flat-camera pitch policies:
 circle-pitch-alignment / circle-pitch-scale and icon/text-pitch-alignment accept
@@ -299,19 +299,23 @@ dependencies reject; camera results preflight before any recording writes.
 Text in fitted point pairs may rotate independently using the existing literal,
 feature or camera text-rotate path. Icon fit still uses prepared unrotated text
 layout bounds, so rotating text does not silently rotate/resize its icon frame.
-Actual rotated text placements determine collision/viewport acceptance. Fitted
-stretch-sliced icons must remain unrotated; sliced-clip rotation and line fitting
-are not implemented by this relaxation.
+Actual rotated text placements determine collision/viewport acceptance. Icon
+rotation is independent of text rotation; line fitting remains unsupported.
 
-Affine fitted icons (vector or sprites without stretch intervals) may rotate
+Fitted icons (vector, affine sprites or stretch-sliced sprites) may rotate
 independently of text using literal/feature/camera icon-rotate. Rotation is
 applied around the source anchor after fitting and intrinsic local offset,
 but before independent paint translation. Finite rotated matrices are checked
-during fitting preflight. Stretch-sliced catalogs still reject intrinsic icon-rotate: their fitting/slicing
-placement currently requires unrotated fitted matrices. Parent Replay/retained
-rotation and shear are supported separately by Drawing2D affine ownership masks,
-not an approximate axis-aligned bounding-box clip. Compatibility is
-cached during catalog preparation, not rescanned across sprites during Record.
+during fitting preflight. Stretch dimensions and shared ownership endpoints
+remain in one unrotated fit frame; each slice applies the SAME final rotation
+to its ownership clip and source mapping. Rotated ownership corners determine
+collision/viewport bounds, not an unrotated box or full stretched source image.
+Parent Replay/retained rotation and shear compose with that frame using
+Drawing2D affine ownership masks. Existing1024 patches/candidate and preparation
+edge/mask/work/payload limits remain. Placement recording metadata conservatively reserves
+an additional32 bytes per prepared glyph and fitted patch for its frame; this
+is not total CLR/GPU allocation accounting. No new resource IO, shaping, upload,
+ownership transfer or submission-lifetime path is introduced.
 
 Upload completion and cleanup are separate retry phases. Once a submission has
 confirmed Completed, that proof is retained even if disposing the submission
@@ -730,4 +734,4 @@ finite demand collection and survives engine disposal. Automatic URL/font
 selection, live demand/cache updates and comprehensive official shaping/layout
 or Browser parity remain unfinished.
 
-Parent affine ownership verification uses an actual uploaded translucent nine-patch, ResourceManager/Session and native Vulkan readback. Rotation/shear at DPI1/1.5/2 preserve slice interiors without alpha seams and produce identical immediate/retained buffers. This does not implement intrinsic rotated stretch fitting, camera bearing, line fitting or official/Browser pixel parity. Physical mask admission remains a Drawing2D preparation budget, not a Map Record logical-byte guarantee.
+Parent affine ownership verification uses an actual uploaded translucent nine-patch, ResourceManager/Session and native Vulkan readback. Rotation/shear at DPI1/1.5/2 preserve slice interiors without alpha seams and produce identical immediate/retained buffers. Camera bearing, line fitting and official/Browser pixel parity remain unfinished; intrinsic slice rotation is documented above. Physical mask admission remains a Drawing2D preparation budget, not a Map Record logical-byte guarantee.
