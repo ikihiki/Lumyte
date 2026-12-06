@@ -87,7 +87,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.symbol-placement`: 部分対応（point icon/text、line／line-center text。LineStringのみ、line anchor center。line offsetはtangent／normalとして対応）
 - `layout.symbol-spacing`: 制限付き（prepared line text、literal／camera数値式、logical pixels最小1。候補容量予約と実配置で同じ解決値。line-centerの式・feature依存は拒否、公式配置履歴未検証）
 - `layout.symbol-avoid-edges`: 制限付き（literal／camera boolean式、最終ink・halo・directional paddingがsource tile内に収まる配置のみ。空layerでもstrict事前検証、公式parent fallback／配置履歴比較未完）
-- `layout.symbol-sort-key`: 制限付き（literal／feature・zoom数値式、tile内で安定昇順。衝突時は低key優先、overlap時は高keyを後描画。global bucket比較未検証）
+- `layout.symbol-sort-key`: 制限付き（literal／feature・zoom数値式、同一style pass内の全source tile／world copyを安定昇順。衝突時は低key優先、overlap時は高keyを後描画。同値は既存の正規化tile／copy／layer／feature順。公式bucket比較・履歴・viewport-yは未検証／未対応）
 - `layout.symbol-z-order`: 未対応
 - `layout.icon-allow-overlap`: 制限付き（literal／camera式boolean、strict型検証。never／alwaysへ解決、明示icon-overlap優先。Vulkanズーム切替検証、公式配置履歴未検証）
 - `layout.icon-overlap`: 制限付き（literal／camera式 never／always／cooperative。先行symbolのmodeを保持し協調衝突判定、明示値はallow-overlapより優先。paired／fit／可変anchor共通、Vulkan検証。公式配置履歴比較未完）
@@ -2227,3 +2227,38 @@ implemented-unverified work remains in this group. All changes local/unpushed.
 This is Mesa lavapipe, not hardware/Browser/AOT/official shaping or image parity.
 Automatic font acquisition/cache/upload/recovery, global ordering/history, line
 patterns/gradient/blur and other ledger gaps remain; comprehensive work is unfinished.
+
+## Global explicit symbol-sort-key pass
+
+Explicit symbol keys now collect all eligible source features across the current
+pass's DrawItems and visible world copies before collision/placement. Ascending
+finite key is primary; a captured traversal index is the stable tie-breaker.
+Lower-key colliding labels get first opportunity, while higher-key overlapping
+labels paint later, independent of which source tile was loaded/enumerated first.
+Ties retain normalized tile/copy/source-layer/feature traversal, not input demand
+or asynchronous publication order. Existing unsorted passes and polygon/line/circle
+sorting stay unchanged; no implicit viewport-y or history ordering is introduced.
+
+One immutable task references the already adopted source, placement and feature;
+no native owners, data copies, IO, uploads or persistent history are added. Full
+record preflight charges256 bytes per eligible feature-copy plus existing sorting
+scratch and candidate/output charges; total tasks per pass are capped at65536,
+including zero-path features. Aggregate overflow/invalid keys reject before canvas
+writes. Existing point/polygon/curved/repeated labels, paired optional/fitted/
+variable-anchor handling and source ownership share one per-feature placement
+method; collision acceptance and GPU lifetime contracts remain unchanged.
+
+Verified: complete official Fallout MapsSession755 passed/0 skipped, including29
+actual software-Vulkan tests (/tmp/lumyte-global-symbol-sort-complete.log;2m17s
+tests). Eight new CPU cases cover collision/painter priority with reversed
+cross-tile key assignment and stable ties under reversed input demand. Three
+preflight cases cover65538 aggregate empty-path feature copies, tiny CPU budget
+and an invalid key in a later tile, all zero-write failures. New Vulkan fixture24
+readbacks verifies cross-boundary low-key collision selection/high-key painter
+order atDPI1/1.5/2, reversed key assignment and transformed immediate/retained
+full-buffer equivalence. Existing text, pairs, variable/fitted/curved placement,
+world-copy, ownership and resource regressions pass unchanged. Initial declaration
+analyzer and fixture byte/immutable-array type errors were fixed before successful
+full verification. No implemented-unverified changes remain in this group. No
+hardware/Browser/AOT or official global bucket/history/viewport-y parity claim.
+All progress local/unpushed; comprehensive coverage remains unfinished.

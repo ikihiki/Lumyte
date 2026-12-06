@@ -61,6 +61,12 @@ public sealed partial class MapSession
                         labelPaint = paint.WithIconTextFit(mode, padding);
                     }
 
+                    if (paint.Label is not null && paint.Rule?.SortKeyExpression is not null)
+                    {
+                        RecordSortedSymbols(canvas, labelPaint, items, labelBoxes);
+                        continue;
+                    }
+
                     Vector2 translation = paint.ResolveTranslation(Camera.Zoom);
                     foreach (DrawItem item in items)
                     {
@@ -534,6 +540,7 @@ public sealed partial class MapSession
             ValidateLabelCamera(paint.Label);
             ValidateLabelCamera(paint.CompanionLabel);
 
+            long symbolSortEntries = 0;
             foreach (DrawItem item in items)
             {
                 Entry entry = item.Entry;
@@ -565,6 +572,17 @@ public sealed partial class MapSession
                         if (!Eligible(feature, paint))
                         {
                             continue;
+                        }
+
+                        if (paint.Label is not null && paint.Rule?.SortKeyExpression is not null)
+                        {
+                            symbolSortEntries = checked(symbolSortEntries + copies);
+                            if (symbolSortEntries > 65536)
+                            {
+                                throw new InvalidOperationException("Global symbol sorting exceeds the feature-copy capacity.");
+                            }
+
+                            perCopy = checked(perCopy + 256);
                         }
 
                         _ = paint.Rule?.ResolveSortKey(feature, Camera.Zoom);

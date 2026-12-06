@@ -186,3 +186,9 @@ useを保持し、保持描画の再使用にもlive useが必要です。font�
 `MapTextDistanceAtlasOptions`でatlasサイズ、pixelsPerUnit、距離range、field寸法上限、累積準備予算を指定します。最大4096field、各4096segmentで、control hullから全shelf／scratch／pixel予約を検証してから生成します。キャンセルは各同期生成呼出しの前後とコピー行の間です。元outline／fontエンジン／GPUと結果catalogの予算は別途hostが合算してください。
 
 実upload完了後に既存`MapSpriteAtlasOwner.AdoptSdfUploaded`へPixels／Manifest／Encodingを渡し、live useのspritesを`atlas.Bind(sprites)`へ渡すと、位置を手入力せずtyped text catalogにできます。prefix付き資源名も指定可能です。元のregion／pixelRatio／range／contourを検証し、halo paddingは生成器の安全範囲内に制限します。GPU所有権、消費submission完了、stop／drainの契約は変わりません。登録済み実フォントからの整形は任意Parley adapterの`PrepareDistanceAtlas`を利用できます。
+
+### symbol-sort-keyのタイル横断優先度
+
+明示的な`symbol-sort-key`があるpassは、現在描画する全source tile／world copyのfeatureをまとめて安定昇順に配置します。低keyが先に衝突判定を受け、重なり許可時は高keyを後描画します。同値は従来の正規化tile／copy／layer／feature順で、読込完了時刻に依存しません。親fallbackのanchor所有判定や文字・アイコンの組み合わせ配置は既存経路を共有します。
+
+1passあたり最大65536 feature-copy（空pathも含む）で、追加scratchを`MaxRecordingCpuBytes`に予約してからcanvasへ書き込みます。候補数／accepted数／出力予算は従来どおり別途検証します。明示keyのないpass順と他geometryのtile内sortは変えません。`symbol-z-order: viewport-y`や公式のcross-tile履歴・bucket一致は未対応／未検証です。

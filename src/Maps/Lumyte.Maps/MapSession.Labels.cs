@@ -215,10 +215,6 @@ public sealed partial class MapSession
 
     private void RecordLabels(DrawingCanvas2D canvas, MapStyleLayer paint, DrawItem item, Placement placement, int copy, double cameraX, double cameraY, List<LabelBox> accepted)
     {
-        MapLabelStyle style = paint.Label!;
-        float repeatDistance = style.ResolveRepeatDistance(Camera.Zoom);
-        bool keepUpright = style.ResolveKeepUpright(Camera.Zoom);
-        float maxAngle = style.ResolveMaxAngle(Camera.Zoom);
         foreach (MapTileLayer layer in item.Entry.Lease!.Value.Layers)
         {
             if (layer.Name != paint.SourceLayer)
@@ -236,105 +232,114 @@ public sealed partial class MapSession
 
             foreach (MapTileFeature feature in OrderedGeometryFeatures(layer, paint))
             {
-                if (accepted.Count >= _options.MaxLabels || !Eligible(feature, paint))
-                {
-                    continue;
-                }
+                RecordLabelFeature(canvas, paint, item, placement, copy, cameraX, cameraY, accepted, layer, feature, tileBounds);
+            }
+        }
+    }
 
-                bool primaryAvailable = style.TryGet(feature, Camera.Zoom, out TextLayout2D? layout, out _);
-                if (!primaryAvailable && paint.CompanionLabel is null)
-                {
-                    continue;
-                }
+    private void RecordLabelFeature(DrawingCanvas2D canvas, MapStyleLayer paint, DrawItem item, Placement placement, int copy, double cameraX, double cameraY, List<LabelBox> accepted, MapTileLayer layer, MapTileFeature feature, LabelBox? tileBounds)
+    {
+        MapLabelStyle style = paint.Label!;
+        float repeatDistance = style.ResolveRepeatDistance(Camera.Zoom);
+        bool keepUpright = style.ResolveKeepUpright(Camera.Zoom);
+        float maxAngle = style.ResolveMaxAngle(Camera.Zoom);
+        if (accepted.Count >= _options.MaxLabels || !Eligible(feature, paint))
+        {
+            return;
+        }
 
-                if (style.Placement == MapLabelPlacement.Point)
+        bool primaryAvailable = style.TryGet(feature, Camera.Zoom, out TextLayout2D? layout, out _);
+        if (!primaryAvailable && paint.CompanionLabel is null)
+        {
+            return;
+        }
+
+        if (style.Placement == MapLabelPlacement.Point)
+        {
+            foreach (MapTilePath path in feature.Paths)
+            {
+                foreach (MapPoint point in path.Points)
                 {
-                    foreach (MapTilePath path in feature.Paths)
+                    if (TryLabelAnchor(point, layer.Extent, item, placement, copy, cameraX, cameraY, out Vector2 anchor))
                     {
-                        foreach (MapPoint point in path.Points)
+                        if (paint.CompanionLabel is not null)
                         {
-                            if (TryLabelAnchor(point, layer.Extent, item, placement, copy, cameraX, cameraY, out Vector2 anchor))
-                            {
-                                if (paint.CompanionLabel is not null)
-                                {
-                                    RecordPairedPoint(canvas, paint, feature, anchor, accepted, tileBounds);
-                                    continue;
-                                }
-
-                                for (int candidate = 0; candidate < Math.Max(1, style.VariableAnchors.Count); candidate++)
-                                {
-                                    Vector2 offset = style.VariableAnchors.Count == 0 ? style.PointOffset(layout!, feature, Camera.Zoom) : style.VariablePointOffset(layout!, feature, Camera.Zoom, candidate);
-                                    Matrix3x2 transform = Matrix3x2.CreateTranslation(offset)
-                                        * Matrix3x2.CreateScale(style.ResolvePointScale(feature, Camera.Zoom))
-                                        * Matrix3x2.CreateRotation(style.ResolvePointRotation(feature, Camera.Zoom) * MathF.PI / 180)
-                                        * Matrix3x2.CreateTranslation(anchor);
-                                    GlyphPlacement[] glyphs = layout!.Geometry.Select(geometry => new GlyphPlacement(geometry, transform)).ToArray();
-                                    if (RecordLabel(canvas, layout, style, feature, default, glyphs, accepted, tileBounds))
-                                    {
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                else if (style.Placement == MapLabelPlacement.PolygonInterior)
-                {
-                    if (InteriorAnchor(feature, out (double X, double Y) sourceAnchor) && OwnsSourceAnchor(sourceAnchor.X, sourceAnchor.Y, layer.Extent, item))
-                    {
-                        Vector2 anchor = ProjectSourceAnchor(sourceAnchor.X, sourceAnchor.Y, layer.Extent, item, placement, copy, cameraX, cameraY);
-                        Rect2D bounds = layout!.Bounds;
-                        RecordLabel(canvas, layout, style, feature, anchor + style.Offset - new Vector2(bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2)), null, accepted, tileBounds);
-                    }
-                }
-                else
-                {
-                    foreach (MapTilePath path in feature.Paths)
-                    {
-                        Vector2[] line = ProjectLabelPath(path, layer.Extent, item, placement, copy, cameraX, cameraY);
-                        double length = SourceLineLength(path, placement.World / (1 << item.Entry.Id.Zoom), layer.Extent);
-                        float scale = style.ResolvePointScale(feature, Camera.Zoom);
-                        if (length < layout!.Bounds.Width * (double)scale)
-                        {
+                            RecordPairedPoint(canvas, paint, feature, anchor, accepted, tileBounds);
                             continue;
                         }
 
-                        double middleAngle = SourceAnchorAt(path, 0.5).Angle;
-                        bool reversed = false;
-                        double directionX = Math.Cos(middleAngle);
-                        if (keepUpright && (directionX < -0.000001 || (Math.Abs(directionX) <= 0.000001 && Math.Sin(middleAngle) < 0)))
+                        for (int candidate = 0; candidate < Math.Max(1, style.VariableAnchors.Count); candidate++)
                         {
-                            Array.Reverse(line);
-                            reversed = true;
-                        }
-
-                        double reserved = repeatDistance > 0 ? 1 + Math.Ceiling(SourceLineLength(path, placement.World / (1 << item.Entry.Id.Zoom), layer.Extent) / repeatDistance) : 1;
-                        int repeats = repeatDistance > 0 ? (int)Math.Min(Math.Ceiling(length / repeatDistance), reserved) : 1;
-                        for (int repeat = 0; repeat < repeats; repeat++)
-                        {
-                            double distance = repeatDistance > 0 ? Math.Min(repeatDistance / 2, length / 2) + (repeat * (double)repeatDistance) : length / 2;
-                            double fraction = length > 0 ? distance / length : 0;
-                            (double X, double Y, double Angle) sourceAnchor = SourceAnchorAt(path, reversed ? 1 - fraction : fraction);
-                            Vector2 anchor = ProjectSourceAnchor(sourceAnchor.X, sourceAnchor.Y, layer.Extent, item, placement, copy, cameraX, cameraY);
-                            if (distance > length || !OwnsSourceAnchor(sourceAnchor.X, sourceAnchor.Y, layer.Extent, item))
+                            Vector2 offset = style.VariableAnchors.Count == 0 ? style.PointOffset(layout!, feature, Camera.Zoom) : style.VariablePointOffset(layout!, feature, Camera.Zoom, candidate);
+                            Matrix3x2 transform = Matrix3x2.CreateTranslation(offset)
+                                * Matrix3x2.CreateScale(style.ResolvePointScale(feature, Camera.Zoom))
+                                * Matrix3x2.CreateRotation(style.ResolvePointRotation(feature, Camera.Zoom) * MathF.PI / 180)
+                                * Matrix3x2.CreateTranslation(anchor);
+                            GlyphPlacement[] glyphs = layout!.Geometry.Select(geometry => new GlyphPlacement(geometry, transform)).ToArray();
+                            if (RecordLabel(canvas, layout, style, feature, default, glyphs, accepted, tileBounds))
                             {
-                                continue;
-                            }
-
-                            if (style.Placement == MapLabelPlacement.AlongLine)
-                            {
-                                GlyphPlacement[]? glyphs = CurvedGlyphs(layout, line, style.Offset, distance, keepUpright, maxAngle, scale, style.ResolveLineOffset(feature, Camera.Zoom));
-                                if (glyphs is not null)
-                                {
-                                    RecordLabel(canvas, layout, style, feature, default, glyphs, accepted, tileBounds);
-                                }
-                            }
-                            else
-                            {
-                                Rect2D bounds = layout.Bounds;
-                                RecordLabel(canvas, layout, style, feature, anchor + style.Offset - new Vector2(bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2)), null, accepted, tileBounds);
+                                break;
                             }
                         }
+                    }
+                }
+            }
+        }
+        else if (style.Placement == MapLabelPlacement.PolygonInterior)
+        {
+            if (InteriorAnchor(feature, out (double X, double Y) sourceAnchor) && OwnsSourceAnchor(sourceAnchor.X, sourceAnchor.Y, layer.Extent, item))
+            {
+                Vector2 anchor = ProjectSourceAnchor(sourceAnchor.X, sourceAnchor.Y, layer.Extent, item, placement, copy, cameraX, cameraY);
+                Rect2D bounds = layout!.Bounds;
+                RecordLabel(canvas, layout, style, feature, anchor + style.Offset - new Vector2(bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2)), null, accepted, tileBounds);
+            }
+        }
+        else
+        {
+            foreach (MapTilePath path in feature.Paths)
+            {
+                Vector2[] line = ProjectLabelPath(path, layer.Extent, item, placement, copy, cameraX, cameraY);
+                double length = SourceLineLength(path, placement.World / (1 << item.Entry.Id.Zoom), layer.Extent);
+                float scale = style.ResolvePointScale(feature, Camera.Zoom);
+                if (length < layout!.Bounds.Width * (double)scale)
+                {
+                    continue;
+                }
+
+                double middleAngle = SourceAnchorAt(path, 0.5).Angle;
+                bool reversed = false;
+                double directionX = Math.Cos(middleAngle);
+                if (keepUpright && (directionX < -0.000001 || (Math.Abs(directionX) <= 0.000001 && Math.Sin(middleAngle) < 0)))
+                {
+                    Array.Reverse(line);
+                    reversed = true;
+                }
+
+                double reserved = repeatDistance > 0 ? 1 + Math.Ceiling(SourceLineLength(path, placement.World / (1 << item.Entry.Id.Zoom), layer.Extent) / repeatDistance) : 1;
+                int repeats = repeatDistance > 0 ? (int)Math.Min(Math.Ceiling(length / repeatDistance), reserved) : 1;
+                for (int repeat = 0; repeat < repeats; repeat++)
+                {
+                    double distance = repeatDistance > 0 ? Math.Min(repeatDistance / 2, length / 2) + (repeat * (double)repeatDistance) : length / 2;
+                    double fraction = length > 0 ? distance / length : 0;
+                    (double X, double Y, double Angle) sourceAnchor = SourceAnchorAt(path, reversed ? 1 - fraction : fraction);
+                    Vector2 anchor = ProjectSourceAnchor(sourceAnchor.X, sourceAnchor.Y, layer.Extent, item, placement, copy, cameraX, cameraY);
+                    if (distance > length || !OwnsSourceAnchor(sourceAnchor.X, sourceAnchor.Y, layer.Extent, item))
+                    {
+                        continue;
+                    }
+
+                    if (style.Placement == MapLabelPlacement.AlongLine)
+                    {
+                        GlyphPlacement[]? glyphs = CurvedGlyphs(layout, line, style.Offset, distance, keepUpright, maxAngle, scale, style.ResolveLineOffset(feature, Camera.Zoom));
+                        if (glyphs is not null)
+                        {
+                            RecordLabel(canvas, layout, style, feature, default, glyphs, accepted, tileBounds);
+                        }
+                    }
+                    else
+                    {
+                        Rect2D bounds = layout.Bounds;
+                        RecordLabel(canvas, layout, style, feature, anchor + style.Offset - new Vector2(bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2)), null, accepted, tileBounds);
                     }
                 }
             }
