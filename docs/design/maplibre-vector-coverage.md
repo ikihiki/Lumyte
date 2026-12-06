@@ -3440,3 +3440,14 @@ Official full Session:1680 passed,67 GPU skipped,zero failures
 (/tmp/lumyte-demand-policy-verified.log). Constructor/formatting diagnostics fixed
 without suppression before final verification. No fresh GPU/Browser/parity claim;
 comprehensive coverage unfinished and no publication.
+
+Verified local CPU eligible text-demand compiler: CompileEligibleTextLayerField
+combines modern expression filters, static visible/none and half-open minzoom/maxzoom
+with the existing token/transform selector. Ineligible branches return blank without
+evaluating text, so Collect charges selection/filter/text nodes under one shared
+whole-plan budget. Source selection remains host-owned; legacy filters and dynamic
+visibility explicitly reject in this opt-in API. Existing caller-selected APIs keep
+their prior behavior. Session1682 passed,67 GPU skipped,zero failures
+(/tmp/lumyte-eligible-demand-verified.log); test analyzer diagnostics corrected before
+the final boundary. No new GPU/Browser/reference parity or automatic-update claim.
+All changes local, comprehensive coverage unfinished.

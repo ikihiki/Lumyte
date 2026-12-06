@@ -253,4 +253,31 @@ public sealed partial class CartographicStyleTests
         Assert.Equal(0, result.TextCount);
         Assert.Equal(0, calls);
     }
+
+    /// <summary>Eligibility is lazy, half-open and shares bounded demand work accounting.</summary>
+    [Fact]
+    public void EligibleLayerTextDemand()
+    {
+        const string Layer = """{"type":"symbol","minzoom":2,"maxzoom":4,"filter":["==",["get","kind"],"road"],"layout":{"text-field":"{name}","text-transform":"uppercase"}}""";
+        var road = new MapTileFeature(1, MapGeometryType.Point, [], [new("kind", "road"), new("name", "Main")]);
+        var other = new MapTileFeature(2, MapGeometryType.Point, [], [new("kind", "park"), new("name", "Park")]);
+        MapStyleExpression selector = MapLibreStyle.CompileEligibleTextLayerField(Layer);
+        var demand = MapLibreTextDemand.Collect(selector, [road, other], [1, 2, 3, 4]);
+        Assert.Equal("MAIN", Assert.Single(demand.Texts));
+        Assert.Equal(8, demand.Evaluations);
+        Assert.True(demand.NodeEvaluations > 8);
+        Assert.Empty(MapLibreTextDemand.Collect(selector, [road], [1, 4]).Texts);
+        Assert.Throws<InvalidOperationException>(() => MapLibreTextDemand.Collect(selector, [road], [2], maxNodeEvaluations: 1));
+        Assert.Throws<NotSupportedException>(() => MapLibreStyle.CompileEligibleTextLayerField(Layer.Replace("\"minzoom\":2", "\"minzoom\":5", StringComparison.Ordinal)));
+    }
+
+    /// <summary>Hidden layers do not evaluate invalid text fields, and legacy filters reject explicitly.</summary>
+    [Fact]
+    public void EligibleLayerTextVisibility()
+    {
+        const string Layer = """{"type":"symbol","layout":{"visibility":"none","text-field":["get","missing"]}}""";
+        var feature = new MapTileFeature(1, MapGeometryType.Point, [], []);
+        Assert.Empty(MapLibreTextDemand.Collect(MapLibreStyle.CompileEligibleTextLayerField(Layer), [feature], [0]).Texts);
+        Assert.Throws<NotSupportedException>(() => MapLibreStyle.CompileEligibleTextLayerField("""{"type":"symbol","filter":["==","kind","road"],"layout":{"text-field":"x"}}"""));
+    }
 }

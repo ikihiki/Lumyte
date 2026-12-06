@@ -139,6 +139,72 @@ public static class MapLibreStyle
         return CompileTextField(layout.GetProperty("text-field").GetRawText(), String(layout, "text-transform", "none"));
     }
 
+    /// <summary>Compiles finite text demand with modern filter, visibility and half-open zoom eligibility.</summary>
+    /// <param name="layerJson">One bounded symbol layer; source selection remains host-owned. Legacy filters reject.</param>
+    /// <returns>A bounded lazy selector returning an empty string for ineligible features.</returns>
+    public static MapStyleExpression CompileEligibleTextLayerField(string layerJson)
+    {
+        _ = CompileTextLayerField(layerJson);
+        using var document = JsonDocument.Parse(layerJson, new JsonDocumentOptions { MaxDepth = 32 });
+        JsonElement layer = document.RootElement;
+        JsonElement layout = layer.GetProperty("layout");
+        JsonElement text = layout.GetProperty("text-field");
+        JsonNode field = text.ValueKind == JsonValueKind.String ? TextTokens(text.GetString()!) : JsonNode.Parse(text.GetRawText())!;
+        field = String(layout, "text-transform", "none") switch
+        {
+            "uppercase" => new JsonArray("upcase", field),
+            "lowercase" => new JsonArray("downcase", field),
+            _ => field,
+        };
+        double min = Number(layer, "minzoom", 0);
+        double max = Number(layer, "maxzoom", 24);
+        if (min > 24 || max > 24 || min >= max)
+        {
+            throw new NotSupportedException("Text demand requires an ordered zoom interval in [0,24].");
+        }
+
+        string filter = layer.TryGetProperty("filter", out JsonElement value) ? value.GetRawText() : "true";
+        using (var filterDocument = JsonDocument.Parse(filter))
+        {
+            ValidateModernFilter(filterDocument.RootElement);
+        }
+
+        _ = MapStyleExpression.Parse(filter);
+        string visibility = layout.TryGetProperty("visibility", out value) ? value.GetRawText() : "\"visible\"";
+        if (layout.TryGetProperty("visibility", out value) &&
+            (value.ValueKind != JsonValueKind.String || value.GetString() is not ("none" or "visible")))
+        {
+            throw new NotSupportedException("Eligible text demand currently requires static visibility.");
+        }
+
+        string minimum = min.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string maximum = max.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string expression = $"[\"case\",[\"all\",[\">=\",[\"zoom\"],{minimum}],[\"<\",[\"zoom\"],{maximum}],[\"==\",{visibility},\"visible\"],{filter}],{field.ToJsonString()},\"\"]";
+        return MapStyleExpression.Parse(expression);
+    }
+
+    private static void ValidateModernFilter(JsonElement filter)
+    {
+        if (filter.ValueKind != JsonValueKind.Array || filter.GetArrayLength() == 0 || filter[0].ValueKind != JsonValueKind.String)
+        {
+            return;
+        }
+
+        string op = filter[0].GetString()!;
+        if (op is "all" or "any" or "none")
+        {
+            foreach (JsonElement child in filter.EnumerateArray().Skip(1))
+            {
+                ValidateModernFilter(child);
+            }
+        }
+        else if ((op is "has" or "!has" or "==" or "!=" or ">" or ">=" or "<" or "<=" or "in" or "!in") &&
+            filter.GetArrayLength() > 1 && filter[1].ValueKind == JsonValueKind.String)
+        {
+            throw new NotSupportedException("Eligible text demand requires modern expression filters.");
+        }
+    }
+
     private static MapStyle ParseCore(string json, string schemaId, string version, string sourceId, IReadOnlyDictionary<string, TextLayout2D>? icons, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts, IReadOnlyDictionary<string, MapPreparedSprite>? rasters, bool preparedLineMetrics = false)
     {
         if (rasters is { Count: > 4096 })
