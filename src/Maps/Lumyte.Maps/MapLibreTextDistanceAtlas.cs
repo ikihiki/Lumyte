@@ -193,6 +193,11 @@ public sealed class MapLibreTextDistanceAtlas
 
         cancellationToken.ThrowIfCancellationRequested();
         long bytes = 4096;
+        foreach (string font in _fonts)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            bytes = checked(bytes + 64 + (2L * font.Length));
+        }
 
         // Admit the complete batch before consulting borrowed resources or constructing any run.
         foreach (TextEntry text in _texts)

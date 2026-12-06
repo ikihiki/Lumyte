@@ -62,6 +62,27 @@ public sealed partial class CartographicStyleTests
         Assert.Equal(2, atlas.Bind(sprites).Layouts.Count);
     }
 
+    /// <summary>Font metadata participates in whole-batch admission before any borrowed field lookup.</summary>
+    [Fact]
+    public void OwnedDistanceBindingFontAdmission()
+    {
+        var outlines = new MapLibreTextCatalog(
+            new Dictionary<string, TextLayout2D> { ["A"] = Layout("A", 1) },
+            [new string('F', 16384)]);
+        var atlas = MapLibreTextDistanceAtlas.Prepare(outlines, new(128, 64));
+        var missing = new Dictionary<string, MapPreparedSprite>();
+        Assert.Throws<InvalidOperationException>(() => atlas.Bind(missing, maxSnapshotBytes: 24000));
+        using var stopped = new CancellationTokenSource();
+        stopped.Cancel();
+        Assert.Throws<OperationCanceledException>(() => atlas.Bind(missing, cancellationToken: stopped.Token));
+        using var texture = new RasterTexture { Width = 128, Height = 64 };
+        using IGraphicsTextureView view = texture.CreateView();
+        using var sampler = new RasterSampler();
+        var sprites = atlas.Manifest.Entries.ToDictionary(entry => entry.Key, entry => MapPreparedSprite.CreateSdf(new(view, sampler), entry.Value, atlas.Encoding), StringComparer.Ordinal);
+        Assert.Equal(outlines.Fonts, atlas.Bind(sprites).Fonts);
+        Assert.Equal(outlines.Fonts, atlas.Bind(sprites).Fonts);
+    }
+
     /// <summary>Generator dimensions, source geometry capacities, profile identities and cancellation reject explicitly.</summary>
     [Fact]
     public void OwnedDistancePreparationGuards()

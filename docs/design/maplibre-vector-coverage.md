@@ -3423,3 +3423,10 @@ GPU 100 passed, zero failures/skips and zero build diagnostics
 Existing text pixel fixtures retain point/line, DPI, camera and immediate/retained
 readbacks through production upload. No fresh Browser, official parity, automatic
 resource-update or comprehensive coverage claim. Local only; no publication.
+
+Verified local CPU admission correction: include font metadata in the owned text
+atlas Bind whole-batch reservation before consulting borrowed sprites. Regression
+covers long font names, stop and repeat binding. Official full Session boundary:
+1679 passed, 67 GPU skipped, zero failures; build succeeded with no diagnostics
+(/tmp/lumyte-bind-font-admission.log). No fresh GPU/Browser or parity claim.
+No publication; comprehensive coverage remains unfinished.
