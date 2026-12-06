@@ -252,6 +252,27 @@ float meshCoverage(EvaluationNode n,float2 p,GpuBufferRef<float4> data)
     return result;
 }
 
+float2 polylineImageCoordinates(EvaluationNode n,float2 p, GpuBufferRef<float4> data)
+{
+    float best=3.4e38;
+    float2 coordinate=0;
+    for(uint edge=0;edge<min(uint(n.D.y),1024u);edge++)
+    {
+        float4 points=numericLoad(data,uint(n.D.x)+edge*2);
+        float4 metric=numericLoad(data,uint(n.D.x)+edge*2+1);
+        float2 delta=points.zw-points.xy, relative=p-points.xy;
+        float along=saturate(dot(relative/metric.y,delta/metric.y));
+        float2 residual=relative-delta*along;
+        float distance=dot(residual,residual);
+        if(distance<best)
+        {
+            best=distance;
+            coordinate=float2(metric.x+along*metric.y,cross2(delta/metric.y,relative));
+        }
+    }
+    float4 row0=numericLoad(data,n.First),row1=numericLoad(data,n.First+1);
+    return float2(dot(row0.xyz,float3(coordinate,1)),dot(row1.xyz,float3(coordinate,1)));
+}
 float polylineProgress(EvaluationNode n,float2 p,GpuBufferRef<float4> data)
 {
     float best=3.4e38, progress=0;
@@ -462,6 +483,15 @@ EvaluationNode paintLeaf(DrawPageMetadata2D page,DrawDirectoryEntry2D entry)
         uint4 stops=asuint(page.NumericPayload.Load(min(first+3,page.NumericPayload.Count-1)));
         n.Kind=19; n.First=stops.x; n.Count=stops.y; n.Mode=stops.z; n.C.x=float(stops.w);
     }
+    else if(entry.Kind==11)
+    {
+        uint4 imageData=asuint(page.NumericPayload.Load(min(first+3,page.NumericPayload.Count-1)));
+        n=imageNode(loadImage(page,imageData.x));
+        n.Kind=20; n.First=imageData.y;
+        n.T0=page.NumericPayload.Load(min(first,page.NumericPayload.Count-1));
+        n.T1=page.NumericPayload.Load(min(first+1,page.NumericPayload.Count-1));
+        n.D=page.NumericPayload.Load(min(first+2,page.NumericPayload.Count-1));
+    }
     else if(entry.Kind==5 || entry.Kind==9)
     {
         ImagePaintData2D image=loadImage(page,first/8);
@@ -473,7 +503,7 @@ float4 leafValue(EvaluationNode n,float2 pixel,GpuBufferRef<float4> numeric)
 {
     if(n.Kind==0) return n.A;
     float2 p=float2(dot(n.T0.xyz,float3(pixel,1)),dot(n.T1.xyz,float3(pixel,1)));
-    return n.Kind==9 ? imagePattern(n,p) : gradient(n,p,numeric);
+    return n.Kind==20 ? imagePattern(n,polylineImageCoordinates(n,p,numeric)) : n.Kind==9 ? imagePattern(n,p) : gradient(n,p,numeric);
 }
 float4 shadeGraph<let capacity:int>(DrawRecord2D record,DrawPageMetadata2D page,MaskDescriptor2D mask,uint outer,float2 origin,uint ids[256],uint count)
 {
@@ -485,7 +515,7 @@ float4 shadeGraph<let capacity:int>(DrawRecord2D record,DrawPageMetadata2D page,
         uint at=min(i,uint(capacity-1));
         DrawDirectoryEntry2D entry=page.PaintDirectory.Load(min(ids[min(i,255)],page.PaintDirectory.Count-1));
         EvaluationNode n=(EvaluationNode)0;
-        if(entry.Kind<=5 || entry.Kind==9 || entry.Kind==10)
+        if(entry.Kind<=5 || entry.Kind==9 || entry.Kind==10 || entry.Kind==11)
         {
             n=paintLeaf(page,entry);
             if(entry.Kind==9) n.First=findId(ids,count,n.First);

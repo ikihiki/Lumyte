@@ -194,6 +194,27 @@ float meshCoverage(DrawingInstruction n,float2 p)
     }
     return result;
 }
+float2 polylineImageCoordinates(DrawingInstruction n,float2 p)
+{
+    float best=3.4e38;
+    float2 coordinate=0;
+    for(uint edge=0;edge<min(uint(n.D.y),1024u);edge++)
+    {
+        float4 points=arguments.Data.Load(uint(n.D.x)+edge*2);
+        float4 metric=arguments.Data.Load(uint(n.D.x)+edge*2+1);
+        float2 delta=points.zw-points.xy, relative=p-points.xy;
+        float along=saturate(dot(relative/metric.y,delta/metric.y));
+        float2 residual=relative-delta*along;
+        float distance=dot(residual,residual);
+        if(distance<best)
+        {
+            best=distance;
+            coordinate=float2(metric.x+along*metric.y,cross2(delta/metric.y,relative));
+        }
+    }
+    float4 row0=arguments.Data.Load(n.First),row1=arguments.Data.Load(n.First+1);
+    return float2(dot(row0.xyz,float3(coordinate,1)),dot(row1.xyz,float3(coordinate,1)));
+}
 float polylineProgress(DrawingInstruction n,float2 p)
 {
     float best=3.4e38, progress=0;
@@ -302,6 +323,7 @@ float4 evaluate<let capacity : int>(float2 pixel)
             }
         }
         else if(n.Kind==19) value=colorLine(n,polylineProgress(n,p));
+        else if(n.Kind==20) value=imagePattern(n,polylineImageCoordinates(n,p));
         else if(n.Kind==9) value=imagePattern(n,p);
         else if(n.Kind==10) value=values[n.First]*n.A.x;
         else if(n.Kind==11) value=values[n.First]*values[n.Count];

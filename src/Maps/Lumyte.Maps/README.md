@@ -495,3 +495,25 @@ ABI fields. This is explicit linear-color behavior, not a claim of MapLibre's
 sRGB/gamma/HSL rendering parity. Independent primary-color/alpha oracles cover
 all17 modes for fill and line at DPI1/1.5/2; broader color-space, transparent
 backdrop, official golden and Browser comparisons remain unfinished.
+
+### Native path-image foundation (not yet line-pattern import)
+
+The pure Drawing2D API now offers `PaintGraph2D.PolylineImagePattern(points,
+pattern)`. Image texels map to cumulative logical path distance (X) and signed
+lateral distance (Y) through `ImagePattern2D.PatternToLocal`. Repeat/phase,
+source-atlas subregions, both filters and opacity use existing image semantics;
+turns keep accumulated distance rather than restarting each segment. One
+continuous stroke is painted, not separately blended textured segment quads.
+
+The immutable factory normalizes adjacent duplicates and copies vertices/image
+descriptors. It bounds input to2..1025 vertices, coordinate magnitude and total
+length to2^20 logical pixels. Nearest-edge ties choose the earliest edge; cap
+coordinates clamp longitudinal distance. Sharp bends/self-crossings and long-path
+float phase accuracy are not exact stroke-mesh UV guarantees. Texture views are
+ordinary borrowed resources: keep owners alive through retained use and GPU
+completion; the paint never adopts/disposes them.
+
+This is a native capability foundation only. `line-pattern` style import,
+MapStyleLayer selection, whole-record capacity integration, source/clip phase
+continuity, resource preparation and official/Browser parity are still unfinished.
+Do not interpret the native factory as MapLibre line-pattern coverage.

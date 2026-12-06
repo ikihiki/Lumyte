@@ -302,6 +302,12 @@ internal sealed class DrawRecordPage2D
                 numeric = checked(numeric + AdditionalCopy(program.Data, n.First, checked(n.Count * 2))
                     + AdditionalCopy(program.Data, (uint)n.D.X, checked((uint)n.D.Y * 2)) + 4);
             }
+            else if (n.Kind == 20)
+            {
+                numeric = checked(numeric + AdditionalCopy(program.Data, n.First, 2)
+                    + AdditionalCopy(program.Data, (uint)n.D.X, checked((uint)n.D.Y * 2)) + 4);
+                images++;
+            }
             else if (n.Kind is 9 or 15)
             {
                 uint child = 0;
@@ -606,6 +612,24 @@ internal sealed class DrawRecordPage2D
                 Numeric.Add(new(edges, n.D.Y, n.D.Z, n.D.W));
                 Numeric.Add(Bits(pathStops, n.Count, n.Mode, (uint)n.C.X));
                 kind = 10; length = 4; break;
+            case 20:
+                uint lineMatrix = Copy(program.Data, n.First, 2);
+                uint lineEdges = Copy(program.Data, (uint)n.D.X, checked((uint)n.D.Y * 2));
+                ImagePaintData2D lineImage = ImageDescriptor(n with { T0 = program.Data[(int)n.First], T1 = program.Data[(int)n.First + 1] }, 0);
+                (IGraphicsTextureView? View, IGraphicsSampler? Sampler) lineIdentity = program.InputIdentity(n);
+                if (!_imageIds.TryGetValue((lineImage, lineIdentity.View, lineIdentity.Sampler), out uint lineImageId))
+                {
+                    lineImageId = checked((uint)Images.Count);
+                    _imageIds.Add((lineImage, lineIdentity.View, lineIdentity.Sampler), lineImageId);
+                    _references.Add((program, index, Images.Count, true));
+                    Images.Add(lineImage);
+                }
+
+                first = checked((uint)Numeric.Count);
+                Numeric.Add(n.T0); Numeric.Add(n.T1);
+                Numeric.Add(new(lineEdges, n.D.Y, n.D.Z, 0));
+                Numeric.Add(Bits(lineImageId, lineMatrix, 0, 0));
+                kind = 11; length = 4; break;
             case 9:
             case 15:
                 uint child = n.Kind == 15 ? Paint(program, n.First, ids) : 0;

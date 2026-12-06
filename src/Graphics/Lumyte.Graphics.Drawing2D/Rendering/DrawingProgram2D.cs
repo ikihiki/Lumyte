@@ -380,6 +380,29 @@ internal sealed class DrawingProgram2D
                 return Gradient(Node(7, transform) with { A = new(node.C0, node.R0, 0), B = new(node.C1, node.R1, 0), Mode = (uint)node.Extend, C = new(node.InterpolateSrgb ? 1 : 0, 0, 0, 0) }, node.Stops, node.InterpolateSrgb);
             case SweepPaintNode2D node:
                 return Gradient(Node(8, transform) with { A = new(node.Center, node.StartAngle, node.EndAngle), Mode = (uint)node.Extend }, node.Stops);
+            case PolylineImagePaintNode2D node:
+                ImagePattern2D lineImage = node.Pattern;
+                if (!Invertible(transform))
+                {
+                    return Solid(default);
+                }
+
+                DrawingInstruction imageMapping = ImageInstruction(lineImage.View, lineImage.Source, lineImage.Alpha, lineImage.TileX, lineImage.TileY, lineImage.Filter, lineImage.PatternToLocal);
+                uint matrixFirst = (uint)Data.Count;
+                Data.Add(imageMapping.T0); Data.Add(imageMapping.T1);
+                uint lineFirst = (uint)Data.Count;
+                double lineDistance = 0;
+                for (int i = 1; i < node.Points.Count; i++)
+                {
+                    Vector2 a = node.Points[i - 1], b = node.Points[i];
+                    double distance = Vector2.Distance(a, b);
+                    Data.Add(new(a, b.X, b.Y));
+                    Data.Add(new((float)lineDistance, (float)distance, 0, 0));
+                    lineDistance += distance;
+                }
+
+                DrawingInstruction localMapping = Node(20, transform);
+                return Add(imageMapping with { Kind = 20, T0 = localMapping.T0, T1 = localMapping.T1, First = matrixFirst, D = new(lineFirst, node.Points.Count - 1, (float)lineDistance, 0) });
             case ImagePaintNode2D node:
                 ImagePattern2D p = node.Pattern;
                 return Image(p.View, p.Source, p.Alpha, p.TileX, p.TileY, p.Filter, p.PatternToLocal * transform);

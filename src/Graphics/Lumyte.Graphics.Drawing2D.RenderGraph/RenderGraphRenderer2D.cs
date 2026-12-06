@@ -368,6 +368,9 @@ public sealed class RenderGraphRenderer2D(DrawingCommandRenderers2D renderers, R
 
         switch (root)
         {
+            case PolylineImagePaintNode2D lineImage:
+                images.Add(lineImage.Pattern.View.Texture);
+                break;
             case ImagePaintNode2D image:
                 images.Add(image.Pattern.View.Texture);
                 break;
@@ -448,6 +451,9 @@ public sealed class RenderGraphRenderer2D(DrawingCommandRenderers2D renderers, R
 
         switch (root)
         {
+            case PolylineImagePaintNode2D lineImage:
+                images.Add(lineImage.Pattern.View);
+                break;
             case ImagePaintNode2D image:
                 images.Add(image.Pattern.View);
                 break;

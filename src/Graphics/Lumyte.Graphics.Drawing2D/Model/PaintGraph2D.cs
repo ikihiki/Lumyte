@@ -93,6 +93,37 @@ public sealed class PaintGraph2D
         return new PaintGraph2D(new PolylinePaintNode2D(Array.AsReadOnly(normalized.ToArray()), snapshot, interpolateSrgb));
     }
 
+    /// <summary>Creates a borrowed image pattern along the nearest polyline, without per-segment draw overlap.</summary>
+    /// <param name="points">Two to1025 copied finite vertices; duplicates normalize, coordinate/total distance magnitude limited to2^20 logical pixels.</param>
+    /// <param name="pattern">Image descriptor; PatternToLocal maps texels to (cumulative distance, signed lateral distance).</param>
+    /// <returns>Immutable bounded paint. This is nearest-line UV mapping, not an exact stroke-mesh or MapLibre importer.</returns>
+    public static PaintGraph2D PolylineImagePattern(ReadOnlySpan<Vector2> points, ImagePattern2D pattern)
+    {
+        var image = (ImagePaintNode2D)ImagePattern(pattern).Root;
+        var line = (PolylinePaintNode2D)PolylineGradient(points, [new(0, new(0, 0, 0, 1)), new(1, new(1, 1, 1, 1))]).Root;
+        double total = 0;
+        for (int i = 0; i < line.Points.Count; i++)
+        {
+            Vector2 point = line.Points[i];
+            if (MathF.Abs(point.X) > 1048576 || MathF.Abs(point.Y) > 1048576)
+            {
+                throw new ArgumentOutOfRangeException(nameof(points));
+            }
+
+            if (i > 0)
+            {
+                total += Vector2.Distance(line.Points[i - 1], point);
+            }
+        }
+
+        if (total > 1048576)
+        {
+            throw new ArgumentOutOfRangeException(nameof(points));
+        }
+
+        return new PaintGraph2D(new PolylineImagePaintNode2D(line.Points, image.Pattern));
+    }
+
     /// <summary>Creates a bounded polyline gradient preserving explicit original source fractions.</summary>
     /// <param name="points">Two to1025 finite distinct adjacent vertices, in the base polyline factory range.</param>
     /// <param name="sourceProgress">Matching strictly increasing fractions in [0,1], distinct also after float conversion.</param>
