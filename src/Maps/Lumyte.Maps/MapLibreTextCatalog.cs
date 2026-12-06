@@ -3,7 +3,7 @@ using Lumyte.Graphics.Text;
 namespace Lumyte.Maps;
 
 /// <summary>Application-shaped text snapshots and their exact font/size contract for one style layer.</summary>
-public sealed class MapLibreTextCatalog
+public sealed partial class MapLibreTextCatalog
 {
     /// <summary>Initializes a new instance of the <see cref="MapLibreTextCatalog"/> class.</summary>
     /// <param name="layouts">Up to 4096 exact text keys and immutable outline layouts.</param>

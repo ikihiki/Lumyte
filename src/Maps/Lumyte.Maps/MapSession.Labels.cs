@@ -578,7 +578,14 @@ public sealed partial class MapSession
                             PaintGraph2D ink = pass == 0 ? PaintGraph2D.Solid(style.ResolveHaloColor(feature, Camera.Zoom)) : fillOverride!;
                             float radius = pass == 0 ? style.ResolveHaloWidth(feature, Camera.Zoom) / 2 : 0;
                             float blur = pass == 0 ? style.ResolveSdfHaloBlur(feature, Camera.Zoom) : 0;
-                            canvas.FillPath(placement.Geometry.Path, sprite.SdfPaint(ink, radius, blur));
+                            Path2D path = placement.Geometry.Path;
+                            if (style.TryGetGlyphCoordinates(placement.Geometry, out Vector2 glyphOrigin, out Path2D? localPath))
+                            {
+                                canvas.Translate(glyphOrigin);
+                                path = localPath!;
+                            }
+
+                            canvas.FillPath(path, sprite.SdfPaint(ink, radius, blur));
                         }
                         else if (opacity == 1)
                         {

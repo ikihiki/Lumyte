@@ -545,10 +545,16 @@ public static class MapLibreStyle
     {
         Check(layout, "visibility", "symbol-sort-key", "symbol-avoid-edges", "symbol-placement", "text-field", "text-font", "text-size", "text-max-width", "text-line-height", "text-letter-spacing", "text-justify", "text-anchor", "text-offset", "text-radial-offset", "text-variable-anchor", "text-variable-anchor-offset", "text-padding", "text-allow-overlap", "text-overlap", "text-optional", "text-ignore-placement", "text-transform", "symbol-spacing", "text-keep-upright", "text-max-angle", "text-rotate");
         _ = OptionalFlag(layout, "text-optional");
-        Check(paint, "text-color", "text-opacity", "text-halo-width", "text-halo-color", "text-translate", "text-translate-anchor");
+        Check(paint, "text-color", "text-opacity", "text-halo-width", "text-halo-color", "text-halo-blur", "text-translate", "text-translate-anchor");
         if (texts is null || !texts.TryGetValue(id, out MapLibreTextCatalog? catalog) || catalog is null)
         {
             throw new NotSupportedException("Text requires a prepared catalog keyed by style layer id.");
+        }
+
+        bool glyphFields = catalog.GlyphRuns is not null;
+        if (!glyphFields && paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("text-halo-blur", out _))
+        {
+            throw new NotSupportedException("Text halo blur requires explicitly prepared glyph fields.");
         }
 
         MapLibreTextLayoutOptions expectedLayout = catalog.LayoutOptions;
@@ -623,7 +629,7 @@ public static class MapLibreStyle
         MapStyleExpression? colorExpression = paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("text-color", out JsonElement textColor) && textColor.ValueKind == JsonValueKind.Array
             ? MapStyleExpression.Parse(textColor.GetRawText()) : null;
         SRgba<float> color = colorExpression is null ? Color(paint, "text-color", opacity) : new(0, 0, 0, 1);
-        if (opacityExpression is not null)
+        if (opacityExpression is not null || glyphFields)
         {
             colorExpression ??= MapStyleExpression.Parse(paint.TryGetProperty("text-color", out JsonElement literalTextColor) ? literalTextColor.GetRawText() : "\"#000000\"");
             haloColorExpression ??= MapStyleExpression.Parse(paint.TryGetProperty("text-halo-color", out JsonElement literalHaloColor) ? literalHaloColor.GetRawText() : "\"#00000000\"");
@@ -638,7 +644,7 @@ public static class MapLibreStyle
                 throw new NotSupportedException("Prepared text requires vector outline snapshots.");
             }
 
-            prepared.Add(text, TextLayout2D.FromDrawings(text, snapshot.Bounds, snapshot.AdvanceBounds, snapshot.LineCount, snapshot.Geometry.Select(geometry => new TextGeometry2D(geometry.Path, textPaint))));
+            prepared.Add(text, glyphFields ? snapshot : TextLayout2D.FromDrawings(text, snapshot.Bounds, snapshot.AdvanceBounds, snapshot.LineCount, snapshot.Geometry.Select(geometry => new TextGeometry2D(geometry.Path, textPaint))));
         }
 
         Vector2 offset = default;
@@ -692,7 +698,19 @@ public static class MapLibreStyle
 
         (Vector2 screenTranslation, MapStyleExpression? screenExpression) = Translation(paint, "text");
         bool overlap = PlacementBoolean(layout, "text-allow-overlap");
-        return MapStyleLayer.Labels(sourceLayer, LinePoliciesStyle(VariableAnchorsStyle(TextOffsetStyle(MapLabelStyle.Icons(prepared, selector, placement == MapLabelPlacement.AlongLine ? Vector2.Zero : offset, anchor, !overlap, InitialCollisionPadding(layout, "text"), haloWidth, haloColor, placement, placementName == "line" ? spacing : 0, upright, maxAngle, pointScale: pointScale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "text"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: sizeExpression, colorExpression: colorExpression, colorOpacity: (float)opacity, haloColorExpression: haloColorExpression, opacityExpression: opacityExpression, haloWidthExpression: haloWidthExpression), offsetExpression, catalog.Size, radialOffset, offset), layout, catalog.Size), spacingExpression, uprightExpression, angleExpression), rule);
+        MapLabelStyle labels = LinePoliciesStyle(VariableAnchorsStyle(TextOffsetStyle(MapLabelStyle.Icons(prepared, selector, placement == MapLabelPlacement.AlongLine ? Vector2.Zero : offset, anchor, !overlap, InitialCollisionPadding(layout, "text"), haloWidth, haloColor, placement, placementName == "line" ? spacing : 0, upright, maxAngle, pointScale: pointScale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "text"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: sizeExpression, colorExpression: colorExpression, colorOpacity: (float)opacity, haloColorExpression: haloColorExpression, opacityExpression: opacityExpression, haloWidthExpression: haloWidthExpression), offsetExpression, catalog.Size, radialOffset, offset), layout, catalog.Size), spacingExpression, uprightExpression, angleExpression);
+        if (glyphFields)
+        {
+            string widthJson = paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("text-halo-width", out JsonElement fieldWidth) ? fieldWidth.GetRawText() : "0";
+            string haloJson = paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("text-halo-color", out JsonElement fieldHalo) ? fieldHalo.GetRawText() : "\"#00000000\"";
+            labels = labels.BindGlyphRuns(catalog.GlyphRuns!).WithSdfHalo(MapStyleExpression.Parse("[\"*\",2," + widthJson + "]"), MapStyleExpression.Parse(haloJson));
+            if (paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("text-halo-blur", out JsonElement fieldBlur))
+            {
+                labels = labels.WithSdfHaloBlur(MapStyleExpression.Parse(fieldBlur.GetRawText()));
+            }
+        }
+
+        return MapStyleLayer.Labels(sourceLayer, labels, rule);
     }
 
     private static MapStyleLayer FillAntialiasStyle(MapStyleLayer style, JsonElement paint)

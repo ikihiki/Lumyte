@@ -106,9 +106,9 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.icon-pitch-alignment`: 未対応
 - `layout.text-pitch-alignment`: 未対応
 - `layout.text-rotation-alignment`: 未対応
-- `layout.text-field`: 部分対応（literal／対応済み文字列式、application-shaped catalog必須）
+- `layout.text-field`: 部分対応（literal／対応済み文字列式、application-shaped outlineまたは明示的に配置済みSDF glyph run catalogが必須。自動glyph shapingは未完）
 - `layout.text-font`: 部分対応（literal stackとprepared catalogの完全一致を検証。font取得・整形は外部）
-- `layout.text-size`: 制限付き（prepared point／line・line-center outlineをliteral／camera・feature式でuniform拡縮。lineはglyph間隔・path適合もscale、0は非表示、feature scale上限64。再整形・公式glyph配置一致は未完）
+- `layout.text-size`: 制限付き（prepared point／line・line-center outline／SDF runをliteral／camera・feature式でuniform拡縮。lineはglyph間隔・path適合もscale、0は非表示、feature scale上限64。再整形・公式glyph配置一致は未完）
 - `layout.text-max-width`: 部分対応（literal em、prepared catalogの折返しmetadataと一致を検証。実整形はapplication backend。公式shaping／GPU比較未検証）
 - `layout.text-line-height`: 部分対応（literal em、prepared catalogの行高metadataと一致を検証。実整形はapplication backend。公式shaping／GPU比較未検証）
 - `layout.text-letter-spacing`: 部分対応（literal em、prepared catalogの字間metadataと一致を検証。backend対応必須。公式shaping／GPU比較未検証）
@@ -119,7 +119,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.text-anchor`: 基本対応（point、literal 9 anchors、prepared bounds基準）
 - `layout.text-max-angle`: 制限付き（literal／camera数値式、0..180度、prepared outline間のbend制限。feature依存は拒否、公式glyph配置比較未完）
 - `layout.text-writing-mode`: 未対応
-- `layout.text-rotate`: 部分対応（prepared point textのliteral／feature・camera式角度。line rotation・公式/GPU比較は未対応）
+- `layout.text-rotate`: 部分対応（prepared point textのliteral／feature・camera式角度。SDF runのcamera0/90・DPIをVulkan検証、line rotation／公式比較は未対応）
 - `layout.text-padding`: 制限付き（scalar literal／camera数値式、logical pixels[0,512]、point／lineの衝突・source edge判定。feature依存・配列は仕様に合わせ拒否、公式配置比較未完）
 - `layout.text-keep-upright`: 制限付き（prepared line text、literal／camera boolean式、strict型検証。line方向とglyph単位方向判定へ適用、公式比較未完）
 - `layout.text-transform`: 基本対応（literal none／uppercase／lowercase。Invariant case、公式Unicode差分未検証）
@@ -141,8 +141,8 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `paint.text-opacity`: 制限付き（prepared point／line text、literal／feature・camera式、fill／haloへ独立適用。group opacity／公式比較未完）
 - `paint.text-color`: 制限付き（prepared point／line text、literal／feature・camera式、strict色検証、公式比較未完）
 - `paint.text-halo-color`: 制限付き（prepared point／line text、literal／feature・camera式、text-opacity適用。vector strokeとSDF内側alphaの差は未解消）
-- `paint.text-halo-width`: 制限付き（point／line・line-centerのliteral／zoom・feature式、feature stroke幅上限512。scale補償でlogical幅維持、own path strokeで外側距離を近似。vectorとSDFの輪郭内alpha差・公式比較未完）
-- `paint.text-halo-blur`: 未対応
+- `paint.text-halo-width`: 制限付き（point／line・line-centerのliteral／zoom・feature式、feature stroke幅上限512。scale補償でlogical幅維持、outline stroke近似または明示profile SDF contour拡張。glyph source padding超過は事前拒否、vector/SDFの輪郭内alpha差・公式比較未完）
+- `paint.text-halo-blur`: 制限付き（明示encoding付きprepared SDF glyph runのみ、literal／feature・camera式、logical fade[0,512]。haloと合算したsource paddingを描画前検証。外向きlinear fadeでありGaussian／outline blur／公式gamma比較は未対応）
 - `paint.text-translate`: 部分対応（literal、rotation-free camera。式／公式GPU比較未検証）
 - `paint.text-translate-anchor`: 部分対応（literal、rotation-free camera。式／公式GPU比較未検証）
 
@@ -2134,3 +2134,56 @@ unverified work remains in this group. This verifies glyph fields as prepared SD
 symbols, not automatic shaped text, upload recovery, hardware, Browser/AOT or
 reference renderer golden parity. All progress remains local/unpushed and the
 comprehensive requested objective is unfinished.
+
+
+## Local explicitly positioned glyph runs / MapLibre text-field integration group
+
+MapPreparedGlyphRun copies at most4096 explicitly positioned nonblank SDF glyph
+quads per text key. Caller-supplied full padded bounds, typographic advance bounds,
+line count, font/size/layout metadata define the run; no interpretation of text as
+shaping instructions, kerning, baseline placement, blank advance inference or font
+loading occurs. Positions/bounds/endpoints are finite and bounded65536; line counts
+1..256, text keys<=16384 units and explicit cumulative preparation bytes bound
+paths/geometry/bindings before allocation. Empty runs can represent no visible ink.
+MapLibreTextCatalog.FromGlyphRuns copies<=4096 exact keys,<=65536 glyph bindings
+and a bounded font contract under its own cumulative snapshot budget. Source
+containers are not retained; borrowed GPU storage remains separately host-owned.
+
+The text importer preserves typed glyph layouts and bindings instead of replacing
+field masks with solid recolored rectangles. Run-space padded geometry controls
+placement/collision/line sampling; separate cached local paths and origin rebasing
+control sampling, so point scale/rotation and curved tangents do not displace atlas
+UVs. Literal/feature/camera text color/opacity feed the field's ink child, not its
+mask. Halo width/color use existing independent-alpha SDF passes and strict source
+padding preflight. text-halo-blur now accepts bounded logical outward linear fade
+for typed field runs only; ordinary outline text still rejects the property. This
+is not Gaussian filtering or verified official glyph gamma/group-opacity parity.
+
+Point and line/line-center use existing candidate/sort/overlap/anchor/source-edge/
+geometry/CPU limits. Field text may remain a paired companion under existing fit
+eligibility; using a whole multi-glyph run as a fitted icon is explicitly rejected.
+The old vector catalog/recoloring route is unchanged. New typed bindings create no
+HTTP, glyph fetch, GPU upload/owner or submission/stop behavior; every retained or
+immediate use must still pin the atlas externally through consuming completion.
+Automatic shaping, cache/upload/recovery and comprehensive specification coverage
+remain unfinished. Caller metadata is a contract, not verified backend shaping.
+
+
+Full official Fallout MapsSession739 passed/0 skipped including27 actual
+software-Vulkan tests (/tmp/lumyte-prepared-glyph-text-group.log;126s tests/177s
+group) and Maps tile/HTTP280 passed/0 skipped
+(/tmp/lumyte-prepared-glyph-http-group.log;533ms tests/36s group). Seven new CPU
+cases cover negative/per-glyph origins, original field regions/view identity,
+local path coordinates, independent alpha/halo contour scaling for point and
+line-center, immutable source containers, preparation/position/type/count/budget/
+cancellation guards and recording/source-padding zero-write rejection.
+
+New Vulkan text fixture performs72 readbacks: decoded/packed glyph fields bound to
+text-field catalogs, point vs line-center, size16/32 and point0/90 rotation,
+feature color/camera opacity/halo/fade vs literals, DPI1/1.5/2 and retained
+nonidentity replay. Field interior/halo-only/outside pixels and full-buffer
+equivalence pass under actual atlas consuming-submission retirement. No group
+regression failures remained; no implemented-unverified work remains in this group.
+Mesa lavapipe is not hardware, Browser/AOT or official shaping/golden parity.
+Text positioning is still explicit host work, not automatic complex-script layout.
+All progress remains local/unpushed and comprehensive coverage remains unfinished.

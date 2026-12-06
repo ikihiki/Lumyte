@@ -154,3 +154,28 @@ MapLibreの`symbol-avoid-edges`／`icon-optional`／`text-optional`はliteralま
 camera-only boolean式に対応します。optional式にはiconとtextの両方が必要です。
 数値や文字列をbooleanへ変換せず、feature依存は準備時、不正なcamera出力は空layerでも
 canvas書込み前に拒否します。resource／submission／stop契約は保持します。
+
+### 配置済みSDF glyph runを文字列として描画する
+
+`MapPreparedGlyphRun.Prepare(text, glyphs, bounds, advanceBounds, ...)`は、hostが文字整形・
+baseline配置を完了した非空白glyphを`MapPreparedGlyphPlacement(sprite, origin)`として
+受け取ります。originはborderを含むbitmap全体の左上で、logical run座標です。advance／
+空白／kerning／折返しをtextから推測しません。1runは最大4096quad、キー16384 UTF16 units、
+lineCount1〜256、boundsとorigin／endpointsは有限かつ65536以内で、全quadを含む必要があります。
+
+`MapLibreTextCatalog.FromGlyphRuns(runs, fonts, size, layoutOptions, budget)`は、最大4096キー／
+65536quadのtyped catalogをコピーします。これを既存のlayer-id keyed text catalogとして
+MapLibre importerへ渡すと、text-fieldのlookup後もSDF maskとsource regionを保持します。
+metadataのfonts／size／wrapping／spacing／justifyは実際の準備backendと一致させてください。
+従来のoutline catalogへLayoutsだけをコピーし直すとfield bindingは引き継がれません。
+
+pointの拡縮・回転、line／line-centerの各glyph tangent、literal／feature／cameraの色・透明度・
+haloに既存の配置制限を使えます。run座標のgeometryとlocal sampling原点を分けるため、glyphの
+配置変更でatlas画像のUVがずれません。typed SDF runではtext-halo-blurに外向きlinear fadeを
+指定できますが、Gaussian filter／outline blurではありません。halo＋fadeは各glyphの宣言済み
+source paddingを超えられず、選択されたglyphの不正設定はcanvas書込み前に拒否します。
+
+pixel／catalog／run／style metadataとGPU ownerは別々にhostが合計予算を管理してください。
+準備APIはGPU資源を所有・転送・解放しません。全ての消費submissionが完了するまで既存のatlas
+useを保持し、保持描画の再使用にもlive useが必要です。自動的なfont shaping／glyph取得・upload・
+cache・device recoveryとの一体化、公式文字配置との一致はまだ未完です。
