@@ -10,6 +10,48 @@ namespace Lumyte.Maps.Session.Tests;
 /// <summary>Independent interior pixel checks for newly added cartographic primitives.</summary>
 public sealed partial class MapVisualTests
 {
+    /// <summary>LAB/HCL imported feature-driven paints reach actual polygon pixels with reference midpoint colors.</summary>
+    /// <returns>Interior, hole and outside readback assertions at both DPI scales.</returns>
+    [Trait("Execution", "Gpu")]
+    [MapGpuFact]
+    public async Task PerceptualColorPixelsAsync()
+    {
+        using var device = VulkanDevice.Create();
+        foreach (string op in new[] { "interpolate-lab", "interpolate-hcl", "interpolate-oklab", "interpolate-oklch" })
+        {
+            foreach (float dpi in new[] { 1f, 2f })
+            {
+                string json = """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[{"id":"area","type":"fill","source":"osm","source-layer":"parks","paint":{"fill-color":["OP",["linear"],["case",["has","name"],0.5,0],0,"red",1,"blue"]}}]}""".Replace("OP", op, StringComparison.Ordinal);
+                MapStyle imported = MapLibreStyle.Parse(json, "cartographic-gpu", "v1", "osm");
+                await using var memory = new MemoryManager();
+                await using var manager = new ResourceManager("perceptual-color-gpu", new Source(), [new CartographicStage()], memory, new Runtime());
+                await using var map = new MapSession(manager, new CartographicTiles(), new(imported.SchemaId, "v1", new(0, 0, 0, 1), imported.Layers), new(), [new(0, 0, 0)]);
+                map.SetViewport(new(512, 128));
+                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                while (map.PublishedTiles != 1)
+                {
+                    map.Advance();
+                    await Task.Delay(1, deadline.Token);
+                }
+
+                var canvas = new Canvas2D();
+                canvas.Begin();
+                map.Record(canvas);
+                byte[] pixels = await RenderAsync(device, canvas.End(), null, dpi);
+                (byte Red, byte Green, byte Blue) expected = op switch
+                {
+                    "interpolate-lab" => (193, 0, 136),
+                    "interpolate-hcl" => (245, 0, 134),
+                    "interpolate-oklab" => (140, 83, 162),
+                    _ => (186, 0, 194),
+                };
+                Pixel(pixels, dpi, 160, 32, expected.Red, expected.Green, expected.Blue);
+                Pixel(pixels, dpi, 256, 64, 0, 0, 0);
+                Pixel(pixels, dpi, 100, 32, 0, 0, 0);
+            }
+        }
+    }
+
     /// <summary>Checks dash gaps, halo/fill ordering, collision rejection, hole-aware anchors and bent glyph positions.</summary>
     /// <returns>The completed actual Vulkan pixel assertions.</returns>
     [Trait("Execution", "Gpu")]

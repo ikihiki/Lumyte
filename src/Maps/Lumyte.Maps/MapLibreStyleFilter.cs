@@ -88,7 +88,7 @@ internal static class MapLibreStyleFilter
             return string.CompareOrdinal(a, b);
         }
 
-        if (right is decimal && left is float or double or long or ulong)
+        if (right is decimal && MapStyleNumber.IsNumber(left))
         {
             try
             {
@@ -105,7 +105,7 @@ internal static class MapLibreStyleFilter
 
     private static bool Equal(object left, object right)
     {
-        if (right is decimal && left is float or double or long or ulong)
+        if (right is decimal && MapStyleNumber.IsNumber(left))
         {
             try
             {

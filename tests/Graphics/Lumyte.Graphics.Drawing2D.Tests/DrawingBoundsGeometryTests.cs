@@ -100,6 +100,8 @@ public sealed class DrawingBoundsGeometryTests
         path.Close();
         var stroke = new StrokePathCommand2D(path.Build(), paint, style, state);
         Assert.Equal(ReferenceScissor(new(-10, 0, 100, 100), Matrix3x2.Identity, Target()), DrawingBounds2D.GetScissor(stroke, null, Target(), null, false, false));
+        StrokePathCommand2D roundedMiter = stroke with { Style = style with { Join = LineJoin2D.Round, MiterLimit = 1, RoundLimit = 8 } };
+        Assert.Equal(ReferenceScissor(new(-30, -20, 140, 140), Matrix3x2.Identity, Target()), DrawingBounds2D.GetScissor(roundedMiter, null, Target(), null, false, false));
     }
 
     /// <summary>Normalized clips remain exact and source rectangles keep their existing origin-only transform.</summary>

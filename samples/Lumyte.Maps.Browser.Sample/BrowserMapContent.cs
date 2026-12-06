@@ -1,4 +1,3 @@
-using Lumyte.Graphics.Drawing2D;
 using Lumyte.Maps.Mvt;
 using Lumyte.Maps.UI;
 using Lumyte.Resources;
@@ -16,12 +15,19 @@ public sealed class BrowserMapContent : IUiApplicationContent, IUiApplicationGra
     /// <param name="registration">Explicit immutable in-memory fixture source registration.</param>
     public BrowserMapContent(ResourceManager resources, InMemoryMvtRegistration registration)
     {
-        var style = new MapStyle(MvtDecoder.SchemaId, "sample-v1", new(0.94f, 0.93f, 0.88f, 1), [
-            new("water", new(0.2f, 0.5f, 0.8f, 0.6f)),
-            new("buildings", new(0.7f, 0.3f, 0.2f, 0.7f)),
-            new("roads", new(0.2f, 0.2f, 0.2f, 1), new StrokeStyle2D { Width = 12 }),
-            new("roads", new(1, 0.9f, 0.6f, 1), new StrokeStyle2D { Width = 7 }),
-        ]);
+        MapStyle style = MapLibreStyle.Parse(
+            """
+            {"version":8,"sources":{"handmade":{"type":"vector"}},"layers":[
+              {"id":"background","type":"background","paint":{"background-color":"rgb(239.7,237.15,224.4)"}},
+              {"id":"water","type":"fill","source":"handmade","source-layer":"water","paint":{"fill-color":"rgb(51,127.5,204)","fill-opacity":["interpolate",["linear"],["zoom"],0,0.6,2,0.6]}},
+              {"id":"buildings","type":"fill","source":"handmade","source-layer":"buildings","paint":{"fill-color":"rgb(178.5,76.5,51)","fill-opacity":0.7}},
+              {"id":"roads-casing","type":"line","source":"handmade","source-layer":"roads","paint":{"line-color":"rgb(51,51,51)","line-width":12}},
+              {"id":"roads","type":"line","source":"handmade","source-layer":"roads","paint":{"line-color":"rgb(255,229.5,153)","line-width":7}}
+            ]}
+            """,
+            MvtDecoder.SchemaId,
+            "maplibre-browser-v1",
+            "handmade");
         _map = new(resources, new FixtureTileSet(registration), style, new MapSessionOptions { SelectVisibleTiles = true }, [new(0, 0, 0), new(1, 0, 0), new(1, 0, 1), new(1, 1, 0), new(1, 1, 1), new(2, 1, 1)]);
         _map.SetCamera(new(0, 0, 0));
     }

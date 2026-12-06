@@ -8,6 +8,24 @@ namespace Lumyte.Graphics.Text.Parley.Tests;
 /// <summary>Exercises Parley's real font shaping, paragraph layout and immutable 2D output.</summary>
 public sealed class ParleyLayoutTests
 {
+    /// <summary>Native letter spacing changes advances and wrapping while preserving zero-spacing compatibility.</summary>
+    [Fact]
+    public void LetterSpacingChangesNativeLayout()
+    {
+        using var engine = new ParleyTextEngine2D();
+        string family = TestFonts.Add(engine, "DejaVuSans.ttf");
+        var options = new ParleyTextOptions2D { FontFamily = family, FontSize = 20 };
+        TextLayout2D normal = engine.CreateLayout("abcd", options);
+        TextLayout2D expanded = engine.CreateLayout("abcd", options with { LetterSpacing = 3 });
+        TextLayout2D condensed = engine.CreateLayout("abcd", options with { LetterSpacing = -1 });
+        Assert.True(expanded.AdvanceBounds.Width > normal.AdvanceBounds.Width + 6);
+        Assert.True(condensed.AdvanceBounds.Width < normal.AdvanceBounds.Width);
+        TextLayout2D wrapped = engine.CreateLayout("abc def ghi", options with { LetterSpacing = 3, WrappingLength = 65 });
+        Assert.True(wrapped.LineCount > 1);
+        Assert.Throws<ArgumentOutOfRangeException>(() => engine.CreateLayout("a", options with { LetterSpacing = float.NaN }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => engine.CreateLayout("a", options with { LetterSpacing = 1025 }));
+    }
+
     /// <summary>Latin ligatures and Arabic joining are resolved by the real shaping engine.</summary>
     /// <param name="text">The sequence which must shape to one visible glyph.</param>
     [Theory]

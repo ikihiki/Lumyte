@@ -1,5 +1,7 @@
 import { browserGpuArguments, requiresSoftwareWebGpu, installBrowserGpuAudit, verifySoftwareWebGpu } from "../../tools/graphics/browser-gpu.mjs";
 import assert from "node:assert/strict";
+import { browserGpuTraceEnabled, installBrowserGpuTrace } from "../../tools/graphics/browser-gpu-trace.mjs";
+import { isGraphicsFailure } from "./browser-diagnostics.mjs";
 import { spawn } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -31,6 +33,8 @@ await new Promise((resolve, reject) => {
     server.listen(0, "127.0.0.1", resolve);
 });
 
+const traceGpu = browserGpuTraceEnabled();
+const gpuTrace = [];
 let browser;
 let socket;
 try {
@@ -76,24 +80,33 @@ try {
         } else if (message.method === "Log.entryAdded") {
             const entry = message.params.entry;
             if (entry.source !== "network") {
-                if (entry.level === "error" || /Destroyed texture|Validation Error|Error while parsing WGSL|[Ii]nvalid (?:command|bind|pipeline)/.test(entry.text)) errors.push(entry.text);
+                if (entry.level === "error" || isGraphicsFailure(entry.text)) errors.push(entry.text);
                 else progress.push(entry.text);
             }
         } else if (message.method === "Runtime.exceptionThrown") {
             errors.push(message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text);
         } else if (message.method === "Runtime.consoleAPICalled") {
             const text = message.params.args.map(value => value.description ?? String(value.value)).join(" ");
-            if (message.params.type === "error") { errors.push(text); }
+            if (text.startsWith("Browser GPU trace: ") && gpuTrace.length < 2000) {
+                try { gpuTrace.push(JSON.parse(text.slice("Browser GPU trace: ".length))); } catch {}
+            }
+            if (message.params.type === "error" || isGraphicsFailure(text)) { errors.push(text); }
             else { progress.push(text); }
         }
     });
-    function command(method, params = {}) {
+    function command(method, params = {}, timeoutMs) {
         const id = ++nextId;
         return new Promise((resolve, reject) => {
-            const timeout = setTimeout(() => {
+            const timeout = setTimeout(async () => {
                 pending.delete(id);
-                reject(new Error(`CDP timeout: ${method} ${JSON.stringify(params)}`));
-            }, method === "Page.navigate" ? 60000 : method === "Runtime.evaluate" ? 45000 : 10000);
+                let renderer;
+                if (method.startsWith("Input.")) {
+                    try {
+                        renderer = await command("Runtime.evaluate", { expression: "JSON.stringify({state:globalThis.lumyteMapsProbe?.GetState(),camera:globalThis.lumyteMapsProbe?.GetCamera(),events:globalThis.__mapInputEvents?.slice(-12),wheel:globalThis.__mapWheelDefaults})", returnByValue: true }, 3000);
+                    } catch (error) { renderer = String(error); }
+                }
+                reject(new Error(`CDP timeout: ${method} ${JSON.stringify(params)}; renderer=${JSON.stringify(renderer)}; errors=${JSON.stringify(errors.slice(-20))}; progress=${JSON.stringify(progress.slice(-20))}; browser=${diagnostics.slice(-4096)}`));
+            }, timeoutMs ?? (method === "Page.navigate" ? 60000 : method === "Runtime.evaluate" ? 45000 : 10000));
             pending.set(id, {
                 resolve: value => { clearTimeout(timeout); resolve(value); },
                 reject: error => { clearTimeout(timeout); reject(error); },
@@ -109,6 +122,9 @@ try {
     if (requiresSoftwareWebGpu()) {
         await command("Page.enable");
         await command("Page.addScriptToEvaluateOnNewDocument", { source: `(${installBrowserGpuAudit.toString()})();` });
+    }
+    if (traceGpu) {
+        await command("Page.addScriptToEvaluateOnNewDocument", { source: `globalThis.__lumyteCaptureDiagnosticEvent = value => console.info(value);(${installBrowserGpuTrace.toString()})();` });
     }
     await command("Page.navigate", { url: `http://127.0.0.1:${server.address().port}` });
     async function evaluate(expression) {
@@ -179,6 +195,7 @@ try {
     async function cameraUntil(predicate) {
         const limit = Date.now() + 10000;
         while (Date.now() < limit) {
+            assert.deepEqual(errors, [], "Browser input lost its graphics device: " + progress.slice(-10).join("\n"));
             const camera = await readCamera();
             if (predicate(camera)) return camera;
             await delay(25);
@@ -186,6 +203,10 @@ try {
         assert.fail("Actual input did not update camera: " + await readCamera() + "; state=" + await evaluate("globalThis.lumyteMapsProbe.GetState()") + "; DOM=" + JSON.stringify(await evaluate("globalThis.__mapInputEvents")) + "; errors=" + JSON.stringify(errors) + "; progress=" + JSON.stringify(progress.slice(-10)));
     }
     const panned = await cameraUntil(camera => Math.abs(camera[0] - initialCamera[0] + 28.125) < 1e-8);
+    // Camera mutation is not presentation completion; let the browser process the
+    // pan's frame boundary before routing the next physical wheel transaction.
+    await evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))");
+    assert.deepEqual(errors, [], "Pan presentation reported a graphics failure");
     const wheelPoint = { x: start.x + 80, y: start.y - 40 };
     await command("Input.dispatchMouseEvent", { type: "mouseMoved", ...wheelPoint });
     await command("Input.dispatchMouseEvent", { type: "mouseWheel", ...wheelPoint, deltaX: 0, deltaY: -120 });
@@ -246,5 +267,6 @@ try {
         clearTimeout(timeout);
     }
     await new Promise(resolve => server.close(resolve));
+    if (traceGpu) await writeFile(process.env.LUMYTE_MAPS_GPU_TRACE_PATH ?? resolve(tmpdir(), "lumyte-maps-browser-gpu-trace.json"), JSON.stringify(gpuTrace, null, 2));
     await rm(profile, { recursive: true, force: true, maxRetries: 3 });
 }

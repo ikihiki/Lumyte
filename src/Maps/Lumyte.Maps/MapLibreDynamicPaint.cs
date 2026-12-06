@@ -9,7 +9,8 @@ internal static class MapLibreDynamicPaint
 {
     internal static JsonElement Prepare(JsonElement original, out Func<MapStyleLayer, MapTileFeature, double, MapStyleLayer?>? resolver)
     {
-        if (original.GetProperty("type").GetString() == "symbol")
+        if (original.GetProperty("type").GetString() == "symbol" ||
+            (original.GetProperty("type").GetString() == "fill" && original.TryGetProperty("paint", out JsonElement fillPaint) && fillPaint.TryGetProperty("fill-pattern", out _)))
         {
             resolver = null;
             return original;
@@ -17,6 +18,12 @@ internal static class MapLibreDynamicPaint
 
         var expressions = new Dictionary<string, MapStyleExpression>(StringComparer.Ordinal);
         JsonObject node = JsonNode.Parse(original.GetRawText())!.AsObject();
+        if (node["type"]?.GetValue<string>() == "line" && node["paint"] is JsonObject linePaint && linePaint.ContainsKey("line-pattern"))
+        {
+            // Per spec, a pattern ignores ordinary line-color, including its alpha/expression.
+            linePaint["line-color"] = "#ffffff";
+        }
+
         foreach (string group in new[] { "paint", "layout" })
         {
             if (node[group] is not JsonObject properties)
@@ -26,13 +33,12 @@ internal static class MapLibreDynamicPaint
 
             foreach ((string key, JsonNode? value) in properties.ToArray())
             {
-                if (key is "fill-translate" or "line-translate" or "circle-translate")
+                if (key is "line-pattern" or "fill-layer-blend" or "line-layer-blend" or "fill-layer-opacity" or "line-layer-opacity" or "line-gradient" or "circle-pitch-alignment" or "circle-pitch-scale" or "fill-rounded-corner-distance" or "fill-antialias" or "circle-blur" or "visibility" or "line-gap-width" or "line-offset" or "fill-sort-key" or "line-sort-key" or "circle-sort-key" or "fill-translate" or "line-translate" or "circle-translate")
                 {
                     continue;
                 }
 
-                JsonNode? expressionNode = value is JsonObject identity && identity["type"]?.GetValue<string>() == "identity" ? LegacyIdentity(key, identity)
-                    : value is JsonObject function && function.ContainsKey("stops") ? LegacyFunction(function) : value;
+                JsonNode? expressionNode = Policy(key, value);
                 if (expressionNode is not JsonArray array || array.Count == 0 || array[0] is not JsonValue first || !first.TryGetValue(out string? op))
                 {
                     continue;
@@ -45,8 +51,10 @@ internal static class MapLibreDynamicPaint
                     "fill-opacity" or "line-opacity" or "circle-opacity" or "circle-stroke-opacity" => JsonValue.Create(1d),
                     "circle-stroke-width" => JsonValue.Create(1d),
                     "line-width" => JsonValue.Create(1d),
+                    "line-blur" => JsonValue.Create(0d),
                     "circle-radius" => JsonValue.Create(5d),
                     "line-miter-limit" => JsonValue.Create(2d),
+                    "line-round-limit" => JsonValue.Create(1.05d),
                     "line-cap" => JsonValue.Create("butt"),
                     "line-join" => JsonValue.Create("miter"),
                     "line-dasharray" => new JsonArray(1d, 1d),
@@ -76,7 +84,7 @@ internal static class MapLibreDynamicPaint
         resolver = (basis, feature, zoom) =>
         {
             object? Value(string key, object? fallback) => expressions.TryGetValue(key, out MapStyleExpression? expression) ? expression.Evaluate(feature, zoom) : fallback;
-            double Number(string key, double fallback) => Value(key, fallback) is { } value ? Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture) : fallback;
+            double Number(string key, double fallback) => Value(key, fallback) is { } value ? MapStyleNumber.Require(value) : fallback;
             object? colorValue = Value(type + "-color", literalColor);
             SRgba<float> color = colorValue is SRgba<float> rgba ? rgba
                 : colorValue is string text && MapStyleColor.TryParse(text, out SRgba<float> parsed) ? parsed : throw new InvalidOperationException("Expected color paint expression result.");
@@ -98,8 +106,16 @@ internal static class MapLibreDynamicPaint
                     return null;
                 }
 
+                double roundLimit = MapStyleNumber.Require(Value("line-round-limit", (double)stroke!.RoundLimit));
+                if (!float.IsFinite((float)roundLimit) || roundLimit < 0)
+                {
+                    throw new InvalidOperationException("Line round limit must produce a finite nonnegative number.");
+                }
+
                 stroke = stroke! with
                 {
+                    RoundLimit = (float)roundLimit,
+                    EdgeSoftness = (float)MapStyleNumber.Require(Value("line-blur", stroke!.EdgeSoftness)),
                     Width = width,
                     MiterLimit = (float)Number("line-miter-limit", stroke!.MiterLimit),
                     Cap = Value("line-cap", stroke.Cap.ToString().ToLowerInvariant()) switch
@@ -120,7 +136,7 @@ internal static class MapLibreDynamicPaint
                 if (expressions.ContainsKey("line-dasharray"))
                 {
                     IReadOnlyList<object?> array = Value("line-dasharray", null) as IReadOnlyList<object?> ?? throw new InvalidOperationException("Expected dash array.");
-                    pattern = new(array.Select(item => (float)Convert.ToDouble(item, System.Globalization.CultureInfo.InvariantCulture) * width).ToArray());
+                    pattern = new(array.Select(item => (float)MapStyleNumber.Require(item) * width).ToArray());
                 }
                 else if (literalDash is not null)
                 {
@@ -161,17 +177,32 @@ internal static class MapLibreDynamicPaint
                 outlineColor = new(outline.R, outline.G, outline.B, outline.A * (float)opacity);
             }
 
-            return new(basis.SourceLayer, color, stroke, radius, basis.Rule, pattern, outlineColor: outlineColor, circleStrokeWidth: circleWidth, circleStrokeColor: circleColor, translation: basis.Translation, translationExpression: basis.TranslationExpression);
+            return new(basis.SourceLayer, color, stroke, radius, basis.Rule, pattern, outlineColor: outlineColor, circleStrokeWidth: circleWidth, circleStrokeColor: circleColor, translation: basis.Translation, translationExpression: basis.TranslationExpression, lineOffset: basis.LineOffset, lineOffsetExpression: basis.LineOffsetExpression, lineGapWidth: basis.LineGapWidth, lineGapWidthExpression: basis.LineGapWidthExpression);
         };
         using var document = JsonDocument.Parse(node.ToJsonString());
         return document.RootElement.Clone();
     }
+
+    internal static MapStyleExpression ParseNumericPolicy(string key, System.Text.Json.JsonElement value)
+        => MapStyleExpression.Parse(Policy(key, JsonNode.Parse(value.GetRawText()))?.ToJsonString() ?? "null");
+
+    internal static MapStyleExpression ParsePatternPolicy(string key, JsonElement value)
+        => MapStyleExpression.ParseImageSelector(Policy(key, JsonNode.Parse(value.GetRawText()))?.ToJsonString() ?? "null");
+
+    private static JsonNode? Policy(string key, JsonNode? value)
+        => value is JsonObject identity && identity["type"]?.GetValue<string>() == "identity" ? LegacyIdentity(key, identity)
+            : value is JsonObject function && function.ContainsKey("stops") ? key is "fill-pattern" or "background-pattern" or "line-pattern" or "icon-image" ? LegacyPatternFunction(function) : LegacyFunction(function) : value;
 
     private static JsonArray LegacyIdentity(string key, JsonObject function)
     {
         if (function["property"] is not JsonValue property || !property.TryGetValue(out string? name) || string.IsNullOrWhiteSpace(name))
         {
             throw new NotSupportedException("Identity functions require a named feature property.");
+        }
+
+        if (key is "fill-pattern" or "background-pattern" or "line-pattern" or "icon-image" && function.ContainsKey("default") && function["default"] is null)
+        {
+            throw new NotSupportedException("Pattern identity defaults must be image names.");
         }
 
         var input = new JsonArray("get", name);
@@ -181,11 +212,23 @@ internal static class MapLibreDynamicPaint
             "circle-radius" => JsonValue.Create(5d)!,
             "circle-stroke-width" => JsonValue.Create(0d)!,
             "line-miter-limit" => JsonValue.Create(2d)!,
+            "line-round-limit" => JsonValue.Create(1.05d)!,
             "line-cap" => JsonValue.Create("butt")!,
             "line-join" => JsonValue.Create("miter")!,
-            "fill-opacity" or "line-opacity" or "circle-opacity" or "circle-stroke-opacity" or "line-width" => JsonValue.Create(1d)!,
+            "fill-pattern" or "background-pattern" or "line-pattern" or "icon-image" => JsonValue.Create(string.Empty)!,
+            "background-opacity" or "fill-opacity" or "line-opacity" or "circle-opacity" or "circle-stroke-opacity" or "line-width" => JsonValue.Create(1d)!,
             _ => throw new NotSupportedException($"Identity function is not implemented for {key}."),
         };
+
+        if (key is "fill-pattern" or "background-pattern" or "line-pattern" or "icon-image")
+        {
+            if (name.Length > 1024 || fallback is not JsonValue text || !text.TryGetValue(out string? imageName) || imageName.Length > 513)
+            {
+                throw new NotSupportedException("Pattern identity defaults must be image names.");
+            }
+
+            return new JsonArray("string", input, fallback);
+        }
 
         if (key.EndsWith("-color", StringComparison.Ordinal))
         {
@@ -198,8 +241,8 @@ internal static class MapLibreDynamicPaint
             var match = new JsonArray("match", input);
             foreach (string choice in choices)
             {
-                match.Add(choice);
-                match.Add(choice);
+                match.Add((JsonNode?)JsonValue.Create(choice));
+                match.Add((JsonNode?)JsonValue.Create(choice));
             }
 
             match.Add(fallback);
@@ -211,7 +254,7 @@ internal static class MapLibreDynamicPaint
 
     private static JsonNode LegacyOutput(JsonNode value) => value is JsonArray ? new JsonArray("literal", value.DeepClone()) : value.DeepClone();
 
-    private static JsonArray LegacyComposite(JsonObject function, JsonArray stops)
+    private static JsonArray LegacyComposite(JsonObject function, JsonArray stops, bool discrete = false)
     {
         if (function["property"] is not JsonValue)
         {
@@ -239,14 +282,23 @@ internal static class MapLibreDynamicPaint
                 groups.Add((zoom, new JsonArray()));
             }
 
-            groups[^1].Stops.Add(new JsonArray(key["value"]!.DeepClone(), pair[1]!.DeepClone()));
+            groups[^1].Stops.Add((JsonNode)new JsonArray(key["value"]!.DeepClone(), pair[1]!.DeepClone()));
         }
 
         JsonArray Inner(JsonArray values)
         {
-            var inner = (JsonObject)function.DeepClone();
+            // Do not clone the entire original stops table once per zoom group.
+            var inner = new JsonObject();
+            foreach (string key in new[] { "type", "property", "default", "base" })
+            {
+                if (function[key] is { } value)
+                {
+                    inner[key] = value.DeepClone();
+                }
+            }
+
             inner["stops"] = values.DeepClone();
-            return LegacyFunction(inner);
+            return LegacyFunction(inner, discrete);
         }
 
         if (groups.Count == 1)
@@ -254,19 +306,69 @@ internal static class MapLibreDynamicPaint
             return Inner(groups[0].Stops);
         }
 
+        if (discrete)
+        {
+            var step = new JsonArray("step", new JsonArray("zoom"), Inner(groups[0].Stops));
+            foreach ((double zoom, JsonArray values) in groups.Skip(1))
+            {
+                step.Add((JsonNode?)JsonValue.Create(zoom));
+                step.Add((JsonNode)Inner(values));
+            }
+
+            return step;
+        }
+
         var result = new JsonArray("interpolate", new JsonArray("exponential", function["base"]?.DeepClone() ?? JsonValue.Create(1d)), new JsonArray("zoom"));
         foreach ((double zoom, JsonArray values) in groups)
         {
-            result.Add(zoom);
-            result.Add(Inner(values));
+            result.Add((JsonNode?)JsonValue.Create(zoom));
+            result.Add((JsonNode)Inner(values));
         }
 
         return result;
     }
 
-    private static JsonArray LegacyFunction(JsonObject function)
+    private static JsonArray LegacyPatternFunction(JsonObject function)
     {
         string type = function["type"]?.GetValue<string>() ?? "exponential";
+        if (type is not ("interval" or "categorical" or "exponential") ||
+            (function["property"] is { } property && (property is not JsonValue key || !key.TryGetValue(out string? name) || name.Length is 0 or > 1024)) ||
+            (function["base"] is { } basis && (basis is not JsonValue number || !number.TryGetValue(out double value) || !double.IsFinite(value) || value <= 0)))
+        {
+            throw new NotSupportedException("Invalid bounded image function settings.");
+        }
+
+        if (function["stops"] is not JsonArray stops || stops.Count is 0 or > 4096)
+        {
+            throw new NotSupportedException("Pattern functions require bounded nonempty stops.");
+        }
+
+        foreach (JsonNode? stop in stops)
+        {
+            if (stop is not JsonArray pair || pair.Count != 2 || pair[1] is not JsonValue output || !output.TryGetValue(out string? imageName) || imageName.Length > 513)
+            {
+                throw new NotSupportedException("Pattern stops must produce image names.");
+            }
+        }
+
+        if (function.ContainsKey("default") && (function["default"] is not JsonValue text || !text.TryGetValue(out string? defaultName) || defaultName.Length > 513))
+        {
+            throw new NotSupportedException("Pattern defaults must be image names.");
+        }
+
+        function["default"] ??= JsonValue.Create(string.Empty);
+        return LegacyFunction(function, true);
+    }
+
+    private static JsonArray LegacyFunction(JsonObject function, bool discrete = false)
+    {
+        string type = function["type"]?.GetValue<string>() ?? "exponential";
+        if (discrete && type == "exponential")
+        {
+            // Image names are piecewise constant, never color/numeric interpolation outputs.
+            type = "interval";
+        }
+
         JsonArray input = function["property"] is JsonValue property ? new("get", property.DeepClone()) : new("zoom");
         if (function["stops"] is not JsonArray stops || stops.Count == 0)
         {
@@ -275,7 +377,7 @@ internal static class MapLibreDynamicPaint
 
         if (stops[0] is JsonArray firstPair && firstPair.Count == 2 && firstPair[0] is JsonObject)
         {
-            return LegacyComposite(function, stops);
+            return LegacyComposite(function, stops, discrete);
         }
 
         foreach (JsonNode? stop in stops)
@@ -320,6 +422,11 @@ internal static class MapLibreDynamicPaint
             {
                 step.Add(stop![0]!.DeepClone());
                 step.Add(LegacyOutput(stop[1]!));
+            }
+
+            if (discrete && function["property"] is JsonValue)
+            {
+                return new JsonArray("case", new JsonArray("==", new JsonArray("typeof", input.DeepClone()), "number"), step, function["default"]!.DeepClone());
             }
 
             return step;

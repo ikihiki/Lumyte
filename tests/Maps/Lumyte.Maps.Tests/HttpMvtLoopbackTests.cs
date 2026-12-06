@@ -4,6 +4,8 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using Lumyte.Maps.Http;
+using Lumyte.Maps.Images.Stb;
+using Lumyte.Memory;
 using Lumyte.Resources;
 using Xunit;
 using Xunit.Abstractions;
@@ -14,6 +16,237 @@ namespace Lumyte.Maps.Tests;
 /// <param name="output">Functional fixture counters.</param>
 public sealed class HttpMvtLoopbackTests(ITestOutputHelper output)
 {
+    /// <summary>A scoped style URL prepares finite routes, decodes all required sources and bootstraps the own map session.</summary>
+    /// <param name="missing">Fail a required source tile instead of publishing a partial composite.</param>
+    /// <returns>Real style/MVT requests, exact prepared graph use and drained session/manager/source shutdown.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NativePreparedStylePipelineAsync(bool missing)
+    {
+        const string Json = "{\"version\":8,\"sources\":{\"a\":{\"type\":\"vector\",\"tiles\":[\"a/{z}/{x}/{y}.pbf\"],\"maxzoom\":0},\"b\":{\"type\":\"vector\",\"tiles\":[\"b/{z}/{x}/{y}.pbf\"],\"maxzoom\":0}},\"layers\":[{\"id\":\"a\",\"type\":\"line\",\"source\":\"a\",\"source-layer\":\"roads\",\"paint\":{\"line-color\":\"red\"}},{\"id\":\"b\",\"type\":\"line\",\"source\":\"b\",\"source-layer\":\"roads\",\"paint\":{\"line-color\":\"blue\"}}]}";
+        byte[] payload = MvtDecoderTests.Tile("roads", 4096, [9, 4096, 4096, 10, 200, 0]);
+        await using var server = new Loopback((_, request) => Task.FromResult(request.Contains("style.json", StringComparison.Ordinal) ? Response(200, Encoding.UTF8.GetBytes(Json)) : missing && request.Contains("/b/", StringComparison.Ordinal) ? Response(404, []) : Response(200, payload, "ETag: \"one\"")));
+        var policy = new HttpMvtPolicy(server.Scope, "public");
+        await using var styles = new HttpMapLibreStyleLoader(policy, 4096);
+        MapLibreStyleDocument document = await styles.LoadAsync(new(server.Scope, "style.json"));
+        await using var manifests = new HttpTileJsonLoader(policy, 256);
+        MapLibreResolvedVectorSources resolved = await document.ResolveVectorSourcesAsync(manifests, ["a", "b"], 1024 * 1024);
+        var leaf = new MapTileLoadProfile("prepared-leaf", maxDecodedBytes: 1024 * 1024, maxFeatures: 10, maxVertices: 100, maxReservationBytesPerTile: 8 * 1024 * 1024);
+        var bindings = new Dictionary<string, MapLibreVectorSourceBinding> { ["a"] = new("prepared-a", "v1", leaf, "credit-a"), ["b"] = new("prepared-b", "v1", leaf, "credit-b") };
+        MapLibrePreparedVectorSources prepared = resolved.Prepare(bindings, [new(0, 0, 0)]);
+        bindings.Clear();
+        var aggregate = new MapTileLoadProfile("prepared-composite", maxDecodedBytes: 16 * 1024 * 1024, maxFeatures: 20, maxVertices: 200, maxReservationBytesPerTile: 32 * 1024 * 1024);
+        MapCompositeTileSet tiles = prepared.CreateCompositeTileSet("prepared", "v1", "prepared", aggregate, "credits");
+        MapStyle style = tiles.Composition.ParseStyle(document.Json, tiles.SchemaId, "v1");
+        Assert.Equal(1, server.Count);
+        await using HttpMvtSourceGroup group = prepared.CreateSourceGroup(prepared.TransportResidentBytes, prepared.TransportMaxInFlight);
+        Assert.Equal(1, server.Count);
+        await using MemoryManager memory = new();
+        await using ResourceManager manager = new("prepared-pipeline", group, [tiles.CreateStage(group.Stage)], memory, new GroupRuntime());
+        if (missing)
+        {
+            await Assert.ThrowsAsync<FileNotFoundException>(async () => await manager.RetainAsync(tiles.GetKey(new(0, 0, 0))));
+            await manager.DisposeAsync();
+            return;
+        }
+
+        using (ResourceReference<MapTileContent> reference = await manager.RetainAsync(tiles.GetKey(new(0, 0, 0))))
+        using (ResourceLease<MapTileContent> lease = reference.Pin())
+        {
+            Assert.Equal(2, lease.Value.Layers.Length);
+            Assert.NotEqual(lease.Value.Layers[0].Name, lease.Value.Layers[1].Name);
+        }
+
+        Assert.Equal(3, server.Count);
+        await using var session = new MapSession(manager, tiles, style, new(), prepared.Candidates);
+        session.SetViewport(new(100, 100));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (session.PublishedTiles == 0)
+        {
+            session.Advance();
+            await Task.Delay(1, deadline.Token);
+        }
+
+        var canvas = new Lumyte.Graphics.Drawing2D.Canvas2D();
+        canvas.Begin();
+        session.Record(canvas);
+        Assert.True(canvas.End().Count >= 2);
+        Assert.Equal(3, server.Count);
+        session.BeginStop();
+        await session.DisposeAsync();
+        Assert.True(session.IsStopped);
+        Assert.Equal(0, session.ResidentCpuBytes);
+        await manager.DisposeAsync();
+    }
+
+    /// <summary>Two independent finite sources decode through one manager without registration or cache aliasing.</summary>
+    /// <returns>Completion.</returns>
+    [Fact]
+    public async Task NativeGroupedSourcesAsync()
+    {
+        byte[] roads = MvtDecoderTests.Tile("roads", 4096, [9, 0, 0, 10, 2, 2]);
+        byte[] water = MvtDecoderTests.Tile("roads", 4096, [9, 0, 0, 10, 4, 4]);
+        await using var server = new Loopback((_, request) => Task.FromResult(Response(200, request.Contains("a.pbf", StringComparison.Ordinal) ? roads : water, "ETag: \"one\"")));
+        var policy = new HttpMvtPolicy(server.Scope, "public");
+        MapTileId tile = new(0, 0, 0);
+        var first = new HttpMvtRegistration("a", "v1", new("p"), policy, new Dictionary<MapTileId, Uri> { [tile] = new(server.Scope, "a.pbf") });
+        var second = new HttpMvtRegistration("b", "v1", new("p"), policy, new Dictionary<MapTileId, Uri> { [tile] = new(server.Scope, "b.pbf") });
+        await using var group = new HttpMvtSourceGroup([first, second], 2 * policy.MaxResidentBytes, 2 * policy.MaxInFlight);
+        await using MemoryManager memory = new();
+        await using ResourceManager manager = new("grouped", group, [group.Stage], memory, new GroupRuntime());
+        using (ResourceReference<MapTileContent> a = await manager.RetainAsync(first.GetKey(tile)))
+        using (ResourceReference<MapTileContent> b = await manager.RetainAsync(second.GetKey(tile)))
+        using (ResourceLease<MapTileContent> left = a.Pin())
+        using (ResourceLease<MapTileContent> right = b.Pin())
+        {
+            Assert.Equal("roads", Assert.Single(left.Value.Layers).Name);
+            Assert.Equal("roads", Assert.Single(right.Value.Layers).Name);
+            Assert.NotEqual(left.Value.SourceRevision, right.Value.SourceRevision);
+            Assert.Equal(2, server.Count);
+        }
+
+        await manager.DisposeAsync();
+        await group.DisposeAsync();
+        await group.DisposeAsync();
+        Assert.Throws<ObjectDisposedException>(() => { _ = group.GetRevisionAsync(first.GetKey(tile).Address.Id); });
+    }
+
+    /// <summary>HTTP dependencies are acquired atomically and adopted by one session, or fail without partial output.</summary>
+    /// <param name="missing">Whether the second required source is missing.</param>
+    /// <param name="outside">Whether the second source is known to exclude the requested zoom.</param>
+    /// <returns>Completion.</returns>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task NativeCompositeSessionAsync(bool missing, bool outside)
+    {
+        byte[] payload = MvtDecoderTests.Tile("roads", 4096, [9, 0, 0, 10, 2, 2]);
+        await using var server = new Loopback((count, _) => Task.FromResult(missing && count == 2 ? Response(404, []) : Response(200, payload, "ETag: \"one\"")));
+        var policy = new HttpMvtPolicy(server.Scope, "public");
+        var manifest = MapLibreTileJson.Parse("""{"tilejson":"3.0.0","tiles":["{z}/{x}/{y}.pbf"],"maxzoom":0,"attribution":"Fixture"}""", new(server.Scope, "source.json"), policy);
+        var a = MapLibreHttpTileSet.Create(manifest, "a", "v1", new("p"), [new(0, 0, 0)], "fallback");
+        MapLibreTileJson otherManifest = outside ? MapLibreTileJson.Parse("""{"tilejson":"3.0.0","tiles":["{z}/{x}/{y}.pbf"],"minzoom":1,"maxzoom":1,"attribution":"Fixture"}""", new(server.Scope, "source.json"), policy) : manifest;
+        var b = MapLibreHttpTileSet.Create(otherManifest, "b", "v1", new("p"), [outside ? new(1, 0, 0) : new(0, 0, 0)], "fallback");
+        var profile = new MapTileLoadProfile("composite", maxDecodedBytes: 48 * 1024 * 1024, maxFeatures: 200000, maxVertices: 2000000, maxReservationBytesPerTile: 80 * 1024 * 1024);
+        var tiles = MapCompositeTileSet.Create("combined", "v1", "combined", new Dictionary<string, MapTileSet> { ["a"] = a, ["b"] = b }, [new(0, 0, 0)], profile, "Fixture");
+        await using var group = new HttpMvtSourceGroup([a.Registration, b.Registration], 2 * policy.MaxResidentBytes, 2 * policy.MaxInFlight);
+        await using MemoryManager memory = new();
+        await using ResourceManager manager = new("composite-session", group, [tiles.CreateStage(group.Stage)], memory, new GroupRuntime());
+        if (missing)
+        {
+            await Assert.ThrowsAsync<FileNotFoundException>(async () => await manager.RetainAsync(tiles.GetKey(new(0, 0, 0))));
+            Assert.Equal(outside ? 1 : 2, server.Count);
+            await manager.DisposeAsync();
+            return;
+        }
+
+        using (ResourceReference<MapTileContent> reference = await manager.RetainAsync(tiles.GetKey(new(0, 0, 0))))
+        using (ResourceLease<MapTileContent> lease = reference.Pin())
+        {
+            Assert.Equal(outside ? 1 : 2, lease.Value.Layers.Length);
+            if (!outside)
+            {
+                Assert.NotEqual(lease.Value.Layers[0].Name, lease.Value.Layers[1].Name);
+            }
+
+            Assert.True(lease.Value.RetainedBytes > 0);
+        }
+
+        Assert.Equal(outside ? 1 : 2, server.Count);
+        MapStyle style = tiles.Composition.ParseStyle("""{"version":8,"sources":{"a":{"type":"vector"},"b":{"type":"vector"}},"layers":[{"id":"a","type":"line","source":"a","source-layer":"roads"},{"id":"b","type":"line","source":"b","source-layer":"roads"}]}""", tiles.SchemaId, "v1");
+        await using var session = new MapSession(manager, tiles, style, new(), tiles.TileIds);
+        session.SetViewport(new(100, 100));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (session.PublishedTiles == 0)
+        {
+            session.Advance();
+            await Task.Delay(1, deadline.Token);
+        }
+
+        Assert.Equal(1, session.PublishedTiles);
+        Assert.Equal(outside ? 1 : 2, server.Count);
+        session.BeginStop();
+        await session.DisposeAsync();
+        Assert.True(session.IsStopped);
+        Assert.Equal(0, session.ResidentCpuBytes);
+        await manager.DisposeAsync();
+    }
+
+    /// <summary>Different source maximum zooms use one shared ancestor dependency across two child composites.</summary>
+    /// <returns>Completion.</returns>
+    [Fact]
+    public async Task NativeCompositeOverzoomAsync()
+    {
+        byte[] payload = MvtDecoderTests.Tile("roads", 4096, [9, 0, 0, 10, 2, 2]);
+        await using var server = new Loopback((_, _) => Task.FromResult(Response(200, payload, "ETag: \"one\"")));
+        var policy = new HttpMvtPolicy(server.Scope, "public");
+        var low = MapLibreTileJson.Parse("""{"tilejson":"3.0.0","tiles":["{z}/{x}/{y}.pbf"],"maxzoom":0,"attribution":"Fixture"}""", new(server.Scope, "source.json"), policy);
+        var high = MapLibreTileJson.Parse("""{"tilejson":"3.0.0","tiles":["{z}/{x}/{y}.pbf"],"minzoom":1,"maxzoom":1,"attribution":"Fixture"}""", new(server.Scope, "source.json"), policy);
+        var leafProfile = new MapTileLoadProfile("small", maxDecodedBytes: 1024 * 1024, maxFeatures: 10, maxVertices: 100, maxReservationBytesPerTile: 8 * 1024 * 1024);
+        MapTileId[] children = [new(1, 0, 0), new(1, 1, 0)];
+        var a = MapLibreHttpTileSet.Create(low, "a", "v1", leafProfile, [new(0, 0, 0)], "credit");
+        var b = MapLibreHttpTileSet.Create(high, "b", "v1", leafProfile, children, "credit");
+        var profile = new MapTileLoadProfile("combined", maxDecodedBytes: 16 * 1024 * 1024, maxFeatures: 20, maxVertices: 200, maxReservationBytesPerTile: 32 * 1024 * 1024);
+        var sources = new Dictionary<string, MapTileSet> { ["a"] = a, ["b"] = b };
+        var tiles = MapCompositeTileSet.Create("overzoom", "v1", "combined", sources, children, profile, "credit", maxOverzoom: 1);
+        Assert.Throws<ArgumentException>(() => MapCompositeTileSet.Create("overzoom", "v1", "combined", sources, children, profile, "credit", maxOverzoom: 9));
+        Assert.Throws<ArgumentException>(() => MapCompositeTileSet.Create("overzoom", "v1", "combined", sources, children, new("small", maxReservationBytesPerTile: 1), "credit", maxOverzoom: 1));
+        await using var group = new HttpMvtSourceGroup([a.Registration, b.Registration], 2 * policy.MaxResidentBytes, 2 * policy.MaxInFlight);
+        await using MemoryManager memory = new();
+        await using ResourceManager manager = new("composite-overzoom", group, [tiles.CreateStage(group.Stage)], memory, new GroupRuntime());
+        foreach (MapTileId child in children)
+        {
+            using ResourceReference<MapTileContent> reference = await manager.RetainAsync(tiles.GetKey(child));
+            using ResourceLease<MapTileContent> lease = reference.Pin();
+            Assert.Equal(2, lease.Value.Layers.Length);
+            MapPoint projected = lease.Value.Layers[0].Features[0].Paths[0].Points[0];
+            Assert.Equal(new MapPoint(-child.X * 4096, 0), projected);
+            Assert.Equal(new MapPoint(0, 0), lease.Value.Layers[1].Features[0].Paths[0].Points[0]);
+        }
+
+        Assert.Equal(3, server.Count);
+        var style = new MapStyle(tiles.SchemaId, "v1", default, []);
+        await using var session = new MapSession(manager, tiles, style, new(), tiles.TileIds);
+        session.SetViewport(new(256, 256));
+        session.SetCamera(new(0, 0, 1));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (session.PublishedTiles < 2)
+        {
+            session.Advance();
+            await Task.Delay(1, deadline.Token);
+        }
+
+        Assert.Equal(3, server.Count);
+        session.BeginStop();
+        await session.DisposeAsync();
+        Assert.True(session.IsStopped);
+        Assert.Equal(0, session.ResidentCpuBytes);
+        await manager.DisposeAsync();
+    }
+
+    /// <summary>Native atlas transport acquires exact JSON/PNG media and returns pixels independent of loader shutdown.</summary>
+    /// <returns>Completion.</returns>
+    [Fact]
+    public async Task NativeSpriteAtlasAsync()
+    {
+        byte[] png = StbImageNext.Encoders.PngEncoder.EncodeToByteArray(new byte[] { 10, 20, 30, 128 }, 1, 1, StbImageNext.ColorComponents.RedGreenBlueAlpha);
+        await using var server = new Loopback((_, request) => Task.FromResult(request.Contains("atlas@2x.json", StringComparison.Ordinal)
+            ? Response(200, Encoding.UTF8.GetBytes("""{"icon":{"x":0,"y":0,"width":1,"height":1,"pixelRatio":2}}"""), mediaType: "application/json")
+            : Response(200, png, mediaType: "image/png")));
+        await using var loader = new HttpSpriteAtlasLoader(new(server.Scope, "public"), 256, 1024, 4);
+        MapLibreSpriteSource declaration = Assert.Single(MapLibreSpriteSource.Parse("""{"version":8,"sprite":[{"id":"custom","url":"atlas"}]}""", new(server.Scope, "style.json"), new(server.Scope, "public"), 2));
+        using MapLibreSpritePixels pixels = await loader.LoadSourceAsync(declaration);
+        Assert.Equal("custom:icon", declaration.QualifyImageName("icon"));
+        Assert.Equal(2, pixels.Manifest.Entries["icon"].PixelRatio);
+        await loader.DisposeAsync();
+        byte[] rgba = new byte[4];
+        pixels.CopySpriteTo("icon", rgba);
+        Assert.Equal(new byte[] { 10, 20, 30, 128 }, rgba);
+        Assert.Equal(2, server.Count);
+    }
+
     /// <summary>Native source handles conditional 304, 404, 401 and selected 429/5xx retries.</summary>
     /// <param name="status">Initial server status.</param>
     /// <returns>Completion.</returns>
@@ -298,9 +531,9 @@ public sealed class HttpMvtLoopbackTests(ITestOutputHelper output)
 
     private static HttpMvtRegistration Registration(Uri scope, int maxWire = 4096, int maxExpanded = 4096) => new("native-local", "1", new("native"), new(scope, "fixture", maxWireBytes: maxWire, maxExpandedBytes: maxExpanded), new Dictionary<MapTileId, Uri> { [new(0, 0, 0)] = new(scope, "0.pbf") });
 
-    private static byte[] Response(int status, byte[] body, string? extra = null, int? length = null)
+    private static byte[] Response(int status, byte[] body, string? extra = null, int? length = null, string mediaType = "application/vnd.mapbox-vector-tile")
     {
-        string headers = $"HTTP/1.1 {status} fixture\r\nContent-Type: application/vnd.mapbox-vector-tile\r\nConnection: close\r\n";
+        string headers = $"HTTP/1.1 {status} fixture\r\nContent-Type: {mediaType}\r\nConnection: close\r\n";
         if (length != -1)
         {
             headers += $"Content-Length: {length ?? body.Length}\r\n";
@@ -312,6 +545,15 @@ public sealed class HttpMvtLoopbackTests(ITestOutputHelper output)
         }
 
         return [.. Encoding.ASCII.GetBytes(headers + "\r\n"), .. body];
+    }
+
+    private sealed class GroupRuntime : IResourceRuntime, IResourceExecutor
+    {
+        public IResourceExecutor Executor => this;
+
+        public ValueTask BuildAsync(ResourceBuildContext context, CancellationToken cancellationToken) => context.ExecuteAsync(cancellationToken);
+
+        public ValueTask ReleaseAsync(IResourceStage stage, IResourceRuntime runtime, object resource) => stage.ReleaseAsync(resource, runtime);
     }
 
     private sealed class UnreadKeepAlive : IAsyncDisposable

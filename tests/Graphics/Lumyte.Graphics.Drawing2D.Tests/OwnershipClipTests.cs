@@ -83,9 +83,9 @@ public sealed class OwnershipClipTests
         Assert.Equal(new Vector4(1, 0, 20, 80), combined.Samples);
     }
 
-    /// <summary>Replay preserves metadata and rejects unsupported accumulated rotation/shear explicitly.</summary>
+    /// <summary>Replay preserves metadata and normalizes accumulated rotation/shear by device-center ownership.</summary>
     [Fact]
-    public void ReplayPreservesOwnershipAndRejectsRotation()
+    public void ReplayPreservesAffineOwnership()
     {
         var child = new Canvas2D();
         child.Begin();
@@ -110,7 +110,7 @@ public sealed class OwnershipClipTests
                     c.Replay(list);
                 },
                 fill: false);
-            Assert.Throws<NotSupportedException>(() => Normalize(command, Target()));
+            Assert.Equal(NormalizedClipKind2D.SampleMask, Normalize(command, Target()).Kind);
         }
     }
 
@@ -127,7 +127,7 @@ public sealed class OwnershipClipTests
         Assert.Equal(NormalizedClipKind2D.Empty, Normalize(singular, Target()).Kind);
     }
 
-    /// <summary>Retained page rebasing keeps the ownership predicate and rejects unsupported scene transforms.</summary>
+    /// <summary>Retained page rebasing keeps axis and affine ownership predicates.</summary>
     /// <returns>The asynchronous preparation checks.</returns>
     [Fact]
     public async Task RetainedPagesPreserveOwnershipAsync()
@@ -146,10 +146,115 @@ public sealed class OwnershipClipTests
         Assert.All(device.Records, record => Assert.Equal(0u, record.ClipId));
         frame.Dispose();
         using var rotated = new DrawingSnapshot2D(2, [new(default, list, Matrix3x2.CreateRotation(0.2f), [], 1, 1)]);
-        await Assert.ThrowsAsync<NotSupportedException>(async () =>
+        using PreparedDrawingFrame2D affine = await renderer.PrepareAsync(rotated, new() { View = view });
+        Assert.Contains(device.Records, record => record.ClipId != 0);
+    }
+
+    /// <summary>Adjacent affine owners partition every device pixel center without fractional clip coverage.</summary>
+    /// <param name="dpi">Physical target scale.</param>
+    /// <param name="shear">Whether the shared frame is sheared rather than rotated.</param>
+    /// <param name="reflect">Whether to reflect the source before applying its affine frame.</param>
+    [Theory]
+    [InlineData(1f, false, false)]
+    [InlineData(1.5f, false, false)]
+    [InlineData(2f, false, true)]
+    [InlineData(1f, true, false)]
+    [InlineData(1.5f, true, true)]
+    [InlineData(2f, true, false)]
+    public void AffineOwnersPartitionCenters(float dpi, bool shear, bool reflect)
+    {
+        Matrix3x2 transform = Matrix3x2.CreateScale(reflect ? -1 : 1, 1)
+            * (shear ? new Matrix3x2(1, 0.2f, 0.35f, 1, 0, 0) : Matrix3x2.CreateRotation(0.37f))
+            * Matrix3x2.CreateTranslation(16.2f, 4.1f);
+        DrawingTargetInfo2D target = Target() with { PixelScale = dpi, PixelOrigin = new(0.25f, 0.5f) };
+        NormalizedClip2D Owner(float minimum, float maximum)
         {
-            using PreparedDrawingFrame2D rejected = await renderer.PrepareAsync(rotated, new() { View = view });
+            DrawingCommand2D command = Record(canvas =>
+            {
+                canvas.ConcatTransform(transform);
+                canvas.ClipOwnershipRect(new Vector2(minimum, -5), new Vector2(maximum, 10));
+            });
+            return Normalize(command, target);
+        }
+
+        NormalizedClip2D a = Owner(-10, 0);
+        NormalizedClip2D b = Owner(0, 10);
+        Assert.True(Matrix3x2.Invert(transform * Matrix3x2.CreateScale(dpi) * Matrix3x2.CreateTranslation(-target.PixelOrigin), out Matrix3x2 inverse));
+        for (int y = 0; y < 32; y++)
+        {
+            for (int x = 0; x < 32; x++)
+            {
+                double px = x + 0.5, py = y + 0.5;
+                double localX = Math.FusedMultiplyAdd(px, inverse.M11, Math.FusedMultiplyAdd(py, inverse.M21, inverse.M31));
+                double localY = Math.FusedMultiplyAdd(px, inverse.M12, Math.FusedMultiplyAdd(py, inverse.M22, inverse.M32));
+                bool inside = localX >= -10 && localX < 10 && localY >= -5 && localY < 10;
+                uint first = OwnershipBits(a, x, y), second = OwnershipBits(b, x, y);
+                Assert.True(first is 0 or 65535);
+                Assert.True(second is 0 or 65535);
+                Assert.Equal(inside ? 1 : 0, (first == 65535 ? 1 : 0) + (second == 65535 ? 1 : 0));
+            }
+        }
+    }
+
+    /// <summary>Affine ownership preserves unrelated outer AA samples and rejects oversized mask work before allocation.</summary>
+    [Fact]
+    public void AffineOwnershipAaAndCapacity()
+    {
+        DrawingCommand2D command = Record(canvas =>
+        {
+            canvas.ClipRect(new(0.25f, 0, 20, 20));
+            canvas.Rotate(0.2f);
+            canvas.ClipOwnershipRect(new(-100, -100, 200, 200));
         });
+        NormalizedClip2D clip = Normalize(command, Target());
+        Assert.Equal(0xeeeeu, OwnershipBits(clip, 0, 10));
+        Assert.Equal(65535u, OwnershipBits(clip, 1, 10));
+        DrawingCommand2D large = Record(canvas =>
+        {
+            canvas.Rotate(0.2f);
+            canvas.ClipOwnershipRect(new(0, 0, 3000, 3000));
+        });
+        DrawingTargetInfo2D huge = Target() with { Description = Target().Description with { Width = 4096, Height = 4096 } };
+        Assert.Throws<NotSupportedException>(() => Normalize(large, huge));
+    }
+
+    /// <summary>Reversed shared diagonal edges use identical canonical predicates even at an exact device-center tie.</summary>
+    [Fact]
+    public void AffineSharedEdgeCenterTie()
+    {
+        Matrix3x2 transform = Matrix3x2.CreateRotation(MathF.PI / 4) * Matrix3x2.CreateTranslation(16.5f, 16.5f);
+        var owners = new NormalizedClip2D[2];
+        for (int index = 0; index < 2; index++)
+        {
+            float left = index == 0 ? -10 : 0;
+            DrawingCommand2D command = Record(canvas =>
+            {
+                canvas.ConcatTransform(transform);
+                canvas.ClipOwnershipRect(new(left, -10, 10, 20));
+            });
+            owners[index] = Normalize(command, Target());
+        }
+
+        uint a = OwnershipBits(owners[0], 16, 16), b = OwnershipBits(owners[1], 16, 16);
+        Assert.Equal(65535u, a | b);
+        Assert.Equal(0u, a & b);
+    }
+
+    private static uint OwnershipBits(NormalizedClip2D clip, int x, int y)
+    {
+        if (clip.Kind == NormalizedClipKind2D.Empty || x < clip.Bounds.X || y < clip.Bounds.Y || x >= clip.Bounds.X + clip.Bounds.Width || y >= clip.Bounds.Y + clip.Bounds.Height)
+        {
+            return 0;
+        }
+
+        if (clip.Kind is NormalizedClipKind2D.None or NormalizedClipKind2D.Scissor)
+        {
+            return 65535;
+        }
+
+        Assert.Equal(NormalizedClipKind2D.SampleMask, clip.Kind);
+        int index = checked(((y - (int)clip.Bounds.Y) * (int)clip.Bounds.Width) + x - (int)clip.Bounds.X);
+        return (uint)clip.Mask[index / 4][index % 4];
     }
 
     private static int Contains(ScissorRect bounds, int x) => x >= bounds.X && x < bounds.X + bounds.Width ? 1 : 0;

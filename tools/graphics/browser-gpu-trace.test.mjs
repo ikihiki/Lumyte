@@ -140,3 +140,35 @@ test("Transitions injects conditionally before navigation, retains capture and k
     assert.match(source, /stage === "entry-midpoint-png" && failure instanceof BrowserEvaluationFailure/);
     assert.ok(!source.includes('stage = "connected-'));
 });
+
+test("device destruction and loss chronology is bounded and does not replace the loss promise", async () => {
+    const f = fixture();
+    let lose;
+    const original = new Promise(resolve => { lose = resolve; });
+    f.device.lost = original;
+    let destroys = 0;
+    f.device.destroy = function () { assert.equal(this, f.device); destroys++; };
+    installBrowserGpuTrace(f.page);
+    await connect(f);
+    f.device.destroy();
+    assert.equal(f.device.lost, original);
+    lose({reason:"unknown",message:"x".repeat(4096)});
+    await original;
+    await Promise.resolve();
+    assert.equal(destroys, 1);
+    assert.deepEqual(f.logs.filter(e => e.method === "destroy").map(e => e.status), ["start", "returned"]);
+    const event = f.logs.find(e => e.method === "device.lost");
+    assert.equal(event.reason, "unknown");
+    assert.equal(event.message.length, 2048);
+    assert.ok(event.atMs > f.logs.find(e => e.method === "destroy").atMs);
+});
+
+test("throwing loss metadata cannot reject diagnostic observer reactions", async () => {
+    const f = fixture();
+    f.device.lost = Promise.resolve({ get reason() { throw new Error("metadata"); } });
+    installBrowserGpuTrace(f.page);
+    await connect(f);
+    await Promise.resolve();
+    assert.equal(f.logs.some(e => e.method === "device.lost"), false);
+    assert.equal(f.device.createRenderPipeline(f.descriptor), f.pipeline);
+});

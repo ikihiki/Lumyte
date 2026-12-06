@@ -40,6 +40,7 @@ internal sealed record NormalizedClip2D(NormalizedClipKind2D Kind, ScissorRect B
 
         Matrix3x2 pixels = Matrix3x2.CreateScale(target.PixelScale) * Matrix3x2.CreateTranslation(-target.PixelOrigin);
         List<(Edge[] Edges, FillRule2D Rule, int Group)> paths = [];
+        List<(Edge Edge, int Direction)[]> owners = [];
         int group = -1;
         Bounds2D<double> groupBounds = Bounds2D<double>.Empty;
         Bounds2D<double> clipBounds = new(0, 0, width, height);
@@ -102,13 +103,46 @@ internal sealed record NormalizedClip2D(NormalizedClipKind2D Kind, ScissorRect B
                     && segments[1].Verb == PathVerb2D.Line && segments[2].Verb == PathVerb2D.Line
                     && segments[3].Verb == PathVerb2D.Line && segments[4].Verb == PathVerb2D.Close
                     && segments[0].P0.Y == segments[1].P0.Y && segments[1].P0.X == segments[2].P0.X
-                    && segments[2].P0.Y == segments[3].P0.Y && segments[3].P0.X == segments[0].P0.X
-                    && transform.M12 == 0 && transform.M21 == 0;
+                    && segments[2].P0.Y == segments[3].P0.Y && segments[3].P0.X == segments[0].P0.X;
             }
 
             if (element.IsOwnership && !rectangle)
             {
-                throw new NotSupportedException("Ownership clips require an axis-aligned rectangle after all captured, replay and retained transforms.");
+                throw new NotSupportedException("Ownership clips require a captured rectangular path.");
+            }
+
+            if (element.IsOwnership && (transform.M12 != 0 || transform.M21 != 0))
+            {
+                Vector2 minimum = element.Path.Segments[0].P0;
+                Vector2 maximum = element.Path.Segments[2].P0;
+                Bounds2D<double> ownerBounds = Bounds2D<double>.Empty;
+                var corners = new List<Point>(4);
+                foreach (Vector2 corner in new Vector2[] { minimum, new(maximum.X, minimum.Y), maximum, new(minimum.X, maximum.Y) })
+                {
+                    Point point = Transform(corner, transform);
+                    corners.Add(point);
+                    ownerBounds = new(Math.Min(ownerBounds.Left, point.X), Math.Min(ownerBounds.Top, point.Y), Math.Max(ownerBounds.Right, point.X), Math.Max(ownerBounds.Bottom, point.Y));
+                }
+
+                if (edgeCount > PathFlattening2D.MaximumEdges - 4)
+                {
+                    throw new NotSupportedException("Ownership normalization exceeds the aggregate predicate budget.");
+                }
+
+                // Evaluate the shared transformed endpoints directly: no inverse rounding at ownership seams.
+                edgeCount += 4;
+                var ownerEdges = new (Edge Edge, int Direction)[4];
+                for (int index = 0; index < 4; index++)
+                {
+                    Point a = corners[index], b = corners[(index + 1) % 4];
+                    bool reverse = a.Y > b.Y || (a.Y == b.Y && a.X > b.X);
+                    ownerEdges[index] = (reverse ? new(b, a) : new(a, b), reverse ? -1 : 1);
+                }
+
+                owners.Add(ownerEdges);
+                rectangles = false;
+                groupBounds = groupBounds.Union(ownerBounds);
+                continue;
             }
 
             rectangles &= rectangle;
@@ -207,14 +241,36 @@ internal sealed record NormalizedClip2D(NormalizedClipKind2D Kind, ScissorRect B
         int[] deltas = new int[sampleWidth + 1];
         bool[] covered = new bool[sampleWidth];
         bool[] unionCovered = new bool[sampleWidth];
+        bool[] owned = new bool[maskWidth];
         for (int row = 0; row < maskHeight; row++)
         {
+            for (int column = 0; column < maskWidth; column++)
+            {
+                bool inside = true;
+                foreach ((Edge Edge, int Direction)[] owner in owners)
+                {
+                    int winding = 0;
+                    foreach ((Edge edge, int direction) in owner)
+                    {
+                        winding += direction * Geometry2D.GetWindingContributionFused(edge.Start.X, edge.Start.Y, edge.End.X, edge.End.Y, x + column + 0.5, y + row + 0.5);
+                    }
+
+                    if (winding == 0)
+                    {
+                        inside = false;
+                        break;
+                    }
+                }
+
+                owned[column] = inside;
+            }
+
             for (int sy = 0; sy < 4; sy++)
             {
                 double sampleY = y + row + ((sy + 0.5) / 4);
                 for (int sampleX = 0; sampleX < sampleWidth; sampleX++)
                 {
-                    covered[sampleX] = rectangleBounds.Contains(x + ((sampleX + 0.5) / 4), sampleY);
+                    covered[sampleX] = owned[sampleX / 4] && rectangleBounds.Contains(x + ((sampleX + 0.5) / 4), sampleY);
                 }
 
                 int activeGroup = -1;

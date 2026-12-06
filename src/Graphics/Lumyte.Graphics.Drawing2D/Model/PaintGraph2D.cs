@@ -36,6 +36,129 @@ public sealed class PaintGraph2D
         return new PaintGraph2D(new SolidPaintNode2D(color));
     }
 
+    /// <summary>Creates a bounded gradient along the nearest segment's cumulative logical arclength.</summary>
+    /// <param name="points">Two to1025 finite vertices; adjacent duplicates are normalized.</param>
+    /// <param name="stops">Two to256 copied nondecreasing stops in [0,1], extended by endpoint colors.</param>
+    /// <param name="interpolateSrgb">Interpolate straight-alpha sRGB, then decode once.</param>
+    /// <returns>An immutable path-coordinate paint. Self-crossing ties prefer the earliest segment.</returns>
+    public static PaintGraph2D PolylineGradient(ReadOnlySpan<Vector2> points, ReadOnlySpan<ColorStop2D> stops, bool interpolateSrgb = false)
+    {
+        if (points.Length is < 2 or > 1025 || stops.Length is < 2 or > 256)
+        {
+            throw new ArgumentOutOfRangeException(nameof(points));
+        }
+
+        var normalized = new List<Vector2>(points.Length);
+        double total = 0;
+        foreach (Vector2 point in points)
+        {
+            ModelValidation2D.Vector(point, nameof(points));
+            if (MathF.Abs(point.X) > 1e12f || MathF.Abs(point.Y) > 1e12f)
+            {
+                throw new ArgumentOutOfRangeException(nameof(points));
+            }
+
+            if (normalized.Count > 0)
+            {
+                if (normalized[^1] == point)
+                {
+                    continue;
+                }
+
+                double dx = (double)point.X - normalized[^1].X;
+                double dy = (double)point.Y - normalized[^1].Y;
+                double length = Math.Sqrt((dx * dx) + (dy * dy));
+                if (length < 0.0001 || length > 1e12 || total + length > 1e12)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(points), "Polyline edge/total lengths must remain in the supported finite range.");
+                }
+
+                total += length;
+            }
+
+            normalized.Add(point);
+        }
+
+        if (normalized.Count < 2)
+        {
+            throw new ArgumentException("The polyline must contain a nonzero edge.", nameof(points));
+        }
+
+        IReadOnlyList<ColorStop2D> snapshot = SnapshotStops(stops);
+        if (snapshot[0].Offset < 0 || snapshot[^1].Offset > 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(stops));
+        }
+
+        return new PaintGraph2D(new PolylinePaintNode2D(Array.AsReadOnly(normalized.ToArray()), snapshot, interpolateSrgb));
+    }
+
+    /// <summary>Creates a borrowed image pattern along the nearest polyline, without per-segment draw overlap.</summary>
+    /// <param name="points">Two to1025 copied finite vertices; duplicates normalize, coordinate/total distance magnitude limited to2^20 logical pixels.</param>
+    /// <param name="pattern">Image descriptor; PatternToLocal maps texels to (cumulative distance, signed lateral distance).</param>
+    /// <returns>Immutable bounded paint. This is nearest-line UV mapping, not an exact stroke-mesh or MapLibre importer.</returns>
+    public static PaintGraph2D PolylineImagePattern(ReadOnlySpan<Vector2> points, ImagePattern2D pattern)
+    {
+        var image = (ImagePaintNode2D)ImagePattern(pattern).Root;
+        var line = (PolylinePaintNode2D)PolylineGradient(points, [new(0, new(0, 0, 0, 1)), new(1, new(1, 1, 1, 1))]).Root;
+        double total = 0;
+        for (int i = 0; i < line.Points.Count; i++)
+        {
+            Vector2 point = line.Points[i];
+            if (MathF.Abs(point.X) > 1048576 || MathF.Abs(point.Y) > 1048576)
+            {
+                throw new ArgumentOutOfRangeException(nameof(points));
+            }
+
+            if (i > 0)
+            {
+                total += Vector2.Distance(line.Points[i - 1], point);
+            }
+        }
+
+        if (total > 1048576)
+        {
+            throw new ArgumentOutOfRangeException(nameof(points));
+        }
+
+        return new PaintGraph2D(new PolylineImagePaintNode2D(line.Points, image.Pattern));
+    }
+
+    /// <summary>Creates a bounded polyline gradient preserving explicit original source fractions.</summary>
+    /// <param name="points">Two to1025 finite distinct adjacent vertices, in the base polyline factory range.</param>
+    /// <param name="sourceProgress">Matching strictly increasing fractions in [0,1], distinct also after float conversion.</param>
+    /// <param name="stops">Two to256 normalized copied color stops.</param>
+    /// <param name="interpolateSrgb">Interpolate straight-alpha sRGB before decoding.</param>
+    /// <returns>Paint with per-edge source interpolation; clipped subsets are never renormalized to0..1.</returns>
+    public static PaintGraph2D PolylineGradient(ReadOnlySpan<Vector2> points, ReadOnlySpan<double> sourceProgress, ReadOnlySpan<ColorStop2D> stops, bool interpolateSrgb = false)
+    {
+        if (sourceProgress.Length != points.Length)
+        {
+            throw new ArgumentException("Source fractions must match polyline vertices.", nameof(sourceProgress));
+        }
+
+        PaintGraph2D basis = PolylineGradient(points, stops, interpolateSrgb);
+        var node = (PolylinePaintNode2D)basis.Root;
+        if (node.Points.Count != points.Length)
+        {
+            throw new ArgumentException("Source fractions require distinct adjacent geometry vertices.", nameof(points));
+        }
+
+        float previous = -1;
+        foreach (double fraction in sourceProgress)
+        {
+            float value = (float)fraction;
+            if (!double.IsFinite(fraction) || fraction < 0 || fraction > 1 || value <= previous)
+            {
+                throw new ArgumentOutOfRangeException(nameof(sourceProgress), "Source fractions must be finite and float-distinct in [0,1].");
+            }
+
+            previous = value;
+        }
+
+        return new PaintGraph2D(node with { SourceProgress = Array.AsReadOnly(sourceProgress.ToArray()) });
+    }
+
     /// <summary>Creates a two-point gradient, normalized to the equivalent three-point definition.</summary>
     /// <param name="start">The finite start point.</param>
     /// <param name="end">The distinct finite end point.</param>
@@ -143,18 +266,49 @@ public sealed class PaintGraph2D
         return new PaintGraph2D(new ImagePaintNode2D(pattern with { }));
     }
 
-    /// <summary>Masks paint with an MSDF or MTSDF atlas region, retaining sharp corners under magnification.</summary>
+    /// <summary>Masks paint with a linear signed-distance atlas region at the default 0.5 contour.</summary>
     /// <param name="pattern">The borrowed linear RGBA atlas, integer source region and source-relative transform. Sampling is normalized to raw, linear-filtered channels with transparent extension.</param>
     /// <param name="distanceRange">The positive finite total encoded range in source texels; 0.5 is the contour and values above 0.5 are inside.</param>
     /// <param name="paint">The immutable paint in the same logical coordinates as the field.</param>
-    /// <param name="mode">RGB median for MSDF, with alpha true-distance minification fallback for MTSDF.</param>
+    /// <param name="mode">RGB median for MSDF, alpha minification fallback for MTSDF, or alpha-only distance.</param>
     /// <returns>The immutable masked paint graph, borrowing the atlas until GPU completion.</returns>
     public static PaintGraph2D DistanceField(ImagePattern2D pattern, float distanceRange, PaintGraph2D paint, DistanceFieldMode2D mode = DistanceFieldMode2D.Msdf)
+        => DistanceField(pattern, distanceRange, paint, mode, 0.5f);
+
+    /// <summary>Masks paint using linear distance channels with an explicitly declared encoded contour.</summary>
+    /// <param name="pattern">Borrowed raw linear atlas region and source-relative transform.</param>
+    /// <param name="distanceRange">Positive finite total distance range in source texels.</param>
+    /// <param name="paint">Child paint, independent of the distance-channel values.</param>
+    /// <param name="mode">RGB median, MTSDF or alpha-only distance selection.</param>
+    /// <param name="contour">Finite encoded zero-distance value strictly between zero and one.</param>
+    /// <returns>An immutable mask borrowing the atlas through GPU completion.</returns>
+    public static PaintGraph2D DistanceField(ImagePattern2D pattern, float distanceRange, PaintGraph2D paint, DistanceFieldMode2D mode, float contour)
+        => DistanceField(pattern, distanceRange, paint, mode, contour, 0);
+
+    /// <summary>Masks child paint with an explicitly feathered linear distance field.</summary>
+    /// <param name="pattern">Borrowed raw linear atlas and source-relative transform.</param>
+    /// <param name="distanceRange">Positive finite encoded range in source texels.</param>
+    /// <param name="paint">Independent child paint.</param>
+    /// <param name="mode">Distance-channel interpretation.</param>
+    /// <param name="contour">Encoded zero-distance value in(0,1).</param>
+    /// <param name="feather">Finite transition half-width in source texels, from zero to256.</param>
+    /// <returns>A distance mask retaining the wider of explicit feather and native antialiasing.</returns>
+    public static PaintGraph2D DistanceField(ImagePattern2D pattern, float distanceRange, PaintGraph2D paint, DistanceFieldMode2D mode, float contour, float feather)
     {
         ArgumentNullException.ThrowIfNull(pattern);
         ArgumentNullException.ThrowIfNull(paint);
         ArgumentNullException.ThrowIfNull(pattern.View);
         ModelValidation2D.Positive(distanceRange, nameof(distanceRange));
+        if (!float.IsFinite(contour) || contour <= 0 || contour >= 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(contour));
+        }
+
+        if (!float.IsFinite(feather) || feather < 0 || feather > 256)
+        {
+            throw new ArgumentOutOfRangeException(nameof(feather));
+        }
+
         ModelValidation2D.EnumValue(mode, nameof(mode));
         if (pattern.View.Info.Format is not TextureFormat.Rgba8Unorm and not TextureFormat.Rgba16Float)
         {
@@ -168,7 +322,7 @@ public sealed class PaintGraph2D
             TileY = ImageTileMode2D.Decal,
             Filter = ImageFilter2D.Linear,
         }).Root;
-        return Unary(new DistanceFieldPaintNode2D(normalized.Pattern, distanceRange, mode, paint.Root), paint);
+        return Unary(new DistanceFieldPaintNode2D(normalized.Pattern, distanceRange, mode, paint.Root) { Contour = contour, Feather = feather }, paint);
     }
 
     /// <summary>Multiplies the completed child graph's premultiplied RGBA once.</summary>

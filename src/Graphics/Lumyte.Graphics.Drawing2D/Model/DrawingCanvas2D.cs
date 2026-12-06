@@ -32,6 +32,14 @@ public abstract class DrawingCanvas2D
         _recording = true;
     }
 
+    /// <summary>Selects FillPath shape antialiasing without changing paint filtering or geometric clip sampling.</summary>
+    /// <param name="enabled">True integrates the path mask; false tests the physical pixel center.</param>
+    public void SetPathAntialias(bool enabled)
+    {
+        RequireRecording();
+        _state = _state with { PathAntialias = enabled };
+    }
+
     /// <summary>Saves the current transform and clip within the current recording scope.</summary>
     public void Save()
     {
@@ -102,8 +110,9 @@ public abstract class DrawingCanvas2D
     /// <summary>Intersects the clip with a hard, half-open device-space pixel ownership rectangle.</summary>
     /// <remarks>Pixel centers inside the transformed [minimum, maximum) rectangle own all shape samples.
     /// Target pixel scale is applied during preparation; geometry is not snapped. Axis-aligned scales,
-    /// translations and reflections are supported. Rotation or shear, including replay and retained
-    /// transforms, throws <see cref="NotSupportedException"/> during preparation. Use ClipRect for an antialiased UI boundary.</remarks>
+    /// translations and reflections use the rectangle fast path. Rotation and shear, including replay
+    /// and retained transforms, use bounded pixel-center ownership masks with shared-edge tie handling.
+    /// Ownership cannot participate in clip unions. Use ClipRect for an antialiased UI boundary.</remarks>
     /// <param name="rect">The finite logical rectangle with nonnegative dimensions.</param>
     public void ClipOwnershipRect(Rect2D rect)
     {
@@ -184,7 +193,7 @@ public abstract class DrawingCanvas2D
                 clip = clip.Add(element with { Transform = element.Transform * _state.Transform });
             }
 
-            _commands.Add(command with { State = new(command.State.Transform * _state.Transform, clip) });
+            _commands.Add(command with { State = command.State with { Transform = command.State.Transform * _state.Transform, Clip = clip } });
         }
     }
 

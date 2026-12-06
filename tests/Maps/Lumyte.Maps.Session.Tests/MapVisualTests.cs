@@ -235,7 +235,7 @@ public sealed partial class MapVisualTests
         Assert.Equal(255, pixels[offset + 3]);
     }
 
-    private static async Task<byte[]> RenderAsync(IGraphicDevice device, DrawList2D? direct, DrawingSceneReadLease2D? retained, float dpi)
+    private static async Task<byte[]> RenderAsync(IGraphicDevice device, DrawList2D? direct, DrawingSceneReadLease2D? retained, float dpi, MapSpriteAtlasUse? spriteUse = null, MapSpriteCatalogUse? spriteCatalogUse = null)
     {
         uint width = (uint)(512 * dpi);
         uint height = (uint)(128 * dpi);
@@ -267,8 +267,12 @@ public sealed partial class MapVisualTests
         commands.Barrier(new BufferBarrierDesc<byte> { Buffer = readback.SliceElements(0, readback.Count), Before = copyWrite, After = new(PipelineStage.Host, ResourceAccess.HostRead) });
         commands.Finish();
         using IGraphicsSubmission submission = device.Queue.Submit([commands]);
+        spriteUse?.AttachSubmission(submission);
+        spriteCatalogUse?.AttachSubmission(submission);
         frame?.AttachSubmission(submission);
         await submission.WaitAsync();
+        spriteUse?.Retire();
+        spriteCatalogUse?.Retire();
         await readback.MapAsync();
         byte[] padded = new byte[readback.Count];
         readback.CopyTo(padded);

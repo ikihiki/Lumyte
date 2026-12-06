@@ -88,9 +88,20 @@ internal static class ModelValidation2D
     {
         ArgumentNullException.ThrowIfNull(style, name);
         Positive(style.Width, name);
+        if (!float.IsFinite(style.EdgeSoftness) || style.EdgeSoftness < 0 || style.EdgeSoftness > 65536 || !float.IsFinite(style.Width + (2 * style.EdgeSoftness)))
+        {
+            throw new ArgumentOutOfRangeException(name, "Stroke edge softness must be in [0,65536] with finite expanded width.");
+        }
+
         EnumValue(style.Cap, name);
         EnumValue(style.Join, name);
         Finite(style.MiterLimit, name);
+        Finite(style.RoundLimit, name);
+        if (style.RoundLimit < 0)
+        {
+            throw new ArgumentOutOfRangeException(name, "The round limit must be nonnegative.");
+        }
+
         if (style.MiterLimit < 1)
         {
             throw new ArgumentOutOfRangeException(name, "The miter limit must be at least one.");

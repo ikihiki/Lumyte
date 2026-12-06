@@ -148,7 +148,7 @@ float4 imagePattern(DrawingInstruction n,float2 p)
 float distanceFieldCoverage(DrawingInstruction n,float2 p)
 {
     float4 distances=imagePattern(n,p);
-    float sd=max(min(distances.r,distances.g),min(max(distances.r,distances.g),distances.b));
+    float sd=n.D.y==2 ? distances.a : max(min(distances.r,distances.g),min(max(distances.r,distances.g),distances.b));
     // This is the affine equivalent of fwidth(sourceTexel), independent of divergent
     // paint evaluation. Distances are numerical data, never decoded as sRGB or alpha-premultiplied.
     float2 footprint=max(abs(float2(n.T0.x,n.T1.x))+abs(float2(n.T0.y,n.T1.y)),float2(1e-10));
@@ -163,7 +163,9 @@ float distanceFieldCoverage(DrawingInstruction n,float2 p)
     float screenRange=n.D.x*0.5*(1/footprint.x+1/footprint.y);
     // evaluate is integrated over 4x4 correlated shape/clip samples. A quarter-pixel
     // ramp here avoids applying a full-pixel reconstruction filter sixteen times.
-    return saturate((sd-0.5)*screenRange*4+0.5);
+    float slope=screenRange*4;
+    if(n.D.w>0) slope=min(slope,n.D.x/(2*n.D.w));
+    return saturate((sd-n.D.z)*slope+0.5);
 }
 float pathCoverage(DrawingInstruction n,float2 p)
 {
@@ -175,7 +177,7 @@ float pathCoverage(DrawingInstruction n,float2 p)
         if(edge.y<=p.y && edge.w>p.y && side>0) winding++;
         if(edge.w<=p.y && edge.y>p.y && side<0) winding--;
     }
-    return n.Mode==0 ? (winding!=0 ? 1 : 0) : ((abs(winding)%2)!=0 ? 1 : 0);
+    return (n.Mode&1)==0 ? (winding!=0 ? 1 : 0) : ((abs(winding)%2)!=0 ? 1 : 0);
 }
 float meshCoverage(DrawingInstruction n,float2 p)
 {
@@ -191,6 +193,42 @@ float meshCoverage(DrawingInstruction n,float2 p)
         if(u>=0 && v>=0 && w>=0) result=max(result,saturate(u*a.z+v*b.z+w*c.z));
     }
     return result;
+}
+float2 polylineImageCoordinates(DrawingInstruction n,float2 p)
+{
+    float best=3.4e38;
+    float2 coordinate=0;
+    for(uint edge=0;edge<min(uint(n.D.y),1024u);edge++)
+    {
+        float4 points=arguments.Data.Load(uint(n.D.x)+edge*2);
+        float4 metric=arguments.Data.Load(uint(n.D.x)+edge*2+1);
+        float2 delta=points.zw-points.xy, relative=p-points.xy;
+        float along=saturate(dot(relative/metric.y,delta/metric.y));
+        float2 residual=relative-delta*along;
+        float distance=dot(residual,residual);
+        if(distance<best)
+        {
+            best=distance;
+            coordinate=float2(metric.x+along*metric.y,cross2(delta/metric.y,relative));
+        }
+    }
+    float4 row0=arguments.Data.Load(n.First),row1=arguments.Data.Load(n.First+1);
+    return float2(dot(row0.xyz,float3(coordinate,1)),dot(row1.xyz,float3(coordinate,1)));
+}
+float polylineProgress(DrawingInstruction n,float2 p)
+{
+    float best=3.4e38, progress=0;
+    for(uint edge=0;edge<min(uint(n.D.y),1024u);edge++)
+    {
+        float4 points=arguments.Data.Load(uint(n.D.x)+edge*2);
+        float4 metric=arguments.Data.Load(uint(n.D.x)+edge*2+1);
+        float2 delta=points.zw-points.xy, relative=p-points.xy;
+        float along=saturate(dot(relative/metric.y,delta/metric.y));
+        float2 residual=relative-delta*along;
+        float distance=dot(residual,residual);
+        if(distance<best) { best=distance; progress=n.D.w>0 ? metric.z+along*metric.w : (metric.x+along*metric.y)/n.D.z; }
+    }
+    return saturate(progress);
 }
 float4 evaluate<let capacity : int>(float2 pixel)
 {
@@ -212,12 +250,28 @@ float4 evaluate<let capacity : int>(float2 pixel)
             value=length(max(q,0))+min(max(q.x,q.y),0)<=n.B.x && all(n.A.zw>0) ? 1 : 0;
         }
         else if(n.Kind==3) value=distance(p,n.A.xy)<n.A.z ? 1 : 0;
-        else if(n.Kind==4) value=pathCoverage(n,p);
+        else if(n.Kind==4)
+        {
+            float2 center=floor(pixel)+0.5;
+            float2 pathPoint=(n.Mode&2)!=0 ? float2(dot(n.T0.xyz,float3(center,1)),dot(n.T1.xyz,float3(center,1))) : p;
+            value=pathCoverage(n,pathPoint);
+        }
         else if(n.Kind==5)
         {
             float2 center=floor(pixel)+0.5;
             float2 meshPoint=n.Mode==1 ? float2(dot(n.T0.xyz,float3(center,1)),dot(n.T1.xyz,float3(center,1))) : p;
             value=meshCoverage(n,meshPoint);
+        }
+        else if(n.Kind==18)
+        {
+            float coverage=0;
+            for(uint slice=0;slice<min(n.Count,16u);slice++)
+            {
+                float4 header=arguments.Data.Load(n.First+slice);
+                DrawingInstruction part=n; part.First=uint(header.x); part.Count=uint(header.y);
+                coverage+=header.z*meshCoverage(part,p);
+            }
+            value=saturate(coverage);
         }
         else if(n.Kind==6)
         {
@@ -268,6 +322,8 @@ float4 evaluate<let capacity : int>(float2 pixel)
                 value=arguments.Data.Load(n.First+(angle<n.A.z ? 1 : (n.Count-1)*2+1));
             }
         }
+        else if(n.Kind==19) value=colorLine(n,polylineProgress(n,p));
+        else if(n.Kind==20) value=imagePattern(n,polylineImageCoordinates(n,p));
         else if(n.Kind==9) value=imagePattern(n,p);
         else if(n.Kind==10) value=values[n.First]*n.A.x;
         else if(n.Kind==11) value=values[n.First]*values[n.Count];
@@ -337,11 +393,16 @@ float4 main(float4 position : SV_Position) : SV_Target0
                 float2 global=p+arguments.PixelOrigin.xy;
                 float4 source=graphSample(arguments.SourceTexture,arguments.SourceBounds,global)*arguments.Opacity;
                 sample=source*coverage;
-                if(arguments.GraphMode==2) sample+=graphSample(arguments.OriginalTexture,arguments.OriginalBounds,global)*(1-coverage);
+                if(arguments.GraphMode>=2)
+                {
+                    float4 backdrop=graphSample(arguments.OriginalTexture,arguments.OriginalBounds,global);
+                    sample=arguments.GraphMode==2 ? sample+backdrop*(1-coverage)
+                        : composite(source,backdrop,arguments.GraphMode-3)*coverage+backdrop*(1-coverage);
+                }
             }
             result+=sample;
         }
     }
-    if(arguments.GraphMode==2 && totalCoverage==0) discard;
+    if(arguments.GraphMode>=2 && totalCoverage==0) discard;
     return result/16;
 }

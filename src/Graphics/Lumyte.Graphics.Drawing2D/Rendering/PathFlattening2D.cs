@@ -128,7 +128,9 @@ internal static class PathFlattening2D
                 Vector2 center = points[i];
                 var before = Vector2.Normalize(center - points[(i + points.Count - 1) % points.Count]);
                 var after = Vector2.Normalize(points[(i + 1) % points.Count] - center);
-                if (style.Join == LineJoin2D.Round)
+                double cosine = Math.Clamp((double)Vector2.Dot(before, after), -1, 1);
+                bool roundedMiter = style.Join == LineJoin2D.Round && style.RoundLimit > 0 && cosine > -1 && Math.Sqrt(2 / (1 + cosine)) <= style.RoundLimit;
+                if (style.Join == LineJoin2D.Round && !roundedMiter)
                 {
                     Disc(center);
                     continue;
@@ -145,10 +147,10 @@ internal static class PathFlattening2D
                 Vector2 n1 = new Vector2(-after.Y, after.X) * (half * sign);
                 Vector2 a = center + n0;
                 Vector2 b = center + n1;
-                if (style.Join == LineJoin2D.Miter)
+                if (style.Join == LineJoin2D.Miter || roundedMiter)
                 {
                     Vector2 miter = a + (before * (Cross(b - a, after) / turn));
-                    if (Vector2.Distance(miter, center) <= style.MiterLimit * half)
+                    if (roundedMiter || Vector2.Distance(miter, center) <= style.MiterLimit * half)
                     {
                         Triangle(a, miter, center);
                         Triangle(miter, b, center);

@@ -181,6 +181,93 @@ device、renderer、target、commands の初期化と target の ColorAttachment
 
 `DrawingCanvas2D.ClipOwnershipRect(rect)`は、通常のアンチエイリアス付き`ClipRect`によるUI境界とは別の矩形を記録します。準備時にtargetのpixel scaleと原点を適用し、変換後のdevice座標における半開領域`[minimum, maximum)`内に中心があるpixelを丸ごと含めます。含まれたpixelは形状・paintのすべてのアンチエイリアス用サンプルを維持するため、隣接する半透明の余白付き描画で、端数位置の継ぎ目に部分clip coverageが重ねて乗算されません。変えるのは所有範囲だけで、カメラ座標や形状は変更しません。
 
-平行移動、軸平行の拡縮、反転に対応します。記録、Replay、保持型sceneの変換で加わる回転・せん断は準備時に明示的に拒否し、アンチエイリアス付きclipへ暗黙に切り替えません。特異変換は空領域になります。Replayと保持型ページの再配置でも所有情報を維持し、構造的なclip cacheは所有範囲とアンチエイリアス形状を区別します。外側のUI境界には通常の`ClipRect`を使用してください。
+平行移動、軸平行の拡縮、反転は既存の矩形fast pathで処理します。記録、Replay、保持型sceneの変換で加わる回転・せん断にも対応します。共有端点をdevice座標へ変換し、向きを正規化した共有辺のFMA winding判定をpixel中心で評価します。所有したpixelは16サンプルすべてを維持し、所有しないpixelはすべて除外します。所有clipのunionは非対応です。特異変換は空領域になります。Replayと保持型ページの再配置でも所有情報を維持し、構造的なclip cacheは所有範囲とアンチエイリアス形状を区別します。外側のUI境界には通常の`ClipRect`を使用してください。
 
 共有端点を持つ呼出側は `ClipOwnershipRect(Vector2 minimum, Vector2 maximum)` で幅への変換と再加算を避け、端点をそのまま記録できます。矩形 overload と同じ device 中心の所有・変換契約を使います。
+
+## FillPath shape coverage selection
+
+`DrawingCanvas2D.SetPathAntialias(bool)` records an immutable
+`DrawingState2D.PathAntialias` snapshot, default true. Save/Restore and fresh Begin
+retain/reset it like other state; immediate replay and retained scene transform/
+clip rebasing preserve each recorded command's value rather than replacing it
+with the caller's current setting. It affects FillPath only, not strokes, mesh
+coverage, paint/image filtering, distance-field reconstruction or geometric clips.
+
+Enabled paths keep integrated subpixel shape coverage. Disabled paths evaluate
+winding at the physical target pixel center, while paint and clip sampling remain
+unchanged. Both nonzero and even-odd rules are retained. The existing native path
+mode carries bit0 for fill rule and bit1 for pixel-center shape coverage; fixed
+record and generic paint-program shader routes interpret both bits. Typed GPU
+record size/layout is unchanged. No new offscreen target, image allocation,
+resource ownership or submission lifetime is introduced. This is a path mask
+control, not a promise that filtered paints or geometric clip edges become binary.
+
+Rounded polygon path preparation
+-------------------------------
+PathBuilder2D.AddRoundedPolygon appends a closed quadratic-rounded contour while
+preserving input winding. cornerDistance trims along each adjacent edge (not a
+circular radius), clamped to half both edge lengths to avoid crossing neighboring
+corner cuts. Adjacent duplicate and repeated closing vertices normalize before
+construction. Input is bounded to at most65536 vertices; generation checks
+cancellation and commits segments only after complete validation/preparation.
+No native resources or references to mutable vertex input are retained. Opposite
+winding contours can be appended for holes. This is a logical-coordinate path
+primitive, not MapLibre meter-distance conversion or an arbitrary polygon offset
+/ boolean repair algorithm.
+
+### Bounded soft stroke coverage
+
+`StrokeStyle2D.EdgeSoftness` is a nonnegative logical edge-ramp half-width,
+bounded to 65,536 and a finite expanded stroke width. Zero keeps the original
+single-mask lowering. Positive values integrate sixteen stroke union masks at
+smoothstep-weighted widths before applying paint once. Self-crossings and the
+triangles inside a stroke do not create darker overlapping paint. This is a
+bounded stepped approximation, not a Gaussian convolution or a blur of a
+completed scene. Butt caps retain their tangential cutoff; round/square cap
+expansion follows each sampled width.
+
+Both the instruction renderer (shape18) and compact records (shape10) carry
+sixteen float descriptors containing numeric payload offset, triangle count and
+weight. Compact records remap offsets and include all descriptors and triangle
+ranges in fixed-stream admission; no GPU resource ownership changes. Existing
+geometry/payload/instruction caps still reject excess preparation. Scissors use
+the expanded width, including square caps and miter/round-limit envelopes.
+Caller transforms and target DPI scale both the stroke and its softness.
+
+### Bounded polyline-arclength paint
+
+`PaintGraph2D.PolylineGradient` snapshots a finite polyline and a normalized color
+line. It accepts2..1025 input vertices and2..256 ordered stops in[0,1]; adjacent
+duplicate vertices normalize away. Coordinates have magnitude<=1e12, nonzero
+edges have lengths>=0.0001, and individual/total lengths stay<=1e12. Caller
+arrays are not retained. Endpoint colors pad outside the stop interval.
+
+The nearest centerline segment determines normalized cumulative logical
+arclength. At equal distances the earliest segment wins; corners, self-crossing
+features and heavily nonuniform transforms are not a stroke-mesh interpolation
+or geodesic metric. Both linear-light premultiplied interpolation and optional
+straight-alpha sRGB interpolation reuse existing color-line semantics. Paint
+transforms, opacity, clipping and retained drawing compose normally.
+
+Instruction paint19 and compact paint-directory leaf10 carry copied segment
+endpoints/cumulative metrics and stop data. The96-byte draw ABI is unchanged;
+compact admission/copying accounts for both ranges and remaps their offsets.
+No GPU resource borrowing or asynchronous ownership is introduced.
+
+#### Original source-fraction transfer
+
+The `PolylineGradient(points, sourceProgress, stops, ...)` overload snapshots
+explicit fractions for each vertex. Fractions must match the point count, be
+strictly increasing in[0,1] and remain distinct after float conversion; adjacent
+geometry duplicates reject rather than silently dropping their fraction.
+Nonuniform per-edge fractions and clipped subranges are preserved, never
+renormalized to local0..1. Existing geometry/stop caps still apply.
+
+The existing metric vector's spare channels carry each edge's original fraction
+start/delta. A descriptor flag selects these channels in both shader backends;
+compact relocation preserves it. No ABI or resource-count increase is needed.
+Nearest-centerline projection still determines the edge and interpolation
+parameter, so join/self-intersection and extreme-precision restrictions remain.
+
+Affine ownership masks share existing preparation limits: 4096 captured clip elements, 65536 aggregate edges (four per affine owner), 1048576 mask pixels and 268435456 conservative sample-edge work. The existing clip cache and vector payload limits also apply. Oversized masks fail before allocation; no shader or GPU payload ABI is added. Outer antialiased clip samples remain independent of the hard ownership decision.

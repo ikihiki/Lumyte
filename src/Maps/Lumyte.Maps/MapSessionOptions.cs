@@ -34,6 +34,12 @@ public sealed record MapSessionOptions
     /// <summary>Gets the conservative per-record CPU conversion reservation, separate from tile residency.</summary>
     public long MaxRecordingCpuBytes { get; init; } = 64 * 1024 * 1024;
 
+    /// <summary>Gets the maximum isolated opacity/blend groups per record; physical offscreen capacity is additionally the host graph's responsibility.</summary>
+    public int MaxOpacityLayers { get; init; } = 16;
+
+    /// <summary>Gets total logical viewport pixels admitted across opacity/blend groups; not a DPI-adjusted native byte claim.</summary>
+    public long MaxOpacityLayerLogicalPixels { get; init; } = 16777216;
+
     /// <summary>Gets the CPU storage and build reservation budget.</summary>
     public long MaxResidentCpuBytes { get; init; } = 128 * 1024 * 1024;
 

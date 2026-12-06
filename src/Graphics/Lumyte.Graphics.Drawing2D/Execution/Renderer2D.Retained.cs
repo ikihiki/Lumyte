@@ -60,7 +60,7 @@ public sealed partial class Renderer2D
 
                 Matrix3x2 combined = command.State.Transform * transform;
                 ModelValidation2D.Matrix(combined, nameof(transform));
-                result.Add(command with { State = new(combined, clip) });
+                result.Add(command with { State = command.State with { Transform = combined, Clip = clip } });
             }
         }
 

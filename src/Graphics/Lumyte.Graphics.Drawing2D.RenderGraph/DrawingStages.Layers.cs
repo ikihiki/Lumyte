@@ -40,6 +40,11 @@ public static partial class DrawingStages
                 cancellationToken.ThrowIfCancellationRequested();
                 if (commands[index] is BeginLayerCommand2D layer)
                 {
+                    if (layer.Options.BlendMode != CompositeMode2D.SrcOver && (geometry.Description.Usage & TextureUsage.Sampled) == 0)
+                    {
+                        throw new ArgumentException("Layer blending requires a Sampled parent target.", nameof(target));
+                    }
+
                     int closing = LayerEnd(commands, index, end);
                     EffectPixelRect bounds = PixelBounds(layer.Options.ContentBounds, layer.State.Transform, geometry.PixelScale);
                     if (layer.Options.ContentBounds.Width != 0 && layer.Options.ContentBounds.Height != 0 && !bounds.IsEmpty)

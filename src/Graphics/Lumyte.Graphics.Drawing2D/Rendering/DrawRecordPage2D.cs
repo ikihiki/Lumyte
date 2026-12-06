@@ -201,6 +201,16 @@ internal sealed class DrawRecordPage2D
 
             DrawingInstruction shape = program.Instructions[(int)terminal.First];
             numeric = checked(numeric + AdditionalCopy(program.Data, shape.First, shape.Kind == 4 ? shape.Count : shape.Kind == 5 ? checked(shape.Count * 3) : 0));
+            if (shape.Kind == 18)
+            {
+                numeric = checked(numeric + shape.Count);
+                for (uint index = 0; index < shape.Count; index++)
+                {
+                    Vector4 slice = program.Data[checked((int)(shape.First + index))];
+                    numeric = checked(numeric + AdditionalCopy(program.Data, (uint)slice.X, checked((uint)slice.Y * 3)));
+                }
+            }
+
             if (shape.Kind is 13 or 14)
             {
                 DrawingInstruction descriptor = shape;
@@ -286,6 +296,17 @@ internal sealed class DrawRecordPage2D
             else if (n.Kind is 6 or 7 or 8)
             {
                 numeric = checked(numeric + AdditionalCopy(program.Data, n.First, checked(n.Count * 2)) + (n.Kind == 8 ? 4ul : 5ul));
+            }
+            else if (n.Kind == 19)
+            {
+                numeric = checked(numeric + AdditionalCopy(program.Data, n.First, checked(n.Count * 2))
+                    + AdditionalCopy(program.Data, (uint)n.D.X, checked((uint)n.D.Y * 2)) + 4);
+            }
+            else if (n.Kind == 20)
+            {
+                numeric = checked(numeric + AdditionalCopy(program.Data, n.First, 2)
+                    + AdditionalCopy(program.Data, (uint)n.D.X, checked((uint)n.D.Y * 2)) + 4);
+                images++;
             }
             else if (n.Kind is 9 or 15)
             {
@@ -392,6 +413,7 @@ internal sealed class DrawRecordPage2D
             5 => shape.Mode == 1 ? 6u : 5u,
             13 => 7,
             14 => 8,
+            18 => 10,
             _ => throw new NotSupportedException("Unknown logical draw shape."),
         };
         uint offset = 0, count = 0;
@@ -399,6 +421,22 @@ internal sealed class DrawRecordPage2D
         {
             count = shape.Count;
             offset = Copy(program.Data, shape.First, checked(shape.Count * (kind == 4 ? 1u : 3u)));
+        }
+        else if (kind == 10)
+        {
+            count = shape.Count;
+            offset = checked((uint)Numeric.Count);
+            for (uint index = 0; index < count; index++)
+            {
+                Numeric.Add(Vector4.Zero);
+            }
+
+            for (uint index = 0; index < count; index++)
+            {
+                Vector4 slice = program.Data[checked((int)(shape.First + index))];
+                uint first = Copy(program.Data, (uint)slice.X, checked((uint)slice.Y * 3));
+                Numeric[checked((int)(offset + index))] = new(first, slice.Y, slice.Z, 0);
+            }
         }
         else if (kind is 7 or 8)
         {
@@ -510,7 +548,7 @@ internal sealed class DrawRecordPage2D
         => MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref left, 1)).SequenceEqual(MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref right, 1)));
 
     private static ImagePaintData2D ImageDescriptor(DrawingInstruction n, uint child)
-        => new(n.T0, n.T1, n.A, new(n.B.X, n.B.Y, n.Kind == 15 ? n.D.X : 0, 0), child, checked((uint)n.B.Z), checked((uint)n.B.W), checked((uint)n.C.X), checked((uint)n.C.Y), n.Kind == 15 ? checked((uint)n.D.Y) : 0, 0, 0, null!, null!);
+        => new(n.T0, n.T1, n.A, new(n.B.X, n.B.Y, n.Kind == 15 ? n.D.X : 0, n.Kind == 15 ? n.D.Z : 0), child, checked((uint)n.B.Z), checked((uint)n.B.W), checked((uint)n.C.X), checked((uint)n.C.Y), n.Kind == 15 ? checked((uint)n.D.Y) : 0, n.Kind == 15 ? BitConverter.SingleToUInt32Bits(n.D.W) : 0, 0, null!, null!);
 
     private static Vector4 Bits(uint x, uint y, uint z, uint w) => new(
         BitConverter.UInt32BitsToSingle(x), BitConverter.UInt32BitsToSingle(y), BitConverter.UInt32BitsToSingle(z), BitConverter.UInt32BitsToSingle(w));
@@ -566,6 +604,32 @@ internal sealed class DrawRecordPage2D
 
                 Numeric.Add(Bits(stops, n.Count, n.Mode, (uint)n.C.X));
                 kind = n.Kind - 4; length = n.Kind == 8 ? 4u : 5u; break;
+            case 19:
+                uint pathStops = Copy(program.Data, n.First, checked(n.Count * 2));
+                uint edges = Copy(program.Data, (uint)n.D.X, checked((uint)n.D.Y * 2));
+                first = checked((uint)Numeric.Count);
+                Numeric.Add(n.T0); Numeric.Add(n.T1);
+                Numeric.Add(new(edges, n.D.Y, n.D.Z, n.D.W));
+                Numeric.Add(Bits(pathStops, n.Count, n.Mode, (uint)n.C.X));
+                kind = 10; length = 4; break;
+            case 20:
+                uint lineMatrix = Copy(program.Data, n.First, 2);
+                uint lineEdges = Copy(program.Data, (uint)n.D.X, checked((uint)n.D.Y * 2));
+                ImagePaintData2D lineImage = ImageDescriptor(n with { T0 = program.Data[(int)n.First], T1 = program.Data[(int)n.First + 1] }, 0);
+                (IGraphicsTextureView? View, IGraphicsSampler? Sampler) lineIdentity = program.InputIdentity(n);
+                if (!_imageIds.TryGetValue((lineImage, lineIdentity.View, lineIdentity.Sampler), out uint lineImageId))
+                {
+                    lineImageId = checked((uint)Images.Count);
+                    _imageIds.Add((lineImage, lineIdentity.View, lineIdentity.Sampler), lineImageId);
+                    _references.Add((program, index, Images.Count, true));
+                    Images.Add(lineImage);
+                }
+
+                first = checked((uint)Numeric.Count);
+                Numeric.Add(n.T0); Numeric.Add(n.T1);
+                Numeric.Add(new(lineEdges, n.D.Y, n.D.Z, 0));
+                Numeric.Add(Bits(lineImageId, lineMatrix, 0, 0));
+                kind = 11; length = 4; break;
             case 9:
             case 15:
                 uint child = n.Kind == 15 ? Paint(program, n.First, ids) : 0;

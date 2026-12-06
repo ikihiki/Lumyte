@@ -103,7 +103,7 @@ public static partial class DrawingStages
                         var arguments = new SimpleDrawRangeArguments2D(records, run.Reference<Vector4>(page.Numeric), 0, page.Count, size, geometry.PixelOrigin, 0, 0);
                         DrawSimple(encoder, arguments, page.Count, run.ShaderTarget);
                     }
-                    else if (page.Mode == 0)
+                    else if (page.Mode is 0 or 8 or 9)
                     {
                         Draw(encoder, new DrawRangeArguments2D<DrawBasicMetadata2D>(records, run.Reference<DrawBasicMetadata2D>(page.Metadata), 0, page.Count, size, geometry.PixelOrigin, 0, 0), page.Count, run.ShaderTarget);
                     }
@@ -126,7 +126,7 @@ public static partial class DrawingStages
                     encoder.SetPipeline(run.Pipelines[0]);
                     encoder.SetRenderState(new() { Rasterization = new() { Cull = CullMode.None }, ColorTargets = [new() { BlendEnable = !composite.Replace && !composite.HasOriginal, Color = new() { Source = BlendFactor.One, Destination = BlendFactor.OneMinusSourceAlpha }, Alpha = new() { Source = BlendFactor.One, Destination = BlendFactor.OneMinusSourceAlpha } }] });
                     encoder.SetScissor(composite.Scissor);
-                    var arguments = new DrawingArguments(run.Reference<DrawingInstruction>(program.CompositeInstructions), run.Reference<Vector4>(program.CompositeNumeric), (uint)composite.Instructions.Length, composite.ClipRoot, composite.HasOriginal ? 2u : 1u, 1, new(composite.SourceBounds.X, composite.SourceBounds.Y, composite.SourceBounds.Width, composite.SourceBounds.Height), composite.HasOriginal ? new(composite.OriginalBounds.X, composite.OriginalBounds.Y, composite.OriginalBounds.Width, composite.OriginalBounds.Height) : default, new(geometry.PixelOrigin, 0, 0), run.Reference<IGraphicsTextureView>(1), run.Reference<IGraphicsTextureView>(2), run.Samplers[DrawingProgramLayout.Nearest]);
+                    var arguments = new DrawingArguments(run.Reference<DrawingInstruction>(program.CompositeInstructions), run.Reference<Vector4>(program.CompositeNumeric), (uint)composite.Instructions.Length, composite.ClipRoot, composite.BlendMode is { } blend ? 3u + (uint)blend : composite.HasOriginal ? 2u : 1u, 1, new(composite.SourceBounds.X, composite.SourceBounds.Y, composite.SourceBounds.Width, composite.SourceBounds.Height), composite.HasOriginal ? new(composite.OriginalBounds.X, composite.OriginalBounds.Y, composite.OriginalBounds.Width, composite.OriginalBounds.Height) : default, new(geometry.PixelOrigin, 0, 0), run.Reference<IGraphicsTextureView>(1), run.Reference<IGraphicsTextureView>(2), run.Samplers[DrawingProgramLayout.Nearest]);
                     encoder.SetArguments(in arguments);
                     encoder.Draw(3);
                 }

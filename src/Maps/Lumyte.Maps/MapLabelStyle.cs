@@ -6,7 +6,7 @@ using Lumyte.Mathematics.Colors;
 namespace Lumyte.Maps;
 
 /// <summary>An immutable, bounded catalog of shaped point, line and area labels.</summary>
-public sealed class MapLabelStyle
+public sealed partial class MapLabelStyle
 {
     private static readonly MapTileFeature _translationFeature = new(0, MapGeometryType.Point, [], []);
     private readonly Dictionary<string, TextLayout2D> _layouts;
@@ -31,18 +31,18 @@ public sealed class MapLabelStyle
     /// <param name="repeatDistance">Line label spacing in logical pixels; zero places one centered label.</param>
     /// <param name="keepUpright">Normalize line text direction; false preserves directional symbol orientation.</param>
     /// <param name="maxAngle">Maximum bend in degrees between prepared glyph outlines, from zero to 180.</param>
-    /// <param name="pointScale">Nonnegative finite point-symbol scale.</param>
+    /// <param name="pointScale">Nonnegative finite point or curved-line uniform scale.</param>
     /// <param name="pointRotation">Finite clockwise point-symbol rotation in degrees.</param>
     /// <param name="ignorePlacement">Whether accepted labels leave later collision placement unblocked.</param>
     /// <param name="screenTranslation">Logical-pixel translation after placement, scale and rotation.</param>
     /// <param name="screenTranslationExpression">Optional zoom-only translation pair expression.</param>
-    /// <param name="pointRotationExpression">Optional zoom-only point rotation in degrees.</param>
-    /// <param name="pointScaleExpression">Optional zoom-only point scale; halo width remains in logical pixels.</param>
+    /// <param name="pointRotationExpression">Optional feature/zoom point rotation in degrees.</param>
+    /// <param name="pointScaleExpression">Optional feature/zoom point or curved-line scale; halo width remains in logical pixels.</param>
     /// <param name="colorExpression">Optional feature/zoom solid fill override.</param>
     /// <param name="colorOpacity">Opacity multiplied into fill and halo color overrides.</param>
     /// <param name="haloColorExpression">Optional feature/zoom halo color override.</param>
     /// <param name="opacityExpression">Optional feature/zoom opacity multiplier; requires a fill override.</param>
-    /// <param name="haloWidthExpression">Optional camera-only logical halo stroke width, point placement only.</param>
+    /// <param name="haloWidthExpression">Optional feature/zoom logical halo stroke width (feature values at most 512), point or curved-line placement.</param>
     public MapLabelStyle(IReadOnlyDictionary<string, TextLayout2D> layouts, string attributeName = "name", Vector2 offset = default, int maxLayouts = 4096, MapLabelPlacement placement = MapLabelPlacement.Point, bool avoidCollisions = false, float collisionPadding = 2, float haloWidth = 0, SRgba<float>? haloColor = null, float repeatDistance = 0, bool keepUpright = true, float maxAngle = 45, float pointScale = 1, float pointRotation = 0, bool ignorePlacement = false, Vector2 screenTranslation = default, MapStyleExpression? screenTranslationExpression = null, MapStyleExpression? pointRotationExpression = null, MapStyleExpression? pointScaleExpression = null, MapStyleExpression? colorExpression = null, float colorOpacity = 1, MapStyleExpression? haloColorExpression = null, MapStyleExpression? opacityExpression = null, MapStyleExpression? haloWidthExpression = null)
     {
         ArgumentNullException.ThrowIfNull(layouts);
@@ -73,7 +73,7 @@ public sealed class MapLabelStyle
         }
 
         if (!float.IsFinite(pointScale) || pointScale < 0 || !float.IsFinite(pointRotation)
-            || (placement != MapLabelPlacement.Point && (pointScale != 1 || pointRotation != 0)))
+            || ((placement is not MapLabelPlacement.Point and not MapLabelPlacement.AlongLine && pointScale != 1) || (placement is not MapLabelPlacement.Point and not MapLabelPlacement.AlongLine && pointRotation != 0)))
         {
             throw new ArgumentOutOfRangeException(nameof(pointScale));
         }
@@ -88,14 +88,14 @@ public sealed class MapLabelStyle
             throw new ArgumentException("Symbol translation cannot depend on feature data.", nameof(screenTranslationExpression));
         }
 
-        if (pointRotationExpression is not null && (!pointRotationExpression.IsFeatureConstant || placement != MapLabelPlacement.Point))
+        if (pointRotationExpression is not null && placement is not MapLabelPlacement.Point and not MapLabelPlacement.AlongLine)
         {
-            throw new ArgumentException("Rotation expressions require point placement and cannot depend on features.", nameof(pointRotationExpression));
+            throw new ArgumentException("Rotation expressions require point or curved-line placement.", nameof(pointRotationExpression));
         }
 
-        if (pointScaleExpression is not null && (!pointScaleExpression.IsFeatureConstant || placement != MapLabelPlacement.Point))
+        if (pointScaleExpression is not null && placement is not MapLabelPlacement.Point and not MapLabelPlacement.AlongLine)
         {
-            throw new ArgumentException("Scale expressions require camera-only point placement.", nameof(pointScaleExpression));
+            throw new ArgumentException("Scale expressions require point or curved-line placement.", nameof(pointScaleExpression));
         }
 
         if (!float.IsFinite(colorOpacity) || colorOpacity < 0 || colorOpacity > 1)
@@ -108,9 +108,9 @@ public sealed class MapLabelStyle
             throw new ArgumentException("Opacity expressions require a fill override.", nameof(opacityExpression));
         }
 
-        if (haloWidthExpression is not null && (!haloWidthExpression.IsFeatureConstant || placement != MapLabelPlacement.Point))
+        if (haloWidthExpression is not null && placement is not MapLabelPlacement.Point and not MapLabelPlacement.AlongLine)
         {
-            throw new ArgumentException("Halo width expressions require camera-only point placement.", nameof(haloWidthExpression));
+            throw new ArgumentException("Halo width expressions require point or curved-line placement.", nameof(haloWidthExpression));
         }
 
         HaloWidthExpression = haloWidthExpression;
@@ -128,7 +128,7 @@ public sealed class MapLabelStyle
         KeepUpright = keepUpright;
         RepeatDistance = repeatDistance;
         Placement = placement;
-        AvoidCollisions = avoidCollisions;
+        Overlap = avoidCollisions ? MapSymbolOverlap.Never : MapSymbolOverlap.Always;
         IgnorePlacement = ignorePlacement;
         CollisionPadding = collisionPadding;
         HaloWidth = haloWidth;
@@ -170,15 +170,15 @@ public sealed class MapLabelStyle
     public Vector2 ScreenTranslation { get; }
 
     /// <summary>Gets the anchor strategy.</summary>
-    public MapLabelPlacement Placement { get; }
+    public MapLabelPlacement Placement { get; private set; }
 
-    /// <summary>Gets a value indicating whether earlier accepted labels block this pass.</summary>
-    public bool AvoidCollisions { get; }
+    /// <summary>Gets a value indicating whether the static collision policy tests earlier symbols; resolve camera policies with ResolveOverlap.</summary>
+    public bool AvoidCollisions => Overlap != MapSymbolOverlap.Always;
 
     /// <summary>Gets a value indicating whether this label does not block later collision placement.</summary>
-    public bool IgnorePlacement { get; }
+    public bool IgnorePlacement { get; private set; }
 
-    /// <summary>Gets the nonnegative logical-pixel collision margin.</summary>
+    /// <summary>Gets the original scalar collision margin; ResolveCollisionPadding returns configured directional or dynamic insets.</summary>
     public float CollisionPadding { get; }
 
     /// <summary>Gets the outline stroke width, or zero to disable halos.</summary>
@@ -188,43 +188,57 @@ public sealed class MapLabelStyle
     public SRgba<float> HaloColor { get; }
 
     /// <summary>Gets the line label spacing, or zero for one centered label.</summary>
-    public float RepeatDistance { get; }
+    public float RepeatDistance { get; private set; }
 
     /// <summary>Gets a value indicating whether line text is kept upright instead of following source direction.</summary>
-    public bool KeepUpright { get; }
+    public bool KeepUpright { get; private set; }
 
     /// <summary>Gets the maximum bend in degrees between prepared glyph outlines.</summary>
     public float MaxAngle { get; }
 
-    /// <summary>Gets the nonnegative scale of point-symbol geometry and offsets.</summary>
+    /// <summary>Gets the nonnegative uniform scale of point or curved-line geometry and offsets.</summary>
     public float PointScale { get; }
 
-    /// <summary>Gets the clockwise point-symbol rotation in degrees.</summary>
+    /// <summary>Gets additional clockwise point-symbol or along-line glyph rotation in degrees.</summary>
     public float PointRotation { get; }
+
+    /// <summary>Gets the optional bounded local point offset expression.</summary>
+    public MapStyleExpression? PointOffsetExpression { get; private set; }
 
     /// <summary>Gets the optional zoom-only translation expression.</summary>
     public MapStyleExpression? ScreenTranslationExpression { get; }
 
-    /// <summary>Gets the optional camera-only point rotation expression.</summary>
+    /// <summary>Gets the optional feature/zoom point or along-line glyph rotation expression.</summary>
     public MapStyleExpression? PointRotationExpression { get; }
 
-    /// <summary>Gets the optional camera-only point scale expression.</summary>
+    /// <summary>Gets the optional feature/zoom point scale expression (feature results at most 64).</summary>
     public MapStyleExpression? PointScaleExpression { get; }
 
     /// <summary>Gets the optional feature/zoom solid fill override.</summary>
-    public MapStyleExpression? ColorExpression { get; }
+    public MapStyleExpression? ColorExpression { get; private set; }
 
     /// <summary>Gets the opacity multiplier of the fill override.</summary>
     public float ColorOpacity { get; }
 
     /// <summary>Gets the optional feature/zoom halo color expression.</summary>
-    public MapStyleExpression? HaloColorExpression { get; }
+    public MapStyleExpression? HaloColorExpression { get; private set; }
 
     /// <summary>Gets the optional feature/zoom opacity multiplier expression.</summary>
     public MapStyleExpression? OpacityExpression { get; }
 
-    /// <summary>Gets the optional camera-only logical halo stroke width expression.</summary>
-    public MapStyleExpression? HaloWidthExpression { get; }
+    /// <summary>Gets the optional feature/zoom logical halo stroke width expression.</summary>
+    public MapStyleExpression? HaloWidthExpression { get; private set; }
+
+    /// <summary>Gets the bounded point-anchor retry sequence, or an empty list for the fixed anchor.</summary>
+    public IReadOnlyList<Vector2> VariableAnchors { get; private set; } = Array.Empty<Vector2>();
+
+    internal bool HasImageAvailability => _iconSelector?.HasImageExpressions == true;
+
+    private IReadOnlyList<Vector2>? VariableAnchorOffsets { get; set; }
+
+    private float PointOffsetMultiplier { get; set; } = 1;
+
+    private bool RadialPointOffset { get; set; }
 
     /// <summary>Creates a bounded prepared vector icon catalog with a feature/zoom expression selector.</summary>
     /// <param name="icons">Named immutable vector snapshots; copied before returning.</param>
@@ -240,18 +254,18 @@ public sealed class MapLabelStyle
     /// <param name="repeatDistance">Positive logical-pixel line spacing, or zero for one centered label.</param>
     /// <param name="keepUpright">Whether line text is kept upright.</param>
     /// <param name="maxAngle">Maximum bend between prepared glyph outlines in degrees.</param>
-    /// <param name="pointScale">Nonnegative finite point-symbol scale.</param>
+    /// <param name="pointScale">Nonnegative finite point or curved-line uniform scale.</param>
     /// <param name="pointRotation">Clockwise point-symbol rotation in degrees.</param>
     /// <param name="ignorePlacement">Whether accepted labels leave later collision placement unblocked.</param>
     /// <param name="screenTranslation">Logical-pixel translation after placement, scale and rotation.</param>
     /// <param name="screenTranslationExpression">Optional zoom-only translation pair expression.</param>
-    /// <param name="pointRotationExpression">Optional zoom-only point rotation in degrees.</param>
-    /// <param name="pointScaleExpression">Optional zoom-only point scale; halo width remains in logical pixels.</param>
+    /// <param name="pointRotationExpression">Optional feature/zoom point rotation in degrees.</param>
+    /// <param name="pointScaleExpression">Optional feature/zoom point or curved-line scale; halo width remains in logical pixels.</param>
     /// <param name="colorExpression">Optional feature/zoom solid fill override.</param>
     /// <param name="colorOpacity">Opacity multiplied into fill and halo color overrides.</param>
     /// <param name="haloColorExpression">Optional feature/zoom halo color override.</param>
     /// <param name="opacityExpression">Optional feature/zoom opacity multiplier; requires a fill override.</param>
-    /// <param name="haloWidthExpression">Optional camera-only logical halo stroke width, point placement only.</param>
+    /// <param name="haloWidthExpression">Optional feature/zoom logical halo stroke width (feature values at most 512), point or curved-line placement.</param>
     public static MapLabelStyle Icons(IReadOnlyDictionary<string, TextLayout2D> icons, MapStyleExpression selector, Vector2 offset = default, Vector2? anchor = null, bool avoidCollisions = true, float collisionPadding = 2, float haloWidth = 0, SRgba<float>? haloColor = null, MapLabelPlacement placement = MapLabelPlacement.Point, float repeatDistance = 0, bool keepUpright = true, float maxAngle = 45, float pointScale = 1, float pointRotation = 0, bool ignorePlacement = false, Vector2 screenTranslation = default, MapStyleExpression? screenTranslationExpression = null, MapStyleExpression? pointRotationExpression = null, MapStyleExpression? pointScaleExpression = null, MapStyleExpression? colorExpression = null, float colorOpacity = 1, MapStyleExpression? haloColorExpression = null, MapStyleExpression? opacityExpression = null, MapStyleExpression? haloWidthExpression = null)
     {
         ArgumentNullException.ThrowIfNull(icons);
@@ -292,8 +306,74 @@ public sealed class MapLabelStyle
             style._visibilityMargin = Math.Max(style._visibilityMargin, MeasureVisibilityMargin(layout, origin, haloWidth, collisionPadding, pointScaleExpression is null ? pointScale : 1));
         }
 
+        style._iconSelector = selector.WithAvailableImages(style._icons.Keys);
         return style;
     }
+
+    /// <summary>Copies this point catalog style with up to nine ordered anchor retries.</summary>
+    /// <param name="anchors">Normalized anchor pairs in [0,1].</param>
+    /// <param name="offsets">Optional local logical-pixel offset for each anchor, bounded to 512 per axis.</param>
+    /// <returns>An independent configuration sharing immutable prepared snapshots.</returns>
+    public MapLabelStyle WithVariableAnchors(IReadOnlyList<Vector2> anchors, IReadOnlyList<Vector2>? offsets = null)
+    {
+        ArgumentNullException.ThrowIfNull(anchors);
+        if (Placement != MapLabelPlacement.Point || _icons is null || anchors.Count is < 1 or > 9 || (offsets is not null && offsets.Count != anchors.Count))
+        {
+            throw new ArgumentException("Variable anchors require a point catalog and one to nine paired entries.");
+        }
+
+        foreach (Vector2 anchor in anchors)
+        {
+            if (!float.IsFinite(anchor.X) || !float.IsFinite(anchor.Y) || anchor.X < 0 || anchor.X > 1 || anchor.Y < 0 || anchor.Y > 1)
+            {
+                throw new ArgumentException("Variable anchors must be finite normalized pairs.");
+            }
+        }
+
+        if (offsets is not null && offsets.Any(offset => !float.IsFinite(offset.X) || !float.IsFinite(offset.Y) || Math.Abs(offset.X) > 512 || Math.Abs(offset.Y) > 512))
+        {
+            throw new ArgumentException("Variable anchor offsets exceed local bounds.");
+        }
+
+        var copy = (MapLabelStyle)MemberwiseClone();
+        copy.VariableAnchors = Array.AsReadOnly(anchors.ToArray());
+        copy.VariableAnchorOffsets = offsets is null ? null : Array.AsReadOnly(offsets.ToArray());
+        double margin = _icons.Values.Select(entry => (double)entry.Layout.Bounds.Width + entry.Layout.Bounds.Height).DefaultIfEmpty(0).Max();
+        copy._visibilityMargin += (margin + (offsets is null ? 0 : 725)) * (PointScaleExpression is null ? PointScale : 1);
+        return copy;
+    }
+
+    /// <summary>Copies this immutable prepared style with a bounded local point offset expression.</summary>
+    /// <param name="expression">Pair expression, or scalar radial distance when radial is true.</param>
+    /// <param name="multiplier">Positive conversion from expression units to local logical pixels.</param>
+    /// <param name="radial">Resolve scalar distance along the prepared icon/text anchor direction.</param>
+    /// <returns>An independent style configuration sharing immutable prepared resources.</returns>
+    public MapLabelStyle WithPointOffsetExpression(MapStyleExpression expression, float multiplier = 1, bool radial = false)
+    {
+        ArgumentNullException.ThrowIfNull(expression);
+        if (Placement != MapLabelPlacement.Point || (radial && _icons is null) || !float.IsFinite(multiplier) || multiplier <= 0)
+        {
+            throw new ArgumentException("Offset expressions require point placement and a finite positive unit multiplier.");
+        }
+
+        var copy = (MapLabelStyle)MemberwiseClone();
+        copy.PointOffsetExpression = expression;
+        copy.PointOffsetMultiplier = multiplier;
+        copy.RadialPointOffset = radial;
+        copy._visibilityMargin += 725 * (PointScaleExpression is null ? PointScale : 1);
+        return copy;
+    }
+
+    /// <summary>Resolves camera-only local point offset without feature attributes.</summary>
+    /// <param name="zoom">Camera zoom.</param>
+    /// <returns>The resolved local point offset.</returns>
+    public Vector2 ResolvePointOffset(double zoom) => ResolvePointOffset(_translationFeature, zoom);
+
+    /// <summary>Resolves local point offset before scaling and rotation, bounded to 512 per axis.</summary>
+    /// <param name="feature">Immutable feature attributes.</param>
+    /// <param name="zoom">Camera zoom.</param>
+    /// <returns>The local point offset.</returns>
+    public Vector2 ResolvePointOffset(MapTileFeature feature, double zoom) => ResolvePointOffset(feature, zoom, _iconAnchor);
 
     /// <summary>Resolves the finite screen translation at the current camera zoom.</summary>
     /// <param name="zoom">Finite camera zoom.</param>
@@ -311,7 +391,7 @@ public sealed class MapLabelStyle
         }
 
         if (ScreenTranslationExpression.Evaluate(_translationFeature, zoom) is not IReadOnlyList<object?> values ||
-            values.Count != 2 || values[0] is not double x || values[1] is not double y ||
+            values.Count != 2 || !MapStyleNumber.TryGet(values[0], out double x) || !MapStyleNumber.TryGet(values[1], out double y) ||
             !float.IsFinite((float)x) || !float.IsFinite((float)y))
         {
             throw new InvalidOperationException("Symbol translation must produce two finite numbers.");
@@ -320,10 +400,16 @@ public sealed class MapLabelStyle
         return new((float)x, (float)y);
     }
 
-    /// <summary>Resolves finite point rotation in degrees at camera zoom.</summary>
+    /// <summary>Resolves finite additional point or along-line glyph rotation in degrees at camera zoom.</summary>
     /// <param name="zoom">Finite camera zoom.</param>
     /// <returns>Normalized clockwise rotation.</returns>
-    public float ResolvePointRotation(double zoom)
+    public float ResolvePointRotation(double zoom) => ResolvePointRotation(_translationFeature, zoom);
+
+    /// <summary>Resolves additional point or along-line glyph rotation against feature attributes and camera zoom.</summary>
+    /// <param name="feature">The source feature.</param>
+    /// <param name="zoom">Finite camera zoom.</param>
+    /// <returns>Normalized clockwise rotation.</returns>
+    public float ResolvePointRotation(MapTileFeature feature, double zoom)
     {
         if (!double.IsFinite(zoom))
         {
@@ -335,7 +421,7 @@ public sealed class MapLabelStyle
             return PointRotation;
         }
 
-        if (PointRotationExpression.Evaluate(_translationFeature, zoom) is not double value || !float.IsFinite((float)value))
+        if (!MapStyleNumber.TryGet(PointRotationExpression.Evaluate(feature, zoom), out double value) || !float.IsFinite((float)value))
         {
             throw new InvalidOperationException("Point rotation must produce a finite number.");
         }
@@ -346,7 +432,13 @@ public sealed class MapLabelStyle
     /// <summary>Resolves nonnegative finite point scale at camera zoom.</summary>
     /// <param name="zoom">Finite camera zoom.</param>
     /// <returns>The point scale.</returns>
-    public float ResolvePointScale(double zoom)
+    public float ResolvePointScale(double zoom) => ResolvePointScale(_translationFeature, zoom);
+
+    /// <summary>Resolves point scale; feature-dependent results are bounded to 64 for visibility planning.</summary>
+    /// <param name="feature">Immutable source feature.</param>
+    /// <param name="zoom">Finite camera zoom.</param>
+    /// <returns>Nonnegative finite point scale.</returns>
+    public float ResolvePointScale(MapTileFeature feature, double zoom)
     {
         if (!double.IsFinite(zoom))
         {
@@ -358,7 +450,7 @@ public sealed class MapLabelStyle
             return PointScale;
         }
 
-        if (PointScaleExpression.Evaluate(_translationFeature, zoom) is not double value || value < 0 || !float.IsFinite((float)value))
+        if (!MapStyleNumber.TryGet(PointScaleExpression.Evaluate(feature, zoom), out double value) || value < 0 || !float.IsFinite((float)value) || (!PointScaleExpression.IsFeatureConstant && value > 64))
         {
             throw new InvalidOperationException("Point scale must produce a nonnegative finite number.");
         }
@@ -369,13 +461,19 @@ public sealed class MapLabelStyle
     /// <summary>Resolves local stroke width, compensating camera scaling to retain logical halo width.</summary>
     /// <param name="zoom">Finite camera zoom.</param>
     /// <returns>Finite local stroke width, or zero for a hidden point.</returns>
-    public float ResolveHaloWidth(double zoom)
+    public float ResolveHaloWidth(double zoom) => ResolveHaloWidth(_translationFeature, zoom);
+
+    /// <summary>Resolves compensated local halo width; feature-dependent logical widths are bounded to 512.</summary>
+    /// <param name="feature">Immutable source feature.</param>
+    /// <param name="zoom">Finite camera zoom.</param>
+    /// <returns>Finite local stroke width, or zero for hidden points.</returns>
+    public float ResolveHaloWidth(MapTileFeature feature, double zoom)
     {
-        float scale = ResolvePointScale(zoom);
+        float scale = ResolvePointScale(feature, zoom);
         float logicalWidth = HaloWidth;
         if (HaloWidthExpression is not null)
         {
-            if (HaloWidthExpression.Evaluate(_translationFeature, zoom) is not double value || value < 0 || !float.IsFinite((float)value))
+            if (!MapStyleNumber.TryGet(HaloWidthExpression.Evaluate(feature, zoom), out double value) || value < 0 || !float.IsFinite((float)value) || (!HaloWidthExpression.IsFeatureConstant && value > 512))
             {
                 throw new InvalidOperationException("Halo width must produce a nonnegative finite number.");
             }
@@ -480,7 +578,7 @@ public sealed class MapLabelStyle
             return ColorOpacity;
         }
 
-        if (OpacityExpression.Evaluate(feature, zoom) is not double value || !double.IsFinite(value) || value < 0 || value > 1)
+        if (!MapStyleNumber.TryGet(OpacityExpression.Evaluate(feature, zoom), out double value) || !double.IsFinite(value) || value < 0 || value > 1)
         {
             throw new InvalidOperationException("Symbol opacity must produce a number in [0,1].");
         }
@@ -501,16 +599,26 @@ public sealed class MapLabelStyle
     internal double VisibilityMarginAt(double zoom)
     {
         Vector2 translation = ResolveScreenTranslation(zoom);
-        double haloMargin = HaloWidthExpression is null ? 0 : ((double)ResolveHaloWidth(zoom) * ResolvePointScale(zoom) / 2);
-        return haloMargin + (_visibilityMargin * (PointScaleExpression is null ? 1 : Math.Max(1, ResolvePointScale(zoom)))) + Math.Max(Math.Abs((double)translation.X), Math.Abs((double)translation.Y));
+        double scale = PointScaleExpression is { IsFeatureConstant: false } ? 64 : ResolvePointScale(zoom);
+        double lineOffsetMargin = LineOffsetExpression is null ? Math.Abs((double)LineOffset.X) + Math.Abs((double)LineOffset.Y) : 1024;
+        double haloMargin = HaloWidthExpression is { IsFeatureConstant: false } ? 256
+            : HaloWidthExpression is null ? 0 : LogicalHaloWidth(zoom) / 2;
+        double blurMargin = SdfHaloBlurExpression is { IsFeatureConstant: false } ? 512 : LogicalSdfBlur(_translationFeature, zoom);
+        return CollisionPaddingMargin(zoom) + (lineOffsetMargin * scale) + blurMargin + haloMargin + (_visibilityMargin * (PointScaleExpression is null ? 1 : Math.Max(1, scale))) + Math.Max(Math.Abs((double)translation.X), Math.Abs((double)translation.Y));
     }
 
     internal bool TryGet(MapTileFeature feature, double zoom, out TextLayout2D? layout, out long charge)
     {
+        _ = ResolveCollisionPadding(feature, zoom);
+        _ = ResolveLineOffset(feature, zoom);
+        _ = ResolvePointOffset(feature, zoom);
+        _ = ResolveHaloWidth(feature, zoom);
+        _ = ResolveSdfHaloBlur(feature, zoom);
+        _ = ResolvePointRotation(feature, zoom);
         _ = ResolveColorOpacity(feature, zoom);
         _ = ResolveColor(feature, zoom);
         _ = ResolveHaloColor(feature, zoom);
-        if (Placement == MapLabelPlacement.Point && ResolvePointScale(zoom) == 0)
+        if (Placement is MapLabelPlacement.Point or MapLabelPlacement.AlongLine && ResolvePointScale(feature, zoom) == 0)
         {
             layout = null;
             charge = 0;
@@ -519,14 +627,11 @@ public sealed class MapLabelStyle
 
         if (_icons is not null)
         {
-            object? selected = _iconSelector!.Evaluate(feature, zoom);
-            if (selected is not string name)
-            {
-                throw new InvalidOperationException("Icon selector must produce a string.");
-            }
+            string name = _iconSelector!.ResolveImageName(feature, zoom);
 
             if (_icons.TryGetValue(name, out (TextLayout2D Layout, long Charge) icon))
             {
+                ValidateSdfHalo(icon.Layout, feature, zoom);
                 layout = icon.Layout;
                 charge = icon.Charge;
                 return true;
@@ -561,6 +666,16 @@ public sealed class MapLabelStyle
     internal Vector2 PointOffset(TextLayout2D layout)
         => _icons is null ? Offset : Offset - new Vector2(layout.Bounds.X + (layout.Bounds.Width * _iconAnchor.X), layout.Bounds.Y + (layout.Bounds.Height * _iconAnchor.Y));
 
+    internal Vector2 PointOffset(TextLayout2D layout, MapTileFeature feature, double zoom)
+        => _icons is null ? ResolvePointOffset(feature, zoom) : ResolvePointOffset(feature, zoom) - new Vector2(layout.Bounds.X + (layout.Bounds.Width * _iconAnchor.X), layout.Bounds.Y + (layout.Bounds.Height * _iconAnchor.Y));
+
+    internal Vector2 VariablePointOffset(TextLayout2D layout, MapTileFeature feature, double zoom, int index)
+    {
+        Vector2 anchor = VariableAnchors[index];
+        Vector2 offset = VariableAnchorOffsets is null ? ResolvePointOffset(feature, zoom, anchor) : VariableAnchorOffsets[index];
+        return offset - new Vector2(layout.Bounds.X + (layout.Bounds.Width * anchor.X), layout.Bounds.Y + (layout.Bounds.Height * anchor.Y));
+    }
+
     private static double MeasureVisibilityMargin(TextLayout2D layout, Vector2 offset, float haloWidth, float padding, float scale = 1)
     {
         Rect2D bounds = layout.Bounds;
@@ -582,9 +697,52 @@ public sealed class MapLabelStyle
                 throw new ArgumentException("Map labels and symbols require vector outline snapshots.", nameof(layout));
             }
 
-            charge = checked(charge + ((1024 + (192L * geometry.Path.Segments.Count)) * (haloWidth > 0 ? 2 : 1)));
+            charge = checked(charge + ((1056 + (192L * geometry.Path.Segments.Count)) * (haloWidth > 0 ? 2 : 1)));
         }
 
         return charge;
+    }
+
+    private double LogicalHaloWidth(double zoom)
+    {
+        if (!MapStyleNumber.TryGet(HaloWidthExpression!.Evaluate(_translationFeature, zoom), out double value) || value < 0 || !float.IsFinite((float)value))
+        {
+            throw new InvalidOperationException("Halo width must produce a nonnegative finite number.");
+        }
+
+        return value;
+    }
+
+    private Vector2 ResolvePointOffset(MapTileFeature feature, double zoom, Vector2 anchor)
+    {
+        if (PointOffsetExpression is null)
+        {
+            return Offset;
+        }
+
+        object? value = PointOffsetExpression.Evaluate(feature, zoom);
+        Vector2 result;
+        if (RadialPointOffset)
+        {
+            if (!MapStyleNumber.TryGet(value, out double distance) || !double.IsFinite(distance) || Math.Abs(distance * PointOffsetMultiplier) > 512)
+            {
+                throw new InvalidOperationException("Radial point offset must be a finite bounded number.");
+            }
+
+            Vector2 direction = new(0.5f - anchor.X, 0.5f - anchor.Y);
+            result = direction == Vector2.Zero ? Vector2.Zero : Vector2.Normalize(direction) * (float)(distance * PointOffsetMultiplier);
+        }
+        else
+        {
+            if (value is not IReadOnlyList<object?> pair || pair.Count != 2 || !MapStyleNumber.TryGet(pair[0], out double x) || !MapStyleNumber.TryGet(pair[1], out double y)
+                || !double.IsFinite(x) || !double.IsFinite(y) || Math.Abs(x * PointOffsetMultiplier) > 512 || Math.Abs(y * PointOffsetMultiplier) > 512)
+            {
+                throw new InvalidOperationException("Point offset must produce a pair bounded to 512 logical pixels per axis.");
+            }
+
+            result = new((float)(x * PointOffsetMultiplier), (float)(y * PointOffsetMultiplier));
+        }
+
+        return result;
     }
 }

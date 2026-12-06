@@ -164,7 +164,7 @@ internal sealed class DrawingProgram2D
                 paint = Paint(c.Paint.Root, transform);
                 break;
             case FillPathCommand2D c:
-                shape = Path(c.Path, c.Rule, transform);
+                shape = Path(c.Path, c.Rule, transform, antialias: c.State.PathAntialias);
                 paint = Paint(c.Paint.Root, transform);
                 break;
             case StrokePathCommand2D c:
@@ -360,10 +360,49 @@ internal sealed class DrawingProgram2D
                 return Solid(Linear(node.Color));
             case LinearPaintNode2D node:
                 return Gradient(Node(6, transform) with { A = new(node.P0, node.P1.X, node.P1.Y), B = new(node.P2, 0, 0), Mode = (uint)node.Extend, C = new(node.InterpolateSrgb ? 1 : 0, 0, 0, 0) }, node.Stops, node.InterpolateSrgb);
+            case PolylinePaintNode2D node:
+                uint polylineFirst = (uint)Data.Count;
+                double cumulative = 0;
+                for (int index = 1; index < node.Points.Count; index++)
+                {
+                    Vector2 a = node.Points[index - 1], b = node.Points[index];
+                    double dx = (double)b.X - a.X, dy = (double)b.Y - a.Y;
+                    double length = Math.Sqrt((dx * dx) + (dy * dy));
+                    Data.Add(new(a, b.X, b.Y));
+                    float start = node.SourceProgress is null ? 0 : (float)node.SourceProgress[index - 1];
+                    float delta = node.SourceProgress is null ? 0 : (float)node.SourceProgress[index] - start;
+                    Data.Add(new((float)cumulative, (float)length, start, delta));
+                    cumulative += length;
+                }
+
+                return Gradient(Node(19, transform) with { D = new(polylineFirst, node.Points.Count - 1, (float)cumulative, node.SourceProgress is null ? 0 : 1), C = new(node.InterpolateSrgb ? 1 : 0, 0, 0, 0) }, node.Stops, node.InterpolateSrgb);
             case RadialPaintNode2D node:
                 return Gradient(Node(7, transform) with { A = new(node.C0, node.R0, 0), B = new(node.C1, node.R1, 0), Mode = (uint)node.Extend, C = new(node.InterpolateSrgb ? 1 : 0, 0, 0, 0) }, node.Stops, node.InterpolateSrgb);
             case SweepPaintNode2D node:
                 return Gradient(Node(8, transform) with { A = new(node.Center, node.StartAngle, node.EndAngle), Mode = (uint)node.Extend }, node.Stops);
+            case PolylineImagePaintNode2D node:
+                ImagePattern2D lineImage = node.Pattern;
+                if (!Invertible(transform))
+                {
+                    return Solid(default);
+                }
+
+                DrawingInstruction imageMapping = ImageInstruction(lineImage.View, lineImage.Source, lineImage.Alpha, lineImage.TileX, lineImage.TileY, lineImage.Filter, lineImage.PatternToLocal);
+                uint matrixFirst = (uint)Data.Count;
+                Data.Add(imageMapping.T0); Data.Add(imageMapping.T1);
+                uint lineFirst = (uint)Data.Count;
+                double lineDistance = 0;
+                for (int i = 1; i < node.Points.Count; i++)
+                {
+                    Vector2 a = node.Points[i - 1], b = node.Points[i];
+                    double distance = Vector2.Distance(a, b);
+                    Data.Add(new(a, b.X, b.Y));
+                    Data.Add(new((float)lineDistance, (float)distance, 0, 0));
+                    lineDistance += distance;
+                }
+
+                DrawingInstruction localMapping = Node(20, transform);
+                return Add(imageMapping with { Kind = 20, T0 = localMapping.T0, T1 = localMapping.T1, First = matrixFirst, D = new(lineFirst, node.Points.Count - 1, (float)lineDistance, 0) });
             case ImagePaintNode2D node:
                 ImagePattern2D p = node.Pattern;
                 return Image(p.View, p.Source, p.Alpha, p.TileX, p.TileY, p.Filter, p.PatternToLocal * transform);
@@ -379,7 +418,7 @@ internal sealed class DrawingProgram2D
                 {
                     Kind = 15,
                     First = child,
-                    D = new(node.DistanceRange, (float)node.Mode, 0, 0),
+                    D = new(node.DistanceRange, (float)node.Mode, node.Contour, node.Feather),
                 });
             case OpacityPaintNode2D node:
                 return node.Opacity == 1
@@ -434,7 +473,7 @@ internal sealed class DrawingProgram2D
         }
     }
 
-    private uint Path(Path2D path, FillRule2D rule, Matrix3x2 transform, bool rectangularClip = false)
+    private uint Path(Path2D path, FillRule2D rule, Matrix3x2 transform, bool rectangularClip = false, bool antialias = true)
     {
         // Nested UI rectangle clips need neither flattened edges nor geometry uploads.
         if (rectangularClip && TryRectangle(path, out Rect2D rectangle))
@@ -457,14 +496,53 @@ internal sealed class DrawingProgram2D
             }
         }
 
-        return Add(Node(4, transform) with { First = first, Count = (uint)Data.Count - first, Mode = (uint)rule });
+        return Add(Node(4, transform) with { First = first, Count = (uint)Data.Count - first, Mode = (uint)rule | (antialias ? 0u : 2u) });
     }
 
     private uint Stroke(Path2D path, StrokeStyle2D style, Matrix3x2 transform)
     {
-        uint first = (uint)Data.Count;
-        Data.AddRange(PathFlattening2D.Stroke(PathFlattening2D.Flatten(path, transform), style, transform));
-        return Add(Node(5, transform) with { First = first, Count = ((uint)Data.Count - first) / 3 });
+        List<PathFlattening2D.Contour> contours = PathFlattening2D.Flatten(path, transform);
+        if (style.EdgeSoftness == 0)
+        {
+            return Mask(style);
+        }
+
+        // One bounded weighted-union descriptor feeds both legacy and fixed-record renderers.
+        // Apply paint once after coverage, so triangle seams and self-overlap do not darken alpha.
+        uint headers = (uint)Data.Count;
+        for (int index = 0; index < 16; index++)
+        {
+            Data.Add(Vector4.Zero);
+        }
+
+        for (int index = 0; index < 16; index++)
+        {
+            float low = index / 16f;
+            float high = (index + 1) / 16f;
+            float weight = (high * high * (3 - (2 * high))) - (low * low * (3 - (2 * low)));
+            float width = style.Width + (2 * style.EdgeSoftness * (low + high - 1));
+            if (width > 0)
+            {
+                uint first = (uint)Data.Count;
+                List<Vector4> triangles = PathFlattening2D.Stroke(contours, style with { Width = width, EdgeSoftness = 0 }, transform);
+                if ((long)AdmissionDataCount + triangles.Count > 262144)
+                {
+                    throw new NotSupportedException("Soft stroke geometry exceeds the numerical payload budget.");
+                }
+
+                Data.AddRange(triangles);
+                Data[(int)headers + index] = new(first, ((uint)Data.Count - first) / 3, weight, 0);
+            }
+        }
+
+        return Add(Node(18, transform) with { First = headers, Count = 16 });
+
+        uint Mask(StrokeStyle2D selected)
+        {
+            uint first = (uint)Data.Count;
+            Data.AddRange(PathFlattening2D.Stroke(contours, selected, transform));
+            return Add(Node(5, transform) with { First = first, Count = ((uint)Data.Count - first) / 3 });
+        }
     }
 
     private uint Rect(Rect2D rect, Matrix3x2 transform) => Add(Node(1, transform) with { A = Vector(rect) });

@@ -23,12 +23,38 @@ public sealed class DistanceFieldTests
         Assert.Equal(pattern.Source, node.Pattern.Source);
         Assert.Equal(transform, node.Pattern.PatternToLocal);
         Assert.Equal(4, node.DistanceRange);
+        Assert.Equal(0.5f, node.Contour);
+        Assert.Equal(0, node.Feather);
         Assert.Equal(DistanceFieldMode2D.Msdf, node.Mode);
         Assert.Same(ink.Root, node.Child);
         Assert.Equal(AlphaRepresentation2D.Premultiplied, node.Pattern.Alpha);
         Assert.Equal(ImageTileMode2D.Decal, node.Pattern.TileX);
         Assert.Equal(ImageTileMode2D.Decal, node.Pattern.TileY);
         Assert.Equal(ImageFilter2D.Linear, node.Pattern.Filter);
+    }
+
+    /// <summary>Single-channel alpha fields declare their contour without changing existing MSDF defaults.</summary>
+    [Fact]
+    public void AlphaFieldsAndContours()
+    {
+        using var atlas = new DispatchTexture { Format = TextureFormat.Rgba8Unorm };
+        using IGraphicsTextureView view = atlas.CreateView();
+        var pattern = new ImagePattern2D { View = view, Source = new(0, 0, 2, 2) };
+        var ink = PaintGraph2D.Solid(new SRgba<float>(0, 1, 0, 0.5f));
+        DistanceFieldPaintNode2D node = Assert.IsType<DistanceFieldPaintNode2D>(PaintGraph2D.DistanceField(pattern, 8, ink, DistanceFieldMode2D.Alpha, 0.75f, 0.5f).Root);
+        Assert.Equal(DistanceFieldMode2D.Alpha, node.Mode);
+        Assert.Equal(0.75f, node.Contour);
+        Assert.Equal(0.5f, node.Feather);
+        Assert.Same(ink.Root, node.Child);
+        foreach (float feather in new[] { -1f, 257f, float.NaN, float.PositiveInfinity })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => PaintGraph2D.DistanceField(pattern, 8, ink, DistanceFieldMode2D.Alpha, 0.75f, feather));
+        }
+
+        foreach (float contour in new[] { 0f, 1f, -1f, float.NaN, float.PositiveInfinity })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => PaintGraph2D.DistanceField(pattern, 8, ink, DistanceFieldMode2D.Alpha, contour));
+        }
     }
 
     /// <summary>Distance channels remain linear data and cannot use a color-decoding or invalid source.</summary>
@@ -59,15 +85,20 @@ public sealed class DistanceFieldTests
     }
 
     /// <summary>Atlas sampling transforms affect the mask while the paint stays in the canvas coordinate system.</summary>
-    [Fact]
-    public void CompiledMaskRegistersAtlasAndKeepsPaintCoordinatesIndependent()
+    /// <param name="mode">Distance channel interpretation.</param>
+    /// <param name="contour">Encoded zero-distance value.</param>
+    /// <param name="feather">Explicit source-texel transition half-width.</param>
+    [Theory]
+    [InlineData(DistanceFieldMode2D.Mtsdf, 0.5f, 0f)]
+    [InlineData(DistanceFieldMode2D.Alpha, 0.75f, 0.5f)]
+    public void CompiledMaskRegistersAtlasAndKeepsPaintCoordinatesIndependent(DistanceFieldMode2D mode, float contour, float feather)
     {
         using var atlas = new DispatchTexture { Width = 64, Height = 32, Format = TextureFormat.Rgba8Unorm };
         using IGraphicsTextureView view = atlas.CreateView();
         var patternTransform = new Matrix3x2(2, 0, 0, 3, 5, 7);
         var pattern = new ImagePattern2D { View = view, Source = new Rect2D(8, 4, 16, 12), PatternToLocal = patternTransform };
         var ink = PaintGraph2D.LinearGradient(Vector2.Zero, new Vector2(40, 0), [new(0, new SRgba<float>(1, 0, 0, 1)), new(1, new SRgba<float>(0, 0, 1, 1))]);
-        var paint = PaintGraph2D.DistanceField(pattern, 6, ink, DistanceFieldMode2D.Mtsdf);
+        var paint = PaintGraph2D.DistanceField(pattern, 6, ink, mode, contour, feather);
         var canvas = new Canvas2D();
         canvas.Begin();
         canvas.Translate(new Vector2(11, 13));
@@ -93,7 +124,9 @@ public sealed class DistanceFieldTests
         DrawingInstruction mask = Assert.Single(program.Instructions, instruction => instruction.Kind == 15);
         DrawingInstruction gradient = Assert.Single(program.Instructions, instruction => instruction.Kind == 6);
         Assert.Equal(6, mask.D.X);
-        Assert.Equal((float)DistanceFieldMode2D.Mtsdf, mask.D.Y);
+        Assert.Equal(contour, mask.D.Z);
+        Assert.Equal(feather, mask.D.W);
+        Assert.Equal((float)mode, mask.D.Y);
         Assert.Equal(new Vector4(8, 4, 16, 12), mask.A);
         Assert.Equal(new Vector4(64, 32, 3, 3), mask.B);
         Assert.Equal(new Vector4(1, 1, 0, 0), mask.C);
