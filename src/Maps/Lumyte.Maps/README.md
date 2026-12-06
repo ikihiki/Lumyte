@@ -328,3 +328,23 @@ glyphs. text-justify:auto resolves left/right/center from a fixed point
 text-anchor and must match the concrete alignment of the prepared catalog.
 Variable-anchor and line auto justification still reject until independently
 prepared alternatives are available. No reshaping is performed by Record.
+
+### Ground-meter rounded polygon corners
+
+`fill-rounded-corner-distance` accepts a literal or feature-independent camera
+expression, in ground meters (bounded to 40,075,017). Zero preserves straight
+paths. Each source vertex uses its own Web Mercator latitude and the current
+logical world size; fallback source-tile coordinates, not the ownership tile or
+camera latitude, determine scale. Buffered Y coordinates clamp to the supported
+Mercator latitude interval. DPI is applied by the drawing backend, not twice in
+meter conversion.
+
+Corners use a quadratic through the original vertex with the two adjacent
+edge trims capped at half the shorter edge. The same closed path feeds solid
+fills, prepared image fills and explicit outlines, preserving hole winding.
+This is not an exact circular fillet, polygon repair, or an upstream render
+golden. Tile-cut contours are rounded as received; reconstruction of original
+cross-tile polygon corners remains unfinished. Input is bounded to 65,536
+vertices per rounded contour, with conservative generated-path CPU reservations
+validated before any canvas writes. No resource upload or background work is
+started by this property.

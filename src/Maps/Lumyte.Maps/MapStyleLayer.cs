@@ -367,6 +367,11 @@ public sealed partial class MapStyleLayer
             return null;
         }
 
+        if (FillRoundedCornerExpression is not null || FillRoundedCornerDistance > 0)
+        {
+            active = active.WithFillRoundedCornerDistance(ResolveFillRoundedCornerDistance(zoom));
+        }
+
         if (FillAntialiasExpression is not null || !FillAntialias)
         {
             active = active.WithFillAntialias(ResolveFillAntialias(zoom));

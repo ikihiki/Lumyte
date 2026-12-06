@@ -35,7 +35,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `paint.fill-translate`: 基本対応（literal／zoom-only式、logical pixels。GPU画素比較は未検証）
 - `paint.fill-translate-anchor`: 基本対応（literal map／viewport、回転なしcameraで同一軸）
 - `paint.fill-pattern`: 制限付き（prepared raster catalogのliteral／feature・camera式、world位相反復・pixelRatio・独立fill-opacity・translate追従。穴は既存nonzero windingでclip、欠損名はfill省略。outline併用／legacy stops／crossfade／SDF／公式位相比較未対応。Vulkanでsubregion・穴・透明度・移動・DPI1/2検証）
-- `paint.fill-rounded-corner-distance`: 未対応
+- `paint.fill-rounded-corner-distance`: 制限付き（literal／camera-only式、ground meters[0,40075017]。source vertexごとのMercator緯度・zoom換算、隣接辺の半長でtrimを制限するquadratic角丸、solid／pattern／outline共通path。buffer緯度clamp・最大65536頂点・事前CPU予約。tile切断辺の復元・厳密円弧・公式golden比較は未完）
 
 ### line
 
@@ -2576,3 +2576,14 @@ All changes local; publication remains stopped.
 - Added own PathBuilder2D.AddRoundedPolygon with quadratic corner joins, half-adjacent-edge trim clamping, winding preservation, duplicate/closing-vertex normalization, bounded input and failure/cancellation atomic append.
 - Drawing2D521 passed0skip; MapsSession932 passed0skip including37 Vulkan tests. Four CPU cases cover zero/normal/oversized trim geometry, ownership and atomic failure. New native outer+opposite-winding hole fixture checks rounded corner exclusion, material/hole interiors, DPI1/1.5/2 and nonidentity immediate/retained buffer equality.
 - fill-rounded-corner-distance remains UNSUPPORTED at style level: pinned spec uses meters, while this primitive uses explicit logical distance. Meter conversion, importer/API integration and generated-geometry recording reservations must be implemented and verified before changing that property's coverage. Quadratic rounding is not an exact circular fillet or official golden parity claim.
+
+
+## Local ground-meter rounded fill integration group
+
+- Added immutable literal/camera-only `WithFillRoundedCornerDistance` and strict numeric resolution before canvas writes, including absent layers. Feature-dependent policies, coercions and out-of-range values reject explicitly. Camera expressions and literal values propagate through dynamic color/opacity resolution.
+- Ground meters convert with `worldPixels * cosh(pi*(1-2*mercatorY)) / 40075016.68557849` per source vertex, not camera latitude or ownership tile. Source tile identity makes fallback/child coordinates consistent; buffered Y clamps to [0,1] (Web Mercator supported latitude). DPI is handled only by the backend.
+- Rounded contours normalize adjacent/closing duplicates, preserve winding, clamp edge trims to half the shorter neighbor, and use a quadratic through each original corner. Zero uses the exact prior straight path. Solid/image/outline passes share the result. Each rounded contour caps input at65536 vertices; additional conservative4096 bytes per input vertex plus existing path/outline costs are reserved before any Record writes.
+- Ten added CPU cases cover meter scale at equator/60deg, zoom, buffered latitude, parent/child equivalence, duplicate contours, huge edge-clamped trim, dynamic paint propagation, strict camera result failures even without geometry, API immutability and atomic budget rejection.
+- Full official Fallout Session943 passed0skip, including38 software-Vulkan tests; new style-to-native outer/hole fixture checks three DPI scales and immediate/retained whole-buffer equality. Initial native assertion found transparent fixture background exposing the deliberate magenta clear, fixed by declaring black background rather than relaxing pixel assertions. Initial build analyzer/test-private-access failures were corrected without disabling checks or exposing production internals.
+- This remains LIMITED: local Mercator differential scale, not geodesic polygon surgery; quadratic rounding is not an exact circular fillet. Original corners are not reconstructed from tile-cut contours, so cross-tile topological/official render parity is unverified. Upstream pinned spec lists experimental issue links, not a usable golden fixture. Pattern-specific rounded pixel comparisons, legacy functions and comprehensive official/Browser coverage remain unfinished. All changes stay LOCAL, no publication.
+- Additional full official Maps metadata/tile/HTTP regression285 passed0skip; logs: /tmp/lumyte-rounded-fill-group-verified.log and /tmp/lumyte-rounded-fill-fetch-regression.log.

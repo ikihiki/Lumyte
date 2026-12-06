@@ -220,7 +220,7 @@ public static class MapLibreStyle
             if (type == "fill" && paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("fill-pattern", out JsonElement fillPattern))
             {
                 Check(layout, "visibility", "fill-sort-key");
-                Check(paint, "fill-color", "fill-opacity", "fill-antialias", "fill-pattern", "fill-translate", "fill-translate-anchor");
+                Check(paint, "fill-color", "fill-opacity", "fill-antialias", "fill-rounded-corner-distance", "fill-pattern", "fill-translate", "fill-translate-anchor");
                 if (rasters is null)
                 {
                     throw new NotSupportedException("Fill patterns require a prepared raster catalog.");
@@ -266,7 +266,7 @@ public static class MapLibreStyle
                     break;
                 case "fill":
                     Check(layout, "visibility", "fill-sort-key");
-                    Check(paint, "fill-color", "fill-opacity", "fill-antialias", "fill-outline-color", "fill-translate", "fill-translate-anchor");
+                    Check(paint, "fill-color", "fill-opacity", "fill-antialias", "fill-rounded-corner-distance", "fill-outline-color", "fill-translate", "fill-translate-anchor");
                     layers.Add(FillAntialiasStyle(new(sourceLayer, color, rule: rule, outlineColor: paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("fill-outline-color", out _) ? Color(paint, "fill-outline-color", Number(paint, "fill-opacity", 1)) : null, translation: translation, translationExpression: translationExpression), paint));
                     break;
                 case "circle":
@@ -808,6 +808,16 @@ public static class MapLibreStyle
 
     private static MapStyleLayer FillAntialiasStyle(MapStyleLayer style, JsonElement paint)
     {
+        if (paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("fill-rounded-corner-distance", out JsonElement corner))
+        {
+            style = corner.ValueKind switch
+            {
+                JsonValueKind.Number => style.WithFillRoundedCornerDistance(corner.GetDouble()),
+                JsonValueKind.Array => style.WithFillRoundedCornerDistance(MapStyleExpression.Parse(corner.GetRawText())),
+                _ => throw new NotSupportedException("Rounded fill distance requires meters or a camera expression."),
+            };
+        }
+
         if (paint.ValueKind == JsonValueKind.Undefined || !paint.TryGetProperty("fill-antialias", out JsonElement value))
         {
             return style;

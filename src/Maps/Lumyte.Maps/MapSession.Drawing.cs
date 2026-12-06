@@ -165,7 +165,7 @@ public sealed partial class MapSession
                                             continue;
                                         }
 
-                                        Path2D geometry = BuildPath(feature, layer.Extent, sourceLeft, sourcePlacement, active.ResolveLineOffset(feature, Camera.Zoom));
+                                        Path2D geometry = BuildPath(feature, layer.Extent, sourceLeft, sourcePlacement, active.ResolveLineOffset(feature, Camera.Zoom), entry.Id, active.ResolveFillRoundedCornerDistance(Camera.Zoom));
                                         bool antialias = active.ResolveFillAntialias(Camera.Zoom);
                                         canvas.SetPathAntialias(antialias);
                                         if (active.HasFillPattern)
@@ -253,11 +253,17 @@ public sealed partial class MapSession
         return offset * (magnitude > 4 ? miter * (4 / magnitude) : miter);
     }
 
-    private static Path2D BuildPath(MapTileFeature feature, uint extent, double left, Placement placement, float lineOffset = 0)
+    private static Path2D BuildPath(MapTileFeature feature, uint extent, double left, Placement placement, float lineOffset = 0, MapTileId tile = default, double cornerMeters = 0)
     {
         var builder = new PathBuilder2D();
         foreach (MapTilePath path in feature.Paths)
         {
+            if (cornerMeters > 0 && feature.GeometryType == MapGeometryType.Polygon)
+            {
+                MapRoundedFill.Append(builder, path, extent, tile, left, placement.Top, placement.World, cornerMeters);
+                continue;
+            }
+
             for (int index = 0; index < path.Points.Length; index++)
             {
                 MapPoint point = path.Points[index];
@@ -511,6 +517,7 @@ public sealed partial class MapSession
             _ = paint.ResolveIconOptional(Camera.Zoom);
             _ = paint.ResolveTextOptional(Camera.Zoom);
             _ = paint.ResolveFillAntialias(Camera.Zoom);
+            double cornerMeters = paint.ResolveFillRoundedCornerDistance(Camera.Zoom);
             _ = paint.ResolveSymbolZOrder(Camera.Zoom);
             paint.ValidateFlatPitchPolicies(Camera.Zoom);
             if (paint.IsBackground)
@@ -702,6 +709,17 @@ public sealed partial class MapSession
 
                         foreach (MapTilePath path in feature.Paths)
                         {
+                            if (cornerMeters > 0 && feature.GeometryType == MapGeometryType.Polygon)
+                            {
+                                if (path.Points.Length > 65536)
+                                {
+                                    throw new InvalidOperationException("Rounded contour exceeds 65536 input vertices.");
+                                }
+
+                                // Normalization, quadratic segments, immutable copies and downstream flattening reserve.
+                                charge = checked(charge + (4096L * (path.Points.Length + 1)));
+                            }
+
                             charge = checked(charge + 256 + ((active.PointRadius is null ? 192L : active.CircleBlur > 0 ? 8192L : 2048L) * (path.Points.Length + 1)));
                         }
 
