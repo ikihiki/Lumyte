@@ -82,7 +82,7 @@ public sealed partial class MapStyleExpression
                 }
 
                 ImageValueType type = ImageType(option.Value, variables, ref nodes);
-                Require(type == ImageValueType.Unknown || type == (option.Key == "locale" ? ImageValueType.String : ImageValueType.Number), "number-format option type");
+                Require(type == ImageValueType.Unknown || type == (option.Key is "locale" or "currency" ? ImageValueType.String : ImageValueType.Number), "number-format option type");
             }
 
             return ImageValueType.String;

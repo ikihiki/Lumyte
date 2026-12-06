@@ -3073,3 +3073,25 @@ tool90s execution window; checked no test runner remained and reran successfully
 No unverified changes in supported group. Local/unpushed; currency/unit/other
 locales, full Intl/CLDR/shortest-double parity, advanced typography/line fitting,
 resource orchestration and comprehensive official/Browser comparisons remain.
+
+### Explicit currency number-format integration (verified locally)
+Currency option expressions support USD/EUR/GBP/JPY with case normalization,
+locale-specific symbols/prefixes/suffixes and U+00A0 spacing in existing profiles.
+Currency defaults2 fraction digits (JPY0), with min/max override/default coupling;
+negative/negative-zero sign placement and pinned falsy-option omission retained.
+Unsupported codes/units remain explicit errors. Option dependency traversal and
+known image typing include currency. Same64-call/shared collection/preparation
+bounds, immutable compilation and borrowed resource/stop contracts remain.
+Forty pinned reference cases (nine locale/currency matrices plus four defaults/
+overrides) match /tmp/lumyte-currency-reference.ndjson and C# regression fixtures;
+four additional invalid-code/type cases verify strict profile errors. One demand
+case checks camera USD/JPY exact keys. New actual finite-demand→owned test outlines→
+distance atlas→upload→Session→Vulkan fixture prepares currency text once, verifies
+point/line size/rotation/paint at three DPIs and exact immediate/retained equality
+(24 readbacks). No IO/shaping/upload inside Record. Session1255 passed0skip,
+including65 software-Vulkan fixtures (/tmp/lumyte-currency-session-final.log);
+source/style/HTTP/demand340 passed0skip (/tmp/lumyte-currency-sources.log).
+Initial file-end analyzer finding fixed without suppression. Drawing2D unchanged,
+prior549 not rerun/claimed fresh. Supported group verified locally, unpushed.
+Units/other currencies/locales, full Intl/CLDR/shortest-double parity, advanced
+layout/line fitting, resource orchestration and official/Browser parity remain.

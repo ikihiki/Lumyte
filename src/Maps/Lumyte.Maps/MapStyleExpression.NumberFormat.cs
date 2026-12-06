@@ -12,11 +12,11 @@ public sealed partial class MapStyleExpression
     {
         Require(value.GetArrayLength() == 3 && value[2].ValueKind == JsonValueKind.Object, "number-format options");
         Func<Evaluation, object?> number = Compile(value[1], ref nodes, variables);
-        Func<Evaluation, object?>? locale = null, minimum = null, maximum = null;
+        Func<Evaluation, object?>? locale = null, minimum = null, maximum = null, currency = null;
         int count = 0;
         foreach (JsonProperty option in value[2].EnumerateObject())
         {
-            Require(++count <= 3 && option.Name is "locale" or "min-fraction-digits" or "max-fraction-digits", "number-format decimal options");
+            Require(++count <= 4 && option.Name is "currency" or "locale" or "min-fraction-digits" or "max-fraction-digits", "number-format decimal options");
 
             // Preserve the pinned parser's falsy literal option omission, including max-fraction-digits:0.
             if (option.Value.ValueKind is JsonValueKind.Null or JsonValueKind.False ||
@@ -30,6 +30,7 @@ public sealed partial class MapStyleExpression
             switch (option.Name)
             {
                 case "locale": locale = expression; break;
+                case "currency": currency = expression; break;
                 case "min-fraction-digits": minimum = expression; break;
                 case "max-fraction-digits": maximum = expression; break;
             }
@@ -57,14 +58,24 @@ public sealed partial class MapStyleExpression
                 "fr" or "fr-fr" => ("\u202f", ',', 3, 4),
                 _ => throw new InvalidOperationException("number-format decimal locale is outside the prepared locale profile."),
             };
-            int min = minimum is null ? 0 : FractionDigits(minimum(context));
-            int max = maximum is null ? Math.Max(3, min) : FractionDigits(maximum(context));
+            string? code = currency is null ? null : currency(context) as string ?? throw new InvalidOperationException("Currency must be a string.");
+            if (code is not null && (code.Length != 3 || code.Any(character => !((character >= 'A' && character <= 'Z') || (character >= 'a' && character <= 'z')))))
+            {
+                throw new InvalidOperationException("Currency requires a three-letter prepared code.");
+            }
+
+            code = code?.ToUpperInvariant();
+            (string prefix, string suffix, int digits) = code is null ? (string.Empty, string.Empty, 0) : CurrencyPattern(language.ToLowerInvariant(), code);
+            int? suppliedMax = maximum is null ? null : FractionDigits(maximum(context));
+            int min = minimum is null ? code is null ? 0 : Math.Min(digits, suppliedMax ?? digits) : FractionDigits(minimum(context));
+            int max = suppliedMax ?? Math.Max(code is null ? 3 : digits, min);
             if (min > max)
             {
                 throw new InvalidOperationException("number-format minimum fraction exceeds maximum.");
             }
 
-            return DecimalNumber(Numeric(number(context)), min, max, group, point, secondary, groupingMinimum);
+            string formatted = DecimalNumber(Numeric(number(context)), min, max, group, point, secondary, groupingMinimum);
+            return code is null ? formatted : formatted.StartsWith('-') ? "-" + prefix + formatted[1..] + suffix : prefix + formatted + suffix;
         };
     }
 

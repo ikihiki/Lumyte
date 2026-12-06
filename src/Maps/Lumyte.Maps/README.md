@@ -812,7 +812,7 @@ invariant shortest representation and bounded BigInteger decimal scaling with
 half-away-from-zero ties (for example1.005 with max2 gives1.01), not binary fixed
 format rounding. Negative zero is preserved; finite scientific extremes remain
 bounded. This is a scoped decimal profile, not complete Intl/CLDR compatibility:
-currency, unit and other locales/numbering systems remain explicitly unsupported. Shortest-number representation differences
+unit, other currencies and other locales/numbering systems remain explicitly unsupported; the four-currency profile below is supported. Shortest-number representation differences
 outside the compared corpus remain a compatibility risk.
 
 The pinned style-spec27.1.0 parser omits falsy literal option values: notably a
@@ -836,3 +836,19 @@ suppress grouping for four-digit integers but group five or more. Portuguese
 uses three-digit grouping. Fraction options0..100 are floored after range checking,
 including expression-derived options; pinned falsy literal-zero omission remains.
 Existing operation, collection scratch, preparation and result-length guards apply.
+
+### Explicit currency formatting profile
+
+number-format accepts a literal or expression currency option for USD/EUR/GBP/JPY
+(case-insensitive three-letter codes), using the existing prepared locale profiles.
+Symbols, prefix/suffix placement, U+00A0 currency spacing and currency-specific
+names follow the pinned locale matrix; Japanese JPY uses full-width yen while
+Indian JPY uses JP¥. This is an explicit immutable profile, not runtime currency
+or CLDR discovery. Unsupported codes reject rather than silently displaying a
+wrong symbol. Units and other currencies remain unfinished.
+Currency defaults are two fractional digits except JPY zero. Supplying minimum
+raises the default maximum as needed; supplying maximum lowers the default
+minimum when necessary. Explicit min>max still rejects. Existing decimal rounding,
+negative-zero sign placement, pinned falsy option omission,64-call/shared scratch,
+preparation and output guards remain unchanged. Option dependencies and image
+typing include currency expressions. No IO/upload/shaping occurs inside Record.

@@ -130,5 +130,14 @@ public sealed class TextDemandTests
         Assert.Equal(new[] { "1,23,45,678.25", "12.345.678,25" }, demand.Texts);
     }
 
+    /// <summary>Currency option expressions choose exact minor-digit catalog keys before shaping.</summary>
+    [Fact]
+    public void CurrencyDemandOptions()
+    {
+        MapStyleExpression field = MapLibreStyle.CompileTextField("""["number-format",12.5,{"currency":["step",["zoom"],"USD",1,"JPY"]}]""");
+        var demand = MapLibreTextDemand.Collect(field, [Feature("Road")], [0, 1]);
+        Assert.Equal(new[] { "$12.50", "¥13" }, demand.Texts);
+    }
+
     private static MapTileFeature Feature(string name) => new(1, MapGeometryType.Point, [], [new("name", name), new("rank", 2)]);
 }

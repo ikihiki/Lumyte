@@ -55,7 +55,7 @@ public sealed class MapStyleNumberFormatTests
     [InlineData("""["number-format",12]""")]
     [InlineData("""["number-format",12,null]""")]
     [InlineData("""["number-format",12,[]]""")]
-    [InlineData("""["number-format",12,{"currency":"USD"}]""")]
+    [InlineData("""["number-format",12,{"currency":"CHF","unknown":true}]""")]
     [InlineData("""["number-format",12,{"unit":"meter"}]""")]
     [InlineData("""["number-format",12,{"unknown":true}]""")]
     public void UnsupportedOptions(string json)
