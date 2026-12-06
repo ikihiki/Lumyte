@@ -600,8 +600,7 @@ policies must remain feature independent. Source-property functions on backgroun
 reject rather than read a fabricated empty feature.
 
 This does not implement transition/crossfade. Explicit prepared-pattern
-availability operators are described below; general icon-image import still
-requires string selectors. Prepared owners, submission leases, recording preflight budgets and
+availability operators are described below; icon-image uses the same bounded availability context described below. Prepared owners, submission leases, recording preflight budgets and
 zero-acquisition Record contracts are unchanged. The pinned fill-outline-color
 requires no fill-pattern; explicit outline/pattern combination remains rejected,
 not a planned missing composition feature.
@@ -610,7 +609,8 @@ not a planned missing composition feature.
 ### Explicit prepared-pattern image availability
 
 `MapStyleExpression.ParseImageSelector` explicitly enables `image` in a bounded
-selector; ordinary Parse and pure line-gradient Parse continue rejecting it.
+selector; ordinary Parse and pure line-gradient Parse continue rejecting it. The icon
+importer explicitly enables the same context.
 `WithAvailableImages` copies up to4096 enumerated names of1..513 characters into
 an immutable private membership snapshot outside recording. Background/fill/line
 pattern factories bind it to their own copied catalog, replacing any caller
@@ -638,5 +638,34 @@ Six valid image/coalesce/typeof/to-string results were checked against installed
 `@maplibre/maplibre-gl-style-spec`27.1.0. This is not a full typechecker: the pinned
 compiler rejects some statically mixed null/image or numeric-image arguments
 that this explicit evaluator rejects at runtime or evaluates with its existing
-untyped semantics. Crossfade, general icon-image availability integration,
-property default fallback, transitions and full official/Browser parity remain.
+untyped semantics. Crossfade, complete static property type/default validation, transitions and
+full official/Browser parity remain.
+
+
+### Prepared icon image availability
+
+`icon-image` now imports explicit `image`/`coalesce` selectors and supported legacy
+image-name identity/interval/categorical/composite policies. Vector Icons and
+RasterIcons bind selection to their own copied prepared names. The vector path
+still uses prepared CPU geometry; mixed color/explicit-SDF catalogs still select
+their existing borrowed views and tint/halo behavior. No placeholder raster is
+created for vector icons, and an unavailable icon neither draws nor reserves a
+collision box. Paired point/line optional-member behavior is unchanged.
+
+Icon selection preserves the existing CURRENT symbol camera context, unlike the
+pattern integer-zoom rule; official layout bucket/zoom parity is not claimed.
+Literal icon-image still requires a prepared name and rejects token syntax.
+Availability expressions can intentionally fall back or select missing images.
+All named icon snapshots are now bounded at513 name characters, matching raster
+catalogs, and preparation never performs IO, shaping, image upload or adoption.
+
+Recording reserves image-selector metadata BEFORE eligibility or sorting can
+select a feature, even if its image is missing. Per enabled primary/companion
+member and feature-copy the conservative charge is
+`16384 + 8192 * (1 + sum(path.Points.Length + 1))`, covering bounded repeated
+selection at eligibility/sort/placement and paired point/path anchors. Ordinary
+string selectors keep their prior frame accounting. This supplements existing
+layout/candidate/draw reservations, not host native image bytes or total CLR RSS.
+The64-image-operation and8192-execution limits remain per evaluation. Bound name
+sets are immutable and shared by configuration clones; all consuming image/atlas
+leases and Session completed-stop contracts remain application-owned.

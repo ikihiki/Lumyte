@@ -97,7 +97,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.icon-size`: 基本対応（prepared point／rigid line icon、literal／camera・feature式の非負scale。feature scale上限64）
 - `layout.icon-text-fit`: 制限付き（literal／camera式 none／width／height／both、icon-anchorをfit中無視＋固定9方向／最大9可変text-anchor、text-offset／radial式・text scale／text rotation／非slice icon rotation対応のpoint pair、prepared text boundsへfitting後icon/text-translateを独立適用（literal／camera式、fit寸法へは影響しない）。vector／color bitmap／明示profile付きhaloなしalpha-SDF、複数stretch区間へ比例配分しborder／内部固定領域を保持（候補ごとに最大1024分割）。content内枠をtext＋paddingへ合わせ外側装飾を保持。icon offsetはliteral／feature・zoom式をintrinsic icon-size倍で適用。icon halo／blurは拒否。SDFはraw linear view・明示range／contourが必要、準備済みcolorとの混在選択可。可変候補ごとにfit／衝突判定、全候補を試してからoptional fallback。Vulkan atlas描画検証、公式比較未完）
 - `layout.icon-text-fit-padding`: 制限付き（literal／camera式 top/right/bottom/left logical pixels、各[0,512]。zoom補間、fit対象軸のみ適用、出力寸法上限65536、変換／容量を描画前検証。feature依存は仕様に合わせ拒否。公式比較未完）
-- `layout.icon-image`: 部分対応（literal／文字列式をprepared vector／color raster／明示encoding付きalpha SDFから解決。SDFはraw linear view・range/contour指定・既存GPU完了lease必須、colorとの混在catalog選択可（異なるview／ownerを保持）。取得/PNG decodeは別API、upload自動化／image型式／公式pixel parity未完）
+- `layout.icon-image`: 部分対応（literal／文字列式／明示image・coalesce availability fallback／legacy名関数をprepared vector／color raster／明示encoding付きalpha SDFから解決。SDFはraw linear view・range/contour指定・既存GPU完了lease必須、colorとの混在catalog選択可（異なるview／ownerを保持）。取得/PNG decodeは別API、upload自動化／transition・crossfade／公式layout bucket・pixel parity未完）
 - `layout.icon-rotate`: 制限付き（prepared point／rigid line icon、literal／feature・camera式。line接線またはviewport軸に追加しoffsetも同時回転。vector／color／SDFのnative pixelsを検証、公式比較未完）
 - `layout.icon-padding`: 制限付き（scalar／CSS順1〜4要素literal・feature／camera式、top/right/bottom/leftのscreen軸logical pixels各[0,512]。ink scale／rotationと独立、singleton／pair／fit／可変anchor共通。公式配置比較未完）
 - `layout.icon-keep-upright`: 制限付き（rigid line map-aligned icon、literal／camera boolean、既定false。追加icon-rotate前に元線の方向を正規化。viewport／pointでは非適用、公式配置比較未完）
@@ -2816,3 +2816,24 @@ or numeric-image arguments remain a typecheck gap versus its compiler; runtime
 bounds/prewrite failure are not claimed as full reference validation.
 Transitions/crossfade, general icon-image availability and official/Browser parity
 remain incomplete. All local/unpushed; borrowed resource/stop contracts unchanged.
+
+### Prepared icon image availability integration
+
+Vector/raster icon factories bind explicit image/coalesce selectors to their own
+copied name context; mixed color/SDF and paired point/line optional members keep
+their existing rendering/resource contracts. Supported legacy image-name
+functions share bounded typed normalization. Symbol camera evaluation remains
+current-zoom; official layout bucket/zoom matching is not newly claimed.
+Recording reserves selector metadata before eligibility, including missing icons:
+per enabled member/feature-copy16384+8192*(1+sum(path.Points.Length+1)), supplementing
+existing placement/draw charges. Ordinary strings retain prior frame accounting.
+
+Session1081 passed0skip (56 software-Vulkan tests), source/style/HTTP326 passed0skip.
+New13 CPU cases and2 native fixtures verify fallback/missing selection, copied
+catalogs, legacy names, camera threshold, optional members and atomic rejection;
+72 native readbacks cover mixed two-owner point color/SDF and paired line
+rotations/opacity/text/optional behavior, DPI1/1.5/2 and retained equality (including
+an unchanged background crosscheck). Logs: `/tmp/lumyte-icon-availability-session.log`,
+`/tmp/lumyte-icon-availability-sources.log`. Native code unchanged; no fetch/upload
+inside Record or ownership transfer. Crossfade/transition/full static defaults
+and official/Browser pixel/layout parity remain incomplete. Local/unpushed.

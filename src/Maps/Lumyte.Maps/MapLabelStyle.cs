@@ -232,6 +232,8 @@ public sealed partial class MapLabelStyle
     /// <summary>Gets the bounded point-anchor retry sequence, or an empty list for the fixed anchor.</summary>
     public IReadOnlyList<Vector2> VariableAnchors { get; private set; } = Array.Empty<Vector2>();
 
+    internal bool HasImageAvailability => _iconSelector?.HasImageExpressions == true;
+
     private IReadOnlyList<Vector2>? VariableAnchorOffsets { get; set; }
 
     private float PointOffsetMultiplier { get; set; } = 1;
@@ -304,6 +306,7 @@ public sealed partial class MapLabelStyle
             style._visibilityMargin = Math.Max(style._visibilityMargin, MeasureVisibilityMargin(layout, origin, haloWidth, collisionPadding, pointScaleExpression is null ? pointScale : 1));
         }
 
+        style._iconSelector = selector.WithAvailableImages(style._icons.Keys);
         return style;
     }
 
@@ -624,11 +627,7 @@ public sealed partial class MapLabelStyle
 
         if (_icons is not null)
         {
-            object? selected = _iconSelector!.Evaluate(feature, zoom);
-            if (selected is not string name)
-            {
-                throw new InvalidOperationException("Icon selector must produce a string.");
-            }
+            string name = _iconSelector!.ResolveImageName(feature, zoom);
 
             if (_icons.TryGetValue(name, out (TextLayout2D Layout, long Charge) icon))
             {

@@ -191,7 +191,7 @@ internal static class MapLibreDynamicPaint
 
     private static JsonNode? Policy(string key, JsonNode? value)
         => value is JsonObject identity && identity["type"]?.GetValue<string>() == "identity" ? LegacyIdentity(key, identity)
-            : value is JsonObject function && function.ContainsKey("stops") ? key is "fill-pattern" or "background-pattern" or "line-pattern" ? LegacyPatternFunction(function) : LegacyFunction(function) : value;
+            : value is JsonObject function && function.ContainsKey("stops") ? key is "fill-pattern" or "background-pattern" or "line-pattern" or "icon-image" ? LegacyPatternFunction(function) : LegacyFunction(function) : value;
 
     private static JsonArray LegacyIdentity(string key, JsonObject function)
     {
@@ -200,7 +200,7 @@ internal static class MapLibreDynamicPaint
             throw new NotSupportedException("Identity functions require a named feature property.");
         }
 
-        if (key is "fill-pattern" or "background-pattern" or "line-pattern" && function.ContainsKey("default") && function["default"] is null)
+        if (key is "fill-pattern" or "background-pattern" or "line-pattern" or "icon-image" && function.ContainsKey("default") && function["default"] is null)
         {
             throw new NotSupportedException("Pattern identity defaults must be image names.");
         }
@@ -215,12 +215,12 @@ internal static class MapLibreDynamicPaint
             "line-round-limit" => JsonValue.Create(1.05d)!,
             "line-cap" => JsonValue.Create("butt")!,
             "line-join" => JsonValue.Create("miter")!,
-            "fill-pattern" or "background-pattern" or "line-pattern" => JsonValue.Create(string.Empty)!,
+            "fill-pattern" or "background-pattern" or "line-pattern" or "icon-image" => JsonValue.Create(string.Empty)!,
             "background-opacity" or "fill-opacity" or "line-opacity" or "circle-opacity" or "circle-stroke-opacity" or "line-width" => JsonValue.Create(1d)!,
             _ => throw new NotSupportedException($"Identity function is not implemented for {key}."),
         };
 
-        if (key is "fill-pattern" or "background-pattern" or "line-pattern")
+        if (key is "fill-pattern" or "background-pattern" or "line-pattern" or "icon-image")
         {
             if (name.Length > 1024 || fallback is not JsonValue text || !text.TryGetValue(out string? imageName) || imageName.Length > 513)
             {

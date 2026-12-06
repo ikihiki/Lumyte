@@ -641,6 +641,18 @@ public sealed partial class MapSession
 
                     foreach (MapTileFeature feature in layer.Features)
                     {
+                        int imageMembers = (paint.Label?.HasImageAvailability == true ? 1 : 0) + (paint.CompanionLabel?.HasImageAvailability == true ? 1 : 0);
+                        if (imageMembers > 0)
+                        {
+                            // Eligibility/sorting can select before recording; paired anchors can select per point/path.
+                            long anchors = feature.Paths.Sum(path => (long)path.Points.Length + 1);
+                            perCopy = checked(perCopy + (imageMembers * (16384 + (8192 * (anchors + 1)))));
+                            if (perCopy > remaining / copies)
+                            {
+                                throw new InvalidOperationException("Symbol image selector reservation exceeded before eligibility.");
+                            }
+                        }
+
                         if (!Eligible(feature, paint))
                         {
                             continue;

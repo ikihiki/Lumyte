@@ -1090,7 +1090,7 @@ public static class MapLibreStyle
             }
         }
 
-        var selector = MapStyleExpression.Parse(image.GetRawText());
+        MapStyleExpression selector = MapLibreDynamicPaint.ParsePatternPolicy("icon-image", image);
         Vector2 offset = default;
         MapStyleExpression? offsetExpression = null;
         if (layout.ValueKind != JsonValueKind.Undefined && layout.TryGetProperty("icon-offset", out JsonElement pair))
