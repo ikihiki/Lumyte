@@ -2837,3 +2837,26 @@ an unchanged background crosscheck). Logs: `/tmp/lumyte-icon-availability-sessio
 `/tmp/lumyte-icon-availability-sources.log`. Native code unchanged; no fetch/upload
 inside Record or ownership transfer. Crossfade/transition/full static defaults
 and official/Browser pixel/layout parity remain incomplete. Local/unpushed.
+
+### Static image-selector typing and conditional availability coercion
+
+Explicit image selectors reject known nonstring inputs, ordered incompatible
+case/match/step/coalesce branches, nonboolean case conditions/nonnumeric step
+inputs and image interpolation during preparation. Known let/var types propagate.
+Image-first conditional outputs convert later strings/unknowns to image values,
+so an absent conditional name can fall back through outer coalesce. Coalesce
+itself preserves its pinned bare-string rule. Unknown feature values remain
+runtime checked; this is not full property/operator type inference or defaults.
+Original/normalized JSON64KiB, depth32 and1024-node traversal/compilation caps
+remain; all conversion work occurs outside Record. Existing runtime image budgets
+and immutable resource contexts apply to inserted image operations.
+
+Session1105 passed0skip (57 software-Vulkan tests), source/style/HTTP326 passed0skip.
+New23 CPU cases and36 all-pattern native readbacks cover preparation rejection,
+conditional fallback, camera/alpha, DPI1/1.5/2 and retained equality. Pinned27.1.0
+reference matches all21 one-argument fixture rows:5 valid results,16 rejected
+known-type forms (/tmp/lumyte-image-types-reference.ndjson). Regression logs:
+`/tmp/lumyte-image-type-session-verified.log`, `/tmp/lumyte-image-type-sources.log`.
+Earlier static null/image and numeric-image counterexamples are now rejected;
+other unknown/static/default, crossfade and full official/Browser gaps remain.
+Local/unpushed; native code and resource ownership unchanged.

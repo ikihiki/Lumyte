@@ -6,7 +6,7 @@ using Lumyte.Mathematics.Colors;
 namespace Lumyte.Maps;
 
 /// <summary>A bounded, immutable MapLibre expression compiled outside frame recording.</summary>
-public sealed class MapStyleExpression
+public sealed partial class MapStyleExpression
 {
     private static readonly JsonSerializerOptions _stringJson = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -36,7 +36,7 @@ public sealed class MapStyleExpression
     /// <summary>Compiles a selector with explicitly enabled image/coalesce availability semantics.</summary>
     /// <param name="json">Bounded expression JSON; no image loading or acquisition occurs.</param>
     /// <returns>A selector with an initially empty available-image snapshot.</returns>
-    public static MapStyleExpression ParseImageSelector(string json) => ParseCore(json, false, true);
+    public static MapStyleExpression ParseImageSelector(string json) => ParseTypedImageSelector(json);
 
     /// <summary>Compiles supported expression syntax, rejecting unknown operators before recording.</summary>
     /// <param name="json">Expression JSON, at most 64 KiB characters, 1024 nodes and depth 32.</param>

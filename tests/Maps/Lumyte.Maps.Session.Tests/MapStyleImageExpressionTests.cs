@@ -30,9 +30,9 @@ public sealed class MapStyleImageExpressionTests
     /// <param name="typed">Whether the result is a resolved image rather than a string fallback.</param>
     [Theory]
     [InlineData("[\"coalesce\",[\"image\",\"missing\"],[\"image\",\"Road\"]]", "Road", true)]
-    [InlineData("[\"coalesce\",[\"image\",\"Road\"],[\"image\",[\"/\",1,0]]]", "Road", true)]
+    [InlineData("[\"coalesce\",[\"image\",\"Road\"],[\"image\",[\"get\",\"missing\"]]]", "Road", true)]
     [InlineData("[\"coalesce\",[\"image\",\"first\"],[\"image\",\"last\"]]", "first", false)]
-    [InlineData("[\"coalesce\",[\"image\",\"first\"],null]", null, false)]
+    [InlineData("[\"coalesce\",[\"image\",\"\"],[\"image\",\"Road\"]]", "Road", true)]
     [InlineData("[\"image\",\"\"]", null, false)]
     [InlineData("[\"to-string\",[\"image\",\"Road\"]]", "Road", false)]
     [InlineData("[\"typeof\",[\"image\",\"Road\"]]", "resolvedImage", false)]
@@ -59,7 +59,7 @@ public sealed class MapStyleImageExpressionTests
         Assert.Throws<NotSupportedException>(() => MapStyleExpression.Parse("[\"image\",\"Road\"]"));
         Assert.Throws<NotSupportedException>(() => MapStyleExpression.ParseLineGradient("[\"image\",\"Road\"]"));
         Assert.Throws<NotSupportedException>(() => MapStyleExpression.ParseImageSelector("[\"line-progress\"]"));
-        Assert.Throws<InvalidOperationException>(() => MapStyleExpression.ParseImageSelector("[\"image\",2]").Evaluate(_feature, 0));
+        Assert.Throws<NotSupportedException>(() => MapStyleExpression.ParseImageSelector("[\"image\",2]"));
         var expression = MapStyleExpression.ParseImageSelector("[\"image\",\"Road\"]");
         Assert.Throws<ArgumentException>(() => expression.WithAvailableImages(Enumerable.Repeat("Road", 4097)));
         Assert.Throws<ArgumentException>(() => expression.WithAvailableImages([new string('x', 514)]));

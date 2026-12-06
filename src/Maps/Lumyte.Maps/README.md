@@ -635,10 +635,10 @@ GPU bytes. No name snapshot rebuilding, upload, network activity or adoption
 occurs in Record. All source-placement preflight/stop/submission leases remain.
 
 Six valid image/coalesce/typeof/to-string results were checked against installed
-`@maplibre/maplibre-gl-style-spec`27.1.0. This is not a full typechecker: the pinned
-compiler rejects some statically mixed null/image or numeric-image arguments
-that this explicit evaluator rejects at runtime or evaluates with its existing
-untyped semantics. Crossfade, complete static property type/default validation, transitions and
+`@maplibre/maplibre-gl-style-spec`27.1.0. Known image-input/branch typing and
+conditional name coercion are now validated as described below. This is still
+not a full property typechecker: unknown feature values remain runtime checked,
+and complete static property/default validation, transitions, crossfade and
 full official/Browser parity remain.
 
 
@@ -669,3 +669,29 @@ layout/candidate/draw reservations, not host native image bytes or total CLR RSS
 The64-image-operation and8192-execution limits remain per evaluation. Bound name
 sets are immutable and shared by configuration clones; all consuming image/atlas
 leases and Session completed-stop contracts remain application-owned.
+
+
+### Image-selector static types and conditional coercion
+
+Explicit image selectors now propagate known string/number/boolean/null/color/
+array/object/image types through supported operators and let/var bindings.
+Known nonstring image arguments reject during preparation, including unreachable
+branches. Ordered case/match/step/coalesce branches reject known incompatible
+outputs; case conditions and step inputs check known boolean/numeric types.
+Image interpolation rejects instead of attempting a numeric/color blend.
+
+In a case/match/step output context established by an image branch, subsequent
+string or unknown outputs receive an explicit image conversion. Thus an absent
+conditional name is unavailable to an enclosing coalesce and correctly falls
+back. Coalesce itself keeps its distinct pinned bare-string behavior and does
+not wrap every string in image. A string-first/image-later branch combination
+is rejected; image-first/string-later is supported where the reference allows it.
+
+Normalization happens only outside Record and only for explicit image syntax.
+Original JSON remains64KiB/depth32; type traversal is capped at1024 nodes, and
+normalized JSON and compiled nodes are capped again after inserting conversions.
+Literal data and match labels are not interpreted as expressions. Compiled
+selectors retain immutable binding, existing64 image-operation/8192 execution
+limits and the existing image-enabled recording reservations. Unknown/dynamic
+values still undergo runtime checks before writes. This is a bounded image-type
+island, not a complete expression/property typechecker or default fallback system.
