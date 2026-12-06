@@ -66,7 +66,16 @@ public sealed class HttpMapLibreGlyphLoader : IAsyncDisposable
     /// <param name="maxPreparedBytes">Aggregate CPU budget including retained results and one full decoder reservation; transport remains independently counted.</param>
     /// <param name="cancellationToken">Caller stop signal checked before and after every range.</param>
     /// <returns>Immutable independently owned CPU results; no implicit cache or upload is introduced.</returns>
-    public async Task<MapLibreGlyphBatch> LoadPlanAsync(MapLibreGlyphPlan plan, long maxPreparedBytes, CancellationToken cancellationToken = default)
+    public Task<MapLibreGlyphBatch> LoadPlanAsync(MapLibreGlyphPlan plan, long maxPreparedBytes, CancellationToken cancellationToken = default)
+        => LoadPlanAsync(plan, maxPreparedBytes, null, cancellationToken);
+
+    /// <summary>Reuses explicitly host-authorized CPU cache entries while acquiring misses through the strict reader.</summary>
+    /// <param name="plan">Finite demand; every scope is validated even on cache hits.</param>
+    /// <param name="maxPreparedBytes">Batch references plus retained ranges and one miss decoder reservation.</param>
+    /// <param name="cache">Optional borrowed CPU cache; no automatic insertion or server cache-policy override.</param>
+    /// <param name="cancellationToken">Caller stop signal.</param>
+    /// <returns>Immutable full batch; misses are never automatically retained in the cache.</returns>
+    public async Task<MapLibreGlyphBatch> LoadPlanAsync(MapLibreGlyphPlan plan, long maxPreparedBytes, MapLibreGlyphCache? cache, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ObjectDisposedException.ThrowIf(_stopped, this);
@@ -83,7 +92,7 @@ public sealed class HttpMapLibreGlyphLoader : IAsyncDisposable
             request.ValidatePolicy(_policy);
         }
 
-        if (retained > maxPreparedBytes || (plan.Requests.Count > 0 && _profile.MaxReservationBytesPerTile > maxPreparedBytes - retained))
+        if (retained > maxPreparedBytes)
         {
             throw new InvalidOperationException("Glyph plan preparation budget exceeded.");
         }
@@ -92,13 +101,22 @@ public sealed class HttpMapLibreGlyphLoader : IAsyncDisposable
         for (int index = 0; index < ranges.Length; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (_profile.MaxReservationBytesPerTile > maxPreparedBytes - retained)
+            ObjectDisposedException.ThrowIf(_stopped, this);
+            MapLibreGlyphRange range;
+            if (cache is not null && cache.TryGet(plan.Requests[index], out MapLibreGlyphRange? cached))
             {
-                throw new InvalidOperationException("Glyph plan decode reservation exceeded.");
+                range = cached!;
+            }
+            else
+            {
+                if (_profile.MaxReservationBytesPerTile > maxPreparedBytes - retained)
+                {
+                    throw new InvalidOperationException("Glyph plan decode reservation exceeded.");
+                }
+
+                range = await LoadAsync(plan.Requests[index], cancellationToken).ConfigureAwait(false);
             }
 
-            ObjectDisposedException.ThrowIf(_stopped, this);
-            MapLibreGlyphRange range = await LoadAsync(plan.Requests[index], cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             retained = checked(retained + range.RetainedBytes);
             if (retained > maxPreparedBytes)

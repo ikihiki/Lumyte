@@ -206,6 +206,31 @@ public sealed class GlyphLoaderTests
         Assert.Equal(0, handler.Count);
         MapLibreGlyphBatch batch = await loader.LoadPlanAsync(plan, 1048576);
         Assert.Equal(2, handler.Count);
+        using var cache = new MapLibreGlyphCache(4, 1048576, TimeSpan.FromMinutes(1));
+        for (int index = 0; index < plan.Requests.Count; index++)
+        {
+            Assert.True(cache.Store(plan.Requests[index], batch.Ranges[index]));
+        }
+
+        MapLibreGlyphBatch reused = await loader.LoadPlanAsync(plan, batch.RetainedBytes, cache);
+        Assert.Equal(2, handler.Count);
+        Assert.Equal(batch.RetainedBytes, reused.RetainedBytes);
+        Assert.Same(batch.Ranges[0], reused.Ranges[0]);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => loader.LoadPlanAsync(plan, batch.RetainedBytes - 1, cache));
+        Assert.Equal(2, handler.Count);
+        var encoding = new MapSpriteSdfEncoding(8, 0.75f, 2);
+        MapLibreGlyphAtlas atlas = reused.PrepareAtlas(32, 32, encoding, 1048576);
+        Assert.Equal(2, atlas.Glyphs.Count);
+        Assert.Equal(atlas.Pixels.ToArray(), reused.PrepareAtlas(32, 32, encoding, reused.RetainedBytes + atlas.PreparationBytes).Pixels.ToArray());
+        Assert.Throws<InvalidOperationException>(() => reused.PrepareAtlas(32, 32, encoding, reused.RetainedBytes + atlas.PreparationBytes - 1));
+        Assert.Throws<OperationCanceledException>(() => reused.PrepareAtlas(32, 32, encoding, 1048576, cancellationToken: cancelled.Token));
+        var narrowPolicy = new HttpMvtPolicy(new Uri(policy.Scope, "restricted/"), "public", maxInFlight: 1);
+        await using (var narrow = HttpMapLibreGlyphLoader.BorrowTrustedClient(narrowPolicy, Profile(), client, true, 4096))
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => narrow.LoadPlanAsync(plan, 1048576, cache));
+        }
+
+        Assert.Equal(2, handler.Count);
         Assert.Equal(new[] { 0, 256 }, batch.Ranges.Select(range => range.Start));
         Assert.True(batch.RetainedBytes >= batch.Ranges.Sum(range => range.RetainedBytes) + plan.RetainedMetadataBytes);
         Assert.Throws<NotSupportedException>(() => ((IList<MapLibreGlyphRange>)batch.Ranges).Clear());

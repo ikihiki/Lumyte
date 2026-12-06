@@ -2504,3 +2504,8 @@ All changes local; publication remains stopped.
 - Added host-managed bounded count/bytes LRU storage with monotonic fixed TTL, exact URI/font/range identity and immutable borrowed results. Expiration pruning, atomic same-key replacement, oversized-entry rejection without eviction and disposal reference release are supported.
 - No automatic HTTP cache is claimed: host must authorize retention using response/auth policy and revalidate current scope before reuse. No IO/revalidation/coalescing/persistence/native ownership occurs; outstanding borrowed snapshots remain independently host-budgeted.
 - Tile/HTTP regression285 passed,0skipped. CPU cache tests cover fixed expiration despite hits, URI isolation, LRU, exact replacement charges, undersized/oversized limits, wrong identity, invalid config and post-disposal read/write rejection. No property-count or GPU parity change.
+
+## Scoped CPU glyph reuse through atlas preparation
+- Finite glyph plan loading can borrow an explicit host-authorized cache. All scopes validate before hits, no automatic miss insertion, no revalidation/cache-control claim. Cached-only batches need retained-memory capacity but no decoder scratch reservation.
+- Batch.PrepareAtlas keeps source range retention inside the combined preparation budget and forwards explicit encoding, cancellation and existing one-font/16-range limits.
+- Tile/HTTP285 passed0skip. Extended pipeline tests verify no repeated HTTP on full hits, exact range references/charges, undersized cached batch rejection, narrower-policy rejection before IO, atlas pixel determinism, exact peak bound and cancellation. GPU upload integration remains open.

@@ -293,3 +293,13 @@ Oversized replacement returns false without evicting current entries.
 Dispose clears cache references, not borrowed immutable snapshots; the host
 continues accounting those outstanding references separately. No network,
 revalidation, coalescing, disk persistence or GPU upload occurs in this cache.
+
+LoadPlanAsync(plan, budget, cache, token) can explicitly borrow an authorized CPU
+cache for exact hits. Every request is scope-validated before any lookup; stale
+or absent entries take the original strict HTTP path. Misses are NOT inserted
+automatically, so response retention authorization remains with the host.
+Hits still charge batch-held range memory; misses reserve decoder scratch.
+MapLibreGlyphBatch.PrepareAtlas accounts the batch beside the entire existing
+atlas preparation budget and requires an explicit verified SDF encoding.
+It retains existing atlas limits (one font stack, at most16 ranges) and does
+not allocate/upload GPU resources.
