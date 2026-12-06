@@ -158,5 +158,52 @@ public sealed class TextDemandTests
         Assert.Equal(new[] { "1 day", "1.0 days" }, demand.Texts);
     }
 
+    /// <summary>Stopped preparation never enumerates caller input or invokes a backend.</summary>
+    [Fact]
+    public void StoppedCatalogRejectsBeforeEnumeration()
+    {
+        using var stopped = new CancellationTokenSource();
+        stopped.Cancel();
+        IEnumerable<string> Unreadable() => Enumerable.Range(0, 1).Select<int, string>(_ => throw new InvalidOperationException("Input must not be touched after stop."));
+
+        Assert.Throws<OperationCanceledException>(() => MapLibreTextCatalog.Prepare(Unreadable(), ["Test"], (_, _, _, _, _) => throw new InvalidOperationException(), cancellationToken: stopped.Token));
+    }
+
+    /// <summary>Backend cancellation and failure stop the batch without poisoning reusable immutable demand.</summary>
+    /// <param name="cancel">Whether the backend stops instead of throwing.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FailedShapingCanRetry(bool cancel)
+    {
+        var demand = MapLibreTextDemand.Collect(MapLibreStyle.CompileTextField("\"{name}\""), [Feature("One"), Feature("Two")], [0]);
+        using var stopped = new CancellationTokenSource();
+        int calls = 0;
+        TextLayout2D Shape(string text, IReadOnlyList<string> fonts, float size, MapLibreTextLayoutOptions options, CancellationToken stop)
+        {
+            calls++;
+            if (calls == 2)
+            {
+                if (cancel)
+                {
+                    stopped.Cancel();
+                }
+                else
+                {
+                    throw new InvalidOperationException("Backend failure.");
+                }
+            }
+
+            return TextLayout2D.FromDrawings(text, new(0, 0, 8, 8), new(0, 0, 8, 8), 1, []);
+        }
+
+        Exception? error = Record.Exception(() => demand.PrepareCatalog(["Test"], Shape, cancellationToken: stopped.Token));
+        Assert.Equal(2, calls);
+        Assert.True(cancel ? error is OperationCanceledException : error is InvalidOperationException);
+        MapLibreTextCatalog retry = demand.PrepareCatalog(["Test"], Shape);
+        Assert.Equal(4, calls);
+        Assert.Equal(demand.Texts, retry.Layouts.Keys);
+    }
+
     private static MapTileFeature Feature(string name) => new(1, MapGeometryType.Point, [], [new("name", name), new("rank", 2)]);
 }

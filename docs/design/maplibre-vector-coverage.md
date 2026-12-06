@@ -3367,3 +3367,10 @@ statement is superseded by this terminal result. Software SwiftShader/lavapipe
 local regression only: no official pixel parity, hardware-driver root cause,
 dynamic typography, line-fitting or comprehensive coverage claim. All changes
 remain local; no push/publication.
+
+Catalog stop/atomic retry boundary: Prepare rejects pre-cancellation before caller
+input enumeration and font snapshot. Backend cancellation/failure regressions
+prove no catalog is returned and immutable demand remains reusable for retry.
+Full official Maps suite348 passed, zero failures/skips, zero build warnings/errors
+(/tmp/lumyte-catalog-stop-group.log). Verified locally for CPU preparation/stop
+contracts only; no new GPU/Browser or comprehensive coverage claim.

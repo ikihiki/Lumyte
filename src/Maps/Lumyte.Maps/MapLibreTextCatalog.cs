@@ -68,6 +68,7 @@ public sealed partial class MapLibreTextCatalog
     {
         ArgumentNullException.ThrowIfNull(texts);
         ArgumentNullException.ThrowIfNull(prepare);
+        cancellationToken.ThrowIfCancellationRequested();
         var empty = new MapLibreTextCatalog(new Dictionary<string, TextLayout2D>(), fonts, size, layoutOptions);
         if (maxSnapshotBytes <= 0 || !float.IsFinite(empty.LayoutOptions.MaxWidth * size) || !float.IsFinite(empty.LayoutOptions.LineHeight * size) || !float.IsFinite(empty.LayoutOptions.LetterSpacing * size))
         {
