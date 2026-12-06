@@ -230,10 +230,22 @@ public sealed class GlyphLoaderTests
         Assert.Equal(atlas.Pixels.ToArray(), reused.PrepareAtlas(32, 32, encoding, reused.RetainedBytes + atlas.PreparationBytes).Pixels.ToArray());
         Assert.Throws<InvalidOperationException>(() => reused.PrepareAtlas(32, 32, encoding, reused.RetainedBytes + atlas.PreparationBytes - 1));
         Assert.Throws<OperationCanceledException>(() => reused.PrepareAtlas(32, 32, encoding, 1048576, cancellationToken: cancelled.Token));
+        MapLibreGlyphAtlas combined = await loader.LoadAtlasAsync(plan, 32, 32, encoding, reused.RetainedBytes + atlas.PreparationBytes, atlas.PreparationBytes, cache);
+        Assert.Equal(atlas.Pixels.ToArray(), combined.Pixels.ToArray());
+        Assert.Equal(atlas.RetainedBytes, combined.RetainedBytes);
+        long cacheBytes = cache.RetainedBytes;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => loader.LoadAtlasAsync(plan, 32, 32, encoding, reused.RetainedBytes + atlas.PreparationBytes - 1, atlas.PreparationBytes, cache));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => loader.LoadAtlasAsync(plan, 32, 32, encoding, 1048576, atlas.PreparationBytes - 1, cache));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => loader.LoadAtlasAsync(plan, 32, 32, encoding, 1048576, atlas.PreparationBytes, cache, cancellationToken: cancelled.Token));
+        Assert.Equal(cacheBytes, cache.RetainedBytes);
+        Assert.Equal(2, handler.Count);
+        MapLibreGlyphAtlas retry = await loader.LoadAtlasAsync(plan, 32, 32, encoding, reused.RetainedBytes + atlas.PreparationBytes, atlas.PreparationBytes, cache);
+        Assert.Equal(atlas.Pixels.ToArray(), retry.Pixels.ToArray());
         var narrowPolicy = new HttpMvtPolicy(new Uri(policy.Scope, "restricted/"), "public", maxInFlight: 1);
         await using (var narrow = HttpMapLibreGlyphLoader.BorrowTrustedClient(narrowPolicy, Profile(), client, true, 4096))
         {
             await Assert.ThrowsAsync<InvalidOperationException>(() => narrow.LoadPlanAsync(plan, 1048576, cache));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => narrow.LoadAtlasAsync(plan, 32, 32, encoding, 1048576, atlas.PreparationBytes, cache));
         }
 
         Assert.Equal(2, handler.Count);
@@ -242,6 +254,7 @@ public sealed class GlyphLoaderTests
         Assert.Throws<NotSupportedException>(() => ((IList<MapLibreGlyphRange>)batch.Ranges).Clear());
         await loader.DisposeAsync();
         Assert.Equal(123, batch.Ranges[1].Glyphs[0].Bitmap[0]);
+        Assert.Equal(atlas.Pixels.ToArray(), combined.Pixels.ToArray());
         MapLibreGlyphPlan empty = source.Plan(["Font"], []);
         await Assert.ThrowsAsync<ObjectDisposedException>(() => loader.LoadPlanAsync(empty, 1048576));
         Assert.False(handler.Disposed);
@@ -387,7 +400,12 @@ public sealed class GlyphLoaderTests
         Assert.Equal(4, handler.Count);
         Assert.Equal(0, cache.RetainedBytes);
         Assert.Equal(new[] { 0, 256 }, batch.Ranges.Select(range => range.Start));
-        MapLibreGlyphAtlas atlas = batch.PrepareAtlas(32, 32, new MapSpriteSdfEncoding(8, 0.75f, 2), 1048576);
+        var encoding = new MapSpriteSdfEncoding(8, 0.75f, 2);
+        MapLibreGlyphAtlas expected = batch.PrepareAtlas(32, 32, encoding, 1048576);
+        MapLibreGlyphAtlas atlas = await loader.LoadAtlasAsync(plan, 32, 32, encoding, 1048576, 65536, cache);
+        Assert.Equal(6, handler.Count);
+        Assert.Equal(0, cache.RetainedBytes);
+        Assert.Equal(expected.Pixels.ToArray(), atlas.Pixels.ToArray());
         Assert.Equal(2, atlas.Glyphs.Count);
         await loader.DisposeAsync();
         Assert.Equal(123, batch.Ranges[1].Glyphs[0].Bitmap[0]);

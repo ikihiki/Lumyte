@@ -3516,3 +3516,10 @@ reject before HTTP. No cache insertion, GPU upload or automatic update is added.
 Full official Maps.Tests362 passed, zero failures/skips/build diagnostics
 (/tmp/lumyte-combined-glyph-atlas.log). Cancellation, pre-I/O admission,
 retry and atlas lifetime after loader shutdown covered; no fresh GPU parity claim.
+
+Combined atlas integration VERIFIED LOCALLY for cache and acquisition paths:
+two source-bound ranges, exact combined admission and one-byte-short decode/packing
+limits, scope validation even on cache hits, cancellation, unchanged cache and
+retry, byte-identical atlas and lifetime after shutdown. Full official Maps.Tests362
+passed with zero failures/skips/build diagnostics (/tmp/lumyte-combined-atlas-cache.log).
+No fresh GPU/Browser/parity or automatic-update coverage is claimed.
