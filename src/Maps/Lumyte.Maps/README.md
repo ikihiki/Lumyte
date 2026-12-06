@@ -206,3 +206,11 @@ useを保持し、保持描画の再使用にもlive useが必要です。font�
 既存`PointRotation`／式／`ResolvePointRotation`をline glyphの追加回転にも使えます。`text-rotate`は接線またはviewport軸に加算し、map-aligned glyphの中心位置は動かしません。viewport captionは全体をanchor周りに回します。viewport offsetは回転前のlocal座標、map-aligned offsetは既存のtangent／normal座標です。map-alignedのみkeep-uprightと曲がり角制限を使います。
 
 Viewportはcaption幅より短い有効な線でも配置しますが、空／退化した線からanchorを捏造しません。候補予約、元source anchorの所有権、衝突box、atlasの外部所有・GPU完了待ち、painter Yの元anchorは既存経路を共有します。文字整形／IO／uploadをRecord内へ追加しません。複数行line catalog、縦書き、非zero pitch／bearingや公式の曲線配置との一致は未対応／未検証です。
+
+### 線上のrigid icon
+
+`WithRigidLinePlacement(repeatDistance, keepUpright)`は、準備済みpoint symbolのanchor・offset・scale・paint・vector／color／SDF bindingを共有し、icon全体に一つの変換を適用します。0間隔はline-center、正の間隔は反復配置です。元snapshotは変更しません。MapLibreのicon単独layerで`symbol-placement: line／line-center`、`symbol-spacing`、`icon-rotation-alignment: auto／map／viewport`、`icon-keep-upright`に接続しています。spacing／upright／alignmentはcamera式も利用できます。
+
+lineのAutoはMapで、接線と追加icon-rotateを合成します。Viewportではiconの軸を画面方向に保ちます。icon-offsetは元anchorからのlocal変位としてicon-size／合成回転に追従し、geometryが複数でも別々のglyphのように曲げません。keep-uprightは既定false、Map時のみ元線を正規化してから追加回転します。短い有効線もiconを置けますが、退化した線は省略します。
+
+point pair／fitは従来どおりです。lineのicon＋text pair、line fitting／可変anchor、公式の反復anchor・方向履歴・bearing／pitch一致は未実装／未検証です。color bitmapのtintは追加していません。SDFの明示encodingと、全消費submission完了までの外部atlas lease・新規利用拒否／stop-drainは変わりません。読込み・upload・文字整形をRecordへ追加しません。

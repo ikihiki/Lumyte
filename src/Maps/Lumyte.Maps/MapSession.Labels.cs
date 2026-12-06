@@ -311,7 +311,7 @@ public sealed partial class MapSession
                 Vector2[] line = ProjectLabelPath(path, layer.Extent, item, placement, copy, cameraX, cameraY);
                 double length = SourceLineLength(path, placement.World / (1 << item.Entry.Id.Zoom), layer.Extent);
                 float scale = style.ResolvePointScale(feature, Camera.Zoom);
-                if (line.Length < 2 || length <= 0 || (followsLine && length < layout!.Bounds.Width * (double)scale))
+                if (line.Length < 2 || length <= 0 || (followsLine && !style.IsRigidLineSymbol && length < layout!.Bounds.Width * (double)scale))
                 {
                     continue;
                 }
@@ -339,7 +339,15 @@ public sealed partial class MapSession
                         continue;
                     }
 
-                    if (style.Placement == MapLabelPlacement.AlongLine)
+                    if (style.IsRigidLineSymbol)
+                    {
+                        float tangent = mapAligned ? PointOnLine(line, distance).Angle : 0;
+                        Vector2 lineOffset = style.ResolveLineOffset(feature, Camera.Zoom);
+                        Vector2 shifted = anchor + Vector2.TransformNormal(lineOffset * scale, Matrix3x2.CreateRotation(tangent));
+                        GlyphPlacement[] glyphs = PointGlyphs(style, layout, feature, shifted, extraRotation: tangent);
+                        RecordLabel(canvas, layout, style, feature, default, glyphs, accepted, tileBounds);
+                    }
+                    else if (style.Placement == MapLabelPlacement.AlongLine)
                     {
                         float rotation = style.ResolvePointRotation(feature, Camera.Zoom);
                         Vector2 lineOffset = style.ResolveLineOffset(feature, Camera.Zoom);
@@ -420,12 +428,12 @@ public sealed partial class MapSession
         return true;
     }
 
-    private GlyphPlacement[] PointGlyphs(MapLabelStyle style, TextLayout2D layout, MapTileFeature feature, Vector2 anchor, int candidate = -1)
+    private GlyphPlacement[] PointGlyphs(MapLabelStyle style, TextLayout2D layout, MapTileFeature feature, Vector2 anchor, int candidate = -1, float extraRotation = 0)
     {
         Vector2 offset = candidate < 0 ? style.PointOffset(layout, feature, Camera.Zoom) : style.VariablePointOffset(layout, feature, Camera.Zoom, candidate);
         Matrix3x2 transform = Matrix3x2.CreateTranslation(offset)
             * Matrix3x2.CreateScale(style.ResolvePointScale(feature, Camera.Zoom))
-            * Matrix3x2.CreateRotation(style.ResolvePointRotation(feature, Camera.Zoom) * MathF.PI / 180)
+            * Matrix3x2.CreateRotation((style.ResolvePointRotation(feature, Camera.Zoom) * MathF.PI / 180) + extraRotation)
             * Matrix3x2.CreateTranslation(anchor + style.ResolveScreenTranslation(Camera.Zoom));
         return layout.Geometry.Select(geometry => new GlyphPlacement(geometry, transform)).ToArray();
     }

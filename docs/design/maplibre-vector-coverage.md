@@ -84,8 +84,8 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 
 ### symbol
 
-- `layout.symbol-placement`: 部分対応（point icon/text、line／line-center text。LineStringのみ、line anchor center。line offsetはtangent／normalとして対応）
-- `layout.symbol-spacing`: 制限付き（prepared line text、literal／camera数値式、logical pixels最小1。候補容量予約と実配置で同じ解決値。line-centerの式・feature依存は拒否、公式配置履歴未検証）
+- `layout.symbol-placement`: 制限付き（point icon/text、line／line-center textと単独rigid icon。LineStringのみ、反復または中心anchor。textはglyph追従／viewport、icon全体は剛体変換。line pair未対応）
+- `layout.symbol-spacing`: 制限付き（prepared line text／rigid icon、literal／camera数値式、logical pixels最小1。候補容量予約と実配置で同じ解決値。line-centerの式・feature依存は拒否、公式配置履歴未検証）
 - `layout.symbol-avoid-edges`: 制限付き（literal／camera boolean式、最終ink・halo・directional paddingがsource tile内に収まる配置のみ。空layerでもstrict事前検証、公式parent fallback／配置履歴比較未完）
 - `layout.symbol-sort-key`: 制限付き（auto／sourceでliteral／feature・zoom数値式、同一pass内の全source tile／world copyを安定昇順。衝突時は低key優先、overlap時は高keyを後描画。typed数値／idを受理、viewport-y明示時はkey無効。同値は既存正規化順。公式bucket・履歴比較は未検証）
 - `layout.symbol-z-order`: 制限付き（auto／viewport-y／sourceのliteral・camera enum、配置とpainterを分離し元anchor Yでpass全体を昇順描画。autoは明示key優先、viewport-yはkey無効。overlap／ignore-placementの現在値で切替。公式tie／履歴／bucket一致は未検証）
@@ -93,14 +93,14 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.icon-overlap`: 制限付き（literal／camera式 never／always／cooperative。先行symbolのmodeを保持し協調衝突判定、明示値はallow-overlapより優先。paired／fit／可変anchor共通、Vulkan検証。公式配置履歴比較未完）
 - `layout.icon-ignore-placement`: 制限付き（literal／camera式boolean、後続の衝突判定のみ抑制。自身の可視性と配置数・候補数上限は保持、Vulkan検証）
 - `layout.icon-optional`: 制限付き（literal／camera boolean式、point pairのicon欠落／衝突時にtextを許可。fit／可変anchorでも全pair候補を試してからfallback、camera式はpair必須。公式配置履歴比較未完）
-- `layout.icon-rotation-alignment`: 未対応
-- `layout.icon-size`: 基本対応（prepared point icon、literal／camera・feature式の非負scale。feature scale上限64）
+- `layout.icon-rotation-alignment`: 制限付き（prepared point／rigid line iconのauto／map／viewport literal・camera式。lineは接線に沿う全体iconまたはviewport全体icon、pointはbearing／pitch0で同値。viewport-glyphはiconでは拒否、公式比較未完）
+- `layout.icon-size`: 基本対応（prepared point／rigid line icon、literal／camera・feature式の非負scale。feature scale上限64）
 - `layout.icon-text-fit`: 制限付き（literal／camera式 none／width／height／both、中央icon＋固定9方向／最大9可変text-anchor、text-offset／radial式・text scale対応の無回転point pair、prepared text boundsへfitting。vector／color bitmap／明示profile付きhaloなしalpha-SDF、複数stretch区間へ比例配分しborder／内部固定領域を保持（候補ごとに最大1024分割）。content内枠をtext＋paddingへ合わせ外側装飾を保持。icon offset・icon halo／blurは拒否。SDFはraw linear view・明示range／contourが必要、準備済みcolorとの混在選択可。可変候補ごとにfit／衝突判定、全候補を試してからoptional fallback。Vulkan atlas描画検証、公式比較未完）
 - `layout.icon-text-fit-padding`: 制限付き（literal／camera式 top/right/bottom/left logical pixels、各[0,512]。zoom補間、fit対象軸のみ適用、出力寸法上限65536、変換／容量を描画前検証。feature依存は仕様に合わせ拒否。公式比較未完）
 - `layout.icon-image`: 部分対応（literal／文字列式をprepared vector／color raster／明示encoding付きalpha SDFから解決。SDFはraw linear view・range/contour指定・既存GPU完了lease必須、colorとの混在catalog選択可（異なるview／ownerを保持）。取得/PNG decodeは別API、upload自動化／image型式／公式pixel parity未完）
-- `layout.icon-rotate`: 基本対応（prepared point icon、literal／feature・camera式のsigned clockwise度。公式/GPU比較は未検証）
+- `layout.icon-rotate`: 制限付き（prepared point／rigid line icon、literal／feature・camera式。line接線またはviewport軸に追加しoffsetも同時回転。vector／color／SDFのnative pixelsを検証、公式比較未完）
 - `layout.icon-padding`: 制限付き（scalar／CSS順1〜4要素literal・feature／camera式、top/right/bottom/leftのscreen軸logical pixels各[0,512]。ink scale／rotationと独立、singleton／pair／fit／可変anchor共通。公式配置比較未完）
-- `layout.icon-keep-upright`: 未対応
+- `layout.icon-keep-upright`: 制限付き（rigid line map-aligned icon、literal／camera boolean、既定false。追加icon-rotate前に元線の方向を正規化。viewport／pointでは非適用、公式配置比較未完）
 - `layout.icon-offset`: 基本対応（literal／feature・zoom pair式、icon-sizeで拡大後icon-rotateで回転するlocal offset。式は各軸512上限）
 - `layout.icon-anchor`: 基本対応（literal 9 anchors、prepared icon bounds基準）
 - `layout.icon-pitch-alignment`: 未対応
@@ -2347,3 +2347,42 @@ and final full suite rerun after degenerate-line hardening and viewport-glyph
 completion. No implemented-unverified work remains in this group; changes remain
 local/unpushed. Mesa lavapipe is not hardware/Browser/AOT or official golden/
 curved-shaping/pitch parity. Comprehensive coverage and other ledger gaps remain.
+
+## Rigid prepared line icons
+
+WithRigidLinePlacement clones fixed point geometry into line-center/repeated
+AlongLine candidates but keeps every icon geometry component under one original
+point-anchor transform, never spreads components along a curved text baseline.
+Map/auto compose source tangent with additional icon rotation; viewport keeps
+whole-icon axes in screen orientation. Local point offset follows combined
+scale/rotation, preserving color/SDF sampling and original source regions. Camera
+spacing/upright/alignment share strict existing preflight/resolvers; icon alignment
+rejects viewport-glyph. keep-upright defaultsfalse and normalizes source direction
+before additional icon rotation. Short nonzero lines accept rigid icons without
+requiring icon width to fit source path; collapsed/empty paths remain omitted.
+
+Existing copied vector/raster/SDF catalogs, selector/opacity/halo, source-anchor
+ownership, global sort/painter queue, candidates/CPU/output/label reservations and
+actual consuming-submission retirement/stop-drain remain shared. No new IO,
+uploads, native owners, atlas encoding inference or layout work inside Record.
+Optimized literal vector symbols retain their precomputed local anchor; point
+styles are not mutated. Line pairs/fitting/variable anchors explicitly reject.
+Point pair/fitting behavior remains unchanged. Official repetition/history,
+combined-rotation upright parity and nonzero bearing/pitch remain unverified.
+
+Verified full official Fallout MapsSession814 passed/0 skipped, including32
+actual software-Vulkan tests (/tmp/lumyte-rigid-line-icons-complete.log;2m56s
+tests). Seventeen new CPU cases cover rigid multi-geometry transforms, map/viewport/
+auto and additional rotation, reversed/upright direction, camera spacing and
+alignment, immutable clone guards, optimized literal anchors, strict empty-source
+camera policy errors, and short/collapsed/empty line admission. New native fixture
+72 readbacks covers vector/color bitmap/explicit SDF x map/viewport x camera0/90
+rotation xDPI1/1.5/2 x transformed immediate/retained equivalence. Local offset
+changes actual sample centers; color source alpha is preserved and fields tint
+with independent opacity, with real upload/consuming-use retirement. Initial XML
+analyzer and one-world repeat fixture corrections were completed; color-only
+fixture initially requested unsupported tint and was corrected to remain untinted,
+not by changing that product restriction. Complete suite passed after corrections.
+No implemented-unverified work remains in this group; all progress local/unpushed.
+Mesa lavapipe is not hardware/Browser/AOT or official repetition/upright/golden/
+paired-line parity. Comprehensive coverage and remaining ledger gaps persist.

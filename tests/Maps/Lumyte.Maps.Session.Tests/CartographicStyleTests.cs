@@ -2353,7 +2353,7 @@ public sealed partial class CartographicStyleTests
     [Theory]
     [InlineData("""{"icon-image":"missing"}""")]
     [InlineData("""{"icon-image":"{class}"}""")]
-    [InlineData("""{"icon-image":"marker","symbol-placement":"line"}""")]
+    [InlineData("""{"icon-image":"marker","symbol-placement":"line","icon-rotation-alignment":"invalid"}""")]
     [InlineData("""{"icon-image":"marker","icon-size":-1}""")]
     [InlineData("""{"icon-image":"marker","text-field":"text"}""")]
     [InlineData("""{"icon-image":"marker","icon-allow-overlap":"true"}""")]

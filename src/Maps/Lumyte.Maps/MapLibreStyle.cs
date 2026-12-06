@@ -242,6 +242,11 @@ public static class MapLibreStyle
                     MapStyleLayer symbol = hasText && hasIcon ? PairedSymbol(id, sourceLayer, layout, paint, rule, icons, texts, rasters)
                         : hasText ? TextSymbol(id, sourceLayer, layout, paint, rule, texts)
                         : Symbol(sourceLayer, layout, paint, rule, icons, rasters);
+                    if (hasIcon && !hasText)
+                    {
+                        symbol = IconLineStyle(symbol, layout);
+                    }
+
                     if (layout.ValueKind != JsonValueKind.Undefined && layout.TryGetProperty("symbol-z-order", out JsonElement zOrder) && zOrder.ValueKind == JsonValueKind.Array)
                     {
                         symbol = symbol.WithSymbolZOrder(MapStyleExpression.Parse(zOrder.GetRawText()));
@@ -468,6 +473,11 @@ public static class MapLibreStyle
 
     private static MapStyleLayer PairedSymbol(string id, string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, TextLayout2D>? icons, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts, IReadOnlyDictionary<string, MapPreparedSprite>? rasters)
     {
+        if (String(layout, "symbol-placement", "point") != "point")
+        {
+            throw new NotSupportedException("Paired line icons/text are not implemented.");
+        }
+
         JsonElement Component(JsonElement value, string excludedPrefix)
         {
             if (value.ValueKind == JsonValueKind.Undefined)
@@ -490,6 +500,7 @@ public static class MapLibreStyle
 
         (MapIconTextFit mode, Vector4 padding, MapStyleExpression? modeExpression, MapStyleExpression? paddingExpression) = IconFit(layout);
         MapStyleLayer icon = Symbol(sourceLayer, Component(layout, "text-"), Component(paint, "text-"), rule, icons, rasters, mode != MapIconTextFit.None || modeExpression is not null || paddingExpression is not null);
+        icon = IconLineStyle(icon, Component(layout, "text-"));
         MapStyleLayer text = TextSymbol(id, sourceLayer, Component(layout, "icon-"), Component(paint, "icon-"), rule, texts);
         MapStyleLayer paired = MapStyleLayer.PairedSymbols(sourceLayer, icon.Label!, text.Label!, rule, OptionalFlag(layout, "icon-optional"), OptionalFlag(layout, "text-optional")).WithIconTextFit(mode, padding);
         paired = paired.WithOptionalMembers(OptionalExpression(layout, "icon-optional"), OptionalExpression(layout, "text-optional"));
@@ -918,7 +929,7 @@ public static class MapLibreStyle
 
     private static MapStyleLayer Symbol(string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, TextLayout2D>? icons, IReadOnlyDictionary<string, MapPreparedSprite>? rasters, bool forceCatalog = false)
     {
-        Check(layout, "visibility", "symbol-sort-key", "symbol-z-order", "symbol-avoid-edges", "symbol-placement", "icon-text-fit", "icon-text-fit-padding", "icon-image", "icon-offset", "icon-anchor", "icon-padding", "icon-allow-overlap", "icon-overlap", "icon-optional", "icon-ignore-placement", "icon-size", "icon-rotate");
+        Check(layout, "visibility", "symbol-sort-key", "symbol-z-order", "symbol-avoid-edges", "symbol-placement", "icon-text-fit", "icon-text-fit-padding", "icon-image", "icon-offset", "icon-anchor", "icon-padding", "icon-allow-overlap", "icon-overlap", "icon-optional", "icon-ignore-placement", "icon-size", "icon-rotate", "icon-rotation-alignment", "icon-keep-upright", "symbol-spacing");
         (MapIconTextFit Mode, Vector4 Padding, MapStyleExpression? ModeExpression, MapStyleExpression? PaddingExpression) fit = IconFit(layout);
         if (fit.Mode != MapIconTextFit.None || fit.ModeExpression is not null || fit.PaddingExpression is not null)
         {
@@ -927,11 +938,6 @@ public static class MapLibreStyle
 
         _ = OptionalFlag(layout, "icon-optional");
         Check(paint, "icon-translate", "icon-translate-anchor", "icon-color", "icon-opacity", "icon-halo-color", "icon-halo-width", "icon-halo-blur");
-        if (String(layout, "symbol-placement", "point") != "point")
-        {
-            throw new NotSupportedException("Prepared icons currently require point placement.");
-        }
-
         if ((icons is null && rasters is null) || layout.ValueKind == JsonValueKind.Undefined || !layout.TryGetProperty("icon-image", out JsonElement image))
         {
             throw new NotSupportedException("icon-image requires an application-prepared icon catalog.");
@@ -1055,6 +1061,47 @@ public static class MapLibreStyle
         }
 
         return MapStyleLayer.Labels(sourceLayer, PointOffsetStyle(MapLabelStyle.Icons(icons!, selector, offset, new Vector2(ax, ay), !overlap, InitialCollisionPadding(layout, "icon"), pointScale: scale, pointRotation: rotation, ignorePlacement: IgnorePlacement(layout, "icon"), screenTranslation: screenTranslation, screenTranslationExpression: screenExpression, pointRotationExpression: rotationExpression, pointScaleExpression: scaleExpression), offsetExpression, 1, false), rule);
+    }
+
+    private static MapStyleLayer IconLineStyle(MapStyleLayer layer, JsonElement layout)
+    {
+        string placement = String(layout, "symbol-placement", "point");
+        if (placement is not ("point" or "line" or "line-center"))
+        {
+            throw new NotSupportedException("Unsupported icon symbol-placement.");
+        }
+
+        MapLabelStyle labels = layer.Label!.AsIconOrientation();
+        MapStyleExpression? spacing = LinePolicyExpression(layout, "symbol-spacing", placement == "line");
+        MapStyleExpression? upright = LinePolicyExpression(layout, "icon-keep-upright", placement != "point");
+        if (placement != "point")
+        {
+            float distance = spacing is null ? (float)Number(layout, "symbol-spacing", 250) : 250;
+            if (!float.IsFinite(distance) || distance < 1)
+            {
+                throw new NotSupportedException("Icon spacing must be finite and at least one logical pixel.");
+            }
+
+            labels = labels.WithRigidLinePlacement(placement == "line" ? distance : 0, PlacementBoolean(layout, "icon-keep-upright"));
+            labels = LinePoliciesStyle(labels, spacing, upright, null);
+        }
+
+        if (layout.TryGetProperty("icon-rotation-alignment", out JsonElement alignment) && alignment.ValueKind == JsonValueKind.Array)
+        {
+            labels = labels.WithRotationAlignment(MapStyleExpression.Parse(alignment.GetRawText()));
+        }
+        else
+        {
+            labels = labels.WithRotationAlignment(String(layout, "icon-rotation-alignment", "auto") switch
+            {
+                "auto" => MapSymbolRotationAlignment.Auto,
+                "map" => MapSymbolRotationAlignment.Map,
+                "viewport" => MapSymbolRotationAlignment.Viewport,
+                _ => throw new NotSupportedException("Unsupported icon-rotation-alignment."),
+            });
+        }
+
+        return layer.WithLabelPolicies(labels, layer.CompanionLabel);
     }
 
     private static (float Value, MapStyleExpression? Expression) Rotation(JsonElement layout, string property)

@@ -170,7 +170,7 @@ public sealed partial class MapLabelStyle
     public Vector2 ScreenTranslation { get; }
 
     /// <summary>Gets the anchor strategy.</summary>
-    public MapLabelPlacement Placement { get; }
+    public MapLabelPlacement Placement { get; private set; }
 
     /// <summary>Gets a value indicating whether the static collision policy tests earlier symbols; resolve camera policies with ResolveOverlap.</summary>
     public bool AvoidCollisions => Overlap != MapSymbolOverlap.Always;
@@ -188,10 +188,10 @@ public sealed partial class MapLabelStyle
     public SRgba<float> HaloColor { get; }
 
     /// <summary>Gets the line label spacing, or zero for one centered label.</summary>
-    public float RepeatDistance { get; }
+    public float RepeatDistance { get; private set; }
 
     /// <summary>Gets a value indicating whether line text is kept upright instead of following source direction.</summary>
-    public bool KeepUpright { get; }
+    public bool KeepUpright { get; private set; }
 
     /// <summary>Gets the maximum bend in degrees between prepared glyph outlines.</summary>
     public float MaxAngle { get; }

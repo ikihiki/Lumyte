@@ -59,6 +59,11 @@ public sealed partial class MapLabelStyle
             "viewport-glyph" => MapSymbolRotationAlignment.ViewportGlyph,
             _ => throw new InvalidOperationException("Rotation alignment must produce auto/map/viewport/viewport-glyph."),
         };
+        if (_iconOrientation && alignment == MapSymbolRotationAlignment.ViewportGlyph)
+        {
+            throw new InvalidOperationException("Icon alignment cannot use viewport-glyph.");
+        }
+
         return alignment == MapSymbolRotationAlignment.Auto
             ? Placement == MapLabelPlacement.AlongLine ? MapSymbolRotationAlignment.Map : MapSymbolRotationAlignment.Viewport : alignment;
     }
