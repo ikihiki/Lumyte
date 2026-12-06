@@ -22,3 +22,5 @@ node samples/Lumyte.Maps.Browser.Sample/verify-browser.mjs
 MapLibre継続実装のローカル検証では、手書き`MapStyle`を背景・面・線・camera式を含むv8 JSONの読込みへ変更しています。厳格なtrim付きWASM生成で見つかったreflection依存を修正し、生成・実BrowserでのMVT採用・13命令の記録・保持描画再利用まで確認しました。ただし完全な検証はwheelのCDP入力timeoutで失敗しています。入力・終了処理・GPU画素まで合格したものではありません（`/tmp/lumyte-maplibre-browser-final-execution.log`）。
 
 追跡診断では、初回wheelは成功し、パン後の2 animation frameを待つと`A valid external Instance reference no longer exists.`というGPU喪失が見つかりました。検証器はconsoleのwarning/info経由のGPUエラーも失敗として扱い、パン後の描画境界で停止させます。最小DOM・pointer capture・単純WebGPUの対照試験は成功しましたが、地図のBrowser全体試験は未解決です。`node --test samples/Lumyte.Maps.Browser.Sample/browser-diagnostics.test.mjs`で診断分類を確認できます。
+
+後続のGPU時系列で、初回submit自体が未完了のまま約33秒後にdevice lossになることを確認しました。「パンが原因」とは確定していません。`LUMYTE_BROWSER_GPU_TRACE=1`（または既存のsoftware WebGPU gate）で最大2000イベントの観測を有効にし、`LUMYTE_MAPS_GPU_TRACE_PATH`（既定は一時領域の`lumyte-maps-browser-gpu-trace.json`）へ成功・失敗のどちらでも保存します。これは実処理の観測であり、追加のGPU処理・待機・再試行は行いません。

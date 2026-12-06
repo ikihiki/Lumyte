@@ -1,4 +1,4 @@
-// Only the Transitions verifier opts in; no production renderer configuration.
+// Transitions and Maps verifiers opt in; no production renderer configuration.
 // Reuse the existing hosted software gate so the next CI run captures diagnostics
 // without workflow/Build.Validation changes; local runs can opt in independently.
 export function browserGpuTraceEnabled(environment = process.env) {
@@ -64,6 +64,10 @@ export function installBrowserGpuTrace(target = globalThis) {
     function device(value) {
         if (!value || seen.has(value)) return;
         seen.add(value);
+        wrap(value, "destroy");
+        safely(() => value.lost?.then(info => safely(() => emit({ method: "device.lost", status: "fulfilled", atMs: now(),
+            reason: String(info?.reason ?? "unknown").slice(0, 256), message: String(info?.message ?? "").slice(0, 2048) })),
+            () => emit({ method: "device.lost", status: "rejected", atMs: now() })));
         wrap(value, "createRenderPipeline");
         wrap(value, "createRenderPipelineAsync", true);
         // Do not log buffer creation itself; only install the map observer.

@@ -3315,3 +3315,22 @@ Control logs: /tmp/lumyte-minimal-wheel.log,
 /tmp/lumyte-minimal-wheel-capture.log, /tmp/lumyte-minimal-wheel-webgpu.log,
 /tmp/lumyte-browser-wheel-first.log, /tmp/lumyte-browser-wheel-visible.log,
 /tmp/lumyte-browser-wheel-frame.log, /tmp/lumyte-browser-adapter-lifetime.log.
+
+Browser loss chronology CORRECTION: bounded real WebGPU tracing shows the FIRST
+queue submission (at14.458s page time) never completed successfully; its
+onSubmittedWorkDone rejected33.223s later with device.lost reason unknown and
+`A valid external Instance reference no longer exists.` No explicit device
+ destroy occurred first. Therefore loss observed after pan is NOT evidence that
+pan/redraw caused it; initial GPU work/presentation was already pending while
+CPU tile adoption and retained recording succeeded. Trace has32events, no
+truncation: /tmp/lumyte-maps-browser-loss-trace.json; strict run log
+/tmp/lumyte-browser-loss-traced.log. Isolated generated-artifact loss/destruction
+logging was restored after diagnosis (/tmp/lumyte-browser-device-order.log).
+Maps now reuses the existing opt-in bounded GPU trace (max2000events), writes it
+on success/failure, and observes native device destroy/lost chronology without
+replacing promises, adding GPU work, retaining descriptors, or swallowing errors.
+Full related Node trace/loss/diagnostic regressions19passed, zero failures/skips,
+including hostile loss-metadata isolation. Actual Browser gate remains FAILED;
+no initial successful GPU rendering or comprehensive Browser compatibility claim.
+Next isolation must target first submitted draw work, not assume input routing
+or adapter-wrapper collection is the cause.
