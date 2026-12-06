@@ -123,6 +123,72 @@ public sealed class MapLibreTextDemand
         return new(texts.Order(StringComparer.Ordinal).ToArray(), evaluations, maxNodeEvaluations - remaining, stringWork, bytes);
     }
 
+    /// <summary>Collects eligible text from named layers belonging to one explicitly bound vector source.</summary>
+    /// <param name="layerJson">Symbol layer with explicit source and source-layer names.</param>
+    /// <param name="sourceId">Identity of the source supplying the layers, compared ordinally.</param>
+    /// <param name="layers">Finite decoded tile layers; unrelated feature arrays are never evaluated.</param>
+    /// <param name="zooms">Explicit finite zoom samples.</param>
+    /// <param name="maxLayers">Whole-plan layer enumeration limit, including unrelated layers.</param>
+    /// <param name="maxEvaluations">Whole-plan selected feature/zoom evaluation limit.</param>
+    /// <param name="maxNodeEvaluations">Whole-plan expression execution limit.</param>
+    /// <param name="maxPreparationBytes">Whole-plan demand work and retention limit.</param>
+    /// <param name="cancellationToken">Checked before compilation and while enumerating layers and features.</param>
+    /// <returns>Complete immutable demand; no source content is retained.</returns>
+    public static MapLibreTextDemand CollectSourceLayers(string layerJson, string sourceId, IEnumerable<MapTileLayer> layers, IEnumerable<double> zooms, int maxLayers = 4096, int maxEvaluations = 8192, int maxNodeEvaluations = 1048576, long maxPreparationBytes = 8 * 1024 * 1024, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceId);
+        ArgumentNullException.ThrowIfNull(layers);
+        if (maxLayers is < 1 or > 65536)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxLayers));
+        }
+
+        MapStyleExpression selector = MapLibreStyle.CompileEligibleTextLayerField(layerJson);
+        using var document = System.Text.Json.JsonDocument.Parse(layerJson);
+        System.Text.Json.JsonElement root = document.RootElement;
+        if (!root.TryGetProperty("source", out System.Text.Json.JsonElement source) || source.ValueKind != System.Text.Json.JsonValueKind.String ||
+            !string.Equals(source.GetString(), sourceId, StringComparison.Ordinal) ||
+            !root.TryGetProperty("source-layer", out System.Text.Json.JsonElement name) || name.ValueKind != System.Text.Json.JsonValueKind.String ||
+            string.IsNullOrWhiteSpace(name.GetString()))
+        {
+            throw new ArgumentException("Text source binding requires matching source and nonblank source-layer.", nameof(layerJson));
+        }
+
+        string selected = name.GetString()!;
+        return Collect(selector, SelectedFeatures(), zooms, maxEvaluations, maxNodeEvaluations, maxPreparationBytes, cancellationToken);
+
+        IEnumerable<MapTileFeature> SelectedFeatures()
+        {
+            int count = 0;
+            foreach (MapTileLayer layer in layers)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                ArgumentNullException.ThrowIfNull(layer);
+                if (++count > maxLayers)
+                {
+                    throw new InvalidOperationException("Text source layer enumeration capacity exceeded.");
+                }
+
+                if (!string.Equals(layer.Name, selected, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (layer.Features.IsDefault)
+                {
+                    throw new ArgumentException("Selected source layer requires initialized features.", nameof(layers));
+                }
+
+                foreach (MapTileFeature feature in layer.Features)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    yield return feature;
+                }
+            }
+        }
+    }
+
     /// <summary>Collects a symbol layer's finite text demand using the importer's typography, token and transform rules.</summary>
     /// <param name="layerJson">One bounded symbol layer with supported static typography.</param>
     /// <param name="features">Host-selected features; source selection and filters remain the caller's responsibility.</param>

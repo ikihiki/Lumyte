@@ -254,6 +254,25 @@ public sealed partial class CartographicStyleTests
         Assert.Equal(0, calls);
     }
 
+    /// <summary>Source binding selects ordinal layer names with shared finite work and stop contracts.</summary>
+    [Fact]
+    public void SourceLayerTextDemand()
+    {
+        const string Layer = """{"type":"symbol","source":"tiles","source-layer":"labels","filter":["==",["get","kind"],"road"],"layout":{"text-field":"{name}"}}""";
+        var feature = new MapTileFeature(1, MapGeometryType.Point, [], [new("kind", "road"), new("name", "Main")]);
+        MapTileLayer[] layers = [new("Labels", 4096, default), new("labels", 4096, [feature]), new("labels", 4096, [feature])];
+        var demand = MapLibreTextDemand.CollectSourceLayers(Layer, "tiles", layers, [0]);
+        Assert.Equal("Main", Assert.Single(demand.Texts));
+        Assert.Equal(2, demand.Evaluations);
+        Assert.Throws<ArgumentException>(() => MapLibreTextDemand.CollectSourceLayers(Layer, "other", layers, [0]));
+        Assert.Throws<InvalidOperationException>(() => MapLibreTextDemand.CollectSourceLayers(Layer, "tiles", layers, [0], maxLayers: 2));
+        Assert.Throws<InvalidOperationException>(() => MapLibreTextDemand.CollectSourceLayers(Layer, "tiles", layers, [0], maxEvaluations: 1));
+        Assert.Throws<ArgumentException>(() => MapLibreTextDemand.CollectSourceLayers(Layer, "tiles", [new("labels", 4096, default)], [0]));
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+        Assert.Throws<OperationCanceledException>(() => MapLibreTextDemand.CollectSourceLayers(Layer, "tiles", layers, [0], cancellationToken: stop.Token));
+    }
+
     /// <summary>Eligibility is lazy, half-open and shares bounded demand work accounting.</summary>
     [Fact]
     public void EligibleLayerTextDemand()

@@ -3463,3 +3463,12 @@ feature during demand preparation and retains all24 existing point/line/DPI/came
 immediate-retained readbacks. CPU-only GPU skips are superseded by this separate
 GPU lane, not counted as additional successes. Source selection, automatic updates
 and official rendering parity remain open; no Browser claim or publication.
+
+Verified local CPU source-aware demand group: CollectSourceLayers binds an
+explicit vector source ID and ordinal source-layer name before evaluating eligible
+text demand. Layer enumeration and selected feature/zoom work are bounded;
+unrelated feature arrays are not evaluated. Full official Session CPU lane:1685
+passed,zero failures/skips,zero build diagnostics (/tmp/lumyte-source-demand-fixed.log).
+Regression covers matching-layer deduplication, ordinal/source mismatches, invalid
+selected arrays, layer/evaluation limits and cancellation. No new GPU/Browser
+verification or automatic source-update claim; comprehensive coverage remains open.
