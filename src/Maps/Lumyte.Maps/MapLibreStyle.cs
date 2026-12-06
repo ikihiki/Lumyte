@@ -154,7 +154,8 @@ public static class MapLibreStyle
         string filter = layer.TryGetProperty("filter", out JsonElement value) ? value.GetRawText() : "true";
         using (var filterDocument = JsonDocument.Parse(filter))
         {
-            ValidateModernFilter(filterDocument.RootElement);
+            int filterNodes = 0;
+            filter = ModernDemandFilter(filterDocument.RootElement, ref filterNodes).ToJsonString();
         }
 
         _ = MapStyleExpression.Parse(filter);
@@ -214,26 +215,47 @@ public static class MapLibreStyle
             new JsonArray("string", (JsonNode?)null));
     }
 
-    private static void ValidateModernFilter(JsonElement filter)
+    private static JsonNode ModernDemandFilter(JsonElement filter, ref int nodes)
     {
+        if (++nodes > 1024 || filter.GetRawText().Length > 65536)
+        {
+            throw new NotSupportedException("Filter preparation limit exceeded.");
+        }
+
+        if (filter.ValueKind is JsonValueKind.True or JsonValueKind.False)
+        {
+            return JsonValue.Create(filter.GetBoolean())!;
+        }
+
         if (filter.ValueKind != JsonValueKind.Array || filter.GetArrayLength() == 0 || filter[0].ValueKind != JsonValueKind.String)
         {
-            return;
+            throw new NotSupportedException("Expected a boolean filter expression.");
         }
 
         string op = filter[0].GetString()!;
         if (op is "all" or "any" or "none")
         {
+            if (filter.GetArrayLength() == 1)
+            {
+                return JsonValue.Create(op != "any")!;
+            }
+
+            var children = new JsonArray(op == "none" ? "any" : op);
             foreach (JsonElement child in filter.EnumerateArray().Skip(1))
             {
-                ValidateModernFilter(child);
+                children.Add(ModernDemandFilter(child, ref nodes));
             }
+
+            return op == "none" ? new JsonArray("!", children) : children;
         }
-        else if ((op is "has" or "!has" or "==" or "!=" or ">" or ">=" or "<" or "<=" or "in" or "!in") &&
+
+        if ((op is "has" or "!has" or "==" or "!=" or ">" or ">=" or "<" or "<=" or "in" or "!in") &&
             filter.GetArrayLength() > 1 && filter[1].ValueKind == JsonValueKind.String)
         {
             throw new NotSupportedException("Eligible text demand requires modern expression filters.");
         }
+
+        return new JsonArray("boolean", JsonNode.Parse(filter.GetRawText()));
     }
 
     private static MapStyle ParseCore(string json, string schemaId, string version, string sourceId, IReadOnlyDictionary<string, TextLayout2D>? icons, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts, IReadOnlyDictionary<string, MapPreparedSprite>? rasters, bool preparedLineMetrics = false)

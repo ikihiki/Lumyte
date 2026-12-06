@@ -60,4 +60,46 @@ public sealed partial class CartographicStyleTests
         var valid = new MapTileFeature(1, MapGeometryType.Point, [], [new("name", "Road"), new("case", "uppercase")]);
         Assert.Throws<InvalidOperationException>(() => MapLibreTextDemand.CollectLayer(Layer, [valid], [0], maxNodeEvaluations: 1));
     }
+
+    /// <summary>Preparation shares empty logical identities, nested none and strict lazy predicates with import.</summary>
+    /// <param name="filter">Modern filter composition.</param>
+    /// <param name="selected">Whether the feature should contribute demand.</param>
+    [Theory]
+    [InlineData("[\"all\"]", true)]
+    [InlineData("[\"any\"]", false)]
+    [InlineData("[\"none\"]", true)]
+    [InlineData("[\"none\",false,[\"any\",false,false]]", true)]
+    [InlineData("[\"none\",true,[\"get\",\"missing\"]]", false)]
+    [InlineData("[\"all\",false,[\"get\",\"missing\"]]", false)]
+    [InlineData("[\"any\",true,[\"get\",\"missing\"]]", true)]
+    public void EligibleLogicalTextDemand(string filter, bool selected)
+    {
+        string layer = "{\"type\":\"symbol\",\"filter\":" + filter + ",\"layout\":{\"text-field\":\"Road\"}}";
+        var feature = new MapTileFeature(1, MapGeometryType.Point, [], []);
+        var demand = MapLibreTextDemand.CollectLayer(layer, [feature], [0], applyLayerEligibility: true);
+        Assert.Equal(selected ? 1 : 0, demand.Texts.Count);
+    }
+
+    /// <summary>Evaluated nonboolean predicates fail before callbacks; hidden invalid branches remain lazy.</summary>
+    [Fact]
+    public void EligibleLogicalTextAdmission()
+    {
+        const string Layer = """{"type":"symbol","filter":["none",["get","invalid"]],"layout":{"text-field":"Road"}}""";
+        var feature = new MapTileFeature(1, MapGeometryType.Point, [], [new("invalid", 1)]);
+        int callbacks = 0;
+        Assert.Throws<InvalidOperationException>(() => MapLibreTextDemand.PrepareLayerCatalog(
+            Layer,
+            [feature],
+            [0],
+            ["Font"],
+            (text, _, _, _, _) =>
+            {
+                callbacks++;
+                return Layout(text);
+            },
+            applyLayerEligibility: true));
+        Assert.Equal(0, callbacks);
+        string hidden = Layer.Replace("\"text-field\"", "\"visibility\":\"none\",\"text-field\"", StringComparison.Ordinal);
+        Assert.Empty(MapLibreTextDemand.CollectLayer(hidden, [feature], [0], applyLayerEligibility: true).Texts);
+    }
 }

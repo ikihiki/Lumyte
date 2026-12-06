@@ -3602,3 +3602,10 @@ glyph identity/origins/bounds and distinct upper/lower glyph IDs. Full official
 Parley regression134 passed, zero failures/skips/build diagnostics
 (/tmp/lumyte-real-case-fixed.log). Not new GPU/official Unicode parity;
 comprehensive coverage remains unfinished. Local only.
+
+Modern logical text demand group VERIFIED LOCALLY for CPU: nested all/any/none,
+empty logical identities and strict lazy boolean predicates normalize before
+bounded selector compilation. Legacy filters still reject. Full official Session
+1709 passed, 67 GPU skipped; Maps363 passed, zero failures/build diagnostics
+(/tmp/lumyte-demand-logical-fixed.log and /tmp/lumyte-demand-logical-maps.log).
+No new GPU/official parity claim; comprehensive coverage remains unfinished.
