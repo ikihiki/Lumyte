@@ -18,6 +18,7 @@ public sealed partial class MapLabelStyle
 
         var sprites = new Dictionary<TextGeometry2D, MapPreparedSprite>(ReferenceEqualityComparer.Instance);
         var bindings = new Dictionary<TextGeometry2D, MapPreparedGlyphRun.Binding>(ReferenceEqualityComparer.Instance);
+        double paddingMargin = 0;
         foreach ((string text, MapPreparedGlyphRun run) in runs)
         {
             if (!_icons.TryGetValue(text, out (TextLayout2D Layout, long Charge) entry) || !ReferenceEquals(entry.Layout, run.Layout))
@@ -25,6 +26,7 @@ public sealed partial class MapLabelStyle
                 throw new ArgumentException("Glyph bindings must preserve the prepared layout identity.");
             }
 
+            paddingMargin = Math.Max(paddingMargin, Math.Max(Math.Max(Math.Abs((double)run.PaddedBounds.X - run.Bounds.X), Math.Abs((double)run.PaddedBounds.Y - run.Bounds.Y)), Math.Max(Math.Abs((double)run.PaddedBounds.X + run.PaddedBounds.Width - run.Bounds.X - run.Bounds.Width), Math.Abs((double)run.PaddedBounds.Y + run.PaddedBounds.Height - run.Bounds.Y - run.Bounds.Height))));
             foreach (MapPreparedGlyphRun.Binding binding in run.Bindings)
             {
                 if (bindings.Count == 65536)
@@ -40,6 +42,7 @@ public sealed partial class MapLabelStyle
         var clone = (MapLabelStyle)MemberwiseClone();
         clone._glyphBindings = bindings;
         clone._rasterSprites = sprites;
+        clone._visibilityMargin += 2 * paddingMargin * (PointScaleExpression is null ? PointScale : 1);
         return clone;
     }
 

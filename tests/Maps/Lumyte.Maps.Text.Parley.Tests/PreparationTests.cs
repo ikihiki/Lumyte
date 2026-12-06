@@ -8,6 +8,28 @@ namespace Lumyte.Maps.Text.Parley.Tests;
 /// <summary>Real native-font preparation independent of the recording lifetime.</summary>
 public sealed class PreparationTests
 {
+    /// <summary>Registered-font shaping feeds owned true-distance generation without retaining native fonts.</summary>
+    [Fact]
+    public void NativeDistanceAtlasOutlivesEngine()
+    {
+        MapLibreTextDistanceAtlas atlas;
+        using (var engine = new ParleyTextEngine2D())
+        {
+            string latin = AddFont(engine, "DejaVuSans.ttf");
+            string japanese = AddFont(engine, "LumyteSampleJapanese.ttf");
+            atlas = MapLibreParleyText.PrepareDistanceAtlas(engine, ["office", "日本語"], ["Map Latin", "Map Japanese"], new Dictionary<string, string> { ["Map Latin"] = latin, ["Map Japanese"] = japanese }, new(256, 128, maxFieldDimension: 128), 20);
+        }
+
+        Assert.Equal(2, atlas.TextCount);
+        Assert.True(atlas.FieldCount >= 5);
+        Assert.Equal(256 * 128 * 4, atlas.Pixels.Length);
+        Assert.Equal(0.5f, atlas.Encoding.Contour);
+        Assert.Equal(8, atlas.Encoding.DistanceRange);
+        Assert.Equal(3, atlas.Encoding.HaloPadding);
+        Assert.Contains(atlas.Pixels.Where((_, index) => index % 4 == 3), value => value > 128);
+        Assert.All(atlas.Manifest.Entries.Values, entry => Assert.True(entry.IsSdf));
+    }
+
     /// <summary>Wrapping, shaping and fallback produce reusable outlines after native fonts are disposed.</summary>
     [Fact]
     public void NativeCatalogOutlivesEngine()

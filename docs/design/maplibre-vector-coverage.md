@@ -2187,3 +2187,43 @@ regression failures remained; no implemented-unverified work remains in this gro
 Mesa lavapipe is not hardware, Browser/AOT or official shaping/golden parity.
 Text positioning is still explicit host work, not automatic complex-script layout.
 All progress remains local/unpushed and comprehensive coverage remains unfinished.
+
+## Owned shaped-outline to true-distance text atlas
+
+`MapLibreTextDistanceAtlas.Prepare` connects existing owned outline text catalogs
+through Lumyte's managed MTSDF generator: raw-linear RGBA8 uses true distance in
+alpha, zero RGB, explicit distance range and known contour0.5. Deterministic
+ordinal text/glyph shelves reserve control-hull dimensions, gutters, segment,
+image and cumulative scratch/metadata charges before generation; bounded calls
+check cancellation before/after, copy rows check stop individually. At most4096
+fields/4096 segments each, dimensions4..4096 and per-field cap<=2048. Sources and
+native fonts are not retained. This is not inferred remote PBF encoding.
+
+`Bind` validates supplied borrowed field regions, resolution and explicit profile
+and constructs typed glyph-run catalogs automatically from copied shaped origins.
+Optional verified ink rectangles preserve original text anchors/advance while
+`PaddedBounds` separately tracks full sampled quads and visibility margin. The
+original two-argument glyph placement constructor and deconstruction remain.
+Parley `PrepareDistanceAtlas` adds registered-font shaping with independent outline
+and generation budgets; no automatic font acquisition. Actual upload, cache,
+resource budgets, consuming-submission retirement, stop/drain and recovery remain
+explicit host responsibilities. No IO, native allocations or uploads in Record.
+
+Verified local group: full official Fallout Parley4 passed/0 skipped with real
+Latin/Japanese registered fonts and engine-disposal isolation
+(/tmp/lumyte-owned-distance-parley-verified.log), MapsSession743 passed/0 skipped
+including28 software-Vulkan tests
+(/tmp/lumyte-owned-distance-render-verified.log;2m9s tests), and Maps tile/HTTP280
+passed/0 skipped (/tmp/lumyte-owned-distance-http-verified.log;532ms tests).
+New CPU tests exercise automatic origins, unchanged anchor/advance/font metadata,
+namespace binding, exact budget and one-byte-short, field/atlas caps, cancellation,
+and ink/padded bounds separation. New Vulkan fixture24 readbacks covers automatic
+binding, point/line-center, zoom size16/32, point rotation0/90, independent ink/halo
+alpha and outward fade, DPI1/1.5/2, nonidentity immediate/retained full-buffer
+comparison and actual consuming-submission retirement. Real-font shaping and
+synthetic-field GPU rendering are separate evidence, not a real-font GPU golden.
+Initial analyzer failures were fixed before successful complete suites. No
+implemented-unverified work remains in this group. All changes local/unpushed.
+This is Mesa lavapipe, not hardware/Browser/AOT/official shaping or image parity.
+Automatic font acquisition/cache/upload/recovery, global ordering/history, line
+patterns/gradient/blur and other ledger gaps remain; comprehensive work is unfinished.

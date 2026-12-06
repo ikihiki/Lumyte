@@ -6,6 +6,24 @@ namespace Lumyte.Maps.Text.Parley;
 /// <summary>Prepares MapLibre text with Lumyte's explicitly registered Parley fonts outside frame recording.</summary>
 public static class MapLibreParleyText
 {
+    /// <summary>Shapes with the registered native backend and prepares owned true-distance fields without retaining the engine.</summary>
+    /// <param name="engine">Caller-owned registered-font engine.</param>
+    /// <param name="texts">Finite text demand shaped outside recording.</param>
+    /// <param name="fonts">Exact ordered MapLibre font contract.</param>
+    /// <param name="registeredFamilies">Explicit alias mapping to registered native families.</param>
+    /// <param name="atlasOptions">Independent cumulative CPU atlas/generator budget and dimensions.</param>
+    /// <param name="size">Logical preparation em size.</param>
+    /// <param name="layoutOptions">Wrapping/spacing/line-height/justify contract.</param>
+    /// <param name="maxOutlineSnapshotBytes">Independent source outline budget, summed by the host with atlas preparation residency.</param>
+    /// <param name="cancellationToken">Stop signal between native shaping and bounded field generation calls.</param>
+    /// <returns>CPU atlas ready for explicit upload and existing-owner binding; no automatic GPU ownership.</returns>
+    public static MapLibreTextDistanceAtlas PrepareDistanceAtlas(ParleyTextEngine2D engine, IEnumerable<string> texts, IReadOnlyList<string> fonts, IReadOnlyDictionary<string, string> registeredFamilies, MapTextDistanceAtlasOptions atlasOptions, float size = 16, MapLibreTextLayoutOptions? layoutOptions = null, long maxOutlineSnapshotBytes = 64 * 1024 * 1024, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(atlasOptions);
+        MapLibreTextCatalog outlines = Prepare(engine, texts, fonts, registeredFamilies, size, layoutOptions, maxOutlineSnapshotBytes, cancellationToken);
+        return MapLibreTextDistanceAtlas.Prepare(outlines, atlasOptions, cancellationToken);
+    }
+
     /// <summary>Shapes a bounded catalog with wrapping, line height and paragraph alignment.</summary>
     /// <param name="engine">Caller-owned registered-font engine; never retained or disposed here.</param>
     /// <param name="texts">Bounded plain texts, deduplicated by the catalog preparation pipeline.</param>

@@ -161,7 +161,7 @@ canvas書込み前に拒否します。resource／submission／stop契約は保�
 baseline配置を完了した非空白glyphを`MapPreparedGlyphPlacement(sprite, origin)`として
 受け取ります。originはborderを含むbitmap全体の左上で、logical run座標です。advance／
 空白／kerning／折返しをtextから推測しません。1runは最大4096quad、キー16384 UTF16 units、
-lineCount1〜256、boundsとorigin／endpointsは有限かつ65536以内で、全quadを含む必要があります。
+lineCount1〜256、boundsとorigin／endpointsは有限かつ65536以内です。2引数placementではboundsが全quadを含む必要があります。3引数の任意InkBoundsを使う場合は、hostが検証した保守的なink領域をboundsに含め、bitmap padding全体は別のPaddedBoundsとして保持します。これにより元の文字anchor／advanceをpaddingで動かしません。
 
 `MapLibreTextCatalog.FromGlyphRuns(runs, fonts, size, layoutOptions, budget)`は、最大4096キー／
 65536quadのtyped catalogをコピーします。これを既存のlayer-id keyed text catalogとして
@@ -177,5 +177,12 @@ source paddingを超えられず、選択されたglyphの不正設定はcanvas�
 
 pixel／catalog／run／style metadataとGPU ownerは別々にhostが合計予算を管理してください。
 準備APIはGPU資源を所有・転送・解放しません。全ての消費submissionが完了するまで既存のatlas
-useを保持し、保持描画の再使用にもlive useが必要です。自動的なfont shaping／glyph取得・upload・
-cache・device recoveryとの一体化、公式文字配置との一致はまだ未完です。
+useを保持し、保持描画の再使用にもlive useが必要です。font取得・upload・cache・device recoveryとの一体化、公式文字配置との一致はまだ未完です。
+
+### 整形済みoutlineから距離場文字atlasを準備する
+
+`MapLibreTextDistanceAtlas.Prepare(outlineCatalog, options, token)`は、Lumyteの既存MTSDF生成器のtrue-distance alphaを使い、文字整形済みの位置をコピーしたCPU atlasを作ります。RGBは0、alphaのcontourは0.5で、距離rangeは明示指定します。リモートPBFの距離encodingを推測する機能ではありません。元のfonts／layout／outlineを保持せず、文字anchorとadvanceを生成bitmapのpaddingから分離します。
+
+`MapTextDistanceAtlasOptions`でatlasサイズ、pixelsPerUnit、距離range、field寸法上限、累積準備予算を指定します。最大4096field、各4096segmentで、control hullから全shelf／scratch／pixel予約を検証してから生成します。キャンセルは各同期生成呼出しの前後とコピー行の間です。元outline／fontエンジン／GPUと結果catalogの予算は別途hostが合算してください。
+
+実upload完了後に既存`MapSpriteAtlasOwner.AdoptSdfUploaded`へPixels／Manifest／Encodingを渡し、live useのspritesを`atlas.Bind(sprites)`へ渡すと、位置を手入力せずtyped text catalogにできます。prefix付き資源名も指定可能です。元のregion／pixelRatio／range／contourを検証し、halo paddingは生成器の安全範囲内に制限します。GPU所有権、消費submission完了、stop／drainの契約は変わりません。登録済み実フォントからの整形は任意Parley adapterの`PrepareDistanceAtlas`を利用できます。

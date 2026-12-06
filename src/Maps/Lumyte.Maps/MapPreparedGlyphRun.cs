@@ -7,18 +7,22 @@ namespace Lumyte.Maps;
 /// <summary>Immutable externally shaped/positioned glyph quads with explicit borrowed distance-field bindings.</summary>
 public sealed class MapPreparedGlyphRun
 {
-    private MapPreparedGlyphRun(TextLayout2D layout, Binding[] bindings, long bytes)
+    private MapPreparedGlyphRun(TextLayout2D layout, Binding[] bindings, long bytes, Rect2D paddedBounds)
     {
         Layout = layout;
         Bindings = Array.AsReadOnly(bindings);
         PreparationBytes = bytes;
+        PaddedBounds = paddedBounds;
     }
 
     /// <summary>Gets the exact bounded text lookup key; no shaping is performed from it.</summary>
     public string Text => Layout.Text;
 
-    /// <summary>Gets full padded-quad bounds supplied by the caller.</summary>
+    /// <summary>Gets the caller-supplied layout/ink bounds used for anchoring.</summary>
     public Rect2D Bounds => Layout.Bounds;
+
+    /// <summary>Gets full padded resource geometry bounds, independently of the layout anchor.</summary>
+    public Rect2D PaddedBounds { get; }
 
     /// <summary>Gets the caller's typographic advance rectangle, including omitted blank glyphs.</summary>
     public Rect2D AdvanceBounds => Layout.AdvanceBounds;
@@ -39,7 +43,7 @@ public sealed class MapPreparedGlyphRun
     /// <summary>Copies an explicitly positioned run outside recording without interpreting text as a shaping instruction.</summary>
     /// <param name="text">Nonempty exact lookup key, at most16384 UTF16 units.</param>
     /// <param name="glyphs">At most4096 nonblank SDF glyph placements; blank advances belong in advanceBounds.</param>
-    /// <param name="bounds">Finite full-quad bounds containing every glyph, with components and endpoints within65536.</param>
+    /// <param name="bounds">Finite layout bounds containing every declared ink rectangle (or full quad by default), with components and endpoints within65536.</param>
     /// <param name="advanceBounds">Finite nonnegative typographic rectangle, independently supplied by the caller.</param>
     /// <param name="lineCount">Declared line count from1 to256; line placement later requires one.</param>
     /// <param name="maxPreparationBytes">Positive cumulative paths/geometry/binding budget, excluding GPU owners.</param>
@@ -61,6 +65,7 @@ public sealed class MapPreparedGlyphRun
             throw new InvalidOperationException("Glyph run base reservation exceeded.");
         }
 
+        Rect2D paddedBounds = bounds;
         var bindings = new List<Binding>();
         var drawings = new List<TextDrawing2D>();
         foreach (MapPreparedGlyphPlacement glyph in glyphs)
@@ -75,9 +80,18 @@ public sealed class MapPreparedGlyphRun
             float width = glyph.Sprite.Entry.LogicalWidth;
             float height = glyph.Sprite.Entry.LogicalHeight;
             var rect = new Rect2D(glyph.Origin.X, glyph.Origin.Y, width, height);
-            if (!ValidRect(rect) || rect.X < bounds.X || rect.Y < bounds.Y || rect.X + rect.Width > bounds.X + bounds.Width || rect.Y + rect.Height > bounds.Y + bounds.Height)
+            Rect2D ink = glyph.InkBounds ?? rect;
+            if (!ValidRect(rect) || !ValidRect(ink) || ink.Width <= 0 || ink.Height <= 0 || ink.X < bounds.X || ink.Y < bounds.Y || ink.X + ink.Width > bounds.X + bounds.Width || ink.Y + ink.Height > bounds.Y + bounds.Height)
             {
                 throw new ArgumentException("Glyph padded quad must lie within declared finite run bounds.");
+            }
+
+            float left = Math.Min(paddedBounds.X, rect.X);
+            float top = Math.Min(paddedBounds.Y, rect.Y);
+            paddedBounds = new(left, top, Math.Max(paddedBounds.X + paddedBounds.Width, rect.X + rect.Width) - left, Math.Max(paddedBounds.Y + paddedBounds.Height, rect.Y + rect.Height) - top);
+            if (!ValidRect(paddedBounds))
+            {
+                throw new ArgumentException("Glyph resource padding exceeds finite preparation bounds.");
             }
 
             bytes += 4096;
@@ -87,7 +101,7 @@ public sealed class MapPreparedGlyphRun
             }
 
             Path2D local = Rectangle(new(0, 0, width, height));
-            Path2D positioned = Rectangle(rect);
+            Path2D positioned = Rectangle(ink);
             var geometry = new TextGeometry2D(positioned, PaintGraph2D.Solid(new(0, 0, 0, 1)));
             bindings.Add(new(geometry, glyph.Sprite, glyph.Origin, local));
             drawings.Add(geometry);
@@ -95,7 +109,7 @@ public sealed class MapPreparedGlyphRun
 
         cancellationToken.ThrowIfCancellationRequested();
         var layout = TextLayout2D.FromDrawings(text, bounds, advanceBounds, lineCount, drawings);
-        return new(layout, bindings.ToArray(), bytes);
+        return new(layout, bindings.ToArray(), bytes, paddedBounds);
     }
 
     private static bool ValidRect(Rect2D value)
