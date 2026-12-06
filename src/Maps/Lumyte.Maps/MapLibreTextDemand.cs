@@ -179,15 +179,19 @@ public sealed class MapLibreTextDemand
     /// <param name="maxOutlineBytes">Reserved outline capacity.</param>
     /// <param name="maxCombinedBytes">Demand and overlapping outline/atlas capacities.</param>
     /// <param name="cancellationToken">Checked before compilation and throughout preparation.</param>
+    /// <param name="maxEvaluations">Whole-plan demand evaluation capacity.</param>
+    /// <param name="maxNodeEvaluations">Whole-plan demand expression execution capacity.</param>
+    /// <param name="maxPreparationBytes">Demand work and retention reservation inside the combined capacity.</param>
     /// <returns>One complete CPU atlas; no partial result on failure.</returns>
-    public static MapLibreTextDistanceAtlas PrepareLayerDistanceAtlas(string layerJson, IEnumerable<MapTileFeature> features, IEnumerable<double> zooms, IReadOnlyList<string> fonts, Func<string, IReadOnlyList<string>, float, MapLibreTextLayoutOptions, CancellationToken, TextLayout2D> prepare, MapTextDistanceAtlasOptions atlasOptions, float size = 16, long maxOutlineBytes = 64 * 1024 * 1024, long maxCombinedBytes = 160 * 1024 * 1024, CancellationToken cancellationToken = default)
+    public static MapLibreTextDistanceAtlas PrepareLayerDistanceAtlas(string layerJson, IEnumerable<MapTileFeature> features, IEnumerable<double> zooms, IReadOnlyList<string> fonts, Func<string, IReadOnlyList<string>, float, MapLibreTextLayoutOptions, CancellationToken, TextLayout2D> prepare, MapTextDistanceAtlasOptions atlasOptions, float size = 16, long maxOutlineBytes = 64 * 1024 * 1024, long maxCombinedBytes = 160 * 1024 * 1024, CancellationToken cancellationToken = default, int maxEvaluations = 8192, int maxNodeEvaluations = 1048576, long maxPreparationBytes = 8 * 1024 * 1024)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(prepare);
         ArgumentNullException.ThrowIfNull(atlasOptions);
         MapLibreTextLayoutOptions options = MapLibreStyle.ReadTextLayoutOptions(layerJson);
         var metadata = new MapLibreTextCatalog(new Dictionary<string, TextLayout2D>(), fonts, size, options);
-        if (maxOutlineBytes <= 0 || maxCombinedBytes <= maxOutlineBytes ||
+        if (maxOutlineBytes <= 0 || maxCombinedBytes <= maxOutlineBytes || maxPreparationBytes <= 0 ||
+            maxPreparationBytes > maxCombinedBytes ||
             atlasOptions.MaxPreparationBytes > maxCombinedBytes - maxOutlineBytes ||
             !float.IsFinite(options.MaxWidth * size) || !float.IsFinite(options.LineHeight * size) ||
             !float.IsFinite(options.LetterSpacing * size))
@@ -195,7 +199,7 @@ public sealed class MapLibreTextDemand
             throw new InvalidOperationException("Layer text and atlas preparation reservation exceeded.");
         }
 
-        MapLibreTextDemand demand = CollectLayer(layerJson, features, zooms, cancellationToken: cancellationToken);
+        MapLibreTextDemand demand = CollectLayer(layerJson, features, zooms, maxEvaluations, maxNodeEvaluations, maxPreparationBytes, cancellationToken);
         return demand.PrepareDistanceAtlas(metadata.Fonts, prepare, atlasOptions, size, options, maxOutlineBytes, maxCombinedBytes, cancellationToken);
     }
 

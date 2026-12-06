@@ -3430,3 +3430,13 @@ covers long font names, stop and repeat binding. Official full Session boundary:
 1679 passed, 67 GPU skipped, zero failures; build succeeded with no diagnostics
 (/tmp/lumyte-bind-font-admission.log). No fresh GPU/Browser or parity claim.
 No publication; comprehensive coverage remains unfinished.
+
+Verified local CPU layer-demand policy integration: PrepareLayerDistanceAtlas now
+accepts whole-plan evaluation, expression-node and demand-memory limits rather than
+silently fixing them to defaults. Demand memory must fit combined admission;
+exhausted policies reject before shaping, and empty demand respects small explicit
+policies. Existing positional cancellation calls remain source-compatible.
+Official full Session:1680 passed,67 GPU skipped,zero failures
+(/tmp/lumyte-demand-policy-verified.log). Constructor/formatting diagnostics fixed
+without suppression before final verification. No fresh GPU/Browser/parity claim;
+comprehensive coverage unfinished and no publication.

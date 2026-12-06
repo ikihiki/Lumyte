@@ -230,4 +230,27 @@ public sealed partial class CartographicStyleTests
         Assert.Throws<ArgumentException>(() => MapLibreTextDemand.PrepareLayerCatalog(Layer, Features(), [0], [], (text, stack, size, options, token) => Layout(text)));
         Assert.Throws<ArgumentException>(() => MapLibreTextDemand.PrepareLayerCatalog(Layer, Features(), [0], ["Font"], (text, stack, size, options, token) => Layout(text), maxCombinedBytes: 0));
     }
+
+    /// <summary>Owned layer preparation admits configurable demand capacities before shaping.</summary>
+    [Fact]
+    public void LayerAtlasDemandPolicies()
+    {
+        const string Layer = """{"type":"symbol","layout":{"text-field":"x"}}""";
+        var feature = new MapTileFeature(1, MapGeometryType.Point, [], []);
+        var atlas = new MapTextDistanceAtlasOptions(64, 64);
+        int calls = 0;
+        Lumyte.Graphics.Text.TextLayout2D Prepare(string text, IReadOnlyList<string> fonts, float size, MapLibreTextLayoutOptions options, CancellationToken token)
+        {
+            calls++;
+            return Layout(text);
+        }
+
+        Assert.Throws<InvalidOperationException>(() => MapLibreTextDemand.PrepareLayerDistanceAtlas(Layer, [feature], [0, 1], ["Font"], Prepare, atlas, maxEvaluations: 1));
+        Assert.Throws<InvalidOperationException>(() => MapLibreTextDemand.PrepareLayerDistanceAtlas(Layer, [feature], [0], ["Font"], Prepare, atlas, maxPreparationBytes: 1));
+        Assert.Throws<ArgumentException>(() => MapLibreTextDemand.PrepareLayerDistanceAtlas(Layer, [feature], [0], ["Font"], Prepare, atlas, maxNodeEvaluations: 0));
+        Assert.Equal(0, calls);
+        MapLibreTextDistanceAtlas result = MapLibreTextDemand.PrepareLayerDistanceAtlas(Layer, [], [0], ["Font"], Prepare, atlas, maxEvaluations: 1, maxNodeEvaluations: 1, maxPreparationBytes: 131072);
+        Assert.Equal(0, result.TextCount);
+        Assert.Equal(0, calls);
+    }
 }
