@@ -36,6 +36,63 @@ public sealed class PaintGraph2D
         return new PaintGraph2D(new SolidPaintNode2D(color));
     }
 
+    /// <summary>Creates a bounded gradient along the nearest segment's cumulative logical arclength.</summary>
+    /// <param name="points">Two to1025 finite vertices; adjacent duplicates are normalized.</param>
+    /// <param name="stops">Two to256 copied nondecreasing stops in [0,1], extended by endpoint colors.</param>
+    /// <param name="interpolateSrgb">Interpolate straight-alpha sRGB, then decode once.</param>
+    /// <returns>An immutable path-coordinate paint. Self-crossing ties prefer the earliest segment.</returns>
+    public static PaintGraph2D PolylineGradient(ReadOnlySpan<Vector2> points, ReadOnlySpan<ColorStop2D> stops, bool interpolateSrgb = false)
+    {
+        if (points.Length is < 2 or > 1025 || stops.Length is < 2 or > 256)
+        {
+            throw new ArgumentOutOfRangeException(nameof(points));
+        }
+
+        var normalized = new List<Vector2>(points.Length);
+        double total = 0;
+        foreach (Vector2 point in points)
+        {
+            ModelValidation2D.Vector(point, nameof(points));
+            if (MathF.Abs(point.X) > 1e12f || MathF.Abs(point.Y) > 1e12f)
+            {
+                throw new ArgumentOutOfRangeException(nameof(points));
+            }
+
+            if (normalized.Count > 0)
+            {
+                if (normalized[^1] == point)
+                {
+                    continue;
+                }
+
+                double dx = (double)point.X - normalized[^1].X;
+                double dy = (double)point.Y - normalized[^1].Y;
+                double length = Math.Sqrt((dx * dx) + (dy * dy));
+                if (length < 0.0001 || length > 1e12 || total + length > 1e12)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(points), "Polyline edge/total lengths must remain in the supported finite range.");
+                }
+
+                total += length;
+            }
+
+            normalized.Add(point);
+        }
+
+        if (normalized.Count < 2)
+        {
+            throw new ArgumentException("The polyline must contain a nonzero edge.", nameof(points));
+        }
+
+        IReadOnlyList<ColorStop2D> snapshot = SnapshotStops(stops);
+        if (snapshot[0].Offset < 0 || snapshot[^1].Offset > 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(stops));
+        }
+
+        return new PaintGraph2D(new PolylinePaintNode2D(Array.AsReadOnly(normalized.ToArray()), snapshot, interpolateSrgb));
+    }
+
     /// <summary>Creates a two-point gradient, normalized to the equivalent three-point definition.</summary>
     /// <param name="start">The finite start point.</param>
     /// <param name="end">The distinct finite end point.</param>

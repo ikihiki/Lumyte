@@ -297,6 +297,11 @@ internal sealed class DrawRecordPage2D
             {
                 numeric = checked(numeric + AdditionalCopy(program.Data, n.First, checked(n.Count * 2)) + (n.Kind == 8 ? 4ul : 5ul));
             }
+            else if (n.Kind == 19)
+            {
+                numeric = checked(numeric + AdditionalCopy(program.Data, n.First, checked(n.Count * 2))
+                    + AdditionalCopy(program.Data, (uint)n.D.X, checked((uint)n.D.Y * 2)) + 4);
+            }
             else if (n.Kind is 9 or 15)
             {
                 uint child = 0;
@@ -593,6 +598,14 @@ internal sealed class DrawRecordPage2D
 
                 Numeric.Add(Bits(stops, n.Count, n.Mode, (uint)n.C.X));
                 kind = n.Kind - 4; length = n.Kind == 8 ? 4u : 5u; break;
+            case 19:
+                uint pathStops = Copy(program.Data, n.First, checked(n.Count * 2));
+                uint edges = Copy(program.Data, (uint)n.D.X, checked((uint)n.D.Y * 2));
+                first = checked((uint)Numeric.Count);
+                Numeric.Add(n.T0); Numeric.Add(n.T1);
+                Numeric.Add(new(edges, n.D.Y, n.D.Z, 0));
+                Numeric.Add(Bits(pathStops, n.Count, n.Mode, (uint)n.C.X));
+                kind = 10; length = 4; break;
             case 9:
             case 15:
                 uint child = n.Kind == 15 ? Paint(program, n.First, ids) : 0;

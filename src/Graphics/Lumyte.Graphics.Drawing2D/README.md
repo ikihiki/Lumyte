@@ -234,3 +234,23 @@ ranges in fixed-stream admission; no GPU resource ownership changes. Existing
 geometry/payload/instruction caps still reject excess preparation. Scissors use
 the expanded width, including square caps and miter/round-limit envelopes.
 Caller transforms and target DPI scale both the stroke and its softness.
+
+### Bounded polyline-arclength paint
+
+`PaintGraph2D.PolylineGradient` snapshots a finite polyline and a normalized color
+line. It accepts2..1025 input vertices and2..256 ordered stops in[0,1]; adjacent
+duplicate vertices normalize away. Coordinates have magnitude<=1e12, nonzero
+edges have lengths>=0.0001, and individual/total lengths stay<=1e12. Caller
+arrays are not retained. Endpoint colors pad outside the stop interval.
+
+The nearest centerline segment determines normalized cumulative logical
+arclength. At equal distances the earliest segment wins; corners, self-crossing
+features and heavily nonuniform transforms are not a stroke-mesh interpolation
+or geodesic metric. Both linear-light premultiplied interpolation and optional
+straight-alpha sRGB interpolation reuse existing color-line semantics. Paint
+transforms, opacity, clipping and retained drawing compose normally.
+
+Instruction paint19 and compact paint-directory leaf10 carry copied segment
+endpoints/cumulative metrics and stop data. The96-byte draw ABI is unchanged;
+compact admission/copying accounts for both ranges and remaps their offsets.
+No GPU resource borrowing or asynchronous ownership is introduced.

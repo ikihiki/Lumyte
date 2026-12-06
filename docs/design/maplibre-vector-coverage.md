@@ -57,7 +57,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `paint.line-blur`: 制限付き（literal／feature・camera式／対応済みlegacy関数、logical pixels[0,64]。nativeの16段階weighted width-mask近似をpaint前に合成、solid／dash／gap共通。単一stroke内の重なりalphaを保持、生成容量事前制限。Gaussian／公式gamma・butt端の接線方向blur・fragment間overlapの一致・transition未対応）
 - `paint.line-dasharray`: 基本対応（literal／対応済み式）
 - `paint.line-pattern`: 未対応
-- `paint.line-gradient`: 未対応
+- `paint.line-gradient`: 未対応（nativeのbounded polyline-arclength gradient基盤は実装・限定GPU検証済み。仕様が要求するGeoJSON lineMetrics:true、source全体のprogress、import／式接続は未完）
 
 ### circle
 
@@ -2599,3 +2599,13 @@ All changes local; publication remains stopped.
 - Full official Fallout Drawing2D530 passed0skip (/tmp/lumyte-soft-stroke-native-cpu-verified.log); Session955 passed0skip including39 software-Vulkan tests (/tmp/lumyte-soft-stroke-maps-verified.log); Maps metadata/tile/HTTP285 passed0skip (/tmp/lumyte-soft-stroke-fetch-regression.log). Native fixture checks alpha0.5 center, finite-support exterior, soft edge, solid/dash gaps, DPI1/1.5/2, nonidentity immediate/retained full-buffer equality and self-crossing round-cap/round-join single-alpha behavior.
 - Initial GPU run exposed unsupported graph-shaped mask in compact record lowering. Replaced it with a bounded first-class weighted mesh descriptor in both backends and added CPU remapping/admission regression; did not bypass fixed records or weaken pixel assertions. Corrected one test formatting analyzer finding before successful complete suites.
 - Remaining limits: sixteen-level approximation, no exact MapLibre gamma/filter or Gaussian parity, butt caps retain tangential cutoff, overlapping separate dash/gap operations may differ, gap-specific blur pixels/legacy-renderer readback not separately verified, transitions/global-state/feature-state and comprehensive official/Browser parity remain unfinished. Line pattern/gradient and other ledger limitations still outstanding. LOCAL only; no publication.
+
+
+## Local native polyline-arclength gradient foundation
+
+- Added PaintGraph2D.PolylineGradient and immutable PolylinePaintNode2D. Factory snapshots2..1025 input vertices and2..256 normalized ordered color stops, normalizes adjacent duplicates, bounds coordinate magnitude and edge/total length to1e12, rejects nonzero edges shorter than0.0001 and entirely degenerate lines. No borrowed mutable input/native resource ownership.
+- Each logical sample projects onto the nearest centerline segment and uses cumulative arclength / total length; equal-distance ties select the earliest segment. Endpoint colors pad; existing premultiplied linear-light or optional straight-alpha sRGB interpolation applies. Nearest-centerline joins/crossings are not stroke-mesh interpolation, geodesic metrics or upstream golden parity.
+- Native instruction paint19 and compact-directory leaf10 lower two-vector edge/metric ranges plus stop ranges. Compact stream admission charges both copied ranges and four descriptor vectors, remaps offsets, retains shared paint identities and unchanged96-byte draw ABI. Direct leaf and nested-opacity graph shader paths decode the new descriptor. Existing geometry/payload/instruction limits remain; no new asynchronous/resource lifetime mechanism.
+- Four CPU cases verify copied ownership, duplicate normalization, finite/range/size admission, metric accumulation, captured transforms, direct/opacity compact remapping and fixed-stream budget rejection. Full official Fallout Drawing2D534 passed0skip (/tmp/lumyte-polyline-gradient-cpu-verified.log). Initial build found only local test var-style analyzer errors; corrected before passing full suite.
+- Full Session956 passed0skip including40 software-Vulkan tests (/tmp/lumyte-polyline-gradient-native.log). New actual native arclength fixture checks red/blue color positions across a90deg bend, opacity graph nesting, soft round stroke coverage, DPI1/1.5/2 and nonidentity immediate/retained whole-buffer equality (12 readbacks). Legacy fallback shader compiles but is not separately readback-tested here.
+- IMPORTANT: paint.line-gradient remains UNSUPPORTED. Pinned spec explicitly requires GeoJSON source with lineMetrics:true. This native foundation does not supply required source-wide metrics, GeoJSON preparation, line-progress expression/import orchestration or tile-cut progress continuity. Do not substitute each arbitrary decoded MVT path's0..1 progress and call it comprehensive support. Other ledger limitations/official/Browser work remain. LOCAL only; no publication.

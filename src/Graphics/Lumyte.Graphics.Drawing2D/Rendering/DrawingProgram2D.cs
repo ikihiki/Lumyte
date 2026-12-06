@@ -360,6 +360,20 @@ internal sealed class DrawingProgram2D
                 return Solid(Linear(node.Color));
             case LinearPaintNode2D node:
                 return Gradient(Node(6, transform) with { A = new(node.P0, node.P1.X, node.P1.Y), B = new(node.P2, 0, 0), Mode = (uint)node.Extend, C = new(node.InterpolateSrgb ? 1 : 0, 0, 0, 0) }, node.Stops, node.InterpolateSrgb);
+            case PolylinePaintNode2D node:
+                uint polylineFirst = (uint)Data.Count;
+                double cumulative = 0;
+                for (int index = 1; index < node.Points.Count; index++)
+                {
+                    Vector2 a = node.Points[index - 1], b = node.Points[index];
+                    double dx = (double)b.X - a.X, dy = (double)b.Y - a.Y;
+                    double length = Math.Sqrt((dx * dx) + (dy * dy));
+                    Data.Add(new(a, b.X, b.Y));
+                    Data.Add(new((float)cumulative, (float)length, 0, 0));
+                    cumulative += length;
+                }
+
+                return Gradient(Node(19, transform) with { D = new(polylineFirst, node.Points.Count - 1, (float)cumulative, 0), C = new(node.InterpolateSrgb ? 1 : 0, 0, 0, 0) }, node.Stops, node.InterpolateSrgb);
             case RadialPaintNode2D node:
                 return Gradient(Node(7, transform) with { A = new(node.C0, node.R0, 0), B = new(node.C1, node.R1, 0), Mode = (uint)node.Extend, C = new(node.InterpolateSrgb ? 1 : 0, 0, 0, 0) }, node.Stops, node.InterpolateSrgb);
             case SweepPaintNode2D node:
