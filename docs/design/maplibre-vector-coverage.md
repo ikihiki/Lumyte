@@ -3095,3 +3095,25 @@ Initial file-end analyzer finding fixed without suppression. Drawing2D unchanged
 prior549 not rerun/claimed fresh. Supported group verified locally, unpushed.
 Units/other currencies/locales, full Intl/CLDR/shortest-double parity, advanced
 layout/line fitting, resource orchestration and official/Browser parity remain.
+
+### Explicit short-unit number-format integration (verified locally)
+Unit expressions support meter, kilometer, meter-per-second, kilometer-per-hour,
+celsius and percent in the existing nine locale profiles. Immutable suffix tables
+preserve exact spacing/Unicode symbols. Percent is a unit, not percent-style
+multiplication; no measurement conversion occurs. Currency/unit are mutually
+exclusive at compilation; identifiers are case-sensitive and <=32 characters.
+Unsupported units reject. Same operation/shared scratch/preparation/AST/string,
+resource ownership and stop contracts remain; no IO/shaping/upload in Record.
+Pinned54-case locale/unit matrix matches /tmp/lumyte-unit-reference.ndjson and
+C# fixtures;4 invalid identifier/type cases verify profile refusal. One demand
+case checks camera unit selection; new actual finite-demand→owned test outlines→
+distance atlas→upload→Session→Vulkan fixture prepares unit text once, exercises
+point/line scale/rotation/paint/halo/blur at three DPIs with exact immediate/
+retained output (24 readbacks), submission leases unchanged. Official Fallout
+Session1314 passed0skip including66 software-Vulkan fixtures
+(/tmp/lumyte-units-session-final.log), source/style/HTTP/demand341 passed0skip
+(/tmp/lumyte-units-sources.log). Initial generated switch formatting fixed without
+suppressions. Native Drawing2D unchanged, prior549 not rerun/claimed fresh.
+Supported group verified locally/unpushed; other units/currencies/locales,
+plural-sensitive long forms/full Intl/CLDR, advanced layout/line fitting,
+resource orchestration and comprehensive official/Browser parity remain.

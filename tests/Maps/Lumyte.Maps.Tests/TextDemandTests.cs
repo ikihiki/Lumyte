@@ -139,5 +139,15 @@ public sealed class TextDemandTests
         Assert.Equal(new[] { "$12.50", "¥13" }, demand.Texts);
     }
 
+    /// <summary>Unit option expressions produce exact finite preparation keys.</summary>
+    [Fact]
+    public void UnitDemandOptions()
+    {
+        MapStyleExpression field = MapLibreStyle.CompileTextField("""["number-format",12.5,{"unit":["step",["zoom"],"meter",1,"celsius"]}]""");
+        var demand = MapLibreTextDemand.Collect(field, [Feature("Road")], [0, 1]);
+        Assert.Equal(new[] { "12.5 m", "12.5°C" }, demand.Texts);
+        Assert.True(field.IsFeatureConstant);
+    }
+
     private static MapTileFeature Feature(string name) => new(1, MapGeometryType.Point, [], [new("name", name), new("rank", 2)]);
 }

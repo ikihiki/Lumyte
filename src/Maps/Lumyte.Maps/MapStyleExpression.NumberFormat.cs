@@ -12,11 +12,11 @@ public sealed partial class MapStyleExpression
     {
         Require(value.GetArrayLength() == 3 && value[2].ValueKind == JsonValueKind.Object, "number-format options");
         Func<Evaluation, object?> number = Compile(value[1], ref nodes, variables);
-        Func<Evaluation, object?>? locale = null, minimum = null, maximum = null, currency = null;
+        Func<Evaluation, object?>? locale = null, minimum = null, maximum = null, currency = null, unit = null;
         int count = 0;
         foreach (JsonProperty option in value[2].EnumerateObject())
         {
-            Require(++count <= 4 && option.Name is "currency" or "locale" or "min-fraction-digits" or "max-fraction-digits", "number-format decimal options");
+            Require(++count <= 5 && option.Name is "unit" or "currency" or "locale" or "min-fraction-digits" or "max-fraction-digits", "number-format decimal options");
 
             // Preserve the pinned parser's falsy literal option omission, including max-fraction-digits:0.
             if (option.Value.ValueKind is JsonValueKind.Null or JsonValueKind.False ||
@@ -31,11 +31,13 @@ public sealed partial class MapStyleExpression
             {
                 case "locale": locale = expression; break;
                 case "currency": currency = expression; break;
+                case "unit": unit = expression; break;
                 case "min-fraction-digits": minimum = expression; break;
                 case "max-fraction-digits": maximum = expression; break;
             }
         }
 
+        Require(currency is null || unit is null, "number-format currency and unit are mutually exclusive");
         return context =>
         {
             if (--context.RemainingNumberFormats < 0 || (context.RemainingCollectionBytes -= 4096) < 0)
@@ -58,6 +60,13 @@ public sealed partial class MapStyleExpression
                 "fr" or "fr-fr" => ("\u202f", ',', 3, 4),
                 _ => throw new InvalidOperationException("number-format decimal locale is outside the prepared locale profile."),
             };
+            string? unitName = unit is null ? null : unit(context) as string ?? throw new InvalidOperationException("Unit must be a string.");
+            if (unitName is { Length: > 32 })
+            {
+                throw new InvalidOperationException("Unit name exceeds32 characters.");
+            }
+
+            string unitSuffix = unitName is null ? string.Empty : UnitSuffix(language.ToLowerInvariant(), unitName);
             string? code = currency is null ? null : currency(context) as string ?? throw new InvalidOperationException("Currency must be a string.");
             if (code is not null && (code.Length != 3 || code.Any(character => !((character >= 'A' && character <= 'Z') || (character >= 'a' && character <= 'z')))))
             {
@@ -75,7 +84,7 @@ public sealed partial class MapStyleExpression
             }
 
             string formatted = DecimalNumber(Numeric(number(context)), min, max, group, point, secondary, groupingMinimum);
-            return code is null ? formatted : formatted.StartsWith('-') ? "-" + prefix + formatted[1..] + suffix : prefix + formatted + suffix;
+            return code is null ? formatted + unitSuffix : formatted.StartsWith('-') ? "-" + prefix + formatted[1..] + suffix : prefix + formatted + suffix;
         };
     }
 

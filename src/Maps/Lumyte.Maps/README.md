@@ -812,7 +812,7 @@ invariant shortest representation and bounded BigInteger decimal scaling with
 half-away-from-zero ties (for example1.005 with max2 gives1.01), not binary fixed
 format rounding. Negative zero is preserved; finite scientific extremes remain
 bounded. This is a scoped decimal profile, not complete Intl/CLDR compatibility:
-unit, other currencies and other locales/numbering systems remain explicitly unsupported; the four-currency profile below is supported. Shortest-number representation differences
+other units, other currencies and other locales/numbering systems remain explicitly unsupported; the four-currency profile below is supported. Shortest-number representation differences
 outside the compared corpus remain a compatibility risk.
 
 The pinned style-spec27.1.0 parser omits falsy literal option values: notably a
@@ -845,10 +845,25 @@ Symbols, prefix/suffix placement, U+00A0 currency spacing and currency-specific
 names follow the pinned locale matrix; Japanese JPY uses full-width yen while
 Indian JPY uses JP¥. This is an explicit immutable profile, not runtime currency
 or CLDR discovery. Unsupported codes reject rather than silently displaying a
-wrong symbol. Units and other currencies remain unfinished.
+wrong symbol. Other units and currencies remain unfinished; the supported short-unit subset is documented below.
 Currency defaults are two fractional digits except JPY zero. Supplying minimum
 raises the default maximum as needed; supplying maximum lowers the default
 minimum when necessary. Explicit min>max still rejects. Existing decimal rounding,
 negative-zero sign placement, pinned falsy option omission,64-call/shared scratch,
 preparation and output guards remain unchanged. Option dependencies and image
 typing include currency expressions. No IO/upload/shaping occurs inside Record.
+
+### Explicit short-unit formatting profile
+
+number-format supports unit expressions selecting meter, kilometer,
+meter-per-second, kilometer-per-hour, celsius or percent in existing locale
+profiles. Immutable short-unit suffix tables preserve exact localized symbols,
+spaces and Unicode punctuation. Percent is a UNIT:12.5 formats as12.5%, not1250%.
+There is no automatic conversion between measurement systems. Unit names are
+case-sensitive and limited32 characters; unsupported names reject. Currency and
+unit options are mutually exclusive before recording. Falsy literal option
+omission, numeric grouping/rounding/fraction defaults, operation/shared scratch,
+preparation budgets and resource/stop contracts remain unchanged. Typed image
+and feature/progress dependency analysis include unit expressions. No runtime
+CLDR discovery, IO, upload or shaping occurs in Record. Other units/locales,
+plural-sensitive long names and full Intl/CLDR parity remain unfinished.
