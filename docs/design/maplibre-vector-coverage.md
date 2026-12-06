@@ -3486,3 +3486,11 @@ before shaping; combined reservations, stop, backend failure and retry are teste
 Full official Session:1687 passed,67 GPU skipped,zero failures
 (/tmp/lumyte-source-distance.log). No fresh GPU/Browser/parity or automatic-update
 coverage is claimed.
+
+Source-bound rendering VERIFIED LOCALLY: existing24 currency
+point/line/DPI/camera/immediate-retained readbacks exercise explicit source/layer
+selection, ordinal nonmatches, excluded features and duplicate layers before
+shaping and owned atlas upload. Full official Session CPU1687 and GPU100 passed,
+zero failures/skips (/tmp/lumyte-source-bound-render-cpu.log and
+/tmp/lumyte-source-bound-render-gpu.log). No fresh Browser, official parity or
+automatic resource-update coverage is claimed.

@@ -34,7 +34,9 @@ public sealed partial class MapVisualTests
             return RectangleLayout(text, 2);
         }
 
-        MapLibreTextDistanceAtlas atlas = MapLibreTextDemand.PrepareLayerDistanceAtlas(layer, [excluded, feature], [0, 1], ["Own Font"], Shape, new(128, 64), applyLayerEligibility: true);
+        layer = layer.Replace("\"type\":\"symbol\"", "\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\"", StringComparison.Ordinal);
+        MapTileLayer[] sourceLayers = [new("POI", 4096, default), new("poi", 4096, [excluded, feature]), new("poi", 4096, [feature])];
+        MapLibreTextDistanceAtlas atlas = MapLibreTextDemand.PrepareSourceLayerDistanceAtlas(layer, "osm", sourceLayers, [0, 1], ["Own Font"], Shape, new(128, 64));
         Assert.Equal(1, shapeCalls);
         Assert.Equal(1, atlas.TextCount);
         Assert.True(atlas.FieldCount > 0);
