@@ -141,6 +141,69 @@ public sealed class MapLineTypographyTests
         Assert.NotEqual(otherSpacing.Glyphs[1].Origin.X, actual.Glyphs[1].Origin.X);
     }
 
+    /// <summary>Dynamic case selection shapes distinct real glyphs before recording.</summary>
+    /// <param name="input">Feature text before case mapping.</param>
+    /// <param name="upper">Expected uppercase demand.</param>
+    /// <param name="lower">Expected lowercase demand.</param>
+    [Theory]
+    [InlineData("Alpha Beta", "ALPHA BETA", "alpha beta")]
+    [InlineData("École Café", "ÉCOLE CAFÉ", "école café")]
+    [InlineData("Αλφα", "ΑΛΦΑ", "αλφα")]
+    [InlineData("Москва", "МОСКВА", "москва")]
+    [InlineData("Ångström", "ÅNGSTRÖM", "ångström")]
+    [InlineData("Ñandú", "ÑANDÚ", "ñandú")]
+    public void DynamicCaseShapesRealGlyphs(string input, string upper, string lower)
+    {
+        using var engine = new ParleyTextEngine2D();
+        string family = TestFonts.Add(engine, "DejaVuSans.ttf");
+        const string Layer = """
+            {"id":"labels","type":"symbol","layout":{"text-field":"{name}",
+            "text-transform":["step",["zoom"],"uppercase",1,"lowercase"],
+            "text-max-width":0,"text-justify":"left"}}
+            """;
+        var shaped = new Dictionary<string, ParleyTextLayout2D>(StringComparer.Ordinal);
+        _ = MapLibreTextDemand.PrepareLayerCatalog(
+            Layer,
+            [new(1, MapGeometryType.Point, [], [new("name", input)])],
+            [0, 1, 2],
+            [family],
+            (text, _, size, options, token) =>
+            {
+                token.ThrowIfCancellationRequested();
+                Assert.True(text == upper || text == lower);
+                Assert.False(shaped.ContainsKey(text));
+                ParleyTextLayout2D layout = engine.CreateDetailedLayout(text, new()
+                {
+                    FontFamily = family,
+                    FontSize = size,
+                    WrappingLength = float.PositiveInfinity,
+                    Alignment = Resolve(options.Justify),
+                    LineHeight = options.LineHeight,
+                    LetterSpacing = options.LetterSpacing * size,
+                });
+                shaped.Add(text, layout);
+                return layout.Layout;
+            });
+        Assert.Equal(2, shaped.Count);
+        foreach (string text in new[] { upper, lower })
+        {
+            ParleyTextLayout2D reference = engine.CreateDetailedLayout(text, new()
+            {
+                FontFamily = family,
+                FontSize = 16,
+                WrappingLength = float.PositiveInfinity,
+                Alignment = ParleyTextAlignment2D.Start,
+                LineHeight = 1.2f,
+            });
+            Assert.Equal(reference.Glyphs, shaped[text].Glyphs);
+            Assert.Equal(reference.Layout.Bounds, shaped[text].Layout.Bounds);
+            Assert.All(shaped[text].Glyphs, glyph => Assert.NotEqual(0u, glyph.GlyphId));
+        }
+
+        Assert.False(shaped[upper].Glyphs.Select(glyph => glyph.GlyphId)
+            .SequenceEqual(shaped[lower].Glyphs.Select(glyph => glyph.GlyphId)));
+    }
+
     private static ParleyTextAlignment2D Resolve(string justify) => justify switch
     {
         "left" => ParleyTextAlignment2D.Start,

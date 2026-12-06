@@ -3595,3 +3595,10 @@ passed, zero failures/skips/build diagnostics (/tmp/lumyte-dynamic-transform-gpu
 /tmp/lumyte-dynamic-transform-gpu.log). Synthetic case layouts intentionally share
 geometry; not real-font case-shape or official Unicode/pixel parity. Dynamic
 font/wrapping and comprehensive coverage remain unfinished. Local only.
+
+Real-font dynamic case follow-up VERIFIED LOCALLY: six native DejaVu
+fixtures check camera-selected token case demand, deduplication, complete
+glyph identity/origins/bounds and distinct upper/lower glyph IDs. Full official
+Parley regression134 passed, zero failures/skips/build diagnostics
+(/tmp/lumyte-real-case-fixed.log). Not new GPU/official Unicode parity;
+comprehensive coverage remains unfinished. Local only.
