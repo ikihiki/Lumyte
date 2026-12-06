@@ -473,11 +473,6 @@ public static class MapLibreStyle
 
     private static MapStyleLayer PairedSymbol(string id, string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, TextLayout2D>? icons, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts, IReadOnlyDictionary<string, MapPreparedSprite>? rasters)
     {
-        if (String(layout, "symbol-placement", "point") != "point")
-        {
-            throw new NotSupportedException("Paired line icons/text are not implemented.");
-        }
-
         JsonElement Component(JsonElement value, string excludedPrefix)
         {
             if (value.ValueKind == JsonValueKind.Undefined)
@@ -499,6 +494,12 @@ public static class MapLibreStyle
         }
 
         (MapIconTextFit mode, Vector4 padding, MapStyleExpression? modeExpression, MapStyleExpression? paddingExpression) = IconFit(layout);
+        if (String(layout, "symbol-placement", "point") != "point" &&
+            (mode != MapIconTextFit.None || padding != Vector4.Zero || modeExpression is not null || paddingExpression is not null))
+        {
+            throw new NotSupportedException("Line pair icon fitting is not implemented.");
+        }
+
         MapStyleLayer icon = Symbol(sourceLayer, Component(layout, "text-"), Component(paint, "text-"), rule, icons, rasters, mode != MapIconTextFit.None || modeExpression is not null || paddingExpression is not null);
         icon = IconLineStyle(icon, Component(layout, "text-"));
         MapStyleLayer text = TextSymbol(id, sourceLayer, Component(layout, "icon-"), Component(paint, "icon-"), rule, texts);

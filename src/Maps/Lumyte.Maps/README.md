@@ -213,4 +213,12 @@ Viewportはcaption幅より短い有効な線でも配置しますが、空／�
 
 lineのAutoはMapで、接線と追加icon-rotateを合成します。Viewportではiconの軸を画面方向に保ちます。icon-offsetは元anchorからのlocal変位としてicon-size／合成回転に追従し、geometryが複数でも別々のglyphのように曲げません。keep-uprightは既定false、Map時のみ元線を正規化してから追加回転します。短い有効線もiconを置けますが、退化した線は省略します。
 
-point pair／fitは従来どおりです。lineのicon＋text pair、line fitting／可変anchor、公式の反復anchor・方向履歴・bearing／pitch一致は未実装／未検証です。color bitmapのtintは追加していません。SDFの明示encodingと、全消費submission完了までの外部atlas lease・新規利用拒否／stop-drainは変わりません。読込み・upload・文字整形をRecordへ追加しません。
+point pair／fitは従来どおりです。lineのicon＋text pairは下記の共通anchor経路を使います。line fitting／可変anchor、公式の反復anchor・方向履歴・bearing／pitch一致は未実装／未検証です。color bitmapのtintは追加していません。SDFの明示encodingと、全消費submission完了までの外部atlas lease・新規利用拒否／stop-drainは変わりません。読込み・upload・文字整形をRecordへ追加しません。
+
+### 線上のicon＋text pair
+
+`PairedSymbols`とMapLibre importerは、rigid line icon＋AlongLine textの組み合わせを受け取ります。各反復／中心候補は元の線上anchorを一つ共有し、icon／textのmap・viewport向き、upright、追加回転、offset／screen translateを独立に解決します。後ろ向きの線では、文字だけをuprightへ反転してもiconと元anchorが分離しません。
+
+両memberの配置が成立したpairを優先し、欠落・衝突・曲がり制限・source端の不適合時は`icon-optional`／`text-optional`（camera式も可）に従います。component間は自己衝突とせず、先行symbolに対するcollision／ignore-placementを独立に保持します。accepted上限が1枠ならrequired half-pairを出さず、許可されたfallbackのみを採用します。painterのYは元anchorのままです。
+
+両styleの現在のspacingは一致必須で、Record前に検証します。候補／出力／CPU予約は両member分を事前確保し、逆向き配列はpathごとに最大一つ共有します。静的`icon-text-fit: none`は受理しますが、line fitting／動的fit／可変anchorは明示拒否です。既存のsingle line icon／viewport textのscreen translateも一度だけ適用します。IO・整形・upload・GPU所有権や完了待ち／stop-drainは追加・変更しません。

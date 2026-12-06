@@ -197,7 +197,7 @@ public sealed partial class MapStyleLayer
         return new MapStyleLayer(sourceLayer, default, rule: rule) { Label = labels };
     }
 
-    /// <summary>Creates a point icon/text pair with atomic required members and optional-member fallback.</summary>
+    /// <summary>Creates a point or rigid-line icon/text pair with atomic required members and optional-member fallback.</summary>
     /// <param name="sourceLayer">Point source layer.</param>
     /// <param name="icon">Required prepared icon style.</param>
     /// <param name="text">Required prepared text style.</param>
@@ -209,9 +209,11 @@ public sealed partial class MapStyleLayer
     {
         ArgumentNullException.ThrowIfNull(icon);
         ArgumentNullException.ThrowIfNull(text);
-        if (icon.Placement != MapLabelPlacement.Point || text.Placement != MapLabelPlacement.Point || icon.VariableAnchors.Count != 0)
+        bool pointPair = icon.Placement == MapLabelPlacement.Point && text.Placement == MapLabelPlacement.Point;
+        bool linePair = icon.IsRigidLineSymbol && text.Placement == MapLabelPlacement.AlongLine && !text.IsRigidLineSymbol && text.VariableAnchors.Count == 0;
+        if ((!pointPair && !linePair) || icon.VariableAnchors.Count != 0)
         {
-            throw new NotSupportedException("Paired symbols require point placement and a fixed icon anchor.");
+            throw new NotSupportedException("Pairs require fixed point icons or rigid line icons with along-line text.");
         }
 
         return new(sourceLayer, new(0, 0, 0, 0), rule: rule) { Label = icon, CompanionLabel = text, IconOptional = iconOptional, TextOptional = textOptional };

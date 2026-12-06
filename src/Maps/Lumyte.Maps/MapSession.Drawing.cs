@@ -535,6 +535,11 @@ public sealed partial class MapSession
             _ = paint.ResolveTranslation(Camera.Zoom);
             ValidateLabelCamera(paint.Label);
             ValidateLabelCamera(paint.CompanionLabel);
+            if (paint.Label is { IsRigidLineSymbol: true } icon && paint.CompanionLabel is { } text &&
+                (icon.ResolveRepeatDistance(Camera.Zoom) != text.ResolveRepeatDistance(Camera.Zoom) || paint.IconTextFit != MapIconTextFit.None))
+            {
+                throw new InvalidOperationException("Line pairs require matching camera spacing and no icon fitting.");
+            }
 
             long symbolSortEntries = 0;
             foreach (DrawItem item in items)

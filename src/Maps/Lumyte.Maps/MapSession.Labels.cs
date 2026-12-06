@@ -251,6 +251,12 @@ public sealed partial class MapSession
             return;
         }
 
+        if (style.IsRigidLineSymbol && paint.CompanionLabel is not null)
+        {
+            RecordPairedLines(canvas, paint, feature, item, placement, copy, cameraX, cameraY, accepted, layer, tileBounds);
+            return;
+        }
+
         bool primaryAvailable = style.TryGet(feature, Camera.Zoom, out TextLayout2D? layout, out _);
         if (!primaryAvailable && paint.CompanionLabel is null)
         {
@@ -344,7 +350,7 @@ public sealed partial class MapSession
                         float tangent = mapAligned ? PointOnLine(line, distance).Angle : 0;
                         Vector2 lineOffset = style.ResolveLineOffset(feature, Camera.Zoom);
                         Vector2 shifted = anchor + Vector2.TransformNormal(lineOffset * scale, Matrix3x2.CreateRotation(tangent));
-                        GlyphPlacement[] glyphs = PointGlyphs(style, layout, feature, shifted, extraRotation: tangent);
+                        GlyphPlacement[] glyphs = PointGlyphs(style, layout, feature, shifted, extraRotation: tangent, includeScreenTranslation: false);
                         RecordLabel(canvas, layout, style, feature, default, glyphs, accepted, tileBounds);
                     }
                     else if (style.Placement == MapLabelPlacement.AlongLine)
@@ -353,7 +359,7 @@ public sealed partial class MapSession
                         Vector2 lineOffset = style.ResolveLineOffset(feature, Camera.Zoom);
                         GlyphPlacement[]? glyphs = followsLine
                             ? CurvedGlyphs(layout!, line, style.Offset, distance, mapAligned && keepUpright, maxAngle, scale, lineOffset, rotation, mapAligned)
-                            : PointGlyphs(style, layout!, feature, anchor + Vector2.TransformNormal(lineOffset * scale, Matrix3x2.CreateRotation(rotation * MathF.PI / 180)));
+                            : PointGlyphs(style, layout!, feature, anchor + Vector2.TransformNormal(lineOffset * scale, Matrix3x2.CreateRotation(rotation * MathF.PI / 180)), includeScreenTranslation: false);
                         if (glyphs is not null)
                         {
                             RecordLabel(canvas, layout, style, feature, default, glyphs, accepted, tileBounds);
@@ -428,13 +434,13 @@ public sealed partial class MapSession
         return true;
     }
 
-    private GlyphPlacement[] PointGlyphs(MapLabelStyle style, TextLayout2D layout, MapTileFeature feature, Vector2 anchor, int candidate = -1, float extraRotation = 0)
+    private GlyphPlacement[] PointGlyphs(MapLabelStyle style, TextLayout2D layout, MapTileFeature feature, Vector2 anchor, int candidate = -1, float extraRotation = 0, bool includeScreenTranslation = true)
     {
         Vector2 offset = candidate < 0 ? style.PointOffset(layout, feature, Camera.Zoom) : style.VariablePointOffset(layout, feature, Camera.Zoom, candidate);
         Matrix3x2 transform = Matrix3x2.CreateTranslation(offset)
             * Matrix3x2.CreateScale(style.ResolvePointScale(feature, Camera.Zoom))
             * Matrix3x2.CreateRotation((style.ResolvePointRotation(feature, Camera.Zoom) * MathF.PI / 180) + extraRotation)
-            * Matrix3x2.CreateTranslation(anchor + style.ResolveScreenTranslation(Camera.Zoom));
+            * Matrix3x2.CreateTranslation(anchor + (includeScreenTranslation ? style.ResolveScreenTranslation(Camera.Zoom) : Vector2.Zero));
         return layout.Geometry.Select(geometry => new GlyphPlacement(geometry, transform)).ToArray();
     }
 
