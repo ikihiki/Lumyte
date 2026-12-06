@@ -3280,3 +3280,18 @@ recorded13 commands, including retained reuse, but the full Browser verifier
 FAILED on CDP Input.dispatchMouseEvent mouseWheel timeout
 (/tmp/lumyte-maplibre-browser-final-execution.log). No complete input/shutdown,
 GPU pixel or Browser compatibility claim. Keep this group open for diagnosis.
+
+Browser wheel diagnosis remains OPEN (not verified): reproduced with existing
+Chrome158 and test Chrome159; Chrome159 explicitly audited bundled SwiftShader.
+Added bounded timeout diagnostics preserving failure: last20 errors/progress,
+last4096 browser stderr and one3s read-only renderer-state probe on Input timeout.
+Actual pan reached expected longitude-28.125/latitude13.92340389772334; app remains
+Running, renderer responds, no reported JS/GPU errors, but the timed-out wheel
+never appears in DOM capture events/default records and zoom remains0. This
+narrows the observed boundary to CDP/browser wheel dispatch before application
+wheel handling; it does NOT establish a root cause or exonerate hosting/rendering.
+Disabling threaded scrolling experimentally did not help and was removed.
+Logs /tmp/lumyte-browser-wheel-diagnostics.log,
+/tmp/lumyte-browser-wheel-state.log and /tmp/lumyte-browser-wheel-main-thread.log.
+Verifier syntax check passed; no relaxed assertions, synthetic DOM wheel,
+increased original input timeout or success claim. Dedicated browsers cleaned up.

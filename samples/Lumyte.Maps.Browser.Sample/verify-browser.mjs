@@ -87,13 +87,19 @@ try {
             else { progress.push(text); }
         }
     });
-    function command(method, params = {}) {
+    function command(method, params = {}, timeoutMs) {
         const id = ++nextId;
         return new Promise((resolve, reject) => {
-            const timeout = setTimeout(() => {
+            const timeout = setTimeout(async () => {
                 pending.delete(id);
-                reject(new Error(`CDP timeout: ${method} ${JSON.stringify(params)}`));
-            }, method === "Page.navigate" ? 60000 : method === "Runtime.evaluate" ? 45000 : 10000);
+                let renderer;
+                if (method.startsWith("Input.")) {
+                    try {
+                        renderer = await command("Runtime.evaluate", { expression: "JSON.stringify({state:globalThis.lumyteMapsProbe?.GetState(),camera:globalThis.lumyteMapsProbe?.GetCamera(),events:globalThis.__mapInputEvents?.slice(-12),wheel:globalThis.__mapWheelDefaults})", returnByValue: true }, 3000);
+                    } catch (error) { renderer = String(error); }
+                }
+                reject(new Error(`CDP timeout: ${method} ${JSON.stringify(params)}; renderer=${JSON.stringify(renderer)}; errors=${JSON.stringify(errors.slice(-20))}; progress=${JSON.stringify(progress.slice(-20))}; browser=${diagnostics.slice(-4096)}`));
+            }, timeoutMs ?? (method === "Page.navigate" ? 60000 : method === "Runtime.evaluate" ? 45000 : 10000));
             pending.set(id, {
                 resolve: value => { clearTimeout(timeout); resolve(value); },
                 reject: error => { clearTimeout(timeout); reject(error); },
