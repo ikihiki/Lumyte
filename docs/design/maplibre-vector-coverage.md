@@ -2483,3 +2483,9 @@ All changes local; publication remains stopped.
 - Immutable object literals, nested two-argument get/has, object assertion with fallback, and typeof object are supported. Missing keys return null; has distinguishes present-null from absence; ordinal keys are case-sensitive.
 - Object/array literal trees share a 4096-node preparation limit per literal, in addition to JSON size/depth bounds. Dictionaries and arrays are read-only and independent of the JSON document. No network, GPU ownership or Record IO introduced.
 - CPU Session regression: 850 passed, 34 GPU skipped. Official object differential, static inference/default fallback and comprehensive rendering compatibility remain open; property counts are unchanged.
+
+## Typed array assertion group
+- array assertions support untyped values, number/string/boolean item metadata, optional exact length or null length, and lazy ordered fallbacks. Assertions do not coerce string/boolean elements to numbers.
+- Referenced upstream expression/definitions/assertion.ts to match metadata argument positions; static type inference and official differential execution are still incomplete.
+- Each examined item consumes the shared evaluation budget; arrays and declared lengths are capped at4096. Successful assertions return the same read-only array, without copying it during recording.
+- Group boundary verification: Session870 passed,34 GPU skipped,0fail;20 regression cases include syntax/range/type rejection, fallback laziness and repeated scan budget exhaustion. No new property coverage or GPU parity claimed.

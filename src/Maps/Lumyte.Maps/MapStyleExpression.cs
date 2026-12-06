@@ -136,6 +136,77 @@ public sealed class MapStyleExpression
             return _ => literal;
         }
 
+        if (op == "array")
+        {
+            int start = 1;
+            string? itemType = null;
+            int? length = null;
+            if (value.GetArrayLength() > 2)
+            {
+                Require(value[1].ValueKind == JsonValueKind.String, op);
+                itemType = value[1].GetString();
+                Require(itemType is "string" or "number" or "boolean", op);
+                start++;
+            }
+
+            if (value.GetArrayLength() > 3)
+            {
+                if (value[2].ValueKind != JsonValueKind.Null)
+                {
+                    Require(value[2].ValueKind == JsonValueKind.Number && value[2].TryGetInt32(out int count) && count >= 0 && count <= 4096, op);
+                    length = value[2].GetInt32();
+                }
+
+                start++;
+            }
+
+            Require(value.GetArrayLength() > start, op);
+            var inputs = new Func<Evaluation, object?>[value.GetArrayLength() - start];
+            for (int i = start; i < value.GetArrayLength(); i++)
+            {
+                inputs[i - start] = Compile(value[i], ref nodes, variables);
+            }
+
+            return context =>
+            {
+                foreach (Func<Evaluation, object?> input in inputs)
+                {
+                    if (input(context) is not IReadOnlyList<object?> array || (length.HasValue && length.Value != array.Count))
+                    {
+                        continue;
+                    }
+
+                    if (array.Count > 4096)
+                    {
+                        throw new InvalidOperationException("Expression array length limit exceeded.");
+                    }
+
+                    bool matches = true;
+                    foreach (object? item in array)
+                    {
+                        if (--context.Remaining < 0)
+                        {
+                            throw new InvalidOperationException("Expression evaluation budget exceeded.");
+                        }
+
+                        if (itemType is not null && !(itemType == "string" && item is string) &&
+                            !(itemType == "boolean" && item is bool) && !(itemType == "number" && IsNumber(item)))
+                        {
+                            matches = false;
+                            break;
+                        }
+                    }
+
+                    if (matches)
+                    {
+                        return array;
+                    }
+                }
+
+                throw new InvalidOperationException("No array type assertion succeeded.");
+            };
+        }
+
         int n = value.GetArrayLength() - 1;
         var args = new Func<Evaluation, object?>[n];
         bool interpolates = op is "interpolate" or "interpolate-lab" or "interpolate-hcl" or "interpolate-oklab" or "interpolate-oklch";

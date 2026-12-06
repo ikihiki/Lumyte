@@ -8,6 +8,53 @@ public sealed class MapStyleExpressionTests
 {
     private static readonly MapTileFeature _feature = new(42, MapGeometryType.Point, [], [new("kind", "park"), new("rank", 2L)]);
 
+    /// <summary>Array assertions enforce all element types and exact optional lengths with lazy fallbacks.</summary>
+    /// <param name="json">Assertion expression.</param>
+    /// <param name="count">Expected array size.</param>
+    [Theory]
+    [InlineData("""["array",["literal",[1,"x",null]]]""", 3)]
+    [InlineData("""["array","number",["literal",[1,2]]]""", 2)]
+    [InlineData("""["array","number",0,["literal",[]]]""", 0)]
+    [InlineData("""["array","string",null,["literal",["a","b"]]]""", 2)]
+    [InlineData("""["array","boolean",2,["literal",[true,false]]]""", 2)]
+    [InlineData("""["array","number",2,["literal",[1]],["literal",[2,3]]]""", 2)]
+    [InlineData("""["array","number",null,["literal",[1,"x"]],["literal",[2]]]""", 1)]
+    [InlineData("""["array","number",null,["literal",[2]],["/",1,0]]""", 1)]
+    public void ArrayAssertions(string json, int count)
+        => Assert.Equal(count, Assert.IsAssignableFrom<IReadOnlyList<object?>>(MapStyleExpression.Parse(json).Evaluate(_feature, 0)).Count);
+
+    /// <summary>Invalid runtime array shape or elements do not coerce.</summary>
+    /// <param name="json">Invalid expression.</param>
+    [Theory]
+    [InlineData("""["array",null]""")]
+    [InlineData("""["array","number",["literal",[1,"2"]]]""")]
+    [InlineData("""["array","boolean",["literal",[true,1]]]""")]
+    [InlineData("""["array","string",["literal",["a",null]]]""")]
+    [InlineData("""["array","number",1,["literal",[1,2]]]""")]
+    public void ArrayAssertionTypeErrors(string json)
+        => Assert.Throws<InvalidOperationException>(() => MapStyleExpression.Parse(json).Evaluate(_feature, 0));
+
+    /// <summary>Array type and length metadata must be bounded static literals.</summary>
+    /// <param name="json">Invalid syntax.</param>
+    [Theory]
+    [InlineData("""["array"]""")]
+    [InlineData("""["array","object",["literal",[]]]""")]
+    [InlineData("""["array","number",-1,["literal",[]]]""")]
+    [InlineData("""["array","number",1.5,["literal",[]]]""")]
+    [InlineData("""["array","number",4097,["literal",[]]]""")]
+    [InlineData("""["array","number",["zoom"],["literal",[]]]""")]
+    public void ArrayAssertionSyntaxErrors(string json)
+        => Assert.Throws<NotSupportedException>(() => MapStyleExpression.Parse(json));
+
+    /// <summary>Repeated element scans share the same execution budget rather than hiding unbounded work.</summary>
+    [Fact]
+    public void ArrayAssertionBudget()
+    {
+        string items = string.Join(",", Enumerable.Repeat("0", 3000));
+        string expression = "[\"let\",\"a\",[\"literal\",[" + items + "]],[\"all\",[\"to-boolean\",[\"array\",\"number\",[\"var\",\"a\"]]],[\"to-boolean\",[\"array\",\"number\",[\"var\",\"a\"]]],[\"to-boolean\",[\"array\",\"number\",[\"var\",\"a\"]]]]]";
+        Assert.Throws<InvalidOperationException>(() => MapStyleExpression.Parse(expression).Evaluate(_feature, 0));
+    }
+
     /// <summary>Object lookups preserve null membership, nested values and immutable literal lifetime.</summary>
     [Fact]
     public void ObjectLookups()
