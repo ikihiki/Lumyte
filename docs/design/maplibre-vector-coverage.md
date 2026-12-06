@@ -3479,3 +3479,10 @@ preparation. No backend invocation until whole demand selection succeeds.
 Full official Session:1686 passed,67 GPU skipped,zero failures
 (/tmp/lumyte-source-catalog-fixed.log). Missing test namespace corrected before
 verification. Not fresh GPU, Browser or automatic resource-update coverage.
+
+Verified locally for CPU contracts: source-bound CPU distance-atlas convenience
+pipeline uses ordinal source/layer selection and eligibility. Whole demand succeeds
+before shaping; combined reservations, stop, backend failure and retry are tested.
+Full official Session:1687 passed,67 GPU skipped,zero failures
+(/tmp/lumyte-source-distance.log). No fresh GPU/Browser/parity or automatic-update
+coverage is claimed.

@@ -305,6 +305,41 @@ public sealed partial class CartographicStyleTests
         Assert.Equal(2, calls);
     }
 
+    /// <summary>Source-bound fields validate all demand before shaping and remain retryable after backend stop or failure.</summary>
+    [Fact]
+    public void SourceLayerDistancePreparation()
+    {
+        const string Layer = """{"type":"symbol","source":"tiles","source-layer":"labels","filter":["==",["get","kind"],"road"],"layout":{"text-field":"{name}"}}""";
+        var feature = new MapTileFeature(1, MapGeometryType.Point, [], [new("kind", "road"), new("name", "x")]);
+        MapTileLayer[] layers = [new("other", 4096, default), new("labels", 4096, [feature, feature])];
+        var options = new MapTextDistanceAtlasOptions(64, 64);
+        int calls = 0;
+        TextLayout2D Prepare(string text, IReadOnlyList<string> fonts, float size, MapLibreTextLayoutOptions layout, CancellationToken token)
+        {
+            calls++;
+            token.ThrowIfCancellationRequested();
+            return Layout(text);
+        }
+
+        Assert.Throws<ArgumentException>(() => MapLibreTextDemand.PrepareSourceLayerDistanceAtlas(Layer, "wrong", layers, [0], ["Font"], Prepare, options));
+        Assert.Throws<InvalidOperationException>(() => MapLibreTextDemand.PrepareSourceLayerDistanceAtlas(Layer, "tiles", layers, [0], ["Font"], Prepare, options, maxLayers: 1));
+        Assert.Throws<InvalidOperationException>(() => MapLibreTextDemand.PrepareSourceLayerDistanceAtlas(Layer, "tiles", layers, [0], ["Font"], Prepare, options, maxEvaluations: 1));
+        Assert.Throws<InvalidOperationException>(() => MapLibreTextDemand.PrepareSourceLayerDistanceAtlas(Layer, "tiles", layers, [0], ["Font"], Prepare, options, maxCombinedBytes: 1));
+        Assert.Equal(0, calls);
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+        Assert.Throws<OperationCanceledException>(() => MapLibreTextDemand.PrepareSourceLayerDistanceAtlas(Layer, "tiles", layers, [0], ["Font"], Prepare, options, cancellationToken: stop.Token));
+        Assert.Throws<InvalidOperationException>(() => MapLibreTextDemand.PrepareSourceLayerDistanceAtlas(Layer, "tiles", layers, [0], ["Font"], (text, fonts, size, layout, token) => throw new InvalidOperationException("backend"), options));
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            MapLibreTextDistanceAtlas atlas = MapLibreTextDemand.PrepareSourceLayerDistanceAtlas(Layer, "tiles", layers, [0, 1], ["Font"], Prepare, options);
+            Assert.Equal(1, atlas.TextCount);
+            Assert.True(atlas.FieldCount > 0);
+        }
+
+        Assert.Equal(2, calls);
+    }
+
     /// <summary>Eligibility is lazy, half-open and shares bounded demand work accounting.</summary>
     [Fact]
     public void EligibleLayerTextDemand()
