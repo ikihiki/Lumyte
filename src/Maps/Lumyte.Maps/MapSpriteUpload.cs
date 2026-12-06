@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Lumyte.Graphics.Abstractions;
 
 namespace Lumyte.Maps;
@@ -24,6 +25,22 @@ public sealed class MapSpriteUpload : IAsyncDisposable
         _manifest = manifest;
         _encoding = encoding;
         _device = device;
+    }
+
+    /// <summary>Submits an owned text distance atlas with its exact descriptors and encoding, without copying its immutable pixels.</summary>
+    /// <param name="device">Borrowed device that outlives the upload and consuming atlas owner.</param>
+    /// <param name="atlas">Immutable prepared text fields; generation retention is charged conservatively during upload.</param>
+    /// <param name="maxPreparationBytes">Combined source, padded staging and destination reservation limit.</param>
+    /// <param name="cancellationToken">Stops preparation before submission; completion waits have independent cancellation.</param>
+    /// <returns>Retryable upload operation; complete to transfer ownership and dispose to drain staging resources.</returns>
+    public static Task<MapSpriteUpload> StartAsync(IGraphicDevice device, MapLibreTextDistanceAtlas atlas, long maxPreparationBytes, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(atlas);
+        cancellationToken.ThrowIfCancellationRequested();
+        long sourceBytes = Math.Max(atlas.PreparationBytes, checked(atlas.Pixels.Length + atlas.Manifest.EstimatedMetadataBytes));
+        ReadOnlyMemory<byte> pixels = ImmutableCollectionsMarshal.AsArray(atlas.Pixels)!;
+        return StartAsync(device, atlas.Manifest, pixels, sourceBytes, maxPreparationBytes, atlas.Encoding, cancellationToken);
     }
 
     /// <summary>Allocates and submits a bounded upload outside frame recording.</summary>

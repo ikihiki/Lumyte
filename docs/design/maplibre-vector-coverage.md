@@ -3413,3 +3413,13 @@ and checks stop between field lookups. Multi-text admission/cancellation/failure
 regressions pass. Official Session boundary: 1678 passed, 67 GPU tests skipped,
 zero failures (/tmp/lumyte-bind-batch-final.log). No fresh GPU/Browser or
 comprehensive coverage claim. Local changes only; no publication.
+
+Verified local owned-text upload integration: production upload overload
+uses exact CPU distance atlas encoding/descriptors and conservative source retention;
+shared text pixel fixtures now use production staged upload rather than bespoke
+GPU allocation. Budget/stop and retry fault tests extended. Official full Session CPU 1678 and
+GPU 100 passed, zero failures/skips and zero build diagnostics
+(/tmp/lumyte-owned-upload-cpu-fixed.log, /tmp/lumyte-owned-upload-gpu.log).
+Existing text pixel fixtures retain point/line, DPI, camera and immediate/retained
+readbacks through production upload. No fresh Browser, official parity, automatic
+resource-update or comprehensive coverage claim. Local only; no publication.

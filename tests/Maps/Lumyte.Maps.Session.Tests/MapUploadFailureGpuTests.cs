@@ -17,6 +17,17 @@ public sealed partial class MapVisualTests
     {
         using var device = VulkanDevice.Create();
         IGraphicDevice observed = UploadDeviceProbe.Wrap(device, out UploadDeviceProbe probe);
+        var outlines = new MapLibreTextCatalog(new Dictionary<string, Lumyte.Graphics.Text.TextLayout2D> { ["AB"] = RectangleLayout("AB", 2) }, ["Own Font"]);
+        var atlas = MapLibreTextDistanceAtlas.Prepare(outlines, new(128, 64));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => MapSpriteUpload.StartAsync(observed, atlas, 1));
+        Assert.Null(probe.LastTexture);
+        using (var stop = new CancellationTokenSource())
+        {
+            stop.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => MapSpriteUpload.StartAsync(observed, atlas, 268435456, stop.Token));
+            Assert.Null(probe.LastTexture);
+        }
+
         var manifest = MapLibreSpriteManifest.Parse("""{"icon":{"x":0,"y":0,"width":2,"height":2}}""", 2, 2);
         byte[] pixels = Enumerable.Repeat((byte)255, 16).ToArray();
         long source = pixels.Length + manifest.EstimatedMetadataBytes;
@@ -38,7 +49,7 @@ public sealed partial class MapVisualTests
         }
 
         Assert.Throws<ObjectDisposedException>(() => probe.LastTexture!.CreateView());
-        await using (MapSpriteUpload upload = await MapSpriteUpload.StartAsync(observed, manifest, pixels, source, 1048576))
+        await using (MapSpriteUpload upload = await MapSpriteUpload.StartAsync(observed, atlas, 268435456))
         {
             probe.LastSubmission!.FailWait = true;
             await Assert.ThrowsAsync<InvalidOperationException>(() => upload.DisposeAsync().AsTask());

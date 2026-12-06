@@ -1,5 +1,4 @@
 using System.Numerics;
-using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Text;
 using Lumyte.Graphics.Vulkan;
@@ -74,35 +73,7 @@ public sealed partial class MapVisualTests
 
     private static async Task<MapSpriteAtlasOwner> UploadOwnedDistanceAtlasAsync(VulkanDevice device, MapLibreTextDistanceAtlas atlas)
     {
-        IGraphicsTexture texture = device.CreateTexture(new() { Width = (uint)atlas.Width, Height = (uint)atlas.Height, Format = TextureFormat.Rgba8Unorm, Usage = TextureUsage.CopyDestination | TextureUsage.Sampled });
-        uint alignment = device.GetTextureCopyLayout(texture.Format).BytesPerRowAlignment;
-        uint rowBytes = (uint)atlas.Width * 4;
-        int pitch = checked((int)(((rowBytes + alignment - 1) / alignment) * alignment));
-        byte[] padded = new byte[pitch * atlas.Height];
-        for (int y = 0; y < atlas.Height; y++)
-        {
-            atlas.Pixels.AsSpan(y * atlas.Width * 4, atlas.Width * 4).CopyTo(padded.AsSpan(y * pitch));
-        }
-
-        using (IGraphicsBuffer<byte> upload = device.CreateBuffer<byte>(new() { Count = (ulong)padded.Length, Usage = BufferUsage.CopySource, Memory = MemoryPreference.Upload }))
-        using (IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new()))
-        {
-            await upload.MapAsync();
-            upload.CopyFrom(padded);
-            upload.Unmap();
-            var read = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyRead);
-            var write = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyWrite);
-            commands.Barrier(new BufferBarrierDesc<byte> { Buffer = upload.SliceElements(0, upload.Count), Before = new(PipelineStage.Host, ResourceAccess.HostWrite), After = read });
-            commands.Barrier(new TextureBarrierDesc { Texture = texture, Range = new(0, 1, 0, 1), BeforeState = TextureState.Undefined, AfterState = TextureState.CopyDestination, Before = default, After = write });
-            commands.CopyBufferToTexture(new() { Buffer = upload.SliceElements(0, upload.Count), BytesPerRow = (uint)pitch, RowsPerImage = (uint)atlas.Height }, new() { Texture = texture, Width = (uint)atlas.Width, Height = (uint)atlas.Height });
-            commands.Barrier(new TextureBarrierDesc { Texture = texture, Range = new(0, 1, 0, 1), BeforeState = TextureState.CopyDestination, AfterState = TextureState.Sampled, Before = write, After = new(PipelineStage.VertexShader | PipelineStage.FragmentShader | PipelineStage.ComputeShader, ResourceAccess.ShaderRead) });
-            commands.Finish();
-            using IGraphicsSubmission submitted = device.Queue.Submit([commands]);
-            await submitted.WaitAsync();
-        }
-
-        IGraphicsTextureView view = texture.CreateView();
-        IGraphicsSampler sampler = device.CreateSampler(new() { MinFilter = FilterMode.Linear, MagFilter = FilterMode.Linear, MipmapFilter = FilterMode.Nearest });
-        return MapSpriteAtlasOwner.AdoptSdfUploaded(texture, view, sampler, atlas.Manifest, atlas.Encoding);
+        await using MapSpriteUpload upload = await MapSpriteUpload.StartAsync(device, atlas, 256 * 1024 * 1024);
+        return await upload.CompleteAsync();
     }
 }
