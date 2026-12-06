@@ -357,6 +357,14 @@
     ]
   },
   {
+    "Project": "tests/Maps/Lumyte.Maps.Text.Parley.Tests/Lumyte.Maps.Text.Parley.Tests.csproj",
+    "Default": "Integration",
+    "IntegrationClasses": [],
+    "Lanes": [
+      "Integration"
+    ]
+  },
+  {
     "Project": "tests/Maps/Lumyte.Maps.UI.Tests/Lumyte.Maps.UI.Tests.csproj",
     "Default": "Cpu",
     "IntegrationClasses": [],

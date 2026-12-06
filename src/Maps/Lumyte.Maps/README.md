@@ -839,14 +839,15 @@ Existing operation, collection scratch, preparation and result-length guards app
 
 ### Explicit currency formatting profile
 
-number-format accepts a literal or expression currency option for USD/EUR/GBP/JPY
+number-format accepts a literal or expression currency option for USD/EUR/GBP/JPY,
+CAD/AUD/CNY/CHF/INR/KRW/KWD/BHD
 (case-insensitive three-letter codes), using the existing prepared locale profiles.
 Symbols, prefix/suffix placement, U+00A0 currency spacing and currency-specific
 names follow the pinned locale matrix; Japanese JPY uses full-width yen while
 Indian JPY uses JP¥. This is an explicit immutable profile, not runtime currency
 or CLDR discovery. Unsupported codes reject rather than silently displaying a
 wrong symbol. Other units and currencies remain unfinished; the supported short-unit subset is documented below.
-Currency defaults are two fractional digits except JPY zero. Supplying minimum
+Currency defaults are two fractional digits except JPY/KRW zero and KWD/BHD three. Supplying minimum
 raises the default maximum as needed; supplying maximum lowers the default
 minimum when necessary. Explicit min>max still rejects. Existing decimal rounding,
 negative-zero sign placement, pinned falsy option omission,64-call/shared scratch,

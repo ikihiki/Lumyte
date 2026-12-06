@@ -30,6 +30,9 @@ internal sealed partial class Build
     [Parameter("Maximum concurrent CPU test methods per assembly (1-64).")]
     public int TestConcurrency { get; set; } = 4;
 
+    [Parameter("Enable managed VSTest diagnostics and a 90-second per-test hang timeout without dumps.")]
+    public bool TestDiagnostics { get; set; }
+
     [Parameter("Capture the Vulkan pipeline validation output after the managed GPU lane.")]
     public bool PipelineValidation { get; set; }
 

@@ -332,6 +332,10 @@
           "format": "int32",
           "description": "Maximum concurrent CPU test methods per assembly (1-64)"
         },
+        "TestDiagnostics": {
+          "type": "boolean",
+          "description": "Enable managed VSTest diagnostics and a 90-second per-test hang timeout without dumps"
+        },
         "Toolchain": {
           "type": "string",
           "description": "Rust toolchain override"

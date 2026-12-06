@@ -55,7 +55,7 @@ public sealed class MapStyleCurrencyTests
     /// <summary>Unsupported codes, wrong types and malformed identifiers reject explicitly.</summary>
     /// <param name="code">Invalid currency expression value.</param>
     [Theory]
-    [InlineData("\"CHF\"")]
+    [InlineData("\"ZZZ\"")]
     [InlineData("\"US\"")]
     [InlineData("\"123\"")]
     [InlineData("1")]

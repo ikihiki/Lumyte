@@ -3139,3 +3139,25 @@ HTTP/demand342 passed0skip (/tmp/lumyte-duration-sources.log). Drawing2D unchang
 prior549 not rerun/claimed fresh. Supported group verified locally/unpushed;
 other units, general Intl/CLDR, advanced typography/line fitting, retained-layer
 routing, resource orchestration and comprehensive official/Browser parity remain.
+
+Extended currency group VERIFIED LOCALLY: prepared CAD/AUD/CNY/CHF/
+INR/KRW/KWD/BHD profiles across existing nine locales, including zero/three
+minor-unit digits and locale-specific alphabetic-symbol spacing. Static tables
+were derived from Intl parts;216 pinned style-spec expression results are stored
+in /tmp/lumyte-expanded-currency-reference.ndjson and new C# regressions.
+Existing bounded formatting/preparation/resource contracts unchanged. Classified
+CPU Session lane passed1647/0skip/0fail (official Fallout, concurrency1;
+/tmp/lumyte-currency-cpu-classified.log). Group remains partially verified:
+source suite342/0skip/0fail also passed (official CPU lane;
+/tmp/lumyte-expanded-currency-sources-final.log). Final classified GPU lane PASSED100/0skip/0fail in9m51s
+(/tmp/lumyte-currency-gpu-long.log), official Fallout, software Vulkan,
+1800-second outer bound and90-second per-test diagnostics. Build had zero
+warnings/errors. All34 split blend cases retain the original102 readbacks;
+no tests or assertions excluded. Earlier timeouts are superseded, not passes.
+Optional runner CLI diagnostics compiled and emitted actual trace/collector
+files. Final affected CPU classification PASSED1647/0skip/0fail after theory
+restructuring (/tmp/lumyte-currency-cpu-final.log), build zero warnings/errors.
+Combined grouped evidence: CPU1647 + GPU100 + source342 =2089 passing tests.
+Source342 pass above remains valid (source code unchanged). Supported currency,
+runner diagnostics and test restructuring are verified; comprehensive work remains open.
+No comprehensive Intl/rendering compatibility claim; all changes local/unpushed.

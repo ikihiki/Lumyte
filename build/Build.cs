@@ -170,6 +170,13 @@ internal sealed partial class Build : FalloutBuild
 
     private Task<string> DotNetWithEnvironmentAsync(IReadOnlyDictionary<string, string?> environment, params string[] arguments)
     {
+        if (arguments.FirstOrDefault() == "test" && Suite == "managed" && TestDiagnostics)
+        {
+            string diagnosticsDirectory = Path.Combine(ArtifactRoot, "test-diagnostics");
+            Directory.CreateDirectory(diagnosticsDirectory);
+            arguments = [.. arguments, "--diag", Path.Combine(diagnosticsDirectory, "vstest.log"), "--blame-hang-timeout", "90s", "--blame-hang-dump-type", "none"];
+        }
+
         var overrides = new Dictionary<string, string?>(environment)
         {
             ["LUMYTE_BUILD_ASSEMBLY"] = Assembly.GetExecutingAssembly().Location,

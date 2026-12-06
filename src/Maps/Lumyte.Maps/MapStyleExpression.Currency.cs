@@ -5,6 +5,11 @@ public sealed partial class MapStyleExpression
 {
     private static (string Prefix, string Suffix, int Digits) CurrencyPattern(string locale, string code)
     {
+        if (code is "CAD" or "AUD" or "CNY" or "CHF" or "INR" or "KRW" or "KWD" or "BHD")
+        {
+            return ExtendedCurrencyPattern(locale, code);
+        }
+
         string symbol = code switch
         {
             "USD" => "$",
