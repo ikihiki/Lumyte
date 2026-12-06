@@ -121,10 +121,10 @@ public sealed class GlyphDecoderTests
         }
     }
 
-    private static byte[] Document(int start, byte[][] glyphs, string font = "Font")
+    internal static byte[] Document(int start, byte[][] glyphs, string font = "Font")
         => Field(1, Join(new[] { Field(1, Encoding.UTF8.GetBytes(font)), Field(2, Encoding.UTF8.GetBytes(start + "-" + (start + 255))) }.Concat(glyphs.Select(glyph => Field(3, glyph))).ToArray()));
 
-    private static byte[] Glyph(uint id, byte[] bitmap, uint width = 1, uint height = 2, uint left = 5, uint top = 14, uint advance = 9)
+    internal static byte[] Glyph(uint id, byte[] bitmap, uint width = 1, uint height = 2, uint left = 5, uint top = 14, uint advance = 9)
         => Join(Field(1, id), Field(2, bitmap), Field(3, width), Field(4, height), Field(5, left), Field(6, top), Field(7, advance));
 
     private static byte[] Field(int field, byte[] value) => Join(Varint((ulong)((field << 3) | 2)), Varint((ulong)value.Length), value);

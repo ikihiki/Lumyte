@@ -67,3 +67,28 @@ wire scanとglyph処理の境界でtokenを検査し、キャンセル／不正�
 Lumyte.Maps.HttpのMapLibreGlyphSource／HttpMapLibreGlyphLoaderが担当します。cache・shaping・
 atlas upload・描画への自動接続はまだありません。SDFのrange／contour／sampling profileを推測せず、既存GPU
 owner・submission完了・MapSession stop契約を変更しません。
+
+## glyph bitmapの明示的なalpha-distance atlas準備
+
+`MapLibreGlyphAtlas.Prepare(ranges, width, height, encoding, pixelRatio, budget, token)`は、
+同一font stackの1〜16個の一意range／最大4096glyphをID昇順でdeterministic shelf配置します。
+入力bitmapは変更・保持せず、RGBA8のalphaへコピーしRGBは0、各bitmapの外側に1texelの
+clear gutterを設けます。atlasは各辺4〜4096、pixelsとmetadata／JSON／manifest scratchを
+含む保守的なPreparationBytesを明示予算で制限します。source rangeの常駐分は別予算です。
+容量・配置を大きなpixel配列の確保前に検査し、range／glyph／bitmap row間で停止を検査します。
+
+`Glyphs`はbearing／ink寸法／advanceを元の単位のまま保持し、画像領域にはprotocolの3texel
+borderを含みます。blank glyphはadvanceを保持する一方、描画用Manifestには登録しません。
+metricsによるbaseline配置・kerning・折返し・文字整形はこのAPIでは行いません。
+`pixelRatio`はcallerが指定するtexels/logical pixelであり、文字サイズから推測しません。
+
+Encodingはcallerが検証した`MapSpriteSdfEncoding`が必須です。range／contourを画像から
+推測せず、宣言halo paddingもprotocol border3を超えられません。`Pixels`はtightなraw-linear
+RGBA8で、alphaに元のdistance値が入ります。base-level bilinear用のgutterであり、任意mipmap／
+anisotropy／公式文字rendering互換性の保証ではありません。
+
+GPU転送は依然としてhostの責任です。raw RGBA8 texture/viewへの転送完了を確認した後、既存の
+`MapSpriteAtlasOwner.AdoptSdfUploaded(texture, view, sampler, atlas.Manifest, atlas.Encoding)`
+で所有し、BeginUse／AttachSubmission／完了確認後Retireを使えます。g65等のGlyphs.Nameが
+既存のprepared SDF sprite keyになります。atlas準備はnative資源の所有を取らず、upload失敗の
+自動復旧・device recovery・cache・文字runの自動生成は行いません。

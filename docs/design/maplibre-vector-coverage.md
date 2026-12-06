@@ -2087,3 +2087,50 @@ policy were corrected before full verification; transport safeguards were retain
 No implemented-unverified changes remain in this group. No live external glyph
 service, new GPU rendering, Browser/AOT, atlas/upload/cache or official golden
 parity evidence is claimed. Progress remains local/unpushed; objective unfinished.
+
+## Local bounded glyph alpha-distance atlas / existing-owner integration group
+
+MapLibreGlyphAtlas.Prepare accepts one exact font stack across1..16 unique decoded
+ranges and at most4096 glyphs. ID-sorted deterministic shelf packing does not rotate
+or reinterpret bitmaps. Fixed dimensions4..4096 and explicit preparation budget
+bound pixels plus conservative serialization/manifest/metrics/scratch charges;
+source-range residency remains separately host-budgeted. Packing/capacity checks
+precede the large pixel allocation. Cancellation runs between ranges/glyphs/rows.
+CPU RGBA8 retains raw bytes in alpha, zero RGB and a one-texel clear gutter around
+each copied bitmap. Output retains only copied metrics/font identity/regions,
+pixels and prepared manifest, not source range/bitmap references.
+
+MapLibreGlyphAtlasEntry retains source bearing/ink dimensions/advance and the full
+three-border bitmap region under deterministic g<scalar> keys. Blank glyphs retain
+advance but have no sprite region. Explicit pixelRatio does not shape, position or
+kern text. Every rendered manifest entry is SDF; caller-verified distance encoding
+is required and declared halo padding cannot exceed protocol border3. No guessing
+of distance range/contour, mixed physical encoding or implicit reshaping occurs.
+
+The existing MapSpriteAtlasOwner.AdoptSdfUploaded can consume this manifest and
+encoding after a host-confirmed raw-linear RGBA8 upload. Existing explicit uses
+must pin all prepared sprites/draw lists through their consuming submission's real
+completion, including retained replay. Preparation itself creates no GPU resource,
+new owner type, upload manager/cache or stop/recovery behavior. One-texel gutters
+isolate base-level bilinear samples, not arbitrary mip/aniso footprints. Native
+text/run integration and automatic upload/device-loss recovery remain unfinished.
+
+Full official Fallout Maps tile/HTTP280 passed/0 skipped
+(/tmp/lumyte-glyph-atlas-cpu-verified.log;519ms tests) and MapsSession731 passed/0
+skipped including26 actual software-Vulkan tests
+(/tmp/lumyte-glyph-atlas-gpu-verified.log;115s tests/153s group). New CPU fixtures
+cover reversed range ordering/fingerprints, exact alpha bytes and clear gutters,
+source-unit signed metrics/blank advances, explicit pixelRatio, immutable output,
+exact preparation budget vs one-byte-short, shelf fit/overflow, duplicate ranges/
+font identities, hard dimensions/padding and mid-enumeration cancellation.
+
+New Vulkan fixture decodes two distinct analytical PBF glyph fields, packs them,
+performs a host-confirmed raw-linear GPU upload and adopts the existing SDF owner.
+Twelve readbacks across halo off/on and DPI1/1.5/2 compare immediate vs retained
+nonidentity transforms, distinct source regions, fill alpha, independent halo
+alpha, halo-only/outside pixels and actual consuming-submission retirement. Type
+style analyzers were corrected before final full verification. No implemented-
+unverified work remains in this group. This verifies glyph fields as prepared SDF
+symbols, not automatic shaped text, upload recovery, hardware, Browser/AOT or
+reference renderer golden parity. All progress remains local/unpushed and the
+comprehensive requested objective is unfinished.
