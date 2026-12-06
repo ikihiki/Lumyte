@@ -3585,3 +3585,13 @@ string/admission limits retained; expanded selector may hit compiler capacity so
 Session1701 passed with67 GPU skips; Maps363 passed without failures/skips
 (/tmp/lumyte-dynamic-text-transform.log, /tmp/lumyte-dynamic-text-transform-maps.log).
 No dynamic wrapping/font/size reshaping, fresh GPU or official Unicode parity claim.
+
+Dynamic text-transform GPU integration VERIFIED LOCALLY: all24 existing synthetic
+point/line, DPI1/1.5/2, camera, immediate/retained distance-field readbacks now
+collect and prepare uppercase/lowercase demand and select it through the imported
+camera expression. Existing pixel expectations, scale/rotation/halo checks and
+no-draw-time-shaping assertions retained. Full official Session CPU1701 and GPU100
+passed, zero failures/skips/build diagnostics (/tmp/lumyte-dynamic-transform-gpu-cpu.log,
+/tmp/lumyte-dynamic-transform-gpu.log). Synthetic case layouts intentionally share
+geometry; not real-font case-shape or official Unicode/pixel parity. Dynamic
+font/wrapping and comprehensive coverage remain unfinished. Local only.

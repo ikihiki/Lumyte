@@ -19,17 +19,21 @@ public sealed partial class MapVisualTests
     {
         using var device = VulkanDevice.Create();
         var feature = new MapTileFeature(1, MapGeometryType.Point, [], [new("name", "AB")]);
-        var demand = MapLibreTextDemand.Collect(MapLibreStyle.CompileTextField("\"{name}\""), [feature], [0, 1]);
+        const string Transform = "[\"step\",[\"zoom\"],\"uppercase\",1,\"lowercase\"]";
+        string layer = "{\"type\":\"symbol\",\"layout\":{\"text-field\":\"{name}\",\"text-transform\":" + Transform + "}}";
+        var demand = MapLibreTextDemand.CollectLayer(layer, [feature], [0, 1], applyLayerEligibility: true);
+        Assert.Equal(new[] { "AB", "ab" }, demand.Texts);
         int shapeCalls = 0;
         TextLayout2D Shape(string text, IReadOnlyList<string> fonts, float size, MapLibreTextLayoutOptions options, CancellationToken stop)
         {
             stop.ThrowIfCancellationRequested();
             shapeCalls++;
+            Assert.Contains(text, new[] { "AB", "ab" });
             return RectangleLayout(text, 2);
         }
 
         MapLibreTextCatalog outlines = demand.PrepareCatalog(["Own Font"], Shape);
-        Assert.Equal(1, shapeCalls);
+        Assert.Equal(2, shapeCalls);
         var atlas = MapLibreTextDistanceAtlas.Prepare(outlines, new(128, 64));
         await using MapSpriteAtlasOwner owner = await UploadOwnedDistanceAtlasAsync(device, atlas);
         foreach (float dpi in new[] { 1f, 1.5f, 2f })
@@ -40,9 +44,11 @@ public sealed partial class MapVisualTests
                 {
                     using MapSpriteAtlasUse use = owner.BeginUse();
                     MapLibreTextCatalog catalog = atlas.Bind(use.Sprites);
-                    Assert.Equal(outlines.Layouts["AB"].Bounds, catalog.Layouts["AB"].Bounds);
+                    string selected = zoom == 0 ? "AB" : "ab";
+                    Assert.Equal(outlines.Layouts[selected].Bounds, catalog.Layouts[selected].Bounds);
                     string rotation = line ? "0" : "[\"step\",[\"zoom\"],0,1,90]";
                     string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"labels\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"text-field\":\"{name}\",\"text-font\":[\"Own Font\"],\"text-size\":[\"step\",[\"zoom\"],16,1,32],\"text-rotate\":" + rotation + ",\"symbol-placement\":\"" + (line ? "line-center" : "point") + "\"},\"paint\":{\"text-color\":\"#00ff00\",\"text-opacity\":0.5,\"text-halo-color\":\"blue\",\"text-halo-width\":1,\"text-halo-blur\":0.5}}]}";
+                    json = json.Replace("\"text-field\":\"{name}\"", "\"text-field\":\"{name}\",\"text-transform\":" + Transform, StringComparison.Ordinal);
                     MapStyle imported = MapLibreStyle.Parse(json, "cartographic-gpu", "v1", "osm", null, new Dictionary<string, MapLibreTextCatalog> { ["labels"] = catalog });
                     var style = new MapStyle(imported.SchemaId, "v1", new(0, 0, 0, 1), imported.Layers);
                     await using var memory = new MemoryManager();
@@ -61,7 +67,7 @@ public sealed partial class MapVisualTests
                     var canvas = new Canvas2D();
                     canvas.Begin();
                     map.Record(canvas);
-                    Assert.Equal(1, shapeCalls);
+                    Assert.Equal(2, shapeCalls);
                     DrawList2D recorded = canvas.End();
                     var replay = new Canvas2D();
                     replay.Begin();
