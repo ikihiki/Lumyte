@@ -114,4 +114,88 @@ public sealed partial class CartographicStyleTests
         stop.Cancel();
         Assert.Throws<OperationCanceledException>(() => MapLibreTextDemand.CollectLayer("invalid", [feature], [0], cancellationToken: stop.Token));
     }
+
+    /// <summary>Layer preparation validates the entire demand before calling a shaping backend.</summary>
+    [Fact]
+    public void TypographyLayerCatalogAtomicDemand()
+    {
+        const string Layer = """{"type":"symbol","layout":{"text-field":["get","name"],"text-max-width":4,"text-letter-spacing":-0.1}}""";
+        var valid = new MapTileFeature(1, MapGeometryType.Point, [], [new("name", "Cafe")]);
+        var invalid = new MapTileFeature(2, MapGeometryType.Point, [], []);
+        int calls = 0;
+        Assert.Throws<InvalidOperationException>(() => MapLibreTextDemand.PrepareLayerCatalog(Layer, [valid, invalid], [0], ["Font"], (text, fonts, size, options, token) =>
+        {
+            calls++;
+            throw new InvalidOperationException("Backend must not run.");
+        }));
+        Assert.Equal(0, calls);
+        Assert.Throws<InvalidOperationException>(() => MapLibreTextDemand.PrepareLayerCatalog(
+            Layer,
+            [valid],
+            [0],
+            ["Font"],
+            (text, fonts, size, options, token) =>
+        {
+            calls++;
+            throw new InvalidOperationException("Backend must not run.");
+        },
+            maxCombinedBytes: 1));
+        Assert.Equal(0, calls);
+    }
+
+    /// <summary>Shared layer typography reaches the backend only after finite demand deduplication.</summary>
+    [Fact]
+    public void TypographyLayerCatalogBackendContract()
+    {
+        const string Layer = """{"type":"symbol","layout":{"text-field":"Cafe","text-max-width":4,"text-line-height":2,"text-letter-spacing":-0.1,"text-justify":"right"}}""";
+        var feature = new MapTileFeature(1, MapGeometryType.Point, [], []);
+        int calls = 0;
+        Assert.Throws<OperationCanceledException>(() => MapLibreTextDemand.PrepareLayerCatalog(
+            Layer,
+            [feature, feature],
+            [0, 1],
+            ["Font"],
+            (text, fonts, size, options, token) =>
+        {
+            calls++;
+            Assert.Equal("Cafe", text);
+            Assert.Equal(["Font"], fonts);
+            Assert.Equal(24, size);
+            Assert.Equal(4, options.MaxWidth);
+            Assert.Equal(2, options.LineHeight);
+            Assert.Equal(-0.1f, options.LetterSpacing);
+            Assert.Equal("right", options.Justify);
+            throw new OperationCanceledException();
+        },
+            size: 24));
+        Assert.Equal(1, calls);
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+        Assert.Throws<OperationCanceledException>(() => MapLibreTextDemand.PrepareLayerCatalog("invalid", [], [], [], null!, cancellationToken: stop.Token));
+    }
+
+    /// <summary>Successful orchestration deduplicates before shaping and retains immutable import metadata.</summary>
+    [Fact]
+    public void TypographyLayerCatalogSuccess()
+    {
+        const string Layer = """{"type":"symbol","layout":{"text-field":"{name}","text-transform":"uppercase","text-max-width":4,"text-justify":"right"}}""";
+        var feature = new MapTileFeature(1, MapGeometryType.Point, [], [new("name", "Cafe")]);
+        string[] fonts = ["Font"];
+        int calls = 0;
+        MapLibreTextCatalog catalog = MapLibreTextDemand.PrepareLayerCatalog(Layer, [feature, feature], [0, 1], fonts, (text, stack, size, options, token) =>
+        {
+            calls++;
+            Assert.Equal("CAFE", text);
+            Assert.Equal(4, options.MaxWidth);
+            Assert.Equal("right", options.Justify);
+            token.ThrowIfCancellationRequested();
+            return Layout(text);
+        });
+        fonts[0] = "Changed";
+        Assert.Equal(1, calls);
+        Assert.Equal(["Font"], catalog.Fonts);
+        Assert.Equal("CAFE", Assert.Single(catalog.Layouts).Key);
+        Assert.Equal(4, catalog.LayoutOptions.MaxWidth);
+        Assert.Equal("right", catalog.LayoutOptions.Justify);
+    }
 }

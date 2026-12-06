@@ -3186,3 +3186,12 @@ network work. Regressions cover token/case, zoom samples, uniqueness, execution
 and memory limits, cancellation before compilation. Full official Session regression
 passed1667, skipped67 GPU tests, failed0; build zero warnings/errors
 (/tmp/lumyte-collect-layer-cpu-fixed.log). No fresh GPU/parity claim.
+
+Verified local CPU preparation group: PrepareLayerCatalog joins finite layer
+ demand validation to shared static typography and catalog shaping, retaining
+explicit host font/size/source/filter contracts and combined retention bounds.
+Regressions cover successful shaping/deduplication, copied font metadata, atomic
+invalid-demand/budget rejection, cancellation and backend failures. Full official
+Session regression passed1670, skipped67 GPU tests, failed0; build zero warnings/errors
+(/tmp/lumyte-layer-catalog-recovered.log). No fresh GPU or comprehensive
+compatibility evidence claimed.

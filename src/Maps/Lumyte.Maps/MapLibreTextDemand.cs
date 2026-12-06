@@ -139,6 +139,28 @@ public sealed class MapLibreTextDemand
         return Collect(selector, features, zooms, maxEvaluations, maxNodeEvaluations, maxPreparationBytes, cancellationToken);
     }
 
+    /// <summary>Collects and shapes finite layer demand using the same static typography contract as import.</summary>
+    /// <param name="layerJson">One bounded symbol layer; source/filter selection remains host-owned.</param>
+    /// <param name="features">Already-selected source features, enumerated once before shaping.</param>
+    /// <param name="zooms">Explicit finite demand samples.</param>
+    /// <param name="fonts">Explicit registered font stack matching the eventual import contract.</param>
+    /// <param name="prepare">Borrowed shaping backend, invoked only after complete demand validation.</param>
+    /// <param name="size">Explicit shaping size matching the eventual import contract.</param>
+    /// <param name="maxEvaluations">Whole-plan demand evaluation cap.</param>
+    /// <param name="maxNodeEvaluations">Whole-plan expression node cap.</param>
+    /// <param name="maxPreparationBytes">Demand preparation and scratch cap.</param>
+    /// <param name="maxCombinedBytes">Demand retention and catalog snapshot cap.</param>
+    /// <param name="cancellationToken">Checked before compilation, evaluation and backend calls.</param>
+    /// <returns>An independent immutable catalog; failures never publish a partial catalog.</returns>
+    public static MapLibreTextCatalog PrepareLayerCatalog(string layerJson, IEnumerable<MapTileFeature> features, IEnumerable<double> zooms, IReadOnlyList<string> fonts, Func<string, IReadOnlyList<string>, float, MapLibreTextLayoutOptions, CancellationToken, TextLayout2D> prepare, float size = 16, int maxEvaluations = 8192, int maxNodeEvaluations = 1048576, long maxPreparationBytes = 8 * 1024 * 1024, long maxCombinedBytes = 64 * 1024 * 1024, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(prepare);
+        MapLibreTextLayoutOptions options = MapLibreStyle.ReadTextLayoutOptions(layerJson);
+        MapLibreTextDemand demand = CollectLayer(layerJson, features, zooms, maxEvaluations, maxNodeEvaluations, maxPreparationBytes, cancellationToken);
+        return demand.PrepareCatalog(fonts, prepare, size, options, maxCombinedBytes, cancellationToken);
+    }
+
     /// <summary>Shapes the complete finite demand outside Record under a budget shared with retained demand metadata.</summary>
     /// <param name="fonts">Explicit registered font stack; no font discovery or fetching.</param>
     /// <param name="prepare">Borrowed backend honoring typography and cancellation, not retained after preparation.</param>
