@@ -271,7 +271,7 @@ public static class MapLibreStyle
                     break;
                 case "circle":
                     Check(layout, "visibility", "circle-sort-key");
-                    Check(paint, "circle-color", "circle-opacity", "circle-blur", "circle-radius", "circle-stroke-width", "circle-stroke-color", "circle-stroke-opacity", "circle-translate", "circle-translate-anchor");
+                    Check(paint, "circle-color", "circle-opacity", "circle-blur", "circle-radius", "circle-stroke-width", "circle-stroke-color", "circle-stroke-opacity", "circle-translate", "circle-translate-anchor", "circle-pitch-alignment", "circle-pitch-scale");
                     float radius = (float)Number(paint, "circle-radius", 5);
                     float circleWidth = (float)Number(paint, "circle-stroke-width", 0);
                     if (!float.IsFinite(radius) || radius < 0 || !float.IsFinite(circleWidth) || circleWidth < 0)
@@ -345,6 +345,32 @@ public static class MapLibreStyle
                     MapStyleLayer symbols = layers[pass];
                     bool textOnly = symbols.CompanionLabel is null && layout.TryGetProperty("text-field", out _);
                     layers[pass] = symbols.WithLabelPolicies(OverlapPolicy(symbols.Label, layout, textOnly ? "text" : "icon"), OverlapPolicy(symbols.CompanionLabel, layout, "text"));
+                }
+            }
+
+            foreach ((string property, MapFlatPitchProperty policy, JsonElement group) in new[]
+            {
+                ("circle-pitch-alignment", MapFlatPitchProperty.CircleAlignment, paint),
+                ("circle-pitch-scale", MapFlatPitchProperty.CircleScale, paint),
+                ("icon-pitch-alignment", MapFlatPitchProperty.IconAlignment, layout),
+                ("text-pitch-alignment", MapFlatPitchProperty.TextAlignment, layout),
+            })
+            {
+                if (group.ValueKind == JsonValueKind.Undefined || !group.TryGetProperty(property, out JsonElement value))
+                {
+                    continue;
+                }
+
+                var expression = MapStyleExpression.Parse(value.GetRawText());
+                if (!expression.IsFeatureConstant || (value.ValueKind != JsonValueKind.Array &&
+                    (value.ValueKind != JsonValueKind.String || (value.GetString() is not ("map" or "viewport") && !(type == "symbol" && value.GetString() == "auto")))))
+                {
+                    throw new NotSupportedException("Pitch policy must be a supported literal or camera expression.");
+                }
+
+                for (int pass = firstPass; pass < layers.Count; pass++)
+                {
+                    layers[pass] = layers[pass].WithFlatPitchPolicy(policy, expression);
                 }
             }
 
@@ -571,7 +597,7 @@ public static class MapLibreStyle
 
     private static MapStyleLayer TextSymbol(string id, string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts)
     {
-        Check(layout, "visibility", "symbol-sort-key", "symbol-z-order", "symbol-avoid-edges", "symbol-placement", "text-field", "text-font", "text-size", "text-max-width", "text-line-height", "text-letter-spacing", "text-justify", "text-anchor", "text-offset", "text-radial-offset", "text-variable-anchor", "text-variable-anchor-offset", "text-padding", "text-allow-overlap", "text-overlap", "text-optional", "text-ignore-placement", "text-transform", "symbol-spacing", "text-keep-upright", "text-max-angle", "text-rotate", "text-rotation-alignment");
+        Check(layout, "visibility", "symbol-sort-key", "symbol-z-order", "symbol-avoid-edges", "symbol-placement", "text-field", "text-font", "text-size", "text-max-width", "text-line-height", "text-letter-spacing", "text-justify", "text-anchor", "text-offset", "text-radial-offset", "text-variable-anchor", "text-variable-anchor-offset", "text-padding", "text-allow-overlap", "text-overlap", "text-optional", "text-ignore-placement", "text-transform", "symbol-spacing", "text-keep-upright", "text-max-angle", "text-rotate", "text-rotation-alignment", "text-pitch-alignment");
         _ = OptionalFlag(layout, "text-optional");
         Check(paint, "text-color", "text-opacity", "text-halo-width", "text-halo-color", "text-halo-blur", "text-translate", "text-translate-anchor");
         if (texts is null || !texts.TryGetValue(id, out MapLibreTextCatalog? catalog) || catalog is null)
@@ -930,7 +956,7 @@ public static class MapLibreStyle
 
     private static MapStyleLayer Symbol(string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, TextLayout2D>? icons, IReadOnlyDictionary<string, MapPreparedSprite>? rasters, bool forceCatalog = false)
     {
-        Check(layout, "visibility", "symbol-sort-key", "symbol-z-order", "symbol-avoid-edges", "symbol-placement", "icon-text-fit", "icon-text-fit-padding", "icon-image", "icon-offset", "icon-anchor", "icon-padding", "icon-allow-overlap", "icon-overlap", "icon-optional", "icon-ignore-placement", "icon-size", "icon-rotate", "icon-rotation-alignment", "icon-keep-upright", "symbol-spacing");
+        Check(layout, "visibility", "symbol-sort-key", "symbol-z-order", "symbol-avoid-edges", "symbol-placement", "icon-text-fit", "icon-text-fit-padding", "icon-image", "icon-offset", "icon-anchor", "icon-padding", "icon-allow-overlap", "icon-overlap", "icon-optional", "icon-ignore-placement", "icon-size", "icon-rotate", "icon-rotation-alignment", "icon-keep-upright", "symbol-spacing", "icon-pitch-alignment");
         (MapIconTextFit Mode, Vector4 Padding, MapStyleExpression? ModeExpression, MapStyleExpression? PaddingExpression) fit = IconFit(layout);
         if (fit.Mode != MapIconTextFit.None || fit.ModeExpression is not null || fit.PaddingExpression is not null)
         {

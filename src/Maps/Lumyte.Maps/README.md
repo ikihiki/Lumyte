@@ -285,3 +285,13 @@ rather than the fitted X/Y scale. The unfitted axis centers on the actual text
 bounds, not the raw feature anchor. This applies to affine and sliced sprites,
 including feature/zoom icon-offset expressions and independent paint translation.
 Rotation and halo fitting remain unsupported. No text reshaping is implied.
+
+Flat-camera pitch policies:
+circle-pitch-alignment / circle-pitch-scale and icon/text-pitch-alignment accept
+their specified literal modes or camera-only expressions. WithFlatPitchPolicy
+retains immutable policy metadata; ResolveFlatPitchPolicy validates the result.
+Current MapCamera is orthographic, zero-pitch and rotation-free, so map/viewport
+planes and circle perspective-scaling choices coincide exactly; auto stays
+declarative. This does NOT implement a tilted/perspective camera or silently
+approximate projected ellipses. Unknown modes, wrong result types and feature
+dependencies reject; camera results preflight before any recording writes.

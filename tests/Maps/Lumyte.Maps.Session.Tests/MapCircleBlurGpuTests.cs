@@ -23,6 +23,7 @@ public sealed partial class MapVisualTests
                 foreach (float dpi in new[] { 1f, 2f })
                 {
                     string json = """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[{"id":"dots","type":"circle","source":"osm","source-layer":"poi","paint":{"circle-radius":RADIUS,"circle-stroke-width":STROKE,"circle-stroke-color":"red","circle-stroke-opacity":0.5,"circle-color":"#00ff00","circle-opacity":0.75,"circle-blur":["case",["has","name"],BLUR,0]}}]}""".Replace("BLUR", blur.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal).Replace("RADIUS", (32 - strokeWidth).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal).Replace("STROKE", strokeWidth.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+                    json = json.Replace("\"circle-radius\":", "\"circle-pitch-alignment\":[\"step\",[\"zoom\"],\"map\",1,\"viewport\"],\"circle-pitch-scale\":\"viewport\",\"circle-radius\":", StringComparison.Ordinal);
                     MapStyle imported = MapLibreStyle.Parse(json, "cartographic-gpu", "v1", "osm");
                     await using var memory = new MemoryManager();
                     await using var manager = new ResourceManager("circle-blur-gpu", new Source(), [new CircleBlurStage()], memory, new Runtime());

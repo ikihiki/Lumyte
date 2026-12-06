@@ -429,6 +429,60 @@ public sealed partial class CartographicStyleTests
         Assert.Equal(0, canvas.End().Count);
     }
 
+    /// <summary>All accepted pitch planes and scale policies retain strict metadata for the flat camera.</summary>
+    /// <param name="property">MapLibre policy name.</param>
+    /// <param name="mode">Supported zero-pitch mode.</param>
+    /// <param name="policy">Own typed policy.</param>
+    [Theory]
+    [InlineData("circle-pitch-alignment", "map", MapFlatPitchProperty.CircleAlignment)]
+    [InlineData("circle-pitch-alignment", "viewport", MapFlatPitchProperty.CircleAlignment)]
+    [InlineData("circle-pitch-scale", "map", MapFlatPitchProperty.CircleScale)]
+    [InlineData("circle-pitch-scale", "viewport", MapFlatPitchProperty.CircleScale)]
+    [InlineData("icon-pitch-alignment", "map", MapFlatPitchProperty.IconAlignment)]
+    [InlineData("icon-pitch-alignment", "viewport", MapFlatPitchProperty.IconAlignment)]
+    [InlineData("icon-pitch-alignment", "auto", MapFlatPitchProperty.IconAlignment)]
+    [InlineData("text-pitch-alignment", "map", MapFlatPitchProperty.TextAlignment)]
+    [InlineData("text-pitch-alignment", "viewport", MapFlatPitchProperty.TextAlignment)]
+    [InlineData("text-pitch-alignment", "auto", MapFlatPitchProperty.TextAlignment)]
+    public void FlatPitchPolicies(string property, string mode, MapFlatPitchProperty policy)
+    {
+        bool circle = property.StartsWith("circle", StringComparison.Ordinal);
+        string setting = "\"" + property + "\":\"" + mode + "\"";
+        string json = circle
+            ? "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"c\",\"type\":\"circle\",\"source\":\"osm\",\"source-layer\":\"poi\",\"paint\":{" + setting + "}}]}"
+            : "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"fit\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":\"marker\",\"text-font\":[\"Test Font\"],\"text-field\":\"Cafe\"," + setting + "}}]}";
+        var texts = new Dictionary<string, MapLibreTextCatalog> { ["fit"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, ["Test Font"]) };
+        MapStyle style = MapLibreStyle.Parse(json, "schema", "v1", "osm", new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") }, texts);
+        MapStyleLayer literal = Assert.Single(style.Layers);
+        Assert.Equal(mode, literal.ResolveFlatPitchPolicy(policy, 0));
+        MapStyleLayer camera = literal.WithFlatPitchPolicy(policy, MapStyleExpression.Parse("""["step",["zoom"],"map",1,"viewport"]"""));
+        Assert.Equal("map", camera.ResolveFlatPitchPolicy(policy, 0));
+        Assert.Equal("viewport", camera.ResolveFlatPitchPolicy(policy, 1));
+        Assert.Equal(mode, literal.ResolveFlatPitchPolicy(policy, 1));
+        Assert.Throws<ArgumentException>(() => literal.WithFlatPitchPolicy(policy, MapStyleExpression.Parse("""["get","mode"]""")));
+        Assert.Throws<NotSupportedException>(() => MapLibreStyle.Parse(json.Replace(setting, "\"" + property + "\":\"bad\"", StringComparison.Ordinal), "schema", "v1", "osm", new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") }, texts));
+    }
+
+    /// <summary>Invalid camera policy results fail before any background or geometry command is written.</summary>
+    /// <param name="value">Invalid policy expression result.</param>
+    /// <returns>Atomic preflight failure.</returns>
+    [Theory]
+    [InlineData("null")]
+    [InlineData("true")]
+    [InlineData("1")]
+    [InlineData("\"auto\"")]
+    [InlineData("\"bad\"")]
+    public async Task FlatPitchPreflightAsync(string value)
+    {
+        var circle = new MapStyleLayer("poi", new(1, 0, 0, 1), pointRadius: 5);
+        MapStyleLayer dynamic = circle.WithFlatPitchPolicy(MapFlatPitchProperty.CircleScale, MapStyleExpression.Parse("[\"literal\"," + value + "]"));
+        await using Scene scene = await Scene.CreateAsync([dynamic]);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
     /// <summary>Literal width/height/both fitting uses prepared advance bounds and asymmetric logical padding.</summary>
     /// <param name="mode">MapLibre fit mode.</param>
     /// <param name="sx">Expected icon horizontal scale.</param>

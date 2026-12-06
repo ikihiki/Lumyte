@@ -69,8 +69,8 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `paint.circle-opacity`: 基本対応（literal／対応済み式）
 - `paint.circle-translate`: 基本対応（literal／zoom-only式、logical pixels。GPU画素比較は未検証）
 - `paint.circle-translate-anchor`: 基本対応（literal map／viewport、回転なしcameraで同一軸）
-- `paint.circle-pitch-scale`: 未対応
-- `paint.circle-pitch-alignment`: 未対応
+- `paint.circle-pitch-scale`: 制限付き（literal／camera式を厳密検証し保持。現在のpitch0・rotation-free 2D cameraではmap／viewportが同一平面、symbol autoも同一結果。傾斜／透視投影は未対応。Vulkan既存画素期待値でflat表示を検証）
+- `paint.circle-pitch-alignment`: 制限付き（literal／camera式を厳密検証し保持。現在のpitch0・rotation-free 2D cameraではmap／viewportが同一平面、symbol autoも同一結果。傾斜／透視投影は未対応。Vulkan既存画素期待値でflat表示を検証）
 - `paint.circle-stroke-width`: 基本対応（literal／対応済み式、外向きring、GPU一致未検証）
 - `paint.circle-stroke-color`: 基本対応（literal／対応済み式、外向きring、GPU一致未検証）
 - `paint.circle-stroke-opacity`: 基本対応（literal／対応済み式、外向きring、GPU一致未検証）
@@ -103,8 +103,8 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.icon-keep-upright`: 制限付き（rigid line map-aligned icon、literal／camera boolean、既定false。追加icon-rotate前に元線の方向を正規化。viewport／pointでは非適用、公式配置比較未完）
 - `layout.icon-offset`: 基本対応（literal／feature・zoom pair式、icon-sizeで拡大後icon-rotateで回転するlocal offset。式は各軸512上限）
 - `layout.icon-anchor`: 基本対応（literal 9 anchors、prepared icon bounds基準）
-- `layout.icon-pitch-alignment`: 未対応
-- `layout.text-pitch-alignment`: 未対応
+- `layout.icon-pitch-alignment`: 制限付き（literal／camera式を厳密検証し保持。現在のpitch0・rotation-free 2D cameraではmap／viewportが同一平面、symbol autoも同一結果。傾斜／透視投影は未対応。Vulkan既存画素期待値でflat表示を検証）
+- `layout.text-pitch-alignment`: 制限付き（literal／camera式を厳密検証し保持。現在のpitch0・rotation-free 2D cameraではmap／viewportが同一平面、symbol autoも同一結果。傾斜／透視投影は未対応。Vulkan既存画素期待値でflat表示を検証）
 - `layout.text-rotation-alignment`: 制限付き（prepared単一行textでauto／map／viewport／viewport-glyphのliteral・camera式。mapは線接線、viewportはanchor位置の全体label、viewport-glyphは線上glyph中心＋viewport軸。pointはbearing/pitch0でmapとviewport一致。公式曲線／縦書き／pitch比較未完）
 - `layout.text-field`: 部分対応（literal／対応済み文字列式、application-shaped outlineまたは明示的に配置済みSDF glyph run catalogが必須。自動glyph shapingは未完）
 - `layout.text-font`: 部分対応（literal stackとprepared catalogの完全一致を検証。font取得・整形は外部）
@@ -2544,3 +2544,9 @@ All changes local; publication remains stopped.
 - Removed unnecessary centered-anchor/zero-local-offset guards. Literal and feature/zoom offset expressions use existing bounded preflight, margins and translated collision geometry; rotation/halo restrictions remain.
 - Extended CPU width/height/both and feature-offset comparisons verify ignored bottom-right icon anchor and intrinsic scale2 offset rather than fitted scaling. Corrected anchored-width/height expectations to text-center on the unfitted axis, instead of retaining the old feature-center bug.
 - Session910 passed0skip including34 Vulkan tests. Nine-patch fixture verifies ignored icon-anchor, feature offset scaled at icon-size1/2, camera paint shift and independent text paint shift across border/content/multistretch/DPI/opacity cases. Full official golden/rotated/line fitting remain incomplete.
+
+## Strict flat-camera pitch policy group
+- Added typed immutable four-policy metadata and literal/camera import support for circle pitch scale/alignment and text/icon pitch alignment. Defaults and enum sets match pinned style-spec27.1.0; feature dependence rejects.
+- Zero-pitch orthographic MapCamera makes these modes visually equivalent; this is explicitly limited flat-camera support, not tilted/perspective rendering. Auto is retained, not converted into an invented camera projection.
+- Recording preflight validates all configured camera policies before writes, even without matching features. Dynamic circle paint keeps these properties out of scalar paint extraction. No renderer resources or perspective transforms are added.
+- Session925 passed0skip including34 Vulkan tests. Ten metadata/clone/mode cases and five zero-write invalid-result cases added; native circle blur/stroke, raster icon and paired nine-patch fixtures retain original pixel expectations with explicit flat policies. Full pitched/Browser/reference projection coverage remains open.

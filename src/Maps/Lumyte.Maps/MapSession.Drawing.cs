@@ -512,6 +512,7 @@ public sealed partial class MapSession
             _ = paint.ResolveTextOptional(Camera.Zoom);
             _ = paint.ResolveFillAntialias(Camera.Zoom);
             _ = paint.ResolveSymbolZOrder(Camera.Zoom);
+            paint.ValidateFlatPitchPolicies(Camera.Zoom);
             if (paint.IsBackground)
             {
                 if (paint.HasBackgroundPattern)
