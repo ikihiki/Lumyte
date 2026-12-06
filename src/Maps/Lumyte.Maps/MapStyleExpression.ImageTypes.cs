@@ -160,7 +160,7 @@ public sealed partial class MapStyleExpression
             "has" or "==" or "!=" or "<" or ">" or "<=" or ">=" or "all" or "any" or "!" or "in" or "!in" or "boolean" or "to-boolean" => ImageValueType.Boolean,
             "rgb" or "rgba" or "to-color" => ImageValueType.Color,
             "array" or "to-rgba" => ImageValueType.Array,
-            "object" => ImageValueType.Object,
+            "object" or "properties" => ImageValueType.Object,
             _ => ImageValueType.Unknown,
         };
     }

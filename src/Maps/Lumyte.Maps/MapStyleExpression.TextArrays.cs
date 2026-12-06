@@ -39,7 +39,7 @@ public sealed partial class MapStyleExpression
             throw new InvalidOperationException("split exceeds cumulative string capacity.");
         }
 
-        if ((context.RemainingTextArrayBytes -= 64L + (32L * count) + (2L * copied)) < 0)
+        if ((context.RemainingCollectionBytes -= 64L + (32L * count) + (2L * copied)) < 0)
         {
             throw new InvalidOperationException("split exceeds cumulative text-array scratch capacity.");
         }
@@ -96,7 +96,7 @@ public sealed partial class MapStyleExpression
             throw new InvalidOperationException("join exceeds cumulative string capacity before allocation.");
         }
 
-        if ((context.RemainingTextArrayBytes -= 64 + (2 * length)) < 0)
+        if ((context.RemainingCollectionBytes -= 64 + (2 * length)) < 0)
         {
             throw new InvalidOperationException("join exceeds cumulative text-array scratch capacity.");
         }

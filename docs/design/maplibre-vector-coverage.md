@@ -2972,3 +2972,46 @@ supported group; all changes local/unpushed. Line fitting, advanced typography,
 whole-layer retained UI routing, live bounded resources/cache/recovery, broader
 expression/property typing/defaults and comprehensive official/Browser parity
 remain unfinished.
+
+### Bounded feature-object expression context (verified locally)
+`properties` returns an evaluation-local immutable snapshot of scalar attributes,
+shared by repeated properties calls within that evaluation only. Explicit get/has,
+text fields and image selectors can consume it. Dependency analysis marks it
+feature-dependent (also inside explicit object get/has); pure gradients reject it.
+Known image typing recognizes object output rather than accepting image(objects).
+Snapshots preserve null/string/bool/finite CLR numeric scalars; no implicit
+feature metadata, mutable nested containers or native resource references.
+Malformed duplicate-name host inputs retain existing first-occurrence semantics;
+lookup is ordinal, reserved-looking names have no special prototype behavior.
+
+All attributes validate BEFORE dictionary allocation: <=4096 enumerated entries,
+name<=1024 and string<=16384 UTF16 units. Attribute scans charge8192 execution
+work once; conservative256+48*count+2*(name/string chars) bytes share the existing
+262144 collection scratch allowance with split/join. Fixed256 admission also
+applies to EMPTY snapshots after earlier collection work. Text-demand preparation
+charges all snapshot string/name characters cumulatively. Limits are logical
+operator admission, not total frame/CLR/native allocation accounting. Nested
+GeoJSON object/array properties and full generic static/default inference remain
+outside this scalar profile.
+
+Sixteen expression cases cover get/has/null/missing/reserved-looking names, immutable
+snapshot isolation/CLR types, duplicate hosts,4096 boundary, cached repeated
+access, oversized/foreign/nonfinite input, shared collection exhaustion including
+empty-object fixed overhead, feature dependency and image typing. Two Session
+cases verify invalid later property data produces zero writes. One demand case
+checks key dedupe and cumulative work failures. New actual demand→owned outlines→
+distance atlas→upload→Session→Vulkan fixture uses get(name,properties) in the SAME
+preparation/rendering field, checks point/line camera size/rotation/paint/halo,
+three DPIs and exact immediate/retained output (24 readbacks). Resource consuming
+leases/stop machinery unchanged; no IO/upload/shaping added to Record.
+Pinned style-spec27.1.0 comparison13 valid values/objects plus2 known-type/arity
+rejections match /tmp/lumyte-feature-properties-reference.ndjson. Scoped scalar
+comparison only; no full nested/property/error/default parity claim.
+
+Official Fallout Session1169 passed0skip including62 software-Vulkan fixtures
+(/tmp/lumyte-feature-properties-session-verified.log); source/style/HTTP/demand337
+passed0skip (/tmp/lumyte-feature-properties-sources.log). Native Drawing2D remains
+unchanged (prior549 not rerun/claimed fresh). Supported group has no unverified
+code; local/unpushed. Line fitting, advanced typography, whole-layer retained UI,
+automatic live resource orchestration, nested data, broad static/default inference
+and comprehensive official/Browser comparisons remain incomplete.

@@ -937,6 +937,27 @@ public sealed partial class CartographicStyleTests
         Assert.Equal(0, canvas.End().Count);
     }
 
+    /// <summary>Invalid later feature-object data is rejected before earlier valid symbol writes.</summary>
+    /// <param name="oversized">Exceed scalar string capacity rather than accepting a nonfinite scalar.</param>
+    /// <returns>Whole-record atomicity for explicit feature-object selectors.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FeaturePropertiesSelectorPreflightAsync(bool oversized)
+    {
+        var selector = MapStyleExpression.Parse("""["get","name",["properties"]]""");
+        var icons = MapLabelStyle.Icons(new Dictionary<string, TextLayout2D> { ["panel"] = Layout("panel") }, selector, avoidCollisions: false);
+        object invalid = oversized ? new string('a', 16385) : double.NaN;
+        var first = new MapTileFeature(1, MapGeometryType.Point, [new([new(320, 512)], false)], [new("name", "panel")]);
+        var second = new MapTileFeature(2, MapGeometryType.Point, [new([new(704, 512)], false)], [new("name", "panel"), new("bad", invalid)]);
+        var content = new MapTileContent([new("poi", 1024, [first, second])], "v1", 65536, 65536);
+        await using Scene scene = await Scene.CreateAsync([MapStyleLayer.Labels("poi", icons)], content: content);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
     /// <summary>Declared interval products are capped before allocating placements or writing commands.</summary>
     /// <returns>Patch-cap zero-write rejection.</returns>
     [Fact]

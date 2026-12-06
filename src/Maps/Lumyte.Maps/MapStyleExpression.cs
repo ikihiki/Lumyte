@@ -223,7 +223,7 @@ public sealed partial class MapStyleExpression
             return true;
         }
 
-        if (op is "image" or "zoom" or "get" or "has" or "id" or "geometry-type")
+        if (op is "image" or "zoom" or "get" or "has" or "id" or "geometry-type" or "properties")
         {
             return false;
         }
@@ -258,7 +258,7 @@ public sealed partial class MapStyleExpression
             return true;
         }
 
-        return (op is not ("get" or "has" or "id" or "geometry-type" or "line-progress") || (op is "get" or "has" && value.GetArrayLength() == 3)) && value.EnumerateArray().Skip(1).All(FeatureConstant);
+        return (op is not ("get" or "has" or "id" or "geometry-type" or "line-progress" or "properties") || (op is "get" or "has" && value.GetArrayLength() == 3)) && value.EnumerateArray().Skip(1).All(FeatureConstant);
     }
 
     private static Func<Evaluation, object?> Compile(JsonElement value, ref int nodes, Dictionary<string, Func<Evaluation, object?>>? variables = null)
@@ -458,7 +458,7 @@ public sealed partial class MapStyleExpression
 
         bool valid = op switch
         {
-            "line-progress" or "zoom" or "id" or "geometry-type" or "e" or "pi" or "ln2" => n == 0,
+            "line-progress" or "zoom" or "id" or "geometry-type" or "properties" or "e" or "pi" or "ln2" => n == 0,
             "image" or "!" or "to-boolean" or "to-rgba" or "to-string" or "typeof" or "length" or "upcase" or "downcase" or "abs" or "ceil" or "floor" or "round" or "sqrt" or "ln" or "log2" or "sin" or "cos" or "tan" or "asin" or "acos" or "atan" or "log10" => n == 1,
             "==" or "!=" or ">" or ">=" or "<" or "<=" or "/" or "%" or "^" or "at" or "at-interpolated" or "in" or "!in" or "split" or "join" => n == 2,
             "get" or "has" or "-" => n is 1 or 2,
@@ -499,6 +499,7 @@ public sealed partial class MapStyleExpression
                 case "zoom": return context.Zoom;
                 case "line-progress": return context.LineProgress ?? throw new InvalidOperationException("line-progress requires an explicit line-gradient context.");
                 case "id": return context.Feature.Id;
+                case "properties": return FeatureProperties(context);
                 case "geometry-type": return context.Feature.GeometryType.ToString() switch { "LineString" => "LineString", "Point" => "Point", _ => "Polygon" };
                 case "get":
                 case "has":
@@ -1077,9 +1078,11 @@ public sealed partial class MapStyleExpression
 
         public IReadOnlySet<string>? AvailableImages { get; } = availableImages;
 
+        public IReadOnlyDictionary<string, object?>? Properties { get; set; }
+
         public int RemainingImages { get; set; } = 64;
 
-        public long RemainingTextArrayBytes { get; set; } = 262144;
+        public long RemainingCollectionBytes { get; set; } = 262144;
 
         public int Remaining { get; set; } = 8192;
     }

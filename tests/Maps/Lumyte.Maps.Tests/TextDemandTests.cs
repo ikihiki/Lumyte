@@ -91,5 +91,18 @@ public sealed class TextDemandTests
         Assert.Throws<InvalidOperationException>(() => MapLibreTextDemand.Collect(field, Enumerable.Repeat(Feature(new string('a', 1024)), 200), [0], maxPreparationBytes: 70000));
     }
 
+    /// <summary>Feature-object copying counts all property characters and attribute scans in cumulative preparation work.</summary>
+    [Fact]
+    public void FeaturePropertiesDemandAccounting()
+    {
+        MapStyleExpression field = MapLibreStyle.CompileTextField("""["get","name",["properties"]]""");
+        var demand = MapLibreTextDemand.Collect(field, [Feature("Road"), Feature("Road")], [0]);
+        Assert.Equal(new[] { "Road" }, demand.Texts);
+        Assert.True(demand.StringCharacters >= 24);
+        Assert.True(demand.NodeEvaluations >= 8);
+        Assert.Throws<InvalidOperationException>(() => MapLibreTextDemand.Collect(field, [Feature("Road")], [0], maxNodeEvaluations: 3));
+        Assert.Throws<InvalidOperationException>(() => MapLibreTextDemand.Collect(field, Enumerable.Repeat(Feature(new string('a', 1024)), 200), [0], maxPreparationBytes: 70000));
+    }
+
     private static MapTileFeature Feature(string name) => new(1, MapGeometryType.Point, [], [new("name", name), new("rank", 2)]);
 }

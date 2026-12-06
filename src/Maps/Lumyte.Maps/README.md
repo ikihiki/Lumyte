@@ -751,7 +751,7 @@ Split admits its output count before allocation (at most4096); both operators
 charge element traversal to the existing8192 evaluation-work limit. Join checks
 its total output length before creating one result string (at most16384 UTF-16
 units). A shared262144-byte conservative text-array scratch allowance applies
-across all split/join operations in each evaluation, including repeated let/var
+across split/join operations and feature-property snapshots in each evaluation, including repeated let/var
 expansion. Split charges64+32*elements+2*copied UTF-16 units, join64+2*output units.
 This is an operator-specific logical admission limit, not total CLR/native RSS
 or complete frame allocation accounting. Preparation also charges split output
@@ -765,3 +765,32 @@ operator/property static inference and default fallback remain incomplete;
 ordinary malformed typed values can still reject at evaluation rather than at
 import. No shaping, IO or upload is added to Record. Finite text-demand planning,
 prepared catalog lookup and native SDF text rendering share the same expression.
+
+### Bounded feature-object access
+
+`["properties"]` returns an evaluation-local immutable snapshot of the feature's
+scalar attributes. Explicit `get`/`has` sources can consume it, including prepared
+text fields, supported filters and explicitly enabled image selectors. It does
+not add feature ID/geometry metadata unless those names are actual attributes.
+The object is cached only within one Evaluate; later features/evaluations never
+reuse it. Duplicate host attribute names preserve the existing direct-get rule
+(first occurrence wins); keys use ordinal lookup, including `__proto__` as an
+ordinary key. Caller-mutable containers/resources are not exposed.
+
+This profile accepts null, string, boolean and finite CLR numeric scalars,
+preserving float/integer representations. Nested host arrays/objects/foreign
+values reject; it is not a general nested GeoJSON property adapter. At most4096
+enumerated attributes,1024 UTF-16 units per name and16384 per string value are
+allowed. Before allocating its dictionary, it validates all attributes and
+reserves256+48*attributeCount+2*(all name/string UTF-16 units) logical bytes from
+the SAME262144-byte collection scratch allowance as split/join. Attribute scans
+charge the existing8192 execution limit once per snapshot; finite text-demand
+preparation additionally charges all name/string characters to cumulative work.
+These conservative operator bounds are not full frame/CLR/native accounting.
+
+Feature dependency tracking explicitly includes properties, so it cannot enter
+feature-independent camera/background or pure line-gradient paths accidentally.
+Image-specific typing recognizes its object result and rejects direct image
+conversion; a string property may still feed an image selector. Full general
+static typing/default fallback and nested-feature support remain unfinished.
+No source acquisition, shaping, upload or GPU ownership is added to Record.
