@@ -254,3 +254,18 @@ Instruction paint19 and compact paint-directory leaf10 carry copied segment
 endpoints/cumulative metrics and stop data. The96-byte draw ABI is unchanged;
 compact admission/copying accounts for both ranges and remaps their offsets.
 No GPU resource borrowing or asynchronous ownership is introduced.
+
+#### Original source-fraction transfer
+
+The `PolylineGradient(points, sourceProgress, stops, ...)` overload snapshots
+explicit fractions for each vertex. Fractions must match the point count, be
+strictly increasing in[0,1] and remain distinct after float conversion; adjacent
+geometry duplicates reject rather than silently dropping their fraction.
+Nonuniform per-edge fractions and clipped subranges are preserved, never
+renormalized to local0..1. Existing geometry/stop caps still apply.
+
+The existing metric vector's spare channels carry each edge's original fraction
+start/delta. A descriptor flag selects these channels in both shader backends;
+compact relocation preserves it. No ABI or resource-count increase is needed.
+Nearest-centerline projection still determines the edge and interpolation
+parameter, so join/self-intersection and extreme-precision restrictions remain.

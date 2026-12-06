@@ -10,32 +10,32 @@ public sealed class MapStyleExpression
 {
     private static readonly JsonSerializerOptions _stringJson = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
+    private static readonly MapTileFeature _lineFeature = new(null, MapGeometryType.LineString, [], []);
+
     private readonly Func<Evaluation, object?> _evaluate;
 
-    private MapStyleExpression(Func<Evaluation, object?> evaluate, bool isFeatureConstant)
+    private MapStyleExpression(Func<Evaluation, object?> evaluate, bool isFeatureConstant, bool isLineProgressOnly)
     {
         _evaluate = evaluate;
         IsFeatureConstant = isFeatureConstant;
+        IsLineProgressOnly = isLineProgressOnly;
     }
 
     /// <summary>Gets a value indicating whether the expression can be evaluated without feature data.</summary>
     public bool IsFeatureConstant { get; }
 
+    /// <summary>Gets a value indicating whether evaluation uses only constants and optional line-progress, not camera/feature state.</summary>
+    public bool IsLineProgressOnly { get; }
+
     /// <summary>Compiles supported expression syntax, rejecting unknown operators before recording.</summary>
     /// <param name="json">Expression JSON, at most 64 KiB characters, 1024 nodes and depth 32.</param>
     /// <returns>An immutable expression independent of the JSON document.</returns>
-    public static MapStyleExpression Parse(string json)
-    {
-        ArgumentNullException.ThrowIfNull(json);
-        if (json.Length > 65536)
-        {
-            throw new ArgumentException("Expression character limit exceeded.", nameof(json));
-        }
+    public static MapStyleExpression Parse(string json) => ParseCore(json, false);
 
-        using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 32 });
-        int nodes = 0;
-        return new(Compile(document.RootElement, ref nodes), FeatureConstant(document.RootElement));
-    }
+    /// <summary>Compiles a pure color-gradient expression with explicitly enabled source line-progress syntax.</summary>
+    /// <param name="json">Bounded expression JSON; camera/feature dependencies are rejected.</param>
+    /// <returns>An immutable expression requiring explicit progress evaluation.</returns>
+    public static MapStyleExpression ParseLineGradient(string json) => ParseCore(json, true);
 
     /// <summary>Evaluates against immutable feature data and a finite camera zoom.</summary>
     /// <param name="feature">Feature data; missing properties evaluate to null.</param>
@@ -52,6 +52,129 @@ public sealed class MapStyleExpression
         return _evaluate(new Evaluation(feature, zoom));
     }
 
+    /// <summary>Evaluates a pure line-gradient expression under an explicit bounded progress context.</summary>
+    /// <param name="progress">Original source fraction in [0,1], not implicitly camera or tile-local progress.</param>
+    /// <returns>A value with the same execution/string limits as ordinary evaluation.</returns>
+    public object? EvaluateLineProgress(double progress)
+    {
+        if (!double.IsFinite(progress) || progress < 0 || progress > 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(progress));
+        }
+
+        if (!IsLineProgressOnly)
+        {
+            throw new NotSupportedException("Line gradients may depend only on source line-progress and constants.");
+        }
+
+        return _evaluate(new Evaluation(_lineFeature, 0, progress));
+    }
+
+    internal object?[] EvaluateLineProgressSamples(CancellationToken stop)
+    {
+        if (!IsLineProgressOnly)
+        {
+            throw new NotSupportedException("Line gradient samples require a pure progress expression.");
+        }
+
+        stop.ThrowIfCancellationRequested();
+        var budget = new LineProgressBudget();
+        int remaining = 65536;
+        object?[] values = new object?[65];
+        for (int index = 0; index < values.Length; index++)
+        {
+            stop.ThrowIfCancellationRequested();
+            int allowance = Math.Min(8192, remaining);
+            var context = new Evaluation(_lineFeature, 0, index / 64d, budget) { Remaining = allowance };
+            values[index] = _evaluate(context);
+            remaining -= allowance - context.Remaining;
+        }
+
+        stop.ThrowIfCancellationRequested();
+        return values;
+    }
+
+    private static MapStyleExpression ParseCore(string json, bool allowLineProgress)
+    {
+        ArgumentNullException.ThrowIfNull(json);
+        if (json.Length > 65536)
+        {
+            throw new ArgumentException("Expression character limit exceeded.", nameof(json));
+        }
+
+        using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 32 });
+        if ((!allowLineProgress && ContainsLineProgress(document.RootElement)) || (allowLineProgress && !LineProgressOnly(document.RootElement)))
+        {
+            throw new NotSupportedException("line-progress syntax is restricted to pure explicitly compiled line gradients.");
+        }
+
+        int nodes = 0;
+        return new(Compile(document.RootElement, ref nodes), FeatureConstant(document.RootElement), LineProgressOnly(document.RootElement));
+    }
+
+    private static bool ContainsLineProgress(JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() == 0 || value[0].ValueKind != JsonValueKind.String || value[0].GetString() == "literal")
+        {
+            return false;
+        }
+
+        if (value[0].GetString() == "line-progress")
+        {
+            return true;
+        }
+
+        for (int index = 1; index < value.GetArrayLength(); index++)
+        {
+            if (value[0].GetString() == "match" && index % 2 == 0 && index < value.GetArrayLength() - 1)
+            {
+                continue;
+            }
+
+            if (ContainsLineProgress(value[index]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool LineProgressOnly(JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() == 0 || value[0].ValueKind != JsonValueKind.String)
+        {
+            return true;
+        }
+
+        string? op = value[0].GetString();
+        if (op == "literal")
+        {
+            return true;
+        }
+
+        if (op is "zoom" or "get" or "has" or "id" or "geometry-type")
+        {
+            return false;
+        }
+
+        for (int index = 1; index < value.GetArrayLength(); index++)
+        {
+            // Match labels are literal arrays, never expression contexts.
+            if (op == "match" && index % 2 == 0 && index < value.GetArrayLength() - 1)
+            {
+                continue;
+            }
+
+            if (!LineProgressOnly(value[index]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private static bool FeatureConstant(JsonElement value)
     {
         if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() == 0 || value[0].ValueKind != JsonValueKind.String)
@@ -65,7 +188,7 @@ public sealed class MapStyleExpression
             return true;
         }
 
-        return (op is not ("get" or "has" or "id" or "geometry-type") || (op is "get" or "has" && value.GetArrayLength() == 3)) && value.EnumerateArray().Skip(1).All(FeatureConstant);
+        return (op is not ("get" or "has" or "id" or "geometry-type" or "line-progress") || (op is "get" or "has" && value.GetArrayLength() == 3)) && value.EnumerateArray().Skip(1).All(FeatureConstant);
     }
 
     private static Func<Evaluation, object?> Compile(JsonElement value, ref int nodes, Dictionary<string, Func<Evaluation, object?>>? variables = null)
@@ -82,6 +205,10 @@ public sealed class MapStyleExpression
             if (result is string text)
             {
                 Bounded(text);
+                if (context.ProgressBudget is { } budget && (budget.StringCharacters -= text.Length) < 0)
+                {
+                    throw new InvalidOperationException("Line gradient cumulative string budget exceeded.");
+                }
             }
 
             return result;
@@ -261,7 +388,7 @@ public sealed class MapStyleExpression
 
         bool valid = op switch
         {
-            "zoom" or "id" or "geometry-type" or "e" or "pi" or "ln2" => n == 0,
+            "line-progress" or "zoom" or "id" or "geometry-type" or "e" or "pi" or "ln2" => n == 0,
             "!" or "to-boolean" or "to-rgba" or "to-string" or "typeof" or "length" or "upcase" or "downcase" or "abs" or "ceil" or "floor" or "round" or "sqrt" or "ln" or "log2" or "sin" or "cos" or "tan" or "asin" or "acos" or "atan" or "log10" => n == 1,
             "==" or "!=" or ">" or ">=" or "<" or "<=" or "/" or "%" or "^" or "at" or "at-interpolated" or "in" or "!in" => n == 2,
             "get" or "has" or "-" => n is 1 or 2,
@@ -300,6 +427,7 @@ public sealed class MapStyleExpression
                 case "pi": return Math.PI;
                 case "ln2": return Math.Log(2);
                 case "zoom": return context.Zoom;
+                case "line-progress": return context.LineProgress ?? throw new InvalidOperationException("line-progress requires an explicit line-gradient context.");
                 case "id": return context.Feature.Id;
                 case "geometry-type": return context.Feature.GeometryType.ToString() switch { "LineString" => "LineString", "Point" => "Point", _ => "Polygon" };
                 case "get":
@@ -837,11 +965,20 @@ public sealed class MapStyleExpression
         return Finite(Numeric(a) + ((Numeric(b) - Numeric(a)) * t));
     }
 
-    private sealed class Evaluation(MapTileFeature feature, double zoom)
+    private sealed class LineProgressBudget
+    {
+        public int StringCharacters { get; set; } = 262144;
+    }
+
+    private sealed class Evaluation(MapTileFeature feature, double zoom, double? lineProgress = null, LineProgressBudget? progressBudget = null)
     {
         public MapTileFeature Feature { get; } = feature;
 
         public double Zoom { get; } = zoom;
+
+        public double? LineProgress { get; } = lineProgress;
+
+        public LineProgressBudget? ProgressBudget { get; } = progressBudget;
 
         public int Remaining { get; set; } = 8192;
     }

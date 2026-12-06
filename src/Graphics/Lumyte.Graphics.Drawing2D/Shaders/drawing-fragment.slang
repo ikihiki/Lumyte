@@ -205,7 +205,7 @@ float polylineProgress(DrawingInstruction n,float2 p)
         float along=saturate(dot(relative/metric.y,delta/metric.y));
         float2 residual=relative-delta*along;
         float distance=dot(residual,residual);
-        if(distance<best) { best=distance; progress=(metric.x+along*metric.y)/n.D.z; }
+        if(distance<best) { best=distance; progress=n.D.w>0 ? metric.z+along*metric.w : (metric.x+along*metric.y)/n.D.z; }
     }
     return saturate(progress);
 }

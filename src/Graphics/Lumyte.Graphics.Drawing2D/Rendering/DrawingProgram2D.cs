@@ -369,11 +369,13 @@ internal sealed class DrawingProgram2D
                     double dx = (double)b.X - a.X, dy = (double)b.Y - a.Y;
                     double length = Math.Sqrt((dx * dx) + (dy * dy));
                     Data.Add(new(a, b.X, b.Y));
-                    Data.Add(new((float)cumulative, (float)length, 0, 0));
+                    float start = node.SourceProgress is null ? 0 : (float)node.SourceProgress[index - 1];
+                    float delta = node.SourceProgress is null ? 0 : (float)node.SourceProgress[index] - start;
+                    Data.Add(new((float)cumulative, (float)length, start, delta));
                     cumulative += length;
                 }
 
-                return Gradient(Node(19, transform) with { D = new(polylineFirst, node.Points.Count - 1, (float)cumulative, 0), C = new(node.InterpolateSrgb ? 1 : 0, 0, 0, 0) }, node.Stops, node.InterpolateSrgb);
+                return Gradient(Node(19, transform) with { D = new(polylineFirst, node.Points.Count - 1, (float)cumulative, node.SourceProgress is null ? 0 : 1), C = new(node.InterpolateSrgb ? 1 : 0, 0, 0, 0) }, node.Stops, node.InterpolateSrgb);
             case RadialPaintNode2D node:
                 return Gradient(Node(7, transform) with { A = new(node.C0, node.R0, 0), B = new(node.C1, node.R1, 0), Mode = (uint)node.Extend, C = new(node.InterpolateSrgb ? 1 : 0, 0, 0, 0) }, node.Stops, node.InterpolateSrgb);
             case SweepPaintNode2D node:

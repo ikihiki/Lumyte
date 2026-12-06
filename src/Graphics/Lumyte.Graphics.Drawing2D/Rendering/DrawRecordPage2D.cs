@@ -603,7 +603,7 @@ internal sealed class DrawRecordPage2D
                 uint edges = Copy(program.Data, (uint)n.D.X, checked((uint)n.D.Y * 2));
                 first = checked((uint)Numeric.Count);
                 Numeric.Add(n.T0); Numeric.Add(n.T1);
-                Numeric.Add(new(edges, n.D.Y, n.D.Z, 0));
+                Numeric.Add(new(edges, n.D.Y, n.D.Z, n.D.W));
                 Numeric.Add(Bits(pathStops, n.Count, n.Mode, (uint)n.C.X));
                 kind = 10; length = 4; break;
             case 9:

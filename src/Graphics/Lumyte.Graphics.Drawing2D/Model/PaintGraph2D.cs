@@ -93,6 +93,41 @@ public sealed class PaintGraph2D
         return new PaintGraph2D(new PolylinePaintNode2D(Array.AsReadOnly(normalized.ToArray()), snapshot, interpolateSrgb));
     }
 
+    /// <summary>Creates a bounded polyline gradient preserving explicit original source fractions.</summary>
+    /// <param name="points">Two to1025 finite distinct adjacent vertices, in the base polyline factory range.</param>
+    /// <param name="sourceProgress">Matching strictly increasing fractions in [0,1], distinct also after float conversion.</param>
+    /// <param name="stops">Two to256 normalized copied color stops.</param>
+    /// <param name="interpolateSrgb">Interpolate straight-alpha sRGB before decoding.</param>
+    /// <returns>Paint with per-edge source interpolation; clipped subsets are never renormalized to0..1.</returns>
+    public static PaintGraph2D PolylineGradient(ReadOnlySpan<Vector2> points, ReadOnlySpan<double> sourceProgress, ReadOnlySpan<ColorStop2D> stops, bool interpolateSrgb = false)
+    {
+        if (sourceProgress.Length != points.Length)
+        {
+            throw new ArgumentException("Source fractions must match polyline vertices.", nameof(sourceProgress));
+        }
+
+        PaintGraph2D basis = PolylineGradient(points, stops, interpolateSrgb);
+        var node = (PolylinePaintNode2D)basis.Root;
+        if (node.Points.Count != points.Length)
+        {
+            throw new ArgumentException("Source fractions require distinct adjacent geometry vertices.", nameof(points));
+        }
+
+        float previous = -1;
+        foreach (double fraction in sourceProgress)
+        {
+            float value = (float)fraction;
+            if (!double.IsFinite(fraction) || fraction < 0 || fraction > 1 || value <= previous)
+            {
+                throw new ArgumentOutOfRangeException(nameof(sourceProgress), "Source fractions must be finite and float-distinct in [0,1].");
+            }
+
+            previous = value;
+        }
+
+        return new PaintGraph2D(node with { SourceProgress = Array.AsReadOnly(sourceProgress.ToArray()) });
+    }
+
     /// <summary>Creates a two-point gradient, normalized to the equivalent three-point definition.</summary>
     /// <param name="start">The finite start point.</param>
     /// <param name="end">The distinct finite end point.</param>

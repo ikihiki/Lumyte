@@ -364,3 +364,26 @@ identity or Gaussian scene filtering. Butt endpoints do not blur tangentially;
 separate overlapping dash/gap fragments still composite independently.
 Transitions, global/feature-state expression parity and official/Browser
 comparisons remain unfinished. No uploads or background work start in Record.
+
+### Explicit source-progress color preparation
+
+`MapStyleExpression.ParseLineGradient` enables `line-progress` only under a
+dedicated pure source-progress/constants context. Ordinary Parse rejects active
+progress syntax (literal arrays and match labels remain literal data). The
+gradient compiler conservatively rejects camera/feature getters and identifiers;
+normal Evaluate cannot invent a progress value. EvaluateLineProgress accepts
+only a finite fraction in[0,1].
+
+`MapLineGradient` prepares65 immutable uniform color samples outside recording.
+The batch shares65,536 total expression-work units, retains the8,192 per-sample
+limit and limits cumulative string-result characters to262,144. Cancellation is
+checked around every bounded sample and before returning the snapshot. Ordinary
+feature expression budgets are unchanged.
+
+CreatePaint validates matching geometry/source-metric vertex counts, transfers
+original source fractions to native paint and applies independent finite opacity.
+It performs no frame writes, loading, uploads or asynchronous work. Future style
+integration must charge/validate its bounded geometry and color copies before
+Record writes. The65-sample color line approximates nonlinear/discontinuous
+expressions; it is not exact step reconstruction or official shader parity.
+This preparation API alone does not enable the MapLibre line-gradient importer.
