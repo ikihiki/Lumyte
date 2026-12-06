@@ -262,6 +262,7 @@ public sealed partial class MapSession
                 {
                     if (TryLabelAnchor(point, layer.Extent, item, placement, copy, cameraX, cameraY, out Vector2 anchor))
                     {
+                        _symbolAnchorY = anchor.Y;
                         if (paint.CompanionLabel is not null)
                         {
                             RecordPairedPoint(canvas, paint, feature, anchor, accepted, tileBounds);
@@ -290,6 +291,7 @@ public sealed partial class MapSession
             if (InteriorAnchor(feature, out (double X, double Y) sourceAnchor) && OwnsSourceAnchor(sourceAnchor.X, sourceAnchor.Y, layer.Extent, item))
             {
                 Vector2 anchor = ProjectSourceAnchor(sourceAnchor.X, sourceAnchor.Y, layer.Extent, item, placement, copy, cameraX, cameraY);
+                _symbolAnchorY = anchor.Y;
                 Rect2D bounds = layout!.Bounds;
                 RecordLabel(canvas, layout, style, feature, anchor + style.Offset - new Vector2(bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2)), null, accepted, tileBounds);
             }
@@ -323,6 +325,7 @@ public sealed partial class MapSession
                     double fraction = length > 0 ? distance / length : 0;
                     (double X, double Y, double Angle) sourceAnchor = SourceAnchorAt(path, reversed ? 1 - fraction : fraction);
                     Vector2 anchor = ProjectSourceAnchor(sourceAnchor.X, sourceAnchor.Y, layer.Extent, item, placement, copy, cameraX, cameraY);
+                    _symbolAnchorY = anchor.Y;
                     if (distance > length || !OwnsSourceAnchor(sourceAnchor.X, sourceAnchor.Y, layer.Extent, item))
                     {
                         continue;
@@ -558,6 +561,22 @@ public sealed partial class MapSession
     }
 
     private void DrawPlacedLabel(DrawingCanvas2D canvas, MapLabelStyle style, MapTileFeature feature, GlyphPlacement[] placements)
+    {
+        if (_pendingSymbolDraws is not null)
+        {
+            if (_pendingSymbolDraws.Count >= _options.MaxLabelCandidates)
+            {
+                throw new InvalidOperationException("Symbol painter queue exceeds its preflight candidate reservation.");
+            }
+
+            _pendingSymbolDraws.Add(new(style, feature, placements, _symbolAnchorY, _pendingSymbolDraws.Count));
+            return;
+        }
+
+        DrawPlacedLabelCore(canvas, style, feature, placements);
+    }
+
+    private void DrawPlacedLabelCore(DrawingCanvas2D canvas, MapLabelStyle style, MapTileFeature feature, GlyphPlacement[] placements)
     {
         Lumyte.Mathematics.Colors.SRgba<float>? colorOverride = style.ResolveColor(feature, Camera.Zoom);
         PaintGraph2D? fillOverride = colorOverride is { } color ? PaintGraph2D.Solid(color) : null;

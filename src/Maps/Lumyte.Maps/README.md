@@ -191,4 +191,10 @@ useを保持し、保持描画の再使用にもlive useが必要です。font�
 
 明示的な`symbol-sort-key`があるpassは、現在描画する全source tile／world copyのfeatureをまとめて安定昇順に配置します。低keyが先に衝突判定を受け、重なり許可時は高keyを後描画します。同値は従来の正規化tile／copy／layer／feature順で、読込完了時刻に依存しません。親fallbackのanchor所有判定や文字・アイコンの組み合わせ配置は既存経路を共有します。
 
-1passあたり最大65536 feature-copy（空pathも含む）で、追加scratchを`MaxRecordingCpuBytes`に予約してからcanvasへ書き込みます。候補数／accepted数／出力予算は従来どおり別途検証します。明示keyのないpass順と他geometryのtile内sortは変えません。`symbol-z-order: viewport-y`や公式のcross-tile履歴・bucket一致は未対応／未検証です。
+1passあたり最大65536 feature-copy（空pathも含む）で、追加scratchを`MaxRecordingCpuBytes`に予約してからcanvasへ書き込みます。候補数／accepted数／出力予算は従来どおり別途検証します。他geometryのtile内sortは変えません。公式cross-tile履歴・bucket一致は未検証です。
+
+### symbol-z-orderとpainter順序
+
+`WithSymbolZOrder(MapSymbolZOrder)`またはcamera-only式で`Auto`／`ViewportY`／`Source`を指定できます。手書きAPIの既定は従来どおりSource、MapLibre importの既定はAutoです。AutoとSourceは明示sort keyを優先し、ViewportYは明示keyを使いません。Autoにkeyがなく、またはViewportYで、いずれかのcomponentがoverlapを許可するかignore-placementなら、受理したsymbolを元anchorのviewport Y昇順で描画します。camera enum／overlap／ignore-placementはそのzoomで解決します。
+
+衝突判定は元の配置順で完了してからpainterだけを並べ替えます。glyphのoffset・rotation・可変anchorで元anchor Yを変えず、組み合わせたicon/textも同じanchorを共有します。同値は既存配置順で安定させます。追加queueは候補ごとの保守的CPU予約に含め、1passのfinallyで参照を破棄します。資源所有・GPU完了待ち・stop／drainの契約は変わりません。公式の丸め・同値逆feature順・cross-tile履歴との一致は保証しません。

@@ -61,9 +61,9 @@ public sealed partial class MapSession
                         labelPaint = paint.WithIconTextFit(mode, padding);
                     }
 
-                    if (paint.Label is not null && paint.Rule?.SortKeyExpression is not null)
+                    if (paint.Label is not null)
                     {
-                        RecordSortedSymbols(canvas, labelPaint, items, labelBoxes);
+                        RecordSymbolPass(canvas, labelPaint, items, labelBoxes);
                         continue;
                     }
 
@@ -84,12 +84,6 @@ public sealed partial class MapSession
                             double left = (((tileX / count) - cameraX) * placement.World) + (_viewport.X / 2.0);
                             double right = ((((tileX + 1) / count) - cameraX) * placement.World) + (_viewport.X / 2.0);
                             double bottom = ((((item.Owner.Y + 1) / count) - cameraY) * placement.World) + (_viewport.Y / 2.0);
-                            if (paint.Label is not null)
-                            {
-                                RecordLabels(canvas, labelPaint, item, placement, copy, cameraX, cameraY, labelBoxes);
-                                continue;
-                            }
-
                             canvas.Save();
                             try
                             {
@@ -412,7 +406,7 @@ public sealed partial class MapSession
 
     private IEnumerable<MapTileFeature> OrderedGeometryFeatures(MapTileLayer layer, MapStyleLayer paint)
     {
-        if (paint.Rule?.SortKeyExpression is null)
+        if (!SortsByKey(paint))
         {
             foreach (MapTileFeature feature in layer.Features)
             {
@@ -426,7 +420,7 @@ public sealed partial class MapSession
         for (int i = 0; i < entries.Length; i++)
         {
             MapTileFeature feature = layer.Features[i];
-            entries[i] = (feature, Eligible(feature, paint) ? paint.Rule.ResolveSortKey(feature, Camera.Zoom) : 0, i);
+            entries[i] = (feature, Eligible(feature, paint) ? paint.Rule!.ResolveSortKey(feature, Camera.Zoom) : 0, i);
         }
 
         Array.Sort(entries, (a, b) =>
@@ -516,6 +510,7 @@ public sealed partial class MapSession
             _ = paint.ResolveIconOptional(Camera.Zoom);
             _ = paint.ResolveTextOptional(Camera.Zoom);
             _ = paint.ResolveFillAntialias(Camera.Zoom);
+            _ = paint.ResolveSymbolZOrder(Camera.Zoom);
             if (paint.IsBackground)
             {
                 if (paint.HasBackgroundPattern)
@@ -557,7 +552,7 @@ public sealed partial class MapSession
                         continue;
                     }
 
-                    if (paint.Rule?.SortKeyExpression is not null)
+                    if (SortsByKey(paint))
                     {
                         if (layer.Features.Length > 65536)
                         {
@@ -574,7 +569,7 @@ public sealed partial class MapSession
                             continue;
                         }
 
-                        if (paint.Label is not null && paint.Rule?.SortKeyExpression is not null)
+                        if (paint.Label is not null && SortsByKey(paint))
                         {
                             symbolSortEntries = checked(symbolSortEntries + copies);
                             if (symbolSortEntries > 65536)
@@ -585,7 +580,11 @@ public sealed partial class MapSession
                             perCopy = checked(perCopy + 256);
                         }
 
-                        _ = paint.Rule?.ResolveSortKey(feature, Camera.Zoom);
+                        if (SortsByKey(paint))
+                        {
+                            _ = paint.Rule!.ResolveSortKey(feature, Camera.Zoom);
+                        }
+
                         MapStyleLayer? active = paint.Resolve(feature, Camera.Zoom);
                         if (active is null || !Eligible(feature, active))
                         {
@@ -657,6 +656,11 @@ public sealed partial class MapSession
                             if (labelCandidates > _options.MaxLabelCandidates)
                             {
                                 throw new InvalidOperationException("Map label candidate reservation exceeded before recording.");
+                            }
+
+                            if (paint.UsesViewportY(Camera.Zoom))
+                            {
+                                perCopy = checked(perCopy + (256L * candidates * (paint.CompanionLabel is null ? 1 : 2)));
                             }
 
                             perCopy = checked(perCopy + (labelCharge * candidates) + (vertices * 128));

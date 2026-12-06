@@ -87,8 +87,8 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.symbol-placement`: 部分対応（point icon/text、line／line-center text。LineStringのみ、line anchor center。line offsetはtangent／normalとして対応）
 - `layout.symbol-spacing`: 制限付き（prepared line text、literal／camera数値式、logical pixels最小1。候補容量予約と実配置で同じ解決値。line-centerの式・feature依存は拒否、公式配置履歴未検証）
 - `layout.symbol-avoid-edges`: 制限付き（literal／camera boolean式、最終ink・halo・directional paddingがsource tile内に収まる配置のみ。空layerでもstrict事前検証、公式parent fallback／配置履歴比較未完）
-- `layout.symbol-sort-key`: 制限付き（literal／feature・zoom数値式、同一style pass内の全source tile／world copyを安定昇順。衝突時は低key優先、overlap時は高keyを後描画。同値は既存の正規化tile／copy／layer／feature順。公式bucket比較・履歴・viewport-yは未検証／未対応）
-- `layout.symbol-z-order`: 未対応
+- `layout.symbol-sort-key`: 制限付き（auto／sourceでliteral／feature・zoom数値式、同一pass内の全source tile／world copyを安定昇順。衝突時は低key優先、overlap時は高keyを後描画。typed数値／idを受理、viewport-y明示時はkey無効。同値は既存正規化順。公式bucket・履歴比較は未検証）
+- `layout.symbol-z-order`: 制限付き（auto／viewport-y／sourceのliteral・camera enum、配置とpainterを分離し元anchor Yでpass全体を昇順描画。autoは明示key優先、viewport-yはkey無効。overlap／ignore-placementの現在値で切替。公式tie／履歴／bucket一致は未検証）
 - `layout.icon-allow-overlap`: 制限付き（literal／camera式boolean、strict型検証。never／alwaysへ解決、明示icon-overlap優先。Vulkanズーム切替検証、公式配置履歴未検証）
 - `layout.icon-overlap`: 制限付き（literal／camera式 never／always／cooperative。先行symbolのmodeを保持し協調衝突判定、明示値はallow-overlapより優先。paired／fit／可変anchor共通、Vulkan検証。公式配置履歴比較未完）
 - `layout.icon-ignore-placement`: 制限付き（literal／camera式boolean、後続の衝突判定のみ抑制。自身の可視性と配置数・候補数上限は保持、Vulkan検証）
@@ -2236,8 +2236,9 @@ finite key is primary; a captured traversal index is the stable tie-breaker.
 Lower-key colliding labels get first opportunity, while higher-key overlapping
 labels paint later, independent of which source tile was loaded/enumerated first.
 Ties retain normalized tile/copy/source-layer/feature traversal, not input demand
-or asynchronous publication order. Existing unsorted passes and polygon/line/circle
-sorting stay unchanged; no implicit viewport-y or history ordering is introduced.
+or asynchronous publication order. Source-mode unsorted passes and polygon/line/
+circle sorting stay unchanged. The following z-order group adds viewport painter
+sorting; persistent history ordering is not implemented.
 
 One immutable task references the already adopted source, placement and feature;
 no native owners, data copies, IO, uploads or persistent history are added. Full
@@ -2262,3 +2263,47 @@ analyzer and fixture byte/immutable-array type errors were fixed before successf
 full verification. No implemented-unverified changes remain in this group. No
 hardware/Browser/AOT or official global bucket/history/viewport-y parity claim.
 All progress local/unpushed; comprehensive coverage remains unfinished.
+
+## Symbol source/auto/viewport-y painter policy
+
+Immutable MapStyleLayer.WithSymbolZOrder literal/camera-only enum and strict
+ResolveSymbolZOrder support auto/viewport-y/source. Hand-written API defaults to
+Source for compatibility; importer defaults to Auto for icon/text/paired layers.
+Auto/Source prefer explicit keys. Explicit ViewportY disables key evaluation and
+key placement sorting. Viewport painter sorting, when active, defers only accepted
+label components until pass end, sorts original projected anchorY ascending and
+stable accepted index, then draws existing cached geometry/transforms/fields.
+Point, polygon, repeated and curved line candidates all carry their actual anchor;
+pair/fit/variable alternatives share one anchor rather than sorting offset glyphs.
+Collision priority remains the source/key placement result, not Y sorting.
+
+Queue references are transient under Record's existing entry guard and are cleared
+in finally even on errors. Each candidate component reserves an additional256
+bytes under full preflight; existing cumulative glyph/candidate/output budgets and
+MaxLabelCandidates cap cover retained arrays. No new IO/upload/native owners,
+persistent history or stop/drain changes. Direct typed numeric sort values now
+accept expression numeric representations (double/float/long/ulong/int/decimal),
+including feature IDs, without string/bool coercion; nonfinite results reject.
+
+Reference consulted: maplibre-gl-js src/data/bucket/symbol_bucket.ts (main fetched
+2026-12-06, SHA256 4fb4f11ae50352c4fb80474733be13bd635194fefe85ab6ba24a1aae1095f052),
+constructor canOverlap/sortFeaturesByKey/sortFeaturesByY and index sorting. The
+implementation follows renderer canOverlap (non-never overlap OR ignore=true),
+not current style prose's contradictory ignore=false wording. This discrepancy,
+reference pixel-Y rounding/reversed feature-index ties, bucket segmentation and
+placement history remain explicit parity gaps; our equal-Y order stays stable.
+Verified full official Fallout MapsSession779 passed/0 skipped, including30
+actual software-Vulkan tests (/tmp/lumyte-symbol-z-order-success.log;2m29s tests,
+3m05s group), plus Maps tile/HTTP280 passed/0 skipped
+(/tmp/lumyte-symbol-z-order-http.log;534ms tests/35s group). Nine new CPU scenarios
+cover default/auto/source/viewport key precedence, overlap vs ignore-placement and
+repeated-record queue cleanup; camera switching/literal reset/dependency/enum
+checks, three malformed camera output cases and ten numeric representation guards
+also pass. New Vulkan fixture36 readbacks verifies native source/viewport/auto
+foreground divergence, keys opposing anchorY, DPI1/1.5/2 and transformed immediate/
+retained whole-buffer equivalence. Initial analyzer failures were fixed; new tests
+also exposed and fixed direct ulong feature-ID keys rejected by the former
+double-only resolver. All complete suites passed after that correction. No
+implemented-unverified work remains in this group; all changes local/unpushed.
+No hardware/Browser/AOT, official rounding/tie/bucket/history/golden equivalence
+is claimed. Comprehensive coverage and other ledger gaps remain unfinished.
