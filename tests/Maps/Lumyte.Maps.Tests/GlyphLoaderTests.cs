@@ -320,6 +320,35 @@ public sealed class GlyphLoaderTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new MapLibreGlyphCache(1, 1, TimeSpan.Zero));
     }
 
+    /// <summary>Evaluated layer demand reaches the scoped loader with retained text charges included in every admission.</summary>
+    /// <returns>Demand, plan, loader and independent CPU bitmap assertions.</returns>
+    [Fact]
+    public async Task EvaluatedLayerDemandAcquiresGlyphsAsync()
+    {
+        HttpMvtPolicy policy = Policy();
+        MapLibreGlyphSource source = MapLibreGlyphSource.Parse("{\"version\":8,\"glyphs\":\"fonts/{fontstack}/{range}.pbf\"}", new Uri(policy.Scope, "style.json"), policy)!;
+        var feature = new MapTileFeature(null, MapGeometryType.Point, [], []);
+        var demand = MapLibreTextDemand.CollectLayer("""{"type":"symbol","layout":{"text-field":"a","text-transform":"uppercase"}}""", [feature, feature], [0, 1]);
+        Assert.Equal("A", Assert.Single(demand.Texts));
+        MapLibreGlyphPlan plan = source.PlanDemand(["Font"], demand);
+        Assert.Equal(source.Plan(["Font"], ["A"]).RetainedMetadataBytes + demand.RetainedBytes, plan.RetainedMetadataBytes);
+        Assert.Equal(plan.RetainedMetadataBytes, source.PlanDemand(["Font"], demand, maxCombinedMetadataBytes: plan.RetainedMetadataBytes).RetainedMetadataBytes);
+        Assert.Throws<InvalidOperationException>(() => source.PlanDemand(["Font"], demand, maxCombinedMetadataBytes: plan.RetainedMetadataBytes - 1));
+        var handler = new Handler(_ => new(HttpStatusCode.OK) { Content = new ByteArrayContent(Payload(Assert.Single(plan.Requests))) });
+        using var client = new HttpClient(handler);
+        await using var loader = HttpMapLibreGlyphLoader.BorrowTrustedClient(policy, Profile(), client, true, 4096);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => loader.LoadPlanAsync(plan, plan.RetainedMetadataBytes));
+        Assert.Equal(0, handler.Count);
+        MapLibreGlyphBatch batch = await loader.LoadPlanAsync(plan, 1048576);
+        Assert.Equal(1, handler.Count);
+        Assert.Single(Assert.Single(batch.Ranges).Glyphs);
+        Assert.True(batch.RetainedBytes >= plan.RetainedMetadataBytes + batch.Ranges[0].RetainedBytes);
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+        Assert.Throws<OperationCanceledException>(() => source.PlanDemand(["Font"], demand, cancellationToken: stop.Token));
+        Assert.Equal(1, handler.Count);
+    }
+
     private static HttpMvtPolicy Policy() => new(new Uri("https://example.test/maps/"), "public", maxInFlight: 1);
 
     private static MapTileLoadProfile Profile() => new("glyphs", maxInputBytes: 4096, maxDecodedBytes: 65536, maxAttributeBytes: 4096, maxFeatures: 256, maxVertices: 65536, maxReservationBytesPerTile: 131072);

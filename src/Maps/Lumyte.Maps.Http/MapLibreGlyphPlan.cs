@@ -12,6 +12,6 @@ public sealed class MapLibreGlyphPlan
     /// <summary>Gets unique256-codepoint requests in ascending range order.</summary>
     public IReadOnlyList<MapLibreGlyphRequest> Requests { get; }
 
-    /// <summary>Gets conservative shared source/font/URL/array metadata charges, excluding transport and decode scratch.</summary>
+    /// <summary>Gets conservative source/font/URL/array metadata and optional evaluated-demand retention charges, excluding transport and decode scratch.</summary>
     public long RetainedMetadataBytes { get; }
 }

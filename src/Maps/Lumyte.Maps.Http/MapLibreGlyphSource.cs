@@ -154,6 +154,27 @@ public sealed class MapLibreGlyphSource
         return new(requests.ToArray(), charge);
     }
 
+    /// <summary>Connects finite evaluated layer demand to scoped glyph requests under one retained metadata budget.</summary>
+    /// <param name="fonts">Explicit bounded font stack; no font discovery or shaping occurs.</param>
+    /// <param name="demand">Immutable evaluated text demand; the glyph planner's256-string/65536-unit limits still apply.</param>
+    /// <param name="maxRanges">Unique range cap at most256 and within policy entry capacity.</param>
+    /// <param name="maxCombinedMetadataBytes">Demand retention plus request metadata; carried into loader and atlas reservations.</param>
+    /// <param name="cancellationToken">Checked before planning and publication.</param>
+    /// <returns>Complete sorted scope-bound plan, with conservative demand retention charges but no demand object reference.</returns>
+    public MapLibreGlyphPlan PlanDemand(IEnumerable<string> fonts, MapLibreTextDemand demand, int maxRanges = 128, long maxCombinedMetadataBytes = 8 * 1024 * 1024, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(demand);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (maxCombinedMetadataBytes <= demand.RetainedBytes)
+        {
+            throw new InvalidOperationException("Text demand and glyph plan metadata reservation exceeded.");
+        }
+
+        MapLibreGlyphPlan plan = Plan(fonts, demand.Texts, maxRanges, maxCombinedMetadataBytes - demand.RetainedBytes, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        return new(plan.Requests.ToArray(), checked(plan.RetainedMetadataBytes + demand.RetainedBytes));
+    }
+
     internal void ValidatePolicy(HttpMvtPolicy policy)
     {
         _policy.Validate(_directory);

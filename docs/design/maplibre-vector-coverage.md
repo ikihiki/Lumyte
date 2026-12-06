@@ -3250,3 +3250,17 @@ immutable copies after caller mutation. Full official Maps CPU344 and Maps.UI
 all-lane17 passed, zero failures/skips, build zero warnings/errors. Logs
 /tmp/lumyte-memory-admission-maps.log and /tmp/lumyte-memory-admission-ui.log.
 Not new style property, Browser runtime, GPU or AOT coverage. Local only.
+
+Evaluated text demand to glyph acquisition VERIFIED LOCALLY (CPU):
+MapLibreGlyphSource.PlanDemand connects immutable layer token/transform demand
+to scoped Unicode requests. Its retained metadata reservation includes the
+upstream demand strings, is carried into LoadPlanAsync batch admission and
+subsequent atlas budgeting, and does not retain features/selectors/demand objects.
+Existing glyph planner limits256 unique strings/65536 UTF16 units/256 ranges and
+policy scope remain explicit; this does not claim arbitrary-demand support.
+Integration regression covers uppercase/deduplication across features/zooms,
+exact combined-budget boundary, no-request failure, HTTP/PBF independent bitmap
+result and cancellation. Full official Maps CPU345 passed, no failures/skips,
+build zero warnings/errors (/tmp/lumyte-demand-glyph-group-final.log).
+Analyzer diagnostics fixed without suppression. No shaping from server glyph
+metrics, GPU upload automation, cache refresh or official/Browser parity claim.
