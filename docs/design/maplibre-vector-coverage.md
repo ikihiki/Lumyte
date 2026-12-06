@@ -112,7 +112,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.text-max-width`: 部分対応（literal em、prepared catalogの折返しmetadataと一致を検証。実整形はapplication backend。公式shaping／GPU比較未検証）
 - `layout.text-line-height`: 部分対応（literal em、prepared catalogの行高metadataと一致を検証。実整形はapplication backend。公式shaping／GPU比較未検証）
 - `layout.text-letter-spacing`: 部分対応（literal em、prepared catalogの字間metadataと一致を検証。backend対応必須。公式shaping／GPU比較未検証）
-- `layout.text-justify`: 部分対応（literal left／center／right、prepared metadataと一致を検証。auto／anchor別再整形は未対応。公式shaping／GPU比較未検証）
+- `layout.text-justify`: 部分対応（literal left／center／right、prepared metadataと一致を検証。autoは固定point anchorからprepared具体alignmentへ解決。可変anchor／lineのauto再整形は未対応。公式shaping／GPU比較未検証）
 - `layout.text-radial-offset`: 制限付き（point、literal／feature・zoom式、em距離をanchor方向へ適用、text-offsetより優先。公式/GPU比較未検証）
 - `layout.text-variable-anchor`: 制限付き（point、literal anchor列を最大9候補で順に試行。衝突・edge失敗時のみ次候補。fit pairも候補ごとにicon追従、Vulkan限定検証。公式配置履歴未検証）
 - `layout.text-variable-anchor-offset`: 制限付き（point、literal anchor／em offset対を最大9候補。個別offsetは各軸512 local pixel上限、通常anchor列より優先）
@@ -2566,3 +2566,8 @@ All changes local; publication remains stopped.
 - Added a retained completion-confirmed phase shared by CompleteAsync and DisposeAsync. If submission disposal throws after native release, retries skip waiting on a disposed handle and finish remaining cleanup without losing prior completion proof.
 - New test-only forwarding device injects a wait failure, sampler creation failure and disposal-after-effect failure around real Vulkan resources. Checks live texture views before confirmed cleanup, safe completion retry/ownership transfer, post-stop cleanup retry, repeated disposal and final texture rejection.
 - Full Session925 passed0skip including36 Vulkan tests. This closes a recoverable cleanup failure path; no early release on failed waits, simulated completion, renderer resource-policy weakening or automatic real device-loss recovery claim. Reflection forwarding is test-only, not production/AOT dependency.
+
+## Signed tracking and fixed-anchor automatic justification group
+- Accepted bounded signed em tracking through metadata/import and existing native Parley preparation; all other numeric importer properties remain nonnegative by default. Native tracking applies before line wrapping with its unchanged pixel bound.
+- Fixed-point text-justify:auto maps left/right anchor families to concrete prepared paragraph alignment, center/top/bottom to center. Metadata mismatch, variable-anchor and line-auto requests explicitly reject rather than shaping during Record.
+- Session931 passed0skip including36 Vulkan tests; real Parley preparation4 passed0skip. Six CPU anchor/negative-spacing/mismatch cases and native real-font condensed-vs-normal advance assertions plus auto-import integration added. Negative tracking has no separate GPU golden or comprehensive RTL/variable-auto parity claim.

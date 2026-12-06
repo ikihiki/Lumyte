@@ -320,3 +320,11 @@ A wait failure before confirmation never permits early resource release.
 Sampler creation failures after completion remain retryable without losing the
 already created view. Recoverable failure injection is tested against actual
 Vulkan submissions; this is not automatic device-loss recovery.
+
+Typography preparation now accepts signed letter spacing within[-64,64]em;
+native Parley pixel-spacing and existing preparation/output budgets still apply.
+Negative tracking is shaped before wrapping, not simulated by moving recorded
+glyphs. text-justify:auto resolves left/right/center from a fixed point
+text-anchor and must match the concrete alignment of the prepared catalog.
+Variable-anchor and line auto justification still reject until independently
+prepared alternatives are available. No reshaping is performed by Record.

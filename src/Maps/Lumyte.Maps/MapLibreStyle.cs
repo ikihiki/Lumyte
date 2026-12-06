@@ -595,6 +595,29 @@ public static class MapLibreStyle
         return (mode, padding, modeExpression, paddingExpression);
     }
 
+    private static string PreparedTextJustify(JsonElement layout)
+    {
+        string justify = String(layout, "text-justify", "center");
+        if (justify != "auto")
+        {
+            return justify;
+        }
+
+        if (String(layout, "symbol-placement", "point") != "point" ||
+            layout.TryGetProperty("text-variable-anchor", out _) || layout.TryGetProperty("text-variable-anchor-offset", out _))
+        {
+            throw new NotSupportedException("Auto justification requires a fixed point anchor and matching prepared paragraph alignment.");
+        }
+
+        return String(layout, "text-anchor", "center") switch
+        {
+            "left" or "top-left" or "bottom-left" => "left",
+            "right" or "top-right" or "bottom-right" => "right",
+            "center" or "top" or "bottom" => "center",
+            _ => throw new NotSupportedException("Unsupported fixed text anchor."),
+        };
+    }
+
     private static MapStyleLayer TextSymbol(string id, string sourceLayer, JsonElement layout, JsonElement paint, MapStyleRule rule, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts)
     {
         Check(layout, "visibility", "symbol-sort-key", "symbol-z-order", "symbol-avoid-edges", "symbol-placement", "text-field", "text-font", "text-size", "text-max-width", "text-line-height", "text-letter-spacing", "text-justify", "text-anchor", "text-offset", "text-radial-offset", "text-variable-anchor", "text-variable-anchor-offset", "text-padding", "text-allow-overlap", "text-overlap", "text-optional", "text-ignore-placement", "text-transform", "symbol-spacing", "text-keep-upright", "text-max-angle", "text-rotate", "text-rotation-alignment", "text-pitch-alignment");
@@ -614,8 +637,8 @@ public static class MapLibreStyle
         MapLibreTextLayoutOptions expectedLayout = catalog.LayoutOptions;
         if ((float)Number(layout, "text-max-width", 10) != expectedLayout.MaxWidth
             || (float)Number(layout, "text-line-height", 1.2) != expectedLayout.LineHeight
-            || (float)Number(layout, "text-letter-spacing", 0) != expectedLayout.LetterSpacing
-            || String(layout, "text-justify", "center") != expectedLayout.Justify)
+            || (float)Number(layout, "text-letter-spacing", 0, allowNegative: true) != expectedLayout.LetterSpacing
+            || PreparedTextJustify(layout) != expectedLayout.Justify)
         {
             throw new NotSupportedException("Text wrapping, spacing and justification must match the prepared catalog.");
         }
@@ -1264,10 +1287,10 @@ public static class MapLibreStyle
     private static string String(JsonElement value, string name, string fallback)
         => value.ValueKind != JsonValueKind.Undefined && value.TryGetProperty(name, out JsonElement result) ? result.GetString() ?? throw new NotSupportedException(name) : fallback;
 
-    private static double Number(JsonElement value, string name, double fallback)
+    private static double Number(JsonElement value, string name, double fallback, bool allowNegative = false)
     {
         double result = value.ValueKind != JsonValueKind.Undefined && value.TryGetProperty(name, out JsonElement item) ? item.GetDouble() : fallback;
-        if (!double.IsFinite(result) || result < 0)
+        if (!double.IsFinite(result) || (!allowNegative && result < 0))
         {
             throw new NotSupportedException($"Invalid literal number: {name}.");
         }

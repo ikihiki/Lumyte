@@ -429,6 +429,27 @@ public sealed partial class CartographicStyleTests
         Assert.Equal(0, canvas.End().Count);
     }
 
+    /// <summary>Fixed-anchor auto justification resolves concrete prepared alignment and signed tracking stays part of the contract.</summary>
+    /// <param name="anchor">Fixed anchor.</param>
+    /// <param name="justify">Matching concrete paragraph alignment.</param>
+    [Theory]
+    [InlineData("left", "left")]
+    [InlineData("top-left", "left")]
+    [InlineData("right", "right")]
+    [InlineData("bottom-right", "right")]
+    [InlineData("center", "center")]
+    [InlineData("top", "center")]
+    public void FixedAutoJustification(string anchor, string justify)
+    {
+        string json = """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[{"id":"x","type":"symbol","source":"osm","source-layer":"poi","layout":{"text-font":["Test Font"],"text-field":"Cafe","text-justify":"auto","text-letter-spacing":-0.1,"text-anchor":"ANCHOR"}}]}""".Replace("ANCHOR", anchor, StringComparison.Ordinal);
+        var catalogs = new Dictionary<string, MapLibreTextCatalog> { ["x"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, ["Test Font"], layoutOptions: new(letterSpacing: -0.1f, justify: justify)) };
+        Assert.NotNull(Assert.Single(MapLibreStyle.Parse(json, "schema", "v1", "osm", null, catalogs).Layers).Label);
+        string variable = json.Replace("\"text-anchor\":", "\"text-variable-anchor\":[\"left\",\"right\"],\"text-anchor\":", StringComparison.Ordinal);
+        Assert.Throws<NotSupportedException>(() => MapLibreStyle.Parse(variable, "schema", "v1", "osm", null, catalogs));
+        string mismatched = json.Replace("-0.1", "0", StringComparison.Ordinal);
+        Assert.Throws<NotSupportedException>(() => MapLibreStyle.Parse(mismatched, "schema", "v1", "osm", null, catalogs));
+    }
+
     /// <summary>All accepted pitch planes and scale policies retain strict metadata for the flat camera.</summary>
     /// <param name="property">MapLibre policy name.</param>
     /// <param name="mode">Supported zero-pitch mode.</param>
@@ -2888,7 +2909,7 @@ public sealed partial class CartographicStyleTests
         }
 
         Assert.Throws<OperationCanceledException>(() => MapLibreTextCatalog.Prepare(["Cafe"], ["Test Font"], StopBackend, cancellationToken: stopped.Token));
-        Assert.Throws<ArgumentException>(() => new MapLibreTextLayoutOptions(letterSpacing: -1));
+        Assert.Throws<ArgumentException>(() => new MapLibreTextLayoutOptions(letterSpacing: -65));
         Assert.Throws<ArgumentException>(() => new MapLibreTextLayoutOptions(justify: "auto"));
     }
 

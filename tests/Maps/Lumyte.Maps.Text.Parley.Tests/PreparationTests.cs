@@ -75,6 +75,11 @@ public sealed class PreparationTests
         MapLibreTextCatalog spaced = MapLibreParleyText.Prepare(engine, ["abcd"], ["Map"], aliases, 20, new(letterSpacing: 0.15f));
         Assert.Equal(0.15f, spaced.LayoutOptions.LetterSpacing);
         Assert.True(spaced.Layouts["abcd"].AdvanceBounds.Width > normal.Layouts["abcd"].AdvanceBounds.Width + 6);
+        MapLibreTextCatalog condensed = MapLibreParleyText.Prepare(engine, ["abcd"], ["Map"], aliases, 20, new(letterSpacing: -0.1f, justify: "left"));
+        Assert.Equal(-0.1f, condensed.LayoutOptions.LetterSpacing);
+        Assert.True(condensed.Layouts["abcd"].AdvanceBounds.Width < normal.Layouts["abcd"].AdvanceBounds.Width - 4);
+        const string Json = """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[{"id":"x","type":"symbol","source":"osm","source-layer":"poi","layout":{"text-font":["Map"],"text-size":20,"text-field":"abcd","text-justify":"auto","text-anchor":"left","text-letter-spacing":-0.1}}]}""";
+        Assert.NotNull(Assert.Single(MapLibreStyle.Parse(Json, "schema", "v1", "osm", null, new Dictionary<string, MapLibreTextCatalog> { ["x"] = condensed }).Layers).Label);
     }
 
     /// <summary>Adapter refuses unsupported spacing/missing aliases and observes cancellation before shaping.</summary>

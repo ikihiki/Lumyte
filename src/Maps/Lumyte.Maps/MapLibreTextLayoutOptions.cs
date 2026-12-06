@@ -6,13 +6,13 @@ public sealed class MapLibreTextLayoutOptions
     /// <summary>Initializes a new instance of the <see cref="MapLibreTextLayoutOptions"/> class.</summary>
     /// <param name="maxWidth">Wrapping width in em; zero disables wrapping.</param>
     /// <param name="lineHeight">Positive em line-height multiplier.</param>
-    /// <param name="letterSpacing">Nonnegative em letter spacing.</param>
+    /// <param name="letterSpacing">Signed em letter spacing, bounded to64 in magnitude.</param>
     /// <param name="justify">Literal left, center or right alignment.</param>
     public MapLibreTextLayoutOptions(float maxWidth = 10, float lineHeight = 1.2f, float letterSpacing = 0, string justify = "center")
     {
         if (!float.IsFinite(maxWidth) || maxWidth < 0 || maxWidth > 1024
             || !float.IsFinite(lineHeight) || lineHeight <= 0 || lineHeight > 64
-            || !float.IsFinite(letterSpacing) || letterSpacing < 0 || letterSpacing > 64
+            || !float.IsFinite(letterSpacing) || Math.Abs(letterSpacing) > 64
             || justify is not ("left" or "center" or "right"))
         {
             throw new ArgumentException("Prepared text layout options exceed supported bounds.");
