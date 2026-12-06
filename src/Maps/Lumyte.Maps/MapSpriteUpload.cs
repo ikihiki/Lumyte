@@ -17,6 +17,7 @@ public sealed class MapSpriteUpload : IAsyncDisposable
     private IGraphicsSubmission? _submission;
     private bool _stopped;
     private bool _transferred;
+    private bool _completionConfirmed;
 
     private MapSpriteUpload(MapLibreSpriteManifest manifest, MapSpriteSdfEncoding? encoding, IGraphicDevice device)
     {
@@ -112,11 +113,7 @@ public sealed class MapSpriteUpload : IAsyncDisposable
         try
         {
             ObjectDisposedException.ThrowIf(_stopped || _transferred, this);
-            await _submission!.WaitAsync(cancellationToken).ConfigureAwait(false);
-            if (_submission.Status != SubmissionStatus.Completed)
-            {
-                throw new InvalidOperationException("Upload completion was not confirmed.");
-            }
+            await ConfirmCompletionAsync(cancellationToken).ConfigureAwait(false);
 
             _view ??= _texture!.CreateView();
             _sampler ??= _device.CreateSampler(new() { MinFilter = _encoding is null ? FilterMode.Nearest : FilterMode.Linear, MagFilter = _encoding is null ? FilterMode.Nearest : FilterMode.Linear, MipmapFilter = FilterMode.Nearest });
@@ -144,13 +141,12 @@ public sealed class MapSpriteUpload : IAsyncDisposable
             _stopped = true;
             if (_submission is not null)
             {
-                await _submission.WaitAsync().ConfigureAwait(false);
-                if (_submission.Status != SubmissionStatus.Completed)
+                await ConfirmCompletionAsync(CancellationToken.None).ConfigureAwait(false);
+                if (_submission.Status != SubmissionStatus.Disposed)
                 {
-                    throw new InvalidOperationException("Upload retirement requires confirmed completion.");
+                    _submission.Dispose();
                 }
 
-                _submission.Dispose();
                 _submission = null;
             }
 
@@ -169,5 +165,21 @@ public sealed class MapSpriteUpload : IAsyncDisposable
         {
             _gate.Release();
         }
+    }
+
+    private async ValueTask ConfirmCompletionAsync(CancellationToken cancellationToken)
+    {
+        if (_completionConfirmed)
+        {
+            return;
+        }
+
+        await _submission!.WaitAsync(cancellationToken).ConfigureAwait(false);
+        if (_submission.Status != SubmissionStatus.Completed)
+        {
+            throw new InvalidOperationException("Upload completion was not confirmed.");
+        }
+
+        _completionConfirmed = true;
     }
 }

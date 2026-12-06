@@ -311,3 +311,12 @@ during fitting preflight. Stretch-sliced catalogs still reject rotation because
 their hard half-open ownership clips currently require axis alignment; this is
 not replaced with an incorrect axis-aligned bounding-box clip. Compatibility is
 cached during catalog preparation, not rescanned across sprites during Record.
+
+Upload completion and cleanup are separate retry phases. Once a submission has
+confirmed Completed, that proof is retained even if disposing the submission
+throws after actually releasing it. A later DisposeAsync retry does not wait on
+an already-disposed submission; it resumes remaining staging/texture cleanup.
+A wait failure before confirmation never permits early resource release.
+Sampler creation failures after completion remain retryable without losing the
+already created view. Recoverable failure injection is tested against actual
+Vulkan submissions; this is not automatic device-loss recovery.
