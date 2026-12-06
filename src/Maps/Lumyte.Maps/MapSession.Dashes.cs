@@ -8,6 +8,12 @@ public sealed partial class MapSession
 {
     private static void RecordLine(DrawingCanvas2D canvas, MapTileFeature feature, uint extent, Placement placement, MapStyleLayer paint, double zoom)
     {
+        if (paint.LineGradient is not null)
+        {
+            RecordGradient(canvas, feature, extent, placement, paint, zoom);
+            return;
+        }
+
         float offset = paint.ResolveLineOffset(feature, zoom);
         float gap = paint.ResolveLineGapWidth(feature, zoom);
         float side = gap > 0 ? (gap + paint.Stroke!.Width) / 2 : 0;

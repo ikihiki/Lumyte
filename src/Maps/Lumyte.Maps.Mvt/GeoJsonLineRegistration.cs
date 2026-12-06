@@ -7,7 +7,7 @@ namespace Lumyte.Maps.Mvt;
 public sealed class GeoJsonLineRegistration
 {
     /// <summary>Exact limited world-line schema, not the general MVT application schema.</summary>
-    public const string SchemaId = "lumyte.geojson.lines.v1";
+    public const string SchemaId = MapLineMetrics.PreparedGeoJsonSchemaId;
 
     private readonly byte[] _bytes;
     private readonly ResourceKey<MapTileContent> _key;

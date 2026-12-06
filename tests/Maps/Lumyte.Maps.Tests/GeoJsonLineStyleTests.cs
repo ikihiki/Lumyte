@@ -78,13 +78,25 @@ public sealed class GeoJsonLineStyleTests
         string json = Style();
         Assert.Throws<InvalidDataException>(() => Prepare(json.Replace("\"lineMetrics\":true", "\"lineMetrics\":true,\"lineMetrics\":true", StringComparison.Ordinal)));
         Assert.Throws<InvalidDataException>(() => Prepare(json.Replace("\"LineString\"", "\"Point\"", StringComparison.Ordinal)));
-        Assert.Throws<NotSupportedException>(() => Prepare(json.Replace("\"line-width\":1", "\"line-gradient\":[\"literal\",\"red\"]", StringComparison.Ordinal)));
+        Assert.Throws<NotSupportedException>(() => Prepare(json.Replace("\"line-width\":1", "\"line-gradient\":[\"literal\",\"red\"],\"line-dasharray\":[1,1]", StringComparison.Ordinal)));
         Assert.Throws<InvalidDataException>(() => GeoJsonLineStylePreparation.Create(json, "route", "style", "v1", new("small", maxDecodedBytes: 4096), "Fallback credit"));
         GeoJsonLineStylePreparation prepared = Prepare(json);
         Assert.Throws<InvalidDataException>(() => GeoJsonLineStylePreparation.Create(json, "route", "style", "v1", new("peak", maxReservationBytesPerTile: prepared.PeakPreparationBytes - 1), "Fallback credit"));
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
         Assert.Throws<OperationCanceledException>(() => GeoJsonLineStylePreparation.Create(json, "route", "style", "v1", new("cancel"), "Fallback credit", cancelled.Token));
+    }
+
+    /// <summary>Validated inline lineMetrics sources opt into cached gradients with explicit sampler reservation.</summary>
+    [Fact]
+    public void PreparedGradientBindingAndCapacity()
+    {
+        string json = Style().Replace("\"line-width\":1", "\"line-gradient\":[\"literal\",\"red\"]", StringComparison.Ordinal);
+        GeoJsonLineStylePreparation prepared = Prepare(json);
+        Assert.NotNull(prepared.Style.Layers[0].LineGradient);
+        Assert.Equal(1, prepared.Style.Layers[0].LineGradient!.Stops[0].Color.R);
+        Assert.True(prepared.PeakPreparationBytes >= 4194304);
+        Assert.Throws<InvalidDataException>(() => GeoJsonLineStylePreparation.Create(json, "route", "style", "v1", new("sampler", maxDecodedBytes: 1048576), "Fallback credit"));
     }
 
     private static GeoJsonLineStylePreparation Prepare(string json) => GeoJsonLineStylePreparation.Create(json, "route", "style", "v1", new("style"), "Fallback credit");

@@ -214,6 +214,24 @@ parses are checked for cancellation before/after; object/layer/data loops also
 check it. No manager, worker, upload, network task or partial published result is
 created by this helper.
 
-This adds limited inline source/style orchestration, not line-gradient or
-line-progress evaluation, source tiling/clipping, HTTP GeoJSON or comprehensive
-MapLibre compatibility.
+This adds limited inline source/style orchestration with the bounded prepared-source
+line-gradient connector described below. Source tiling/clipping, HTTP GeoJSON
+and comprehensive MapLibre compatibility remain unfinished.
+
+
+#### Bounded inline line gradients
+
+Validated inline GeoJSON sources with lineMetrics:true may use line-gradient.
+The bundle opts into the explicit prepared-source schema/importer and existing
+strict source metric preflight; ordinary MVT styles do not gain inferred progress.
+Gradient color samples are prepared once, while independent numeric opacity
+may vary by feature/camera. Source preparation reserves an additional4MiB of
+logical cumulative sampler work/string/boxed-value capacity per declared gradient
+before native style construction. Existing shared profile limits can reject a
+bundle below document/layer count maxima; no policy is automatically increased.
+
+The first connector supports solid translated/blurred lines. Dash/gap/offset
+and opacity legacy functions reject explicitly. Original source fractions remain
+unchanged, including narrower supplied ranges; data tiling/clipping itself is
+still unimplemented. Sampled color curves/nearest-segment joins are approximate,
+not official render parity or comprehensive property support.

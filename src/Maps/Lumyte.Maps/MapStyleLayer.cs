@@ -368,6 +368,11 @@ public sealed partial class MapStyleLayer
             return null;
         }
 
+        if (LineGradient is not null)
+        {
+            active = active.WithLineGradient(LineGradient, LineGradientOpacity);
+        }
+
         if (FillRoundedCornerExpression is not null || FillRoundedCornerDistance > 0)
         {
             active = active.WithFillRoundedCornerDistance(ResolveFillRoundedCornerDistance(zoom));

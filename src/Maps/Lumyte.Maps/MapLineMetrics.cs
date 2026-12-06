@@ -3,6 +3,9 @@ namespace Lumyte.Maps;
 /// <summary>Immutable source-component Mercator arclength, preserving source fractions through clipping or quantization.</summary>
 public sealed class MapLineMetrics
 {
+    /// <summary>Schema for explicit prepared GeoJSON line sources; ordinary MVT never implies these metrics.</summary>
+    public const string PreparedGeoJsonSchemaId = "lumyte.geojson.lines.v1";
+
     /// <summary>Initializes a new instance of the <see cref="MapLineMetrics"/> class with a bounded copied snapshot.</summary>
     /// <param name="progress">Two to1025 strictly increasing source fractions in [0,1]; clipped pieces retain their original range.</param>
     /// <param name="totalProjectedLength">Finite positive length in normalized Mercator world units.</param>

@@ -553,7 +553,7 @@ public sealed partial class MapSession
             foreach (DrawItem item in items)
             {
                 Entry entry = item.Entry;
-                if (!TryPlacement(item, paint, out _, out int copies))
+                if (!TryPlacement(item, paint, out Placement gradientPlacement, out int copies))
                 {
                     continue;
                 }
@@ -709,6 +709,16 @@ public sealed partial class MapSession
 
                         foreach (MapTilePath path in feature.Paths)
                         {
+                            if (active.LineGradient is not null)
+                            {
+                                if (path.Points.Length is < 2 or > 1025)
+                                {
+                                    throw new InvalidOperationException("Gradient source geometry capacity exceeded.");
+                                }
+
+                                charge = checked(charge + 16384 + (256L * path.Points.Length));
+                            }
+
                             if (cornerMeters > 0 && feature.GeometryType == MapGeometryType.Polygon)
                             {
                                 if (path.Points.Length > 65536)
@@ -745,6 +755,7 @@ public sealed partial class MapSession
                 }
 
                 remaining -= total;
+                ValidateGradientRecords(item, paint, gradientPlacement, copies);
             }
         }
     }

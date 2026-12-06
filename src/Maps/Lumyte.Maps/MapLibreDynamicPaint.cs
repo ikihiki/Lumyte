@@ -27,7 +27,7 @@ internal static class MapLibreDynamicPaint
 
             foreach ((string key, JsonNode? value) in properties.ToArray())
             {
-                if (key is "circle-pitch-alignment" or "circle-pitch-scale" or "fill-rounded-corner-distance" or "fill-antialias" or "circle-blur" or "visibility" or "line-gap-width" or "line-offset" or "fill-sort-key" or "line-sort-key" or "circle-sort-key" or "fill-translate" or "line-translate" or "circle-translate")
+                if (key is "line-gradient" or "circle-pitch-alignment" or "circle-pitch-scale" or "fill-rounded-corner-distance" or "fill-antialias" or "circle-blur" or "visibility" or "line-gap-width" or "line-offset" or "fill-sort-key" or "line-sort-key" or "circle-sort-key" or "fill-translate" or "line-translate" or "circle-translate")
                 {
                     continue;
                 }

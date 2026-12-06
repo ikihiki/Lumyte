@@ -387,3 +387,32 @@ integration must charge/validate its bounded geometry and color copies before
 Record writes. The65-sample color line approximates nonlinear/discontinuous
 expressions; it is not exact step reconstruction or official shader parity.
 This preparation API alone does not enable the MapLibre line-gradient importer.
+
+### Bounded prepared-source line-gradient import and recording
+
+`ParsePreparedGeoJsonLineMetrics` is an explicit schema-bound native layer
+entry point for validated GeoJSON source preparation; generic MVT Parse still
+rejects line-gradient. GeoJsonLineStylePreparation uses this entry after
+validating the original inline type:geojson,lineMetrics:true source.
+
+`MapStyleLayer.WithLineGradient` attaches immutable cached65-sample color
+preparation, propagates it through dynamic paint resolution and evaluates
+independent literal/feature/camera line-opacity. Original line-color alpha does
+not multiply gradient colors. Initial support explicitly rejects dash, gap,
+offset and opacity legacy-function combinations; translated/blurred solid lines
+are supported. Expert layer import caps prepared gradient passes at16.
+
+Whole-record preflight reserves an extra16KiB per path plus256 bytes per gradient vertex,
+with existing path/copy/outline/softness charges, before preparing any gradient
+paths. It then performs the same source-placement preparation used by recording:
+line-only geometry,2..1025 vertices, matching original metrics, float-distinct
+source fractions, finite native geometry and opacity. Every entry/copy is
+validated before any background/clip/draw command is written. No MVT tile-local
+progress is inferred, no color expression is sampled per feature/frame and no
+resource loading or uploads occur in Record.
+
+Support remains limited:65 uniform samples approximate nonlinear/step color
+expressions, nearest-edge colors at joins/crossings differ from official mesh
+interpolation, and source tiling/clipping/general geometry/official parity are
+unfinished. World-source high-zoom precision can reject collapsed float geometry
+rather than silently discard source fractions.

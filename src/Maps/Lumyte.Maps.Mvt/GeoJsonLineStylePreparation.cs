@@ -132,6 +132,12 @@ public sealed class GeoJsonLineStylePreparation
                     throw new NotSupportedException("GeoJSON layers must bind the selected source without source-layer.");
                 }
 
+                if (layer["paint"] is JsonObject properties && properties.ContainsKey("line-gradient"))
+                {
+                    // Cumulative bounded sampler work/strings/boxed values, before native style construction.
+                    budget.Charge(4194304, false);
+                }
+
                 layer["source-layer"] = PreparedLayer;
             }
 
@@ -140,7 +146,7 @@ public sealed class GeoJsonLineStylePreparation
             normalized["sources"]![sourceId] = new JsonObject { ["type"] = "vector" };
             string styleRevision = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
             cancellationToken.ThrowIfCancellationRequested();
-            MapStyle style = MapLibreStyle.Parse(normalized.ToJsonString(), GeoJsonLineRegistration.SchemaId, contentVersion + "/" + styleRevision, sourceId);
+            MapStyle style = MapLibreStyle.ParsePreparedGeoJsonLineMetrics(normalized.ToJsonString(), contentVersion + "/" + styleRevision, sourceId);
             cancellationToken.ThrowIfCancellationRequested();
             return new(registration, tiles, style, checked(inputBytes + budget.Total));
         }

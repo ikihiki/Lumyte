@@ -56,7 +56,15 @@ public static class MapLibreStyle
         return ParseCore(json, schemaId, version, sourceId, null, texts, rasters);
     }
 
-    private static MapStyle ParseCore(string json, string schemaId, string version, string sourceId, IReadOnlyDictionary<string, TextLayout2D>? icons, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts, IReadOnlyDictionary<string, MapPreparedSprite>? rasters)
+    /// <summary>Imports native layers explicitly bound to prepared GeoJSON lineMetrics data, not generic MVT.</summary>
+    /// <param name="json">Privately normalized layer document after host source validation.</param>
+    /// <param name="version">Immutable style version.</param>
+    /// <param name="sourceId">Selected prepared source.</param>
+    /// <returns>A source-metric schema-bound style; source metrics are validated before every Record.</returns>
+    public static MapStyle ParsePreparedGeoJsonLineMetrics(string json, string version, string sourceId)
+        => ParseCore(json, MapLineMetrics.PreparedGeoJsonSchemaId, version, sourceId, null, null, null, true);
+
+    private static MapStyle ParseCore(string json, string schemaId, string version, string sourceId, IReadOnlyDictionary<string, TextLayout2D>? icons, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts, IReadOnlyDictionary<string, MapPreparedSprite>? rasters, bool preparedLineMetrics = false)
     {
         if (rasters is { Count: > 4096 })
         {
@@ -104,6 +112,7 @@ public static class MapLibreStyle
         var ids = new HashSet<string>(StringComparer.Ordinal);
         SRgba<float> background = default;
         bool hasBackground = false;
+        int gradientPasses = 0;
         foreach (JsonElement original in input.EnumerateArray())
         {
             JsonElement layer = original;
@@ -125,6 +134,11 @@ public static class MapLibreStyle
             if (visibility != "visible")
             {
                 throw new NotSupportedException($"Invalid visibility in layer {id}.");
+            }
+
+            if (!preparedLineMetrics && original.TryGetProperty("paint", out JsonElement originalPaint) && originalPaint.TryGetProperty("line-gradient", out _))
+            {
+                throw new NotSupportedException("Line gradients require explicitly prepared GeoJSON lineMetrics sources.");
             }
 
             Func<MapStyleLayer, MapTileFeature, double, MapStyleLayer?>? resolve = null;
@@ -293,7 +307,7 @@ public static class MapLibreStyle
                     break;
                 case "line":
                     Check(layout, "visibility", "line-cap", "line-join", "line-miter-limit", "line-round-limit", "line-sort-key");
-                    Check(paint, "line-color", "line-opacity", "line-blur", "line-width", "line-dasharray", "line-translate", "line-translate-anchor", "line-offset", "line-gap-width");
+                    Check(paint, "line-color", "line-opacity", "line-blur", "line-gradient", "line-width", "line-dasharray", "line-translate", "line-translate-anchor", "line-offset", "line-gap-width");
                     float width = (float)Number(paint, "line-width", 1);
                     if (width <= 0)
                     {
@@ -331,6 +345,24 @@ public static class MapLibreStyle
                     MapStyleExpression? offsetExpression = paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("line-offset", out JsonElement offsetValue) && offsetValue.ValueKind == JsonValueKind.Array ? MapStyleExpression.Parse(offsetValue.GetRawText()) : null;
                     MapStyleExpression? gapExpression = paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("line-gap-width", out JsonElement gapValue) && gapValue.ValueKind == JsonValueKind.Array ? MapStyleExpression.Parse(gapValue.GetRawText()) : null;
                     layers.Add(new(sourceLayer, color, stroke, rule: rule, dash: dash, translation: translation, translationExpression: translationExpression, lineOffset: offsetExpression is null ? (float)Number(paint, "line-offset", 0) : 0, lineOffsetExpression: offsetExpression, lineGapWidth: gapExpression is null ? (float)Number(paint, "line-gap-width", 0) : 0, lineGapWidthExpression: gapExpression));
+                    if (paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("line-gradient", out JsonElement gradient))
+                    {
+                        if (++gradientPasses > 16)
+                        {
+                            throw new NotSupportedException("Prepared gradient style capacity exceeded.");
+                        }
+
+                        var colors = new MapLineGradient(MapStyleExpression.ParseLineGradient(gradient.GetRawText()));
+                        JsonElement gradientPaint = Object(original, "paint");
+                        if (gradientPaint.TryGetProperty("line-opacity", out JsonElement opacityFunction) && opacityFunction.ValueKind == JsonValueKind.Object)
+                        {
+                            throw new NotSupportedException("Prepared gradient opacity legacy functions are not implemented.");
+                        }
+
+                        MapStyleExpression? alpha = gradientPaint.TryGetProperty("line-opacity", out JsonElement alphaValue) ? MapStyleExpression.Parse(alphaValue.GetRawText()) : null;
+                        layers[^1] = layers[^1].WithLineGradient(colors, alpha);
+                    }
+
                     break;
             }
 
