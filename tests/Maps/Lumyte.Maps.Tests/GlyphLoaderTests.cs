@@ -234,6 +234,67 @@ public sealed class GlyphLoaderTests
         Assert.Equal(2, handler.Count);
     }
 
+    /// <summary>Explicit CPU caching preserves URL identity, LRU order, immutable borrowing and fixed expiration.</summary>
+    [Fact]
+    public void SnapshotCacheLifetimeAndEviction()
+    {
+        HttpMvtPolicy policy = Policy();
+        MapLibreGlyphRequest first = Request(policy);
+        MapLibreGlyphRequest second = MapLibreGlyphSource.Parse("{\"version\":8,\"glyphs\":\"other/{fontstack}/{range}.pbf\"}", new Uri(policy.Scope, "style.json"), policy)!.CreateRequest(["Font"], 0);
+        MapLibreGlyphRequest third = MapLibreGlyphSource.Parse("{\"version\":8,\"glyphs\":\"third/{fontstack}/{range}.pbf\"}", new Uri(policy.Scope, "style.json"), policy)!.CreateRequest(["Font"], 0);
+        MapLibreGlyphRange range = MapLibreGlyphDecoder.Decode(Payload(first), first.FontStack, first.Start, Profile());
+        var clock = new CacheClock();
+        using var cache = new MapLibreGlyphCache(2, 1048576, TimeSpan.FromSeconds(10), clock);
+        Assert.True(cache.Store(first, range));
+        long one = cache.RetainedBytes;
+        Assert.True(cache.Store(second, range));
+        Assert.True(cache.TryGet(first, out MapLibreGlyphRange? borrowed));
+        Assert.Same(range, borrowed);
+        Assert.True(cache.Store(third, range));
+        Assert.False(cache.TryGet(second, out _));
+        Assert.True(cache.TryGet(first, out _));
+        Assert.True(cache.RetainedBytes > one);
+        clock.Timestamp = 9000;
+        Assert.True(cache.TryGet(first, out _));
+        clock.Timestamp = 10000;
+        Assert.False(cache.TryGet(first, out _));
+        Assert.Equal(0, cache.RetainedBytes);
+        cache.Dispose();
+        cache.Dispose();
+        Assert.Equal(123, borrowed!.Glyphs[0].Bitmap[0]);
+        Assert.Throws<ObjectDisposedException>(() => cache.TryGet(first, out _));
+        Assert.Throws<ObjectDisposedException>(() => cache.Store(first, range));
+    }
+
+    /// <summary>Oversized entries do not evict prior snapshots; replacement charges and identity checks are exact.</summary>
+    [Fact]
+    public void SnapshotCacheCapacityAndIdentity()
+    {
+        HttpMvtPolicy policy = Policy();
+        MapLibreGlyphRequest request = Request(policy);
+        MapLibreGlyphRequest wrong = Request(policy, "Other");
+        MapLibreGlyphRange range = MapLibreGlyphDecoder.Decode(Payload(request), request.FontStack, request.Start, Profile());
+        using var tiny = new MapLibreGlyphCache(1, 1, TimeSpan.FromMinutes(1));
+        Assert.False(tiny.Store(request, range));
+        Assert.Equal(0, tiny.RetainedBytes);
+        using var cache = new MapLibreGlyphCache(1, 1048576, TimeSpan.FromMinutes(1));
+        Assert.True(cache.Store(request, range));
+        long charge = cache.RetainedBytes;
+        Assert.True(cache.Store(request, range));
+        Assert.Equal(charge, cache.RetainedBytes);
+        using var exact = new MapLibreGlyphCache(1, charge, TimeSpan.FromMinutes(1));
+        Assert.True(exact.Store(request, range));
+        MapLibreGlyphRequest longer = MapLibreGlyphSource.Parse("{\"version\":8,\"glyphs\":\"longer-path-for-capacity/{fontstack}/{range}.pbf\"}", new Uri(policy.Scope, "style.json"), policy)!.CreateRequest(["Font"], 0);
+        Assert.False(exact.Store(longer, range));
+        Assert.True(exact.TryGet(request, out _));
+        Assert.Equal(charge, exact.RetainedBytes);
+        Assert.Throws<ArgumentException>(() => cache.Store(wrong, range));
+        Assert.True(cache.TryGet(request, out _));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MapLibreGlyphCache(0, 1, TimeSpan.FromSeconds(1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MapLibreGlyphCache(1, 0, TimeSpan.FromSeconds(1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MapLibreGlyphCache(1, 1, TimeSpan.Zero));
+    }
+
     private static HttpMvtPolicy Policy() => new(new Uri("https://example.test/maps/"), "public", maxInFlight: 1);
 
     private static MapTileLoadProfile Profile() => new("glyphs", maxInputBytes: 4096, maxDecodedBytes: 65536, maxAttributeBytes: 4096, maxFeatures: 256, maxVertices: 65536, maxReservationBytesPerTile: 131072);
@@ -264,6 +325,15 @@ public sealed class GlyphLoaderTests
         }
         while (value != 0);
         return bytes.ToArray();
+    }
+
+    private sealed class CacheClock : TimeProvider
+    {
+        public override long TimestampFrequency => 1000;
+
+        internal long Timestamp { get; set; }
+
+        public override long GetTimestamp() => Timestamp;
     }
 
     private sealed class Handler(Func<int, HttpResponseMessage> response) : HttpMessageHandler

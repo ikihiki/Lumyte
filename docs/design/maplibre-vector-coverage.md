@@ -2499,3 +2499,8 @@ All changes local; publication remains stopped.
 - Added LoadPlanAsync and immutable MapLibreGlyphBatch to connect unique Unicode range plans to counted HTTP/decode. Entire scope validation precedes IO; sequential range decoding reserves full scratch beside accumulated retained CPU data.
 - Preserves caller cancellation and reader stop/drain; no partial batch on failure, no implicit retries/cache/parallel admission, no native/GPU owners. Empty plans after stop reject. Retained snapshots remain independent after loader disposal.
 - Tile/HTTP suite283 passed,0skipped; includes immutable/order/dedup/budget/pre-cancel checks and uncooperative-body shutdown through both single and plan routes. No rendering/property-count/GPU compatibility increase claimed.
+
+## Explicit CPU glyph snapshot cache
+- Added host-managed bounded count/bytes LRU storage with monotonic fixed TTL, exact URI/font/range identity and immutable borrowed results. Expiration pruning, atomic same-key replacement, oversized-entry rejection without eviction and disposal reference release are supported.
+- No automatic HTTP cache is claimed: host must authorize retention using response/auth policy and revalidate current scope before reuse. No IO/revalidation/coalescing/persistence/native ownership occurs; outstanding borrowed snapshots remain independently host-budgeted.
+- Tile/HTTP regression285 passed,0skipped. CPU cache tests cover fixed expiration despite hits, URI isolation, LRU, exact replacement charges, undersized/oversized limits, wrong identity, invalid config and post-disposal read/write rejection. No property-count or GPU parity change.

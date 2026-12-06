@@ -281,3 +281,15 @@ The immutable result charges plan/container/range memory and owns no HTTP/GPU
 resources; callers account its lifetime separately after return. Failures,
 cancellation or owner stop return no partial batch. This is not a shared cache,
 parallel scheduler, font shaper or atlas uploader.
+
+MapLibreGlyphCache is an explicit host-managed CPU snapshot cache, not an HTTP
+cache. Store only after the host authorizes retention (including response
+Cache-Control/authentication rules). Exact absolute URI including query,
+font stack and Unicode range identify entries. Current transport policy must
+still be validated before consuming cached content; the cache grants no scope.
+Entry count and conservative retained bytes are capped; least-recently-used
+entries are evicted, and monotonic fixed expiration is not extended by hits.
+Oversized replacement returns false without evicting current entries.
+Dispose clears cache references, not borrowed immutable snapshots; the host
+continues accounting those outstanding references separately. No network,
+revalidation, coalescing, disk persistence or GPU upload occurs in this cache.
