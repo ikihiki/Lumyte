@@ -840,12 +840,25 @@ public static class MapLibreStyle
         }
 
         string justify = String(layout, "text-justify", "center");
+        if (justify is not ("auto" or "left" or "center" or "right"))
+        {
+            throw new NotSupportedException("Unsupported text justification.");
+        }
+
+        string placement = String(layout, "symbol-placement", "point");
+        bool dynamicAlignment = layout.TryGetProperty("text-rotation-alignment", out JsonElement rotationAlignment) && rotationAlignment.ValueKind != JsonValueKind.String;
+        if (placement is "line" or "line-center" && !dynamicAlignment && String(layout, "text-rotation-alignment", "auto") != "viewport")
+        {
+            // Tangent-oriented line text is centered regardless of the paragraph preference.
+            return "center";
+        }
+
         if (justify != "auto")
         {
             return justify;
         }
 
-        if (String(layout, "symbol-placement", "point") != "point" ||
+        if (placement is not ("point" or "line" or "line-center") ||
             layout.TryGetProperty("text-variable-anchor", out _) || layout.TryGetProperty("text-variable-anchor-offset", out _))
         {
             throw new NotSupportedException("Auto justification requires a fixed point anchor and matching prepared paragraph alignment.");

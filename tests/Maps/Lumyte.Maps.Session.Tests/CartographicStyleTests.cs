@@ -454,6 +454,36 @@ public sealed partial class CartographicStyleTests
         Assert.Throws<NotSupportedException>(() => MapLibreStyle.Parse(mismatched, "schema", "v1", "osm", null, catalogs));
     }
 
+    /// <summary>Line paragraph alignment follows tangent versus viewport orientation in preparation and import.</summary>
+    /// <param name="placement">Repeated or center line placement.</param>
+    /// <param name="alignment">Rotation plane.</param>
+    /// <param name="justify">Requested paragraph preference.</param>
+    /// <param name="expected">Concrete preparation alignment.</param>
+    [Theory]
+    [InlineData("line", "auto", "auto", "center")]
+    [InlineData("line", "map", "left", "center")]
+    [InlineData("line", "map", "right", "center")]
+    [InlineData("line", "viewport", "auto", "center")]
+    [InlineData("line", "viewport", "right", "right")]
+    [InlineData("line-center", "auto", "auto", "center")]
+    [InlineData("line-center", "map", "left", "center")]
+    [InlineData("line-center", "map", "right", "center")]
+    [InlineData("line-center", "viewport", "auto", "center")]
+    [InlineData("line-center", "viewport", "right", "right")]
+    public void LineParagraphJustification(string placement, string alignment, string justify, string expected)
+    {
+        string layer = """{"id":"x","type":"symbol","source":"osm","source-layer":"poi","layout":{"text-font":["Test Font"],"text-field":"Cafe","symbol-placement":"PLACEMENT","text-rotation-alignment":"ALIGNMENT","text-justify":"JUSTIFY","text-anchor":"center"}}"""
+            .Replace("PLACEMENT", placement, StringComparison.Ordinal)
+            .Replace("ALIGNMENT", alignment, StringComparison.Ordinal)
+            .Replace("JUSTIFY", justify, StringComparison.Ordinal);
+        MapLibreTextLayoutOptions options = MapLibreStyle.ReadTextLayoutOptions(layer);
+        Assert.Equal(expected, options.Justify);
+        var catalogs = new Dictionary<string, MapLibreTextCatalog> { ["x"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, ["Test Font"], layoutOptions: options) };
+        string json = """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[""" + layer + "]}";
+        Assert.NotNull(Assert.Single(MapLibreStyle.Parse(json, "schema", "v1", "osm", null, catalogs).Layers).Label);
+        Assert.Throws<NotSupportedException>(() => MapLibreStyle.ReadTextLayoutOptions(layer.Replace(justify == "auto" ? "\"text-justify\":\"auto\"" : "\"text-justify\":\"" + justify + "\"", "\"text-justify\":\"invalid\"", StringComparison.Ordinal)));
+    }
+
     /// <summary>All accepted pitch planes and scale policies retain strict metadata for the flat camera.</summary>
     /// <param name="property">MapLibre policy name.</param>
     /// <param name="mode">Supported zero-pitch mode.</param>

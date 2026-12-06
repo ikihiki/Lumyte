@@ -112,7 +112,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.text-max-width`: 部分対応（literal em、prepared catalogの折返しmetadataと一致を検証。実整形はapplication backend。公式shaping／GPU比較未検証）
 - `layout.text-line-height`: 部分対応（literal em、prepared catalogの行高metadataと一致を検証。実整形はapplication backend。公式shaping／GPU比較未検証）
 - `layout.text-letter-spacing`: 部分対応（literal em、prepared catalogの字間metadataと一致を検証。backend対応必須。公式shaping／GPU比較未検証）
-- `layout.text-justify`: 部分対応（literal left／center／right、prepared metadataと一致を検証。autoは固定point anchorからprepared具体alignmentへ解決。可変anchor／lineのauto再整形は未対応。公式shaping／GPU比較未検証）
+- `layout.text-justify`: 部分対応（literal left／center／right、prepared metadataと一致を検証。autoは固定point anchorからprepared具体alignmentへ解決。可変anchorのauto再整形は未対応。固定回転面のline／line-centerは接線方向でcenter、viewportのautoは固定anchorから解決。公式shaping／GPU比較未検証）
 - `layout.text-radial-offset`: 制限付き（point、literal／feature・zoom式、em距離をanchor方向へ適用、text-offsetより優先。公式/GPU比較未検証）
 - `layout.text-variable-anchor`: 制限付き（point、literal anchor列を最大9候補で順に試行。衝突・edge失敗時のみ次候補。fit pairも候補ごとにicon追従、Vulkan限定検証。公式配置履歴未検証）
 - `layout.text-variable-anchor-offset`: 制限付き（point、literal anchor／em offset対を最大9候補。個別offsetは各軸512 local pixel上限、通常anchor列より優先）
@@ -3531,3 +3531,13 @@ permits complete retry. Empty/oversized plans and nonfinite pixel ratio reject
 before HTTP. Full official Maps.Tests363 passed, zero failures/skips/build
 diagnostics (/tmp/lumyte-combined-atlas-stop.log). CPU/transport evidence only;
 no new GPU, automatic-update or comprehensive compatibility claim.
+
+Line typography orientation group VERIFIED LOCALLY for CPU: static tangent line
+and line-center preparation resolves all valid justification preferences to center;
+viewport line auto resolves its fixed anchor. Shared metadata reader and importer
+agree, invalid enums still reject. Existing dynamic rotation alignment behavior is
+preserved, not claimed to reshape on alignment changes. Reference inspected:
+maplibre-gl-js/src/symbol/symbol_layout.ts textAlongLine and textJustify branches
+(upstream main fetched locally during implementation). Full official Session1697
+passed,67 GPU skipped,zero failures (/tmp/lumyte-line-justify-verified.log).
+No fresh GPU/shaping pixel parity or variable-anchor auto coverage claim.
