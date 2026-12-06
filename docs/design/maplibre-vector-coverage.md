@@ -3235,3 +3235,18 @@ from CPU classification. Held resource cleanup keeps stopping incomplete,
 quiescent producers do not advance again, and retirement stays on the owner
 thread. Build zero warnings/errors; /tmp/lumyte-map-ui-all-contracts.log.
 No new rendering property, Browser runtime, GPU pixel or AOT evidence claimed.
+
+Portable in-memory source admission VERIFIED LOCALLY: InMemoryMvtRegistration
+now preflights aggregate private payload/container reservation (default64MiB)
+and finite entry count (default/max4096), not merely each tile independently.
+It validates the complete input before copying payloads, rechecks charges during
+copying, exposes EstimatedResidentBytes and supports cancellation before/between
+copies and before publication. Charges include aligned payload, revision and
+identity/container/admission overhead; excludes caller buffers and decoding and
+is not an exact CLR RSS guarantee. Caller must still serialize input mutation.
+Unreadable-first-buffer regressions prove aggregate/count rejection occurs
+before payload access; exact6224-byte two-entry budget preserves independent
+immutable copies after caller mutation. Full official Maps CPU344 and Maps.UI
+all-lane17 passed, zero failures/skips, build zero warnings/errors. Logs
+/tmp/lumyte-memory-admission-maps.log and /tmp/lumyte-memory-admission-ui.log.
+Not new style property, Browser runtime, GPU or AOT coverage. Local only.

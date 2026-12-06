@@ -14,16 +14,38 @@ public sealed class InMemoryMvtRegistration
     /// <param name="contentVersion">Immutable application content version.</param>
     /// <param name="profile">Shared input and decoder limits.</param>
     /// <param name="tiles">Tile bytes copied only after validating every tile's input and reservation limits.</param>
-    public InMemoryMvtRegistration(string dataSetId, string contentVersion, MapTileLoadProfile profile, IReadOnlyDictionary<MapTileId, ReadOnlyMemory<byte>> tiles)
+    /// <param name="maxResidentBytes">Aggregate private payload and conservative metadata reservation; excludes caller storage and decoder work.</param>
+    /// <param name="maxEntries">Finite registration count from1 to4096.</param>
+    /// <param name="cancellationToken">Checked before admission and between payload copies; no partial registration is published.</param>
+    public InMemoryMvtRegistration(string dataSetId, string contentVersion, MapTileLoadProfile profile, IReadOnlyDictionary<MapTileId, ReadOnlyMemory<byte>> tiles, long maxResidentBytes = 64 * 1024 * 1024, int maxEntries = 4096, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(tiles);
+        if (maxResidentBytes < 2048 || maxEntries is < 1 or > 4096)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxResidentBytes));
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        if (tiles.Count > maxEntries)
+        {
+            throw new InvalidDataException("Memory registration entry capacity exceeded before copying.");
+        }
+
         _identity = new(dataSetId, contentVersion, profile, new Dictionary<MapTileId, string>());
 
         // Preflight the entire registration before taking any payload copies. Caller must
         // serialize mutation of the supplied dictionary and buffers during construction.
         var ids = new HashSet<ResourceId>();
+        long reserved = 2048;
         foreach (KeyValuePair<MapTileId, ReadOnlyMemory<byte>> pair in tiles)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (ids.Count == maxEntries)
+            {
+                throw new InvalidDataException("Memory registration entry capacity exceeded before copying.");
+            }
+
+            reserved = Reserve(reserved, pair.Value.Length, maxResidentBytes);
             if (!ids.Add(GetKey(pair.Key).Address.Id))
             {
                 throw new ArgumentException("Duplicate normalized tile identity.", nameof(tiles));
@@ -32,13 +54,27 @@ public sealed class InMemoryMvtRegistration
             ValidateLength(pair.Value.Length, profile);
         }
 
+        reserved = 2048;
         foreach (KeyValuePair<MapTileId, ReadOnlyMemory<byte>> pair in tiles)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_tiles.Count == maxEntries)
+            {
+                throw new InvalidDataException("Memory registration entry capacity changed during copying.");
+            }
+
+            reserved = Reserve(reserved, pair.Value.Length, maxResidentBytes);
             ValidateLength(pair.Value.Length, profile);
             byte[] bytes = pair.Value.ToArray();
             _tiles.Add(GetKey(pair.Key).Address.Id, new(bytes, Convert.ToHexString(SHA256.HashData(bytes))));
         }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        EstimatedResidentBytes = reserved;
     }
+
+    /// <summary>Gets conservative aggregate payload/container charges, not a CLR RSS guarantee.</summary>
+    public long EstimatedResidentBytes { get; }
 
     /// <summary>Gets the immutable data set identity.</summary>
     public string DataSetId => _identity.DataSetId;
@@ -63,6 +99,18 @@ public sealed class InMemoryMvtRegistration
         {
             throw new InvalidOperationException("Tile address does not match its registered profile and decoder.");
         }
+    }
+
+    private static long Reserve(long reserved, int length, long limit)
+    {
+        // Payload allocation alignment, revision string, dictionary/identity entries and admission scratch.
+        long charge = ((length + 31L) & ~7L) + 2048;
+        if (charge > limit - reserved)
+        {
+            throw new InvalidDataException("Aggregate memory registration reservation exceeded before copying.");
+        }
+
+        return reserved + charge;
     }
 
     private static void ValidateLength(int length, MapTileLoadProfile profile)
