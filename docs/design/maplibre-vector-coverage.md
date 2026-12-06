@@ -3617,3 +3617,11 @@ execution-budget regressions run before shaping. Full official Session1711 passe
 67 GPU skipped; Maps363 passed, zero failures/build diagnostics
 (/tmp/lumyte-demand-safety-fixed.log and /tmp/lumyte-demand-safety-maps.log).
 No new property coverage, fresh GPU or official parity claim.
+
+Legacy existence text-demand group VERIFIED LOCALLY for CPU: has/!has
+normalize into charged lazy expressions, including $id/$type and nested logical
+composition. Unknown special keys and malformed arity reject before evaluation.
+Other legacy comparison/membership filters remain unsupported by demand preparation.
+Full official Session1712 passed/67 GPU skipped and Maps363 passed, zero failures
+(/tmp/lumyte-demand-existence-fixed.log, /tmp/lumyte-demand-existence-maps.log).
+No fresh GPU or official parity claim; comprehensive coverage remains unfinished.

@@ -249,6 +249,19 @@ public static class MapLibreStyle
             return op == "none" ? new JsonArray("!", children) : children;
         }
 
+        if (op is "has" or "!has" && filter.GetArrayLength() > 1 && filter[1].ValueKind == JsonValueKind.String)
+        {
+            string key = filter[1].GetString()!;
+            if (filter.GetArrayLength() != 2 || (key.StartsWith('$') && key is not ("$id" or "$type")))
+            {
+                throw new NotSupportedException("Unsupported legacy existence filter key or arity.");
+            }
+
+            JsonNode value = key == "$id" ? new JsonArray("id")
+                : key == "$type" ? new JsonArray("geometry-type") : new JsonArray("get", key);
+            return new JsonArray(op == "has" ? "!=" : "==", value, null);
+        }
+
         if ((op is "has" or "!has" or "==" or "!=" or ">" or ">=" or "<" or "<=" or "in" or "!in") &&
             filter.GetArrayLength() > 1 && filter[1].ValueKind == JsonValueKind.String)
         {

@@ -407,4 +407,32 @@ public sealed partial class CartographicStyleTests
         Assert.Throws<InvalidOperationException>(() => MapLibreTextDemand.CollectLayer(Layer, [feature], [2], applyLayerEligibility: true));
         Assert.Throws<NotSupportedException>(() => MapLibreStyle.CompileEligibleTextLayerField("""{"type":"symbol","layout":{"visibility":["get","state"],"text-field":"x"}}"""));
     }
+
+    /// <summary>Legacy existence demand preserves null, missing, identifier and geometry semantics under logical composition.</summary>
+    [Fact]
+    public void LegacyExistenceDemand()
+    {
+        var present = new MapTileFeature(1, MapGeometryType.Point, [], [new("flag", false)]);
+        var absent = new MapTileFeature(2, MapGeometryType.Point, [], []);
+        foreach (string key in new[] { "flag", "$id", "$type" })
+        {
+            foreach (string op in new[] { "has", "!has" })
+            {
+                string layer = """{"type":"symbol","filter":["all",FILTER,true],"layout":{"text-field":"x"}}"""
+                    .Replace("FILTER", System.Text.Json.JsonSerializer.Serialize(new[] { op, key }), StringComparison.Ordinal);
+                foreach (MapTileFeature feature in new[] { present, absent })
+                {
+                    bool exists = key != "flag" || feature == present;
+                    bool expected = op == "has" ? exists : !exists;
+                    Assert.Equal(expected, MapLibreTextDemand.CollectLayer(layer, [feature], [0], applyLayerEligibility: true).Texts.Count == 1);
+                }
+            }
+        }
+
+        foreach (string filter in new[] { """["has","$unknown"]""", """["!has","flag",1]""", """["has"]""" })
+        {
+            string layer = """{"type":"symbol","filter":FILTER,"layout":{"text-field":"x"}}""".Replace("FILTER", filter, StringComparison.Ordinal);
+            Assert.Throws<NotSupportedException>(() => MapLibreStyle.CompileEligibleTextLayerField(layer));
+        }
+    }
 }
