@@ -179,9 +179,9 @@ public static class MapLibreStyle
                         throw new NotSupportedException("Background patterns require a prepared raster catalog.");
                     }
 
-                    var selector = MapStyleExpression.Parse(pattern.GetRawText());
+                    MapStyleExpression selector = MapLibreDynamicPaint.ParsePatternPolicy("background-pattern", pattern);
                     MapStyleExpression alpha = paint.TryGetProperty("background-opacity", out JsonElement patternOpacity)
-                        ? MapStyleExpression.Parse(patternOpacity.GetRawText()) : MapStyleExpression.Parse("1");
+                        ? MapLibreDynamicPaint.ParseNumericPolicy("background-opacity", patternOpacity) : MapStyleExpression.Parse("1");
                     var patternRule = new MapStyleRule(minZoom: Math.Min(minZoom, 22.999), maxZoom: Math.Min(maxZoom, 23), visibilityExpression: visibilityExpression);
                     layers.Add(MapStyleLayer.BackgroundPatternPass(rasters, selector, patternRule, alpha));
                     hasBackground = true;
@@ -249,8 +249,8 @@ public static class MapLibreStyle
                     throw new NotSupportedException("Fill patterns require a prepared raster catalog.");
                 }
 
-                var selector = MapStyleExpression.Parse(fillPattern.GetRawText());
-                MapStyleExpression? opacity = paint.TryGetProperty("fill-opacity", out JsonElement fillOpacity) ? MapStyleExpression.Parse(fillOpacity.GetRawText()) : null;
+                MapStyleExpression selector = MapLibreDynamicPaint.ParsePatternPolicy("fill-pattern", fillPattern);
+                MapStyleExpression? opacity = paint.TryGetProperty("fill-opacity", out JsonElement fillOpacity) ? MapLibreDynamicPaint.ParseNumericPolicy("fill-opacity", fillOpacity) : null;
                 layers.Add(LayerOpacityStyle(FillAntialiasStyle(MapStyleLayer.FillPatternPass(sourceLayer, rasters, selector, rule, opacity, translation, translationExpression), paint), original, type));
                 continue;
             }
@@ -419,7 +419,7 @@ public static class MapLibreStyle
                     throw new NotSupportedException("Line patterns require prepared color images and cannot combine dash/gradient.");
                 }
 
-                var selector = MapStyleExpression.Parse(linePattern.GetRawText());
+                MapStyleExpression selector = MapLibreDynamicPaint.ParsePatternPolicy("line-pattern", linePattern);
                 MapStyleExpression? alpha = originalLine.TryGetProperty("line-opacity", out JsonElement opacityValue) ? MapLibreDynamicPaint.ParseNumericPolicy("line-opacity", opacityValue) : null;
                 MapStyleExpression floorWidth = originalLine.TryGetProperty("line-width", out JsonElement widthValue) ? MapLibreDynamicPaint.ParseNumericPolicy("line-width", widthValue) : MapStyleExpression.Parse("1");
                 for (int pass = firstPass; pass < layers.Count; pass++)

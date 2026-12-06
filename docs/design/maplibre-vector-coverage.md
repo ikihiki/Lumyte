@@ -34,7 +34,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `paint.fill-outline-color`: 基本対応（明示色literal／対応済み式、1 logical pixelの輪郭。既定境界AAとの仕様差分は未検証）
 - `paint.fill-translate`: 基本対応（literal／zoom-only式、logical pixels。GPU画素比較は未検証）
 - `paint.fill-translate-anchor`: 基本対応（literal map／viewport、回転なしcameraで同一軸）
-- `paint.fill-pattern`: 制限付き（prepared raster catalogのliteral／feature・camera式、world位相反復・pixelRatio・独立fill-opacity・translate追従。穴は既存nonzero windingでclip、欠損名はfill省略。outline併用／legacy stops／crossfade／SDF／公式位相比較未対応。Vulkanでsubregion・穴・透明度・移動・DPI1/2検証）
+- `paint.fill-pattern`: 制限付き（prepared raster catalogのliteral／feature・整数camera式／legacy identity・interval・categorical・composite、world位相反復・pixelRatio・独立fill-opacityとlegacy数値関数・translate追従。穴は既存nonzero windingでclip、欠損名はfill省略。outline併用は仕様上禁止、crossfade／SDF／公式位相比較未対応。Vulkanでsubregion・穴・透明度・移動・DPI1/2検証）
 - `paint.fill-rounded-corner-distance`: 制限付き（literal／camera-only式、ground meters[0,40075017]。source vertexごとのMercator緯度・zoom換算、隣接辺の半長でtrimを制限するquadratic角丸、solid／pattern／outline共通path。buffer緯度clamp・最大65536頂点・事前CPU予約。tile切断辺の復元・厳密円弧・公式golden比較は未完）
 
 ### line
@@ -56,7 +56,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `paint.line-offset`: 制限付き（literal／feature・zoom式、signed logical pixels、絶対値上限512。solid／dash／gradient／pattern共通、miter長を4倍で制限。patternの正負offsetはVulkan検証、公式joint／seam比較未完）
 - `paint.line-blur`: 制限付き（literal／feature・camera式／対応済みlegacy関数、logical pixels[0,64]。nativeの16段階weighted width-mask近似をpaint前に合成、solid／dash／gap共通。単一stroke内の重なりalphaを保持、生成容量事前制限。Gaussian／公式gamma・butt端の接線方向blur・fragment間overlapの一致・transition未対応）
 - `paint.line-dasharray`: 基本対応（literal／対応済み式）
-- `paint.line-pattern`: 制限付き（prepared color catalog、文字列literal／feature・整数zoom式、widthは整数zoomで横周期・連続zoomで線幅、独立opacity・line-color無視、translate／blur・閉polygon ring。literal／feature・camera offset／gapは既存bounded miter、両bandで一つのcenterline画像を共有し中央をmask。source metricsがあれば開始phaseを保持、MVTはpath-local。全件preflight／Native座標・capacity上限。selected幅power-of-two2..512、SDF／crossfade／公式join・seam比較未対応、dash／gradient併用禁止）
+- `paint.line-pattern`: 制限付き（prepared color catalog、文字列literal／feature・整数zoom式／legacy identity・interval・categorical・composite、widthは整数zoomで横周期・連続zoomで線幅、独立opacity・line-color無視、translate／blur・閉polygon ring。literal／feature・camera offset／gapは既存bounded miter、両bandで一つのcenterline画像を共有し中央をmask。source metricsがあれば開始phaseを保持、MVTはpath-local。全件preflight／Native座標・capacity上限。selected幅power-of-two2..512、SDF／crossfade／公式join・seam比較未対応、dash／gradient併用禁止）
 - `paint.line-gradient`: 制限付き（validated inline GeoJSON lineMetrics:true／explicit prepared-source schema、pure line-progress色式を65 sampleで事前準備、original source fractionsをnativeへ転送。literal／feature・camera／legacy opacity、translate／blur／gap／offset、全件preflightと容量予約。generic MVTは拒否、dash／pattern併用は仕様上禁止。明示zoom0..16 tile clip・source fraction保持・buffer・有限登録／Session接続対応。URL／汎用source自動化・step厳密再現／公式比較は未完）
 
 ### circle
@@ -79,7 +79,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 
 - `layout.visibility`: 基本対応（literal／camera式 visible/none。属性依存は拒否、GPU比較未検証）
 - `paint.background-color`: 基本対応（literal／camera式、任意のpainter順序・複数背景・zoom範囲。GPU比較未検証）
-- `paint.background-pattern`: 制限付き（prepared raster catalogのliteral／camera式、world原点反復・pixelRatio・fractional zoom拡大・独立opacity・順序／visibility。欠損名はpass省略、SDF／crossfade／公式位相比較未対応。Vulkanでsubregion反復・pan・alpha・DPI1/2実画素検証）
+- `paint.background-pattern`: 制限付き（prepared raster catalogのliteral／整数camera式／legacy camera stops、world原点反復・pixelRatio・fractional zoom拡大・独立opacityとlegacy数値関数・順序／visibility。欠損名はpass省略、SDF／crossfade／公式位相比較未対応。Vulkanでsubregion反復・pan・alpha・DPI1/2実画素検証）
 - `paint.background-opacity`: 基本対応（literal／camera式、任意のpainter順序・複数背景・zoom範囲。GPU比較未検証）
 
 ### symbol
@@ -2771,3 +2771,25 @@ Logs: `/tmp/lumyte-pattern-gap-offset-session-verified.log`,
 `/tmp/lumyte-pattern-gap-offset-sources.log`. Native factory/shaders unchanged.
 Nearest-line mapping at bends/caps, quantized/offset arclength drift, MVT seams,
 crossfade and official/Browser parity remain LIMITED. All local/unpushed.
+
+### Unified discrete image-name policies
+
+Background/fill/line patterns normalize supported legacy identity, categorical,
+interval/default-exponential and composite image-name functions as discrete
+string policies. All selectors evaluate at integer zoom; numeric opacity remains
+continuous and fill/background now accept shared legacy numeric policies.
+Wrong/missing identity/numeric attributes use typed declared string default or
+empty name; background feature dependency rejects. Outputs/defaults<=513 chars,
+property names<=1024, stops<=4096; composite lowering copies each local group,
+not the entire original table for every group. Existing expression bounds apply.
+Pinned fill-outline-color excludes fill-pattern, so that combination remains
+explicitly rejected rather than counted as compatible missing functionality.
+
+Official Fallout Session1049 passed0skip (53 software-Vulkan cases), source/style/
+HTTP326 passed0skip. New23 CPU cases plus36 native readbacks cover fractional1.5
+versus integer2 selectors, independent continuous alpha, cropped red/blue images,
+DPI1/1.5/2, fill hole/line exterior, actual camera assertion and retained equality.
+Logs: `/tmp/lumyte-pattern-policy-bounded-session-final.log`,
+`/tmp/lumyte-pattern-policy-bounded-sources-final.log`. No native implementation
+changes, no transition/crossfade/availability or official differential claim.
+Local/unpushed; all borrowed owner/submission lifetime contracts unchanged.

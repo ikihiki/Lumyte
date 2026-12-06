@@ -574,3 +574,33 @@ content version. No fetching/upload/adoption occurs in preparation or Record.
 Font catalogs and automatic all-resource construction remain unfinished.
 Crossfade, resolved-image fallback expressions beyond current string operators,
 complex bend/cap/seam parity and official/Browser comparisons remain unfinished.
+
+### Discrete image-name functions and independent pattern opacity
+
+Background, fill and line patterns now normalize supported legacy image-name
+functions as discrete policies. Identity uses a typed string assertion and an
+explicit image-name default (empty name when absent); numeric/string/boolean
+attributes are not implicitly coerced. Categorical and numeric interval stops,
+including composite source/zoom groups, select names without string or color
+interpolation. Legacy exponential/default functions with string outputs lower
+to discrete intervals; composite zoom groups also step rather than interpolate.
+All outputs/defaults must be strings of at most513 characters; stop count is
+bounded at4096 and feature property names at1024 characters. Composite lowering
+copies only function settings and each local stop group, never the entire
+original stop table once per group. Missing or
+wrong-typed numeric interval attributes select the declared default, otherwise
+an empty name. A name absent from the prepared catalog omits that paint.
+
+All three image selectors evaluate at integer camera zoom, including modern
+camera expressions (fill/background previously used fractional zoom). Geometry,
+world-aligned pattern transform and numeric opacity still evaluate at current
+continuous zoom. Fill/background pattern opacity now accepts the same supported
+legacy typed numeric policies as other paint. Background image and opacity
+policies must remain feature independent. Source-property functions on background
+reject rather than read a fabricated empty feature.
+
+This does not implement transition/crossfade or resolved-image availability
+operators. Prepared owners, submission leases, recording preflight budgets and
+zero-acquisition Record contracts are unchanged. The pinned fill-outline-color
+requires no fill-pattern; explicit outline/pattern combination remains rejected,
+not a planned missing composition feature.

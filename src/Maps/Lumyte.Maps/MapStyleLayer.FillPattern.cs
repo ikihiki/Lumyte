@@ -63,7 +63,7 @@ public sealed partial class MapStyleLayer
             return null;
         }
 
-        if (FillPatternExpression!.Evaluate(feature, camera.Zoom) is not string name)
+        if (FillPatternExpression!.Evaluate(feature, Math.Floor(camera.Zoom)) is not string name)
         {
             throw new InvalidOperationException("Fill pattern must produce an image name.");
         }

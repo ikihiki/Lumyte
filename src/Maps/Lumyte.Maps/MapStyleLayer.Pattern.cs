@@ -63,7 +63,7 @@ public sealed partial class MapStyleLayer
             return null;
         }
 
-        if (BackgroundPatternExpression!.Evaluate(_translationFeature, camera.Zoom) is not string name)
+        if (BackgroundPatternExpression!.Evaluate(_translationFeature, Math.Floor(camera.Zoom)) is not string name)
         {
             throw new InvalidOperationException("Background pattern must produce an image name.");
         }
