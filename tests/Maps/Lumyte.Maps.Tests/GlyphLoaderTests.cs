@@ -1,0 +1,272 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using Lumyte.Maps.Http;
+using Lumyte.Maps.Mvt;
+using Xunit;
+
+namespace Lumyte.Maps.Tests;
+
+/// <summary>Counted native glyph acquisition, scoped font segments and drained transport/decode ownership.</summary>
+public sealed class GlyphLoaderTests
+{
+    /// <summary>Actual native HTTP sends only the selected encoded font segment and decodes independent CPU data.</summary>
+    /// <returns>Loopback request, bitmap and owner cleanup assertions.</returns>
+    [Fact]
+    public async Task NativeGlyphAcquisitionAsync()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var policy = new HttpMvtPolicy(new Uri("http://127.0.0.1:" + port + "/maps/"), "public", maxInFlight: 1);
+        MapLibreGlyphRequest request = Request(policy, "Noto Sans");
+        byte[] payload = Payload(request);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        Task<string?> server = Task.Run(async () =>
+        {
+            using TcpClient peer = await listener.AcceptTcpClientAsync(deadline.Token);
+            using NetworkStream stream = peer.GetStream();
+            using var reader = new StreamReader(stream, Encoding.ASCII, false, 1024, true);
+            string? first = await reader.ReadLineAsync(deadline.Token);
+            while (!string.IsNullOrEmpty(await reader.ReadLineAsync(deadline.Token)))
+            {
+            }
+
+            byte[] headers = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Length: " + payload.Length + "\r\nConnection: close\r\n\r\n");
+            await stream.WriteAsync(headers, deadline.Token);
+            await stream.WriteAsync(payload, deadline.Token);
+            return first;
+        });
+        MapLibreGlyphRange result;
+        await using (var loader = new HttpMapLibreGlyphLoader(policy, Profile(), 4096))
+        {
+            result = await loader.LoadAsync(request, deadline.Token);
+        }
+
+        Assert.Equal("GET /maps/fonts/Noto%20Sans/0-255.pbf HTTP/1.1", await server);
+        Array.Fill(payload, (byte)0);
+        Assert.Equal("Noto Sans", result.FontStack);
+        Assert.Equal(56, Assert.Single(result.Glyphs).Bitmap.Length);
+        Assert.All(result.Glyphs[0].Bitmap, value => Assert.Equal((byte)123, value));
+    }
+
+    /// <summary>Compression, counted/declared size, redirect and wrong PBF identities reject then release admission.</summary>
+    /// <param name="failure">Failure response profile.</param>
+    /// <returns>Failure and subsequent same-loader success.</returns>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    public async Task ResponseLimitsAndRecoveryAsync(int failure)
+    {
+        HttpMvtPolicy policy = Policy();
+        MapLibreGlyphRequest request = Request(policy);
+        var handler = new Handler(index =>
+        {
+            byte[] bytes = Payload(request, failure == 3 && index == 1 ? "Wrong" : null, failure == 5 && index == 1 ? "256-511" : null);
+            var response = new HttpResponseMessage(index == 1 && failure == 4 ? HttpStatusCode.Redirect : HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
+            if (index == 1 && failure == 0)
+            {
+                response.Content.Headers.ContentEncoding.Add("gzip");
+            }
+
+            if (index == 1 && failure == 1)
+            {
+                response.Content.Headers.ContentLength = 4097;
+            }
+
+            if (index == 1 && failure == 2)
+            {
+                response.Content = new StreamContent(new NoLengthBody(new byte[4097]));
+            }
+
+            return response;
+        });
+        using var client = new HttpClient(handler);
+        await using var loader = HttpMapLibreGlyphLoader.BorrowTrustedClient(policy, Profile(), client, true, 4096);
+        if (failure == 4)
+        {
+            await Assert.ThrowsAsync<HttpRequestException>(() => loader.LoadAsync(request));
+        }
+        else
+        {
+            await Assert.ThrowsAsync<InvalidDataException>(() => loader.LoadAsync(request));
+        }
+
+        Assert.Single((await loader.LoadAsync(request)).Glyphs);
+        Assert.Equal(2, handler.Count);
+    }
+
+    /// <summary>Original template proof cannot widen a loader's narrower scope or alter generic encoded-URI rules.</summary>
+    /// <returns>No-request scope/ownership/aggregate-residency assertions.</returns>
+    [Fact]
+    public async Task PolicyAndReservationGuardsAsync()
+    {
+        HttpMvtPolicy policy = Policy();
+        MapLibreGlyphRequest request = Request(policy);
+        var handler = new Handler(_ => new(HttpStatusCode.OK) { Content = new ByteArrayContent(Payload(request)) });
+        using var client = new HttpClient(handler);
+        Assert.Throws<ArgumentException>(() => HttpMapLibreGlyphLoader.BorrowTrustedClient(policy, Profile(), client, false, 4096));
+        client.DefaultRequestHeaders.Add("X-Test", "unexpected");
+        Assert.Throws<ArgumentException>(() => HttpMapLibreGlyphLoader.BorrowTrustedClient(policy, Profile(), client, true, 4096));
+        client.DefaultRequestHeaders.Clear();
+        var narrow = new HttpMvtPolicy(new Uri("https://example.test/maps/other/"), "public", maxInFlight: 1);
+        await using (var loader = HttpMapLibreGlyphLoader.BorrowTrustedClient(narrow, Profile(), client, true, 4096))
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => loader.LoadAsync(request));
+        }
+
+        Assert.Equal(0, handler.Count);
+        Assert.False(handler.Disposed);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new HttpMapLibreGlyphLoader(policy, new("too-large", maxReservationBytesPerTile: policy.MaxResidentBytes), 4096));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new HttpMapLibreGlyphLoader(policy, new("small-input", maxInputBytes: 1), 4096));
+    }
+
+    /// <summary>Owner stop does not abandon an uncooperative admitted body or release its response early.</summary>
+    /// <returns>Nonqueued admission, pending drain, late cleanup and borrowed ownership checks.</returns>
+    [Fact]
+    public async Task StopDrainsUncooperativeBodyAsync()
+    {
+        HttpMvtPolicy policy = Policy();
+        MapLibreGlyphRequest request = Request(policy);
+        var body = new SlowBody(Payload(request));
+        var handler = new Handler(_ => new(HttpStatusCode.OK) { Content = new StreamContent(body) });
+        using var client = new HttpClient(handler);
+        var loader = HttpMapLibreGlyphLoader.BorrowTrustedClient(policy, Profile(), client, true, 4096);
+        Task<MapLibreGlyphRange> active = loader.LoadAsync(request);
+        await body.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => loader.LoadAsync(request));
+        ValueTask stopped = loader.DisposeAsync();
+        Assert.False(stopped.IsCompleted);
+        Assert.False(body.Disposed);
+        body.Release.TrySetResult();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => active);
+        await stopped;
+        await loader.DisposeAsync();
+        Assert.True(body.Disposed);
+        Assert.False(handler.Disposed);
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => loader.LoadAsync(request));
+    }
+
+    /// <summary>Caller cancellation and the total loader deadline release admission without retrying or caching.</summary>
+    /// <param name="deadline">Use the owner deadline instead of explicit caller cancellation.</param>
+    /// <returns>Cancellation followed by successful new acquisition.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CancellationAndDeadlineAsync(bool deadline)
+    {
+        var policy = new HttpMvtPolicy(new Uri("https://example.test/maps/"), "public", maxInFlight: 1, deadline: TimeSpan.FromMilliseconds(300), maxRetryAfter: TimeSpan.Zero);
+        MapLibreGlyphRequest request = Request(policy);
+        var handler = new CancellableHandler(Payload(request));
+        using var client = new HttpClient(handler);
+        await using var loader = HttpMapLibreGlyphLoader.BorrowTrustedClient(policy, Profile(), client, true, 4096);
+        using var caller = new CancellationTokenSource();
+        Task<MapLibreGlyphRange> active = loader.LoadAsync(request, caller.Token);
+        await handler.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        if (!deadline)
+        {
+            caller.Cancel();
+        }
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => active);
+        Assert.Single((await loader.LoadAsync(request)).Glyphs);
+        Assert.Equal(2, handler.Count);
+    }
+
+    private static HttpMvtPolicy Policy() => new(new Uri("https://example.test/maps/"), "public", maxInFlight: 1);
+
+    private static MapTileLoadProfile Profile() => new("glyphs", maxInputBytes: 4096, maxDecodedBytes: 65536, maxAttributeBytes: 4096, maxFeatures: 256, maxVertices: 65536, maxReservationBytesPerTile: 131072);
+
+    private static MapLibreGlyphRequest Request(HttpMvtPolicy policy, string font = "Font")
+        => MapLibreGlyphSource.Parse("{\"version\":8,\"glyphs\":\"fonts/{fontstack}/{range}.pbf\"}", new Uri(policy.Scope, "style.json"), policy)!.CreateRequest([font], 0);
+
+    private static byte[] Payload(MapLibreGlyphRequest request, string? font = null, string? range = null)
+    {
+        byte[] glyph = Join(Field(1, 65), Field(2, Enumerable.Repeat((byte)123, 56).ToArray()), Field(3, 1), Field(4, 2), Field(5, 0), Field(6, 0), Field(7, 9));
+        return Field(1, Join(Field(1, Encoding.UTF8.GetBytes(font ?? request.FontStack)), Field(2, Encoding.UTF8.GetBytes(range ?? "0-255")), Field(3, glyph)));
+    }
+
+    private static byte[] Field(int field, byte[] value) => Join(Varint((uint)((field << 3) | 2)), Varint((uint)value.Length), value);
+
+    private static byte[] Field(int field, uint value) => Join(Varint((uint)(field << 3)), Varint(value));
+
+    private static byte[] Join(params byte[][] parts) => parts.SelectMany(part => part).ToArray();
+
+    private static byte[] Varint(uint value)
+    {
+        var bytes = new List<byte>();
+        do
+        {
+            byte current = (byte)(value & 127);
+            value >>= 7;
+            bytes.Add(value == 0 ? current : (byte)(current | 128));
+        }
+        while (value != 0);
+        return bytes.ToArray();
+    }
+
+    private sealed class Handler(Func<int, HttpResponseMessage> response) : HttpMessageHandler
+    {
+        internal int Count { get; private set; }
+
+        internal bool Disposed { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(response(++Count));
+
+        protected override void Dispose(bool disposing)
+        {
+            Disposed = true;
+            base.Dispose(disposing);
+        }
+    }
+
+    private sealed class CancellableHandler(byte[] bytes) : HttpMessageHandler
+    {
+        internal TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        internal int Count { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (++Count == 1)
+            {
+                Started.TrySetResult();
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+
+            return new(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
+        }
+    }
+
+    private sealed class NoLengthBody(byte[] bytes) : MemoryStream(bytes)
+    {
+        public override bool CanSeek => false;
+    }
+
+    private sealed class SlowBody(byte[] bytes) : MemoryStream(bytes)
+    {
+        internal TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        internal bool Disposed { get; private set; }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            Started.TrySetResult();
+            await Release.Task;
+            return await base.ReadAsync(buffer, CancellationToken.None);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            Disposed = true;
+            base.Dispose(disposing);
+        }
+    }
+}

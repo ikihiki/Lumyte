@@ -63,6 +63,7 @@ managed領域の課金で、process RSS／protobuf runtimeの全内部領域を�
 入力はDecode中に変更しないでください。完了後は入力を変更・解放してもsnapshotは独立します。
 wire scanとglyph処理の境界でtokenを検査し、キャンセル／不正入力は部分結果を返しません。
 
-これはCPU bitmap／metricsの準備だけです。glyph URL取得・cache・shaping・atlas upload・
-描画への接続はまだありません。SDFのrange／contour／sampling profileを推測せず、既存GPU
+これはCPU bitmap／metricsの準備だけです。URL選択・有限Unicode demand・取得は別の
+Lumyte.Maps.HttpのMapLibreGlyphSource／HttpMapLibreGlyphLoaderが担当します。cache・shaping・
+atlas upload・描画への自動接続はまだありません。SDFのrange／contour／sampling profileを推測せず、既存GPU
 owner・submission完了・MapSession stop契約を変更しません。

@@ -65,10 +65,26 @@ internal sealed class HttpMapDocumentReader : IAsyncDisposable
     /// <param name="parse">Bounded synchronous parser executed within admission and deadline scope.</param>
     /// <param name="cancellationToken">Caller stop signal, linked with loader stop and total deadline.</param>
     /// <returns>Copied metadata independent of loader/response lifetimes.</returns>
-    internal async Task<T> LoadAsync<T>(Uri uri, Func<string, Uri, CancellationToken, T> parse, CancellationToken cancellationToken)
+    internal Task<T> LoadAsync<T>(Uri uri, Func<string, Uri, CancellationToken, T> parse, CancellationToken cancellationToken)
+        => LoadCoreAsync(
+            uri,
+            _policy.Validate,
+            (bytes, address, token) =>
+            {
+                ReadOnlySpan<byte> span = bytes.Span;
+                int bom = span.Length >= 3 && span[0] == 239 && span[1] == 187 && span[2] == 191 ? 3 : 0;
+                string json = new UTF8Encoding(false, true).GetString(span[bom..]);
+                return parse(json, address, token);
+            },
+            cancellationToken);
+
+    internal Task<T> LoadGlyphAsync<T>(MapLibreGlyphRequest request, Func<ReadOnlyMemory<byte>, Uri, CancellationToken, T> parse, CancellationToken cancellationToken)
+        => LoadCoreAsync(request.Uri, _ => request.ValidatePolicy(_policy), parse, cancellationToken);
+
+    private async Task<T> LoadCoreAsync<T>(Uri uri, Action<Uri> validate, Func<ReadOnlyMemory<byte>, Uri, CancellationToken, T> parse, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(uri);
-        _policy.Validate(uri);
+        validate(uri);
         if (uri.AbsoluteUri.Length > 2048)
         {
             throw new ArgumentException("Document URI capacity exceeded.");
@@ -118,9 +134,7 @@ internal sealed class HttpMapDocumentReader : IAsyncDisposable
             }
 
             linked.Token.ThrowIfCancellationRequested();
-            int bom = count >= 3 && bytes[0] == 239 && bytes[1] == 187 && bytes[2] == 191 ? 3 : 0;
-            string json = new UTF8Encoding(false, true).GetString(bytes, bom, count - bom);
-            T result = parse(json, uri, linked.Token);
+            T result = parse(bytes.AsMemory(0, count), uri, linked.Token);
             linked.Token.ThrowIfCancellationRequested();
             return result;
         }

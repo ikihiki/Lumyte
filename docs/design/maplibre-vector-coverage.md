@@ -2035,3 +2035,55 @@ verification; final boundary hardening was followed by the complete suite again.
 No implemented-unverified work remains in this group. No new GPU/Browser/AOT or
 live glyph-service evidence is claimed. Changes remain local/unpushed and the
 comprehensive objective remains unfinished.
+
+## Local scoped glyph demand / native acquisition group
+
+MapLibreStyleDocument.SelectGlyphs and immutable MapLibreGlyphSource select the
+original-scope standard trailing /{fontstack}/{range}.pbf template. The fixed
+prefix must be unencoded and contain no unknown placeholders/backslash. One to16
+unique ordered font names are validated (<=256 UTF16 units each, no stack/path/
+query/fragment/percent/control injection or malformed Unicode); only this single
+font-stack segment is encoded. Original source and loader scopes are both checked
+through immutable request proof. Generic HttpMvtPolicy encoded-path rejection is
+unchanged; the public glyph loader accepts no arbitrary URI or validator callback.
+
+Finite Plan consumes at most256 strings/65536 total UTF16 units, validates scalars,
+deduplicates/sorts256-codepoint ranges, bounds request count by explicit<=256 and
+policy entry capacity, and bounds returned conservative source/font/URI metadata.
+Supplementary scalars do not create surrogate-half requests. Font/text input
+containers are not retained. Preparation creates no HTTP requests, bitmap cache or GPU
+owners. Returned metadata and CPU snapshots remain caller-owned with separate
+aggregate budgets; limits are not process-wide .NET/TLS memory accounting.
+
+HttpMapLibreGlyphLoader composes counted binary acquisition with the prior PBF
+parser under the same nonqueued admission/linked caller-stop/total-deadline/owner-
+stop lifetime. Constructor requires body cap within profile input and reserves
+body+1 plus explicit decode reservation for every admitted operation; existing
+shared reader buffer guards remain. Native redirects/decompression/cookies/proxy/
+retry/cache stay disabled; borrowed-client trust/header and ownership rules remain.
+The shared reader now has one binary core and the old strict UTF8/BOM JSON adapter,
+so style/TileJSON behavior must continue passing the full regression suite. Stop
+waits for actual body/response/parser cleanup, even uncooperative borrowed streams.
+
+This is CPU acquisition only, not atlas packing/upload, inferred distance encoding,
+font shaping, MapSession glyph rendering, automatic global cache or glyph-service
+compatibility for every URL/server. Query/alternate template forms reject. No new
+native drawing/submission pins, GPU owner transfer or Browser/AOT evidence here.
+
+Full official Fallout Maps tile/HTTP276 passed/0 skipped
+(/tmp/lumyte-glyph-acquisition-success.log;538ms tests/35s group), with33 new glyph
+selection/transport regressions and all prior MVT/PBF/style/TileJSON/source tests.
+Source fixtures prove Unicode/space/comma segment encoding, scalar range ordering,
+container independence, immutable views, exact metadata budgets, font/path/scope/
+template/count/Unicode guards and cancellation. Actual native loopback HTTP sends
+the encoded font path and decodes copied bitmap bytes after response/owner cleanup.
+Borrowed-client tests cover compression, declared and truly uncounted body caps,
+wrong font/range PBF identity, redirect rejection then admission recovery, narrower
+loader scope/no request, handler trust/header/aggregate reservation/input guards,
+caller vs total deadline recovery, and nonqueued stop draining an uncooperative
+body before response cleanup without disposing the borrowed client. Formatting/
+declaration analyzers and a short-deadline test's incompatible default Retry-After
+policy were corrected before full verification; transport safeguards were retained.
+No implemented-unverified changes remain in this group. No live external glyph
+service, new GPU rendering, Browser/AOT, atlas/upload/cache or official golden
+parity evidence is claimed. Progress remains local/unpushed; objective unfinished.

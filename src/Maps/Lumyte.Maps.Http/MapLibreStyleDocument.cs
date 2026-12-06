@@ -111,6 +111,12 @@ public sealed class MapLibreStyleDocument
     public IReadOnlyList<MapLibreSpriteSource> SelectSprites(int pixelRatio = 1, CancellationToken cancellationToken = default)
         => MapLibreSpriteSource.Parse(Json, Uri, _policy, pixelRatio, cancellationToken);
 
+    /// <summary>Selects a bounded glyph URL template without requesting font data.</summary>
+    /// <param name="cancellationToken">Preparation stop signal.</param>
+    /// <returns>Original-scope glyph selection, or null if no glyph service is declared.</returns>
+    public MapLibreGlyphSource? SelectGlyphs(CancellationToken cancellationToken = default)
+        => MapLibreGlyphSource.Parse(Json, Uri, _policy, cancellationToken);
+
     /// <summary>Resolves an explicit finite vector selection outside recording, without publishing partial metadata.</summary>
     /// <param name="loader">Caller-owned bounded TileJSON transport, never disposed by this operation.</param>
     /// <param name="sourceIds">One to16 unique selected style source ids.</param>

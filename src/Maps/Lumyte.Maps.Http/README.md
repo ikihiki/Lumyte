@@ -239,3 +239,35 @@ arbitrary resampling, Browser transports or a complete compatible renderer.
 Registration/selection metadata and parser scratch remain separately bounded from
 transport cache and tile decode/residency budgets. Creating additional groups is
 an explicit additional owner/budget, never an implicit shared instance.
+
+## 明示的なglyph rangeの準備と取得
+
+`MapLibreStyleDocument.SelectGlyphs()`は、`glyphs`未指定ならnull、それ以外は元のscopeを
+保持する`MapLibreGlyphSource`を返します。対応URL形は末尾`/{fontstack}/{range}.pbf`です。
+固定prefixに未知placeholder・percent escape・backslashを認めず、元のorigin/directoryを
+検証します。font名は1〜16個、各256文字まで、一意・順序保持で、path separator／comma／
+query／fragment／percent／control／不正UTF16などを拒否します。許可されたfont名だけを
+1つのpath segmentへpercent encodeするため、空白や日本語font名も使用できます。
+汎用`HttpMvtPolicy.Validate(Uri)`のencoded-path拒否は変えていません。
+
+`CreateRequest(fonts, rangeStart)`は明示的な256コードポイント範囲、`Plan(fonts, texts, ...)`
+は最大256文字列・合計65536 UTF16 unitsからUnicode scalar単位で必要範囲を抽出します。
+重複範囲を除き昇順で返し、surrogate半分を別requestにしません。範囲数は最大256かつpolicy
+entry上限内（既定128）、返却metadataは別の明示予算で検査します。空文字列群は空planです。
+planは取得・cache・bitmap・font/GPU ownerを作らず、出力後は元のlist／文字列配列と独立します。
+
+`HttpMapLibreGlyphLoader(policy, decodeProfile, maxGlyphBytes)`は生成済みrequestだけを受け、
+元のsource scopeとloader scopeの両方を検査します。arbitrary encoded URIは受けません。
+counted body capは既定256KiB・最大4MiBで、profile入力上限にも収まる必要があります。
+`(body cap+1 + decode reservation) * MaxInFlight`がownerのresident予算内にあることを
+構築時に検証し、既存共通readerの保守的なbuffer/scratch guardも維持します。
+例えば既定64MiB／4並列policyではdecode reservationを8MiB程度に明示的に制限できます。
+各ownerの予算は独立しており、複数ownerと返却snapshotの合計予算はホストが管理してください。
+
+取得はredirect／decompression／retry／cookie／proxy／暗黙cacheなしのnative GETです。
+body読取りと既存glyph PBF decoderまでcaller／total deadline／owner stopを連結し、過剰な
+同時要求はqueueせず失敗させます。DisposeAsyncは新規受付を止め、未協力の進行中bodyも
+終了・response解放するまで待ちます。BorrowTrustedClientは既存と同じ未検証handler契約の
+明示承認と空default headersが必要で、borrowed clientは解放しません。
+返却CPU bitmap／metricsはresponseと独立しますが、atlas upload／SDF encoding profile／
+文字整形／MapSession描画への自動接続はまだありません。Browserのstrict transportは非対応です。
