@@ -279,7 +279,7 @@ public sealed partial class MapStyleLayer
         }
 
         if (TranslationExpression.Evaluate(_translationFeature, zoom) is not IReadOnlyList<object?> values ||
-            values.Count != 2 || values[0] is not double x || values[1] is not double y ||
+            values.Count != 2 || !MapStyleNumber.TryGet(values[0], out double x) || !MapStyleNumber.TryGet(values[1], out double y) ||
             !float.IsFinite((float)x) || !float.IsFinite((float)y))
         {
             throw new InvalidOperationException("Translation expression must produce two finite numbers.");
@@ -308,7 +308,7 @@ public sealed partial class MapStyleLayer
             : result is string text && MapStyleColor.TryParse(text, out SRgba<float> parsed) ? parsed
             : throw new InvalidOperationException("Background color must produce a color.");
         double opacity = BackgroundOpacityExpression is null ? 1
-            : BackgroundOpacityExpression.Evaluate(_translationFeature, zoom) is double value ? value
+            : MapStyleNumber.TryGet(BackgroundOpacityExpression.Evaluate(_translationFeature, zoom), out double value) ? value
             : throw new InvalidOperationException("Background opacity must produce a number.");
         if (!double.IsFinite(opacity) || opacity < 0 || opacity > 1)
         {
@@ -329,7 +329,7 @@ public sealed partial class MapStyleLayer
             return LineOffset;
         }
 
-        if (LineOffsetExpression.Evaluate(feature, zoom) is not double value || !double.IsFinite(value) || Math.Abs(value) > 512)
+        if (!MapStyleNumber.TryGet(LineOffsetExpression.Evaluate(feature, zoom), out double value) || !double.IsFinite(value) || Math.Abs(value) > 512)
         {
             throw new InvalidOperationException("Line offset must produce a finite number in [-512,512].");
         }
@@ -344,7 +344,7 @@ public sealed partial class MapStyleLayer
     public float ResolveLineGapWidth(MapTileFeature feature, double zoom)
     {
         double gap = LineGapWidthExpression is null ? LineGapWidth
-            : LineGapWidthExpression.Evaluate(feature, zoom) is double value ? value
+            : MapStyleNumber.TryGet(LineGapWidthExpression.Evaluate(feature, zoom), out double value) ? value
             : throw new InvalidOperationException("Line gap must produce a number.");
         if (!double.IsFinite(gap) || gap < 0 || gap > 512)
         {
@@ -380,7 +380,7 @@ public sealed partial class MapStyleLayer
 
         if (CircleBlurExpression is not null)
         {
-            if (CircleBlurExpression.Evaluate(feature, zoom) is not double value || !double.IsFinite(value) || value < 0 || value > 64)
+            if (!MapStyleNumber.TryGet(CircleBlurExpression.Evaluate(feature, zoom), out double value) || !double.IsFinite(value) || value < 0 || value > 64)
             {
                 throw new InvalidOperationException("Circle blur must produce a finite number in[0,64].");
             }

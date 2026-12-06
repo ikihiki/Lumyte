@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Lumyte.Maps;
 
 /// <summary>Immutable typed attribute and continuous-zoom selection for one ordered paint pass.</summary>
@@ -98,14 +96,8 @@ public sealed partial class MapStyleRule
             return 0;
         }
 
-        object? result = SortKeyExpression.Evaluate(feature, zoom);
-        if (result is not (double or float or long or ulong or int or decimal))
-        {
-            throw new InvalidOperationException("Geometry sort key must produce a finite number.");
-        }
-
-        double value = Convert.ToDouble(result, CultureInfo.InvariantCulture);
-        return double.IsFinite(value) ? value : throw new InvalidOperationException("Geometry sort key must produce a finite number.");
+        return MapStyleNumber.TryGet(SortKeyExpression.Evaluate(feature, zoom), out double value)
+            ? value : throw new InvalidOperationException("Geometry sort key must produce a finite number.");
     }
 
     /// <summary>Resolves zoom range and camera visibility before any feature or paint evaluation.</summary>

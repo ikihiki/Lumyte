@@ -83,7 +83,7 @@ public sealed partial class MapStyleLayer
         if (IconTextFitPaddingExpression is not null)
         {
             if (IconTextFitPaddingExpression.Evaluate(_translationFeature, zoom) is not IReadOnlyList<object?> values || values.Count != 4 ||
-                values[0] is not double top || values[1] is not double right || values[2] is not double bottom || values[3] is not double left ||
+                !MapStyleNumber.TryGet(values[0], out double top) || !MapStyleNumber.TryGet(values[1], out double right) || !MapStyleNumber.TryGet(values[2], out double bottom) || !MapStyleNumber.TryGet(values[3], out double left) ||
                 !double.IsFinite(top) || !double.IsFinite(right) || !double.IsFinite(bottom) || !double.IsFinite(left) ||
                 top < 0 || right < 0 || bottom < 0 || left < 0 || top > 512 || right > 512 || bottom > 512 || left > 512)
             {

@@ -60,7 +60,7 @@ public sealed partial class MapLabelStyle
         }
 
         object? result = CollisionPaddingExpression.Evaluate(feature, zoom);
-        if (result is double scalar && ValidPadding(scalar))
+        if (MapStyleNumber.TryGet(result, out double scalar) && ValidPadding(scalar))
         {
             return new((float)scalar);
         }
@@ -73,7 +73,7 @@ public sealed partial class MapLabelStyle
         Span<float> components = stackalloc float[4];
         for (int index = 0; index < values.Count; index++)
         {
-            if (values[index] is not double value || !ValidPadding(value))
+            if (!MapStyleNumber.TryGet(values[index], out double value) || !ValidPadding(value))
             {
                 throw new InvalidOperationException("Symbol padding components must be finite numbers in[0,512].");
             }

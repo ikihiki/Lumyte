@@ -78,7 +78,7 @@ internal static class MapLibreDynamicPaint
         resolver = (basis, feature, zoom) =>
         {
             object? Value(string key, object? fallback) => expressions.TryGetValue(key, out MapStyleExpression? expression) ? expression.Evaluate(feature, zoom) : fallback;
-            double Number(string key, double fallback) => Value(key, fallback) is { } value ? Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture) : fallback;
+            double Number(string key, double fallback) => Value(key, fallback) is { } value ? MapStyleNumber.Require(value) : fallback;
             object? colorValue = Value(type + "-color", literalColor);
             SRgba<float> color = colorValue is SRgba<float> rgba ? rgba
                 : colorValue is string text && MapStyleColor.TryParse(text, out SRgba<float> parsed) ? parsed : throw new InvalidOperationException("Expected color paint expression result.");
@@ -100,13 +100,7 @@ internal static class MapLibreDynamicPaint
                     return null;
                 }
 
-                object? roundValue = Value("line-round-limit", (double)stroke!.RoundLimit);
-                if (roundValue is not (double or float or long or ulong or int or uint))
-                {
-                    throw new InvalidOperationException("Line round limit must produce a numeric scalar.");
-                }
-
-                double roundLimit = Convert.ToDouble(roundValue, System.Globalization.CultureInfo.InvariantCulture);
+                double roundLimit = MapStyleNumber.Require(Value("line-round-limit", (double)stroke!.RoundLimit));
                 if (!float.IsFinite((float)roundLimit) || roundLimit < 0)
                 {
                     throw new InvalidOperationException("Line round limit must produce a finite nonnegative number.");
@@ -135,7 +129,7 @@ internal static class MapLibreDynamicPaint
                 if (expressions.ContainsKey("line-dasharray"))
                 {
                     IReadOnlyList<object?> array = Value("line-dasharray", null) as IReadOnlyList<object?> ?? throw new InvalidOperationException("Expected dash array.");
-                    pattern = new(array.Select(item => (float)Convert.ToDouble(item, System.Globalization.CultureInfo.InvariantCulture) * width).ToArray());
+                    pattern = new(array.Select(item => (float)MapStyleNumber.Require(item) * width).ToArray());
                 }
                 else if (literalDash is not null)
                 {

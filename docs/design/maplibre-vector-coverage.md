@@ -2428,3 +2428,40 @@ Declaration analyzer issues were fixed before the successful full suite. No
 implemented-unverified work remains in this group; all progress local/unpushed.
 Mesa lavapipe is not hardware/Browser/AOT or official coupled-anchor/history/
 curved-shaping/golden parity. Comprehensive coverage and remaining gaps persist.
+
+## Unified strict numeric style values
+
+One internal MapStyleNumber validator accepts finite primitive CLR numbers
+(double/float/long/ulong/int/uint/short/ushort/byte/sbyte/decimal), not booleans,
+characters, strings or arbitrary convertible objects. Expression numeric operators
+and type assertions, symbol scalar/vector offsets/scale/rotation/opacity/halo/fade/
+padding, camera line policies, geometry translate/offset/gap/blur, pattern opacity,
+fit padding and stable sort use the same representation boundary. Existing per-
+property range/float-cast limits remain; there is no new clamping or string coercion.
+Dynamic geometry numeric paints/round-limit/dash elements no longer call broad
+Convert.ToDouble on arbitrary values. Explicit to-number is unchanged. Existing
+null-to-literal fallback in dynamic paints remains, not full default/type inference.
+
+The O(1) validator allocates no catalogs/arrays/native owners and performs no IO;
+only known sealed primitive conversions run. Existing bounded expressions,
+recording preflight/capacities, immutable source snapshots and submission/stop-drain
+contracts stay unchanged. Raw MVT retains its own typed scalar wire representation;
+hand-authored readonly mixed numeric arrays exercise vector components but no wire
+array format or GeoJSON support is added. Comprehensive coverage is unfinished.
+
+Verified full official Fallout MapsSession867 passed/0 skipped, including34
+actual software-Vulkan tests (/tmp/lumyte-style-numeric-complete.log;3m25s tests),
+and Maps tile/HTTP280 passed/0 skipped
+(/tmp/lumyte-style-numeric-http-complete.log;533ms tests). Thirty-one new CPU cases
+cover11 CLR numeric representations across scalar/vector policies and operators,
+6 nonnumeric/nonfinite rejections,6 dynamic paint string/bool zero-write guards,
+2 dash guards, explicit opt-in conversion and5 actual decoded MVT scalar wire
+formats. New native fixture45 readbacks decodes actual float/double/int64/uint64/
+sint64 fields into circle radius/opacity and vector symbol size/rotation/opacity,
+compares full literal/expression buffers atDPI1/1.5/2 and nonidentity retained
+replay, and asserts independent interior/rotation/outside pixels. Declaration
+analyzers and a fixture inspecting circles through a path-only helper were fixed
+before successful complete suites. No implemented-unverified work remains in this
+group; all changes local/unpushed. Mesa lavapipe is not hardware/Browser/AOT or
+full official defaults/typechecking/operator/pixel parity. Remaining coverage gaps
+and comprehensive objective persist.

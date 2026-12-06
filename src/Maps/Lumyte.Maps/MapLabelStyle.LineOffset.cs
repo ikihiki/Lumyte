@@ -63,7 +63,7 @@ public sealed partial class MapLabelStyle
         Vector2 result = LineOffset;
         if (LineOffsetExpression is not null)
         {
-            if (LineOffsetExpression.Evaluate(feature, zoom) is not IReadOnlyList<object?> pair || pair.Count != 2 || pair[0] is not double x || pair[1] is not double y ||
+            if (LineOffsetExpression.Evaluate(feature, zoom) is not IReadOnlyList<object?> pair || pair.Count != 2 || !MapStyleNumber.TryGet(pair[0], out double x) || !MapStyleNumber.TryGet(pair[1], out double y) ||
                 !double.IsFinite(x) || !double.IsFinite(y) || Math.Abs(x * LineOffsetMultiplier) > 512 || Math.Abs(y * LineOffsetMultiplier) > 512)
             {
                 throw new InvalidOperationException("Line offset must produce two finite numbers within512 local pixels.");

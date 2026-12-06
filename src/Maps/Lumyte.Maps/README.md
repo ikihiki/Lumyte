@@ -222,3 +222,9 @@ point pair／fitは従来どおりです。lineのicon＋text pairは下記の�
 両memberの配置が成立したpairを優先し、欠落・衝突・曲がり制限・source端の不適合時は`icon-optional`／`text-optional`（camera式も可）に従います。component間は自己衝突とせず、先行symbolに対するcollision／ignore-placementを独立に保持します。accepted上限が1枠ならrequired half-pairを出さず、許可されたfallbackのみを採用します。painterのYは元anchorのままです。
 
 両styleの現在のspacingは一致必須で、Record前に検証します。候補／出力／CPU予約は両member分を事前確保し、逆向き配列はpathごとに最大一つ共有します。静的`icon-text-fit: none`は受理しますが、line fitting／動的fit／可変anchorは明示拒否です。既存のsingle line icon／viewport textのscreen translateも一度だけ適用します。IO・整形・upload・GPU所有権や完了待ち／stop-drainは追加・変更しません。
+
+### MVT／CLRの数値表現と型の境界
+
+スタイルの数値評価はDoubleだけに限定せず、MVTのFloat／Double／Int64／UInt64／SInt64と、手書きfeatureのCLR整数・Decimalも有限数として扱います。size／rotation／opacity／halo／padding／offset／gap／blur／sortと配列componentで同じ型判定を使い、既存の非負・範囲・float変換上限は変えません。小整数型を含めても、Bool・Char・String・任意のIConvertibleは数値にしません。
+
+dynamic paint／dashの暗黙Convertは廃止しました。文字列やbooleanを数値へ変える場合は式の`to-number`を明示してください。既存paintのnull時literal fallbackは維持しており、全propertyのMapLibre default／型推論を完成させる変更ではありません。wire MVTに配列型を追加していません。準備・記録の予算、式の実行上限、原子性、GPU資源の外部所有／stop-drainは従来どおりです。

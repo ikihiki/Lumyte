@@ -188,7 +188,7 @@ public sealed partial class MapLabelStyle
             return 0;
         }
 
-        if (SdfHaloBlurExpression.Evaluate(feature, zoom) is not double value || !double.IsFinite(value) || value < 0 || value > 512)
+        if (!MapStyleNumber.TryGet(SdfHaloBlurExpression.Evaluate(feature, zoom), out double value) || !double.IsFinite(value) || value < 0 || value > 512)
         {
             throw new InvalidOperationException("SDF halo blur must produce a finite number in[0,512].");
         }

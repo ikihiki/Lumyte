@@ -652,9 +652,9 @@ public sealed class MapStyleExpression
         }
     }
 
-    private static bool IsNumber(object? value) => value is double or float or long or ulong or int or decimal;
+    private static bool IsNumber(object? value) => MapStyleNumber.IsNumber(value);
 
-    private static double Numeric(object? value) => IsNumber(value) ? Finite(Convert.ToDouble(value, CultureInfo.InvariantCulture)) : throw new InvalidOperationException("Expected numeric expression value.");
+    private static double Numeric(object? value) => MapStyleNumber.Require(value);
 
     private static double Finite(double value) => double.IsFinite(value) ? value : throw new InvalidOperationException("Non-finite expression result.");
 

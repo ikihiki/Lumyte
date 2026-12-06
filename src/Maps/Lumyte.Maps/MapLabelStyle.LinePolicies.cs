@@ -81,7 +81,7 @@ public sealed partial class MapLabelStyle
             return fallback;
         }
 
-        return expression.Evaluate(_translationFeature, zoom) is double value && double.IsFinite(value) && value >= minimum && value <= maximum
+        return MapStyleNumber.TryGet(expression.Evaluate(_translationFeature, zoom), out double value) && double.IsFinite(value) && value >= minimum && value <= maximum
             ? (float)value : throw new InvalidOperationException("Line layout expression exceeds its finite numeric range.");
     }
 

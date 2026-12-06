@@ -388,7 +388,7 @@ public sealed partial class MapLabelStyle
         }
 
         if (ScreenTranslationExpression.Evaluate(_translationFeature, zoom) is not IReadOnlyList<object?> values ||
-            values.Count != 2 || values[0] is not double x || values[1] is not double y ||
+            values.Count != 2 || !MapStyleNumber.TryGet(values[0], out double x) || !MapStyleNumber.TryGet(values[1], out double y) ||
             !float.IsFinite((float)x) || !float.IsFinite((float)y))
         {
             throw new InvalidOperationException("Symbol translation must produce two finite numbers.");
@@ -418,7 +418,7 @@ public sealed partial class MapLabelStyle
             return PointRotation;
         }
 
-        if (PointRotationExpression.Evaluate(feature, zoom) is not double value || !float.IsFinite((float)value))
+        if (!MapStyleNumber.TryGet(PointRotationExpression.Evaluate(feature, zoom), out double value) || !float.IsFinite((float)value))
         {
             throw new InvalidOperationException("Point rotation must produce a finite number.");
         }
@@ -447,7 +447,7 @@ public sealed partial class MapLabelStyle
             return PointScale;
         }
 
-        if (PointScaleExpression.Evaluate(feature, zoom) is not double value || value < 0 || !float.IsFinite((float)value) || (!PointScaleExpression.IsFeatureConstant && value > 64))
+        if (!MapStyleNumber.TryGet(PointScaleExpression.Evaluate(feature, zoom), out double value) || value < 0 || !float.IsFinite((float)value) || (!PointScaleExpression.IsFeatureConstant && value > 64))
         {
             throw new InvalidOperationException("Point scale must produce a nonnegative finite number.");
         }
@@ -470,7 +470,7 @@ public sealed partial class MapLabelStyle
         float logicalWidth = HaloWidth;
         if (HaloWidthExpression is not null)
         {
-            if (HaloWidthExpression.Evaluate(feature, zoom) is not double value || value < 0 || !float.IsFinite((float)value) || (!HaloWidthExpression.IsFeatureConstant && value > 512))
+            if (!MapStyleNumber.TryGet(HaloWidthExpression.Evaluate(feature, zoom), out double value) || value < 0 || !float.IsFinite((float)value) || (!HaloWidthExpression.IsFeatureConstant && value > 512))
             {
                 throw new InvalidOperationException("Halo width must produce a nonnegative finite number.");
             }
@@ -575,7 +575,7 @@ public sealed partial class MapLabelStyle
             return ColorOpacity;
         }
 
-        if (OpacityExpression.Evaluate(feature, zoom) is not double value || !double.IsFinite(value) || value < 0 || value > 1)
+        if (!MapStyleNumber.TryGet(OpacityExpression.Evaluate(feature, zoom), out double value) || !double.IsFinite(value) || value < 0 || value > 1)
         {
             throw new InvalidOperationException("Symbol opacity must produce a number in [0,1].");
         }
@@ -706,7 +706,7 @@ public sealed partial class MapLabelStyle
 
     private double LogicalHaloWidth(double zoom)
     {
-        if (HaloWidthExpression!.Evaluate(_translationFeature, zoom) is not double value || value < 0 || !float.IsFinite((float)value))
+        if (!MapStyleNumber.TryGet(HaloWidthExpression!.Evaluate(_translationFeature, zoom), out double value) || value < 0 || !float.IsFinite((float)value))
         {
             throw new InvalidOperationException("Halo width must produce a nonnegative finite number.");
         }
@@ -725,7 +725,7 @@ public sealed partial class MapLabelStyle
         Vector2 result;
         if (RadialPointOffset)
         {
-            if (value is not double distance || !double.IsFinite(distance) || Math.Abs(distance * PointOffsetMultiplier) > 512)
+            if (!MapStyleNumber.TryGet(value, out double distance) || !double.IsFinite(distance) || Math.Abs(distance * PointOffsetMultiplier) > 512)
             {
                 throw new InvalidOperationException("Radial point offset must be a finite bounded number.");
             }
@@ -735,7 +735,7 @@ public sealed partial class MapLabelStyle
         }
         else
         {
-            if (value is not IReadOnlyList<object?> pair || pair.Count != 2 || pair[0] is not double x || pair[1] is not double y
+            if (value is not IReadOnlyList<object?> pair || pair.Count != 2 || !MapStyleNumber.TryGet(pair[0], out double x) || !MapStyleNumber.TryGet(pair[1], out double y)
                 || !double.IsFinite(x) || !double.IsFinite(y) || Math.Abs(x * PointOffsetMultiplier) > 512 || Math.Abs(y * PointOffsetMultiplier) > 512)
             {
                 throw new InvalidOperationException("Point offset must produce a pair bounded to 512 logical pixels per axis.");

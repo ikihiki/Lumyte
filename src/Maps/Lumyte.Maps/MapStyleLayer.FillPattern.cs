@@ -69,7 +69,7 @@ public sealed partial class MapStyleLayer
         }
 
         double opacity = FillOpacityExpression is null ? 1
-            : FillOpacityExpression.Evaluate(feature, camera.Zoom) is double value ? value
+            : MapStyleNumber.TryGet(FillOpacityExpression.Evaluate(feature, camera.Zoom), out double value) ? value
             : throw new InvalidOperationException("Fill pattern opacity must produce a number.");
         if (!double.IsFinite(opacity) || opacity is < 0 or > 1)
         {
