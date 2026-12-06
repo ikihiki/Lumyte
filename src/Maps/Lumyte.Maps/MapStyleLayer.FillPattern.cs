@@ -35,10 +35,11 @@ public sealed partial class MapStyleLayer
     {
         ArgumentNullException.ThrowIfNull(sprites);
         ArgumentNullException.ThrowIfNull(selector);
+        IReadOnlyDictionary<string, MapPreparedSprite> copy = CopySprites(sprites);
         return new(sourceLayer, new(1, 1, 1, 1), rule: rule, translation: translation, translationExpression: translationExpression)
         {
-            FillSprites = CopySprites(sprites),
-            FillPatternExpression = selector,
+            FillSprites = copy,
+            FillPatternExpression = selector.WithAvailableImages(copy.Keys),
             FillOpacityExpression = opacity,
         };
     }
@@ -63,10 +64,7 @@ public sealed partial class MapStyleLayer
             return null;
         }
 
-        if (FillPatternExpression!.Evaluate(feature, Math.Floor(camera.Zoom)) is not string name)
-        {
-            throw new InvalidOperationException("Fill pattern must produce an image name.");
-        }
+        string name = FillPatternExpression!.ResolveImageName(feature, Math.Floor(camera.Zoom));
 
         double opacity = FillOpacityExpression is null ? 1
             : MapStyleNumber.TryGet(FillOpacityExpression.Evaluate(feature, camera.Zoom), out double value) ? value

@@ -41,7 +41,7 @@ public sealed partial class MapStyleLayer
             IsBackground = true,
             BackgroundOpacityExpression = opacity,
             BackgroundSprites = copy,
-            BackgroundPatternExpression = selector,
+            BackgroundPatternExpression = selector.WithAvailableImages(copy.Keys),
         };
     }
 
@@ -63,10 +63,7 @@ public sealed partial class MapStyleLayer
             return null;
         }
 
-        if (BackgroundPatternExpression!.Evaluate(_translationFeature, Math.Floor(camera.Zoom)) is not string name)
-        {
-            throw new InvalidOperationException("Background pattern must produce an image name.");
-        }
+        string name = BackgroundPatternExpression!.ResolveImageName(_translationFeature, Math.Floor(camera.Zoom));
 
         if (!BackgroundSprites!.TryGetValue(name, out MapPreparedSprite? sprite))
         {

@@ -187,7 +187,7 @@ internal static class MapLibreDynamicPaint
         => MapStyleExpression.Parse(Policy(key, JsonNode.Parse(value.GetRawText()))?.ToJsonString() ?? "null");
 
     internal static MapStyleExpression ParsePatternPolicy(string key, JsonElement value)
-        => MapStyleExpression.Parse(Policy(key, JsonNode.Parse(value.GetRawText()))?.ToJsonString() ?? "null");
+        => MapStyleExpression.ParseImageSelector(Policy(key, JsonNode.Parse(value.GetRawText()))?.ToJsonString() ?? "null");
 
     private static JsonNode? Policy(string key, JsonNode? value)
         => value is JsonObject identity && identity["type"]?.GetValue<string>() == "identity" ? LegacyIdentity(key, identity)

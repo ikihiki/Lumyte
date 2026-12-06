@@ -6,6 +6,8 @@ public sealed partial class MapStyleLayer
     /// <summary>Gets a value indicating whether this line pass selects a prepared repeated color image.</summary>
     public bool HasLinePattern => LineSprites is not null;
 
+    internal bool HasImageAvailability => LinePatternSelector?.HasImageExpressions == true || FillPatternExpression?.HasImageExpressions == true || BackgroundPatternExpression?.HasImageExpressions == true;
+
     private IReadOnlyDictionary<string, MapPreparedSprite>? LineSprites { get; set; }
 
     private MapStyleExpression? LinePatternSelector { get; set; }
@@ -31,7 +33,7 @@ public sealed partial class MapStyleLayer
 
         var clone = (MapStyleLayer)MemberwiseClone();
         clone.LineSprites = CopySprites(sprites);
-        clone.LinePatternSelector = selector;
+        clone.LinePatternSelector = selector.WithAvailableImages(clone.LineSprites.Keys);
         clone.LinePatternOpacity = opacity;
         clone.LinePatternFloorWidth = floorWidth;
         return clone;
@@ -39,10 +41,7 @@ public sealed partial class MapStyleLayer
 
     internal (MapPreparedSprite? Sprite, float Opacity, float FloorWidth) ResolveLinePattern(MapTileFeature feature, double zoom)
     {
-        if (LinePatternSelector!.Evaluate(feature, Math.Floor(zoom)) is not string name)
-        {
-            throw new InvalidOperationException("Line pattern selector must produce an image name.");
-        }
+        string name = LinePatternSelector!.ResolveImageName(feature, Math.Floor(zoom));
 
         double opacity = LinePatternOpacity is null ? 1 : MapStyleNumber.Require(LinePatternOpacity.Evaluate(feature, zoom));
         double floor = LinePatternFloorWidth is null ? Stroke!.Width : MapStyleNumber.Require(LinePatternFloorWidth.Evaluate(feature, Math.Floor(zoom)));

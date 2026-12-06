@@ -585,6 +585,12 @@ public sealed partial class MapSession
             paint.ValidateFlatPitchPolicies(Camera.Zoom);
             if (paint.IsBackground)
             {
+                remaining -= paint.HasImageAvailability ? 9216 : 1024;
+                if (remaining < 0)
+                {
+                    throw new InvalidOperationException("Background recording CPU reservation exceeded.");
+                }
+
                 if (paint.HasBackgroundPattern)
                 {
                     _ = paint.ResolveBackgroundPattern(Camera, _viewport);
@@ -592,12 +598,6 @@ public sealed partial class MapSession
                 else
                 {
                     _ = paint.ResolveBackgroundColor(Camera.Zoom);
-                }
-
-                remaining -= 1024;
-                if (remaining < 0)
-                {
-                    throw new InvalidOperationException("Background recording CPU reservation exceeded.");
                 }
 
                 continue;
@@ -666,6 +666,16 @@ public sealed partial class MapSession
                         if (active is null || !Eligible(feature, active))
                         {
                             continue;
+                        }
+
+                        if (active.HasImageAvailability)
+                        {
+                            // Two bounded selector evaluations per feature-copy, including resolved-image objects.
+                            perCopy = checked(perCopy + 8192);
+                            if (perCopy > remaining / copies)
+                            {
+                                throw new InvalidOperationException("Image selector recording CPU reservation exceeded.");
+                            }
                         }
 
                         if (active.HasFillPattern)

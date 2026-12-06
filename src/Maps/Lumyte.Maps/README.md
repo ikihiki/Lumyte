@@ -599,8 +599,44 @@ legacy typed numeric policies as other paint. Background image and opacity
 policies must remain feature independent. Source-property functions on background
 reject rather than read a fabricated empty feature.
 
-This does not implement transition/crossfade or resolved-image availability
-operators. Prepared owners, submission leases, recording preflight budgets and
+This does not implement transition/crossfade. Explicit prepared-pattern
+availability operators are described below; general icon-image import still
+requires string selectors. Prepared owners, submission leases, recording preflight budgets and
 zero-acquisition Record contracts are unchanged. The pinned fill-outline-color
 requires no fill-pattern; explicit outline/pattern combination remains rejected,
 not a planned missing composition feature.
+
+
+### Explicit prepared-pattern image availability
+
+`MapStyleExpression.ParseImageSelector` explicitly enables `image` in a bounded
+selector; ordinary Parse and pure line-gradient Parse continue rejecting it.
+`WithAvailableImages` copies up to4096 enumerated names of1..513 characters into
+an immutable private membership snapshot outside recording. Background/fill/line
+pattern factories bind it to their own copied catalog, replacing any caller
+context. Catalog mutation after preparation cannot affect availability.
+
+`image` requires a string, returns null for an empty name, otherwise an immutable
+`MapStyleResolvedImage` containing Name and Available. It never loads or owns an
+image. `typeof` reports `resolvedImage`, and `to-string` returns the name.
+`coalesce` skips unavailable resolved images lazily; if its final argument is
+also unavailable it returns the first requested missing name, matching the pinned
+reference behavior. Bare strings do NOT perform membership checks: use explicit
+`image` branches for availability fallback. Known catalog entries are available
+regardless of format; selecting a format unsupported by a pattern still rejects,
+rather than silently treating that entry as missing.
+
+Each evaluation permits at most64 image operations in addition to existing8192
+execution-node and string limits. Availability-enabled patterns reserve an extra
+8192 CPU bytes per feature-copy before evaluation; backgrounds reserve9216 total
+before resolving. Plain string selectors keep their earlier reservation. This
+bounds new resolved-image metadata, not arbitrary CLR allocations or external
+GPU bytes. No name snapshot rebuilding, upload, network activity or adoption
+occurs in Record. All source-placement preflight/stop/submission leases remain.
+
+Six valid image/coalesce/typeof/to-string results were checked against installed
+`@maplibre/maplibre-gl-style-spec`27.1.0. This is not a full typechecker: the pinned
+compiler rejects some statically mixed null/image or numeric-image arguments
+that this explicit evaluator rejects at runtime or evaluates with its existing
+untyped semantics. Crossfade, general icon-image availability integration,
+property default fallback, transitions and full official/Browser parity remain.

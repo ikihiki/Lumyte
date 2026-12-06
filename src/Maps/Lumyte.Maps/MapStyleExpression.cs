@@ -13,12 +13,15 @@ public sealed class MapStyleExpression
     private static readonly MapTileFeature _lineFeature = new(null, MapGeometryType.LineString, [], []);
 
     private readonly Func<Evaluation, object?> _evaluate;
+    private readonly IReadOnlySet<string>? _availableImages;
 
-    private MapStyleExpression(Func<Evaluation, object?> evaluate, bool isFeatureConstant, bool isLineProgressOnly)
+    private MapStyleExpression(Func<Evaluation, object?> evaluate, bool isFeatureConstant, bool isLineProgressOnly, bool hasImageExpressions = false, IReadOnlySet<string>? availableImages = null)
     {
         _evaluate = evaluate;
         IsFeatureConstant = isFeatureConstant;
         IsLineProgressOnly = isLineProgressOnly;
+        HasImageExpressions = hasImageExpressions;
+        _availableImages = availableImages;
     }
 
     /// <summary>Gets a value indicating whether the expression can be evaluated without feature data.</summary>
@@ -26,6 +29,14 @@ public sealed class MapStyleExpression
 
     /// <summary>Gets a value indicating whether evaluation uses only constants and optional line-progress, not camera/feature state.</summary>
     public bool IsLineProgressOnly { get; }
+
+    /// <summary>Gets a value indicating whether the expression explicitly uses prepared image availability.</summary>
+    public bool HasImageExpressions { get; }
+
+    /// <summary>Compiles a selector with explicitly enabled image/coalesce availability semantics.</summary>
+    /// <param name="json">Bounded expression JSON; no image loading or acquisition occurs.</param>
+    /// <returns>A selector with an initially empty available-image snapshot.</returns>
+    public static MapStyleExpression ParseImageSelector(string json) => ParseCore(json, false, true);
 
     /// <summary>Compiles supported expression syntax, rejecting unknown operators before recording.</summary>
     /// <param name="json">Expression JSON, at most 64 KiB characters, 1024 nodes and depth 32.</param>
@@ -37,10 +48,31 @@ public sealed class MapStyleExpression
     /// <returns>An immutable expression requiring explicit progress evaluation.</returns>
     public static MapStyleExpression ParseLineGradient(string json) => ParseCore(json, true);
 
+    /// <summary>Copies a selector with a bounded immutable snapshot of prepared image names.</summary>
+    /// <param name="names">At most4096 enumerated names, each1..513 characters, copied outside Record.</param>
+    /// <returns>An independent context; later caller collection changes cannot affect selection.</returns>
+    public MapStyleExpression WithAvailableImages(IEnumerable<string> names)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        var copy = new HashSet<string>(StringComparer.Ordinal);
+        int count = 0;
+        foreach (string name in names)
+        {
+            if (++count > 4096 || string.IsNullOrEmpty(name) || name.Length > 513)
+            {
+                throw new ArgumentException("Available image name snapshot exceeds capacity.", nameof(names));
+            }
+
+            copy.Add(name);
+        }
+
+        return new(_evaluate, IsFeatureConstant, IsLineProgressOnly, HasImageExpressions, copy);
+    }
+
     /// <summary>Evaluates against immutable feature data and a finite camera zoom.</summary>
     /// <param name="feature">Feature data; missing properties evaluate to null.</param>
     /// <param name="zoom">Continuous camera zoom.</param>
-    /// <returns>A scalar, color or immutable array value.</returns>
+    /// <returns>A scalar, color, immutable array or explicitly enabled resolved-image value.</returns>
     public object? Evaluate(MapTileFeature feature, double zoom)
     {
         ArgumentNullException.ThrowIfNull(feature);
@@ -49,7 +81,7 @@ public sealed class MapStyleExpression
             throw new ArgumentOutOfRangeException(nameof(zoom));
         }
 
-        return _evaluate(new Evaluation(feature, zoom));
+        return _evaluate(new Evaluation(feature, zoom, availableImages: _availableImages));
     }
 
     /// <summary>Evaluates a pure line-gradient expression under an explicit bounded progress context.</summary>
@@ -69,6 +101,14 @@ public sealed class MapStyleExpression
 
         return _evaluate(new Evaluation(_lineFeature, 0, progress));
     }
+
+    internal string ResolveImageName(MapTileFeature feature, double zoom) => Evaluate(feature, zoom) switch
+    {
+        string name => name,
+        MapStyleResolvedImage image => image.Name,
+        null when HasImageExpressions => string.Empty,
+        _ => throw new InvalidOperationException("Image selector must produce an image name."),
+    };
 
     internal object?[] EvaluateLineProgressSamples(CancellationToken stop)
     {
@@ -94,7 +134,7 @@ public sealed class MapStyleExpression
         return values;
     }
 
-    private static MapStyleExpression ParseCore(string json, bool allowLineProgress)
+    private static MapStyleExpression ParseCore(string json, bool allowLineProgress, bool allowImages = false)
     {
         ArgumentNullException.ThrowIfNull(json);
         if (json.Length > 65536)
@@ -108,18 +148,26 @@ public sealed class MapStyleExpression
             throw new NotSupportedException("line-progress syntax is restricted to pure explicitly compiled line gradients.");
         }
 
+        bool images = ContainsOperator(document.RootElement, "image");
+        if (images && !allowImages)
+        {
+            throw new NotSupportedException("Image availability syntax requires an explicitly compiled image selector.");
+        }
+
         int nodes = 0;
-        return new(Compile(document.RootElement, ref nodes), FeatureConstant(document.RootElement), LineProgressOnly(document.RootElement));
+        return new(Compile(document.RootElement, ref nodes), FeatureConstant(document.RootElement), LineProgressOnly(document.RootElement), images);
     }
 
-    private static bool ContainsLineProgress(JsonElement value)
+    private static bool ContainsLineProgress(JsonElement value) => ContainsOperator(value, "line-progress");
+
+    private static bool ContainsOperator(JsonElement value, string op)
     {
         if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() == 0 || value[0].ValueKind != JsonValueKind.String || value[0].GetString() == "literal")
         {
             return false;
         }
 
-        if (value[0].GetString() == "line-progress")
+        if (value[0].GetString() == op)
         {
             return true;
         }
@@ -131,7 +179,7 @@ public sealed class MapStyleExpression
                 continue;
             }
 
-            if (ContainsLineProgress(value[index]))
+            if (ContainsOperator(value[index], op))
             {
                 return true;
             }
@@ -153,7 +201,7 @@ public sealed class MapStyleExpression
             return true;
         }
 
-        if (op is "zoom" or "get" or "has" or "id" or "geometry-type")
+        if (op is "image" or "zoom" or "get" or "has" or "id" or "geometry-type")
         {
             return false;
         }
@@ -389,7 +437,7 @@ public sealed class MapStyleExpression
         bool valid = op switch
         {
             "line-progress" or "zoom" or "id" or "geometry-type" or "e" or "pi" or "ln2" => n == 0,
-            "!" or "to-boolean" or "to-rgba" or "to-string" or "typeof" or "length" or "upcase" or "downcase" or "abs" or "ceil" or "floor" or "round" or "sqrt" or "ln" or "log2" or "sin" or "cos" or "tan" or "asin" or "acos" or "atan" or "log10" => n == 1,
+            "image" or "!" or "to-boolean" or "to-rgba" or "to-string" or "typeof" or "length" or "upcase" or "downcase" or "abs" or "ceil" or "floor" or "round" or "sqrt" or "ln" or "log2" or "sin" or "cos" or "tan" or "asin" or "acos" or "atan" or "log10" => n == 1,
             "==" or "!=" or ">" or ">=" or "<" or "<=" or "/" or "%" or "^" or "at" or "at-interpolated" or "in" or "!in" => n == 2,
             "get" or "has" or "-" => n is 1 or 2,
             "slice" or "index-of" => n is 2 or 3,
@@ -453,10 +501,31 @@ public sealed class MapStyleExpression
                     }
 
                     return op == "has" ? false : null;
+                case "image":
+                    if (--context.RemainingImages < 0)
+                    {
+                        throw new InvalidOperationException("Image selector evaluation capacity exceeded.");
+                    }
+
+                    string imageName = A(0) as string ?? throw new InvalidOperationException("Image names must be strings.");
+                    return imageName.Length == 0 ? null : new MapStyleResolvedImage(imageName, context.AvailableImages?.Contains(imageName) == true);
                 case "coalesce":
+                    string? requestedImage = null;
                     for (int i = 0; i < n; i++)
                     {
-                        if (A(i) is { } item)
+                        object? item = A(i);
+                        if (item is MapStyleResolvedImage { Available: false } missing)
+                        {
+                            requestedImage ??= missing.Name;
+                            if (i == n - 1)
+                            {
+                                return requestedImage;
+                            }
+
+                            continue;
+                        }
+
+                        if (item is not null)
                         {
                             return item;
                         }
@@ -711,6 +780,7 @@ public sealed class MapStyleExpression
             string => "string",
             bool => "boolean",
             SRgba<float> => "color",
+            MapStyleResolvedImage => "resolvedImage",
             IReadOnlyDictionary<string, object?> => "object",
             _ => "number",
         };
@@ -720,6 +790,7 @@ public sealed class MapStyleExpression
     {
         null => string.Empty,
         string text => text,
+        MapStyleResolvedImage image => image.Name,
         bool flag => flag ? "true" : "false",
         IReadOnlyList<object?> array => JsonArrayString(array),
         IReadOnlyDictionary<string, object?> dictionary => JsonArrayString(dictionary),
@@ -970,7 +1041,7 @@ public sealed class MapStyleExpression
         public int StringCharacters { get; set; } = 262144;
     }
 
-    private sealed class Evaluation(MapTileFeature feature, double zoom, double? lineProgress = null, LineProgressBudget? progressBudget = null)
+    private sealed class Evaluation(MapTileFeature feature, double zoom, double? lineProgress = null, LineProgressBudget? progressBudget = null, IReadOnlySet<string>? availableImages = null)
     {
         public MapTileFeature Feature { get; } = feature;
 
@@ -979,6 +1050,10 @@ public sealed class MapStyleExpression
         public double? LineProgress { get; } = lineProgress;
 
         public LineProgressBudget? ProgressBudget { get; } = progressBudget;
+
+        public IReadOnlySet<string>? AvailableImages { get; } = availableImages;
+
+        public int RemainingImages { get; set; } = 64;
 
         public int Remaining { get; set; } = 8192;
     }
