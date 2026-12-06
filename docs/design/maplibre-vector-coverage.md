@@ -3178,3 +3178,11 @@ shares bounded static typography validation and field token/transform compilatio
 before finite demand collection. Six selector/unsupported-transform regressions
 added. Full official Session regression passed1664, skipped67 GPU tests, failed0; build zero warnings/errors
 (/tmp/lumyte-layer-demand-cpu-fixed.log). No fresh GPU evidence or property coverage claim.
+
+Layer text-demand collection integration VERIFIED LOCALLY (CPU contracts): CollectLayer
+connects static typography/token/transform validation to bounded finite demand
+collection. Caller still selects source/filter inputs; no Record-time shaping or
+network work. Regressions cover token/case, zoom samples, uniqueness, execution
+and memory limits, cancellation before compilation. Full official Session regression
+passed1667, skipped67 GPU tests, failed0; build zero warnings/errors
+(/tmp/lumyte-collect-layer-cpu-fixed.log). No fresh GPU/parity claim.

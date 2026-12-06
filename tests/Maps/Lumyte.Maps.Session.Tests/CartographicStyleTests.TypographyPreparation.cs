@@ -81,4 +81,37 @@ public sealed partial class CartographicStyleTests
         string layer = "{\"type\":\"symbol\",\"layout\":{\"text-field\":\"Cafe\",\"text-transform\":" + transform + "}}";
         Assert.Throws<NotSupportedException>(() => MapLibreStyle.CompileTextLayerField(layer));
     }
+
+    /// <summary>Layer collection expands tokens, transforms, deduplicates and retains independent exact strings.</summary>
+    [Fact]
+    public void TypographyLayerCollection()
+    {
+        var feature = new MapTileFeature(1, MapGeometryType.Point, [], [new("name", "Cafe")]);
+        var demand = MapLibreTextDemand.CollectLayer("""{"type":"symbol","layout":{"text-field":"{name}","text-transform":"uppercase"}}""", [feature], [1, 0, 1]);
+        Assert.Equal(["CAFE"], demand.Texts);
+        Assert.Equal(2, demand.Evaluations);
+        Assert.True(demand.NodeEvaluations > 0);
+    }
+
+    /// <summary>Camera demand samples use the same expression selector as import.</summary>
+    [Fact]
+    public void TypographyLayerCameraCollection()
+    {
+        var feature = new MapTileFeature(1, MapGeometryType.Point, [], []);
+        var demand = MapLibreTextDemand.CollectLayer("""{"type":"symbol","layout":{"text-field":["step",["zoom"],"Near",5,"Far"]}}""", [feature], [0, 5]);
+        Assert.Equal(["Far", "Near"], demand.Texts);
+    }
+
+    /// <summary>Layer collection preserves cancellation and whole-plan execution and memory bounds.</summary>
+    [Fact]
+    public void TypographyLayerCollectionBounds()
+    {
+        const string Layer = """{"type":"symbol","layout":{"text-field":"Cafe"}}""";
+        var feature = new MapTileFeature(1, MapGeometryType.Point, [], []);
+        Assert.Throws<InvalidOperationException>(() => MapLibreTextDemand.CollectLayer(Layer, [feature], [0, 1], maxEvaluations: 1));
+        Assert.Throws<InvalidOperationException>(() => MapLibreTextDemand.CollectLayer(Layer, [feature], [0], maxPreparationBytes: 1));
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+        Assert.Throws<OperationCanceledException>(() => MapLibreTextDemand.CollectLayer("invalid", [feature], [0], cancellationToken: stop.Token));
+    }
 }

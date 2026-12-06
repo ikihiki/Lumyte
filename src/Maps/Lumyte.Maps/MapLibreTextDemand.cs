@@ -123,6 +123,22 @@ public sealed class MapLibreTextDemand
         return new(texts.Order(StringComparer.Ordinal).ToArray(), evaluations, maxNodeEvaluations - remaining, stringWork, bytes);
     }
 
+    /// <summary>Collects a symbol layer's finite text demand using the importer's typography, token and transform rules.</summary>
+    /// <param name="layerJson">One bounded symbol layer with supported static typography.</param>
+    /// <param name="features">Host-selected features; source selection and filters remain the caller's responsibility.</param>
+    /// <param name="zooms">Explicit finite zoom samples.</param>
+    /// <param name="maxEvaluations">Whole-plan feature/zoom evaluation cap.</param>
+    /// <param name="maxNodeEvaluations">Whole-plan expression execution cap.</param>
+    /// <param name="maxPreparationBytes">Demand string work and retention reservation, excluding compilation.</param>
+    /// <param name="cancellationToken">Checked before compilation and throughout collection.</param>
+    /// <returns>Complete immutable demand without retaining the layer, selector or features.</returns>
+    public static MapLibreTextDemand CollectLayer(string layerJson, IEnumerable<MapTileFeature> features, IEnumerable<double> zooms, int maxEvaluations = 8192, int maxNodeEvaluations = 1048576, long maxPreparationBytes = 8 * 1024 * 1024, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        MapStyleExpression selector = MapLibreStyle.CompileTextLayerField(layerJson);
+        return Collect(selector, features, zooms, maxEvaluations, maxNodeEvaluations, maxPreparationBytes, cancellationToken);
+    }
+
     /// <summary>Shapes the complete finite demand outside Record under a budget shared with retained demand metadata.</summary>
     /// <param name="fonts">Explicit registered font stack; no font discovery or fetching.</param>
     /// <param name="prepare">Borrowed backend honoring typography and cancellation, not retained after preparation.</param>
