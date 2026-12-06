@@ -3550,3 +3550,9 @@ GPU100 passed, zero failures/skips, successful builds
 (/tmp/lumyte-line-typography-cpu.log, /tmp/lumyte-line-typography-gpu.log).
 Synthetic geometry integration only, not real-font paragraph or official pixel parity.
 Dynamic reshaping, variable-anchor auto and comprehensive coverage remain open.
+
+Real-font paragraph integration: six Parley/DejaVu line-orientation cases added,
+VERIFIED LOCALLY: full official Parley suite122 passed, zero failures/skips,
+zero build diagnostics (/tmp/lumyte-real-font-line-final.log).
+Checks native glyph origins/bounds with unequal lines and negative spacing; not
+MapLibre official pixel parity or GPU validation. No coverage status upgraded yet.
