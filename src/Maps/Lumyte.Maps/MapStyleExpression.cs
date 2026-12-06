@@ -460,7 +460,7 @@ public sealed partial class MapStyleExpression
         {
             "line-progress" or "zoom" or "id" or "geometry-type" or "e" or "pi" or "ln2" => n == 0,
             "image" or "!" or "to-boolean" or "to-rgba" or "to-string" or "typeof" or "length" or "upcase" or "downcase" or "abs" or "ceil" or "floor" or "round" or "sqrt" or "ln" or "log2" or "sin" or "cos" or "tan" or "asin" or "acos" or "atan" or "log10" => n == 1,
-            "==" or "!=" or ">" or ">=" or "<" or "<=" or "/" or "%" or "^" or "at" or "at-interpolated" or "in" or "!in" => n == 2,
+            "==" or "!=" or ">" or ">=" or "<" or "<=" or "/" or "%" or "^" or "at" or "at-interpolated" or "in" or "!in" or "split" or "join" => n == 2,
             "get" or "has" or "-" => n is 1 or 2,
             "slice" or "index-of" => n is 2 or 3,
             "+" or "*" or "min" or "max" or "all" or "any" or "concat" or "coalesce" or "to-number" or "number" or "string" or "boolean" or "object" => n >= 1,
@@ -677,6 +677,8 @@ public sealed partial class MapStyleExpression
                 case "concat": return Bounded(string.Concat(Enumerable.Range(0, n).Select(i => Convert.ToString(A(i), CultureInfo.InvariantCulture))));
                 case "typeof": return TypeName(A(0), context);
                 case "length": return A(0) switch { string lengthText => (double)CodePointCount(lengthText), IReadOnlyList<object?> array => (double)array.Count, _ => throw new InvalidOperationException("Expected string or array.") };
+                case "split": return SplitText(A(0), A(1), context);
+                case "join": return JoinText(A(0), A(1), context);
                 case "slice": return Slice(A(0), D(1), n == 3 ? D(2) : null);
                 case "at-interpolated":
                     double fractionalIndex = D(0);
@@ -1076,6 +1078,8 @@ public sealed partial class MapStyleExpression
         public IReadOnlySet<string>? AvailableImages { get; } = availableImages;
 
         public int RemainingImages { get; set; } = 64;
+
+        public long RemainingTextArrayBytes { get; set; } = 262144;
 
         public int Remaining { get; set; } = 8192;
     }

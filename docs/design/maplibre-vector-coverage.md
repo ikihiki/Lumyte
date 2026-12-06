@@ -2939,3 +2939,36 @@ prior549 verification, not rerun/claimed fresh. Local only, no publication.
 Line fitting, icon halo fitting, full official fit/layout/pixel comparisons,
 whole-layer retained UI routing, automatic resource orchestration and Browser
 coverage remain incomplete; this does not establish comprehensive coverage.
+
+### String-array text expression integration (verified locally)
+Added ordinal split/join with pinned empty-field/non-overlapping delimiter rules.
+Empty delimiter splits UTF-16 units, preserving surrogate pairs as separate units
+and lone surrogates; join requires string elements rather than implicit coercion.
+Split output is immutable. Count<=4096, joined UTF16 length<=16384 are admitted
+before allocation; element scans charge existing8192 execution work. Each
+Evaluate shares262144 conservative text-array scratch bytes (split64+32*n+2*chars,
+join64+2*output). Whole-demand preparation additionally charges copied split
+characters and pre-admits joined output against cumulative string work. Existing
+recording/resource/stop limits are unchanged; not full CLR/GPU/frame accounting.
+Image-specific known typing treats split as array and join as string; full
+ordinary static inference/default fallback remains unfinished.
+
+Twenty-nine expression cases exercise empty/multiple/Unicode delimiters, UTF16
+roundtrip, immutable outputs, exact type/arity errors, lazy branches,4096 element
+and16384 output boundaries, cumulative scratch/work and image fallback typing.
+Two Session cases confirm invalid later feature selectors fail before ANY writes.
+New actual text-demand→owned outlines→distance atlas→upload→Session→Vulkan fixture
+uses split/join to produce ABtail from source AB, prepares once and verifies
+point/line size/rotation/tint/opacity/halo/blur and exact immediate/retained output
+at three DPIs (24 readbacks). Borrowed submission leases unchanged.
+Pinned style-spec27.1.0 comparison:16 valid results (including UTF16 and real text
+field) and8 dynamic input/element errors match /tmp/lumyte-text-arrays-reference.ndjson.
+These are scoped comparisons, not full static import/error/default parity.
+Official Fallout Session1150 passed0skip including61 software-Vulkan fixtures
+(/tmp/lumyte-text-arrays-session-verified.log); source/style/HTTP/demand336
+passed0skip (/tmp/lumyte-text-arrays-sources.log). Drawing2D implementation
+unchanged, prior549 not rerun/claimed fresh. No unverified code remains in this
+supported group; all changes local/unpushed. Line fitting, advanced typography,
+whole-layer retained UI routing, live bounded resources/cache/recovery, broader
+expression/property typing/defaults and comprehensive official/Browser parity
+remain unfinished.

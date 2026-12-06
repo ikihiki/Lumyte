@@ -98,6 +98,13 @@ public sealed partial class MapStyleExpression
             types[index] = ImageType(array[index], variables, ref nodes);
         }
 
+        if (op is "split" or "join")
+        {
+            Require(array.Count == 3 && types[2] is ImageValueType.Unknown or ImageValueType.String, "text array separator");
+            Require(types[1] == ImageValueType.Unknown || types[1] == (op == "split" ? ImageValueType.String : ImageValueType.Array), "text array input");
+            return op == "split" ? ImageValueType.Array : ImageValueType.String;
+        }
+
         if (op == "image")
         {
             Require(array.Count == 2 && types[1] is ImageValueType.Unknown or ImageValueType.String, "image string input");

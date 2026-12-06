@@ -735,3 +735,33 @@ selection, live demand/cache updates and comprehensive official shaping/layout
 or Browser parity remain unfinished.
 
 Parent affine ownership verification uses an actual uploaded translucent nine-patch, ResourceManager/Session and native Vulkan readback. Rotation/shear at DPI1/1.5/2 preserve slice interiors without alpha seams and produce identical immediate/retained buffers. Camera bearing, line fitting and official/Browser pixel parity remain unfinished; intrinsic slice rotation is documented above. Physical mask admission remains a Drawing2D preparation budget, not a Map Record logical-byte guarantee.
+
+### Bounded string-array expressions
+
+`split(input, separator)` and `join(array, separator)` are available in prepared
+text fields and other supported expression sinks. Both require string separators;
+split requires string input and join requires string elements (no implicit
+null/number/object conversion). Splitting uses ordinal non-overlapping delimiters,
+retains empty fields and, for the empty delimiter, separates UTF-16 units exactly
+like the pinned JavaScript implementation, including lone surrogates. This is
+intentionally different from the code-point indexing used by `slice`/`length`.
+Split output is an immutable array; neither operator mutates feature data.
+
+Split admits its output count before allocation (at most4096); both operators
+charge element traversal to the existing8192 evaluation-work limit. Join checks
+its total output length before creating one result string (at most16384 UTF-16
+units). A shared262144-byte conservative text-array scratch allowance applies
+across all split/join operations in each evaluation, including repeated let/var
+expansion. Split charges64+32*elements+2*copied UTF-16 units, join64+2*output units.
+This is an operator-specific logical admission limit, not total CLR/native RSS
+or complete frame allocation accounting. Preparation also charges split output
+characters to cumulative text-demand string work, and join checks the remaining
+allowance before allocation; the ordinary expression-result wrapper charges the
+joined result once. Existing parse/depth/node/string, whole-demand, frame and
+resource-owner/stop limits remain separate and unchanged.
+
+Known image-selector typing recognizes split arrays and join strings. General
+operator/property static inference and default fallback remain incomplete;
+ordinary malformed typed values can still reject at evaluation rather than at
+import. No shaping, IO or upload is added to Record. Finite text-demand planning,
+prepared catalog lookup and native SDF text rendering share the same expression.

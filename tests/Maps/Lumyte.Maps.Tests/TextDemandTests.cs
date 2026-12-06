@@ -78,5 +78,18 @@ public sealed class TextDemandTests
         Assert.Equal(2, calls);
     }
 
+    /// <summary>String-array copies and traversals share whole-demand limits before any backend work.</summary>
+    [Fact]
+    public void SplitJoinDemandAccounting()
+    {
+        MapStyleExpression field = MapLibreStyle.CompileTextField("""["join",["split",["get","name"],";"],""]""");
+        var demand = MapLibreTextDemand.Collect(field, [Feature("a;b"), Feature("a;b")], [0]);
+        Assert.Equal(new[] { "ab" }, demand.Texts);
+        Assert.True(demand.StringCharacters >= 16);
+        Assert.True(demand.NodeEvaluations > 10);
+        Assert.Throws<InvalidOperationException>(() => MapLibreTextDemand.Collect(field, [Feature(new string(';', 100))], [0], maxNodeEvaluations: 100));
+        Assert.Throws<InvalidOperationException>(() => MapLibreTextDemand.Collect(field, Enumerable.Repeat(Feature(new string('a', 1024)), 200), [0], maxPreparationBytes: 70000));
+    }
+
     private static MapTileFeature Feature(string name) => new(1, MapGeometryType.Point, [], [new("name", name), new("rank", 2)]);
 }

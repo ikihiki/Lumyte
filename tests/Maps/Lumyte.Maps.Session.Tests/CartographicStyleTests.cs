@@ -916,6 +916,27 @@ public sealed partial class CartographicStyleTests
         Assert.Equal(expected * 9, commands.OfType<DrawImageCommand2D>().Count());
     }
 
+    /// <summary>Later invalid string-array selectors fail before any earlier valid symbol writes.</summary>
+    /// <param name="oversized">Exceed element capacity rather than producing a wrong input type.</param>
+    /// <returns>Whole-record atomicity assertions.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SplitJoinSelectorPreflightAsync(bool oversized)
+    {
+        var selector = MapStyleExpression.Parse("""["join",["split",["get","name"],""],""]""");
+        var icons = MapLabelStyle.Icons(new Dictionary<string, TextLayout2D> { ["panel"] = Layout("panel") }, selector, avoidCollisions: false);
+        object invalid = oversized ? new string('a', 4097) : 1;
+        var first = new MapTileFeature(1, MapGeometryType.Point, [new([new(320, 512)], false)], [new("name", "panel")]);
+        var second = new MapTileFeature(2, MapGeometryType.Point, [new([new(704, 512)], false)], [new("name", invalid)]);
+        var content = new MapTileContent([new("poi", 1024, [first, second])], "v1", 65536, 65536);
+        await using Scene scene = await Scene.CreateAsync([MapStyleLayer.Labels("poi", icons)], content: content);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
     /// <summary>Declared interval products are capped before allocating placements or writing commands.</summary>
     /// <returns>Patch-cap zero-write rejection.</returns>
     [Fact]
