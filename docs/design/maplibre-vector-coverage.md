@@ -3201,3 +3201,13 @@ caller-controlled demand enumeration and reject invalid metadata/budgets before
 feature enumeration. Mutation and early-rejection regressions passed in the full
 official CPU Session lane: 1672 passed, zero failures/skips; build zero warnings/errors
 (/tmp/lumyte-layer-snapshot-fixed.log). No fresh GPU/parity claim.
+
+Grouped rendering verification of the accumulated static typography, layer demand,
+catalog orchestration and metadata ownership changes completed locally: official
+Maps CPU lane 342 passed and Session GPU lane 100 passed, zero failures/skips;
+software Vulkan (lavapipe), individual 90-second hang diagnostics retained.
+Logs: /tmp/lumyte-typography-boundary-maps.log and
+/tmp/lumyte-typography-boundary-gpu.log. Together with the unchanged Session CPU
+lane (1672 passed), this boundary has 2114 passing tests. This is regression
+evidence, not official pixel parity, Browser/UI verification or comprehensive
+coverage; dynamic typography, line fitting and resource orchestration remain open.
