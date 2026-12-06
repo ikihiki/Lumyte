@@ -3015,3 +3015,41 @@ unchanged (prior549 not rerun/claimed fresh). Supported group has no unverified
 code; local/unpushed. Line fitting, advanced typography, whole-layer retained UI,
 automatic live resource orchestration, nested data, broad static/default inference
 and comprehensive official/Browser comparisons remain incomplete.
+
+### Deterministic decimal number-format integration (verified locally)
+Added decimal number-format with compiled input/option expressions, explicit
+locale profiles en/en-US, de/de-DE, fr/fr-FR and ja/ja-JP, deterministic en-US
+fallback, grouping and min/max integer fraction digits0..20. Decimal rounding
+uses finite double shortest invariant digits and bounded BigInteger scaling,
+not binary fixed-format rounding; signed zero/scientific extremes are preserved.
+Currency/unit, other locale/numbering profiles, noninteger option coercion and
+complete Intl/CLDR/shortest-number parity remain explicitly unsupported.
+Pinned27.1.0 falsy literal option omission (max-fraction-digits:0 defaults, whereas
+literal-expression0 selects zero digits) is documented and tested, not silently
+changed. Generic static/property fallback/error-stage compatibility remains partial.
+
+Option-object values participate in feature/progress/image dependency traversal
+and known image typing; options cannot hide forbidden dependencies. Each call
+admits4096 conservative scratch bytes before formatting, max64 calls sharing the
+existing262144 collection budget; locale length<=64 before normalization.
+Finite text-demand collection now clamps per-evaluation collection scratch to
+its already reserved65536 logical allowance; ordinary Evaluate can admit more.
+No native owner/IO/upload/shaping added during Record; not total CLR/frame RSS.
+
+Thirty expression cases cover locales, dynamic options, decimal ties/carry,
+negative zero,1e308/subnormal input, option omission, strict profile/arity/type
+errors, dependency/image scope and shared operation capacity. Two Session cases
+check later invalid locale options cause zero writes; one demand case checks
+camera/feature keys and preparation scratch refusal despite ordinary evaluation
+success. New actual finite-demand→owned test outlines→distance atlas→upload→
+Session→Vulkan fixture selects formatted AB12,345.5 identically during planning
+and point/line rendering, verifies scale/rotation/paint/halo/blur and exact
+immediate/retained buffers at three DPIs (24 readbacks), retaining submission leases.
+Pinned style-spec27.1.0 comparison18 supported decimal results match
+/tmp/lumyte-number-format-reference.ndjson (not unsupported-profile parity).
+Official Fallout Session1202 passed0skip including63 software-Vulkan fixtures
+(/tmp/lumyte-number-format-session-verified.log); source/style/HTTP/demand338
+passed0skip (/tmp/lumyte-number-format-sources.log). Native Drawing2D unchanged,
+prior549 not rerun/claimed fresh. Supported group fully verified locally, no push.
+Line fitting, typography/resource orchestration, retained layer routing, broad
+static/default inference and comprehensive official/Browser comparison remain.

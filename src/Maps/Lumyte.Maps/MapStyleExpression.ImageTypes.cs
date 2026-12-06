@@ -68,6 +68,26 @@ public sealed partial class MapStyleExpression
             return array[1] is JsonArray ? ImageValueType.Array : ImageType(array[1], variables, ref nodes);
         }
 
+        if (op == "number-format")
+        {
+            Require(array.Count == 3 && array[2] is JsonObject, "number-format options");
+            Require(ImageType(array[1], variables, ref nodes) is ImageValueType.Unknown or ImageValueType.Number, "number-format number");
+            foreach (KeyValuePair<string, JsonNode?> option in (JsonObject)array[2]!)
+            {
+                if (option.Value is null || option.Value.GetValueKind() is JsonValueKind.Null or JsonValueKind.False ||
+                    (option.Value.GetValueKind() == JsonValueKind.Number && option.Value.GetValue<double>() == 0) ||
+                    (option.Value.GetValueKind() == JsonValueKind.String && option.Value.GetValue<string>() == string.Empty))
+                {
+                    continue;
+                }
+
+                ImageValueType type = ImageType(option.Value, variables, ref nodes);
+                Require(type == ImageValueType.Unknown || type == (option.Key == "locale" ? ImageValueType.String : ImageValueType.Number), "number-format option type");
+            }
+
+            return ImageValueType.String;
+        }
+
         if (op == "var")
         {
             Require(array.Count == 2 && array[1]?.GetValueKind() == JsonValueKind.String, op);

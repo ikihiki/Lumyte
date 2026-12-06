@@ -104,5 +104,22 @@ public sealed class TextDemandTests
         Assert.Throws<InvalidOperationException>(() => MapLibreTextDemand.Collect(field, Enumerable.Repeat(Feature(new string('a', 1024)), 200), [0], maxPreparationBytes: 70000));
     }
 
+    /// <summary>Camera/feature format options participate in demand collection and share output keys with the importer.</summary>
+    [Fact]
+    public void NumberFormatDemandOptions()
+    {
+        MapStyleExpression field = MapLibreStyle.CompileTextField("""["number-format",12.5,{"locale":["step",["zoom"],"en-US",1,"de-DE"],"min-fraction-digits":["get","rank"]}]""");
+        var demand = MapLibreTextDemand.Collect(field, [Feature("Road")], [0, 1]);
+        Assert.Equal(new[] { "12,50", "12.50" }, demand.Texts);
+        Assert.True(demand.StringCharacters > 8);
+        Assert.False(field.IsFeatureConstant);
+        Assert.Throws<InvalidOperationException>(() => MapLibreTextDemand.Collect(field, [Feature("Road")], [0, 1], maxNodeEvaluations: 3));
+        const string Number = """["number-format",1,{}]""";
+        string repeated = "[\"concat\"," + string.Join(",", Enumerable.Repeat(Number, 17)) + "]";
+        var ordinary = MapStyleExpression.Parse(repeated);
+        Assert.Equal(new string('1', 17), ordinary.Evaluate(Feature("Road"), 0));
+        Assert.Throws<InvalidOperationException>(() => MapLibreTextDemand.Collect(ordinary, [Feature("Road")], [0]));
+    }
+
     private static MapTileFeature Feature(string name) => new(1, MapGeometryType.Point, [], [new("name", name), new("rank", 2)]);
 }

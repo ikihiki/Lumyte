@@ -112,7 +112,7 @@ public sealed partial class MapStyleExpression
 
         int allowance = Math.Min(8192, remainingNodes);
         var strings = new LineProgressBudget { StringCharacters = remainingStringCharacters };
-        var context = new Evaluation(feature, zoom, progressBudget: strings, availableImages: _availableImages) { Remaining = allowance };
+        var context = new Evaluation(feature, zoom, progressBudget: strings, availableImages: _availableImages) { Remaining = allowance, RemainingCollectionBytes = 65536 };
         try
         {
             return _evaluate(context);
@@ -189,6 +189,12 @@ public sealed partial class MapStyleExpression
             return false;
         }
 
+        if (value[0].GetString() == "number-format" && value.GetArrayLength() == 3 && value[2].ValueKind == JsonValueKind.Object &&
+            value[2].EnumerateObject().Any(option => ContainsOperator(option.Value, op)))
+        {
+            return true;
+        }
+
         if (value[0].GetString() == op)
         {
             return true;
@@ -221,6 +227,11 @@ public sealed partial class MapStyleExpression
         if (op == "literal")
         {
             return true;
+        }
+
+        if (op == "number-format" && value.GetArrayLength() == 3 && value[2].ValueKind == JsonValueKind.Object)
+        {
+            return LineProgressOnly(value[1]) && value[2].EnumerateObject().All(option => LineProgressOnly(option.Value));
         }
 
         if (op is "image" or "zoom" or "get" or "has" or "id" or "geometry-type" or "properties")
@@ -256,6 +267,11 @@ public sealed partial class MapStyleExpression
         if (op == "literal")
         {
             return true;
+        }
+
+        if (op == "number-format" && value.GetArrayLength() == 3 && value[2].ValueKind == JsonValueKind.Object)
+        {
+            return FeatureConstant(value[1]) && value[2].EnumerateObject().All(option => FeatureConstant(option.Value));
         }
 
         return (op is not ("get" or "has" or "id" or "geometry-type" or "line-progress" or "properties") || (op is "get" or "has" && value.GetArrayLength() == 3)) && value.EnumerateArray().Skip(1).All(FeatureConstant);
@@ -304,6 +320,11 @@ public sealed partial class MapStyleExpression
         }
 
         string op = value[0].GetString()!;
+        if (op == "number-format")
+        {
+            return CompileNumberFormat(value, ref nodes, variables);
+        }
+
         if (op == "var")
         {
             Require(value.GetArrayLength() == 2 && value[1].ValueKind == JsonValueKind.String, op);
@@ -1079,6 +1100,8 @@ public sealed partial class MapStyleExpression
         public IReadOnlySet<string>? AvailableImages { get; } = availableImages;
 
         public IReadOnlyDictionary<string, object?>? Properties { get; set; }
+
+        public int RemainingNumberFormats { get; set; } = 64;
 
         public int RemainingImages { get; set; } = 64;
 

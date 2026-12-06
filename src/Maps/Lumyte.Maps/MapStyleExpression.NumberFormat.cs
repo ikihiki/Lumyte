@@ -1,0 +1,137 @@
+using System.Globalization;
+using System.Numerics;
+using System.Text;
+using System.Text.Json;
+
+namespace Lumyte.Maps;
+
+/// <summary>Deterministic bounded decimal number formatting, without ambient locale or runtime resource lookup.</summary>
+public sealed partial class MapStyleExpression
+{
+    private static Func<Evaluation, object?> CompileNumberFormat(JsonElement value, ref int nodes, Dictionary<string, Func<Evaluation, object?>>? variables)
+    {
+        Require(value.GetArrayLength() == 3 && value[2].ValueKind == JsonValueKind.Object, "number-format options");
+        Func<Evaluation, object?> number = Compile(value[1], ref nodes, variables);
+        Func<Evaluation, object?>? locale = null, minimum = null, maximum = null;
+        int count = 0;
+        foreach (JsonProperty option in value[2].EnumerateObject())
+        {
+            Require(++count <= 3 && option.Name is "locale" or "min-fraction-digits" or "max-fraction-digits", "number-format decimal options");
+
+            // Preserve the pinned parser's falsy literal option omission, including max-fraction-digits:0.
+            if (option.Value.ValueKind is JsonValueKind.Null or JsonValueKind.False ||
+                (option.Value.ValueKind == JsonValueKind.Number && option.Value.GetDouble() == 0) ||
+                (option.Value.ValueKind == JsonValueKind.String && option.Value.GetString() == string.Empty))
+            {
+                continue;
+            }
+
+            Func<Evaluation, object?> expression = Compile(option.Value, ref nodes, variables);
+            switch (option.Name)
+            {
+                case "locale": locale = expression; break;
+                case "min-fraction-digits": minimum = expression; break;
+                case "max-fraction-digits": maximum = expression; break;
+            }
+        }
+
+        return context =>
+        {
+            if (--context.RemainingNumberFormats < 0 || (context.RemainingCollectionBytes -= 4096) < 0)
+            {
+                throw new InvalidOperationException("number-format exceeds operation or collection scratch capacity.");
+            }
+
+            string language = locale is null ? "en-US" : locale(context) as string ?? throw new InvalidOperationException("number-format locale must be a string.");
+            if (language.Length > 64)
+            {
+                throw new InvalidOperationException("number-format locale exceeds64 characters.");
+            }
+
+            (string group, char point) = language.ToLowerInvariant() switch
+            {
+                "en" or "en-us" or "ja" or "ja-jp" => (",", '.'),
+                "de" or "de-de" => (".", ','),
+                "fr" or "fr-fr" => ("\u202f", ','),
+                _ => throw new InvalidOperationException("number-format decimal locale is outside the prepared locale profile."),
+            };
+            int min = minimum is null ? 0 : FractionDigits(minimum(context));
+            int max = maximum is null ? Math.Max(3, min) : FractionDigits(maximum(context));
+            if (min > max)
+            {
+                throw new InvalidOperationException("number-format minimum fraction exceeds maximum.");
+            }
+
+            return DecimalNumber(Numeric(number(context)), min, max, group, point);
+        };
+    }
+
+    private static int FractionDigits(object? value)
+    {
+        double digits = Numeric(value);
+        if (digits < 0 || digits > 20 || digits != Math.Truncate(digits))
+        {
+            throw new InvalidOperationException("number-format fraction digits must be integers in[0,20].");
+        }
+
+        return (int)digits;
+    }
+
+    private static string DecimalNumber(double value, int minimum, int maximum, string separator, char point)
+    {
+        bool negative = BitConverter.DoubleToInt64Bits(value) < 0;
+        string representation = Math.Abs(value).ToString("R", CultureInfo.InvariantCulture);
+        int exponentAt = representation.IndexOf('E');
+        int exponent = exponentAt < 0 ? 0 : int.Parse(representation.AsSpan(exponentAt + 1), CultureInfo.InvariantCulture);
+        string mantissa = exponentAt < 0 ? representation : representation[..exponentAt];
+        int decimalAt = mantissa.IndexOf('.');
+        int scale = (decimalAt < 0 ? 0 : mantissa.Length - decimalAt - 1) - exponent;
+        var integer = BigInteger.Parse(mantissa.Replace(".", string.Empty, StringComparison.Ordinal), CultureInfo.InvariantCulture);
+        int shift = maximum - scale;
+        var power = BigInteger.Pow(10, Math.Abs(shift));
+        if (shift >= 0)
+        {
+            integer *= power;
+        }
+        else
+        {
+            integer = BigInteger.DivRem(integer, power, out BigInteger remainder);
+            if (remainder * 2 >= power)
+            {
+                integer++;
+            }
+        }
+
+        string digits = integer.ToString(CultureInfo.InvariantCulture).PadLeft(maximum + 1, '0');
+        int whole = digits.Length - maximum;
+        int end = digits.Length;
+        while (end > whole + minimum && digits[end - 1] == '0')
+        {
+            end--;
+        }
+
+        var output = new StringBuilder(512);
+        if (negative)
+        {
+            output.Append('-');
+        }
+
+        for (int index = 0; index < whole; index++)
+        {
+            if (index > 0 && (whole - index) % 3 == 0)
+            {
+                output.Append(separator);
+            }
+
+            output.Append(digits[index]);
+        }
+
+        if (end > whole)
+        {
+            output.Append(point);
+            output.Append(digits.AsSpan(whole, end - whole));
+        }
+
+        return output.ToString();
+    }
+}

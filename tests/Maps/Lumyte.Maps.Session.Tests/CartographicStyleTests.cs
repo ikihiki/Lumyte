@@ -958,6 +958,28 @@ public sealed partial class CartographicStyleTests
         Assert.Equal(0, canvas.End().Count);
     }
 
+    /// <summary>Feature-dependent format options are preflighted even after an earlier valid symbol.</summary>
+    /// <param name="wrongType">Produce a wrong locale type rather than an unsupported locale profile.</param>
+    /// <returns>Zero-write failure for later invalid options.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NumberFormatSelectorPreflightAsync(bool wrongType)
+    {
+        var selector = MapStyleExpression.Parse("""["number-format",12,{"locale":["get","locale"]}]""");
+        Assert.False(selector.IsFeatureConstant);
+        var icons = MapLabelStyle.Icons(new Dictionary<string, TextLayout2D> { ["12"] = Layout("12") }, selector, avoidCollisions: false);
+        object invalid = wrongType ? 1 : "zz-ZZ";
+        var first = new MapTileFeature(1, MapGeometryType.Point, [new([new(320, 512)], false)], [new("locale", "en-US")]);
+        var second = new MapTileFeature(2, MapGeometryType.Point, [new([new(704, 512)], false)], [new("locale", invalid)]);
+        var content = new MapTileContent([new("poi", 1024, [first, second])], "v1", 65536, 65536);
+        await using Scene scene = await Scene.CreateAsync([MapStyleLayer.Labels("poi", icons)], content: content);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
     /// <summary>Declared interval products are capped before allocating placements or writing commands.</summary>
     /// <returns>Patch-cap zero-write rejection.</returns>
     [Fact]

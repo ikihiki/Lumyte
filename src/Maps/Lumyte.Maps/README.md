@@ -794,3 +794,40 @@ Image-specific typing recognizes its object result and rejects direct image
 conversion; a string property may still feed an image selector. Full general
 static typing/default fallback and nested-feature support remain unfinished.
 No source acquisition, shaping, upload or GPU ownership is added to Record.
+
+### Deterministic decimal number-format profile
+
+`["number-format", number, options]` supports decimal formatting for explicit
+`en`/`en-US`, `de`/`de-DE`, `fr`/`fr-FR`, `ja`/`ja-JP` locale profiles. The default
+is deterministically en-US rather than the host's ambient locale. Grouping,
+decimal separators and optional min/max fraction digits are applied without
+loading culture data or resources during Record. French grouping uses U+202F.
+Options are compiled expressions, including feature/camera options; dependency,
+line-progress and image analysis traverses their object values rather than
+mistaking the option object for constant literal data.
+
+Fraction digits are restricted to integers0..20; default min0/max3, with omitted
+max raised to min when needed. Decimal rounding uses the finite double's
+invariant shortest representation and bounded BigInteger decimal scaling with
+half-away-from-zero ties (for example1.005 with max2 gives1.01), not binary fixed
+format rounding. Negative zero is preserved; finite scientific extremes remain
+bounded. This is a scoped decimal profile, not complete Intl/CLDR compatibility:
+currency, unit, other locales/numbering systems and fractional digit-option
+coercions are explicitly unsupported. Shortest-number representation differences
+outside the compared corpus remain a compatibility risk.
+
+The pinned style-spec27.1.0 parser omits falsy literal option values: notably a
+literal `"max-fraction-digits":0` uses the default, whereas the expression
+`"max-fraction-digits":["literal",0]` explicitly selects zero digits. This profile
+preserves that observed behavior, including in image-specific type analysis.
+It must not be mistaken for an intentional general numeric-zero convention.
+
+Each evaluation allows at most64 formatting calls, reserving4096 logical scratch
+bytes per call from the shared262144 collection allowance BEFORE formatting.
+Locale names are limited64 characters before normalization; existing AST/work/
+string limits remain. Finite text-demand evaluation now clamps collection scratch
+to its already reserved65536-byte preparation allowance, so it may reject work
+that ordinary Evaluate admits. Output-string work is charged by the existing
+result wrapper. These are conservative logical bounds, not total CLR/frame/RSS
+accounting. No resource ownership, shaping, IO or upload is added to Record.
+General property/default/type-error-stage parity remains incomplete.
