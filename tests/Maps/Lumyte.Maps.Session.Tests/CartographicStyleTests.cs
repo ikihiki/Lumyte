@@ -442,7 +442,11 @@ public sealed partial class CartographicStyleTests
     public void FixedAutoJustification(string anchor, string justify)
     {
         string json = """{"version":8,"sources":{"osm":{"type":"vector"}},"layers":[{"id":"x","type":"symbol","source":"osm","source-layer":"poi","layout":{"text-font":["Test Font"],"text-field":"Cafe","text-justify":"auto","text-letter-spacing":-0.1,"text-anchor":"ANCHOR"}}]}""".Replace("ANCHOR", anchor, StringComparison.Ordinal);
-        var catalogs = new Dictionary<string, MapLibreTextCatalog> { ["x"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, ["Test Font"], layoutOptions: new(letterSpacing: -0.1f, justify: justify)) };
+        using var document = System.Text.Json.JsonDocument.Parse(json);
+        MapLibreTextLayoutOptions preparedOptions = MapLibreStyle.ReadTextLayoutOptions(document.RootElement.GetProperty("layers")[0].GetRawText());
+        Assert.Equal(justify, preparedOptions.Justify);
+        Assert.Equal(-0.1f, preparedOptions.LetterSpacing);
+        var catalogs = new Dictionary<string, MapLibreTextCatalog> { ["x"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, ["Test Font"], layoutOptions: preparedOptions) };
         Assert.NotNull(Assert.Single(MapLibreStyle.Parse(json, "schema", "v1", "osm", null, catalogs).Layers).Label);
         string variable = json.Replace("\"text-anchor\":", "\"text-variable-anchor\":[\"left\",\"right\"],\"text-anchor\":", StringComparison.Ordinal);
         Assert.Throws<NotSupportedException>(() => MapLibreStyle.Parse(variable, "schema", "v1", "osm", null, catalogs));
@@ -2999,7 +3003,7 @@ public sealed partial class CartographicStyleTests
     {
         int calls = 0;
         string[] fonts = ["Test Font"];
-        var options = new MapLibreTextLayoutOptions(4, 1.5f, 0.1f, "left");
+        MapLibreTextLayoutOptions options = MapLibreStyle.ReadTextLayoutOptions("""{"type":"symbol","layout":{"text-field":"Cafe","text-max-width":4,"text-line-height":1.5,"text-letter-spacing":0.1,"text-justify":"auto","text-anchor":"left"}}""");
         TextLayout2D Backend(string text, IReadOnlyList<string> stack, float size, MapLibreTextLayoutOptions requested, CancellationToken token)
         {
             calls++;

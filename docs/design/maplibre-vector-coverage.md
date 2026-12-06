@@ -3161,3 +3161,14 @@ Combined grouped evidence: CPU1647 + GPU100 + source342 =2089 passing tests.
 Source342 pass above remains valid (source code unchanged). Supported currency,
 runner diagnostics and test restructuring are verified; comprehensive work remains open.
 No comprehensive Intl/rendering compatibility claim; all changes local/unpushed.
+
+Typography preparation metadata group VERIFIED LOCALLY (CPU contract/integration): new bounded
+ReadTextLayoutOptions reads one symbol layer before shaping, copies wrapping,
+line-height, signed tracking and fixed-anchor auto alignment. Import uses the
+same resolver to avoid diverging preparation/import contracts. No shaping or
+network operation occurs; layer JSON capped64KiB/depth32, existing typography
+bounds retained. Added default/custom/invalid/bounds regressions and connected
+fixed-auto import tests to this preparation API. Official full Session CPU lane passed1658/0skip/0fail, build zero warnings/errors
+(/tmp/lumyte-typography-justify-fixed.log). No rendering algorithm changed;
+this is not fresh GPU parity evidence or a new property-coverage claim. Variable-anchor auto, dynamic typography,
+line fitting and comprehensive rendering verification remain open.

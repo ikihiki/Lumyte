@@ -98,6 +98,30 @@ public static class MapLibreStyle
     public static MapStyle ParsePreparedGeoJsonLineMetrics(string json, string version, string sourceId, IReadOnlyDictionary<string, MapPreparedSprite>? rasters)
         => ParseCore(json, MapLineMetrics.PreparedGeoJsonSchemaId, version, sourceId, null, null, rasters, true);
 
+    /// <summary>Reads the exact static typography contract before application-owned text shaping.</summary>
+    /// <param name="layerJson">One symbol layer object, bounded to 64 KiB and depth 32.</param>
+    /// <returns>Copied wrapping, spacing and concrete alignment metadata; no JSON storage is retained.</returns>
+    /// <remarks>Dynamic typography and variable-anchor auto justification remain unsupported. This performs no shaping or resource acquisition.</remarks>
+    public static MapLibreTextLayoutOptions ReadTextLayoutOptions(string layerJson)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(layerJson);
+        if (layerJson.Length > 65536)
+        {
+            throw new ArgumentException("Text preparation layer exceeds 64 KiB.", nameof(layerJson));
+        }
+
+        using var document = JsonDocument.Parse(layerJson, new JsonDocumentOptions { MaxDepth = 32 });
+        JsonElement layer = document.RootElement;
+        if (layer.ValueKind != JsonValueKind.Object || String(layer, "type", string.Empty) != "symbol" ||
+            !layer.TryGetProperty("layout", out JsonElement layout) || layout.ValueKind != JsonValueKind.Object ||
+            !layout.TryGetProperty("text-field", out _))
+        {
+            throw new NotSupportedException("Text preparation requires a symbol layer with a text layout.");
+        }
+
+        return TextLayoutOptions(layout);
+    }
+
     private static MapStyle ParseCore(string json, string schemaId, string version, string sourceId, IReadOnlyDictionary<string, TextLayout2D>? icons, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts, IReadOnlyDictionary<string, MapPreparedSprite>? rasters, bool preparedLineMetrics = false)
     {
         if (rasters is { Count: > 4096 })
@@ -698,8 +722,30 @@ public static class MapLibreStyle
         return (mode, padding, modeExpression, paddingExpression);
     }
 
+    private static MapLibreTextLayoutOptions TextLayoutOptions(JsonElement layout)
+    {
+        foreach (string property in new[] { "text-max-width", "text-line-height", "text-letter-spacing" })
+        {
+            if (layout.TryGetProperty(property, out JsonElement value) && value.ValueKind != JsonValueKind.Number)
+            {
+                throw new NotSupportedException("Text preparation requires static numeric typography.");
+            }
+        }
+
+        return new(
+            (float)Number(layout, "text-max-width", 10),
+            (float)Number(layout, "text-line-height", 1.2),
+            (float)Number(layout, "text-letter-spacing", 0, allowNegative: true),
+            PreparedTextJustify(layout));
+    }
+
     private static string PreparedTextJustify(JsonElement layout)
     {
+        if (layout.TryGetProperty("text-justify", out JsonElement justification) && justification.ValueKind != JsonValueKind.String)
+        {
+            throw new NotSupportedException("Text preparation requires static justification.");
+        }
+
         string justify = String(layout, "text-justify", "center");
         if (justify != "auto")
         {
@@ -738,10 +784,11 @@ public static class MapLibreStyle
         }
 
         MapLibreTextLayoutOptions expectedLayout = catalog.LayoutOptions;
-        if ((float)Number(layout, "text-max-width", 10) != expectedLayout.MaxWidth
-            || (float)Number(layout, "text-line-height", 1.2) != expectedLayout.LineHeight
-            || (float)Number(layout, "text-letter-spacing", 0, allowNegative: true) != expectedLayout.LetterSpacing
-            || PreparedTextJustify(layout) != expectedLayout.Justify)
+        MapLibreTextLayoutOptions requestedLayout = TextLayoutOptions(layout);
+        if (requestedLayout.MaxWidth != expectedLayout.MaxWidth
+            || requestedLayout.LineHeight != expectedLayout.LineHeight
+            || requestedLayout.LetterSpacing != expectedLayout.LetterSpacing
+            || requestedLayout.Justify != expectedLayout.Justify)
         {
             throw new NotSupportedException("Text wrapping, spacing and justification must match the prepared catalog.");
         }
