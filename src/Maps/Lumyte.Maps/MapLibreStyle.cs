@@ -171,15 +171,25 @@ public static class MapLibreStyle
 
         _ = MapStyleExpression.Parse(filter);
         string visibility = layout.TryGetProperty("visibility", out value) ? value.GetRawText() : "\"visible\"";
-        if (layout.TryGetProperty("visibility", out value) &&
-            (value.ValueKind != JsonValueKind.String || value.GetString() is not ("none" or "visible")))
+        if (layout.TryGetProperty("visibility", out value))
         {
-            throw new NotSupportedException("Eligible text demand currently requires static visibility.");
+            if (value.ValueKind == JsonValueKind.Array)
+            {
+                if (!MapStyleExpression.Parse(visibility).IsFeatureConstant)
+                {
+                    throw new NotSupportedException("Layer visibility cannot depend on feature data.");
+                }
+            }
+            else if (value.ValueKind != JsonValueKind.String || value.GetString() is not ("none" or "visible"))
+            {
+                throw new NotSupportedException("Layer visibility must produce visible or none.");
+            }
         }
 
+        string visible = $"[\"match\",[\"string\",{visibility}],\"visible\",true,\"none\",false,[\"boolean\",null]]";
         string minimum = min.ToString(System.Globalization.CultureInfo.InvariantCulture);
         string maximum = max.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        string expression = $"[\"case\",[\"all\",[\">=\",[\"zoom\"],{minimum}],[\"<\",[\"zoom\"],{maximum}],[\"==\",{visibility},\"visible\"],{filter}],{field.ToJsonString()},\"\"]";
+        string expression = $"[\"case\",[\"all\",[\">=\",[\"zoom\"],{minimum}],[\"<\",[\"zoom\"],{maximum}],{visible},{filter}],{field.ToJsonString()},\"\"]";
         return MapStyleExpression.Parse(expression);
     }
 

@@ -3451,3 +3451,15 @@ their prior behavior. Session1682 passed,67 GPU skipped,zero failures
 (/tmp/lumyte-eligible-demand-verified.log); test analyzer diagnostics corrected before
 the final boundary. No new GPU/Browser/reference parity or automatic-update claim.
 All changes local, comprehensive coverage unfinished.
+
+Verified local rendering group: eligible demand can now be opted into
+CollectLayer, PrepareLayerCatalog and PrepareLayerDistanceAtlas; previous caller-
+selected defaults remain unchanged. Camera-only visibility expressions validate
+visible/none at evaluation and reject feature dependencies. CPU regression1684
+passed,67 GPU skipped (/tmp/lumyte-eligible-pipeline-cpu-final.log); initial test
+analyzer diagnostics fixed without suppression. Full official GPU boundary100 passed, zero failed/skipped and zero build diagnostics
+(/tmp/lumyte-eligible-pipeline-gpu.log). Currency field fixture excludes a second
+feature during demand preparation and retains all24 existing point/line/DPI/camera/
+immediate-retained readbacks. CPU-only GPU skips are superseded by this separate
+GPU lane, not counted as additional successes. Source selection, automatic updates
+and official rendering parity remain open; no Browser claim or publication.

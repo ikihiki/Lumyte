@@ -280,4 +280,45 @@ public sealed partial class CartographicStyleTests
         Assert.Empty(MapLibreTextDemand.Collect(MapLibreStyle.CompileEligibleTextLayerField(Layer), [feature], [0]).Texts);
         Assert.Throws<NotSupportedException>(() => MapLibreStyle.CompileEligibleTextLayerField("""{"type":"symbol","filter":["==","kind","road"],"layout":{"text-field":"x"}}"""));
     }
+
+    /// <summary>Camera visibility and eligibility feed preparation without shaping rejected features.</summary>
+    [Fact]
+    public void EligibleLayerPreparationPipeline()
+    {
+        const string Layer = """{"type":"symbol","filter":["==",["get","name"],"x"],"layout":{"visibility":["step",["zoom"],"none",2,"visible"],"text-field":"{name}"}}""";
+        var selected = new MapTileFeature(1, MapGeometryType.Point, [], [new("name", "x")]);
+        var rejected = new MapTileFeature(2, MapGeometryType.Point, [], [new("name", "y")]);
+        Assert.Empty(MapLibreTextDemand.CollectLayer(Layer, [selected], [0], applyLayerEligibility: true).Texts);
+        Assert.Equal(2, MapLibreTextDemand.CollectLayer(Layer, [selected, rejected], [0]).Texts.Count);
+        Assert.Equal("x", Assert.Single(MapLibreTextDemand.CollectLayer(Layer, [selected, rejected], [0, 2], applyLayerEligibility: true).Texts));
+        int calls = 0;
+        MapLibreTextCatalog catalog = MapLibreTextDemand.PrepareLayerCatalog(
+            Layer,
+            [rejected, selected],
+            [0, 2],
+            ["Font"],
+            (text, fonts, size, options, token) =>
+            {
+                calls++;
+                Assert.Equal("x", text);
+                return Layout(text);
+            },
+            applyLayerEligibility: true);
+        Assert.Equal(1, calls);
+        Assert.Single(catalog.Layouts);
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+        Assert.Throws<OperationCanceledException>(() => MapLibreTextDemand.CollectLayer("invalid", [], [], cancellationToken: stop.Token, applyLayerEligibility: true));
+    }
+
+    /// <summary>Camera visibility rejects invalid results and feature dependencies before shaping.</summary>
+    [Fact]
+    public void EligibleLayerVisibilityFailures()
+    {
+        const string Layer = """{"type":"symbol","layout":{"visibility":["step",["zoom"],"visible",2,"invalid"],"text-field":"x"}}""";
+        var feature = new MapTileFeature(1, MapGeometryType.Point, [], []);
+        Assert.Equal("x", Assert.Single(MapLibreTextDemand.CollectLayer(Layer, [feature], [0], applyLayerEligibility: true).Texts));
+        Assert.Throws<InvalidOperationException>(() => MapLibreTextDemand.CollectLayer(Layer, [feature], [2], applyLayerEligibility: true));
+        Assert.Throws<NotSupportedException>(() => MapLibreStyle.CompileEligibleTextLayerField("""{"type":"symbol","layout":{"visibility":["get","state"],"text-field":"x"}}"""));
+    }
 }

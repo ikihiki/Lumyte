@@ -131,11 +131,12 @@ public sealed class MapLibreTextDemand
     /// <param name="maxNodeEvaluations">Whole-plan expression execution cap.</param>
     /// <param name="maxPreparationBytes">Demand string work and retention reservation, excluding compilation.</param>
     /// <param name="cancellationToken">Checked before compilation and throughout collection.</param>
+    /// <param name="applyLayerEligibility">Opt in to bounded modern filters, zoom bounds and camera visibility; source selection remains host-owned.</param>
     /// <returns>Complete immutable demand without retaining the layer, selector or features.</returns>
-    public static MapLibreTextDemand CollectLayer(string layerJson, IEnumerable<MapTileFeature> features, IEnumerable<double> zooms, int maxEvaluations = 8192, int maxNodeEvaluations = 1048576, long maxPreparationBytes = 8 * 1024 * 1024, CancellationToken cancellationToken = default)
+    public static MapLibreTextDemand CollectLayer(string layerJson, IEnumerable<MapTileFeature> features, IEnumerable<double> zooms, int maxEvaluations = 8192, int maxNodeEvaluations = 1048576, long maxPreparationBytes = 8 * 1024 * 1024, CancellationToken cancellationToken = default, bool applyLayerEligibility = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        MapStyleExpression selector = MapLibreStyle.CompileTextLayerField(layerJson);
+        MapStyleExpression selector = applyLayerEligibility ? MapLibreStyle.CompileEligibleTextLayerField(layerJson) : MapLibreStyle.CompileTextLayerField(layerJson);
         return Collect(selector, features, zooms, maxEvaluations, maxNodeEvaluations, maxPreparationBytes, cancellationToken);
     }
 
@@ -151,8 +152,9 @@ public sealed class MapLibreTextDemand
     /// <param name="maxPreparationBytes">Demand preparation and scratch cap.</param>
     /// <param name="maxCombinedBytes">Demand retention and catalog snapshot cap.</param>
     /// <param name="cancellationToken">Checked before compilation, evaluation and backend calls.</param>
+    /// <param name="applyLayerEligibility">Opt in to bounded modern filters, zoom bounds and camera visibility; source selection remains host-owned.</param>
     /// <returns>An independent immutable catalog; failures never publish a partial catalog.</returns>
-    public static MapLibreTextCatalog PrepareLayerCatalog(string layerJson, IEnumerable<MapTileFeature> features, IEnumerable<double> zooms, IReadOnlyList<string> fonts, Func<string, IReadOnlyList<string>, float, MapLibreTextLayoutOptions, CancellationToken, TextLayout2D> prepare, float size = 16, int maxEvaluations = 8192, int maxNodeEvaluations = 1048576, long maxPreparationBytes = 8 * 1024 * 1024, long maxCombinedBytes = 64 * 1024 * 1024, CancellationToken cancellationToken = default)
+    public static MapLibreTextCatalog PrepareLayerCatalog(string layerJson, IEnumerable<MapTileFeature> features, IEnumerable<double> zooms, IReadOnlyList<string> fonts, Func<string, IReadOnlyList<string>, float, MapLibreTextLayoutOptions, CancellationToken, TextLayout2D> prepare, float size = 16, int maxEvaluations = 8192, int maxNodeEvaluations = 1048576, long maxPreparationBytes = 8 * 1024 * 1024, long maxCombinedBytes = 64 * 1024 * 1024, CancellationToken cancellationToken = default, bool applyLayerEligibility = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(prepare);
@@ -164,7 +166,7 @@ public sealed class MapLibreTextDemand
             throw new ArgumentException("Text preparation metadata or combined reservation exceeds bounds.");
         }
 
-        MapLibreTextDemand demand = CollectLayer(layerJson, features, zooms, maxEvaluations, maxNodeEvaluations, maxPreparationBytes, cancellationToken);
+        MapLibreTextDemand demand = CollectLayer(layerJson, features, zooms, maxEvaluations, maxNodeEvaluations, maxPreparationBytes, cancellationToken, applyLayerEligibility);
         return demand.PrepareCatalog(metadata.Fonts, prepare, size, options, maxCombinedBytes, cancellationToken);
     }
 
@@ -182,8 +184,9 @@ public sealed class MapLibreTextDemand
     /// <param name="maxEvaluations">Whole-plan demand evaluation capacity.</param>
     /// <param name="maxNodeEvaluations">Whole-plan demand expression execution capacity.</param>
     /// <param name="maxPreparationBytes">Demand work and retention reservation inside the combined capacity.</param>
+    /// <param name="applyLayerEligibility">Opt in to bounded modern filters, zoom bounds and camera visibility; source selection remains host-owned.</param>
     /// <returns>One complete CPU atlas; no partial result on failure.</returns>
-    public static MapLibreTextDistanceAtlas PrepareLayerDistanceAtlas(string layerJson, IEnumerable<MapTileFeature> features, IEnumerable<double> zooms, IReadOnlyList<string> fonts, Func<string, IReadOnlyList<string>, float, MapLibreTextLayoutOptions, CancellationToken, TextLayout2D> prepare, MapTextDistanceAtlasOptions atlasOptions, float size = 16, long maxOutlineBytes = 64 * 1024 * 1024, long maxCombinedBytes = 160 * 1024 * 1024, CancellationToken cancellationToken = default, int maxEvaluations = 8192, int maxNodeEvaluations = 1048576, long maxPreparationBytes = 8 * 1024 * 1024)
+    public static MapLibreTextDistanceAtlas PrepareLayerDistanceAtlas(string layerJson, IEnumerable<MapTileFeature> features, IEnumerable<double> zooms, IReadOnlyList<string> fonts, Func<string, IReadOnlyList<string>, float, MapLibreTextLayoutOptions, CancellationToken, TextLayout2D> prepare, MapTextDistanceAtlasOptions atlasOptions, float size = 16, long maxOutlineBytes = 64 * 1024 * 1024, long maxCombinedBytes = 160 * 1024 * 1024, CancellationToken cancellationToken = default, int maxEvaluations = 8192, int maxNodeEvaluations = 1048576, long maxPreparationBytes = 8 * 1024 * 1024, bool applyLayerEligibility = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(prepare);
@@ -199,7 +202,7 @@ public sealed class MapLibreTextDemand
             throw new InvalidOperationException("Layer text and atlas preparation reservation exceeded.");
         }
 
-        MapLibreTextDemand demand = CollectLayer(layerJson, features, zooms, maxEvaluations, maxNodeEvaluations, maxPreparationBytes, cancellationToken);
+        MapLibreTextDemand demand = CollectLayer(layerJson, features, zooms, maxEvaluations, maxNodeEvaluations, maxPreparationBytes, cancellationToken, applyLayerEligibility);
         return demand.PrepareDistanceAtlas(metadata.Fonts, prepare, atlasOptions, size, options, maxOutlineBytes, maxCombinedBytes, cancellationToken);
     }
 

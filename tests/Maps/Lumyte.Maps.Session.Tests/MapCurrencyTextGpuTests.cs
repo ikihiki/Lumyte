@@ -21,6 +21,8 @@ public sealed partial class MapVisualTests
         const string Field = """["concat",["get","name"],["number-format",12345.5,{"locale":"en-US","currency":"USD"}]]""";
         var feature = new MapTileFeature(1, MapGeometryType.Point, [], [new("name", "AB")]);
         string layer = "{\"id\":\"labels\",\"type\":\"symbol\",\"layout\":{\"text-field\":" + Field + ",\"text-font\":[\"Own Font\"],\"text-size\":16}}";
+        layer = layer.Replace("\"type\":\"symbol\"", "\"type\":\"symbol\",\"filter\":[\"==\",[\"get\",\"name\"],\"AB\"]", StringComparison.Ordinal);
+        var excluded = new MapTileFeature(2, MapGeometryType.Point, [], [new("name", "EXCLUDED")]);
         int shapeCalls = 0;
         TextLayout2D Shape(string text, IReadOnlyList<string> fonts, float size, MapLibreTextLayoutOptions options, CancellationToken stop)
         {
@@ -32,7 +34,7 @@ public sealed partial class MapVisualTests
             return RectangleLayout(text, 2);
         }
 
-        MapLibreTextDistanceAtlas atlas = MapLibreTextDemand.PrepareLayerDistanceAtlas(layer, [feature], [0, 1], ["Own Font"], Shape, new(128, 64));
+        MapLibreTextDistanceAtlas atlas = MapLibreTextDemand.PrepareLayerDistanceAtlas(layer, [excluded, feature], [0, 1], ["Own Font"], Shape, new(128, 64), applyLayerEligibility: true);
         Assert.Equal(1, shapeCalls);
         Assert.Equal(1, atlas.TextCount);
         Assert.True(atlas.FieldCount > 0);
