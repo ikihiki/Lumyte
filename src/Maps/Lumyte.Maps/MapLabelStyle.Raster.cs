@@ -19,7 +19,7 @@ public sealed partial class MapLabelStyle
     internal bool HasFitContent => _hasFitContent;
 
     internal bool SupportsFitText => Placement == MapLabelPlacement.Point && _icons is not null &&
-        PointRotation == 0 && PointRotationExpression is null && ScreenTranslation == Vector2.Zero && ScreenTranslationExpression is null;
+        PointRotation == 0 && PointRotationExpression is null;
 
     internal bool SupportsIconFit => _glyphBindings is null && SupportsFitText && VariableAnchors.Count == 0 && _iconAnchor == new Vector2(0.5f, 0.5f) && Offset == Vector2.Zero && PointOffsetExpression is null && HaloWidth == 0 && HaloWidthExpression is null && SdfHaloBlurExpression is null;
 

@@ -270,3 +270,11 @@ An absent format rejects rather than synthesizing content. This removes unused
 outer borders, not gaps between widely separated entries; full bin repacking
 and added gutters are not implemented. Existing descriptor padding assumptions
 and explicit SDF encoding remain caller contracts.
+
+Fitted point labels support independent icon/text screen translations after
+layout fitting. Paint translations never change the fitted text bounds or
+stretch-border widths. The icon translation is applied once to the resulting
+affine/nine-patch placements; text translation follows its normal point path.
+Collision/viewport checks consume translated placements and existing conservative
+visibility margins. Literal and camera expressions are supported as elsewhere;
+rotation, icon-local offset and halo-fit restrictions remain unchanged.

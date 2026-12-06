@@ -73,6 +73,7 @@ public sealed partial class MapVisualTests
                         json = json.Replace("\"icon-image\":\"panel\"", profile == 1 ? "\"icon-image\":\"bands\"" : "\"icon-image\":\"content\"", StringComparison.Ordinal);
                     }
 
+                    json = json.Replace("\"text-opacity\":0", "\"text-opacity\":0,\"text-translate\":[-30,8],\"icon-translate\":[\"step\",[\"zoom\"],[\"literal\",[12,-4]],1,[\"literal\",[20,4]]]", StringComparison.Ordinal);
                     var texts = new Dictionary<string, MapLibreTextCatalog> { ["panel"] = new(new Dictionary<string, TextLayout2D> { ["Point"] = RectangleLayout("Point", 1) }, ["Test Font"]) };
                     MapStyle imported = MapLibreStyle.ParseWithRasterIcons(json, "cartographic-gpu", "v1", "osm", use.Sprites, texts);
                     var style = new MapStyle(imported.SchemaId, "v1", new(0, 0, 0, 1), imported.Layers);
@@ -97,23 +98,25 @@ public sealed partial class MapVisualTests
                     int top = profile == 2 ? 55 - (2 * scale) : 55;
                     int right = profile == 2 ? 270 + (2 * scale) : 270;
                     int bottom = profile == 2 ? 73 + (2 * scale) : 73;
-                    Pixel(pixels, dpi, left + 1, top + 1, solid, 0, 0);
-                    Pixel(pixels, dpi, 256, top + 1, 0, solid, 0);
-                    Pixel(pixels, dpi, right - 1, top + 1, 0, 0, solid);
-                    Pixel(pixels, dpi, left + 1, 64, solid, solid, 0);
-                    Pixel(pixels, dpi, right - 1, 64, solid, 0, solid);
-                    Pixel(pixels, dpi, left + 1, bottom - 1, 0, 0, solid);
-                    Pixel(pixels, dpi, 256, bottom - 1, 0, solid, solid);
-                    Pixel(pixels, dpi, right - 1, bottom - 1, solid, solid, solid);
-                    Pixel(pixels, dpi, 256, 64, 0, half, half);
+                    TranslatedPixel(left + 1, top + 1, solid, 0, 0);
+                    TranslatedPixel(256, top + 1, 0, solid, 0);
+                    TranslatedPixel(right - 1, top + 1, 0, 0, solid);
+                    TranslatedPixel(left + 1, 64, solid, solid, 0);
+                    TranslatedPixel(right - 1, 64, solid, 0, solid);
+                    TranslatedPixel(left + 1, bottom - 1, 0, 0, solid);
+                    TranslatedPixel(256, bottom - 1, 0, solid, solid);
+                    TranslatedPixel(right - 1, bottom - 1, solid, solid, solid);
+                    TranslatedPixel(256, 64, 0, half, half);
                     for (int x = 250; x <= 262; x++)
                     {
-                        Pixel(pixels, dpi, x, 64, 0, half, half);
+                        TranslatedPixel(x, 64, 0, half, half);
                     }
 
-                    Pixel(pixels, dpi, left + 3, top + 1, scale == 1 ? (byte)0 : solid, scale == 1 ? solid : (byte)0, 0);
-                    Pixel(pixels, dpi, left - 2, 64, 0, 0, 0);
-                    Pixel(pixels, dpi, 256, top - 1, 0, 0, 0);
+                    TranslatedPixel(left + 3, top + 1, scale == 1 ? (byte)0 : solid, scale == 1 ? solid : (byte)0, 0);
+                    TranslatedPixel(left - 2, 64, 0, 0, 0);
+                    TranslatedPixel(256, top - 1, 0, 0, 0);
+
+                    void TranslatedPixel(int x, int y, byte r, byte g, byte b) => Pixel(pixels, dpi, x + 12, y - 4, r, g, b);
                 }
             }
         }

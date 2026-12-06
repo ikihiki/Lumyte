@@ -458,6 +458,39 @@ public sealed partial class CartographicStyleTests
         Assert.Equal(1, fills[1].State.Transform.M11);
     }
 
+    /// <summary>Paint translations move fitted icons and text independently after layout fitting, without scaling the translation.</summary>
+    /// <param name="fit">Fitting mode.</param>
+    /// <param name="camera">Use a camera expression for the icon translation.</param>
+    /// <returns>Recorded transform deltas relative to identical unshifted fitting.</returns>
+    [Theory]
+    [InlineData("both", false)]
+    [InlineData("width", false)]
+    [InlineData("height", false)]
+    [InlineData("both", true)]
+    public async Task TranslatedIconTextFitAsync(string fit, bool camera)
+    {
+        string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"fit\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":\"marker\",\"icon-size\":2,\"icon-text-fit\":\"" + fit + "\",\"icon-allow-overlap\":true,\"text-font\":[\"Test Font\"],\"text-field\":\"Cafe\",\"text-allow-overlap\":true},\"paint\":{\"icon-color\":\"blue\",\"text-color\":\"red\"}}]}";
+        var texts = new Dictionary<string, MapLibreTextCatalog> { ["fit"] = new(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe", 2) }, ["Test Font"]) };
+        var icons = new Dictionary<string, TextLayout2D> { ["marker"] = Layout("marker") };
+        string translate = camera ? """["step",["zoom"],["literal",[20,-10]],1,["literal",[40,10]]]""" : "[20,-10]";
+        string shifted = json.Replace("\"text-color\":\"red\"", "\"text-color\":\"red\",\"icon-translate\":" + translate + ",\"text-translate\":[-30,8]", StringComparison.Ordinal);
+        MapStyle baseline = MapLibreStyle.Parse(json, "schema", "v1", "osm", icons, texts);
+        MapStyle translated = MapLibreStyle.Parse(shifted, "schema", "v1", "osm", icons, texts);
+        await using Scene first = await Scene.CreateAsync(baseline.Layers.ToArray());
+        await using Scene second = await Scene.CreateAsync(translated.Layers.ToArray());
+        System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        FillPathCommand2D[] before = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(Record(first.Map))!).OfType<FillPathCommand2D>().ToArray();
+        FillPathCommand2D[] after = ((IReadOnlyList<DrawingCommand2D>)property.GetValue(Record(second.Map))!).OfType<FillPathCommand2D>().ToArray();
+        Assert.Equal(6, after.Length);
+        for (int index = 0; index < after.Length; index++)
+        {
+            Assert.Equal(before[index].State.Transform.M11, after[index].State.Transform.M11);
+            Assert.Equal(before[index].State.Transform.M22, after[index].State.Transform.M22);
+            Assert.Equal(before[index].State.Transform.M31 + (index % 3 == 0 ? 20 : -30), after[index].State.Transform.M31, 5);
+            Assert.Equal(before[index].State.Transform.M32 + (index % 3 == 0 ? -10 : 8), after[index].State.Transform.M32, 5);
+        }
+    }
+
     /// <summary>Fit preparation refuses unsupported transforms and validates literal modes/padding before recording.</summary>
     /// <param name="setting">Malformed or unsupported fit setting.</param>
     [Theory]

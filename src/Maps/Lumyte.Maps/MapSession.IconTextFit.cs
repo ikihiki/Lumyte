@@ -50,7 +50,8 @@ public sealed partial class MapSession
         double top = fitHeight ? textTop - pad.X - contentY : anchor.Y - (height / 2);
         Matrix3x2 result = Matrix3x2.CreateTranslation(-iconLayout.Bounds.X, -iconLayout.Bounds.Y)
             * Matrix3x2.CreateScale((float)(width / iconLayout.Bounds.Width), (float)(height / iconLayout.Bounds.Height))
-            * Matrix3x2.CreateTranslation((float)left, (float)top);
+            * Matrix3x2.CreateTranslation((float)left, (float)top)
+            * Matrix3x2.CreateTranslation(icon.ResolveScreenTranslation(zoom));
         if (!float.IsFinite(result.M11) || !float.IsFinite(result.M22) || result.M11 <= 0 || result.M22 <= 0 || !float.IsFinite(result.M31) || !float.IsFinite(result.M32))
         {
             throw new InvalidOperationException("Icon fitting exceeds finite transform capacity.");
