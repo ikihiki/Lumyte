@@ -3388,3 +3388,10 @@ demand, reserved outlines and generator capacities before backend work. CPU
 regressions cover empty results, overlapping reservation rejection/overflow and early cancellation.
 Full official Maps suite357 passed, zero failures/skips and zero build diagnostics
 (/tmp/lumyte-demand-distance-final.log). No new rendering parity or GPU evidence.
+
+Verified local CPU layer-to-distance-atlas preparation group: importer typography,
+finite transformed demand and owned CPU field generation connected through one
+convenience API. Added propagation/admission/cancellation regressions. Full official Maps
+boundary passed359 tests, zero failures/skips and zero build diagnostics
+(/tmp/lumyte-layer-distance-final.log). CPU preparation verified, not rendering
+parity or comprehensive coverage. No fresh GPU/Browser evidence. No publication.

@@ -168,6 +168,37 @@ public sealed class MapLibreTextDemand
         return demand.PrepareCatalog(metadata.Fonts, prepare, size, options, maxCombinedBytes, cancellationToken);
     }
 
+    /// <summary>Collects a layer's finite text demand and prepares owned CPU fields using importer typography.</summary>
+    /// <param name="layerJson">Bounded symbol layer with static typography; source/filter selection is host-owned.</param>
+    /// <param name="features">Already-selected finite features.</param>
+    /// <param name="zooms">Explicit finite zoom samples.</param>
+    /// <param name="fonts">Explicit font contract matching eventual import.</param>
+    /// <param name="prepare">Cancellation-aware outline backend, never retained.</param>
+    /// <param name="atlasOptions">Owned field generation capacities.</param>
+    /// <param name="size">Shaping em size.</param>
+    /// <param name="maxOutlineBytes">Reserved outline capacity.</param>
+    /// <param name="maxCombinedBytes">Demand and overlapping outline/atlas capacities.</param>
+    /// <param name="cancellationToken">Checked before compilation and throughout preparation.</param>
+    /// <returns>One complete CPU atlas; no partial result on failure.</returns>
+    public static MapLibreTextDistanceAtlas PrepareLayerDistanceAtlas(string layerJson, IEnumerable<MapTileFeature> features, IEnumerable<double> zooms, IReadOnlyList<string> fonts, Func<string, IReadOnlyList<string>, float, MapLibreTextLayoutOptions, CancellationToken, TextLayout2D> prepare, MapTextDistanceAtlasOptions atlasOptions, float size = 16, long maxOutlineBytes = 64 * 1024 * 1024, long maxCombinedBytes = 160 * 1024 * 1024, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(prepare);
+        ArgumentNullException.ThrowIfNull(atlasOptions);
+        MapLibreTextLayoutOptions options = MapLibreStyle.ReadTextLayoutOptions(layerJson);
+        var metadata = new MapLibreTextCatalog(new Dictionary<string, TextLayout2D>(), fonts, size, options);
+        if (maxOutlineBytes <= 0 || maxCombinedBytes <= maxOutlineBytes ||
+            atlasOptions.MaxPreparationBytes > maxCombinedBytes - maxOutlineBytes ||
+            !float.IsFinite(options.MaxWidth * size) || !float.IsFinite(options.LineHeight * size) ||
+            !float.IsFinite(options.LetterSpacing * size))
+        {
+            throw new InvalidOperationException("Layer text and atlas preparation reservation exceeded.");
+        }
+
+        MapLibreTextDemand demand = CollectLayer(layerJson, features, zooms, cancellationToken: cancellationToken);
+        return demand.PrepareDistanceAtlas(metadata.Fonts, prepare, atlasOptions, size, options, maxOutlineBytes, maxCombinedBytes, cancellationToken);
+    }
+
     /// <summary>Shapes the complete finite demand outside Record under a budget shared with retained demand metadata.</summary>
     /// <param name="fonts">Explicit registered font stack; no font discovery or fetching.</param>
     /// <param name="prepare">Borrowed backend honoring typography and cancellation, not retained after preparation.</param>
