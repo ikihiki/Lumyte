@@ -193,19 +193,27 @@ public sealed class MapLibreTextDistanceAtlas
 
         cancellationToken.ThrowIfCancellationRequested();
         long bytes = 4096;
-        var runs = new Dictionary<string, MapPreparedGlyphRun>(StringComparer.Ordinal);
+
+        // Admit the complete batch before consulting borrowed resources or constructing any run.
         foreach (TextEntry text in _texts)
         {
             cancellationToken.ThrowIfCancellationRequested();
             bytes = checked(bytes + 8192 + (4L * text.Text.Length) + (8192L * text.Fields.Count));
-            if (bytes > maxSnapshotBytes)
-            {
-                throw new InvalidOperationException("Owned field binding reservation exceeded before run construction.");
-            }
+        }
 
+        if (bytes > maxSnapshotBytes)
+        {
+            throw new InvalidOperationException("Owned field binding reservation exceeded before run construction.");
+        }
+
+        var runs = new Dictionary<string, MapPreparedGlyphRun>(StringComparer.Ordinal);
+        foreach (TextEntry text in _texts)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
             var positioned = new List<MapPreparedGlyphPlacement>(text.Fields.Count);
             foreach (FieldEntry field in text.Fields)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (!sprites.TryGetValue(prefix + field.Name, out MapPreparedSprite? sprite) || sprite.SdfEncoding is not { } profile || sprite.Entry.Region != field.Region || sprite.Entry.PixelRatio != Manifest.Entries[field.Name].PixelRatio || profile.DistanceRange != Encoding.DistanceRange || profile.Contour != Encoding.Contour || profile.HaloPadding > Encoding.HaloPadding)
                 {
                     throw new ArgumentException("Uploaded field region/resolution/encoding does not match this CPU atlas.");

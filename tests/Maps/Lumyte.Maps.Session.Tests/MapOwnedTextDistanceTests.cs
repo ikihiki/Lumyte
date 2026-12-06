@@ -36,6 +36,32 @@ public sealed partial class CartographicStyleTests
         Assert.Throws<InvalidOperationException>(() => MapLibreTextDistanceAtlas.Prepare(outlines, new(128, 64, maxFieldDimension: 128, maxPreparationBytes: atlas.PreparationBytes - 1)));
     }
 
+    /// <summary>Whole-batch binding admission precedes resource lookup and supports atomic retry after failure.</summary>
+    [Fact]
+    public void OwnedDistanceBindingBatchAdmission()
+    {
+        var outlines = new MapLibreTextCatalog(
+            new Dictionary<string, TextLayout2D>
+            {
+                ["A"] = Layout("A", 1),
+                ["B"] = Layout("B", 1),
+            },
+            ["Test Font"]);
+        var atlas = MapLibreTextDistanceAtlas.Prepare(outlines, new(128, 64));
+        var missing = new Dictionary<string, MapPreparedSprite>();
+        Assert.Throws<InvalidOperationException>(() => atlas.Bind(missing, maxSnapshotBytes: 24000));
+        using var stopped = new CancellationTokenSource();
+        stopped.Cancel();
+        Assert.Throws<OperationCanceledException>(() => atlas.Bind(missing, cancellationToken: stopped.Token));
+        Assert.Throws<ArgumentException>(() => atlas.Bind(missing));
+        using var texture = new RasterTexture { Width = 128, Height = 64 };
+        using IGraphicsTextureView view = texture.CreateView();
+        using var sampler = new RasterSampler();
+        var sprites = atlas.Manifest.Entries.ToDictionary(entry => entry.Key, entry => MapPreparedSprite.CreateSdf(new(view, sampler), entry.Value, atlas.Encoding), StringComparer.Ordinal);
+        Assert.Equal(2, atlas.Bind(sprites).Layouts.Count);
+        Assert.Equal(2, atlas.Bind(sprites).Layouts.Count);
+    }
+
     /// <summary>Generator dimensions, source geometry capacities, profile identities and cancellation reject explicitly.</summary>
     [Fact]
     public void OwnedDistancePreparationGuards()

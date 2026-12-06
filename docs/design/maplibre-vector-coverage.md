@@ -3406,3 +3406,10 @@ diagnostics (/tmp/lumyte-layer-distance-render-{cpu,gpu}.log). Together with pri
 Maps359 preparation boundary this verifies the convenience pipeline locally,
 not official pixel parity, automatic resource updates or comprehensive coverage.
 No new Browser evidence. No publication.
+
+Verified local CPU binding admission group: owned text distance-atlas binding admits
+all text/field reservations before consulting borrowed sprites or constructing runs,
+and checks stop between field lookups. Multi-text admission/cancellation/failure-retry
+regressions pass. Official Session boundary: 1678 passed, 67 GPU tests skipped,
+zero failures (/tmp/lumyte-bind-batch-final.log). No fresh GPU/Browser or
+comprehensive coverage claim. Local changes only; no publication.
