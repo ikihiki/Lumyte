@@ -113,3 +113,41 @@ or a global concurrent-device budget; the host accounts simultaneous operations,
 retained owners and opaque native allocation overhead separately. No upload is
 performed by MapSession.Record. Automatic device recovery, response-cache
 freshness policy and a managed global upload scheduler remain separate work.
+
+## Bounded GeoJSON line-metric preparation
+
+`GeoJsonLinePreparation.Parse` is an explicit synchronous CPU preparation API,
+not an HTTP loader, source registration or general GeoJSON renderer. It accepts
+an implicit-WGS84 FeatureCollection containing LineString/MultiLineString only,
+two-dimensional positions inside the supported Mercator latitude interval,
+unsigned-integer IDs and nonnull scalar properties. Nested properties, explicit
+CRS, antimeridian-crossing edges, sub-quantization nonzero edges, degenerate
+components and duplicate object keys reject rather than silently losing data.
+Adjacent identical positions normalize away. Every component is bounded to
+2..1025 input positions.
+
+The result is a single application-named world-tile layer (XYZ0/0/0) with
+extent2^30. It is not tiled or clipped; high-zoom precision is consequently
+limited. Geometry positions are quantized only after projected source arclength
+has been computed. Typed long/ulong/double/bool/string attributes retain their
+representation, and output retains no mutable input-buffer references.
+
+`MapTilePath.LineMetrics` is nullable; ordinary decoded MVT has no inferred
+whole-source progress. `MapLineMetrics` snapshots strictly increasing fractions,
+the total source-component projected length (normalized Mercator world units,
+not ground meters), and exposes whether the full0..1 range is covered. Prepared
+GeoJSON components cover0..1 independently. Future clipped pieces may retain a
+narrower original fraction range; they must not renormalize that range to0..1.
+Clipping itself is not implemented by this API.
+
+MapTileLoadProfile limits input, feature/vertex/attribute counts, cumulative
+decoded allocation charges and combined input/build reservation. A conservative
+16x-input transient DOM charge is checked before JsonDocument parsing; it may
+reject input below MaxInputBytes when another capacity is tighter. Charges are
+logical conservative accounting, not a runtime RSS guarantee. Cancellation is
+checked before/after the bounded DOM parse and throughout preparation. Failure
+returns no partial content and starts no native work, I/O or asynchronous task.
+
+MapLibre source orchestration, lineMetrics:true validation, line-progress
+expression evaluation, style import, tiling and gradient connection are still
+unfinished. This API does not make paint.line-gradient supported.
