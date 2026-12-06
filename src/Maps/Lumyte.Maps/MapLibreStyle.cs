@@ -131,12 +131,7 @@ public static class MapLibreStyle
         _ = ReadTextLayoutOptions(layerJson);
         using var document = JsonDocument.Parse(layerJson, new JsonDocumentOptions { MaxDepth = 32 });
         JsonElement layout = document.RootElement.GetProperty("layout");
-        if (layout.TryGetProperty("text-transform", out JsonElement transform) && transform.ValueKind != JsonValueKind.String)
-        {
-            throw new NotSupportedException("Text preparation requires a static text-transform.");
-        }
-
-        return CompileTextField(layout.GetProperty("text-field").GetRawText(), String(layout, "text-transform", "none"));
+        return MapStyleExpression.Parse(TextFieldNode(layout).ToJsonString());
     }
 
     /// <summary>Compiles finite text demand with modern filter, visibility and half-open zoom eligibility.</summary>
@@ -148,14 +143,7 @@ public static class MapLibreStyle
         using var document = JsonDocument.Parse(layerJson, new JsonDocumentOptions { MaxDepth = 32 });
         JsonElement layer = document.RootElement;
         JsonElement layout = layer.GetProperty("layout");
-        JsonElement text = layout.GetProperty("text-field");
-        JsonNode field = text.ValueKind == JsonValueKind.String ? TextTokens(text.GetString()!) : JsonNode.Parse(text.GetRawText())!;
-        field = String(layout, "text-transform", "none") switch
-        {
-            "uppercase" => new JsonArray("upcase", field),
-            "lowercase" => new JsonArray("downcase", field),
-            _ => field,
-        };
+        JsonNode field = TextFieldNode(layout);
         double min = Number(layer, "minzoom", 0);
         double max = Number(layer, "maxzoom", 24);
         if (min > 24 || max > 24 || min >= max)
@@ -191,6 +179,39 @@ public static class MapLibreStyle
         string maximum = max.ToString(System.Globalization.CultureInfo.InvariantCulture);
         string expression = $"[\"case\",[\"all\",[\">=\",[\"zoom\"],{minimum}],[\"<\",[\"zoom\"],{maximum}],{visible},{filter}],{field.ToJsonString()},\"\"]";
         return MapStyleExpression.Parse(expression);
+    }
+
+    private static JsonNode TextFieldNode(JsonElement layout)
+    {
+        JsonElement text = layout.GetProperty("text-field");
+        JsonNode field = text.ValueKind == JsonValueKind.String ? TextTokens(text.GetString()!) : JsonNode.Parse(text.GetRawText())!;
+        if (!layout.TryGetProperty("text-transform", out JsonElement transform) || transform.ValueKind == JsonValueKind.String)
+        {
+            string literal = String(layout, "text-transform", "none");
+            return literal switch
+            {
+                "none" => field,
+                "uppercase" => new JsonArray("upcase", field),
+                "lowercase" => new JsonArray("downcase", field),
+                _ => throw new NotSupportedException("Unsupported text-transform."),
+            };
+        }
+
+        if (transform.ValueKind != JsonValueKind.Array)
+        {
+            throw new NotSupportedException("Text transform must be a supported string expression.");
+        }
+
+        return new JsonArray(
+            "match",
+            new JsonArray("string", JsonNode.Parse(transform.GetRawText())),
+            "none",
+            field.DeepClone(),
+            "uppercase",
+            new JsonArray("upcase", field.DeepClone()),
+            "lowercase",
+            new JsonArray("downcase", field),
+            new JsonArray("string", (JsonNode?)null));
     }
 
     private static void ValidateModernFilter(JsonElement filter)
@@ -939,7 +960,7 @@ public static class MapLibreStyle
             throw new NotSupportedException("Prepared text scale must be finite.");
         }
 
-        MapStyleExpression selector = CompileTextField(layout.GetProperty("text-field").GetRawText(), String(layout, "text-transform", "none"));
+        var selector = MapStyleExpression.Parse(TextFieldNode(layout).ToJsonString());
         MapStyleExpression? opacityExpression = paint.ValueKind != JsonValueKind.Undefined && paint.TryGetProperty("text-opacity", out JsonElement opacityValue) && opacityValue.ValueKind == JsonValueKind.Array
             ? MapStyleExpression.Parse(opacityValue.GetRawText()) : null;
         double opacity = opacityExpression is null ? Number(paint, "text-opacity", 1) : 1;

@@ -122,7 +122,7 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - `layout.text-rotate`: 制限付き（prepared point／line textのliteral・feature／camera式角度。lineはmap接線またはviewport軸に追加回転、glyph中心を保持。SDF pointとvector lineの0/90・DPIをVulkan検証。公式曲線／shaping／pitch比較未完）
 - `layout.text-padding`: 制限付き（scalar literal／camera数値式、logical pixels[0,512]、point／lineの衝突・source edge判定。feature依存・配列は仕様に合わせ拒否、公式配置比較未完）
 - `layout.text-keep-upright`: 制限付き（prepared line text、literal／camera boolean式、strict型検証。line方向とglyph単位方向判定へ適用、公式比較未完）
-- `layout.text-transform`: 基本対応（literal none／uppercase／lowercase。Invariant case、公式Unicode差分未検証）
+- `layout.text-transform`: 基本対応（literal／feature・camera式のnone／uppercase／lowercase。需要収集とimportで共通selector、未定義enum／非文字列は整形・描画前拒否。Invariant case、公式Unicode差分・GPU追加検証未完）
 - `layout.text-offset`: 制限付き（point／line・line-centerのliteral／feature・zoom pair式、em→prepared local pixels各軸512上限。lineはXをpath距離へ、Yをglyph tangentのright-normalへ適用しtext-size追従。path容量超過は省略、公式配置比較未完）
 - `layout.text-allow-overlap`: 制限付き（literal／camera式boolean、strict型検証。明示text-overlap優先、iconと共通の配置規則）
 - `layout.text-overlap`: 制限付き（literal／camera式 never／always／cooperative。iconと同じ方向付き衝突規則、ignore-placement／候補・配置上限を保持。公式配置履歴比較未完）
@@ -3576,3 +3576,12 @@ End-to-end Session recording fixtures cover88 positive type/operator combination
 and numeric boundary exclusions. Full official Session1699 passed,67 GPU skipped,
 zero failures/build diagnostics (/tmp/lumyte-legacy-numeric-filters-final.log).
 No fresh GPU, official numeric coercion parity or broader filter coverage claim.
+
+Dynamic text-transform group VERIFIED LOCALLY for CPU: shared bounded lazy
+match selector used by layer demand, eligibility, catalog preparation and importer.
+Supports none/uppercase/lowercase from feature/camera expressions, tokens before
+case mapping, strict enum/type failure and hidden-branch laziness. Existing node/
+string/admission limits retained; expanded selector may hit compiler capacity sooner.
+Session1701 passed with67 GPU skips; Maps363 passed without failures/skips
+(/tmp/lumyte-dynamic-text-transform.log, /tmp/lumyte-dynamic-text-transform-maps.log).
+No dynamic wrapping/font/size reshaping, fresh GPU or official Unicode parity claim.

@@ -74,7 +74,7 @@ public sealed partial class CartographicStyleTests
     /// <summary>Unsupported transform contracts fail before demand evaluation.</summary>
     /// <param name="transform">Unsupported JSON transform.</param>
     [Theory]
-    [InlineData("[\"get\",\"transform\"]")]
+    [InlineData("1")]
     [InlineData("null")]
     [InlineData("\"invalid\"")]
     public void TypographyLayerDemandRejectsTransform(string transform)
