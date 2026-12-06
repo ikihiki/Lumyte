@@ -3381,3 +3381,10 @@ Added adversarial font enumeration/mutation and invalid-name regressions.
 Full official Maps352 and Session1677 CPU tests passed (2029 total), zero failures;
 Session67 GPU tests skipped. Logs /tmp/lumyte-catalog-index-final-{maps,session}.log.
 CPU ownership contracts verified; no new GPU/Browser/comprehensive coverage claim.
+
+Verified local CPU demand-to-owned-distance-atlas pipeline: shapes finite demand then
+runs Lumyte's owned distance-field generator, admitting simultaneous retained
+demand, reserved outlines and generator capacities before backend work. CPU
+regressions cover empty results, overlapping reservation rejection/overflow and early cancellation.
+Full official Maps suite357 passed, zero failures/skips and zero build diagnostics
+(/tmp/lumyte-demand-distance-final.log). No new rendering parity or GPU evidence.

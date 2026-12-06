@@ -187,6 +187,32 @@ public sealed class MapLibreTextDemand
         return MapLibreTextCatalog.Prepare(Texts, fonts, prepare, size, layoutOptions, maxCombinedBytes - RetainedBytes, cancellationToken);
     }
 
+    /// <summary>Shapes finite demand and generates owned CPU distance fields outside recording under one admission limit.</summary>
+    /// <param name="fonts">Explicit registered font contract.</param>
+    /// <param name="prepare">Cancellation-aware outline shaping backend; never retained.</param>
+    /// <param name="atlasOptions">Bounded owned distance-field generator settings.</param>
+    /// <param name="size">Logical shaping size.</param>
+    /// <param name="layoutOptions">Exact static typography contract.</param>
+    /// <param name="maxOutlineBytes">Reserved outline snapshot capacity while atlas generation runs.</param>
+    /// <param name="maxCombinedBytes">Demand retention plus both reserved preparation capacities; excludes GPU storage.</param>
+    /// <param name="cancellationToken">Checked before admission, shaping and field generation.</param>
+    /// <returns>An immutable CPU atlas retaining neither source outlines nor backend; failures return no partial result.</returns>
+    public MapLibreTextDistanceAtlas PrepareDistanceAtlas(IReadOnlyList<string> fonts, Func<string, IReadOnlyList<string>, float, MapLibreTextLayoutOptions, CancellationToken, TextLayout2D> prepare, MapTextDistanceAtlasOptions atlasOptions, float size = 16, MapLibreTextLayoutOptions? layoutOptions = null, long maxOutlineBytes = 64 * 1024 * 1024, long maxCombinedBytes = 160 * 1024 * 1024, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(atlasOptions);
+        ArgumentNullException.ThrowIfNull(prepare);
+        if (maxOutlineBytes <= 0 || maxCombinedBytes <= RetainedBytes ||
+            maxOutlineBytes > maxCombinedBytes - RetainedBytes ||
+            atlasOptions.MaxPreparationBytes > maxCombinedBytes - RetainedBytes - maxOutlineBytes)
+        {
+            throw new InvalidOperationException("Text demand, outlines and distance atlas combined reservation exceeded.");
+        }
+
+        var catalog = MapLibreTextCatalog.Prepare(Texts, fonts, prepare, size, layoutOptions, maxOutlineBytes, cancellationToken);
+        return MapLibreTextDistanceAtlas.Prepare(catalog, atlasOptions, cancellationToken);
+    }
+
     private static void Check(long retained, int stringWork, long limit)
     {
         if (retained > limit - 65536 - (2L * stringWork))
