@@ -798,7 +798,7 @@ No source acquisition, shaping, upload or GPU ownership is added to Record.
 ### Deterministic decimal number-format profile
 
 `["number-format", number, options]` supports decimal formatting for explicit
-`en`/`en-US`, `de`/`de-DE`, `fr`/`fr-FR`, `ja`/`ja-JP` locale profiles. The default
+`en`/`en-US`, `de`/`de-DE`, `fr`/`fr-FR`, `ja`/`ja-JP`, `es`/`es-ES`, `it`/`it-IT`, `pt`/`pt-BR`, and `hi`/`hi-IN`/`en-IN` locale profiles. The default
 is deterministically en-US rather than the host's ambient locale. Grouping,
 decimal separators and optional min/max fraction digits are applied without
 loading culture data or resources during Record. French grouping uses U+202F.
@@ -806,14 +806,13 @@ Options are compiled expressions, including feature/camera options; dependency,
 line-progress and image analysis traverses their object values rather than
 mistaking the option object for constant literal data.
 
-Fraction digits are restricted to integers0..20; default min0/max3, with omitted
+Fraction digit options accept finite numbers in0..100, floored as Intl specifies; default min0/max3, with omitted
 max raised to min when needed. Decimal rounding uses the finite double's
 invariant shortest representation and bounded BigInteger decimal scaling with
 half-away-from-zero ties (for example1.005 with max2 gives1.01), not binary fixed
 format rounding. Negative zero is preserved; finite scientific extremes remain
 bounded. This is a scoped decimal profile, not complete Intl/CLDR compatibility:
-currency, unit, other locales/numbering systems and fractional digit-option
-coercions are explicitly unsupported. Shortest-number representation differences
+currency, unit and other locales/numbering systems remain explicitly unsupported. Shortest-number representation differences
 outside the compared corpus remain a compatibility risk.
 
 The pinned style-spec27.1.0 parser omits falsy literal option values: notably a
@@ -831,3 +830,9 @@ that ordinary Evaluate admits. Output-string work is charged by the existing
 result wrapper. These are conservative logical bounds, not total CLR/frame/RSS
 accounting. No resource ownership, shaping, IO or upload is added to Record.
 General property/default/type-error-stage parity remains incomplete.
+
+Extended decimal profiles use Indian3-then2 digit grouping; Spanish and Italian
+suppress grouping for four-digit integers but group five or more. Portuguese
+uses three-digit grouping. Fraction options0..100 are floored after range checking,
+including expression-derived options; pinned falsy literal-zero omission remains.
+Existing operation, collection scratch, preparation and result-length guards apply.

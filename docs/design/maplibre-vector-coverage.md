@@ -3053,3 +3053,23 @@ passed0skip (/tmp/lumyte-number-format-sources.log). Native Drawing2D unchanged,
 prior549 not rerun/claimed fresh. Supported group fully verified locally, no push.
 Line fitting, typography/resource orchestration, retained layer routing, broad
 static/default inference and comprehensive official/Browser comparison remain.
+
+### Extended decimal grouping/fraction profile (verified locally)
+Added hi/hi-IN/en-IN3-then2 grouping, es/es-ES and it/it-IT grouping only from
+five integer digits, pt/pt-BR three-digit grouping. Fraction options now accept
+finite0..100 and floor fractional values per Intl; pinned literal-zero omission
+remains unchanged. Existing max64 operation/shared collection/preparation/string
+limits, immutable compilation and resource/stop contracts remain unchanged.
+Seven new scalar examples, extended100-digit boundary and demand zoom selection
+verify these profiles. Pinned8-case comparison matches
+/tmp/lumyte-grouping-reference.ndjson; initial reference inspection corrected
+Italian four-digit grouping rather than weakening the oracle. New actual finite
+text-demand→distance atlas→Vulkan fixture uses Indian formatted text with
+point/line scale/rotation/paint, three DPIs and exact immediate/retained equality
+(24 readbacks). Official Fallout Session1210 passed0skip including64 software
+Vulkan fixtures (/tmp/lumyte-grouping-session-final.log); source/style/HTTP/demand
+339 passed0skip (/tmp/lumyte-grouping-sources.log). First cold runner exceeded
+tool90s execution window; checked no test runner remained and reran successfully.
+No unverified changes in supported group. Local/unpushed; currency/unit/other
+locales, full Intl/CLDR/shortest-double parity, advanced typography/line fitting,
+resource orchestration and comprehensive official/Browser comparisons remain.

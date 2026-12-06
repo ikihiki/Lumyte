@@ -48,11 +48,13 @@ public sealed partial class MapStyleExpression
                 throw new InvalidOperationException("number-format locale exceeds64 characters.");
             }
 
-            (string group, char point) = language.ToLowerInvariant() switch
+            (string group, char point, int secondary, int groupingMinimum) = language.ToLowerInvariant() switch
             {
-                "en" or "en-us" or "ja" or "ja-jp" => (",", '.'),
-                "de" or "de-de" => (".", ','),
-                "fr" or "fr-fr" => ("\u202f", ','),
+                "en" or "en-us" or "ja" or "ja-jp" => (",", '.', 3, 4),
+                "de" or "de-de" or "pt" or "pt-br" => (".", ',', 3, 4),
+                "es" or "es-es" or "it" or "it-it" => (".", ',', 3, 5),
+                "hi" or "hi-in" or "en-in" => (",", '.', 2, 4),
+                "fr" or "fr-fr" => ("\u202f", ',', 3, 4),
                 _ => throw new InvalidOperationException("number-format decimal locale is outside the prepared locale profile."),
             };
             int min = minimum is null ? 0 : FractionDigits(minimum(context));
@@ -62,22 +64,22 @@ public sealed partial class MapStyleExpression
                 throw new InvalidOperationException("number-format minimum fraction exceeds maximum.");
             }
 
-            return DecimalNumber(Numeric(number(context)), min, max, group, point);
+            return DecimalNumber(Numeric(number(context)), min, max, group, point, secondary, groupingMinimum);
         };
     }
 
     private static int FractionDigits(object? value)
     {
         double digits = Numeric(value);
-        if (digits < 0 || digits > 20 || digits != Math.Truncate(digits))
+        if (digits < 0 || digits > 100)
         {
-            throw new InvalidOperationException("number-format fraction digits must be integers in[0,20].");
+            throw new InvalidOperationException("number-format fraction digits must be in[0,100].");
         }
 
-        return (int)digits;
+        return (int)Math.Floor(digits);
     }
 
-    private static string DecimalNumber(double value, int minimum, int maximum, string separator, char point)
+    private static string DecimalNumber(double value, int minimum, int maximum, string separator, char point, int secondary, int groupingMinimum)
     {
         bool negative = BitConverter.DoubleToInt64Bits(value) < 0;
         string representation = Math.Abs(value).ToString("R", CultureInfo.InvariantCulture);
@@ -118,7 +120,7 @@ public sealed partial class MapStyleExpression
 
         for (int index = 0; index < whole; index++)
         {
-            if (index > 0 && (whole - index) % 3 == 0)
+            if (index > 0 && whole >= groupingMinimum && (whole - index >= 3) && (whole - index - 3) % secondary == 0)
             {
                 output.Append(separator);
             }

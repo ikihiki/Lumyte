@@ -26,6 +26,13 @@ public sealed class MapStyleNumberFormatTests
     [InlineData("""["number-format",12.75,{"max-fraction-digits":["literal",0]}]""", "13")]
     [InlineData("""["number-format",12.5,{"locale":["get","locale"],"min-fraction-digits":["get","digits"]}]""", "12,50")]
     [InlineData("""["number-format",12.5,{"locale":["step",["zoom"],"en-US",1,"de-DE"]}]""", "12.5")]
+    [InlineData("""["number-format",12345678.25,{"locale":"hi-IN"}]""", "1,23,45,678.25")]
+    [InlineData("""["number-format",1234.5,{"locale":"es-ES"}]""", "1234,5")]
+    [InlineData("""["number-format",12345.5,{"locale":"es-ES"}]""", "12.345,5")]
+    [InlineData("""["number-format",1234.5,{"locale":"it-IT"}]""", "1234,5")]
+    [InlineData("""["number-format",1234.5,{"locale":"pt-BR"}]""", "1.234,5")]
+    [InlineData("""["number-format",12.56,{"max-fraction-digits":1.9}]""", "12.6")]
+    [InlineData("""["number-format",12,{"min-fraction-digits":1.5}]""", "12.0")]
     public void DecimalValues(string json, string expected)
         => Assert.Equal(expected, MapStyleExpression.Parse(json).Evaluate(_feature, 0));
 
@@ -36,8 +43,8 @@ public sealed class MapStyleNumberFormatTests
     [InlineData("""["number-format",12,{"locale":"zz-ZZ"}]""")]
     [InlineData("""["number-format",12,{"locale":2}]""")]
     [InlineData("""["number-format",12,{"min-fraction-digits":-1}]""")]
-    [InlineData("""["number-format",12,{"max-fraction-digits":21}]""")]
-    [InlineData("""["number-format",12,{"max-fraction-digits":1.5}]""")]
+    [InlineData("""["number-format",12,{"max-fraction-digits":101}]""")]
+    [InlineData("""["number-format",12,{"max-fraction-digits":-1.5}]""")]
     [InlineData("""["number-format",12,{"min-fraction-digits":3,"max-fraction-digits":2}]""")]
     public void RuntimeFailures(string json)
         => Assert.Throws<InvalidOperationException>(() => MapStyleExpression.Parse(json).Evaluate(_feature, 0));
@@ -60,6 +67,7 @@ public sealed class MapStyleNumberFormatTests
     {
         string expected = "100" + string.Concat(Enumerable.Repeat(",000", 102));
         Assert.Equal(expected, MapStyleExpression.Parse("""["number-format",1e308,{}]""").Evaluate(_feature, 0));
+        Assert.Equal("1." + new string('0', 100), MapStyleExpression.Parse("""["number-format",1,{"min-fraction-digits":100}]""").Evaluate(_feature, 0));
         Assert.Equal("0", MapStyleExpression.Parse("""["number-format",5e-324,{}]""").Evaluate(_feature, 0));
     }
 

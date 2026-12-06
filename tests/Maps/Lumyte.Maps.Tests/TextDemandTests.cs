@@ -121,5 +121,14 @@ public sealed class TextDemandTests
         Assert.Throws<InvalidOperationException>(() => MapLibreTextDemand.Collect(ordinary, [Feature("Road")], [0]));
     }
 
+    /// <summary>Locale-specific grouping and fractional option coercion select exact finite catalog keys.</summary>
+    [Fact]
+    public void GroupingProfilesDemand()
+    {
+        MapStyleExpression field = MapLibreStyle.CompileTextField("""["number-format",12345678.25,{"locale":["step",["zoom"],"hi-IN",1,"es-ES"],"min-fraction-digits":1.9}]""");
+        var demand = MapLibreTextDemand.Collect(field, [Feature("Road")], [0, 1]);
+        Assert.Equal(new[] { "1,23,45,678.25", "12.345.678,25" }, demand.Texts);
+    }
+
     private static MapTileFeature Feature(string name) => new(1, MapGeometryType.Point, [], [new("name", name), new("rank", 2)]);
 }
