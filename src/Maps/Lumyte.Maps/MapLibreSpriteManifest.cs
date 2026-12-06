@@ -18,7 +18,7 @@ public sealed class MapLibreSpriteManifest
         EstimatedMetadataBytes = metadataBytes;
     }
 
-    /// <summary>Gets the exact metadata document SHA256 identity.</summary>
+    /// <summary>Gets the source document or deterministic derived selection SHA256 identity.</summary>
     public string Fingerprint { get; }
 
     /// <summary>Gets validated atlas texel width.</summary>
@@ -127,6 +127,42 @@ public sealed class MapLibreSpriteManifest
 
         cancellationToken.ThrowIfCancellationRequested();
         return new(width, height, entries, charge, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json))));
+    }
+
+    /// <summary>Partitions mixed metadata without changing coordinates, density, content or stretch regions.</summary>
+    /// <param name="sdf">Select only SDF entries when true, only color entries otherwise.</param>
+    /// <param name="maxMetadataBytes">Copied dictionary and conservative descriptor charge cap.</param>
+    /// <param name="cancellationToken">Stop signal checked between bounded descriptors.</param>
+    /// <returns>A homogeneous manifest sharing immutable descriptors; pixels remain separately owned.</returns>
+    public MapLibreSpriteManifest SelectFormat(bool sdf, long maxMetadataBytes = 8 * 1024 * 1024, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (maxMetadataBytes < 512)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxMetadataBytes));
+        }
+
+        long charge = 512;
+        var selected = new Dictionary<string, MapLibreSpriteEntry>(StringComparer.Ordinal);
+        foreach ((string name, MapLibreSpriteEntry entry) in Entries)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (entry.IsSdf != sdf)
+            {
+                continue;
+            }
+
+            charge = checked(charge + 1024 + (name.Length * 2L) + (64L * (entry.StretchX.Count + entry.StretchY.Count)));
+            if (charge > maxMetadataBytes)
+            {
+                throw new InvalidOperationException("Sprite selection metadata capacity exceeded.");
+            }
+
+            selected.Add(name, entry);
+        }
+
+        string identity = Fingerprint + (sdf ? ":sdf-v1" : ":color-v1");
+        return new(Width, Height, selected, charge, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity))));
     }
 
     private static IReadOnlyList<MapLibreSpriteStretch> ReadStretch(JsonElement entry, string name, int extent)

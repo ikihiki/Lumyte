@@ -1,4 +1,3 @@
-using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Vulkan;
 using Lumyte.Memory;
@@ -19,14 +18,16 @@ public sealed partial class MapVisualTests
         using var device = VulkanDevice.Create();
         await using MapSpriteAtlasOwner color = await PrepareMixedAtlasAsync(device, false);
         await using MapSpriteAtlasOwner field = await PrepareMixedAtlasAsync(device, true);
+        Assert.Throws<ArgumentException>(() => MapSpriteCatalogUse.AcquireUnqualified([color, color]));
+        Assert.Throws<InvalidOperationException>(() => MapSpriteCatalogUse.AcquireUnqualified([color, field], maxEntries: 1));
         foreach (float dpi in new[] { 1f, 1.5f, 2f })
         {
             foreach (int profile in new[] { 0, 1, 2, 3 })
             {
-                using var use = MapSpriteCatalogUse.Acquire(new Dictionary<string, MapSpriteAtlasOwner> { ["color"] = color, ["sdf"] = field });
+                using var use = MapSpriteCatalogUse.AcquireUnqualified([color, field]);
                 bool pattern = profile == 1;
                 string json = pattern
-                    ? "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"pattern\",\"type\":\"background\",\"paint\":{\"background-pattern\":\"color:icon\",\"background-opacity\":0.5}}]}"
+                    ? "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"pattern\",\"type\":\"background\",\"paint\":{\"background-pattern\":\"icon\",\"background-opacity\":0.5}}]}"
                     : "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"mixed\",\"type\":\"symbol\",\"source\":\"osm\",\"source-layer\":\"poi\",\"layout\":{\"icon-image\":[\"get\",\"kind\"],\"icon-size\":4},\"paint\":{\"icon-color\":\"#00ff00\",\"icon-opacity\":0.5}}]}";
                 if (profile >= 2)
                 {
@@ -61,60 +62,40 @@ public sealed partial class MapVisualTests
 
     private static async Task<MapSpriteAtlasOwner> PrepareMixedAtlasAsync(VulkanDevice device, bool sdf)
     {
-        int side = sdf ? 10 : 2;
-        IGraphicsTexture texture = device.CreateTexture(new() { Width = (uint)side, Height = (uint)side, Format = sdf ? TextureFormat.Rgba8Unorm : TextureFormat.Rgba8Srgb, Usage = TextureUsage.CopyDestination | TextureUsage.Sampled });
-        uint alignment = device.GetTextureCopyLayout(texture.Format).BytesPerRowAlignment;
-        uint rowBytes = (uint)side * 4;
-        int pitch = checked((int)(((rowBytes + alignment - 1) / alignment) * alignment));
-        byte[] padded = new byte[pitch * side];
-        for (int y = 0; y < side; y++)
+        const int Width = 12;
+        const int Height = 10;
+        var manifest = MapLibreSpriteManifest.Parse("{\"icon\":{\"x\":0,\"y\":0,\"width\":2,\"height\":2},\"mask\":{\"x\":2,\"y\":0,\"width\":10,\"height\":10,\"sdf\":true}}", Width, Height);
+        byte[] pixels = new byte[Width * Height * 4];
+        for (int y = 0; y < Height; y++)
         {
-            for (int x = 0; x < side; x++)
+            for (int x = 0; x < Width; x++)
             {
-                int offset = (y * pitch) + (x * 4);
-                if (sdf)
+                int offset = ((y * Width) + x) * 4;
+                if (x >= 2)
                 {
-                    double distance = Math.Min(Math.Min(x + 0.5 - 2.5, 7.5 - (x + 0.5)), Math.Min(y + 0.5 - 2.5, 7.5 - (y + 0.5)));
-                    padded[offset + 3] = (byte)Math.Clamp(Math.Round((0.75 + (distance / 8)) * 255), 0, 255);
+                    double position = x - 2;
+                    double distance = Math.Min(Math.Min(position + 0.5 - 2.5, 7.5 - (position + 0.5)), Math.Min(y + 0.5 - 2.5, 7.5 - (y + 0.5)));
+                    pixels[offset + 3] = (byte)Math.Clamp(Math.Round((0.75 + (distance / 8)) * 255), 0, 255);
                 }
-                else
+                else if (y < 2)
                 {
-                    padded[offset] = 255;
-                    padded[offset + 3] = 128;
+                    pixels[offset] = 255;
+                    pixels[offset + 3] = 128;
                 }
             }
         }
 
-        using (IGraphicsBuffer<byte> upload = device.CreateBuffer<byte>(new() { Count = (ulong)padded.Length, Usage = BufferUsage.CopySource, Memory = MemoryPreference.Upload }))
-        using (IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new()))
-        {
-            await upload.MapAsync();
-            upload.CopyFrom(padded);
-            upload.Unmap();
-            var read = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyRead);
-            var write = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyWrite);
-            commands.Barrier(new BufferBarrierDesc<byte> { Buffer = upload.SliceElements(0, upload.Count), Before = new(PipelineStage.Host, ResourceAccess.HostWrite), After = read });
-            commands.Barrier(new TextureBarrierDesc { Texture = texture, Range = new(0, 1, 0, 1), BeforeState = TextureState.Undefined, AfterState = TextureState.CopyDestination, Before = default, After = write });
-            commands.CopyBufferToTexture(new() { Buffer = upload.SliceElements(0, upload.Count), BytesPerRow = (uint)pitch, RowsPerImage = (uint)side }, new() { Texture = texture, Width = (uint)side, Height = (uint)side });
-            commands.Barrier(new TextureBarrierDesc { Texture = texture, Range = new(0, 1, 0, 1), BeforeState = TextureState.CopyDestination, AfterState = TextureState.Sampled, Before = write, After = new(PipelineStage.VertexShader | PipelineStage.FragmentShader | PipelineStage.ComputeShader, ResourceAccess.ShaderRead) });
-            commands.Finish();
-            using IGraphicsSubmission submitted = device.Queue.Submit([commands]);
-            await submitted.WaitAsync();
-        }
-
-        IGraphicsTextureView view = texture.CreateView();
-        IGraphicsSampler sampler = device.CreateSampler(new() { MinFilter = sdf ? FilterMode.Linear : FilterMode.Nearest, MagFilter = sdf ? FilterMode.Linear : FilterMode.Nearest, MipmapFilter = FilterMode.Nearest });
-        var manifest = MapLibreSpriteManifest.Parse(sdf ? "{\"mask\":{\"x\":0,\"y\":0,\"width\":10,\"height\":10,\"sdf\":true}}" : "{\"icon\":{\"x\":0,\"y\":0,\"width\":2,\"height\":2}}", side, side);
-        return sdf ? MapSpriteAtlasOwner.AdoptSdfUploaded(texture, view, sampler, manifest, new(8, 0.75f, 2))
-            : MapSpriteAtlasOwner.AdoptUploaded(texture, view, sampler, manifest);
+        MapLibreSpriteManifest selected = manifest.SelectFormat(sdf);
+        await using MapSpriteUpload upload = await MapSpriteUpload.StartAsync(device, selected, pixels, pixels.Length + selected.EstimatedMetadataBytes, 1048576, sdf ? new(8, 0.75f, 2) : null);
+        return await upload.CompleteAsync();
     }
 
     private sealed class MixedSpriteStage : IResourceSourceStage<MapTileContent>
     {
         public ValueTask<MapTileContent> BuildAsync(ResourceBuildContext context, CancellationToken cancellationToken)
         {
-            var bitmap = new MapTileFeature(1, MapGeometryType.Point, [new([new(400, 512)], false)], [new("kind", "color:icon")]);
-            var field = new MapTileFeature(2, MapGeometryType.Point, [new([new(640, 512)], false)], [new("kind", "sdf:mask")]);
+            var bitmap = new MapTileFeature(1, MapGeometryType.Point, [new([new(400, 512)], false)], [new("kind", "icon")]);
+            var field = new MapTileFeature(2, MapGeometryType.Point, [new([new(640, 512)], false)], [new("kind", "mask")]);
             return ValueTask.FromResult(new MapTileContent([new("poi", 1024, [bitmap, field])], "v1", 65536, 65536));
         }
 

@@ -244,3 +244,17 @@ The returned MapSpriteAtlasOwner retains its separate consuming-submission lease
 contract. Logical byte charging does not prove driver RSS/global concurrency
 limits; the device and externally retained owners remain host-managed.
 MapLibreGlyphUpload now delegates to this same lifetime implementation.
+
+Mixed source atlas partitioning:
+MapLibreSpriteManifest.SelectFormat(false/true) produces homogeneous metadata
+views preserving original names, coordinates, pixelRatio, content and stretch
+regions. Immutable descriptors are shared; copied dictionary residency is
+bounded separately and selected fingerprints are deterministic derivations.
+Upload the same source pixels with each selected manifest using MapSpriteUpload.
+This deliberately creates separate color-sRGB and SDF-linear textures; it does
+not repack or reduce pixel residency. Budget both allocations independently.
+
+MapSpriteCatalogUse.AcquireUnqualified([colorOwner, sdfOwner]) pins both physical
+owners for one consuming submission while exposing original logical names.
+Duplicate names, insufficient metadata/entry capacity and cancellation roll back
+all unsubmitted leases. Existing namespaced Acquire behavior remains unchanged.

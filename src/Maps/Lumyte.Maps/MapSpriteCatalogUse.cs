@@ -40,65 +40,24 @@ public sealed class MapSpriteCatalogUse : IDisposable
     /// <param name="cancellationToken">Preparation stop signal.</param>
     /// <returns>A catalog for one consuming submission; original owners remain independently owned.</returns>
     public static MapSpriteCatalogUse Acquire(IReadOnlyDictionary<string, MapSpriteAtlasOwner> atlases, int maxEntries = 4096, long maxMetadataBytes = 8 * 1024 * 1024, CancellationToken cancellationToken = default)
+        => AcquireCore(atlases, false, maxEntries, maxMetadataBytes, cancellationToken);
+
+    /// <summary>Pins physical color/SDF partitions while preserving their original unqualified sprite names.</summary>
+    /// <param name="atlases">One to16 separately owned homogeneous atlas partitions.</param>
+    /// <param name="maxEntries">Aggregate image capacity, at most4096; duplicate names reject atomically.</param>
+    /// <param name="maxMetadataBytes">Flattened catalog metadata charge cap.</param>
+    /// <param name="cancellationToken">Preparation stop signal.</param>
+    /// <returns>One submission use across all partitions; original owners remain caller-owned.</returns>
+    public static MapSpriteCatalogUse AcquireUnqualified(IReadOnlyList<MapSpriteAtlasOwner> atlases, int maxEntries = 4096, long maxMetadataBytes = 8 * 1024 * 1024, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(atlases);
+        if (atlases.Count is < 1 or > 16)
+        {
+            throw new ArgumentException("Sprite partition count is invalid.", nameof(atlases));
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
-        if (atlases.Count is < 1 or > 16 || maxEntries is < 1 or > 4096 || maxMetadataBytes < 512)
-        {
-            throw new ArgumentException("Sprite catalog namespace/entry/metadata capacity is invalid.");
-        }
-
-        var uses = new Dictionary<MapSpriteAtlasOwner, MapSpriteAtlasUse>(ReferenceEqualityComparer.Instance);
-        var namespaces = new HashSet<string>(StringComparer.Ordinal);
-        var sprites = new Dictionary<string, MapPreparedSprite>(StringComparer.Ordinal);
-        long charge = 512;
-        try
-        {
-            foreach ((string id, MapSpriteAtlasOwner owner) in atlases)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                ArgumentException.ThrowIfNullOrWhiteSpace(id);
-                ArgumentNullException.ThrowIfNull(owner);
-                if (id.Length > 256 || namespaces.Count >= 16 || !namespaces.Add(id))
-                {
-                    throw new ArgumentException("Duplicate or excessive sprite namespace.");
-                }
-
-                if (!uses.TryGetValue(owner, out MapSpriteAtlasUse? use))
-                {
-                    use = owner.BeginUse();
-                    uses.Add(owner, use);
-                }
-
-                foreach ((string name, MapPreparedSprite sprite) in use.Sprites)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    string qualified = id == "default" ? name : id + ":" + name;
-                    charge = checked(charge + 1024 + (2L * qualified.Length));
-                    if (qualified.Length > 513 || sprites.Count >= maxEntries || charge > maxMetadataBytes)
-                    {
-                        throw new InvalidOperationException("Flattened sprite catalog capacity exceeded.");
-                    }
-
-                    if (!sprites.TryAdd(qualified, sprite))
-                    {
-                        throw new ArgumentException("Duplicate qualified sprite image identity.");
-                    }
-                }
-            }
-
-            cancellationToken.ThrowIfCancellationRequested();
-            return new(uses.Values.ToArray(), sprites);
-        }
-        catch
-        {
-            foreach (MapSpriteAtlasUse use in uses.Values)
-            {
-                use.Retire();
-            }
-
-            throw;
-        }
+        return AcquireCore(atlases.Select(owner => new KeyValuePair<string, MapSpriteAtlasOwner>("default", owner)).ToArray(), true, maxEntries, maxMetadataBytes, cancellationToken);
     }
 
     /// <summary>Attaches the same consuming submission to all member uses; keep the handle until retirement.</summary>
@@ -150,4 +109,66 @@ public sealed class MapSpriteCatalogUse : IDisposable
 
     /// <summary>Retires this catalog; pending/failed/unconfirmed submission uses remain pinned.</summary>
     public void Dispose() => Retire();
+
+    private static MapSpriteCatalogUse AcquireCore(IReadOnlyCollection<KeyValuePair<string, MapSpriteAtlasOwner>> atlases, bool repeatedNamespace, int maxEntries, long maxMetadataBytes, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(atlases);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (atlases.Count is < 1 or > 16 || maxEntries is < 1 or > 4096 || maxMetadataBytes < 512)
+        {
+            throw new ArgumentException("Sprite catalog namespace/entry/metadata capacity is invalid.");
+        }
+
+        var uses = new Dictionary<MapSpriteAtlasOwner, MapSpriteAtlasUse>(ReferenceEqualityComparer.Instance);
+        var namespaces = new HashSet<string>(StringComparer.Ordinal);
+        var sprites = new Dictionary<string, MapPreparedSprite>(StringComparer.Ordinal);
+        long charge = 512;
+        try
+        {
+            foreach ((string id, MapSpriteAtlasOwner owner) in atlases)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                ArgumentException.ThrowIfNullOrWhiteSpace(id);
+                ArgumentNullException.ThrowIfNull(owner);
+                if (id.Length > 256 || namespaces.Count >= 16 || (!namespaces.Add(id) && !repeatedNamespace))
+                {
+                    throw new ArgumentException("Duplicate or excessive sprite namespace.");
+                }
+
+                if (!uses.TryGetValue(owner, out MapSpriteAtlasUse? use))
+                {
+                    use = owner.BeginUse();
+                    uses.Add(owner, use);
+                }
+
+                foreach ((string name, MapPreparedSprite sprite) in use.Sprites)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    string qualified = id == "default" ? name : id + ":" + name;
+                    charge = checked(charge + 1024 + (2L * qualified.Length));
+                    if (qualified.Length > 513 || sprites.Count >= maxEntries || charge > maxMetadataBytes)
+                    {
+                        throw new InvalidOperationException("Flattened sprite catalog capacity exceeded.");
+                    }
+
+                    if (!sprites.TryAdd(qualified, sprite))
+                    {
+                        throw new ArgumentException("Duplicate qualified sprite image identity.");
+                    }
+                }
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            return new(uses.Values.ToArray(), sprites);
+        }
+        catch
+        {
+            foreach (MapSpriteAtlasUse use in uses.Values)
+            {
+                use.Retire();
+            }
+
+            throw;
+        }
+    }
 }

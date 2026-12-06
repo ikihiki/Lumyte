@@ -2521,3 +2521,9 @@ All changes local; publication remains stopped.
 - Copies source bytes before StartAsync returns; source mutation afterwards cannot alter submitted staging. Destination transfers only after completion; existing cancelled-wait/drain/retirement rules remain shared, not duplicated.
 - Native raster pixel fixture now uses production upload and verifies bad length/source charge/mode/budget rejection, source mutation independence, atlas subregions, color/alpha/rotation/DPI; glyph suite continues through same implementation.
 - Session904 passed0skip including34 Vulkan tests; tile/HTTP285 passed0skip. Mixed-format atlases must still be split. Global scheduling/device recovery/driver memory proof and Browser parity remain open.
+
+## Mixed source sprite partition group
+- Added bounded deterministic SelectFormat metadata views with original name/region/content/stretch/density retained, plus atomic AcquireUnqualified across up to16 separately uploaded partitions.
+- Existing catalog acquisition shares one rollback/use-retirement implementation. Duplicate logical names reject; no hidden prefixes are injected. Mixed source pixels upload into separate sRGB color and linear SDF textures through the production uploader.
+- CPU partition metadata/identity/cancel/exact-cap tests and native mixed sprite fixture now cover one mixed source atlas partitioned into two physical textures. Native checks include duplicate/entry-limit lease rollback, style selection, pattern color, SDF tint/halo/blur at DPI1/1.5/2; other consumers retain original icon/mask names.
+- Session905 passed0skip including34 Vulkan tests. Full texture pixel allocations are duplicated, not repacked; host budgets both. Global automatic resource orchestration/recovery and full official/Browser parity remain incomplete.

@@ -25,6 +25,31 @@ public sealed class SpriteManifestTests
         Assert.Equal(1, manifest.Entries["Shield"].PixelRatio);
     }
 
+    /// <summary>Physical format partition preserves original metadata references and has bounded independent identity.</summary>
+    [Fact]
+    public void FormatPartition()
+    {
+        var mixed = MapLibreSpriteManifest.Parse("""{"icon":{"x":0,"y":0,"width":4,"height":4},"field":{"x":4,"y":0,"width":8,"height":8,"sdf":true,"pixelRatio":2,"content":[1,1,7,7],"stretchX":[[2,6]]}}""", 16, 16);
+        MapLibreSpriteManifest color = mixed.SelectFormat(false);
+        MapLibreSpriteManifest sdf = mixed.SelectFormat(true);
+        Assert.Single(color.Entries);
+        Assert.Single(sdf.Entries);
+        Assert.Same(mixed.Entries["field"], sdf.Entries["field"]);
+        Assert.Equal(4, sdf.Entries["field"].Region.X);
+        Assert.Equal(new MapLibreSpriteStretch(2, 6), sdf.Entries["field"].StretchX[0]);
+        Assert.Equal(mixed.RequiredRgbaBytes, sdf.RequiredRgbaBytes);
+        Assert.Equal(sdf.Fingerprint, mixed.SelectFormat(true).Fingerprint);
+        Assert.NotEqual(sdf.Fingerprint, color.Fingerprint);
+        Assert.Equal(sdf.EstimatedMetadataBytes, mixed.SelectFormat(true, sdf.EstimatedMetadataBytes).EstimatedMetadataBytes);
+        Assert.Throws<InvalidOperationException>(() => mixed.SelectFormat(true, sdf.EstimatedMetadataBytes - 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => mixed.SelectFormat(true, 1));
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        Assert.Throws<OperationCanceledException>(() => mixed.SelectFormat(false, cancellationToken: cancelled.Token));
+        Assert.Empty(color.SelectFormat(true).Entries);
+        Assert.Equal(2, mixed.Entries.Count);
+    }
+
     /// <summary>Malformed image geometry and unsupported metadata fail before atlas allocation.</summary>
     /// <param name="entry">Invalid sprite description.</param>
     [Theory]
