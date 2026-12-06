@@ -1,3 +1,4 @@
+using Lumyte.Graphics.Text;
 using Xunit;
 
 namespace Lumyte.Maps.Session.Tests;
@@ -271,6 +272,37 @@ public sealed partial class CartographicStyleTests
         using var stop = new CancellationTokenSource();
         stop.Cancel();
         Assert.Throws<OperationCanceledException>(() => MapLibreTextDemand.CollectSourceLayers(Layer, "tiles", layers, [0], cancellationToken: stop.Token));
+    }
+
+    /// <summary>Source preparation is atomic across selection failures and supports retry without retained source state.</summary>
+    [Fact]
+    public void SourceLayerCatalogPreparation()
+    {
+        const string Layer = """{"type":"symbol","source":"tiles","source-layer":"labels","layout":{"text-field":"{name}","text-transform":"uppercase"}}""";
+        var feature = new MapTileFeature(1, MapGeometryType.Point, [], [new("name", "Main")]);
+        MapTileLayer[] layers = [new("other", 4096, default), new("labels", 4096, [feature, feature])];
+        int calls = 0;
+        TextLayout2D Prepare(string text, IReadOnlyList<string> fonts, float size, MapLibreTextLayoutOptions options, CancellationToken token)
+        {
+            calls++;
+            token.ThrowIfCancellationRequested();
+            return Layout(text);
+        }
+
+        Assert.Throws<ArgumentException>(() => MapLibreTextDemand.PrepareSourceLayerCatalog(Layer, "wrong", layers, [0], ["Font"], Prepare));
+        Assert.Throws<InvalidOperationException>(() => MapLibreTextDemand.PrepareSourceLayerCatalog(Layer, "tiles", layers, [0], ["Font"], Prepare, maxLayers: 1));
+        Assert.Throws<InvalidOperationException>(() => MapLibreTextDemand.PrepareSourceLayerCatalog(Layer, "tiles", layers, [0], ["Font"], Prepare, maxEvaluations: 1));
+        Assert.Equal(0, calls);
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+        Assert.Throws<OperationCanceledException>(() => MapLibreTextDemand.PrepareSourceLayerCatalog(Layer, "tiles", layers, [0], ["Font"], Prepare, cancellationToken: stop.Token));
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            MapLibreTextCatalog catalog = MapLibreTextDemand.PrepareSourceLayerCatalog(Layer, "tiles", layers, [0, 1], ["Font"], Prepare);
+            Assert.Equal("MAIN", Assert.Single(catalog.Layouts).Key);
+        }
+
+        Assert.Equal(2, calls);
     }
 
     /// <summary>Eligibility is lazy, half-open and shares bounded demand work accounting.</summary>

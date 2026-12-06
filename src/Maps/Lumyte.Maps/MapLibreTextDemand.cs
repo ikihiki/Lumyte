@@ -236,6 +236,37 @@ public sealed class MapLibreTextDemand
         return demand.PrepareCatalog(metadata.Fonts, prepare, size, options, maxCombinedBytes, cancellationToken);
     }
 
+    /// <summary>Collects source-bound eligible layer demand and shapes only after complete selection succeeds.</summary>
+    /// <param name="layerJson">One bounded symbol layer; source/filter selection remains host-owned.</param>
+    /// <param name="sourceId">Explicit bound vector source identity.</param>
+    /// <param name="layers">Finite decoded layers selected ordinally before shaping.</param>
+    /// <param name="zooms">Explicit finite demand samples.</param>
+    /// <param name="fonts">Explicit registered font stack matching the eventual import contract.</param>
+    /// <param name="prepare">Borrowed shaping backend, invoked only after complete demand validation.</param>
+    /// <param name="size">Explicit shaping size matching the eventual import contract.</param>
+    /// <param name="maxEvaluations">Whole-plan demand evaluation cap.</param>
+    /// <param name="maxNodeEvaluations">Whole-plan expression node cap.</param>
+    /// <param name="maxPreparationBytes">Demand preparation and scratch cap.</param>
+    /// <param name="maxCombinedBytes">Demand retention and catalog snapshot cap.</param>
+    /// <param name="cancellationToken">Checked before compilation, evaluation and backend calls.</param>
+    /// <param name="maxLayers">Whole-plan layer enumeration capacity, including unrelated layers.</param>
+    /// <returns>An independent immutable catalog; failures never publish a partial catalog.</returns>
+    public static MapLibreTextCatalog PrepareSourceLayerCatalog(string layerJson, string sourceId, IEnumerable<MapTileLayer> layers, IEnumerable<double> zooms, IReadOnlyList<string> fonts, Func<string, IReadOnlyList<string>, float, MapLibreTextLayoutOptions, CancellationToken, TextLayout2D> prepare, float size = 16, int maxEvaluations = 8192, int maxNodeEvaluations = 1048576, long maxPreparationBytes = 8 * 1024 * 1024, long maxCombinedBytes = 64 * 1024 * 1024, CancellationToken cancellationToken = default, int maxLayers = 4096)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(prepare);
+        MapLibreTextLayoutOptions options = MapLibreStyle.ReadTextLayoutOptions(layerJson);
+        var metadata = new MapLibreTextCatalog(new Dictionary<string, TextLayout2D>(), fonts, size, options);
+        if (maxCombinedBytes <= 0 || !float.IsFinite(options.MaxWidth * size) ||
+            !float.IsFinite(options.LineHeight * size) || !float.IsFinite(options.LetterSpacing * size))
+        {
+            throw new ArgumentException("Text preparation metadata or combined reservation exceeds bounds.");
+        }
+
+        MapLibreTextDemand demand = CollectSourceLayers(layerJson, sourceId, layers, zooms, maxLayers, maxEvaluations, maxNodeEvaluations, maxPreparationBytes, cancellationToken);
+        return demand.PrepareCatalog(metadata.Fonts, prepare, size, options, maxCombinedBytes, cancellationToken);
+    }
+
     /// <summary>Collects a layer's finite text demand and prepares owned CPU fields using importer typography.</summary>
     /// <param name="layerJson">Bounded symbol layer with static typography; source/filter selection is host-owned.</param>
     /// <param name="features">Already-selected finite features.</param>

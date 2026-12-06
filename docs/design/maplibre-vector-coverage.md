@@ -3472,3 +3472,10 @@ passed,zero failures/skips,zero build diagnostics (/tmp/lumyte-source-demand-fix
 Regression covers matching-layer deduplication, ordinal/source mismatches, invalid
 selected arrays, layer/evaluation limits and cancellation. No new GPU/Browser
 verification or automatic source-update claim; comprehensive coverage remains open.
+
+Verified locally for CPU contracts: PrepareSourceLayerCatalog connects explicit
+vector source/layer binding to eligible demand and bounded immutable catalog
+preparation. No backend invocation until whole demand selection succeeds.
+Full official Session:1686 passed,67 GPU skipped,zero failures
+(/tmp/lumyte-source-catalog-fixed.log). Missing test namespace corrected before
+verification. Not fresh GPU, Browser or automatic resource-update coverage.
