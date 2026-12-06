@@ -122,6 +122,23 @@ public static class MapLibreStyle
         return TextLayoutOptions(layout);
     }
 
+    /// <summary>Compiles text demand from a single layer using the importer token and transform rules.</summary>
+    /// <param name="layerJson">One bounded symbol layer with static supported typography.</param>
+    /// <returns>A pure selector; apply source selection and filters before collecting finite demand.</returns>
+    /// <remarks>No features, JSON document, shaping backend or resource owners are retained.</remarks>
+    public static MapStyleExpression CompileTextLayerField(string layerJson)
+    {
+        _ = ReadTextLayoutOptions(layerJson);
+        using var document = JsonDocument.Parse(layerJson, new JsonDocumentOptions { MaxDepth = 32 });
+        JsonElement layout = document.RootElement.GetProperty("layout");
+        if (layout.TryGetProperty("text-transform", out JsonElement transform) && transform.ValueKind != JsonValueKind.String)
+        {
+            throw new NotSupportedException("Text preparation requires a static text-transform.");
+        }
+
+        return CompileTextField(layout.GetProperty("text-field").GetRawText(), String(layout, "text-transform", "none"));
+    }
+
     private static MapStyle ParseCore(string json, string schemaId, string version, string sourceId, IReadOnlyDictionary<string, TextLayout2D>? icons, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts, IReadOnlyDictionary<string, MapPreparedSprite>? rasters, bool preparedLineMetrics = false)
     {
         if (rasters is { Count: > 4096 })

@@ -53,4 +53,32 @@ public sealed partial class CartographicStyleTests
         Assert.Throws<ArgumentException>(() => MapLibreStyle.ReadTextLayoutOptions("""{"type":"symbol","layout":{"text-field":"x","text-max-width":1025}}"""));
         Assert.Throws<ArgumentException>(() => MapLibreStyle.ReadTextLayoutOptions("""{"type":"symbol","layout":{"text-field":"x","text-line-height":0}}"""));
     }
+
+    /// <summary>Layer demand shares token expansion and case transformation with import.</summary>
+    /// <param name="field">JSON text-field representation.</param>
+    /// <param name="transform">Static transform.</param>
+    [Theory]
+    [InlineData("\"Cafe\"", "uppercase")]
+    [InlineData("[\"concat\",\"CA\",\"FE\"]", "lowercase")]
+    [InlineData("\"Cafe\"", "none")]
+    public void TypographyLayerDemandSelector(string field, string transform)
+    {
+        string layer = "{\"type\":\"symbol\",\"layout\":{\"text-field\":" + field + ",\"text-transform\":\"" + transform + "\"}}";
+        MapStyleExpression actual = MapLibreStyle.CompileTextLayerField(layer);
+        MapStyleExpression expected = MapLibreStyle.CompileTextField(field, transform);
+        var feature = new MapTileFeature(1, MapGeometryType.Point, [new([new(512, 512)], false)], []);
+        Assert.Equal(expected.Evaluate(feature, 0), actual.Evaluate(feature, 0));
+    }
+
+    /// <summary>Unsupported transform contracts fail before demand evaluation.</summary>
+    /// <param name="transform">Unsupported JSON transform.</param>
+    [Theory]
+    [InlineData("[\"get\",\"transform\"]")]
+    [InlineData("null")]
+    [InlineData("\"invalid\"")]
+    public void TypographyLayerDemandRejectsTransform(string transform)
+    {
+        string layer = "{\"type\":\"symbol\",\"layout\":{\"text-field\":\"Cafe\",\"text-transform\":" + transform + "}}";
+        Assert.Throws<NotSupportedException>(() => MapLibreStyle.CompileTextLayerField(layer));
+    }
 }

@@ -3172,3 +3172,9 @@ fixed-auto import tests to this preparation API. Official full Session CPU lane 
 (/tmp/lumyte-typography-justify-fixed.log). No rendering algorithm changed;
 this is not fresh GPU parity evidence or a new property-coverage claim. Variable-anchor auto, dynamic typography,
 line fitting and comprehensive rendering verification remain open.
+
+Layer-level text-demand helper VERIFIED LOCALLY (CPU contracts): CompileTextLayerField
+shares bounded static typography validation and field token/transform compilation
+before finite demand collection. Six selector/unsupported-transform regressions
+added. Full official Session regression passed1664, skipped67 GPU tests, failed0; build zero warnings/errors
+(/tmp/lumyte-layer-demand-cpu-fixed.log). No fresh GPU evidence or property coverage claim.
