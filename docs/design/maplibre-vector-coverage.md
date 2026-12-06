@@ -3335,7 +3335,7 @@ no initial successful GPU rendering or comprehensive Browser compatibility claim
 Next isolation must target first submitted draw work, not assume input routing
 or adapter-wrapper collection is the cause.
 
-Basic draw-record specialization IMPLEMENTED, final boundary PENDING: diagnostic
+Basic draw-record specialization VERIFIED LOCALLY (final boundary completed): diagnostic
 controls suppressing all draws or only observed pipeline3 complete native input
 and stop, but are NOT rendering verification. Every generated artifact restored.
 Captured failing actual fragment WGSL (~97KiB) was the basic record interpreter
@@ -3355,3 +3355,15 @@ software-Browser regression evidence, not a driver root-cause proof or parity.
 Final grouped Browser PNG and full Drawing2D/Session CPU/Maps/UI/Session GPU
 regression command is still running; do not mark the full group verified until
 it succeeds. No push/publication or comprehensive coverage claim.
+
+Final specialization boundary completed successfully (all original draws enabled):
+Drawing2D ALL553, Session CPU1677, Maps CPU345, Maps.UI ALL17 and Session
+GPU100 passed:2692 total, zero failed/skipped. Official runner logs are
+/tmp/lumyte-basic-final-{drawing,session-cpu,maps,ui,gpu}.log. Browser PNG gate
+also passed800x600/22colors plus native pan/wheel/Ctrl+wheel, page ownership,
+z1 tile adoption, direct/retained reuse and orderly stop; evidence in
+/tmp/lumyte-browser-specialization-pixels.log. The preceding pending-boundary
+statement is superseded by this terminal result. Software SwiftShader/lavapipe
+local regression only: no official pixel parity, hardware-driver root cause,
+dynamic typography, line-fitting or comprehensive coverage claim. All changes
+remain local; no push/publication.
