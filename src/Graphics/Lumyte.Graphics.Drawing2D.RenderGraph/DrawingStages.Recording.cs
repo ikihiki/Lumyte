@@ -103,7 +103,7 @@ public static partial class DrawingStages
                         var arguments = new SimpleDrawRangeArguments2D(records, run.Reference<Vector4>(page.Numeric), 0, page.Count, size, geometry.PixelOrigin, 0, 0);
                         DrawSimple(encoder, arguments, page.Count, run.ShaderTarget);
                     }
-                    else if (page.Mode == 0)
+                    else if (page.Mode is 0 or 8 or 9)
                     {
                         Draw(encoder, new DrawRangeArguments2D<DrawBasicMetadata2D>(records, run.Reference<DrawBasicMetadata2D>(page.Metadata), 0, page.Count, size, geometry.PixelOrigin, 0, 0), page.Count, run.ShaderTarget);
                     }

@@ -3334,3 +3334,24 @@ including hostile loss-metadata isolation. Actual Browser gate remains FAILED;
 no initial successful GPU rendering or comprehensive Browser compatibility claim.
 Next isolation must target first submitted draw work, not assume input routing
 or adapter-wrapper collection is the cause.
+
+Basic draw-record specialization IMPLEMENTED, final boundary PENDING: diagnostic
+controls suppressing all draws or only observed pipeline3 complete native input
+and stop, but are NOT rendering verification. Every generated artifact restored.
+Captured failing actual fragment WGSL (~97KiB) was the basic record interpreter
+with large private evaluator arrays. Added real basic-small/basic-medium shader
+variants selected only with conservative CPU-verified root closure bounds<=8
+or<=16; larger graphs retain the full evaluator. Canonical basic metadata/ABI,
+immediate/retained uploads and RenderGraph routing all remain consistent.
+Exact threshold regressions added; full Drawing2D CPU525 passed, zero failures/
+skips, build zero warnings/errors (/tmp/lumyte-basic-specialization-cpu.log).
+Strict trimmed WASM build passed (/tmp/lumyte-basic-specialization-wasm.log).
+Actual full Browser verifier WITH ALL DRAW CALLS ENABLED passed pan/wheel,
+Ctrl+wheel/default ownership, tile adoption, retained reuse and clean stop
+(/tmp/lumyte-browser-specialization.log). Trace proves3successful queue
+completions, zero rejects, and only normal destroyed loss at shutdown
+(/tmp/lumyte-browser-specialization-trace.json). This establishes useful local
+software-Browser regression evidence, not a driver root-cause proof or parity.
+Final grouped Browser PNG and full Drawing2D/Session CPU/Maps/UI/Session GPU
+regression command is still running; do not mark the full group verified until
+it succeeds. No push/publication or comprehensive coverage claim.
