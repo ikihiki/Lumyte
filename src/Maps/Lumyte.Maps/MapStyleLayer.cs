@@ -368,6 +368,11 @@ public sealed partial class MapStyleLayer
             return null;
         }
 
+        if (LayerBlend != CompositeMode2D.SrcOver)
+        {
+            active = active.CopyLayerBlend(LayerBlend);
+        }
+
         if (LayerOpacityExpression is not null)
         {
             active = active.WithLayerOpacity(LayerOpacityExpression);

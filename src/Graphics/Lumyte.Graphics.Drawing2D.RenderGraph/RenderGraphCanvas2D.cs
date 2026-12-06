@@ -1,7 +1,7 @@
 namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 
 /// <summary>Records 2D layers and effect subgraphs for insertion into a parent RenderGraph.</summary>
-public sealed class RenderGraphCanvas2D : DrawingCanvas2D, IOpacityLayerCanvas2D
+public sealed class RenderGraphCanvas2D : DrawingCanvas2D, IBlendLayerCanvas2D
 {
     private readonly Stack<LayerFrame> _layers = [];
 
@@ -10,6 +10,9 @@ public sealed class RenderGraphCanvas2D : DrawingCanvas2D, IOpacityLayerCanvas2D
 
     /// <inheritdoc/>
     public void BeginOpacityLayer(Rect2D bounds, float opacity) => BeginLayer(new() { ContentBounds = bounds, Opacity = opacity });
+
+    /// <inheritdoc/>
+    public void BeginBlendLayer(Rect2D bounds, float opacity, CompositeMode2D mode) => BeginLayer(new() { ContentBounds = bounds, Opacity = opacity, BlendMode = mode });
 
     /// <inheritdoc/>
     public void EndOpacityLayer() => EndLayer();
@@ -22,6 +25,10 @@ public sealed class RenderGraphCanvas2D : DrawingCanvas2D, IOpacityLayerCanvas2D
         ArgumentNullException.ThrowIfNull(options);
         ModelValidation2D.Rectangle(options.ContentBounds, nameof(options));
         ModelValidation2D.Unit(options.Opacity, nameof(options));
+        if (!Enum.IsDefined(options.BlendMode))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options));
+        }
 
         if (options.OutputClip is Rect2D outputClip)
         {

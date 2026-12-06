@@ -64,6 +64,11 @@ public sealed class RenderGraphRenderer2D(DrawingCommandRenderers2D renderers, R
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(graph);
+        if (_list.Commands.Any(command => command is BeginLayerCommand2D { Options.BlendMode: not CompositeMode2D.SrcOver }))
+        {
+            throw new NotSupportedException("Whole-layer blend modes require the builtin DrawingRenderer2D pipeline.");
+        }
+
         if (_list.Commands.Any(command => command is BeginLayerCommand2D { Options.PipelineEffects: not null } or DrawBackdropEffectCommand2D { Options.PipelineEffects: not null }))
         {
             throw new NotSupportedException("Use DrawingRenderer2D for pipeline-mode layer effects; this is the explicit legacy callback adapter.");

@@ -39,8 +39,16 @@ public sealed partial class MapSession
                     }
 
                     float groupOpacity = paint.ResolveLayerOpacity(Camera.Zoom);
-                    IOpacityLayerCanvas2D? groupCanvas = groupOpacity == 1 ? null : (IOpacityLayerCanvas2D)canvas;
-                    groupCanvas?.BeginOpacityLayer(new(0, 0, _viewport.X, _viewport.Y), groupOpacity);
+                    IOpacityLayerCanvas2D? groupCanvas = groupOpacity == 1 && paint.LayerBlend == CompositeMode2D.SrcOver ? null : (IOpacityLayerCanvas2D)canvas;
+                    if (paint.LayerBlend != CompositeMode2D.SrcOver)
+                    {
+                        ((IBlendLayerCanvas2D)canvas).BeginBlendLayer(new(0, 0, _viewport.X, _viewport.Y), groupOpacity, paint.LayerBlend);
+                    }
+                    else
+                    {
+                        groupCanvas?.BeginOpacityLayer(new(0, 0, _viewport.X, _viewport.Y), groupOpacity);
+                    }
+
                     try
                     {
                         if (paint.IsBackground)
@@ -388,7 +396,7 @@ public sealed partial class MapSession
             }
 
             float opacity = paint.ResolveLayerOpacity(Camera.Zoom);
-            if (opacity == 1)
+            if (opacity == 1 && paint.LayerBlend == CompositeMode2D.SrcOver)
             {
                 continue;
             }
@@ -397,6 +405,11 @@ public sealed partial class MapSession
             if (++count > _options.MaxOpacityLayers || !double.IsFinite(pixels) || pixels > _options.MaxOpacityLayerLogicalPixels)
             {
                 throw new InvalidOperationException("Whole-layer opacity exceeds its logical recording capacity.");
+            }
+
+            if (paint.LayerBlend != CompositeMode2D.SrcOver && canvas is not IBlendLayerCanvas2D)
+            {
+                throw new NotSupportedException("Whole-layer blending requires an isolated-blend canvas.");
             }
 
             if (canvas is not IOpacityLayerCanvas2D)
@@ -558,9 +571,9 @@ public sealed partial class MapSession
             _ = paint.ResolveIconOptional(Camera.Zoom);
             _ = paint.ResolveTextOptional(Camera.Zoom);
             _ = paint.ResolveFillAntialias(Camera.Zoom);
-            if (paint.ResolveLayerOpacity(Camera.Zoom) != 1)
+            if (paint.ResolveLayerOpacity(Camera.Zoom) != 1 || paint.LayerBlend != CompositeMode2D.SrcOver)
             {
-                remaining -= 4096;
+                remaining -= paint.LayerBlend == CompositeMode2D.SrcOver ? 4096 : 20480;
                 if (remaining < 0)
                 {
                     throw new InvalidOperationException("Whole-layer command reservation exceeded.");

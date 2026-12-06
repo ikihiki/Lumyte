@@ -464,3 +464,34 @@ offscreen sizes/device/preparation capacity remain the layered host pipeline's
 responsibility. Scope restoration is guaranteed by finally blocks. Global state,
 transitions, whole-layer blend modes, retained UI routing and official/Browser
 parity remain unfinished.
+
+### Literal whole-layer blend modes
+
+`fill-layer-blend` / `line-layer-blend` accept the17 pinned literal names, including
+normal, multiply, screen, overlay, difference, plus-lighter and HSL-based modes.
+The pinned property has no expression schema: even a literal-wrapper expression
+rejects. `MapStyleLayer.WithLayerBlend(name)` copies the policy independently of
+feature colors and group opacity. A nonnormal mode always isolates the ENTIRE
+pass, accumulates feature opacity, applies group opacity, then blends against a
+stable captured parent image. It never blends each feature directly with the
+parent or samples its active render attachment.
+
+Use `IBlendLayerCanvas2D` (`RenderGraphCanvas2D`) and the supported public builtin
+`DrawingRenderer2D` pipeline. The parent target must include `TextureUsage.Sampled`;
+unsupported target usage rejects during typed analysis. The legacy callback
+`RenderGraphRenderer2D` adapter explicitly rejects nonnormal blends before GPU
+preparation. Pure/retained UI canvases still reject before any Map Record write.
+
+The existing group count/logical-area limits also cover blends, with20KiB CPU
+command/preparation reservation per blend group rather than4KiB for opacity-only.
+The host pipeline captures a **full finite parent-target** backdrop in addition
+to the isolated source: physical snapshot area can exceed the Map viewport and
+must be included in host GPU/DPI budgeting. Map logical-area limits do NOT claim
+that native allocation budget. Graph/plan ownership and GPU-completion disposal
+remain the host pipeline's responsibility.
+
+Blend algebra reuses existing premultiplied-linear COLRv1 operations and shader
+ABI fields. This is explicit linear-color behavior, not a claim of MapLibre's
+sRGB/gamma/HSL rendering parity. Independent primary-color/alpha oracles cover
+all17 modes for fill and line at DPI1/1.5/2; broader color-space, transparent
+backdrop, official golden and Browser comparisons remain unfinished.

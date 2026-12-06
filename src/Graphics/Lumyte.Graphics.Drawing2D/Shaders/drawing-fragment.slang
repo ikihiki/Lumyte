@@ -371,11 +371,16 @@ float4 main(float4 position : SV_Position) : SV_Target0
                 float2 global=p+arguments.PixelOrigin.xy;
                 float4 source=graphSample(arguments.SourceTexture,arguments.SourceBounds,global)*arguments.Opacity;
                 sample=source*coverage;
-                if(arguments.GraphMode==2) sample+=graphSample(arguments.OriginalTexture,arguments.OriginalBounds,global)*(1-coverage);
+                if(arguments.GraphMode>=2)
+                {
+                    float4 backdrop=graphSample(arguments.OriginalTexture,arguments.OriginalBounds,global);
+                    sample=arguments.GraphMode==2 ? sample+backdrop*(1-coverage)
+                        : composite(source,backdrop,arguments.GraphMode-3)*coverage+backdrop*(1-coverage);
+                }
             }
             result+=sample;
         }
     }
-    if(arguments.GraphMode==2 && totalCoverage==0) discard;
+    if(arguments.GraphMode>=2 && totalCoverage==0) discard;
     return result/16;
 }
