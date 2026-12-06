@@ -8,6 +8,40 @@ public sealed class MapStyleExpressionTests
 {
     private static readonly MapTileFeature _feature = new(42, MapGeometryType.Point, [], [new("kind", "park"), new("rank", 2L)]);
 
+    /// <summary>Explicit boolean conversion follows scalar truthiness without numeric string coercion.</summary>
+    /// <param name="value">JSON expression input.</param>
+    /// <param name="expected">Expected boolean.</param>
+    [Theory]
+    [InlineData("null", false)]
+    [InlineData("false", false)]
+    [InlineData("true", true)]
+    [InlineData("0", false)]
+    [InlineData("-0.0", false)]
+    [InlineData("-2", true)]
+    [InlineData("\"\"", false)]
+    [InlineData("\"0\"", true)]
+    [InlineData("\"false\"", true)]
+    [InlineData("[\"literal\",[]]", true)]
+    public void ExplicitBoolean(string value, bool expected)
+        => Assert.Equal(expected, MapStyleExpression.Parse("[\"to-boolean\"," + value + "]").Evaluate(_feature, 0));
+
+    /// <summary>Color channels remain straight alpha and compose with existing array operations.</summary>
+    [Fact]
+    public void ExplicitColorChannels()
+    {
+        object? result = MapStyleExpression.Parse("""["to-rgba",["rgba",255,128,0,0.25]]""").Evaluate(_feature, 0);
+        IReadOnlyList<object?> channels = Assert.IsAssignableFrom<IReadOnlyList<object?>>(result);
+        Assert.Equal(255d, channels[0]);
+        Assert.InRange(Assert.IsType<double>(channels[1]), 127.99999, 128.00001);
+        Assert.Equal(0d, channels[2]);
+        Assert.Equal(0.25d, channels[3]);
+        Assert.Equal(4d, MapStyleExpression.Parse("""["length",["to-rgba",["to-color","red"]]]""").Evaluate(_feature, 0));
+        Assert.Throws<InvalidOperationException>(() => MapStyleExpression.Parse("""["to-rgba","red"]""").Evaluate(_feature, 0));
+        Assert.Equal(true, MapStyleExpression.Parse("""["to-boolean",["to-color","transparent"]]""").Evaluate(_feature, 0));
+        Assert.Throws<NotSupportedException>(() => MapStyleExpression.Parse("""["to-boolean",0,1]"""));
+        Assert.Throws<NotSupportedException>(() => MapStyleExpression.Parse("""["to-rgba"]"""));
+    }
+
     /// <summary>CIELAB and HCL outputs are bounded straight-alpha colors, including clamped and single-stop outputs.</summary>
     /// <param name="op">Perceptual color interpolation operator.</param>
     [Theory]

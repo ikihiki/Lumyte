@@ -2465,3 +2465,16 @@ before successful complete suites. No implemented-unverified work remains in thi
 group; all changes local/unpushed. Mesa lavapipe is not hardware/Browser/AOT or
 full official defaults/typechecking/operator/pixel parity. Remaining coverage gaps
 and comprehensive objective persist.
+
+### Explicit scalar/color conversion group
+Added explicit to-boolean (null/false/zero/empty string false; arrays and colors
+true) and strict color-only to-rgba, returning a readonly four-number straight-
+alpha array with RGB in 0..255. Compose with existing length/at operations;
+strings require explicit to-color first. Existing expression node/execution and
+string bounds remain; conversion adds only a fixed four-element result, no
+native owner, IO, upload or shutdown changes. Full official Fallout Session suite:
+844 passed, 34 GPU skipped, 0 failures (/tmp/lumyte-explicit-conversion.log).
+Eleven added cases cover truthiness, alpha/channel preservation, composition,
+strict input and arity. This group has CPU verification only, not new GPU or
+official differential coverage. Comprehensive implementation remains incomplete.
+All changes local; publication remains stopped.

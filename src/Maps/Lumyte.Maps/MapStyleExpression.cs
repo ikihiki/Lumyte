@@ -191,7 +191,7 @@ public sealed class MapStyleExpression
         bool valid = op switch
         {
             "zoom" or "id" or "geometry-type" or "e" or "pi" or "ln2" => n == 0,
-            "get" or "has" or "!" or "to-string" or "typeof" or "length" or "upcase" or "downcase" or "abs" or "ceil" or "floor" or "round" or "sqrt" or "ln" or "log2" or "sin" or "cos" or "tan" or "asin" or "acos" or "atan" or "log10" => n == 1,
+            "get" or "has" or "!" or "to-boolean" or "to-rgba" or "to-string" or "typeof" or "length" or "upcase" or "downcase" or "abs" or "ceil" or "floor" or "round" or "sqrt" or "ln" or "log2" or "sin" or "cos" or "tan" or "asin" or "acos" or "atan" or "log10" => n == 1,
             "==" or "!=" or ">" or ">=" or "<" or "<=" or "/" or "%" or "^" or "at" or "at-interpolated" or "in" or "!in" => n == 2,
             "-" => n is 1 or 2,
             "slice" or "index-of" => n is 2 or 3,
@@ -347,6 +347,23 @@ public sealed class MapStyleExpression
                 case "sin": return Math.Sin(D(0));
                 case "cos": return Math.Cos(D(0));
                 case "tan": return Finite(Math.Tan(D(0)));
+                case "to-boolean":
+                    object? truth = A(0);
+                    return truth switch
+                    {
+                        null => false,
+                        bool boolean => boolean,
+                        string text => text.Length != 0,
+                        _ when MapStyleNumber.IsNumber(truth) => Convert.ToDouble(truth, CultureInfo.InvariantCulture) is double number && number != 0 && !double.IsNaN(number),
+                        _ => true,
+                    };
+                case "to-rgba":
+                    if (A(0) is not SRgba<float> channels)
+                    {
+                        throw new InvalidOperationException("Expected a color expression value.");
+                    }
+
+                    return Array.AsReadOnly<object?>([(double)channels.R * 255, (double)channels.G * 255, (double)channels.B * 255, (double)channels.A]);
                 case "to-string": return StringValue(A(0));
                 case "upcase": return ((string)A(0)!).ToUpperInvariant();
                 case "downcase": return ((string)A(0)!).ToLowerInvariant();
