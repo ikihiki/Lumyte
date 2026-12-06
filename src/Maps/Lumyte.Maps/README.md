@@ -496,7 +496,7 @@ sRGB/gamma/HSL rendering parity. Independent primary-color/alpha oracles cover
 all17 modes for fill and line at DPI1/1.5/2; broader color-space, transparent
 backdrop, official golden and Browser comparisons remain unfinished.
 
-### Native path-image foundation (not yet line-pattern import)
+### Native path-image foundation
 
 The pure Drawing2D API now offers `PaintGraph2D.PolylineImagePattern(points,
 pattern)`. Image texels map to cumulative logical path distance (X) and signed
@@ -513,7 +513,51 @@ float phase accuracy are not exact stroke-mesh UV guarantees. Texture views are
 ordinary borrowed resources: keep owners alive through retained use and GPU
 completion; the paint never adopts/disposes them.
 
-This is a native capability foundation only. `line-pattern` style import,
-MapStyleLayer selection, whole-record capacity integration, source/clip phase
-continuity, resource preparation and official/Browser parity are still unfinished.
-Do not interpret the native factory as MapLibre line-pattern coverage.
+The factory alone is a native capability foundation, not a style importer.
+The bounded prepared-image connector below supplies explicit style/recording
+integration; general resource acquisition, crossfade, arbitrary tile seams and
+official/Browser parity remain unfinished.
+
+### Prepared color line-pattern connector
+
+`ParseWithRasterIcons` (and the composite equivalent) now imports `line-pattern`
+from a bounded prepared color-image catalog. `WithLinePattern` is the matching
+immutable native style API; dynamic geometry clones retain the same borrowed
+catalog rather than recopying it each frame. String literals and supported
+feature/camera expressions select images at **integer camera zoom**. Missing
+names omit the stroke; nonstring results reject before writes. Ordinary line-color
+(including alpha and expression) is ignored, while line-opacity remains a
+separate current-zoom typed policy, including supported legacy numeric functions.
+
+The source image height stretches across current stroke width; repeat distance
+is source width/height times line-width evaluated at integer zoom. Literal/feature
+width policies are supported; fractional-zoom camera widths therefore affect
+stroke thickness independently of the repeat-size policy. This matches the
+basic aspect/floorwidth structure inspected in GL JS v5.0.0 shaders, not a claim
+of current official rendering or transition parity. Selected sprites must be
+non-SDF with power-of-two texel width2..512. Texel scale must be at least1/512
+logical pixel on both axes; native2^20 coordinate/path-length and logical viewport
+bounds remain explicit and may reject huge coarse-world geometry.
+
+LineStrings and polygon exterior/hole outline rings are supported; rings close
+their geometry. Translate/blur use existing line/owner behavior. Dash and gradient
+combinations reject, and this initial connector also explicitly rejects offset
+and center gaps. Image acquisition, decoding, upload and catalog copying remain
+outside Record; borrowed owners must stay live through every consuming submission.
+
+Original MapLineMetrics, when present, must match open geometry. The initial
+original-source distance is converted to logical pixels, reduced modulo repeat
+period in double precision, then passed to native float paint; clipped pieces do
+not restart at zero. Subsequent distance follows the prepared geometry, so
+quantization drift remains a limitation. Ordinary MVT without explicit metrics
+starts at path-local zero and does NOT guarantee inter-tile pattern continuity.
+
+Whole-record preflight reserves16KiB/path plus256bytes/source vertex, existing
+copy/softness/geometry charges, then dry-prepares the exact source placements
+before any background/clip/draw writes. Invalid later features cannot leave an
+earlier partial pattern. No per-frame resampling or new native owner is introduced.
+The atomic inline GeoJSON style-preparation bundle still has no raster-catalog
+parameter: prepared GeoJSON source registries can be paired explicitly with a
+schema-bound raster style, but automatic all-resource construction is unfinished.
+Crossfade, resolved-image fallback expressions beyond current string operators,
+complex bend/cap/seam parity and official/Browser comparisons remain unfinished.

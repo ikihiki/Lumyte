@@ -368,6 +368,11 @@ public sealed partial class MapStyleLayer
             return null;
         }
 
+        if (HasLinePattern)
+        {
+            active = CopyLinePattern(active);
+        }
+
         if (LayerBlend != CompositeMode2D.SrcOver)
         {
             active = active.CopyLayerBlend(LayerBlend);

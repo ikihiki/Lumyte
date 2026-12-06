@@ -18,6 +18,12 @@ internal static class MapLibreDynamicPaint
 
         var expressions = new Dictionary<string, MapStyleExpression>(StringComparer.Ordinal);
         JsonObject node = JsonNode.Parse(original.GetRawText())!.AsObject();
+        if (node["type"]?.GetValue<string>() == "line" && node["paint"] is JsonObject linePaint && linePaint.ContainsKey("line-pattern"))
+        {
+            // Per spec, a pattern ignores ordinary line-color, including its alpha/expression.
+            linePaint["line-color"] = "#ffffff";
+        }
+
         foreach (string group in new[] { "paint", "layout" })
         {
             if (node[group] is not JsonObject properties)
@@ -27,7 +33,7 @@ internal static class MapLibreDynamicPaint
 
             foreach ((string key, JsonNode? value) in properties.ToArray())
             {
-                if (key is "fill-layer-blend" or "line-layer-blend" or "fill-layer-opacity" or "line-layer-opacity" or "line-gradient" or "circle-pitch-alignment" or "circle-pitch-scale" or "fill-rounded-corner-distance" or "fill-antialias" or "circle-blur" or "visibility" or "line-gap-width" or "line-offset" or "fill-sort-key" or "line-sort-key" or "circle-sort-key" or "fill-translate" or "line-translate" or "circle-translate")
+                if (key is "line-pattern" or "fill-layer-blend" or "line-layer-blend" or "fill-layer-opacity" or "line-layer-opacity" or "line-gradient" or "circle-pitch-alignment" or "circle-pitch-scale" or "fill-rounded-corner-distance" or "fill-antialias" or "circle-blur" or "visibility" or "line-gap-width" or "line-offset" or "fill-sort-key" or "line-sort-key" or "circle-sort-key" or "fill-translate" or "line-translate" or "circle-translate")
                 {
                     continue;
                 }

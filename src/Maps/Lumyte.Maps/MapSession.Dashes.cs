@@ -8,6 +8,12 @@ public sealed partial class MapSession
 {
     private static void RecordLine(DrawingCanvas2D canvas, MapTileFeature feature, uint extent, Placement placement, MapStyleLayer paint, double zoom)
     {
+        if (paint.HasLinePattern)
+        {
+            RecordLinePattern(canvas, feature, extent, placement, paint, zoom);
+            return;
+        }
+
         if (paint.LineGradient is not null)
         {
             RecordGradient(canvas, feature, extent, placement, paint, zoom);

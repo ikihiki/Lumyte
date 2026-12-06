@@ -307,7 +307,7 @@ public static class MapLibreStyle
                     break;
                 case "line":
                     Check(layout, "visibility", "line-cap", "line-join", "line-miter-limit", "line-round-limit", "line-sort-key");
-                    Check(paint, "line-layer-blend", "line-layer-opacity", "line-color", "line-opacity", "line-blur", "line-gradient", "line-width", "line-dasharray", "line-translate", "line-translate-anchor", "line-offset", "line-gap-width");
+                    Check(paint, "line-pattern", "line-layer-blend", "line-layer-opacity", "line-color", "line-opacity", "line-blur", "line-gradient", "line-width", "line-dasharray", "line-translate", "line-translate-anchor", "line-offset", "line-gap-width");
                     float width = (float)Number(paint, "line-width", 1);
                     if (width <= 0)
                     {
@@ -400,6 +400,22 @@ public static class MapLibreStyle
                 for (int pass = firstPass; pass < layers.Count; pass++)
                 {
                     layers[pass] = layers[pass].WithFlatPitchPolicy(policy, expression);
+                }
+            }
+
+            if (type == "line" && Object(original, "paint") is { ValueKind: JsonValueKind.Object } originalLine && originalLine.TryGetProperty("line-pattern", out JsonElement linePattern))
+            {
+                if (rasters is null || originalLine.TryGetProperty("line-dasharray", out _) || originalLine.TryGetProperty("line-gradient", out _))
+                {
+                    throw new NotSupportedException("Line patterns require prepared color images and cannot combine dash/gradient.");
+                }
+
+                var selector = MapStyleExpression.Parse(linePattern.GetRawText());
+                MapStyleExpression? alpha = originalLine.TryGetProperty("line-opacity", out JsonElement opacityValue) ? MapLibreDynamicPaint.ParseNumericPolicy("line-opacity", opacityValue) : null;
+                MapStyleExpression floorWidth = originalLine.TryGetProperty("line-width", out JsonElement widthValue) ? MapLibreDynamicPaint.ParseNumericPolicy("line-width", widthValue) : MapStyleExpression.Parse("1");
+                for (int pass = firstPass; pass < layers.Count; pass++)
+                {
+                    layers[pass] = layers[pass].WithLinePattern(rasters, selector, alpha, floorWidth);
                 }
             }
 

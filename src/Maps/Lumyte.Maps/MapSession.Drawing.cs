@@ -772,7 +772,7 @@ public sealed partial class MapSession
 
                         foreach (MapTilePath path in feature.Paths)
                         {
-                            if (active.LineGradient is not null)
+                            if (active.LineGradient is not null || active.HasLinePattern)
                             {
                                 if (path.Points.Length is < 2 or > 1025)
                                 {
@@ -819,6 +819,7 @@ public sealed partial class MapSession
 
                 remaining -= total;
                 ValidateGradientRecords(item, paint, gradientPlacement, copies);
+                ValidateLinePatternRecords(item, paint, gradientPlacement, copies);
             }
         }
     }
