@@ -62,7 +62,16 @@ public static class MapLibreStyle
     /// <param name="sourceId">Selected prepared source.</param>
     /// <returns>A source-metric schema-bound style; source metrics are validated before every Record.</returns>
     public static MapStyle ParsePreparedGeoJsonLineMetrics(string json, string version, string sourceId)
-        => ParseCore(json, MapLineMetrics.PreparedGeoJsonSchemaId, version, sourceId, null, null, null, true);
+        => ParsePreparedGeoJsonLineMetrics(json, version, sourceId, null);
+
+    /// <summary>Imports validated source-metric layers with explicitly borrowed prepared image resources.</summary>
+    /// <param name="json">Privately normalized document after bounded host source validation.</param>
+    /// <param name="version">Host revision including prepared resource policy identity.</param>
+    /// <param name="sourceId">Selected prepared source.</param>
+    /// <param name="rasters">Optional bounded prepared catalog; owners remain live through consuming GPU completion.</param>
+    /// <returns>An immutable source-metric style without fetching or uploading resources.</returns>
+    public static MapStyle ParsePreparedGeoJsonLineMetrics(string json, string version, string sourceId, IReadOnlyDictionary<string, MapPreparedSprite>? rasters)
+        => ParseCore(json, MapLineMetrics.PreparedGeoJsonSchemaId, version, sourceId, null, null, rasters, true);
 
     private static MapStyle ParseCore(string json, string schemaId, string version, string sourceId, IReadOnlyDictionary<string, TextLayout2D>? icons, IReadOnlyDictionary<string, MapLibreTextCatalog>? texts, IReadOnlyDictionary<string, MapPreparedSprite>? rasters, bool preparedLineMetrics = false)
     {

@@ -1,5 +1,4 @@
 using System.Numerics;
-using System.Text;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Vulkan;
 using Lumyte.Maps.Mvt;
@@ -21,16 +20,19 @@ public sealed partial class MapVisualTests
         using var device = VulkanDevice.Create();
         await using MapSpriteAtlasOwner owner = await PrepareMixedAtlasAsync(device, false);
         MapTileId[] ids = [new(1, 0, 0), new(1, 1, 0), new(1, 0, 1), new(1, 1, 1)];
-        byte[] input = Encoding.UTF8.GetBytes("""{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"name":"Road"},"geometry":{"type":"LineString","coordinates":[[-45,0],[0,0],[45,0]]}}]}""");
-        var registration = new GeoJsonLineRegistration("line-pattern", "v1", new("line-pattern"), "roads", input, true, tilePolicy: new(ids, (int)(GeoJsonLinePreparation.WorldExtent / 32)));
         foreach (bool missing in new[] { false, true })
         {
             using var setup = MapSpriteCatalogUse.AcquireUnqualified([owner]);
             string json = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"vector\"}},\"layers\":[{\"id\":\"bg\",\"type\":\"background\",\"paint\":{\"background-color\":\"black\"}},{\"id\":\"road\",\"type\":\"line\",\"source\":\"osm\",\"source-layer\":\"roads\",\"paint\":{\"line-pattern\":[\"match\",[\"get\",\"name\"],\"Road\",\"" + (missing ? "absent" : "icon") + "\",\"absent\"],\"line-width\":[\"case\",[\"has\",\"name\"],8,4],\"line-opacity\":{\"type\":\"identity\",\"property\":\"alpha\",\"default\":0.5},\"line-color\":[\"get\",\"unavailable\"],\"line-blur\":1,\"line-translate\":[12,-4]}}]}";
-            MapStyle style = MapLibreStyle.ParseWithRasterIcons(json, GeoJsonLineRegistration.SchemaId, "v1", "osm", setup.Sprites);
+            const string Data = """{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"name":"Road"},"geometry":{"type":"LineString","coordinates":[[-45,0],[0,0],[45,0]]}}]}""";
+            json = json.Replace("\"type\":\"vector\"", "\"type\":\"geojson\",\"lineMetrics\":true,\"data\":" + Data, StringComparison.Ordinal)
+                .Replace(",\"source-layer\":\"roads\"", string.Empty, StringComparison.Ordinal);
+            var prepared = GeoJsonLineStylePreparation.CreateWithRasterIcons(json, "osm", "line-pattern", "v1", new("line-pattern"), "synthetic", setup.Sprites, tilePolicy: new(ids, (int)(GeoJsonLinePreparation.WorldExtent / 32)));
+            GeoJsonLineRegistration registration = prepared.Registration;
+            MapStyle style = prepared.Style;
             await using var memory = new MemoryManager();
             await using var manager = new ResourceManager("line-pattern", new GeoJsonLineSource(registration), [new GeoJsonLineResourceStage(registration)], memory, new Runtime());
-            await using var map = new MapSession(manager, new GeoJsonLineTileSet(registration, "synthetic"), style, new(), ids);
+            await using var map = new MapSession(manager, prepared.Tiles, style, new(), ids);
             map.SetViewport(new(512, 128));
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             while (map.PublishedTiles != 4)

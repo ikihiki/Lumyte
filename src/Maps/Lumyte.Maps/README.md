@@ -556,8 +556,13 @@ Whole-record preflight reserves16KiB/path plus256bytes/source vertex, existing
 copy/softness/geometry charges, then dry-prepares the exact source placements
 before any background/clip/draw writes. Invalid later features cannot leave an
 earlier partial pattern. No per-frame resampling or new native owner is introduced.
-The atomic inline GeoJSON style-preparation bundle still has no raster-catalog
-parameter: prepared GeoJSON source registries can be paired explicitly with a
-schema-bound raster style, but automatic all-resource construction is unfinished.
+The atomic inline `GeoJsonLineStylePreparation.CreateWithRasterIcons` bundle
+binds a copied prepared image catalog with the validated source, finite tiles
+and metric-enabled style. Separate gradient and pattern passes can coexist;
+same-pass gradient/pattern remains forbidden. Catalog snapshot/per-pass CPU
+charges share the cumulative preparation cap. Atlas ownership and consuming
+submission leases remain external; include catalog policy identity in the host
+content version. No fetching/upload/adoption occurs in preparation or Record.
+Font catalogs and automatic all-resource construction remain unfinished.
 Crossfade, resolved-image fallback expressions beyond current string operators,
 complex bend/cap/seam parity and official/Browser comparisons remain unfinished.

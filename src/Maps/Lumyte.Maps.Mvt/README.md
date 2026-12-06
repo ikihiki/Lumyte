@@ -196,7 +196,19 @@ Only source fields type/data/lineMetrics/attribution are accepted. URL data,
 multiple sources, GeoJSON source-layer, unsupported source options or unsupported
 visible layer settings reject rather than fetching or silently dropping behavior.
 Source attribution is used when present; otherwise explicit fallback credit is
-required. Prepared font/image catalogs are not automatically fetched or attached.
+required. Prepared font/image catalogs are never automatically fetched.
+`CreateWithRasterIcons` additionally accepts a prepared borrowed image catalog,
+so line-pattern passes and separate line-gradient passes can share the same
+validated inline source and finite tile policy without caller-side lowering.
+The existing `Create` signature and metric-free resource pipeline are unchanged.
+A cancellation-aware catalog snapshot (at most4096 names of1..513 characters)
+and conservative per-pass dictionary charges are admitted under the cumulative
+preparation budget before the final style is constructed. These CPU charges do
+not include borrowed GPU allocations. Keep atlas owners and submission leases
+alive through every consuming GPU completion; the bundle never adopts/disposes
+them. Include the catalog policy/revision in `contentVersion`: the JSON hash
+does not identify external textures. Font catalogs, fetching, uploading and
+all-resource orchestration remain separate host responsibilities.
 World-line geometry restrictions from the source preparer still apply.
 
 Keys/revisions for raw source data remain independent of paint-only changes.

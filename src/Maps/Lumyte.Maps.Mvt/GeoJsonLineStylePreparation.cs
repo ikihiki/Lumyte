@@ -41,6 +41,26 @@ public sealed class GeoJsonLineStylePreparation
     /// <param name="tilePolicy">Optional immutable finite single-zoom clip/buffer universe; null keeps world-only preparation.</param>
     /// <returns>One coherent style/source registration/tile-set snapshot; no manager, worker, upload or network activity.</returns>
     public static GeoJsonLineStylePreparation Create(string json, string sourceId, string dataSetId, string contentVersion, MapTileLoadProfile profile, string fallbackAttribution, CancellationToken cancellationToken = default, GeoJsonLineTilePolicy? tilePolicy = null)
+        => CreateCore(json, sourceId, dataSetId, contentVersion, profile, fallbackAttribution, null, cancellationToken, tilePolicy);
+
+    /// <summary>Binds inline source, finite tile policy and prepared image patterns atomically without resource acquisition.</summary>
+    /// <param name="json">Bounded original style document with inline GeoJSON data.</param>
+    /// <param name="sourceId">Only declared source.</param>
+    /// <param name="dataSetId">Host dataset identity.</param>
+    /// <param name="contentVersion">Host policy revision including the prepared catalog revision.</param>
+    /// <param name="profile">Cumulative CPU preparation and source decode capacity policy.</param>
+    /// <param name="fallbackAttribution">Attribution if omitted by the source.</param>
+    /// <param name="rasters">At most4096 immutable borrowed sprites; atlas owners must outlive every consuming submission.</param>
+    /// <param name="cancellationToken">Checked throughout source and catalog preparation.</param>
+    /// <param name="tilePolicy">Optional immutable finite single-zoom tile universe.</param>
+    /// <returns>A complete source/style binding; no manager, upload, texture ownership or network activity.</returns>
+    public static GeoJsonLineStylePreparation CreateWithRasterIcons(string json, string sourceId, string dataSetId, string contentVersion, MapTileLoadProfile profile, string fallbackAttribution, IReadOnlyDictionary<string, MapPreparedSprite> rasters, CancellationToken cancellationToken = default, GeoJsonLineTilePolicy? tilePolicy = null)
+    {
+        ArgumentNullException.ThrowIfNull(rasters);
+        return CreateCore(json, sourceId, dataSetId, contentVersion, profile, fallbackAttribution, rasters, cancellationToken, tilePolicy);
+    }
+
+    private static GeoJsonLineStylePreparation CreateCore(string json, string sourceId, string dataSetId, string contentVersion, MapTileLoadProfile profile, string fallbackAttribution, IReadOnlyDictionary<string, MapPreparedSprite>? rasters, CancellationToken cancellationToken, GeoJsonLineTilePolicy? tilePolicy)
     {
         ArgumentNullException.ThrowIfNull(json);
         ArgumentNullException.ThrowIfNull(profile);
@@ -56,6 +76,33 @@ public sealed class GeoJsonLineStylePreparation
 
         int inputBytes = Encoding.UTF8.GetByteCount(json);
         var budget = new DecodeBudget(profile, inputBytes);
+        Dictionary<string, MapPreparedSprite>? snapshot = null;
+        long catalogBytes = 0;
+        if (rasters is not null)
+        {
+            if (rasters.Count > 4096)
+            {
+                throw new ArgumentOutOfRangeException(nameof(rasters));
+            }
+
+            budget.Charge(256, false);
+            snapshot = new(StringComparer.Ordinal);
+            foreach ((string name, MapPreparedSprite sprite) in rasters)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                ArgumentNullException.ThrowIfNull(sprite);
+                if (snapshot.Count >= 4096 || name.Length is 0 or > 513)
+                {
+                    throw new ArgumentException("Prepared catalog names or count exceed capacity.", nameof(rasters));
+                }
+
+                // Borrow descriptors only. Host texture bytes and submission leases remain separately owned.
+                long entryBytes = 256 + (4L * name.Length);
+                budget.Charge(entryBytes, false);
+                catalogBytes += entryBytes;
+                snapshot.Add(name, sprite);
+            }
+        }
 
         // Includes style DOM/JsonNode copies, normalized text, model closures, source serialization/copies
         // and temporary metadata. Source decoder allocations have a separate remaining-capacity budget.
@@ -146,6 +193,12 @@ public sealed class GeoJsonLineStylePreparation
                     budget.Charge(4194304, false);
                 }
 
+                if (snapshot is not null)
+                {
+                    // Native importer can copy a catalog per pass; reserve before constructing any style.
+                    budget.Charge(256 + catalogBytes, false);
+                }
+
                 layer["source-layer"] = PreparedLayer;
             }
 
@@ -154,7 +207,7 @@ public sealed class GeoJsonLineStylePreparation
             normalized["sources"]![sourceId] = new JsonObject { ["type"] = "vector" };
             string styleRevision = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
             cancellationToken.ThrowIfCancellationRequested();
-            MapStyle style = MapLibreStyle.ParsePreparedGeoJsonLineMetrics(normalized.ToJsonString(), contentVersion + "/" + styleRevision, sourceId);
+            MapStyle style = MapLibreStyle.ParsePreparedGeoJsonLineMetrics(normalized.ToJsonString(), contentVersion + "/" + styleRevision, sourceId, snapshot);
             cancellationToken.ThrowIfCancellationRequested();
             return new(registration, tiles, style, checked(inputBytes + budget.Total));
         }

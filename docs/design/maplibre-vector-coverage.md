@@ -2735,3 +2735,23 @@ All changes local; publication remains stopped.
 - Thirteen new CPU theory/fact cases cover immutable catalog, integer-only selection (threshold1.25 tested at zoom1.5), integer repeat width versus continuous stroke width, independent legacy opacity/ignored invalid color, nonzero original phase, missing names, incompatible settings, closure, later invalid geometry, nonstring/NPOT/tight recording/minimum-scale/mismatched-metric zero-write failure. New actual prepared source→four clipped registered tiles→Session→native fixture checks selected/missing borrowed translucent atlas, dynamic width/filter, independent opacity despite invalid ordinary color, translate/blur/ownership seam, completed stop and DPI1/1.5/2 immediate/retained equality (12 readbacks).
 - Official Fallout Session1013 passed0skip including51 software-Vulkan tests (/tmp/lumyte-imported-line-pattern-native-verified.log); source/style/HTTP326 passed0skip (/tmp/lumyte-imported-line-pattern-sources.log). All strict member-order/documentation/type-style fixture findings corrected without suppression before success. GL JS main shader path404 retried successfully against v5.0.0 vertex/fragment sources for aspect/floorwidth context; this is source review, not a current golden comparison.
 - paint.line-pattern is now LIMITED, not comprehensive. Automatic inline style bundle+catalog binding, general resource orchestration, crossfade/resolved-image fallback, offset/gap, arbitrary MVT seams/nearest-line bends/caps and official/Browser parity remain unfinished. All LOCAL/unpushed.
+
+
+### Atomic prepared image / inline source binding
+
+`GeoJsonLineStylePreparation.CreateWithRasterIcons` validates one inline
+lineMetrics source, every finite tile and a bounded prepared borrowed catalog
+before exposing the style/source/tile bundle. Separate pattern and gradient
+passes share that schema. Catalog snapshot and per-pass dictionary capacity
+are charged cumulatively; no native ownership transfer, fetching or upload.
+Host `contentVersion` must include catalog revision; JSON SHA alone does not
+identify textures. Font catalog orchestration, generic URL source construction
+and automatic lifetime management remain outside this API.
+
+Validation: official Fallout Session1019 passed0skip (51 software-Vulkan cases),
+source/style/HTTP326 passed0skip. Six atomic bundle CPU cases and the original
+inline-source bundle→four buffered tiles→native patterned line fixture verify
+DPI1/1.5/2, image selection/missing names, opacity/translation and retained replay.
+Logs: `/tmp/lumyte-geojson-pattern-bundle-session-verified.log`,
+`/tmp/lumyte-geojson-pattern-bundle-sources.log`. Local/unpushed; no comprehensive
+coverage or automatic font/image acquisition claim.
