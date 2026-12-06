@@ -271,3 +271,13 @@ body読取りと既存glyph PBF decoderまでcaller／total deadline／owner sto
 明示承認と空default headersが必要で、borrowed clientは解放しません。
 返却CPU bitmap／metricsはresponseと独立しますが、atlas upload／SDF encoding profile／
 文字整形／MapSession描画への自動接続はまだありません。Browserのstrict transportは非対応です。
+
+Finite glyph preparation:
+HttpMapLibreGlyphLoader.LoadPlanAsync(plan, maxPreparedBytes, token) acquires
+unique Unicode ranges in plan order, sequentially. It validates every request
+scope before IO and reserves one full decode allocation beside retained prior
+ranges. Transport limits are independently enforced by the existing reader.
+The immutable result charges plan/container/range memory and owns no HTTP/GPU
+resources; callers account its lifetime separately after return. Failures,
+cancellation or owner stop return no partial batch. This is not a shared cache,
+parallel scheduler, font shaper or atlas uploader.

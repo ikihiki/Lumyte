@@ -2494,3 +2494,8 @@ All changes local; publication remains stopped.
 - Pinned official corpus expanded517→640 cases with recursive object-result comparisons. Fixed typeof array element/length descriptions, surrogate-safe object JSON stringification and to-rgba CSS string color coercion.
 - Array type scans charge the execution budget; no GPU/resource ownership changes. Session870 passed,34 GPU skipped; official corpus is one test containing640 comparisons, not640 extra xUnit tests.
 - Native own-key lookup intentionally differs from inherited JavaScript prototype lookup. Prototype inheritance parity remains open and excluded from passing corpus counts. Static inference/defaults, full upstream fixtures and rendering parity remain incomplete.
+
+## Finite glyph preparation group
+- Added LoadPlanAsync and immutable MapLibreGlyphBatch to connect unique Unicode range plans to counted HTTP/decode. Entire scope validation precedes IO; sequential range decoding reserves full scratch beside accumulated retained CPU data.
+- Preserves caller cancellation and reader stop/drain; no partial batch on failure, no implicit retries/cache/parallel admission, no native/GPU owners. Empty plans after stop reject. Retained snapshots remain independent after loader disposal.
+- Tile/HTTP suite283 passed,0skipped; includes immutable/order/dedup/budget/pre-cancel checks and uncooperative-body shutdown through both single and plan routes. No rendering/property-count/GPU compatibility increase claimed.

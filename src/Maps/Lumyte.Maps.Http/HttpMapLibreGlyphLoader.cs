@@ -6,7 +6,9 @@ namespace Lumyte.Maps.Http;
 public sealed class HttpMapLibreGlyphLoader : IAsyncDisposable
 {
     private readonly MapTileLoadProfile _profile;
+    private readonly HttpMvtPolicy _policy;
     private readonly HttpMapDocumentReader _reader;
+    private volatile bool _stopped;
 
     /// <summary>Initializes a new instance of the <see cref="HttpMapLibreGlyphLoader"/> class.</summary>
     /// <param name="policy">Native transport scope, nonqueuing admission, deadline and aggregate residency.</param>
@@ -27,6 +29,7 @@ public sealed class HttpMapLibreGlyphLoader : IAsyncDisposable
         }
 
         _profile = profile;
+        _policy = policy;
         _reader = new(policy, maxBytes, 4 * 1024 * 1024, client);
     }
 
@@ -58,7 +61,64 @@ public sealed class HttpMapLibreGlyphLoader : IAsyncDisposable
         return _reader.LoadGlyphAsync(request, (bytes, _, token) => MapLibreGlyphDecoder.Decode(bytes, request.FontStack, request.Start, _profile, token), cancellationToken);
     }
 
+    /// <summary>Prepares a finite plan sequentially, returning no partial batch on failure or cancellation.</summary>
+    /// <param name="plan">Copied Unicode demand; all request scopes are validated before acquisition.</param>
+    /// <param name="maxPreparedBytes">Aggregate CPU budget including retained results and one full decoder reservation; transport remains independently counted.</param>
+    /// <param name="cancellationToken">Caller stop signal checked before and after every range.</param>
+    /// <returns>Immutable independently owned CPU results; no implicit cache or upload is introduced.</returns>
+    public async Task<MapLibreGlyphBatch> LoadPlanAsync(MapLibreGlyphPlan plan, long maxPreparedBytes, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ObjectDisposedException.ThrowIf(_stopped, this);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (maxPreparedBytes <= 0 || plan.Requests.Count > 256)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxPreparedBytes));
+        }
+
+        long retained = checked(plan.RetainedMetadataBytes + 256 + (plan.Requests.Count * 8L));
+        foreach (MapLibreGlyphRequest request in plan.Requests)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            request.ValidatePolicy(_policy);
+        }
+
+        if (retained > maxPreparedBytes || (plan.Requests.Count > 0 && _profile.MaxReservationBytesPerTile > maxPreparedBytes - retained))
+        {
+            throw new InvalidOperationException("Glyph plan preparation budget exceeded.");
+        }
+
+        var ranges = new MapLibreGlyphRange[plan.Requests.Count];
+        for (int index = 0; index < ranges.Length; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_profile.MaxReservationBytesPerTile > maxPreparedBytes - retained)
+            {
+                throw new InvalidOperationException("Glyph plan decode reservation exceeded.");
+            }
+
+            ObjectDisposedException.ThrowIf(_stopped, this);
+            MapLibreGlyphRange range = await LoadAsync(plan.Requests[index], cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            retained = checked(retained + range.RetainedBytes);
+            if (retained > maxPreparedBytes)
+            {
+                throw new InvalidOperationException("Glyph plan retained capacity exceeded.");
+            }
+
+            ranges[index] = range;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        ObjectDisposedException.ThrowIf(_stopped, this);
+        return new(ranges, retained);
+    }
+
     /// <summary>Stops admission and cancels/drains all admitted reads and decoding before releasing owned transport.</summary>
     /// <returns>Shared completion after every active response/body/parser has released.</returns>
-    public ValueTask DisposeAsync() => _reader.DisposeAsync();
+    public ValueTask DisposeAsync()
+    {
+        _stopped = true;
+        return _reader.DisposeAsync();
+    }
 }

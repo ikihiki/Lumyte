@@ -126,9 +126,12 @@ public sealed class GlyphLoaderTests
     }
 
     /// <summary>Owner stop does not abandon an uncooperative admitted body or release its response early.</summary>
+    /// <param name="planned">Acquire through the finite plan pipeline instead of a single request.</param>
     /// <returns>Nonqueued admission, pending drain, late cleanup and borrowed ownership checks.</returns>
-    [Fact]
-    public async Task StopDrainsUncooperativeBodyAsync()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StopDrainsUncooperativeBodyAsync(bool planned)
     {
         HttpMvtPolicy policy = Policy();
         MapLibreGlyphRequest request = Request(policy);
@@ -136,7 +139,8 @@ public sealed class GlyphLoaderTests
         var handler = new Handler(_ => new(HttpStatusCode.OK) { Content = new StreamContent(body) });
         using var client = new HttpClient(handler);
         var loader = HttpMapLibreGlyphLoader.BorrowTrustedClient(policy, Profile(), client, true, 4096);
-        Task<MapLibreGlyphRange> active = loader.LoadAsync(request);
+        MapLibreGlyphSource source = MapLibreGlyphSource.Parse("{\"version\":8,\"glyphs\":\"fonts/{fontstack}/{range}.pbf\"}", new Uri(policy.Scope, "style.json"), policy)!;
+        Task active = planned ? loader.LoadPlanAsync(source.Plan(["Font"], ["A"]), 1048576) : loader.LoadAsync(request);
         await body.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
         await Assert.ThrowsAsync<InvalidOperationException>(() => loader.LoadAsync(request));
         ValueTask stopped = loader.DisposeAsync();
@@ -174,6 +178,59 @@ public sealed class GlyphLoaderTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => active);
         Assert.Single((await loader.LoadAsync(request)).Glyphs);
+        Assert.Equal(2, handler.Count);
+    }
+
+    /// <summary>Finite plan acquisition preserves order, deduplicates demand and returns independent immutable results.</summary>
+    /// <returns>Aggregate budget, cancellation, recovery and empty/stopped plan assertions.</returns>
+    [Fact]
+    public async Task PlanPreparationAsync()
+    {
+        HttpMvtPolicy policy = Policy();
+        MapLibreGlyphSource source = MapLibreGlyphSource.Parse("{\"version\":8,\"glyphs\":\"fonts/{fontstack}/{range}.pbf\"}", new Uri(policy.Scope, "style.json"), policy)!;
+        MapLibreGlyphPlan plan = source.Plan(["Font"], ["A", "A", "Ā"]);
+        var handler = new Handler(index =>
+        {
+            MapLibreGlyphRequest request = plan.Requests[(index - 1) % 2];
+            byte[] glyph = Join(Field(1, (uint)(request.Start + 65)), Field(2, Enumerable.Repeat((byte)123, 56).ToArray()), Field(3, 1), Field(4, 2), Field(5, 0), Field(6, 0), Field(7, 9));
+            byte[] bytes = Field(1, Join(Field(1, Encoding.UTF8.GetBytes(request.FontStack)), Field(2, Encoding.UTF8.GetBytes(request.Start + "-" + request.End)), Field(3, glyph)));
+            return new(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
+        });
+        using var client = new HttpClient(handler);
+        var loader = HttpMapLibreGlyphLoader.BorrowTrustedClient(policy, Profile(), client, true, 4096);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => loader.LoadPlanAsync(plan, 1));
+        Assert.Equal(0, handler.Count);
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => loader.LoadPlanAsync(plan, 1048576, cancelled.Token));
+        Assert.Equal(0, handler.Count);
+        MapLibreGlyphBatch batch = await loader.LoadPlanAsync(plan, 1048576);
+        Assert.Equal(2, handler.Count);
+        Assert.Equal(new[] { 0, 256 }, batch.Ranges.Select(range => range.Start));
+        Assert.True(batch.RetainedBytes >= batch.Ranges.Sum(range => range.RetainedBytes) + plan.RetainedMetadataBytes);
+        Assert.Throws<NotSupportedException>(() => ((IList<MapLibreGlyphRange>)batch.Ranges).Clear());
+        await loader.DisposeAsync();
+        Assert.Equal(123, batch.Ranges[1].Glyphs[0].Bitmap[0]);
+        MapLibreGlyphPlan empty = source.Plan(["Font"], []);
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => loader.LoadPlanAsync(empty, 1048576));
+        Assert.False(handler.Disposed);
+    }
+
+    /// <summary>One full next-range reservation must fit beside retained prior results; no partial batch is returned.</summary>
+    /// <returns>Second acquisition never begins when aggregate scratch cannot fit.</returns>
+    [Fact]
+    public async Task PlanAggregateReservationAsync()
+    {
+        HttpMvtPolicy policy = Policy();
+        MapLibreGlyphSource source = MapLibreGlyphSource.Parse("{\"version\":8,\"glyphs\":\"fonts/{fontstack}/{range}.pbf\"}", new Uri(policy.Scope, "style.json"), policy)!;
+        MapLibreGlyphPlan plan = source.Plan(["Font"], ["A", "Ā"]);
+        var handler = new Handler(_ => new(HttpStatusCode.OK) { Content = new ByteArrayContent(Payload(plan.Requests[0])) });
+        using var client = new HttpClient(handler);
+        await using var loader = HttpMapLibreGlyphLoader.BorrowTrustedClient(policy, Profile(), client, true, 4096);
+        long budget = plan.RetainedMetadataBytes + 256 + (plan.Requests.Count * 8L) + Profile().MaxReservationBytesPerTile;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => loader.LoadPlanAsync(plan, budget));
+        Assert.Equal(1, handler.Count);
+        Assert.Single((await loader.LoadAsync(plan.Requests[0])).Glyphs);
         Assert.Equal(2, handler.Count);
     }
 
