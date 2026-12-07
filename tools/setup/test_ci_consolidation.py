@@ -162,7 +162,11 @@ class ConsolidationTests(unittest.TestCase):
             marker = 'dpkg-query -W' if key == 'cpu-linux-x64' else 'LUMYTE_SETUP_TOOLS_ONLY'
             self.assertLess(commands.index(marker), commands.index('--check-runtime'))
             extract = next(step['run'] for step in job['steps'] if 'prebuilt.py extract' in step.get('run', ''))
-            self.assertNotIn('--check-runtime', extract)
+            if key == 'cpu-linux-x64':
+                self.assertIn('--check-runtime', extract)
+                self.assertEqual(commands.count('prebuilt.py '), 1)
+            else:
+                self.assertNotIn('--check-runtime', extract)
 
     def test_streamed_gzip_transport_paths(self):
         for job in self.jobs.values():
@@ -221,6 +225,19 @@ class ConsolidationTests(unittest.TestCase):
                 if "run" in step and step.get("shell", "bash") == "bash":
                     script = re.sub(r"\$\{\{.*?\}\}", "CI_EXPRESSION", step["run"])
                     subprocess.run(["bash", "-n"], input=script, text=True, check=True)
+
+
+class ContainerPreparationTests(unittest.TestCase):
+    def test_image_consumers_validate_runtime_during_extraction_only(self):
+        for workflow, key in [('composition.yml', 'cpu-linux-x64'),
+                              ('ci-cpu-image-comparison.yml', 'cpu-container-linux-x64')]:
+            jobs = yaml.safe_load((ROOT / '.github/workflows' / workflow).read_text())['jobs']
+            steps = jobs[key]['steps']
+            transport = [step['run'] for step in steps if 'prebuilt.py ' in step.get('run', '')]
+            self.assertEqual(len(transport), 1)
+            self.assertIn('prebuilt.py extract ', transport[0])
+            self.assertIn('--check-runtime', transport[0])
+            self.assertIn('exec-cpu.sh', transport[0])
 
 
 if __name__ == "__main__":
