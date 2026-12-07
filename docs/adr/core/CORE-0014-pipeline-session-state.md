@@ -5,7 +5,7 @@
 - 基準コミット: `bfcf82df353119d83de2d5597a3309f8481e103f`
 - 変更関係: 一部変更
 - 変更元: [CORE-0010の決定](CORE-0010-cpu-pipeline-execution-builder.md#決定)、[GRAPHICS-0074の決定](../graphics/GRAPHICS-0074-contract-based-graphics-pipelines.md#決定)
-- 変更対象: CPUの実行間状態とGraphicsの管理対象資源の持ち越し、送信と解放の所有権
+- 変更対象: CPUの実行間状態とGraphicsの全自動管理資産の持ち越し、呼び出し側によるGPU使用期間の管理
 - 継続する判断: 不変のテンプレート、一回実行の計画、部品ごとの資源契約、外部入力の借用
 
 ## 背景
@@ -22,7 +22,7 @@
 
 ## 決定
 
-状態の所有者としてセッションを追加し、定義、セッション、各実行を分離する。状態は型付きのスロットで宣言し、実行は公開済み世代を借用して変更分だけを候補へ書く。CPUの更新は成功時に一括公開し、Graphicsは同じ所有原則に送信証跡とGPU依存を加える。
+状態の所有者としてセッションを追加し、定義、セッション、各実行を分離する。状態は型付きのスロットで宣言し、実行は公開済み世代を借用して変更分だけを候補へ書く。CPUの更新は成功時に一括公開し、Graphicsは自動管理する資産全般を再利用し、GPU使用期間と次回実行の直列化は呼び出し側が保証する。
 
 ### 利用者の変更前・変更後
 
@@ -90,9 +90,9 @@ int Fail(PipelineStateInput<int> input)
 
 同一実行内では`Read`は開始時の公開値を返し、`Write`を読んで返さない。各スロットの更新者は一つとし、二回目の`Write`は`InvalidOperationException`にする。並列部品は別スロットへ書き、同一スロットの集約は明示的な合流部品で行う。
 
-### 成功、取消、公開の順序
+### CPUの成功、取消、公開の順序
 
-同じセッションの更新実行は受付順に直列化する。別セッションは独立して進行し、共有した利用者サービスのスレッド安全性までは保証しない。
+CPUでは同じセッションの更新実行を受付順に直列化する。別セッションは独立して進行し、共有した利用者サービスのスレッド安全性までは保証しない。
 
 実行の状態遷移は以下のとおりである。
 
@@ -110,48 +110,96 @@ CPUの全終端と後始末が終了するまで公開しない。結果が先�
 
 ### キャッシュと再利用資源
 
-キャッシュと再利用資源にも継続状態と同じ容量、世代、退役台帳を使う。キャッシュのキー、互換性判定、再利用資源の初期化は作者が指定する。単なる型一致を内容の互換性と見なさない。
+CPUのキャッシュと再利用資源には継続状態と同じ容量、世代、退役台帳を使う。キャッシュのキー、互換性判定、再利用資源の初期化は作者が指定する。単なる型一致を内容の互換性と見なさない。
 
 この判断では低水準の公開APIを増やさず、キャッシュとプールの作者は不変の索引を`State`として保持する。破棄可能な項目の追い出しは次の索引候補を作り、索引内の子所有者は外部の共有所有者が保持し、索引値から暗黙に再帰解放しない。子の参照数、容量、退役はその共有所有者の責務とする。セッションが自動管理する単位は各スロットへ移譲した値だけである。GPU資源は次節の専用経路を使い、通常の管理対象値に隠して更新しない。
 
-### Graphicsの持ち越しと送信境界
+### Graphicsの持ち越しと呼び出し側の同期
 
-Graphicsにもセッションを追加するが、資源契約とバリア計画はGraphicsアセンブリに残す。共通の世代管理は`Lumyte.Pipelines`へ置き、CPU実行器とGraphics実行器が内部の受付、公開、退役処理を使う。CoreからGraphicsへの参照は追加しない。
+Graphicsセッションはパイプラインが自動管理する資産の所有者とする。履歴画像だけを特別扱いせず、次回も必要な資産を互換性が続く間は全て引き継ぐ。GPU実行中かどうかの監視、送信、待機、実行の自動直列化は追加しない。
 
-Graphicsの実行は次の経路で処理する。
+同じセッションで作った命令をGPUが実行中であれば、そのセッションのパイプラインを再実行してはならない。呼び出し側は命令の全使用が終わった後に、再記録、リセット、破棄を行う。セッションが異なっても同じ外部資源を共有する場合の同期は呼び出し側の責務である。
+
+この前提は履歴画像だけでなく、テーブル、Upload領域、準備済み状態にも適用する。未送信でも記録済み命令が後から実行され得る間は、同じ保持資産を書き換えない。命令の再送信も全て終わった後に次の記録へ進む。
+
+実行の経路は以下のとおりである。
 
 ```text
-状態宣言 → 不変テンプレート → セッションの入力投影
-  → Invoke → 全体のCompile → 準備とRecordAsync
-  → commands.Finish → セッションによるSubmit
-  → 次回入力への依存付き公開 → 完了確認 → 旧世代と一時資源の解放
+不変テンプレートと状態宣言 → セッションの保持資産を照合
+  → 入力投影とInvoke → 全体のCompile → 必要な準備とRecordAsync
+  → 呼び出し側のFinish、Submit、実完了の確認
+  → 次回のRecordAsyncで同じ保持資産を再利用
 ```
 
-履歴画像の最小例を以下に示す。`device`、`description`と`template`の構築は省略する。テンプレートの入力型、履歴取得と出力先は後述の提案APIに一致させる。
+以下は提案する記録APIと既存の手動送信APIを組み合わせる例である。`device`、`description`、`template`の構築は省略する。テンプレートは履歴を読まず描画先を全上書きする例とし、履歴ありの場合は後述の入力契約を使う。
 
 ```csharp
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Pipelines;
 
 var states = new GraphicsSessionLayoutBuilder();
-GraphicsHistoryTextureSlot history = states.HistoryTexture(
-    "history", description, maxVersions: 3);
+GraphicsHistoryTextureSlot history = states.HistoryTexture("history", description);
 await using var session = new GraphicsPipelineSession(device, states.Build(), new());
 // templateの型はGraphicsPipelineTemplate<GraphicsStateInput<float>, int>。
-await session.SubmitAsync(template, 0.5f);
-await session.SubmitAsync(template, 0.7f); // この例は毎回全上書きするため履歴入力なし。
+using (IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new()))
+{
+    await session.RecordAsync(template, 0.5f, commands);
+    commands.Finish();
+    using IGraphicsSubmission submission = device.Queue.Submit([commands]);
+    await submission.WaitAsync(); // 呼び出し側が実完了を確認する。
+}
+// この後にのみ次のRecordAsync、ResetAsync、DisposeAsyncを行う。
 ```
 
-部品の入力投影では`frame.State.Read(history)`から前回画像と初期状態を得る。初回は`HasValue == false`であり、履歴なしのテンプレートを選ぶ。資源スキーマは静的なので、存在しない画像を必須のネイティブフィールドへ投影して分岐で隠すことはできない。呼び出し側は初回用と履歴あり用のテンプレートを用意し、初回送信の成功後に後者へ切り替える。`frame.State.WriteTarget(history)`は別の出力領域を返し、これを入力部品のネイティブ資源フィールドで宣言する。以下は投影に使う関数の抜粋である。
+記録成功後の資源状態は、その命令がその順序で実行されることを前提とする。命令を破棄した場合、送信結果が不明な場合、GPU実行が失敗した場合は、呼び出し側が安全な使用終了を保証してから`ResetAsync`する。セッション自身が送信の成否を推測したり、待機を開始したりしない。
 
-```csharp
-GraphicsHistoryTexture ReadHistory(GraphicsStateInput<float> frame)
-    => frame.State.Read(history);
-IGraphicsTexture GetDestination(GraphicsStateInput<float> frame)
-    => frame.State.WriteTarget(history).Texture;
-```
+### 自動管理資産の全体と保持条件
 
-テンプレートは返された画像、状態、同期範囲を既存の`GraphicsInputStage`の資源契約へ投影する。入力部品の契約、初回分岐と出力書込みを省略して、任意の関数からGPUアクセスを推測する経路は作らない。出力領域には自動クリアを保証せず、読み出す範囲を全て初期化する書込みを契約に宣言する。
+基準コミットの生成元から、保持対象を以下のように分類する。資産の再利用と、その内容が次回の正しい結果であることは別に判定する。
+
+- `CompiledGraphicsPipeline`の割当て群は、内部画像、生バッファ、シェーダーデータバッファ、Upload用の対応資源を含む。記述子、容量、型、メモリー配置、ABIが互換なら実体を引き継ぐ。一時資源の内容は未定義として扱い、必要な再初期化と転送を省略しない。
+- 同型のビューとサンプラーは実体と正規化した記述子で照合する。`CompiledGraphicsPipeline.CreateView`のビューと`PipelineShaderResourceOwner.Sampler`のサンプラーを、各実行の破棄ではなくセッションの破棄まで保持する。
+- `PipelineShaderResourceOwner`が持つ`ArgumentTablePlan`、実体の`IArgumentTable`、登録集合、分割結果、参照解決とbackendのbinding情報を引き継ぐ。テーブルだけ残し、参照先資源や対応するABIを失う扱いをしない。
+- シェーダー引数のパッキング、固定参照、転送用管理領域は、参照先の実体と世代、範囲、アクセス、ABIが一致する部分を引き継ぐ。入力値が変われば内容を更新する。
+- テンプレート部品の準備が所有するシェーダー、描画用または計算用のネイティブpipeline、その他の準備済み所有者も対象とする。`GraphicsPipelineTemplateInstance.Own`に集める所有者は、部品と依存入力が互換ならセッションへ帰属を移す。
+- 解析済み構造、互換性キー、bindingの索引、作業配列の容量を引き継ぐ。実行ごとの入力、論理ハンドル、終了通知、取消状態、記録済みフラグは引き継がず、再利用した資産へ新しい実行の対応を作る。
+- 外部入力、外部所有者と`Retain`で借用する寿命は所有権を奪わない。実体の同一性を再検査し、今回の入力の寿命を呼び出し側が保証する。
+
+`GraphicsPipelineTemplateInstance.cs`の`Own`と`GraphicsTemplatePreparationContext.cs`の`Own`は、任意の`IDisposable`の意味を解析する機構ではない。既存の部品作者APIを維持しつつ、セッション用の内部準備台帳へ部品単位で所有者を移す。準備の互換性と再束縛の宣言がない部品では、入力が同じでも準備を再実行する。標準の自動管理資産を持つ全ての部品は次の内部契約へ移し、既存の任意の外部IDisposableを保持するだけで再利用可能とは扱わない。
+
+資産キーにはセッション、テンプレート定義、挿入箇所、部品、資源の定義識別と記述子を含める。キーに毎回新しい実行識別子を入れない。同じテンプレートを二か所へ挿入しても可変資産を誤って共有せず、同じ呼出し箇所の次回実行では一致するようにする。
+
+履歴は内容も引き継ぐため、`Read(history)`と`WriteTarget(history)`を区別する。前回を読みながら次の画像を生成する場合だけ二つの領域を使い、GPU同時実行の世代管理として領域を増やさない。初回の`Read`は`HasValue == false`であり、初回用テンプレートには不在画像の必須ネイティブフィールドを置かない。
+
+### 準備の再利用と実行への再束縛
+
+セッション向けの準備は、不変の生成レシピ、保持資産、毎回の束縛結果を分離する。標準部品のレシピは実体の生成依存と内容の更新依存を列挙し、互換性キーを作る。キーは入力オブジェクトの参照一致だけにせず、宣言した値の版、資産の版、ABIと記述子を含める。
+
+内部の資産台帳は生成前の容量予約、所有権移譲、依存による無効化、解放失敗の再試行を担当する。生成に失敗した部分所有者も即時に登録し、取り出せない所有者を作らない。ビューとArgumentTableの参照先もこの依存辺へ登録する。
+
+準備の二段階を維持する。ネイティブ資産の段階では互換なシェーダー、pipeline、領域を取得し、参照確定後の段階では今回の参照を使って束縛結果を新しく作る。以前のinvocationを捕捉したShaderResources、IGpuRef、パスハンドル、contextをそのまま次回へ返さない。
+
+例えばシェーダーと描画形式が同じで引数値だけが変わった場合、ネイティブpipelineは同じまま、引数の内容と今回の参照束縛を更新する。テーブル分割が変われば参照番号とそのパッキングを無効化するが、シェーダーと描画形式が変わらなければネイティブpipelineまで再生成しない。
+
+セッション経路では実行オブジェクトのDisposeが借用資産を解放せず、実行の束縛結果だけを閉じる。セッション自身が資産を解放する経路ではGPU状態を照会しない。既存の単独利用経路のcommand-buffer状態検査と所有権は変更しない。
+
+GraphicsのCPU側のRecordAsync、ResetAsync、DisposeAsyncも互いに並行して呼んではならない。これも呼び出し側の事前条件とし、セッションの受付キューや待機を設けない。
+
+### ArgumentTableと参照の再利用
+
+ArgumentTableは登録と参照解決を含む単位で保持する。基準コードの`ArgumentTablePlan.MaterializeResources`は収集後の一回の実体化を前提とするため、その同じメソッドを再び呼ぶだけでは再利用にならない。セッション用の内部更新経路を追加し、公開済みの登録所有者を不正に再収集状態へ戻さない。
+
+更新時の条件は以下のとおりである。
+
+- 登録内容、順序、実体、範囲、アクセス、カラー出力数、描画または計算の種類、ABI、デバイスが同じならテーブルと参照番号を再利用する。内容が不変でも各実行の資源契約との照合は行う。
+- 入力値だけの変更はテーブルを再生成せず、必要な引数データだけ更新する。画像またはバッファの差替えでは該当登録と参照解決結果を無効化する。
+- backendが安全に更新できる登録は差分更新し、登録の削除、容量、分割、レイアウトの変更で更新できない場合は影響するテーブル群を再構築する。
+- 全登録がbindingに現れる既存規則、添付画像とsampled画像の別名による分割、backendの上限を維持する。未到達の引数だからという理由で安全検査を省略しない。
+- 参照番号やGPU addressが変わったら、それを含むパッキング結果、参照閉包、Upload内容、ネイティブbindingを依存順に更新する。古い実行の公開ハンドルを新しい所有者として受け入れない。
+
+資産を参照する所有者の辺を台帳で保持し、同じ資産を二重解放しない。無効化では依存側から解放し、新しい準備は依存先から行う。上位のテーブルが残ったまま参照先だけを交換して、古い参照を有効と扱うことを禁止する。
+
+途中失敗で変更した資産は再利用可能として公開しない。CPUの継続状態は従来どおり部分公開を避けるが、GPU準備キャッシュは失敗時に内容を巻き戻すための全量複製を行わない。影響した部分を無効とし、呼び出し側が記録途中の命令を破棄した後に再準備できるようにする。
 
 以下は初回にも使える全上書きのテンプレート例である。`description`は単一ミップ、単一レイヤーのカラー添付画像とし、`history`は上のスロットを使う。初回の不在画像を取得せず、出力のproducerと永続書込みを契約に結び付ける。
 
@@ -197,28 +245,31 @@ var builder = new GraphicsPipelineTemplateBuilder();
 var input = builder.Input(new GraphicsInputStage<GraphicsStateInput<float>, HistoryPayload>(rootContract));
 var output = builder.Stage("retain-clear", input, write);
 using var clearTemplate = builder.Compile<GraphicsStateInput<float>, HistoryPayload>(output);
-await session.SubmitAsync(clearTemplate, 0.5f);
+// commandsは呼び出し側が作成した記録中のコマンドバッファ。
+await session.RecordAsync(clearTemplate, 0.5f, commands);
+// Finish、Submit、実完了の確認は前の例と同じ順で行う。
 
 sealed record HistoryPayload(GraphicsResourceValue<IGraphicsTexture> Image);
 ```
 
 `WriteTarget`は入力投影より前に予約済みの領域を返すだけであり、取得関数から新しく確保しない。履歴ありの部品では別のネイティブフィールドへ`Read(history)`の画像と状態を投影し、Readアクセスと書込み先を同じ契約へ宣言する。履歴なしのテンプレートにはそのフィールドを置かない。
 
-実行器は以下を保証する。
+セッションは成功した記録の予測最終状態をGetFinalTextureStateとGetFinalScopeから保持する。これは命令が実行された証拠ではなく、次回呼出しの事前条件によって初めて次の初期状態として使える。読取りだけの資源も更新対象とし、次回はその状態を初期状態へ投影する。外部から状態を変更した場合は呼び出し側がリセットし、古い状態を使わない。
 
-- 入力と出力の実体を別にし、使用中の世代を上書きしない。領域の再利用は最終使用の完了後だけにする。
-- 出力を永続化する書込みを観測可能な効果として最終計画へ登録する。カリングされた更新を成功した更新として公開しない。
-- 宣言した書込みと実際に記録したproducerを照合する。未記録、記録失敗、未送信では候補を公開しない。
-- 各領域の状態と同期範囲は、読取りだけの利用も含め、受理した全送信の`GetFinalTextureState`と`GetFinalScope`で更新する。次の入力はproducer時点ではなく直前の利用後の状態を使う。最終利用者の完了依存も領域ごとに更新し、producerの完了だけでは再利用しない。外部へ持ち出して状態を変えた画像を、そのまま再入力しない。
-- セッションがコマンドバッファ、計画、内部資源、送信ハンドルを所有する。外部入力は従来どおり借用であり、呼び出し側も実使用終了まで保持する。
+サイズ、形式、デバイス、ABIの変更では互換性を再検査する。履歴記述子の変更には新しいレイアウトとセッションを使う。`ResetAsync`は履歴の内容を空にし、状態と参照の対応を再初期化する。命令破棄や実行失敗からの回復では、ResetAsyncが影響した内部画像と状態不明の参照先を再生成する。生き残った画像の状態を初期状態へ書き換えるだけの回復はしない。状態不明の外部入力は所有者が再生成または既知状態へ遷移させてから再入力する。デバイス喪失後に古いネイティブ資産を再利用しない。
 
-`SubmitAsync`はGPU実完了ではなく、送信受理と依存付き公開までを返す。次回は前回の送信成功を待つが、毎フレームCPUからGPU完了を待たない。同一デバイスの同一キューに限定し、キュー順序と計画された資源バリアで読取りを順序付ける。異なるキューや外部送信との自動連携は行わない。
+記録失敗はコマンドバッファを巻き戻さない。呼び出し側は当該バッファ全体を破棄するため、他の仕事を混在させる場合もその仕事を再記録する。失敗前の既知状態の控えは保持するが、途中の予測遷移を確定状態にせず、次回までにResetAsyncで回復する。
 
-CPUから読める状態はGPU実完了後にだけ確定する。未完了画像の依存付き公開を、CPU計算結果の成功と混同しない。先行送信が失敗した場合はその世代と依存世代を無効にし、新規送信を止める。初期状態へのリセットは安全な完了または信頼できるデバイス世代の終了後に行う。
+以下は未送信の記録を破棄する場合の提案API例である。`commands`の生成と記録は省略する。
 
-送信直前までの取消は候補を破棄する。送信後の取消は受付済みのGPU処理と公開を取り消さず、成功した受付を返す。受理の有無が不明な例外では新規受付を停止し、候補を隔離する。取消を解放の根拠にしない。
+```csharp
+// commandsに記録済みだが、送信しないと決めた場合。
+commands.Dispose(); // 後からこの命令を実行しない。
+await session.ResetAsync(); // 履歴を空にし、状態不明の内部資源を再生成する。
+// 次回は初回用テンプレートを使う。
+```
 
-サイズ、形式、デバイス世代の変更は暗黙に互換と見なさない。異なる記述子を使う場合は新しいレイアウトとセッションを作る。`ResetAsync`は同じ記述子の履歴を空に戻す。デバイス喪失時の内容保持は保証しない。
+送信結果が不明な場合はこの例のように直ちにResetAsyncせず、呼び出し側が全使用終了を確認する。確認不能なら再実行と破棄を行わず、デバイス終了など安全な回復の境界を所有者が確立する。
 
 ### 速度とメモリーの契約
 
@@ -229,11 +280,11 @@ CPUから読める状態はGPU実完了後にだけ確定する。未完了画�
 - 継続状態の内容を自動コピーしない。変更のない所有者と不変値は世代間で共有する。
 - 公開処理は変更スロット数に比例させる。診断を無効にした通常実行で、全スロットの列挙や文字列辞書の構築を追加しない。
 - 変更索引、実行管理領域、GPU領域を容量内で再利用する。既存の一回実行が持つ割当てと、状態管理が追加する割当ては分けて評価する。
-- GPU履歴は互換な完了済み領域を再利用する。実行中の数を固定の二重バッファで仮定しない。
-- セッション管理領域とネイティブ確保より前に容量を予約する。CPUの利用者が生成する候補はWriteの前に存在するため、その確保や副作用を事前に制限する保証はない。Writeの所有数検査に失敗した候補の所有権は呼び出し側に残る。公開中、候補、借用中、隔離中、解放再試行中の所有者を全て計上する。
+- GPU資産は呼び出し側が全使用終了を保証した領域を再利用する。自動的な実行中世代の追跡や完了確認を追加しない。
+- セッション管理領域とネイティブ確保より前に容量を予約する。CPUの利用者が生成する候補はWriteの前に存在するため、その確保や副作用を事前に制限する保証はない。Writeの所有数検査に失敗した候補の所有権は呼び出し側に残る。公開中、候補、借用中、解放再試行中の所有者を全て計上する。
 - 受付時に分かる予算不足は部品開始前に拒否し、動的なWriteの予算不足は実行の失敗として扱う。継続状態を捨てたり隠れたGPU待ちを挿入したりしない。
 
-GPU領域の`maxVersions`と同時実行上限は別の制約である。既定はそれぞれ3世代と2送信とし、正の値だけを許可する。実際の記述子と依存により必要領域が増える場合も予算内に限定する。
+GraphicsのMaxResidentBytesはセッションの生成経路で容量を宣言した内部資産を対象とする。生成前に上限容量を予約し、共有資産は一度だけ計上する。失敗した生成は部分所有者を台帳へ移して解放し、成功した解放の後にだけ予約を返す。外部の任意のOwn(IDisposable)が行う事前確保と内部の子確保はバイト制限の保証外であり、その量は作者が管理する。GPU同時実行数や世代数の設定は追加しない。
 
 ### 公開APIと契約の差分
 
@@ -253,7 +304,7 @@ GPU領域の`maxVersions`と同時実行上限は別の制約である。既定�
 +    }
 +    public sealed record PipelineSessionOptions
 +    {
-+        // いずれも正数。超過は候補作成前に拒否する。
++        // いずれも正数。超過判明時に拒否。利用者による候補の事前確保は制限しない。
 +        public int MaxPendingRuns { get; init; } = 2;
 +        public int MaxOwnedValues { get; init; } = 1024;
 +    }
@@ -286,14 +337,14 @@ GPU領域の`maxVersions`と同時実行上限は別の制約である。既定�
 +    public sealed class GraphicsSessionLayout { }
 +    public sealed class GraphicsSessionLayoutBuilder
 +    {
-+        // 記述子を凍結する。世代数は正数。Build後の追加を拒否する。
++        // 記述子を凍結する。Build後の追加を拒否する。
 +        public GraphicsHistoryTextureSlot HistoryTexture(string name,
-+            TextureDesc description, int maxVersions = 3);
++            TextureDesc description);
 +        public GraphicsSessionLayout Build();
 +    }
 +    public sealed record GraphicsPipelineSessionOptions
 +    {
-+        public int MaxInFlightSubmissions { get; init; } = 2;
++        // 容量を宣言して生成する内部資産だけが対象。正数。任意の外部Ownは対象外。
 +        public long MaxResidentBytes { get; init; } = 268435456;
 +    }
 +    public readonly struct GraphicsHistoryTexture
@@ -315,19 +366,59 @@ GPU領域の`maxVersions`と同時実行上限は別の制約である。既定�
 +    {
 +        public GraphicsPipelineSession(IGraphicDevice device,
 +            GraphicsSessionLayout layout, GraphicsPipelineSessionOptions options);
-+        // 送信と公開までを返す。GPU完了待ちではない。
-+        public ValueTask SubmitAsync<TFrame, TOutput>(
++        // 呼び出し側が以前の全命令の使用終了を保証する。自動送信もGPU状態検査もしない。
++        // commandsはRecording。成功は記録終了だけを示し、GPU完了を意味しない。
++        public ValueTask RecordAsync<TFrame, TOutput>(
 +            GraphicsPipelineTemplate<GraphicsStateInput<TFrame>, TOutput> template,
-+            TFrame frame, CancellationToken cancellationToken = default);
-+        // 受付済み送信の完了を確認する。取消は待機だけを中止する。
-+        public ValueTask DrainAsync(CancellationToken cancellationToken = default);
++            TFrame frame, IGraphicsCommandBuffer commands,
++            CancellationToken cancellationToken = default);
++        // GPU使用終了、不要な記録済み命令の破棄は呼び出し側の責務。
 +        public ValueTask ResetAsync(CancellationToken cancellationToken = default);
 +        public ValueTask DisposeAsync();
 +    }
 +}
 ```
 
-差分中のGraphics資源型は`Lumyte.Graphics.Abstractions`を参照する。セッションはテンプレートの定義を受付時に保持する。テンプレートを閉じても受付済みの記録を無効化しない。
+セッション経路の内部契約も追加する。以下はGraphicsアセンブリ内だけの差分であり、既存の公開ArgumentTablePlanを再収集可能に変えるものではない。
+
+```diff
++namespace Lumyte.Graphics.Pipelines
++{
++    // Keyは定義、挿入箇所、部品、資源、記述子とABIの凍結値から作る。
++    internal readonly record struct GraphicsSessionAssetKey(object Key);
++    internal sealed class GraphicsSessionAssetLease : IDisposable
++    {
++        internal IDisposable Value { get; }
++        // 実行の借用だけを返す。資産本体はセッションが所有する。
++        public void Dispose();
++    }
++    internal sealed class GraphicsSessionAssetStore
++    {
++        // bytesを生成前に予約。依存資産を保持し、共有は一度だけ計上する。
++        internal GraphicsSessionAssetLease Acquire(GraphicsSessionAssetKey key,
++            long bytes, IReadOnlyList<GraphicsSessionAssetKey> dependencies,
++            Func<IDisposable> create);
++        // 部分生成後の例外でも所有者を保持し、解放まで予約を返さない。
++        internal void OwnPartial(IDisposable owner, long reservedBytes);
++        // 依存側へ伝播し、今回の束縛を無効化する。
++        internal void Invalidate(GraphicsSessionAssetKey key);
++        internal ValueTask ReleaseInvalidatedAsync();
++    }
++    internal interface IGraphicsSessionPreparationRecipe
++    {
++        // 今回の入力の凍結値と依存版から生成キーを得る。
++        GraphicsSessionAssetKey GetKey(object inputSnapshot);
++        // 資産はstoreから取得し、今回だけの束縛結果を返す。
++        // afterReferences=falseはネイティブ準備、trueは参照確定後。
++        IDisposable Bind(GraphicsSessionAssetStore store, object inputSnapshot,
++            bool afterReferences);
++    }
++}
+```
+
+レシピのBindは実行内の準備contextにだけ接続し、今回の論理ハンドルと参照を解決する。資産の公開は必要な準備が全て成功した後とする。部分登録に失敗したテーブルと束縛は無効化し、以前の有効な資産を二重解放しない。解放失敗は台帳に残し、再度のDisposeAsyncで未解放分だけを再試行する。
+
+差分中のGraphics資源型は`Lumyte.Graphics.Abstractions`を参照する。セッションはテンプレートの定義を受付時に保持する。テンプレートを閉じても開始済みの記録を無効化しない。GraphicsのDisposeAsyncはGPUを待たず、呼び出し側の使用終了保証を前提に資産を解放する。
 
 ### 受け入れ条件
 
@@ -337,25 +428,28 @@ GPU領域の`maxVersions`と同時実行上限は別の制約である。既定�
 - 複数スロットの途中失敗、取消と公開の競合、条件分岐の未選択経路で部分公開しない。
 - 別レイアウト、終了済みcontext、二重更新、同じ専有実体の二重移譲を拒否する。
 - 初期値、更新なし、リセット、容量不足、確保失敗、解放の一回失敗と再試行で所有数と予約数が一致する。
-- GPUで初回の履歴なし、二回目の読取り、複数送信、サイズ変更、デバイス喪失を確認する。Aへの書込み、Aの読取りだけの送信、Aの再利用という三送信で、最後の読取りが終わるまでAを再利用しないことと、初期状態の更新を確認する。
-- 更新producerのカリング、記録失敗、未送信、送信結果不明、送信後取消で誤公開や早期解放がない。
-- 描画結果を一時資源だけの経路と比較し、バリアと最終状態が保持後も正しいことを実GPUで確認する。
+- Graphicsの同一入力二回実行で、内部画像、バッファ、Upload領域、ビュー、サンプラー、ArgumentTable、参照と準備所有者の実体再利用を確認する。
+- ArgumentTableの登録不変、単独差替え、範囲とアクセス変更、登録削除、分割変更、ABI変更で必要な依存だけが更新されることを確認する。
+- 部品の準備が作るシェーダーとネイティブpipelineも棚卸しに含め、保持資産の生成と解放の対応を確認する。
+- 履歴の初回、読取りのみの実行、再書込み、サイズ変更、デバイス喪失、記録失敗とリセットで内容と最終状態を誤って継承しない。
+- 自動Submit、GPU状態照会、GPU完了待ち、複数送信の世代台帳がGraphicsの通常経路に追加されないことを確認する。使用中の再実行は呼び出し側の契約違反であり、検出を保証しない。
+- 描画結果を保持なしの経路と比較する。命令を実行しない場合、部分記録の破棄、外部状態変更後のリセットも確認する。
 - CPUのスロット総数と変更数を独立に増やし、変更なしの定常実行で保持機能による全量コピーと全件走査がないことを確認する。
 - 同じ仕事量で保持なし、外部手動保持、セッション保持を比較する。準備時間、公開時間、割当て量、常駐容量、GPU待ち、転送量を区別する。
-- GPU履歴は同じ入力、解像度、backend、同時送信数で比較する。通常経路にCPUのフレームごとのGPU待ちがないことと、領域再利用時の安全性を別々に確認する。
+- Graphicsは同じ入力、解像度、backend、呼び出し側の同期手順で比較する。定常実行でテーブルとネイティブ資産の再生成がなく、変更時だけ必要な更新を行うことを計数する。
 
 ## 検討した代替案
 
 - テンプレートへ可変状態を保存する案は引数を減らせるが、別セッションと並行実行の値が混ざる。不変定義と所有者を分離する。
 - 全てを外部入力と所有者で渡す案は既存APIを保てるが、一括公開、退役、容量管理が各利用者へ重複する。手動経路として残し、管理対象にはセッションを使う。
 - 毎回全状態を複製する案は独立性を説明しやすいが、大きなCPU配列とGPU画像のコピーを増やす。不変値の共有と変更索引を使う。
-- GPU実完了まで全更新を直列化する案は失敗の境界が単純だが、CPU準備とGPU処理の重なりを失う。Graphicsだけに依存付き公開を設ける。
+- セッションが送信とGPU完了を監視する案は誤用を検出しやすいが、呼び出し側の既存同期と役割が重複する。GPU使用中の再実行禁止を利用者の契約とし、システム側の自動制御は設けない。
 - 任意の状態を直接変更する案はコピーを省けるが、失敗した実行から以前の内容へ戻せない。候補の別領域と完了済み領域の再利用を使う。
 
 ## 結果と影響
 
 利用者は状態とその所有者を宣言し、実行間の更新と後始末をセッションへ任せられる。代わりに不変値の扱い、専有値の移譲、容量の指定、外部副作用の管理が必要になる。継続状態、キャッシュ、再利用資源を同じ所有基盤で扱うが、内容の意味は統一しない。
 
-Graphicsでは手動送信と管理対象送信を明確に分ける。セッションの管理対象を外部から書き換える使い方や、異なるキューの同期は対象外とする。既存の手動APIと一回実行の保証は維持する。
+Graphicsでは送信を既存の呼び出し側に残し、保持と記録をセッションに集約する。GPU使用期間、命令破棄、外部資源の同期は利用者が保証する。既存の手動APIと一回実行の保証は維持する。
 
 状態管理が追加する処理は差分更新と領域再利用で抑える。ただし全体の速度向上や割当てゼロは保証しない。機能の正しさ、APIの型整合性、実GPUの同期、性能はそれぞれ独立して検証する。
