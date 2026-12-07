@@ -48,7 +48,7 @@ function run(args = [], overrides = {}) {
 }
 
 for (const [role, packages] of [
-  ['native', ['libopenal1', 'xvfb', 'xauth']], ['browser', ['libopenal1']], ['aot', ['libopenal1']],
+  ['native', ['libopenal1', 'xvfb', 'xauth', 'dbus-daemon', 'libglib2.0-bin']], ['browser', ['libopenal1']], ['aot', ['libopenal1']],
 ]) {
   test(role + ': signed update and install share identical private APT options', () => {
     const result = run([role]);
@@ -85,7 +85,7 @@ for (const [role, packages] of [
 test('optional role defaults to native fixtures', () => {
   const result = run();
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(result.calls[1].args.slice(-3), ['libopenal1', 'xvfb', 'xauth']);
+  assert.deepEqual(result.calls[1].args.slice(-5), ['libopenal1', 'xvfb', 'xauth', 'dbus-daemon', 'libglib2.0-bin']);
 });
 for (const failure of ['update', 'install']) {
   test(failure + ' failure stops provisioning', () => {
