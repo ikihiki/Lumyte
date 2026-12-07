@@ -1,14 +1,23 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Lumyte.Graphics.Abstractions;
 
 namespace Lumyte.Graphics.Drawing2D;
 
+// Only confirmed immutable payloads may be shared. Upload storage never changes while leased.
 internal sealed class DrawNumericPool2D(IGraphicDevice device, long budget) : IDisposable
 {
     private readonly List<Entry> _idle = [];
+    private readonly List<Entry> _retiring = [];
+    private readonly Dictionary<ulong, List<Entry>> _resident = [];
+    private readonly Dictionary<ulong, List<Entry>> _prefixes = [];
     private readonly object _gate = new();
     private long _idleBytes;
     private bool _disposed;
+
+    internal long Hits { get; private set; }
+
+    internal long ReusedUploadBytes { get; private set; }
 
     internal long IdleBytes
     {
@@ -27,26 +36,105 @@ internal sealed class DrawNumericPool2D(IGraphicDevice device, long budget) : ID
         {
             _disposed = true;
             Trim(0);
+            _resident.Clear();
+            _prefixes.Clear();
         }
     }
 
-    internal Lease Rent(int count)
+    internal void AccountIdleCpuMemory(Dictionary<object, long> owners)
+    {
+        lock (_gate)
+        {
+            foreach (Entry entry in _idle)
+            {
+                owners.TryAdd(entry.Payload, entry.Payload.LongLength * 16);
+            }
+        }
+    }
+
+    internal Lease Rent(ReadOnlySpan<Vector4> payload)
     {
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            for (int i = 0; i < _idle.Count; i++)
+            ReadOnlySpan<Vector4> values = payload.IsEmpty ? [Vector4.Zero] : payload;
+            ulong hash = Hash(values);
+            if (_resident.TryGetValue(hash, out List<Entry>? matches))
             {
-                Entry entry = _idle[i];
-                if (!entry.Discard && entry.Capacity >= (ulong)count && entry.Capacity <= (ulong)count * 2)
+                foreach (Entry found in matches)
                 {
-                    _idle.RemoveAt(i);
-                    _idleBytes -= entry.Bytes;
-                    return new(this, entry);
+                    if (!found.Discard && MemoryMarshal.AsBytes(values).SequenceEqual(MemoryMarshal.AsBytes(found.Payload.AsSpan())))
+                    {
+                        if (found.Users == 0)
+                        {
+                            _idle.Remove(found);
+                            _idleBytes -= found.Bytes;
+                        }
+
+                        found.Users++;
+                        Hits++;
+                        ReusedUploadBytes += values.Length * 16L;
+                        return new(this, found);
+                    }
                 }
             }
 
-            return new(this, new(device, checked((ulong)count)));
+            Lease? source = null;
+            Entry? best = null;
+            int prefixCount = 0;
+            ulong prefixHash = Hash(values[..Math.Min(16, values.Length)]);
+            if (values.Length >= 16 && _prefixes.TryGetValue(prefixHash, out List<Entry>? prefixes))
+            {
+                for (int candidateIndex = prefixes.Count - 1; candidateIndex >= Math.Max(0, prefixes.Count - 4); candidateIndex--)
+                {
+                    Entry candidate = prefixes[candidateIndex];
+                    if (candidate.Discard)
+                    {
+                        continue;
+                    }
+
+                    int maximum = Math.Min(values.Length, candidate.Payload.Length), common = 0;
+                    while (common < maximum && MemoryMarshal.AsBytes(values.Slice(common, 1)).SequenceEqual(MemoryMarshal.AsBytes(candidate.Payload.AsSpan(common, 1))))
+                    {
+                        common++;
+                    }
+
+                    if (common >= 16 && common > prefixCount)
+                    {
+                        best = candidate;
+                        prefixCount = common;
+                    }
+                }
+            }
+
+            if (best is not null)
+            {
+                if (best.Users == 0)
+                {
+                    _idle.Remove(best);
+                    _idleBytes -= best.Bytes;
+                }
+
+                best.Users++;
+                source = new(this, best);
+            }
+
+            try
+            {
+                var entry = new Entry(device, values.ToArray(), hash) { PrefixSource = source, PrefixCount = prefixCount, PrefixHash = prefixHash };
+                if (source is not null)
+                {
+                    Hits++;
+                    ReusedUploadBytes += prefixCount * 16L;
+                }
+
+                return new(this, entry);
+            }
+            catch
+            {
+                source?.Dispose();
+                throw;
+            }
         }
     }
 
@@ -54,14 +142,64 @@ internal sealed class DrawNumericPool2D(IGraphicDevice device, long budget) : ID
     {
         lock (_gate)
         {
+            foreach (Entry pending in _retiring.ToArray())
+            {
+                Discard(pending);
+            }
+
             while (_idle.Count != 0 && _idleBytes > maximum)
             {
                 Entry entry = _idle[^1];
-                entry.Discard = true;
-                entry.Dispose();
                 _idleBytes -= entry.Bytes;
                 _idle.RemoveAt(_idle.Count - 1);
+                Discard(entry);
             }
+        }
+    }
+
+    private static ulong Hash(ReadOnlySpan<Vector4> values)
+    {
+        ulong hash = 14695981039346656037;
+        foreach (uint value in MemoryMarshal.Cast<Vector4, uint>(values))
+        {
+            hash = unchecked((hash ^ value) * 1099511628211);
+        }
+
+        return hash;
+    }
+
+    private void Confirm(Entry entry)
+    {
+        lock (_gate)
+        {
+            if (_disposed || entry.Discard || entry.Resident)
+            {
+                return;
+            }
+
+            entry.PrefixSource?.Dispose();
+            entry.PrefixSource = null;
+            entry.Resident = true;
+            if (entry.Payload.Length >= 16)
+            {
+                ulong prefixHash = Hash(entry.Payload.AsSpan(0, 16));
+                entry.PrefixHash = prefixHash;
+                if (!_prefixes.TryGetValue(prefixHash, out List<Entry>? prefixes))
+                {
+                    prefixes = [];
+                    _prefixes.Add(prefixHash, prefixes);
+                }
+
+                prefixes.Add(entry);
+            }
+
+            if (!_resident.TryGetValue(entry.Hash, out List<Entry>? matches))
+            {
+                matches = [];
+                _resident.Add(entry.Hash, matches);
+            }
+
+            matches.Add(entry);
         }
     }
 
@@ -69,16 +207,50 @@ internal sealed class DrawNumericPool2D(IGraphicDevice device, long budget) : ID
     {
         lock (_gate)
         {
-            if (!_disposed && !entry.Discard && device.Status == GraphicsDeviceStatus.Ready && _idle.Count < 3 && entry.Bytes <= Math.Min(8 * 1024 * 1024, budget) - _idleBytes)
+            if (--entry.Users != 0)
+            {
+                return;
+            }
+
+            if (!_disposed && entry.Resident && !entry.Discard && device.Status == GraphicsDeviceStatus.Ready && _idle.Count < 3 && entry.Bytes <= Math.Min(8 * 1024 * 1024, budget) - _idleBytes)
             {
                 _idle.Add(entry);
                 _idleBytes += entry.Bytes;
                 return;
             }
 
-            entry.Discard = true;
-            entry.Dispose();
+            Discard(entry);
         }
+    }
+
+    private void Discard(Entry entry)
+    {
+        if (!_retiring.Contains(entry))
+        {
+            _retiring.Add(entry);
+        }
+
+        entry.Discard = true;
+        if (_resident.TryGetValue(entry.Hash, out List<Entry>? matches))
+        {
+            matches.Remove(entry);
+            if (matches.Count == 0)
+            {
+                _resident.Remove(entry.Hash);
+            }
+        }
+
+        if (_prefixes.TryGetValue(entry.PrefixHash, out List<Entry>? prefixes))
+        {
+            prefixes.Remove(entry);
+            if (prefixes.Count == 0)
+            {
+                _prefixes.Remove(entry.PrefixHash);
+            }
+        }
+
+        entry.Dispose();
+        _retiring.Remove(entry);
     }
 
     internal sealed class Lease(DrawNumericPool2D owner, Entry entry) : IDisposable
@@ -89,28 +261,53 @@ internal sealed class DrawNumericPool2D(IGraphicDevice device, long budget) : ID
 
         internal IGraphicsBuffer<Vector4> Data => entry.Data;
 
+        internal bool Resident => entry.Resident;
+
+        internal object MemoryOwner => entry;
+
+        internal long Bytes => entry.Bytes;
+
+        internal Lease? PrefixSource => entry.PrefixSource;
+
+        internal int PrefixCount => entry.PrefixCount;
+
         public void Dispose()
         {
             if (!_returned)
             {
-                owner.Return(entry);
                 _returned = true;
+                owner.Return(entry);
             }
         }
+
+        internal void AccountMemory(Dictionary<object, long> owners)
+        {
+            owners.TryAdd(entry, entry.Bytes);
+            entry.PrefixSource?.AccountMemory(owners);
+        }
+
+        internal void AccountCpuMemory(Dictionary<object, long> owners)
+        {
+            owners.TryAdd(entry.Payload, entry.Payload.LongLength * 16);
+            entry.PrefixSource?.AccountCpuMemory(owners);
+        }
+
+        internal void ConfirmCompleted() => owner.Confirm(entry);
     }
 
     internal sealed class Entry : IDisposable
     {
         private readonly List<IDisposable> _owned = [];
 
-        internal Entry(IGraphicDevice device, ulong capacity)
+        internal Entry(IGraphicDevice device, Vector4[] payload, ulong hash)
         {
-            Capacity = capacity;
+            Payload = payload;
+            Hash = hash;
             try
             {
-                Upload = device.CreateBuffer<Vector4>(new() { Count = capacity, Usage = BufferUsage.CopySource, Memory = MemoryPreference.Upload });
+                Upload = device.CreateBuffer<Vector4>(new() { Count = (ulong)payload.Length, Usage = BufferUsage.CopySource, Memory = MemoryPreference.Upload });
                 _owned.Add(Upload);
-                Data = device.CreateBuffer<Vector4>(new() { Count = capacity, Usage = BufferUsage.CopyDestination | BufferUsage.ShaderRead });
+                Data = device.CreateBuffer<Vector4>(new() { Count = (ulong)payload.Length, Usage = BufferUsage.CopyDestination | BufferUsage.CopySource | BufferUsage.ShaderRead });
                 _owned.Add(Data);
             }
             catch
@@ -120,9 +317,21 @@ internal sealed class DrawNumericPool2D(IGraphicDevice device, long budget) : ID
             }
         }
 
-        internal ulong Capacity { get; }
+        internal Vector4[] Payload { get; }
 
-        internal long Bytes => checked((long)Capacity * 32);
+        internal ulong Hash { get; }
+
+        internal int Users { get; set; } = 1;
+
+        internal bool Resident { get; set; }
+
+        internal Lease? PrefixSource { get; set; }
+
+        internal int PrefixCount { get; set; }
+
+        internal ulong PrefixHash { get; set; }
+
+        internal long Bytes => checked((long)Payload.Length * 48);
 
         internal IGraphicsBuffer<Vector4> Upload { get; }
 
@@ -137,6 +346,9 @@ internal sealed class DrawNumericPool2D(IGraphicDevice device, long budget) : ID
                 _owned[^1].Dispose();
                 _owned.RemoveAt(_owned.Count - 1);
             }
+
+            PrefixSource?.Dispose();
+            PrefixSource = null;
         }
     }
 }

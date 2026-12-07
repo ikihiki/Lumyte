@@ -1,4 +1,10 @@
 #include "lumyte.slang"
+#ifndef LUMYTE_LEAF_RECORDS
+#define LUMYTE_LEAF_RECORDS 0
+#endif
+#ifndef LUMYTE_STROKE_RECORDS
+#define LUMYTE_STROKE_RECORDS 0
+#endif
 #ifndef LUMYTE_SMALL_PAINT_GRAPH
 #define LUMYTE_SMALL_PAINT_GRAPH 0
 #endif
@@ -222,12 +228,36 @@ float distanceFieldCoverage(EvaluationNode n,float2 p)
     // ramp here avoids applying a full-pixel reconstruction filter sixteen times.
     return saturate((sd-0.5)*screenRange*4+0.5);
 }
+// Resolve a bounded geometry-only spatial index. Edge strips retain every
+// crossing edge (including offscreen edges), preserving winding and holes.
+uint2 geometryRange(inout EvaluationNode n,float2 p,GpuBufferRef<float4> data)
+{
+    if((n.Mode & 0x40000000u)!=0)
+    {
+        uint first=n.First;
+        uint4 header=asuint(numericLoad(data,first));
+        n.First=header.x; n.Mode &= 0x3fffffffu;
+        return uint2(first+1,header.y);
+    }
+    if((n.Mode & 0x80000000u)==0) return uint2(0,n.Count);
+    float4 bounds=numericLoad(data,n.First);
+    uint4 header=asuint(numericLoad(data,n.First+1));
+    uint2 cell=uint2(clamp(floor((p-bounds.xy)/bounds.zw*float2(header.xy)),float2(0),float2(header.xy-1)));
+    uint4 entry=asuint(numericLoad(data,n.First+2+cell.y*header.x+cell.x));
+    uint first=n.First;
+    n.First=first+header.z;
+    n.Mode &= 0x7fffffffu;
+    return uint2(first+entry.x,entry.y);
+}
 float pathCoverage(EvaluationNode n,float2 p,GpuBufferRef<float4> data)
 {
+    bool indexed=(n.Mode & 0xc0000000u)!=0;
+    uint2 range=geometryRange(n,p,data);
     int winding=0;
-    for(uint i=0;i<n.Count;i++)
+    for(uint i=0;i<range.y;i++)
     {
-        float4 edge=numericLoad(data,n.First+i);
+        uint primitive=indexed ? asuint(numericLoad(data,range.x+i/4))[i%4] : i;
+        float4 edge=numericLoad(data,n.First+primitive);
         float side=cross2(edge.zw-edge.xy,p-edge.xy);
         if(edge.y<=p.y && edge.w>p.y && side>0) winding++;
         if(edge.w<=p.y && edge.y>p.y && side<0) winding--;
@@ -236,10 +266,24 @@ float pathCoverage(EvaluationNode n,float2 p,GpuBufferRef<float4> data)
 }
 float meshCoverage(EvaluationNode n,float2 p,GpuBufferRef<float4> data)
 {
+    bool indexed=(n.Mode & 0xc0000000u)!=0;
+    uint2 range=geometryRange(n,p,data);
     float result=0;
-    for(uint i=0;i<n.Count;i++)
+    for(uint i=0;i<range.y;i++)
     {
-        float4 a=numericLoad(data,n.First+i*3),b=numericLoad(data,n.First+i*3+1),c=numericLoad(data,n.First+i*3+2);
+        uint primitive=indexed ? asuint(numericLoad(data,range.x+i/4))[i%4] : i;
+        float4 a=numericLoad(data,n.First+primitive*3),b=numericLoad(data,n.First+primitive*3+1),c=numericLoad(data,n.First+primitive*3+2);
+        if((n.Mode & 0x20000000u)!=0 && c.w!=2)
+        {
+            float2 segment=a.zw-a.xy;
+            float squared=dot(segment,segment);
+            float projected=squared>0 ? dot(p-a.xy,segment)/squared : 0;
+            if(c.w==1 && (projected<0 || projected>1 || squared==0)) continue;
+            float t=saturate(projected);
+            float2 delta=p-(a.xy+t*segment);
+            if(dot(delta,delta)<=b.x*b.x) return 1;
+            continue;
+        }
         float area=cross2(b.xy-a.xy,c.xy-a.xy);
         if(abs(area)<1e-20) continue;
         float u=cross2(b.xy-p,c.xy-p)/area;
@@ -248,6 +292,68 @@ float meshCoverage(EvaluationNode n,float2 p,GpuBufferRef<float4> data)
         if(u>=0 && v>=0 && w>=0) result=max(result,saturate(u*a.z+v*b.z+w*c.z));
     }
     return result;
+}
+
+// A cell includes its neighbours. When the 4x4 sample footprint fits within
+// one cell radius, its centre's candidate list is conservative for all samples.
+// Load each primitive once, preserving original sample arithmetic and ordering.
+bool geometrySamples(DrawRecord2D r,DrawPageMetadata2D page,float2 origin,uint outer,out float coverage[16])
+{
+    [unroll] for(uint sample=0;sample<16;sample++) coverage[sample]=0;
+    if((r.Mode & 0x20000000u)!=0 || (r.Mode & 0xc0000000u)==0 || (r.Kind!=4 && r.Kind!=5)) return false;
+    if((r.Mode & 0x40000000u)==0)
+    {
+        float4 bounds=numericLoad(page.NumericPayload,r.PayloadOffset16);
+        uint4 header=asuint(numericLoad(page.NumericPayload,r.PayloadOffset16+1));
+        float2 footprint=float2(abs(r.InverseX.x)+abs(r.InverseX.y),abs(r.InverseY.x)+abs(r.InverseY.y))*0.375;
+        if(any(footprint/bounds.zw*float2(header.xy)>0.9)) return false;
+    }
+    float2 points[16]; int winding[16];
+    [unroll] for(uint sample=0;sample<16;sample++)
+    {
+        float2 pixel=origin+(float2(sample%4,sample/4)+0.5)/4;
+        points[sample]=float2(dot(r.InverseX.xyz,float3(pixel,1)),dot(r.InverseY.xyz,float3(pixel,1)));
+        winding[sample]=0;
+    }
+    float2 centre=origin+0.5;
+    float2 p=float2(dot(r.InverseX.xyz,float3(centre,1)),dot(r.InverseY.xyz,float3(centre,1)));
+    EvaluationNode n=(EvaluationNode)0; n.First=r.PayloadOffset16; n.Count=r.PayloadCount; n.Mode=r.Mode;
+    uint2 range=geometryRange(n,p,page.NumericPayload);
+    for(uint i=0;i<range.y;i++)
+    {
+        uint primitive=asuint(numericLoad(page.NumericPayload,range.x+i/4))[i%4];
+        if(r.Kind==4)
+        {
+            float4 edge=numericLoad(page.NumericPayload,n.First+primitive);
+            [unroll] for(uint sample=0;sample<16;sample++)
+            {
+                if(((outer>>sample)&1)==0) continue;
+                float2 point=points[sample]; float side=cross2(edge.zw-edge.xy,point-edge.xy);
+                if(edge.y<=point.y && edge.w>point.y && side>0) winding[sample]++;
+                if(edge.w<=point.y && edge.y>point.y && side<0) winding[sample]--;
+            }
+        }
+        else
+        {
+            float4 a=numericLoad(page.NumericPayload,n.First+primitive*3),b=numericLoad(page.NumericPayload,n.First+primitive*3+1),c=numericLoad(page.NumericPayload,n.First+primitive*3+2);
+            float area=cross2(b.xy-a.xy,c.xy-a.xy);
+            if(abs(area)<1e-20) continue;
+            [unroll] for(uint sample=0;sample<16;sample++)
+            {
+                if(((outer>>sample)&1)==0) continue;
+                float2 point=points[sample];
+                float u=cross2(b.xy-point,c.xy-point)/area;
+                float v=cross2(c.xy-point,a.xy-point)/area;
+                float w=1-u-v;
+                if(u>=0 && v>=0 && w>=0) coverage[sample]=max(coverage[sample],saturate(u*a.z+v*b.z+w*c.z));
+            }
+        }
+    }
+    if(r.Kind==4)
+    {
+        [unroll] for(uint sample=0;sample<16;sample++) coverage[sample]=n.Mode==0 ? (winding[sample]!=0 ? 1 : 0) : ((abs(winding[sample])%2)!=0 ? 1 : 0);
+    }
+    return true;
 }
 
 float4 gradient(EvaluationNode n,float2 p,GpuBufferRef<float4> data)
@@ -498,6 +604,116 @@ float4 main(float4 position:SV_Position,nointerpolation uint index:TEXCOORD0):SV
     for(uint sample=0;sample<16;sample++) coverage+=simpleShape(record,origin+(float2(sample%4,sample/4)+0.5)/4);
     return color*(coverage/16);
 }
+#elif LUMYTE_STROKE_RECORDS
+[shader("fragment")]
+float4 main(float4 position:SV_Position,nointerpolation uint index:TEXCOORD0):SV_Target0
+{
+    DrawRecord2D record=arguments.Records.Load(min(index,arguments.Records.Count-1));
+    DrawPageMetadata2D page=arguments.PageMetadata.Load(0);
+    DrawDirectoryEntry2D root=page.PaintDirectory.Load(min(record.PaintId,page.PaintDirectory.Count-1));
+    if(root.Kind==0) return 0;
+    float4 color=numericLoad(page.NumericPayload,root.PayloadOffset16);
+    float2 origin=floor(position.xy);
+    uint outer=clipBits(page,record.ClipId,origin);
+    if(outer==0) return 0;
+    EvaluationNode n=(EvaluationNode)0; n.First=record.PayloadOffset16; n.Count=record.PayloadCount; n.Mode=record.Mode;
+    if((record.Mode & 0x20000000u)!=0)
+    {
+        float2 points[16];
+        [unroll] for(uint sample=0;sample<16;sample++)
+        {
+            float2 pixel=origin+(float2(sample%4,sample/4)+0.5)/4;
+            points[sample]=float2(dot(record.InverseX.xyz,float3(pixel,1)),dot(record.InverseY.xyz,float3(pixel,1)));
+        }
+        float2 centre=origin+0.5;
+        float2 p=float2(dot(record.InverseX.xyz,float3(centre,1)),dot(record.InverseY.xyz,float3(centre,1)));
+        uint2 range=geometryRange(n,p,page.NumericPayload);
+        bool indexed=(record.Mode & 0xc0000000u)!=0;
+        uint hits=0;
+        for(uint i=0;i<range.y;i++)
+        {
+            uint primitive=indexed ? asuint(numericLoad(page.NumericPayload,range.x+i/4))[i%4] : i;
+            float4 a=numericLoad(page.NumericPayload,n.First+primitive*3);
+            float4 b=numericLoad(page.NumericPayload,n.First+primitive*3+1);
+            float4 c=numericLoad(page.NumericPayload,n.First+primitive*3+2);
+            float2 segment=a.zw-a.xy;
+            float squared=dot(segment,segment);
+            float area=cross2(b.xy-a.xy,c.xy-a.xy);
+            [unroll] for(uint sample=0;sample<16;sample++)
+            {
+                uint bit=1u<<sample;
+                if((outer & bit)==0 || (hits & bit)!=0) continue;
+                float2 point=points[sample];
+                bool inside=false;
+                if(c.w==2)
+                {
+                    if(abs(area)<1e-20) continue;
+                    float u=cross2(b.xy-point,c.xy-point)/area;
+                    float v=cross2(c.xy-point,a.xy-point)/area;
+                    inside=u>=0 && v>=0 && 1-u-v>=0;
+                }
+                else
+                {
+                    float t=squared>0 ? dot(point-a.xy,segment)/squared : 0;
+                    if(c.w==1 && (t<0 || t>1 || squared==0)) continue;
+                    float2 delta=point-(a.xy+saturate(t)*segment);
+                    inside=dot(delta,delta)<=b.x*b.x;
+                }
+                if(inside) hits|=bit;
+            }
+            if(hits==outer) break;
+        }
+        return color*(float(countbits(hits))/16);
+    }
+    float2 centre=origin+0.5;
+    float2 p=float2(dot(record.InverseX.xyz,float3(centre,1)),dot(record.InverseY.xyz,float3(centre,1)));
+    float2 footprint=float2(abs(record.InverseX.x)+abs(record.InverseX.y),abs(record.InverseY.x)+abs(record.InverseY.y))*0.375;
+    if((record.Mode & 0x80000000u)!=0)
+    {
+        float4 bounds=numericLoad(page.NumericPayload,record.PayloadOffset16);
+        uint4 header=asuint(numericLoad(page.NumericPayload,record.PayloadOffset16+1));
+        if(any(footprint/bounds.zw*float2(header.xy)>0.9))
+        {
+            float4 result=0;
+            [unroll] for(uint sample=0;sample<16;sample++)
+            {
+                if(((outer>>sample)&1)==0) continue;
+                float2 pixel=origin+(float2(sample%4,sample/4)+0.5)/4;
+                float2 point=float2(dot(record.InverseX.xyz,float3(pixel,1)),dot(record.InverseY.xyz,float3(pixel,1)));
+                result+=meshCoverage(n,point,page.NumericPayload)*color;
+            }
+            return result/16;
+        }
+    }
+    bool indexed=(n.Mode & 0xc0000000u)!=0;
+    uint2 range=geometryRange(n,p,page.NumericPayload);
+    float coverage[16];
+    [unroll] for(uint sample=0;sample<16;sample++) coverage[sample]=0;
+    for(uint i=0;i<range.y;i++)
+    {
+        uint primitive=indexed ? asuint(numericLoad(page.NumericPayload,range.x+i/4))[i%4] : i;
+        float4 a=numericLoad(page.NumericPayload,n.First+primitive*3),b=numericLoad(page.NumericPayload,n.First+primitive*3+1),c=numericLoad(page.NumericPayload,n.First+primitive*3+2);
+        if(any(p+footprint+0.0001<min(a.xy,min(b.xy,c.xy))) || any(p-footprint-0.0001>max(a.xy,max(b.xy,c.xy)))) continue;
+        float area=cross2(b.xy-a.xy,c.xy-a.xy);
+        if(abs(area)<1e-20) continue;
+        [unroll] for(uint sample=0;sample<16;sample++)
+        {
+            if(((outer>>sample)&1)==0) continue;
+            float2 pixel=origin+(float2(sample%4,sample/4)+0.5)/4;
+            float2 point=float2(dot(record.InverseX.xyz,float3(pixel,1)),dot(record.InverseY.xyz,float3(pixel,1)));
+            float u=cross2(b.xy-point,c.xy-point)/area;
+            float v=cross2(c.xy-point,a.xy-point)/area;
+            float w=1-u-v;
+            if(u>=0 && v>=0 && w>=0) coverage[sample]=max(coverage[sample],saturate(u*a.z+v*b.z+w*c.z));
+        }
+    }
+    float4 result=0;
+    [unroll] for(uint sample=0;sample<16;sample++)
+    {
+        if(((outer>>sample)&1)!=0) result+=coverage[sample]*color;
+    }
+    return result/16;
+}
 #else
 [shader("fragment")]
 float4 main(float4 position:SV_Position,nointerpolation uint index:TEXCOORD0):SV_Target0
@@ -514,14 +730,18 @@ float4 main(float4 position:SV_Position,nointerpolation uint index:TEXCOORD0):SV
     if(root.Kind<=5)
     {
         EvaluationNode leaf=paintLeaf(page,root); float4 result=0;
-        for(uint sample=0;sample<16;sample++)
+        float coverage[16]; bool grouped=geometrySamples(record,page,origin,outer,coverage);
+        [unroll] for(uint sample=0;sample<16;sample++)
         {
             if(((outer>>sample)&1)==0) continue;
             float2 pixel=origin+(float2(sample%4,sample/4)+0.5)/4;
-            result+=shapeCoverage(record,page,mask,pixel)*leafValue(leaf,pixel,page.NumericPayload);
+            result+=(grouped ? coverage[sample] : shapeCoverage(record,page,mask,pixel))*leafValue(leaf,pixel,page.NumericPayload);
         }
         return result/16;
     }
+#if LUMYTE_LEAF_RECORDS
+    return 0; // Eligibility requires every paint directory entry to be a leaf.
+#else
     uint ids[256]; uint count=reachable(page,record.PaintId,ids);
 #if LUMYTE_MEDIUM_PAINT_GRAPH
     return shadeGraph<16>(record,page,mask,outer,origin,ids,count);
@@ -531,6 +751,7 @@ float4 main(float4 position:SV_Position,nointerpolation uint index:TEXCOORD0):SV
     return count<=8 ? shadeGraph<8>(record,page,mask,outer,origin,ids,count)
         : count<=16 ? shadeGraph<16>(record,page,mask,outer,origin,ids,count)
         : shadeGraph<256>(record,page,mask,outer,origin,ids,count);
+#endif
 #endif
 }
 

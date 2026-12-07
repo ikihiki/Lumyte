@@ -22,7 +22,7 @@ public sealed class MapStyleLayer
         _ = PaintGraph2D.Solid(color);
         if (stroke is not null && (!float.IsFinite(stroke.Width) || stroke.Width <= 0
             || !float.IsFinite(stroke.MiterLimit) || stroke.MiterLimit < 1
-            || !Enum.IsDefined(stroke.Cap) || !Enum.IsDefined(stroke.Join)))
+            || !Enum.IsDefined(stroke.Cap) || !Enum.IsDefined(stroke.Join) || !Enum.IsDefined(stroke.MetricSpace)))
         {
             throw new ArgumentOutOfRangeException(nameof(stroke));
         }

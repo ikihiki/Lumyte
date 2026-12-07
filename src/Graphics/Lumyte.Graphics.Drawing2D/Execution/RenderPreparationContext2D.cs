@@ -7,8 +7,9 @@ public sealed class RenderPreparationContext2D
 {
     private readonly DrawingResourceState2D _resources;
 
-    internal RenderPreparationContext2D(IGraphicDevice device, DrawingTargetInfo2D target, DrawingResourceState2D resources, DrawingArgumentPlan2D? argumentPlan = null)
+    internal RenderPreparationContext2D(IGraphicDevice device, DrawingTargetInfo2D target, DrawingResourceState2D resources, DrawingArgumentPlan2D? argumentPlan = null, DrawingTilingOptions2D? tiling = null)
     {
+        Tiling = tiling;
         Device = device;
         Target = target;
         _resources = resources;
@@ -29,7 +30,11 @@ public sealed class RenderPreparationContext2D
     /// <summary>Gets the target geometry normalized to Load.</summary>
     public DrawingTargetInfo2D Target { get; }
 
+    internal DrawingTilingOptions2D? Tiling { get; }
+
     internal ClipNormalizationCache2D Clips { get; }
+
+    internal PathGeometryCache2D GeometryCache => _resources.GeometryCache;
 
     /// <summary>Retains the renderer's existing resource owner for prepared work through GPU completion.</summary>
     /// <returns>A lifetime token containing no pipeline or shader state.</returns>
@@ -49,7 +54,7 @@ public sealed class RenderPreparationContext2D
             throw new ArgumentException("The argument plan belongs to another device.", nameof(argumentPlan));
         }
 
-        return new(Device, Target, _resources, argumentPlan);
+        return new(Device, Target, _resources, argumentPlan, Tiling);
     }
 
     internal void CleanupAfterFailure(IDisposable resource, Exception preparationFailure) => _resources.CleanupAfterFailure(resource, preparationFailure);

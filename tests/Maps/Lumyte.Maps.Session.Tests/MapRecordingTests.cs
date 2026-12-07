@@ -10,6 +10,28 @@ namespace Lumyte.Maps.Session.Tests;
 /// <summary>Fixed-set world repetition and shared record/preflight eligibility regressions.</summary>
 public sealed class MapRecordingTests
 {
+    /// <summary>Camera movement changes placement while immutable tile-local paths remain shared.</summary>
+    /// <returns>The deterministic path identity and zoom invalidation checks.</returns>
+    [Fact]
+    public async Task PanReusesLocalPathsAndZoomInvalidatesAsync()
+    {
+        await using var memory = new MemoryManager();
+        await using var manager = new ResourceManager("path-reuse", new Source(), [new Stage(false)], memory, new Runtime());
+        await using var map = new MapSession(manager, new Tiles(1, 2), Style(false), new(), [new(1, 0, 0)]);
+        map.SetViewport(new(128, 128));
+        map.SetCamera(new(-90, 66.51326044311186, 1));
+        await AdoptCountAsync(map, 1);
+        FillPathCommand2D first = Assert.Single(Record(map).Commands.OfType<FillPathCommand2D>());
+        map.Pan(new(8, 4));
+        FillPathCommand2D moved = Assert.Single(Record(map).Commands.OfType<FillPathCommand2D>());
+        Assert.Same(first.Path, moved.Path);
+        Assert.NotEqual(first.State.Transform, moved.State.Transform);
+        Assert.True((moved.Path.OptimizationHints & PathOptimizationHints2D.ReuseGeometry) != 0);
+        map.SetCamera(map.Camera with { Zoom = 1.25 });
+        FillPathCommand2D zoomed = Assert.Single(Record(map).Commands.OfType<FillPathCommand2D>());
+        Assert.NotSame(first.Path, zoomed.Path);
+    }
+
     /// <summary>Finite known IDs are selected before I/O, with exact viewport boundaries and integer source zoom.</summary>
     /// <returns>The deterministic movement and acquisition checks.</returns>
     [Fact]

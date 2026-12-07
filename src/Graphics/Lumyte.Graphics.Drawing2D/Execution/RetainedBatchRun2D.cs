@@ -14,6 +14,16 @@ internal sealed class RetainedBatchRun2D(IReadOnlyList<IPreparedCommandBatch2D> 
 
     internal bool Reusable => selectedBuiltins && batches.All(batch => batch is IRetainedCommandBatch2D);
 
+    internal long TilePlanBytes => batches.OfType<PreparedRecordBatch2D>().Sum(batch => batch.TilePlanBytes);
+
+    internal long TileReferences => batches.OfType<PreparedRecordBatch2D>().Sum(batch => batch.TileReferences);
+
+    internal int TileFallbacks => batches.Sum(batch => batch is PreparedRecordBatch2D records ? records.TileFallbacks : 1);
+
+    internal long PendingUploadBytes => batches.OfType<PreparedRecordBatch2D>().Sum(batch => batch.PendingUploadBytes);
+
+    internal bool SupportsPartialUploads => selectedBuiltins && batches.All(batch => batch is PreparedRecordBatch2D);
+
     public void AccountMemory(Dictionary<object, long> owners)
     {
         foreach (IPreparedCommandBatch2D batch in batches)
@@ -100,5 +110,32 @@ internal sealed class RetainedBatchRun2D(IReadOnlyList<IPreparedCommandBatch2D> 
                 (failures ??= []).Add(failure);
             }
         }
+    }
+
+    internal void AccountCpuMemory(Dictionary<object, long> owners)
+    {
+        foreach (PreparedRecordBatch2D batch in batches.OfType<PreparedRecordBatch2D>())
+        {
+            batch.AccountCpuMemory(owners);
+        }
+    }
+
+    internal void CompleteCopies(bool completed)
+    {
+        foreach (PreparedRecordBatch2D batch in batches.OfType<PreparedRecordBatch2D>())
+        {
+            batch.CompleteCopies(completed);
+        }
+    }
+
+    internal long RecordUploadSlice(IGraphicsCommandBuffer commands, long budget)
+    {
+        long used = 0;
+        foreach (PreparedRecordBatch2D batch in batches.OfType<PreparedRecordBatch2D>())
+        {
+            used += batch.RecordUploadSlice(commands, budget - used);
+        }
+
+        return used;
     }
 }

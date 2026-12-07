@@ -1,0 +1,3 @@
+namespace Lumyte.Graphics.Drawing2D;
+
+internal sealed record ProgressiveFillFrame2D(byte[] Pixels, double PlanningMilliseconds, double PreparationMilliseconds, double RecordMilliseconds, double SubmitWaitMilliseconds, double FrameMilliseconds, int DesiredGroups, int VisibleGroups, int CurrentGroups, int FallbackGroups, int PublishedGroups, int PendingGroups, int DiscardedGroups, long UploadBytes, long ResidentBytes, double OldestPendingMilliseconds, bool Complete, string? Error, int DeferredGroups = 0, int FailedGroups = 0, long CpuResidentBytes = 0, int CachedAssets = 0, int CachedPreparingAssets = 0, long CacheHits = 0, long CacheEvictions = 0, long PreparationBuilds = 0, long TotalUploadBytes = 0);

@@ -12,6 +12,8 @@
     <ProjectReference Include="../../../src/Maps/Lumyte.Maps/Lumyte.Maps.csproj" />
     <ProjectReference Include="../../../src/Core/Lumyte.Memory/Lumyte.Memory.csproj" />
     <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Vulkan/Lumyte.Graphics.Vulkan.csproj" />
+    <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Wgpu/Lumyte.Graphics.Wgpu.csproj" />
+    <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Direct3D12/Lumyte.Graphics.Direct3D12.csproj" />
     <ProjectReference Include="../../../src/Maps/Lumyte.Maps.UI/Lumyte.Maps.UI.csproj" />
     <ProjectReference Include="../../../src/Core/Lumyte.Resources.Execution/Lumyte.Resources.Execution.csproj" />
   </ItemGroup>

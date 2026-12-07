@@ -9,6 +9,12 @@ using Lumyte.UI.Application.Desktop;
 using Lumyte.UI.Application.Headless;
 using Microsoft.Extensions.DependencyInjection;
 
+if (args.Length == 2 && args[0] == "--fill-comparison")
+{
+    await FillMethodBenchmark.RunAsync(args[1], backend: Environment.GetEnvironmentVariable("LUMYTE_FILL_BACKEND") ?? "Wgpu");
+    return;
+}
+
 if (args.Contains("--openfreemap", StringComparer.Ordinal))
 {
     await OpenFreeMapSample.RunAsync(args);

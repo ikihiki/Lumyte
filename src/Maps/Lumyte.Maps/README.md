@@ -113,6 +113,9 @@ point anchorが表示owner tileの半開領域にある場合だけ描き、余�
 文字全体はtile境界で切らず、viewportでclipします。同じ名前でも異なるanchorは別のラベルです。
 縁取り、衝突回避、線・面への配置、曲線沿い文字、繰返しと記号については[2D地図表現の対応範囲](../../../docs/design/map-cartographic-capabilities.md)を参照してください。
 feature IDによるtile横断の重複統合は未対応です。
+
+`MapSessionOptions.DeferUnpreparedTileDrawing`を有効にすると、非同期のタイル命令が未完成の間、準備済みの親タイル命令か保留マーカーを記録します。既定値は`false`です。保留は構築中か予算内で準備を進められる場合に限り、キャッシュ無効・予算不足・構築失敗・非表示の親tileでは通常記録へ戻します。構築失敗時にも表示更新を通知し、以前の保留マーカーを残しません。タイル×style passに安定した準備単位のヒントを付け、フレームをまたぐ2D準備と組み合わせて使います。対応していないレンダラーでは未完成の単位は表示されないため、利用する表示経路に合わせて選択してください。
+
 候補点数・snapshotの描画数とpath segment数から、記録前に保守的な命令領域予算を検査します。
 所有外anchorも予算には含めるため、余白が多い入力では実記録より大きく予約します。
 文字snapshot・catalogの常駐領域とpaintが参照する外部資源はホストが別に予算・寿命を管理してください。
@@ -120,3 +123,13 @@ feature IDによるtile横断の重複統合は未対応です。
 ## 属性・ズーム・交通・土地利用・文字配置
 
 [2D地図表現の対応範囲とAPI例](../../../docs/design/map-cartographic-capabilities.md)に、`MapCartographicStyle`、属性条件、追加MVT layer、破線、面輪郭、共通paint、halo、線／面／曲線沿いの文字、衝突・優先度、繰返し・記号、予算と制限をまとめています。
+
+## 仮想スクロールによる準備
+
+`MapSessionOptions.VirtualizeDrawingContent = true`で、可視範囲、周辺の先行準備、最近使った内容の保持を`Lumyte.Virtualization`へ接続します。空間sessionと`SelectVisibleTiles`を使う有限sessionが対象です。既存呼び出しの取得範囲を保つため、既定値はfalseです。
+
+Mapの既存resource管理がデータの取得とleaseを所有し、汎用cacheがtile×styleの命令とCPU解析を所有します。有限sessionでは`PrefetchRadius`内から`MaxPrefetchTiles`まで追加取得します。画面外の準備済み内容は描画せず、スクロール位置と内容の識別を分けて再利用します。
+
+命令cache予算の3/4を仮想内容、1/4を既存label cache等へ割り当てます。共有する形状と解析は一度だけ計上し、必要な一時構築量を先に予約します。0または8KiB未満の予算では既存経路を使います。文字の衝突判定は引き続き可視候補全体で行います。
+
+`VirtualContentBuilds`、`VirtualContentHits`、`VirtualContentEvictions`と可視の`VirtualPendingContents`、`VirtualFailedContents`、`VirtualBudgetLimitedContents`で状態を確認できます。失敗や予算不足は通常記録へ戻し、準備不能な保留マーカーを残しません。

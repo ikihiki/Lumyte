@@ -66,6 +66,11 @@ public sealed class PathBuilder2D
     /// <returns>The immutable path.</returns>
     public Path2D Build() => new(_segments);
 
+    /// <summary>Copies the segments into an immutable path with optional workload hints.</summary>
+    /// <param name="optimizationHints">Hints which the renderer may ignore; unknown bits are rejected.</param>
+    /// <returns>The independent immutable path.</returns>
+    public Path2D Build(PathOptimizationHints2D optimizationHints) => new(_segments, optimizationHints);
+
     private void RequireCurrentPoint()
     {
         if (!_hasCurrentPoint)

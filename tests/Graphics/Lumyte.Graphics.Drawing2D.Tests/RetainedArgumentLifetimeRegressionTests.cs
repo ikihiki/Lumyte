@@ -27,7 +27,7 @@ public sealed class RetainedArgumentLifetimeRegressionTests
     /// <returns>The asynchronous test completion.</returns>
     [Theory]
     [InlineData(1, 67108864, 1)]
-    [InlineData(512, 4096, 1)]
+    [InlineData(512, 4112, 1)]
     public async Task PartialIdleEvictionPreservesEveryPhysicalBindingAsync(int assetLimit, long byteLimit, int residentAssets)
     {
         var device = new TrackedDevice();

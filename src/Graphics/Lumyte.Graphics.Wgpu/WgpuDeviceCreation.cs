@@ -19,12 +19,21 @@ internal sealed class WgpuDeviceCreation
 
     internal unsafe A.Device Create(A.Instance instance, A.Adapter adapter)
     {
+        var empty = new WGPUStringView { length = nuint.MaxValue };
+        WGPUFeatureName timestamp = WGPUFeatureName.TimestampQuery;
+        bool timings = !string.IsNullOrEmpty(WgpuGpuTimings.CapturePath);
+        if (timings && WGPU.wgpuAdapterHasFeature(adapter.Handle, timestamp) == 0)
+        {
+            throw new NotSupportedException("GPU timing capture requires timestamp-query support.");
+        }
+
         _callbackHandle = GCHandle.Alloc(this);
         var requestHandle = GCHandle.Alloc(this);
         void* context = (void*)GCHandle.ToIntPtr(_callbackHandle);
-        var empty = new WGPUStringView { length = nuint.MaxValue };
         var descriptor = new WGPUDeviceDescriptor
         {
+            requiredFeatureCount = timings ? 1u : 0u,
+            requiredFeatures = timings ? &timestamp : null,
             label = empty,
             defaultQueue = new WGPUQueueDescriptor { label = empty },
             deviceLostCallbackInfo = new()

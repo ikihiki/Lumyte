@@ -15,6 +15,37 @@ namespace Lumyte.UI.Application.Tests;
 /// <summary>Checks the standard compositor shares local content, not whole direct recordings.</summary>
 public sealed class HostedRetainedDrawingTests
 {
+    /// <summary>Buttons without a background slot preserve child recordings across ordinary frames.</summary>
+    /// <returns>The content identity and default-order verification.</returns>
+    [Fact]
+    public async Task PlainButtonKeepsItsChildContentAsync()
+    {
+        using UiSurface surface = Surface(Button()[Rectangle(fill: new SRgba<float>(1, 0, 0, 1))]);
+        UiHostedDrawingSource source = Source();
+        UiWindowPresentationView view = View(source);
+        await using IUiWindowPresentation presentation = await source.PreparePresentationAsync(view, surface, default);
+        using DrawingSnapshot2D first = Frame(source);
+        DrawingSceneEntry2D initial = Assert.Single(Entries(first), entry => entry.Content.Count != 0);
+        using DrawingSnapshot2D next = Frame(source);
+        Assert.Same(initial.Content, Assert.Single(Entries(next), entry => entry.Content.Count != 0).Content);
+        Assert.Equal(new SRgba<float>(1, 0, 0, 1), Color(initial));
+    }
+
+    /// <summary>Background slots retain their explicit before-content painter order.</summary>
+    /// <returns>The opaque background-slot verification.</returns>
+    [Fact]
+    public async Task ButtonBackgroundKeepsCustomOrderAsync()
+    {
+        using UiSurface surface = Surface(Button()[Rectangle(fill: new SRgba<float>(1, 0, 0, 1)), Button.Background()[Rectangle(fill: new SRgba<float>(0, 0, 1, 1))]]);
+        UiHostedDrawingSource source = Source();
+        await using IUiWindowPresentation presentation = await source.PreparePresentationAsync(View(source), surface, default);
+        using DrawingSnapshot2D first = Frame(source);
+        DrawList2D content = Assert.Single(Entries(first), entry => entry.Content.Count != 0).Content;
+        Assert.Equal(new[] { new SRgba<float>(0, 0, 1, 1), new SRgba<float>(1, 0, 0, 1) }, content.Commands.OfType<FillRectCommand2D>().Select(command => Assert.IsType<SolidPaintNode2D>(command.Paint.Root).Color));
+        using DrawingSnapshot2D next = Frame(source);
+        Assert.NotSame(content, Assert.Single(Entries(next), entry => entry.Content.Count != 0).Content);
+    }
+
     /// <summary>Checks an attached inactive coordinator does not force opaque recording.</summary>
     /// <returns>The verification.</returns>
     [Fact]

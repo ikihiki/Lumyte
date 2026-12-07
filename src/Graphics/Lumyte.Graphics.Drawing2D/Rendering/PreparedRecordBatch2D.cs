@@ -29,6 +29,9 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
     /// <summary>Owns a mapped upload and its completion-retained destination.</summary>
     private interface IStream
     {
+        /// <summary>Gets remaining confirmed upload bytes.</summary>
+        long PendingBytes { get; }
+
         /// <summary>Maps staging before synchronous graph finalization.</summary>
         /// <param name="token">Cancels mapping before recording.</param>
         /// <returns>Completion of the staging map.</returns>
@@ -40,11 +43,29 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
         /// <summary>Records the declared copy producer and shader-read transition.</summary>
         /// <param name="commands">The command buffer owning the copy.</param>
         void Copy(IGraphicsCommandBuffer commands);
+
+        /// <summary>Records an element-aligned prefix of the remaining upload.</summary>
+        /// <param name="commands">The upload command owner.</param>
+        /// <param name="budget">The maximum bytes to record.</param>
+        /// <returns>The bytes recorded.</returns>
+        long CopySlice(IGraphicsCommandBuffer commands, long budget);
+
+        /// <summary>Commits a completed copy or resets an unsubmitted attempt.</summary>
+        /// <param name="completed">Whether execution was confirmed.</param>
+        void CompleteCopies(bool completed);
     }
 
-    public bool HasStableOwners => true;
+    public bool HasStableOwners => _pages.All(page => page.NumericLease?.PrefixSource is null);
 
-    public long EstimatedBytes => checked(_bytes + _context.ArgumentPlan.EstimatedBytes);
+    public long EstimatedBytes => checked(_bytes + _context.ArgumentPlan.EstimatedBytes + _pages.Sum(page => page.NumericLease?.Bytes ?? 0));
+
+    internal long PendingUploadBytes => _pages.Sum(page => page.PendingUploadBytes);
+
+    internal long TilePlanBytes => _pages.Sum(page => page.TilePlan?.Bytes ?? 0);
+
+    internal long TileReferences => _pages.Sum(page => page.TilePlan?.References ?? 0);
+
+    internal int TileFallbacks => _context.Tiling is null ? 0 : _pages.Count(page => page.TilePlan is null);
 
     internal IEnumerable<(IPreparedCommandBatch2D Batch, IReadOnlyList<ShaderResources> Reservations)> GraphPages
     {
@@ -61,6 +82,13 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
     {
         owners.TryAdd(this, _bytes);
         owners.TryAdd(_context.ArgumentPlan, _context.ArgumentPlan.EstimatedBytes);
+        foreach (Page page in _pages)
+        {
+            if (page.NumericLease is { } numeric)
+            {
+                numeric.AccountMemory(owners);
+            }
+        }
     }
 
     public void DeclareResources(IDrawingResourceDeclarations2D resources)
@@ -181,7 +209,7 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
                 }
 
                 ShaderResources commandScope = context.ArgumentPlan.Reserve();
-                var program = new DrawingProgram2D(commandScope, context.Target, context.Clips, recordLowering: true);
+                var program = new DrawingProgram2D(commandScope, context.Target, context.Clips, recordLowering: true, geometryCache: context.GeometryCache);
                 uint root = program.Compile(command);
                 program.ValidateFiniteData();
                 DrawingInstruction terminal = program.Instructions[(int)root];
@@ -203,6 +231,13 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
                     continue;
                 }
 
+                program.PrepareGeometryDraws(command, root, bounds);
+                if (program.GeometryDraws is { Length: 0 })
+                {
+                    context.ArgumentPlan.CancelUnpublished(commandScope);
+                    continue;
+                }
+
                 if (page is null || !page.CanAdmit(program, root, clip))
                 {
                     page?.Allocate();
@@ -212,7 +247,11 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
 
                 if (!page.CanAdmit(program, root, clip))
                 {
-                    throw new NotSupportedException("A single draw exceeds the fixed-record stream and resource budget.");
+                    program.DisableGeometryOptimization(root);
+                    if (!page.CanAdmit(program, root, clip))
+                    {
+                        throw new NotSupportedException("A single draw exceeds the fixed-record stream and resource budget.");
+                    }
                 }
 
                 page.Admit(commandScope, program);
@@ -231,6 +270,37 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
             context.CleanupAfterFailure(batch, error);
             throw;
         }
+    }
+
+    internal void AccountCpuMemory(Dictionary<object, long> owners)
+    {
+        foreach (Page page in _pages)
+        {
+            page.NumericLease?.AccountCpuMemory(owners);
+            owners.TryAdd(page, (page.TilePlan?.Bytes ?? 0) + (page.RecordCount * 4L));
+        }
+    }
+
+    internal void ConfirmCompleted() => CompleteCopies(true);
+
+    internal void CompleteCopies(bool completed)
+    {
+        foreach (Page page in _pages)
+        {
+            page.CompleteCopies(completed);
+        }
+    }
+
+    internal long RecordUploadSlice(IGraphicsCommandBuffer commands, long budget)
+    {
+        _context.ArgumentPlan.InitializeFallback(commands);
+        long used = 0;
+        foreach (Page page in _pages)
+        {
+            used += page.CopySlice(commands, budget - used);
+        }
+
+        return used;
     }
 
     internal void RecordRange(IGraphicsCommandBuffer commands, IGraphicsTextureView target, int pageIndex, uint first, uint count, bool resident = false)
@@ -276,6 +346,7 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
         private readonly List<IStream> _streams = [];
         private readonly HashSet<IGraphicsTextureView> _views = new(ReferenceEqualityComparer.Instance);
         private readonly HashSet<IGraphicsSampler> _samplers = new(ReferenceEqualityComparer.Instance);
+        private uint[] _disjointEnds = [];
         private Stream<DrawRecord2D> _records = null!;
         private Stream<DrawDirectoryEntry2D> _paints = null!;
         private Stream<DrawDirectoryEntry2D> _clips = null!;
@@ -288,6 +359,8 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
         private IGraphicsPipeline _pipeline = null!;
         private int _mode;
         private ulong _numericCount;
+        private ulong _numericCompleted;
+        private ulong _numericRecorded;
         private IGraphicsBuffer<Vector4>? _numericUpload;
         private IGraphicsBuffer<Vector4>? _numeric;
         private IGpuRef<Vector4>? _numericRef;
@@ -301,9 +374,15 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
             _group = new(Reservation);
         }
 
+        internal long PendingUploadBytes => _streams.Sum(stream => stream.PendingBytes) + (NumericLease?.Resident == true ? 0 : checked((long)(_numericCount - _numericCompleted) * 16));
+
         internal DrawRecordPage2D Cpu { get; } = new();
 
+        internal DrawNumericPool2D.Lease? NumericLease { get; private set; }
+
         internal int RecordCount { get; private set; }
+
+        internal DrawingScreenTilePlan2D? TilePlan { get; private set; }
 
         internal ShaderResources Reservation { get; }
 
@@ -374,10 +453,52 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
             }
 
             RecordCount = Cpu.Records.Count;
+            if (_batch._context.Tiling is { } tiling)
+            {
+                TilePlan = DrawingScreenTilePlan2D.Build(Cpu.Records.Select(record => record.DeviceBounds).ToArray(), _batch._context.Target.Description.Width, _batch._context.Target.Description.Height, tiling);
+                _batch._bytes += TilePlan?.Bytes ?? 0;
+            }
+
+            bool solidRuns = Cpu.Paints.All(paint => paint.Kind <= 1)
+                && !(AppContext.TryGetSwitch("Lumyte.Drawing2D.DisableGeometryIndex", out bool disabled) && disabled);
+            if (Cpu.DisjointRanges.Count != 0 || solidRuns)
+            {
+                _disjointEnds = new uint[RecordCount];
+                foreach ((uint first, uint groupCount) in Cpu.DisjointRanges)
+                {
+                    Array.Fill(_disjointEnds, first + groupCount, (int)first, (int)groupCount);
+                }
+
+                // SrcOver with one identical premultiplied solid colour is
+                // commutative in coverage. Keep different colours/clip scopes
+                // in their original separate draws on portable backends.
+                if (solidRuns)
+                {
+                    for (int first = 0; first < RecordCount;)
+                    {
+                        DrawRecord2D record = Cpu.Records[first];
+                        int end = first + 1;
+                        while (end < RecordCount && Cpu.Records[end].PaintId == record.PaintId && Cpu.Records[end].ClipId == record.ClipId)
+                        {
+                            end++;
+                        }
+
+                        Array.Fill(_disjointEnds, (uint)end, first, end - first);
+                        first = end;
+                    }
+                }
+
+                _batch._bytes = checked(_batch._bytes + ((long)_disjointEnds.Length * sizeof(uint)));
+            }
+
             _mode = Cpu.IsSimple ? 4 : (Cpu.Masks.Count > 0 ? 1 : 0) | (Cpu.Images.Count > 0 ? 2 : 0);
 
             // This changes only private evaluator capacity, never storage, draw ranges or accepted work.
             _mode = DrawRecordResources2D.SelectPipelineMode(_mode, _mode == 2 ? Cpu.PaintClosureBound : Cpu.Paints.Count);
+            if (_mode == 0 && Cpu.Paints.All(paint => paint.Kind <= 5))
+            {
+                _mode = Cpu.Paints.All(paint => paint.Kind <= 1) && Cpu.Records.All(record => record.Kind == 5) ? 9 : 8;
+            }
 
             _pipeline = _batch._resources.GetPipeline(_mode);
             _records = Create<DrawRecord2D>(Cpu.Records.Count, 96);
@@ -405,7 +526,9 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
 
                 switch (_mode)
                 {
-                    case 0: _basicMetadata = Create<DrawBasicMetadata2D>(1, 48); break;
+                    case 0:
+                    case 8:
+                    case 9: _basicMetadata = Create<DrawBasicMetadata2D>(1, 48); break;
                     case 1: _maskMetadata = Create<DrawMaskMetadata2D>(1, 64); break;
                     case 2:
                     case 6:
@@ -416,12 +539,12 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
 
             ulong count = checked((ulong)Math.Max(1, Cpu.Numeric.Count));
             _numericCount = count;
-            DrawNumericPool2D.Lease numeric = _batch.Own(_batch._resources.NumericPool.Rent(checked((int)count)));
+            DrawNumericPool2D.Lease numeric = _batch.Own(_batch._resources.NumericPool.Rent(CollectionsMarshal.AsSpan(Cpu.Numeric)));
+            NumericLease = numeric;
             _numericUpload = numeric.Upload;
             _numeric = numeric.Data;
             Reservation.RegisterBuffer(_numeric.SliceElements(0, count), reference => _numericRef = reference);
             _batch._context.ArgumentPlan.MarkPreparedBuffer(Reservation, _numeric.SliceElements(0, count), new(PipelineStage.Copy | PipelineStage.VertexShader | PipelineStage.FragmentShader, ResourceAccess.CopyWrite | ResourceAccess.ShaderRead));
-            _batch._bytes = checked(_batch._bytes + (long)(_numeric.SizeInBytes + _numericUpload.SizeInBytes));
             _batch._context.ArgumentPlan.DeferUpload(Reservation, UploadAsync, MapAsync, Fill);
         }
 
@@ -446,38 +569,110 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
             render.SetBlendConstant(default);
             render.SetStencilReference(0);
 
-            if (_mode == 4)
+            if (TilePlan is null)
             {
-                DrawSimple(render, info, first, count);
+                Emit(first, count);
             }
             else
             {
-                switch (_mode)
+                foreach (DrawingScreenTilePlan2D.Span span in TilePlan.Spans(first, count))
                 {
-                    case 0: Draw(render, info, _basicMetadata!.Reference!, first, count); break;
-                    case 1: Draw(render, info, _maskMetadata!.Reference!, first, count); break;
-                    case 2:
-                    case 6:
-                    case 7: Draw(render, info, _imageMetadata!.Reference!, first, count); break;
-                    default: Draw(render, info, _metadata!.Reference!, first, count); break;
+                    render.SetScissor(span.Scissor);
+                    Emit(span.First, span.Count);
                 }
             }
 
             render.End();
             var attachment = new BarrierScope(PipelineStage.ColorOutput, ResourceAccess.ColorRead | ResourceAccess.ColorWrite);
             commands.Barrier(new TextureBarrierDesc { Texture = target.Texture, Range = new(0, 1, 0, 1), BeforeState = TextureState.ColorAttachment, AfterState = TextureState.ColorAttachment, Before = attachment, After = attachment });
+
+            void Emit(uint selectedFirst, uint selectedCount)
+            {
+                if (_mode == 4)
+                {
+                    DrawSimple(render, info, selectedFirst, selectedCount);
+                }
+                else
+                {
+                    switch (_mode)
+                    {
+                        case 0:
+                        case 8:
+                        case 9: Draw(render, info, _basicMetadata!.Reference!, selectedFirst, selectedCount); break;
+                        case 1: Draw(render, info, _maskMetadata!.Reference!, selectedFirst, selectedCount); break;
+                        case 2:
+                        case 6:
+                        case 7: Draw(render, info, _imageMetadata!.Reference!, selectedFirst, selectedCount); break;
+                        default: Draw(render, info, _metadata!.Reference!, selectedFirst, selectedCount); break;
+                    }
+                }
+            }
         }
 
-        internal void Copy(IGraphicsCommandBuffer commands)
+        internal void Copy(IGraphicsCommandBuffer commands) => CopySlice(commands, long.MaxValue);
+
+        internal long CopySlice(IGraphicsCommandBuffer commands, long budget)
+        {
+            long used = 0;
+            foreach (IStream stream in _streams)
+            {
+                used += stream.CopySlice(commands, budget - used);
+            }
+
+            if (NumericLease!.Resident)
+            {
+                return used;
+            }
+
+            if (NumericLease.PrefixSource is { } source && _numericRecorded < (ulong)NumericLease.PrefixCount)
+            {
+                ulong prefix = Math.Min((ulong)NumericLease.PrefixCount - _numericRecorded, (ulong)Math.Max(0, (budget - used) / 16));
+                if (prefix != 0)
+                {
+                    var reading = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyRead);
+                    commands.Barrier(new BufferBarrierDesc<Vector4> { Buffer = source.Data.SliceElements(_numericRecorded, prefix), Before = _read, After = reading });
+                    commands.Barrier(new BufferBarrierDesc<Vector4> { Buffer = _numeric!.SliceElements(_numericRecorded, prefix), Before = _numericRecorded == 0 ? default : _read, After = new(PipelineStage.Copy, ResourceAccess.CopyWrite) });
+                    commands.CopyBuffer(source.Data.SliceElements(_numericRecorded, prefix), _numeric.SliceElements(_numericRecorded, prefix));
+                    commands.Barrier(new BufferBarrierDesc<Vector4> { Buffer = _numeric.SliceElements(_numericRecorded, prefix), Before = new(PipelineStage.Copy, ResourceAccess.CopyWrite), After = _read });
+                    commands.Barrier(new BufferBarrierDesc<Vector4> { Buffer = source.Data.SliceElements(_numericRecorded, prefix), Before = reading, After = _read });
+                    _numericRecorded += prefix;
+                    used += (long)prefix * 16;
+                }
+            }
+
+            ulong count = Math.Min(_numericCount - _numericRecorded, (ulong)Math.Max(0, (budget - used) / 16));
+            if (count != 0 && _numericRecorded >= (ulong)NumericLease.PrefixCount)
+            {
+                commands.Barrier(new BufferBarrierDesc<Vector4> { Buffer = _numericUpload!.SliceElements(_numericRecorded, count), Before = new(PipelineStage.Host, ResourceAccess.HostWrite), After = new(PipelineStage.Copy, ResourceAccess.CopyRead) });
+                commands.Barrier(new BufferBarrierDesc<Vector4> { Buffer = _numeric!.SliceElements(_numericRecorded, count), Before = _numericRecorded == 0 ? default : _read, After = new(PipelineStage.Copy, ResourceAccess.CopyWrite) });
+                commands.CopyBuffer(_numericUpload.SliceElements(_numericRecorded, count), _numeric.SliceElements(_numericRecorded, count));
+                commands.Barrier(new BufferBarrierDesc<Vector4> { Buffer = _numeric.SliceElements(_numericRecorded, count), Before = new(PipelineStage.Copy, ResourceAccess.CopyWrite), After = _read });
+                _numericRecorded += count;
+                used += (long)count * 16;
+            }
+
+            return used;
+        }
+
+        internal void CompleteCopies(bool completed)
         {
             foreach (IStream stream in _streams)
             {
-                stream.Copy(commands);
+                stream.CompleteCopies(completed);
             }
 
-            commands.Barrier(new BufferBarrierDesc<Vector4> { Buffer = _numericUpload!.SliceElements(0, _numericCount), Before = new(PipelineStage.Host, ResourceAccess.HostWrite), After = new(PipelineStage.Copy, ResourceAccess.CopyRead) });
-            commands.CopyBuffer(_numericUpload.SliceElements(0, _numericCount), _numeric!.SliceElements(0, _numericCount));
-            commands.Barrier(new BufferBarrierDesc<Vector4> { Buffer = _numeric.SliceElements(0, _numericCount), Before = new(PipelineStage.Copy, ResourceAccess.CopyWrite), After = _read });
+            if (completed)
+            {
+                _numericCompleted = _numericRecorded;
+                if (_numericCompleted == _numericCount)
+                {
+                    NumericLease?.ConfirmCompleted();
+                }
+            }
+            else
+            {
+                _numericRecorded = _numericCompleted;
+            }
         }
 
         internal void Unmap()
@@ -503,10 +698,15 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
             }
             else
             {
-                for (uint i = 0; i < count; i++)
+                // Cells from one original command are pairwise disjoint, so
+                // they can be instanced without extending portable painter-order
+                // guarantees to overlapping commands or changing table scope.
+                for (uint i = first; i < first + count;)
                 {
-                    DrawRangeArguments2D<TMetadata> selected = args with { FirstRecord = first + i, RecordCount = 1 };
-                    Reservation.Draw(render, in selected, 6, 1, 0, 0);
+                    uint instances = _disjointEnds.Length != 0 && _disjointEnds[i] > i ? Math.Min(_disjointEnds[i], first + count) - i : 1;
+                    DrawRangeArguments2D<TMetadata> selected = args with { FirstRecord = i, RecordCount = instances };
+                    Reservation.Draw(render, in selected, 6, instances, 0, 0);
+                    i += instances;
                 }
             }
         }
@@ -543,7 +743,10 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
                 await stream.MapAsync(token).ConfigureAwait(false);
             }
 
-            await _numericUpload!.MapAsync(token).ConfigureAwait(false);
+            if (!NumericLease!.Resident)
+            {
+                await _numericUpload!.MapAsync(token).ConfigureAwait(false);
+            }
         }
 
         private async ValueTask UploadAsync(CancellationToken token)
@@ -582,22 +785,31 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
 
                     copied += _mode switch
                     {
-                        0 => _basicMetadata!.Fill([new(_paints.Reference!, clips, _numericRef!)]),
+                        0 or 8 or 9 => _basicMetadata!.Fill([new(_paints.Reference!, clips, _numericRef!)]),
                         1 => _maskMetadata!.Fill([new(_paints.Reference!, clips, _numericRef!, _masks.Reference!)]),
                         2 or 6 or 7 => _imageMetadata!.Fill([new(_paints.Reference!, clips, _numericRef!, _images.Reference!)]),
                         _ => _metadata!.Fill([new(_paints.Reference!, clips, _numericRef!, _masks.Reference!, _images.Reference!)]),
                     };
                 }
 
-                if (Cpu.Numeric.Count == 0)
+                if (NumericLease!.Resident)
+                {
+                    // Immutable numeric payload already completed on this device.
+                }
+                else if (Cpu.Numeric.Count == 0)
                 {
                     _numericUpload!.CopyFrom([Vector4.Zero]);
                     copied += 16;
                 }
                 else
                 {
-                    _numericUpload!.CopyFrom(CollectionsMarshal.AsSpan(Cpu.Numeric));
-                    copied += (long)Cpu.Numeric.Count * 16;
+                    int prefix = NumericLease.PrefixCount;
+                    ReadOnlySpan<Vector4> suffix = CollectionsMarshal.AsSpan(Cpu.Numeric)[prefix..];
+                    if (!suffix.IsEmpty)
+                    {
+                        _numericUpload!.SliceElements((ulong)prefix, (ulong)suffix.Length).CopyFrom(suffix);
+                        copied += (long)suffix.Length * 16;
+                    }
                 }
 
                 profile?.Success();
@@ -650,6 +862,8 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
         private readonly ulong _count;
         private readonly IGraphicsShaderDataBuffer<T> _upload;
         private readonly IGraphicsShaderDataBuffer<T> _data;
+        private ulong _completed;
+        private ulong _recorded;
 
         internal Stream(PreparedRecordBatch2D owner, ShaderResources reservation, int count, ulong stride, ShaderArtifact artifact)
         {
@@ -667,6 +881,8 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
             owner._bytes = checked(owner._bytes + (long)(_data.SizeInBytes + _upload.SizeInBytes) + ((long)capacity * 16) + ((long)count * 2048));
         }
 
+        public long PendingBytes => checked((long)((_count - _completed) * _upload.ShaderElementStrideInBytes));
+
         internal IGpuRef<T>? Reference { get; private set; }
 
         public ValueTask MapAsync(CancellationToken token) => _upload.MapAsync(token);
@@ -679,11 +895,34 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
             }
         }
 
-        public void Copy(IGraphicsCommandBuffer commands)
+        public void Copy(IGraphicsCommandBuffer commands) => CopySlice(commands, long.MaxValue);
+
+        public long CopySlice(IGraphicsCommandBuffer commands, long budget)
         {
-            commands.Barrier(new ShaderDataBufferBarrierDesc<T> { Buffer = _upload.SliceElements(0, _count), Before = new(PipelineStage.Host, ResourceAccess.HostWrite), After = new(PipelineStage.Copy, ResourceAccess.CopyRead) });
-            commands.CopyBuffer(_upload.SliceElements(0, _count), _data.SliceElements(0, _count));
-            commands.Barrier(new ShaderDataBufferBarrierDesc<T> { Buffer = _data.SliceElements(0, _count), Before = new(PipelineStage.Copy, ResourceAccess.CopyWrite), After = _read });
+            ulong count = Math.Min(_count - _recorded, (ulong)Math.Max(0, budget / (long)_upload.ShaderElementStrideInBytes));
+            if (count == 0)
+            {
+                return 0;
+            }
+
+            commands.Barrier(new ShaderDataBufferBarrierDesc<T> { Buffer = _upload.SliceElements(_recorded, count), Before = new(PipelineStage.Host, ResourceAccess.HostWrite), After = new(PipelineStage.Copy, ResourceAccess.CopyRead) });
+            commands.Barrier(new ShaderDataBufferBarrierDesc<T> { Buffer = _data.SliceElements(_recorded, count), Before = _recorded == 0 ? default : _read, After = new(PipelineStage.Copy, ResourceAccess.CopyWrite) });
+            commands.CopyBuffer(_upload.SliceElements(_recorded, count), _data.SliceElements(_recorded, count));
+            commands.Barrier(new ShaderDataBufferBarrierDesc<T> { Buffer = _data.SliceElements(_recorded, count), Before = new(PipelineStage.Copy, ResourceAccess.CopyWrite), After = _read });
+            _recorded += count;
+            return checked((long)(count * _upload.ShaderElementStrideInBytes));
+        }
+
+        public void CompleteCopies(bool completed)
+        {
+            if (completed)
+            {
+                _completed = _recorded;
+            }
+            else
+            {
+                _recorded = _completed;
+            }
         }
 
         internal long Fill(ReadOnlySpan<T> values)

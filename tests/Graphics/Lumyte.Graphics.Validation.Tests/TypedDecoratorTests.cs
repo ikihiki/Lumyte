@@ -35,12 +35,12 @@ public sealed class TypedDecoratorTests
         Assert.Equal(1UL, element.Count);
     }
 
-    /// <summary>Released and overwritten registrations invalidate derived references.</summary>
+    /// <summary>Released and overwritten registrations remain diagnosable without blocking native use.</summary>
     /// <param name="overwrite">Whether the slot is overwritten instead of released.</param>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void SlotMutationInvalidatesParentAndElement(bool overwrite)
+    public void SlotMutationDoesNotBlockParentAndElement(bool overwrite)
     {
         using var device = new ValidationDevice(new TypedBackend());
         using IGraphicsShaderDataBuffer<TypedNumber> buffer = Create<TypedNumber>(device, TypedBackend.Artifact(), 4);
@@ -56,8 +56,8 @@ public sealed class TypedDecoratorTests
             table.ReleaseBuffer(0);
         }
 
-        Assert.Throws<InvalidOperationException>(() => reference.GetElement(0));
-        Assert.Throws<InvalidOperationException>(() => element.GetElement(0));
+        Assert.NotNull(reference.GetElement(0));
+        Assert.NotNull(element.GetElement(0));
     }
 
     /// <summary>Backend registration failure must not invalidate an existing slot.</summary>
@@ -187,7 +187,8 @@ public sealed class TypedDecoratorTests
         Assert.True(source.TryGetDependencies(out IShaderReferenceMetadata? metadata));
         Assert.Same(reference, Assert.Single(metadata!.References));
         table.ReleaseSampler(0);
-        Assert.Throws<InvalidOperationException>(() => buffer.CopyFrom([new TypedSamplerValue(reference)], 0));
+        buffer.CopyFrom([new TypedSamplerValue(reference)], 0);
+        Assert.Equal(3, backend.NativeReferences.Count);
     }
 
     /// <summary>Null, raw and foreign shader references are rejected before native encoding.</summary>

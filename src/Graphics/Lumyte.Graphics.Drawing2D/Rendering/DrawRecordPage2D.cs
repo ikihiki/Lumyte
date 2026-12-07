@@ -25,6 +25,8 @@ internal sealed class DrawRecordPage2D
 
     internal List<DrawRecord2D> Records { get; } = [];
 
+    internal List<(uint First, uint Count)> DisjointRanges { get; } = [];
+
     internal int PaintClosureBound
     {
         get
@@ -200,7 +202,16 @@ internal sealed class DrawRecordPage2D
             }
 
             DrawingInstruction shape = program.Instructions[(int)terminal.First];
-            numeric = checked(numeric + AdditionalCopy(program.Data, shape.First, shape.Kind == 4 ? shape.Count : shape.Kind == 5 ? checked(shape.Count * 3) : 0));
+            if (shape.Kind == 5 && program.GeometryDraws is { } draws)
+            {
+                (uint first, uint count) = RawGeometry(program, shape);
+                numeric = checked(numeric + AdditionalCopy(program.Data, first, count * 3) + (ulong)draws.Sum(draw => 1L + ((draw.Primitives!.Length + 3L) / 4)));
+            }
+            else
+            {
+                numeric = checked(numeric + AdditionalCopy(program.Data, shape.First, shape.Kind == 4 || (shape.Mode & GeometryIndex2D.Indexed) != 0 ? shape.Count : shape.Kind == 5 ? checked(shape.Count * 3) : 0));
+            }
+
             if (shape.Kind is 13 or 14)
             {
                 DrawingInstruction descriptor = shape;
@@ -218,7 +229,7 @@ internal sealed class DrawRecordPage2D
         needsSampler = images > 0;
         return Fits();
 
-        bool Fits() => maximum >= 96 && checked(((ulong)Records.Count + 1) * 96) <= maximum
+        bool Fits() => maximum >= 96 && checked(((ulong)Records.Count + (ulong)(program?.GeometryDraws?.Length ?? 1)) * 96) <= maximum
             && paints <= maximum / 16 && clips <= maximum / 16 && Math.Max(1ul, numeric) <= maximum / 16
             && images <= maximum / 128 && masks <= maximum / 80;
 
@@ -389,7 +400,7 @@ internal sealed class DrawRecordPage2D
             2 => 2,
             3 => 3,
             4 => 4,
-            5 => shape.Mode == 1 ? 6u : 5u,
+            5 => (shape.Mode & ~GeometryIndex2D.Indexed) == 1 ? 6u : 5u,
             13 => 7,
             14 => 8,
             _ => throw new NotSupportedException("Unknown logical draw shape."),
@@ -397,8 +408,17 @@ internal sealed class DrawRecordPage2D
         uint offset = 0, count = 0;
         if (kind is 4 or 5 or 6)
         {
-            count = shape.Count;
-            offset = Copy(program.Data, shape.First, checked(shape.Count * (kind == 4 ? 1u : 3u)));
+            if (kind == 5 && program.GeometryDraws is not null)
+            {
+                (uint first, uint triangles) = RawGeometry(program, shape);
+                count = triangles;
+                offset = Copy(program.Data, first, triangles * 3);
+            }
+            else
+            {
+                count = shape.Count;
+                offset = Copy(program.Data, shape.First, checked(shape.Count * (kind == 4 || (shape.Mode & GeometryIndex2D.Indexed) != 0 ? 1u : 3u)));
+            }
         }
         else if (kind is 7 or 8)
         {
@@ -419,7 +439,33 @@ internal sealed class DrawRecordPage2D
         uint clip = Clip(outer);
         Vector4 inverseX = kind == 9 ? new(1, 0, 0, 0) : shape.T0;
         Vector4 inverseY = kind == 9 ? new(0, 1, 0, 0) : shape.T1;
-        Records.Add(new(kind, 0, paint, clip, new(bounds.X, bounds.Y, checked(bounds.X + bounds.Width), checked(bounds.Y + bounds.Height)), inverseX, inverseY, kind is 1 or 2 or 3 or 7 or 8 ? shape.A : default, offset, count, kind == 4 ? shape.Mode : kind == 6 ? 1u : 0u, kind == 2 ? BitConverter.SingleToUInt32Bits(shape.B.X) : 0));
+        var record = new DrawRecord2D(kind, 0, paint, clip, new(bounds.X, bounds.Y, checked(bounds.X + bounds.Width), checked(bounds.Y + bounds.Height)), inverseX, inverseY, kind is 1 or 2 or 3 or 7 or 8 ? shape.A : default, offset, count, kind is 4 or 5 or 6 ? shape.Mode : 0, kind == 2 ? BitConverter.SingleToUInt32Bits(shape.B.X) : 0);
+        if (program.GeometryDraws is { } draws)
+        {
+            DisjointRanges.Add(((uint)Records.Count, (uint)draws.Length));
+            foreach (GeometryDraw2D draw in draws)
+            {
+                ScissorRect cell = draw.Bounds;
+                DrawRecord2D selected = record with { Kind = draw.Interior ? 9u : record.Kind, DeviceBounds = new(cell.X, cell.Y, cell.X + cell.Width, cell.Y + cell.Height) };
+                if (draw.Primitives is { } primitives)
+                {
+                    uint directory = (uint)Numeric.Count;
+                    Numeric.Add(Bits(offset, (uint)primitives.Length, 0, 0));
+                    for (int i = 0; i < primitives.Length; i += 4)
+                    {
+                        Numeric.Add(Bits(primitives[i], i + 1 < primitives.Length ? primitives[i + 1] : 0, i + 2 < primitives.Length ? primitives[i + 2] : 0, i + 3 < primitives.Length ? primitives[i + 3] : 0));
+                    }
+
+                    selected = selected with { Mode = (record.Mode & ~GeometryIndex2D.Indexed) | GeometryIndex2D.CellIndexed, PayloadOffset16 = directory, PayloadCount = (uint)primitives.Length };
+                }
+
+                Records.Add(selected);
+            }
+        }
+        else
+        {
+            Records.Add(record);
+        }
     }
 
     internal DrawingPageAnalysis2D Snapshot(Func<IGraphicsTextureView, int> texture, Func<IGraphicsSampler, int> sampler)
@@ -459,6 +505,8 @@ internal sealed class DrawRecordPage2D
     {
         Records.Clear();
         Records.TrimExcess();
+        DisjointRanges.Clear();
+        DisjointRanges.TrimExcess();
         Paints.Clear();
         Paints.TrimExcess();
         Clips.Clear();
@@ -491,6 +539,17 @@ internal sealed class DrawRecordPage2D
         _clipCache.TrimExcess();
         _clipValues.Clear();
         _clipValues.TrimExcess();
+    }
+
+    private static (uint First, uint Count) RawGeometry(DrawingProgram2D program, DrawingInstruction shape)
+    {
+        if ((shape.Mode & GeometryIndex2D.Indexed) == 0)
+        {
+            return (shape.First, shape.Count);
+        }
+
+        Vector4 header = program.Data[(int)shape.First + 1];
+        return (shape.First + BitConverter.SingleToUInt32Bits(header.Z), BitConverter.SingleToUInt32Bits(header.W));
     }
 
     private static bool SameGradient(List<Vector4> leftData, DrawingInstruction left, List<Vector4> rightData, DrawingInstruction right)

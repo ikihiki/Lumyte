@@ -73,6 +73,9 @@ internal static unsafe partial class NativeMethods
     [LibraryImport(Library, EntryPoint = "binding_destroy")]
     internal static partial void BindingDestroy(nint binding);
 
+    [LibraryImport(Library, EntryPoint = "binding_clear")]
+    internal static partial void BindingClear(nint device, nint binding, uint kind, uint slot);
+
     [LibraryImport(Library, EntryPoint = "binding_buffer")]
     internal static partial void BindingBuffer(nint device, nint binding, uint slot, nint buffer, ulong size, int writable);
 

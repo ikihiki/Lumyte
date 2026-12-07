@@ -30,7 +30,12 @@ public sealed class LocalMvtRegistration
         ContentVersion = contentVersion;
         Profile = profile;
         Prefix = $"mvt/{Uri.EscapeDataString(dataSetId)}/{Uri.EscapeDataString(contentVersion)}/{profile.Fingerprint}";
-        string schemaId = schema == MvtSchema.Fixture ? MvtDecoder.SchemaId : MvtDecoder.OpenMapTilesSchemaId;
+        string schemaId = schema switch
+        {
+            MvtSchema.Fixture => MvtDecoder.SchemaId,
+            MvtSchema.OpenMapTilesBaseGeometry => MvtDecoder.OpenMapTilesSchemaId,
+            _ => MapTileSchemaIds.OpenMapTilesCartography,
+        };
         if (schema != MvtSchema.Fixture)
         {
             Prefix += $"/{schemaId}";

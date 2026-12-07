@@ -336,7 +336,8 @@ internal sealed unsafe class WgpuRenderEncoder(WgpuCommandBuffer owner, WGPURend
         ShaderBindingData? bindingData = null;
         if (_pipeline.RequiresArguments || selectedTable != null)
         {
-            bindingData = new(registrations, _pipeline.RequiresArguments ? ShaderDataLayout.RootTarget(_pipeline.VertexData, _pipeline.FragmentData, _arguments!.Arguments.RootParameter) : _pipeline.VertexData, owner.Owner.Caps);
+            bindingData = selectedTable?.GetBindingData(_pipeline.VertexData)
+                ?? new(registrations, _pipeline.RequiresArguments ? ShaderDataLayout.RootTarget(_pipeline.VertexData, _pipeline.FragmentData, _arguments!.Arguments.RootParameter) : _pipeline.VertexData, owner.Owner.Caps);
         }
 
         if (indexed)

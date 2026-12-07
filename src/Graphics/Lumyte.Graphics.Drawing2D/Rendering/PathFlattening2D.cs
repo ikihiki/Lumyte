@@ -7,10 +7,10 @@ internal static class PathFlattening2D
 {
     internal const int MaximumEdges = 65536;
 
-    internal static List<Contour> Flatten(Path2D path, Matrix3x2 transform)
+    internal static List<Contour> Flatten(Path2D path, Matrix3x2 transform, int maximumPoints = MaximumEdges, CancellationToken cancellationToken = default)
     {
         List<Contour> result = [];
-        ContourSink sink = default;
+        var sink = new ContourSink { MaximumPoints = maximumPoints, CancellationToken = cancellationToken };
         float scale = MaximumScale(transform);
         float tolerance = 0.125f / MathF.Max(scale, 0.0001f);
         foreach (PathSegment2D segment in path.Segments)
@@ -50,13 +50,13 @@ internal static class PathFlattening2D
         return result;
     }
 
-    internal static List<Vector4> Stroke(List<Contour> contours, StrokeStyle2D style, Matrix3x2 transform)
+    internal static List<Vector4> Stroke(List<Contour> contours, StrokeStyle2D style, Matrix3x2 transform, bool analytic = false)
     {
         List<Vector4> triangles = [];
         float half = style.Width * 0.5f;
         float scale = MaximumScale(transform);
         int divisions = 8;
-        if (style.Cap == LineCap2D.Round || style.Join == LineJoin2D.Round)
+        if (!analytic && (style.Cap == LineCap2D.Round || style.Join == LineJoin2D.Round))
         {
             double requiredDivisions = Math.Ceiling(Math.PI / Math.Acos(Math.Clamp(1 - (0.125 / Math.Max((double)half * scale, 0.125)), -1, 1)));
             if (!double.IsFinite(requiredDivisions) || requiredDivisions > 4096)
@@ -119,8 +119,15 @@ internal static class PathFlattening2D
                     }
                 }
 
-                Triangle(a + normal, a - normal, b + normal);
-                Triangle(b + normal, a - normal, b - normal);
+                if (analytic)
+                {
+                    Segment(a, b, 1);
+                }
+                else
+                {
+                    Triangle(a + normal, a - normal, b + normal);
+                    Triangle(b + normal, a - normal, b - normal);
+                }
             }
 
             for (int i = contour.Closed ? 0 : 1; i < (contour.Closed ? points.Count : points.Count - 1); i++)
@@ -177,17 +184,35 @@ internal static class PathFlattening2D
 
             triangles.Add(new(a, 1, 0));
             triangles.Add(new(b, 1, 0));
-            triangles.Add(new(c, 1, 0));
+            triangles.Add(new(c, 1, analytic ? 2 : 0));
         }
 
         void Disc(Vector2 center)
         {
+            if (analytic)
+            {
+                Segment(center, center, 0);
+                return;
+            }
+
             for (int i = 0; i < divisions; i++)
             {
                 float a = MathF.Tau * i / divisions;
                 float b = MathF.Tau * (i + 1) / divisions;
                 Triangle(center, center + (new Vector2(MathF.Cos(a), MathF.Sin(a)) * half), center + (new Vector2(MathF.Cos(b), MathF.Sin(b)) * half));
             }
+        }
+
+        void Segment(Vector2 a, Vector2 b, float kind)
+        {
+            if (triangles.Count >= MaximumEdges * 3)
+            {
+                throw new NotSupportedException("Stroke exceeds the primitive budget.");
+            }
+
+            triangles.Add(new(a.X, a.Y, b.X, b.Y));
+            triangles.Add(new(half, 0, 0, 0));
+            triangles.Add(new(0, 0, 0, kind));
         }
     }
 
@@ -203,15 +228,20 @@ internal static class PathFlattening2D
     {
         private int _count;
 
+        internal int MaximumPoints { get; set; }
+
+        internal CancellationToken CancellationToken { get; set; }
+
         internal Contour? Current { get; set; }
 
         internal Vector2 Position { get; set; }
 
         public void Append(Vector2 point)
         {
-            if (++_count > MaximumEdges)
+            CancellationToken.ThrowIfCancellationRequested();
+            if (++_count > Math.Min(MaximumEdges, MaximumPoints))
             {
-                throw new NotSupportedException("Path flattening exceeds the 65536 edge budget.");
+                throw new NotSupportedException(MaximumPoints >= MaximumEdges ? "Path flattening exceeds the 65536 edge budget." : "Path flattening exceeds the precomputation point reservation.");
             }
 
             Current!.Points.Add(point);

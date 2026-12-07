@@ -34,6 +34,8 @@ internal sealed class DrawingResourceState2D : IDisposable
         _numericPoolBudget = numericPoolBudget;
     }
 
+    internal PathGeometryCache2D GeometryCache { get; } = new();
+
     internal DrawingResources2D Resources
     {
         get
@@ -58,6 +60,10 @@ internal sealed class DrawingResourceState2D : IDisposable
         }
     }
 
+    internal long NumericReuseHits => _records?.NumericPool.Hits ?? 0;
+
+    internal long ReusedNumericUploadBytes => _records?.NumericPool.ReusedUploadBytes ?? 0;
+
     public void Dispose()
     {
         lock (_gate)
@@ -70,6 +76,15 @@ internal sealed class DrawingResourceState2D : IDisposable
             RetryCleanup();
             Release();
             _returned = true;
+        }
+    }
+
+    internal void AccountCpuMemory(Dictionary<object, long> owners)
+    {
+        lock (_gate)
+        {
+            owners.TryAdd(GeometryCache, GeometryCache.Bytes);
+            _records?.NumericPool.AccountIdleCpuMemory(owners);
         }
     }
 
@@ -231,6 +246,7 @@ internal sealed class DrawingResourceState2D : IDisposable
         if (_users == 1)
         {
             _closing = true;
+            GeometryCache.Clear();
             _records?.Dispose();
             _records = null;
             _rectangles?.Dispose();

@@ -31,16 +31,29 @@ internal static class OpenFreeMapSample
     internal static async Task RunAsync(string[] args)
     {
         bool offscreen = args.Contains("--offscreen", StringComparer.Ordinal);
+        bool keepOpen = args.Contains("--keep-open", StringComparer.Ordinal);
         bool compact = args.Contains("--compact", StringComparer.Ordinal);
         bool desktop = args.Contains("desktop", StringComparer.Ordinal);
         bool verify = args.Contains("--verify", StringComparer.Ordinal) || !desktop;
         string? font = null;
         string? screenshot = null;
+        string? benchmark = null;
+        string? profileInput = null;
+        string? drawingComparison = null;
+        string? navigationCheck = null;
+        string? fillComparison = null;
+        string? detailComparison = null;
+        string? contentProfile = null;
+        string? virtualProfile = null;
+        long drawingCpuBytes = 64 * 1024 * 1024;
+        MapDetail detail = MapDetail.Base;
+        StrokeRenderingMethod2D? strokeMethod = null;
+        FillMethod2D? fillMethod = null;
         for (int index = 0; index < args.Length; index++)
         {
             switch (args[index])
             {
-                case "desktop" or "headless" or "--openfreemap" or "--verify" or "--compact" or "--offscreen":
+                case "desktop" or "headless" or "--openfreemap" or "--verify" or "--compact" or "--offscreen" or "--keep-open":
                     break;
                 case "--font" when index + 1 < args.Length:
                     font = args[++index];
@@ -48,13 +61,87 @@ internal static class OpenFreeMapSample
                 case "--screenshot" when index + 1 < args.Length:
                     screenshot = args[++index];
                     break;
+                case "--gpu-benchmark" when index + 1 < args.Length:
+                    benchmark = args[++index];
+                    break;
+                case "--profile-input" when index + 1 < args.Length:
+                    profileInput = args[++index];
+                    break;
+                case "--navigation-check" when index + 1 < args.Length:
+                    navigationCheck = args[++index];
+                    break;
+                case "--fill-map-comparison" when index + 1 < args.Length:
+                    fillComparison = args[++index];
+                    break;
+                case "--detail-comparison" when index + 1 < args.Length:
+                    detailComparison = args[++index];
+                    break;
+                case "--virtual-scroll-profile" when index + 1 < args.Length:
+                    virtualProfile = args[++index];
+                    break;
+                case "--drawing-content-profile" when index + 1 < args.Length:
+                    contentProfile = args[++index];
+                    break;
+                case "--drawing-cpu-bytes" when index + 1 < args.Length:
+                    drawingCpuBytes = long.Parse(args[++index], CultureInfo.InvariantCulture);
+                    break;
+                case "--map-detail" when index + 1 < args.Length:
+                    detail = Enum.Parse<MapDetail>(args[++index], ignoreCase: true);
+                    if (!Enum.IsDefined(detail))
+                    {
+                        throw new ArgumentException("Unknown map detail.");
+                    }
+
+                    break;
+                case "--stroke-method" when index + 1 < args.Length:
+                    strokeMethod = Enum.Parse<StrokeRenderingMethod2D>(args[++index], ignoreCase: true);
+                    if (!Enum.IsDefined(strokeMethod.Value))
+                    {
+                        throw new ArgumentException("Unknown stroke rendering method.");
+                    }
+
+                    break;
+                case "--fill-method" when index + 1 < args.Length:
+                    fillMethod = Enum.Parse<FillMethod2D>(args[++index], ignoreCase: true);
+                    if (!Enum.IsDefined(fillMethod.Value))
+                    {
+                        throw new ArgumentException("Unknown fill rendering method.");
+                    }
+
+                    break;
+                case "--drawing-comparison" when index + 1 < args.Length:
+                    drawingComparison = args[++index];
+                    break;
                 default:
-                    throw new ArgumentException("Use desktop|headless --openfreemap --font <font.ttf> [--verify] [--screenshot <output.png>].");
+                    throw new ArgumentException("Use desktop|headless --openfreemap --font <font.ttf> [--map-detail Base|Geometry|Labels|Dense] [--detail-comparison <directory>] [--verify] [--screenshot <output.png>] [--keep-open] [--stroke-method <method> | --fill-method <method>] [--navigation-check <directory>] [--profile-input <output.json>] [--gpu-benchmark <directory>] [--drawing-comparison <directory>] [--fill-map-comparison <directory>].");
             }
         }
 
-        verify |= screenshot is not null;
-        if (offscreen && screenshot is null)
+        if ((strokeMethod is not null || fillMethod is not null || keepOpen) && !desktop)
+        {
+            throw new ArgumentException("--stroke-method, --fill-method and --keep-open require desktop.");
+        }
+
+        if (strokeMethod is not null && fillMethod is not null)
+        {
+            throw new ArgumentException("Choose --fill-method or --stroke-method; fill previews use GpuPatches for strokes.");
+        }
+
+        if (virtualProfile is not null)
+        {
+            if (!desktop || fillMethod != FillMethod2D.GpuScanline)
+            {
+                throw new ArgumentException("--virtual-scroll-profile requires desktop --fill-method GpuScanline.");
+            }
+
+            // Wgpu must request timestamp features at device creation, before a phase starts capture.
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(virtualProfile))!);
+            Environment.SetEnvironmentVariable("LUMYTE_WGPU_GPU_TIMINGS", Path.GetFullPath(virtualProfile) + ".startup.gpu.jsonl");
+        }
+
+        verify |= screenshot is not null || benchmark is not null || profileInput is not null || drawingComparison is not null || navigationCheck is not null || fillComparison is not null || detailComparison is not null || contentProfile is not null || virtualProfile is not null;
+        offscreen |= benchmark is not null || drawingComparison is not null || fillComparison is not null || detailComparison is not null;
+        if (offscreen && screenshot is null && benchmark is null && drawingComparison is null && fillComparison is null && detailComparison is null)
         {
             throw new ArgumentException("--offscreen requires --screenshot <output.png>.");
         }
@@ -88,14 +175,26 @@ internal static class OpenFreeMapSample
             }
         }
 
-        var profile = new MapTileLoadProfile("openfreemap-tokyo-v1", maxDecodedBytes: 32 * 1024 * 1024, maxReservationBytesPerTile: 40 * 1024 * 1024);
+        bool rich = detail != MapDetail.Base || detailComparison is not null;
+        string schema = rich ? MapTileSchemaIds.OpenMapTilesCartography : MvtDecoder.OpenMapTilesSchemaId;
+        var labels = new OnlineLabelCatalog(engine, family, schema);
+        var profile = new MapTileLoadProfile(rich ? "openfreemap-cartography-v1" : "openfreemap-tokyo-v1", maxDecodedBytes: (rich ? 256 : 32) * 1024 * 1024, maxReservationBytesPerTile: (rich ? 272 : 40) * 1024 * 1024);
         var policy = new HttpMvtPolicy(scope, "public", maxEntries: 75, maxResidentBytes: 128 * 1024 * 1024, maxInFlight: 4, freshness: TimeSpan.FromHours(1));
-        var registration = new HttpMvtRegistration("openfreemap-tokyo", scope.AbsolutePath, profile, policy, endpoints, MvtSchema.OpenMapTilesBaseGeometry);
+        var registration = new HttpMvtRegistration("openfreemap-tokyo", scope.AbsolutePath, profile, policy, endpoints, rich ? MvtSchema.OpenMapTilesCartography : MvtSchema.OpenMapTilesBaseGeometry);
         await using var source = new HttpMvtSource(registration);
         UiApplicationBuilder builder = UiApplication.CreateBuilder();
         if (desktop)
         {
-            builder.UseDesktop(new() { Title = "Lumyte — OpenFreeMap / Tokyo — drag to pan, wheel to zoom", ClientSize = compact ? new(640, 480) : new(1024, 768) });
+            if (fillMethod is { } fill)
+            {
+                Lumyte.UI.Application.UiHostPresenter.PreviewFactory = device => new FillMethodDesktopPreview(device, fill);
+            }
+            else if (strokeMethod is { } method)
+            {
+                Lumyte.UI.Application.UiHostPresenter.PreviewFactory = device => new StrokeMethodDesktopPreview(device, method);
+            }
+
+            builder.UseDesktop(new() { Title = $"Lumyte — OpenFreeMap / Tokyo — {(fillMethod is { } selectedFill ? $"Fill: {selectedFill} / Stroke: GpuPatches" : strokeMethod?.ToString() ?? "Default")} — drag to pan, wheel to zoom", ClientSize = compact ? new(640, 480) : new(1024, 768) });
         }
         else
         {
@@ -105,10 +204,11 @@ internal static class OpenFreeMapSample
         builder.Services.AddMemoryManagement();
         builder.Services.AddSingleton(registration.Mvt);
         builder.Services.AddSingleton(source);
-        builder.Services.AddResources(resources => resources.UseSource<HttpMvtSource>().AddSourcePipeline<MapTileContent, MvtResourceStage>());
+        builder.Services.AddSingleton(labels);
+        builder.Services.AddResources(resources => resources.UseSource<HttpMvtSource>().AddSourcePipeline<MapTileContent, OnlineMapResourceStage>());
         var initialized = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         OnlineContent? content = null;
-        builder.UseContent(services => content = new OnlineContent(services.GetRequiredService<ResourceManager>(), registration, endpoints.Keys.ToArray(), text, initialized));
+        builder.UseContent(services => content = new OnlineContent(services.GetRequiredService<ResourceManager>(), registration, endpoints.Keys.ToArray(), text, initialized, labels, detail, rich, drawingCpuBytes, fillMethod == FillMethod2D.GpuScanline && Environment.GetEnvironmentVariable("LUMYTE_PROGRESSIVE_DRAWING") != "0"));
         await using UiApplication app = builder.Build();
         Task run = app.RunAsync();
         try
@@ -122,7 +222,7 @@ internal static class OpenFreeMapSample
 
             if (verify)
             {
-                using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+                using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(detailComparison is not null ? 20 : benchmark is null && profileInput is null && drawingComparison is null && fillComparison is null ? 2 : 10));
                 await WaitForTilesAsync();
                 OnlineContent ready = content!;
                 var page = new UiAutomationPage(ready.Context!.Automation);
@@ -158,8 +258,54 @@ internal static class OpenFreeMapSample
                 }
 
                 await WaitForTilesAsync();
+                if (virtualProfile is not null)
+                {
+                    await MapVirtualScrollProfile.RunAsync(ready.Context.Automation, ready.Map, virtualProfile, deadline.Token);
+                }
+
+                if (contentProfile is not null)
+                {
+                    await MapDrawingContentProfile.RunAsync(ready.Context.Automation, ready.Map, contentProfile, deadline.Token);
+                }
+
+                if (navigationCheck is not null)
+                {
+                    await MapNavigationCheck.RunAsync(ready.Context.Automation, ready.Map, page, WaitForTilesAsync, navigationCheck, deadline.Token, fillMethod == FillMethod2D.GpuScanline ? () => FillMethodDesktopPreview.WaitForSettledAsync(deadline.Token) : null);
+                }
+
+                if (profileInput is not null)
+                {
+                    await MapInputProfile.RunAsync(ready.Context.Automation, () => ready.Map.Camera, profileInput, deadline.Token);
+                }
+
+                if (benchmark is not null)
+                {
+                    await MapGpuBenchmark.RunAsync(ready.Context.Automation, benchmark, deadline.Token);
+                }
+
+                if (drawingComparison is not null)
+                {
+                    await StrokeMethodBenchmark.RunAsync(ready.Context.Automation, () => ready.Map.Camera, drawingComparison, deadline.Token);
+                }
+
+                if (fillComparison is not null)
+                {
+                    await FillMethodBenchmark.RunMapAsync(ready.Context.Automation, WaitForTilesAsync, fillComparison);
+                }
+
+                if (detailComparison is not null)
+                {
+                    await MapDetailBenchmark.RunAsync(ready.Context.Automation, ready.Map, ready.SetDetail, WaitForTilesAsync, labels, detailComparison, deadline.Token);
+                }
+
                 if (screenshot is not null)
                 {
+                    if (desktop && fillMethod == FillMethod2D.GpuScanline)
+                    {
+                        await FillMethodDesktopPreview.WaitForSettledAsync(deadline.Token);
+                        Console.WriteLine($"fill-preview settled: {FillMethodDesktopPreview.IsSettled}");
+                    }
+
                     byte[] png;
                     if (offscreen)
                     {
@@ -175,8 +321,11 @@ internal static class OpenFreeMapSample
                     await File.WriteAllBytesAsync(screenshot, png, deadline.Token);
                 }
 
-                await app.Dispatcher.InvokeAsync(() => Console.WriteLine($"OpenFreeMap live tiles ready: {ready.Map.ReadyVisibleTiles}/{ready.Map.VisibleTiles.Count}; pan and wheel verified; camera={ready.Map.Camera}; {(desktop ? "desktop GPU" : offscreen ? "wgpu offscreen GPU, no presentation" : "headless record-only")}."), deadline.Token);
-                await app.StopAsync();
+                await app.Dispatcher.InvokeAsync(() => Console.WriteLine($"OpenFreeMap live tiles ready: {ready.Map.ReadyVisibleTiles}/{ready.Map.VisibleTiles.Count}; pan and wheel verified; camera={ready.Map.Camera}; labels={ready.Map.LastRecordedLabels}; names={labels.PreparedNames}; drawingContents={ready.Map.ReadyDrawingContents}; drawingCpuBytes={ready.Map.RetainedDrawingCpuBytes}; drawingBuilds={ready.Map.PendingDrawingBuilds}; drawingError={ready.Map.DrawingBuildError?.Message}; {(desktop ? "desktop GPU" : offscreen ? "wgpu offscreen GPU, no presentation" : "headless record-only")}."), deadline.Token);
+                if (!keepOpen)
+                {
+                    await app.StopAsync();
+                }
 
                 async Task WaitForTilesAsync()
                 {
@@ -198,6 +347,7 @@ internal static class OpenFreeMapSample
         finally
         {
             await app.StopAsync();
+            Lumyte.UI.Application.UiHostPresenter.PreviewFactory = null;
         }
     }
 
@@ -302,26 +452,25 @@ internal static class OpenFreeMapSample
     {
         private readonly ParleyTextLayoutProvider _text;
         private readonly TaskCompletionSource _initialized;
+        private readonly OnlineLabelCatalog _labels;
+        private readonly bool _rich;
+        private bool _stopping;
 
-        internal OnlineContent(ResourceManager resources, HttpMvtRegistration registration, MapTileId[] tiles, ParleyTextLayoutProvider text, TaskCompletionSource initialized)
+        internal OnlineContent(ResourceManager resources, HttpMvtRegistration registration, MapTileId[] tiles, ParleyTextLayoutProvider text, TaskCompletionSource initialized, OnlineLabelCatalog labels, MapDetail detail, bool rich, long drawingCpuBytes, bool deferTileDrawing = false)
         {
             _text = text;
             _initialized = initialized;
 
-            // Keep the executable example to validated water fills and road strokes.
-            // Dense building/transportation-area fills need separate renderer validation.
-            var style = new MapStyle(MvtDecoder.OpenMapTilesSchemaId, "openfreemap-base-v1", new(0.95f, 0.94f, 0.90f, 1), [
-                new("water", new(0.60f, 0.77f, 0.88f, 1)),
-                new("transportation", new(0.72f, 0.68f, 0.62f, 1), new StrokeStyle2D { Width = 5 }),
-                new("transportation", new(1, 0.99f, 0.94f, 1), new StrokeStyle2D { Width = 3 }),
-            ]);
-            Map = new(resources, new OnlineTileSet(registration), style, new MapSessionOptions { SelectVisibleTiles = true, MaxResidentTiles = 75, MaxPendingTiles = 75, MaxResidentCpuBytes = 512 * 1024 * 1024, MaxRecordingCpuBytes = 512 * 1024 * 1024 }, tiles);
+            (_labels, Detail, _rich) = (labels, detail, rich);
+            Map = new(resources, new OnlineTileSet(registration), labels.Style(detail), new MapSessionOptions { VirtualizeDrawingContent = Environment.GetEnvironmentVariable("LUMYTE_VIRTUAL_SCROLL") != "0", DeferUnpreparedTileDrawing = deferTileDrawing, SelectVisibleTiles = true, MaxResidentTiles = 75, MaxPendingTiles = 75, MaxRetainedDrawingCpuBytes = drawingCpuBytes, MaxResidentCpuBytes = rich ? 2L * 1024 * 1024 * 1024 : 512 * 1024 * 1024, MaxRecordingCpuBytes = rich ? 2L * 1024 * 1024 * 1024 : 512 * 1024 * 1024, MaxLabelCandidates = 65536, MaxLabels = 512 }, tiles);
             Map.SetCamera(new(139.7671, 35.6812, 14));
         }
 
         public MapSession Map { get; }
 
         public UiApplicationWindowContext? Context { get; private set; }
+
+        public MapDetail Detail { get; private set; }
 
         public bool IsStopped => Map.IsStopped;
 
@@ -332,24 +481,53 @@ internal static class OpenFreeMapSample
                 throw new InvalidOperationException($"Live tile load failed: {string.Join("; ", Map.Failures)}", Map.MaintenanceFailure);
             }
 
-            return Context is not null && Map.VisibleTiles.Count > 0 && Map.ReadyVisibleTiles == Map.VisibleTiles.Count && Map.InFlightTiles == 0;
+            return Context is not null && Map.VisibleTiles.Count > 0 && Map.ReadyVisibleTiles == Map.VisibleTiles.Count && Map.InFlightTiles == 0 && _labels.PendingNames == 0;
         }
 
         public async ValueTask InitializeAsync(UiApplicationWindowContext context, CancellationToken cancellationToken)
         {
             Context = context;
-            Lumyte.UI.Compose.Definitions.Grid root = Grid(rows: new UiGridTrack[] { new(28), new(1, true), new(28) })[
-                Text(value: "TOKYO  |  Drag to pan • Wheel to zoom  |  Bounded demo, zoom 12–14; no place labels", layoutProvider: _text, with: [Grid.Cell()]),
-                SizedBox(with: [Grid.Cell(row: 1)])[new MapView { Session = Map, ClipToBounds = true, TestId = "map" }],
-                Text(value: "OpenFreeMap | © OpenMapTiles | © OpenStreetMap contributors — openstreetmap.org/copyright", layoutProvider: _text, with: [Grid.Cell(row: 2)])];
+            Lumyte.UI.Compose.Definitions.Grid controls = Grid(columns: new UiGridTrack[] { new(1, true), new(1, true), new(1, true), new(1, true) }, with: [Grid.Cell(row: 1)]);
+            string[] captions = ["基本", "建物・緑地", "地名・道路名・POI", "高密度ラベル"];
+            var buttons = new List<Lumyte.UI.Compose.Definitions.Widget>();
+            foreach (MapDetail mode in Enum.GetValues<MapDetail>())
+            {
+                buttons.Add(Button(onClick: () => SetDetail(mode), testId: $"detail-{mode}", with: [Grid.Cell(column: (int)mode)])[Panel()[Rectangle(fill: new SRgba<float>(0.90f, 0.92f, 0.93f, 1)), Text(value: captions[(int)mode], layoutProvider: _text)]]);
+            }
+
+            controls.Children.Initialize(buttons.ToArray());
+
+            Lumyte.UI.Compose.Definitions.Grid root = Grid(rows: new UiGridTrack[] { new(28), new(_rich ? 32 : 0), new(1, true), new(28) })[
+                Text(value: _rich ? "TOKYO | Drag to pan • Wheel to zoom | 表示密度をボタンで切り替え" : "TOKYO  |  Drag to pan • Wheel to zoom  |  Bounded demo, zoom 12–14; no place labels", layoutProvider: _text, with: [Grid.Cell()]),
+                controls,
+                SizedBox(with: [Grid.Cell(row: 2)])[new MapView { Session = Map, ClipToBounds = true, TestId = "map" }],
+                Text(value: "OpenFreeMap | © OpenMapTiles | © OpenStreetMap contributors — openstreetmap.org/copyright", layoutProvider: _text, with: [Grid.Cell(row: 3)])];
             Lumyte.UI.Compose.Definitions.Panel screen = Panel()[Rectangle(fill: new SRgba<float>(0.98f, 0.98f, 0.97f, 1)), root];
             await context.View.SetInitialRootAsync(screen, cancellationToken);
             _initialized.TrySetResult();
         }
 
-        public void Advance() => Map.Advance();
+        public void Advance()
+        {
+            Map.Advance();
+            if (!_stopping && _labels.Prepare() && Detail is MapDetail.Labels or MapDetail.Dense)
+            {
+                Map.SetStyle(_labels.Style(Detail));
+            }
+        }
 
-        public void BeginStop() => Map.BeginStop();
+        public void SetDetail(MapDetail detail)
+        {
+            Detail = detail;
+            Map.SetStyle(_labels.Style(detail));
+            Console.WriteLine($"map-detail: {detail}, prepared names={_labels.PreparedNames}, pending={_labels.PendingNames}");
+        }
+
+        public void BeginStop()
+        {
+            _stopping = true;
+            Map.BeginStop();
+        }
 
         public ValueTask RetireAsync() => Map.DisposeAsync();
 
@@ -358,7 +536,7 @@ internal static class OpenFreeMapSample
         public ValueTask RebuildGraphicsAsync(UiApplicationWindowContext context) => ValueTask.CompletedTask;
     }
 
-    private sealed class OnlineTileSet(HttpMvtRegistration registration) : MapTileSet("openfreemap-tokyo", registration.Policy.Scope.AbsolutePath, MvtDecoder.OpenMapTilesSchemaId, 12, 14, "© OpenMapTiles; © OpenStreetMap contributors", registration.Mvt.Profile)
+    private sealed class OnlineTileSet(HttpMvtRegistration registration) : MapTileSet("openfreemap-tokyo", registration.Policy.Scope.AbsolutePath, registration.Mvt.Schema == MvtSchema.OpenMapTilesCartography ? MapTileSchemaIds.OpenMapTilesCartography : MvtDecoder.OpenMapTilesSchemaId, 12, 14, "© OpenMapTiles; © OpenStreetMap contributors", registration.Mvt.Profile)
     {
         public override ResourceKey<MapTileContent> GetKey(MapTileId id) => registration.GetKey(id);
     }

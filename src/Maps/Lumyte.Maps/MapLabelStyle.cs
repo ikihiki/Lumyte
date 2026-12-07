@@ -10,6 +10,7 @@ public sealed class MapLabelStyle
 {
     private readonly Dictionary<string, TextLayout2D> _layouts;
     private readonly Dictionary<string, long> _charges;
+    private readonly HashSet<TextLayout2D> _layoutIdentities = new(ReferenceEqualityComparer.Instance);
     private TextLayout2D? _symbol;
     private long _symbolCharge;
     private double _visibilityMargin;
@@ -77,6 +78,7 @@ public sealed class MapLabelStyle
             _visibilityMargin = Math.Max(_visibilityMargin, MeasureVisibilityMargin(layout, offset, haloWidth, collisionPadding));
             long charge = Charge(layout, haloWidth);
             _layouts.Add(text, layout);
+            _layoutIdentities.Add(layout);
             _charges.Add(text, charge);
         }
 
@@ -122,6 +124,8 @@ public sealed class MapLabelStyle
         style._visibilityMargin = MeasureVisibilityMargin(symbol, offset, 0, style.CollisionPadding);
         return style;
     }
+
+    internal bool ContainsLayout(TextLayout2D layout) => ReferenceEquals(_symbol, layout) || _layoutIdentities.Contains(layout);
 
     internal bool TryGet(MapTileFeature feature, out TextLayout2D? layout, out long charge)
     {

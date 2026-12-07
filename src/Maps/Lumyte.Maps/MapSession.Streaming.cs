@@ -200,8 +200,11 @@ public sealed partial class MapSession
     private void Retire(Entry entry)
     {
         _displayDirty |= entry.Lease is not null;
+        ClearDrawingContents(entry);
         entry.Lease?.Dispose();
         entry.Lease = null;
+        ClearRecordingCosts(entry);
+        ClearDrawingPaths(entry);
         entry.Reference?.Dispose();
         entry.Reference = null;
         entry.Retiring = true;
@@ -245,6 +248,7 @@ public sealed partial class MapSession
 
     private async Task DisposeOwnedAsync()
     {
+        await DisposeDrawingContentsAsync().ConfigureAwait(false);
         foreach (Entry entry in _entries)
         {
             if (entry.Operation is { } operation)

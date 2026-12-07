@@ -1,5 +1,6 @@
 using System.Numerics;
 using Lumyte.Execution;
+using Lumyte.Graphics.Drawing2D;
 using Lumyte.Resources;
 
 namespace Lumyte.Maps;
@@ -9,9 +10,9 @@ public sealed partial class MapSession : IAsyncDisposable
 {
     private readonly ResourceManager _resources;
     private readonly MapMaintenanceCoordinator _coordinator;
-    private readonly MapStyle _style;
     private readonly MapSessionOptions _options;
     private readonly List<Entry> _entries;
+    private MapStyle _style;
     private MapTileSet _tiles;
     private Vector2 _viewport;
     private object? _attachment;
@@ -36,20 +37,14 @@ public sealed partial class MapSession : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(fixedTiles);
         if (tiles.SchemaId != style.SchemaId || options.MaxPendingTiles <= 0 || options.MaxInFlightTiles <= 0
             || options.MaxCompletedTiles <= 0 || options.MaxPublicationsPerAdvance <= 0 || options.MaxRecordingCpuBytes <= 0
-            || options.MaxResidentCpuBytes < tiles.LoadProfile.MaxReservationBytesPerTile
+            || options.MaxRetainedDrawingCpuBytes < 0 || options.MaxResidentCpuBytes < tiles.LoadProfile.MaxReservationBytesPerTile
             || fixedTiles.Count > options.MaxPendingTiles || options.MaxLabelCandidates is < 1 or > 65536
             || options.MaxLabels < 1 || options.MaxLabels > options.MaxLabelCandidates)
         {
             throw new ArgumentException("Schema or fixed-session budgets are invalid.", nameof(options));
         }
 
-        bool openMapTiles = style.SchemaId == MapTileSchemaIds.OpenMapTilesBaseGeometry;
-        if (style.Layers.Any(layer => openMapTiles
-            ? layer.SourceLayer is not ("transportation" or "water" or "building")
-            : layer.SourceLayer is not ("roads" or "water" or "buildings" or "poi" or "railways" or "waterways" or "landuse" or "landcover" or "parks" or "boundaries" or "aeroways")))
-        {
-            throw new ArgumentException("Style layers must belong to the explicitly selected base-geometry schema.", nameof(style));
-        }
+        ValidateStyleLayers(style);
 
         _resources = resources;
         _coordinator = MapMaintenanceCoordinator.For(resources);
@@ -93,10 +88,13 @@ public sealed partial class MapSession : IAsyncDisposable
     /// <summary>Gets the display dependency revision.</summary>
     public ulong DisplayRevision { get; private set; }
 
+    /// <summary>Gets accepted labels and symbols in the last successful recording, not GPU execution.</summary>
+    public int LastRecordedLabels { get; private set; }
+
     /// <summary>Gets a value indicating whether stop reached producer quiescence; established quiescence remains stable during retirement.</summary>
     /// <remarks>DisposeAsync owns final cleanup completion. Starting disposal before terminal collection does not establish quiescence.</remarks>
-    public bool IsStopped => _retirementQuiescent || (_spatial ? SpatialStopped : _stopping && _maintenance is null
-        && !_maintenanceRequired && _maintenanceFailure is null && _entries.All(entry => entry.Operation is null));
+    public bool IsStopped => _retirementQuiescent || (_drawingBuilds.Count == 0 && (_virtualContents?.ActiveBuilds ?? 0) == 0 && (_spatial ? SpatialStopped : _stopping && _maintenance is null
+        && !_maintenanceRequired && _maintenanceFailure is null && _entries.All(entry => entry.Operation is null)));
 
     /// <summary>Gets storage charged in full even for shared manager cache hits.</summary>
     public long ResidentCpuBytes => _entries.Sum(entry => entry.Charge);
@@ -145,6 +143,34 @@ public sealed partial class MapSession : IAsyncDisposable
         }
 
         _attachment = null;
+    }
+
+    /// <summary>Replaces immutable same-schema style on the serialized owner without starting I/O or shaping text.</summary>
+    /// <param name="style">Prepared style matching the current tile schema.</param>
+    public void SetStyle(MapStyle style)
+    {
+        Enter(true);
+        try
+        {
+            ArgumentNullException.ThrowIfNull(style);
+            if (style.SchemaId != _tiles.SchemaId)
+            {
+                throw new ArgumentException("Style schema must match the current tile set.", nameof(style));
+            }
+
+            ValidateStyleLayers(style);
+            if (!ReferenceEquals(style, _style))
+            {
+                _style = style;
+                InvalidateDrawingStyles();
+                _demandDirty = true;
+                Notify();
+            }
+        }
+        finally
+        {
+            _entered = false;
+        }
     }
 
     /// <summary>Changes projection and finite-set demand without starting I/O.</summary>
@@ -199,6 +225,7 @@ public sealed partial class MapSession : IAsyncDisposable
         Enter(false);
         try
         {
+            AdvanceDrawingContents();
             if (_spatial)
             {
                 AdvanceSpatial();
@@ -262,7 +289,7 @@ public sealed partial class MapSession : IAsyncDisposable
             {
                 foreach (Entry entry in _entries)
                 {
-                    if (entry.Dispatched || (_options.SelectVisibleTiles && !IsVisible(entry.Id)) || InFlightTiles >= Math.Min(_options.MaxInFlightTiles, _options.MaxCompletedTiles)
+                    if (entry.Dispatched || (_options.SelectVisibleTiles && !IsVisible(entry.Id) && !_virtualPrefetch.Contains(entry.Id)) || InFlightTiles >= Math.Min(_options.MaxInFlightTiles, _options.MaxCompletedTiles)
                         || ResidentCpuBytes > _options.MaxResidentCpuBytes - _tiles.LoadProfile.MaxReservationBytesPerTile)
                     {
                         continue;
@@ -308,6 +335,12 @@ public sealed partial class MapSession : IAsyncDisposable
         try
         {
             _stopping = true;
+            _virtualContents?.Dispose();
+            foreach (DrawingBuild build in _drawingBuilds)
+            {
+                build.Cancellation.Cancel();
+            }
+
             if (_spatial)
             {
                 _entries.RemoveAll(entry => entry.Operation is null && entry.Lease is null && !entry.Retiring);
@@ -348,6 +381,19 @@ public sealed partial class MapSession : IAsyncDisposable
         return new(_disposeTask);
     }
 
+    private static void ValidateStyleLayers(MapStyle style)
+    {
+        if (style.Layers.Any(layer => style.SchemaId switch
+        {
+            MapTileSchemaIds.OpenMapTilesCartography => layer.SourceLayer is not ("transportation" or "building" or "water" or "landcover" or "landuse" or "park" or "waterway" or "boundary" or "place" or "poi" or "transportation_name" or "water_name"),
+            MapTileSchemaIds.OpenMapTilesBaseGeometry => layer.SourceLayer is not ("transportation" or "water" or "building"),
+            _ => layer.SourceLayer is not ("roads" or "water" or "buildings" or "poi" or "railways" or "waterways" or "landuse" or "landcover" or "parks" or "boundaries" or "aeroways"),
+        }))
+        {
+            throw new ArgumentException("Style layers must belong to the explicitly selected schema.", nameof(style));
+        }
+    }
+
     private Task DisposeCoreAsync() => DisposeOwnedAsync();
 
     private void Enter(bool changing)
@@ -371,6 +417,14 @@ public sealed partial class MapSession : IAsyncDisposable
 
     private sealed class Entry(MapTileId id)
     {
+        internal Dictionary<MapStyleLayer, RecordingCost> RecordingCosts { get; } = new(ReferenceEqualityComparer.Instance);
+
+        internal Dictionary<MapTileFeature, (uint Extent, Path2D Path)> DrawingPaths { get; } = new(ReferenceEqualityComparer.Instance);
+
+        internal double DrawingPathSize { get; set; }
+
+        internal long DrawingPathBytes { get; set; }
+
         internal MapTileId Id { get; } = id;
 
         internal MapTileSet? Tiles { get; init; }

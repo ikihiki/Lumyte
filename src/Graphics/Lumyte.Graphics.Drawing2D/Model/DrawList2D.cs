@@ -19,12 +19,36 @@ public sealed class DrawList2D
     private readonly IReadOnlyList<DrawingCommand2D>? _commands;
     private DrawingContentPages2D? _retainedPages;
     private DrawList2D? _materialized;
+    private DrawingContentProjection2D? _projection;
 
     internal DrawList2D(IEnumerable<DrawingCommand2D> commands)
     {
         DrawingCommand2D[] ordered = commands.ToArray();
         _commands = Array.AsReadOnly(ordered);
         Count = ordered.Length;
+        foreach (DrawingCommand2D command in ordered)
+        {
+            if (command is ContentReferenceCommand2D reference)
+            {
+                NeedsProjection = true;
+                foreach (ContentReferenceCommand2D.Instance instance in reference.Instances)
+                {
+                    ReferenceDepth = Math.Max(ReferenceDepth, instance.Content.ReferenceDepth + 1);
+                    ExpandedCount = checked(ExpandedCount + instance.Content.ExpandedCount + 1);
+                }
+            }
+            else
+            {
+                ExpandedCount++;
+                NeedsProjection |= command is StrokePathCommand2D { Style.MetricSpace: StrokeMetricSpace2D.ContentParent } or DrawLineCommand2D { Style.MetricSpace: StrokeMetricSpace2D.ContentParent };
+            }
+        }
+
+        if (ReferenceDepth > 64 || (NeedsProjection && ExpandedCount > 1_000_000))
+        {
+            throw new NotSupportedException("Referenced content exceeds its depth or expanded work budget.");
+        }
+
         _typeOffsets = new int[ordered.Length];
         var fillRect = new List<FillRectCommand2D>();
         var fillRoundedRect = new List<FillRoundedRectCommand2D>();
@@ -105,14 +129,40 @@ public sealed class DrawList2D
     {
         _retainedPages = pages;
         Count = pages.Count;
+        ReferenceDepth = pages.Pages.Count == 0 ? 0 : pages.Pages.Max(page => page.ReferenceDepth);
+        ExpandedCount = pages.Pages.Sum(page => page.ExpandedCount);
+        NeedsProjection = pages.Pages.Any(page => page.NeedsProjection);
     }
 
-    /// <summary>Gets the number of immutable drawing commands in painter order.</summary>
+    /// <summary>Gets the direct command count; a content reference counts once regardless of its children.</summary>
     public int Count { get; }
 
     internal bool HasRetainedPages => Volatile.Read(ref _retainedPages) is not null;
 
-    internal IReadOnlyList<DrawingCommand2D> Commands => _commands ?? Materialize().Commands;
+    internal int ReferenceDepth { get; }
+
+    internal long ExpandedCount { get; }
+
+    internal bool NeedsProjection { get; }
+
+    internal IReadOnlyList<DrawingCommand2D> DirectCommands => _commands ?? Materialize().DirectCommands;
+
+    internal DrawingContentProjection2D Projection
+    {
+        get
+        {
+            DrawingContentProjection2D? value = Volatile.Read(ref _projection);
+            if (value is null)
+            {
+                value = new(this);
+                value = Interlocked.CompareExchange(ref _projection, value, null) ?? value;
+            }
+
+            return value;
+        }
+    }
+
+    internal IReadOnlyList<DrawingCommand2D> Commands => NeedsProjection ? Projection : DirectCommands;
 
     internal DrawingContentPages2D RetainedPages
     {
@@ -129,6 +179,24 @@ public sealed class DrawList2D
         }
     }
 
+    internal IEnumerable<DrawingCommandPlacement2D> Placements()
+    {
+        if (NeedsProjection)
+        {
+            foreach (DrawingCommandPlacement2D placement in Projection.Placements())
+            {
+                yield return placement;
+            }
+        }
+        else
+        {
+            foreach (DrawingCommand2D command in DirectCommands)
+            {
+                yield return new(command, command.State, System.Numerics.Matrix3x2.Identity, System.Numerics.Matrix3x2.Identity);
+            }
+        }
+    }
+
     internal DrawList2D WithPage(int index, DrawList2D replacement)
     {
         DrawingContentPages2D original = RetainedPages;
@@ -139,6 +207,24 @@ public sealed class DrawList2D
     internal ReadOnlyMemory<TCommand> GetCommands<TCommand>(int orderStart, int count)
         where TCommand : DrawingCommand2D
     {
+        if (NeedsProjection)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(orderStart);
+            ArgumentOutOfRangeException.ThrowIfNegative(count);
+            if (orderStart > Commands.Count - count)
+            {
+                throw new ArgumentOutOfRangeException(nameof(count));
+            }
+
+            var result = new TCommand[count];
+            for (int index = 0; index < count; index++)
+            {
+                result[index] = Commands[orderStart + index] as TCommand ?? throw new ArgumentException("The range must contain one command type.");
+            }
+
+            return result;
+        }
+
         if (_commands is null)
         {
             return Materialize().GetCommands<TCommand>(orderStart, count);
@@ -227,7 +313,7 @@ public sealed class DrawList2D
             return materialized;
         }
 
-        materialized = new(_retainedPages!.Pages.SelectMany(page => page.Commands));
+        materialized = new(_retainedPages!.Pages.SelectMany(page => page.DirectCommands));
         return Interlocked.CompareExchange(ref _materialized, materialized, null) ?? materialized;
     }
 }

@@ -1,0 +1,147 @@
+#include "lumyte.slang"
+struct StrokeComputeArguments2D
+{
+    GpuBufferRef<float4> Geometry; GpuBufferRef<float4> Frame;
+    GpuRWBufferRef<uint> Coverage;
+    uint First; uint Tasks; uint MaximumPrimitives; uint Tuning;
+};
+ConstantBuffer<StrokeComputeArguments2D> arguments;
+// One workgroup owns a physical row. Only these shared ORs are atomic;
+// the final 16-sample mask has exactly one global writer per pixel.
+groupshared float crossings[2048];
+groupshared int winding[2048];
+groupshared Atomic<uint> hits[2048];
+groupshared uint4 selectedTask;
+[shader("compute")]
+[numthreads(128,1,1)]
+void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex)
+{
+    uint taskIndex=group.x+group.y*65535;
+    if(taskIndex>=arguments.Tasks) return;
+    uint4 task;
+    if((arguments.Tuning&2)!=0)
+    {
+        if(lane==0)
+        {
+            // CPU supplies one visible interval per retained bucket/block, not one task per row.
+            uint count=asuint(arguments.Frame.Load(arguments.First).x);
+            uint low=0,high=count;
+            while(low<high)
+            {
+                uint middle=(low+high)/2;
+                uint end=asuint(arguments.Frame.Load(arguments.First+1+middle).x);
+                if(end<=taskIndex) low=middle+1; else high=middle;
+            }
+            uint4 range=asuint(arguments.Frame.Load(arguments.First+1+low));
+            uint previous=low==0 ? 0 : asuint(arguments.Frame.Load(arguments.First+low).x);
+            task=asuint(arguments.Geometry.Load(range.z+taskIndex-previous));
+            task.x=range.y;
+            task.y=uint(int(task.y)+int(range.w));
+            selectedTask=task;
+        }
+        GroupMemoryBarrierWithGroupSync();
+        task=selectedTask;
+    }
+    else task=asuint(arguments.Frame.Load(arguments.First+taskIndex));
+    uint shape=task.x>>1;
+    bool evenOdd=(task.x&1)!=0;
+    float4 bounds=arguments.Frame.Load(shape*7+2),clip=arguments.Frame.Load(shape*7+6);
+    uint width=uint(bounds.z),padded=arguments.MaximumPrimitives;
+    bool retained=(arguments.Tuning&1)!=0;
+    float2 shift=retained ? arguments.Frame.Load(shape*7).zw : float2(0,0);
+    for(uint x=lane;x<width;x+=128) hits[x].store(0);
+    GroupMemoryBarrierWithGroupSync();
+    for(uint sy=0;sy<4;sy++)
+    {
+        float sampleY=float(task.y)+(float(sy)+0.5)/4;
+        bool visible=sampleY>=clip.y && sampleY<clip.w;
+        for(uint i=lane;i<padded;i+=128)
+        {
+            float x=3.402823466e+38;
+            int direction=0;
+            if(i<task.w && visible)
+            {
+                uint reference=(task.z&0x7fffffffu)+i;
+                uint edgeIndex;
+                if(retained)
+                {
+                    uint4 packed=(task.z&0x80000000u)!=0 ? asuint(arguments.Geometry.Load(reference/4)) : asuint(arguments.Frame.Load(reference/4));
+                    edgeIndex=packed[reference%4];
+                }
+                else edgeIndex=asuint(arguments.Frame.Load(reference).x);
+                float4 edge=arguments.Geometry.Load(edgeIndex)+shift.xyxy;
+                if((edge.y<=sampleY && edge.w>sampleY)||(edge.w<=sampleY && edge.y>sampleY))
+                {
+                    x=edge.x+(sampleY-edge.y)*(edge.z-edge.x)/(edge.w-edge.y);
+                    direction=edge.w>edge.y ? 1 : -1;
+                }
+            }
+            crossings[i]=x;
+            winding[i]=direction;
+        }
+        GroupMemoryBarrierWithGroupSync();
+        // Bitonic sort. The padded length is a root uniform, bucketed on CPU;
+        // every lane reaches every barrier even for empty/clipped rows.
+        for(uint size=2;size<=padded;size*=2)
+        {
+            for(uint stride=size/2;stride>0;stride/=2)
+            {
+                for(uint i=lane;i<padded;i+=128)
+                {
+                    uint other=i^stride;
+                    if(other>i && ((crossings[i]>crossings[other])==((i&size)==0)))
+                    {
+                        float tx=crossings[i]; crossings[i]=crossings[other]; crossings[other]=tx;
+                        int tw=winding[i]; winding[i]=winding[other]; winding[other]=tw;
+                    }
+                }
+                GroupMemoryBarrierWithGroupSync();
+            }
+        }
+        // Blelloch exclusive prefix sum of signed crossing directions.
+        for(uint stride=1;stride<padded;stride*=2)
+        {
+            for(uint i=(lane+1)*stride*2-1;i<padded;i+=128*stride*2)
+                winding[i]+=winding[i-stride];
+            GroupMemoryBarrierWithGroupSync();
+        }
+        if(lane==0) winding[padded-1]=0;
+        GroupMemoryBarrierWithGroupSync();
+        for(uint stride=padded/2;stride>0;stride/=2)
+        {
+            for(uint i=(lane+1)*stride*2-1;i<padded;i+=128*stride*2)
+            {
+                int left=winding[i-stride];
+                winding[i-stride]=winding[i];
+                winding[i]+=left;
+            }
+            GroupMemoryBarrierWithGroupSync();
+        }
+        // Each inside interval is filled in bulk. Boundary pixels retain
+        // the same four horizontal sample locations as the other backends.
+        for(uint i=lane;i+1<padded;i+=128)
+        {
+            int value=winding[i+1];
+            bool inside=evenOdd ? ((value&1)!=0) : value!=0;
+            float low=max(max(crossings[i],clip.x),bounds.x);
+            float high=min(min(crossings[i+1],clip.z),bounds.x+bounds.z);
+            if(inside && high>low)
+            {
+                uint first=uint(ceil(low*4-0.5)),end=uint(ceil(high*4-0.5));
+                if(end>first)
+                {
+                    for(uint px=first/4;px<=(end-1)/4;px++)
+                    {
+                        uint a=max(first,px*4)-px*4,b=min(end,(px+1)*4)-px*4;
+                        uint bits=((1u<<(b-a))-1)<<(a+sy*4);
+                        hits[px-uint(bounds.x)].or(bits);
+                    }
+                }
+            }
+        }
+        GroupMemoryBarrierWithGroupSync();
+    }
+    uint2 atlas=uint2(arguments.Frame.Load(shape*7+3).xy);
+    for(uint x=lane;x<width;x+=128)
+        arguments.Coverage.Store((atlas.y+task.y-uint(bounds.y))*2048+atlas.x+x,hits[x].load());
+}

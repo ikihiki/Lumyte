@@ -20,9 +20,9 @@ internal static class ImageResourceRegistry2D
     internal static IDisposable Retain(IEnumerable<DrawList2D> contents)
     {
         var resources = new HashSet<Resource>();
-        foreach (DrawList2D content in contents)
+        foreach (DrawList2D content in DrawingContentGraph2D.Sources(contents))
         {
-            foreach (DrawImageCommand2D command in content.Commands.OfType<DrawImageCommand2D>())
+            foreach (DrawImageCommand2D command in content.DirectCommands.OfType<DrawImageCommand2D>())
             {
                 if (_resources.TryGetValue(command.Image, out Resource? resource))
                 {

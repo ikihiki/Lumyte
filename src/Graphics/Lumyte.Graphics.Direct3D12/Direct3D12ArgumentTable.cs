@@ -2,24 +2,36 @@ using Lumyte.Graphics.Abstractions;
 
 namespace Lumyte.Graphics.Direct3D12;
 
-internal sealed class Direct3D12ArgumentTable(Direct3D12Device owner, ArgumentTableDesc desc) : IArgumentTable
+internal sealed class Direct3D12ArgumentTable : IArgumentTable
 {
+    private readonly Direct3D12Device _owner;
     private readonly Dictionary<uint, ArgumentRegistration> _textures = new();
     private readonly Dictionary<uint, ArgumentRegistration> _samplers = new();
     private readonly Dictionary<uint, ArgumentRegistration> _buffers = new();
+    private IShaderReference[]? _registrations;
+    private Direct3D12ShaderBinding? _binding;
     private bool _disposed;
 
-    public uint TextureCapacity { get; } = desc.TextureCapacity;
+    internal Direct3D12ArgumentTable(Direct3D12Device owner, ArgumentTableDesc desc)
+    {
+        _owner = owner;
+        TextureCapacity = desc.TextureCapacity;
+        SamplerCapacity = desc.SamplerCapacity;
+        BufferCapacity = desc.BufferCapacity;
+        _owner.CountArgumentTableCreated();
+    }
 
-    public uint SamplerCapacity { get; } = desc.SamplerCapacity;
+    public uint TextureCapacity { get; }
 
-    public uint BufferCapacity { get; } = desc.BufferCapacity;
+    public uint SamplerCapacity { get; }
+
+    public uint BufferCapacity { get; }
 
     public IGpuRef<IGraphicsTextureView> WriteTexture(uint slot, IGraphicsTextureView view)
     {
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(view);
-        if (view is not Direct3D12TextureView resource || !ReferenceEquals(resource.Owner, owner) || (view.Texture.Usage & TextureUsage.Sampled) == 0)
+        if (view is not Direct3D12TextureView resource || !ReferenceEquals(resource.Owner, _owner) || (view.Texture.Usage & TextureUsage.Sampled) == 0)
         {
             throw new ArgumentException("A sampled view from the same device is required.", nameof(view));
         }
@@ -31,7 +43,7 @@ internal sealed class Direct3D12ArgumentTable(Direct3D12Device owner, ArgumentTa
     {
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(sampler);
-        if (sampler is not Direct3D12Sampler resource || !ReferenceEquals(resource.Owner, owner))
+        if (sampler is not Direct3D12Sampler resource || !ReferenceEquals(resource.Owner, _owner))
         {
             throw new ArgumentException("A sampler from the same device is required.", nameof(sampler));
         }
@@ -43,7 +55,7 @@ internal sealed class Direct3D12ArgumentTable(Direct3D12Device owner, ArgumentTa
         where T : unmanaged
     {
         ThrowIfDisposed();
-        if (range.Buffer is not Direct3D12Buffer<T> resource || !ReferenceEquals(resource.Owner, owner) || (resource.Usage & (BufferUsage.ShaderRead | BufferUsage.ShaderWrite)) == 0)
+        if (range.Buffer is not Direct3D12Buffer<T> resource || !ReferenceEquals(resource.Owner, _owner) || (resource.Usage & (BufferUsage.ShaderRead | BufferUsage.ShaderWrite)) == 0)
         {
             throw new ArgumentException("A shader buffer range from the same device is required.", nameof(range));
         }
@@ -67,7 +79,7 @@ internal sealed class Direct3D12ArgumentTable(Direct3D12Device owner, ArgumentTa
         where T : struct, IShaderArguments
     {
         ThrowIfDisposed();
-        if (range.Buffer is not Direct3D12ShaderDataBuffer<T> resource || !ReferenceEquals(resource.Owner, owner) || resource.Memory != MemoryPreference.Automatic)
+        if (range.Buffer is not Direct3D12ShaderDataBuffer<T> resource || !ReferenceEquals(resource.Owner, _owner) || resource.Memory != MemoryPreference.Automatic)
         {
             throw new ArgumentException("Shader data range belongs to another device.", nameof(range));
         }
@@ -77,11 +89,11 @@ internal sealed class Direct3D12ArgumentTable(Direct3D12Device owner, ArgumentTa
         return Write<T>(_buffers, BufferCapacity, slot, resource, range.Count, stride, checked(range.Offset * stride), checked(range.Count * stride));
     }
 
-    public void ReleaseTexture(uint slot) => Release(_textures, TextureCapacity, slot);
+    public void ReleaseTexture(uint slot) => Release(_textures, TextureCapacity, slot, 0);
 
-    public void ReleaseSampler(uint slot) => Release(_samplers, SamplerCapacity, slot);
+    public void ReleaseSampler(uint slot) => Release(_samplers, SamplerCapacity, slot, 1);
 
-    public void ReleaseBuffer(uint slot) => Release(_buffers, BufferCapacity, slot);
+    public void ReleaseBuffer(uint slot) => Release(_buffers, BufferCapacity, slot, 2);
 
     public void Dispose()
     {
@@ -90,6 +102,10 @@ internal sealed class Direct3D12ArgumentTable(Direct3D12Device owner, ArgumentTa
             return;
         }
 
+        _binding?.Dispose();
+        _binding = null;
+        _registrations = null;
+        _owner.CountArgumentTableDisposed();
         _textures.Clear();
         _samplers.Clear();
         _buffers.Clear();
@@ -99,27 +115,63 @@ internal sealed class Direct3D12ArgumentTable(Direct3D12Device owner, ArgumentTa
     internal IShaderReference[] SnapshotRegistrations()
     {
         ThrowIfDisposed();
-        return _textures.Values.Concat(_samplers.Values).Concat(_buffers.Values).Cast<IShaderReference>().ToArray();
+        if (_registrations is null)
+        {
+            _registrations = _textures.Values.Concat(_samplers.Values).Concat(_buffers.Values).Cast<IShaderReference>().ToArray();
+            _owner.CountArgumentSnapshotBuilt();
+        }
+
+        return _registrations;
     }
 
-    internal bool BelongsTo(Direct3D12Device device) => ReferenceEquals(owner, device);
+    internal Direct3D12ShaderBinding GetBinding(IShaderReference[] registrations)
+    {
+        ThrowIfDisposed();
+        if (!ReferenceEquals(registrations, SnapshotRegistrations()))
+        {
+            throw new InvalidOperationException("Argument table changed while recording a draw.");
+        }
+
+        if (_binding is null)
+        {
+            _binding = new(_owner, this, registrations);
+            _owner.CountArgumentBindingBuilt();
+        }
+
+        return _binding;
+    }
+
+    internal bool BelongsTo(Direct3D12Device device) => ReferenceEquals(_owner, device);
 
     internal void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
 
     private IGpuRef<T> Write<T>(Dictionary<uint, ArgumentRegistration> slots, uint capacity, uint slot, object resource, ulong count, ulong stride, ulong offset, ulong size, ShaderBufferAccess access = ShaderBufferAccess.ReadOnly)
     {
         ValidateSlot(capacity, slot);
+        _owner.CountArgumentRegistrationWritten();
+        if (slots.TryGetValue(slot, out ArgumentRegistration? existing) && ReferenceEquals(existing.Resource, resource)
+            && existing.OffsetInBytes == offset && existing.SizeInBytes == size && existing.Count == count && existing.BufferAccess == access)
+        {
+            return new GpuReference<T>(existing, count, stride, offset, size);
+        }
+
         var entry = new ArgumentRegistration(this, slot, resource, offset, size, count, access);
         var reference = new GpuReference<T>(entry, count, stride, offset, size);
+        _binding?.Write(entry);
         slots[slot] = entry;
+        _registrations = null;
         return reference;
     }
 
-    private void Release(Dictionary<uint, ArgumentRegistration> slots, uint capacity, uint slot)
+    private void Release(Dictionary<uint, ArgumentRegistration> slots, uint capacity, uint slot, uint kind)
     {
         ThrowIfDisposed();
         ValidateSlot(capacity, slot);
-        slots.Remove(slot);
+        if (slots.Remove(slot))
+        {
+            _binding?.Clear(kind, slot);
+            _registrations = null;
+        }
     }
 
     private void ValidateSlot(uint capacity, uint slot)

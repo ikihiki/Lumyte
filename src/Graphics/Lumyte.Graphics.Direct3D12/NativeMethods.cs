@@ -33,11 +33,20 @@ internal static partial class NativeMethods
     [LibraryImport(Library, EntryPoint = "buffer_unmap")]
     internal static partial void BufferUnmap(nint buffer, ulong size, int write);
 
+    [LibraryImport(Library, EntryPoint = "device_argument_stats")]
+    internal static partial void ArgumentStats(nint device, out ulong pages, out ulong live);
+
     [LibraryImport(Library, EntryPoint = "commands_create")]
     internal static partial int CommandsCreate(nint device, out nint commands);
 
     [LibraryImport(Library, EntryPoint = "commands_destroy")]
     internal static partial void CommandsDestroy(nint commands);
+
+    [LibraryImport(Library, EntryPoint = "commands_timing_begin")]
+    internal static partial int CommandsTimingBegin(nint commands);
+
+    [LibraryImport(Library, EntryPoint = "commands_timing_read")]
+    internal static partial int CommandsTimingRead(nint commands, out double milliseconds);
 
     [LibraryImport(Library, EntryPoint = "commands_finish")]
     internal static partial int CommandsFinish(nint commands);

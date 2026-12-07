@@ -141,6 +141,12 @@ internal static class DrawingRecordCompiler2D
                 continue;
             }
 
+            program.PrepareGeometryDraws(command, root, bounds);
+            if (program.GeometryDraws is { Length: 0 })
+            {
+                continue;
+            }
+
             if (!Fits(program, root, clip, default))
             {
                 Flush();
@@ -148,7 +154,11 @@ internal static class DrawingRecordCompiler2D
 
             if (!Fits(program, root, clip, default))
             {
-                throw new NotSupportedException("A single draw exceeds the fixed-record stream and resource budget.");
+                program.DisableGeometryOptimization(root);
+                if (!Fits(program, root, clip, default))
+                {
+                    throw new NotSupportedException("A single draw exceeds the fixed-record stream and resource budget.");
+                }
             }
 
             page.Add(command, program, root, bounds, clip);
