@@ -10,6 +10,7 @@ public abstract class GraphicsPipelineResource
         Owner = owner;
         Name = name;
         Allocation = allocation;
+        SessionDeclaration = allocation is null ? owner.NextSessionDeclaration() : null;
         InitialState = state;
         InitialScope = scope;
     }
@@ -33,6 +34,12 @@ public abstract class GraphicsPipelineResource
     internal TextureState InitialState { get; }
 
     internal BarrierScope InitialScope { get; }
+
+    internal object? SessionDeclaration { get; set; }
+
+    internal virtual object SessionDescriptor => GetType();
+
+    internal virtual long SessionBytes => 0;
 
     internal abstract IDisposable Create(IGraphicDevice device);
 

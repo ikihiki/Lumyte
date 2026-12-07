@@ -105,6 +105,20 @@ internal sealed class GraphicsTemplatePreparationContext
     /// <returns>This instance's value.</returns>
     public T Parameter<T>(GraphicsTemplateParameter<T> parameter) => CheckedInstance().Parameter(parameter);
 
+    internal T AcquireNative<T>(object descriptor, long bytes, Func<T> create, Action<T> own)
+        where T : IDisposable
+    {
+        GraphicsPipelineTemplateInstance instance = CheckedInstance();
+        if (instance.SessionAssets is { } assets)
+        {
+            return assets.Acquire(("preparation", descriptor), bytes, create);
+        }
+
+        T value = create();
+        own(value);
+        return value;
+    }
+
     internal void Close() => _active = false;
 
     private GraphicsPipelineTemplateInstance CheckedInstance()

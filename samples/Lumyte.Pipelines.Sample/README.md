@@ -131,3 +131,11 @@ original node references, environment parent chains and actual Command identity.
 The typed boundary example also verifies that ExitBoundary observes the incoming
 environment after the derived child plan completes and before the parent successor.
 It uses public common APIs in this existing sample executable, including NativeAOT.
+
+## 実行間の状態保持
+
+CpuPipelineDemo.Sessionsは公開APIだけで型付き状態スロットを宣言し、同じ
+CpuTemplateBindingから作る一回実行の結果をPipelineSessionで引き継ぐ。
+同じレイアウトを使う別セッションの独立性とResetAsyncも確認する。
+CooperativeとThreadPoolの両モードを実行し、既存のNativeAOT公開にも含める。
+GPUの同期や資産保持はこのCPU用の例では検証しない。

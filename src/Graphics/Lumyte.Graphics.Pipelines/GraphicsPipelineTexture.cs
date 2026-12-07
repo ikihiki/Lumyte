@@ -32,6 +32,10 @@ public sealed class GraphicsPipelineTexture : GraphicsPipelineResource
 
     internal override bool InitiallyInitialized => InitialState != TextureState.Undefined;
 
+    internal override object SessionDescriptor => Description;
+
+    internal override long SessionBytes => GraphicsPipelineSession.EstimateBytes(Description);
+
     internal override IDisposable Create(IGraphicDevice device) => device.CreateTexture(_desc!);
 
     internal override void Validate(TextureState state, BarrierScope scope)

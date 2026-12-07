@@ -35,6 +35,8 @@ internal class TestDevice : IGraphicDevice
 
     internal int Buffers { get; private set; }
 
+    internal List<IArgumentTable> Tables { get; } = [];
+
     public ValueTask WaitForRetirementAsync(CancellationToken cancellationToken = default) => throw new InvalidOperationException();
 
     public IGraphicsTexture CreateTexture(TextureDesc desc)
@@ -76,7 +78,12 @@ internal class TestDevice : IGraphicDevice
 
     public IGraphicsSampler CreateSampler(SamplerDesc desc) => new PublicGraphConsumerSampler(desc);
 
-    public IArgumentTable CreateArgumentTable(ArgumentTableDesc desc) => new PublicGraphConsumerTable(desc);
+    public IArgumentTable CreateArgumentTable(ArgumentTableDesc desc)
+    {
+        IArgumentTable table = new PublicGraphConsumerTable(desc);
+        Tables.Add(table);
+        return table;
+    }
 
     public IGraphicsShader CreateShader(ShaderArtifact artifact) => throw new NotSupportedException();
 

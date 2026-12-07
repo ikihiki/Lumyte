@@ -1,0 +1,256 @@
+using Lumyte.Graphics.Abstractions;
+
+namespace Lumyte.Graphics.Pipelines;
+
+/// <summary>Owns serial recording history. The caller must finish all GPU and recorded-command use before recording, resetting or disposing again.</summary>
+
+/// <remarks>No submission, GPU completion query or synchronization is performed. CPU calls must not overlap.</remarks>
+public sealed class GraphicsPipelineSession : IAsyncDisposable
+{
+    private readonly IGraphicDevice _device;
+    private readonly GraphicsSessionLayout _layout;
+    private readonly GraphicsPipelineSessionOptions _options;
+    private readonly ArgumentTableSessionCache _tables;
+    private readonly GraphicsSessionAssets _assets;
+    private readonly List<IDisposable> _retired = [];
+    private readonly GraphicsHistoryTexture[] _current;
+    private readonly GraphicsHistoryTexture[] _spare;
+    private bool _closed;
+    private bool _faulted;
+    private bool _busy;
+    private int _historyAllocation;
+
+    /// <summary>Initializes a new instance of the <see cref="GraphicsPipelineSession"/> class.Creates an independent session without allocating native images.</summary>
+    /// <param name="device">The borrowed recording device.</param>
+    /// <param name="layout">The frozen history declarations.</param>
+    /// <param name="options">The resident storage budget.</param>
+    public GraphicsPipelineSession(IGraphicDevice device, GraphicsSessionLayout layout, GraphicsPipelineSessionOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(options);
+        if (options.MaxResidentBytes <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options));
+        }
+
+        (_device, _layout, _options) = (device, layout, options);
+        _assets = new(options.MaxResidentBytes);
+        _tables = new(_assets.Reserve, _assets.Return);
+        _current = new GraphicsHistoryTexture[layout.Descriptions.Length];
+        _spare = new GraphicsHistoryTexture[_current.Length];
+    }
+
+    /// <summary>Records one invocation; success predicts resource states, not GPU completion.</summary>
+    /// <returns>The completed operation or declared value.</returns>
+    /// <param name="template">The immutable template to invoke.</param>
+    /// <param name="frame">The current borrowed input.</param>
+    /// <param name="commands">The caller-owned recording command buffer.</param>
+    /// <param name="cancellationToken">Cancels recording before publication.</param>
+    /// <typeparam name="TFrame">The frame input type.</typeparam>
+    /// <typeparam name="TOutput">The template output type.</typeparam>
+    public async ValueTask RecordAsync<TFrame, TOutput>(GraphicsPipelineTemplate<GraphicsStateInput<TFrame>, TOutput> template, TFrame frame, IGraphicsCommandBuffer commands, CancellationToken cancellationToken = default)
+    {
+        Enter();
+        GraphicsStateContext? state = null;
+        GraphicsPipelineBuilder? builder = null;
+        CompiledGraphicsPipeline? compiled = null;
+        try
+        {
+            if (_faulted)
+            {
+                throw new InvalidOperationException("Discard failed commands and reset the session before recording again.");
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            ReleaseRecordings();
+            _tables.Begin();
+            _assets.Begin();
+            for (int i = 0; i < _spare.Length; i++)
+            {
+                if (!_spare[i].HasValue)
+                {
+                    _spare[i] = Allocate(_layout.Descriptions[i]);
+                }
+            }
+
+            state = new(_layout, _current, _spare);
+            builder = new(_device)
+            {
+                SessionOwned = true,
+                SessionTables = _tables,
+                SessionAssets = _assets,
+                SessionDefinition = template.Definition,
+            }
+;
+            builder.Invoke(template, new(frame, state));
+            compiled = builder.Compile();
+            await compiled.RecordAsync(commands, cancellationToken).ConfigureAwait(false);
+
+            _tables.Complete();
+            _assets.Complete();
+
+            // Resolve every imported history image, including read-only inputs, to its final predicted state.
+            var reads = new GraphicsHistoryTexture[_current.Length];
+            var writes = new GraphicsHistoryTexture[_current.Length];
+            for (int i = 0; i < reads.Length; i++)
+            {
+                reads[i] = Final(_current[i]);
+                writes[i] = Final(_spare[i]);
+            }
+
+            for (int i = 0; i < reads.Length; i++)
+            {
+                if (state.Written[i] && builder.SessionImportedTexture(_spare[i].Texture) is { } written && compiled.SessionWrote(written))
+                {
+                    (_current[i], _spare[i]) = (writes[i], reads[i]);
+                }
+                else
+                {
+                    _current[i] = reads[i];
+                    _spare[i] = writes[i];
+                }
+            }
+
+            GraphicsHistoryTexture Final(GraphicsHistoryTexture value)
+            {
+                if (!value.HasValue)
+                {
+                    return value;
+                }
+
+                GraphicsPipelineTexture? handle = builder.SessionImportedTexture(value.Texture);
+                return handle is null ? value : new(value.Texture, compiled.GetFinalTextureState(handle), compiled.GetFinalScope(handle));
+            }
+        }
+        catch
+        {
+            _faulted = true;
+            throw;
+        }
+        finally
+        {
+            state?.Close();
+
+            // Recordings retain native resources until the caller has finished using their commands.
+            // Retire on the next safe session boundary, never query command-buffer state here.
+            if (compiled is not null)
+            {
+                _retired.Add(compiled);
+            }
+
+            if (builder is not null)
+            {
+                _retired.Add(builder);
+            }
+
+            _busy = false;
+        }
+    }
+
+    /// <summary>Clears history and destroys unknown-state images after the caller ends all command use.</summary>
+    /// <returns>The completed operation or declared value.</returns>
+    /// <param name="cancellationToken">Cancels recording before publication.</param>
+    public ValueTask ResetAsync(CancellationToken cancellationToken = default)
+    {
+        Enter();
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            _faulted = true;
+            Release();
+            _faulted = false;
+            return ValueTask.CompletedTask;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    /// <summary>Closes admission and releases owned storage; a failed release can be retried.</summary>
+    /// <returns>The completed operation or declared value.</returns>
+    public ValueTask DisposeAsync()
+    {
+        if (_busy)
+        {
+            throw new InvalidOperationException("Session calls must not overlap.");
+        }
+
+        _closed = true;
+        Release();
+        return ValueTask.CompletedTask;
+    }
+
+    internal static long EstimateBytes(TextureDesc description)
+    {
+        int texel = description.Format switch
+        {
+            TextureFormat.R8Unorm => 1,
+            TextureFormat.Rg8Unorm or TextureFormat.R16Float => 2,
+            TextureFormat.Rgba16Float or TextureFormat.Depth24Stencil8 => 8,
+            _ => 4,
+        }
+;
+        long bytes = 0;
+        uint width = description.Width, height = description.Height;
+        for (uint mip = 0; mip < description.MipLevels; mip++)
+        {
+            bytes = checked(bytes + checked((long)width * height * description.ArrayLayers * texel));
+            width = Math.Max(1, width / 2);
+            height = Math.Max(1, height / 2);
+        }
+
+        return bytes;
+    }
+
+    private void Enter()
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        if (_busy)
+        {
+            throw new InvalidOperationException("Session calls must not overlap.");
+        }
+
+        _busy = true;
+    }
+
+    private GraphicsHistoryTexture Allocate(TextureDesc description)
+    {
+        int identity = _historyAllocation++;
+        IGraphicsTexture texture = _assets.Acquire(("history", identity), EstimateBytes(description), () => _device.CreateTexture(description), persistent: true);
+        return new(texture, TextureState.Undefined, default);
+    }
+
+    private void Release()
+    {
+        ReleaseRecordings();
+        _tables.Dispose();
+        _assets.Release();
+        _historyAllocation = 0;
+        for (int i = 0; i < _current.Length; i++)
+        {
+            ReleaseImage(ref _current[i], _layout.Descriptions[i]);
+            ReleaseImage(ref _spare[i], _layout.Descriptions[i]);
+        }
+    }
+
+    private void ReleaseRecordings()
+    {
+        while (_retired.Count > 0)
+        {
+            _retired[^1].Dispose();
+            _retired.RemoveAt(_retired.Count - 1);
+        }
+    }
+
+    private void ReleaseImage(ref GraphicsHistoryTexture image, TextureDesc description)
+    {
+        if (!image.HasValue)
+        {
+            return;
+        }
+
+        image = default;
+    }
+}

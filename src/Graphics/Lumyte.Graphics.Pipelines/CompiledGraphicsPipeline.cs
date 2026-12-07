@@ -219,7 +219,7 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
             throw new InvalidOperationException("Await recording completion before retiring its resources.");
         }
 
-        if (_commands is not null && _commands.State is not (CommandBufferState.Completed or CommandBufferState.Faulted or CommandBufferState.Disposed))
+        if (!_owner.SessionOwned && _commands is not null && _commands.State is not (CommandBufferState.Completed or CommandBufferState.Faulted or CommandBufferState.Disposed))
         {
             throw new InvalidOperationException("Complete GPU work or discard the command buffer before disposing its graph resources.");
         }
@@ -282,6 +282,8 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
         return _allocations[resource];
     }
 
+    internal bool SessionWrote(GraphicsPipelineTexture resource) => _passes.Any(pass => pass.Uses.Any(use => pass.Identity.Executes(use) && ReferenceEquals(use.Resource, resource) && (use.Scope.Access & (ResourceAccess.CopyWrite | ResourceAccess.ShaderWrite | ResourceAccess.ColorWrite | ResourceAccess.DepthStencilWrite)) != 0));
+
     internal IGraphicsTextureView CreateView(GraphicsPipelineTexture resource, TextureViewDesc? desc, object? invocation = null)
     {
         var texture = (IGraphicsTexture)Resolve(resource);
@@ -307,8 +309,14 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
             throw new InvalidOperationException("Compiled plan exceeds the 4096 declared view budget.");
         }
 
-        IGraphicsTextureView view = texture.CreateView(normalized);
-        _views.Add(view);
+        IGraphicsTextureView view = _owner.SessionAssets is { } assets
+            ? assets.Acquire(("view", texture, normalized), 0, () => texture.CreateView(normalized))
+            : texture.CreateView(normalized);
+        if (_owner.SessionAssets is null)
+        {
+            _views.Add(view);
+        }
+
         _viewCache.Add(key, view);
         return view;
     }
@@ -531,9 +539,15 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
         using GraphicsPipelineProfiling.ProfileScope? profile = GraphicsPipelineProfiling.Log.BeginChild(6);
         try
         {
-            IDisposable allocation = resource.Create(_owner.Device!);
+            IDisposable allocation = _owner.SessionAssets is { } assets
+                ? assets.Acquire(_owner.SessionResourceKey(resource), resource.SessionBytes, () => resource.Create(_owner.Device!))
+                : resource.Create(_owner.Device!);
             GraphicsPipelineProfiling.Count(7);
-            _owned.Add(allocation);
+            if (_owner.SessionAssets is null)
+            {
+                _owned.Add(allocation);
+            }
+
             _allocations.Add(resource, allocation);
             profile?.Complete();
         }
