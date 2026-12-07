@@ -349,6 +349,22 @@ class TransportTests(unittest.TestCase):
         driver.write_text('runtime installed by package manager')
         p.verify(self.archive, self.root, self.nuget, self.expected, check_runtime=True)
 
+    def test_extract_checks_external_runtime_before_any_payload_writes(self):
+        driver = self.base / 'fresh-system/usr/lib/libvulkan_lvp.so'
+        self.put('artifacts/dev-env/lavapipe.json',
+                 json.dumps({'ICD': {'library_path': str(driver)}}))
+        self.create()
+        self.fresh()
+        with self.assertRaisesRegex(p.Invalid, 'missing system lavapipe'):
+            p.verify(self.archive, self.root, self.nuget, self.expected,
+                     extract=True, check_runtime=True)
+        self.assertFalse((self.root / 'artifacts/dev-env/lavapipe.json').exists())
+        driver.parent.mkdir(parents=True)
+        driver.write_text('runtime installed by package manager')
+        p.verify(self.archive, self.root, self.nuget, self.expected,
+                 extract=True, check_runtime=True)
+        self.assertTrue((self.root / 'artifacts/dev-env/lavapipe.json').is_file())
+
     def test_missing_run_identity(self):
         with patch.dict(os.environ, GITHUB_RUN_ID=''):
             with self.assertRaises(p.Invalid):

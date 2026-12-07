@@ -162,11 +162,8 @@ class ConsolidationTests(unittest.TestCase):
             marker = 'dpkg-query -W' if key == 'cpu-linux-x64' else 'LUMYTE_SETUP_TOOLS_ONLY'
             self.assertLess(commands.index(marker), commands.index('--check-runtime'))
             extract = next(step['run'] for step in job['steps'] if 'prebuilt.py extract' in step.get('run', ''))
-            if key == 'cpu-linux-x64':
-                self.assertIn('--check-runtime', extract)
-                self.assertEqual(commands.count('prebuilt.py '), 1)
-            else:
-                self.assertNotIn('--check-runtime', extract)
+            self.assertIn('--check-runtime', extract)
+            self.assertEqual(commands.count('prebuilt.py '), 1)
 
     def test_streamed_gzip_transport_paths(self):
         for job in self.jobs.values():
@@ -192,7 +189,9 @@ class ConsolidationTests(unittest.TestCase):
             step = next(step for step in job['steps'] if step.get('name') == 'Provision tools and runtime only (no product compilation)')
             kind = 'browser' if key.startswith('browser-') else 'aot' if key.startswith('aot-') else 'native'
             self.assertIn('bash tools/setup/install-ci-runtime.sh ' + kind, step['run'])
-            self.assertLess(step['run'].index('install-ci-runtime.sh'), step['run'].index('--check-runtime'))
+            extract = next(s for s in job['steps'] if 'prebuilt.py extract ' in s.get('run', ''))
+            self.assertLess(job['steps'].index(step), job['steps'].index(extract))
+            self.assertIn('--check-runtime', extract['run'])
             self.assertNotIn('sudo apt-get install', step['run'])
 
     def test_metadata_analysis_skips_compilers_and_keeps_actual_build_guards(self):
@@ -229,15 +228,21 @@ class ConsolidationTests(unittest.TestCase):
 
 class ContainerPreparationTests(unittest.TestCase):
     def test_image_consumers_validate_runtime_during_extraction_only(self):
-        for workflow, key in [('composition.yml', 'cpu-linux-x64'),
-                              ('ci-cpu-image-comparison.yml', 'cpu-container-linux-x64')]:
+        for workflow in ['composition.yml', 'ci-cpu-image-comparison.yml']:
             jobs = yaml.safe_load((ROOT / '.github/workflows' / workflow).read_text())['jobs']
-            steps = jobs[key]['steps']
-            transport = [step['run'] for step in steps if 'prebuilt.py ' in step.get('run', '')]
-            self.assertEqual(len(transport), 1)
-            self.assertIn('prebuilt.py extract ', transport[0])
-            self.assertIn('--check-runtime', transport[0])
-            self.assertIn('exec-cpu.sh', transport[0])
+            for key, job in jobs.items():
+                steps = job['steps']
+                if not any('prebuilt.py extract ' in step.get('run', '') for step in steps):
+                    continue
+                transport = [step['run'] for step in steps if 'prebuilt.py ' in step.get('run', '')]
+                self.assertEqual(len(transport), 1, (workflow, key))
+                self.assertIn('prebuilt.py extract ', transport[0])
+                self.assertIn('--check-runtime', transport[0])
+                self.assertFalse(any("'tools/ci/prebuilt.py', 'verify'" in step.get('run', '') for step in steps))
+                extract = next(step for step in steps if 'prebuilt.py extract ' in step.get('run', ''))
+                setup = [step for step in steps if 'LUMYTE_SETUP_TOOLS_ONLY' in step.get('run', '')]
+                for step in setup:
+                    self.assertLess(steps.index(step), steps.index(extract), (workflow, key))
 
 
 if __name__ == "__main__":
