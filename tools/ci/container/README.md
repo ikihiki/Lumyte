@@ -291,3 +291,9 @@ only when the matching ARM64 image is published. Fresh offline dependency/cache
 smokes must succeed before a main-only publication. First PR runs can validate
 image production but use host fallback until trusted main publishes the key.
 Windows host toolchains and browser-x64 workloads are not replaced by ARM64 images.
+
+Native images explicitly include `dbus-daemon` and `libglib2.0-bin` (gdbus).
+The CEF-free supervisor lifecycle suite still creates a private portal bus, so
+these are required even when Chrome/GTK are absent. Fresh offline precompiled
+smoke runs check these commands and execute the actual Cargo lifecycle suite
+before publication for every image profile and CPU architecture.

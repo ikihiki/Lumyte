@@ -297,5 +297,19 @@ class ArmImageTests(unittest.TestCase):
         self.assertIn("github.ref == 'refs/heads/main'", publish['if'])
 
 
+class NativeImageRuntimeTests(unittest.TestCase):
+    def test_native_image_includes_private_bus_and_exercises_supervisor(self):
+        runtime = (ROOT / 'tools/setup/install-ci-runtime.sh').read_text()
+        native = next(line for line in runtime.splitlines() if 'native) packages=' in line)
+        self.assertIn('dbus-daemon', native)
+        self.assertIn('libglib2.0-bin', native)
+        smoke = (ROOT / 'tools/ci/container/smoke-precompiled.sh').read_text()
+        self.assertIn('command -v dbus-daemon', smoke)
+        self.assertIn('command -v gdbus', smoke)
+        self.assertIn('cargo +1.99.1 test --locked --offline --release', smoke)
+        self.assertIn('src/UI/Lumyte.UI.WebView.Cef.Supervisor/Cargo.toml', smoke)
+        self.assertIn('--test-threads=1', smoke)
+
+
 if __name__ == "__main__":
     unittest.main()
