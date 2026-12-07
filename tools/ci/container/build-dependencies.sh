@@ -12,7 +12,7 @@ context="$(mktemp -d "${TMPDIR:-/tmp}/lumyte-dependencies-context-XXXXXX")"
 trap 'rm -rf -- "$context"' EXIT
 git archive "$main" | tar -xf - -C "$context"
 # These additions are not on main until this PR lands. Preserve main product files.
-for file in build/Build.Prefetch.cs build/Build.Tools.cs tools/ci/prebuilt.py \
+for file in tools/setup/install-ci-runtime.sh build/Build.Prefetch.cs build/Build.Tools.cs tools/ci/prebuilt.py \
     tools/ci/container/nuget-base.py tools/ci/container/Dependencies.Dockerfile \
     tools/ci/container/install-browser.sh tools/ci/container/chrome.json \
     tools/ci/container/cargo-prebuilt.py tools/ci/container/precompile-cargo.py \
@@ -24,7 +24,7 @@ python3 - "$context" "$main" <<'PYPROVENANCE'
 import hashlib,json,sys
 from pathlib import Path
 root=Path(sys.argv[1])
-files=['build/Build.Prefetch.cs','build/Build.Tools.cs','tools/ci/prebuilt.py',
+files=['tools/setup/install-ci-runtime.sh','build/Build.Prefetch.cs','build/Build.Tools.cs','tools/ci/prebuilt.py',
        'tools/ci/container/nuget-base.py','tools/ci/container/Dependencies.Dockerfile',
        'tools/ci/container/install-browser.sh','tools/ci/container/chrome.json',
        'tools/ci/container/cargo-prebuilt.py','tools/ci/container/precompile-cargo.py',

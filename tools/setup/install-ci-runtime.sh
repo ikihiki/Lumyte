@@ -7,7 +7,7 @@ if [[ $# -gt 1 ]]; then
     exit 2
 fi
 case "$role" in
-    native) packages=(libopenal1 xvfb xauth) ;;
+    native) packages=(libopenal1 xvfb xauth dbus-daemon libglib2.0-bin) ;;
     browser|aot) packages=(libopenal1) ;;
     *) echo "Unknown runtime role: $role (expected native, browser, or aot)." >&2; exit 2 ;;
 esac
