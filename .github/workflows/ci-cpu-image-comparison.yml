@@ -115,11 +115,6 @@ jobs:
       with:
         name: prebuilt-native-linux-x64
         path: ${{ runner.temp }}/prebuilt
-    - name: Verify and extract immutable build outputs
-      shell: bash
-      run: |-
-        test "$(dotnet --version)" = 10.0.403
-        python tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
     - name: Provision tools and runtime only (no product compilation)
       shell: bash
       run: |
@@ -127,7 +122,11 @@ jobs:
         source tools/setup/activate.sh
         test "$(dotnet --version)" = 10.0.403
         bash tools/setup/install-ci-runtime.sh native
-        python tools/ci/prebuilt.py verify "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
+    - name: Verify and extract immutable build outputs
+      shell: bash
+      run: |-
+        test "$(dotnet --version)" = 10.0.403
+        python tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
     - name: Run CPU tests
       run: |
         source tools/setup/activate.sh
@@ -195,11 +194,7 @@ jobs:
     - name: Verify and extract immutable build outputs
       shell: bash
       run: |-
-        bash tools/ci/container/exec-cpu.sh python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
-    - name: Reverify immutable build outputs against image runtime
-      shell: bash
-      run: |
-        bash tools/ci/container/exec-cpu.sh python3 tools/ci/prebuilt.py verify "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
+        bash tools/ci/container/exec-cpu.sh python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
     - name: Run CPU tests
       shell: bash
       run: |

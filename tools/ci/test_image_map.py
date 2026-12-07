@@ -51,6 +51,12 @@ class ImageKeyTests(unittest.TestCase):
         self.put('tools/ci/container/image-policy.json', '{"schema":1,"epoch":2,"platform":"linux/amd64"}')
         self.assertNotEqual(before, m.dependency_key(self.root, 'native'))
 
+    def test_arm64_keys_and_repositories_are_architecture_isolated(self):
+        self.assertNotEqual(m.dependency_key(self.root, 'native'),
+                            m.dependency_key(self.root, 'native-arm64'))
+        self.assertEqual(m.repository_name('Owner/Repo', 'native-arm64'),
+                         'owner/repo/ci-native-arm64-dependencies')
+
     def test_symlink_dependency_input_is_rejected(self):
         (self.root / 'src/P.csproj').unlink()
         (self.root / 'src/P.csproj').symlink_to(self.root / 'src/Product.cs')
@@ -71,6 +77,17 @@ class ImageRegistryTests(unittest.TestCase):
         registry.get.return_value = (raw, {'Docker-Content-Digest': 'sha256:' + '0' * 64})
         with self.assertRaisesRegex(ValueError, 'digest mismatch'):
             registry.lookup('owner/repo/ci-native-dependencies', KEY)
+
+    def test_arm64_index_requires_arm64_and_rejects_amd64_only(self):
+        registry = m.Registry()
+        doc = {'schemaVersion': 2, 'mediaType': 'application/vnd.oci.image.index.v1+json',
+               'manifests': [{'platform': {'os': 'linux', 'architecture': 'amd64'}}]}
+        registry.get = Mock(return_value=(json.dumps(doc).encode(), {}))
+        with self.assertRaisesRegex(ValueError, 'linux/arm64'):
+            registry.lookup('owner/repo/ci-native-arm64-dependencies', KEY)
+        doc['manifests'][0]['platform']['architecture'] = 'arm64'
+        registry.get.return_value = (json.dumps(doc).encode(), {})
+        self.assertIn('@sha256:', registry.lookup('owner/repo/ci-native-arm64-dependencies', KEY))
 
     def test_only_missing_tag_is_normal_unavailability(self):
         registry = m.Registry()

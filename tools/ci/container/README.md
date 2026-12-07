@@ -258,3 +258,36 @@ remain immutable even if someone later violates that administrative rule.
 
 A merge that changes only product sources needs no image rebuild or digest edit.
 A dependency/recipe change may use host fallback until main publishes its new key.
+
+### Image-backed test consumers
+
+Linux x64 CPU uses the native dependency image. Integration (including diagnostic
+Chrome), GPU, Quality and the seven browser suites use the browser image, which
+also includes DXC, Lavapipe and Chrome/SwiftShader. AOT execution shards use the
+native image. The resolver supplies one immutable digest per profile per run.
+SDK/mise/Chrome/APT provisioning runs only in explicit host fallback mode.
+Windows remains a host consumer. Linux ARM64 uses a separate native image and
+resolver, with explicit host fallback until its matching key is published. Build artifacts still come from this run's producer;
+dependency images never replace product output identity checks.
+
+All migrated shell commands use the test wrapper, keeping producer workspace and
+NuGet paths unchanged. Browser/preview flags are explicitly forwarded; registry
+credentials and host Chrome paths are not. GPU fingerprints are computed inside
+the same runtime as the tests and shader caches stay in the host workspace.
+The optional transition-suite perf sampler is discovered if already present;
+image-backed tests do not install kernel-dependent perf packages at runtime.
+Process telemetry and Chrome tracing remain enabled when perf is unavailable.
+
+### Native ARM64 images
+
+`native-arm64` is built on `ubuntu-24.04-arm`, never emulated on x64. It uses the
+GPU Docker target to include native DXC/Lavapipe as well as NuGet, Rust and Cargo
+precompiled dependencies; Chrome is not installed (the pinned Chrome archive is
+x64-only). DXC is compiled from its pinned source for ARM64 during image creation.
+The image key includes the ARM64 profile/platform and uses a separate GHCR package
+`ci-native-arm64-dependencies`. The resolver does not couple ARM64 availability to
+x64 image availability. Native build and Integration skip SDK/mise provisioning
+only when the matching ARM64 image is published. Fresh offline dependency/cache
+smokes must succeed before a main-only publication. First PR runs can validate
+image production but use host fallback until trusted main publishes the key.
+Windows host toolchains and browser-x64 workloads are not replaced by ARM64 images.

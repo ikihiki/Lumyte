@@ -93,6 +93,62 @@ jobs:
           fi
           python3 tools/ci/container/image-map.py publish --profile native --local-image lumyte-ci-dependencies:validated --repository "$REPOSITORY"
 
+  native-arm64-dependencies:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check immutable published dependency key
+        id: published
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+        run: python3 tools/ci/container/image-map.py lookup --profile native-arm64
+      - name: Build packages from exact origin/main snapshot
+        if: steps.published.outputs.exists != 'true'
+        run: bash tools/ci/container/build-dependencies.sh lumyte-ci-dependencies:arm64 native-arm64
+      - name: Verify dependency cache inventory
+        if: steps.published.outputs.exists != 'true'
+        run: |
+          docker run --rm lumyte-ci-dependencies:arm64 bash -euc '
+            test "$(uname -m)" = aarch64
+            test -s "$LUMYTE_LAVAPIPE_ICD"
+            VK_DRIVER_FILES="$LUMYTE_LAVAPIPE_ICD" vulkaninfo --summary
+            test -s /opt/lumyte/nuget-base.json
+            test -s /opt/lumyte/main-commit
+            test -d "$CARGO_HOME/registry"
+            test -d "$RUSTUP_HOME/toolchains"
+            test ! -d /source
+          '
+      - name: Verify fresh-container native dependencies do not recompile
+        if: steps.published.outputs.exists != 'true'
+        run: bash tools/ci/container/smoke-precompiled.sh lumyte-ci-dependencies:arm64 native "$RUNNER_TEMP/native-arm64-precompiled-smoke"
+      - name: Verify offline restore, Cargo fetch and NuGet delta transport
+        if: steps.published.outputs.exists != 'true'
+        run: bash tools/ci/container/smoke-dependencies.sh lumyte-ci-dependencies:arm64 "$RUNNER_TEMP/dependency-arm64-smoke"
+      - name: Publish only from main (never from pull requests)
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          auth=$(mktemp -d)
+          trap 'rm -rf -- "$auth"' EXIT
+          export DOCKER_CONFIG="$auth"
+          if [[ "${{ steps.published.outputs.exists }}" != true ]]; then
+            printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+          fi
+          python3 tools/ci/container/image-map.py publish --profile native-arm64 --local-image lumyte-ci-dependencies:arm64 --repository "$REPOSITORY"
+
   browser-gpu-dependencies:
     runs-on: ubuntu-24.04
     timeout-minutes: 60

@@ -19,7 +19,7 @@ class CpuContainerTests(unittest.TestCase):
             env = {**os.environ, 'PATH': str(base) + os.pathsep + os.environ['PATH'],
                    'LUMYTE_CI_IMAGE': image, 'LUMYTE_CI_USE_HOST_SETUP': 'false', 'GITHUB_WORKSPACE': '/producer/repo with spaces',
                    'RUNNER_TEMP': '/producer/temp with spaces', 'GITHUB_RUN_ID': '123',
-                   'GITHUB_RUN_ATTEMPT': '2', 'GITHUB_TOKEN': 'not-for-container',
+                   'GITHUB_RUN_ATTEMPT': '2', 'GITHUB_REPOSITORY': 'owner/repository', 'GITHUB_TOKEN': 'not-for-container',
                    'LUMYTE_PREBUILT_CONSUMER': '1'}
             helper = HELPER.with_name('exec-build.sh') if build else HELPER
             return subprocess.run(['bash', str(helper), 'dotnet', '--version'],
@@ -50,6 +50,18 @@ class CpuContainerTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout, 'host-setup:1')
 
+    def test_image_test_context_is_explicit_and_keeps_workspace_paths(self):
+        source = HELPER.with_name('exec-image.sh').read_text()
+        for name in ('PREVIEW_COMMIT', 'PREVIEW_HEAD_COMMIT', 'PREVIEW_LABEL',
+                     'LUMYTE_REQUIRE_SOFTWARE_WEBGPU', 'LUMYTE_BROWSER_FLIGHT_RECORDER'):
+            self.assertIn(name, source)
+        self.assertIn('export MESA_SHADER_CACHE_DIR="$GITHUB_WORKSPACE/artifacts/dev-env/mesa-cache"', source)
+        self.assertIn('export NUGET_PACKAGES="$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"', source)
+        # CHROME belongs to the image; host action outputs must not override it.
+        forwarding = source[source.index('for name in'):source.index('docker run ')]
+        self.assertNotIn('CHROME', forwarding)
+        self.assertNotIn('GHCR_TOKEN', forwarding)
+
     def test_mutable_image_is_rejected(self):
         result = self.run_helper('ghcr.io/owner/repo:latest')
         self.assertEqual(result.returncode, 2)
@@ -71,6 +83,7 @@ class CpuContainerTests(unittest.TestCase):
         self.assertIn('/producer/repo with spaces:/producer/repo with spaces', args)
         self.assertIn('/producer/temp with spaces:/producer/temp with spaces', args)
         self.assertIn('GITHUB_RUN_ID', args)
+        self.assertIn('GITHUB_REPOSITORY', args)
         self.assertIn('LUMYTE_PREBUILT_CONSUMER', args)
         self.assertNotIn('GITHUB_TOKEN', args)
         self.assertEqual(args[-2:], ['dotnet', '--version'])
