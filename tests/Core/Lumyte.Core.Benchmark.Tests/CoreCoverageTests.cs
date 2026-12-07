@@ -42,8 +42,32 @@ public sealed class CoreCoverageTests
             screen += cases.Count(benchmark => benchmark.GetProperty("Modes").EnumerateArray().Any(value => value.GetString() == "screen"));
         }
 
-        Assert.Equal(680, total);
-        Assert.Equal(674, screen);
+        // Session comparisons add two methods across two slot counts and two write modes.
+        Assert.Equal(688, total);
+        Assert.Equal(682, screen);
+    }
+
+    /// <summary>Both session comparison methods expose every slot and write combination in all modes.</summary>
+    [Fact]
+    public void PipelineSessionInventoryCoversCompleteParameterMatrix()
+    {
+        using var document = JsonDocument.Parse(BenchmarkEntry.CreateCatalog(typeof(Lumyte.Execution.Benchmark.PipelineSessionBenchmarks).Assembly));
+        JsonElement[] cases = document.RootElement.GetProperty("Cases").EnumerateArray()
+            .Where(item => item.GetProperty("Type").GetString() == typeof(Lumyte.Execution.Benchmark.PipelineSessionBenchmarks).FullName).ToArray();
+        Assert.Equal(8, cases.Length);
+        foreach (string method in new[] { "Manual", "Session" })
+        {
+            foreach (string slots in new[] { "1", "1024" })
+            {
+                foreach (string write in new[] { "false", "true" })
+                {
+                    JsonElement item = Assert.Single(cases, candidate => candidate.GetProperty("Method").GetString() == method
+                        && candidate.GetProperty("Parameters").EnumerateArray().Any(value => value.GetProperty("Name").GetString() == "Slots" && value.GetProperty("Value").GetString() == slots)
+                        && candidate.GetProperty("Parameters").EnumerateArray().Any(value => value.GetProperty("Name").GetString() == "Write" && value.GetProperty("Value").GetString() == write));
+                    Assert.Equal(new[] { "screen", "compare", "diagnose" }, item.GetProperty("Modes").EnumerateArray().Select(value => value.GetString()));
+                }
+            }
+        }
     }
 
     /// <summary>DI and cross-product helper operations stay correctness-only, not hidden timing cases.</summary>
