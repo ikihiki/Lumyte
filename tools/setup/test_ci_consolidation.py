@@ -88,13 +88,13 @@ class ConsolidationTests(unittest.TestCase):
         browser = {"graphics", "text", "ui-application", "ui-navigation", "ui-pages", "ui-transitions", "audio"}
         for case in browser:
             job = jobs["browser-" + case]
-            self.assertEqual(job["needs"], ["browser-build"])
+            self.assertEqual(job["needs"], ["resolve-ci-images", "browser-build"])
             commands = "\n".join(step.get("run", "") for step in job["steps"])
             self.assertIn("--browser-case " + case + " --no-build --no-restore", commands)
             self.assertNotIn("--suite browser-contracts", commands)
         for group in ("balanced-1", "balanced-2"):
             job = jobs["aot-" + group]
-            self.assertEqual(job["needs"], ["aot-build"])
+            self.assertEqual(job["needs"], ["resolve-ci-images", "aot-build"])
             self.assertIn("--aot-group " + group, str(job))
         expected = {key for key in jobs if key != "package" and any("actions/download-artifact@" in step.get("uses", "") for step in jobs[key]["steps"])}
         self.assertEqual(set(jobs["package"]["needs"]), expected)
@@ -243,6 +243,33 @@ class ContainerPreparationTests(unittest.TestCase):
                 setup = [step for step in steps if 'LUMYTE_SETUP_TOOLS_ONLY' in step.get('run', '')]
                 for step in setup:
                     self.assertLess(steps.index(step), steps.index(extract), (workflow, key))
+
+
+class ImageConsumerTests(unittest.TestCase):
+    def test_all_supported_consumers_use_images_without_duplicate_setup(self):
+        jobs = yaml.safe_load((ROOT / '.github/workflows/composition.yml').read_text())['jobs']
+        keys = ['integration-linux-x64', 'gpu-linux-x64', 'quality-linux-x64',
+                'aot-balanced-1', 'aot-balanced-2']
+        keys += [k for k in jobs if k.startswith('browser-') and k != 'browser-build']
+        for key in keys:
+            job = jobs[key]
+            self.assertIn('resolve-ci-images', job['needs'])
+            profile = 'native' if key.startswith('aot-') else 'browser'
+            self.assertEqual(job['env']['LUMYTE_CI_IMAGE'], '${{ needs.resolve-ci-images.outputs.' + profile + ' }}')
+            self.assertEqual(job['permissions']['packages'], 'read')
+            for step in job['steps']:
+                command = step.get('run', '')
+                uses = step.get('uses', '')
+                if any(part in uses for part in ('setup-dotnet@', 'setup-chrome@')) or 'LUMYTE_SETUP_TOOLS_ONLY' in command or 'apt-get' in command:
+                    self.assertEqual(step['if'], "needs.resolve-ci-images.outputs.available != 'true'", key)
+                elif command and 'docker pull' not in command:
+                    self.assertIn('exec-cpu.sh', command, key)
+                    self.assertNotIn('source tools/setup/activate.sh', command, key)
+                    self.assertNotIn('install-ci-runtime.sh', command, key)
+                if 'actions/checkout@' in uses:
+                    self.assertFalse(step['with']['persist-credentials'])
+        for key in ['integration-windows-x64', 'quality-windows-x64', 'integration-windows-arm64', 'integration-linux-arm64']:
+            self.assertNotIn('LUMYTE_CI_IMAGE', jobs[key]['env'])
 
 
 if __name__ == "__main__":

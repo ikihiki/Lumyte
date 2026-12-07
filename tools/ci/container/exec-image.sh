@@ -22,7 +22,11 @@ for name in LUMYTE_CI_IMAGE GITHUB_ENV GITHUB_OUTPUT GITHUB_WORKSPACE RUNNER_TEM
     GITHUB_ACTIONS RUNNER_ENVIRONMENT RUNNER_OS RUNNER_ARCH CI \
     LUMYTE_PREBUILT_CONSUMER LUMYTE_PREBUILT_ROOT \
     RUSTFLAGS CARGO_ENCODED_RUSTFLAGS CARGO_PROFILE_RELEASE_LTO CFLAGS CXXFLAGS CC CXX AR LDFLAGS \
-    LumyteBuildParleyNative LumyteBuildWgpuNative LumyteBuildUsvgNative; do
+    LumyteBuildParleyNative LumyteBuildWgpuNative LumyteBuildUsvgNative \
+    PREVIEW_COMMIT PREVIEW_HEAD_COMMIT PREVIEW_LABEL \
+    LUMYTE_REQUIRE_SOFTWARE_WEBGPU LUMYTE_BROWSER_FLIGHT_RECORDER \
+    LUMYTE_BROWSER_FLIGHT_RECORDER_SLOW_MS LUMYTE_ALLOW_KNOWN_BROWSER_TIMEOUT \
+    LUMYTE_QUARANTINE_CONNECTED_PNG_TIMEOUT LUMYTE_BROWSER_PERF; do
     if [[ -v "$name" ]]; then args+=(-e "$name"); fi
 done
 docker run "${args[@]}" "$LUMYTE_CI_IMAGE" bash -euc '
@@ -33,6 +37,7 @@ docker run "${args[@]}" "$LUMYTE_CI_IMAGE" bash -euc '
     # Prebuilt assets retain the producer package root; do not silently relocate it.
     export NUGET_PACKAGES="$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
     export LD_LIBRARY_PATH="$GITHUB_WORKSPACE/artifacts/dev-env/dxc/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    export MESA_SHADER_CACHE_DIR="$GITHUB_WORKSPACE/artifacts/dev-env/mesa-cache"
     if [[ "$LUMYTE_CONTAINER_MODE" == build ]]; then
         marker="$GITHUB_WORKSPACE/artifacts/dev-env/.image-dependencies-ready"
         if [[ ! -f "$marker" || "$(cat "$marker")" != "$LUMYTE_CI_IMAGE" ]]; then

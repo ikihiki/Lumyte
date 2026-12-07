@@ -50,6 +50,18 @@ class CpuContainerTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout, 'host-setup:1')
 
+    def test_image_test_context_is_explicit_and_keeps_workspace_paths(self):
+        source = HELPER.with_name('exec-image.sh').read_text()
+        for name in ('PREVIEW_COMMIT', 'PREVIEW_HEAD_COMMIT', 'PREVIEW_LABEL',
+                     'LUMYTE_REQUIRE_SOFTWARE_WEBGPU', 'LUMYTE_BROWSER_FLIGHT_RECORDER'):
+            self.assertIn(name, source)
+        self.assertIn('export MESA_SHADER_CACHE_DIR="$GITHUB_WORKSPACE/artifacts/dev-env/mesa-cache"', source)
+        self.assertIn('export NUGET_PACKAGES="$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"', source)
+        # CHROME belongs to the image; host action outputs must not override it.
+        forwarding = source[source.index('for name in'):source.index('docker run ')]
+        self.assertNotIn('CHROME', forwarding)
+        self.assertNotIn('GHCR_TOKEN', forwarding)
+
     def test_mutable_image_is_rejected(self):
         result = self.run_helper('ghcr.io/owner/repo:latest')
         self.assertEqual(result.returncode, 2)

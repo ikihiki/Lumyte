@@ -258,3 +258,22 @@ remain immutable even if someone later violates that administrative rule.
 
 A merge that changes only product sources needs no image rebuild or digest edit.
 A dependency/recipe change may use host fallback until main publishes its new key.
+
+### Image-backed test consumers
+
+Linux x64 CPU uses the native dependency image. Integration (including diagnostic
+Chrome), GPU, Quality and the seven browser suites use the browser image, which
+also includes DXC, Lavapipe and Chrome/SwiftShader. AOT execution shards use the
+native image. The resolver supplies one immutable digest per profile per run.
+SDK/mise/Chrome/APT provisioning runs only in explicit host fallback mode.
+Windows and Linux ARM64 remain host consumers because published images currently
+target Linux AMD64 only. Build artifacts still come from this run's producer;
+dependency images never replace product output identity checks.
+
+All migrated shell commands use the test wrapper, keeping producer workspace and
+NuGet paths unchanged. Browser/preview flags are explicitly forwarded; registry
+credentials and host Chrome paths are not. GPU fingerprints are computed inside
+the same runtime as the tests and shader caches stay in the host workspace.
+The optional transition-suite perf sampler is discovered if already present;
+image-backed tests do not install kernel-dependent perf packages at runtime.
+Process telemetry and Chrome tracing remain enabled when perf is unavailable.
