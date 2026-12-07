@@ -57,6 +57,13 @@ public sealed partial class GraphicsCpuStageContext
         return (GraphicsResourceDescriptor<TResource>)_scope.Check(resource).Descriptor;
     }
 
+    internal T AcquireNative<T>(object descriptor, long bytes, Func<T> create, Action<T> own)
+        where T : IDisposable
+    {
+        Check();
+        return _context.AcquireNative(descriptor, bytes, create, own);
+    }
+
     internal void Close() => _active = false;
 
     private void Check()

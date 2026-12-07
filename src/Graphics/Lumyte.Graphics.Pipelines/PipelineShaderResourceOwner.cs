@@ -24,6 +24,7 @@ internal sealed class PipelineShaderResourceOwner : IGraphicsPipelinePreparation
     {
         _graph = graph;
         _registrations = new(graph.Device ?? throw new InvalidOperationException("Shader references require a graph device."));
+        _registrations.SessionCache = graph.SessionTables;
         if (_registrations.Device.ValidationEnabled)
         {
             _allowed = [];
@@ -323,8 +324,14 @@ internal sealed class PipelineShaderResourceOwner : IGraphicsPipelinePreparation
         ValidateBuilding();
         if (!_samplers.TryGetValue(desc, out IGraphicsSampler? sampler))
         {
-            sampler = _registrations.Device.CreateSampler(desc);
-            _owned.Add(sampler);
+            sampler = _graph.SessionAssets is { } assets
+                ? assets.Acquire(("sampler", desc), 0, () => _registrations.Device.CreateSampler(desc))
+                : _registrations.Device.CreateSampler(desc);
+            if (_graph.SessionAssets is null)
+            {
+                _owned.Add(sampler);
+            }
+
             _samplers.Add(desc, sampler);
         }
 

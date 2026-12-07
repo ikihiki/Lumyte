@@ -26,6 +26,8 @@ public sealed partial class GraphicsPipelineTemplateInstance : IGraphicsPipeline
     {
         _template = template;
         Device = builder.Device;
+        SessionOwned = builder.SessionOwned;
+        SessionAssets = builder.SessionAssets;
         _arguments = (arguments ?? new GraphicsTemplateArguments()).Snapshot(template.Parameters);
         _storage = new GraphicsPipelineResource[template.Storage.Length];
         foreach (GraphicsTemplateStorage storage in template.Storage)
@@ -83,6 +85,10 @@ public sealed partial class GraphicsPipelineTemplateInstance : IGraphicsPipeline
     /// <inheritdoc/>
     public bool RequiresAsyncPreparation => _template.Passes.Any(pass => pass.PrepareAsync is not null && (_compiledLivePasses is null || _compiledLivePasses.Contains(_passes[pass.Symbol.Index])));
 
+    internal GraphicsSessionAssets? SessionAssets { get; }
+
+    internal bool SessionOwned { get; }
+
     internal IGraphicDevice? Device { get; }
 
     /// <summary>Resolves a result symbol; repeated projections share the same inserted handle.</summary>
@@ -136,7 +142,7 @@ public sealed partial class GraphicsPipelineTemplateInstance : IGraphicsPipeline
     /// <inheritdoc/>
     public void Dispose()
     {
-        if (_preparing || _running || (_commands is not null && _commands.State is not (CommandBufferState.Completed or CommandBufferState.Faulted or CommandBufferState.Disposed)))
+        if (_preparing || _running || (!SessionOwned && _commands is not null && _commands.State is not (CommandBufferState.Completed or CommandBufferState.Faulted or CommandBufferState.Disposed)))
         {
             throw new InvalidOperationException("Drain preparation and complete or discard commands before retiring an instance.");
         }
@@ -157,15 +163,24 @@ public sealed partial class GraphicsPipelineTemplateInstance : IGraphicsPipeline
     internal void Expand(GraphicsPipelineBuilder builder)
     {
         GraphicsPipelineTemplate template = _template;
+        int occurrence = builder.NextSessionInvocation();
         for (int index = 0; index < template.Textures.Length; index++)
         {
             GraphicsTemplateTexture texture = template.Textures[index];
             _textures[index] = texture.IsInput ? _inputs[texture] : builder.CreateTexture(texture.Description, texture.Name);
+            if (!texture.IsInput)
+            {
+                _textures[index].SessionDeclaration = (template, occurrence, texture);
+            }
         }
 
         foreach (GraphicsTemplateStorage storage in template.Storage)
         {
             _storage[storage.Index] = storage.Instantiate(builder, _arguments);
+            if (!storage.IsInput)
+            {
+                _storage[storage.Index].SessionDeclaration = (template, occurrence, storage);
+            }
         }
 
         foreach (GraphicsTemplatePass.Declaration declaration in template.Passes)

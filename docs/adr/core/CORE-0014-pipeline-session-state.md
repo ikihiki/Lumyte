@@ -1,6 +1,6 @@
 # ADR-CORE-0014: 実行間の状態をセッションで保持し差分更新する
 
-- 状態: 提案
+- 状態: 採用
 - 日付: 2026-12-07
 - 基準コミット: `bfcf82df353119d83de2d5597a3309f8481e103f`
 - 変更関係: 一部変更
@@ -160,10 +160,10 @@ using (IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new()))
 - `CompiledGraphicsPipeline`の割当て群は、内部画像、生バッファ、シェーダーデータバッファ、Upload用の対応資源を含む。記述子、容量、型、メモリー配置、ABIが互換なら実体を引き継ぐ。一時資源の内容は未定義として扱い、必要な再初期化と転送を省略しない。
 - 同型のビューとサンプラーは実体と正規化した記述子で照合する。`CompiledGraphicsPipeline.CreateView`のビューと`PipelineShaderResourceOwner.Sampler`のサンプラーを、各実行の破棄ではなくセッションの破棄まで保持する。
 - `PipelineShaderResourceOwner`が持つ`ArgumentTablePlan`、実体の`IArgumentTable`、登録集合、分割結果、参照解決とbackendのbinding情報を引き継ぐ。テーブルだけ残し、参照先資源や対応するABIを失う扱いをしない。
-- シェーダー引数のパッキング、固定参照、転送用管理領域は、参照先の実体と世代、範囲、アクセス、ABIが一致する部分を引き継ぐ。入力値が変われば内容を更新する。
+- シェーダー引数の転送先領域とネイティブ固定参照は、参照先の実体と版、範囲、アクセス、ABIが一致する部分を引き継ぐ。実行に属する参照ラッパーとパッキング結果は今回の入力へ再束縛して生成し、古いinvocationを捕捉した値を保存しない。
 - テンプレート部品の準備が所有するシェーダー、描画用または計算用のネイティブpipeline、その他の準備済み所有者も対象とする。`GraphicsPipelineTemplateInstance.Own`に集める所有者は、部品と依存入力が互換ならセッションへ帰属を移す。
-- 解析済み構造、互換性キー、bindingの索引、作業配列の容量を引き継ぐ。実行ごとの入力、論理ハンドル、終了通知、取消状態、記録済みフラグは引き継がず、再利用した資産へ新しい実行の対応を作る。
-- 外部入力、外部所有者と`Retain`で借用する寿命は所有権を奪わない。実体の同一性を再検査し、今回の入力の寿命を呼び出し側が保証する。
+- テンプレートの解析済み構造と資産の互換性キーを引き継ぐ。実行ごとのbuilder、コンパイル済み計画、binding索引、登録要求、作業配列、入力、論理ハンドル、終了通知、取消状態、記録済みフラグは作り直す。再利用したネイティブ資産へ今回の実行の対応を作り、管理対象の全実行状態まで保持したとは扱わない。
+- 外部入力、外部所有者と`Retain`で借用する寿命は所有権を奪わない。実体の同一性を再検査する。呼び出し側はGPU使用終了だけでなく、セッションがその入力のビューとテーブル登録を保持する期間も入力を生かす。差替え後のRecordAsyncが成功して旧参照の解放が完了するか、ResetAsyncまたはDisposeAsyncが成功するまで旧入力を破棄しない。
 
 `GraphicsPipelineTemplateInstance.cs`の`Own`と`GraphicsTemplatePreparationContext.cs`の`Own`は、任意の`IDisposable`の意味を解析する機構ではない。既存の部品作者APIを維持しつつ、セッション用の内部準備台帳へ部品単位で所有者を移す。準備の互換性と再束縛の宣言がない部品では、入力が同じでも準備を再実行する。標準の自動管理資産を持つ全ての部品は次の内部契約へ移し、既存の任意の外部IDisposableを保持するだけで再利用可能とは扱わない。
 
@@ -192,7 +192,7 @@ ArgumentTableは登録と参照解決を含む単位で保持する。基準コ�
 更新時の条件は以下のとおりである。
 
 - 登録内容、順序、実体、範囲、アクセス、カラー出力数、描画または計算の種類、ABI、デバイスが同じならテーブルと参照番号を再利用する。内容が不変でも各実行の資源契約との照合は行う。
-- 入力値だけの変更はテーブルを再生成せず、必要な引数データだけ更新する。画像またはバッファの差替えでは該当登録と参照解決結果を無効化する。
+- 入力値だけの変更はテーブルを再生成せず、必要な引数データと今回の実行の参照ラッパーだけを更新する。画像またはバッファの差替えでは該当登録と参照解決結果を無効化する。
 - backendが安全に更新できる登録は差分更新し、登録の削除、容量、分割、レイアウトの変更で更新できない場合は影響するテーブル群を再構築する。
 - 全登録がbindingに現れる既存規則、添付画像とsampled画像の別名による分割、backendの上限を維持する。未到達の引数だからという理由で安全検査を省略しない。
 - 参照番号やGPU addressが変わったら、それを含むパッキング結果、参照閉包、Upload内容、ネイティブbindingを依存順に更新する。古い実行の公開ハンドルを新しい所有者として受け入れない。
@@ -273,18 +273,18 @@ await session.ResetAsync(); // 履歴を空にし、状態不明の内部資源�
 
 ### 速度とメモリーの契約
 
-保持のために毎回グラフを作り直したり全状態を複製したりしない。スロット番号と型検査情報を定義時に解析し、実行では番号による配列参照と変更索引を使う。任意の部品本体から更新先を推測せず、Write時に変更索引へ追加する。
+保持のための全量コピーを追加しない。各実行のInvokeとCompileは従来どおり行い、ネイティブ資産の再生成を減らす。管理対象のグラフ構築と割当てが全てなくなる保証はしない。スロット番号と型検査情報を定義時に解析し、実行では番号による配列参照と変更索引を使う。任意の部品本体から更新先を推測せず、Write時に変更索引へ追加する。
 
 速度と容量の条件は以下のとおりである。
 
 - 継続状態の内容を自動コピーしない。変更のない所有者と不変値は世代間で共有する。
 - 公開処理は変更スロット数に比例させる。診断を無効にした通常実行で、全スロットの列挙や文字列辞書の構築を追加しない。
-- 変更索引、実行管理領域、GPU領域を容量内で再利用する。既存の一回実行が持つ割当てと、状態管理が追加する割当ては分けて評価する。
+- CPUの変更索引とGraphicsのネイティブ領域を容量内で再利用する。既存の一回実行が持つ割当てと、状態管理が追加する割当ては分けて評価する。
 - GPU資産は呼び出し側が全使用終了を保証した領域を再利用する。自動的な実行中世代の追跡や完了確認を追加しない。
 - セッション管理領域とネイティブ確保より前に容量を予約する。CPUの利用者が生成する候補はWriteの前に存在するため、その確保や副作用を事前に制限する保証はない。Writeの所有数検査に失敗した候補の所有権は呼び出し側に残る。公開中、候補、借用中、解放再試行中の所有者を全て計上する。
 - 受付時に分かる予算不足は部品開始前に拒否し、動的なWriteの予算不足は実行の失敗として扱う。継続状態を捨てたり隠れたGPU待ちを挿入したりしない。
 
-GraphicsのMaxResidentBytesはセッションの生成経路で容量を宣言した内部資産を対象とする。生成前に上限容量を予約し、共有資産は一度だけ計上する。失敗した生成は部分所有者を台帳へ移して解放し、成功した解放の後にだけ予約を返す。外部の任意のOwn(IDisposable)が行う事前確保と内部の子確保はバイト制限の保証外であり、その量は作者が管理する。GPU同時実行数や世代数の設定は追加しない。
+GraphicsのMaxResidentBytesはセッションの生成経路で容量を宣言した内部資産を対象とする。生成前に宣言容量と資産ごとの固定管理容量を予約し、共有資産は一度だけ計上する。ネイティブdriverの内部使用量までの厳密な上限ではなく、画像、バッファの宣言容量とテーブルなどの管理予約を制限する。失敗した生成は部分所有者を台帳へ移して解放し、成功した解放の後にだけ予約を返す。外部の任意のOwn(IDisposable)が行う事前確保と内部の子確保はバイト制限の保証外であり、その量は作者が管理する。GPU同時実行数や世代数の設定は追加しない。
 
 ### 公開APIと契約の差分
 
@@ -384,39 +384,45 @@ GraphicsのMaxResidentBytesはセッションの生成経路で容量を宣言�
 ```diff
 +namespace Lumyte.Graphics.Pipelines
 +{
-+    // Keyは定義、挿入箇所、部品、資源、記述子とABIの凍結値から作る。
-+    internal readonly record struct GraphicsSessionAssetKey(object Key);
-+    internal sealed class GraphicsSessionAssetLease : IDisposable
++    internal sealed class GraphicsSessionAssets
 +    {
-+        internal IDisposable Value { get; }
-+        // 実行の借用だけを返す。資産本体はセッションが所有する。
++        // bytesと資産管理の固定容量を生成前に予約する。
++        // 既存の互換なキーは同じ所有者を返す。
++        internal T Acquire<T>(object key, long bytes, Func<T> create,
++            bool persistent = false) where T : IDisposable;
++        internal void Reserve(long bytes);
++        internal void Return(long bytes);
++        // 今回使った資産を追跡し、未使用資産を依存側から解放する。
++        internal void Begin();
++        internal void Complete();
++        // 成功した解放だけ台帳から除く。失敗分は次回に再試行する。
++        internal void Release();
++    }
++    public sealed partial class GraphicsCpuStageContext
++    {
++        // 標準部品専用。外部の任意のOwnに再利用保証を付けない。
++        // 今回のpayloadは作り直し、ネイティブの不変資産だけを取得する。
++        internal T AcquireNative<T>(object descriptor, long bytes,
++            Func<T> create, Action<T> own) where T : IDisposable;
++    }
++}
++namespace Lumyte.Graphics.Abstractions
++{
++    // Graphicsアセンブリ間で内部共有し、公開APIにはしない。
++    internal sealed class ArgumentTableSessionCache : IDisposable
++    {
++        internal ArgumentPartition Acquire(int index, object compatibility,
++            ArgumentPartition candidate, IGraphicDevice device, CancellationToken token);
++        internal void Begin();
++        internal void Complete();
 +        public void Dispose();
-+    }
-+    internal sealed class GraphicsSessionAssetStore
-+    {
-+        // bytesを生成前に予約。依存資産を保持し、共有は一度だけ計上する。
-+        internal GraphicsSessionAssetLease Acquire(GraphicsSessionAssetKey key,
-+            long bytes, IReadOnlyList<GraphicsSessionAssetKey> dependencies,
-+            Func<IDisposable> create);
-+        // 部分生成後の例外でも所有者を保持し、解放まで予約を返さない。
-+        internal void OwnPartial(IDisposable owner, long reservedBytes);
-+        // 依存側へ伝播し、今回の束縛を無効化する。
-+        internal void Invalidate(GraphicsSessionAssetKey key);
-+        internal ValueTask ReleaseInvalidatedAsync();
-+    }
-+    internal interface IGraphicsSessionPreparationRecipe
-+    {
-+        // 今回の入力の凍結値と依存版から生成キーを得る。
-+        GraphicsSessionAssetKey GetKey(object inputSnapshot);
-+        // 資産はstoreから取得し、今回だけの束縛結果を返す。
-+        // afterReferences=falseはネイティブ準備、trueは参照確定後。
-+        IDisposable Bind(GraphicsSessionAssetStore store, object inputSnapshot,
-+            bool afterReferences);
 +    }
 +}
 ```
 
-レシピのBindは実行内の準備contextにだけ接続し、今回の論理ハンドルと参照を解決する。資産の公開は必要な準備が全て成功した後とする。部分登録に失敗したテーブルと束縛は無効化し、以前の有効な資産を二重解放しない。解放失敗は台帳に残し、再度のDisposeAsyncで未解放分だけを再試行する。
+標準部品のAcquireNativeは今回の準備contextに接続し、不変資産を取得して新しいpayloadへ渡す。参照確定後の処理は今回の論理ハンドルと参照を再束縛する。標準ImageEffectsのシェーダーとネイティブpipelineはこの経路を使い、外部から渡された資産は借用のままとする。
+
+部分登録に失敗したテーブルは、実体作成より前に台帳へ登録して解放可能にする。準備の失敗ではセッションを要リセット状態にし、部分的な結果を次回の正しい状態として使わない。解放失敗は台帳に残し、再度のDisposeAsyncで未解放分だけを再試行する。
 
 差分中のGraphics資源型は`Lumyte.Graphics.Abstractions`を参照する。セッションはテンプレートの定義を受付時に保持する。テンプレートを閉じても開始済みの記録を無効化しない。GraphicsのDisposeAsyncはGPUを待たず、呼び出し側の使用終了保証を前提に資産を解放する。
 
@@ -450,6 +456,6 @@ GraphicsのMaxResidentBytesはセッションの生成経路で容量を宣言�
 
 利用者は状態とその所有者を宣言し、実行間の更新と後始末をセッションへ任せられる。代わりに不変値の扱い、専有値の移譲、容量の指定、外部副作用の管理が必要になる。継続状態、キャッシュ、再利用資源を同じ所有基盤で扱うが、内容の意味は統一しない。
 
-Graphicsでは送信を既存の呼び出し側に残し、保持と記録をセッションに集約する。GPU使用期間、命令破棄、外部資源の同期は利用者が保証する。既存の手動APIと一回実行の保証は維持する。
+Graphicsでは送信を既存の呼び出し側に残し、保持と記録をセッションに集約する。GPU使用期間、命令破棄、外部資源の同期とキャッシュされた参照先の延長寿命は利用者が保証する。既存の手動APIと一回実行の保証は維持する。
 
 状態管理が追加する処理は差分更新と領域再利用で抑える。ただし全体の速度向上や割当てゼロは保証しない。機能の正しさ、APIの型整合性、実GPUの同期、性能はそれぞれ独立して検証する。

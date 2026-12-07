@@ -16,6 +16,8 @@ public partial class GraphicsPipelineBuilder : IDisposable
     private Dictionary<RuntimeTypeHandle, object?>? _extensionStates;
     private List<IGraphicsPipelineLifetime>? _lifetimes;
     private int _creatingExtension;
+    private int _sessionDeclaration;
+    private int _sessionInvocation;
     private bool _closed;
     private bool _faulted;
     private bool _compiling;
@@ -48,6 +50,14 @@ public partial class GraphicsPipelineBuilder : IDisposable
 
     /// <summary>Gets a value indicating whether this graph accepts preparation, ownership and pass declarations.</summary>
     public bool IsBuilding => !_closed && !_faulted && !_compiling;
+
+    internal ArgumentTableSessionCache? SessionTables { get; set; }
+
+    internal GraphicsSessionAssets? SessionAssets { get; set; }
+
+    internal object? SessionDefinition { get; set; }
+
+    internal bool SessionOwned { get; set; }
 
     internal PipelineShaderResourceOwner? ShaderResourceOwner { get; set; }
 
@@ -513,6 +523,13 @@ public partial class GraphicsPipelineBuilder : IDisposable
         _resources.Add(created);
         return created;
     }
+
+    internal int NextSessionDeclaration() => _sessionDeclaration++;
+
+    internal int NextSessionInvocation() => _sessionInvocation++;
+
+    internal object SessionResourceKey(GraphicsPipelineResource resource) =>
+        (SessionDefinition!, resource is GraphicsPipelineSampler ? null : resource.SessionDeclaration, resource.GetType(), resource.SessionDescriptor);
 
     private static void ValidateName(string name)
     {

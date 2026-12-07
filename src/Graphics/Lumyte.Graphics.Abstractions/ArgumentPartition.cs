@@ -6,6 +6,8 @@ internal sealed class ArgumentPartition(ArgumentTableBindingLimits limits) : IDi
     private readonly Dictionary<ArgumentKey, Registration> _registrations = [];
     private readonly int[] _counts = new int[3];
 
+    internal bool SessionOwned { get; set; }
+
     internal IArgumentTable? Table { get; private set; }
 
     internal int TextureCount => _counts[0];
@@ -18,9 +20,22 @@ internal sealed class ArgumentPartition(ArgumentTableBindingLimits limits) : IDi
 
     public void Dispose()
     {
+        if (SessionOwned)
+        {
+            return;
+        }
+
         Table?.Dispose();
         Table = null;
         _registrations.Clear();
+    }
+
+    internal void ReleaseSession()
+    {
+        Table?.Dispose();
+        Table = null;
+        _registrations.Clear();
+        _entries.Clear();
     }
 
     internal bool Fits(IEnumerable<ResolvedArgument> values, uint colorAttachments)
@@ -121,7 +136,13 @@ internal sealed class ArgumentPartition(ArgumentTableBindingLimits limits) : IDi
 
     internal object Reference(ArgumentKey key) => _entries[key].Reference!;
 
-    internal void ClearPlanning() => _entries.Clear();
+    internal void ClearPlanning()
+    {
+        if (!SessionOwned)
+        {
+            _entries.Clear();
+        }
+    }
 
     internal void RetainRegistrations(IEnumerable<ArgumentKey> keys)
     {
@@ -141,6 +162,12 @@ internal sealed class ArgumentPartition(ArgumentTableBindingLimits limits) : IDi
         if (registration.Users > 1)
         {
             registration.Users--;
+            return;
+        }
+
+        if (SessionOwned)
+        {
+            registration.Users = 0;
             return;
         }
 

@@ -35,6 +35,8 @@ public sealed class ArgumentTablePlan(IGraphicDevice device) : IDisposable
     /// <summary>Gets a value indicating whether native references are available in this live generation.</summary>
     public bool IsMaterialized => ReferencesAvailable;
 
+    internal ArgumentTableSessionCache? SessionCache { get; set; }
+
     internal bool ReferencesAvailable => _state == 2 && _users != 0;
 
     /// <summary>Starts one indivisible draw/dispatch reservation; neither clip nor pipeline changes force a partition.</summary>
@@ -243,10 +245,30 @@ public sealed class ArgumentTablePlan(IGraphicDevice device) : IDisposable
             long textures = 0;
             long samplers = 0;
             long buffers = 0;
-            foreach (ArgumentPartition partition in _partitions)
+            for (int partitionIndex = 0; partitionIndex < _partitions.Count; partitionIndex++)
             {
+                ArgumentPartition partition = _partitions[partitionIndex];
                 cancellationToken.ThrowIfCancellationRequested();
-                partition.Create(Device, cancellationToken);
+                if (SessionCache is { } cache)
+                {
+                    ArgumentPartition retained = cache.Acquire(partitionIndex, (Device.ArgumentLimits(), shareTables, string.Join(";", active.Select(scope => $"{scope.ColorAttachments}:{scope.Graphics}"))), partition, Device, cancellationToken);
+                    _partitions[partitionIndex] = retained;
+                    for (int selection = 0; selection < selected.Count; selection++)
+                    {
+                        (ArgumentTableReservation Scope, ArgumentPartition? Partition, List<(ArgumentRequest Request, ResolvedArgument Value)> Requests) item = selected[selection];
+                        if (ReferenceEquals(item.Partition, partition))
+                        {
+                            selected[selection] = (item.Scope, retained, item.Requests);
+                        }
+                    }
+
+                    partition = retained;
+                }
+                else
+                {
+                    partition.Create(Device, cancellationToken);
+                }
+
                 textures += partition.TextureCount;
                 samplers += partition.SamplerCount;
                 buffers += partition.BufferCount;

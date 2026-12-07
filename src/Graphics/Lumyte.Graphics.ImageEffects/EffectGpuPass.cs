@@ -43,9 +43,9 @@ internal static class EffectGpuPass
             var resources = new EffectPreparationContext(data.Device, owner.ColorSemantic, data.Shaders);
             context.Own(resources);
             ImageEffectShaders shaders = resources.Shaders ?? ImageEffectShaders.Embedded;
-            IGraphicsShader vertex = shaders.FullscreenShader ?? resources.Add(data.Device.CreateShader(shaders.Fullscreen));
-            IGraphicsShader fragment = shaders.EffectsShader ?? resources.Add(data.Device.CreateShader(shaders.Effects));
-            IGraphicsPipeline pipeline = shaders.Pipeline ?? resources.Add(data.Device.CreateGraphicsPipeline(new() { VertexShader = vertex, FragmentShader = fragment, Label = "image-effect" }));
+            IGraphicsShader vertex = shaders.FullscreenShader ?? context.AcquireNative(("effect-vertex", shaders.Fullscreen), 0, () => data.Device.CreateShader(shaders.Fullscreen), resources.Own);
+            IGraphicsShader fragment = shaders.EffectsShader ?? context.AcquireNative(("effect-fragment", shaders.Effects), 0, () => data.Device.CreateShader(shaders.Effects), resources.Own);
+            IGraphicsPipeline pipeline = shaders.Pipeline ?? context.AcquireNative(("effect-pipeline", vertex, fragment), 0, () => data.Device.CreateGraphicsPipeline(new() { VertexShader = vertex, FragmentShader = fragment, Label = "image-effect" }), resources.Own);
             var payload = new Payload(resources, pipeline);
             context.Own(payload);
             return new(data.Device, data.Shaders, [context.Output(sourceField), context.Output(backdropField), context.Output(targetField)], payload);

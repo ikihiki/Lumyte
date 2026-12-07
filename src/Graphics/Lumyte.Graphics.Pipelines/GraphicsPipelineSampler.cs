@@ -23,6 +23,8 @@ internal sealed class GraphicsPipelineSampler : GraphicsPipelineResource
 
     internal override string Kind => "Sampler";
 
+    internal override object SessionDescriptor => Key;
+
     internal override bool InitiallyInitialized => true;
 
     internal override IDisposable Create(IGraphicDevice device) => device.CreateSampler(_desc!);
