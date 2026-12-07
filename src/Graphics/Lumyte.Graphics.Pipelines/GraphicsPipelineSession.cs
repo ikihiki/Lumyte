@@ -157,6 +157,7 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
+            _faulted = true;
             Release();
             _faulted = false;
             return ValueTask.CompletedTask;

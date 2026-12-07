@@ -282,7 +282,7 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
         return _allocations[resource];
     }
 
-    internal bool SessionWrote(GraphicsPipelineTexture resource) => _passes.Any(pass => pass.Uses.Any(use => ReferenceEquals(use.Resource, resource) && (use.Scope.Access & (ResourceAccess.CopyWrite | ResourceAccess.ShaderWrite | ResourceAccess.ColorWrite | ResourceAccess.DepthStencilWrite)) != 0));
+    internal bool SessionWrote(GraphicsPipelineTexture resource) => _passes.Any(pass => pass.Uses.Any(use => pass.Identity.Executes(use) && ReferenceEquals(use.Resource, resource) && (use.Scope.Access & (ResourceAccess.CopyWrite | ResourceAccess.ShaderWrite | ResourceAccess.ColorWrite | ResourceAccess.DepthStencilWrite)) != 0));
 
     internal IGraphicsTextureView CreateView(GraphicsPipelineTexture resource, TextureViewDesc? desc, object? invocation = null)
     {
