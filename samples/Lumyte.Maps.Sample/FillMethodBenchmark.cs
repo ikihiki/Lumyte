@@ -16,6 +16,23 @@ internal static class FillMethodBenchmark
     {
         if (captured is not null && Environment.GetEnvironmentVariable("LUMYTE_FILL_PROGRESSIVE_COMPARE") == "1")
         {
+            if (Environment.GetEnvironmentVariable("LUMYTE_FILL_PROGRESSIVE_PROFILE") == "1" && Environment.GetEnvironmentVariable("LUMYTE_FILL_GPU_TIMINGS") == "Compare")
+            {
+                try
+                {
+                    Environment.SetEnvironmentVariable("LUMYTE_FILL_GPU_TIMINGS", "0");
+                    await ProgressiveFillBenchmark.RunAsync(Path.Combine(directory, "cpu"), captured, capturedSize, backend);
+                    Environment.SetEnvironmentVariable("LUMYTE_FILL_GPU_TIMINGS", "1");
+                    await ProgressiveFillBenchmark.RunAsync(Path.Combine(directory, "gpu"), captured, capturedSize, backend);
+                }
+                finally
+                {
+                    Environment.SetEnvironmentVariable("LUMYTE_FILL_GPU_TIMINGS", "Compare");
+                }
+
+                return;
+            }
+
             await ProgressiveFillBenchmark.RunAsync(directory, captured, capturedSize, backend);
             return;
         }
@@ -209,22 +226,23 @@ internal static class FillMethodBenchmark
         }
 
         await File.WriteAllTextAsync(Path.Combine(directory, "inputs.json"), JsonSerializer.Serialize(new { fills = initial.Commands.OfType<FillPathCommand2D>().Count(), strokes = initial.Commands.OfType<StrokePathCommand2D>().Count(), geometryChecks }, new JsonSerializerOptions { WriteIndented = true, IncludeFields = true }));
+        int movementSteps = Environment.GetEnvironmentVariable("LUMYTE_FILL_PROGRESSIVE_PROFILE") == "1" ? 60 : 6;
         sources.AddRange(Enumerable.Repeat(("static", initial), 6));
         await using (IUiAutomationInputLease lease = await host.AcquireInputAsync())
         {
             await DispatchAsync(UiPointerPhase.Down, new(500, 350));
-            for (int index = 1; index <= 6; index++)
+            for (int index = 1; index <= movementSteps; index++)
             {
-                await DispatchAsync(UiPointerPhase.Move, new(500 - (index * 12), 350));
+                await DispatchAsync(UiPointerPhase.Move, new(500 - (index * 72f / movementSteps), 350));
                 await waitForTiles();
                 sources.Add(("pan", await CaptureAsync()));
             }
 
             await DispatchAsync(UiPointerPhase.Move, new(500, 350));
             await DispatchAsync(UiPointerPhase.Up, new(500, 350));
-            for (int index = 0; index < 6; index++)
+            for (int index = 0; index < movementSteps; index++)
             {
-                await host.RunOnUiThreadAsync(surface => lease.Dispatch(surface, new UiWheelInput(new(500, 350), new(0, 20))));
+                await host.RunOnUiThreadAsync(surface => lease.Dispatch(surface, new UiWheelInput(new(500, 350), new(0, 120f / movementSteps))));
                 await waitForTiles();
                 sources.Add(("zoom", await CaptureAsync()));
             }

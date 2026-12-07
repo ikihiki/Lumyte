@@ -1,5 +1,7 @@
 # GPU走査線のDirect3D12測定
 
+最新の逐次準備・CPU/GPU資産cacheを使った反復計測は[2026-12-07の測定](drawing2d-direct3d12-latest.md)を参照。以下は一括描画の改善過程を記録したものである。
+
 独自の`Lumyte.Graphics.Direct3D12`とwgpuを、同じ地図命令列で比較した。Direct3D12の選択adapterはDXGI index 0、NVIDIA GeForce RTX 4080 SUPER。WARP、debug layer、partial graphics programsは使用しない。Windows、Release、Agility SDK 1.620.1、1536×1152、Dense、日本語、面と文字はGpuScanline、道路・haloはGpuPatches。行ブロック実験は無効。
 
 ## 入力と測定範囲

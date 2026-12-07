@@ -172,6 +172,8 @@ Desktopで`--fill-method GpuScanline`を指定すると、面と文字をGPU走�
 
 ### 独自Direct3D12 backendでの比較
 
+最新の逐次準備経路を多数frameで測るには、`LUMYTE_FILL_PROGRESSIVE_COMPARE=1`と`LUMYTE_FILL_PROGRESSIVE_PROFILE=1`を設定する。`LUMYTE_FILL_GPU_TIMINGS=Compare`で同じ採取済み命令列のCPU測定とGPU timestamp測定を順に実行する。[再現手順と結果](../../docs/performance/drawing2d-direct3d12-latest.md)を参照。通常画面のpresentationは計測に含まない。
+
 `LUMYTE_FILL_BACKEND=Direct3D12`で`--fill-map-comparison`と`--fill-comparison`の描画先を独自の`Lumyte.Graphics.Direct3D12`に切り替える。`Compare`を指定すると、一度採取した地図の命令列をwgpuとDirect3D12へ順に渡す。通常Desktopのbackendを切り替える設定ではない。
 
 ```powershell
