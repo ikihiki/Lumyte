@@ -30,6 +30,26 @@ jobs:
         GHCR_USER: ${{ github.actor }}
         GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: python3 tools/ci/container/image-map.py resolve
+  resolve-arm64-image:
+    name: Resolve ARM64 dependency image once
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      native: ${{ steps.images.outputs.native }}
+      available: ${{ steps.images.outputs.available }}
+    steps:
+    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        persist-credentials: false
+    - name: Resolve dependency-key tags to immutable digests
+      id: images
+      env:
+        GHCR_USER: ${{ github.actor }}
+        GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: python3 tools/ci/container/image-map.py resolve-arm64
   native-build-linux-x64:
     name: Native build (linux-x64, Release)
     needs: [resolve-ci-images]
@@ -484,32 +504,63 @@ jobs:
       LUMYTE_PREBUILT_ROOT: ${{ github.workspace }}
   native-build-linux-arm64:
     name: Native build (linux-arm64, Release)
+    needs: [resolve-arm64-image]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: read
+    env:
+      LUMYTE_CI_IMAGE: ${{ needs.resolve-arm64-image.outputs.native }}
+      LUMYTE_CI_USE_HOST_SETUP: ${{ needs.resolve-arm64-image.outputs.available != 'true' }}
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
-    - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+      with:
+        persist-credentials: false
+    - name: Pull pinned build environment
+      if: needs.resolve-arm64-image.outputs.available == 'true'
+      shell: bash
+      env:
+        GHCR_USER: ${{ github.actor }}
+        GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        auth=$(mktemp -d "$RUNNER_TEMP/build-image-auth-XXXXXX")
+        trap 'rm -rf -- "$auth"' EXIT
+        export DOCKER_CONFIG="$auth"
+        printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+        docker pull "$LUMYTE_CI_IMAGE"
+    - name: Prepare SDK only when dependency images are unavailable
+      if: needs.resolve-arm64-image.outputs.available != 'true'
+      uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       with:
         global-json-file: global.json
-    - name: Cache dependencies
+    - name: Restore dependencies only for explicit host fallback
+      if: needs.resolve-arm64-image.outputs.available != 'true'
       uses: ./.github/actions/cache-dependencies
       with:
         profile: native
-    - name: Mise setup (Linux)
+    - name: Set up tools only for explicit host fallback
+      if: needs.resolve-arm64-image.outputs.available != 'true'
       uses: ./.github/actions/setup-linux
+    - name: Bootstrap build runner from image dependencies
+      if: needs.resolve-arm64-image.outputs.available == 'true'
+      shell: bash
+      run: bash tools/ci/container/exec-build.sh dotnet build build -c Release -p:UseSharedCompilation=false
     - name: Restore native Cargo compilation
+      if: env.LUMYTE_IMAGE_CARGO_CACHE_READY != '1'
       uses: ./.github/actions/cache-native
+      with:
+        container-image: ${{ env.LUMYTE_CI_IMAGE }}
     - name: Build solution (Linux)
       shell: bash
       run: |
-        source tools/setup/activate.sh
-        dotnet run --project build -c Release --no-build --no-restore -- --target Compile --configuration Release --host-only
+        bash tools/ci/container/exec-build.sh dotnet run --project build -c Release --no-build --no-restore -- --target Compile --configuration Release --host-only
     - name: Browser cleanup supervisor contracts (CEF-free)
       shell: bash
       run: |
-        source tools/setup/activate.sh
-        dotnet run --project build -c Release --no-build --no-restore -- --target Test --suite native --no-build --no-restore
+        bash tools/ci/container/exec-build.sh dotnet run --project build -c Release --no-build --no-restore -- --target Test --suite native --no-build --no-restore
     - name: Checkpoint verified native Cargo compilation
+      if: env.LUMYTE_IMAGE_CARGO_CACHE_READY != '1'
       uses: ./.github/actions/cache-native
       with:
         mode: save
@@ -524,11 +575,8 @@ jobs:
     - name: Seal immutable build outputs
       shell: bash
       run: |-
-        test "$(dotnet --version)" = 10.0.403
-        source tools/setup/activate.sh
-        test "$(dotnet --version)" = 10.0.403
         mkdir -p "$RUNNER_TEMP/prebuilt"
-        python tools/ci/prebuilt.py create "$RUNNER_TEMP/prebuilt/native-linux-arm64.tar.gz" --kind native --rid linux-arm64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
+        bash tools/ci/container/exec-build.sh python3 tools/ci/prebuilt.py create "$RUNNER_TEMP/prebuilt/native-linux-arm64.tar.gz" --kind native --rid linux-arm64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
         name: prebuilt-native-linux-arm64
@@ -540,12 +588,31 @@ jobs:
   integration-linux-arm64:
     name: Integration (linux-arm64)
     needs:
+    - resolve-arm64-image
     - native-build-linux-arm64
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: read
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        persist-credentials: false
+    - name: Pull resolved dependency image
+      if: needs.resolve-arm64-image.outputs.available == 'true'
+      shell: bash
+      env:
+        GHCR_USER: ${{ github.actor }}
+        GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        auth=$(mktemp -d "$RUNNER_TEMP/image-auth-XXXXXX")
+        trap 'rm -rf -- "$auth"' EXIT
+        export DOCKER_CONFIG="$auth"
+        printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+        docker pull "$LUMYTE_CI_IMAGE"
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+      if: needs.resolve-arm64-image.outputs.available != 'true'
       with:
         global-json-file: global.json
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
@@ -553,6 +620,7 @@ jobs:
         name: prebuilt-native-linux-arm64
         path: ${{ runner.temp }}/prebuilt
     - name: Provision tools and runtime only (no product compilation)
+      if: needs.resolve-arm64-image.outputs.available != 'true'
       shell: bash
       run: |
         LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh
@@ -561,30 +629,27 @@ jobs:
         bash tools/setup/install-ci-runtime.sh native
     - name: Verify and extract immutable build outputs
       shell: bash
-      run: |-
-        test "$(dotnet --version)" = 10.0.403
-        python tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/native-linux-arm64.tar.gz" --kind native --rid linux-arm64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
+      run: |
+        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'test "$(dotnet --version)" = 10.0.403
+        python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/native-linux-arm64.tar.gz" --kind native --rid linux-arm64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime'
     - name: Run integration tests (Linux)
       shell: bash
       run: |
-        source tools/setup/activate.sh
-        if [[ "aarch64" == 'x64' ]]; then
+        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'if [[ "aarch64" == '"'"'x64'"'"' ]]; then
           export LUMYTE_OPENAL_TESTS=1
           export ALSOFT_DRIVERS=null
         fi
-        dotnet run --project build -c Release --no-build --no-restore -- --target Test --lane integration --configuration Release --host-only --no-build --no-restore
+        dotnet run --project build -c Release --no-build --no-restore -- --target Test --lane integration --configuration Release --host-only --no-build --no-restore'
     - name: Native / X11 windowing
       shell: bash
       run: |
-        source tools/setup/activate.sh
-        command -v xvfb-run
+        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'command -v xvfb-run
         command -v xauth
-        dotnet run --project build -c Release --no-build --no-restore -- --target Test --suite windowing --configuration Release --no-build --no-restore
+        dotnet run --project build -c Release --no-build --no-restore -- --target Test --suite windowing --configuration Release --no-build --no-restore'
     - name: Verify diagnostic server and game processes
       shell: bash
       run: |
-        source tools/setup/activate.sh
-        dotnet run --project build -c Release --no-build --no-restore -- --target Test --suite diagnostics-processes --configuration Release --no-build --no-restore
+        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'dotnet run --project build -c Release --no-build --no-restore -- --target Test --suite diagnostics-processes --configuration Release --no-build --no-restore'
     - name: Upload test results
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
@@ -594,6 +659,8 @@ jobs:
         overwrite: true
       if: always()
     env:
+      LUMYTE_CI_IMAGE: ${{ needs.resolve-arm64-image.outputs.native }}
+      LUMYTE_CI_USE_HOST_SETUP: ${{ needs.resolve-arm64-image.outputs.available != 'true' }}
       LUMYTE_PREBUILT_CONSUMER: '1'
       LumyteBuildParleyNative: 'false'
       LumyteBuildWgpuNative: 'false'

@@ -52,7 +52,7 @@ def dependency_key(root, profile):
         inputs.append([name, hashlib.sha256(path.read_bytes()).hexdigest(), path.stat().st_mode & 0o111])
     if not inputs:
         raise ValueError('Empty dependency input set')
-    data = json.dumps({'schema': 1, 'profile': profile, 'policy': policy, 'inputs': inputs}, sort_keys=True, separators=(',', ':')).encode()
+    data = json.dumps({'schema': 1, 'profile': profile, 'policy': {**policy, 'platform': 'linux/arm64'} if profile == 'native-arm64' else policy, 'inputs': inputs}, sort_keys=True, separators=(',', ':')).encode()
     return 'deps-v1-' + hashlib.sha256(data).hexdigest()
 
 
@@ -82,7 +82,7 @@ class Registry:
             time.sleep(2 ** attempt)
 
     def lookup(self, repository, key):
-        if not re.fullmatch(r'[a-z0-9_.-]+/[a-z0-9_.-]+/ci-(?:native|browser|gpu)-dependencies', repository):
+        if not re.fullmatch(r'[a-z0-9_.-]+/[a-z0-9_.-]+/ci-(?:native|browser|gpu|native-arm64)-dependencies', repository):
             raise ValueError('Unexpected GHCR repository')
         if not re.fullmatch(r'deps-v1-[a-f0-9]{64}', key):
             raise ValueError('Invalid dependency key')
@@ -122,8 +122,9 @@ class Registry:
         manifest = json.loads(data)
         if manifest.get('schemaVersion') != 2 or manifest.get('mediaType') not in ACCEPT.split(', '):
             raise ValueError('Unsupported image manifest')
-        if 'manifests' in manifest and not any(item.get('platform', {}).get('os') == 'linux' and item.get('platform', {}).get('architecture') == 'amd64' for item in manifest['manifests']):
-            raise ValueError('Image index does not contain linux/amd64')
+        architecture = 'arm64' if '/ci-native-arm64-dependencies' in repository else 'amd64'
+        if 'manifests' in manifest and not any(item.get('platform', {}).get('os') == 'linux' and item.get('platform', {}).get('architecture') == architecture for item in manifest['manifests']):
+            raise ValueError('Image index does not contain linux/' + architecture)
         return 'ghcr.io/' + repository + '@' + digest
 
 
@@ -186,10 +187,10 @@ def emit(result):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('key', 'lookup', 'resolve', 'publish'))
+    parser.add_argument('action', choices=('key', 'lookup', 'resolve', 'resolve-arm64', 'publish'))
     parser.add_argument('--root', type=Path, default=ROOT)
     parser.add_argument('--repository', default=os.environ.get('GITHUB_REPOSITORY', 'ikihiki/Lumyte'))
-    parser.add_argument('--profile', choices=(*PROFILES, 'gpu'), default='native')
+    parser.add_argument('--profile', choices=(*PROFILES, 'gpu', 'native-arm64'), default='native')
     parser.add_argument('--local-image')
     args = parser.parse_args()
     if args.action == 'key':
@@ -198,6 +199,11 @@ def main():
         key = dependency_key(args.root, args.profile)
         ref = Registry().lookup(repository_name(args.repository, args.profile), key)
         emit({'key': key, 'ref': ref or '', 'exists': ref is not None})
+    elif args.action == 'resolve-arm64':
+        key = dependency_key(args.root, 'native-arm64')
+        ref = Registry().lookup(repository_name(args.repository, 'native-arm64'), key)
+        emit({'key': key, 'native': ref or '', 'available': ref is not None,
+              'mode': 'dependency-images' if ref else 'host-fallback'})
     elif args.action == 'resolve':
         emit(resolve(args.root, args.repository, Registry()))
     else:

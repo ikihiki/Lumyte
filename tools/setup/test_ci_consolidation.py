@@ -53,7 +53,7 @@ class ConsolidationTests(unittest.TestCase):
                 if consumer not in jobs:
                     continue
                 consumers.add(consumer)
-                self.assertEqual([need for need in jobs[consumer]["needs"] if need != "resolve-ci-images"], [key])
+                self.assertEqual([need for need in jobs[consumer]["needs"] if need not in ("resolve-ci-images", "resolve-arm64-image")], [key])
                 self.assertEqual(jobs[consumer]["runs-on"], jobs[key]["runs-on"])
                 self.assertEqual(jobs[consumer]["env"]["LUMYTE_PREBUILT_CONSUMER"], "1")
                 self.assertEqual(jobs[consumer]["env"]["LUMYTE_PREBUILT_ROOT"], "$" + "{{ github.workspace }}")
@@ -268,8 +268,33 @@ class ImageConsumerTests(unittest.TestCase):
                     self.assertNotIn('install-ci-runtime.sh', command, key)
                 if 'actions/checkout@' in uses:
                     self.assertFalse(step['with']['persist-credentials'])
-        for key in ['integration-windows-x64', 'quality-windows-x64', 'integration-windows-arm64', 'integration-linux-arm64']:
+        for key in ['integration-windows-x64', 'quality-windows-x64', 'integration-windows-arm64']:
             self.assertNotIn('LUMYTE_CI_IMAGE', jobs[key]['env'])
+
+
+class ArmImageTests(unittest.TestCase):
+    def test_arm64_publisher_and_consumers_are_native_and_separate(self):
+        jobs = yaml.safe_load((ROOT / '.github/workflows/composition.yml').read_text())['jobs']
+        resolver = jobs['resolve-arm64-image']
+        self.assertEqual(resolver['runs-on'], 'ubuntu-24.04-arm')
+        self.assertTrue(any('image-map.py resolve-arm64' in step.get('run', '') for step in resolver['steps']))
+        for key in ('native-build-linux-arm64', 'integration-linux-arm64'):
+            job = jobs[key]
+            self.assertEqual(job['runs-on'], 'ubuntu-24.04-arm')
+            self.assertIn('resolve-arm64-image', job['needs'])
+            self.assertEqual(job['env']['LUMYTE_CI_IMAGE'], '${{ needs.resolve-arm64-image.outputs.native }}')
+            for step in job['steps']:
+                if any(name in step.get('uses', '') for name in ('setup-dotnet@', 'setup-linux', 'cache-dependencies')) or 'LUMYTE_SETUP_TOOLS_ONLY' in step.get('run', ''):
+                    self.assertEqual(step['if'], "needs.resolve-arm64-image.outputs.available != 'true'")
+        workflow = yaml.safe_load((ROOT / '.github/workflows/ci-dependency-image.yml').read_text())
+        publisher = workflow['jobs']['native-arm64-dependencies']
+        self.assertEqual(publisher['runs-on'], 'ubuntu-24.04-arm')
+        commands = '\n'.join(s.get('run', '') for s in publisher['steps'])
+        self.assertIn('--profile native-arm64', commands)
+        self.assertIn('smoke-precompiled.sh', commands)
+        self.assertIn('smoke-dependencies.sh', commands)
+        publish = next(s for s in publisher['steps'] if 'image-map.py publish' in s.get('run', ''))
+        self.assertIn("github.ref == 'refs/heads/main'", publish['if'])
 
 
 if __name__ == "__main__":
