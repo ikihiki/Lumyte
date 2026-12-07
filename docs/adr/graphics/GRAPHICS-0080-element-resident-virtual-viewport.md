@@ -60,6 +60,51 @@ using (VirtualDrawingReadLease2D read = scene.Borrow(view))
 // frameの記録・送信・退役は後述の共通手順を使う。
 ```
 
+### 通常描画と仮想表示を同じフレームへ混在させる
+
+通常の `Canvas2D` で記録した `DrawList2D` と仮想表示を、`DrawingFrameBuilder2D` へ追加順に並べる。rendererは一つの描画先に対して全項目を準備し、一つの `PreparedDrawingFrame2D` を返す。別々のframeを手動で重ねる必要はない。
+
+以下は提案APIで「通常背景、仮想マップ、通常前景」を描く例である。背景と前景は既存Canvasで記録した `DrawList2D` とし、初期化は省略する。
+
+```csharp
+using Lumyte.Graphics.Drawing2D;
+
+// backgroundとforegroundは通常のCanvas2D.Endで得た命令列。
+// scene、view、renderer、targetの初期化は省略する。
+var composition = new DrawingFrameBuilder2D();
+composition.AddDrawing(background);
+PreparedDrawingFrame2D frame;
+using (VirtualDrawingReadLease2D read = scene.Borrow(view))
+{
+    composition.AddViewport(read);
+    composition.AddDrawing(foreground);
+    frame = await renderer.PrepareAsync(composition, target);
+    composition.Clear();
+}
+// 共通手順でframeを一度だけ記録・送信・退役する。
+```
+
+背景はマップより前、前景はマップより後に描かれる。各仮想表示の内部では要素の順序を維持する。通常描画と仮想表示をまたぐ並べ替えやbatch統合は行わず、半透明の合成順を守る。
+
+同じbuilderへ複数sceneの表示を追加でき、同じsceneの別カメラも追加できる。それぞれのViewportはローカル座標を持ち、追加時の `Matrix3x2` で描画先の論理座標へ配置する。変換後のViewport矩形をclipとし、要素内clipと交差させる。
+
+以下は画面内の別位置へ仮想表示を埋め込む提案APIの例である。
+
+```csharp
+using System.Numerics;
+
+// readはPrepareAsync完了まで生存させる。
+composition.AddViewport(read, Matrix3x2.CreateTranslation(40, 80));
+```
+
+この配置は仮想表示全体へ適用する。倍率依存の解析は外側変換、カメラ倍率、DPIを合わせた実効倍率で精度を判定し、外側の拡大を無視して低精度の資産を再利用しない。既存CanvasのSave、Transform、Clip状態をbuilderへ暗黙に引き継がず、通常描画は各命令の捕捉済み状態を維持する。追加の外側clipが必要なら `AddViewport` の `targetClip` を描画先論理座標で指定する。
+
+builderは命令列と借用への参照を保持するだけで、その所有権を取得しない。通常命令列は不変なので共有できるが、全読取り借用は準備完了まで呼出し側が保持する。準備済みframeは必要な値と資産の使用権を捕捉するため、準備後はbuilderをClearし、借用を解放できる。
+
+準備中のbuilder編集と同じbuilderによる並行準備は拒否する。解放済み借用を含む場合は記録前に失敗し、準備の途中失敗では全項目の未公開資産を回収する。通常描画の資産も同じframeが所有し、一部だけ成功したframeを返さない。
+
+描画先のclearはフレーム先頭で一度だけ行い、後続項目は既存の色を保持する。通常描画を含めた全フレームは既存の同時frame枠を一枠だけ使用する。仮想化の常駐予算は仮想内容だけに適用し、通常の一回描画を常駐キャッシュへ暗黙登録しない。
+
 ### 要素を更新と資産参照の単位にする
 
 要素は不変の `DrawList2D`、ローカルBounds、配置、順序を持つ。IDはsceneとslot世代を含み、削除後のIDや別sceneのIDを拒否する。命令数とdraw数は要素数と一対一にしない。
@@ -260,6 +305,20 @@ catch
 ```diff
  namespace Lumyte.Graphics.Drawing2D
  {
++    // 順序付きのフレーム構成。参照先の所有権は取得しない。
++    public sealed class DrawingFrameBuilder2D
++    {
++        public DrawingFrameBuilder2D();
++        // nullはArgumentNullException。
++        public void AddDrawing(DrawList2D drawing);
++        // null変換はIdentity。finite行列、非負finite clip寸法を検査する。
++        // targetClipは描画先論理座標。nullなら追加clipなし。
++        public void AddViewport(VirtualDrawingReadLease2D source,
++            System.Numerics.Matrix3x2? transform = null, Rect2D? targetClip = null);
++        // 参照を除去する。参照先のDisposeは呼ばない。
++        public void Clear();
++    }
++
 +    public readonly struct DrawingElementId2D : IEquatable<DrawingElementId2D>;
 +
 +    // Worldの平行移動。各成分はfinite。defaultは原点。
@@ -307,6 +366,11 @@ catch
 +        // 最初の仮想化準備より前だけ設定可。null、負数、非finite余白を拒否する。
 +        // 未指定ならDrawingVirtualizationOptions2Dの既定値を使う。
 +        public void ConfigureVirtualization(DrawingVirtualizationOptions2D options);
++        // 全項目を追加順に準備する。準備中のbuilder編集はInvalidOperationException。
++        // 空構成も有効で、描画先のLoadOpだけを適用する。
++        public ValueTask<PreparedDrawingFrame2D> PrepareAsync(
++            DrawingFrameBuilder2D source, RenderTarget2D target,
++            CancellationToken cancellationToken = default);
 +        // 借用をawait完了まで保持する。失敗時はframeを返さない。
 +        public ValueTask<PreparedDrawingFrame2D> PrepareAsync(
 +            VirtualDrawingReadLease2D source, RenderTarget2D target,
@@ -363,6 +427,7 @@ CPU索引、資産台帳、arenaの断片化、可視要素の順序付けが追
 
 検証する振る舞いは以下のとおりである。
 
+- 通常背景、仮想表示、半透明の通常前景、複数scene、同一sceneの複数カメラを追加順に合成し、通常経路と画素比較する。外側変換、clip、空構成、一回だけのclear、全項目の失敗時回収も確認する。
 - 固定矩形を100万要素登録し、借用・準備時に全命令列を列挙せず、可視候補だけを準備する。初回登録費用と索引更新費用は別に確認する。
 - 範囲不明、空Bounds、負の位置、境界接触、0寸法、不正値、演算のoverflowを確認する。過小Boundsは呼出し側の契約違反として区別する。
 - 同じ倍率帯でパンして戻った場合、常駐済み内容の解析回数とgeometry転送量が増えない。配置データ転送は別に数える。
