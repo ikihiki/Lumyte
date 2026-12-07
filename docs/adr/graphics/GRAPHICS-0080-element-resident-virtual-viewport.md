@@ -1,0 +1,376 @@
+# ADR-GRAPHICS-0080: 要素ごとの命令列とGPUデータを保持して表示範囲だけ描画する
+
+- 状態: 提案
+- 日付: 2026-12-08
+- 基準コミット: `9be3a1171084744b13d28db631b68c0dd5eea2bb`
+
+## 背景
+
+大量の2D要素を移動・拡大して表示する利用者は、表示対象の選択と描画資産の寿命を対応付ける必要がある。画面外の描画をclipするだけでは命令列の走査と準備が残り、配置を含むGPU資産ではカメラ移動が内容の再準備につながる。
+
+基準コードの `src/Graphics/Lumyte.Graphics.Drawing2D/Retained/DrawingSceneEntry2D.cs` は要素ID、内容、変換、clip、内容と属性の版を保持する。同ディレクトリの `DrawingScene2D.Borrow` は保持内容を貸し出すが、表示範囲を受け取らない。`Execution/Renderer2D.Retained.cs` の `PrepareRetainedAsync` は各entryを走査し、変換、clip、描画先寸法、倍率を含むキーで資産を探す。
+
+[ADR-GRAPHICS-0025「木・ページ・実行順の役割」「device 資産と frame の所有権」](GRAPHICS-0025-retained-drawing-content.md)は内容と配置の分離、順序維持、GPU完了後の再利用を定める。本判断はその所有権を維持し、表示範囲と独立した要素内容の常駐を選択できる経路を追加する。既存経路の再利用条件やノード間batch統合の禁止は変更しない。
+
+## 決定
+
+2D描画層に任意利用の `VirtualDrawingScene2D` を追加し、要素IDごとにCPU命令列、配置、GPU資産への対応を保持する。表示範囲による選択とGPU常駐を分離し、カメラ移動で未変更の内容を再転送しない経路を設ける。UI要素の生成、入力、リストの計測、通信は扱わない。
+
+### 利用者の変更前・変更後
+
+例の目的は、記録済みの図形を保持し、表示位置だけを変えることである。両例の `content` は通常の `Canvas2D.End` が返した `DrawList2D` とする。
+
+変更前は基準コードの既存APIを使う。内容は保持できるが、カメラ相当の変換も準備キーに含まれる。表示対象の選別と巨大座標の管理は呼出し側に残る。
+
+```csharp
+using System.Numerics;
+using Lumyte.Graphics.Drawing2D;
+
+// content、renderer、targetの初期化は省略する。
+using var scene = new DrawingScene2D();
+DrawingNodeId2D node = scene.Insert(scene.Root, 0, content);
+scene.SetTransform(node, Matrix3x2.CreateTranslation(-100, -200));
+PreparedDrawingFrame2D frame;
+using (DrawingSceneReadLease2D read = scene.Borrow())
+{
+    frame = await renderer.PrepareAsync(read, target);
+}
+// frameの記録・送信・退役は後述の共通手順を使う。
+```
+
+変更後は提案APIで要素と表示範囲を別々に指定する。要素のローカル命令列を更新せずに、doubleのWorld原点と倍率を変更できる。
+
+```csharp
+using Lumyte.Graphics.Drawing2D;
+
+// content、renderer、targetの初期化は省略する。
+using var scene = new VirtualDrawingScene2D();
+DrawingElementId2D item = scene.Add(
+    content,
+    new DrawingPlacement2D(1_000_000_000, 2_000_000_000),
+    new Rect2D(0, 0, 100, 40),
+    order: 0);
+var view = new DrawingViewport2D(
+    1_000_000_000, 2_000_000_000, 800, 600, 1);
+PreparedDrawingFrame2D frame;
+using (VirtualDrawingReadLease2D read = scene.Borrow(view))
+{
+    frame = await renderer.PrepareAsync(read, target);
+}
+// frameの記録・送信・退役は後述の共通手順を使う。
+```
+
+### 要素を更新と資産参照の単位にする
+
+要素は不変の `DrawList2D`、ローカルBounds、配置、順序を持つ。IDはsceneとslot世代を含み、削除後のIDや別sceneのIDを拒否する。命令数とdraw数は要素数と一対一にしない。
+
+内容、配置、順序の版を分ける。内容の差替えはCPU解析とGPU内容資産を失効させ、配置と順序の変更は内容の版を進めない。同じ命令列を複数要素へ登録した場合も、要素IDは別、共有内容資産は同一にできる。
+
+以下は提案APIによる位置変更と内容変更の例である。
+
+```csharp
+// scene、item、nextContentは作成済みとする。
+scene.SetPlacement(item, new DrawingPlacement2D(1_000_000_010, 2_000_000_000));
+scene.ReplaceContent(item, nextContent, new Rect2D(0, 0, 120, 40));
+scene.SetOrder(item, 2);
+```
+
+最初と最後の操作では内容資産を再生成しない。内容変更はBoundsも同時に置換し、古い命令列と新しいBoundsが混ざる状態を公開しない。失敗した編集は直前の状態を保つ。
+
+### 表示範囲から対象を選ぶ
+
+sceneはWorld座標の保守的なBoundsを空間索引へ登録する。表示対象は可視矩形との交差で選び、周辺保持の候補は可視矩形を余白分だけ広げて選ぶ。借用時に全要素の命令列を走査せず、変更時に索引を更新する。
+
+Boundsは描画内容内の変換、線幅、装飾を含むローカル描画範囲とする。呼出し側が包含を保証し、システムは過小なBoundsを検出しない。`null` は範囲不明として毎回可視候補に含め、誤った除外を避ける。
+
+以下は提案APIによる範囲不明の内容と空の表示領域の例である。
+
+```csharp
+// contentは外部描画を含む記録とする。
+DrawingElementId2D unknown = scene.Add(
+    content, new DrawingPlacement2D(0, 0), localBounds: null, order: 1);
+using VirtualDrawingReadLease2D empty = scene.Borrow(
+    new DrawingViewport2D(0, 0, 0, 600, 1));
+```
+
+幅または高さが0なら描画対象は空とし、範囲不明の要素も描かない。通常の表示領域では範囲不明の要素が常に候補になるため、その件数に比例する走査は残る。
+
+初期のsceneは平坦な順序付き要素群とする。既存sceneの親子木やclipを暗黙に平坦化しない。要素間は `order` の昇順、同値なら追加順で描き、要素内は命令順を維持する。
+
+リストは縦に並ぶBounds、マップはXYに広がるBoundsとして同じ経路を使う。全域が見える縮小では可視要素数も増える。集約やLODを自動生成する契約ではなく、呼出し側が内容または登録要素を切り替える。
+
+### doubleの配置とローカルGPUデータを分離する
+
+World座標はdoubleの平行移動、内容は既存floatのローカル座標で表す。表示式は `viewport = (world - origin) × zoom` とし、DPIは既存 `RenderTarget2D.PixelScale` で最後に適用する。初期経路はカメラの回転と非一様ズームを扱わない。
+
+カメラ原点との差をdoubleで求めてからfloatへ変換する。絶対World座標をfloatへ変換して引き算しない。単一の巨大形状の内部精度は改善しないため、呼出し側が近傍原点を持つ要素へ分割する。
+
+以下は同じ位置を2倍で表示する提案APIの例である。
+
+```csharp
+var zoomed = new DrawingViewport2D(
+    1_000_000_000, 2_000_000_000, 800, 600, 2);
+using VirtualDrawingReadLease2D read = scene.Borrow(zoomed);
+```
+
+表示領域は800×600論理単位、Worldの可視範囲は400×300になる。clipはViewport座標の矩形として固定し、カメラで動かさない。要素内部のclipは配置とカメラの両方を適用する。
+
+非finite値、負の寸法、0以下の倍率は拒否する。右端の加算、可視範囲への逆変換、GPU用floatへの変換が表現不能な場合も、準備で `ArgumentOutOfRangeException` として失敗する。精度が足りない値を飽和させたり、要素を黙って消したりしない。
+
+### GPU内容資産とフレーム配置を分ける
+
+GPU内容資産はローカルgeometryと不変の補助データを保持する。フレームは可視要素IDから内容資産の使用権を取得し、配置、カメラ、clipの小さなデータと実行順を別に記録する。絶対位置を含むgeometryや引数表をフレーム間で使い回さない。
+
+内部では以下の対応を保つ。
+
+```text
+要素ID → 内容版 → 内容資産キー → allocation handle
+要素ID → 配置版・順序版 → 今回の配置データと描画参照列
+```
+
+内容資産キーは不変命令列の同一性、device世代、描画方式、共有資源の有効性を含む。精度や解析が倍率依存なら、必要な倍率帯と描画先条件もキーに含める。カメラの平行移動だけでは内容資産キーを変更しない。
+
+要素とallocationの対応はrendererごとに管理し、別deviceへGPU資産を共有しない。物理bufferは共有arenaの領域に分け、handleを介して参照する。領域の移動は参照中のフレームへ影響させず、旧領域は完了後に回収する。
+
+以下は同じsceneを移動して再準備する提案APIの例である。
+
+```csharp
+// 前フレームは共通手順で退役済みとする。
+using VirtualDrawingReadLease2D read = scene.Borrow(
+    new DrawingViewport2D(1_000_000_020, 2_000_000_000, 800, 600, 1));
+PreparedDrawingFrame2D moved = await renderer.PrepareAsync(read, target);
+// movedも共通手順で記録・送信・退役する。
+```
+
+同じ倍率帯で常駐済みの標準内容なら、geometryの解析・転送は発生しない。配置データの転送とGPU命令記録は残る。内容の再利用とGPUコマンドバッファの再実行を混同しない。
+
+曲線の分割精度などは倍率帯ごとに用意し、要求精度を満たす版だけ再利用する。ヒステリシスを使う場合も精度条件を下回らない。倍率変更で一切再準備しない保証はしない。
+
+外部rendererは既存の登録を優先する。内部の再配置対応batchへ変換できない場合は、可視要素について従来の準備を行う。標準rendererへ黙って置換せず、このfallbackではカメラ移動時の再転送抑止を保証しない。
+
+要素内の互換命令をbatch化し、要素間batch統合は行わない。要素ごとのdraw増加は残るが、一要素の変更で隣の要素を再uploadしない境界を優先する。
+
+### 常駐予算とCPU命令列の寿命
+
+sceneは登録中のCPU命令列と索引を保持し、rendererはGPU内容資産と解析結果を保持する。画面外へ出ること、GPU資産を退避すること、sceneから削除することは別の操作とする。画面外でもCPU命令列は `Remove` またはscene破棄まで残す。
+
+`DrawingVirtualizationOptions2D` は周辺保持の余白、未使用の要素参照の件数、GPU確保量、CPU解析の推定量を制限する。共有領域はowner単位で一度だけ計上し、断片化による未使用領域とpoolの確保量もGPU確保量へ含める。外部借用textureとsceneのCPU命令列はこの予算に含めない。
+
+以下は提案APIで周辺保持と予算を指定する例である。
+
+```csharp
+// deviceとrenderersの初期化は省略する。
+using var renderer = new Renderer2D(device, renderers);
+renderer.ConfigureVirtualization(new DrawingVirtualizationOptions2D
+{
+    RetentionMargin = 128,
+    MaxIdleElements = 512,
+    MaxGpuBytes = 64 * 1024 * 1024,
+    MaxAnalysisBytes = 64 * 1024 * 1024,
+});
+```
+
+余白はViewport論理単位で倍率に応じてWorldへ換算する。初期経路は画面外の未準備要素を先行準備せず、既に準備した周辺要素を優先的に保持する。周辺外の未使用資産からLRUで回収し、予算が足りなければ周辺内の未使用資産も回収する。
+
+可視準備に必要な予約は割当前に予算へ照合する。参照中と回収待ちの領域も計上し、収まらなければ `DrawingResidencyBudgetExceededException2D` で準備全体を失敗させる。画面の一部を黙って省略せず、rendererが送信やGPU待機を代行しない。
+
+予算の0は該当資産を保持できないことを表す。既存の `DrawingRetentionOptions2D.MaxFramesInFlight` は両経路を合わせて適用し、仮想化経路の内容資産は既存idle cacheへ二重登録しない。
+
+### 借用・非同期準備・GPU退役
+
+sceneの編集は単一ownerで直列化する。読取り借用の生存中は編集とscene破棄を拒否し、複数の読取り借用は許可する。呼出し側は `PrepareAsync` の完了まで借用を保持し、返却されたframeはCPU借用へアクセスしない。
+
+以下は提案APIで禁止する編集の例である。
+
+```csharp
+using VirtualDrawingReadLease2D read = scene.Borrow(view);
+scene.Remove(item); // InvalidOperationException。sceneは変化しない。
+```
+
+準備途中の取消・失敗は未公開の使用権と予約を戻し、内容資産を常駐済みとして公開しない。同じrendererの並行準備は既存経路と同様に拒否する。
+
+成功したframeは既存 `PreparedDrawingFrame2D` の手順で退役する。以下は両方の利用例で共通の成功経路である。
+
+```csharp
+using Lumyte.Graphics.Abstractions;
+
+// frame、commands、deviceは初期化済みとする。
+frame.Record(commands);
+commands.Finish();
+IGraphicsSubmission submission = device.Queue.Submit([commands]);
+frame.AttachSubmission(submission);
+await submission.WaitAsync();
+commands.Dispose();
+frame.Retire();
+submission.Dispose();
+frame.Dispose();
+```
+
+記録失敗では送信せず、コマンド破棄後に `AbortUnsubmitted` を呼ぶ。以下は未送信が確定している失敗の例である。
+
+```csharp
+// frameとcommandsの初期化は省略する。まだSubmitを試していない。
+try
+{
+    frame.Record(commands);
+}
+catch
+{
+    commands.Dispose();
+    frame.AbortUnsubmitted();
+    frame.Dispose();
+    throw;
+}
+```
+
+Submitの成否不明、待機取消、device喪失は未送信や完了と見なさず、使用権を隔離する。以下は送信を試した後の失敗の例である。
+
+```csharp
+using Lumyte.Graphics.Abstractions;
+
+// ownerはframeとcommandsを保持済みで、まだ解放しない。
+// Record成功とcommands.Finishまでは完了している。
+IGraphicsSubmission? submission = null;
+try
+{
+    submission = device.Queue.Submit([commands]);
+    frame.AttachSubmission(submission);
+    await submission.WaitAsync(cancellationToken);
+}
+catch
+{
+    // AbortUnsubmitted、Retire、commands.Disposeを呼ばない。
+    // ownerは取得できたsubmissionも保持し、実完了または
+    // device世代の安全な退役を別途確認するまで隔離する。
+    throw;
+}
+// 成功時だけ、共通手順のcommands.Dispose以降を行う。
+```
+
+後者はエラーを上位へ通知する抜粋であり、隔離した参照を保存するアプリのowner実装は省略する。待機取消でもGPU処理は継続し得るため、例外を観測しただけで資産を返却しない。device世代の退役を確認する仕組みはこの追加APIでは提供しない。
+
+`Remove` と内容差替えは、新しい準備から旧資産を参照しないようにする。既に取得したframeは旧内容と領域を保持し、全GPU使用の退役後に回収する。device世代が変われば旧常駐情報を無効化し、新deviceにはCPU命令列から準備し直す。
+
+借用した画像・textureの実体は呼出し側が全使用期間を通して生存させる。CPU参照の保持を資源の所有権移譲とは扱わない。renderer破棄も実行中GPU資産の強制解放や暗黙待機を行わない。
+
+### API 差分
+
+以下は基準コミットに対する追加宣言の抜粋である。既存の `DrawingScene2D`、`DrawingNodeId2D`、通常の `PrepareAsync` と `PreparedDrawingFrame2D` の契約は維持する。追加型は `Lumyte.Graphics.Drawing2D` assemblyに置き、UIやResourcesへの依存を加えない。
+
+```diff
+ namespace Lumyte.Graphics.Drawing2D
+ {
++    public readonly struct DrawingElementId2D : IEquatable<DrawingElementId2D>;
++
++    // Worldの平行移動。各成分はfinite。defaultは原点。
++    public readonly record struct DrawingPlacement2D(double X, double Y);
++
++    // 原点はWorld座標、寸法と保持余白はViewport論理単位。
++    // Borrow時にfinite、非負寸法、Zoom > 0を検査。defaultは不正。
++    public readonly record struct DrawingViewport2D(
++        double OriginX, double OriginY, double Width, double Height, double Zoom);
++
++    public sealed class VirtualDrawingScene2D : IDisposable
++    {
++        public VirtualDrawingScene2D();
++        // null内容、不正配置、不正Boundsを拒否。IDはsceneと世代に所属する。
++        public DrawingElementId2D Add(DrawList2D content,
++            DrawingPlacement2D placement, Rect2D? localBounds, long order = 0);
++        // 内容とBoundsを原子的に更新する。null Boundsは除外判定を行わない。
++        public void ReplaceContent(DrawingElementId2D element,
++            DrawList2D content, Rect2D? localBounds);
++        public void SetPlacement(DrawingElementId2D element, DrawingPlacement2D placement);
++        public void SetOrder(DrawingElementId2D element, long order);
++        public void Remove(DrawingElementId2D element);
++        // 借用中の編集・破棄はInvalidOperationException。viewの値を捕捉する。
++        public VirtualDrawingReadLease2D Borrow(DrawingViewport2D view);
++        public void Dispose();
++    }
++
++    // sceneと表示選択の読取り権。Disposeは複数回呼べる。
++    public sealed class VirtualDrawingReadLease2D : IDisposable
++    {
++        public void Dispose();
++    }
++
++    public sealed record DrawingVirtualizationOptions2D
++    {
++        public double RetentionMargin { get; init; } = 128;
++        public int MaxIdleElements { get; init; } = 512;
++        public long MaxGpuBytes { get; init; } = 64 * 1024 * 1024;
++        public long MaxAnalysisBytes { get; init; } = 64 * 1024 * 1024;
++    }
++    public sealed class DrawingResidencyBudgetExceededException2D : InvalidOperationException;
++
+     public sealed class Renderer2D
+     {
++        // 最初の仮想化準備より前だけ設定可。null、負数、非finite余白を拒否する。
++        // 未指定ならDrawingVirtualizationOptions2Dの既定値を使う。
++        public void ConfigureVirtualization(DrawingVirtualizationOptions2D options);
++        // 借用をawait完了まで保持する。失敗時はframeを返さない。
++        public ValueTask<PreparedDrawingFrame2D> PrepareAsync(
++            VirtualDrawingReadLease2D source, RenderTarget2D target,
++            CancellationToken cancellationToken = default);
+     }
+ }
+```
+
+不正数値は `ArgumentOutOfRangeException`、null内容は `ArgumentNullException` とする。不正な要素IDは `ArgumentException`、借用中の編集と破棄後以外の不正な状態操作は `InvalidOperationException` とする。破棄後の操作と解放済み借用による準備は `ObjectDisposedException` とする。
+
+GPU拡張境界は既存 `IPreparedCommandBatch2D` を維持し、再配置可能な内容だけ内部の追加interfaceを使う。公開の外部rendererに内部interfaceの実装を要求しない。以下は内容とフレーム配置の内部契約であり、既存の `IRetainedCommandBatch2D` とは別に扱う。
+
+```diff
+ namespace Lumyte.Graphics.Drawing2D
+ {
++    internal readonly record struct DrawingFramePlacement2D(
++        System.Numerics.Matrix3x2 LocalToViewport,
++        Rect2D ViewportClip);
++
++    internal interface IPlacedDrawingAsset2D : IDisposable
++    {
++        // 推定CPU解析量と、共有allocation ownerの台帳へ接続する。
++        long EstimatedAnalysisBytes { get; }
++        // 外部資源の宣言は既存契約を維持する。
++        void DeclareResources(IDrawingResourceDeclarations2D resources);
++        // 直列記録のみ。residentはGPU完了後にownerが公開した状態。
++        // placementを資産へ保存せず、フレーム私有の領域へ記録する。
++        void RecordPlaced(
++            Lumyte.Graphics.Abstractions.IGraphicsCommandBuffer commands,
++            Lumyte.Graphics.Abstractions.IGraphicsTextureView target,
++            DrawingFramePlacement2D placement, bool resident);
++    }
+ }
+```
+
+## 検討した代替案
+
+比較した案と採用しない理由は以下のとおりである。
+
+- **全命令を記録してclipだけ適用する**: 既存経路をそのまま使えるが、画面外の準備と走査を削減できない。
+- **既存sceneへ暗黙に仮想化を適用する**: 利用側の追加指定を減らせるが、正しいBoundsがない内容と既存の親子clip契約を変更する。明示的な追加経路を選ぶ。
+- **要素ごとにGPU bufferを作る**: 所有者は明確だが、小さな要素でもGPU allocationが増える。論理的な要素対応と物理的な共有領域を分ける。
+- **カメラ変換込みの資産を保持する**: 既存の準備済み資産を使いやすいが、平行移動で同じgeometryを再生成する。内容と配置を分離する。
+- **ノード間のbatch統合を同時に導入する**: draw数を減らせるが、隣接要素間の更新・所有権まで変わる。既存の要素境界を維持する。
+- **画面外でCPU命令列も自動破棄する**: 常駐量を抑えられるが、再生成providerと非同期取得の契約が必要になる。登録と削除は呼出し側が管理する。
+
+## 結果と影響
+
+利用者は要素単位で命令列とGPU資産の対応を保持し、表示範囲だけを準備できる。標準の再配置対応資産では平行移動によるgeometryの再解析と再転送を避けられる。一方、要素登録、保守的なBounds、CPU命令列の削除、外部資源とGPU退役の管理は利用者に残る。
+
+CPU索引、資産台帳、arenaの断片化、可視要素の順序付けが追加費用になる。全フレームが変更要素数だけに比例する保証や、一定のfps保証はしない。未使用資産の回収と参照中資産の予算不足を区別し、予算不足は明示的な準備失敗として扱う。
+
+### 受け入れ条件
+
+検証する振る舞いは以下のとおりである。
+
+- 固定矩形を100万要素登録し、借用・準備時に全命令列を列挙せず、可視候補だけを準備する。初回登録費用と索引更新費用は別に確認する。
+- 範囲不明、空Bounds、負の位置、境界接触、0寸法、不正値、演算のoverflowを確認する。過小Boundsは呼出し側の契約違反として区別する。
+- 同じ倍率帯でパンして戻った場合、常駐済み内容の解析回数とgeometry転送量が増えない。配置データ転送は別に数える。
+- 巨大World座標と通常座標で、相対位置と画素が一致する。DPI変更、clip、ズーム、倍率帯変更も検証する。
+- 半透明、画像、文字、曲線、要素内clip、同じ内容の複数配置、同順序値を既存経路と画素比較する。
+- 一要素の更新と削除が他要素の内容資産を失効させない。古いID、別sceneのID、借用中編集、不正操作後の原子性を確認する。
+- LRU退避、共有owner計上、断片化、0予算、単一巨大要素、複数frameの予算不足で無制限確保や描画欠落がない。
+- GPU実行中の差替え、退避、削除、取消、記録失敗、送信成否不明、device喪失で領域を早期再利用しない。
+- 外部rendererが呼ばれ、再配置非対応のfallbackが従来の描画結果と一致する。
+
+この判断はUI、入力、可変長リストの計測、地理座標、通信、非同期の内容生成、自動LODを対象にしない。受け入れ条件は実装時の確認事項であり、この設計文書だけで達成済みとは扱わない。
