@@ -51,100 +51,26 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
     /// <typeparam name="TOutput">The template output type.</typeparam>
     public async ValueTask RecordAsync<TFrame, TOutput>(GraphicsPipelineTemplate<GraphicsStateInput<TFrame>, TOutput> template, TFrame frame, IGraphicsCommandBuffer commands, CancellationToken cancellationToken = default)
     {
-        Enter();
-        GraphicsStateContext? state = null;
-        GraphicsPipelineBuilder? builder = null;
-        CompiledGraphicsPipeline? compiled = null;
-        try
+        ArgumentNullException.ThrowIfNull(template);
+        await RecordCoreAsync(template.Definition, (builder, state) => builder.Invoke(template, new(frame, state)), commands, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Declares and records one definition invocation without submission or GPU synchronization.</summary>
+    /// <typeparam name="TInput">The borrowed input type.</typeparam>
+    /// <param name="definition">The immutable declaration recipe.</param>
+    /// <param name="input">The current borrowed input.</param>
+    /// <param name="commands">The recording destination.</param>
+    /// <param name="cancellationToken">Cancels declaration or recording.</param>
+    /// <returns>The recording operation.</returns>
+    public ValueTask RecordAsync<TInput>(IGraphicsPipelineDefinition<TInput> definition, TInput input, IGraphicsCommandBuffer commands, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        return RecordCoreAsync(definition, Declare, commands, cancellationToken);
+
+        void Declare(GraphicsPipelineBuilder builder, GraphicsStateContext state)
         {
-            if (_faulted)
-            {
-                throw new InvalidOperationException("Discard failed commands and reset the session before recording again.");
-            }
-
-            cancellationToken.ThrowIfCancellationRequested();
-            ReleaseRecordings();
-            _tables.Begin();
-            _assets.Begin();
-            for (int i = 0; i < _spare.Length; i++)
-            {
-                if (!_spare[i].HasValue)
-                {
-                    _spare[i] = Allocate(_layout.Descriptions[i]);
-                }
-            }
-
-            state = new(_layout, _current, _spare);
-            builder = new(_device)
-            {
-                SessionOwned = true,
-                SessionTables = _tables,
-                SessionAssets = _assets,
-                SessionDefinition = template.Definition,
-            }
-;
-            builder.Invoke(template, new(frame, state));
-            compiled = builder.Compile();
-            await compiled.RecordAsync(commands, cancellationToken).ConfigureAwait(false);
-
-            _tables.Complete();
-            _assets.Complete();
-
-            // Resolve every imported history image, including read-only inputs, to its final predicted state.
-            var reads = new GraphicsHistoryTexture[_current.Length];
-            var writes = new GraphicsHistoryTexture[_current.Length];
-            for (int i = 0; i < reads.Length; i++)
-            {
-                reads[i] = Final(_current[i]);
-                writes[i] = Final(_spare[i]);
-            }
-
-            for (int i = 0; i < reads.Length; i++)
-            {
-                if (state.Written[i] && builder.SessionImportedTexture(_spare[i].Texture) is { } written && compiled.SessionWrote(written))
-                {
-                    (_current[i], _spare[i]) = (writes[i], reads[i]);
-                }
-                else
-                {
-                    _current[i] = reads[i];
-                    _spare[i] = writes[i];
-                }
-            }
-
-            GraphicsHistoryTexture Final(GraphicsHistoryTexture value)
-            {
-                if (!value.HasValue)
-                {
-                    return value;
-                }
-
-                GraphicsPipelineTexture? handle = builder.SessionImportedTexture(value.Texture);
-                return handle is null ? value : new(value.Texture, compiled.GetFinalTextureState(handle), compiled.GetFinalScope(handle));
-            }
-        }
-        catch
-        {
-            _faulted = true;
-            throw;
-        }
-        finally
-        {
-            state?.Close();
-
-            // Recordings retain native resources until the caller has finished using their commands.
-            // Retire on the next safe session boundary, never query command-buffer state here.
-            if (compiled is not null)
-            {
-                _retired.Add(compiled);
-            }
-
-            if (builder is not null)
-            {
-                _retired.Add(builder);
-            }
-
-            _busy = false;
+            builder.DeclarationScope = definition;
+            definition.AppendTo(builder, input, cancellationToken);
         }
     }
 
@@ -202,6 +128,106 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
         }
 
         return bytes;
+    }
+
+    private async ValueTask RecordCoreAsync(object definition, Action<GraphicsPipelineBuilder, GraphicsStateContext> declare, IGraphicsCommandBuffer commands, CancellationToken cancellationToken)
+    {
+        Enter();
+        GraphicsStateContext? state = null;
+        GraphicsPipelineBuilder? builder = null;
+        CompiledGraphicsPipeline? compiled = null;
+        try
+        {
+            if (_faulted)
+            {
+                throw new InvalidOperationException("Discard failed commands and reset the session before recording again.");
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            ReleaseRecordings();
+            _tables.Begin();
+            _assets.Begin();
+            for (int i = 0; i < _spare.Length; i++)
+            {
+                if (!_spare[i].HasValue)
+                {
+                    _spare[i] = Allocate(_layout.Descriptions[i]);
+                }
+            }
+
+            state = new(_layout, _current, _spare);
+            builder = new(_device)
+            {
+                SessionOwned = true,
+                SessionTables = _tables,
+                SessionAssets = _assets,
+                SessionDefinition = definition,
+            }
+;
+            declare(builder, state);
+            compiled = builder.Compile();
+            await compiled.RecordAsync(commands, cancellationToken).ConfigureAwait(false);
+
+            _tables.Complete();
+            _assets.Complete();
+            compiled.PublishSessionStates();
+
+            // Resolve every imported history image, including read-only inputs, to its final predicted state.
+            var reads = new GraphicsHistoryTexture[_current.Length];
+            var writes = new GraphicsHistoryTexture[_current.Length];
+            for (int i = 0; i < reads.Length; i++)
+            {
+                reads[i] = Final(_current[i]);
+                writes[i] = Final(_spare[i]);
+            }
+
+            for (int i = 0; i < reads.Length; i++)
+            {
+                if (state.Written[i] && builder.SessionImportedTexture(_spare[i].Texture) is { } written && compiled.SessionWrote(written))
+                {
+                    (_current[i], _spare[i]) = (writes[i], reads[i]);
+                }
+                else
+                {
+                    _current[i] = reads[i];
+                    _spare[i] = writes[i];
+                }
+            }
+
+            GraphicsHistoryTexture Final(GraphicsHistoryTexture value)
+            {
+                if (!value.HasValue)
+                {
+                    return value;
+                }
+
+                GraphicsPipelineTexture? handle = builder.SessionImportedTexture(value.Texture);
+                return handle is null ? value : new(value.Texture, compiled.GetFinalTextureState(handle), compiled.GetFinalScope(handle));
+            }
+        }
+        catch
+        {
+            _faulted = true;
+            throw;
+        }
+        finally
+        {
+            state?.Close();
+
+            // Recordings retain native resources until the caller has finished using their commands.
+            // Retire on the next safe session boundary, never query command-buffer state here.
+            if (compiled is not null)
+            {
+                _retired.Add(compiled);
+            }
+
+            if (builder is not null)
+            {
+                _retired.Add(builder);
+            }
+
+            _busy = false;
+        }
     }
 
     private void Enter()

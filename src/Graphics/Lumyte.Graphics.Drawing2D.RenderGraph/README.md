@@ -17,7 +17,9 @@ renderer.AppendTo(pipeline, commands, new DrawingTarget2D
 `commands` may be a `DrawList2D` or `RenderGraphDrawList2D`. The renderer stores
 policy, not drawing commands, frame resources or retained analysis. Every call
 snapshots and analyzes the new recording, declares a fresh common pipeline and
-admits it to the receiving run. There is no inter-frame cache or pool.
+admits it to the receiving run. Ordinary `AppendTo` calls do not retain assets between runs. Use the session path
+below to retain compatible allocations and native service leases; command analysis
+still runs at each admission.
 
 `DrawingTarget2D` carries drawing geometry and a borrowed native destination with
 its exact initial state/scope. Drawing services and sampled images remain borrowed
@@ -95,3 +97,26 @@ backdrop boundaries remain separate.
 Expansion consumes the existing finite common stage/view budgets. It does not
 raise device limits, hide undeclared registrations, or retain analysis between
 admissions.
+
+## Sessionで繰り返し記録する
+
+同じRendererを`GraphicsPipelineSession.RecordAsync`へ渡すと、入力を毎回解析し、
+互換なバッファ、ビュー、引数テーブルとネイティブ準備の保持参照を再利用する。
+`AppendTo`による一回実行も引き続き利用できる。
+
+```csharp
+using DrawingRenderer2D renderer =
+    new StandardDrawingPipelineBuilder2D().Build(device.Caps);
+await using var session = new GraphicsPipelineSession(
+    device, new GraphicsSessionLayoutBuilder().Build(), new());
+// list、target、resourcesとcommandsの生成は省略する。
+await session.RecordAsync(renderer,
+    new DrawingRecording2D(list, target, resources), commands);
+// 呼び出し側でFinish、Submit、GPU完了待機を行う。
+// 全使用終了後にのみ次回の記録、ResetAsync、DisposeAsyncを行う。
+```
+
+Sessionは送信もGPU待機もしない。外部画像と`DrawingPipelineResources2D`は、
+差し替え後の記録成功、ResetまたはSession破棄による保持参照の解放まで生かす。
+失敗した命令を破棄し、安全な使用終了を保証してから`ResetAsync`で再開する。
+同じRendererを共有する別Sessionの可変資産は独立する。

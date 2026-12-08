@@ -1,6 +1,6 @@
 # ADR-GRAPHICS-0081: Rendererを描画定義としてSessionで資産を再利用する
 
-- 状態: 提案
+- 状態: 採用
 - 日付: 2026-12-08
 - 基準コミット: `9be3a1171084744b13d28db631b68c0dd5eea2bb`
 - 変更関係: 一部変更
@@ -108,8 +108,8 @@ await otherSession.RecordAsync(renderer, input, otherCommands);
 照合の条件は以下のとおりである。
 
 - 定義のルートはRendererのインスタンスである。別Rendererは同じ方針でも別定義とする。
-- 挿入箇所は構造上の経路と同一階層の出現番号で識別する。同じ部品の二か所への挿入は可変資産を共有しない。
-- 選択規則、部品、レイヤー構造、ページ分割を宣言構造へ含める。構造が変わった部分は再生成し、位置の一致だけで別部品へ所有者を渡さない。
+- 挿入箇所は今回の共通builder内の呼び出し順序番号で識別する。同じ部品の二か所への挿入は可変資産を共有しない。順序変更後の内容未定義の一時資産は、今回の初期化と転送を必ず行ってから使用する。
+- Rendererインスタンス、全体選択規則番号、実際の命令選択規則番号列、パス名、資源型・名前・容量と画像記述子を照合する。部品オブジェクトや依存辺そのものの同一性は照合しない。内容を継承しない互換な一時資産の再利用は実行計画の再利用を意味せず、依存辺と実行束縛は毎回生成する。
 - 記述子、容量、型、ABI、デバイス世代、依存するシェーダーと画像の版を互換性検査へ含める。ハッシュだけで一致を確定せず、完全なキーを照合する。
 - 内容を継承しないバッファと一時画像は必要な初期化と転送を行う。履歴画像以外の内容を暗黙に前回の結果として扱わない。
 
@@ -129,6 +129,10 @@ await session.RecordAsync(renderer,
 ### 共通Pipelineへの接続
 
 公開契約`IGraphicsPipelineDefinition<TInput>`を`Lumyte.Graphics.Pipelines`に置く。`DrawingRenderer2D`はDrawing2D側で実装し、下位のPipelinesからDrawing2Dへの依存を追加しない。Sessionは契約の`AppendTo`を一回呼び、渡した一回実行のbuilderだけをCompileして記録する。
+
+組み込み部品の宣言経路は選択規則の番号、実際に選ばれた命令部品の順序、宣言されたパスと資源の構造から作る。共通builder内の呼び出し順序番号を加え、記述子と型は資産キーでも完全一致を検査する。比較用のハッシュだけで一致を決めない。
+
+`DrawingPipelineResources2D`のシェーダーとパイプラインは借用した不変のサービスである。Sessionはサービスの保持参照を資産台帳へ登録し、準備を繰り返して生成しない。元の所有者をSessionへ移譲せず、別Sessionで共有しても可変バッファを共有しない。
 
 既存のTemplate経路と新しい定義経路は同じ資産台帳、容量予約、失敗処理を使う。安定した定義ルートと宣言経路を共通builder内で今回の宣言へ対応付ける。既存の`SessionDefinition`へRendererを代入するだけの実装は、宣言識別の安定性を満たさない。
 
@@ -154,6 +158,21 @@ GPUと記録済み命令の全使用終了は呼び出し側が保証する。Se
 - 解放失敗した所有者と容量予約は台帳に残す。次のResetまたは破棄で未解放分だけを再試行する。
 
 先の変更後の例は実完了を待ってから次回へ進む。待機の取消はGPU完了を意味しないため、待機が中断しただけで次回の記録やSession破棄を行うことは契約違反である。
+
+### 再利用資産の同期状態と参照の寿命
+
+Sessionは内部資産の最終状態とアクセス範囲も保持し、次回のバリア計画へ渡す。実体を再利用しても初期状態を未使用へ戻すと、前回のShaderReadから今回のCopyWriteへの依存を失うためである。内容の初期化判定と同期状態の持ち越しは分離し、保持状態があるだけで未初期化の読み取りを許可しない。
+
+状態の扱いは以下のとおりである。
+
+- 内部の画像とバッファは記録成功後の最終状態を資産キーで保存する。資産の退役とResetでは対応する状態も消去し、解放失敗時は未解放資産とともに保持する。
+- 今回の最初の実アクセスがHostWriteなら、準備中の新しいHostWriteを起点とする。既に完了した前回のGPU読み取りを、このHostWriteの後へ再挿入しない。
+- 借用入力は今回指定された初期状態を使う。Sessionの内部資産用の推定値で、外部入力の状態を上書きしない。
+- 保存した状態は命令が順に実行されることを前提とする。記録失敗や命令破棄の後は安全な使用終了とResetを要求し、Session自身が送信の成否を推測しない。
+
+先の変更後の例では、同じ命令数で色だけを変えてもUploadとCopyを再実行する。二回目以降のGPU側バッファは、前回のShaderReadから今回のCopyWriteへ必要なバリアを持つ。GPU完了待ちを省略できることは意味しない。
+
+Sessionの予約が返す参照は実行寿命の検査を持つ。Validationのwriterはその検査を実行してから参照を取り出し、デバイスと登録世代を検査してネイティブwriterへ渡す。閉じた実行、未検証の参照、別デバイスの参照を許可する橋渡しにはしない。
 
 ### API差分
 
@@ -215,6 +234,47 @@ GPUと記録済み命令の全使用終了は呼び出し側が保証する。Se
 
 宣言抜粋では既存型のnamespace修飾を省略する。`DrawList2D`は`Lumyte.Graphics.Drawing2D`、`ImageEffectShaders`は`Lumyte.Graphics.ImageEffects`、`IGraphicsTextureView`は`Lumyte.Graphics.Abstractions`に属する。対応する効果や互換アダプターの範囲は既存`AppendTo`から拡張しない。
 
+同期状態と参照検査の内部契約の差分は以下のとおりである。比較元は基準コミットの`src/Graphics/Lumyte.Graphics.Pipelines/GraphicsSessionAssets.cs`、`src/Graphics/Lumyte.Graphics.Pipelines/CompiledGraphicsPipeline.cs`、`src/Graphics/Lumyte.Graphics.Abstractions/ScopedGpuReference.cs`と`src/Graphics/Lumyte.Graphics.Validation/ValidationWriter.cs`である。
+
+```diff
+ namespace Lumyte.Graphics.Pipelines;
+
+ internal sealed class GraphicsSessionAssets
+ {
++    // 保有する内部資産だけの予測状態。内容の初期化を保証しない。
++    internal bool TryGetState(object key,
++        out (TextureState State, BarrierScope Scope) state);
++    // 記録成功後に保存する。非保有キーは拒否する。
++    internal void PublishState(object key,
++        (TextureState State, BarrierScope Scope) state);
+ }
+
+ public sealed partial class CompiledGraphicsPipeline
+ {
++    // 今回割り当てた内部資産の最終状態だけをSessionへ渡す。
++    internal void PublishSessionStates();
+ }
+```
+
+既存の`ScopedGpuReference<T>.Unwrap`をValidationから呼べるように、Abstractionsに次のfriend accessを追加する。公開の参照型は追加せず、Validationから生のbackendへの依存も追加しない。
+
+```diff
++[assembly: InternalsVisibleTo("Lumyte.Graphics.Validation")]
+```
+
+writerのシグネチャは変えず、検査の順序を変更する。
+
+```diff
+ namespace Lumyte.Graphics.Validation;
+
+ internal ref struct ValidationWriter<TWriter>
+     where TWriter : IShaderValueWriter, allows ref struct
+ {
++    // 実行寿命、デバイス、登録世代をこの順に検査してから書く。
+     public void WriteReference<T>(IGpuRef<T>? value);
+ }
+```
+
 ## 検討した代替案
 
 比較した案は以下のとおりである。
@@ -237,4 +297,5 @@ GPUと記録済み命令の全使用終了は呼び出し側が保証する。Se
 - 同じRendererの別Sessionと同じ部品の二か所への挿入で、履歴と可変資産が混ざらないことを確認する。空命令、取消、破棄済みRenderer、不正な画像状態も確認する。
 - 合成定義から2Dと画像効果を追加し、CompileとRecordが一回であり、個別のSubmitが発生しないことを確認する。
 - 容量不足、準備失敗、途中記録失敗、解放失敗を注入し、旧状態の保持、Reset要求、未解放分だけの再試行、容量回収を確認する。
+- 検証付きのVulkanとWgpuで複数回の記録・送信・完了待ち・画素照合を行い、再利用資産のアクセス状態と現在の入力が一致することを確認する。閉じた参照と別デバイスの参照がネイティブ書き込みへ到達しないことも確認する。
 - 二つの実行で入力と命令バッファが独立し、旧入力を捕捉した束縛が残らないことを確認する。GPU同期は実バックエンドで別途確認し、管理コードの検査だけで保証しない。

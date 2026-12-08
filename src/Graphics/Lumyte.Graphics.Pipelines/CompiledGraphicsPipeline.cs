@@ -33,16 +33,23 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
         Run = run;
         _profileRunId = GraphicsPipelineProfiling.CurrentRunId;
         _profileFrameId = GraphicsPipelineProfiling.CurrentFrameId;
+        GraphicsPipelinePass[] live = order.Select(index => declared[index]).ToArray();
         foreach (GraphicsPipelineResource resource in resources)
         {
-            _states.Add(resource, (resource.InitialState, resource.InitialScope));
+            (TextureState State, BarrierScope Scope) initial = (resource.InitialState, resource.InitialScope);
+            if (resource.IsTransient && resource is not GraphicsPipelineSampler && owner.SessionAssets is { } assets &&
+                !FirstUseIsHostWrite(live, resource) && assets.TryGetState(owner.SessionResourceKey(resource), out (TextureState State, BarrierScope Scope) retained))
+            {
+                initial = retained;
+            }
+
+            _states.Add(resource, initial);
             if (resource.Allocation is object allocation)
             {
                 _allocations.Add(resource, allocation);
             }
         }
 
-        GraphicsPipelinePass[] live = order.Select(index => declared[index]).ToArray();
         var initialized = resources.Where(resource => resource.InitiallyInitialized).ToHashSet();
         for (int index = 0; index < live.Length; index++)
         {
@@ -319,6 +326,42 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
 
         _viewCache.Add(key, view);
         return view;
+    }
+
+    internal void PublishSessionStates()
+    {
+        if (_owner.SessionAssets is not { } assets)
+        {
+            return;
+        }
+
+        foreach (GraphicsPipelineResource resource in _allocations.Keys)
+        {
+            if (resource.IsTransient && resource is not GraphicsPipelineSampler)
+            {
+                assets.PublishState(_owner.SessionResourceKey(resource), _states[resource]);
+            }
+        }
+    }
+
+    private static bool FirstUseIsHostWrite(GraphicsPipelinePass[] passes, GraphicsPipelineResource resource)
+    {
+        foreach (GraphicsPipelinePass pass in passes)
+        {
+            IReadOnlyList<GraphicsPipelineUse> uses = pass.Uses;
+            for (int index = 0; index < uses.Count; index++)
+            {
+                GraphicsPipelineUse use = uses[index];
+                if (ReferenceEquals(use.Resource, resource) && pass.Executes(use))
+                {
+                    // Preparation already performs this write before command submission.
+                    // Its current host write supersedes the previous GPU read scope.
+                    return (use.Scope.Access & ResourceAccess.HostWrite) != 0;
+                }
+            }
+        }
+
+        return false;
     }
 
     private static BarrierScope FollowingReaderScope(IReadOnlyList<GraphicsPipelinePass> passes, int passIndex, GraphicsPipelineUse current, GraphicsPipelineUse[] exports)

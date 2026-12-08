@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Lumyte.Graphics.Abstractions;
 
 [assembly: InternalsVisibleTo("Lumyte.Graphics.ImageEffects")]
 
@@ -9,6 +10,7 @@ internal sealed class GraphicsSessionAssets(long maximum)
     private const long AssetMetadataBytes = 128;
     private readonly Dictionary<object, (IDisposable Value, long Bytes, bool Persistent)> _assets = [];
     private readonly List<object> _order = [];
+    private readonly Dictionary<object, (TextureState State, BarrierScope Scope)> _states = [];
     private readonly HashSet<object> _used = [];
     private long _bytes;
 
@@ -52,6 +54,18 @@ internal sealed class GraphicsSessionAssets(long maximum)
         return value;
     }
 
+    internal bool TryGetState(object key, out (TextureState State, BarrierScope Scope) state) => _states.TryGetValue(key, out state);
+
+    internal void PublishState(object key, (TextureState State, BarrierScope Scope) state)
+    {
+        if (!_assets.ContainsKey(key))
+        {
+            throw new InvalidOperationException("Only resident assets can publish their predicted state.");
+        }
+
+        _states[key] = state;
+    }
+
     internal void Begin() => _used.Clear();
 
     internal void Complete()
@@ -68,6 +82,7 @@ internal sealed class GraphicsSessionAssets(long maximum)
             asset.Value.Dispose();
             _bytes -= asset.Bytes;
             _assets.Remove(key);
+            _states.Remove(key);
             _order.RemoveAt(i);
         }
     }
@@ -81,7 +96,10 @@ internal sealed class GraphicsSessionAssets(long maximum)
             value.Dispose();
             _bytes -= bytes;
             _assets.Remove(key);
+            _states.Remove(key);
             _order.RemoveAt(_order.Count - 1);
         }
+
+        _used.Clear();
     }
 }

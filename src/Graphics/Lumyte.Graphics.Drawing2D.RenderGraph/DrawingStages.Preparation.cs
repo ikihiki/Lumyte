@@ -39,7 +39,8 @@ public static partial class DrawingStages
             }
 
             var run = new DrawingStageRun(value, logical, logical.Length);
-            context.Own(value.Resources.Retain(context.ExecutionDevice));
+            value.Resources.ValidateDevice(context.ExecutionDevice);
+            context.AcquireNative(("drawing2d.native", value.Resources), 0, () => value.Resources.Retain(context.ExecutionDevice), context.Own);
             run.ShaderTarget = context.ExecutionDevice.Caps.ShaderTarget;
             run.Pipelines = program.Composite is null ? program.Pages.Select(page => value.Resources.Pipeline(page.Mode)).ToArray() : [value.Resources.RootPipeline];
             if (program.Group is { } group)

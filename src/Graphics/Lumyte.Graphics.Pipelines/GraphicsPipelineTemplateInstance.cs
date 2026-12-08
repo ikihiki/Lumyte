@@ -164,13 +164,20 @@ public sealed partial class GraphicsPipelineTemplateInstance : IGraphicsPipeline
     {
         GraphicsPipelineTemplate template = _template;
         int occurrence = builder.NextSessionInvocation();
+        object identity = builder.SessionAssets is not null && builder.DeclarationScope is { } declarationScope
+            ? new GraphicsDeclarationIdentity(
+                declarationScope,
+                template.Passes.Select(pass => (object)pass.Symbol.Name)
+                    .Concat(template.Storage.Select(storage => (object)(storage.GetType(), storage.Name, storage.Count)))
+                    .Concat(template.Textures.Select(texture => (object)(texture.Name, texture.Description))).ToArray())
+            : template;
         for (int index = 0; index < template.Textures.Length; index++)
         {
             GraphicsTemplateTexture texture = template.Textures[index];
             _textures[index] = texture.IsInput ? _inputs[texture] : builder.CreateTexture(texture.Description, texture.Name);
             if (!texture.IsInput)
             {
-                _textures[index].SessionDeclaration = (template, occurrence, texture);
+                _textures[index].SessionDeclaration = (identity, occurrence, index);
             }
         }
 
@@ -179,7 +186,7 @@ public sealed partial class GraphicsPipelineTemplateInstance : IGraphicsPipeline
             _storage[storage.Index] = storage.Instantiate(builder, _arguments);
             if (!storage.IsInput)
             {
-                _storage[storage.Index].SessionDeclaration = (template, occurrence, storage);
+                _storage[storage.Index].SessionDeclaration = (identity, occurrence, storage.Index);
             }
         }
 

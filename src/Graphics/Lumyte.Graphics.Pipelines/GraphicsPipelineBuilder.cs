@@ -57,6 +57,8 @@ public partial class GraphicsPipelineBuilder : IDisposable
 
     internal object? SessionDefinition { get; set; }
 
+    internal object? DeclarationScope { get; set; }
+
     internal bool SessionOwned { get; set; }
 
     internal PipelineShaderResourceOwner? ShaderResourceOwner { get; set; }
