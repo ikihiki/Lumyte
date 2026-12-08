@@ -109,7 +109,7 @@ builderは命令列と借用への参照を保持するだけで、その所有�
 
 要素は不変の `DrawList2D`、ローカルBounds、配置、順序を持つ。IDはsceneとslot世代を含み、削除後のIDや別sceneのIDを拒否する。命令数とdraw数は要素数と一対一にしない。
 
-内容、配置、順序の版を分ける。内容の差替えはCPU解析とGPU内容資産を失効させ、配置と順序の変更は内容の版を進めない。同じ命令列を複数要素へ登録した場合も、要素IDは別、共有内容資産は同一にできる。
+内容、配置、順序の版を分ける。内容の差替えは当該要素のCPU解析とGPU内容資産への旧版参照を失効させ、配置と順序の変更は内容の版を進めない。同じ命令列を複数要素へ登録した場合も、要素IDは別、共有内容資産は同一にできる。
 
 以下は提案APIによる位置変更と内容変更の例である。
 
@@ -175,7 +175,7 @@ GPU内容資産はローカルgeometryと不変の補助データを保持する
 
 内容資産キーは不変命令列の同一性、device世代、描画方式、共有資源の有効性を含む。精度や解析が倍率依存なら、必要な倍率帯と描画先条件もキーに含める。カメラの平行移動だけでは内容資産キーを変更しない。
 
-要素とallocationの対応はrendererごとに管理し、別deviceへGPU資産を共有しない。物理bufferは共有arenaの領域に分け、handleを介して参照する。領域の移動は参照中のフレームへ影響させず、旧領域は完了後に回収する。
+要素とallocationの対応はsceneに従属するrenderer別の内部接続で管理し、別deviceへGPU資産を共有しない。物理bufferは共有arenaの領域に分け、handleを介して参照する。領域の移動は参照中のフレームへ影響させず、旧領域は完了後に回収する。
 
 以下は同じsceneを移動して再準備する提案APIの例である。
 
@@ -195,9 +195,38 @@ PreparedDrawingFrame2D moved = await renderer.PrepareAsync(read, target);
 
 要素内の互換命令をbatch化し、要素間batch統合は行わない。要素ごとのdraw増加は残るが、一要素の変更で隣の要素を再uploadしない境界を優先する。
 
+### Sceneを正本とする要素のライフサイクル
+
+要素の論理寿命は `VirtualDrawingScene2D` が一元管理する。rendererは独立した要素登録簿を持たず、sceneに従属するdevice別の資産対応表を管理する。要素の削除とGPU領域の物理回収だけを分離し、CPUとGPUで別々に削除するAPIは設けない。
+
+初回の準備でsceneとrendererの内部接続を作る。sceneは接続一覧を保持し、各接続には要素ID、内容版、資産参照の対応を保存する。rendererは同じ接続を追跡してallocatorと予算を管理し、sceneとrendererのどちらを破棄しても接続を解除する。
+
+状態の反映は以下のとおりである。
+
+- `Add` はsceneへ要素を登録する。GPU未準備も同じ要素の状態であり、別の要素生成とは扱わない。
+- `ReplaceContent` は同じIDの内容版を進め、全接続の旧版への登録参照を失効させる。
+- `Remove` はCPU登録、索引、全接続の要素対応を同じ編集境界で除去する。次の描画やLRU回収まで削除通知を遅らせない。
+- sceneの `Dispose` は全要素を論理的に削除し、全接続を解除する。
+- rendererの `Dispose` はそのrendererへの接続とGPU常駐状態を除くが、sceneの要素は削除しない。別rendererで同じCPU原本を再準備できる。
+
+以下は提案APIでCPUとGPUの登録を同時に終了する例である。
+
+```csharp
+// sceneはrendererで準備済み。読取り借用は解放済みとする。
+scene.Remove(item);
+// 全rendererの対応表からitemが消える。
+// renderer側のRemove呼出しは不要であり、そのような公開APIは設けない。
+```
+
+編集・準備・接続解除は同じownerで直列化し、複数rendererへの同時準備も呼出し側が直列化する。編集前の検証に失敗した場合は全接続を含めて状態を維持する。論理削除後の物理cleanup失敗は要素を復活させず、回収台帳へ残して再試行する。
+
+共有内容資産は、生存する要素の登録参照と実行中frameの使用権を別に数える。最後の登録参照が消えた資産は未使用cacheへ残さず回収対象にする。他の生存要素が同じ資産を参照していれば、その資産自体は残せる。
+
+GPU使用中の資産は削除後もframeが保持するが、sceneに生存要素として残さない。最後のframeが安全に退役した時点で領域を回収する。古いframeの退役が、削除済み要素や差替え前の版をcacheへ再登録することはない。
+
 ### 常駐予算とCPU命令列の寿命
 
-sceneは登録中のCPU命令列と索引を保持し、rendererはGPU内容資産と解析結果を保持する。画面外へ出ること、GPU資産を退避すること、sceneから削除することは別の操作とする。画面外でもCPU命令列は `Remove` またはscene破棄まで残す。
+sceneは登録中のCPU命令列と索引を保持し、rendererはsceneとの接続に従属してGPU内容資産と解析結果を保持する。画面外へ出ること、GPU資産を退避すること、sceneから削除することは別の操作とする。画面外でもCPU命令列は `Remove` またはscene破棄まで残す。
 
 `DrawingVirtualizationOptions2D` は周辺保持の余白、未使用の要素参照の件数、GPU確保量、CPU解析の推定量を制限する。共有領域はowner単位で一度だけ計上し、断片化による未使用領域とpoolの確保量もGPU確保量へ含める。外部借用textureとsceneのCPU命令列はこの予算に含めない。
 
@@ -340,9 +369,11 @@ catch
 +            DrawList2D content, Rect2D? localBounds);
 +        public void SetPlacement(DrawingElementId2D element, DrawingPlacement2D placement);
 +        public void SetOrder(DrawingElementId2D element, long order);
++        // 全renderer接続の対応も同時に除去。実行中GPU領域は退役後に回収。
 +        public void Remove(DrawingElementId2D element);
 +        // 借用中の編集・破棄はInvalidOperationException。viewの値を捕捉する。
 +        public VirtualDrawingReadLease2D Borrow(DrawingViewport2D view);
++        // 全要素を論理削除し、全renderer接続を解除。GPU待機はしない。
 +        public void Dispose();
 +    }
 +
@@ -435,6 +466,8 @@ CPU索引、資産台帳、arenaの断片化、可視要素の順序付けが追
 - 半透明、画像、文字、曲線、要素内clip、同じ内容の複数配置、同順序値を既存経路と画素比較する。
 - 一要素の更新と削除が他要素の内容資産を失効させない。古いID、別sceneのID、借用中編集、不正操作後の原子性を確認する。
 - LRU退避、共有owner計上、断片化、0予算、単一巨大要素、複数frameの予算不足で無制限確保や描画欠落がない。
+- 複数rendererで準備した要素のRemove、内容差替え、scene破棄が、描画の再実行なしに全接続へ反映される。最終登録参照の除去後に旧資産がidle cacheへ残らず、古いframeの退役でも再登録されない。
+- rendererだけを破棄してもCPU要素は残り、別rendererへ再準備できる。sceneとrendererの各破棄順で接続参照が残らない。
 - GPU実行中の差替え、退避、削除、取消、記録失敗、送信成否不明、device喪失で領域を早期再利用しない。
 - 外部rendererが呼ばれ、再配置非対応のfallbackが従来の描画結果と一致する。
 
