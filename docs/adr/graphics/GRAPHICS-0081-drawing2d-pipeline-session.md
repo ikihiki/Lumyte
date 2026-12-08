@@ -1,0 +1,240 @@
+# ADR-GRAPHICS-0081: Rendererを描画定義としてSessionで資産を再利用する
+
+- 状態: 提案
+- 日付: 2026-12-08
+- 基準コミット: `9be3a1171084744b13d28db631b68c0dd5eea2bb`
+- 変更関係: 一部変更
+- 変更元: [GRAPHICS-0073の決定](GRAPHICS-0073-drawing2d-pipeline-components.md#決定)、[CORE-0014のGraphicsの持ち越しと呼び出し側の同期](../core/CORE-0014-pipeline-session-state.md#graphicsの持ち越しと呼び出し側の同期)
+- 変更対象: 2Dの実行間資産保持とSessionへの描画定義の受付
+- 継続する判断: 方針と命令の分離、共通部品への展開、描画順序、外部入力の借用、呼び出し側のGPU同期
+
+## 背景
+
+2D描画の利用者は同じRendererで毎回異なる命令を描く。基準時点では各呼び出しが新しいTemplateを作るため、Rendererの共有だけではSessionの資産保持へ接続できない。描画定義を再利用するために、利用者へ別のTemplate構築を要求しない境界が必要である。
+
+基準コミットの`src/Graphics/Lumyte.Graphics.Drawing2D.RenderGraph/DrawingRenderer2D.cs`の`Append`は、入力を解析してTemplateを構築し、その場で`Invoke`する。`src/Graphics/Lumyte.Graphics.Pipelines/GraphicsPipelineSession.cs`の`RecordAsync`は状態付きTemplateだけを受け付ける。`src/Graphics/Lumyte.Graphics.Pipelines/GraphicsPipelineBuilder.cs`の`SessionResourceKey`は定義と宣言の識別に依存するため、実行ごとに生成する定義を同じものと扱うだけでは安全な再利用にならない。
+
+## 決定
+
+Rendererを不変の描画定義としてSessionへ渡し、保持資産はSessionが所有する。利用者向けの2D Template型は追加せず、共通Pipelineに入力から宣言を生成する契約を追加する。解析、準備、転送、描画は同じ共通実行へ展開する。
+
+### 利用者の変更前・変更後
+
+変更前は各フレームでPipelineを構築する。以下は基準コードの呼び出しであり、デバイス、命令`list`、描画先`target`、サービス`resources`の生成を省略する。
+
+```csharp
+using Lumyte.Graphics.Abstractions;
+using Lumyte.Graphics.Drawing2D.RenderGraph;
+using Lumyte.Graphics.Pipelines;
+
+using DrawingRenderer2D renderer =
+    new StandardDrawingPipelineBuilder2D().Build(device.Caps);
+// 以下をフレームごとに実行する。
+using var pipeline = new GraphicsPipelineBuilder(device);
+renderer.AppendTo(pipeline, list, target, resources);
+using CompiledGraphicsPipeline plan = pipeline.Compile();
+using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
+await plan.RecordAsync(commands);
+commands.Finish();
+using IGraphicsSubmission submission = device.Queue.Submit([commands]);
+await submission.WaitAsync();
+// commands、plan、pipelineの破棄まで借用入力を生かす。
+```
+
+変更後は以下の提案APIを使う。RendererとSessionをフレームの外で作り、同じSessionを繰り返し使用する。入力資源の生成は変更前と同じく省略する。
+
+```csharp
+using Lumyte.Graphics.Abstractions;
+using Lumyte.Graphics.Drawing2D.RenderGraph;
+using Lumyte.Graphics.Pipelines;
+
+using DrawingRenderer2D renderer =
+    new StandardDrawingPipelineBuilder2D().Build(device.Caps);
+await using var session = new GraphicsPipelineSession(
+    device, new GraphicsSessionLayoutBuilder().Build(), new());
+// 以下をフレームごとに実行する。
+var input = new DrawingRecording2D(list, target, resources);
+using (IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new()))
+{
+    await session.RecordAsync(renderer, input, commands);
+    commands.Finish();
+    using IGraphicsSubmission submission = device.Queue.Submit([commands]);
+    await submission.WaitAsync();
+}
+// この後にのみ次の記録、ResetAsync、DisposeAsyncを行う。
+// 入力資源はSessionの保持参照が解放されるまで生かす。
+```
+
+Sessionは記録だけを行い、送信と待機を行わない。空の状態レイアウトでも資産を再利用でき、履歴画像の宣言を必須としない。既存の`AppendTo`とTemplateを渡す`RecordAsync`は残す。
+
+### 定義と一回実行の分離
+
+Rendererは選択規則と不変の生成レシピを保持する。Templateに相当する役割はこの定義が担うが、命令数まで固定した解析済みグラフと同義にはしない。
+
+実行経路は以下のとおりである。
+
+```text
+方針のBuild → 不変のRenderer
+  → Session.RecordAsync(Renderer, 今回の入力, commands)
+  → 入力のスナップショット、検査、選択規則の評価
+  → 今回の共通Pipeline宣言と依存辺の生成
+  → セッション資産の照合、全体のCompile
+  → 必要な準備、転送、RecordAsync
+  → 呼び出し側のFinish、Submit、実完了確認
+```
+
+責務は以下のように分ける。
+
+- Rendererは命令列やネイティブ資源を所有せず、規則を登録順の最初の一致で選ぶ。利用者の規則は可変入力を捕捉せず、複数Sessionから安全に呼べることを利用者が保証する。
+- SessionはRendererの定義識別と資産台帳を保持する。同じRendererでも別Sessionの資産と履歴は共有しない。
+- 一回実行は今回の入力、論理ハンドル、宣言、束縛、取消状態を持つ。過去の実行を捕捉した束縛は再利用しない。
+- 命令列は記録開始時にスナップショット化する。記録終了までの並行変更は禁止し、画像などの外部資源は別途借用する。
+
+別Sessionで同じ定義を使う例は以下のとおりである。`otherSession`と命令バッファの生成を省略する。
+
+```csharp
+await session.RecordAsync(renderer, input, commands);
+// commandsの全使用を終了する。
+await otherSession.RecordAsync(renderer, input, otherCommands);
+// 方針だけを共有し、保持資産は独立する。
+```
+
+`Build`はGPU準備や描画を行わない。入力依存の検査は毎回行い、対応していない形式やデバイス能力をキャッシュ一致だけで受け入れない。
+
+### 安定した識別と互換性
+
+資産の識別には定義、挿入箇所、部品、資源の宣言位置を使う。実行ごとに生成するTemplateや論理ハンドルの参照一致を、実行間の識別として使わない。
+
+照合の条件は以下のとおりである。
+
+- 定義のルートはRendererのインスタンスである。別Rendererは同じ方針でも別定義とする。
+- 挿入箇所は構造上の経路と同一階層の出現番号で識別する。同じ部品の二か所への挿入は可変資産を共有しない。
+- 選択規則、部品、レイヤー構造、ページ分割を宣言構造へ含める。構造が変わった部分は再生成し、位置の一致だけで別部品へ所有者を渡さない。
+- 記述子、容量、型、ABI、デバイス世代、依存するシェーダーと画像の版を互換性検査へ含める。ハッシュだけで一致を確定せず、完全なキーを照合する。
+- 内容を継承しないバッファと一時画像は必要な初期化と転送を行う。履歴画像以外の内容を暗黙に前回の結果として扱わない。
+
+例えば命令を増やしてページ数が変わると、新しいページの資産を予約し、不要な旧資産を退役させる。描画順序、最初のページだけのClear、レイヤー境界、背景効果の読み取り範囲は変更しない。入力変更の例は以下のとおりである。
+
+```csharp
+await session.RecordAsync(renderer,
+    new DrawingRecording2D(firstList, target, resources), firstCommands);
+// firstCommandsの全使用終了後に実行する。
+await session.RecordAsync(renderer,
+    new DrawingRecording2D(changedList, resizedTarget, resources), nextCommands);
+// 今回の命令を描き、サイズ依存の資産を再検査する。
+```
+
+解析結果とジオメトリの差分キャッシュはこの判断の保証に含めない。明示的な版契約がない入力は毎回解析し、互換な資産の実体とネイティブ準備を再利用する。互換性を宣言できない独自部品は毎回準備し、借用した所有者を自動的にSession所有へ変えない。
+
+### 共通Pipelineへの接続
+
+公開契約`IGraphicsPipelineDefinition<TInput>`を`Lumyte.Graphics.Pipelines`に置く。`DrawingRenderer2D`はDrawing2D側で実装し、下位のPipelinesからDrawing2Dへの依存を追加しない。Sessionは契約の`AppendTo`を一回呼び、渡した一回実行のbuilderだけをCompileして記録する。
+
+既存のTemplate経路と新しい定義経路は同じ資産台帳、容量予約、失敗処理を使う。安定した定義ルートと宣言経路を共通builder内で今回の宣言へ対応付ける。既存の`SessionDefinition`へRendererを代入するだけの実装は、宣言識別の安定性を満たさない。
+
+定義の契約は以下のとおりである。
+
+- 渡されたbuilderを呼び出し中だけ借用する。保存、Compile、Record、Submit、別Sessionの起動は禁止する。
+- 宣言中はGPU作業を行わず、非同期準備を共通実行のStageへ登録する。今回の入力を過去の実行へ束縛しない。
+- 合成定義は同じbuilderへ2D、画像効果、他の描画を追加できる。各挿入箇所を区別し、ネストした独立実行を作らない。
+- 不正な入力や宣言失敗では今回のbuilderを破棄する。途中の宣言を完成品として公開しない。
+
+合成定義は既存の`renderer.AppendTo(pipeline, list, target, resources)`を呼べる。この経路にも安定した挿入識別を適用し、毎回のTemplate識別へ戻さない。既存の一回描画と画像状態の指定方法は維持する。
+
+### 所有権、容量、失敗
+
+GPUと記録済み命令の全使用終了は呼び出し側が保証する。SessionはCPU呼び出しの重複を拒否するが、GPU使用中かどうかを検出しない。
+
+保持と解放の条件は以下のとおりである。
+
+- 外部入力はビューやテーブルからの保持参照が残る間も生かす。差し替え後の記録が成功して旧参照の解放が終わるか、SessionのResetまたは破棄が成功するまで旧入力を破棄しない。
+- Rendererの破棄は新規受付を閉じる。受付済みの実行とSessionの資産を無効化せず、最後の保持者が定義の保持を解放する。
+- 資産と保持メタデータをSessionの既存容量制限へ計上する。生成前に予約し、容量超過を実行時エラーにする。部分生成に失敗した所有者も台帳へ残す。
+- 記録失敗や取消では今回の候補を公開しない。命令を破棄して安全な使用終了を保証し、既存契約に従って`ResetAsync`してから再開する。
+- 解放失敗した所有者と容量予約は台帳に残す。次のResetまたは破棄で未解放分だけを再試行する。
+
+先の変更後の例は実完了を待ってから次回へ進む。待機の取消はGPU完了を意味しないため、待機が中断しただけで次回の記録やSession破棄を行うことは契約違反である。
+
+### API差分
+
+以下は基準コードに対する提案の宣言抜粋である。既存のTemplate受付と2種類の`AppendTo`は削除しない。
+
+```diff
+ namespace Lumyte.Graphics.Pipelines;
+
++// 不変の生成レシピ。入力や実行状態を定義内へ保存しない。
++public interface IGraphicsPipelineDefinition<in TInput>
++{
++    // pipelineは呼び出し中だけ借用し、宣言だけを追加する。
++    // 不正入力は例外にし、記録や送信を行わない。
++    void AppendTo(GraphicsPipelineBuilder pipeline, TInput input,
++        CancellationToken cancellationToken = default);
++}
++
+ public sealed class GraphicsPipelineSession : IAsyncDisposable
+ {
++    // 定義と入力は今回の記録中に借用する。
++    // null、不正宣言、重複CPU呼び出し、容量超過を拒否する。
++    // GPU同期、入力保持、失敗後のResetは本文の共通契約に従う。
++    public ValueTask RecordAsync<TInput>(
++        IGraphicsPipelineDefinition<TInput> definition, TInput input,
++        IGraphicsCommandBuffer commands,
++        CancellationToken cancellationToken = default);
+ }
+```
+
+2Dの受付型は命令と必須資源のnullをコンストラクターで拒否する。命令のスナップショットは構築時でなく受付時に作る。
+
+```diff
+ namespace Lumyte.Graphics.Drawing2D.RenderGraph;
+
++// 今回の借用入力。効果と画像状態の既定値は既存AppendToと同じ。
++public sealed class DrawingRecording2D
++{
++    public DrawingRecording2D(DrawList2D commands,
++        DrawingTarget2D target, DrawingPipelineResources2D resources,
++        ImageEffectShaders? effectShaders = null,
++        Func<IGraphicsTextureView, DrawingTextureInput2D>? imageInput = null);
++    public DrawingRecording2D(RenderGraphDrawList2D commands,
++        DrawingTarget2D target, DrawingPipelineResources2D resources,
++        ImageEffectShaders? effectShaders = null,
++        Func<IGraphicsTextureView, DrawingTextureInput2D>? imageInput = null);
++}
++
+-public sealed class DrawingRenderer2D : IDisposable
++public sealed class DrawingRenderer2D : IDisposable,
++    IGraphicsPipelineDefinition<DrawingRecording2D>
+ {
++    // 破棄済みの新規受付を拒否する。命令を保存しない。
++    public void AppendTo(GraphicsPipelineBuilder pipeline,
++        DrawingRecording2D input, CancellationToken cancellationToken = default);
++    // 既存AppendToにも安定した挿入識別を適用する。
++    // Session外では従来どおり一回実行となる。
+ }
+```
+
+宣言抜粋では既存型のnamespace修飾を省略する。`DrawList2D`は`Lumyte.Graphics.Drawing2D`、`ImageEffectShaders`は`Lumyte.Graphics.ImageEffects`、`IGraphicsTextureView`は`Lumyte.Graphics.Abstractions`に属する。対応する効果や互換アダプターの範囲は既存`AppendTo`から拡張しない。
+
+## 検討した代替案
+
+比較した案は以下のとおりである。
+
+- **2D Templateを別途公開する案**: 共通Templateを直接扱えるが、方針を保持するRendererと役割が重なる。Renderer自身を描画定義として受け付ける。
+- **Rendererが資産キャッシュを所有する案**: 呼び出しは短くなるが、別Sessionの資産とGPU使用期間が混ざる。資産はSessionごとに所有する。
+- **命令構造まで固定する案**: 静的解析を共有できるが、命令数やレイヤー構造の変更を制限する。方針を固定し、入力依存の展開は毎回行う。
+- **解析結果も自動再利用する案**: 再計算を減らせるが、版契約がない可変参照の変更を検出できない。資産の再利用と計算の省略を分ける。
+
+## 結果と影響
+
+利用者はRendererを継続して使い、Sessionを明示的に追加する。2D用Templateの構築と所有権管理は増えない。共通Pipelineには入力から宣言を生成する公開契約が増える。
+
+既存の一回描画、部品選択、レイヤーと背景効果の意味を維持する。従来のRetained描画キャッシュを暗黙に併用せず、共通Sessionの資産台帳を正本とする。解析やグラフ構築がゼロになること、GPU完了待ちが不要になることは保証しない。
+
+受け入れ条件は以下のとおりである。
+
+- 同一入力の反復で互換なバッファ、ビュー、テーブル、ネイティブ準備の生成回数が増えないことを、資産ごとの生成カウンターで確認する。
+- 命令、画像、シェーダー世代、描画先サイズ、ページ数、レイヤー構造の変更で必要な資産が無効化され、結果が一回描画と一致することを確認する。
+- 同じRendererの別Sessionと同じ部品の二か所への挿入で、履歴と可変資産が混ざらないことを確認する。空命令、取消、破棄済みRenderer、不正な画像状態も確認する。
+- 合成定義から2Dと画像効果を追加し、CompileとRecordが一回であり、個別のSubmitが発生しないことを確認する。
+- 容量不足、準備失敗、途中記録失敗、解放失敗を注入し、旧状態の保持、Reset要求、未解放分だけの再試行、容量回収を確認する。
+- 二つの実行で入力と命令バッファが独立し、旧入力を捕捉した束縛が残らないことを確認する。GPU同期は実バックエンドで別途確認し、管理コードの検査だけで保証しない。
