@@ -57,7 +57,7 @@ public partial class GraphicsPipelineBuilder : IDisposable
 
     internal object? SessionDefinition { get; set; }
 
-    internal object? DeclarationScope { get; set; }
+    internal SessionSignature DeclarationScope { get; set; }
 
     internal bool SessionOwned { get; set; }
 
@@ -530,8 +530,15 @@ public partial class GraphicsPipelineBuilder : IDisposable
 
     internal int NextSessionInvocation() => _sessionInvocation++;
 
-    internal object SessionResourceKey(GraphicsPipelineResource resource) =>
-        (SessionDefinition!, resource is GraphicsPipelineSampler ? null : resource.SessionDeclaration, resource.GetType(), resource.SessionDescriptor);
+    internal SessionSignature SessionResourceKey(GraphicsPipelineResource resource)
+    {
+        using var signature = new SessionSignatureBuilder("resource/v1");
+        signature.AddReference(SessionDefinition);
+        signature.Add(resource is GraphicsPipelineSampler ? default : resource.SessionDeclaration);
+        signature.AddReference(resource.GetType());
+        resource.AppendSessionDescriptor(signature);
+        return signature.Finish();
+    }
 
     private static void ValidateName(string name)
     {

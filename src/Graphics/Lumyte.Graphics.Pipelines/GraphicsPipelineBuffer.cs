@@ -31,13 +31,13 @@ public sealed class GraphicsPipelineBuffer<T> : GraphicsPipelineResource
 
     internal override string Kind => "Buffer";
 
-    internal override object SessionDescriptor => Description;
-
     internal override long SessionBytes => checked((long)Count * System.Runtime.CompilerServices.Unsafe.SizeOf<T>());
 
     private BufferUsage Usage => Allocation is IGraphicsBuffer<T> buffer ? buffer.Usage : _desc!.Usage;
 
     private MemoryPreference Memory => Allocation is IGraphicsBuffer<T> buffer ? buffer.Memory : _desc!.Memory;
+
+    internal override void AppendSessionDescriptor(SessionSignatureBuilder signature) => signature.Add(Description);
 
     internal override IDisposable Create(IGraphicDevice device) => device.CreateBuffer(_desc!);
 

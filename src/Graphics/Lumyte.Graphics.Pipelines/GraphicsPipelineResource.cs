@@ -10,7 +10,13 @@ public abstract class GraphicsPipelineResource
         Owner = owner;
         Name = name;
         Allocation = allocation;
-        SessionDeclaration = allocation is null ? owner.NextSessionDeclaration() : null;
+        if (allocation is null && owner.SessionAssets is not null)
+        {
+            using var signature = new SessionSignatureBuilder("declaration/v1");
+            signature.Add(owner.NextSessionDeclaration());
+            SessionDeclaration = signature.Finish();
+        }
+
         InitialState = state;
         InitialScope = scope;
     }
@@ -35,11 +41,11 @@ public abstract class GraphicsPipelineResource
 
     internal BarrierScope InitialScope { get; }
 
-    internal object? SessionDeclaration { get; set; }
-
-    internal virtual object SessionDescriptor => GetType();
+    internal SessionSignature SessionDeclaration { get; set; }
 
     internal virtual long SessionBytes => 0;
+
+    internal virtual void AppendSessionDescriptor(SessionSignatureBuilder signature) => signature.AddReference(GetType());
 
     internal abstract IDisposable Create(IGraphicDevice device);
 

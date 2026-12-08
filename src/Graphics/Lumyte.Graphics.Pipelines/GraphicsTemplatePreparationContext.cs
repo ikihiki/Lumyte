@@ -21,6 +21,8 @@ internal sealed class GraphicsTemplatePreparationContext
     /// <summary>Gets the borrowed device for instance-local preparation.</summary>
     public IGraphicDevice Device => CheckedInstance().Device ?? throw new InvalidOperationException("Preparation requires a device.");
 
+    internal bool HasSession => CheckedInstance().SessionAssets is not null;
+
     /// <summary>Resolves a declared image without exposing commands or authoring a pass.</summary>
     /// <param name="texture">The image symbol declared by this stage.</param>
     /// <returns>The borrowed allocation, valid through instance retirement.</returns>
@@ -105,13 +107,13 @@ internal sealed class GraphicsTemplatePreparationContext
     /// <returns>This instance's value.</returns>
     public T Parameter<T>(GraphicsTemplateParameter<T> parameter) => CheckedInstance().Parameter(parameter);
 
-    internal T AcquireNative<T>(object descriptor, long bytes, Func<T> create, Action<T> own)
+    internal T AcquireNative<T>(SessionSignature descriptor, long bytes, Func<T> create, Action<T> own)
         where T : IDisposable
     {
         GraphicsPipelineTemplateInstance instance = CheckedInstance();
         if (instance.SessionAssets is { } assets)
         {
-            return assets.Acquire(("preparation", descriptor), bytes, create);
+            return assets.Acquire(descriptor, bytes, create);
         }
 
         T value = create();

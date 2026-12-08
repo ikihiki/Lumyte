@@ -164,20 +164,57 @@ public sealed partial class GraphicsPipelineTemplateInstance : IGraphicsPipeline
     {
         GraphicsPipelineTemplate template = _template;
         int occurrence = builder.NextSessionInvocation();
-        object identity = builder.SessionAssets is not null && builder.DeclarationScope is { } declarationScope
-            ? new GraphicsDeclarationIdentity(
-                declarationScope,
-                template.Passes.Select(pass => (object)pass.Symbol.Name)
-                    .Concat(template.Storage.Select(storage => (object)(storage.GetType(), storage.Name, storage.Count)))
-                    .Concat(template.Textures.Select(texture => (object)(texture.Name, texture.Description))).ToArray())
-            : template;
+        SessionSignature identity = default;
+        if (builder.SessionAssets is not null)
+        {
+            using var signature = new SessionSignatureBuilder("template/v1");
+            signature.Add(builder.DeclarationScope);
+            signature.Add(template.Passes.Length);
+            foreach (GraphicsTemplatePass.Declaration pass in template.Passes)
+            {
+                signature.Add(pass.Symbol.Name);
+            }
+
+            signature.Add(template.Parameters.Length);
+            foreach (GraphicsTemplateParameter parameter in template.Parameters)
+            {
+                signature.AddReference(parameter.GetType());
+            }
+
+            signature.Add(template.Storage.Length);
+            foreach (GraphicsTemplateStorage storage in template.Storage)
+            {
+                signature.AddReference(storage.GetType());
+                signature.Add(storage.Name);
+                signature.Add(storage.Count);
+                signature.Add(storage.IsInput);
+            }
+
+            signature.Add(template.Textures.Length);
+            foreach (GraphicsTemplateTexture texture in template.Textures)
+            {
+                signature.Add(texture.Name);
+                signature.Add(texture.Description);
+                signature.Add(texture.IsInput);
+            }
+
+            identity = signature.Finish();
+        }
+
         for (int index = 0; index < template.Textures.Length; index++)
         {
             GraphicsTemplateTexture texture = template.Textures[index];
             _textures[index] = texture.IsInput ? _inputs[texture] : builder.CreateTexture(texture.Description, texture.Name);
             if (!texture.IsInput)
             {
-                _textures[index].SessionDeclaration = (identity, occurrence, index);
+                if (builder.SessionAssets is not null)
+                {
+                    using var signature = new SessionSignatureBuilder("template-texture/v1");
+                    signature.Add(identity);
+                    signature.Add(occurrence);
+                    signature.Add(index);
+                    _textures[index].SessionDeclaration = signature.Finish();
+                }
             }
         }
 
@@ -186,7 +223,14 @@ public sealed partial class GraphicsPipelineTemplateInstance : IGraphicsPipeline
             _storage[storage.Index] = storage.Instantiate(builder, _arguments);
             if (!storage.IsInput)
             {
-                _storage[storage.Index].SessionDeclaration = (identity, occurrence, storage.Index);
+                if (builder.SessionAssets is not null)
+                {
+                    using var signature = new SessionSignatureBuilder("template-storage/v1");
+                    signature.Add(identity);
+                    signature.Add(occurrence);
+                    signature.Add(storage.Index);
+                    _storage[storage.Index].SessionDeclaration = signature.Finish();
+                }
             }
         }
 

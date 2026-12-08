@@ -316,9 +316,19 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
             throw new InvalidOperationException("Compiled plan exceeds the 4096 declared view budget.");
         }
 
-        IGraphicsTextureView view = _owner.SessionAssets is { } assets
-            ? assets.Acquire(("view", texture, normalized), 0, () => texture.CreateView(normalized))
-            : texture.CreateView(normalized);
+        IGraphicsTextureView view;
+        if (_owner.SessionAssets is { } assets)
+        {
+            using var signature = new SessionSignatureBuilder("view/v1");
+            signature.AddReference(texture);
+            signature.Add(normalized);
+            view = assets.Acquire(signature.Finish(), 0, () => texture.CreateView(normalized));
+        }
+        else
+        {
+            view = texture.CreateView(normalized);
+        }
+
         if (_owner.SessionAssets is null)
         {
             _views.Add(view);

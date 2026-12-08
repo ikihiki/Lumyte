@@ -251,7 +251,17 @@ public sealed class ArgumentTablePlan(IGraphicDevice device) : IDisposable
                 cancellationToken.ThrowIfCancellationRequested();
                 if (SessionCache is { } cache)
                 {
-                    ArgumentPartition retained = cache.Acquire(partitionIndex, (Device.ArgumentLimits(), shareTables, string.Join(";", active.Select(scope => $"{scope.ColorAttachments}:{scope.Graphics}"))), partition, Device, cancellationToken);
+                    using var compatibility = new SessionSignatureBuilder("argument-compatibility/v1");
+                    compatibility.Add(Device.ArgumentLimits());
+                    compatibility.Add(shareTables);
+                    compatibility.Add(active.Count);
+                    foreach (ArgumentTableReservation scope in active)
+                    {
+                        compatibility.Add(scope.ColorAttachments);
+                        compatibility.Add(scope.Graphics);
+                    }
+
+                    ArgumentPartition retained = cache.Acquire(partitionIndex, compatibility.Finish(), partition, Device, cancellationToken);
                     _partitions[partitionIndex] = retained;
                     for (int selection = 0; selection < selected.Count; selection++)
                     {

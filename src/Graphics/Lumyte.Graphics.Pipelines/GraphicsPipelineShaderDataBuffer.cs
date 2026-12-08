@@ -28,9 +28,17 @@ public sealed class GraphicsPipelineShaderDataBuffer<T> : GraphicsPipelineResour
 
     internal override string Kind => "ShaderDataBuffer";
 
-    internal override object SessionDescriptor => (_artifact!, _count, _declaredMemory);
-
     internal override long SessionBytes => checked((long)_count * T.TransferSize);
+
+    internal override void AppendSessionDescriptor(SessionSignatureBuilder signature)
+    {
+        signature.Add("shader-data/v1");
+        signature.AddReference(typeof(T));
+        signature.AddReference(_artifact);
+        signature.Add(_count);
+        signature.Add((long)_declaredMemory);
+        signature.Add((ulong)T.TransferSize);
+    }
 
     internal override IDisposable Create(IGraphicDevice device) => device.CreateShaderDataBuffer<T>(_artifact!, _count, _declaredMemory);
 

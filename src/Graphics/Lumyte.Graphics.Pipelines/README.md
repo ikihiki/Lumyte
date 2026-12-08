@@ -314,3 +314,5 @@ partial Invokeはownerを先に保持し、失敗時はbuilderをsealedにして
 旧RenderGraph接頭辞のhandle/context等にはbinary/source互換shimを提供しません。
 profilerの既存EventSource名とencoder cleanup例外keyは収集側との接続のため維持します。
 詳細は [GRAPHICS-0072](../../../docs/adr/graphics/GRAPHICS-0072-image-effect-pipelines.md) を参照してください。
+
+Sessionの再利用照合キーは参照を含まない16バイトの型付き署名です。型・長さ・順序・記述子の全フィールドと弱参照表で発行した参照識別子を標準SHA-256へ逐次入力し、128ビットへ切り詰めます。これは数学的な衝突ゼロではなく、極小の確率的衝突リスクを受け入れる契約です。実行用の登録情報とは別に可変長比較配列を保持しません。Sessionを使わない呼び出しは署名を生成しません。

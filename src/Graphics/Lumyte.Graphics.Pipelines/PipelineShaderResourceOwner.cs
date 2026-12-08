@@ -324,9 +324,17 @@ internal sealed class PipelineShaderResourceOwner : IGraphicsPipelinePreparation
         ValidateBuilding();
         if (!_samplers.TryGetValue(desc, out IGraphicsSampler? sampler))
         {
-            sampler = _graph.SessionAssets is { } assets
-                ? assets.Acquire(("sampler", desc), 0, () => _registrations.Device.CreateSampler(desc))
-                : _registrations.Device.CreateSampler(desc);
+            if (_graph.SessionAssets is { } assets)
+            {
+                using var signature = new SessionSignatureBuilder("sampler/v1");
+                signature.Add(desc);
+                sampler = assets.Acquire(signature.Finish(), 0, () => _registrations.Device.CreateSampler(desc));
+            }
+            else
+            {
+                sampler = _registrations.Device.CreateSampler(desc);
+            }
+
             if (_graph.SessionAssets is null)
             {
                 _owned.Add(sampler);

@@ -122,20 +122,26 @@ public sealed class DrawingSessionTests
         await session.RecordAsync(definition, input, retry);
     }
 
-    /// <summary>Checks topology keys use full typed comparison rather than delimiter-joined names or hashes.</summary>
+    /// <summary>Checks canonical boundaries, types, and stable reference identities.</summary>
     [Fact]
-    public void StructuralKeysCompareFullDeclarations()
+    public void StructuralKeysCompareCanonicalSignatures()
     {
         object scope = new();
-        var first = new GraphicsDeclarationIdentity(scope, ["a;b", "c", (typeof(int), "storage", 1UL)]);
-        var same = new GraphicsDeclarationIdentity(scope, ["a;b", "c", (typeof(int), "storage", 1UL)]);
-        var delimiter = new GraphicsDeclarationIdentity(scope, ["a", "b;c", (typeof(int), "storage", 1UL)]);
-        var type = new GraphicsDeclarationIdentity(scope, ["a;b", "c", (typeof(float), "storage", 1UL)]);
-        Assert.Equal(first, same);
-        Assert.Equal(first.GetHashCode(), same.GetHashCode());
-        Assert.NotEqual(first, delimiter);
-        Assert.NotEqual(first, type);
-        Assert.NotEqual(first, new GraphicsDeclarationIdentity(new object(), ["a;b", "c", (typeof(int), "storage", 1UL)]));
+        static SessionSignature Key(object scope, string first, string second, Type type)
+        {
+            using var signature = new SessionSignatureBuilder("test");
+            signature.AddReference(scope);
+            signature.Add(first);
+            signature.Add(second);
+            signature.AddReference(type);
+            return signature.Finish();
+        }
+
+        SessionSignature first = Key(scope, "a;b", "c", typeof(int));
+        Assert.Equal(first, Key(scope, "a;b", "c", typeof(int)));
+        Assert.NotEqual(first, Key(scope, "a", "b;c", typeof(int)));
+        Assert.NotEqual(first, Key(scope, "a;b", "c", typeof(float)));
+        Assert.NotEqual(first, Key(new object(), "a;b", "c", typeof(int)));
     }
 
     /// <summary>Partial declaration failure faults admission and cleanup retries only unreleased owners.</summary>

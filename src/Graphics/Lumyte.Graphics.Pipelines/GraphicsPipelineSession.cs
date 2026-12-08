@@ -69,7 +69,9 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
 
         void Declare(GraphicsPipelineBuilder builder, GraphicsStateContext state)
         {
-            builder.DeclarationScope = definition;
+            using var signature = new SessionSignatureBuilder("definition/v1");
+            signature.AddReference(definition);
+            builder.DeclarationScope = signature.Finish();
             definition.AppendTo(builder, input, cancellationToken);
         }
     }
@@ -244,7 +246,10 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
     private GraphicsHistoryTexture Allocate(TextureDesc description)
     {
         int identity = _historyAllocation++;
-        IGraphicsTexture texture = _assets.Acquire(("history", identity), EstimateBytes(description), () => _device.CreateTexture(description), persistent: true);
+        using var signature = new SessionSignatureBuilder("history/v1");
+        signature.Add(identity);
+        signature.Add(description);
+        IGraphicsTexture texture = _assets.Acquire(signature.Finish(), EstimateBytes(description), () => _device.CreateTexture(description), persistent: true);
         return new(texture, TextureState.Undefined, default);
     }
 

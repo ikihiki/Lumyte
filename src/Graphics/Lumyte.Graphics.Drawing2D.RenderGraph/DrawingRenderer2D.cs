@@ -85,7 +85,7 @@ public sealed class DrawingRenderer2D : IDisposable, IGraphicsPipelineDefinition
 
         var images = new List<DrawingTextureInput2D>();
         void Image(int slot, IGraphicsTextureView view) => images.Add(imageInput is null ? new(view.Texture, TextureState.Sampled, new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead)) : imageInput(view));
-        List<object>? commandSelections = pipeline.SessionAssets is null ? null : [];
+        using SessionSignatureBuilder? commandSelections = pipeline.SessionAssets is null ? null : new("renderer-commands/v1");
         Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, GraphicsValue<DrawOutput>> SelectCommand(DrawingCommand2D command)
         {
             int commandRuleIndex = 0;
@@ -112,11 +112,16 @@ public sealed class DrawingRenderer2D : IDisposable, IGraphicsPipelineDefinition
         var author = new GraphicsPipelineTemplateBuilder();
         GraphicsValue<DrawOutput> output = compose(author, author.Input(input));
         using GraphicsPipelineTemplate<DrawingFrameInput2D, DrawOutput> template = author.Compile<DrawingFrameInput2D, DrawOutput>(output);
-        object? previous = pipeline.DeclarationScope;
+        SessionSignature previous = pipeline.DeclarationScope;
         if (pipeline.SessionAssets is not null)
         {
-            pipeline.DeclarationScope = (previous ?? pipeline.SessionDefinition ?? this, this, selectedRule,
-                new GraphicsDeclarationIdentity(this, commandSelections!.ToArray()));
+            using var signature = new SessionSignatureBuilder("renderer/v1");
+            signature.Add(previous);
+            signature.AddReference(pipeline.SessionDefinition);
+            signature.AddReference(this);
+            signature.Add(selectedRule);
+            signature.Add(commandSelections!.Finish());
+            pipeline.DeclarationScope = signature.Finish();
         }
 
         try

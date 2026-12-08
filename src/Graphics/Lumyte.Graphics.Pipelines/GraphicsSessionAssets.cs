@@ -8,10 +8,10 @@ namespace Lumyte.Graphics.Pipelines;
 internal sealed class GraphicsSessionAssets(long maximum)
 {
     private const long AssetMetadataBytes = 128;
-    private readonly Dictionary<object, (IDisposable Value, long Bytes, bool Persistent)> _assets = [];
-    private readonly List<object> _order = [];
-    private readonly Dictionary<object, (TextureState State, BarrierScope Scope)> _states = [];
-    private readonly HashSet<object> _used = [];
+    private readonly Dictionary<SessionSignature, (IDisposable Value, long Bytes, bool Persistent)> _assets = [];
+    private readonly List<SessionSignature> _order = [];
+    private readonly Dictionary<SessionSignature, (TextureState State, BarrierScope Scope)> _states = [];
+    private readonly HashSet<SessionSignature> _used = [];
     private long _bytes;
 
     internal void Reserve(long bytes)
@@ -26,7 +26,7 @@ internal sealed class GraphicsSessionAssets(long maximum)
 
     internal void Return(long bytes) => _bytes -= bytes;
 
-    internal T Acquire<T>(object key, long bytes, Func<T> create, bool persistent = false)
+    internal T Acquire<T>(SessionSignature key, long bytes, Func<T> create, bool persistent = false)
         where T : IDisposable
     {
         _used.Add(key);
@@ -54,9 +54,9 @@ internal sealed class GraphicsSessionAssets(long maximum)
         return value;
     }
 
-    internal bool TryGetState(object key, out (TextureState State, BarrierScope Scope) state) => _states.TryGetValue(key, out state);
+    internal bool TryGetState(SessionSignature key, out (TextureState State, BarrierScope Scope) state) => _states.TryGetValue(key, out state);
 
-    internal void PublishState(object key, (TextureState State, BarrierScope Scope) state)
+    internal void PublishState(SessionSignature key, (TextureState State, BarrierScope Scope) state)
     {
         if (!_assets.ContainsKey(key))
         {
@@ -72,7 +72,7 @@ internal sealed class GraphicsSessionAssets(long maximum)
     {
         for (int i = _order.Count - 1; i >= 0; i--)
         {
-            object key = _order[i];
+            SessionSignature key = _order[i];
             (IDisposable Value, long Bytes, bool Persistent) asset = _assets[key];
             if (_used.Contains(key) || asset.Persistent)
             {
@@ -91,7 +91,7 @@ internal sealed class GraphicsSessionAssets(long maximum)
     {
         while (_order.Count != 0)
         {
-            object key = _order[^1];
+            SessionSignature key = _order[^1];
             (IDisposable value, long bytes, _) = _assets[key];
             value.Dispose();
             _bytes -= bytes;
