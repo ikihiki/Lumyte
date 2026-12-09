@@ -11,7 +11,6 @@ public sealed class DrawingRenderer2D : IDisposable, IGraphicsPipelineDefinition
     private readonly (Predicate<IReadOnlyList<DrawingCommand2D>> Matches, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, IReadOnlyList<DrawingCommand2D>, GraphicsValue<DrawOutput>> Compose)[] _rules;
     private readonly (Predicate<DrawingCommand2D> Matches, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, GraphicsValue<DrawOutput>> Compose)[] _commandRules;
     private readonly GraphicsPipelineSessionScope _scope;
-    private bool _disposed;
 
     internal DrawingRenderer2D(GraphicsPipelineSession session, (Predicate<IReadOnlyList<DrawingCommand2D>> Matches, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, IReadOnlyList<DrawingCommand2D>, GraphicsValue<DrawOutput>> Compose)[] rules, (Predicate<DrawingCommand2D> Matches, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, GraphicsValue<DrawOutput>> Compose)[] commandRules)
     {
@@ -63,16 +62,12 @@ public sealed class DrawingRenderer2D : IDisposable, IGraphicsPipelineDefinition
 
     /// <summary>Closes admission, retires participating recordings, and releases isolated retained storage. Failed disposal is retryable.</summary>
     /// <remarks>Finish all GPU and command use of shared recordings before disposal. Shared plan retirement occurs once; another renderer's retained assets and independent recordings remain live.</remarks>
-    public void Dispose()
-    {
-        _scope.Dispose();
-        _disposed = true;
-    }
+    public void Dispose() => _scope.Dispose();
 
-    private void Append(GraphicsPipelineBuilder pipeline, DrawList2D commands, RenderGraphDrawList2D? layers, DrawingTarget2D target, DrawingPipelineResources2D resources, ImageEffectShaders? shaders, Func<IGraphicsTextureView, DrawingTextureInput2D>? imageInput, CancellationToken token)
+    internal void ValidateAdmission(GraphicsPipelineBuilder pipeline) => _scope.ValidateBinding(pipeline);
+
+    internal T InScope<T>(GraphicsPipelineBuilder pipeline, Func<T> append)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        ArgumentNullException.ThrowIfNull(pipeline);
         _scope.Bind(pipeline);
         GraphicsPipelineSessionScope? previousScope = pipeline.SessionScope;
         GraphicsSessionAssets? previousAssets = pipeline.SessionAssets;
@@ -86,7 +81,7 @@ public sealed class DrawingRenderer2D : IDisposable, IGraphicsPipelineDefinition
 
         try
         {
-            AppendCore(pipeline, commands, layers, target, resources, shaders, imageInput, token);
+            return append();
         }
         finally
         {
@@ -95,6 +90,13 @@ public sealed class DrawingRenderer2D : IDisposable, IGraphicsPipelineDefinition
             pipeline.SessionTables = previousTables;
         }
     }
+
+    private void Append(GraphicsPipelineBuilder pipeline, DrawList2D commands, RenderGraphDrawList2D? layers, DrawingTarget2D target, DrawingPipelineResources2D resources, ImageEffectShaders? shaders, Func<IGraphicsTextureView, DrawingTextureInput2D>? imageInput, CancellationToken token)
+        => InScope(pipeline, () =>
+        {
+            AppendCore(pipeline, commands, layers, target, resources, shaders, imageInput, token);
+            return true;
+        });
 
     private void AppendCore(GraphicsPipelineBuilder pipeline, DrawList2D commands, RenderGraphDrawList2D? layers, DrawingTarget2D target, DrawingPipelineResources2D resources, ImageEffectShaders? shaders, Func<IGraphicsTextureView, DrawingTextureInput2D>? imageInput, CancellationToken token)
     {
@@ -139,11 +141,26 @@ public sealed class DrawingRenderer2D : IDisposable, IGraphicsPipelineDefinition
             return DrawingPipelineBuilder2D.Standard;
         }
 
-        GraphicsInputStage<DrawingFrameInput2D, DrawInput> input = _commandRules.Length != 0
-            ? DrawingStages.InputStage(layers ?? new RenderGraphDrawList2D(commands), target, _capabilities, token, Image, SelectCommand)
-            : layers is null
-            ? DrawingStages.InputStage(commands, target, _capabilities, token, Image)
-            : DrawingStages.InputStage(layers, target, _capabilities, token, Image);
+        GraphicsInputStage<DrawingFrameInput2D, DrawInput> input;
+        if (snapshot.Count == 1 && snapshot[0] is DrawEffectImageCommand2D imageCommand)
+        {
+            DrawingPipelineExtensions.ValidateInput(pipeline, imageCommand.Image);
+            input = DrawingStages.ImageInputStage(imageCommand.Image, target);
+            images.AddRange(Enumerable.Repeat(new DrawingTextureInput2D(imageCommand.Image.Texture), 3));
+            if (selectedRule < 0 && _commandRules.Length != 0)
+            {
+                compose = SelectCommand(imageCommand);
+            }
+        }
+        else
+        {
+            input = _commandRules.Length != 0
+                ? DrawingStages.InputStage(layers ?? new RenderGraphDrawList2D(commands), target, _capabilities, token, Image, SelectCommand)
+                : layers is null
+                ? DrawingStages.InputStage(commands, target, _capabilities, token, Image)
+                : DrawingStages.InputStage(layers, target, _capabilities, token, Image);
+        }
+
         var author = new GraphicsPipelineTemplateBuilder();
         GraphicsValue<DrawOutput> output = compose(author, author.Input(input));
         using GraphicsPipelineTemplate<DrawingFrameInput2D, DrawOutput> template = author.Compile<DrawingFrameInput2D, DrawOutput>(output);
@@ -161,7 +178,7 @@ public sealed class DrawingRenderer2D : IDisposable, IGraphicsPipelineDefinition
 
         try
         {
-            pipeline.Invoke(template, new DrawingFrameInput2D(target.Image, images, resources, shaders));
+            pipeline.Invoke(template, new DrawingFrameInput2D(target.Image, images, resources, shaders), target.Image.Linked is { IsTransient: true } ? GraphicsOutputSelection.None : GraphicsOutputSelection.All);
         }
         finally
         {

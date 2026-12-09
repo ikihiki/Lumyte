@@ -143,34 +143,59 @@ await session.RecordAsync(renderer,
 - 宣言中はGPU作業を行わず、非同期準備を共通実行のStageへ登録する。今回の入力を過去の実行へ束縛しない。
 - 合成定義は同じbuilderへ2D、画像効果、他の描画を追加できる。各挿入箇所を区別し、ネストした独立実行を作らない。
 
-異なるRendererの合成では、変更前は個別に記録して画像の状態遷移を呼び出し側で接続する必要があった。変更後は同じSessionの共通定義へ順に挿入する。
+異なるRendererと画像効果の合成には、同じbuilder上の`AppendDrawing`が`EffectImage`を返す。中間のネイティブ画像やviewを呼び出し側で用意しない。
+
+変更前は、呼び出し側が中間画像のviewとsamplerを使う`listB`を作り、両方の画像入力に同一の記録開始前の状態を指定した。
 
 ```csharp
+first.AppendTo(builder, listA, intermediateTarget, resources);
+second.AppendTo(builder, listB, finalTarget, resources,
+    imageInput: _ => intermediateTarget.Image);
+```
+
+変更後は、次の共通定義を`session.RecordAsync(definition, (listA, finalTarget), commands)`へ渡す。`first`と`second`は同じSessionで生成する。明示的な一回実行の`session.CreateBuilder()`にも同じ拡張メソッドを使える。
+
+```csharp
+using Lumyte.Graphics.Abstractions;
+using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
+using Lumyte.Graphics.ImageEffects;
 using Lumyte.Graphics.Pipelines;
 
-sealed class TexturePair(DrawingRenderer2D first, DrawingRenderer2D second)
-    : IGraphicsPipelineDefinition<(DrawingRecording2D First, DrawingRecording2D Second)>
+sealed class DrawingEffects(DrawingRenderer2D first, DrawingRenderer2D second,
+    TextureDesc imageDescription, DrawingPipelineResources2D resources)
+    : IGraphicsPipelineDefinition<(DrawList2D Commands, DrawingTarget2D Target)>
 {
     public void AppendTo(GraphicsPipelineBuilder builder,
-        (DrawingRecording2D First, DrawingRecording2D Second) input,
+        (DrawList2D Commands, DrawingTarget2D Target) input,
         CancellationToken cancellationToken = default)
     {
-        first.AppendTo(builder, input.First, cancellationToken);
-        second.AppendTo(builder, input.Second, cancellationToken);
+        EffectImage image = builder.AppendDrawing(first, input.Commands,
+            imageDescription, resources, cancellationToken: cancellationToken);
+        EffectImage blurred = builder.AppendGaussianBlur(image, 3, 3);
+        EffectImage output = builder.AppendDrawing(second, blurred,
+            input.Target, resources, cancellationToken: cancellationToken);
     }
 }
 ```
 
-利用者は`session.RecordAsync(pair, (firstInput, secondInput), commands)`で記録する。中間画像は呼び出し側所有で、用途を`RenderAttachment | Sampled`とする。`firstInput`の宛先と`secondInput`の`imageInput`は、同一のネイティブ画像と記録開始前の状態・アクセス範囲を渡す。二つのインポート別名や、先行描画後の予測状態を渡さない。共通builderの画像識別統合により、一つの論理ハンドルへ接続する。後段は中間画像のviewを使う`Image2D`を描画する。
+画像の契約は以下のとおりである。
+
+- `imageDescription`は`TextureDesc`であり、`DrawingTargetInfo2D`ではない。正の幅と高さ、1 mip、1 layer、`Rgba16Float`、`RenderAttachment | Sampled`用途を要求する。中間画像は透明にClearし、画素原点は0、倍率は1、返すBoundsは`(0, 0, width, height)`とする。通常の命令列とレイヤー命令列を受け付ける。
+- 値は表示線形・乗算済みアルファである。画像入力も同じ意味と形式、正のBoundsと画像寸法の一致を要求する。シーン線形値を暗黙にトーンマップしない。
+- 画像入力は物理画素のBoundsの位置へ等倍のsource-overで描く。ぼかしで拡張された負の原点も保持し、最終宛先の`PixelOrigin`と寸法で切り取る。既に画像化した入力を`PixelScale`で再拡大せず、アルファを二重に乗算しない。
+- 最終宛先は呼び出し側所有の`Rgba16Float`添付画像である。外部画像の記録開始前の状態とLoad/Clearを指定する。戻り値は宛先全体のBoundsを持つ同一グラフの`EffectImage`とし、さらに効果へ渡す場合だけ宛先にも`Sampled`用途が必要になる。
+- 画像入力は一つの`DrawEffectImageCommand2D`として全体選択と命令選択へ渡す。選択された通常の準備、参照解決、Upload、転送、描画部品で実行する。ネイティブviewを模造せず、論理入力フィールドで共通ハンドルを直接結ぶ。独立した実行やCPUによる画像化を挟まない。
+- 戻り値は今回のbuilder内だけで有効であり、次回のフレームへ持ち越さない。別グラフ、別Session、閉じた所有者、不正な画像記述子、色意味の不一致、入力と宛先の別名を宣言前に拒否する。命令解析と独自部品の宣言失敗後は今回のbuilderを破棄する。
 
 ```text
-先行Rendererの宣言 → 中間画像への添付書き込み
-                    → 共通グラフの依存辺と状態遷移
-                    → 後段Rendererのサンプリング → 最終画像
+先行Rendererの宣言 → 管理された論理画像への添付書き込み
+                    → 同一ハンドルを受け取る画像効果
+                    → 共通グラフの依存辺とバリア
+                    → 後段Rendererの論理画像描画 → 外部宛先
 ```
 
-初回の中間画像は`Undefined`、次の完了済みフレームでは`Sampled`と`VertexShader | FragmentShader / ShaderRead`を初期状態として両入力へ渡す。SessionはGPU完了を待たないため、次の記録と破棄の前に共通命令の利用を終える。
+中間画像とそのviewは生成元RendererのSession内スコープに置く。別Renderer側へ子viewを保持して生成元画像の解放を妨げない。効果が生成する画像は受け側Pipelineが所有する。画像の宣言位置もRendererごとに区別し、他のRendererの宣言数変更で互換な中間画像を取り替えない。未使用の管理画像への描画は共通グラフで除去し、宣言時にはネイティブ資源を生成しない。画像効果の合成も内部資産の予測状態と容量予約を共用する。SessionはGPU完了を待たないため、次の記録と破棄の前に共通命令の全使用を終える。
 
 - 不正な入力や宣言失敗では今回のbuilderを破棄する。途中の宣言を完成品として公開しない。
 
@@ -278,6 +303,34 @@ Sessionの予約が返す参照は実行寿命の検査を持つ。Validationの
 +    // 既存AppendToにも安定した挿入識別を適用する。
 +    // session.CreateBuilder()の一回実行はplan所有とし、Sessionに保持しない。
  }
+```
+
+画像効果と同じ戻り値を持つ拡張メソッドをDrawing2D側へ追加する。
+
+```diff
++public static class DrawingPipelineExtensions
++{
++    // 透明な表示線形・乗算済みRgba16Float中間画像。SampledとRenderAttachmentを要求する。
++    public static EffectImage AppendDrawing(this GraphicsPipelineBuilder builder,
++        DrawingRenderer2D renderer, DrawList2D commands, TextureDesc imageDescription,
++        DrawingPipelineResources2D resources, ImageEffectShaders? effectShaders = null,
++        CancellationToken cancellationToken = default);
++    public static EffectImage AppendDrawing(this GraphicsPipelineBuilder builder,
++        DrawingRenderer2D renderer, RenderGraphDrawList2D commands, TextureDesc imageDescription,
++        DrawingPipelineResources2D resources, ImageEffectShaders? effectShaders = null,
++        CancellationToken cancellationToken = default);
++    // 入力Boundsを等倍で外部Rgba16Float宛先へsource-overし、宛先全体を返す。
++    public static EffectImage AppendDrawing(this GraphicsPipelineBuilder builder,
++        DrawingRenderer2D renderer, EffectImage input, DrawingTarget2D target,
++        DrawingPipelineResources2D resources, ImageEffectShaders? effectShaders = null,
++        CancellationToken cancellationToken = default);
++}
++
++// 画像入力の選択規則へ渡す命令。構築はAppendDrawingが行う。
++public sealed record DrawEffectImageCommand2D : DrawingCommand2D
++{
++    public EffectImage Image { get; }
++}
 ```
 
 宣言抜粋では既存型のnamespace修飾を省略する。`DrawList2D`は`Lumyte.Graphics.Drawing2D`、`ImageEffectShaders`は`Lumyte.Graphics.ImageEffects`、`IGraphicsTextureView`は`Lumyte.Graphics.Abstractions`に属する。対応する効果や互換アダプターの範囲は既存`AppendTo`から拡張しない。

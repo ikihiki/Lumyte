@@ -27,7 +27,7 @@ still runs at each admission.
 `DrawingTarget2D` carries drawing geometry and a borrowed native destination with
 its exact initial state/scope. Drawing services and sampled images remain borrowed
 through GPU completion and plan disposal. Sampled images default to Sampled /
-FragmentShader ShaderRead; supply `imageInput` to describe their actual initial
+VertexShader | FragmentShader | ComputeShader ShaderRead; supply `imageInput` to describe their actual initial
 state or substitute a descriptor-compatible native image.
 
 ## Custom component policies
@@ -134,19 +134,67 @@ Sessionは送信もGPU待機もしない。外部画像と`DrawingPipelineResour
 失敗した命令を破棄し、安全な使用終了を保証してから`ResetAsync`で再開する。
 Rendererは生成時のSessionに束縛され、別Sessionへの受付は拒否する。
 
-### Texture-mediated renderer composition
+### Effect-like renderer composition
 
-Implement a common `IGraphicsPipelineDefinition<(DrawingRecording2D First,
-DrawingRecording2D Second)>` whose `AppendTo` calls `first.AppendTo(builder,
-input.First, token)` then `second.AppendTo(builder, input.Second, token)`.
-Pass that definition to `session.RecordAsync(pair, (firstInput, secondInput), commands)`.
-Both renderers must have been built with that same session.
+Before, callers supplied a native intermediate, its view/sampler and matching initial
+state to both `AppendTo` admissions. Use `AppendDrawing` to manage that handoff:
 
-Use a caller-owned intermediate texture with `RenderAttachment | Sampled` usage.
-A's `DrawingTarget2D.Image` and B's `DrawingRecording2D` `imageInput` callback
-must describe the same native texture and its **pre-recording** state/scope.
-The builder canonicalizes that identity; do not create separate imported aliases or
-supply A's future final state as B's initial state. B draws an `Image2D` using a
-view of the intermediate. The graph orders A's attachment write before B's sampled
-read and inserts the transition. On the next completed frame use `Sampled` /
-`VertexShader | FragmentShader, ShaderRead` as the intermediate's initial state.
+```csharp
+using Lumyte.Graphics.Abstractions;
+using Lumyte.Graphics.Drawing2D;
+using Lumyte.Graphics.Drawing2D.RenderGraph;
+using Lumyte.Graphics.ImageEffects;
+using Lumyte.Graphics.Pipelines;
+
+sealed class DrawingEffects(DrawingRenderer2D first, DrawingRenderer2D second,
+    TextureDesc imageDescription, DrawingPipelineResources2D resources)
+    : IGraphicsPipelineDefinition<(DrawList2D Commands, DrawingTarget2D Target)>
+{
+    public void AppendTo(GraphicsPipelineBuilder builder,
+        (DrawList2D Commands, DrawingTarget2D Target) input,
+        CancellationToken cancellationToken = default)
+    {
+        EffectImage image = builder.AppendDrawing(first, input.Commands,
+            imageDescription, resources, cancellationToken: cancellationToken);
+        EffectImage blurred = builder.AppendGaussianBlur(image, 3, 3);
+        EffectImage output = builder.AppendDrawing(second, blurred,
+            input.Target, resources, cancellationToken: cancellationToken);
+    }
+}
+```
+
+Build both renderers with the same session and record the shared definition with
+`session.RecordAsync(definition, (list, finalTarget), commands)`. It also works in
+an explicitly transient `session.CreateBuilder()` plan. The existing
+`AppendOpacity(image, 0.5f)` extension can replace blur. No intermediate native
+texture, view, sampler, initial state or `imageInput` callback is supplied.
+
+- `imageDescription` is a `TextureDesc`, not `DrawingTargetInfo2D`: positive dimensions,
+  one mip/layer, `Rgba16Float`, and `RenderAttachment | Sampled` usage are required.
+  Extra valid usage flags are preserved. The managed image is cleared to transparent,
+  with bounds `(0, 0, width, height)`, pixel scale one, and display-linear premultiplied
+  values. Flat and layered command lists have overloads.
+- The image overload accepts only same-graph sampled display-linear premultiplied
+  `Rgba16Float` images matching their positive bounds. It draws the whole input
+  source-over at those **physical pixel bounds**, clipped to the final target's
+  `PixelOrigin` and dimensions, without stretching, tone mapping, or multiplying
+  alpha again. `PixelScale` does not rescale an already-rasterized input. Blur's
+  expanded bounds and nonzero origins remain meaningful.
+- The final `DrawingTarget2D` remains a caller-owned native `Rgba16Float` attachment;
+  its load/clear operation and pre-recording external state still apply. Returned
+  `EffectImage` bounds describe the entire target. Add `Sampled` usage if this output
+  will feed another effect. In-place sampling of the destination is rejected.
+- Selection sees one `DrawEffectImageCommand2D` for the image overload. Its ordinary
+  selected preparation, reference, upload, transfer and draw stages use logical links;
+  there is no fake GPU view, host rasterization or separately executed pipeline.
+- Managed images and their child views are owned together by the producing renderer's
+  session scope; effect-created images belong to the receiving pipeline. B's own
+  buffers/tables remain independent when A is disposed. A shared recording must be
+  fully unused before either participant is retired. Unconsumed managed drawing is
+  culled, and declaration never allocates native resources.
+
+The returned handles are local to one receiving builder, not reusable frame objects.
+Invalid descriptors, foreign graphs/sessions, closed owners, color-semantic mismatch
+and source/destination aliasing are rejected before facade declarations. Discard the
+builder after command analysis or custom-composer failure. Low-level `AppendTo` and
+explicit caller-owned texture composition remain available for native interop.

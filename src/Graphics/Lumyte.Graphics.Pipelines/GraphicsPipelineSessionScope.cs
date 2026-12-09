@@ -42,7 +42,24 @@ internal sealed class GraphicsPipelineSessionScope : IDisposable
     /// <param name="builder">The session-owned receiving builder.</param>
     internal void Bind(GraphicsPipelineBuilder builder)
     {
+        ValidateBinding(builder);
+        if (!builder.SessionOwned)
+        {
+            return;
+        }
+
+        if (builder.SessionScopes.Add(this))
+        {
+            ReleaseRecordings();
+            _assets.Begin();
+            _tables.Begin();
+        }
+    }
+
+    internal void ValidateBinding(GraphicsPipelineBuilder builder)
+    {
         ArgumentNullException.ThrowIfNull(builder);
+        builder.EnsureBuilding();
         ObjectDisposedException.ThrowIf(_closed, this);
         _session.ValidateOpen();
         if (!ReferenceEquals(builder.Session, _session))
@@ -53,14 +70,6 @@ internal sealed class GraphicsPipelineSessionScope : IDisposable
         if (!builder.SessionOwned)
         {
             _session.ValidateScopeDisposal();
-            return;
-        }
-
-        if (builder.SessionScopes.Add(this))
-        {
-            ReleaseRecordings();
-            _assets.Begin();
-            _tables.Begin();
         }
     }
 

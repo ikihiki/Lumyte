@@ -121,7 +121,7 @@ public static partial class DrawingStages
                     }
                 }
 
-                if (program.Composite is { } composite)
+                if (program.Composite is { Scissor.Width: > 0, Scissor.Height: > 0 } composite)
                 {
                     encoder.SetPipeline(run.Pipelines[0]);
                     encoder.SetRenderState(new() { Rasterization = new() { Cull = CullMode.None }, ColorTargets = [new() { BlendEnable = !composite.Replace && !composite.HasOriginal, Color = new() { Source = BlendFactor.One, Destination = BlendFactor.OneMinusSourceAlpha }, Alpha = new() { Source = BlendFactor.One, Destination = BlendFactor.OneMinusSourceAlpha } }] });

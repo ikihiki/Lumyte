@@ -36,7 +36,7 @@ public static partial class DrawingStages
         return CreateInputStage(definition, null);
     }
 
-    private static GraphicsInputStage<DrawingFrameInput2D, DrawInput> CreateInputStage(DrawingRecordCompilation2D definition, DrawingLayerNode[]? layers)
+    private static GraphicsInputStage<DrawingFrameInput2D, DrawInput> CreateInputStage(DrawingRecordCompilation2D definition, DrawingLayerNode[]? layers, DrawingCompositeDefinition? composite = null)
     {
         TextureDesc[] descriptions = new[] { definition.Target.Description }.Concat(definition.Textures.Select(image => image.Texture)).ToArray();
         var native = new GraphicsNativeOrLinkedTextureField<DrawingFrameInput2D>[descriptions.Length];
@@ -74,7 +74,7 @@ public static partial class DrawingStages
                     throw new ArgumentException("Frame image count differs from the frozen drawing schema.", nameof(frame));
                 }
             });
-        _inputSchemas.Add(output, new(fields, definition, layers));
+        _inputSchemas.Add(output, new(fields, definition, layers, composite));
         return new(contract);
     }
 

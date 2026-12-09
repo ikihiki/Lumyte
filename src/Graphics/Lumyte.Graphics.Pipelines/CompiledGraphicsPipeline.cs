@@ -316,7 +316,9 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
             throw new InvalidOperationException("Compiled plan exceeds the 4096 declared view budget.");
         }
 
-        GraphicsSessionAssets? viewAssets = invocation is GraphicsPipelineTemplateInstance instance ? instance.SessionAssets : resource.SessionAssets;
+        // Managed-image views share the allocation's owner, so another renderer never retains a child
+        // view that prevents the producing owner from releasing its texture. Imported images remain borrowed.
+        GraphicsSessionAssets? viewAssets = resource.IsTransient ? resource.SessionAssets : invocation is GraphicsPipelineTemplateInstance instance ? instance.SessionAssets : resource.SessionAssets;
         IGraphicsTextureView view;
         if (viewAssets is { } assets)
         {
