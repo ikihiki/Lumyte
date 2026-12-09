@@ -13,6 +13,7 @@ public partial class GraphicsPipelineBuilder : IDisposable
     private readonly HashSet<GraphicsPipelineResource> _outputs = [];
     private readonly Dictionary<GraphicsPipelineResource, GraphicsPipelineUse> _exports = [];
     private readonly GraphicsPipelineExtensions? _extensions;
+    private readonly Dictionary<GraphicsPipelineSessionScope, int> _scopeInvocations = [];
     private Dictionary<RuntimeTypeHandle, object?>? _extensionStates;
     private List<IGraphicsPipelineLifetime>? _lifetimes;
     private int _creatingExtension;
@@ -54,6 +55,10 @@ public partial class GraphicsPipelineBuilder : IDisposable
     internal GraphicsPipelineSession? Session { get; set; }
 
     internal GraphicsPipelineSessionScope? SessionScope { get; set; }
+
+    internal HashSet<GraphicsPipelineSessionScope> SessionScopes { get; } = [];
+
+    internal Dictionary<GraphicsPipelineSessionScope, PipelineShaderResourceOwner> ScopedShaderOwners { get; } = [];
 
     internal ArgumentTableSessionCache? SessionTables { get; set; }
 
@@ -532,7 +537,17 @@ public partial class GraphicsPipelineBuilder : IDisposable
 
     internal int NextSessionDeclaration() => _sessionDeclaration++;
 
-    internal int NextSessionInvocation() => _sessionInvocation++;
+    internal int NextSessionInvocation()
+    {
+        if (SessionScope is not { } scope)
+        {
+            return _sessionInvocation++;
+        }
+
+        int value = _scopeInvocations.GetValueOrDefault(scope);
+        _scopeInvocations[scope] = value + 1;
+        return value;
+    }
 
     internal SessionSignature SessionResourceKey(GraphicsPipelineResource resource)
     {

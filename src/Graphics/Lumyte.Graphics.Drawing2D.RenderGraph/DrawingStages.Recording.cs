@@ -69,7 +69,7 @@ public static partial class DrawingStages
             for (int index = 0; index < program.Definition.Textures.Count; index++)
             {
                 TextureViewDesc view = program.Definition.Textures[index].View;
-                accesses.Add(new(input.Fields[index + 1], GraphicsAccessKind.Read, TextureState.Sampled, new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead), new(view)));
+                accesses.Add(new(input.Fields[index + 1], GraphicsAccessKind.Read, TextureState.Sampled, new(PipelineStage.VertexShader | PipelineStage.FragmentShader, ResourceAccess.ShaderRead), new(view)));
                 references.Add(GraphicsReferenceRequirement.Texture((GraphicsResourceField<TransferredDraw, IGraphicsTexture>)input.Fields[index + 1], view));
             }
 

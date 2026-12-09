@@ -19,6 +19,10 @@ internal sealed class GraphicsPipelineSessionScope : IDisposable
 
     internal List<IDisposable> Retired { get; } = [];
 
+    internal GraphicsSessionAssets Assets => _assets;
+
+    internal ArgumentTableSessionCache Tables => _tables;
+
     /// <summary>Closes admission and releases storage after the caller ends GPU and recorded-command use; failed release is retryable.</summary>
     public void Dispose()
     {
@@ -52,22 +56,12 @@ internal sealed class GraphicsPipelineSessionScope : IDisposable
             return;
         }
 
-        if (ReferenceEquals(builder.SessionScope, this))
+        if (builder.SessionScopes.Add(this))
         {
-            return;
+            ReleaseRecordings();
+            _assets.Begin();
+            _tables.Begin();
         }
-
-        if (builder.SessionScope is not null || builder.ShaderResourceOwner is not null)
-        {
-            throw new InvalidOperationException("A recording cannot combine distinct retained ownership scopes.");
-        }
-
-        ReleaseRecordings();
-        _assets.Begin();
-        _tables.Begin();
-        builder.SessionScope = this;
-        builder.SessionAssets = _assets;
-        builder.SessionTables = _tables;
     }
 
     internal void ValidateSession(GraphicsPipelineSession session)

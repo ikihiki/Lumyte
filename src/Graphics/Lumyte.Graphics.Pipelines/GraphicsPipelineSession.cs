@@ -240,7 +240,11 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
             compiled = builder.Compile();
             await compiled.RecordAsync(commands, cancellationToken).ConfigureAwait(false);
 
-            builder.SessionScope?.Complete();
+            foreach (GraphicsPipelineSessionScope scope in builder.SessionScopes)
+            {
+                scope.Complete();
+            }
+
             _tables.Complete();
             _assets.Complete();
             compiled.PublishSessionStates();
@@ -289,14 +293,17 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
 
             // Recordings retain native resources until the caller has finished using their commands.
             // Retire on the next safe session boundary, never query command-buffer state here.
-            if (compiled is not null)
+            var retirement = new RecordingRetirement(compiled, builder);
+            if (builder is { SessionScopes.Count: > 0 })
             {
-                (builder?.SessionScope?.Retired ?? _retired).Add(compiled);
+                foreach (GraphicsPipelineSessionScope scope in builder.SessionScopes)
+                {
+                    scope.Retired.Add(retirement);
+                }
             }
-
-            if (builder is not null)
+            else
             {
-                (builder.SessionScope?.Retired ?? _retired).Add(builder);
+                _retired.Add(retirement);
             }
 
             _busy = false;
@@ -359,5 +366,16 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
         }
 
         image = default;
+    }
+
+    private sealed class RecordingRetirement(CompiledGraphicsPipeline? compiled, GraphicsPipelineBuilder? builder) : IDisposable
+    {
+        public void Dispose()
+        {
+            compiled?.Dispose();
+            compiled = null;
+            builder?.Dispose();
+            builder = null;
+        }
     }
 }

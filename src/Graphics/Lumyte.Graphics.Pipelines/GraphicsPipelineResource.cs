@@ -8,6 +8,7 @@ public abstract class GraphicsPipelineResource
     private protected GraphicsPipelineResource(GraphicsPipelineBuilder owner, object? allocation, TextureState state, BarrierScope scope, string name)
     {
         Owner = owner;
+        SessionAssets = owner.SessionAssets;
         Name = name;
         Allocation = allocation;
         if (allocation is null && owner.SessionAssets is not null)
@@ -32,6 +33,8 @@ public abstract class GraphicsPipelineResource
     internal virtual bool InitiallyInitialized => !IsTransient;
 
     internal GraphicsPipelineBuilder Owner { get; }
+
+    internal GraphicsSessionAssets? SessionAssets { get; }
 
     internal GraphicsPipelinePass? LocalPassOwner { get; set; }
 

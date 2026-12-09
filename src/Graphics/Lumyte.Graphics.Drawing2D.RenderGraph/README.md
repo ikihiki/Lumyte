@@ -70,11 +70,15 @@ run; admission never performs asynchronous preparation outside that run.
 ## Lifetime and compatibility
 
 Finish all GPU and recorded-command use before disposing a renderer. Disposal closes
-admission and releases only that renderer’s retained recordings, argument tables and
+admission and retires recordings involving that renderer, then releases its argument tables and
 assets; other renderers and history remain intact. Failed disposal can be retried.
 Session disposal closes all bound owners; Reset clears retained assets but preserves
-live bindings. A retained recording can contain multiple calls to the same renderer,
-but cannot mix distinct renderer scopes. Explicit `session.CreateBuilder()` plans
+live bindings. A retained recording can contain repeated calls and distinct renderers linked by textures.
+Each invocation captures its renderer's retained allocation and argument-table scope;
+the shared graph still plans dependencies and barriers across those scopes.
+A common recording is retired exactly once at the next participating renderer boundary
+or disposal (retrying failed cleanup). Finish all use of that entire recording first;
+retirement does not release another renderer's retained assets or independent recordings. Explicit `session.CreateBuilder()` plans
 remain caller-owned and transient. Missing/foreign/closed sessions are rejected.
 The internal command-specific template closes after admission; its frame/schema
 wrappers are not public API. Cancellation, fault draining, culling, finite static
@@ -129,3 +133,20 @@ Sessionは送信もGPU待機もしない。外部画像と`DrawingPipelineResour
 差し替え後の記録成功、ResetまたはSession破棄による保持参照の解放まで生かす。
 失敗した命令を破棄し、安全な使用終了を保証してから`ResetAsync`で再開する。
 Rendererは生成時のSessionに束縛され、別Sessionへの受付は拒否する。
+
+### Texture-mediated renderer composition
+
+Implement a common `IGraphicsPipelineDefinition<(DrawingRecording2D First,
+DrawingRecording2D Second)>` whose `AppendTo` calls `first.AppendTo(builder,
+input.First, token)` then `second.AppendTo(builder, input.Second, token)`.
+Pass that definition to `session.RecordAsync(pair, (firstInput, secondInput), commands)`.
+Both renderers must have been built with that same session.
+
+Use a caller-owned intermediate texture with `RenderAttachment | Sampled` usage.
+A's `DrawingTarget2D.Image` and B's `DrawingRecording2D` `imageInput` callback
+must describe the same native texture and its **pre-recording** state/scope.
+The builder canonicalizes that identity; do not create separate imported aliases or
+supply A's future final state as B's initial state. B draws an `Image2D` using a
+view of the intermediate. The graph orders A's attachment write before B's sampled
+read and inserts the transition. On the next completed frame use `Sampled` /
+`VertexShader | FragmentShader, ShaderRead` as the intermediate's initial state.

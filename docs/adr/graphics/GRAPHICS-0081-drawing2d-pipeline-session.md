@@ -142,9 +142,39 @@ await session.RecordAsync(renderer,
 - 渡されたbuilderを呼び出し中だけ借用する。保存、Compile、Record、Submit、別Sessionの起動は禁止する。
 - 宣言中はGPU作業を行わず、非同期準備を共通実行のStageへ登録する。今回の入力を過去の実行へ束縛しない。
 - 合成定義は同じbuilderへ2D、画像効果、他の描画を追加できる。各挿入箇所を区別し、ネストした独立実行を作らない。
+
+異なるRendererの合成では、変更前は個別に記録して画像の状態遷移を呼び出し側で接続する必要があった。変更後は同じSessionの共通定義へ順に挿入する。
+
+```csharp
+using Lumyte.Graphics.Drawing2D.RenderGraph;
+using Lumyte.Graphics.Pipelines;
+
+sealed class TexturePair(DrawingRenderer2D first, DrawingRenderer2D second)
+    : IGraphicsPipelineDefinition<(DrawingRecording2D First, DrawingRecording2D Second)>
+{
+    public void AppendTo(GraphicsPipelineBuilder builder,
+        (DrawingRecording2D First, DrawingRecording2D Second) input,
+        CancellationToken cancellationToken = default)
+    {
+        first.AppendTo(builder, input.First, cancellationToken);
+        second.AppendTo(builder, input.Second, cancellationToken);
+    }
+}
+```
+
+利用者は`session.RecordAsync(pair, (firstInput, secondInput), commands)`で記録する。中間画像は呼び出し側所有で、用途を`RenderAttachment | Sampled`とする。`firstInput`の宛先と`secondInput`の`imageInput`は、同一のネイティブ画像と記録開始前の状態・アクセス範囲を渡す。二つのインポート別名や、先行描画後の予測状態を渡さない。共通builderの画像識別統合により、一つの論理ハンドルへ接続する。後段は中間画像のviewを使う`Image2D`を描画する。
+
+```text
+先行Rendererの宣言 → 中間画像への添付書き込み
+                    → 共通グラフの依存辺と状態遷移
+                    → 後段Rendererのサンプリング → 最終画像
+```
+
+初回の中間画像は`Undefined`、次の完了済みフレームでは`Sampled`と`VertexShader | FragmentShader / ShaderRead`を初期状態として両入力へ渡す。SessionはGPU完了を待たないため、次の記録と破棄の前に共通命令の利用を終える。
+
 - 不正な入力や宣言失敗では今回のbuilderを破棄する。途中の宣言を完成品として公開しない。
 
-合成定義は同じSessionの`renderer.AppendTo(pipeline, list, target, resources)`を呼べる。一つの保持記録へ異なるRenderer所有スコープを混在させる合成は拒否する。同じRendererの複数挿入は利用できる。明示的な一回実行のbuilderは`session.CreateBuilder()`で生成し、その実行資産は従来どおりplanが所有してSessionに保持しない。Sessionなし、別Session、閉じたSessionへの受付は拒否する。この経路にも安定した挿入識別を適用し、毎回のTemplate識別へ戻さない。既存の一回描画と画像状態の指定方法は維持する。
+合成定義は同じSessionの`renderer.AppendTo(pipeline, list, target, resources)`を呼べる。異なるRendererもテクスチャを介して一つの保持記録へ合成できる。同じRendererの複数挿入も利用できる。各リソースと挿入は宣言時の所有スコープを保持し、引数テーブルもRenderer別に分離する。共通グラフは所有スコープを越えた画像の依存順序とバリアを計画する。明示的な一回実行のbuilderは`session.CreateBuilder()`で生成し、その実行資産は従来どおりplanが所有してSessionに保持しない。Sessionなし、別Session、閉じたSessionへの受付は拒否する。この経路にも安定した挿入識別を適用し、毎回のTemplate識別へ戻さない。既存の一回描画と画像状態の指定方法は維持する。
 
 ### 所有権、容量、失敗
 
@@ -153,7 +183,7 @@ GPUと記録済み命令の全使用終了は呼び出し側が保証する。Se
 保持と解放の条件は以下のとおりである。
 
 - 外部入力はビューやテーブルからの保持参照が残る間も生かす。差し替え後の記録が成功して旧参照の解放が終わるか、SessionのResetまたは破棄が成功するまで旧入力を破棄しない。
-- RendererのDisposeは新規受付を閉じ、そのスコープの記録済み実行、引数テーブル、資産を解放する。呼び出し側は先にGPUと記録済み命令の全使用を終える。他のRendererと履歴の資産は解放しない。解放失敗時はDisposeを再試行でき、成功後の再実行は何もしない。Session破棄は全スコープの受付を先に閉じて解放する。Resetは保持資産を解放するが未破棄Rendererの束縛を維持する。
+- RendererのDisposeは新規受付を閉じ、そのRendererを含む記録済み実行を退役させ、そのスコープの引数テーブルと資産を解放する。複数Rendererの共通記録は一つの再試行可能な退役所有者を共有し、参加Rendererの次の記録または破棄で一度だけ退役する。共通記録の全使用を先に終了する必要がある。他のRendererの独立した記録は退役させない。呼び出し側は先にGPUと記録済み命令の全使用を終える。他のRendererと履歴の資産は解放しない。解放失敗時はDisposeを再試行でき、成功後の再実行は何もしない。Session破棄は全スコープの受付を先に閉じて解放する。Resetは保持資産を解放するが未破棄Rendererの束縛を維持する。
 - 資産と保持メタデータをSessionの既存容量制限へ計上する。生成前に予約し、容量超過を実行時エラーにする。部分生成に失敗した所有者も台帳へ残す。
 - 記録失敗や取消では今回の候補を公開しない。命令を破棄して安全な使用終了を保証し、既存契約に従って`ResetAsync`してから再開する。
 - 解放失敗した所有者と容量予約は台帳に残す。次のResetまたは破棄で未解放分だけを再試行する。

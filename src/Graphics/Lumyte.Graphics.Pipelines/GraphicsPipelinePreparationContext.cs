@@ -192,7 +192,7 @@ public sealed class GraphicsPipelinePreparationContext
 
     internal void Close() => _active = false;
 
-    private PipelineBindingLookup Lookup(GraphicsPipelinePass pass) => _plan.ShaderResourceOwner?.Lookup(pass) ?? throw new InvalidOperationException("Shader registrations have not been prepared.");
+    private PipelineBindingLookup Lookup(GraphicsPipelinePass pass) => _plan.ShaderResourceOwner(pass)?.Lookup(pass) ?? throw new InvalidOperationException("Shader registrations have not been prepared.");
 
     private GraphicsPipelineUse Check(GraphicsPipelinePass pass, GraphicsPipelineResource resource, ResourceAccess required)
     {

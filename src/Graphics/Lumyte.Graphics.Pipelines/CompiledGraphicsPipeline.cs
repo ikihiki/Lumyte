@@ -37,7 +37,7 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
         foreach (GraphicsPipelineResource resource in resources)
         {
             (TextureState State, BarrierScope Scope) initial = (resource.InitialState, resource.InitialScope);
-            if (resource.IsTransient && resource is not GraphicsPipelineSampler && owner.SessionAssets is { } assets &&
+            if (resource.IsTransient && resource is not GraphicsPipelineSampler && resource.SessionAssets is { } assets &&
                 !FirstUseIsHostWrite(live, resource) && assets.TryGetState(owner.SessionResourceKey(resource), out (TextureState State, BarrierScope Scope) retained))
             {
                 initial = retained;
@@ -138,8 +138,6 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
 
     /// <summary>Gets requested detached descriptions, or null when not requested or over the capture byte limit.</summary>
     public GraphicsPipelineSnapshot? Snapshot { get; }
-
-    internal PipelineShaderResourceOwner? ShaderResourceOwner => _shaderResourceOwner;
 
     /// <summary>Gets the planned final texture state without querying the GPU.</summary>
     /// <param name="texture">A handle present at compilation.</param>
@@ -291,6 +289,8 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
 
     internal bool SessionWrote(GraphicsPipelineTexture resource) => _passes.Any(pass => pass.Uses.Any(use => pass.Identity.Executes(use) && ReferenceEquals(use.Resource, resource) && (use.Scope.Access & (ResourceAccess.CopyWrite | ResourceAccess.ShaderWrite | ResourceAccess.ColorWrite | ResourceAccess.DepthStencilWrite)) != 0));
 
+    internal PipelineShaderResourceOwner? ShaderResourceOwner(GraphicsPipelinePass pass) => pass.SessionScope is { } scope && _owner.ScopedShaderOwners.TryGetValue(scope, out PipelineShaderResourceOwner? owner) ? owner : _shaderResourceOwner;
+
     internal IGraphicsTextureView CreateView(GraphicsPipelineTexture resource, TextureViewDesc? desc, object? invocation = null)
     {
         var texture = (IGraphicsTexture)Resolve(resource);
@@ -316,8 +316,9 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
             throw new InvalidOperationException("Compiled plan exceeds the 4096 declared view budget.");
         }
 
+        GraphicsSessionAssets? viewAssets = invocation is GraphicsPipelineTemplateInstance instance ? instance.SessionAssets : resource.SessionAssets;
         IGraphicsTextureView view;
-        if (_owner.SessionAssets is { } assets)
+        if (viewAssets is { } assets)
         {
             using var signature = new SessionSignatureBuilder("view/v1");
             signature.AddReference(texture);
@@ -329,7 +330,7 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
             view = texture.CreateView(normalized);
         }
 
-        if (_owner.SessionAssets is null)
+        if (viewAssets is null)
         {
             _views.Add(view);
         }
@@ -340,14 +341,9 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
 
     internal void PublishSessionStates()
     {
-        if (_owner.SessionAssets is not { } assets)
-        {
-            return;
-        }
-
         foreach (GraphicsPipelineResource resource in _allocations.Keys)
         {
-            if (resource.IsTransient && resource is not GraphicsPipelineSampler)
+            if (resource.IsTransient && resource is not GraphicsPipelineSampler && resource.SessionAssets is { } assets)
             {
                 assets.PublishState(_owner.SessionResourceKey(resource), _states[resource]);
             }
@@ -592,11 +588,11 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
         using GraphicsPipelineProfiling.ProfileScope? profile = GraphicsPipelineProfiling.Log.BeginChild(6);
         try
         {
-            IDisposable allocation = _owner.SessionAssets is { } assets
+            IDisposable allocation = resource.SessionAssets is { } assets
                 ? assets.Acquire(_owner.SessionResourceKey(resource), resource.SessionBytes, () => resource.Create(_owner.Device!))
                 : resource.Create(_owner.Device!);
             GraphicsPipelineProfiling.Count(7);
-            if (_owner.SessionAssets is null)
+            if (resource.SessionAssets is null)
             {
                 _owned.Add(allocation);
             }

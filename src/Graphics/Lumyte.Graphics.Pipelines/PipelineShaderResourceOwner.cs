@@ -5,6 +5,8 @@ namespace Lumyte.Graphics.Pipelines;
 internal sealed class PipelineShaderResourceOwner : IGraphicsPipelinePreparation
 {
     private readonly GraphicsPipelineBuilder _graph;
+    private readonly GraphicsPipelineSessionScope? _scope;
+    private readonly GraphicsSessionAssets? _assets;
     private readonly ArgumentTablePlan _registrations;
     private readonly Dictionary<GraphicsPipelinePass, PipelineBindingLookup> _lookups = [];
     private readonly Dictionary<ShaderResources, GraphicsPipelinePass> _byResources = [];
@@ -23,6 +25,8 @@ internal sealed class PipelineShaderResourceOwner : IGraphicsPipelinePreparation
     internal PipelineShaderResourceOwner(GraphicsPipelineBuilder graph)
     {
         _graph = graph;
+        _scope = graph.SessionScope;
+        _assets = graph.SessionAssets;
         _registrations = new(graph.Device ?? throw new InvalidOperationException("Shader references require a graph device."));
         _registrations.SessionCache = graph.SessionTables;
         if (_registrations.Device.ValidationEnabled)
@@ -56,7 +60,7 @@ internal sealed class PipelineShaderResourceOwner : IGraphicsPipelinePreparation
             }
 
             var active = new List<ShaderResources>();
-            foreach (GraphicsPipelinePass pass in context.LivePasses)
+            foreach (GraphicsPipelinePass pass in context.LivePasses.Where(pass => ReferenceEquals(pass.SessionScope, _scope)))
             {
                 IReadOnlyList<GraphicsPipelineUse> uses = context.GetUses(pass);
                 _uses.Add(pass, uses);
@@ -112,7 +116,7 @@ internal sealed class PipelineShaderResourceOwner : IGraphicsPipelinePreparation
             // Shader-data copies and cached references retain table identities. Connect all uses of the same allocation,
             // including copy-only passes, without executing callbacks or inspecting their closures.
             var ranges = new List<(GraphicsPipelinePass Pass, PipelineShaderBinding Binding)>();
-            foreach (GraphicsPipelinePass pass in context.LivePasses)
+            foreach (GraphicsPipelinePass pass in context.LivePasses.Where(pass => ReferenceEquals(pass.SessionScope, _scope)))
             {
                 PipelineShaderBinding[] data = _uses[pass].SelectMany(use => use.Bindings ?? []).Where(binding => binding.ShaderData).ToArray();
                 foreach (PipelineShaderBinding binding in data)
@@ -132,7 +136,7 @@ internal sealed class PipelineShaderResourceOwner : IGraphicsPipelinePreparation
             // Opaque references packed by a CPU producer retain their native table identity.
             // Join only explicit typed dataflow ancestors, not unrelated resource hazards or
             // callback closures, so a recording consumer uses the declared producer's table.
-            foreach (GraphicsPipelinePass consumer in context.LivePasses)
+            foreach (GraphicsPipelinePass consumer in context.LivePasses.Where(pass => ReferenceEquals(pass.SessionScope, _scope)))
             {
                 var seen = new HashSet<GraphicsPipelinePass>();
                 for (GraphicsPipelinePass? producer = consumer.DataDependency; producer is not null; producer = producer.DataDependency)
@@ -142,7 +146,7 @@ internal sealed class PipelineShaderResourceOwner : IGraphicsPipelinePreparation
                         throw new InvalidOperationException("Typed shader-reference dataflow contains a cycle.");
                     }
 
-                    if (producer.ProducesReferences)
+                    if (producer.ProducesReferences && ReferenceEquals(producer.SessionScope, _scope))
                     {
                         ((ModuleResources)_lookups[consumer].Core).CoRecord(_lookups[producer].Core);
                     }
@@ -162,7 +166,7 @@ internal sealed class PipelineShaderResourceOwner : IGraphicsPipelinePreparation
             _registrations.MaterializeResources(active, shareTables: !attachmentAlias);
             if (_allowed is not null)
             {
-                foreach (GraphicsPipelinePass pass in context.LivePasses)
+                foreach (GraphicsPipelinePass pass in context.LivePasses.Where(pass => ReferenceEquals(pass.SessionScope, _scope)))
                 {
                     _admissions!.Add(pass, CreateAdmission(new(_allowed[pass], ReferenceEqualityComparer.Instance)));
                 }
@@ -200,13 +204,28 @@ internal sealed class PipelineShaderResourceOwner : IGraphicsPipelinePreparation
         _disposed = true;
     }
 
-    internal static PipelineShaderResourceOwner Get(GraphicsPipelineBuilder graph) => graph.GetOrAddExtension(owner =>
+    internal static PipelineShaderResourceOwner Get(GraphicsPipelineBuilder graph)
     {
-        var resources = new PipelineShaderResourceOwner(owner);
-        owner.ShaderResourceOwner = resources;
-        owner.Retain(resources);
-        return resources;
-    });
+        if (graph.SessionScope is { } scope)
+        {
+            if (!graph.ScopedShaderOwners.TryGetValue(scope, out PipelineShaderResourceOwner? resources))
+            {
+                resources = new(graph);
+                graph.Retain(resources);
+                graph.ScopedShaderOwners.Add(scope, resources);
+            }
+
+            return resources;
+        }
+
+        return graph.GetOrAddExtension(owner =>
+        {
+            var resources = new PipelineShaderResourceOwner(owner);
+            owner.ShaderResourceOwner = resources;
+            owner.Retain(resources);
+            return resources;
+        });
+    }
 
     internal PipelineBindingLookup Lookup(GraphicsPipelinePass pass)
     {
@@ -324,7 +343,7 @@ internal sealed class PipelineShaderResourceOwner : IGraphicsPipelinePreparation
         ValidateBuilding();
         if (!_samplers.TryGetValue(desc, out IGraphicsSampler? sampler))
         {
-            if (_graph.SessionAssets is { } assets)
+            if (_assets is { } assets)
             {
                 using var signature = new SessionSignatureBuilder("sampler/v1");
                 signature.Add(desc);
@@ -335,7 +354,7 @@ internal sealed class PipelineShaderResourceOwner : IGraphicsPipelinePreparation
                 sampler = _registrations.Device.CreateSampler(desc);
             }
 
-            if (_graph.SessionAssets is null)
+            if (_assets is null)
             {
                 _owned.Add(sampler);
             }

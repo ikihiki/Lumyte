@@ -61,7 +61,8 @@ public sealed class DrawingRenderer2D : IDisposable, IGraphicsPipelineDefinition
         Append(pipeline, input.Commands, input.Layers, input.Target, input.Resources, input.EffectShaders, input.ImageInput, cancellationToken);
     }
 
-    /// <summary>Closes admission and releases isolated retained storage after the caller finishes all GPU and recorded-command use. Failed disposal is retryable.</summary>
+    /// <summary>Closes admission, retires participating recordings, and releases isolated retained storage. Failed disposal is retryable.</summary>
+    /// <remarks>Finish all GPU and command use of shared recordings before disposal. Shared plan retirement occurs once; another renderer's retained assets and independent recordings remain live.</remarks>
     public void Dispose()
     {
         _scope.Dispose();
@@ -73,6 +74,30 @@ public sealed class DrawingRenderer2D : IDisposable, IGraphicsPipelineDefinition
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(pipeline);
         _scope.Bind(pipeline);
+        GraphicsPipelineSessionScope? previousScope = pipeline.SessionScope;
+        GraphicsSessionAssets? previousAssets = pipeline.SessionAssets;
+        ArgumentTableSessionCache? previousTables = pipeline.SessionTables;
+        if (pipeline.SessionOwned)
+        {
+            pipeline.SessionScope = _scope;
+            pipeline.SessionAssets = _scope.Assets;
+            pipeline.SessionTables = _scope.Tables;
+        }
+
+        try
+        {
+            AppendCore(pipeline, commands, layers, target, resources, shaders, imageInput, token);
+        }
+        finally
+        {
+            pipeline.SessionScope = previousScope;
+            pipeline.SessionAssets = previousAssets;
+            pipeline.SessionTables = previousTables;
+        }
+    }
+
+    private void AppendCore(GraphicsPipelineBuilder pipeline, DrawList2D commands, RenderGraphDrawList2D? layers, DrawingTarget2D target, DrawingPipelineResources2D resources, ImageEffectShaders? shaders, Func<IGraphicsTextureView, DrawingTextureInput2D>? imageInput, CancellationToken token)
+    {
         ArgumentNullException.ThrowIfNull(commands);
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(resources);
@@ -94,7 +119,7 @@ public sealed class DrawingRenderer2D : IDisposable, IGraphicsPipelineDefinition
         }
 
         var images = new List<DrawingTextureInput2D>();
-        void Image(int slot, IGraphicsTextureView view) => images.Add(imageInput is null ? new(view.Texture, TextureState.Sampled, new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead)) : imageInput(view));
+        void Image(int slot, IGraphicsTextureView view) => images.Add(imageInput is null ? new(view.Texture, TextureState.Sampled, new(PipelineStage.VertexShader | PipelineStage.FragmentShader | PipelineStage.ComputeShader, ResourceAccess.ShaderRead)) : imageInput(view));
         using SessionSignatureBuilder? commandSelections = pipeline.SessionAssets is null ? null : new("renderer-commands/v1");
         Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, GraphicsValue<DrawOutput>> SelectCommand(DrawingCommand2D command)
         {
