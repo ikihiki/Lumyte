@@ -8,6 +8,7 @@ public sealed class ArgumentTablePlan(IGraphicDevice device) : IDisposable
     private readonly object _gate = new();
     private readonly List<ArgumentTableReservation> _reservations = [];
     private readonly List<ArgumentPartition> _partitions = [];
+    private long _budgetBytes;
     private int _state;
     private int _users = 1;
     private bool _returned;
@@ -36,6 +37,10 @@ public sealed class ArgumentTablePlan(IGraphicDevice device) : IDisposable
     public bool IsMaterialized => ReferencesAvailable;
 
     internal ArgumentTableSessionCache? SessionCache { get; set; }
+
+    internal Action<long>? ReserveBudget { get; set; }
+
+    internal Action<long>? ReturnBudget { get; set; }
 
     internal bool ReferencesAvailable => _state == 2 && _users != 0;
 
@@ -276,6 +281,13 @@ public sealed class ArgumentTablePlan(IGraphicDevice device) : IDisposable
                 }
                 else
                 {
+                    if (ReserveBudget is { } reserve)
+                    {
+                        long bytes = checked(256L + (partition.PlanningValues.Count() * 128L));
+                        reserve(bytes);
+                        _budgetBytes += bytes;
+                    }
+
                     partition.Create(Device, cancellationToken);
                 }
 
@@ -469,6 +481,8 @@ public sealed class ArgumentTablePlan(IGraphicDevice device) : IDisposable
             }
 
             _partitions.Clear();
+            ReturnBudget?.Invoke(_budgetBytes);
+            _budgetBytes = 0;
             foreach (ArgumentTableReservation scope in _reservations)
             {
                 scope.ClearRequests();

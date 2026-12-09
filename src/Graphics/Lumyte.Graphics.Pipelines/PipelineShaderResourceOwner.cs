@@ -7,6 +7,7 @@ internal sealed class PipelineShaderResourceOwner : IGraphicsPipelinePreparation
     private readonly GraphicsPipelineBuilder _graph;
     private readonly GraphicsPipelineSessionScope? _scope;
     private readonly GraphicsSessionAssets? _assets;
+    private readonly GraphicsRendererStorage? _data;
     private readonly ArgumentTablePlan _registrations;
     private readonly Dictionary<GraphicsPipelinePass, PipelineBindingLookup> _lookups = [];
     private readonly Dictionary<ShaderResources, GraphicsPipelinePass> _byResources = [];
@@ -27,8 +28,15 @@ internal sealed class PipelineShaderResourceOwner : IGraphicsPipelinePreparation
         _graph = graph;
         _scope = graph.SessionScope;
         _assets = graph.SessionAssets;
+        _data = graph.RendererStorage;
         _registrations = new(graph.Device ?? throw new InvalidOperationException("Shader references require a graph device."));
         _registrations.SessionCache = graph.SessionTables;
+        if (graph.RendererStorage is { } data)
+        {
+            _registrations.ReserveBudget = data.Reserve;
+            _registrations.ReturnBudget = data.Return;
+        }
+
         if (_registrations.Device.ValidationEnabled)
         {
             _allowed = [];
@@ -351,6 +359,11 @@ internal sealed class PipelineShaderResourceOwner : IGraphicsPipelinePreparation
             }
             else
             {
+                if (_data is not null)
+                {
+                    _owned.Add(_data.ReserveRecording());
+                }
+
                 sampler = _registrations.Device.CreateSampler(desc);
             }
 

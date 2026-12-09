@@ -107,10 +107,30 @@ internal sealed class GraphicsTemplatePreparationContext
     /// <returns>This instance's value.</returns>
     public T Parameter<T>(GraphicsTemplateParameter<T> parameter) => CheckedInstance().Parameter(parameter);
 
+    internal void OwnRecording(Func<IDisposable> create)
+    {
+        GraphicsPipelineTemplateInstance instance = CheckedInstance();
+        if (instance.RendererStorage is { } data)
+        {
+            instance.Own(data.ReserveRecording());
+        }
+
+        instance.Own(create());
+    }
+
     internal T AcquireNative<T>(SessionSignature descriptor, long bytes, Func<T> create, Action<T> own)
         where T : IDisposable
     {
         GraphicsPipelineTemplateInstance instance = CheckedInstance();
+        if (instance.RendererStorage is { } data)
+        {
+            var owner = new GraphicsRecordedNativeAllocation(data.ReserveRecording(checked(bytes + 128)));
+            instance.Own(owner);
+            T ownedValue = create();
+            owner.Value = ownedValue;
+            return ownedValue;
+        }
+
         if (instance.SessionAssets is { } assets)
         {
             return assets.Acquire(descriptor, bytes, create);

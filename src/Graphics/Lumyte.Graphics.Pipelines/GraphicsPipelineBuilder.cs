@@ -13,8 +13,6 @@ public partial class GraphicsPipelineBuilder : IDisposable
     private readonly HashSet<GraphicsPipelineResource> _outputs = [];
     private readonly Dictionary<GraphicsPipelineResource, GraphicsPipelineUse> _exports = [];
     private readonly GraphicsPipelineExtensions? _extensions;
-    private readonly Dictionary<GraphicsPipelineSessionScope, int> _scopeInvocations = [];
-    private readonly Dictionary<GraphicsPipelineSessionScope, int> _scopeDeclarations = [];
     private Dictionary<RuntimeTypeHandle, object?>? _extensionStates;
     private List<IGraphicsPipelineLifetime>? _lifetimes;
     private int _creatingExtension;
@@ -64,6 +62,8 @@ public partial class GraphicsPipelineBuilder : IDisposable
     internal ArgumentTableSessionCache? SessionTables { get; set; }
 
     internal GraphicsSessionAssets? SessionAssets { get; set; }
+
+    internal GraphicsRendererStorage? RendererStorage { get; set; }
 
     internal object? SessionDefinition { get; set; }
 
@@ -536,29 +536,9 @@ public partial class GraphicsPipelineBuilder : IDisposable
         return created;
     }
 
-    internal int NextSessionDeclaration()
-    {
-        if (SessionScope is not { } scope)
-        {
-            return _sessionDeclaration++;
-        }
+    internal int NextSessionDeclaration() => _sessionDeclaration++;
 
-        int value = _scopeDeclarations.GetValueOrDefault(scope);
-        _scopeDeclarations[scope] = value + 1;
-        return value;
-    }
-
-    internal int NextSessionInvocation()
-    {
-        if (SessionScope is not { } scope)
-        {
-            return _sessionInvocation++;
-        }
-
-        int value = _scopeInvocations.GetValueOrDefault(scope);
-        _scopeInvocations[scope] = value + 1;
-        return value;
-    }
+    internal int NextSessionInvocation() => _sessionInvocation++;
 
     internal SessionSignature SessionResourceKey(GraphicsPipelineResource resource)
     {

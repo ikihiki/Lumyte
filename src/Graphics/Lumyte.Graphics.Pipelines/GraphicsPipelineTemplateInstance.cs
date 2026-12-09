@@ -28,6 +28,7 @@ public sealed partial class GraphicsPipelineTemplateInstance : IGraphicsPipeline
         Device = builder.Device;
         SessionOwned = builder.SessionOwned;
         SessionAssets = builder.SessionAssets;
+        RendererStorage = builder.RendererStorage;
         _arguments = (arguments ?? new GraphicsTemplateArguments()).Snapshot(template.Parameters);
         _storage = new GraphicsPipelineResource[template.Storage.Length];
         foreach (GraphicsTemplateStorage storage in template.Storage)
@@ -86,6 +87,8 @@ public sealed partial class GraphicsPipelineTemplateInstance : IGraphicsPipeline
     public bool RequiresAsyncPreparation => _template.Passes.Any(pass => pass.PrepareAsync is not null && (_compiledLivePasses is null || _compiledLivePasses.Contains(_passes[pass.Symbol.Index])));
 
     internal GraphicsSessionAssets? SessionAssets { get; }
+
+    internal GraphicsRendererStorage? RendererStorage { get; }
 
     internal bool SessionOwned { get; }
 
@@ -163,7 +166,7 @@ public sealed partial class GraphicsPipelineTemplateInstance : IGraphicsPipeline
     internal void Expand(GraphicsPipelineBuilder builder)
     {
         GraphicsPipelineTemplate template = _template;
-        int occurrence = builder.NextSessionInvocation();
+        int occurrence = builder.SessionAssets is null ? 0 : builder.NextSessionInvocation();
         SessionSignature identity = default;
         if (builder.SessionAssets is not null)
         {

@@ -1,27 +1,21 @@
-using Lumyte.Graphics.Abstractions;
-
 namespace Lumyte.Graphics.Pipelines;
 
 /// <summary>Owns isolated retained recording storage within a session's shared budget.</summary>
 internal sealed class GraphicsPipelineSessionScope : IDisposable
 {
     private readonly GraphicsPipelineSession _session;
-    private readonly GraphicsSessionAssets _assets;
-    private readonly ArgumentTableSessionCache _tables;
+    private readonly GraphicsRendererStorage _data;
     private bool _closed;
 
-    internal GraphicsPipelineSessionScope(GraphicsPipelineSession session, GraphicsSessionAssets assets)
+    internal GraphicsPipelineSessionScope(GraphicsPipelineSession session, Action<long> reserve, Action<long> release)
     {
         _session = session;
-        _assets = assets;
-        _tables = new(assets.Reserve, assets.Return);
+        _data = new(reserve, release);
     }
 
     internal List<IDisposable> Retired { get; } = [];
 
-    internal GraphicsSessionAssets Assets => _assets;
-
-    internal ArgumentTableSessionCache Tables => _tables;
+    internal GraphicsRendererStorage Data => _data;
 
     /// <summary>Closes admission and releases storage after the caller ends GPU and recorded-command use; failed release is retryable.</summary>
     public void Dispose()
@@ -51,8 +45,7 @@ internal sealed class GraphicsPipelineSessionScope : IDisposable
         if (builder.SessionScopes.Add(this))
         {
             ReleaseRecordings();
-            _assets.Begin();
-            _tables.Begin();
+            _data.Begin();
         }
     }
 
@@ -87,15 +80,13 @@ internal sealed class GraphicsPipelineSessionScope : IDisposable
 
     internal void Complete()
     {
-        _tables.Complete();
-        _assets.Complete();
+        // Dedicated capacities remain owned until explicit reset/disposal.
     }
 
     internal void Release()
     {
         ReleaseRecordings();
-        _tables.Dispose();
-        _assets.Release();
+        _data.Release(close: _closed);
         if (_closed)
         {
             _session.RemoveScope(this);

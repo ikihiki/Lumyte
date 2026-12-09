@@ -77,12 +77,18 @@ public sealed partial class Drawing2DTests
         var color = new BarrierScope(PipelineStage.ColorOutput, ResourceAccess.ColorWrite);
         try
         {
+            int[] counts = [1, 32, 2, 32, 1, 8];
             for (int frame = 0; frame < 6; frame++)
             {
                 bool red = frame is 0 or 1 or 4;
                 var canvas = new Canvas2D();
                 canvas.Begin();
-                canvas.FillRect(new(0, 0, 64, 4), new SRgba<float>(red ? 1 : 0, 0, red ? 0 : 1, 1));
+                int count = counts[frame];
+                for (int index = 0; index < count; index++)
+                {
+                    canvas.FillRect(new(0, 0, 64, 4), new SRgba<float>(red ? 1 : 0, 0, red ? 0 : 1, 1));
+                }
+
                 var target = new DrawingTarget2D
                 {
                     Image = new(texture, frame == 0 ? TextureState.Undefined : TextureState.CopySource, frame == 0 ? default : copyRead),

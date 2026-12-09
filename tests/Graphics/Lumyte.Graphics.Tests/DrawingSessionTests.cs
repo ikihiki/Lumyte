@@ -312,7 +312,7 @@ public sealed class DrawingSessionTests
         renderer.Dispose();
     }
 
-    /// <summary>Equal-topology policy changes cannot alias mutable storage; repeated callsites stay separate.</summary>
+    /// <summary>Policy changes reinitialize dedicated capacities; repeated invocation owners stay separate.</summary>
     /// <param name="commandPolicy">Select per-command rather than whole-recording policy.</param>
     /// <returns>The completed recording checks.</returns>
     [Theory]
@@ -351,8 +351,14 @@ public sealed class DrawingSessionTests
             await session.RecordAsync(definition, new DrawingRecording2D(canvas.End(), target, resources), commands);
             Assert.True(device.Counters.UploadedBytes > uploaded);
             uploaded = device.Counters.UploadedBytes;
-            Assert.True(device.Counters.BufferCreates > buffers);
-            buffers = device.Counters.BufferCreates;
+            if (frame == 0)
+            {
+                buffers = device.Counters.BufferCreates;
+            }
+            else
+            {
+                Assert.Equal(buffers, device.Counters.BufferCreates);
+            }
         }
 
         Assert.Equal(0, device.Counters.Submissions);
@@ -436,7 +442,12 @@ public sealed class DrawingSessionTests
     public async Task DefinitionCapacityRejectsBeforeBufferAllocationAsync()
     {
         using var device = new CpuGraphicsDevice();
-        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new() { MaxResidentBytes = 1 });
+        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new() { MaxResidentBytes = 256 });
+        await using (var tooSmall = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new() { MaxResidentBytes = 1 }))
+        {
+            Assert.Throws<InvalidOperationException>(() => new StandardDrawingPipelineBuilder2D().Build(tooSmall));
+        }
+
         using DrawingRenderer2D renderer = new StandardDrawingPipelineBuilder2D().Build(session);
         using var resources = new DrawingPipelineResources2D(device);
         var description = new TextureDesc { Width = 8, Height = 8, Format = TextureFormat.Rgba16Float, Usage = TextureUsage.RenderAttachment };

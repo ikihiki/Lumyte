@@ -18,10 +18,10 @@ renderer.AppendTo(pipeline, commands, new DrawingTarget2D
 ```
 
 `commands` may be a `DrawList2D` or `RenderGraphDrawList2D`. The renderer stores
-policy, not drawing commands, frame resources or retained analysis. Every call
+policy and dedicated allocation data, not caller command lists or retained analysis. Every call
 snapshots and analyzes the new recording, declares a fresh common pipeline and
 admits it to the receiving run. Ordinary `AppendTo` calls do not retain assets between runs. Use the session path
-below to retain compatible allocations and native service leases; command analysis
+below to keep direct renderer-owned allocation capacity; command analysis
 still runs at each admission.
 
 `DrawingTarget2D` carries drawing geometry and a borrowed native destination with
@@ -70,11 +70,10 @@ run; admission never performs asynchronous preparation outside that run.
 ## Lifetime and compatibility
 
 Finish all GPU and recorded-command use before disposing a renderer. Disposal closes
-admission and retires recordings involving that renderer, then releases its argument tables and
-assets; other renderers and history remain intact. Failed disposal can be retried.
+admission and retires recordings involving that renderer, then releases its dedicated allocations; other renderers and history remain intact. Failed disposal can be retried.
 Session disposal closes all bound owners; Reset clears retained assets but preserves
 live bindings. A retained recording can contain repeated calls and distinct renderers linked by textures.
-Each invocation captures its renderer's retained allocation and argument-table scope;
+Each invocation uses a distinct renderer-owned typed allocation arena;
 the shared graph still plans dependencies and barriers across those scopes.
 A common recording is retired exactly once at the next participating renderer boundary
 or disposal (retrying failed cleanup). Finish all use of that entire recording first;
@@ -114,7 +113,7 @@ admissions.
 ## Sessionで繰り返し記録する
 
 同じRendererを`GraphicsPipelineSession.RecordAsync`へ渡すと、入力を毎回解析し、
-互換なバッファ、ビュー、引数テーブルとネイティブ準備の保持参照を再利用する。
+Rendererが直接保有する型付きバッファ容量を使用する。view、引数テーブルと借用サービスの保持参照は毎回の記録が所有する。
 `AppendTo`による一回実行も引き続き利用できる。
 
 ```csharp
@@ -187,9 +186,11 @@ texture, view, sampler, initial state or `imageInput` callback is supplied.
 - Selection sees one `DrawEffectImageCommand2D` for the image overload. Its ordinary
   selected preparation, reference, upload, transfer and draw stages use logical links;
   there is no fake GPU view, host rasterization or separately executed pipeline.
-- Managed images and their child views are owned together by the producing renderer's
-  session scope; effect-created images belong to the receiving pipeline. B's own
-  buffers/tables remain independent when A is disposed. A shared recording must be
+- Managed images belong to the producing renderer's direct data owner. Child views
+  and argument tables belong to the current shared recording and are rebuilt, not
+  matched against previous records. Effect-created images outside a renderer still
+  belong to the receiving pipeline. B's dedicated buffers remain independent when A
+  is disposed. A shared recording must be
   fully unused before either participant is retired. Unconsumed managed drawing is
   culled, and declaration never allocates native resources.
 
@@ -198,3 +199,47 @@ Invalid descriptors, foreign graphs/sessions, closed owners, color-semantic mism
 and source/destination aliasing are rejected before facade declarations. Discard the
 builder after command analysis or custom-composer failure. Low-level `AppendTo` and
 explicit caller-owned texture composition remain available for native interop.
+
+## Direct owned capacity, not renderer asset matching
+
+A renderer holds its own data references. Each ordered invocation has a separate
+allocator owner, with typed buffer lanes for element type, memory purpose, allowed
+operations, and shader-data ABI artifact. There is no renderer command/graph SHA,
+full declaration signature, descriptor dictionary, or inter-record table/view cache.
+Policy/order changes regenerate all declarations and initialize current content;
+compatible physical capacity does not imply preserved content or a reused graph.
+
+Raw and reference-free generated buffers keep high-water capacity through
+`1 -> N -> smaller` requests. Growth replaces the physical allocation after all
+prior GPU/command use is complete. Buffers containing opaque references remain
+exact-sized because existing dependency metadata tracks the entire physical buffer;
+partial updates must not preserve stale tail references to retired tables. Image
+extents/format/mips/layers/usage must match their physical allocation requirements,
+so changing them recreates that image rather than finding an old cached descriptor.
+Unused dedicated capacity remains budgeted until Reset or renderer disposal.
+Invocation owners, typed lanes and allocation-position metadata are reserved before
+retention, including empty/culled work. The live binding metadata remains reserved
+through Reset until renderer/session disposal. Reset drops high-water list backing
+arrays as their metadata reservations are returned. Fresh recording resources also
+reserve budget before native creation and retain it across failed cleanup.
+
+Native buffer `Count` can therefore exceed the current logical request. Builtin
+uploads, copies, registrations and barriers use the declared requested range, not
+that capacity. Physical buffer owners retain conservative source access scopes for
+unused tails when later requests grow again. Custom components must obey their
+current typed resource/range contracts and initialize scratch content every run.
+
+Only lifecycle registration and resident-budget reservation are shared with the
+session. Failed releases remain retryable; Reset frees dedicated state while keeping
+live session bindings. Per-record view/table/service ownership is retired before
+reusing or releasing dedicated backing allocations. Renderer-internal effect shaders
+without borrowed native modules are freshly prepared, not matched by a signature.
+
+Independent generic Template sessions and effects declared **outside** a renderer
+retain their existing 16-byte signature caches (assets, views, native preparation,
+and tables), including generic compatibility/collision rules. Thus the middle
+`AppendOpacity`/`AppendGaussianBlur` in a facade chain still uses the generic effect
+path; the surrounding renderer allocations do not. Current-run typed contract
+checks and reference/sampler deduplication also remain; they are not inter-record
+renderer asset matching. The public Build(session), AppendDrawing and AppendTo APIs
+are unchanged.

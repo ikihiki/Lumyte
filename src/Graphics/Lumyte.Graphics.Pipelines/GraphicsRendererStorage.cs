@@ -1,0 +1,234 @@
+using Lumyte.Graphics.Abstractions;
+
+namespace Lumyte.Graphics.Pipelines;
+
+/// <summary>Direct, typed allocation arenas owned by one renderer, with separate positional invocation owners.</summary>
+internal sealed class GraphicsRendererStorage(Action<long> reserve, Action<long> release)
+{
+    private readonly IDisposable _ownerBudget = ReserveMetadata(reserve, release);
+    private readonly List<GraphicsRendererStorage> _invocations = [];
+    private readonly List<BufferLane> _buffers = [];
+    private readonly List<GraphicsOwnedAllocation> _textures = [];
+    private long _laneMetadata;
+    private int _invocation;
+    private int _texture;
+
+    internal void Reserve(long bytes) => reserve(bytes);
+
+    internal void Return(long bytes) => release(bytes);
+
+    internal IDisposable ReserveRecording(long bytes = 128)
+    {
+        reserve(bytes);
+        return new MetadataBudget(release, bytes);
+    }
+
+    internal void Begin()
+    {
+        _invocation = 0;
+        _texture = 0;
+        foreach (BufferLane lane in _buffers)
+        {
+            lane.Cursor = 0;
+        }
+    }
+
+    internal GraphicsRendererStorage NextInvocation()
+    {
+        if (_invocation == _invocations.Count)
+        {
+            var created = new GraphicsRendererStorage(reserve, release);
+            try
+            {
+                _invocations.Add(created);
+            }
+            catch
+            {
+                created.Release();
+                throw;
+            }
+        }
+
+        GraphicsRendererStorage owner = _invocations[_invocation++];
+        owner.Begin();
+        return owner;
+    }
+
+    internal GraphicsOwnedAllocation Buffer<T>(BufferDesc<T> description)
+        where T : unmanaged
+    {
+        BufferLane? lane = _buffers.FirstOrDefault(lane => lane.Type == typeof(IGraphicsBuffer<T>) && lane.Memory == description.Memory && lane.Usage == description.Usage);
+        if (lane is null)
+        {
+            lane = AddLane(typeof(IGraphicsBuffer<T>), description.Memory, description.Usage, null);
+        }
+
+        GraphicsOwnedAllocation slot = Next(lane);
+        slot.Request(description.Count, checked((long)System.Runtime.CompilerServices.Unsafe.SizeOf<T>()), (device, count) => device.CreateBuffer(description with { Count = count }));
+        return slot;
+    }
+
+    internal GraphicsOwnedAllocation ShaderData<T>(ShaderArtifact artifact, ulong count, MemoryPreference memory)
+        where T : struct, IShaderArguments
+    {
+        // Artifact identity selects the allocator's concrete transfer ABI, not a graph compatibility key.
+        BufferLane? lane = _buffers.FirstOrDefault(lane => lane.Type == typeof(IGraphicsShaderDataBuffer<T>) && lane.Memory == memory && ReferenceEquals(lane.Artifact, artifact));
+        if (lane is null)
+        {
+            lane = AddLane(typeof(IGraphicsShaderDataBuffer<T>), memory, default, artifact);
+        }
+
+        GraphicsOwnedAllocation slot = Next(lane);
+
+        // Whole-allocation dependency metadata cannot describe an unused tail containing old opaque references.
+        // Keep reference-bearing shader arrays exact-sized; raw/reference-free data retain high-water capacity.
+        slot.Request(count, T.TransferSize, (device, capacity) => device.CreateShaderDataBuffer<T>(artifact, capacity, memory), exact: T.ReferenceCount != 0);
+        return slot;
+    }
+
+    internal GraphicsOwnedAllocation Texture(TextureDesc description)
+    {
+        if (_texture == _textures.Count)
+        {
+            AddSlot(_textures);
+        }
+
+        GraphicsOwnedAllocation slot = _textures[_texture++];
+        slot.RequestTexture(description);
+        return slot;
+    }
+
+    internal void Release(bool close = true)
+    {
+        // First release native storage, retaining metadata reservations if any native cleanup fails.
+        foreach (GraphicsRendererStorage owner in _invocations)
+        {
+            owner.Release(close: false);
+        }
+
+        foreach (BufferLane lane in _buffers)
+        {
+            foreach (GraphicsOwnedAllocation slot in lane.Slots)
+            {
+                slot.Release();
+            }
+        }
+
+        foreach (GraphicsOwnedAllocation slot in _textures)
+        {
+            slot.Release();
+        }
+
+        // Native release succeeded everywhere. Drop retained backing arrays as metadata is returned.
+        foreach (GraphicsRendererStorage owner in _invocations)
+        {
+            owner.Release();
+        }
+
+        _invocations.Clear();
+        _invocations.TrimExcess();
+        foreach (BufferLane lane in _buffers)
+        {
+            foreach (GraphicsOwnedAllocation slot in lane.Slots)
+            {
+                slot.Dispose();
+            }
+
+            lane.Slots.Clear();
+            lane.Slots.TrimExcess();
+        }
+
+        foreach (GraphicsOwnedAllocation slot in _textures)
+        {
+            slot.Dispose();
+        }
+
+        _buffers.Clear();
+        _buffers.TrimExcess();
+        _textures.Clear();
+        _textures.TrimExcess();
+        release(_laneMetadata);
+        _laneMetadata = 0;
+        Begin();
+        if (close)
+        {
+            _ownerBudget.Dispose();
+        }
+    }
+
+    private static IDisposable ReserveMetadata(Action<long> reserve, Action<long> release)
+    {
+        reserve(128);
+        return new MetadataBudget(release, 128);
+    }
+
+    private GraphicsOwnedAllocation Next(BufferLane lane)
+    {
+        if (lane.Cursor == lane.Slots.Count)
+        {
+            AddSlot(lane.Slots);
+        }
+
+        return lane.Slots[lane.Cursor++];
+    }
+
+    private BufferLane AddLane(Type type, MemoryPreference memory, BufferUsage usage, ShaderArtifact? artifact)
+    {
+        reserve(128);
+        try
+        {
+            var lane = new BufferLane(type, memory, usage, artifact);
+            _buffers.Add(lane);
+            _laneMetadata += 128;
+            return lane;
+        }
+        catch
+        {
+            release(128);
+            throw;
+        }
+    }
+
+    private void AddSlot(List<GraphicsOwnedAllocation> slots)
+    {
+        var slot = new GraphicsOwnedAllocation(reserve, release);
+        try
+        {
+            slots.Add(slot);
+        }
+        catch
+        {
+            slot.Dispose();
+            throw;
+        }
+    }
+
+    private sealed class MetadataBudget(Action<long> release, long bytes) : IDisposable
+    {
+        private bool _released;
+
+        public void Dispose()
+        {
+            if (!_released)
+            {
+                release(bytes);
+                _released = true;
+            }
+        }
+    }
+
+    private sealed class BufferLane(Type type, MemoryPreference memory, BufferUsage usage, ShaderArtifact? artifact)
+    {
+        internal Type Type { get; } = type;
+
+        internal MemoryPreference Memory { get; } = memory;
+
+        internal BufferUsage Usage { get; } = usage;
+
+        internal ShaderArtifact? Artifact { get; } = artifact;
+
+        internal List<GraphicsOwnedAllocation> Slots { get; } = [];
+
+        internal int Cursor { get; set; }
+    }
+}

@@ -9,6 +9,7 @@ public abstract class GraphicsPipelineResource
     {
         Owner = owner;
         SessionAssets = owner.SessionAssets;
+        RendererStorage = owner.RendererStorage;
         Name = name;
         Allocation = allocation;
         if (allocation is null && owner.SessionAssets is not null)
@@ -36,6 +37,10 @@ public abstract class GraphicsPipelineResource
 
     internal GraphicsSessionAssets? SessionAssets { get; }
 
+    internal GraphicsRendererStorage? RendererStorage { get; }
+
+    internal GraphicsOwnedAllocation? OwnedAllocation { get; set; }
+
     internal GraphicsPipelinePass? LocalPassOwner { get; set; }
 
     internal object? Allocation { get; }
@@ -49,6 +54,8 @@ public abstract class GraphicsPipelineResource
     internal virtual long SessionBytes => 0;
 
     internal virtual void AppendSessionDescriptor(SessionSignatureBuilder signature) => signature.AddReference(GetType());
+
+    internal virtual GraphicsOwnedAllocation? RequestOwnedAllocation(GraphicsRendererStorage storage) => null;
 
     internal abstract IDisposable Create(IGraphicDevice device);
 

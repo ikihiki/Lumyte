@@ -37,6 +37,15 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
         foreach (GraphicsPipelineResource resource in resources)
         {
             (TextureState State, BarrierScope Scope) initial = (resource.InitialState, resource.InitialScope);
+            if (resource.IsTransient && resource.RendererStorage is { } data)
+            {
+                resource.OwnedAllocation = resource.RequestOwnedAllocation(data);
+                if (resource.OwnedAllocation is { Reusing: true, State: { } retainedOwned } && !FirstUseIsHostWrite(live, resource))
+                {
+                    initial = retainedOwned;
+                }
+            }
+
             if (resource.IsTransient && resource is not GraphicsPipelineSampler && resource.SessionAssets is { } assets &&
                 !FirstUseIsHostWrite(live, resource) && assets.TryGetState(owner.SessionResourceKey(resource), out (TextureState State, BarrierScope Scope) retained))
             {
@@ -318,7 +327,13 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
 
         // Managed-image views share the allocation's owner, so another renderer never retains a child
         // view that prevents the producing owner from releasing its texture. Imported images remain borrowed.
-        GraphicsSessionAssets? viewAssets = resource.IsTransient ? resource.SessionAssets : invocation is GraphicsPipelineTemplateInstance instance ? instance.SessionAssets : resource.SessionAssets;
+        GraphicsSessionAssets? viewAssets = resource.RendererStorage is not null || invocation is GraphicsPipelineTemplateInstance { RendererStorage: not null } ? null : resource.IsTransient ? resource.SessionAssets : invocation is GraphicsPipelineTemplateInstance instance ? instance.SessionAssets : resource.SessionAssets;
+        GraphicsRendererStorage? viewOwner = resource.RendererStorage ?? (invocation as GraphicsPipelineTemplateInstance)?.RendererStorage;
+        if (viewOwner is not null)
+        {
+            _owned.Add(viewOwner.ReserveRecording());
+        }
+
         IGraphicsTextureView view;
         if (viewAssets is { } assets)
         {
@@ -345,6 +360,11 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
     {
         foreach (GraphicsPipelineResource resource in _allocations.Keys)
         {
+            if (resource.OwnedAllocation is { } owned)
+            {
+                owned.Publish(_states[resource]);
+            }
+
             if (resource.IsTransient && resource is not GraphicsPipelineSampler && resource.SessionAssets is { } assets)
             {
                 assets.PublishState(_owner.SessionResourceKey(resource), _states[resource]);
@@ -590,11 +610,11 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
         using GraphicsPipelineProfiling.ProfileScope? profile = GraphicsPipelineProfiling.Log.BeginChild(6);
         try
         {
-            IDisposable allocation = resource.SessionAssets is { } assets
+            IDisposable allocation = resource.OwnedAllocation is { } owned ? owned.Acquire(_owner.Device!) : resource.SessionAssets is { } assets
                 ? assets.Acquire(_owner.SessionResourceKey(resource), resource.SessionBytes, () => resource.Create(_owner.Device!))
                 : resource.Create(_owner.Device!);
             GraphicsPipelineProfiling.Count(7);
-            if (resource.SessionAssets is null)
+            if (resource.SessionAssets is null && resource.OwnedAllocation is null)
             {
                 _owned.Add(allocation);
             }

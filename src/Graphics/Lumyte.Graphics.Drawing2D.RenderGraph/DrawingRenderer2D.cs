@@ -11,11 +11,13 @@ public sealed class DrawingRenderer2D : IDisposable, IGraphicsPipelineDefinition
     private readonly (Predicate<IReadOnlyList<DrawingCommand2D>> Matches, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, IReadOnlyList<DrawingCommand2D>, GraphicsValue<DrawOutput>> Compose)[] _rules;
     private readonly (Predicate<DrawingCommand2D> Matches, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, GraphicsValue<DrawOutput>> Compose)[] _commandRules;
     private readonly GraphicsPipelineSessionScope _scope;
+    private readonly GraphicsRendererStorage _data;
 
     internal DrawingRenderer2D(GraphicsPipelineSession session, (Predicate<IReadOnlyList<DrawingCommand2D>> Matches, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, IReadOnlyList<DrawingCommand2D>, GraphicsValue<DrawOutput>> Compose)[] rules, (Predicate<DrawingCommand2D> Matches, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, GraphicsValue<DrawOutput>> Compose)[] commandRules)
     {
         ArgumentNullException.ThrowIfNull(session);
         _scope = session.CreateScope();
+        _data = _scope.Data;
         _capabilities = session.Capabilities;
         _rules = rules;
         _commandRules = commandRules;
@@ -72,11 +74,13 @@ public sealed class DrawingRenderer2D : IDisposable, IGraphicsPipelineDefinition
         GraphicsPipelineSessionScope? previousScope = pipeline.SessionScope;
         GraphicsSessionAssets? previousAssets = pipeline.SessionAssets;
         ArgumentTableSessionCache? previousTables = pipeline.SessionTables;
+        GraphicsRendererStorage? previousData = pipeline.RendererStorage;
         if (pipeline.SessionOwned)
         {
             pipeline.SessionScope = _scope;
-            pipeline.SessionAssets = _scope.Assets;
-            pipeline.SessionTables = _scope.Tables;
+            pipeline.SessionAssets = null;
+            pipeline.SessionTables = null;
+            pipeline.RendererStorage = ReferenceEquals(previousScope, _scope) ? previousData : _data.NextInvocation();
         }
 
         try
@@ -88,6 +92,7 @@ public sealed class DrawingRenderer2D : IDisposable, IGraphicsPipelineDefinition
             pipeline.SessionScope = previousScope;
             pipeline.SessionAssets = previousAssets;
             pipeline.SessionTables = previousTables;
+            pipeline.RendererStorage = previousData;
         }
     }
 
@@ -106,38 +111,29 @@ public sealed class DrawingRenderer2D : IDisposable, IGraphicsPipelineDefinition
         token.ThrowIfCancellationRequested();
         IReadOnlyList<DrawingCommand2D> snapshot = Array.AsReadOnly(commands.Commands.ToArray());
         Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, GraphicsValue<DrawOutput>> compose = DrawingPipelineBuilder2D.Standard;
-        int selectedRule = -1;
-        int ruleIndex = 0;
+        bool selectedWhole = false;
         foreach ((Predicate<IReadOnlyList<DrawingCommand2D>> Matches, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, IReadOnlyList<DrawingCommand2D>, GraphicsValue<DrawOutput>> Compose) rule in _rules)
         {
             if (rule.Matches(snapshot))
             {
-                selectedRule = ruleIndex;
+                selectedWhole = true;
                 compose = (author, input) => rule.Compose(author, input, snapshot);
                 break;
             }
-
-            ruleIndex++;
         }
 
         var images = new List<DrawingTextureInput2D>();
         void Image(int slot, IGraphicsTextureView view) => images.Add(imageInput is null ? new(view.Texture, TextureState.Sampled, new(PipelineStage.VertexShader | PipelineStage.FragmentShader | PipelineStage.ComputeShader, ResourceAccess.ShaderRead)) : imageInput(view));
-        using SessionSignatureBuilder? commandSelections = pipeline.SessionAssets is null ? null : new("renderer-commands/v1");
         Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, GraphicsValue<DrawOutput>> SelectCommand(DrawingCommand2D command)
         {
-            int commandRuleIndex = 0;
             foreach ((Predicate<DrawingCommand2D> Matches, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, GraphicsValue<DrawOutput>> Compose) rule in _commandRules)
             {
                 if (rule.Matches(command))
                 {
-                    commandSelections?.Add(commandRuleIndex);
                     return rule.Compose;
                 }
-
-                commandRuleIndex++;
             }
 
-            commandSelections?.Add(-1);
             return DrawingPipelineBuilder2D.Standard;
         }
 
@@ -147,7 +143,7 @@ public sealed class DrawingRenderer2D : IDisposable, IGraphicsPipelineDefinition
             DrawingPipelineExtensions.ValidateInput(pipeline, imageCommand.Image);
             input = DrawingStages.ImageInputStage(imageCommand.Image, target);
             images.AddRange(Enumerable.Repeat(new DrawingTextureInput2D(imageCommand.Image.Texture), 3));
-            if (selectedRule < 0 && _commandRules.Length != 0)
+            if (_commandRules.Length != 0 && !selectedWhole)
             {
                 compose = SelectCommand(imageCommand);
             }
@@ -164,25 +160,6 @@ public sealed class DrawingRenderer2D : IDisposable, IGraphicsPipelineDefinition
         var author = new GraphicsPipelineTemplateBuilder();
         GraphicsValue<DrawOutput> output = compose(author, author.Input(input));
         using GraphicsPipelineTemplate<DrawingFrameInput2D, DrawOutput> template = author.Compile<DrawingFrameInput2D, DrawOutput>(output);
-        SessionSignature previous = pipeline.DeclarationScope;
-        if (pipeline.SessionAssets is not null)
-        {
-            using var signature = new SessionSignatureBuilder("renderer/v1");
-            signature.Add(previous);
-            signature.AddReference(pipeline.SessionDefinition);
-            signature.AddReference(this);
-            signature.Add(selectedRule);
-            signature.Add(commandSelections!.Finish());
-            pipeline.DeclarationScope = signature.Finish();
-        }
-
-        try
-        {
-            pipeline.Invoke(template, new DrawingFrameInput2D(target.Image, images, resources, shaders), target.Image.Linked is { IsTransient: true } ? GraphicsOutputSelection.None : GraphicsOutputSelection.All);
-        }
-        finally
-        {
-            pipeline.DeclarationScope = previous;
-        }
+        pipeline.Invoke(template, new DrawingFrameInput2D(target.Image, images, resources, shaders), target.Image.Linked is { IsTransient: true } ? GraphicsOutputSelection.None : GraphicsOutputSelection.All);
     }
 }

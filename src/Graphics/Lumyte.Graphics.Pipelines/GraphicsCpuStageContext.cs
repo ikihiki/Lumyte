@@ -61,6 +61,12 @@ public sealed partial class GraphicsCpuStageContext
         return (GraphicsResourceDescriptor<TResource>)_scope.Check(resource).Descriptor;
     }
 
+    internal void OwnRecording(Func<IDisposable> create)
+    {
+        Check();
+        _context.OwnRecording(create);
+    }
+
     internal T AcquireNative<T>(SessionSignature descriptor, long bytes, Func<T> create, Action<T> own)
         where T : IDisposable
     {

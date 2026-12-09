@@ -88,9 +88,6 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
 
         void Declare(GraphicsPipelineBuilder builder, GraphicsStateContext state)
         {
-            using var signature = new SessionSignatureBuilder("definition/v1");
-            signature.AddReference(definition);
-            builder.DeclarationScope = signature.Finish();
             definition.AppendTo(builder, input, cancellationToken);
         }
     }
@@ -171,7 +168,7 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
         Enter();
         try
         {
-            var scope = new GraphicsPipelineSessionScope(this, new(_options.MaxResidentBytes, _assets.Reserve, _assets.Return));
+            var scope = new GraphicsPipelineSessionScope(this, _assets.Reserve, _assets.Return);
             _scopes.Add(scope);
             return scope;
         }
@@ -197,7 +194,11 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
 
     internal void EndScopeDisposal() => _busy = false;
 
-    internal void RemoveScope(GraphicsPipelineSessionScope scope) => _scopes.Remove(scope);
+    internal void RemoveScope(GraphicsPipelineSessionScope scope)
+    {
+        _scopes.Remove(scope);
+        _scopes.TrimExcess();
+    }
 
     internal void ValidateOpen() => ObjectDisposedException.ThrowIf(_closed, this);
 
