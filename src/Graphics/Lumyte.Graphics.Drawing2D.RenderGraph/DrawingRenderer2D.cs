@@ -4,21 +4,26 @@ using Lumyte.Graphics.Pipelines;
 
 namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 
-/// <summary>Retains immutable processing policy, not commands, native resources or inter-frame analysis.</summary>
-public sealed class DrawingRenderer2D : IDisposable, IGraphicsPipelineDefinition<DrawingRecording2D>
+/// <summary>Binds immutable processing policy and isolated retained storage to one mandatory pipeline session.</summary>
+public sealed class DrawingRenderer2D : IDisposable, IGraphicsPipelineDefinition<DrawingRecording2D>, IGraphicsSessionBoundDefinition
 {
     private readonly DeviceCaps _capabilities;
     private readonly (Predicate<IReadOnlyList<DrawingCommand2D>> Matches, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, IReadOnlyList<DrawingCommand2D>, GraphicsValue<DrawOutput>> Compose)[] _rules;
     private readonly (Predicate<DrawingCommand2D> Matches, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, GraphicsValue<DrawOutput>> Compose)[] _commandRules;
+    private readonly GraphicsPipelineSessionScope _scope;
     private bool _disposed;
 
-    internal DrawingRenderer2D(DeviceCaps capabilities, (Predicate<IReadOnlyList<DrawingCommand2D>> Matches, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, IReadOnlyList<DrawingCommand2D>, GraphicsValue<DrawOutput>> Compose)[] rules, (Predicate<DrawingCommand2D> Matches, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, GraphicsValue<DrawOutput>> Compose)[] commandRules)
+    internal DrawingRenderer2D(GraphicsPipelineSession session, (Predicate<IReadOnlyList<DrawingCommand2D>> Matches, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, IReadOnlyList<DrawingCommand2D>, GraphicsValue<DrawOutput>> Compose)[] rules, (Predicate<DrawingCommand2D> Matches, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, GraphicsValue<DrawOutput>> Compose)[] commandRules)
     {
-        ArgumentNullException.ThrowIfNull(capabilities);
-        _capabilities = capabilities;
+        ArgumentNullException.ThrowIfNull(session);
+        _scope = session.CreateScope();
+        _capabilities = session.Capabilities;
         _rules = rules;
         _commandRules = commandRules;
     }
+
+    /// <inheritdoc/>
+    GraphicsPipelineSessionScope IGraphicsSessionBoundDefinition.SessionScope => _scope;
 
     /// <summary>Snapshots commands and declares fresh preparation, transfer and drawing in the receiving run.</summary>
     /// <remarks>Resources and images remain borrowed through GPU completion and plan disposal. Selection is over the entire ordered recording, never an implicit reorder or split.</remarks>
@@ -56,13 +61,18 @@ public sealed class DrawingRenderer2D : IDisposable, IGraphicsPipelineDefinition
         Append(pipeline, input.Commands, input.Layers, input.Target, input.Resources, input.EffectShaders, input.ImageInput, cancellationToken);
     }
 
-    /// <summary>Closes future admissions without invalidating already admitted execution.</summary>
-    public void Dispose() => _disposed = true;
+    /// <summary>Closes admission and releases isolated retained storage after the caller finishes all GPU and recorded-command use. Failed disposal is retryable.</summary>
+    public void Dispose()
+    {
+        _scope.Dispose();
+        _disposed = true;
+    }
 
     private void Append(GraphicsPipelineBuilder pipeline, DrawList2D commands, RenderGraphDrawList2D? layers, DrawingTarget2D target, DrawingPipelineResources2D resources, ImageEffectShaders? shaders, Func<IGraphicsTextureView, DrawingTextureInput2D>? imageInput, CancellationToken token)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(pipeline);
+        _scope.Bind(pipeline);
         ArgumentNullException.ThrowIfNull(commands);
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(resources);

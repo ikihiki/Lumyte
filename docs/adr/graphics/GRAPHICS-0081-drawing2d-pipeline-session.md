@@ -16,7 +16,7 @@
 
 ## 決定
 
-Rendererを不変の描画定義としてSessionへ渡し、保持資産はSessionが所有する。利用者向けの2D Template型は追加せず、共通Pipelineに入力から宣言を生成する契約を追加する。解析、準備、転送、描画は同じ共通実行へ展開する。
+Rendererの生成時にSessionを受け取り、そのSessionへ束縛する。Rendererを不変の描画定義として記録に渡し、専用の保持資産はSession内のRenderer所有スコープへ置く。利用者向けの2D Template型は追加せず、共通Pipelineに入力から宣言を生成する契約を追加する。解析、準備、転送、描画は同じ共通実行へ展開する。
 
 ### 利用者の変更前・変更後
 
@@ -48,10 +48,10 @@ using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
 using Lumyte.Graphics.Pipelines;
 
-using DrawingRenderer2D renderer =
-    new StandardDrawingPipelineBuilder2D().Build(device.Caps);
 await using var session = new GraphicsPipelineSession(
     device, new GraphicsSessionLayoutBuilder().Build(), new());
+using DrawingRenderer2D renderer =
+    new StandardDrawingPipelineBuilder2D().Build(session);
 // 以下をフレームごとに実行する。
 var input = new DrawingRecording2D(list, target, resources);
 using (IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new()))
@@ -85,8 +85,8 @@ Rendererは選択規則と不変の生成レシピを保持する。Templateに�
 
 責務は以下のように分ける。
 
-- Rendererは命令列やネイティブ資源を所有せず、規則を登録順の最初の一致で選ぶ。利用者の規則は可変入力を捕捉せず、複数Sessionから安全に呼べることを利用者が保証する。
-- SessionはRendererの定義識別と資産台帳を保持する。同じRendererでも別Sessionの資産と履歴は共有しない。
+- Rendererは命令列やネイティブ資源を所有せず、規則を登録順の最初の一致で選ぶ。利用者の規則は可変入力を捕捉しない。生成時に必須のSessionへ束縛し、能力情報もそのデバイスから取得する。
+- SessionはRendererの定義識別と資産台帳を保持する。Rendererごとに独立した所有スコープを設け、資産、引数テーブル、記録済み実行を保持する。全スコープと履歴はSessionの容量予約を共有する。
 - 一回実行は今回の入力、論理ハンドル、宣言、束縛、取消状態を持つ。過去の実行を捕捉した束縛は再利用しない。
 - 命令列は記録開始時にスナップショット化する。記録終了までの並行変更は禁止し、画像などの外部資源は別途借用する。
 
@@ -95,7 +95,8 @@ Rendererは選択規則と不変の生成レシピを保持する。Templateに�
 ```csharp
 await session.RecordAsync(renderer, input, commands);
 // commandsの全使用を終了する。
-await otherSession.RecordAsync(renderer, input, otherCommands);
+// 別Sessionへ渡すと宣言・資源生成前に拒否する。
+// await otherSession.RecordAsync(renderer, input, otherCommands);
 // 方針だけを共有し、保持資産は独立する。
 ```
 
@@ -143,7 +144,7 @@ await session.RecordAsync(renderer,
 - 合成定義は同じbuilderへ2D、画像効果、他の描画を追加できる。各挿入箇所を区別し、ネストした独立実行を作らない。
 - 不正な入力や宣言失敗では今回のbuilderを破棄する。途中の宣言を完成品として公開しない。
 
-合成定義は既存の`renderer.AppendTo(pipeline, list, target, resources)`を呼べる。この経路にも安定した挿入識別を適用し、毎回のTemplate識別へ戻さない。既存の一回描画と画像状態の指定方法は維持する。
+合成定義は同じSessionの`renderer.AppendTo(pipeline, list, target, resources)`を呼べる。一つの保持記録へ異なるRenderer所有スコープを混在させる合成は拒否する。同じRendererの複数挿入は利用できる。明示的な一回実行のbuilderは`session.CreateBuilder()`で生成し、その実行資産は従来どおりplanが所有してSessionに保持しない。Sessionなし、別Session、閉じたSessionへの受付は拒否する。この経路にも安定した挿入識別を適用し、毎回のTemplate識別へ戻さない。既存の一回描画と画像状態の指定方法は維持する。
 
 ### 所有権、容量、失敗
 
@@ -152,7 +153,7 @@ GPUと記録済み命令の全使用終了は呼び出し側が保証する。Se
 保持と解放の条件は以下のとおりである。
 
 - 外部入力はビューやテーブルからの保持参照が残る間も生かす。差し替え後の記録が成功して旧参照の解放が終わるか、SessionのResetまたは破棄が成功するまで旧入力を破棄しない。
-- Rendererの破棄は新規受付を閉じる。受付済みの実行とSessionの資産を無効化せず、最後の保持者が定義の保持を解放する。
+- RendererのDisposeは新規受付を閉じ、そのスコープの記録済み実行、引数テーブル、資産を解放する。呼び出し側は先にGPUと記録済み命令の全使用を終える。他のRendererと履歴の資産は解放しない。解放失敗時はDisposeを再試行でき、成功後の再実行は何もしない。Session破棄は全スコープの受付を先に閉じて解放する。Resetは保持資産を解放するが未破棄Rendererの束縛を維持する。
 - 資産と保持メタデータをSessionの既存容量制限へ計上する。生成前に予約し、容量超過を実行時エラーにする。部分生成に失敗した所有者も台帳へ残す。
 - 記録失敗や取消では今回の候補を公開しない。命令を破棄して安全な使用終了を保証し、既存契約に従って`ResetAsync`してから再開する。
 - 解放失敗した所有者と容量予約は台帳に残す。次のResetまたは破棄で未解放分だけを再試行する。
@@ -195,10 +196,27 @@ Sessionの予約が返す参照は実行寿命の検査を持つ。Validationの
 +    // 定義と入力は今回の記録中に借用する。
 +    // null、不正宣言、重複CPU呼び出し、容量超過を拒否する。
 +    // GPU同期、入力保持、失敗後のResetは本文の共通契約に従う。
++    // 明示的な一回実行へSession識別を付与する。
++    public GraphicsPipelineBuilder CreateBuilder();
 +    public ValueTask RecordAsync<TInput>(
 +        IGraphicsPipelineDefinition<TInput> definition, TInput input,
 +        IGraphicsCommandBuffer commands,
 +        CancellationToken cancellationToken = default);
+ }
+```
+
+生成時のSessionを必須にし、能力情報はそのデバイスから取得する。
+
+```diff
+ public sealed class StandardDrawingPipelineBuilder2D
+ {
+-    public DrawingRenderer2D Build(DeviceCaps capabilities);
++    public DrawingRenderer2D Build(GraphicsPipelineSession session);
+ }
+ public sealed class DrawingPipelineBuilder2D
+ {
+-    public DrawingRenderer2D Build(DeviceCaps capabilities);
++    public DrawingRenderer2D Build(GraphicsPipelineSession session);
  }
 ```
 
@@ -228,7 +246,7 @@ Sessionの予約が返す参照は実行寿命の検査を持つ。Validationの
 +    public void AppendTo(GraphicsPipelineBuilder pipeline,
 +        DrawingRecording2D input, CancellationToken cancellationToken = default);
 +    // 既存AppendToにも安定した挿入識別を適用する。
-+    // Session外では従来どおり一回実行となる。
++    // session.CreateBuilder()の一回実行はplan所有とし、Sessionに保持しない。
  }
 ```
 
@@ -304,7 +322,7 @@ Sessionが再利用判定のために保持する署名は、参照を含まな�
 
 - 同一入力の反復で互換なバッファ、ビュー、テーブル、ネイティブ準備の生成回数が増えないことを、資産ごとの生成カウンターで確認する。
 - 命令、画像、シェーダー世代、描画先サイズ、ページ数、レイヤー構造の変更で必要な資産が無効化され、結果が一回描画と一致することを確認する。
-- 同じRendererの別Sessionと同じ部品の二か所への挿入で、履歴と可変資産が混ざらないことを確認する。空命令、取消、破棄済みRenderer、不正な画像状態も確認する。
+- 別Sessionに束縛したRenderer同士と同じ部品の二か所への挿入で、履歴と可変資産が混ざらないことを確認する。空命令、取消、破棄済みRenderer、不正な画像状態も確認する。
 - 合成定義から2Dと画像効果を追加し、CompileとRecordが一回であり、個別のSubmitが発生しないことを確認する。
 - 容量不足、準備失敗、途中記録失敗、解放失敗を注入し、旧状態の保持、Reset要求、未解放分だけの再試行、容量回収を確認する。
 - 検証付きのVulkanとWgpuで複数回の記録・送信・完了待ち・画素照合を行い、再利用資産のアクセス状態と現在の入力が一致することを確認する。閉じた参照と別デバイスの参照がネイティブ書き込みへ到達しないことも確認する。

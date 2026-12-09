@@ -111,7 +111,7 @@ public sealed class GraphicsSessionIdentityTests
         }
     }
 
-    private static object NewAssets() => Activator.CreateInstance(typeof(GraphicsPipelineBuilder).Assembly.GetType("Lumyte.Graphics.Pipelines.GraphicsSessionAssets")!, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public, null, [long.MaxValue], null)!;
+    private static object NewAssets() => Activator.CreateInstance(typeof(GraphicsPipelineBuilder).Assembly.GetType("Lumyte.Graphics.Pipelines.GraphicsSessionAssets")!, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public, null, [long.MaxValue, null, null], null)!;
 
     private static IDisposable Acquire(object assets, GraphicsPipelineBuilder builder, GraphicsPipelineResource resource, TestDevice device)
     {

@@ -18,12 +18,12 @@ public sealed class DrawingSessionTests
     public async Task RepeatedAndChangedInputReuseCompatibleAssetsAsync()
     {
         using var device = new CpuGraphicsDevice();
-        using DrawingRenderer2D renderer = new StandardDrawingPipelineBuilder2D().Build(device.Caps);
+        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
+        using DrawingRenderer2D renderer = new StandardDrawingPipelineBuilder2D().Build(session);
         using var resources = new DrawingPipelineResources2D(device);
         var description = new TextureDesc { Width = 8, Height = 8, Format = TextureFormat.Rgba16Float, Usage = TextureUsage.RenderAttachment | TextureUsage.Sampled };
         using IGraphicsTexture texture = device.CreateTexture(description);
         var target = new DrawingTarget2D { Description = description, Image = new(texture, TextureState.Undefined, default), LoadOp = AttachmentLoadOp.Clear };
-        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
         long buffers = 0, shaders = 0, pipelines = 0, uploaded = 0;
         for (int frame = 0; frame < 4; frame++)
         {
@@ -72,8 +72,9 @@ public sealed class DrawingSessionTests
         emptyCanvas.Begin();
         DrawList2D empty = emptyCanvas.End();
         await Assert.ThrowsAsync<ObjectDisposedException>(async () => await session.RecordAsync(renderer, new DrawingRecording2D(empty, target, resources), rejected));
-        await Assert.ThrowsAsync<InvalidOperationException>(async () => await session.RecordAsync(renderer, new DrawingRecording2D(empty, target, resources), rejected));
+        await Assert.ThrowsAsync<ObjectDisposedException>(async () => await session.RecordAsync(renderer, new DrawingRecording2D(empty, target, resources), rejected));
         await session.ResetAsync();
+        renderer.Dispose();
     }
 
     /// <summary>Checks duplicate callsites and independent sessions retain independent mutable storage.</summary>
@@ -82,7 +83,8 @@ public sealed class DrawingSessionTests
     public async Task DuplicateInvocationsAndSessionsAreIsolatedAsync()
     {
         using var device = new CpuGraphicsDevice();
-        using DrawingRenderer2D renderer = new StandardDrawingPipelineBuilder2D().Build(device.Caps);
+        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
+        using DrawingRenderer2D renderer = new StandardDrawingPipelineBuilder2D().Build(session);
         using var resources = new DrawingPipelineResources2D(device);
         var description = new TextureDesc { Width = 8, Height = 8, Format = TextureFormat.Rgba16Float, Usage = TextureUsage.RenderAttachment | TextureUsage.Sampled };
         using IGraphicsTexture texture = device.CreateTexture(description);
@@ -91,7 +93,6 @@ public sealed class DrawingSessionTests
         canvas.Begin();
         canvas.FillRect(new(0, 0, 2, 2), new SRgba<float>(1, 0, 0, 1));
         var input = new DrawingRecording2D(canvas.End(), target, resources);
-        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
         await using var other = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
         var definition = new Twice(renderer);
         for (int frame = 0; frame < 2; frame++)
@@ -108,10 +109,10 @@ public sealed class DrawingSessionTests
         long singleSession = device.Counters.BufferCreates;
         using (IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new()))
         {
-            await other.RecordAsync(definition, input, commands);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => other.RecordAsync(definition, input, commands).AsTask());
         }
 
-        Assert.Equal(singleSession * 2, device.Counters.BufferCreates);
+        Assert.Equal(singleSession, device.Counters.BufferCreates);
         Assert.Equal(0, device.Counters.Submissions);
         await session.ResetAsync();
         using IGraphicsCommandBuffer cancelled = device.CreateCommandBuffer(new());
@@ -120,6 +121,7 @@ public sealed class DrawingSessionTests
         await session.ResetAsync();
         using IGraphicsCommandBuffer retry = device.CreateCommandBuffer(new());
         await session.RecordAsync(definition, input, retry);
+        renderer.Dispose();
     }
 
     /// <summary>Checks canonical boundaries, types, and stable reference identities.</summary>
@@ -173,7 +175,8 @@ public sealed class DrawingSessionTests
     public async Task NativeServiceReplacementRetiresOldAssetsAsync()
     {
         using var device = new CpuGraphicsDevice();
-        using DrawingRenderer2D renderer = new StandardDrawingPipelineBuilder2D().Build(device.Caps);
+        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
+        using DrawingRenderer2D renderer = new StandardDrawingPipelineBuilder2D().Build(session);
         var description = new TextureDesc { Width = 8, Height = 8, Format = TextureFormat.Rgba16Float, Usage = TextureUsage.RenderAttachment | TextureUsage.Sampled };
         using IGraphicsTexture texture = device.CreateTexture(description);
         var target = new DrawingTarget2D { Description = description, Image = new(texture, TextureState.Undefined, default), LoadOp = AttachmentLoadOp.Clear };
@@ -181,7 +184,6 @@ public sealed class DrawingSessionTests
         canvas.Begin();
         canvas.FillRect(new(0, 0, 2, 2), new SRgba<float>(1, 0, 0, 1));
         DrawList2D list = canvas.End();
-        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
         using var old = new DrawingPipelineResources2D(device);
         using var replacement = new DrawingPipelineResources2D(device);
         using (IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new()))
@@ -201,6 +203,7 @@ public sealed class DrawingSessionTests
         replacement.Dispose();
         await session.ResetAsync();
         Assert.Equal(1, device.Counters.LiveResources); // only the borrowed target
+        renderer.Dispose();
     }
 
     /// <summary>Layer/effect declarations regenerate execution while reusing compatible session storage.</summary>
@@ -209,7 +212,8 @@ public sealed class DrawingSessionTests
     public async Task LayeredEffectsDefinitionRecordsRepeatedlyAsync()
     {
         using var device = new CpuGraphicsDevice();
-        using DrawingRenderer2D renderer = new StandardDrawingPipelineBuilder2D().Build(device.Caps);
+        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
+        using DrawingRenderer2D renderer = new StandardDrawingPipelineBuilder2D().Build(session);
         using var resources = new DrawingPipelineResources2D(device);
         var description = new TextureDesc { Width = 8, Height = 8, Format = TextureFormat.Rgba16Float, Usage = TextureUsage.RenderAttachment | TextureUsage.Sampled };
         using IGraphicsTexture texture = device.CreateTexture(description);
@@ -221,7 +225,6 @@ public sealed class DrawingSessionTests
         canvas.EndLayer();
         ImageEffectShaders effects = ImageEffectShaders.Embedded;
         var input = new DrawingRecording2D(canvas.End(), target, resources, effects);
-        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
         long buffers = 0;
         for (int frame = 0; frame < 2; frame++)
         {
@@ -239,6 +242,7 @@ public sealed class DrawingSessionTests
 
         Assert.True(device.Counters.Draws > 0);
         Assert.Equal(0, device.Counters.Submissions);
+        renderer.Dispose();
     }
 
     /// <summary>Equal-topology policy changes cannot alias mutable storage; repeated callsites stay separate.</summary>
@@ -262,12 +266,12 @@ public sealed class DrawingSessionTests
             policy.Select(_ => true, (builder, input, _) => DrawingPipelineBuilder2D.Standard(builder, input));
         }
 
-        using DrawingRenderer2D renderer = policy.Build(device.Caps);
+        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
+        using DrawingRenderer2D renderer = policy.Build(session);
         using var resources = new DrawingPipelineResources2D(device);
         var description = new TextureDesc { Width = 8, Height = 8, Format = TextureFormat.Rgba16Float, Usage = TextureUsage.RenderAttachment | TextureUsage.Sampled };
         using IGraphicsTexture texture = device.CreateTexture(description);
         var target = new DrawingTarget2D { Description = description, Image = new(texture, TextureState.Undefined, default), LoadOp = AttachmentLoadOp.Clear };
-        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
         var definition = new Twice(renderer);
         long buffers = 0;
         long uploaded = 0;
@@ -285,6 +289,7 @@ public sealed class DrawingSessionTests
         }
 
         Assert.Equal(0, device.Counters.Submissions);
+        renderer.Dispose();
     }
 
     /// <summary>Reordering content-undefined scratch storage still uploads both current callsites.</summary>
@@ -293,7 +298,8 @@ public sealed class DrawingSessionTests
     public async Task ReorderedSameRendererInvocationsReinitializeStorageAsync()
     {
         using var device = new CpuGraphicsDevice();
-        using DrawingRenderer2D renderer = new StandardDrawingPipelineBuilder2D().Build(device.Caps);
+        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
+        using DrawingRenderer2D renderer = new StandardDrawingPipelineBuilder2D().Build(session);
         using var resources = new DrawingPipelineResources2D(device);
         var description = new TextureDesc { Width = 8, Height = 8, Format = TextureFormat.Rgba16Float, Usage = TextureUsage.RenderAttachment | TextureUsage.Sampled };
         using IGraphicsTexture texture = device.CreateTexture(description);
@@ -308,7 +314,6 @@ public sealed class DrawingSessionTests
         }
 
         var definition = new Sequence(renderer);
-        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
         long buffers = 0, bytes = 0, draws = 0, copies = 0;
         for (int frame = 0; frame < 3; frame++)
         {
@@ -331,6 +336,8 @@ public sealed class DrawingSessionTests
 
             Array.Reverse(inputs);
         }
+
+        renderer.Dispose();
     }
 
     /// <summary>Definition recording failures poison admission until safe reset and release their preparation owners.</summary>
@@ -362,7 +369,8 @@ public sealed class DrawingSessionTests
     public async Task DefinitionCapacityRejectsBeforeBufferAllocationAsync()
     {
         using var device = new CpuGraphicsDevice();
-        using DrawingRenderer2D renderer = new StandardDrawingPipelineBuilder2D().Build(device.Caps);
+        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new() { MaxResidentBytes = 1 });
+        using DrawingRenderer2D renderer = new StandardDrawingPipelineBuilder2D().Build(session);
         using var resources = new DrawingPipelineResources2D(device);
         var description = new TextureDesc { Width = 8, Height = 8, Format = TextureFormat.Rgba16Float, Usage = TextureUsage.RenderAttachment };
         using IGraphicsTexture texture = device.CreateTexture(description);
@@ -371,7 +379,6 @@ public sealed class DrawingSessionTests
         canvas.Begin();
         canvas.FillRect(new(0, 0, 4, 4), new SRgba<float>(1, 0, 0, 1));
         var input = new DrawingRecording2D(canvas.End(), target, resources);
-        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new() { MaxResidentBytes = 1 });
         for (int attempt = 0; attempt < 2; attempt++)
         {
             using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
@@ -379,6 +386,99 @@ public sealed class DrawingSessionTests
             Assert.Equal(0, device.Counters.BufferCreates);
             commands.Dispose();
             await session.ResetAsync();
+        }
+
+        renderer.Dispose();
+    }
+
+    /// <summary>Interleaved renderer scopes preserve their own allocations and retire only their own recordings.</summary>
+    /// <returns>The completed lifetime checks.</returns>
+    [Fact]
+    public async Task BoundRenderersRetainIsolatedStorageAndRetryReleaseAsync()
+    {
+        using var device = new CpuGraphicsDevice();
+        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
+        using DrawingRenderer2D first = new StandardDrawingPipelineBuilder2D().Build(session);
+        using DrawingRenderer2D second = new StandardDrawingPipelineBuilder2D().Build(session);
+        using var resources = new DrawingPipelineResources2D(device);
+        var description = new TextureDesc { Width = 8, Height = 8, Format = TextureFormat.Rgba16Float, Usage = TextureUsage.RenderAttachment };
+        using IGraphicsTexture texture = device.CreateTexture(description);
+        var target = new DrawingTarget2D { Description = description, Image = new(texture, TextureState.Undefined, default), LoadOp = AttachmentLoadOp.Clear };
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        canvas.FillRect(new(0, 0, 2, 2), new SRgba<float>(1, 0, 0, 1));
+        var input = new DrawingRecording2D(canvas.End(), target, resources);
+        var lifetime = new Lifetime();
+        var definition = new RetainedRenderer(first, lifetime);
+        var secondLifetime = new Lifetime();
+        var secondDefinition = new RetainedRenderer(second, secondLifetime);
+        using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
+        await session.RecordAsync(definition, input, commands);
+        using IGraphicsCommandBuffer otherCommands = device.CreateCommandBuffer(new());
+        await session.RecordAsync(secondDefinition, input, otherCommands);
+        long allocated = device.Counters.BufferCreates;
+        using IGraphicsCommandBuffer firstAgain = device.CreateCommandBuffer(new());
+        await session.RecordAsync(definition, input, firstAgain);
+        Assert.Equal(allocated, device.Counters.BufferCreates);
+        lifetime.Failures = 1;
+        lifetime.OnDispose = () => Assert.Throws<InvalidOperationException>(() => session.CreateBuilder());
+        int attempts = lifetime.Attempts;
+        long live = device.Counters.LiveResources;
+        Assert.Throws<InvalidOperationException>(first.Dispose);
+        Assert.Equal(attempts + 1, lifetime.Attempts);
+        first.Dispose();
+        first.Dispose();
+        Assert.Equal(attempts + 2, lifetime.Attempts);
+        Assert.True(device.Counters.LiveResources < live);
+        Assert.Equal(0, secondLifetime.Attempts);
+        using IGraphicsCommandBuffer repeated = device.CreateCommandBuffer(new());
+        await session.RecordAsync(secondDefinition, input, repeated);
+        Assert.Equal(allocated, device.Counters.BufferCreates);
+        await session.ResetAsync();
+        using IGraphicsCommandBuffer resetCommands = device.CreateCommandBuffer(new());
+        await session.RecordAsync(secondDefinition, input, resetCommands);
+        Assert.True(device.Counters.BufferCreates > allocated);
+        await session.DisposeAsync();
+        Assert.Throws<ObjectDisposedException>(() => new StandardDrawingPipelineBuilder2D().Build(session));
+        using var foreign = new GraphicsPipelineBuilder(device);
+        Assert.Throws<ObjectDisposedException>(() => second.AppendTo(foreign, input));
+        second.Dispose();
+    }
+
+    /// <summary>Foreign sessions and unassociated builders fail without native allocation.</summary>
+    /// <returns>The completed admission checks.</returns>
+    [Fact]
+    public async Task BoundRendererRejectsForeignAndMissingSessionAsync()
+    {
+        using var device = new CpuGraphicsDevice();
+        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
+        await using var other = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
+        using DrawingRenderer2D renderer = new StandardDrawingPipelineBuilder2D().Build(session);
+        using var resources = new DrawingPipelineResources2D(device);
+        var description = new TextureDesc { Width = 8, Height = 8, Format = TextureFormat.Rgba16Float, Usage = TextureUsage.RenderAttachment };
+        using IGraphicsTexture texture = device.CreateTexture(description);
+        var target = new DrawingTarget2D { Description = description, Image = new(texture, TextureState.Undefined, default), LoadOp = AttachmentLoadOp.Clear };
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        canvas.FillRect(new(0, 0, 2, 2), new SRgba<float>(1, 0, 0, 1));
+        var input = new DrawingRecording2D(canvas.End(), target, resources);
+        using var missing = new GraphicsPipelineBuilder(device);
+        using GraphicsPipelineBuilder foreign = other.CreateBuilder();
+        Assert.Throws<InvalidOperationException>(() => renderer.AppendTo(missing, input));
+        Assert.Throws<InvalidOperationException>(() => renderer.AppendTo(foreign, input));
+        using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => other.RecordAsync(renderer, input, commands).AsTask());
+        Assert.Equal(0, device.Counters.BufferCreates);
+        await session.RecordAsync(renderer, input, commands);
+        renderer.Dispose();
+    }
+
+    private sealed class RetainedRenderer(DrawingRenderer2D renderer, Lifetime lifetime) : IGraphicsPipelineDefinition<DrawingRecording2D>
+    {
+        public void AppendTo(GraphicsPipelineBuilder pipeline, DrawingRecording2D input, CancellationToken cancellationToken = default)
+        {
+            renderer.AppendTo(pipeline, input, cancellationToken);
+            pipeline.Retain(lifetime);
         }
     }
 
@@ -428,6 +528,8 @@ public sealed class DrawingSessionTests
 
     private sealed class Lifetime : IGraphicsPipelineLifetime
     {
+        public Action? OnDispose { get; set; }
+
         public int Failures { get; set; }
 
         public int Attempts { get; private set; }
@@ -438,6 +540,7 @@ public sealed class DrawingSessionTests
 
         public void Dispose()
         {
+            OnDispose?.Invoke();
             Attempts++;
             if (Failures-- > 0)
             {

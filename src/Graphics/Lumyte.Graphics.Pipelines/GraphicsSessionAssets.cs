@@ -5,7 +5,7 @@ using Lumyte.Graphics.Abstractions;
 
 namespace Lumyte.Graphics.Pipelines;
 
-internal sealed class GraphicsSessionAssets(long maximum)
+internal sealed class GraphicsSessionAssets(long maximum, Action<long>? reserveParent = null, Action<long>? returnParent = null)
 {
     private const long AssetMetadataBytes = 128;
     private readonly Dictionary<SessionSignature, (IDisposable Value, long Bytes, bool Persistent)> _assets = [];
@@ -21,10 +21,15 @@ internal sealed class GraphicsSessionAssets(long maximum)
             throw new InvalidOperationException("Session resident byte budget exceeded.");
         }
 
+        reserveParent?.Invoke(bytes);
         _bytes += bytes;
     }
 
-    internal void Return(long bytes) => _bytes -= bytes;
+    internal void Return(long bytes)
+    {
+        _bytes -= bytes;
+        returnParent?.Invoke(bytes);
+    }
 
     internal T Acquire<T>(SessionSignature key, long bytes, Func<T> create, bool persistent = false)
         where T : IDisposable
@@ -45,7 +50,7 @@ internal sealed class GraphicsSessionAssets(long maximum)
         }
         catch
         {
-            _bytes -= bytes;
+            Return(bytes);
             throw;
         }
 
@@ -80,7 +85,7 @@ internal sealed class GraphicsSessionAssets(long maximum)
             }
 
             asset.Value.Dispose();
-            _bytes -= asset.Bytes;
+            Return(asset.Bytes);
             _assets.Remove(key);
             _states.Remove(key);
             _order.RemoveAt(i);
@@ -94,7 +99,7 @@ internal sealed class GraphicsSessionAssets(long maximum)
             SessionSignature key = _order[^1];
             (IDisposable value, long bytes, _) = _assets[key];
             value.Dispose();
-            _bytes -= bytes;
+            Return(bytes);
             _assets.Remove(key);
             _states.Remove(key);
             _order.RemoveAt(_order.Count - 1);

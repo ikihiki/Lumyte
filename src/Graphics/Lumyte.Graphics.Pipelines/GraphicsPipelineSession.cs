@@ -13,6 +13,8 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
     private readonly ArgumentTableSessionCache _tables;
     private readonly GraphicsSessionAssets _assets;
     private readonly List<IDisposable> _retired = [];
+    private readonly List<GraphicsPipelineSessionScope> _scopes = [];
+
     private readonly GraphicsHistoryTexture[] _current;
     private readonly GraphicsHistoryTexture[] _spare;
     private bool _closed;
@@ -41,6 +43,18 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
         _spare = new GraphicsHistoryTexture[_current.Length];
     }
 
+    /// <summary>Gets the borrowed session device capabilities.</summary>
+    internal DeviceCaps Capabilities => _device.Caps;
+
+    /// <summary>Creates a session-associated builder for explicit composition. Finish all command use before disposing its renderer or session.</summary>
+    /// <returns>A caller-owned declaration builder.</returns>
+    public GraphicsPipelineBuilder CreateBuilder()
+    {
+        ValidateOpen();
+        ValidateScopeDisposal();
+        return new(_device) { Session = this };
+    }
+
     /// <summary>Records one invocation; success predicts resource states, not GPU completion.</summary>
     /// <returns>The completed operation or declared value.</returns>
     /// <param name="template">The immutable template to invoke.</param>
@@ -65,6 +79,11 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
     public ValueTask RecordAsync<TInput>(IGraphicsPipelineDefinition<TInput> definition, TInput input, IGraphicsCommandBuffer commands, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(definition);
+        if (definition is IGraphicsSessionBoundDefinition bound)
+        {
+            bound.SessionScope.ValidateSession(this);
+        }
+
         return RecordCoreAsync(definition, Declare, commands, cancellationToken);
 
         void Declare(GraphicsPipelineBuilder builder, GraphicsStateContext state)
@@ -106,8 +125,21 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
         }
 
         _closed = true;
-        Release();
-        return ValueTask.CompletedTask;
+        _busy = true;
+        try
+        {
+            foreach (GraphicsPipelineSessionScope scope in _scopes)
+            {
+                scope.Close();
+            }
+
+            Release();
+            return ValueTask.CompletedTask;
+        }
+        finally
+        {
+            _busy = false;
+        }
     }
 
     internal static long EstimateBytes(TextureDesc description)
@@ -131,6 +163,43 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
 
         return bytes;
     }
+
+    /// <summary>Creates an isolated lifetime for one recording owner.</summary>
+    /// <returns>The isolated recording lifetime.</returns>
+    internal GraphicsPipelineSessionScope CreateScope()
+    {
+        Enter();
+        try
+        {
+            var scope = new GraphicsPipelineSessionScope(this, new(_options.MaxResidentBytes, _assets.Reserve, _assets.Return));
+            _scopes.Add(scope);
+            return scope;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    internal void ValidateScopeDisposal()
+    {
+        if (_busy)
+        {
+            throw new InvalidOperationException("Session calls must not overlap.");
+        }
+    }
+
+    internal void BeginScopeDisposal()
+    {
+        ValidateScopeDisposal();
+        _busy = true;
+    }
+
+    internal void EndScopeDisposal() => _busy = false;
+
+    internal void RemoveScope(GraphicsPipelineSessionScope scope) => _scopes.Remove(scope);
+
+    internal void ValidateOpen() => ObjectDisposedException.ThrowIf(_closed, this);
 
     private async ValueTask RecordCoreAsync(object definition, Action<GraphicsPipelineBuilder, GraphicsStateContext> declare, IGraphicsCommandBuffer commands, CancellationToken cancellationToken)
     {
@@ -161,6 +230,7 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
             builder = new(_device)
             {
                 SessionOwned = true,
+                Session = this,
                 SessionTables = _tables,
                 SessionAssets = _assets,
                 SessionDefinition = definition,
@@ -170,6 +240,7 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
             compiled = builder.Compile();
             await compiled.RecordAsync(commands, cancellationToken).ConfigureAwait(false);
 
+            builder.SessionScope?.Complete();
             _tables.Complete();
             _assets.Complete();
             compiled.PublishSessionStates();
@@ -220,12 +291,12 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
             // Retire on the next safe session boundary, never query command-buffer state here.
             if (compiled is not null)
             {
-                _retired.Add(compiled);
+                (builder?.SessionScope?.Retired ?? _retired).Add(compiled);
             }
 
             if (builder is not null)
             {
-                _retired.Add(builder);
+                (builder.SessionScope?.Retired ?? _retired).Add(builder);
             }
 
             _busy = false;
@@ -255,6 +326,11 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
 
     private void Release()
     {
+        foreach (GraphicsPipelineSessionScope scope in _scopes.ToArray())
+        {
+            scope.Release();
+        }
+
         ReleaseRecordings();
         _tables.Dispose();
         _assets.Release();

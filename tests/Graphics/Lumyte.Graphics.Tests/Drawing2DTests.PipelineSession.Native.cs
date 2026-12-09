@@ -41,8 +41,8 @@ public sealed partial class Drawing2DTests
         using IGraphicsTexture texture = device.CreateTexture(description);
         using IGraphicsBuffer<byte> readback = device.CreateBuffer<byte>(new() { Count = 2048, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback });
         using var resources = new DrawingPipelineResources2D(device);
-        using DrawingRenderer2D renderer = new StandardDrawingPipelineBuilder2D().Build(device.Caps);
         await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
+        using DrawingRenderer2D renderer = new StandardDrawingPipelineBuilder2D().Build(session);
         var copyRead = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyRead);
         var copyWrite = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyWrite);
         var host = new BarrierScope(PipelineStage.Host, ResourceAccess.HostRead);

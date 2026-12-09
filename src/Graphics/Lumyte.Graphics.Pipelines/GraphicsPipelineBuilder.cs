@@ -51,6 +51,10 @@ public partial class GraphicsPipelineBuilder : IDisposable
     /// <summary>Gets a value indicating whether this graph accepts preparation, ownership and pass declarations.</summary>
     public bool IsBuilding => !_closed && !_faulted && !_compiling;
 
+    internal GraphicsPipelineSession? Session { get; set; }
+
+    internal GraphicsPipelineSessionScope? SessionScope { get; set; }
+
     internal ArgumentTableSessionCache? SessionTables { get; set; }
 
     internal GraphicsSessionAssets? SessionAssets { get; set; }

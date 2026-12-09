@@ -1,4 +1,4 @@
-using Lumyte.Graphics.Abstractions;
+using Lumyte.Graphics.Pipelines;
 
 namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 
@@ -6,7 +6,7 @@ namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 public sealed class StandardDrawingPipelineBuilder2D
 {
     /// <summary>Builds an immutable policy host accepting fresh commands at every admission.</summary>
-    /// <param name="capabilities">The device capability schema.</param>
+    /// <param name="session">The mandatory owner of retained renderer storage.</param>
     /// <returns>The common renderer.</returns>
-    public DrawingRenderer2D Build(DeviceCaps capabilities) => new DrawingPipelineBuilder2D().Build(capabilities);
+    public DrawingRenderer2D Build(GraphicsPipelineSession session) => new DrawingPipelineBuilder2D().Build(session);
 }

@@ -1,11 +1,14 @@
 # Drawing2D pipeline renderers
 
-Build a processing policy once; supply commands at each admission:
+Create a session, then build a policy bound to that session; supply commands at each admission:
 
 ```csharp
+await using var session = new GraphicsPipelineSession(
+    device, new GraphicsSessionLayoutBuilder().Build(), new());
 using DrawingRenderer2D renderer =
-    new StandardDrawingPipelineBuilder2D().Build(device.Caps);
+    new StandardDrawingPipelineBuilder2D().Build(session);
 
+using GraphicsPipelineBuilder pipeline = session.CreateBuilder();
 renderer.AppendTo(pipeline, commands, new DrawingTarget2D
 {
     Image = new(targetTexture, initialState, initialScope),
@@ -47,7 +50,7 @@ builder.SelectCommand(command => command is FillRectCommand2D,
         var transferred = author.Stage("transfer", prepared, DrawingStages.Transfer);
         return author.Stage("draw", transferred, DrawingStages.Draw2D(target));
     });
-using DrawingRenderer2D custom = builder.Build(device.Caps);
+using DrawingRenderer2D custom = builder.Build(session);
 ```
 
 `Select` provides a whole-recording extension point: its predicate sees the entire
@@ -66,7 +69,13 @@ run; admission never performs asynchronous preparation outside that run.
 
 ## Lifetime and compatibility
 
-Disposing a renderer closes future admissions without invalidating admitted work.
+Finish all GPU and recorded-command use before disposing a renderer. Disposal closes
+admission and releases only that renderer’s retained recordings, argument tables and
+assets; other renderers and history remain intact. Failed disposal can be retried.
+Session disposal closes all bound owners; Reset clears retained assets but preserves
+live bindings. A retained recording can contain multiple calls to the same renderer,
+but cannot mix distinct renderer scopes. Explicit `session.CreateBuilder()` plans
+remain caller-owned and transient. Missing/foreign/closed sessions are rejected.
 The internal command-specific template closes after admission; its frame/schema
 wrappers are not public API. Cancellation, fault draining, culling, finite static
 budgets and retryable retirement are provided by the common pipeline engine.
@@ -105,10 +114,10 @@ admissions.
 `AppendTo`による一回実行も引き続き利用できる。
 
 ```csharp
-using DrawingRenderer2D renderer =
-    new StandardDrawingPipelineBuilder2D().Build(device.Caps);
 await using var session = new GraphicsPipelineSession(
     device, new GraphicsSessionLayoutBuilder().Build(), new());
+using DrawingRenderer2D renderer =
+    new StandardDrawingPipelineBuilder2D().Build(session);
 // list、target、resourcesとcommandsの生成は省略する。
 await session.RecordAsync(renderer,
     new DrawingRecording2D(list, target, resources), commands);
@@ -119,4 +128,4 @@ await session.RecordAsync(renderer,
 Sessionは送信もGPU待機もしない。外部画像と`DrawingPipelineResources2D`は、
 差し替え後の記録成功、ResetまたはSession破棄による保持参照の解放まで生かす。
 失敗した命令を破棄し、安全な使用終了を保証してから`ResetAsync`で再開する。
-同じRendererを共有する別Sessionの可変資産は独立する。
+Rendererは生成時のSessionに束縛され、別Sessionへの受付は拒否する。

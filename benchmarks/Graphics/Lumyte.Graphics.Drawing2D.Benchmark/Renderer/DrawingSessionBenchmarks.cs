@@ -43,10 +43,10 @@ public class DrawingSessionBenchmarks
         _texture = _device.CreateTexture(description);
         _target = new() { Image = new(_texture, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite)), Description = description, LoadOp = AttachmentLoadOp.Clear };
         _resources = new(_device);
-        _renderer = CustomPolicy
-            ? new DrawingPipelineBuilder2D().SelectCommand(_ => true, DrawingPipelineBuilder2D.Standard).Build(_device.Caps)
-            : new StandardDrawingPipelineBuilder2D().Build(_device.Caps);
         _session = new(_device, new GraphicsSessionLayoutBuilder().Build(), new());
+        _renderer = CustomPolicy
+            ? new DrawingPipelineBuilder2D().SelectCommand(_ => true, DrawingPipelineBuilder2D.Standard).Build(_session)
+            : new StandardDrawingPipelineBuilder2D().Build(_session);
         _first = Rectangles(RectangleCount, 0.2f);
         _recolored = Rectangles(RectangleCount, 0.7f);
         _expanded = Rectangles(RectangleCount + 1, 0.2f);
@@ -62,7 +62,7 @@ public class DrawingSessionBenchmarks
     public ulong WithoutSession()
     {
         _device.ResetCounters();
-        using var pipeline = new GraphicsPipelineBuilder(_device);
+        using GraphicsPipelineBuilder pipeline = _session.CreateBuilder();
         _renderer.AppendTo(pipeline, _first, _target, _resources);
         using CompiledGraphicsPipeline plan = pipeline.Compile();
         using IGraphicsCommandBuffer commands = _device.CreateCommandBuffer(new());
