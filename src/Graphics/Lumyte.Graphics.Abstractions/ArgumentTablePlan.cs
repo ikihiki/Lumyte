@@ -38,6 +38,8 @@ public sealed class ArgumentTablePlan(IGraphicDevice device) : IDisposable
 
     internal ArgumentTableSessionCache? SessionCache { get; set; }
 
+    internal ArgumentTableOwnedPages? OwnedPages { get; set; }
+
     internal Action<long>? ReserveBudget { get; set; }
 
     internal Action<long>? ReturnBudget { get; set; }
@@ -254,19 +256,28 @@ public sealed class ArgumentTablePlan(IGraphicDevice device) : IDisposable
             {
                 ArgumentPartition partition = _partitions[partitionIndex];
                 cancellationToken.ThrowIfCancellationRequested();
-                if (SessionCache is { } cache)
+                if (SessionCache is not null || OwnedPages is not null)
                 {
-                    using var compatibility = new SessionSignatureBuilder("argument-compatibility/v1");
-                    compatibility.Add(Device.ArgumentLimits());
-                    compatibility.Add(shareTables);
-                    compatibility.Add(active.Count);
-                    foreach (ArgumentTableReservation scope in active)
+                    ArgumentPartition retained;
+                    if (OwnedPages is { } pages)
                     {
-                        compatibility.Add(scope.ColorAttachments);
-                        compatibility.Add(scope.Graphics);
+                        retained = pages.Acquire(partitionIndex, partition, Device, cancellationToken);
+                    }
+                    else
+                    {
+                        using var compatibility = new SessionSignatureBuilder("argument-compatibility/v1");
+                        compatibility.Add(Device.ArgumentLimits());
+                        compatibility.Add(shareTables);
+                        compatibility.Add(active.Count);
+                        foreach (ArgumentTableReservation scope in active)
+                        {
+                            compatibility.Add(scope.ColorAttachments);
+                            compatibility.Add(scope.Graphics);
+                        }
+
+                        retained = SessionCache!.Acquire(partitionIndex, compatibility.Finish(), partition, Device, cancellationToken);
                     }
 
-                    ArgumentPartition retained = cache.Acquire(partitionIndex, compatibility.Finish(), partition, Device, cancellationToken);
                     _partitions[partitionIndex] = retained;
                     for (int selection = 0; selection < selected.Count; selection++)
                     {
@@ -295,6 +306,8 @@ public sealed class ArgumentTablePlan(IGraphicDevice device) : IDisposable
                 samplers += partition.SamplerCount;
                 buffers += partition.BufferCount;
             }
+
+            OwnedPages?.Trim(_partitions.Count);
 
             // No handle is published until every write to every table succeeded.
             foreach ((ArgumentTableReservation scope, ArgumentPartition? partition, List<(ArgumentRequest Request, ResolvedArgument Value)> requests) in selected)

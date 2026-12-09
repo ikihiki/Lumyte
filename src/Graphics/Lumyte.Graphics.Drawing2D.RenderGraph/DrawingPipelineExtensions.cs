@@ -90,6 +90,28 @@ public static class DrawingPipelineExtensions
         return new(output, new(checked((int)target.PixelOrigin.X), checked((int)target.PixelOrigin.Y), checked((int)target.Description.Width), checked((int)target.Description.Height)), EffectColorSemantic.DisplayLinear);
     }
 
+    /// <summary>Draws a guarded retained scene into a managed image; acknowledge GPU completion with renderer.CompleteRetained.</summary>
+    /// <param name="builder">The retained receiving session graph.</param>
+    /// <param name="renderer">A standard renderer bound to this session.</param>
+    /// <param name="scene">The read guard kept alive through RecordAsync.</param>
+    /// <param name="imageDescription">A sampled Rgba16Float attachment descriptor.</param>
+    /// <param name="resources">The borrowed drawing services.</param>
+    /// <param name="cancellationToken">Cancels declaration and preparation.</param>
+    /// <returns>The graph-local premultiplied display-linear image.</returns>
+    public static EffectImage AppendDrawing(this GraphicsPipelineBuilder builder, DrawingRenderer2D renderer, DrawingSceneReadLease2D scene, TextureDesc imageDescription, DrawingPipelineResources2D resources, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+        ValidateDestination(builder, renderer, imageDescription, resources, cancellationToken);
+        renderer.ValidateRetainedAdmission(builder, scene);
+        return renderer.InScope(builder, () =>
+        {
+            GraphicsPipelineTexture texture = builder.CreateTexture(imageDescription, "drawing2d.retained-image");
+            var target = new DrawingTarget2D { Description = imageDescription, Image = new(texture), LoadOp = AttachmentLoadOp.Clear };
+            renderer.AppendTo(builder, scene, target, resources, cancellationToken);
+            return new EffectImage(texture, new(0, 0, checked((int)imageDescription.Width), checked((int)imageDescription.Height)), EffectColorSemantic.DisplayLinear);
+        });
+    }
+
     internal static void ValidateInput(GraphicsPipelineBuilder builder, EffectImage input)
     {
         ArgumentNullException.ThrowIfNull(input.Texture);

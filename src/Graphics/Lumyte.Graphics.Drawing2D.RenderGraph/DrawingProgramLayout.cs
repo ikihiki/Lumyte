@@ -123,6 +123,8 @@ internal sealed class DrawingProgramLayout
 
     internal static SamplerDesc Nearest { get; } = new() { MinFilter = FilterMode.Nearest, MagFilter = FilterMode.Nearest, MipmapFilter = FilterMode.Nearest, AddressU = AddressMode.ClampToEdge, AddressV = AddressMode.ClampToEdge, LodMaxClamp = 0 };
 
+    internal bool PreserveContent { get; private set; }
+
     internal DrawingProgramGroup? Group { get; }
 
     internal DrawingCompositeDefinition? Composite { get; }
@@ -140,4 +142,16 @@ internal sealed class DrawingProgramLayout
     internal DrawingStagePage[] Pages { get; }
 
     internal SamplerDesc[] Samplers { get; }
+
+    internal void SetPreserveContent(bool preserve)
+    {
+        PreserveContent = preserve;
+        if (Group is { } group)
+        {
+            foreach (DrawingProgramLayout page in group.Programs)
+            {
+                page.SetPreserveContent(preserve);
+            }
+        }
+    }
 }

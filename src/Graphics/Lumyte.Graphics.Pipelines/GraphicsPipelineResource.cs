@@ -31,7 +31,7 @@ public abstract class GraphicsPipelineResource
 
     internal abstract string Kind { get; }
 
-    internal virtual bool InitiallyInitialized => !IsTransient;
+    internal virtual bool InitiallyInitialized => !IsTransient || (RendererStorage is { RetainedMode: true, PreserveContent: true } && OwnedAllocation is { Reusing: true });
 
     internal GraphicsPipelineBuilder Owner { get; }
 

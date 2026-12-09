@@ -41,7 +41,7 @@ public sealed class GraphicsPipelinePreparationContext
             throw new ArgumentException("Sampled argument views require a Sampled declaration.", nameof(texture));
         }
 
-        return _plan.CreateView(texture, desc, pass.InvocationIdentity);
+        return _plan.CreateView(texture, desc, pass.InvocationIdentity, sampled: true);
     }
 
     /// <summary>Resolves a declared raw shader range source.</summary>

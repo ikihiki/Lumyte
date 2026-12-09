@@ -9,9 +9,74 @@ internal sealed class GraphicsRendererStorage(Action<long> reserve, Action<long>
     private readonly List<GraphicsRendererStorage> _invocations = [];
     private readonly List<BufferLane> _buffers = [];
     private readonly List<GraphicsOwnedAllocation> _textures = [];
+    private readonly List<(SamplerDesc Description, IGraphicsSampler? Sampler, IDisposable Budget)> _samplers = [];
+    private ArgumentTableOwnedPages? _argumentPages;
+    private int _sampler;
     private long _laneMetadata;
     private int _invocation;
     private int _texture;
+
+    internal bool RetainedMode { get; set; }
+
+    internal bool PreserveContent { get; set; }
+
+    internal IDisposable? RetainedState { get; set; }
+
+    internal Func<IGraphicsTexture, TextureViewDesc, IGraphicsTextureView>? RetainedView { get; set; }
+
+    internal ArgumentTableOwnedPages ArgumentPages => _argumentPages ??= new(reserve, release);
+
+    internal GraphicsRendererStorage CreateIndependent() => new(reserve, release);
+
+    internal void VisitRetained(Action<IDisposable> visit)
+    {
+        if (RetainedState is { } state)
+        {
+            visit(state);
+        }
+
+        foreach (GraphicsRendererStorage owner in _invocations)
+        {
+            owner.VisitRetained(visit);
+        }
+    }
+
+    internal IGraphicsSampler RetainedSampler(IGraphicDevice device, SamplerDesc description)
+    {
+        int index = _sampler++;
+        if (index < _samplers.Count && _samplers[index].Description == description && _samplers[index].Sampler is not null)
+        {
+            return _samplers[index].Sampler!;
+        }
+
+        if (index < _samplers.Count)
+        {
+            _samplers[index].Sampler?.Dispose();
+            _samplers[index].Budget.Dispose();
+            _samplers[index] = (description, null, _samplers[index].Budget);
+        }
+
+        IDisposable budget = ReserveRecording();
+        try
+        {
+            IGraphicsSampler sampler = device.CreateSampler(description);
+            if (index < _samplers.Count)
+            {
+                _samplers[index] = (description, sampler, budget);
+            }
+            else
+            {
+                _samplers.Add((description, sampler, budget));
+            }
+
+            return sampler;
+        }
+        catch
+        {
+            budget.Dispose();
+            throw;
+        }
+    }
 
     internal void Reserve(long bytes) => reserve(bytes);
 
@@ -25,6 +90,7 @@ internal sealed class GraphicsRendererStorage(Action<long> reserve, Action<long>
 
     internal void Begin()
     {
+        _sampler = 0;
         _invocation = 0;
         _texture = 0;
         foreach (BufferLane lane in _buffers)
@@ -100,6 +166,19 @@ internal sealed class GraphicsRendererStorage(Action<long> reserve, Action<long>
 
     internal void Release(bool close = true)
     {
+        RetainedState?.Dispose();
+        RetainedState = null;
+        _argumentPages?.Dispose();
+        _argumentPages = null;
+        while (_samplers.Count != 0)
+        {
+            _samplers[^1].Sampler?.Dispose();
+            _samplers[^1].Budget.Dispose();
+            _samplers.RemoveAt(_samplers.Count - 1);
+        }
+
+        _samplers.TrimExcess();
+
         // First release native storage, retaining metadata reservations if any native cleanup fails.
         foreach (GraphicsRendererStorage owner in _invocations)
         {

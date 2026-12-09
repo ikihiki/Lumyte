@@ -18,7 +18,7 @@ renderer.AppendTo(pipeline, commands, new DrawingTarget2D
 ```
 
 `commands` may be a `DrawList2D` or `RenderGraphDrawList2D`. The renderer stores
-policy and dedicated allocation data, not caller command lists or retained analysis. Every call
+policy and dedicated allocation data. Immediate command-list calls do not retain analysis. Every such call
 snapshots and analyzes the new recording, declares a fresh common pipeline and
 admits it to the receiving run. Ordinary `AppendTo` calls do not retain assets between runs. Use the session path
 below to keep direct renderer-owned allocation capacity; command analysis
@@ -243,3 +243,71 @@ path; the surrounding renderer allocations do not. Current-run typed contract
 checks and reference/sampler deduplication also remain; they are not inter-record
 renderer asset matching. The public Build(session), AppendDrawing and AppendTo APIs
 are unchanged.
+
+## Revision-driven retained scene uploads
+
+Previously, passing a new `DrawList2D` each frame re-analyzed and uploaded every page.
+That immediate-mode API remains unchanged. To retain node analysis and geometry,
+keep a `DrawingScene2D` and pass its guarded read lease inside a common definition:
+
+```csharp
+sealed class RetainedDrawing(DrawingRenderer2D renderer,
+    DrawingPipelineResources2D resources)
+    : IGraphicsPipelineDefinition<(DrawingSceneReadLease2D Scene, DrawingTarget2D Target)>
+{
+    public void AppendTo(GraphicsPipelineBuilder builder,
+        (DrawingSceneReadLease2D Scene, DrawingTarget2D Target) input,
+        CancellationToken cancellationToken = default)
+        => renderer.AppendTo(builder, input.Scene, input.Target, resources,
+            cancellationToken);
+}
+
+// scene.Insert / ReplaceContent / SetTransform / SetClip modify stable nodes.
+using DrawingSceneReadLease2D lease = scene.Borrow();
+using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
+await session.RecordAsync(definition, (lease, target), commands);
+commands.Finish();
+using IGraphicsSubmission submission = device.Queue.Submit([commands]);
+await submission.WaitAsync();
+renderer.CompleteRetained(commands); // before commands.Dispose()
+```
+
+Keep the lease alive through asynchronous preparation. `CompleteRetained` accepts
+only the renderer's pending, successfully recorded, completed and undisposed
+command buffer. It never submits or waits. Without this acknowledgment, recordings
+remain dirty; recording, cancellation or command disposal alone does not prove GPU
+execution. Finish all previous GPU/recorded use before recording again or changing
+registrations. Reset discards retained content and forces a full upload next time.
+Unused managed outputs remain cullable; completion never commits pages whose
+preparation was culled, so a later visible revision still uploads its data.
+
+Stable node identities own independent page arenas. Content/property revisions
+select changed nodes without serializing unchanged arrays or hashing their contents.
+Unchanged acknowledged nodes upload/copy no geometry and rewrite no argument slots.
+A changed node rebuilds and transfers its pages; this is **node/page granularity**,
+not a per-command or byte-minimal edit algorithm. Reordering unchanged nodes changes
+draw order without geometry transfers; removing nodes releases their storage.
+Growth can replace backing buffers, and reference-bearing arrays remain exact-sized
+so removed opaque references cannot survive in unused tails. New/reset buffers are
+fully uploaded. Root/uniform/driver uploads and other immediate/effect stages are
+separate: zero geometry transfers is not a promise of zero whole-pipeline work.
+
+Retained native argument pages own raw registrations. Each execution receives fresh
+scoped references and dependency metadata. Only changed resources, offsets, counts,
+access or ABI rewrite explicit slots. Immutable table capacities can rebuild an
+affected page; fixed slot numbers do not promise an unchanged device address after
+buffer reallocation. This is direct ownership, not a graph-signature cache.
+Snapshots, slot metadata, native pages and preparation are charged to the shared
+session budget and released with the renderer (retryable after cleanup failure).
+
+For a managed intermediate, use
+`builder.AppendDrawing(renderer, lease, imageDescription, resources)` to obtain an
+`EffectImage`, then call `AppendGaussianBlur`/`AppendOpacity` and the existing image
+`AppendDrawing` overload. Descriptor and image semantics match the immediate facade.
+No native intermediate/view/sampler is required. The retained overload currently
+supports standard drawing components, scene transforms/clips and session
+`RecordAsync` only; custom selection policies and explicit transient builders reject
+it. Immediate flat/layered/custom-policy APIs remain available and fully upload.
+Sampled scene images use their original borrowed views and must begin in Sampled /
+ShaderRead state; keep images/samplers and drawing services alive through GPU use and
+retained-reference release. Generic non-renderer caches remain unchanged.

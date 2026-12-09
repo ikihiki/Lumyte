@@ -272,6 +272,17 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
                 }
             }
 
+            foreach (GraphicsPipelineSessionScope scope in builder.SessionScopes)
+            {
+                scope.Data.VisitRetained(owner =>
+                {
+                    if (owner is IGraphicsRendererRetainedState retained)
+                    {
+                        retained.Recorded(commands);
+                    }
+                });
+            }
+
             GraphicsHistoryTexture Final(GraphicsHistoryTexture value)
             {
                 if (!value.HasValue)

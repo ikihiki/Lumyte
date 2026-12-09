@@ -298,9 +298,13 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
 
     internal bool SessionWrote(GraphicsPipelineTexture resource) => _passes.Any(pass => pass.Uses.Any(use => pass.Identity.Executes(use) && ReferenceEquals(use.Resource, resource) && (use.Scope.Access & (ResourceAccess.CopyWrite | ResourceAccess.ShaderWrite | ResourceAccess.ColorWrite | ResourceAccess.DepthStencilWrite)) != 0));
 
-    internal PipelineShaderResourceOwner? ShaderResourceOwner(GraphicsPipelinePass pass) => pass.SessionScope is { } scope && _owner.ScopedShaderOwners.TryGetValue(scope, out PipelineShaderResourceOwner? owner) ? owner : _shaderResourceOwner;
+    internal PipelineShaderResourceOwner? ShaderResourceOwner(GraphicsPipelinePass pass)
+    {
+        object? key = pass.RendererStorage is { RetainedMode: true } data ? data : pass.SessionScope;
+        return key is not null && _owner.ScopedShaderOwners.TryGetValue(key, out PipelineShaderResourceOwner? owner) ? owner : _shaderResourceOwner;
+    }
 
-    internal IGraphicsTextureView CreateView(GraphicsPipelineTexture resource, TextureViewDesc? desc, object? invocation = null)
+    internal IGraphicsTextureView CreateView(GraphicsPipelineTexture resource, TextureViewDesc? desc, object? invocation = null, bool sampled = false)
     {
         var texture = (IGraphicsTexture)Resolve(resource);
         desc ??= new();
@@ -314,6 +318,11 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
             MipLevelCount = desc.MipLevelCount ?? (texture.MipLevels - desc.BaseMipLevel),
             ArrayLayerCount = desc.ArrayLayerCount ?? (desc.Dimension == TextureViewDimension.D2 ? 1u : desc.Dimension == TextureViewDimension.Cube ? 6u : texture.ArrayLayers - desc.BaseArrayLayer),
         };
+        if (sampled && invocation is GraphicsPipelineTemplateInstance { RendererStorage: { RetainedMode: true, RetainedView: { } retainedView } })
+        {
+            return retainedView(texture, normalized);
+        }
+
         (object? Invocation, GraphicsPipelineTexture Texture, TextureViewDesc Description) key = (invocation, resource, normalized);
         if (_viewCache.TryGetValue(key, out IGraphicsTextureView? existing))
         {
@@ -610,11 +619,12 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
         using GraphicsPipelineProfiling.ProfileScope? profile = GraphicsPipelineProfiling.Log.BeginChild(6);
         try
         {
-            IDisposable allocation = resource.OwnedAllocation is { } owned ? owned.Acquire(_owner.Device!) : resource.SessionAssets is { } assets
+            bool retainedSampler = resource is GraphicsPipelineSampler { Key: SamplerDesc } && resource.RendererStorage is { RetainedMode: true };
+            IDisposable allocation = retainedSampler ? resource.RendererStorage!.RetainedSampler(_owner.Device!, (SamplerDesc)((GraphicsPipelineSampler)resource).Key) : resource.OwnedAllocation is { } owned ? owned.Acquire(_owner.Device!) : resource.SessionAssets is { } assets
                 ? assets.Acquire(_owner.SessionResourceKey(resource), resource.SessionBytes, () => resource.Create(_owner.Device!))
                 : resource.Create(_owner.Device!);
             GraphicsPipelineProfiling.Count(7);
-            if (resource.SessionAssets is null && resource.OwnedAllocation is null)
+            if (!retainedSampler && resource.SessionAssets is null && resource.OwnedAllocation is null)
             {
                 _owned.Add(allocation);
             }

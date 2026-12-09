@@ -5,7 +5,7 @@ using Lumyte.Graphics.Pipelines;
 namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 
 /// <summary>Binds immutable processing policy and isolated retained storage to one mandatory pipeline session.</summary>
-public sealed class DrawingRenderer2D : IDisposable, IGraphicsPipelineDefinition<DrawingRecording2D>, IGraphicsSessionBoundDefinition
+public sealed partial class DrawingRenderer2D : IDisposable, IGraphicsPipelineDefinition<DrawingRecording2D>, IGraphicsSessionBoundDefinition
 {
     private readonly DeviceCaps _capabilities;
     private readonly (Predicate<IReadOnlyList<DrawingCommand2D>> Matches, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, IReadOnlyList<DrawingCommand2D>, GraphicsValue<DrawOutput>> Compose)[] _rules;

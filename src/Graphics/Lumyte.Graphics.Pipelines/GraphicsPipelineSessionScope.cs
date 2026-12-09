@@ -66,6 +66,13 @@ internal sealed class GraphicsPipelineSessionScope : IDisposable
         }
     }
 
+    internal void ValidateRetainedCompletion()
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        _session.ValidateOpen();
+        _session.ValidateScopeDisposal();
+    }
+
     internal void ValidateSession(GraphicsPipelineSession session)
     {
         ObjectDisposedException.ThrowIf(_closed, this);

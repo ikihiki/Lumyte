@@ -12,6 +12,7 @@ public sealed class GraphicsPipelinePass
     {
         Owner = owner;
         SessionScope = owner.SessionScope;
+        RendererStorage = owner.RendererStorage;
         Name = name;
         Record = record;
     }
@@ -20,6 +21,8 @@ public sealed class GraphicsPipelinePass
     public string Name { get; }
 
     internal GraphicsPipelineSessionScope? SessionScope { get; }
+
+    internal GraphicsRendererStorage? RendererStorage { get; }
 
     internal GraphicsPipelinePass? DataDependency { get; set; }
 

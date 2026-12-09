@@ -57,7 +57,7 @@ public partial class GraphicsPipelineBuilder : IDisposable
 
     internal HashSet<GraphicsPipelineSessionScope> SessionScopes { get; } = [];
 
-    internal Dictionary<GraphicsPipelineSessionScope, PipelineShaderResourceOwner> ScopedShaderOwners { get; } = [];
+    internal Dictionary<object, PipelineShaderResourceOwner> ScopedShaderOwners { get; } = [];
 
     internal ArgumentTableSessionCache? SessionTables { get; set; }
 
@@ -525,7 +525,7 @@ public partial class GraphicsPipelineBuilder : IDisposable
     {
         EnsureBuilding();
         ArgumentNullException.ThrowIfNull(desc);
-        GraphicsPipelineSampler? existing = _resources.OfType<GraphicsPipelineSampler>().FirstOrDefault(resource => resource.Key is SamplerDesc value && value == desc);
+        GraphicsPipelineSampler? existing = _resources.OfType<GraphicsPipelineSampler>().FirstOrDefault(resource => resource.Key is SamplerDesc value && value == desc && (RendererStorage is { RetainedMode: true } || resource.RendererStorage is { RetainedMode: true } ? ReferenceEquals(resource.RendererStorage, RendererStorage) : true));
         if (existing is not null)
         {
             return existing;
