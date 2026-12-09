@@ -30,14 +30,14 @@ public sealed class GraphicsSessionBorrowTests
         await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
         using (var commands = new RecordingCommands())
         {
-            await session.RecordAsync(template, first, commands);
+            await session.ExecuteAsync(template, first);
         }
 
         Assert.Equal(1, first.Views);
         Assert.Throws<InvalidOperationException>(first.Dispose);
         using (var commands = new RecordingCommands())
         {
-            await session.RecordAsync(template, second, commands);
+            await session.ExecuteAsync(template, second);
         }
 
         Assert.Equal(0, first.Views);

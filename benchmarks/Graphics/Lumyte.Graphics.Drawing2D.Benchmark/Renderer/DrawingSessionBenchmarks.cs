@@ -7,7 +7,7 @@ using Lumyte.Mathematics.Colors;
 
 namespace Lumyte.Graphics.Drawing2D.Benchmark.Renderer;
 
-/// <summary>Compares complete CPU recording with and without session lookup/reuse; no GPU execution or driver allocation cost.</summary>
+/// <summary>Compares CPU pipeline execution with and without dedicated session reuse; includes simulated submit/completion, not GPU execution cost.</summary>
 [MemoryDiagnoser]
 [BenchmarkCategory("Screening", "Comparison", "Diagnostic")]
 public class DrawingSessionBenchmarks
@@ -56,7 +56,7 @@ public class DrawingSessionBenchmarks
         }
     }
 
-    /// <summary>Records a fresh ordinary pipeline, including plan retirement.</summary>
+    /// <summary>Executes a fresh ordinary pipeline through simulated completion and plan retirement.</summary>
     /// <returns>The consumed synthetic-driver checksum.</returns>
     [Benchmark(Baseline = true)]
     public ulong WithoutSession()
@@ -65,13 +65,11 @@ public class DrawingSessionBenchmarks
         using GraphicsPipelineBuilder pipeline = _session.CreateBuilder();
         _renderer.AppendTo(pipeline, _first, _target, _resources);
         using CompiledGraphicsPipeline plan = pipeline.Compile();
-        using IGraphicsCommandBuffer commands = _device.CreateCommandBuffer(new());
-        plan.RecordAsync(commands).GetAwaiter().GetResult();
-        commands.Finish();
+        plan.ExecuteAsync().GetAwaiter().GetResult();
         return _device.Counters.Checksum;
     }
 
-    /// <summary>Records a repeated input; includes lookup, rebinding and retirement of the previous recording.</summary>
+    /// <summary>Executes a repeated input including submit and completion; includes direct ownership, rebinding and retirement of the previous execution.</summary>
     /// <returns>The consumed synthetic-driver checksum.</returns>
     [Benchmark]
     public ulong SessionSameInput() => Record(_first);
@@ -81,7 +79,7 @@ public class DrawingSessionBenchmarks
     [Benchmark]
     public ulong SessionChangedContent() => Record((++_frame & 1) == 0 ? _first : _recolored);
 
-    /// <summary>Alternates command counts to exercise incompatible capacity and declaration matching.</summary>
+    /// <summary>Alternates command counts to exercise dedicated capacity growth.</summary>
     /// <returns>The consumed synthetic-driver checksum.</returns>
     [Benchmark]
     public ulong SessionChangedCount() => Record((++_frame & 1) == 0 ? _first : _expanded);
@@ -96,7 +94,7 @@ public class DrawingSessionBenchmarks
         _texture.Dispose();
         if (_device.Counters.LiveResources != 0)
         {
-            throw new InvalidOperationException("The session benchmark leaked recording resources.");
+            throw new InvalidOperationException("The session benchmark leaked execution resources.");
         }
 
         _device.Dispose();
@@ -117,9 +115,7 @@ public class DrawingSessionBenchmarks
     private ulong Record(DrawList2D drawing)
     {
         _device.ResetCounters();
-        using IGraphicsCommandBuffer commands = _device.CreateCommandBuffer(new());
-        _session.RecordAsync(_renderer, new DrawingRecording2D(drawing, _target, _resources), commands).GetAwaiter().GetResult();
-        commands.Finish();
+        _session.ExecuteAsync(_renderer, new DrawingRecording2D(drawing, _target, _resources)).GetAwaiter().GetResult();
         return _device.Counters.Checksum;
     }
 }

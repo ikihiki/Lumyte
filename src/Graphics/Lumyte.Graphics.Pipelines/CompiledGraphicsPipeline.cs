@@ -4,8 +4,8 @@ using Lumyte.Graphics.Abstractions;
 namespace Lumyte.Graphics.Pipelines;
 
 /// <summary>Owns temporary allocations and an immutable one-shot recording plan.</summary>
-/// <remarks>Dispose after GPU completion, or after discarding the recording command buffer on failure.</remarks>
-public sealed partial class CompiledGraphicsPipeline : IDisposable
+/// <remarks>ExecuteAsync owns commands through GPU completion; DisposeAsync retries uncertain retirement without blocking synchronous disposal.</remarks>
+public sealed partial class CompiledGraphicsPipeline : IDisposable, IAsyncDisposable
 {
     private readonly GraphicsPipelineBuilder _owner;
     private readonly PipelineShaderResourceOwner? _shaderResourceOwner;
@@ -21,6 +21,9 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
     private readonly List<PlannedBarrier> _exports = [];
     private List<IGraphicsPipelineLifetime>? _lifetimes;
     private IGraphicsCommandBuffer? _commands;
+    private GraphicsOwnedExecution? _execution;
+    private bool _executing;
+    private bool _gpuCompleted;
     private bool _recorded;
     private bool _recording;
     private bool _successful;
@@ -166,19 +169,19 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
         return _states[resource].Scope;
     }
 
-    /// <summary>Gets a retained texture output after successful recording.</summary>
+    /// <summary>Gets a retained texture output after successful GPU completion through ExecuteAsync.</summary>
     /// <param name="texture">The explicitly marked or exported output.</param>
-    /// <returns>The allocation, valid until its owner is disposed; GPU completion remains explicit.</returns>
+    /// <returns>The allocation, valid until its owner is disposed; ExecuteAsync has confirmed GPU completion.</returns>
     public IGraphicsTexture GetTexture(GraphicsPipelineTexture texture) => (IGraphicsTexture)GetOutput(texture);
 
-    /// <summary>Gets a retained typed buffer output after successful recording.</summary>
+    /// <summary>Gets a retained typed buffer output after successful GPU completion through ExecuteAsync.</summary>
     /// <typeparam name="T">The unmanaged element type.</typeparam>
     /// <param name="buffer">The explicitly marked or exported output.</param>
     /// <returns>The allocation, valid until its owner is disposed.</returns>
     public IGraphicsBuffer<T> GetBuffer<T>(GraphicsPipelineBuffer<T> buffer)
         where T : unmanaged => (IGraphicsBuffer<T>)GetOutput(buffer);
 
-    /// <summary>Gets a retained imported shader data output after successful recording.</summary>
+    /// <summary>Gets a retained imported shader data output after successful GPU completion through ExecuteAsync.</summary>
     /// <typeparam name="T">The application shader data structure.</typeparam>
     /// <param name="buffer">The explicitly marked or exported output.</param>
     /// <returns>The caller-owned allocation.</returns>
@@ -199,25 +202,23 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
         (_lifetimes ??= []).Add(lifetime);
     }
 
-    /// <summary>Allocates live temporary resources and records barriers and callbacks once.</summary>
-    /// <param name="commands">A same-device recording command buffer outside any active encoder.</param>
-    /// <remarks>Does not finish, submit or wait. On failure discard commands before disposing this plan.</remarks>
-    public void Record(IGraphicsCommandBuffer commands)
+    /// <summary>Executes this one-shot plan and awaits successful GPU completion with internally owned commands.</summary>
+    /// <param name="cancellationToken">Cancels before submission, or is propagated after submitted work has drained.</param>
+    /// <returns>Completion of GPU work and owned handle cleanup.</returns>
+    public ValueTask ExecuteAsync(CancellationToken cancellationToken = default) => ExecuteCoreAsync(null, cancellationToken);
+
+    /// <summary>Drains uncertain submitted work before retrying owned cleanup; never disposes the borrowed device.</summary>
+    /// <returns>The asynchronous retirement.</returns>
+    public async ValueTask DisposeAsync()
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_lifetimes?.OfType<IGraphicsPipelineAsyncPreparation>().Any(lifetime => lifetime.RequiresAsyncPreparation) == true)
+        if (_executing)
         {
-            throw new InvalidOperationException("Use RecordAsync for asynchronous preparation.");
+            throw new InvalidOperationException("Await execution before disposal.");
         }
 
-        RecordCoreAsync(commands, false, default).GetAwaiter().GetResult();
+        await DrainExecutionAsync().ConfigureAwait(false);
+        Dispose();
     }
-
-    /// <summary>Awaits live preparation before recording any commands; topology is already fixed and culled.</summary>
-    /// <param name="commands">A same-device recording command buffer outside any active encoder.</param>
-    /// <param name="cancellationToken">Cancels preparation; discard commands before retirement on failure.</param>
-    /// <returns>The one-shot preparation and recording operation.</returns>
-    public ValueTask RecordAsync(IGraphicsCommandBuffer commands, CancellationToken cancellationToken = default) => RecordCoreAsync(commands, true, cancellationToken);
 
     /// <summary>Disposes owned views and temporary allocations without waiting or disposing imports.</summary>
     /// <exception cref="InvalidOperationException">The recording has not completed or been discarded.</exception>
@@ -228,7 +229,7 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
             return;
         }
 
-        if (_recording)
+        if (_recording || _executing)
         {
             throw new InvalidOperationException("Await recording completion before retiring its resources.");
         }
@@ -237,6 +238,8 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
         {
             throw new InvalidOperationException("Complete GPU work or discard the command buffer before disposing its graph resources.");
         }
+
+        _execution?.Dispose();
 
         using GraphicsPipelineProfiling.ProfileScope? profile = GraphicsPipelineProfiling.Log.Begin(7, Run, _profileRunId, _profileFrameId, operation: 3);
         profile?.Add(10, 0);
@@ -287,6 +290,56 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
             }
         }
     }
+
+    /// <summary>Allocates live temporary resources and records barriers and callbacks once.</summary>
+    /// <param name="commands">A same-device recording command buffer outside any active encoder.</param>
+    /// <remarks>Does not finish, submit or wait. On failure discard commands before disposing this plan.</remarks>
+    internal void Record(IGraphicsCommandBuffer commands)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_lifetimes?.OfType<IGraphicsPipelineAsyncPreparation>().Any(lifetime => lifetime.RequiresAsyncPreparation) == true)
+        {
+            throw new InvalidOperationException("Use RecordAsync for asynchronous preparation.");
+        }
+
+        RecordCoreAsync(commands, false, default).GetAwaiter().GetResult();
+    }
+
+    /// <summary>Awaits live preparation before recording any commands; topology is already fixed and culled.</summary>
+    /// <param name="commands">A same-device recording command buffer outside any active encoder.</param>
+    /// <param name="cancellationToken">Cancels preparation; discard commands before retirement on failure.</param>
+    /// <returns>The one-shot preparation and recording operation.</returns>
+    internal ValueTask RecordAsync(IGraphicsCommandBuffer commands, CancellationToken cancellationToken = default) => RecordCoreAsync(commands, true, cancellationToken);
+
+    internal async ValueTask ExecuteCoreAsync(Action<IGraphicsCommandBuffer>? completed, CancellationToken token)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        IGraphicDevice device = _owner.Device ?? throw new InvalidOperationException("Graphics execution requires a bound device.");
+        if (_recorded || _executing || _execution is not null)
+        {
+            throw new InvalidOperationException("A graphics plan executes once without overlapping calls.");
+        }
+
+        token.ThrowIfCancellationRequested();
+        _executing = true;
+        _execution = new(device);
+        try
+        {
+            void Publish(IGraphicsCommandBuffer commands)
+            {
+                _gpuCompleted = true;
+                completed?.Invoke(commands);
+            }
+
+            await _execution.ExecuteAsync(commands => RecordCoreAsync(commands, true, token), Publish, token).ConfigureAwait(false);
+        }
+        finally
+        {
+            _executing = false;
+        }
+    }
+
+    internal ValueTask DrainExecutionAsync() => _execution?.DrainAsync() ?? ValueTask.CompletedTask;
 
     internal bool ContainsAllocation(object allocation) => _allocations.Values.Any(value => ReferenceEquals(value, allocation));
 
@@ -642,9 +695,12 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
     private object GetOutput(GraphicsPipelineResource resource)
     {
         CheckResource(resource);
-        if (!_successful || !_outputs.Contains(resource))
+
+        // Internal recording fixtures have no owned execution; public runs require actual GPU success.
+        bool completed = _execution is null ? _successful : _gpuCompleted;
+        if (_executing || !completed || !_outputs.Contains(resource))
         {
-            throw new InvalidOperationException("Only explicit outputs of a successfully recorded plan can be retrieved.");
+            throw new InvalidOperationException("Only explicit outputs of a successfully GPU-completed plan can be retrieved.");
         }
 
         return Resolve(resource);

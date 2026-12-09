@@ -104,11 +104,11 @@ public sealed partial class Drawing2DTests
                         var consumer = new Canvas2D();
                         consumer.Begin();
                         consumer.DrawImage(new(view, sampler), new(0, 0, 64, 4), new(0, 0, 64, 4));
-                        await session.RecordAsync(pair, (new DrawingRecording2D(canvas.End(), sourceTarget, resources), new DrawingRecording2D(consumer.End(), target, resources, imageInput: _ => initial)), commands);
+                        await session.ExecuteAsync(pair, (new DrawingRecording2D(canvas.End(), sourceTarget, resources), new DrawingRecording2D(consumer.End(), target, resources, imageInput: _ => initial)));
                     }
                     else
                     {
-                        await session.RecordAsync(renderer, new DrawingRecording2D(canvas.End(), target, resources), commands);
+                        await session.ExecuteAsync(renderer, new DrawingRecording2D(canvas.End(), target, resources));
                     }
 
                     commands.Barrier(new TextureBarrierDesc { Texture = texture, Range = new(0, 1, 0, 1), BeforeState = TextureState.ColorAttachment, AfterState = TextureState.CopySource, Before = color, After = copyRead });

@@ -246,7 +246,7 @@ public sealed class RendererResourceTests
             var canvas = new RenderGraphCanvas2D();
             canvas.Begin();
             surface.Record(canvas);
-            return await UiGraphFrame.AppendAsync(graph, canvas.End(), target, new(graph), DrawingCommandRenderers2D.CreateDefault(), reference);
+            return await UiGraphFrame.AppendAsync(null, graph, canvas.End(), target, new(graph), DrawingCommandRenderers2D.CreateDefault(), reference);
         }
     }
 

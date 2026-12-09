@@ -5,7 +5,7 @@ using Lumyte.Graphics.Pipelines;
 
 namespace Lumyte.Graphics.RenderGraph.Benchmark;
 
-/// <summary>Compares identical CPU-only sampled-resource recordings, including table materialization.</summary>
+/// <summary>Compares identical CPU-only sampled-resource executions with simulated submit and completion, including table materialization.</summary>
 [MemoryDiagnoser]
 [BenchmarkCategory("Screening", "Comparison")]
 public class SessionRecordingBenchmarks
@@ -36,28 +36,23 @@ public class SessionRecordingBenchmarks
         _session = new(_device, new GraphicsSessionLayoutBuilder().Build(), new());
     }
 
-    /// <summary>Records and retires a fresh independent graph and native table.</summary>
-    /// <returns>The asynchronous recording operation.</returns>
+    /// <summary>Executes and retires a fresh independent graph and native table.</summary>
+    /// <returns>The asynchronous execution through simulated completion.</returns>
     [Benchmark(Baseline = true)]
     public async ValueTask BaselineAsync()
     {
         using var builder = new GraphicsPipelineBuilder(_device);
         builder.Invoke(_template, new(_texture, null!));
         using CompiledGraphicsPipeline plan = builder.Compile();
-        using IGraphicsCommandBuffer commands = _device.CreateCommandBuffer(new());
-        await plan.RecordAsync(commands);
+        await plan.ExecuteAsync();
     }
 
-    /// <summary>Records into a serial session retaining the table, registrations and view.</summary>
-    /// <returns>The asynchronous recording operation.</returns>
+    /// <summary>Executes in a serial session retaining the table, registrations and view.</summary>
+    /// <returns>The asynchronous execution through simulated completion.</returns>
     [Benchmark]
-    public async ValueTask RetainedAsync()
-    {
-        using IGraphicsCommandBuffer commands = _device.CreateCommandBuffer(new());
-        await _session.RecordAsync(_template, _texture, commands);
-    }
+    public ValueTask RetainedAsync() => _session.ExecuteAsync(_template, _texture);
 
-    /// <summary>Releases all owners after every recorded command has been discarded.</summary>
+    /// <summary>Releases all owners after every execution has completed.</summary>
     /// <returns>The asynchronous retirement operation.</returns>
     [GlobalCleanup]
     public async ValueTask CleanupAsync()

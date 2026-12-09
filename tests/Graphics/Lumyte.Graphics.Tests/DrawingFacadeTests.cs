@@ -36,7 +36,7 @@ public sealed class DrawingFacadeTests
         for (int frame = 0; frame < 6; frame++)
         {
             using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
-            await session.RecordAsync(definition, (Commands(frame), target), commands);
+            await session.ExecuteAsync(definition, (Commands(frame), target));
             Assert.NotNull(definition.Image);
             Assert.True(definition.Image.Value.Texture.IsTransient);
             Assert.Equal(EffectColorSemantic.DisplayLinear, definition.Image.Value.ColorSemantic);

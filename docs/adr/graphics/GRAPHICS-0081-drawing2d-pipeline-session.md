@@ -6,7 +6,7 @@
 - 変更関係: 一部変更
 - 変更元: [GRAPHICS-0073の決定](GRAPHICS-0073-drawing2d-pipeline-components.md#決定)、[CORE-0014のGraphicsの持ち越しと呼び出し側の同期](../core/CORE-0014-pipeline-session-state.md#graphicsの持ち越しと呼び出し側の同期)
 - 変更対象: 2Dの実行間資産保持とSessionへの描画定義の受付
-- 継続する判断: 方針と命令の分離、共通部品への展開、描画順序、外部入力の借用、呼び出し側のGPU同期
+- 継続する判断: 方針と命令の分離、共通部品への展開、描画順序、外部入力の借用、借用入力の寿命
 
 ## 背景
 
@@ -54,18 +54,12 @@ using DrawingRenderer2D renderer =
     new StandardDrawingPipelineBuilder2D().Build(session);
 // 以下をフレームごとに実行する。
 var input = new DrawingRecording2D(list, target, resources);
-using (IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new()))
-{
-    await session.RecordAsync(renderer, input, commands);
-    commands.Finish();
-    using IGraphicsSubmission submission = device.Queue.Submit([commands]);
-    await submission.WaitAsync();
-}
+await session.ExecuteAsync(renderer, input);
 // この後にのみ次の記録、ResetAsync、DisposeAsyncを行う。
 // 入力資源はSessionの保持参照が解放されるまで生かす。
 ```
 
-Sessionは記録だけを行い、送信と待機を行わない。空の状態レイアウトでも資産を再利用でき、履歴画像の宣言を必須としない。既存の`AppendTo`とTemplateを渡す`RecordAsync`は残す。
+Sessionはcommand bufferとsubmissionを内部管理し、記録、Finish、送信、実GPU完了待機と安全な解放を行う。空の状態レイアウトでも資産を再利用でき、履歴画像の宣言を必須としない。既存の`AppendTo`とTemplate入力の経路を維持し、公開実行APIはどちらも`ExecuteAsync`へ統一する。公開Record/RecordAsyncとRenderer.CompleteRetainedは提供しない。
 
 ### 定義と一回実行の分離
 
@@ -75,12 +69,12 @@ Rendererは選択規則と不変の生成レシピを保持する。Templateに�
 
 ```text
 方針のBuild → Sessionに束縛したRenderer
-  → Session.RecordAsync(Renderer, 今回の入力, commands)
+  → Session.ExecuteAsync(Renderer, 今回の入力)
   → 入力のスナップショット、検査、選択規則の評価
   → 今回の共通Pipeline宣言と依存辺の生成
   → 専用アロケーターへの型付き割り当て要求、全体のCompile
-  → 必要な準備、転送、RecordAsync
-  → 呼び出し側のFinish、Submit、実完了確認
+  → 必要な準備、転送、ExecuteAsync
+  → 内部所有commandのFinish、Submit、実完了確認と解放
 ```
 
 責務は以下のように分ける。
@@ -90,13 +84,13 @@ Rendererは選択規則と不変の生成レシピを保持する。Templateに�
 - 一回実行は今回の入力、論理ハンドル、宣言、束縛、取消状態を持つ。過去の実行を捕捉した束縛は再利用しない。
 - 命令列は記録開始時にスナップショット化する。記録終了までの並行変更は禁止し、画像などの外部資源は別途借用する。
 
-別Sessionで同じ定義を使う例は以下のとおりである。`otherSession`と命令バッファの生成を省略する。
+別Sessionで同じ定義を使う例は以下のとおりである。`otherSession`の生成を省略する。
 
 ```csharp
-await session.RecordAsync(renderer, input, commands);
-// commandsの全使用を終了する。
+await session.ExecuteAsync(renderer, input);
+// awaitから戻った時点でGPU完了済み。
 // 別Sessionへ渡すと宣言・資源生成前に拒否する。
-// await otherSession.RecordAsync(renderer, input, otherCommands);
+// await otherSession.ExecuteAsync(renderer, input);
 // 方針だけを共有し、保持資産は独立する。
 ```
 
@@ -118,14 +112,14 @@ Rendererは自身の所有者へ直接アクセスする。Sessionへグラフ�
 公開呼び出し方は同じであり、アロケーターやキャッシュを公開しない。
 
 ```csharp
-await session.RecordAsync(renderer,
-    new DrawingRecording2D(firstList, target, resources), firstCommands);
-// firstCommandsの全使用終了後に実行する。
-await session.RecordAsync(renderer,
-    new DrawingRecording2D(largerList, target, resources), largerCommands);
-// largerCommandsの全使用終了後に、小さい命令列でも保有容量を利用する。
-await session.RecordAsync(renderer,
-    new DrawingRecording2D(smallerList, target, resources), smallerCommands);
+await session.ExecuteAsync(renderer,
+    new DrawingRecording2D(firstList, target, resources));
+// awaitでGPU完了後に実行する。
+await session.ExecuteAsync(renderer,
+    new DrawingRecording2D(largerList, target, resources));
+// GPU完了後に、小さい命令列でも保有容量を利用する。
+await session.ExecuteAsync(renderer,
+    new DrawingRecording2D(smallerList, target, resources));
 ```
 
 即時命令列の解析とグラフの宣言は毎回行う。保持Sceneでは明示的なノード改訂で解析と転送を省略し、グラフ宣言は毎回行う。画素結果、描画順序、最初のページだけのClear、レイヤー境界、背景効果の読み取り範囲を変更しない。
@@ -138,7 +132,7 @@ await session.RecordAsync(renderer,
 
 `DrawingPipelineResources2D`のシェーダーとパイプラインは借用サービスが直接所有する。今回の記録がその保持参照を受け取り、記録の退役時に返す。サービスをSessionへ移譲しない。Renderer内部の効果も宣言署名でネイティブ準備を検索せず、借用済みのモジュールがなければ今回の記録が生成・解放する。
 
-独立した汎用TemplateとRenderer外で宣言する画像効果のSession経路は従来のキー照合を維持する。両経路は共有容量、失敗後のReset要求、呼び出し側のGPU同期だけを共用し、Renderer所有データを汎用キャッシュへ戻さない。
+独立した汎用TemplateとRenderer外で宣言する画像効果のSession経路は従来のキー照合を維持する。両経路は共有容量、失敗後のReset要求、借用入力の寿命だけを共用し、Renderer所有データを汎用キャッシュへ戻さない。
 
 定義の契約は以下のとおりである。
 
@@ -156,7 +150,7 @@ second.AppendTo(builder, listB, finalTarget, resources,
     imageInput: _ => intermediateTarget.Image);
 ```
 
-変更後は、次の共通定義を`session.RecordAsync(definition, (listA, finalTarget), commands)`へ渡す。`first`と`second`は同じSessionで生成する。明示的な一回実行の`session.CreateBuilder()`にも同じ拡張メソッドを使える。
+変更後は、次の共通定義を`session.ExecuteAsync(definition, (listA, finalTarget))`へ渡す。`first`と`second`は同じSessionで生成する。明示的な一回実行の`session.CreateBuilder()`にも同じ拡張メソッドを使える。
 
 ```csharp
 using Lumyte.Graphics.Abstractions;
@@ -198,7 +192,7 @@ sealed class DrawingEffects(DrawingRenderer2D first, DrawingRenderer2D second,
                     → 後段Rendererの論理画像描画 → 外部宛先
 ```
 
-中間画像は生成元Rendererの専用所有者へ置き、そのviewは今回の共通記録が所有する。別Rendererの専用データへ子viewを保存して生成元画像の解放を妨げない。Renderer外の効果が生成する画像は受け側Pipelineが所有する。画像の割り当て位置もRendererの呼び出しごとに区別し、他のRendererの宣言数変更で中間画像を取り替えない。未使用の管理画像への描画は共通グラフで除去し、宣言時にはネイティブ資源を生成しない。画像効果の合成も内部資産の予測状態と容量予約を共用する。SessionはGPU完了を待たないため、次の記録と破棄の前に共通命令の全使用を終える。
+中間画像は生成元Rendererの専用所有者へ置き、そのviewは今回の共通記録が所有する。別Rendererの専用データへ子viewを保存して生成元画像の解放を妨げない。Renderer外の効果が生成する画像は受け側Pipelineが所有する。画像の割り当て位置もRendererの呼び出しごとに区別し、他のRendererの宣言数変更で中間画像を取り替えない。未使用の管理画像への描画は共通グラフで除去し、宣言時にはネイティブ資源を生成しない。画像効果の合成も内部資産の予測状態と容量予約を共用する。Sessionは共通命令のGPU完了まで待つため、await完了後に次の実行と破棄へ進める。
 
 - 不正な入力や宣言失敗では今回のbuilderを破棄する。途中の宣言を完成品として公開しない。
 
@@ -206,17 +200,17 @@ sealed class DrawingEffects(DrawingRenderer2D first, DrawingRenderer2D second,
 
 ### 所有権、容量、失敗
 
-GPUと記録済み命令の全使用終了は呼び出し側が保証する。SessionはCPU呼び出しの重複を拒否するが、GPU使用中かどうかを検出しない。
+公開ExecuteAsyncは内部commandのGPU完了とhandle解放までを所有する。SessionはGPU待機と解放を含む全操作の重複を拒否する。借用資源を別の外部命令でも使う場合、その外部使用終了は呼び出し側が保証する。
 
 保持と解放の条件は以下のとおりである。
 
 - 外部入力はビューやテーブルからの保持参照が残る間も生かす。差し替え後の記録が成功して旧参照の解放が終わるか、SessionのResetまたは破棄が成功するまで旧入力を破棄しない。
 - RendererのDisposeは新規受付を閉じ、そのRendererを含む記録済み実行を退役させ、その所有者の専用資産を解放する。即時経路の今回の引数テーブルとviewも共通記録の退役時に解放する。保持Sceneの生登録と借用入力の保持参照はノードの変更、ResetまたはRenderer破棄まで保持する。複数Rendererの共通記録は一つの再試行可能な退役所有者を共有し、参加Rendererの次の記録または破棄で一度だけ退役する。共通記録の全使用を先に終了する必要がある。他のRendererの独立した記録は退役させない。呼び出し側は先にGPUと記録済み命令の全使用を終える。他のRendererと履歴の資産は解放しない。解放失敗時はDisposeを再試行でき、成功後の再実行は何もしない。Session破棄は全スコープの受付を先に閉じて解放する。Resetは保持資産を解放するが未破棄Rendererの束縛を維持する。
 - 資産と保持メタデータをSessionの既存容量制限へ計上する。呼び出し所有者、型付き経路、割り当て位置は、未使用でネイティブ生成に到達しない場合も保持前に予約する。今回のview、sampler、テーブルとネイティブ準備も生成前に予約する。容量超過を例外にし、失敗した所有者と予約は再試行可能な寿命へ残す。
-- 記録失敗や取消では今回の候補を公開しない。命令を破棄して安全な使用終了を保証し、既存契約に従って`ResetAsync`してから再開する。
+- 送信前の失敗・取消では候補を公開しない。送信後の取消は取消不能のGPU待機を終えてから伝え、成功GPU状態と保持改訂は取消通知前に公開する。完了不明の失敗では内部handleと資産を保持し、`ResetAsync`または`DisposeAsync`で非同期drainと解放を再試行する。同期plan Disposeは使用中の資産を解放せず拒否する。
 - 解放失敗した所有者と容量予約は台帳に残す。次のResetまたは破棄で未解放分だけを再試行する。
 
-先の変更後の例は実完了を待ってから次回へ進む。待機の取消はGPU完了を意味しないため、待機が中断しただけで次回の記録やSession破棄を行うことは契約違反である。
+先の変更後の例ではExecuteAsyncが実完了まで待つ。呼び出し側が待機取消を理由に内部所有権を放棄する経路は設けない。借用deviceはSessionとplanが破棄しない。
 
 ### 再利用資産の同期状態と参照の寿命
 
@@ -224,10 +218,10 @@ Rendererの専用所有者は物理割り当ての最終状態とアクセス範
 
 状態の扱いは以下のとおりである。
 
-- 専用画像とバッファは記録成功後の状態を保有割り当てへ直接保存する。バッファのバリア、コピーと参照は今回の要求範囲を使い、保有容量まで暗黙に広げない。縮小後の未使用末尾には以前のアクセスが残るため、割り当ての保守的なアクセス範囲の和も保持して将来の容量内拡大へ備える。再生成とResetでは状態を消去し、解放失敗時は未解放資産とともに保持する。
+- 専用画像とバッファはGPU実行成功後の状態を保有割り当てへ直接保存する。バッファのバリア、コピーと参照は今回の要求範囲を使い、保有容量まで暗黙に広げない。縮小後の未使用末尾には以前のアクセスが残るため、割り当ての保守的なアクセス範囲の和も保持して将来の容量内拡大へ備える。再生成とResetでは状態を消去し、解放失敗時は未解放資産とともに保持する。
 - 今回の最初の実アクセスがHostWriteなら、準備中の新しいHostWriteを起点とする。既に完了した前回のGPU読み取りを、このHostWriteの後へ再挿入しない。
 - 借用入力は今回指定された初期状態を使う。Sessionの内部資産用の推定値で、外部入力の状態を上書きしない。
-- 保存した状態は命令が順に実行されることを前提とする。記録失敗や命令破棄の後は安全な使用終了とResetを要求し、Session自身が送信の成否を推測しない。
+- 保存した状態は命令が順に実行されることを前提とする。実行失敗の後は必要なdrainとResetを要求し、Sessionは内部submissionの実完了を確認してから状態を公開する。
 
 先の変更後の例では、同じ命令数で色だけを変えてもUploadとCopyを再実行する。二回目以降のGPU側バッファは、前回のShaderReadから今回のCopyWriteへ必要なバリアを持つ。GPU完了待ちを省略できることは意味しない。
 
@@ -256,9 +250,8 @@ Sessionの予約が返す参照は実行寿命の検査を持つ。Validationの
 +    // GPU同期、入力保持、失敗後のResetは本文の共通契約に従う。
 +    // 明示的な一回実行へSession識別を付与する。
 +    public GraphicsPipelineBuilder CreateBuilder();
-+    public ValueTask RecordAsync<TInput>(
++    public ValueTask ExecuteAsync<TInput>(
 +        IGraphicsPipelineDefinition<TInput> definition, TInput input,
-+        IGraphicsCommandBuffer commands,
 +        CancellationToken cancellationToken = default);
  }
 ```
@@ -429,9 +422,9 @@ builder.AppendDrawing(second, blurred, input.Target, resources,
     cancellationToken: cancellationToken);
 ```
 
-記録成功はGPU実行を意味しない。呼び出し側は`Finish`、`Submit`、`WaitAsync`の後、命令バッファ破棄前に`renderer.CompleteRetained(commands)`を呼ぶ。
-同じRendererの保留中の記録で、成功済みかつ`Completed`の命令だけを受け付ける。Sessionは送信や待機をしない。
-未確認、取消、失敗、破棄した記録は内容をcleanにしない。次の記録や登録変更の前には従来どおり全GPU使用終了を保証する。
+`await session.ExecuteAsync(definition, (lease, target))`が内部commandの生成、記録、Finish、Submit、実GPU完了待機を所有する。
+成功GPU完了時だけ保持内容を自動確定する。利用者向けのCompleteRetainedやcommand buffer引数は追加しない。
+送信前の失敗・取消とcull済みページはcleanにしない。送信後の取消でも実行が成功した内容は確定し、安全な解放後に取消を通知する。
 Resetは内容を無効化して次回全転送し、未破棄Rendererの束縛を維持する。未使用の管理画像は共通グラフでcullでき、準備が実行されなかったページを完了確認でcleanにしない。
 
 各安定ノードは独立したページ領域を直接所有する。局所変更ではそのノードのページだけを再解析・転送し、未変更ノードは幾何アップロードとCopyBufferと引数slot再書込みを行わない。
@@ -445,7 +438,7 @@ root/uniformのdriver転送、効果や他の即時Rendererの転送は別であ
 ノードIDの所有辞書と登録slotの更新は宣言全体の資産署名照合ではない。RendererのSHA・定義署名は復活させない。
 解析スナップショット、slotメタデータ、ページとネイティブ準備を共有容量へ計上し、解放失敗時は所有者を再試行可能に残す。
 
-最初の保持Scene経路は標準部品とSceneのtransform/clip、Sessionの`RecordAsync`に限定する。
+最初の保持Scene経路は標準部品とSceneのtransform/clip、Sessionの`ExecuteAsync`に限定する。
 custom選択規則と明示的な一回builderは保持Scene入力を拒否し、従来の即時flat/layer入力は維持する。
 Scene内の画像は元の借用viewを使い、記録開始時にSampled/ShaderReadとする。画像、samplerとサービスはGPU使用と保持参照の解放まで生かす。
 汎用TemplateとRenderer外の効果の既存16バイト以下の署名照合は引き続き独立して残す。

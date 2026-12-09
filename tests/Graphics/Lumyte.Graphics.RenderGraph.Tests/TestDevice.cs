@@ -23,7 +23,7 @@ internal class TestDevice : IGraphicDevice
 
     public DeviceCaps Caps => new() { ShaderTarget = ShaderTarget.SpirV, MaxColorAttachments = 8 };
 
-    public IGraphicsQueue Queue => throw new NotSupportedException();
+    public virtual IGraphicsQueue Queue => new ImmediateQueue();
 
     internal List<string> Lifetime { get; } = [];
 
@@ -72,7 +72,7 @@ internal class TestDevice : IGraphicDevice
 
     public IGraphicsSemaphore CreateSemaphore() => throw new NotSupportedException();
 
-    public IGraphicsCommandBuffer CreateCommandBuffer(CommandBufferDesc desc) => new RecordingCommands();
+    public virtual IGraphicsCommandBuffer CreateCommandBuffer(CommandBufferDesc desc) => new RecordingCommands();
 
     public TextureCopyLayout GetTextureCopyLayout(TextureFormat format) => throw new NotSupportedException();
 
@@ -106,6 +106,33 @@ internal class TestDevice : IGraphicDevice
         if (++_allocations == FailureOnAllocation)
         {
             throw new InvalidOperationException("Simulated allocation failure.");
+        }
+    }
+
+    private sealed class ImmediateQueue : IGraphicsQueue
+    {
+        public IGraphicsSubmission Submit(IReadOnlyList<IGraphicsCommandBuffer> commands)
+        {
+            foreach (RecordingCommands command in commands)
+            {
+                command.Submit();
+                command.Complete();
+            }
+
+            return new CompletedSubmission();
+        }
+
+        public IGraphicsSubmission Submit(QueueSubmitDesc desc) => Submit(desc.CommandBuffers);
+    }
+
+    private sealed class CompletedSubmission : IGraphicsSubmission
+    {
+        public SubmissionStatus Status => SubmissionStatus.Completed;
+
+        public ValueTask WaitAsync(CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+
+        public void Dispose()
+        {
         }
     }
 }

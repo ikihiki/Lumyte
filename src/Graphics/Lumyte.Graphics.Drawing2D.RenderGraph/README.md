@@ -69,21 +69,21 @@ run; admission never performs asynchronous preparation outside that run.
 
 ## Lifetime and compatibility
 
-Finish all GPU and recorded-command use before disposing a renderer. Disposal closes
+Await execution before disposing a renderer. Disposal closes
 admission and retires recordings involving that renderer, then releases its dedicated allocations; other renderers and history remain intact. Failed disposal can be retried.
 Session disposal closes all bound owners; Reset clears retained assets but preserves
 live bindings. A retained recording can contain repeated calls and distinct renderers linked by textures.
 Each invocation uses a distinct renderer-owned typed allocation arena;
 the shared graph still plans dependencies and barriers across those scopes.
 A common recording is retired exactly once at the next participating renderer boundary
-or disposal (retrying failed cleanup). Finish all use of that entire recording first;
+or disposal (retrying failed cleanup). Await the entire shared execution first;
 retirement does not release another renderer's retained assets or independent recordings. Explicit `session.CreateBuilder()` plans
 remain caller-owned and transient. Missing/foreign/closed sessions are rejected.
 The internal command-specific template closes after admission; its frame/schema
 wrappers are not public API. Cancellation, fault draining, culling, finite static
 budgets and retryable retirement are provided by the common pipeline engine.
-Caller code explicitly finishes/submits/waits its command buffer before retiring
-the compiled plan and borrowed resources.
+ExecuteAsync owns commands through GPU completion before returning; borrowed
+resources remain alive through their retained-reference lifetime.
 
 PipelineEffects uses the lower ImageEffects typed composition path. Arbitrary
 callback effects and resource-manager/custom legacy strategies keep their explicit
@@ -112,7 +112,7 @@ admissions.
 
 ## Sessionで繰り返し記録する
 
-同じRendererを`GraphicsPipelineSession.RecordAsync`へ渡すと、入力を毎回解析し、
+同じRendererを`GraphicsPipelineSession.ExecuteAsync`へ渡すと、入力を毎回解析し、
 Rendererが直接保有する型付きバッファ容量を使用する。view、引数テーブルと借用サービスの保持参照は毎回の記録が所有する。
 `AppendTo`による一回実行も引き続き利用できる。
 
@@ -121,16 +121,16 @@ await using var session = new GraphicsPipelineSession(
     device, new GraphicsSessionLayoutBuilder().Build(), new());
 using DrawingRenderer2D renderer =
     new StandardDrawingPipelineBuilder2D().Build(session);
-// list、target、resourcesとcommandsの生成は省略する。
-await session.RecordAsync(renderer,
-    new DrawingRecording2D(list, target, resources), commands);
-// 呼び出し側でFinish、Submit、GPU完了待機を行う。
-// 全使用終了後にのみ次回の記録、ResetAsync、DisposeAsyncを行う。
+// list、target、resourcesの生成は省略する。
+await session.ExecuteAsync(renderer,
+    new DrawingRecording2D(list, target, resources));
+// commandの生成、Finish、Submit、GPU完了待機はSessionが行う。
+// await完了後に次回の実行、ResetAsync、DisposeAsyncを行える。
 ```
 
-Sessionは送信もGPU待機もしない。外部画像と`DrawingPipelineResources2D`は、
+Sessionはcommand bufferとsubmissionを内部管理し、GPU完了まで待つ。外部画像と`DrawingPipelineResources2D`は、
 差し替え後の記録成功、ResetまたはSession破棄による保持参照の解放まで生かす。
-失敗した命令を破棄し、安全な使用終了を保証してから`ResetAsync`で再開する。
+実行失敗後は`ResetAsync`で回復する。完了が不明な場合は内部handleを保持してdrainを再試行し、使用中の資産を解放しない。
 Rendererは生成時のSessionに束縛され、別Sessionへの受付は拒否する。
 
 ### Effect-like renderer composition
@@ -163,7 +163,7 @@ sealed class DrawingEffects(DrawingRenderer2D first, DrawingRenderer2D second,
 ```
 
 Build both renderers with the same session and record the shared definition with
-`session.RecordAsync(definition, (list, finalTarget), commands)`. It also works in
+`session.ExecuteAsync(definition, (list, finalTarget))`. It also works in
 an explicitly transient `session.CreateBuilder()` plan. The existing
 `AppendOpacity(image, 0.5f)` extension can replace blur. No intermediate native
 texture, view, sampler, initial state or `imageInput` callback is supplied.
@@ -264,26 +264,25 @@ sealed class RetainedDrawing(DrawingRenderer2D renderer,
 
 // scene.Insert / ReplaceContent / SetTransform / SetClip modify stable nodes.
 using DrawingSceneReadLease2D lease = scene.Borrow();
-using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
-await session.RecordAsync(definition, (lease, target), commands);
-commands.Finish();
-using IGraphicsSubmission submission = device.Queue.Submit([commands]);
-await submission.WaitAsync();
-renderer.CompleteRetained(commands); // before commands.Dispose()
+await session.ExecuteAsync(definition, (lease, target)); // GPU完了、内部handle解放、保持内容の確定まで待つ。
 ```
 
-Keep the lease alive through asynchronous preparation. `CompleteRetained` accepts
-only the renderer's pending, successfully recorded, completed and undisposed
-command buffer. It never submits or waits. Without this acknowledgment, recordings
-remain dirty; recording, cancellation or command disposal alone does not prove GPU
-execution. Finish all previous GPU/recorded use before recording again or changing
-registrations. Reset discards retained content and forces a full upload next time.
+Keep the lease alive through awaited execution. The session creates/records/finishes/
+submits/waits and cleans up its own command buffer and submission. Retained revisions
+become clean automatically only after successful GPU completion; no public
+CompleteRetained or Record/RecordAsync API remains. Cancellation before submission
+prevents GPU work. After submission, execution drains without cancellation, commits
+successfully executed content, cleans handles, then propagates cancellation. A wait
+failure with uncertain completion retains handles and storage for asynchronous
+ResetAsync/DisposeAsync retry; synchronous plan disposal refuses pending work.
+Session admission stays busy through GPU wait and cleanup. Reset invalidates content
+and forces a full upload next time.
 Unused managed outputs remain cullable; completion never commits pages whose
 preparation was culled, so a later visible revision still uploads its data.
 
 Stable node identities own independent page arenas. Content/property revisions
 select changed nodes without serializing unchanged arrays or hashing their contents.
-Unchanged acknowledged nodes upload/copy no geometry and rewrite no argument slots.
+Unchanged successfully executed nodes upload/copy no geometry and rewrite no argument slots.
 A changed node rebuilds and transfers its pages; this is **node/page granularity**,
 not a per-command or byte-minimal edit algorithm. Reordering unchanged nodes changes
 draw order without geometry transfers; removing nodes releases their storage.
@@ -306,7 +305,7 @@ For a managed intermediate, use
 `AppendDrawing` overload. Descriptor and image semantics match the immediate facade.
 No native intermediate/view/sampler is required. The retained overload currently
 supports standard drawing components, scene transforms/clips and session
-`RecordAsync` only; custom selection policies and explicit transient builders reject
+`ExecuteAsync` only; custom selection policies and explicit transient builders reject
 it. Immediate flat/layered/custom-policy APIs remain available and fully upload.
 Sampled scene images use their original borrowed views and must begin in Sampled /
 ShaderRead state; keep images/samplers and drawing services alive through GPU use and

@@ -15,8 +15,8 @@ using var renderer = rendererResource.CreateRenderGraphRenderer(
 using var drawing = await parent.Append2D(renderer);
 parent.MarkOutput(graphTarget.Texture);
 using var plan = parent.Compile();
-plan.Record(commands);
-// submitとGPU完了を確認し、command、plan、drawingの順に解放する。
+await plan.ExecuteAsync();
+// ExecuteAsyncがGPU完了と内部command/submissionの解放まで待つ。その後planをDisposeする。
 ```
 
 起動時の`AddGraphics2D()`と`UseGraphicsShaders<Renderer2DResource>(vertex, fragment)`は純粋な2Dと共通です。

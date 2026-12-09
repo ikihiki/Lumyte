@@ -90,10 +90,10 @@ public static class DrawingPipelineExtensions
         return new(output, new(checked((int)target.PixelOrigin.X), checked((int)target.PixelOrigin.Y), checked((int)target.Description.Width), checked((int)target.Description.Height)), EffectColorSemantic.DisplayLinear);
     }
 
-    /// <summary>Draws a guarded retained scene into a managed image; acknowledge GPU completion with renderer.CompleteRetained.</summary>
+    /// <summary>Draws a guarded retained scene into a managed image; the session owns GPU completion and retained publication.</summary>
     /// <param name="builder">The retained receiving session graph.</param>
     /// <param name="renderer">A standard renderer bound to this session.</param>
-    /// <param name="scene">The read guard kept alive through RecordAsync.</param>
+    /// <param name="scene">The read guard kept alive through ExecuteAsync.</param>
     /// <param name="imageDescription">A sampled Rgba16Float attachment descriptor.</param>
     /// <param name="resources">The borrowed drawing services.</param>
     /// <param name="cancellationToken">Cancels declaration and preparation.</param>

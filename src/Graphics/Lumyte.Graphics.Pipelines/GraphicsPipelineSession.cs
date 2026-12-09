@@ -2,9 +2,9 @@ using Lumyte.Graphics.Abstractions;
 
 namespace Lumyte.Graphics.Pipelines;
 
-/// <summary>Owns serial recording history. The caller must finish all GPU and recorded-command use before recording, resetting or disposing again.</summary>
+/// <summary>Owns serial graphics execution, command buffers, GPU completion and retained history.</summary>
 
-/// <remarks>No submission, GPU completion query or synchronization is performed. CPU calls must not overlap.</remarks>
+/// <remarks>Calls must not overlap, including GPU waits and cleanup. Cancellation after submission drains GPU work before propagation.</remarks>
 public sealed class GraphicsPipelineSession : IAsyncDisposable
 {
     private readonly IGraphicDevice _device;
@@ -17,6 +17,7 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
 
     private readonly GraphicsHistoryTexture[] _current;
     private readonly GraphicsHistoryTexture[] _spare;
+    private CompiledGraphicsPipeline? _pendingExecution;
     private bool _closed;
     private bool _faulted;
     private bool _busy;
@@ -55,28 +56,26 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
         return new(_device) { Session = this };
     }
 
-    /// <summary>Records one invocation; success predicts resource states, not GPU completion.</summary>
-    /// <returns>The completed operation or declared value.</returns>
-    /// <param name="template">The immutable template to invoke.</param>
+    /// <summary>Executes one template invocation and awaits GPU completion using internally owned commands.</summary>
+    /// <typeparam name="TFrame">The input type.</typeparam>
+    /// <typeparam name="TOutput">The output type.</typeparam>
+    /// <param name="template">The immutable stateful template.</param>
     /// <param name="frame">The current borrowed input.</param>
-    /// <param name="commands">The caller-owned recording command buffer.</param>
-    /// <param name="cancellationToken">Cancels recording before publication.</param>
-    /// <typeparam name="TFrame">The frame input type.</typeparam>
-    /// <typeparam name="TOutput">The template output type.</typeparam>
-    public async ValueTask RecordAsync<TFrame, TOutput>(GraphicsPipelineTemplate<GraphicsStateInput<TFrame>, TOutput> template, TFrame frame, IGraphicsCommandBuffer commands, CancellationToken cancellationToken = default)
+    /// <param name="cancellationToken">Cancels before submission or after submitted work drains.</param>
+    /// <returns>Completion of GPU work, publication and owned command cleanup.</returns>
+    public ValueTask ExecuteAsync<TFrame, TOutput>(GraphicsPipelineTemplate<GraphicsStateInput<TFrame>, TOutput> template, TFrame frame, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(template);
-        await RecordCoreAsync(template.Definition, (builder, state) => builder.Invoke(template, new(frame, state)), commands, cancellationToken).ConfigureAwait(false);
+        return ExecuteCoreAsync(template.Definition, (builder, state) => builder.Invoke(template, new(frame, state)), cancellationToken);
     }
 
-    /// <summary>Declares and records one definition invocation without submission or GPU synchronization.</summary>
+    /// <summary>Declares and executes one definition, owning commands through successful GPU completion.</summary>
     /// <typeparam name="TInput">The borrowed input type.</typeparam>
-    /// <param name="definition">The immutable declaration recipe.</param>
-    /// <param name="input">The current borrowed input.</param>
-    /// <param name="commands">The recording destination.</param>
-    /// <param name="cancellationToken">Cancels declaration or recording.</param>
-    /// <returns>The recording operation.</returns>
-    public ValueTask RecordAsync<TInput>(IGraphicsPipelineDefinition<TInput> definition, TInput input, IGraphicsCommandBuffer commands, CancellationToken cancellationToken = default)
+    /// <param name="definition">The declaration recipe.</param>
+    /// <param name="input">The borrowed input, kept alive through this operation.</param>
+    /// <param name="cancellationToken">Cancels before submission or after submitted work drains.</param>
+    /// <returns>Completion of GPU work, publication and owned command cleanup.</returns>
+    public ValueTask ExecuteAsync<TInput>(IGraphicsPipelineDefinition<TInput> definition, TInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(definition);
         if (definition is IGraphicsSessionBoundDefinition bound)
@@ -84,27 +83,22 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
             bound.SessionScope.ValidateSession(this);
         }
 
-        return RecordCoreAsync(definition, Declare, commands, cancellationToken);
-
-        void Declare(GraphicsPipelineBuilder builder, GraphicsStateContext state)
-        {
-            definition.AppendTo(builder, input, cancellationToken);
-        }
+        return ExecuteCoreAsync(definition, (builder, _) => definition.AppendTo(builder, input, cancellationToken), cancellationToken);
     }
 
     /// <summary>Clears history and destroys unknown-state images after the caller ends all command use.</summary>
     /// <returns>The completed operation or declared value.</returns>
     /// <param name="cancellationToken">Cancels recording before publication.</param>
-    public ValueTask ResetAsync(CancellationToken cancellationToken = default)
+    public async ValueTask ResetAsync(CancellationToken cancellationToken = default)
     {
         Enter();
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
             _faulted = true;
+            await DrainPendingAsync().ConfigureAwait(false);
             Release();
             _faulted = false;
-            return ValueTask.CompletedTask;
         }
         finally
         {
@@ -114,7 +108,7 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
 
     /// <summary>Closes admission and releases owned storage; a failed release can be retried.</summary>
     /// <returns>The completed operation or declared value.</returns>
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_busy)
         {
@@ -130,8 +124,8 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
                 scope.Close();
             }
 
+            await DrainPendingAsync().ConfigureAwait(false);
             Release();
-            return ValueTask.CompletedTask;
         }
         finally
         {
@@ -202,12 +196,13 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
 
     internal void ValidateOpen() => ObjectDisposedException.ThrowIf(_closed, this);
 
-    private async ValueTask RecordCoreAsync(object definition, Action<GraphicsPipelineBuilder, GraphicsStateContext> declare, IGraphicsCommandBuffer commands, CancellationToken cancellationToken)
+    private async ValueTask ExecuteCoreAsync(object definition, Action<GraphicsPipelineBuilder, GraphicsStateContext> declare, CancellationToken cancellationToken)
     {
         Enter();
         GraphicsStateContext? state = null;
         GraphicsPipelineBuilder? builder = null;
         CompiledGraphicsPipeline? compiled = null;
+        bool published = false;
         try
         {
             if (_faulted)
@@ -239,48 +234,56 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
 ;
             declare(builder, state);
             compiled = builder.Compile();
-            await compiled.RecordAsync(commands, cancellationToken).ConfigureAwait(false);
+            _pendingExecution = compiled;
+            await compiled.ExecuteCoreAsync(Publish, cancellationToken).ConfigureAwait(false);
+            _pendingExecution = null;
 
-            foreach (GraphicsPipelineSessionScope scope in builder.SessionScopes)
+            void Publish(IGraphicsCommandBuffer completedCommands)
             {
-                scope.Complete();
-            }
-
-            _tables.Complete();
-            _assets.Complete();
-            compiled.PublishSessionStates();
-
-            // Resolve every imported history image, including read-only inputs, to its final predicted state.
-            var reads = new GraphicsHistoryTexture[_current.Length];
-            var writes = new GraphicsHistoryTexture[_current.Length];
-            for (int i = 0; i < reads.Length; i++)
-            {
-                reads[i] = Final(_current[i]);
-                writes[i] = Final(_spare[i]);
-            }
-
-            for (int i = 0; i < reads.Length; i++)
-            {
-                if (state.Written[i] && builder.SessionImportedTexture(_spare[i].Texture) is { } written && compiled.SessionWrote(written))
+                foreach (GraphicsPipelineSessionScope scope in builder.SessionScopes)
                 {
-                    (_current[i], _spare[i]) = (writes[i], reads[i]);
+                    scope.Complete();
                 }
-                else
-                {
-                    _current[i] = reads[i];
-                    _spare[i] = writes[i];
-                }
-            }
 
-            foreach (GraphicsPipelineSessionScope scope in builder.SessionScopes)
-            {
-                scope.Data.VisitRetained(owner =>
+                _tables.Complete();
+                _assets.Complete();
+                compiled.PublishSessionStates();
+
+                // Resolve every imported history image, including read-only inputs, to its final predicted state.
+                var reads = new GraphicsHistoryTexture[_current.Length];
+                var writes = new GraphicsHistoryTexture[_current.Length];
+                for (int i = 0; i < reads.Length; i++)
                 {
-                    if (owner is IGraphicsRendererRetainedState retained)
+                    reads[i] = Final(_current[i]);
+                    writes[i] = Final(_spare[i]);
+                }
+
+                for (int i = 0; i < reads.Length; i++)
+                {
+                    if (state.Written[i] && builder.SessionImportedTexture(_spare[i].Texture) is { } written && compiled.SessionWrote(written))
                     {
-                        retained.Recorded(commands);
+                        (_current[i], _spare[i]) = (writes[i], reads[i]);
                     }
-                });
+                    else
+                    {
+                        _current[i] = reads[i];
+                        _spare[i] = writes[i];
+                    }
+                }
+
+                foreach (GraphicsPipelineSessionScope scope in builder.SessionScopes)
+                {
+                    scope.Data.VisitRetained(owner =>
+                    {
+                        if (owner is IGraphicsRendererRetainedState retained)
+                        {
+                            retained.Recorded(completedCommands);
+                            retained.Complete(completedCommands);
+                        }
+                    });
+                }
+
+                published = true;
             }
 
             GraphicsHistoryTexture Final(GraphicsHistoryTexture value)
@@ -296,15 +299,15 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
         }
         catch
         {
-            _faulted = true;
+            _faulted = !published;
             throw;
         }
         finally
         {
             state?.Close();
 
-            // Recordings retain native resources until the caller has finished using their commands.
-            // Retire on the next safe session boundary, never query command-buffer state here.
+            // Keep reusable generation owners until the next session boundary. Failed execution
+            // also retains its owned handles; pending GPU work must drain before release.
             var retirement = new RecordingRetirement(compiled, builder);
             if (builder is { SessionScopes.Count: > 0 })
             {
@@ -319,6 +322,15 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
             }
 
             _busy = false;
+        }
+    }
+
+    private async ValueTask DrainPendingAsync()
+    {
+        if (_pendingExecution is { } pending)
+        {
+            await pending.DrainExecutionAsync().ConfigureAwait(false);
+            _pendingExecution = null;
         }
     }
 

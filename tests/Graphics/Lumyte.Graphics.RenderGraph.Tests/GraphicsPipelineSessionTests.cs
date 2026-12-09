@@ -45,7 +45,7 @@ public sealed class GraphicsPipelineSessionTests
         for (int i = 0; i < 3; i++)
         {
             using var commands = new RecordingCommands();
-            await session.RecordAsync(template, i, commands);
+            await session.ExecuteAsync(template, i);
         }
 
         Assert.Equal([false, true, true], reads);
@@ -55,18 +55,18 @@ public sealed class GraphicsPipelineSessionTests
         Assert.Throws<InvalidOperationException>(() => last!.Read(history));
         using (var failed = new RecordingCommands())
         {
-            await Assert.ThrowsAsync<InvalidOperationException>(() => session.RecordAsync(template, -1, failed).AsTask());
+            await Assert.ThrowsAsync<InvalidOperationException>(() => session.ExecuteAsync(template, -1).AsTask());
         }
 
         using (var rejected = new RecordingCommands())
         {
-            await Assert.ThrowsAsync<InvalidOperationException>(() => session.RecordAsync(template, 0, rejected).AsTask());
+            await Assert.ThrowsAsync<InvalidOperationException>(() => session.ExecuteAsync(template, 0).AsTask());
         }
 
         await session.ResetAsync();
         Assert.All(targets, texture => Assert.True(((TestTexture)texture).Disposed));
         using var next = new RecordingCommands();
-        await session.RecordAsync(template, 0, next);
+        await session.ExecuteAsync(template, 0);
         Assert.False(reads[^1]);
         Assert.Equal(3, device.Textures);
     }
@@ -85,7 +85,7 @@ public sealed class GraphicsPipelineSessionTests
         var author = new GraphicsPipelineTemplateBuilder();
         using GraphicsPipelineTemplate<GraphicsStateInput<int>, int> template = author.Compile<GraphicsStateInput<int>, int>(author.Input(new GraphicsInputStage<GraphicsStateInput<int>, int>(root)));
         using var commands = new RecordingCommands();
-        await Assert.ThrowsAsync<InvalidOperationException>(() => session.RecordAsync(template, 0, commands).AsTask());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => session.ExecuteAsync(template, 0).AsTask());
         Assert.Equal(0, device.Textures);
         await session.ResetAsync();
     }
@@ -120,14 +120,14 @@ public sealed class GraphicsPipelineSessionTests
         for (int i = 0; i < 2; i++)
         {
             using var commands = new RecordingCommands();
-            await session.RecordAsync(template, first, commands);
+            await session.ExecuteAsync(template, first);
         }
 
         Assert.Single(device.Tables);
         IArgumentTable retained = device.Tables[0];
         using (var commands = new RecordingCommands())
         {
-            await session.RecordAsync(template, second, commands);
+            await session.ExecuteAsync(template, second);
         }
 
         Assert.Equal(2, device.Tables.Count);
@@ -158,7 +158,7 @@ public sealed class GraphicsPipelineSessionTests
         for (int i = 0; i < 2; i++)
         {
             using var commands = new RecordingCommands();
-            await session.RecordAsync(template, i, commands);
+            await session.ExecuteAsync(template, i);
         }
 
         Assert.Equal([false, false], hasValues);

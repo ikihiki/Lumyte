@@ -69,11 +69,8 @@ public sealed partial class Drawing2DTests
         using var scene = new DrawingScene2D();
         DrawingNodeId2D left = scene.Insert(scene.Root, 0, RetainedContent(false, 1, false));
         DrawingNodeId2D right = scene.Insert(scene.Root, 1, RetainedContent(false, 1, true));
-        var definition = new RetainedNativeDefinition(renderer, resources);
+        var definition = new RetainedNativeDefinition(renderer, resources, readback);
         var copyRead = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyRead);
-        var copyWrite = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyWrite);
-        var host = new BarrierScope(PipelineStage.Host, ResourceAccess.HostRead);
-        var color = new BarrierScope(PipelineStage.ColorOutput, ResourceAccess.ColorWrite);
         for (int frame = 0; frame < 12; frame++)
         {
             if (frame == 2)
@@ -110,25 +107,13 @@ public sealed partial class Drawing2DTests
 
             using DrawingSceneReadLease2D lease = scene.Borrow();
             var target = new DrawingTarget2D { Description = description, Image = new(texture, frame == 0 ? TextureState.Undefined : TextureState.CopySource, frame == 0 ? default : copyRead), LoadOp = AttachmentLoadOp.Clear };
-            using (IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new()))
+            try
             {
-                try
-                {
-                    await session.RecordAsync(definition, (lease, target), commands);
-                }
-                catch (Exception error)
-                {
-                    throw new InvalidOperationException($"Retained frame {frame} failed.", error);
-                }
-
-                commands.Barrier(new TextureBarrierDesc { Texture = texture, Range = new(0, 1, 0, 1), BeforeState = TextureState.ColorAttachment, AfterState = TextureState.CopySource, Before = color, After = copyRead });
-                commands.Barrier(new BufferBarrierDesc<byte> { Buffer = readback.SliceElements(0, readback.Count), Before = frame == 0 ? default : host, After = copyWrite });
-                commands.CopyTextureToBuffer(new() { Texture = texture, Width = 64, Height = 4 }, new() { Buffer = readback.SliceElements(0, readback.Count), BytesPerRow = 512, RowsPerImage = 4 });
-                commands.Barrier(new BufferBarrierDesc<byte> { Buffer = readback.SliceElements(0, readback.Count), Before = copyWrite, After = host });
-                commands.Finish();
-                using IGraphicsSubmission submission = device.Queue.Submit([commands]);
-                await submission.WaitAsync();
-                renderer.CompleteRetained(commands);
+                await session.ExecuteAsync(definition, (lease, target));
+            }
+            catch (Exception error)
+            {
+                throw new InvalidOperationException($"Retained frame {frame} failed.", error);
             }
 
             await readback.MapAsync();
@@ -169,9 +154,17 @@ public sealed partial class Drawing2DTests
         return canvas.End();
     }
 
-    private sealed class RetainedNativeDefinition(DrawingRenderer2D renderer, DrawingPipelineResources2D resources) : IGraphicsPipelineDefinition<(DrawingSceneReadLease2D Scene, DrawingTarget2D Target)>
+    private sealed class RetainedNativeDefinition(DrawingRenderer2D renderer, DrawingPipelineResources2D resources, IGraphicsBuffer<byte> readback) : IGraphicsPipelineDefinition<(DrawingSceneReadLease2D Scene, DrawingTarget2D Target)>
     {
         public void AppendTo(GraphicsPipelineBuilder builder, (DrawingSceneReadLease2D Scene, DrawingTarget2D Target) input, CancellationToken cancellationToken = default)
-            => renderer.AppendTo(builder, input.Scene, input.Target, resources, cancellationToken);
+        {
+            renderer.AppendTo(builder, input.Scene, input.Target, resources, cancellationToken);
+            GraphicsPipelineTexture image = builder.GetOrImportTexture(input.Target.Image.Texture, input.Target.Image.InitialState, input.Target.Image.InitialScope);
+            GraphicsPipelineBuffer<byte> output = builder.ImportBuffer(readback, input.Target.Image.InitialState == TextureState.Undefined ? default : new(PipelineStage.Host, ResourceAccess.HostRead));
+            builder.AddPass("retained.readback", context => context.Commands.CopyTextureToBuffer(new() { Texture = context.GetTexture(image), Width = 64, Height = 4 }, new() { Buffer = context.GetBuffer(output).SliceElements(0, readback.Count), BytesPerRow = 512, RowsPerImage = 4 }))
+                .UseTexture(image, TextureState.CopySource, new(PipelineStage.Copy, ResourceAccess.CopyRead))
+                .UseBuffer(output, new(PipelineStage.Copy, ResourceAccess.CopyWrite));
+            builder.ExportBuffer(output, new(PipelineStage.Host, ResourceAccess.HostRead));
+        }
     }
 }

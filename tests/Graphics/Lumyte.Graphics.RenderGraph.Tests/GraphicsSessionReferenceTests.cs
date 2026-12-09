@@ -49,7 +49,7 @@ public sealed class GraphicsSessionReferenceTests
         for (int i = 0; i < 2; i++)
         {
             using var commands = new RecordingCommands();
-            await session.RecordAsync(template, texture, commands);
+            await session.ExecuteAsync(template, texture);
         }
 
         Assert.Single(device.Tables);

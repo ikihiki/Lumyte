@@ -60,7 +60,7 @@ public sealed partial class Drawing2DTests
             var target = new DrawingTarget2D { PixelOrigin = frame % 2 == 0 ? new(0, 0) : new(5, -3), Description = external, Image = new(texture, frame == 0 ? TextureState.Undefined : TextureState.CopySource, frame == 0 ? default : copyRead), LoadOp = AttachmentLoadOp.Clear };
             using (IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new()))
             {
-                await session.RecordAsync(definition, (canvas.End(), target), commands);
+                await session.ExecuteAsync(definition, (canvas.End(), target));
                 commands.Barrier(new TextureBarrierDesc { Texture = texture, Range = new(0, 1, 0, 1), BeforeState = TextureState.ColorAttachment, AfterState = TextureState.CopySource, Before = color, After = copyRead });
                 commands.Barrier(new BufferBarrierDesc<byte> { Buffer = readback.SliceElements(0, readback.Count), Before = frame == 0 ? default : host, After = copyWrite });
                 commands.CopyTextureToBuffer(new() { Texture = texture, Width = 64, Height = 4 }, new() { Buffer = readback.SliceElements(0, readback.Count), BytesPerRow = 512, RowsPerImage = 4 });
@@ -95,7 +95,7 @@ public sealed partial class Drawing2DTests
         var plain = new Canvas2D();
         plain.Begin();
         plain.FillRect(new(0, 0, 64, 4), new SRgba<float>(0, 1, 0, 1));
-        await session.RecordAsync(second, new DrawingRecording2D(plain.End(), new() { Description = external, Image = new(texture, TextureState.CopySource, copyRead), LoadOp = AttachmentLoadOp.Clear }, resources), final);
+        await session.ExecuteAsync(second, new DrawingRecording2D(plain.End(), new() { Description = external, Image = new(texture, TextureState.CopySource, copyRead), LoadOp = AttachmentLoadOp.Clear }, resources));
         final.Dispose();
     }
 

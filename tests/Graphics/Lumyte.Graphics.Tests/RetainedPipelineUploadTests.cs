@@ -28,53 +28,53 @@ public sealed class RetainedPipelineUploadTests
         DrawingNodeId2D[] nodes = Enumerable.Range(0, 4).Select(index => scene.Insert(scene.Root, index, Content(index, 1))).ToArray();
         var definition = new Definition(renderer, resources, repeat: true);
         DrawingTarget2D destination = Target(target, description);
-        await FrameAsync(session, renderer, definition, scene, destination, device);
+        await FrameAsync(session, definition, scene, destination);
         long full = device.Counters.UploadedBytes;
         long copies = device.Counters.Copies;
         Assert.True(full > 0);
         device.ResetCounters();
-        await FrameAsync(session, renderer, definition, scene, destination, device);
+        await FrameAsync(session, definition, scene, destination);
         Assert.Equal(0, device.Counters.UploadedBytes);
         Assert.Equal(0, device.Counters.Copies);
         Assert.Equal(0, device.ArgumentWrites);
         scene.ReplaceContent(nodes[1], Content(1, 1, blue: true));
         device.ResetCounters();
-        await FrameAsync(session, renderer, definition, scene, destination, device);
+        await FrameAsync(session, definition, scene, destination);
         Assert.InRange(device.Counters.UploadedBytes, 1, full - 1);
         Assert.InRange(device.Counters.Copies, 1, copies - 1);
         Assert.Equal(0, device.ArgumentWrites);
         scene.SetTransform(nodes[2], Matrix3x2.CreateTranslation(1, 0));
         device.ResetCounters();
-        await FrameAsync(session, renderer, definition, scene, destination, device);
+        await FrameAsync(session, definition, scene, destination);
         Assert.InRange(device.Counters.UploadedBytes, 1, full - 1);
         scene.ReplaceContent(nodes[1], Content(1, 64, blue: true));
         device.ResetCounters();
-        await FrameAsync(session, renderer, definition, scene, destination, device);
+        await FrameAsync(session, definition, scene, destination);
         Assert.True(device.ArgumentWrites > 0);
         device.ResetCounters();
-        await FrameAsync(session, renderer, definition, scene, destination, device);
+        await FrameAsync(session, definition, scene, destination);
         Assert.Equal(0, device.Counters.UploadedBytes);
         Assert.Equal(0, device.Counters.Copies);
         Assert.Equal(0, device.ArgumentWrites);
         scene.Move(nodes[1], scene.Root, 3);
         device.ResetCounters();
-        await FrameAsync(session, renderer, definition, scene, destination, device);
+        await FrameAsync(session, definition, scene, destination);
         Assert.Equal(0, device.Counters.UploadedBytes);
         scene.Remove(nodes[0]);
         device.ResetCounters();
-        await FrameAsync(session, renderer, definition, scene, destination, device);
+        await FrameAsync(session, definition, scene, destination);
         Assert.Equal(0, device.Counters.UploadedBytes);
         await session.ResetAsync();
         device.ResetCounters();
-        await FrameAsync(session, renderer, definition, scene, destination, device);
+        await FrameAsync(session, definition, scene, destination);
         Assert.True(device.Counters.UploadedBytes > 0);
         Assert.True(device.ArgumentWrites > 0);
     }
 
-    /// <summary>Discarded or unacknowledged recordings do not become clean; cancellation/reset rebuilds uploads.</summary>
+    /// <summary>Successful execution automatically retains clean content; cancellation and foreign sessions cannot publish changes.</summary>
     /// <returns>The completed failure checks.</returns>
     [Fact]
-    public async Task UnacknowledgedCanceledAndForeignRecordsStayDirtyAsync()
+    public async Task CompletedExecutionAndCanceledForeignCallsPreserveStateAsync()
     {
         using var device = new CpuGraphicsDevice();
         using var resources = new DrawingPipelineResources2D(device);
@@ -86,26 +86,23 @@ public sealed class RetainedPipelineUploadTests
         scene.Insert(scene.Root, 0, Content(0, 1));
         var definition = new Definition(renderer, resources);
         DrawingTarget2D destination = Target(target, description);
-        await FrameAsync(session, renderer, definition, scene, destination, device, acknowledge: false);
+        await FrameAsync(session, definition, scene, destination);
         device.ResetCounters();
-        await FrameAsync(session, renderer, definition, scene, destination, device);
-        Assert.True(device.Counters.UploadedBytes > 0);
+        await FrameAsync(session, definition, scene, destination);
+        Assert.Equal(0, device.Counters.UploadedBytes);
         using (DrawingSceneReadLease2D lease = scene.Borrow())
-        using (IGraphicsCommandBuffer canceled = device.CreateCommandBuffer(new()))
         {
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => session.RecordAsync(definition, (lease, destination), canceled, new CancellationToken(true)).AsTask());
-            Assert.Throws<InvalidOperationException>(() => renderer.CompleteRetained(canceled));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => session.ExecuteAsync(definition, (lease, destination), new CancellationToken(true)).AsTask());
         }
 
         await session.ResetAsync();
         device.ResetCounters();
-        await FrameAsync(session, renderer, definition, scene, destination, device);
+        await FrameAsync(session, definition, scene, destination);
         Assert.True(device.Counters.UploadedBytes > 0);
         await using var other = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
         using DrawingSceneReadLease2D foreignLease = scene.Borrow();
-        using IGraphicsCommandBuffer foreign = device.CreateCommandBuffer(new());
         device.ResetCounters();
-        await Assert.ThrowsAsync<InvalidOperationException>(() => other.RecordAsync(definition, (foreignLease, destination), foreign).AsTask());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => other.ExecuteAsync(definition, (foreignLease, destination)).AsTask());
         Assert.Equal(0, device.Counters.UploadedBytes);
     }
 
@@ -133,14 +130,7 @@ public sealed class RetainedPipelineUploadTests
             }
 
             using DrawingSceneReadLease2D lease = scene.Borrow();
-            using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
-            await session.RecordAsync(definition, (lease, Target(target, description)), commands);
-            commands.Finish();
-            using IGraphicsSubmission submission = device.Queue.Submit([commands]);
-            await submission.WaitAsync();
-            Assert.Throws<InvalidOperationException>(() => second.CompleteRetained(commands));
-            first.CompleteRetained(commands);
-            Assert.Throws<InvalidOperationException>(() => first.CompleteRetained(commands));
+            await session.ExecuteAsync(definition, (lease, Target(target, description)));
         }
 
         long live = device.Counters.LiveResources;
@@ -219,12 +209,7 @@ public sealed class RetainedPipelineUploadTests
 
             device.ResetCounters();
             using DrawingSceneReadLease2D lease = scene.Borrow();
-            using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
-            await session.RecordAsync(definition, (lease, Target(target, description)), commands);
-            commands.Finish();
-            using IGraphicsSubmission submission = device.Queue.Submit([commands]);
-            await submission.WaitAsync();
-            first.CompleteRetained(commands);
+            await session.ExecuteAsync(definition, (lease, Target(target, description)));
             if (definition.Consume)
             {
                 Assert.True(device.Counters.UploadedBytes > 0);
@@ -236,6 +221,11 @@ public sealed class RetainedPipelineUploadTests
             }
         }
     }
+
+    /// <summary>The retained renderer requires no public command-buffer acknowledgment.</summary>
+    [Fact]
+    public void RetainedAcknowledgmentIsNotPublic()
+        => Assert.Null(typeof(DrawingRenderer2D).GetMethod("CompleteRetained"));
 
     private static TextureDesc Description() => new() { Width = 64, Height = 4, Format = TextureFormat.Rgba16Float, Usage = TextureUsage.RenderAttachment | TextureUsage.Sampled };
 
@@ -253,18 +243,10 @@ public sealed class RetainedPipelineUploadTests
         return canvas.End();
     }
 
-    private static async Task FrameAsync(GraphicsPipelineSession session, DrawingRenderer2D renderer, Definition definition, DrawingScene2D scene, DrawingTarget2D target, CpuGraphicsDevice device, bool acknowledge = true)
+    private static async Task FrameAsync(GraphicsPipelineSession session, Definition definition, DrawingScene2D scene, DrawingTarget2D target)
     {
         using DrawingSceneReadLease2D lease = scene.Borrow();
-        using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
-        await session.RecordAsync(definition, (lease, target), commands);
-        commands.Finish();
-        using IGraphicsSubmission submission = device.Queue.Submit([commands]);
-        await submission.WaitAsync();
-        if (acknowledge)
-        {
-            renderer.CompleteRetained(commands);
-        }
+        await session.ExecuteAsync(definition, (lease, target));
     }
 
     private sealed class Effects(DrawingRenderer2D first, DrawingRenderer2D second, DrawingPipelineResources2D resources, TextureDesc description, Lifetime lifetime) : IGraphicsPipelineDefinition<(DrawingSceneReadLease2D Scene, DrawingTarget2D Target)>
