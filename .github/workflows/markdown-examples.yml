@@ -1,0 +1,44 @@
+name: Executable Markdown example
+on:
+  pull_request:
+    paths:
+      - 'docs/examples/**'
+      - 'tools/markdown/run_example.py'
+      - 'tools/markdown/test_*example*.py'
+      - 'src/Core/Lumyte.Signals/**'
+      - 'Directory.Build.*'
+      - 'global.json'
+      - 'NuGet.config'
+      - '.editorconfig'
+      - 'stylecop.json'
+      - '.github/workflows/markdown-examples.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'docs/examples/**'
+      - 'tools/markdown/run_example.py'
+      - 'tools/markdown/test_*example*.py'
+      - 'src/Core/Lumyte.Signals/**'
+      - 'Directory.Build.*'
+      - 'global.json'
+      - 'NuGet.config'
+      - '.editorconfig'
+      - 'stylecop.json'
+      - '.github/workflows/markdown-examples.yml'
+permissions:
+  contents: read
+jobs:
+  signals-example:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          global-json-file: global.json
+      - name: Check extraction grammar
+        run: python3 -m unittest discover -s tools/markdown -p test_run_example.py -v
+      - name: Run the document and prove runtime and compilation failures propagate
+        run: python3 -m unittest discover -s tools/markdown -p test_example_execution.py -v

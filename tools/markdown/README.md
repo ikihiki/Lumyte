@@ -33,3 +33,25 @@ node tools/markdown/adr-rules.test.mjs
 lintは文章の意味や設計判断の正しさを判定しない。特に、利用例が同じ目的の変更前後か、必要な所有権や失敗条件を省いていないか、過去ADRが基準コミットに存在するか、ソースの説明がその時点のコードと一致するかはレビューで確認する。
 
 Gitの履歴取得やネットワーク通信はlint中に行わない。浅いcheckoutでも書式検査は同じように実行できる。基準SHAの存在・一意性、参照時点、ソースURLのファイル実在は、レビュー時にGitで確認する。識別子や節名の単なる本文への言及から、将来の判断への依存を自動で判定することもしない。
+
+## 実行可能なMarkdownの最小例
+
+[Signalsの例](../../docs/examples/signals/README.md)では、本文に直接書いたC#を
+`run_example.py`で抽出し、通常の.NETプログラムとしてコンパイル・実行する。
+生成物は`artifacts/markdown-examples/`以下に置き、製品コードは明示したProjectReferenceで参照する。
+MarkdownのC#と別ファイルのサンプルコードを二重管理しない。
+
+既存候補の[Try .NET](https://github.com/dotnet/try)はretiringの案内があり、
+[MarkdownSnippets](https://github.com/SimonCropp/MarkdownSnippets)はコードからMarkdownへの同期が主目的で、
+今回のMarkdown正本の実行とは方向が異なる。この試作ではトップレベルの明示フェンスだけを扱う
+小さな抽出処理を用意し、汎用Markdownパーサーやサイト生成器は導入しない。
+
+```sh
+python3 -m unittest discover -s tools/markdown -p test_run_example.py -v
+python3 -m unittest discover -s tools/markdown -p test_example_execution.py -v
+```
+
+後者は実際のSDKを使い、成功・期待結果の不一致・コンパイルエラーと元Markdown行の対応を検証する。
+SDKをPATHで指定できない場合は`LUMYTE_EXAMPLE_DOTNET`に実行ファイルを指定する。
+`.github/workflows/markdown-examples.yml`もこの2つを実行する。
+既存のCPU／integration／GPUレーンやSignalsのsample・AOT検証は変更しない。
