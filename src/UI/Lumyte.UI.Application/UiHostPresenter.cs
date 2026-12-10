@@ -98,7 +98,8 @@ internal sealed partial class UiHostPresenter : IDisposable
             throw new NotSupportedException("The target cannot present opaque sRGB content.");
         }
 
-        return new() { Width = checked((uint)width), Height = checked((uint)height), Format = format, Usage = TextureUsage.RenderAttachment | (caps.SupportedUsage & TextureUsage.CopySource), AlphaMode = SurfaceAlphaMode.Opaque };
+        PresentMode mode = Environment.GetEnvironmentVariable("LUMYTE_UI_PRESENT_MODE") == "Immediate" && caps.PresentModes.Contains(PresentMode.Immediate) ? PresentMode.Immediate : PresentMode.Fifo;
+        return new() { Width = checked((uint)width), Height = checked((uint)height), Format = format, Usage = TextureUsage.RenderAttachment | (caps.SupportedUsage & TextureUsage.CopySource), AlphaMode = SurfaceAlphaMode.Opaque, PresentMode = mode };
     }
 
     internal async ValueTask PrepareCandidateAsync(DrawingSnapshot2D commands, uint width, uint height)
@@ -243,7 +244,7 @@ internal sealed partial class UiHostPresenter : IDisposable
 
                 UiApplicationProfiling.Scope? recordProfile = activeProfile = UiApplicationProfiling.Begin(11);
                 IGraphicsTextureView display = frame.Own(image.Texture.CreateView());
-                IGraphicsCommandBuffer commands = frame.Own(_device.CreateCommandBuffer(new()));
+                IGraphicsCommandBuffer commands = frame.Own(_device.CreateCommandBuffer(new() { Label = "ui-present" }));
                 var color = new BarrierScope(PipelineStage.ColorOutput, ResourceAccess.ColorWrite);
                 var sample = new BarrierScope(PipelineStage.FragmentShader, ResourceAccess.ShaderRead);
                 if (frame.Retained is not null)

@@ -217,6 +217,8 @@ MapのCPU内容cacheは、既定で汎用の仮想viewportを使う。`LUMYTE_VI
 
 `desktop --openfreemap --font <font.ttf> --map-detail Dense --scene-viewport`は、Mapのタイルローカル命令をScene所有Viewportへ登録し、共通`DrawingRenderer2D`と`GraphicsPipelineSession`で描画する。`--fill-method`とは同時指定しない。
 
+Windowsでは`LUMYTE_UI_GRAPHICS_BACKEND=Direct3D12`で実ウィンドウのDirectX12提示を選べる。`--profile-input <output.json>`の`desktopFrames`はUIプロファイルの実測時間を保存する。stage 8は描画・提示・完了待ち、9は描画準備（Scene描画とGPU完了待ちを含む）、13はPresent呼び出し、14は提示用submission待ち、15はimage release待ちを表す。CPU専用時間や表示器の走査完了時刻ではない。`LUMYTE_MAP_INPUT_STEPS`と`LUMYTE_MAP_INPUT_IDLE_SECONDS`で入力数と静止秒数を変更できる（既定60回・2秒）。
+
 ```csharp
 using DrawingRenderer2D renderer = new DrawingPipelineBuilder2D()
     .Use(DrawingPipelineComponents2D.GpuScanline)

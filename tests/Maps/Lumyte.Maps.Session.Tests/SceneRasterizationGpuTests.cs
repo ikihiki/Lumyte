@@ -1,3 +1,4 @@
+using System.Numerics;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Direct3D12;
 using Lumyte.Graphics.Drawing2D;
@@ -12,6 +13,64 @@ namespace Lumyte.Maps.Session.Tests;
 /// <summary>Checks raster component exchange without changing scene, camera or session inputs.</summary>
 public sealed class SceneRasterizationGpuTests
 {
+    /// <summary>Translated and scaled scanline viewports keep fills and thick strokes away from fixed UI.</summary>
+    /// <returns>The real-device clipping checks.</returns>
+    [MapGpuFact]
+    [Trait("Execution", "Gpu")]
+    public async Task ScanlineStrokeRespectsViewportClipAsync()
+    {
+        using var device = Direct3D12Device.Create(new() { EnableDebugLayer = true });
+        using var resources = new DrawingPipelineResources2D(device);
+        TextureDesc description = new() { Width = 80, Height = 64, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.RenderAttachment | TextureUsage.CopySource };
+        using IGraphicsTexture texture = device.CreateTexture(description);
+        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
+        using DrawingRenderer2D renderer = new DrawingPipelineBuilder2D().Use(DrawingPipelineComponents2D.GpuScanline).Build(session);
+        using var scene = new DrawingScene2D();
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        canvas.FillRect(new(0, 0, 80, 64), new SRgba<float>(0, 0, 1, 1));
+        scene.Insert(scene.Root, 0, canvas.End());
+        DrawingNodeId2D group = scene.AddGroup(scene.Root, 1);
+        scene.SetTransform(group, Matrix3x2.CreateTranslation(8, 8) * Matrix3x2.CreateScale(1.5f));
+        DrawingViewport2D viewport = scene.AddViewport(group, 0, new(0, 0, 32, 24));
+        var path = new PathBuilder2D();
+        path.MoveTo(new(-16, 12));
+        path.LineTo(new(48, 12));
+        canvas.Begin();
+        canvas.FillPath(Box(), new SRgba<float>(0, 1, 0, 1));
+        canvas.StrokePath(path.Build(), new SRgba<float>(1, 0, 0, 1), new() { Width = 12 });
+        viewport.Insert(0, canvas.End(), new(0, 0, 32, 24));
+        foreach (DrawingCamera2D camera in new[] { new DrawingCamera2D(0, 0, 1), new(3, 0, 1), new(3, 0, 2), new(0, 0, 1) })
+        {
+            viewport.SetCamera(camera);
+            byte[] pixels = await RenderAsync(device, session, renderer, resources, scene, texture, description);
+            for (int y = 0; y < 64; y++)
+            {
+                for (int x = 0; x < 80; x++)
+                {
+                    if (x < 12 || x >= 60 || y < 12 || y >= 48)
+                    {
+                        int offset = ((y * 80) + x) * 4;
+                        Assert.True(pixels[offset] == 0 && pixels[offset + 1] == 0 && pixels[offset + 2] == 255 && pixels[offset + 3] == 255, $"Viewport leaked at ({x}, {y}), camera {camera}.");
+                    }
+                }
+            }
+
+            Assert.True(pixels[((30 * 80) + 30) * 4] != 0 || pixels[(((30 * 80) + 30) * 4) + 1] != 0, "Viewport content must still be visible.");
+        }
+
+        static Path2D Box()
+        {
+            var box = new PathBuilder2D();
+            box.MoveTo(new(-16, -16));
+            box.LineTo(new(48, -16));
+            box.LineTo(new(48, 40));
+            box.LineTo(new(-16, 40));
+            box.Close();
+            return box.Build();
+        }
+    }
+
     /// <summary>Direct3D12 raster policies preserve holes, fixed foreground and offscreen revisits; Wgpu retains scanline assets across frames.</summary>
     /// <returns>The real-device pixel comparisons.</returns>
     [MapGpuFact]

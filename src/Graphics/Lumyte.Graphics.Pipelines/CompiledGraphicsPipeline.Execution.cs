@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Text.Json;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Pipelines;
 
@@ -61,6 +63,8 @@ public sealed partial class CompiledGraphicsPipeline
         private readonly CompiledPipelinePlan<RecordingEnvironment> _root;
         private readonly GraphicsPreparationStep[] _initializers;
         private readonly GraphicsPipelineTemplateInstance[] _instances;
+        private readonly string? _diagnosticPath = Environment.GetEnvironmentVariable("LUMYTE_GRAPH_RECORD_DIAGNOSTICS");
+        private readonly List<object> _diagnosticSteps = [];
         private int _entered;
         private GraphicsPipelinePreparationContext? _context;
 
@@ -145,12 +149,14 @@ public sealed partial class CompiledGraphicsPipeline
             {
                 if (callSiteId == 0)
                 {
+                    long diagnosticStarted = _diagnosticPath is null ? 0 : Stopwatch.GetTimestamp();
                     foreach (GraphicsPipelineResource resource in _owner._passes.SelectMany(pass => pass.Uses).Select(use => use.Resource).Distinct())
                     {
                         _owner.EnsureAllocation(resource);
                     }
 
                     _context = new(_owner, Array.AsReadOnly(_owner._passes.Select(pass => pass.Identity).ToArray()), _owner._passes.ToDictionary(pass => pass.Identity, pass => pass.Uses));
+                    TraceStep("allocate", "resources", diagnosticStarted);
                     completion.TryComplete();
                 }
                 else
@@ -169,7 +175,9 @@ public sealed partial class CompiledGraphicsPipeline
 
                 if (drawingIndex < _owner._passes.Count)
                 {
+                    long diagnosticStarted = _diagnosticPath is null ? 0 : Stopwatch.GetTimestamp();
                     _owner.RecordPass(Commands, drawingIndex);
+                    TraceStep("record", _owner._passes[drawingIndex].Identity.Name, diagnosticStarted);
                 }
                 else
                 {
@@ -188,6 +196,11 @@ public sealed partial class CompiledGraphicsPipeline
             while (_entered != 0)
             {
                 _instances[--_entered].ExitRun();
+            }
+
+            if (_diagnosticPath is not null)
+            {
+                File.AppendAllText(_diagnosticPath, JsonSerializer.Serialize(new { completedTimestamp = Stopwatch.GetTimestamp(), steps = _diagnosticSteps }) + Environment.NewLine);
             }
         }
 
@@ -266,11 +279,12 @@ public sealed partial class CompiledGraphicsPipeline
         private async Task CompletePreparationAsync(GraphicsPreparationStep step, PipelineStageCompletionToken completion)
         {
             Task? work = null;
+            long diagnosticStarted = _diagnosticPath is null ? 0 : Stopwatch.GetTimestamp();
             try
             {
                 work = step.Run(_context!, _asynchronous, _token).AsTask();
                 await work.ConfigureAwait(false);
-
+                TraceStep("prepare", step.Name, diagnosticStarted);
                 completion.TryComplete();
             }
             catch (OperationCanceledException) when (work?.IsCanceled == true)
@@ -280,6 +294,14 @@ public sealed partial class CompiledGraphicsPipeline
             catch (Exception error)
             {
                 completion.TryFail(error);
+            }
+        }
+
+        private void TraceStep(string kind, string name, long started)
+        {
+            if (_diagnosticPath is not null)
+            {
+                _diagnosticSteps.Add(new { kind, name, milliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds });
             }
         }
     }

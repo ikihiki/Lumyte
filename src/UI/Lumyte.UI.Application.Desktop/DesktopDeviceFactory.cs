@@ -1,4 +1,5 @@
 using Lumyte.Graphics.Abstractions;
+using Lumyte.Graphics.Direct3D12;
 using Lumyte.Graphics.Hosting;
 using Lumyte.Graphics.Wgpu;
 
@@ -16,9 +17,16 @@ internal sealed class DesktopDeviceFactory : IGraphicsDeviceFactory
 
     public async ValueTask<IGraphicsDeviceOwner> CreateAsync(CancellationToken cancellationToken = default)
     {
-        IGraphicDevice device = _dispatcher.CheckAccess() ? WgpuDevice.Create() : await _dispatcher.InvokeAsync<IGraphicDevice>(() => WgpuDevice.Create(), cancellationToken);
+        IGraphicDevice device = _dispatcher.CheckAccess() ? CreateDevice() : await _dispatcher.InvokeAsync<IGraphicDevice>(CreateDevice, cancellationToken);
         return new Owner(device, _dispatcher);
     }
+
+    private static IGraphicDevice CreateDevice() => Environment.GetEnvironmentVariable("LUMYTE_UI_GRAPHICS_BACKEND") switch
+    {
+        null or "" or "Wgpu" => WgpuDevice.Create(),
+        "Direct3D12" when OperatingSystem.IsWindows() => Direct3D12Device.Create(new()),
+        _ => throw new UiApplicationException("graphics-backend-unavailable"),
+    };
 
     private sealed class Owner(IGraphicDevice device, IUiDispatcher dispatcher) : IGraphicsDeviceOwner
     {

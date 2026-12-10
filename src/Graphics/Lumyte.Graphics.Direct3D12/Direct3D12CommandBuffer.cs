@@ -7,11 +7,13 @@ internal sealed unsafe partial class Direct3D12CommandBuffer : IGraphicsCommandB
     private readonly List<IDisposable> _bindings = [];
     private readonly HashSet<Direct3D12ShaderBinding> _argumentBindings = [];
     private readonly Direct3D12Device _owner;
+    private readonly string? _label;
     private object? _active;
 
-    internal Direct3D12CommandBuffer(Direct3D12Device owner)
+    internal Direct3D12CommandBuffer(Direct3D12Device owner, string? label = null)
     {
         _owner = owner;
+        _label = label;
 
         Initialize();
     }

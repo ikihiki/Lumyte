@@ -89,7 +89,7 @@ internal sealed unsafe partial class Direct3D12CommandBuffer
         }
 
         _owner.Check(NativeMethods.CommandsTimingRead(Native, out double milliseconds));
-        File.AppendAllText(_timingPath, System.Text.Json.JsonSerializer.Serialize(new { totalMilliseconds = milliseconds, scope = "whole-command-buffer" }) + Environment.NewLine);
+        File.AppendAllText(_timingPath, System.Text.Json.JsonSerializer.Serialize(new { totalMilliseconds = milliseconds, scope = "whole-command-buffer", label = _label, completedTimestamp = System.Diagnostics.Stopwatch.GetTimestamp() }) + Environment.NewLine);
         _timingRecorded = true;
     }
 

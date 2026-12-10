@@ -1,0 +1,51 @@
+[
+  {
+    "File": "initial.png",
+    "Width": 1536,
+    "Height": 1152,
+    "UiBandSha256": "370C079C863A7EF726ADB55D2801F88AC383847A73C17EEDD2D18AB402A5FAD1",
+    "Unchanged": true
+  },
+  {
+    "File": "new-tiles.png",
+    "Width": 1536,
+    "Height": 1152,
+    "UiBandSha256": "370C079C863A7EF726ADB55D2801F88AC383847A73C17EEDD2D18AB402A5FAD1",
+    "Unchanged": true
+  },
+  {
+    "File": "outside-registration.png",
+    "Width": 1536,
+    "Height": 1152,
+    "UiBandSha256": "370C079C863A7EF726ADB55D2801F88AC383847A73C17EEDD2D18AB402A5FAD1",
+    "Unchanged": true
+  },
+  {
+    "File": "restored.png",
+    "Width": 1536,
+    "Height": 1152,
+    "UiBandSha256": "370C079C863A7EF726ADB55D2801F88AC383847A73C17EEDD2D18AB402A5FAD1",
+    "Unchanged": true
+  },
+  {
+    "File": "zoom-12.png",
+    "Width": 1536,
+    "Height": 1152,
+    "UiBandSha256": "370C079C863A7EF726ADB55D2801F88AC383847A73C17EEDD2D18AB402A5FAD1",
+    "Unchanged": true
+  },
+  {
+    "File": "zoom-13.png",
+    "Width": 1536,
+    "Height": 1152,
+    "UiBandSha256": "370C079C863A7EF726ADB55D2801F88AC383847A73C17EEDD2D18AB402A5FAD1",
+    "Unchanged": true
+  },
+  {
+    "File": "zoom-14.png",
+    "Width": 1536,
+    "Height": 1152,
+    "UiBandSha256": "370C079C863A7EF726ADB55D2801F88AC383847A73C17EEDD2D18AB402A5FAD1",
+    "Unchanged": true
+  }
+]

@@ -234,7 +234,7 @@ public sealed partial class Direct3D12Device : IGraphicDevice, IDisposable
     {
         ArgumentNullException.ThrowIfNull(desc);
         RequireReady();
-        var child = new Direct3D12CommandBuffer(this);
+        var child = new Direct3D12CommandBuffer(this, desc.Label);
         return child;
     }
 

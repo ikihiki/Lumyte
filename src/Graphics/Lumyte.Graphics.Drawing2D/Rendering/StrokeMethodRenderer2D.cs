@@ -801,6 +801,11 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
 
     internal async Task RecordAsync(IGraphicsCommandBuffer commands, IGraphicsTextureView target, CancellationToken cancellationToken = default, Matrix3x2? presentation = null, ScissorRect? presentationClip = null)
     {
+        if (presentationClip is { Width: 0 } or { Height: 0 })
+        {
+            return;
+        }
+
         LastCommonPrepareMilliseconds = 0;
         Frame frame = _frame ?? throw new InvalidOperationException("Prepare a frame before recording.");
         _commonSceneKeys.Clear();
@@ -898,6 +903,11 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
 
             IRenderEncoder render = commands.BeginRenderPass(new() { ColorAttachments = [new() { View = target, LoadOp = AttachmentLoadOp.Load, StoreOp = AttachmentStoreOp.Store }] });
             SetState(render, _method == StrokeRenderingMethod2D.SparseStrips ? _stripPipeline : _resolvePipeline, _target.Description.Width, _target.Description.Height, false);
+            if (presentationClip is { } clip)
+            {
+                render.SetScissor(clip);
+            }
+
             if (_method == StrokeRenderingMethod2D.SparseStrips && page.StripCount != 0)
             {
                 var arguments = new StrokeStripArguments2D(page.FrameRef!, new(_target.Description.Width, _target.Description.Height), _tuning ? 1u : 0u, (uint)page.FirstStrip);

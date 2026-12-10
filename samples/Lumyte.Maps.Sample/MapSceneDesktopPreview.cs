@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Numerics;
+using System.Text.Json;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
@@ -22,6 +23,8 @@ internal sealed class MapSceneDesktopPreview : IUiDrawingPreview
     private readonly DrawingScenePlacementCache2D _chrome = new();
     private readonly DrawingNodeId2D _chromeNode;
     private readonly Definition _definition;
+    private readonly string? _diagnostics = Environment.GetEnvironmentVariable("LUMYTE_MAP_DESKTOP_DIAGNOSTICS");
+    private readonly string? _variant = Environment.GetEnvironmentVariable("LUMYTE_MAP_DESKTOP_VARIANT");
     private MapDrawingScene2D? _map;
     private long _frames;
 
@@ -48,16 +51,23 @@ internal sealed class MapSceneDesktopPreview : IUiDrawingPreview
     {
         long started = Stopwatch.GetTimestamp();
         DrawList2D chrome = _chrome.Get(((IDrawingSceneSource2D)snapshot).Entries);
-        if (_chrome.Changed)
+        if (_chrome.Changed && _variant != "MapOnly")
         {
             _scene.ReplaceContent(_chromeNode, chrome);
         }
 
-        if (_source() is { } source)
+        double chromeMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        double syncActionMilliseconds = 0;
+        Vector2 mapOffset = default;
+        Vector2 rootSize = default;
+        Vector2 mapSize = default;
+        long syncStarted = Stopwatch.GetTimestamp();
+        if (_source() is { } source && _variant != "ChromeOnly")
         {
             await source.Host.RunOnUiThreadAsync(
                 surface =>
             {
+                long actionStarted = Stopwatch.GetTimestamp();
                 _map ??= new(source.Map, _scene, _scene.Root, 1, 512L * 1024 * 1024);
                 _map.Update();
                 MapElement element = FindMap(surface.RootElement) ?? throw new InvalidOperationException("The map element is not mounted.");
@@ -69,14 +79,25 @@ internal sealed class MapSceneDesktopPreview : IUiDrawingPreview
 
                 float scale = target.View.Texture.Width / surface.RootElement.Size.X;
                 _scene.SetTransform(_map.Node, Matrix3x2.CreateTranslation(offset) * Matrix3x2.CreateScale(scale));
+                mapOffset = offset;
+                rootSize = surface.RootElement.Size;
+                mapSize = element.Size;
+                syncActionMilliseconds = Stopwatch.GetElapsedTime(actionStarted).TotalMilliseconds;
                 return true;
             });
         }
 
+        double syncMilliseconds = Stopwatch.GetElapsedTime(syncStarted).TotalMilliseconds;
+        long sessionStarted = Stopwatch.GetTimestamp();
         using DrawingSceneReadLease2D read = _scene.Borrow();
         TextureDesc description = new() { Width = target.View.Texture.Width, Height = target.View.Texture.Height, Format = target.View.Texture.Format, Usage = target.View.Texture.Usage };
         var output = new DrawingTarget2D { Description = description, Image = new(target.View.Texture, attachmentBarrier.BeforeState, attachmentBarrier.Before), PixelScale = 1, LoadOp = AttachmentLoadOp.Clear, ClearColor = target.ClearColor };
         await _session.ExecuteAsync(_definition, (read, output));
+        if (_diagnostics is not null)
+        {
+            File.AppendAllText(_diagnostics, JsonSerializer.Serialize(new { frame = _frames + 1, chromeChanged = _chrome.Changed, chromeMilliseconds, syncMilliseconds, syncActionMilliseconds, appendMilliseconds = _definition.ElapsedMilliseconds, sessionMilliseconds = Stopwatch.GetElapsedTime(sessionStarted).TotalMilliseconds, totalMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds, mapOffsetX = mapOffset.X, mapOffsetY = mapOffset.Y, rootWidth = rootSize.X, rootHeight = rootSize.Y, mapWidth = mapSize.X, mapHeight = mapSize.Y, targetWidth = target.View.Texture.Width, targetHeight = target.View.Texture.Height, entries = ((IDrawingSceneSource2D)read).Entries.Count, builds = _map?.ContentBuilds, completedTimestamp = Stopwatch.GetTimestamp() }) + Environment.NewLine);
+        }
+
         if (++_frames % 120 == 0)
         {
             Console.WriteLine($"scene-map: frame={_frames}, cpu+gpu={Stopwatch.GetElapsedTime(started).TotalMilliseconds:F2}ms, registered={_map?.RetainedTiles}, builds={_map?.ContentBuilds}, cpu={_map?.RetainedCpuBytes}");
@@ -103,7 +124,13 @@ internal sealed class MapSceneDesktopPreview : IUiDrawingPreview
 
     private sealed class Definition(DrawingRenderer2D renderer, DrawingPipelineResources2D resources) : IGraphicsPipelineDefinition<(DrawingSceneReadLease2D Scene, DrawingTarget2D Target)>
     {
+        internal double ElapsedMilliseconds { get; private set; }
+
         public void AppendTo(GraphicsPipelineBuilder builder, (DrawingSceneReadLease2D Scene, DrawingTarget2D Target) input, CancellationToken cancellationToken = default)
-            => renderer.AppendTo(builder, input.Scene, input.Target, resources, cancellationToken);
+        {
+            long started = Stopwatch.GetTimestamp();
+            renderer.AppendTo(builder, input.Scene, input.Target, resources, cancellationToken);
+            ElapsedMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        }
     }
 }
