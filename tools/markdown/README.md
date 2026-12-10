@@ -33,3 +33,24 @@ node tools/markdown/adr-rules.test.mjs
 lintは文章の意味や設計判断の正しさを判定しない。特に、利用例が同じ目的の変更前後か、必要な所有権や失敗条件を省いていないか、過去ADRが基準コミットに存在するか、ソースの説明がその時点のコードと一致するかはレビューで確認する。
 
 Gitの履歴取得やネットワーク通信はlint中に行わない。浅いcheckoutでも書式検査は同じように実行できる。基準SHAの存在・一意性、参照時点、ソースURLのファイル実在は、レビュー時にGitで確認する。識別子や節名の単なる本文への言及から、将来の判断への依存を自動で判定することもしない。
+
+## 実行可能なMarkdown
+
+[Source Generator](Lumyte.Documentation.Generators/README.md)がMarkdownをAdditionalFilesとして読み、
+[実行例assembly](../../samples/Lumyte.Documentation.Examples/README.md)と
+[xUnitテスト](../../tests/Tools/Lumyte.Documentation.Tests/README.md)を通常のビルドで生成する。
+Pythonによる事前抽出・一時プロジェクト生成は不要。
+
+- [Signals](../../docs/features/signals/README.md): 3ブロックを一例として実行。
+- [2D基本図形](../../docs/features/graphics/drawing2d/shapes.md): 矩形と円を独立した例として実行。
+
+```sh
+dotnet test tests/Tools/Lumyte.Documentation.Generators.Tests -c Release
+dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
+```
+
+前者はGeneratorそのものを検証し、後者は生成したFactを実行する。
+後者の製品ビルドにはSlangとその依存が必要で、既存native buildで準備する。
+両テストプロジェクトをsolutionとbuild/TestLanes.jsonへ登録し、CIでは既存CPUレーンで実行する。
+専用jobやnative build段階で同じCPUテストを重複実行しない。
+サイト内の描画ビュー・入力配送・プレビュー画像生成はまだ含めない。

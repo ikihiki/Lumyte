@@ -1,0 +1,51 @@
+import { execFileSync } from 'node:child_process';
+import { appendFileSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export function plan(run, workflowId, repository, target) {
+    if (run.workflow_id !== workflowId || run.path !== '.github/workflows/documentation-site.yml' ||
+        run.status !== 'completed' || run.conclusion !== 'success' ||
+        run.head_repository?.full_name !== repository || !/^[a-f0-9]{40}$/u.test(run.head_sha)) {
+        throw new Error('Only successful same-repository documentation builds can publish.');
+    }
+    if (run.event === 'push' && run.head_branch === 'main' && target.sha === run.head_sha) {
+        return { branch: 'main', sha: run.head_sha, pr: 0 };
+    }
+    if (run.event === 'pull_request' && target.state === 'open' && target.base?.ref === 'main' &&
+        target.base?.repo?.full_name === repository && target.head?.repo?.full_name === repository &&
+        target.head.sha === run.head_sha && target.head.ref === run.head_branch &&
+        Number.isSafeInteger(target.number) && target.number > 0) {
+        return { branch: `pr-${target.number}`, sha: run.head_sha, pr: target.number };
+    }
+    throw new Error('Refusing a fork, closed PR, unsupported event or stale source commit.');
+}
+
+export function api(repository, endpoint) {
+    return JSON.parse(execFileSync('gh', ['api', `repos/${repository}/${endpoint}`], { encoding: 'utf8' }));
+}
+
+export function currentPlan(repository, runId) {
+    if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u.test(repository) || !/^\d+$/u.test(String(runId))) throw new Error('Invalid run identity.');
+    const run = api(repository, `actions/runs/${runId}`);
+    const workflow = api(repository, 'actions/workflows/documentation-site.yml');
+    let target;
+    if (run.event === 'pull_request') {
+        const pulls = api(repository, `pulls?state=open&base=main&head=${encodeURIComponent(repository.split('/')[0] + ':' + run.head_branch)}`);
+        const matching = pulls.filter(pr => pr.head?.sha === run.head_sha);
+        if (matching.length !== 1) throw new Error('No unique current same-repository PR for this build.');
+        [target] = matching;
+    } else {
+        target = api(repository, 'commits/main');
+    }
+    return { run, ...plan(run, workflow.id, repository, target) };
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+    const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
+    const result = currentPlan(process.env.GITHUB_REPOSITORY, event.workflow_run.id);
+    const artifacts = api(process.env.GITHUB_REPOSITORY, `actions/runs/${result.run.id}/artifacts`).artifacts
+        .filter(item => item.name === 'documentation-site' && !item.expired && item.size_in_bytes <= 32 * 1024 * 1024);
+    if (artifacts.length !== 1) throw new Error('Expected one bounded documentation-site artifact.');
+    appendFileSync(process.env.GITHUB_OUTPUT, `run_id=${result.run.id}\nartifact_id=${artifacts[0].id}\nbranch=${result.branch}\nsha=${result.sha}\npr=${result.pr}\n`);
+}

@@ -7,3 +7,7 @@
 **/__pycache__/
 /native/lumyte_text_parley/target/
 /.fallout/temp/
+
+# Documentation site dependencies
+/tools/docs/node_modules/
+/tools/docs/deploy/node_modules/
