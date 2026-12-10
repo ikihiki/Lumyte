@@ -30,7 +30,9 @@ public sealed class SceneRasterizationGpuTests
             await using var standardSession = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
             await using var scanlineSession = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
             using DrawingRenderer2D standard = new StandardDrawingPipelineBuilder2D().Build(standardSession);
-            using DrawingRenderer2D scanline = new StandardDrawingPipelineBuilder2D { Rasterization = DrawingRasterization2D.GpuScanline }.Build(scanlineSession);
+            using DrawingRenderer2D scanline = new DrawingPipelineBuilder2D()
+                .SelectCommand(command => command is FillPathCommand2D, DrawingPipelineComponents2D.GpuScanline)
+                .Build(scanlineSession);
             using var scene = new DrawingScene2D();
             var canvas = new Canvas2D();
             canvas.Begin();
@@ -51,9 +53,19 @@ public sealed class SceneRasterizationGpuTests
             path.Close();
             canvas.Begin();
             canvas.FillPath(path.Build(), new SRgba<float>(0.8f, 0.1f, 0.2f, 0.8f), FillRule2D.EvenOdd);
+            canvas.FillRect(new(8, 8, 8, 8), new SRgba<float>(0, 1, 0, 1));
+            var box = new PathBuilder2D();
+            box.MoveTo(new(10, 10));
+            box.LineTo(new(18, 10));
+            box.LineTo(new(18, 20));
+            box.LineTo(new(10, 20));
+            box.Close();
+            canvas.FillPath(box.Build(), new SRgba<float>(0, 0, 1, 0.5f));
             DrawList2D tileContent = canvas.End();
             DrawingNodeId2D tile = viewport.Insert(0, tileContent, new(0, 0, 32, 24));
             viewport.SetWorldOffset(tile, new(4, 4));
+            DrawingNodeId2D secondTile = viewport.Insert(1, tileContent, new(0, 0, 32, 24));
+            viewport.SetWorldOffset(secondTile, new(38, 4));
             canvas.Begin();
             canvas.FillRect(new(0, 0, 64, 3), new SRgba<float>(0, 1, 0, 1));
             DrawList2D foreground = canvas.End();
@@ -69,7 +81,8 @@ public sealed class SceneRasterizationGpuTests
                 {
                     byte[] expected = await RenderAsync(device, standardSession, standard, standardResources, scene, first, description);
                     Assert.Equal(expected.Length, actual.Length);
-                    Assert.True(expected.Zip(actual).All(pair => Math.Abs(pair.First - pair.Second) <= 2), $"Raster policies differ on {direct}, camera {x}.");
+                    int mismatch = Enumerable.Range(0, expected.Length).FirstOrDefault(index => Math.Abs(expected[index] - actual[index]) > 2, -1);
+                    Assert.True(mismatch < 0, $"Raster policies differ on {direct}, camera {x}, byte {mismatch}: expected {(mismatch < 0 ? 0 : expected[mismatch])}, actual {(mismatch < 0 ? 0 : actual[mismatch])}.");
                 }
 
                 Assert.Equal(255, actual[3]);

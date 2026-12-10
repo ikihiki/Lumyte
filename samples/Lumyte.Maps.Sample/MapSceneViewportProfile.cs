@@ -33,8 +33,8 @@ internal static class MapSceneViewportProfile
         using IGraphicsTexture texture = device.CreateTexture(description);
         using var resources = new DrawingPipelineResources2D(device);
         await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new() { MaxResidentBytes = 2L * 1024 * 1024 * 1024 });
-        DrawingRasterization2D rasterization = Environment.GetEnvironmentVariable("LUMYTE_SCENE_RASTERIZATION") == "Standard" ? DrawingRasterization2D.Standard : DrawingRasterization2D.GpuScanline;
-        using DrawingRenderer2D renderer = new StandardDrawingPipelineBuilder2D { Rasterization = rasterization }.Build(session);
+        bool scanline = Environment.GetEnvironmentVariable("LUMYTE_SCENE_RASTERIZATION") != "Standard";
+        using DrawingRenderer2D renderer = new DrawingPipelineBuilder2D().Use(scanline ? DrawingPipelineComponents2D.GpuScanline : DrawingPipelineComponents2D.Standard).Build(session);
         var definition = new SceneDefinition(renderer, resources);
         var frames = new List<object>();
         bool initialized = false;
@@ -117,7 +117,7 @@ internal static class MapSceneViewportProfile
         await SaveImageAsync(device, texture, directory);
         await SaveAsync();
 
-        Task SaveAsync() => File.WriteAllTextAsync(Path.Combine(directory, "results.json"), JsonSerializer.Serialize(new { backend, rasterization = rasterization.ToString(), renderer = "StandardDrawingPipelineBuilder2D + Scene viewport + GraphicsPipelineSession", scope = "map CPU synchronization and offscreen GPU completion; excludes presentation", width = description.Width, height = description.Height, frames }, new JsonSerializerOptions { WriteIndented = true }), token);
+        Task SaveAsync() => File.WriteAllTextAsync(Path.Combine(directory, "results.json"), JsonSerializer.Serialize(new { backend, rasterization = scanline ? "GpuScanline" : "Standard", renderer = "DrawingPipelineBuilder2D components + Scene viewport + GraphicsPipelineSession", scope = "map CPU synchronization and offscreen GPU completion; excludes presentation", width = description.Width, height = description.Height, frames }, new JsonSerializerOptions { WriteIndented = true }), token);
     }
 
     private static async Task SaveImageAsync(IGraphicDevice device, IGraphicsTexture texture, string directory)

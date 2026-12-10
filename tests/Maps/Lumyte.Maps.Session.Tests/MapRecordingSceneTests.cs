@@ -14,11 +14,11 @@ public sealed partial class MapRecordingTests
 {
     /// <summary>Camera translation changes placement without retransferring retained tile geometry.</summary>
     /// <returns>The completed upload-counter checks.</returns>
-    /// <param name="rasterization">The interchangeable raster component policy.</param>
+    /// <param name="scanline">The interchangeable raster component policy.</param>
     [Theory]
-    [InlineData(DrawingRasterization2D.Standard)]
-    [InlineData(DrawingRasterization2D.GpuScanline)]
-    public async Task SceneSessionPanDoesNotUploadGeometryAsync(DrawingRasterization2D rasterization)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SceneSessionPanDoesNotUploadGeometryAsync(bool scanline)
     {
         await using var memory = new MemoryManager();
         await using var manager = new ResourceManager("scene-upload", new Source(), [new Stage(false)], memory, new Runtime());
@@ -32,7 +32,7 @@ public sealed partial class MapRecordingTests
         TextureDesc description = new() { Width = 128, Height = 128, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.RenderAttachment };
         using IGraphicsTexture texture = device.CreateTexture(description);
         await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
-        using DrawingRenderer2D renderer = new StandardDrawingPipelineBuilder2D { Rasterization = rasterization }.Build(session);
+        using DrawingRenderer2D renderer = new DrawingPipelineBuilder2D().Use(scanline ? DrawingPipelineComponents2D.GpuScanline : DrawingPipelineComponents2D.Standard).Build(session);
         var definition = new SceneTestPipeline(renderer, resources);
         var target = new DrawingTarget2D { Description = description, Image = new(texture, TextureState.Undefined, default), LoadOp = AttachmentLoadOp.Clear };
         drawing.Update();
@@ -83,7 +83,7 @@ public sealed partial class MapRecordingTests
         TextureDesc description = new() { Width = 32, Height = 32, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.RenderAttachment };
         using IGraphicsTexture texture = device.CreateTexture(description);
         await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
-        using DrawingRenderer2D renderer = new StandardDrawingPipelineBuilder2D { Rasterization = DrawingRasterization2D.GpuScanline }.Build(session);
+        using DrawingRenderer2D renderer = new DrawingPipelineBuilder2D().Use(DrawingPipelineComponents2D.GpuScanline).Build(session);
         var path = new PathBuilder2D();
         path.MoveTo(new(2, 2));
         path.LineTo(new(24, 2));

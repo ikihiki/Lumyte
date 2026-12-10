@@ -8,25 +8,21 @@ namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 public sealed partial class DrawingRenderer2D : IDisposable, IGraphicsPipelineDefinition<DrawingRecording2D>, IGraphicsSessionBoundDefinition
 {
     private readonly DeviceCaps _capabilities;
-    private readonly (Predicate<IReadOnlyList<DrawingCommand2D>> Matches, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, IReadOnlyList<DrawingCommand2D>, GraphicsValue<DrawOutput>> Compose)[] _rules;
-    private readonly (Predicate<DrawingCommand2D> Matches, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, GraphicsValue<DrawOutput>> Compose)[] _commandRules;
     private readonly GraphicsPipelineSessionScope _scope;
     private readonly GraphicsRendererStorage _data;
+    private readonly DrawingComponentPolicy2D _policy;
 
-    internal DrawingRenderer2D(GraphicsPipelineSession session, (Predicate<IReadOnlyList<DrawingCommand2D>> Matches, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, IReadOnlyList<DrawingCommand2D>, GraphicsValue<DrawOutput>> Compose)[] rules, (Predicate<DrawingCommand2D> Matches, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, GraphicsValue<DrawOutput>> Compose)[] commandRules)
+    internal DrawingRenderer2D(GraphicsPipelineSession session, DrawingComponentPolicy2D policy)
     {
         ArgumentNullException.ThrowIfNull(session);
         _scope = session.CreateScope();
         _data = _scope.Data;
         _capabilities = session.Capabilities;
-        _rules = rules;
-        _commandRules = commandRules;
+        _policy = policy;
     }
 
     /// <inheritdoc/>
     GraphicsPipelineSessionScope IGraphicsSessionBoundDefinition.SessionScope => _scope;
-
-    internal DrawingRasterization2D Rasterization { get; set; }
 
     /// <summary>Snapshots commands and declares fresh preparation, transfer and drawing in the receiving run.</summary>
     /// <remarks>Resources and images remain borrowed through GPU completion and plan disposal. Selection is over the entire ordered recording, never an implicit reorder or split.</remarks>
@@ -106,79 +102,5 @@ public sealed partial class DrawingRenderer2D : IDisposable, IGraphicsPipelineDe
         });
 
     private void AppendCore(GraphicsPipelineBuilder pipeline, DrawList2D commands, RenderGraphDrawList2D? layers, DrawingTarget2D target, DrawingPipelineResources2D resources, ImageEffectShaders? shaders, Func<IGraphicsTextureView, DrawingTextureInput2D>? imageInput, CancellationToken token)
-    {
-        ArgumentNullException.ThrowIfNull(commands);
-        ArgumentNullException.ThrowIfNull(target);
-        ArgumentNullException.ThrowIfNull(resources);
-        token.ThrowIfCancellationRequested();
-        if (Rasterization == DrawingRasterization2D.GpuScanline && layers is null)
-        {
-            var temporary = new TemporaryScene(commands);
-            pipeline.Retain(temporary);
-            GraphicsRendererStorage data = pipeline.RendererStorage!;
-            if (data.RetainedState is not DrawingScanlineSceneState scanline)
-            {
-                scanline = new(data);
-                data.RetainedState = scanline;
-            }
-
-            DrawingRecordCompiler2D.ValidateTarget(target);
-            resources.ValidateDevice(pipeline.Device!);
-            scanline.Append(pipeline, temporary.Read, target, resources, _capabilities, token);
-            return;
-        }
-
-        IReadOnlyList<DrawingCommand2D> snapshot = Array.AsReadOnly(commands.Commands.ToArray());
-        Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, GraphicsValue<DrawOutput>> compose = DrawingPipelineBuilder2D.Standard;
-        bool selectedWhole = false;
-        foreach ((Predicate<IReadOnlyList<DrawingCommand2D>> Matches, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, IReadOnlyList<DrawingCommand2D>, GraphicsValue<DrawOutput>> Compose) rule in _rules)
-        {
-            if (rule.Matches(snapshot))
-            {
-                selectedWhole = true;
-                compose = (author, input) => rule.Compose(author, input, snapshot);
-                break;
-            }
-        }
-
-        var images = new List<DrawingTextureInput2D>();
-        void Image(int slot, IGraphicsTextureView view) => images.Add(imageInput is null ? new(view.Texture, TextureState.Sampled, new(PipelineStage.VertexShader | PipelineStage.FragmentShader | PipelineStage.ComputeShader, ResourceAccess.ShaderRead)) : imageInput(view));
-        Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, GraphicsValue<DrawOutput>> SelectCommand(DrawingCommand2D command)
-        {
-            foreach ((Predicate<DrawingCommand2D> Matches, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, GraphicsValue<DrawOutput>> Compose) rule in _commandRules)
-            {
-                if (rule.Matches(command))
-                {
-                    return rule.Compose;
-                }
-            }
-
-            return DrawingPipelineBuilder2D.Standard;
-        }
-
-        GraphicsInputStage<DrawingFrameInput2D, DrawInput> input;
-        if (snapshot.Count == 1 && snapshot[0] is DrawEffectImageCommand2D imageCommand)
-        {
-            DrawingPipelineExtensions.ValidateInput(pipeline, imageCommand.Image);
-            input = DrawingStages.ImageInputStage(imageCommand.Image, target);
-            images.AddRange(Enumerable.Repeat(new DrawingTextureInput2D(imageCommand.Image.Texture), 3));
-            if (_commandRules.Length != 0 && !selectedWhole)
-            {
-                compose = SelectCommand(imageCommand);
-            }
-        }
-        else
-        {
-            input = _commandRules.Length != 0
-                ? DrawingStages.InputStage(layers ?? new RenderGraphDrawList2D(commands), target, _capabilities, token, Image, SelectCommand)
-                : layers is null
-                ? DrawingStages.InputStage(commands, target, _capabilities, token, Image)
-                : DrawingStages.InputStage(layers, target, _capabilities, token, Image);
-        }
-
-        var author = new GraphicsPipelineTemplateBuilder();
-        GraphicsValue<DrawOutput> output = compose(author, author.Input(input));
-        using GraphicsPipelineTemplate<DrawingFrameInput2D, DrawOutput> template = author.Compile<DrawingFrameInput2D, DrawOutput>(output);
-        pipeline.Invoke(template, new DrawingFrameInput2D(target.Image, images, resources, shaders), target.Image.Linked is { IsTransient: true } ? GraphicsOutputSelection.None : GraphicsOutputSelection.All);
-    }
+        => _policy.AppendImmediate(pipeline, commands, layers, target, resources, shaders, imageInput, _capabilities, token);
 }

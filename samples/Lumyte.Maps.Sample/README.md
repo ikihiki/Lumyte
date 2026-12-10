@@ -218,13 +218,12 @@ MapのCPU内容cacheは、既定で汎用の仮想viewportを使う。`LUMYTE_VI
 `desktop --openfreemap --font <font.ttf> --map-detail Dense --scene-viewport`は、Mapのタイルローカル命令をScene所有Viewportへ登録し、共通`DrawingRenderer2D`と`GraphicsPipelineSession`で描画する。`--fill-method`とは同時指定しない。
 
 ```csharp
-using DrawingRenderer2D renderer = new StandardDrawingPipelineBuilder2D
-{
-    Rasterization = DrawingRasterization2D.GpuScanline,
-}.Build(session);
+using DrawingRenderer2D renderer = new DrawingPipelineBuilder2D()
+    .Use(DrawingPipelineComponents2D.GpuScanline)
+    .Build(session);
 ```
 
-`Standard`を指定してもSceneとMapの入力は同じである。単色パスのfillはGPU走査線、strokeはGPU patches、その他は標準部品を元の順序で実行する。現在の走査線資源は描画先各辺2048pxまでに制限される。レイヤー効果付きの即時命令は標準部品を使用する。
+`DrawingPipelineComponents2D.Standard`へ交換してもSceneとMapの入力は同じである。`SelectCommand`で標準部品と走査線部品を命令ごとに選ぶ場合も、保持Sceneと即時入力で同じルールを使える。単色パスのfillはGPU走査線、strokeはGPU patches、その他は標準部品を元の順序で実行する。現在の走査線資源は描画先各辺2048pxまでに制限される。レイヤー効果付きの即時命令は標準部品を使用する。
 
 `headless --openfreemap --font <font.ttf> --map-detail Dense --scene-viewport-profile <directory>`で静止、パン、往復、ズーム、取得完了後を計測する。`LUMYTE_FILL_BACKEND=Direct3D12`が既定である。`LUMYTE_SCENE_RASTERIZATION=Standard`で方式を交換する。`results.json`のrenderMillisecondsは準備・命令記録・送信・実GPU完了待ちの合計で、GPU timestampや画面提示のFPSではない。新規取得中のフレームはReady/Desiredも併せて確認する。
 

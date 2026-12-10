@@ -30,7 +30,7 @@ internal sealed class MapSceneDesktopPreview : IUiDrawingPreview
         _source = source;
         _session = new(device, new GraphicsSessionLayoutBuilder().Build(), new() { MaxResidentBytes = 2L * 1024 * 1024 * 1024 });
         _resources = new(device);
-        _renderer = new StandardDrawingPipelineBuilder2D { Rasterization = DrawingRasterization2D.GpuScanline }.Build(_session);
+        _renderer = new DrawingPipelineBuilder2D().Use(DrawingPipelineComponents2D.GpuScanline).Build(_session);
         _definition = new(_renderer, _resources);
         _chromeNode = _scene.Insert(_scene.Root, 0, new DrawList2D([]));
     }

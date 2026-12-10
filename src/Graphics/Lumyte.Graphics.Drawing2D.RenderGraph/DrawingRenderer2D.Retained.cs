@@ -27,26 +27,7 @@ public sealed partial class DrawingRenderer2D
 
         InScope(pipeline, () =>
         {
-            GraphicsRendererStorage data = pipeline.RendererStorage!;
-            if (Rasterization == DrawingRasterization2D.GpuScanline)
-            {
-                if (data.RetainedState is not DrawingScanlineSceneState scanline)
-                {
-                    scanline = new(data);
-                    data.RetainedState = scanline;
-                }
-
-                scanline.Append(pipeline, scene, target, resources, _capabilities, cancellationToken);
-                return true;
-            }
-
-            if (data.RetainedState is not DrawingRetainedSceneState state)
-            {
-                state = new(data);
-                data.RetainedState = state;
-            }
-
-            state.Append(pipeline, scene, target, resources, _capabilities, cancellationToken);
+            _policy.AppendScene(pipeline, scene, target, resources, _capabilities, cancellationToken);
             return true;
         });
     }
@@ -54,9 +35,9 @@ public sealed partial class DrawingRenderer2D
     internal void ValidateRetainedAdmission(GraphicsPipelineBuilder pipeline, DrawingSceneReadLease2D scene)
     {
         ValidateAdmission(pipeline);
-        if (!pipeline.SessionOwned || _rules.Length != 0 || _commandRules.Length != 0)
+        if (!pipeline.SessionOwned)
         {
-            throw new NotSupportedException("Retained scenes require the bound session execution path and standard drawing components.");
+            throw new NotSupportedException("Retained scenes require bound session execution.");
         }
 
         _ = scene.Revision;

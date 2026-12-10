@@ -7,7 +7,7 @@ namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 
 // The same renderer owner, scene identities, completion acknowledgment and session
 // budget as the standard policy. Only private raster preparation and recording differ.
-internal sealed class DrawingScanlineSceneState : IGraphicsRendererRetainedState
+internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
 {
     private readonly GraphicsRendererStorage _owner;
     private readonly DrawingRetainedSceneState _standard;
@@ -84,7 +84,7 @@ internal sealed class DrawingScanlineSceneState : IGraphicsRendererRetainedState
         return true;
     }
 
-    internal void Append(GraphicsPipelineBuilder builder, DrawingSceneReadLease2D source, DrawingTarget2D target, DrawingPipelineResources2D resources, DeviceCaps caps, CancellationToken token)
+    public void Append(GraphicsPipelineBuilder builder, DrawingComponentScene2D source, DrawingTarget2D target, DrawingPipelineResources2D resources, DeviceCaps caps, CancellationToken token, Predicate<DrawingSceneEntry2D>? select = null)
     {
         if (!ReferenceEquals(_scene, source.Scene) || _description != target.Description)
         {
@@ -110,7 +110,7 @@ internal sealed class DrawingScanlineSceneState : IGraphicsRendererRetainedState
             _description = target.Description;
         }
 
-        IReadOnlyList<DrawingSceneEntry2D> entries = ((IDrawingSceneSource2D)source).Entries;
+        IReadOnlyList<DrawingSceneEntry2D> entries = source.Entries;
         _visible.Clear();
         foreach (DrawingSceneEntry2D entry in entries.Where(entry => entry.Visible))
         {
@@ -134,13 +134,22 @@ internal sealed class DrawingScanlineSceneState : IGraphicsRendererRetainedState
             }).UseTexture(texture, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite), discard: true);
         }
 
-        var admission = new Admission(this, builder.Device!, target);
-        _admission = admission;
-        builder.Retain(admission);
+        Admission admission;
+        if (_admission is { } current && current.Builder.TryGetTarget(out GraphicsPipelineBuilder? previous) && ReferenceEquals(previous, builder))
+        {
+            admission = current;
+        }
+        else
+        {
+            admission = new(this, builder.Device!, target, builder);
+            _admission = admission;
+            builder.Retain(admission);
+        }
+
         int index = 0;
         foreach (DrawingSceneEntry2D entry in entries)
         {
-            if (!entry.Visible || entry.Content.Count == 0)
+            if (!entry.Visible || entry.Content.Count == 0 || (select is not null && !select(entry)))
             {
                 continue;
             }
@@ -219,11 +228,21 @@ internal sealed class DrawingScanlineSceneState : IGraphicsRendererRetainedState
         return new(x, y, right - x, bottom - y);
     }
 
+    // Raster grids need the actual maximum singular value. The flattening bound
+    // is deliberately conservative (sqrt(2) for identity) and shifts sampled edges.
+    private static float RasterScale(Matrix3x2 transform)
+    {
+        double a = ((double)transform.M11 * transform.M11) + ((double)transform.M12 * transform.M12);
+        double b = ((double)transform.M11 * transform.M21) + ((double)transform.M12 * transform.M22);
+        double c = ((double)transform.M21 * transform.M21) + ((double)transform.M22 * transform.M22);
+        return (float)Math.Min(float.MaxValue, Math.Sqrt((a + c + Math.Sqrt(((a - c) * (a - c)) + (4 * b * b))) / 2));
+    }
+
     private async Task PrepareAsync(Request request, IGraphicDevice device, DrawingTarget2D target)
     {
         DrawingSceneEntry2D entry = request.Entry;
         bool placed = entry.LocalGeometryBounds is { Width: > 0, Height: > 0 } && entry.ViewportBounds is not null;
-        float requestedScale = PathFlattening2D.MaximumScale(entry.Transform * Matrix3x2.CreateScale(target.PixelScale));
+        float requestedScale = RasterScale(entry.Transform * Matrix3x2.CreateScale(target.PixelScale));
         if (_nodes.TryGetValue(entry.Node, out Asset? existing) && existing.Content == entry.ContentRevision && existing.Clip == entry.GeometryClip
             && existing.PixelScale == target.PixelScale && (!placed || requestedScale <= existing.PreparedScale)
             && (placed || existing.Property == entry.PropertyRevision))
@@ -249,7 +268,7 @@ internal sealed class DrawingScanlineSceneState : IGraphicsRendererRetainedState
         if (placed)
         {
             Rect2D bounds = entry.LocalGeometryBounds!.Value;
-            float scale = Math.Min(PathFlattening2D.MaximumScale(transform), Math.Min(target.Description.Width / bounds.Width, target.Description.Height / bounds.Height));
+            float scale = Math.Min(RasterScale(transform), Math.Min(target.Description.Width / bounds.Width, target.Description.Height / bounds.Height));
             transform = (entry.LocalGeometryTransform ?? Matrix3x2.Identity) * Matrix3x2.CreateTranslation(-bounds.X, -bounds.Y) * Matrix3x2.CreateScale(scale);
             if (!Matrix3x2.Invert(transform, out inverse))
             {
@@ -340,9 +359,11 @@ internal sealed class DrawingScanlineSceneState : IGraphicsRendererRetainedState
         internal bool Recorded { get; set; }
     }
 
-    private sealed class Admission(DrawingScanlineSceneState state, IGraphicDevice device, DrawingTarget2D target) : IGraphicsPipelineAsyncPreparation
+    private sealed class Admission(DrawingScanlineSceneState state, IGraphicDevice device, DrawingTarget2D target, GraphicsPipelineBuilder builder) : IGraphicsPipelineAsyncPreparation
     {
         public bool RequiresAsyncPreparation => true;
+
+        internal WeakReference<GraphicsPipelineBuilder> Builder { get; } = new(builder);
 
         internal List<Request> Requests { get; } = [];
 

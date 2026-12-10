@@ -2,7 +2,7 @@
 
 2026-12-10、RTX 4080 SUPER、Direct3D12、1536×1020、OpenFreeMap Tokyo、Dense、日本語フォント、GPU走査線で測定した。元データは`artifacts/maps-scene-profile-v2/results.json`、描画結果は同ディレクトリの`final.png`である。オンライン取得の完了時刻により採用タイルやラベル数は変動する。
 
-Mapは`MapDrawingScene2D`に通常の2D命令を渡し、`DrawingRenderer2D`と`GraphicsPipelineSession`で実行する。Builderの`Rasterization`だけを変更でき、Map、Scene、Viewport、実行の入力型を交換する必要はない。
+Mapは`MapDrawingScene2D`に通常の2D命令を渡し、`DrawingRenderer2D`と`GraphicsPipelineSession`で実行する。Builderの`Use`へ渡す部品だけを変更でき、Map、Scene、Viewport、実行の入力型を交換する必要はない。
 
 ## 実測値
 
@@ -31,3 +31,28 @@ Mapは`MapDrawingScene2D`に通常の2D命令を渡し、`DrawingRenderer2D`と`
 - 標準方式の実地図計測は別のGPU実行と重なり、device removedで失敗したため比較値に採用していない。
 
 APIの交換とDirect3D12の接続は確認できたが、desktopまでの完了や、全方式での60fps達成を示す結果ではない。
+
+## Builderによる部品構成への移行
+
+Rendererの方式enumを削除し、`DrawingPipelineBuilder2D.Use`、`Select`、`SelectCommand`で描画部品を選ぶ構成へ移した。Mapも同じBuilderを使う。保持Sceneでは一要素内の連続した命令runごとに部品と準備資産を保持し、部品が複数回登場しても描画順序と資産の独立性を保つ。
+
+GPU走査線の準備倍率には実際の最大特異値を使う。以前使っていた幾何flattening用の保守的な倍率は、等倍でも√2となり、別部品の描画と重ねると被覆境界の画素がずれた。整数位置の半透明パスと標準矩形を交互に描く実GPUテストで修正を確認した。
+
+再計測データは`artifacts/maps-builder-components-profile/results.json`と`final.png`である。1536×1020、Direct3D12、Denseでラベル347件を含む。前回とは表示内容や取得タイミングが異なる。
+
+| 区間 | Map CPU平均 ms | Session完了までの平均 ms |
+| --- | ---: | ---: |
+| 静止 | 0.20 | 18.96 |
+| 連続パン | 24.78 | 68.59 |
+| 元の視点へ復帰 | 0.51 | 18.53 |
+| ズーム先の取得完了後 | 0.25 | 10.47 |
+
+パンのタイル内容buildは72→72、復帰は96→96であり、ズーム先と元の視点のどちらも12/12タイルの取得を確認した。Session時間は準備、記録、送信、GPU完了待機の合計であり、画面提示のFPSではない。
+
+移行の検証範囲は以下のとおりである。
+
+- Map・部品構成のCPUテスト103件、既存Builder・Session関連のCPUテスト44件が成功した。
+- 保持Sceneの全体選択と命令選択、A/走査線/B/走査線/Cの順序、Builder変更後の構成固定、選択変更時の資産退役、パン・復帰時の転送0バイトを確認した。
+- Direct3D12では同じSceneの標準描画との画素比較、Wgpuでは一つのRenderer内の部品混在と連続再利用を確認した。
+- Wgpuで別の標準Rendererと交互に実行した場合の既存device lossは、倍率修正後も再現した。
+- Graphics全体の試行ではツールPATH不足と旧Rendererのバッファ数期待値差分を含む失敗があり、全体成功とは扱っていない。Builder関連44件はツール環境を整えて別途実行した。
