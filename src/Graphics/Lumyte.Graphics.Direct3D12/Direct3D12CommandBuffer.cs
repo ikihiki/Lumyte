@@ -274,6 +274,14 @@ internal sealed unsafe partial class Direct3D12CommandBuffer : IGraphicsCommandB
         }
     }
 
+    internal void KeepArgumentBinding(Direct3D12ShaderBinding binding)
+    {
+        if (_argumentBindings.Add(binding))
+        {
+            _bindings.Add(binding.Retain());
+        }
+    }
+
     internal void KeepBinding(IDisposable binding) => _bindings.Add(binding);
 
     internal void ValidatePass(object pass) => ValidateEnd(pass);

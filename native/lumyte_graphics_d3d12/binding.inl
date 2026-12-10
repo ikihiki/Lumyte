@@ -34,7 +34,9 @@ struct DescriptorArena
             heap.NumDescriptors = 16 * 128;
             CHECK(device->CreateDescriptorHeap(&heap, IID_PPV_ARGS(&page->samplers)));
             for (UINT index = 0; index < 128; index++)
+            {
                 page->slots[index] = 127 - index;
+            }
             pages.push_back(page);
         }
         slot = page->slots[--page->available];
@@ -59,7 +61,9 @@ struct Binding
     ~Binding()
     {
         if (page)
+        {
             arena->release(page, block);
+        }
     }
 };
 API void device_argument_stats(Device* device, UINT64* pages, UINT64* live) noexcept
@@ -125,9 +129,13 @@ static void binding_clear_sampler(Device* device, Binding* binding, UINT slot) n
 API void binding_clear(Device* device, Binding* binding, UINT kind, UINT slot) noexcept
 {
     if (kind == 0)
+    {
         binding_clear_resource(device, binding, slot);
+    }
     else if (kind == 1)
+    {
         binding_clear_sampler(device, binding, slot);
+    }
     else
     {
         binding_clear_resource(device, binding, 128 + slot);
@@ -137,13 +145,19 @@ API void binding_clear(Device* device, Binding* binding, UINT kind, UINT slot) n
 API HRESULT binding_create(Device* device, Binding** output) noexcept
 {
     if (!output)
+    {
         return E_INVALIDARG;
+    }
     *output = nullptr;
     if (!device)
+    {
         return E_INVALIDARG;
+    }
     auto binding = std::unique_ptr<Binding>(new (std::nothrow) Binding());
     if (!binding)
+    {
         return E_OUTOFMEMORY;
+    }
     try
     {
         {
@@ -172,9 +186,13 @@ API HRESULT binding_create(Device* device, Binding** output) noexcept
     binding->resource_stride = device->device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
     binding->sampler_stride = device->device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER);
     for (UINT i = 0; i < 256; i++)
+    {
         binding_clear_resource(device, binding.get(), i);
+    }
     for (UINT i = 0; i < 16; i++)
+    {
         binding_clear_sampler(device, binding.get(), i);
+    }
     *output = binding.release();
     return S_OK;
 }
