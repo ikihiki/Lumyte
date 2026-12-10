@@ -11,6 +11,7 @@
 
 ## 開発・設計
 
+- [Cloudflare Pagesのプレビュー公開設定](site/cloudflare-pages.md)
 - [開発環境](development-environment.md)
 - [テスト分類と実行手順](../tests/README.md)
 - [ドキュメント内コードの生成・検証](../tools/markdown/README.md#実行可能なmarkdown)

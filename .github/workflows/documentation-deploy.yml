@@ -1,0 +1,85 @@
+name: Deploy documentation to Cloudflare Pages
+on:
+  workflow_run:
+    workflows: [Documentation site]
+    types: [completed]
+permissions: {}
+concurrency:
+  group: documentation-pages-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: >-
+      github.repository == 'ikihiki/Lumyte' && github.ref == 'refs/heads/main' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      vars.CLOUDFLARE_ACCOUNT_ID != '' && vars.CLOUDFLARE_PAGES_PROJECT != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+    steps:
+      # Never check out or execute the PR revision with publishing credentials.
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24'
+      - name: Verify source run and current PR or main commit
+        id: plan
+        run: node tools/docs/deploy/plan.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.plan.outputs.run_id }}
+          artifact-ids: ${{ steps.plan.outputs.artifact_id }}
+          merge-multiple: true
+          path: artifacts/cloudflare-upload
+      - name: Validate static artifact and apply trusted security headers
+        run: node tools/docs/deploy/validate.mjs artifacts/cloudflare-upload
+      - name: Install pinned publishing tool from main
+        run: npm ci --ignore-scripts --prefix tools/docs/deploy
+      - name: Recheck freshness immediately before publishing
+        run: node tools/docs/deploy/plan.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Publish prebuilt assets only
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CF_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
+          SOURCE_BRANCH: ${{ steps.plan.outputs.branch }}
+          SOURCE_SHA: ${{ steps.plan.outputs.sha }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo 'Set repository secret CLOUDFLARE_API_TOKEN.'; exit 1; }
+          [[ "$CF_PROJECT" =~ ^[a-z0-9][a-z0-9-]*$ ]] || exit 1
+          "$GITHUB_WORKSPACE/tools/docs/deploy/node_modules/.bin/wrangler" pages deploy "$GITHUB_WORKSPACE/artifacts/cloudflare-upload" --project-name "$CF_PROJECT" --branch "$SOURCE_BRANCH" --commit-hash "$SOURCE_SHA" --commit-dirty=false | tee "$RUNNER_TEMP/documentation-deploy.log"
+      - name: Link verified deployment
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        env:
+          CF_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
+          SOURCE_SHA: ${{ steps.plan.outputs.sha }}
+          PR_NUMBER: ${{ steps.plan.outputs.pr }}
+        with:
+          script: |
+            const fs = require('node:fs');
+            const output = fs.readFileSync(`${process.env.RUNNER_TEMP}/documentation-deploy.log`, 'utf8');
+            const urls = output.match(/https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.pages\.dev/g) || [];
+            const url = urls.find(value => new URL(value).hostname.endsWith(`.${process.env.CF_PROJECT}.pages.dev`));
+            if (!url) throw new Error('No verified deployment URL returned.');
+            await core.summary.addLink('Documentation preview', url).write();
+            const number = Number(process.env.PR_NUMBER);
+            if (number) {
+              const {data: pr} = await github.rest.pulls.get({...context.repo, pull_number: number});
+              if (pr.state !== 'open' || pr.head.sha !== process.env.SOURCE_SHA) return;
+              await github.rest.issues.createComment({...context.repo, issue_number: number,
+                body: `Documentation preview: ${url}\nSource: \`${process.env.SOURCE_SHA}\`\nStatic Markdown/C# preview only; interactive rendering is not implemented.`});
+            }
