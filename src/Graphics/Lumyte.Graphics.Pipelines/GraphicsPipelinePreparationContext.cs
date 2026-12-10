@@ -41,7 +41,7 @@ public sealed class GraphicsPipelinePreparationContext
             throw new ArgumentException("Sampled argument views require a Sampled declaration.", nameof(texture));
         }
 
-        return _plan.CreateView(texture, desc, pass.InvocationIdentity);
+        return _plan.CreateView(texture, desc, pass.InvocationIdentity, sampled: true);
     }
 
     /// <summary>Resolves a declared raw shader range source.</summary>
@@ -192,7 +192,7 @@ public sealed class GraphicsPipelinePreparationContext
 
     internal void Close() => _active = false;
 
-    private PipelineBindingLookup Lookup(GraphicsPipelinePass pass) => _plan.ShaderResourceOwner?.Lookup(pass) ?? throw new InvalidOperationException("Shader registrations have not been prepared.");
+    private PipelineBindingLookup Lookup(GraphicsPipelinePass pass) => _plan.ShaderResourceOwner(pass)?.Lookup(pass) ?? throw new InvalidOperationException("Shader registrations have not been prepared.");
 
     private GraphicsPipelineUse Check(GraphicsPipelinePass pass, GraphicsPipelineResource resource, ResourceAccess required)
     {

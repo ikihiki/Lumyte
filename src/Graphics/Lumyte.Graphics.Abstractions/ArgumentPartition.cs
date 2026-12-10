@@ -134,6 +134,28 @@ internal sealed class ArgumentPartition(ArgumentTableBindingLimits limits) : IDi
         }
     }
 
+    internal void Refresh(ArgumentPartition candidate, CancellationToken token)
+    {
+        var next = new Dictionary<ArgumentKey, Entry>();
+        foreach ((ArgumentKey key, Entry entry) in candidate._entries)
+        {
+            token.ThrowIfCancellationRequested();
+            KeyValuePair<ArgumentKey, Entry> previous = _entries.First(pair => pair.Key.Namespace == key.Namespace && pair.Value.Slot == entry.Slot);
+
+            // A native write changes registration generation even if wire bytes happen to be equal.
+            entry.Reference = previous.Key == key ? previous.Value.Reference : entry.Value.Write(Table!, checked((uint)entry.Slot));
+            next.Add(key, entry);
+        }
+
+        _entries.Clear();
+        _registrations.Clear();
+        foreach ((ArgumentKey key, Entry entry) in next)
+        {
+            _entries.Add(key, entry);
+            _registrations.Add(key, new(checked((uint)entry.Slot)));
+        }
+    }
+
     internal object Reference(ArgumentKey key) => _entries[key].Reference!;
 
     internal void ClearPlanning()

@@ -22,7 +22,7 @@ public sealed class GraphicsSessionReviewTests
         for (int i = 0; i < 2; i++)
         {
             using var commands = new RecordingCommands();
-            await session.RecordAsync(template, i, commands);
+            await session.ExecuteAsync(template, i);
         }
 
         targets[0].DisposeFailuresRemaining = 1;
@@ -30,13 +30,13 @@ public sealed class GraphicsSessionReviewTests
         Assert.True(targets[1].Disposed);
         using (var rejected = new RecordingCommands())
         {
-            await Assert.ThrowsAsync<InvalidOperationException>(() => session.RecordAsync(template, 2, rejected).AsTask());
+            await Assert.ThrowsAsync<InvalidOperationException>(() => session.ExecuteAsync(template, 2).AsTask());
         }
 
         await session.ResetAsync();
         Assert.Equal(1, targets[1].DisposeAttempts);
         using var recovered = new RecordingCommands();
-        await session.RecordAsync(template, 3, recovered);
+        await session.ExecuteAsync(template, 3);
         Assert.NotSame(targets[0], targets[^1]);
         Assert.False(targets[^1].Disposed);
     }
@@ -56,7 +56,7 @@ public sealed class GraphicsSessionReviewTests
         for (int i = 0; i < 2; i++)
         {
             using var commands = new RecordingCommands();
-            await session.RecordAsync(template, i, commands);
+            await session.ExecuteAsync(template, i);
         }
 
         Assert.Equal([false, false], reads);

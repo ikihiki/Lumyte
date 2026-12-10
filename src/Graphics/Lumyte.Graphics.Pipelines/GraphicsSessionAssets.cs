@@ -1,15 +1,17 @@
 using System.Runtime.CompilerServices;
+using Lumyte.Graphics.Abstractions;
 
 [assembly: InternalsVisibleTo("Lumyte.Graphics.ImageEffects")]
 
 namespace Lumyte.Graphics.Pipelines;
 
-internal sealed class GraphicsSessionAssets(long maximum)
+internal sealed class GraphicsSessionAssets(long maximum, Action<long>? reserveParent = null, Action<long>? returnParent = null)
 {
     private const long AssetMetadataBytes = 128;
-    private readonly Dictionary<object, (IDisposable Value, long Bytes, bool Persistent)> _assets = [];
-    private readonly List<object> _order = [];
-    private readonly HashSet<object> _used = [];
+    private readonly Dictionary<SessionSignature, (IDisposable Value, long Bytes, bool Persistent)> _assets = [];
+    private readonly List<SessionSignature> _order = [];
+    private readonly Dictionary<SessionSignature, (TextureState State, BarrierScope Scope)> _states = [];
+    private readonly HashSet<SessionSignature> _used = [];
     private long _bytes;
 
     internal void Reserve(long bytes)
@@ -19,12 +21,17 @@ internal sealed class GraphicsSessionAssets(long maximum)
             throw new InvalidOperationException("Session resident byte budget exceeded.");
         }
 
+        reserveParent?.Invoke(bytes);
         _bytes += bytes;
     }
 
-    internal void Return(long bytes) => _bytes -= bytes;
+    internal void Return(long bytes)
+    {
+        _bytes -= bytes;
+        returnParent?.Invoke(bytes);
+    }
 
-    internal T Acquire<T>(object key, long bytes, Func<T> create, bool persistent = false)
+    internal T Acquire<T>(SessionSignature key, long bytes, Func<T> create, bool persistent = false)
         where T : IDisposable
     {
         _used.Add(key);
@@ -43,7 +50,7 @@ internal sealed class GraphicsSessionAssets(long maximum)
         }
         catch
         {
-            _bytes -= bytes;
+            Return(bytes);
             throw;
         }
 
@@ -52,13 +59,25 @@ internal sealed class GraphicsSessionAssets(long maximum)
         return value;
     }
 
+    internal bool TryGetState(SessionSignature key, out (TextureState State, BarrierScope Scope) state) => _states.TryGetValue(key, out state);
+
+    internal void PublishState(SessionSignature key, (TextureState State, BarrierScope Scope) state)
+    {
+        if (!_assets.ContainsKey(key))
+        {
+            throw new InvalidOperationException("Only resident assets can publish their predicted state.");
+        }
+
+        _states[key] = state;
+    }
+
     internal void Begin() => _used.Clear();
 
     internal void Complete()
     {
         for (int i = _order.Count - 1; i >= 0; i--)
         {
-            object key = _order[i];
+            SessionSignature key = _order[i];
             (IDisposable Value, long Bytes, bool Persistent) asset = _assets[key];
             if (_used.Contains(key) || asset.Persistent)
             {
@@ -66,8 +85,9 @@ internal sealed class GraphicsSessionAssets(long maximum)
             }
 
             asset.Value.Dispose();
-            _bytes -= asset.Bytes;
+            Return(asset.Bytes);
             _assets.Remove(key);
+            _states.Remove(key);
             _order.RemoveAt(i);
         }
     }
@@ -76,12 +96,15 @@ internal sealed class GraphicsSessionAssets(long maximum)
     {
         while (_order.Count != 0)
         {
-            object key = _order[^1];
+            SessionSignature key = _order[^1];
             (IDisposable value, long bytes, _) = _assets[key];
             value.Dispose();
-            _bytes -= bytes;
+            Return(bytes);
             _assets.Remove(key);
+            _states.Remove(key);
             _order.RemoveAt(_order.Count - 1);
         }
+
+        _used.Clear();
     }
 }

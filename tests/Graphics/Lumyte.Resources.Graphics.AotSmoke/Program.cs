@@ -122,12 +122,9 @@ internal static class Program
         Task<int> trimming = manager.TrimAsync().AsTask();
         Wait(trimming, execution);
         Require(trimming.Result == 0 && !owned.Disposed && !nested.Disposed && device.Shaders.TrueForAll(shader => !shader.Disposed));
-        using (var commands = new SmokeCommands())
-        {
-            plan.Record(commands);
-            Require(ReferenceEquals(owned.Shaders, nested.Shaders));
-            Require(owned.Shaders is not null);
-        }
+        Wait(plan.ExecuteAsync().AsTask(), execution);
+        Require(ReferenceEquals(owned.Shaders, nested.Shaders));
+        Require(owned.Shaders is not null);
 
         plan.Dispose();
         Require(owned.Disposed && nested.Disposed);
@@ -157,11 +154,8 @@ internal static class Program
         using CompiledGraphicsPipeline plan = graph.Compile();
         graph.Dispose();
         Require(!owned.Disposed && !nested.Disposed);
-        using (var commands = new SmokeCommands())
-        {
-            plan.Record(commands);
-            Require(ReferenceEquals(owned.Shaders, nested.Shaders));
-        }
+        plan.ExecuteAsync().AsTask().GetAwaiter().GetResult();
+        Require(ReferenceEquals(owned.Shaders, nested.Shaders));
 
         plan.Dispose();
         Require(owned.Disposed && nested.Disposed);

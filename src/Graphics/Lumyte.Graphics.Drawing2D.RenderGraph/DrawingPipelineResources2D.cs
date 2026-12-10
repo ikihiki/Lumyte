@@ -20,6 +20,8 @@ public sealed class DrawingPipelineResources2D : IDisposable
     /// <summary>Closes host ownership; admitted live preparations retain native resources through retirement.</summary>
     public void Dispose() => _state.Dispose();
 
+    internal void ValidateDevice(IGraphicDevice device) => _state.ValidateDevice(device);
+
     internal IDisposable Retain(IGraphicDevice device)
     {
         _state.ValidateDevice(device);

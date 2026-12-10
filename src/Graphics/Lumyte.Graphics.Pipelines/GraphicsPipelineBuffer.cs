@@ -31,13 +31,15 @@ public sealed class GraphicsPipelineBuffer<T> : GraphicsPipelineResource
 
     internal override string Kind => "Buffer";
 
-    internal override object SessionDescriptor => Description;
-
     internal override long SessionBytes => checked((long)Count * System.Runtime.CompilerServices.Unsafe.SizeOf<T>());
 
     private BufferUsage Usage => Allocation is IGraphicsBuffer<T> buffer ? buffer.Usage : _desc!.Usage;
 
     private MemoryPreference Memory => Allocation is IGraphicsBuffer<T> buffer ? buffer.Memory : _desc!.Memory;
+
+    internal override void AppendSessionDescriptor(SessionSignatureBuilder signature) => signature.Add(Description);
+
+    internal override GraphicsOwnedAllocation? RequestOwnedAllocation(GraphicsRendererStorage storage) => storage.Buffer(_desc!);
 
     internal override IDisposable Create(IGraphicDevice device) => device.CreateBuffer(_desc!);
 
@@ -68,7 +70,7 @@ public sealed class GraphicsPipelineBuffer<T> : GraphicsPipelineResource
     internal override void Barrier(IGraphicsCommandBuffer commands, object allocation, TextureState beforeState, TextureState afterState, BarrierScope before, BarrierScope after)
         => commands.Barrier(new BufferBarrierDesc<T>
         {
-            Buffer = ((IGraphicsBuffer<T>)allocation).SliceElements(0, ((IGraphicsBuffer<T>)allocation).Count),
+            Buffer = ((IGraphicsBuffer<T>)allocation).SliceElements(0, Count),
             Before = before,
             After = after,
         });

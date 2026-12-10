@@ -77,6 +77,7 @@ internal sealed class CpuTable(CpuGraphicsDevice owner, ArgumentTableDesc desc) 
             throw new ArgumentOutOfRangeException(nameof(slot));
         }
 
+        Owner.ArgumentWrites++;
         ulong revision = ++_generation;
         var r = new CpuRef<T>(this, resource, kind, slot, count, offset, size, offset, size, access, revision);
         _entries[(kind, slot)] = (r, revision);

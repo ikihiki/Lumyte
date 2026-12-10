@@ -239,7 +239,7 @@ public sealed class GraphCpuTests
                 Assert.True(counters.Draws > 0);
                 Assert.True(counters.UploadedBytes > 0);
                 Assert.True(counters.TextureCreates > 0);
-                Assert.Equal(0, counters.Submissions);
+                Assert.Equal(1, counters.Submissions);
                 Assert.Equal(0, counters.LiveResources);
             }
         }

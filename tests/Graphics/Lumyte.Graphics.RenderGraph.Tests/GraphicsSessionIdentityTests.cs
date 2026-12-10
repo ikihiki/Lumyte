@@ -31,6 +31,7 @@ public sealed class GraphicsSessionIdentityTests
             {
                 using var builder = new GraphicsPipelineBuilder(device);
                 Set(builder, "SessionDefinition", definition);
+                Set(builder, "SessionAssets", assets);
                 var imports = new List<IGraphicsTexture>();
                 var bindings = new List<GraphicsPipelineTexture>();
                 for (int i = 0; i < count; i++)
@@ -85,6 +86,7 @@ public sealed class GraphicsSessionIdentityTests
             {
                 using var builder = new GraphicsPipelineBuilder(device);
                 Set(builder, "SessionDefinition", definition);
+                Set(builder, "SessionAssets", assets);
                 var first = (GraphicsPipelineResource)Call(builder, "GetSamplerResource", reverse ? nearest : linear);
                 Call(builder, "CreateTexture", Description, "intervening");
                 var second = (GraphicsPipelineResource)Call(builder, "GetSamplerResource", reverse ? linear : nearest);
@@ -109,7 +111,7 @@ public sealed class GraphicsSessionIdentityTests
         }
     }
 
-    private static object NewAssets() => Activator.CreateInstance(typeof(GraphicsPipelineBuilder).Assembly.GetType("Lumyte.Graphics.Pipelines.GraphicsSessionAssets")!, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public, null, [long.MaxValue], null)!;
+    private static object NewAssets() => Activator.CreateInstance(typeof(GraphicsPipelineBuilder).Assembly.GetType("Lumyte.Graphics.Pipelines.GraphicsSessionAssets")!, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public, null, [long.MaxValue, null, null], null)!;
 
     private static IDisposable Acquire(object assets, GraphicsPipelineBuilder builder, GraphicsPipelineResource resource, TestDevice device)
     {

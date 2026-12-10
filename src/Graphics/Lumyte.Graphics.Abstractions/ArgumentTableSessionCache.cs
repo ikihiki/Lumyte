@@ -6,12 +6,12 @@ namespace Lumyte.Graphics.Abstractions;
 
 internal sealed class ArgumentTableSessionCache(Action<long> reserve, Action<long> release) : IDisposable
 {
-    private readonly Dictionary<int, Entry> _partitions = [];
-    private readonly HashSet<int> _used = [];
+    private readonly Dictionary<SessionSignature, Entry> _partitions = [];
+    private readonly HashSet<SessionSignature> _used = [];
 
     public void Dispose()
     {
-        foreach (int key in _partitions.Keys.ToArray())
+        foreach (SessionSignature key in _partitions.Keys.ToArray())
         {
             Release(key);
         }
@@ -21,36 +21,54 @@ internal sealed class ArgumentTableSessionCache(Action<long> reserve, Action<lon
 
     internal void Complete()
     {
-        foreach (int key in _partitions.Keys.Where(key => !_used.Contains(key)).ToArray())
+        foreach (SessionSignature key in _partitions.Keys.Where(key => !_used.Contains(key)).ToArray())
         {
             Release(key);
         }
     }
 
-    internal ArgumentPartition Acquire(int index, object compatibility, ArgumentPartition candidate, IGraphicDevice device, CancellationToken token)
+    internal ArgumentPartition Acquire(int index, SessionSignature compatibility, ArgumentPartition candidate, IGraphicDevice device, CancellationToken token)
     {
-        _used.Add(index);
-        ArgumentKey[] keys = candidate.PlanningValues.Select(value => value.Key).ToArray();
-        if (_partitions.TryGetValue(index, out Entry? cached))
+        using var signature = new SessionSignatureBuilder("argument-partition/v1");
+        signature.Add(compatibility);
+        signature.Add(index);
+        int count = 0;
+        foreach (ResolvedArgument value in candidate.PlanningValues)
         {
-            if (Equals(compatibility, cached.Compatibility) && keys.AsSpan().SequenceEqual(cached.Keys))
-            {
-                return cached.Partition;
-            }
+            ArgumentKey key = value.Key;
+            signature.AddReference(key.Resource);
+            signature.AddReference(key.Type);
+            signature.Add(key.Kind);
+            signature.Add(key.Offset);
+            signature.Add(key.Count);
+            signature.Add(key.Stride);
+            signature.Add((long)key.Access);
+            count++;
+        }
 
-            Release(index);
+        signature.Add(count);
+        SessionSignature match = signature.Finish();
+        _used.Add(match);
+        if (_partitions.TryGetValue(match, out Entry? cached))
+        {
+            return cached.Partition;
+        }
+
+        foreach (SessionSignature stale in _partitions.Where(pair => pair.Value.Index == index).Select(pair => pair.Key).ToArray())
+        {
+            Release(stale);
         }
 
         // Declared descriptor and registration metadata capacity, not a backend memory-size query.
-        long bytes = checked(256L + (keys.Length * 128L));
+        long bytes = checked(256L + (count * 128L));
         reserve(bytes);
         candidate.SessionOwned = true;
-        _partitions.Add(index, new(keys, compatibility, candidate, bytes));
+        _partitions.Add(match, new(index, candidate, bytes));
         candidate.Create(device, token);
         return candidate;
     }
 
-    private void Release(int key)
+    private void Release(SessionSignature key)
     {
         Entry entry = _partitions[key];
         entry.Partition.ReleaseSession();
@@ -58,5 +76,5 @@ internal sealed class ArgumentTableSessionCache(Action<long> reserve, Action<lon
         _partitions.Remove(key);
     }
 
-    private sealed record Entry(ArgumentKey[] Keys, object Compatibility, ArgumentPartition Partition, long Bytes);
+    private sealed record Entry(int Index, ArgumentPartition Partition, long Bytes);
 }
