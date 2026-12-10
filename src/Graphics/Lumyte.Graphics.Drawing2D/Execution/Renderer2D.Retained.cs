@@ -98,7 +98,12 @@ public sealed partial class Renderer2D
             try
             {
                 imageResources = ImageResourceRegistry2D.Retain(source.Entries.Select(entry => entry.Content));
-                _retained.BindScene((source as DrawingSceneReadLease2D)?.Scene);
+                DrawingScene2D? liveScene = (source as DrawingSceneReadLease2D)?.Scene;
+                if (liveScene is not null)
+                {
+                    _retained.BindScene(liveScene);
+                }
+
                 _retained.BindStorageOwner(_resources);
                 frame = _retained.AcquireFrame();
                 RetainedDrawingCache2D.AssetList assets = frame.Assets;
@@ -118,7 +123,8 @@ public sealed partial class Renderer2D
                         DrawList2D[] pages = entry.Content.RetainedPages.Pages.ToArray();
                         var key = new RetainedDrawingCache2D.Key(pages, entry.Transform, entry.Clips.ToArray(), info.Description.Width, info.Description.Height, info.Description.Format, info.PixelScale, firstCommand, commandCount);
                         groups++;
-                        RetainedDrawingCache2D.Asset? cached = _retained.Take(key, entry.Node, entry.ContentRevision);
+                        DrawingNodeId2D owner = liveScene is null ? default : entry.Node;
+                        RetainedDrawingCache2D.Asset? cached = _retained.Take(key, owner, entry.ContentRevision);
                         if (cached is not null)
                         {
                             reused++;
@@ -182,7 +188,7 @@ public sealed partial class Renderer2D
 
                             _retained.CountCompilation();
                             compiled++;
-                            assets.Add(new(key, new RetainedBatchRun2D(batches, transformed.Commands.All(IsBuiltinRenderer)), entry.Node, entry.ContentRevision));
+                            assets.Add(new(key, new RetainedBatchRun2D(batches, transformed.Commands.All(IsBuiltinRenderer)), owner, entry.ContentRevision));
                         }
                         catch
                         {

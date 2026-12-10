@@ -205,7 +205,7 @@ internal sealed class RetainedDrawingCache2D : IDisposable
                     // Return state belongs to this frame, not to a reusable asset.
                     // A retry must not touch an asset borrowed by a later frame.
                     asset.Resident |= completed;
-                    if (!_disposed && frame.Epoch == _epoch && !asset.Invalidated && asset.Resident && asset.Batch is IRetainedCommandBatch2D && asset.Batch is not RetainedBatchRun2D { Reusable: false })
+                    if (!_disposed && (frame.Epoch == _epoch || asset.Node == default) && !asset.Invalidated && asset.Resident && asset.Batch is IRetainedCommandBatch2D && asset.Batch is not RetainedBatchRun2D { Reusable: false })
                     {
                         ReturnToIdle(asset);
                         _idle.Add(asset);
@@ -239,6 +239,7 @@ internal sealed class RetainedDrawingCache2D : IDisposable
     {
         lock (_gate)
         {
+            // A binding transition drops live logical ownership, not independent frozen data.
             bool global = node == default;
             if (global)
             {
@@ -248,7 +249,7 @@ internal sealed class RetainedDrawingCache2D : IDisposable
             for (int index = _idle.Count - 1; index >= 0; index--)
             {
                 Asset asset = _idle[index];
-                if (!global && asset.Node != node)
+                if (global ? asset.Node == default : asset.Node != node)
                 {
                     continue;
                 }
@@ -262,7 +263,7 @@ internal sealed class RetainedDrawingCache2D : IDisposable
             {
                 foreach (Asset asset in frame.Assets)
                 {
-                    if (global || asset.Node == node)
+                    if (global ? asset.Node != default : asset.Node == node)
                     {
                         asset.Invalidated = true;
                     }

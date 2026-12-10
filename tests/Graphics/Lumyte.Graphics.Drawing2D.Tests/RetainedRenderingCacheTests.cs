@@ -88,6 +88,49 @@ public sealed class RetainedRenderingCacheTests
         Assert.Equal(2, cache.Statistics.CachedAssets);
     }
 
+    /// <summary>Independent frozen runs survive initial live binding, live scene switches, and late completion.</summary>
+    [Fact]
+    public void FrozenAssetsSurviveLiveBindingTransitions()
+    {
+        using var firstScene = new DrawingScene2D();
+        DrawingNodeId2D firstNode = firstScene.AddGroup(firstScene.Root, 0);
+        using var secondScene = new DrawingScene2D();
+        DrawingNodeId2D secondNode = secondScene.AddGroup(secondScene.Root, 0);
+        using var cache = new RetainedDrawingCache2D(new());
+        var frozen = new Batch();
+        RetainedDrawingCache2D.FrameLease firstFrozen = cache.AcquireFrame();
+        firstFrozen.Assets.Add(new(Key(), frozen));
+        cache.ReleaseFrame(firstFrozen, true);
+        cache.BindScene(firstScene);
+        Assert.Equal(1, cache.Statistics.CachedAssets);
+        RetainedDrawingCache2D.Asset reused = Assert.IsType<RetainedDrawingCache2D.Asset>(cache.Take(Key(), firstNode, 1));
+        Assert.Same(frozen, reused.Batch);
+        RetainedDrawingCache2D.FrameLease live = cache.AcquireFrame();
+        live.Assets.Add(reused);
+        cache.ReleaseFrame(live, true);
+        RetainedDrawingCache2D.FrameLease pendingFrozen = cache.AcquireFrame();
+        pendingFrozen.Assets.Add(Assert.IsType<RetainedDrawingCache2D.Asset>(cache.Take(Key())));
+        var staleLive = new Batch();
+        RetainedDrawingCache2D.FrameLease pendingLive = cache.AcquireFrame();
+        pendingLive.Assets.Add(new(Key(), staleLive, firstNode, 1));
+        firstScene.Remove(firstNode);
+        cache.BindScene(secondScene);
+        cache.ReleaseFrame(pendingLive, true);
+        Assert.Equal(1, staleLive.Disposals);
+        cache.ReleaseFrame(pendingFrozen, true);
+        Assert.Equal(1, cache.Statistics.CachedAssets);
+        Assert.Equal(0, frozen.Disposals);
+        RetainedDrawingCache2D.Asset adopted = Assert.IsType<RetainedDrawingCache2D.Asset>(cache.Take(Key(), secondNode, 2));
+        Assert.Same(frozen, adopted.Batch);
+        RetainedDrawingCache2D.FrameLease secondLive = cache.AcquireFrame();
+        secondLive.Assets.Add(adopted);
+        cache.ReleaseFrame(secondLive, true);
+        secondScene.Remove(secondNode);
+        Assert.Equal(0, cache.Statistics.CachedAssets);
+        cache.RetryCleanup();
+        Assert.Equal(1, frozen.Disposals);
+    }
+
     /// <summary>Checks abandoned uploads are not published and completed assets are reused.</summary>
     [Fact]
     public void OnlyCompletedUploadsBecomeResident()
