@@ -1,0 +1,47 @@
+# Lumyte.UI.Charts
+
+任意の汎用 X/Y 折れ線パッケージ。UI core にチャートやデータ取得の依存を追加しない。
+
+```csharp
+using Lumyte.UI.Charts;
+using static Lumyte.UI.Charts.Compose;
+
+var series = new ChartSeries("curve", "Curve", new ChartPoint[] {
+    new(-2.5, 20), new(0, 40), new(1, null), new(3, 70)
+}, new(0.2f, 0.6f, 1, 1));
+var chart = LineChart(
+    viewport: new ChartViewport(-5, 5, 0, 100),
+    series: new[] { series }, width: 300, height: 160,
+    automationName: "Curve over X from -5 to 5");
+```
+
+- `ChartPoint` は double の X と nullable double の Y を持つ。X は有限値、Y は有限値か null とする。null の両側を線で結ばず、単独点は描かない。
+- `ChartSeries` は入力列をコピーし、入力順に点を結ぶ。X の単調増加や一意性を要求せず、降順、垂直線、閉じた経路を扱う。自動ソートはしない。
+- `ChartViewport` は `MinimumX` / `MaximumX` / `MinimumY` / `MaximumY` を持つ不変値。両軸に有限かつ正の幅を要求する。座標の単位は利用側が決める。
+- 両軸は独立した線形スケール。X の最小値は左、Y の最小値は下へ対応し、描画時にだけ Y を画面座標へ反転する。
+- 系列キーはチャート内で ordinal 一意とする。系列リストも宣言への代入時にコピーする。元の配列の変更は表示へ反映しない。
+- `viewport` と `series` は通常の Signal 引数に対応する。接続 thread でモデルを更新し、標準 host または `UiSurface.UpdateLayout` で適用する。独自 timer やデータ取得は持たない。
+- 線を X/Y の両境界で交差計算し、body の矩形で stroke をクリップする。画面外の端点を境界へ単純に押し付けない。射影と傾きが有限 double で表せないデータは公開前に拒否する。
+- 既定サイズは 320 × 160 論理単位。寸法・box modifier・Wrap・Grid は既存 UI の契約を使う。チャートは子を持たない描画末端で、focus や activation を公開しない。
+- 各 mounted Element が配置時に線分を生成する。Record はコピー済み geometry のみを読み、retained scene は未変更のローカル描画を再利用する。
+
+## 時系列も利用側で X/Y へ変換する
+
+チャートの API に DateTimeOffset、時間単位、タイムゾーンは持ち込まない。例えば時間軸は、利用側で共通の原点からの秒数へ変換できる。
+
+```csharp
+var origin = DateTimeOffset.UnixEpoch;
+var timestamp = origin.AddSeconds(30);
+var point = new ChartPoint((timestamp - origin).TotalSeconds, 42);
+// X=30、Y=42。表示ラベルの日時変換も利用側が担当する。
+```
+
+大きな絶対座標を使う場合は double 自体の精度にも注意する。チャートは失われた精度を復元しない。
+
+## 現在の範囲
+
+これは折れ線の描画基盤であり、完成したダッシュボード製品ではない。軸ラベル・凡例は外側の Text 等で明示合成する。自動目盛り、hover、zoom 操作、範囲選択、間引き、対数軸、読み上げ用の系列値、画像 export、ネットワーク取得は含まない。
+
+全観測を検査し、表示線分数に比例した記録を作る。Scene Viewport 仮想化への接続はまだ含まない。大規模・高頻度データの性能保証はなく、呼び出し側が保持量を制限する。GPU と各 platform の画素検証は CPU テストとは別に必要となる。
+
+[実行可能な CPU サンプル](../../../samples/Lumyte.UI.Charts.Sample/README.md)は既存 Wrap による折り返しと Signal の X/Y 表示範囲共有を検証する。

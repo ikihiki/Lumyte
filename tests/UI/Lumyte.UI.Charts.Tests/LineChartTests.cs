@@ -1,0 +1,197 @@
+using System.Numerics;
+using Lumyte.Graphics.Drawing2D;
+using Lumyte.Signals;
+using Xunit;
+using static Lumyte.UI.Charts.Compose;
+
+namespace Lumyte.UI.Charts.Tests;
+
+/// <summary>Checks immutable data, clipping and retained UI updates without a GPU.</summary>
+public sealed class LineChartTests
+{
+    private static readonly ChartViewport _bounds = new(0, 10, 0, 10);
+
+    /// <summary>Copies caller data and preserves missing observations.</summary>
+    [Fact]
+    public void SeriesCopiesInput()
+    {
+        ChartPoint[] points = [new(0, 1), new(1, null)];
+        ChartSeries series = Make(points);
+        points[0] = new(0, 9);
+        Assert.Equal(1d, series.Points[0].Y);
+        Assert.Null(series.Points[1].Y);
+    }
+
+    /// <summary>Rejects nonfinite coordinates and ranges on either axis.</summary>
+    /// <param name="invalid">The nonfinite coordinate.</param>
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    public void RejectsInvalidCoordinates(double invalid)
+    {
+        Assert.Throws<ArgumentException>(() => Make([new(invalid, 1)]));
+        Assert.Throws<ArgumentException>(() => Make([new(1, invalid)]));
+        Assert.Throws<ArgumentException>(() => Make([new(invalid, null)]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ChartViewport(0, invalid, 0, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ChartViewport(0, 1, invalid, 1));
+    }
+
+    /// <summary>Both axes require nonempty finite ranges, independently of their units.</summary>
+    [Fact]
+    public void RejectsInvalidRanges()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ChartViewport(0, 0, 0, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ChartViewport(0, 1, 1, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ChartViewport(1, 0, 0, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ChartViewport(0, 1, 1, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ChartViewport(-double.MaxValue, double.MaxValue, 0, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ChartViewport(0, 1, -double.MaxValue, double.MaxValue));
+    }
+
+    /// <summary>Missing values split the line and never imply zero.</summary>
+    [Fact]
+    public void GapsBreakLines()
+    {
+        ChartSeries series = Make([new(0, 1), new(1, 2), new(2, null), new(3, 4)]);
+        Assert.Single(LineChartGeometry.Build(series, _bounds));
+        Assert.Empty(LineChartGeometry.Build(Make([]), _bounds));
+        Assert.Empty(LineChartGeometry.Build(Make([new(0, 1)]), _bounds));
+    }
+
+    /// <summary>Outside samples retain their actual intersections, not clamped plateaus.</summary>
+    [Fact]
+    public void ClipsXAndYBounds()
+    {
+        ChartSeries acrossX = Make([new(-10, 5), new(20, 5)]);
+        ChartSegment horizontal = Assert.Single(LineChartGeometry.Build(acrossX, _bounds));
+        Assert.Equal(new Vector2(0, 0.5f), horizontal.Start);
+        Assert.Equal(new Vector2(1, 0.5f), horizontal.End);
+        ChartSeries acrossY = Make([new(0, -5), new(10, 15)]);
+        ChartSegment diagonal = Assert.Single(LineChartGeometry.Build(acrossY, _bounds));
+        Assert.Equal(new Vector2(0.25f, 1), diagonal.Start);
+        Assert.Equal(new Vector2(0.75f, 0), diagonal.End);
+        Assert.Empty(LineChartGeometry.Build(Make([new(0, 11), new(10, 12)]), _bounds));
+    }
+
+    /// <summary>Point order is preserved, allowing descending X, vertical edges and closed paths.</summary>
+    [Fact]
+    public void PreservesArbitraryXYOrder()
+    {
+        ChartSeries series = Make([new(10, 0), new(0, 0), new(0, 10), new(10, 0)]);
+        IReadOnlyList<ChartSegment> segments = LineChartGeometry.Build(series, _bounds);
+        Assert.Equal(3, segments.Count);
+        Assert.Equal(new Vector2(1, 1), segments[0].Start);
+        Assert.Equal(new Vector2(0, 1), segments[0].End);
+        Assert.Equal(new Vector2(0, 0), segments[1].End);
+        Assert.Equal(new Vector2(1, 1), segments[2].End);
+        Assert.Equal(10, series.Points[0].X);
+    }
+
+    /// <summary>Negative, fractional and differently scaled axes map independently.</summary>
+    [Fact]
+    public void ProjectsIndependentAxes()
+    {
+        var viewport = new ChartViewport(-2.5, 7.5, -1000, 3000);
+        ChartSegment segment = Assert.Single(LineChartGeometry.Build(Make([new(-2.5, -1000), new(2.5, 1000)]), viewport));
+        Assert.Equal(new Vector2(0, 1), segment.Start);
+        Assert.Equal(new Vector2(0.5f, 0.5f), segment.End);
+        ChartSegment shifted = Assert.Single(LineChartGeometry.Build(Make([new(-2.5, -1000), new(2.5, 1000)]), new(-7.5, 2.5, -1000, 3000)));
+        Assert.Equal(new Vector2(0.5f, 1), shifted.Start);
+        Assert.Equal(new Vector2(1, 0.5f), shifted.End);
+    }
+
+    /// <summary>Read-only charts preserve identity during signal updates and record finite lines.</summary>
+    [Fact]
+    public void SignalsPreserveElementAndRecording()
+    {
+        var viewport = Signal.Create(_bounds);
+        ChartSeries series = Make([new(0, 0), new(10, 10)]);
+        using var surface = new UiSurface(LineChart(viewport: viewport, series: new[] { series }, width: 200, height: 100, focusable: true));
+        surface.SetViewport(new(200, 100));
+        surface.UpdateLayout();
+        UiElement element = surface.RootElement;
+        viewport.Value = new(0, 20, 0, 20);
+        surface.UpdateLayout();
+        Assert.Same(element, surface.RootElement);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        surface.Record(canvas);
+        DrawList2D list = canvas.End();
+        Assert.Equal(1, list.Count);
+        using UiDrawingScene2D scene = surface.CreateDrawingScene();
+        scene.Update();
+        scene.Update();
+        Assert.Equal(0, scene.LastRecordingCount);
+        UiAutomationNode node = Assert.Single(surface.CaptureAutomationSnapshot().Nodes);
+        Assert.False(node.IsFocusable);
+        Assert.Equal(UiAutomationActions.None, node.Actions);
+    }
+
+    /// <summary>Duplicate series keys and unsupported geometry fail before declaration publication.</summary>
+    [Fact]
+    public void InvalidRebuildPreservesPublishedTree()
+    {
+        ChartSeries series = Make([new(0, 0), new(10, 10)]);
+        using var surface = new UiSurface(LineChart(viewport: _bounds, series: new[] { series }));
+        UiElement before = surface.RootElement;
+        Assert.ThrowsAny<ArgumentException>(() =>
+        {
+            surface.Rebuild(LineChart(viewport: _bounds, series: new[] { series, series }));
+            surface.UpdateTree();
+        });
+        Assert.Same(before, surface.RootElement);
+    }
+
+    /// <summary>Zero-size bodies produce no lines.</summary>
+    [Fact]
+    public void ZeroSizeDoesNotRecord()
+    {
+        using var surface = new UiSurface(LineChart(viewport: _bounds, series: new[] { Make([new(0, 0), new(10, 10)]) }, width: 0, height: 0));
+        surface.SetViewport(new(0, 0));
+        surface.UpdateLayout();
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        surface.Record(canvas);
+        Assert.Equal(0, canvas.End().Count);
+    }
+
+    /// <summary>Series-list copying and data Signal changes retain mounted identity.</summary>
+    [Fact]
+    public void SeriesSignalUpdatesAndCopiesList()
+    {
+        ChartSeries[] input = [Make([new(0, 0), new(10, 10)])];
+        Compose.Definitions.LineChart declaration = LineChart(viewport: _bounds, series: input);
+        input[0] = null!;
+        using var first = new UiSurface(declaration);
+        first.SetViewport(new(200, 100));
+        first.UpdateLayout();
+        var data = Signal.Create<IReadOnlyList<ChartSeries>>(declaration.Series);
+        using var surface = new UiSurface(LineChart(viewport: _bounds, series: data));
+        surface.SetViewport(new(200, 100));
+        surface.UpdateLayout();
+        UiElement element = surface.RootElement;
+        data.Value = Array.Empty<ChartSeries>();
+        surface.UpdateLayout();
+        Assert.Same(element, surface.RootElement);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        surface.Record(canvas);
+        Assert.Equal(0, canvas.End().Count);
+    }
+
+    /// <summary>Arithmetic overflow is rejected during tree preparation, not recording.</summary>
+    /// <param name="xAxis">Whether the overflow is horizontal.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RejectsUnsupportedProjectionBeforePublication(bool xAxis)
+    {
+        ChartSeries extreme = xAxis
+            ? Make([new(-double.MaxValue, 0), new(double.MaxValue, 1)])
+            : Make([new(0, -double.MaxValue), new(10, double.MaxValue)]);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new UiSurface(LineChart(viewport: new ChartViewport(0, 1, 0, 1), series: new[] { extreme })));
+    }
+
+    private static ChartSeries Make(ChartPoint[] points) => new("curve", "Curve", points, new(0.2f, 0.6f, 1, 1));
+}

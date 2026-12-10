@@ -96,6 +96,7 @@ public sealed class TaskSelectionTests
     [InlineData("webview", "UI.WebView", "WebView.Helper,WebView")]
     [InlineData("layout", "UI", "Layout")]
     [InlineData("controls", "UI.Controls", "Controls")]
+    [InlineData("charts", "UI.Charts", "Charts")]
     [InlineData("media", "UI.Media,UI.Media.Parley", "Media")]
     [InlineData("scroll", "UI,UI.Controls", "Scroll")]
     [InlineData("menus", "UI.Controls,UI.Windowing", "Menus")]
