@@ -13,6 +13,7 @@ internal enum NormalizedClipKind2D
     Scissor,
     Analytic,
     SampleMask,
+    Vector,
 }
 
 internal sealed record NormalizedClip2D(NormalizedClipKind2D Kind, ScissorRect Bounds, Vector4 Samples, Vector4[] Mask)
@@ -38,17 +39,50 @@ internal sealed record NormalizedClip2D(NormalizedClipKind2D Kind, ScissorRect B
             throw new NotSupportedException("Clip normalization requires target dimensions at most 32768.");
         }
 
+        if (target.RetainVectorClips && !pixelSpace)
+        {
+            return CreateVector(elements, target, full);
+        }
+
         Matrix3x2 pixels = Matrix3x2.CreateScale(target.PixelScale) * Matrix3x2.CreateTranslation(-target.PixelOrigin);
-        List<(Edge[] Edges, FillRule2D Rule)> paths = [];
+        List<(Edge[] Edges, FillRule2D Rule, int Group)> paths = [];
+        int group = -1;
+        Bounds2D<double> groupBounds = Bounds2D<double>.Empty;
         Bounds2D<double> clipBounds = new(0, 0, width, height);
         bool rectangles = true;
         Bounds2D<double> rectangleBounds = clipBounds;
         long edgeCount = 0;
-        foreach (ClipElement2D element in elements)
+        for (int elementIndex = 0; elementIndex < elements.Count; elementIndex++)
         {
+            ClipElement2D element = elements[elementIndex];
+            if (!element.UnionWithPrevious)
+            {
+                if (group >= 0)
+                {
+                    clipBounds = clipBounds.Intersect(groupBounds);
+                }
+
+                group++;
+                groupBounds = Bounds2D<double>.Empty;
+            }
+
+            bool unionMember = element.UnionWithPrevious
+                || (elementIndex + 1 < elements.Count && elements[elementIndex + 1].UnionWithPrevious);
+            if (unionMember && element.IsOwnership)
+            {
+                throw new NotSupportedException("Ownership clips cannot participate in unions.");
+            }
+
             Matrix3x2 transform = pixelSpace ? element.Transform : element.Transform * pixels;
             if (!Matrix3x2.Invert(transform, out Matrix3x2 inverse) || !Finite(inverse))
             {
+                if (unionMember)
+                {
+                    rectangles = false;
+                    paths.Add(([], element.Rule, group));
+                    continue;
+                }
+
                 return new(NormalizedClipKind2D.Empty, default, default, []);
             }
 
@@ -64,7 +98,8 @@ internal sealed record NormalizedClip2D(NormalizedClipKind2D Kind, ScissorRect B
                 }
             }
 
-            bool rectangle = DrawingProgram2D.TryRectangle(element.Path, out Rect2D rect)
+            Rect2D rect = default;
+            bool rectangle = !unionMember && DrawingProgram2D.TryRectangle(element.Path, out rect)
                 && transform.M12 == 0 && transform.M21 == 0;
             if (element.IsOwnership)
             {
@@ -98,6 +133,7 @@ internal sealed record NormalizedClip2D(NormalizedClipKind2D Kind, ScissorRect B
                         CenterIndex(rectangleEdges.Right, width), CenterIndex(rectangleEdges.Bottom, height));
                 }
 
+                groupBounds = new(0, 0, width, height);
                 rectangleBounds = rectangleBounds.Intersect(new(rectangleEdges.Left, rectangleEdges.Top, rectangleEdges.Right, rectangleEdges.Bottom));
                 continue;
             }
@@ -125,17 +161,12 @@ internal sealed record NormalizedClip2D(NormalizedClipKind2D Kind, ScissorRect B
                 }
             }
 
-            if (edges.Count == 0)
-            {
-                return new(NormalizedClipKind2D.Empty, default, default, []);
-            }
-
-            clipBounds = clipBounds.Intersect(pathBounds);
-            paths.Add((edges.ToArray(), element.Rule));
+            groupBounds = groupBounds.Union(pathBounds);
+            paths.Add((edges.ToArray(), element.Rule, group));
             edgeCount = checked(edgeCount + edges.Count);
         }
 
-        clipBounds = clipBounds.Intersect(rectangleBounds);
+        clipBounds = clipBounds.Intersect(groupBounds).Intersect(rectangleBounds);
         (double left, double top, double right, double bottom) = clipBounds;
         if (right <= left || bottom <= top)
         {
@@ -181,6 +212,7 @@ internal sealed record NormalizedClip2D(NormalizedClipKind2D Kind, ScissorRect B
         int sampleWidth = checked(maskWidth * 4);
         int[] deltas = new int[sampleWidth + 1];
         bool[] covered = new bool[sampleWidth];
+        bool[] unionCovered = new bool[sampleWidth];
         for (int row = 0; row < maskHeight; row++)
         {
             for (int sy = 0; sy < 4; sy++)
@@ -191,8 +223,24 @@ internal sealed record NormalizedClip2D(NormalizedClipKind2D Kind, ScissorRect B
                     covered[sampleX] = rectangleBounds.Contains(x + ((sampleX + 0.5) / 4), sampleY);
                 }
 
-                foreach ((Edge[] edges, FillRule2D rule) in paths)
+                int activeGroup = -1;
+                Array.Clear(unionCovered);
+                foreach ((Edge[] edges, FillRule2D rule, int pathGroup) in paths)
                 {
+                    if (activeGroup != pathGroup)
+                    {
+                        if (activeGroup >= 0)
+                        {
+                            for (int sx = 0; sx < sampleWidth; sx++)
+                            {
+                                covered[sx] &= unionCovered[sx];
+                            }
+                        }
+
+                        Array.Clear(unionCovered);
+                        activeGroup = pathGroup;
+                    }
+
                     Array.Clear(deltas);
                     foreach (Edge edge in edges)
                     {
@@ -227,7 +275,15 @@ internal sealed record NormalizedClip2D(NormalizedClipKind2D Kind, ScissorRect B
                     for (int sampleX = 0; sampleX < sampleWidth; sampleX++)
                     {
                         winding += deltas[sampleX];
-                        covered[sampleX] &= rule == FillRule2D.NonZero ? winding != 0 : (winding & 1) != 0;
+                        unionCovered[sampleX] |= rule == FillRule2D.NonZero ? winding != 0 : (winding & 1) != 0;
+                    }
+                }
+
+                if (activeGroup >= 0)
+                {
+                    for (int sx = 0; sx < sampleWidth; sx++)
+                    {
+                        covered[sx] &= unionCovered[sx];
                     }
                 }
 
@@ -269,6 +325,53 @@ internal sealed record NormalizedClip2D(NormalizedClipKind2D Kind, ScissorRect B
         }
 
         return new(NormalizedClipKind2D.SampleMask, maskBounds, default, mask);
+    }
+
+    private static NormalizedClip2D CreateVector(IReadOnlyList<ClipElement2D> elements, DrawingTargetInfo2D target, ScissorRect full)
+    {
+        var data = new List<Vector4> { new(elements.Count, 0, 0, 0) };
+        Matrix3x2 pixels = Matrix3x2.CreateScale(target.PixelScale) * Matrix3x2.CreateTranslation(-target.PixelOrigin);
+        int total = 0;
+        foreach (ClipElement2D element in elements)
+        {
+            if (element.IsOwnership)
+            {
+                throw new NotSupportedException("Canonical clips do not reinterpret device pixel ownership predicates.");
+            }
+
+            Matrix3x2 transform = element.Transform * pixels;
+            int header = data.Count;
+            data.Add(default);
+            int count = 0;
+            foreach (PathFlattening2D.Contour contour in PathFlattening2D.Flatten(element.Path, transform, element.IsDeviceSpace ? 1 : target.TessellationPrecision))
+            {
+                for (int i = 0; i < contour.Points.Count; i++)
+                {
+                    var a = Vector2.Transform(contour.Points[i], transform);
+                    var b = Vector2.Transform(contour.Points[(i + 1) % contour.Points.Count], transform);
+                    if (a == b)
+                    {
+                        continue;
+                    }
+
+                    if (++total > PathFlattening2D.MaximumEdges)
+                    {
+                        throw new NotSupportedException("Clip normalization exceeds the 65536 aggregate edge budget.");
+                    }
+
+                    ModelValidation2D.Finite(a.X, nameof(elements));
+                    ModelValidation2D.Finite(a.Y, nameof(elements));
+                    ModelValidation2D.Finite(b.X, nameof(elements));
+                    ModelValidation2D.Finite(b.Y, nameof(elements));
+                    data.Add(new(a.X, a.Y, b.X, b.Y));
+                    count++;
+                }
+            }
+
+            data[header] = new(count, (uint)element.Rule, element.UnionWithPrevious ? 1 : 0, element.IsDeviceSpace ? 1 : 0);
+        }
+
+        return new(NormalizedClipKind2D.Vector, full, default, data.ToArray());
     }
 
     private static int CenterIndex(double edge, uint extent) => (int)Math.Clamp(Math.Ceiling(edge - 0.5), 0, extent);

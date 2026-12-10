@@ -13,6 +13,7 @@ internal static class SampleCatalog
         Managed("animation", "基礎: 時計と Timeline", "Animation"),
         Managed("animation-state-machine", "統合: 遷移とアニメーション完了", "Animation.StateMachine"),
         Managed("resources", "基礎: リソース依存関係と解放", "Resources"),
+        Managed("pipelines", "基礎: 論理グラフと外部完了通知 (GPU/Audio 不要)", "Pipelines"),
         Managed("execution", "基礎: 所有スレッドと型付きコマンド (GPU/Audio 不要)", "Execution"),
         Managed("input", "統合: アクションと永続設定", "Input.Advanced"),
         Managed("diagnostics", "基礎: ローカル診断と操作配送", "Diagnostics"),

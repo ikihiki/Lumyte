@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
 using Lumyte.Graphics.Abstractions;
+using Lumyte.Graphics.Pipelines;
 using Xunit;
 
 namespace Lumyte.Graphics.RenderGraph.Tests;
@@ -12,7 +13,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
     [Fact]
     public void ConsumerApiRequiresTypedNativeRootFactories()
     {
-        foreach (Type type in new[] { typeof(RenderGraphRenderEncoder), typeof(RenderGraphComputeEncoder), typeof(IRenderEncoder), typeof(IComputeEncoder) })
+        foreach (Type type in new[] { typeof(GraphicsPipelineRenderEncoder), typeof(GraphicsPipelineComputeEncoder), typeof(IRenderEncoder), typeof(IComputeEncoder) })
         {
             Assert.DoesNotContain(type.GetMethods(), method => method.GetParameters().Any(parameter =>
                 parameter.ParameterType == typeof(ShaderValueSnapshot)));
@@ -21,7 +22,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
 
         Assert.Null(typeof(IComputeEncoder).Assembly.GetType("Lumyte.Graphics.Abstractions.IShaderRootEncoder"));
         Assert.Null(typeof(IComputeEncoder).Assembly.GetType("Lumyte.Graphics.Abstractions.IShaderArgumentScope"));
-        Assert.Null(typeof(RenderGraphContext).Assembly.GetType("Lumyte.Graphics.RenderGraph.GraphRootArgumentScope"));
+        Assert.Null(typeof(GraphicsPipelineContext).Assembly.GetType("Lumyte.Graphics.RenderGraph.GraphRootArgumentScope"));
         foreach (Type native in new[] { typeof(IRenderEncoder), typeof(IComputeEncoder) })
         {
             MethodInfo hook = Assert.Single(native.GetMethods(), method => method.Name == "SetArgumentValidation");
@@ -32,7 +33,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
             Assert.DoesNotContain(native.GetMethods(), method => method.Name == "SetRootArguments");
         }
 
-        foreach (Type graph in new[] { typeof(RenderGraphRenderEncoder), typeof(RenderGraphComputeEncoder) })
+        foreach (Type graph in new[] { typeof(GraphicsPipelineRenderEncoder), typeof(GraphicsPipelineComputeEncoder) })
         {
             Assert.Null(graph.GetMethod("SetArgumentTable"));
             Assert.Null(graph.GetMethod("SetArgumentValidation"));
@@ -48,8 +49,8 @@ public sealed partial class PublicGraphEncoderConsumerTests
     [Fact]
     public void PublicExecutionSignaturesMatchOrdinaryEncoders()
     {
-        Check(typeof(RenderGraphRenderEncoder), typeof(IRenderEncoder), ["Draw", "DrawIndexed", "DrawIndirect", "DrawIndexedIndirect"]);
-        Check(typeof(RenderGraphComputeEncoder), typeof(IComputeEncoder), ["Dispatch", "DispatchIndirect"]);
+        Check(typeof(GraphicsPipelineRenderEncoder), typeof(IRenderEncoder), ["Draw", "DrawIndexed", "DrawIndirect", "DrawIndexedIndirect"]);
+        Check(typeof(GraphicsPipelineComputeEncoder), typeof(IComputeEncoder), ["Dispatch", "DispatchIndirect"]);
 
         static void Check(Type graph, Type ordinary, string[] names)
         {
@@ -83,9 +84,9 @@ public sealed partial class PublicGraphEncoderConsumerTests
     [Fact]
     public void ExportedLogicalSurfaceHasNoTransitiveNativeEscape()
     {
-        Type[] exported = typeof(RenderGraphContext).Assembly.GetExportedTypes();
+        Type[] exported = typeof(GraphicsPipelineContext).Assembly.GetExportedTypes();
         Assert.DoesNotContain(exported, type => type.Name.Contains("ArgumentRegistration", StringComparison.Ordinal));
-        foreach (Type type in exported.Where(type => type == typeof(RenderGraphRenderEncoder) || type == typeof(RenderGraphComputeEncoder)))
+        foreach (Type type in exported.Where(type => type == typeof(GraphicsPipelineRenderEncoder) || type == typeof(GraphicsPipelineComputeEncoder)))
         {
             foreach (MethodInfo method in type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
             {
@@ -117,13 +118,13 @@ public sealed partial class PublicGraphEncoderConsumerTests
     [Fact]
     public void RenderSelectionFreezesValuesAndPreservesLastValidSelection()
     {
-        using var graph = new RenderGraph(new PublicGraphConsumerDevice { ValidationEnabled = true });
+        using var graph = new GraphicsPipelineBuilder(new PublicGraphConsumerDevice { ValidationEnabled = true });
         ShaderArtifact artifact = Artifact(ShaderStage.Vertex);
         using var pipeline = new PublicGraphConsumerPipeline(artifact);
         using var other = new PublicGraphConsumerPipeline(artifact);
         using var wrong = new PublicGraphConsumerPipeline(Artifact(ShaderStage.Vertex));
         using var image = new TestTexture();
-        RenderGraphTexture target = graph.ImportTexture(image, TextureState.Undefined, default);
+        GraphicsPipelineTexture target = graph.ImportTexture(image, TextureState.Undefined, default);
         float value = 1;
         int reads = 0;
         bool fail = false;
@@ -134,7 +135,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
         });
         graph.AddPass("selection", context =>
         {
-            using RenderGraphRenderEncoder encoder = context.BeginRenderPass(Attachments(target));
+            using GraphicsPipelineRenderEncoder encoder = context.BeginRenderPass(Attachments(target));
             Assert.Throws<InvalidOperationException>(() => encoder.Draw(3));
             encoder.SetPipeline(pipeline);
             Assert.Throws<InvalidOperationException>(() => encoder.Draw(3));
@@ -162,7 +163,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
             using var indexed = new TestTypedBuffer<DrawIndexedIndirectArguments>(new() { Count = 1, Usage = BufferUsage.Indirect }, []);
             encoder.DrawIndexedIndirect(indexed.SliceElements(0, 1));
         }).UseTexture(target, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite)).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new PublicGraphConsumerCommands();
         plan.Record(commands);
         Assert.Equal(3, reads);
@@ -173,7 +174,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
     [Fact]
     public void ComputeSelectionFreezesValuesForDirectAndIndirectDispatch()
     {
-        using var graph = new RenderGraph(new PublicGraphConsumerDevice { ValidationEnabled = true });
+        using var graph = new GraphicsPipelineBuilder(new PublicGraphConsumerDevice { ValidationEnabled = true });
         ShaderArtifact artifact = Artifact(ShaderStage.Compute);
         using var pipeline = new PublicGraphConsumerComputePipeline(artifact);
         using var other = new PublicGraphConsumerComputePipeline(artifact);
@@ -181,7 +182,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
         var logical = new ConsumerArguments(0, () => value);
         graph.AddPass("selection", context =>
         {
-            using RenderGraphComputeEncoder encoder = context.BeginComputePass();
+            using GraphicsPipelineComputeEncoder encoder = context.BeginComputePass();
             Assert.Throws<InvalidOperationException>(() => encoder.Dispatch(1));
             encoder.SetPipeline(pipeline);
             Assert.Throws<InvalidOperationException>(() => encoder.Dispatch(1));
@@ -197,7 +198,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
             using var indirect = new TestTypedBuffer<DispatchIndirectArguments>(new() { Count = 1, Usage = BufferUsage.Indirect }, []);
             encoder.DispatchIndirect(indirect.SliceElements(0, 1));
         }).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new PublicGraphConsumerCommands();
         plan.Record(commands);
         Assert.Equal(new[] { 1f, 1f, 1f, 2f }, commands.Encoder.Executions.Select(ReadFloat));
@@ -207,24 +208,24 @@ public sealed partial class PublicGraphEncoderConsumerTests
     [Fact]
     public void ArgumentFreeProgramsExecuteWithoutSetArguments()
     {
-        using var graph = new RenderGraph(new PublicGraphConsumerDevice { ValidationEnabled = true });
+        using var graph = new GraphicsPipelineBuilder(new PublicGraphConsumerDevice { ValidationEnabled = true });
         using var graphics = new PublicGraphConsumerPipeline(Artifact(ShaderStage.Vertex, hasRoot: false));
         using var compute = new PublicGraphConsumerComputePipeline(Artifact(ShaderStage.Compute, hasRoot: false));
         using var image = new TestTexture();
-        RenderGraphTexture target = graph.ImportTexture(image, TextureState.Undefined, default);
+        GraphicsPipelineTexture target = graph.ImportTexture(image, TextureState.Undefined, default);
         graph.AddPass("no render root", context =>
         {
-            using RenderGraphRenderEncoder encoder = context.BeginRenderPass(Attachments(target));
+            using GraphicsPipelineRenderEncoder encoder = context.BeginRenderPass(Attachments(target));
             encoder.SetPipeline(graphics);
             encoder.Draw(3);
         }).UseTexture(target, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite)).KeepAlive();
         graph.AddPass("no compute root", context =>
         {
-            using RenderGraphComputeEncoder encoder = context.BeginComputePass();
+            using GraphicsPipelineComputeEncoder encoder = context.BeginComputePass();
             encoder.SetPipeline(compute);
             encoder.Dispatch(1);
         }).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new PublicGraphConsumerCommands();
         plan.Record(commands);
         Assert.Equal(1, commands.Encoder.Draws);
@@ -236,7 +237,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
     [Fact]
     public void NativeSetFailurePreservesPreviousResourceSelection()
     {
-        using var graph = new RenderGraph(new PublicGraphConsumerDevice { ValidationEnabled = true });
+        using var graph = new GraphicsPipelineBuilder(new PublicGraphConsumerDevice { ValidationEnabled = true });
         ShaderArtifact artifact = Artifact(ShaderStage.Compute);
         using var pipeline = new PublicGraphConsumerComputePipeline(artifact);
         var first = new ConsumerArguments(1f);
@@ -244,7 +245,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
         using var commands = new PublicGraphConsumerCommands();
         graph.AddPass("native rejection", context =>
         {
-            using RenderGraphComputeEncoder encoder = context.BeginComputePass();
+            using GraphicsPipelineComputeEncoder encoder = context.BeginComputePass();
             encoder.SetPipeline(pipeline);
             encoder.SetArguments(first);
             commands.Encoder.SetArgumentsException = new ArgumentException("native validation");
@@ -252,7 +253,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
             commands.Encoder.SetArgumentsException = null;
             encoder.Dispatch(1);
         }).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         plan.Record(commands);
         Assert.Equal(1f, ReadFloat(Assert.Single(commands.Encoder.Executions)));
         Assert.Single(commands.Encoder.Snapshots);

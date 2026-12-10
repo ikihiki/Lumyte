@@ -1,13 +1,13 @@
 using System.Text;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Hosting;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Memory;
 using Lumyte.Memory.DependencyInjection;
 using Lumyte.Resources.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using RenderGraphBuilder = Lumyte.Graphics.RenderGraph.RenderGraph;
+using RenderGraphBuilder = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Resources.Graphics.Tests;
 
@@ -57,7 +57,7 @@ public sealed class ShaderResourceTests
         snapshot.Dispose();
         TestShader shader = Assert.IsType<TestShader>(old.Shader);
         ShaderArtifact artifact = shader.Artifact;
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         graph.Dispose();
         reference.Dispose();
         Assert.Equal(0, await manager.TrimAsync());
@@ -104,7 +104,7 @@ public sealed class ShaderResourceTests
         using var graph = new RenderGraphBuilder();
         ResourceRenderGraphImports imports = graph.ImportResources(manager);
         _ = await imports.AcquireAsync(new ResourceKey<GraphicsShaderResource>("shader"));
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         state.Devices[0].Lose();
         using var commands = new TestGraphCommands();
         Assert.Throws<ResourceUnavailableException>(() => plan.Record(commands));
@@ -126,9 +126,9 @@ public sealed class ShaderResourceTests
         ResourceManager manager = provider.GetRequiredService<ResourceManager>();
         using var graph = new RenderGraphBuilder();
         ResourceRenderGraphImports imports = graph.ImportResources(manager);
-        RenderGraphTexture texture = await imports.ImportTextureAsync(new("texture"), TextureState.Sampled, default);
+        GraphicsPipelineTexture texture = await imports.ImportTextureAsync(new("texture"), TextureState.Sampled, default);
         graph.MarkOutput(texture);
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         graph.Dispose();
         Assert.Equal(0, await manager.TrimAsync());
         using var commands = new TestGraphCommands();

@@ -2,13 +2,13 @@ using System.Threading.Channels;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Hosting;
 using Lumyte.Graphics.ImageEffects;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Memory.DependencyInjection;
 using Lumyte.Resources.DependencyInjection;
 using Lumyte.Resources.Graphics.ImageEffects;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using RenderGraphBuilder = Lumyte.Graphics.RenderGraph.RenderGraph;
+using RenderGraphBuilder = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Resources.Graphics.Tests;
 
@@ -26,11 +26,11 @@ public sealed class ResourceImageEffectTests
         await using ResourceExecutionHost execution = await ResourceExecutionHost.StartAsync(provider);
         await provider.GetRequiredService<IGraphicsDeviceService>().InitializeAsync();
         ResourceManager manager = provider.GetRequiredService<ResourceManager>();
-        using RenderGraphExtensionsBuilder builder = new RenderGraphExtensionsBuilder().AddResources(manager).AddImageEffects(manager);
+        using GraphicsPipelineExtensionsBuilder builder = new GraphicsPipelineExtensionsBuilder().AddResources(manager).AddImageEffects(manager);
         TestDevice device = Assert.Single(state.Devices);
         Assert.Empty(device.Shaders);
         Assert.Equal(0, provider.GetRequiredService<UnusedSource>().OpenCount);
-        using RenderGraphExtensions extensions = await builder.BuildAsync();
+        using GraphicsPipelineExtensions extensions = await builder.BuildAsync();
         Assert.Equal(2, device.Shaders.Count);
         using var graph = new RenderGraphBuilder(device, extensions: extensions);
         EffectImage source = Source(graph);
@@ -41,13 +41,13 @@ public sealed class ResourceImageEffectTests
         EffectImage output = graph.AppendEffects(ImageEffectGraph.Create(new OwningEffect(second, inspected), ImageEffectGraph.Source()), intermediate);
         Assert.Equal(source, output);
         Assert.Equal(2, device.Shaders.Count);
-        Assert.Same(inspected[0], inspected[1]);
         Assert.Equal(0, provider.GetRequiredService<UnusedSource>().OpenCount);
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         graph.Dispose();
         extensions.Dispose();
         using var commands = new TestGraphCommands();
         plan.Record(commands);
+        Assert.Same(inspected[0], inspected[1]);
         commands.Finish();
         commands.Submit();
 
@@ -78,7 +78,7 @@ public sealed class ResourceImageEffectTests
         await provider.GetRequiredService<IGraphicsDeviceService>().InitializeAsync();
         ResourceManager manager = provider.GetRequiredService<ResourceManager>();
         int layerCreations = 0;
-        using RenderGraphExtensions extensions = await new RenderGraphExtensionsBuilder()
+        using GraphicsPipelineExtensions extensions = await new GraphicsPipelineExtensionsBuilder()
             .AddResources(manager).AddImageEffects(manager).Add(graph =>
             {
                 layerCreations++;
@@ -89,7 +89,7 @@ public sealed class ResourceImageEffectTests
         EffectImage source = Source(graph);
         LayerImports layer = graph.GetExtension<LayerImports>();
         Assert.Same(layer, graph.GetExtension<LayerImports>());
-        Assert.Same(layer.Effects, graph.GetExtension<ImageEffectsGraphContext>());
+        Assert.Same(layer.Effects, graph.GetExtension<ImageEffectsPipelineContext>());
         Assert.Same(layer.Resources, graph.ImportResources());
         var nested = new FixedResource();
         var direct = new FixedResource();
@@ -97,15 +97,17 @@ public sealed class ResourceImageEffectTests
         EffectImage image = layer.Append(nested, inspected, source);
         _ = graph.AppendEffects(ImageEffectGraph.Create(new OwningEffect(direct, inspected), ImageEffectGraph.Source()), image);
         Assert.Equal(1, layerCreations);
-        Assert.Same(inspected[0], inspected[1]);
+        Assert.Empty(inspected);
         Assert.Equal(2, device.Shaders.Count);
         Assert.Equal(0, nested.DisposeCount);
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         graph.Dispose();
         extensions.Dispose();
         Assert.Equal(0, await manager.TrimAsync());
         Assert.Equal(0, nested.DisposeCount);
         Assert.Equal(0, direct.DisposeCount);
+        RecordPreparation(plan);
+        Assert.Same(inspected[0], inspected[1]);
 
         plan.Dispose();
         Assert.Equal(1, nested.DisposeCount);
@@ -128,13 +130,13 @@ public sealed class ResourceImageEffectTests
         await using ResourceExecutionHost execution = await ResourceExecutionHost.StartAsync(provider);
         await provider.GetRequiredService<IGraphicsDeviceService>().InitializeAsync();
         ResourceManager manager = provider.GetRequiredService<ResourceManager>();
-        using var builder = new RenderGraphExtensionsBuilder();
+        using var builder = new GraphicsPipelineExtensionsBuilder();
         if (!missingResources)
         {
             builder.AddResources(manager);
         }
 
-        using RenderGraphExtensions extensions = await builder.AddImageEffects(manager).BuildAsync();
+        using GraphicsPipelineExtensions extensions = await builder.AddImageEffects(manager).BuildAsync();
         TestDevice device = Assert.Single(state.Devices);
         await using var foreign = new TestDevice();
         using var graph = new RenderGraphBuilder(missingResources ? device : foreign, extensions: extensions);
@@ -165,7 +167,7 @@ public sealed class ResourceImageEffectTests
         await using ResourceExecutionHost execution = await ResourceExecutionHost.StartAsync(provider);
         await provider.GetRequiredService<IGraphicsDeviceService>().InitializeAsync();
         ResourceManager manager = provider.GetRequiredService<ResourceManager>();
-        using RenderGraphExtensions extensions = await new RenderGraphExtensionsBuilder()
+        using GraphicsPipelineExtensions extensions = await new GraphicsPipelineExtensionsBuilder()
             .AddResources(manager).AddImageEffects(manager).BuildAsync();
         using ResourceReference<ImageEffectShaderResource> reference = await manager.AcquireImageEffectShadersAsync();
         using ResourceSnapshot snapshot = manager.CaptureSnapshot();
@@ -217,13 +219,15 @@ public sealed class ResourceImageEffectTests
         oldGraph.ImportResources().UseSnapshot(snapshot);
         var oldInspected = new List<ImageEffectShaders>();
         _ = oldGraph.AppendEffects(ImageEffectGraph.Create(new OwningEffect(new(), oldInspected), ImageEffectGraph.Source()), Source(oldGraph));
-        using CompiledRenderGraph oldPlan = oldGraph.Compile();
+        using CompiledGraphicsPipeline oldPlan = oldGraph.Compile();
+        RecordPreparation(oldPlan);
         Assert.Same(old.Value.Shaders, Assert.Single(oldInspected));
 
         using var newGraph = new RenderGraphBuilder(device, extensions: extensions);
         var newInspected = new List<ImageEffectShaders>();
         _ = newGraph.AppendEffect(new OwningEffect(new(), newInspected), Source(newGraph));
-        using CompiledRenderGraph newPlan = newGraph.Compile();
+        using CompiledGraphicsPipeline newPlan = newGraph.Compile();
+        RecordPreparation(newPlan);
         Assert.Same(current.Value.Shaders, Assert.Single(newInspected));
         snapshot.Dispose();
         old.Dispose();
@@ -250,7 +254,7 @@ public sealed class ResourceImageEffectTests
         IGraphicsDeviceService devices = provider.GetRequiredService<IGraphicsDeviceService>();
         await devices.InitializeAsync();
         ResourceManager manager = provider.GetRequiredService<ResourceManager>();
-        using RenderGraphExtensions extensions = await new RenderGraphExtensionsBuilder()
+        using GraphicsPipelineExtensions extensions = await new GraphicsPipelineExtensionsBuilder()
             .AddResources(manager).AddImageEffects(manager).BuildAsync();
         using ResourceReference<ImageEffectShaderResource> reference = await manager.AcquireImageEffectShadersAsync();
         using ResourceLease<ImageEffectShaderResource> old = reference.Pin();
@@ -272,7 +276,8 @@ public sealed class ResourceImageEffectTests
         using var newGraph = new RenderGraphBuilder(current.Value.Device, extensions: extensions);
         var inspected = new List<ImageEffectShaders>();
         _ = newGraph.AppendEffect(new OwningEffect(new(), inspected), Source(newGraph));
-        using CompiledRenderGraph plan = newGraph.Compile();
+        using CompiledGraphicsPipeline plan = newGraph.Compile();
+        RecordPreparation(plan);
         Assert.Same(current.Value.Shaders, Assert.Single(inspected));
         Assert.All(state.Devices, device => Assert.Equal(2, device.Shaders.Count));
         Assert.All(state.Devices[0].Shaders, shader => Assert.False(shader.Disposed));
@@ -295,14 +300,15 @@ public sealed class ResourceImageEffectTests
         await using ResourceExecutionHost execution = await ResourceExecutionHost.StartAsync(provider);
         await provider.GetRequiredService<IGraphicsDeviceService>().InitializeAsync();
         ResourceManager manager = provider.GetRequiredService<ResourceManager>();
-        using RenderGraphExtensions extensions = await new RenderGraphExtensionsBuilder()
+        using GraphicsPipelineExtensions extensions = await new GraphicsPipelineExtensionsBuilder()
             .AddResources(manager).AddImageEffects(manager).BuildAsync();
         TestDevice device = Assert.Single(state.Devices);
         using var graph = new RenderGraphBuilder(device, extensions: extensions);
         var resource = new FixedResource(failOnce: true);
         _ = graph.AppendEffect(new OwningEffect(resource, []), Source(graph));
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         extensions.Dispose();
+        RecordPreparation(plan);
 
         Assert.Throws<AggregateException>(() => plan.Dispose());
         Assert.Equal(0, await manager.TrimAsync());
@@ -328,7 +334,7 @@ public sealed class ResourceImageEffectTests
         await using ResourceExecutionHost execution = await ResourceExecutionHost.StartAsync(provider);
         await provider.GetRequiredService<IGraphicsDeviceService>().InitializeAsync();
         ResourceManager manager = provider.GetRequiredService<ResourceManager>();
-        using RenderGraphExtensions extensions = await new RenderGraphExtensionsBuilder()
+        using GraphicsPipelineExtensions extensions = await new GraphicsPipelineExtensionsBuilder()
             .AddResources(manager).AddImageEffects(manager).BuildAsync();
         TestDevice device = Assert.Single(state.Devices);
         using var graph = new RenderGraphBuilder(device, extensions: extensions);
@@ -336,27 +342,28 @@ public sealed class ResourceImageEffectTests
         var resource = new FixedResource(failOnce: true);
         var failure = new InvalidOperationException("Injected effect preparation failure.");
         var effect = new FailingEffect(resource, failure);
-        Exception observed = Assert.Throws<InvalidOperationException>(() =>
+        if (useGraph)
         {
-            if (useGraph)
-            {
-                _ = graph.AppendEffects(ImageEffectGraph.Create(effect, ImageEffectGraph.Source()), source);
-            }
-            else
-            {
-                _ = graph.AppendEffect(effect, source);
-            }
-        });
+            _ = graph.AppendEffects(ImageEffectGraph.Create(effect, ImageEffectGraph.Source()), source);
+        }
+        else
+        {
+            _ = graph.AppendEffect(effect, source);
+        }
+
+        using CompiledGraphicsPipeline plan = graph.Compile();
+        Exception observed = Assert.Throws<InvalidOperationException>(() => RecordPreparation(plan));
         Assert.Same(failure, observed);
         extensions.Dispose();
         Assert.Equal(0, resource.DisposeCount);
         Assert.Equal(0, await manager.TrimAsync());
         Assert.Throws<ObjectDisposedException>(() => graph.Compile());
-        Assert.Throws<AggregateException>(() => graph.Dispose());
+        Assert.Throws<AggregateException>(() => plan.Dispose());
         Assert.Equal(1, resource.DisposeCount);
         Assert.Equal(0, await manager.TrimAsync());
         Assert.All(device.Shaders, shader => Assert.False(shader.Disposed));
 
+        plan.Dispose();
         graph.Dispose();
         Assert.Equal(2, resource.DisposeCount);
         await manager.TrimAsync();
@@ -374,14 +381,14 @@ public sealed class ResourceImageEffectTests
         await using ResourceExecutionHost execution = await ResourceExecutionHost.StartAsync(provider);
         await provider.GetRequiredService<IGraphicsDeviceService>().InitializeAsync();
         ResourceManager manager = provider.GetRequiredService<ResourceManager>();
-        using RenderGraphExtensionsBuilder failedBuilder = new RenderGraphExtensionsBuilder().AddResources(manager).AddImageEffects(manager);
+        using GraphicsPipelineExtensionsBuilder failedBuilder = new GraphicsPipelineExtensionsBuilder().AddResources(manager).AddImageEffects(manager);
         TestDevice device = Assert.Single(state.Devices);
         device.CreateShaderFailOnCall = 2;
         await Assert.ThrowsAsync<InvalidOperationException>(() => failedBuilder.BuildAsync().AsTask());
         await manager.TrimAsync();
         Assert.Equal(1, Assert.Single(device.Shaders).DisposeCount);
         device.CreateShaderFailOnCall = 0;
-        using RenderGraphExtensions extensions = await new RenderGraphExtensionsBuilder()
+        using GraphicsPipelineExtensions extensions = await new GraphicsPipelineExtensionsBuilder()
             .AddResources(manager).AddImageEffects(manager).BuildAsync();
         Assert.Equal(3, device.Shaders.Count);
         extensions.Dispose();
@@ -400,7 +407,7 @@ public sealed class ResourceImageEffectTests
         await using ResourceExecutionHost execution = await ResourceExecutionHost.StartAsync(provider);
         await provider.GetRequiredService<IGraphicsDeviceService>().InitializeAsync();
         ResourceManager manager = provider.GetRequiredService<ResourceManager>();
-        using RenderGraphExtensionsBuilder builder = new RenderGraphExtensionsBuilder().AddResources(manager).AddImageEffects(manager);
+        using GraphicsPipelineExtensionsBuilder builder = new GraphicsPipelineExtensionsBuilder().AddResources(manager).AddImageEffects(manager);
         TestDevice device = Assert.Single(state.Devices);
 
         Assert.Throws<ArgumentException>(() => builder.AddImageEffects(manager));
@@ -408,7 +415,7 @@ public sealed class ResourceImageEffectTests
         Assert.Empty(device.Shaders);
         Assert.Equal(0, provider.GetRequiredService<UnusedSource>().OpenCount);
 
-        using RenderGraphExtensions extensions = await builder.BuildAsync();
+        using GraphicsPipelineExtensions extensions = await builder.BuildAsync();
         Assert.Equal(2, device.Shaders.Count);
         extensions.Dispose();
         await manager.TrimAsync();
@@ -431,7 +438,7 @@ public sealed class ResourceImageEffectTests
         ResourceManager manager = provider.GetRequiredService<ResourceManager>();
         using var cancellation = new CancellationTokenSource();
         var failure = new InvalidOperationException("Injected extension preparation failure.");
-        using RenderGraphExtensionsBuilder builder = new RenderGraphExtensionsBuilder().AddResources(manager).AddImageEffects(manager)
+        using GraphicsPipelineExtensionsBuilder builder = new GraphicsPipelineExtensionsBuilder().AddResources(manager).AddImageEffects(manager)
             .AddAsync<LayerImports>(token =>
             {
                 Assert.Equal(2, Assert.Single(state.Devices).Shaders.Count);
@@ -441,7 +448,7 @@ public sealed class ResourceImageEffectTests
                     token.ThrowIfCancellationRequested();
                 }
 
-                return ValueTask.FromException<RenderGraphExtensionFactory<LayerImports>>(failure);
+                return ValueTask.FromException<GraphicsPipelineExtensionFactory<LayerImports>>(failure);
             });
 
         if (cancel)
@@ -500,9 +507,15 @@ public sealed class ResourceImageEffectTests
             Assert.Single(device.Shaders, shader => !shader.Disposed && ReferenceEquals(shader.Artifact, shaders.Effects)),
         ];
 
+    private static void RecordPreparation(CompiledGraphicsPipeline plan)
+    {
+        using var commands = new TestGraphCommands();
+        plan.Record(commands);
+    }
+
     private sealed class LayerImports(RenderGraphBuilder graph)
     {
-        internal ImageEffectsGraphContext Effects { get; } = graph.GetExtension<ImageEffectsGraphContext>();
+        internal ImageEffectsPipelineContext Effects { get; } = graph.GetExtension<ImageEffectsPipelineContext>();
 
         internal ResourceRenderGraphImports Resources { get; } = graph.ImportResources();
 
@@ -521,10 +534,13 @@ public sealed class ResourceImageEffectTests
 
         public override EffectPixelRect GetRequiredInputBounds(int inputIndex, EffectPixelRect output) => output;
 
-        public override EffectImage AppendPasses(EffectPreparationContext context, RenderGraphBuilder plan, ReadOnlySpan<EffectImage> inputs)
+        public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder plan, ReadOnlySpan<EffectTemplateImage> inputs)
         {
-            Inspected.Add(Assert.IsType<ImageEffectShaders>(context.Shaders));
-            context.Own(Resource);
+            context.Prepare(plan, owner =>
+            {
+                Inspected.Add(Assert.IsType<ImageEffectShaders>(owner.Shaders));
+                owner.Own(Resource);
+            });
             return inputs[0];
         }
     }
@@ -551,10 +567,14 @@ public sealed class ResourceImageEffectTests
 
         public override EffectPixelRect GetRequiredInputBounds(int inputIndex, EffectPixelRect output) => output;
 
-        public override EffectImage AppendPasses(EffectPreparationContext context, RenderGraphBuilder plan, ReadOnlySpan<EffectImage> inputs)
+        public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder plan, ReadOnlySpan<EffectTemplateImage> inputs)
         {
-            context.Own(Resource);
-            throw Failure;
+            context.Prepare(plan, owner =>
+            {
+                owner.Own(Resource);
+                throw Failure;
+            });
+            return inputs[0];
         }
     }
 

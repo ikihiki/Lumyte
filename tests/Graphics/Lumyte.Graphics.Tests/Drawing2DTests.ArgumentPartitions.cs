@@ -3,13 +3,13 @@ using System.Numerics;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Graphics.Validation;
 using Lumyte.Graphics.Vulkan;
 using Lumyte.Graphics.Wgpu;
 using Lumyte.Mathematics.Colors;
 using Xunit;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.Tests;
 
@@ -145,7 +145,7 @@ public sealed partial class Drawing2DTests
         }
 
         var description = new TextureDesc { Width = 10, Height = 4, Format = TextureFormat.Rgba16Float, Usage = TextureUsage.RenderAttachment | TextureUsage.Sampled | TextureUsage.CopySource };
-        RenderGraphTexture target = graph.CreateTexture(description, "target");
+        GraphicsPipelineTexture target = graph.CreateTexture(description, "target");
         var canvas = new RenderGraphCanvas2D();
         canvas.Begin();
         canvas.FillRect(new(0, 0, 10, 4), new SRgba<float>(0, 1, 0, 0.25f));
@@ -159,11 +159,11 @@ public sealed partial class Drawing2DTests
         using var renderer = new RenderGraphRenderer2D(DrawingCommandRenderers2D.CreateDefault(), canvas.End(), new() { Texture = target, Description = description, LoadOp = AttachmentLoadOp.Clear }, bindings);
         using PreparedDrawingPasses2D prepared = await graph.Append2D(renderer);
         uint pitch = PartitionPitch(device);
-        RenderGraphBuffer<byte> result = graph.CreateBuffer<byte>(new() { Count = pitch * 4, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback }, "readback");
+        GraphicsPipelineBuffer<byte> result = graph.CreateBuffer<byte>(new() { Count = pitch * 4, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback }, "readback");
         graph.AddPass("readback", context => PartitionCopy(context.Commands, context.GetTexture(target), context.GetBuffer(result), pitch))
             .UseTexture(target, TextureState.CopySource, _copyRead).UseBuffer(result, _copyWrite);
         graph.ExportBuffer(result, new(PipelineStage.Host, ResourceAccess.HostRead));
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         Assert.Contains("image-effect", plan.PassNames);
         using IGraphicsCommandBuffer nativeCommands = device.CreateCommandBuffer(new());
         var commands = new PartitionCommands(nativeCommands);
@@ -320,7 +320,15 @@ public sealed partial class Drawing2DTests
             Caps = native.Caps with { ArgumentTableBindingLimits = native.Caps.ArgumentTableBindingLimits with { TextureSlots = textureSlots } };
         }
 
+        internal PartitionDevice(IGraphicDevice native, DeviceCaps capabilities)
+        {
+            _native = native;
+            Caps = capabilities;
+        }
+
         public event EventHandler<GraphicsDeviceLostEventArgs>? DeviceLost { add => _native.DeviceLost += value; remove => _native.DeviceLost -= value; }
+
+        public bool ValidationEnabled => _native.ValidationEnabled;
 
         public GraphicsDeviceStatus Status => _native.Status;
 

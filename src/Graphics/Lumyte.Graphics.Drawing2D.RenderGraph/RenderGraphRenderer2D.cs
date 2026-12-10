@@ -1,14 +1,14 @@
 using System.Numerics;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.ImageEffects;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Mathematics.Colors;
 using Lumyte.Mathematics.Geometry;
-using RenderGraphBuilder = Lumyte.Graphics.RenderGraph.RenderGraph;
+using RenderGraphBuilder = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 
-/// <summary>Prepares typed drawing commands and image effects for a single-queue render graph.</summary>
+/// <summary>Legacy/custom-strategy adapter for graph callbacks; builtin policies use DrawingRenderer2D.</summary>
 /// <param name="list">The reusable layered recording.</param>
 /// <param name="target">The graph-local destination.</param>
 /// <param name="bindings">The external resource bindings.</param>
@@ -64,6 +64,11 @@ public sealed class RenderGraphRenderer2D(DrawingCommandRenderers2D renderers, R
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(graph);
+        if (_list.Commands.Any(command => command is BeginLayerCommand2D { Options.PipelineEffects: not null } or DrawBackdropEffectCommand2D { Options.PipelineEffects: not null }))
+        {
+            throw new NotSupportedException("Use DrawingRenderer2D for pipeline-mode layer effects; this is the explicit legacy callback adapter.");
+        }
+
         DrawList2D list = _list;
         using IDisposable preparationImages = ImageResourceRegistry2D.Retain([list]);
         RenderTargetBinding2D target = _target;
@@ -502,7 +507,7 @@ public sealed class RenderGraphRenderer2D(DrawingCommandRenderers2D renderers, R
 
     private static void AppendBatch(RenderGraphBuilder graph, RenderTargetBinding2D target, DrawingGraphBindings2D bindings, IPreparedCommandBatch2D batch, IReadOnlyList<ShaderResources> reservations, DrawingArgumentPlan2D argumentPlan)
     {
-        RenderGraphPass pass = graph.AddPass("drawing2d.batch", context => batch.Record(context.Commands, context.CreateTextureView(target.Texture)))
+        GraphicsPipelinePass pass = graph.AddPass("drawing2d.batch", context => batch.Record(context.Commands, context.CreateTextureView(target.Texture)))
             .UseTexture(target.Texture, TextureState.ColorAttachment, _attachmentScope);
         var declarations = new DrawingResourceDeclarations2D(pass, target, bindings);
         batch.DeclareResources(declarations);

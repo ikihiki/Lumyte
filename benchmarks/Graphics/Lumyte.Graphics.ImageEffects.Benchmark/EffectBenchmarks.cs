@@ -1,8 +1,8 @@
 using BenchmarkDotNet.Attributes;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Benchmarks.Testing;
-using Lumyte.Graphics.RenderGraph;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Lumyte.Graphics.Pipelines;
+using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.ImageEffects.Benchmark.Preparation;
 
@@ -31,25 +31,23 @@ public class EffectBenchmarks
     /// <summary>Expands actual built-in stages, creates their fixed resources, compiles, and cleans up without recording.</summary>
     /// <returns>The nonempty compiled plan statistics.</returns>
     [Benchmark]
-    public RenderGraphStatistics PrepareCompileCleanup()
+    public GraphicsPipelineStatistics PrepareCompileCleanup()
     {
         using Graph graph = EffectWorkloads.Build(_device, _source, _effects);
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         return plan.Statistics;
     }
 
-    /// <summary>Adds graph allocation, argument transfer and fullscreen draw command recording to preparation.</summary>
-    /// <returns>The observations after discarding command memory and releasing graph-owned resources.</returns>
+    /// <summary>Adds graph allocation, argument transfer and fullscreen draw execution including simulated submit/completion to preparation.</summary>
+    /// <returns>The observations after completed execution and releasing graph-owned resources.</returns>
     [Benchmark]
     public CpuGraphicsCounters PrepareCompileAllocateRecordCleanup()
     {
         _device.ResetCounters();
         using (Graph graph = EffectWorkloads.Build(_device, _source, _effects))
-        using (CompiledRenderGraph plan = graph.Compile())
-        using (IGraphicsCommandBuffer commands = _device.CreateCommandBuffer(new()))
+        using (CompiledGraphicsPipeline plan = graph.Compile())
         {
-            plan.Record(commands);
-            commands.Finish();
+            plan.ExecuteAsync().GetAwaiter().GetResult();
         }
 
         return _device.Counters;

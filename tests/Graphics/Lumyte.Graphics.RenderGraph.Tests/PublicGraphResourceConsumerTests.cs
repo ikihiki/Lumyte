@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Reflection;
 using System.Text.Json;
 using Lumyte.Graphics.Abstractions;
+using Lumyte.Graphics.Pipelines;
 using Xunit;
 
 namespace Lumyte.Graphics.RenderGraph.Tests;
@@ -13,7 +14,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
     [Fact]
     public void PublicPassSurfaceHasNoResourceSetConcept()
     {
-        Type[] exports = typeof(RenderGraphContext).Assembly.GetExportedTypes();
+        Type[] exports = typeof(GraphicsPipelineContext).Assembly.GetExportedTypes();
         Assert.DoesNotContain(exports, type => type.Name is "RenderGraphShaderResources" or "PassResources" or "PassShaderResources" || type.Name.Contains("ArgumentRegistration", StringComparison.Ordinal));
         foreach (Type type in exports)
         {
@@ -30,13 +31,13 @@ public sealed partial class PublicGraphEncoderConsumerTests
     public void PassDeclarationsResolveReferencesAndReuseTypedArguments()
     {
         var device = new PublicGraphConsumerDevice { ValidationEnabled = true };
-        using var graph = new RenderGraph(device);
+        using var graph = new GraphicsPipelineBuilder(device);
         using var sourceImage = new TestTexture();
         using var targetImage = new TestTexture();
-        RenderGraphTexture source = graph.ImportTexture(sourceImage, TextureState.Sampled, default);
-        RenderGraphTexture target = graph.ImportTexture(targetImage, TextureState.Undefined, default);
+        GraphicsPipelineTexture source = graph.ImportTexture(sourceImage, TextureState.Sampled, default);
+        GraphicsPipelineTexture target = graph.ImportTexture(targetImage, TextureState.Undefined, default);
         using var pipeline = new PublicGraphConsumerPipeline(TextureArtifact(ShaderStage.Vertex));
-        RenderGraphContext? escaped = null;
+        GraphicsPipelineContext? escaped = null;
         graph.AddPass("typed pass", context =>
         {
             escaped = context;
@@ -45,7 +46,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
             Assert.Throws<ArgumentException>(() => context.GetGpuRef(target));
             Assert.Throws<ArgumentException>(() => context.GetGpuRef(source, new() { BaseMipLevel = 1 }));
             var arguments = new ConsumerTextureArguments(input, input.GetElement(0), 1f);
-            using RenderGraphRenderEncoder render = context.BeginRenderPass(Attachments(target));
+            using GraphicsPipelineRenderEncoder render = context.BeginRenderPass(Attachments(target));
             render.SetPipeline(pipeline);
             render.SetArguments(in arguments);
             arguments = arguments with { Float = 2f };
@@ -58,7 +59,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
             render.DrawIndexedIndirect(indexed.SliceElements(0, 1));
         }).UseTexture(source, TextureState.Sampled, new(PipelineStage.VertexShader, ResourceAccess.ShaderRead))
           .UseTexture(target, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite)).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new PublicGraphConsumerCommands();
         plan.Record(commands);
         Assert.Equal(new[] { 1f, 1f, 2f, 2f }, commands.Encoder.Executions.Select(ReadFloat));
@@ -77,14 +78,14 @@ public sealed partial class PublicGraphEncoderConsumerTests
     public void PassAggregateLimitIsCheckedBeforeCallbacksOrNativeWrites(int declared, uint capacity)
     {
         var device = new PublicGraphConsumerDevice { ValidationEnabled = true, Limits = new() { TextureSlots = capacity } };
-        using var graph = new RenderGraph(device);
+        using var graph = new GraphicsPipelineBuilder(device);
         using var firstImage = new TestTexture();
         using var secondImage = new TestTexture();
         using var targetImage = new TestTexture();
-        RenderGraphTexture[] sources = [graph.ImportTexture(firstImage, TextureState.Sampled, default), graph.ImportTexture(secondImage, TextureState.Sampled, default)];
-        RenderGraphTexture target = graph.ImportTexture(targetImage, TextureState.Undefined, default);
+        GraphicsPipelineTexture[] sources = [graph.ImportTexture(firstImage, TextureState.Sampled, default), graph.ImportTexture(secondImage, TextureState.Sampled, default)];
+        GraphicsPipelineTexture target = graph.ImportTexture(targetImage, TextureState.Undefined, default);
         bool recorded = false;
-        RenderGraphPass pass = graph.AddPass("admission", context =>
+        GraphicsPipelinePass pass = graph.AddPass("admission", context =>
         {
             recorded = true;
             if (declared != 0)
@@ -92,19 +93,19 @@ public sealed partial class PublicGraphEncoderConsumerTests
                 using var pipeline = new PublicGraphConsumerPipeline(TextureArtifact(ShaderStage.Vertex));
                 IGpuRef<IGraphicsTextureView> reference = context.GetGpuRef(sources[0]);
                 var arguments = new ConsumerTextureArguments(reference, reference, 1f);
-                using RenderGraphRenderEncoder render = context.BeginRenderPass(Attachments(target));
+                using GraphicsPipelineRenderEncoder render = context.BeginRenderPass(Attachments(target));
                 render.SetPipeline(pipeline);
                 render.SetArguments(in arguments);
                 render.Draw(3);
                 render.Draw(3);
             }
         }).UseTexture(target, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite)).KeepAlive();
-        foreach (RenderGraphTexture texture in sources.Take(declared))
+        foreach (GraphicsPipelineTexture texture in sources.Take(declared))
         {
             pass.UseTexture(texture, TextureState.Sampled, new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead));
         }
 
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new PublicGraphConsumerCommands();
         if ((uint)declared > capacity)
         {
@@ -126,18 +127,18 @@ public sealed partial class PublicGraphEncoderConsumerTests
     public void SeparatePassesPartitionAtTheExactLimit()
     {
         var device = new PublicGraphConsumerDevice { ValidationEnabled = true, Limits = new() { TextureSlots = 1 } };
-        using var graph = new RenderGraph(device);
+        using var graph = new GraphicsPipelineBuilder(device);
         using var firstImage = new TestTexture();
         using var secondImage = new TestTexture();
-        RenderGraphTexture[] sources = [graph.ImportTexture(firstImage, TextureState.Sampled, default), graph.ImportTexture(secondImage, TextureState.Sampled, default)];
+        GraphicsPipelineTexture[] sources = [graph.ImportTexture(firstImage, TextureState.Sampled, default), graph.ImportTexture(secondImage, TextureState.Sampled, default)];
         var references = new List<IShaderReference>();
-        foreach (RenderGraphTexture source in sources)
+        foreach (GraphicsPipelineTexture source in sources)
         {
             graph.AddPass("one image", context => references.Add((IShaderReference)context.GetGpuRef(source)))
                 .UseTexture(source, TextureState.Sampled, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead)).KeepAlive();
         }
 
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new PublicGraphConsumerCommands();
         plan.Record(commands);
         Assert.Equal(2, device.Tables.Count);
@@ -150,15 +151,15 @@ public sealed partial class PublicGraphEncoderConsumerTests
     public void ExactBindingViewsRangesAndShaderRolesStayValidated()
     {
         var device = new PublicGraphConsumerDevice { ValidationEnabled = true };
-        using var graph = new RenderGraph(device);
-        using var foreign = new RenderGraph(device);
+        using var graph = new GraphicsPipelineBuilder(device);
+        using var foreign = new GraphicsPipelineBuilder(device);
         using var image = new TestTexture();
         using var buffer = new TestTypedBuffer<int>(new() { Count = 4, Usage = BufferUsage.ShaderRead }, []);
         using var copyOnly = new TestTypedBuffer<int>(new() { Count = 4, Usage = BufferUsage.CopySource }, []);
-        RenderGraphTexture texture = graph.ImportTexture(image, TextureState.Sampled, default);
-        RenderGraphBuffer<int> handle = graph.ImportBuffer(buffer, default);
-        RenderGraphBuffer<int> copied = graph.ImportBuffer(copyOnly, default);
-        RenderGraphBuffer<int> other = foreign.ImportBuffer(buffer, default);
+        GraphicsPipelineTexture texture = graph.ImportTexture(image, TextureState.Sampled, default);
+        GraphicsPipelineBuffer<int> handle = graph.ImportBuffer(buffer, default);
+        GraphicsPipelineBuffer<int> copied = graph.ImportBuffer(copyOnly, default);
+        GraphicsPipelineBuffer<int> other = foreign.ImportBuffer(buffer, default);
         var view = new TextureViewDesc { BaseMipLevel = 1, MipLevelCount = 1 };
         graph.AddPass("exact keys", context =>
         {
@@ -173,7 +174,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
         }).UseTexture(texture, view, TextureState.Sampled, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead))
           .UseBuffer(handle, 1, 3, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead))
           .UseBuffer(copied, new(PipelineStage.Copy, ResourceAccess.CopyRead)).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new PublicGraphConsumerCommands();
         plan.Record(commands);
         Assert.Equal(1u, Assert.Single(device.Tables).BufferCapacity);
@@ -184,11 +185,11 @@ public sealed partial class PublicGraphEncoderConsumerTests
     public void MultipleViewsAndRangesAreAllAdmittedFromOnePass()
     {
         var device = new PublicGraphConsumerDevice { ValidationEnabled = true };
-        using var graph = new RenderGraph(device);
+        using var graph = new GraphicsPipelineBuilder(device);
         using var image = new TestTexture();
         using var buffer = new TestTypedBuffer<int>(new() { Count = 4, Usage = BufferUsage.ShaderRead }, []);
-        RenderGraphTexture texture = graph.ImportTexture(image, TextureState.Sampled, default);
-        RenderGraphBuffer<int> data = graph.ImportBuffer(buffer, default);
+        GraphicsPipelineTexture texture = graph.ImportTexture(image, TextureState.Sampled, default);
+        GraphicsPipelineBuffer<int> data = graph.ImportBuffer(buffer, default);
         var firstView = new TextureViewDesc { MipLevelCount = 1 };
         var secondView = new TextureViewDesc { BaseMipLevel = 1, MipLevelCount = 1 };
         BarrierScope scope = new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead);
@@ -200,7 +201,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
         }).UseTexture(texture, firstView, TextureState.Sampled, scope)
           .UseTexture(texture, secondView, TextureState.Sampled, scope)
           .UseBuffer(data, 0, 1, scope).UseBuffer(data, 2, 1, scope).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new PublicGraphConsumerCommands();
         plan.Record(commands);
         IArgumentTable table = Assert.Single(device.Tables);
@@ -213,7 +214,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
     public void SamplersUseNaturalPassDeclarations()
     {
         var device = new PublicGraphConsumerDevice { ValidationEnabled = true };
-        using var graph = new RenderGraph(device);
+        using var graph = new GraphicsPipelineBuilder(device);
         var desc = new SamplerDesc();
         using IGraphicsSampler borrowed = device.CreateSampler(desc);
         using IGraphicsSampler unknown = device.CreateSampler(desc);
@@ -223,7 +224,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
             Assert.Same(borrowed, ((IShaderReference)context.GetGpuRef(borrowed)).Resource);
             Assert.Throws<ArgumentException>(() => context.GetGpuRef(unknown));
         }).UseSampler(desc).UseSampler(borrowed).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new PublicGraphConsumerCommands();
         plan.Record(commands);
         Assert.Equal(2u, Assert.Single(device.Tables).SamplerCapacity);
@@ -237,15 +238,15 @@ public sealed partial class PublicGraphEncoderConsumerTests
     public void TransitiveMetadataScopeLifetimeAndRecoveryAreCheckedPerCommand(bool indirect)
     {
         var device = new PublicGraphConsumerDevice { ValidationEnabled = true };
-        using var graph = new RenderGraph(device);
+        using var graph = new GraphicsPipelineBuilder(device);
         using var firstImage = new TestTexture();
         using var secondImage = new TestTexture();
         using var data = new ConsumerLinkBuffer(LinkArtifact(element: true));
-        RenderGraphTexture first = graph.ImportTexture(firstImage, TextureState.Sampled, default);
-        RenderGraphTexture second = graph.ImportTexture(secondImage, TextureState.Sampled, default);
-        RenderGraphShaderDataBuffer<ConsumerLink> buffer = graph.ImportShaderDataBuffer(data, default);
+        GraphicsPipelineTexture first = graph.ImportTexture(firstImage, TextureState.Sampled, default);
+        GraphicsPipelineTexture second = graph.ImportTexture(secondImage, TextureState.Sampled, default);
+        GraphicsPipelineShaderDataBuffer<ConsumerLink> buffer = graph.ImportShaderDataBuffer(data, default);
         IGpuRef<IGraphicsTextureView>? otherReference = null;
-        RenderGraphPass producer = graph.AddPass("other pass", context => otherReference = context.GetGpuRef(second))
+        GraphicsPipelinePass producer = graph.AddPass("other pass", context => otherReference = context.GetGpuRef(second))
             .UseTexture(second, TextureState.Sampled, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead)).KeepAlive();
         using var pipeline = new PublicGraphConsumerComputePipeline(LinkArtifact(element: false));
         graph.AddPass("transitive capture", context =>
@@ -255,7 +256,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
             data.SetDependencies(0, new ShaderDependencyMetadata(IShaderArguments.Capture(in valid).Values.Select(value => Assert.IsAssignableFrom<IShaderReference>(value.Reference))));
             var arguments = new ConsumerLinkArguments(context.GetGpuRef(buffer), 1f);
             using var counts = new TestTypedBuffer<DispatchIndirectArguments>(new() { Count = 1, Usage = BufferUsage.Indirect }, []);
-            using RenderGraphComputeEncoder compute = context.BeginComputePass();
+            using GraphicsPipelineComputeEncoder compute = context.BeginComputePass();
             compute.SetPipeline(pipeline);
             compute.SetArguments(in arguments);
             Execute();
@@ -279,7 +280,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
             }
         }).UseTexture(first, TextureState.Sampled, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead))
           .UseShaderDataBuffer(buffer, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead)).DependsOn(producer).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new PublicGraphConsumerCommands();
         plan.Record(commands);
         Assert.Single(device.Tables);
@@ -292,13 +293,13 @@ public sealed partial class PublicGraphEncoderConsumerTests
     public void ShaderDataTransferDependencyKeepsStableNativeReferenceIdentity()
     {
         var device = new PublicGraphConsumerDevice { ValidationEnabled = true, Limits = new() { TextureSlots = 1 } };
-        using var graph = new RenderGraph(device);
+        using var graph = new GraphicsPipelineBuilder(device);
         using var firstImage = new TestTexture();
         using var secondImage = new TestTexture();
         using var data = new ConsumerLinkBuffer(LinkArtifact(element: true));
-        RenderGraphTexture first = graph.ImportTexture(firstImage, TextureState.Sampled, default);
-        RenderGraphTexture second = graph.ImportTexture(secondImage, TextureState.Sampled, default);
-        RenderGraphShaderDataBuffer<ConsumerLink> buffer = graph.ImportShaderDataBuffer(data, default);
+        GraphicsPipelineTexture first = graph.ImportTexture(firstImage, TextureState.Sampled, default);
+        GraphicsPipelineTexture second = graph.ImportTexture(secondImage, TextureState.Sampled, default);
+        GraphicsPipelineShaderDataBuffer<ConsumerLink> buffer = graph.ImportShaderDataBuffer(data, default);
         graph.AddPass("publish metadata", context =>
         {
             var value = new ConsumerLink(context.GetGpuRef(first));
@@ -311,13 +312,13 @@ public sealed partial class PublicGraphEncoderConsumerTests
         graph.AddPass("consume metadata", context =>
         {
             var arguments = new ConsumerLinkArguments(context.GetGpuRef(buffer), 1f);
-            using RenderGraphComputeEncoder compute = context.BeginComputePass();
+            using GraphicsPipelineComputeEncoder compute = context.BeginComputePass();
             compute.SetPipeline(pipeline);
             compute.SetArguments(in arguments);
             compute.Dispatch(1);
         }).UseTexture(first, TextureState.Sampled, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead))
           .UseShaderDataBuffer(buffer, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead)).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new PublicGraphConsumerCommands();
         plan.Record(commands);
         Assert.Equal(2, device.Tables.Count);
@@ -332,18 +333,18 @@ public sealed partial class PublicGraphEncoderConsumerTests
     public void CullingAndPreflightRespectFrozenViewDeclarations(bool live)
     {
         var device = new PublicGraphConsumerDevice { ValidationEnabled = true };
-        using var graph = new RenderGraph(device);
+        using var graph = new GraphicsPipelineBuilder(device);
         using var image = new TestTexture();
-        RenderGraphTexture texture = graph.ImportTexture(image, TextureState.Sampled, default);
+        GraphicsPipelineTexture texture = graph.ImportTexture(image, TextureState.Sampled, default);
         bool recorded = false;
-        RenderGraphPass pass = graph.AddPass("invalid view", _ => recorded = true)
+        GraphicsPipelinePass pass = graph.AddPass("invalid view", _ => recorded = true)
             .UseTexture(texture, new() { BaseMipLevel = 100 }, TextureState.Sampled, new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead));
         if (live)
         {
             pass.KeepAlive();
         }
 
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new PublicGraphConsumerCommands();
         if (live)
         {
@@ -363,14 +364,14 @@ public sealed partial class PublicGraphEncoderConsumerTests
     public void RepeatedCompilationKeepsIndependentIntrinsicOwners()
     {
         var device = new PublicGraphConsumerDevice { ValidationEnabled = true };
-        using var graph = new RenderGraph(device);
+        using var graph = new GraphicsPipelineBuilder(device);
         using var image = new TestTexture();
-        RenderGraphTexture texture = graph.ImportTexture(image, TextureState.Sampled, default);
+        GraphicsPipelineTexture texture = graph.ImportTexture(image, TextureState.Sampled, default);
         var references = new List<IShaderReference>();
         graph.AddPass("borrowed", context => references.Add((IShaderReference)context.GetGpuRef(texture)))
             .UseTexture(texture, TextureState.Sampled, new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead)).KeepAlive();
-        using CompiledRenderGraph first = graph.Compile();
-        using CompiledRenderGraph second = graph.Compile();
+        using CompiledGraphicsPipeline first = graph.Compile();
+        using CompiledGraphicsPipeline second = graph.Compile();
         graph.Dispose();
         using var a = new PublicGraphConsumerCommands();
         using var b = new PublicGraphConsumerCommands();
@@ -393,16 +394,16 @@ public sealed partial class PublicGraphEncoderConsumerTests
     public void CopyOnlyShaderDataBridgePreservesRangeAndCommandLocalMetadata()
     {
         var device = new PublicGraphConsumerDevice { ValidationEnabled = true, Limits = new() { TextureSlots = 1 } };
-        using var graph = new RenderGraph(device);
+        using var graph = new GraphicsPipelineBuilder(device);
         using var image = new TestTexture();
         using var unrelatedImage = new TestTexture();
         using var upload = new ConsumerLinkBuffer(LinkArtifact(element: true), 2, MemoryPreference.Upload);
         using var storage = new ConsumerLinkBuffer(LinkArtifact(element: true), 2);
-        RenderGraphTexture texture = graph.ImportTexture(image, TextureState.Sampled, default);
-        RenderGraphTexture unrelated = graph.ImportTexture(unrelatedImage, TextureState.Sampled, default);
-        RenderGraphShaderDataBuffer<ConsumerLink> source = graph.ImportShaderDataBuffer(upload, default);
-        RenderGraphShaderDataBuffer<ConsumerLink> destination = graph.ImportShaderDataBuffer(storage, default);
-        RenderGraphPass producer = graph.AddPass("metadata producer", context =>
+        GraphicsPipelineTexture texture = graph.ImportTexture(image, TextureState.Sampled, default);
+        GraphicsPipelineTexture unrelated = graph.ImportTexture(unrelatedImage, TextureState.Sampled, default);
+        GraphicsPipelineShaderDataBuffer<ConsumerLink> source = graph.ImportShaderDataBuffer(upload, default);
+        GraphicsPipelineShaderDataBuffer<ConsumerLink> destination = graph.ImportShaderDataBuffer(storage, default);
+        GraphicsPipelinePass producer = graph.AddPass("metadata producer", context =>
         {
             var value = new ConsumerLink(context.GetGpuRef(texture));
             upload.SetDependencies(0, new ShaderDependencyMetadata(IShaderArguments.Capture(in value).Values.Select(item => Assert.IsAssignableFrom<IShaderReference>(item.Reference))));
@@ -410,20 +411,20 @@ public sealed partial class PublicGraphEncoderConsumerTests
           .UseShaderDataBuffer(source, 0, 1, new(PipelineStage.Host, ResourceAccess.HostWrite)).KeepAlive();
         graph.AddPass("intervening partition", context => Assert.NotNull(context.GetGpuRef(unrelated)))
             .UseTexture(unrelated, TextureState.Sampled, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead)).DependsOn(producer).KeepAlive();
-        RenderGraphPass copy = graph.AddPass("metadata copy", context => context.Commands.CopyBuffer(context.GetShaderDataBuffer(source).SliceElements(0, 1), context.GetShaderDataBuffer(destination).SliceElements(1, 1)))
+        GraphicsPipelinePass copy = graph.AddPass("metadata copy", context => context.Commands.CopyBuffer(context.GetShaderDataBuffer(source).SliceElements(0, 1), context.GetShaderDataBuffer(destination).SliceElements(1, 1)))
             .UseShaderDataBuffer(source, 0, 1, new(PipelineStage.Copy, ResourceAccess.CopyRead))
             .UseShaderDataBuffer(destination, 1, 1, new(PipelineStage.Copy, ResourceAccess.CopyWrite)).DependsOn(producer);
         using var pipeline = new PublicGraphConsumerComputePipeline(LinkArtifact(element: false));
         graph.AddPass("metadata consumer", context =>
         {
             var arguments = new ConsumerLinkArguments(context.GetGpuRef(destination, 1, 1), 1f);
-            using RenderGraphComputeEncoder compute = context.BeginComputePass();
+            using GraphicsPipelineComputeEncoder compute = context.BeginComputePass();
             compute.SetPipeline(pipeline);
             compute.SetArguments(in arguments);
             compute.Dispatch(1);
         }).UseTexture(texture, TextureState.Sampled, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead))
           .UseShaderDataBuffer(destination, 1, 1, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead)).DependsOn(copy).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new PublicGraphConsumerCommands();
         plan.Record(commands);
         Assert.Equal(2, device.Tables.Count);
@@ -440,18 +441,18 @@ public sealed partial class PublicGraphEncoderConsumerTests
     {
         // Metadata boundary only: ConsumerLinkBuffer cannot CopyFrom; CPU/staging native transfers have separate coverage.
         var device = new PublicGraphConsumerDevice { ValidationEnabled = true, Limits = new() { TextureSlots = 2 } };
-        using var graph = new RenderGraph(device);
+        using var graph = new GraphicsPipelineBuilder(device);
         using var imageA = new TestTexture();
         using var imageB = new TestTexture();
         using var upload = new ConsumerLinkBuffer(LinkArtifact(element: true), 2, MemoryPreference.Upload);
         using var storage = new ConsumerLinkBuffer(LinkArtifact(element: true), 2);
-        RenderGraphTexture textureA = graph.ImportTexture(imageA, TextureState.Sampled, default);
-        RenderGraphTexture textureB = graph.ImportTexture(imageB, TextureState.Sampled, default);
-        RenderGraphShaderDataBuffer<ConsumerLink> source = graph.ImportShaderDataBuffer(upload, default);
-        RenderGraphShaderDataBuffer<ConsumerLink> destination = graph.ImportShaderDataBuffer(storage, default);
+        GraphicsPipelineTexture textureA = graph.ImportTexture(imageA, TextureState.Sampled, default);
+        GraphicsPipelineTexture textureB = graph.ImportTexture(imageB, TextureState.Sampled, default);
+        GraphicsPipelineShaderDataBuffer<ConsumerLink> source = graph.ImportShaderDataBuffer(upload, default);
+        GraphicsPipelineShaderDataBuffer<ConsumerLink> destination = graph.ImportShaderDataBuffer(storage, default);
         ShaderDependencyMetadata? metadataA = null;
         ShaderDependencyMetadata? metadataB = null;
-        RenderGraphPass producer = graph.AddPass("late metadata producer", context =>
+        GraphicsPipelinePass producer = graph.AddPass("late metadata producer", context =>
         {
             var valueA = new ConsumerLink(context.GetGpuRef(textureA));
             var valueB = new ConsumerLink(context.GetGpuRef(textureB));
@@ -465,7 +466,7 @@ public sealed partial class PublicGraphEncoderConsumerTests
         }).UseTexture(textureA, TextureState.Sampled, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead))
           .UseTexture(textureB, TextureState.Sampled, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead))
           .UseShaderDataBuffer(source, 0, 1, new(PipelineStage.Host, ResourceAccess.HostWrite)).KeepAlive();
-        RenderGraphPass copy = graph.AddPass("copy then overwrite metadata", context =>
+        GraphicsPipelinePass copy = graph.AddPass("copy then overwrite metadata", context =>
         {
             Assert.Same(metadataB, upload.ElementDependencies(0));
             context.Commands.CopyBuffer(context.GetShaderDataBuffer(source).SliceElements(0, 1), context.GetShaderDataBuffer(destination).SliceElements(1, 1));
@@ -477,14 +478,14 @@ public sealed partial class PublicGraphEncoderConsumerTests
         graph.AddPass("consume copied metadata", context =>
         {
             var arguments = new ConsumerLinkArguments(context.GetGpuRef(destination, 1, 1), 1f);
-            using RenderGraphComputeEncoder compute = context.BeginComputePass();
+            using GraphicsPipelineComputeEncoder compute = context.BeginComputePass();
             compute.SetPipeline(pipeline);
             compute.SetArguments(in arguments);
             compute.Dispatch(1);
         }).UseTexture(textureA, TextureState.Sampled, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead))
           .UseTexture(textureB, TextureState.Sampled, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead))
           .UseShaderDataBuffer(destination, 1, 1, new(PipelineStage.ComputeShader, ResourceAccess.ShaderRead)).DependsOn(copy).KeepAlive();
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         Assert.Null(metadataA);
         Assert.Null(metadataB);
         Assert.Empty(upload.ElementDependencies(0).References);

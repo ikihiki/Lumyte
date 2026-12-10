@@ -1,5 +1,6 @@
 using Lumyte.Diagnostics.RenderGraph;
 using Lumyte.Graphics.Abstractions;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Graphics.RenderGraph;
 using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
 
@@ -7,9 +8,11 @@ namespace Lumyte.Diagnostics.Remote.Sample;
 
 internal static class RenderGraphSample
 {
-    internal static Graph Create(RenderGraphDiagnostics observer)
+    internal static CaptureSource Create(RenderGraphDiagnostics observer) => new(observer);
+
+    private static GraphicsBoundPipelineTemplate BuildTemplate(IGraphicDevice device)
     {
-        var graph = new Graph(new CompileOnlyDevice(), "sample-frame", observer);
+        var graph = new Graph(device);
         var copyWrite = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyWrite);
         var copyRead = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyRead);
         var computeRead = new BarrierScope(PipelineStage.ComputeShader, ResourceAccess.ShaderRead);
@@ -60,11 +63,11 @@ internal static class RenderGraphSample
         graph.AddPass("color-grade", UnsupportedRecording).UseTexture(post, TextureState.Sampled, sampledRead).UseTexture(grade, TextureState.ColorAttachment, colorWrite, discard: true);
         graph.AddPass("ui-base", UnsupportedRecording).UseTexture(grade, TextureState.Sampled, sampledRead).UseTexture(ui, TextureState.ColorAttachment, colorWrite, discard: true);
         graph.AddPass("ui-overlay", UnsupportedRecording).UseTexture(ui, TextureState.ColorAttachment, colorReadWrite);
-        RenderGraphPass copy = graph.AddPass("final-copy", UnsupportedRecording).UseTexture(ui, TextureState.CopySource, copyRead).UseTexture(output, TextureState.CopyDestination, copyWrite, discard: true);
+        StandaloneRenderGraphPass copy = graph.AddPass("final-copy", UnsupportedRecording).UseTexture(ui, TextureState.CopySource, copyRead).UseTexture(output, TextureState.CopyDestination, copyWrite, discard: true);
         graph.AddPass("frame-marker", UnsupportedRecording).DependsOn(copy).KeepAlive();
         graph.AddPass("unused-debug", UnsupportedRecording).UseBuffer(debug, computeWrite);
         graph.ExportTexture(output, TextureState.Sampled, sampledRead);
-        return graph;
+        return graph.CompileToTemplate();
     }
 
     private static RenderGraphTexture CreateTexture(Graph graph, string name, TextureFormat format = TextureFormat.Rgba8Unorm)
@@ -79,5 +82,20 @@ internal static class RenderGraphSample
         return graph.CreateTexture(desc, name);
     }
 
-    private static void UnsupportedRecording(RenderGraphContext context) => throw new NotSupportedException("This sample provides declarations for compile diagnostics only.");
+    private static void UnsupportedRecording(StandaloneRenderGraphContext context) => throw new NotSupportedException("This sample provides declarations for compile diagnostics only.");
+
+    internal sealed class CaptureSource(RenderGraphDiagnostics observer) : IDisposable
+    {
+        public void Dispose()
+        {
+        }
+
+        internal CompiledGraphicsPipeline Compile(long frameId)
+        {
+            using var execution = new GraphicsPipelineBuilder(new CompileOnlyDevice(), "sample-frame", observer);
+            using GraphicsBoundPipelineTemplate template = BuildTemplate(execution.Device!);
+            execution.Invoke(template);
+            return execution.Compile(frameId);
+        }
+    }
 }

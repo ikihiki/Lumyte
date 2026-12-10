@@ -11,6 +11,9 @@ public sealed record LayerOptions2D
     /// <summary>Gets the effect subgraph callback applied to the completed layer.</summary>
     public Func<ImageEffectSubgraph, EffectImage>? Effects { get; init; }
 
+    /// <summary>Gets the reusable effect declaration for template mode; mutually exclusive with Effects.</summary>
+    public ImageEffectPipeline? PipelineEffects { get; init; }
+
     /// <summary>Gets the finite opacity applied once after effects.</summary>
     public float Opacity { get; init; } = 1;
 

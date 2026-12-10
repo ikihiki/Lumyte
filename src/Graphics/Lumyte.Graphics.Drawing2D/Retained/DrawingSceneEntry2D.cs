@@ -8,4 +8,13 @@ internal readonly record struct DrawingSceneEntry2D(
     Matrix3x2 Transform,
     IReadOnlyList<DrawingSceneClip2D> Clips,
     ulong ContentRevision,
-    ulong PropertyRevision);
+    ulong PropertyRevision,
+    bool Visible = true,
+    Rect2D? LocalGeometryBounds = null,
+    Rect2D? ViewportBounds = null,
+    Matrix3x2? LocalGeometryTransform = null,
+    Matrix3x2? CameraTransform = null,
+    Matrix3x2? ViewportTransform = null,
+    Path2D? GeometryClip = null,
+    FillRule2D GeometryClipRule = FillRule2D.NonZero,
+    IReadOnlyList<DrawingSceneClip2D>? FixedGeometryClips = null);

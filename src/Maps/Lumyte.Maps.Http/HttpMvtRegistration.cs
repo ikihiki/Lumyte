@@ -17,7 +17,8 @@ public sealed class HttpMvtRegistration
     /// <param name="profile">Shared MVT decoder profile.</param>
     /// <param name="policy">Immutable transport policy.</param>
     /// <param name="endpoints">Explicit bounded endpoint set.</param>
-    public HttpMvtRegistration(string dataSetId, string contentVersion, MapTileLoadProfile profile, HttpMvtPolicy policy, IReadOnlyDictionary<MapTileId, Uri> endpoints)
+    /// <param name="schema">Explicit decoder schema.</param>
+    public HttpMvtRegistration(string dataSetId, string contentVersion, MapTileLoadProfile profile, HttpMvtPolicy policy, IReadOnlyDictionary<MapTileId, Uri> endpoints, MvtSchema schema = MvtSchema.Fixture)
     {
         ArgumentNullException.ThrowIfNull(policy);
         ArgumentNullException.ThrowIfNull(endpoints);
@@ -39,7 +40,7 @@ public sealed class HttpMvtRegistration
         // Endpoints are representation identity too: equal datasets cannot alias different routes.
         string routes = string.Join("|", endpoints.OrderBy(p => p.Key.Normalize().Zoom).ThenBy(p => p.Key.Normalize().X).ThenBy(p => p.Key.Normalize().Y).Select(p => string.Create(CultureInfo.InvariantCulture, $"{p.Key.Normalize().Zoom}/{p.Key.Normalize().X}/{p.Key.Normalize().Y}:{p.Value.AbsoluteUri.Length}:{p.Value.AbsoluteUri}")));
         string identity = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{contentVersion.Length}:{contentVersion}|{policy.Identity}|{routes}")));
-        Mvt = new(dataSetId, identity, profile, endpoints.Keys);
+        Mvt = new(dataSetId, identity, profile, endpoints.Keys, schema);
         foreach (KeyValuePair<MapTileId, Uri> pair in endpoints)
         {
             policy.Validate(pair.Value);

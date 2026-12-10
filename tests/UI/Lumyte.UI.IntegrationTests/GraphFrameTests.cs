@@ -1,12 +1,13 @@
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
 using Lumyte.Graphics.Drawing2D.Tests;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Graphics.RenderGraph;
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI.SampleSupport;
 using Xunit;
 using static Lumyte.UI.Compose;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.UI.IntegrationTests;
 
@@ -41,7 +42,7 @@ public sealed class GraphFrameTests
         using var texture = new DispatchTexture();
         RenderTargetBinding2D target = Target(graph, texture);
         var renderers = new DispatchRenderers();
-        using UiGraphFrame first = await UiGraphFrame.AppendAsync(graph, List(), target, new(graph), renderers.CreateTable());
+        using UiGraphFrame first = await UiGraphFrame.AppendAsync(null, graph, List(), target, new(graph), renderers.CreateTable());
         using var cancel = new CancellationTokenSource();
         var failing = new DispatchRenderers
         {
@@ -56,11 +57,11 @@ public sealed class GraphFrameTests
         };
         if (cancelled)
         {
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await UiGraphFrame.AppendAsync(graph, List(), target, new(graph), failing.CreateTable(), cancellationToken: cancel.Token));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await UiGraphFrame.AppendAsync(null, graph, List(), target, new(graph), failing.CreateTable(), cancellationToken: cancel.Token));
         }
         else
         {
-            await Assert.ThrowsAsync<InvalidOperationException>(async () => await UiGraphFrame.AppendAsync(graph, List(), target, new(graph), failing.CreateTable()));
+            await Assert.ThrowsAsync<InvalidOperationException>(async () => await UiGraphFrame.AppendAsync(null, graph, List(), target, new(graph), failing.CreateTable()));
         }
 
         Assert.All(failing.Batches, batch => Assert.Equal(1, batch.DisposeCount));
@@ -80,9 +81,9 @@ public sealed class GraphFrameTests
         using var other = new Graph(new DispatchDevice());
         using var texture = new DispatchTexture();
         var renderers = new DispatchRenderers();
-        await Assert.ThrowsAsync<ArgumentException>(async () => await UiGraphFrame.AppendAsync(graph, List(), Target(graph, texture), new(other), renderers.CreateTable()));
+        await Assert.ThrowsAsync<ArgumentException>(async () => await UiGraphFrame.AppendAsync(null, graph, List(), Target(graph, texture), new(other), renderers.CreateTable()));
         Assert.Empty(renderers.Batches);
-        other.AddPass("still borrowed", _ => { }).KeepAlive();
+        Append(other, adapter => adapter.AddPass("still borrowed", _ => { }).KeepAlive());
     }
 
     /// <summary>Checks compile/record failures leave prepared resources owned until commands and plan have been discarded.</summary>
@@ -96,26 +97,35 @@ public sealed class GraphFrameTests
         using var graph = new Graph(new DispatchDevice());
         using var texture = new DispatchTexture();
         var renderers = new DispatchRenderers();
-        using UiGraphFrame frame = await UiGraphFrame.AppendAsync(graph, List(), Target(graph, texture), new(graph), renderers.CreateTable());
+        using UiGraphFrame frame = await UiGraphFrame.AppendAsync(null, graph, List(), Target(graph, texture), new(graph), renderers.CreateTable());
         if (compileFailure)
         {
-            RenderGraphPass first = graph.AddPass("cycle.first", _ => { }).KeepAlive();
-            RenderGraphPass second = graph.AddPass("cycle.second", _ => { }).DependsOn(first).KeepAlive();
-            first.DependsOn(second);
-            Assert.Throws<InvalidOperationException>(() => graph.Compile());
+            Assert.Throws<InvalidOperationException>(() => Append(graph, adapter =>
+            {
+                StandaloneRenderGraphPass first = adapter.AddPass("cycle.first", _ => { }).KeepAlive();
+                StandaloneRenderGraphPass second = adapter.AddPass("cycle.second", _ => { }).DependsOn(first).KeepAlive();
+                first.DependsOn(second);
+            }));
         }
         else
         {
-            graph.AddPass("host failure", _ => throw new InvalidOperationException("Record failed.")).KeepAlive();
-            using CompiledRenderGraph plan = graph.Compile();
-            using var commands = new DispatchCommands();
-            Assert.Throws<InvalidOperationException>(() => plan.Record(commands));
+            Append(graph, adapter => adapter.AddPass("host failure", _ => throw new InvalidOperationException("Record failed.")).KeepAlive());
+            using CompiledGraphicsPipeline plan = graph.Compile();
+            await Assert.ThrowsAsync<InvalidOperationException>(() => plan.ExecuteAsync().AsTask());
         }
 
         Assert.Equal(0, Assert.Single(renderers.Batches).DisposeCount);
         graph.Dispose();
         frame.Dispose();
         Assert.Equal(1, Assert.Single(renderers.Batches).DisposeCount);
+    }
+
+    private static void Append(Graph graph, Action<Lumyte.Graphics.RenderGraph.RenderGraph> declare)
+    {
+        var adapter = new Lumyte.Graphics.RenderGraph.RenderGraph(graph.Device!);
+        declare(adapter);
+        using GraphicsBoundPipelineTemplate template = adapter.CompileToTemplate();
+        graph.Invoke(template, GraphicsOutputSelection.None);
     }
 
     private static RenderGraphDrawList2D List()
@@ -131,7 +141,7 @@ public sealed class GraphFrameTests
 
     private static RenderTargetBinding2D Target(Graph graph, DispatchTexture texture) => new()
     {
-        Texture = graph.ImportTexture(texture, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite)),
+        Texture = RenderGraphInputImports.Texture(graph, texture, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite)),
         Description = new() { Width = 16, Height = 16, Format = texture.Format, Usage = texture.Usage },
         LoadOp = AttachmentLoadOp.Load,
         PixelScale = 1,

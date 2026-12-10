@@ -1,4 +1,4 @@
-using RenderGraphBuilder = Lumyte.Graphics.RenderGraph.RenderGraph;
+using PipelineBuilder = Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder;
 
 namespace Lumyte.Graphics.ImageEffects;
 
@@ -25,10 +25,10 @@ public abstract record ImageEffectDefinition
     /// <returns>The output semantic; the default preserves the input.</returns>
     public virtual EffectColorSemantic GetOutputColorSemantic(EffectColorSemantic input) => input;
 
-    /// <summary>Appends this effect's fixed implementation to the caller-owned graph.</summary>
-    /// <param name="context">The borrowed device, color semantic and fixed-resource owner.</param>
-    /// <param name="plan">The caller-owned render graph.</param>
+    /// <summary>Declares fixed GPU topology and preparation recipes before template compilation.</summary>
+    /// <param name="context">The immutable specialization data and typed shader parameter.</param>
+    /// <param name="plan">The device-free template author builder.</param>
     /// <param name="inputs">Ordered input images, valid during this call.</param>
-    /// <returns>The graph-local output matching the declared bounds and color semantic.</returns>
-    public abstract EffectImage AppendPasses(EffectPreparationContext context, RenderGraphBuilder plan, ReadOnlySpan<EffectImage> inputs);
+    /// <returns>The symbolic output matching the declared bounds and color semantic.</returns>
+    public abstract EffectTemplateImage DeclarePasses(EffectTemplateContext context, PipelineBuilder plan, ReadOnlySpan<EffectTemplateImage> inputs);
 }

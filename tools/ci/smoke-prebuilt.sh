@@ -3,8 +3,18 @@
 set -euo pipefail
 repo=$(git rev-parse --show-toplevel)
 product=${1:-fixture}
+# Optional real relocation: copy a complete SDK, then remove its producer path
+# by moving this owned copy before extraction/test. Never alter the source SDK.
+source_sdk=${LUMYTE_SMOKE_SDK_ROOT:-}
 root=$(mktemp -d "$HOME/.cache/lumyte-prebuilt-smoke-XXXXXX")
 export GITHUB_RUN_ID=local-smoke GITHUB_RUN_ATTEMPT=1
+export MSBUILDDISABLENODEREUSE=1
+if [[ -n "$source_sdk" ]]; then
+    mkdir -p "$root/sdk-producer"
+    cp -a --reflink=auto "$source_sdk/." "$root/sdk-producer/"
+    export DOTNET_ROOT="$root/sdk-producer"
+    export PATH="$DOTNET_ROOT:$PATH"
+fi
 export NUGET_PACKAGES="$root/artifacts/dev-env/nuget-packages"
 if [[ "$product" == product ]]; then
     git -C "$repo" archive HEAD | tar -x -C "$root"
@@ -31,14 +41,22 @@ fi
 mkdir -p "$root/artifacts/nuget"
 cd "$root"
 git init -q
-git add .
+# SDK installations are tools, never source-identity inputs.
+git add -- . ':!sdk-producer'
 git -c user.name=Smoke -c user.email=smoke@invalid commit -qm fixture
-dotnet build "$project" -c Release -p:GenerateDocumentationFile=false -p:EnforceCodeStyleInBuild=false -p:TreatWarningsAsErrors=false -p:RunAnalyzers=false
+dotnet build "$project" -c Release -p:UseSharedCompilation=false -p:GenerateDocumentationFile=false -p:EnforceCodeStyleInBuild=false -p:TreatWarningsAsErrors=false -p:RunAnalyzers=false
 sdk=$(dotnet --version)
 python3 "$repo/tools/ci/prebuilt.py" create "$root/prebuilt.tar.gz" --rid linux-x64 --configuration Release --sdk "$sdk"
 # Remove only this harness's producer outputs and private package cache.
 find "$root/src" "$root/tests" -type d \( -name bin -o -name obj \) -prune -exec rm -rf {} +
 rm -rf "$NUGET_PACKAGES"
+if [[ -n "$source_sdk" ]]; then
+    mv "$root/sdk-producer" "$root/sdk-consumer"
+    export DOTNET_ROOT="$root/sdk-consumer"
+    export PATH="$DOTNET_ROOT:$PATH"
+    test ! -e "$root/sdk-producer"
+    test "$(dotnet --version)" = "$sdk"
+fi
 # Simulate rerun-failed-jobs: producer attempt 1, consumer attempt 2.
 export GITHUB_RUN_ATTEMPT=2
 python3 "$repo/tools/ci/prebuilt.py" extract "$root/prebuilt.tar.gz" --rid linux-x64 --configuration Release --sdk "$sdk"

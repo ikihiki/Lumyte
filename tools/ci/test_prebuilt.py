@@ -112,6 +112,109 @@ class TransportTests(unittest.TestCase):
         self.assertEqual((self.nuget / 'example/1.0/build/Example.targets').read_text(), 'import')
         self.verify(extract=True)  # identical destinations are idempotent
 
+    def test_sdk_installation_path_is_not_identity(self):
+        with patch.dict(os.environ, DOTNET_ROOT='/producer/sdk',
+                        LUMYTE_PREBUILT_SDK_ROOT='/legacy/producer/sdk'):
+            self.expected = self.identity()
+            self.create()
+        self.fresh()
+        with patch.dict(os.environ, DOTNET_ROOT='/consumer/sdk',
+                        LUMYTE_PREBUILT_SDK_ROOT='/legacy/consumer/sdk'):
+            consumer = self.identity()
+            self.assertEqual(self.expected, consumer)
+            self.verify(consumer, extract=True)
+        self.assertNotIn('sdk_root', consumer)
+        self.assertEqual(consumer['sdk'], '10.0.403')
+
+    def delta_archive(self):
+        self.base_name = 'nuget/example/1.0/build/Example.targets'
+        self.base_file = self.nuget / 'example/1.0/build/Example.targets'
+        base = self.base / 'nuget-base.json'
+        base.write_text(json.dumps({self.base_name: p.describe(self.base_file, self.base_name)}))
+        p.create(self.archive, self.root, self.nuget, self.expected, base)
+
+    def seed_base(self, content='import'):
+        self.base_file = self.nuget / 'example/1.0/build/Example.targets'
+        self.base_file.parent.mkdir(parents=True, exist_ok=True)
+        self.base_file.write_text(content)
+
+    def test_delta_omits_base_bytes_and_preserves_full_identity(self):
+        self.delta_archive()
+        with tarfile.open(self.archive) as tf:
+            self.assertNotIn(self.base_name, tf.getnames())
+            manifest = json.load(tf.extractfile('manifest.json'))
+            self.assertEqual(manifest['version'], 2)
+            self.assertEqual(manifest['external'], [self.base_name])
+            self.assertIn(self.base_name, manifest['entries'])
+        self.fresh()
+        self.seed_base()
+        self.verify(extract=True)
+        self.assertEqual((self.root / 'src/P/bin/Release/app').read_text(), 'binary')
+        self.verify(extract=True)
+
+    def test_delta_missing_or_changed_cache_fails_before_writes(self):
+        for content in (None, 'tampered'):
+            with self.subTest(content=content):
+                if self.archive.exists():
+                    self.archive.unlink()
+                self.seed_base()
+                self.delta_archive()
+                self.fresh()
+                if content is not None:
+                    self.seed_base(content)
+                with self.assertRaisesRegex(p.Invalid, 'base NuGet'):
+                    self.verify(extract=True)
+                self.assertFalse((self.root / 'src/P').exists())
+                # Recreate fixture product outputs for the next producer.
+                self.put('src/P/bin/Release/app', 'binary', 0o755)
+                (self.root / 'artifacts').mkdir(exist_ok=True)
+                assets = {'packageFolders': {str(self.nuget) + os.sep: {}},
+                          'libraries': {'Example/1.0': {'type': 'package', 'path': 'example/1.0'}}}
+                self.put('src/P/obj/project.assets.json', json.dumps(assets))
+
+    def test_delta_additional_package_files_remain_in_payload(self):
+        self.delta_archive()
+        self.archive.unlink()
+        (self.base_file.parent / 'PR.targets').write_text('new PR dependency')
+        self.delta_archive()
+        with tarfile.open(self.archive) as tf:
+            self.assertNotIn(self.base_name, tf.getnames())
+            self.assertIn('nuget/example/1.0/build/PR.targets', tf.getnames())
+        self.fresh()
+        self.seed_base()
+        self.verify(extract=True)
+        self.assertEqual((self.base_file.parent / 'PR.targets').read_text(), 'new PR dependency')
+
+    def test_delta_cannot_externalize_workspace_or_unknown_entries(self):
+        for name in ('workspace/src/P/bin/Release/app', 'nuget/example/1.0/missing'):
+            with self.subTest(name=name):
+                if self.archive.exists():
+                    self.archive.unlink()
+                self.delta_archive()
+                self.rewrite(lambda manifest, records: manifest.update(external=[name]))
+                with self.assertRaises(p.Invalid):
+                    self.verify(extract=True)
+
+    def test_delta_rejects_duplicate_external_and_legacy_version(self):
+        self.delta_archive()
+        self.rewrite(lambda manifest, records: manifest.update(external=[self.base_name] * 2))
+        with self.assertRaisesRegex(p.Invalid, 'external entries'):
+            self.verify(extract=True)
+        self.archive.unlink()
+        self.delta_archive()
+        self.rewrite(lambda manifest, records: manifest.update(version=1))
+        with self.assertRaisesRegex(p.Invalid, 'manifest v2'):
+            self.verify(extract=True)
+
+    def test_delta_cannot_use_symlink_cache_file(self):
+        self.delta_archive()
+        self.base_file.unlink()
+        other = self.base / 'outside'
+        other.write_text('import')
+        os.symlink(other, self.base_file)
+        with self.assertRaisesRegex(p.Invalid, 'base NuGet'):
+            self.verify(extract=True)
+
     def test_missing_archive(self):
         with self.assertRaises(FileNotFoundError):
             self.verify(extract=True)
@@ -245,6 +348,22 @@ class TransportTests(unittest.TestCase):
         driver.parent.mkdir(parents=True)
         driver.write_text('runtime installed by package manager')
         p.verify(self.archive, self.root, self.nuget, self.expected, check_runtime=True)
+
+    def test_extract_checks_external_runtime_before_any_payload_writes(self):
+        driver = self.base / 'fresh-system/usr/lib/libvulkan_lvp.so'
+        self.put('artifacts/dev-env/lavapipe.json',
+                 json.dumps({'ICD': {'library_path': str(driver)}}))
+        self.create()
+        self.fresh()
+        with self.assertRaisesRegex(p.Invalid, 'missing system lavapipe'):
+            p.verify(self.archive, self.root, self.nuget, self.expected,
+                     extract=True, check_runtime=True)
+        self.assertFalse((self.root / 'artifacts/dev-env/lavapipe.json').exists())
+        driver.parent.mkdir(parents=True)
+        driver.write_text('runtime installed by package manager')
+        p.verify(self.archive, self.root, self.nuget, self.expected,
+                 extract=True, check_runtime=True)
+        self.assertTrue((self.root / 'artifacts/dev-env/lavapipe.json').is_file())
 
     def test_missing_run_identity(self):
         with patch.dict(os.environ, GITHUB_RUN_ID=''):

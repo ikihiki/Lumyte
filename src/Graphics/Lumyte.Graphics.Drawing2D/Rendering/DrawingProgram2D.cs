@@ -7,8 +7,9 @@ namespace Lumyte.Graphics.Drawing2D;
 internal sealed class DrawingProgram2D
 {
     internal const int MaximumInstructions = 256;
-    private readonly ShaderResources _plan;
+    private readonly ShaderResources? _plan;
     private readonly bool _recordLowering;
+    private readonly float _precision;
     private readonly List<IGpuRef<IGraphicsTextureView>?> _textures = [];
     private readonly List<IGpuRef<IGraphicsSampler>?> _samplers = [];
     private readonly List<IGraphicsTextureView> _textureInputs = [];
@@ -19,10 +20,11 @@ internal sealed class DrawingProgram2D
 
     private int _outerMaskAdmissionCells;
 
-    internal DrawingProgram2D(ShaderResources plan, DrawingTargetInfo2D target, ClipNormalizationCache2D? clips = null, bool recordLowering = false)
+    internal DrawingProgram2D(ShaderResources? plan, DrawingTargetInfo2D target, ClipNormalizationCache2D? clips = null, bool recordLowering = false)
     {
-        _plan = plan ?? throw new ArgumentNullException(nameof(plan));
+        _plan = plan;
         _recordLowering = recordLowering;
+        _precision = target.TessellationPrecision;
         _clips = clips ?? new(target);
         _pixelTransform = Matrix3x2.CreateScale(target.PixelScale) * Matrix3x2.CreateTranslation(-target.PixelOrigin);
     }
@@ -107,7 +109,7 @@ internal sealed class DrawingProgram2D
 
     internal void ResolveReferences(IGpuRef<IGraphicsTextureView> fallback, IGpuRef<IGraphicsSampler> nearest)
     {
-        if (!_plan.IsReady)
+        if (_plan is null || !_plan.IsReady)
         {
             throw new InvalidOperationException("Materialize the resource set before resolving instructions.");
         }
@@ -295,6 +297,12 @@ internal sealed class DrawingProgram2D
             return result;
         }
 
+        if (clip.Kind == NormalizedClipKind2D.Vector && _recordLowering && scissorInstalled)
+        {
+            _outerMaskAdmissionCells = clip.Mask.Length;
+            return result;
+        }
+
         if (clip.Kind == NormalizedClipKind2D.SampleMask)
         {
             uint first = (uint)Data.Count;
@@ -359,9 +367,9 @@ internal sealed class DrawingProgram2D
             case SolidPaintNode2D node:
                 return Solid(Linear(node.Color));
             case LinearPaintNode2D node:
-                return Gradient(Node(6, transform) with { A = new(node.P0, node.P1.X, node.P1.Y), B = new(node.P2, 0, 0), Mode = (uint)node.Extend }, node.Stops);
+                return Gradient(Node(6, transform) with { A = new(node.P0, node.P1.X, node.P1.Y), B = new(node.P2, 0, 0), Mode = (uint)node.Extend, C = new(node.InterpolateSrgb ? 1 : 0, 0, 0, 0) }, node.Stops, node.InterpolateSrgb);
             case RadialPaintNode2D node:
-                return Gradient(Node(7, transform) with { A = new(node.C0, node.R0, 0), B = new(node.C1, node.R1, 0), Mode = (uint)node.Extend }, node.Stops);
+                return Gradient(Node(7, transform) with { A = new(node.C0, node.R0, 0), B = new(node.C1, node.R1, 0), Mode = (uint)node.Extend, C = new(node.InterpolateSrgb ? 1 : 0, 0, 0, 0) }, node.Stops, node.InterpolateSrgb);
             case SweepPaintNode2D node:
                 return Gradient(Node(8, transform) with { A = new(node.Center, node.StartAngle, node.EndAngle), Mode = (uint)node.Extend }, node.Stops);
             case ImagePaintNode2D node:
@@ -382,7 +390,9 @@ internal sealed class DrawingProgram2D
                     D = new(node.DistanceRange, (float)node.Mode, 0, 0),
                 });
             case OpacityPaintNode2D node:
-                return Add(Node(10, Matrix3x2.Identity) with { First = Paint(node.Child, transform, depth + 1), A = new(node.Opacity) });
+                return node.Opacity == 1
+                    ? Paint(node.Child, transform, depth + 1)
+                    : Add(Node(10, Matrix3x2.Identity) with { First = Paint(node.Child, transform, depth + 1), A = new(node.Opacity) });
             case ClipPaintNode2D node:
                 List<ClipElement2D> elements = [];
                 PaintNode2D childPaint = node;
@@ -442,7 +452,7 @@ internal sealed class DrawingProgram2D
         }
 
         uint first = (uint)Data.Count;
-        foreach (PathFlattening2D.Contour contour in PathFlattening2D.Flatten(path, transform))
+        foreach (PathFlattening2D.Contour contour in PathFlattening2D.Flatten(path, transform, _precision))
         {
             for (int i = 0; i < contour.Points.Count; i++)
             {
@@ -461,7 +471,7 @@ internal sealed class DrawingProgram2D
     private uint Stroke(Path2D path, StrokeStyle2D style, Matrix3x2 transform)
     {
         uint first = (uint)Data.Count;
-        Data.AddRange(PathFlattening2D.Stroke(PathFlattening2D.Flatten(path, transform), style, transform));
+        Data.AddRange(PathFlattening2D.Stroke(PathFlattening2D.Flatten(path, transform, _precision), style, transform, _precision));
         return Add(Node(5, transform) with { First = first, Count = ((uint)Data.Count - first) / 3 });
     }
 
@@ -473,13 +483,15 @@ internal sealed class DrawingProgram2D
 
     private uint Composite(uint source, uint backdrop, CompositeMode2D mode) => Add(Node(12, Matrix3x2.Identity) with { First = source, Count = backdrop, Mode = (uint)mode });
 
-    private uint Gradient(DrawingInstruction instruction, IReadOnlyList<ColorStop2D> stops)
+    private uint Gradient(DrawingInstruction instruction, IReadOnlyList<ColorStop2D> stops, bool interpolateSrgb = false)
     {
         uint first = (uint)Data.Count;
         foreach (ColorStop2D stop in stops)
         {
             Data.Add(new(stop.Offset, 0, 0, 0));
-            Data.Add(Linear(stop.Color));
+            Data.Add(interpolateSrgb
+                ? new(stop.Color.R, stop.Color.G, stop.Color.B, stop.Color.A)
+                : Linear(stop.Color));
         }
 
         return Add(instruction with { First = first, Count = (uint)stops.Count });
@@ -536,7 +548,7 @@ internal sealed class DrawingProgram2D
         _textures.Add(null);
         _textureInputs.Add(view);
         List<IGpuRef<IGraphicsTextureView>?> references = _textures;
-        _plan.RegisterTexture(view, reference => references[index] = reference);
+        _plan?.RegisterTexture(view, reference => references[index] = reference);
         return index;
     }
 
@@ -547,7 +559,7 @@ internal sealed class DrawingProgram2D
         _samplers.Add(null);
         _samplerInputs.Add(sampler);
         List<IGpuRef<IGraphicsSampler>?> references = _samplers;
-        _plan.RegisterSampler(sampler, reference => references[index] = reference);
+        _plan?.RegisterSampler(sampler, reference => references[index] = reference);
         return index;
     }
 

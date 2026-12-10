@@ -1,10 +1,10 @@
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Resources;
 using Lumyte.Resources.Graphics.Drawing2D;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.UI.SampleSupport;
 
@@ -73,12 +73,13 @@ internal sealed class UiHostPresenter : IDisposable
             var description = new TextureDesc { Width = frame.Texture.Width, Height = frame.Texture.Height, Format = TextureFormat.Rgba16Float, Usage = TextureUsage.RenderAttachment | TextureUsage.Sampled };
             using IGraphicsTexture target = _device.CreateTexture(description);
             using IGraphicsTextureView targetView = target.CreateView();
-            using var graph = new Graph(_device, "UI host parent graph");
-            RenderGraphTexture imported = graph.ImportTexture(target, TextureState.Undefined, default);
-            using UiGraphFrame? ui = layered is null ? null : await UiGraphFrame.AppendAsync(graph, layered, new() { Texture = imported, Description = description, PixelScale = 1, LoadOp = AttachmentLoadOp.Clear, ClearColor = new(0.04f, 0.04f, 0.06f, 1) }, new(graph), DrawingCommandRenderers2D.CreateDefault(), reference);
-            graph.ExportTexture(imported, TextureState.Sampled, new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead));
+            await using var session = new GraphicsPipelineSession(_device, new GraphicsSessionLayoutBuilder().Build(), new());
+            using Graph graph = session.CreateBuilder();
+            GraphicsPipelineTexture imported = Lumyte.Graphics.RenderGraph.RenderGraphInputImports.Texture(graph, target, TextureState.Undefined, default);
+            using UiGraphFrame? ui = layered is null ? null : await UiGraphFrame.AppendAsync(session, graph, layered, new() { Texture = imported, Description = description, PixelScale = 1, LoadOp = AttachmentLoadOp.Clear, ClearColor = new(0.04f, 0.04f, 0.06f, 1) }, new(graph), DrawingCommandRenderers2D.CreateDefault(), reference, frameTarget: new(target, TextureState.Undefined, default));
+            Lumyte.Graphics.RenderGraph.RenderGraphInputImports.ExportTexture(graph, imported, TextureState.Sampled, new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead));
             using PreparedDraw2D? prepared = list is null ? null : await _renderer.PrepareAsync(list, new() { View = targetView, PixelScale = 1, LoadOp = AttachmentLoadOp.Clear, ClearColor = new(0.04f, 0.04f, 0.06f, 1) });
-            using CompiledRenderGraph? plan = layered is null ? null : graph.Compile();
+            using CompiledGraphicsPipeline? plan = layered is null ? null : graph.Compile();
             using IArgumentTable table = _device.CreateArgumentTable(new() { TextureCapacity = 1, SamplerCapacity = 1 });
             var arguments = new UiPresentArguments(table.WriteTexture(0, targetView), table.WriteSampler(0, _sampler), new(target.Width, target.Height));
             using IGraphicsTextureView display = frame.Texture.CreateView();
@@ -89,7 +90,7 @@ internal sealed class UiHostPresenter : IDisposable
             {
                 if (plan is not null)
                 {
-                    plan.Record(commands);
+                    await plan.ExecuteAsync();
                 }
                 else
                 {
@@ -100,14 +101,23 @@ internal sealed class UiHostPresenter : IDisposable
 
                 commands.Barrier(new TextureBarrierDesc { Texture = frame.Texture, Range = new(0, 1, 0, 1), BeforeState = TextureState.Undefined, AfterState = TextureState.ColorAttachment, Before = default, After = color });
                 IRenderEncoder render = commands.BeginRenderPass(new() { ColorAttachments = [new() { View = display, LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store }] });
-                render.SetPipeline(_pipeline);
-                render.SetArgumentTable(table);
-                render.SetRenderState(new() { ColorTargets = [new()], Rasterization = new() { Cull = CullMode.None } });
-                render.SetViewport(new(0, 0, target.Width, target.Height, 0, 1));
-                render.SetScissor(new(0, 0, target.Width, target.Height));
-                render.SetArguments(in arguments);
-                render.Draw(3);
-                render.End();
+                try
+                {
+                    render.SetPipeline(_pipeline);
+                    render.SetArgumentTable(table);
+                    render.SetRenderState(new() { ColorTargets = [new()], Rasterization = new() { Cull = CullMode.None } });
+                    render.SetViewport(new(0, 0, target.Width, target.Height, 0, 1));
+                    render.SetScissor(new(0, 0, target.Width, target.Height));
+                    render.SetBlendConstant(default);
+                    render.SetStencilReference(0);
+                    render.SetArguments(in arguments);
+                    render.Draw(3);
+                }
+                finally
+                {
+                    render.End();
+                }
+
                 commands.Barrier(new TextureBarrierDesc { Texture = frame.Texture, Range = new(0, 1, 0, 1), BeforeState = TextureState.ColorAttachment, AfterState = TextureState.Present, Before = color, After = default });
                 commands.Finish();
                 using IGraphicsSubmission submission = _device.Queue.Submit(new QueueSubmitDesc { CommandBuffers = [commands], WaitSemaphores = [new() { Semaphore = acquired, Stages = PipelineStage.AllCommands }], SignalSemaphores = [rendered] });
@@ -128,8 +138,8 @@ internal sealed class UiHostPresenter : IDisposable
             {
                 // Keep the acquired image and every referenced resource alive through release.
                 await frame.WaitForReleaseAsync();
-                display.Dispose();
                 commands.Dispose();
+                display.Dispose();
                 frame.Dispose();
                 released = true;
             }

@@ -1,6 +1,7 @@
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Benchmarks.Testing;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Lumyte.Graphics.Pipelines;
+using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.RenderGraph.Benchmark.Compilation;
 
@@ -16,22 +17,38 @@ public static class GraphWorkloads
     /// <returns>The caller-owned graph.</returns>
     public static Graph Build(CpuGraphicsDevice device, IGraphicsBuffer<uint> source, int passCount, GraphShape shape, IList<int>? order = null)
     {
+        using RenderGraph graph = Define(device, source, passCount, shape, order);
+        using GraphicsBoundPipelineTemplate template = graph.CompileToTemplate();
+        var execution = new Graph(device);
+        execution.Invoke(template);
+        return execution;
+    }
+
+    /// <summary>Authors a fresh public graph without compiling a template or admitting an invocation.</summary>
+    /// <param name="device">The borrowed mock device.</param>
+    /// <param name="source">The concrete borrowed input.</param>
+    /// <param name="passCount">The authored pass count.</param>
+    /// <param name="shape">The dependency shape.</param>
+    /// <param name="order">The optional correctness observer.</param>
+    /// <returns>The open author, owned by the caller.</returns>
+    public static RenderGraph Define(CpuGraphicsDevice device, IGraphicsBuffer<uint> source, int passCount, GraphShape shape, IList<int>? order = null)
+    {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(passCount);
-        var graph = new Graph(device);
+        var graph = new Lumyte.Graphics.RenderGraph.RenderGraph(device);
         BarrierScope read = new(PipelineStage.Copy, ResourceAccess.CopyRead);
         BarrierScope write = new(PipelineStage.Copy, ResourceAccess.CopyWrite);
         RenderGraphBuffer<uint> imported = graph.ImportBuffer(source, read, "source");
         RenderGraphBuffer<uint> previous = imported;
-        RenderGraphPass? previousPass = null;
-        var branches = new List<RenderGraphPass>();
+        StandaloneRenderGraphPass? previousPass = null;
+        var branches = new List<StandaloneRenderGraphPass>();
         for (int i = 0; i < passCount; i++)
         {
             int ordinal = i;
-            RenderGraphBuffer<uint> input = shape == GraphShape.FanOutJoin ? imported : previous;
+            RenderGraphBuffer<uint> input = shape is GraphShape.FanOutJoin or GraphShape.CullHeavy ? imported : previous;
             RenderGraphBuffer<uint> output = shape == GraphShape.ImportedAlias
-                ? graph.GetOrImportBuffer(source, read, $"alias-{i}")
+                ? imported
                 : graph.CreateBuffer(new BufferDesc<uint> { Count = 64, Usage = BufferUsage.CopySource | BufferUsage.CopyDestination }, $"temporary-{i}");
-            RenderGraphPass pass = graph.AddPass($"copy-{i}", context =>
+            StandaloneRenderGraphPass pass = graph.AddPass($"copy-{i}", context =>
             {
                 order?.Add(ordinal);
                 ulong inputOffset = shape == GraphShape.ImportedAlias ? (ulong)(ordinal % 2) * 32 : 0;
@@ -56,7 +73,7 @@ public static class GraphWorkloads
             if (shape == GraphShape.FanOutJoin)
             {
                 branches.Add(pass);
-                graph.MarkOutput(output);
+                pass.KeepAlive();
             }
 
             previous = output;
@@ -65,8 +82,8 @@ public static class GraphWorkloads
 
         if (shape == GraphShape.FanOutJoin)
         {
-            RenderGraphPass join = graph.AddPass("join", _ => order?.Add(passCount)).KeepAlive();
-            foreach (RenderGraphPass branch in branches)
+            StandaloneRenderGraphPass join = graph.AddPass("join", _ => order?.Add(passCount)).KeepAlive();
+            foreach (StandaloneRenderGraphPass branch in branches)
             {
                 join.DependsOn(branch);
             }

@@ -298,6 +298,7 @@ public sealed class HttpMvtSource : IResourceSource, IAsyncDisposable
         {
             policy.Validate(uri);
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+            request.Headers.UserAgent.ParseAdd("Lumyte.Maps/1.0");
             request.Headers.Authorization = _authorization;
             request.Headers.AcceptEncoding.ParseAdd("gzip, br");
             bool conditional = cached?.ETag is not null && cached.RepresentationUri == uri;

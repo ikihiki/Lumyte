@@ -1,7 +1,7 @@
 using Lumyte.Graphics.Abstractions;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Xunit;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.Drawing2D.Tests;
 
@@ -17,7 +17,7 @@ public sealed class PreparedWholeTableBudgetTests
             Caps = new() { ArgumentTableBindingLimits = new() { BufferSlots = 1024, BuffersPerDraw = 3 } },
         };
         using var graph = new Graph(device);
-        RenderGraphBuffer<uint> buffer = graph.CreateBuffer(new BufferDesc<uint> { Count = 32, Usage = BufferUsage.CopyDestination | BufferUsage.ShaderRead });
+        GraphicsPipelineBuffer<uint> buffer = graph.CreateBuffer(new BufferDesc<uint> { Count = 32, Usage = BufferUsage.CopyDestination | BufferUsage.ShaderRead });
         BarrierScope read = new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead);
         graph.AddPass("produce", _ => { }).UseBuffer(buffer, new(PipelineStage.Copy, ResourceAccess.CopyWrite));
         var references = new IGpuRef<uint>?[8];
@@ -29,7 +29,7 @@ public sealed class PreparedWholeTableBudgetTests
             graph.AddPass($"consume-{i}", _ => { }).UseBuffer(buffer, read).KeepAlive().AttachPreparedPayload(resources);
         }
 
-        using CompiledRenderGraph compiled = graph.Compile();
+        using CompiledGraphicsPipeline compiled = graph.Compile();
         Assert.Empty(device.Tables);
         Assert.All(references, reference => Assert.Null(reference));
         using var commands = new ProfilingCommands();

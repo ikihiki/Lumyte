@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+
+    <Description>Shared graphics resource, pass, preparation and recording management.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Core/Lumyte.Pipelines/Lumyte.Pipelines.csproj" />
+    <ProjectReference Include="../Lumyte.Graphics.Abstractions/Lumyte.Graphics.Abstractions.csproj" />
+    <ProjectReference Include="../Lumyte.Graphics.Shared/Lumyte.Graphics.Shared.csproj" />
+    <InternalsVisibleTo Include="Lumyte.Graphics.Drawing2D.RenderGraph" />
+    <InternalsVisibleTo Include="Lumyte.Graphics.ImageEffects" />
+    <InternalsVisibleTo Include="Lumyte.Graphics.RenderGraph" />
+    <InternalsVisibleTo Include="Lumyte.Graphics.Drawing2D.Tests" />
+    <InternalsVisibleTo Include="Lumyte.Graphics.RenderGraph.Tests" />
+    <!-- Legacy kernel fixtures remain internal consumers; public-surface tests and
+         independent consumer assemblies verify the contract-only exported API. -->
+    <InternalsVisibleTo Include="Lumyte.Graphics.ImageEffects.Tests" />
+    <InternalsVisibleTo Include="Lumyte.Graphics.Tests" />
+    <InternalsVisibleTo Include="Lumyte.Graphics.Drawing.Tests" />
+    <InternalsVisibleTo Include="Lumyte.Resources.Graphics.Tests" />
+    <InternalsVisibleTo Include="Lumyte.Graphics.Benchmark.Tests" />
+
+  </ItemGroup>
+</Project>

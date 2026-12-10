@@ -117,6 +117,20 @@ public sealed class LauncherTests
         Assert.Empty(console.Output);
     }
 
+    /// <summary>The logical pipeline consumer uses the managed backend without devices or prompts.</summary>
+    [Fact]
+    public void PipelinesSampleSelectsTheManagedPublicConsumer()
+    {
+        using var console = new TestConsole();
+        (SampleDefinition sample, SampleBackend backend) = SampleSelector.Select(SampleCatalog.All, SampleOptions.Parse(["--sample", "pipelines", "--backend", "managed"]), console);
+        Assert.Equal("pipelines", sample.Id);
+        Assert.Equal("managed", backend.Id);
+        Assert.Equal("samples/Lumyte.Pipelines.Sample", backend.Project);
+        Assert.False(backend.Browser);
+        Assert.Empty(backend.Arguments);
+        Assert.Empty(console.Output);
+    }
+
     /// <summary>Verifies the launcher contract.</summary>
     [Fact]
     public void SeparatorPreservesArgumentsIncludingSpacesAndLauncherOptionNames()

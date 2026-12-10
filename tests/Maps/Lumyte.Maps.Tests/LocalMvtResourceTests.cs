@@ -67,6 +67,30 @@ public sealed class LocalMvtResourceTests
         }
     }
 
+    /// <summary>The real bounded snapshot stage uses its registration schema rather than the fixture default.</summary>
+    /// <returns>Completion of the bounded-source integration.</returns>
+    [Fact]
+    public async Task BoundedStageDecodesExplicitOpenMapTilesAsync()
+    {
+        byte[] bytes = MvtDecoderTests.Tile("transportation", 4096, [9, 0, 0, 10, 2, 2]);
+        var id = new MapTileId(0, 0, 0);
+        var registration = new BoundedMvtRegistration("open", "v1", new("test"), [id], MvtSchema.OpenMapTilesBaseGeometry);
+        var source = new BoundedSource(registration, bytes);
+        await using MemoryManager memory = new();
+        await using ResourceManager manager = new("openmaptiles-test", source, [new MvtResourceStage(registration)], memory, new InlineRuntime());
+        using ResourceReference<MapTileContent> reference = await manager.RetainAsync(registration.GetKey(id));
+        using ResourceLease<MapTileContent> lease = reference.Pin();
+        Assert.Equal("transportation", Assert.Single(lease.Value.Layers).Name);
+        Assert.Equal("revision", lease.Value.SourceRevision);
+    }
+
+    private sealed class BoundedSource(BoundedMvtRegistration registration, byte[] bytes) : IResourceSource
+    {
+        public ValueTask<string?> GetRevisionAsync(ResourceId id, CancellationToken cancellationToken = default) => ValueTask.FromResult<string?>("revision");
+
+        public ValueTask<ResourceSourceSnapshot> OpenSnapshotAsync(ResourceId id, CancellationToken cancellationToken = default) => ValueTask.FromResult(registration.CreateSnapshot(id, bytes, "revision"));
+    }
+
     private sealed class InlineRuntime : IResourceRuntime, IResourceExecutor
     {
         public IResourceExecutor Executor => this;

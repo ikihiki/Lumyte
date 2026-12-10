@@ -87,10 +87,11 @@ public sealed partial class MapSession
         int count = 1 << zoom;
         (double x, double y) = Camera.Project();
         double size = 512 * Math.Pow(2, Camera.Zoom - zoom);
-        double left = Math.Floor((x * count) - (_viewport.X / (2 * size)));
-        double right = Math.Ceiling((x * count) + (_viewport.X / (2 * size))) - 1;
-        double top = Math.Max(0, Math.Floor((y * count) - (_viewport.Y / (2 * size))));
-        double bottom = Math.Min(count - 1, Math.Ceiling((y * count) + (_viewport.Y / (2 * size))) - 1);
+        double margin = LabelVisibilityMargin;
+        double left = Math.Floor((x * count) - (((_viewport.X / 2.0) + margin) / size));
+        double right = Math.Ceiling((x * count) + (((_viewport.X / 2.0) + margin) / size)) - 1;
+        double top = Math.Max(0, Math.Floor((y * count) - (((_viewport.Y / 2.0) + margin) / size)));
+        double bottom = Math.Min(count - 1, Math.Ceiling((y * count) + (((_viewport.Y / 2.0) + margin) / size)) - 1);
         double columns = Math.Min(count, right - left + 1);
         double rows = Math.Max(0, bottom - top + 1);
         if (!double.IsFinite(columns) || columns * rows > _options.MaxPendingTiles)

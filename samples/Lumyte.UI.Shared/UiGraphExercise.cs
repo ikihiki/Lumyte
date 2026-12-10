@@ -1,12 +1,12 @@
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Mathematics.Colors;
 using Lumyte.Resources;
 using Lumyte.Resources.Graphics.Drawing2D;
 using static Lumyte.UI.Compose;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.UI.SampleSupport;
 
@@ -83,42 +83,38 @@ internal static class UiGraphExercise
         uint alignment = device.GetTextureCopyLayout(description.Format).BytesPerRowAlignment;
         uint pitch = (((width * 4) + alignment - 1) / alignment) * alignment;
         using IGraphicsBuffer<byte> readback = device.CreateBuffer<byte>(new() { Count = pitch * height, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback });
-        using var graph = new Graph(device, "UI parent frame");
-        RenderGraphTexture target = graph.ImportTexture(texture, reused ? TextureState.CopySource : TextureState.Undefined, reused ? new(PipelineStage.Copy, ResourceAccess.CopyRead) : default);
+        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
+        using Graph graph = session.CreateBuilder();
+        GraphicsPipelineTexture target = Lumyte.Graphics.RenderGraph.RenderGraphInputImports.Texture(graph, texture, reused ? TextureState.CopySource : TextureState.Undefined, reused ? new(PipelineStage.Copy, ResourceAccess.CopyRead) : default);
         var color = new BarrierScope(PipelineStage.ColorOutput, ResourceAccess.ColorWrite);
         var copy = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyRead);
         var host = new BarrierScope(PipelineStage.Host, ResourceAccess.HostRead);
         if (layered is not null && load)
         {
-            graph.AddPass("scene.display-linear-background", context => Clear(context.Commands, context.CreateTextureView(target)))
-                .UseTexture(target, TextureState.ColorAttachment, color);
+            Lumyte.Graphics.RenderGraph.RenderGraphInputImports.ClearTexture(graph, target, new(0, 0, 1, 1), "scene.display-linear-background");
         }
 
-        using UiGraphFrame? ui = layered is null ? null : await UiGraphFrame.AppendAsync(graph, layered, new() { Texture = target, Description = description, PixelScale = 1, LoadOp = load ? AttachmentLoadOp.Load : AttachmentLoadOp.Clear, ClearColor = clearColor ?? new(0, 0, 1, 1) }, new(graph), DrawingCommandRenderers2D.CreateDefault(), reference);
-        RenderGraphBuffer<byte> output = graph.ImportBuffer(readback, default);
+        using UiGraphFrame? ui = layered is null ? null : await UiGraphFrame.AppendAsync(session, graph, layered, new() { Texture = target, Description = description, PixelScale = 1, LoadOp = load ? AttachmentLoadOp.Load : AttachmentLoadOp.Clear, ClearColor = clearColor ?? new(0, 0, 1, 1) }, new(graph), DrawingCommandRenderers2D.CreateDefault(), reference, frameTarget: new(texture, reused ? TextureState.CopySource : TextureState.Undefined, reused ? new(PipelineStage.Copy, ResourceAccess.CopyRead) : default));
         if (layered is not null)
         {
-            graph.AddPass("ui.readback", context => Copy(context.Commands))
-                .UseTexture(target, TextureState.CopySource, copy)
-                .UseBuffer(output, new(PipelineStage.Copy, ResourceAccess.CopyWrite));
-            graph.ExportBuffer(output, host);
+            Lumyte.Graphics.RenderGraph.RenderGraphInputImports.ReadbackTexture(graph, target, readback, width, height, pitch, "ui.readback");
         }
 
         using Renderer2D? renderer = direct is null ? null : reference?.CreateRenderer() ?? new(device, DrawingCommandRenderers2D.CreateDefault());
         using PreparedDraw2D? prepared = direct is null ? null : await renderer!.PrepareAsync(direct, new() { View = view, PixelScale = 1, LoadOp = load ? AttachmentLoadOp.Load : AttachmentLoadOp.Clear, ClearColor = clearColor ?? new(0, 0, 1, 1) });
-        using CompiledRenderGraph? plan = layered is null ? null : graph.Compile();
+        using CompiledGraphicsPipeline? plan = layered is null ? null : graph.Compile();
         if (plan is not null && (plan.PassNames[^1] != "ui.readback" || (load && plan.PassNames[0] != "scene.display-linear-background")))
         {
             throw new InvalidOperationException("UI and surrounding passes escaped the parent graph order.");
         }
 
-        using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
         if (plan is not null)
         {
-            plan.Record(commands);
+            await plan.ExecuteAsync();
         }
         else
         {
+            using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
             commands.Barrier(new TextureBarrierDesc { Texture = texture, Range = new(0, 1, 0, 1), Before = reused ? copy : default, BeforeState = reused ? TextureState.CopySource : TextureState.Undefined, AfterState = TextureState.ColorAttachment, After = color });
             if (load)
             {
@@ -129,11 +125,11 @@ internal static class UiGraphExercise
             commands.Barrier(new TextureBarrierDesc { Texture = texture, Range = new(0, 1, 0, 1), BeforeState = TextureState.ColorAttachment, AfterState = TextureState.CopySource, Before = color, After = copy });
             Copy(commands);
             commands.Barrier(new BufferBarrierDesc<byte> { Buffer = readback.SliceElements(0, readback.Count), Before = new(PipelineStage.Copy, ResourceAccess.CopyWrite), After = host });
+            commands.Finish();
+            using IGraphicsSubmission submission = device.Queue.Submit([commands]);
+            await submission.WaitAsync();
         }
 
-        commands.Finish();
-        using IGraphicsSubmission submission = device.Queue.Submit([commands]);
-        await submission.WaitAsync();
         await readback.MapAsync();
         byte[] bytes = new byte[checked((int)readback.Count)];
         readback.CopyTo(bytes);

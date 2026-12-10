@@ -3,7 +3,7 @@ using Lumyte.Graphics.Drawing2D.RenderGraph;
 using Lumyte.Graphics.ImageEffects;
 using Lumyte.Mathematics.Colors;
 using Xunit;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.Drawing2D.Tests;
 
@@ -58,6 +58,8 @@ public sealed class CanvasSeparationTests
         Assert.Equal(1, calls);
         Assert.Equal(0, resource.Disposals);
         parent.Dispose();
+        Assert.Equal(0, resource.Disposals);
+        resource.Dispose();
         Assert.Equal(1, resource.Disposals);
         Assert.Equal(1, Assert.Single(strategies.Batches).DisposeCount);
     }
@@ -74,9 +76,9 @@ public sealed class CanvasSeparationTests
         public override EffectPixelRect GetRequiredInputBounds(int inputIndex, EffectPixelRect output) => output;
 
         /// <inheritdoc/>
-        public override EffectImage AppendPasses(EffectPreparationContext context, Graph graph, ReadOnlySpan<EffectImage> inputs)
+        public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder graph, ReadOnlySpan<EffectTemplateImage> inputs)
         {
-            context.Own(Resource);
+            context.Prepare(graph, owner => owner.Own(Resource));
             return inputs[0];
         }
     }

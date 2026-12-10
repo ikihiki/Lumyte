@@ -19,6 +19,14 @@ Executionは対象別の`Core/Lumyte.Execution.Benchmark`で測定します。Vu
 
 対象別projectはテストと同じカテゴリ構成の`benchmarks/<カテゴリ>/<対象project>.Benchmark`へ配置します。
 
+## Graphics Pipelineの測定境界
+
+DrawingSession、RenderGraph、ImageEffectsとResource GraphicsのPipeline実行ケースは、
+公開`ExecuteAsync`によるcommand生成、記録、Finish、Submit、完了待機とhandle解放を含みます。
+CPUケースのqueueは管理コードによる模擬実行であり、実GPU時間や画素一致の証明ではありません。
+従来のRecordとFinishだけの境界とは異なるため、旧結果と同じ測定として比較しません。
+部品のCompileだけのケースと、Pipeline以外のPreparedDraw/保持frameのRecordケースは区別します。
+
 ## 実行
 
 SDKと依存ツールは[開発環境](../docs/development-environment.md)の手順で準備します。リポジトリルートから実行してください。

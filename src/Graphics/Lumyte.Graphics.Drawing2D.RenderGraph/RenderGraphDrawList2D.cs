@@ -8,5 +8,8 @@ public sealed class RenderGraphDrawList2D
         Commands = commands;
     }
 
+    /// <summary>Gets a value indicating whether this recording requires the explicit legacy callback adapter.</summary>
+    public bool HasCallbackEffects => Commands.Commands.Any(command => command is BeginLayerCommand2D { Options.Effects: not null } or DrawBackdropEffectCommand2D { Options.Effects: not null });
+
     internal DrawList2D Commands { get; }
 }

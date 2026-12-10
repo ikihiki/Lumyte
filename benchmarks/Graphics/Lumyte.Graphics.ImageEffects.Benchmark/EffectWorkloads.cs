@@ -1,7 +1,7 @@
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Benchmarks.Testing;
-using Lumyte.Graphics.RenderGraph;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Lumyte.Graphics.Pipelines;
+using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.ImageEffects.Benchmark.Preparation;
 
@@ -38,9 +38,9 @@ public static class EffectWorkloads
         var graph = new Graph(device);
         try
         {
-            RenderGraphTexture input = graph.ImportTexture(source, TextureState.Sampled, new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead));
+            GraphicsPipelineTexture input = Lumyte.Graphics.RenderGraph.RenderGraphInputImports.Texture(graph, source, TextureState.Sampled, new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead));
             EffectImage output = graph.AppendEffects(effects, new(input, new(0, 0, 64, 64), EffectColorSemantic.DisplayLinear));
-            graph.ExportTexture(output.Texture, TextureState.Sampled, new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead));
+            Lumyte.Graphics.RenderGraph.RenderGraphInputImports.ExportTexture(graph, output.Texture, TextureState.Sampled, new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead));
             return graph;
         }
         catch

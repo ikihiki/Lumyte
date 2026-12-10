@@ -3,10 +3,10 @@ using System.Numerics;
 using System.Reflection;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Mathematics.Colors;
 using Xunit;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.Drawing2D.Tests;
 
@@ -137,7 +137,7 @@ public sealed class ClipReviewRegressionTests
         var device = new ProfilingDevice();
         using var graph = new Graph(device);
         var description = new TextureDesc { Width = 512, Height = 512, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.RenderAttachment };
-        RenderGraphTexture target = graph.CreateTexture(description);
+        GraphicsPipelineTexture target = graph.CreateTexture(description);
         if (mode != 4)
         {
             graph.MarkOutput(target);
@@ -185,7 +185,7 @@ public sealed class ClipReviewRegressionTests
         }
         else
         {
-            using CompiledRenderGraph compiled = graph.Compile();
+            using CompiledGraphicsPipeline compiled = graph.Compile();
             graph.Dispose();
             using var commands = new ProfilingCommands();
             compiled.Record(commands);

@@ -4,7 +4,7 @@ namespace Lumyte.Build;
 
 internal sealed partial class Build
 {
-    [Parameter("Independent balanced NativeAOT group: balanced-1 or balanced-2. Omit for all 14 publications.")]
+    [Parameter("Independent balanced NativeAOT group: balanced-1 or balanced-2. Omit for all 15 publications.")]
     public string? AotGroup { get; set; }
 
     private void ValidateAotSelection()
@@ -46,7 +46,7 @@ internal sealed partial class Build
 
         foreach (string project in new[]
         {
-            "samples/Lumyte.Signals.Sample",
+            "samples/Lumyte.Signals.Sample", "samples/Lumyte.Pipelines.Sample",
             "samples/Lumyte.Composition.Sample", "samples/Lumyte.Resources.Sample", "samples/Lumyte.Diagnostics.Sample",
             "samples/Lumyte.Animation.Sample", "samples/Lumyte.StateMachines.Sample", "samples/Lumyte.Animation.StateMachine.Sample",
             "samples/Lumyte.UI.Functions.Sample", "samples/Lumyte.UI.Layout.Sample",
@@ -91,6 +91,7 @@ internal sealed partial class Build
     private static AotSample[] AotSamples =>
     [
         new("balanced-1", "samples/Lumyte.Execution.Sample", "execution-aot", "Lumyte.Execution.Sample", false, _invocationModes),
+        new("balanced-2", "samples/Lumyte.Pipelines.Sample", "pipelines-aot", "Lumyte.Pipelines.Sample", true, _aotDefaultMode),
         new("balanced-1", "samples/Lumyte.Signals.Sample", "signals-aot", "Lumyte.Signals.Sample", true, _aotDefaultMode),
         new("balanced-1", "tests/Core/Lumyte.Resources.AotSmoke", "resources-aot", "Lumyte.Resources.AotSmoke", false, _aotHostModes),
         new("balanced-1", "tests/Graphics/Lumyte.Resources.Graphics.AotSmoke", "resource-graphics-aot", "Lumyte.Resources.Graphics.AotSmoke", true, _aotHostModes),

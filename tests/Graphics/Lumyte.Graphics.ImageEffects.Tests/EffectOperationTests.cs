@@ -1,8 +1,8 @@
 using System.Reflection;
 using Lumyte.Graphics.Abstractions;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Xunit;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.ImageEffects.Tests;
 
@@ -28,7 +28,7 @@ public sealed class EffectOperationTests
         EffectImage source = Source(graph);
         EffectImage owner = graph.AppendGaussianBlur(source, 0, 0);
         Assert.Equal(source, owner);
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         Assert.Empty(plan.PassNames);
     }
 
@@ -39,7 +39,7 @@ public sealed class EffectOperationTests
         using var graph = new Graph();
         Assert.Null(graph.Device);
         Assert.Throws<InvalidOperationException>(() => graph.AppendEffect(new Generator(new(0, 0, 2, 3))));
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         Assert.Empty(plan.PassNames);
     }
 
@@ -83,10 +83,13 @@ public sealed class EffectOperationTests
         EffectImage source = Source(graph);
         EffectImage owner = graph.AppendEffect(effect, source);
         Assert.Equal(source.Bounds.Offset(3, -4), owner.Bounds);
-        using (CompiledRenderGraph plan = graph.Compile())
+        using (CompiledGraphicsPipeline plan = graph.Compile())
         {
-            Assert.Equal(new[] { "effect.first", "effect.second" }, plan.PassNames);
+            Assert.Equal(new[] { "effect-preparation", "effect.first", "effect.second" }, plan.PassNames);
             Assert.Equal(0, resource.Disposals);
+            using IGraphicsCommandBuffer commands = DispatchProxy.Create<IGraphicsCommandBuffer, CommandStateProxy>();
+            plan.Record(commands);
+            ((CommandStateProxy)(object)commands).State = CommandBufferState.Completed;
         }
 
         graph.Dispose();
@@ -114,6 +117,8 @@ public sealed class EffectOperationTests
         Assert.Equal(0, resource.Disposals);
         Assert.Throws<ObjectDisposedException>(() => graph.Compile());
         graph.Dispose();
+        Assert.Equal(0, resource.Disposals);
+        resource.Dispose();
         Assert.Equal(1, resource.Disposals);
     }
 
@@ -162,6 +167,35 @@ public sealed class EffectOperationTests
         Assert.Throws<NotSupportedException>(() => wide.GetRequiredSourceBounds(new(0, 0, 1, 1)));
     }
 
+    /// <summary>A lower-only consumer lowers two definitions, compiles and records without an upper graph.</summary>
+    [Fact]
+    public void TwoDefinitionsCompileAndRecordInCommonFoundation()
+    {
+        using var graph = new Graph(Device());
+        var firstResource = new TrackedResource();
+        var secondResource = new TrackedResource();
+        var definition = ImageEffectGraph.Create(
+            new Translation(3, 4, secondResource, AddPasses: true),
+            ImageEffectGraph.Create(new Translation(1, 2, firstResource, AddPasses: true), ImageEffectGraph.Source()));
+        EffectImage source = Source(graph);
+        EffectImage output = graph.AppendEffectPipeline(definition.Compile(), source);
+        Assert.Same(source.Texture, output.Texture);
+        Assert.Equal(source.Bounds.Offset(4, 6), output.Bounds);
+        using IGraphicsCommandBuffer commands = DispatchProxy.Create<IGraphicsCommandBuffer, CommandStateProxy>();
+        using (CompiledGraphicsPipeline compiled = graph.Compile())
+        {
+            Assert.Equal(6, compiled.PassNames.Count);
+            compiled.Record(commands);
+            Assert.Equal(0, firstResource.Disposals);
+            Assert.Equal(0, secondResource.Disposals);
+            Assert.Throws<InvalidOperationException>(compiled.Dispose);
+            ((CommandStateProxy)(object)commands).State = CommandBufferState.Completed;
+        }
+
+        Assert.Equal(1, firstResource.Disposals);
+        Assert.Equal(1, secondResource.Disposals);
+    }
+
     /// <summary>Checks callback views share the parent and cannot release fixed resources while the plan is submitted.</summary>
     [Fact]
     public void SubgraphSharesParentAndBorrowsEffectResources()
@@ -177,9 +211,9 @@ public sealed class EffectOperationTests
         Assert.Equal(source.Bounds.Offset(2, 3), result.Bounds);
         using IGraphicsCommandBuffer commands = DispatchProxy.Create<IGraphicsCommandBuffer, CommandStateProxy>();
         var commandState = (CommandStateProxy)(object)commands;
-        using (CompiledRenderGraph plan = graph.Compile())
+        using (CompiledGraphicsPipeline plan = graph.Compile())
         {
-            Assert.Equal(new[] { "effect.first", "effect.second" }, plan.PassNames);
+            Assert.Equal(new[] { "effect-preparation", "effect.first", "effect.second" }, plan.PassNames);
             Assert.Equal(0, resource.Disposals);
             plan.Record(commands);
             commandState.State = CommandBufferState.Submitted;
@@ -231,12 +265,21 @@ public sealed class EffectOperationTests
         else
         {
             Assert.Equal(EffectColorSemantic.DisplayLinear, graph.AppendEffects(effect, source).ColorSemantic);
+            using CompiledGraphicsPipeline plan = graph.Compile();
+            using IGraphicsCommandBuffer commands = DispatchProxy.Create<IGraphicsCommandBuffer, CommandStateProxy>();
+            plan.Record(commands);
+            ((CommandStateProxy)(object)commands).State = CommandBufferState.Completed;
         }
 
-        Assert.Equal(0, resource.Disposals);
+        Assert.Equal(fail ? 0 : 1, resource.Disposals);
         graph.Dispose();
         graph.Dispose();
-        Assert.Equal(1, resource.Disposals);
+        Assert.Equal(fail ? 0 : 1, resource.Disposals);
+        if (fail)
+        {
+            resource.Dispose();
+            Assert.Equal(1, resource.Disposals);
+        }
     }
 
     private static IGraphicDevice Device() => DispatchProxy.Create<IGraphicDevice, ImageEffectTests.UnusedDeviceProxy>();
@@ -278,17 +321,19 @@ public sealed class EffectOperationTests
         public override EffectPixelRect GetRequiredInputBounds(int inputIndex, EffectPixelRect output) => output.OffsetInverse(X, Y);
 
         /// <inheritdoc/>
-        public override EffectImage AppendPasses(EffectPreparationContext context, Graph plan, ReadOnlySpan<EffectImage> inputs)
+        public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder plan, ReadOnlySpan<EffectTemplateImage> inputs)
         {
             if (Resource is not null)
             {
-                context.Own(Resource);
+                context.Prepare(plan, owner => owner.Own(Resource));
             }
 
             if (AddPasses)
             {
-                RenderGraphPass first = plan.AddPass("effect.first", _ => { }).KeepAlive();
-                plan.AddPass("effect.second", _ => { }).DependsOn(first).KeepAlive();
+                GraphicsResourceOrigin[] origins = context.Input.Shape.Fields.OfType<GraphicsResourceField>().Select(field => new GraphicsResourceOrigin(field, GraphicsResourceSource.Field(field))).ToArray();
+                var contract = new GraphicsStageContract<EffectStageData, EffectStageData>(context.Input.Shape, context.Input.Shape, origins, [], GraphicsStageEffects.Observable);
+                GraphicsValue<EffectStageData> first = plan.Stage("effect.first", context.Input, new GraphicsCpuStage<EffectStageData, EffectStageData>(contract, (_, data) => data));
+                plan.Stage("effect.second", first, new GraphicsCpuStage<EffectStageData, EffectStageData>(contract, (_, data) => data));
             }
 
             return inputs[0] with { Bounds = inputs[0].Bounds.Offset(X, Y) };
@@ -299,17 +344,17 @@ public sealed class EffectOperationTests
     {
         public override EffectColorSemantic GetOutputColorSemantic(EffectColorSemantic input) => EffectColorSemantic.DisplayLinear;
 
-        public override EffectImage AppendPasses(EffectPreparationContext context, Graph plan, ReadOnlySpan<EffectImage> inputs)
+        public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder plan, ReadOnlySpan<EffectTemplateImage> inputs)
             => inputs[0] with { ColorSemantic = EffectColorSemantic.DisplayLinear };
     }
 
     private sealed record DelegatingEffect(TrackedResource Owned, bool Fail) : Translation(0, 0)
     {
-        public override EffectImage AppendPasses(EffectPreparationContext context, Graph plan, ReadOnlySpan<EffectImage> inputs)
+        public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder plan, ReadOnlySpan<EffectTemplateImage> inputs)
         {
             Assert.Equal(inputs[0].ColorSemantic, context.ColorSemantic);
-            context.Own(Owned);
-            EffectImage result = plan.AppendEffectWithContext(new Translation(0, 0), context, inputs.ToArray());
+            context.Prepare(plan, owner => owner.Own(Owned));
+            EffectTemplateImage result = new Translation(0, 0).DeclarePasses(context, plan, inputs);
             if (Fail)
             {
                 throw new InvalidOperationException("Injected downstream failure.");
@@ -331,9 +376,9 @@ public sealed class EffectOperationTests
         public override EffectPixelRect GetRequiredInputBounds(int inputIndex, EffectPixelRect output) => output;
 
         /// <inheritdoc/>
-        public override EffectImage AppendPasses(EffectPreparationContext context, Graph plan, ReadOnlySpan<EffectImage> inputs)
+        public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder plan, ReadOnlySpan<EffectTemplateImage> inputs)
         {
-            context.Own(Resource);
+            context.Prepare(plan, owner => owner.Own(Resource));
             return WrongBounds ? inputs[0] with { Bounds = inputs[0].Bounds.Offset(1, 0) } : inputs[0] with { ColorSemantic = EffectColorSemantic.SceneLinear };
         }
     }
@@ -350,11 +395,8 @@ public sealed class EffectOperationTests
         public override EffectPixelRect GetRequiredInputBounds(int inputIndex, EffectPixelRect output) => throw new InvalidOperationException();
 
         /// <inheritdoc/>
-        public override EffectImage AppendPasses(EffectPreparationContext context, Graph plan, ReadOnlySpan<EffectImage> inputs)
-        {
-            RenderGraphTexture texture = plan.CreateTexture(new() { Width = checked((uint)Bounds.Width), Height = checked((uint)Bounds.Height), Format = TextureFormat.Rgba16Float, Usage = TextureUsage.Sampled | TextureUsage.RenderAttachment });
-            return new(texture, Bounds, context.ColorSemantic);
-        }
+        public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder plan, ReadOnlySpan<EffectTemplateImage> inputs)
+            => context.AllocateImage(plan, new() { Width = checked((uint)Bounds.Width), Height = checked((uint)Bounds.Height), Format = TextureFormat.Rgba16Float, Usage = TextureUsage.Sampled | TextureUsage.RenderAttachment }, Bounds, context.ColorSemantic);
     }
 
     private sealed record ManyInputs(int Count) : ImageEffectDefinition
@@ -369,7 +411,7 @@ public sealed class EffectOperationTests
         public override EffectPixelRect GetRequiredInputBounds(int inputIndex, EffectPixelRect output) => output;
 
         /// <inheritdoc/>
-        public override EffectImage AppendPasses(EffectPreparationContext context, Graph plan, ReadOnlySpan<EffectImage> inputs) => inputs[0];
+        public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder plan, ReadOnlySpan<EffectTemplateImage> inputs) => inputs[0];
     }
 
     private sealed class TrackedResource : IDisposable

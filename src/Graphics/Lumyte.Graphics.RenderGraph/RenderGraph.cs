@@ -1,768 +1,338 @@
-using System.Diagnostics;
 using Lumyte.Graphics.Abstractions;
+
+using Lumyte.Graphics.Pipelines;
 
 namespace Lumyte.Graphics.RenderGraph;
 
-/// <summary>Builds a single-queue render graph with explicit outputs and plan-owned temporary resources.</summary>
-/// <remarks>The caller manages thread synchronization, imported resource lifetime and submission.</remarks>
-public sealed class RenderGraph : IDisposable
+/// <summary>Provides standalone RenderGraph functionality.</summary>
+public sealed partial class RenderGraph : IDisposable
 {
-    private readonly HashSet<object> _allocations = new(ReferenceEqualityComparer.Instance);
-    private readonly List<RenderGraphResource> _resources = [];
-    private readonly List<RenderGraphPass> _passes = [];
-    private readonly HashSet<RenderGraphResource> _outputs = [];
-    private readonly Dictionary<RenderGraphResource, RenderGraphUse> _exports = [];
-    private readonly RenderGraphExtensions? _extensions;
-    private Dictionary<RuntimeTypeHandle, object?>? _extensionStates;
-    private List<IRenderGraphLifetime>? _lifetimes;
-    private int _creatingExtension;
+    private readonly RenderGraphTemplateBuilder _adapter = new();
+
+    private readonly IGraphicDevice? _device;
+
+    private readonly string _name;
+
+    private readonly List<GraphicsResourceField> _native = [];
+
+    private readonly List<GraphicsResourceField> _logical = [];
+
+    private readonly List<GraphicsResourceOrigin> _origins = [];
+
+    private readonly List<Func<GraphicsInputProjection<Frame>, object>> _project = [];
+
+    private readonly List<object> _inputs = [];
+
+    private readonly List<GraphicsResourceInitialState> _states = [];
+
     private bool _closed;
-    private bool _faulted;
-    private bool _compiling;
-    private bool _transferred;
-    private bool _disposing;
 
-    /// <summary>Initializes a new instance of the <see cref="RenderGraph"/> class.</summary>
-    /// <param name="device">The same device used for recording; required for temporary allocations.</param>
-    /// <param name="name">A diagnostic name of at most 256 characters.</param>
-    /// <param name="observer">An optional diagnostic adapter.</param>
-    /// <param name="extensions">Optional shared extension factories, frozen when this graph attaches.</param>
-    public RenderGraph(IGraphicDevice? device = null, string name = "render-graph", IRenderGraphObserver? observer = null, RenderGraphExtensions? extensions = null)
+    /// <summary>Initializes a new instance of the <see cref="RenderGraph"/> class for standalone recording.</summary>
+    /// <param name="device">The device value.</param>
+    /// <param name="name">The name value.</param>
+    public RenderGraph(IGraphicDevice device, string name = "render-graph")
     {
-        ValidateName(name);
-        Device = device;
-        Name = name;
-        Observer = observer;
-        extensions?.Attach();
-        _extensions = extensions;
+        ArgumentNullException.ThrowIfNull(device);
+        _device = device;
+        _name = name;
     }
 
-    /// <summary>Gets the graph's diagnostic name.</summary>
-    public string Name { get; }
-
-    /// <summary>Gets the stable builder identity used in diagnostic runs.</summary>
-    public Guid Id { get; } = Guid.NewGuid();
-
-    /// <summary>Gets the borrowed device used by graph extensions and temporary allocations, or null for import-only graphs.</summary>
-    public IGraphicDevice? Device { get; }
-
-    /// <summary>Gets a value indicating whether this graph accepts preparation, ownership and pass declarations.</summary>
-    public bool IsBuilding => !_closed && !_faulted && !_compiling;
-
-    internal GraphShaderResourceOwner? ShaderResourceOwner { get; set; }
-
-    internal IRenderGraphObserver? Observer { get; }
-
-    /// <summary>Gets the cached state created by an explicitly registered extension factory.</summary>
-    /// <typeparam name="T">The exact registered state type.</typeparam>
-    /// <returns>The state shared by all uses of this extension in this graph.</returns>
-    public T GetExtension<T>()
-        where T : class => ResolveExtension<T>(null);
-
-    /// <summary>Gets cached state, using the supplied factory only when no factory is registered for its type.</summary>
-    /// <typeparam name="T">The exact state type.</typeparam>
-    /// <param name="fallback">The module's default factory; called at most once for this graph.</param>
-    /// <returns>The cached extension state.</returns>
-    public T GetOrAddExtension<T>(Func<RenderGraph, T> fallback)
-        where T : class => ResolveExtension<T>(fallback);
-
-    /// <summary>Transfers ownership before preparation and then atomically into a successful compiled plan.</summary>
-    /// <param name="lifetime">The owner validated before recording and released in reverse registration order.</param>
-    /// <remarks>After successful registration, only this graph or its compiled plan should dispose the owner.</remarks>
-    public void Retain(IRenderGraphLifetime lifetime)
+    /// <summary>Initializes a new instance of the <see cref="RenderGraph"/> class for device-free template composition.</summary>
+    internal RenderGraph()
     {
-        EnsureBuilding();
-        lifetime.Validate();
-        EnsureBuilding();
-        (_lifetimes ??= []).Add(lifetime);
+        _name = "render-graph-template";
     }
 
-    /// <summary>Imports a whole texture without transferring ownership.</summary>
-    /// <param name="texture">The allocation or borrowed surface image.</param>
-    /// <param name="initialState">The preceding state; Undefined requires initialization.</param>
-    /// <param name="initialScope">The preceding accesses.</param>
-    /// <param name="name">The optional diagnostic name.</param>
-    /// <returns>A graph-local handle.</returns>
-    public RenderGraphTexture ImportTexture(IGraphicsTexture texture, TextureState initialState, BarrierScope initialScope, string? name = null)
+    /// <summary>Provides standalone RenderGraph functionality.</summary>
+    /// <returns>The graph result.</returns>
+    /// <param name="description">The description value.</param>
+    /// <param name="name">The name value.</param>
+    public RenderGraphTexture CreateTexture(TextureDesc description, string name = "texture")
     {
+        Check();
+        return new(this, _adapter.CreateTexture(description, name));
+    }
+
+    /// <typeparam name="T">The T value.</typeparam>
+    /// <summary>Provides standalone RenderGraph functionality.</summary>
+    /// <returns>The graph result.</returns>
+    /// <param name="description">The description value.</param>
+    /// <param name="name">The name value.</param>
+    public RenderGraphBuffer<T> CreateBuffer<T>(BufferDesc<T> description, string name = "buffer")
+    where T : unmanaged
+    {
+        Check();
+        return new(this, _adapter.CreateBuffer(description, name));
+    }
+
+    /// <typeparam name="T">The T value.</typeparam>
+    /// <summary>Provides standalone RenderGraph functionality.</summary>
+    /// <returns>The graph result.</returns>
+    /// <param name="artifact">The artifact value.</param>
+    /// <param name="count">The count value.</param>
+    /// <param name="name">The name value.</param>
+    public RenderGraphShaderData<T> CreateShaderDataBuffer<T>(ShaderArtifact artifact, ulong count, string name = "shader-data")
+    where T : struct, IShaderArguments
+    {
+        Check();
+        return new(this, _adapter.ShaderDataBuffer<T>(artifact, count, name));
+    }
+
+    /// <summary>Provides standalone RenderGraph functionality.</summary>
+    /// <returns>The graph result.</returns>
+    /// <param name="texture">The texture value.</param>
+    /// <param name="state">The state value.</param>
+    /// <param name="scope">The scope value.</param>
+    /// <param name="name">The name value.</param>
+    public RenderGraphTexture ImportTexture(IGraphicsTexture texture, TextureState state, BarrierScope scope, string name = "input")
+    {
+        CheckStandalone();
         ArgumentNullException.ThrowIfNull(texture);
-        var resource = new RenderGraphTexture(this, texture, initialState, initialScope, ResourceName(name));
-        Register(resource);
-        return resource;
+
+        var desc = new TextureDesc
+        {
+            Width = texture.Width,
+            Height = texture.Height,
+            MipLevels = texture.MipLevels,
+            ArrayLayers = texture.ArrayLayers,
+            Format = texture.Format,
+            Usage = texture.Usage,
+        };
+
+        name = $"{name}-{_inputs.Count}";
+        GraphicsTemplateTexture symbol = _adapter.InputTexture(desc, name);
+
+        int slot = _inputs.Count;
+
+        var native = new GraphicsNativeResourceField<Frame, IGraphicsTexture>(name, GraphicsResourceDescriptor.Texture(desc), frame => (IGraphicsTexture)frame.Resources[slot], frame => frame.States[slot]);
+
+        GraphicsResourceField<Input, IGraphicsTexture> field = _adapter.TextureField<Input>(symbol, value => (GraphicsResourceValue<IGraphicsTexture>)value.Resources[slot]);
+
+        Add(texture, new(state, scope), native, field, projection => projection.Resource(native));
+
+        return new(this, symbol);
     }
 
-    /// <summary>Imports a whole typed buffer without transferring ownership.</summary>
-    /// <typeparam name="T">The unmanaged element type.</typeparam>
-    /// <param name="buffer">The allocation, initialized if read before a write.</param>
-    /// <param name="initialScope">The preceding accesses.</param>
-    /// <param name="name">The optional diagnostic name.</param>
-    /// <returns>A graph-local handle.</returns>
-    public RenderGraphBuffer<T> ImportBuffer<T>(IGraphicsBuffer<T> buffer, BarrierScope initialScope, string? name = null)
-        where T : unmanaged
+    /// <typeparam name="T">The T value.</typeparam>
+    /// <summary>Provides standalone RenderGraph functionality.</summary>
+    /// <returns>The graph result.</returns>
+    /// <param name="buffer">The buffer value.</param>
+    /// <param name="scope">The scope value.</param>
+    /// <param name="name">The name value.</param>
+    public RenderGraphBuffer<T> ImportBuffer<T>(IGraphicsBuffer<T> buffer, BarrierScope scope, string name = "buffer-input")
+    where T : unmanaged
     {
+        CheckStandalone();
         ArgumentNullException.ThrowIfNull(buffer);
-        var resource = new RenderGraphBuffer<T>(this, buffer, initialScope, ResourceName(name));
-        Register(resource);
-        return resource;
+
+        var desc = new BufferDesc<T>
+        {
+            Count = buffer.Count,
+            Usage = buffer.Usage,
+            Memory = buffer.Memory,
+        };
+
+        name = $"{name}-{_inputs.Count}";
+        GraphicsTemplateBuffer<T> symbol = _adapter.InputBuffer(desc, name);
+
+        int slot = _inputs.Count;
+
+        var native = new GraphicsNativeResourceField<Frame, IGraphicsBuffer<T>>(name, GraphicsResourceDescriptor.Buffer(desc), frame => (IGraphicsBuffer<T>)frame.Resources[slot], frame => frame.States[slot]);
+
+        GraphicsResourceField<Input, IGraphicsBuffer<T>> field = _adapter.BufferField<Input, T>(symbol, value => (GraphicsResourceValue<IGraphicsBuffer<T>>)value.Resources[slot]);
+
+        Add(buffer, new(TextureState.Undefined, scope), native, field, projection => projection.Resource(native));
+
+        return new(this, symbol);
     }
 
-    /// <summary>Imports shader data with its explicit transfer and dependency metadata.</summary>
-    /// <typeparam name="T">The application shader data structure.</typeparam>
-    /// <param name="buffer">The caller-owned allocation.</param>
-    /// <param name="initialScope">The preceding accesses.</param>
-    /// <param name="name">The optional diagnostic name.</param>
-    /// <returns>A graph-local handle.</returns>
-    public RenderGraphShaderDataBuffer<T> ImportShaderDataBuffer<T>(IGraphicsShaderDataBuffer<T> buffer, BarrierScope initialScope, string? name = null)
-        where T : struct, IShaderArguments
+    /// <typeparam name="T">The T value.</typeparam>
+    /// <summary>Provides standalone RenderGraph functionality.</summary>
+    /// <returns>The graph result.</returns>
+    /// <param name="buffer">The buffer value.</param>
+    /// <param name="artifact">The artifact value.</param>
+    /// <param name="scope">The scope value.</param>
+    /// <param name="name">The name value.</param>
+    public RenderGraphShaderData<T> ImportShaderDataBuffer<T>(IGraphicsShaderDataBuffer<T> buffer, ShaderArtifact artifact, BarrierScope scope, string name = "shader-data-input")
+    where T : struct, IShaderArguments
     {
+        CheckStandalone();
         ArgumentNullException.ThrowIfNull(buffer);
-        var resource = new RenderGraphShaderDataBuffer<T>(this, buffer, initialScope, ResourceName(name));
-        Register(resource);
-        return resource;
+
+        name = $"{name}-{_inputs.Count}";
+        GraphicsTemplateShaderDataBuffer<T> symbol = _adapter.ShaderDataBuffer<T>(artifact, buffer.Count, name, true, buffer.Memory);
+
+        int slot = _inputs.Count;
+
+        var native = new GraphicsNativeResourceField<Frame, IGraphicsShaderDataBuffer<T>>(name, GraphicsResourceDescriptor.ShaderData<T>(artifact, buffer.Count, buffer.Memory), frame => (IGraphicsShaderDataBuffer<T>)frame.Resources[slot], frame => frame.States[slot]);
+
+        GraphicsResourceField<Input, IGraphicsShaderDataBuffer<T>> field = _adapter.ShaderDataField<Input, T>(symbol, value => (GraphicsResourceValue<IGraphicsShaderDataBuffer<T>>)value.Resources[slot]);
+
+        Add(buffer, new(TextureState.Undefined, scope), native, field, projection => projection.Resource(native));
+
+        return new(this, symbol);
     }
 
-    /// <summary>Reuses a typed imported allocation or imports it without transferring ownership.</summary>
-    /// <typeparam name="T">The storage element.</typeparam>
-    /// <param name="buffer">The borrowed allocation.</param>
-    /// <param name="initialScope">Preceding accesses, used only for a new import.</param>
-    /// <param name="name">The optional name of a new import.</param>
-    /// <returns>The unique graph handle; an existing import retains its initial scope.</returns>
-    public RenderGraphBuffer<T> GetOrImportBuffer<T>(IGraphicsBuffer<T> buffer, BarrierScope initialScope, string? name = null)
-        where T : unmanaged
+    /// <summary>Provides standalone RenderGraph functionality.</summary>
+    /// <returns>The graph result.</returns>
+    /// <param name="name">The name value.</param>
+    /// <param name="record">The record value.</param>
+    public StandaloneRenderGraphPass AddPass(string name, Action<StandaloneRenderGraphContext> record)
     {
-        EnsureBuilding();
-        return _resources.OfType<RenderGraphBuffer<T>>().FirstOrDefault(resource => ReferenceEquals(resource.Allocation, buffer)) ?? ImportBuffer(buffer, initialScope, name);
-    }
-
-    /// <summary>Reuses imported shader data or imports it without changing transfer provenance.</summary>
-    /// <typeparam name="T">The logical element.</typeparam>
-    /// <param name="buffer">The borrowed allocation.</param>
-    /// <param name="initialScope">Preceding accesses, used only for a new import.</param>
-    /// <param name="name">The optional name of a new import.</param>
-    /// <returns>The unique graph handle; an existing import retains its initial scope.</returns>
-    public RenderGraphShaderDataBuffer<T> GetOrImportShaderDataBuffer<T>(IGraphicsShaderDataBuffer<T> buffer, BarrierScope initialScope, string? name = null)
-        where T : struct, IShaderArguments
-    {
-        EnsureBuilding();
-        return _resources.OfType<RenderGraphShaderDataBuffer<T>>().FirstOrDefault(resource => ReferenceEquals(resource.Allocation, buffer)) ?? ImportShaderDataBuffer(buffer, initialScope, name);
-    }
-
-    /// <summary>Declares an uninitialized temporary texture, allocated only if used by live work.</summary>
-    /// <param name="desc">The exact allocation requirements.</param>
-    /// <param name="name">The optional diagnostic name.</param>
-    /// <returns>A handle whose allocation is owned by each compiled plan.</returns>
-    public RenderGraphTexture CreateTexture(TextureDesc desc, string? name = null)
-    {
-        ArgumentNullException.ThrowIfNull(desc);
-        RequireDevice();
-        if (desc.Width == 0 || desc.Height == 0 || desc.MipLevels == 0 || desc.ArrayLayers == 0)
-        {
-            throw new ArgumentException("Temporary textures must have positive dimensions.", nameof(desc));
-        }
-
-        var resource = new RenderGraphTexture(this, desc, ResourceName(name));
-        Register(resource);
-        return resource;
-    }
-
-    /// <summary>Declares an uninitialized temporary typed buffer.</summary>
-    /// <typeparam name="T">The unmanaged element type.</typeparam>
-    /// <param name="desc">The exact allocation requirements.</param>
-    /// <param name="name">The optional diagnostic name.</param>
-    /// <returns>A handle whose allocation is owned by each compiled plan.</returns>
-    public RenderGraphBuffer<T> CreateBuffer<T>(BufferDesc<T> desc, string? name = null)
-        where T : unmanaged
-    {
-        ArgumentNullException.ThrowIfNull(desc);
-        RequireDevice();
-        if (desc.Count == 0)
-        {
-            throw new ArgumentException("Temporary buffers must be nonempty.", nameof(desc));
-        }
-
-        var resource = new RenderGraphBuffer<T>(this, desc, ResourceName(name));
-        Register(resource);
-        return resource;
-    }
-
-    /// <summary>Declares graph-owned, uninitialized Automatic shader data, allocated only for live uses.</summary>
-    /// <typeparam name="T">The logical shader data type.</typeparam>
-    /// <param name="artifact">The target ABI and element schema.</param>
-    /// <param name="count">The positive logical element count.</param>
-    /// <param name="name">The optional diagnostic name.</param>
-    /// <returns>A temporary whose first read requires an explicit graph copy-write producer.</returns>
-    public RenderGraphShaderDataBuffer<T> CreateShaderDataBuffer<T>(ShaderArtifact artifact, ulong count, string? name = null)
-        where T : struct, IShaderArguments
-    {
-        ArgumentNullException.ThrowIfNull(artifact);
-        ArgumentOutOfRangeException.ThrowIfZero(count);
-        RequireDevice();
-        var resource = new RenderGraphShaderDataBuffer<T>(this, artifact, count, ResourceName(name));
-        Register(resource);
-        return resource;
-    }
-
-    /// <summary>Declares ordinary unmanaged shader storage through the existing raw graph buffer path.</summary>
-    /// <typeparam name="T">The unmanaged element type.</typeparam>
-    /// <param name="artifact">The artifact used only for explicitly enabled layout diagnostics.</param>
-    /// <param name="count">The positive element count.</param>
-    /// <param name="name">The optional diagnostic name.</param>
-    /// <param name="usage">The permitted raw buffer usages.</param>
-    /// <returns>A plan-owned raw graph buffer without reference dependency metadata.</returns>
-    public RenderGraphBuffer<T> CreateShaderDataBuffer<T>(ShaderArtifact artifact, ulong count, string? name = null, BufferUsage usage = BufferUsage.ShaderRead | BufferUsage.CopyDestination)
-        where T : unmanaged
-    {
-        ArgumentNullException.ThrowIfNull(artifact);
-        RequireDevice();
-        if (Device!.ValidationEnabled)
-        {
-            Lumyte.Graphics.Shared.ShaderDataLayout.ValidateUnmanaged<T>(artifact, Device!.Caps.ShaderTarget);
-        }
-
-        return CreateBuffer<T>(new() { Count = count, Usage = usage }, name);
-    }
-
-    /// <summary>Retains the last producer of a resource as an observable graph output.</summary>
-    /// <param name="resource">The graph-local resource.</param>
-    /// <returns>This graph.</returns>
-    public RenderGraph MarkOutput(RenderGraphResource resource)
-    {
-        EnsureBuilding();
-        ArgumentNullException.ThrowIfNull(resource);
-        if (resource.LocalPassOwner is not null)
-        {
-            throw new ArgumentException("Pass-local storage cannot be a graph output.", nameof(resource));
-        }
-
-        CheckResource(resource);
-        _outputs.Add(resource);
-        return this;
-    }
-
-    /// <summary>Retains a texture output and transitions it for subsequent external use.</summary>
-    /// <param name="texture">The graph-local resource.</param>
-    /// <param name="state">The defined final state, including Present for a borrowed surface image.</param>
-    /// <param name="scope">The subsequent accesses; Present requires an empty scope.</param>
-    /// <returns>This graph.</returns>
-    public RenderGraph ExportTexture(RenderGraphTexture texture, TextureState state, BarrierScope scope)
-    {
-        if (state == TextureState.Undefined)
-        {
-            throw new ArgumentException("Export requires a defined state.", nameof(state));
-        }
-
-        Export(texture, state, scope);
-        return this;
-    }
-
-    /// <summary>Retains a buffer output and synchronizes it for subsequent external use.</summary>
-    /// <typeparam name="T">The unmanaged element type.</typeparam>
-    /// <param name="buffer">The graph-local resource.</param>
-    /// <param name="scope">The subsequent accesses, such as HostRead for completed readback.</param>
-    /// <returns>This graph.</returns>
-    public RenderGraph ExportBuffer<T>(RenderGraphBuffer<T> buffer, BarrierScope scope)
-        where T : unmanaged
-    {
-        Export(buffer, TextureState.Undefined, scope);
-        return this;
-    }
-
-    /// <summary>Retains shader data and synchronizes its subsequent external accesses.</summary>
-    /// <typeparam name="T">The application shader data structure.</typeparam>
-    /// <param name="buffer">The graph-local resource.</param>
-    /// <param name="scope">The subsequent accesses.</param>
-    /// <returns>This graph.</returns>
-    public RenderGraph ExportShaderDataBuffer<T>(RenderGraphShaderDataBuffer<T> buffer, BarrierScope scope)
-        where T : struct, IShaderArguments
-    {
-        Export(buffer, TextureState.Undefined, scope);
-        return this;
-    }
-
-    /// <summary>Adds a recording callback; imported writes are retained automatically.</summary>
-    /// <param name="name">A diagnostic name of at most 256 characters.</param>
-    /// <param name="record">Records commands and closes all encoders without submitting.</param>
-    /// <returns>The pass for declarations; use KeepAlive for other side effects.</returns>
-    public RenderGraphPass AddPass(string name, Action<RenderGraphContext> record)
-    {
-        EnsureBuilding();
-        ValidateName(name);
+        Check();
         ArgumentNullException.ThrowIfNull(record);
-        var pass = new RenderGraphPass(this, name, record);
-        _passes.Add(pass);
-        return pass;
+
+        return new(this, _adapter.AddPass(name, context => record(new(this, context))));
     }
 
-    /// <summary>Compiles dependencies, culls unused work and plans barriers without GPU allocation.</summary>
-    /// <param name="frameId">The nonnegative application frame number, or zero when unspecified.</param>
-    /// <param name="capture">Optional bounded descriptions for this compilation; otherwise only an observer request enables capture.</param>
-    /// <returns>A disposable one-shot recording plan.</returns>
-    public CompiledRenderGraph Compile(long frameId = 0, RenderGraphCaptureOptions? capture = null)
+    /// <summary>Provides standalone RenderGraph functionality.</summary>
+    /// <param name="texture">The texture value.</param>
+    public void MarkOutput(RenderGraphTexture texture)
     {
-        EnsureBuilding();
-        if (_creatingExtension != 0)
-        {
-            throw new InvalidOperationException("Complete extension preparation before compiling.");
-        }
-
-        ArgumentOutOfRangeException.ThrowIfNegative(frameId);
-        if (capture is not null)
-        {
-            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(capture.MaxBytes);
-        }
-
-        var run = new RenderGraphRun(Id, Guid.NewGuid(), Name, frameId);
-        IRenderGraphObserver? observer = null;
-        CompiledRenderGraph? plan = null;
-        RenderGraphProfiling.ProfileScope? profile = null;
-        int operationOutcome = 2;
-        _compiling = true;
-        try
-        {
-            observer = Observer is { IsEnabled: true } ? Observer : null;
-            RenderGraphCaptureOptions? requested = observer?.RequestCapture(run);
-            if (requested is not null && (capture is null || requested.MaxBytes < capture.MaxBytes))
-            {
-                capture = requested;
-            }
-
-            using (IDisposable? diagnostic = observer?.Begin(run, "compile"))
-            {
-                long started = observer is null ? 0 : Stopwatch.GetTimestamp();
-                (Guid profileRunId, long profileFrameId) = RenderGraphProfiling.Log.HasMeasurements ? RenderGraphProfiling.ReadContext() : default;
-                using (profile = RenderGraphProfiling.Log.Begin(1, run, profileRunId, profileFrameId, operation: 1))
-                {
-                    try
-                    {
-                        plan = CompileCore(run, capture);
-                        profile?.Add(1, plan.Statistics.LivePasses);
-                        profile?.Add(2, plan.Statistics.CulledPasses);
-                        profile?.Add(3, plan.Statistics.Resources);
-                        profile?.Add(4, plan.Statistics.TransientResources);
-                        profile?.Add(5, plan.Statistics.Dependencies);
-                        profile?.Add(6, plan.Statistics.Barriers);
-                        profile?.Complete();
-                    }
-                    catch (Exception exception)
-                    {
-                        profile?.Fail(exception);
-                        throw;
-                    }
-                }
-
-                observer?.Compiled(run, plan.Statistics, plan.Snapshot, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-            }
-
-            if (_lifetimes is { Count: > 0 } lifetimes)
-            {
-                plan.Retain(new LifetimeGroup(lifetimes));
-            }
-
-            if (_extensions is not null || _extensionStates is not null || _lifetimes is not null)
-            {
-                _transferred = true;
-                _closed = true;
-            }
-
-            operationOutcome = 0;
-            return plan;
-        }
-        catch (Exception exception)
-        {
-            operationOutcome = exception is OperationCanceledException ? 1 : 2;
-            plan?.Dispose();
-            observer?.Failed(run, "compile", exception);
-            throw;
-        }
-        finally
-        {
-            _compiling = false;
-            if (profile is not null)
-            {
-                RenderGraphProfiling.Log.GraphOperationResult(run.RunId, profile.SpanId, 1, operationOutcome);
-            }
-        }
+        Check(texture);
+        _adapter.MarkOutput((GraphicsTemplateTexture)texture.Symbol);
     }
 
-    /// <summary>Releases abandoned preparation, leaving successfully transferred ownership with its plan.</summary>
-    /// <remarks>Cleanup failure keeps the remaining owners for another Dispose call.</remarks>
+    /// <typeparam name="T">The T value.</typeparam>
+    /// <summary>Provides standalone RenderGraph functionality.</summary>
+    /// <param name="buffer">The buffer value.</param>
+    public void MarkOutput<T>(RenderGraphBuffer<T> buffer)
+    where T : unmanaged
+    {
+        Check(buffer);
+        _adapter.MarkOutput((GraphicsTemplateStorage)buffer.Symbol);
+    }
+
+    /// <summary>Retains a shader-data result without requesting host access or an export transition.</summary>
+    /// <typeparam name="T">The shader-data argument type.</typeparam>
+    /// <param name="buffer">The result storage.</param>
+    public void MarkOutput<T>(RenderGraphShaderData<T> buffer)
+        where T : struct, IShaderArguments
+    {
+        Check(buffer);
+        _adapter.MarkOutput((GraphicsTemplateStorage)buffer.Symbol);
+    }
+
+    /// <summary>Provides standalone RenderGraph functionality.</summary>
+    /// <param name="texture">The texture value.</param>
+    /// <param name="state">The state value.</param>
+    /// <param name="scope">The scope value.</param>
+    public void ExportTexture(RenderGraphTexture texture, TextureState state, BarrierScope scope)
+    {
+        Check(texture);
+        _adapter.ExportTexture((GraphicsTemplateTexture)texture.Symbol, state, scope);
+    }
+
+    /// <typeparam name="T">The T value.</typeparam>
+    /// <summary>Provides standalone RenderGraph functionality.</summary>
+    /// <param name="buffer">The buffer value.</param>
+    /// <param name="scope">The scope value.</param>
+    public void ExportBuffer<T>(RenderGraphBuffer<T> buffer, BarrierScope scope)
+    where T : unmanaged
+    {
+        Check(buffer);
+        _adapter.ExportBuffer((GraphicsTemplateBuffer<T>)buffer.Symbol, scope);
+    }
+
+    /// <typeparam name="T">The T value.</typeparam>
+    /// <summary>Provides standalone RenderGraph functionality.</summary>
+    /// <param name="buffer">The buffer value.</param>
+    /// <param name="scope">The scope value.</param>
+    public void ExportShaderDataBuffer<T>(RenderGraphShaderData<T> buffer, BarrierScope scope)
+    where T : struct, IShaderArguments
+    {
+        Check(buffer);
+        _adapter.ExportBuffer((GraphicsTemplateStorage)buffer.Symbol, scope);
+    }
+
+    /// <summary>Provides standalone RenderGraph functionality.</summary>
+    /// <returns>The graph result.</returns>
+    public CompiledRenderGraph Compile()
+    {
+        CheckStandalone();
+        _closed = true;
+
+        using GraphicsBoundPipelineTemplate template = Bind();
+        using var builder = new GraphicsPipelineBuilder(_device!, _name);
+        GraphicsPipelineTemplateInstance instance = builder.Invoke(template);
+        return new(this, builder.Compile(), instance);
+    }
+
+    /// <summary>Freezes concrete borrowed imports and states into a one-admission common template.</summary>
+    /// <returns>A bound template consumed by ordinary Invoke without a caller frame.</returns>
+    public GraphicsBoundPipelineTemplate CompileToTemplate()
+    {
+        CheckStandalone();
+        _closed = true;
+        return Bind();
+    }
+
+    /// <summary>Provides standalone RenderGraph functionality.</summary>
     public void Dispose()
     {
-        if (_compiling || _creatingExtension != 0 || _disposing)
-        {
-            throw new InvalidOperationException("Graph disposal cannot overlap compilation, extension creation or cleanup.");
-        }
-
         _closed = true;
-        if (_transferred)
-        {
-            return;
-        }
-
-        _disposing = true;
-        try
-        {
-            if (_lifetimes is { } lifetimes)
-            {
-                Release(lifetimes);
-            }
-
-            _extensionStates?.Clear();
-        }
-        finally
-        {
-            _disposing = false;
-        }
+        _inputs.Clear();
     }
 
-    internal void EnsureBuilding()
+    internal void Check(RenderGraphResource resource)
     {
-        ObjectDisposedException.ThrowIf(_closed, this);
-        if (_faulted || _compiling)
+        Check();
+        ArgumentNullException.ThrowIfNull(resource);
+        if (!ReferenceEquals(resource.Owner, this))
         {
-            throw new InvalidOperationException("Graph preparation failed or compilation is already in progress.");
+            throw new ArgumentException("Foreign graph resource.", nameof(resource));
         }
     }
 
-    internal void CheckResource(RenderGraphResource resource)
+    internal void CheckOwner(RenderGraphResource resource)
     {
         ArgumentNullException.ThrowIfNull(resource);
-        if (resource.Owner != this)
+        if (!ReferenceEquals(resource.Owner, this))
         {
-            throw new ArgumentException("Resource belongs to another graph.", nameof(resource));
+            throw new ArgumentException("Foreign graph resource.", nameof(resource));
         }
     }
 
-    internal RenderGraphBuffer<T> LocalBuffer<T>(RenderGraphPass pass, IGraphicsBuffer<T> buffer, BarrierScope scope)
-        where T : unmanaged => LocalResource(pass, buffer, scope, () => new RenderGraphBuffer<T>(this, buffer, default, "pass-local-buffer"));
+    internal void Check() => ObjectDisposedException.ThrowIf(_closed, this);
 
-    internal RenderGraphShaderDataBuffer<T> LocalShaderData<T>(RenderGraphPass pass, IGraphicsShaderDataBuffer<T> buffer, BarrierScope scope)
-        where T : struct, IShaderArguments => LocalResource(pass, buffer, scope, () => new RenderGraphShaderDataBuffer<T>(this, buffer, default, "pass-local-shader-data"));
-
-    internal RenderGraphSampler GetSamplerResource(IGraphicsSampler sampler)
+    private GraphicsBoundPipelineTemplate Bind()
     {
-        EnsureBuilding();
-        ArgumentNullException.ThrowIfNull(sampler);
-        RenderGraphSampler? existing = _resources.OfType<RenderGraphSampler>().FirstOrDefault(resource => ReferenceEquals(resource.Key, sampler));
-        if (existing is not null)
-        {
-            return existing;
-        }
-
-        var created = new RenderGraphSampler(this, sampler);
-        _resources.Add(created);
-        return created;
+        var contract = new GraphicsStageContract<Frame, Input>(new(_native), new(_logical), _origins, [], GraphicsStageEffects.None, inputProjection: projection => new(_project.Select(read => read(projection)).ToArray()));
+        GraphicsPipelineTemplate<Frame, RenderGraphOutput> template = _adapter.Compile(new GraphicsInputStage<Frame, Input>(contract));
+        var frame = new Frame(_inputs.ToArray(), _states.ToArray());
+        _inputs.Clear();
+        return new(_device!, (builder, outputs) => builder.Invoke(template, frame, outputs), template.Dispose);
     }
 
-    internal RenderGraphSampler GetSamplerResource(SamplerDesc desc)
+    private void CheckStandalone()
     {
-        EnsureBuilding();
-        ArgumentNullException.ThrowIfNull(desc);
-        RenderGraphSampler? existing = _resources.OfType<RenderGraphSampler>().FirstOrDefault(resource => resource.Key is SamplerDesc value && value == desc);
-        if (existing is not null)
+        Check();
+        if (_device is null)
         {
-            return existing;
+            throw new InvalidOperationException("Native imports and compilation require RenderGraph(device).");
         }
-
-        var created = new RenderGraphSampler(this, desc);
-        _resources.Add(created);
-        return created;
     }
 
-    private static void ValidateName(string name)
+    private void CheckDeviceFree()
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        if (name.Length > 256)
+        Check();
+        if (_device is not null || _inputs.Count != 0)
         {
-            throw new ArgumentException("Diagnostic names are limited to 256 characters.", nameof(name));
+            throw new InvalidOperationException("Reusable templates require device-free RenderGraph() without captured native imports.");
         }
     }
 
-    private static void Release(List<IRenderGraphLifetime> lifetimes)
+    private void Add(object resource, GraphicsResourceInitialState state, GraphicsResourceField native, GraphicsResourceField logical, Func<GraphicsInputProjection<Frame>, object> projection)
     {
-        while (lifetimes.Count != 0)
-        {
-            lifetimes[^1].Dispose();
-            lifetimes.RemoveAt(lifetimes.Count - 1);
-        }
+        _inputs.Add(resource);
+        _states.Add(state);
+        _native.Add(native);
+        _logical.Add(logical);
+        _origins.Add(new(logical, GraphicsResourceSource.Field(native)));
+        _project.Add(projection);
     }
 
-    private T ResolveExtension<T>(Func<RenderGraph, T>? fallback)
-        where T : class
-    {
-        EnsureBuilding();
-        RuntimeTypeHandle type = typeof(T).TypeHandle;
-        if (_extensionStates is { } existing && existing.TryGetValue(type, out object? cached))
-        {
-            if (cached is null)
-            {
-                _faulted = true;
-                throw new InvalidOperationException("Extension factories contain a dependency cycle.");
-            }
+    private sealed record Frame(object[] Resources, GraphicsResourceInitialState[] States);
 
-            return (T)cached;
-        }
-
-        Func<RenderGraph, object>? factory = _extensions?.Find(type) ?? fallback;
-        if (factory is null)
-        {
-            throw new InvalidOperationException($"No render graph extension is registered for '{typeof(T)}'.");
-        }
-
-        Dictionary<RuntimeTypeHandle, object?> states = _extensionStates ??= [];
-        states.Add(type, null);
-        _creatingExtension++;
-        try
-        {
-            object value = factory(this);
-            EnsureBuilding();
-            states[type] = value;
-            return (T)value;
-        }
-        catch
-        {
-            _faulted = true;
-            throw;
-        }
-        finally
-        {
-            _creatingExtension--;
-        }
-    }
-
-    private CompiledRenderGraph CompileCore(RenderGraphRun run, RenderGraphCaptureOptions? capture)
-    {
-        using RenderGraphProfiling.ProfileScope? dependenciesProfile = RenderGraphProfiling.Log.BeginChild(2);
-        RenderGraphProfiling.ProfileScope? orderProfile = null;
-        RenderGraphProfiling.ProfileScope? planProfile = null;
-        try
-        {
-            var indexes = _passes.Select((pass, index) => (pass, index)).ToDictionary(item => item.pass, item => item.index);
-            HashSet<int>[] ordering = _passes.Select(pass => pass.Dependencies.Select(dependency => indexes[dependency]).ToHashSet()).ToArray();
-            HashSet<int>[] required = ordering.Select(dependencies => new HashSet<int>(dependencies)).ToArray();
-            var lastWriters = new Dictionary<RenderGraphResource, int>();
-            var accesses = new Dictionary<RenderGraphResource, List<(int Index, RenderGraphUse Use)>>();
-            var roots = new HashSet<int>();
-            for (int index = 0; index < _passes.Count; index++)
-            {
-                RenderGraphPass pass = _passes[index];
-                if (pass.IsRoot)
-                {
-                    roots.Add(index);
-                }
-
-                foreach (RenderGraphUse use in pass.Uses)
-                {
-                    bool write = RenderGraphValidation.IsWrite(use.Scope);
-                    bool requiresContents = (use.Scope.Access & ~RenderGraphValidation.Writes) != 0 || (write && !use.Discard);
-                    if (requiresContents && lastWriters.TryGetValue(use.Resource, out int producer))
-                    {
-                        required[index].Add(producer);
-                    }
-
-                    if (!accesses.TryGetValue(use.Resource, out List<(int Index, RenderGraphUse Use)>? prior))
-                    {
-                        prior = [];
-                        accesses.Add(use.Resource, prior);
-                    }
-
-                    foreach ((int before, RenderGraphUse previous) in prior)
-                    {
-                        if (write || RenderGraphValidation.IsWrite(previous.Scope) || use.State != previous.State)
-                        {
-                            ordering[index].Add(before);
-                        }
-                    }
-
-                    prior.Add((index, use));
-                    if (write)
-                    {
-                        lastWriters[use.Resource] = index;
-                    }
-                }
-            }
-
-            foreach (RenderGraphResource output in _outputs)
-            {
-                if (lastWriters.TryGetValue(output, out int producer))
-                {
-                    roots.Add(producer);
-                }
-                else if (!output.InitiallyInitialized)
-                {
-                    throw new InvalidOperationException($"Output '{output.Name}' has no initialized producer.");
-                }
-            }
-
-            dependenciesProfile?.Complete();
-            dependenciesProfile?.Dispose();
-            orderProfile = RenderGraphProfiling.Log.BeginChild(3);
-            var live = new HashSet<int>();
-            var pending = new Stack<int>(roots);
-            while (pending.TryPop(out int index))
-            {
-                if (live.Add(index))
-                {
-                    foreach (int dependency in required[index])
-                    {
-                        pending.Push(dependency);
-                    }
-                }
-            }
-
-            int[] degree = ordering.Select(dependencies => dependencies.Count).ToArray();
-            List<int>[] followers = Enumerable.Range(0, _passes.Count).Select(_ => new List<int>()).ToArray();
-            var ready = new PriorityQueue<int, int>();
-            for (int index = 0; index < _passes.Count; index++)
-            {
-                foreach (int dependency in ordering[index])
-                {
-                    followers[dependency].Add(index);
-                }
-
-                if (degree[index] == 0)
-                {
-                    ready.Enqueue(index, index);
-                }
-            }
-
-            var ordered = new List<int>();
-            int visited = 0;
-            while (ready.TryDequeue(out int index, out _))
-            {
-                visited++;
-                if (live.Contains(index))
-                {
-                    ordered.Add(index);
-                }
-
-                foreach (int following in followers[index])
-                {
-                    if (--degree[following] == 0)
-                    {
-                        ready.Enqueue(following, following);
-                    }
-                }
-            }
-
-            if (visited != _passes.Count)
-            {
-                throw new InvalidOperationException("Render graph dependencies contain a cycle: " + string.Join(", ", _passes.Where((_, index) => degree[index] != 0).Select(pass => pass.Name)));
-            }
-
-            orderProfile?.Complete();
-            orderProfile?.Dispose();
-            planProfile = RenderGraphProfiling.Log.BeginChild(4);
-            var plan = new CompiledRenderGraph(this, _passes.ToArray(), ordered, _resources.ToArray(), _outputs.ToHashSet(), _exports.Values.ToArray(), ordering, run, capture);
-            planProfile?.Complete();
-            return plan;
-        }
-        catch (Exception exception)
-        {
-            dependenciesProfile?.Fail(exception);
-            orderProfile?.Fail(exception);
-            planProfile?.Fail(exception);
-            throw;
-        }
-        finally
-        {
-            planProfile?.Dispose();
-            orderProfile?.Dispose();
-        }
-    }
-
-    private TResource LocalResource<TResource>(RenderGraphPass pass, object allocation, BarrierScope scope, Func<TResource> create)
-        where TResource : RenderGraphResource
-    {
-        EnsureBuilding();
-        ArgumentNullException.ThrowIfNull(allocation);
-        RenderGraphValidation.Scope(scope, required: true);
-        RenderGraphResource? existing = _resources.FirstOrDefault(resource => ReferenceEquals(resource.Allocation, allocation));
-        if (existing is not null)
-        {
-            if (existing is not TResource typed || (typed.LocalPassOwner is not null && !ReferenceEquals(typed.LocalPassOwner, pass)))
-            {
-                throw new ArgumentException("The allocation has another type, kind, or pass-local owner.", nameof(allocation));
-            }
-
-            typed.Validate(TextureState.Undefined, scope);
-            return typed;
-        }
-
-        TResource result = create();
-        result.Validate(TextureState.Undefined, scope);
-        result.LocalPassOwner = pass;
-        Register(result);
-        return result;
-    }
-
-    private void Export(RenderGraphResource resource, TextureState state, BarrierScope scope)
-    {
-        ArgumentNullException.ThrowIfNull(resource);
-        if (resource.LocalPassOwner is not null)
-        {
-            throw new ArgumentException("Pass-local storage cannot be exported.", nameof(resource));
-        }
-
-        EnsureBuilding();
-        CheckResource(resource);
-        RenderGraphValidation.Scope(scope, required: state != TextureState.Present);
-        if (state == TextureState.Present && scope != default)
-        {
-            throw new ArgumentException("Presentation exports require an empty scope.", nameof(scope));
-        }
-
-        resource.Validate(state, scope);
-        _outputs.Add(resource);
-        _exports[resource] = new RenderGraphUse(resource, state, scope);
-    }
-
-    private void Register(RenderGraphResource resource)
-    {
-        EnsureBuilding();
-        RenderGraphValidation.Scope(resource.InitialScope, required: false);
-        resource.Validate(resource.InitialState, resource.InitialScope);
-        if (resource.Allocation is object allocation && !_allocations.Add(allocation))
-        {
-            throw new ArgumentException("An allocation may only be imported once into a graph.", nameof(resource));
-        }
-
-        _resources.Add(resource);
-    }
-
-    private string ResourceName(string? name)
-    {
-        string resolved = name ?? $"resource-{_resources.Count}";
-        ValidateName(resolved);
-        return resolved;
-    }
-
-    private void RequireDevice()
-    {
-        if (Device is null)
-        {
-            throw new InvalidOperationException("Pass a device to the graph before declaring temporary resources.");
-        }
-    }
-
-    private sealed class LifetimeGroup(List<IRenderGraphLifetime> lifetimes) : IRenderGraphPreparation
-    {
-        public void Validate()
-        {
-            foreach (IRenderGraphLifetime lifetime in lifetimes)
-            {
-                lifetime.Validate();
-            }
-        }
-
-        public void Prepare(RenderGraphPreparationContext context)
-        {
-            foreach (IRenderGraphPreparation preparation in lifetimes.OfType<IRenderGraphPreparation>())
-            {
-                preparation.Prepare(context);
-            }
-        }
-
-        public void Dispose() => Release(lifetimes);
-    }
+    private sealed record Input(object[] Resources);
 }

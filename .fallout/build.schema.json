@@ -125,7 +125,7 @@
         },
         "AotGroup": {
           "type": "string",
-          "description": "Independent balanced NativeAOT group: balanced-1 or balanced-2. Omit for all 14 publications"
+          "description": "Independent balanced NativeAOT group: balanced-1 or balanced-2. Omit for all 15 publications"
         },
         "BenchmarkArea": {
           "type": "string",
