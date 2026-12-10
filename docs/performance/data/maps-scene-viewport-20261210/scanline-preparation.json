@@ -1,0 +1,42 @@
+[
+  {
+    "Phase": "drag",
+    "Frames": 32,
+    "ReusedAndViewport": "False, False",
+    "RequestsPerFrame": 4.84375,
+    "CommandsPerFrame": 1842.0,
+    "MillisecondsPerFrame": 27.47691875
+  },
+  {
+    "Phase": "drag",
+    "Frames": 32,
+    "ReusedAndViewport": "True, False",
+    "RequestsPerFrame": 0.15625,
+    "CommandsPerFrame": 60.25,
+    "MillisecondsPerFrame": 4.3750000000000006E-05
+  },
+  {
+    "Phase": "drag",
+    "Frames": 32,
+    "ReusedAndViewport": "True, True",
+    "RequestsPerFrame": 63,
+    "CommandsPerFrame": 18567.0,
+    "MillisecondsPerFrame": 0.011634374999999671
+  },
+  {
+    "Phase": "idle-after",
+    "Frames": 261,
+    "ReusedAndViewport": "True, False",
+    "RequestsPerFrame": 5,
+    "CommandsPerFrame": 1928.0,
+    "MillisecondsPerFrame": 0.0006846743295019137
+  },
+  {
+    "Phase": "idle-after",
+    "Frames": 261,
+    "ReusedAndViewport": "True, True",
+    "RequestsPerFrame": 63,
+    "CommandsPerFrame": 18567.0,
+    "MillisecondsPerFrame": 0.009157854406130829
+  }
+]

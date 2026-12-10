@@ -12,6 +12,7 @@ public sealed class PreparedDraw2D : IDisposable
     private IDisposable? _imageResources;
     private bool _disposed;
     private bool _recorded;
+    private bool _recordSucceeded;
     private List<IPreparedCommandBatch2D>? _unreleased;
 
     internal PreparedDraw2D(RenderTarget2D target, IReadOnlyList<IPreparedCommandBatch2D> batches, DrawingProfileContext? profileContext = null, IDisposable? imageResources = null)
@@ -43,6 +44,14 @@ public sealed class PreparedDraw2D : IDisposable
             }
 
             _disposed = true;
+            if (_recordSucceeded)
+            {
+                foreach (PreparedRecordBatch2D batch in _batches.OfType<PreparedRecordBatch2D>())
+                {
+                    batch.ConfirmCompleted();
+                }
+            }
+
             IReadOnlyList<IPreparedCommandBatch2D> remaining = _unreleased ?? _batches;
             List<IPreparedCommandBatch2D>? failed = null;
             List<Exception>? errors = null;
@@ -120,6 +129,7 @@ public sealed class PreparedDraw2D : IDisposable
                 _batches[i].Record(commands, _target.View);
             }
 
+            _recordSucceeded = true;
             profile?.Success();
         }
         catch (Exception error)

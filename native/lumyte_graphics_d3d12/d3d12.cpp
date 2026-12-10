@@ -44,6 +44,9 @@ struct Commands
     ComPtr<ID3D12GraphicsCommandList7> barriers;
     ComPtr<ID3D12DescriptorHeap> render_targets;
     ComPtr<ID3D12DescriptorHeap> depth_target;
+    ComPtr<ID3D12QueryHeap> timing_queries;
+    ComPtr<ID3D12Resource> timing_readback;
+    UINT64 timing_frequency = 0;
 };
 
 static HRESULT create_root(Device* device, ID3D12RootSignature** output) noexcept;
@@ -113,6 +116,10 @@ API HRESULT device_create(UINT adapter_index, int warp, int debug, int partial, 
         CHECK(factory->EnumAdapters1(adapter_index, &adapter));
         DXGI_ADAPTER_DESC1 description{};
         CHECK(adapter->GetDesc1(&description));
+        if (GetEnvironmentVariableW(L"LUMYTE_FILL_BACKEND", nullptr, 0))
+        {
+            std::fprintf(stderr, "Direct3D12 adapter %u: %ls\n", adapter_index, description.Description);
+        }
         if (description.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)
         {
             return DXGI_ERROR_UNSUPPORTED;
@@ -239,8 +246,48 @@ API void commands_destroy(Commands* commands) noexcept
 {
     delete commands;
 }
+API HRESULT commands_timing_begin(Commands* commands) noexcept
+{
+    D3D12_QUERY_HEAP_DESC desc{};
+    desc.Type = D3D12_QUERY_HEAP_TYPE_TIMESTAMP;
+    desc.Count = 2;
+    CHECK(commands->owner->device->CreateQueryHeap(&desc, IID_PPV_ARGS(&commands->timing_queries)));
+    UINT64 address = 0;
+    CHECK(buffer_create(commands->owner, 16, 2, 0, &commands->timing_readback, &address));
+    CHECK(commands->owner->queue->GetTimestampFrequency(&commands->timing_frequency));
+    if (!commands->timing_frequency)
+    {
+        return E_FAIL;
+    }
+    commands->list->EndQuery(commands->timing_queries.Get(), D3D12_QUERY_TYPE_TIMESTAMP, 0);
+    return S_OK;
+}
+API HRESULT commands_timing_read(Commands* commands, double* milliseconds) noexcept
+{
+    if (!commands->timing_queries || !commands->timing_frequency)
+    {
+        return E_INVALIDARG;
+    }
+    void* mapped = nullptr;
+    CHECK(buffer_map(commands->timing_readback.Get(), 16, 1, &mapped));
+    UINT64 ticks[2]{};
+    std::memcpy(ticks, mapped, sizeof(ticks));
+    buffer_unmap(commands->timing_readback.Get(), 0, 0);
+    if (ticks[1] < ticks[0])
+    {
+        return E_FAIL;
+    }
+    *milliseconds = static_cast<double>(ticks[1] - ticks[0]) * 1000.0 / commands->timing_frequency;
+    return S_OK;
+}
 API HRESULT commands_finish(Commands* commands) noexcept
 {
+    if (commands->timing_queries)
+    {
+        commands->list->EndQuery(commands->timing_queries.Get(), D3D12_QUERY_TYPE_TIMESTAMP, 1);
+        commands->list->ResolveQueryData(commands->timing_queries.Get(), D3D12_QUERY_TYPE_TIMESTAMP, 0, 2,
+                                         commands->timing_readback.Get(), 0);
+    }
     return commands->list->Close();
 }
 API void commands_copy(Commands* commands, ID3D12Resource* source, UINT64 source_offset, ID3D12Resource* destination,

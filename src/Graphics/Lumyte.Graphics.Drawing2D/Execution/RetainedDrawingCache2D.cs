@@ -98,6 +98,51 @@ internal sealed class RetainedDrawingCache2D : IDisposable
         }
     }
 
+    internal void AccountCpuMemory(Dictionary<object, long> owners)
+    {
+        lock (_gate)
+        {
+            foreach (Asset asset in _idle.Concat(_active.SelectMany(frame => frame.Assets)))
+            {
+                if (asset.Batch is RetainedBatchRun2D run)
+                {
+                    run.AccountCpuMemory(owners);
+                }
+
+                foreach (DrawList2D page in asset.Key.Pages)
+                {
+                    AccountPage(page);
+                }
+            }
+        }
+
+        void AccountPage(DrawList2D page)
+        {
+            if (!owners.TryAdd(page, 256L + (page.Count * 192L)))
+            {
+                return;
+            }
+
+            foreach (ContentReferenceCommand2D reference in page.DirectCommands.OfType<ContentReferenceCommand2D>())
+            {
+                foreach (ContentReferenceCommand2D.Instance instance in reference.Instances)
+                {
+                    if (instance.Prepared is { } prepared)
+                    {
+                        foreach ((object owner, long bytes) in prepared.Owners)
+                        {
+                            owners.TryAdd(owner, bytes);
+                        }
+                    }
+                    else
+                    {
+                        AccountPage(instance.Content);
+                    }
+                }
+            }
+        }
+    }
+
     internal void RetryCleanup()
     {
         lock (_gate)
@@ -137,7 +182,7 @@ internal sealed class RetainedDrawingCache2D : IDisposable
         }
     }
 
-    internal void AdmitFrame(FrameLease frame)
+    internal void AdmitFrame(FrameLease frame, long? maximumBytes = null)
     {
         lock (_gate)
         {
@@ -146,7 +191,7 @@ internal sealed class RetainedDrawingCache2D : IDisposable
                 throw new ArgumentException("The frame is not active in this cache.", nameof(frame));
             }
 
-            while (_idle.Count > 0 && OwnedBytes(includeActive: true) > _options.MaxCachedBytes)
+            while (_idle.Count > 0 && OwnedBytes(includeActive: true) > Math.Min(_options.MaxCachedBytes, maximumBytes ?? long.MaxValue))
             {
                 Detach(_idle[0]);
                 _retiring.Add(_idle[0].Batch);
@@ -154,6 +199,10 @@ internal sealed class RetainedDrawingCache2D : IDisposable
             }
 
             DisposeRetiring();
+            if (maximumBytes is { } maximum && OwnedBytes(includeActive: true) > maximum)
+            {
+                throw new DrawingBudgetExceededException2D($"The prepared frame requires {OwnedBytes(includeActive: true)} bytes; the configured limit is {maximum}.");
+            }
         }
     }
 
@@ -204,8 +253,17 @@ internal sealed class RetainedDrawingCache2D : IDisposable
                 {
                     // Return state belongs to this frame, not to a reusable asset.
                     // A retry must not touch an asset borrowed by a later frame.
-                    asset.Resident |= completed;
-                    if (!_disposed && (frame.Epoch == _epoch || asset.Node == default) && !asset.Invalidated && asset.Resident && asset.Batch is IRetainedCommandBatch2D && asset.Batch is not RetainedBatchRun2D { Reusable: false })
+                    if (asset.Batch is RetainedBatchRun2D run)
+                    {
+                        run.CompleteCopies(completed);
+                        asset.Resident |= completed && run.PendingUploadBytes == 0;
+                    }
+                    else
+                    {
+                        asset.Resident |= completed;
+                    }
+
+                    if (!_disposed && (frame.Epoch == _epoch || asset.Node == default) && !asset.Invalidated && (asset.Resident || asset.PartialInitialization) && asset.Batch is IRetainedCommandBatch2D && asset.Batch is not RetainedBatchRun2D { Reusable: false })
                     {
                         ReturnToIdle(asset);
                         _idle.Add(asset);
@@ -220,6 +278,15 @@ internal sealed class RetainedDrawingCache2D : IDisposable
                 frame.Released = true;
                 _frames--;
                 _active.Remove(frame);
+                using (var admission = DrawingProfileScope.Start(14))
+                {
+                    if (admission is not null)
+                    {
+                        admission.Snapshot(Statistics);
+                        admission.Counter(24, _options.MaxCachedBytes);
+                    }
+                }
+
                 while (_idle.Count > 0 && (_idle.Count > _options.MaxCachedAssets || OwnedBytes(includeActive: true) > _options.MaxCachedBytes))
                 {
                     Detach(_idle[0]);
@@ -556,6 +623,10 @@ internal sealed class RetainedDrawingCache2D : IDisposable
 
         internal bool Resident { get; set; }
 
+        internal bool PartialInitialization { get; set; }
+
+        internal long? UploadSliceBudget { get; set; }
+
         internal KeyValuePair<object, long>[]? Owners { get; set; }
 
         internal bool? AccountedIdle { get; set; }
@@ -564,7 +635,11 @@ internal sealed class RetainedDrawingCache2D : IDisposable
 
         public void Record(IGraphicsCommandBuffer commands, IGraphicsTextureView target)
         {
-            if (Batch is IRetainedCommandBatch2D retained)
+            if (UploadSliceBudget is { } budget && Batch is RetainedBatchRun2D run)
+            {
+                run.RecordUploadSlice(commands, budget);
+            }
+            else if (Batch is IRetainedCommandBatch2D retained)
             {
                 retained.RecordRetained(commands, target, Resident);
             }

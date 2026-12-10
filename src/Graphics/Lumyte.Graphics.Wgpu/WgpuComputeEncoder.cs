@@ -215,7 +215,7 @@ internal sealed unsafe class WgpuComputeEncoder(WgpuCommandBuffer owner, WGPUCom
         ShaderBindingData? bindingData = null;
         if (_pipeline.RequiresArguments || selectedTable != null)
         {
-            bindingData = new(registrations, _pipeline.Data, owner.Owner.Caps);
+            bindingData = selectedTable?.GetBindingData(_pipeline.Data) ?? new(registrations, _pipeline.Data, owner.Owner.Caps);
         }
 
         _pipeline.ValidateAlive();

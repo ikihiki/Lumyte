@@ -28,6 +28,11 @@ internal sealed class WgpuSubmission : IGraphicsSubmission
                 _owner.ProcessEvents();
                 if (_request.IsComplete || _owner.Status == GraphicsDeviceStatus.Lost)
                 {
+                    if (_owner.Status == GraphicsDeviceStatus.Ready && _request.IsSuccess && !_commands.All(command => command.TryReportGpuTimings()))
+                    {
+                        return SubmissionStatus.Pending;
+                    }
+
                     _status = _owner.Status == GraphicsDeviceStatus.Ready && _request.IsSuccess ? SubmissionStatus.Completed : SubmissionStatus.Failed;
                     foreach (WgpuCommandBuffer command in _commands)
                     {

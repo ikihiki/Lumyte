@@ -7,6 +7,8 @@
     <Description>Pure 2D drawing commands and direct GPU rendering without a render graph dependency.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Lumyte.Maps.Sample" />
+    <InternalsVisibleTo Include="Lumyte.Maps.Session.Tests" />
     <PackageReference Include="Microsoft.Extensions.ObjectPool" Version="10.0.0" />
     <ProjectReference Include="../../Core/Lumyte.Mathematics/Lumyte.Mathematics.csproj" />
     <ProjectReference Include="../Lumyte.Graphics.Abstractions/Lumyte.Graphics.Abstractions.csproj" />
@@ -24,9 +26,26 @@
     <None Update="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
   <ItemGroup>
+    <SlangShader Include="Shaders/fill-fan.slang" ResourceName="Lumyte.Drawing2D.fill-fan" Stage="vertex" />
+    <SlangShader Include="Shaders/fill-edge-compute.slang" ResourceName="Lumyte.Drawing2D.fill-edge-compute" Stage="compute" />
+    <SlangShader Include="Shaders/fill-scanline-compute.slang" ResourceName="Lumyte.Drawing2D.fill-scanline-compute" Stage="compute" />
+    <SlangShader Include="Shaders/stroke-method-compute.slang" ResourceName="Lumyte.Drawing2D.stroke-compute" Stage="compute" />
+    <SlangShader Include="Shaders/stroke-method-compute-resolve.slang" ResourceName="Lumyte.Drawing2D.stroke-compute-resolve-vertex" Stage="vertex" Defines="-DLUMYTE_VERTEX=1" />
+    <SlangShader Include="Shaders/stroke-method-compute-resolve.slang" ResourceName="Lumyte.Drawing2D.stroke-compute-resolve-fragment" Stage="fragment" Defines="-DLUMYTE_VERTEX=0" />
+    <SlangShader Include="Shaders/stroke-method-mask.slang" ResourceName="Lumyte.Drawing2D.stroke-cpu-vertex" Stage="vertex" Defines="-DLUMYTE_GPU_PATCH=0" />
+    <SlangShader Include="Shaders/stroke-method-mask.slang" ResourceName="Lumyte.Drawing2D.stroke-patch-vertex" Stage="vertex" Defines="-DLUMYTE_GPU_PATCH=1" />
+    <SlangShader Include="Shaders/stroke-method-white.slang" ResourceName="Lumyte.Drawing2D.stroke-white-fragment" Stage="fragment" />
+    <SlangShader Include="Shaders/stroke-method-resolve.slang" ResourceName="Lumyte.Drawing2D.stroke-resolve-vertex" Stage="vertex" Defines="-DLUMYTE_VERTEX=1" />
+    <SlangShader Include="Shaders/stroke-method-resolve.slang" ResourceName="Lumyte.Drawing2D.stroke-resolve-fragment" Stage="fragment" Defines="-DLUMYTE_VERTEX=0" />
+    <SlangShader Include="Shaders/stroke-method-strips.slang" ResourceName="Lumyte.Drawing2D.stroke-strips-vertex" Stage="vertex" Defines="-DLUMYTE_VERTEX=1" />
+    <SlangShader Include="Shaders/stroke-method-strips.slang" ResourceName="Lumyte.Drawing2D.stroke-strips-fragment" Stage="fragment" Defines="-DLUMYTE_VERTEX=0" />
     <SlangShader Include="Shaders/draw-records-vertex.slang" ResourceName="Lumyte.Drawing2D.draw-records-vertex" Stage="vertex" />
     <SlangShader Include="Shaders/draw-records-fragment.slang" ResourceName="Lumyte.Drawing2D.draw-records-fragment" Stage="fragment" />
     <SlangShader Include="Shaders/draw-records-vertex.slang" ResourceName="Lumyte.Drawing2D.draw-records-basic-vertex" Stage="vertex" Defines="-DLUMYTE_RECORD_MASKS=0 -DLUMYTE_RECORD_IMAGES=0" />
+    <SlangShader Include="Shaders/draw-records-vertex.slang" ResourceName="Lumyte.Drawing2D.draw-records-leaf-vertex" Stage="vertex" Defines="-DLUMYTE_RECORD_MASKS=0 -DLUMYTE_RECORD_IMAGES=0 -DLUMYTE_LEAF_RECORDS=1" />
+    <SlangShader Include="Shaders/draw-records-fragment.slang" ResourceName="Lumyte.Drawing2D.draw-records-leaf-fragment" Stage="fragment" Defines="-DLUMYTE_RECORD_MASKS=0 -DLUMYTE_RECORD_IMAGES=0 -DLUMYTE_LEAF_RECORDS=1" />
+    <SlangShader Include="Shaders/draw-records-vertex.slang" ResourceName="Lumyte.Drawing2D.draw-records-stroke-vertex" Stage="vertex" Defines="-DLUMYTE_RECORD_MASKS=0 -DLUMYTE_RECORD_IMAGES=0 -DLUMYTE_STROKE_RECORDS=1" />
+    <SlangShader Include="Shaders/draw-records-fragment.slang" ResourceName="Lumyte.Drawing2D.draw-records-stroke-fragment" Stage="fragment" Defines="-DLUMYTE_RECORD_MASKS=0 -DLUMYTE_RECORD_IMAGES=0 -DLUMYTE_STROKE_RECORDS=1" />
     <SlangShader Include="Shaders/draw-records-fragment.slang" ResourceName="Lumyte.Drawing2D.draw-records-basic-fragment" Stage="fragment" Defines="-DLUMYTE_RECORD_MASKS=0 -DLUMYTE_RECORD_IMAGES=0" />
     <SlangShader Include="Shaders/draw-records-vertex.slang" ResourceName="Lumyte.Drawing2D.draw-records-mask-vertex" Stage="vertex" Defines="-DLUMYTE_RECORD_MASKS=1 -DLUMYTE_RECORD_IMAGES=0" />
     <SlangShader Include="Shaders/draw-records-fragment.slang" ResourceName="Lumyte.Drawing2D.draw-records-mask-fragment" Stage="fragment" Defines="-DLUMYTE_RECORD_MASKS=1 -DLUMYTE_RECORD_IMAGES=0" />

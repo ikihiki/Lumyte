@@ -326,13 +326,22 @@ public sealed class DrawingArgumentPlan2D : IDisposable
 
     internal void CancelUnpublished(ShaderResources resources)
     {
-        if (!_scopes.Contains(resources))
+        bool last = _scopes.Count != 0 && ReferenceEquals(_scopes[^1], resources);
+        if (!last && !_scopes.Contains(resources))
         {
             throw new ArgumentException("The reservation does not belong to this preparation.", nameof(resources));
         }
 
         resources.Cancel();
-        _scopes.Remove(resources);
+        if (last)
+        {
+            _scopes.RemoveAt(_scopes.Count - 1);
+        }
+        else
+        {
+            _scopes.Remove(resources);
+        }
+
         _preparedResources.Remove(resources);
     }
 
@@ -343,11 +352,19 @@ public sealed class DrawingArgumentPlan2D : IDisposable
             return;
         }
 
-        foreach (ShaderResources resource in resources.Distinct())
+        var retired = new HashSet<ShaderResources>(ReferenceEqualityComparer.Instance);
+        try
         {
-            resource.Retire();
-            _preparedResources.Remove(resource);
-            _scopes.Remove(resource);
+            foreach (ShaderResources resource in resources.Distinct())
+            {
+                resource.Retire();
+                _preparedResources.Remove(resource);
+                retired.Add(resource);
+            }
+        }
+        finally
+        {
+            _scopes.RemoveAll(retired.Contains);
         }
     }
 

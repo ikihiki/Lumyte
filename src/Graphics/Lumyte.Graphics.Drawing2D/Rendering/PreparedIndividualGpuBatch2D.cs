@@ -186,7 +186,7 @@ internal sealed class PreparedIndividualGpuBatch2D : IRetainedCommandBatch2D
 
         DrawingArgumentPlan2D plan = _context.ArgumentPlan;
         ShaderResources reservation = plan.Reserve();
-        var program = new DrawingProgram2D(reservation, _context.Target, _context.Clips);
+        var program = new DrawingProgram2D(reservation, _context.Target, _context.Clips, geometryCache: _context.GeometryCache);
         uint root = program.Compile(command);
         program.ValidateFiniteData();
         if (program.Data.Count == 0)

@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="../Lumyte.UI.Application/Lumyte.UI.Application.csproj" />
     <ProjectReference Include="../../Graphics/Lumyte.Graphics.Wgpu/Lumyte.Graphics.Wgpu.csproj" />
+    <ProjectReference Include="../../Graphics/Lumyte.Graphics.Direct3D12/Lumyte.Graphics.Direct3D12.csproj" />
     <ProjectReference Include="../../Platform/Lumyte.Platform.Windows/Lumyte.Platform.Windows.csproj" />
     <ProjectReference Include="../../Platform/Lumyte.Platform.Linux/Lumyte.Platform.Linux.csproj" />
     <ProjectReference Include="../../Platform/Lumyte.Platform.Windows.TextInput/Lumyte.Platform.Windows.TextInput.csproj" />

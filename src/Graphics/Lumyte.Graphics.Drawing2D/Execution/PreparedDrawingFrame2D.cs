@@ -28,6 +28,12 @@ public sealed class PreparedDrawingFrame2D : IDisposable
         _release = release;
     }
 
+    /// <summary>Gets local-content readiness separately from submitted GPU residency.</summary>
+    public DrawingPreparationProgress2D PreparationProgress { get; internal set; } = new();
+
+    /// <summary>Gets screen partitioning and conservative completion statistics.</summary>
+    public DrawingTileStatistics2D TileStatistics { get; internal set; } = new();
+
     /// <summary>Records this frame exactly once without submitting it.</summary>
     /// <param name="commands">The caller-owned command memory, retained until retirement.</param>
     public void Record(IGraphicsCommandBuffer commands)

@@ -85,7 +85,7 @@ public sealed class MapElement : UiElement<MapView>
 
     /// <inheritdoc/>
     protected override UiInvalidation CompareConfiguration(MapView previous, MapView next) =>
-        ReferenceEquals(previous.Session, next.Session) ? UiInvalidation.None : UiInvalidation.All;
+        ReferenceEquals(previous.Session, next.Session) && previous.RecordDrawing == next.RecordDrawing ? UiInvalidation.None : UiInvalidation.All;
 
     /// <inheritdoc/>
     protected override void OnMounted()
@@ -131,7 +131,11 @@ public sealed class MapElement : UiElement<MapView>
     /// <inheritdoc/>
     protected override void OnRecord(DrawingCanvas2D canvas)
     {
-        Widget.Session.Record(canvas);
+        if (Widget.RecordDrawing)
+        {
+            Widget.Session.Record(canvas);
+        }
+
         _revision = Widget.Session.DisplayRevision;
     }
 

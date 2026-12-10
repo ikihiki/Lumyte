@@ -6,7 +6,7 @@ using Lumyte.Mathematics.Colors;
 namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 
 /// <summary>Scene-node revision ownership; node identities select placements, never descriptor/graph hashes.</summary>
-internal sealed class DrawingRetainedSceneState(GraphicsRendererStorage owner) : IGraphicsRendererRetainedState
+internal sealed class DrawingRetainedSceneState(GraphicsRendererStorage owner, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, IReadOnlyList<DrawingCommand2D>, GraphicsValue<DrawOutput>>? compose = null) : IDrawingSceneComponentState2D
 {
     private readonly Dictionary<DrawingNodeId2D, Node> _nodes = [];
     private readonly IDisposable _budget = owner.ReserveRecording();
@@ -64,7 +64,7 @@ internal sealed class DrawingRetainedSceneState(GraphicsRendererStorage owner) :
         return false;
     }
 
-    internal void Append(GraphicsPipelineBuilder builder, DrawingSceneReadLease2D source, DrawingTarget2D target, DrawingPipelineResources2D resources, DeviceCaps caps, CancellationToken token)
+    public void Append(GraphicsPipelineBuilder builder, DrawingComponentScene2D source, DrawingTarget2D target, DrawingPipelineResources2D resources, DeviceCaps caps, CancellationToken token, Predicate<DrawingSceneEntry2D>? select = null)
     {
         if (!ReferenceEquals(_scene, source.Scene))
         {
@@ -87,7 +87,7 @@ internal sealed class DrawingRetainedSceneState(GraphicsRendererStorage owner) :
         _successful = false;
         _admitted = true;
         _recorded = null;
-        IReadOnlyList<DrawingSceneEntry2D> entries = ((IDrawingSceneSource2D)source).Entries;
+        IReadOnlyList<DrawingSceneEntry2D> entries = source.Entries;
         _visible.Clear();
         var present = new HashSet<DrawingNodeId2D>();
         foreach (DrawingSceneEntry2D entry in entries)
@@ -119,7 +119,7 @@ internal sealed class DrawingRetainedSceneState(GraphicsRendererStorage owner) :
 
         foreach (DrawingSceneEntry2D entry in entries)
         {
-            if (!entry.Visible)
+            if (!entry.Visible || (select is not null && !select(entry)))
             {
                 continue;
             }
@@ -141,7 +141,7 @@ internal sealed class DrawingRetainedSceneState(GraphicsRendererStorage owner) :
                 _nodes.Add(entry.Node, node);
             }
 
-            node.Append(builder, entry, target with { LoadOp = AttachmentLoadOp.Load }, resources, caps, token);
+            node.Append(builder, entry, target with { LoadOp = AttachmentLoadOp.Load }, resources, caps, token, compose);
         }
 
         ReleaseRetiredNodes();
@@ -245,7 +245,7 @@ internal sealed class DrawingRetainedSceneState(GraphicsRendererStorage owner) :
             _committed = true;
         }
 
-        internal void Append(GraphicsPipelineBuilder builder, DrawingSceneEntry2D entry, DrawingTarget2D target, DrawingPipelineResources2D resources, DeviceCaps caps, CancellationToken token)
+        internal void Append(GraphicsPipelineBuilder builder, DrawingSceneEntry2D entry, DrawingTarget2D target, DrawingPipelineResources2D resources, DeviceCaps caps, CancellationToken token, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, IReadOnlyList<DrawingCommand2D>, GraphicsValue<DrawOutput>>? compose)
         {
             IReadOnlyList<DrawingSceneClip2D> fixedClips = entry.FixedGeometryClips ?? Array.Empty<DrawingSceneClip2D>();
             bool geometryChanged = _definition is null || _definition.Target.Description != target.Description || _definition.Target.PixelScale != target.PixelScale || _definition.Target.PixelOrigin != target.PixelOrigin;
@@ -400,7 +400,7 @@ internal sealed class DrawingRetainedSceneState(GraphicsRendererStorage owner) :
 
                 GraphicsInputStage<DrawingFrameInput2D, DrawInput> input = DrawingStages.RetainedInputStage(_definition!, clean, () => _prepared = true, placement, scissor);
                 var author = new GraphicsPipelineTemplateBuilder();
-                GraphicsValue<DrawOutput> output = DrawingPipelineBuilder2D.Standard(author, author.Input(input));
+                GraphicsValue<DrawOutput> output = compose is null ? DrawingPipelineBuilder2D.Standard(author, author.Input(input)) : compose(author, author.Input(input), entry.Content.Commands);
                 using GraphicsPipelineTemplate<DrawingFrameInput2D, DrawOutput> template = author.Compile<DrawingFrameInput2D, DrawOutput>(output);
                 DrawingTextureInput2D[] images = _views.Select(view => new DrawingTextureInput2D(view.Texture, TextureState.Sampled, new(PipelineStage.VertexShader | PipelineStage.FragmentShader | PipelineStage.ComputeShader, ResourceAccess.ShaderRead))).ToArray();
                 builder.Invoke(template, new DrawingFrameInput2D(target.Image, images, resources), target.Image.Linked is { IsTransient: true } ? GraphicsOutputSelection.None : GraphicsOutputSelection.All);

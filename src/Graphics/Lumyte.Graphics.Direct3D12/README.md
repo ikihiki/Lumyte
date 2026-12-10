@@ -216,3 +216,5 @@ portable admission test や shader compile の成功を native Mesh／Task 描�
 物理heapはdeviceのpage poolで共有する。各blockは256 resource／16 sampler、1pageは128 block（32,768 resource／2,048 sampler）。tableと、それを使用した各command bufferがblockの割当を保持する。記録済みcommandへ更新前のdescriptorを保存する保証はない。最後の参照解放後にblockをpoolへ戻す。command bufferはGPU完了後に破棄する既存の寿命契約に従う。pageはdeviceの最大使用量まで保持し、blockをtable間で再利用する。同じpageの連続bindingではSetDescriptorHeapsも省く。既存のshader ABIと論理slot上限は変えない。
 
 GPUが使用するslotへの上書きの結果はDirect3D12へ委ねる。raw backendは競合検出や退避を行わない。`ValidationDevice`で包んだ場合は記録済み・実行中のtableへの既存登録の書込み／Release、および失効した登録参照の使用を`System.Diagnostics.Trace.TraceWarning`で通知し、更新や提出を続ける。詳細は[検証層](../Lumyte.Graphics.Validation/README.md#argumenttableの上書き警告)を参照する。native debug layerの有効化とは独立した機能である。
+
+`LUMYTE_DIRECT3D12_GPU_TIMINGS`へJSONLの出力先を設定すると、その間に作成したcommand bufferの先頭と末尾へtimestampを記録する。queueのtimestamp frequencyでmsへ変換し、実際のsubmission完了後にreadbackして一度だけ出力する。値は`totalMilliseconds`、scopeは`whole-command-buffer`。GPU上のcopy・barrierも含み、CPU準備・記録・提出待ち・presentは含めない。未設定時はquery heapとreadback領域を作らない。診断に伴う割当・readback・ファイル出力があるため、CPU時間は無効にした別実行で測る。

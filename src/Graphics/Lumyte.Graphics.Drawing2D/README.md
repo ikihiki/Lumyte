@@ -184,3 +184,48 @@ device、renderer、target、commands の初期化と target の ColorAttachment
 平行移動、軸平行の拡縮、反転に対応します。記録、Replay、保持型sceneの変換で加わる回転・せん断は準備時に明示的に拒否し、アンチエイリアス付きclipへ暗黙に切り替えません。特異変換は空領域になります。Replayと保持型ページの再配置でも所有情報を維持し、構造的なclip cacheは所有範囲とアンチエイリアス形状を区別します。外側のUI境界には通常の`ClipRect`を使用してください。
 
 共有端点を持つ呼出側は `ClipOwnershipRect(Vector2 minimum, Vector2 maximum)` で幅への変換と再加算を避け、端点をそのまま記録できます。矩形 overload と同じ device 中心の所有・変換契約を使います。
+
+`SetPreparationGroup(identity, logicalToView)`は、後続の命令へ準備単位と座標系のヒントを付けます。`Save`と`Restore`で保存・復元され、通常の描画結果には影響しません。記録中に非nullの識別子を設定してから`DeferPreparationGroup()`を呼ぶと、未完成の単位を空の参照として記録できます。対応する逐次準備レンダラーだけが旧結果の保持へ利用します。通常のレンダラーでは保留マーカーは描画しません。実験用GPU走査線の適用範囲は[逐次準備の記録](../../../docs/performance/drawing2d-progressive-preparation.md)を参照してください。
+
+## 汎用の画面タイルとローカル準備
+
+`Renderer2D.Tiling`で描画先を物理pixelのタイルへ分割できます。命令順・sample格子・塗り規則を保ち、標準record rendererは一つのpageのrender pass内でscissorを切り替えます。タイルごとのRendererや描画済み画像は作りません。大きい共通の描画rangeはタイル間で共有し、planの予算を超えたpageや外部rendererは通常描画へ戻します。
+
+`RequestPreparation`は画面外も含む不変contentのCPU解析を共有し、`AdvancePreparationAsync`はdeviceへ提出せずに準備を進めます。`PrecomputedDrawingContent2D`を渡すoverloadでは既存解析を取り込めます。同じcontentの移動・複製はsceneの配置とframeの`ViewTransform`で表現し、カメラ移動だけで全nodeを変更する必要はありません。
+
+```csharp
+// device、content、targetと入口barrierはホストで用意する。
+using var renderer = new Renderer2D(device, DrawingCommandRenderers2D.CreateDefault())
+{
+    Tiling = new() { TileSizePixels = 256 },
+};
+using var scene = new DrawingScene2D();
+DrawingNodeId2D node = scene.Insert(scene.Root, 0, content);
+using var request = renderer.RequestPreparation(content, new());
+await renderer.AdvancePreparationAsync(2);
+scene.SetTransform(node, Matrix3x2.CreateTranslation(12.125f, 8.375f));
+
+using var snapshot = scene.CaptureSnapshot();
+using var frame = await renderer.PrepareAsync(snapshot, target, new DrawingFrameOptions2D
+{
+    Availability = DrawingFrameAvailability2D.Progressive,
+    PreparationBudgetMilliseconds = 2,
+    MaximumUploadBytes = 4 * 1024 * 1024,
+});
+using var commands = device.CreateCommandBuffer(new());
+frame.Record(commands);
+commands.Finish();
+using var submission = device.Queue.Submit([commands]);
+frame.AttachSubmission(submission);
+await submission.WaitAsync();
+commands.Dispose();
+frame.Retire();
+```
+
+`PreparationProgress`はCPUの準備と転送の待機・失敗を、`TileStatistics`は画面の完全／未完成を報告します。未完成の単位がある間は部分表示です。既存のPrepare overloadと`Availability = Complete`は、現在の描画に必要な準備を完了して返します。
+
+GPU転送は0または256byte以上の予算で分割でき、GPU完了が確認されたcopyだけを次frameへ引き継ぎます。`AbortUnsubmitted`は未提出の進捗を戻します。確認済みの不変payloadは共有し、一致する先頭部分はdevice内copyで再利用します。`SharedNumericPayloadHits`と`ReusedNumericUploadBytes`はこの再利用の選択を数えます。
+
+CPU時間予算は協調的な解析sliceの目標です。大きい一つのpathやframe固有のmetadata作成には停止が残る場合があります。`PreferredLocalTileSize`はヒントで、標準実装は既存のローカル索引を使用します。`ReprojectPrevious`を許可しても、この実装は現在の座標で正確に評価し、近似表示数は0です。レイヤー・filterは従来のRenderGraph側で扱います。
+
+座標、品質、所有権、予算の契約は[詳細設計](../../../docs/design/drawing2d-tiling-and-prepared-content.md)、確認範囲は[汎用タイルの検証](../../../docs/performance/drawing2d-generic-tiles.md)を参照してください。

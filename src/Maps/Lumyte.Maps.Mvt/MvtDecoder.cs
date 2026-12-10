@@ -4,7 +4,7 @@ using System.Text;
 
 namespace Lumyte.Maps.Mvt;
 
-/// <summary>Bounded MVT 2 decoder with explicit fixture or OpenMapTiles base-geometry selection.</summary>
+/// <summary>Bounded MVT 2 decoder with explicit fixture, base-geometry or cartographic layer selection.</summary>
 public static class MvtDecoder
 {
     /// <summary>The supported application schema, not a general OSM convention.</summary>
@@ -157,7 +157,14 @@ public static class MvtDecoder
             }
 
             Require(version && extent > 0 && !string.IsNullOrEmpty(name), "Invalid layer name, extent or version.");
-            if (schema == MvtSchema.OpenMapTilesBaseGeometry)
+            if (schema == MvtSchema.OpenMapTilesCartography)
+            {
+                if (name is not ("transportation" or "building" or "water" or "landcover" or "landuse" or "park" or "waterway" or "boundary" or "place" or "poi" or "transportation_name" or "water_name"))
+                {
+                    return null;
+                }
+            }
+            else if (schema == MvtSchema.OpenMapTilesBaseGeometry)
             {
                 // Labels, POIs, landuse and other layers are deliberately outside this subset.
                 // Their enclosing wire structure and attribute allocations are still bounded.
@@ -178,7 +185,7 @@ public static class MvtDecoder
                 int tag = reader.Tag();
                 if (tag == 18)
                 {
-                    features[featureIndex++] = Feature(reader.Message(), keys, values, name!, budget);
+                    features[featureIndex++] = Feature(reader.Message(), keys, values, name!, budget, schema);
                 }
                 else
                 {
@@ -195,7 +202,7 @@ public static class MvtDecoder
         }
     }
 
-    private static MapTileFeature Feature(ReadOnlyMemory<byte> bytes, string[] keys, object[] values, string layer, DecodeBudget budget)
+    private static MapTileFeature Feature(ReadOnlyMemory<byte> bytes, string[] keys, object[] values, string layer, DecodeBudget budget, MvtSchema schema)
     {
         ulong? id = null;
         uint type = 0;
@@ -239,7 +246,18 @@ public static class MvtDecoder
                 }
             }
 
-            Require(hasType && (layer == "transportation" ? type is 2 or 3 : layer == "poi" ? type == 1 : layer is "roads" or "railways" or "waterways" or "boundaries" ? type == 2 : type == 3), "Layer geometry does not match schema.");
+            bool validType = schema == MvtSchema.OpenMapTilesCartography
+                ? layer switch
+                {
+                    "transportation" or "boundary" => type is 2 or 3,
+                    "water_name" or "transportation_name" => type is 1 or 2,
+                    "place" or "poi" => type == 1,
+                    "park" => type is 1 or 3,
+                    "waterway" => type == 2,
+                    _ => type == 3,
+                }
+                : layer == "transportation" ? type is 2 or 3 : layer == "poi" ? type == 1 : layer is "roads" or "railways" or "waterways" or "boundaries" ? type == 2 : type == 3;
+            Require(hasType && validType, $"Layer '{layer}' geometry type {type} does not match schema {schema}.");
             MapTileAttribute[] attributes = budget.Array<MapTileAttribute>(tagCount / 2, 16);
             string[] attributeNames = budget.Array<string>(attributes.Length, 8, false);
             for (int i = 0; i < attributes.Length; i++)

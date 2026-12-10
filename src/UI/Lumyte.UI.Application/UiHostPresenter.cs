@@ -12,6 +12,7 @@ internal sealed partial class UiHostPresenter : IDisposable
     private readonly SRgba<float> _background;
     private readonly UiIntermediateTexturePool _intermediates;
     private readonly Renderer2D _renderer;
+    private readonly IUiDrawingPreview? _preview;
     private readonly IGraphicsPipeline _pipeline;
     private readonly IGraphicsSampler _sampler;
     private readonly Stack<IDisposable> _resources = [];
@@ -30,6 +31,12 @@ internal sealed partial class UiHostPresenter : IDisposable
             ServiceProvider provider = Own(services.BuildServiceProvider());
             IServiceScope scope = Own(provider.CreateScope());
             _renderer = Own(new Renderer2D(device, scope.ServiceProvider.GetRequiredService<DrawingCommandRenderers2D>(), retentionOptions: new() { MaxFramesInFlight = maximumFrames }));
+            _preview = PreviewFactory?.Invoke(device);
+            if (_preview is not null)
+            {
+                Own(_preview);
+            }
+
             IGraphicsShader vertex = Own(device.CreateShader(ShaderArtifact.LoadEmbedded(typeof(UiHostPresenter).Assembly, "Lumyte.UI.Application.present-vertex.lshader")));
             IGraphicsShader fragment = Own(device.CreateShader(ShaderArtifact.LoadEmbedded(typeof(UiHostPresenter).Assembly, "Lumyte.UI.Application.present-fragment.lshader")));
             _pipeline = Own(device.CreateGraphicsPipeline(new() { VertexShader = vertex, FragmentShader = fragment }));
@@ -41,6 +48,8 @@ internal sealed partial class UiHostPresenter : IDisposable
             throw;
         }
     }
+
+    internal static Func<IGraphicDevice, IUiDrawingPreview>? PreviewFactory { get; set; }
 
     public void Dispose()
     {
@@ -89,7 +98,8 @@ internal sealed partial class UiHostPresenter : IDisposable
             throw new NotSupportedException("The target cannot present opaque sRGB content.");
         }
 
-        return new() { Width = checked((uint)width), Height = checked((uint)height), Format = format, Usage = TextureUsage.RenderAttachment | (caps.SupportedUsage & TextureUsage.CopySource), AlphaMode = SurfaceAlphaMode.Opaque };
+        PresentMode mode = Environment.GetEnvironmentVariable("LUMYTE_UI_PRESENT_MODE") == "Immediate" && caps.PresentModes.Contains(PresentMode.Immediate) ? PresentMode.Immediate : PresentMode.Fifo;
+        return new() { Width = checked((uint)width), Height = checked((uint)height), Format = format, Usage = TextureUsage.RenderAttachment | (caps.SupportedUsage & TextureUsage.CopySource), AlphaMode = SurfaceAlphaMode.Opaque, PresentMode = mode };
     }
 
     internal async ValueTask PrepareCandidateAsync(DrawingSnapshot2D commands, uint width, uint height)
@@ -168,7 +178,15 @@ internal sealed partial class UiHostPresenter : IDisposable
 
                 IGraphicsTextureView targetView = intermediate.View;
                 var drawingTarget = new RenderTarget2D { View = targetView, PixelScale = 1, LoadOp = AttachmentLoadOp.Clear, ClearColor = _background };
-                frame.Retained = await _renderer.PrepareAsync(scene, drawingTarget);
+                if (_preview is null)
+                {
+                    frame.Retained = await _renderer.PrepareAsync(scene, drawingTarget);
+                }
+                else
+                {
+                    await _preview.DrawAsync(scene, drawingTarget, intermediate.ColorAttachmentBarrier);
+                    intermediate.State = TextureState.ColorAttachment;
+                }
 
                 IArgumentTable table = frame.Own(_device.CreateArgumentTable(new() { TextureCapacity = 1, SamplerCapacity = 1 }));
                 uint encode = swapchain.Configuration.Format is TextureFormat.Bgra8Srgb or TextureFormat.Rgba8Srgb ? 0u : 1u;
@@ -226,12 +244,15 @@ internal sealed partial class UiHostPresenter : IDisposable
 
                 UiApplicationProfiling.Scope? recordProfile = activeProfile = UiApplicationProfiling.Begin(11);
                 IGraphicsTextureView display = frame.Own(image.Texture.CreateView());
-                IGraphicsCommandBuffer commands = frame.Own(_device.CreateCommandBuffer(new()));
+                IGraphicsCommandBuffer commands = frame.Own(_device.CreateCommandBuffer(new() { Label = "ui-present" }));
                 var color = new BarrierScope(PipelineStage.ColorOutput, ResourceAccess.ColorWrite);
                 var sample = new BarrierScope(PipelineStage.FragmentShader, ResourceAccess.ShaderRead);
-                commands.Barrier(intermediate.ColorAttachmentBarrier);
-                frame.RetainedRecorded = true;
-                frame.Retained.Record(commands);
+                if (frame.Retained is not null)
+                {
+                    commands.Barrier(intermediate.ColorAttachmentBarrier);
+                    frame.RetainedRecorded = true;
+                    frame.Retained.Record(commands);
+                }
 
                 commands.Barrier(new TextureBarrierDesc { Texture = target, Range = new(0, 1, 0, 1), BeforeState = TextureState.ColorAttachment, AfterState = TextureState.Sampled, Before = color, After = sample });
                 commands.Barrier(new TextureBarrierDesc { Texture = image.Texture, Range = new(0, 1, 0, 1), BeforeState = TextureState.Undefined, AfterState = TextureState.ColorAttachment, Before = default, After = color });

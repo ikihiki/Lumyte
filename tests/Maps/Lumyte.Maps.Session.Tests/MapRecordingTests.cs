@@ -8,8 +8,81 @@ using Xunit;
 namespace Lumyte.Maps.Session.Tests;
 
 /// <summary>Fixed-set world repetition and shared record/preflight eligibility regressions.</summary>
-public sealed class MapRecordingTests
+public sealed partial class MapRecordingTests
 {
+    /// <summary>Scene viewports retain invisible tile definitions and reuse them on a camera revisit.</summary>
+    /// <returns>The completed real-adoption scene checks.</returns>
+    [Fact]
+    public async Task SceneViewportRetainsInvisibleTilesAndReusesCameraVisitsAsync()
+    {
+        await using var memory = new MemoryManager();
+        await using var manager = new ResourceManager("scene-viewport", new Source(), [new Stage(false)], memory, new Runtime());
+        await using var map = new MapSession(manager, new Tiles(1, 2), Style(false), new() { MaxRetainedDrawingCpuBytes = 0 }, [new(1, 0, 0), new(1, 1, 0)]);
+        map.SetViewport(new(128, 128));
+        map.SetCamera(new(-90, 66.51326044311186, 1));
+        await AdoptCountAsync(map, 2);
+        using var drawing = new MapDrawingScene2D(map);
+        drawing.Update();
+        Assert.Equal(1, drawing.ContentBuilds);
+        DrawList2D first;
+        DrawingNodeId2D firstNode;
+        using (DrawingSceneReadLease2D read = drawing.Scene.Borrow())
+        {
+            DrawingSceneEntry2D tile = Assert.Single(((IDrawingSceneSource2D)read).Entries, entry => entry.LocalGeometryBounds is not null);
+            first = tile.Content;
+            firstNode = tile.Node;
+            Assert.Throws<InvalidOperationException>(() => drawing.Update());
+        }
+
+        map.Pan(new(8, 4));
+        drawing.Update();
+        Assert.Equal(1, drawing.ContentBuilds);
+        map.SetCamera(new(90, 66.51326044311186, 1));
+        drawing.Update();
+        Assert.Equal(2, drawing.RetainedTiles);
+        using (DrawingSceneReadLease2D read = drawing.Scene.Borrow())
+        {
+            Assert.False(Assert.Single(((IDrawingSceneSource2D)read).Entries, entry => entry.Node == firstNode).Visible);
+        }
+
+        map.SetCamera(new(-90, 66.51326044311186, 1));
+        drawing.Update();
+        Assert.Equal(2, drawing.ContentBuilds);
+        using (DrawingSceneReadLease2D read = drawing.Scene.Borrow())
+        {
+            DrawingSceneEntry2D returned = Assert.Single(((IDrawingSceneSource2D)read).Entries, entry => entry.Node == firstNode);
+            Assert.True(returned.Visible);
+            Assert.Same(first, returned.Content);
+        }
+
+        map.SetCamera(map.Camera with { Zoom = 1.25 });
+        drawing.Update();
+        Assert.True(drawing.ContentBuilds > 2);
+        Assert.InRange(drawing.RetainedCpuBytes, 1, drawing.MaxCpuBytes);
+    }
+
+    /// <summary>Camera movement changes placement while immutable tile-local paths remain shared.</summary>
+    /// <returns>The deterministic path identity and zoom invalidation checks.</returns>
+    [Fact]
+    public async Task PanReusesLocalPathsAndZoomInvalidatesAsync()
+    {
+        await using var memory = new MemoryManager();
+        await using var manager = new ResourceManager("path-reuse", new Source(), [new Stage(false)], memory, new Runtime());
+        await using var map = new MapSession(manager, new Tiles(1, 2), Style(false), new(), [new(1, 0, 0)]);
+        map.SetViewport(new(128, 128));
+        map.SetCamera(new(-90, 66.51326044311186, 1));
+        await AdoptCountAsync(map, 1);
+        FillPathCommand2D first = Assert.Single(Record(map).Commands.OfType<FillPathCommand2D>());
+        map.Pan(new(8, 4));
+        FillPathCommand2D moved = Assert.Single(Record(map).Commands.OfType<FillPathCommand2D>());
+        Assert.Same(first.Path, moved.Path);
+        Assert.NotEqual(first.State.Transform, moved.State.Transform);
+        Assert.True((moved.Path.OptimizationHints & PathOptimizationHints2D.ReuseGeometry) != 0);
+        map.SetCamera(map.Camera with { Zoom = 1.25 });
+        FillPathCommand2D zoomed = Assert.Single(Record(map).Commands.OfType<FillPathCommand2D>());
+        Assert.NotSame(first.Path, zoomed.Path);
+    }
+
     /// <summary>Finite known IDs are selected before I/O, with exact viewport boundaries and integer source zoom.</summary>
     /// <returns>The deterministic movement and acquisition checks.</returns>
     [Fact]

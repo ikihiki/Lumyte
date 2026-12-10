@@ -4,6 +4,9 @@ namespace Lumyte.Graphics.Direct3D12;
 
 internal sealed unsafe partial class Direct3D12CommandBuffer
 {
+    private string? _timingPath;
+    private bool _timingRecorded;
+
     internal nint Native { get; private set; }
 
     internal void EndCompute(Direct3D12ComputeEncoder pass)
@@ -62,6 +65,32 @@ internal sealed unsafe partial class Direct3D12CommandBuffer
     {
         _owner.Check(NativeMethods.CommandsCreate(_owner.Native, out nint native));
         Native = native;
+        _timingPath = Environment.GetEnvironmentVariable("LUMYTE_DIRECT3D12_GPU_TIMINGS");
+        if (!string.IsNullOrEmpty(_timingPath))
+        {
+            try
+            {
+                _owner.Check(NativeMethods.CommandsTimingBegin(native));
+            }
+            catch
+            {
+                NativeMethods.CommandsDestroy(native);
+                Native = 0;
+                throw;
+            }
+        }
+    }
+
+    private void RecordGpuTiming()
+    {
+        if (_timingRecorded || string.IsNullOrEmpty(_timingPath))
+        {
+            return;
+        }
+
+        _owner.Check(NativeMethods.CommandsTimingRead(Native, out double milliseconds));
+        File.AppendAllText(_timingPath, System.Text.Json.JsonSerializer.Serialize(new { totalMilliseconds = milliseconds, scope = "whole-command-buffer", label = _label, completedTimestamp = System.Diagnostics.Stopwatch.GetTimestamp() }) + Environment.NewLine);
+        _timingRecorded = true;
     }
 
     private void FinishNative() => _owner.Check(NativeMethods.CommandsFinish(Native));

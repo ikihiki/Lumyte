@@ -47,6 +47,7 @@ public sealed partial class Renderer2D(IGraphicDevice device, DrawingCommandRend
             ArgumentNullException.ThrowIfNull(list);
             ArgumentNullException.ThrowIfNull(target);
             ArgumentNullException.ThrowIfNull(target.View);
+            Tiling?.Validate();
             ValidateView(target.View);
             var info = new DrawingTargetInfo2D { Description = Describe(target.View.Texture), PixelScale = target.PixelScale, LoadOp = target.LoadOp, ClearColor = target.ClearColor };
             ValidateTarget(info);
@@ -65,7 +66,7 @@ public sealed partial class Renderer2D(IGraphicDevice device, DrawingCommandRend
                 _retained.RetryCleanup();
                 var plan = new DrawingArgumentPlan2D(_device) { ArgumentTableMode = ArgumentTableMode };
                 using IDisposable planOwner = _resources.CleanupOwner(plan);
-                var context = new RenderPreparationContext2D(_device, info with { LoadOp = AttachmentLoadOp.Load }, _resources, plan);
+                var context = new RenderPreparationContext2D(_device, info with { LoadOp = AttachmentLoadOp.Load }, _resources, plan, Tiling);
                 int index = 0;
                 using (var build = DrawingProfileScope.Start(4))
                 {
@@ -153,6 +154,7 @@ public sealed partial class Renderer2D(IGraphicDevice device, DrawingCommandRend
     public void Dispose()
     {
         _disposed = true;
+        _preparationQueue?.Dispose();
         _retained.Dispose();
         _resources.Dispose();
     }

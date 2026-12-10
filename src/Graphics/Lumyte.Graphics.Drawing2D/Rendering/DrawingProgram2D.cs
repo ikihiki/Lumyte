@@ -15,15 +15,21 @@ internal sealed class DrawingProgram2D
     private readonly List<IGraphicsTextureView> _textureInputs = [];
     private readonly List<IGraphicsSampler> _samplerInputs = [];
     private readonly Matrix3x2 _pixelTransform;
+    private readonly DrawingTargetInfo2D _target;
+    private readonly PathGeometryCache2D? _geometryCache;
     private readonly ClipNormalizationCache2D _clips;
     private readonly Dictionary<PaintNode2D, Dictionary<Matrix3x2, uint>> _paintCache = new(ReferenceEqualityComparer.Instance);
 
     private int _outerMaskAdmissionCells;
+    private bool _indexGeometry;
+    private PrecomputedDrawingContent2D? _precomputation;
 
-    internal DrawingProgram2D(ShaderResources? plan, DrawingTargetInfo2D target, ClipNormalizationCache2D? clips = null, bool recordLowering = false)
+    internal DrawingProgram2D(ShaderResources? plan, DrawingTargetInfo2D target, ClipNormalizationCache2D? clips = null, bool recordLowering = false, PathGeometryCache2D? geometryCache = null)
     {
         _plan = plan;
         _recordLowering = recordLowering;
+        _target = target;
+        _geometryCache = geometryCache;
         _precision = target.TessellationPrecision;
         _clips = clips ?? new(target);
         _pixelTransform = Matrix3x2.CreateScale(target.PixelScale) * Matrix3x2.CreateTranslation(-target.PixelOrigin);
@@ -34,6 +40,8 @@ internal sealed class DrawingProgram2D
     internal NormalizedClip2D? Clip { get; private set; }
 
     internal List<Vector4> Data { get; } = [];
+
+    internal GeometryDraw2D[]? GeometryDraws { get; private set; }
 
     internal int AdmissionDataCount => checked(Data.Count + _outerMaskAdmissionCells);
 
@@ -84,6 +92,26 @@ internal sealed class DrawingProgram2D
         return true;
     }
 
+    internal void PrepareGeometryDraws(DrawingCommand2D command, uint root, ScissorRect bounds)
+        => GeometryDraws = _target.RetainVectorClips ? null : GeometryDraws2D.Build(this, root, command, bounds, _pixelTransform);
+
+    internal void DisableGeometryOptimization(uint root)
+    {
+        GeometryDraws = null;
+        DrawingInstruction terminal = Instructions[(int)root];
+        if (terminal.Kind is 16 or 17)
+        {
+            terminal = Instructions[(int)terminal.First];
+        }
+
+        DrawingInstruction shape = Instructions[(int)terminal.First];
+        if ((shape.Mode & GeometryIndex2D.Indexed) != 0)
+        {
+            Vector4 header = Data[(int)shape.First + 1];
+            Instructions[(int)terminal.First] = shape with { First = shape.First + BitConverter.SingleToUInt32Bits(header.Z), Count = BitConverter.SingleToUInt32Bits(header.W), Mode = shape.Mode & ~GeometryIndex2D.Indexed };
+        }
+    }
+
     internal bool TryPaintIdentity(uint instruction, out PaintNode2D? node, out Matrix3x2 transform)
     {
         foreach ((PaintNode2D paint, Dictionary<Matrix3x2, uint> transforms) in _paintCache)
@@ -129,11 +157,21 @@ internal sealed class DrawingProgram2D
 
     internal uint Compile(DrawingCommand2D command)
     {
+        _precomputation = command.State.Precomputation;
+        _indexGeometry = command is FillPathCommand2D { Paint.Root: SolidPaintNode2D } or StrokePathCommand2D { Paint.Root: SolidPaintNode2D };
         NormalizedClip2D clip = _clips.Get(command.State.Clip, Matrix3x2.Identity, command.State.Clip.Elements);
         Clip = clip.Mask.Length == 0 ? clip : clip with { Mask = [] };
         if (Clip.Kind == NormalizedClipKind2D.Empty)
         {
             return Solid(default);
+        }
+
+        // Partitioned strokes carry their exact per-cell triangle lists. Building
+        // another full grid first only allocates data that the record packer drops.
+        if (_recordLowering && _indexGeometry && command is StrokePathCommand2D)
+        {
+            ScissorRect bounds = DrawingBounds2D.GetScissor(command, null, _target, null, false, false, Clip.Bounds);
+            _indexGeometry = !GeometryDraws2D.CanPartition(bounds);
         }
 
         Matrix3x2 transform = command.State.Transform * _pixelTransform;
@@ -452,7 +490,7 @@ internal sealed class DrawingProgram2D
         }
 
         uint first = (uint)Data.Count;
-        foreach (PathFlattening2D.Contour contour in PathFlattening2D.Flatten(path, transform, _precision))
+        foreach (PathFlattening2D.Contour contour in (_precision == 1 ? _precomputation?.Find(path, transform)?.Contours : null) ?? PathFlattening2D.Flatten(path, transform, _precision))
         {
             for (int i = 0; i < contour.Points.Count; i++)
             {
@@ -465,14 +503,32 @@ internal sealed class DrawingProgram2D
             }
         }
 
-        return Add(Node(4, transform) with { First = first, Count = (uint)Data.Count - first, Mode = (uint)rule });
+        uint count = (uint)Data.Count - first;
+        uint mode = (uint)rule;
+        if (_recordLowering && _indexGeometry && GeometryIndex2D.TryBuild(Data, (int)first, (int)count, mesh: false, out int cells))
+        {
+            count = (uint)cells;
+            mode |= GeometryIndex2D.Indexed;
+        }
+
+        return Add(Node(4, transform) with { First = first, Count = count, Mode = mode });
     }
 
     private uint Stroke(Path2D path, StrokeStyle2D style, Matrix3x2 transform)
     {
         uint first = (uint)Data.Count;
-        Data.AddRange(PathFlattening2D.Stroke(PathFlattening2D.Flatten(path, transform, _precision), style, transform, _precision));
-        return Add(Node(5, transform) with { First = first, Count = ((uint)Data.Count - first) / 3 });
+        bool analytic = _recordLowering
+            && (path.OptimizationHints & PathOptimizationHints2D.PreferLowPreparationCost) != 0;
+        Data.AddRange((_precision == 1 ? _geometryCache?.Stroke(path, style, transform, analytic, _precomputation) : null) ?? StrokeGeometry2D.Build(path, style, transform, analytic, _precision == 1 ? _precomputation : null, _precision));
+        uint count = ((uint)Data.Count - first) / 3;
+        uint mode = analytic ? StrokeGeometry2D.Analytic : 0;
+        if (!analytic && _recordLowering && _indexGeometry && GeometryIndex2D.TryBuild(Data, (int)first, (int)count, mesh: true, out int cells))
+        {
+            count = (uint)cells;
+            mode = GeometryIndex2D.Indexed;
+        }
+
+        return Add(Node(5, transform) with { First = first, Count = count, Mode = mode });
     }
 
     private uint Rect(Rect2D rect, Matrix3x2 transform) => Add(Node(1, transform) with { A = Vector(rect) });

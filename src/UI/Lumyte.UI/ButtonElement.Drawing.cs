@@ -6,6 +6,9 @@ namespace Lumyte.UI;
 public partial class ButtonElement
 {
     /// <inheritdoc/>
+    protected override bool UsesDefaultRecordingOrder => GetType() == typeof(ButtonElement) && Widget.BackgroundChildren.Count == 0;
+
+    /// <inheritdoc/>
     protected override void RecordOverride(DrawingCanvas2D canvas)
     {
         foreach (UiElement child in GetChildren(Widget.BackgroundChildren))

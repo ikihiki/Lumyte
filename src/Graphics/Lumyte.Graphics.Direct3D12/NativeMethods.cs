@@ -42,6 +42,12 @@ internal static partial class NativeMethods
     [LibraryImport(Library, EntryPoint = "commands_destroy")]
     internal static partial void CommandsDestroy(nint commands);
 
+    [LibraryImport(Library, EntryPoint = "commands_timing_begin")]
+    internal static partial int CommandsTimingBegin(nint commands);
+
+    [LibraryImport(Library, EntryPoint = "commands_timing_read")]
+    internal static partial int CommandsTimingRead(nint commands, out double milliseconds);
+
     [LibraryImport(Library, EntryPoint = "commands_finish")]
     internal static partial int CommandsFinish(nint commands);
 

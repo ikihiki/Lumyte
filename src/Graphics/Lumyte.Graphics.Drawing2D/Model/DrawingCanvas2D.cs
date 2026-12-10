@@ -4,7 +4,7 @@ using Lumyte.Mathematics.Colors;
 namespace Lumyte.Graphics.Drawing2D;
 
 /// <summary>Records ordered immutable drawing commands without submitting GPU work.</summary>
-public abstract class DrawingCanvas2D
+public abstract partial class DrawingCanvas2D
 {
     private readonly List<DrawingCommand2D> _commands = [];
     private readonly Stack<DrawingState2D> _savedStates = [];
@@ -50,6 +50,36 @@ public abstract class DrawingCanvas2D
         }
 
         _state = _savedStates.Pop();
+    }
+
+    /// <summary>Associates subsequent commands with a stable progressive preparation unit without changing their geometry.</summary>
+    /// <param name="identity">A stable equality/hash identity for a tile, layer or other logical unit; null clears the hint.</param>
+    /// <param name="logicalToView">An invertible finite local mapping, composed with the current canvas transform, used to reproject an older prepared version; defaults to identity.</param>
+    /// <remarks>Save and Restore preserve this metadata. The recorder borrows the identity through the immutable recording's lifetime. Renderers may ignore the hint.</remarks>
+    public void SetPreparationGroup(object? identity, Matrix3x2? logicalToView = null)
+    {
+        RequireRecording();
+        Matrix3x2 transform = logicalToView ?? Matrix3x2.Identity;
+        ModelValidation2D.Matrix(transform, nameof(logicalToView));
+        if (identity is not null && !Matrix3x2.Invert(transform, out _))
+        {
+            throw new ArgumentException("Preparation placement must be invertible.", nameof(logicalToView));
+        }
+
+        _state = _state with { PreparationGroup = identity, PreparationTransform = transform * _state.Transform };
+    }
+
+    /// <summary>Records a pending logical group without synchronously constructing its commands.</summary>
+    /// <remarks>A progressive renderer may keep an older prepared version of this group. Other renderers draw nothing for the marker. SetPreparationGroup must supply a non-null identity first.</remarks>
+    public void DeferPreparationGroup()
+    {
+        RequireRecording();
+        if (_state.PreparationGroup is null)
+        {
+            throw new InvalidOperationException("Select a preparation group before deferring it.");
+        }
+
+        _commands.Add(new ContentReferenceCommand2D([], _state));
     }
 
     /// <summary>Applies a local transform before the existing transform.</summary>
@@ -414,6 +444,8 @@ public abstract class DrawingCanvas2D
     private void Reset()
     {
         _commands.Clear();
+        _referencePrefixCount = 0;
+        _referencePrefixWork = 0;
         _savedStates.Clear();
         ResetAdditionalState();
         _state = new DrawingState2D(Matrix3x2.Identity, ClipStack2D.Empty);

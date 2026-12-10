@@ -5,15 +5,26 @@ namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 /// <summary>Configures whole-recording component selection without capturing drawing commands.</summary>
 public sealed class DrawingPipelineBuilder2D
 {
-    private readonly List<(Predicate<IReadOnlyList<DrawingCommand2D>> Matches, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, IReadOnlyList<DrawingCommand2D>, GraphicsValue<DrawOutput>> Compose)> _rules = [];
+    private readonly List<(Predicate<IReadOnlyList<DrawingCommand2D>> Matches, DrawingPipelineComponent2D Component)> _rules = [];
 
-    private readonly List<(Predicate<DrawingCommand2D> Matches, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, GraphicsValue<DrawOutput>> Compose)> _commandRules = [];
+    private readonly List<(Predicate<DrawingCommand2D> Matches, DrawingPipelineComponent2D Component)> _commandRules = [];
+    private DrawingPipelineComponent2D _fallback = DrawingPipelineComponents2D.Standard;
 
     /// <summary>Connects the standard real preparation, transfer, drawing and layer components.</summary>
     /// <param name="builder">The common stage author.</param>
     /// <param name="input">The recording-local drawing input.</param>
     /// <returns>The logical drawing result.</returns>
     public static GraphicsValue<DrawOutput> Standard(GraphicsPipelineTemplateBuilder builder, GraphicsValue<DrawInput> input) => DrawingPipelineTemplate2D.Declare(builder, input);
+
+    /// <summary>Sets the component used when no selection rule matches.</summary>
+    /// <param name="component">The immutable component definition, borrowed while configuring.</param>
+    /// <returns>This builder.</returns>
+    public DrawingPipelineBuilder2D Use(DrawingPipelineComponent2D component)
+    {
+        ArgumentNullException.ThrowIfNull(component);
+        _fallback = component;
+        return this;
+    }
 
     /// <summary>Adds an ordered first-match policy over the complete painter-order command list.</summary>
     /// <param name="matches">Examines command kinds and attributes without retaining the recording.</param>
@@ -23,7 +34,7 @@ public sealed class DrawingPipelineBuilder2D
     {
         ArgumentNullException.ThrowIfNull(matches);
         ArgumentNullException.ThrowIfNull(compose);
-        _rules.Add((matches, compose));
+        _rules.Add((matches, new DrawingPipelineComponent2D(compose)));
         return this;
     }
 
@@ -35,12 +46,36 @@ public sealed class DrawingPipelineBuilder2D
     {
         ArgumentNullException.ThrowIfNull(matches);
         ArgumentNullException.ThrowIfNull(compose);
-        _commandRules.Add((matches, compose));
+        _commandRules.Add((matches, new DrawingPipelineComponent2D(compose)));
         return this;
     }
 
     /// <summary>Freezes selection rules, but no drawing commands or frame resources.</summary>
     /// <param name="session">The mandatory owner of retained renderer storage.</param>
     /// <returns>An immutable drawing policy host.</returns>
-    public DrawingRenderer2D Build(GraphicsPipelineSession session) => new(session, _rules.ToArray(), _commandRules.ToArray());
+    public DrawingRenderer2D Build(GraphicsPipelineSession session) => new(session, new(_fallback, _rules.ToArray(), _commandRules.ToArray()));
+
+    /// <summary>Selects a component for a complete recording; a scene node is one recording.</summary>
+    /// <param name="matches">Tests recording attributes without retaining its commands.</param>
+    /// <param name="component">The component used by the first matching rule.</param>
+    /// <returns>This builder.</returns>
+    public DrawingPipelineBuilder2D Select(Predicate<IReadOnlyList<DrawingCommand2D>> matches, DrawingPipelineComponent2D component)
+    {
+        ArgumentNullException.ThrowIfNull(matches);
+        ArgumentNullException.ThrowIfNull(component);
+        _rules.Add((matches, component));
+        return this;
+    }
+
+    /// <summary>Selects a component for consecutive matching commands, preserving painter order.</summary>
+    /// <param name="matches">Tests command attributes.</param>
+    /// <param name="component">The component used by the first matching command rule.</param>
+    /// <returns>This builder.</returns>
+    public DrawingPipelineBuilder2D SelectCommand(Predicate<DrawingCommand2D> matches, DrawingPipelineComponent2D component)
+    {
+        ArgumentNullException.ThrowIfNull(matches);
+        ArgumentNullException.ThrowIfNull(component);
+        _commandRules.Add((matches, component));
+        return this;
+    }
 }

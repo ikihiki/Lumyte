@@ -88,6 +88,7 @@ internal static class ModelValidation2D
     {
         ArgumentNullException.ThrowIfNull(style, name);
         Positive(style.Width, name);
+        EnumValue(style.MetricSpace, name);
         EnumValue(style.Cap, name);
         EnumValue(style.Join, name);
         Finite(style.MiterLimit, name);

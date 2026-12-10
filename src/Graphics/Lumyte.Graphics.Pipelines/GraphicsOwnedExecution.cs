@@ -25,7 +25,7 @@ internal sealed class GraphicsOwnedExecution(IGraphicDevice device) : IDisposabl
         _commands = null;
     }
 
-    internal void Create() => _commands = device.CreateCommandBuffer(new());
+    internal void Create() => _commands = device.CreateCommandBuffer(new() { Label = "graphics-session" });
 
     internal void Finish() => Commands.Finish();
 
