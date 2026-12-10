@@ -65,6 +65,14 @@ DistanceRangeはsource texelで表す距離の総幅です。MSDFはRGB median�
 画像patternのsamplingはraw channel・linear filter・透明な領域外へ正規化されます。
 atlasをSampledへ可視化し、GPU完了まで保持する契約は通常の画像patternと同じです。
 FillPathはNonZero/EvenOddの複合輪郭を塗り、開いたcontourは塗り時に閉じます。
+CPUで内部を三角形化せず、GPU fragment shaderで符号付き交差を加算して巻き数を求めます。
+NonZeroは巻き数が0以外、EvenOddは奇数のサンプルを塗ります。同方向の重複輪郭は
+NonZeroでは塗られ、EvenOddでは抜けます。逆方向の輪郭は巻き数を相殺します。
+共有頂点は半開区間で一度だけ数え、水平辺は交差に含めません。
+曲線の辺への分割とuploadはCPU、内外判定と4×4サンプルのcoverage計算はGPUです。
+ClipPathとpaintのpath clipも同じGPU判定を使います。
+使用例: `canvas.FillPath(path, color, FillRule2D.NonZero)`（既定）、
+`canvas.FillPath(path, color, FillRule2D.EvenOdd)`。
 文字描画には別パッケージの[Lumyte.Graphics.Text](../Lumyte.Graphics.Text/README.md)を使います。
 TextLayout2Dをcanvas.DrawTextで記録すると、文字輪郭と装飾をFillPathへ展開し、
 同じpaint・変換・clipを適用できます。COLR v1のTextPaintGeometry2Dは、そのpaint graphとboundsを

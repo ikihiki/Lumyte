@@ -158,9 +158,13 @@ float pathCoverage(DrawingInstruction n,float2 p)
     for(uint i=0;i<n.Count;i++)
     {
         float4 edge=arguments.Data.Load(n.First+i);
+        // Half-open intervals count shared vertices once and exclude horizontal edges.
+        bool upward=edge.y<=p.y && p.y<edge.w;
+        bool downward=edge.w<=p.y && p.y<edge.y;
+        if(!upward && !downward) continue;
         float side=cross2(edge.zw-edge.xy,p-edge.xy);
-        if(edge.y<=p.y && edge.w>p.y && side>0) winding++;
-        if(edge.w<=p.y && edge.y>p.y && side<0) winding--;
+        if(upward && side>0) winding++;
+        if(downward && side<0) winding--;
     }
     return n.Mode==0 ? (winding!=0 ? 1 : 0) : ((abs(winding)%2)!=0 ? 1 : 0);
 }
