@@ -143,6 +143,23 @@ internal sealed class DrawingProgramLayout
 
     internal SamplerDesc[] Samplers { get; }
 
+    internal DrawingPlacement2D? Placement { get; private set; }
+
+    internal ScissorRect? PlacementScissor { get; private set; }
+
+    internal void SetPlacement(DrawingPlacement2D? placement, ScissorRect? scissor)
+    {
+        Placement = placement;
+        PlacementScissor = scissor;
+        if (Group is { } group)
+        {
+            foreach (DrawingProgramLayout page in group.Programs)
+            {
+                page.SetPlacement(placement, scissor);
+            }
+        }
+    }
+
     internal void SetPreserveContent(bool preserve)
     {
         PreserveContent = preserve;

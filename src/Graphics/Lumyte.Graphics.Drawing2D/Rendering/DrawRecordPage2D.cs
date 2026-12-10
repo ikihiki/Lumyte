@@ -334,7 +334,7 @@ internal sealed class DrawRecordPage2D
             return 0;
         }
 
-        return clip.Kind == NormalizedClipKind2D.SampleMask ? checked(clip.Mask.Length + 2) : 1;
+        return clip.Kind == NormalizedClipKind2D.Vector ? clip.Mask.Length : clip.Kind == NormalizedClipKind2D.SampleMask ? checked(clip.Mask.Length + 2) : 1;
     }
 
     internal void AddSimple(DrawRecord2D record, SRgba<float> color, NormalizedClip2D clip)
@@ -666,7 +666,12 @@ internal sealed class DrawRecordPage2D
         }
 
         uint first;
-        if (clip.Kind == NormalizedClipKind2D.SampleMask)
+        if (clip.Kind == NormalizedClipKind2D.Vector)
+        {
+            first = checked((uint)Numeric.Count);
+            Numeric.AddRange(clip.Mask);
+        }
+        else if (clip.Kind == NormalizedClipKind2D.SampleMask)
         {
             uint mask = checked((uint)Numeric.Count);
             Numeric.AddRange(clip.Mask);
@@ -681,7 +686,7 @@ internal sealed class DrawRecordPage2D
         }
 
         uint id = checked((uint)Clips.Count);
-        Clips.Add(new((uint)clip.Kind, first, clip.Kind == NormalizedClipKind2D.SampleMask ? 2u : 1u, 0));
+        Clips.Add(new((uint)clip.Kind, first, clip.Kind == NormalizedClipKind2D.Vector ? (uint)clip.Mask.Length : clip.Kind == NormalizedClipKind2D.SampleMask ? 2u : 1u, 0));
         _clipCache.Add(clip, id);
         (NormalizedClipKind2D Kind, ScissorRect Bounds, Vector4 Samples, int Cells) key = (clip.Kind, clip.Bounds, clip.Samples, clip.Mask.Length);
         if (!_clipValues.TryGetValue(key, out List<(NormalizedClip2D Clip, uint Id)>? values))

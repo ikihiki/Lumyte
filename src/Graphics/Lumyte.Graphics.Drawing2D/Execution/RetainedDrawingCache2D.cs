@@ -18,6 +18,8 @@ internal sealed class RetainedDrawingCache2D : IDisposable
     private DrawingResourceState2D? _storageOwner;
     private int _frames;
     private bool _disposed;
+    private DrawingScene2D? _scene;
+    private ulong _epoch;
     private long _compiled;
     private long _reused;
 
@@ -43,6 +45,12 @@ internal sealed class RetainedDrawingCache2D : IDisposable
         lock (_gate)
         {
             _disposed = true;
+            if (_scene is not null)
+            {
+                _scene.NodeInvalidated -= InvalidateScene;
+                _scene = null;
+            }
+
             while (_idle.Count != 0)
             {
                 Detach(_idle[^1]);
@@ -51,6 +59,29 @@ internal sealed class RetainedDrawingCache2D : IDisposable
             }
 
             DisposeRetiring();
+        }
+    }
+
+    internal void BindScene(DrawingScene2D? scene)
+    {
+        lock (_gate)
+        {
+            if (ReferenceEquals(_scene, scene))
+            {
+                return;
+            }
+
+            if (_scene is not null)
+            {
+                _scene.NodeInvalidated -= InvalidateScene;
+            }
+
+            InvalidateScene(default);
+            _scene = scene;
+            if (scene is not null)
+            {
+                scene.NodeInvalidated += InvalidateScene;
+            }
         }
     }
 
@@ -126,7 +157,7 @@ internal sealed class RetainedDrawingCache2D : IDisposable
         }
     }
 
-    internal Asset? Take(Key key)
+    internal Asset? Take(Key key, DrawingNodeId2D node = default, ulong revision = 0)
     {
         lock (_gate)
         {
@@ -139,6 +170,9 @@ internal sealed class RetainedDrawingCache2D : IDisposable
                     _idle.RemoveAt(i);
                     ReleaseUnusedMemoryScratch();
                     _reused++;
+                    asset.Node = node;
+                    asset.Revision = revision;
+                    asset.Invalidated = false;
                     return asset;
                 }
             }
@@ -171,7 +205,7 @@ internal sealed class RetainedDrawingCache2D : IDisposable
                     // Return state belongs to this frame, not to a reusable asset.
                     // A retry must not touch an asset borrowed by a later frame.
                     asset.Resident |= completed;
-                    if (!_disposed && asset.Resident && asset.Batch is IRetainedCommandBatch2D && asset.Batch is not RetainedBatchRun2D { Reusable: false })
+                    if (!_disposed && frame.Epoch == _epoch && !asset.Invalidated && asset.Resident && asset.Batch is IRetainedCommandBatch2D && asset.Batch is not RetainedBatchRun2D { Reusable: false })
                     {
                         ReturnToIdle(asset);
                         _idle.Add(asset);
@@ -198,6 +232,42 @@ internal sealed class RetainedDrawingCache2D : IDisposable
             }
 
             DisposeRetiring();
+        }
+    }
+
+    private void InvalidateScene(DrawingNodeId2D node)
+    {
+        lock (_gate)
+        {
+            bool global = node == default;
+            if (global)
+            {
+                _epoch++;
+            }
+
+            for (int index = _idle.Count - 1; index >= 0; index--)
+            {
+                Asset asset = _idle[index];
+                if (!global && asset.Node != node)
+                {
+                    continue;
+                }
+
+                Detach(asset);
+                _retiring.Add(asset.Batch);
+                _idle.RemoveAt(index);
+            }
+
+            foreach (FrameLease frame in _active)
+            {
+                foreach (Asset asset in frame.Assets)
+                {
+                    if (global || asset.Node == node)
+                    {
+                        asset.Invalidated = true;
+                    }
+                }
+            }
         }
     }
 
@@ -410,8 +480,11 @@ internal sealed class RetainedDrawingCache2D : IDisposable
         internal FrameLease(RetainedDrawingCache2D owner)
         {
             Owner = owner;
+            Epoch = owner._epoch;
             Assets = new(this);
         }
+
+        internal ulong Epoch { get; }
 
         internal RetainedDrawingCache2D Owner { get; }
 
@@ -468,11 +541,17 @@ internal sealed class RetainedDrawingCache2D : IDisposable
         protected override void ClearItems() => throw new NotSupportedException();
     }
 
-    internal sealed class Asset(Key key, IPreparedCommandBatch2D batch) : IPreparedCommandBatch2D
+    internal sealed class Asset(Key key, IPreparedCommandBatch2D batch, DrawingNodeId2D node = default, ulong revision = 0) : IPreparedCommandBatch2D
     {
         internal Key Key { get; } = key;
 
         internal IPreparedCommandBatch2D Batch { get; } = batch;
+
+        internal DrawingNodeId2D Node { get; set; } = node;
+
+        internal ulong Revision { get; set; } = revision;
+
+        internal bool Invalidated { get; set; }
 
         internal bool Resident { get; set; }
 

@@ -53,8 +53,35 @@ struct DrawRangeArguments2D {
 #endif
     uint FirstRecord; uint RecordCount;
     float2 TargetSize; float2 PixelOrigin; uint Reserved0; uint Reserved1;
+    float4 PlacementLinear; float4 PlacementOffset; float4 ViewportLinear; float4 ViewportBounds;
 };
 ConstantBuffer<DrawRangeArguments2D> arguments;
+float placementScale() { return arguments.Reserved1==1 ? asfloat(arguments.Reserved0) : 1; }
+float2 inversePlacement(float2 vector) {
+    if(arguments.Reserved1!=2) return vector/placementScale();
+    float4 m=arguments.PlacementLinear;
+    return float2(vector.x*m.w-vector.y*m.z,vector.y*m.x-vector.x*m.y)/(m.x*m.w-m.y*m.z);
+}
+float2 localPixel(float2 pixel) {
+    if(arguments.Reserved1==2) return inversePlacement(pixel-arguments.PlacementOffset.xy);
+    return arguments.Reserved1==1 ? (pixel-arguments.PixelOrigin)/placementScale() : pixel;
+}
+float2 devicePixel(float2 pixel) {
+    if(arguments.Reserved1==2) return float2(dot(pixel,arguments.PlacementLinear.xz),dot(pixel,arguments.PlacementLinear.yw))+arguments.PlacementOffset.xy;
+    return arguments.Reserved1==1 ? pixel*placementScale()+arguments.PixelOrigin : pixel;
+}
+bool viewportContains(float2 pixel) {
+    if(arguments.Reserved1!=2) return true;
+    float2 point=float2(dot(pixel,arguments.ViewportLinear.xz),dot(pixel,arguments.ViewportLinear.yw))+arguments.PlacementOffset.zw;
+    return all(point>=arguments.ViewportBounds.xy) && all(point<arguments.ViewportBounds.zw);
+}
+uint viewportBits(float2 origin) {
+    if(arguments.Reserved1!=2) return 65535;
+    uint bits=0;
+    for(uint sample=0;sample<16;sample++) if(viewportContains(origin+(float2(sample%4,sample/4)+0.5)/4)) bits|=1u<<sample;
+    return bits;
+}
+
 
 ImagePaintData2D loadImage(DrawPageMetadata2D page,uint index) {
 #if LUMYTE_RECORD_IMAGES
@@ -208,12 +235,14 @@ float distanceFieldCoverage(EvaluationNode n,float2 p)
     float sd=max(min(distances.r,distances.g),min(max(distances.r,distances.g),distances.b));
     // This is the affine equivalent of fwidth(sourceTexel), independent of divergent
     // paint evaluation. Distances are numerical data, never decoded as sRGB or alpha-premultiplied.
-    float2 footprint=max(abs(float2(n.T0.x,n.T1.x))+abs(float2(n.T0.y,n.T1.y)),float2(1e-10));
+    float2 g0=float2(dot(n.T0.xy,inversePlacement(float2(1,0))),dot(n.T0.xy,inversePlacement(float2(0,1))));
+    float2 g1=float2(dot(n.T1.xy,inversePlacement(float2(1,0))),dot(n.T1.xy,inversePlacement(float2(0,1))));
+    float2 footprint=max(float2(abs(g0.x)+abs(g0.y),abs(g1.x)+abs(g1.y)),float2(1e-10));
     if(n.D.y==1)
     {
         // Singular values distinguish real minification from rotation: a 1:1 rotated
         // glyph must retain RGB sharp corners even though its fwidth exceeds one texel.
-        float a=dot(n.T0.xy,n.T0.xy),b=dot(n.T0.xy,n.T1.xy),c=dot(n.T1.xy,n.T1.xy);
+        float a=dot(g0,g0),b=dot(g0,g1),c=dot(g1,g1);
         float maximumScale=sqrt(max(0,0.5*(a+c+sqrt((a-c)*(a-c)+4*b*b))));
         sd=lerp(sd,distances.a,saturate(maximumScale-1));
     }
@@ -310,18 +339,54 @@ float4 gradient(EvaluationNode n,float2 p,GpuBufferRef<float4> data)
 }
 uint clipBits(DrawPageMetadata2D page,uint id,float2 origin)
 {
-    if(id==0) return 65535;
+    if(id==0) return viewportBits(origin);
     DrawDirectoryEntry2D entry=page.ClipDirectory.Load(min(id,page.ClipDirectory.Count-1));
+    if(entry.Kind==5)
+    {
+        uint groups=uint(numericLoad(page.NumericPayload,entry.PayloadOffset16).x),bits=0;
+        for(uint sample=0;sample<16;sample++)
+        {
+            float2 devicePoint=origin+(float2(sample%4,sample/4)+0.5)/4;
+            uint cursor=entry.PayloadOffset16+1;
+            bool complete=true,current=false;
+            for(uint group=0;group<groups;group++)
+            {
+                float4 header=numericLoad(page.NumericPayload,cursor++);
+                float2 point=header.w!=0 ? devicePoint : localPixel(devicePoint);
+                int winding=0;
+                for(uint edge=0;edge<uint(header.x);edge++)
+                {
+                    float4 segment=numericLoad(page.NumericPayload,cursor++);
+                    float side=cross2(segment.zw-segment.xy,point-segment.xy);
+                    if(segment.y<=point.y && segment.w>point.y && side>0) winding++;
+                    if(segment.w<=point.y && segment.y>point.y && side<0) winding--;
+                }
+                bool inside=header.y==0 ? winding!=0 : (abs(winding)%2)!=0;
+                if(header.z!=0) current=current||inside;
+                else { if(group!=0) complete=complete&&current; current=inside; }
+            }
+            if(complete&&current) bits|=1u<<sample;
+        }
+        return bits&viewportBits(origin);
+    }
     uint4 bounds=asuint(page.NumericPayload.Load(min(entry.PayloadOffset16,page.NumericPayload.Count-1)));
     if(entry.Kind==2 || entry.Kind==3)
     {
-        uint bits=0; uint2 base=uint2(origin*4);
+        uint bits=0;
         for(uint y=0;y<4;y++) for(uint x=0;x<4;x++)
         {
-            uint2 sample=base+uint2(x,y);
-            if(all(sample>=bounds.xy) && all(sample<bounds.zw)) bits|=1u<<(y*4+x);
+            if(arguments.Reserved1==0)
+            {
+                uint2 sample=uint2(origin*4)+uint2(x,y);
+                if(all(sample>=bounds.xy) && all(sample<bounds.zw)) bits|=1u<<(y*4+x);
+            }
+            else
+            {
+                float2 sample=localPixel(origin+(float2(x,y)+0.5)/4)*4;
+                if(all(sample>=float2(bounds.xy)) && all(sample<float2(bounds.zw))) bits|=1u<<(y*4+x);
+            }
         }
-        return bits;
+        return bits & viewportBits(origin);
     }
     if(entry.Kind!=4) return 0;
     int2 point=int2(origin)-int2(bounds.xy);
@@ -329,7 +394,7 @@ uint clipBits(DrawPageMetadata2D page,uint id,float2 origin)
     uint4 mask=asuint(page.NumericPayload.Load(min(entry.PayloadOffset16+1,page.NumericPayload.Count-1)));
     uint q=uint(point.y)*bounds.z+uint(point.x);
     float4 packed=page.NumericPayload.Load(min(mask.x+q/4,page.NumericPayload.Count-1));
-    return uint(packed[q%4]);
+    return uint(packed[q%4]) & viewportBits(origin);
 }
 EvaluationNode imageNode(ImagePaintData2D image)
 {
@@ -360,15 +425,15 @@ float shapeCoverage(DrawRecord2D r,DrawPageMetadata2D page,MaskDescriptor2D mask
     {
         if(r.Kind==6)
         {
-            float2 center=floor(pixel)+0.5;
+            float2 center=localPixel(floor(devicePixel(pixel))+0.5);
             p=float2(dot(r.InverseX.xyz,float3(center,1)),dot(r.InverseY.xyz,float3(center,1)));
         }
         return meshCoverage(n,p,page.NumericPayload);
     }
     if(any(p<r.Shape0.xy) || any(p>=r.Shape0.xy+r.Shape0.zw)) return 0;
     float2 texel=mask.Source.xy+(p-r.Shape0.xy)*mask.Source.zw/r.Shape0.zw;
-    float2 dx=float2(r.InverseX.x,r.InverseY.x)*mask.Source.zw/r.Shape0.zw;
-    float2 dy=float2(r.InverseX.y,r.InverseY.y)*mask.Source.zw/r.Shape0.zw;
+    float2 dx=float2(dot(r.InverseX.xy,inversePlacement(float2(1,0))),dot(r.InverseY.xy,inversePlacement(float2(1,0))))*mask.Source.zw/r.Shape0.zw;
+    float2 dy=float2(dot(r.InverseX.xy,inversePlacement(float2(0,1))),dot(r.InverseY.xy,inversePlacement(float2(0,1))))*mask.Source.zw/r.Shape0.zw;
     float4 sample=LumyteSampleGrad(mask.Texture,mask.Sampler,texel/mask.TextureSizeAndRange.xy,dx/mask.TextureSizeAndRange.xy,dy/mask.TextureSizeAndRange.xy);
     if(r.Kind==7) return sample.r;
     float distance=mask.Encoding==0 ? sample.r : max(min(sample.r,sample.g),min(max(sample.r,sample.g),sample.b));
@@ -459,7 +524,7 @@ float4 shadeGraph<let capacity:int>(DrawRecord2D record,DrawPageMetadata2D page,
     for(uint sample=0;sample<16;sample++)
     {
         if(((outer>>sample)&1)==0) continue;
-        float2 pixel=origin+(float2(sample%4,sample/4)+0.5)/4;
+        float2 pixel=localPixel(origin+(float2(sample%4,sample/4)+0.5)/4);
         float4 values[capacity]; values[0]=0;
         for(uint i=1;i<count;i++)
         {
@@ -495,7 +560,12 @@ float4 main(float4 position:SV_Position,nointerpolation uint index:TEXCOORD0):SV
     if(record.PaintId==0) return 0;
     float4 color=arguments.Palette.Load(min(record.PaintId-1,arguments.Palette.Count-1));
     float2 origin=floor(position.xy); float coverage=0;
-    for(uint sample=0;sample<16;sample++) coverage+=simpleShape(record,origin+(float2(sample%4,sample/4)+0.5)/4);
+    for(uint sample=0;sample<16;sample++) {
+        float2 point=origin+(float2(sample%4,sample/4)+0.5)/4;
+        if(!viewportContains(point)) continue;
+        float2 pixel=localPixel(point);
+        coverage+=simpleShape(record,pixel);
+    }
     return color*(coverage/16);
 }
 #else
@@ -517,7 +587,7 @@ float4 main(float4 position:SV_Position,nointerpolation uint index:TEXCOORD0):SV
         for(uint sample=0;sample<16;sample++)
         {
             if(((outer>>sample)&1)==0) continue;
-            float2 pixel=origin+(float2(sample%4,sample/4)+0.5)/4;
+            float2 pixel=localPixel(origin+(float2(sample%4,sample/4)+0.5)/4);
             result+=shapeCoverage(record,page,mask,pixel)*leafValue(leaf,pixel,page.NumericPayload);
         }
         return result/16;

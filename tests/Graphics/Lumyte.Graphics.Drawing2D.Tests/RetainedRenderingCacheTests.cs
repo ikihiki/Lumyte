@@ -7,6 +7,87 @@ namespace Lumyte.Graphics.Drawing2D.Tests;
 /// <summary>Checks frame-owned returns and retryable cleanup of bounded compiled assets.</summary>
 public sealed class RetainedRenderingCacheTests
 {
+    /// <summary>Scene mutations detach idle residency and prevent old completions from resurrecting it.</summary>
+    [Fact]
+    public void SceneInvalidationRejectsOldCompletion()
+    {
+        using var scene = new DrawingScene2D();
+        DrawingNodeId2D node = scene.AddGroup(scene.Root, 0);
+        using var cache = new RetainedDrawingCache2D(new());
+        cache.BindScene(scene);
+        var idle = new Batch();
+        RetainedDrawingCache2D.FrameLease first = cache.AcquireFrame();
+        first.Assets.Add(new(Key(), idle, node));
+        cache.ReleaseFrame(first, true);
+        var active = new Batch();
+        RetainedDrawingCache2D.FrameLease second = cache.AcquireFrame();
+        second.Assets.Add(new(Key(), active, node));
+        scene.Remove(node);
+        Assert.Equal(0, cache.Statistics.CachedAssets);
+        Assert.Null(cache.Take(Key()));
+        Assert.Equal(0, active.Disposals);
+        cache.ReleaseFrame(second, true);
+        Assert.Equal(0, cache.Statistics.CachedAssets);
+        Assert.Equal(1, active.Disposals);
+        Assert.Equal(1, idle.Disposals);
+    }
+
+    /// <summary>Disposal preserves borrowed preparations and invalidates only when the last guard ends.</summary>
+    [Fact]
+    public void SceneDisposalWaitsForBorrowedPreparation()
+    {
+        var scene = new DrawingScene2D();
+        DrawingNodeId2D node = scene.AddGroup(scene.Root, 0);
+        using var cache = new RetainedDrawingCache2D(new());
+        cache.BindScene(scene);
+        var batch = new Batch();
+        RetainedDrawingCache2D.FrameLease frame = cache.AcquireFrame();
+        frame.Assets.Add(new(Key(), batch, node));
+        DrawingSceneReadLease2D read = scene.Borrow();
+        scene.Dispose();
+        cache.ReleaseFrame(frame, true);
+        Assert.Equal(1, cache.Statistics.CachedAssets);
+        read.Dispose();
+        Assert.Equal(0, cache.Statistics.CachedAssets);
+        cache.RetryCleanup();
+        Assert.Equal(1, batch.Disposals);
+    }
+
+    /// <summary>Replacing one node preserves unrelated idle and outstanding assets, even when immutable pages are shared.</summary>
+    [Fact]
+    public void NodeInvalidationPreservesUnrelatedCompletions()
+    {
+        using var scene = new DrawingScene2D();
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        DrawList2D shared = canvas.End();
+        DrawingNodeId2D replaced = scene.Insert(scene.Root, 0, shared);
+        DrawingNodeId2D survivor = scene.Insert(scene.Root, 1, shared);
+        using var cache = new RetainedDrawingCache2D(new());
+        cache.BindScene(scene);
+        var idle = new Batch();
+        var old = new Batch();
+        var unrelated = new Batch();
+        RetainedDrawingCache2D.FrameLease warm = cache.AcquireFrame();
+        warm.Assets.Add(new(Key(), idle, survivor, 1));
+        cache.ReleaseFrame(warm, true);
+        RetainedDrawingCache2D.FrameLease pending = cache.AcquireFrame();
+        pending.Assets.Add(new(Key(), old, replaced, 1));
+        pending.Assets.Add(new(Key(), unrelated, survivor, 1));
+        scene.ReplaceContent(replaced, new DrawList2D([]));
+        Assert.Equal(1, cache.Statistics.CachedAssets);
+        cache.ReleaseFrame(pending, true);
+        Assert.Equal(1, old.Disposals);
+        Assert.Equal(0, unrelated.Disposals);
+        Assert.Equal(2, cache.Statistics.CachedAssets);
+        RetainedDrawingCache2D.Asset asset = Assert.IsType<RetainedDrawingCache2D.Asset>(cache.Take(Key(), survivor, 1));
+        RetainedDrawingCache2D.FrameLease returned = cache.AcquireFrame();
+        returned.Assets.Add(asset);
+        cache.ReleaseFrame(returned, true);
+        scene.Remove(replaced);
+        Assert.Equal(2, cache.Statistics.CachedAssets);
+    }
+
     /// <summary>Checks abandoned uploads are not published and completed assets are reused.</summary>
     [Fact]
     public void OnlyCompletedUploadsBecomeResident()

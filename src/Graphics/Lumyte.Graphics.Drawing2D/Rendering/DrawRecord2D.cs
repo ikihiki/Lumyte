@@ -86,6 +86,14 @@ internal partial record struct DrawRangeArguments2D : IShaderArguments
 
     public partial uint Reserved1 { get; set; }
 
+    public partial Vector4 PlacementLinear { get; set; }
+
+    public partial Vector4 PlacementOffset { get; set; }
+
+    public partial Vector4 ViewportLinear { get; set; }
+
+    public partial Vector4 ViewportBounds { get; set; }
+
     [StructLayout(LayoutKind.Sequential, Pack = 4)]
     private struct TransferData
     {
@@ -97,6 +105,10 @@ internal partial record struct DrawRangeArguments2D : IShaderArguments
         public Vector2 PixelOrigin;
         public uint Reserved0;
         public uint Reserved1;
+        public Vector4 PlacementLinear;
+        public Vector4 PlacementOffset;
+        public Vector4 ViewportLinear;
+        public Vector4 ViewportBounds;
     }
 }
 
@@ -347,11 +359,19 @@ internal partial record struct DrawRangeArguments2D<TMetadata> : IShaderArgument
 
     public uint Reserved1 { readonly get => _data.Reserved1; set => _data.Reserved1 = value; }
 
+    public Vector4 PlacementLinear { readonly get => _data.PlacementLinear; set => _data.PlacementLinear = value; }
+
+    public Vector4 PlacementOffset { readonly get => _data.PlacementOffset; set => _data.PlacementOffset = value; }
+
+    public Vector4 ViewportLinear { readonly get => _data.ViewportLinear; set => _data.ViewportLinear = value; }
+
+    public Vector4 ViewportBounds { readonly get => _data.ViewportBounds; set => _data.ViewportBounds = value; }
+
     static string IShaderArguments.RootParameter => "arguments";
 
     static string IShaderArguments.ShaderTypeName => "DrawRangeArguments2D";
 
-    static int IShaderArguments.TransferSize => 64;
+    static int IShaderArguments.TransferSize => 128;
 
     static int IShaderArguments.ReferenceCount => 2;
 
@@ -364,6 +384,10 @@ internal partial record struct DrawRangeArguments2D<TMetadata> : IShaderArgument
         new("PixelOrigin", 48, 8, typeof(Vector2), false),
         new("Reserved0", 56, 4, typeof(uint), false),
         new("Reserved1", 60, 4, typeof(uint), false),
+        new("PlacementLinear", 64, 16, typeof(Vector4), false),
+        new("PlacementOffset", 80, 16, typeof(Vector4), false),
+        new("ViewportLinear", 96, 16, typeof(Vector4), false),
+        new("ViewportBounds", 112, 16, typeof(Vector4), false),
     ];
 
     readonly void IShaderArguments.Write<TWriter>(ref TWriter writer)
@@ -384,6 +408,10 @@ internal partial record struct DrawRangeArguments2D<TMetadata> : IShaderArgument
         public Vector2 PixelOrigin;
         public uint Reserved0;
         public uint Reserved1;
+        public Vector4 PlacementLinear;
+        public Vector4 PlacementOffset;
+        public Vector4 ViewportLinear;
+        public Vector4 ViewportBounds;
     }
 }
 
@@ -420,6 +448,14 @@ internal partial record struct SimpleDrawRangeArguments2D : IShaderArguments
 
     public partial uint Reserved1 { get; set; }
 
+    public partial Vector4 PlacementLinear { get; set; }
+
+    public partial Vector4 PlacementOffset { get; set; }
+
+    public partial Vector4 ViewportLinear { get; set; }
+
+    public partial Vector4 ViewportBounds { get; set; }
+
     static string IShaderArguments.ShaderTypeName => "DrawRangeArguments2D";
 
     [StructLayout(LayoutKind.Sequential, Pack = 4)]
@@ -433,5 +469,9 @@ internal partial record struct SimpleDrawRangeArguments2D : IShaderArguments
         public Vector2 PixelOrigin;
         public uint Reserved0;
         public uint Reserved1;
+        public Vector4 PlacementLinear;
+        public Vector4 PlacementOffset;
+        public Vector4 ViewportLinear;
+        public Vector4 ViewportBounds;
     }
 }

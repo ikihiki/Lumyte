@@ -14,20 +14,7 @@ internal static class DrawingBounds2D
         DrawingState2D? state = command?.State ?? clip;
         if (command is not null)
         {
-            Rect2D? bounds = command switch
-            {
-                FillRectCommand2D c => c.Rect,
-                FillRoundedRectCommand2D c => c.Rect,
-                FillCircleCommand2D c => new(c.Center.X - c.Radius, c.Center.Y - c.Radius, c.Radius * 2, c.Radius * 2),
-                DrawLineCommand2D c => Outset(LineBounds(c.Start, c.End), c.Style.Width * (c.Style.Cap == LineCap2D.Square ? 0.707107f : 0.5f)),
-                FillPathCommand2D c => PathBounds(c.Path),
-                StrokePathCommand2D c => Outset(PathBounds(c.Path), c.Style.Width * MathF.Max(c.Style.Cap == LineCap2D.Square ? 1.414214f : 1, c.Style.MiterLimit) * 0.5f),
-                DrawImageCommand2D c => c.Destination,
-                DrawCoverageMaskCommand2D c => c.Destination,
-                DrawDistanceFieldCommand2D c => c.Destination,
-                DrawMeshCommand2D c => MeshBounds(c.Mesh),
-                _ => null,
-            };
+            Rect2D? bounds = LocalBounds(command);
             if (bounds is not null)
             {
                 Intersect(bounds.Value, command.State.Transform * pixels);
@@ -82,6 +69,40 @@ internal static class DrawingBounds2D
             maximum = Vector2.Min(maximum, new(transformed.X + transformed.Width + 1, transformed.Y + transformed.Height + 1));
         }
     }
+
+    internal static Rect2D? ContentBounds(DrawList2D content)
+    {
+        Vector2 minimum = new(float.PositiveInfinity), maximum = new(float.NegativeInfinity);
+        foreach (DrawingCommand2D command in content.Commands)
+        {
+            if (LocalBounds(command) is not { } bounds)
+            {
+                return null;
+            }
+
+            Geometry2D.GetTransformedBoundsBcl(new(bounds.X, bounds.Y), new(bounds.X + bounds.Width, bounds.Y + bounds.Height), command.State.Transform, out Vector2 lower, out Vector2 upper);
+            minimum = Vector2.Min(minimum, lower);
+            maximum = Vector2.Max(maximum, upper);
+        }
+
+        Rect2D result = new(minimum.X, minimum.Y, maximum.X - minimum.X, maximum.Y - minimum.Y);
+        return float.IsFinite(result.X) && float.IsFinite(result.Y) && float.IsFinite(result.Width) && float.IsFinite(result.Height) ? result : null;
+    }
+
+    private static Rect2D? LocalBounds(DrawingCommand2D command) => command switch
+    {
+        FillRectCommand2D c => c.Rect,
+        FillRoundedRectCommand2D c => c.Rect,
+        FillCircleCommand2D c => new(c.Center.X - c.Radius, c.Center.Y - c.Radius, c.Radius * 2, c.Radius * 2),
+        DrawLineCommand2D c => Outset(LineBounds(c.Start, c.End), c.Style.Width * (c.Style.Cap == LineCap2D.Square ? 0.707107f : 0.5f)),
+        FillPathCommand2D c => PathBounds(c.Path),
+        StrokePathCommand2D c => Outset(PathBounds(c.Path), c.Style.Width * MathF.Max(c.Style.Cap == LineCap2D.Square ? 1.414214f : 1, c.Style.MiterLimit) * 0.5f),
+        DrawImageCommand2D c => c.Destination,
+        DrawCoverageMaskCommand2D c => c.Destination,
+        DrawDistanceFieldCommand2D c => c.Destination,
+        DrawMeshCommand2D c => MeshBounds(c.Mesh),
+        _ => null,
+    };
 
     private static Rect2D PathBounds(Path2D path)
     {

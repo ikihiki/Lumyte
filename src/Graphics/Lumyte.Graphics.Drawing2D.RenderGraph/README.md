@@ -1,5 +1,54 @@
 # Drawing2D pipeline renderers
 
+## Scoped virtual viewports
+
+A viewport is a scene-owned scope: ordinary siblings do not move with its camera.
+Record content with the ordinary `Canvas2D`, then insert it through the viewport:
+
+```csharp
+using var scene = new DrawingScene2D();
+scene.Insert(scene.Root, 0, background);
+DrawingViewport2D viewport = scene.AddViewport(
+    scene.Root, 1, new Rect2D(40, 80, 800, 600));
+DrawingNodeId2D item = viewport.Insert(
+    0, content, new Rect2D(0, 0, 100, 40));
+viewport.SetWorldOffset(item, new DrawingOffset2D(1e12 + 20, 1e12));
+viewport.SetCamera(new DrawingCamera2D(1e12, 1e12, 1));
+scene.Insert(scene.Root, 2, foreground);
+```
+
+`background`, `content`, and `foreground` are pre-recorded `DrawList2D` values.
+Bounds must conservatively contain the entire local drawing, including strokes;
+omit bounds when unknown. The scene uses a BVH for bounded viewport queries,
+while unknown bounds remain candidates. World-origin subtraction uses double
+precision before conversion to local GPU coordinates.
+
+Use the retained-scene `AppendTo` overload inside your common pipeline definition,
+with a `scene.Borrow()` lease held through `await session.ExecuteAsync(...)`.
+The existing session owns submission and GPU completion; no separate virtual
+renderer or manual completion acknowledgment is needed. Ordinary command lists,
+multiple viewports, and effects remain ordered in the same common pipeline.
+
+`SetCamera` pans or zooms the contents. `SetBounds` resizes the frame without
+recreating its contents; `scene.SetTransform(viewport.Node, transform)` positions
+the entire frame. Nested viewports and non-leaf children inside a viewport are
+not supported and are rejected before publication.
+
+The standard retained session path preserves local geometry on camera pans.
+Precision-dependent geometry may be regenerated when magnification increases.
+Ownership clips and screen-dependent paint-graph masks use the compatible legacy
+path and may recompile when the camera changes. The direct renderer also preserves
+correct placement but does not promise the session path's geometry-upload reuse.
+
+Offscreen nodes remain registered; their GPU storage can be evicted under the
+session's resident-byte budget and prepared again later. `viewport.Remove(item)`
+invalidates the element's renderer mappings automatically. Outstanding GPU use
+must retire safely before physical storage is reclaimed. Scene snapshots remain
+independent frozen recordings; they are not live viewport handles.
+
+See [the scoped viewport decision](../../../docs/adr/graphics/GRAPHICS-0080-element-resident-virtual-viewport.md)
+for lifecycle and API contracts.
+
 Create a session, then build a policy bound to that session; supply commands at each admission:
 
 ```csharp

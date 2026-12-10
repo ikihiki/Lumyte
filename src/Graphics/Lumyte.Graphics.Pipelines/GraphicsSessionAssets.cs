@@ -18,7 +18,7 @@ internal sealed class GraphicsSessionAssets(long maximum, Action<long>? reserveP
     {
         if (bytes < 0 || bytes > maximum - _bytes)
         {
-            throw new InvalidOperationException("Session resident byte budget exceeded.");
+            throw GraphicsResidentBudget.Exceeded();
         }
 
         reserveParent?.Invoke(bytes);

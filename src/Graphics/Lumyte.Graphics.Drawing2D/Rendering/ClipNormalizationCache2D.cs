@@ -54,6 +54,7 @@ internal sealed class ClipNormalizationCache2D(DrawingTargetInfo2D target)
             hash.Add(element.Transform);
             hash.Add(element.Rule);
             hash.Add(element.IsOwnership);
+            hash.Add(element.IsDeviceSpace);
             hash.Add(element.UnionWithPrevious);
             hash.Add(element.Path.Segments.Count);
             geometryBytes = checked(geometryBytes + ((long)element.Path.Segments.Count * 32));
@@ -113,7 +114,7 @@ internal sealed class ClipNormalizationCache2D(DrawingTargetInfo2D target)
         for (int i = 0; i < left.Length; i++)
         {
             ClipElement2D a = left[i], b = right[i];
-            if (a.Transform != b.Transform || a.Rule != b.Rule || a.IsOwnership != b.IsOwnership || a.UnionWithPrevious != b.UnionWithPrevious
+            if (a.Transform != b.Transform || a.Rule != b.Rule || a.IsOwnership != b.IsOwnership || a.IsDeviceSpace != b.IsDeviceSpace || a.UnionWithPrevious != b.UnionWithPrevious
                 || a.Path.Segments.Count != b.Path.Segments.Count)
             {
                 return false;

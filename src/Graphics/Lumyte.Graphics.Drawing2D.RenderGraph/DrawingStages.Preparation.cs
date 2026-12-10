@@ -21,6 +21,7 @@ public static partial class DrawingStages
 
         DrawingProgramLayout program = input.Composite is null ? new DrawingProgramLayout(input.Definition) : new DrawingProgramLayout(input.Definition, input.Composite);
         program.SetPreserveContent(input.Preserve);
+        program.SetPlacement(input.Placement, input.Scissor);
         var output = new DrawingStageShape<GeometryDraw>(program, value => value.Run);
         GraphicsResourceOrigin[] origins = program.Resources.Select((resource, index) => new GraphicsResourceOrigin(output.Fields[index], index < input.Fields.Length ? GraphicsResourceSource.Field(input.Fields[index]) : GraphicsResourceSource.Allocation(resource.Descriptor))).ToArray();
         var contract = new GraphicsStageContract<DrawInput, GeometryDraw>(shape, output.Shape, origins, [], GraphicsStageEffects.None);

@@ -89,7 +89,7 @@ public static partial class DrawingStages
                 });
                 encoder.SetRenderState(new() { Rasterization = new() { Cull = CullMode.None }, ColorTargets = [new() { BlendEnable = true, Color = new() { Source = BlendFactor.One, Destination = BlendFactor.OneMinusSourceAlpha }, Alpha = new() { Source = BlendFactor.One, Destination = BlendFactor.OneMinusSourceAlpha } }] });
                 encoder.SetViewport(new(0, 0, geometry.Description.Width, geometry.Description.Height, 0, 1));
-                encoder.SetScissor(new(0, 0, geometry.Description.Width, geometry.Description.Height));
+                encoder.SetScissor(program.PlacementScissor ?? new(0, 0, geometry.Description.Width, geometry.Description.Height));
                 encoder.SetBlendConstant(default);
                 encoder.SetStencilReference(0);
                 for (int index = 0; index < program.Pages.Length; index++)
@@ -101,23 +101,28 @@ public static partial class DrawingStages
                     if (page.Mode == 4)
                     {
                         var arguments = new SimpleDrawRangeArguments2D(records, run.Reference<Vector4>(page.Numeric), 0, page.Count, size, geometry.PixelOrigin, 0, 0);
+                        if (program.Placement is { } placement)
+                        {
+                            arguments = arguments with { PlacementLinear = placement.Linear, PlacementOffset = placement.Offset, ViewportLinear = placement.ViewportLinear, ViewportBounds = placement.ViewportBounds, Reserved1 = 2 };
+                        }
+
                         DrawSimple(encoder, arguments, page.Count, run.ShaderTarget);
                     }
                     else if (page.Mode == 0)
                     {
-                        Draw(encoder, new DrawRangeArguments2D<DrawBasicMetadata2D>(records, run.Reference<DrawBasicMetadata2D>(page.Metadata), 0, page.Count, size, geometry.PixelOrigin, 0, 0), page.Count, run.ShaderTarget);
+                        Draw(encoder, new DrawRangeArguments2D<DrawBasicMetadata2D>(records, run.Reference<DrawBasicMetadata2D>(page.Metadata), 0, page.Count, size, geometry.PixelOrigin, 0, 0), page.Count, run.ShaderTarget, program.Placement);
                     }
                     else if (page.Mode == 1)
                     {
-                        Draw(encoder, new DrawRangeArguments2D<DrawMaskMetadata2D>(records, run.Reference<DrawMaskMetadata2D>(page.Metadata), 0, page.Count, size, geometry.PixelOrigin, 0, 0), page.Count, run.ShaderTarget);
+                        Draw(encoder, new DrawRangeArguments2D<DrawMaskMetadata2D>(records, run.Reference<DrawMaskMetadata2D>(page.Metadata), 0, page.Count, size, geometry.PixelOrigin, 0, 0), page.Count, run.ShaderTarget, program.Placement);
                     }
                     else if (page.Mode is 2 or 6 or 7)
                     {
-                        Draw(encoder, new DrawRangeArguments2D<DrawImageMetadata2D>(records, run.Reference<DrawImageMetadata2D>(page.Metadata), 0, page.Count, size, geometry.PixelOrigin, 0, 0), page.Count, run.ShaderTarget);
+                        Draw(encoder, new DrawRangeArguments2D<DrawImageMetadata2D>(records, run.Reference<DrawImageMetadata2D>(page.Metadata), 0, page.Count, size, geometry.PixelOrigin, 0, 0), page.Count, run.ShaderTarget, program.Placement);
                     }
                     else
                     {
-                        Draw(encoder, new DrawRangeArguments2D<DrawPageMetadata2D>(records, run.Reference<DrawPageMetadata2D>(page.Metadata), 0, page.Count, size, geometry.PixelOrigin, 0, 0), page.Count, run.ShaderTarget);
+                        Draw(encoder, new DrawRangeArguments2D<DrawPageMetadata2D>(records, run.Reference<DrawPageMetadata2D>(page.Metadata), 0, page.Count, size, geometry.PixelOrigin, 0, 0), page.Count, run.ShaderTarget, program.Placement);
                     }
                 }
 
@@ -137,9 +142,14 @@ public static partial class DrawingStages
         },
         (builder, name, input) => ExpandDraw(builder, name, input, target));
 
-    private static void Draw<T>(GraphicsPipelineRenderEncoder encoder, DrawRangeArguments2D<T> arguments, uint count, ShaderTarget target)
+    private static void Draw<T>(GraphicsPipelineRenderEncoder encoder, DrawRangeArguments2D<T> arguments, uint count, ShaderTarget target, DrawingPlacement2D? placement = null)
         where T : struct, IShaderArguments
     {
+        if (placement is { } move)
+        {
+            arguments = arguments with { PlacementLinear = move.Linear, PlacementOffset = move.Offset, ViewportLinear = move.ViewportLinear, ViewportBounds = move.ViewportBounds, Reserved1 = 2 };
+        }
+
         if (target == ShaderTarget.SpirV)
         {
             encoder.SetArguments(in arguments);
