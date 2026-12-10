@@ -7,7 +7,9 @@ Wasm、ページ内の2D描画、ポインター操作はまだ含みません�
 
 ### Pagesプロジェクト
 
-CloudflareのWorkers & Pagesから、PagesのDirect Uploadプロジェクトを作成します。
+Direct Uploadは方式の名前で、画面に同名のボタンがあるとは限りません。
+公式手順ではWorkers & Pages → Create application → Get started → Drag and drop your filesへ進みます。
+GitHubリポジトリ連携ではなく、ファイルをアップロードする側を選びます。
 プロジェクト名の例は`lumyte-docs`、production branchは`main`です。名前が使用済みなら別の名前を選びます。
 GitHub連携でCloudflare側にビルドさせる方式ではなく、GitHub Actionsの成果物をアップロードします。
 独自ドメインは必須ではありません。
