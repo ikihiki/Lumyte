@@ -1,0 +1,75 @@
+using System.Net;
+using System.Text.RegularExpressions;
+using Xunit;
+
+namespace Lumyte.Documentation.Site.Tests;
+
+/// <summary>Verifies .NET site rendering, code preservation and host embedding.</summary>
+public sealed class SiteBuilderTests
+{
+    private const string Commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+    /// <summary>Links target published routes or exact source commits, not the current default branch.</summary>
+    [Fact]
+    public void LinksAreRewrittenWithoutChangingCode()
+    {
+        string root = Path.GetFullPath(".");
+        Assert.Equal("/features/signals/", SiteBuilder.RewriteLink("features/signals/README.md", "docs/README.md", root, Commit));
+        Assert.Equal("https://github.com/ikihiki/Lumyte/blob/" + Commit + "/src/Core/Lumyte.Signals/README.md#api", SiteBuilder.RewriteLink("../../../src/Core/Lumyte.Signals/README.md#api", "docs/features/signals/README.md", root, Commit));
+        const string Source = "// [Signals](features/signals/README.md)\nvar text = \"<script> & \\\"quoted\\\"\";";
+        string html = SiteBuilder.Render("# Example\n```csharp\n" + Source + "\n```", "docs/README.md", root, Commit);
+        string code = Regex.Match(html, "<code[^>]*>(.*?)</code>", RegexOptions.Singleline).Groups[1].Value;
+        string decoded = WebUtility.HtmlDecode(Regex.Replace(code, "<[^>]+>", string.Empty));
+        Assert.Equal(Source, decoded.TrimEnd('\n', '\r'));
+        Assert.Contains("class=\"keyword\"", html, StringComparison.Ordinal);
+    }
+
+    /// <summary>Unknown raw HTML is never trusted, while drawing markers produce fixed host URLs.</summary>
+    [Fact]
+    public void OnlyDrawingMarkersEmbedHosts()
+    {
+        const string Document = "# Shapes\n<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>\n\n<!-- lumyte:example id=rectangle kind=drawing2d -->\n```csharp\n// code\n```";
+        string html = SiteBuilder.Render(Document, "docs/features/graphics/drawing2d/shapes.md", Path.GetFullPath("."), Commit);
+        Assert.DoesNotContain("<script>alert", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<img", html, StringComparison.Ordinal);
+        Assert.Contains("features%2Fgraphics%2Fdrawing2d%2Fshapes.md%23rectangle", html, StringComparison.Ordinal);
+        Assert.Contains("data-example-src", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("lumyte:example", html, StringComparison.Ordinal);
+    }
+
+    /// <summary>Invalid SHA and repository-escaping links fail generation rather than emitting bad links.</summary>
+    [Fact]
+    public void InvalidInputsFail()
+    {
+        Assert.Throws<ArgumentException>(() => SiteBuilder.Render(string.Empty, "docs/README.md", Path.GetFullPath("."), "main"));
+        Assert.Throws<InvalidDataException>(() => SiteBuilder.RewriteLink("../../secret", "docs/README.md", Path.GetFullPath("."), Commit));
+    }
+
+    /// <summary>Each known document produces a static page; stale output is not published.</summary>
+    [Fact]
+    public void BuildsPagesAndRequiresTheActualPublishedHost()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "lumyte-site-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "docs/features/signals"));
+            Directory.CreateDirectory(Path.Combine(root, "docs/features/graphics/drawing2d"));
+            File.WriteAllText(Path.Combine(root, "docs/README.md"), "# Home");
+            File.WriteAllText(Path.Combine(root, "docs/features/signals/README.md"), "# Signals");
+            string shapes = Path.Combine(root, "docs/features/graphics/drawing2d/shapes.md");
+            File.WriteAllText(shapes, "# Shapes");
+            SiteBuilder.Build(root, Commit);
+            string output = Path.Combine(root, "artifacts/documentation-site");
+            Assert.True(File.Exists(Path.Combine(output, "features/signals/index.html")));
+            File.WriteAllText(Path.Combine(output, "stale.html"), "stale");
+            SiteBuilder.Build(root, Commit);
+            Assert.False(File.Exists(Path.Combine(output, "stale.html")));
+            File.WriteAllText(shapes, "<!-- lumyte:example id=rectangle kind=drawing2d -->");
+            Assert.Throws<InvalidDataException>(() => SiteBuilder.Build(root, Commit));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+}

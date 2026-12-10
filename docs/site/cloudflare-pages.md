@@ -1,7 +1,7 @@
 # Cloudflare Pagesへのドキュメント公開
 
-現在の公開対象は、入口・Signals・2D基本図形の静的HTMLとC#コードです。
-Wasm、ページ内の2D描画、ポインター操作はまだ含みません。生成はmarkdown-it、コード色付けはhighlight.jsを使います。
+公開対象は、入口・Signals・2D基本図形のHTMLと、対話例の.NET Wasm hostです。
+サイト生成はdotnetからMarkdigとRoslynを使って実行します。Nodeによるサイト生成は行いません。
 
 ## Cloudflareで用意するもの
 
@@ -55,7 +55,7 @@ Account IDはCloudflareの対象アカウント情報から確認します。Zon
 1. `Documentation site` workflowがPRのhead commitまたはmainから静的サイトを生成します。公開用トークンは渡しません。
 2. `Deploy documentation to Cloudflare Pages`がmainの信頼済みコードだけをcheckoutします。
 3. 成功した同一リポジトリのbuild、現在のPR／mainのSHA、workflow ID、artifactを照合します。
-4. HTML／CSSだけを検査し、trustedなCSPヘッダーを加えます。PR由来のWorker、設定、redirect、symlinkは受け付けません。
+4. HTML／CSS／JS／Wasmと.NET runtimeの静的資源を上限付きで検査し、trustedなCSPヘッダーを加えます。PR由来のWorker、設定、redirect、symlinkは受け付けません。
 5. 固定したWranglerで成果物だけをアップロードし、返された実際のURLをjob summaryとPRコメントへ掲載します。
 
 同一リポジトリのPRは`pr-222`のようなbranch aliasを使い、本番はmainです。
@@ -77,20 +77,20 @@ PR内に新規追加したworkflowだけでは、公開権限を持つworkflow_r
 プレビューは既定で公開です。閲覧を制限する場合はCloudflare Accessを設定してください。
 今回は公開設定・有料機能・Accessポリシーを自動変更しません。
 
-現在のartifact検査とCSPはJavaScriptを実行しない静的ページ専用です。
-将来Wasm hostを追加する際は、許可するファイル形式、CSP、必要なcross-origin isolationを別途設計します。
+artifact検査は.NET Browser資源を許可し、CSPは同一originのscript、wasm-unsafe-eval、fetch、iframeだけを必要範囲で許可します。
+通常のunsafe-evalやinline scriptは許可しません。現hostはsingle-thread Wasmで、COOP／COEPによるcross-origin isolationは要求しません。
+公開検査はmainのコードなので、検査・CSPを先に更新してから対話サイトのPRを公開してください。
 
 ## ローカル確認
 
 ```sh
-npm ci --ignore-scripts --prefix tools/docs
-npm test --prefix tools/docs
+dotnet run --project tools/docs/Lumyte.Documentation.Site -c Release -- --publish-browser
+dotnet test tests/Tools/Lumyte.Documentation.Site.Tests -c Release
 node --test tools/docs/deploy/deploy.test.mjs
-npm run build --prefix tools/docs
-python3 -m http.server 8000 --directory artifacts/documentation-site
 ```
 
-Pythonはローカル閲覧用の任意サーバーとして使うだけで、文書コード生成やサイト生成には不要です。
+サイト生成にnpmは不要です。Browser検証にはtools/docs/browser-testsの依存を別途インストールします。
+CSPを含む検証サーバーを起動し、実WebGPUの画素と通常のDOM入力、リセット・停止・iframe再起動を確認します。
 生成HTMLのリンクは公開対象のページ同士ならサイト内へ、それ以外は元コミット固定のGitHubへ向けます。
 
 公式資料:
