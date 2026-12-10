@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -15,11 +15,12 @@ test('only a current same-repository PR or current main build can publish', () =
     for (const changed of [{ ...pr, state: 'closed' }, { ...pr, head: { ...pr.head, sha: 'b'.repeat(40) } }, { ...pr, head: { ...pr.head, repo: { full_name: 'fork/Lumyte' } } }]) assert.throws(() => plan(run, 1, repo, changed));
 });
 test('artifact validation rejects executable/config payloads, directories and links', async () => {
-    for (const malicious of ['_worker.js', '_headers', 'wrangler.json', 'index.js', '.env', 'nested-link']) {
+    for (const malicious of ['_worker.js', '_worker.js.br', '_headers', '_redirects', 'wrangler.json', 'wrangler.toml', 'package.json', '.env', 'nested-link', 'functions']) {
         const directory = await mkdtemp(join(tmpdir(), 'lumyte-docs-'));
         try {
             await writeFile(join(directory, 'index.html'), '<h1>Docs</h1>');
             if (malicious === 'nested-link') await symlink('/etc', join(directory, malicious));
+            else if (malicious === 'functions') await mkdir(join(directory, malicious));
             else await writeFile(join(directory, malicious), 'untrusted');
             await assert.rejects(validate(directory));
         } finally { await rm(directory, { recursive: true, force: true }); }
@@ -33,4 +34,19 @@ test('valid static output gets trusted headers', async () => {
         await writeFile(join(directory, 'features', 'site.css'), 'body{}');
         assert.equal((await validate(directory)).count, 2);
     } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test('the trusted .NET browser asset layout is accepted, but server code is not', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'lumyte-wasm-'));
+    try {
+        await mkdir(join(directory, 'interactive', '_framework'), {recursive: true});
+        await writeFile(join(directory, 'index.html'), '<h1>Docs</h1>');
+        await writeFile(join(directory, 'interactive', '_framework', 'dotnet.js'), 'export {};');
+        await writeFile(join(directory, 'interactive', '_framework', 'dotnet.native.wasm'), 'fixture');
+        assert.equal((await validate(directory)).count, 3);
+        const policy = await readFile(join(directory, '_headers'), 'utf8');
+        assert.match(policy, /script-src 'self' 'wasm-unsafe-eval'/u);
+        assert.match(policy, /frame-ancestors 'self'/u);
+        assert.doesNotMatch(policy, /'unsafe-eval'|script-src[^;]*'unsafe-inline'/u);
+    } finally { await rm(directory, {recursive: true, force: true}); }
 });
