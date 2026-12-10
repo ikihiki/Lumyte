@@ -8,25 +8,25 @@ public static partial class Compose
     /// <summary>Contains passive chart declarations.</summary>
     public static partial class Definitions
     {
-        /// <summary>A read-only time series plot; labels and controls compose outside its body.</summary>
+        /// <summary>A read-only Cartesian X/Y line plot; labels and controls compose outside its body.</summary>
         [Composable]
-        public partial class TimeSeriesChart : Lumyte.UI.Compose.Definitions.Widget
+        public partial class LineChart : Lumyte.UI.Compose.Definitions.Widget
         {
-            private IReadOnlyList<TimeSeries> _series = Array.Empty<TimeSeries>();
+            private IReadOnlyList<ChartSeries> _series = Array.Empty<ChartSeries>();
 
-            /// <summary>Initializes a new instance of the <see cref="TimeSeriesChart"/> class.</summary>
-            public TimeSeriesChart()
+            /// <summary>Initializes a new instance of the <see cref="LineChart"/> class.</summary>
+            public LineChart()
             {
                 ClipToBounds = true;
             }
 
             /// <summary>Gets or sets explicit bounds, required at mounting.</summary>
             [ComposeParameter]
-            public TimeSeriesViewport Viewport { get; set; } = null!;
+            public ChartViewport Viewport { get; set; } = null!;
 
             /// <summary>Gets or sets immutable series; the list is copied on assignment.</summary>
             [ComposeParameter]
-            public IReadOnlyList<TimeSeries> Series
+            public IReadOnlyList<ChartSeries> Series
             {
                 get => _series;
                 set => _series = Array.AsReadOnly((value ?? throw new ArgumentNullException(nameof(value))).ToArray());
@@ -37,7 +37,7 @@ public static partial class Compose
             public float StrokeWidth { get; set; } = 1;
 
             /// <inheritdoc/>
-            protected override UiElement CreateElement() => new TimeSeriesChartElement(this);
+            protected override UiElement CreateElement() => new LineChartElement(this);
 
             /// <inheritdoc/>
             protected override void ValidateDeclaration(UiWidgetValidationContext context)
@@ -49,10 +49,10 @@ public static partial class Compose
                 }
 
                 var keys = new HashSet<string>(StringComparer.Ordinal);
-                foreach (TimeSeries series in Series)
+                foreach (ChartSeries series in Series)
                 {
                     ArgumentNullException.ThrowIfNull(series);
-                    _ = TimeSeriesGeometry.Build(series, Viewport);
+                    _ = LineChartGeometry.Build(series, Viewport);
                     if (!keys.Add(series.Key))
                     {
                         throw new ArgumentException("Series keys must be unique.", nameof(Series));

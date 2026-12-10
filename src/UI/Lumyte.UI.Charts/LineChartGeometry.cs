@@ -3,34 +3,35 @@ using System.Numerics;
 namespace Lumyte.UI.Charts;
 
 /// <summary>Builds deterministic clipped geometry without fonts, GPU resources or per-point widgets.</summary>
-public static class TimeSeriesGeometry
+public static class LineChartGeometry
 {
     /// <summary>Creates line segments, preserving gaps and intersections with the visible bounds.</summary>
     /// <param name="series">The immutable observations.</param>
     /// <param name="viewport">The explicit plot bounds.</param>
     /// <returns>The immutable normalized segments.</returns>
     /// <exception cref="ArgumentOutOfRangeException">Projection exceeds supported finite arithmetic.</exception>
-    public static IReadOnlyList<ChartSegment> Build(TimeSeries series, TimeSeriesViewport viewport)
+    public static IReadOnlyList<ChartSegment> Build(ChartSeries series, ChartViewport viewport)
     {
         ArgumentNullException.ThrowIfNull(series);
         ArgumentNullException.ThrowIfNull(viewport);
         var result = new List<ChartSegment>();
         for (int i = 1; i < series.Points.Count; i++)
         {
-            TimeSeriesPoint a = series.Points[i - 1];
-            TimeSeriesPoint b = series.Points[i];
-            if (a.Value is not double av || b.Value is not double bv || b.Time < viewport.Start || a.Time > viewport.End)
+            ChartPoint a = series.Points[i - 1];
+            ChartPoint b = series.Points[i];
+            if (a.Y is not double av || b.Y is not double bv)
             {
                 continue;
             }
 
-            double x0 = (double)(a.Time.UtcTicks - viewport.Start.UtcTicks) / (viewport.End.UtcTicks - viewport.Start.UtcTicks);
-            double x1 = (double)(b.Time.UtcTicks - viewport.Start.UtcTicks) / (viewport.End.UtcTicks - viewport.Start.UtcTicks);
-            double y0 = (av - viewport.Minimum) / (viewport.Maximum - viewport.Minimum);
-            double y1 = (bv - viewport.Minimum) / (viewport.Maximum - viewport.Minimum);
+            double x0 = (a.X - viewport.MinimumX) / (viewport.MaximumX - viewport.MinimumX);
+            double x1 = (b.X - viewport.MinimumX) / (viewport.MaximumX - viewport.MinimumX);
+            double y0 = (av - viewport.MinimumY) / (viewport.MaximumY - viewport.MinimumY);
+            double y1 = (bv - viewport.MinimumY) / (viewport.MaximumY - viewport.MinimumY);
             double dx = x1 - x0;
             double dy = y1 - y0;
-            if (!double.IsFinite(y0) || !double.IsFinite(y1) || !double.IsFinite(dy))
+            if (!double.IsFinite(x0) || !double.IsFinite(x1) || !double.IsFinite(dx)
+                || !double.IsFinite(y0) || !double.IsFinite(y1) || !double.IsFinite(dy))
             {
                 throw new ArgumentOutOfRangeException(nameof(series), "Projection exceeds finite arithmetic.");
             }

@@ -1,17 +1,17 @@
 using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
-using ChartWidget = Lumyte.UI.Charts.Compose.Definitions.TimeSeriesChart;
+using ChartWidget = Lumyte.UI.Charts.Compose.Definitions.LineChart;
 
 namespace Lumyte.UI.Charts;
 
 /// <summary>Owns clipped geometry and retained drawing for a mounted plot.</summary>
-public class TimeSeriesChartElement : UiElement<ChartWidget>
+public class LineChartElement : UiElement<ChartWidget>
 {
     private IReadOnlyList<ChartSegment>[] _geometry = [];
 
-    /// <summary>Initializes a new instance of the <see cref="TimeSeriesChartElement"/> class.</summary>
+    /// <summary>Initializes a new instance of the <see cref="LineChartElement"/> class.</summary>
     /// <param name="widget">The passive declaration.</param>
-    protected internal TimeSeriesChartElement(ChartWidget widget)
+    protected internal LineChartElement(ChartWidget widget)
         : base(widget)
     {
     }
@@ -34,7 +34,7 @@ public class TimeSeriesChartElement : UiElement<ChartWidget>
     protected override Vector2 LayoutOverride(UiBoxConstraints constraints)
     {
         // Build before publication of this layout; recording only reads immutable geometry.
-        _geometry = Widget.Series.Select(series => TimeSeriesGeometry.Build(series, Widget.Viewport)).ToArray();
+        _geometry = Widget.Series.Select(series => LineChartGeometry.Build(series, Widget.Viewport)).ToArray();
         return constraints.Constrain(new(320, 160));
     }
 

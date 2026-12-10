@@ -3,14 +3,14 @@ using Lumyte.Mathematics.Colors;
 namespace Lumyte.UI.Charts;
 
 /// <summary>An immutable copied series, independent of a mounted chart and its producer.</summary>
-public sealed class TimeSeries
+public sealed class ChartSeries
 {
-    /// <summary>Initializes a new instance of the <see cref="TimeSeries"/> class.</summary>
+    /// <summary>Initializes a new instance of the <see cref="ChartSeries"/> class.</summary>
     /// <param name="key">The nonempty stable series key.</param>
     /// <param name="name">The explicit display name.</param>
-    /// <param name="points">Strictly increasing instants, with null gaps.</param>
+    /// <param name="points">Ordered X/Y points, with null Y gaps.</param>
     /// <param name="color">The explicit unit sRGB color.</param>
-    public TimeSeries(string key, string name, IEnumerable<TimeSeriesPoint> points, SRgba<float> color)
+    public ChartSeries(string key, string name, IEnumerable<ChartPoint> points, SRgba<float> color)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentNullException.ThrowIfNull(name);
@@ -21,12 +21,12 @@ public sealed class TimeSeries
             throw new ArgumentOutOfRangeException(nameof(color));
         }
 
-        TimeSeriesPoint[] copy = points.ToArray();
+        ChartPoint[] copy = points.ToArray();
         for (int i = 0; i < copy.Length; i++)
         {
-            if ((copy[i].Value is double value && !double.IsFinite(value)) || (i > 0 && copy[i].Time <= copy[i - 1].Time))
+            if (!double.IsFinite(copy[i].X) || (copy[i].Y is double value && !double.IsFinite(value)))
             {
-                throw new ArgumentException("Values must be finite and instants strictly increasing.", nameof(points));
+                throw new ArgumentException("X must be finite; Y must be finite or null.", nameof(points));
             }
         }
 
@@ -43,7 +43,7 @@ public sealed class TimeSeries
     public string Name { get; }
 
     /// <summary>Gets the immutable observations.</summary>
-    public IReadOnlyList<TimeSeriesPoint> Points { get; }
+    public IReadOnlyList<ChartPoint> Points { get; }
 
     /// <summary>Gets the series color.</summary>
     public SRgba<float> Color { get; }
