@@ -13,6 +13,143 @@ namespace Lumyte.Graphics.Tests;
 /// <summary>Checks revision-driven stable node pages through the public common pipeline path.</summary>
 public sealed class RetainedPipelineUploadTests
 {
+    /// <summary>Camera movement changes draw placement without retransferring local analytic geometry.</summary>
+    /// <param name="pathGeometry">Uses the general path record instead of a simple primitive.</param>
+    /// <param name="unbounded">Disables scene culling without disabling local geometry reuse.</param>
+    /// <param name="transformed">Uses an affine local placement and translated scope.</param>
+    /// <returns>The completed camera checks.</returns>
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(true, true, true)]
+    public async Task ScopedCameraReusesGeometryAsync(bool pathGeometry, bool unbounded, bool transformed)
+    {
+        using var device = new CpuGraphicsDevice();
+        using var resources = new DrawingPipelineResources2D(device);
+        TextureDesc description = Description();
+        using IGraphicsTexture target = device.CreateTexture(description);
+        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
+        using DrawingRenderer2D renderer = new StandardDrawingPipelineBuilder2D().Build(session);
+        using var scene = new DrawingScene2D();
+        DrawingViewport2D viewport = scene.AddViewport(scene.Root, 0, new(8, 0, 32, 4));
+        DrawList2D content = Content(0, 1);
+        if (pathGeometry)
+        {
+            var canvas = new Canvas2D();
+            canvas.Begin();
+            var path = new PathBuilder2D();
+            path.MoveTo(new(0, 0));
+            path.LineTo(new(8, 0));
+            path.LineTo(new(8, 4));
+            path.LineTo(new(0, 4));
+            path.Close();
+            canvas.FillPath(path.Build(), new SRgba<float>(1, 0, 0, 1));
+            content = canvas.End();
+        }
+
+        DrawingNodeId2D node = viewport.Insert(0, content, unbounded ? null : new(0, 0, 8, 4));
+        if (transformed)
+        {
+            var clip = new PathBuilder2D();
+            clip.MoveTo(new(0, 0));
+            clip.LineTo(new(8, 0));
+            clip.LineTo(new(0, 4));
+            clip.Close();
+            scene.SetClip(node, clip.Build());
+            scene.SetClip(scene.Root, clip.Build());
+            scene.SetTransform(node, Matrix3x2.CreateRotation(0.1f) * Matrix3x2.CreateTranslation(0.5f, 0));
+            scene.SetTransform(viewport.Node, Matrix3x2.CreateRotation(0.1f) * Matrix3x2.CreateScale(1.2f, 0.8f) * Matrix3x2.CreateTranslation(3, 0));
+            viewport.SetBounds(new(8.13f, 0.17f, 32.27f, 3.63f));
+        }
+
+        var definition = new Definition(renderer, resources);
+        await FrameAsync(session, definition, scene, Target(target, description));
+        viewport.SetCamera(new(2, 0, 1));
+        device.ResetCounters();
+        await FrameAsync(session, definition, scene, Target(target, description));
+        Assert.Equal(0, device.Counters.UploadedBytes);
+        Assert.Equal(0, device.Counters.Copies);
+        viewport.SetBounds(new(10, 0, 30, 4));
+        device.ResetCounters();
+        await FrameAsync(session, definition, scene, Target(target, description));
+        Assert.Equal(0, device.Counters.UploadedBytes);
+    }
+
+    /// <summary>Higher magnification refreshes curved geometry once; panning and lower precision requests reuse it.</summary>
+    /// <returns>The completed precision-band checks.</returns>
+    [Fact]
+    public async Task ScopedCurvePrecisionBandRefreshesOnlyWhenNeededAsync()
+    {
+        using var device = new CpuGraphicsDevice();
+        using var resources = new DrawingPipelineResources2D(device);
+        TextureDesc description = Description();
+        using IGraphicsTexture target = device.CreateTexture(description);
+        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
+        using DrawingRenderer2D renderer = new StandardDrawingPipelineBuilder2D().Build(session);
+        using var scene = new DrawingScene2D();
+        DrawingViewport2D viewport = scene.AddViewport(scene.Root, 0, new(0, 0, 64, 4));
+        var path = new PathBuilder2D();
+        path.MoveTo(new(0, 0));
+        path.CubicTo(new(0, 1), new(1, 1), new(1, 0));
+        path.Close();
+        Path2D curve = path.Build();
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        canvas.ClipPath(curve);
+        canvas.FillPath(curve, new SRgba<float>(1, 0, 0, 1));
+        viewport.Insert(0, canvas.End(), new(0, 0, 1, 1));
+        var definition = new Definition(renderer, resources);
+        await FrameAsync(session, definition, scene, Target(target, description));
+        viewport.SetCamera(new(0, 0.5, 256));
+        device.ResetCounters();
+        await FrameAsync(session, definition, scene, Target(target, description));
+        Assert.True(device.Counters.UploadedBytes > 0);
+        viewport.SetCamera(new(0.01, 0.5, 256));
+        device.ResetCounters();
+        await FrameAsync(session, definition, scene, Target(target, description));
+        Assert.Equal(0, device.Counters.UploadedBytes);
+        viewport.SetCamera(new(0.01, 0.5, 128));
+        device.ResetCounters();
+        await FrameAsync(session, definition, scene, Target(target, description));
+        Assert.Equal(0, device.Counters.UploadedBytes);
+    }
+
+    /// <summary>Session pressure evicts invisible pages without deleting logical scene nodes.</summary>
+    /// <returns>The completed bounded traversal.</returns>
+    [Fact]
+    public async Task ScopedOffscreenPagesEvictUnderSessionBudgetAsync()
+    {
+        using var device = new CpuGraphicsDevice();
+        using var resources = new DrawingPipelineResources2D(device);
+        TextureDesc description = Description();
+        using IGraphicsTexture target = device.CreateTexture(description);
+        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new() { MaxResidentBytes = 262144 });
+        using DrawingRenderer2D renderer = new StandardDrawingPipelineBuilder2D().Build(session);
+        using var scene = new DrawingScene2D();
+        DrawingViewport2D viewport = scene.AddViewport(scene.Root, 0, new(0, 0, 8, 4));
+        DrawList2D content = Content(0, 128);
+        for (int i = 0; i < 64; i++)
+        {
+            DrawingNodeId2D node = viewport.Insert(i, content, new(0, 0, 8, 4));
+            viewport.SetWorldOffset(node, new(i * 100, 0));
+        }
+
+        var definition = new Definition(renderer, resources);
+        for (int i = 0; i < 64; i++)
+        {
+            viewport.SetCamera(new(i * 100, 0, 1));
+            await FrameAsync(session, definition, scene, Target(target, description));
+        }
+
+        viewport.SetCamera(new(0, 0, 1));
+        device.ResetCounters();
+        await FrameAsync(session, definition, scene, Target(target, description));
+        Assert.True(device.Counters.UploadedBytes > 0);
+        using DrawingSceneReadLease2D lease = scene.Borrow();
+        Assert.Equal(64, ((IDrawingSceneSource2D)lease).Entries.Count);
+    }
+
     /// <summary>Unchanged completed frames write no slots or geometry, while local revisions transfer only their node pages.</summary>
     /// <returns>The completed scene checks.</returns>
     [Fact]

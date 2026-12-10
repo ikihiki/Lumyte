@@ -34,11 +34,11 @@ internal static class DrawRecordAbi2D
         Check<ImagePaintData2D>(parameters, 128, [0, 16, 32, 48, 64, 68, 72, 76, 80, 84, 88, 92, 96, 112]);
         if (mode == 4)
         {
-            Check<SimpleDrawRangeArguments2D>(parameters, 64, [0, 16, 32, 36, 40, 48, 56, 60]);
+            Check<SimpleDrawRangeArguments2D>(parameters, 128, [0, 16, 32, 36, 40, 48, 56, 60, 64, 80, 96, 112]);
         }
         else
         {
-            Check<DrawRangeArguments2D>(parameters, 64, [0, 16, 32, 36, 40, 48, 56, 60]);
+            Check<DrawRangeArguments2D>(parameters, 128, [0, 16, 32, 36, 40, 48, 56, 60, 64, 80, 96, 112]);
         }
     }
 

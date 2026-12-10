@@ -38,6 +38,8 @@ public sealed class DrawingSceneReadLease2D : IDisposable, IDrawingSceneSource2D
         }
     }
 
+    internal DrawingScene2D Scene => _scene;
+
     /// <summary>Releases the read guard. Previously obtained views must no longer be consumed.</summary>
     public void Dispose()
     {

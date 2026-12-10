@@ -26,7 +26,26 @@ internal sealed class GraphicsRendererStorage(Action<long> reserve, Action<long>
 
     internal ArgumentTableOwnedPages ArgumentPages => _argumentPages ??= new(reserve, release);
 
-    internal GraphicsRendererStorage CreateIndependent() => new(reserve, release);
+    internal GraphicsRendererStorage CreateIndependent(Func<bool>? evict = null)
+    {
+        void ReserveWithEviction(long bytes)
+        {
+            while (true)
+            {
+                try
+                {
+                    reserve(bytes);
+                    return;
+                }
+                catch (InvalidOperationException failure) when (GraphicsResidentBudget.IsExceeded(failure) && evict is not null && evict())
+                {
+                    // Only completed, non-visible owners may be selected by the caller.
+                }
+            }
+        }
+
+        return new(ReserveWithEviction, release);
+    }
 
     internal void VisitRetained(Action<IDisposable> visit)
     {

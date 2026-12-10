@@ -9,6 +9,7 @@ internal sealed class DrawingProgram2D
     internal const int MaximumInstructions = 256;
     private readonly ShaderResources? _plan;
     private readonly bool _recordLowering;
+    private readonly float _precision;
     private readonly List<IGpuRef<IGraphicsTextureView>?> _textures = [];
     private readonly List<IGpuRef<IGraphicsSampler>?> _samplers = [];
     private readonly List<IGraphicsTextureView> _textureInputs = [];
@@ -23,6 +24,7 @@ internal sealed class DrawingProgram2D
     {
         _plan = plan;
         _recordLowering = recordLowering;
+        _precision = target.TessellationPrecision;
         _clips = clips ?? new(target);
         _pixelTransform = Matrix3x2.CreateScale(target.PixelScale) * Matrix3x2.CreateTranslation(-target.PixelOrigin);
     }
@@ -295,6 +297,12 @@ internal sealed class DrawingProgram2D
             return result;
         }
 
+        if (clip.Kind == NormalizedClipKind2D.Vector && _recordLowering && scissorInstalled)
+        {
+            _outerMaskAdmissionCells = clip.Mask.Length;
+            return result;
+        }
+
         if (clip.Kind == NormalizedClipKind2D.SampleMask)
         {
             uint first = (uint)Data.Count;
@@ -444,7 +452,7 @@ internal sealed class DrawingProgram2D
         }
 
         uint first = (uint)Data.Count;
-        foreach (PathFlattening2D.Contour contour in PathFlattening2D.Flatten(path, transform))
+        foreach (PathFlattening2D.Contour contour in PathFlattening2D.Flatten(path, transform, _precision))
         {
             for (int i = 0; i < contour.Points.Count; i++)
             {
@@ -463,7 +471,7 @@ internal sealed class DrawingProgram2D
     private uint Stroke(Path2D path, StrokeStyle2D style, Matrix3x2 transform)
     {
         uint first = (uint)Data.Count;
-        Data.AddRange(PathFlattening2D.Stroke(PathFlattening2D.Flatten(path, transform), style, transform));
+        Data.AddRange(PathFlattening2D.Stroke(PathFlattening2D.Flatten(path, transform, _precision), style, transform, _precision));
         return Add(Node(5, transform) with { First = first, Count = ((uint)Data.Count - first) / 3 });
     }
 

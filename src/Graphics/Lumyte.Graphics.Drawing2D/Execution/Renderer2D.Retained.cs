@@ -46,7 +46,7 @@ public sealed partial class Renderer2D
 
                 if (!clips.TryGetValue(command.State.Clip, out ClipStack2D? clip))
                 {
-                    var elements = parentClips.Select(c => new ClipElement2D(c.Path, c.Transform, c.Rule)).ToList();
+                    var elements = parentClips.Select(c => new ClipElement2D(c.Path, c.Transform, c.Rule) { IsDeviceSpace = c.DeviceSpace }).ToList();
                     elements.AddRange(command.State.Clip.Elements.Select(c => c with { Transform = c.Transform * transform }));
                     clip = new(elements);
                     clips.Add(command.State.Clip, clip);
@@ -98,6 +98,12 @@ public sealed partial class Renderer2D
             try
             {
                 imageResources = ImageResourceRegistry2D.Retain(source.Entries.Select(entry => entry.Content));
+                DrawingScene2D? liveScene = (source as DrawingSceneReadLease2D)?.Scene;
+                if (liveScene is not null)
+                {
+                    _retained.BindScene(liveScene);
+                }
+
                 _retained.BindStorageOwner(_resources);
                 frame = _retained.AcquireFrame();
                 RetainedDrawingCache2D.AssetList assets = frame.Assets;
@@ -107,7 +113,7 @@ public sealed partial class Renderer2D
 
                 // Capture only immutable page/property values. The source and its mutable lease
                 // are never captured by the returned frame or by cached GPU assets.
-                foreach (DrawingSceneEntry2D entry in source.Entries)
+                foreach (DrawingSceneEntry2D entry in source.Entries.Where(entry => entry.Visible))
                 {
                     if (entry.Content.RetainedPages.Count != 0)
                     {
@@ -117,7 +123,8 @@ public sealed partial class Renderer2D
                         DrawList2D[] pages = entry.Content.RetainedPages.Pages.ToArray();
                         var key = new RetainedDrawingCache2D.Key(pages, entry.Transform, entry.Clips.ToArray(), info.Description.Width, info.Description.Height, info.Description.Format, info.PixelScale, firstCommand, commandCount);
                         groups++;
-                        RetainedDrawingCache2D.Asset? cached = _retained.Take(key);
+                        DrawingNodeId2D owner = liveScene is null ? default : entry.Node;
+                        RetainedDrawingCache2D.Asset? cached = _retained.Take(key, owner, entry.ContentRevision);
                         if (cached is not null)
                         {
                             reused++;
@@ -181,7 +188,7 @@ public sealed partial class Renderer2D
 
                             _retained.CountCompilation();
                             compiled++;
-                            assets.Add(new(key, new RetainedBatchRun2D(batches, transformed.Commands.All(IsBuiltinRenderer))));
+                            assets.Add(new(key, new RetainedBatchRun2D(batches, transformed.Commands.All(IsBuiltinRenderer)), owner, entry.ContentRevision));
                         }
                         catch
                         {
