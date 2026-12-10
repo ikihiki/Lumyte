@@ -256,21 +256,27 @@ API HRESULT commands_timing_begin(Commands* commands) noexcept
     CHECK(buffer_create(commands->owner, 16, 2, 0, &commands->timing_readback, &address));
     CHECK(commands->owner->queue->GetTimestampFrequency(&commands->timing_frequency));
     if (!commands->timing_frequency)
+    {
         return E_FAIL;
+    }
     commands->list->EndQuery(commands->timing_queries.Get(), D3D12_QUERY_TYPE_TIMESTAMP, 0);
     return S_OK;
 }
 API HRESULT commands_timing_read(Commands* commands, double* milliseconds) noexcept
 {
     if (!commands->timing_queries || !commands->timing_frequency)
+    {
         return E_INVALIDARG;
+    }
     void* mapped = nullptr;
     CHECK(buffer_map(commands->timing_readback.Get(), 16, 1, &mapped));
     UINT64 ticks[2]{};
     std::memcpy(ticks, mapped, sizeof(ticks));
     buffer_unmap(commands->timing_readback.Get(), 0, 0);
     if (ticks[1] < ticks[0])
+    {
         return E_FAIL;
+    }
     *milliseconds = static_cast<double>(ticks[1] - ticks[0]) * 1000.0 / commands->timing_frequency;
     return S_OK;
 }
