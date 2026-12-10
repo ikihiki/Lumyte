@@ -59,7 +59,7 @@ Vulkan と同じ `IGraphicDevice`／command／encoder API を実装します。
 | --- | --- |
 | Buffer | Default／Upload／Readback、型付き・shader data、map、copy、Index／Indirect／SRV／UAV |
 | Texture | 2D、mip、array、color 10 形式、Depth32Float／Depth24Stencil8、view、明示的 copy |
-| Sampler／Argument Table | 論理 slot と参照、draw／dispatch ごとの immutable descriptor heap |
+| Sampler／Argument Table | 論理 slot と参照、device共有heap内のtable専用descriptor block |
 | Shader | Slang DXIL SM 6.6、root 定数、参照を含む shader data、オンライン／オフライン共通 ABI |
 | Graphics | clear／load／store、depth／stencil、blend、viewport／scissor、indexed／indirect draw |
 | Compute | root 引数、dispatch／indirect dispatch、GPU 書き込み |
@@ -208,3 +208,11 @@ Mesh PSO は従来の Preview partial-program collection を使用せず、両 c
 
 この追加経路の Windows native build／GPU 実行は Linux 開発環境では未確認です。
 portable admission test や shader compile の成功を native Mesh／Task 描画確認として数えないでください。
+
+## ArgumentTableのdescriptor保持と診断
+
+通常のshader helper bindingはArgumentTableごとに一つのdescriptor blockを保持する。同じtableの登録変更は対象slotを直接書き換え、blockの世代化、copy-on-write、GPU待機は行わない。Releaseは対象slotをnull descriptor（samplerは既定値）へ戻す。同一resource・範囲・accessの再登録ではdescriptor書込みも省く。bufferの内容だけを転送してもdescriptorは変えない。借用resourceの生存検査は各描画で続ける。
+
+物理heapはdeviceのpage poolで共有する。各blockは256 resource／16 sampler、1pageは128 block（32,768 resource／2,048 sampler）。tableと、それを使用した各command bufferがblockの割当を保持する。記録済みcommandへ更新前のdescriptorを保存する保証はない。最後の参照解放後にblockをpoolへ戻す。command bufferはGPU完了後に破棄する既存の寿命契約に従う。pageはdeviceの最大使用量まで保持し、blockをtable間で再利用する。同じpageの連続bindingではSetDescriptorHeapsも省く。既存のshader ABIと論理slot上限は変えない。
+
+GPUが使用するslotへの上書きの結果はDirect3D12へ委ねる。raw backendは競合検出や退避を行わない。`ValidationDevice`で包んだ場合は記録済み・実行中のtableへの既存登録の書込み／Release、および失効した登録参照の使用を`System.Diagnostics.Trace.TraceWarning`で通知し、更新や提出を続ける。詳細は[検証層](../Lumyte.Graphics.Validation/README.md#argumenttableの上書き警告)を参照する。native debug layerの有効化とは独立した機能である。

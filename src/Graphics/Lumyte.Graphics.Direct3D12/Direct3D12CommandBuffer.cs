@@ -5,6 +5,7 @@ namespace Lumyte.Graphics.Direct3D12;
 internal sealed unsafe partial class Direct3D12CommandBuffer : IGraphicsCommandBuffer
 {
     private readonly List<IDisposable> _bindings = [];
+    private readonly HashSet<Direct3D12ShaderBinding> _argumentBindings = [];
     private readonly Direct3D12Device _owner;
     private object? _active;
 
@@ -237,6 +238,7 @@ internal sealed unsafe partial class Direct3D12CommandBuffer : IGraphicsCommandB
         }
 
         _bindings.Clear();
+        _argumentBindings.Clear();
         State = CommandBufferState.Disposed;
     }
 
@@ -255,6 +257,14 @@ internal sealed unsafe partial class Direct3D12CommandBuffer : IGraphicsCommandB
         if (State != CommandBufferState.Disposed)
         {
             State = success ? CommandBufferState.Completed : CommandBufferState.Faulted;
+        }
+    }
+
+    internal void KeepArgumentBinding(Direct3D12ShaderBinding binding)
+    {
+        if (_argumentBindings.Add(binding))
+        {
+            _bindings.Add(binding.Retain());
         }
     }
 

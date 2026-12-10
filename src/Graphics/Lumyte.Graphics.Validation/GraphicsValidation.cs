@@ -481,6 +481,14 @@ public sealed class GraphicsValidation
 
     internal void CancelRegistration(object child) => _parents.Remove(child);
 
+    internal void WarnArgumentOverwrite(object table, int kind, uint slot)
+    {
+        if (_uses.Values.Any(uses => uses.Contains(table)))
+        {
+            System.Diagnostics.Trace.TraceWarning($"Validation: argument descriptor overwrite (kind={kind}, slot={slot}); a recorded or in-flight command references this table. The write proceeds without synchronization or descriptor versioning.");
+        }
+    }
+
     private static ulong End(ulong offset, ulong size) => size == ulong.MaxValue ? ulong.MaxValue : checked(offset + size);
 
     private static bool Writes(ResourceAccess access) => (access & (ResourceAccess.CopyWrite | ResourceAccess.ShaderWrite | ResourceAccess.ColorWrite | ResourceAccess.DepthStencilWrite | ResourceAccess.HostWrite)) != 0;
