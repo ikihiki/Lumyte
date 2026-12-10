@@ -1,10 +1,6 @@
 name: CI runtime container experiment
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - 'tools/ci/container/**'
-      - '.github/workflows/ci-container-experiment.yml'
 permissions:
   contents: read
 concurrency:

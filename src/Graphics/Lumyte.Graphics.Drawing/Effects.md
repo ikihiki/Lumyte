@@ -23,8 +23,8 @@ EffectImage output = graph.AppendPostProcess(scene,
     exposure: 0.5f, saturation: 0.8f, vignette: 0.3f, toneMap: true);
 graph.MarkOutput(output.Texture);
 using var plan = graph.Compile();
-plan.Record(commands);
-// commands.Finish、Submit、実際の GPU 完了後に plan を Dispose。
+await plan.ExecuteAsync();
+// ExecuteAsyncがGPU完了と内部command/submissionの解放まで待つ。その後planをDisposeする。
 ```
 
 `sceneHandle` は同じ graph へ import、または graph 内で生成・描画した texture です。

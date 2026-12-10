@@ -1,3 +1,5 @@
+using Lumyte.Graphics.Abstractions;
+
 namespace Lumyte.Graphics.Pipelines;
 
 /// <summary>Provides scoped ownership and logical outputs without exposing native resources.</summary>
@@ -24,6 +26,8 @@ public sealed partial class GraphicsCpuStageContext
             return _context.Device;
         }
     }
+
+    internal bool HasSession => _context.HasSession;
 
     /// <summary>Transfers partial ownership immediately to this invocation.</summary>
     /// <param name="owner">The owner retained until recording consumers retire.</param>
@@ -55,6 +59,19 @@ public sealed partial class GraphicsCpuStageContext
     {
         Check();
         return (GraphicsResourceDescriptor<TResource>)_scope.Check(resource).Descriptor;
+    }
+
+    internal void OwnRecording(Func<IDisposable> create)
+    {
+        Check();
+        _context.OwnRecording(create);
+    }
+
+    internal T AcquireNative<T>(SessionSignature descriptor, long bytes, Func<T> create, Action<T> own)
+        where T : IDisposable
+    {
+        Check();
+        return _context.AcquireNative(descriptor, bytes, create, own);
     }
 
     internal void Close() => _active = false;

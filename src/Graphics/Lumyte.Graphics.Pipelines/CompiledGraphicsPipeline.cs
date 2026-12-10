@@ -4,8 +4,8 @@ using Lumyte.Graphics.Abstractions;
 namespace Lumyte.Graphics.Pipelines;
 
 /// <summary>Owns temporary allocations and an immutable one-shot recording plan.</summary>
-/// <remarks>Dispose after GPU completion, or after discarding the recording command buffer on failure.</remarks>
-public sealed partial class CompiledGraphicsPipeline : IDisposable
+/// <remarks>ExecuteAsync owns commands through GPU completion; DisposeAsync retries uncertain retirement without blocking synchronous disposal.</remarks>
+public sealed partial class CompiledGraphicsPipeline : IDisposable, IAsyncDisposable
 {
     private readonly GraphicsPipelineBuilder _owner;
     private readonly PipelineShaderResourceOwner? _shaderResourceOwner;
@@ -21,6 +21,9 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
     private readonly List<PlannedBarrier> _exports = [];
     private List<IGraphicsPipelineLifetime>? _lifetimes;
     private IGraphicsCommandBuffer? _commands;
+    private GraphicsOwnedExecution? _execution;
+    private bool _executing;
+    private bool _gpuCompleted;
     private bool _recorded;
     private bool _recording;
     private bool _successful;
@@ -33,16 +36,32 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
         Run = run;
         _profileRunId = GraphicsPipelineProfiling.CurrentRunId;
         _profileFrameId = GraphicsPipelineProfiling.CurrentFrameId;
+        GraphicsPipelinePass[] live = order.Select(index => declared[index]).ToArray();
         foreach (GraphicsPipelineResource resource in resources)
         {
-            _states.Add(resource, (resource.InitialState, resource.InitialScope));
+            (TextureState State, BarrierScope Scope) initial = (resource.InitialState, resource.InitialScope);
+            if (resource.IsTransient && resource.RendererStorage is { } data)
+            {
+                resource.OwnedAllocation = resource.RequestOwnedAllocation(data);
+                if (resource.OwnedAllocation is { Reusing: true, State: { } retainedOwned } && !FirstUseIsHostWrite(live, resource))
+                {
+                    initial = retainedOwned;
+                }
+            }
+
+            if (resource.IsTransient && resource is not GraphicsPipelineSampler && resource.SessionAssets is { } assets &&
+                !FirstUseIsHostWrite(live, resource) && assets.TryGetState(owner.SessionResourceKey(resource), out (TextureState State, BarrierScope Scope) retained))
+            {
+                initial = retained;
+            }
+
+            _states.Add(resource, initial);
             if (resource.Allocation is object allocation)
             {
                 _allocations.Add(resource, allocation);
             }
         }
 
-        GraphicsPipelinePass[] live = order.Select(index => declared[index]).ToArray();
         var initialized = resources.Where(resource => resource.InitiallyInitialized).ToHashSet();
         for (int index = 0; index < live.Length; index++)
         {
@@ -132,7 +151,7 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
     /// <summary>Gets requested detached descriptions, or null when not requested or over the capture byte limit.</summary>
     public GraphicsPipelineSnapshot? Snapshot { get; }
 
-    internal PipelineShaderResourceOwner? ShaderResourceOwner => _shaderResourceOwner;
+    internal List<string> ExecutionStages { get; } = [];
 
     /// <summary>Gets the planned final texture state without querying the GPU.</summary>
     /// <param name="texture">A handle present at compilation.</param>
@@ -152,19 +171,19 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
         return _states[resource].Scope;
     }
 
-    /// <summary>Gets a retained texture output after successful recording.</summary>
+    /// <summary>Gets a retained texture output after successful GPU completion through ExecuteAsync.</summary>
     /// <param name="texture">The explicitly marked or exported output.</param>
-    /// <returns>The allocation, valid until its owner is disposed; GPU completion remains explicit.</returns>
+    /// <returns>The allocation, valid until its owner is disposed; ExecuteAsync has confirmed GPU completion.</returns>
     public IGraphicsTexture GetTexture(GraphicsPipelineTexture texture) => (IGraphicsTexture)GetOutput(texture);
 
-    /// <summary>Gets a retained typed buffer output after successful recording.</summary>
+    /// <summary>Gets a retained typed buffer output after successful GPU completion through ExecuteAsync.</summary>
     /// <typeparam name="T">The unmanaged element type.</typeparam>
     /// <param name="buffer">The explicitly marked or exported output.</param>
     /// <returns>The allocation, valid until its owner is disposed.</returns>
     public IGraphicsBuffer<T> GetBuffer<T>(GraphicsPipelineBuffer<T> buffer)
         where T : unmanaged => (IGraphicsBuffer<T>)GetOutput(buffer);
 
-    /// <summary>Gets a retained imported shader data output after successful recording.</summary>
+    /// <summary>Gets a retained imported shader data output after successful GPU completion through ExecuteAsync.</summary>
     /// <typeparam name="T">The application shader data structure.</typeparam>
     /// <param name="buffer">The explicitly marked or exported output.</param>
     /// <returns>The caller-owned allocation.</returns>
@@ -185,25 +204,23 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
         (_lifetimes ??= []).Add(lifetime);
     }
 
-    /// <summary>Allocates live temporary resources and records barriers and callbacks once.</summary>
-    /// <param name="commands">A same-device recording command buffer outside any active encoder.</param>
-    /// <remarks>Does not finish, submit or wait. On failure discard commands before disposing this plan.</remarks>
-    public void Record(IGraphicsCommandBuffer commands)
+    /// <summary>Executes this one-shot plan and awaits successful GPU completion with internally owned commands.</summary>
+    /// <param name="cancellationToken">Cancels before submission, or is propagated after submitted work has drained.</param>
+    /// <returns>Completion of GPU work and owned handle cleanup.</returns>
+    public ValueTask ExecuteAsync(CancellationToken cancellationToken = default) => ExecuteCoreAsync(null, cancellationToken);
+
+    /// <summary>Drains uncertain submitted work before retrying owned cleanup; never disposes the borrowed device.</summary>
+    /// <returns>The asynchronous retirement.</returns>
+    public async ValueTask DisposeAsync()
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_lifetimes?.OfType<IGraphicsPipelineAsyncPreparation>().Any(lifetime => lifetime.RequiresAsyncPreparation) == true)
+        if (_executing)
         {
-            throw new InvalidOperationException("Use RecordAsync for asynchronous preparation.");
+            throw new InvalidOperationException("Await execution before disposal.");
         }
 
-        RecordCoreAsync(commands, false, default).GetAwaiter().GetResult();
+        await DrainExecutionAsync().ConfigureAwait(false);
+        Dispose();
     }
-
-    /// <summary>Awaits live preparation before recording any commands; topology is already fixed and culled.</summary>
-    /// <param name="commands">A same-device recording command buffer outside any active encoder.</param>
-    /// <param name="cancellationToken">Cancels preparation; discard commands before retirement on failure.</param>
-    /// <returns>The one-shot preparation and recording operation.</returns>
-    public ValueTask RecordAsync(IGraphicsCommandBuffer commands, CancellationToken cancellationToken = default) => RecordCoreAsync(commands, true, cancellationToken);
 
     /// <summary>Disposes owned views and temporary allocations without waiting or disposing imports.</summary>
     /// <exception cref="InvalidOperationException">The recording has not completed or been discarded.</exception>
@@ -214,15 +231,17 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
             return;
         }
 
-        if (_recording)
+        if (_recording || _executing)
         {
             throw new InvalidOperationException("Await recording completion before retiring its resources.");
         }
 
-        if (_commands is not null && _commands.State is not (CommandBufferState.Completed or CommandBufferState.Faulted or CommandBufferState.Disposed))
+        if (!_owner.SessionOwned && _commands is not null && _commands.State is not (CommandBufferState.Completed or CommandBufferState.Faulted or CommandBufferState.Disposed))
         {
             throw new InvalidOperationException("Complete GPU work or discard the command buffer before disposing its graph resources.");
         }
+
+        _execution?.Dispose();
 
         using GraphicsPipelineProfiling.ProfileScope? profile = GraphicsPipelineProfiling.Log.Begin(7, Run, _profileRunId, _profileFrameId, operation: 3);
         profile?.Add(10, 0);
@@ -274,6 +293,56 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
         }
     }
 
+    /// <summary>Allocates live temporary resources and records barriers and callbacks once.</summary>
+    /// <param name="commands">A same-device recording command buffer outside any active encoder.</param>
+    /// <remarks>Does not finish, submit or wait. On failure discard commands before disposing this plan.</remarks>
+    internal void Record(IGraphicsCommandBuffer commands)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_lifetimes?.OfType<IGraphicsPipelineAsyncPreparation>().Any(lifetime => lifetime.RequiresAsyncPreparation) == true)
+        {
+            throw new InvalidOperationException("Use RecordAsync for asynchronous preparation.");
+        }
+
+        RecordCoreAsync(commands, false, default).GetAwaiter().GetResult();
+    }
+
+    /// <summary>Awaits live preparation before recording any commands; topology is already fixed and culled.</summary>
+    /// <param name="commands">A same-device recording command buffer outside any active encoder.</param>
+    /// <param name="cancellationToken">Cancels preparation; discard commands before retirement on failure.</param>
+    /// <returns>The one-shot preparation and recording operation.</returns>
+    internal ValueTask RecordAsync(IGraphicsCommandBuffer commands, CancellationToken cancellationToken = default) => RecordCoreAsync(commands, true, cancellationToken);
+
+    internal async ValueTask ExecuteCoreAsync(Action<IGraphicsCommandBuffer>? completed, CancellationToken token)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        IGraphicDevice device = _owner.Device ?? throw new InvalidOperationException("Graphics execution requires a bound device.");
+        if (_recorded || _executing || _execution is not null)
+        {
+            throw new InvalidOperationException("A graphics plan executes once without overlapping calls.");
+        }
+
+        token.ThrowIfCancellationRequested();
+        _executing = true;
+        _execution = new(device);
+        try
+        {
+            void Publish(IGraphicsCommandBuffer commands)
+            {
+                _gpuCompleted = true;
+                completed?.Invoke(commands);
+            }
+
+            await _execution.ExecuteAsync(() => RecordCoreAsync(null, true, token, _execution, Publish), token).ConfigureAwait(false);
+        }
+        finally
+        {
+            _executing = false;
+        }
+    }
+
+    internal ValueTask DrainExecutionAsync() => _execution?.DrainAsync() ?? ValueTask.CompletedTask;
+
     internal bool ContainsAllocation(object allocation) => _allocations.Values.Any(value => ReferenceEquals(value, allocation));
 
     internal object Resolve(GraphicsPipelineResource resource)
@@ -282,7 +351,15 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
         return _allocations[resource];
     }
 
-    internal IGraphicsTextureView CreateView(GraphicsPipelineTexture resource, TextureViewDesc? desc, object? invocation = null)
+    internal bool SessionWrote(GraphicsPipelineTexture resource) => _passes.Any(pass => pass.Uses.Any(use => pass.Identity.Executes(use) && ReferenceEquals(use.Resource, resource) && (use.Scope.Access & (ResourceAccess.CopyWrite | ResourceAccess.ShaderWrite | ResourceAccess.ColorWrite | ResourceAccess.DepthStencilWrite)) != 0));
+
+    internal PipelineShaderResourceOwner? ShaderResourceOwner(GraphicsPipelinePass pass)
+    {
+        object? key = pass.RendererStorage is { RetainedMode: true } data ? data : pass.SessionScope;
+        return key is not null && _owner.ScopedShaderOwners.TryGetValue(key, out PipelineShaderResourceOwner? owner) ? owner : _shaderResourceOwner;
+    }
+
+    internal IGraphicsTextureView CreateView(GraphicsPipelineTexture resource, TextureViewDesc? desc, object? invocation = null, bool sampled = false)
     {
         var texture = (IGraphicsTexture)Resolve(resource);
         desc ??= new();
@@ -296,6 +373,11 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
             MipLevelCount = desc.MipLevelCount ?? (texture.MipLevels - desc.BaseMipLevel),
             ArrayLayerCount = desc.ArrayLayerCount ?? (desc.Dimension == TextureViewDimension.D2 ? 1u : desc.Dimension == TextureViewDimension.Cube ? 6u : texture.ArrayLayers - desc.BaseArrayLayer),
         };
+        if (sampled && invocation is GraphicsPipelineTemplateInstance { RendererStorage: { RetainedMode: true, RetainedView: { } retainedView } })
+        {
+            return retainedView(texture, normalized);
+        }
+
         (object? Invocation, GraphicsPipelineTexture Texture, TextureViewDesc Description) key = (invocation, resource, normalized);
         if (_viewCache.TryGetValue(key, out IGraphicsTextureView? existing))
         {
@@ -307,10 +389,71 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
             throw new InvalidOperationException("Compiled plan exceeds the 4096 declared view budget.");
         }
 
-        IGraphicsTextureView view = texture.CreateView(normalized);
-        _views.Add(view);
+        // Managed-image views share the allocation's owner, so another renderer never retains a child
+        // view that prevents the producing owner from releasing its texture. Imported images remain borrowed.
+        GraphicsSessionAssets? viewAssets = resource.RendererStorage is not null || invocation is GraphicsPipelineTemplateInstance { RendererStorage: not null } ? null : resource.IsTransient ? resource.SessionAssets : invocation is GraphicsPipelineTemplateInstance instance ? instance.SessionAssets : resource.SessionAssets;
+        GraphicsRendererStorage? viewOwner = resource.RendererStorage ?? (invocation as GraphicsPipelineTemplateInstance)?.RendererStorage;
+        if (viewOwner is not null)
+        {
+            _owned.Add(viewOwner.ReserveRecording());
+        }
+
+        IGraphicsTextureView view;
+        if (viewAssets is { } assets)
+        {
+            using var signature = new SessionSignatureBuilder("view/v1");
+            signature.AddReference(texture);
+            signature.Add(normalized);
+            view = assets.Acquire(signature.Finish(), 0, () => texture.CreateView(normalized));
+        }
+        else
+        {
+            view = texture.CreateView(normalized);
+        }
+
+        if (viewAssets is null)
+        {
+            _views.Add(view);
+        }
+
         _viewCache.Add(key, view);
         return view;
+    }
+
+    internal void PublishSessionStates()
+    {
+        foreach (GraphicsPipelineResource resource in _allocations.Keys)
+        {
+            if (resource.OwnedAllocation is { } owned)
+            {
+                owned.Publish(_states[resource]);
+            }
+
+            if (resource.IsTransient && resource is not GraphicsPipelineSampler && resource.SessionAssets is { } assets)
+            {
+                assets.PublishState(_owner.SessionResourceKey(resource), _states[resource]);
+            }
+        }
+    }
+
+    private static bool FirstUseIsHostWrite(GraphicsPipelinePass[] passes, GraphicsPipelineResource resource)
+    {
+        foreach (GraphicsPipelinePass pass in passes)
+        {
+            IReadOnlyList<GraphicsPipelineUse> uses = pass.Uses;
+            for (int index = 0; index < uses.Count; index++)
+            {
+                GraphicsPipelineUse use = uses[index];
+                if (ReferenceEquals(use.Resource, resource) && pass.Executes(use))
+                {
+                    // Preparation already performs this write before command submission.
+                    // Its current host write supersedes the previous GPU read scope.
+                    return (use.Scope.Access & ResourceAccess.HostWrite) != 0;
+                }
+            }
+        }
+
+        return false;
     }
 
     private static BarrierScope FollowingReaderScope(IReadOnlyList<GraphicsPipelinePass> passes, int passIndex, GraphicsPipelineUse current, GraphicsPipelineUse[] exports)
@@ -369,7 +512,7 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
         return bytes;
     }
 
-    private ValueTask RecordCoreAsync(IGraphicsCommandBuffer commands, bool asynchronous, CancellationToken cancellationToken)
+    private ValueTask RecordCoreAsync(IGraphicsCommandBuffer? commands, bool asynchronous, CancellationToken cancellationToken, GraphicsOwnedExecution? owned = null, Action<IGraphicsCommandBuffer>? completed = null)
     {
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _ = CompleteAsync();
@@ -381,8 +524,12 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
             try
             {
                 ObjectDisposedException.ThrowIf(_disposed, this);
-                ArgumentNullException.ThrowIfNull(commands);
-                if (_recorded || commands.State != CommandBufferState.Recording)
+                if (owned is null)
+                {
+                    ArgumentNullException.ThrowIfNull(commands);
+                }
+
+                if (_recorded || (commands is not null && commands.State != CommandBufferState.Recording))
                 {
                     throw new InvalidOperationException("Plan must be unused and command buffer must be recording.");
                 }
@@ -399,7 +546,7 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
                 _recorded = true;
                 _commands = commands;
                 IGraphicsPipelineObserver? observer = _owner.Observer is { IsEnabled: true } ? _owner.Observer : null;
-                using IDisposable? diagnostic = observer?.Begin(Run, "record");
+                IDisposable? diagnostic = observer?.Begin(Run, "record");
                 long started = observer is null ? 0 : Stopwatch.GetTimestamp();
                 GraphicsPipelineProfiling.ProfileScope? profile = GraphicsPipelineProfiling.Log.Begin(5, Run, _profileRunId, _profileFrameId, operation: 2);
                 profile?.Add(7, 0);
@@ -409,29 +556,36 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
                 _recording = true;
                 try
                 {
-                    using var execution = new RecordingEnvironment(this, commands, asynchronous, cancellationToken);
+                    void Recorded()
+                    {
+                        _successful = true;
+                        profile?.Complete();
+                        profile?.Dispose();
+                        observer?.Recorded(Run, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                        diagnostic?.Dispose();
+                        diagnostic = null;
+                        operationOutcome = 0;
+                    }
+
+                    using var execution = new RecordingEnvironment(this, commands, asynchronous, cancellationToken, owned, completed, Recorded);
                     work = execution.ExecuteAsync().AsTask();
                     await work.ConfigureAwait(false);
-                    _successful = true;
-                    profile?.Complete();
-                    profile?.Dispose();
-                    observer?.Recorded(Run, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-                    operationOutcome = 0;
                 }
                 catch (Exception exception)
                 {
-                    operationOutcome = work?.IsCanceled == true ? 1 : 2;
                     if (!_successful)
                     {
+                        operationOutcome = work?.IsCanceled == true ? 1 : 2;
                         profile?.Fail(exception);
+                        observer?.Failed(Run, "record", exception);
                     }
 
-                    observer?.Failed(Run, "record", exception);
                     throw;
                 }
                 finally
                 {
                     _recording = false;
+                    diagnostic?.Dispose();
                     profile?.Dispose();
                     if (profile is not null)
                     {
@@ -531,9 +685,16 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
         using GraphicsPipelineProfiling.ProfileScope? profile = GraphicsPipelineProfiling.Log.BeginChild(6);
         try
         {
-            IDisposable allocation = resource.Create(_owner.Device!);
+            bool retainedSampler = resource is GraphicsPipelineSampler { Key: SamplerDesc } && resource.RendererStorage is { RetainedMode: true };
+            IDisposable allocation = retainedSampler ? resource.RendererStorage!.RetainedSampler(_owner.Device!, (SamplerDesc)((GraphicsPipelineSampler)resource).Key) : resource.OwnedAllocation is { } owned ? owned.Acquire(_owner.Device!) : resource.SessionAssets is { } assets
+                ? assets.Acquire(_owner.SessionResourceKey(resource), resource.SessionBytes, () => resource.Create(_owner.Device!))
+                : resource.Create(_owner.Device!);
             GraphicsPipelineProfiling.Count(7);
-            _owned.Add(allocation);
+            if (!retainedSampler && resource.SessionAssets is null && resource.OwnedAllocation is null)
+            {
+                _owned.Add(allocation);
+            }
+
             _allocations.Add(resource, allocation);
             profile?.Complete();
         }
@@ -547,9 +708,12 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable
     private object GetOutput(GraphicsPipelineResource resource)
     {
         CheckResource(resource);
-        if (!_successful || !_outputs.Contains(resource))
+
+        // Internal recording fixtures have no owned execution; public runs require actual GPU success.
+        bool completed = _execution is null ? _successful : _gpuCompleted;
+        if (_executing || !completed || !_outputs.Contains(resource))
         {
-            throw new InvalidOperationException("Only explicit outputs of a successfully recorded plan can be retrieved.");
+            throw new InvalidOperationException("Only explicit outputs of a successfully GPU-completed plan can be retrieved.");
         }
 
         return Resolve(resource);

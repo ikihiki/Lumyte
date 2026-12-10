@@ -72,6 +72,8 @@ public partial class GraphicsPipelineBuilder
         }
     }
 
+    internal GraphicsPipelineTexture? SessionImportedTexture(Lumyte.Graphics.Abstractions.IGraphicsTexture texture) => _resources.OfType<GraphicsPipelineTexture>().FirstOrDefault(resource => ReferenceEquals(resource.Allocation, texture));
+
     internal GraphicsPipelineTexture BindInputTexture(GraphicsNativeInput input)
     {
         if (input.Resource is GraphicsPipelineTexture linked)

@@ -1,3 +1,4 @@
+using System.Reflection;
 using Lumyte.Graphics.Abstractions;
 using Xunit;
 
@@ -215,6 +216,55 @@ public sealed class TypedDecoratorTests
         await buffer.MapAsync();
         Assert.Throws<ArgumentException>(() => buffer.CopyFrom([new TypedSamplerValue(reference)]));
         Assert.Empty(backend.NativeReferences);
+    }
+
+    /// <summary>Scoped validation references unwrap only after their lifetime guard succeeds.</summary>
+    /// <returns>The asynchronous assertions.</returns>
+    [Fact]
+    public async Task ScopedReferencePreservesValidationAndLifetimeGuardAsync()
+    {
+        var backend = new TypedBackend();
+        using var device = new ValidationDevice(backend);
+        using IGraphicsSampler sampler = device.CreateSampler(new());
+        using IArgumentTable table = device.CreateArgumentTable(new() { SamplerCapacity = 1 });
+        bool closed = false;
+        IGpuRef<IGraphicsSampler> scoped = Scope(table.WriteSampler(0, sampler), () =>
+        {
+            if (closed)
+            {
+                throw new InvalidOperationException("closed invocation");
+            }
+        });
+        using IGraphicsShaderDataBuffer<TypedSamplerValue> buffer = Create<TypedSamplerValue>(device, TypedBackend.Artifact(true), 1, MemoryPreference.Upload);
+        await buffer.MapAsync();
+        buffer.CopyFrom([new TypedSamplerValue(scoped)]);
+        Assert.Same(backend.Table!.LastReference, Assert.Single(backend.NativeReferences));
+        closed = true;
+        Assert.Throws<InvalidOperationException>(() => buffer.CopyFrom([new TypedSamplerValue(scoped)]));
+        Assert.Single(backend.NativeReferences);
+    }
+
+    /// <summary>A live scope cannot launder a foreign validation domain into the destination writer.</summary>
+    /// <returns>The asynchronous assertions.</returns>
+    [Fact]
+    public async Task ScopedForeignReferenceStillRejectsBeforeNativeWriteAsync()
+    {
+        var backend = new TypedBackend();
+        using var device = new ValidationDevice(backend);
+        using var foreign = new ValidationDevice(new TypedBackend());
+        using IGraphicsSampler sampler = foreign.CreateSampler(new());
+        using IArgumentTable table = foreign.CreateArgumentTable(new() { SamplerCapacity = 1 });
+        IGpuRef<IGraphicsSampler> scoped = Scope(table.WriteSampler(0, sampler), () => { });
+        using IGraphicsShaderDataBuffer<TypedSamplerValue> buffer = Create<TypedSamplerValue>(device, TypedBackend.Artifact(true), 1, MemoryPreference.Upload);
+        await buffer.MapAsync();
+        Assert.Throws<ArgumentException>(() => buffer.CopyFrom([new TypedSamplerValue(scoped)]));
+        Assert.Empty(backend.NativeReferences);
+    }
+
+    private static IGpuRef<IGraphicsSampler> Scope(IGpuRef<IGraphicsSampler> reference, Action validate)
+    {
+        Type type = typeof(IGpuRef<>).Assembly.GetType("Lumyte.Graphics.Abstractions.ScopedGpuReference`1")!.MakeGenericType(typeof(IGraphicsSampler));
+        return (IGpuRef<IGraphicsSampler>)Activator.CreateInstance(type, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance, null, [reference, validate], null)!;
     }
 
     private static IGraphicsShaderDataBuffer<T> Create<T>(ValidationDevice device, ShaderArtifact artifact, ulong count, MemoryPreference memory = MemoryPreference.Automatic)

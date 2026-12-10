@@ -212,3 +212,20 @@ MapのCPU内容cacheは、既定で汎用の仮想viewportを使う。`LUMYTE_VI
 `LUMYTE_MAP_PAN_STRESS=16`を指定して`--navigation-check <directory>`を実行すると、先に大きなパンを128回連続再生し、元のカメラへ戻って描画完了を確認する。設定値は1〜128組へ制限され、一組は水平方向、垂直方向、正負4096×2048pxへの移動を含む8回のパンである。
 
 `LUMYTE_MAP_CACHE_REVISIT=1`では960pxパンして元のカメラへ戻り、2D準備回数と転送量の累計差分が0であることを検査する。2Dは元命令・CPU解析・GPUバッファを一つのcache項目で保持し、予算による退避も一緒に行う。既定上限はCPU・GPU各1GiB、1024資産で、`LUMYTE_2D_CACHE_CPU_BYTES`、`LUMYTE_2D_CACHE_GPU_BYTES`、`LUMYTE_2D_CACHE_ENTRIES`で変更できる。[保持範囲と検証](../../docs/performance/drawing2d-paired-preparation-cache.md)を参照。
+
+## Scene所有Viewportと共通Renderer
+
+`desktop --openfreemap --font <font.ttf> --map-detail Dense --scene-viewport`は、Mapのタイルローカル命令をScene所有Viewportへ登録し、共通`DrawingRenderer2D`と`GraphicsPipelineSession`で描画する。`--fill-method`とは同時指定しない。
+
+```csharp
+using DrawingRenderer2D renderer = new StandardDrawingPipelineBuilder2D
+{
+    Rasterization = DrawingRasterization2D.GpuScanline,
+}.Build(session);
+```
+
+`Standard`を指定してもSceneとMapの入力は同じである。単色パスのfillはGPU走査線、strokeはGPU patches、その他は標準部品を元の順序で実行する。現在の走査線資源は描画先各辺2048pxまでに制限される。レイヤー効果付きの即時命令は標準部品を使用する。
+
+`headless --openfreemap --font <font.ttf> --map-detail Dense --scene-viewport-profile <directory>`で静止、パン、往復、ズーム、取得完了後を計測する。`LUMYTE_FILL_BACKEND=Direct3D12`が既定である。`LUMYTE_SCENE_RASTERIZATION=Standard`で方式を交換する。`results.json`のrenderMillisecondsは準備・命令記録・送信・実GPU完了待ちの合計で、GPU timestampや画面提示のFPSではない。新規取得中のフレームはReady/Desiredも併せて確認する。
+
+Wgpuでは走査線の連続再利用を確認したが、別の標準Rendererによるパス描画と同一device上で交互に実行するとnative device lossが再現する。この混在比較は未解決であり、Direct3D12の比較結果と区別する。

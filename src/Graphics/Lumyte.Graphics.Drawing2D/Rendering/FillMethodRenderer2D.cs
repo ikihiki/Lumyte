@@ -209,6 +209,21 @@ internal sealed class FillMethodRenderer2D : IDisposable
         }
     }
 
+    internal async Task PrepareSceneAsync(DrawList2D source)
+    {
+        _geometryCopyCount = 0;
+        await PrepareAsync(source).ConfigureAwait(false);
+        _source = source;
+    }
+
+    internal void CompleteSceneFrame()
+    {
+        foreach (StrokeMethodRenderer2D common in _common)
+        {
+            common.CompleteSceneFrame();
+        }
+    }
+
     internal async Task PrepareIncrementalAsync(DrawList2D source, DrawingPreparationBudget2D budget)
     {
         _preparationBudget = budget;

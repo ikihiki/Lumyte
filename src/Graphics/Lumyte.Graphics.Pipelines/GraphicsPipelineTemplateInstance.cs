@@ -26,6 +26,9 @@ public sealed partial class GraphicsPipelineTemplateInstance : IGraphicsPipeline
     {
         _template = template;
         Device = builder.Device;
+        SessionOwned = builder.SessionOwned;
+        SessionAssets = builder.SessionAssets;
+        RendererStorage = builder.RendererStorage;
         _arguments = (arguments ?? new GraphicsTemplateArguments()).Snapshot(template.Parameters);
         _storage = new GraphicsPipelineResource[template.Storage.Length];
         foreach (GraphicsTemplateStorage storage in template.Storage)
@@ -83,6 +86,12 @@ public sealed partial class GraphicsPipelineTemplateInstance : IGraphicsPipeline
     /// <inheritdoc/>
     public bool RequiresAsyncPreparation => _template.Passes.Any(pass => pass.PrepareAsync is not null && (_compiledLivePasses is null || _compiledLivePasses.Contains(_passes[pass.Symbol.Index])));
 
+    internal GraphicsSessionAssets? SessionAssets { get; }
+
+    internal GraphicsRendererStorage? RendererStorage { get; }
+
+    internal bool SessionOwned { get; }
+
     internal IGraphicDevice? Device { get; }
 
     /// <summary>Resolves a result symbol; repeated projections share the same inserted handle.</summary>
@@ -136,7 +145,7 @@ public sealed partial class GraphicsPipelineTemplateInstance : IGraphicsPipeline
     /// <inheritdoc/>
     public void Dispose()
     {
-        if (_preparing || _running || (_commands is not null && _commands.State is not (CommandBufferState.Completed or CommandBufferState.Faulted or CommandBufferState.Disposed)))
+        if (_preparing || _running || (!SessionOwned && _commands is not null && _commands.State is not (CommandBufferState.Completed or CommandBufferState.Faulted or CommandBufferState.Disposed)))
         {
             throw new InvalidOperationException("Drain preparation and complete or discard commands before retiring an instance.");
         }
@@ -157,15 +166,75 @@ public sealed partial class GraphicsPipelineTemplateInstance : IGraphicsPipeline
     internal void Expand(GraphicsPipelineBuilder builder)
     {
         GraphicsPipelineTemplate template = _template;
+        int occurrence = builder.SessionAssets is null ? 0 : builder.NextSessionInvocation();
+        SessionSignature identity = default;
+        if (builder.SessionAssets is not null)
+        {
+            using var signature = new SessionSignatureBuilder("template/v1");
+            signature.Add(builder.DeclarationScope);
+            signature.Add(template.Passes.Length);
+            foreach (GraphicsTemplatePass.Declaration pass in template.Passes)
+            {
+                signature.Add(pass.Symbol.Name);
+            }
+
+            signature.Add(template.Parameters.Length);
+            foreach (GraphicsTemplateParameter parameter in template.Parameters)
+            {
+                signature.AddReference(parameter.GetType());
+            }
+
+            signature.Add(template.Storage.Length);
+            foreach (GraphicsTemplateStorage storage in template.Storage)
+            {
+                signature.AddReference(storage.GetType());
+                signature.Add(storage.Name);
+                signature.Add(storage.Count);
+                signature.Add(storage.IsInput);
+            }
+
+            signature.Add(template.Textures.Length);
+            foreach (GraphicsTemplateTexture texture in template.Textures)
+            {
+                signature.Add(texture.Name);
+                signature.Add(texture.Description);
+                signature.Add(texture.IsInput);
+            }
+
+            identity = signature.Finish();
+        }
+
         for (int index = 0; index < template.Textures.Length; index++)
         {
             GraphicsTemplateTexture texture = template.Textures[index];
             _textures[index] = texture.IsInput ? _inputs[texture] : builder.CreateTexture(texture.Description, texture.Name);
+            if (!texture.IsInput)
+            {
+                if (builder.SessionAssets is not null)
+                {
+                    using var signature = new SessionSignatureBuilder("template-texture/v1");
+                    signature.Add(identity);
+                    signature.Add(occurrence);
+                    signature.Add(index);
+                    _textures[index].SessionDeclaration = signature.Finish();
+                }
+            }
         }
 
         foreach (GraphicsTemplateStorage storage in template.Storage)
         {
             _storage[storage.Index] = storage.Instantiate(builder, _arguments);
+            if (!storage.IsInput)
+            {
+                if (builder.SessionAssets is not null)
+                {
+                    using var signature = new SessionSignatureBuilder("template-storage/v1");
+                    signature.Add(identity);
+                    signature.Add(occurrence);
+                    signature.Add(storage.Index);
+                    _storage[storage.Index].SessionDeclaration = signature.Finish();
+                }
+            }
         }
 
         foreach (GraphicsTemplatePass.Declaration declaration in template.Passes)

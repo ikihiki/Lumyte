@@ -938,6 +938,26 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
         }
     }
 
+    internal void CompleteSceneFrame()
+    {
+        if (_frame is not { } frame)
+        {
+            return;
+        }
+
+        if (frame.RetainedPending.Count != 0)
+        {
+            throw new InvalidOperationException("Scene scanline commands must use standard components for non-stroke common drawing.");
+        }
+
+        foreach (IDisposable pending in frame.Pending)
+        {
+            pending.Dispose();
+        }
+
+        frame.Pending.Clear();
+    }
+
     internal async Task<StrokeMethodFrameResult2D> RenderFrameAsync(DrawList2D source, CancellationToken cancellationToken = default, bool capturePixels = true)
     {
         long started = Stopwatch.GetTimestamp();

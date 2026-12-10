@@ -35,6 +35,7 @@ internal static class OpenFreeMapSample
         bool compact = args.Contains("--compact", StringComparer.Ordinal);
         bool desktop = args.Contains("desktop", StringComparer.Ordinal);
         bool verify = args.Contains("--verify", StringComparer.Ordinal) || !desktop;
+        bool sceneViewport = args.Contains("--scene-viewport", StringComparer.Ordinal);
         string? font = null;
         string? screenshot = null;
         string? benchmark = null;
@@ -45,6 +46,7 @@ internal static class OpenFreeMapSample
         string? detailComparison = null;
         string? contentProfile = null;
         string? virtualProfile = null;
+        string? sceneProfile = null;
         long drawingCpuBytes = 64 * 1024 * 1024;
         MapDetail detail = MapDetail.Base;
         StrokeRenderingMethod2D? strokeMethod = null;
@@ -53,7 +55,7 @@ internal static class OpenFreeMapSample
         {
             switch (args[index])
             {
-                case "desktop" or "headless" or "--openfreemap" or "--verify" or "--compact" or "--offscreen" or "--keep-open":
+                case "desktop" or "headless" or "--openfreemap" or "--verify" or "--compact" or "--offscreen" or "--keep-open" or "--scene-viewport":
                     break;
                 case "--font" when index + 1 < args.Length:
                     font = args[++index];
@@ -78,6 +80,9 @@ internal static class OpenFreeMapSample
                     break;
                 case "--virtual-scroll-profile" when index + 1 < args.Length:
                     virtualProfile = args[++index];
+                    break;
+                case "--scene-viewport-profile" when index + 1 < args.Length:
+                    sceneProfile = args[++index];
                     break;
                 case "--drawing-content-profile" when index + 1 < args.Length:
                     contentProfile = args[++index];
@@ -139,7 +144,7 @@ internal static class OpenFreeMapSample
             Environment.SetEnvironmentVariable("LUMYTE_WGPU_GPU_TIMINGS", Path.GetFullPath(virtualProfile) + ".startup.gpu.jsonl");
         }
 
-        verify |= screenshot is not null || benchmark is not null || profileInput is not null || drawingComparison is not null || navigationCheck is not null || fillComparison is not null || detailComparison is not null || contentProfile is not null || virtualProfile is not null;
+        verify |= screenshot is not null || benchmark is not null || profileInput is not null || drawingComparison is not null || navigationCheck is not null || fillComparison is not null || detailComparison is not null || contentProfile is not null || virtualProfile is not null || sceneProfile is not null;
         offscreen |= benchmark is not null || drawingComparison is not null || fillComparison is not null || detailComparison is not null;
         if (offscreen && screenshot is null && benchmark is null && drawingComparison is null && fillComparison is null && detailComparison is null)
         {
@@ -208,7 +213,17 @@ internal static class OpenFreeMapSample
         builder.Services.AddResources(resources => resources.UseSource<HttpMvtSource>().AddSourcePipeline<MapTileContent, OnlineMapResourceStage>());
         var initialized = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         OnlineContent? content = null;
-        builder.UseContent(services => content = new OnlineContent(services.GetRequiredService<ResourceManager>(), registration, endpoints.Keys.ToArray(), text, initialized, labels, detail, rich, drawingCpuBytes, fillMethod == FillMethod2D.GpuScanline && Environment.GetEnvironmentVariable("LUMYTE_PROGRESSIVE_DRAWING") != "0"));
+        if (sceneViewport)
+        {
+            if (!desktop || fillMethod is not null || strokeMethod is not null)
+            {
+                throw new ArgumentException("--scene-viewport requires desktop and the standard renderer, without --fill-method or --stroke-method.");
+            }
+
+            Lumyte.UI.Application.UiHostPresenter.PreviewFactory = device => new MapSceneDesktopPreview(device, () => content?.Context is { } context ? (content.Map, context.Automation) : null);
+        }
+
+        builder.UseContent(services => content = new OnlineContent(services.GetRequiredService<ResourceManager>(), registration, endpoints.Keys.ToArray(), text, initialized, labels, detail, rich, drawingCpuBytes, fillMethod == FillMethod2D.GpuScanline && Environment.GetEnvironmentVariable("LUMYTE_PROGRESSIVE_DRAWING") != "0", sceneProfile is not null || sceneViewport));
         await using UiApplication app = builder.Build();
         Task run = app.RunAsync();
         try
@@ -258,6 +273,11 @@ internal static class OpenFreeMapSample
                 }
 
                 await WaitForTilesAsync();
+                if (sceneProfile is not null)
+                {
+                    await MapSceneViewportProfile.RunAsync(ready.Context.Automation, ready.Map, sceneProfile, deadline.Token);
+                }
+
                 if (virtualProfile is not null)
                 {
                     await MapVirtualScrollProfile.RunAsync(ready.Context.Automation, ready.Map, virtualProfile, deadline.Token);
@@ -454,15 +474,17 @@ internal static class OpenFreeMapSample
         private readonly TaskCompletionSource _initialized;
         private readonly OnlineLabelCatalog _labels;
         private readonly bool _rich;
+        private readonly bool _sceneRendering;
         private bool _stopping;
 
-        internal OnlineContent(ResourceManager resources, HttpMvtRegistration registration, MapTileId[] tiles, ParleyTextLayoutProvider text, TaskCompletionSource initialized, OnlineLabelCatalog labels, MapDetail detail, bool rich, long drawingCpuBytes, bool deferTileDrawing = false)
+        internal OnlineContent(ResourceManager resources, HttpMvtRegistration registration, MapTileId[] tiles, ParleyTextLayoutProvider text, TaskCompletionSource initialized, OnlineLabelCatalog labels, MapDetail detail, bool rich, long drawingCpuBytes, bool deferTileDrawing = false, bool sceneRendering = false)
         {
             _text = text;
             _initialized = initialized;
+            _sceneRendering = sceneRendering;
 
             (_labels, Detail, _rich) = (labels, detail, rich);
-            Map = new(resources, new OnlineTileSet(registration), labels.Style(detail), new MapSessionOptions { VirtualizeDrawingContent = Environment.GetEnvironmentVariable("LUMYTE_VIRTUAL_SCROLL") != "0", DeferUnpreparedTileDrawing = deferTileDrawing, SelectVisibleTiles = true, MaxResidentTiles = 75, MaxPendingTiles = 75, MaxRetainedDrawingCpuBytes = drawingCpuBytes, MaxResidentCpuBytes = rich ? 2L * 1024 * 1024 * 1024 : 512 * 1024 * 1024, MaxRecordingCpuBytes = rich ? 2L * 1024 * 1024 * 1024 : 512 * 1024 * 1024, MaxLabelCandidates = 65536, MaxLabels = 512 }, tiles);
+            Map = new(resources, new OnlineTileSet(registration), labels.Style(detail), new MapSessionOptions { VirtualizeDrawingContent = !sceneRendering && Environment.GetEnvironmentVariable("LUMYTE_VIRTUAL_SCROLL") != "0", DeferUnpreparedTileDrawing = !sceneRendering && deferTileDrawing, SelectVisibleTiles = true, MaxResidentTiles = 75, MaxPendingTiles = 75, MaxRetainedDrawingCpuBytes = sceneRendering ? 0 : drawingCpuBytes, MaxResidentCpuBytes = rich ? 2L * 1024 * 1024 * 1024 : 512 * 1024 * 1024, MaxRecordingCpuBytes = rich ? 2L * 1024 * 1024 * 1024 : 512 * 1024 * 1024, MaxLabelCandidates = 65536, MaxLabels = 512 }, tiles);
             Map.SetCamera(new(139.7671, 35.6812, 14));
         }
 
@@ -500,7 +522,7 @@ internal static class OpenFreeMapSample
             Lumyte.UI.Compose.Definitions.Grid root = Grid(rows: new UiGridTrack[] { new(28), new(_rich ? 32 : 0), new(1, true), new(28) })[
                 Text(value: _rich ? "TOKYO | Drag to pan • Wheel to zoom | 表示密度をボタンで切り替え" : "TOKYO  |  Drag to pan • Wheel to zoom  |  Bounded demo, zoom 12–14; no place labels", layoutProvider: _text, with: [Grid.Cell()]),
                 controls,
-                SizedBox(with: [Grid.Cell(row: 2)])[new MapView { Session = Map, ClipToBounds = true, TestId = "map" }],
+                SizedBox(with: [Grid.Cell(row: 2)])[new MapView { Session = Map, RecordDrawing = !_sceneRendering, ClipToBounds = true, TestId = "map" }],
                 Text(value: "OpenFreeMap | © OpenMapTiles | © OpenStreetMap contributors — openstreetmap.org/copyright", layoutProvider: _text, with: [Grid.Cell(row: 3)])];
             Lumyte.UI.Compose.Definitions.Panel screen = Panel()[Rectangle(fill: new SRgba<float>(0.98f, 0.98f, 0.97f, 1)), root];
             await context.View.SetInitialRootAsync(screen, cancellationToken);

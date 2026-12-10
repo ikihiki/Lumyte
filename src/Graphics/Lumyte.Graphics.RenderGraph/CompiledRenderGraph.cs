@@ -5,7 +5,7 @@ using Lumyte.Graphics.Pipelines;
 namespace Lumyte.Graphics.RenderGraph;
 
 /// <summary>Provides standalone RenderGraph functionality.</summary>
-public sealed class CompiledRenderGraph : IDisposable
+public sealed class CompiledRenderGraph : IDisposable, IAsyncDisposable
 {
     private readonly RenderGraph _owner;
 
@@ -26,15 +26,14 @@ public sealed class CompiledRenderGraph : IDisposable
     /// <summary>Gets provides standalone RenderGraph functionality.</summary>
     public IReadOnlyList<string> CulledPassNames => _plan.CulledPassNames;
 
-    /// <summary>Provides standalone RenderGraph functionality.</summary>
-    /// <param name="commands">The commands value.</param>
-    public void Record(IGraphicsCommandBuffer commands) => _plan.Record(commands);
+    /// <summary>Executes the graph using internally owned commands and awaits successful GPU completion.</summary>
+    /// <param name="cancellationToken">Cancellation before submission or after safe GPU drain.</param>
+    /// <returns>The completed execution.</returns>
+    public ValueTask ExecuteAsync(CancellationToken cancellationToken = default) => _plan.ExecuteAsync(cancellationToken);
 
-    /// <summary>Provides standalone RenderGraph functionality.</summary>
-    /// <returns>The graph result.</returns>
-    /// <param name="commands">The commands value.</param>
-    /// <param name="cancellationToken">The cancellationToken value.</param>
-    public ValueTask RecordAsync(IGraphicsCommandBuffer commands, CancellationToken cancellationToken = default) => _plan.RecordAsync(commands, cancellationToken);
+    /// <summary>Asynchronously drains pending execution and releases owned graph resources.</summary>
+    /// <returns>The completed retirement.</returns>
+    public ValueTask DisposeAsync() => _plan.DisposeAsync();
 
     /// <summary>Provides standalone RenderGraph functionality.</summary>
     /// <returns>The graph result.</returns>
@@ -109,4 +108,8 @@ public sealed class CompiledRenderGraph : IDisposable
 
     /// <summary>Provides standalone RenderGraph functionality.</summary>
     public void Dispose() => _plan.Dispose();
+
+    internal void Record(IGraphicsCommandBuffer commands) => _plan.Record(commands);
+
+    internal ValueTask RecordAsync(IGraphicsCommandBuffer commands, CancellationToken cancellationToken = default) => _plan.RecordAsync(commands, cancellationToken);
 }

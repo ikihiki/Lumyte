@@ -9,6 +9,7 @@ internal sealed class DrawingProgram2D
     internal const int MaximumInstructions = 256;
     private readonly ShaderResources? _plan;
     private readonly bool _recordLowering;
+    private readonly float _precision;
     private readonly List<IGpuRef<IGraphicsTextureView>?> _textures = [];
     private readonly List<IGpuRef<IGraphicsSampler>?> _samplers = [];
     private readonly List<IGraphicsTextureView> _textureInputs = [];
@@ -29,6 +30,7 @@ internal sealed class DrawingProgram2D
         _recordLowering = recordLowering;
         _target = target;
         _geometryCache = geometryCache;
+        _precision = target.TessellationPrecision;
         _clips = clips ?? new(target);
         _pixelTransform = Matrix3x2.CreateScale(target.PixelScale) * Matrix3x2.CreateTranslation(-target.PixelOrigin);
     }
@@ -90,7 +92,8 @@ internal sealed class DrawingProgram2D
         return true;
     }
 
-    internal void PrepareGeometryDraws(DrawingCommand2D command, uint root, ScissorRect bounds) => GeometryDraws = GeometryDraws2D.Build(this, root, command, bounds, _pixelTransform);
+    internal void PrepareGeometryDraws(DrawingCommand2D command, uint root, ScissorRect bounds)
+        => GeometryDraws = _target.RetainVectorClips ? null : GeometryDraws2D.Build(this, root, command, bounds, _pixelTransform);
 
     internal void DisableGeometryOptimization(uint root)
     {
@@ -332,6 +335,12 @@ internal sealed class DrawingProgram2D
             return result;
         }
 
+        if (clip.Kind == NormalizedClipKind2D.Vector && _recordLowering && scissorInstalled)
+        {
+            _outerMaskAdmissionCells = clip.Mask.Length;
+            return result;
+        }
+
         if (clip.Kind == NormalizedClipKind2D.SampleMask)
         {
             uint first = (uint)Data.Count;
@@ -481,7 +490,7 @@ internal sealed class DrawingProgram2D
         }
 
         uint first = (uint)Data.Count;
-        foreach (PathFlattening2D.Contour contour in _precomputation?.Find(path, transform)?.Contours ?? PathFlattening2D.Flatten(path, transform))
+        foreach (PathFlattening2D.Contour contour in (_precision == 1 ? _precomputation?.Find(path, transform)?.Contours : null) ?? PathFlattening2D.Flatten(path, transform, _precision))
         {
             for (int i = 0; i < contour.Points.Count; i++)
             {
@@ -510,7 +519,7 @@ internal sealed class DrawingProgram2D
         uint first = (uint)Data.Count;
         bool analytic = _recordLowering
             && (path.OptimizationHints & PathOptimizationHints2D.PreferLowPreparationCost) != 0;
-        Data.AddRange(_geometryCache?.Stroke(path, style, transform, analytic, _precomputation) ?? StrokeGeometry2D.Build(path, style, transform, analytic, _precomputation));
+        Data.AddRange((_precision == 1 ? _geometryCache?.Stroke(path, style, transform, analytic, _precomputation) : null) ?? StrokeGeometry2D.Build(path, style, transform, analytic, _precision == 1 ? _precomputation : null, _precision));
         uint count = ((uint)Data.Count - first) / 3;
         uint mode = analytic ? StrokeGeometry2D.Analytic : 0;
         if (!analytic && _recordLowering && _indexGeometry && GeometryIndex2D.TryBuild(Data, (int)first, (int)count, mesh: true, out int cells))

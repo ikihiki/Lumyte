@@ -27,6 +27,7 @@ float4 main(Output input):SV_Target0
     float2 source=identity?input.Position.xy:input.Local;
     StrokeFrameData frame=loadStrokeFrame(arguments.Frame,shape);
     float4 bounds=frame.Bounds,atlas=frame.Atlas;
+    if(any(source<bounds.xy)||any(source>=bounds.xy+bounds.zw)) return 0;
     uint2 at=uint2(floor(source)-bounds.xy+atlas.xy);
     uint hits=arguments.Coverage.Load(at.y*2048+at.x);
     return frame.Color*(float(countbits(hits))/16);

@@ -1,0 +1,109 @@
+using System.Diagnostics;
+using System.Numerics;
+using Lumyte.Graphics.Abstractions;
+using Lumyte.Graphics.Drawing2D;
+using Lumyte.Graphics.Drawing2D.RenderGraph;
+using Lumyte.Graphics.Pipelines;
+using Lumyte.Maps.UI;
+using Lumyte.UI;
+using Lumyte.UI.Application;
+using Lumyte.UI.Automation;
+
+namespace Lumyte.Maps.Sample;
+
+/// <summary>Composes fixed UI and a scene-owned map viewport through one standard graphics session.</summary>
+internal sealed class MapSceneDesktopPreview : IUiDrawingPreview
+{
+    private readonly Func<(MapSession Map, IUiAutomationHost Host)?> _source;
+    private readonly GraphicsPipelineSession _session;
+    private readonly DrawingPipelineResources2D _resources;
+    private readonly DrawingRenderer2D _renderer;
+    private readonly DrawingScene2D _scene = new();
+    private readonly DrawingScenePlacementCache2D _chrome = new();
+    private readonly DrawingNodeId2D _chromeNode;
+    private readonly Definition _definition;
+    private MapDrawingScene2D? _map;
+    private long _frames;
+
+    internal MapSceneDesktopPreview(IGraphicDevice device, Func<(MapSession Map, IUiAutomationHost Host)?> source)
+    {
+        _source = source;
+        _session = new(device, new GraphicsSessionLayoutBuilder().Build(), new() { MaxResidentBytes = 2L * 1024 * 1024 * 1024 });
+        _resources = new(device);
+        _renderer = new StandardDrawingPipelineBuilder2D { Rasterization = DrawingRasterization2D.GpuScanline }.Build(_session);
+        _definition = new(_renderer, _resources);
+        _chromeNode = _scene.Insert(_scene.Root, 0, new DrawList2D([]));
+    }
+
+    public void Dispose()
+    {
+        _map?.Dispose();
+        _scene.Dispose();
+        _renderer.Dispose();
+        _session.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        _resources.Dispose();
+    }
+
+    public async Task DrawAsync(DrawingSnapshot2D snapshot, RenderTarget2D target, TextureBarrierDesc attachmentBarrier)
+    {
+        long started = Stopwatch.GetTimestamp();
+        DrawList2D chrome = _chrome.Get(((IDrawingSceneSource2D)snapshot).Entries);
+        if (_chrome.Changed)
+        {
+            _scene.ReplaceContent(_chromeNode, chrome);
+        }
+
+        if (_source() is { } source)
+        {
+            await source.Host.RunOnUiThreadAsync(
+                surface =>
+            {
+                _map ??= new(source.Map, _scene, _scene.Root, 1, 512L * 1024 * 1024);
+                _map.Update();
+                MapElement element = FindMap(surface.RootElement) ?? throw new InvalidOperationException("The map element is not mounted.");
+                Vector2 offset = Vector2.Zero;
+                for (UiElement? current = element; current is not null; current = current.Parent)
+                {
+                    offset += new Vector2(current.Bounds.X, current.Bounds.Y);
+                }
+
+                float scale = target.View.Texture.Width / surface.RootElement.Size.X;
+                _scene.SetTransform(_map.Node, Matrix3x2.CreateTranslation(offset) * Matrix3x2.CreateScale(scale));
+                return true;
+            });
+        }
+
+        using DrawingSceneReadLease2D read = _scene.Borrow();
+        TextureDesc description = new() { Width = target.View.Texture.Width, Height = target.View.Texture.Height, Format = target.View.Texture.Format, Usage = target.View.Texture.Usage };
+        var output = new DrawingTarget2D { Description = description, Image = new(target.View.Texture, attachmentBarrier.BeforeState, attachmentBarrier.Before), PixelScale = 1, LoadOp = AttachmentLoadOp.Clear, ClearColor = target.ClearColor };
+        await _session.ExecuteAsync(_definition, (read, output));
+        if (++_frames % 120 == 0)
+        {
+            Console.WriteLine($"scene-map: frame={_frames}, cpu+gpu={Stopwatch.GetElapsedTime(started).TotalMilliseconds:F2}ms, registered={_map?.RetainedTiles}, builds={_map?.ContentBuilds}, cpu={_map?.RetainedCpuBytes}");
+        }
+    }
+
+    private static MapElement? FindMap(UiElement root)
+    {
+        if (root is MapElement map)
+        {
+            return map;
+        }
+
+        foreach (UiElement child in root.Children)
+        {
+            if (FindMap(child) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
+    private sealed class Definition(DrawingRenderer2D renderer, DrawingPipelineResources2D resources) : IGraphicsPipelineDefinition<(DrawingSceneReadLease2D Scene, DrawingTarget2D Target)>
+    {
+        public void AppendTo(GraphicsPipelineBuilder builder, (DrawingSceneReadLease2D Scene, DrawingTarget2D Target) input, CancellationToken cancellationToken = default)
+            => renderer.AppendTo(builder, input.Scene, input.Target, resources, cancellationToken);
+    }
+}

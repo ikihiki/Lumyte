@@ -6,6 +6,7 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../src/Graphics/Lumyte.Graphics.Drawing2D.RenderGraph/Lumyte.Graphics.Drawing2D.RenderGraph.csproj" />
     <ProjectReference Include="../../src/Graphics/Lumyte.Graphics.Direct3D12/Lumyte.Graphics.Direct3D12.csproj" />
     <ProjectReference Include="../Lumyte.UI.Shared/Lumyte.UI.Shared.csproj" />
     <ProjectReference Include="../../src/Maps/Lumyte.Maps.Http/Lumyte.Maps.Http.csproj" />

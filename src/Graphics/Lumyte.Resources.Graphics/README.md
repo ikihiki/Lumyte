@@ -118,8 +118,8 @@ RenderGraphTexture texture = await imports.ImportTextureAsync(
     TextureState.Sampled, precedingScope);
 // passを追加し、読み書きとoutputを宣言する。
 using CompiledRenderGraph plan = graph.Compile();
-plan.Record(commands);
-// commandsをsubmitし、GPU完了を待つ。その後planをDisposeする。
+await plan.ExecuteAsync();
+// ExecuteAsyncがGPU完了と内部command/submissionの解放まで待つ。その後planをDisposeする。
 ```
 
 import時のstate/scopeは実際の直前状態を指定し、別deviceのallocationを混在させないでください。キーの出力型はPipeline登録と一致させます。wrapper出力なら`AcquireAsync`で取得してから、そのtexture/bufferをgraphへimportします。
@@ -155,7 +155,7 @@ using var graph = new RenderGraph(device, extensions: extensions);
 EffectImage output = graph.AppendEffects(effectGraph, source);
 graph.MarkOutput(output.Texture);
 using CompiledRenderGraph plan = graph.Compile();
-plan.Record(commands);
+await plan.ExecuteAsync();
 // GPU完了後にplanをDispose。effectのGPU資源、shaderのLeaseの順に返す。
 ```
 

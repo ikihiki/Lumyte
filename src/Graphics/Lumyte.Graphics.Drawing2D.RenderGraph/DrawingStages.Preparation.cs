@@ -20,12 +20,15 @@ public static partial class DrawingStages
         }
 
         DrawingProgramLayout program = input.Composite is null ? new DrawingProgramLayout(input.Definition) : new DrawingProgramLayout(input.Definition, input.Composite);
+        program.SetPreserveContent(input.Preserve);
+        program.SetPlacement(input.Placement, input.Scissor);
         var output = new DrawingStageShape<GeometryDraw>(program, value => value.Run);
         GraphicsResourceOrigin[] origins = program.Resources.Select((resource, index) => new GraphicsResourceOrigin(output.Fields[index], index < input.Fields.Length ? GraphicsResourceSource.Field(input.Fields[index]) : GraphicsResourceSource.Allocation(resource.Descriptor))).ToArray();
         var contract = new GraphicsStageContract<DrawInput, GeometryDraw>(shape, output.Shape, origins, [], GraphicsStageEffects.None);
         _geometrySchemas.Add(output.Shape, output);
         return new(contract, (context, value) =>
         {
+            input.Prepared?.Invoke();
             object[] logical = new object[program.Resources.Length];
             logical[0] = value.Target;
             for (int index = 1; index < input.Fields.Length; index++)
@@ -39,7 +42,8 @@ public static partial class DrawingStages
             }
 
             var run = new DrawingStageRun(value, logical, logical.Length);
-            context.Own(value.Resources.Retain(context.ExecutionDevice));
+            value.Resources.ValidateDevice(context.ExecutionDevice);
+            context.OwnRecording(() => value.Resources.Retain(context.ExecutionDevice));
             run.ShaderTarget = context.ExecutionDevice.Caps.ShaderTarget;
             run.Pipelines = program.Composite is null ? program.Pages.Select(page => value.Resources.Pipeline(page.Mode)).ToArray() : [value.Resources.RootPipeline];
             if (program.Group is { } group)
@@ -120,12 +124,12 @@ public static partial class DrawingStages
             DrawingProgramLayout program = input.Program;
             var output = new DrawingStageShape<PreparedDraw>(program, value => value.Run);
             GraphicsResourceOrigin[] origins = output.Fields.Select((field, index) => new GraphicsResourceOrigin(field, GraphicsResourceSource.Field(input.Fields[index]))).ToArray();
-            GraphicsResourceAccess[] accesses = program.Streams.Select(stream => new GraphicsResourceAccess(input.Fields[stream.Upload], GraphicsAccessKind.Write, TextureState.Undefined, new(PipelineStage.Host, ResourceAccess.HostWrite), GraphicsResourceRange.Whole, discard: true)).ToArray();
+            GraphicsResourceAccess[] accesses = program.PreserveContent ? [] : program.Streams.Select(stream => new GraphicsResourceAccess(input.Fields[stream.Upload], GraphicsAccessKind.Write, TextureState.Undefined, new(PipelineStage.Host, ResourceAccess.HostWrite), GraphicsResourceRange.Whole, discard: true)).ToArray();
             var contract = new GraphicsStageContract<ReferencedDraw, PreparedDraw>(shape, output.Shape, origins, accesses, GraphicsStageEffects.None);
             _preparedSchemas.Add(output.Shape, output);
             return new(contract, async (context, value, token) =>
             {
-                foreach (IDrawingStageStream stream in program.Streams)
+                foreach (IDrawingStageStream stream in program.PreserveContent ? [] : program.Streams)
                 {
                     token.ThrowIfCancellationRequested();
                     await stream.PackAsync(context, value.Run, token).ConfigureAwait(false);

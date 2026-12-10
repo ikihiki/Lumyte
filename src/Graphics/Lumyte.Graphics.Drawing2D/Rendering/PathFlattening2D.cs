@@ -7,11 +7,13 @@ internal static class PathFlattening2D
 {
     internal const int MaximumEdges = 65536;
 
-    internal static List<Contour> Flatten(Path2D path, Matrix3x2 transform, int maximumPoints = MaximumEdges, CancellationToken cancellationToken = default)
+    internal static List<Contour> Flatten(Path2D path, Matrix3x2 transform, float tessellationPrecision) => Flatten(path, transform, precision: tessellationPrecision);
+
+    internal static List<Contour> Flatten(Path2D path, Matrix3x2 transform, int maximumPoints = MaximumEdges, CancellationToken cancellationToken = default, float precision = 1)
     {
         List<Contour> result = [];
         var sink = new ContourSink { MaximumPoints = maximumPoints, CancellationToken = cancellationToken };
-        float scale = MaximumScale(transform);
+        float scale = MaximumScale(transform) * precision;
         float tolerance = 0.125f / MathF.Max(scale, 0.0001f);
         foreach (PathSegment2D segment in path.Segments)
         {
@@ -50,11 +52,11 @@ internal static class PathFlattening2D
         return result;
     }
 
-    internal static List<Vector4> Stroke(List<Contour> contours, StrokeStyle2D style, Matrix3x2 transform, bool analytic = false)
+    internal static List<Vector4> Stroke(List<Contour> contours, StrokeStyle2D style, Matrix3x2 transform, bool analytic = false, float precision = 1)
     {
         List<Vector4> triangles = [];
         float half = style.Width * 0.5f;
-        float scale = MaximumScale(transform);
+        float scale = MaximumScale(transform) * precision;
         int divisions = 8;
         if (!analytic && (style.Cap == LineCap2D.Round || style.Join == LineJoin2D.Round))
         {
@@ -216,7 +218,7 @@ internal static class PathFlattening2D
         }
     }
 
-    private static float MaximumScale(Matrix3x2 transform)
+    internal static float MaximumScale(Matrix3x2 transform)
     {
         double squared = ((double)transform.M11 * transform.M11) + ((double)transform.M12 * transform.M12) + ((double)transform.M21 * transform.M21) + ((double)transform.M22 * transform.M22);
         return (float)Math.Min(float.MaxValue, Math.Sqrt(squared));

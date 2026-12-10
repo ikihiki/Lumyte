@@ -28,6 +28,20 @@ public sealed class GraphicsPipelineShaderDataBuffer<T> : GraphicsPipelineResour
 
     internal override string Kind => "ShaderDataBuffer";
 
+    internal override long SessionBytes => checked((long)_count * T.TransferSize);
+
+    internal override void AppendSessionDescriptor(SessionSignatureBuilder signature)
+    {
+        signature.Add("shader-data/v1");
+        signature.AddReference(typeof(T));
+        signature.AddReference(_artifact);
+        signature.Add(_count);
+        signature.Add((long)_declaredMemory);
+        signature.Add((ulong)T.TransferSize);
+    }
+
+    internal override GraphicsOwnedAllocation? RequestOwnedAllocation(GraphicsRendererStorage storage) => storage.ShaderData<T>(_artifact!, _count, _declaredMemory);
+
     internal override IDisposable Create(IGraphicDevice device) => device.CreateShaderDataBuffer<T>(_artifact!, _count, _declaredMemory);
 
     internal override void Validate(TextureState state, BarrierScope scope) => GraphicsPipelineValidation.ShaderDataAccess(Memory, scope);
@@ -37,7 +51,7 @@ public sealed class GraphicsPipelineShaderDataBuffer<T> : GraphicsPipelineResour
         var buffer = (IGraphicsShaderDataBuffer<T>)allocation;
         commands.Barrier(new ShaderDataBufferBarrierDesc<T>
         {
-            Buffer = buffer.SliceElements(0, buffer.Count),
+            Buffer = buffer.SliceElements(0, Count),
             Before = before,
             After = after,
         });

@@ -8,6 +8,7 @@ public sealed class ArgumentTablePlan(IGraphicDevice device) : IDisposable
     private readonly object _gate = new();
     private readonly List<ArgumentTableReservation> _reservations = [];
     private readonly List<ArgumentPartition> _partitions = [];
+    private long _budgetBytes;
     private int _state;
     private int _users = 1;
     private bool _returned;
@@ -34,6 +35,14 @@ public sealed class ArgumentTablePlan(IGraphicDevice device) : IDisposable
 
     /// <summary>Gets a value indicating whether native references are available in this live generation.</summary>
     public bool IsMaterialized => ReferencesAvailable;
+
+    internal ArgumentTableSessionCache? SessionCache { get; set; }
+
+    internal ArgumentTableOwnedPages? OwnedPages { get; set; }
+
+    internal Action<long>? ReserveBudget { get; set; }
+
+    internal Action<long>? ReturnBudget { get; set; }
 
     internal bool ReferencesAvailable => _state == 2 && _users != 0;
 
@@ -243,14 +252,62 @@ public sealed class ArgumentTablePlan(IGraphicDevice device) : IDisposable
             long textures = 0;
             long samplers = 0;
             long buffers = 0;
-            foreach (ArgumentPartition partition in _partitions)
+            for (int partitionIndex = 0; partitionIndex < _partitions.Count; partitionIndex++)
             {
+                ArgumentPartition partition = _partitions[partitionIndex];
                 cancellationToken.ThrowIfCancellationRequested();
-                partition.Create(Device, cancellationToken);
+                if (SessionCache is not null || OwnedPages is not null)
+                {
+                    ArgumentPartition retained;
+                    if (OwnedPages is { } pages)
+                    {
+                        retained = pages.Acquire(partitionIndex, partition, Device, cancellationToken);
+                    }
+                    else
+                    {
+                        using var compatibility = new SessionSignatureBuilder("argument-compatibility/v1");
+                        compatibility.Add(Device.ArgumentLimits());
+                        compatibility.Add(shareTables);
+                        compatibility.Add(active.Count);
+                        foreach (ArgumentTableReservation scope in active)
+                        {
+                            compatibility.Add(scope.ColorAttachments);
+                            compatibility.Add(scope.Graphics);
+                        }
+
+                        retained = SessionCache!.Acquire(partitionIndex, compatibility.Finish(), partition, Device, cancellationToken);
+                    }
+
+                    _partitions[partitionIndex] = retained;
+                    for (int selection = 0; selection < selected.Count; selection++)
+                    {
+                        (ArgumentTableReservation Scope, ArgumentPartition? Partition, List<(ArgumentRequest Request, ResolvedArgument Value)> Requests) item = selected[selection];
+                        if (ReferenceEquals(item.Partition, partition))
+                        {
+                            selected[selection] = (item.Scope, retained, item.Requests);
+                        }
+                    }
+
+                    partition = retained;
+                }
+                else
+                {
+                    if (ReserveBudget is { } reserve)
+                    {
+                        long bytes = checked(256L + (partition.PlanningValues.Count() * 128L));
+                        reserve(bytes);
+                        _budgetBytes += bytes;
+                    }
+
+                    partition.Create(Device, cancellationToken);
+                }
+
                 textures += partition.TextureCount;
                 samplers += partition.SamplerCount;
                 buffers += partition.BufferCount;
             }
+
+            OwnedPages?.Trim(_partitions.Count);
 
             // No handle is published until every write to every table succeeded.
             foreach ((ArgumentTableReservation scope, ArgumentPartition? partition, List<(ArgumentRequest Request, ResolvedArgument Value)> requests) in selected)
@@ -437,6 +494,8 @@ public sealed class ArgumentTablePlan(IGraphicDevice device) : IDisposable
             }
 
             _partitions.Clear();
+            ReturnBudget?.Invoke(_budgetBytes);
+            _budgetBytes = 0;
             foreach (ArgumentTableReservation scope in _reservations)
             {
                 scope.ClearRequests();

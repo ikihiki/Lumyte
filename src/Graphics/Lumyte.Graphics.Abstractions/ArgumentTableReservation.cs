@@ -369,6 +369,8 @@ public sealed class ArgumentTableReservation
     {
         ValidateCollecting();
         ArgumentNullException.ThrowIfNull(resolved);
-        _requests.Add(new(resolve, reference => resolved((IGpuRef<T>)reference)));
+        _requests.Add(new(resolve, reference => resolved(_owner.SessionCache is null
+            ? (IGpuRef<T>)reference
+            : new ScopedGpuReference<T>((IGpuRef<T>)reference, ValidateMaterialized))));
     }
 }

@@ -6,12 +6,14 @@ namespace Lumyte.Graphics.Pipelines;
 /// <summary>Compiles preparation and ordered drawing into neutral execution boundaries.</summary>
 public sealed partial class CompiledGraphicsPipeline
 {
-    private static PipelineTemplate SequentialTemplate(IEnumerable<string> names)
+    private static PipelineTemplate SequentialTemplate(IEnumerable<string> names, bool owned = false)
     {
-        PipelineStageDefinition[] stages = names.Select(name => new PipelineStageDefinition(new LogicalStageKey(name))).ToArray();
-        PipelineDependency[] edges = Enumerable.Range(1, Math.Max(0, stages.Length - 1)).Select(index => new PipelineDependency(index - 1, index)).ToArray();
+        PipelineStageDefinition[] stages = names.Select(name => new PipelineStageDefinition(new LogicalStageKey(name), cleanup: owned && IsRetirementStage(name))).ToArray();
+        PipelineDependency[] edges = Enumerable.Range(1, Math.Max(0, stages.Length - 1)).Select(index => new PipelineDependency(index - 1, index, condition: owned && IsRetirementStage(stages[index].Key.Id) ? PipelineCondition.Always : PipelineCondition.Success)).ToArray();
         return new(stages, edges, ExecutionBudget(stages.Length));
     }
+
+    private static bool IsRetirementStage(string name) => name is "gpu-wait" or "publish" or "cleanup";
 
     private static PipelineBudget ExecutionBudget(int stages) => new() { MaxStages = Math.Max(1, stages), MaxEdges = Math.Max(1, stages - 1), MaxControls = Math.Max(1, stages) };
 
@@ -46,11 +48,14 @@ public sealed partial class CompiledGraphicsPipeline
     }
 
     // The neutral engine owns dispatch/drain state. This environment owns only fresh run data;
-    // it neither creates a scheduler nor submits/finishes the caller's command buffer.
+    // Core dispatches both recording and owned native lifecycle actions; no second scheduler is created.
     private sealed class RecordingEnvironment : IDisposable, IPipelineEnvironmentExecutor<RecordingEnvironment>
     {
         private readonly CompiledGraphicsPipeline _owner;
-        private readonly IGraphicsCommandBuffer _commands;
+        private readonly IGraphicsCommandBuffer? _borrowedCommands;
+        private readonly GraphicsOwnedExecution? _owned;
+        private readonly Action<IGraphicsCommandBuffer>? _completed;
+        private readonly Action? _recorded;
         private readonly bool _asynchronous;
         private readonly CancellationToken _token;
         private readonly CompiledPipelinePlan<RecordingEnvironment> _root;
@@ -59,10 +64,13 @@ public sealed partial class CompiledGraphicsPipeline
         private int _entered;
         private GraphicsPipelinePreparationContext? _context;
 
-        internal RecordingEnvironment(CompiledGraphicsPipeline owner, IGraphicsCommandBuffer commands, bool asynchronous, CancellationToken token)
+        internal RecordingEnvironment(CompiledGraphicsPipeline owner, IGraphicsCommandBuffer? commands, bool asynchronous, CancellationToken token, GraphicsOwnedExecution? owned = null, Action<IGraphicsCommandBuffer>? completed = null, Action? recorded = null)
         {
             _owner = owner;
-            _commands = commands;
+            _borrowedCommands = commands;
+            _owned = owned;
+            _completed = completed;
+            _recorded = recorded;
             _asynchronous = asynchronous;
             _token = token;
             IGraphicsPipelinePreparation[] preparations = Preparations(owner._lifetimes ?? []).ToArray();
@@ -75,14 +83,64 @@ public sealed partial class CompiledGraphicsPipeline
                 .Concat(_initializers.Select((step, index) => $"prepare-{index}-{step.Name}"))
                 .Concat(Enumerable.Range(0, owner._passes.Count).Select(index => $"draw-{index}"))
                 .Append("exports");
-            _root = new(SequentialTemplate(names), budget: ExecutionBudget(checked(_initializers.Length + owner._passes.Count + 2)));
+            if (owned is not null)
+            {
+                names = new[] { "create-commands" }.Concat(names).Concat(new[] { "finish-commands", "submit", "gpu-wait", "publish", "cleanup" });
+            }
+
+            _root = new(SequentialTemplate(names, owned is not null), budget: ExecutionBudget(checked(_initializers.Length + owner._passes.Count + 8)));
         }
+
+        private IGraphicsCommandBuffer Commands => _owned?.Commands ?? _borrowedCommands!;
 
         public void EnterBoundary(LogicalStageKey key, int callSiteId, RecordingEnvironment environment, PipelineStageCompletionToken completion)
             => completion.TryFail(new InvalidOperationException("The compiled graphics execution has no opaque preparation boundaries."));
 
         public void Start(LogicalStageKey key, int callSiteId, RecordingEnvironment environment, PipelineStageCompletionToken completion)
         {
+            _owner.ExecutionStages.Add(key.Id);
+            if (_owned is not null)
+            {
+                switch (key.Id)
+                {
+                    case "create-commands":
+                        _token.ThrowIfCancellationRequested();
+                        _owned.Create();
+                        _owner._commands = Commands;
+                        EnterInstances();
+                        completion.TryComplete();
+                        return;
+                    case "finish-commands":
+                        _token.ThrowIfCancellationRequested();
+                        _owned.Finish();
+                        completion.TryComplete();
+                        return;
+                    case "submit":
+                        _token.ThrowIfCancellationRequested();
+                        _owned.Submit();
+                        completion.TryComplete();
+                        return;
+                    case "gpu-wait":
+                        _ = CompleteGpuWaitAsync(completion);
+                        return;
+                    case "publish":
+                        if (_owned.GpuCompleted)
+                        {
+                            _completed?.Invoke(Commands);
+                        }
+
+                        completion.TryComplete();
+                        return;
+                    case "cleanup":
+                        _owned.Dispose();
+                        completion.TryComplete();
+                        return;
+                }
+
+                _token.ThrowIfCancellationRequested();
+                callSiteId--;
+            }
+
             if (key.Id.StartsWith("prepare-", StringComparison.Ordinal))
             {
                 if (callSiteId == 0)
@@ -111,11 +169,12 @@ public sealed partial class CompiledGraphicsPipeline
 
                 if (drawingIndex < _owner._passes.Count)
                 {
-                    _owner.RecordPass(_commands, drawingIndex);
+                    _owner.RecordPass(Commands, drawingIndex);
                 }
                 else
                 {
-                    _owner.RecordBarriers(_commands, _owner._exports);
+                    _owner.RecordBarriers(Commands, _owner._exports);
+                    _recorded?.Invoke();
                 }
 
                 completion.TryComplete();
@@ -134,13 +193,14 @@ public sealed partial class CompiledGraphicsPipeline
 
         internal ValueTask ExecuteAsync()
         {
-            foreach (GraphicsPipelineTemplateInstance instance in _instances)
+            if (_owned is null)
             {
-                instance.EnterRun(_commands);
-                _entered++;
+                EnterInstances();
             }
 
-            return _root.ExecuteAsync(this, this, _token);
+            // Core cancellation must not suppress the irrevocable submitted tail.
+            // Explicit pre-submit gates and preparation tokens still observe caller cancellation.
+            return _root.ExecuteAsync(this, this, _owned is null ? _token : CancellationToken.None);
         }
 
         private static IEnumerable<IGraphicsPipelinePreparation> Preparations(IEnumerable<IGraphicsPipelineLifetime> lifetimes)
@@ -180,6 +240,28 @@ public sealed partial class CompiledGraphicsPipeline
                 preparation.Prepare(context);
                 return ValueTask.CompletedTask;
             });
+
+        private void EnterInstances()
+        {
+            foreach (GraphicsPipelineTemplateInstance instance in _instances)
+            {
+                instance.EnterRun(Commands);
+                _entered++;
+            }
+        }
+
+        private async Task CompleteGpuWaitAsync(PipelineStageCompletionToken completion)
+        {
+            try
+            {
+                await _owned!.WaitAsync().ConfigureAwait(false);
+                completion.TryComplete();
+            }
+            catch (Exception error)
+            {
+                completion.TryFail(error);
+            }
+        }
 
         private async Task CompletePreparationAsync(GraphicsPreparationStep step, PipelineStageCompletionToken completion)
         {

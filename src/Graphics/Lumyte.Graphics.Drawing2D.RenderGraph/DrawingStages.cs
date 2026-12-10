@@ -36,7 +36,10 @@ public static partial class DrawingStages
         return CreateInputStage(definition, null);
     }
 
-    private static GraphicsInputStage<DrawingFrameInput2D, DrawInput> CreateInputStage(DrawingRecordCompilation2D definition, DrawingLayerNode[]? layers)
+    internal static GraphicsInputStage<DrawingFrameInput2D, DrawInput> RetainedInputStage(DrawingRecordCompilation2D definition, bool preserve, Action prepared, DrawingPlacement2D? placement = null, ScissorRect? scissor = null)
+        => CreateInputStage(definition, null, preserve: preserve, prepared: prepared, placement: placement, scissor: scissor);
+
+    private static GraphicsInputStage<DrawingFrameInput2D, DrawInput> CreateInputStage(DrawingRecordCompilation2D definition, DrawingLayerNode[]? layers, DrawingCompositeDefinition? composite = null, bool preserve = false, Action? prepared = null, DrawingPlacement2D? placement = null, ScissorRect? scissor = null)
     {
         TextureDesc[] descriptions = new[] { definition.Target.Description }.Concat(definition.Textures.Select(image => image.Texture)).ToArray();
         var native = new GraphicsNativeOrLinkedTextureField<DrawingFrameInput2D>[descriptions.Length];
@@ -74,9 +77,9 @@ public static partial class DrawingStages
                     throw new ArgumentException("Frame image count differs from the frozen drawing schema.", nameof(frame));
                 }
             });
-        _inputSchemas.Add(output, new(fields, definition, layers));
+        _inputSchemas.Add(output, new(fields, definition, layers, composite, preserve, prepared, placement, scissor));
         return new(contract);
     }
 
-    private sealed record InputSchema(GraphicsResourceField<DrawInput, IGraphicsTexture>[] Fields, DrawingRecordCompilation2D Definition, DrawingLayerNode[]? Layers = null, DrawingCompositeDefinition? Composite = null);
+    private sealed record InputSchema(GraphicsResourceField<DrawInput, IGraphicsTexture>[] Fields, DrawingRecordCompilation2D Definition, DrawingLayerNode[]? Layers = null, DrawingCompositeDefinition? Composite = null, bool Preserve = false, Action? Prepared = null, DrawingPlacement2D? Placement = null, ScissorRect? Scissor = null);
 }
