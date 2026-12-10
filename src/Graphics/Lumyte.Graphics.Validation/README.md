@@ -54,3 +54,18 @@ native Acquire成功が確定した後にframe wrapper構築が失敗した場�
 ValidationプロジェクトはAbstractionsとSharedのhelperだけを参照し、四つのnative backendはValidationを参照しません。IValidatedShaderReferenceはこのnamespaceへ移動します。rawに残るhost span bounds、overflow、mappingのmemory safety、ABI offset／符号化する論理要素数Count、実際のwire容量・完了状態、root／program状態、driver APIとartifact容量の検査は任意診断ではありません。Windows D3D12のnative失敗時のfence owner保持も必須の正しさとして残します。
 
 GraphはwrapperのValidationEnabledを使い、従来のallocation／元image identityとread／write権限の粗い宣言照合だけを追加します。rawではpass宣言だけからbarrier・順序・cullingを決めます。全backendのrootなし全table binding、有限descriptor／registration／remap上限は変更せず、boundはusedを意味しません。旧固定checkpointの測定はこの層の性能結果ではありません。
+
+## ArgumentTableの上書き警告
+
+記録済み・実行中のcommandが保持するtableへ既存登録を書き込むかReleaseすると、`System.Diagnostics.Trace.TraceWarning`でkindとslotを通知する。完了が観測された後、または未提出commandの破棄後は警告しない。tableが選択されているだけの場合や同一内容の再登録も保守的に警告し、shaderが実際に読んだslotを特定する保証はない。新規slotへの最初の登録はこの上書き警告の対象外とする。
+
+置換・Releaseで失効したGpuRefや派生参照の使用、提出時の再検証も警告にする。これらの警告は操作を拒否せず、GPU待機、descriptorの退避、世代化を追加しない。失効参照のresource・offset・count metadataを新しい登録へ修復する機能も持たない。所属違い、範囲不正、破棄済みobject、資源barrierの不整合などの検査は従来どおり例外になる。descriptorの直接更新はDirect3D12 backendの実装であり、他backendへ同じ物理binding方式を追加するものではない。
+
+consoleで警告を読む場合は、アプリ側で標準のTrace listenerを設定する。診断を使わないraw backendにこの追跡や出力はない。
+
+    using System.Diagnostics;
+    using Lumyte.Graphics.Validation;
+
+    Trace.Listeners.Add(new ConsoleTraceListener(useErrorStream: true));
+    using var validated = new ValidationDevice(rawDevice);
+    // すべての子資源をvalidatedから作成する。子資源はvalidatedより先に破棄する。

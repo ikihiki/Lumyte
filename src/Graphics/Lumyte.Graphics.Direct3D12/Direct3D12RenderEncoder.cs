@@ -398,8 +398,9 @@ internal sealed unsafe class Direct3D12RenderEncoder(Direct3D12CommandBuffer own
 
         if (registrations != null)
         {
-            var binding = new Direct3D12ShaderBinding(owner.Owner, table!, registrations);
-            owner.KeepBinding(binding);
+            Direct3D12ShaderBinding binding = table!.GetBinding(registrations);
+            binding.ValidateResources();
+            owner.KeepArgumentBinding(binding);
             NativeMethods.Binding(owner.Native, binding.Native, 0);
         }
     }

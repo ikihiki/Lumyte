@@ -20,12 +20,16 @@ using Microsoft::WRL::ComPtr;
             return result;                                                                                             \
     } while (false)
 
+struct DescriptorArena;
+
 struct Device
 {
     ComPtr<ID3D12DeviceFactory> factory;
     ComPtr<ID3D12Device> device;
     ComPtr<ID3D12CommandQueue> queue;
     std::mutex root_mutex;
+    std::mutex descriptor_mutex;
+    std::shared_ptr<DescriptorArena> descriptors;
     ComPtr<ID3D12RootSignature> root;
 };
 struct Commands
@@ -33,6 +37,8 @@ struct Commands
     Device* owner = nullptr;
     ID3D12RootSignature* graphics_root = nullptr;
     ID3D12RootSignature* compute_root = nullptr;
+    ID3D12DescriptorHeap* bound_resources = nullptr;
+    ID3D12DescriptorHeap* bound_samplers = nullptr;
     ComPtr<ID3D12CommandAllocator> allocator;
     ComPtr<ID3D12GraphicsCommandList> list;
     ComPtr<ID3D12GraphicsCommandList7> barriers;

@@ -60,7 +60,7 @@ public sealed class EncoderExecutionReviewTests
         Assert.Equal(1, raw.Render.Draws);
         Assert.Throws<InvalidOperationException>(() => render.Draw(3));
         table.ReleaseBuffer(0);
-        Assert.Throws<InvalidOperationException>(() => render.Draw(0));
+        render.Draw(0);
         render.End();
     }
 
