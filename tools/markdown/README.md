@@ -34,41 +34,23 @@ lintは文章の意味や設計判断の正しさを判定しない。特に、�
 
 Gitの履歴取得やネットワーク通信はlint中に行わない。浅いcheckoutでも書式検査は同じように実行できる。基準SHAの存在・一意性、参照時点、ソースURLのファイル実在は、レビュー時にGitで確認する。識別子や節名の単なる本文への言及から、将来の判断への依存を自動で判定することもしない。
 
-## 実行可能なMarkdownの最小例
+## 実行可能なMarkdown
 
-[Signalsの例](../../docs/features/signals/README.md)では、本文に直接書いたC#を
-`run_example.py`で抽出し、通常の.NETプログラムとしてコンパイル・実行する。
-生成物は`artifacts/markdown-examples/`以下に置き、製品コードは明示したProjectReferenceで参照する。
-MarkdownのC#と別ファイルのサンプルコードを二重管理しない。
+[Source Generator](Lumyte.Documentation.Generators/README.md)がMarkdownをAdditionalFilesとして読み、
+[実行例assembly](../../samples/Lumyte.Documentation.Examples/README.md)と
+[xUnitテスト](../../tests/Tools/Lumyte.Documentation.Tests/README.md)を通常のビルドで生成する。
+Pythonによる事前抽出・一時プロジェクト生成は不要。
 
-既存候補の[Try .NET](https://github.com/dotnet/try)はretiringの案内があり、
-[MarkdownSnippets](https://github.com/SimonCropp/MarkdownSnippets)はコードからMarkdownへの同期が主目的で、
-今回のMarkdown正本の実行とは方向が異なる。この試作ではトップレベルの明示フェンスだけを扱う
-小さな抽出処理を用意し、汎用Markdownパーサーやサイト生成器は導入しない。
+- [Signals](../../docs/features/signals/README.md): 3ブロックを一例として実行。
+- [2D基本図形](../../docs/features/graphics/drawing2d/shapes.md): 矩形と円を独立した例として実行。
 
 ```sh
-python3 -m unittest discover -s tools/markdown -p test_run_example.py -v
-python3 -m unittest discover -s tools/markdown -p test_example_execution.py -v
+dotnet test tests/Tools/Lumyte.Documentation.Generators.Tests -c Release
+dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
 ```
 
-後者は実際のSDKを使い、成功・期待結果の不一致・コンパイルエラーと元Markdown行の対応を検証する。
-SDKをPATHで指定できない場合は`LUMYTE_EXAMPLE_DOTNET`に実行ファイルを指定する。
-`.github/workflows/markdown-examples.yml`もこの2つを実行する。
-既存のCPU／integration／GPUレーンやSignalsのsample・AOT検証は変更しない。
-
-### 同じページの独立例
-
-[2D基本図形](../../docs/features/graphics/drawing2d/shapes.md)は、
-`lumyte:example id=rectangle`と`lumyte:example id=circle`で実行単位を分ける。
-実行例IDはページ内で一意とし、CLIの`--example`で一つを選ぶ。
-後続の`lumyte:run`は直前の実行例に属し、その例の中だけで変数・スコープを共有する。
-生成ディレクトリも文書パスと実行例IDで分け、別の例のソースが混ざらないようにする。
-
-Drawing2DはCPU記録だけの例でも、製品のビルドにSlangとその依存を要求する。
-専用の軽量Signals jobへその依存を持ち込まず、2Dの実行検証は既存Linux x64 native buildの後に行う。
-
-```sh
-python3 -m unittest discover -s tools/markdown -p test_drawing_example.py -v
-```
-
-この段階では、サイト内の独立描画ビュー、入力配送、プレビュー画像生成は実装しない。
+前者はGeneratorそのものを検証し、後者は生成したFactを実行する。
+後者の製品ビルドにはSlangとその依存が必要で、既存native buildで準備する。
+両テストプロジェクトをsolutionとbuild/TestLanes.jsonへ登録し、CIでは既存CPUレーンで実行する。
+専用jobやnative build段階で同じCPUテストを重複実行しない。
+サイト内の描画ビュー・入力配送・プレビュー画像生成はまだ含めない。

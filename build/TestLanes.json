@@ -395,6 +395,22 @@
     ]
   },
   {
+    "Project": "tests/Tools/Lumyte.Documentation.Generators.Tests/Lumyte.Documentation.Generators.Tests.csproj",
+    "Default": "Cpu",
+    "IntegrationClasses": [],
+    "Lanes": [
+      "Cpu"
+    ]
+  },
+  {
+    "Project": "tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.csproj",
+    "Default": "Cpu",
+    "IntegrationClasses": [],
+    "Lanes": [
+      "Cpu"
+    ]
+  },
+  {
     "Project": "tests/Tools/Lumyte.Samples.Tests/Lumyte.Samples.Tests.csproj",
     "Default": "Cpu",
     "IntegrationClasses": [],

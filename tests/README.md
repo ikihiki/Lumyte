@@ -69,6 +69,20 @@ dotnet test tests/Core/Lumyte.Signals.Tests -c Release
 
 直接実行する初回checkoutでは、NuGet.configが参照する`artifacts/nuget`ディレクトリを先に作成してください。共通runnerの結果は`artifacts/test-results/`に保存します。直接実行時の`TestResults/`もGit管理外です。
 
+## 実行可能ドキュメント
+
+`Tools/Lumyte.Documentation.Generators.Tests`はSource Generator自体を検証し、
+`Tools/Lumyte.Documentation.Tests`はMarkdownからビルド時に生成したxUnit Factを実行します。
+共通の実行例assemblyはxUnitへ依存しません。どちらもCPUレーンに含めます。
+
+```sh
+dotnet test tests/Tools/Lumyte.Documentation.Generators.Tests -c Release
+dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
+```
+
+後者の製品ビルドにはSlangとその依存が必要ですが、テスト本体ではGPUやnative libraryを使いません。
+詳細は[ドキュメントGenerator](../tools/markdown/Lumyte.Documentation.Generators/README.md)を参照してください。
+
 ## ベンチマークの動作確認
 
 `Core/Lumyte.Signals.Benchmarks.Tests`は測定コードを参照し、各パラメーターの結果値、通知、購読解除、非同期処理の失効をxUnitで検証します。測定時間や割当量は合否に使いません。Signals本体の単体テストはBenchmarkDotNetへ依存しません。

@@ -10,7 +10,7 @@
 このCPU記録の成功を、表示やピクセルの正しさの証拠にはしません。
 将来のサイトでは、下記のIDごとに独立した描画ビューを接続します。
 
-実行にはPython 3.10以上と`global.json`の.NET SDKを使います。
+実行には`global.json`の.NET SDKを使います。Source Generatorがビルド時に実行例とxUnit Factを生成し、Pythonや事前抽出は不要です。
 Drawing2Dの製品プロジェクトのビルドには、実行時にGPUを使わなくてもSlangとその依存が必要です。
 [開発環境](../../../development-environment.md)を用意し、リポジトリルートで実行してください。
 
@@ -20,7 +20,7 @@ Drawing2Dの製品プロジェクトのビルドには、実行時にGPUを使�
 同じCanvasで次の記録を始めても、前のDrawListは変わらないことを確認します。
 
 ```sh
-python3 tools/markdown/run_example.py docs/features/graphics/drawing2d/shapes.md --example rectangle --reference src/Graphics/Lumyte.Graphics.Drawing2D/Lumyte.Graphics.Drawing2D.csproj
+dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release --filter FullyQualifiedName~rectangle
 ```
 
 <!-- lumyte:example id=rectangle -->
@@ -53,7 +53,7 @@ Console.WriteLine("PASS rectangle: one command, then two; the first recording st
 矩形の例と同じ変数名を使えますが、実行状態は別です。
 
 ```sh
-python3 tools/markdown/run_example.py docs/features/graphics/drawing2d/shapes.md --example circle --reference src/Graphics/Lumyte.Graphics.Drawing2D/Lumyte.Graphics.Drawing2D.csproj
+dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release --filter FullyQualifiedName~circle
 ```
 
 <!-- lumyte:example id=circle -->
@@ -82,8 +82,8 @@ Console.WriteLine("PASS circle: one command, then an empty frame; the first reco
 
 - `lumyte:example id=...`は直後のC#ブロックから新しい実行例を始めます。
 - その例を説明の途中で分割するときは、続きのブロックに`lumyte:run`を付けます。
-- 複数の例を含むページでは`--example`による選択が必須です。
-  全ブロックを一つにつなげたり、別の例の変数を共有したりしません。
+- 各例は独立したクラスとxUnit Factになり、`dotnet test`で全例を実行します。
+  `--filter`で一例だけを選べます。例の間でコードや変数を連結しません。
 - GitHubではコードと期待結果をそのまま読めます。現在は実行ボタンや画像を自動生成しません。
 
 描画結果を実際のデバイスへ送る方法は、[Drawing2DのAPIと描画手順](../../../../src/Graphics/Lumyte.Graphics.Drawing2D/README.md)を参照してください。

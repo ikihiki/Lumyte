@@ -13,7 +13,7 @@
 
 - [開発環境](development-environment.md)
 - [テスト分類と実行手順](../tests/README.md)
-- [ドキュメント内コードの抽出・検証](../tools/markdown/README.md#実行可能なmarkdownの最小例)
+- [ドキュメント内コードの生成・検証](../tools/markdown/README.md#実行可能なmarkdown)
 - [設計判断の書き方](adr/0001-adr-writing-policy.md)
 - [リポジトリ構成](adr/0002-repository-layout.md)
 

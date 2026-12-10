@@ -6,15 +6,16 @@ GitHubでは通常のMarkdownとして読み、ローカルとCIでは同じコ�
 
 ## 実行する
 
-リポジトリルートで、`global.json`の.NET SDKとPython 3.10以上を使います。
-参照する製品プロジェクトはコマンドに明示します。GPU・フォント・ブラウザーは不要です。
+リポジトリルートで、`global.json`の.NET SDKを使います。
+MarkdownをAdditionalFilesで読み、Source Generatorが実行例とxUnit Factをビルド時に生成します。
+Pythonや事前生成コマンドは不要です。現在の共通実行例プロジェクトは2Dの例も含むため、
+ビルドには[開発環境](../../development-environment.md)のSlangとその依存も必要です。
 
 ```sh
-python3 tools/markdown/run_example.py docs/features/signals/README.md --reference src/Core/Lumyte.Signals/Lumyte.Signals.csproj
+dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release --filter FullyQualifiedName~default
 ```
 
-WindowsなどでPythonのコマンドが`python`の場合は読み替えてください。
-.NETの実行ファイルは`--dotnet /path/to/dotnet`で指定できます。
+テスト実行時にGPU・フォント・ブラウザーは使いません。
 
 ## 値と派生値を作る
 
@@ -73,8 +74,9 @@ if (doubled.Value != 6 || !observed.SequenceEqual([0, 4]))
 Console.WriteLine("PASS: initial observation, batched update, and subscription cleanup.");
 ```
 
-成功時は上記のPASS行を出力して終了コード0を返します。
-コンパイルエラーや期待結果の不一致は非0で終了し、CIも失敗します。
+本文はxUnit非依存の実行例メソッドに生成され、生成したFactから呼び出します。
+期待結果の不一致はxUnitの失敗となり、コンパイルエラーはテスト実行前のビルドを失敗させます。
+この段階では期待結果も実行例本体に含め、Assert専用ブロックの文法は導入しません。
 
 ## 書き方の範囲
 
@@ -88,7 +90,7 @@ Console.WriteLine("PASS: initial observation, batched update, and subscription c
 - 対象はトップレベルのバッククォート／チルダフェンスに限定します。
   リストや引用内への埋め込み、複数シナリオの分岐、MDXは未対応です。
   ページ内の独立した実行例の選択は[2D基本図形](../graphics/drawing2d/shapes.md)を参照してください。
-- 生成物は`artifacts/markdown-examples/`以下へ置き、コミットしません。
+- 生成物はコンパイラーが扱い、手書きのC#へ複製したりコミットしたりしません。
   `#line`によりコンパイル診断を元のMarkdownの行に対応させます。
 - 実行は通常の.NETプロセスであり、サンドボックスではありません。
   信頼できるリポジトリのコードだけを実行してください。
