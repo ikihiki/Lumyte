@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'docs/examples/**'
+      - 'docs/features/**'
       - 'tools/markdown/run_example.py'
       - 'tools/markdown/test_*example*.py'
       - 'src/Core/Lumyte.Signals/**'
@@ -16,6 +17,7 @@ on:
     branches: [main]
     paths:
       - 'docs/examples/**'
+      - 'docs/features/**'
       - 'tools/markdown/run_example.py'
       - 'tools/markdown/test_*example*.py'
       - 'src/Core/Lumyte.Signals/**'

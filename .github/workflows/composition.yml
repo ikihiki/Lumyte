@@ -103,6 +103,9 @@ jobs:
       shell: bash
       run: |
         bash tools/ci/container/exec-build.sh dotnet run --project build -c Release --no-build --no-restore -- --target Compile --configuration Release --host-only
+    - name: Execute independent 2D documentation examples
+      shell: bash
+      run: bash tools/ci/container/exec-build.sh python3 -m unittest discover -s tools/markdown -p test_drawing_example.py -v
     - name: Browser cleanup supervisor contracts (CEF-free)
       shell: bash
       run: |

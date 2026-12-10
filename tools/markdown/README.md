@@ -36,7 +36,7 @@ Gitの履歴取得やネットワーク通信はlint中に行わない。浅いc
 
 ## 実行可能なMarkdownの最小例
 
-[Signalsの例](../../docs/examples/signals/README.md)では、本文に直接書いたC#を
+[Signalsの例](../../docs/features/signals/README.md)では、本文に直接書いたC#を
 `run_example.py`で抽出し、通常の.NETプログラムとしてコンパイル・実行する。
 生成物は`artifacts/markdown-examples/`以下に置き、製品コードは明示したProjectReferenceで参照する。
 MarkdownのC#と別ファイルのサンプルコードを二重管理しない。
@@ -55,3 +55,20 @@ python3 -m unittest discover -s tools/markdown -p test_example_execution.py -v
 SDKをPATHで指定できない場合は`LUMYTE_EXAMPLE_DOTNET`に実行ファイルを指定する。
 `.github/workflows/markdown-examples.yml`もこの2つを実行する。
 既存のCPU／integration／GPUレーンやSignalsのsample・AOT検証は変更しない。
+
+### 同じページの独立例
+
+[2D基本図形](../../docs/features/graphics/drawing2d/shapes.md)は、
+`lumyte:example id=rectangle`と`lumyte:example id=circle`で実行単位を分ける。
+実行例IDはページ内で一意とし、CLIの`--example`で一つを選ぶ。
+後続の`lumyte:run`は直前の実行例に属し、その例の中だけで変数・スコープを共有する。
+生成ディレクトリも文書パスと実行例IDで分け、別の例のソースが混ざらないようにする。
+
+Drawing2DはCPU記録だけの例でも、製品のビルドにSlangとその依存を要求する。
+専用の軽量Signals jobへその依存を持ち込まず、2Dの実行検証は既存Linux x64 native buildの後に行う。
+
+```sh
+python3 -m unittest discover -s tools/markdown -p test_drawing_example.py -v
+```
+
+この段階では、サイト内の独立描画ビュー、入力配送、プレビュー画像生成は実装しない。

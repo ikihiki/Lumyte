@@ -10,17 +10,30 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
 MARKER = '<!-- lumyte:run -->'
+EXAMPLE = re.compile(r'<!-- lumyte:example id=([a-z][a-z0-9-]*) -->')
 OPEN = re.compile(r'(`{3,}|~{3,})([^`\n]*)$')
 
 
-def extract(text: str, source: str) -> str:
+def extract_examples(text: str, source: str) -> dict[str, str]:
     """Support top-level fences only; never interpret markers inside code fences."""
     lines = text.splitlines()
-    blocks = []
+    examples = {}
+    current = 'default'
     pending = False
     index = 0
     while index < len(lines):
         line = lines[index]
+        example = EXAMPLE.fullmatch(line)
+        if example:
+            if pending:
+                raise ValueError(f'{source}:{index + 1}: duplicate run marker')
+            current = example.group(1)
+            if current in examples:
+                raise ValueError(f'{source}:{index + 1}: duplicate example id {current}')
+            examples[current] = []
+            pending = True
+            index += 1
+            continue
         if line == MARKER:
             if pending:
                 raise ValueError(f'{source}:{index + 1}: duplicate run marker')
@@ -43,7 +56,7 @@ def extract(text: str, source: str) -> str:
                 if language.strip() != 'csharp' or not any(s.strip() for s in code):
                     raise ValueError(f'{source}:{first}: run marker requires nonempty csharp fence')
                 escaped = source.replace('\\', '\\\\').replace('"', '\\"')
-                blocks.append(f'#line {first} "{escaped}"\n' + '\n'.join(code) + '\n#line default\n')
+                examples.setdefault(current, []).append(f'#line {first} "{escaped}"\n' + '\n'.join(code) + '\n#line default\n')
                 pending = False
         elif pending and line.strip():
             raise ValueError(f'{source}:{index + 1}: run marker must precede a top-level fence')
@@ -52,9 +65,21 @@ def extract(text: str, source: str) -> str:
         index += 1
     if pending:
         raise ValueError(f'{source}: dangling run marker')
-    if not blocks:
+    if not examples:
         raise ValueError(f'{source}: no executable blocks')
-    return '// Generated from Markdown; edit the document, not this file.\n' + '\n'.join(blocks)
+    return {name: '// Generated from Markdown; edit the document, not this file.\n' + '\n'.join(blocks)
+            for name, blocks in examples.items()}
+
+
+def extract(text: str, source: str, example: str | None = None) -> str:
+    examples = extract_examples(text, source)
+    if example is None:
+        if len(examples) != 1:
+            raise ValueError(f'{source}: select --example from: {", ".join(examples)}')
+        return next(iter(examples.values()))
+    if example not in examples:
+        raise ValueError(f'{source}: unknown example {example}; available: {", ".join(examples)}')
+    return examples[example]
 
 
 def repository_file(value: str, suffix: str) -> Path:
@@ -67,6 +92,7 @@ def repository_file(value: str, suffix: str) -> Path:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('document', help='Repository-relative Markdown path')
+    parser.add_argument('--example', help='Independent example ID within the document')
     parser.add_argument('--reference', action='append', default=[], help='Explicit repository-local csproj reference')
     parser.add_argument('--dotnet', default='dotnet', help='SDK host executable')
     parser.add_argument('--generate-only', action='store_true')
@@ -75,8 +101,8 @@ def main() -> int:
         document = repository_file(args.document, '.md')
         references = [repository_file(value, '.csproj') for value in args.reference]
         source = document.relative_to(ROOT).as_posix()
-        generated = extract(document.read_text(encoding='utf-8'), document.as_posix())
-        identity = hashlib.sha256(source.encode()).hexdigest()[:16]
+        generated = extract(document.read_text(encoding='utf-8'), document.as_posix(), args.example)
+        identity = hashlib.sha256((source + ':' + (args.example or '')).encode()).hexdigest()[:16]
         output = ROOT / 'artifacts' / 'markdown-examples' / identity
         output.mkdir(parents=True, exist_ok=True)
         (output / 'Program.cs').write_text(generated, encoding='utf-8')

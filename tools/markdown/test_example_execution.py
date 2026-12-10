@@ -9,7 +9,7 @@ import unittest
 
 from run_example import ROOT
 
-DOCUMENT = ROOT / 'docs/examples/signals/README.md'
+DOCUMENT = ROOT / 'docs/features/signals/README.md'
 REFERENCE = 'src/Core/Lumyte.Signals/Lumyte.Signals.csproj'
 
 
