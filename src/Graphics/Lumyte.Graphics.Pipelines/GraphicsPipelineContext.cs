@@ -261,7 +261,7 @@ public sealed class GraphicsPipelineContext
     internal IReadOnlyList<ShaderResources>? DeclaredArguments(IReadOnlyList<GraphicsPipelineTexture> outputs, bool graphics)
     {
         EnsureActive();
-        return _plan.ShaderResourceOwner?.DeclaredArguments(Pass, outputs, graphics);
+        return _plan.ShaderResourceOwner(Pass)?.DeclaredArguments(Pass, outputs, graphics);
     }
 
     internal (IReadOnlyList<ShaderResources>? Resources, Action<IReadOnlyCollection<IShaderReference>>? Admit) SelectArguments(IShaderReferenceMetadata references, IReadOnlyList<GraphicsPipelineTexture> outputs, bool graphics)
@@ -272,7 +272,7 @@ public sealed class GraphicsPipelineContext
             return (null, null);
         }
 
-        PipelineShaderResourceOwner owner = _plan.ShaderResourceOwner ?? throw new ArgumentException("Declare shader resources on this pass before resolving references.");
+        PipelineShaderResourceOwner owner = _plan.ShaderResourceOwner(Pass) ?? throw new ArgumentException("Declare shader resources on this pass before resolving references.");
         IReadOnlyList<ShaderResources> resources = owner.SelectArguments(references, Pass, outputs, graphics);
         return (resources, owner.Admission(resources));
     }
@@ -280,7 +280,7 @@ public sealed class GraphicsPipelineContext
     internal void BindResources(IReadOnlyList<ShaderResources> resources, IRenderEncoder encoder, IReadOnlyList<GraphicsPipelineTexture> outputs)
     {
         EnsureActive();
-        PipelineShaderResourceOwner owner = _plan.ShaderResourceOwner!;
+        PipelineShaderResourceOwner owner = _plan.ShaderResourceOwner(Pass)!;
         foreach (ShaderResources candidate in resources)
         {
             owner.ValidateExecution(candidate, Pass, outputs, graphics: true);
@@ -293,7 +293,7 @@ public sealed class GraphicsPipelineContext
     internal void BindResources(IReadOnlyList<ShaderResources> resources, IComputeEncoder encoder)
     {
         EnsureActive();
-        PipelineShaderResourceOwner owner = _plan.ShaderResourceOwner!;
+        PipelineShaderResourceOwner owner = _plan.ShaderResourceOwner(Pass)!;
         foreach (ShaderResources candidate in resources)
         {
             owner.ValidateExecution(candidate, Pass, [], graphics: false);
@@ -312,7 +312,7 @@ public sealed class GraphicsPipelineContext
     }
 
     private PipelineBindingLookup ShaderLookup()
-        => (_plan.ShaderResourceOwner ?? throw new ArgumentException("This compiled pass has no shader declarations or device.")).Lookup(Pass);
+        => (_plan.ShaderResourceOwner(Pass) ?? throw new ArgumentException("This compiled pass has no shader declarations or device.")).Lookup(Pass);
 
     private void EnsureCanBegin()
     {

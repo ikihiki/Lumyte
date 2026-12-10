@@ -1,4 +1,3 @@
-using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Pipelines;
 
 namespace Lumyte.Graphics.Drawing2D.RenderGraph;
@@ -41,7 +40,7 @@ public sealed class DrawingPipelineBuilder2D
     }
 
     /// <summary>Freezes selection rules, but no drawing commands or frame resources.</summary>
-    /// <param name="capabilities">The device capability schema.</param>
+    /// <param name="session">The mandatory owner of retained renderer storage.</param>
     /// <returns>An immutable drawing policy host.</returns>
-    public DrawingRenderer2D Build(DeviceCaps capabilities) => new(capabilities, _rules.ToArray(), _commandRules.ToArray());
+    public DrawingRenderer2D Build(GraphicsPipelineSession session) => new(session, _rules.ToArray(), _commandRules.ToArray());
 }

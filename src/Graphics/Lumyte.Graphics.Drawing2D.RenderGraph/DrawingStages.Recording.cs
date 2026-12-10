@@ -23,7 +23,7 @@ public static partial class DrawingStages
             DrawingProgramLayout program = input.Program;
             var output = new DrawingStageShape<TransferredDraw>(program, value => value.Run);
             GraphicsResourceOrigin[] origins = output.Fields.Select((field, index) => new GraphicsResourceOrigin(field, GraphicsResourceSource.Field(input.Fields[index]))).ToArray();
-            GraphicsResourceAccess[] accesses = program.Streams.SelectMany(stream => new GraphicsResourceAccess[]
+            GraphicsResourceAccess[] accesses = program.PreserveContent ? [] : program.Streams.SelectMany(stream => new GraphicsResourceAccess[]
             {
                 new(input.Fields[stream.Upload], GraphicsAccessKind.Read, TextureState.Undefined, new(PipelineStage.Copy, ResourceAccess.CopyRead), GraphicsResourceRange.Whole),
                 new(input.Fields[stream.Data], GraphicsAccessKind.Write, TextureState.Undefined, new(PipelineStage.Copy, ResourceAccess.CopyWrite), GraphicsResourceRange.Whole, discard: true),
@@ -32,7 +32,7 @@ public static partial class DrawingStages
             _transferredSchemas.Add(output.Shape, output);
             return new(contract, (context, value) =>
             {
-                foreach (IDrawingStageStream stream in program.Streams)
+                foreach (IDrawingStageStream stream in program.PreserveContent ? [] : program.Streams)
                 {
                     stream.Copy(context, value.Run);
                 }
@@ -69,7 +69,7 @@ public static partial class DrawingStages
             for (int index = 0; index < program.Definition.Textures.Count; index++)
             {
                 TextureViewDesc view = program.Definition.Textures[index].View;
-                accesses.Add(new(input.Fields[index + 1], GraphicsAccessKind.Read, TextureState.Sampled, new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead), new(view)));
+                accesses.Add(new(input.Fields[index + 1], GraphicsAccessKind.Read, TextureState.Sampled, new(PipelineStage.VertexShader | PipelineStage.FragmentShader, ResourceAccess.ShaderRead), new(view)));
                 references.Add(GraphicsReferenceRequirement.Texture((GraphicsResourceField<TransferredDraw, IGraphicsTexture>)input.Fields[index + 1], view));
             }
 
@@ -121,7 +121,7 @@ public static partial class DrawingStages
                     }
                 }
 
-                if (program.Composite is { } composite)
+                if (program.Composite is { Scissor.Width: > 0, Scissor.Height: > 0 } composite)
                 {
                     encoder.SetPipeline(run.Pipelines[0]);
                     encoder.SetRenderState(new() { Rasterization = new() { Cull = CullMode.None }, ColorTargets = [new() { BlendEnable = !composite.Replace && !composite.HasOriginal, Color = new() { Source = BlendFactor.One, Destination = BlendFactor.OneMinusSourceAlpha }, Alpha = new() { Source = BlendFactor.One, Destination = BlendFactor.OneMinusSourceAlpha } }] });

@@ -25,11 +25,7 @@ using GraphicsPipelineTemplate<int, int> template = author.Compile<int, int>(out
 using var graph = new GraphicsPipelineBuilder(device, "frame");
 graph.Invoke(template, 3);
 using CompiledGraphicsPipeline plan = graph.Compile();
-using var commands = device.CreateCommandBuffer(new());
-await plan.RecordAsync(commands);
-commands.Finish();
-using var submission = device.Queue.Submit(new[] { commands });
-await submission.WaitAsync();
+await plan.ExecuteAsync(); // GPU完了と内部command/submissionの解放まで待つ。
 ```
 
 ## 資源と記録
@@ -50,9 +46,9 @@ CPU部品のshader accessは、固定参照のABIと後続のGPU用途を宣言�
 
 単一のneutral compiled runがCPU準備→参照確定/Upload→同期記録を実行します。CPU準備の失敗後は記録を開始せず、開始済み作業とUploadを終了までdrainします。例外型だけでキャンセルを判断しません。不要stageとallocationはcullし、宣言済みObservable副作用は保持します。`GraphicsOutputSelection.None`は純粋な返却値をrootにしません。
 
-Record/RecordAsyncは一度だけで、失敗時も消費されます。各contextとencoderはcallback-scopedです。encoderをEndしてから返し、callback内でFinish/Submit/Wait/資源解放を行わないでください。GPUのAcquire/Submit/Presentと完了待ちは呼出側の責任です。
+公開実行APIは`ExecuteAsync(CancellationToken)`だけです。deviceを持つplanがcommand bufferを内部生成し、準備、記録、Finish、Submit、実GPU完了待機とhandle解放を行います。command bufferを引数に渡さず、公開のRecord/RecordAsyncは提供しません。一回実行で失敗時も消費されます。各contextとencoderはcallback-scopedです。encoderをEndしてから返し、callback内でFinish/Submit/Wait/資源解放を行わないでください。surfaceのAcquire/Presentは別のホスト責務です。
 
-planはビュー→allocation→外部所有者の順で解放します。GPU完了まで保持し、記録失敗時はcommand bufferを破棄してから解放します。DisposeはGPUを待たず、未退役commandの使用中は拒否します。解放失敗は同じownerからretryでき、成功済みの解放を繰り返しません。出力Get系APIは正常記録後の借用で、別submissionから使う場合も完了までplanを保持します。
+planは内部submissionとcommand bufferを安全に解放してから、ビュー→allocation→外部所有者を解放します。送信前の取消ではGPU作業を行いません。送信後は取消不能の待機でGPUをdrainしてから取消を通知します。GPU成功時の状態は取消通知より先に公開します。完了不明の失敗ではhandleと資産を保持し、同期Disposeは待機や解放をせず拒否します。`DisposeAsync`で非同期drainと解放を再試行できます。Sessionは待機と解放までbusyを保ち、Execute/Reset/Disposeの重複を拒否します。解放失敗は同じownerからretryでき、借用deviceを破棄しません。出力Get系APIは正常なGPU完了後の借用で、別submissionから使う場合も全使用終了までplanを保持します。
 
 ## 診断と検証
 
@@ -141,7 +137,7 @@ ShaderRootArguments remains a reference-only metadata class, not a shader provid
 
 passの入力はUseTexture、UseBuffer、UseShaderDataBuffer、UseSamplerで宣言し、通常のIShaderArguments型とcodecを使います。別callbackから保存した参照の取得元は許可条件ではなく、検証ONの照合は使用passの正規化resource identityとread／write権限に従います。
 
-The following example is inside ImageEffects and reuses its existing internal EffectArguments. Applications likewise reuse their own ordinary argument types. The caller supplies the matching pipeline, source/target, samplerDesc, bounds, opacity, width/height and sampleRead/colorWrite scopes. Creation/import, using directives including System.Numerics, export, Submit/Wait and failure cleanup are omitted. Retain the compiled plan and borrowed resources through GPU completion.
+The following example is inside ImageEffects and reuses its existing internal EffectArguments. Applications likewise reuse their own ordinary argument types. The caller supplies the matching pipeline, source/target, samplerDesc, bounds, opacity, width/height and sampleRead/colorWrite scopes. Creation/import, using directives including System.Numerics, export, ExecuteAsync and failure cleanup are omitted. Retain the compiled plan and borrowed resources through GPU completion.
 
 ```csharp
 graph.AddPass("sample", context =>
@@ -181,7 +177,7 @@ graph.AddPass("sample", context =>
 
 各実行のpass世代とnative tableの通常契約は維持します。root／buffer全体の推移的依存の照合は検証ONだけで行います。選択table全体の登録がnative上限へ収まらなければ拒否し、外部の符号化済み参照を暗黙に移動しません。
 
-Actual BeginRenderPass attachments must match declared roles/access and cannot contain duplicates. Capacity preflight conservatively reserves all color attachments declared by the pass. Draw, DrawIndexed, both indirect variants and compute Dispatch/DispatchIndirect retain ordinary interface signatures and defaults. End/callback guards and caller-owned submission/completion are unchanged.
+Actual BeginRenderPass attachments must match declared roles/access and cannot contain duplicates. Capacity preflight conservatively reserves all color attachments declared by the pass. Draw, DrawIndexed, both indirect variants and compute Dispatch/DispatchIndirect retain ordinary interface signatures and defaults. End/callback guards and internally owned submission/completion follows ExecuteAsync.
 
 Built-in payload mapping/finalization uses an assembly-private bridge driven by the same exact view/range/sampler declarations. No additional module resource factory is part of the public Graph API. Direct Canvas remains graph-independent. Existing raw Commands remain the low-level interoperability escape; do not mix raw passes with an open dedicated graph encoder.
 
@@ -314,3 +310,16 @@ partial Invokeはownerを先に保持し、失敗時はbuilderをsealedにして
 旧RenderGraph接頭辞のhandle/context等にはbinary/source互換shimを提供しません。
 profilerの既存EventSource名とencoder cleanup例外keyは収集側との接続のため維持します。
 詳細は [GRAPHICS-0072](../../../docs/adr/graphics/GRAPHICS-0072-image-effect-pipelines.md) を参照してください。
+
+Sessionの再利用照合キーは参照を含まない16バイトの型付き署名です。型・長さ・順序・記述子の全フィールドと弱参照表で発行した参照識別子を標準SHA-256へ逐次入力し、128ビットへ切り詰めます。これは数学的な衝突ゼロではなく、極小の確率的衝突リスクを受け入れる契約です。実行用の登録情報とは別に可変長比較配列を保持しません。Sessionを使わない呼び出しは署名を生成しません。
+
+### CoreによるGPU実行のステージ化
+
+通常実行は一つのCore実行計画で、`create-commands`、`prepare-allocations`、各`prepare-*`、
+各`draw-*`、`exports`、`finish-commands`、`submit`、`gpu-wait`、`publish`、`cleanup`を進める。
+各Startが実処理を行い、GPU待機は実完了後にだけCoreの完了tokenを通知する。別のスケジューラーは設けない。
+最後の三つはCoreのcleanup stageとAlways依存を使い、先行処理の失敗・取消後も退役を試みる。
+未送信なら待機は何もせず、公開はGPU成功時にだけ行う。完了不明の解放は拒否して所有者を保持する。
+送信後の末尾を取消で抑止しないため、所有実行のCore tokenはNoneとし、送信前の明示検査と準備のtokenで取消を扱う。
+正常時のhandle解放もCore stageで行うが、失敗時の最後のfinallyと非同期drain再試行は外側に残す。
+したがって所有権保護の全処理まで文字どおりステージ化したとは言わない。公開ExecuteAsyncとGPU完了保証は変えない。

@@ -83,7 +83,8 @@ internal static class UiGraphExercise
         uint alignment = device.GetTextureCopyLayout(description.Format).BytesPerRowAlignment;
         uint pitch = (((width * 4) + alignment - 1) / alignment) * alignment;
         using IGraphicsBuffer<byte> readback = device.CreateBuffer<byte>(new() { Count = pitch * height, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback });
-        using var graph = new Graph(device, "UI parent frame");
+        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
+        using Graph graph = session.CreateBuilder();
         GraphicsPipelineTexture target = Lumyte.Graphics.RenderGraph.RenderGraphInputImports.Texture(graph, texture, reused ? TextureState.CopySource : TextureState.Undefined, reused ? new(PipelineStage.Copy, ResourceAccess.CopyRead) : default);
         var color = new BarrierScope(PipelineStage.ColorOutput, ResourceAccess.ColorWrite);
         var copy = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyRead);
@@ -93,7 +94,7 @@ internal static class UiGraphExercise
             Lumyte.Graphics.RenderGraph.RenderGraphInputImports.ClearTexture(graph, target, new(0, 0, 1, 1), "scene.display-linear-background");
         }
 
-        using UiGraphFrame? ui = layered is null ? null : await UiGraphFrame.AppendAsync(graph, layered, new() { Texture = target, Description = description, PixelScale = 1, LoadOp = load ? AttachmentLoadOp.Load : AttachmentLoadOp.Clear, ClearColor = clearColor ?? new(0, 0, 1, 1) }, new(graph), DrawingCommandRenderers2D.CreateDefault(), reference, frameTarget: new(texture, reused ? TextureState.CopySource : TextureState.Undefined, reused ? new(PipelineStage.Copy, ResourceAccess.CopyRead) : default));
+        using UiGraphFrame? ui = layered is null ? null : await UiGraphFrame.AppendAsync(session, graph, layered, new() { Texture = target, Description = description, PixelScale = 1, LoadOp = load ? AttachmentLoadOp.Load : AttachmentLoadOp.Clear, ClearColor = clearColor ?? new(0, 0, 1, 1) }, new(graph), DrawingCommandRenderers2D.CreateDefault(), reference, frameTarget: new(texture, reused ? TextureState.CopySource : TextureState.Undefined, reused ? new(PipelineStage.Copy, ResourceAccess.CopyRead) : default));
         if (layered is not null)
         {
             Lumyte.Graphics.RenderGraph.RenderGraphInputImports.ReadbackTexture(graph, target, readback, width, height, pitch, "ui.readback");
@@ -107,13 +108,13 @@ internal static class UiGraphExercise
             throw new InvalidOperationException("UI and surrounding passes escaped the parent graph order.");
         }
 
-        using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
         if (plan is not null)
         {
-            await plan.RecordAsync(commands);
+            await plan.ExecuteAsync();
         }
         else
         {
+            using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
             commands.Barrier(new TextureBarrierDesc { Texture = texture, Range = new(0, 1, 0, 1), Before = reused ? copy : default, BeforeState = reused ? TextureState.CopySource : TextureState.Undefined, AfterState = TextureState.ColorAttachment, After = color });
             if (load)
             {
@@ -124,11 +125,11 @@ internal static class UiGraphExercise
             commands.Barrier(new TextureBarrierDesc { Texture = texture, Range = new(0, 1, 0, 1), BeforeState = TextureState.ColorAttachment, AfterState = TextureState.CopySource, Before = color, After = copy });
             Copy(commands);
             commands.Barrier(new BufferBarrierDesc<byte> { Buffer = readback.SliceElements(0, readback.Count), Before = new(PipelineStage.Copy, ResourceAccess.CopyWrite), After = host });
+            commands.Finish();
+            using IGraphicsSubmission submission = device.Queue.Submit([commands]);
+            await submission.WaitAsync();
         }
 
-        commands.Finish();
-        using IGraphicsSubmission submission = device.Queue.Submit([commands]);
-        await submission.WaitAsync();
         await readback.MapAsync();
         byte[] bytes = new byte[checked((int)readback.Count)];
         readback.CopyTo(bytes);

@@ -27,8 +27,8 @@ using var graph = new RenderGraph(device, extensions: extensions);
 EffectImage output = graph.AppendEffects(effectGraph, source);
 graph.MarkOutput(output.Texture);
 using var plan = graph.Compile();
-plan.Record(commands);
-// submitしてGPU完了を確認する。その後planをDisposeする。
+await plan.ExecuteAsync();
+// ExecuteAsyncがGPU完了と内部command/submissionの解放まで待つ。その後planをDisposeする。
 ```
 
 単一effectは`graph.AppendOpacity(source, 0.5f)`や`graph.AppendEffect(new OpacityEffect(0.5f), source)`でも追加できます。返るのは画像だけで、シェーダや個別の所有者を渡す必要はありません。compile前の放棄はGraphが、compile後はplanが、Effectの固定資源を解放してからシェーダのLeaseを返します。解放失敗時は失敗した資源と依存先を保持し、同じ所有者のDisposeで再試行します。append失敗後はそのgraphを破棄してください。

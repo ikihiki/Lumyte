@@ -30,7 +30,7 @@ public sealed class EffectSessionTests
         await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
         using (IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new()))
         {
-            await session.RecordAsync(template, source, commands);
+            await session.ExecuteAsync(template, source);
         }
 
         CpuGraphicsCounters first = device.Counters;
@@ -39,7 +39,7 @@ public sealed class EffectSessionTests
         Assert.Equal(2, first.TextureCreates);
         using (IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new()))
         {
-            await session.RecordAsync(template, source, commands);
+            await session.ExecuteAsync(template, source);
         }
 
         CpuGraphicsCounters second = device.Counters;
@@ -51,7 +51,7 @@ public sealed class EffectSessionTests
         using IGraphicsTexture replacement = device.CreateTexture(description);
         using (IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new()))
         {
-            await session.RecordAsync(template, replacement, commands);
+            await session.ExecuteAsync(template, replacement);
         }
 
         Assert.Equal(first.ShaderCreates, device.Counters.ShaderCreates);

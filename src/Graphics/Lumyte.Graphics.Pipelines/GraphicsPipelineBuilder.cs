@@ -51,11 +51,23 @@ public partial class GraphicsPipelineBuilder : IDisposable
     /// <summary>Gets a value indicating whether this graph accepts preparation, ownership and pass declarations.</summary>
     public bool IsBuilding => !_closed && !_faulted && !_compiling;
 
+    internal GraphicsPipelineSession? Session { get; set; }
+
+    internal GraphicsPipelineSessionScope? SessionScope { get; set; }
+
+    internal HashSet<GraphicsPipelineSessionScope> SessionScopes { get; } = [];
+
+    internal Dictionary<object, PipelineShaderResourceOwner> ScopedShaderOwners { get; } = [];
+
     internal ArgumentTableSessionCache? SessionTables { get; set; }
 
     internal GraphicsSessionAssets? SessionAssets { get; set; }
 
+    internal GraphicsRendererStorage? RendererStorage { get; set; }
+
     internal object? SessionDefinition { get; set; }
+
+    internal SessionSignature DeclarationScope { get; set; }
 
     internal bool SessionOwned { get; set; }
 
@@ -513,7 +525,7 @@ public partial class GraphicsPipelineBuilder : IDisposable
     {
         EnsureBuilding();
         ArgumentNullException.ThrowIfNull(desc);
-        GraphicsPipelineSampler? existing = _resources.OfType<GraphicsPipelineSampler>().FirstOrDefault(resource => resource.Key is SamplerDesc value && value == desc);
+        GraphicsPipelineSampler? existing = _resources.OfType<GraphicsPipelineSampler>().FirstOrDefault(resource => resource.Key is SamplerDesc value && value == desc && (RendererStorage is { RetainedMode: true } || resource.RendererStorage is { RetainedMode: true } ? ReferenceEquals(resource.RendererStorage, RendererStorage) : true));
         if (existing is not null)
         {
             return existing;
@@ -528,8 +540,15 @@ public partial class GraphicsPipelineBuilder : IDisposable
 
     internal int NextSessionInvocation() => _sessionInvocation++;
 
-    internal object SessionResourceKey(GraphicsPipelineResource resource) =>
-        (SessionDefinition!, resource is GraphicsPipelineSampler ? null : resource.SessionDeclaration, resource.GetType(), resource.SessionDescriptor);
+    internal SessionSignature SessionResourceKey(GraphicsPipelineResource resource)
+    {
+        using var signature = new SessionSignatureBuilder("resource/v1");
+        signature.AddReference(SessionDefinition);
+        signature.Add(resource is GraphicsPipelineSampler ? default : resource.SessionDeclaration);
+        signature.AddReference(resource.GetType());
+        resource.AppendSessionDescriptor(signature);
+        return signature.Finish();
+    }
 
     private static void ValidateName(string name)
     {

@@ -38,7 +38,7 @@ public sealed class GraphicsSessionStorageTests
         for (int i = 0; i < 3; i++)
         {
             using var commands = new RecordingCommands();
-            await session.RecordAsync(template, i, commands);
+            await session.ExecuteAsync(template, i);
         }
 
         Assert.Equal(1, device.Buffers);
@@ -65,7 +65,7 @@ public sealed class GraphicsSessionStorageTests
         using GraphicsPipelineTemplate<GraphicsStateInput<int>, BufferPayload> template = author.Compile<GraphicsStateInput<int>, BufferPayload>(output);
         await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new() { MaxResidentBytes = 159 });
         using var commands = new RecordingCommands();
-        await Assert.ThrowsAsync<InvalidOperationException>(() => session.RecordAsync(template, 0, commands).AsTask());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => session.ExecuteAsync(template, 0).AsTask());
         Assert.Equal(0, device.Buffers);
     }
 

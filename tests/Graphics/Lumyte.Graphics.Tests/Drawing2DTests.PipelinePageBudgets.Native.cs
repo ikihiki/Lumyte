@@ -99,14 +99,15 @@ public sealed partial class Drawing2DTests
                         }
 
                         RenderGraphDrawList2D list = canvas.End();
+                        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
                         using DrawingRenderer2D renderer = custom
-                            ? new DrawingPipelineBuilder2D().SelectCommand(command => command is FillRectCommand2D or DrawImageCommand2D, ExplicitPageComponents).Build(device.Caps)
-                            : new StandardDrawingPipelineBuilder2D().Build(device.Caps);
+                            ? new DrawingPipelineBuilder2D().SelectCommand(command => command is FillRectCommand2D or DrawImageCommand2D, ExplicitPageComponents).Build(session)
+                            : new StandardDrawingPipelineBuilder2D().Build(session);
                         var description = new TextureDesc { Width = 10, Height = 4, Format = TextureFormat.Rgba16Float, Usage = TextureUsage.RenderAttachment | TextureUsage.Sampled | TextureUsage.CopySource };
                         using IGraphicsTexture target = device.CreateTexture(description);
                         uint pitch = PartitionPitch(device);
                         using IGraphicsBuffer<byte> readback = device.CreateBuffer<byte>(new() { Count = pitch * 4, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback });
-                        using var graph = new GraphicsPipelineBuilder(device);
+                        using GraphicsPipelineBuilder graph = session.CreateBuilder();
                         GraphicsPipelineTexture linked = graph.ImportTexture(target, TextureState.Undefined, default);
                         GraphicsPipelineBuffer<byte> output = graph.ImportBuffer(readback, default);
                         renderer.AppendTo(graph, list, new() { Description = description, Image = new(target, TextureState.Undefined, default), LoadOp = AttachmentLoadOp.Clear }, resources);

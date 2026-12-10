@@ -8,9 +8,17 @@ public abstract class GraphicsPipelineResource
     private protected GraphicsPipelineResource(GraphicsPipelineBuilder owner, object? allocation, TextureState state, BarrierScope scope, string name)
     {
         Owner = owner;
+        SessionAssets = owner.SessionAssets;
+        RendererStorage = owner.RendererStorage;
         Name = name;
         Allocation = allocation;
-        SessionDeclaration = allocation is null ? owner.NextSessionDeclaration() : null;
+        if (allocation is null && owner.SessionAssets is not null)
+        {
+            using var signature = new SessionSignatureBuilder("declaration/v1");
+            signature.Add(owner.NextSessionDeclaration());
+            SessionDeclaration = signature.Finish();
+        }
+
         InitialState = state;
         InitialScope = scope;
     }
@@ -23,9 +31,15 @@ public abstract class GraphicsPipelineResource
 
     internal abstract string Kind { get; }
 
-    internal virtual bool InitiallyInitialized => !IsTransient;
+    internal virtual bool InitiallyInitialized => !IsTransient || (RendererStorage is { RetainedMode: true, PreserveContent: true } && OwnedAllocation is { Reusing: true });
 
     internal GraphicsPipelineBuilder Owner { get; }
+
+    internal GraphicsSessionAssets? SessionAssets { get; }
+
+    internal GraphicsRendererStorage? RendererStorage { get; }
+
+    internal GraphicsOwnedAllocation? OwnedAllocation { get; set; }
 
     internal GraphicsPipelinePass? LocalPassOwner { get; set; }
 
@@ -35,11 +49,13 @@ public abstract class GraphicsPipelineResource
 
     internal BarrierScope InitialScope { get; }
 
-    internal object? SessionDeclaration { get; set; }
-
-    internal virtual object SessionDescriptor => GetType();
+    internal SessionSignature SessionDeclaration { get; set; }
 
     internal virtual long SessionBytes => 0;
+
+    internal virtual void AppendSessionDescriptor(SessionSignatureBuilder signature) => signature.AddReference(GetType());
+
+    internal virtual GraphicsOwnedAllocation? RequestOwnedAllocation(GraphicsRendererStorage storage) => null;
 
     internal abstract IDisposable Create(IGraphicDevice device);
 

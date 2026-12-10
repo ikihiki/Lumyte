@@ -23,7 +23,8 @@ public sealed class DrawingRendererPolicyTests
             selected++;
             return DrawingPipelineBuilder2D.Standard(author, input);
         });
-        using DrawingRenderer2D renderer = builder.Build(device.Caps);
+        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
+        using DrawingRenderer2D renderer = builder.Build(session);
         builder.Select(_ => true, (_, _, _) => throw new InvalidOperationException("Not in frozen policy."));
         for (int frame = 0; frame < 2; frame++)
         {
@@ -42,7 +43,7 @@ public sealed class DrawingRendererPolicyTests
             var description = new TextureDesc { Width = 4, Height = 4, Format = TextureFormat.Rgba16Float, Usage = TextureUsage.RenderAttachment | TextureUsage.Sampled };
             using IGraphicsTexture texture = device.CreateTexture(description);
             using var resources = new DrawingPipelineResources2D(device);
-            using var execution = new GraphicsPipelineBuilder(device);
+            using GraphicsPipelineBuilder execution = session.CreateBuilder();
             renderer.AppendTo(execution, list, new() { Description = description, Image = new(texture, TextureState.Undefined, default), LoadOp = AttachmentLoadOp.Clear }, resources);
             using CompiledGraphicsPipeline plan = execution.Compile();
             using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
@@ -77,7 +78,8 @@ public sealed class DrawingRendererPolicyTests
                 return child.Stage("draw", transferred, DrawingStages.Draw2D(target));
             });
         });
-        using DrawingRenderer2D renderer = builder.Build(device.Caps);
+        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
+        using DrawingRenderer2D renderer = builder.Build(session);
         var canvas = new Canvas2D();
         canvas.Begin();
         canvas.FillRect(new(0, 0, 2, 2), new SRgba<float>(1, 0, 0, 1));
@@ -86,7 +88,7 @@ public sealed class DrawingRendererPolicyTests
         var description = new TextureDesc { Width = 4, Height = 4, Format = TextureFormat.Rgba16Float, Usage = TextureUsage.RenderAttachment | TextureUsage.Sampled };
         using IGraphicsTexture texture = device.CreateTexture(description);
         using var resources = new DrawingPipelineResources2D(device);
-        using var execution = new GraphicsPipelineBuilder(device);
+        using GraphicsPipelineBuilder execution = session.CreateBuilder();
         var target = new DrawingTarget2D { Description = description, Image = new(texture, TextureState.Undefined, default), LoadOp = AttachmentLoadOp.Clear };
         renderer.AppendTo(execution, list, target, resources);
         renderer.Dispose();

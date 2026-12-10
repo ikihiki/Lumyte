@@ -28,6 +28,7 @@ public sealed partial class GraphicsPipelineTemplateInstance : IGraphicsPipeline
         Device = builder.Device;
         SessionOwned = builder.SessionOwned;
         SessionAssets = builder.SessionAssets;
+        RendererStorage = builder.RendererStorage;
         _arguments = (arguments ?? new GraphicsTemplateArguments()).Snapshot(template.Parameters);
         _storage = new GraphicsPipelineResource[template.Storage.Length];
         foreach (GraphicsTemplateStorage storage in template.Storage)
@@ -86,6 +87,8 @@ public sealed partial class GraphicsPipelineTemplateInstance : IGraphicsPipeline
     public bool RequiresAsyncPreparation => _template.Passes.Any(pass => pass.PrepareAsync is not null && (_compiledLivePasses is null || _compiledLivePasses.Contains(_passes[pass.Symbol.Index])));
 
     internal GraphicsSessionAssets? SessionAssets { get; }
+
+    internal GraphicsRendererStorage? RendererStorage { get; }
 
     internal bool SessionOwned { get; }
 
@@ -163,14 +166,58 @@ public sealed partial class GraphicsPipelineTemplateInstance : IGraphicsPipeline
     internal void Expand(GraphicsPipelineBuilder builder)
     {
         GraphicsPipelineTemplate template = _template;
-        int occurrence = builder.NextSessionInvocation();
+        int occurrence = builder.SessionAssets is null ? 0 : builder.NextSessionInvocation();
+        SessionSignature identity = default;
+        if (builder.SessionAssets is not null)
+        {
+            using var signature = new SessionSignatureBuilder("template/v1");
+            signature.Add(builder.DeclarationScope);
+            signature.Add(template.Passes.Length);
+            foreach (GraphicsTemplatePass.Declaration pass in template.Passes)
+            {
+                signature.Add(pass.Symbol.Name);
+            }
+
+            signature.Add(template.Parameters.Length);
+            foreach (GraphicsTemplateParameter parameter in template.Parameters)
+            {
+                signature.AddReference(parameter.GetType());
+            }
+
+            signature.Add(template.Storage.Length);
+            foreach (GraphicsTemplateStorage storage in template.Storage)
+            {
+                signature.AddReference(storage.GetType());
+                signature.Add(storage.Name);
+                signature.Add(storage.Count);
+                signature.Add(storage.IsInput);
+            }
+
+            signature.Add(template.Textures.Length);
+            foreach (GraphicsTemplateTexture texture in template.Textures)
+            {
+                signature.Add(texture.Name);
+                signature.Add(texture.Description);
+                signature.Add(texture.IsInput);
+            }
+
+            identity = signature.Finish();
+        }
+
         for (int index = 0; index < template.Textures.Length; index++)
         {
             GraphicsTemplateTexture texture = template.Textures[index];
             _textures[index] = texture.IsInput ? _inputs[texture] : builder.CreateTexture(texture.Description, texture.Name);
             if (!texture.IsInput)
             {
-                _textures[index].SessionDeclaration = (template, occurrence, texture);
+                if (builder.SessionAssets is not null)
+                {
+                    using var signature = new SessionSignatureBuilder("template-texture/v1");
+                    signature.Add(identity);
+                    signature.Add(occurrence);
+                    signature.Add(index);
+                    _textures[index].SessionDeclaration = signature.Finish();
+                }
             }
         }
 
@@ -179,7 +226,14 @@ public sealed partial class GraphicsPipelineTemplateInstance : IGraphicsPipeline
             _storage[storage.Index] = storage.Instantiate(builder, _arguments);
             if (!storage.IsInput)
             {
-                _storage[storage.Index].SessionDeclaration = (template, occurrence, storage);
+                if (builder.SessionAssets is not null)
+                {
+                    using var signature = new SessionSignatureBuilder("template-storage/v1");
+                    signature.Add(identity);
+                    signature.Add(occurrence);
+                    signature.Add(storage.Index);
+                    _storage[storage.Index].SessionDeclaration = signature.Finish();
+                }
             }
         }
 
