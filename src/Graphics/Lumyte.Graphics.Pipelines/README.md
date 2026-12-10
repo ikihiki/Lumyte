@@ -312,3 +312,14 @@ profilerの既存EventSource名とencoder cleanup例外keyは収集側との接�
 詳細は [GRAPHICS-0072](../../../docs/adr/graphics/GRAPHICS-0072-image-effect-pipelines.md) を参照してください。
 
 Sessionの再利用照合キーは参照を含まない16バイトの型付き署名です。型・長さ・順序・記述子の全フィールドと弱参照表で発行した参照識別子を標準SHA-256へ逐次入力し、128ビットへ切り詰めます。これは数学的な衝突ゼロではなく、極小の確率的衝突リスクを受け入れる契約です。実行用の登録情報とは別に可変長比較配列を保持しません。Sessionを使わない呼び出しは署名を生成しません。
+
+### CoreによるGPU実行のステージ化
+
+通常実行は一つのCore実行計画で、`create-commands`、`prepare-allocations`、各`prepare-*`、
+各`draw-*`、`exports`、`finish-commands`、`submit`、`gpu-wait`、`publish`、`cleanup`を進める。
+各Startが実処理を行い、GPU待機は実完了後にだけCoreの完了tokenを通知する。別のスケジューラーは設けない。
+最後の三つはCoreのcleanup stageとAlways依存を使い、先行処理の失敗・取消後も退役を試みる。
+未送信なら待機は何もせず、公開はGPU成功時にだけ行う。完了不明の解放は拒否して所有者を保持する。
+送信後の末尾を取消で抑止しないため、所有実行のCore tokenはNoneとし、送信前の明示検査と準備のtokenで取消を扱う。
+正常時のhandle解放もCore stageで行うが、失敗時の最後のfinallyと非同期drain再試行は外側に残す。
+したがって所有権保護の全処理まで文字どおりステージ化したとは言わない。公開ExecuteAsyncとGPU完了保証は変えない。

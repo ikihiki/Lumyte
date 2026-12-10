@@ -8,6 +8,10 @@ internal sealed class GraphicsOwnedExecution(IGraphicDevice device) : IDisposabl
     private IGraphicsCommandBuffer? _commands;
     private IGraphicsSubmission? _submission;
 
+    internal bool GpuCompleted { get; private set; }
+
+    internal IGraphicsCommandBuffer Commands => _commands ?? throw new InvalidOperationException("Commands have not been created.");
+
     public void Dispose()
     {
         if (_submission is { Status: SubmissionStatus.Pending } || _commands is { State: CommandBufferState.Submitted })
@@ -21,27 +25,35 @@ internal sealed class GraphicsOwnedExecution(IGraphicDevice device) : IDisposabl
         _commands = null;
     }
 
-    internal async ValueTask ExecuteAsync(Func<IGraphicsCommandBuffer, ValueTask> record, Action<IGraphicsCommandBuffer>? completed, CancellationToken token)
+    internal void Create() => _commands = device.CreateCommandBuffer(new());
+
+    internal void Finish() => Commands.Finish();
+
+    internal void Submit() => _submission = device.Queue.Submit([Commands]);
+
+    internal async ValueTask WaitAsync()
+    {
+        if (_submission is null)
+        {
+            return;
+        }
+
+        await _submission.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+        if (_submission.Status != SubmissionStatus.Completed || Commands.State != CommandBufferState.Completed)
+        {
+            throw new InvalidOperationException("Graphics execution did not complete successfully.");
+        }
+
+        GpuCompleted = true;
+    }
+
+    internal async ValueTask ExecuteAsync(Func<ValueTask> run, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        _commands = device.CreateCommandBuffer(new());
         Exception? failure = null;
         try
         {
-            await record(_commands).ConfigureAwait(false);
-            token.ThrowIfCancellationRequested();
-            _commands.Finish();
-            token.ThrowIfCancellationRequested();
-            _submission = device.Queue.Submit([_commands]);
-
-            // Cancellation cancels the caller's operation, never ownership of submitted GPU work.
-            await _submission.WaitAsync(CancellationToken.None).ConfigureAwait(false);
-            if (_submission.Status != SubmissionStatus.Completed || _commands.State != CommandBufferState.Completed)
-            {
-                throw new InvalidOperationException("Graphics execution did not complete successfully.");
-            }
-
-            completed?.Invoke(_commands);
+            await run().ConfigureAwait(false);
         }
         catch (Exception error)
         {

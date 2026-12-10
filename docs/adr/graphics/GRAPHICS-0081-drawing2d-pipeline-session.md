@@ -442,3 +442,14 @@ root/uniformのdriver転送、効果や他の即時Rendererの転送は別であ
 custom選択規則と明示的な一回builderは保持Scene入力を拒否し、従来の即時flat/layer入力は維持する。
 Scene内の画像は元の借用viewを使い、記録開始時にSampled/ShaderReadとする。画像、samplerとサービスはGPU使用と保持参照の解放まで生かす。
 汎用TemplateとRenderer外の効果の既存16バイト以下の署名照合は引き続き独立して残す。
+
+### CoreによるGPU実行のステージ化
+
+通常実行は一つのCore実行計画で、`create-commands`、`prepare-allocations`、各`prepare-*`、
+各`draw-*`、`exports`、`finish-commands`、`submit`、`gpu-wait`、`publish`、`cleanup`を進める。
+各Startが実処理を行い、GPU待機は実完了後にだけCoreの完了tokenを通知する。別のスケジューラーは設けない。
+最後の三つはCoreのcleanup stageとAlways依存を使い、先行処理の失敗・取消後も退役を試みる。
+未送信なら待機は何もせず、公開はGPU成功時にだけ行う。完了不明の解放は拒否して所有者を保持する。
+送信後の末尾を取消で抑止しないため、所有実行のCore tokenはNoneとし、送信前の明示検査と準備のtokenで取消を扱う。
+正常時のhandle解放もCore stageで行うが、失敗時の最後のfinallyと非同期drain再試行は外側に残す。
+したがって所有権保護の全処理まで文字どおりステージ化したとは言わない。公開ExecuteAsyncとGPU完了保証は変えない。

@@ -29,6 +29,7 @@ public sealed class GraphicsExecutionBoundaryTests
         graph.AddPass("work", _ => device.Trace.Add("record")).KeepAlive();
         using CompiledGraphicsPipeline plan = graph.Compile();
         await plan.ExecuteAsync();
+        Assert.Equal(new[] { "create-commands", "prepare-allocations", "draw-0", "exports", "finish-commands", "submit", "gpu-wait", "publish", "cleanup" }, plan.ExecutionStages);
         Assert.Equal(new[] { "create", "record", "finish", "submit", "wait", "gpu", "submission.dispose", "commands.dispose" }, device.Trace);
         await Assert.ThrowsAsync<InvalidOperationException>(() => plan.ExecuteAsync().AsTask());
         plan.Dispose();
@@ -251,6 +252,52 @@ public sealed class GraphicsExecutionBoundaryTests
         }
     }
 
+    /// <summary>Cancellation exactly at Submit cannot suppress the Core wait/publication/cleanup tail.</summary>
+    /// <returns>The completed stage sequencing checks.</returns>
+    [Fact]
+    public async Task CoreTailDrainsAfterSubmitCancellationAsync()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var device = new Device { Delayed = true, OnSubmit = cancellation.Cancel };
+        var observer = new RecordObserver();
+        using var graph = new GraphicsPipelineBuilder(device, observer: observer);
+        graph.AddPass("work", _ => { }).KeepAlive();
+        using CompiledGraphicsPipeline plan = graph.Compile();
+        Task execution = plan.ExecuteAsync(cancellation.Token).AsTask();
+        Assert.False(execution.IsCompleted);
+        Assert.Equal("gpu-wait", plan.ExecutionStages[^1]);
+        Assert.DoesNotContain("publish", plan.ExecutionStages);
+        Assert.Equal(0, device.CommandsDisposals);
+        bool recordedBeforeGpu = observer.Recordings == 1;
+        device.Completion.SetResult();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => execution);
+        Assert.True(recordedBeforeGpu);
+        Assert.Equal(new[] { "gpu-wait", "publish", "cleanup" }, plan.ExecutionStages.TakeLast(3));
+        Assert.Equal(1, device.CommandsDisposals);
+        Assert.Equal(1, device.SubmissionDisposals);
+    }
+
+    private sealed class RecordObserver : IGraphicsPipelineObserver
+    {
+        public bool IsEnabled => true;
+
+        internal int Recordings { get; private set; }
+
+        public GraphicsPipelineCaptureOptions? RequestCapture(GraphicsPipelineRun run) => null;
+
+        public IDisposable? Begin(GraphicsPipelineRun run, string operation) => null;
+
+        public void Compiled(GraphicsPipelineRun run, GraphicsPipelineStatistics statistics, GraphicsPipelineSnapshot? snapshot, double durationMilliseconds)
+        {
+        }
+
+        public void Recorded(GraphicsPipelineRun run, double durationMilliseconds) => Recordings++;
+
+        public void Failed(GraphicsPipelineRun run, string operation, Exception exception)
+        {
+        }
+    }
+
     private sealed record HistorySample(GraphicsResourceValue<IGraphicsTexture> Image);
 
     private sealed class AllocatingDefinition : IGraphicsPipelineDefinition<int>
@@ -281,6 +328,8 @@ public sealed class GraphicsExecutionBoundaryTests
         internal List<string> Trace { get; } = [];
 
         internal TaskCompletionSource Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        internal Action? OnSubmit { get; set; }
 
         internal bool Delayed { get; set; }
 
@@ -344,6 +393,7 @@ public sealed class GraphicsExecutionBoundaryTests
 
             Assert.Single(commandBuffers);
             owner.Commands!.Submit();
+            owner.OnSubmit?.Invoke();
             if (owner.Failure == "submit.accepted")
             {
                 throw new InvalidOperationException("submit.accepted");

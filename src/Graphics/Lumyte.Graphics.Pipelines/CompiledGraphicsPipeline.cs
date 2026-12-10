@@ -151,6 +151,8 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable, IAsyncDispos
     /// <summary>Gets requested detached descriptions, or null when not requested or over the capture byte limit.</summary>
     public GraphicsPipelineSnapshot? Snapshot { get; }
 
+    internal List<string> ExecutionStages { get; } = [];
+
     /// <summary>Gets the planned final texture state without querying the GPU.</summary>
     /// <param name="texture">A handle present at compilation.</param>
     /// <returns>The state after successful execution.</returns>
@@ -331,7 +333,7 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable, IAsyncDispos
                 completed?.Invoke(commands);
             }
 
-            await _execution.ExecuteAsync(commands => RecordCoreAsync(commands, true, token), Publish, token).ConfigureAwait(false);
+            await _execution.ExecuteAsync(() => RecordCoreAsync(null, true, token, _execution, Publish), token).ConfigureAwait(false);
         }
         finally
         {
@@ -510,7 +512,7 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable, IAsyncDispos
         return bytes;
     }
 
-    private ValueTask RecordCoreAsync(IGraphicsCommandBuffer commands, bool asynchronous, CancellationToken cancellationToken)
+    private ValueTask RecordCoreAsync(IGraphicsCommandBuffer? commands, bool asynchronous, CancellationToken cancellationToken, GraphicsOwnedExecution? owned = null, Action<IGraphicsCommandBuffer>? completed = null)
     {
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _ = CompleteAsync();
@@ -522,8 +524,12 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable, IAsyncDispos
             try
             {
                 ObjectDisposedException.ThrowIf(_disposed, this);
-                ArgumentNullException.ThrowIfNull(commands);
-                if (_recorded || commands.State != CommandBufferState.Recording)
+                if (owned is null)
+                {
+                    ArgumentNullException.ThrowIfNull(commands);
+                }
+
+                if (_recorded || (commands is not null && commands.State != CommandBufferState.Recording))
                 {
                     throw new InvalidOperationException("Plan must be unused and command buffer must be recording.");
                 }
@@ -540,7 +546,7 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable, IAsyncDispos
                 _recorded = true;
                 _commands = commands;
                 IGraphicsPipelineObserver? observer = _owner.Observer is { IsEnabled: true } ? _owner.Observer : null;
-                using IDisposable? diagnostic = observer?.Begin(Run, "record");
+                IDisposable? diagnostic = observer?.Begin(Run, "record");
                 long started = observer is null ? 0 : Stopwatch.GetTimestamp();
                 GraphicsPipelineProfiling.ProfileScope? profile = GraphicsPipelineProfiling.Log.Begin(5, Run, _profileRunId, _profileFrameId, operation: 2);
                 profile?.Add(7, 0);
@@ -550,29 +556,36 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable, IAsyncDispos
                 _recording = true;
                 try
                 {
-                    using var execution = new RecordingEnvironment(this, commands, asynchronous, cancellationToken);
+                    void Recorded()
+                    {
+                        _successful = true;
+                        profile?.Complete();
+                        profile?.Dispose();
+                        observer?.Recorded(Run, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                        diagnostic?.Dispose();
+                        diagnostic = null;
+                        operationOutcome = 0;
+                    }
+
+                    using var execution = new RecordingEnvironment(this, commands, asynchronous, cancellationToken, owned, completed, Recorded);
                     work = execution.ExecuteAsync().AsTask();
                     await work.ConfigureAwait(false);
-                    _successful = true;
-                    profile?.Complete();
-                    profile?.Dispose();
-                    observer?.Recorded(Run, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-                    operationOutcome = 0;
                 }
                 catch (Exception exception)
                 {
-                    operationOutcome = work?.IsCanceled == true ? 1 : 2;
                     if (!_successful)
                     {
+                        operationOutcome = work?.IsCanceled == true ? 1 : 2;
                         profile?.Fail(exception);
+                        observer?.Failed(Run, "record", exception);
                     }
 
-                    observer?.Failed(Run, "record", exception);
                     throw;
                 }
                 finally
                 {
                     _recording = false;
+                    diagnostic?.Dispose();
                     profile?.Dispose();
                     if (profile is not null)
                     {
