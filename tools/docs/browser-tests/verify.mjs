@@ -84,7 +84,7 @@ try {
         const markdown = await readFile(source, 'utf8');
         const expected = [...markdown.matchAll(/^```csharp\r?\n([\s\S]*?)^```/gmu)].map(match => match[1].replace(/\r\n/gu, '\n').trimEnd());
         assert.ok(expected.length > 0, 'Source fixture must contain C# fences');
-        const actual = await evaluate(`Array.from(document.querySelectorAll('article pre code.language-csharp'), code => code.textContent.replace(/\\r\\n/g, '\\n').trimEnd())`);
+        const actual = await evaluate(`Array.from(document.querySelectorAll('article pre code.language-csharp, article pre code.lang-csharp'), code => code.textContent.replace(/\\r\\n/g, '\\n').trimEnd())`);
         assert.deepEqual(actual, expected, 'Rendered C# must match every original Markdown fence: ' + source);
         assert.equal(await evaluate(`document.querySelector('article').textContent.includes('\\x60\\x60\\x60csharp')`), false, 'No literal fences may leak into the page');
     }
