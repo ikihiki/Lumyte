@@ -6,5 +6,6 @@
     <ProjectReference Include="../Lumyte.Documentation.Examples/Lumyte.Documentation.Examples.csproj" />
     <ProjectReference Include="../../src/Graphics/Lumyte.Graphics.Browser/Lumyte.Graphics.Browser.csproj" />
     <Content Include="../../src/Graphics/Lumyte.Graphics.Browser/wwwroot/lumyte-graphics.js" Link="wwwroot/lumyte-graphics.js" CopyToPublishDirectory="PreserveNewest" />
+    <ProjectReference Include="../Lumyte.Documentation.Presentation/Lumyte.Documentation.Presentation.csproj" />
   </ItemGroup>
 </Project>

@@ -51,6 +51,33 @@ public sealed class SiteBuilderTests
         Assert.DoesNotContain("alert(1)", result, StringComparison.Ordinal);
     }
 
+    /// <summary>Generated HTML must not swallow the following fences or treat C# generics as HTML.</summary>
+    /// <param name="newline">Source document line ending.</param>
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void DrawingEmbedKeepsCodeAndVerificationAsSeparateBlocks(string newline)
+    {
+        const string Code = "SRgba<float> color = SRgba<float>.Blue;";
+        const string Verify = "if (color != SRgba<float>.Blue) throw new Exception();";
+        string markdown = string.Join(newline, new[]
+        {
+            "# Shapes", string.Empty,
+            "<!-- lumyte:example id=rectangle kind=drawing2d -->",
+            "```csharp", Code, "```", string.Empty,
+            "### 操作と期待結果", string.Empty,
+            "<!-- lumyte:verify -->", "```csharp", Verify, "```",
+        });
+        string html = Render(markdown, "docs/features/graphics/drawing2d/shapes.md", Path.GetFullPath("."), Commit);
+        MatchCollection blocks = Regex.Matches(html, "<pre><code class=\"language-csharp\">(.*?)</code></pre>", RegexOptions.Singleline);
+        Assert.Equal(2, blocks.Count);
+        Assert.Equal(Code, WebUtility.HtmlDecode(blocks[0].Groups[1].Value).TrimEnd('\r', '\n'));
+        Assert.Equal(Verify, WebUtility.HtmlDecode(blocks[1].Groups[1].Value).TrimEnd('\r', '\n'));
+        Assert.Contains("<h3", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<float>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("```", html, StringComparison.Ordinal);
+    }
+
     /// <summary>Invalid SHA and repository-escaping links fail generation rather than emitting bad links.</summary>
     [Fact]
     public void InvalidInputsFail()

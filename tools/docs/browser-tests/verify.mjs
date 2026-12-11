@@ -9,6 +9,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { browserGpuArguments, installBrowserGpuAudit, verifySoftwareWebGpu } from '../../graphics/browser-gpu.mjs';
 
+if (process.platform === 'linux' && !process.env.DISPLAY) throw new Error('Canvas presentation screenshots require DISPLAY: run xvfb-run -a node tools/docs/browser-tests/verify.mjs <site>.');
+
 const root = resolve(process.argv[2] || 'artifacts/documentation-site');
 const output = resolve('artifacts/documentation-browser-tests');
 if (root === output || root.startsWith(output + sep)) throw new Error('Evidence output must not contain the site root.');
@@ -16,7 +18,7 @@ await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
 const policy = (await readFile(join(root, '_headers'), 'utf8')).split('\n').slice(1).filter(line => line.includes(':'));
 const headers = Object.fromEntries(policy.map(line => { const at = line.indexOf(':'); return [line.slice(0, at).trim(), line.slice(at + 1).trim()]; }));
-const types = { '.html':'text/html', '.js':'text/javascript', '.mjs':'text/javascript', '.css':'text/css', '.json':'application/json', '.wasm':'application/wasm' };
+const types = { '.html':'text/html', '.js':'text/javascript', '.mjs':'text/javascript', '.css':'text/css', '.json':'application/json', '.wasm':'application/wasm', '.svg':'image/svg+xml', '.ico':'image/x-icon', '.woff':'font/woff', '.woff2':'font/woff2' };
 const server = createServer(async (request, response) => {
     try {
         let pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
@@ -33,7 +35,7 @@ const profile = await mkdtemp(join(tmpdir(), 'lumyte-docs-browser-'));
 let browser, socket;
 const errors = [];
 try {
-    browser = spawn(process.env.CHROME || '/opt/google/chrome/chrome', ['--headless', '--no-sandbox', '--disable-dev-shm-usage', ...browserGpuArguments(), '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio:['ignore','ignore','pipe'] });
+    browser = spawn(process.env.CHROME || '/opt/google/chrome/chrome', ['--headless', '--enable-gpu', '--ignore-gpu-blocklist', '--no-sandbox', '--disable-dev-shm-usage', ...browserGpuArguments().filter(argument => argument !== '--disable-vulkan-surface'), '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio:['ignore','ignore','pipe'] });
     let diagnostics = '', launchError;
     browser.on('error', error => { launchError = error; });
     browser.stderr.on('data', data => { diagnostics = (diagnostics + data).slice(-64000); });
@@ -77,6 +79,14 @@ try {
         while (Date.now() < deadline) { if (await evaluate(expression)) return; await delay(100); }
         throw new Error('Timed out: ' + label + '; errors: ' + errors.join('\n'));
     }
+    async function verifySourceCode(source) {
+        const markdown = await readFile(source, 'utf8');
+        const expected = [...markdown.matchAll(/^```csharp\r?\n([\s\S]*?)^```/gmu)].map(match => match[1].replace(/\r\n/gu, '\n').trimEnd());
+        assert.ok(expected.length > 0, 'Source fixture must contain C# fences');
+        const actual = await evaluate(`Array.from(document.querySelectorAll('article pre code.language-csharp'), code => code.textContent.replace(/\\r\\n/g, '\\n').trimEnd())`);
+        assert.deepEqual(actual, expected, 'Rendered C# must match every original Markdown fence: ' + source);
+        assert.equal(await evaluate(`document.querySelector('article').textContent.includes('\\x60\\x60\\x60csharp')`), false, 'No literal fences may leak into the page');
+    }
     const frame = index => `document.querySelectorAll('iframe')[${index}]`;
     const state = index => evaluate(`${frame(index)}.contentWindow.documentationState`);
     async function ready(index) {
@@ -86,7 +96,7 @@ try {
     }
     async function bounds(index, selector = 'canvas') {
         await evaluate(`${frame(index)}.scrollIntoView({block:'center',behavior:'instant'})`);
-        return evaluate(`(()=>{const f=${frame(index)}, a=f.getBoundingClientRect(), b=f.contentDocument.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:a.left+b.left,y:a.top+b.top,width:b.width,height:b.height,scrollX,scrollY};})()`);
+        return evaluate(`(()=>{const f=${frame(index)}, a=f.getBoundingClientRect(), b=f.contentDocument.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:a.left+f.clientLeft+b.left,y:a.top+f.clientTop+b.top,width:b.width,height:b.height,scrollX,scrollY};})()`);
     }
     async function move(index, x, y) {
         const b = await bounds(index);
@@ -118,13 +128,55 @@ try {
     await call('Page.enable'); await call('Runtime.enable'); await call('Log.enable');
     await call('Emulation.setDeviceMetricsOverride', {width:1024,height:900,deviceScaleFactor:1,mobile:false});
     await call('Page.addScriptToEvaluateOnNewDocument', {source:`(${installBrowserGpuAudit.toString()})(globalThis); if(globalThis.GPUAdapter){const original=GPUAdapter.prototype.requestDevice;GPUAdapter.prototype.requestDevice=function(...args){const pending=Reflect.apply(original,this,args);pending.then(device=>device.addEventListener('uncapturederror',event=>console.error('WebGPU validation: '+event.error.message)));return pending;};}`});
+    await call('Page.addScriptToEvaluateOnNewDocument', {source: `
+        {
+            const audit = globalThis.documentationCanvasAudit = {webgpu:0,configure:0,acquire:0,readback:0,canvas2d:0};
+            const getContext = HTMLCanvasElement.prototype.getContext;
+            HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+                if (type === '2d' && globalThis.lumyteDocumentationKey) { audit.canvas2d++; throw new Error('Canvas2D fallback is forbidden'); }
+                if (type === 'webgpu') audit.webgpu++;
+                return Reflect.apply(getContext, this, [type, ...args]);
+            };
+            if (globalThis.GPUCanvasContext) {
+                for (const [method, counter] of [['configure','configure'],['getCurrentTexture','acquire']]) {
+                    const original = GPUCanvasContext.prototype[method];
+                    GPUCanvasContext.prototype[method] = function(...args) { audit[counter]++; return Reflect.apply(original,this,args); };
+                }
+            }
+            if (globalThis.GPUCommandEncoder) GPUCommandEncoder.prototype.copyTextureToBuffer = function() { audit.readback++; throw new Error('CPU texture readback is forbidden'); };
+        }
+    `});
+    await call('Page.navigate', {url:origin+'/features/signals/'});
+    await wait(`document.readyState==='complete' && Boolean(document.querySelector('article pre code.language-csharp'))`, 'Signals code blocks');
+    await verifySourceCode('docs/features/signals/README.md');
     await call('Page.navigate', {url:origin+'/features/graphics/drawing2d/shapes/'});
     await wait(`document.readyState==='complete' && document.querySelectorAll('button[data-example-src]').length===2`, 'two runnable blocks with the module loaded');
+    await verifySourceCode('docs/features/graphics/drawing2d/shapes.md');
+    await wait(`document.querySelectorAll('.example-header').length===2`, 'unified source and preview cards');
+    assert.ok(await evaluate(`Array.from(document.querySelectorAll('.example')).every(card => card.querySelector('.example-code pre code') && card.querySelector('.example-preview') && card.querySelector('.example-preview-header button[data-example-src]'))`), 'Each example must own its source, actions and preview');
+    assert.equal(await evaluate(`document.querySelectorAll('.example iframe').length`), 0, 'Wasm must remain on demand');
+    await evaluate(`document.querySelector('.example-code-toggle').click()`);
+    assert.equal(await evaluate(`document.querySelector('.example-code-toggle').getAttribute('aria-expanded')`), 'true');
+    await evaluate(`document.querySelector('.example-code-toggle').click()`);
+    assert.equal(await evaluate(`document.querySelector('.example-code-toggle').getAttribute('aria-expanded')`), 'false');
+    await verifySourceCode('docs/features/graphics/drawing2d/shapes.md');
+
+    await call('Browser.grantPermissions', {origin, permissions:['clipboardReadWrite','clipboardSanitizedWrite']});
+    await call('Page.bringToFront');
+    await call('Runtime.evaluate', {expression: `document.querySelector('.example-header button').click()`, userGesture:true});
+    await wait(`document.querySelector('.example-status').textContent.includes('コピーしました')`, 'copy source code');
+    assert.equal(await evaluate(`navigator.clipboard.readText()`), await evaluate(`document.querySelector('.example-code code').textContent`), 'Copy must include the complete original code');
     await wait(`document.querySelector('#toc a') && !document.querySelector('#search-query').disabled`, 'DocFX navigation and search initialization');
     assert.ok(await evaluate(`document.querySelector('#affix a') !== null`), 'DocFX must generate a page table of contents');
     assert.ok(await evaluate(`['light','dark'].includes(document.documentElement.dataset.bsTheme)`), 'DocFX theme must initialize under CSP');
     await evaluate(`document.querySelectorAll('button[data-example-src]')[0].click()`);
     await ready(0);
+    assert.equal(await evaluate(`${frame(0)}.contentDocument.documentElement.dataset.theme`), await evaluate(`document.documentElement.dataset.bsTheme`), 'Preview theme must match the documentation');
+    await evaluate(`window.savedExampleFrame = document.querySelector('.example iframe'); document.querySelector('.example-code-toggle').click(); document.querySelector('.example-code-toggle').click()`);
+    assert.ok(await evaluate(`window.savedExampleFrame === document.querySelector('.example iframe')`), 'Folding code must not restart the running example');
+    await evaluate(`document.querySelector('.example').scrollIntoView({block:'start',behavior:'instant'})`);
+    const playgroundScreenshot = await call('Page.captureScreenshot', {format:'png',fromSurface:true});
+    await writeFile(join(output, 'playground-card.png'), Buffer.from(playgroundScreenshot.data, 'base64'));
     let pixel = await capture(0, 'rectangle-initial');
     let color = pixel(60,50); assert.ok(color[2]>180 && color[0]<80, `Expected blue rectangle: ${color}`);
     await move(0,140,90);
@@ -135,15 +187,17 @@ try {
     await evaluate(`document.querySelectorAll('button[data-example-src]')[1].click()`);
     await ready(1);
     pixel = await capture(1, 'circle-initial');
-    color = pixel(80,80); assert.ok(color[0]>180 && color[1]>80 && color[2]<80, `Expected orange circle: ${color}`);
+    color = pixel(80,80); assert.ok(color[0]>245 && Math.abs(color[1]-165)<=3 && color[2]<5, `Expected sRGB orange without double/missing gamma: ${color}`);
     await click(1,'canvas');
     await wait(`${frame(1)}.contentWindow.documentationState.Revision===1`, 'C# click state');
     pixel = await capture(1, 'circle-clicked');
     color = pixel(80,80); assert.ok(color[0]>180 && color[1]<80 && color[2]<80, `Expected red circle: ${color}`);
+    assert.equal(await evaluate(`${frame(1)}.contentDocument.querySelectorAll('button').length`), 0, 'Preview must not show reset or stop controls');
     const rectangleBefore = await state(0);
-    await click(1,'#reset');
-    await wait(`${frame(1)}.contentWindow.documentationState.Revision===0`, 'circle reset');
-    assert.deepEqual(await state(0),rectangleBefore,'Resetting circle must not alter rectangle');
+    await evaluate(`document.querySelectorAll('button[data-example-src]')[1].click()`);
+    await ready(1);
+    await wait(`${frame(1)}.contentWindow.documentationState.Revision===0`, 'circle restart');
+    assert.deepEqual(await state(0),rectangleBefore,'Restarting circle must not alter rectangle');
     await evaluate(`${frame(1)}.contentDocument.querySelector('canvas').focus()`);
     await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
     await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
@@ -151,12 +205,21 @@ try {
     const beforeResize = (await state(1)).Frames;
     await call('Emulation.setDeviceMetricsOverride', {width:390,height:844,deviceScaleFactor:2,mobile:true});
     await wait(`${frame(1)}.contentWindow.documentationState.Frames>${beforeResize}`, 'DPR/resize frame completion');
+    assert.ok(await evaluate(`document.documentElement.scrollWidth <= innerWidth + 1`), 'Mobile page must not overflow horizontally');
+    assert.ok(await evaluate(`Array.from(document.querySelectorAll('.example')).every(card => card.getBoundingClientRect().width <= innerWidth)`), 'Playground cards must fit a mobile viewport');
     pixel = await capture(1,'circle-dpr2');
     color = pixel(80,80); assert.ok(color[0]>180 && color[1]<80 && color[2]<80, `DPR2 red circle: ${color}`);
     assert.ok(await evaluate(`${frame(1)}.contentDocument.querySelector('canvas').width/${frame(1)}.contentDocument.querySelector('canvas').getBoundingClientRect().width>1.8`),'Backing resolution must follow DPR');
     await call('Emulation.setDeviceMetricsOverride', {width:1024,height:900,deviceScaleFactor:1,mobile:false});
-    for (const index of [0,1]) verifySoftwareWebGpu(await evaluate(`${frame(index)}.contentWindow.__lumyteBrowserGpuAudit`));
-    await click(1,'#stop');
+    for (const index of [0,1]) {
+        verifySoftwareWebGpu(await evaluate(`${frame(index)}.contentWindow.__lumyteBrowserGpuAudit`));
+        const audit = await evaluate(`${frame(index)}.contentWindow.documentationCanvasAudit`);
+        assert.ok(audit.webgpu > 0 && audit.configure > 0 && audit.acquire > 0, 'Each example must render through its GPUCanvasContext');
+        assert.equal(audit.canvas2d, 0, 'Canvas2D must never be requested');
+        assert.equal(audit.readback, 0, 'Normal presentation must never read GPU pixels back to CPU');
+        console.log('GPUCanvasContext presentation verified:', JSON.stringify(audit));
+    }
+    await evaluate(`${frame(1)}.contentWindow.postMessage({type:'lumyte-docs-stop',request:'verify-disposal'}, location.origin)`);
     await wait(`${frame(1)}.contentDocument.querySelector('#status').dataset.result==='stopped'`, 'explicit disposal');
     await evaluate(`document.querySelectorAll('button[data-example-src]')[1].click()`);
     await ready(1);
@@ -172,7 +235,7 @@ try {
     assert.equal(await evaluate(`Boolean(globalThis.documentationState)`),false,'No fake fallback state may be reported');
     assert.ok(errors.every(error=>error.includes('WebGPU')),errors.join('\n'));
     await writeFile(join(output,'result.json'),JSON.stringify(result,null,2));
-    console.log('PASS: actual C# Wasm/WebGPU pixels, pointer, click, keyboard, independent reset, disposal, iframe restart, and explicit unsupported message; CSP enabled.');
+    console.log('PASS: actual C# Wasm/WebGPU pixels, pointer, click, keyboard, independent restart, disposal, iframe restart, and explicit unsupported message; CSP enabled.');
 
 } finally {
     socket?.close();

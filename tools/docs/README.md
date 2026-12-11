@@ -22,9 +22,11 @@ dotnet run --project tools/docs/Lumyte.Documentation.Site -c Release -- --publis
 Browser hostはSource Generatorが生成したfactoryを直接呼び、反射で探索しない。
 
 例の入力と状態はC#で処理し、Lumyte Renderer2D／WebGPUでsRGBターゲットへ描画する。
-この最初のhostは、GPU完了後のreadback画素をCanvasのImageDataへコピーして提示する。
-JavaScriptで図形・色・座標モデルを再実装する方式ではなく、WebGPUなしの代替描画も行わない。
-readbackとコピーを毎フレーム行うため、低遅延・zero-copy・性能測定の実装ではない。
+Browser hostはGPUCanvasContextからsurface／swapchainを作り、取得したCanvas textureへGPU描画パスで提示する。
+Renderer2DのsRGBターゲットはGPU上で保持し、表示パスで一度だけsRGBへencodeする。
+CPU readback・GetPixels・ImageData・Canvas2Dへの転送は行わない。
+Canvasの取得は非同期の描画準備が完了した後に行い、取得からsubmit／presentまではawaitで処理を中断しない。
+これはGPU上の中間ターゲットを使用する構成であり、単一パス・zero-copy・性能測定の保証ではない。
 
 raw HTMLは実行せず、既知の専用コメントだけを埋め込みへ変換する。
 リンクは公開対象ページへ向け、その他はコミット固定のGitHubへ向ける。
@@ -38,12 +40,12 @@ dotnet test tests/Tools/Lumyte.Documentation.Generators.Tests -c Release
 dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
 npm ci --ignore-scripts --prefix tools/docs/browser-tests
 node tools/docs/deploy/validate.mjs artifacts/documentation-site
-node tools/docs/browser-tests/verify.mjs artifacts/documentation-site
+xvfb-run -a node tools/docs/browser-tests/verify.mjs artifacts/documentation-site
 ```
 
 Nodeはここではブラウザー検証とCloudflare配信のために使い、サイトを生成しない。
 Browser検証はChromeと既存のsoftware WebGPU設定を使い、CSPを有効にした状態で、
-実画素・ポインター・クリック・キーボード・独立したリセット・停止・iframe再起動を確認する。
+実画素・ポインター・クリック・キーボード・独立した再起動・内部の資源解放を確認する。
 CHROMEでChrome実行ファイルを指定でき、証拠をartifacts/documentation-browser-testsへ保存する。
 
 Cloudflareの設定と初回導入条件は[公開ガイド](../../docs/site/cloudflare-pages.md)を参照する。
@@ -59,3 +61,25 @@ modern標準のpublic/main.js・main.cssだけを上書きし、レイアウト�
 テーマ初期化のinline scriptはビルド後に同一originの外部JSへ移し、script-srcのunsafe-inlineは許可しない。
 フォント・ロゴ用の静的拡張子とfont-src self data:（DocFXの埋め込みアンカーフォント）を公開検査で許可するため、この検査の変更もmainへの導入が必要。
 APIリファレンス生成は今回の移行には含めない。
+
+実行枠のHTMLをMarkdownへ差し込むときは、前後に空行を置く。
+sectionのようなHTMLブロックは終了タグだけではMarkdownの解析へ戻らず、直後のC#フェンスを本文として取り込むため。
+Browser検証ではSignalsと2Dの各C#ブロックのDOM textContentを正本のフェンス本文と比較する。
+
+
+## 実行例カード
+
+実行例はReactドキュメントのサンプルを参考に、ファイル名・コピー・折りたたみを持つ読み取り専用コードと、
+実行／再起動・単独表示を持つプレビューを一枚のカードへまとめる。
+これはブラウザー内C#エディターではなく、Markdownを正本とする既存のコンパイル済み実行例を表示するUI。
+JavaScript無効時は、通常のコードブロックと説明をそのまま読める。
+runtimeは実行ボタンを押すまでロードしない。コードの開閉でiframeや実行中の状態を作り直さない。
+
+プレビュー内にはリセット／停止ボタンを置かず、カード上部の再起動へ操作を集約する。
+再起動時の停止メッセージとページ離脱時の解放処理は維持する。
+
+Browser検証ではGPUCanvasContext.configure／getCurrentTextureを監査し、Canvas2Dの取得とcopyTextureToBufferを禁止した状態で実画素を検査する。
+
+LinuxのCanvas提示検証はXvfb（xauthを含む）と--enable-gpuを使い、Vulkan surfaceを無効化しない。
+Dawnの描画が成功してもheadless compositorが白画面を返す構成を成功扱いしない。
+CIの既存imageにはnative runtimeのXvfbを使い、host fallbackではinstall-ci-runtime.sh nativeで準備する。

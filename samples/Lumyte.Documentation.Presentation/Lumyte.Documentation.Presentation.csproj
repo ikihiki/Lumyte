@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Lumyte.Documentation.Browser" />
+    <ProjectReference Include="../../src/Graphics/Lumyte.Graphics.Abstractions/Lumyte.Graphics.Abstractions.csproj" />
+    <ProjectReference Include="../../src/Graphics/Lumyte.Graphics.Generators/Lumyte.Graphics.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <SlangShader Include="Shaders/present-vertex.slang" ResourceName="Lumyte.Documentation.present-vertex" Stage="vertex" Targets="wgsl" />
+    <SlangShader Include="Shaders/present-fragment.slang" ResourceName="Lumyte.Documentation.present-fragment" Stage="fragment" Targets="wgsl" />
+  </ItemGroup>
+  <Import Project="../../tools/shaders/Slang.targets" />
+</Project>
