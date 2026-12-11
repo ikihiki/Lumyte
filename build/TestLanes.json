@@ -411,6 +411,14 @@
     ]
   },
   {
+    "Project": "tests/Tools/Lumyte.Documentation.Signals.Tests/Lumyte.Documentation.Signals.Tests.csproj",
+    "Default": "Cpu",
+    "IntegrationClasses": [],
+    "Lanes": [
+      "Cpu"
+    ]
+  },
+  {
     "Project": "tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.csproj",
     "Default": "Cpu",
     "IntegrationClasses": [],

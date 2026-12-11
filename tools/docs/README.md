@@ -66,7 +66,6 @@ APIリファレンス生成は今回の移行には含めない。
 sectionのようなHTMLブロックは終了タグだけではMarkdownの解析へ戻らず、直後のC#フェンスを本文として取り込むため。
 Browser検証ではSignalsと2Dの各C#ブロックのDOM textContentを正本のフェンス本文と比較する。
 
-
 ## 実行例カード
 
 実行例はReactドキュメントのサンプルを参考に、ファイル名・コピー・折りたたみを持つ読み取り専用コードと、
@@ -83,3 +82,20 @@ Browser検証ではGPUCanvasContext.configure／getCurrentTextureを監査し、
 LinuxのCanvas提示検証はXvfb（xauthを含む）と--enable-gpuを使い、Vulkan surfaceを無効化しない。
 Dawnの描画が成功してもheadless compositorが白画面を返す構成を成功扱いしない。
 CIの既存imageにはnative runtimeのXvfbを使い、host fallbackではinstall-ci-runtime.sh nativeで準備する。
+
+## Signalsの入門ページ
+
+Signalsの概要とgetting-started／values／computed／effects／batchingを公開する。
+kind=signalsのコードをSource Generatorで独立したfactoryへ変換し、明示的なlumyte:verifyブロックだけをxUnitから実行する。
+Signals.BrowserはSignals.Examplesだけに依存し、GPU／Drawing2D／Slangを参照しない。
+サイト全体の--publish-browserは2D hostとSignals hostをそれぞれpublishする。
+既存の成果物を指定する場合は--browser-rootと--signals-browser-rootを使う。
+Signalの例だけのビルド・テストにはサイト全体の生成は不要。
+
+```sh
+dotnet test tests/Tools/Lumyte.Documentation.Signals.Tests -c Release
+dotnet publish samples/Lumyte.Documentation.Signals.Browser -c Release
+```
+
+Browser検証はnavigator.gpuを利用できないiframeで5つのSignalシナリオを実行し、本文コードの原文一致も検査する。
+型・メンバーの詳細はsrc/Core/Lumyte.SignalsのXMLコメントとREADMEに残し、利用者向けの文章を生成器の説明で埋めない。

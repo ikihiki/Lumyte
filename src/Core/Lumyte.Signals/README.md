@@ -1,5 +1,8 @@
 # Lumyte.Signals
 
+使い方は[Signals入門](../../../docs/features/signals/README.md)から学べます。
+この文書は実行規則とAPIの概要です。
+
 .NET 10向けの、UIやCompositionに依存しない状態・導出値・同期Effectです。`Signal.Create`、`Signal.Computed`、`Signal.Effect`、`Signal.Batch`だけで動作し、runtimeや手動pumpは不要です。
 
 ```csharp

@@ -18,6 +18,8 @@
 `kind=drawing2d`の例はDrawingExample2Dを返すCreateを生成し、必須のlumyte:verifyブロックをRunAsyncへ分離する。
 RunAsyncは新規Createの結果をexample変数へ入れ、検証終了後に破棄する。BrowserはCreateだけを呼ぶ。
 全drawing例のdocumentパスとIDから、反射なしのDrawingExampleCatalogを生成する。
+`kind=signals`も同じ規約でSignalExampleのCreateとverifyを分離し、SignalExampleCatalogを生成する。
+それぞれのcatalogは対応するkindの例がある場合だけ出力し、別hostへの依存を持ち込まない。
 この段階ではメソッド本体になるC#を対象とし、型宣言を含むプログラム全体や複数シナリオ分岐の文法は扱わない。
 
 生成識別子はdocs以下の論理パスと例IDから決める。docs外のテストfixtureでは入力パス全体を使う。
@@ -29,8 +31,9 @@ C#の診断は#lineで文書へ対応させる。追加したMarkdownが誤っ�
 ```sh
 dotnet test tests/Tools/Lumyte.Documentation.Generators.Tests -c Release
 dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
+dotnet test tests/Tools/Lumyte.Documentation.Signals.Tests -c Release
 ```
 
 前者はGeneratorDriverで実際の生成・コンパイル・実行・Markdown更新を検証する。
-後者は通常のビルドで生成した3つのFactを実行する。
+各ドキュメントテストプロジェクトは、対応する文書から通常のビルドで生成したFactを実行する。
 生成された実行例はビルド中には実行されず、`dotnet test`で初めて動く。

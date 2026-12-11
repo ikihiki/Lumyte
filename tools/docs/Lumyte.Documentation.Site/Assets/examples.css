@@ -99,3 +99,6 @@
   .example iframe { height: 340px; }
   .example-badge { display: none; }
 }
+
+.example[data-example-kind="signals"] iframe { height: 390px; }
+@media (max-width: 575px) { .example[data-example-kind="signals"] iframe { height: 420px; } }

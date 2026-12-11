@@ -1,99 +1,61 @@
-# Markdownから実行するSignalsの仕様サンプル
+# Signals
 
-このページのC#コードがサンプルとシナリオ検証の正本です。
-GitHubでは通常のMarkdownとして読み、ローカルとCIでは同じコードを実行します。
-今回はサイトの実行ビューではなく、「本文のコードが実際に動く」最小の縦切りです。
+Signalsは、値が変わったときに、その値を使う計算や購読へ変更を伝える仕組みです。
+Lumyte.Signalsは.NET 10の独立したライブラリです。UI、描画backend、DIコンテナ、手動pumpなしで使えます。
 
-## 実行する
+```text
+Signal      元になる状態
+  ↓ 読み取りを追跡
+Computed    状態から導出する値
+  ↓ 必要な外部反映
+Effect      ログやhostへの通知
+```
 
-リポジトリルートで、`global.json`の.NET SDKを使います。
-MarkdownをAdditionalFilesで読み、Source Generatorが実行例とxUnit Factをビルド時に生成します。
-Pythonや事前生成コマンドは不要です。現在の共通実行例プロジェクトは2Dの例も含むため、
-ビルドには[開発環境](../../development-environment.md)のSlangとその依存も必要です。
+## はじめる
+
+1. [最初のSignal](getting-started.md)：カウンターを操作し、値が変わることを確かめます。
+2. [値と等価性](values.md)：同じ値の代入、comparer、読み取り専用の公開を学びます。
+3. [派生値](computed.md)：必要になるまで計算しないComputedを観察します。
+4. [Effectと購読](effects.md)：初回実行、変更通知、購読解除を確かめます。
+5. [更新をまとめる](batching.md)：通常更新とBatchの通知回数を比べます。
+
+サイトではC#の実行例を操作できます。**SignalsのプレビューにはWebGPUは不要です。**
+実行するC#はMarkdownのコードブロックが正本で、同じfactoryをWasmとxUnitから呼びます。
+プレビューのJavaScriptはボタンと値・ログの表示だけを担当し、Signalの計算を再実装しません。
+GitHubでも通常のMarkdownとしてコードと期待結果を読めます。
+
+## 何を選ぶか
+
+- 元になる値を保持する → `Signal.Create`。
+- 他の値から計算できる結果 → `Signal.Computed`。結果を別のSignalへ重複して保存しません。
+- ログなど、値を返す計算ではない外部への反映 → `Signal.Effect`。
+- 一連の変更をまとめて通知する → `Signal.Batch`。
+- 読み取りだけを利用側へ公開する → `IReadSignal<T>`。
+
+Effectの実行やComputedの計算は短い同期処理です。評価中の状態書き込みは拒否されます。
+初回Effectは同期実行され、通常の変更通知は変更したcaller上で動きます。
+UIスレッドへの自動配送があるわけではなく、配送境界はhostが明示します。
+
+## 今回の範囲と続編
+
+ここでは同期Signalの基本を扱います。動的な依存、`Peek`／`Untracked`、Scope、非同期処理、
+配送先とエラー処理は続編で詳しく扱います。まだ存在しないAPIや他ライブラリの実行規則を前提にしません。
+現行の[API概要](../../../src/Core/Lumyte.Signals/README.md)と
+[設計判断](../../adr/signals/SIGNALS-0001-independent-signal-runtime.md)も参照できます。
+
+## 実行例の検証
 
 ```sh
-dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release --filter FullyQualifiedName~default
+dotnet test tests/Tools/Lumyte.Documentation.Signals.Tests -c Release
 ```
 
-テスト実行時にGPU・フォント・ブラウザーは使いません。
+このテストとSignals専用の例プロジェクトは、Drawing2D・Slang・WebGPUに依存しません。
+サイト全体を2Dの例も含めてビルドするときの依存とは区別してください。
 
-## 値と派生値を作る
+## 構成の参考
 
-`count`の2倍を派生値として定義し、Effectから購読します。
-Effectは作成時にも実行されるため、最初の観測値は0です。
+- [Preact Signals](https://preactjs.com/guide/v10/signals/)：状態モデルを作ってからUIへ接続する説明順。
+- [Angular Signals](https://angular.dev/guide/signals)：遅延評価、動的な依存、追跡範囲の説明。
+- [MobX](https://mobx.js.org/the-gist-of-mobx.html)：状態・更新・派生値・外部反映の役割分担。
 
-<!-- lumyte:run -->
-```csharp
-using Lumyte.Signals;
-
-var count = Signal.Create(0);
-Computed<int> doubled = Signal.Computed(() => count.Value * 2);
-var observed = new List<int>();
-using (SignalEffect effect = Signal.Effect(() => observed.Add(doubled.Value)))
-{
-    if (!observed.SequenceEqual([0]))
-    {
-        throw new InvalidOperationException("Initial observation must be 0.");
-    }
-```
-
-## 複数の更新をまとめる
-
-Batch内で1、2の順に更新します。購読側には中間値2を通知せず、
-最終的な派生値4だけを通知することを検証します。
-前のコードブロックと変数・スコープを共有します。
-
-<!-- lumyte:run -->
-```csharp
-    Signal.Batch(() =>
-    {
-        count.Value = 1;
-        count.Value = 2;
-    });
-
-    if (count.Value != 2 || doubled.Value != 4 || !observed.SequenceEqual([0, 4]))
-    {
-        throw new InvalidOperationException("Batch must deliver only the final derived value.");
-    }
-}
-```
-
-## 購読を解除してもモデルは使える
-
-`using`を抜けるとEffectの購読を解除します。値を3に変えたとき、
-派生値は6になりますが、解除済みの購読へ通知されないことを検証します。
-
-<!-- lumyte:run -->
-```csharp
-count.Value = 3;
-if (doubled.Value != 6 || !observed.SequenceEqual([0, 4]))
-{
-    throw new InvalidOperationException("Disposing the effect must stop observation, not the model.");
-}
-
-Console.WriteLine("PASS: initial observation, batched update, and subscription cleanup.");
-```
-
-本文はxUnit非依存の実行例メソッドに生成され、生成したFactから呼び出します。
-期待結果の不一致はxUnitの失敗となり、コンパイルエラーはテスト実行前のビルドを失敗させます。
-この段階では期待結果も実行例本体に含め、Assert専用ブロックの文法は導入しません。
-
-## 書き方の範囲
-
-- 実行するのは、専用HTMLコメント`<!-- lumyte:run -->`の直後にあるC#フェンスだけです。
-  そのコメントはGitHubの表示には現れません。
-- このページ全体が一つのプログラムです。ブロックは上から順に連結され、
-  各ブロックだけでは閉じていないスコープもページ全体で閉じます。
-  `using`ディレクティブはC#の規則に従って先頭に置きます。
-- 通常の未指定コードブロックは説明専用です。
-  初期化・操作・期待結果の区別は見出しとC#で表現し、独自のテストAPIは導入しません。
-- 対象はトップレベルのバッククォート／チルダフェンスに限定します。
-  リストや引用内への埋め込み、複数シナリオの分岐、MDXは未対応です。
-  ページ内の独立した実行例の選択は[2D基本図形](../graphics/drawing2d/shapes.md)を参照してください。
-- 生成物はコンパイラーが扱い、手書きのC#へ複製したりコミットしたりしません。
-  `#line`によりコンパイル診断を元のMarkdownの行に対応させます。
-- 実行は通常の.NETプロセスであり、サンドボックスではありません。
-  信頼できるリポジトリのコードだけを実行してください。
-
-既存の[Signalsサンプル](../../../samples/Lumyte.Signals.Sample/README.md)の
-async変換・再取得の検証は維持し、この最初の例では置き換えません。
+説明の構成を参考にしています。各ライブラリのAPIや実行タイミングと互換という意味ではありません。
