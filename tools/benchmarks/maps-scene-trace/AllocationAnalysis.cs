@@ -85,14 +85,24 @@ internal static class AllocationAnalysis
                     Add(p.UnownedTypes,Str(ev,"allocation"),1);
                     p.UnownedMs+=Convert.ToDouble(ev.PayloadByName("milliseconds"));
                     break;
+                case "PacketPageCreated":
+                    p.PacketPages++;
+                    p.PacketPageBytes += Long(ev,"bytes");
+                    Add(p.PacketPageTypes,Str(ev,"element"),1);
+                    break;
+                case "PacketPrepared":
+                    p.PreparedPackets++;
+                    p.PreparedPages += Long(ev,"pages");
+                    p.PreparedRecords += Long(ev,"records");
+                    break;
                 case "EventSourceMessage":
                     throw new InvalidOperationException("Allocation provider error: "+Str(ev,"message"));
             }
         }
-        if (ownedEvents == 0) throw new InvalidOperationException("No owned allocation events; verify the 64-bit provider keyword mask.");
+        if (ownedEvents == 0 && results.Values.Sum(p=>p.PacketPages)==0) throw new InvalidOperationException("No owned allocation events; verify the 64-bit provider keyword mask.");
         var result = new {input,log.EventsLost,inventory,examples,requests,ownedEvents,unownedEvents,
             phases=results.Select(pair=> new {phase=pair.Key, pair.Value.Frames,pair.Value.Requests,pair.Value.Created,pair.Value.CreatedBytes,pair.Value.CreatedMs,
-                pair.Value.UnownedCreated,pair.Value.UnownedMs,pair.Value.BufferReleases,pair.Value.OwnerCreates,pair.Value.OwnerReleases,pair.Value.NonBufferAcquires,
+                pair.Value.PacketPages,pair.Value.PacketPageBytes,pair.Value.PacketPageTypes,pair.Value.PreparedPackets,pair.Value.PreparedPages,pair.Value.PreparedRecords,pair.Value.UnownedCreated,pair.Value.UnownedMs,pair.Value.BufferReleases,pair.Value.OwnerCreates,pair.Value.OwnerReleases,pair.Value.NonBufferAcquires,
                 pair.Value.Reasons,pair.Value.ReasonMilliseconds,pair.Value.NewTypes,pair.Value.NewOrigins,pair.Value.NewOwnerPaths,pair.Value.NewSlotOwnerAge,pair.Value.OwnerOrigins,
                 pair.Value.ReleaseReasons,pair.Value.OwnerReleaseStacks,pair.Value.UnownedNames,pair.Value.UnownedTypes,pair.Value.Examples})};
 
@@ -109,6 +119,8 @@ internal static class AllocationAnalysis
     sealed record Slot(long Owner,string Element,long Memory,long Count,long ElementBytes);
     sealed class Phase
     {
+        public long PacketPages,PacketPageBytes,PreparedPackets,PreparedPages,PreparedRecords;
+        public Dictionary<string,long> PacketPageTypes=[];
         public long Frames,Requests,Created,CreatedBytes,UnownedCreated,BufferReleases,OwnerCreates,OwnerReleases,NonBufferAcquires;
         public double CreatedMs,UnownedMs;
         public Dictionary<string,long> Reasons=[],NewTypes=[],NewOrigins=[],NewOwnerPaths=[],NewSlotOwnerAge=[],OwnerOrigins=[],ReleaseReasons=[],OwnerReleaseStacks=[],UnownedNames=[],UnownedTypes=[];

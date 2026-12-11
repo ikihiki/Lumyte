@@ -45,3 +45,5 @@ providersに`Lumyte-Graphics-Allocation-Profiling:0xFFFFFFFFFFFFFFFF:4`を追加
 `Owner`/`OwnerReleased`は保持先の寿命、`Request`はslotの型・要求数、`Acquire`は再利用=0・初回=1・容量拡張=2・解放後=3を記録する。`UnownedCreated`はRenderGraph管理のsession/transient作成である。診断有効時は解放stackも取得するため、性能比較用traceとは分ける。
 
 結果は[buffer作成理由](../../../docs/performance/text-buffer-creation.md)を参照。
+
+共通packetページは`PacketPageCreated`で転送元・GPU側の一組を記録し、`PacketPrepared`で内容の初回コンパイルを記録する。`allocations`解析の`PacketPages`を物理buffer数へ換算する場合は2倍する。既存のowner確保数と合わせて確認し、RenderGraphを介さないページ確保を見落とさない。

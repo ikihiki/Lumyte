@@ -32,6 +32,12 @@ internal sealed class GraphicsAllocationProfiling : EventSource
     [Event(6, Level = EventLevel.Informational)]
     public void UnownedCreated(string name, string kind, string allocation, string scope, double milliseconds) => WriteEvent(6, name, kind, allocation, scope, milliseconds);
 
+    [Event(7, Level = EventLevel.Informational)]
+    public void PacketPageCreated(string element, ulong count, long bytes) => WriteEvent(7, element, count, bytes);
+
+    [Event(8, Level = EventLevel.Informational)]
+    public void PacketPrepared(int pages, int records) => WriteEvent(8, pages, records);
+
     [NonEvent]
     internal static long Identity() => Interlocked.Increment(ref _identity);
 

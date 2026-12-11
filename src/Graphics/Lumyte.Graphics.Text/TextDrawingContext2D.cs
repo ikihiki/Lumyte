@@ -135,9 +135,10 @@ public sealed class TextDrawingContext2D : IAsyncDisposable
             upload.Unmap();
             Page target = asset.Page;
             using IGraphicsCommandBuffer commands = _device.CreateCommandBuffer(new());
-            commands.Barrier(new TextureBarrierDesc { Texture = target.Texture, Range = new(0, 1, 0, 1), BeforeState = target.Initialized ? TextureState.Sampled : TextureState.Undefined, AfterState = TextureState.CopyDestination, Before = target.Initialized ? new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead) : default, After = new(PipelineStage.Copy, ResourceAccess.CopyWrite) });
+            commands.Barrier(new BufferBarrierDesc<byte> { Buffer = upload.SliceElements(0, upload.Count), Before = new(PipelineStage.Host, ResourceAccess.HostWrite), After = new(PipelineStage.Copy, ResourceAccess.CopyRead) });
+            commands.Barrier(new TextureBarrierDesc { Texture = target.Texture, Range = new(0, 1, 0, 1), BeforeState = target.Initialized ? TextureState.Sampled : TextureState.Undefined, AfterState = TextureState.CopyDestination, Before = target.Initialized ? new(PipelineStage.VertexShader | PipelineStage.FragmentShader, ResourceAccess.ShaderRead) : default, After = new(PipelineStage.Copy, ResourceAccess.CopyWrite) });
             commands.CopyBufferToTexture(new() { Buffer = upload.SliceElements(0, upload.Count), BytesPerRow = pitch, RowsPerImage = (uint)height }, new() { Texture = target.Texture, OriginX = (uint)x, OriginY = (uint)y, Width = (uint)width, Height = (uint)height });
-            commands.Barrier(new TextureBarrierDesc { Texture = target.Texture, Range = new(0, 1, 0, 1), BeforeState = TextureState.CopyDestination, AfterState = TextureState.Sampled, Before = new(PipelineStage.Copy, ResourceAccess.CopyWrite), After = new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead) });
+            commands.Barrier(new TextureBarrierDesc { Texture = target.Texture, Range = new(0, 1, 0, 1), BeforeState = TextureState.CopyDestination, AfterState = TextureState.Sampled, Before = new(PipelineStage.Copy, ResourceAccess.CopyWrite), After = new(PipelineStage.VertexShader | PipelineStage.FragmentShader, ResourceAccess.ShaderRead) });
             commands.Finish();
             using IGraphicsSubmission submission = _device.Queue.Submit([commands]);
             await submission.WaitAsync().ConfigureAwait(false);
