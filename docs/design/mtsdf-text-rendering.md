@@ -37,6 +37,14 @@ Unicodeだけで共有せず、合字、font fallback、variationを区別する
 
 文字システムはdeviceに紐づく描画contextを持つ。同じcontextを複数の2D Rendererから参照できるが、異なるdevice間でGPU textureを共有しない。SceneやMapはcontextのatlasを直接操作しない。
 
+## 16バイトの資産key
+
+`MtsdfCacheKey2D`は`ulong SourceId`、`uint FirstScalar`、`ushort Resolution`、`ushort DistanceRange`のreadonly値型とする。輪郭供給元へ内部IDを一度だけ発行し、keyにmanaged参照を入れない。供給元instanceごとのIDはprocess内で一意で、再利用せず、永続化しない。blockサイズ・device・生成仕様はcontextに固定される。
+
+解像度は整数指数から`1.03125 × 2^指数`へ復元する。要求密度を覆う最小段階を選び、回転の数値誤差が通常の2倍境界をまたいでも同じコードにする。距離範囲は¼ texel刻みの最近傍区分を選び、生成には区分上端を使う。要求8 texelならコード32、生成値8.125 texelである。半端な要求値をそのままkeyに残さない。
+
+実際の生成とcell上限検査は復元値で行うため、先に登録した未量子化値で画像の品質が変わることはない。上限を超える要求はpathになる。量子化は必要密度とhalo距離を下回らないが、追加余白によってcell上限近傍の文字がpathへ切り替わる場合がある。
+
 ## Unicode連続範囲を管理単位にする
 
 既定では32個の連続したUnicode scalarを一つの生成・転送・GPUテクスチャ・退役の単位にする。文字ごとの空き矩形探索、slot予約、再配置は行わない。範囲内で未対応の文字にも位置を予約し、後から位置を詰め直さない。

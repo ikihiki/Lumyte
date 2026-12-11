@@ -11,7 +11,7 @@ public sealed class TextDrawingContext2D : IAsyncDisposable
     private readonly IGraphicDevice _device;
     private readonly TextDrawingOptions2D _options;
     private readonly DrawingPacketStore2D _packets = new();
-    private readonly Dictionary<Key, Asset> _assets = [];
+    private readonly Dictionary<MtsdfCacheKey2D, Asset> _assets = [];
     private readonly Dictionary<PacketKey, DrawingPacketId2D> _ids = [];
     private readonly Dictionary<(GlyphRun2D Run, GlyphRunStyle2D Style, float Scale), Recording> _recordings = [];
     private readonly List<Page> _pages = [];
@@ -309,21 +309,21 @@ public sealed class TextDrawingContext2D : IAsyncDisposable
     private DrawingPacketId2D Resolve(GlyphPlacement2D glyph, PaintGraph2D paint, GlyphRunStyle2D style, float physicalScale, int pass)
     {
         float scale = MathF.Sqrt((glyph.Transform.M11 * glyph.Transform.M11) + (glyph.Transform.M12 * glyph.Transform.M12));
-        float band = MathF.Pow(2, MathF.Ceiling(MathF.Log2(scale * physicalScale)));
+        float density = scale * physicalScale;
         float radius = style.HaloWidth * 0.5f / Math.Max(scale, float.Epsilon);
-        float range = Math.Max(8, (2 * radius * band) + 4);
         bool similarity = MathF.Abs((glyph.Transform.M11 * glyph.Transform.M21) + (glyph.Transform.M12 * glyph.Transform.M22)) < 0.00001f
             && MathF.Abs((scale * scale) - (glyph.Transform.M21 * glyph.Transform.M21) - (glyph.Transform.M22 * glyph.Transform.M22)) < 0.00001f;
         Asset? asset = null;
         int scalar = -1;
         if (_options.UseDistanceFields && glyph.Unicode is { } unicode && System.Text.Rune.IsValid(unicode.Scalar)
             && paint.Root is SolidPaintNode2D && similarity && glyph.Shape.Rule == FillRule2D.NonZero
-            && float.IsFinite(band) && band > 0 && float.IsFinite(range)
+            && MtsdfCacheKey2D.TryCreate(unicode.Source.CacheId, unicode.Scalar & ~(_options.UnicodeBlockSize - 1), density, radius, out MtsdfCacheKey2D key)
             && (style.HaloWidth == 0 || (glyph.Shape.ClosedContours && paint.Root is SolidPaintNode2D { Color.A: 1 })))
         {
             scalar = unicode.Scalar;
-            int first = scalar & ~(_options.UnicodeBlockSize - 1);
-            var key = new Key(unicode.Source, first, band, range);
+            int first = (int)key.FirstScalar;
+            float band = key.GenerationScale;
+            float range = key.GenerationRange;
             if (_assets.TryGetValue(key, out asset))
             {
                 _hits++;
@@ -382,8 +382,6 @@ public sealed class TextDrawingContext2D : IAsyncDisposable
         _ids.Add(packetKey, id);
         return id;
     }
-
-    private sealed record Key(UnicodeGlyphSource2D Source, int FirstScalar, float Band, float Range);
 
     private sealed record PacketKey(object Asset, object Paint, float Radius, int Pass);
 

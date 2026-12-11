@@ -51,6 +51,22 @@ public sealed partial class SceneRasterizationGpuTests
         }
 
         DrawList2D[] contents = [text.GetDrawing(red), text.GetDrawing(green)];
+        long generations = text.Statistics.Generations;
+        for (int index = 0; index < 128; index++)
+        {
+            var rotated = new GlyphRun2D(red.Glyphs.Select(glyph => glyph with { Transform = glyph.Transform * Matrix3x2.CreateRotation(index * 0.17f) * Matrix3x2.CreateTranslation(index, -index) }).ToArray(), red.Paint);
+            DrawList2D drawing = text.GetDrawing(rotated);
+            Assert.NotEmpty(drawing.Commands);
+            Assert.All(drawing.Commands, command =>
+            {
+                FillRectCommand2D rectangle = Assert.IsType<FillRectCommand2D>(command);
+                DistanceFieldPaintNode2D field = Assert.IsType<DistanceFieldPaintNode2D>(rectangle.Paint.Root);
+                Assert.Equal(8.125f, field.DistanceRange);
+            });
+            Assert.Equal(0, text.Statistics.PendingBlocks);
+            Assert.Equal(generations, text.Statistics.Generations);
+        }
+
         using var scene = new DrawingScene2D();
         DrawingViewport2D viewport = scene.AddViewport(scene.Root, 0, new(4, 4, 64, 48));
         DrawingNodeId2D[] nodes = Enumerable.Range(0, 24).Select(index => viewport.Insert(index, contents[index % 2], new(-2, -2, 16, 16))).ToArray();
