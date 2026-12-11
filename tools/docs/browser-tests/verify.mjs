@@ -93,6 +93,11 @@ try {
             await call('Page.navigate', {url:origin+'/features/signals/'+page+'/'});
             await wait(`document.readyState==='complete' && document.querySelector('button[data-example-src]')`, 'Signal page ' + page);
             await verifySourceCode('docs/features/signals/' + page + '.md');
+            assert.equal(await evaluate(`document.querySelector('details.example-verification')?.open`), false, 'Verification must be collapsed by default');
+            assert.equal(await evaluate(`document.querySelector('details.example-verification pre')?.checkVisibility()`), false, 'Verification code must not occupy reading space');
+            await evaluate(`document.querySelector('details.example-verification summary').click()`);
+            assert.ok(await evaluate(`document.querySelector('details.example-verification pre').checkVisibility()`), 'Verification remains available on request');
+            await evaluate(`document.querySelector('details.example-verification summary').click()`);
             await wait(`Boolean(document.querySelector('.example-header'))`, 'Signals playground');
             await evaluate(`document.querySelector('button[data-example-src]').click()`);
             const f = `document.querySelector('iframe')`;

@@ -1,13 +1,7 @@
 # 更新をまとめる
 
-`Signal.Batch`は一連の同期更新のobserver通知をまとめます。
-関連する複数の状態を変更するとき、中間状態の外部反映を避けたい場合に使います。
-
-## 通常更新とBatchを比べる
-
-どちらのボタンもleftとrightを1ずつ増やします。
-「個別に更新」はEffectを2回、「Batchで更新」は最終状態について1回実行します。
-初期状態を比較したい場合はカード上部の再起動で例を新規作成してください。
+`Signal.Batch`で複数の更新をまとめると、Effectは最終状態を一度だけ受け取ります。
+「個別に更新」と「Batchで更新」でログを比べてください。
 
 <!-- lumyte:example id=coalesce kind=signals -->
 ```csharp
@@ -36,10 +30,11 @@ return new SignalExample(
     dispose: effect.Dispose);
 ```
 
-## 操作と期待結果
+## トランザクションではない
 
-初回通知0の後、個別更新では1、2を観測します。
-続くBatchでは中間値3を観測せず、最終値4だけを観測します。
+Batchは通知をまとめるだけで、例外時に代入を巻き戻しません。非同期処理や他スレッドの更新を不可分にするものでもありません。
+
+[Signalsの概要へ](README.md)
 
 <!-- lumyte:verify -->
 ```csharp
@@ -54,13 +49,3 @@ if (example.Values["total"] != "4" || !example.Log.SequenceEqual(["total = 0", "
     throw new InvalidOperationException("Batch must publish only the final derived state.");
 }
 ```
-
-## トランザクションではない
-
-Batchは値の変更を巻き戻す仕組みではありません。途中で例外が起きても、完了した代入は残ります。
-非同期処理をまたぐトランザクションでもなく、他スレッドからの更新全体を不可分にする保証でもありません。
-
-また、通知をまとめることと、Batch内から読んだ値が更新されないことは別です。
-更新順序と評価タイミングを利用者のモデルとして設計し、UIの再描画回数とEffect実行回数も同一視しないでください。
-
-前：[Effectと購読](effects.md) ／ [Signalsの概要](README.md)

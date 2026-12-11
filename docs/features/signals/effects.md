@@ -1,13 +1,7 @@
 # Effectと購読
 
-Effectは、状態の変化をログなど外部へ反映するための同期observerです。
-値を計算するだけならComputedを選びます。**Effect内から別のSignalへ書き戻す操作は拒否されます。**
-
-## 初回実行と購読解除
-
-Effectは作成時に同期実行され、初期値0がログへ入ります。
-「+1」でログが増え、「購読を解除」の後はcountだけが変わり続けます。
-このボタンはサンプルの学習用操作です。モデルやプレビューを停止するものではありません。
+`Signal.Effect`は、読んだSignalの変更をログなどへ反映します。作成時にも一度実行されます。
+「購読を解除」の後は、countを増やしてもログは増えません。
 
 <!-- lumyte:example id=observation kind=signals -->
 ```csharp
@@ -34,10 +28,15 @@ return new SignalExample(
     dispose: effect.Dispose);
 ```
 
-## 操作と期待結果
+## 購読の寿命
 
-最初のログは`count = 0`です。更新後に1を記録し、解除後の2は記録しません。
-Disposeは購読を解除するもので、共有するSignalの利用を失効させません。
+不要になったEffectは`Dispose()`で解除します。複数の購読をまとめて管理するには`SignalScope`を使います。
+値を計算するだけなら、Effectではなく[Computed](computed.md)を使ってください。
+
+Effect内のSignal書き込みは拒否されます。通常の通知は値を変更したスレッドで動き、UIスレッドへの自動配送は行いません。
+処理は同期的に書き、`await`を越える依存追跡は期待しないでください。
+
+次：[更新をまとめる](batching.md)
 
 <!-- lumyte:verify -->
 ```csharp
@@ -54,14 +53,3 @@ if (example.Values["count"] != "2" || !example.Log.SequenceEqual(["count = 0", "
     throw new InvalidOperationException("Unsubscription must preserve the model and stop notifications.");
 }
 ```
-
-## 寿命と実行場所
-
-通常のアプリでは`using var effect = Signal.Effect(...)`などで所有者を明確にします。
-この例ではfactoryから戻った後も購読が必要なため、hostが例を破棄するときにEffectをDisposeします。
-複数の購読をまとめて所有する場合は`SignalScope`も使えます。
-
-通常の通知は値を変更したcaller上で動きます。UIスレッドへの配送はhost側の責務です。
-短い同期処理を前提とし、async voidによるEffectの継続や、awaitを越えた依存追跡を期待しないでください。
-
-前：[派生値](computed.md) ／ 次：[更新をまとめる](batching.md)

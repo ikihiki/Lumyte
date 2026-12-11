@@ -74,6 +74,9 @@ public sealed class SiteBuilderTests
         Assert.Equal(2, blocks.Count);
         Assert.Equal(Code, WebUtility.HtmlDecode(blocks[0].Groups[1].Value).TrimEnd('\r', '\n'));
         Assert.Equal(Verify, WebUtility.HtmlDecode(blocks[1].Groups[1].Value).TrimEnd('\r', '\n'));
+        Assert.Contains("<details class=\"example-verification\"><summary>検証コード</summary>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<details open", html, StringComparison.Ordinal);
+        Assert.Contains("</details>", html, StringComparison.Ordinal);
         Assert.Contains("<h3", html, StringComparison.Ordinal);
         Assert.DoesNotContain("<float>", html, StringComparison.Ordinal);
         Assert.DoesNotContain("```", html, StringComparison.Ordinal);

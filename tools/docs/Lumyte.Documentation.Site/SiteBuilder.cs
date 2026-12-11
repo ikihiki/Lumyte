@@ -234,6 +234,15 @@ public static class SiteBuilder
             // An HTML section is a CommonMark type-6 block: only a blank line ends it.
             // Preserve block boundaries so the next fence is parsed as C#, not raw HTML.
             edits.Add((block.Span.Start, block.Span.Length, "\n\n" + writer + "\n\n"));
+
+            if (block.Lines.ToString().Trim() == "<!-- lumyte:verify -->" && block.Parent is ContainerBlock parent)
+            {
+                int index = parent.IndexOf(block);
+                if (index + 1 < parent.Count && parent[index + 1] is FencedCodeBlock verification)
+                {
+                    edits.Add((verification.Span.End + 1, 0, "\n\n</details>\n\n"));
+                }
+            }
         }
 
         foreach (HtmlInline inline in document.Descendants<HtmlInline>())
@@ -312,6 +321,17 @@ public static class SiteBuilder
     {
         protected override void Write(HtmlRenderer renderer, HtmlBlock block)
         {
+            if (block.Lines.ToString().Trim() == "<!-- lumyte:verify -->" && block.Parent is ContainerBlock parent)
+            {
+                int index = parent.IndexOf(block);
+                if (index + 1 < parent.Count && parent[index + 1] is FencedCodeBlock)
+                {
+                    renderer.Write("<details class=\"example-verification\"><summary>検証コード</summary>");
+                }
+
+                return;
+            }
+
             Match marker = Regex.Match(block.Lines.ToString().Trim(), "^<!-- lumyte:example id=([a-z][a-z0-9-]*) kind=(drawing2d|signals) -->$", RegexOptions.CultureInvariant);
             if (marker.Success)
             {
