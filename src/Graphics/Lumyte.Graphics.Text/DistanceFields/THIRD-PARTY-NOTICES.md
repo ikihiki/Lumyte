@@ -4,6 +4,8 @@
 a C# implementation of the [msdfgen](https://github.com/Chlumsky/msdfgen) pipeline.
 The wrapper supplies existing `Path2D` curves directly and does not use the package's native interop or font loader.
 
+Selected generation sources from [commit 710e12ec7fd8e30553118cf33ff03778ca2854c2](https://github.com/SeasonRealms/SeasonMSDF/tree/710e12ec7fd8e30553118cf33ff03778ca2854c2/core) are adapted in an internal namespace to reuse query workspaces and eliminate pixel temporaries. Their original headers identify Copyright (c) SeasonEngine and contributors. See [the source inventory and local changes](Managed/README.md). The same MIT terms below cover these source adaptations.
+
 SeasonMSDF is provided under the [MIT License](https://github.com/SeasonRealms/SeasonMSDF/blob/main/LICENSE):
 
 ```text
