@@ -237,7 +237,7 @@ internal static class OpenFreeMapSample
 
             if (verify)
             {
-                using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(detailComparison is not null ? 20 : benchmark is null && profileInput is null && drawingComparison is null && fillComparison is null ? 2 : 10));
+                using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(detailComparison is not null ? 20 : sceneProfile is not null ? 5 : benchmark is null && profileInput is null && drawingComparison is null && fillComparison is null ? 2 : 10));
                 await WaitForTilesAsync();
                 OnlineContent ready = content!;
                 var page = new UiAutomationPage(ready.Context!.Automation);
@@ -275,6 +275,17 @@ internal static class OpenFreeMapSample
                 await WaitForTilesAsync();
                 if (sceneProfile is not null)
                 {
+                    bool compareQuads = Environment.GetEnvironmentVariable("LUMYTE_GLYPH_QUAD_MODE") == "Compare";
+                    bool compareFallback = Environment.GetEnvironmentVariable("LUMYTE_GLYPH_FALLBACK_MODE") == "Compare";
+                    if (Environment.GetEnvironmentVariable("LUMYTE_MAP_TEXT_RENDERER") == "Compare" || compareQuads || compareFallback)
+                    {
+                        labels.Freeze();
+                        await WaitForTilesAsync();
+                        Directory.CreateDirectory(sceneProfile);
+                        string fingerprint = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(font, deadline.Token)));
+                        await File.WriteAllTextAsync(Path.Combine(sceneProfile, "fixture.json"), JsonSerializer.Serialize(new { dataset = scope.AbsoluteUri, font = Path.GetFileName(font), fontSha256 = fingerprint, family, detail, labels.PreparedNames, frozenCatalog = true, modeOrder = compareFallback ? new[] { "Standard", "Builder" } : compareQuads ? new[] { "Reference", "Lightweight" } : new[] { "Vector", "Mtsdf" } }, new JsonSerializerOptions { WriteIndented = true }), deadline.Token);
+                    }
+
                     await MapSceneViewportProfile.RunAsync(ready.Context.Automation, ready.Map, sceneProfile, deadline.Token);
                 }
 
@@ -295,6 +306,11 @@ internal static class OpenFreeMapSample
 
                 if (profileInput is not null)
                 {
+                    if (sceneViewport)
+                    {
+                        await MapSceneDesktopPreview.WaitForGlyphsSettledAsync(deadline.Token);
+                    }
+
                     await MapInputProfile.RunAsync(ready.Context.Automation, () => ready.Map.Camera, profileInput, deadline.Token);
                 }
 

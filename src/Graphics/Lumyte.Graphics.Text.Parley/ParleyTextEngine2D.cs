@@ -14,6 +14,8 @@ public sealed unsafe class ParleyTextEngine2D : IDisposable
     private readonly Dictionary<string, uint> _families = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<uint, string> _fontNames = [];
     private readonly ParleyEngineHandle _handle;
+    private readonly Dictionary<uint, byte[]> _fontData = [];
+    private readonly Dictionary<string, UnicodeGlyphSource2D> _unicodeSources = [];
     private bool _disposed;
 
     /// <summary>Initializes a new instance of the <see cref="ParleyTextEngine2D"/> class without reading operating-system fonts.</summary>
@@ -91,6 +93,7 @@ public sealed unsafe class ParleyTextEngine2D : IDisposable
                 string family = Encoding.UTF8.GetString(new ReadOnlySpan<byte>(name, (int)length));
                 _families[family] = id;
                 _fontNames[id] = family;
+                _fontData[id] = fontData.ToArray();
                 return family;
             }
             finally
@@ -127,6 +130,24 @@ public sealed unsafe class ParleyTextEngine2D : IDisposable
             FontVariations = options.FontVariations?.ToArray() ?? throw new ArgumentNullException(nameof(options.FontVariations)),
             TextRuns = options.TextRuns?.ToArray() ?? throw new ArgumentNullException(nameof(options.TextRuns)),
         };
+        if (options.NormalizeForMtsdf)
+        {
+            if (options.IncludeEditingGeometry || options.TextRuns.Count != 0)
+            {
+                throw new NotSupportedException("MTSDF normalization cannot change styled or editing source offsets.");
+            }
+
+            _ = new Utf8Text2D(text);
+            var normalized = new StringBuilder();
+            foreach (Rune scalar in text.EnumerateRunes())
+            {
+                normalized.Append(scalar.Value is (>= 0xfb00 and <= 0xfdff) or (>= 0xfe70 and <= 0xfefc) ? scalar.ToString().Normalize(NormalizationForm.FormKC) : scalar.ToString());
+            }
+
+            text = normalized.ToString().Normalize(NormalizationForm.FormC);
+            options = options with { FontFeatures = new[] { new ParleyFontFeature2D("liga", 0), new ParleyFontFeature2D("clig", 0), new ParleyFontFeature2D("dlig", 0), new ParleyFontFeature2D("hlig", 0) }.Concat(options.FontFeatures).ToArray() };
+        }
+
         var source = new Utf8Text2D(text);
         ValidateOptions(options);
         paint ??= PaintGraph2D.Solid(new SRgba<float>(0, 0, 0, 1));
@@ -324,7 +345,7 @@ public sealed unsafe class ParleyTextEngine2D : IDisposable
                             using var owner = new ParleyLayoutHandle((nint)layout);
                             LpLayoutView view = default;
                             ParleyNativeStatus.Check(NativeMethods.lp_layout_view(layout, &view));
-                            ParleyTextLayout2D snapshot = ParleyLayoutImporter2D.Import(text, source, view, paints, _fontNames);
+                            ParleyTextLayout2D snapshot = ParleyLayoutImporter2D.Import(text, source, view, paints, _fontNames, id => UnicodeSource(id, options));
                             LpEditingView editing = default;
                             ParleyNativeStatus.Check(NativeMethods.lp_layout_editing_view(layout, &editing));
                             if (editing.caret_count > 2097154 || editing.range_count > 2097152)
@@ -355,5 +376,17 @@ public sealed unsafe class ParleyTextEngine2D : IDisposable
                 }
             }
         }
+    }
+
+    private UnicodeGlyphSource2D UnicodeSource(uint id, ParleyTextOptions2D options)
+    {
+        string key = string.Join("|", id, options.Locale, string.Join(",", options.FontFeatures), string.Join(",", options.FontVariations));
+        if (!_unicodeSources.TryGetValue(key, out UnicodeGlyphSource2D? source))
+        {
+            source = new ParleyUnicodeGlyphSource2D(_fontData[id], options);
+            _unicodeSources.Add(key, source);
+        }
+
+        return source;
     }
 }

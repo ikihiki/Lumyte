@@ -491,7 +491,11 @@ public sealed partial class DrawingScene2D : IDisposable
         NotifyInvalidated(nodes.Select(node => node.Id), resources);
     }
 
-    private DrawingSceneEntry2D Entry(Node node) => ViewportEntry(node);
+    private DrawingSceneEntry2D Entry(Node node)
+    {
+        DrawingSceneEntry2D entry = ViewportEntry(node);
+        return entry with { Visible = entry.Visible && node.Visible };
+    }
 
     private DrawingNodeId2D Add(DrawingNodeId2D parent, int index, DrawList2D? content)
     {
@@ -661,6 +665,8 @@ public sealed partial class DrawingScene2D : IDisposable
     private sealed class Node(DrawingNodeId2D id, Node? parent, DrawList2D? content, IDisposable? resources = null)
     {
         internal DrawingNodeId2D Id { get; } = id;
+
+        internal bool Visible { get; set; } = true;
 
         internal Node? Parent { get; set; } = parent;
 

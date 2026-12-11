@@ -126,3 +126,26 @@ Drawing2Dのpaint model・shaderの深さ、命令数、geometry budgetは文字
 COLR v1向けの全28合成とgradientの境界条件は[Drawing2D](../Lumyte.Graphics.Drawing2D/README.md)を参照してください。
 
 設計・対応範囲は[GRAPHICS-0024](../../../docs/adr/graphics/GRAPHICS-0024-text-rendering.md)を参照してください。
+
+## 文字所有MTSDFと通常2D命令
+
+`TextDrawingContext2D`がMTSDF生成・atlas・GPU転送を所有します。
+`AdvanceAsync`は完了した生成jobだけを取り込み、上限付きで転送します。
+`GetDrawing`は`GlyphRun2D`から画像またはpathの通常命令パックを返します。
+glyphはこのTextパッケージの入力であり、2D Rendererには渡しません。
+
+2D側は`DrawingPacketStore2D`の64bit IDと不変命令を保持します。
+`DrawingPipelineComponents2D.PreparedContent`をBuilderで選ぶと、通常の距離場画像を軽量pipelineと保持batchで描画します。
+未準備・大文字・距離場で表現できない入力は、通常のpathとしてBuilderの図形部品で描きます。
+
+同じcontextの操作は直列に行い、Scene／Rendererの実行と並行して変更しません。
+資源leaseが存続する間はatlasの領域とpaddingを再利用しません。
+生成・画像容量の上限に達した場合はpathで表示し、先行画像を破壊しません。
+
+詳細は[全体設計](../../../docs/design/mtsdf-text-rendering.md)を参照してください。
+
+MTSDFの生成・転送・GPU allocationは、既定32個の連続したUnicode scalarをまとめた範囲単位です。
+各文字の参照位置は固定セルとscalar indexから計算し、文字ごとのslotは割り当てません。
+合字の正規化ができないshaping結果や大きい文字はpathにします。
+Parleyのplain textでは`NormalizeForMtsdf`でNFC・合字互換分解・任意合字抑制を有効にできます。
+編集offsetやstyled rangeを持つ入力は、この正規化の対象にしません。

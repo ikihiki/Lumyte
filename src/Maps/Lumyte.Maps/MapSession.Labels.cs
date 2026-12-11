@@ -10,6 +10,13 @@ public sealed partial class MapSession
 {
     private static readonly ConditionalWeakTable<TextLayout2D, LabelLocalBounds> _labelBounds = new();
 
+    private static DrawingOffset2D SourceLabelOffset(double x, double y, uint extent, DrawItem item, Placement placement, int copy, Vector2 offset)
+    {
+        double count = 1 << item.Entry.Id.Zoom;
+        double tileX = item.Entry.Id.X + ((placement.First + copy) * count);
+        return new((((tileX + (x / extent)) / count) * placement.World) + offset.X, (((item.Entry.Id.Y + (y / extent)) / count) * placement.World) + offset.Y);
+    }
+
     private static Rect2D OutlineBounds(Path2D path) => path.ControlBounds;
 
     private static LabelBox HorizontalInkBounds(TextLayout2D layout, Vector2 origin, double margin)
@@ -192,8 +199,15 @@ public sealed partial class MapSession
         return best > 0;
     }
 
-    private void RecordLabels(DrawingCanvas2D canvas, MapStyleLayer paint, DrawItem item, Placement placement, int copy, double cameraX, double cameraY, LabelCollisionIndex accepted)
+    private void RecordLabels(DrawingCanvas2D canvas, MapStyleLayer paint, DrawItem item, Placement placement, int copy, double cameraX, double cameraY, LabelCollisionIndex accepted, Action<int, TextLayout2D, MapLabelStyle, Vector2, GlyphPlacement[]?, DrawingOffset2D>? emit = null, Action<LabelBox>? observe = null)
     {
+        int ordinal = 0;
+        void Record(TextLayout2D layout, MapLabelStyle style, Vector2 origin, GlyphPlacement[]? curved, DrawingOffset2D worldOrigin)
+        {
+            int identity = ordinal++;
+            RecordLabel(canvas, layout, style, origin, curved, accepted, emit is null ? null : () => emit(identity, layout, style, origin, curved, worldOrigin), observe);
+        }
+
         MapLabelStyle style = paint.Label!;
         foreach (LabelFeatureCandidate candidate in LabelCandidates(item.Entry, paint))
         {
@@ -212,7 +226,7 @@ public sealed partial class MapSession
                     {
                         if (TryLabelAnchor(point, candidate.Extent, item, placement, copy, cameraX, cameraY, out Vector2 anchor))
                         {
-                            RecordLabel(canvas, layout!, style, anchor + style.Offset, null, accepted);
+                            Record(layout!, style, anchor + style.Offset, null, SourceLabelOffset(point.X, point.Y, candidate.Extent, item, placement, copy, style.Offset));
                         }
                     }
                 }
@@ -223,7 +237,8 @@ public sealed partial class MapSession
                 {
                     Vector2 anchor = ProjectSourceAnchor(sourceAnchor.X, sourceAnchor.Y, candidate.Extent, item, placement, copy, cameraX, cameraY);
                     Rect2D bounds = layout!.Bounds;
-                    RecordLabel(canvas, layout, style, anchor + style.Offset - new Vector2(bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2)), null, accepted);
+                    Vector2 offset = style.Offset - new Vector2(bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2));
+                    Record(layout, style, anchor + style.Offset - new Vector2(bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2)), null, SourceLabelOffset(sourceAnchor.X, sourceAnchor.Y, candidate.Extent, item, placement, copy, offset));
                 }
             }
             else
@@ -238,7 +253,8 @@ public sealed partial class MapSession
                         continue;
                     }
 
-                    Vector2[] line = ProjectLabelPath(path, candidate.Extent, item, placement, copy, cameraX, cameraY);
+                    Vector2[] line = ProjectLabelPath(path, candidate.Extent, item, placement);
+                    Vector2 lineOrigin = ProjectSourceAnchor(path.Points[0].X, path.Points[0].Y, candidate.Extent, item, placement, copy, cameraX, cameraY);
                     double middleAngle = analysis?.MiddleAngle ?? SourceAnchorAt(path, 0.5).Angle;
                     bool reversed = false;
                     double directionX = Math.Cos(middleAngle);
@@ -266,13 +282,14 @@ public sealed partial class MapSession
                             GlyphPlacement[]? glyphs = CurvedGlyphs(layout, line, style.Offset, distance, style.KeepUpright);
                             if (glyphs is not null)
                             {
-                                RecordLabel(canvas, layout, style, default, glyphs, accepted);
+                                Record(layout, style, lineOrigin, glyphs, SourceLabelOffset(path.Points[0].X, path.Points[0].Y, candidate.Extent, item, placement, copy, default));
                             }
                         }
                         else
                         {
                             Rect2D bounds = layout.Bounds;
-                            RecordLabel(canvas, layout, style, anchor + style.Offset - new Vector2(bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2)), null, accepted);
+                            Vector2 offset = style.Offset - new Vector2(bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2));
+                            Record(layout, style, anchor + style.Offset - new Vector2(bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2)), null, SourceLabelOffset(sourceAnchor.X, sourceAnchor.Y, candidate.Extent, item, placement, copy, offset));
                         }
                     }
                 }
@@ -287,21 +304,14 @@ public sealed partial class MapSession
         return new((float)(((((tileX + (x / extent)) / count) - cameraX) * placement.World) + (_viewport.X / 2.0)), (float)(((((item.Entry.Id.Y + (y / extent)) / count) - cameraY) * placement.World) + (_viewport.Y / 2.0)));
     }
 
-    private Vector2[] ProjectLabelPath(MapTilePath path, uint extent, DrawItem item, Placement placement, int copy, double cameraX, double cameraY)
+    private Vector2[] ProjectLabelPath(MapTilePath path, uint extent, DrawItem item, Placement placement)
     {
-        double count = 1 << item.Entry.Id.Zoom;
-        double x = item.Entry.Id.X + ((placement.First + copy) * count);
-        var result = new Vector2[path.Points.Length];
-        for (int index = 0; index < result.Length; index++)
-        {
-            MapPoint point = path.Points[index];
-            result[index] = new((float)(((((x + ((double)point.X / extent)) / count) - cameraX) * placement.World) + (_viewport.X / 2.0)), (float)(((((item.Entry.Id.Y + ((double)point.Y / extent)) / count) - cameraY) * placement.World) + (_viewport.Y / 2.0)));
-        }
-
-        return result;
+        double scale = placement.World / (1 << item.Entry.Id.Zoom) / extent;
+        MapPoint origin = path.Points[0];
+        return path.Points.Select(point => new Vector2((float)((point.X - (double)origin.X) * scale), (float)((point.Y - (double)origin.Y) * scale))).ToArray();
     }
 
-    private void RecordLabel(DrawingCanvas2D canvas, TextLayout2D layout, MapLabelStyle style, Vector2 origin, GlyphPlacement[]? curved, LabelCollisionIndex accepted)
+    private void RecordLabel(DrawingCanvas2D canvas, TextLayout2D layout, MapLabelStyle style, Vector2 origin, GlyphPlacement[]? curved, LabelCollisionIndex accepted, Action? emit = null, Action<LabelBox>? observe = null)
     {
         if (accepted.Count >= _options.MaxLabels || layout.Geometry.Count == 0)
         {
@@ -310,6 +320,12 @@ public sealed partial class MapSession
 
         GlyphPlacement[]? placements = curved;
         LabelBox ink = curved is null ? HorizontalInkBounds(layout, origin, (double)style.HaloWidth / 2) : PlacementBounds(curved, (double)style.HaloWidth / 2);
+        if (curved is not null)
+        {
+            ink = new(ink.Left + origin.X, ink.Top + origin.Y, ink.Right + origin.X, ink.Bottom + origin.Y);
+        }
+
+        observe?.Invoke(ink);
         LabelBox bounds = new(ink.Left - style.CollisionPadding, ink.Top - style.CollisionPadding, ink.Right + style.CollisionPadding, ink.Bottom + style.CollisionPadding);
         if (ink.Left >= _viewport.X || ink.Right <= 0 || ink.Top >= _viewport.Y || ink.Bottom <= 0
             || (style.AvoidCollisions && accepted.Intersects(bounds)))
@@ -318,12 +334,23 @@ public sealed partial class MapSession
         }
 
         accepted.Add(bounds);
+        if (emit is not null)
+        {
+            emit();
+            return;
+        }
+
         canvas.Save();
         try
         {
             if (TryRecordLabelContent(canvas, layout, style, origin, curved))
             {
                 return;
+            }
+
+            if (curved is not null)
+            {
+                canvas.ConcatTransform(Matrix3x2.CreateTranslation(origin));
             }
 
             placements ??= layout.Geometry.Select(geometry => new GlyphPlacement(geometry, Matrix3x2.CreateTranslation(origin))).ToArray();

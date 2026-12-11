@@ -11,6 +11,7 @@ internal sealed class DrawingComponentSceneState2D(GraphicsRendererStorage owner
     private readonly Dictionary<(DrawingNodeId2D Node, int Run), CachedRun> _runs = [];
     private readonly HashSet<Lane> _active = [];
     private DrawingScene2D? _scene;
+    private WeakReference<GraphicsPipelineBuilder>? _builder;
     private IGraphicsCommandBuffer? _recorded;
     private ulong _revision;
 
@@ -51,8 +52,14 @@ internal sealed class DrawingComponentSceneState2D(GraphicsRendererStorage owner
         return true;
     }
 
-    internal void Append(GraphicsPipelineBuilder builder, DrawingComponentScene2D source, DrawingTarget2D target, DrawingPipelineResources2D resources, DeviceCaps capabilities, CancellationToken token)
+    internal void Append(GraphicsPipelineBuilder builder, DrawingComponentScene2D source, DrawingTarget2D target, DrawingPipelineResources2D resources, DeviceCaps capabilities, CancellationToken token, Predicate<DrawingSceneEntry2D>? select = null)
     {
+        if (_builder is null || !_builder.TryGetTarget(out GraphicsPipelineBuilder? previous) || !ReferenceEquals(previous, builder))
+        {
+            _builder = new(builder);
+            _active.Clear();
+        }
+
         if (!ReferenceEquals(_scene, source.Scene))
         {
             if (_scene is not null)
@@ -61,17 +68,17 @@ internal sealed class DrawingComponentSceneState2D(GraphicsRendererStorage owner
             }
 
             ClearLanes();
+            _active.Clear();
             ClearRuns();
             _scene = source.Scene;
             _scene.NodeInvalidated += Invalidate;
         }
 
-        _active.Clear();
         if (policy.IsUniform)
         {
             Lane lane = GetLane((policy.Fallback, 0));
             _active.Add(lane);
-            lane.State.Append(builder, source, target, resources, capabilities, token);
+            lane.State.Append(builder, source, target, resources, capabilities, token, select);
             return;
         }
 
@@ -100,7 +107,7 @@ internal sealed class DrawingComponentSceneState2D(GraphicsRendererStorage owner
                     || cached.SourceRevision != entry.ContentRevision || !ReferenceEquals(cached.Component, run.Component)
                     || cached.First != run.First || cached.Count != run.Count)
                 {
-                    bool whole = run.First == 0 && run.Count == entry.Content.Count;
+                    bool whole = run.First == 0 && run.Count == entry.Content.Commands.Count;
                     IDisposable budget = owner.ReserveRecording(whole ? 128 : 512 + (run.Count * 48L));
                     DrawList2D content;
                     try
@@ -124,7 +131,7 @@ internal sealed class DrawingComponentSceneState2D(GraphicsRendererStorage owner
                 }
 
                 laneEntries.Add(entry with { Content = cached.Content, ContentRevision = cached.Revision });
-                if (entry.Visible)
+                if (entry.Visible && (select is null || select(entry)))
                 {
                     tape.Add((lane, entry.Node));
                 }
@@ -145,10 +152,18 @@ internal sealed class DrawingComponentSceneState2D(GraphicsRendererStorage owner
 
         ClearTarget(builder, target);
         var sources = entries.ToDictionary(pair => pair.Key, pair => new DrawingComponentScene2D(source.Scene, pair.Value));
-        foreach ((Lane lane, DrawingNodeId2D node) in tape)
+        for (int first = 0; first < tape.Count;)
         {
+            Lane lane = tape[first].Lane;
+            var nodes = new HashSet<DrawingNodeId2D>();
+            do
+            {
+                nodes.Add(tape[first++].Node);
+            }
+            while (first < tape.Count && ReferenceEquals(tape[first].Lane, lane));
+
             _active.Add(lane);
-            lane.State.Append(builder, sources[lane], target with { LoadOp = AttachmentLoadOp.Load }, resources, capabilities, token, entry => entry.Node == node);
+            lane.State.Append(builder, sources[lane], target with { LoadOp = AttachmentLoadOp.Load }, resources, capabilities, token, entry => nodes.Contains(entry.Node));
         }
     }
 
@@ -175,7 +190,7 @@ internal sealed class DrawingComponentSceneState2D(GraphicsRendererStorage owner
             GraphicsRendererStorage storage = owner.CreateIndependent();
             try
             {
-                IDrawingSceneComponentState2D state = key.Component.CreateSceneState(storage);
+                IDrawingSceneComponentState2D state = key.Component.CreateSceneState(storage, policy.Excluding(key.Component));
                 storage.RetainedState = state;
                 lane = new(storage, state);
                 _lanes.Add(key, lane);

@@ -1,5 +1,6 @@
 using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
+using Lumyte.Graphics.Text;
 
 namespace Lumyte.Maps;
 
@@ -54,6 +55,15 @@ public sealed class MapDrawingScene2D : IDisposable
     /// <summary>Gets the latest synchronized logical map size.</summary>
     public Vector2 ViewportSize => Size;
 
+    /// <summary>Gets or sets the borrowed text asset owner; null preserves vector text recording.</summary>
+    public TextDrawingContext2D? TextContext { get; set; }
+
+    /// <summary>Gets or sets the finite positive logical-to-physical label scale.</summary>
+    public float TextPhysicalScale { get; set; } = 1;
+
+    /// <summary>Gets the currently retained label node identities for diagnostics.</summary>
+    public IReadOnlyCollection<DrawingNodeId2D> LabelNodes => Labels.Values.Select(label => label.Node).ToArray();
+
     /// <summary>Gets the number of retained tile/style registrations, including invisible content.</summary>
     public int RetainedTiles => Tiles.Count;
 
@@ -63,6 +73,19 @@ public sealed class MapDrawingScene2D : IDisposable
     /// <summary>Gets the cumulative tile/style content builds; camera translation does not change content.</summary>
     public long ContentBuilds { get; internal set; }
 
+    /// <summary>Gets the cumulative label content builds, excluding placement-only updates.</summary>
+    public long LabelContentBuilds { get; internal set; }
+
+    /// <summary>Gets the number of retained labels, including currently hidden labels.</summary>
+    public int RetainedLabels => Labels.Count;
+
+    /// <summary>Gets the number of pans whose unchanged candidate membership reused label placement.</summary>
+    public long LabelPlacementReuses { get; internal set; }
+
+    /// <summary>Gets or sets a value indicating whether translation-invariant label placement may be reused.</summary>
+    /// <remarks>Disable between serialized updates to compare with full collision placement.</remarks>
+    public bool ReuseLabelPlacements { get; set; } = true;
+
     /// <summary>Gets the cumulative whole-node evictions.</summary>
     public long Evictions { get; internal set; }
 
@@ -71,6 +94,12 @@ public sealed class MapDrawingScene2D : IDisposable
     internal List<DrawingViewport2D> Viewports { get; } = [];
 
     internal List<DrawingNodeId2D> Overlays { get; } = [];
+
+    internal Dictionary<int, DrawingViewport2D> LabelViewports { get; } = [];
+
+    internal Dictionary<LabelKey, Label> Labels { get; } = [];
+
+    internal LabelPanCache? PanCache { get; set; }
 
     internal DrawingNodeId2D? Background { get; set; }
 
@@ -92,6 +121,24 @@ public sealed class MapDrawingScene2D : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         Scene.SetClip(Node, null);
         _map.UpdateDrawingScene(this);
+        if (TextContext is { } text)
+        {
+            foreach ((LabelKey key, Label label) in Labels)
+            {
+                if (!label.Visible || label.Run is null || label.Style is not MapLabelStyle style)
+                {
+                    continue;
+                }
+
+                DrawList2D content = text.GetDrawing(label.Run, TextPhysicalScale, new() { HaloWidth = style.HaloWidth, HaloColor = style.HaloColor });
+                if (!ReferenceEquals(content, label.TextDrawing))
+                {
+                    LabelViewports[key.Pass].ReplaceContent(label.Node, content, label.Bounds);
+                    label.TextDrawing = content;
+                    LabelContentBuilds++;
+                }
+            }
+        }
     }
 
     /// <summary>Invalidates CPU registrations and renderer connections; in-flight GPU retirement remains session-owned.</summary>
@@ -114,6 +161,9 @@ public sealed class MapDrawingScene2D : IDisposable
         Tiles.Clear();
         Viewports.Clear();
         Overlays.Clear();
+        Labels.Clear();
+        PanCache = null;
+        LabelViewports.Clear();
         RetainedCpuBytes = 0;
         _disposed = true;
     }
@@ -127,7 +177,47 @@ public sealed class MapDrawingScene2D : IDisposable
         Evictions++;
     }
 
+    internal void RemoveLabel(LabelKey key)
+    {
+        Label label = Labels[key];
+        LabelViewports[key.Pass].Remove(label.Node);
+        RetainedCpuBytes -= label.Bytes;
+        Labels.Remove(key);
+        Evictions++;
+    }
+
+    internal void ClearPanCache()
+    {
+        RetainedCpuBytes -= PanCache?.Bytes ?? 0;
+        PanCache = null;
+    }
+
     internal readonly record struct TileKey(int Pass, MapTileId Owner, double Copy);
+
+    internal readonly record struct LabelKey(int Pass, MapTileContent Source, MapTileId Owner, double Copy, int Ordinal);
+
+    internal readonly record struct LabelPlanKey(int Pass, MapTileContent Source, MapTileId Owner, double Copy);
+
+    internal sealed record LabelPanCache(Vector2 Size, double Zoom, double X, double Y, double MarginX, double MarginY, LabelPlanKey[] Plans, Dictionary<LabelKey, DrawingOffset2D> Origins, long Bytes);
+
+    internal sealed record Label(DrawingNodeId2D Node, object Layout, object Style, Matrix3x2[]? Placements, long Bytes)
+    {
+        internal bool Visible { get; set; }
+
+        internal Rect2D Bounds { get; init; }
+
+        internal DrawList2D? TextDrawing { get; set; }
+
+        internal ulong TextRevision { get; init; }
+
+        internal float TextScale { get; init; }
+
+        internal GlyphRun2D? Run { get; init; }
+
+        internal long LastUse { get; set; }
+
+        internal DrawingOffset2D Origin { get; set; }
+    }
 
     internal sealed record Tile(DrawingNodeId2D Node, MapTileContent Source, long Bytes)
     {

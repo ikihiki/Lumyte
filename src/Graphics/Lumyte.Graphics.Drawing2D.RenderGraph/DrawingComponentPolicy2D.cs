@@ -15,6 +15,9 @@ internal sealed class DrawingComponentPolicy2D(
 
     internal DrawingPipelineComponent2D Fallback => fallback;
 
+    internal DrawingComponentPolicy2D Excluding(DrawingPipelineComponent2D component)
+        => new(ReferenceEquals(fallback, component) ? DrawingPipelineComponents2D.Standard : fallback, rules.Where(rule => !ReferenceEquals(rule.Component, component)).ToArray(), commandRules.Where(rule => !ReferenceEquals(rule.Component, component)).ToArray());
+
     internal IReadOnlyList<Run> Select(IReadOnlyList<DrawingCommand2D> commands)
     {
         foreach ((Predicate<IReadOnlyList<DrawingCommand2D>> Matches, DrawingPipelineComponent2D Component) rule in rules)

@@ -1,4 +1,7 @@
 #include "lumyte.slang"
+#ifndef LUMYTE_GLYPH_RECORDS
+#define LUMYTE_GLYPH_RECORDS 0
+#endif
 #ifndef LUMYTE_LEAF_RECORDS
 #define LUMYTE_LEAF_RECORDS 0
 #endif
@@ -235,9 +238,10 @@ float4 imagePattern(EvaluationNode n,float2 p)
     return lerp(lerp(imageTap(n,corner),imageTap(n,corner+int2(1,0)),fraction.x),
                 lerp(imageTap(n,corner+int2(0,1)),imageTap(n,corner+int2(1,1)),fraction.x),fraction.y);
 }
-float distanceFieldCoverage(EvaluationNode n,float2 p)
+float distanceFieldValue(EvaluationNode n,float4 distances,float reconstruction)
 {
-    float4 distances=imagePattern(n,p);
+    uint sampling=uint(n.D.w)&3u;
+    if(sampling>=2) return sampling==2 ? distances.r : distances.g;
     float sd=max(min(distances.r,distances.g),min(max(distances.r,distances.g),distances.b));
     // This is the affine equivalent of fwidth(sourceTexel), independent of divergent
     // paint evaluation. Distances are numerical data, never decoded as sRGB or alpha-premultiplied.
@@ -253,9 +257,23 @@ float distanceFieldCoverage(EvaluationNode n,float2 p)
         sd=lerp(sd,distances.a,saturate(maximumScale-1));
     }
     float screenRange=n.D.x*0.5*(1/footprint.x+1/footprint.y);
+    if(sampling==1) sd=0.5+n.D.z-abs(distances.a-0.5);
     // evaluate is integrated over 4x4 correlated shape/clip samples. A quarter-pixel
     // ramp here avoids applying a full-pixel reconstruction filter sixteen times.
-    return saturate((sd-0.5)*screenRange*4+0.5);
+    return saturate((sd-0.5)*screenRange*reconstruction+0.5);
+}
+float distanceFieldCoverage(EvaluationNode n,float2 p)
+{
+    return distanceFieldValue(n,imagePattern(n,p),4);
+}
+float4 glyphPattern(EvaluationNode n,float2 p)
+{
+    // Renderer-owned glyphs bind a linear sampler. Stay within their atlas rectangle:
+    // decal borders still use the established per-tap extension instead of neighboring glyphs.
+    if(any(p<0.5) || any(p>n.A.zw-0.5)) return imagePattern(n,p);
+    float4 value=LumyteSampleGrad(n.Texture,n.Sampler,(n.A.xy+p)/n.B.xy,0,0);
+    if(n.C.y==0) value.rgb*=value.a;
+    return value;
 }
 // Resolve a bounded geometry-only spatial index. Edge strips retain every
 // crossing edge (including offscreen edges), preserving winding and holes.
@@ -508,9 +526,55 @@ EvaluationNode imageNode(ImagePaintData2D image)
     n.T0=image.InverseX; n.T1=image.InverseY; n.A=image.Source;
     n.B=float4(image.TextureSizeAndRange.xy,float(image.TileX),float(image.TileY));
     n.C=float4(float(image.Filter),float(image.Alpha),0,0);
-    n.D=float4(image.TextureSizeAndRange.z,float(image.FieldMode),0,0);
+    n.D=float4(image.TextureSizeAndRange.z,float(image.FieldMode),image.TextureSizeAndRange.w,float(image.Reserved0));
     n.Texture=image.Texture; n.Sampler=image.Sampler;
     return n;
+}
+int glyphRectClass(float2 center,float2 extent,float4 bounds)
+{
+    if(any(center+extent<=bounds.xy) || any(center-extent>=bounds.zw)) return -1;
+    return all(center-extent>=bounds.xy) && all(center+extent<=bounds.zw) ? 1 : 0;
+}
+uint glyphClipBits(DrawPageMetadata2D page,uint id,float2 origin)
+{
+    float2 center=origin+0.5;
+    bool complete=true;
+    if(arguments.Reserved1==2)
+    {
+        float2 point=float2(dot(center,arguments.ViewportLinear.xz),dot(center,arguments.ViewportLinear.yw))+arguments.PlacementOffset.zw;
+        float2 extent=0.5*float2(abs(arguments.ViewportLinear.x)+abs(arguments.ViewportLinear.z),abs(arguments.ViewportLinear.y)+abs(arguments.ViewportLinear.w));
+        int classification=glyphRectClass(point,extent,arguments.ViewportBounds);
+        if(classification<0) return 0;
+        complete=classification>0;
+    }
+    if(id==0) return complete ? 65535 : viewportBits(origin);
+    DrawDirectoryEntry2D entry=page.ClipDirectory.Load(min(id,page.ClipDirectory.Count-1));
+    float2 point=localPixel(center);
+    float2 extent=0.5*(abs(inversePlacement(float2(1,0)))+abs(inversePlacement(float2(0,1))));
+    if(entry.Kind==2 || entry.Kind==3)
+    {
+        float4 bounds=float4(asuint(numericLoad(page.NumericPayload,entry.PayloadOffset16)))/4;
+        int classification=glyphRectClass(point,extent,bounds);
+        if(classification<0) return 0;
+        if(complete && classification>0) return 65535;
+    }
+    else if(entry.Kind==5 && (entry.Flags&1u)!=0)
+    {
+        uint groups=uint(numericLoad(page.NumericPayload,entry.PayloadOffset16).x);
+        uint cursor=entry.PayloadOffset16+1;
+        for(uint group=0;group<groups;group++)
+        {
+            float4 header=numericLoad(page.NumericPayload,cursor);
+            float4 first=numericLoad(page.NumericPayload,cursor+1),opposite=numericLoad(page.NumericPayload,cursor+3);
+            float4 bounds=float4(min(min(first.xy,first.zw),min(opposite.xy,opposite.zw)),max(max(first.xy,first.zw),max(opposite.xy,opposite.zw)));
+            int classification=glyphRectClass(header.w!=0 ? center : point,header.w!=0 ? float2(0.5) : extent,bounds);
+            if(classification<0) return 0;
+            complete=complete && classification>0;
+            cursor+=5;
+        }
+        if(complete) return 65535;
+    }
+    return clipBits(page,id,origin);
 }
 float shapeCoverage(DrawRecord2D r,DrawPageMetadata2D page,MaskDescriptor2D mask,float2 pixel)
 {
@@ -600,6 +664,43 @@ float4 leafValue(EvaluationNode n,float2 pixel,GpuBufferRef<float4> numeric)
     if(n.Kind==0) return n.A;
     float2 p=float2(dot(n.T0.xyz,float3(pixel,1)),dot(n.T1.xyz,float3(pixel,1)));
     return n.Kind==9 ? imagePattern(n,p) : gradient(n,p,numeric);
+}
+bool shadeGlyph(DrawRecord2D record,DrawPageMetadata2D page,DrawDirectoryEntry2D root,float2 origin,out float4 result)
+{
+    result=0;
+    if(record.Kind!=1 || root.Kind!=9) return false;
+    ImagePaintData2D image=loadImage(page,root.PayloadOffset16/8);
+    if(image.Reserved0<4 || image.Reserved0>7) return false;
+    DrawDirectoryEntry2D child=page.PaintDirectory.Load(min(image.ChildId,page.PaintDirectory.Count-1));
+    if(child.Kind!=1) return false;
+    uint outer=glyphClipBits(page,record.ClipId,origin);
+    if(outer==0) return true;
+    float4 color=numericLoad(page.NumericPayload,child.PayloadOffset16);
+    EvaluationNode field=imageNode(image);
+    float2 center=localPixel(origin+0.5);
+    float2 shape=float2(dot(record.InverseX.xyz,float3(center,1)),dot(record.InverseY.xyz,float3(center,1)));
+    float2 dx=inversePlacement(float2(1,0)),dy=inversePlacement(float2(0,1));
+    float2 extent=0.5*float2(abs(dot(record.InverseX.xy,dx))+abs(dot(record.InverseX.xy,dy)),abs(dot(record.InverseY.xy,dx))+abs(dot(record.InverseY.xy,dy)));
+    if(outer==65535 && all(shape-extent>=record.Shape0.xy) && all(shape+extent<=record.Shape0.xy+record.Shape0.zw))
+    {
+        float2 p=float2(dot(field.T0.xyz,float3(center,1)),dot(field.T1.xyz,float3(center,1)));
+        result=color*distanceFieldValue(field,glyphPattern(field,p),1);
+        return true;
+    }
+
+    // Geometry and clip boundaries retain correlated 4x4 coverage. The paint remains
+    // a direct glyph evaluation; no general graph traversal or private evaluator arrays.
+    for(uint sample=0;sample<16;sample++)
+    {
+        if(((outer>>sample)&1)==0) continue;
+        float2 pixel=localPixel(origin+(float2(sample%4,sample/4)+0.5)/4);
+        float2 q=float2(dot(record.InverseX.xyz,float3(pixel,1)),dot(record.InverseY.xyz,float3(pixel,1)));
+        if(any(q<record.Shape0.xy) || any(q>=record.Shape0.xy+record.Shape0.zw)) continue;
+        float2 p=float2(dot(field.T0.xyz,float3(pixel,1)),dot(field.T1.xyz,float3(pixel,1)));
+        result+=color*distanceFieldCoverage(field,p);
+    }
+    result/=16;
+    return true;
 }
 float4 shadeGraph<let capacity:int>(DrawRecord2D record,DrawPageMetadata2D page,MaskDescriptor2D mask,uint outer,float2 origin,uint ids[256],uint count)
 {
@@ -793,6 +894,11 @@ float4 main(float4 position:SV_Position,nointerpolation uint index:TEXCOORD0):SV
     DrawDirectoryEntry2D root=page.PaintDirectory.Load(min(record.PaintId,page.PaintDirectory.Count-1));
     if(root.Kind==0) return 0;
     float2 origin=floor(position.xy);
+    float4 glyph;
+    if(shadeGlyph(record,page,root,origin,glyph)) return glyph;
+#if LUMYTE_GLYPH_RECORDS
+    return 0; // Eligibility is validated for every record before selecting this pipeline.
+#else
     uint outer=clipBits(page,record.ClipId,origin);
     if(outer==0) return 0;
     MaskDescriptor2D mask=(MaskDescriptor2D)0;
@@ -821,6 +927,7 @@ float4 main(float4 position:SV_Position,nointerpolation uint index:TEXCOORD0):SV
     return count<=8 ? shadeGraph<8>(record,page,mask,outer,origin,ids,count)
         : count<=16 ? shadeGraph<16>(record,page,mask,outer,origin,ids,count)
         : shadeGraph<256>(record,page,mask,outer,origin,ids,count);
+#endif
 #endif
 #endif
 }

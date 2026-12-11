@@ -88,7 +88,8 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
 
     public void Append(GraphicsPipelineBuilder builder, DrawingComponentScene2D source, DrawingTarget2D target, DrawingPipelineResources2D resources, DeviceCaps caps, CancellationToken token, Predicate<DrawingSceneEntry2D>? select = null)
     {
-        if (!ReferenceEquals(_scene, source.Scene) || _description != target.Description)
+        TextureDesc description = caps.ShaderTarget == ShaderTarget.Dxil ? target.Description with { Usage = TextureUsage.RenderAttachment } : target.Description;
+        if (!ReferenceEquals(_scene, source.Scene) || _description != description)
         {
             if (_scene is not null)
             {
@@ -109,7 +110,7 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
             _sharedBudget = null;
             _scene = source.Scene;
             _scene.NodeInvalidated += Remove;
-            _description = target.Description;
+            _description = description;
         }
 
         IReadOnlyList<DrawingSceneEntry2D> entries = source.Entries;
@@ -178,9 +179,18 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
     }
 
     private static bool Eligible(DrawingSceneEntry2D entry)
-        => entry.Content.Commands.All(command => command is FillPathCommand2D { Paint.Root: SolidPaintNode2D } or StrokePathCommand2D { Paint.Root: SolidPaintNode2D })
-        && entry.Clips.All(clip => !clip.DeviceSpace && Rectangle(clip.Path) && clip.Transform.M12 == 0 && clip.Transform.M21 == 0)
-        && (entry.GeometryClip is null || Rectangle(entry.GeometryClip));
+    {
+        bool placed = entry.LocalGeometryBounds is { Width: > 0, Height: > 0 } && entry.ViewportBounds is not null;
+        Matrix3x2 geometry = placed ? entry.LocalGeometryTransform ?? Matrix3x2.Identity : entry.Transform;
+        return entry.Content.Commands.All(command => (command is FillPathCommand2D { Paint.Root: SolidPaintNode2D } or StrokePathCommand2D { Paint.Root: SolidPaintNode2D })
+            && command.State.Clip.Elements.All(clip =>
+            {
+                Matrix3x2 transform = clip.Transform * geometry;
+                return Rectangle(clip.Path) && transform.M12 == 0 && transform.M21 == 0 && !clip.UnionWithPrevious;
+            }))
+            && entry.Clips.All(clip => !clip.DeviceSpace && Rectangle(clip.Path) && clip.Transform.M12 == 0 && clip.Transform.M21 == 0)
+            && (entry.GeometryClip is null || (Rectangle(entry.GeometryClip) && geometry.M12 == 0 && geometry.M21 == 0));
+    }
 
     private static bool Rectangle(Path2D path)
         => path.Segments.Count == 5 && path.Segments[0].Verb == PathVerb2D.Move && path.Segments[^1].Verb == PathVerb2D.Close
@@ -254,7 +264,7 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
         }
 
         Remove(entry.Node);
-        var info = new DrawingTargetInfo2D { Description = target.Description, PixelScale = 1, LoadOp = AttachmentLoadOp.Load };
+        var info = new DrawingTargetInfo2D { Description = _description!, PixelScale = 1, LoadOp = AttachmentLoadOp.Load };
         if (_sharedFill is null)
         {
             _sharedFill = new(device, info, FillMethod2D.GpuScanline);
@@ -270,8 +280,18 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
         if (placed)
         {
             Rect2D bounds = entry.LocalGeometryBounds!.Value;
+            Matrix3x2 local = entry.LocalGeometryTransform ?? Matrix3x2.Identity;
+            Vector2 minimum = new(float.PositiveInfinity), maximum = new(float.NegativeInfinity);
+            foreach (Vector2 corner in new[] { new Vector2(bounds.X, bounds.Y), new Vector2(bounds.X + bounds.Width, bounds.Y), new Vector2(bounds.X, bounds.Y + bounds.Height), new Vector2(bounds.X + bounds.Width, bounds.Y + bounds.Height) })
+            {
+                var point = Vector2.Transform(corner, local);
+                minimum = Vector2.Min(minimum, point);
+                maximum = Vector2.Max(maximum, point);
+            }
+
+            bounds = new(minimum.X, minimum.Y, maximum.X - minimum.X, maximum.Y - minimum.Y);
             float scale = Math.Min(RasterScale(transform), Math.Min(target.Description.Width / bounds.Width, target.Description.Height / bounds.Height));
-            transform = (entry.LocalGeometryTransform ?? Matrix3x2.Identity) * Matrix3x2.CreateTranslation(-bounds.X, -bounds.Y) * Matrix3x2.CreateScale(scale);
+            transform = local * Matrix3x2.CreateTranslation(-bounds.X, -bounds.Y) * Matrix3x2.CreateScale(scale);
             if (!Matrix3x2.Invert(transform, out inverse))
             {
                 throw new NotSupportedException("The scanline local placement is singular.");

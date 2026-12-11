@@ -19,6 +19,7 @@ internal static class ImageResourceRegistry2D
 
     internal static IDisposable Retain(IEnumerable<DrawList2D> contents)
     {
+        IDisposable packets = DrawingPacketStore2D.Retain(contents);
         var resources = new HashSet<Resource>();
         foreach (DrawList2D content in DrawingContentGraph2D.Sources(contents))
         {
@@ -31,7 +32,15 @@ internal static class ImageResourceRegistry2D
             }
         }
 
-        return new Lease(resources.ToArray());
+        try
+        {
+            return new CombinedLease(new Lease(resources.ToArray()), packets);
+        }
+        catch
+        {
+            packets.Dispose();
+            throw;
+        }
     }
 
     internal sealed class Resource
@@ -109,6 +118,20 @@ internal static class ImageResourceRegistry2D
                 {
                     owner._retired = true;
                 }
+            }
+        }
+    }
+
+    private sealed class CombinedLease(IDisposable images, IDisposable packets) : IDisposable
+    {
+        private IDisposable? _images = images;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _images, null) is { } current)
+            {
+                current.Dispose();
+                packets.Dispose();
             }
         }
     }

@@ -24,6 +24,10 @@
     <InternalsVisibleTo Include="Lumyte.UI.TextEditing.Tests" />
     <InternalsVisibleTo Include="Lumyte.Graphics.Drawing2D.RenderGraph" />
     <None Update="README.md" Pack="true" PackagePath="/" />
+    <SlangShader Include="Shaders/draw-records-vertex.slang" ResourceName="Lumyte.Drawing2D.draw-records-glyph-vertex" Stage="vertex" Defines="-DLUMYTE_RECORD_MASKS=0 -DLUMYTE_RECORD_IMAGES=1 -DLUMYTE_GLYPH_RECORDS=1" />
+    <SlangShader Include="Shaders/draw-records-fragment.slang" ResourceName="Lumyte.Drawing2D.draw-records-glyph-fragment" Stage="fragment" Defines="-DLUMYTE_RECORD_MASKS=0 -DLUMYTE_RECORD_IMAGES=1 -DLUMYTE_GLYPH_RECORDS=1" />
+    <SlangShader Include="Shaders/raster-cache.slang" ResourceName="Lumyte.Drawing2D.raster-cache-vertex" Stage="vertex" Defines="-DLUMYTE_VERTEX=1" />
+    <SlangShader Include="Shaders/raster-cache.slang" ResourceName="Lumyte.Drawing2D.raster-cache-fragment" Stage="fragment" Defines="-DLUMYTE_VERTEX=0" />
   </ItemGroup>
   <ItemGroup>
     <SlangShader Include="Shaders/fill-fan.slang" ResourceName="Lumyte.Drawing2D.fill-fan" Stage="vertex" />

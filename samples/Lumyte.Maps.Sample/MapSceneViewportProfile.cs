@@ -5,6 +5,7 @@ using Lumyte.Graphics.Direct3D12;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
 using Lumyte.Graphics.Pipelines;
+using Lumyte.Graphics.Text;
 using Lumyte.Graphics.Wgpu;
 using Lumyte.UI.Automation;
 using Lumyte.UI.SampleSupport;
@@ -16,11 +17,55 @@ internal static class MapSceneViewportProfile
 {
     internal static async Task RunAsync(IUiAutomationHost host, MapSession map, string directory, CancellationToken token)
     {
+        string? mode = Environment.GetEnvironmentVariable("LUMYTE_MAP_TEXT_RENDERER");
+        string? quadMode = Environment.GetEnvironmentVariable("LUMYTE_GLYPH_QUAD_MODE");
+        string? fallbackMode = Environment.GetEnvironmentVariable("LUMYTE_GLYPH_FALLBACK_MODE");
+        bool compareQuads = quadMode == "Compare";
+        bool compareFallback = fallbackMode == "Compare";
+        if (mode != "Compare" && !compareQuads && !compareFallback)
+        {
+            await RunSingleAsync(host, map, directory, token);
+            return;
+        }
+
+        string? gpuPath = Environment.GetEnvironmentVariable("LUMYTE_DIRECT3D12_GPU_TIMINGS");
+        string? glyphPath = Environment.GetEnvironmentVariable("LUMYTE_GLYPH_DIAGNOSTICS");
+        string? scanlinePath = Environment.GetEnvironmentVariable("LUMYTE_SCANLINE_PREP_DIAGNOSTICS");
+        try
+        {
+            foreach (string selected in compareFallback ? new[] { "Standard", "Builder" } : compareQuads ? new[] { "Reference", "Lightweight" } : new[] { "Vector", "Mtsdf" })
+            {
+                string output = Path.Combine(directory, selected);
+                Directory.CreateDirectory(output);
+                Environment.SetEnvironmentVariable("LUMYTE_MAP_TEXT_RENDERER", compareQuads || compareFallback ? mode == "Coverage" ? "Coverage" : "Mtsdf" : selected);
+                Environment.SetEnvironmentVariable("LUMYTE_GLYPH_QUAD_MODE", compareQuads && !compareFallback ? selected : quadMode);
+                Environment.SetEnvironmentVariable("LUMYTE_GLYPH_FALLBACK_MODE", compareFallback ? selected : fallbackMode);
+                Environment.SetEnvironmentVariable("LUMYTE_DIRECT3D12_GPU_TIMINGS", Path.Combine(output, "gpu.jsonl"));
+                Environment.SetEnvironmentVariable("LUMYTE_GLYPH_DIAGNOSTICS", Path.Combine(output, "glyph.jsonl"));
+                Environment.SetEnvironmentVariable("LUMYTE_SCANLINE_PREP_DIAGNOSTICS", compareFallback ? Path.Combine(output, "initial-scanline.jsonl") : scanlinePath);
+                Console.WriteLine($"scene-viewport: text renderer {selected}");
+                await RunSingleAsync(host, map, output, token, compareFallback);
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("LUMYTE_MAP_TEXT_RENDERER", mode);
+            Environment.SetEnvironmentVariable("LUMYTE_GLYPH_QUAD_MODE", quadMode);
+            Environment.SetEnvironmentVariable("LUMYTE_GLYPH_FALLBACK_MODE", fallbackMode);
+            Environment.SetEnvironmentVariable("LUMYTE_DIRECT3D12_GPU_TIMINGS", gpuPath);
+            Environment.SetEnvironmentVariable("LUMYTE_GLYPH_DIAGNOSTICS", glyphPath);
+            Environment.SetEnvironmentVariable("LUMYTE_SCANLINE_PREP_DIAGNOSTICS", scanlinePath);
+        }
+    }
+
+    private static async Task RunSingleAsync(IUiAutomationHost host, MapSession map, string directory, CancellationToken token, bool initialScanlineDiagnostics = false)
+    {
         Directory.CreateDirectory(directory);
         string backend = Environment.GetEnvironmentVariable("LUMYTE_FILL_BACKEND") ?? "Direct3D12";
         using IDisposable deviceOwner = backend == "Direct3D12" ? Direct3D12Device.Create(new()) : WgpuDevice.Create();
         var device = (IGraphicDevice)deviceOwner;
-        using var drawing = new MapDrawingScene2D(map, 512L * 1024 * 1024);
+        await using var text = new TextDrawingContext2D(device, new() { UseDistanceFields = Environment.GetEnvironmentVariable("LUMYTE_MAP_TEXT_RENDERER") != "Vector" });
+        using var drawing = new MapDrawingScene2D(map, 512L * 1024 * 1024) { TextContext = Environment.GetEnvironmentVariable("LUMYTE_MAP_TEXT_RENDERER") == "Vector" ? null : text, TextPhysicalScale = 1.5f };
         await host.RunOnUiThreadAsync(
             _ =>
         {
@@ -34,12 +79,18 @@ internal static class MapSceneViewportProfile
         using var resources = new DrawingPipelineResources2D(device);
         await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new() { MaxResidentBytes = 2L * 1024 * 1024 * 1024 });
         bool scanline = Environment.GetEnvironmentVariable("LUMYTE_SCENE_RASTERIZATION") != "Standard";
-        using DrawingRenderer2D renderer = new DrawingPipelineBuilder2D().Use(scanline ? DrawingPipelineComponents2D.GpuScanline : DrawingPipelineComponents2D.Standard).Build(session);
+        bool glyphOnly = Environment.GetEnvironmentVariable("LUMYTE_GLYPH_PROFILE_ONLY") == "1";
+        using DrawingRenderer2D renderer = MapTextRendering.Builder(scanline).Build(session);
         var definition = new SceneDefinition(renderer, resources);
         var frames = new List<object>();
         bool initialized = false;
-        foreach (string phase in new[] { "initial", "static", "pan", "away", "return", "zoom", "zoom-settled", "restored" })
+        foreach (string phase in new[] { "initial", "warmup", "static", "pan", "away", "return", "pan-repeat", "zoom", "zoom-settled", "restored" })
         {
+            if (initialScanlineDiagnostics && phase != "initial")
+            {
+                Environment.SetEnvironmentVariable("LUMYTE_SCANLINE_PREP_DIAGNOSTICS", null);
+            }
+
             if (phase == "zoom-settled")
             {
                 long deadline = Stopwatch.GetTimestamp();
@@ -60,14 +111,18 @@ internal static class MapSceneViewportProfile
                 }
             }
 
-            int count = phase == "initial" ? 1 : phase == "zoom" ? 12 : 60;
+            int count = phase == "warmup" ? 1024 : phase == "initial" ? 1 : phase == "zoom" ? 12 : 60;
+            long previousGenerations = -1;
+            int quiet = 0;
             for (int index = 0; index < count; index++)
             {
                 long started = Stopwatch.GetTimestamp();
+                await text.AdvanceAsync(token);
+                double textAdvanceMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
                 (DrawingSceneReadLease2D Read, double Cpu, int Ready, int Desired, int Labels) input = await host.RunOnUiThreadAsync(
                     _ =>
                 {
-                    if (phase == "pan")
+                    if (phase is "pan" or "pan-repeat")
                     {
                         map.SetCamera(original);
                         map.Pan(new(index * 2, index));
@@ -89,6 +144,20 @@ internal static class MapSceneViewportProfile
                     long cpu = Stopwatch.GetTimestamp();
                     map.Advance();
                     drawing.Update();
+                    if (glyphOnly)
+                    {
+                        DrawingNodeId2D[] excluded;
+                        using (DrawingSceneReadLease2D read = drawing.Scene.Borrow())
+                        {
+                            excluded = ((IDrawingSceneSource2D)read).Entries.Where(entry => entry.Visible && !drawing.LabelNodes.Contains(entry.Node)).Select(entry => entry.Node).ToArray();
+                        }
+
+                        foreach (DrawingNodeId2D node in excluded)
+                        {
+                            drawing.Scene.SetVisible(node, false);
+                        }
+                    }
+
                     return (drawing.Scene.Borrow(), Stopwatch.GetElapsedTime(cpu).TotalMilliseconds, map.ReadyVisibleTiles, map.VisibleTiles.Count, map.LastRecordedLabels);
                 },
                     token);
@@ -107,7 +176,17 @@ internal static class MapSceneViewportProfile
                 }
 
                 initialized = true;
-                frames.Add(new { phase, index, cpuMilliseconds = input.Cpu, renderMilliseconds = draw, wallMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds, input.Ready, input.Desired, input.Labels, visible, registered, drawing.ContentBuilds, drawing.RetainedTiles, drawing.RetainedCpuBytes, drawing.Evictions, drawing.Scene.ViewportQueryVisits });
+                frames.Add(new { phase, index, textAdvanceMilliseconds, cpuMilliseconds = input.Cpu, renderMilliseconds = draw, wallMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds, completedTimestamp = Stopwatch.GetTimestamp(), input.Ready, input.Desired, input.Labels, visible, registered, drawing.ContentBuilds, drawing.LabelContentBuilds, drawing.LabelPlacementReuses, drawing.RetainedLabels, glyphs = text.Statistics, drawing.RetainedTiles, drawing.RetainedCpuBytes, drawing.Evictions, drawing.Scene.ViewportQueryVisits });
+                if (phase == "warmup")
+                {
+                    TextDrawingStatistics2D glyphs = text.Statistics;
+                    quiet = glyphs.PendingBlocks == 0 && glyphs.Generations == previousGenerations ? quiet + 1 : 0;
+                    previousGenerations = glyphs.Generations;
+                    if (quiet >= 12)
+                    {
+                        break;
+                    }
+                }
             }
 
             Console.WriteLine($"scene-viewport: {phase}; tiles={drawing.RetainedTiles}, builds={drawing.ContentBuilds}, cpu={drawing.RetainedCpuBytes}");
@@ -117,7 +196,7 @@ internal static class MapSceneViewportProfile
         await SaveImageAsync(device, texture, directory);
         await SaveAsync();
 
-        Task SaveAsync() => File.WriteAllTextAsync(Path.Combine(directory, "results.json"), JsonSerializer.Serialize(new { backend, rasterization = scanline ? "GpuScanline" : "Standard", renderer = "DrawingPipelineBuilder2D components + Scene viewport + GraphicsPipelineSession", scope = "map CPU synchronization and offscreen GPU completion; excludes presentation", width = description.Width, height = description.Height, frames }, new JsonSerializerOptions { WriteIndented = true }), token);
+        Task SaveAsync() => File.WriteAllTextAsync(Path.Combine(directory, "results.json"), JsonSerializer.Serialize(new { backend, textRenderer = Environment.GetEnvironmentVariable("LUMYTE_MAP_TEXT_RENDERER") ?? "Mtsdf", glyphQuadMode = Environment.GetEnvironmentVariable("LUMYTE_GLYPH_QUAD_MODE") ?? "Lightweight", glyphFallbackMode = Environment.GetEnvironmentVariable("LUMYTE_GLYPH_FALLBACK_MODE") ?? "Builder", glyphOnly, rasterization = scanline ? "GpuScanline" : "Standard", renderer = "DrawingPipelineBuilder2D components + Scene viewport + GraphicsPipelineSession", scope = "map CPU synchronization and offscreen GPU completion; excludes presentation", width = description.Width, height = description.Height, frames }, new JsonSerializerOptions { WriteIndented = true }), token);
     }
 
     private static async Task SaveImageAsync(IGraphicDevice device, IGraphicsTexture texture, string directory)

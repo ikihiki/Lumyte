@@ -17,6 +17,7 @@ internal sealed class OnlineLabelCatalog(ParleyTextEngine2D engine, string famil
     private readonly Dictionary<(string Layer, bool Dense), Dictionary<string, TextLayout2D>> _layouts = [];
     private readonly Dictionary<MapDetail, MapStyle> _styles = [];
     private int _revision;
+    private bool _frozen;
 
     internal int PreparedNames { get; private set; }
 
@@ -24,10 +25,23 @@ internal sealed class OnlineLabelCatalog(ParleyTextEngine2D engine, string famil
 
     internal int PendingNames => _pending.Count;
 
+    internal void Freeze()
+    {
+        lock (_gate)
+        {
+            _frozen = true;
+        }
+    }
+
     internal void Observe(MapTileContent content)
     {
         lock (_gate)
         {
+            if (_frozen)
+            {
+                return;
+            }
+
             foreach (MapTileLayer layer in content.Layers)
             {
                 if (layer.Name is not ("place" or "poi" or "transportation_name" or "water_name" or "park"))
@@ -64,7 +78,7 @@ internal sealed class OnlineLabelCatalog(ParleyTextEngine2D engine, string famil
 
                 float size = entry.Layer == "place" ? (dense ? 13 : 16) : entry.Layer == "water_name" ? (dense ? 11 : 13) : dense ? 10 : 12;
                 SRgba<float> color = entry.Layer == "water_name" ? new(0.16f, 0.36f, 0.54f, 1) : new(0.22f, 0.24f, 0.27f, 1);
-                layouts.Add(entry.Name, engine.CreateLayout(entry.Name, new() { FontFamily = family, FontSize = size, Locale = "ja-JP" }, PaintGraph2D.Solid(color)));
+                layouts.Add(entry.Name, engine.CreateLayout(entry.Name, new() { FontFamily = family, FontSize = size, Locale = "ja-JP", NormalizeForMtsdf = true }, PaintGraph2D.Solid(color)));
             }
 
             prepared++;

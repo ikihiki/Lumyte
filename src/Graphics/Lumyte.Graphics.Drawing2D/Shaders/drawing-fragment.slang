@@ -148,6 +148,8 @@ float4 imagePattern(DrawingInstruction n,float2 p)
 float distanceFieldCoverage(DrawingInstruction n,float2 p)
 {
     float4 distances=imagePattern(n,p);
+    uint sampling=uint(n.D.w)&3u;
+    if(sampling>=2) return sampling==2 ? distances.r : distances.g;
     float sd=max(min(distances.r,distances.g),min(max(distances.r,distances.g),distances.b));
     // This is the affine equivalent of fwidth(sourceTexel), independent of divergent
     // paint evaluation. Distances are numerical data, never decoded as sRGB or alpha-premultiplied.
@@ -161,6 +163,7 @@ float distanceFieldCoverage(DrawingInstruction n,float2 p)
         sd=lerp(sd,distances.a,saturate(maximumScale-1));
     }
     float screenRange=n.D.x*0.5*(1/footprint.x+1/footprint.y);
+    if(sampling==1) sd=0.5+n.D.z-abs(distances.a-0.5);
     // evaluate is integrated over 4x4 correlated shape/clip samples. A quarter-pixel
     // ramp here avoids applying a full-pixel reconstruction filter sixteen times.
     return saturate((sd-0.5)*screenRange*4+0.5);

@@ -265,7 +265,7 @@ public sealed partial class DrawingScene2D
 
         Matrix3x2 world = viewport.World;
         Matrix3x2 cameraTransform = new Matrix3x2((float)camera.Zoom, 0, 0, (float)camera.Zoom, (float)x, (float)y) * world;
-        return new(node.Id, node.Content!, transform, clips, node.ContentRevision, Math.Max(node.PropertyRevision, viewport.PropertyRevision), visible, node.Bounds, state.Bounds, local, cameraTransform, world, node.Clip, node.Rule, viewport.WorldClips);
+        return new(node.Id, node.Content!, transform, clips, node.ContentRevision, Math.Max(node.PropertyRevision, viewport.PropertyRevision), visible, node.Bounds, state.Bounds, local, cameraTransform, world, node.Clip, node.Rule, viewport.WorldClips, new(node.Offset.X + node.Local.M31, node.Offset.Y + node.Local.M32), camera);
     }
 
     private void QueryViewport(Node node, ViewportState state)

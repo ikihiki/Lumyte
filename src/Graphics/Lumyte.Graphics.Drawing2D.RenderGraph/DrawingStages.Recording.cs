@@ -116,7 +116,7 @@ public static partial class DrawingStages
                     {
                         Draw(encoder, new DrawRangeArguments2D<DrawMaskMetadata2D>(records, run.Reference<DrawMaskMetadata2D>(page.Metadata), 0, page.Count, size, geometry.PixelOrigin, 0, 0), page.Count, run.ShaderTarget, program.Placement);
                     }
-                    else if (page.Mode is 2 or 6 or 7)
+                    else if (page.Mode is 2 or 6 or 7 or 10)
                     {
                         Draw(encoder, new DrawRangeArguments2D<DrawImageMetadata2D>(records, run.Reference<DrawImageMetadata2D>(page.Metadata), 0, page.Count, size, geometry.PixelOrigin, 0, 0), page.Count, run.ShaderTarget, program.Placement);
                     }

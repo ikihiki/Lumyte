@@ -374,7 +374,7 @@ public sealed partial class MapSession
                     continue;
                 }
 
-                if (DrawingPass(paint, out PassKey retainedPass) && _drawingContents.ContainsKey(new(entry.Lease!.Value, retainedPass, 0, default)))
+                if (DrawingPass(paint, out PassKey retainedPass) && TryGetDrawing(new(entry.Lease!.Value, retainedPass, 0, default), out _))
                 {
                     long referenceCharge = copies * 256L;
                     if (referenceCharge > remaining)
@@ -390,7 +390,7 @@ public sealed partial class MapSession
                 if (!entry.RecordingCosts.TryGetValue(paint, out cost) || cost.Zoom != Camera.Zoom || paint.Dash is not null)
                 {
                     long previousBytes = entry.RecordingCosts.TryGetValue(paint, out RecordingCost previous) ? previous.MetadataBytes : 0;
-                    long available = _options.MaxRetainedDrawingCpuBytes - _drawingCpuBytes - _drawingReservedBytes;
+                    long available = LegacyDrawingLimit - _drawingCpuBytes - _drawingReservedBytes;
                     long budget = Math.Min(Math.Min(16 * 1024 * 1024, _options.MaxRecordingCpuBytes / 4), Math.Max(0, available + previousBytes));
                     cost = ComputeRecordingCost(entry, paint, remaining / copies, budget);
                     if (entry.RecordingCosts.Remove(paint))
