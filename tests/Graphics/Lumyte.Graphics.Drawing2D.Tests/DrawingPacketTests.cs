@@ -59,6 +59,40 @@ public sealed class DrawingPacketTests
         Assert.Throws<ObjectDisposedException>(() => store.Resolve(parent));
     }
 
+    /// <summary>Deferred scene disposal and independent snapshots keep nested packets alive through the final reader.</summary>
+    /// <param name="snapshot">Whether an independent frozen plan outlives both borrows.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DisposedScenePinsPacketsUntilFinalReader(bool snapshot)
+    {
+        var resources = new Resource();
+        using var store = new DrawingPacketStore2D();
+        using var scene = new DrawingScene2D();
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        canvas.FillRect(new(0, 0, 8, 8), PaintGraph2D.Solid(new(0, 1, 0, 1)));
+        DrawingPacketId2D child = store.Create(canvas.End(), resources);
+        canvas.Begin();
+        canvas.DrawPacket(store, child);
+        DrawingPacketId2D parent = store.Create(canvas.End());
+        canvas.Begin();
+        canvas.DrawPacket(store, parent);
+        scene.Insert(scene.Root, 0, canvas.End());
+        using DrawingSceneReadLease2D first = scene.Borrow();
+        using DrawingSceneReadLease2D second = scene.Borrow();
+        using DrawingSnapshot2D? frozen = snapshot ? scene.CaptureSnapshot() : null;
+        store.Dispose();
+        scene.Dispose();
+        first.Dispose();
+        Assert.Equal(1, resources.Live);
+        Assert.Single(((IDrawingSceneSource2D)second).Entries);
+        second.Dispose();
+        Assert.Equal(snapshot ? 1 : 0, resources.Live);
+        frozen?.Dispose();
+        Assert.Equal(0, resources.Live);
+    }
+
     /// <summary>A retired ID is not resurrected by an old unadmitted recording.</summary>
     [Fact]
     public void RetiredUnadmittedRecordingIsRejected()

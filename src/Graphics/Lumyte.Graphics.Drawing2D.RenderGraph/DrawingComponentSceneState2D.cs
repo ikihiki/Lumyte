@@ -88,22 +88,26 @@ internal sealed class DrawingComponentSceneState2D(GraphicsRendererStorage owner
         foreach (DrawingSceneEntry2D entry in source.Entries)
         {
             token.ThrowIfCancellationRequested();
-            IReadOnlyList<DrawingComponentPolicy2D.Run> selected = policy.Select(entry.Content.Commands);
-            var occurrences = new Dictionary<DrawingPipelineComponent2D, int>();
-            for (int index = 0; index < selected.Count; index++)
+            _runs.TryGetValue((entry.Node, 0), out CachedRun? firstRun);
+            bool reuseSelection = policy.CacheComponentSelection && firstRun is { SelectionCount: > 0 }
+                && ReferenceEquals(firstRun.Source, entry.Content) && firstRun.SourceRevision == entry.ContentRevision;
+            IReadOnlyList<DrawingComponentPolicy2D.Run>? selected = reuseSelection ? null : policy.Select(entry.Content.Commands);
+            int count = selected?.Count ?? firstRun!.SelectionCount;
+            for (int index = 0; index < count; index++)
             {
-                DrawingComponentPolicy2D.Run run = selected[index];
+                (DrawingNodeId2D Node, int Run) key = (entry.Node, index);
+                _runs.TryGetValue(key, out CachedRun? cached);
+                DrawingComponentPolicy2D.Run run = selected is null
+                    ? new(cached!.Component, cached.First, cached.Count, cached.Occurrence)
+                    : selected[index];
                 if (run.Count == 0)
                 {
                     continue;
                 }
 
-                int occurrence = occurrences.GetValueOrDefault(run.Component);
-                occurrences[run.Component] = occurrence + 1;
-                Lane lane = GetLane((run.Component, occurrence));
-                (DrawingNodeId2D Node, int Run) key = (entry.Node, index);
+                Lane lane = GetLane((run.Component, run.Occurrence));
                 liveRuns.Add(key);
-                if (!_runs.TryGetValue(key, out CachedRun? cached) || !ReferenceEquals(cached.Source, entry.Content)
+                if (cached is null || !ReferenceEquals(cached.Source, entry.Content)
                     || cached.SourceRevision != entry.ContentRevision || !ReferenceEquals(cached.Component, run.Component)
                     || cached.First != run.First || cached.Count != run.Count)
                 {
@@ -121,7 +125,7 @@ internal sealed class DrawingComponentSceneState2D(GraphicsRendererStorage owner
                     }
 
                     cached?.Budget.Dispose();
-                    cached = new(entry.Content, entry.ContentRevision, run.Component, run.First, run.Count, content, ++_revision, budget);
+                    cached = new(entry.Content, entry.ContentRevision, run.Component, run.First, run.Count, run.Occurrence, content, ++_revision, budget);
                     _runs[key] = cached;
                 }
 
@@ -135,6 +139,12 @@ internal sealed class DrawingComponentSceneState2D(GraphicsRendererStorage owner
                 {
                     tape.Add((lane, entry.Node));
                 }
+            }
+
+            if (selected is not null && _runs.TryGetValue((entry.Node, 0), out firstRun))
+            {
+                // A failed partial admission never advertises a complete cached selection.
+                firstRun.SelectionCount = selected.Count;
             }
         }
 
@@ -237,5 +247,8 @@ internal sealed class DrawingComponentSceneState2D(GraphicsRendererStorage owner
 
     private sealed record Lane(GraphicsRendererStorage Owner, IDrawingSceneComponentState2D State);
 
-    private sealed record CachedRun(DrawList2D Source, ulong SourceRevision, DrawingPipelineComponent2D Component, int First, int Count, DrawList2D Content, ulong Revision, IDisposable Budget);
+    private sealed record CachedRun(DrawList2D Source, ulong SourceRevision, DrawingPipelineComponent2D Component, int First, int Count, int Occurrence, DrawList2D Content, ulong Revision, IDisposable Budget)
+    {
+        internal int SelectionCount { get; set; }
+    }
 }

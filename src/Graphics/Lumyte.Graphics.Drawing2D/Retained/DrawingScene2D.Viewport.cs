@@ -8,6 +8,8 @@ public sealed partial class DrawingScene2D
     /// <summary>Gets the number of spatial tree branches tested by the latest viewport query.</summary>
     public long ViewportQueryVisits { get; private set; }
 
+    internal long ViewportIndexBuilds { get; private set; }
+
     /// <summary>Adds a clipped viewport to the ordered scene. Nested viewports are unsupported.</summary>
     /// <param name="parent">An ordinary scene group.</param>
     /// <param name="index">Ordered insertion index.</param>
@@ -53,7 +55,6 @@ public sealed partial class DrawingScene2D
 
             DrawingNodeId2D id = Insert(viewport, index, content);
             Resolve(id).Bounds = bounds;
-            _spatialRevision++;
             return id;
         }
     }
@@ -61,12 +62,17 @@ public sealed partial class DrawingScene2D
     internal void SetViewportBounds(DrawingNodeId2D viewport, Rect2D bounds)
     {
         ModelValidation2D.Rectangle(bounds, nameof(bounds));
-        Path2D clip = ModelValidation2D.RectanglePath(bounds);
         lock (_gate)
         {
             EnsureWritable();
             Node node = Resolve(viewport);
             ViewportState state = RequireViewport(viewport);
+            if (state.Bounds == bounds)
+            {
+                return;
+            }
+
+            Path2D clip = ModelValidation2D.RectanglePath(bounds);
             foreach (Node child in node.Children)
             {
                 ValidateViewportPlacement(child.Local, child.Offset, state.Camera, bounds, World(node));
@@ -123,7 +129,7 @@ public sealed partial class DrawingScene2D
 
             ViewportState state = RequireViewport(viewport);
             ValidateViewportPlacement(child.Local, offset, state.Camera, state.Bounds, World(Resolve(viewport)));
-            _spatialRevision++;
+            state.IndexDirty = true;
             child.Offset = offset;
             DirtyViewport(Resolve(viewport));
         }
@@ -152,7 +158,7 @@ public sealed partial class DrawingScene2D
 
             ReplaceContent(node, content);
             child.Bounds = bounds;
-            _spatialRevision++;
+            InvalidateViewportIndex(child.Parent);
             DirtyViewport(Resolve(viewport));
         }
     }
@@ -200,9 +206,31 @@ public sealed partial class DrawingScene2D
         return new(Math.Min(left.MinX, right.MinX), Math.Min(left.MinY, right.MinY), Math.Max(left.MaxX, right.MaxX), Math.Max(left.MaxY, right.MaxY), default) { Left = left, Right = right };
     }
 
+    private static void InvalidateViewportIndex(Node? viewport)
+    {
+        if (viewport?.Viewport is { } state)
+        {
+            state.IndexDirty = true;
+        }
+    }
+
+    private static IReadOnlyList<DrawingSceneClip2D> ViewportClips(Node viewport, ViewportState state)
+    {
+        if (!ReferenceEquals(state.InheritedClips, viewport.WorldClips) || !ReferenceEquals(state.ClipSource, state.Clip) || state.ClipTransform != viewport.World)
+        {
+            state.WorldClips = Array.AsReadOnly(viewport.WorldClips.Append(new DrawingSceneClip2D(state.Clip, FillRule2D.NonZero, viewport.World)).ToArray());
+            state.InheritedClips = viewport.WorldClips;
+            state.ClipSource = state.Clip;
+            state.ClipTransform = viewport.World;
+        }
+
+        return state.WorldClips;
+    }
+
     private void DirtyViewport(Node viewport)
     {
         viewport.PropertyRevision = ++_revision;
+        viewport.Viewport!.QueryDirty = true;
         _planDirty = true;
     }
 
@@ -257,7 +285,7 @@ public sealed partial class DrawingScene2D
             return new(node.Id, node.Content!, Matrix3x2.Identity, [], node.ContentRevision, Math.Max(node.PropertyRevision, viewport.PropertyRevision), false);
         }
 
-        DrawingSceneClip2D[] clips = viewport.WorldClips.Append(new DrawingSceneClip2D(state.Clip, FillRule2D.NonZero, viewport.World)).ToArray();
+        IReadOnlyList<DrawingSceneClip2D> clips = ViewportClips(viewport, state);
         if (node.Clip is not null)
         {
             clips = clips.Append(new DrawingSceneClip2D(node.Clip, node.Rule, transform)).ToArray();
@@ -270,7 +298,12 @@ public sealed partial class DrawingScene2D
 
     private void QueryViewport(Node node, ViewportState state)
     {
-        if (state.IndexRevision != _spatialRevision)
+        if (!state.IndexDirty && !state.QueryDirty)
+        {
+            return;
+        }
+
+        if (state.IndexDirty)
         {
             state.Unbounded.Clear();
             var leaves = new List<SpatialBranch>();
@@ -299,7 +332,8 @@ public sealed partial class DrawingScene2D
             }
 
             state.Index = BuildSpatial(leaves, 0, leaves.Count);
-            state.IndexRevision = _spatialRevision;
+            state.IndexDirty = false;
+            ViewportIndexBuilds++;
         }
 
         state.Candidates.Clear();
@@ -335,6 +369,8 @@ public sealed partial class DrawingScene2D
                 pending.Push(branch.Right!);
             }
         }
+
+        state.QueryDirty = false;
     }
 
     private sealed class SpatialBranch(double minX, double minY, double maxX, double maxY, DrawingNodeId2D node)
@@ -356,7 +392,17 @@ public sealed partial class DrawingScene2D
 
     private sealed class ViewportState(Rect2D bounds)
     {
-        internal ulong IndexRevision { get; set; } = ulong.MaxValue;
+        internal bool IndexDirty { get; set; } = true;
+
+        internal bool QueryDirty { get; set; } = true;
+
+        internal IReadOnlyList<DrawingSceneClip2D>? InheritedClips { get; set; }
+
+        internal IReadOnlyList<DrawingSceneClip2D> WorldClips { get; set; } = [];
+
+        internal Path2D? ClipSource { get; set; }
+
+        internal Matrix3x2 ClipTransform { get; set; }
 
         internal SpatialBranch? Index { get; set; }
 
