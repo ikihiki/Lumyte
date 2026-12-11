@@ -98,28 +98,51 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex)
                 GroupMemoryBarrierWithGroupSync();
             }
         }
-        // Blelloch exclusive prefix sum of signed crossing directions.
-        for(uint stride=1;stride<padded;stride*=2)
+        // One lane computes tiny prefix sums; larger rows use a parallel scan.
+        // Larger rows share a Blelloch exclusive prefix sum.
+        if(padded<=8)
         {
-            for(uint i=(lane+1)*stride*2-1;i<padded;i+=128*stride*2)
-                winding[i]+=winding[i-stride];
-            GroupMemoryBarrierWithGroupSync();
-        }
-        if(lane==0) winding[padded-1]=0;
-        GroupMemoryBarrierWithGroupSync();
-        for(uint stride=padded/2;stride>0;stride/=2)
-        {
-            for(uint i=(lane+1)*stride*2-1;i<padded;i+=128*stride*2)
+            if(lane==0)
             {
-                int left=winding[i-stride];
-                winding[i-stride]=winding[i];
-                winding[i]+=left;
+                int total=0;
+                for(uint i=0;i<padded;i++)
+                {
+                    int direction=winding[i];
+                    winding[i]=total;
+                    total+=direction;
+                }
             }
             GroupMemoryBarrierWithGroupSync();
         }
+        else
+        {
+            for(uint stride=1;stride<padded;stride*=2)
+            {
+                for(uint i=(lane+1)*stride*2-1;i<padded;i+=128*stride*2)
+                    winding[i]+=winding[i-stride];
+                GroupMemoryBarrierWithGroupSync();
+            }
+            if(lane==0) winding[padded-1]=0;
+            GroupMemoryBarrierWithGroupSync();
+            for(uint stride=padded/2;stride>0;stride/=2)
+            {
+                for(uint i=(lane+1)*stride*2-1;i<padded;i+=128*stride*2)
+                {
+                    int left=winding[i-stride];
+                    winding[i-stride]=winding[i];
+                    winding[i]+=left;
+                }
+                GroupMemoryBarrierWithGroupSync();
+            }
+        }
         // Each inside interval is filled in bulk. Boundary pixels retain
         // the same four horizontal sample locations as the other backends.
-        for(uint i=lane;i+1<padded;i+=128)
+        // Give sparse rows several lanes per interval, so long spans do not
+        // serialize on one lane while the rest wait at the row barrier.
+        // Both the bucket and lane count are powers of two.
+        uint laneShift=7u-min(7u,uint(firstbithigh(padded)));
+        uint lanesPerInterval=1u<<laneShift;
+        for(uint i=lane>>laneShift;i+1<padded;i+=128u>>laneShift)
         {
             int value=winding[i+1];
             bool inside=evenOdd ? ((value&1)!=0) : value!=0;
@@ -130,7 +153,7 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex)
                 uint first=uint(ceil(low*4-0.5)),end=uint(ceil(high*4-0.5));
                 if(end>first)
                 {
-                    for(uint px=first/4;px<=(end-1)/4;px++)
+                    for(uint px=first/4+(lane&(lanesPerInterval-1));px<=(end-1)/4;px+=lanesPerInterval)
                     {
                         uint a=max(first,px*4)-px*4,b=min(end,(px+1)*4)-px*4;
                         uint bits=((1u<<(b-a))-1)<<(a+sy*4);
