@@ -1,0 +1,2839 @@
+{
+  "commit": "233780500e27190ad4ba54949ec1cff0e756d024",
+  "eventsLost": 0,
+  "frames": 1201,
+  "samplingIntervalMedianMs": 1.9951000000000931,
+  "scope": "Diagnostic thread-time samples across process threads. Function estimates overlap and are not active CPU time. Render-window samples include concurrent MTSDF workers. GPU timing is whole graphics-session command buffer, excludes presentation.",
+  "phases": [
+    {
+      "phase": "static",
+      "frames": 600,
+      "frameWall": {
+        "count": 600,
+        "sum": 1853.8677000000098,
+        "mean": 3.089779500000016,
+        "p50": 2.9540000000051805,
+        "p95": 3.997799999997369
+      },
+      "renderWall": {
+        "count": 600,
+        "sum": 1158.1155999999828,
+        "mean": 1.930192666666638,
+        "p50": 1.8594999999986612,
+        "p95": 2.1327000000019325
+      },
+      "commandReadyWall": {
+        "count": 600,
+        "sum": 796.8437000000049,
+        "mean": 1.3280728333333416,
+        "p50": 1.2542000000030384,
+        "p95": 1.5002999999996973
+      },
+      "declarationWall": {
+        "count": 600,
+        "sum": 519.7207000000199,
+        "mean": 0.8662011666666998,
+        "p50": 0.8012999999991735,
+        "p95": 0.9991999999983818
+      },
+      "beforeRenderWall": {
+        "count": 600,
+        "sum": 659.225600000027,
+        "mean": 1.0987093333333784,
+        "p50": 0.9958999999944353,
+        "p95": 1.3582000000023982
+      },
+      "graphStages": [
+        {
+          "stage": 7,
+          "duration": {
+            "count": 600,
+            "sum": 3.40059999996447,
+            "mean": 0.00566766666660745,
+            "p50": 0.0054000000018277206,
+            "p95": 0.007499999999708962
+          }
+        },
+        {
+          "stage": 2,
+          "duration": {
+            "count": 600,
+            "sum": 4.025600000109989,
+            "mean": 0.006709333333516649,
+            "p50": 0.0062000000034458935,
+            "p95": 0.008500000003550667
+          }
+        },
+        {
+          "stage": 3,
+          "duration": {
+            "count": 600,
+            "sum": 2.50019999993674,
+            "mean": 0.004166999999894567,
+            "p50": 0.0039000000033411197,
+            "p95": 0.005899999996472616
+          }
+        },
+        {
+          "stage": 4,
+          "duration": {
+            "count": 600,
+            "sum": 6.809300000095391,
+            "mean": 0.011348833333492318,
+            "p50": 0.00990000000456348,
+            "p95": 0.017400000004272442
+          }
+        },
+        {
+          "stage": 1,
+          "duration": {
+            "count": 600,
+            "sum": 20.588300000017625,
+            "mean": 0.03431383333336271,
+            "p50": 0.031800000004295725,
+            "p95": 0.04479999999603024
+          }
+        },
+        {
+          "stage": 6,
+          "duration": {
+            "count": 600,
+            "sum": 3.444900000009511,
+            "mean": 0.005741500000015852,
+            "p50": 0.005000000004656613,
+            "p95": 0.00909999999566935
+          }
+        },
+        {
+          "stage": 5,
+          "duration": {
+            "count": 600,
+            "sum": 249.88420000008045,
+            "mean": 0.41647366666680075,
+            "p50": 0.4054000000032829,
+            "p95": 0.49250000000029104
+          }
+        }
+      ],
+      "gcPauseMs": 27.550299999988056,
+      "renderGcPauseMs": 12.271999999997206,
+      "estimatedAllocatedBytes": 1286995832,
+      "allocationContexts": {
+        "map-update": 318311504,
+        "other/unattributed": 339111632,
+        "scene-render": 629572696
+      },
+      "renderAllocations": [
+        {
+          "type": "Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D[]",
+          "bytes": 278598864
+        },
+        {
+          "type": "Lumyte.Graphics.Drawing2D.FillRectCommand2D",
+          "bytes": 83657192
+        },
+        {
+          "type": "<>c__DisplayClass17_0",
+          "bytes": 61529792
+        },
+        {
+          "type": "<Placements>d__10",
+          "bytes": 54717648
+        },
+        {
+          "type": "<GetEnumerator>d__8",
+          "bytes": 41207168
+        },
+        {
+          "type": "Entry[Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineComponent2D,System.Int32][]",
+          "bytes": 38204624
+        },
+        {
+          "type": "Entry[System.ValueTuple`2[Lumyte.Graphics.Drawing2D.DrawingNodeId2D,System.Int32]][]",
+          "bytes": 25127952
+        },
+        {
+          "type": "Run",
+          "bytes": 14781408
+        },
+        {
+          "type": "System.Collections.Generic.Dictionary`2[Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineComponent2D,System.Int32]",
+          "bytes": 10997032
+        },
+        {
+          "type": "<SelectIterator>d__251`2[System.Int32,System.ValueTuple`2[System.Int32,System.Int32]]",
+          "bytes": 5223400
+        },
+        {
+          "type": "System.Int32[]",
+          "bytes": 4851936
+        },
+        {
+          "type": "<>z__ReadOnlySingleElementList`1[Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentPolicy2D+Run]",
+          "bytes": 4303728
+        },
+        {
+          "type": "System.ValueTuple`2[Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentSceneState2D+Lane,Lumyte.Graphics.Drawing2D.DrawingNodeId2D][]",
+          "bytes": 1807408
+        },
+        {
+          "type": "System.Collections.Generic.Dictionary`2[Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentSceneState2D+Lane,System.Collections.Generic.List`1[Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D]]",
+          "bytes": 1471920
+        },
+        {
+          "type": "Lumyte.Graphics.Drawing2D.DrawList2D[]",
+          "bytes": 1281880
+        },
+        {
+          "type": "Lumyte.Graphics.Drawing2D.DrawingSceneClip2D[]",
+          "bytes": 1151920
+        },
+        {
+          "type": "ListWhereIterator`1[Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D]",
+          "bytes": 954648
+        },
+        {
+          "type": "System.Collections.Generic.Dictionary`2[Lumyte.Graphics.Pipelines.GraphicsPipelinePass,Lumyte.Graphics.Pipelines.PipelineBindingLookup]",
+          "bytes": 746200
+        },
+        {
+          "type": "Entry[Lumyte.Graphics.Drawing2D.DrawList2D][]",
+          "bytes": 640000
+        },
+        {
+          "type": "System.ArrayEnumerator",
+          "bytes": 535280
+        },
+        {
+          "type": "System.Action[]",
+          "bytes": 533000
+        },
+        {
+          "type": "Lumyte.Graphics.Pipelines.GraphicsPipelineUse[]",
+          "bytes": 426400
+        },
+        {
+          "type": "System.Threading.CompleteWaitThreadPoolWorkItem",
+          "bytes": 426400
+        },
+        {
+          "type": "Lumyte.Graphics.Abstractions.ArgumentTablePlan",
+          "bytes": 426400
+        },
+        {
+          "type": "System.SZGenericArrayEnumerator`1[Lumyte.Graphics.Drawing2D.DrawingCommand2D]",
+          "bytes": 421672
+        },
+        {
+          "type": "OfTypeIterator`1[Lumyte.Graphics.Drawing2D.ContentReferenceCommand2D]",
+          "bytes": 314160
+        },
+        {
+          "type": "Lumyte.UI.UiElement[]",
+          "bytes": 314160
+        },
+        {
+          "type": "Enumerator[Lumyte.Graphics.Pipelines.IGraphicsPipelineLifetime]",
+          "bytes": 215160
+        },
+        {
+          "type": "<>f__AnonymousType0`4[System.Double,System.String,System.String,System.Int64]",
+          "bytes": 213200
+        },
+        {
+          "type": "<>c__DisplayClass50_0",
+          "bytes": 213200
+        },
+        {
+          "type": "System.Collections.Generic.List`1[Lumyte.Graphics.Drawing2D.DrawingSceneClip2D]",
+          "bytes": 212360
+        },
+        {
+          "type": "Entry[Lumyte.Graphics.Drawing2D.DrawingNodeId2D][]",
+          "bytes": 212144
+        },
+        {
+          "type": "IListSelectIterator`2[Lumyte.Graphics.Drawing2D.DrawingSceneClip2D,Lumyte.Graphics.Drawing2D.DrawingSceneClip2D]",
+          "bytes": 209440
+        },
+        {
+          "type": "IListSelectIterator`2[Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D,Lumyte.Graphics.Drawing2D.DrawList2D]",
+          "bytes": 209440
+        },
+        {
+          "type": "System.SZGenericArrayEnumerator`1[Lumyte.Graphics.Drawing2D.DrawingSceneClip2D]",
+          "bytes": 209440
+        },
+        {
+          "type": "System.Collections.Generic.HashSet`1[Lumyte.Graphics.Pipelines.GraphicsPipelineSessionScope]",
+          "bytes": 209440
+        },
+        {
+          "type": "Enumerator[Lumyte.Graphics.Pipelines.PipelineShaderBinding]",
+          "bytes": 108576
+        },
+        {
+          "type": "ArraySelectIterator`2[Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D,Lumyte.Graphics.Drawing2D.DrawList2D]",
+          "bytes": 107640
+        },
+        {
+          "type": "ListWhereIterator`1[Lumyte.Graphics.Drawing2D.RenderGraph.DrawingRasterCacheSceneState2D+Layer]",
+          "bytes": 106600
+        },
+        {
+          "type": "System.Collections.Generic.HashSet`1[System.ValueTuple`3[System.Object,Lumyte.Graphics.Pipelines.GraphicsPipelineTexture,Lumyte.Graphics.Abstractions.TextureViewDesc]]",
+          "bytes": 106600
+        }
+      ],
+      "outsideRenderAllocations": [
+        {
+          "type": "<>c__DisplayClass27_0",
+          "bytes": 73689880
+        },
+        {
+          "type": "Entry[Lumyte.Graphics.Drawing2D.DrawList2D][]",
+          "bytes": 70909376
+        },
+        {
+          "type": "System.ArrayEnumerator",
+          "bytes": 63295808
+        },
+        {
+          "type": "OfTypeIterator`1[Lumyte.Graphics.Drawing2D.ContentReferenceCommand2D]",
+          "bytes": 58703480
+        },
+        {
+          "type": "Key",
+          "bytes": 50887536
+        },
+        {
+          "type": "PacketKey",
+          "bytes": 49478416
+        },
+        {
+          "type": "System.SZGenericArrayEnumerator`1[Lumyte.Graphics.Drawing2D.ContentReferenceCommand2D+Instance]",
+          "bytes": 47106552
+        },
+        {
+          "type": "System.ValueTuple`2[Lumyte.Graphics.Text.TextDrawingContext2D+Asset,System.Int32]",
+          "bytes": 43194184
+        },
+        {
+          "type": "Lumyte.Mathematics.Colors.SRgba`1[System.Single]",
+          "bytes": 36363392
+        },
+        {
+          "type": "OfTypeIterator`1[Lumyte.Graphics.Drawing2D.DrawImageCommand2D]",
+          "bytes": 27875920
+        },
+        {
+          "type": "Lumyte.Graphics.Drawing2D.DrawingPacketId2D[]",
+          "bytes": 26765552
+        },
+        {
+          "type": "Lumyte.Graphics.Drawing2D.DrawList2D[]",
+          "bytes": 17071040
+        },
+        {
+          "type": "Enumerator[Lumyte.Graphics.Drawing2D.DrawList2D]",
+          "bytes": 15230752
+        },
+        {
+          "type": "System.SZGenericArrayEnumerator`1[Lumyte.Graphics.Text.GlyphPlacement2D]",
+          "bytes": 13118752
+        },
+        {
+          "type": "System.IDisposable[]",
+          "bytes": 8902920
+        },
+        {
+          "type": "Lease",
+          "bytes": 8556480
+        },
+        {
+          "type": "Lumyte.Graphics.Text.GlyphRunStyle2D",
+          "bytes": 8208200
+        },
+        {
+          "type": "System.Collections.Generic.List`1[Lumyte.Graphics.Drawing2D.DrawingPacketId2D]",
+          "bytes": 7362208
+        },
+        {
+          "type": "Lumyte.Graphics.Drawing2D.SolidPaintNode2D",
+          "bytes": 5968784
+        },
+        {
+          "type": "System.Int32[]",
+          "bytes": 5697152
+        },
+        {
+          "type": "System.Func`2[Lumyte.Maps.MapStyleLayer,System.Double]",
+          "bytes": 2324600
+        },
+        {
+          "type": "Lumyte.UI.UiElement[]",
+          "bytes": 1570800
+        },
+        {
+          "type": "System.SZGenericArrayEnumerator`1[Lumyte.Maps.MapStyleLayer]",
+          "bytes": 843400
+        },
+        {
+          "type": "IEnumerableWhereIterator`1[Lumyte.Graphics.Text.TextDrawingContext2D+Asset]",
+          "bytes": 426400
+        },
+        {
+          "type": "IEnumerableSelectIterator`2[Lumyte.UI.Windowing.UiPopupManager+Popup,Lumyte.UI.Windowing.UiPopupInfo]",
+          "bytes": 422640
+        },
+        {
+          "type": "System.SZGenericArrayEnumerator`1[Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D]",
+          "bytes": 319192
+        },
+        {
+          "type": "IEnumerableWhereIterator`1[Lumyte.UI.Windowing.UiDialogPortalCoordinator+Session]",
+          "bytes": 316040
+        },
+        {
+          "type": "Lumyte.UI.Windowing.UiWindowSnapshot",
+          "bytes": 316040
+        },
+        {
+          "type": "Lumyte.UI.Windowing.UiWindowPresentationView",
+          "bytes": 213200
+        },
+        {
+          "type": "Lumyte.UI.Windowing.UiDialogPortalCoordinator[]",
+          "bytes": 213200
+        },
+        {
+          "type": "OrderedIterator`2[Lumyte.UI.Windowing.UiWindowManagerCore+Node,System.UInt64]",
+          "bytes": 213200
+        },
+        {
+          "type": "Lumyte.UI.Windowing.UiWindowSourceSnapshot",
+          "bytes": 213200
+        },
+        {
+          "type": "<>f__AnonymousType22`21[System.String,System.Int32,System.Double,System.Double,System.Double,System.Double,System.Int64,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int64,System.Int64,System.Int64,System.Int32,Lumyte.Graphics.Text.TextDrawingStatistics2D,System.Int32,System.Int64,System.Int64,System.Int64]",
+          "bytes": 213200
+        },
+        {
+          "type": "IEnumerableWhereIterator`1[Lumyte.UI.Application.UiApplication+Entry]",
+          "bytes": 213200
+        },
+        {
+          "type": "<>c__DisplayClass175_0",
+          "bytes": 209440
+        },
+        {
+          "type": "Enumerator[Lumyte.UI.UiElement]",
+          "bytes": 209440
+        },
+        {
+          "type": "System.Collections.Generic.List`1[System.Action]",
+          "bytes": 108560
+        },
+        {
+          "type": "Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D[]",
+          "bytes": 107640
+        },
+        {
+          "type": "Concat2Iterator`1[Lumyte.UI.Windowing.UiDialogOpened]",
+          "bytes": 106600
+        },
+        {
+          "type": "System.Collections.Generic.List`1[System.Exception]",
+          "bytes": 106600
+        }
+      ],
+      "labels": 329,
+      "mapCpuMean": 1.0485373333333334,
+      "gpuMean": 0.03843754666666667,
+      "gpuP50": 0.037888,
+      "gpuP95": 0.052224,
+      "generationsStart": 213,
+      "generationsEnd": 213,
+      "pendingStart": 0,
+      "pendingEnd": 0,
+      "renderInclusive": [
+        {
+          "method": "Lumyte.Maps.Sample.MapSceneViewportProfile+<RunSingleAsync>d__1.MoveNext()",
+          "samples": 349,
+          "sampleMsPerFrame": 1.1604831666667208
+        },
+        {
+          "method": "Lumyte.Graphics.Pipelines.GraphicsPipelineSession+<ExecuteCoreAsync>d__29.MoveNext()",
+          "samples": 348,
+          "sampleMsPerFrame": 1.157158000000054
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.RenderGraph.DrawingRenderer2D.AppendTo(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.DrawingSceneReadLease2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,value class System.Threading.CancellationToken)",
+          "samples": 262,
+          "sampleMsPerFrame": 0.8711936666667074
+        },
+        {
+          "method": "Lumyte.Graphics.Pipelines.GraphicsPipelineSession+<>c__DisplayClass19_0`1[System.ValueTuple`2[System.__Canon,System.__Canon]].<ExecuteAsync>b__0(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Pipelines.GraphicsStateContext)",
+          "samples": 262,
+          "sampleMsPerFrame": 0.8711936666667074
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentSceneState2D.Append(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentScene2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,class Lumyte.Graphics.Abstractions.DeviceCaps,value class System.Threading.CancellationToken,class System.Predicate`1<value class Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D>)",
+          "samples": 261,
+          "sampleMsPerFrame": 0.8678685000000406
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.RenderGraph.DrawingRasterCacheSceneState2D.Append(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentScene2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,class Lumyte.Graphics.Abstractions.DeviceCaps,value class System.Threading.CancellationToken,class System.Predicate`1<value class Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D>)",
+          "samples": 145,
+          "sampleMsPerFrame": 0.48214916666668917
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.DrawingContentProjection2D+Run.Place(int32)",
+          "samples": 84,
+          "sampleMsPerFrame": 0.27931400000001305
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.DrawingContentProjection2D+<Placements>d__10.MoveNext()",
+          "samples": 84,
+          "sampleMsPerFrame": 0.27931400000001305
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.DrawingContentProjection2D+<GetEnumerator>d__8.MoveNext()",
+          "samples": 84,
+          "sampleMsPerFrame": 0.27931400000001305
+        },
+        {
+          "method": "Lumyte.Graphics.Pipelines.CompiledGraphicsPipeline+RecordingEnvironment.Start(value class Lumyte.Pipelines.LogicalStageKey,int32,class RecordingEnvironment,value class Lumyte.Pipelines.PipelineStageCompletionToken)",
+          "samples": 79,
+          "sampleMsPerFrame": 0.26268816666667894
+        },
+        {
+          "method": "Lumyte.Pipelines.CompiledPipelinePlan.Drain()",
+          "samples": 79,
+          "sampleMsPerFrame": 0.26268816666667894
+        },
+        {
+          "method": "Lumyte.Graphics.Pipelines.CompiledGraphicsPipeline+<>c__DisplayClass62_0+<<RecordCoreAsync>g__CompleteAsync|0>d.MoveNext()",
+          "samples": 76,
+          "sampleMsPerFrame": 0.25271266666667846
+        },
+        {
+          "method": "Lumyte.Graphics.Pipelines.CompiledGraphicsPipeline+<ExecuteCoreAsync>d__51.MoveNext()",
+          "samples": 76,
+          "sampleMsPerFrame": 0.25271266666667846
+        },
+        {
+          "method": "Lumyte.Graphics.Pipelines.GraphicsOwnedExecution+<ExecuteAsync>d__15.MoveNext()",
+          "samples": 75,
+          "sampleMsPerFrame": 0.24938750000001164
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12Submission+<WaitAsync>d__24.MoveNext()",
+          "samples": 33,
+          "sampleMsPerFrame": 0.10973050000000512
+        },
+        {
+          "method": "Lumyte.Graphics.Pipelines.CompiledGraphicsPipeline.RecordPass(class Lumyte.Graphics.Abstractions.IGraphicsCommandBuffer,int32)",
+          "samples": 30,
+          "sampleMsPerFrame": 0.09975500000000466
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12CommandBuffer.RecordGpuTiming()",
+          "samples": 22,
+          "sampleMsPerFrame": 0.07315366666667009
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12Submission.get_Status()",
+          "samples": 22,
+          "sampleMsPerFrame": 0.07315366666667009
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.RenderGraph.DrawingRasterCacheSceneState2D+<>c__DisplayClass20_0.<AppendComposite>b__0(class Lumyte.Graphics.Pipelines.GraphicsPipelineContext)",
+          "samples": 20,
+          "sampleMsPerFrame": 0.06650333333333644
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentPolicy2D.Select(class System.Collections.Generic.IReadOnlyList`1<class Lumyte.Graphics.Drawing2D.DrawingCommand2D>)",
+          "samples": 15,
+          "sampleMsPerFrame": 0.04987750000000233
+        },
+        {
+          "method": "Lumyte.Graphics.Pipelines.GraphicsPipelineProfiling.WriteStage(int32,value class System.Guid,int64,int64,int64,int32,int32,int64,int32)",
+          "samples": 13,
+          "sampleMsPerFrame": 0.04322716666666868
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12CommandBuffer.Initialize()",
+          "samples": 12,
+          "sampleMsPerFrame": 0.03990200000000186
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12Device.CreateCommandBuffer(class Lumyte.Graphics.Abstractions.CommandBufferDesc)",
+          "samples": 12,
+          "sampleMsPerFrame": 0.03990200000000186
+        },
+        {
+          "method": "Lumyte.Graphics.Pipelines.GraphicsOwnedExecution.Create()",
+          "samples": 12,
+          "sampleMsPerFrame": 0.03990200000000186
+        }
+      ],
+      "outsideRenderInclusive": [
+        {
+          "method": "Lumyte.UI.Application.UiApplication.RunThreadLoop()",
+          "samples": 316,
+          "sampleMsPerFrame": 1.0507526666667157
+        },
+        {
+          "method": "Lumyte.UI.Application.UiApplication.Turn()",
+          "samples": 314,
+          "sampleMsPerFrame": 1.044102333333382
+        },
+        {
+          "method": "Lumyte.UI.Application.UiApplicationDispatcher+<>c__DisplayClass12_0`1[System.ValueTuple`5[System.__Canon,System.Double,System.Int32,System.Int32,System.Int32]].<InvokeAsync>g__Run|1()",
+          "samples": 309,
+          "sampleMsPerFrame": 1.0274765000000479
+        },
+        {
+          "method": "Lumyte.UI.Application.UiApplicationDispatcher.Pump()",
+          "samples": 309,
+          "sampleMsPerFrame": 1.0274765000000479
+        },
+        {
+          "method": "Lumyte.Maps.Sample.MapSceneViewportProfile+<>c__DisplayClass1_2.<RunSingleAsync>b__4(class Lumyte.UI.UiSurface)",
+          "samples": 306,
+          "sampleMsPerFrame": 1.0175010000000475
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.ImageResourceRegistry2D.Retain(class System.Collections.Generic.IEnumerable`1<class Lumyte.Graphics.Drawing2D.DrawList2D>)",
+          "samples": 172,
+          "sampleMsPerFrame": 0.5719286666666934
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.DrawingScene2D.Borrow()",
+          "samples": 172,
+          "sampleMsPerFrame": 0.5719286666666934
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.DrawingContentGraph2D+<Sources>d__0.MoveNext()",
+          "samples": 113,
+          "sampleMsPerFrame": 0.3757438333333509
+        },
+        {
+          "method": "Lumyte.Maps.MapDrawingScene2D.Update()",
+          "samples": 111,
+          "sampleMsPerFrame": 0.3690935000000172
+        },
+        {
+          "method": "Lumyte.Graphics.Text.TextDrawingContext2D.GetDrawing(class Lumyte.Graphics.Text.GlyphRun2D,float32,class Lumyte.Graphics.Text.GlyphRunStyle2D)",
+          "samples": 107,
+          "sampleMsPerFrame": 0.35579283333334993
+        },
+        {
+          "method": "Lumyte.Graphics.Text.TextDrawingContext2D.Resolve(value class Lumyte.Graphics.Text.GlyphPlacement2D,class Lumyte.Graphics.Drawing2D.PaintGraph2D,class Lumyte.Graphics.Text.GlyphRunStyle2D,float32,int32)",
+          "samples": 94,
+          "sampleMsPerFrame": 0.31256566666668123
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.DrawingPacketStore2D.Retain(class System.Collections.Generic.IEnumerable`1<class Lumyte.Graphics.Drawing2D.DrawList2D>)",
+          "samples": 70,
+          "sampleMsPerFrame": 0.23276166666667752
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.DrawingPacketStore2D+Entry.Retain()",
+          "samples": 40,
+          "sampleMsPerFrame": 0.13300666666667288
+        },
+        {
+          "method": "Lumyte.Maps.Sample.MapSceneViewportProfile+<RunSingleAsync>d__1.MoveNext()",
+          "samples": 21,
+          "sampleMsPerFrame": 0.06982850000000326
+        },
+        {
+          "method": "Lumyte.Graphics.Pipelines.GraphicsPipelineSession+<ExecuteCoreAsync>d__29.MoveNext()",
+          "samples": 21,
+          "sampleMsPerFrame": 0.06982850000000326
+        },
+        {
+          "method": "Lumyte.Graphics.Pipelines.CompiledGraphicsPipeline+<ExecuteCoreAsync>d__51.MoveNext()",
+          "samples": 21,
+          "sampleMsPerFrame": 0.06982850000000326
+        },
+        {
+          "method": "Lumyte.Graphics.Pipelines.GraphicsOwnedExecution+<ExecuteAsync>d__15.MoveNext()",
+          "samples": 21,
+          "sampleMsPerFrame": 0.06982850000000326
+        },
+        {
+          "method": "Lumyte.Graphics.Text.TextDrawingContext2D+<>c.<get_Statistics>b__21_2(class Asset)",
+          "samples": 7,
+          "sampleMsPerFrame": 0.023276166666667753
+        },
+        {
+          "method": "Lumyte.Graphics.Text.TextDrawingContext2D.get_Statistics()",
+          "samples": 7,
+          "sampleMsPerFrame": 0.023276166666667753
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.DrawingPacketStore2D+Lease.Dispose()",
+          "samples": 5,
+          "sampleMsPerFrame": 0.01662583333333411
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.DrawingPacketStore2D+Leases.Dispose()",
+          "samples": 5,
+          "sampleMsPerFrame": 0.01662583333333411
+        },
+        {
+          "method": "Lumyte.Graphics.Text.TextDrawingContext2D+Key.GetHashCode()",
+          "samples": 4,
+          "sampleMsPerFrame": 0.013300666666667288
+        },
+        {
+          "method": "Lumyte.UI.Application.UiApplicationDriver.WaitForWork(class Lumyte.UI.Application.UiApplicationDispatcher,value class System.TimeSpan)",
+          "samples": 2,
+          "sampleMsPerFrame": 0.006650333333333644
+        },
+        {
+          "method": "Lumyte.UI.Application.UiApplication.CompleteFrames()",
+          "samples": 2,
+          "sampleMsPerFrame": 0.006650333333333644
+        }
+      ],
+      "renderSelf": [
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12CommandBuffer.Initialize()",
+          "samples": 12,
+          "sampleMsPerFrame": 0.03990200000000186
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12Queue.Submit(class Lumyte.Graphics.Abstractions.QueueSubmitDesc)",
+          "samples": 10,
+          "sampleMsPerFrame": 0.03325166666666822
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12CommandBuffer.BeginRenderNative(class Lumyte.Graphics.Abstractions.RenderColorAttachmentDesc[],class Lumyte.Graphics.Abstractions.RenderDepthStencilAttachmentDesc)",
+          "samples": 8,
+          "sampleMsPerFrame": 0.026601333333334577
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12CommandBuffer.Dispose()",
+          "samples": 4,
+          "sampleMsPerFrame": 0.013300666666667288
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12FenceWait..ctor(class Lumyte.Graphics.Direct3D12.Direct3D12Device,int)",
+          "samples": 2,
+          "sampleMsPerFrame": 0.006650333333333644
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12Submission.Dispose()",
+          "samples": 2,
+          "sampleMsPerFrame": 0.006650333333333644
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12RenderEncoder.PrepareDraw(bool,bool)",
+          "samples": 2,
+          "sampleMsPerFrame": 0.006650333333333644
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12ShaderBinding..ctor(class Lumyte.Graphics.Direct3D12.Direct3D12Device,class Lumyte.Graphics.Direct3D12.Direct3D12ArgumentTable,class Lumyte.Graphics.Abstractions.IShaderReference[])",
+          "samples": 2,
+          "sampleMsPerFrame": 0.006650333333333644
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12CommandBuffer.TextureBarrierNative(class Lumyte.Graphics.Direct3D12.Direct3D12Texture,class Lumyte.Graphics.Abstractions.TextureBarrierDesc)",
+          "samples": 1,
+          "sampleMsPerFrame": 0.003325166666666822
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12ShaderBinding.Write(class Lumyte.Graphics.Abstractions.IShaderReference)",
+          "samples": 1,
+          "sampleMsPerFrame": 0.003325166666666822
+        },
+        {
+          "method": "Lumyte.Graphics.Abstractions.ArgumentPartition.Fits(class System.Collections.Generic.IEnumerable`1<class Lumyte.Graphics.Abstractions.ResolvedArgument>,unsigned int32)",
+          "samples": 1,
+          "sampleMsPerFrame": 0.003325166666666822
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.NativeObject.Dispose()",
+          "samples": 1,
+          "sampleMsPerFrame": 0.003325166666666822
+        }
+      ],
+      "outsideRenderSelf": [
+        {
+          "method": "Lumyte.Graphics.Text.TextDrawingContext2D.Resolve(value class Lumyte.Graphics.Text.GlyphPlacement2D,class Lumyte.Graphics.Drawing2D.PaintGraph2D,class Lumyte.Graphics.Text.GlyphRunStyle2D,float32,int32)",
+          "samples": 75,
+          "sampleMsPerFrame": 0.24938750000001164
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.DrawingContentGraph2D+<Sources>d__0.MoveNext()",
+          "samples": 48,
+          "sampleMsPerFrame": 0.15960800000000744
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.ImageResourceRegistry2D.Retain(class System.Collections.Generic.IEnumerable`1<class Lumyte.Graphics.Drawing2D.DrawList2D>)",
+          "samples": 17,
+          "sampleMsPerFrame": 0.05652783333333597
+        },
+        {
+          "method": "Lumyte.Graphics.Text.TextDrawingContext2D.GetDrawing(class Lumyte.Graphics.Text.GlyphRun2D,float32,class Lumyte.Graphics.Text.GlyphRunStyle2D)",
+          "samples": 13,
+          "sampleMsPerFrame": 0.04322716666666868
+        },
+        {
+          "method": "Lumyte.Graphics.Text.TextDrawingContext2D+<>c.<get_Statistics>b__21_2(class Asset)",
+          "samples": 7,
+          "sampleMsPerFrame": 0.023276166666667753
+        },
+        {
+          "method": "Lumyte.Graphics.Text.TextDrawingContext2D+Key.GetHashCode()",
+          "samples": 3,
+          "sampleMsPerFrame": 0.009975500000000465
+        },
+        {
+          "method": "Lumyte.UI.Application.UiApplicationDriver.WaitForWork(class Lumyte.UI.Application.UiApplicationDispatcher,value class System.TimeSpan)",
+          "samples": 2,
+          "sampleMsPerFrame": 0.006650333333333644
+        },
+        {
+          "method": "Lumyte.Maps.MapDrawingScene2D.Update()",
+          "samples": 2,
+          "sampleMsPerFrame": 0.006650333333333644
+        },
+        {
+          "method": "Lumyte.Graphics.Text.TextDrawingContext2D+Key.Equals(class Key)",
+          "samples": 1,
+          "sampleMsPerFrame": 0.003325166666666822
+        }
+      ],
+      "allocationSites": [
+        {
+          "site": "scene-render | Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D[] | Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentSceneState2D.Append(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentScene2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,class Lumyte.Graphics.Abstractions.DeviceCaps,value class System.Threading.CancellationToken,class System.Predicate`1<value class Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D>) <- Lumyte.Graphics.Drawing2D.RenderGraph.DrawingRenderer2D.AppendTo(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.DrawingSceneReadLease2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,value class System.Threading.CancellationToken) <- Lumyte.Graphics.Pipelines.GraphicsPipelineSession+<>c__DisplayClass19_0`1[System.ValueTuple`2[System.__Canon,System.__Canon]].<ExecuteAsync>b__0(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Pipelines.GraphicsStateContext)",
+          "bytes": 275306904
+        },
+        {
+          "site": "scene-render | Lumyte.Graphics.Drawing2D.FillRectCommand2D | Lumyte.Graphics.Drawing2D.FillRectCommand2D.<Clone>$() <- Lumyte.Graphics.Drawing2D.DrawingCommandPlacement2D.Resolve() <- Lumyte.Graphics.Drawing2D.DrawingContentProjection2D+<GetEnumerator>d__8.MoveNext()",
+          "bytes": 83657192
+        },
+        {
+          "site": "map-update | <>c__DisplayClass27_0 | Lumyte.Graphics.Text.TextDrawingContext2D.Resolve(value class Lumyte.Graphics.Text.GlyphPlacement2D,class Lumyte.Graphics.Drawing2D.PaintGraph2D,class Lumyte.Graphics.Text.GlyphRunStyle2D,float32,int32) <- Lumyte.Graphics.Text.TextDrawingContext2D.GetDrawing(class Lumyte.Graphics.Text.GlyphRun2D,float32,class Lumyte.Graphics.Text.GlyphRunStyle2D) <- Lumyte.Maps.MapDrawingScene2D.Update()",
+          "bytes": 73689880
+        },
+        {
+          "site": "other/unattributed | Entry[Lumyte.Graphics.Drawing2D.DrawList2D][] | Lumyte.Graphics.Drawing2D.DrawingContentGraph2D+<Sources>d__0.MoveNext() <- Lumyte.Graphics.Drawing2D.ImageResourceRegistry2D.Retain(class System.Collections.Generic.IEnumerable`1<class Lumyte.Graphics.Drawing2D.DrawList2D>) <- Lumyte.Graphics.Drawing2D.DrawingScene2D.Borrow()",
+          "bytes": 56702104
+        },
+        {
+          "site": "scene-render | <>c__DisplayClass17_0 | Lumyte.Graphics.Drawing2D.DrawingCommandPlacement2D.Resolve() <- Lumyte.Graphics.Drawing2D.DrawingContentProjection2D+<GetEnumerator>d__8.MoveNext() <- Lumyte.Graphics.Drawing2D.RenderGraph.DrawingRasterCacheSceneState2D.Append(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentScene2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,class Lumyte.Graphics.Abstractions.DeviceCaps,value class System.Threading.CancellationToken,class System.Predicate`1<value class Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D>)",
+          "bytes": 55828840
+        },
+        {
+          "site": "map-update | Key | Lumyte.Graphics.Text.TextDrawingContext2D.Resolve(value class Lumyte.Graphics.Text.GlyphPlacement2D,class Lumyte.Graphics.Drawing2D.PaintGraph2D,class Lumyte.Graphics.Text.GlyphRunStyle2D,float32,int32) <- Lumyte.Graphics.Text.TextDrawingContext2D.GetDrawing(class Lumyte.Graphics.Text.GlyphRun2D,float32,class Lumyte.Graphics.Text.GlyphRunStyle2D) <- Lumyte.Maps.MapDrawingScene2D.Update()",
+          "bytes": 50887536
+        },
+        {
+          "site": "map-update | PacketKey | Lumyte.Graphics.Text.TextDrawingContext2D.Resolve(value class Lumyte.Graphics.Text.GlyphPlacement2D,class Lumyte.Graphics.Drawing2D.PaintGraph2D,class Lumyte.Graphics.Text.GlyphRunStyle2D,float32,int32) <- Lumyte.Graphics.Text.TextDrawingContext2D.GetDrawing(class Lumyte.Graphics.Text.GlyphRun2D,float32,class Lumyte.Graphics.Text.GlyphRunStyle2D) <- Lumyte.Maps.MapDrawingScene2D.Update()",
+          "bytes": 49478416
+        },
+        {
+          "site": "map-update | System.ValueTuple`2[Lumyte.Graphics.Text.TextDrawingContext2D+Asset,System.Int32] | Lumyte.Graphics.Text.TextDrawingContext2D.Resolve(value class Lumyte.Graphics.Text.GlyphPlacement2D,class Lumyte.Graphics.Drawing2D.PaintGraph2D,class Lumyte.Graphics.Text.GlyphRunStyle2D,float32,int32) <- Lumyte.Graphics.Text.TextDrawingContext2D.GetDrawing(class Lumyte.Graphics.Text.GlyphRun2D,float32,class Lumyte.Graphics.Text.GlyphRunStyle2D) <- Lumyte.Maps.MapDrawingScene2D.Update()",
+          "bytes": 43194184
+        },
+        {
+          "site": "scene-render | Entry[Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineComponent2D,System.Int32][] | Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentSceneState2D.Append(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentScene2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,class Lumyte.Graphics.Abstractions.DeviceCaps,value class System.Threading.CancellationToken,class System.Predicate`1<value class Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D>) <- Lumyte.Graphics.Drawing2D.RenderGraph.DrawingRenderer2D.AppendTo(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.DrawingSceneReadLease2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,value class System.Threading.CancellationToken) <- Lumyte.Graphics.Pipelines.GraphicsPipelineSession+<>c__DisplayClass19_0`1[System.ValueTuple`2[System.__Canon,System.__Canon]].<ExecuteAsync>b__0(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Pipelines.GraphicsStateContext)",
+          "bytes": 38204624
+        },
+        {
+          "site": "map-update | Lumyte.Mathematics.Colors.SRgba`1[System.Single] | Lumyte.Graphics.Text.TextDrawingContext2D.Resolve(value class Lumyte.Graphics.Text.GlyphPlacement2D,class Lumyte.Graphics.Drawing2D.PaintGraph2D,class Lumyte.Graphics.Text.GlyphRunStyle2D,float32,int32) <- Lumyte.Graphics.Text.TextDrawingContext2D.GetDrawing(class Lumyte.Graphics.Text.GlyphRun2D,float32,class Lumyte.Graphics.Text.GlyphRunStyle2D) <- Lumyte.Maps.MapDrawingScene2D.Update()",
+          "bytes": 36363392
+        },
+        {
+          "site": "other/unattributed | OfTypeIterator`1[Lumyte.Graphics.Drawing2D.ContentReferenceCommand2D] | Lumyte.Graphics.Drawing2D.DrawingContentGraph2D+<Sources>d__0.MoveNext() <- Lumyte.Graphics.Drawing2D.DrawingPacketStore2D.Retain(class System.Collections.Generic.IEnumerable`1<class Lumyte.Graphics.Drawing2D.DrawList2D>) <- Lumyte.Graphics.Drawing2D.ImageResourceRegistry2D.Retain(class System.Collections.Generic.IEnumerable`1<class Lumyte.Graphics.Drawing2D.DrawList2D>)",
+          "bytes": 33281144
+        },
+        {
+          "site": "scene-render | <GetEnumerator>d__8 | Lumyte.Graphics.Drawing2D.DrawingContentProjection2D.GetEnumerator() <- Lumyte.Graphics.Drawing2D.RenderGraph.DrawingRasterCacheSceneState2D.Append(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentScene2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,class Lumyte.Graphics.Abstractions.DeviceCaps,value class System.Threading.CancellationToken,class System.Predicate`1<value class Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D>) <- Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentSceneState2D.Append(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentScene2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,class Lumyte.Graphics.Abstractions.DeviceCaps,value class System.Threading.CancellationToken,class System.Predicate`1<value class Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D>)",
+          "bytes": 32590384
+        },
+        {
+          "site": "scene-render | <Placements>d__10 | Lumyte.Graphics.Drawing2D.DrawingContentProjection2D+<GetEnumerator>d__8.MoveNext() <- Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentPolicy2D.Select(class System.Collections.Generic.IReadOnlyList`1<class Lumyte.Graphics.Drawing2D.DrawingCommand2D>) <- Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentSceneState2D.Append(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentScene2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,class Lumyte.Graphics.Abstractions.DeviceCaps,value class System.Threading.CancellationToken,class System.Predicate`1<value class Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D>)",
+          "bytes": 31274512
+        },
+        {
+          "site": "other/unattributed | System.SZGenericArrayEnumerator`1[Lumyte.Graphics.Drawing2D.ContentReferenceCommand2D+Instance] | Lumyte.Graphics.Drawing2D.DrawingContentGraph2D+<Sources>d__0.MoveNext() <- Lumyte.Graphics.Drawing2D.DrawingPacketStore2D.Retain(class System.Collections.Generic.IEnumerable`1<class Lumyte.Graphics.Drawing2D.DrawList2D>) <- Lumyte.Graphics.Drawing2D.ImageResourceRegistry2D.Retain(class System.Collections.Generic.IEnumerable`1<class Lumyte.Graphics.Drawing2D.DrawList2D>)",
+          "bytes": 30740592
+        },
+        {
+          "site": "other/unattributed | OfTypeIterator`1[Lumyte.Graphics.Drawing2D.DrawImageCommand2D] | Lumyte.Graphics.Drawing2D.ImageResourceRegistry2D.Retain(class System.Collections.Generic.IEnumerable`1<class Lumyte.Graphics.Drawing2D.DrawList2D>) <- Lumyte.Graphics.Drawing2D.DrawingScene2D.Borrow() <- Lumyte.Maps.Sample.MapSceneViewportProfile+<>c__DisplayClass1_2.<RunSingleAsync>b__4(class Lumyte.UI.UiSurface)",
+          "bytes": 27875920
+        },
+        {
+          "site": "other/unattributed | System.ArrayEnumerator | Lumyte.Graphics.Drawing2D.DrawingContentGraph2D+<Sources>d__0.MoveNext() <- Lumyte.Graphics.Drawing2D.DrawingPacketStore2D.Retain(class System.Collections.Generic.IEnumerable`1<class Lumyte.Graphics.Drawing2D.DrawList2D>) <- Lumyte.Graphics.Drawing2D.ImageResourceRegistry2D.Retain(class System.Collections.Generic.IEnumerable`1<class Lumyte.Graphics.Drawing2D.DrawList2D>)",
+          "bytes": 27239608
+        }
+      ]
+    },
+    {
+      "phase": "pan",
+      "frames": 60,
+      "frameWall": {
+        "count": 60,
+        "sum": 5821.152800000018,
+        "mean": 97.01921333333364,
+        "p50": 95.61619999999675,
+        "p95": 131.42779999999766
+      },
+      "renderWall": {
+        "count": 60,
+        "sum": 4338.664700000001,
+        "mean": 72.31107833333336,
+        "p50": 71.82979999999952,
+        "p95": 99.51559999999881
+      },
+      "commandReadyWall": {
+        "count": 60,
+        "sum": 1517.8139000000083,
+        "mean": 25.29689833333347,
+        "p50": 23.6134999999922,
+        "p95": 40.17730000001029
+      },
+      "declarationWall": {
+        "count": 60,
+        "sum": 654.4145000000135,
+        "mean": 10.906908333333558,
+        "p50": 10.88130000000092,
+        "p95": 19.805200000002515
+      },
+      "beforeRenderWall": {
+        "count": 60,
+        "sum": 1474.5501999999979,
+        "mean": 24.575836666666632,
+        "p50": 23.578499999995984,
+        "p95": 40.74180000000342
+      },
+      "graphStages": [
+        {
+          "stage": 7,
+          "duration": {
+            "count": 60,
+            "sum": 0.889199999954144,
+            "mean": 0.014819999999235733,
+            "p50": 0.014600000002246816,
+            "p95": 0.024300000004586764
+          }
+        },
+        {
+          "stage": 2,
+          "duration": {
+            "count": 60,
+            "sum": 14.223200000014913,
+            "mean": 0.2370533333335819,
+            "p50": 0.13689999999769498,
+            "p95": 0.29699999999138527
+          }
+        },
+        {
+          "stage": 3,
+          "duration": {
+            "count": 60,
+            "sum": 5.0719000000317465,
+            "mean": 0.08453166666719578,
+            "p50": 0.033699999999953434,
+            "p95": 0.04610000000684522
+          }
+        },
+        {
+          "stage": 4,
+          "duration": {
+            "count": 60,
+            "sum": 70.19519999998738,
+            "mean": 1.1699199999997896,
+            "p50": 0.9502999999967869,
+            "p95": 2.124200000005658
+          }
+        },
+        {
+          "stage": 1,
+          "duration": {
+            "count": 60,
+            "sum": 91.40099999996164,
+            "mean": 1.5233499999993607,
+            "p50": 1.2386999999944237,
+            "p95": 2.6880999999993946
+          }
+        },
+        {
+          "stage": 6,
+          "duration": {
+            "count": 2488,
+            "sum": 203.08859999994456,
+            "mean": 0.08162725080383625,
+            "p50": 0.0031000000017229468,
+            "p95": 0.2860000000000582
+          }
+        },
+        {
+          "stage": 5,
+          "duration": {
+            "count": 60,
+            "sum": 771.0667000000103,
+            "mean": 12.851111666666839,
+            "p50": 11.819499999997788,
+            "p95": 20.351500000004307
+          }
+        }
+      ],
+      "gcPauseMs": 290.02929999992193,
+      "renderGcPauseMs": 218.69499999994878,
+      "estimatedAllocatedBytes": 6330603152,
+      "allocationContexts": {
+        "map-update": 191643760,
+        "other/unattributed": 125424296,
+        "scene-render": 990001872,
+        "mtsdf-worker": 5023533224
+      },
+      "renderAllocations": [
+        {
+          "type": "Season.MSDF.PerpendicularDistanceSelectorBase",
+          "bytes": 1252258088
+        },
+        {
+          "type": "System.Single[]",
+          "bytes": 584905000
+        },
+        {
+          "type": "System.Double[]",
+          "bytes": 561389600
+        },
+        {
+          "type": "Season.MSDF.MultiDistanceSelector",
+          "bytes": 362895752
+        },
+        {
+          "type": "AC",
+          "bytes": 296879456
+        },
+        {
+          "type": "System.String",
+          "bytes": 228719760
+        },
+        {
+          "type": "System.Numerics.Vector4[]",
+          "bytes": 175368288
+        },
+        {
+          "type": "BC",
+          "bytes": 173924472
+        },
+        {
+          "type": "Season.MSDF.MultiAndTrueDistanceSelector",
+          "bytes": 146296576
+        },
+        {
+          "type": "Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D[]",
+          "bytes": 76559888
+        },
+        {
+          "type": "System.Int32[]",
+          "bytes": 67261016
+        },
+        {
+          "type": "Season.MSDF.MultiAndTrueDistanceSelector[]",
+          "bytes": 49804216
+        },
+        {
+          "type": "<>c__DisplayClass18_2",
+          "bytes": 46463472
+        },
+        {
+          "type": "System.Byte[]",
+          "bytes": 38431536
+        },
+        {
+          "type": "System.UInt32[]",
+          "bytes": 35361416
+        },
+        {
+          "type": "Entry[Lumyte.Graphics.Drawing2D.DrawingNodeId2D][]",
+          "bytes": 28507272
+        },
+        {
+          "type": "System.Collections.Generic.List`1[Season.MSDF.MultiAndTrueDistanceSelector]",
+          "bytes": 22174016
+        },
+        {
+          "type": "Enumerator[Lumyte.Graphics.Pipelines.GraphicsPipelineUse]",
+          "bytes": 18873816
+        },
+        {
+          "type": "System.ValueTuple`2[Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPacketCommandBuffer2D+Packet,Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D][]",
+          "bytes": 16520488
+        },
+        {
+          "type": "System.ValueTuple`2[System.Numerics.Vector2,System.Numerics.Vector2][]",
+          "bytes": 15945040
+        },
+        {
+          "type": "Lumyte.Graphics.Drawing2D.FillRectCommand2D",
+          "bytes": 15461480
+        },
+        {
+          "type": "<Placements>d__10",
+          "bytes": 13259864
+        },
+        {
+          "type": "Season.MSDF.PerpendicularDistanceSelector",
+          "bytes": 10240256
+        },
+        {
+          "type": "<>c__DisplayClass17_0",
+          "bytes": 9283952
+        },
+        {
+          "type": "Lumyte.Graphics.Shared.ShaderRootArguments",
+          "bytes": 8845432
+        },
+        {
+          "type": "System.IntPtr",
+          "bytes": 6825928
+        },
+        {
+          "type": "<>c__DisplayClass27_3",
+          "bytes": 6704376
+        },
+        {
+          "type": "Entry[Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPacketRange2D][]",
+          "bytes": 6375288
+        },
+        {
+          "type": "<>c__DisplayClass27_4",
+          "bytes": 5990608
+        },
+        {
+          "type": "Enumerator[Lumyte.Graphics.Pipelines.GraphicsPipelineResource]",
+          "bytes": 5856208
+        },
+        {
+          "type": "<GetEnumerator>d__8",
+          "bytes": 5641296
+        },
+        {
+          "type": "Season.MSDF.EdgeCache[]",
+          "bytes": 5151240
+        },
+        {
+          "type": "Lumyte.Graphics.Pipelines.GraphicsPipelineUse[]",
+          "bytes": 5120736
+        },
+        {
+          "type": "Entry[System.Int32][]",
+          "bytes": 5021520
+        },
+        {
+          "type": "Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder",
+          "bytes": 5007944
+        },
+        {
+          "type": "Entry[System.ValueTuple`2[Lumyte.Graphics.Drawing2D.DrawingNodeId2D,System.Int32]][]",
+          "bytes": 4375408
+        },
+        {
+          "type": "System.ArrayEnumerator",
+          "bytes": 3963288
+        },
+        {
+          "type": "Lumyte.Graphics.Pipelines.GraphicsPipelineContext",
+          "bytes": 3624400
+        },
+        {
+          "type": "Season.MSDF.Projection",
+          "bytes": 3587640
+        },
+        {
+          "type": "Season.MSDF.Vector2[]",
+          "bytes": 3413936
+        }
+      ],
+      "outsideRenderAllocations": [
+        {
+          "type": "System.Byte[]",
+          "bytes": 449420328
+        },
+        {
+          "type": "Season.MSDF.PerpendicularDistanceSelectorBase",
+          "bytes": 353705560
+        },
+        {
+          "type": "System.Single[]",
+          "bytes": 163151872
+        },
+        {
+          "type": "System.Double[]",
+          "bytes": 153588872
+        },
+        {
+          "type": "Season.MSDF.MultiDistanceSelector",
+          "bytes": 103284720
+        },
+        {
+          "type": "AC",
+          "bytes": 86218712
+        },
+        {
+          "type": "BC",
+          "bytes": 49119448
+        },
+        {
+          "type": "Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D[]",
+          "bytes": 40561000
+        },
+        {
+          "type": "Season.MSDF.MultiAndTrueDistanceSelector",
+          "bytes": 39657784
+        },
+        {
+          "type": "<>c__DisplayClass161_1",
+          "bytes": 34845680
+        },
+        {
+          "type": "<>c__DisplayClass145_0",
+          "bytes": 31427312
+        },
+        {
+          "type": "System.Action",
+          "bytes": 29541544
+        },
+        {
+          "type": "Lumyte.Graphics.Drawing2D.PathSegment2D[]",
+          "bytes": 17696304
+        },
+        {
+          "type": "Season.MSDF.MultiAndTrueDistanceSelector[]",
+          "bytes": 16422000
+        },
+        {
+          "type": "System.Int32[]",
+          "bytes": 13089720
+        },
+        {
+          "type": "System.Numerics.Vector4[]",
+          "bytes": 12345360
+        },
+        {
+          "type": "System.ArrayEnumerator",
+          "bytes": 9342656
+        },
+        {
+          "type": "System.SZGenericArrayEnumerator`1[Lumyte.Graphics.Drawing2D.ContentReferenceCommand2D+Instance]",
+          "bytes": 9333256
+        },
+        {
+          "type": "OfTypeIterator`1[Lumyte.Graphics.Drawing2D.ContentReferenceCommand2D]",
+          "bytes": 9135648
+        },
+        {
+          "type": "Entry[Lumyte.Graphics.Drawing2D.DrawList2D][]",
+          "bytes": 8144112
+        },
+        {
+          "type": "System.Numerics.Vector2[]",
+          "bytes": 7479480
+        },
+        {
+          "type": "<>c__DisplayClass168_4",
+          "bytes": 7039816
+        },
+        {
+          "type": "<>c__DisplayClass164_0",
+          "bytes": 6714280
+        },
+        {
+          "type": "<>c__DisplayClass27_0",
+          "bytes": 6609032
+        },
+        {
+          "type": "System.Collections.Generic.List`1[Season.MSDF.MultiAndTrueDistanceSelector]",
+          "bytes": 6504264
+        },
+        {
+          "type": "<>c__DisplayClass152_0",
+          "bytes": 6392112
+        },
+        {
+          "type": "PacketKey",
+          "bytes": 6079624
+        },
+        {
+          "type": "Node[]",
+          "bytes": 5997248
+        },
+        {
+          "type": "SpatialBranch",
+          "bytes": 5646456
+        },
+        {
+          "type": "Key",
+          "bytes": 5106272
+        },
+        {
+          "type": "System.ValueTuple`2[Lumyte.Graphics.Text.TextDrawingContext2D+Asset,System.Int32]",
+          "bytes": 4585112
+        },
+        {
+          "type": "OfTypeIterator`1[Lumyte.Graphics.Drawing2D.DrawImageCommand2D]",
+          "bytes": 4561496
+        },
+        {
+          "type": "AppendPrepend1Iterator`1[Lumyte.Graphics.Drawing2D.DrawingSceneClip2D]",
+          "bytes": 3311592
+        },
+        {
+          "type": "Lumyte.Graphics.Drawing2D.DrawingSceneClip2D[]",
+          "bytes": 3213552
+        },
+        {
+          "type": "Season.MSDF.PerpendicularDistanceSelector",
+          "bytes": 2880424
+        },
+        {
+          "type": "Enumerator[Lumyte.Graphics.Drawing2D.DrawList2D]",
+          "bytes": 2650832
+        },
+        {
+          "type": "Lumyte.Graphics.Drawing2D.DrawingPacketId2D[]",
+          "bytes": 2564224
+        },
+        {
+          "type": "Lumyte.Mathematics.Colors.SRgba`1[System.Single]",
+          "bytes": 2447864
+        },
+        {
+          "type": "System.ValueTuple`3[Lumyte.Graphics.Drawing2D.DrawingScene2D+Node,System.Numerics.Matrix3x2,Lumyte.Graphics.Drawing2D.Path2D][]",
+          "bytes": 2132000
+        },
+        {
+          "type": "GlyphPlacement[]",
+          "bytes": 1927760
+        }
+      ],
+      "labels": 329,
+      "mapCpuMean": 22.507591666666666,
+      "gpuMean": 44.75767466666667,
+      "gpuP50": 45.091840000000005,
+      "gpuP95": 53.665792,
+      "generationsStart": 213,
+      "generationsEnd": 269,
+      "pendingStart": 0,
+      "pendingEnd": 2,
+      "renderInclusive": [
+        {
+          "method": "Lumyte.Graphics.Text.UnicodeMtsdfBlock2D.Generate(class Lumyte.Graphics.Text.UnicodeGlyphSource2D,int32,int32,float32,float32,int32)",
+          "samples": 2680,
+          "sampleMsPerFrame": 89.11446666667082
+        },
+        {
+          "method": "Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32)",
+          "samples": 2674,
+          "sampleMsPerFrame": 88.91495666667082
+        },
+        {
+          "method": "Lumyte.Graphics.Pipelines.GraphicsPipelineSession+<ExecuteCoreAsync>d__29.MoveNext()",
+          "samples": 598,
+          "sampleMsPerFrame": 19.884496666667594
+        },
+        {
+          "method": "Lumyte.Maps.Sample.MapSceneViewportProfile+<RunSingleAsync>d__1.MoveNext()",
+          "samples": 598,
+          "sampleMsPerFrame": 19.884496666667594
+        },
+        {
+          "method": "Lumyte.Graphics.Pipelines.CompiledGraphicsPipeline+RecordingEnvironment.Start(value class Lumyte.Pipelines.LogicalStageKey,int32,class RecordingEnvironment,value class Lumyte.Pipelines.PipelineStageCompletionToken)",
+          "samples": 282,
+          "sampleMsPerFrame": 9.376970000000437
+        },
+        {
+          "method": "Lumyte.Pipelines.CompiledPipelinePlan.Drain()",
+          "samples": 282,
+          "sampleMsPerFrame": 9.376970000000437
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.RenderGraph.DrawingRenderer2D.AppendTo(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.DrawingSceneReadLease2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,value class System.Threading.CancellationToken)",
+          "samples": 278,
+          "sampleMsPerFrame": 9.243963333333765
+        },
+        {
+          "method": "Lumyte.Graphics.Pipelines.GraphicsPipelineSession+<>c__DisplayClass19_0`1[System.ValueTuple`2[System.__Canon,System.__Canon]].<ExecuteAsync>b__0(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Pipelines.GraphicsStateContext)",
+          "samples": 278,
+          "sampleMsPerFrame": 9.243963333333765
+        },
+        {
+          "method": "Lumyte.Graphics.Pipelines.CompiledGraphicsPipeline+<>c__DisplayClass62_0+<<RecordCoreAsync>g__CompleteAsync|0>d.MoveNext()",
+          "samples": 277,
+          "sampleMsPerFrame": 9.210711666667097
+        },
+        {
+          "method": "Lumyte.Graphics.Pipelines.GraphicsOwnedExecution+<ExecuteAsync>d__15.MoveNext()",
+          "samples": 277,
+          "sampleMsPerFrame": 9.210711666667097
+        },
+        {
+          "method": "Lumyte.Graphics.Pipelines.CompiledGraphicsPipeline+<ExecuteCoreAsync>d__51.MoveNext()",
+          "samples": 277,
+          "sampleMsPerFrame": 9.210711666667097
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentSceneState2D.Append(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentScene2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,class Lumyte.Graphics.Abstractions.DeviceCaps,value class System.Threading.CancellationToken,class System.Predicate`1<value class Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D>)",
+          "samples": 276,
+          "sampleMsPerFrame": 9.177460000000428
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.RenderGraph.DrawingRasterCacheSceneState2D.Append(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentScene2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,class Lumyte.Graphics.Abstractions.DeviceCaps,value class System.Threading.CancellationToken,class System.Predicate`1<value class Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D>)",
+          "samples": 246,
+          "sampleMsPerFrame": 8.179910000000381
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPacketCommandBuffer2D.Append(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentScene2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,class Lumyte.Graphics.Abstractions.DeviceCaps,value class System.Threading.CancellationToken,class System.Predicate`1<value class Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D>)",
+          "samples": 203,
+          "sampleMsPerFrame": 6.7500883333336485
+        },
+        {
+          "method": "Lumyte.Graphics.Pipelines.CompiledGraphicsPipeline.RecordPass(class Lumyte.Graphics.Abstractions.IGraphicsCommandBuffer,int32)",
+          "samples": 195,
+          "sampleMsPerFrame": 6.484075000000303
+        },
+        {
+          "method": "Lumyte.UI.Application.UiApplication.RunThreadLoop()",
+          "samples": 129,
+          "sampleMsPerFrame": 4.289465000000201
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.RenderGraph.DrawingScanlineSceneState.Append(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentScene2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,class Lumyte.Graphics.Abstractions.DeviceCaps,value class System.Threading.CancellationToken,class System.Predicate`1<value class Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D>)",
+          "samples": 123,
+          "sampleMsPerFrame": 4.089955000000191
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPacketCommandBuffer2D+<>c__DisplayClass30_0.<AppendRun>b__3(class Lumyte.Graphics.Pipelines.GraphicsPipelineContext)",
+          "samples": 119,
+          "sampleMsPerFrame": 3.9569483333335183
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12RenderEncoder.PrepareDraw(bool,bool)",
+          "samples": 101,
+          "sampleMsPerFrame": 3.35841833333349
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.RenderGraph.DrawingRetainedSceneState.Append(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentScene2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,class Lumyte.Graphics.Abstractions.DeviceCaps,value class System.Threading.CancellationToken,class System.Predicate`1<value class Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D>)",
+          "samples": 96,
+          "sampleMsPerFrame": 3.192160000000149
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.RenderGraph.DrawingRetainedSceneState+Node.Append(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,value class Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,class Lumyte.Graphics.Abstractions.DeviceCaps,value class System.Threading.CancellationToken,class System.Func`4<class Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder,value class Lumyte.Graphics.Pipelines.GraphicsValue`1<class Lumyte.Graphics.Drawing2D.RenderGraph.DrawInput>,class System.Collections.Generic.IReadOnlyList`1<class Lumyte.Graphics.Drawing2D.DrawingCommand2D>,value class Lumyte.Graphics.Pipelines.GraphicsValue`1<class Lumyte.Graphics.Drawing2D.RenderGraph.DrawOutput>>)",
+          "samples": 81,
+          "sampleMsPerFrame": 2.693385000000126
+        },
+        {
+          "method": "Lumyte.UI.Application.UiApplicationDriver.WaitForWork(class Lumyte.UI.Application.UiApplicationDispatcher,value class System.TimeSpan)",
+          "samples": 78,
+          "sampleMsPerFrame": 2.593630000000121
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.FillMethodRenderer2D+<RecordPartsAsync>d__116.MoveNext()",
+          "samples": 63,
+          "sampleMsPerFrame": 2.0948550000000976
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.FillMethodRenderer2D+<RecordPreparedAsync>d__110.MoveNext()",
+          "samples": 63,
+          "sampleMsPerFrame": 2.0948550000000976
+        }
+      ],
+      "outsideRenderInclusive": [
+        {
+          "method": "Lumyte.Graphics.Text.UnicodeMtsdfBlock2D.Generate(class Lumyte.Graphics.Text.UnicodeGlyphSource2D,int32,int32,float32,float32,int32)",
+          "samples": 745,
+          "sampleMsPerFrame": 24.772491666667822
+        },
+        {
+          "method": "Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32)",
+          "samples": 727,
+          "sampleMsPerFrame": 24.173961666667797
+        },
+        {
+          "method": "Lumyte.UI.Application.UiApplication.RunThreadLoop()",
+          "samples": 657,
+          "sampleMsPerFrame": 21.84634500000102
+        },
+        {
+          "method": "Lumyte.UI.Application.UiApplication.Turn()",
+          "samples": 656,
+          "sampleMsPerFrame": 21.81309333333435
+        },
+        {
+          "method": "Lumyte.UI.Application.UiApplicationDispatcher+<>c__DisplayClass12_0`1[System.ValueTuple`5[System.__Canon,System.Double,System.Int32,System.Int32,System.Int32]].<InvokeAsync>g__Run|1()",
+          "samples": 651,
+          "sampleMsPerFrame": 21.646835000001012
+        },
+        {
+          "method": "Lumyte.UI.Application.UiApplicationDispatcher.Pump()",
+          "samples": 651,
+          "sampleMsPerFrame": 21.646835000001012
+        },
+        {
+          "method": "Lumyte.Maps.Sample.MapSceneViewportProfile+<>c__DisplayClass1_2.<RunSingleAsync>b__4(class Lumyte.UI.UiSurface)",
+          "samples": 650,
+          "sampleMsPerFrame": 21.613583333334343
+        },
+        {
+          "method": "Lumyte.Maps.MapDrawingScene2D.Update()",
+          "samples": 588,
+          "sampleMsPerFrame": 19.551980000000913
+        },
+        {
+          "method": "Lumyte.Maps.MapSession.UpdateDrawingScene(class Lumyte.Maps.MapDrawingScene2D)",
+          "samples": 569,
+          "sampleMsPerFrame": 18.920198333334216
+        },
+        {
+          "method": "Lumyte.Maps.MapSession.ValidateRecordingBudget(class System.Collections.Generic.List`1<value class DrawItem>)",
+          "samples": 283,
+          "sampleMsPerFrame": 9.410221666667105
+        },
+        {
+          "method": "Lumyte.Maps.MapSession.RecordLabels(class Lumyte.Graphics.Drawing2D.DrawingCanvas2D,class Lumyte.Maps.MapStyleLayer,value class DrawItem,value class Placement,int32,float64,float64,class LabelCollisionIndex,class System.Action`6<int32,class Lumyte.Graphics.Text.TextLayout2D,class Lumyte.Maps.MapLabelStyle,value class System.Numerics.Vector2,value class GlyphPlacement[],value class Lumyte.Graphics.Drawing2D.DrawingOffset2D>,class System.Action`1<value class LabelBox>)",
+          "samples": 270,
+          "sampleMsPerFrame": 8.977950000000419
+        },
+        {
+          "method": "Lumyte.Maps.MapSession.ComputeRecordingCost(class Entry,class Lumyte.Maps.MapStyleLayer,int64,int64)",
+          "samples": 257,
+          "sampleMsPerFrame": 8.545678333333733
+        },
+        {
+          "method": "Lumyte.Maps.MapSession+<LabelCandidates>d__146.MoveNext()",
+          "samples": 140,
+          "sampleMsPerFrame": 4.655233333333551
+        },
+        {
+          "method": "Lumyte.Maps.MapSession.RecordLabel(class Lumyte.Graphics.Drawing2D.DrawingCanvas2D,class Lumyte.Graphics.Text.TextLayout2D,class Lumyte.Maps.MapLabelStyle,value class System.Numerics.Vector2,value class GlyphPlacement[],class LabelCollisionIndex,class System.Action,class System.Action`1<value class LabelBox>)",
+          "samples": 121,
+          "sampleMsPerFrame": 4.023451666666855
+        },
+        {
+          "method": "Lumyte.Maps.MapSession+<>c__DisplayClass168_4.<UpdateDrawingScene>b__2(int32,class Lumyte.Graphics.Text.TextLayout2D,class Lumyte.Maps.MapLabelStyle,value class System.Numerics.Vector2,value class GlyphPlacement[],value class Lumyte.Graphics.Drawing2D.DrawingOffset2D)",
+          "samples": 97,
+          "sampleMsPerFrame": 3.225411666666817
+        },
+        {
+          "method": "Lumyte.Maps.MapSession+<>c__DisplayClass161_1.<RecordLabels>b__1()",
+          "samples": 97,
+          "sampleMsPerFrame": 3.225411666666817
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.DrawingScene2D.Borrow()",
+          "samples": 60,
+          "sampleMsPerFrame": 1.9951000000000931
+        },
+        {
+          "method": "Lumyte.Resources.ResourceLease`1[System.__Canon].get_Value()",
+          "samples": 54,
+          "sampleMsPerFrame": 1.7955900000000837
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.ImageResourceRegistry2D.Retain(class System.Collections.Generic.IEnumerable`1<class Lumyte.Graphics.Drawing2D.DrawList2D>)",
+          "samples": 53,
+          "sampleMsPerFrame": 1.7623383333334155
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.DrawingPacketStore2D.Retain(class System.Collections.Generic.IEnumerable`1<class Lumyte.Graphics.Drawing2D.DrawList2D>)",
+          "samples": 34,
+          "sampleMsPerFrame": 1.1305566666667195
+        },
+        {
+          "method": "Lumyte.Graphics.Text.TextDrawingContext2D.GetDrawing(class Lumyte.Graphics.Text.GlyphRun2D,float32,class Lumyte.Graphics.Text.GlyphRunStyle2D)",
+          "samples": 28,
+          "sampleMsPerFrame": 0.9310466666667101
+        },
+        {
+          "method": "Lumyte.Maps.MapSession.UpdateSceneLabel(class Lumyte.Maps.MapDrawingScene2D,value class LabelKey,class Lumyte.Graphics.Text.TextLayout2D,class Lumyte.Maps.MapLabelStyle,value class System.Numerics.Vector2,value class GlyphPlacement[],value class Lumyte.Graphics.Drawing2D.DrawingOffset2D,int32,class System.Collections.Generic.HashSet`1<value class LabelKey>,class System.Collections.Generic.HashSet`1<value class TileKey>)",
+          "samples": 26,
+          "sampleMsPerFrame": 0.8645433333333737
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.DrawingPacketStore2D+Entry.Retain()",
+          "samples": 23,
+          "sampleMsPerFrame": 0.764788333333369
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.DrawingContentGraph2D+<Sources>d__0.MoveNext()",
+          "samples": 22,
+          "sampleMsPerFrame": 0.7315366666667008
+        }
+      ],
+      "renderSelf": [
+        {
+          "method": "Lumyte.UI.Application.UiApplicationDriver.WaitForWork(class Lumyte.UI.Application.UiApplicationDispatcher,value class System.TimeSpan)",
+          "samples": 78,
+          "sampleMsPerFrame": 2.593630000000121
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12RenderEncoder.PrepareDraw(bool,bool)",
+          "samples": 53,
+          "sampleMsPerFrame": 1.7623383333334155
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12Device.CreateBuffer(class Lumyte.Graphics.Abstractions.BufferDesc`1<!!0>)",
+          "samples": 36,
+          "sampleMsPerFrame": 1.197060000000056
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.DrawRecordPage2D.FindCopy(class System.Collections.Generic.List`1<value class System.Numerics.Vector4>,unsigned int32,unsigned int32,unsigned int32&,value class System.ValueTuple`2<int32,unsigned int64>&)",
+          "samples": 15,
+          "sampleMsPerFrame": 0.4987750000000233
+        },
+        {
+          "method": "Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32)",
+          "samples": 13,
+          "sampleMsPerFrame": 0.43227166666668687
+        },
+        {
+          "method": "Lumyte.Graphics.Pipelines.CompiledGraphicsPipeline..ctor(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Pipelines.GraphicsPipelinePass[],class System.Collections.Generic.IReadOnlyList`1<int32>,class Lumyte.Graphics.Pipelines.GraphicsPipelineResource[],class System.Collections.Generic.HashSet`1<class Lumyte.Graphics.Pipelines.GraphicsPipelineResource>,value class Lumyte.Graphics.Pipelines.GraphicsPipelineUse[],class System.Collections.Generic.HashSet`1<int32>[],value class Lumyte.Graphics.Pipelines.GraphicsPipelineRun,class Lumyte.Graphics.Pipelines.GraphicsPipelineCaptureOptions)",
+          "samples": 10,
+          "sampleMsPerFrame": 0.33251666666668217
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12Buffer`1[System.Numerics.Vector4].Dispose()",
+          "samples": 9,
+          "sampleMsPerFrame": 0.299265000000014
+        },
+        {
+          "method": "Lumyte.Graphics.Pipelines.CompiledGraphicsPipeline.FollowingReaderScope(class System.Collections.Generic.IReadOnlyList`1<class Lumyte.Graphics.Pipelines.GraphicsPipelinePass>,int32,value class Lumyte.Graphics.Pipelines.GraphicsPipelineUse,value class Lumyte.Graphics.Pipelines.GraphicsPipelineUse[])",
+          "samples": 9,
+          "sampleMsPerFrame": 0.299265000000014
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.GeometryIndex2D.TryBuild(class System.Collections.Generic.List`1<value class System.Numerics.Vector4>,int32,int32,bool,int32&)",
+          "samples": 8,
+          "sampleMsPerFrame": 0.26601333333334576
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12ShaderDataBuffer`1[Lumyte.Graphics.Drawing2D.DrawImageMetadata2D].Dispose()",
+          "samples": 6,
+          "sampleMsPerFrame": 0.19951000000000932
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12CommandBuffer.BeginRenderNative(class Lumyte.Graphics.Abstractions.RenderColorAttachmentDesc[],class Lumyte.Graphics.Abstractions.RenderDepthStencilAttachmentDesc)",
+          "samples": 4,
+          "sampleMsPerFrame": 0.13300666666667288
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12ShaderBinding..ctor(class Lumyte.Graphics.Direct3D12.Direct3D12Device,class Lumyte.Graphics.Direct3D12.Direct3D12ArgumentTable,class Lumyte.Graphics.Abstractions.IShaderReference[])",
+          "samples": 4,
+          "sampleMsPerFrame": 0.13300666666667288
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.NativeObject.Dispose()",
+          "samples": 4,
+          "sampleMsPerFrame": 0.13300666666667288
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12RenderEncoder.SetArguments(!!0&)",
+          "samples": 4,
+          "sampleMsPerFrame": 0.13300666666667288
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12ShaderBinding.Write(class Lumyte.Graphics.Abstractions.IShaderReference)",
+          "samples": 3,
+          "sampleMsPerFrame": 0.09975500000000466
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12CommandBuffer.BufferBarrierNative(class Lumyte.Graphics.Direct3D12.Direct3D12Buffer`1<!!0>,class Lumyte.Graphics.Abstractions.BufferBarrierDesc`1<!!0>)",
+          "samples": 3,
+          "sampleMsPerFrame": 0.09975500000000466
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.GeometryDraws2D.Build(class Lumyte.Graphics.Drawing2D.DrawingProgram2D,unsigned int32,class Lumyte.Graphics.Drawing2D.DrawingCommand2D,value class Lumyte.Graphics.Abstractions.ScissorRect,value class System.Numerics.Matrix3x2)",
+          "samples": 3,
+          "sampleMsPerFrame": 0.09975500000000466
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12CommandBuffer.TextureBarrierNative(class Lumyte.Graphics.Direct3D12.Direct3D12Texture,class Lumyte.Graphics.Abstractions.TextureBarrierDesc)",
+          "samples": 3,
+          "sampleMsPerFrame": 0.09975500000000466
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.RenderGraph.DrawingScanlineSceneState+<>c__DisplayClass19_0.<Eligible>b__0(class Lumyte.Graphics.Drawing2D.DrawingCommand2D)",
+          "samples": 2,
+          "sampleMsPerFrame": 0.06650333333333644
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12ShaderDataBuffer`1[Lumyte.Graphics.Drawing2D.DrawRecord2D].MapAsync(value class System.Threading.CancellationToken)",
+          "samples": 2,
+          "sampleMsPerFrame": 0.06650333333333644
+        },
+        {
+          "method": "Lumyte.Graphics.Text.Parley.ParleyTextEngine2D.CreateNativeLayout(class Lumyte.Graphics.Text.Parley.Utf8Text2D,class System.String,class Lumyte.Graphics.Text.Parley.ParleyTextOptions2D,unsigned int32,unsigned int32[],value class Lumyte.Graphics.Text.Parley.Interop.LpFeature[],value class Lumyte.Graphics.Text.Parley.Interop.LpVariation[],value class Lumyte.Graphics.Text.Parley.Interop.LpSpan[],class System.Collections.Generic.IReadOnlyList`1<class Lumyte.Graphics.Drawing2D.PaintGraph2D>)",
+          "samples": 2,
+          "sampleMsPerFrame": 0.06650333333333644
+        },
+        {
+          "method": "Lumyte.Graphics.Text.Parley.ParleyUnicodeGlyphSource2D.LoadRange(int32,int32)",
+          "samples": 2,
+          "sampleMsPerFrame": 0.06650333333333644
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.FillMethodRenderer2D.RecordScanlineBatch(class Lumyte.Graphics.Abstractions.IGraphicsCommandBuffer,class ScanlineBatch)",
+          "samples": 2,
+          "sampleMsPerFrame": 0.06650333333333644
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12ComputeEncoder.SetArguments(!!0&)",
+          "samples": 2,
+          "sampleMsPerFrame": 0.06650333333333644
+        }
+      ],
+      "outsideRenderSelf": [
+        {
+          "method": "Lumyte.Maps.MapSession.ComputeRecordingCost(class Entry,class Lumyte.Maps.MapStyleLayer,int64,int64)",
+          "samples": 224,
+          "sampleMsPerFrame": 7.448373333333681
+        },
+        {
+          "method": "Lumyte.Maps.MapSession+<LabelCandidates>d__146.MoveNext()",
+          "samples": 104,
+          "sampleMsPerFrame": 3.458173333333495
+        },
+        {
+          "method": "Lumyte.Maps.MapSession.RecordLabel(class Lumyte.Graphics.Drawing2D.DrawingCanvas2D,class Lumyte.Graphics.Text.TextLayout2D,class Lumyte.Maps.MapLabelStyle,value class System.Numerics.Vector2,value class GlyphPlacement[],class LabelCollisionIndex,class System.Action,class System.Action`1<value class LabelBox>)",
+          "samples": 22,
+          "sampleMsPerFrame": 0.7315366666667008
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.DrawingContentGraph2D+<Sources>d__0.MoveNext()",
+          "samples": 15,
+          "sampleMsPerFrame": 0.4987750000000233
+        },
+        {
+          "method": "Lumyte.Graphics.Text.TextDrawingContext2D.Resolve(value class Lumyte.Graphics.Text.GlyphPlacement2D,class Lumyte.Graphics.Drawing2D.PaintGraph2D,class Lumyte.Graphics.Text.GlyphRunStyle2D,float32,int32)",
+          "samples": 13,
+          "sampleMsPerFrame": 0.43227166666668687
+        },
+        {
+          "method": "Lumyte.Maps.MapLabelStyle.TryGet(class Lumyte.Maps.MapTileFeature,class Lumyte.Graphics.Text.TextLayout2D&,int64&)",
+          "samples": 11,
+          "sampleMsPerFrame": 0.3657683333333504
+        },
+        {
+          "method": "Lumyte.Maps.MapSession.RecordLabels(class Lumyte.Graphics.Drawing2D.DrawingCanvas2D,class Lumyte.Maps.MapStyleLayer,value class DrawItem,value class Placement,int32,float64,float64,class LabelCollisionIndex,class System.Action`6<int32,class Lumyte.Graphics.Text.TextLayout2D,class Lumyte.Maps.MapLabelStyle,value class System.Numerics.Vector2,value class GlyphPlacement[],value class Lumyte.Graphics.Drawing2D.DrawingOffset2D>,class System.Action`1<value class LabelBox>)",
+          "samples": 9,
+          "sampleMsPerFrame": 0.299265000000014
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.ImageResourceRegistry2D.Retain(class System.Collections.Generic.IEnumerable`1<class Lumyte.Graphics.Drawing2D.DrawList2D>)",
+          "samples": 8,
+          "sampleMsPerFrame": 0.26601333333334576
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12Queue.Submit(class Lumyte.Graphics.Abstractions.QueueSubmitDesc)",
+          "samples": 5,
+          "sampleMsPerFrame": 0.16625833333334109
+        },
+        {
+          "method": "Lumyte.Graphics.Text.Parley.ParleyUnicodeGlyphSource2D.LoadRange(int32,int32)",
+          "samples": 4,
+          "sampleMsPerFrame": 0.13300666666667288
+        },
+        {
+          "method": "Lumyte.Graphics.Text.Parley.ParleyTextEngine2D.CreateNativeLayout(class Lumyte.Graphics.Text.Parley.Utf8Text2D,class System.String,class Lumyte.Graphics.Text.Parley.ParleyTextOptions2D,unsigned int32,unsigned int32[],value class Lumyte.Graphics.Text.Parley.Interop.LpFeature[],value class Lumyte.Graphics.Text.Parley.Interop.LpVariation[],value class Lumyte.Graphics.Text.Parley.Interop.LpSpan[],class System.Collections.Generic.IReadOnlyList`1<class Lumyte.Graphics.Drawing2D.PaintGraph2D>)",
+          "samples": 4,
+          "sampleMsPerFrame": 0.13300666666667288
+        },
+        {
+          "method": "Lumyte.Graphics.Text.TextDrawingContext2D.GetDrawing(class Lumyte.Graphics.Text.GlyphRun2D,float32,class Lumyte.Graphics.Text.GlyphRunStyle2D)",
+          "samples": 3,
+          "sampleMsPerFrame": 0.09975500000000466
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12Device.CreateBuffer(class Lumyte.Graphics.Abstractions.BufferDesc`1<!!0>)",
+          "samples": 3,
+          "sampleMsPerFrame": 0.09975500000000466
+        },
+        {
+          "method": "Lumyte.Graphics.Text.TextDrawingContext2D+<>c.<get_Statistics>b__21_2(class Asset)",
+          "samples": 2,
+          "sampleMsPerFrame": 0.06650333333333644
+        },
+        {
+          "method": "Lumyte.Graphics.Text.Parley.ParleyTextEngine2D.AddFont(value class System.ReadOnlySpan`1<unsigned int8>)",
+          "samples": 2,
+          "sampleMsPerFrame": 0.06650333333333644
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12CommandBuffer.CopyBufferTextureNative(class Lumyte.Graphics.Abstractions.BufferTextureCopyLayout,class Lumyte.Graphics.Abstractions.TextureCopyRegion,bool)",
+          "samples": 2,
+          "sampleMsPerFrame": 0.06650333333333644
+        },
+        {
+          "method": "Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32)",
+          "samples": 2,
+          "sampleMsPerFrame": 0.06650333333333644
+        },
+        {
+          "method": "Lumyte.Maps.MapSession.Eligible(class Lumyte.Maps.MapTileFeature,class Lumyte.Maps.MapStyleLayer,bool)",
+          "samples": 1,
+          "sampleMsPerFrame": 0.03325166666666822
+        },
+        {
+          "method": "Lumyte.Graphics.Text.TextDrawingContext2D+<AdvanceAsync>d__22.MoveNext()",
+          "samples": 1,
+          "sampleMsPerFrame": 0.03325166666666822
+        },
+        {
+          "method": "Lumyte.Maps.MapSession.ValidateRecordingBudget(class System.Collections.Generic.List`1<value class DrawItem>)",
+          "samples": 1,
+          "sampleMsPerFrame": 0.03325166666666822
+        },
+        {
+          "method": "Lumyte.Maps.MapSession+LabelCollisionIndex.Intersects(value class LabelBox)",
+          "samples": 1,
+          "sampleMsPerFrame": 0.03325166666666822
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.PrecomputedPath2D..ctor(class Lumyte.Graphics.Drawing2D.Path2D,float32,int64,value class System.Threading.CancellationToken)",
+          "samples": 1,
+          "sampleMsPerFrame": 0.03325166666666822
+        },
+        {
+          "method": "Lumyte.UI.Application.UiApplicationDriver.WaitForWork(class Lumyte.UI.Application.UiApplicationDispatcher,value class System.TimeSpan)",
+          "samples": 1,
+          "sampleMsPerFrame": 0.03325166666666822
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12Submission.Dispose()",
+          "samples": 1,
+          "sampleMsPerFrame": 0.03325166666666822
+        }
+      ],
+      "allocationSites": [
+        {
+          "site": "mtsdf-worker | Season.MSDF.PerpendicularDistanceSelectorBase | Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32) <- Lumyte.Graphics.Text.UnicodeMtsdfBlock2D.Generate(class Lumyte.Graphics.Text.UnicodeGlyphSource2D,int32,int32,float32,float32,int32)",
+          "bytes": 1605963648
+        },
+        {
+          "site": "mtsdf-worker | System.Single[] | Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32) <- Lumyte.Graphics.Text.UnicodeMtsdfBlock2D.Generate(class Lumyte.Graphics.Text.UnicodeGlyphSource2D,int32,int32,float32,float32,int32)",
+          "bytes": 748056872
+        },
+        {
+          "site": "mtsdf-worker | System.Double[] | Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32) <- Lumyte.Graphics.Text.UnicodeMtsdfBlock2D.Generate(class Lumyte.Graphics.Text.UnicodeGlyphSource2D,int32,int32,float32,float32,int32)",
+          "bytes": 714978472
+        },
+        {
+          "site": "mtsdf-worker | System.Byte[] | Lumyte.Graphics.Text.Parley.ParleyTextEngine2D.AddFont(value class System.ReadOnlySpan`1<unsigned int8>) <- Lumyte.Graphics.Text.Parley.ParleyUnicodeGlyphSource2D.LoadRange(int32,int32) <- Lumyte.Graphics.Text.UnicodeMtsdfBlock2D.Generate(class Lumyte.Graphics.Text.UnicodeGlyphSource2D,int32,int32,float32,float32,int32)",
+          "bytes": 466799392
+        },
+        {
+          "site": "mtsdf-worker | Season.MSDF.MultiDistanceSelector | Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32) <- Lumyte.Graphics.Text.UnicodeMtsdfBlock2D.Generate(class Lumyte.Graphics.Text.UnicodeGlyphSource2D,int32,int32,float32,float32,int32)",
+          "bytes": 466180472
+        },
+        {
+          "site": "mtsdf-worker | AC | Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32) <- Lumyte.Graphics.Text.UnicodeMtsdfBlock2D.Generate(class Lumyte.Graphics.Text.UnicodeGlyphSource2D,int32,int32,float32,float32,int32)",
+          "bytes": 383098168
+        },
+        {
+          "site": "mtsdf-worker | BC | Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32) <- Lumyte.Graphics.Text.UnicodeMtsdfBlock2D.Generate(class Lumyte.Graphics.Text.UnicodeGlyphSource2D,int32,int32,float32,float32,int32)",
+          "bytes": 223043920
+        },
+        {
+          "site": "mtsdf-worker | Season.MSDF.MultiAndTrueDistanceSelector | Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32) <- Lumyte.Graphics.Text.UnicodeMtsdfBlock2D.Generate(class Lumyte.Graphics.Text.UnicodeGlyphSource2D,int32,int32,float32,float32,int32)",
+          "bytes": 185954360
+        },
+        {
+          "site": "scene-render | System.String | Lumyte.Graphics.Direct3D12.Direct3D12GraphicsPipeline.Resolve(class Lumyte.Graphics.Direct3D12.RenderStateSnapshot,value class Lumyte.Graphics.Abstractions.TextureFormat[],value class System.Nullable`1<value class Lumyte.Graphics.Abstractions.TextureFormat>,value class System.Nullable`1<value class Lumyte.Graphics.Abstractions.IndexFormat>) <- Lumyte.Graphics.Direct3D12.Direct3D12RenderEncoder.PrepareDraw(bool,bool) <- Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPacketCommandBuffer2D+<>c__DisplayClass30_0.<AppendRun>b__3(class Lumyte.Graphics.Pipelines.GraphicsPipelineContext)",
+          "bytes": 184802008
+        },
+        {
+          "site": "mtsdf-worker | Season.MSDF.MultiAndTrueDistanceSelector[] | Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32) <- Lumyte.Graphics.Text.UnicodeMtsdfBlock2D.Generate(class Lumyte.Graphics.Text.UnicodeGlyphSource2D,int32,int32,float32,float32,int32)",
+          "bytes": 66226216
+        },
+        {
+          "site": "scene-render | System.Numerics.Vector4[] | Lumyte.Graphics.Drawing2D.GeometryIndex2D.TryBuild(class System.Collections.Generic.List`1<value class System.Numerics.Vector4>,int32,int32,bool,int32&) <- Lumyte.Graphics.Drawing2D.DrawingProgram2D.Path(class Lumyte.Graphics.Drawing2D.Path2D,value class Lumyte.Graphics.Drawing2D.FillRule2D,value class System.Numerics.Matrix3x2,bool) <- Lumyte.Graphics.Drawing2D.DrawingProgram2D.Compile(class Lumyte.Graphics.Drawing2D.DrawingCommand2D)",
+          "bytes": 65816024
+        },
+        {
+          "site": "mtsdf-worker | System.Int32[] | Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32) <- Lumyte.Graphics.Text.UnicodeMtsdfBlock2D.Generate(class Lumyte.Graphics.Text.UnicodeGlyphSource2D,int32,int32,float32,float32,int32)",
+          "bytes": 47562680
+        },
+        {
+          "site": "scene-render | System.Numerics.Vector4[] | Lumyte.Graphics.Drawing2D.DrawingProgram2D.Path(class Lumyte.Graphics.Drawing2D.Path2D,value class Lumyte.Graphics.Drawing2D.FillRule2D,value class System.Numerics.Matrix3x2,bool) <- Lumyte.Graphics.Drawing2D.DrawingProgram2D.Compile(class Lumyte.Graphics.Drawing2D.DrawingCommand2D) <- Lumyte.Graphics.Drawing2D.DrawingRecordCompiler2D.Compile(class Lumyte.Graphics.Drawing2D.DrawList2D,class Lumyte.Graphics.Drawing2D.DrawingTargetInfo2D,class Lumyte.Graphics.Abstractions.DeviceCaps,value class System.Threading.CancellationToken,class System.Action`2<int32,class Lumyte.Graphics.Abstractions.IGraphicsTextureView>)",
+          "bytes": 44406344
+        },
+        {
+          "site": "scene-render | <>c__DisplayClass18_2 | Lumyte.Graphics.Drawing2D.RenderGraph.DrawingScanlineSceneState.Append(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentScene2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,class Lumyte.Graphics.Abstractions.DeviceCaps,value class System.Threading.CancellationToken,class System.Predicate`1<value class Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D>) <- Lumyte.Graphics.Drawing2D.RenderGraph.DrawingRasterCacheSceneState2D.Append(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentScene2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,class Lumyte.Graphics.Abstractions.DeviceCaps,value class System.Threading.CancellationToken,class System.Predicate`1<value class Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D>) <- Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPacketCommandBuffer2D.Append(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentScene2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,class Lumyte.Graphics.Abstractions.DeviceCaps,value class System.Threading.CancellationToken,class System.Predicate`1<value class Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D>)",
+          "bytes": 43156648
+        },
+        {
+          "site": "scene-render | Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D[] | Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPacketCommandBuffer2D.Append(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentScene2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,class Lumyte.Graphics.Abstractions.DeviceCaps,value class System.Threading.CancellationToken,class System.Predicate`1<value class Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D>) <- Lumyte.Graphics.Drawing2D.RenderGraph.DrawingRasterCacheSceneState2D.Append(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentScene2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,class Lumyte.Graphics.Abstractions.DeviceCaps,value class System.Threading.CancellationToken,class System.Predicate`1<value class Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D>) <- Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentSceneState2D.Append(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentScene2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,class Lumyte.Graphics.Abstractions.DeviceCaps,value class System.Threading.CancellationToken,class System.Predicate`1<value class Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D>)",
+          "bytes": 40998024
+        },
+        {
+          "site": "other/unattributed | Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D[] | Lumyte.Graphics.Drawing2D.DrawingScene2D.EnsurePlan() <- Lumyte.Graphics.Drawing2D.DrawingScene2D.Borrow() <- Lumyte.Maps.Sample.MapSceneViewportProfile+<>c__DisplayClass1_2.<RunSingleAsync>b__4(class Lumyte.UI.UiSurface)",
+          "bytes": 40453360
+        }
+      ]
+    },
+    {
+      "phase": "pan-repeat",
+      "frames": 60,
+      "frameWall": {
+        "count": 60,
+        "sum": 2903.9852000000537,
+        "mean": 48.39975333333423,
+        "p50": 46.83269999999902,
+        "p95": 58.92710000000079
+      },
+      "renderWall": {
+        "count": 60,
+        "sum": 1783.6919999999227,
+        "mean": 29.72819999999871,
+        "p50": 28.784899999998743,
+        "p95": 39.58749999999418
+      },
+      "commandReadyWall": {
+        "count": 60,
+        "sum": 730.2914000000019,
+        "mean": 12.171523333333365,
+        "p50": 10.861499999999069,
+        "p95": 19.680399999997462
+      },
+      "declarationWall": {
+        "count": 60,
+        "sum": 294.57039999990957,
+        "mean": 4.90950666666516,
+        "p50": 4.403599999990547,
+        "p95": 7.968899999992573
+      },
+      "beforeRenderWall": {
+        "count": 60,
+        "sum": 1110.434100000086,
+        "mean": 18.507235000001433,
+        "p50": 18.00470000000496,
+        "p95": 23.190299999987474
+      },
+      "graphStages": [
+        {
+          "stage": 7,
+          "duration": {
+            "count": 60,
+            "sum": 0.4914000000280794,
+            "mean": 0.00819000000046799,
+            "p50": 0.007700000001932494,
+            "p95": 0.010999999998603016
+          }
+        },
+        {
+          "stage": 2,
+          "duration": {
+            "count": 60,
+            "sum": 7.903499999971245,
+            "mean": 0.13172499999952075,
+            "p50": 0.08879999999771826,
+            "p95": 0.1352000000042608
+          }
+        },
+        {
+          "stage": 3,
+          "duration": {
+            "count": 60,
+            "sum": 1.47639999994135,
+            "mean": 0.024606666665689166,
+            "p50": 0.023300000000745058,
+            "p95": 0.029999999998835847
+          }
+        },
+        {
+          "stage": 4,
+          "duration": {
+            "count": 60,
+            "sum": 10.113100000002305,
+            "mean": 0.1685516666667051,
+            "p50": 0.09430000001157168,
+            "p95": 0.48040000000037253
+          }
+        },
+        {
+          "stage": 1,
+          "duration": {
+            "count": 60,
+            "sum": 21.35040000002482,
+            "mean": 0.35584000000041366,
+            "p50": 0.24170000001322478,
+            "p95": 0.6506999999983236
+          }
+        },
+        {
+          "stage": 6,
+          "duration": {
+            "count": 283,
+            "sum": 11.949999999938882,
+            "mean": 0.042226148409678026,
+            "p50": 0.0031999999919207767,
+            "p95": 0.19989999999233987
+          }
+        },
+        {
+          "stage": 5,
+          "duration": {
+            "count": 60,
+            "sum": 413.60100000003877,
+            "mean": 6.8933500000006465,
+            "p50": 6.222099999999045,
+            "p95": 11.276400000002468
+          }
+        }
+      ],
+      "gcPauseMs": 112.494200000001,
+      "renderGcPauseMs": 47.77390000001469,
+      "estimatedAllocatedBytes": 1467289008,
+      "allocationContexts": {
+        "map-update": 167549232,
+        "other/unattributed": 173773320,
+        "scene-render": 532998712,
+        "mtsdf-worker": 592967744
+      },
+      "renderAllocations": [
+        {
+          "type": "System.String",
+          "bytes": 202050712
+        },
+        {
+          "type": "Season.MSDF.PerpendicularDistanceSelectorBase",
+          "bytes": 131960648
+        },
+        {
+          "type": "System.Single[]",
+          "bytes": 60389488
+        },
+        {
+          "type": "Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D[]",
+          "bytes": 55517376
+        },
+        {
+          "type": "System.Double[]",
+          "bytes": 53756704
+        },
+        {
+          "type": "Season.MSDF.MultiDistanceSelector",
+          "bytes": 40729192
+        },
+        {
+          "type": "AC",
+          "bytes": 32291336
+        },
+        {
+          "type": "System.ValueTuple`2[Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPacketCommandBuffer2D+Packet,Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D][]",
+          "bytes": 24210216
+        },
+        {
+          "type": "BC",
+          "bytes": 18543480
+        },
+        {
+          "type": "System.Int32[]",
+          "bytes": 16257952
+        },
+        {
+          "type": "Season.MSDF.MultiAndTrueDistanceSelector",
+          "bytes": 15997368
+        },
+        {
+          "type": "<Placements>d__10",
+          "bytes": 14362616
+        },
+        {
+          "type": "System.IntPtr",
+          "bytes": 13320016
+        },
+        {
+          "type": "Lumyte.Graphics.Drawing2D.FillRectCommand2D",
+          "bytes": 13100968
+        },
+        {
+          "type": "<>c__DisplayClass17_0",
+          "bytes": 11701840
+        },
+        {
+          "type": "Entry[Lumyte.Graphics.Drawing2D.DrawingNodeId2D][]",
+          "bytes": 9901272
+        },
+        {
+          "type": "Lumyte.Graphics.Shared.ShaderRootArguments",
+          "bytes": 8843096
+        },
+        {
+          "type": "System.String[]",
+          "bytes": 7778552
+        },
+        {
+          "type": "System.Numerics.Vector4[]",
+          "bytes": 6972968
+        },
+        {
+          "type": "<>c__DisplayClass18_2",
+          "bytes": 6708376
+        },
+        {
+          "type": "<>c__DisplayClass27_3",
+          "bytes": 5778704
+        },
+        {
+          "type": "Entry[System.Int32][]",
+          "bytes": 5758440
+        },
+        {
+          "type": "Entry[Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineComponent2D,System.Int32][]",
+          "bytes": 5559352
+        },
+        {
+          "type": "<GetEnumerator>d__8",
+          "bytes": 5465616
+        },
+        {
+          "type": "<>c__DisplayClass27_4",
+          "bytes": 5012472
+        },
+        {
+          "type": "Entry[System.ValueTuple`2[Lumyte.Graphics.Drawing2D.DrawingNodeId2D,System.Int32]][]",
+          "bytes": 4864304
+        },
+        {
+          "type": "Enumerator[Lumyte.Graphics.Pipelines.GraphicsPipelineResource]",
+          "bytes": 4576944
+        },
+        {
+          "type": "Season.MSDF.MultiAndTrueDistanceSelector[]",
+          "bytes": 4157128
+        },
+        {
+          "type": "Lumyte.Graphics.Pipelines.GraphicsPipelineUse[]",
+          "bytes": 4044536
+        },
+        {
+          "type": "System.ValueTuple`2[System.Int32,Lumyte.Graphics.Pipelines.GraphicsPipelineUse][]",
+          "bytes": 3625944
+        },
+        {
+          "type": "System.Collections.Generic.List`1[Season.MSDF.MultiAndTrueDistanceSelector]",
+          "bytes": 3411768
+        },
+        {
+          "type": "IListSkipTakeIterator`1[Lumyte.Graphics.Drawing2D.PathSegment2D]",
+          "bytes": 3300856
+        },
+        {
+          "type": "System.Collections.Generic.Dictionary`2[Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineComponent2D,System.Int32]",
+          "bytes": 3230232
+        },
+        {
+          "type": "Lumyte.Graphics.Abstractions.TextureFormat",
+          "bytes": 2659984
+        },
+        {
+          "type": "Entry[Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPacketRange2D][]",
+          "bytes": 2592904
+        },
+        {
+          "type": "System.SZGenericArrayEnumerator`1[Lumyte.Graphics.Abstractions.TextureFormat]",
+          "bytes": 2561376
+        },
+        {
+          "type": "System.ValueTuple`2[Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentSceneState2D+Lane,Lumyte.Graphics.Drawing2D.DrawingNodeId2D][]",
+          "bytes": 2484744
+        },
+        {
+          "type": "Entry[Lumyte.Graphics.Direct3D12.Direct3D12ShaderBinding][]",
+          "bytes": 2364624
+        },
+        {
+          "type": "Entry[Lumyte.Graphics.Pipelines.GraphicsPipelineResource,System.ValueTuple`2[Lumyte.Graphics.Abstractions.TextureState,Lumyte.Graphics.Abstractions.BarrierScope]][]",
+          "bytes": 2301688
+        },
+        {
+          "type": "System.Collections.Generic.HashSet`1[System.Single]",
+          "bytes": 2237472
+        }
+      ],
+      "outsideRenderAllocations": [
+        {
+          "type": "System.Byte[]",
+          "bytes": 68371232
+        },
+        {
+          "type": "Season.MSDF.PerpendicularDistanceSelectorBase",
+          "bytes": 57562360
+        },
+        {
+          "type": "Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D[]",
+          "bytes": 54724192
+        },
+        {
+          "type": "<>c__DisplayClass161_1",
+          "bytes": 32568616
+        },
+        {
+          "type": "<>c__DisplayClass145_0",
+          "bytes": 32427704
+        },
+        {
+          "type": "System.Action",
+          "bytes": 27477024
+        },
+        {
+          "type": "System.Single[]",
+          "bytes": 24651008
+        },
+        {
+          "type": "System.Double[]",
+          "bytes": 22167512
+        },
+        {
+          "type": "Entry[Lumyte.Graphics.Drawing2D.DrawList2D][]",
+          "bytes": 18581280
+        },
+        {
+          "type": "OfTypeIterator`1[Lumyte.Graphics.Drawing2D.ContentReferenceCommand2D]",
+          "bytes": 17174608
+        },
+        {
+          "type": "Season.MSDF.MultiDistanceSelector",
+          "bytes": 15762768
+        },
+        {
+          "type": "System.ArrayEnumerator",
+          "bytes": 14019712
+        },
+        {
+          "type": "AC",
+          "bytes": 11509160
+        },
+        {
+          "type": "System.SZGenericArrayEnumerator`1[Lumyte.Graphics.Drawing2D.ContentReferenceCommand2D+Instance]",
+          "bytes": 11220848
+        },
+        {
+          "type": "<>c__DisplayClass164_0",
+          "bytes": 9895592
+        },
+        {
+          "type": "SpatialBranch",
+          "bytes": 9580736
+        },
+        {
+          "type": "<>c__DisplayClass152_0",
+          "bytes": 7344240
+        },
+        {
+          "type": "<>c__DisplayClass27_0",
+          "bytes": 7127592
+        },
+        {
+          "type": "Season.MSDF.MultiAndTrueDistanceSelector",
+          "bytes": 6824024
+        },
+        {
+          "type": "BC",
+          "bytes": 6819208
+        },
+        {
+          "type": "OfTypeIterator`1[Lumyte.Graphics.Drawing2D.DrawImageCommand2D]",
+          "bytes": 6676736
+        },
+        {
+          "type": "<>c__DisplayClass168_4",
+          "bytes": 6181888
+        },
+        {
+          "type": "PacketKey",
+          "bytes": 5219432
+        },
+        {
+          "type": "System.Int32[]",
+          "bytes": 5003216
+        },
+        {
+          "type": "System.Numerics.Vector2[]",
+          "bytes": 4481040
+        },
+        {
+          "type": "System.ValueTuple`2[Lumyte.Graphics.Text.TextDrawingContext2D+Asset,System.Int32]",
+          "bytes": 4463952
+        },
+        {
+          "type": "Lumyte.Graphics.Drawing2D.PathSegment2D[]",
+          "bytes": 4367496
+        },
+        {
+          "type": "System.Comparison`1[Lumyte.Graphics.Drawing2D.DrawingScene2D+SpatialBranch]",
+          "bytes": 4360880
+        },
+        {
+          "type": "Key",
+          "bytes": 3727096
+        },
+        {
+          "type": "Enumerator[Lumyte.Graphics.Drawing2D.DrawList2D]",
+          "bytes": 3585968
+        },
+        {
+          "type": "AppendPrepend1Iterator`1[Lumyte.Graphics.Drawing2D.DrawingSceneClip2D]",
+          "bytes": 3410576
+        },
+        {
+          "type": "Lumyte.Mathematics.Colors.SRgba`1[System.Single]",
+          "bytes": 3405248
+        },
+        {
+          "type": "Lumyte.Graphics.Drawing2D.DrawList2D[]",
+          "bytes": 3302992
+        },
+        {
+          "type": "Lumyte.Graphics.Drawing2D.DrawingPacketId2D[]",
+          "bytes": 3190304
+        },
+        {
+          "type": "Lumyte.Graphics.Drawing2D.DrawingSceneClip2D[]",
+          "bytes": 2997032
+        },
+        {
+          "type": "System.ValueTuple`3[Lumyte.Graphics.Drawing2D.DrawingScene2D+Node,System.Numerics.Matrix3x2,Lumyte.Graphics.Drawing2D.Path2D][]",
+          "bytes": 2443720
+        },
+        {
+          "type": "GlyphPlacement[]",
+          "bytes": 2354848
+        },
+        {
+          "type": "Entry[Lumyte.Maps.MapDrawingScene2D+LabelKey][]",
+          "bytes": 2314424
+        },
+        {
+          "type": "Node[]",
+          "bytes": 2129520
+        },
+        {
+          "type": "System.IDisposable[]",
+          "bytes": 2128960
+        }
+      ],
+      "labels": 329,
+      "mapCpuMean": 18.282551666666667,
+      "gpuMean": 16.445952,
+      "gpuP50": 16.58368,
+      "gpuP95": 18.438144,
+      "generationsStart": 357,
+      "generationsEnd": 363,
+      "pendingStart": 0,
+      "pendingEnd": 2,
+      "renderInclusive": [
+        {
+          "method": "Lumyte.Graphics.Pipelines.GraphicsPipelineSession+<ExecuteCoreAsync>d__29.MoveNext()",
+          "samples": 353,
+          "sampleMsPerFrame": 11.737838333333881
+        },
+        {
+          "method": "Lumyte.Maps.Sample.MapSceneViewportProfile+<RunSingleAsync>d__1.MoveNext()",
+          "samples": 353,
+          "sampleMsPerFrame": 11.737838333333881
+        },
+        {
+          "method": "Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32)",
+          "samples": 258,
+          "sampleMsPerFrame": 8.578930000000401
+        },
+        {
+          "method": "Lumyte.Graphics.Text.UnicodeMtsdfBlock2D.Generate(class Lumyte.Graphics.Text.UnicodeGlyphSource2D,int32,int32,float32,float32,int32)",
+          "samples": 258,
+          "sampleMsPerFrame": 8.578930000000401
+        },
+        {
+          "method": "Lumyte.Graphics.Pipelines.CompiledGraphicsPipeline+RecordingEnvironment.Start(value class Lumyte.Pipelines.LogicalStageKey,int32,class RecordingEnvironment,value class Lumyte.Pipelines.PipelineStageCompletionToken)",
+          "samples": 194,
+          "sampleMsPerFrame": 6.450823333333634
+        },
+        {
+          "method": "Lumyte.Pipelines.CompiledPipelinePlan.Drain()",
+          "samples": 194,
+          "sampleMsPerFrame": 6.450823333333634
+        },
+        {
+          "method": "Lumyte.Graphics.Pipelines.CompiledGraphicsPipeline+<>c__DisplayClass62_0+<<RecordCoreAsync>g__CompleteAsync|0>d.MoveNext()",
+          "samples": 190,
+          "sampleMsPerFrame": 6.317816666666961
+        },
+        {
+          "method": "Lumyte.Graphics.Pipelines.GraphicsOwnedExecution+<ExecuteAsync>d__15.MoveNext()",
+          "samples": 190,
+          "sampleMsPerFrame": 6.317816666666961
+        },
+        {
+          "method": "Lumyte.Graphics.Pipelines.CompiledGraphicsPipeline+<ExecuteCoreAsync>d__51.MoveNext()",
+          "samples": 190,
+          "sampleMsPerFrame": 6.317816666666961
+        },
+        {
+          "method": "Lumyte.Graphics.Pipelines.CompiledGraphicsPipeline.RecordPass(class Lumyte.Graphics.Abstractions.IGraphicsCommandBuffer,int32)",
+          "samples": 175,
+          "sampleMsPerFrame": 5.819041666666938
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.RenderGraph.DrawingRenderer2D.AppendTo(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.DrawingSceneReadLease2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,value class System.Threading.CancellationToken)",
+          "samples": 146,
+          "sampleMsPerFrame": 4.85474333333356
+        },
+        {
+          "method": "Lumyte.Graphics.Pipelines.GraphicsPipelineSession+<>c__DisplayClass19_0`1[System.ValueTuple`2[System.__Canon,System.__Canon]].<ExecuteAsync>b__0(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Pipelines.GraphicsStateContext)",
+          "samples": 146,
+          "sampleMsPerFrame": 4.85474333333356
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentSceneState2D.Append(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentScene2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,class Lumyte.Graphics.Abstractions.DeviceCaps,value class System.Threading.CancellationToken,class System.Predicate`1<value class Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D>)",
+          "samples": 145,
+          "sampleMsPerFrame": 4.821491666666891
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.RenderGraph.DrawingRasterCacheSceneState2D.Append(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentScene2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,class Lumyte.Graphics.Abstractions.DeviceCaps,value class System.Threading.CancellationToken,class System.Predicate`1<value class Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D>)",
+          "samples": 110,
+          "sampleMsPerFrame": 3.657683333333504
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPacketCommandBuffer2D+<>c__DisplayClass30_0.<AppendRun>b__3(class Lumyte.Graphics.Pipelines.GraphicsPipelineContext)",
+          "samples": 110,
+          "sampleMsPerFrame": 3.657683333333504
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12RenderEncoder.PrepareDraw(bool,bool)",
+          "samples": 85,
+          "sampleMsPerFrame": 2.8263916666667988
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPacketCommandBuffer2D.Append(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentScene2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,class Lumyte.Graphics.Abstractions.DeviceCaps,value class System.Threading.CancellationToken,class System.Predicate`1<value class Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D>)",
+          "samples": 68,
+          "sampleMsPerFrame": 2.261113333333439
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.FillMethodRenderer2D+<RecordPartsAsync>d__116.MoveNext()",
+          "samples": 61,
+          "sampleMsPerFrame": 2.028351666666761
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.FillMethodRenderer2D+<RecordPreparedAsync>d__110.MoveNext()",
+          "samples": 61,
+          "sampleMsPerFrame": 2.028351666666761
+        },
+        {
+          "method": "Lumyte.UI.Application.UiApplication.RunThreadLoop()",
+          "samples": 50,
+          "sampleMsPerFrame": 1.662583333333411
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPacketCommandBuffer2D.AppendRun(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,value class System.ValueTuple`2<class Packet,value class Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D>[],class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D)",
+          "samples": 42,
+          "sampleMsPerFrame": 1.3965700000000651
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12ShaderBinding.ValidateResources()",
+          "samples": 36,
+          "sampleMsPerFrame": 1.197060000000056
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.FillMethodRenderer2D.RecordScanlineBatch(class Lumyte.Graphics.Abstractions.IGraphicsCommandBuffer,class ScanlineBatch)",
+          "samples": 36,
+          "sampleMsPerFrame": 1.197060000000056
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.RenderGraph.DrawingScanlineSceneState.Append(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentScene2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,class Lumyte.Graphics.Abstractions.DeviceCaps,value class System.Threading.CancellationToken,class System.Predicate`1<value class Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D>)",
+          "samples": 28,
+          "sampleMsPerFrame": 0.9310466666667101
+        }
+      ],
+      "outsideRenderInclusive": [
+        {
+          "method": "Lumyte.UI.Application.UiApplication.Turn()",
+          "samples": 537,
+          "sampleMsPerFrame": 17.856145000000833
+        },
+        {
+          "method": "Lumyte.UI.Application.UiApplication.RunThreadLoop()",
+          "samples": 537,
+          "sampleMsPerFrame": 17.856145000000833
+        },
+        {
+          "method": "Lumyte.UI.Application.UiApplicationDispatcher+<>c__DisplayClass12_0`1[System.ValueTuple`5[System.__Canon,System.Double,System.Int32,System.Int32,System.Int32]].<InvokeAsync>g__Run|1()",
+          "samples": 536,
+          "sampleMsPerFrame": 17.822893333334164
+        },
+        {
+          "method": "Lumyte.UI.Application.UiApplicationDispatcher.Pump()",
+          "samples": 536,
+          "sampleMsPerFrame": 17.822893333334164
+        },
+        {
+          "method": "Lumyte.Maps.Sample.MapSceneViewportProfile+<>c__DisplayClass1_2.<RunSingleAsync>b__4(class Lumyte.UI.UiSurface)",
+          "samples": 534,
+          "sampleMsPerFrame": 17.756390000000827
+        },
+        {
+          "method": "Lumyte.Maps.MapDrawingScene2D.Update()",
+          "samples": 462,
+          "sampleMsPerFrame": 15.362270000000716
+        },
+        {
+          "method": "Lumyte.Maps.MapSession.UpdateDrawingScene(class Lumyte.Maps.MapDrawingScene2D)",
+          "samples": 442,
+          "sampleMsPerFrame": 14.697236666667353
+        },
+        {
+          "method": "Lumyte.Maps.MapSession.ValidateRecordingBudget(class System.Collections.Generic.List`1<value class DrawItem>)",
+          "samples": 237,
+          "sampleMsPerFrame": 7.880645000000368
+        },
+        {
+          "method": "Lumyte.Maps.MapSession.ComputeRecordingCost(class Entry,class Lumyte.Maps.MapStyleLayer,int64,int64)",
+          "samples": 212,
+          "sampleMsPerFrame": 7.049353333333662
+        },
+        {
+          "method": "Lumyte.Maps.MapSession.RecordLabels(class Lumyte.Graphics.Drawing2D.DrawingCanvas2D,class Lumyte.Maps.MapStyleLayer,value class DrawItem,value class Placement,int32,float64,float64,class LabelCollisionIndex,class System.Action`6<int32,class Lumyte.Graphics.Text.TextLayout2D,class Lumyte.Maps.MapLabelStyle,value class System.Numerics.Vector2,value class GlyphPlacement[],value class Lumyte.Graphics.Drawing2D.DrawingOffset2D>,class System.Action`1<value class LabelBox>)",
+          "samples": 192,
+          "sampleMsPerFrame": 6.384320000000298
+        },
+        {
+          "method": "Lumyte.Graphics.Text.UnicodeMtsdfBlock2D.Generate(class Lumyte.Graphics.Text.UnicodeGlyphSource2D,int32,int32,float32,float32,int32)",
+          "samples": 113,
+          "sampleMsPerFrame": 3.757438333333509
+        },
+        {
+          "method": "Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32)",
+          "samples": 110,
+          "sampleMsPerFrame": 3.657683333333504
+        },
+        {
+          "method": "Lumyte.Maps.MapSession.RecordLabel(class Lumyte.Graphics.Drawing2D.DrawingCanvas2D,class Lumyte.Graphics.Text.TextLayout2D,class Lumyte.Maps.MapLabelStyle,value class System.Numerics.Vector2,value class GlyphPlacement[],class LabelCollisionIndex,class System.Action,class System.Action`1<value class LabelBox>)",
+          "samples": 93,
+          "sampleMsPerFrame": 3.092405000000144
+        },
+        {
+          "method": "Lumyte.Maps.MapSession+<LabelCandidates>d__146.MoveNext()",
+          "samples": 90,
+          "sampleMsPerFrame": 2.9926500000001397
+        },
+        {
+          "method": "Lumyte.Maps.MapSession+<>c__DisplayClass168_4.<UpdateDrawingScene>b__2(int32,class Lumyte.Graphics.Text.TextLayout2D,class Lumyte.Maps.MapLabelStyle,value class System.Numerics.Vector2,value class GlyphPlacement[],value class Lumyte.Graphics.Drawing2D.DrawingOffset2D)",
+          "samples": 75,
+          "sampleMsPerFrame": 2.4938750000001164
+        },
+        {
+          "method": "Lumyte.Maps.MapSession+<>c__DisplayClass161_1.<RecordLabels>b__1()",
+          "samples": 75,
+          "sampleMsPerFrame": 2.4938750000001164
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.DrawingScene2D.Borrow()",
+          "samples": 71,
+          "sampleMsPerFrame": 2.3608683333334435
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.ImageResourceRegistry2D.Retain(class System.Collections.Generic.IEnumerable`1<class Lumyte.Graphics.Drawing2D.DrawList2D>)",
+          "samples": 57,
+          "sampleMsPerFrame": 1.8953450000000884
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.DrawingPacketStore2D.Retain(class System.Collections.Generic.IEnumerable`1<class Lumyte.Graphics.Drawing2D.DrawList2D>)",
+          "samples": 34,
+          "sampleMsPerFrame": 1.1305566666667195
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.DrawingPacketStore2D+Entry.Retain()",
+          "samples": 25,
+          "sampleMsPerFrame": 0.8312916666667055
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.DrawingContentGraph2D+<Sources>d__0.MoveNext()",
+          "samples": 21,
+          "sampleMsPerFrame": 0.6982850000000326
+        },
+        {
+          "method": "Lumyte.Graphics.Text.TextDrawingContext2D.GetDrawing(class Lumyte.Graphics.Text.GlyphRun2D,float32,class Lumyte.Graphics.Text.GlyphRunStyle2D)",
+          "samples": 19,
+          "sampleMsPerFrame": 0.6317816666666961
+        },
+        {
+          "method": "Lumyte.Resources.ResourceLease`1[System.__Canon].get_Value()",
+          "samples": 16,
+          "sampleMsPerFrame": 0.5320266666666915
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.DrawingScene2D.EnsurePlan()",
+          "samples": 14,
+          "sampleMsPerFrame": 0.46552333333335505
+        }
+      ],
+      "renderSelf": [
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12RenderEncoder.PrepareDraw(bool,bool)",
+          "samples": 42,
+          "sampleMsPerFrame": 1.3965700000000651
+        },
+        {
+          "method": "Lumyte.UI.Application.UiApplication.RunThreadLoop()",
+          "samples": 29,
+          "sampleMsPerFrame": 0.9642983333333783
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12CommandBuffer.BeginRenderNative(class Lumyte.Graphics.Abstractions.RenderColorAttachmentDesc[],class Lumyte.Graphics.Abstractions.RenderDepthStencilAttachmentDesc)",
+          "samples": 9,
+          "sampleMsPerFrame": 0.299265000000014
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12RenderEncoder.SetArguments(!!0&)",
+          "samples": 6,
+          "sampleMsPerFrame": 0.19951000000000932
+        },
+        {
+          "method": "Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32)",
+          "samples": 5,
+          "sampleMsPerFrame": 0.16625833333334109
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12ComputeEncoder.PrepareDispatch()",
+          "samples": 5,
+          "sampleMsPerFrame": 0.16625833333334109
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPacketCommandBuffer2D+<>c__DisplayClass30_0.<AppendRun>b__3(class Lumyte.Graphics.Pipelines.GraphicsPipelineContext)",
+          "samples": 4,
+          "sampleMsPerFrame": 0.13300666666667288
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.NativeObject.Dispose()",
+          "samples": 3,
+          "sampleMsPerFrame": 0.09975500000000466
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.FillMethodRenderer2D.RecordScanlineBatch(class Lumyte.Graphics.Abstractions.IGraphicsCommandBuffer,class ScanlineBatch)",
+          "samples": 3,
+          "sampleMsPerFrame": 0.09975500000000466
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12CommandBuffer.TextureBarrierNative(class Lumyte.Graphics.Direct3D12.Direct3D12Texture,class Lumyte.Graphics.Abstractions.TextureBarrierDesc)",
+          "samples": 2,
+          "sampleMsPerFrame": 0.06650333333333644
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12RenderEncoder.SetViewport(value class Lumyte.Graphics.Abstractions.Viewport)",
+          "samples": 2,
+          "sampleMsPerFrame": 0.06650333333333644
+        },
+        {
+          "method": "Lumyte.Graphics.Pipelines.CompiledGraphicsPipeline..ctor(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Pipelines.GraphicsPipelinePass[],class System.Collections.Generic.IReadOnlyList`1<int32>,class Lumyte.Graphics.Pipelines.GraphicsPipelineResource[],class System.Collections.Generic.HashSet`1<class Lumyte.Graphics.Pipelines.GraphicsPipelineResource>,value class Lumyte.Graphics.Pipelines.GraphicsPipelineUse[],class System.Collections.Generic.HashSet`1<int32>[],value class Lumyte.Graphics.Pipelines.GraphicsPipelineRun,class Lumyte.Graphics.Pipelines.GraphicsPipelineCaptureOptions)",
+          "samples": 2,
+          "sampleMsPerFrame": 0.06650333333333644
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12CommandBuffer.Initialize()",
+          "samples": 1,
+          "sampleMsPerFrame": 0.03325166666666822
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12ShaderDataBuffer`1[Lumyte.Graphics.Drawing2D.DrawRecord2D].Dispose()",
+          "samples": 1,
+          "sampleMsPerFrame": 0.03325166666666822
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPacketCommandBuffer2D+<>c__DisplayClass27_1.<Append>b__2(value class Lumyte.Graphics.Drawing2D.DrawingNodeId2D)",
+          "samples": 1,
+          "sampleMsPerFrame": 0.03325166666666822
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12ShaderDataBuffer`1[Lumyte.Graphics.Drawing2D.DrawImageMetadata2D].Dispose()",
+          "samples": 1,
+          "sampleMsPerFrame": 0.03325166666666822
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12Device.CreateBuffer(class Lumyte.Graphics.Abstractions.BufferDesc`1<!!0>)",
+          "samples": 1,
+          "sampleMsPerFrame": 0.03325166666666822
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12Queue.Submit(class Lumyte.Graphics.Abstractions.QueueSubmitDesc)",
+          "samples": 1,
+          "sampleMsPerFrame": 0.03325166666666822
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPacketArena2D`1+Range[Lumyte.Graphics.Drawing2D.DrawDirectoryEntry2D].Declare(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Pipelines.GraphicsPipelinePass,bool,class System.Collections.Generic.HashSet`1<class System.Object>)",
+          "samples": 1,
+          "sampleMsPerFrame": 0.03325166666666822
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.StrokeMethodRenderer2D+<RecordAsync>d__85.MoveNext()",
+          "samples": 1,
+          "sampleMsPerFrame": 0.03325166666666822
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.RenderGraph.DrawingScanlineSceneState.Append(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentScene2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,class Lumyte.Graphics.Abstractions.DeviceCaps,value class System.Threading.CancellationToken,class System.Predicate`1<value class Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D>)",
+          "samples": 1,
+          "sampleMsPerFrame": 0.03325166666666822
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12CommandBuffer.BufferBarrierNative(class Lumyte.Graphics.Direct3D12.Direct3D12Buffer`1<!!0>,class Lumyte.Graphics.Abstractions.BufferBarrierDesc`1<!!0>)",
+          "samples": 1,
+          "sampleMsPerFrame": 0.03325166666666822
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPacketArena2D`1+Range[Lumyte.Graphics.Drawing2D.ImagePaintData2D].Declare(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Pipelines.GraphicsPipelinePass,bool,class System.Collections.Generic.HashSet`1<class System.Object>)",
+          "samples": 1,
+          "sampleMsPerFrame": 0.03325166666666822
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12ShaderDataBuffer`1[Lumyte.Graphics.Drawing2D.ImagePaintData2D].Dispose()",
+          "samples": 1,
+          "sampleMsPerFrame": 0.03325166666666822
+        }
+      ],
+      "outsideRenderSelf": [
+        {
+          "method": "Lumyte.Maps.MapSession.ComputeRecordingCost(class Entry,class Lumyte.Maps.MapStyleLayer,int64,int64)",
+          "samples": 183,
+          "sampleMsPerFrame": 6.085055000000284
+        },
+        {
+          "method": "Lumyte.Maps.MapSession+<LabelCandidates>d__146.MoveNext()",
+          "samples": 70,
+          "sampleMsPerFrame": 2.3276166666667755
+        },
+        {
+          "method": "Lumyte.Maps.MapSession.RecordLabel(class Lumyte.Graphics.Drawing2D.DrawingCanvas2D,class Lumyte.Graphics.Text.TextLayout2D,class Lumyte.Maps.MapLabelStyle,value class System.Numerics.Vector2,value class GlyphPlacement[],class LabelCollisionIndex,class System.Action,class System.Action`1<value class LabelBox>)",
+          "samples": 18,
+          "sampleMsPerFrame": 0.598530000000028
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.DrawingContentGraph2D+<Sources>d__0.MoveNext()",
+          "samples": 15,
+          "sampleMsPerFrame": 0.4987750000000233
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.ImageResourceRegistry2D.Retain(class System.Collections.Generic.IEnumerable`1<class Lumyte.Graphics.Drawing2D.DrawList2D>)",
+          "samples": 11,
+          "sampleMsPerFrame": 0.3657683333333504
+        },
+        {
+          "method": "Lumyte.Graphics.Text.TextDrawingContext2D.Resolve(value class Lumyte.Graphics.Text.GlyphPlacement2D,class Lumyte.Graphics.Drawing2D.PaintGraph2D,class Lumyte.Graphics.Text.GlyphRunStyle2D,float32,int32)",
+          "samples": 10,
+          "sampleMsPerFrame": 0.33251666666668217
+        },
+        {
+          "method": "Lumyte.Maps.MapSession.RecordLabels(class Lumyte.Graphics.Drawing2D.DrawingCanvas2D,class Lumyte.Maps.MapStyleLayer,value class DrawItem,value class Placement,int32,float64,float64,class LabelCollisionIndex,class System.Action`6<int32,class Lumyte.Graphics.Text.TextLayout2D,class Lumyte.Maps.MapLabelStyle,value class System.Numerics.Vector2,value class GlyphPlacement[],value class Lumyte.Graphics.Drawing2D.DrawingOffset2D>,class System.Action`1<value class LabelBox>)",
+          "samples": 9,
+          "sampleMsPerFrame": 0.299265000000014
+        },
+        {
+          "method": "Lumyte.Graphics.Text.TextDrawingContext2D+<>c.<get_Statistics>b__21_2(class Asset)",
+          "samples": 5,
+          "sampleMsPerFrame": 0.16625833333334109
+        },
+        {
+          "method": "Lumyte.Graphics.Text.TextDrawingContext2D.GetDrawing(class Lumyte.Graphics.Text.GlyphRun2D,float32,class Lumyte.Graphics.Text.GlyphRunStyle2D)",
+          "samples": 4,
+          "sampleMsPerFrame": 0.13300666666667288
+        },
+        {
+          "method": "Lumyte.Graphics.Direct3D12.Direct3D12Queue.Submit(class Lumyte.Graphics.Abstractions.QueueSubmitDesc)",
+          "samples": 1,
+          "sampleMsPerFrame": 0.03325166666666822
+        },
+        {
+          "method": "Lumyte.Maps.MapDrawingScene2D.Update()",
+          "samples": 1,
+          "sampleMsPerFrame": 0.03325166666666822
+        },
+        {
+          "method": "Lumyte.Graphics.Drawing2D.DrawingScene2D.BuildSpatial(class System.Collections.Generic.List`1<class SpatialBranch>,int32,int32)",
+          "samples": 1,
+          "sampleMsPerFrame": 0.03325166666666822
+        },
+        {
+          "method": "Lumyte.Graphics.Text.Parley.ParleyTextEngine2D.CreateNativeLayout(class Lumyte.Graphics.Text.Parley.Utf8Text2D,class System.String,class Lumyte.Graphics.Text.Parley.ParleyTextOptions2D,unsigned int32,unsigned int32[],value class Lumyte.Graphics.Text.Parley.Interop.LpFeature[],value class Lumyte.Graphics.Text.Parley.Interop.LpVariation[],value class Lumyte.Graphics.Text.Parley.Interop.LpSpan[],class System.Collections.Generic.IReadOnlyList`1<class Lumyte.Graphics.Drawing2D.PaintGraph2D>)",
+          "samples": 1,
+          "sampleMsPerFrame": 0.03325166666666822
+        }
+      ],
+      "allocationSites": [
+        {
+          "site": "mtsdf-worker | Season.MSDF.PerpendicularDistanceSelectorBase | Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32) <- Lumyte.Graphics.Text.UnicodeMtsdfBlock2D.Generate(class Lumyte.Graphics.Text.UnicodeGlyphSource2D,int32,int32,float32,float32,int32)",
+          "bytes": 189523008
+        },
+        {
+          "site": "scene-render | System.String | Lumyte.Graphics.Direct3D12.Direct3D12GraphicsPipeline.Resolve(class Lumyte.Graphics.Direct3D12.RenderStateSnapshot,value class Lumyte.Graphics.Abstractions.TextureFormat[],value class System.Nullable`1<value class Lumyte.Graphics.Abstractions.TextureFormat>,value class System.Nullable`1<value class Lumyte.Graphics.Abstractions.IndexFormat>) <- Lumyte.Graphics.Direct3D12.Direct3D12RenderEncoder.PrepareDraw(bool,bool) <- Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPacketCommandBuffer2D+<>c__DisplayClass30_0.<AppendRun>b__3(class Lumyte.Graphics.Pipelines.GraphicsPipelineContext)",
+          "bytes": 160368888
+        },
+        {
+          "site": "mtsdf-worker | System.Single[] | Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32) <- Lumyte.Graphics.Text.UnicodeMtsdfBlock2D.Generate(class Lumyte.Graphics.Text.UnicodeGlyphSource2D,int32,int32,float32,float32,int32)",
+          "bytes": 85040496
+        },
+        {
+          "site": "mtsdf-worker | System.Double[] | Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32) <- Lumyte.Graphics.Text.UnicodeMtsdfBlock2D.Generate(class Lumyte.Graphics.Text.UnicodeGlyphSource2D,int32,int32,float32,float32,int32)",
+          "bytes": 75924216
+        },
+        {
+          "site": "mtsdf-worker | System.Byte[] | Lumyte.Graphics.Text.Parley.ParleyTextEngine2D.AddFont(value class System.ReadOnlySpan`1<unsigned int8>) <- Lumyte.Graphics.Text.Parley.ParleyUnicodeGlyphSource2D.LoadRange(int32,int32) <- Lumyte.Graphics.Text.UnicodeMtsdfBlock2D.Generate(class Lumyte.Graphics.Text.UnicodeGlyphSource2D,int32,int32,float32,float32,int32)",
+          "bytes": 66631936
+        },
+        {
+          "site": "mtsdf-worker | Season.MSDF.MultiDistanceSelector | Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32) <- Lumyte.Graphics.Text.UnicodeMtsdfBlock2D.Generate(class Lumyte.Graphics.Text.UnicodeGlyphSource2D,int32,int32,float32,float32,int32)",
+          "bytes": 56491960
+        },
+        {
+          "site": "other/unattributed | Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D[] | Lumyte.Graphics.Drawing2D.DrawingScene2D.EnsurePlan() <- Lumyte.Graphics.Drawing2D.DrawingScene2D.Borrow() <- Lumyte.Maps.Sample.MapSceneViewportProfile+<>c__DisplayClass1_2.<RunSingleAsync>b__4(class Lumyte.UI.UiSurface)",
+          "bytes": 54616552
+        },
+        {
+          "site": "scene-render | Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D[] | Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentSceneState2D.Append(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentScene2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,class Lumyte.Graphics.Abstractions.DeviceCaps,value class System.Threading.CancellationToken,class System.Predicate`1<value class Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D>) <- Lumyte.Graphics.Drawing2D.RenderGraph.DrawingRenderer2D.AppendTo(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.DrawingSceneReadLease2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,value class System.Threading.CancellationToken) <- Lumyte.Graphics.Pipelines.GraphicsPipelineSession+<>c__DisplayClass19_0`1[System.ValueTuple`2[System.__Canon,System.__Canon]].<ExecuteAsync>b__0(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Pipelines.GraphicsStateContext)",
+          "bytes": 44153848
+        },
+        {
+          "site": "mtsdf-worker | AC | Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32) <- Lumyte.Graphics.Text.UnicodeMtsdfBlock2D.Generate(class Lumyte.Graphics.Text.UnicodeGlyphSource2D,int32,int32,float32,float32,int32)",
+          "bytes": 43800496
+        },
+        {
+          "site": "map-update | <>c__DisplayClass161_1 | Lumyte.Maps.MapSession.RecordLabels(class Lumyte.Graphics.Drawing2D.DrawingCanvas2D,class Lumyte.Maps.MapStyleLayer,value class DrawItem,value class Placement,int32,float64,float64,class LabelCollisionIndex,class System.Action`6<int32,class Lumyte.Graphics.Text.TextLayout2D,class Lumyte.Maps.MapLabelStyle,value class System.Numerics.Vector2,value class GlyphPlacement[],value class Lumyte.Graphics.Drawing2D.DrawingOffset2D>,class System.Action`1<value class LabelBox>) <- Lumyte.Maps.MapSession.UpdateDrawingScene(class Lumyte.Maps.MapDrawingScene2D) <- Lumyte.Maps.MapDrawingScene2D.Update()",
+          "bytes": 32568616
+        },
+        {
+          "site": "map-update | <>c__DisplayClass145_0 | Lumyte.Maps.MapSession.ComputeRecordingCost(class Entry,class Lumyte.Maps.MapStyleLayer,int64,int64) <- Lumyte.Maps.MapSession.ValidateRecordingBudget(class System.Collections.Generic.List`1<value class DrawItem>) <- Lumyte.Maps.MapSession.UpdateDrawingScene(class Lumyte.Maps.MapDrawingScene2D)",
+          "bytes": 32427704
+        },
+        {
+          "site": "map-update | System.Action | Lumyte.Maps.MapSession.RecordLabels(class Lumyte.Graphics.Drawing2D.DrawingCanvas2D,class Lumyte.Maps.MapStyleLayer,value class DrawItem,value class Placement,int32,float64,float64,class LabelCollisionIndex,class System.Action`6<int32,class Lumyte.Graphics.Text.TextLayout2D,class Lumyte.Maps.MapLabelStyle,value class System.Numerics.Vector2,value class GlyphPlacement[],value class Lumyte.Graphics.Drawing2D.DrawingOffset2D>,class System.Action`1<value class LabelBox>) <- Lumyte.Maps.MapSession.UpdateDrawingScene(class Lumyte.Maps.MapDrawingScene2D) <- Lumyte.Maps.MapDrawingScene2D.Update()",
+          "bytes": 27477024
+        },
+        {
+          "site": "mtsdf-worker | BC | Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32) <- Lumyte.Graphics.Text.UnicodeMtsdfBlock2D.Generate(class Lumyte.Graphics.Text.UnicodeGlyphSource2D,int32,int32,float32,float32,int32)",
+          "bytes": 25362688
+        },
+        {
+          "site": "scene-render | System.ValueTuple`2[Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPacketCommandBuffer2D+Packet,Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D][] | Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPacketCommandBuffer2D.Append(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentScene2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,class Lumyte.Graphics.Abstractions.DeviceCaps,value class System.Threading.CancellationToken,class System.Predicate`1<value class Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D>) <- Lumyte.Graphics.Drawing2D.RenderGraph.DrawingRasterCacheSceneState2D.Append(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentScene2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,class Lumyte.Graphics.Abstractions.DeviceCaps,value class System.Threading.CancellationToken,class System.Predicate`1<value class Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D>) <- Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentSceneState2D.Append(class Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingComponentScene2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingTarget2D,class Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPipelineResources2D,class Lumyte.Graphics.Abstractions.DeviceCaps,value class System.Threading.CancellationToken,class System.Predicate`1<value class Lumyte.Graphics.Drawing2D.DrawingSceneEntry2D>)",
+          "bytes": 24210216
+        },
+        {
+          "site": "mtsdf-worker | Season.MSDF.MultiAndTrueDistanceSelector | Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32) <- Lumyte.Graphics.Text.UnicodeMtsdfBlock2D.Generate(class Lumyte.Graphics.Text.UnicodeGlyphSource2D,int32,int32,float32,float32,int32)",
+          "bytes": 22821392
+        },
+        {
+          "site": "scene-render | System.String | Lumyte.Graphics.Direct3D12.Direct3D12GraphicsPipeline.Resolve(class Lumyte.Graphics.Direct3D12.RenderStateSnapshot,value class Lumyte.Graphics.Abstractions.TextureFormat[],value class System.Nullable`1<value class Lumyte.Graphics.Abstractions.TextureFormat>,value class System.Nullable`1<value class Lumyte.Graphics.Abstractions.IndexFormat>) <- Lumyte.Graphics.Direct3D12.Direct3D12RenderEncoder.PrepareDraw(bool,bool) <- Lumyte.Graphics.Drawing2D.FillMethodRenderer2D.RecordScanlineBatch(class Lumyte.Graphics.Abstractions.IGraphicsCommandBuffer,class ScanlineBatch)",
+          "bytes": 19403112
+        }
+      ]
+    }
+  ]
+}

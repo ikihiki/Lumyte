@@ -47,3 +47,11 @@ providersに`Lumyte-Graphics-Allocation-Profiling:0xFFFFFFFFFFFFFFFF:4`を追加
 結果は[buffer作成理由](../../../docs/performance/text-buffer-creation.md)を参照。
 
 共通packetページは`PacketPageCreated`で転送元・GPU側の一組を記録し、`PacketPrepared`で内容の初回コンパイルを記録する。`allocations`解析の`PacketPages`を物理buffer数へ換算する場合は2倍する。既存のowner確保数と合わせて確認し、RenderGraphを介さないページ確保を見落とさない。
+
+## Renderer前後と割当元
+
+`beforeRenderWall`はframe開始からRenderer開始まで。`outsideRenderInclusive`/`outsideRenderSelf`はRenderer時間帯の外の関数sampleである。`renderGcPauseMs`はRenderer区間に重なるGC停止を示す。
+
+`renderAllocatedBytes`/`outsideRenderAllocatedBytes`は時間帯による区分であり、別threadのMTSDF生成も含む。`allocationContexts`と`allocationSites`はAllocationTickのstackからMTSDF worker・scene-render・Map更新・その他へ分類する。stackが欠ける場合や未知の経路はその他へ入る。関数sampleのinclusive値と同様、時間帯内という理由だけで描画threadの実行時間と扱わない。
+
+最新の[共通ページ化後の再トレース](../../../docs/performance/text-shared-function-retrace.md)にMap更新と描画記録の内訳を示す。

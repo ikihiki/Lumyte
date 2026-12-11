@@ -81,11 +81,27 @@ foreach (TraceEvent ev in log.Events)
             Add(g.RenderSelf, stack.FirstOrDefault() ?? "[stackless]", 1);
             foreach (string method in stack.Distinct()) Add(g.RenderInclusive, method, 1);
         }
+        else
+        {
+            g.OutsideRenderManaged++;
+            Add(g.OutsideRenderSelf, stack.FirstOrDefault() ?? "[stackless]", 1);
+            foreach (string method in stack.Distinct()) Add(g.OutsideRenderInclusive, method, 1);
+        }
     }
     else if (ev.ProviderName == "Microsoft-Windows-DotNETRuntime" && ev.EventName.Contains("AllocationTick"))
     {
         long bytes = Convert.ToInt64(ev.PayloadByName("AllocationAmount64"));
-        Add(g.Allocations, ev.PayloadByName("TypeName")?.ToString() ?? "unknown", bytes);
+        string type = ev.PayloadByName("TypeName")?.ToString() ?? "unknown";
+        var allocationStack = new List<string>();
+        for (TraceCallStack? call = ev.CallStack(); call is not null && allocationStack.Count < 256; call = call.Caller) allocationStack.Add(call.CodeAddress.FullMethodName);
+        string context = allocationStack.Any(m => m.Contains("UnicodeMtsdfBlock2D.Generate")) ? "mtsdf-worker"
+            : allocationStack.Any(m => m.StartsWith("Lumyte.Graphics.Pipelines.", StringComparison.Ordinal)) ? "scene-render"
+            : allocationStack.Any(m => m.StartsWith("Lumyte.Maps.MapSession", StringComparison.Ordinal) || m.StartsWith("Lumyte.Maps.MapDrawingScene2D", StringComparison.Ordinal)) ? "map-update" : "other/unattributed";
+        Add(g.AllocationContexts, context, bytes);
+        string site = string.Join(" <- ", allocationStack.Where(m => m.StartsWith("Lumyte.", StringComparison.Ordinal)).Take(3));
+        Add(g.AllocationSites, context + " | " + type + " | " + site, bytes);
+        Add(g.Allocations, type, bytes);
+        Add(time >= frame.RenderStart && time <= frame.RenderEnd ? g.RenderAllocations : g.OutsideRenderAllocations, type, bytes);
     }
 }
 intervals.Sort();
@@ -98,12 +114,20 @@ var result = new {
             phase = g.Phase, frames = selected.Length,
             frameWall = Summary(selected.Select(f => f.End - f.Start)), renderWall = Summary(selected.Select(f => f.RenderEnd - f.RenderStart)),
             commandReadyWall = Summary(selected.Select(f => spans.Where(s => s.Stage == 5 && s.Start >= f.RenderStart && s.End <= f.RenderEnd).Select(s => s.End - f.RenderStart).DefaultIfEmpty(double.NaN).Min()).Where(double.IsFinite)),
+            beforeRenderWall = Summary(selected.Select(f => f.RenderStart - f.Start)),
             declarationWall = Summary(selected.Select(f => controlSpans.Where(s => s.Stage == 1 && s.Start >= f.RenderStart && s.End <= f.RenderEnd).Select(s => s.Start - f.RenderStart).DefaultIfEmpty(double.NaN).Min()).Where(double.IsFinite)),
             graphOperations = controlSpans.Where(s => selected.Any(f => s.Start >= f.RenderStart && s.End <= f.RenderEnd)).GroupBy(s => s.Stage).Select(s => new { operation = s.Key, duration = Summary(s.Select(v => v.End-v.Start)) }),
-            g.Managed, g.External, g.RenderManaged,
+            g.Managed, g.External, g.RenderManaged, g.OutsideRenderManaged,
+            renderGcPauseMs = gcPauses.Sum(p => selected.Sum(f => Math.Max(0, Math.Min(f.RenderEnd,p.End)-Math.Max(f.RenderStart,p.Start)))),
             gcPauseMs = gcPauses.Sum(p => selected.Sum(f => Math.Max(0, Math.Min(f.End,p.End)-Math.Max(f.Start,p.Start)))),
             managedSelf = Top(g.Self), managedNearest = Top(g.Nearest), managedInclusive = Top(g.Inclusive),
             renderSelf = Top(g.RenderSelf), renderInclusive = Top(g.RenderInclusive), externalNearest = Top(g.ExternalNearest),
+            outsideRenderSelf = Top(g.OutsideRenderSelf), outsideRenderInclusive = Top(g.OutsideRenderInclusive),
+            renderAllocatedBytes = g.RenderAllocations.Values.Sum(), outsideRenderAllocatedBytes = g.OutsideRenderAllocations.Values.Sum(),
+            renderAllocations = g.RenderAllocations.OrderByDescending(p => p.Value).Take(40).Select(p=>new{type=p.Key,bytes=p.Value}),
+            outsideRenderAllocations = g.OutsideRenderAllocations.OrderByDescending(p => p.Value).Take(40).Select(p=>new{type=p.Key,bytes=p.Value}),
+            allocationContexts = g.AllocationContexts,
+            allocationSites = g.AllocationSites.OrderByDescending(p=>p.Value).Take(80).Select(p=>new{site=p.Key,bytes=p.Value}),
             estimatedAllocatedBytes = g.Allocations.Values.Sum(), allocations = g.Allocations.OrderByDescending(p => p.Value).Take(40).Select(p => new { type = p.Key, bytes = p.Value }),
             graphStages = spans.Where(s => selected.Any(f => s.Start >= f.Start && s.End <= f.End)).GroupBy(s => s.Stage).Select(s => new { stage = s.Key, duration = Summary(s.Select(v => v.End-v.Start)) })
         };
@@ -121,4 +145,4 @@ static void Add(Dictionary<string,long> d,string key,long value)=>d[key]=d.GetVa
 static object Top(Dictionary<string,long> d)=>d.OrderByDescending(p=>p.Value).Take(200).Select(p=>new{method=p.Key,samples=p.Value}).ToArray();
 static object Summary(IEnumerable<double> values){var a=values.Order().ToArray();return new{count=a.Length,sum=a.Sum(),mean=a.Length==0?0:a.Average(),p50=a.Length==0?0:a[(a.Length-1)/2],p95=a.Length==0?0:a[(int)((a.Length-1)*.95)]};}
 sealed class Frame(string phase,int index,double start){public string Phase=phase;public int Index=index;public double Start=start,End,RenderStart,RenderEnd;}
-sealed class Group(string phase){public string Phase=phase;public long Managed,External,RenderManaged;public Dictionary<string,long> Self=[],Nearest=[],Inclusive=[],RenderSelf=[],RenderInclusive=[],ExternalNearest=[],Allocations=[];}
+sealed class Group(string phase){public string Phase=phase;public long Managed,External,RenderManaged,OutsideRenderManaged;public Dictionary<string,long> OutsideRenderSelf=[],OutsideRenderInclusive=[],RenderAllocations=[],OutsideRenderAllocations=[],AllocationContexts=[],AllocationSites=[];public Dictionary<string,long> Self=[],Nearest=[],Inclusive=[],RenderSelf=[],RenderInclusive=[],ExternalNearest=[],Allocations=[];}
