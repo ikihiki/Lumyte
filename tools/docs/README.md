@@ -35,8 +35,6 @@ C#フェンスの本文はリンク変換の対象にせず、コード文字列
 ## 検証
 
 ```sh
-dotnet test tests/Tools/Lumyte.Documentation.Site.Tests -c Release
-dotnet test tests/Tools/Lumyte.Documentation.Generators.Tests -c Release
 dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
 npm ci --ignore-scripts --prefix tools/docs/browser-tests
 node tools/docs/deploy/validate.mjs artifacts/documentation-site
@@ -90,12 +88,20 @@ kind=signalsのコードをSource Generatorで独立したfactoryへ変換し、
 Signals.BrowserはSignals.Examplesだけに依存し、GPU／Drawing2D／Slangを参照しない。
 サイト全体の--publish-browserは2D hostとSignals hostをそれぞれpublishする。
 既存の成果物を指定する場合は--browser-rootと--signals-browser-rootを使う。
-Signalの例だけのビルド・テストにはサイト全体の生成は不要。
+Signalの例だけのビルドにはサイト全体の生成は不要。
+Documentationのテストは1プロジェクトへ統合しており、テストをビルドする際はDrawing2DのSlang依存も必要。
 
 ```sh
-dotnet test tests/Tools/Lumyte.Documentation.Signals.Tests -c Release
+dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
 dotnet publish samples/Lumyte.Documentation.Signals.Browser -c Release
 ```
 
 Browser検証はnavigator.gpuを利用できないiframeで5つのSignalシナリオを実行し、本文コードの原文一致も検査する。
 型・メンバーの詳細はsrc/Core/Lumyte.SignalsのXMLコメントとREADMEに残し、利用者向けの文章を生成器の説明で埋めない。
+
+## プロジェクトの境界
+
+Documentationの.NETテストはtests/Tools/Lumyte.Documentation.Testsの一つにまとめる。
+内部はGenerators／Site／Signals／Drawing2Dのフォルダーで分類し、CIも一度のdotnet testで実行する。
+Wasmアプリはカテゴリごとに一つとし、Signals.BrowserとDrawing2D.Browserに分ける。
+各カテゴリの実行例はそれぞれの生成catalogから同じhostへ載せ、ページやサンプルごとのWasmプロジェクトは追加しない。

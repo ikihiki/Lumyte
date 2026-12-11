@@ -1,12 +1,13 @@
 using System.Reflection;
 using System.Runtime.Loader;
+using Lumyte.Documentation.Generators;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
 using Xunit;
 
-namespace Lumyte.Documentation.Generators.Tests;
+namespace Lumyte.Documentation.Tests.Generators;
 
 /// <summary>Checks real generated compilation, diagnostics, incremental updates and execution.</summary>
 public sealed class GeneratorTests

@@ -29,11 +29,8 @@ C#の診断は#lineで文書へ対応させる。追加したMarkdownが誤っ�
 ## 検証
 
 ```sh
-dotnet test tests/Tools/Lumyte.Documentation.Generators.Tests -c Release
 dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
-dotnet test tests/Tools/Lumyte.Documentation.Signals.Tests -c Release
 ```
 
-前者はGeneratorDriverで実際の生成・コンパイル・実行・Markdown更新を検証する。
-各ドキュメントテストプロジェクトは、対応する文書から通常のビルドで生成したFactを実行する。
+統合テストはGeneratorDriverによる生成・診断の検証と、各文書から生成したFactの実行をまとめて行う。
 生成された実行例はビルド中には実行されず、`dotnet test`で初めて動く。

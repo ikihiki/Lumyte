@@ -45,14 +45,13 @@ Pythonによる事前抽出・一時プロジェクト生成は不要。
 - [2D基本図形](../../docs/features/graphics/drawing2d/shapes.md): 矩形と円を独立した例として実行。
 
 ```sh
-dotnet test tests/Tools/Lumyte.Documentation.Generators.Tests -c Release
 dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
-dotnet test tests/Tools/Lumyte.Documentation.Signals.Tests -c Release
 ```
 
-Generator.Testsは生成器そのものを、Documentation.TestsとDocumentation.Signals.Testsは各文書から生成したFactを検証する。
-Drawing2D側の製品ビルドにはSlangが必要だが、Signals側はDrawing2D・Slang・GPUを要求しない。
-テストプロジェクトをsolutionとbuild/TestLanes.jsonへ登録し、CPUレーンで検証する。
+Documentation.Testsの一つで、生成器・サイト・各文書から生成したFactを検証する。
+統合テストのビルドにはDrawing2D用のSlangが必要だが、テスト本体はCPUで動く。
+Signalsの例assemblyとWasm hostは引き続きDrawing2D・Slang・GPUを要求しない。
+統合テストをsolutionとbuild/TestLanes.jsonへ一度だけ登録する。
 サイトのhost・表示・入力配送は[サイト基盤](../docs/README.md)のBrowser検証でも確認する。
 
 ### Signalsの対話例
@@ -60,4 +59,5 @@ Drawing2D側の製品ビルドにはSlangが必要だが、Signals側はDrawing2
 kind=signalsはSignalExampleを返すfactoryを生成し、SignalExampleCatalogへ登録する。
 kind=drawing2dと同じく、各例にlumyte:verifyの明示ブロックが必要。
 factoryはサイトhostからも使用するが、verifyは生成したRunAsyncからだけ呼ぶ。
-Signals.Examples／Signals.TestsはDrawing2Dを参照せず、Slangなしでビルドできる。
+Signals.ExamplesとSignals.BrowserはDrawing2Dを参照せず、Slangなしでビルドできる。
+テストはDocumentation.Testsへ統合している。

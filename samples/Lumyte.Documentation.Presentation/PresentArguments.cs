@@ -1,7 +1,7 @@
 using System.Numerics;
 using Lumyte.Graphics.Abstractions;
 
-namespace Lumyte.Documentation.Browser;
+namespace Lumyte.Documentation.Drawing2D.Browser;
 
 internal partial record struct PresentArguments : IShaderArguments
 {

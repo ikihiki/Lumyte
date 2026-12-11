@@ -1,8 +1,9 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using Lumyte.Documentation.Site;
 using Xunit;
 
-namespace Lumyte.Documentation.Site.Tests;
+namespace Lumyte.Documentation.Tests.Site;
 
 /// <summary>Verifies .NET site rendering, code preservation and host embedding.</summary>
 public sealed class SiteBuilderTests

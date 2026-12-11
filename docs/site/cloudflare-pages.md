@@ -85,7 +85,7 @@ artifact検査は.NET Browser資源を許可し、CSPは同一originのscript、
 
 ```sh
 dotnet run --project tools/docs/Lumyte.Documentation.Site -c Release -- --publish-browser
-dotnet test tests/Tools/Lumyte.Documentation.Site.Tests -c Release
+dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
 node --test tools/docs/deploy/deploy.test.mjs
 ```
 

@@ -3,7 +3,7 @@ using Lumyte.Documentation.Examples;
 using Lumyte.Mathematics.Colors;
 using Xunit;
 
-namespace Lumyte.Documentation.Tests;
+namespace Lumyte.Documentation.Tests.Drawing2D;
 
 /// <summary>Verifies host-independent factories, isolated state and deterministic cleanup.</summary>
 public sealed class DrawingHostTests

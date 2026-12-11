@@ -71,17 +71,17 @@ dotnet test tests/Core/Lumyte.Signals.Tests -c Release
 
 ## 実行可能ドキュメント
 
-`Tools/Lumyte.Documentation.Generators.Tests`はSource Generator自体を検証し、
-`Tools/Lumyte.Documentation.Tests`はMarkdownからビルド時に生成したxUnit Factを実行します。
-共通の実行例assemblyはxUnitへ依存しません。どちらもCPUレーンに含めます。
+`Tools/Lumyte.Documentation.Tests`の一つに、Source Generator、サイト生成、Signals／Drawing2Dのhostと、
+Markdownから生成するxUnitシナリオをまとめます。実行例assemblyはxUnitへ依存しません。
+CPUレーンへの登録とCIのdotnet test呼び出しも一つです。
 
 ```sh
-dotnet test tests/Tools/Lumyte.Documentation.Generators.Tests -c Release
 dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
 ```
 
-後者の製品ビルドにはSlangとその依存が必要ですが、テスト本体ではGPUやnative libraryを使いません。
-詳細は[ドキュメントGenerator](../tools/markdown/Lumyte.Documentation.Generators/README.md)を参照してください。
+統合テストのビルドにはDrawing2D用のSlangが必要ですが、テスト本体でGPUは使いません。
+Signalsの例・Wasm hostのビルド依存とは区別してください。
+詳細は[ドキュメントテスト](Tools/Lumyte.Documentation.Tests/README.md)を参照してください。
 
 ## ベンチマークの動作確認
 

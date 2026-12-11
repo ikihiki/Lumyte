@@ -5,7 +5,7 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="Lumyte.Documentation.Browser" />
+    <InternalsVisibleTo Include="Lumyte.Documentation.Drawing2D.Browser" />
     <ProjectReference Include="../../src/Graphics/Lumyte.Graphics.Abstractions/Lumyte.Graphics.Abstractions.csproj" />
     <ProjectReference Include="../../src/Graphics/Lumyte.Graphics.Generators/Lumyte.Graphics.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <SlangShader Include="Shaders/present-vertex.slang" ResourceName="Lumyte.Documentation.present-vertex" Stage="vertex" Targets="wgsl" />
