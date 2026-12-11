@@ -17,7 +17,7 @@
 
 変更前はcommit `8f925900`、変更後は本変更のRelease build。RTX 4080 SUPER、Direct3D12、GPU走査線、MTSDF、Dense、Meiryo、1536×1020のoffscreenを使用した。画面タイル分割は無効、whole-command-buffer GPU timestampのみ有効。dotnet-trace、Nsight、GPU scope計測は併用していない。ビルド・テストと計測を同時に走らせていない。
 
-所有スレッドのMap時間は`map.Advance()`と`drawing.Update()`の経過時間。worker時間、Text進行、2D Renderer実行は含まない。Frame時間にはText進行、Map更新、2D準備・記録・GPU完了待ちを含み、presentationは含まない。GPU時間はFrame時間の内数で、加算しない。
+所有スレッドのMap時間は`map.Advance()`、`drawing.Update()`、`drawing.Scene.Borrow()`を含む経過時間。worker時間、Text進行、2D Renderer実行は含まない。Frame時間にはText進行、Map更新、2D準備・記録・GPU完了待ちを含み、presentationは含まない。GPU時間はFrame時間の内数で、加算しない。
 
 最終runは初期warmupに加え、zoom後のtile取得、Map公開、可視文字の完成を待ってからzoom-settled区間を測った。CPU準備だけを待った予備runは、旧倍率の表示を維持していたためzoom-settledの評価から除いた。
 
