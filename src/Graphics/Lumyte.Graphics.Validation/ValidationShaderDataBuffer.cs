@@ -4,17 +4,17 @@ using Lumyte.Graphics.Shared;
 
 namespace Lumyte.Graphics.Validation;
 
-internal sealed class ValidationShaderDataBuffer<T> : ValidationResource<IGraphicsShaderDataBuffer<ValidationArguments<T>>>, IGraphicsShaderDataBuffer<T>, IShaderDataSource
+internal sealed class ValidationShaderDataBuffer<T> : ValidationResource<IGraphicsShaderDataBuffer<ValidationArguments<T>>>, IGraphicsShaderDataBuffer<T>, IShaderDataSource, IValidationShaderDependencySource
     where T : struct, IShaderArguments
 {
     private readonly ShaderDataLayout _diagnostic;
-    private IShaderReferenceMetadata _dependencies = new ShaderDependencyMetadata([]);
-    private bool _dependenciesValid = T.ReferenceCount == 0;
+    private ValidationShaderDependencies _dependencies;
 
     internal ValidationShaderDataBuffer(ValidationDevice device, IGraphicsShaderDataBuffer<ValidationArguments<T>> raw, ShaderDataLayout diagnostic)
         : base(device, raw, device)
     {
         _diagnostic = diagnostic;
+        _dependencies = new(raw.Count, raw.ShaderElementStrideInBytes, T.ReferenceCount == 0);
     }
 
     public ulong Count
@@ -80,13 +80,19 @@ internal sealed class ValidationShaderDataBuffer<T> : ValidationResource<IGraphi
         }
     }
 
+    ValidationShaderDependencies IValidationShaderDependencySource.DependencySnapshot
+    {
+        get
+        {
+            ValidateAlive();
+            return _dependencies;
+        }
+    }
+
     public bool TryGetDependencies([NotNullWhen(true)] out IShaderReferenceMetadata? dependencies)
     {
         ValidateAlive();
-        if (!_dependenciesValid)
-        {
-            throw new InvalidOperationException("Validation: dependencies are unknown after a failed write; rewrite the complete buffer.");
-        }
+        _ = _dependencies.References;
 
         dependencies = _dependencies;
         return true;
@@ -120,27 +126,22 @@ internal sealed class ValidationShaderDataBuffer<T> : ValidationResource<IGraphi
         _ = checked((int)offset);
         _ = checked((int)length);
         using GraphicsValidation.HostWriteLease lease = Device.Tracker.BeginHostWrite(this, offset, length);
-        bool full = elementOffset == 0 && (ulong)source.Length == Count;
-        var context = new ValidationWriteContext(Device, _diagnostic);
+        var contexts = new ValidationWriteContext[source.Length];
         var native = new ValidationArguments<T>[source.Length];
         for (int i = 0; i < source.Length; ++i)
         {
-            native[i] = new ValidationArguments<T>(in source[i], context);
+            contexts[i] = new(Device, _diagnostic);
+            native[i] = new ValidationArguments<T>(in source[i], contexts[i]);
         }
 
         try
         {
             Raw.CopyFrom(native, elementOffset);
-            if (full || _dependenciesValid)
-            {
-                IEnumerable<IShaderReference> references = full ? context.References : _dependencies.References.Concat(context.References);
-                _dependencies = new ShaderDependencyMetadata(references.Distinct<IShaderReference>(ReferenceEqualityComparer.Instance));
-                _dependenciesValid = true;
-            }
+            _dependencies = _dependencies.Replace(elementOffset, contexts.Select(context => (IShaderReferenceMetadata)new ShaderDependencyMetadata(context.References)).ToArray());
         }
         catch
         {
-            _dependenciesValid = false;
+            InvalidateDependencies();
             throw;
         }
     }
@@ -168,9 +169,8 @@ internal sealed class ValidationShaderDataBuffer<T> : ValidationResource<IGraphi
     internal void PublishDependencies(IShaderReferenceMetadata dependencies)
     {
         ValidateAlive();
-        _dependencies = dependencies;
-        _dependenciesValid = true;
+        _dependencies = (ValidationShaderDependencies)dependencies;
     }
 
-    internal void InvalidateDependencies() => _dependenciesValid = false;
+    internal void InvalidateDependencies() => _dependencies = new(Count, ShaderElementStrideInBytes, T.ReferenceCount == 0);
 }

@@ -79,9 +79,9 @@ public sealed class RendererOwnedStorageTests
         Assert.DoesNotContain("DeclarationScope", renderer, StringComparison.Ordinal);
     }
 
-    /// <summary>Reference-bearing shader arrays remain exact-sized so full dependency replacement cannot leave stale tail registrations.</summary>
+    /// <summary>Reference-bearing arrays retain physical capacity while an active slice bounds visible elements.</summary>
     [Fact]
-    public void OpaqueReferenceArraysUseExactPhysicalBounds()
+    public void OpaqueReferenceArraysRetainPhysicalCapacity()
     {
         using var device = new CpuGraphicsDevice();
         var data = new GraphicsRendererStorage(_ => { }, _ => { });
@@ -95,8 +95,9 @@ public sealed class RendererOwnedStorageTests
             Assert.Same(first, repeated);
             data.Begin();
             var smaller = (IGraphicsShaderDataBuffer<DrawingInstruction>)data.ShaderData<DrawingInstruction>(DrawingShaders2D.Fragment, 1, MemoryPreference.Automatic).Acquire(device);
-            Assert.NotSame(first, smaller);
-            Assert.Equal(1ul, smaller.Count);
+            Assert.Same(first, smaller);
+            Assert.Equal(3ul, smaller.Count);
+            Assert.Equal(1ul, smaller.SliceElements(0, 1).Count);
         }
         finally
         {

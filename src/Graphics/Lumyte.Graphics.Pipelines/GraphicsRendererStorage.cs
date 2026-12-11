@@ -165,9 +165,9 @@ internal sealed class GraphicsRendererStorage(Action<long> reserve, Action<long>
 
         GraphicsOwnedAllocation slot = Next(lane);
 
-        // Whole-allocation dependency metadata cannot describe an unused tail containing old opaque references.
-        // Keep reference-bearing shader arrays exact-sized; raw/reference-free data retain high-water capacity.
-        slot.Request(count, T.TransferSize, (device, capacity) => device.CreateShaderDataBuffer<T>(artifact, capacity, memory), exact: T.ReferenceCount != 0);
+        // The allocation retains capacity; shader references and transfers expose only the declared active range.
+        // Unread tail bytes, including old opaque references, do not require a smaller allocation.
+        slot.Request(count, T.TransferSize, (device, capacity) => device.CreateShaderDataBuffer<T>(artifact, capacity, memory));
         return slot;
     }
 

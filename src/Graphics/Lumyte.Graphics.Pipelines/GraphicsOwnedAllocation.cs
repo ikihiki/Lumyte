@@ -29,12 +29,12 @@ internal sealed class GraphicsOwnedAllocation
 
     internal bool Reusing => _value is not null && !_replace;
 
-    internal void Request(ulong count, long elementBytes, Func<IGraphicDevice, ulong, IDisposable> create, bool exact = false)
+    internal void Request(ulong count, long elementBytes, Func<IGraphicDevice, ulong, IDisposable> create)
     {
         _requested = count;
         _elementBytes = elementBytes;
         _create = create;
-        _replace = count > _capacity || (exact && count != _capacity);
+        _replace = count > _capacity;
     }
 
     internal void RequestTexture(TextureDesc description)

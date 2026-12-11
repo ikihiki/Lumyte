@@ -543,10 +543,16 @@ public sealed class GraphicsValidation
         {
             if (!operation.MetadataWrite)
             {
-                if (!state.Metadata.TryGetValue(source, out IShaderReferenceMetadata? current) &&
-                    !source.TryGetDependencies(out current))
+                if (!state.Metadata.TryGetValue(source, out IShaderReferenceMetadata? current))
                 {
-                    throw new InvalidOperationException("Validation: shader buffer dependency metadata is unavailable or unknown.");
+                    if (source is IValidationShaderDependencySource ranged)
+                    {
+                        current = ranged.DependencySnapshot;
+                    }
+                    else if (!source.TryGetDependencies(out current))
+                    {
+                        throw new InvalidOperationException("Validation: shader buffer dependency metadata is unavailable or unknown.");
+                    }
                 }
 
                 if (current == null || !ReferenceEquals(current, operation.Value))
