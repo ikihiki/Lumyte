@@ -94,9 +94,38 @@ font snapshotから範囲のcanonicalな輪郭を取得する。NFCと合字の�
 
 通常はMTSDFとし、表現不能な形状や品質を満たせない大きい文字はpathで送る。画面倍率、必要texel密度、距離範囲、容量で判断し、固定のfontサイズだけで決めない。境界には余裕を持たせ、zoomで方式を往復させない。
 
-初出文字に画像がなければ文字側がpath版を用意し、MTSDF転送完了後に新パックへ切り替える。2DはpathをBuilderで選択した図形部品へ送る。halo全体を先に、fill全体を後に並べ、画像とpathの混在でも順序を維持する。
+通常の非同期取得では、初出文字の生成要求を保持し、文字列全体のMTSDF転送完了まで命令列を公開しない。表現不能な文字と容量で生成できない文字だけは恒久的なpath表現として完了できる。互換用の`GetDrawing`は準備中もpath版を返すが、Mapはこの互換経路を使用しない。2DはpathをBuilderで選択した図形部品へ送る。halo全体を先に、fill全体を後に並べ、画像とpathの混在でも順序を維持する。
 
 2Dは通常の距離場命令の構造から軽量pipelineを選ぶ。文字所有atlasの内部識別やglyph情報を必要としない。色glyphは通常の色画像やpaintで表現する。
+
+### 明示的な事前準備と取得
+
+Textの要求・CPU生成・GPU転送・通常命令の取得を分ける。同時生成数の上限を超えるUnicode範囲も、contextの件数とCPU容量の範囲でFIFOへ保持する。生成中のピーク容量を予約し、CPU画像の転送と解放によって次の要求を開始する。予算上実行不能な要求はpath表現で終了し、永久待機にしない。
+
+```csharp
+text.Prepare(run, physicalScale, style);
+await text.AdvanceAsync(token); // フレーム間に生成結果を回収し、上限付きで転送する。
+if (text.TryGetDrawing(run, out DrawList2D? drawing, physicalScale, style))
+{
+    viewport.ReplaceContent(node, drawing, bounds);
+}
+// 非対話用途は上記の進行も含めて待機できる。
+DrawList2D complete = await text.GetDrawingAsync(run, physicalScale, style, token);
+```
+
+`Prepare`は生成を要求するがGPU転送を行わない。`TryGetDrawing`は新しい生成や転送を開始せず、必要な範囲が一つでも未準備ならfalseとnullを返す。trueではhaloとfillを含む文字列全体の通常命令を返し、必要なら恒久pathを混在させる。`GetDrawingAsync`は事前要求・生成結果回収・転送を進めて同じ結果を返す。
+
+contextの操作はawaitをまたいでも直列にする。`GetDrawingAsync`を待機中に別の操作を呼ばない。呼び出し元の取消はその待機だけを中断し、共有する範囲の生成は残す。SceneやRendererへ登録した命令の寿命は既存leaseに従う。非同期取得を完了・取消してからcontextを解放する。
+
+```csharp
+public void Prepare(GlyphRun2D run, float physicalScale = 1,
+    GlyphRunStyle2D? style = null);
+public bool TryGetDrawing(GlyphRun2D run, out DrawList2D? drawing,
+    float physicalScale = 1, GlyphRunStyle2D? style = null);
+public ValueTask<DrawList2D> GetDrawingAsync(GlyphRun2D run,
+    float physicalScale = 1, GlyphRunStyle2D? style = null,
+    CancellationToken cancellationToken = default);
+```
 
 ### 公開API差分
 

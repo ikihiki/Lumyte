@@ -69,6 +69,8 @@ public sealed partial class DrawingScene2D : IDisposable
         {
             EnsureWritable();
             Node target = Resolve(node);
+            target.PendingContent?.Discard();
+            target.PendingContent = null;
             if (target.Viewport is not null)
             {
                 throw new NotSupportedException("Insert content as a direct viewport child.");
@@ -230,6 +232,8 @@ public sealed partial class DrawingScene2D : IDisposable
                     pending.Push(child);
                 }
 
+                current.PendingContent?.Discard();
+                current.PendingContent = null;
                 removed.Add(current.Id);
                 resources.Add(current.Resources);
                 current.Resources = null;
@@ -485,6 +489,8 @@ public sealed partial class DrawingScene2D : IDisposable
         IDisposable?[] resources = nodes.Select(node => node.Resources).ToArray();
         foreach (Node node in nodes)
         {
+            node.PendingContent?.Discard();
+            node.PendingContent = null;
             node.Resources = null;
         }
 
@@ -665,6 +671,8 @@ public sealed partial class DrawingScene2D : IDisposable
     private sealed class Node(DrawingNodeId2D id, Node? parent, DrawList2D? content, IDisposable? resources = null)
     {
         internal DrawingNodeId2D Id { get; } = id;
+
+        internal PendingContent? PendingContent { get; set; }
 
         internal bool Visible { get; set; } = true;
 

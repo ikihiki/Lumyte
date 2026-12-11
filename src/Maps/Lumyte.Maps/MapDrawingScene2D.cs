@@ -89,6 +89,9 @@ public sealed class MapDrawingScene2D : IDisposable
     /// <summary>Gets the cumulative whole-node evictions.</summary>
     public long Evictions { get; internal set; }
 
+    /// <summary>Gets visible labels waiting for complete text assets.</summary>
+    public int PendingTextLabels => Labels.Values.Count(label => label.Visible && label.PendingText is not null);
+
     internal Dictionary<TileKey, Tile> Tiles { get; } = [];
 
     internal List<DrawingViewport2D> Viewports { get; } = [];
@@ -130,13 +133,44 @@ public sealed class MapDrawingScene2D : IDisposable
                     continue;
                 }
 
-                DrawList2D content = text.GetDrawing(label.Run, TextPhysicalScale, new() { HaloWidth = style.HaloWidth, HaloColor = style.HaloColor });
-                if (!ReferenceEquals(content, label.TextDrawing))
+                if (label.PendingText is null && label.TextRevision == text.Revision && label.TextScale == TextPhysicalScale)
                 {
-                    LabelViewports[key.Pass].ReplaceContent(label.Node, content, label.Bounds);
-                    label.TextDrawing = content;
-                    LabelContentBuilds++;
+                    continue;
                 }
+
+                var effect = new GlyphRunStyle2D { HaloWidth = style.HaloWidth, HaloColor = style.HaloColor };
+                text.Prepare(label.Run, TextPhysicalScale, effect);
+                if (text.TryGetDrawing(label.Run, out DrawList2D? content, TextPhysicalScale, effect))
+                {
+                    bool changed = label.PendingText is not null || !ReferenceEquals(content, label.TextDrawing);
+                    if (label.PendingText is { } pending)
+                    {
+                        pending.TrySetResult(content);
+                        label.PendingText = null;
+                    }
+                    else if (!ReferenceEquals(content, label.TextDrawing))
+                    {
+                        LabelViewports[key.Pass].ReplaceContent(label.Node, content, label.Bounds);
+                    }
+
+                    label.TextDrawing = content;
+                    label.TextRevision = text.Revision;
+                    label.TextScale = TextPhysicalScale;
+                    if (changed)
+                    {
+                        LabelContentBuilds++;
+                    }
+                }
+                else if (label.PendingText is null)
+                {
+                    label.PendingText = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                    LabelViewports[key.Pass].QueueContent(label.Node, label.PendingText.Task, label.Bounds);
+                }
+            }
+
+            foreach (DrawingViewport2D viewport in LabelViewports.Values)
+            {
+                viewport.PublishPreparedContent();
             }
         }
     }
@@ -156,6 +190,11 @@ public sealed class MapDrawingScene2D : IDisposable
         else
         {
             Scene.Remove(Node);
+        }
+
+        foreach (Label label in Labels.Values)
+        {
+            label.PendingText?.TrySetCanceled();
         }
 
         Tiles.Clear();
@@ -180,6 +219,7 @@ public sealed class MapDrawingScene2D : IDisposable
     internal void RemoveLabel(LabelKey key)
     {
         Label label = Labels[key];
+        label.PendingText?.TrySetCanceled();
         LabelViewports[key.Pass].Remove(label.Node);
         RetainedCpuBytes -= label.Bytes;
         Labels.Remove(key);
@@ -208,9 +248,11 @@ public sealed class MapDrawingScene2D : IDisposable
 
         internal DrawList2D? TextDrawing { get; set; }
 
-        internal ulong TextRevision { get; init; }
+        internal TaskCompletionSource<DrawList2D>? PendingText { get; set; }
 
-        internal float TextScale { get; init; }
+        internal ulong TextRevision { get; set; }
+
+        internal float TextScale { get; set; }
 
         internal GlyphRun2D? Run { get; init; }
 

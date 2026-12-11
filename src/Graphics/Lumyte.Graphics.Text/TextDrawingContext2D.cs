@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
@@ -15,6 +16,8 @@ public sealed class TextDrawingContext2D : IAsyncDisposable
     private readonly Dictionary<PacketKey, DrawingPacketId2D> _ids = [];
     private readonly Dictionary<(GlyphRun2D Run, GlyphRunStyle2D Style, float Scale), Recording> _recordings = [];
     private readonly List<Page> _pages = [];
+    private readonly Queue<Asset> _generationQueue = new();
+    private int _activeGenerations;
     private long _cpuBytes;
     private long _gpuBytes;
     private long _generated;
@@ -75,6 +78,7 @@ public sealed class TextDrawingContext2D : IAsyncDisposable
     public async ValueTask AdvanceAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        cancellationToken.ThrowIfCancellationRequested();
         foreach (Asset asset in _assets.Values.Where(asset => asset.Job is { IsCompleted: true }).ToArray())
         {
             try
@@ -88,11 +92,13 @@ public sealed class TextDrawingContext2D : IAsyncDisposable
             }
 
             asset.Job = null;
+            _activeGenerations--;
             _cpuBytes -= asset.Bytes;
-            asset.Bytes = asset.Image?.Pixels.Length ?? 0;
+            asset.Bytes = asset.Image?.Pixels.Length ?? 256;
             _cpuBytes += asset.Bytes;
         }
 
+        StartQueued();
         int remaining = _options.MaxUploadBytesPerFrame;
         foreach (Asset asset in _assets.Values.Where(asset => asset.Image is not null && !asset.Ready && !asset.Failed).ToArray())
         {
@@ -104,6 +110,10 @@ public sealed class TextDrawingContext2D : IAsyncDisposable
                 if (image.Width > _device.Caps.MaxTextureDimension2D || image.Height > _device.Caps.MaxTextureDimension2D || _gpuBytes > _options.MaxGpuBytes - bytes)
                 {
                     asset.Failed = true;
+                    _cpuBytes -= asset.Bytes;
+                    asset.Bytes = 256;
+                    _cpuBytes += asset.Bytes;
+                    image.ReleaseUploadPixels();
                     continue;
                 }
 
@@ -159,12 +169,127 @@ public sealed class TextDrawingContext2D : IAsyncDisposable
         }
     }
 
+    /// <summary>Queues all eligible Unicode ranges without waiting or transferring GPU data.</summary>
+    /// <param name="run">Immutable shaped text.</param>
+    /// <param name="physicalScale">Positive finite physical scale.</param>
+    /// <param name="style">Optional halo.</param>
+    public void Prepare(GlyphRun2D run, float physicalScale = 1, GlyphRunStyle2D? style = null)
+    {
+        style = ValidateRequest(run, physicalScale, style);
+        foreach (GlyphPlacement2D glyph in run.Glyphs)
+        {
+            GetAsset(glyph, run.Paint, style, physicalScale, true, out _);
+        }
+
+        StartQueued();
+    }
+
+    /// <summary>Gets complete ordinary 2D commands without scheduling generation or GPU transfers.</summary>
+    /// <param name="run">Immutable shaped text.</param>
+    /// <param name="drawing">Complete commands, or null while any eligible range is pending.</param>
+    /// <param name="physicalScale">Positive finite physical scale.</param>
+    /// <param name="style">Optional halo.</param>
+    /// <returns>Whether all assets are ready or have a permanent path representation.</returns>
+    public bool TryGetDrawing(GlyphRun2D run, [NotNullWhen(true)] out DrawList2D? drawing, float physicalScale = 1, GlyphRunStyle2D? style = null)
+    {
+        style = ValidateRequest(run, physicalScale, style);
+        foreach (GlyphPlacement2D glyph in run.Glyphs)
+        {
+            Asset? asset = GetAsset(glyph, run.Paint, style, physicalScale, false, out int scalar);
+            if (scalar >= 0 && (asset is null || (!asset.Ready && !asset.Failed)))
+            {
+                drawing = null;
+                return false;
+            }
+        }
+
+        drawing = GetDrawingCore(run, physicalScale, style, false);
+        return true;
+    }
+
+    /// <summary>Queues, generates and transfers assets, then returns complete ordinary 2D commands.</summary>
+    /// <remarks>Like AdvanceAsync, await this operation before another context operation. Cancellation stops this wait, not shared generation.</remarks>
+    /// <param name="run">Immutable shaped text.</param>
+    /// <param name="physicalScale">Positive finite physical scale.</param>
+    /// <param name="style">Optional halo.</param>
+    /// <param name="cancellationToken">Cancels this caller's wait.</param>
+    /// <returns>The complete immutable recording.</returns>
+    public async ValueTask<DrawList2D> GetDrawingAsync(GlyphRun2D run, float physicalScale = 1, GlyphRunStyle2D? style = null, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Prepare(run, physicalScale, style);
+        DrawList2D? drawing;
+        while (!TryGetDrawing(run, out drawing, physicalScale, style))
+        {
+            await AdvanceAsync(cancellationToken).ConfigureAwait(false);
+            Task[] jobs = _assets.Values.Where(asset => asset.Job is not null).Select(asset => (Task)asset.Job!).ToArray();
+            if (jobs.Length > 0)
+            {
+                await Task.WhenAny(jobs).WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await Task.Yield();
+            }
+        }
+
+        return drawing;
+    }
+
     /// <summary>Gets ordinary reusable packet commands for a shaped run at the requested physical scale.</summary>
     /// <param name="run">The text-owned shaped glyph snapshot.</param>
     /// <param name="physicalScale">The finite positive run-to-pixel scale.</param>
     /// <param name="style">Optional round halo.</param>
     /// <returns>The same immutable recording while resolved packet identities remain unchanged.</returns>
     public DrawList2D GetDrawing(GlyphRun2D run, float physicalScale = 1, GlyphRunStyle2D? style = null)
+        => GetDrawingCore(run, physicalScale, style, true);
+
+    /// <summary>Closes text ownership; packet leases keep referenced native atlas pages alive.</summary>
+    /// <returns>Completion after outstanding CPU jobs have stopped using their snapshots.</returns>
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        foreach (Asset asset in _assets.Values)
+        {
+            if (asset.Job is { } job)
+            {
+                try
+                {
+                    await job.ConfigureAwait(false);
+                }
+                catch (Exception error) when (error is ArgumentException or NotSupportedException or InvalidOperationException)
+                {
+                }
+            }
+        }
+
+        _packets.Dispose();
+        foreach (Page page in _pages)
+        {
+            page.Dispose();
+        }
+
+        _assets.Clear();
+        _generationQueue.Clear();
+        _ids.Clear();
+        _recordings.Clear();
+        _pages.Clear();
+    }
+
+    private static bool IsSimilarity(Matrix3x2 transform)
+    {
+        float a = (transform.M11 * transform.M11) + (transform.M12 * transform.M12);
+        float b = (transform.M21 * transform.M21) + (transform.M22 * transform.M22);
+        float dot = (transform.M11 * transform.M21) + (transform.M12 * transform.M22);
+        return a > 0 && float.IsFinite(a) && MathF.Abs(a - b) <= a * 0.00001f && MathF.Abs(dot) <= a * 0.00001f;
+    }
+
+    private DrawList2D GetDrawingCore(GlyphRun2D run, float physicalScale, GlyphRunStyle2D? style, bool request)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(run);
@@ -198,8 +323,13 @@ public sealed class TextDrawingContext2D : IAsyncDisposable
         {
             foreach (GlyphPlacement2D glyph in run.Glyphs)
             {
-                ids.Add(Resolve(glyph, run.Paint, style, physicalScale, pass));
+                ids.Add(Resolve(glyph, run.Paint, style, physicalScale, pass, request));
             }
+        }
+
+        if (request)
+        {
+            StartQueued();
         }
 
         if (_recordings.TryGetValue(key, out Recording? previous) && previous.Ids.SequenceEqual(ids))
@@ -232,48 +362,100 @@ public sealed class TextDrawingContext2D : IAsyncDisposable
         return content;
     }
 
-    /// <summary>Closes text ownership; packet leases keep referenced native atlas pages alive.</summary>
-    /// <returns>Completion after outstanding CPU jobs have stopped using their snapshots.</returns>
-    public async ValueTask DisposeAsync()
+    private GlyphRunStyle2D ValidateRequest(GlyphRun2D run, float physicalScale, GlyphRunStyle2D? style)
     {
-        if (_disposed)
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(run);
+        if (!float.IsFinite(physicalScale) || physicalScale <= 0)
         {
-            return;
+            throw new ArgumentOutOfRangeException(nameof(physicalScale));
         }
 
-        _disposed = true;
-        foreach (Asset asset in _assets.Values)
-        {
-            if (asset.Job is { } job)
-            {
-                try
-                {
-                    await job.ConfigureAwait(false);
-                }
-                catch (Exception error) when (error is ArgumentException or NotSupportedException or InvalidOperationException)
-                {
-                }
-            }
-        }
-
-        _packets.Dispose();
-        foreach (Page page in _pages)
-        {
-            page.Dispose();
-        }
-
-        _assets.Clear();
-        _ids.Clear();
-        _recordings.Clear();
-        _pages.Clear();
+        style ??= new();
+        style.Validate();
+        return style;
     }
 
-    private static bool IsSimilarity(Matrix3x2 transform)
+    private Asset? GetAsset(GlyphPlacement2D glyph, PaintGraph2D paint, GlyphRunStyle2D style, float physicalScale, bool request, out int scalar)
     {
-        float a = (transform.M11 * transform.M11) + (transform.M12 * transform.M12);
-        float b = (transform.M21 * transform.M21) + (transform.M22 * transform.M22);
-        float dot = (transform.M11 * transform.M21) + (transform.M12 * transform.M22);
-        return a > 0 && float.IsFinite(a) && MathF.Abs(a - b) <= a * 0.00001f && MathF.Abs(dot) <= a * 0.00001f;
+        scalar = -1;
+        float scale = MathF.Sqrt((glyph.Transform.M11 * glyph.Transform.M11) + (glyph.Transform.M12 * glyph.Transform.M12));
+        float radius = style.HaloWidth * 0.5f / Math.Max(scale, float.Epsilon);
+        if (!_options.UseDistanceFields || glyph.Unicode is not { } unicode || !System.Text.Rune.IsValid(unicode.Scalar)
+            || paint.Root is not SolidPaintNode2D || !IsSimilarity(glyph.Transform) || glyph.Shape.Rule != FillRule2D.NonZero
+            || !MtsdfCacheKey2D.TryCreate(unicode.Source.CacheId, unicode.Scalar & ~(_options.UnicodeBlockSize - 1), scale * physicalScale, radius, out MtsdfCacheKey2D key)
+            || (style.HaloWidth > 0 && (!glyph.Shape.ClosedContours || paint.Root is not SolidPaintNode2D { Color.A: 1 })))
+        {
+            return null;
+        }
+
+        Rect2D bounds = glyph.Shape.Outline.ControlBounds;
+        long estimate = checked((long)_options.UnicodeBlockSize * _options.MaxCellSize * _options.MaxCellSize * 16);
+        if (Math.Ceiling(bounds.Width * key.GenerationScale) + key.GenerationRange + 6 > _options.MaxCellSize
+            || Math.Ceiling(bounds.Height * key.GenerationScale) + key.GenerationRange + 6 > _options.MaxCellSize
+            || estimate > _options.MaxCpuBytes)
+        {
+            return null;
+        }
+
+        if (_assets.TryGetValue(key, out Asset? found))
+        {
+            scalar = unicode.Scalar;
+            if (request)
+            {
+                _hits++;
+            }
+
+            return found;
+        }
+
+        if (_assets.Count >= _options.MaxUnicodeBlocks || _cpuBytes > _options.MaxCpuBytes - 256)
+        {
+            return null;
+        }
+
+        scalar = unicode.Scalar;
+        if (!request)
+        {
+            return null;
+        }
+
+        var asset = new Asset
+        {
+            Bytes = 256,
+            Reservation = estimate,
+            Generate = () => UnicodeMtsdfBlock2D.Generate(unicode.Source, (int)key.FirstScalar, _options.UnicodeBlockSize, key.GenerationScale, key.GenerationRange, _options.MaxCellSize),
+        };
+        _assets.Add(key, asset);
+        _generationQueue.Enqueue(asset);
+        _cpuBytes += asset.Bytes;
+        return asset;
+    }
+
+    private void StartQueued()
+    {
+        while (_activeGenerations < _options.MaxConcurrentGenerations && _generationQueue.TryPeek(out Asset? asset))
+        {
+            if (asset.Reservation > _options.MaxCpuBytes - _cpuBytes + asset.Bytes)
+            {
+                if (_activeGenerations == 0 && !_assets.Values.Any(value => value.Image is not null && !value.Ready && !value.Failed))
+                {
+                    _generationQueue.Dequeue();
+                    asset.Generate = null;
+                    asset.Failed = true;
+                    continue;
+                }
+
+                break;
+            }
+
+            _generationQueue.Dequeue();
+            _cpuBytes += asset.Reservation - asset.Bytes;
+            asset.Bytes = asset.Reservation;
+            asset.Job = Task.Run(asset.Generate!);
+            asset.Generate = null;
+            _activeGenerations++;
+        }
     }
 
     private DrawList2D GetPathDrawing(GlyphRun2D run, GlyphRunStyle2D style, float scale)
@@ -306,42 +488,11 @@ public sealed class TextDrawingContext2D : IAsyncDisposable
         return content;
     }
 
-    private DrawingPacketId2D Resolve(GlyphPlacement2D glyph, PaintGraph2D paint, GlyphRunStyle2D style, float physicalScale, int pass)
+    private DrawingPacketId2D Resolve(GlyphPlacement2D glyph, PaintGraph2D paint, GlyphRunStyle2D style, float physicalScale, int pass, bool request)
     {
         float scale = MathF.Sqrt((glyph.Transform.M11 * glyph.Transform.M11) + (glyph.Transform.M12 * glyph.Transform.M12));
-        float density = scale * physicalScale;
         float radius = style.HaloWidth * 0.5f / Math.Max(scale, float.Epsilon);
-        bool similarity = MathF.Abs((glyph.Transform.M11 * glyph.Transform.M21) + (glyph.Transform.M12 * glyph.Transform.M22)) < 0.00001f
-            && MathF.Abs((scale * scale) - (glyph.Transform.M21 * glyph.Transform.M21) - (glyph.Transform.M22 * glyph.Transform.M22)) < 0.00001f;
-        Asset? asset = null;
-        int scalar = -1;
-        if (_options.UseDistanceFields && glyph.Unicode is { } unicode && System.Text.Rune.IsValid(unicode.Scalar)
-            && paint.Root is SolidPaintNode2D && similarity && glyph.Shape.Rule == FillRule2D.NonZero
-            && MtsdfCacheKey2D.TryCreate(unicode.Source.CacheId, unicode.Scalar & ~(_options.UnicodeBlockSize - 1), density, radius, out MtsdfCacheKey2D key)
-            && (style.HaloWidth == 0 || (glyph.Shape.ClosedContours && paint.Root is SolidPaintNode2D { Color.A: 1 })))
-        {
-            scalar = unicode.Scalar;
-            int first = (int)key.FirstScalar;
-            float band = key.GenerationScale;
-            float range = key.GenerationRange;
-            if (_assets.TryGetValue(key, out asset))
-            {
-                _hits++;
-            }
-            else if (_assets.Count < _options.MaxUnicodeBlocks && _assets.Values.Count(item => item.Job is not null) < _options.MaxConcurrentGenerations)
-            {
-                Rect2D bounds = glyph.Shape.Outline.ControlBounds;
-                double width = Math.Ceiling(bounds.Width * band) + range + 6;
-                double height = Math.Ceiling(bounds.Height * band) + range + 6;
-                long estimate = checked((long)_options.UnicodeBlockSize * _options.MaxCellSize * _options.MaxCellSize * 16);
-                if (width <= _options.MaxCellSize && height <= _options.MaxCellSize && estimate <= _options.MaxCpuBytes - _cpuBytes)
-                {
-                    asset = new() { Bytes = estimate, Job = Task.Run(() => UnicodeMtsdfBlock2D.Generate(unicode.Source, first, _options.UnicodeBlockSize, band, range, _options.MaxCellSize)) };
-                    _cpuBytes += asset.Bytes;
-                    _assets.Add(key, asset);
-                }
-            }
-        }
+        Asset? asset = GetAsset(glyph, paint, style, physicalScale, request, out int scalar);
 
         UnicodeMtsdfBlock2D.Cell? readyCell = asset is { Ready: true } && scalar >= 0 ? asset.Image!.Cells[scalar - asset.Image.FirstScalar] : null;
         bool matches = readyCell is not null && (ReferenceEquals(readyCell.Shape, glyph.Shape) || readyCell.Shape.Outline.Segments.SequenceEqual(glyph.Shape.Outline.Segments));
@@ -389,6 +540,10 @@ public sealed class TextDrawingContext2D : IAsyncDisposable
 
     private sealed class Asset
     {
+        internal Func<UnicodeMtsdfBlock2D>? Generate { get; set; }
+
+        internal long Reservation { get; init; }
+
         internal Task<UnicodeMtsdfBlock2D>? Job { get; set; }
 
         internal UnicodeMtsdfBlock2D? Image { get; set; }

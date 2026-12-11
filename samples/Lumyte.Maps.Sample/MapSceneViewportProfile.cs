@@ -112,7 +112,7 @@ internal static class MapSceneViewportProfile
                 }
             }
 
-            int count = phase == "warmup" ? 1024 : phase == "initial" ? 1 : phase == "zoom" ? 12 : 60;
+            int count = phase == "warmup" ? 4096 : phase == "initial" ? 1 : phase == "zoom" ? 12 : 60;
             if (phase == "static" && int.TryParse(Environment.GetEnvironmentVariable("LUMYTE_SCENE_PROFILE_STATIC_FRAMES"), out int staticFrames) && staticFrames is > 0 and <= 6000)
             {
                 count = staticFrames;
@@ -185,13 +185,18 @@ internal static class MapSceneViewportProfile
                 }
 
                 initialized = true;
-                frames.Add(new { phase, index, textAdvanceMilliseconds, cpuMilliseconds = input.Cpu, renderMilliseconds = draw, wallMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds, completedTimestamp = Stopwatch.GetTimestamp(), input.Ready, input.Desired, input.Labels, visible, registered, drawing.ContentBuilds, drawing.LabelContentBuilds, drawing.LabelPlacementReuses, drawing.RetainedLabels, glyphs = text.Statistics, drawing.RetainedTiles, drawing.RetainedCpuBytes, drawing.Evictions, drawing.Scene.ViewportQueryVisits });
+                frames.Add(new { phase, index, textAdvanceMilliseconds, cpuMilliseconds = input.Cpu, renderMilliseconds = draw, wallMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds, completedTimestamp = Stopwatch.GetTimestamp(), input.Ready, input.Desired, input.Labels, visible, registered, drawing.ContentBuilds, drawing.LabelContentBuilds, drawing.LabelPlacementReuses, drawing.RetainedLabels, drawing.PendingTextLabels, glyphs = text.Statistics, drawing.RetainedTiles, drawing.RetainedCpuBytes, drawing.Evictions, drawing.Scene.ViewportQueryVisits });
                 MapSceneProfileEvents.Log.FrameEnd(phase, index);
                 if (phase == "warmup")
                 {
                     TextDrawingStatistics2D glyphs = text.Statistics;
                     quiet = glyphs.PendingBlocks == 0 && glyphs.Generations == previousGenerations ? quiet + 1 : 0;
                     previousGenerations = glyphs.Generations;
+                    if (glyphs.PendingBlocks > 0)
+                    {
+                        await Task.Delay(10, token);
+                    }
+
                     if (quiet >= 12)
                     {
                         break;

@@ -17,7 +17,7 @@ public sealed partial class MapSession
             }
 
             List<DrawItem> items = GetDrawItems();
-            if (ReferenceEquals(drawing.Style, _style) && drawing.Zoom != Camera.Zoom && ReadyVisibleTiles == 0
+            if (ReferenceEquals(drawing.Style, _style) && drawing.Zoom != Camera.Zoom && (ReadyVisibleTiles == 0 || !PrepareSceneText(drawing, items))
                 && drawing.Tiles.Count != 0 && drawing.PublishedCamera is { } published)
             {
                 double previousWorld = 512 * Math.Pow(2, drawing.Zoom);

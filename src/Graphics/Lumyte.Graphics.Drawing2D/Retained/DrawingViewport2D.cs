@@ -43,4 +43,16 @@ public sealed class DrawingViewport2D
     /// <param name="content">Replacement content.</param>
     /// <param name="localBounds">Conservative bounds, or null.</param>
     public void ReplaceContent(DrawingNodeId2D node, DrawList2D content, Rect2D? localBounds = null) => _scene.ReplaceViewportContent(Node, node, content, localBounds);
+
+    /// <summary>Queues asynchronous replacement while preserving the current content and placement.</summary>
+    /// <remarks>The producer owns cancellation of shared work. Superseded, removed and disposed requests cannot publish. Completed commands are pinned until publication or discard.</remarks>
+    /// <param name="node">The direct child, containing ready content or a caller-provided placeholder.</param>
+    /// <param name="content">Asynchronous immutable commands; the producer must keep source resources valid until completion is consumed.</param>
+    /// <param name="localBounds">Conservative replacement bounds.</param>
+    public void QueueContent(DrawingNodeId2D node, Task<DrawList2D> content, Rect2D? localBounds = null) => _scene.QueueViewportContent(Node, node, content, localBounds);
+
+    /// <summary>Publishes completed replacements on the scene owner; unfinished work never blocks this call.</summary>
+    /// <remarks>Call outside a scene borrow. Failed or cancelled results preserve existing content and propagate once to the caller.</remarks>
+    /// <returns>The number of published children.</returns>
+    public int PublishPreparedContent() => _scene.PublishViewportContent(Node);
 }
