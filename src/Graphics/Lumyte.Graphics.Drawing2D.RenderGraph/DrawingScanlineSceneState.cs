@@ -12,6 +12,7 @@ namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
 {
     private readonly GraphicsRendererStorage _owner;
+    private readonly DrawingTilingOptions2D? _tiling;
     private readonly DrawingRetainedSceneState _standard;
     private readonly GraphicsRendererStorage _standardOwner;
     private readonly Dictionary<DrawingNodeId2D, Asset> _nodes = [];
@@ -26,9 +27,10 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
     private Admission? _admission;
     private IGraphicsCommandBuffer? _recorded;
 
-    internal DrawingScanlineSceneState(GraphicsRendererStorage owner)
+    internal DrawingScanlineSceneState(GraphicsRendererStorage owner, DrawingTilingOptions2D? tiling = null)
     {
         _owner = owner;
+        _tiling = tiling;
         _standardOwner = owner.CreateIndependent();
         _standard = new(_standardOwner);
     }
@@ -267,7 +269,7 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
         var info = new DrawingTargetInfo2D { Description = _description!, PixelScale = 1, LoadOp = AttachmentLoadOp.Load };
         if (_sharedFill is null)
         {
-            _sharedFill = new(device, info, FillMethod2D.GpuScanline);
+            _sharedFill = new(device, info, FillMethod2D.GpuScanline, tiling: _tiling);
             _sharedStroke = new(device, info, StrokeRenderingMethod2D.GpuPatches);
             _sharedBudget = _owner.ReserveRecording(_sharedFill.ScratchBytes + (2L * target.Description.Width * target.Description.Height * 4) + (2L * (long)_sharedFill.ProgressiveReadback.SizeInBytes) + _sharedStroke.ResidentBytes + 4096);
             _strokeScratchBytes = _sharedStroke.ResidentBytes;
@@ -305,7 +307,7 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
         }
 
         DrawList2D source = Renderer2D.TransformPages([entry.Content], transform, clips);
-        var renderer = new FillMethodRenderer2D(device, info, FillMethod2D.GpuScanline, shared: _sharedFill, sharedStroke: _sharedStroke);
+        var renderer = new FillMethodRenderer2D(device, info, FillMethod2D.GpuScanline, shared: _sharedFill, sharedStroke: _sharedStroke, tiling: _tiling);
         try
         {
             await renderer.PrepareSceneAsync(source).ConfigureAwait(false);

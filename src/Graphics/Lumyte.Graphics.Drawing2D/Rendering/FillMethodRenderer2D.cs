@@ -6,7 +6,7 @@ namespace Lumyte.Graphics.Drawing2D;
 
 // Offscreen experimental renderer. Every fill is resolved in painter order;
 // intervening strokes use the existing optimized GPU-patch backend.
-internal sealed class FillMethodRenderer2D : IDisposable
+internal sealed partial class FillMethodRenderer2D : IDisposable
 {
     private readonly IGraphicDevice _device;
     private readonly StrokeMethodRenderer2D? _sharedStroke;
@@ -82,13 +82,15 @@ internal sealed class FillMethodRenderer2D : IDisposable
     private int _dataCount;
     private bool _dataPending = true;
 
-    internal FillMethodRenderer2D(IGraphicDevice device, DrawingTargetInfo2D target, FillMethod2D method, bool batchScanline = true, bool retainScanline = true, bool retainRowPlans = false, bool retainStrokePlacements = true, bool retainCpuPreparation = true, FillMethodRenderer2D? shared = null, StrokeMethodRenderer2D? sharedStroke = null)
+    internal FillMethodRenderer2D(IGraphicDevice device, DrawingTargetInfo2D target, FillMethod2D method, bool batchScanline = true, bool retainScanline = true, bool retainRowPlans = false, bool retainStrokePlacements = true, bool retainCpuPreparation = true, FillMethodRenderer2D? shared = null, StrokeMethodRenderer2D? sharedStroke = null, DrawingTilingOptions2D? tiling = null)
     {
         if (target.Description.Width > 2048 || target.Description.Height > 2048)
         {
             throw new NotSupportedException("Fill comparison is bounded to 2048 physical pixels per axis.");
         }
 
+        tiling?.Validate();
+        _tiling = tiling;
         (_device, _target, _method) = (device, target, method);
         _batchScanline = batchScanline;
         _retainCpuPreparation = retainCpuPreparation;
@@ -146,7 +148,7 @@ internal sealed class FillMethodRenderer2D : IDisposable
 
     internal long ProgressiveResidentBytes => DataBytes + _common.Sum(common => common.ResidentBytes);
 
-    internal long ProgressiveCpuBytes => 512L + (_frameData.Capacity * 16L) + (_pendingPlacements.Capacity * 64L)
+    internal long ProgressiveCpuBytes => TilePlanBudgetBytes + 512L + (_frameData.Capacity * 16L) + (_pendingPlacements.Capacity * 64L)
         + (_rowScratch.Capacity * 4L) + (_rowBuckets.Sum(bucket => (long)bucket.Capacity) * 16)
         + (_rowRanges.Sum(bucket => (long)bucket.Capacity) * 16) + (_parts.Capacity * 128L)
         + (_scanlineGeometry?.Bytes ?? 0) + ((_scanlineGeometry?.Data.Capacity ?? 0) * 16L)
@@ -468,6 +470,7 @@ internal sealed class FillMethodRenderer2D : IDisposable
             _geometryUploaded = 0;
         }
 
+        ResetTilePlan(fillCount);
         _parts.Clear();
         _scanlineBatches.Clear();
         Candidates = GeometryCount = 0;
@@ -1037,8 +1040,7 @@ internal sealed class FillMethodRenderer2D : IDisposable
                     count++;
                 }
 
-                var args = new StrokeComputeResolveArguments2D(_resolveRef!, _coverageReadRef!, new(_target.Description.Width, _target.Description.Height), (uint)firstShape, _presentation);
-                _resolveResources!.Draw(resolve, in args, 6, (uint)count);
+                DrawCoverageResolve(resolve, (uint)firstShape, (uint)count);
             }
         }
         finally
@@ -1080,8 +1082,7 @@ internal sealed class FillMethodRenderer2D : IDisposable
             resolve.SetScissor(clip);
         }
 
-        var resolveArgs = new StrokeComputeResolveArguments2D(_resolveRef!, _coverageReadRef!, new(_target.Description.Width, _target.Description.Height), (uint)part.Shape, _presentation);
-        _resolveResources!.Draw(resolve, in resolveArgs, 6, 1);
+        DrawCoverageResolve(resolve, (uint)part.Shape, 1);
         resolve.End();
     }
 
