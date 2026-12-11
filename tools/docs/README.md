@@ -59,3 +59,7 @@ modern標準のpublic/main.js・main.cssだけを上書きし、レイアウト�
 テーマ初期化のinline scriptはビルド後に同一originの外部JSへ移し、script-srcのunsafe-inlineは許可しない。
 フォント・ロゴ用の静的拡張子とfont-src self data:（DocFXの埋め込みアンカーフォント）を公開検査で許可するため、この検査の変更もmainへの導入が必要。
 APIリファレンス生成は今回の移行には含めない。
+
+実行枠のHTMLをMarkdownへ差し込むときは、前後に空行を置く。
+sectionのようなHTMLブロックは終了タグだけではMarkdownの解析へ戻らず、直後のC#フェンスを本文として取り込むため。
+Browser検証ではSignalsと2Dの各C#ブロックのDOM textContentを正本のフェンス本文と比較する。
