@@ -1,0 +1,3 @@
+namespace Lumyte.Documentation.Browser;
+
+internal sealed record BrowserState(float X, float Y, float Red, float Green, float Blue, int Revision, int Frames);

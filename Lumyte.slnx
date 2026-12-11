@@ -56,6 +56,7 @@
     <Project Path="benchmarks/Core/Lumyte.Worlds.Benchmark/Lumyte.Worlds.Benchmark.csproj" />
   </Folder>
   <Folder Name="/samples/">
+    <Project Path="samples/Lumyte.Documentation.Browser/Lumyte.Documentation.Browser.csproj" />
     <Project Path="samples/Lumyte.Documentation.Examples/Lumyte.Documentation.Examples.csproj" />
     <Project Path="samples/Lumyte.Maps.Browser.Sample/Lumyte.Maps.Browser.Sample.csproj" />
     <Project Path="samples/Lumyte.Maps.Sample/Lumyte.Maps.Sample.csproj" />
@@ -298,6 +299,7 @@
     <Project Path="tests/Input/Lumyte.Input.Tests/Lumyte.Input.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Tools/">
+    <Project Path="tests/Tools/Lumyte.Documentation.Site.Tests/Lumyte.Documentation.Site.Tests.csproj" />
     <Project Path="tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.csproj" />
     <Project Path="tests/Tools/Lumyte.Documentation.Generators.Tests/Lumyte.Documentation.Generators.Tests.csproj" />
     <Project Path="tests/Tools/Lumyte.Samples.Tests/Lumyte.Samples.Tests.csproj" />
@@ -342,5 +344,8 @@
   </Folder>
   <Folder Name="/tools/markdown/">
     <Project Path="tools/markdown/Lumyte.Documentation.Generators/Lumyte.Documentation.Generators.csproj" />
+  </Folder>
+  <Folder Name="/tools/docs/">
+    <Project Path="tools/docs/Lumyte.Documentation.Site/Lumyte.Documentation.Site.csproj" />
   </Folder>
 </Solution>

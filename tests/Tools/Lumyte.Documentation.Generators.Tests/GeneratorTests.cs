@@ -62,6 +62,8 @@ public sealed class GeneratorTests
     /// <summary>Incomplete, ambiguous and unmarked documents fail during the build.</summary>
     /// <param name="document">The malformed Markdown.</param>
     [Theory]
+    [InlineData("<!-- lumyte:verify -->\n```csharp\nint x = 1;\n```")]
+    [InlineData("<!-- lumyte:example id=shape kind=drawing2d -->\n```csharp\nreturn null;\n```")]
     [InlineData("")]
     [InlineData("<!-- lumyte:run -->")]
     [InlineData("<!-- lumyte:run -->\n```csharp\nint x = 1;")]
@@ -143,6 +145,24 @@ public sealed class GeneratorTests
         driver = driver.ReplaceAdditionalText(original, new Markdown(Path, Block.Replace("value = 1", "value = 2", StringComparison.Ordinal)));
         driver = driver.RunGenerators(CreateCompilation());
         Assert.Contains("value = 2", Assert.Single(driver.GetRunResult().GeneratedTrees).ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>The view factory does not execute scenario assertions; the generated test entry does.</summary>
+    /// <returns>The asynchronous test execution.</returns>
+    [Fact]
+    public async Task DrawingFactoriesAndScenariosAreSeparateAsync()
+    {
+        const string Document = "<!-- lumyte:example id=shape kind=drawing2d -->\n```csharp\nreturn new DrawingExample2D();\n```\n<!-- lumyte:verify -->\n```csharp\nthrow new System.InvalidOperationException(\"scenario only\");\n```";
+        const string Stub = "namespace Lumyte.Documentation.Examples; public sealed class DrawingExample2D : System.IDisposable { public void Dispose() {} }";
+        (GeneratorDriverRunResult Run, Compilation Compilation) result = Generate(Document);
+        Assert.Empty(result.Run.Diagnostics);
+        Assembly assembly = Emit(result.Compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText(Stub)));
+        Type catalog = assembly.GetType("Lumyte.Documentation.Examples.DrawingExampleCatalog")!;
+        object? instance = catalog.GetMethod("Create")!.Invoke(null, ["features/example.md#shape"]);
+        Assert.NotNull(instance);
+        Type generated = Assert.Single(assembly.GetExportedTypes(), type => type.GetMethod("RunAsync") is not null);
+        var task = (Task)generated.GetMethod("RunAsync")!.Invoke(null, null)!;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => task);
     }
 
     private static (GeneratorDriverRunResult Run, Compilation Compilation) Generate(string document, string mode = "Examples", MetadataReference? sample = null)

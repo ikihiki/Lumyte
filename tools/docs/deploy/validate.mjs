@@ -15,7 +15,7 @@ export async function validate(directory) {
             if (item.isDirectory()) { await walk(file, depth + 1); continue; }
             const info = await lstat(file);
             const name = basename(file).replace(/\.(?:gz|br)$/u, '');
-            if (!info.isFile() || !['.html', '.css', '.js', '.mjs', '.json', '.wasm', '.dat', '.blat', '.pdb', '.symbols'].includes(extname(name))) throw new Error('Only static site and .NET browser assets are accepted.');
+            if (!info.isFile() || !['.html', '.css', '.js', '.mjs', '.json', '.wasm', '.dat', '.blat', '.pdb', '.symbols', '.svg', '.ico', '.woff', '.woff2'].includes(extname(name))) throw new Error('Only static site and .NET browser assets are accepted.');
             if (name.toLowerCase() === '_worker.js') throw new Error('Workers code is forbidden.');
             bytes += info.size;
             if (++count > 3072 || bytes > 200 * 1024 * 1024 || info.size > 24 * 1024 * 1024) throw new Error('Artifact exceeds static preview limits.');
@@ -24,7 +24,7 @@ export async function validate(directory) {
     await walk(directory);
     if (!(await lstat(resolve(directory, 'index.html'))).isFile()) throw new Error('Missing index.html.');
     // Trusted policy, never take redirects, Workers code or headers from a PR artifact.
-    await writeFile(resolve(directory, '_headers'), '/*\n  Content-Security-Policy: default-src \'none\'; script-src \'self\' \'wasm-unsafe-eval\'; connect-src \'self\'; worker-src \'self\' blob:; frame-src \'self\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data:; base-uri \'none\'; frame-ancestors \'self\'; form-action \'none\'\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n');
+    await writeFile(resolve(directory, '_headers'), '/*\n  Content-Security-Policy: default-src \'none\'; script-src \'self\' \'wasm-unsafe-eval\'; connect-src \'self\'; worker-src \'self\' blob:; frame-src \'self\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data:; font-src \'self\' data:; base-uri \'none\'; frame-ancestors \'self\'; form-action \'none\'\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n');
     return { count, bytes };
 }
 

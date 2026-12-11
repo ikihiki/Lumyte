@@ -403,6 +403,14 @@
     ]
   },
   {
+    "Project": "tests/Tools/Lumyte.Documentation.Site.Tests/Lumyte.Documentation.Site.Tests.csproj",
+    "Default": "Cpu",
+    "IntegrationClasses": [],
+    "Lanes": [
+      "Cpu"
+    ]
+  },
+  {
     "Project": "tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.csproj",
     "Default": "Cpu",
     "IntegrationClasses": [],

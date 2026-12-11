@@ -1,30 +1,100 @@
 name: Documentation site
 on:
   pull_request:
-    paths: ['docs/**', 'tools/docs/**', '.github/workflows/documentation-site.yml']
+    paths: ['docs/**', 'tools/docs/**', 'tests/Tools/Lumyte.Documentation.Site.Tests/**', 'tools/markdown/**', 'samples/Lumyte.Documentation*/**', 'src/Graphics/**', 'src/Core/**', 'tools/shaders/**', 'mise.toml', 'mise.lock', 'global.json', 'Directory.Build.*', 'NuGet.config', '.github/workflows/documentation-site.yml']
   push:
     branches: [main]
-    paths: ['docs/**', 'tools/docs/**', '.github/workflows/documentation-site.yml']
+    paths: ['docs/**', 'tools/docs/**', 'tests/Tools/Lumyte.Documentation.Site.Tests/**', 'tools/markdown/**', 'samples/Lumyte.Documentation*/**', 'src/Graphics/**', 'src/Core/**', 'tools/shaders/**', 'mise.toml', 'mise.lock', 'global.json', 'Directory.Build.*', 'NuGet.config', '.github/workflows/documentation-site.yml']
 permissions:
   contents: read
 jobs:
-  build:
+  images:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      browser: ${{ steps.images.outputs.browser }}
+      available: ${{ steps.images.outputs.available }}
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
-        with:
-          node-version: '24'
-      - run: npm ci --ignore-scripts --prefix tools/docs
-      - run: npm test --prefix tools/docs
-      - run: node --test tools/docs/deploy/deploy.test.mjs
-      - run: npm run build --prefix tools/docs
+      - name: Resolve the existing pinned Browser toolchain image
+        id: images
         env:
-          DOCS_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 tools/ci/container/image-map.py resolve
+  build:
+    needs: images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: read
+    env:
+      LUMYTE_CI_APT: '1'
+      CARGO_HOME: ${{ github.workspace }}/artifacts/build/tools/cargo
+      RUSTUP_HOME: ${{ github.workspace }}/artifacts/build/tools/rustup
+      LUMYTE_CI_IMAGE: ${{ needs.images.outputs.browser }}
+      LUMYTE_CI_USE_HOST_SETUP: ${{ needs.images.outputs.available != 'true' }}
+      LUMYTE_REQUIRE_SOFTWARE_WEBGPU: '1'
+      SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Pull the immutable existing build environment
+        if: needs.images.outputs.available == 'true'
+        shell: bash
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          auth=$(mktemp -d "$RUNNER_TEMP/documentation-image-auth-XXXXXX")
+          trap 'rm -rf -- "$auth"' EXIT
+          export DOCKER_CONFIG="$auth"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+          docker pull "$LUMYTE_CI_IMAGE"
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        if: needs.images.outputs.available != 'true'
+        with:
+          global-json-file: global.json
+      - uses: ./.github/actions/cache-dependencies
+        if: needs.images.outputs.available != 'true'
+        with:
+          profile: browser
+      - uses: ./.github/actions/setup-linux
+        if: needs.images.outputs.available != 'true'
+      - name: Prepare the repository's verified Wasm workload
+        run: |
+          mkdir -p artifacts/nuget
+          bash tools/ci/container/exec-build.sh dotnet run --project build -c Release -- --target Setup --setup-tool wasm
+      - name: Generate the site using dotnet only
+        run: bash tools/ci/container/exec-build.sh dotnet run --project tools/docs/Lumyte.Documentation.Site -c Release -- --publish-browser --commit "$SOURCE_SHA"
+      - name: Test the DocFX generation and Markdown sanitization
+        run: bash tools/ci/container/exec-build.sh dotnet test tests/Tools/Lumyte.Documentation.Site.Tests -c Release
+      - name: Test the publication contract and validate static assets
+        run: |
+          bash tools/ci/container/exec-build.sh node --test tools/docs/deploy/deploy.test.mjs
+          bash tools/ci/container/exec-build.sh node tools/docs/deploy/validate.mjs artifacts/documentation-site
+      - name: Install browser-verification dependencies, not a site generator
+        run: bash tools/ci/container/exec-build.sh npm ci --ignore-scripts --prefix tools/docs/browser-tests
+      - name: Verify real WebGPU pixels, input and independent lifetimes
+        run: bash tools/ci/container/exec-build.sh node tools/docs/browser-tests/verify.mjs artifacts/documentation-site
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: documentation-browser-proof
+          path: artifacts/documentation-browser-tests/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Remove locally applied test headers before creating the untrusted artifact
+        run: rm artifacts/documentation-site/_headers
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: documentation-site

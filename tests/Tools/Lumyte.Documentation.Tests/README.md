@@ -2,7 +2,8 @@
 
 Signalsのdefault、2Dのrectangle、circleを、それぞれ一つのFactとしてビルド時に生成する。
 本文の初期化・操作・期待結果はxUnit非依存の実行例assemblyに一度だけ生成し、Factから呼ぶ。
-期待結果の例外はxUnitの失敗となる。現在は一例が一シナリオで、検証専用ブロックの分離はまだ扱わない。
+期待結果の例外はxUnitの失敗となる。Signalsは本文全体が一シナリオである。対話2D例ではfactoryとlumyte:verifyを分離し、Browserには検証を混ぜない。
+追加の手書きテストでfactoryの独立性・再生成・解放と、xUnit非依存境界も検証する。
 
 ```sh
 dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release

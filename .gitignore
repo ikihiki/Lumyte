@@ -11,3 +11,5 @@
 # Documentation site dependencies
 /tools/docs/node_modules/
 /tools/docs/deploy/node_modules/
+
+/tools/docs/browser-tests/node_modules/

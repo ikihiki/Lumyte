@@ -15,7 +15,10 @@
 
 ページ全体を一例にした場合はdefaultというIDになる。各例は別のクラス・メソッドとなり、ローカル状態を共有しない。
 複数ブロックのスコープは同じ例の中だけで共有し、usingディレクティブはC#構文解析で取り出す。
-この段階ではメソッド本体になるC#を対象とし、型宣言を含むプログラム全体やシナリオ分岐の文法は扱わない。
+`kind=drawing2d`の例はDrawingExample2Dを返すCreateを生成し、必須のlumyte:verifyブロックをRunAsyncへ分離する。
+RunAsyncは新規Createの結果をexample変数へ入れ、検証終了後に破棄する。BrowserはCreateだけを呼ぶ。
+全drawing例のdocumentパスとIDから、反射なしのDrawingExampleCatalogを生成する。
+この段階ではメソッド本体になるC#を対象とし、型宣言を含むプログラム全体や複数シナリオ分岐の文法は扱わない。
 
 生成識別子はdocs以下の論理パスと例IDから決める。docs外のテストfixtureでは入力パス全体を使う。
 診断LMDOC001は不正文書、LMDOC002は未指定／不正な生成モードをビルドエラーにする。

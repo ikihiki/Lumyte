@@ -2,7 +2,8 @@
 
 `docs/features/`の明示したMarkdownをAdditionalFilesとして読み、Source Generatorで実行例を生成する。
 このassemblyはxUnitへ依存せず、テスト側から同じ実装を呼び出す。
-現時点ではSignals・矩形・円の3例を扱い、サイトやNative／Browser起動hostはまだ含まない。
+Signalsは終了する実行例、矩形と円はfactoryと検証を分離した対話例である。
+Browser hostは別assemblyで、生成されたfactoryカタログを直接呼ぶ。
 
 ```sh
 dotnet build samples/Lumyte.Documentation.Examples -c Release
