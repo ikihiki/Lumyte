@@ -2,7 +2,10 @@ import { dotnet } from './_framework/dotnet.js';
 
 const canvas = document.querySelector('canvas');
 const status = document.querySelector('#status');
-const key = new URLSearchParams(location.search).get('example');
+const parameters = new URLSearchParams(location.search);
+const key = parameters.get('example');
+const theme = parameters.get('theme');
+if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
 let exports, stopped = false, failed = false, queue = Promise.resolve();
 
 function fail(error) {
@@ -83,7 +86,12 @@ function resolutionChanged() {
 }
 resolution.addEventListener('change', resolutionChanged);
 window.addEventListener('message', event => {
-    if (event.source !== parent || event.origin !== location.origin || event.data?.type !== 'lumyte-docs-stop') return;
+    if (event.source !== parent || event.origin !== location.origin) return;
+    if (event.data?.type === 'lumyte-docs-theme' && ['light', 'dark'].includes(event.data.theme)) {
+        document.documentElement.dataset.theme = event.data.theme;
+        return;
+    }
+    if (event.data?.type !== 'lumyte-docs-stop') return;
     stop().then(() => parent.postMessage({ type: 'lumyte-docs-stopped', request: event.data.request }, location.origin)).catch(fail);
 });
 window.addEventListener('pagehide', () => { stop().catch(() => {}); });

@@ -16,7 +16,7 @@ await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
 const policy = (await readFile(join(root, '_headers'), 'utf8')).split('\n').slice(1).filter(line => line.includes(':'));
 const headers = Object.fromEntries(policy.map(line => { const at = line.indexOf(':'); return [line.slice(0, at).trim(), line.slice(at + 1).trim()]; }));
-const types = { '.html':'text/html', '.js':'text/javascript', '.mjs':'text/javascript', '.css':'text/css', '.json':'application/json', '.wasm':'application/wasm' };
+const types = { '.html':'text/html', '.js':'text/javascript', '.mjs':'text/javascript', '.css':'text/css', '.json':'application/json', '.wasm':'application/wasm', '.svg':'image/svg+xml', '.ico':'image/x-icon', '.woff':'font/woff', '.woff2':'font/woff2' };
 const server = createServer(async (request, response) => {
     try {
         let pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
@@ -94,7 +94,7 @@ try {
     }
     async function bounds(index, selector = 'canvas') {
         await evaluate(`${frame(index)}.scrollIntoView({block:'center',behavior:'instant'})`);
-        return evaluate(`(()=>{const f=${frame(index)}, a=f.getBoundingClientRect(), b=f.contentDocument.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:a.left+b.left,y:a.top+b.top,width:b.width,height:b.height,scrollX,scrollY};})()`);
+        return evaluate(`(()=>{const f=${frame(index)}, a=f.getBoundingClientRect(), b=f.contentDocument.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:a.left+f.clientLeft+b.left,y:a.top+f.clientTop+b.top,width:b.width,height:b.height,scrollX,scrollY};})()`);
     }
     async function move(index, x, y) {
         const b = await bounds(index);
@@ -132,11 +132,31 @@ try {
     await call('Page.navigate', {url:origin+'/features/graphics/drawing2d/shapes/'});
     await wait(`document.readyState==='complete' && document.querySelectorAll('button[data-example-src]').length===2`, 'two runnable blocks with the module loaded');
     await verifySourceCode('docs/features/graphics/drawing2d/shapes.md');
+    await wait(`document.querySelectorAll('.example-header').length===2`, 'unified source and preview cards');
+    assert.ok(await evaluate(`Array.from(document.querySelectorAll('.example')).every(card => card.querySelector('.example-code pre code') && card.querySelector('.example-preview') && card.querySelector('.example-preview-header button[data-example-src]'))`), 'Each example must own its source, actions and preview');
+    assert.equal(await evaluate(`document.querySelectorAll('.example iframe').length`), 0, 'Wasm must remain on demand');
+    await evaluate(`document.querySelector('.example-code-toggle').click()`);
+    assert.equal(await evaluate(`document.querySelector('.example-code-toggle').getAttribute('aria-expanded')`), 'true');
+    await evaluate(`document.querySelector('.example-code-toggle').click()`);
+    assert.equal(await evaluate(`document.querySelector('.example-code-toggle').getAttribute('aria-expanded')`), 'false');
+    await verifySourceCode('docs/features/graphics/drawing2d/shapes.md');
+
+    await call('Browser.grantPermissions', {origin, permissions:['clipboardReadWrite','clipboardSanitizedWrite']});
+    await call('Page.bringToFront');
+    await call('Runtime.evaluate', {expression: `document.querySelector('.example-header button').click()`, userGesture:true});
+    await wait(`document.querySelector('.example-status').textContent.includes('コピーしました')`, 'copy source code');
+    assert.equal(await evaluate(`navigator.clipboard.readText()`), await evaluate(`document.querySelector('.example-code code').textContent`), 'Copy must include the complete original code');
     await wait(`document.querySelector('#toc a') && !document.querySelector('#search-query').disabled`, 'DocFX navigation and search initialization');
     assert.ok(await evaluate(`document.querySelector('#affix a') !== null`), 'DocFX must generate a page table of contents');
     assert.ok(await evaluate(`['light','dark'].includes(document.documentElement.dataset.bsTheme)`), 'DocFX theme must initialize under CSP');
     await evaluate(`document.querySelectorAll('button[data-example-src]')[0].click()`);
     await ready(0);
+    assert.equal(await evaluate(`${frame(0)}.contentDocument.documentElement.dataset.theme`), await evaluate(`document.documentElement.dataset.bsTheme`), 'Preview theme must match the documentation');
+    await evaluate(`window.savedExampleFrame = document.querySelector('.example iframe'); document.querySelector('.example-code-toggle').click(); document.querySelector('.example-code-toggle').click()`);
+    assert.ok(await evaluate(`window.savedExampleFrame === document.querySelector('.example iframe')`), 'Folding code must not restart the running example');
+    await evaluate(`document.querySelector('.example').scrollIntoView({block:'start',behavior:'instant'})`);
+    const playgroundScreenshot = await call('Page.captureScreenshot', {format:'png',fromSurface:true});
+    await writeFile(join(output, 'playground-card.png'), Buffer.from(playgroundScreenshot.data, 'base64'));
     let pixel = await capture(0, 'rectangle-initial');
     let color = pixel(60,50); assert.ok(color[2]>180 && color[0]<80, `Expected blue rectangle: ${color}`);
     await move(0,140,90);
@@ -163,6 +183,8 @@ try {
     const beforeResize = (await state(1)).Frames;
     await call('Emulation.setDeviceMetricsOverride', {width:390,height:844,deviceScaleFactor:2,mobile:true});
     await wait(`${frame(1)}.contentWindow.documentationState.Frames>${beforeResize}`, 'DPR/resize frame completion');
+    assert.ok(await evaluate(`document.documentElement.scrollWidth <= innerWidth + 1`), 'Mobile page must not overflow horizontally');
+    assert.ok(await evaluate(`Array.from(document.querySelectorAll('.example')).every(card => card.getBoundingClientRect().width <= innerWidth)`), 'Playground cards must fit a mobile viewport');
     pixel = await capture(1,'circle-dpr2');
     color = pixel(80,80); assert.ok(color[0]>180 && color[1]<80 && color[2]<80, `DPR2 red circle: ${color}`);
     assert.ok(await evaluate(`${frame(1)}.contentDocument.querySelector('canvas').width/${frame(1)}.contentDocument.querySelector('canvas').getBoundingClientRect().width>1.8`),'Backing resolution must follow DPR');

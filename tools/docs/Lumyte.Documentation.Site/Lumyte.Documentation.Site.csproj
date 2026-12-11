@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><IsPackable>false</IsPackable></PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Assets/examples.css" LogicalName="Lumyte.Docs.examples.css" />
     <EmbeddedResource Include="Assets/examples.js" LogicalName="Lumyte.Docs.examples.js" />
     <PackageReference Include="Markdig" Version="1.6.0" />
     <EmbeddedResource Include="../docfx/dotnet-tools.json" LogicalName="Lumyte.Docs.docfx-tools.json" />
