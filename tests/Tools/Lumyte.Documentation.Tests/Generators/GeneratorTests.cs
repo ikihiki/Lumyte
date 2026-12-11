@@ -156,20 +156,22 @@ public sealed class GeneratorTests
     /// <returns>The asynchronous test execution.</returns>
     [Theory]
     [InlineData("drawing2d", "DrawingExample2D", "DrawingExampleCatalog")]
-    [InlineData("signals", "SignalExample", "SignalExampleCatalog")]
+    [InlineData("signals", "SignalPreview", "SignalPreviewCatalog")]
     public async Task InteractiveFactoriesAndScenariosAreSeparateAsync(string kind, string exampleType, string catalogName)
     {
-        string document = "<!-- lumyte:example id=shape kind=" + kind + " -->\n```csharp\nreturn new " + exampleType + "();\n```\n<!-- lumyte:verify -->\n```csharp\nthrow new System.InvalidOperationException(\"scenario only\");\n```";
-        string stub = "namespace Lumyte.Documentation.Examples; public sealed class " + exampleType + " : System.IDisposable { public void Dispose() {} }";
+        string document = "<!-- lumyte:example id=shape kind=" + kind + " -->\n```csharp\n" + (kind == "signals" ? "int count = 0; preview.ToString();" : "return new " + exampleType + "();") + "\n```\n<!-- lumyte:verify -->\n```csharp\n" + (kind == "signals" ? "count++; if (count != 1) throw new System.Exception();\n" : string.Empty) + "throw new System.InvalidOperationException(\"scenario only\");\n```";
+        string stub = "namespace Lumyte.Documentation.Examples; public sealed class " + exampleType + " : System.IDisposable { public static int Disposed; public void Dispose() { Disposed++; } }";
         (GeneratorDriverRunResult Run, Compilation Compilation) result = Generate(document);
         Assert.Empty(result.Run.Diagnostics);
         Assembly assembly = Emit(result.Compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText(stub)));
         Type catalog = assembly.GetType("Lumyte.Documentation.Examples." + catalogName)!;
         object? instance = catalog.GetMethod("Create")!.Invoke(null, ["features/example.md#shape"]);
         Assert.NotNull(instance);
+        ((IDisposable)instance).Dispose();
         Type generated = Assert.Single(assembly.GetExportedTypes(), type => type.GetMethod("RunAsync") is not null);
         var task = (Task)generated.GetMethod("RunAsync")!.Invoke(null, null)!;
         await Assert.ThrowsAsync<InvalidOperationException>(() => task);
+        Assert.Equal(2, assembly.GetType("Lumyte.Documentation.Examples." + exampleType)!.GetField("Disposed")!.GetValue(null));
     }
 
     private static (GeneratorDriverRunResult Run, Compilation Compilation) Generate(string document, string mode = "Examples", MetadataReference? sample = null)

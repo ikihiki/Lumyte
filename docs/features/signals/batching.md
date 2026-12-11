@@ -6,28 +6,20 @@
 <!-- lumyte:example id=coalesce kind=signals -->
 ```csharp
 using Lumyte.Signals;
-using Lumyte.Documentation.Examples;
 
 var left = Signal.Create(0);
 var right = Signal.Create(0);
 var total = Signal.Computed(() => left.Value + right.Value);
 var history = new List<string>();
 var effect = Signal.Effect(() => history.Add($"total = {total.Value}"));
-return new SignalExample(
-    snapshot: () => new Dictionary<string, string>
-    {
-        ["left"] = left.Value.ToString(),
-        ["right"] = right.Value.ToString(),
-        ["total"] = total.Value.ToString(),
-        ["Effect実行回数"] = history.Count.ToString(),
-    },
-    actions:
-    [
-        new("separate", "個別に更新", () => { left.Value++; right.Value++; }),
-        new("batch", "Batchで更新", () => Signal.Batch(() => { left.Value++; right.Value++; })),
-    ],
-    log: () => history,
-    dispose: effect.Dispose);
+preview.Own(effect);
+preview.Text("left", () => left.Value);
+preview.Text("right", () => right.Value);
+preview.Text("total", () => total.Value);
+preview.Text("Effect実行回数", () => history.Count);
+preview.Button("個別に更新", () => { left.Value++; right.Value++; });
+preview.Button("Batchで更新", () => Signal.Batch(() => { left.Value++; right.Value++; }));
+preview.Output(() => history);
 ```
 
 ## トランザクションではない
@@ -38,14 +30,11 @@ Batchは通知をまとめるだけで、例外時に代入を巻き戻しませ
 
 <!-- lumyte:verify -->
 ```csharp
-example.Invoke("separate");
-if (!example.Log.SequenceEqual(["total = 0", "total = 1", "total = 2"]))
-{
-    throw new InvalidOperationException("Separate assignments must publish their changes.");
-}
-example.Invoke("batch");
-if (example.Values["total"] != "4" || !example.Log.SequenceEqual(["total = 0", "total = 1", "total = 2", "total = 4"]))
-{
-    throw new InvalidOperationException("Batch must publish only the final derived state.");
-}
+left.Value++;
+right.Value++;
+if (!history.SequenceEqual(["total = 0", "total = 1", "total = 2"]))
+    throw new InvalidOperationException("Separate updates must notify individually.");
+Signal.Batch(() => { left.Value++; right.Value++; });
+if (total.Value != 4 || !history.SequenceEqual(["total = 0", "total = 1", "total = 2", "total = 4"]))
+    throw new InvalidOperationException("Batch must notify only the final state.");
 ```

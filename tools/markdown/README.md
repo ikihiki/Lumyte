@@ -56,7 +56,8 @@ Signalsの例assemblyとWasm hostは引き続きDrawing2D・Slang・GPUを要求
 
 ### Signalsの対話例
 
-kind=signalsはSignalExampleを返すfactoryを生成し、SignalExampleCatalogへ登録する。
+kind=signalsではローカル変数をpreview.Text／Buttonへ直接接続する。サンプルに戻り値型やモデルクラスは不要。
+生成器がSignalPreviewCatalogへ登録し、verifyも同じローカル変数を直接参照できる。
 kind=drawing2dと同じく、各例にlumyte:verifyの明示ブロックが必要。
 factoryはサイトhostからも使用するが、verifyは生成したRunAsyncからだけ呼ぶ。
 Signals.ExamplesとSignals.BrowserはDrawing2Dを参照せず、Slangなしでビルドできる。

@@ -111,7 +111,10 @@ Wasmアプリはカテゴリごとに一つとし、Signals.BrowserとDrawing2D.
 機能ページは「短い説明 → 実行例 → 固有の注意点」の順にします。
 ビルド手順やhostの実装説明は本文で繰り返さず、この文書と各プロジェクトのREADMEへ集約します。
 `lumyte:verify`のC#は自動テストの正本として残し、サイトでは「検証コード」に折りたたみます。
-Signalsの実行例に含まれる`SignalExample`はプレビュー接続用で、通常の利用に必須のAPIではありません。
+Signalsの例はSignalをローカル変数で使い、`preview.Text`／`preview.Button`で直接表示・操作へつなぎます。
+`preview.Own(effect)`は購読の破棄、`preview.Output(() => history)`はログ表示に使います。
+`preview`は生成器が用意する表示接続先です。モデルクラスや戻り値のラッパーは不要です。
+検証コードは同じスコープのSignalを直接更新・検証し、人が操作したプレビューとは状態を共有しません。
 
 Signalsを含む文書の検証は、次の統合プロジェクトで実行します。Drawing2DのビルドにはSlangが必要です。
 

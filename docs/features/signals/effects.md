@@ -6,26 +6,18 @@
 <!-- lumyte:example id=observation kind=signals -->
 ```csharp
 using Lumyte.Signals;
-using Lumyte.Documentation.Examples;
 
 var count = Signal.Create(0);
 var history = new List<string>();
 var effect = Signal.Effect(() => history.Add($"count = {count.Value}"));
 bool subscribed = true;
-return new SignalExample(
-    snapshot: () => new Dictionary<string, string>
-    {
-        ["count"] = count.Value.ToString(),
-        ["購読"] = subscribed ? "有効" : "解除済み",
-        ["Effect実行回数"] = history.Count.ToString(),
-    },
-    actions:
-    [
-        new("increment", "+1", () => count.Value++),
-        new("unsubscribe", "購読を解除", () => { effect.Dispose(); subscribed = false; }),
-    ],
-    log: () => history,
-    dispose: effect.Dispose);
+preview.Own(effect);
+preview.Text("count", () => count.Value);
+preview.Text("購読", () => subscribed ? "有効" : "解除済み");
+preview.Text("Effect実行回数", () => history.Count);
+preview.Button("+1", () => count.Value++);
+preview.Button("購読を解除", () => { effect.Dispose(); subscribed = false; });
+preview.Output(() => history);
 ```
 
 ## 購読の寿命
@@ -40,16 +32,11 @@ Effect内のSignal書き込みは拒否されます。通常の通知は値を�
 
 <!-- lumyte:verify -->
 ```csharp
-if (!example.Log.SequenceEqual(["count = 0"]))
-{
-    throw new InvalidOperationException("Initial observation must be synchronous.");
-}
-example.Invoke("increment");
-example.Invoke("unsubscribe");
-example.Invoke("unsubscribe");
-example.Invoke("increment");
-if (example.Values["count"] != "2" || !example.Log.SequenceEqual(["count = 0", "count = 1"]))
-{
-    throw new InvalidOperationException("Unsubscription must preserve the model and stop notifications.");
-}
+if (!history.SequenceEqual(["count = 0"])) throw new InvalidOperationException("Initial observation must be synchronous.");
+count.Value++;
+effect.Dispose();
+effect.Dispose();
+count.Value++;
+if (count.Value != 2 || !history.SequenceEqual(["count = 0", "count = 1"]))
+    throw new InvalidOperationException("Disposal must stop observation, not the signal.");
 ```

@@ -6,24 +6,16 @@
 <!-- lumyte:example id=equality kind=signals -->
 ```csharp
 using Lumyte.Signals;
-using Lumyte.Documentation.Examples;
 
 var count = Signal.Create(0);
 IReadSignal<int> readOnly = count;
 int observations = 0;
 var effect = Signal.Effect(() => { _ = readOnly.Value; observations++; });
-return new SignalExample(
-    snapshot: () => new Dictionary<string, string>
-    {
-        ["count"] = readOnly.Value.ToString(),
-        ["Effect実行回数"] = observations.ToString(),
-    },
-    actions:
-    [
-        new("same", "同じ値を代入", () => count.Value = count.Peek()),
-        new("increment", "+1", () => count.Value++),
-    ],
-    dispose: effect.Dispose);
+preview.Own(effect);
+preview.Text("count", () => readOnly.Value);
+preview.Text("Effect実行回数", () => observations);
+preview.Button("同じ値を代入", () => count.Value = count.Peek());
+preview.Button("+1", () => count.Value++);
 ```
 
 ## 比較と読み取り
@@ -37,18 +29,9 @@ return new SignalExample(
 
 <!-- lumyte:verify -->
 ```csharp
-if (example.Values["Effect実行回数"] != "1")
-{
-    throw new InvalidOperationException("Effect must run initially.");
-}
-example.Invoke("same");
-if (example.Values["Effect実行回数"] != "1")
-{
-    throw new InvalidOperationException("Equivalent assignment must not notify.");
-}
-example.Invoke("increment");
-if (example.Values["count"] != "1" || example.Values["Effect実行回数"] != "2")
-{
-    throw new InvalidOperationException("A changed value must notify once.");
-}
+if (observations != 1) throw new InvalidOperationException("Effect must run initially.");
+count.Value = count.Peek();
+if (observations != 1) throw new InvalidOperationException("Equivalent assignment must not notify.");
+count.Value++;
+if (readOnly.Value != 1 || observations != 2) throw new InvalidOperationException("Changed value must notify once.");
 ```

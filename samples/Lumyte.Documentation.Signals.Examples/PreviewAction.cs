@@ -4,4 +4,4 @@ namespace Lumyte.Documentation.Examples;
 /// <param name="Id">Stable action identifier.</param>
 /// <param name="Label">Visible button label.</param>
 /// <param name="Apply">The synchronous model operation.</param>
-public sealed record SignalExampleAction(string Id, string Label, Action Apply);
+public sealed record PreviewAction(string Id, string Label, Action Apply);
