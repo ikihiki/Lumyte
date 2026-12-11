@@ -259,7 +259,7 @@ internal sealed class DrawingPacketCommandBuffer2D(GraphicsRendererStorage owner
         GraphicsPipelinePass draw = builder.AddPass("drawing2d.packet-references", context =>
         {
             IGraphicsTextureView view = context.CreateTextureView(texture);
-            IRenderEncoder encoder = context.Commands.BeginRenderPass(new() { ColorAttachments = [new() { View = view, LoadOp = AttachmentLoadOp.Load, StoreOp = AttachmentStoreOp.Store }] });
+            IRenderEncoder encoder = context.Commands.BeginRenderPass(new() { Label = "drawing2d.packet-references", ColorAttachments = [new() { View = view, LoadOp = AttachmentLoadOp.Load, StoreOp = AttachmentStoreOp.Store }] });
             encoder.SetRenderState(new() { Rasterization = new() { Cull = CullMode.None }, ColorTargets = [new() { BlendEnable = true, Color = new() { Source = BlendFactor.One, Destination = BlendFactor.OneMinusSourceAlpha }, Alpha = new() { Source = BlendFactor.One, Destination = BlendFactor.OneMinusSourceAlpha } }] });
             encoder.SetViewport(new(0, 0, target.Description.Width, target.Description.Height, 0, 1));
             encoder.SetScissor(new(0, 0, target.Description.Width, target.Description.Height));

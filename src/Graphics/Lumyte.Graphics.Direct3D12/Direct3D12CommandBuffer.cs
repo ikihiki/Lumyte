@@ -198,6 +198,11 @@ internal sealed unsafe partial class Direct3D12CommandBuffer : IGraphicsCommandB
             }
         }
 
+        if (_timingNames is not null)
+        {
+            MarkGpuTiming("render:" + (desc.Label ?? "unlabelled"));
+        }
+
         IRenderEncoder pass = BeginRenderNative(attachments, depth);
         _active = pass;
         return pass;
@@ -207,6 +212,11 @@ internal sealed unsafe partial class Direct3D12CommandBuffer : IGraphicsCommandB
     {
         RequireRecording();
         ArgumentNullException.ThrowIfNull(desc);
+        if (_timingNames is not null)
+        {
+            MarkGpuTiming("compute:" + (desc.Label ?? "unlabelled"));
+        }
+
         IComputeEncoder pass = BeginComputeNative();
         _active = pass;
         return pass;

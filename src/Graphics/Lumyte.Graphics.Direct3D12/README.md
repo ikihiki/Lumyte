@@ -218,3 +218,21 @@ portable admission test や shader compile の成功を native Mesh／Task 描�
 GPUが使用するslotへの上書きの結果はDirect3D12へ委ねる。raw backendは競合検出や退避を行わない。`ValidationDevice`で包んだ場合は記録済み・実行中のtableへの既存登録の書込み／Release、および失効した登録参照の使用を`System.Diagnostics.Trace.TraceWarning`で通知し、更新や提出を続ける。詳細は[検証層](../Lumyte.Graphics.Validation/README.md#argumenttableの上書き警告)を参照する。native debug layerの有効化とは独立した機能である。
 
 `LUMYTE_DIRECT3D12_GPU_TIMINGS`へJSONLの出力先を設定すると、その間に作成したcommand bufferの先頭と末尾へtimestampを記録する。queueのtimestamp frequencyでmsへ変換し、実際のsubmission完了後にreadbackして一度だけ出力する。値は`totalMilliseconds`、scopeは`whole-command-buffer`。GPU上のcopy・barrierも含み、CPU準備・記録・提出待ち・presentは含めない。未設定時はquery heapとreadback領域を作らない。診断に伴う割当・readback・ファイル出力があるため、CPU時間は無効にした別実行で測る。
+
+### GPU区間別の計測
+
+`LUMYTE_DIRECT3D12_GPU_TIMINGS`に加えて`LUMYTE_DIRECT3D12_GPU_SCOPES=1`を指定すると、
+render／compute pass、copy、barrierの切替位置へtimestampを記録します。
+Graph encoderは明示labelがなければpass名を使い、raw encoderはdescriptorのLabelを使います。
+Drawing2Dは走査線compute、strokeのmask／resolve、距離場packet参照、描画cache合成などを区別します。
+
+JSONLの`sections`は`Name`、`StartMilliseconds`、`DurationMilliseconds`を持ちます。
+同じcommand bufferの区間は重複せず、合計が`totalMilliseconds`と一致します。
+実行完了後にまとめてreadbackし、区間ごとのCPU待機は追加しません。
+計測上限はcommand bufferごとに16,384点です。上限後は新しい区分を省略して
+`droppedSections`を増加させるため、内訳の分析ではこの値が0であることを確認してください。
+
+細分化したtimestampはGPUの重なりやスケジューリングへ影響する場合があります。
+区間計測を無効にした別実行も保存して比較してください。`between-passes`とbarrierの値だけから
+stallの原因やshader命令時間を断定せず、必要ならPIX／Nsightと組み合わせます。
+区間計測だけを指定して出力先を設定しない場合は、query heapや区間リストを作りません。

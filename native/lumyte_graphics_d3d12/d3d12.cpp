@@ -47,6 +47,8 @@ struct Commands
     ComPtr<ID3D12QueryHeap> timing_queries;
     ComPtr<ID3D12Resource> timing_readback;
     UINT64 timing_frequency = 0;
+    UINT timing_count = 0;
+    UINT timing_capacity = 0;
 };
 
 static HRESULT create_root(Device* device, ID3D12RootSignature** output) noexcept;
@@ -246,46 +248,87 @@ API void commands_destroy(Commands* commands) noexcept
 {
     delete commands;
 }
-API HRESULT commands_timing_begin(Commands* commands) noexcept
+API HRESULT commands_timing_begin_scopes(Commands* commands, UINT capacity) noexcept
 {
     D3D12_QUERY_HEAP_DESC desc{};
     desc.Type = D3D12_QUERY_HEAP_TYPE_TIMESTAMP;
-    desc.Count = 2;
+    if (capacity < 2 || capacity > 16384)
+    {
+        return E_INVALIDARG;
+    }
+    desc.Count = capacity;
     CHECK(commands->owner->device->CreateQueryHeap(&desc, IID_PPV_ARGS(&commands->timing_queries)));
     UINT64 address = 0;
-    CHECK(buffer_create(commands->owner, 16, 2, 0, &commands->timing_readback, &address));
+    CHECK(buffer_create(commands->owner, static_cast<UINT64>(capacity) * 8, 2, 0, &commands->timing_readback, &address));
     CHECK(commands->owner->queue->GetTimestampFrequency(&commands->timing_frequency));
     if (!commands->timing_frequency)
     {
         return E_FAIL;
     }
+    commands->timing_capacity = capacity;
+    commands->timing_count = 1;
     commands->list->EndQuery(commands->timing_queries.Get(), D3D12_QUERY_TYPE_TIMESTAMP, 0);
     return S_OK;
 }
-API HRESULT commands_timing_read(Commands* commands, double* milliseconds) noexcept
+API HRESULT commands_timing_begin(Commands* commands) noexcept
 {
-    if (!commands->timing_queries || !commands->timing_frequency)
+    return commands_timing_begin_scopes(commands, 2);
+}
+API HRESULT commands_timing_mark(Commands* commands) noexcept
+{
+    if (!commands->timing_queries || commands->timing_count >= commands->timing_capacity - 1)
+    {
+        return E_INVALIDARG;
+    }
+    commands->list->EndQuery(commands->timing_queries.Get(), D3D12_QUERY_TYPE_TIMESTAMP, commands->timing_count++);
+    return S_OK;
+}
+API HRESULT commands_timing_points(Commands* commands, double* milliseconds, UINT capacity, UINT* count) noexcept
+{
+    if (!commands->timing_queries || !commands->timing_frequency || capacity < commands->timing_count)
     {
         return E_INVALIDARG;
     }
     void* mapped = nullptr;
-    CHECK(buffer_map(commands->timing_readback.Get(), 16, 1, &mapped));
-    UINT64 ticks[2]{};
-    std::memcpy(ticks, mapped, sizeof(ticks));
+    CHECK(buffer_map(commands->timing_readback.Get(), static_cast<UINT64>(commands->timing_count) * 8, 1, &mapped));
+    const auto ticks = static_cast<const UINT64*>(mapped);
+    bool valid = true;
+    for (UINT i = 0; i < commands->timing_count; ++i)
+    {
+        if (i > 0 && ticks[i] < ticks[i - 1])
+        {
+            valid = false;
+        }
+        milliseconds[i] = static_cast<double>(ticks[i] - ticks[0]) * 1000.0 / commands->timing_frequency;
+    }
     buffer_unmap(commands->timing_readback.Get(), 0, 0);
-    if (ticks[1] < ticks[0])
+    *count = commands->timing_count;
+    return valid ? S_OK : E_FAIL;
+}
+API HRESULT commands_timing_read(Commands* commands, double* milliseconds) noexcept
+{
+    if (!commands->timing_queries || !commands->timing_frequency || commands->timing_count < 2)
+    {
+        return E_INVALIDARG;
+    }
+    void* mapped = nullptr;
+    CHECK(buffer_map(commands->timing_readback.Get(), static_cast<UINT64>(commands->timing_count) * 8, 1, &mapped));
+    const auto ticks = static_cast<const UINT64*>(mapped);
+    UINT64 first = ticks[0], last = ticks[commands->timing_count - 1];
+    buffer_unmap(commands->timing_readback.Get(), 0, 0);
+    if (last < first)
     {
         return E_FAIL;
     }
-    *milliseconds = static_cast<double>(ticks[1] - ticks[0]) * 1000.0 / commands->timing_frequency;
+    *milliseconds = static_cast<double>(last - first) * 1000.0 / commands->timing_frequency;
     return S_OK;
 }
 API HRESULT commands_finish(Commands* commands) noexcept
 {
     if (commands->timing_queries)
     {
-        commands->list->EndQuery(commands->timing_queries.Get(), D3D12_QUERY_TYPE_TIMESTAMP, 1);
-        commands->list->ResolveQueryData(commands->timing_queries.Get(), D3D12_QUERY_TYPE_TIMESTAMP, 0, 2,
+        commands->list->EndQuery(commands->timing_queries.Get(), D3D12_QUERY_TYPE_TIMESTAMP, commands->timing_count++);
+        commands->list->ResolveQueryData(commands->timing_queries.Get(), D3D12_QUERY_TYPE_TIMESTAMP, 0, commands->timing_count,
                                          commands->timing_readback.Get(), 0);
     }
     return commands->list->Close();

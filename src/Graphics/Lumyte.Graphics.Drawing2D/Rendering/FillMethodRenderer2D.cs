@@ -350,7 +350,7 @@ internal sealed class FillMethodRenderer2D : IDisposable
         }
 
         IGraphicsTextureView outputView = _frameOutputView ?? _outputView;
-        IRenderEncoder clear = commands.BeginRenderPass(new() { ColorAttachments = [new() { View = outputView, LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store, ClearValue = new(clearColor.X, clearColor.Y, clearColor.Z, clearColor.W) }] });
+        IRenderEncoder clear = commands.BeginRenderPass(new() { Label = "drawing2d.fill-resolve", ColorAttachments = [new() { View = outputView, LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store, ClearValue = new(clearColor.X, clearColor.Y, clearColor.Z, clearColor.W) }] });
         clear.End();
         await RecordPartsAsync(commands, outputView).ConfigureAwait(false);
 
@@ -1000,7 +1000,7 @@ internal sealed class FillMethodRenderer2D : IDisposable
         var read = new BarrierScope(PipelineStage.FragmentShader, ResourceAccess.ShaderRead);
         var write = new BarrierScope(PipelineStage.ComputeShader, ResourceAccess.ShaderWrite);
         commands.Barrier(new BufferBarrierDesc<uint> { Buffer = _coverage!.SliceElements(0, _coverage.Count), Before = _coverageState.Used ? read : default, After = write });
-        IComputeEncoder compute = commands.BeginComputePass(new());
+        IComputeEncoder compute = commands.BeginComputePass(new() { Label = "drawing2d.scanline-batch" });
         try
         {
             compute.SetPipeline(_compute!);
@@ -1052,7 +1052,7 @@ internal sealed class FillMethodRenderer2D : IDisposable
         var read = new BarrierScope(PipelineStage.FragmentShader, ResourceAccess.ShaderRead);
         var write = new BarrierScope(PipelineStage.ComputeShader, ResourceAccess.ShaderWrite);
         commands.Barrier(new BufferBarrierDesc<uint> { Buffer = _coverage!.SliceElements(0, _coverage.Count), Before = _coverageState.Used ? read : default, After = write });
-        IComputeEncoder compute = commands.BeginComputePass(new());
+        IComputeEncoder compute = commands.BeginComputePass(new() { Label = "drawing2d.fill-compute" });
         compute.SetPipeline(_compute!);
 
         // Tuning carries the shape index; all geometry is already in pixel space.
@@ -1085,7 +1085,7 @@ internal sealed class FillMethodRenderer2D : IDisposable
         resolve.End();
     }
 
-    private IRenderEncoder OutputPass(IGraphicsCommandBuffer commands) => commands.BeginRenderPass(new() { ColorAttachments = [new() { View = _frameOutputView ?? _outputView, LoadOp = AttachmentLoadOp.Load, StoreOp = AttachmentStoreOp.Store }] });
+    private IRenderEncoder OutputPass(IGraphicsCommandBuffer commands) => commands.BeginRenderPass(new() { Label = "drawing2d.fill-resolve", ColorAttachments = [new() { View = _frameOutputView ?? _outputView, LoadOp = AttachmentLoadOp.Load, StoreOp = AttachmentStoreOp.Store }] });
 
     private IGraphicsShader Shader(string name) => Own(_device.CreateShader(ShaderArtifact.LoadEmbedded(typeof(Renderer2D).Assembly, $"Lumyte.Drawing2D.{name}.lshader")));
 
