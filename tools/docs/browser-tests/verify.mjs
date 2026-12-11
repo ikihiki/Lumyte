@@ -77,6 +77,14 @@ try {
         while (Date.now() < deadline) { if (await evaluate(expression)) return; await delay(100); }
         throw new Error('Timed out: ' + label + '; errors: ' + errors.join('\n'));
     }
+    async function verifySourceCode(source) {
+        const markdown = await readFile(source, 'utf8');
+        const expected = [...markdown.matchAll(/^```csharp\r?\n([\s\S]*?)^```/gmu)].map(match => match[1].replace(/\r\n/gu, '\n').trimEnd());
+        assert.ok(expected.length > 0, 'Source fixture must contain C# fences');
+        const actual = await evaluate(`Array.from(document.querySelectorAll('article pre code.language-csharp'), code => code.textContent.replace(/\\r\\n/g, '\\n').trimEnd())`);
+        assert.deepEqual(actual, expected, 'Rendered C# must match every original Markdown fence: ' + source);
+        assert.equal(await evaluate(`document.querySelector('article').textContent.includes('\\x60\\x60\\x60csharp')`), false, 'No literal fences may leak into the page');
+    }
     const frame = index => `document.querySelectorAll('iframe')[${index}]`;
     const state = index => evaluate(`${frame(index)}.contentWindow.documentationState`);
     async function ready(index) {
@@ -118,8 +126,12 @@ try {
     await call('Page.enable'); await call('Runtime.enable'); await call('Log.enable');
     await call('Emulation.setDeviceMetricsOverride', {width:1024,height:900,deviceScaleFactor:1,mobile:false});
     await call('Page.addScriptToEvaluateOnNewDocument', {source:`(${installBrowserGpuAudit.toString()})(globalThis); if(globalThis.GPUAdapter){const original=GPUAdapter.prototype.requestDevice;GPUAdapter.prototype.requestDevice=function(...args){const pending=Reflect.apply(original,this,args);pending.then(device=>device.addEventListener('uncapturederror',event=>console.error('WebGPU validation: '+event.error.message)));return pending;};}`});
+    await call('Page.navigate', {url:origin+'/features/signals/'});
+    await wait(`document.readyState==='complete' && Boolean(document.querySelector('article pre code.language-csharp'))`, 'Signals code blocks');
+    await verifySourceCode('docs/features/signals/README.md');
     await call('Page.navigate', {url:origin+'/features/graphics/drawing2d/shapes/'});
     await wait(`document.readyState==='complete' && document.querySelectorAll('button[data-example-src]').length===2`, 'two runnable blocks with the module loaded');
+    await verifySourceCode('docs/features/graphics/drawing2d/shapes.md');
     await wait(`document.querySelector('#toc a') && !document.querySelector('#search-query').disabled`, 'DocFX navigation and search initialization');
     assert.ok(await evaluate(`document.querySelector('#affix a') !== null`), 'DocFX must generate a page table of contents');
     assert.ok(await evaluate(`['light','dark'].includes(document.documentElement.dataset.bsTheme)`), 'DocFX theme must initialize under CSP');

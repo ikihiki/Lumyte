@@ -198,7 +198,10 @@ public static class SiteBuilder
             using var writer = new StringWriter();
             var renderer = new HtmlRenderer(writer);
             new ExampleHtmlRenderer(source).Write(renderer, block);
-            edits.Add((block.Span.Start, block.Span.Length, writer.ToString()));
+
+            // An HTML section is a CommonMark type-6 block: only a blank line ends it.
+            // Preserve block boundaries so the next fence is parsed as C#, not raw HTML.
+            edits.Add((block.Span.Start, block.Span.Length, "\n\n" + writer + "\n\n"));
         }
 
         foreach (HtmlInline inline in document.Descendants<HtmlInline>())
