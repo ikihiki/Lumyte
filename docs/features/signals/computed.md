@@ -6,24 +6,16 @@
 <!-- lumyte:example id=lazy kind=signals -->
 ```csharp
 using Lumyte.Signals;
-using Lumyte.Documentation.Examples;
 
 var count = Signal.Create(1);
 int computations = 0;
 var doubled = Signal.Computed(() => { computations++; return count.Value * 2; });
 string lastRead = "未読";
-return new SignalExample(
-    snapshot: () => new Dictionary<string, string>
-    {
-        ["count"] = count.Value.ToString(),
-        ["最後に読んだ派生値"] = lastRead,
-        ["計算回数"] = computations.ToString(),
-    },
-    actions:
-    [
-        new("read", "派生値を読む", () => lastRead = doubled.Value.ToString()),
-        new("increment", "count +1", () => count.Value++),
-    ]);
+preview.Text("count", () => count.Value);
+preview.Text("最後に読んだ派生値", () => lastRead);
+preview.Text("計算回数", () => computations);
+preview.Button("派生値を読む", () => lastRead = doubled.Value.ToString());
+preview.Button("count +1", () => count.Value++);
 ```
 
 ## 注意点
@@ -36,24 +28,11 @@ return new SignalExample(
 
 <!-- lumyte:verify -->
 ```csharp
-if (example.Values["計算回数"] != "0")
-{
-    throw new InvalidOperationException("Computed must be lazy.");
-}
-example.Invoke("read");
-example.Invoke("read");
-if (example.Values["最後に読んだ派生値"] != "2" || example.Values["計算回数"] != "1")
-{
-    throw new InvalidOperationException("Unchanged reads must reuse the cached value.");
-}
-example.Invoke("increment");
-if (example.Values["計算回数"] != "1")
-{
-    throw new InvalidOperationException("An unobserved computed must not evaluate on assignment.");
-}
-example.Invoke("read");
-if (example.Values["最後に読んだ派生値"] != "4" || example.Values["計算回数"] != "2")
-{
-    throw new InvalidOperationException("The next read must use the latest source value.");
-}
+if (computations != 0) throw new InvalidOperationException("Computed must be lazy.");
+if (doubled.Value != 2 || doubled.Value != 2 || computations != 1)
+    throw new InvalidOperationException("Unchanged reads must reuse the cache.");
+count.Value++;
+if (computations != 1) throw new InvalidOperationException("Assignment must not evaluate an unobserved computed.");
+if (doubled.Value != 4 || computations != 2)
+    throw new InvalidOperationException("Next read must use the latest value.");
 ```

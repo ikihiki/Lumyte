@@ -8,12 +8,12 @@ namespace Lumyte.Documentation.Signals.Browser;
 [SupportedOSPlatform("browser")]
 internal static partial class Program
 {
-    private static SignalExample? _example;
+    private static SignalPreview? _example;
 
     [JSExport]
     internal static string Snapshot()
     {
-        SignalExample example = _example ?? throw new ObjectDisposedException(nameof(Program));
+        SignalPreview example = _example ?? throw new ObjectDisposedException(nameof(Program));
         var state = new SignalBrowserState(
             new Dictionary<string, string>(example.Values),
             example.Actions.Select(action => new SignalActionInfo(action.Id, action.Label)).ToArray(),
@@ -38,6 +38,6 @@ internal static partial class Program
     private static void Main()
     {
         string key = JSHost.GlobalThis.GetPropertyAsString("lumyteDocumentationKey") ?? throw new InvalidOperationException("No example key supplied.");
-        _example = SignalExampleCatalog.Create(key);
+        _example = SignalPreviewCatalog.Create(key);
     }
 }

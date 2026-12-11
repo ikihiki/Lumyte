@@ -18,7 +18,8 @@
 `kind=drawing2d`の例はDrawingExample2Dを返すCreateを生成し、必須のlumyte:verifyブロックをRunAsyncへ分離する。
 RunAsyncは新規Createの結果をexample変数へ入れ、検証終了後に破棄する。BrowserはCreateだけを呼ぶ。
 全drawing例のdocumentパスとIDから、反射なしのDrawingExampleCatalogを生成する。
-`kind=signals`も同じ規約でSignalExampleのCreateとverifyを分離し、SignalExampleCatalogを生成する。
+`kind=signals`は通常のローカル変数とpreview接続を記述する。戻り値は不要。
+生成器がSignalPreviewCatalogと表示接続先の所有を担い、verifyは同じローカル変数のスコープで実行する。
 それぞれのcatalogは対応するkindの例がある場合だけ出力し、別hostへの依存を持ち込まない。
 この段階ではメソッド本体になるC#を対象とし、型宣言を含むプログラム全体や複数シナリオ分岐の文法は扱わない。
 

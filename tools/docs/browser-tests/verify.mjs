@@ -105,6 +105,7 @@ try {
             await wait(`(()=>{const status=${f}?.contentDocument?.querySelector('#status');if(status?.dataset.result==='failed')throw new Error(status.textContent);return status?.dataset.result==='ready';})()`, 'Signal runtime ' + id);
             assert.equal(await evaluate(`${f}.contentWindow.navigator.gpu === undefined`), true, 'Signal examples must work without WebGPU');
             async function activate(action) {
+                action = ({same:'同じ値を代入', increment:page === 'computed' ? 'count +1' : '+1', read:'派生値を読む', unsubscribe:'購読を解除', separate:'個別に更新', batch:'Batchで更新'})[action] || action;
                 await evaluate(`(()=>{const w=${f}.contentWindow; w.document.querySelector('button[data-action="${action}"]').click(); return w.documentationPending;})()`);
             }
             async function value(key) { return await evaluate(`${s}.Values[${JSON.stringify(key)}]`); }

@@ -5,15 +5,10 @@
 <!-- lumyte:example id=counter kind=signals -->
 ```csharp
 using Lumyte.Signals;
-using Lumyte.Documentation.Examples;
 
 var count = Signal.Create(0);
-return new SignalExample(
-    snapshot: () => new Dictionary<string, string>
-    {
-        ["count"] = count.Value.ToString(),
-    },
-    actions: [new("increment", "+1", () => count.Value++)]);
+preview.Text("count", () => count.Value);
+preview.Button("+1", () => count.Value++);
 ```
 
 ## 次のステップ
@@ -22,14 +17,8 @@ return new SignalExample(
 
 <!-- lumyte:verify -->
 ```csharp
-if (example.Values["count"] != "0")
-{
-    throw new InvalidOperationException("Counter must start at zero.");
-}
-example.Invoke("increment");
-example.Invoke("increment");
-if (example.Values["count"] != "2")
-{
-    throw new InvalidOperationException("Each activation must increment the C# signal.");
-}
+if (count.Value != 0) throw new InvalidOperationException("Initial value must be zero.");
+count.Value++;
+count.Value++;
+if (count.Value != 2) throw new InvalidOperationException("Each update must increment the signal.");
 ```
