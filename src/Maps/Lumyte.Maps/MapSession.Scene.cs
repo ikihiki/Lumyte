@@ -11,38 +11,29 @@ public sealed partial class MapSession
         Enter(false);
         try
         {
+            drawing.RequestedSize = _viewport;
+            CollectSceneBuilds();
             if (drawing.Revision == DisplayRevision)
             {
                 return;
             }
 
             List<DrawItem> items = GetDrawItems();
-            if (ReferenceEquals(drawing.Style, _style) && drawing.Zoom != Camera.Zoom && (ReadyVisibleTiles == 0 || !PrepareSceneText(drawing, items))
-                && drawing.Tiles.Count != 0 && drawing.PublishedCamera is { } published)
+            if (!TryPrepareDrawingScene(drawing, items, out ScenePlan? prepared))
             {
-                double previousWorld = 512 * Math.Pow(2, drawing.Zoom);
-                double scale = Math.Pow(2, Camera.Zoom - drawing.Zoom);
-                (double x, double y) = Camera.Project();
-                foreach (DrawingViewport2D retained in drawing.Viewports)
-                {
-                    retained.SetBounds(new(0, 0, _viewport.X, _viewport.Y));
-                    retained.SetCamera(new((x * previousWorld) - (_viewport.X / (2 * scale)), (y * previousWorld) - (_viewport.Y / (2 * scale)), scale));
-                }
+                FollowPreparedScene(drawing);
+                return;
+            }
 
-                (double oldX, double oldY) = published.Project();
-                Matrix3x2 placement = Matrix3x2.CreateScale((float)scale) * Matrix3x2.CreateTranslation(
-                    (float)(((oldX - x) * previousWorld * scale) + (_viewport.X * (1 - scale) / 2)),
-                    (float)(((oldY - y) * previousWorld * scale) + (_viewport.Y * (1 - scale) / 2)));
-                foreach (DrawingNodeId2D overlay in drawing.Overlays)
-                {
-                    drawing.Scene.SetTransform(overlay, placement);
-                }
-
+            ScenePlan plan = prepared!;
+            if (ReferenceEquals(drawing.Style, _style) && drawing.Zoom != Camera.Zoom && (ReadyVisibleTiles == 0 || !PrepareSceneText(drawing, plan))
+                && drawing.Tiles.Count != 0)
+            {
+                FollowPreparedScene(drawing);
                 return;
             }
 
             bool reset = !ReferenceEquals(drawing.Style, _style) || drawing.Zoom != Camera.Zoom;
-            ValidateRecordingBudget(items);
             if (reset)
             {
                 drawing.ClearPanCache();
@@ -66,6 +57,8 @@ public sealed partial class MapSession
                     drawing.Scene.Remove(overlay);
                 }
 
+                drawing.RetainedCpuBytes -= drawing.OverlayBytes.Values.Sum();
+                drawing.OverlayBytes.Clear();
                 drawing.Viewports.Clear();
                 drawing.Overlays.Clear();
                 drawing.LabelViewports.Clear();
@@ -118,7 +111,10 @@ public sealed partial class MapSession
             var activeLabels = new HashSet<MapDrawingScene2D.LabelKey>();
             MapDrawingScene2D.LabelPlanKey[] labelPlans = LabelPlans(items);
             bool reuseLabels = TryReuseSceneLabels(drawing, labelPlans, cameraX, cameraY, world, activeLabels);
-            double marginX = double.PositiveInfinity, marginY = double.PositiveInfinity;
+            (double planX, double planY) = plan.Camera.Project();
+            double labelDx = (planX - cameraX) * world, labelDy = (planY - cameraY) * world;
+            double marginX = Math.Max(0, plan.Labels.MarginX - Math.Abs(labelDx)), marginY = Math.Max(0, plan.Labels.MarginY - Math.Abs(labelDy));
+            ILookup<MapDrawingScene2D.LabelPlanKey, ScenePlannedLabel> plannedLabels = plan.Labels.Labels.ToLookup(label => new MapDrawingScene2D.LabelPlanKey(label.Key.Pass, label.Key.Source, label.Key.Owner, label.Key.Copy));
             if (!reuseLabels)
             {
                 drawing.ClearPanCache();
@@ -153,6 +149,7 @@ public sealed partial class MapSession
                 }
 
                 int labelOrder = 0;
+                long overlayBytes = 0;
                 var overlay = new Canvas2D();
                 overlay.Begin();
                 overlay.ClipRect(bounds);
@@ -172,26 +169,14 @@ public sealed partial class MapSession
                                 continue;
                             }
 
-                            RecordLabels(
-                                overlay,
-                                paint,
-                                item,
-                                placement,
-                                copy,
-                                cameraX,
-                                cameraY,
-                                _labelCollisions,
-                                (ordinal, layout, style, origin, curved, worldOrigin) =>
+                            var labelPlanKey = new MapDrawingScene2D.LabelPlanKey(pass, item.Entry.Lease!.Value, item.Owner, placement.First + copy);
+                            foreach (ScenePlannedLabel label in plannedLabels[labelPlanKey])
                             {
-                                var key = new MapDrawingScene2D.LabelKey(pass, item.Entry.Lease!.Value, item.Owner, placement.First + copy, ordinal);
-                                activeLabels.Add(key);
-                                UpdateSceneLabel(drawing, key, layout, style, origin, curved, worldOrigin, labelOrder++, activeLabels, active);
-                            },
-                                ink =>
-                            {
-                                marginX = Math.Min(marginX, Math.Min(Math.Abs(ink.Left - _viewport.X), Math.Abs(ink.Right)));
-                                marginY = Math.Min(marginY, Math.Min(Math.Abs(ink.Top - _viewport.Y), Math.Abs(ink.Bottom)));
-                            });
+                                activeLabels.Add(label.Key);
+                                Vector2 origin = label.Origin + new Vector2((float)labelDx, (float)labelDy);
+                                UpdateSceneLabel(drawing, label.Key, label.Layout, label.Style, origin, label.Curved, label.WorldOrigin, labelOrder++, activeLabels, active);
+                            }
+
                             continue;
                         }
 
@@ -202,12 +187,13 @@ public sealed partial class MapSession
                         double sourceY = item.Entry.Id.Y / sourceCount * world;
                         if (paint.Paint.Root is not SolidPaintNode2D)
                         {
+                            overlayBytes = checked(overlayBytes + plan.Contents[new(item.Entry.Lease!.Value, paint)].Cost.Bytes);
                             double screenOwnerCount = 1 << item.Owner.Zoom;
                             double ownerLeft = (((item.Owner.X / screenOwnerCount) + repetition) * world) - camera.OriginX;
                             double ownerTop = (item.Owner.Y / screenOwnerCount * world) - camera.OriginY;
                             overlay.Save();
                             overlay.ClipOwnershipRect(new((float)ownerLeft, (float)ownerTop), new((float)(ownerLeft + (world / screenOwnerCount)), (float)(ownerTop + (world / screenOwnerCount))));
-                            overlay.DrawContent(RecordSceneTile(item.Entry, paint, size, out _, sourceX - camera.OriginX, sourceY - camera.OriginY), Matrix3x2.Identity);
+                            overlay.DrawContent(plan.Overlays[new(pass, item.Owner, repetition)], Matrix3x2.CreateTranslation((float)labelDx, (float)labelDy));
                             overlay.Restore();
                             continue;
                         }
@@ -224,8 +210,10 @@ public sealed partial class MapSession
                         double ownerCount = 1 << item.Owner.Zoom;
                         float ownerSize = (float)(world / ownerCount);
                         var localBounds = new Rect2D((float)((item.Owner.X / ownerCount * world) - (item.Entry.Id.X / sourceCount * world)), (float)((item.Owner.Y / ownerCount * world) - sourceY), ownerSize, ownerSize);
-                        DrawList2D content = RecordSceneTile(item.Entry, paint, size, out long bytes);
-                        if (bytes > drawing.MaxCpuBytes)
+                        SceneContent preparedContent = plan.Contents[new(source, paint)];
+                        DrawList2D content = preparedContent.Content!;
+                        long bytes = preparedContent.Bytes;
+                        if (bytes > drawing.ContentBudget)
                         {
                             throw new InvalidOperationException("One map scene tile exceeds its CPU content budget.");
                         }
@@ -235,7 +223,7 @@ public sealed partial class MapSession
                             drawing.Remove(key);
                         }
 
-                        while (drawing.RetainedCpuBytes > drawing.MaxCpuBytes - bytes)
+                        while (drawing.RetainedCpuBytes > drawing.ContentBudget - bytes)
                         {
                             KeyValuePair<MapDrawingScene2D.TileKey, MapDrawingScene2D.Tile>? victim = drawing.Tiles.Where(pair => !active.Contains(pair.Key)).OrderBy(pair => pair.Value.LastUse).Cast<KeyValuePair<MapDrawingScene2D.TileKey, MapDrawingScene2D.Tile>?>().FirstOrDefault();
                             if (victim is null)
@@ -255,7 +243,7 @@ public sealed partial class MapSession
                         DrawingNodeId2D node = viewport.Insert(index, content, localBounds);
                         viewport.SetWorldOffset(node, new(sourceX, sourceY));
                         drawing.Scene.SetClip(node, SceneRectangle(localBounds));
-                        drawing.Tiles.Add(key, new(node, source, bytes) { LastUse = ++drawing.Clock });
+                        drawing.Tiles.Add(key, new(node, source, content, bytes) { LastUse = ++drawing.Clock });
                         drawing.RetainedCpuBytes += bytes;
                         drawing.ContentBuilds++;
                     }
@@ -263,7 +251,38 @@ public sealed partial class MapSession
 
                 if (paint.Label is null)
                 {
+                    long previousOverlayBytes = drawing.OverlayBytes.GetValueOrDefault(pass);
+                    if (overlayBytes > drawing.ContentBudget)
+                    {
+                        throw new InvalidOperationException("One map overlay exceeds its CPU content budget.");
+                    }
+
+                    while (drawing.RetainedCpuBytes - previousOverlayBytes > drawing.ContentBudget - overlayBytes)
+                    {
+                        MapDrawingScene2D.TileKey? victim = drawing.Tiles.Where(pair => !active.Contains(pair.Key)).OrderBy(pair => pair.Value.LastUse).Select(pair => (MapDrawingScene2D.TileKey?)pair.Key).FirstOrDefault();
+                        if (victim is null)
+                        {
+                            if (EvictSceneLabel(drawing, activeLabels))
+                            {
+                                continue;
+                            }
+
+                            throw new InvalidOperationException("Visible map overlays exceed the CPU content budget.");
+                        }
+
+                        drawing.Remove(victim.Value);
+                    }
+
                     drawing.Scene.ReplaceContent(drawing.Overlays[pass], overlay.End());
+                    drawing.RetainedCpuBytes += overlayBytes - previousOverlayBytes;
+                    if (overlayBytes == 0)
+                    {
+                        drawing.OverlayBytes.Remove(pass);
+                    }
+                    else
+                    {
+                        drawing.OverlayBytes[pass] = overlayBytes;
+                    }
                 }
             }
 
@@ -287,7 +306,7 @@ public sealed partial class MapSession
             if (!reuseLabels)
             {
                 long bytes = 256L + (labelPlans.Length * 64L) + (activeLabels.Count * 128L);
-                if (bytes <= drawing.MaxCpuBytes - drawing.RetainedCpuBytes && activeLabels.All(drawing.Labels.ContainsKey))
+                if (bytes <= drawing.ContentBudget - drawing.RetainedCpuBytes && activeLabels.All(drawing.Labels.ContainsKey))
                 {
                     var origins = activeLabels.ToDictionary(key => key, key => drawing.Labels[key].Origin);
                     drawing.PanCache = new(_viewport, Camera.Zoom, cameraX, cameraY, marginX, marginY, labelPlans, origins, bytes);
@@ -295,9 +314,9 @@ public sealed partial class MapSession
                 }
             }
 
-            LastRecordedLabels = reuseLabels ? activeLabels.Count : _labelCollisions.Count;
+            LastRecordedLabels = activeLabels.Count;
             drawing.PublishedCamera = Camera;
-            drawing.Revision = DisplayRevision;
+            drawing.Revision = drawing.PendingMapPreparations == 0 ? DisplayRevision : null;
         }
         finally
         {
@@ -323,15 +342,16 @@ public sealed partial class MapSession
         return path.Build();
     }
 
-    private DrawList2D RecordSceneTile(Entry entry, MapStyleLayer paint, double size, out long bytes, double left = 0, double top = 0)
+    private static DrawList2D RecordSceneTile(MapTileContent source, MapStyleLayer paint, double zoom, double size, out long bytes, CancellationToken cancellationToken, double left = 0, double top = 0)
     {
         var canvas = new Canvas2D();
         canvas.Begin();
         bytes = 256;
-        foreach (MapTileLayer layer in entry.Lease!.Value.Layers.Where(layer => layer.Name == paint.SourceLayer))
+        foreach (MapTileLayer layer in source.Layers.Where(layer => layer.Name == paint.SourceLayer))
         {
-            foreach (MapTileFeature feature in layer.Features.Where(feature => Eligible(feature, paint)))
+            foreach (MapTileFeature feature in layer.Features.Where(feature => Eligible(feature, paint, zoom)))
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (paint.PointRadius is { } radius)
                 {
                     foreach (MapPoint point in feature.Paths.SelectMany(path => path.Points))
@@ -362,5 +382,35 @@ public sealed partial class MapSession
         DrawList2D content = canvas.End();
         bytes = checked(bytes + 512 + (content.Count * 512L));
         return content;
+    }
+
+    private void FollowPreparedScene(MapDrawingScene2D drawing)
+    {
+        if (drawing.PublishedCamera is not { } published)
+        {
+            return;
+        }
+
+        double previousWorld = 512 * Math.Pow(2, drawing.Zoom);
+        double scale = Math.Pow(2, Camera.Zoom - drawing.Zoom);
+        (double x, double y) = Camera.Project();
+        var camera = new DrawingCamera2D((x * previousWorld) - (_viewport.X / (2 * scale)), (y * previousWorld) - (_viewport.Y / (2 * scale)), scale);
+        foreach (DrawingViewport2D retained in drawing.Viewports.Concat(drawing.LabelViewports.Values))
+        {
+            retained.SetBounds(new(0, 0, _viewport.X, _viewport.Y));
+            retained.SetCamera(camera);
+        }
+
+        (double oldX, double oldY) = published.Project();
+        Matrix3x2 placement = Matrix3x2.CreateScale((float)scale) * Matrix3x2.CreateTranslation(
+            (float)(((oldX - x) * previousWorld * scale) + ((_viewport.X - (drawing.Size.X * scale)) / 2)),
+            (float)(((oldY - y) * previousWorld * scale) + ((_viewport.Y - (drawing.Size.Y * scale)) / 2)));
+        for (int pass = 0; pass < drawing.Overlays.Count; pass++)
+        {
+            if (!drawing.LabelViewports.ContainsKey(pass))
+            {
+                drawing.Scene.SetTransform(drawing.Overlays[pass], placement);
+            }
+        }
     }
 }

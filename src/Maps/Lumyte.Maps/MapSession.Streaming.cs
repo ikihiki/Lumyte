@@ -248,6 +248,7 @@ public sealed partial class MapSession
 
     private async Task DisposeOwnedAsync()
     {
+        await DisposeSceneBuildsAsync().ConfigureAwait(false);
         await DisposeDrawingContentsAsync().ConfigureAwait(false);
         foreach (Entry entry in _entries)
         {

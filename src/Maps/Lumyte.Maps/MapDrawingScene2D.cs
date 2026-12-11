@@ -53,7 +53,7 @@ public sealed class MapDrawingScene2D : IDisposable
     public long MaxCpuBytes { get; }
 
     /// <summary>Gets the latest synchronized logical map size.</summary>
-    public Vector2 ViewportSize => Size;
+    public Vector2 ViewportSize => RequestedSize;
 
     /// <summary>Gets or sets the borrowed text asset owner; null preserves vector text recording.</summary>
     public TextDrawingContext2D? TextContext { get; set; }
@@ -67,7 +67,7 @@ public sealed class MapDrawingScene2D : IDisposable
     /// <summary>Gets the number of retained tile/style registrations, including invisible content.</summary>
     public int RetainedTiles => Tiles.Count;
 
-    /// <summary>Gets the conservative charge of retained tile commands and paths.</summary>
+    /// <summary>Gets the conservative charge of retained tile commands, labels, overlays and placement metadata.</summary>
     public long RetainedCpuBytes { get; internal set; }
 
     /// <summary>Gets the cumulative tile/style content builds; camera translation does not change content.</summary>
@@ -92,11 +92,36 @@ public sealed class MapDrawingScene2D : IDisposable
     /// <summary>Gets visible labels waiting for complete text assets.</summary>
     public int PendingTextLabels => Labels.Values.Count(label => label.Visible && label.PendingText is not null);
 
+    /// <summary>Gets a value indicating whether the latest camera, style and tile demand has been published; initial label icons may still await text assets.</summary>
+    public bool IsMapPresentationReady => Revision == _map.DisplayRevision;
+
+    /// <summary>Gets the number of pending CPU scene preparations, including a required refresh (zero or one).</summary>
+    public int PendingMapPreparations { get; internal set; }
+
+    /// <summary>Gets the number of completed background analysis plans, including superseded plans.</summary>
+    public long MapPreparationBuilds { get; internal set; }
+
+    /// <summary>Gets the CPU duration of the last completed background analysis, excluding queue time.</summary>
+    public double MapPreparationMilliseconds { get; internal set; }
+
+    /// <summary>Gets the latest preparation failure; a changed display demand permits a retry.</summary>
+    public Exception? MapPreparationError { get; internal set; }
+
+    /// <summary>Gets the conservative retained analysis charge, including shared command references.</summary>
+    public long MapPreparationRetainedBytes { get; internal set; }
+
+    /// <summary>Gets the bounded CPU reservation for the outstanding preparation.</summary>
+    public long MapPreparationReservedBytes { get; internal set; }
+
+    internal long ContentBudget => MaxCpuBytes - MapPreparationRetainedBytes - MapPreparationReservedBytes;
+
     internal Dictionary<TileKey, Tile> Tiles { get; } = [];
 
     internal List<DrawingViewport2D> Viewports { get; } = [];
 
     internal List<DrawingNodeId2D> Overlays { get; } = [];
+
+    internal Dictionary<int, long> OverlayBytes { get; } = [];
 
     internal Dictionary<int, DrawingViewport2D> LabelViewports { get; } = [];
 
@@ -112,13 +137,15 @@ public sealed class MapDrawingScene2D : IDisposable
 
     internal MapCamera? PublishedCamera { get; set; }
 
+    internal Vector2 RequestedSize { get; set; }
+
     internal Vector2 Size { get; set; }
 
     internal ulong? Revision { get; set; }
 
     internal long Clock { get; set; }
 
-    /// <summary>Synchronizes adopted content and camera without loading tiles or submitting GPU work.</summary>
+    /// <summary>Publishes completed CPU analysis and schedules the latest demand without blocking on preparation or submitting GPU work.</summary>
     public void Update()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -183,6 +210,9 @@ public sealed class MapDrawingScene2D : IDisposable
             return;
         }
 
+        _map.ReleaseDrawingScene(this);
+        PendingMapPreparations = 0;
+        MapPreparationRetainedBytes = MapPreparationReservedBytes = 0;
         if (_ownsScene)
         {
             Scene.Dispose();
@@ -200,6 +230,7 @@ public sealed class MapDrawingScene2D : IDisposable
         Tiles.Clear();
         Viewports.Clear();
         Overlays.Clear();
+        OverlayBytes.Clear();
         Labels.Clear();
         PanCache = null;
         LabelViewports.Clear();
@@ -261,7 +292,7 @@ public sealed class MapDrawingScene2D : IDisposable
         internal DrawingOffset2D Origin { get; set; }
     }
 
-    internal sealed record Tile(DrawingNodeId2D Node, MapTileContent Source, long Bytes)
+    internal sealed record Tile(DrawingNodeId2D Node, MapTileContent Source, DrawList2D Content, long Bytes)
     {
         internal long LastUse { get; set; }
     }

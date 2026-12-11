@@ -97,12 +97,12 @@ public sealed partial class MapSession
             DrawList2D content = canvas.End();
             long bytes = checked(512L + layout.Geometry.Sum(glyph => 128L + (glyph.Path.Segments.Count * 64L)) + ((local?.Length ?? 0) * 32L));
             long previous = label?.Bytes ?? 0;
-            if (bytes > drawing.MaxCpuBytes)
+            if (bytes > drawing.ContentBudget)
             {
                 throw new InvalidOperationException("One map label exceeds its CPU content budget.");
             }
 
-            while (drawing.RetainedCpuBytes - previous > drawing.MaxCpuBytes - bytes)
+            while (drawing.RetainedCpuBytes - previous > drawing.ContentBudget - bytes)
             {
                 if (!EvictSceneLabel(drawing, activeLabels))
                 {
@@ -178,7 +178,7 @@ public sealed partial class MapSession
         return true;
     }
 
-    private bool PrepareSceneText(MapDrawingScene2D drawing, List<DrawItem> items)
+    private static bool PrepareSceneText(MapDrawingScene2D drawing, ScenePlan plan)
     {
         if (drawing.TextContext is not { } text)
         {
@@ -186,44 +186,17 @@ public sealed partial class MapSession
         }
 
         bool ready = true;
-        _labelCollisions.Clear();
-        (double cameraX, double cameraY) = Camera.Project();
-        var canvas = new Canvas2D();
-        canvas.Begin();
-        foreach (MapStyleLayer paint in _style.Layers.Where(paint => paint.Label is not null))
+        foreach (ScenePlannedLabel label in plan.Labels.Labels)
         {
-            foreach (DrawItem item in items)
+            if (label.Layout.GlyphRun is not { } shared)
             {
-                if (!TryPlacement(item, paint, out Placement placement, out int copies))
-                {
-                    continue;
-                }
-
-                for (int copy = 0; copy < copies; copy++)
-                {
-                    RecordLabels(
-                        canvas,
-                        paint,
-                        item,
-                        placement,
-                        copy,
-                        cameraX,
-                        cameraY,
-                        _labelCollisions,
-                        (ordinal, layout, style, origin, curved, worldOrigin) =>
-                        {
-                            if (layout.GlyphRun is not { } shared)
-                            {
-                                return;
-                            }
-
-                            GlyphRun2D run = curved is null ? shared : new(shared.Glyphs.Select((glyph, index) => glyph with { Transform = glyph.Transform * curved[index].Transform }).ToArray(), shared.Paint);
-                            GlyphRunStyle2D effect = _sceneLabelEffects.GetValue(style, value => new() { HaloWidth = value.HaloWidth, HaloColor = value.HaloColor });
-                            text.Prepare(run, drawing.TextPhysicalScale, effect);
-                            ready &= text.TryGetDrawing(run, out _, drawing.TextPhysicalScale, effect);
-                        });
-                }
+                continue;
             }
+
+            GlyphRun2D run = label.Curved is null ? shared : new(shared.Glyphs.Select((glyph, index) => glyph with { Transform = glyph.Transform * label.Curved[index].Transform }).ToArray(), shared.Paint);
+            GlyphRunStyle2D effect = _sceneLabelEffects.GetValue(label.Style, value => new() { HaloWidth = value.HaloWidth, HaloColor = value.HaloColor });
+            text.Prepare(run, drawing.TextPhysicalScale, effect);
+            ready &= text.TryGetDrawing(run, out _, drawing.TextPhysicalScale, effect);
         }
 
         return ready;

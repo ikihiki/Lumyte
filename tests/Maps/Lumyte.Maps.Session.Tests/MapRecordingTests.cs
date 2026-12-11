@@ -22,7 +22,7 @@ public sealed partial class MapRecordingTests
         map.SetCamera(new(-90, 66.51326044311186, 1));
         await AdoptCountAsync(map, 2);
         using var drawing = new MapDrawingScene2D(map);
-        drawing.Update();
+        await UpdateSceneAsync(drawing);
         Assert.Equal(1, drawing.ContentBuilds);
         DrawList2D first;
         DrawingNodeId2D firstNode;
@@ -35,10 +35,10 @@ public sealed partial class MapRecordingTests
         }
 
         map.Pan(new(8, 4));
-        drawing.Update();
+        await UpdateSceneAsync(drawing);
         Assert.Equal(1, drawing.ContentBuilds);
         map.SetCamera(new(90, 66.51326044311186, 1));
-        drawing.Update();
+        await UpdateSceneAsync(drawing);
         Assert.Equal(2, drawing.RetainedTiles);
         using (DrawingSceneReadLease2D read = drawing.Scene.Borrow())
         {
@@ -46,7 +46,7 @@ public sealed partial class MapRecordingTests
         }
 
         map.SetCamera(new(-90, 66.51326044311186, 1));
-        drawing.Update();
+        await UpdateSceneAsync(drawing);
         Assert.Equal(2, drawing.ContentBuilds);
         using (DrawingSceneReadLease2D read = drawing.Scene.Borrow())
         {
@@ -56,7 +56,7 @@ public sealed partial class MapRecordingTests
         }
 
         map.SetCamera(map.Camera with { Zoom = 1.25 });
-        drawing.Update();
+        await UpdateSceneAsync(drawing);
         Assert.True(drawing.ContentBuilds > 2);
         Assert.InRange(drawing.RetainedCpuBytes, 1, drawing.MaxCpuBytes);
     }
@@ -336,6 +336,8 @@ public sealed partial class MapRecordingTests
     {
         internal int Builds { get; private set; }
 
+        internal int Releases { get; private set; }
+
         public ValueTask<MapTileContent> BuildAsync(ResourceBuildContext context, CancellationToken cancellationToken)
         {
             Builds++;
@@ -346,7 +348,11 @@ public sealed partial class MapRecordingTests
             return ValueTask.FromResult(new MapTileContent([new("water", 1024, water), new("roads", 1024, ineligible), new("poi", 1024, [new MapTileFeature(2, MapGeometryType.Point, [new(seam ? [new(0, 512), new(1024, 512), new(-1, 512)] : [new(512, 512), new(520, 512)], false)], [new("name", labelValue ?? "東京")])])], "v1", 65536, 65536));
         }
 
-        public ValueTask ReleaseAsync(MapTileContent resource) => ValueTask.CompletedTask;
+        public ValueTask ReleaseAsync(MapTileContent resource)
+        {
+            Releases++;
+            return ValueTask.CompletedTask;
+        }
     }
 
     private sealed class Source : IResourceSource
@@ -360,8 +366,24 @@ public sealed partial class MapRecordingTests
     {
         public IResourceExecutor Executor => this;
 
+        internal int SubmittingThread { get; private set; }
+
+        internal int WorkerThread { get; private set; }
+
         public ValueTask BuildAsync(ResourceBuildContext context, CancellationToken cancellationToken) => context.ExecuteAsync(cancellationToken);
 
         public ValueTask ReleaseAsync(IResourceStage stage, IResourceRuntime runtime, object resource) => stage.ReleaseAsync(resource, runtime);
+
+        public ValueTask StreamAsync(IResourceStreamWork work, CancellationToken cancellationToken)
+        {
+            SubmittingThread = Environment.CurrentManagedThreadId;
+            return new(Task.Run(
+                async () =>
+                {
+                    WorkerThread = Environment.CurrentManagedThreadId;
+                    await work.ExecuteAsync(cancellationToken);
+                },
+                cancellationToken));
+        }
     }
 }

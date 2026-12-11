@@ -67,6 +67,7 @@ internal sealed class MapSceneDesktopPreview : IUiDrawingPreview
 
         double chromeMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         double syncActionMilliseconds = 0;
+        var glyphFrame = new GlyphFrame(_frames + 1, default) { IsMapPresentationReady = _variant == "ChromeOnly" };
         MapCamera? camera = null;
         long snapshotTimestamp = 0;
         Vector2 mapOffset = default;
@@ -84,6 +85,21 @@ internal sealed class MapSceneDesktopPreview : IUiDrawingPreview
                 _map.TextContext = _text;
                 _map.TextPhysicalScale = scale;
                 _map.Update();
+                glyphFrame = glyphFrame with
+                {
+                    ContentBuilds = _map.ContentBuilds,
+                    LabelContentBuilds = _map.LabelContentBuilds,
+                    RetainedTiles = _map.RetainedTiles,
+                    RetainedCpuBytes = _map.RetainedCpuBytes,
+                    PendingMapPreparations = _map.PendingMapPreparations,
+                    IsMapPresentationReady = _map.IsMapPresentationReady,
+                    PendingTextLabels = _map.PendingTextLabels,
+                    MapPreparationBuilds = _map.MapPreparationBuilds,
+                    MapPreparationMilliseconds = _map.MapPreparationMilliseconds,
+                    MapPreparationError = _map.MapPreparationError?.Message,
+                    MapPreparationRetainedBytes = _map.MapPreparationRetainedBytes,
+                    MapPreparationReservedBytes = _map.MapPreparationReservedBytes,
+                };
                 camera = source.Map.Camera;
                 snapshotTimestamp = Stopwatch.GetTimestamp();
                 MapElement element = FindMap(surface.RootElement) ?? throw new InvalidOperationException("The map element is not mounted.");
@@ -117,21 +133,22 @@ internal sealed class MapSceneDesktopPreview : IUiDrawingPreview
             throw;
         }
 
-        Volatile.Write(ref _glyphFrame, new(_frames + 1, _text.Statistics));
+        glyphFrame = glyphFrame with { Statistics = _text.Statistics };
+        Volatile.Write(ref _glyphFrame, glyphFrame);
         if (_diagnostics is not null)
         {
-            File.AppendAllText(_diagnostics, JsonSerializer.Serialize(new { frame = _frames + 1, camera, snapshotTimestamp, chromeChanged = _chrome.Changed, chromeMilliseconds, syncMilliseconds, syncActionMilliseconds, appendMilliseconds = _definition.ElapsedMilliseconds, sessionMilliseconds = Stopwatch.GetElapsedTime(sessionStarted).TotalMilliseconds, totalMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds, mapOffsetX = mapOffset.X, mapOffsetY = mapOffset.Y, rootWidth = rootSize.X, rootHeight = rootSize.Y, mapWidth = mapSize.X, mapHeight = mapSize.Y, targetWidth = target.View.Texture.Width, targetHeight = target.View.Texture.Height, entries = ((IDrawingSceneSource2D)read).Entries.Count, builds = _map?.ContentBuilds, labelBuilds = _map?.LabelContentBuilds, glyphs = _text.Statistics, completedTimestamp = Stopwatch.GetTimestamp() }) + Environment.NewLine);
+            File.AppendAllText(_diagnostics, JsonSerializer.Serialize(new { frame = _frames + 1, camera, snapshotTimestamp, chromeChanged = _chrome.Changed, chromeMilliseconds, syncMilliseconds, syncActionMilliseconds, appendMilliseconds = _definition.ElapsedMilliseconds, sessionMilliseconds = Stopwatch.GetElapsedTime(sessionStarted).TotalMilliseconds, totalMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds, mapOffsetX = mapOffset.X, mapOffsetY = mapOffset.Y, rootWidth = rootSize.X, rootHeight = rootSize.Y, mapWidth = mapSize.X, mapHeight = mapSize.Y, targetWidth = target.View.Texture.Width, targetHeight = target.View.Texture.Height, entries = ((IDrawingSceneSource2D)read).Entries.Count, builds = glyphFrame.ContentBuilds, labelBuilds = glyphFrame.LabelContentBuilds, glyphFrame.PendingMapPreparations, glyphFrame.IsMapPresentationReady, glyphFrame.PendingTextLabels, glyphFrame.MapPreparationBuilds, glyphFrame.MapPreparationMilliseconds, glyphFrame.MapPreparationError, glyphFrame.MapPreparationRetainedBytes, glyphFrame.MapPreparationReservedBytes, glyphs = glyphFrame.Statistics, completedTimestamp = Stopwatch.GetTimestamp() }) + Environment.NewLine);
         }
 
         if (++_frames % 120 == 0)
         {
-            Console.WriteLine($"scene-map: frame={_frames}, cpu+gpu={Stopwatch.GetElapsedTime(started).TotalMilliseconds:F2}ms, registered={_map?.RetainedTiles}, builds={_map?.ContentBuilds}, cpu={_map?.RetainedCpuBytes}");
+            Console.WriteLine($"scene-map: frame={_frames}, cpu+gpu={Stopwatch.GetElapsedTime(started).TotalMilliseconds:F2}ms, registered={glyphFrame.RetainedTiles}, builds={glyphFrame.ContentBuilds}, cpu={glyphFrame.RetainedCpuBytes}, mapPending={glyphFrame.PendingMapPreparations}, mapBuilds={glyphFrame.MapPreparationBuilds}");
         }
     }
 
     internal static async Task WaitForGlyphsSettledAsync(CancellationToken token)
     {
-        long frame = -1, generations = -1;
+        long frame = -1, generations = -1, mapPreparations = -1;
         int quiet = 0;
         while (quiet < 12)
         {
@@ -140,14 +157,15 @@ internal sealed class MapSceneDesktopPreview : IUiDrawingPreview
             if (snapshot is not null && snapshot.Frame != frame)
             {
                 frame = snapshot.Frame;
-                quiet = snapshot.Statistics.PendingBlocks == 0 && snapshot.Statistics.Generations == generations ? quiet + 1 : 0;
+                quiet = snapshot.Statistics.PendingBlocks == 0 && snapshot.PendingMapPreparations == 0 && snapshot.IsMapPresentationReady && snapshot.PendingTextLabels == 0 && snapshot.Statistics.Generations == generations && snapshot.MapPreparationBuilds == mapPreparations ? quiet + 1 : 0;
                 generations = snapshot.Statistics.Generations;
+                mapPreparations = snapshot.MapPreparationBuilds;
             }
 
             await Task.Delay(20, token);
         }
 
-        Console.WriteLine($"scene-map: glyph cache settled; generations={generations}");
+        Console.WriteLine($"scene-map: glyph cache and map preparation settled; generations={generations}, mapBuilds={mapPreparations}");
     }
 
     private static MapElement? FindMap(UiElement root)
@@ -168,7 +186,32 @@ internal sealed class MapSceneDesktopPreview : IUiDrawingPreview
         return null;
     }
 
-    private sealed record GlyphFrame(long Frame, TextDrawingStatistics2D Statistics);
+    private sealed record GlyphFrame(long Frame, TextDrawingStatistics2D Statistics)
+    {
+        internal long ContentBuilds { get; init; }
+
+        internal long LabelContentBuilds { get; init; }
+
+        internal int RetainedTiles { get; init; }
+
+        internal long RetainedCpuBytes { get; init; }
+
+        internal int PendingMapPreparations { get; init; }
+
+        internal bool IsMapPresentationReady { get; init; }
+
+        internal int PendingTextLabels { get; init; }
+
+        internal long MapPreparationBuilds { get; init; }
+
+        internal double MapPreparationMilliseconds { get; init; }
+
+        internal string? MapPreparationError { get; init; }
+
+        internal long MapPreparationRetainedBytes { get; init; }
+
+        internal long MapPreparationReservedBytes { get; init; }
+    }
 
     private sealed class Definition(DrawingRenderer2D renderer, DrawingPipelineResources2D resources) : IGraphicsPipelineDefinition<(DrawingSceneReadLease2D Scene, DrawingTarget2D Target)>
     {

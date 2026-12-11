@@ -95,17 +95,25 @@ internal static class MapSceneViewportProfile
             if (phase == "zoom-settled")
             {
                 long deadline = Stopwatch.GetTimestamp();
-                while (!await host.RunOnUiThreadAsync(
-                    _ =>
+                while (true)
                 {
-                    map.Advance();
-                    return map.ReadyVisibleTiles == map.VisibleTiles.Count && map.ReadyVisibleTiles > 0;
-                },
-                    token))
-                {
+                    await text.AdvanceAsync(token);
+                    bool ready = await host.RunOnUiThreadAsync(
+                        _ =>
+                    {
+                        map.Advance();
+                        drawing.Update();
+                        return map.ReadyVisibleTiles == map.VisibleTiles.Count && map.ReadyVisibleTiles > 0 && drawing.PendingMapPreparations == 0 && drawing.IsMapPresentationReady && drawing.PendingTextLabels == 0;
+                    },
+                        token);
+                    if (ready)
+                    {
+                        break;
+                    }
+
                     if (Stopwatch.GetElapsedTime(deadline) > TimeSpan.FromSeconds(30))
                     {
-                        throw new TimeoutException("Zoomed map tiles did not become ready.");
+                        throw new TimeoutException("Zoomed map tiles, presentation and text assets did not become ready.");
                     }
 
                     await Task.Delay(20, token);
@@ -119,6 +127,7 @@ internal static class MapSceneViewportProfile
             }
 
             long previousGenerations = -1;
+            long previousMapPreparations = -1;
             int quiet = 0;
             for (int index = 0; index < count; index++)
             {
@@ -185,14 +194,15 @@ internal static class MapSceneViewportProfile
                 }
 
                 initialized = true;
-                frames.Add(new { phase, index, textAdvanceMilliseconds, cpuMilliseconds = input.Cpu, renderMilliseconds = draw, wallMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds, completedTimestamp = Stopwatch.GetTimestamp(), input.Ready, input.Desired, input.Labels, visible, registered, drawing.ContentBuilds, drawing.LabelContentBuilds, drawing.LabelPlacementReuses, drawing.RetainedLabels, drawing.PendingTextLabels, glyphs = text.Statistics, drawing.RetainedTiles, drawing.RetainedCpuBytes, drawing.Evictions, drawing.Scene.ViewportQueryVisits });
+                frames.Add(new { phase, index, textAdvanceMilliseconds, cpuMilliseconds = input.Cpu, renderMilliseconds = draw, wallMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds, completedTimestamp = Stopwatch.GetTimestamp(), input.Ready, input.Desired, input.Labels, visible, registered, drawing.ContentBuilds, drawing.LabelContentBuilds, drawing.LabelPlacementReuses, drawing.RetainedLabels, drawing.PendingTextLabels, drawing.IsMapPresentationReady, drawing.MapPreparationBuilds, drawing.MapPreparationMilliseconds, drawing.PendingMapPreparations, MapPreparationError = drawing.MapPreparationError?.Message, glyphs = text.Statistics, drawing.RetainedTiles, drawing.RetainedCpuBytes, drawing.Evictions, drawing.Scene.ViewportQueryVisits });
                 MapSceneProfileEvents.Log.FrameEnd(phase, index);
                 if (phase == "warmup")
                 {
                     TextDrawingStatistics2D glyphs = text.Statistics;
-                    quiet = glyphs.PendingBlocks == 0 && glyphs.Generations == previousGenerations ? quiet + 1 : 0;
+                    quiet = glyphs.PendingBlocks == 0 && drawing.PendingMapPreparations == 0 && drawing.IsMapPresentationReady && drawing.PendingTextLabels == 0 && glyphs.Generations == previousGenerations && drawing.MapPreparationBuilds == previousMapPreparations ? quiet + 1 : 0;
                     previousGenerations = glyphs.Generations;
-                    if (glyphs.PendingBlocks > 0)
+                    previousMapPreparations = drawing.MapPreparationBuilds;
+                    if (glyphs.PendingBlocks > 0 || drawing.PendingMapPreparations > 0 || !drawing.IsMapPresentationReady || drawing.PendingTextLabels > 0)
                     {
                         await Task.Delay(10, token);
                     }
@@ -204,7 +214,7 @@ internal static class MapSceneViewportProfile
                 }
             }
 
-            Console.WriteLine($"scene-viewport: {phase}; tiles={drawing.RetainedTiles}, builds={drawing.ContentBuilds}, cpu={drawing.RetainedCpuBytes}");
+            Console.WriteLine($"scene-viewport: {phase}; tiles={drawing.RetainedTiles}, builds={drawing.ContentBuilds}, cpu={drawing.RetainedCpuBytes}, mapPending={drawing.PendingMapPreparations}, mapBuilds={drawing.MapPreparationBuilds}");
             await SaveAsync();
         }
 

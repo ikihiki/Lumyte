@@ -1,0 +1,454 @@
+{
+  "settings": {
+    "backend": "Direct3D12",
+    "adapter": "NVIDIA GeForce RTX 4080 SUPER",
+    "rasterization": "GpuScanline",
+    "text": "Mtsdf",
+    "mapDetail": "Dense",
+    "scopeTimestamps": false,
+    "screenTileSize": 0,
+    "staticFrames": 120,
+    "targetPixels": [
+      1536,
+      1020
+    ]
+  },
+  "runs": {
+    "before": {
+      "frames": 884,
+      "gpuRecords": 884,
+      "phases": {
+        "static": {
+          "frames": 120,
+          "cpuMs": {
+            "mean": 0.70245,
+            "p50": 0.6221,
+            "p95": 0.7645,
+            "max": 12.0631
+          },
+          "renderMs": {
+            "mean": 3.4994725,
+            "p50": 2.8533999999999997,
+            "p95": 5.3528,
+            "max": 20.0371
+          },
+          "wallMs": {
+            "mean": 4.272365,
+            "p50": 3.566,
+            "p95": 6.9296,
+            "max": 20.8841
+          },
+          "gpuMs": {
+            "mean": 0.1734144,
+            "p50": 0.173056,
+            "p95": 0.17408,
+            "max": 0.17408
+          },
+          "labels": [
+            329,
+            329
+          ],
+          "visible": [
+            410,
+            410
+          ],
+          "sameWorkloadSeriesAsBefore": true
+        },
+        "pan-repeat": {
+          "frames": 60,
+          "cpuMs": {
+            "mean": 22.470563333333335,
+            "p50": 22.594949999999997,
+            "p95": 28.0579,
+            "max": 31.0997
+          },
+          "renderMs": {
+            "mean": 31.067428333333332,
+            "p50": 30.90015,
+            "p95": 38.5863,
+            "max": 84.6957
+          },
+          "wallMs": {
+            "mean": 54.368075,
+            "p50": 54.0435,
+            "p95": 66.2597,
+            "max": 116.9165
+          },
+          "gpuMs": {
+            "mean": 13.712861866666666,
+            "p50": 11.404288,
+            "p95": 19.438592,
+            "max": 19.869696
+          },
+          "labels": [
+            326,
+            357
+          ],
+          "visible": [
+            407,
+            438
+          ],
+          "sameWorkloadSeriesAsBefore": false
+        },
+        "zoom": {
+          "frames": 12,
+          "cpuMs": {
+            "mean": 34.90526666666666,
+            "p50": 3.4767,
+            "p95": 108.6492,
+            "max": 152.4106
+          },
+          "renderMs": {
+            "mean": 142.71505,
+            "p50": 41.70575,
+            "p95": 370.4672,
+            "max": 437.3582
+          },
+          "wallMs": {
+            "mean": 179.10001666666668,
+            "p50": 45.0476,
+            "p95": 492.0897,
+            "max": 502.3882
+          },
+          "gpuMs": {
+            "mean": 20.909397333333335,
+            "p50": 20.083712,
+            "p95": 29.985792,
+            "max": 30.000128
+          },
+          "labels": [
+            51,
+            356
+          ],
+          "visible": [
+            92,
+            437
+          ],
+          "sameWorkloadSeriesAsBefore": false
+        },
+        "zoom-settled": {
+          "frames": 60,
+          "cpuMs": {
+            "mean": 1.3311433333333333,
+            "p50": 1.1259000000000001,
+            "p95": 1.7774,
+            "max": 9.2606
+          },
+          "renderMs": {
+            "mean": 17.374673333333334,
+            "p50": 15.298449999999999,
+            "p95": 35.4812,
+            "max": 47.0224
+          },
+          "wallMs": {
+            "mean": 19.364411666666665,
+            "p50": 16.444200000000002,
+            "p95": 37.0159,
+            "max": 54.4284
+          },
+          "gpuMs": {
+            "mean": 11.6430336,
+            "p50": 9.09056,
+            "p95": 29.441024,
+            "max": 30.058496
+          },
+          "labels": [
+            51,
+            51
+          ],
+          "visible": [
+            108,
+            108
+          ],
+          "sameWorkloadSeriesAsBefore": false
+        }
+      }
+    },
+    "after-settled": {
+      "frames": 871,
+      "gpuRecords": 871,
+      "phases": {
+        "static": {
+          "frames": 120,
+          "cpuMs": {
+            "mean": 0.6609358333333334,
+            "p50": 0.56235,
+            "p95": 0.8098,
+            "max": 8.2967
+          },
+          "renderMs": {
+            "mean": 3.159155833333333,
+            "p50": 2.7676999999999996,
+            "p95": 4.5125,
+            "max": 12.1736
+          },
+          "wallMs": {
+            "mean": 3.8876866666666667,
+            "p50": 3.4551,
+            "p95": 5.1513,
+            "max": 12.7395
+          },
+          "gpuMs": {
+            "mean": 0.17324373333333332,
+            "p50": 0.173056,
+            "p95": 0.17408,
+            "max": 0.17408
+          },
+          "labels": [
+            329,
+            329
+          ],
+          "visible": [
+            410,
+            410
+          ],
+          "sameWorkloadSeriesAsBefore": true
+        },
+        "pan-repeat": {
+          "frames": 60,
+          "cpuMs": {
+            "mean": 3.1993216666666666,
+            "p50": 2.6828000000000003,
+            "p95": 5.9,
+            "max": 8.7166
+          },
+          "renderMs": {
+            "mean": 28.568806666666667,
+            "p50": 24.52765,
+            "p95": 82.8318,
+            "max": 99.9925
+          },
+          "wallMs": {
+            "mean": 32.47506666666666,
+            "p50": 27.96165,
+            "p95": 85.0428,
+            "max": 108.008
+          },
+          "gpuMs": {
+            "mean": 13.3278208,
+            "p50": 10.0864,
+            "p95": 10.65984,
+            "max": 83.198976
+          },
+          "labels": [
+            329,
+            357
+          ],
+          "visible": [
+            409,
+            438
+          ],
+          "sameWorkloadSeriesAsBefore": false
+        },
+        "zoom": {
+          "frames": 12,
+          "cpuMs": {
+            "mean": 3.8659333333333334,
+            "p50": 2.6732,
+            "p95": 7.7019,
+            "max": 10.7036
+          },
+          "renderMs": {
+            "mean": 44.424283333333335,
+            "p50": 37.47705,
+            "p95": 87.6517,
+            "max": 96.1426
+          },
+          "wallMs": {
+            "mean": 49.240741666666665,
+            "p50": 40.9272,
+            "p95": 94.2595,
+            "max": 103.2975
+          },
+          "gpuMs": {
+            "mean": 11.332181333333333,
+            "p50": 11.510272,
+            "p95": 12.11904,
+            "max": 12.145664
+          },
+          "labels": [
+            354,
+            354
+          ],
+          "visible": [
+            367,
+            435
+          ],
+          "sameWorkloadSeriesAsBefore": false
+        },
+        "zoom-settled": {
+          "frames": 60,
+          "cpuMs": {
+            "mean": 0.32044333333333336,
+            "p50": 0.30445,
+            "p95": 0.3607,
+            "max": 0.8306
+          },
+          "renderMs": {
+            "mean": 8.963186666666667,
+            "p50": 2.261,
+            "p95": 5.1165,
+            "max": 332.9543
+          },
+          "wallMs": {
+            "mean": 9.331653333333334,
+            "p50": 2.6152499999999996,
+            "p95": 5.4665,
+            "max": 333.3719
+          },
+          "gpuMs": {
+            "mean": 1.7517056,
+            "p50": 0.172032,
+            "p95": 0.173056,
+            "max": 52.291584
+          },
+          "labels": [
+            66,
+            66
+          ],
+          "visible": [
+            123,
+            123
+          ],
+          "sameWorkloadSeriesAsBefore": false
+        }
+      }
+    }
+  },
+  "worker": {
+    "observedUniqueCompletions": 77,
+    "lastCompletedBuildCount": 81,
+    "sumObservedWorkerMs": 795.1892,
+    "meanObservedWorkerMs": 10.327132467532467,
+    "p50ObservedWorkerMs": 3.7905,
+    "maxObservedWorkerMs": 144.775,
+    "missingBuildIds": [
+      76,
+      77,
+      78,
+      79
+    ],
+    "observedDurationStatistics": {
+      "count": 77,
+      "sumMs": 795.1892,
+      "p50Ms": 3.7905,
+      "p95Ms": 41.1952,
+      "maxMs": 144.775
+    },
+    "phases": {
+      "pan": {
+        "frames": 60,
+        "pendingFrames": 59,
+        "firstBuild": 1,
+        "lastBuild": 31,
+        "firstLabels": 329,
+        "lastLabels": 354,
+        "pendingTextLast": 26,
+        "glyphPendingLast": 45,
+        "lastError": null,
+        "lastWorkerMs": 3.3266,
+        "lastContentBuilds": 72,
+        "lastRetainedTiles": 72,
+        "presentationReadyFrames": 1,
+        "observedDurationStatistics": {
+          "count": 30,
+          "sumMs": 172.3233,
+          "p50Ms": 5.38205,
+          "p95Ms": 9.956,
+          "maxMs": 18.1762
+        }
+      },
+      "pan-repeat": {
+        "frames": 60,
+        "pendingFrames": 59,
+        "firstBuild": 35,
+        "lastBuild": 65,
+        "firstLabels": 329,
+        "lastLabels": 354,
+        "pendingTextLast": 0,
+        "glyphPendingLast": 49,
+        "lastError": null,
+        "lastWorkerMs": 8.0521,
+        "lastContentBuilds": 120,
+        "lastRetainedTiles": 72,
+        "presentationReadyFrames": 1,
+        "observedDurationStatistics": {
+          "count": 30,
+          "sumMs": 114.25869999999999,
+          "p50Ms": 3.5537,
+          "p95Ms": 4.7969,
+          "maxMs": 8.0521
+        }
+      },
+      "zoom": {
+        "frames": 12,
+        "pendingFrames": 12,
+        "firstBuild": 66,
+        "lastBuild": 75,
+        "firstLabels": 354,
+        "lastLabels": 354,
+        "pendingTextLast": 0,
+        "glyphPendingLast": 43,
+        "lastError": null,
+        "lastWorkerMs": 24.0828,
+        "lastContentBuilds": 120,
+        "lastRetainedTiles": 72,
+        "presentationReadyFrames": 0,
+        "observedDurationStatistics": {
+          "count": 10,
+          "sumMs": 233.4912,
+          "p50Ms": 21.1432,
+          "p95Ms": 43.6224,
+          "maxMs": 84.1544
+        }
+      }
+    }
+  },
+  "errors": {},
+  "imageComparison": {
+    "width": 1536,
+    "height": 1020,
+    "beforeSha256": "434e512bf31ec2600985cf837878ed9b721a6ac9b8b79ec76fca61ce9598d931",
+    "afterSha256": "434e512bf31ec2600985cf837878ed9b721a6ac9b8b79ec76fca61ce9598d931",
+    "differentPixelPercent": 0.0,
+    "pixelDeltaAbove8Percent": 0.0,
+    "rgbMeanAbsoluteDelta8bit": 0.0,
+    "rgbMaxAbsoluteDelta8bit": 0
+  },
+  "limits": [
+    "One run per implementation; GPU timestamps are total graphics-session time; render CPU/GPU preparation, recording and await are not separated.",
+    "Static workload series matches exactly; moving phases differ because asynchronous publication intentionally keeps transformed older content until newer preparation is ready.",
+    "Zoom-settled after waits for presentation and text readiness; baseline used weaker readiness and has 51 labels versus 66 after, so it is not a same-workload speedup.",
+    "Pan-repeat wall p95 regressed even though Map CPU p95 fell; renderer/await tail remains unresolved.",
+    "Worker statistics count each observed completed build once; four completions during unrecorded zoom settlement are missing. CPU worker duration excludes executor queue wait.",
+    "Final restored PNG is byte-for-byte identical; motion frames and publication times are not identical."
+  ],
+  "settledZoom": {
+    "frames": 60,
+    "pendingFrames": 0,
+    "firstBuild": 80,
+    "lastBuild": 80,
+    "firstLabels": 66,
+    "lastLabels": 66,
+    "pendingTextLast": 0,
+    "glyphPendingLast": 0,
+    "lastError": null,
+    "lastWorkerMs": 0.2688,
+    "lastContentBuilds": 168,
+    "lastRetainedTiles": 48,
+    "presentationReadyFrames": 60
+  },
+  "final": {
+    "phase": "restored",
+    "index": 59,
+    "Ready": 12,
+    "Desired": 12,
+    "Labels": 329,
+    "ContentBuilds": 240,
+    "PendingMapPreparations": 0,
+    "IsMapPresentationReady": true,
+    "PendingTextLabels": 0,
+    "MapPreparationBuilds": 81,
+    "glyphPendingBlocks": 0
+  }
+}

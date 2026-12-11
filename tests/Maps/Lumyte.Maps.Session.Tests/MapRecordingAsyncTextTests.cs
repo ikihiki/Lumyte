@@ -37,8 +37,9 @@ public sealed partial class MapRecordingTests
         using var device = new CpuGraphicsDevice();
         await using var text = new TextDrawingContext2D(device, new() { MaxCellSize = 32 });
         using var drawing = new MapDrawingScene2D(map) { TextContext = text };
-        drawing.Update();
+        await UpdateSceneAsync(drawing);
         Assert.True(drawing.PendingTextLabels > 0);
+        Assert.True(drawing.IsMapPresentationReady);
         using (DrawingSceneReadLease2D read = drawing.Scene.Borrow())
         {
             Assert.All(((IDrawingSceneSource2D)read).Entries.Where(entry => drawing.LabelNodes.Contains(entry.Node)), entry =>
@@ -52,7 +53,7 @@ public sealed partial class MapRecordingTests
         await text.GetDrawingAsync(layout.GlyphRun!, cancellationToken: deadline.Token);
         for (int index = 0; index < 10; index++)
         {
-            drawing.Update();
+            await UpdateSceneAsync(drawing);
             await Task.Delay(1, deadline.Token);
         }
 
@@ -61,16 +62,19 @@ public sealed partial class MapRecordingTests
         Assert.NotEmpty(previous);
         drawing.TextPhysicalScale = 2;
         map.SetCamera(map.Camera with { Zoom = .5 });
-        drawing.Update();
+        await UpdateSceneAsync(drawing);
         Assert.Equal(previous, drawing.LabelNodes);
+        Assert.Equal(0, drawing.PendingMapPreparations);
+        Assert.False(drawing.IsMapPresentationReady);
         using (DrawingSceneReadLease2D read = drawing.Scene.Borrow())
         {
             Assert.Contains(((IDrawingSceneSource2D)read).Entries, entry => previous.Contains(entry.Node) && entry.Transform.M11 > 1);
         }
 
         await text.GetDrawingAsync(layout.GlyphRun!, 2, cancellationToken: deadline.Token);
-        drawing.Update();
+        await UpdateSceneAsync(drawing);
         Assert.DoesNotContain(drawing.LabelNodes, node => previous.Contains(node));
+        Assert.True(drawing.IsMapPresentationReady);
         Assert.Equal(0, drawing.PendingTextLabels);
         Assert.Equal(2, text.Statistics.Generations);
     }
