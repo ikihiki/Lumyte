@@ -105,3 +105,16 @@ Documentationの.NETテストはtests/Tools/Lumyte.Documentation.Testsの一つ�
 内部はGenerators／Site／Signals／Drawing2Dのフォルダーで分類し、CIも一度のdotnet testで実行する。
 Wasmアプリはカテゴリごとに一つとし、Signals.BrowserとDrawing2D.Browserに分ける。
 各カテゴリの実行例はそれぞれの生成catalogから同じhostへ載せ、ページやサンプルごとのWasmプロジェクトは追加しない。
+
+## 利用者向けページの書き方
+
+機能ページは「短い説明 → 実行例 → 固有の注意点」の順にします。
+ビルド手順やhostの実装説明は本文で繰り返さず、この文書と各プロジェクトのREADMEへ集約します。
+`lumyte:verify`のC#は自動テストの正本として残し、サイトでは「検証コード」に折りたたみます。
+Signalsの実行例に含まれる`SignalExample`はプレビュー接続用で、通常の利用に必須のAPIではありません。
+
+Signalsを含む文書の検証は、次の統合プロジェクトで実行します。Drawing2DのビルドにはSlangが必要です。
+
+```sh
+dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
+```
