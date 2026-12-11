@@ -46,11 +46,12 @@ UIスレッドへの自動配送があるわけではなく、配送境界はhos
 ## 実行例の検証
 
 ```sh
-dotnet test tests/Tools/Lumyte.Documentation.Signals.Tests -c Release
+dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
 ```
 
-このテストとSignals専用の例プロジェクトは、Drawing2D・Slang・WebGPUに依存しません。
-サイト全体を2Dの例も含めてビルドするときの依存とは区別してください。
+Signals専用の例・WasmプロジェクトはDrawing2D・Slang・WebGPUに依存しません。
+Documentationのテストは1プロジェクトに統合しているため、そのビルドでは2D用のSlangも必要です。
+テスト本体はCPUで動作し、Signalシナリオだけを選ぶ場合は`--filter FullyQualifiedName~signals`を指定できます。
 
 ## 構成の参考
 

@@ -59,7 +59,7 @@ if (publish)
     }
 
     var start = new ProcessStartInfo("dotnet") { WorkingDirectory = root, UseShellExecute = false };
-    foreach (string value in new[] { "publish", "samples/Lumyte.Documentation.Browser", "-c", "Release", "-o", publication })
+    foreach (string value in new[] { "publish", "samples/Lumyte.Documentation.Drawing2D.Browser", "-c", "Release", "-o", publication })
     {
         start.ArgumentList.Add(value);
     }

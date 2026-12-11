@@ -7,5 +7,7 @@ Drawing2D・GPU・Slangへの参照は持たない。
 
 ```sh
 dotnet build samples/Lumyte.Documentation.Signals.Examples -c Release
-dotnet test tests/Tools/Lumyte.Documentation.Signals.Tests -c Release
+dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
 ```
+
+例assembly単体のビルドにSlangは不要。Documentationの統合テストは2Dも含むため、ビルドにはSlangが必要です。

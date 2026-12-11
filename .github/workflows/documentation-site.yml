@@ -1,10 +1,10 @@
 name: Documentation site
 on:
   pull_request:
-    paths: ['docs/**', 'tools/docs/**', 'tests/Tools/Lumyte.Documentation.Site.Tests/**', 'tests/Tools/Lumyte.Documentation.Signals.Tests/**', 'tools/markdown/**', 'samples/Lumyte.Documentation*/**', 'src/Graphics/**', 'src/Core/**', 'tools/shaders/**', 'mise.toml', 'mise.lock', 'global.json', 'Directory.Build.*', 'NuGet.config', '.github/workflows/documentation-site.yml']
+    paths: ['docs/**', 'tools/docs/**', 'tests/Tools/Lumyte.Documentation.Tests/**', 'tools/markdown/**', 'samples/Lumyte.Documentation*/**', 'src/Graphics/**', 'src/Core/**', 'tools/shaders/**', 'mise.toml', 'mise.lock', 'global.json', 'Directory.Build.*', 'NuGet.config', '.github/workflows/documentation-site.yml']
   push:
     branches: [main]
-    paths: ['docs/**', 'tools/docs/**', 'tests/Tools/Lumyte.Documentation.Site.Tests/**', 'tests/Tools/Lumyte.Documentation.Signals.Tests/**', 'tools/markdown/**', 'samples/Lumyte.Documentation*/**', 'src/Graphics/**', 'src/Core/**', 'tools/shaders/**', 'mise.toml', 'mise.lock', 'global.json', 'Directory.Build.*', 'NuGet.config', '.github/workflows/documentation-site.yml']
+    paths: ['docs/**', 'tools/docs/**', 'tests/Tools/Lumyte.Documentation.Tests/**', 'tools/markdown/**', 'samples/Lumyte.Documentation*/**', 'src/Graphics/**', 'src/Core/**', 'tools/shaders/**', 'mise.toml', 'mise.lock', 'global.json', 'Directory.Build.*', 'NuGet.config', '.github/workflows/documentation-site.yml']
 permissions:
   contents: read
 jobs:
@@ -79,10 +79,8 @@ jobs:
           bash tools/ci/container/exec-build.sh dotnet run --project build -c Release -- --target Setup --setup-tool wasm
       - name: Generate the site using dotnet only
         run: bash tools/ci/container/exec-build.sh dotnet run --project tools/docs/Lumyte.Documentation.Site -c Release -- --publish-browser --commit "$SOURCE_SHA"
-      - name: Test the DocFX generation and Markdown sanitization
-        run: bash tools/ci/container/exec-build.sh dotnet test tests/Tools/Lumyte.Documentation.Site.Tests -c Release
-      - name: Verify documented Signal scenarios without graphics dependencies
-        run: bash tools/ci/container/exec-build.sh dotnet test tests/Tools/Lumyte.Documentation.Signals.Tests -c Release
+      - name: Verify all documentation generation, hosts and scenarios in one test project
+        run: bash tools/ci/container/exec-build.sh dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
       - name: Test the publication contract and validate static assets
         run: |
           bash tools/ci/container/exec-build.sh node --test tools/docs/deploy/deploy.test.mjs

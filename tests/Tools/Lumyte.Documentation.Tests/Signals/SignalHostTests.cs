@@ -1,7 +1,7 @@
 using Lumyte.Documentation.Examples;
 using Xunit;
 
-namespace Lumyte.Documentation.Signals.Tests;
+namespace Lumyte.Documentation.Tests.Signals;
 
 /// <summary>Guards independent model ownership and the graphics-free host boundary.</summary>
 public sealed class SignalHostTests

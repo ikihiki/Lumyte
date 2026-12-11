@@ -25,7 +25,7 @@ const ready = (async () => {
     globalThis.lumyteDocumentationContext = canvas.getContext('webgpu');
     if (!globalThis.lumyteDocumentationContext) throw new Error('GPUCanvasContextを取得できません。');
     const runtime = await dotnet.create();
-    exports = (await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName)).Lumyte.Documentation.Browser.Program;
+    exports = (await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName)).Lumyte.Documentation.Drawing2D.Browser.Program;
     const exitCode = await runtime.runMain();
     if (exitCode !== 0) throw new Error(`.NET initialization failed: ${exitCode}`);
 })();
