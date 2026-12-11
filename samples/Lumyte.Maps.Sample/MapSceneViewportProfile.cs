@@ -86,6 +86,7 @@ internal static class MapSceneViewportProfile
         bool initialized = false;
         foreach (string phase in new[] { "initial", "warmup", "static", "pan", "away", "return", "pan-repeat", "zoom", "zoom-settled", "restored" })
         {
+            MapSceneProfileEvents.Log.Phase(phase);
             if (initialScanlineDiagnostics && phase != "initial")
             {
                 Environment.SetEnvironmentVariable("LUMYTE_SCANLINE_PREP_DIAGNOSTICS", null);
@@ -112,10 +113,16 @@ internal static class MapSceneViewportProfile
             }
 
             int count = phase == "warmup" ? 1024 : phase == "initial" ? 1 : phase == "zoom" ? 12 : 60;
+            if (phase == "static" && int.TryParse(Environment.GetEnvironmentVariable("LUMYTE_SCENE_PROFILE_STATIC_FRAMES"), out int staticFrames) && staticFrames is > 0 and <= 6000)
+            {
+                count = staticFrames;
+            }
+
             long previousGenerations = -1;
             int quiet = 0;
             for (int index = 0; index < count; index++)
             {
+                MapSceneProfileEvents.Log.FrameBegin(phase, index);
                 long started = Stopwatch.GetTimestamp();
                 await text.AdvanceAsync(token);
                 double textAdvanceMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
@@ -170,13 +177,16 @@ internal static class MapSceneViewportProfile
                     visible = entries.Count(entry => entry.Visible);
                     registered = entries.Count;
                     var target = new DrawingTarget2D { Description = description, Image = new(texture, initialized ? TextureState.ColorAttachment : TextureState.Undefined, initialized ? new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite) : default), PixelScale = 1.5f, LoadOp = AttachmentLoadOp.Clear };
+                    MapSceneProfileEvents.Log.RenderBegin(phase, index);
                     long gpu = Stopwatch.GetTimestamp();
                     await session.ExecuteAsync(definition, (input.Read, target), token);
                     draw = Stopwatch.GetElapsedTime(gpu).TotalMilliseconds;
+                    MapSceneProfileEvents.Log.RenderEnd(phase, index);
                 }
 
                 initialized = true;
                 frames.Add(new { phase, index, textAdvanceMilliseconds, cpuMilliseconds = input.Cpu, renderMilliseconds = draw, wallMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds, completedTimestamp = Stopwatch.GetTimestamp(), input.Ready, input.Desired, input.Labels, visible, registered, drawing.ContentBuilds, drawing.LabelContentBuilds, drawing.LabelPlacementReuses, drawing.RetainedLabels, glyphs = text.Statistics, drawing.RetainedTiles, drawing.RetainedCpuBytes, drawing.Evictions, drawing.Scene.ViewportQueryVisits });
+                MapSceneProfileEvents.Log.FrameEnd(phase, index);
                 if (phase == "warmup")
                 {
                     TextDrawingStatistics2D glyphs = text.Statistics;
@@ -193,6 +203,7 @@ internal static class MapSceneViewportProfile
             await SaveAsync();
         }
 
+        MapSceneProfileEvents.Log.Phase("complete");
         await SaveImageAsync(device, texture, directory);
         await SaveAsync();
 
