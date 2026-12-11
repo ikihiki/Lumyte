@@ -46,6 +46,9 @@ async function stop() {
     await ready.catch(() => {});
     await queue;
     if (!stopped) {
+        resizeObserver.disconnect();
+        window.removeEventListener('resize', resize);
+        resolution.removeEventListener('change', resolutionChanged);
         exports?.Stop();
         stopped = true;
         status.dataset.result = 'stopped';
@@ -67,7 +70,18 @@ canvas.addEventListener('keydown', event => {
 });
 document.querySelector('#reset').addEventListener('click', () => input('reset'));
 document.querySelector('#stop').addEventListener('click', () => stop().catch(fail));
-new ResizeObserver(() => input('frame')).observe(canvas);
+const resizeObserver = new ResizeObserver(() => input('frame'));
+resizeObserver.observe(canvas);
+function resize() { input('frame'); }
+window.addEventListener('resize', resize);
+let resolution = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
+function resolutionChanged() {
+    resolution.removeEventListener('change', resolutionChanged);
+    resolution = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
+    resolution.addEventListener('change', resolutionChanged);
+    input('frame');
+}
+resolution.addEventListener('change', resolutionChanged);
 window.addEventListener('message', event => {
     if (event.source !== parent || event.origin !== location.origin || event.data?.type !== 'lumyte-docs-stop') return;
     stop().then(() => parent.postMessage({ type: 'lumyte-docs-stopped', request: event.data.request }, location.origin)).catch(fail);

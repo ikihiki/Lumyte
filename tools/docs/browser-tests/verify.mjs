@@ -81,11 +81,11 @@ try {
     const state = index => evaluate(`${frame(index)}.contentWindow.documentationState`);
     async function ready(index) {
         await wait(`Boolean(${frame(index)})`, `iframe ${index} creation`);
-        await evaluate(`${frame(index)}.scrollIntoView({block:'center'})`);
+        await evaluate(`${frame(index)}.scrollIntoView({block:'center',behavior:'instant'})`);
         await wait(`(()=>{const f=${frame(index)};const s=f?.contentDocument?.querySelector('#status');if(s?.dataset.result==='failed')throw new Error(s.textContent);return f?.contentWindow?.documentationState?.Frames>0;})()`, `example ${index}`);
     }
     async function bounds(index, selector = 'canvas') {
-        await evaluate(`${frame(index)}.scrollIntoView({block:'center'})`);
+        await evaluate(`${frame(index)}.scrollIntoView({block:'center',behavior:'instant'})`);
         return evaluate(`(()=>{const f=${frame(index)}, a=f.getBoundingClientRect(), b=f.contentDocument.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:a.left+b.left,y:a.top+b.top,width:b.width,height:b.height,scrollX,scrollY};})()`);
     }
     async function move(index, x, y) {
@@ -120,6 +120,9 @@ try {
     await call('Page.addScriptToEvaluateOnNewDocument', {source:`(${installBrowserGpuAudit.toString()})(globalThis); if(globalThis.GPUAdapter){const original=GPUAdapter.prototype.requestDevice;GPUAdapter.prototype.requestDevice=function(...args){const pending=Reflect.apply(original,this,args);pending.then(device=>device.addEventListener('uncapturederror',event=>console.error('WebGPU validation: '+event.error.message)));return pending;};}`});
     await call('Page.navigate', {url:origin+'/features/graphics/drawing2d/shapes/'});
     await wait(`document.readyState==='complete' && document.querySelectorAll('button[data-example-src]').length===2`, 'two runnable blocks with the module loaded');
+    await wait(`document.querySelector('#toc a') && !document.querySelector('#search-query').disabled`, 'DocFX navigation and search initialization');
+    assert.ok(await evaluate(`document.querySelector('#affix a') !== null`), 'DocFX must generate a page table of contents');
+    assert.ok(await evaluate(`['light','dark'].includes(document.documentElement.dataset.bsTheme)`), 'DocFX theme must initialize under CSP');
     await evaluate(`document.querySelectorAll('button[data-example-src]')[0].click()`);
     await ready(0);
     let pixel = await capture(0, 'rectangle-initial');

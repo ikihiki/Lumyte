@@ -17,11 +17,10 @@ public sealed class SiteBuilderTests
         Assert.Equal("/features/signals/", SiteBuilder.RewriteLink("features/signals/README.md", "docs/README.md", root, Commit));
         Assert.Equal("https://github.com/ikihiki/Lumyte/blob/" + Commit + "/src/Core/Lumyte.Signals/README.md#api", SiteBuilder.RewriteLink("../../../src/Core/Lumyte.Signals/README.md#api", "docs/features/signals/README.md", root, Commit));
         const string Source = "// [Signals](features/signals/README.md)\nvar text = \"<script> & \\\"quoted\\\"\";";
-        string html = SiteBuilder.Render("# Example\n```csharp\n" + Source + "\n```", "docs/README.md", root, Commit);
+        string html = Render("# Example\n```csharp\n" + Source + "\n```", "docs/README.md", root, Commit);
         string code = Regex.Match(html, "<code[^>]*>(.*?)</code>", RegexOptions.Singleline).Groups[1].Value;
         string decoded = WebUtility.HtmlDecode(Regex.Replace(code, "<[^>]+>", string.Empty));
         Assert.Equal(Source, decoded.TrimEnd('\n', '\r'));
-        Assert.Contains("class=\"keyword\"", html, StringComparison.Ordinal);
     }
 
     /// <summary>Unknown raw HTML is never trusted, while drawing markers produce fixed host URLs.</summary>
@@ -29,7 +28,7 @@ public sealed class SiteBuilderTests
     public void OnlyDrawingMarkersEmbedHosts()
     {
         const string Document = "# Shapes\n<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>\n\n<!-- lumyte:example id=rectangle kind=drawing2d -->\n```csharp\n// code\n```";
-        string html = SiteBuilder.Render(Document, "docs/features/graphics/drawing2d/shapes.md", Path.GetFullPath("."), Commit);
+        string html = Render(Document, "docs/features/graphics/drawing2d/shapes.md", Path.GetFullPath("."), Commit);
         Assert.DoesNotContain("<script>alert", html, StringComparison.Ordinal);
         Assert.DoesNotContain("<img", html, StringComparison.Ordinal);
         Assert.Contains("features%2Fgraphics%2Fdrawing2d%2Fshapes.md%23rectangle", html, StringComparison.Ordinal);
@@ -37,11 +36,26 @@ public sealed class SiteBuilderTests
         Assert.DoesNotContain("lumyte:example", html, StringComparison.Ordinal);
     }
 
+    /// <summary>Only actual HTML nodes are removed; code fences remain byte-for-byte intact.</summary>
+    [Fact]
+    public void PreparesDocfxMarkdownWithoutRewritingFencedExamples()
+    {
+        const string Code = "```csharp\n// [Signals](features/signals/README.md)\nvar text = \"<script>\";\n```";
+        string result = SiteBuilder.PrepareMarkdown(
+            "# Home\n\n[Signals](features/signals/README.md)\n\n<script>alert(1)</script>\n\n" + Code,
+            "docs/README.md",
+            Path.GetFullPath("."),
+            Commit);
+        Assert.Contains(Code, result, StringComparison.Ordinal);
+        Assert.Contains("[Signals](/features/signals/)", result, StringComparison.Ordinal);
+        Assert.DoesNotContain("alert(1)", result, StringComparison.Ordinal);
+    }
+
     /// <summary>Invalid SHA and repository-escaping links fail generation rather than emitting bad links.</summary>
     [Fact]
     public void InvalidInputsFail()
     {
-        Assert.Throws<ArgumentException>(() => SiteBuilder.Render(string.Empty, "docs/README.md", Path.GetFullPath("."), "main"));
+        Assert.Throws<ArgumentException>(() => Render(string.Empty, "docs/README.md", Path.GetFullPath("."), "main"));
         Assert.Throws<InvalidDataException>(() => SiteBuilder.RewriteLink("../../secret", "docs/README.md", Path.GetFullPath("."), Commit));
     }
 
@@ -61,6 +75,13 @@ public sealed class SiteBuilderTests
             SiteBuilder.Build(root, Commit);
             string output = Path.Combine(root, "artifacts/documentation-site");
             Assert.True(File.Exists(Path.Combine(output, "features/signals/index.html")));
+            Assert.True(File.Exists(Path.Combine(output, "public/docfx.min.js")));
+            Assert.True(File.Exists(Path.Combine(output, "index.json")));
+            string html = File.ReadAllText(Path.Combine(output, "features/signals/index.html"));
+            Assert.Contains("id=\"toc\"", html, StringComparison.Ordinal);
+            Assert.Contains("id=\"search-query\"", html, StringComparison.Ordinal);
+            Assert.DoesNotContain("<script>", html, StringComparison.Ordinal);
+            Assert.Contains("theme-", html, StringComparison.Ordinal);
             File.WriteAllText(Path.Combine(output, "stale.html"), "stale");
             SiteBuilder.Build(root, Commit);
             Assert.False(File.Exists(Path.Combine(output, "stale.html")));
@@ -72,4 +93,7 @@ public sealed class SiteBuilderTests
             Directory.Delete(root, true);
         }
     }
+
+    private static string Render(string markdown, string source, string root, string commit) =>
+        Markdig.Markdown.ToHtml(SiteBuilder.PrepareMarkdown(markdown, source, root, commit));
 }

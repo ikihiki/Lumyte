@@ -50,3 +50,14 @@ test('the trusted .NET browser asset layout is accepted, but server code is not'
         assert.doesNotMatch(policy, /'unsafe-eval'|script-src[^;]*'unsafe-inline'/u);
     } finally { await rm(directory, {recursive: true, force: true}); }
 });
+
+test('DocFX theme assets are accepted without weakening script policy', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'lumyte-docfx-'));
+    try {
+        for (const name of ['index.html', 'logo.svg', 'favicon.ico', 'icons.woff', 'icons.woff2']) await writeFile(join(directory, name), 'fixture');
+        assert.equal((await validate(directory)).count, 5);
+        const policy = await readFile(join(directory, '_headers'), 'utf8');
+        assert.match(policy, /font-src 'self'/u);
+        assert.doesNotMatch(policy, /script-src[^;]*'unsafe-inline'/u);
+    } finally { await rm(directory, {recursive: true, force: true}); }
+});

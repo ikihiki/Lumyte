@@ -1,7 +1,7 @@
 # .NETドキュメントサイト
 
-サイト生成は`Lumyte.Documentation.Site`をdotnetで実行する。MarkdigでMarkdownを構文解析し、
-RoslynでC#フェンスを色付けする。旧npm／markdown-it／highlight.jsの生成処理は使用しない。
+サイト生成は`Lumyte.Documentation.Site`をdotnetで実行する。DocFX 2.82.0のmodernテンプレートで、目次・検索・構文強調・テーマ切替を生成する。
+Markdigは実行例のマーカー変換と安全なリンク変換にだけ使う。旧npm／markdown-it／highlight.jsの生成処理は使用しない。
 Markdownの正本と実行例はdocs/features以下に維持する。
 
 ```sh
@@ -48,3 +48,14 @@ CHROMEでChrome実行ファイルを指定でき、証拠をartifacts/documentat
 
 Cloudflareの設定と初回導入条件は[公開ガイド](../../docs/site/cloudflare-pages.md)を参照する。
 公開検査はmainのコードを使うため、JS／Wasmに対応した検査・CSPを先にmainへ導入してから対話サイトを公開する。
+
+## DocFX
+
+既存のdotnetコマンドが固定バージョンのローカルDocFXツールを復元・実行するため、グローバルCLIインストールやNodeによるサイト生成は不要。
+バージョンの正本はtools/docs/docfx/dotnet-tools.json。初回はNuGetへの接続が必要。
+正本はdocs以下のMarkdown。artifacts/documentation-docfxに安全化した入力・toc.yml・設定を生成し、
+DocFXがartifacts/documentation-siteへ出力する。URLは既存のものを維持する。
+modern標準のpublic/main.js・main.cssだけを上書きし、レイアウトは複製しない。
+テーマ初期化のinline scriptはビルド後に同一originの外部JSへ移し、script-srcのunsafe-inlineは許可しない。
+フォント・ロゴ用の静的拡張子とfont-src self data:（DocFXの埋め込みアンカーフォント）を公開検査で許可するため、この検査の変更もmainへの導入が必要。
+APIリファレンス生成は今回の移行には含めない。

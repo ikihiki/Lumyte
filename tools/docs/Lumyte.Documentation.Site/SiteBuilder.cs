@@ -1,14 +1,12 @@
-using System.Net;
+using System.Diagnostics;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Markdig;
 using Markdig.Extensions.AutoIdentifiers;
 using Markdig.Renderers;
 using Markdig.Renderers.Html;
-using Markdig.Renderers.Html.Inlines;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 
 namespace Lumyte.Documentation.Site;
 
@@ -42,7 +40,18 @@ public static class SiteBuilder
             Directory.Delete(output, true);
         }
 
-        Directory.CreateDirectory(output);
+        string staging = Path.Combine(root, "artifacts", "documentation-docfx");
+        if (Directory.Exists(staging))
+        {
+            if ((File.GetAttributes(staging) & FileAttributes.ReparsePoint) != 0)
+            {
+                throw new InvalidDataException("Staging must not be a symbolic link.");
+            }
+
+            Directory.Delete(staging, true);
+        }
+
+        Directory.CreateDirectory(staging);
         foreach (KeyValuePair<string, string> page in _pages)
         {
             string markdown = File.ReadAllText(Path.Combine(root, page.Key));
@@ -51,13 +60,89 @@ public static class SiteBuilder
                 throw new InvalidDataException("Interactive examples require --browser-root with a published .NET Browser host.");
             }
 
-            string target = Path.Combine(output, page.Value);
+            string target = Path.Combine(staging, Path.ChangeExtension(page.Value, ".md"));
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.WriteAllText(target, Render(markdown, page.Key, root, commit));
+            File.WriteAllText(target, PrepareMarkdown(markdown, page.Key, root, commit));
         }
 
-        File.WriteAllText(Path.Combine(output, "site.css"), Assets.Css);
+        string toc = """
+            - name: はじめに
+              href: index.md
+            - name: ガイド
+              href: features/
+            """;
+        File.WriteAllText(Path.Combine(staging, "toc.yml"), toc);
+        string featureToc = """
+            - name: Signals
+              href: signals/index.md
+            - name: Graphics
+              items:
+              - name: 2D基本図形
+                href: graphics/drawing2d/shapes/index.md
+            """;
+        Directory.CreateDirectory(Path.Combine(staging, "features"));
+        File.WriteAllText(Path.Combine(staging, "features", "toc.yml"), featureToc);
+        string template = Path.Combine(staging, "template", "public");
+        Directory.CreateDirectory(template);
+        File.WriteAllText(Path.Combine(template, "main.css"), Assets.Css);
+        File.WriteAllText(Path.Combine(template, "main.js"), "import '/examples.js';\nexport default {};\n");
+        File.WriteAllText(Path.Combine(staging, "docfx.json"), JsonSerializer.Serialize(new
+        {
+            build = new
+            {
+                content = new[] { new { files = new[] { "**/*.md", "**/toc.yml" }, exclude = new[] { "template/**" } } },
+                dest = output,
+                template = new[] { "default", "modern", "template" },
+                globalMetadata = new
+                {
+                    _appName = "Lumyte Docs",
+                    _appTitle = "Lumyte Docs",
+                    _lang = "ja",
+                    _enableSearch = true,
+                    _disableContribution = true,
+                    _appFooter = "Source: " + commit,
+                },
+            },
+        }));
+        string manifestDirectory = Path.Combine(staging, ".config");
+        Directory.CreateDirectory(manifestDirectory);
+        using (Stream stream = typeof(SiteBuilder).Assembly.GetManifestResourceStream("Lumyte.Docs.docfx-tools.json")!)
+        using (FileStream file = File.Create(Path.Combine(manifestDirectory, "dotnet-tools.json")))
+        {
+            stream.CopyTo(file);
+        }
+
+        RunDotnet(staging, "tool", "restore", "--ignore-failed-sources");
+        RunDotnet(staging, "tool", "run", "docfx", "--", "build", "docfx.json", "--warningsAsErrors");
+
+        // Modern's early theme initializer is inline. Externalize it instead of relaxing CSP.
+        foreach (string html in Directory.EnumerateFiles(output, "*.html", SearchOption.AllDirectories))
+        {
+            string content = File.ReadAllText(html);
+            content = Regex.Replace(
+                content,
+                @"<script>(.*?)</script>",
+                match =>
+            {
+                string script = match.Groups[1].Value;
+                string hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(script))).ToLowerInvariant();
+                string name = "theme-" + hash + ".js";
+                File.WriteAllText(Path.Combine(output, name), script);
+                return "<script src=\"/" + name + "\"></script>";
+            },
+                RegexOptions.Singleline | RegexOptions.CultureInvariant);
+            File.WriteAllText(html, content);
+        }
+
         File.WriteAllText(Path.Combine(output, "examples.js"), Assets.Examples);
+        File.Delete(Path.Combine(output, "xrefmap.yml"));
+
+        // Debug maps are not needed for serving the documentation.
+        foreach (string map in Directory.EnumerateFiles(output, "*.map", SearchOption.AllDirectories))
+        {
+            File.Delete(map);
+        }
+
         if (browserRoot is not null)
         {
             if (!File.Exists(Path.Combine(browserRoot, "index.html")) || !File.Exists(Path.Combine(browserRoot, "_framework", "dotnet.js")))
@@ -67,38 +152,6 @@ public static class SiteBuilder
 
             CopyTree(browserRoot, Path.Combine(output, "interactive"));
         }
-    }
-
-    /// <summary>Renders one page without interpreting raw HTML or changing fenced C# text.</summary>
-    /// <param name="markdown">Original Markdown.</param>
-    /// <param name="source">Repository-relative document path.</param>
-    /// <param name="root">Repository root.</param>
-    /// <param name="commit">Full source SHA.</param>
-    /// <returns>The complete HTML page.</returns>
-    public static string Render(string markdown, string source, string root, string commit)
-    {
-        ValidateCommit(commit);
-        MarkdownDocument document = Markdown.Parse(markdown, _pipeline);
-        foreach (LinkInline link in document.Descendants<LinkInline>())
-        {
-            if (!link.IsImage && link.Url is not null)
-            {
-                link.Url = RewriteLink(link.Url, source, root, commit);
-            }
-        }
-
-        using var writer = new StringWriter();
-        var renderer = new HtmlRenderer(writer);
-        _pipeline.Setup(renderer);
-        renderer.ObjectRenderers.Replace<HtmlBlockRenderer>(new ExampleHtmlRenderer(source));
-        renderer.ObjectRenderers.Replace<HtmlInlineRenderer>(new IgnoreHtmlRenderer());
-        renderer.ObjectRenderers.Replace<CodeBlockRenderer>(new HighlightRenderer());
-        renderer.Render(document);
-        string title = document.Descendants<HeadingBlock>().FirstOrDefault()?.Inline?.FirstChild?.ToString() ?? "Lumyte Docs";
-        return "<!doctype html><html lang=\"ja\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>"
-            + WebUtility.HtmlEncode(title) + " · Lumyte Docs</title><link rel=\"stylesheet\" href=\"/site.css\"><script type=\"module\" src=\"/examples.js\"></script></head><body>"
-            + "<nav aria-label=\"ドキュメント\"><a href=\"/\">Lumyte Docs</a><a href=\"/features/signals/\">Signals</a><a href=\"/features/graphics/drawing2d/shapes/\">2D基本図形</a><a href=\"https://github.com/ikihiki/Lumyte/tree/" + commit + "\">GitHub</a></nav><main>"
-            + writer + "</main><footer>Source: " + commit + "</footer></body></html>";
     }
 
     /// <summary>Rewrites documentation links, not source code, to published routes or commit-pinned GitHub.</summary>
@@ -127,6 +180,62 @@ public static class SiteBuilder
         return _pages.TryGetValue(key, out string? destination)
             ? "/" + destination.Replace("index.html", string.Empty, StringComparison.Ordinal) + suffix
             : "https://github.com/ikihiki/Lumyte/blob/" + commit + "/" + key + suffix;
+    }
+
+    /// <summary>Preserves Markdown fences while sanitizing HTML and resolving links for DocFX.</summary>
+    /// <param name="markdown">Original document.</param>
+    /// <param name="source">Repository-relative path.</param>
+    /// <param name="root">Repository root.</param>
+    /// <param name="commit">Source SHA.</param>
+    /// <returns>DocFX-ready Markdown, never written back to the source.</returns>
+    public static string PrepareMarkdown(string markdown, string source, string root, string commit)
+    {
+        ValidateCommit(commit);
+        MarkdownDocument document = Markdown.Parse(markdown, _pipeline);
+        var edits = new List<(int Start, int Length, string Value)>();
+        foreach (HtmlBlock block in document.Descendants<HtmlBlock>())
+        {
+            using var writer = new StringWriter();
+            var renderer = new HtmlRenderer(writer);
+            new ExampleHtmlRenderer(source).Write(renderer, block);
+            edits.Add((block.Span.Start, block.Span.Length, writer.ToString()));
+        }
+
+        foreach (HtmlInline inline in document.Descendants<HtmlInline>())
+        {
+            edits.Add((inline.Span.Start, inline.Span.Length, string.Empty));
+        }
+
+        foreach (LinkInline link in document.Descendants<LinkInline>())
+        {
+            if (!link.IsImage && link.Url is not null && link.UrlSpan.Length > 0)
+            {
+                edits.Add((link.UrlSpan.Start, link.UrlSpan.Length, RewriteLink(link.Url, source, root, commit)));
+            }
+        }
+
+        foreach ((int Start, int Length, string Value) edit in edits.OrderByDescending(edit => edit.Start))
+        {
+            markdown = markdown.Remove(edit.Start, edit.Length).Insert(edit.Start, edit.Value);
+        }
+
+        return markdown;
+    }
+
+    private static void RunDotnet(string workingDirectory, params string[] arguments)
+    {
+        var start = new ProcessStartInfo("dotnet") { WorkingDirectory = workingDirectory, UseShellExecute = false };
+        foreach (string argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        using Process process = Process.Start(start)!;
+        process.WaitForExit();
+        if (process.ExitCode != 0)
+        {
+            throw new InvalidOperationException("DocFX command failed: dotnet " + string.Join(" ", arguments));
+        }
     }
 
     private static void ValidateCommit(string commit)
@@ -176,39 +285,6 @@ public static class SiteBuilder
                 renderer.Write("<section class=\"example\"><button type=\"button\" data-example-src=\"").WriteEscape(url)
                     .Write("\">実行</button><p>独立したC#／WebGPUの実行例です。WebGPU対応ブラウザーが必要です。</p></section>");
             }
-        }
-    }
-
-    private sealed class IgnoreHtmlRenderer : HtmlObjectRenderer<HtmlInline>
-    {
-        protected override void Write(HtmlRenderer renderer, HtmlInline obj)
-        {
-        }
-    }
-
-    private sealed class HighlightRenderer : HtmlObjectRenderer<CodeBlock>
-    {
-        protected override void Write(HtmlRenderer renderer, CodeBlock block)
-        {
-            string code = block.Lines.ToString();
-            string language = (block as FencedCodeBlock)?.Info ?? string.Empty;
-            renderer.Write("<pre><code class=\"language-").WriteEscape(language).Write("\">");
-            if (language == "csharp")
-            {
-                foreach (SyntaxToken token in SyntaxFactory.ParseTokens(code))
-                {
-                    renderer.WriteEscape(token.LeadingTrivia.ToFullString());
-                    string kind = (SyntaxFacts.IsKeywordKind(token.Kind()) || SyntaxFacts.GetContextualKeywordKind(token.Text) != SyntaxKind.None) ? "keyword" : token.Kind() is SyntaxKind.StringLiteralToken or SyntaxKind.NumericLiteralToken ? "literal" : "token";
-                    renderer.Write("<span class=\"").Write(kind).Write("\">").WriteEscape(token.Text).Write("</span>");
-                    renderer.WriteEscape(token.TrailingTrivia.ToFullString());
-                }
-            }
-            else
-            {
-                renderer.WriteEscape(code);
-            }
-
-            renderer.WriteLine("</code></pre>");
         }
     }
 }

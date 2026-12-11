@@ -3,6 +3,6 @@
   <ItemGroup>
     <EmbeddedResource Include="Assets/examples.js" LogicalName="Lumyte.Docs.examples.js" />
     <PackageReference Include="Markdig" Version="1.6.0" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
+    <EmbeddedResource Include="../docfx/dotnet-tools.json" LogicalName="Lumyte.Docs.docfx-tools.json" />
   </ItemGroup>
 </Project>

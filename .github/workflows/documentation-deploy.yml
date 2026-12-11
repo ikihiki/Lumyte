@@ -81,5 +81,5 @@ jobs:
               const {data: pr} = await github.rest.pulls.get({...context.repo, pull_number: number});
               if (pr.state !== 'open' || pr.head.sha !== process.env.SOURCE_SHA) return;
               await github.rest.issues.createComment({...context.repo, issue_number: number,
-                body: `Documentation preview: ${url}\nSource: \`${process.env.SOURCE_SHA}\`\nStatic Markdown/C# preview only; interactive rendering is not implemented.`});
+                body: `Documentation preview: ${url}\nSource: \`${process.env.SOURCE_SHA}\`\nDocFX documentation and interactive C# examples; WebGPU support is required to run 2D examples.`});
             }
