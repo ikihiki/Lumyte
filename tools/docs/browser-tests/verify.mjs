@@ -172,10 +172,12 @@ try {
     await wait(`${frame(1)}.contentWindow.documentationState.Revision===1`, 'C# click state');
     pixel = await capture(1, 'circle-clicked');
     color = pixel(80,80); assert.ok(color[0]>180 && color[1]<80 && color[2]<80, `Expected red circle: ${color}`);
+    assert.equal(await evaluate(`${frame(1)}.contentDocument.querySelectorAll('button').length`), 0, 'Preview must not show reset or stop controls');
     const rectangleBefore = await state(0);
-    await click(1,'#reset');
-    await wait(`${frame(1)}.contentWindow.documentationState.Revision===0`, 'circle reset');
-    assert.deepEqual(await state(0),rectangleBefore,'Resetting circle must not alter rectangle');
+    await evaluate(`document.querySelectorAll('button[data-example-src]')[1].click()`);
+    await ready(1);
+    await wait(`${frame(1)}.contentWindow.documentationState.Revision===0`, 'circle restart');
+    assert.deepEqual(await state(0),rectangleBefore,'Restarting circle must not alter rectangle');
     await evaluate(`${frame(1)}.contentDocument.querySelector('canvas').focus()`);
     await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
     await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
@@ -190,7 +192,7 @@ try {
     assert.ok(await evaluate(`${frame(1)}.contentDocument.querySelector('canvas').width/${frame(1)}.contentDocument.querySelector('canvas').getBoundingClientRect().width>1.8`),'Backing resolution must follow DPR');
     await call('Emulation.setDeviceMetricsOverride', {width:1024,height:900,deviceScaleFactor:1,mobile:false});
     for (const index of [0,1]) verifySoftwareWebGpu(await evaluate(`${frame(index)}.contentWindow.__lumyteBrowserGpuAudit`));
-    await click(1,'#stop');
+    await evaluate(`${frame(1)}.contentWindow.postMessage({type:'lumyte-docs-stop',request:'verify-disposal'}, location.origin)`);
     await wait(`${frame(1)}.contentDocument.querySelector('#status').dataset.result==='stopped'`, 'explicit disposal');
     await evaluate(`document.querySelectorAll('button[data-example-src]')[1].click()`);
     await ready(1);
@@ -206,7 +208,7 @@ try {
     assert.equal(await evaluate(`Boolean(globalThis.documentationState)`),false,'No fake fallback state may be reported');
     assert.ok(errors.every(error=>error.includes('WebGPU')),errors.join('\n'));
     await writeFile(join(output,'result.json'),JSON.stringify(result,null,2));
-    console.log('PASS: actual C# Wasm/WebGPU pixels, pointer, click, keyboard, independent reset, disposal, iframe restart, and explicit unsupported message; CSP enabled.');
+    console.log('PASS: actual C# Wasm/WebGPU pixels, pointer, click, keyboard, independent restart, disposal, iframe restart, and explicit unsupported message; CSP enabled.');
 
 } finally {
     socket?.close();

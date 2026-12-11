@@ -55,7 +55,7 @@ if (example.Snapshot.Position != new Vector2(120, 80) || example.Snapshot.Revisi
 
 実行例IDは`circle`です。描画領域をクリック／タップするか、領域にフォーカスしてEnterを押すと、
 円が橙色と赤色に交互に切り替わります。位置は(80, 80)、半径は40です。
-「リセット」はこの例だけの状態を作り直します。
+カード上部の「再起動」はこの例だけの状態を作り直します。
 
 <!-- lumyte:example id=circle kind=drawing2d -->
 ```csharp

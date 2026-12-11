@@ -71,8 +71,6 @@ canvas.addEventListener('click', () => input('click'));
 canvas.addEventListener('keydown', event => {
     if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); input('click'); }
 });
-document.querySelector('#reset').addEventListener('click', () => input('reset'));
-document.querySelector('#stop').addEventListener('click', () => stop().catch(fail));
 const resizeObserver = new ResizeObserver(() => input('frame'));
 resizeObserver.observe(canvas);
 function resize() { input('frame'); }

@@ -43,7 +43,7 @@ node tools/docs/browser-tests/verify.mjs artifacts/documentation-site
 
 Nodeはここではブラウザー検証とCloudflare配信のために使い、サイトを生成しない。
 Browser検証はChromeと既存のsoftware WebGPU設定を使い、CSPを有効にした状態で、
-実画素・ポインター・クリック・キーボード・独立したリセット・停止・iframe再起動を確認する。
+実画素・ポインター・クリック・キーボード・独立した再起動・内部の資源解放を確認する。
 CHROMEでChrome実行ファイルを指定でき、証拠をartifacts/documentation-browser-testsへ保存する。
 
 Cloudflareの設定と初回導入条件は[公開ガイド](../../docs/site/cloudflare-pages.md)を参照する。
@@ -72,3 +72,6 @@ Browser検証ではSignalsと2Dの各C#ブロックのDOM textContentを正本�
 これはブラウザー内C#エディターではなく、Markdownを正本とする既存のコンパイル済み実行例を表示するUI。
 JavaScript無効時は、通常のコードブロックと説明をそのまま読める。
 runtimeは実行ボタンを押すまでロードしない。コードの開閉でiframeや実行中の状態を作り直さない。
+
+プレビュー内にはリセット／停止ボタンを置かず、カード上部の再起動へ操作を集約する。
+再起動時の停止メッセージとページ離脱時の解放処理は維持する。
