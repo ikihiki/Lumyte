@@ -4,7 +4,7 @@ namespace Lumyte.Graphics.Direct3D12;
 
 internal sealed unsafe partial class Direct3D12GraphicsPipeline
 {
-    private readonly Dictionary<string, nint> _variants = [];
+    private readonly Dictionary<PipelineVariantKey, nint> _variants = [];
     private nint _partial;
 
     internal static uint[] Encode(GraphicsRenderStateDesc state, TextureFormat[] formats, TextureFormat? depth, PrimitiveTopologyClass topology)
@@ -67,7 +67,7 @@ internal sealed unsafe partial class Direct3D12GraphicsPipeline
             throw new ArgumentException("Stencil requires a stencil attachment.");
         }
 
-        string key = snapshot.Key + ":" + depthFormat + ":" + string.Join(',', formats);
+        var key = PipelineVariantKey.Create(snapshot.Key, formats, depthFormat);
         if (_variants.TryGetValue(key, out nint cached))
         {
             return cached;

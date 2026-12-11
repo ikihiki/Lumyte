@@ -9,6 +9,8 @@ internal sealed unsafe class Direct3D12ShaderBinding : IDisposable
     private nint _native;
     private int _references = 1;
     private bool _ownerReleased;
+    private IShaderReference[]? _validatedRegistrations;
+    private long _validatedVersion = -1;
 
     internal Direct3D12ShaderBinding(Direct3D12Device owner, Direct3D12ArgumentTable table, IShaderReference[] registrations)
     {
@@ -31,6 +33,8 @@ internal sealed unsafe class Direct3D12ShaderBinding : IDisposable
     }
 
     internal nint Native => _native;
+
+    internal int ResourceValidationPasses { get; private set; }
 
     public void Dispose()
     {
@@ -117,12 +121,26 @@ internal sealed unsafe class Direct3D12ShaderBinding : IDisposable
 
     internal void ValidateResources()
     {
-        foreach (IShaderReference reference in _table.SnapshotRegistrations())
+        _owner.RequireReady();
+        IShaderReference[] registrations = _table.SnapshotRegistrations();
+        long version = _owner.ResourceValidationVersion;
+        if (ReferenceEquals(registrations, _validatedRegistrations) && version == _validatedVersion)
+        {
+            return;
+        }
+
+        bool cacheable = true;
+        ResourceValidationPasses++;
+        foreach (IShaderReference reference in registrations)
         {
             switch (reference.Resource)
             {
                 case Direct3D12TextureView view:
                     _ = view.Native;
+
+                    // Acquired/presented surface leases can change independently
+                    // of ordinary resource disposal or table writes.
+                    cacheable &= ((Direct3D12Texture)view.Texture).SurfaceFrame is null;
                     break;
                 case Direct3D12Sampler sampler:
                     sampler.ValidateAlive();
@@ -135,6 +153,9 @@ internal sealed unsafe class Direct3D12ShaderBinding : IDisposable
                     break;
             }
         }
+
+        _validatedRegistrations = cacheable ? registrations : null;
+        _validatedVersion = version;
     }
 
     private static uint Address(AddressMode mode) => mode switch { AddressMode.Repeat => 1, AddressMode.MirrorRepeat => 2, AddressMode.ClampToEdge => 3, _ => throw new ArgumentException("Unknown address mode.") };

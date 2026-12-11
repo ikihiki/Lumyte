@@ -86,6 +86,7 @@ internal sealed unsafe class Direct3D12Buffer<T> : IGraphicsBuffer<T>, IShaderRa
         }
 
         Owner.Check(NativeMethods.BufferMap(_native, SizeInBytes, Memory == MemoryPreference.Readback ? 1 : 0, out _pointer));
+        Owner.InvalidateResourceValidation();
         return ValueTask.CompletedTask;
     }
 
@@ -99,6 +100,7 @@ internal sealed unsafe class Direct3D12Buffer<T> : IGraphicsBuffer<T>, IShaderRa
 
         NativeMethods.BufferUnmap(_native, SizeInBytes, Memory == MemoryPreference.Upload ? 1 : 0);
         _pointer = 0;
+        Owner.InvalidateResourceValidation();
     }
 
     public void Dispose()
@@ -115,6 +117,7 @@ internal sealed unsafe class Direct3D12Buffer<T> : IGraphicsBuffer<T>, IShaderRa
 
         NativeMethods.Release(_native);
         _disposed = true;
+        Owner.InvalidateResourceValidation();
     }
 
     void IGraphicsBuffer<T>.CopyBytesFrom(ReadOnlySpan<byte> source, ulong offset, ulong length)

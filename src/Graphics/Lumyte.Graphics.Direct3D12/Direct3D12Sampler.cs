@@ -18,6 +18,7 @@ internal sealed class Direct3D12Sampler(Direct3D12Device owner, SamplerDesc desc
         }
 
         _disposed = true;
+        Owner.InvalidateResourceValidation();
     }
 
     internal void ValidateAlive()

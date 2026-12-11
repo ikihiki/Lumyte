@@ -9,7 +9,7 @@ internal sealed unsafe class Direct3D12MeshPipeline : IMeshPipeline
     private readonly Direct3D12Shader _mesh;
     private readonly Direct3D12Shader? _task;
     private readonly Direct3D12Shader? _fragment;
-    private readonly Dictionary<string, nint> _variants = [];
+    private readonly Dictionary<PipelineVariantKey, nint> _variants = [];
     private readonly PrimitiveTopology _topology;
     private bool _disposed;
 
@@ -209,7 +209,7 @@ internal sealed unsafe class Direct3D12MeshPipeline : IMeshPipeline
             throw new ArgumentException("Render state does not match the pass attachments.");
         }
 
-        string key = "mesh:" + _topology + ":" + snapshot.Key + ":" + depthFormat + ":" + string.Join(',', formats);
+        var key = PipelineVariantKey.Create(snapshot.Key, formats, depthFormat);
         if (_variants.TryGetValue(key, out nint cached))
         {
             return cached;
