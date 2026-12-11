@@ -9,6 +9,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { browserGpuArguments, installBrowserGpuAudit, verifySoftwareWebGpu } from '../../graphics/browser-gpu.mjs';
 
+if (process.platform === 'linux' && !process.env.DISPLAY) throw new Error('Canvas presentation screenshots require DISPLAY: run xvfb-run -a node tools/docs/browser-tests/verify.mjs <site>.');
+
 const root = resolve(process.argv[2] || 'artifacts/documentation-site');
 const output = resolve('artifacts/documentation-browser-tests');
 if (root === output || root.startsWith(output + sep)) throw new Error('Evidence output must not contain the site root.');
@@ -33,7 +35,7 @@ const profile = await mkdtemp(join(tmpdir(), 'lumyte-docs-browser-'));
 let browser, socket;
 const errors = [];
 try {
-    browser = spawn(process.env.CHROME || '/opt/google/chrome/chrome', ['--headless', '--no-sandbox', '--disable-dev-shm-usage', ...browserGpuArguments(), '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio:['ignore','ignore','pipe'] });
+    browser = spawn(process.env.CHROME || '/opt/google/chrome/chrome', ['--headless', '--enable-gpu', '--ignore-gpu-blocklist', '--no-sandbox', '--disable-dev-shm-usage', ...browserGpuArguments().filter(argument => argument !== '--disable-vulkan-surface'), '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio:['ignore','ignore','pipe'] });
     let diagnostics = '', launchError;
     browser.on('error', error => { launchError = error; });
     browser.stderr.on('data', data => { diagnostics = (diagnostics + data).slice(-64000); });
@@ -126,6 +128,24 @@ try {
     await call('Page.enable'); await call('Runtime.enable'); await call('Log.enable');
     await call('Emulation.setDeviceMetricsOverride', {width:1024,height:900,deviceScaleFactor:1,mobile:false});
     await call('Page.addScriptToEvaluateOnNewDocument', {source:`(${installBrowserGpuAudit.toString()})(globalThis); if(globalThis.GPUAdapter){const original=GPUAdapter.prototype.requestDevice;GPUAdapter.prototype.requestDevice=function(...args){const pending=Reflect.apply(original,this,args);pending.then(device=>device.addEventListener('uncapturederror',event=>console.error('WebGPU validation: '+event.error.message)));return pending;};}`});
+    await call('Page.addScriptToEvaluateOnNewDocument', {source: `
+        {
+            const audit = globalThis.documentationCanvasAudit = {webgpu:0,configure:0,acquire:0,readback:0,canvas2d:0};
+            const getContext = HTMLCanvasElement.prototype.getContext;
+            HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+                if (type === '2d' && globalThis.lumyteDocumentationKey) { audit.canvas2d++; throw new Error('Canvas2D fallback is forbidden'); }
+                if (type === 'webgpu') audit.webgpu++;
+                return Reflect.apply(getContext, this, [type, ...args]);
+            };
+            if (globalThis.GPUCanvasContext) {
+                for (const [method, counter] of [['configure','configure'],['getCurrentTexture','acquire']]) {
+                    const original = GPUCanvasContext.prototype[method];
+                    GPUCanvasContext.prototype[method] = function(...args) { audit[counter]++; return Reflect.apply(original,this,args); };
+                }
+            }
+            if (globalThis.GPUCommandEncoder) GPUCommandEncoder.prototype.copyTextureToBuffer = function() { audit.readback++; throw new Error('CPU texture readback is forbidden'); };
+        }
+    `});
     await call('Page.navigate', {url:origin+'/features/signals/'});
     await wait(`document.readyState==='complete' && Boolean(document.querySelector('article pre code.language-csharp'))`, 'Signals code blocks');
     await verifySourceCode('docs/features/signals/README.md');
@@ -167,7 +187,7 @@ try {
     await evaluate(`document.querySelectorAll('button[data-example-src]')[1].click()`);
     await ready(1);
     pixel = await capture(1, 'circle-initial');
-    color = pixel(80,80); assert.ok(color[0]>180 && color[1]>80 && color[2]<80, `Expected orange circle: ${color}`);
+    color = pixel(80,80); assert.ok(color[0]>245 && Math.abs(color[1]-165)<=3 && color[2]<5, `Expected sRGB orange without double/missing gamma: ${color}`);
     await click(1,'canvas');
     await wait(`${frame(1)}.contentWindow.documentationState.Revision===1`, 'C# click state');
     pixel = await capture(1, 'circle-clicked');
@@ -191,7 +211,14 @@ try {
     color = pixel(80,80); assert.ok(color[0]>180 && color[1]<80 && color[2]<80, `DPR2 red circle: ${color}`);
     assert.ok(await evaluate(`${frame(1)}.contentDocument.querySelector('canvas').width/${frame(1)}.contentDocument.querySelector('canvas').getBoundingClientRect().width>1.8`),'Backing resolution must follow DPR');
     await call('Emulation.setDeviceMetricsOverride', {width:1024,height:900,deviceScaleFactor:1,mobile:false});
-    for (const index of [0,1]) verifySoftwareWebGpu(await evaluate(`${frame(index)}.contentWindow.__lumyteBrowserGpuAudit`));
+    for (const index of [0,1]) {
+        verifySoftwareWebGpu(await evaluate(`${frame(index)}.contentWindow.__lumyteBrowserGpuAudit`));
+        const audit = await evaluate(`${frame(index)}.contentWindow.documentationCanvasAudit`);
+        assert.ok(audit.webgpu > 0 && audit.configure > 0 && audit.acquire > 0, 'Each example must render through its GPUCanvasContext');
+        assert.equal(audit.canvas2d, 0, 'Canvas2D must never be requested');
+        assert.equal(audit.readback, 0, 'Normal presentation must never read GPU pixels back to CPU');
+        console.log('GPUCanvasContext presentation verified:', JSON.stringify(audit));
+    }
     await evaluate(`${frame(1)}.contentWindow.postMessage({type:'lumyte-docs-stop',request:'verify-disposal'}, location.origin)`);
     await wait(`${frame(1)}.contentDocument.querySelector('#status').dataset.result==='stopped'`, 'explicit disposal');
     await evaluate(`document.querySelectorAll('button[data-example-src]')[1].click()`);

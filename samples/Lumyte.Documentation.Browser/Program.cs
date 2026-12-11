@@ -19,13 +19,15 @@ internal static partial class Program
     private static IGraphicsTextureView? _targetView;
     private static DrawingExample2D? _example;
     private static string _key = string.Empty;
-    private static byte[] _pixels = [];
+    private static IGraphicsSurface? _surface;
+    private static IGraphicsSwapchain? _swapchain;
+    private static IGraphicsShader? _presentVertex;
+    private static IGraphicsShader? _presentFragment;
+    private static IGraphicsPipeline? _presentPipeline;
+    private static IGraphicsSampler? _sampler;
     private static int _frames;
     private static bool _stopped;
     private static bool _rendered;
-
-    [JSExport]
-    internal static byte[] GetPixels() => _pixels;
 
     [JSExport]
     internal static async Task<string> InputAsync(string action, double x, double y, int width, int height)
@@ -57,9 +59,33 @@ internal static partial class Program
                 Width = (uint)width,
                 Height = (uint)height,
                 Format = TextureFormat.Rgba8Srgb,
-                Usage = TextureUsage.RenderAttachment | TextureUsage.CopySource,
+                Usage = TextureUsage.RenderAttachment | TextureUsage.Sampled,
             });
             _targetView = _target.CreateView();
+            SurfaceCapabilities caps = _surface!.GetCapabilities();
+            TextureFormat format = caps.Formats.FirstOrDefault(value => value is TextureFormat.Bgra8Unorm or TextureFormat.Rgba8Unorm);
+            if (format is not (TextureFormat.Bgra8Unorm or TextureFormat.Rgba8Unorm) || !caps.AlphaModes.Contains(SurfaceAlphaMode.Opaque))
+            {
+                throw new NotSupportedException("The canvas cannot present opaque sRGB content.");
+            }
+
+            var configuration = new SwapchainDesc
+            {
+                Width = (uint)width,
+                Height = (uint)height,
+                Format = format,
+                Usage = TextureUsage.RenderAttachment,
+                AlphaMode = SurfaceAlphaMode.Opaque,
+            };
+            if (_swapchain is null)
+            {
+                _swapchain = _surface.CreateSwapchain(configuration);
+            }
+            else
+            {
+                _swapchain.Reconfigure(configuration);
+            }
+
             _rendered = false;
         }
 
@@ -78,8 +104,13 @@ internal static partial class Program
             _renderer?.Dispose();
             _targetView?.Dispose();
             _target?.Dispose();
+            _swapchain?.Dispose();
+            _surface?.Dispose();
+            _sampler?.Dispose();
+            _presentPipeline?.Dispose();
+            _presentFragment?.Dispose();
+            _presentVertex?.Dispose();
             _device?.Dispose();
-            _pixels = [];
         }
     }
 
@@ -89,13 +120,19 @@ internal static partial class Program
         _example = DrawingExampleCatalog.Create(_key);
         _device = await BrowserDevice.CreateAsync("./lumyte-graphics.js");
         _renderer = new Renderer2D(_device, DrawingCommandRenderers2D.CreateDefault());
+        using JSObject context = JSHost.GlobalThis.GetPropertyAsJSObject("lumyteDocumentationContext") ?? throw new InvalidOperationException("No GPUCanvasContext supplied.");
+        _surface = _device.CreateSurface(context);
+        _presentVertex = _device.CreateShader(ShaderArtifact.LoadEmbedded(typeof(PresentArguments).Assembly, "Lumyte.Documentation.present-vertex.lshader"));
+        _presentFragment = _device.CreateShader(ShaderArtifact.LoadEmbedded(typeof(PresentArguments).Assembly, "Lumyte.Documentation.present-fragment.lshader"));
+        _presentPipeline = _device.CreateGraphicsPipeline(new() { VertexShader = _presentVertex, FragmentShader = _presentFragment });
+        _sampler = _device.CreateSampler(new());
     }
 
     private static async Task DrawAsync(float scale)
     {
-        // This documentation host presents the actual sRGB GPU readback. JavaScript
-        // copies pixels only; it never reimplements shapes or evaluates the model.
-        // Readback is intentionally simple, not a benchmark or a zero-copy path.
+        // Renderer2D owns a display-linear/sRGB attachment contract. Keep its target
+        // on the GPU, then encode once into the browser's unorm canvas attachment.
+        // Finish all asynchronous preparation before acquiring the turn-local canvas image.
         using PreparedDraw2D prepared = await _renderer!.PrepareAsync(_example!.Record(), new RenderTarget2D
         {
             View = _targetView!,
@@ -103,62 +140,53 @@ internal static partial class Program
             LoadOp = AttachmentLoadOp.Clear,
             ClearColor = new SRgba<float>(0.05f, 0.07f, 0.1f, 1),
         });
-        using IGraphicsCommandBuffer commands = _device!.CreateCommandBuffer(new());
-        uint alignment = _device.GetTextureCopyLayout(TextureFormat.Rgba8Srgb).BytesPerRowAlignment;
-        uint rowBytes = checked(_target!.Width * 4);
-        uint pitch = checked(((rowBytes + alignment - 1) / alignment) * alignment);
-        using IGraphicsBuffer<byte> readback = _device.CreateBuffer<byte>(new()
-        {
-            Count = checked(pitch * _target.Height),
-            Usage = BufferUsage.CopyDestination,
-            Memory = MemoryPreference.Readback,
-        });
+        using IArgumentTable table = _device!.CreateArgumentTable(new() { TextureCapacity = 1, SamplerCapacity = 1 });
+        var arguments = new PresentArguments(table.WriteTexture(0, _targetView!), table.WriteSampler(0, _sampler!), new(_target!.Width, _target.Height), 1);
+        SurfaceAcquireResult acquired = await _swapchain!.AcquireNextFrameAsync();
+        using IGraphicsSurfaceFrame frame = acquired.Frame ?? throw new InvalidOperationException("Canvas acquisition failed: " + acquired.Status);
+        using IGraphicsTextureView display = frame.Texture.CreateView();
+        using IGraphicsCommandBuffer commands = _device.CreateCommandBuffer(new() { Label = "documentation-canvas-present" });
+        var color = new BarrierScope(PipelineStage.ColorOutput, ResourceAccess.ColorWrite);
+        var sample = new BarrierScope(PipelineStage.FragmentShader, ResourceAccess.ShaderRead);
         commands.Barrier(new TextureBarrierDesc
         {
             Texture = _target,
             Range = new(0, 1, 0, 1),
-            BeforeState = _rendered ? TextureState.CopySource : TextureState.Undefined,
+            BeforeState = _rendered ? TextureState.Sampled : TextureState.Undefined,
             AfterState = TextureState.ColorAttachment,
-            Before = _rendered ? new(PipelineStage.Copy, ResourceAccess.CopyRead) : default,
-            After = new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite),
+            Before = _rendered ? sample : default,
+            After = color,
         });
         prepared.Record(commands);
-        commands.Barrier(new TextureBarrierDesc
-        {
-            Texture = _target,
-            Range = new(0, 1, 0, 1),
-            BeforeState = TextureState.ColorAttachment,
-            AfterState = TextureState.CopySource,
-            Before = new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite),
-            After = new(PipelineStage.Copy, ResourceAccess.CopyRead),
-        });
-        commands.CopyTextureToBuffer(
-            new TextureCopyRegion { Texture = _target, Width = _target.Width, Height = _target.Height },
-            new BufferTextureCopyLayout { Buffer = readback.SliceElements(0, readback.Count), BytesPerRow = pitch, RowsPerImage = _target.Height });
-        commands.Barrier(new BufferBarrierDesc<byte>
-        {
-            Buffer = readback.SliceElements(0, readback.Count),
-            Before = new(PipelineStage.Copy, ResourceAccess.CopyWrite),
-            After = new(PipelineStage.Host, ResourceAccess.HostRead),
-        });
-        commands.Finish();
-        using IGraphicsSubmission submission = _device.Queue.Submit([commands]);
-        await submission.WaitAsync();
-        await readback.MapAsync();
-        byte[] padded = new byte[checked((int)readback.Count)];
+        commands.Barrier(new TextureBarrierDesc { Texture = _target, Range = new(0, 1, 0, 1), BeforeState = TextureState.ColorAttachment, AfterState = TextureState.Sampled, Before = color, After = sample });
+        commands.Barrier(new TextureBarrierDesc { Texture = frame.Texture, Range = new(0, 1, 0, 1), BeforeState = TextureState.Undefined, AfterState = TextureState.ColorAttachment, Before = default, After = color });
+        IRenderEncoder render = commands.BeginRenderPass(new() { ColorAttachments = [new() { View = display, LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store }] });
         try
         {
-            readback.CopyTo(padded);
+            render.SetPipeline(_presentPipeline!);
+            render.SetArgumentTable(table);
+            render.SetRenderState(new() { ColorTargets = [new()], Rasterization = new() { Cull = CullMode.None } });
+            render.SetViewport(new(0, 0, _target.Width, _target.Height, 0, 1));
+            render.SetScissor(new(0, 0, _target.Width, _target.Height));
+            render.SetBlendConstant(new(0, 0, 0, 0));
+            render.SetStencilReference(0);
+            render.SetArguments(in arguments);
+            render.Draw(3);
         }
         finally
         {
-            readback.Unmap();
+            render.End();
         }
 
-        _pixels = new byte[checked((int)(rowBytes * _target.Height))];
-        for (int y = 0; y < _target.Height; y++)
+        commands.Barrier(new TextureBarrierDesc { Texture = frame.Texture, Range = new(0, 1, 0, 1), BeforeState = TextureState.ColorAttachment, AfterState = TextureState.Present, Before = color, After = default });
+        commands.Finish();
+        using IGraphicsSubmission submission = _device.Queue.Submit([commands]);
+        SurfaceStatus presented = frame.Present();
+        await submission.WaitAsync();
+        await frame.WaitForReleaseAsync();
+        if (presented is not (SurfaceStatus.Success or SurfaceStatus.Suboptimal))
         {
-            padded.AsSpan(checked(y * (int)pitch), (int)rowBytes).CopyTo(_pixels.AsSpan(checked(y * (int)rowBytes)));
+            throw new InvalidOperationException("Canvas presentation failed: " + presented);
         }
 
         _rendered = true;

@@ -22,7 +22,8 @@ function dimensions() {
 const ready = (async () => {
     if (!navigator.gpu) throw new Error('このブラウザーではWebGPUを利用できません。WebGPU対応ブラウザーとHTTPSが必要です。');
     globalThis.lumyteDocumentationKey = key;
-    if (!canvas.getContext('2d')) throw new Error('GPU画素を表示するcanvas contextを取得できません。');
+    globalThis.lumyteDocumentationContext = canvas.getContext('webgpu');
+    if (!globalThis.lumyteDocumentationContext) throw new Error('GPUCanvasContextを取得できません。');
     const runtime = await dotnet.create();
     exports = (await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName)).Lumyte.Documentation.Browser.Program;
     const exitCode = await runtime.runMain();
@@ -35,9 +36,7 @@ function input(action, x = 0, y = 0) {
         if (stopped || failed) return;
         const { width, height } = dimensions();
         const state = JSON.parse(await exports.InputAsync(action, x, y, width, height));
-        const pixels = exports.GetPixels();
-        canvas.width = width; canvas.height = height;
-        canvas.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(pixels), width, height), 0, 0);
+        await new Promise(resolve => requestAnimationFrame(resolve));
         globalThis.documentationState = state;
         status.dataset.result = 'ready';
         status.dataset.frames = String(state.Frames);

@@ -70,6 +70,9 @@ jobs:
           profile: browser
       - uses: ./.github/actions/setup-linux
         if: needs.images.outputs.available != 'true'
+      - name: Provision virtual-display runtime for Canvas presentation on host fallback
+        if: needs.images.outputs.available != 'true'
+        run: bash tools/setup/install-ci-runtime.sh native
       - name: Prepare the repository's verified Wasm workload
         run: |
           mkdir -p artifacts/nuget
@@ -85,7 +88,7 @@ jobs:
       - name: Install browser-verification dependencies, not a site generator
         run: bash tools/ci/container/exec-build.sh npm ci --ignore-scripts --prefix tools/docs/browser-tests
       - name: Verify real WebGPU pixels, input and independent lifetimes
-        run: bash tools/ci/container/exec-build.sh node tools/docs/browser-tests/verify.mjs artifacts/documentation-site
+        run: bash tools/ci/container/exec-build.sh xvfb-run -a node tools/docs/browser-tests/verify.mjs artifacts/documentation-site
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
