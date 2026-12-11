@@ -7,6 +7,7 @@ string etlx = Path.ChangeExtension(input, ".etlx");
 if (!File.Exists(etlx)) TraceLog.CreateFromEventPipeDataFile(input, etlx, new TraceLogOptions { KeepAllEvents = true });
 using var log = new TraceLog(etlx);
 if (log.EventsLost != 0) throw new InvalidOperationException($"Trace lost {log.EventsLost} events; repeat collection with a larger buffer.");
+if (args.Length > 2 && args[2] == "allocations") { AllocationAnalysis.Run(log, input, output); return; }
 var frames = new List<Frame>();
 var pending = new Dictionary<(string Phase, int Index), Frame>();
 var stages = new Dictionary<long, (int Stage, double Start)>();

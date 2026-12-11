@@ -37,3 +37,11 @@ dotnet run --project tools/benchmarks/maps-scene-trace/TraceAnalysis.csproj `
 解析はframe markerとevent lossを検証し、`.etlx`をtraceと同じdirectoryへ生成する。対象traceを変更したら対応する`.etlx`も作り直す。
 
 測定結果は[性能報告](../../../docs/performance/text-mtsdf-function-profile.md)を参照。
+
+## Buffer作成理由の診断
+
+providersに`Lumyte-Graphics-Allocation-Profiling:0xFFFFFFFFFFFFFFFF:4`を追加し、解析の末尾引数に`allocations`を指定する。32bit keyword maskではこのproviderのイベントを取得できなかったため、64bit全bit指定を使用する。解析はイベント欠落と確保イベントが空でないことを検証する。
+
+`Owner`/`OwnerReleased`は保持先の寿命、`Request`はslotの型・要求数、`Acquire`は再利用=0・初回=1・容量拡張=2・解放後=3を記録する。`UnownedCreated`はRenderGraph管理のsession/transient作成である。診断有効時は解放stackも取得するため、性能比較用traceとは分ける。
+
+結果は[buffer作成理由](../../../docs/performance/text-buffer-creation.md)を参照。

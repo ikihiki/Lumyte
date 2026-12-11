@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Lumyte.Graphics.Abstractions;
 
 namespace Lumyte.Graphics.Pipelines;
@@ -5,6 +6,7 @@ namespace Lumyte.Graphics.Pipelines;
 /// <summary>Direct, typed allocation arenas owned by one renderer, with separate positional invocation owners.</summary>
 internal sealed class GraphicsRendererStorage(Action<long> reserve, Action<long> release)
 {
+    private readonly long _diagnosticId = GraphicsAllocationProfiling.Identity();
     private readonly IDisposable _ownerBudget = ReserveMetadata(reserve, release);
     private readonly List<GraphicsRendererStorage> _invocations = [];
     private readonly List<BufferLane> _buffers = [];
@@ -26,7 +28,7 @@ internal sealed class GraphicsRendererStorage(Action<long> reserve, Action<long>
 
     internal ArgumentTableOwnedPages ArgumentPages => _argumentPages ??= new(reserve, release);
 
-    internal GraphicsRendererStorage CreateIndependent(Func<bool>? evict = null)
+    internal GraphicsRendererStorage CreateIndependent(Func<bool>? evict = null, [CallerMemberName] string caller = "", [CallerFilePath] string file = "")
     {
         void ReserveWithEviction(long bytes)
         {
@@ -44,7 +46,13 @@ internal sealed class GraphicsRendererStorage(Action<long> reserve, Action<long>
             }
         }
 
-        return new(ReserveWithEviction, release);
+        var created = new GraphicsRendererStorage(ReserveWithEviction, release);
+        if (GraphicsAllocationProfiling.Log.IsEnabled())
+        {
+            GraphicsAllocationProfiling.Log.Owner(created._diagnosticId, _diagnosticId, $"{Path.GetFileName(file)}:{caller}");
+        }
+
+        return created;
     }
 
     internal void VisitRetained(Action<IDisposable> visit)
@@ -123,6 +131,11 @@ internal sealed class GraphicsRendererStorage(Action<long> reserve, Action<long>
         if (_invocation == _invocations.Count)
         {
             var created = new GraphicsRendererStorage(reserve, release);
+            if (GraphicsAllocationProfiling.Log.IsEnabled())
+            {
+                GraphicsAllocationProfiling.Log.Owner(created._diagnosticId, _diagnosticId, nameof(NextInvocation));
+            }
+
             try
             {
                 _invocations.Add(created);
@@ -149,6 +162,11 @@ internal sealed class GraphicsRendererStorage(Action<long> reserve, Action<long>
         }
 
         GraphicsOwnedAllocation slot = Next(lane);
+        if (GraphicsAllocationProfiling.Log.IsEnabled())
+        {
+            GraphicsAllocationProfiling.Log.Request(slot.DiagnosticId, _diagnosticId, typeof(T).FullName ?? typeof(T).Name, (int)description.Memory, description.Count, System.Runtime.CompilerServices.Unsafe.SizeOf<T>());
+        }
+
         slot.Request(description.Count, checked((long)System.Runtime.CompilerServices.Unsafe.SizeOf<T>()), (device, count) => device.CreateBuffer(description with { Count = count }));
         return slot;
     }
@@ -167,6 +185,11 @@ internal sealed class GraphicsRendererStorage(Action<long> reserve, Action<long>
 
         // The allocation retains capacity; shader references and transfers expose only the declared active range.
         // Unread tail bytes, including old opaque references, do not require a smaller allocation.
+        if (GraphicsAllocationProfiling.Log.IsEnabled())
+        {
+            GraphicsAllocationProfiling.Log.Request(slot.DiagnosticId, _diagnosticId, typeof(T).FullName ?? typeof(T).Name, (int)memory, count, T.TransferSize);
+        }
+
         slot.Request(count, T.TransferSize, (device, capacity) => device.CreateShaderDataBuffer<T>(artifact, capacity, memory));
         return slot;
     }
@@ -185,6 +208,11 @@ internal sealed class GraphicsRendererStorage(Action<long> reserve, Action<long>
 
     internal void Release(bool close = true)
     {
+        if (GraphicsAllocationProfiling.Log.IsEnabled())
+        {
+            GraphicsAllocationProfiling.Log.OwnerReleased(_diagnosticId, close, GraphicsAllocationProfiling.Caller());
+        }
+
         RetainedState?.Dispose();
         RetainedState = null;
         _argumentPages?.Dispose();
