@@ -1,3 +1,4 @@
+using System.Collections;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Pipelines;
 using Lumyte.Mathematics.Colors;
@@ -14,6 +15,11 @@ internal sealed class DrawingComponentSceneState2D(GraphicsRendererStorage owner
     private WeakReference<GraphicsPipelineBuilder>? _builder;
     private IGraphicsCommandBuffer? _recorded;
     private ulong _revision;
+    private CachedRun? _firstRun;
+    private int _entryCount;
+    private bool _routingReady;
+
+    internal long RoutingBuildCount { get; private set; }
 
     public void Dispose()
     {
@@ -82,12 +88,94 @@ internal sealed class DrawingComponentSceneState2D(GraphicsRendererStorage owner
             return;
         }
 
-        var entries = new Dictionary<Lane, List<DrawingSceneEntry2D>>();
-        var tape = new List<(Lane Lane, DrawingNodeId2D Node)>();
-        var liveRuns = new HashSet<(DrawingNodeId2D Node, int Run)>();
-        foreach (DrawingSceneEntry2D entry in source.Entries)
+        if (!CanReuseRouting(source.Entries))
+        {
+            BuildRouting(source.Entries, token);
+        }
+
+        // Every backend consumes this guarded projection during Append and captures entry
+        // values for asynchronous preparation/recording. No frame placement is cached here.
+        for (CachedRun? run = _firstRun; run is not null; run = run.Next)
+        {
+            DrawingSceneEntry2D entry = source.Entries[run.SourceIndex];
+            run.Selected = entry.Visible && (select is null || select(entry));
+        }
+
+        ClearTarget(builder, target);
+        CachedRun? cursor = _firstRun;
+        while (cursor is not null)
         {
             token.ThrowIfCancellationRequested();
+            if (!cursor.Selected)
+            {
+                cursor = cursor.Next;
+                continue;
+            }
+
+            Lane lane = cursor.Lane!;
+            var nodes = new HashSet<DrawingNodeId2D>();
+            do
+            {
+                if (cursor.Selected)
+                {
+                    nodes.Add(source.Entries[cursor.SourceIndex].Node);
+                }
+
+                cursor = cursor.Next;
+            }
+            while (cursor is not null && (!cursor.Selected || ReferenceEquals(cursor.Lane, lane)));
+
+            _active.Add(lane);
+            var projection = new DrawingComponentScene2D(source.Scene, new RouteEntries(source.Entries, lane.Runs));
+            lane.State.Append(builder, projection, target with { LoadOp = AttachmentLoadOp.Load }, resources, capabilities, token, entry => nodes.Contains(entry.Node));
+        }
+    }
+
+    private static void ClearTarget(GraphicsPipelineBuilder builder, DrawingTarget2D target)
+    {
+        if (target.LoadOp != AttachmentLoadOp.Clear)
+        {
+            return;
+        }
+
+        GraphicsPipelineTexture texture = target.Image.Linked ?? builder.GetOrImportTexture(target.Image.Texture, target.Image.InitialState, target.Image.InitialScope);
+        LRgba<double> color = target.ClearColor.ToLinear<double>().PremultiplyLinear<double>();
+        builder.AddPass("drawing2d.components-clear", context =>
+        {
+            using GraphicsPipelineRenderEncoder encoder = context.BeginRenderPass(new() { ColorAttachments = [new() { Texture = texture, LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store, ClearValue = new(color.R, color.G, color.B, color.A) }] });
+            encoder.End();
+        }).UseTexture(texture, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite), discard: true);
+    }
+
+    private bool CanReuseRouting(IReadOnlyList<DrawingSceneEntry2D> entries)
+    {
+        if (!policy.CacheComponentSelection || !_routingReady || entries.Count != _entryCount)
+        {
+            return false;
+        }
+
+        for (int index = 0; index < entries.Count; index++)
+        {
+            DrawingSceneEntry2D entry = entries[index];
+            if (!_runs.TryGetValue((entry.Node, 0), out CachedRun? run) || run.SelectionCount <= 0 || run.SourceIndex != index
+                || !ReferenceEquals(run.Source, entry.Content) || run.SourceRevision != entry.ContentRevision)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private void BuildRouting(IReadOnlyList<DrawingSceneEntry2D> entries, CancellationToken token)
+    {
+        ClearRouting();
+        CachedRun? previous = null;
+        var liveRuns = new HashSet<(DrawingNodeId2D Node, int Run)>();
+        for (int sourceIndex = 0; sourceIndex < entries.Count; sourceIndex++)
+        {
+            token.ThrowIfCancellationRequested();
+            DrawingSceneEntry2D entry = entries[sourceIndex];
             _runs.TryGetValue((entry.Node, 0), out CachedRun? firstRun);
             bool reuseSelection = policy.CacheComponentSelection && firstRun is { SelectionCount: > 0 }
                 && ReferenceEquals(firstRun.Source, entry.Content) && firstRun.SourceRevision == entry.ContentRevision;
@@ -109,7 +197,7 @@ internal sealed class DrawingComponentSceneState2D(GraphicsRendererStorage owner
                 liveRuns.Add(key);
                 if (cached is null || !ReferenceEquals(cached.Source, entry.Content)
                     || cached.SourceRevision != entry.ContentRevision || !ReferenceEquals(cached.Component, run.Component)
-                    || cached.First != run.First || cached.Count != run.Count)
+                    || cached.First != run.First || cached.Count != run.Count || cached.Occurrence != run.Occurrence)
                 {
                     bool whole = run.First == 0 && run.Count == entry.Content.Commands.Count;
                     IDisposable budget = owner.ReserveRecording(whole ? 128 : 512 + (run.Count * 48L));
@@ -129,16 +217,19 @@ internal sealed class DrawingComponentSceneState2D(GraphicsRendererStorage owner
                     _runs[key] = cached;
                 }
 
-                if (!entries.TryGetValue(lane, out List<DrawingSceneEntry2D>? laneEntries))
+                cached.SourceIndex = sourceIndex;
+                cached.Lane = lane;
+                lane.Runs.Add(cached);
+                if (previous is null)
                 {
-                    entries.Add(lane, laneEntries = []);
+                    _firstRun = cached;
+                }
+                else
+                {
+                    previous.Next = cached;
                 }
 
-                laneEntries.Add(entry with { Content = cached.Content, ContentRevision = cached.Revision });
-                if (entry.Visible && (select is null || select(entry)))
-                {
-                    tape.Add((lane, entry.Node));
-                }
+                previous = cached;
             }
 
             if (selected is not null && _runs.TryGetValue((entry.Node, 0), out firstRun))
@@ -154,43 +245,44 @@ internal sealed class DrawingComponentSceneState2D(GraphicsRendererStorage owner
             _runs.Remove(key);
         }
 
-        foreach ((DrawingPipelineComponent2D Component, int Occurrence) key in _lanes.Keys.Where(key => !entries.ContainsKey(_lanes[key])).ToArray())
+        foreach ((DrawingPipelineComponent2D Component, int Occurrence) key in _lanes.Keys.ToArray())
         {
-            _lanes[key].Owner.Release();
-            _lanes.Remove(key);
-        }
-
-        ClearTarget(builder, target);
-        var sources = entries.ToDictionary(pair => pair.Key, pair => new DrawingComponentScene2D(source.Scene, pair.Value));
-        for (int first = 0; first < tape.Count;)
-        {
-            Lane lane = tape[first].Lane;
-            var nodes = new HashSet<DrawingNodeId2D>();
-            do
+            Lane lane = _lanes[key];
+            if (lane.Runs.Count == 0)
             {
-                nodes.Add(tape[first++].Node);
+                lane.Owner.Release();
+                _lanes.Remove(key);
             }
-            while (first < tape.Count && ReferenceEquals(tape[first].Lane, lane));
-
-            _active.Add(lane);
-            lane.State.Append(builder, sources[lane], target with { LoadOp = AttachmentLoadOp.Load }, resources, capabilities, token, entry => nodes.Contains(entry.Node));
+            else
+            {
+                // One reference per retained run, covered by its existing metadata reservation.
+                lane.Runs.TrimExcess();
+            }
         }
+
+        _entryCount = entries.Count;
+        _routingReady = true;
+        RoutingBuildCount++;
     }
 
-    private static void ClearTarget(GraphicsPipelineBuilder builder, DrawingTarget2D target)
+    private void ClearRouting(bool trim = false)
     {
-        if (target.LoadOp != AttachmentLoadOp.Clear)
+        _routingReady = false;
+        _firstRun = null;
+        foreach (CachedRun run in _runs.Values)
         {
-            return;
+            run.Next = null;
+            run.Lane = null;
         }
 
-        GraphicsPipelineTexture texture = target.Image.Linked ?? builder.GetOrImportTexture(target.Image.Texture, target.Image.InitialState, target.Image.InitialScope);
-        LRgba<double> color = target.ClearColor.ToLinear<double>().PremultiplyLinear<double>();
-        builder.AddPass("drawing2d.components-clear", context =>
+        foreach (Lane lane in _lanes.Values)
         {
-            using GraphicsPipelineRenderEncoder encoder = context.BeginRenderPass(new() { ColorAttachments = [new() { Texture = texture, LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store, ClearValue = new(color.R, color.G, color.B, color.A) }] });
-            encoder.End();
-        }).UseTexture(texture, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite), discard: true);
+            lane.Runs.Clear();
+            if (trim)
+            {
+                lane.Runs.TrimExcess();
+            }
+        }
     }
 
     private Lane GetLane((DrawingPipelineComponent2D Component, int Occurrence) key)
@@ -217,6 +309,7 @@ internal sealed class DrawingComponentSceneState2D(GraphicsRendererStorage owner
 
     private void Invalidate(DrawingNodeId2D node)
     {
+        ClearRouting(true);
         foreach ((DrawingNodeId2D Node, int Run) key in _runs.Keys.Where(key => key.Node == node).ToArray())
         {
             _runs[key].Budget.Dispose();
@@ -226,6 +319,7 @@ internal sealed class DrawingComponentSceneState2D(GraphicsRendererStorage owner
 
     private void ClearRuns()
     {
+        ClearRouting(true);
         foreach (CachedRun run in _runs.Values)
         {
             run.Budget.Dispose();
@@ -245,10 +339,45 @@ internal sealed class DrawingComponentSceneState2D(GraphicsRendererStorage owner
         _active.Clear();
     }
 
-    private sealed record Lane(GraphicsRendererStorage Owner, IDrawingSceneComponentState2D State);
+    private sealed record Lane(GraphicsRendererStorage Owner, IDrawingSceneComponentState2D State)
+    {
+        internal List<CachedRun> Runs { get; } = [];
+    }
+
+    private sealed class RouteEntries(IReadOnlyList<DrawingSceneEntry2D> source, IReadOnlyList<CachedRun> runs) : IReadOnlyList<DrawingSceneEntry2D>
+    {
+        public int Count => runs.Count;
+
+        public DrawingSceneEntry2D this[int index]
+        {
+            get
+            {
+                CachedRun run = runs[index];
+                return source[run.SourceIndex] with { Content = run.Content, ContentRevision = run.Revision };
+            }
+        }
+
+        public IEnumerator<DrawingSceneEntry2D> GetEnumerator()
+        {
+            for (int index = 0; index < Count; index++)
+            {
+                yield return this[index];
+            }
+        }
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
 
     private sealed record CachedRun(DrawList2D Source, ulong SourceRevision, DrawingPipelineComponent2D Component, int First, int Count, int Occurrence, DrawList2D Content, ulong Revision, IDisposable Budget)
     {
         internal int SelectionCount { get; set; }
+
+        internal int SourceIndex { get; set; }
+
+        internal Lane? Lane { get; set; }
+
+        internal CachedRun? Next { get; set; }
+
+        internal bool Selected { get; set; }
     }
 }

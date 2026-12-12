@@ -10,7 +10,7 @@ using Xunit;
 namespace Lumyte.Graphics.Tests;
 
 /// <summary>Checks stable selection caching and dynamic predicate compatibility without native rendering.</summary>
-public sealed class DrawingSceneSelectionTests
+public sealed partial class DrawingSceneSelectionTests
 {
     /// <summary>Stable command routing survives placement changes, hiding and reentry while replacement retires its cache.</summary>
     [Fact]
@@ -156,8 +156,8 @@ public sealed class DrawingSceneSelectionTests
             _target = _device.CreateTexture(description);
             _description = new() { Description = description, Image = new(_target, TextureState.Undefined, default), LoadOp = AttachmentLoadOp.Load };
             _owner = new(Reserve, bytes => Retained -= bytes);
-            var a = new DrawingPipelineComponent2D(_ => new Capture("A", Draws));
-            var b = new DrawingPipelineComponent2D(_ => new Capture("B", Draws));
+            var a = new DrawingPipelineComponent2D(_ => new Capture("A", Draws, Entries));
+            var b = new DrawingPipelineComponent2D(_ => new Capture("B", Draws, Entries));
             DrawingComponentPolicy2D policy = whole
                 ? new DrawingComponentPolicy2D(b, [(MatchWhole, a)], [], cache)
                 : new DrawingComponentPolicy2D(b, [], [(MatchCommand, a)], cache);
@@ -165,6 +165,10 @@ public sealed class DrawingSceneSelectionTests
         }
 
         internal List<string> Draws { get; } = [];
+
+        internal List<DrawingSceneEntry2D> Entries { get; } = [];
+
+        internal long RoutingBuilds => _state.RoutingBuildCount;
 
         internal int Selected { get; private set; }
 
@@ -189,12 +193,13 @@ public sealed class DrawingSceneSelectionTests
             _device.Dispose();
         }
 
-        internal void Append(DrawingScene2D scene)
+        internal void Append(DrawingScene2D scene, Predicate<DrawingSceneEntry2D>? select = null)
         {
             Draws.Clear();
+            Entries.Clear();
             using DrawingSceneReadLease2D read = scene.Borrow();
             using var builder = new GraphicsPipelineBuilder(_device);
-            _state.Append(builder, new(scene, ((IDrawingSceneSource2D)read).Entries), _description, _resources, _device.Caps, default);
+            _state.Append(builder, new(scene, ((IDrawingSceneSource2D)read).Entries), _description, _resources, _device.Caps, default, select);
         }
 
         private void Reserve(long bytes)
@@ -220,12 +225,13 @@ public sealed class DrawingSceneSelectionTests
         }
     }
 
-    private sealed class Capture(string name, List<string> draws) : IDrawingSceneComponentState2D
+    private sealed class Capture(string name, List<string> draws, List<DrawingSceneEntry2D> entries) : IDrawingSceneComponentState2D
     {
         public void Append(GraphicsPipelineBuilder builder, DrawingComponentScene2D source, DrawingTarget2D target, DrawingPipelineResources2D resources, DeviceCaps caps, CancellationToken token, Predicate<DrawingSceneEntry2D>? select = null)
         {
             foreach (DrawingSceneEntry2D entry in source.Entries.Where(entry => entry.Visible && (select is null || select(entry))))
             {
+                entries.Add(entry);
                 foreach (FillRectCommand2D command in entry.Content.Commands.Cast<FillRectCommand2D>())
                 {
                     draws.Add(name + command.Rect.X);
