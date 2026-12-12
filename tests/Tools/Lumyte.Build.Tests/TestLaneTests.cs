@@ -55,6 +55,15 @@ public sealed class TestLaneTests
         Assert.All(groups, group => Assert.Equal("trx%3bLogFileName=$(MSBuildProjectName).trx", group.Element("VSTestLogger")!.Value));
         Assert.Contains("--no-build", arguments);
         Assert.Contains("--no-restore", arguments);
+        if (lane == "gpu")
+        {
+            Assert.Contains("--blame", arguments);
+        }
+        else
+        {
+            Assert.DoesNotContain("--blame", arguments);
+        }
+
         Assert.Equal(lane == "cpu" ? null : "1", record.GetProperty("environment").GetProperty("LUMYTE_TEST_SERIAL").GetString());
         Assert.Equal(lane == "cpu" ? "4" : null, record.GetProperty("environment").GetProperty("LUMYTE_CPU_METHOD_PARALLELISM").GetString());
         if (lane == "cpu")
