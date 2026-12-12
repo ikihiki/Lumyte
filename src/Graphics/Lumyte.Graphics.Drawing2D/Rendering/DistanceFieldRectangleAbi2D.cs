@@ -12,7 +12,8 @@ internal static class DistanceFieldRectangleAbi2D
         Check<DistanceFieldRectangleRecord2D>(parameters, 144, [0, 16, 32, 48, 64, 80, 96, 112, 128]);
         Check<DistanceFieldBinding2D>(parameters, 32, [0, 16]);
         Check<DistanceFieldRectanglePlacement2D>(parameters, 64, [0, 16, 32, 48]);
-        Check<DistanceFieldRectangleBatch2D>(parameters, 64, [0, 16, 32, 48]);
+        Check<DistanceFieldRectangleReference2D>(parameters, 8, [0, 4]);
+        Check<DistanceFieldRectangleBatch2D>(parameters, 80, [0, 16, 32, 48, 64, 72, 76]);
     }
 
     private static void Check<T>(JsonElement parameters, int size, int[] offsets)

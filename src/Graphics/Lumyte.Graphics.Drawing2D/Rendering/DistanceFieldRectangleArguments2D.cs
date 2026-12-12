@@ -7,6 +7,9 @@ namespace Lumyte.Graphics.Drawing2D;
 [StructLayout(LayoutKind.Sequential)]
 internal readonly partial record struct DistanceFieldRectanglePlacement2D(Vector4 PlacementLinear, Vector4 PlacementOffset, Vector4 ViewportLinear, Vector4 ViewportBounds) : IShaderArguments;
 
+[StructLayout(LayoutKind.Sequential)]
+internal readonly partial record struct DistanceFieldRectangleReference2D(uint Record, uint Placement) : IShaderArguments;
+
 internal partial record struct DistanceFieldRectangleBatch2D : IShaderArguments
 {
     private TransferData _data;
@@ -17,7 +20,13 @@ internal partial record struct DistanceFieldRectangleBatch2D : IShaderArguments
 
     public IGpuRef<DistanceFieldRectanglePlacement2D> Placements { get; set; }
 
-    public partial Vector4 TargetSize { get; set; }
+    public IGpuRef<DistanceFieldRectangleReference2D> References { get; set; }
+
+    public partial Vector2 TargetSize { get; set; }
+
+    public partial uint FirstReference { get; set; }
+
+    public partial uint Padding { get; set; }
 
     static string IShaderArguments.RootParameter => "batchArguments";
 
@@ -27,6 +36,9 @@ internal partial record struct DistanceFieldRectangleBatch2D : IShaderArguments
         public ShaderReferenceSlot Records;
         public ShaderReferenceSlot Bindings;
         public ShaderReferenceSlot Placements;
-        public Vector4 TargetSize;
+        public ShaderReferenceSlot References;
+        public Vector2 TargetSize;
+        public uint FirstReference;
+        public uint Padding;
     }
 }

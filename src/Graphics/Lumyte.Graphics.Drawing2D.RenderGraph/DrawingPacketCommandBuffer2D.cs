@@ -87,13 +87,12 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
         if (_admission is null || !_admission.Builder.TryGetTarget(out GraphicsPipelineBuilder? previous) || !ReferenceEquals(previous, builder))
         {
             _admission = new(builder);
-            _admissionNumber++;
             builder.Retain(_admission);
             var live = source.Entries.Select(entry => entry.Node).ToHashSet();
             foreach (DrawingNodeId2D id in _packets.Keys.Where(id => !live.Contains(id)).ToArray())
             {
                 Packet removed = _packets[id];
-                DropPacketPlans(removed);
+                ClearRunPlans();
                 removed.Dispose();
                 _packets.Remove(id);
             }
@@ -204,7 +203,7 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
 
         if (existing is not null)
         {
-            DropPacketPlans(existing);
+            ClearRunPlans();
             existing.Dispose();
             _packets.Remove(entry.Node);
         }
@@ -326,7 +325,7 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
     private void AppendRun(GraphicsPipelineBuilder builder, RunPlan plan, Placement[] run, DrawingTarget2D target, CancellationToken token)
     {
         Admission admission = _admission!;
-        BatchRun? batch = AcquireBatch(plan, run, admission, token);
+        BatchFrame? batch = AcquireBatch(plan, run, admission, token);
         DrawingPacketRange2D[] streams = batch?.Streams ?? plan.Streams;
         DrawingPacketRange2D[] uploads = streams.Where(range => !range.Resident && !admission.Uploads.ContainsKey(range)).ToArray();
         if (uploads.Length != 0)
@@ -359,43 +358,26 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
             int recordCount = 0, drawCount = 0;
             if (batch is not null)
             {
-                batch.Draw(encoder, target);
-                recordCount = checked((int)batch.RecordCount);
-                drawCount = batch.DrawCount;
+                encoder.SetIndexBuffer(batch.Indices.Data.SliceElements(0, 6));
+                foreach (BatchDraw call in batch.Draws)
+                {
+                    if (call.Batch is { } group)
+                    {
+                        group.Draw(encoder, target, call.First, call.Count);
+                        recordCount += checked((int)call.Count);
+                        drawCount++;
+                    }
+                    else
+                    {
+                        DrawPages(run[call.PlacementIndex]);
+                    }
+                }
             }
             else
             {
                 foreach (Placement placement in run)
                 {
-                    Packet packet = placement.Packet;
-                    Matrix3x2 forward = placement.Forward, clip = placement.Clip;
-                    Rect2D bounds = placement.Bounds;
-                    foreach (Page page in packet.Pages)
-                    {
-                        encoder.SetPipeline(page.Pipeline);
-                        var arguments = new DrawRangeArguments2D<DrawImageMetadata2D>(page.Records!, page.Metadata!, 0, page.Count, new(target.Description.Width, target.Description.Height), target.PixelOrigin, 0, 2)
-                        {
-                            PlacementLinear = new(forward.M11, forward.M12, forward.M21, forward.M22),
-                            PlacementOffset = new(forward.M31, forward.M32, clip.M31, clip.M32),
-                            ViewportLinear = new(clip.M11, clip.M12, clip.M21, clip.M22),
-                            ViewportBounds = new(bounds.X, bounds.Y, bounds.X + bounds.Width, bounds.Y + bounds.Height),
-                        };
-                        recordCount += checked((int)page.Count);
-                        if (!_scalarDraw && context.DeviceTarget is ShaderTarget.SpirV or ShaderTarget.Dxil)
-                        {
-                            page.Bindings.Draw(encoder, in arguments, 6, page.Count);
-                            drawCount++;
-                        }
-                        else
-                        {
-                            for (uint index = 0; index < page.Count; index++)
-                            {
-                                DrawRangeArguments2D<DrawImageMetadata2D> selected = arguments with { FirstRecord = index, RecordCount = 1 };
-                                page.Bindings.Draw(encoder, in selected, 6);
-                                drawCount++;
-                            }
-                        }
-                    }
+                    DrawPages(placement);
                 }
             }
 
@@ -403,6 +385,39 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
             if (GraphicsAllocationProfiling.Log.IsEnabled())
             {
                 GraphicsAllocationProfiling.Log.PacketRecorded(recordCount, drawCount);
+            }
+
+            void DrawPages(Placement placement)
+            {
+                Packet packet = placement.Packet;
+                Matrix3x2 forward = placement.Forward, clip = placement.Clip;
+                Rect2D bounds = placement.Bounds;
+                foreach (Page page in packet.Pages)
+                {
+                    encoder.SetPipeline(page.Pipeline);
+                    var arguments = new DrawRangeArguments2D<DrawImageMetadata2D>(page.Records!, page.Metadata!, 0, page.Count, new(target.Description.Width, target.Description.Height), target.PixelOrigin, 0, 2)
+                    {
+                        PlacementLinear = new(forward.M11, forward.M12, forward.M21, forward.M22),
+                        PlacementOffset = new(forward.M31, forward.M32, clip.M31, clip.M32),
+                        ViewportLinear = new(clip.M11, clip.M12, clip.M21, clip.M22),
+                        ViewportBounds = new(bounds.X, bounds.Y, bounds.X + bounds.Width, bounds.Y + bounds.Height),
+                    };
+                    recordCount += checked((int)page.Count);
+                    if (!_scalarDraw && context.DeviceTarget is ShaderTarget.SpirV or ShaderTarget.Dxil)
+                    {
+                        page.Bindings.Draw(encoder, in arguments, 6, page.Count);
+                        drawCount++;
+                    }
+                    else
+                    {
+                        for (uint index = 0; index < page.Count; index++)
+                        {
+                            DrawRangeArguments2D<DrawImageMetadata2D> selected = arguments with { FirstRecord = index, RecordCount = 1 };
+                            page.Bindings.Draw(encoder, in selected, 6);
+                            drawCount++;
+                        }
+                    }
+                }
             }
         }).UseTexture(texture, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorRead | ResourceAccess.ColorWrite));
         var reads = new HashSet<object>(ReferenceEqualityComparer.Instance);

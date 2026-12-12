@@ -21,17 +21,24 @@ struct DistanceFieldRectanglePlacement2D {
     float4 ViewportLinear;
     float4 ViewportBounds;
 };
+struct DistanceFieldRectangleReference2D {
+    uint Record;
+    uint Placement;
+};
 struct DistanceFieldRectangleBatch2D {
     GpuBufferRef<DistanceFieldRectangleRecord2D> Records;
     GpuBufferRef<DistanceFieldBinding2D> Bindings;
     GpuBufferRef<DistanceFieldRectanglePlacement2D> Placements;
-    float4 TargetSize;
+    GpuBufferRef<DistanceFieldRectangleReference2D> References;
+    float2 TargetSize;
+    uint FirstReference;
+    uint Padding;
 };
 ConstantBuffer<DistanceFieldRectangleBatch2D> batchArguments;
 
 struct DistanceFieldRectangleVaryings {
     float4 Position : SV_Position;
-    nointerpolation uint RecordIndex : TEXCOORD0;
+    nointerpolation uint2 RecordPlacement : TEXCOORD0;
 };
 
 float2 rectangleInversePlacement(DistanceFieldRectanglePlacement2D placement,float2 p) {
@@ -45,19 +52,21 @@ float2 rectangleLocalPixel(DistanceFieldRectanglePlacement2D placement,float2 pi
 #if LUMYTE_BATCH_VERTEX
 [shader("vertex")]
 DistanceFieldRectangleVaryings main(uint vertex:SV_VertexID,uint instance:SV_InstanceID) {
-    DistanceFieldRectangleRecord2D record=batchArguments.Records.Load(instance);
-    DistanceFieldRectanglePlacement2D range=batchArguments.Placements.Load(asuint(record.ImageInverseX.w));
-    float2 corners[6]={float2(0,0),float2(1,0),float2(0,1),float2(0,1),float2(1,0),float2(1,1)};
+    uint referenceIndex=batchArguments.FirstReference+instance;
+    DistanceFieldRectangleReference2D selected=batchArguments.References.Load(referenceIndex);
+    DistanceFieldRectangleRecord2D record=batchArguments.Records.Load(selected.Record);
+    DistanceFieldRectanglePlacement2D range=batchArguments.Placements.Load(selected.Placement);
+    float2 cornerPosition=float2(vertex%2,vertex/2);
     float2 lower=float2(3.402823e38),upper=-lower;
     for(uint corner=0;corner<4;corner++) {
         float2 point=lerp(record.DeviceBounds.xy,record.DeviceBounds.zw,float2(corner%2,corner/2));
         point=float2(dot(point,range.PlacementLinear.xz),dot(point,range.PlacementLinear.yw))+range.PlacementOffset.xy;
         lower=min(lower,point); upper=max(upper,point);
     }
-    float2 pixel=lerp(floor(lower)-1,ceil(upper)+1,corners[vertex]);
+    float2 pixel=lerp(floor(lower)-1,ceil(upper)+1,cornerPosition);
     DistanceFieldRectangleVaryings result;
     result.Position=float4(pixel.x*2/batchArguments.TargetSize.x-1,1-pixel.y*2/batchArguments.TargetSize.y,0,1);
-    result.RecordIndex=instance;
+    result.RecordPlacement=uint2(selected.Record,selected.Placement);
     return result;
 }
 #else
@@ -123,8 +132,8 @@ float rectangleDistance(DistanceFieldRectangleRecord2D record,float4 distances,f
 
 [shader("fragment")]
 float4 main(DistanceFieldRectangleVaryings input):SV_Target0 {
-    DistanceFieldRectangleRecord2D record=batchArguments.Records.Load(input.RecordIndex);
-    DistanceFieldRectanglePlacement2D range=batchArguments.Placements.Load(asuint(record.ImageInverseX.w));
+    DistanceFieldRectangleRecord2D record=batchArguments.Records.Load(input.RecordPlacement.x);
+    DistanceFieldRectanglePlacement2D range=batchArguments.Placements.Load(input.RecordPlacement.y);
     float2 origin=floor(input.Position.xy);
     float2 viewport=float2(dot(origin+0.5,range.ViewportLinear.xz),dot(origin+0.5,range.ViewportLinear.yw))+range.PlacementOffset.zw;
     float2 clipExtent=0.5*float2(abs(range.ViewportLinear.x)+abs(range.ViewportLinear.z),abs(range.ViewportLinear.y)+abs(range.ViewportLinear.w));

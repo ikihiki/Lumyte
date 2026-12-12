@@ -75,11 +75,18 @@ public sealed partial class SceneRasterizationGpuTests
 
             var initialized = new HashSet<IGraphicsTexture>();
             int frame = 0;
-            foreach (DrawingCamera2D camera in new DrawingCamera2D[] { new(0, 0, 1), new(3.25, -2.5, 1), new(3.25, -2.5, 1), new(1.125, 0.75, 1.35), new(0, 0, 1) })
+            foreach (DrawingCamera2D camera in new DrawingCamera2D[] { new(0, 0, 1), new(3.25, -2.5, 1), new(3.25, -2.5, 1), new(1.125, 0.75, 1.35), new(0, 0, 1), new(0, 0, 1) })
             {
                 viewport.SetCamera(camera);
                 scene.Move(red, viewport.Node, frame / 4);
                 frame++;
+                viewport.SetWorldOffset(blueNode, frame == 3 ? new(200, 200) : new(13.25, 19.5));
+                if (frame == 6)
+                {
+                    DrawingNodeId2D newLabel = viewport.Insert(3, second, new(-4, -4, 80, 52));
+                    viewport.SetWorldOffset(newLabel, new(17.25, 17.5));
+                }
+
                 Environment.SetEnvironmentVariable("LUMYTE_PACKET_DRAW_MODE", "Scalar");
                 events.Reset();
                 byte[] expected = await RenderPacketsAsync(referenceSession, scalarRenderer, expectedTexture);
@@ -91,9 +98,14 @@ public sealed partial class SceneRasterizationGpuTests
                 byte[] actual = await RenderPacketsAsync(session, actualRenderer, actualTexture);
                 Assert.Equal(scalarRecords, events.Records);
                 Assert.InRange(events.Draws, 1, scalarDraws - 1);
-                if (frame is 2 or 3 or 4)
+                if (frame is >= 2 and <= 5)
                 {
                     Assert.Equal(1, events.Draws);
+                }
+
+                if (frame == 6)
+                {
+                    Assert.Equal(3, events.Draws);
                 }
 
                 Assert.Equal(expected, actual);

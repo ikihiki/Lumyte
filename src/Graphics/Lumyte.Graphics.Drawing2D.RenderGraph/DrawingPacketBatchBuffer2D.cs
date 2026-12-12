@@ -9,11 +9,13 @@ internal sealed class DrawingPacketBatchBuffer2D<T> : DrawingPacketRange2D
 {
     private readonly IGraphicsShaderDataBuffer<T> _upload;
     private readonly Action<IGraphicsShaderDataBuffer<T>> _write;
+    private readonly Func<ulong>? _writtenCount;
     private bool _initialized;
 
-    internal DrawingPacketBatchBuffer2D(IGraphicDevice device, ShaderArtifact artifact, ulong count, Action<IGraphicsShaderDataBuffer<T>> write)
+    internal DrawingPacketBatchBuffer2D(IGraphicDevice device, ShaderArtifact artifact, ulong count, Action<IGraphicsShaderDataBuffer<T>> write, Func<ulong>? writtenCount = null)
     {
         _write = write;
+        _writtenCount = writtenCount;
         _upload = device.CreateShaderDataBuffer<T>(artifact, count, MemoryPreference.Upload);
         try
         {
@@ -64,7 +66,8 @@ internal sealed class DrawingPacketBatchBuffer2D<T> : DrawingPacketRange2D
 
     internal override void Copy(IGraphicsCommandBuffer commands)
     {
-        commands.CopyBuffer(_upload.SliceElements(0, _upload.Count), Data.SliceElements(0, Data.Count));
+        ulong count = _writtenCount?.Invoke() ?? Data.Count;
+        commands.CopyBuffer(_upload.SliceElements(0, count), Data.SliceElements(0, count));
         Recorded = true;
     }
 

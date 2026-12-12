@@ -6,7 +6,7 @@ namespace Lumyte.Graphics.Drawing2D;
 
 // Internal, lossless lowering of a rectangle with a solid distance-field paint.
 // The original affine rows remain intact. InverseX.w carries a binding index;
-// InverseY.w carries sampling flags and ImageInverseX.w carries the placement index.
+// InverseY.w carries sampling flags.
 [StructLayout(LayoutKind.Explicit, Size = 144)]
 internal readonly partial record struct DistanceFieldRectangleRecord2D(
     [field: FieldOffset(0)] Vector4 DeviceBounds,
