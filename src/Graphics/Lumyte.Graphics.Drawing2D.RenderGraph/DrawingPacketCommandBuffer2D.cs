@@ -9,6 +9,7 @@ namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 internal sealed class DrawingPacketCommandBuffer2D(GraphicsRendererStorage owner, DrawingComponentPolicy2D policy) : IDrawingSceneComponentState2D
 {
     private readonly GraphicsRendererStorage _storage = owner;
+    private readonly bool _scalarDraw = Environment.GetEnvironmentVariable("LUMYTE_PACKET_DRAW_MODE") == "Scalar";
     private readonly IDrawingSceneComponentState2D _fallback = policy.Fallback.CreateSceneState(owner, policy);
     private readonly Dictionary<DrawingNodeId2D, Packet> _packets = [];
     private readonly List<IDisposable> _arenas = [];
@@ -265,6 +266,7 @@ internal sealed class DrawingPacketCommandBuffer2D(GraphicsRendererStorage owner
             encoder.SetScissor(new(0, 0, target.Description.Width, target.Description.Height));
             encoder.SetBlendConstant(default);
             encoder.SetStencilReference(0);
+            int recordCount = 0, drawCount = 0;
             foreach ((Packet packet, DrawingSceneEntry2D entry) in run)
             {
                 Matrix3x2 pixels = Matrix3x2.CreateScale(target.PixelScale) * Matrix3x2.CreateTranslation(-target.PixelOrigin);
@@ -285,9 +287,11 @@ internal sealed class DrawingPacketCommandBuffer2D(GraphicsRendererStorage owner
                         ViewportLinear = new(clip.M11, clip.M12, clip.M21, clip.M22),
                         ViewportBounds = new(bounds.X, bounds.Y, bounds.X + bounds.Width, bounds.Y + bounds.Height),
                     };
-                    if (context.DeviceTarget == ShaderTarget.SpirV)
+                    recordCount += checked((int)page.Count);
+                    if (!_scalarDraw && context.DeviceTarget is ShaderTarget.SpirV or ShaderTarget.Dxil)
                     {
                         page.Bindings.Draw(encoder, in arguments, 6, page.Count);
+                        drawCount++;
                     }
                     else
                     {
@@ -295,12 +299,17 @@ internal sealed class DrawingPacketCommandBuffer2D(GraphicsRendererStorage owner
                         {
                             DrawRangeArguments2D<DrawImageMetadata2D> selected = arguments with { FirstRecord = index, RecordCount = 1 };
                             page.Bindings.Draw(encoder, in selected, 6);
+                            drawCount++;
                         }
                     }
                 }
             }
 
             encoder.End();
+            if (GraphicsAllocationProfiling.Log.IsEnabled())
+            {
+                GraphicsAllocationProfiling.Log.PacketRecorded(recordCount, drawCount);
+            }
         }).UseTexture(texture, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorRead | ResourceAccess.ColorWrite));
         var reads = new HashSet<object>(ReferenceEqualityComparer.Instance);
         foreach (DrawingPacketRange2D range in streams)
