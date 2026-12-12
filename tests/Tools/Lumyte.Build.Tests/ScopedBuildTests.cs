@@ -8,7 +8,7 @@ namespace Lumyte.Build.Tests;
 /// <summary>Checks category compilation uses the same canonical classification as execution.</summary>
 public sealed class ScopedBuildTests
 {
-    private const string Driver = "samples/Lumyte.Graphics.DeviceCaps.Sample/Lumyte.Graphics.DeviceCaps.Sample.csproj";
+    private const string Driver = "samples/Lumyte.Documentation.Runner/Lumyte.Documentation.Runner.csproj";
 
     /// <summary>Explicit compilation and automatic Test compilation share exact roots.</summary>
     /// <param name="lane">The requested category.</param>
@@ -199,9 +199,9 @@ public sealed class ScopedBuildTests
         fixture.Environment["PATH"] = Path.GetDirectoryName(dotnet) + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH");
         BuildFixture.ProcessResult result = await fixture.RunAsync("Compile", "--build-lane", "gpu", "--dotnet-path", dotnet);
         Assert.True(result.ExitCode == 0, result.Output + result.Error);
-        Assert.True(File.Exists(Path.Combine(driverDirectory, "bin", "Release", "net10.0", "Lumyte.Graphics.DeviceCaps.Sample.dll")), result.Output + result.Error);
-        Assert.True(File.Exists(Path.Combine(driverDirectory, "bin", "Release", "net10.0", "Lumyte.Graphics.DeviceCaps.Sample.runtimeconfig.json")));
-        Assert.True(File.Exists(Path.Combine(driverDirectory, "bin", "Release", "net10.0", "Lumyte.Graphics.DeviceCaps.Sample" + (OperatingSystem.IsWindows() ? ".exe" : string.Empty))));
+        Assert.True(File.Exists(Path.Combine(driverDirectory, "bin", "Release", "net10.0", "Lumyte.Documentation.Runner.dll")), result.Output + result.Error);
+        Assert.True(File.Exists(Path.Combine(driverDirectory, "bin", "Release", "net10.0", "Lumyte.Documentation.Runner.runtimeconfig.json")));
+        Assert.True(File.Exists(Path.Combine(driverDirectory, "bin", "Release", "net10.0", "Lumyte.Documentation.Runner" + (OperatingSystem.IsWindows() ? ".exe" : string.Empty))));
         AssertFilter(fixture, Path.Combine(fixture.Root, "artifacts", "ci", "gpu.slnf"), "gpu.csproj", Driver);
         BuildFixture.ProcessResult test = await fixture.RunAsync("Test", "--lane", "gpu", "--no-build", "--dotnet-path", fixture.DotnetTool);
         Assert.True(test.ExitCode == 0, test.Output + test.Error);

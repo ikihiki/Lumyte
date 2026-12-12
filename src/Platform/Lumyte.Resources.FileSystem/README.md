@@ -66,7 +66,7 @@ published resources on failure. The manager's `Reloaded`, `ReloadFailed`,
 `LastReloadError` and `HotReloadCompletion` members expose the outcome. The manager starts watching automatically
 and cancels and joins its worker before releasing resources during disposal.
 See [`Lumyte.Resources`](../../Core/Lumyte.Resources/README.md) for coordinator
-options and ownership. The [resource sample](../../../samples/Lumyte.Resources.Sample/README.md)
+options and ownership. The [resource sample](../../../docs/features/resources/README.md)
 demonstrates a real filesystem edit and automatic reload.
 
 The manager passes a live, immutable input-ID set to the watcher. Only events

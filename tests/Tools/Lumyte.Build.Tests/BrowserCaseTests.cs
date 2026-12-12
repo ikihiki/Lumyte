@@ -30,27 +30,27 @@ public sealed class BrowserCaseTests
         BuildFixture.ProcessResult result = await fixture.RunAsync("Test", ["--lane", "integration", "--platform", "browser", .. selected, "--dotnet-path", fixture.DotnetTool, "--node", fixture.Node, "--python", fixture.Python]);
         Assert.True(result.ExitCode == 0, result.Output + result.Error);
         string[][] dotnet = Records(fixture, "dotnet").Select(Arguments).ToArray();
-        string[] expectedProjects = new (string Case, string Project)[]
-        {
-            ("graphics", "Lumyte.Graphics.Browser.Sample"),
-            ("text", "Lumyte.Graphics.Text.Parley.Browser.Sample"),
-            ("ui-application", "Lumyte.UI.Application.Browser.Sample"),
-            ("ui-navigation", "Lumyte.UI.Navigation.Browser.Sample"),
-            ("ui-pages", "Lumyte.UI.Pages.Browser.Sample"),
-            ("ui-transitions", "Lumyte.UI.Transitions.Browser.Sample"),
-            ("audio", "Lumyte.Audio.Execution.Browser.Sample"),
-            ("audio", "Lumyte.Audio.Browser.Sample"),
-        }.Where(value => selection is null || selection == value.Case).Select(value => "samples/" + value.Project).ToArray();
-        Assert.Equal(expectedProjects, dotnet.Where(call => call[0] == "publish").Select(call => call[1]));
-        Assert.All(dotnet.Where(call => call[0] == "publish"), call => Assert.Contains("-m:1", call));
+        string[][] publishes = dotnet.Where(call => call[0] == "publish").ToArray();
+        string[] publish = Assert.Single(publishes);
+        Assert.Equal("samples/Lumyte.Documentation.Runner", publish[1]);
+        Assert.Contains("-p:LumyteSamplePlatform=Browser", publish);
+        Assert.Contains("-m:1", publish);
         Assert.Equal(1, dotnet.Count(call => call[0] == "workload"));
         string[][] nodes = Records(fixture, "node").Select(Arguments).ToArray();
         Assert.DoesNotContain(nodes, call => call[0] == "--test");
-        string[] expectedVerifiers = expectedProjects.Where(project => !project.Contains("Audio", StringComparison.Ordinal))
-            .Select(project => project == "samples/Lumyte.Graphics.Browser.Sample" ? "tools/graphics/verify-browser.mjs" : project + "/verify-browser.mjs").ToArray();
+        string[] expectedVerifiers = new (string Case, string Verifier)[]
+        {
+            ("graphics", "tools/graphics/verify-browser.mjs"),
+            ("text", "tools/docs/browser-tests/cases/text.mjs"),
+            ("ui-application", "tools/docs/browser-tests/cases/ui-application.mjs"),
+            ("ui-navigation", "tools/docs/browser-tests/cases/ui-navigation.mjs"),
+            ("ui-pages", "tools/docs/browser-tests/cases/ui-pages.mjs"),
+            ("ui-transitions", "tools/docs/browser-tests/cases/ui-transitions.mjs"),
+        }.Where(value => selection is null || selection == value.Case).Select(value => value.Verifier).ToArray();
         string[][] verifies = nodes.Where(call => call[0] != "--test").ToArray();
-        Assert.Equal(expectedVerifiers, verifies.Where(call => call.Length == 2).Select(call => call[0]));
-        Assert.Equal(selection is null or "ui-transitions" ? new[] { "--sequential", "--same-content" } : [], verifies.Where(call => call.Length == 3).Select(call => call[2]));
+        Assert.Equal(expectedVerifiers, verifies.Where(call => call.Length == 4).Select(call => call[0]));
+        Assert.All(verifies, call => Assert.Equal("--entry-page", call[2]));
+        Assert.Equal(selection is null or "ui-transitions" ? new[] { "--sequential", "--same-content" } : [], verifies.Where(call => call.Length == 5).Select(call => call[4]));
         Assert.Equal(selection is null or "audio" ? 2 : 0, Records(fixture, "python").Count(record => Arguments(record)[0] == "tools/audio/verify_browser.py"));
     }
 

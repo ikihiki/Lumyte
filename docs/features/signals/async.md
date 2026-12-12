@@ -2,7 +2,19 @@
 
 購読はDisposeで終了します。非同期処理はSignal.FromAsyncで値・進行状態・再読み込みを追跡できます。
 
-<!-- lumyte:example id=async-lifetime -->
+## 実行環境と操作
+
+UIやCompositionを参照せず、Computed・Batch・Effect、async関数からの変換・再取得と購読解除後のモデル利用を確認します。
+
+```sh
+dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/signals/async.md#async-lifetime
+```
+
+本文のC#コード自体を実行する例は、[Markdown版のSignals仕様サンプル](README.md)を参照してください。
+
+## 実行コード
+
+<!-- lumyte:example id=async-lifetime lane=integration -->
 ```csharp
 using Lumyte.Signals;
 

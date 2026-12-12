@@ -35,8 +35,8 @@ Use the pinned SDK via `mise exec -- dotnet`:
 mise exec -- dotnet test tests/Graphics/Lumyte.Graphics.Text.Parley.Tests -c Release --filter FullyQualifiedName~BrowserShapingCoverageTests
 mise exec -- dotnet test tests/UI/Lumyte.UI.Navigation.Tests -c Release --filter FullyQualifiedName~BrowserTransitionLifetimeTests
 LUMYTE_GRAPHICS_GPU_TESTS=1 mise exec -- dotnet test tests/Graphics/Lumyte.Graphics.Svg.Tests -c Release --filter FullyQualifiedName~BrowserPaintCoverageTests
-node --check samples/Lumyte.Graphics.Text.Parley.Browser.Sample/verify-browser.mjs
-node --check samples/Lumyte.UI.Transitions.Browser.Sample/verify-browser.mjs
+node --check tools/docs/browser-tests/cases/text.mjs
+node --check tools/docs/browser-tests/cases/ui-transitions.mjs
 ```
 
 The extracted native pixel fixture exposed an identical-circle radial gradient

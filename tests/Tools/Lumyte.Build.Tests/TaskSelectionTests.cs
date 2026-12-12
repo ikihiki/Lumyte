@@ -117,7 +117,8 @@ public sealed class TaskSelectionTests
         JsonElement[] records = fixture.Records("dotnet");
         string[][] calls = records.Select(record => record.GetProperty("arguments").EnumerateArray().Select(value => value.GetString()!).ToArray()).ToArray();
         Assert.Equal(projects.Split(',').Select(name => (name.StartsWith("Diagnostics.", StringComparison.Ordinal) ? "tests/Diagnostics/Lumyte." : "tests/UI/Lumyte.") + name + ".Tests"), calls.Where(call => call[0] == "test").Select(call => call[1]));
-        Assert.Equal(samples.Split(',').Select(name => "samples/Lumyte.UI." + name + ".Sample"), calls.Where(call => call[0] == "run").Select(call => call[Array.IndexOf(call, "--project") + 1]));
+        Assert.All(calls.Where(call => call[0] == "run"), call => Assert.Equal("samples/Lumyte.Documentation.Runner", call[Array.IndexOf(call, "--project") + 1]));
+        Assert.Equal(samples.Split(',').Select(DocumentId), calls.Where(call => call[0] == "run").Select(call => call[Array.IndexOf(call, "--id") + 1]));
         Assert.Equal(projects.Split(',').Length + samples.Split(',').Length, calls.Length);
         if (feature == "webview")
         {
@@ -166,4 +167,33 @@ public sealed class TaskSelectionTests
         return System.Text.RegularExpressions.Regex.Matches(targets, @"^  ([A-Za-z][A-Za-z0-9]+)(?: +|$)", System.Text.RegularExpressions.RegexOptions.Multiline)
             .Select(match => match.Groups[1].Value).ToArray();
     }
+
+    private static string DocumentId(string name) => name switch
+    {
+        "Application.Headless" => "features/ui/headless.md#workflow",
+        "Application.Desktop" => "features/ui/desktop.md#workflow",
+        "Sample" => "features/ui/rendering.md#workflow",
+        "WebView.Helper" => "features/development/cef-helper.md#workflow",
+        "WebView" => "features/ui/webview.md#workflow",
+        "WebView.Cef" => "features/ui/webview-cef.md#workflow",
+        "Layout" => "features/ui/layout.md#workflow",
+        "Scroll" => "features/ui/scroll.md#workflow",
+        "Numeric" => "features/ui/numeric.md#workflow",
+        "Media" => "features/ui/media.md#workflow",
+        "Controls" => "features/ui/controls.md#workflow",
+        "Collections" => "features/ui/collections.md#workflow",
+        "Virtualization" => "features/ui/virtualization.md#workflow",
+        "DataGrid" => "features/ui/data-grid.md#workflow",
+        "TreeView" => "features/ui/tree-view.md#workflow",
+        "Menus" => "features/ui/menus.md#workflow",
+        "Tabs" => "features/ui/tabs.md#workflow",
+        "Dialogs" => "features/ui/dialogs.md#workflow",
+        "Functions" => "features/ui/functions.md#workflow",
+        "Transitions" => "features/ui/transitions.md#workflow",
+        "Navigation" => "features/ui/navigation.md#workflow",
+        "Pages" => "features/ui/pages.md#workflow",
+        "TextEditing" => "features/ui/text-editing.md#workflow",
+        "Popup" => "features/ui/popup.md#workflow",
+        _ => throw new ArgumentException("Unknown sample", nameof(name)),
+    };
 }

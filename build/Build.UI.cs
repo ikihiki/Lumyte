@@ -6,22 +6,22 @@ internal sealed partial class Build
 
     private static readonly IReadOnlyDictionary<string, UiScenario> _uiScenarios = new Dictionary<string, UiScenario>(StringComparer.Ordinal)
     {
-        ["webview"] = new(["tests/UI/Lumyte.UI.WebView.Tests"], ["samples/Lumyte.UI.WebView.Helper.Sample", "samples/Lumyte.UI.WebView.Sample"], false, false),
-        ["media"] = new(["tests/UI/Lumyte.UI.Media.Tests", "tests/UI/Lumyte.UI.Media.Parley.Tests"], ["samples/Lumyte.UI.Media.Sample"], true, false),
-        ["layout"] = new(["tests/UI/Lumyte.UI.Tests"], ["samples/Lumyte.UI.Layout.Sample"], false, true),
-        ["scroll"] = new(["tests/UI/Lumyte.UI.Tests", "tests/UI/Lumyte.UI.Controls.Tests"], ["samples/Lumyte.UI.Scroll.Sample"], true, true),
-        ["menus"] = new(["tests/UI/Lumyte.UI.Controls.Tests", "tests/UI/Lumyte.UI.Windowing.Tests"], ["samples/Lumyte.UI.Menus.Sample"], true, true),
-        ["dialogs"] = new(["tests/UI/Lumyte.UI.Controls.Tests", "tests/UI/Lumyte.UI.Windowing.Tests", "tests/UI/Lumyte.UI.Application.Tests"], ["samples/Lumyte.UI.Dialogs.Sample"], true, true),
-        ["tabs"] = new(["tests/UI/Lumyte.UI.Controls.Tests", "tests/UI/Lumyte.UI.TextEditing.Tests"], ["samples/Lumyte.UI.Tabs.Sample"], true, true),
-        ["collections"] = new(["tests/UI/Lumyte.UI.Collections.Tests"], ["samples/Lumyte.UI.Collections.Sample"], true, true),
-        ["virtualization"] = new(["tests/UI/Lumyte.UI.Collections.Tests", "tests/UI/Lumyte.UI.Automation.Tests", "tests/UI/Lumyte.UI.Windowing.Tests", "tests/UI/Lumyte.UI.TextEditing.Tests", "tests/Diagnostics/Lumyte.Diagnostics.UI.Automation.Tests"], ["samples/Lumyte.UI.Virtualization.Sample"], true, true),
-        ["datagrid"] = new(["tests/UI/Lumyte.UI.Collections.Tests", "tests/UI/Lumyte.UI.Automation.Tests", "tests/UI/Lumyte.UI.Windowing.Tests", "tests/UI/Lumyte.UI.TextEditing.Tests", "tests/Diagnostics/Lumyte.Diagnostics.UI.Automation.Tests"], ["samples/Lumyte.UI.DataGrid.Sample"], true, true),
-        ["treeview"] = new(["tests/UI/Lumyte.UI.Collections.Tests", "tests/UI/Lumyte.UI.Automation.Tests", "tests/UI/Lumyte.UI.Windowing.Tests", "tests/UI/Lumyte.UI.TextEditing.Tests", "tests/Diagnostics/Lumyte.Diagnostics.UI.Automation.Tests"], ["samples/Lumyte.UI.TreeView.Sample"], true, true),
-        ["numeric"] = new(["tests/UI/Lumyte.UI.Controls.Tests", "tests/UI/Lumyte.UI.TextEditing.Tests", "tests/UI/Lumyte.UI.Automation.Tests"], ["samples/Lumyte.UI.Numeric.Sample"], true, true),
-        ["controls"] = new(["tests/UI/Lumyte.UI.Controls.Tests"], ["samples/Lumyte.UI.Controls.Sample"], true, true),
-        ["application"] = new(["tests/UI/Lumyte.UI.Application.Tests"], ["samples/Lumyte.UI.Application.Headless.Sample"], false, false),
-        ["navigation"] = new(["tests/UI/Lumyte.UI.Navigation.Tests"], ["samples/Lumyte.UI.Navigation.Sample"], false, false),
-        ["pages"] = new(["tests/UI/Lumyte.UI.Application.Navigation.Tests"], ["samples/Lumyte.UI.Pages.Sample", "samples/Lumyte.UI.Transitions.Sample"], false, false),
+        ["webview"] = new(["tests/UI/Lumyte.UI.WebView.Tests"], ["features/development/cef-helper.md#workflow", "features/ui/webview.md#workflow"], false, false),
+        ["media"] = new(["tests/UI/Lumyte.UI.Media.Tests", "tests/UI/Lumyte.UI.Media.Parley.Tests"], ["features/ui/media.md#workflow"], true, false),
+        ["layout"] = new(["tests/UI/Lumyte.UI.Tests"], ["features/ui/layout.md#workflow"], false, true),
+        ["scroll"] = new(["tests/UI/Lumyte.UI.Tests", "tests/UI/Lumyte.UI.Controls.Tests"], ["features/ui/scroll.md#workflow"], true, true),
+        ["menus"] = new(["tests/UI/Lumyte.UI.Controls.Tests", "tests/UI/Lumyte.UI.Windowing.Tests"], ["features/ui/menus.md#workflow"], true, true),
+        ["dialogs"] = new(["tests/UI/Lumyte.UI.Controls.Tests", "tests/UI/Lumyte.UI.Windowing.Tests", "tests/UI/Lumyte.UI.Application.Tests"], ["features/ui/dialogs.md#workflow"], true, true),
+        ["tabs"] = new(["tests/UI/Lumyte.UI.Controls.Tests", "tests/UI/Lumyte.UI.TextEditing.Tests"], ["features/ui/tabs.md#workflow"], true, true),
+        ["collections"] = new(["tests/UI/Lumyte.UI.Collections.Tests"], ["features/ui/collections.md#workflow"], true, true),
+        ["virtualization"] = new(["tests/UI/Lumyte.UI.Collections.Tests", "tests/UI/Lumyte.UI.Automation.Tests", "tests/UI/Lumyte.UI.Windowing.Tests", "tests/UI/Lumyte.UI.TextEditing.Tests", "tests/Diagnostics/Lumyte.Diagnostics.UI.Automation.Tests"], ["features/ui/virtualization.md#workflow"], true, true),
+        ["datagrid"] = new(["tests/UI/Lumyte.UI.Collections.Tests", "tests/UI/Lumyte.UI.Automation.Tests", "tests/UI/Lumyte.UI.Windowing.Tests", "tests/UI/Lumyte.UI.TextEditing.Tests", "tests/Diagnostics/Lumyte.Diagnostics.UI.Automation.Tests"], ["features/ui/data-grid.md#workflow"], true, true),
+        ["treeview"] = new(["tests/UI/Lumyte.UI.Collections.Tests", "tests/UI/Lumyte.UI.Automation.Tests", "tests/UI/Lumyte.UI.Windowing.Tests", "tests/UI/Lumyte.UI.TextEditing.Tests", "tests/Diagnostics/Lumyte.Diagnostics.UI.Automation.Tests"], ["features/ui/tree-view.md#workflow"], true, true),
+        ["numeric"] = new(["tests/UI/Lumyte.UI.Controls.Tests", "tests/UI/Lumyte.UI.TextEditing.Tests", "tests/UI/Lumyte.UI.Automation.Tests"], ["features/ui/numeric.md#workflow"], true, true),
+        ["controls"] = new(["tests/UI/Lumyte.UI.Controls.Tests"], ["features/ui/controls.md#workflow"], true, true),
+        ["application"] = new(["tests/UI/Lumyte.UI.Application.Tests"], ["features/ui/headless.md#workflow"], false, false),
+        ["navigation"] = new(["tests/UI/Lumyte.UI.Navigation.Tests"], ["features/ui/navigation.md#workflow"], false, false),
+        ["pages"] = new(["tests/UI/Lumyte.UI.Application.Navigation.Tests"], ["features/ui/pages.md#workflow", "features/ui/transitions.md#workflow"], false, false),
     };
 
     private void ValidateUiFeature()
@@ -53,8 +53,8 @@ internal sealed partial class Build
         {
             if (Aot)
             {
-                string executable = await PublishAotSampleAsync(sample, "ui-" + Feature + "-aot", Path.GetFileName(sample), strict: true).ConfigureAwait(false);
-                await ToolAsync(executable, arguments).ConfigureAwait(false);
+                string executable = await PublishAotSampleAsync(DocumentationRunnerProject, "ui-" + Feature + "-aot", "Lumyte.Documentation.Runner", strict: true).ConfigureAwait(false);
+                await ToolAsync(executable, ["--id", sample, .. arguments]).ConfigureAwait(false);
             }
             else
             {

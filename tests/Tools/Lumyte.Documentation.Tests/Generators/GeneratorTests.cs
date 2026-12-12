@@ -92,6 +92,66 @@ public sealed class GeneratorTests
         Assert.Equal(7, await run("features/example.md#default", ["7"]));
     }
 
+    /// <summary>Documented scheduling and native requirements produce explicit lane traits.</summary>
+    [Fact]
+    public void DeclaredIntegrationLaneProducesXunitTrait()
+    {
+        const string Document = "<!-- lumyte:example id=worker lane=integration -->\n```csharp\nawait System.Threading.Tasks.Task.Yield();\n```";
+        (GeneratorDriverRunResult Run, Compilation Compilation) result = Generate(Document, "Tests");
+        Assert.Empty(result.Run.Diagnostics);
+        Assert.Contains("[global::Xunit.Trait(\"Execution\", \"Integration\")]", Assert.Single(result.Run.GeneratedTrees).ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>A nonzero program exit is a failed generated xUnit test, never a successful task.</summary>
+    /// <returns>The asynchronous test execution.</returns>
+    [Fact]
+    public async Task ProgramTestRejectsNonzeroExitStatusAsync()
+    {
+        const string Document = "<!-- lumyte:run -->\n```csharp\nreturn 7;\n```";
+        Compilation program = Generate(Document, "Programs").Compilation;
+        using var image = new MemoryStream();
+        Assert.True(program.Emit(image).Success);
+        MetadataReference reference = MetadataReference.CreateFromImage(image.ToArray());
+        image.Position = 0;
+        _ = AssemblyLoadContext.Default.LoadFromStream(image);
+        Assembly tests = Emit(Generate(Document, "ProgramTests", reference).Compilation);
+        Type test = Assert.Single(tests.GetExportedTypes());
+        var task = (Task)test.GetMethod("RunAsync")!.Invoke(Activator.CreateInstance(test), null)!;
+        await Assert.ThrowsAsync<Xunit.Sdk.EqualException>(() => task);
+    }
+
+    /// <summary>Native discovery of Browser IDs never compiles incompatible APIs or hidden helper types.</summary>
+    /// <returns>The asynchronous test execution.</returns>
+    [Fact]
+    public async Task CatalogOnlyListsBrowserIdsWithoutCompilingTheirCodeAsync()
+    {
+        const string Document = "<!-- lumyte:example id=browser -->\n```csharp\nMissingBrowserApi.Run();\n```\n"
+            + "<!-- lumyte:declarations -->\n```csharp\ninternal class Helper { MissingBrowserType Value; }\n```";
+        (GeneratorDriverRunResult Run, Compilation Compilation) result = Generate(Document, "Programs", catalogOnly: true);
+        Assert.Empty(result.Run.Diagnostics);
+        string source = Assert.Single(result.Run.GeneratedTrees).ToString();
+        Assert.DoesNotContain("MissingBrowser", source, StringComparison.Ordinal);
+        Assembly assembly = Emit(result.Compilation);
+        Type catalog = assembly.GetType("Lumyte.Documentation.Examples.SampleProgramCatalog")!;
+        var keys = (IReadOnlyList<string>)catalog.GetProperty("BrowserOnlyKeys")!.GetValue(null)!;
+        Assert.Equal("features/example.md#browser", Assert.Single(keys));
+        var run = (Func<string, string[], Task<int>>)catalog.GetMethod("RunAsync", [typeof(string), typeof(string[])])!.CreateDelegate(typeof(Func<string, string[], Task<int>>));
+        await Assert.ThrowsAsync<PlatformNotSupportedException>(async () => await run(keys[0], []));
+        Assert.Empty(Generate(Document, "Declarations", catalogOnly: true).Run.GeneratedTrees);
+    }
+
+    /// <summary>Browser-linked shared helpers do not compile the native host program from the same page.</summary>
+    [Fact]
+    public void DeclarationsOnlySkipsHostSpecificProgramBody()
+    {
+        const string Document = "<!-- lumyte:example id=native -->\n```csharp\nMissingNativeApi.Run();\n```\n"
+            + "<!-- lumyte:declarations -->\n```csharp\ninternal sealed class SharedHelper { }\n```";
+        (GeneratorDriverRunResult Run, Compilation Compilation) result = Generate(Document, "Programs", declarationsOnly: true);
+        Assert.Empty(result.Run.Diagnostics);
+        Assert.DoesNotContain(result.Run.GeneratedTrees, tree => tree.ToString().Contains("MissingNativeApi", StringComparison.Ordinal));
+        Assert.DoesNotContain(result.Compilation.GetDiagnostics(), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+    }
+
     /// <summary>A documented failed expectation produces a failed task, not a successful wrapper.</summary>
     /// <returns>The asynchronous test execution.</returns>
     [Fact]
@@ -200,7 +260,7 @@ public sealed class GeneratorTests
         GeneratorDriver driver = CSharpGeneratorDriver.Create(
             generators: [new DocumentationGenerator().AsSourceGenerator()],
             additionalTexts: [original],
-            optionsProvider: new Options("Examples"));
+            optionsProvider: new Options("Examples", false, false));
         driver = driver.RunGenerators(CreateCompilation());
         Assert.Contains("value = 1", Assert.Single(driver.GetRunResult().GeneratedTrees).ToString(), StringComparison.Ordinal);
         driver = driver.ReplaceAdditionalText(original, new Markdown(Path, Block.Replace("value = 1", "value = 2", StringComparison.Ordinal)));
@@ -233,13 +293,13 @@ public sealed class GeneratorTests
         Assert.Equal(2, assembly.GetType("Lumyte.Documentation.Examples." + exampleType)!.GetField("Disposed")!.GetValue(null));
     }
 
-    private static (GeneratorDriverRunResult Run, Compilation Compilation) Generate(string document, string mode = "Examples", MetadataReference? sample = null)
+    private static (GeneratorDriverRunResult Run, Compilation Compilation) Generate(string document, string mode = "Examples", MetadataReference? sample = null, bool declarationsOnly = false, bool catalogOnly = false)
     {
         CSharpCompilation input = CreateCompilation(sample);
         GeneratorDriver driver = CSharpGeneratorDriver.Create(
             generators: [new DocumentationGenerator().AsSourceGenerator()],
             additionalTexts: [new Markdown(Path, document)],
-            optionsProvider: new Options(mode));
+            optionsProvider: new Options(mode, declarationsOnly, catalogOnly));
         driver = driver.RunGeneratorsAndUpdateCompilation(input, out Compilation output, out _);
         return (driver.GetRunResult(), output);
     }
@@ -276,13 +336,27 @@ public sealed class GeneratorTests
         public override SourceText GetText(CancellationToken cancellationToken = default) => SourceText.From(text);
     }
 
-    private sealed class Options(string mode) : AnalyzerConfigOptionsProvider
+    private sealed class Options(string mode, bool declarationsOnly, bool catalogOnly) : AnalyzerConfigOptionsProvider
     {
         public override AnalyzerConfigOptions GlobalOptions { get; } = new Global(mode);
 
         public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => GlobalOptions;
 
-        public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) => GlobalOptions;
+        public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) => new FileOptions(declarationsOnly, catalogOnly);
+    }
+
+    private sealed class FileOptions(bool declarationsOnly, bool catalogOnly) : AnalyzerConfigOptions
+    {
+        public override bool TryGetValue(string key, out string value)
+        {
+            value = key switch
+            {
+                "build_metadata.AdditionalFiles.LumyteDocumentationDeclarationsOnly" => declarationsOnly ? "true" : "false",
+                "build_metadata.AdditionalFiles.LumyteDocumentationCatalogOnly" => catalogOnly ? "true" : "false",
+                _ => string.Empty,
+            };
+            return value.Length != 0;
+        }
     }
 
     private sealed class Global(string mode) : AnalyzerConfigOptions

@@ -23,4 +23,4 @@ Defaults select calibration profiles by device kind names. A `selectProfile`
 callback can map device descriptors to stable user profile names. Processing
 settings also store touch dimensions and independent stick smoothing constants.
 
-See [the runnable sample](../../../samples/Lumyte.Input.Advanced.Sample/README.md).
+See [the runnable sample](../../../docs/features/input/README.md).

@@ -552,8 +552,8 @@ public sealed class HelperIsolationTests
 
         string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
         string extension = OperatingSystem.IsWindows() ? ".exe" : string.Empty;
-        string source = Path.Combine(root, "samples/Lumyte.UI.WebView.Helper.Sample/bin", configuration, "net10.0");
-        Assert.True(!OperatingSystem.IsLinux() || File.Exists(Path.Combine(source, "lumyte-cef-supervisor")), "Linux engine-free fixture must stage lumyte-cef-supervisor; build Helper.Sample first.");
+        string source = Path.Combine(root, "samples/Lumyte.Documentation.Runner/bin/Helper", configuration, "net10.0");
+        Assert.True(!OperatingSystem.IsLinux() || File.Exists(Path.Combine(source, "lumyte-cef-supervisor")), "Linux engine-free fixture must stage lumyte-cef-supervisor; build Runner with LumyteSamplePlatform=Helper first.");
         string target = Path.Combine(Path.GetTempPath(), "lumyte-helper-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(target);
         foreach (string file in Directory.GetFiles(source))
@@ -562,7 +562,7 @@ public sealed class HelperIsolationTests
         }
 
         string executable = Path.Combine(target, "fake-" + mode + extension);
-        File.Copy(Path.Combine(source, "Lumyte.UI.WebView.Helper.Sample" + extension), executable);
+        File.Copy(Path.Combine(source, "Lumyte.Documentation.Runner.Helper" + extension), executable);
         return executable;
     }
 

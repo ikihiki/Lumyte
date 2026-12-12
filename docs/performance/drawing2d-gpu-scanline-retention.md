@@ -26,7 +26,7 @@ OpenFreeMap東京、高密度の日本語ラベル、Noto Sans JP、物理1536×
 $env:LUMYTE_FILL_METHOD = 'GpuScanline'
 $env:LUMYTE_FILL_GPU_TIMINGS = '0'
 $env:LUMYTE_SCANLINE_RETAIN_COMPARE = '1'
-dotnet run --project samples/Lumyte.Maps.Sample -c Release -- headless --openfreemap --font C:/Windows/Fonts/NotoSansJP-VF.ttf --map-detail Dense --fill-map-comparison C:/path/to/results
+dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/maps/README.md#workflow headless --openfreemap --font C:/Windows/Fonts/NotoSansJP-VF.ttf --map-detail Dense --fill-map-comparison C:/path/to/results
 ```
 
 `Preparation`には形状・候補・共通描画・buffer準備の時間、形状と行候補のhit／生成数、辺・候補の保持用bufferとframe用bufferの転送量を記録する。共通描画は`CommonPreparation`で形状・配置・descriptor・upload・bindingに分ける。GPU timestampは別実行とし、CPU準備や転送時間と混同しない。

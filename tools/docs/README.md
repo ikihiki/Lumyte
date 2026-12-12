@@ -83,17 +83,16 @@ CIの既存imageにはnative runtimeのXvfbを使い、host fallbackではinstal
 
 ## Signalsの入門ページ
 
-Signalsの概要とgetting-started／values／computed／effects／batchingを公開する。
+Signalsは一つのページに値・導出・購読・Batch・寿命の5例をまとめる。
 kind=signalsのコードをSource Generatorで独立したfactoryへ変換し、明示的なlumyte:verifyブロックだけをxUnitから実行する。
-Signals.BrowserはSignals.Examplesだけに依存し、GPU／Drawing2D／Slangを参照しない。
-サイト全体の--publish-browserは2D hostとSignals hostをそれぞれpublishする。
-既存の成果物を指定する場合は--browser-rootと--signals-browser-rootを使う。
-Signalの例だけのビルドにはサイト全体の生成は不要。
+単一RunnerのBrowser構成にSignalsと描画の両方を収録する。Signals例の実行自体にはGPUが不要。
+サイトの--publish-browserは同じcsprojを一度publishする。既存の成果物を渡す場合は--browser-rootに共有wwwrootを指定する。
+--signals-browser-rootは以前の成果物との互換入力に限り、新しい独立Wasmプロジェクトは作らない。
 Documentationのテストは1プロジェクトへ統合しており、テストをビルドする際はDrawing2DのSlang依存も必要。
 
 ```sh
 dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
-dotnet publish samples/Lumyte.Documentation.Signals.Browser -c Release
+dotnet publish samples/Lumyte.Documentation.Runner -c Release -m:1 -p:LumyteSamplePlatform=Browser
 ```
 
 Browser検証はnavigator.gpuを利用できないiframeで5つのSignalシナリオを実行し、本文コードの原文一致も検査する。
@@ -103,8 +102,8 @@ Browser検証はnavigator.gpuを利用できないiframeで5つのSignalシナ�
 
 Documentationの.NETテストはtests/Tools/Lumyte.Documentation.Testsの一つにまとめる。
 内部はGenerators／Site／Signals／Drawing2Dのフォルダーで分類し、CIも一度のdotnet testで実行する。
-Wasmアプリはカテゴリごとに一つとし、Signals.BrowserとDrawing2D.Browserに分ける。
-各カテゴリの実行例はそれぞれの生成catalogから同じhostへ載せ、ページやサンプルごとのWasmプロジェクトは追加しない。
+サンプル用csprojはLumyte.Documentation.Runnerだけにする。Native／Browser／Aot／検証用Helper・Probeを構成プロパティで選び、入力文書と生成catalogを共有する。
+Wasmも単一publishで作り、各ページが同じ_frameworkを使う。プレビューはiframeで状態を分離する。
 
 ## 利用者向けページの書き方
 

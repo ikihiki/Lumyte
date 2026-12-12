@@ -29,7 +29,7 @@ dotnet run --project build -c Release -- --target Distribution --distribution-ou
 ```sh
 dotnet run --project build -c Release -- --target Compile --configuration Debug
 dotnet run --project build -c Release -- --target Test --project tests/Graphics/Lumyte.Graphics.Text.Parley.Tests
-dotnet run --project build -c Release -- --target Publish --project samples/Lumyte.Graphics.Text.Parley.Browser.Sample --output artifacts/text-browser
+dotnet run --project build -c Release -- --target Publish --project samples/Lumyte.Documentation.Runner --output artifacts/text-browser
 dotnet run --project build -c Release -- --target Distribution --distribution-output packages --project src/Graphics/Lumyte.Graphics.Text.Parley
 dotnet run --project build -c Release -- --target Test --no-build --no-restore
 ```
@@ -204,7 +204,7 @@ MSBuildの`ParleyNative.targets`と`ParleyBrowser.targets`も同じtargetへ接�
 BrowserではSDKのEmscripten・cache・Node・PythonをRust側へ渡し、Rust標準ライブラリも再構築します。
 module名`liblumyte_text_parley`を.NETの静的P/Invoke tableへリンクします。
 ABI・LLVM feature、LTO、post-link validatorの互換設定はtargetsとrunnerで管理します。
-具体的なBrowser構成は[サンプル](../samples/Lumyte.Graphics.Text.Parley.Browser.Sample/README.md)を参照してください。
+具体的なBrowser構成は[サンプル](../docs/features/graphics/text-browser.md)を参照してください。
 
 Emscriptenは内部でPythonを使います。明示指定、SDK同梱runtime、専用runtimeの順で解決し、PATH上のPythonを探しません。
 専用runtimeはCPython 3.12.16 / python-build-standalone 20261026のarchiveです。

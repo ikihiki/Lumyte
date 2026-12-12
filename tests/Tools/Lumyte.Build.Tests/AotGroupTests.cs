@@ -6,17 +6,17 @@ namespace Lumyte.Build.Tests;
 /// <summary>Balanced independent AOT groups retain the complete publish and executable manifest.</summary>
 public sealed class AotGroupTests
 {
-    private static readonly (string Name, int Group, bool Strict, int? Seconds)[] _manifest =
+    private static readonly (string Name, int Group, bool Strict)[] _manifest =
     [
-        ("Execution.Sample", 1, false, 14),
-        ("Pipelines.Sample", 2, true, null), // Publication cost has not been measured.
-        ("Signals.Sample", 1, true, 7),
-        ("Resources.AotSmoke", 1, false, 17), ("Resources.Graphics.AotSmoke", 1, true, 42),
-        ("UI.Application.Headless.Sample", 2, true, 98), ("UI.Navigation.Sample", 1, true, 88),
-        ("UI.Layout.Sample", 2, true, 87), ("UI.Functions.Sample", 1, true, 72),
-        ("UI.Media.Sample", 1, true, 124), ("UI.Controls.Sample", 2, true, 89),
-        ("UI.Collections.Sample", 2, true, 96), ("UI.Pages.Sample", 1, true, 86),
-        ("UI.Transitions.Sample", 2, true, 87), ("Resources.Audio.IntegrationTests", 1, true, 11),
+        ("Execution.Sample", 1, true),
+        ("Pipelines.Sample", 2, true),
+        ("Signals.Sample", 1, true),
+        ("Resources.AotSmoke", 1, false), ("Resources.Graphics.AotSmoke", 1, true),
+        ("UI.Application.Headless.Sample", 2, true), ("UI.Navigation.Sample", 1, true),
+        ("UI.Layout.Sample", 2, true), ("UI.Functions.Sample", 1, true),
+        ("UI.Media.Sample", 1, true), ("UI.Controls.Sample", 2, true),
+        ("UI.Collections.Sample", 2, true), ("UI.Pages.Sample", 1, true),
+        ("UI.Transitions.Sample", 2, true), ("Resources.Audio.IntegrationTests", 1, true),
     ];
 
     /// <summary>Omission and each group execute every expected project, strict flag and invocation mode.</summary>
@@ -34,12 +34,12 @@ public sealed class AotGroupTests
         fixture.Environment["ALSOFT_DRIVERS"] = null;
         BuildFixture.ProcessResult result = await RunAsync(fixture, group);
         Assert.True(result.ExitCode == 0, result.Output + result.Error);
-        (string Name, int Group, bool Strict, int? Seconds)[] selected = _manifest.Where(item => group is null || group == "balanced-" + item.Group).ToArray();
+        (string Name, int Group, bool Strict)[] selected = _manifest.Where(item => group is null || group == "balanced-" + item.Group).ToArray();
         JsonElement[] publishes = fixture.Records("dotnet");
-        Assert.Equal(selected.Select(item => Project(item.Name)), publishes.Select(record => Arguments(record)[1]));
-        foreach ((string Name, int Group, bool Strict, int? Seconds) item in selected)
+        Assert.Equal(selected.Select(item => Project(item.Name)).Distinct(StringComparer.Ordinal), publishes.Select(record => Arguments(record)[1]));
+        foreach ((string Name, int Group, bool Strict) item in selected)
         {
-            string name = "Lumyte." + item.Name;
+            string name = Project(item.Name).StartsWith("samples/", StringComparison.Ordinal) ? "Lumyte.Documentation.Runner" : "Lumyte." + item.Name;
             string[] publish = Arguments(Assert.Single(publishes, record => Arguments(record)[1] == Project(item.Name)));
             Assert.Equal("publish", publish[0]);
             Assert.Contains("-p:PublishAot=true", publish);
@@ -55,24 +55,31 @@ public sealed class AotGroupTests
                 _ => [[]],
             };
             JsonElement[] calls = fixture.Records(name);
+            if (name == "Lumyte.Documentation.Runner")
+            {
+                string id = DocumentId(item.Name);
+                calls = calls.Where(call => Arguments(call).Take(2).SequenceEqual(new[] { "--id", id })).ToArray();
+                modes = modes.Select(mode => new[] { "--id", id }.Concat(mode).ToArray()).ToArray();
+            }
+
             Assert.Equal(modes.Select(mode => string.Join("|", mode)), calls.Select(call => string.Join("|", Arguments(call))));
             Assert.All(calls, call => Assert.Equal(Arguments(call).Contains("--openal", StringComparer.Ordinal) ? "null" : null, call.GetProperty("environment").GetProperty("ALSOFT_DRIVERS").GetString()));
         }
 
-        string[] expectedLogs = selected.Select(item => "Lumyte." + item.Name + ".jsonl").Append("dotnet.jsonl").Order(StringComparer.Ordinal).ToArray();
+        string[] expectedLogs = selected.Select(item => Project(item.Name).StartsWith("samples/", StringComparison.Ordinal) ? "Lumyte.Documentation.Runner.jsonl" : "Lumyte." + item.Name + ".jsonl").Distinct(StringComparer.Ordinal).Append("dotnet.jsonl").Order(StringComparer.Ordinal).ToArray();
         Assert.Equal(expectedLogs, Directory.GetFiles(fixture.Log, "*.jsonl").Select(Path.GetFileName).Order(StringComparer.Ordinal));
     }
 
-    /// <summary>The groups are an exact disjoint union; known publication costs remain balanced without inventing missing measurements.</summary>
+    /// <summary>Both groups retain every scenario while sharing a strict sample executable.</summary>
     [Fact]
-    public void GroupsAreBalancedDisjointComplete()
+    public void GroupsAreDisjointCompleteWithSharedPublication()
     {
         Assert.Equal(15, _manifest.Length);
         Assert.Equal(15, _manifest.Select(item => item.Name).Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(9, _manifest.Count(item => item.Group == 1));
         Assert.Equal(6, _manifest.Count(item => item.Group == 2));
-        Assert.Equal("Pipelines.Sample", Assert.Single(_manifest, item => item.Seconds is null).Name);
-        Assert.InRange(Math.Abs(_manifest.Where(item => item.Group == 1).Sum(item => item.Seconds ?? 0) - _manifest.Where(item => item.Group == 2).Sum(item => item.Seconds ?? 0)), 0, 10);
+        Assert.Equal(4, _manifest.Select(item => Project(item.Name)).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(12, _manifest.Count(item => Project(item.Name).StartsWith("samples/", StringComparison.Ordinal)));
     }
 
     /// <summary>Invalid and incompatible selectors cannot start child tools.</summary>
@@ -111,7 +118,7 @@ public sealed class AotGroupTests
         fixture.Environment["LUMYTE_TEST_STAGE_AOT"] = "1";
         if (executableFailure)
         {
-            fixture.Environment["LUMYTE_TEST_AOT_FAIL_EXECUTABLE"] = group == "balanced-1" ? "Lumyte.Execution.Sample" : "Lumyte.Pipelines.Sample";
+            fixture.Environment["LUMYTE_TEST_AOT_FAIL_EXECUTABLE"] = "Lumyte.Documentation.Runner";
         }
         else
         {
@@ -133,7 +140,24 @@ public sealed class AotGroupTests
         "Resources.AotSmoke" => "tests/Core/Lumyte." + name,
         "Resources.Graphics.AotSmoke" => "tests/Graphics/Lumyte." + name,
         "Resources.Audio.IntegrationTests" => "tests/Audio/Lumyte." + name,
-        _ => "samples/Lumyte." + name,
+        _ => "samples/Lumyte.Documentation.Runner",
+    };
+
+    private static string DocumentId(string name) => name switch
+    {
+        "Execution.Sample" => "features/execution/README.md#workflow",
+        "Pipelines.Sample" => "features/pipelines/README.md#workflow",
+        "Signals.Sample" => "features/signals/async.md#async-lifetime",
+        "UI.Application.Headless.Sample" => "features/ui/headless.md#workflow",
+        "UI.Layout.Sample" => "features/ui/layout.md#workflow",
+        "UI.Media.Sample" => "features/ui/media.md#workflow",
+        "UI.Controls.Sample" => "features/ui/controls.md#workflow",
+        "UI.Collections.Sample" => "features/ui/collections.md#workflow",
+        "UI.Functions.Sample" => "features/ui/functions.md#workflow",
+        "UI.Transitions.Sample" => "features/ui/transitions.md#workflow",
+        "UI.Navigation.Sample" => "features/ui/navigation.md#workflow",
+        "UI.Pages.Sample" => "features/ui/pages.md#workflow",
+        _ => throw new ArgumentException("Not a documented AOT scenario", nameof(name)),
     };
 
     private static string[] Arguments(JsonElement record) => record.GetProperty("arguments").EnumerateArray().Select(value => value.GetString()!).ToArray();

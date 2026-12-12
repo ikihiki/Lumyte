@@ -14,8 +14,8 @@ Agility SDK の Direct3D 12 と Windows SDK の DXGI を使用します。外部
 | `Preview` | `1.722.0-preview` | 722 |
 
 ```powershell
-dotnet run --project build -c Release -- --target Compile --project samples/Lumyte.Graphics.Direct3D12.Sample --agility-channel Stable
-dotnet run --project build -c Release -- --target Compile --project samples/Lumyte.Graphics.Direct3D12.Sample --agility-channel Preview
+dotnet run --project build -c Release -- --target Compile --project samples/Lumyte.Documentation.Runner --agility-channel Stable
+dotnet run --project build -c Release -- --target Compile --project samples/Lumyte.Documentation.Runner --agility-channel Preview
 ```
 
 `Publish`、`Pack`、`Test` でも同じ引数を使用できます。通常の MSBuild では

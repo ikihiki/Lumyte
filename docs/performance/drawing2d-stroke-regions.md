@@ -94,9 +94,9 @@ WgpuとVulkanで、半透明の自己重なりと描画順、矩形clip、DPI 1�
 
 ```powershell
 $env:LUMYTE_STROKE_REGIONS = '0'
-dotnet run --project samples/Lumyte.Maps.Sample -c Release -- headless --openfreemap --font C:/Windows/Fonts/segoeui.ttf --drawing-comparison C:/src/Lumyte/artifacts/maps-regions-baseline
+dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/maps/README.md#workflow headless --openfreemap --font C:/Windows/Fonts/segoeui.ttf --drawing-comparison C:/src/Lumyte/artifacts/maps-regions-baseline
 Remove-Item Env:LUMYTE_STROKE_REGIONS
-dotnet run --project samples/Lumyte.Maps.Sample -c Release -- headless --openfreemap --font C:/Windows/Fonts/segoeui.ttf --drawing-comparison C:/src/Lumyte/artifacts/maps-regions-final
+dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/maps/README.md#workflow headless --openfreemap --font C:/Windows/Fonts/segoeui.ttf --drawing-comparison C:/src/Lumyte/artifacts/maps-regions-final
 ```
 
 `results.json`に分割の有無、各フレームの時間、期限超過数、upload、可変GPU／staging容量、ページ数、画素比較を保存する。`inputs.json`には入力とカメラを、方式別JSONLにはrender／computeのGPU timestampを保存する。出力の画像は画質検査用であり、描画時の画像cacheには使用しない。

@@ -1,0 +1,45 @@
+<Project>
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);LUMYTE_AOT_HOST</DefineConstants>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Host/**/*.cs" />
+    <CompilerVisibleProperty Include="LumyteDocumentationMode" />
+    <AdditionalFiles Include="../../docs/features/execution/README.md" />
+    <AdditionalFiles Include="../../docs/features/pipelines/README.md" />
+    <AdditionalFiles Include="../../docs/features/signals/async.md" />
+    <AdditionalFiles Include="../../docs/features/ui/headless.md" />
+    <AdditionalFiles Include="../../docs/features/ui/navigation.md" />
+    <AdditionalFiles Include="../../docs/features/ui/layout.md" />
+    <AdditionalFiles Include="../../docs/features/ui/functions.md" />
+    <AdditionalFiles Include="../../docs/features/ui/media.md" />
+    <AdditionalFiles Include="../../docs/features/ui/controls.md" />
+    <AdditionalFiles Include="../../docs/features/ui/collections.md" />
+    <AdditionalFiles Include="../../docs/features/ui/pages.md" />
+    <AdditionalFiles Include="../../docs/features/ui/transitions.md" />
+    <AdditionalFiles Include="../../docs/features/ui/scroll.md" />
+    <AdditionalFiles Include="../../docs/features/ui/menus.md" />
+    <AdditionalFiles Include="../../docs/features/ui/dialogs.md" />
+    <AdditionalFiles Include="../../docs/features/ui/tabs.md" />
+    <AdditionalFiles Include="../../docs/features/ui/virtualization.md" />
+    <AdditionalFiles Include="../../docs/features/ui/data-grid.md" />
+    <AdditionalFiles Include="../../docs/features/ui/tree-view.md" />
+    <AdditionalFiles Include="../../docs/features/ui/numeric.md" />
+
+    <ProjectReference Include="../../src/Core/Lumyte.Composition.Generators/Lumyte.Composition.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" GlobalPropertiesToRemove="PublishAot;PublishTrimmed;RuntimeIdentifier;SelfContained" />
+    <ProjectReference Include="../../src/Core/Lumyte.Execution.Generators/Lumyte.Execution.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" GlobalPropertiesToRemove="PublishAot;PublishTrimmed;RuntimeIdentifier;SelfContained" />
+    <ProjectReference Include="../../src/Core/Lumyte.Execution/Lumyte.Execution.csproj" />
+    <ProjectReference Include="../../src/Core/Lumyte.Pipelines.Execution/Lumyte.Pipelines.Execution.csproj" />
+    <ProjectReference Include="../../src/Core/Lumyte.Pipelines/Lumyte.Pipelines.csproj" />
+    <ProjectReference Include="../../src/Core/Lumyte.Signals/Lumyte.Signals.csproj" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI.Application.Diagnostics/Lumyte.UI.Application.Diagnostics.csproj" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI.Application.Headless/Lumyte.UI.Application.Headless.csproj" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI.Application.Navigation/Lumyte.UI.Application.Navigation.csproj" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI.Controls.Windowing/Lumyte.UI.Controls.Windowing.csproj" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI.Controls/Lumyte.UI.Controls.csproj" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI.Media.Parley/Lumyte.UI.Media.Parley.csproj" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI/Lumyte.UI.csproj" />
+    <ProjectReference Include="../../tools/markdown/Lumyte.Documentation.Generators/Lumyte.Documentation.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

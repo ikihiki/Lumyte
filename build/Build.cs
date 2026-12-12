@@ -128,12 +128,17 @@ internal sealed partial class Build : FalloutBuild
     private Target Publish => definition => definition
         .Executes(async () =>
         {
-            if (!NoBuild && (Project ?? "samples/Lumyte.Graphics.Text.Parley.Browser.Sample").Contains("Browser", StringComparison.Ordinal))
+            if (!NoBuild && (Project is null || Project.Contains("Browser", StringComparison.Ordinal)))
             {
                 await InstallWasmToolsAsync().ConfigureAwait(false);
             }
 
-            var arguments = new List<string> { "publish", Project ?? "samples/Lumyte.Graphics.Text.Parley.Browser.Sample", "--configuration", Configuration };
+            var arguments = new List<string> { "publish", Project ?? DocumentationRunnerProject, "--configuration", Configuration };
+            if (Project is null)
+            {
+                arguments.Add("-p:LumyteSamplePlatform=Browser");
+            }
+
             if (NoBuild)
             {
                 arguments.Add("--no-build");
@@ -160,9 +165,15 @@ internal sealed partial class Build : FalloutBuild
     public static int Main() => Execute<Build>(build => build.Compile);
 
     private bool _preinstalledWasmVerified;
+    private bool _wasmToolsPrepared;
 
     private async Task InstallWasmToolsAsync()
     {
+        if (_wasmToolsPrepared)
+        {
+            return;
+        }
+
         using var global = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(RootDirectory, "global.json")).ConfigureAwait(false));
         string version = global.RootElement.GetProperty("sdk").GetProperty("version").GetString()!;
         string? preinstalled = Environment.GetEnvironmentVariable("LUMYTE_PREINSTALLED_WASM_VERSION");
@@ -185,10 +196,12 @@ internal sealed partial class Build : FalloutBuild
                 _preinstalledWasmVerified = true;
             }
 
+            _wasmToolsPrepared = true;
             return;
         }
 
         await DotNetAsync("workload", "install", "wasm-tools", "--version", version).ConfigureAwait(false);
+        _wasmToolsPrepared = true;
     }
 
     private Task<string> DotNetAsync(params string[] arguments) => DotNetWithEnvironmentAsync(new Dictionary<string, string?>(), arguments);

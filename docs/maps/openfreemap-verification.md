@@ -14,7 +14,7 @@
 ```sh
 dotnet run --project build -c Release -- --target Compile --project samples/Lumyte.Maps.Sample
 VK_DRIVER_FILES=/usr/share/vulkan/icd.d/radeon_icd.json WGPU_BACKEND=vulkan \
-  dotnet run --project samples/Lumyte.Maps.Sample -c Release --no-build -- \
+  dotnet run --project samples/Lumyte.Documentation.Runner -c Release --no-build -- --id features/maps/README.md#workflow \
   headless --openfreemap --font /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf \
   --compact --offscreen --verify --screenshot /path/to/tokyo.png
 ```

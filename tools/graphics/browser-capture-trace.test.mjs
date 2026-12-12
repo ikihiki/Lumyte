@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import vm from "node:vm";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { captureDiagnosticsEnabled, installCaptureDiagnosticsRequest, createCaptureTraceReporter, captureTracePrefix } from "./browser-capture-trace.mjs";
 
 const row = (id = 7) => captureTracePrefix + JSON.stringify({ eventId: 12, name: "CaptureState", ticks: 12, frequency: 1000, data: { captureId: id, frameId: 9, profileRunId: "run", phase: 3 } });
@@ -92,9 +92,8 @@ test("query/export/serialization failures and broken emitters do not replace the
 
 test("all public Browser verifiers enable before navigation and dump before cleanup, retaining original deadlines and verdicts", async () => {
     for (const name of ["Application", "Navigation", "Transitions"]) {
-        const base = new URL(`../../samples/Lumyte.UI.${name}.Browser.Sample/`, import.meta.url);
-        const verifier = await readFile(new URL("verify-browser.mjs", base), "utf8");
-        const main = await readFile(new URL("wwwroot/main.js", base), "utf8");
+        const verifier = await readFile(new URL(`../docs/browser-tests/cases/ui-${name.toLowerCase()}.mjs`, import.meta.url), "utf8");
+        const main = await readFile(new URL(`../../samples/Lumyte.Documentation.Runner/wwwroot/ui/${name.toLowerCase()}-browser/main.js`, import.meta.url), "utf8");
         assert.ok(verifier.indexOf("installCaptureDiagnosticsRequest.toString()") < verifier.indexOf("await command(\"Page.navigate\""));
         assert.ok(main.indexOf("EnableCaptureDiagnostics(") < main.indexOf("await runtime.runMain"));
         assert.match(verifier, /timeoutMs \?\? \(method === "Page.navigate" \? 60000 : method === "Runtime.evaluate" \? 45000 : 10000\)/);
@@ -120,35 +119,28 @@ test("undeclared top-level data is never forwarded or retained", async () => {
 
 test("recognized diagnostic rows do not fall through to unbounded verifier progress", async () => {
     for (const name of ["Application", "Navigation", "Transitions"]) {
-        const verifier = await readFile(new URL(`../../samples/Lumyte.UI.${name}.Browser.Sample/verify-browser.mjs`, import.meta.url), "utf8");
+        const verifier = await readFile(new URL(`../docs/browser-tests/cases/ui-${name.toLowerCase()}.mjs`, import.meta.url), "utf8");
         assert.match(verifier, /const captureObserved = traceCapture && captureTrace.observe/);
         assert.match(verifier, /else if \(captureObserved\)/);
     }
 });
 
-test("every Browser project compiling a diagnostic probe includes its managed observer and EventSource support", async () => {
-    const samples = new URL("../../samples/", import.meta.url);
-    const projects = (await readdir(samples, { withFileTypes: true })).filter(entry => entry.isDirectory() && entry.name.endsWith(".Browser.Sample"));
-    let checked = 0;
-    for (const entry of projects) {
-        const directory = new URL(entry.name + "/", samples);
-        const project = await readFile(new URL(entry.name + ".csproj", directory), "utf8");
-        const probes = [...project.matchAll(/<Compile\b[^>]*\bInclude="([^"]*BrowserProbe\.cs)"/g)].map(match => new URL(match[1], directory));
-        probes.push(new URL("BrowserProbe.cs", directory));
-        let usesDiagnostics = false;
-        for (const probe of probes) {
-            try { usesDiagnostics ||= (await readFile(probe, "utf8")).includes("Lumyte.UI.SampleSupport.UiCaptureDiagnostics"); }
-            catch (error) { if (error.code !== "ENOENT") throw error; }
-        }
-        if (!usesDiagnostics) continue;
-        checked++;
-        const startup = await readFile(new URL("wwwroot/main.js", directory), "utf8");
-        assert.match(startup, /EnableCaptureDiagnostics\(payload => globalThis\.__lumyteCaptureDiagnosticEvent\(payload\)\)/, entry.name + " must preserve the native diagnostic binding receiver through the managed callback");
-        assert.ok(startup.indexOf("EnableCaptureDiagnostics(") >= 0 && startup.indexOf("EnableCaptureDiagnostics(") < startup.indexOf("await runtime.runMain"), entry.name + " must enable requested diagnostics before runMain");
-        assert.match(project, /<Compile\b[^>]*\bInclude="[^"]*UiCaptureDiagnostics\.cs"/, entry.name + " must compile the observer required by its own or linked probe");
-        assert.match(project, /<EventSourceSupport>\s*true\s*<\/EventSourceSupport>/, entry.name + " must retain EventSource support for trimmed diagnostics");
+test("the unified Browser host compiles documented probes with their observer and EventSource support", async () => {
+    const host = new URL("../../samples/Lumyte.Documentation.Runner/", import.meta.url);
+    const targets = await readFile(new URL("Browser.targets", host), "utf8");
+    const contracts = await readFile(new URL("../../docs/features/ui/contracts.md", import.meta.url), "utf8");
+    assert.match(targets, /AdditionalFiles Include="[^"]*ui\/contracts\.md" LumyteDocumentationDeclarationsOnly="true"/);
+    assert.match(targets, /<EventSourceSupport>\s*true\s*<\/EventSourceSupport>/);
+    assert.match(contracts, /class UiCaptureDiagnostics/);
+    for (const name of ["application", "navigation", "pages", "transitions"]) {
+        const document = await readFile(new URL(`../../docs/features/ui/${name}-browser.md`, import.meta.url), "utf8");
+        // Pages reuses the navigation probe's documented declarations.
+        assert.ok(document.includes("UiCaptureDiagnostics") || name === "pages" && targets.includes("ui/navigation-browser.md"));
+        assert.ok(targets.includes(`ui/${name}-browser.md`));
+        const startup = await readFile(new URL(`wwwroot/ui/${name}-browser/main.js`, host), "utf8");
+        assert.match(startup, /EnableCaptureDiagnostics\(payload => globalThis\.__lumyteCaptureDiagnosticEvent\(payload\)\)/);
+        assert.ok(startup.indexOf("EnableCaptureDiagnostics(") >= 0 && startup.indexOf("EnableCaptureDiagnostics(") < startup.indexOf("await runtime.runMain"));
     }
-    assert.ok(checked >= 4, "Cover Application, Navigation, Pages and Transitions, including source-linked consumers");
 });
 
 test("GPU and PNG diagnostics stay silent and remain available when the Browser stops responding", async () => {
@@ -169,7 +161,7 @@ test("GPU and PNG diagnostics stay silent and remain available when the Browser 
 
 test("Browser diagnostics use a non-console binding before navigation", async () => {
     for (const name of ["Application", "Navigation", "Transitions"]) {
-        const verifier = await readFile(new URL(`../../samples/Lumyte.UI.${name}.Browser.Sample/verify-browser.mjs`, import.meta.url), "utf8");
+        const verifier = await readFile(new URL(`../docs/browser-tests/cases/ui-${name.toLowerCase()}.mjs`, import.meta.url), "utf8");
         assert.ok(verifier.indexOf("Runtime.addBinding") < verifier.indexOf("await command(\"Page.navigate\""));
         assert.match(verifier, /Runtime.bindingCalled/);
         assert.doesNotMatch(verifier, /console.log\(JSON.stringify\(\{ check: "browser-ui-transitions-(?:gpu|png)"/);

@@ -33,9 +33,9 @@ PY
     "$CHROME" --version
     test -s "$(dirname "$CHROME")/libvk_swiftshader.so"
     test -s "$(dirname "$CHROME")/vk_swiftshader_icd.json"
-    project=samples/Lumyte.Graphics.Browser.Sample
-    dotnet restore "$project" --runtime browser-wasm --source "$RestoreSources" -p:NuGetAudit=false
-    dotnet publish "$project" -c Release --no-restore -p:UseSharedCompilation=false --output /workspace/artifacts/container-browser-publish
+    project=samples/Lumyte.Documentation.Runner
+    dotnet restore "$project" -p:LumyteSamplePlatform=Browser --runtime browser-wasm --source "$RestoreSources" -p:NuGetAudit=false
+    dotnet publish "$project" -c Release -m:1 -p:LumyteSamplePlatform=Browser --no-restore -p:UseSharedCompilation=false --output /workspace/artifacts/container-browser-publish
     LUMYTE_REQUIRE_SOFTWARE_WEBGPU=1 node tools/graphics/verify-browser.mjs /workspace/artifacts/container-browser-publish/wwwroot
     # Verify that the pinned Playwright wheel closure can be installed offline.
     python="$(cat /opt/lumyte/python-path)"

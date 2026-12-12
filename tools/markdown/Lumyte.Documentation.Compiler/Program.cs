@@ -10,8 +10,9 @@ if (args is not [string inputs, string destination])
 
 string output = Path.GetFullPath(destination);
 Directory.CreateDirectory(output);
-AdditionalText[] documents = File.ReadAllLines(inputs).Where(value => !string.IsNullOrWhiteSpace(value))
-    .Select(value => (AdditionalText)new Document(Path.GetFullPath(value))).ToArray();
+Document[] documents = File.ReadAllLines(inputs).Where(value => !string.IsNullOrWhiteSpace(value))
+    .Select(value => value.Split('|', 2))
+    .Select(value => new Document(Path.GetFullPath(value[0]), value.Length == 2 && value[1] == "true")).ToArray();
 GeneratorDriver driver = CSharpGeneratorDriver.Create(
     [new DocumentationGenerator().AsSourceGenerator()],
     documents,

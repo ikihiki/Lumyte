@@ -1,44 +1,26 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project>
+  <PropertyGroup>
+    <LumyteSamplePlatform Condition="'$(LumyteSamplePlatform)' == ''">Native</LumyteSamplePlatform>
+    <BaseIntermediateOutputPath>obj/$(LumyteSamplePlatform)/</BaseIntermediateOutputPath>
+    <BaseOutputPath>bin/$(LumyteSamplePlatform)/</BaseOutputPath>
+  </PropertyGroup>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" Condition="'$(LumyteSamplePlatform)' != 'Browser'" />
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk.WebAssembly" Condition="'$(LumyteSamplePlatform)' == 'Browser'" />
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**</DefaultItemExcludes>
     <IsPackable>false</IsPackable>
     <LumyteDocumentationMode>Programs</LumyteDocumentationMode>
   </PropertyGroup>
-  <ItemGroup>
-    <CompilerVisibleProperty Include="LumyteDocumentationMode" />
-    <AdditionalFiles Include="../../docs/features/ui/headless.md" />
-    <AdditionalFiles Include="../../docs/features/ui/functions.md" />
-    <AdditionalFiles Include="../../docs/features/ui/layout.md" />
-    <AdditionalFiles Include="../../docs/features/diagnostics/README.md" />
-    <AdditionalFiles Include="../../docs/features/execution/README.md" />
-    <AdditionalFiles Include="../../docs/features/composition/README.md" />
-    <AdditionalFiles Include="../../docs/features/input/README.md" />
-    <AdditionalFiles Include="../../docs/features/pipelines/README.md" />
-    <AdditionalFiles Include="../../docs/features/mathematics/README.md" />
-    <AdditionalFiles Include="../../docs/features/resources/README.md" />
-    <AdditionalFiles Include="../../docs/features/animation/*.md;../../docs/features/state-machines/README.md;../../docs/features/signals/async.md" />
-    <ProjectReference Include="../../tools/markdown/Lumyte.Documentation.Generators/Lumyte.Documentation.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="../../src/Core/Lumyte.StateMachines/Lumyte.StateMachines.csproj" />
-    <ProjectReference Include="../../src/Core/Lumyte.Signals/Lumyte.Signals.csproj" />
-    <ProjectReference Include="../../src/Animation/Lumyte.Animation/Lumyte.Animation.csproj" />
-    <ProjectReference Include="../../src/Core/Lumyte.Resources.DependencyInjection/Lumyte.Resources.DependencyInjection.csproj" />
-    <ProjectReference Include="../../src/Core/Lumyte.Memory.DependencyInjection/Lumyte.Memory.DependencyInjection.csproj" />
-    <ProjectReference Include="../../src/Platform/Lumyte.Resources.FileSystem/Lumyte.Resources.FileSystem.csproj" />
-    <ProjectReference Include="../../src/Core/Lumyte.Mathematics/Lumyte.Mathematics.csproj" />
-    <ProjectReference Include="../../src/Core/Lumyte.Pipelines/Lumyte.Pipelines.csproj" />
-    <ProjectReference Include="../../src/Core/Lumyte.Pipelines.Execution/Lumyte.Pipelines.Execution.csproj" />
-    <ProjectReference Include="../../src/Input/Lumyte.Input.Settings/Lumyte.Input.Settings.csproj" />
-    <ProjectReference Include="../../src/Core/Lumyte.Composition/Lumyte.Composition.csproj" />
-    <ProjectReference Include="../../src/Core/Lumyte.Composition.Generators/Lumyte.Composition.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="../../src/Core/Lumyte.Execution/Lumyte.Execution.csproj" />
-    <ProjectReference Include="../../src/Core/Lumyte.Execution.Generators/Lumyte.Execution.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" GlobalPropertiesToRemove="PublishAot;PublishTrimmed;RuntimeIdentifier;SelfContained" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.0" />
-    <ProjectReference Include="../../src/Diagnostics/Lumyte.Diagnostics/Lumyte.Diagnostics.csproj" />
-    <ProjectReference Include="../../src/Diagnostics/Lumyte.Diagnostics.Generators/Lumyte.Diagnostics.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="../../src/UI/Lumyte.UI.Application.Headless/Lumyte.UI.Application.Headless.csproj" />
-    <ProjectReference Include="../../src/UI/Lumyte.UI/Lumyte.UI.csproj" />
-  </ItemGroup>
+  <Import Project="Native.targets" Condition="'$(LumyteSamplePlatform)' == 'Native'" />
+  <Import Project="Aot.targets" Condition="'$(LumyteSamplePlatform)' == 'Aot'" />
+  <Import Project="Helper.targets" Condition="'$(LumyteSamplePlatform)' == 'Helper'" />
+  <Import Project="Probe.targets" Condition="'$(LumyteSamplePlatform)' == 'Probe'" />
+  <Import Project="Browser.targets" Condition="'$(LumyteSamplePlatform)' == 'Browser'" />
   <Import Project="../../tools/markdown/Documentation.Declarations.targets" />
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" Condition="'$(LumyteSamplePlatform)' != 'Browser'" />
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk.WebAssembly" Condition="'$(LumyteSamplePlatform)' == 'Browser'" />
 </Project>

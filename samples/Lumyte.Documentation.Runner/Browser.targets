@@ -1,0 +1,82 @@
+<Project>
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);LUMYTE_BROWSER_HOST</DefineConstants>
+    <EventSourceSupport>true</EventSourceSupport>
+  </PropertyGroup>
+  <ItemGroup>
+    <CompilerVisibleProperty Include="LumyteDocumentationMode" />
+    <AdditionalFiles Include="../../docs/features/signals/README.md;../../docs/features/graphics/drawing2d/shapes.md" />
+    <ProjectReference Include="../../tools/markdown/Lumyte.Documentation.Generators/Lumyte.Documentation.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../src/Core/Lumyte.Signals/Lumyte.Signals.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <ProjectReference Include="../../src/Graphics/Lumyte.Graphics.Drawing2D/Lumyte.Graphics.Drawing2D.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <ProjectReference Include="../../src/Graphics/Lumyte.Graphics.Browser/Lumyte.Graphics.Browser.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <ProjectReference Include="../../src/Graphics/Lumyte.Graphics.Generators/Lumyte.Graphics.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <Content Include="../../src/Graphics/Lumyte.Graphics.Browser/wwwroot/lumyte-graphics.js" Link="wwwroot/lumyte-graphics.js" CopyToPublishDirectory="PreserveNewest" />
+    <SlangShader Include="Assets/presentation/Shaders/present-vertex.slang" ResourceName="Lumyte.Documentation.present-vertex" Stage="vertex" Targets="wgsl" />
+    <SlangShader Include="Assets/presentation/Shaders/present-fragment.slang" ResourceName="Lumyte.Documentation.present-fragment" Stage="fragment" Targets="wgsl" />
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="LumyteDocumentationDeclarationsOnly" />
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="LumyteDocumentationCatalogOnly" />
+    <AdditionalFiles Include="../../docs/features/maps/fixture.md" LumyteDocumentationDeclarationsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/audio/contracts.md" LumyteDocumentationDeclarationsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/graphics/contracts.md" LumyteDocumentationDeclarationsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/ui/contracts.md" LumyteDocumentationDeclarationsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/ui/navigation.md" LumyteDocumentationDeclarationsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/ui/pages.md" LumyteDocumentationDeclarationsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/ui/transitions.md" LumyteDocumentationDeclarationsOnly="true" />
+    <AdditionalFiles Include="../../docs/features/audio/browser.md" />
+    <ProjectReference Include="../../src/Audio/Lumyte.Audio.Browser/Lumyte.Audio.Browser.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <AdditionalFiles Include="../../docs/features/audio/execution-browser.md" />
+    <ProjectReference Include="../../src/Audio/Lumyte.Audio.Execution/Lumyte.Audio.Execution.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <AdditionalFiles Include="../../docs/features/graphics/browser.md" />
+    <AdditionalFiles Include="../../docs/features/graphics/text-browser.md" />
+    <ProjectReference Include="../../src/Graphics/Lumyte.Graphics.Text.Parley/Lumyte.Graphics.Text.Parley.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <AdditionalFiles Include="../../docs/features/maps/browser.md" />
+    <ProjectReference Include="../../src/Core/Lumyte.Memory.DependencyInjection/Lumyte.Memory.DependencyInjection.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI.Application.Browser/Lumyte.UI.Application.Browser.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <ProjectReference Include="../../src/Maps/Lumyte.Maps.UI/Lumyte.Maps.UI.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <ProjectReference Include="../../src/Maps/Lumyte.Maps.Mvt/Lumyte.Maps.Mvt.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <AdditionalFiles Include="../../docs/features/ui/application-browser.md" />
+    <AdditionalFiles Include="../../docs/features/ui/browser.md" />
+    <ProjectReference Include="../../src/Diagnostics/Lumyte.Diagnostics.UI.Automation/Lumyte.Diagnostics.UI.Automation.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <ProjectReference Include="../../src/Diagnostics/Lumyte.Diagnostics.Transport.Http/Lumyte.Diagnostics.Transport.Http.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <ProjectReference Include="../../src/Platform/Lumyte.Platform.Browser/Lumyte.Platform.Browser.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <AdditionalFiles Include="../../docs/features/ui/navigation-browser.md" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI.Application.Navigation/Lumyte.UI.Application.Navigation.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <AdditionalFiles Include="../../docs/features/ui/pages-browser.md" />
+    <AdditionalFiles Include="../../docs/features/ui/transitions-browser.md" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI.Automation/Lumyte.UI.Automation.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <ProjectReference Include="../../src/Graphics/Lumyte.Resources.Graphics.Drawing2D.RenderGraph/Lumyte.Resources.Graphics.Drawing2D.RenderGraph.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI/Lumyte.UI.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <ProjectReference Include="../../src/Input/Lumyte.Input/Lumyte.Input.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <ProjectReference Include="../../src/Platform/Lumyte.Windowing/Lumyte.Windowing.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI.Windowing.Automation/Lumyte.UI.Windowing.Automation.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <SlangShader Include="Assets/ui-contracts/Shaders/present-vertex.slang" ResourceName="Lumyte.UI.Sample.present-vertex" Stage="vertex" Targets="wgsl" />
+    <SlangShader Include="Assets/ui-contracts/Shaders/present-fragment.slang" ResourceName="Lumyte.UI.Sample.present-fragment" Stage="fragment" Targets="wgsl" />
+    <ProjectReference Include="../../src/Graphics/Lumyte.Graphics.RenderGraph/Lumyte.Graphics.RenderGraph.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <ProjectReference Include="../../src/Graphics/Lumyte.Graphics.Abstractions/Lumyte.Graphics.Abstractions.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/advanced-vertex.slang" ResourceName="Lumyte.Shaders.advanced-vertex" Stage="vertex" Targets="wgsl" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/indirect-generate.slang" ResourceName="Lumyte.Shaders.indirect-generate" Stage="compute" Targets="wgsl" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/indirect-execute.slang" ResourceName="Lumyte.Shaders.indirect-execute" Stage="compute" Targets="wgsl" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-cycle-vertex.slang" ResourceName="Lumyte.Shaders.binding-cycle-vertex" Stage="vertex" Targets="wgsl" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-cycle-fragment.slang" ResourceName="Lumyte.Shaders.binding-cycle-fragment" Stage="fragment" Targets="wgsl" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-layout.slang" ResourceName="Lumyte.Shaders.binding-layout" Stage="compute" Targets="wgsl" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-ranges.slang" ResourceName="Lumyte.Shaders.binding-ranges" Stage="compute" Targets="wgsl" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-mismatch-vertex.slang" ResourceName="Lumyte.Shaders.binding-mismatch-vertex" Stage="vertex" Targets="wgsl" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-mismatch-fragment.slang" ResourceName="Lumyte.Shaders.binding-mismatch-fragment" Stage="fragment" Targets="wgsl" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-camera.slang" ResourceName="Lumyte.Shaders.binding-camera" Stage="fragment" Targets="wgsl" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-fragment.slang" ResourceName="Lumyte.Shaders.binding-fragment" Stage="fragment" Targets="wgsl" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-compute.slang" ResourceName="Lumyte.Shaders.binding-compute" Stage="compute" Targets="wgsl" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/fullscreen-vertex.slang" ResourceName="Lumyte.Shaders.fullscreen-vertex" Stage="vertex" Targets="wgsl" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/color-fragment.slang" ResourceName="Lumyte.Shaders.color-fragment" Stage="fragment" Targets="wgsl" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/empty-compute.slang" ResourceName="Lumyte.Shaders.empty-compute" Stage="compute" Targets="wgsl" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/increment.slang" ResourceName="Lumyte.Shaders.increment" Targets="wgsl" />
+    <ProjectReference Include="../../src/Audio/Lumyte.Audio.Abstractions/Lumyte.Audio.Abstractions.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <EmbeddedResource Include="Assets/text-browser/Fonts/DejaVuSans.ttf" LogicalName="Lumyte.Parley.Sample.DejaVuSans.ttf" />
+    <EmbeddedResource Include="Assets/text-browser/Fonts/NotoSansJP.subset.ttf" LogicalName="Lumyte.Parley.Sample.NotoSansJP.ttf" />
+    <EmbeddedResource Include="Assets/text-browser/Fonts/ColorFontTest.ttf" LogicalName="Lumyte.Parley.Sample.ColorFontTest.ttf" />
+    <EmbeddedResource Include="../../tests/Graphics/Lumyte.Graphics.Text.Parley.Tests/Fonts/NotoSansKhmer-Regular.ttf" LogicalName="Lumyte.Parley.Sample.NotoSansKhmer.ttf" />
+    <Compile Remove="Host/Native/**/*.cs" />
+  </ItemGroup>
+  <Import Project="../../tools/shaders/Slang.targets" />
+  <Import Project="../../build/Targets/ParleyBrowser.targets" />
+</Project>
