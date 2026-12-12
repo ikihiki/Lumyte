@@ -326,7 +326,7 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
     private void AppendRun(GraphicsPipelineBuilder builder, RunPlan plan, Placement[] run, DrawingTarget2D target, CancellationToken token)
     {
         Admission admission = _admission!;
-        Batch? batch = AcquireBatch(plan, run, admission, token);
+        BatchRun? batch = AcquireBatch(plan, run, admission, token);
         DrawingPacketRange2D[] streams = batch?.Streams ?? plan.Streams;
         DrawingPacketRange2D[] uploads = streams.Where(range => !range.Resident && !admission.Uploads.ContainsKey(range)).ToArray();
         if (uploads.Length != 0)
@@ -361,7 +361,7 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
             {
                 batch.Draw(encoder, target);
                 recordCount = checked((int)batch.RecordCount);
-                drawCount = 1;
+                drawCount = batch.DrawCount;
             }
             else
             {
@@ -610,7 +610,7 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
 
         internal Dictionary<DrawingPacketRange2D, GraphicsPipelinePass> Uploads { get; } = [];
 
-        internal List<Batch> Batches { get; } = [];
+        internal List<BatchRun> Batches { get; } = [];
 
         public void Validate()
         {
@@ -634,7 +634,7 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
 
         internal void ReleaseBatches()
         {
-            foreach (Batch batch in Batches)
+            foreach (BatchRun batch in Batches)
             {
                 batch.Release();
             }
