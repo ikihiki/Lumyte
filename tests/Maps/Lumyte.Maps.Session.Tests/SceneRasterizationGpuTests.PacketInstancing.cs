@@ -67,12 +67,19 @@ public sealed partial class SceneRasterizationGpuTests
             DrawingNodeId2D blueNode = viewport.Insert(1, second, new(-4, -4, 80, 52));
             viewport.SetWorldOffset(red, new(4.5, 6.25));
             viewport.SetWorldOffset(blueNode, new(13.25, 19.5));
+            for (int index = 0; index < 6; index++)
+            {
+                DrawingNodeId2D label = viewport.Insert(index + 2, index % 2 == 0 ? first : second, new(-4, -4, 80, 52));
+                viewport.SetWorldOffset(label, new(9.5 + (index * 3.25), 11.75 + (index * 2.5)));
+            }
+
             var initialized = new HashSet<IGraphicsTexture>();
             int frame = 0;
-            foreach (DrawingCamera2D camera in new DrawingCamera2D[] { new(0, 0, 1), new(3.25, -2.5, 1), new(1.125, 0.75, 1.35), new(0, 0, 1) })
+            foreach (DrawingCamera2D camera in new DrawingCamera2D[] { new(0, 0, 1), new(3.25, -2.5, 1), new(3.25, -2.5, 1), new(1.125, 0.75, 1.35), new(0, 0, 1) })
             {
                 viewport.SetCamera(camera);
-                scene.Move(red, viewport.Node, frame++ % 2);
+                scene.Move(red, viewport.Node, frame / 4);
+                frame++;
                 Environment.SetEnvironmentVariable("LUMYTE_PACKET_DRAW_MODE", "Scalar");
                 events.Reset();
                 byte[] expected = await RenderPacketsAsync(referenceSession, scalarRenderer, expectedTexture);
@@ -84,6 +91,11 @@ public sealed partial class SceneRasterizationGpuTests
                 byte[] actual = await RenderPacketsAsync(session, actualRenderer, actualTexture);
                 Assert.Equal(scalarRecords, events.Records);
                 Assert.InRange(events.Draws, 1, scalarDraws - 1);
+                if (frame is 2 or 3 or 4)
+                {
+                    Assert.Equal(1, events.Draws);
+                }
+
                 Assert.Equal(expected, actual);
             }
 

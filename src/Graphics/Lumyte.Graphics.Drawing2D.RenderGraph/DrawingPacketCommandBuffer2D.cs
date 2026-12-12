@@ -6,7 +6,7 @@ using Lumyte.Mathematics.Colors;
 namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 
 // Immutable packet data lives in shared GPU pages; the frame carries only ordered references and placement.
-internal sealed class DrawingPacketCommandBuffer2D(GraphicsRendererStorage owner, DrawingComponentPolicy2D policy) : IDrawingSceneComponentState2D
+internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStorage owner, DrawingComponentPolicy2D policy) : IDrawingSceneComponentState2D
 {
     private readonly GraphicsRendererStorage _storage = owner;
     private readonly bool _scalarDraw = Environment.GetEnvironmentVariable("LUMYTE_PACKET_DRAW_MODE") == "Scalar";
@@ -67,6 +67,8 @@ internal sealed class DrawingPacketCommandBuffer2D(GraphicsRendererStorage owner
             {
                 range.Complete();
             }
+
+            admission.ReleaseBatches();
         }
 
         _recorded = null;
@@ -85,12 +87,14 @@ internal sealed class DrawingPacketCommandBuffer2D(GraphicsRendererStorage owner
         if (_admission is null || !_admission.Builder.TryGetTarget(out GraphicsPipelineBuilder? previous) || !ReferenceEquals(previous, builder))
         {
             _admission = new(builder);
+            _admissionNumber++;
             builder.Retain(_admission);
             var live = source.Entries.Select(entry => entry.Node).ToHashSet();
             foreach (DrawingNodeId2D id in _packets.Keys.Where(id => !live.Contains(id)).ToArray())
             {
-                ClearRunPlans();
-                _packets[id].Dispose();
+                Packet removed = _packets[id];
+                DropPacketPlans(removed);
+                removed.Dispose();
                 _packets.Remove(id);
             }
         }
@@ -141,7 +145,7 @@ internal sealed class DrawingPacketCommandBuffer2D(GraphicsRendererStorage owner
             if (run.Count != 0)
             {
                 RunPlan plan = GetRunPlan(run);
-                AppendRun(builder, plan, run.ToArray(), target);
+                AppendRun(builder, plan, run.ToArray(), target, token);
                 run.Clear();
             }
         }
@@ -172,6 +176,19 @@ internal sealed class DrawingPacketCommandBuffer2D(GraphicsRendererStorage owner
 
     private Packet? GetPacket(DrawingSceneEntry2D entry, DrawingTarget2D target, DrawingPipelineResources2D resources, DeviceCaps caps, CancellationToken token)
     {
+        try
+        {
+            return PreparePacket(entry, target, resources, caps, token);
+        }
+        catch (InvalidOperationException failure) when (_allowBatch && !_batchSuspended && GraphicsResidentBudget.IsExceeded(failure))
+        {
+            SuspendBatching();
+            return PreparePacket(entry, target, resources, caps, token);
+        }
+    }
+
+    private Packet? PreparePacket(DrawingSceneEntry2D entry, DrawingTarget2D target, DrawingPipelineResources2D resources, DeviceCaps caps, CancellationToken token)
+    {
         if (entry.ViewportBounds is null || entry.LocalGeometryBounds is not { Width: > 0, Height: > 0 } bounds
             || entry.GeometryClip is not null || entry.FixedGeometryClips is { Count: > 0 })
         {
@@ -187,7 +204,7 @@ internal sealed class DrawingPacketCommandBuffer2D(GraphicsRendererStorage owner
 
         if (existing is not null)
         {
-            ClearRunPlans();
+            DropPacketPlans(existing);
             existing.Dispose();
             _packets.Remove(entry.Node);
         }
@@ -266,6 +283,7 @@ internal sealed class DrawingPacketCommandBuffer2D(GraphicsRendererStorage owner
             if (existing.Matches(placements))
             {
                 RunPlanReuseCount++;
+                existing.Reused = true;
                 return existing;
             }
 
@@ -305,10 +323,12 @@ internal sealed class DrawingPacketCommandBuffer2D(GraphicsRendererStorage owner
         _runPlanBytes = 0;
     }
 
-    private void AppendRun(GraphicsPipelineBuilder builder, RunPlan plan, Placement[] run, DrawingTarget2D target)
+    private void AppendRun(GraphicsPipelineBuilder builder, RunPlan plan, Placement[] run, DrawingTarget2D target, CancellationToken token)
     {
         Admission admission = _admission!;
-        DrawingPacketRange2D[] uploads = plan.Streams.Where(range => !range.Resident && !admission.Uploads.ContainsKey(range)).ToArray();
+        Batch? batch = AcquireBatch(plan, run, admission, token);
+        DrawingPacketRange2D[] streams = batch?.Streams ?? plan.Streams;
+        DrawingPacketRange2D[] uploads = streams.Where(range => !range.Resident && !admission.Uploads.ContainsKey(range)).ToArray();
         if (uploads.Length != 0)
         {
             GraphicsPipelinePass copy = builder.AddPass("drawing2d.packet-upload", context =>
@@ -337,34 +357,43 @@ internal sealed class DrawingPacketCommandBuffer2D(GraphicsRendererStorage owner
             encoder.SetBlendConstant(default);
             encoder.SetStencilReference(0);
             int recordCount = 0, drawCount = 0;
-            foreach (Placement placement in run)
+            if (batch is not null)
             {
-                Packet packet = placement.Packet;
-                Matrix3x2 forward = placement.Forward, clip = placement.Clip;
-                Rect2D bounds = placement.Bounds;
-                foreach (Page page in packet.Pages)
+                batch.Draw(encoder, target);
+                recordCount = checked((int)batch.RecordCount);
+                drawCount = 1;
+            }
+            else
+            {
+                foreach (Placement placement in run)
                 {
-                    encoder.SetPipeline(page.Pipeline);
-                    var arguments = new DrawRangeArguments2D<DrawImageMetadata2D>(page.Records!, page.Metadata!, 0, page.Count, new(target.Description.Width, target.Description.Height), target.PixelOrigin, 0, 2)
+                    Packet packet = placement.Packet;
+                    Matrix3x2 forward = placement.Forward, clip = placement.Clip;
+                    Rect2D bounds = placement.Bounds;
+                    foreach (Page page in packet.Pages)
                     {
-                        PlacementLinear = new(forward.M11, forward.M12, forward.M21, forward.M22),
-                        PlacementOffset = new(forward.M31, forward.M32, clip.M31, clip.M32),
-                        ViewportLinear = new(clip.M11, clip.M12, clip.M21, clip.M22),
-                        ViewportBounds = new(bounds.X, bounds.Y, bounds.X + bounds.Width, bounds.Y + bounds.Height),
-                    };
-                    recordCount += checked((int)page.Count);
-                    if (!_scalarDraw && context.DeviceTarget is ShaderTarget.SpirV or ShaderTarget.Dxil)
-                    {
-                        page.Bindings.Draw(encoder, in arguments, 6, page.Count);
-                        drawCount++;
-                    }
-                    else
-                    {
-                        for (uint index = 0; index < page.Count; index++)
+                        encoder.SetPipeline(page.Pipeline);
+                        var arguments = new DrawRangeArguments2D<DrawImageMetadata2D>(page.Records!, page.Metadata!, 0, page.Count, new(target.Description.Width, target.Description.Height), target.PixelOrigin, 0, 2)
                         {
-                            DrawRangeArguments2D<DrawImageMetadata2D> selected = arguments with { FirstRecord = index, RecordCount = 1 };
-                            page.Bindings.Draw(encoder, in selected, 6);
+                            PlacementLinear = new(forward.M11, forward.M12, forward.M21, forward.M22),
+                            PlacementOffset = new(forward.M31, forward.M32, clip.M31, clip.M32),
+                            ViewportLinear = new(clip.M11, clip.M12, clip.M21, clip.M22),
+                            ViewportBounds = new(bounds.X, bounds.Y, bounds.X + bounds.Width, bounds.Y + bounds.Height),
+                        };
+                        recordCount += checked((int)page.Count);
+                        if (!_scalarDraw && context.DeviceTarget is ShaderTarget.SpirV or ShaderTarget.Dxil)
+                        {
+                            page.Bindings.Draw(encoder, in arguments, 6, page.Count);
                             drawCount++;
+                        }
+                        else
+                        {
+                            for (uint index = 0; index < page.Count; index++)
+                            {
+                                DrawRangeArguments2D<DrawImageMetadata2D> selected = arguments with { FirstRecord = index, RecordCount = 1 };
+                                page.Bindings.Draw(encoder, in selected, 6);
+                                drawCount++;
+                            }
                         }
                     }
                 }
@@ -377,7 +406,7 @@ internal sealed class DrawingPacketCommandBuffer2D(GraphicsRendererStorage owner
             }
         }).UseTexture(texture, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorRead | ResourceAccess.ColorWrite));
         var reads = new HashSet<object>(ReferenceEqualityComparer.Instance);
-        foreach (DrawingPacketRange2D range in plan.Streams)
+        foreach (DrawingPacketRange2D range in streams)
         {
             range.Declare(builder, draw, false, reads);
         }
@@ -391,6 +420,8 @@ internal sealed class DrawingPacketCommandBuffer2D(GraphicsRendererStorage owner
 
     private void Clear()
     {
+        RetireBatch();
+        _batchSuspended = false;
         ClearRunPlans();
         foreach (Packet packet in _packets.Values)
         {
@@ -427,6 +458,10 @@ internal sealed class DrawingPacketCommandBuffer2D(GraphicsRendererStorage owner
 
     private sealed record RunPlan(Packet[] Packets, DrawingPacketRange2D[] Streams, IGraphicsTextureView[] Views, long Bytes)
     {
+        internal bool Reused { get; set; }
+
+        internal bool BatchUnsupported { get; set; }
+
         internal bool Matches(IReadOnlyList<Placement> placements)
         {
             if (Packets.Length != placements.Count)
@@ -469,6 +504,7 @@ internal sealed class DrawingPacketCommandBuffer2D(GraphicsRendererStorage owner
     private sealed class Page : IDisposable
     {
         private readonly ArgumentTablePlan _plan;
+        private IDisposable? _analysisBudget;
 
         internal Page(DrawingPacketCommandBuffer2D owner, DrawingPageAnalysis2D page, DrawingRecordCompilation2D definition, List<IGraphicsTextureView> views, IGraphicsPipeline pipeline, CancellationToken token)
         {
@@ -479,6 +515,13 @@ internal sealed class DrawingPacketCommandBuffer2D(GraphicsRendererStorage owner
             Bindings = _plan.CreateShaderResources();
             try
             {
+                _analysisBudget = owner.ReserveBatchSource(page);
+                if (_analysisBudget is not null)
+                {
+                    Analysis = page;
+                    BatchBindings = new();
+                }
+
                 DrawingPacketArena2D<DrawRecord2D>.Range records = owner._records!.Rent(Count, () => page.Records);
                 Streams.Add(records);
                 Bindings.RegisterBuffer(records.Data, reference => Records = reference);
@@ -502,6 +545,7 @@ internal sealed class DrawingPacketCommandBuffer2D(GraphicsRendererStorage owner
                         owner._samplers.Add(description, sampler);
                     }
 
+                    BatchBindings?.TryAdd(new(reference.Texture, reference.Sampler), (views[reference.Texture], sampler));
                     Bindings.RegisterSampler(sampler, resolved => imageValues[descriptor] = imageValues[descriptor] with { Sampler = resolved });
                 }
 
@@ -521,6 +565,10 @@ internal sealed class DrawingPacketCommandBuffer2D(GraphicsRendererStorage owner
             }
         }
 
+        internal DrawingPageAnalysis2D? Analysis { get; private set; }
+
+        internal Dictionary<DistanceFieldBindingSource2D, (IGraphicsTextureView View, IGraphicsSampler Sampler)>? BatchBindings { get; private set; }
+
         internal IGraphicsPipeline Pipeline { get; }
 
         internal uint Count { get; }
@@ -538,10 +586,19 @@ internal sealed class DrawingPacketCommandBuffer2D(GraphicsRendererStorage owner
         public void Dispose()
         {
             _plan.Dispose();
+            ReleaseBatchSource();
             foreach (DrawingPacketRange2D range in Streams)
             {
                 range.Dispose();
             }
+        }
+
+        internal void ReleaseBatchSource()
+        {
+            Analysis = null;
+            BatchBindings = null;
+            _analysisBudget?.Dispose();
+            _analysisBudget = null;
         }
     }
 
@@ -552,6 +609,8 @@ internal sealed class DrawingPacketCommandBuffer2D(GraphicsRendererStorage owner
         internal WeakReference<GraphicsPipelineBuilder> Builder { get; } = new(builder);
 
         internal Dictionary<DrawingPacketRange2D, GraphicsPipelinePass> Uploads { get; } = [];
+
+        internal List<Batch> Batches { get; } = [];
 
         public void Validate()
         {
@@ -571,8 +630,16 @@ internal sealed class DrawingPacketCommandBuffer2D(GraphicsRendererStorage owner
             }
         }
 
-        public void Dispose()
+        public void Dispose() => ReleaseBatches();
+
+        internal void ReleaseBatches()
         {
+            foreach (Batch batch in Batches)
+            {
+                batch.Release();
+            }
+
+            Batches.Clear();
         }
     }
 }
