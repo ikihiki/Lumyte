@@ -174,7 +174,7 @@ public sealed partial class MapSession
                             {
                                 activeLabels.Add(label.Key);
                                 Vector2 origin = label.Origin + new Vector2((float)labelDx, (float)labelDy);
-                                UpdateSceneLabel(drawing, label.Key, label.Layout, label.Style, origin, label.Curved, label.WorldOrigin, labelOrder++, activeLabels, active);
+                                UpdateSceneLabel(drawing, label, origin, labelOrder++, activeLabels, active);
                             }
 
                             continue;

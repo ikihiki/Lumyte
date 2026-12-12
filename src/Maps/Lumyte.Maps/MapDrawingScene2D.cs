@@ -56,6 +56,7 @@ public sealed class MapDrawingScene2D : IDisposable
     public Vector2 ViewportSize => RequestedSize;
 
     /// <summary>Gets or sets the borrowed text asset owner; null preserves vector text recording.</summary>
+    /// <remarks>The owner advances text preparation between updates. The map only publishes completed recordings.</remarks>
     public TextDrawingContext2D? TextContext { get; set; }
 
     /// <summary>Gets or sets the finite positive logical-to-physical label scale.</summary>
@@ -160,13 +161,12 @@ public sealed class MapDrawingScene2D : IDisposable
                     continue;
                 }
 
-                if (label.PendingText is null && label.TextRevision == text.Revision && label.TextScale == TextPhysicalScale)
+                if (label.PendingText is null && ReferenceEquals(label.TextOwner, text) && label.TextScale == TextPhysicalScale)
                 {
                     continue;
                 }
 
                 var effect = new GlyphRunStyle2D { HaloWidth = style.HaloWidth, HaloColor = style.HaloColor };
-                text.Prepare(label.Run, TextPhysicalScale, effect);
                 if (text.TryGetDrawing(label.Run, out DrawList2D? content, TextPhysicalScale, effect))
                 {
                     bool changed = label.PendingText is not null || !ReferenceEquals(content, label.TextDrawing);
@@ -181,17 +181,21 @@ public sealed class MapDrawingScene2D : IDisposable
                     }
 
                     label.TextDrawing = content;
-                    label.TextRevision = text.Revision;
+                    label.TextOwner = text;
                     label.TextScale = TextPhysicalScale;
                     if (changed)
                     {
                         LabelContentBuilds++;
                     }
                 }
-                else if (label.PendingText is null)
+                else
                 {
-                    label.PendingText = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                    LabelViewports[key.Pass].QueueContent(label.Node, label.PendingText.Task, label.Bounds);
+                    text.Prepare(label.Run, TextPhysicalScale, effect);
+                    if (label.PendingText is null)
+                    {
+                        label.PendingText = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                        LabelViewports[key.Pass].QueueContent(label.Node, label.PendingText.Task, label.Bounds);
+                    }
                 }
             }
 
@@ -281,7 +285,7 @@ public sealed class MapDrawingScene2D : IDisposable
 
         internal TaskCompletionSource<DrawList2D>? PendingText { get; set; }
 
-        internal ulong TextRevision { get; set; }
+        internal TextDrawingContext2D? TextOwner { get; set; }
 
         internal float TextScale { get; set; }
 

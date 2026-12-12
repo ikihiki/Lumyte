@@ -10,8 +10,12 @@ public sealed partial class MapSession
 {
     private static readonly ConditionalWeakTable<MapLabelStyle, GlyphRunStyle2D> _sceneLabelEffects = new();
 
-    private static void UpdateSceneLabel(MapDrawingScene2D drawing, MapDrawingScene2D.LabelKey key, TextLayout2D layout, MapLabelStyle style, Vector2 origin, GlyphPlacement[]? curved, DrawingOffset2D worldOrigin, int order, HashSet<MapDrawingScene2D.LabelKey> activeLabels, HashSet<MapDrawingScene2D.TileKey> activeTiles)
+    private static void UpdateSceneLabel(MapDrawingScene2D drawing, ScenePlannedLabel planned, Vector2 origin, int order, HashSet<MapDrawingScene2D.LabelKey> activeLabels, HashSet<MapDrawingScene2D.TileKey> activeTiles)
     {
+        MapDrawingScene2D.LabelKey key = planned.Key;
+        TextLayout2D layout = planned.Layout;
+        MapLabelStyle style = planned.Style;
+        GlyphPlacement[]? curved = planned.Curved;
         DrawingViewport2D viewport = drawing.LabelViewports[key.Pass];
         Matrix3x2[]? local = null;
         if (curved is not null)
@@ -28,19 +32,14 @@ public sealed partial class MapSession
             GlyphRunStyle2D effect = _sceneLabelEffects.GetValue(style, value => new() { HaloWidth = value.HaloWidth, HaloColor = value.HaloColor });
             GlyphRun2D? textRun = null;
             DrawList2D? textDrawing = null;
-            if (drawing.TextContext is { } text && layout.GlyphRun is { } shared)
+            if (drawing.TextContext is { } text && layout.GlyphRun is not null)
             {
                 if (label is not null && ReferenceEquals(label.Layout, layout) && SamePlacements(label.Placements, local))
                 {
                     textRun = label.Run;
                 }
 
-                if (textRun is null)
-                {
-                    textRun = curved is null ? shared : new(shared.Glyphs.Select((glyph, index) => glyph with { Transform = glyph.Transform * local![index] }).ToArray(), shared.Paint);
-                }
-
-                text.Prepare(textRun, drawing.TextPhysicalScale, effect);
+                textRun ??= planned.GetDrawingRun()!;
                 if (text.TryGetDrawing(textRun, out textDrawing, drawing.TextPhysicalScale, effect))
                 {
                     canvas.DrawContent(textDrawing);
@@ -94,6 +93,11 @@ public sealed partial class MapSession
                 }
             }
 
+            if (textRun is not null && textDrawing is null)
+            {
+                drawing.TextContext!.Prepare(textRun, drawing.TextPhysicalScale, effect);
+            }
+
             DrawList2D content = canvas.End();
             long bytes = checked(512L + layout.Geometry.Sum(glyph => 128L + (glyph.Path.Segments.Count * 64L)) + ((local?.Length ?? 0) * 32L));
             long previous = label?.Bytes ?? 0;
@@ -132,7 +136,7 @@ public sealed partial class MapSession
 
             DrawList2D? retainedDrawing = label?.TextDrawing;
             label?.PendingText?.TrySetCanceled();
-            label = new(node, layout, style, local, bytes) { TextRevision = drawing.TextContext?.Revision ?? 0, TextScale = drawing.TextPhysicalScale, Run = textRun, TextDrawing = textDrawing ?? retainedDrawing, Bounds = bounds };
+            label = new(node, layout, style, local, bytes) { TextOwner = drawing.TextContext, TextScale = drawing.TextPhysicalScale, Run = textRun, TextDrawing = textDrawing ?? retainedDrawing, Bounds = bounds };
             if (textRun is not null && textDrawing is null)
             {
                 label.PendingText = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -147,7 +151,7 @@ public sealed partial class MapSession
         label!.LastUse = ++drawing.Clock;
         label.Origin = new(origin.X, origin.Y);
         drawing.Scene.Move(label.Node, viewport.Node, order);
-        viewport.SetWorldOffset(label.Node, worldOrigin);
+        viewport.SetWorldOffset(label.Node, planned.WorldOrigin);
     }
 
     private static bool SamePlacements(Matrix3x2[]? first, Matrix3x2[]? second)
@@ -188,15 +192,17 @@ public sealed partial class MapSession
         bool ready = true;
         foreach (ScenePlannedLabel label in plan.Labels.Labels)
         {
-            if (label.Layout.GlyphRun is not { } shared)
+            if (label.GetDrawingRun() is not { } run)
             {
                 continue;
             }
 
-            GlyphRun2D run = label.Curved is null ? shared : new(shared.Glyphs.Select((glyph, index) => glyph with { Transform = glyph.Transform * label.Curved[index].Transform }).ToArray(), shared.Paint);
             GlyphRunStyle2D effect = _sceneLabelEffects.GetValue(label.Style, value => new() { HaloWidth = value.HaloWidth, HaloColor = value.HaloColor });
-            text.Prepare(run, drawing.TextPhysicalScale, effect);
-            ready &= text.TryGetDrawing(run, out _, drawing.TextPhysicalScale, effect);
+            if (!text.TryGetDrawing(run, out _, drawing.TextPhysicalScale, effect))
+            {
+                text.Prepare(run, drawing.TextPhysicalScale, effect);
+                ready = false;
+            }
         }
 
         return ready;

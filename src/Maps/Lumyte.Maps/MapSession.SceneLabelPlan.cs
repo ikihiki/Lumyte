@@ -65,7 +65,22 @@ public sealed partial class MapSession
 
     private sealed record SceneLabelInput(int Pass, MapTileContent Source, MapTileId SourceId, MapTileId Owner, MapStyleLayer Paint, Placement Placement, int Copies, LabelFeatureCandidate[]? Candidates, double Zoom);
 
-    private sealed record ScenePlannedLabel(MapDrawingScene2D.LabelKey Key, TextLayout2D Layout, MapLabelStyle Style, Vector2 Origin, GlyphPlacement[]? Curved, DrawingOffset2D WorldOrigin);
+    private sealed record ScenePlannedLabel(MapDrawingScene2D.LabelKey Key, TextLayout2D Layout, MapLabelStyle Style, Vector2 Origin, GlyphPlacement[]? Curved, DrawingOffset2D WorldOrigin)
+    {
+        private GlyphRun2D? _placedRun;
+
+        internal GlyphRun2D? GetDrawingRun()
+        {
+            GlyphRun2D? shared = Layout.GlyphRun;
+            GlyphPlacement[]? curved = Curved;
+            if (shared is null || curved is null)
+            {
+                return shared;
+            }
+
+            return _placedRun ??= new(shared.Glyphs.Select((glyph, index) => glyph with { Transform = glyph.Transform * curved[index].Transform }).ToArray(), shared.Paint);
+        }
+    }
 
     private sealed record SceneLabelPlan(ScenePlannedLabel[] Labels, double MarginX, double MarginY, long Bytes);
 }

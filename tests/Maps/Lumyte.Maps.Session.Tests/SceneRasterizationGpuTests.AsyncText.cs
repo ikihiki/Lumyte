@@ -61,8 +61,76 @@ public sealed partial class SceneRasterizationGpuTests
         Assert.Same(drawing, await text.GetDrawingAsync(run));
         Assert.Equal(generations, text.Statistics.Generations);
         var oversized = new GlyphRun2D([new(shape, Matrix3x2.CreateScale(100)) { Unicode = new(source, 192) }], run.Paint);
+        Assert.False(text.TryGetDrawing(oversized, out _));
+        text.Prepare(oversized);
+        Assert.False(text.TryGetDrawing(oversized, out _));
+        await text.AdvanceAsync();
         Assert.True(text.TryGetDrawing(oversized, out _));
         Assert.Equal(0, text.Statistics.PendingBlocks);
+    }
+
+    /// <summary>Fixed and variable styles only publish complete commands, and keep exact logical layout sizes.</summary>
+    /// <returns>The prepared drawing assertions.</returns>
+    [MapGpuFact]
+    [Trait("Execution", "Gpu")]
+    public async Task StringDrawingStylesDoNotPrepareOnLookupAsync()
+    {
+        using var device = Direct3D12Device.Create(new());
+        await using var context = new TextDrawingContext2D(device, new() { UseDistanceFields = false, PacketCacheThreshold = 1 });
+        int shapeCalls = 0;
+        var fixedStyle = new FixedSizeTextStyle2D(context, Shape, 12);
+        var variableStyle = new VariableSizeTextStyle2D(context, Shape);
+        Assert.False(fixedStyle.TryGetDrawing("label", 1, out _));
+        Assert.False(variableStyle.TryGetDrawing("label", 13, 1, out _));
+        Assert.Equal(0, shapeCalls);
+
+        fixedStyle.Prepare("label");
+        variableStyle.Prepare("label", 12.5f);
+        Assert.False(fixedStyle.TryGetDrawing("label", 1, out _));
+        Assert.False(variableStyle.TryGetDrawing("label", 12.5f, 1, out _));
+        Assert.Equal(0, context.Statistics.RunBuilds);
+
+        await context.AdvanceAsync();
+        Assert.True(fixedStyle.TryGetDrawing("label", 1, out PreparedText2D fixedText));
+        Assert.True(variableStyle.TryGetDrawing("label", 12.5f, 1, out PreparedText2D variableText));
+        Assert.Equal(12f, fixedText.AdvanceBounds.Width);
+        Assert.Equal(12.5f, variableText.AdvanceBounds.Width);
+        Assert.False(variableStyle.TryGetDrawing("label", 12.6f, 1, out _));
+        Assert.False(fixedStyle.TryGetDrawing("label", 2, out _));
+        Assert.Equal(2, shapeCalls);
+        Assert.Same(fixedText.Commands, (await fixedStyle.GetDrawingAsync("label")).Commands);
+
+        PreparedText2D larger = await variableStyle.GetDrawingAsync("label", 12.6f);
+        Assert.Equal(12.6f, larger.AdvanceBounds.Width);
+        Assert.Equal(3, shapeCalls);
+        Assert.True(fixedStyle.TryGetDrawing("label", 1, out PreparedText2D retained));
+        Assert.Same(fixedText.Commands, retained.Commands);
+        using var scene = new DrawingScene2D();
+        scene.Insert(scene.Root, 0, retained.Commands);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        bool allReady = true;
+        for (int index = 0; index < 100; index++)
+        {
+            allReady &= fixedStyle.TryGetDrawing("label", 1, out _);
+            allReady &= variableStyle.TryGetDrawing("label", 12.6f, 1, out _);
+        }
+
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.True(allReady);
+        Assert.Equal(0, allocated);
+
+        TextLayout2D Shape(string value, float size)
+        {
+            shapeCalls++;
+            var builder = new PathBuilder2D();
+            builder.MoveTo(new(0, 0));
+            builder.LineTo(new(size, 0));
+            builder.LineTo(new(size, size));
+            builder.Close();
+            var bounds = new Rect2D(0, 0, size, size);
+            return TextLayout2D.FromDrawings(value, bounds, bounds, 1, [new TextGeometry2D(builder.Build(), PaintGraph2D.Solid(new(1, 1, 1, 1)))]);
+        }
     }
 
     private sealed class QueuedUnicodeSource(GlyphShape2D shape, ManualResetEventSlim gate) : UnicodeGlyphSource2D

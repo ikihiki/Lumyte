@@ -11,14 +11,15 @@ using Microsoft.Extensions.DependencyInjection;
 
 if (args.FirstOrDefault() == "--moving-text")
 {
-    if (args.Length != 5
+    if (args.Length is < 5 or > 6
+        || (args.Length == 6 && args[5] is not ("fixed" or "variable"))
         || !int.TryParse(args[3], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int labels)
         || !int.TryParse(args[4], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int frames))
     {
-        throw new ArgumentException("Use --moving-text <font-file> <output-directory> <label-count> <moving-frames>.");
+        throw new ArgumentException("Use --moving-text <font-file> <output-directory> <label-count> <moving-frames> [fixed|variable].");
     }
 
-    await MovingTextSample.RunAsync(args[1], args[2], labels, frames);
+    await MovingTextSample.RunAsync(args[1], args[2], labels, frames, args.Length == 6 && args[5] == "variable");
     return;
 }
 

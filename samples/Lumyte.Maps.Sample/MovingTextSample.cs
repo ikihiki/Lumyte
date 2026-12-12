@@ -20,7 +20,7 @@ internal static class MovingTextSample
     private const int Width = 1536;
     private const int Height = 1020;
 
-    internal static async Task RunAsync(string fontPath, string outputDirectory, int labelCount, int movingFrames)
+    internal static async Task RunAsync(string fontPath, string outputDirectory, int labelCount, int movingFrames, bool variableSize)
     {
         if (labelCount is < 1 or > Columns * Rows || movingFrames is < 1 or > 3600)
         {
@@ -46,23 +46,34 @@ internal static class MovingTextSample
         using var scene = new DrawingScene2D();
         DrawingNodeId2D group = scene.AddGroup(scene.Root, 0);
         DrawingViewport2D viewport = scene.AddViewport(group, 0, new(0, 0, Width, Height));
-        var runs = new GlyphRun2D[labelCount];
+        FixedSizeTextStyle2D? fixedStyle = variableSize ? null : engine.CreateFixedSizeStyle(text, options, ink, halo);
+        VariableSizeTextStyle2D? variableStyle = variableSize ? engine.CreateVariableSizeStyle(text, options, ink, halo) : null;
+        string[] labels = new string[labelCount];
         long preparation = Stopwatch.GetTimestamp();
         for (int index = 0; index < labelCount; index++)
         {
             string label = $"東京駅{index.ToString("D6", CultureInfo.InvariantCulture)}";
-            GlyphRun2D run = engine.CreateLayout(label, options, ink).GlyphRun
-                ?? throw new InvalidOperationException("Expected a single-paint text run.");
-            runs[index] = run;
-            text.Prepare(run, style: halo);
+            labels[index] = label;
+            if (variableStyle is null)
+            {
+                fixedStyle!.Prepare(label);
+            }
+            else
+            {
+                variableStyle.Prepare(label, options.FontSize);
+            }
         }
 
         int distanceFieldCommands = 0;
         int glyphCount = 0;
         for (int index = 0; index < labelCount; index++)
         {
-            DrawList2D drawing = await text.GetDrawingAsync(runs[index], style: halo);
-            glyphCount += runs[index].Glyphs.Count;
+            string label = labels[index];
+            PreparedText2D prepared = variableStyle is null
+                ? await fixedStyle!.GetDrawingAsync(label)
+                : await variableStyle.GetDrawingAsync(label, options.FontSize);
+            DrawList2D drawing = prepared.Commands;
+            glyphCount += drawing.Count / 2;
             if (drawing.Count == 0 || drawing.Commands.Any(command => command is not FillRectCommand2D { Paint.Root: DistanceFieldPaintNode2D })
                 || DrawingBounds2D.ContentBounds(drawing) is not { Width: > 0, Height: > 0 } bounds)
             {
@@ -109,7 +120,32 @@ internal static class MovingTextSample
         process.Refresh();
         double processCpuMilliseconds = (process.TotalProcessorTime - cpuStart).TotalMilliseconds;
         await MapSceneViewportProfile.SaveImageAsync(device, texture, directory);
-        var result = new { Width, Height, labelCount, glyphCount, distanceFieldCommands, movingFrames, preparationMilliseconds, processCpuMilliseconds, Stopwatch.Frequency, text.Statistics, frames };
+
+        // Measure retrieval separately so it cannot alter frame or GPU timings.
+        const int LookupPasses = 120;
+        long lookupBytesBefore = GC.GetAllocatedBytesForCurrentThread();
+        long lookupStart = Stopwatch.GetTimestamp();
+        int lookupCommands = 0;
+        for (int pass = 0; pass < LookupPasses; pass++)
+        {
+            foreach (string label in labels)
+            {
+                bool ready = variableStyle is null
+                    ? fixedStyle!.TryGetDrawing(label, 1, out PreparedText2D drawing)
+                    : variableStyle.TryGetDrawing(label, options.FontSize, 1, out drawing);
+                if (!ready)
+                {
+                    throw new InvalidOperationException("A prepared label was not retained.");
+                }
+
+                lookupCommands += drawing.Commands.Count;
+            }
+        }
+
+        double lookupMilliseconds = Stopwatch.GetElapsedTime(lookupStart).TotalMilliseconds;
+        long lookupAllocatedBytes = GC.GetAllocatedBytesForCurrentThread() - lookupBytesBefore;
+        int lookupCount = labelCount * LookupPasses;
+        var result = new { Width, Height, labelCount, glyphCount, distanceFieldCommands, movingFrames, preparationMilliseconds, processCpuMilliseconds, variableSize, lookupMilliseconds, lookupAllocatedBytes, lookupCount, lookupCommands, Stopwatch.Frequency, text.Statistics, frames };
         await File.WriteAllTextAsync(Path.Combine(directory, "results.json"), JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true }));
         Console.WriteLine(FormattableString.Invariant($"MTSDF moving text: {labelCount} labels, {glyphCount} glyphs, {distanceFieldCommands} distance-field commands, CPU {processCpuMilliseconds / movingFrames:F2} ms/frame. {directory}"));
 

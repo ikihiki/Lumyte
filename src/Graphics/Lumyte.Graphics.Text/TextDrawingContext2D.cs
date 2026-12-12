@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
@@ -7,7 +6,7 @@ namespace Lumyte.Graphics.Text;
 
 /// <summary>Owns MTSDF textures and emits only ordinary immutable 2D packet references.</summary>
 /// <remarks>Use sequentially on the drawing owner thread. Dispose scene and renderer consumers before the context.</remarks>
-public sealed class TextDrawingContext2D : IAsyncDisposable
+public sealed partial class TextDrawingContext2D : IAsyncDisposable
 {
     private readonly IGraphicDevice _device;
     private readonly TextDrawingOptions2D _options;
@@ -72,7 +71,7 @@ public sealed class TextDrawingContext2D : IAsyncDisposable
         RunBuilds = _builds,
     };
 
-    /// <summary>Polls completed CPU jobs and transfers bounded ready regions; never waits for unfinished CPU generation.</summary>
+    /// <summary>Polls completed CPU jobs, transfers bounded ready regions, and publishes complete queued recordings.</summary>
     /// <param name="cancellationToken">Cancels before admitting a transfer.</param>
     /// <returns>Completion after admitted GPU transfers are safe to publish.</returns>
     public async ValueTask AdvanceAsync(CancellationToken cancellationToken = default)
@@ -167,73 +166,8 @@ public sealed class TextDrawingContext2D : IAsyncDisposable
                 Revision++;
             }
         }
-    }
 
-    /// <summary>Queues all eligible Unicode ranges without waiting or transferring GPU data.</summary>
-    /// <param name="run">Immutable shaped text.</param>
-    /// <param name="physicalScale">Positive finite physical scale.</param>
-    /// <param name="style">Optional halo.</param>
-    public void Prepare(GlyphRun2D run, float physicalScale = 1, GlyphRunStyle2D? style = null)
-    {
-        style = ValidateRequest(run, physicalScale, style);
-        foreach (GlyphPlacement2D glyph in run.Glyphs)
-        {
-            GetAsset(glyph, run.Paint, style, physicalScale, true, out _);
-        }
-
-        StartQueued();
-    }
-
-    /// <summary>Gets complete ordinary 2D commands without scheduling generation or GPU transfers.</summary>
-    /// <param name="run">Immutable shaped text.</param>
-    /// <param name="drawing">Complete commands, or null while any eligible range is pending.</param>
-    /// <param name="physicalScale">Positive finite physical scale.</param>
-    /// <param name="style">Optional halo.</param>
-    /// <returns>Whether all assets are ready or have a permanent path representation.</returns>
-    public bool TryGetDrawing(GlyphRun2D run, [NotNullWhen(true)] out DrawList2D? drawing, float physicalScale = 1, GlyphRunStyle2D? style = null)
-    {
-        style = ValidateRequest(run, physicalScale, style);
-        foreach (GlyphPlacement2D glyph in run.Glyphs)
-        {
-            Asset? asset = GetAsset(glyph, run.Paint, style, physicalScale, false, out int scalar);
-            if (scalar >= 0 && (asset is null || (!asset.Ready && !asset.Failed)))
-            {
-                drawing = null;
-                return false;
-            }
-        }
-
-        drawing = GetDrawingCore(run, physicalScale, style, false);
-        return true;
-    }
-
-    /// <summary>Queues, generates and transfers assets, then returns complete ordinary 2D commands.</summary>
-    /// <remarks>Like AdvanceAsync, await this operation before another context operation. Cancellation stops this wait, not shared generation.</remarks>
-    /// <param name="run">Immutable shaped text.</param>
-    /// <param name="physicalScale">Positive finite physical scale.</param>
-    /// <param name="style">Optional halo.</param>
-    /// <param name="cancellationToken">Cancels this caller's wait.</param>
-    /// <returns>The complete immutable recording.</returns>
-    public async ValueTask<DrawList2D> GetDrawingAsync(GlyphRun2D run, float physicalScale = 1, GlyphRunStyle2D? style = null, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        Prepare(run, physicalScale, style);
-        DrawList2D? drawing;
-        while (!TryGetDrawing(run, out drawing, physicalScale, style))
-        {
-            await AdvanceAsync(cancellationToken).ConfigureAwait(false);
-            Task[] jobs = _assets.Values.Where(asset => asset.Job is not null).Select(asset => (Task)asset.Job!).ToArray();
-            if (jobs.Length > 0)
-            {
-                await Task.WhenAny(jobs).WaitAsync(cancellationToken).ConfigureAwait(false);
-            }
-            else
-            {
-                await Task.Yield();
-            }
-        }
-
-        return drawing;
+        PublishPreparedDrawings(cancellationToken);
     }
 
     /// <summary>Gets ordinary reusable packet commands for a shaped run at the requested physical scale.</summary>
@@ -268,6 +202,11 @@ public sealed class TextDrawingContext2D : IAsyncDisposable
             }
         }
 
+        foreach (PreparedDrawing drawing in _preparedDrawings.Values)
+        {
+            drawing.Lease?.Dispose();
+        }
+
         _packets.Dispose();
         foreach (Page page in _pages)
         {
@@ -278,6 +217,8 @@ public sealed class TextDrawingContext2D : IAsyncDisposable
         _generationQueue.Clear();
         _ids.Clear();
         _recordings.Clear();
+        _pendingDrawings.Clear();
+        _preparedDrawings.Clear();
         _pages.Clear();
     }
 
@@ -300,6 +241,7 @@ public sealed class TextDrawingContext2D : IAsyncDisposable
 
         if (_ids.Count > _options.PacketCacheThreshold)
         {
+            RetainPublishedDrawings();
             foreach (DrawingPacketId2D old in _ids.Values)
             {
                 _packets.Release(old);

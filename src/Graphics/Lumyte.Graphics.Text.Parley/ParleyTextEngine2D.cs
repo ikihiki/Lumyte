@@ -7,7 +7,7 @@ namespace Lumyte.Graphics.Text.Parley;
 
 /// <summary>Owns explicitly registered fonts and Parley caches while producing independent vector layouts.</summary>
 /// <remarks>Calls on one engine are serialized. Completed layouts retain no native fonts or engine resources.</remarks>
-public sealed unsafe class ParleyTextEngine2D : IDisposable
+public sealed unsafe partial class ParleyTextEngine2D : IDisposable
 {
     private const int MaximumFontBytes = 64 * 1024 * 1024;
     private readonly object _sync = new();
@@ -94,6 +94,7 @@ public sealed unsafe class ParleyTextEngine2D : IDisposable
                 _families[family] = id;
                 _fontNames[id] = family;
                 _fontData[id] = fontData.ToArray();
+                _fontRevision++;
                 return family;
             }
             finally
