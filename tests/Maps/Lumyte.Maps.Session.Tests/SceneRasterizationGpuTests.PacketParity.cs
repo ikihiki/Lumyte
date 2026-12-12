@@ -43,6 +43,7 @@ public sealed partial class SceneRasterizationGpuTests
         Assert.True(first.BatchDraws > 0 && first.BatchDraws < first.PageDraws, "Consecutive labels must actually use the cross-page batch.");
         Assert.True(first.LegacyBatchDraws > 0 && first.LegacyBatchDraws < first.PageDraws, "The legacy batch oracle must also batch consecutive labels.");
         Assert.True(first.CompactBuilds > 0, "The optimized oracle must actually create a compact cohort.");
+        Assert.True(first.AabbCompactBuilds > 0, "The AABB oracle must use the compact representation with the original vertex geometry.");
         Assert.True(first.PageDraws <= first.ScalarDraws);
         Assert.Equal(first.PageDraws, first.BudgetDraws);
         int prepared = allocations.Prepared, pages = allocations.Pages;
@@ -279,11 +280,11 @@ public sealed partial class SceneRasterizationGpuTests
         return path.Build();
     }
 
-    private readonly record struct PacketParityResult(byte[] Pixels, int ScalarDraws, int PageDraws, int BatchDraws, int BudgetDraws, int LegacyBatchDraws, int CompactBuilds);
+    private readonly record struct PacketParityResult(byte[] Pixels, int ScalarDraws, int PageDraws, int BatchDraws, int BudgetDraws, int LegacyBatchDraws, int CompactBuilds, int AabbCompactBuilds);
 
     private sealed class PacketParityModes : IDisposable
     {
-        private static readonly string[] _variables = ["LUMYTE_PACKET_DRAW_MODE", "LUMYTE_PACKET_BATCH_BYTES", "LUMYTE_DRAWING2D_DISABLE_COMPACT_DISTANCE_FIELDS"];
+        private static readonly string[] _variables = ["LUMYTE_PACKET_DRAW_MODE", "LUMYTE_PACKET_BATCH_BYTES", "LUMYTE_DRAWING2D_DISABLE_COMPACT_DISTANCE_FIELDS", "LUMYTE_PACKET_QUAD_MODE"];
         private readonly string?[] _original = _variables.Select(Environment.GetEnvironmentVariable).ToArray();
 
         public void Dispose()
@@ -299,6 +300,7 @@ public sealed partial class SceneRasterizationGpuTests
             Environment.SetEnvironmentVariable(_variables[0], mode == 0 ? "Scalar" : mode == 1 ? "Page" : null);
             Environment.SetEnvironmentVariable(_variables[1], mode == 3 ? "0" : null);
             Environment.SetEnvironmentVariable(_variables[2], mode < 2 || mode == 4 ? "1" : null);
+            Environment.SetEnvironmentVariable(_variables[3], mode == 5 ? "Aabb" : null);
         }
     }
 
@@ -306,10 +308,10 @@ public sealed partial class SceneRasterizationGpuTests
     {
         private readonly IGraphicDevice _device;
         private readonly DrawingPipelineResources2D _resources;
-        private readonly GraphicsPipelineSession[] _sessions = new GraphicsPipelineSession[5];
-        private readonly DrawingRenderer2D[] _renderers = new DrawingRenderer2D[5];
-        private readonly IGraphicsTexture[] _targets = new IGraphicsTexture[5];
-        private readonly bool[] _readBack = new bool[5];
+        private readonly GraphicsPipelineSession[] _sessions = new GraphicsPipelineSession[6];
+        private readonly DrawingRenderer2D[] _renderers = new DrawingRenderer2D[6];
+        private readonly IGraphicsTexture[] _targets = new IGraphicsTexture[6];
+        private readonly bool[] _readBack = new bool[6];
         private readonly PacketDrawEvents _events = new();
         private readonly PacketCompactEvents _compactEvents = new();
         private readonly TextureDesc _description = new() { Width = 129, Height = 97, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.RenderAttachment | TextureUsage.CopySource };
@@ -353,9 +355,9 @@ public sealed partial class SceneRasterizationGpuTests
         internal async Task<PacketParityResult> CompareAsync(DrawingScene2D scene, string stage)
         {
             byte[]? expected = null, actual = null;
-            int[] draws = new int[5];
-            int compactBuilds = 0;
-            foreach (int mode in new[] { 0, 1, 4, 2, 3 })
+            int[] draws = new int[6];
+            int[] compactBuilds = new int[6];
+            foreach (int mode in new[] { 0, 1, 4, 5, 2, 3 })
             {
                 PacketParityModes.Set(mode);
                 _events.Reset();
@@ -370,9 +372,9 @@ public sealed partial class SceneRasterizationGpuTests
                 byte[] pixels = await PixelsAsync(_device, texture);
                 _readBack[mode] = true;
                 draws[mode] = _events.Draws;
-                if (mode == 2)
+                if (mode is 2 or 5)
                 {
-                    compactBuilds = _compactEvents.Created;
+                    compactBuilds[mode] = _compactEvents.Created;
                 }
                 else
                 {
@@ -415,7 +417,7 @@ public sealed partial class SceneRasterizationGpuTests
                 }
             }
 
-            return new(actual!, draws[0], draws[1], draws[2], draws[3], draws[4], compactBuilds);
+            return new(actual!, draws[0], draws[1], draws[2], draws[3], draws[4], compactBuilds[2], compactBuilds[5]);
         }
 
         internal async Task RejectAsync(DrawingScene2D scene)
@@ -442,7 +444,7 @@ public sealed partial class SceneRasterizationGpuTests
                 {
                     stage,
                     mode,
-                    modeName = mode switch { 0 => "Scalar", 1 => "Page", 2 => "CompactBatch", 3 => "ZeroBudget", _ => "LegacyBatch" },
+                    modeName = mode switch { 0 => "Scalar", 1 => "Page", 2 => "ActualQuadBatch", 3 => "ZeroBudget", 4 => "LegacyBatch", _ => "CompactAabbBatch" },
                     width = _description.Width,
                     height = _description.Height,
                     format = "RGBA8 sRGB",

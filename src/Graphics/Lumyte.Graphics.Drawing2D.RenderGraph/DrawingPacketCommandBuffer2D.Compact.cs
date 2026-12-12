@@ -6,6 +6,7 @@ namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 
 internal sealed partial class DrawingPacketCommandBuffer2D
 {
+    private readonly bool _actualPacketQuads = Environment.GetEnvironmentVariable("LUMYTE_PACKET_QUAD_MODE") != "Aabb";
     private readonly bool _compactDistanceFields = Environment.GetEnvironmentVariable("LUMYTE_DRAWING2D_DISABLE_COMPACT_DISTANCE_FIELDS") != "1";
 
     private static DistanceFieldRectangleRange2D CompactArguments(Page page, Placement placement, DrawingTarget2D target, IGpuRef<DistanceFieldRectangleRecord2D> records, IGpuRef<DistanceFieldBinding2D> bindings, uint recordOffset, uint end)
@@ -155,7 +156,10 @@ internal sealed partial class DrawingPacketCommandBuffer2D
 
         internal void Draw(IRenderEncoder encoder, PacketDraw draw)
         {
-            var arguments = new DistanceFieldRectangleBatch2D(_placementReference!, draw.First, draw.Count, draw.Records);
+            var arguments = new DistanceFieldRectangleBatch2D(_placementReference!, draw.First, draw.Count, draw.Records)
+            {
+                Reserved = _owner._actualPacketQuads ? 1u : 0u,
+            };
             Bindings.Draw(encoder, in arguments, 6, draw.Records);
         }
 
