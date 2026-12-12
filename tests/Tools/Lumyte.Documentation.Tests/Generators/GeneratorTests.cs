@@ -33,6 +33,65 @@ public sealed class GeneratorTests
         }
     }
 
+    /// <summary>The single host dispatches document programs by ID without reflection in generated code.</summary>
+    /// <returns>The asynchronous test execution.</returns>
+    [Fact]
+    public async Task ProgramCatalogCompilesAndRunsDocumentedCodeAsync()
+    {
+        (GeneratorDriverRunResult Run, Compilation Compilation) result = Generate(Block, "Programs");
+        Assert.Empty(result.Run.Diagnostics);
+        Assembly assembly = Emit(result.Compilation);
+        Type catalog = assembly.GetType("Lumyte.Documentation.Examples.SampleProgramCatalog")!;
+        var keys = (IReadOnlyList<string>)catalog.GetProperty("Keys")!.GetValue(null)!;
+        Assert.Equal("features/example.md#default", Assert.Single(keys));
+        var run = (Func<string, Task>)catalog.GetMethod("RunAsync", [typeof(string)])!.CreateDelegate(typeof(Func<string, Task>));
+        await run(keys[0]);
+        await run(keys[0]);
+        await Assert.ThrowsAsync<ArgumentException>(() => run("missing"));
+    }
+
+    /// <summary>Helper declarations remain compilation-unit types, not statements hidden inside a method.</summary>
+    /// <returns>The asynchronous test execution.</returns>
+    [Fact]
+    public async Task DocumentedDeclarationsCompileAndRunAsync()
+    {
+        const string Document = "<!-- lumyte:example id=types -->\n```csharp\nif (new Helper().Value != 7) throw new System.Exception();\n```\n"
+            + "<!-- lumyte:declarations -->\n```csharp\nnamespace Lumyte.Documentation.Examples; internal sealed class Helper { internal int Value => 7; }\n```";
+        (GeneratorDriverRunResult Run, Compilation Compilation) result = Generate(Document, "Programs");
+        Assert.Empty(result.Run.Diagnostics);
+        Assembly assembly = Emit(result.Compilation);
+        Type catalog = assembly.GetType("Lumyte.Documentation.Examples.SampleProgramCatalog")!;
+        var run = (Func<string, Task>)catalog.GetMethod("RunAsync", [typeof(string)])!.CreateDelegate(typeof(Func<string, Task>));
+        await run("features/example.md#types");
+    }
+
+    /// <summary>The first build phase emits only ordinary declarations for downstream generators.</summary>
+    [Fact]
+    public void DeclarationPhaseDoesNotEmitExecutableBodies()
+    {
+        const string Document = "<!-- lumyte:example id=types -->\n```csharp\nthrow new System.Exception();\n```\n"
+            + "<!-- lumyte:declarations -->\n```csharp\ninternal sealed class Helper { }\n```";
+        (GeneratorDriverRunResult Run, Compilation Compilation) result = Generate(Document, "Declarations");
+        Assert.Empty(result.Run.Diagnostics);
+        string source = Assert.Single(result.Run.GeneratedTrees).ToString();
+        Assert.Contains("class Helper", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("throw new", source, StringComparison.Ordinal);
+        Assert.DoesNotContain(result.Compilation.GetDiagnostics(), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+    }
+
+    /// <summary>Top-level exit codes survive migration and local function returns retain their meaning.</summary>
+    /// <returns>The asynchronous test execution.</returns>
+    [Fact]
+    public async Task ProgramCatalogPreservesExitCodesAndArgumentsAsync()
+    {
+        const string Document = "<!-- lumyte:run -->\n```csharp\nvoid Stop() { return; }\nStop();\nif (args.Length == 0) return;\nreturn int.Parse(args[0]);\n```";
+        Assembly assembly = Emit(Generate(Document, "Programs").Compilation);
+        Type catalog = assembly.GetType("Lumyte.Documentation.Examples.SampleProgramCatalog")!;
+        var run = (Func<string, string[], Task<int>>)catalog.GetMethod("RunAsync", [typeof(string), typeof(string[])])!.CreateDelegate(typeof(Func<string, string[], Task<int>>));
+        Assert.Equal(0, await run("features/example.md#default", []));
+        Assert.Equal(7, await run("features/example.md#default", ["7"]));
+    }
+
     /// <summary>A documented failed expectation produces a failed task, not a successful wrapper.</summary>
     /// <returns>The asynchronous test execution.</returns>
     [Fact]

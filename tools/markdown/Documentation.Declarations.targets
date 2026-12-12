@@ -1,0 +1,29 @@
+<Project>
+  <PropertyGroup>
+    <LumyteDocumentationDeclarationsPrecompiled>true</LumyteDocumentationDeclarationsPrecompiled>
+    <LumyteDocumentationCompilerProject>$(MSBuildThisFileDirectory)Lumyte.Documentation.Compiler/Lumyte.Documentation.Compiler.csproj</LumyteDocumentationCompilerProject>
+    <LumyteDocumentationCompilerAssembly>$(MSBuildThisFileDirectory)Lumyte.Documentation.Compiler/bin/$(Configuration)/net10.0/Lumyte.Documentation.Compiler.dll</LumyteDocumentationCompilerAssembly>
+  </PropertyGroup>
+  <ItemGroup>
+    <CompilerVisibleProperty Include="LumyteDocumentationDeclarationsPrecompiled" />
+    <ProjectReference Include="$(LumyteDocumentationCompilerProject)" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <!-- Source Generator declaration output must be an ordinary compiler input
+       before Composition/Execution/Diagnostics and SDK interop generators run. -->
+  <Target Name="GenerateDocumentationDeclarations" BeforeTargets="CoreCompile"
+          DependsOnTargets="ResolveProjectReferences" Condition="'$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <_DocumentationDeclarationsDirectory>$(MSBuildProjectDirectory)/$(IntermediateOutputPath)DocumentationDeclarations</_DocumentationDeclarationsDirectory>
+      <_DocumentationDeclarationsList>$(MSBuildProjectDirectory)/$(IntermediateOutputPath)DocumentationDeclarations.inputs</_DocumentationDeclarationsList>
+    </PropertyGroup>
+    <ItemGroup>
+      <_DocumentationDeclarationInput Include="@(AdditionalFiles)" Condition="'%(Extension)' == '.md'" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(_DocumentationDeclarationsList)" Lines="@(_DocumentationDeclarationInput->'%(FullPath)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <Exec Command="dotnet &quot;$(LumyteDocumentationCompilerAssembly)&quot; &quot;$(_DocumentationDeclarationsList)&quot; &quot;$(_DocumentationDeclarationsDirectory)&quot;" />
+    <ItemGroup>
+      <Compile Include="$(_DocumentationDeclarationsDirectory)/*.Declarations.g.cs" />
+      <FileWrites Include="$(_DocumentationDeclarationsDirectory)/*.Declarations.g.cs;$(_DocumentationDeclarationsList)" />
+    </ItemGroup>
+  </Target>
+</Project>

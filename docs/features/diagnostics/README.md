@@ -1,0 +1,188 @@
+# Diagnostics
+
+診断情報の収集と操作の配送を設定します。ローカル実行のみで、診断サーバーやトークンは不要です。
+
+<!-- lumyte:example id=workflow -->
+```csharp
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
+using System.Text.Json;
+using Lumyte.Diagnostics;
+using Lumyte.Diagnostics.Sample;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+var services = new ServiceCollection();
+services.AddLumyteDiagnostics(options =>
+{
+    options.Enabled = true;
+    options.AllowedMeterNames = ["Lumyte.Input.Sample"];
+    options.AllowedActivitySourceNames = ["Lumyte.Input.Sample"];
+    options.AllowedLogCategoryPrefixes = ["Lumyte.Input.Sample"];
+    options.TraceSampleRatio = 1;
+});
+services.AddScoped<InputOverrideService>();
+services.AddDiagnosticExecutionPoint<BeforeInputProcessing>("input.before-processing");
+services.AddDiagnosticSubsystem<InputDiagnostics, BeforeInputProcessing>(new("input", "Input", 1));
+using ServiceProvider provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+using IServiceScope game = provider.CreateScope();
+IDiagnosticPump<BeforeInputProcessing> pump = game.ServiceProvider.GetRequiredService<IDiagnosticPump<BeforeInputProcessing>>();
+InputOverrideService input = game.ServiceProvider.GetRequiredService<InputOverrideService>();
+DiagnosticTelemetry collector = game.ServiceProvider.GetRequiredService<DiagnosticTelemetry>();
+IGameExecutionIdentity identity = game.ServiceProvider.GetRequiredService<IGameExecutionIdentity>();
+collector.Start();
+pump.Activate();
+var context = new DiagnosticOperationContext(Guid.NewGuid(), Guid.NewGuid(), default, "developer", null, default);
+var arguments = new Dictionary<string, DiagnosticValue>
+{
+    ["button"] = DiagnosticValue.From("Jump"),
+    ["pressed"] = DiagnosticValue.From(true),
+    ["duration-ms"] = DiagnosticValue.From(200L),
+};
+Task<DiagnosticOperationResult> task = pump.SubmitAsync(new("input", "override-button", context, arguments, new HashSet<DiagnosticPermission> { DiagnosticPermission.OverrideInput }, Stopwatch.GetTimestamp() + Stopwatch.Frequency));
+pump.Pump(new(1, Stopwatch.GetTimestamp()), new(TimeSpan.FromMilliseconds(10), 8));
+Console.WriteLine(JsonSerializer.Serialize(task.GetAwaiter().GetResult()));
+Console.WriteLine($"Jump overridden: {input.Read("Jump", physicalState: false)}");
+Meter meter = game.ServiceProvider.GetRequiredService<IMeterFactory>().Create(new MeterOptions("Lumyte.Input.Sample"));
+Counter<long> counter = meter.CreateCounter<long>("input.overrides");
+var tag = new KeyValuePair<string, object?>("lumyte.instance.id", identity.InstanceId.ToString("D"));
+using var source = new ActivitySource("Lumyte.Input.Sample");
+ILogger logger = game.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Lumyte.Input.Sample");
+using (logger.BeginScope(new Dictionary<string, object?> { [tag.Key] = tag.Value }))
+using (source.StartActivity("input.override", ActivityKind.Internal, default(ActivityContext), [tag]))
+{
+    counter.Add(1, tag);
+    logger.LogInformation("Button {Button} overridden", "Jump");
+}
+
+while (collector.TryRead(out DiagnosticEvent? item))
+{
+    Console.WriteLine(JsonSerializer.Serialize(item));
+}
+
+input.ReleaseSession(context.SessionId);
+pump.Deactivate();
+```
+
+## BeforeInputProcessing
+
+<!-- lumyte:declarations -->
+```csharp
+namespace Lumyte.Diagnostics.Sample;
+
+/// <summary>The typed input execution point.</summary>
+public sealed class BeforeInputProcessing
+{
+}
+```
+
+## ButtonOverrideReceipt
+
+<!-- lumyte:declarations -->
+```csharp
+namespace Lumyte.Diagnostics.Sample;
+
+/// <summary>The generated scalar response shape.</summary>
+/// <param name="LeaseId">The lease ID.</param>
+public sealed record ButtonOverrideReceipt(string LeaseId);
+```
+
+## InputDiagnostics
+
+<!-- lumyte:declarations -->
+```csharp
+namespace Lumyte.Diagnostics.Sample;
+
+/// <summary>One opt-in attribute; argument and output schemas are generated.</summary>
+/// <param name="input">The shared scoped input service.</param>
+public sealed partial class InputDiagnostics(InputOverrideService input)
+{
+    private readonly InputOverrideService _input = input;
+
+    [DiagnosticOperation(DiagnosticPermission.OverrideInput)]
+    private DiagnosticResult<ButtonOverrideReceipt> OverrideButton(
+        DiagnosticOperationContext context, string button, bool pressed, long durationMs)
+        => _input.Override(context, button, pressed, durationMs);
+}
+```
+
+## InputOverrideService
+
+<!-- lumyte:declarations -->
+```csharp
+namespace Lumyte.Diagnostics.Sample;
+
+/// <summary>A small owner-thread input domain used to demonstrate expiring overrides.</summary>
+/// <param name="clock">The monotonic clock.</param>
+public sealed class InputOverrideService(TimeProvider clock)
+{
+    private readonly TimeProvider _clock = clock;
+    private readonly Dictionary<string, Lease> _leases = new(StringComparer.Ordinal);
+    private readonly int _owner = Environment.CurrentManagedThreadId;
+
+    /// <summary>Applies an owned, expiring override.</summary>
+    /// <param name="context">The trusted execution context.</param>
+    /// <param name="button">The logical button.</param>
+    /// <param name="pressed">The state.</param>
+    /// <param name="durationMs">The duration.</param>
+    /// <returns>The lease.</returns>
+    public DiagnosticResult<ButtonOverrideReceipt> Override(DiagnosticOperationContext context, string button, bool pressed, long durationMs)
+    {
+        CheckOwner();
+        Prune();
+        if (button != "Jump" || durationMs is < 1 or > 5000)
+        {
+            return DiagnosticResult<ButtonOverrideReceipt>.Reject("invalid-input", "Unknown button or invalid duration.");
+        }
+
+        if (_leases.TryGetValue(button, out Lease? existing) && (existing.Actor != context.ActorId || existing.Session != context.SessionId))
+        {
+            return DiagnosticResult<ButtonOverrideReceipt>.Reject("input-busy", "Button is owned by another actor.");
+        }
+
+        var id = Guid.NewGuid();
+        _leases[button] = new(id, context.SessionId, context.ActorId, pressed, _clock.GetTimestamp() + ((durationMs * _clock.TimestampFrequency) / 1000));
+        return DiagnosticResult<ButtonOverrideReceipt>.Success(new(id.ToString("D")));
+    }
+
+    /// <summary>Combines real input with the active override.</summary>
+    /// <param name="button">The logical button.</param>
+    /// <param name="physicalState">The real input state.</param>
+    /// <returns>The resulting state.</returns>
+    public bool Read(string button, bool physicalState)
+    {
+        CheckOwner();
+        Prune();
+        return _leases.TryGetValue(button, out Lease? lease) ? lease.Pressed : physicalState;
+    }
+
+    /// <summary>Releases every lease associated with a disconnected session.</summary>
+    /// <param name="session">The stopped session.</param>
+    public void ReleaseSession(Guid session)
+    {
+        CheckOwner();
+        foreach (string button in _leases.Where(pair => pair.Value.Session == session).Select(pair => pair.Key).ToArray())
+        {
+            _leases.Remove(button);
+        }
+    }
+
+    private void Prune()
+    {
+        foreach (string button in _leases.Where(pair => pair.Value.Deadline <= _clock.GetTimestamp()).Select(pair => pair.Key).ToArray())
+        {
+            _leases.Remove(button);
+        }
+    }
+
+    private void CheckOwner()
+    {
+        if (Environment.CurrentManagedThreadId != _owner)
+        {
+            throw new InvalidOperationException("Input must run on its owning thread.");
+        }
+    }
+
+    private sealed record Lease(Guid Id, Guid Session, string Actor, bool Pressed, long Deadline);
+}
+```
