@@ -28,21 +28,11 @@ internal sealed class DrawRecordResources2D(IGraphicDevice device, long poolBudg
             return existing;
         }
 
-        string variant = mode switch { 0 => "-basic", 1 => "-mask", 2 => "-image", 4 => "-solid", 6 => "-image-small", 7 => "-image-medium", 8 => "-leaf", 9 => "-stroke", 10 => "-glyph", 11 => "-glyph-batch", _ => string.Empty };
-        string name = mode == 12 ? "Lumyte.Drawing2D.distance-field-rect-batch" : "Lumyte.Drawing2D.draw-records" + variant;
-        IGraphicsShader vertex = Own(device.CreateShader(ShaderArtifact.LoadEmbedded(typeof(DrawRecordResources2D).Assembly, name + "-vertex.lshader")));
-        IGraphicsShader fragment = Own(device.CreateShader(ShaderArtifact.LoadEmbedded(typeof(DrawRecordResources2D).Assembly, name + "-fragment.lshader")));
-        if (mode == 12)
-        {
-            DistanceFieldRectangleAbi2D.Validate(vertex.Artifact, device.Caps.ShaderTarget);
-            DistanceFieldRectangleAbi2D.Validate(fragment.Artifact, device.Caps.ShaderTarget);
-        }
-        else
-        {
-            DrawRecordAbi2D.Validate(vertex.Artifact, device.Caps.ShaderTarget, mode);
-            DrawRecordAbi2D.Validate(fragment.Artifact, device.Caps.ShaderTarget, mode);
-        }
-
+        string variant = mode switch { 0 => "-basic", 1 => "-mask", 2 => "-image", 4 => "-solid", 6 => "-image-small", 7 => "-image-medium", 8 => "-leaf", 9 => "-stroke", 10 => "-glyph", _ => string.Empty };
+        IGraphicsShader vertex = Own(device.CreateShader(ShaderArtifact.LoadEmbedded(typeof(DrawRecordResources2D).Assembly, "Lumyte.Drawing2D.draw-records" + variant + "-vertex.lshader")));
+        IGraphicsShader fragment = Own(device.CreateShader(ShaderArtifact.LoadEmbedded(typeof(DrawRecordResources2D).Assembly, "Lumyte.Drawing2D.draw-records" + variant + "-fragment.lshader")));
+        DrawRecordAbi2D.Validate(vertex.Artifact, device.Caps.ShaderTarget, mode);
+        DrawRecordAbi2D.Validate(fragment.Artifact, device.Caps.ShaderTarget, mode);
         IGraphicsPipeline pipeline = Own(device.CreateGraphicsPipeline(new() { VertexShader = vertex, FragmentShader = fragment }));
         _pipelines.Add(mode, pipeline);
         return pipeline;

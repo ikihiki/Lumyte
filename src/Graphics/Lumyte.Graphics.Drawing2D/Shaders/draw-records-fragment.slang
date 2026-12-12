@@ -64,16 +64,7 @@ struct DrawRangeArguments2D {
     float2 TargetSize; float2 PixelOrigin; uint Reserved0; uint Reserved1;
     float4 PlacementLinear; float4 PlacementOffset; float4 ViewportLinear; float4 ViewportBounds;
 };
-#if LUMYTE_PACKET_BATCH
-struct DrawPacketBatchArguments2D {
-    GpuBufferRef<DrawRangeArguments2D> Placements;
-    uint FirstPlacement; uint PlacementCount; uint RecordCount; uint Reserved;
-};
-ConstantBuffer<DrawPacketBatchArguments2D> batchArguments;
-static DrawRangeArguments2D arguments;
-#else
 ConstantBuffer<DrawRangeArguments2D> arguments;
-#endif
 float placementScale() { return arguments.Reserved1==1 ? asfloat(arguments.Reserved0) : 1; }
 float2 inversePlacement(float2 vector) {
     if(arguments.Reserved1!=2) return vector/placementScale();
@@ -786,15 +777,8 @@ float4 main(float4 position:SV_Position,nointerpolation uint index:TEXCOORD0):SV
 }
 #elif LUMYTE_STROKE_RECORDS
 [shader("fragment")]
-float4 main(float4 position:SV_Position,nointerpolation uint index:TEXCOORD0
-#if LUMYTE_PACKET_BATCH
-    ,nointerpolation uint placementIndex:TEXCOORD1
-#endif
-):SV_Target0
+float4 main(float4 position:SV_Position,nointerpolation uint index:TEXCOORD0):SV_Target0
 {
-#if LUMYTE_PACKET_BATCH
-    arguments=batchArguments.Placements.Load(placementIndex);
-#endif
     DrawRecord2D record=arguments.Records.Load(min(index,arguments.Records.Count-1));
     DrawPageMetadata2D page=arguments.PageMetadata.Load(0);
     DrawDirectoryEntry2D root=page.PaintDirectory.Load(min(record.PaintId,page.PaintDirectory.Count-1));
@@ -903,15 +887,8 @@ float4 main(float4 position:SV_Position,nointerpolation uint index:TEXCOORD0
 }
 #else
 [shader("fragment")]
-float4 main(float4 position:SV_Position,nointerpolation uint index:TEXCOORD0
-#if LUMYTE_PACKET_BATCH
-    ,nointerpolation uint placementIndex:TEXCOORD1
-#endif
-):SV_Target0
+float4 main(float4 position:SV_Position,nointerpolation uint index:TEXCOORD0):SV_Target0
 {
-#if LUMYTE_PACKET_BATCH
-    arguments=batchArguments.Placements.Load(placementIndex);
-#endif
     DrawRecord2D record=arguments.Records.Load(min(index,arguments.Records.Count-1));
     DrawPageMetadata2D page=arguments.PageMetadata.Load(0);
     DrawDirectoryEntry2D root=page.PaintDirectory.Load(min(record.PaintId,page.PaintDirectory.Count-1));

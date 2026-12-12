@@ -49,40 +49,14 @@ struct DrawRangeArguments2D {
     float2 TargetSize; float2 PixelOrigin; uint Reserved0; uint Reserved1;
     float4 PlacementLinear; float4 PlacementOffset; float4 ViewportLinear; float4 ViewportBounds;
 };
-#if LUMYTE_PACKET_BATCH
-struct DrawPacketBatchArguments2D {
-    GpuBufferRef<DrawRangeArguments2D> Placements;
-    uint FirstPlacement; uint PlacementCount; uint RecordCount; uint Reserved;
-};
-ConstantBuffer<DrawPacketBatchArguments2D> batchArguments;
-static DrawRangeArguments2D arguments;
-#else
 ConstantBuffer<DrawRangeArguments2D> arguments;
-#endif
 
-struct Output { float4 Position : SV_Position; nointerpolation uint Index : TEXCOORD0;
-#if LUMYTE_PACKET_BATCH
-    nointerpolation uint PlacementIndex : TEXCOORD1;
-#endif
-};
+struct Output { float4 Position : SV_Position; nointerpolation uint Index : TEXCOORD0; };
 [shader("vertex")]
 Output main(uint vertex : SV_VertexID, uint instance : SV_InstanceID)
 {
     float2 corners[6] = { float2(0,0), float2(1,0), float2(0,1), float2(0,1), float2(1,0), float2(1,1) };
-#if LUMYTE_PACKET_BATCH
-    uint low=0,high=batchArguments.PlacementCount;
-    while(low<high)
-    {
-        uint middle=(low+high)/2;
-        uint end=batchArguments.Placements.Load(batchArguments.FirstPlacement+middle).FirstRecord;
-        if(end<=instance) low=middle+1; else high=middle;
-    }
-    uint placementIndex=batchArguments.FirstPlacement+min(low,batchArguments.PlacementCount-1);
-    arguments=batchArguments.Placements.Load(placementIndex);
-    uint index=instance-(arguments.FirstRecord-arguments.RecordCount);
-#else
     uint index = arguments.FirstRecord + min(instance, arguments.RecordCount - 1);
-#endif
     DrawRecord2D record = arguments.Records.Load(min(index, arguments.Records.Count - 1));
     float2 pixel = lerp(record.DeviceBounds.xy, record.DeviceBounds.zw, corners[vertex]);
     if(arguments.Reserved1==1) pixel=pixel*asfloat(arguments.Reserved0)+arguments.PixelOrigin;
@@ -101,8 +75,5 @@ Output main(uint vertex : SV_VertexID, uint instance : SV_InstanceID)
     Output output;
     output.Position = float4(pixel.x * 2 / arguments.TargetSize.x - 1, 1 - pixel.y * 2 / arguments.TargetSize.y, 0, 1);
     output.Index = index;
-#if LUMYTE_PACKET_BATCH
-    output.PlacementIndex = placementIndex;
-#endif
     return output;
 }
