@@ -230,3 +230,19 @@ using DrawingRenderer2D renderer = new DrawingPipelineBuilder2D()
 `headless --openfreemap --font <font.ttf> --map-detail Dense --scene-viewport-profile <directory>`で静止、パン、往復、ズーム、取得完了後を計測する。`LUMYTE_FILL_BACKEND=Direct3D12`が既定である。`LUMYTE_SCENE_RASTERIZATION=Standard`で方式を交換する。`results.json`のrenderMillisecondsは準備・命令記録・送信・実GPU完了待ちの合計で、GPU timestampや画面提示のFPSではない。新規取得中のフレームはReady/Desiredも併せて確認する。
 
 Wgpuでは走査線の連続再利用を確認したが、別の標準Rendererによるパス描画と同一device上で交互に実行するとnative device lossが再現する。この混在比較は未解決であり、Direct3D12の比較結果と区別する。
+
+## 大量のMTSDF文字を動かす（Direct3D12）
+
+Windowsでフォントファイルを指定し、地図データなしで実行できます。文字列ごとに塗りと縁取りを準備して保持し、1536×1020のオフスクリーン描画で全ラベルの親transformを毎フレーム移動・回転させます。
+
+```powershell
+dotnet run --project samples/Lumyte.Maps.Sample -c Release -- --moving-text C:/Windows/Fonts/meiryo.ttc artifacts/moving-text-768 768 240
+```
+
+末尾の引数はラベル数（1〜768）と移動フレーム数（1〜3600）です。192件を指定すると同じ画面と文字サイズで密度を下げられます。出力先は実行ごとに別ディレクトリを指定してください。
+
+- `results.json` に初期文字準備時間、静止・移動フレームの時刻、配置・描画宣言時間、移動中のプロセスCPU時間、文字キャッシュの統計を出力します。
+- `gpu.jsonl` の `graphics-session` はDX12コマンドバッファのGPU時間です。完了時刻を対応するフレームの開始・完了時刻と照合できます。
+- `final.png` は最後の移動フレームです。読み戻しとPNG保存はフレームの計測後です。
+
+フレーム時間にはGPU完了待ちとタイムスタンプ診断の処理が含まれます。ウィンドウへの表示や垂直同期を含まないため、描画負荷を比較する指標として使います。

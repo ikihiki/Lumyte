@@ -9,6 +9,19 @@ using Lumyte.UI.Application.Desktop;
 using Lumyte.UI.Application.Headless;
 using Microsoft.Extensions.DependencyInjection;
 
+if (args.FirstOrDefault() == "--moving-text")
+{
+    if (args.Length != 5
+        || !int.TryParse(args[3], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int labels)
+        || !int.TryParse(args[4], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int frames))
+    {
+        throw new ArgumentException("Use --moving-text <font-file> <output-directory> <label-count> <moving-frames>.");
+    }
+
+    await MovingTextSample.RunAsync(args[1], args[2], labels, frames);
+    return;
+}
+
 if (args.Length == 2 && args[0] == "--fill-comparison")
 {
     await FillMethodBenchmark.RunAsync(args[1], backend: Environment.GetEnvironmentVariable("LUMYTE_FILL_BACKEND") ?? "Wgpu");

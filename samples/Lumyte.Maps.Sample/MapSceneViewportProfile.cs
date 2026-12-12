@@ -72,6 +72,33 @@ internal static class MapSceneViewportProfile
         }
     }
 
+    internal static async Task SaveImageAsync(IGraphicDevice device, IGraphicsTexture texture, string directory)
+    {
+        uint width = texture.Width;
+        uint height = texture.Height;
+        uint alignment = device.GetTextureCopyLayout(texture.Format).BytesPerRowAlignment;
+        uint pitch = (((width * 4) + alignment - 1) / alignment) * alignment;
+        using IGraphicsBuffer<byte> readback = device.CreateBuffer<byte>(new() { Count = pitch * height, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback });
+        using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
+        commands.Barrier(new TextureBarrierDesc { Texture = texture, Range = new(0, 1, 0, 1), BeforeState = TextureState.ColorAttachment, AfterState = TextureState.CopySource, Before = new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite), After = new(PipelineStage.Copy, ResourceAccess.CopyRead) });
+        commands.CopyTextureToBuffer(new() { Texture = texture, Width = width, Height = height }, new() { Buffer = readback.SliceElements(0, readback.Count), BytesPerRow = pitch, RowsPerImage = height });
+        commands.Barrier(new BufferBarrierDesc<byte> { Buffer = readback.SliceElements(0, readback.Count), Before = new(PipelineStage.Copy, ResourceAccess.CopyWrite), After = new(PipelineStage.Host, ResourceAccess.HostRead) });
+        commands.Finish();
+        using IGraphicsSubmission submission = device.Queue.Submit([commands]);
+        await submission.WaitAsync();
+        await readback.MapAsync();
+        byte[] padded = new byte[readback.Count];
+        readback.CopyTo(padded);
+        readback.Unmap();
+        byte[] pixels = new byte[width * height * 4];
+        for (int row = 0; row < height; row++)
+        {
+            padded.AsSpan((int)(row * pitch), (int)(width * 4)).CopyTo(pixels.AsSpan((int)(row * width * 4)));
+        }
+
+        await File.WriteAllBytesAsync(Path.Combine(directory, "final.png"), UiSampleScreenshot.Encode(width, height, pixels));
+    }
+
     private static async Task RunSingleAsync(IUiAutomationHost host, MapSession map, string directory, CancellationToken token, bool initialScanlineDiagnostics = false)
     {
         Directory.CreateDirectory(directory);
@@ -242,33 +269,6 @@ internal static class MapSceneViewportProfile
         await SaveAsync();
 
         Task SaveAsync() => File.WriteAllTextAsync(Path.Combine(directory, "results.json"), JsonSerializer.Serialize(new { backend, scanlineTileSize = Environment.GetEnvironmentVariable("LUMYTE_SCANLINE_TILE_SIZE"), textRenderer = Environment.GetEnvironmentVariable("LUMYTE_MAP_TEXT_RENDERER") ?? "Mtsdf", glyphQuadMode = Environment.GetEnvironmentVariable("LUMYTE_GLYPH_QUAD_MODE") ?? "Lightweight", glyphFallbackMode = Environment.GetEnvironmentVariable("LUMYTE_GLYPH_FALLBACK_MODE") ?? "Builder", glyphOnly, rasterization = scanline ? "GpuScanline" : "Standard", renderer = "DrawingPipelineBuilder2D components + Scene viewport + GraphicsPipelineSession", scope = "map CPU synchronization and offscreen GPU completion; excludes presentation", width = description.Width, height = description.Height, frames }, new JsonSerializerOptions { WriteIndented = true }), token);
-    }
-
-    private static async Task SaveImageAsync(IGraphicDevice device, IGraphicsTexture texture, string directory)
-    {
-        uint width = texture.Width;
-        uint height = texture.Height;
-        uint alignment = device.GetTextureCopyLayout(texture.Format).BytesPerRowAlignment;
-        uint pitch = (((width * 4) + alignment - 1) / alignment) * alignment;
-        using IGraphicsBuffer<byte> readback = device.CreateBuffer<byte>(new() { Count = pitch * height, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback });
-        using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
-        commands.Barrier(new TextureBarrierDesc { Texture = texture, Range = new(0, 1, 0, 1), BeforeState = TextureState.ColorAttachment, AfterState = TextureState.CopySource, Before = new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite), After = new(PipelineStage.Copy, ResourceAccess.CopyRead) });
-        commands.CopyTextureToBuffer(new() { Texture = texture, Width = width, Height = height }, new() { Buffer = readback.SliceElements(0, readback.Count), BytesPerRow = pitch, RowsPerImage = height });
-        commands.Barrier(new BufferBarrierDesc<byte> { Buffer = readback.SliceElements(0, readback.Count), Before = new(PipelineStage.Copy, ResourceAccess.CopyWrite), After = new(PipelineStage.Host, ResourceAccess.HostRead) });
-        commands.Finish();
-        using IGraphicsSubmission submission = device.Queue.Submit([commands]);
-        await submission.WaitAsync();
-        await readback.MapAsync();
-        byte[] padded = new byte[readback.Count];
-        readback.CopyTo(padded);
-        readback.Unmap();
-        byte[] pixels = new byte[width * height * 4];
-        for (int row = 0; row < height; row++)
-        {
-            padded.AsSpan((int)(row * pitch), (int)(width * 4)).CopyTo(pixels.AsSpan((int)(row * width * 4)));
-        }
-
-        await File.WriteAllBytesAsync(Path.Combine(directory, "final.png"), UiSampleScreenshot.Encode(width, height, pixels));
     }
 
     private sealed class SceneDefinition(DrawingRenderer2D renderer, DrawingPipelineResources2D resources) : IGraphicsPipelineDefinition<(DrawingSceneReadLease2D Scene, DrawingTarget2D Target)>
