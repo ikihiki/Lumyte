@@ -785,6 +785,7 @@ internal sealed partial class FillMethodRenderer2D : IDisposable
         await _upload!.MapAsync().ConfigureAwait(false);
         _upload.CopyFrom(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(data));
         _upload.Unmap();
+        _dataPending = true;
         UploadBytes = (data.Count + (long)_geometryCopyCount) * 16L;
         if (!rebuildResources)
         {
@@ -1012,29 +1013,43 @@ internal sealed partial class FillMethodRenderer2D : IDisposable
         else
         {
             var read = new BarrierScope(PipelineStage.FragmentShader, ResourceAccess.ShaderRead);
-            var write = new BarrierScope(PipelineStage.ComputeShader, ResourceAccess.ShaderWrite);
+            var write = new BarrierScope(PipelineStage.ComputeShader, ResourceAccess.ShaderRead | ResourceAccess.ShaderWrite);
             IGraphicsBuffer<uint> coverage = cached?.Buffer ?? _coverage!;
             bool used = cached?.Used ?? _coverageState.Used;
-            commands.Barrier(new BufferBarrierDesc<uint> { Buffer = coverage.SliceElements(0, coverage.Count), Before = used ? read : default, After = write });
-            IComputeEncoder compute = commands.BeginComputePass(new() { Label = "drawing2d.scanline-batch" });
-            try
+            BarrierScope previous = used ? read : default;
+            if (cached is not null)
             {
-                compute.SetPipeline(_compute!);
-                foreach (ScanlineGroup group in batch.Groups)
-                {
-                    uint tuning = (_scanlineGeometry is null ? 0u : 1u) | (group.Ranged ? 2u : 0u) | ((cached?.Pitch ?? 0) << 16);
-                    var args = new StrokeComputeArguments2D(cached is null ? _geometryRef ?? _computeRef! : cached.Geometry ?? cached.FrameWrite!, cached?.FrameWrite ?? _computeRef!, cached?.Write ?? _coverageWriteRef!, (uint)group.First, (uint)group.Count, (uint)group.Padded, tuning);
-                    (cached?.Compute ?? _computeResources!).Dispatch(compute, in args, Math.Min(65535u, (uint)group.Count), ((uint)group.Count + 65534) / 65535);
-                    CoverageDispatches++;
-                }
-            }
-            finally
-            {
-                compute.End();
+                var copy = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyWrite);
+                commands.Barrier(new BufferBarrierDesc<uint> { Buffer = coverage.SliceElements(0, coverage.Count), Before = previous, After = copy });
+                commands.CopyBuffer(cached.Upload!.SliceElements(0, cached.Upload.Count), coverage.SliceElements(0, cached.Upload.Count));
+                previous = copy;
             }
 
-            commands.Barrier(new BufferBarrierDesc<uint> { Buffer = coverage.SliceElements(0, coverage.Count), Before = write, After = read });
-            CoverageComputeBatches++;
+            if (cached is null || cached.Layout.HasRasterData)
+            {
+                commands.Barrier(new BufferBarrierDesc<uint> { Buffer = coverage.SliceElements(0, coverage.Count), Before = previous, After = write });
+                IComputeEncoder compute = commands.BeginComputePass(new() { Label = "drawing2d.scanline-batch" });
+                try
+                {
+                    compute.SetPipeline(_compute!);
+                    foreach (ScanlineGroup group in batch.Groups)
+                    {
+                        uint tuning = (_scanlineGeometry is null ? 0u : 1u) | (group.Ranged ? 2u : 0u) | (cached is null ? 0u : 4u);
+                        var args = new StrokeComputeArguments2D(cached is null ? _geometryRef ?? _computeRef! : cached.Geometry ?? cached.FrameWrite!, cached?.FrameWrite ?? _computeRef!, cached?.Write ?? _coverageWriteRef!, (uint)group.First, (uint)group.Count, (uint)group.Padded, tuning);
+                        (cached?.Compute ?? _computeResources!).Dispatch(compute, in args, Math.Min(65535u, (uint)group.Count), ((uint)group.Count + 65534) / 65535);
+                        CoverageDispatches++;
+                    }
+                }
+                finally
+                {
+                    compute.End();
+                }
+
+                previous = write;
+                CoverageComputeBatches++;
+            }
+
+            commands.Barrier(new BufferBarrierDesc<uint> { Buffer = coverage.SliceElements(0, coverage.Count), Before = previous, After = read });
             if (cached is not null)
             {
                 cached.Used = cached.Recorded = true;
@@ -1127,6 +1142,8 @@ internal sealed partial class FillMethodRenderer2D : IDisposable
     private sealed record ScanlineBatch(int First, int Count, ScanlineGroup[] Groups)
     {
         internal CachedCoverage? Coverage { get; set; }
+
+        internal ScanlineCoveragePlan2D? CoverageLayout { get; set; }
     }
 
     private sealed record ScanlineGroup(int Padded, int First, int Count, bool Ranged = false);

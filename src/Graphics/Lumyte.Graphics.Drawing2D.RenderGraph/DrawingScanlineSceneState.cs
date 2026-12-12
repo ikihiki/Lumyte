@@ -370,6 +370,7 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
         IDisposable? budget = TryReserveCoverage(asset.Renderer.CoverageCacheBudgetBytes);
         if (budget is null)
         {
+            asset.Renderer.DiscardCoveragePlans();
             return;
         }
 
@@ -436,6 +437,12 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
             dispatches = admission.Requests.Sum(request => request.Dispatches),
             retainedBytes = _coverageCacheBytes,
             maskBytes = _nodes.Values.Sum(asset => asset.Renderer.CachedCoverageBytes),
+            densePackedBytes = _nodes.Values.Sum(asset => asset.Renderer.DenseCoverageBytes),
+            emptyTiles = _nodes.Values.Sum(asset => asset.Renderer.CoverageEmptyTiles),
+            fullTiles = _nodes.Values.Sum(asset => asset.Renderer.CoverageFullTiles),
+            edgeTiles = _nodes.Values.Sum(asset => asset.Renderer.CoverageEdgeTiles),
+            denseShapes = _nodes.Values.Sum(asset => asset.Renderer.CoverageDenseShapes),
+            planningMilliseconds = admission.Requests.Sum(request => request.CoveragePlanningMilliseconds),
             cachedBatches = _nodes.Values.Sum(asset => asset.Renderer.CachedCoverageBatches),
             retainedAssets = _nodes.Count,
             limitBytes = _coverageCacheLimit,
@@ -505,6 +512,8 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
         internal int ComputeBatches { get; set; }
 
         internal int Dispatches { get; set; }
+
+        internal double CoveragePlanningMilliseconds { get; set; }
     }
 
     private sealed class Admission(DrawingScanlineSceneState state, IGraphicDevice device, DrawingTarget2D target, GraphicsPipelineBuilder builder) : IGraphicsPipelineAsyncPreparation
@@ -567,7 +576,9 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
             {
                 foreach (Request request in live)
                 {
-                    state.PrepareCoverage(request.Asset!);
+                    double before = request.Asset!.Renderer.CoveragePlanningMilliseconds;
+                    state.PrepareCoverage(request.Asset);
+                    request.CoveragePlanningMilliseconds = request.Asset.Renderer.CoveragePlanningMilliseconds - before;
                 }
             }
 

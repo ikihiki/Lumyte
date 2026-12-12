@@ -145,9 +145,9 @@ public sealed partial class SceneRasterizationGpuTests
             DrawingViewport2D viewport = scene.AddViewport(scene.Root, 0, new(0, 0, 256, 256));
             var canvas = new Canvas2D();
             canvas.Begin();
-            canvas.FillPath(CoverageBox(0, 0, 256, 256), new SRgba<float>(1, 0, 0, 1));
+            canvas.FillPath(CoverageDenseBox(), new SRgba<float>(1, 0, 0, 1));
             DrawList2D content = canvas.End();
-            for (int index = 0; index < 24; index++)
+            for (int index = 0; index < 48; index++)
             {
                 DrawingNodeId2D node = viewport.Insert(index, content, new(0, 0, 256, 256));
                 viewport.SetWorldOffset(node, new(index * 512, 0));
@@ -155,16 +155,16 @@ public sealed partial class SceneRasterizationGpuTests
 
             TextureDesc description = new() { Width = 256, Height = 256, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.RenderAttachment | TextureUsage.CopySource };
             CoverageDiagnostic last = default;
-            for (int index = 0; index < 24; index++)
+            for (int index = 0; index < 48; index++)
             {
                 viewport.SetCamera(new(index * 512, 0, 1));
                 last = await CheckAsync();
                 Assert.InRange(last.RetainedBytes, 0, 64L * 1024 * 1024);
-                Assert.Equal(last.CachedBatches * 256L * 256 * 4, last.MaskBytes);
+                Assert.Equal(last.CachedBatches * ((256L * 256 * 2) + 24), last.MaskBytes);
                 Assert.InRange(last.CachedBatches, 0, last.RetainedAssets);
             }
 
-            Assert.True(last.RetainedAssets < 24, "The small session budget must evict completed offscreen assets.");
+            Assert.True(last.RetainedAssets < 48, "The small session budget must evict completed offscreen assets.");
             viewport.SetCamera(new(0, 0, 1));
             CoverageDiagnostic revisited = await CheckAsync();
             Assert.True(revisited.ComputeBatches > 0 && revisited.Dispatches > 0, "An evicted asset must regenerate coverage.");
@@ -251,7 +251,7 @@ public sealed partial class SceneRasterizationGpuTests
                 using DrawingRenderer2D renderer = new DrawingPipelineBuilder2D().Use(DrawingPipelineComponents2D.CreateGpuScanline(cacheBytes)).Build(session);
                 using var scene = new DrawingScene2D();
                 DrawingViewport2D viewport = scene.AddViewport(scene.Root, 0, new(0, 0, 256, 256));
-                viewport.Insert(0, Content(8, new(1, 0, 0, 1)), new(0, 0, 256, 256));
+                viewport.Insert(0, Content(16, new(1, 0, 0, 1), dense: true), new(0, 0, 256, 256));
                 TextureDesc description = new() { Width = 256, Height = 256, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.RenderAttachment | TextureUsage.CopySource };
                 using (IGraphicsTexture first = device.CreateTexture(description))
                 {
@@ -285,10 +285,10 @@ public sealed partial class SceneRasterizationGpuTests
             File.Delete(diagnostic);
         }
 
-        static DrawList2D Content(int count, SRgba<float> color)
+        static DrawList2D Content(int count, SRgba<float> color, bool dense = false)
         {
             var canvas = new Canvas2D();
-            Path2D box = CoverageBox(0, 0, 256, 256);
+            Path2D box = dense ? CoverageDenseBox() : CoverageBox(0, 0, 256, 256);
             canvas.Begin();
             for (int index = 0; index < count; index++)
             {
@@ -328,6 +328,24 @@ public sealed partial class SceneRasterizationGpuTests
         crossed.Close();
         canvas.FillPath(crossed.Build(), new SRgba<float>(0.15f, 0.8f, 0.25f, 0.35f));
         return canvas.End();
+    }
+
+    private static Path2D CoverageDenseBox()
+    {
+        var path = new PathBuilder2D();
+        AppendCoverageBox(path, 0, 0, 256, 256);
+
+        // Opposing coincident edges leave the red rectangle unchanged while
+        // conservatively marking every tile as a boundary tile. This keeps
+        // the eviction fixture under pressure after constant-tile compression.
+        for (int x = 0; x < 256; x += 8)
+        {
+            path.MoveTo(new(x, 0));
+            path.LineTo(new(x, 256));
+            path.Close();
+        }
+
+        return path.Build();
     }
 
     private static Path2D CoverageBox(float left, float top, float right, float bottom)

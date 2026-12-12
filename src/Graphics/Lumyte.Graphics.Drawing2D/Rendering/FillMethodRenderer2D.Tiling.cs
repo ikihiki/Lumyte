@@ -65,7 +65,7 @@ internal sealed partial class FillMethodRenderer2D
         render.SetScissor(clip);
         void Emit(uint selectedFirst, uint selectedCount)
         {
-            var args = new StrokeComputeResolveArguments2D(cached?.FrameRead ?? _resolveRef!, cached?.Read ?? _coverageReadRef!, new(_target.Description.Width, _target.Description.Height), selectedFirst, _presentation, cached?.Pitch ?? 2048);
+            var args = new StrokeComputeResolveArguments2D(cached?.FrameRead ?? _resolveRef!, cached?.Read ?? _coverageReadRef!, new(_target.Description.Width, _target.Description.Height), selectedFirst, _presentation, cached is null ? 2048u : 0u);
             (cached?.Resolve ?? _resolveResources!).Draw(render, in args, 6, selectedCount);
         }
     }

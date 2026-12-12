@@ -1,4 +1,5 @@
 #include "lumyte.slang"
+#include "scanline-coverage.slang"
 #include "stroke-method-frame.slang"
 struct StrokeComputeResolveArguments2D { GpuBufferRef<float4> Frame; GpuBufferRef<uint> Coverage; float2 Size; uint First; uint CoveragePitch; float4 Projection; float2 Translation; };
 ConstantBuffer<StrokeComputeResolveArguments2D> arguments;
@@ -28,8 +29,11 @@ float4 main(Output input):SV_Target0
     StrokeFrameData frame=loadStrokeFrame(arguments.Frame,shape);
     float4 bounds=frame.Bounds,atlas=frame.Atlas;
     if(any(source<bounds.xy)||any(source>=bounds.xy+bounds.zw)) return 0;
-    uint2 at=uint2(floor(source)-bounds.xy+atlas.xy);
-    uint hits=arguments.Coverage.Load(at.y*arguments.CoveragePitch+at.x);
+    uint2 local=uint2(floor(source)-bounds.xy);
+    uint2 at=local+uint2(atlas.xy);
+    uint hits;
+    if(arguments.CoveragePitch==0) hits=loadScanlinePackedMask(arguments.Coverage,shape,local);
+    else hits=arguments.Coverage.Load(at.y*arguments.CoveragePitch+at.x);
     return frame.Color*(float(countbits(hits))/16);
 }
 #endif

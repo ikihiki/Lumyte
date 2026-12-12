@@ -1,4 +1,5 @@
 #include "lumyte.slang"
+#include "scanline-coverage.slang"
 struct StrokeComputeArguments2D
 {
     GpuBufferRef<float4> Geometry; GpuBufferRef<float4> Frame;
@@ -164,10 +165,22 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex)
         }
         GroupMemoryBarrierWithGroupSync();
     }
-    uint2 atlas=uint2(arguments.Frame.Load(shape*7+3).xy);
-    // Zero retains the shared scratch layout; cached batches use a compact pitch.
-    uint pitch=arguments.Tuning>>16;
-    if(pitch==0) pitch=2048;
-    for(uint x=lane;x<width;x+=128)
-        arguments.Coverage.Store((atlas.y+task.y-uint(bounds.y))*pitch+atlas.x+x,hits[x].load());
+    if((arguments.Tuning&4)!=0)
+    {
+        for(uint x=lane*2;x<width;x+=256)
+        {
+            uint address=scanlinePackedAddress(arguments.Coverage,shape,uint2(x,task.y-uint(bounds.y)));
+            if(address<ScanlineEmpty)
+            {
+                uint second=x+1<width ? hits[x+1].load() : 0;
+                arguments.Coverage.Store(address,hits[x].load()|(second<<16));
+            }
+        }
+    }
+    else
+    {
+        uint2 atlas=uint2(arguments.Frame.Load(shape*7+3).xy);
+        for(uint x=lane;x<width;x+=128)
+            arguments.Coverage.Store((atlas.y+task.y-uint(bounds.y))*2048+atlas.x+x,hits[x].load());
+    }
 }
