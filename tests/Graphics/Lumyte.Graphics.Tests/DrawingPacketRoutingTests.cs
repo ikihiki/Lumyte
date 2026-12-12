@@ -74,6 +74,100 @@ public sealed class DrawingPacketRoutingTests
         Assert.Equal(0, fixture.Retained);
     }
 
+    /// <summary>Page membership and order changes retain the table and its immutable payloads.</summary>
+    [Fact]
+    public void CohortsSurviveVisibilityAndOrderChangesUntilContentReplacement()
+    {
+        using var fixture = new Fixture();
+        fixture.Frame();
+        Assert.Equal(1, fixture.State.CachedBatchCohorts);
+        Assert.Equal(1, fixture.State.BatchBuildCount);
+        long retained = fixture.State.RetainedBatchBytes;
+        fixture.Scene.SetVisible(fixture.Nodes[0], false);
+        fixture.Frame();
+        fixture.Scene.SetVisible(fixture.Nodes[0], true);
+        fixture.Scene.Move(fixture.Nodes[1], fixture.Viewport.Node, 0);
+        fixture.Frame();
+        Assert.Equal(1, fixture.State.BatchBuildCount);
+        Assert.Equal(retained, fixture.State.RetainedBatchBytes);
+        fixture.Viewport.ReplaceContent(fixture.Nodes[1], fixture.Content(), new(0, 0, 4, 4));
+        fixture.Frame();
+        Assert.Equal(2, fixture.State.BatchBuildCount);
+        Assert.Equal(1, fixture.State.CachedBatchCohorts);
+        foreach (DrawingNodeId2D node in fixture.Nodes)
+        {
+            fixture.Scene.Remove(node);
+        }
+
+        fixture.Frame();
+        Assert.Equal(0, fixture.State.CachedBatchCohorts);
+        Assert.Equal(0, fixture.State.RetainedBatchBytes);
+    }
+
+    /// <summary>Zero or small optional budgets preserve the original packet path.</summary>
+    /// <param name="batchBytes">The optional cohort byte limit.</param>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1024)]
+    public void SmallBatchBudgetsFallBackWithoutLosingMandatoryPackets(long batchBytes)
+    {
+        using var fixture = new Fixture(batchBytes);
+        fixture.Frame();
+        Assert.Equal(2, fixture.State.CachedPackets);
+        Assert.Equal(0, fixture.State.CachedBatchCohorts);
+        Assert.Equal(0, fixture.State.BatchBuildCount);
+        Assert.InRange(fixture.State.RetainedBatchBytes, 0, batchBytes);
+        long retained = fixture.Retained;
+        fixture.Maximum = retained;
+        fixture.Viewport.SetCamera(new(0.25, 0.5, 1));
+        fixture.Frame();
+        Assert.Equal(retained, fixture.Retained);
+        Assert.Equal(2, fixture.State.CompilationCount);
+    }
+
+    /// <summary>Old optional metadata can be reclaimed before mandatory packet preparation fails.</summary>
+    [Fact]
+    public void MandatoryPreparationReclaimsOptionalSourcesAtThePageOnlyBudget()
+    {
+        long pageOnly;
+        using (var baseline = new Fixture(0))
+        {
+            baseline.Frame();
+            pageOnly = baseline.Retained;
+        }
+
+        using var fixture = new Fixture();
+        fixture.Maximum = pageOnly;
+        fixture.Frame();
+        Assert.Equal(2, fixture.State.CachedPackets);
+        Assert.InRange(fixture.Retained, 0, pageOnly);
+        Assert.Equal(0, fixture.State.CachedBatchCohorts);
+    }
+
+    /// <summary>Previously retained cohorts are reclaimed before preparing a newly visible packet.</summary>
+    [Fact]
+    public void MandatoryNewPacketReclaimsWarmCohortsAtThePageOnlyBudget()
+    {
+        long pageOnly;
+        using (var baseline = new Fixture(0))
+        {
+            baseline.Frame();
+            baseline.Viewport.Insert(2, baseline.Content(), new(0, 0, 4, 4));
+            baseline.Frame();
+            pageOnly = baseline.Retained;
+        }
+
+        using var fixture = new Fixture();
+        fixture.Frame();
+        Assert.Equal(1, fixture.State.CachedBatchCohorts);
+        fixture.Maximum = pageOnly;
+        fixture.Viewport.Insert(2, fixture.Content(), new(0, 0, 4, 4));
+        fixture.Frame();
+        Assert.Equal(3, fixture.State.CachedPackets);
+        Assert.Equal(0, fixture.State.CachedBatchCohorts);
+        Assert.InRange(fixture.Retained, 0, pageOnly);
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly CpuGraphicsDevice _device = new();
@@ -86,7 +180,7 @@ public sealed class DrawingPacketRoutingTests
         private readonly GraphicsRendererStorage _owner;
         private bool _disposed;
 
-        internal Fixture()
+        internal Fixture(long? batchBytes = null)
         {
             _resources = new(_device);
             var description = new TextureDesc { Width = 32, Height = 32, Format = TextureFormat.Rgba16Float, Usage = TextureUsage.RenderAttachment };
@@ -96,7 +190,7 @@ public sealed class DrawingPacketRoutingTests
             _view = _atlas.CreateView();
             _sampler = _device.CreateSampler(new() { MinFilter = FilterMode.Linear, MagFilter = FilterMode.Linear, MipmapFilter = FilterMode.Nearest, AddressU = AddressMode.ClampToEdge, AddressV = AddressMode.ClampToEdge, LodMaxClamp = 0 });
             _owner = new(Reserve, bytes => Retained -= bytes);
-            State = new(_owner, new(DrawingPipelineComponents2D.Standard, [], []));
+            State = new(_owner, new(DrawingPipelineComponents2D.Standard, [], []), batchBytes);
             Viewport = Scene.AddViewport(Scene.Root, 0, new(0, 0, 32, 32));
             Nodes = [Viewport.Insert(0, Content(), new(0, 0, 4, 4)), Viewport.Insert(1, Content(), new(0, 0, 4, 4))];
             Viewport.SetWorldOffset(Nodes[1], new(2, 1));

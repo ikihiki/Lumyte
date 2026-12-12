@@ -26,6 +26,7 @@ internal static class DrawRecordAbi2D
             case 6:
             case 7:
             case 10:
+            case 11:
                 Check<DrawImageMetadata2D>(parameters, 64, [0, 16, 32, 48]);
                 break;
             default:
@@ -35,6 +36,11 @@ internal static class DrawRecordAbi2D
 
         Check<MaskDescriptor2D>(parameters, 80, [0, 16, 32, 36, 40, 44, 48, 64]);
         Check<ImagePaintData2D>(parameters, 128, [0, 16, 32, 48, 64, 68, 72, 76, 80, 84, 88, 92, 96, 112]);
+        if (mode == 11)
+        {
+            Check<DrawPacketBatchArguments2D>(parameters, 32, [0, 16, 20, 24, 28]);
+        }
+
         if (mode == 4)
         {
             Check<SimpleDrawRangeArguments2D>(parameters, 128, [0, 16, 32, 36, 40, 48, 56, 60, 64, 80, 96, 112]);
