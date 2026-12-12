@@ -275,15 +275,36 @@ internal static class OpenFreeMapSample
                 await WaitForTilesAsync();
                 if (sceneProfile is not null)
                 {
+                    bool compareCoverage = Environment.GetEnvironmentVariable("LUMYTE_SCANLINE_COVERAGE_CACHE_BYTES") == "Compare";
                     bool compareQuads = Environment.GetEnvironmentVariable("LUMYTE_GLYPH_QUAD_MODE") == "Compare";
                     bool compareFallback = Environment.GetEnvironmentVariable("LUMYTE_GLYPH_FALLBACK_MODE") == "Compare";
-                    if (Environment.GetEnvironmentVariable("LUMYTE_MAP_TEXT_RENDERER") == "Compare" || compareQuads || compareFallback)
+                    if (Environment.GetEnvironmentVariable("LUMYTE_MAP_TEXT_RENDERER") == "Compare" || compareQuads || compareFallback || compareCoverage)
                     {
                         labels.Freeze();
                         await WaitForTilesAsync();
                         Directory.CreateDirectory(sceneProfile);
                         string fingerprint = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(font, deadline.Token)));
-                        await File.WriteAllTextAsync(Path.Combine(sceneProfile, "fixture.json"), JsonSerializer.Serialize(new { dataset = scope.AbsoluteUri, font = Path.GetFileName(font), fontSha256 = fingerprint, family, detail, labels.PreparedNames, frozenCatalog = true, modeOrder = compareFallback ? new[] { "Standard", "Builder" } : compareQuads ? new[] { "Reference", "Lightweight" } : new[] { "Vector", "Mtsdf" } }, new JsonSerializerOptions { WriteIndented = true }), deadline.Token);
+                        string fixture = JsonSerializer.Serialize(
+                            new
+                            {
+                                dataset = scope.AbsoluteUri,
+                                font = Path.GetFileName(font),
+                                fontSha256 = fingerprint,
+                                family,
+                                detail,
+                                labels.PreparedNames,
+                                frozenCatalog = true,
+                                catalogNamesSha256 = labels.FrozenFingerprint(),
+                                catalogFingerprintFormat = "SHA256 of UTF-8 JSON [{Layer,Name}], sorted ordinal by Layer then Name",
+                                modeOrder = compareCoverage ? new[] { "CoverageOff", "CoverageOn" } : compareFallback ? new[] { "Standard", "Builder" } : compareQuads ? new[] { "Reference", "Lightweight" } : new[] { "Vector", "Mtsdf" },
+                                coverageBytesByMode = compareCoverage ? new Dictionary<string, long> { ["CoverageOff"] = 0, ["CoverageOn"] = 64L * 1024 * 1024 } : null,
+                                sessionResidentBytes = 2L * 1024 * 1024 * 1024,
+                                textRenderer = compareCoverage ? "Mtsdf" : null,
+                                glyphQuadMode = compareCoverage ? "Lightweight" : null,
+                                glyphFallbackMode = compareCoverage ? "Builder" : null,
+                            },
+                            new JsonSerializerOptions { WriteIndented = true });
+                        await File.WriteAllTextAsync(Path.Combine(sceneProfile, "fixture.json"), fixture, deadline.Token);
                     }
 
                     await MapSceneViewportProfile.RunAsync(ready.Context.Automation, ready.Map, sceneProfile, deadline.Token);

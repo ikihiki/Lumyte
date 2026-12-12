@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text.Json;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Text;
 using Lumyte.Graphics.Text.Parley;
@@ -30,6 +32,20 @@ internal sealed class OnlineLabelCatalog(ParleyTextEngine2D engine, string famil
         lock (_gate)
         {
             _frozen = true;
+        }
+    }
+
+    internal string FrozenFingerprint()
+    {
+        lock (_gate)
+        {
+            if (!_frozen)
+            {
+                throw new InvalidOperationException("Freeze the label catalog before fingerprinting it.");
+            }
+
+            byte[] names = JsonSerializer.SerializeToUtf8Bytes(_seen.OrderBy(entry => entry.Layer, StringComparer.Ordinal).ThenBy(entry => entry.Name, StringComparer.Ordinal).Select(entry => new { entry.Layer, entry.Name }));
+            return Convert.ToHexString(SHA256.HashData(names));
         }
     }
 

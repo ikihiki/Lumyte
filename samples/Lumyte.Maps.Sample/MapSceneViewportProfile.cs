@@ -20,9 +20,11 @@ internal static class MapSceneViewportProfile
         string? mode = Environment.GetEnvironmentVariable("LUMYTE_MAP_TEXT_RENDERER");
         string? quadMode = Environment.GetEnvironmentVariable("LUMYTE_GLYPH_QUAD_MODE");
         string? fallbackMode = Environment.GetEnvironmentVariable("LUMYTE_GLYPH_FALLBACK_MODE");
+        string? coverageMode = Environment.GetEnvironmentVariable("LUMYTE_SCANLINE_COVERAGE_CACHE_BYTES");
+        bool compareCoverage = coverageMode == "Compare";
         bool compareQuads = quadMode == "Compare";
         bool compareFallback = fallbackMode == "Compare";
-        if (mode != "Compare" && !compareQuads && !compareFallback)
+        if (mode != "Compare" && !compareQuads && !compareFallback && !compareCoverage)
         {
             await RunSingleAsync(host, map, directory, token);
             return;
@@ -31,20 +33,29 @@ internal static class MapSceneViewportProfile
         string? gpuPath = Environment.GetEnvironmentVariable("LUMYTE_DIRECT3D12_GPU_TIMINGS");
         string? glyphPath = Environment.GetEnvironmentVariable("LUMYTE_GLYPH_DIAGNOSTICS");
         string? scanlinePath = Environment.GetEnvironmentVariable("LUMYTE_SCANLINE_PREP_DIAGNOSTICS");
+        string? coveragePath = Environment.GetEnvironmentVariable("LUMYTE_SCANLINE_CACHE_DIAGNOSTICS");
+        string? rasterization = Environment.GetEnvironmentVariable("LUMYTE_SCENE_RASTERIZATION");
         try
         {
-            foreach (string selected in compareFallback ? new[] { "Standard", "Builder" } : compareQuads ? new[] { "Reference", "Lightweight" } : new[] { "Vector", "Mtsdf" })
+            foreach (string selected in compareCoverage ? new[] { "CoverageOff", "CoverageOn" } : compareFallback ? new[] { "Standard", "Builder" } : compareQuads ? new[] { "Reference", "Lightweight" } : new[] { "Vector", "Mtsdf" })
             {
                 string output = Path.Combine(directory, selected);
                 Directory.CreateDirectory(output);
-                Environment.SetEnvironmentVariable("LUMYTE_MAP_TEXT_RENDERER", compareQuads || compareFallback ? mode == "Coverage" ? "Coverage" : "Mtsdf" : selected);
-                Environment.SetEnvironmentVariable("LUMYTE_GLYPH_QUAD_MODE", compareQuads && !compareFallback ? selected : quadMode);
-                Environment.SetEnvironmentVariable("LUMYTE_GLYPH_FALLBACK_MODE", compareFallback ? selected : fallbackMode);
+                Environment.SetEnvironmentVariable("LUMYTE_MAP_TEXT_RENDERER", compareCoverage ? "Mtsdf" : compareQuads || compareFallback ? mode == "Coverage" ? "Coverage" : "Mtsdf" : selected);
+                Environment.SetEnvironmentVariable("LUMYTE_GLYPH_QUAD_MODE", compareCoverage ? "Lightweight" : compareQuads && !compareFallback ? selected : quadMode);
+                Environment.SetEnvironmentVariable("LUMYTE_GLYPH_FALLBACK_MODE", compareCoverage ? "Builder" : compareFallback ? selected : fallbackMode);
                 Environment.SetEnvironmentVariable("LUMYTE_DIRECT3D12_GPU_TIMINGS", Path.Combine(output, "gpu.jsonl"));
-                Environment.SetEnvironmentVariable("LUMYTE_GLYPH_DIAGNOSTICS", Path.Combine(output, "glyph.jsonl"));
-                Environment.SetEnvironmentVariable("LUMYTE_SCANLINE_PREP_DIAGNOSTICS", compareFallback ? Path.Combine(output, "initial-scanline.jsonl") : scanlinePath);
-                Console.WriteLine($"scene-viewport: text renderer {selected}");
-                await RunSingleAsync(host, map, output, token, compareFallback);
+                Environment.SetEnvironmentVariable("LUMYTE_GLYPH_DIAGNOSTICS", compareCoverage ? null : Path.Combine(output, "glyph.jsonl"));
+                Environment.SetEnvironmentVariable("LUMYTE_SCANLINE_PREP_DIAGNOSTICS", compareCoverage ? null : compareFallback ? Path.Combine(output, "initial-scanline.jsonl") : scanlinePath);
+                if (compareCoverage)
+                {
+                    Environment.SetEnvironmentVariable("LUMYTE_SCENE_RASTERIZATION", "GpuScanline");
+                    Environment.SetEnvironmentVariable("LUMYTE_SCANLINE_COVERAGE_CACHE_BYTES", selected == "CoverageOff" ? "0" : "67108864");
+                    Environment.SetEnvironmentVariable("LUMYTE_SCANLINE_CACHE_DIAGNOSTICS", Path.Combine(output, "coverage-cache.jsonl"));
+                }
+
+                Console.WriteLine(compareCoverage ? $"scene-viewport: coverage cache {selected}" : $"scene-viewport: text renderer {selected}");
+                await RunSingleAsync(host, map, compareCoverage ? Path.Combine(output, "frames") : output, token, compareFallback && !compareCoverage);
             }
         }
         finally
@@ -55,6 +66,9 @@ internal static class MapSceneViewportProfile
             Environment.SetEnvironmentVariable("LUMYTE_DIRECT3D12_GPU_TIMINGS", gpuPath);
             Environment.SetEnvironmentVariable("LUMYTE_GLYPH_DIAGNOSTICS", glyphPath);
             Environment.SetEnvironmentVariable("LUMYTE_SCANLINE_PREP_DIAGNOSTICS", scanlinePath);
+            Environment.SetEnvironmentVariable("LUMYTE_SCANLINE_COVERAGE_CACHE_BYTES", coverageMode);
+            Environment.SetEnvironmentVariable("LUMYTE_SCANLINE_CACHE_DIAGNOSTICS", coveragePath);
+            Environment.SetEnvironmentVariable("LUMYTE_SCENE_RASTERIZATION", rasterization);
         }
     }
 
