@@ -214,8 +214,7 @@ internal sealed partial class FillMethodRenderer2D
                 item.Renderer.RecordPreparedUploads(commands);
                 CachedCoverage cached = item.Renderer._scanlineBatches[item.Batch].Coverage!;
                 commands.Barrier(new BufferBarrierDesc<uint> { Buffer = cached.Buffer.SliceElements(0, cached.Buffer.Count), Before = cached.Used ? read : default, After = copy });
-                commands.Barrier(new BufferBarrierDesc<uint> { Buffer = cached.Upload!.SliceElements(0, cached.Upload.Count), Before = new(PipelineStage.Host | PipelineStage.Copy, ResourceAccess.HostWrite | ResourceAccess.CopyRead), After = new(PipelineStage.Copy, ResourceAccess.CopyRead) });
-                commands.CopyBuffer(cached.Upload!.SliceElements(0, cached.Upload.Count), cached.Buffer.SliceElements(0, cached.Upload.Count));
+                cached.CopyMetadata(commands);
                 commands.Barrier(new BufferBarrierDesc<uint> { Buffer = cached.Buffer.SliceElements(0, cached.Buffer.Count), Before = copy, After = write });
             }
 
@@ -246,8 +245,8 @@ internal sealed partial class FillMethodRenderer2D
             {
                 CachedCoverage cached = item.Renderer._scanlineBatches[item.Batch].Coverage!;
                 commands.Barrier(new BufferBarrierDesc<uint> { Buffer = cached.Buffer.SliceElements(0, cached.Buffer.Count), Before = write, After = read });
-                cached.Used = cached.Recorded = true;
-                cached.PrecomputedCommands = commands;
+                cached.Used = true;
+                cached.RecordedCommands = commands;
                 item.Renderer._coverageWaveCommands = commands;
                 item.Renderer.CoverageComputeBatches++;
             }

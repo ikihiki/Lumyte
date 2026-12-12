@@ -7,6 +7,8 @@ namespace Lumyte.Graphics.Drawing2D;
 internal sealed partial class FillMethodRenderer2D
 {
     private ArgumentTablePlan? _coverageCachePlan;
+    private List<IGraphicsBuffer<uint>>? _coverageUploads;
+    private IGraphicsCommandBuffer? _coverageCommands;
     private long _coverageCacheBudgetBytes = -1;
 
     internal int CoverageCacheHits { get; private set; }
@@ -32,7 +34,7 @@ internal sealed partial class FillMethodRenderer2D
     internal int CoverageDenseShapes => _scanlineBatches.Sum(batch => batch.Coverage?.Layout.DenseShapes ?? 0);
 
     // Optional masks, upload buffers, CPU metadata and private argument tables
-    // are charged together and live exactly as long as the prepared asset.
+    // are charged together at their peak, including the transient staging storage.
     internal long CoverageCacheBudgetBytes
     {
         get
@@ -75,10 +77,6 @@ internal sealed partial class FillMethodRenderer2D
                 IGraphicsBuffer<uint> buffer = _device.CreateBuffer<uint>(new() { Count = (ulong)layout.Words, Usage = BufferUsage.ShaderRead | BufferUsage.ShaderWrite | BufferUsage.CopyDestination, Memory = MemoryPreference.Automatic });
                 var cached = new CachedCoverage(buffer, layout, _coverageCachePlan.CreateShaderResources(), _coverageCachePlan.CreateShaderResources());
                 batch.Coverage = cached;
-                cached.Upload = _device.CreateBuffer<uint>(new() { Count = (ulong)layout.Metadata.Length, Usage = BufferUsage.CopySource, Memory = MemoryPreference.Upload });
-                cached.Upload.MapAsync().GetAwaiter().GetResult();
-                cached.Upload.CopyFrom(layout.Metadata);
-                cached.Upload.Unmap();
                 _coverageCachePlan.ConfigureExecution(cached.Compute, 0, graphics: false);
                 cached.Compute.RegisterBuffer(_data!.SliceElements(0, _data.Count), reference => cached.FrameWrite = reference);
                 if (_geometryData is not null)
@@ -91,12 +89,56 @@ internal sealed partial class FillMethodRenderer2D
                 cached.Resolve.RegisterBuffer(buffer.SliceElements(0, buffer.Count), reference => cached.Read = reference);
             }
 
+            StageCoverageMetadata();
             _coverageCachePlan.Materialize(shareTables: false);
         }
         catch
         {
             ClearCoverageCache();
             throw;
+        }
+    }
+
+    private void StageCoverageMetadata()
+    {
+        _coverageUploads = [];
+        BufferLayout<uint> layout = _device.GetBufferLayout<uint>();
+        ulong limit = Math.Min(_device.Caps.MaxBufferSize, int.MaxValue) / layout.ElementStrideInBytes;
+        for (int first = 0; first < _scanlineBatches.Count;)
+        {
+            // Pack complete metadata ranges. Split rather than padding beyond the reserved budget.
+            int end = first;
+            ulong words = 0;
+            while (end < _scanlineBatches.Count)
+            {
+                ulong count = (ulong)_scanlineBatches[end].Coverage!.Layout.Metadata.Length;
+                if (end > first && (words % layout.CopyOffsetAlignmentInElements != 0 || words + count > limit))
+                {
+                    break;
+                }
+
+                words += count;
+                end++;
+            }
+
+            IGraphicsBuffer<uint> upload = _device.CreateBuffer<uint>(new() { Count = words, Usage = BufferUsage.CopySource, Memory = MemoryPreference.Upload });
+            _coverageUploads.Add(upload);
+            upload.MapAsync().GetAwaiter().GetResult();
+            try
+            {
+                ulong offset = 0;
+                for (; first < end; first++)
+                {
+                    CachedCoverage cached = _scanlineBatches[first].Coverage!;
+                    cached.Upload = upload.SliceElements(offset, (ulong)cached.Layout.Metadata.Length);
+                    cached.Upload.CopyFrom(cached.Layout.Metadata);
+                    offset += cached.Upload.Count;
+                }
+            }
+            finally
+            {
+                upload.Unmap();
+            }
         }
     }
 
@@ -149,26 +191,63 @@ internal sealed partial class FillMethodRenderer2D
     private void CompleteCoverageCache()
     {
         _coverageWaveCommands = null;
+        if (_coverageCommands is null)
+        {
+            return;
+        }
+
+        bool pending = false;
         foreach (ScanlineBatch batch in _scanlineBatches)
         {
-            if (batch.Coverage is { Recorded: true } cached)
+            CachedCoverage cached = batch.Coverage!;
+            if (ReferenceEquals(cached.RecordedCommands, _coverageCommands))
             {
                 cached.Ready = true;
-                cached.Recorded = false;
-                cached.PrecomputedCommands = null;
+                cached.Upload = default;
             }
+
+            cached.RecordedCommands = null;
+            pending |= !cached.Ready;
+        }
+
+        _coverageCommands = null;
+        _dataPending = false;
+        if (_geometryCopyCount != 0)
+        {
+            _geometryUploaded = _scanlineGeometry!.Data.Count;
+            _geometryCopyCount = 0;
+        }
+
+        if (!pending)
+        {
+            ReleaseCoverageUploads();
+        }
+    }
+
+    private void ReleaseCoverageUploads()
+    {
+        if (_coverageUploads is not null)
+        {
+            foreach (IGraphicsBuffer<uint> upload in _coverageUploads)
+            {
+                upload.Dispose();
+            }
+
+            _coverageUploads = null;
         }
     }
 
     private void ClearCoverageCache()
     {
+        _coverageWaveCommands = null;
+        _coverageCommands = null;
+        ReleaseCoverageUploads();
         _coverageCacheBudgetBytes = -1;
         CoveragePlanningMilliseconds = 0;
         _coverageCachePlan?.Dispose();
         _coverageCachePlan = null;
         foreach (ScanlineBatch batch in _scanlineBatches)
         {
-            batch.Coverage?.Upload?.Dispose();
             batch.Coverage?.Buffer.Dispose();
             batch.Coverage = null;
             batch.CoverageLayout = null;
@@ -185,7 +264,7 @@ internal sealed partial class FillMethodRenderer2D
 
         internal ShaderResources Resolve { get; } = resolve;
 
-        internal IGraphicsBuffer<uint>? Upload { get; set; }
+        internal BufferSlice<uint> Upload { get; set; }
 
         internal IGpuRef<Vector4>? FrameWrite { get; set; }
 
@@ -197,12 +276,16 @@ internal sealed partial class FillMethodRenderer2D
 
         internal IGpuRef<uint>? Read { get; set; }
 
-        internal IGraphicsCommandBuffer? PrecomputedCommands { get; set; }
+        internal IGraphicsCommandBuffer? RecordedCommands { get; set; }
 
         internal bool Used { get; set; }
 
-        internal bool Recorded { get; set; }
-
         internal bool Ready { get; set; }
+
+        internal void CopyMetadata(IGraphicsCommandBuffer commands)
+        {
+            commands.Barrier(new BufferBarrierDesc<uint> { Buffer = Upload, Before = new(PipelineStage.Host | PipelineStage.Copy, ResourceAccess.HostWrite | ResourceAccess.CopyRead), After = new(PipelineStage.Copy, ResourceAccess.CopyRead) });
+            commands.CopyBuffer(Upload, Buffer.SliceElements(0, Upload.Count));
+        }
     }
 }

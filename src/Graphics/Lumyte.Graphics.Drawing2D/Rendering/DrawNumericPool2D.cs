@@ -121,7 +121,29 @@ internal sealed class DrawNumericPool2D(IGraphicDevice device, long budget) : ID
 
             try
             {
-                var entry = new Entry(device, values.ToArray(), hash) { PrefixSource = source, PrefixCount = prefixCount, PrefixHash = prefixHash };
+                // A discarded preparation never reached a command buffer. Its capacity
+                // can be reused, but no byte has been published as resident content.
+                Entry? reusable = null;
+                for (int index = 0; index < _idle.Count; index++)
+                {
+                    Entry candidate = _idle[index];
+                    if (!candidate.Resident && candidate.Payload.Length == values.Length)
+                    {
+                        _idle.RemoveAt(index);
+                        _idleBytes -= candidate.Bytes;
+                        values.CopyTo(candidate.Payload);
+                        candidate.Hash = hash;
+                        candidate.Users = 1;
+                        candidate.AllowCapacityReuse = false;
+                        reusable = candidate;
+                        break;
+                    }
+                }
+
+                Entry entry = reusable ?? new Entry(device, values.ToArray(), hash);
+                entry.PrefixSource = source;
+                entry.PrefixCount = prefixCount;
+                entry.PrefixHash = prefixHash;
                 if (source is not null)
                 {
                     Hits++;
@@ -212,7 +234,8 @@ internal sealed class DrawNumericPool2D(IGraphicDevice device, long budget) : ID
                 return;
             }
 
-            if (!_disposed && entry.Resident && !entry.Discard && device.Status == GraphicsDeviceStatus.Ready && _idle.Count < 3 && entry.Bytes <= Math.Min(8 * 1024 * 1024, budget) - _idleBytes)
+            bool keep = entry.Resident || (entry.AllowCapacityReuse && entry.PrefixSource is null && !entry.Upload.IsMapped);
+            if (!_disposed && keep && !entry.Discard && device.Status == GraphicsDeviceStatus.Ready && _idle.Count < 3 && entry.Bytes <= Math.Min(8 * 1024 * 1024, budget) - _idleBytes)
             {
                 _idle.Add(entry);
                 _idleBytes += entry.Bytes;
@@ -292,7 +315,21 @@ internal sealed class DrawNumericPool2D(IGraphicDevice device, long budget) : ID
             entry.PrefixSource?.AccountCpuMemory(owners);
         }
 
-        internal void ConfirmCompleted() => owner.Confirm(entry);
+        internal void AllowCapacityReuse()
+        {
+            if (!_returned && !entry.Resident)
+            {
+                entry.AllowCapacityReuse = true;
+            }
+        }
+
+        internal void ConfirmCompleted()
+        {
+            if (!_returned)
+            {
+                owner.Confirm(entry);
+            }
+        }
     }
 
     internal sealed class Entry : IDisposable
@@ -319,7 +356,9 @@ internal sealed class DrawNumericPool2D(IGraphicDevice device, long budget) : ID
 
         internal Vector4[] Payload { get; }
 
-        internal ulong Hash { get; }
+        internal ulong Hash { get; set; }
+
+        internal bool AllowCapacityReuse { get; set; }
 
         internal int Users { get; set; } = 1;
 

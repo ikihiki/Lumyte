@@ -28,6 +28,8 @@ internal partial record struct DistanceFieldRectangleBatch2D : IShaderArguments
 
     public partial uint Padding { get; set; }
 
+    public partial Vector4 Translation { get; set; }
+
     static string IShaderArguments.RootParameter => "batchArguments";
 
     [StructLayout(LayoutKind.Sequential, Pack = 4)]
@@ -40,5 +42,6 @@ internal partial record struct DistanceFieldRectangleBatch2D : IShaderArguments
         public Vector2 TargetSize;
         public uint FirstReference;
         public uint Padding;
+        public Vector4 Translation;
     }
 }

@@ -18,6 +18,10 @@ internal abstract class DrawingPacketRange2D : IDisposable
 
     internal abstract ValueTask UploadAsync(CancellationToken token);
 
+    internal virtual void EndUpload()
+    {
+    }
+
     internal abstract void Declare(GraphicsPipelineBuilder builder, GraphicsPipelinePass pass, bool copy, HashSet<object> declared);
 
     internal abstract void Copy(IGraphicsCommandBuffer commands);

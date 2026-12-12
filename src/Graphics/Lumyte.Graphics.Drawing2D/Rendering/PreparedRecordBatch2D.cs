@@ -283,6 +283,14 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
 
     internal void ConfirmCompleted() => CompleteCopies(true);
 
+    internal void ReleaseUnusedCapacity()
+    {
+        foreach (Page page in _pages)
+        {
+            page.NumericLease?.AllowCapacityReuse();
+        }
+    }
+
     internal void CompleteCopies(bool completed)
     {
         foreach (Page page in _pages)

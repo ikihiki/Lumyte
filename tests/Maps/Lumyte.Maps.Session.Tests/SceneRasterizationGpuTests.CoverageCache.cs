@@ -48,6 +48,9 @@ public sealed partial class SceneRasterizationGpuTests
 
                 CoverageDiagnostic cold = await CompareAsync("cold");
                 Assert.True(cold.ComputeBatches > 0 && cold.Dispatches > 0);
+                Assert.InRange(cold.CachedStrokeBytes, 1, 2 * 1024 * 1024);
+                Assert.True(cold.StrokeMaskPasses > 0);
+                Assert.Equal(0, cold.StrokeMaskHits);
                 Assert.Equal(0, cold.CacheHits);
                 Assert.True(cold.CachedBatches > 1, "The stroke must split ordered fill batches.");
                 Assert.InRange(cold.MaskBytes, 1, 2 * 1024 * 1024);
@@ -55,20 +58,30 @@ public sealed partial class SceneRasterizationGpuTests
                 AssertHot(hot);
                 Assert.Equal(cold.RetainedBytes, hot.RetainedBytes);
                 viewport.SetCamera(new(8.375, 3.125, 1.25));
-                AssertHot(await CompareAsync("fractional pan"));
+                CoverageDiagnostic panned = await CompareAsync("fractional pan");
+                AssertHot(panned);
+                Assert.Equal(cold.CachedStrokeBytes, panned.CachedStrokeBytes);
+                Assert.Equal(cold.StrokeMaskPasses, panned.StrokeMaskHits);
+                Assert.Equal(0, panned.StrokeMaskPasses);
                 viewport.SetBounds(new(11.625f, 8.375f, 274.5f, 177.25f));
                 AssertHot(await CompareAsync("viewport clip"));
                 viewport.SetCamera(new(10000, 10000, 1.25));
                 CoverageDiagnostic hidden = await CompareAsync("offscreen");
                 Assert.Equal(hot.RetainedBytes, hidden.RetainedBytes);
                 viewport.SetCamera(new(8.375, 3.125, 1.25));
-                AssertHot(await CompareAsync("revisit"));
+                CoverageDiagnostic revisit = await CompareAsync("revisit");
+                AssertHot(revisit);
+                Assert.Equal(cold.StrokeMaskPasses, revisit.StrokeMaskHits);
+                Assert.Equal(0, revisit.StrokeMaskPasses);
 
                 viewport.SetCamera(new(5.25, 2.125, 1.75));
                 Assert.True((await CompareAsync("prepared scale")).Dispatches > 0);
                 AssertHot(await CompareAsync("prepared scale hot"));
                 viewport.ReplaceContent(node, CoverageContent(0.1f), new(0, 0, 256, 164));
-                Assert.True((await CompareAsync("content")).Dispatches > 0);
+                CoverageDiagnostic replaced = await CompareAsync("content");
+                Assert.True(replaced.Dispatches > 0);
+                Assert.True(replaced.StrokeMaskPasses > 0);
+                Assert.Equal(0, replaced.StrokeMaskHits);
                 Path2D geometryClip = CoverageBox(6.375f, 8.125f, 238.625f, 152.875f);
                 scene.SetClip(node, geometryClip);
                 Assert.True((await CompareAsync("geometry clip")).Dispatches > 0);
@@ -81,6 +94,7 @@ public sealed partial class SceneRasterizationGpuTests
                 viewport.Remove(node);
                 CoverageDiagnostic removed = await CompareAsync("removed");
                 Assert.True(removed.RetainedBytes < populated);
+                Assert.Equal(0, removed.CachedStrokeBytes);
                 Assert.Equal(1, removed.RetainedAssets);
 
                 // A cache reservation smaller than one mask must use scratch,
@@ -139,7 +153,7 @@ public sealed partial class SceneRasterizationGpuTests
             Environment.SetEnvironmentVariable("LUMYTE_SCANLINE_CACHE_DIAGNOSTICS", diagnostic);
             using var device = Direct3D12Device.Create(new() { EnableDebugLayer = true });
             using var resources = new DrawingPipelineResources2D(device);
-            await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new() { MaxResidentBytes = 84L * 1024 * 1024 });
+            await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new() { MaxResidentBytes = 83L * 1024 * 1024 });
             using DrawingRenderer2D renderer = new DrawingPipelineBuilder2D().Use(DrawingPipelineComponents2D.CreateGpuScanline(64L * 1024 * 1024)).Build(session);
             using var scene = new DrawingScene2D();
             DrawingViewport2D viewport = scene.AddViewport(scene.Root, 0, new(0, 0, 256, 256));
@@ -247,7 +261,7 @@ public sealed partial class SceneRasterizationGpuTests
             async Task<byte[]> RenderAsync(long cacheBytes)
             {
                 using var resources = new DrawingPipelineResources2D(device);
-                await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new() { MaxResidentBytes = 84L * 1024 * 1024 });
+                await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new() { MaxResidentBytes = 83L * 1024 * 1024 });
                 using DrawingRenderer2D renderer = new DrawingPipelineBuilder2D().Use(DrawingPipelineComponents2D.CreateGpuScanline(cacheBytes)).Build(session);
                 using var scene = new DrawingScene2D();
                 DrawingViewport2D viewport = scene.AddViewport(scene.Root, 0, new(0, 0, 256, 256));
@@ -303,7 +317,7 @@ public sealed partial class SceneRasterizationGpuTests
     {
         using var document = JsonDocument.Parse(File.ReadLines(path).Last());
         JsonElement root = document.RootElement;
-        return new(root.GetProperty("cacheHits").GetInt32(), root.GetProperty("computeBatches").GetInt32(), root.GetProperty("dispatches").GetInt32(), root.GetProperty("retainedBytes").GetInt64(), root.GetProperty("maskBytes").GetInt64(), root.GetProperty("cachedBatches").GetInt32(), root.GetProperty("retainedAssets").GetInt32());
+        return new(root.GetProperty("cacheHits").GetInt32(), root.GetProperty("computeBatches").GetInt32(), root.GetProperty("dispatches").GetInt32(), root.GetProperty("retainedBytes").GetInt64(), root.GetProperty("maskBytes").GetInt64(), root.GetProperty("cachedBatches").GetInt32(), root.GetProperty("retainedAssets").GetInt32(), root.GetProperty("cachedStrokeBytes").GetInt64(), root.GetProperty("strokeMaskHits").GetInt32(), root.GetProperty("strokeMaskPasses").GetInt32());
     }
 
     private static DrawList2D CoverageContent(float tint)
@@ -364,5 +378,5 @@ public sealed partial class SceneRasterizationGpuTests
         path.Close();
     }
 
-    private readonly record struct CoverageDiagnostic(int CacheHits, int ComputeBatches, int Dispatches, long RetainedBytes, long MaskBytes, int CachedBatches, int RetainedAssets);
+    private readonly record struct CoverageDiagnostic(int CacheHits, int ComputeBatches, int Dispatches, long RetainedBytes, long MaskBytes, int CachedBatches, int RetainedAssets, long CachedStrokeBytes, int StrokeMaskHits, int StrokeMaskPasses);
 }
