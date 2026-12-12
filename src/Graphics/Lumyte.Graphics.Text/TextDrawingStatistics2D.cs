@@ -15,13 +15,22 @@ public readonly record struct TextDrawingStatistics2D
     /// <summary>Gets transferred texel bytes.</summary>
     public long UploadedBytes { get; init; }
 
+    /// <summary>Gets completed atlas upload submissions.</summary>
+    public long UploadSubmissions { get; init; }
+
+    /// <summary>Gets the number of texture regions copied by completed uploads.</summary>
+    public long UploadCopies { get; init; }
+
+    /// <summary>Gets reserved upload staging bytes, separate from atlas storage.</summary>
+    public long StagingBytes { get; init; }
+
     /// <summary>Gets generating or transferring Unicode blocks.</summary>
     public int PendingBlocks { get; init; }
 
     /// <summary>Gets fully transferred atlas glyphs.</summary>
     public int ResidentGlyphs { get; init; }
 
-    /// <summary>Gets allocated atlas pages.</summary>
+    /// <summary>Gets allocated physical textures that each hold one or more Unicode blocks.</summary>
     public int Pages { get; init; }
 
     /// <summary>Gets ready Unicode blocks containing pre-rasterized coverage.</summary>

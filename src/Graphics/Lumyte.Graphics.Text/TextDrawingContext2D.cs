@@ -15,6 +15,7 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
     private readonly Dictionary<PacketKey, DrawingPacketId2D> _ids = [];
     private readonly Dictionary<(GlyphRun2D Run, GlyphRunStyle2D Style, float Scale), Recording> _recordings = [];
     private readonly List<Page> _pages = [];
+    private readonly AtlasSampler _atlasSampler = new();
     private readonly Queue<Asset> _generationQueue = new();
     private int _activeGenerations;
     private long _cpuBytes;
@@ -25,6 +26,7 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
     private long _uploaded;
     private long _builds;
     private bool _disposed;
+    private TextureFormat? _coverageFormat;
 
     /// <summary>Initializes a new instance of the <see cref="TextDrawingContext2D"/> class.</summary>
     /// <param name="device">The device used by consuming 2D sessions.</param>
@@ -45,6 +47,7 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
         ArgumentOutOfRangeException.ThrowIfLessThan(_options.MaxCellSize, 16);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(_options.MaxCellSize, 256);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(_options.MaxCpuBytes);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(_options.AtlasPageSize);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(_options.MaxGpuBytes);
         ArgumentOutOfRangeException.ThrowIfLessThan(_options.MaxConcurrentGenerations, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(_options.MaxConcurrentGenerations, 16);
@@ -64,6 +67,9 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
         CacheHits = _hits,
         Fallbacks = _fallbacks,
         UploadedBytes = _uploaded,
+        UploadSubmissions = _uploadSubmissions,
+        UploadCopies = _uploadCopies,
+        StagingBytes = (long)(_upload?.SizeInBytes ?? 0),
         PendingBlocks = _assets.Values.Count(asset => !asset.Failed && !asset.Ready),
         ResidentGlyphs = _assets.Values.Where(asset => asset.Ready).Sum(asset => asset.Image!.Cells.Count(cell => cell is not null)),
         Pages = _pages.Count,
@@ -100,75 +106,7 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
         }
 
         StartQueued();
-        int remaining = _options.MaxUploadBytesPerFrame;
-        foreach (Asset asset in _assets.Values.Where(asset => asset.Image is not null && !asset.Ready && !asset.Failed).ToArray())
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            UnicodeTextAtlasBlock2D image = asset.Image!;
-            if (asset.Page is null)
-            {
-                long bytes = image.Width * image.Height * 4L;
-                if (image.Width > _device.Caps.MaxTextureDimension2D || image.Height > _device.Caps.MaxTextureDimension2D || _gpuBytes > _options.MaxGpuBytes - bytes)
-                {
-                    asset.Failed = true;
-                    _cpuBytes -= asset.Bytes;
-                    asset.Bytes = 256;
-                    _cpuBytes += asset.Bytes;
-                    image.ReleaseUploadPixels();
-                    continue;
-                }
-
-                var page = new Page(_device, image.Width, image.Height);
-                _pages.Add(page);
-                _gpuBytes += bytes;
-                asset.Page = page;
-            }
-
-            int x = asset.Cursor % image.Width, y = asset.Cursor / image.Width;
-            int width = Math.Min(image.Width - x, remaining / 4);
-            if (width == 0)
-            {
-                break;
-            }
-
-            int height = x == 0 && width == image.Width ? Math.Min(image.Height - y, remaining / (width * 4)) : 1;
-            uint alignment = _device.GetTextureCopyLayout(TextureFormat.Rgba8Unorm).BytesPerRowAlignment;
-            uint pitch = checked((((uint)width * 4) + alignment - 1) / alignment * alignment);
-            using IGraphicsBuffer<byte> upload = _device.CreateBuffer<byte>(new() { Count = pitch * (uint)height, Usage = BufferUsage.CopySource, Memory = MemoryPreference.Upload });
-            await upload.MapAsync().ConfigureAwait(false);
-            byte[] pixels = new byte[pitch * height];
-            for (int row = 0; row < height; row++)
-            {
-                image.Pixels.Span.Slice((((y + row) * image.Width) + x) * 4, width * 4).CopyTo(pixels.AsSpan(checked((int)(row * pitch))));
-            }
-
-            upload.CopyFrom(pixels);
-            upload.Unmap();
-            Page target = asset.Page;
-            using IGraphicsCommandBuffer commands = _device.CreateCommandBuffer(new());
-            commands.Barrier(new BufferBarrierDesc<byte> { Buffer = upload.SliceElements(0, upload.Count), Before = new(PipelineStage.Host, ResourceAccess.HostWrite), After = new(PipelineStage.Copy, ResourceAccess.CopyRead) });
-            commands.Barrier(new TextureBarrierDesc { Texture = target.Texture, Range = new(0, 1, 0, 1), BeforeState = target.Initialized ? TextureState.Sampled : TextureState.Undefined, AfterState = TextureState.CopyDestination, Before = target.Initialized ? new(PipelineStage.VertexShader | PipelineStage.FragmentShader, ResourceAccess.ShaderRead) : default, After = new(PipelineStage.Copy, ResourceAccess.CopyWrite) });
-            commands.CopyBufferToTexture(new() { Buffer = upload.SliceElements(0, upload.Count), BytesPerRow = pitch, RowsPerImage = (uint)height }, new() { Texture = target.Texture, OriginX = (uint)x, OriginY = (uint)y, Width = (uint)width, Height = (uint)height });
-            commands.Barrier(new TextureBarrierDesc { Texture = target.Texture, Range = new(0, 1, 0, 1), BeforeState = TextureState.CopyDestination, AfterState = TextureState.Sampled, Before = new(PipelineStage.Copy, ResourceAccess.CopyWrite), After = new(PipelineStage.VertexShader | PipelineStage.FragmentShader, ResourceAccess.ShaderRead) });
-            commands.Finish();
-            using IGraphicsSubmission submission = _device.Queue.Submit([commands]);
-            await submission.WaitAsync().ConfigureAwait(false);
-            target.Initialized = true;
-            int transferred = width * height * 4;
-            asset.Cursor += width * height;
-            _uploaded += transferred;
-            remaining -= transferred;
-            asset.Ready = asset.Cursor == image.Width * image.Height;
-            if (asset.Ready)
-            {
-                _cpuBytes -= asset.Bytes;
-                asset.Bytes = 256 + (image.Cells.Count * 64L);
-                _cpuBytes += asset.Bytes;
-                image.ReleaseUploadPixels();
-                Revision++;
-            }
-        }
-
+        await UploadReadyAsync(cancellationToken).ConfigureAwait(false);
         PublishPreparedDrawings(cancellationToken);
     }
 
@@ -189,6 +127,9 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
             return;
         }
 
+        await CompleteUploadAsync().ConfigureAwait(false);
+        _upload?.Dispose();
+        _upload = null;
         _disposed = true;
         foreach (Asset asset in _assets.Values)
         {
@@ -320,6 +261,23 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
         return style;
     }
 
+    private TextureFormat ResolveCoverageFormat()
+    {
+        try
+        {
+            if (_device.GetTextureCopyLayout(TextureFormat.Rg8Unorm).BytesPerTexel == 2)
+            {
+                return TextureFormat.Rg8Unorm;
+            }
+        }
+        catch (NotSupportedException)
+        {
+            // Optional two-channel storage is unavailable on this backend.
+        }
+
+        return TextureFormat.Rgba8Unorm;
+    }
+
     private Asset? GetAsset(GlyphPlacement2D glyph, PaintGraph2D paint, GlyphRunStyle2D style, float physicalScale, bool request, out int scalar)
     {
         scalar = -1;
@@ -379,12 +337,13 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
             return null;
         }
 
+        TextureFormat format = coverage ? _coverageFormat ??= ResolveCoverageFormat() : TextureFormat.Rgba8Unorm;
         var asset = new Asset
         {
             Bytes = 256,
             Reservation = estimate,
             IsCoverage = coverage,
-            Generate = () => UnicodeTextAtlasBlock2D.Generate(unicode.Source, firstScalar, _options.UnicodeBlockSize, key, cellLimit),
+            Generate = () => UnicodeTextAtlasBlock2D.Generate(unicode.Source, firstScalar, _options.UnicodeBlockSize, key, cellLimit, format),
         };
         _assets.Add(key, asset);
         _generationQueue.Enqueue(asset);
@@ -476,7 +435,7 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
         if (ready)
         {
             UnicodeTextAtlasBlock2D.CellImage image = readyCell!.Image;
-            var pattern = new ImagePattern2D { View = asset!.Page!.View, Source = asset!.Image!.Source(scalar), PatternToLocal = Matrix3x2.CreateScale(1 / image.PixelsPerUnit) * Matrix3x2.CreateTranslation(image.PlaneBounds.X, image.PlaneBounds.Y) };
+            var pattern = new ImagePattern2D { View = asset!.Page!.View, Source = asset.Image!.Source(scalar, asset.OriginX, asset.OriginY), PatternToLocal = Matrix3x2.CreateScale(1 / image.PixelsPerUnit) * Matrix3x2.CreateTranslation(image.PlaneBounds.X, image.PlaneBounds.Y) };
             PaintGraph2D field = asset.IsCoverage
                 ? PaintGraph2D.FieldMask(pattern, 1, selected, DistanceFieldMode2D.Mtsdf, 0, pass == 0 ? 3 : 2, asset.Page.Sampler)
                 : PaintGraph2D.DistanceField(pattern, image.DistanceRange, selected, DistanceFieldMode2D.Mtsdf, new()
@@ -522,6 +481,10 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
 
         internal Page? Page { get; set; }
 
+        internal int OriginX { get; set; }
+
+        internal int OriginY { get; set; }
+
         internal int Cursor { get; set; }
 
         internal bool Ready { get; set; }
@@ -529,19 +492,48 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
         internal bool Failed { get; set; }
     }
 
+    // The owner thread acquires one reference per page after creating the view.
+    // Retained packets may release pages on other threads after the context closes.
+    private sealed class AtlasSampler
+    {
+        private IGraphicsSampler? _sampler;
+        private int _pages;
+
+        internal IGraphicsSampler Acquire(IGraphicDevice device)
+        {
+            IGraphicsSampler sampler = _sampler ??= device.CreateSampler(new() { MinFilter = FilterMode.Linear, MagFilter = FilterMode.Linear, MipmapFilter = FilterMode.Nearest, AddressU = AddressMode.ClampToEdge, AddressV = AddressMode.ClampToEdge, LodMaxClamp = 0 });
+            Interlocked.Increment(ref _pages);
+            return sampler;
+        }
+
+        internal void Release()
+        {
+            if (Interlocked.Decrement(ref _pages) == 0)
+            {
+                _sampler!.Dispose();
+                _sampler = null;
+            }
+        }
+    }
+
     private sealed class Page : IDrawingResourceLeaseSource2D, IDisposable
     {
+        private readonly AtlasSampler _atlasSampler;
+        private int _x;
+        private int _y;
+        private int _rowHeight;
         private int _references = 1;
         private int _disposed;
 
-        internal Page(IGraphicDevice device, int width, int height)
+        internal Page(IGraphicDevice device, int width, int height, TextureFormat format, AtlasSampler atlasSampler)
         {
-            Texture = device.CreateTexture(new() { Width = (uint)width, Height = (uint)height, Format = TextureFormat.Rgba8Unorm, Usage = TextureUsage.Sampled | TextureUsage.CopyDestination });
+            Texture = device.CreateTexture(new() { Width = (uint)width, Height = (uint)height, Format = format, Usage = TextureUsage.Sampled | TextureUsage.CopyDestination });
             IGraphicsTextureView? view = null;
             try
             {
                 view = Texture.CreateView();
-                Sampler = device.CreateSampler(new() { MinFilter = FilterMode.Linear, MagFilter = FilterMode.Linear, MipmapFilter = FilterMode.Nearest, AddressU = AddressMode.ClampToEdge, AddressV = AddressMode.ClampToEdge, LodMaxClamp = 0 });
+                _atlasSampler = atlasSampler;
+                Sampler = atlasSampler.Acquire(device);
                 View = view;
             }
             catch
@@ -579,11 +571,35 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
             }
         }
 
+        // Allocate whole Unicode ranges. Published blocks keep their coordinates for the page lifetime.
+        internal bool TryPlace(Asset asset, UnicodeTextAtlasBlock2D image)
+        {
+            int x = _x, y = _y;
+            if (x + image.Width > Texture.Width)
+            {
+                x = 0;
+                y += _rowHeight;
+            }
+
+            if (image.Width > Texture.Width || y + image.Height > Texture.Height)
+            {
+                return false;
+            }
+
+            asset.Page = this;
+            asset.OriginX = x;
+            asset.OriginY = y;
+            _rowHeight = Math.Max(y == _y ? _rowHeight : 0, image.Height);
+            _x = x + image.Width;
+            _y = y;
+            return true;
+        }
+
         private void Release()
         {
             if (Interlocked.Decrement(ref _references) == 0)
             {
-                Sampler.Dispose();
+                _atlasSampler.Release();
                 View.Dispose();
                 Texture.Dispose();
             }
