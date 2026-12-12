@@ -15,6 +15,9 @@ public sealed record TextDrawingOptions2D
     /// <summary>Gets the maximum physical cell dimension; larger text is drawn as paths.</summary>
     public int MaxCellSize { get; init; } = 128;
 
+    /// <summary>Gets the preferred maximum edge of shared atlas pages in texels. Larger blocks get their own texture.</summary>
+    public int AtlasPageSize { get; init; } = 1024;
+
     /// <summary>Gets the atlas capacity in bytes.</summary>
     public long MaxGpuBytes { get; init; } = 64 * 1024 * 1024;
 
