@@ -518,6 +518,34 @@ class TransportTests(unittest.TestCase):
         self.assertTrue((self.root / 'tools/shaders/Lumyte.ShaderCompiler/obj/project.assets.json').is_file())
         self.assertEqual((self.root / 'tools/shaders/Lumyte.ShaderCompiler/bin/Release/net10.0/Lumyte.ShaderCompiler.dll').read_text(), 'helper')
 
+    def test_documentation_tool_metadata_and_package_closure_are_transferred(self):
+        projects = ('tools/docs/Lumyte.Documentation.Site',
+                    'tools/markdown/Lumyte.Documentation.Generators')
+        package = self.nuget / 'markdig/1.6.0/lib/net10.0/Markdig.dll'
+        package.parent.mkdir(parents=True)
+        package.write_text('markdown parser')
+        assets = json.dumps({'packageFolders': {str(self.nuget) + os.sep: {}},
+                             'libraries': {'Markdig/1.6.0': {'type': 'package', 'path': 'markdig/1.6.0'}}})
+        for project in projects:
+            self.put(project + '/bin/Release/net10.0/helper.dll', 'helper')
+            self.put(project + '/obj/project.assets.json',
+                     assets)
+            self.put(project + '/private/secret', 'excluded')
+        self.create()
+        entries = self.verify()['entries']
+        self.assertIn('nuget/markdig/1.6.0/lib/net10.0/Markdig.dll', entries)
+        for project in projects:
+            self.assertIn('workspace/' + project + '/obj/project.assets.json', entries)
+            self.assertIn('workspace/' + project + '/bin/Release/net10.0/helper.dll', entries)
+            self.assertFalse(any(project + '/private' in name for name in entries))
+            self.assertFalse(p.allowed('workspace/' + project + '/Program.cs'))
+            shutil.rmtree(self.root / project)
+        self.fresh()
+        self.verify(extract=True)
+        for project in projects:
+            self.assertTrue((self.root / project / 'obj/project.assets.json').is_file())
+            self.assertEqual((self.root / project / 'bin/Release/net10.0/helper.dll').read_text(), 'helper')
+
     def test_wrong_nuget_root_in_assets(self):
         self.put('src/P/obj/project.assets.json', json.dumps({'packageFolders': {'/wrong/': {}}}))
         with self.assertRaisesRegex(p.Invalid, 'packageFolders'):

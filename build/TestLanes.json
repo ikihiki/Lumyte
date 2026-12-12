@@ -146,6 +146,14 @@
     ]
   },
   {
+    "Project": "tests/Core/Lumyte.Virtualization.Tests/Lumyte.Virtualization.Tests.csproj",
+    "Default": "Cpu",
+    "IntegrationClasses": [],
+    "Lanes": [
+      "Cpu"
+    ]
+  },
+  {
     "Project": "tests/Core/Lumyte.Worlds.Tests/Lumyte.Worlds.Tests.csproj",
     "Default": "Cpu",
     "IntegrationClasses": [],
