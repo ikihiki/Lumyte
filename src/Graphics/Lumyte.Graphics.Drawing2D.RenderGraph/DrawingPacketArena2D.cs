@@ -119,9 +119,9 @@ internal sealed class DrawingPacketArena2D<T>(IGraphicDevice device, GraphicsRen
 
         internal override void Declare(GraphicsPipelineBuilder builder, GraphicsPipelinePass pass, bool copy, HashSet<object> declared)
         {
-            GraphicsPipelineShaderDataBuffer<T> data = builder.GetOrImportShaderDataBuffer(page.Data, page.Initialized ? Read : default, "drawing2d.packet.data");
             if (declared.Add(page.Data))
             {
+                GraphicsPipelineShaderDataBuffer<T> data = builder.GetOrImportShaderDataBuffer(page.Data, page.Initialized ? Read : default, "drawing2d.packet.data");
                 pass.UseShaderDataCore(data, 0, data.Count, copy ? CopyWrite : Read, false, true, registerReference: false);
             }
 

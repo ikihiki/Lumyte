@@ -49,9 +49,9 @@ internal sealed class DrawingPacketBatchBuffer2D<T> : DrawingPacketRange2D
 
     internal override void Declare(GraphicsPipelineBuilder builder, GraphicsPipelinePass pass, bool copy, HashSet<object> declared)
     {
-        GraphicsPipelineShaderDataBuffer<T> data = builder.GetOrImportShaderDataBuffer(Data, _initialized ? Read : default, "drawing2d.packet-batch.data");
         if (declared.Add(Data))
         {
+            GraphicsPipelineShaderDataBuffer<T> data = builder.GetOrImportShaderDataBuffer(Data, _initialized ? Read : default, "drawing2d.packet-batch.data");
             pass.UseShaderDataCore(data, 0, data.Count, copy ? CopyWrite : Read, false, true, registerReference: false);
         }
 

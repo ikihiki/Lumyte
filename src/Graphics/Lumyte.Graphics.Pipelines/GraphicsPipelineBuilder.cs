@@ -280,7 +280,7 @@ public partial class GraphicsPipelineBuilder : IDisposable
         where T : unmanaged
     {
         EnsureBuilding();
-        return _resources.OfType<GraphicsPipelineBuffer<T>>().FirstOrDefault(resource => ReferenceEquals(resource.Allocation, buffer)) ?? ImportBuffer(buffer, initialScope, name);
+        return FindImported<GraphicsPipelineBuffer<T>>(buffer) ?? ImportBuffer(buffer, initialScope, name);
     }
 
     /// <summary>Reuses imported shader data or imports it without changing transfer provenance.</summary>
@@ -293,7 +293,7 @@ public partial class GraphicsPipelineBuilder : IDisposable
         where T : struct, IShaderArguments
     {
         EnsureBuilding();
-        return _resources.OfType<GraphicsPipelineShaderDataBuffer<T>>().FirstOrDefault(resource => ReferenceEquals(resource.Allocation, buffer)) ?? ImportShaderDataBuffer(buffer, initialScope, name);
+        return FindImported<GraphicsPipelineShaderDataBuffer<T>>(buffer) ?? ImportShaderDataBuffer(buffer, initialScope, name);
     }
 
     /// <summary>Declares an uninitialized temporary texture, allocated only if used by live work.</summary>
@@ -510,7 +510,7 @@ public partial class GraphicsPipelineBuilder : IDisposable
     {
         EnsureBuilding();
         ArgumentNullException.ThrowIfNull(sampler);
-        GraphicsPipelineSampler? existing = _resources.OfType<GraphicsPipelineSampler>().FirstOrDefault(resource => ReferenceEquals(resource.Key, sampler));
+        GraphicsPipelineSampler? existing = FindImported<GraphicsPipelineSampler>(sampler);
         if (existing is not null)
         {
             return existing;
@@ -518,6 +518,7 @@ public partial class GraphicsPipelineBuilder : IDisposable
 
         var created = new GraphicsPipelineSampler(this, sampler);
         _resources.Add(created);
+        IndexResource(created);
         return created;
     }
 
@@ -533,6 +534,7 @@ public partial class GraphicsPipelineBuilder : IDisposable
 
         var created = new GraphicsPipelineSampler(this, desc);
         _resources.Add(created);
+        IndexResource(created);
         return created;
     }
 
@@ -785,7 +787,7 @@ public partial class GraphicsPipelineBuilder : IDisposable
         EnsureBuilding();
         ArgumentNullException.ThrowIfNull(allocation);
         GraphicsPipelineValidation.Scope(scope, required: true);
-        GraphicsPipelineResource? existing = _resources.FirstOrDefault(resource => ReferenceEquals(resource.Allocation, allocation));
+        GraphicsPipelineResource? existing = FindImported(allocation);
         if (existing is not null)
         {
             if (existing is not TResource typed || (typed.LocalPassOwner is not null && !ReferenceEquals(typed.LocalPassOwner, pass)))
@@ -836,6 +838,7 @@ public partial class GraphicsPipelineBuilder : IDisposable
         }
 
         _resources.Add(resource);
+        IndexResource(resource);
     }
 
     private string ResourceName(string? name)

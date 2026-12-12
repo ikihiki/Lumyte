@@ -118,9 +118,9 @@ internal sealed class DrawingPacketNumericArena2D(IGraphicDevice device, Graphic
 
         internal override void Declare(GraphicsPipelineBuilder builder, GraphicsPipelinePass pass, bool copy, HashSet<object> declared)
         {
-            GraphicsPipelineBuffer<System.Numerics.Vector4> data = builder.GetOrImportBuffer(page.Data, page.Initialized ? Read : default, "drawing2d.packet.data");
             if (declared.Add(page.Data))
             {
+                GraphicsPipelineBuffer<System.Numerics.Vector4> data = builder.GetOrImportBuffer(page.Data, page.Initialized ? Read : default, "drawing2d.packet.data");
                 pass.UseBufferCore(data, 0, data.Count, copy ? CopyWrite : Read, false, true, registerReference: false);
             }
 
