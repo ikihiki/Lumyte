@@ -40,7 +40,7 @@ internal sealed partial class FillMethodRenderer2D
         }
     }
 
-    private void DrawCoverageResolve(IRenderEncoder render, uint first, uint count)
+    private void DrawCoverageResolve(IRenderEncoder render, uint first, uint count, CachedCoverage? cached = null)
     {
         EnsureTilePlan();
         ScissorRect clip = _presentationClip ?? new(0, 0, _target.Description.Width, _target.Description.Height);
@@ -65,8 +65,8 @@ internal sealed partial class FillMethodRenderer2D
         render.SetScissor(clip);
         void Emit(uint selectedFirst, uint selectedCount)
         {
-            var args = new StrokeComputeResolveArguments2D(_resolveRef!, _coverageReadRef!, new(_target.Description.Width, _target.Description.Height), selectedFirst, _presentation);
-            _resolveResources!.Draw(render, in args, 6, selectedCount);
+            var args = new StrokeComputeResolveArguments2D(cached?.FrameRead ?? _resolveRef!, cached?.Read ?? _coverageReadRef!, new(_target.Description.Width, _target.Description.Height), selectedFirst, _presentation, cached?.Pitch ?? 2048);
+            (cached?.Resolve ?? _resolveResources!).Draw(render, in args, 6, selectedCount);
         }
     }
 

@@ -23,4 +23,17 @@ public static class DrawingPipelineComponents2D
         tiling.Validate();
         return new(owner => new DrawingRasterCacheSceneState2D(owner, new DrawingScanlineSceneState(owner, tiling)));
     }
+
+    /// <summary>Creates scanline fills with optional persistent local coverage masks.</summary>
+    /// <param name="maxCachedCoverageBytes">Per-component optional mask and bookkeeping budget, from zero to 64 MiB.</param>
+    /// <param name="tiling">Optional physical screen tiles for ordered coverage resolve.</param>
+    /// <returns>A component retaining completed local masks with their prepared CPU assets.</returns>
+    /// <remarks>Storage is also charged to the session resident budget. Reserve sufficient session headroom for other components and graph resources; zero preserves scratch-only behavior. Unsupported fills and strokes keep their existing components.</remarks>
+    public static DrawingPipelineComponent2D CreateGpuScanline(long maxCachedCoverageBytes, DrawingTilingOptions2D? tiling = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(maxCachedCoverageBytes);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxCachedCoverageBytes, 64L * 1024 * 1024);
+        tiling?.Validate();
+        return new(owner => new DrawingRasterCacheSceneState2D(owner, new DrawingScanlineSceneState(owner, tiling, maxCachedCoverageBytes)));
+    }
 }

@@ -12,6 +12,7 @@ namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
 {
     private readonly GraphicsRendererStorage _owner;
+    private readonly long _coverageCacheLimit;
     private readonly DrawingTilingOptions2D? _tiling;
     private readonly DrawingRetainedSceneState _standard;
     private readonly GraphicsRendererStorage _standardOwner;
@@ -24,12 +25,14 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
     private TextureDesc? _description;
     private IDisposable? _sharedBudget;
     private long _strokeScratchBytes;
+    private long _coverageCacheBytes;
     private Admission? _admission;
     private IGraphicsCommandBuffer? _recorded;
 
-    internal DrawingScanlineSceneState(GraphicsRendererStorage owner, DrawingTilingOptions2D? tiling = null)
+    internal DrawingScanlineSceneState(GraphicsRendererStorage owner, DrawingTilingOptions2D? tiling = null, long maxCachedCoverageBytes = 0)
     {
         _owner = owner;
+        _coverageCacheLimit = maxCachedCoverageBytes;
         _tiling = tiling;
         _standardOwner = owner.CreateIndependent();
         _standard = new(_standardOwner);
@@ -74,7 +77,7 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
         }
 
         _standard.Complete(commands);
-        if (_admission is { } admission)
+        if (_admission is { Completed: false } admission)
         {
             foreach (Request request in admission.Requests.Where(request => request.Recorded))
             {
@@ -82,6 +85,7 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
             }
 
             admission.Completed = true;
+            WriteCoverageDiagnostics(admission);
         }
 
         _recorded = null;
@@ -175,6 +179,9 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
                 Matrix3x2 presentation = asset.Placed ? asset.Inverse * entry.Transform * pixels : Matrix3x2.Identity;
                 asset.Renderer.RecordPreparedAsync(context.Commands, view, presentation, Scissor(entry, target)).GetAwaiter().GetResult();
                 request.Recorded = true;
+                request.CacheHits = asset.Renderer.CoverageCacheHits;
+                request.ComputeBatches = asset.Renderer.CoverageComputeBatches;
+                request.Dispatches = asset.Renderer.CoverageDispatches;
             }).UseTexture(texture, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorRead | ResourceAccess.ColorWrite));
             admission.Requests.Add(request);
         }
@@ -258,6 +265,7 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
         bool placed = entry.LocalGeometryBounds is { Width: > 0, Height: > 0 } && entry.ViewportBounds is not null;
         float requestedScale = RasterScale(entry.Transform * Matrix3x2.CreateScale(target.PixelScale));
         if (_nodes.TryGetValue(entry.Node, out Asset? existing) && existing.Content == entry.ContentRevision && existing.Clip == entry.GeometryClip
+            && existing.Placed == placed && existing.ClipRule == entry.GeometryClipRule && existing.LocalBounds == entry.LocalGeometryBounds && existing.LocalTransform == entry.LocalGeometryTransform
             && existing.PixelScale == target.PixelScale && (!placed || requestedScale <= existing.PreparedScale)
             && (placed || existing.Property == entry.PropertyRevision))
         {
@@ -333,15 +341,107 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
                 }
             }
 
-            var asset = new Asset(renderer, budget, entry.ContentRevision, entry.PropertyRevision, entry.GeometryClip, placed, inverse, requestedScale, target.PixelScale);
-            _nodes.Add(entry.Node, asset);
-            request.Asset = asset;
+            try
+            {
+                var asset = new Asset(renderer, budget, entry.ContentRevision, entry.PropertyRevision, entry.GeometryClip, entry.GeometryClipRule, entry.LocalGeometryBounds, entry.LocalGeometryTransform, placed, inverse, requestedScale, target.PixelScale);
+                _nodes.Add(entry.Node, asset);
+                request.Asset = asset;
+            }
+            catch
+            {
+                budget.Dispose();
+                throw;
+            }
         }
         catch
         {
             renderer.Dispose();
             throw;
         }
+    }
+
+    private void PrepareCoverage(Asset asset)
+    {
+        if (_coverageCacheBytes >= _coverageCacheLimit || asset.CoverageBudget is not null)
+        {
+            return;
+        }
+
+        IDisposable? budget = TryReserveCoverage(asset.Renderer.CoverageCacheBudgetBytes);
+        if (budget is null)
+        {
+            return;
+        }
+
+        try
+        {
+            asset.Renderer.EnableCoverageCache();
+            asset.CoverageBudget = budget;
+        }
+        catch
+        {
+            budget.Dispose();
+            throw;
+        }
+    }
+
+    private bool ReleaseCoverageAssets()
+    {
+        DrawingNodeId2D[] nodes = _nodes.Where(pair => pair.Value.CoverageBudget is not null).Select(pair => pair.Key).ToArray();
+        foreach (DrawingNodeId2D node in nodes)
+        {
+            // CPU metadata and GPU coverage always leave together. The current
+            // unpublished admission will rebuild references before recording.
+            Remove(node);
+        }
+
+        return nodes.Length != 0;
+    }
+
+    private IDisposable? TryReserveCoverage(long bytes)
+    {
+        if (bytes == 0 || bytes > _coverageCacheLimit - _coverageCacheBytes)
+        {
+            return null;
+        }
+
+        IDisposable budget;
+        try
+        {
+            budget = _owner.ReserveRecording(bytes);
+        }
+        catch (InvalidOperationException failure) when (GraphicsResidentBudget.IsExceeded(failure))
+        {
+            // A rejected optional reservation keeps the existing scratch path.
+            return null;
+        }
+
+        _coverageCacheBytes += bytes;
+        return new CoverageReservation(this, budget, bytes);
+    }
+
+    private void WriteCoverageDiagnostics(Admission admission)
+    {
+        string? path = Environment.GetEnvironmentVariable("LUMYTE_SCANLINE_CACHE_DIAGNOSTICS");
+        if (path is null)
+        {
+            return;
+        }
+
+        string diagnostic = JsonSerializer.Serialize(new
+        {
+            completedTimestamp = Stopwatch.GetTimestamp(),
+            cacheHits = admission.Requests.Sum(request => request.CacheHits),
+            computeBatches = admission.Requests.Sum(request => request.ComputeBatches),
+            dispatches = admission.Requests.Sum(request => request.Dispatches),
+            retainedBytes = _coverageCacheBytes,
+            maskBytes = _nodes.Values.Sum(asset => asset.Renderer.CachedCoverageBytes),
+            cachedBatches = _nodes.Values.Sum(asset => asset.Renderer.CachedCoverageBatches),
+            retainedAssets = _nodes.Count,
+            limitBytes = _coverageCacheLimit,
+            admissionRetries = admission.Retries,
+        });
+        File.AppendAllText(path, diagnostic + Environment.NewLine);
     }
 
     private void Remove(DrawingNodeId2D node)
@@ -363,11 +463,29 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
         _strokeScratchBytes = 0;
     }
 
-    private sealed record Asset(FillMethodRenderer2D Renderer, IDisposable Budget, ulong Content, ulong Property, Path2D? Clip, bool Placed, Matrix3x2 Inverse, float PreparedScale, float PixelScale) : IDisposable
+    private sealed class CoverageReservation(DrawingScanlineSceneState state, IDisposable budget, long bytes) : IDisposable
     {
+        private bool _disposed;
+
+        public void Dispose()
+        {
+            if (!_disposed)
+            {
+                _disposed = true;
+                state._coverageCacheBytes -= bytes;
+                budget.Dispose();
+            }
+        }
+    }
+
+    private sealed record Asset(FillMethodRenderer2D Renderer, IDisposable Budget, ulong Content, ulong Property, Path2D? Clip, FillRule2D ClipRule, Rect2D? LocalBounds, Matrix3x2? LocalTransform, bool Placed, Matrix3x2 Inverse, float PreparedScale, float PixelScale) : IDisposable
+    {
+        internal IDisposable? CoverageBudget { get; set; }
+
         public void Dispose()
         {
             Renderer.Dispose();
+            CoverageBudget?.Dispose();
             Budget.Dispose();
         }
     }
@@ -381,6 +499,12 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
         internal Asset? Asset { get; set; }
 
         internal bool Recorded { get; set; }
+
+        internal int CacheHits { get; set; }
+
+        internal int ComputeBatches { get; set; }
+
+        internal int Dispatches { get; set; }
     }
 
     private sealed class Admission(DrawingScanlineSceneState state, IGraphicDevice device, DrawingTarget2D target, GraphicsPipelineBuilder builder) : IGraphicsPipelineAsyncPreparation
@@ -393,6 +517,8 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
 
         internal bool Completed { get; set; }
 
+        internal int Retries { get; private set; }
+
         public void Validate()
         {
         }
@@ -403,13 +529,46 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
         {
             string? diagnosticPath = Environment.GetEnvironmentVariable("LUMYTE_SCANLINE_PREP_DIAGNOSTICS");
             List<object>? diagnostics = diagnosticPath is null ? null : [];
-            foreach (Request request in Requests.Where(request => context.LivePasses.Contains(request.Pass!)))
+            Request[] live = Requests.Where(request => context.LivePasses.Contains(request.Pass!)).ToArray();
+            bool cacheAllowed = true;
+            while (true)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                Asset? previous = diagnostics is null ? null : state._nodes.GetValueOrDefault(request.Entry.Node);
-                long started = diagnostics is null ? 0 : Stopwatch.GetTimestamp();
-                await state.PrepareAsync(request, device, target).ConfigureAwait(false);
-                diagnostics?.Add(new { node = request.Entry.Node.ToString(), reused = ReferenceEquals(previous, request.Asset), viewport = request.Entry.ViewportBounds is not null, commands = request.Entry.Content.Count, milliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds });
+                try
+                {
+                    // Mandatory content for every visible request is reserved
+                    // before this admission consumes any optional cache space.
+                    foreach (Request request in live)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        Asset? previous = diagnostics is null ? null : state._nodes.GetValueOrDefault(request.Entry.Node);
+                        long started = diagnostics is null ? 0 : Stopwatch.GetTimestamp();
+                        await state.PrepareAsync(request, device, target).ConfigureAwait(false);
+                        diagnostics?.Add(new { node = request.Entry.Node.ToString(), reused = ReferenceEquals(previous, request.Asset), viewport = request.Entry.ViewportBounds is not null, commands = request.Entry.Content.Count, milliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds });
+                    }
+
+                    break;
+                }
+                catch (InvalidOperationException failure) when (cacheAllowed && GraphicsResidentBudget.IsExceeded(failure) && state.ReleaseCoverageAssets())
+                {
+                    // Previous-frame optional masks may occupy space needed by
+                    // new visible content. Nothing has been recorded yet, so
+                    // discard whole cached assets and re-admit without masks.
+                    cacheAllowed = false;
+                    Retries++;
+                    diagnostics?.Clear();
+                    foreach (Request request in live)
+                    {
+                        request.Asset = null;
+                    }
+                }
+            }
+
+            if (cacheAllowed)
+            {
+                foreach (Request request in live)
+                {
+                    state.PrepareCoverage(request.Asset!);
+                }
             }
 
             if (diagnostics is not null)

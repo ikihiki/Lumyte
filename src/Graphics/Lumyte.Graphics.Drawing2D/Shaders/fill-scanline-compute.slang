@@ -165,6 +165,9 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex)
         GroupMemoryBarrierWithGroupSync();
     }
     uint2 atlas=uint2(arguments.Frame.Load(shape*7+3).xy);
+    // Zero retains the shared scratch layout; cached batches use a compact pitch.
+    uint pitch=arguments.Tuning>>16;
+    if(pitch==0) pitch=2048;
     for(uint x=lane;x<width;x+=128)
-        arguments.Coverage.Store((atlas.y+task.y-uint(bounds.y))*2048+atlas.x+x,hits[x].load());
+        arguments.Coverage.Store((atlas.y+task.y-uint(bounds.y))*pitch+atlas.x+x,hits[x].load());
 }
