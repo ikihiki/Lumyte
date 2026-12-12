@@ -39,6 +39,30 @@ public sealed class ImmutableNumericPoolTests
         Assert.Contains(first.Data, device.DisposedBuffers);
     }
 
+    /// <summary>Unused storage can be rewritten, but only a completed upload publishes the new data.</summary>
+    [Fact]
+    public void ReusingAnUnrecordedPairDoesNotPublishEitherPayload()
+    {
+        var device = new ProfilingDevice();
+        using var pool = new DrawNumericPool2D(device, 1024);
+        using DrawNumericPool2D.Lease first = pool.Rent([Vector4.Zero]);
+        first.AllowCapacityReuse();
+        first.Dispose();
+        using DrawNumericPool2D.Lease second = pool.Rent([Vector4.One]);
+        Assert.Same(first.Data, second.Data);
+        Assert.Same(first.Upload, second.Upload);
+        first.ConfirmCompleted();
+        Assert.False(second.Resident);
+        Assert.Equal(0, pool.Hits);
+        using DrawNumericPool2D.Lease pending = pool.Rent([Vector4.One]);
+        Assert.NotSame(second.Data, pending.Data);
+        second.ConfirmCompleted();
+        using DrawNumericPool2D.Lease shared = pool.Rent([Vector4.One]);
+        Assert.Same(second.Data, shared.Data);
+        using DrawNumericPool2D.Lease old = pool.Rent([Vector4.Zero]);
+        Assert.NotSame(second.Data, old.Data);
+    }
+
     /// <summary>A stable prefix stays alive through a device copy and is released after confirmed initialization.</summary>
     [Fact]
     public void DeviceCopyPrefixesRetainTheirSourceAndPreserveBitPatterns()

@@ -3,138 +3,125 @@ using Lumyte.Graphics.Pipelines;
 
 namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 
-internal sealed class DrawingPacketArena2D<T>(IGraphicDevice device, GraphicsRendererStorage owner, ShaderArtifact artifact) : IDisposable
+internal sealed class DrawingPacketArena2D<T>(IGraphicDevice device, GraphicsRendererStorage owner, ShaderArtifact artifact, bool compact = false) : IDrawingPacketArena2D
     where T : struct, IShaderArguments
 {
-    private readonly List<Page> _pages = [];
+    private readonly DrawingBufferArena2D<IGraphicsShaderDataBuffer<T>> _data = new(owner, (ulong)T.TransferSize, device.Caps.MaxBufferSize, Math.Max(device.Caps.StorageBufferOffsetAlignment, device.Caps.ArgumentTableBindingLimits.BufferRangeAlignment), capacity => device.CreateShaderDataBuffer<T>(artifact, capacity), compact ? null : typeof(T).Name, compact ? 4096UL : 65536UL);
+
+    private readonly DrawingBufferArena2D<IGraphicsShaderDataBuffer<T>> _staging = new(owner, (ulong)T.TransferSize, device.Caps.MaxBufferSize, 1, capacity => device.CreateShaderDataBuffer<T>(artifact, capacity, MemoryPreference.Upload), preferredBytes: compact ? 4096UL : 65536UL);
+
+    public void TrimSpare()
+    {
+        _data.TrimSpare();
+        _staging.TrimSpare();
+    }
 
     public void Dispose()
     {
-        foreach (Page page in _pages)
-        {
-            page.Data.Dispose();
-            page.Upload.Dispose();
-            page.Budget.Dispose();
-        }
-
-        _pages.Clear();
+        _data.Dispose();
+        _staging.Dispose();
     }
 
-    internal Range Rent(ulong count, Func<T[]> values)
+    internal Range Rent(ulong count, Func<T[]> values, ulong capacity = 0)
     {
-        ulong stride = (ulong)T.TransferSize;
-        ulong bytesAlignment = Math.Max(device.Caps.StorageBufferOffsetAlignment, device.Caps.ArgumentTableBindingLimits.BufferRangeAlignment);
-        ulong alignment = Math.Max(1, bytesAlignment / Gcd(bytesAlignment, stride));
-        foreach (Page page in _pages)
-        {
-            if (page.Free.Rent(count, alignment) is { } offset)
-            {
-                return new(page, offset, count, values);
-            }
-        }
-
-        ulong maximum = device.Caps.MaxBufferSize / stride;
-        ulong capacity = Math.Max(count, Math.Min(maximum, 65536 / stride));
-        if (capacity > maximum)
-        {
-            throw new NotSupportedException("A packet stream exceeds the device buffer capacity.");
-        }
-
-        long bytes = checked((long)(capacity * stride * 2) + 256);
-        IDisposable budget = owner.ReserveRecording(bytes);
-        IGraphicsShaderDataBuffer<T>? upload = null, data = null;
+        DrawingBufferArena2D<IGraphicsShaderDataBuffer<T>>.Range storage = _data.Rent(Math.Max(count, capacity));
         try
         {
-            upload = device.CreateShaderDataBuffer<T>(artifact, capacity, MemoryPreference.Upload);
-            data = device.CreateShaderDataBuffer<T>(artifact, capacity);
-            var page = new Page(upload, data, budget, capacity);
-            _pages.Add(page);
-            if (GraphicsAllocationProfiling.Log.IsEnabled())
-            {
-                GraphicsAllocationProfiling.Log.PacketPageCreated(typeof(T).Name, capacity, bytes);
-            }
-
-            return new(page, page.Free.Rent(count, alignment)!.Value, count, values);
+            var range = new Range(storage, _staging, Math.Max(count, capacity), owner, compact);
+            range.Stage(0, count, values);
+            return range;
         }
         catch
         {
-            data?.Dispose();
-            upload?.Dispose();
-            budget.Dispose();
+            storage.Dispose();
             throw;
         }
     }
 
-    private static ulong Gcd(ulong first, ulong second)
+    internal sealed class Range(
+        DrawingBufferArena2D<IGraphicsShaderDataBuffer<T>>.Range storage,
+        DrawingBufferArena2D<IGraphicsShaderDataBuffer<T>> staging,
+        ulong count,
+        GraphicsRendererStorage budget,
+        bool chargeTemporary) : DrawingPacketRange2D
     {
-        while (second != 0)
-        {
-            (first, second) = (second, first % second);
-        }
+        private Func<T[]>? _values;
+        private DrawingBufferArena2D<IGraphicsShaderDataBuffer<T>>.Range? _staging;
+        private IDisposable? _temporary;
+        private ulong _first;
+        private ulong _length;
 
-        return first;
-    }
-
-    internal sealed class Page(IGraphicsShaderDataBuffer<T> upload, IGraphicsShaderDataBuffer<T> data, IDisposable budget, ulong capacity)
-    {
-        internal IGraphicsShaderDataBuffer<T> Upload { get; } = upload;
-
-        internal IGraphicsShaderDataBuffer<T> Data { get; } = data;
-
-        internal IDisposable Budget { get; } = budget;
-
-        internal DrawingPacketRanges2D Free { get; } = new(capacity);
-
-        internal bool Initialized { get; set; }
-    }
-
-    internal sealed class Range(Page page, ulong offset, ulong count, Func<T[]> values) : DrawingPacketRange2D
-    {
-        private Func<T[]>? _values = values;
-        private bool _disposed;
-
-        internal ShaderDataSlice<T> Data => page.Data.SliceElements(offset, count);
+        internal ShaderDataSlice<T> Data => storage.Page.Buffer.SliceElements(storage.Offset, count);
 
         public override void Dispose()
         {
-            if (!_disposed)
+            storage.Dispose();
+            ReleaseUpload();
+        }
+
+        // The table keeps the whole device range. A completed batch can populate a
+        // disjoint set of new records without retransferring the existing records.
+        internal void Stage(ulong first, ulong length, Func<T[]> source)
+        {
+            if (_staging is not null || first > count || length > count - first)
             {
-                page.Free.Return(offset, count);
-                _disposed = true;
+                throw new InvalidOperationException("A packet upload is pending or exceeds the bound range.");
+            }
+
+            IDisposable? temporary = chargeTemporary ? budget.ReserveRecording(checked((long)length * T.TransferSize)) : null;
+            try
+            {
+                _staging = staging.Rent(length);
+                _temporary = temporary;
+                _values = source;
+                _first = first;
+                _length = length;
+                Resident = Recorded = false;
+            }
+            catch
+            {
+                temporary?.Dispose();
+                throw;
             }
         }
 
         internal override async ValueTask UploadAsync(CancellationToken token)
         {
-            await page.Upload.MapAsync(token).ConfigureAwait(false);
-            try
+            IGraphicsShaderDataBuffer<T> upload = _staging!.Page.Buffer;
+            if (!upload.IsMapped)
             {
-                page.Upload.CopyFrom(_values!(), offset);
+                await upload.MapAsync(token).ConfigureAwait(false);
             }
-            finally
+
+            upload.CopyFrom(_values!(), _staging.Offset);
+        }
+
+        internal override void EndUpload()
+        {
+            if (_staging?.Page.Buffer is { IsMapped: true } upload)
             {
-                page.Upload.Unmap();
+                upload.Unmap();
             }
         }
 
         internal override void Declare(GraphicsPipelineBuilder builder, GraphicsPipelinePass pass, bool copy, HashSet<object> declared)
         {
-            if (declared.Add(page.Data))
+            if (declared.Add(storage.Page.Buffer))
             {
-                GraphicsPipelineShaderDataBuffer<T> data = builder.GetOrImportShaderDataBuffer(page.Data, page.Initialized ? Read : default, "drawing2d.packet.data");
+                GraphicsPipelineShaderDataBuffer<T> data = builder.GetOrImportShaderDataBuffer(storage.Page.Buffer, storage.Page.Initialized ? Read : default, "drawing2d.packet.data");
                 pass.UseShaderDataCore(data, 0, data.Count, copy ? CopyWrite : Read, false, true, registerReference: false);
             }
 
-            if (copy && declared.Add(page.Upload))
+            if (copy && declared.Add(_staging!.Page.Buffer))
             {
-                GraphicsPipelineShaderDataBuffer<T> upload = builder.GetOrImportShaderDataBuffer(page.Upload, new(PipelineStage.Host | PipelineStage.Copy, ResourceAccess.HostWrite | ResourceAccess.CopyRead), "drawing2d.packet.upload");
+                GraphicsPipelineShaderDataBuffer<T> upload = builder.GetOrImportShaderDataBuffer(_staging.Page.Buffer, new(PipelineStage.Host | PipelineStage.Copy, ResourceAccess.HostWrite | ResourceAccess.CopyRead), "drawing2d.packet.upload");
                 pass.UseShaderDataCore(upload, 0, upload.Count, CopyRead, false, true, registerReference: false);
             }
         }
 
         internal override void Copy(IGraphicsCommandBuffer commands)
         {
-            commands.CopyBuffer(page.Upload.SliceElements(offset, count), Data);
+            commands.CopyBuffer(_staging!.Page.Buffer.SliceElements(_staging.Offset, _length), storage.Page.Buffer.SliceElements(storage.Offset + _first, _length));
             Recorded = true;
         }
 
@@ -143,9 +130,18 @@ internal sealed class DrawingPacketArena2D<T>(IGraphicDevice device, GraphicsRen
             if (Recorded)
             {
                 Resident = true;
-                page.Initialized = true;
-                _values = null;
+                storage.Page.Initialized = true;
+                ReleaseUpload();
             }
+        }
+
+        private void ReleaseUpload()
+        {
+            _values = null;
+            _staging?.Dispose();
+            _staging = null;
+            _temporary?.Dispose();
+            _temporary = null;
         }
     }
 }

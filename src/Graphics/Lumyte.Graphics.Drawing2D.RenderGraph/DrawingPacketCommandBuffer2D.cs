@@ -12,7 +12,7 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
     private readonly bool _scalarDraw = Environment.GetEnvironmentVariable("LUMYTE_PACKET_DRAW_MODE") == "Scalar";
     private readonly IDrawingSceneComponentState2D _fallback = policy.Fallback.CreateSceneState(owner, policy);
     private readonly Dictionary<DrawingNodeId2D, Packet> _packets = [];
-    private readonly List<IDisposable> _arenas = [];
+    private readonly List<IDrawingPacketArena2D> _arenas = [];
     private readonly Dictionary<Packet, RunPlan> _runPlans = [];
     private readonly Dictionary<SamplerDesc, IGraphicsSampler> _samplers = [];
     private DrawingPipelineResources2D? _pipelineResources;
@@ -22,6 +22,9 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
     private DrawingPacketNumericArena2D? _numeric;
     private DrawingPacketArena2D<ImagePaintData2D>? _images;
     private DrawingPacketArena2D<DrawImageMetadata2D>? _metadata;
+    private DrawingPacketArena2D<DistanceFieldRectangleRecord2D>? _rectangles;
+    private DrawingPacketArena2D<DistanceFieldBinding2D>? _rectangleBindings;
+    private DrawingPacketQuadIndices2D? _quadIndices;
     private IGraphicDevice? _device;
     private DrawingScene2D? _scene;
     private Admission? _admission;
@@ -86,6 +89,17 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
         Initialize(builder.Device!, resources);
         if (_admission is null || !_admission.Builder.TryGetTarget(out GraphicsPipelineBuilder? previous) || !ReferenceEquals(previous, builder))
         {
+            // A previous declaration may have used both regular pages and a new batch.
+            // Returning those ranges is safe once the previous admission has retired.
+            if (_batch is { Busy: false } batch && batch.TrimPromotedPages())
+            {
+                TrimSparePages();
+                foreach (RunPlan plan in _runPlans.Values)
+                {
+                    plan.Streams = null;
+                }
+            }
+
             _admission = new(builder);
             builder.Retain(_admission);
             var live = source.Entries.Select(entry => entry.Node).ToHashSet();
@@ -93,8 +107,14 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
             {
                 Packet removed = _packets[id];
                 ClearRunPlans();
+                _batch?.Remove(removed);
                 removed.Dispose();
                 _packets.Remove(id);
+            }
+
+            if (_packets.Count == 0 || _batch is { Empty: true })
+            {
+                RetireBatch();
             }
         }
 
@@ -110,13 +130,20 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
             target = target with { LoadOp = AttachmentLoadOp.Load };
         }
 
+        // The full analysis is needed only if this run actually takes the ordinary page path.
+        Dictionary<Packet, DrawingRecordCompilation2D>? pending = null;
         var run = new List<Placement>();
         foreach (DrawingSceneEntry2D entry in source.Entries.Where(entry => entry.Visible && (select is null || select(entry))))
         {
             token.ThrowIfCancellationRequested();
-            Packet? packet = GetPacket(entry, target, resources, caps, token);
+            Packet? packet = GetPacket(entry, target, caps, token, out DrawingRecordCompilation2D? sourceData);
             if (packet is not null)
             {
+                if (sourceData is not null)
+                {
+                    (pending ??= []).Add(packet, sourceData);
+                }
+
                 Matrix3x2 pixels = Matrix3x2.CreateScale(target.PixelScale) * Matrix3x2.CreateTranslation(-target.PixelOrigin);
                 Matrix3x2 forward = packet.Inverse * entry.Transform * pixels;
                 if (!Matrix3x2.Invert((entry.ViewportTransform ?? Matrix3x2.Identity) * pixels, out Matrix3x2 clip))
@@ -144,7 +171,8 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
             if (run.Count != 0)
             {
                 RunPlan plan = GetRunPlan(run);
-                AppendRun(builder, plan, run.ToArray(), target, token);
+                AppendRun(builder, plan, run.ToArray(), target, pending, token);
+                pending?.Clear();
                 run.Clear();
             }
         }
@@ -173,21 +201,22 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
         _arenas.Add(_metadata = new(device, _storage, artifact));
     }
 
-    private Packet? GetPacket(DrawingSceneEntry2D entry, DrawingTarget2D target, DrawingPipelineResources2D resources, DeviceCaps caps, CancellationToken token)
+    private Packet? GetPacket(DrawingSceneEntry2D entry, DrawingTarget2D target, DeviceCaps caps, CancellationToken token, out DrawingRecordCompilation2D? source)
     {
         try
         {
-            return PreparePacket(entry, target, resources, caps, token);
+            return PreparePacket(entry, target, caps, token, out source);
         }
         catch (InvalidOperationException failure) when (_allowBatch && !_batchSuspended && GraphicsResidentBudget.IsExceeded(failure))
         {
             SuspendBatching();
-            return PreparePacket(entry, target, resources, caps, token);
+            return PreparePacket(entry, target, caps, token, out source);
         }
     }
 
-    private Packet? PreparePacket(DrawingSceneEntry2D entry, DrawingTarget2D target, DrawingPipelineResources2D resources, DeviceCaps caps, CancellationToken token)
+    private Packet? PreparePacket(DrawingSceneEntry2D entry, DrawingTarget2D target, DeviceCaps caps, CancellationToken token, out DrawingRecordCompilation2D? source)
     {
+        source = null;
         if (entry.ViewportBounds is null || entry.LocalGeometryBounds is not { Width: > 0, Height: > 0 } bounds
             || entry.GeometryClip is not null || entry.FixedGeometryClips is { Count: > 0 })
         {
@@ -204,6 +233,7 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
         if (existing is not null)
         {
             ClearRunPlans();
+            _batch?.Remove(existing);
             existing.Dispose();
             _packets.Remove(entry.Node);
         }
@@ -250,19 +280,16 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
             throw;
         }
 
-        var packet = new Packet(key, inverse, retained, budget);
+        var packet = new Packet(key, canonical, inverse, views.ToArray(), definition.Pages.Length, definition.Pages.Sum(page => page.Records.Length), retained, budget);
         try
         {
-            foreach (DrawingPageAnalysis2D page in definition.Pages)
-            {
-                packet.Pages.Add(new(this, page, definition, views, resources.Pipeline(10), token));
-            }
-
+            PrepareCompactSource(packet, definition);
+            source = definition;
             _packets.Add(entry.Node, packet);
             CompilationCount++;
             if (GraphicsAllocationProfiling.Log.IsEnabled())
             {
-                GraphicsAllocationProfiling.Log.PacketPrepared(definition.Pages.Length, definition.Pages.Sum(page => page.Records.Length));
+                GraphicsAllocationProfiling.Log.PacketPrepared(packet.PageCount, packet.RecordCount);
             }
 
             return packet;
@@ -271,6 +298,43 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
         {
             packet.Dispose();
             throw;
+        }
+    }
+
+    private IGraphicsSampler GetSampler(SamplerDesc description)
+    {
+        if (!_samplers.TryGetValue(description, out IGraphicsSampler? sampler))
+        {
+            sampler = _device!.CreateSampler(description);
+            _samplers.Add(description, sampler);
+        }
+
+        return sampler;
+    }
+
+    private List<Page> GetPages(Packet packet, DrawingTarget2D target, Dictionary<Packet, DrawingRecordCompilation2D>? pending, CancellationToken token)
+    {
+        if (packet.Pages is { } existing)
+        {
+            return existing;
+        }
+
+        // A batch can be replaced, exceed its capacity or be suspended under budget pressure.
+        // Rebuild from the immutable input only when an older compact packet needs ordinary pages.
+        if (pending is null || !pending.TryGetValue(packet, out DrawingRecordCompilation2D? definition))
+        {
+            DrawList2D content = Renderer2D.TransformPages([packet.Key.Content], packet.Canonical, []);
+            definition = DrawingRecordCompiler2D.Compile(content, target with { PixelScale = 1, PixelOrigin = Vector2.Zero }, _device!.Caps, token);
+        }
+
+        try
+        {
+            return packet.CreatePages(this, definition, token);
+        }
+        catch (InvalidOperationException failure) when (_allowBatch && !_batchSuspended && GraphicsResidentBudget.IsExceeded(failure))
+        {
+            SuspendBatching();
+            return packet.CreatePages(this, definition, token);
         }
     }
 
@@ -291,10 +355,11 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
         }
 
         Packet[] packets = placements.Select(placement => placement.Packet).ToArray();
-        DrawingPacketRange2D[] streams = packets.SelectMany(packet => packet.Pages).SelectMany(page => page.Streams).Distinct().ToArray();
-        IGraphicsTextureView[] views = packets.SelectMany(packet => packet.Pages).SelectMany(page => page.Views).Distinct().ToArray();
-        long bytes = 160L + (packets.Length * 8L) + (streams.Length * 8L) + (views.Length * 8L);
-        var plan = new RunPlan(packets, streams, views, bytes);
+        IGraphicsTextureView[] views = packets.SelectMany(packet => packet.Views).Distinct<IGraphicsTextureView>(ReferenceEqualityComparer.Instance).ToArray();
+
+        // Reserve space for five ordinary streams per page even if this run only uses compact records.
+        long bytes = 160L + (packets.Length * 8L) + (packets.Sum(packet => (long)packet.PageCount) * 40L) + (views.Length * 8L);
+        var plan = new RunPlan(packets, views, bytes);
         RunPlanBuildCount++;
 
         // Each packet already reserves 512 bytes for ownership/recording metadata.
@@ -315,6 +380,14 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
         return plan;
     }
 
+    private void TrimSparePages()
+    {
+        foreach (IDrawingPacketArena2D arena in _arenas)
+        {
+            arena.TrimSpare();
+        }
+    }
+
     private void ClearRunPlans()
     {
         _runPlans.Clear();
@@ -322,11 +395,31 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
         _runPlanBytes = 0;
     }
 
-    private void AppendRun(GraphicsPipelineBuilder builder, RunPlan plan, Placement[] run, DrawingTarget2D target, CancellationToken token)
+    private void AppendRun(GraphicsPipelineBuilder builder, RunPlan plan, Placement[] run, DrawingTarget2D target, Dictionary<Packet, DrawingRecordCompilation2D>? pending, CancellationToken token)
     {
         Admission admission = _admission!;
         BatchFrame? batch = AcquireBatch(plan, run, admission, token);
-        DrawingPacketRange2D[] streams = batch?.Streams ?? plan.Streams;
+        IEnumerable<DrawingPacketRange2D> streams;
+        if (batch is null)
+        {
+            streams = plan.Streams ??= plan.Packets.SelectMany(packet => GetPages(packet, target, pending, token)).SelectMany(page => page.Streams).Distinct().ToArray();
+        }
+        else
+        {
+            foreach (BatchDraw call in batch.Draws)
+            {
+                if (call.Batch is null)
+                {
+                    foreach (Page page in GetPages(run[call.PlacementIndex].Packet, target, pending, token))
+                    {
+                        batch.Streams.UnionWith(page.Streams);
+                    }
+                }
+            }
+
+            streams = batch.Streams;
+        }
+
         DrawingPacketRange2D[] uploads = streams.Where(range => !range.Resident && !admission.Uploads.ContainsKey(range)).ToArray();
         if (uploads.Length != 0)
         {
@@ -363,7 +456,7 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
                 {
                     if (call.Batch is { } group)
                     {
-                        group.Draw(encoder, target, call.First, call.Count);
+                        group.Draw(encoder, target, call.First, call.Count, call.Translation);
                         recordCount += checked((int)call.Count);
                         drawCount++;
                     }
@@ -392,7 +485,7 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
                 Packet packet = placement.Packet;
                 Matrix3x2 forward = placement.Forward, clip = placement.Clip;
                 Rect2D bounds = placement.Bounds;
-                foreach (Page page in packet.Pages)
+                foreach (Page page in packet.Pages!)
                 {
                     encoder.SetPipeline(page.Pipeline);
                     var arguments = new DrawRangeArguments2D<DrawImageMetadata2D>(page.Records!, page.Metadata!, 0, page.Count, new(target.Description.Width, target.Description.Height), target.PixelOrigin, 0, 2)
@@ -464,6 +557,10 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
         _numeric = null;
         _images = null;
         _metadata = null;
+        _rectangles = null;
+        _rectangleBindings = null;
+        _quadIndices?.Dispose();
+        _quadIndices = null;
         _admission = null;
     }
 
@@ -471,11 +568,15 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
 
     private readonly record struct Key(DrawList2D Content, ulong Revision, Rect2D Bounds, Matrix3x2 Local, uint Width, uint Height);
 
-    private sealed record RunPlan(Packet[] Packets, DrawingPacketRange2D[] Streams, IGraphicsTextureView[] Views, long Bytes)
+    private sealed record RunPlan(Packet[] Packets, IGraphicsTextureView[] Views, long Bytes)
     {
+        internal DrawingPacketRange2D[]? Streams { get; set; }
+
         internal bool Reused { get; set; }
 
         internal bool BatchUnsupported { get; set; }
+
+        internal bool Extended { get; set; }
 
         internal bool Matches(IReadOnlyList<Placement> placements)
         {
@@ -496,47 +597,93 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
         }
     }
 
-    private sealed class Packet(Key key, Matrix3x2 inverse, IDisposable resources, IDisposable budget) : IDisposable
+    private sealed class Packet(Key key, Matrix3x2 canonical, Matrix3x2 inverse, IGraphicsTextureView[] views, int pageCount, int recordCount, IDisposable resources, IDisposable budget) : IDisposable
     {
         internal Key Key { get; } = key;
 
+        internal Matrix3x2 Canonical { get; } = canonical;
+
         internal Matrix3x2 Inverse { get; } = inverse;
 
-        internal List<Page> Pages { get; } = [];
+        internal IGraphicsTextureView[] Views { get; } = views;
+
+        internal int PageCount { get; } = pageCount;
+
+        internal int RecordCount { get; } = recordCount;
+
+        internal List<Page>? Pages { get; private set; }
+
+        internal CompactPage[]? Compact { get; set; }
+
+        internal IDisposable? CompactBudget { get; set; }
 
         public void Dispose()
         {
+            ReleasePages();
+            ReleaseBatchSource();
+            resources.Dispose();
+            budget.Dispose();
+        }
+
+        internal List<Page> CreatePages(DrawingPacketCommandBuffer2D owner, DrawingRecordCompilation2D definition, CancellationToken token)
+        {
+            var pages = new List<Page>(definition.Pages.Length);
+            try
+            {
+                foreach (DrawingPageAnalysis2D page in definition.Pages)
+                {
+                    pages.Add(new(owner, page, definition, Views, owner._pipelineResources!.Pipeline(10), token));
+                }
+
+                return Pages = pages;
+            }
+            catch
+            {
+                foreach (Page page in pages)
+                {
+                    page.Dispose();
+                }
+
+                throw;
+            }
+        }
+
+        internal bool ReleasePages()
+        {
+            if (Pages is null)
+            {
+                return false;
+            }
+
             foreach (Page page in Pages)
             {
                 page.Dispose();
             }
 
-            resources.Dispose();
-            budget.Dispose();
+            Pages = null;
+            return true;
+        }
+
+        internal void ReleaseBatchSource()
+        {
+            Compact = null;
+            CompactBudget?.Dispose();
+            CompactBudget = null;
         }
     }
 
     private sealed class Page : IDisposable
     {
         private readonly ArgumentTablePlan _plan;
-        private IDisposable? _analysisBudget;
 
-        internal Page(DrawingPacketCommandBuffer2D owner, DrawingPageAnalysis2D page, DrawingRecordCompilation2D definition, List<IGraphicsTextureView> views, IGraphicsPipeline pipeline, CancellationToken token)
+        internal Page(DrawingPacketCommandBuffer2D owner, DrawingPageAnalysis2D page, DrawingRecordCompilation2D definition, IGraphicsTextureView[] views, IGraphicsPipeline pipeline, CancellationToken token)
         {
             Pipeline = pipeline;
             Count = (uint)page.Records.Length;
-            Views = page.References.Select(reference => views[reference.Texture]).Distinct().ToArray();
             _plan = new(owner._device!) { ReserveBudget = owner._storage.Reserve, ReturnBudget = owner._storage.Return };
             Bindings = _plan.CreateShaderResources();
             try
             {
-                _analysisBudget = owner.ReserveBatchSource(page);
-                if (_analysisBudget is not null)
-                {
-                    Analysis = page;
-                    BatchBindings = new();
-                }
-
                 DrawingPacketArena2D<DrawRecord2D>.Range records = owner._records!.Rent(Count, () => page.Records);
                 Streams.Add(records);
                 Bindings.RegisterBuffer(records.Data, reference => Records = reference);
@@ -554,13 +701,7 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
                     int descriptor = reference.Descriptor;
                     Bindings.RegisterTexture(views[reference.Texture], resolved => imageValues[descriptor] = imageValues[descriptor] with { Texture = resolved });
                     SamplerDesc description = reference.Sampler < 0 ? DrawingProgramLayout.Nearest : definition.Samplers[reference.Sampler];
-                    if (!owner._samplers.TryGetValue(description, out IGraphicsSampler? sampler))
-                    {
-                        sampler = owner._device!.CreateSampler(description);
-                        owner._samplers.Add(description, sampler);
-                    }
-
-                    BatchBindings?.TryAdd(new(reference.Texture, reference.Sampler), (views[reference.Texture], sampler));
+                    IGraphicsSampler sampler = owner.GetSampler(description);
                     Bindings.RegisterSampler(sampler, resolved => imageValues[descriptor] = imageValues[descriptor] with { Sampler = resolved });
                 }
 
@@ -580,15 +721,9 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
             }
         }
 
-        internal DrawingPageAnalysis2D? Analysis { get; private set; }
-
-        internal Dictionary<DistanceFieldBindingSource2D, (IGraphicsTextureView View, IGraphicsSampler Sampler)>? BatchBindings { get; private set; }
-
         internal IGraphicsPipeline Pipeline { get; }
 
         internal uint Count { get; }
-
-        internal IGraphicsTextureView[] Views { get; }
 
         internal ShaderResources Bindings { get; }
 
@@ -601,19 +736,10 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
         public void Dispose()
         {
             _plan.Dispose();
-            ReleaseBatchSource();
             foreach (DrawingPacketRange2D range in Streams)
             {
                 range.Dispose();
             }
-        }
-
-        internal void ReleaseBatchSource()
-        {
-            Analysis = null;
-            BatchBindings = null;
-            _analysisBudget?.Dispose();
-            _analysisBudget = null;
         }
     }
 
@@ -635,12 +761,23 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
 
         public async ValueTask PrepareAsync(GraphicsPipelinePreparationContext context, CancellationToken cancellationToken)
         {
-            foreach ((DrawingPacketRange2D range, GraphicsPipelinePass pass) in Uploads)
+            try
             {
-                range.Recorded = false;
-                if (context.LivePasses.Contains(pass))
+                foreach ((DrawingPacketRange2D range, GraphicsPipelinePass pass) in Uploads)
                 {
-                    await range.UploadAsync(cancellationToken).ConfigureAwait(false);
+                    range.Recorded = false;
+                    if (context.LivePasses.Contains(pass))
+                    {
+                        await range.UploadAsync(cancellationToken).ConfigureAwait(false);
+                    }
+                }
+            }
+            finally
+            {
+                // Multiple disjoint writes to one staging page use a single mapping.
+                foreach (DrawingPacketRange2D range in Uploads.Keys)
+                {
+                    range.EndUpload();
                 }
             }
         }
