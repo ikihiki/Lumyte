@@ -140,6 +140,11 @@ internal static class MapSceneViewportProfile
                 count = staticFrames;
             }
 
+            if (phase == "zoom" && int.TryParse(Environment.GetEnvironmentVariable("LUMYTE_SCENE_PROFILE_ZOOM_FRAMES"), out int zoomFrames) && zoomFrames is > 0 and <= 6000)
+            {
+                count = zoomFrames;
+            }
+
             long previousGenerations = -1;
             long previousMapPreparations = -1;
             int quiet = 0;
@@ -164,7 +169,7 @@ internal static class MapSceneViewportProfile
                     }
                     else if (phase == "zoom")
                     {
-                        map.SetCamera(original with { Zoom = original.Zoom - ((index + 1) / 12.0) });
+                        map.SetCamera(original with { Zoom = original.Zoom - ((index + 1) / (double)count) });
                     }
                     else if (phase is "return" or "restored")
                     {
