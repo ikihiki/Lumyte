@@ -54,6 +54,26 @@ engineをDisposeした後も描画でき、[共通Text](../Lumyte.Graphics.Text/
 `DistanceFieldText2D.CreateAsync`へ渡してMSDF/MTSDF atlasを作ることもできます。
 カラーglyphは距離場へ符号化せず、vector paint graphを保持します。
 
+## Unicode範囲MTSDFのフォント登録
+
+Unicode範囲の輪郭供給元は、親のshaping engineから独立したimmutableなフォントsnapshotを保持します。
+親engineをDisposeした後も、未取得のUnicode範囲を読み出せます。
+範囲ごとにnative engineを作ってfontを再登録する代わりに、同じsnapshotの登録済みcontextを内部poolから排他的に借ります。
+Locale・OpenType feature・可変軸は各呼び出しの設定を使い、同名の別fontはsnapshotの参照identityで区別します。
+Textが所有する既定32 scalarのMTSDF block、固定セル、16byte key、通常の2D packet命令は変わりません。
+
+poolはプロセス内で共有し、利用中を含むcontext数は4、保持するfontの入力payload合計は64 MiBを上限とします。
+このbyte数はnative heapやmanaged heapの実測量ではありません。登録時のコピーやlayout cacheの使用量は別に存在します。
+利用中のcontextは回収せず、空きがなければ返却まで待ちます。未使用contextはLRUで回収します。
+保持上限より大きいfontは一時contextで処理して返却時に破棄し、context数の上限は同様に適用します。
+native/managed側のlayout cacheが増え続けないよう、contextは256回の範囲取得後にも再作成します。
+供給元ごとの完成済みCPU範囲cacheは従来どおり256件です。範囲取得に失敗したcontextは再利用しません。
+呼び出し元が非同期待機を取り消しても、実行中の共有生成ジョブや借用中のcontextを途中で破棄しません。
+
+登録・返却時の診断はEventSource `Lumyte-Text-Parley-Unicode` のevent 1で取得できます。
+`operation`は1が登録、2が返却です。累積の`registrations`・`cacheHits`・`evictions`と、
+`contexts`・`activeContexts`・`retainedFontBytes`を出力します。診断無効時はファイル出力を行いません。
+
 ## スタイル・OpenType機能・可変軸
 
 `TextRuns`ではfont・size・weight・italic・装飾・paintを範囲ごとに上書きできます。
