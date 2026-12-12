@@ -35,6 +35,52 @@ internal sealed class OnlineLabelCatalog(ParleyTextEngine2D engine, string famil
         }
     }
 
+    internal void LoadFrozen(string path)
+    {
+        CatalogName[] names = JsonSerializer.Deserialize<CatalogName[]>(File.ReadAllBytes(path))
+            ?? throw new InvalidDataException("The profile catalog must contain a name array.");
+        if (names.Length > 4096 || names.Any(entry => entry.Layer is not ("place" or "poi" or "transportation_name" or "water_name" or "park")
+            || string.IsNullOrWhiteSpace(entry.Name) || entry.Name.Length > 64 || entry.Name.Contains('\n')))
+        {
+            throw new InvalidDataException("The profile catalog contains unsupported names.");
+        }
+
+        lock (_gate)
+        {
+            if (_seen.Count != 0 || _frozen)
+            {
+                throw new InvalidOperationException("Load a profile catalog before observing tiles.");
+            }
+
+            foreach (CatalogName entry in names)
+            {
+                if (!_seen.Add((entry.Layer, entry.Name)))
+                {
+                    throw new InvalidDataException("The profile catalog contains duplicate names.");
+                }
+
+                _pending.Enqueue((entry.Layer, entry.Name));
+            }
+
+            _frozen = true;
+        }
+    }
+
+    internal void SaveFrozen(string path)
+    {
+        lock (_gate)
+        {
+            if (!_frozen)
+            {
+                throw new InvalidOperationException("Freeze the profile catalog before saving it.");
+            }
+
+            CatalogName[] names = _seen.OrderBy(entry => entry.Layer, StringComparer.Ordinal).ThenBy(entry => entry.Name, StringComparer.Ordinal)
+                .Select(entry => new CatalogName(entry.Layer, entry.Name)).ToArray();
+            File.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(names));
+        }
+    }
+
     internal string FrozenFingerprint()
     {
         lock (_gate)
@@ -162,4 +208,6 @@ internal sealed class OnlineLabelCatalog(ParleyTextEngine2D engine, string famil
         _styles.Add(detail, style);
         return style;
     }
+
+    private sealed record CatalogName(string Layer, string Name);
 }
