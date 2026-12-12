@@ -14,6 +14,11 @@ internal static class DrawingContentGraph2D
             }
 
             yield return content;
+            foreach (DrawList2D resourceSource in content.RetainedResourceSources)
+            {
+                stack.Push(resourceSource);
+            }
+
             foreach (ContentReferenceCommand2D reference in content.DirectCommands.OfType<ContentReferenceCommand2D>())
             {
                 foreach (ContentReferenceCommand2D.Instance instance in reference.Instances)

@@ -19,7 +19,7 @@ public sealed partial class DrawingScene2D : IDisposable
     private DrawingSceneEntry2D[] _entries = [];
     private IReadOnlyList<DrawingSceneEntry2D> _view = Array.AsReadOnly(Array.Empty<DrawingSceneEntry2D>());
     private ulong _revision;
-    private ulong _spatialRevision;
+    private ulong _planTopologyRevision = ulong.MaxValue;
     private ulong _topologyRevision;
     private int _borrows;
     private bool _planDirty = true;
@@ -69,6 +69,8 @@ public sealed partial class DrawingScene2D : IDisposable
         {
             EnsureWritable();
             Node target = Resolve(node);
+            target.PendingContent?.Discard();
+            target.PendingContent = null;
             if (target.Viewport is not null)
             {
                 throw new NotSupportedException("Insert content as a direct viewport child.");
@@ -89,11 +91,12 @@ public sealed partial class DrawingScene2D : IDisposable
             }
 
             target.Resources = resources;
-            _spatialRevision++;
+            InvalidateViewportIndex(target.Parent);
             target.Content = content;
             target.ContentRevision = ++_revision;
             if (added)
             {
+                _topologyRevision = _revision;
                 _planDirty = true;
             }
             else if (!_planDirty)
@@ -122,7 +125,7 @@ public sealed partial class DrawingScene2D : IDisposable
 
             Matrix3x2 parentWorld = World(target.Parent);
             ValidateSubtree(target, transform * parentWorld, target.Clip, nameof(transform));
-            _spatialRevision++;
+            InvalidateViewportIndex(target.Parent);
             _planDirty = true;
             target.Local = transform;
             ulong revision = ++_revision;
@@ -200,7 +203,6 @@ public sealed partial class DrawingScene2D : IDisposable
             oldParent.Children.RemoveAt(previous);
             destination.Children.Insert(index, target);
             target.Parent = destination;
-            _spatialRevision++;
             _topologyRevision = ++_revision;
             _planDirty = true;
             if (!sameParent)
@@ -218,6 +220,7 @@ public sealed partial class DrawingScene2D : IDisposable
         {
             EnsureWritable();
             Node target = ResolveNonRoot(node);
+            InvalidateViewportIndex(target.Parent);
             target.Parent!.Children.Remove(target);
             var removed = new List<DrawingNodeId2D>();
             var resources = new List<IDisposable?>();
@@ -230,6 +233,8 @@ public sealed partial class DrawingScene2D : IDisposable
                     pending.Push(child);
                 }
 
+                current.PendingContent?.Discard();
+                current.PendingContent = null;
                 removed.Add(current.Id);
                 resources.Add(current.Resources);
                 current.Resources = null;
@@ -242,7 +247,6 @@ public sealed partial class DrawingScene2D : IDisposable
                 }
             }
 
-            _spatialRevision++;
             _topologyRevision = ++_revision;
             _planDirty = true;
             NotifyInvalidated(removed, resources);
@@ -485,13 +489,19 @@ public sealed partial class DrawingScene2D : IDisposable
         IDisposable?[] resources = nodes.Select(node => node.Resources).ToArray();
         foreach (Node node in nodes)
         {
+            node.PendingContent?.Discard();
+            node.PendingContent = null;
             node.Resources = null;
         }
 
         NotifyInvalidated(nodes.Select(node => node.Id), resources);
     }
 
-    private DrawingSceneEntry2D Entry(Node node) => ViewportEntry(node);
+    private DrawingSceneEntry2D Entry(Node node)
+    {
+        DrawingSceneEntry2D entry = ViewportEntry(node);
+        return entry with { Visible = entry.Visible && node.Visible };
+    }
 
     private DrawingNodeId2D Add(DrawingNodeId2D parent, int index, DrawList2D? content)
     {
@@ -538,7 +548,7 @@ public sealed partial class DrawingScene2D : IDisposable
                 resources = null;
                 _nodes[slot] = node;
                 destination.Children.Insert(index, node);
-                _spatialRevision++;
+                InvalidateViewportIndex(destination);
                 _topologyRevision = revision;
                 _planDirty = true;
                 return id;
@@ -636,6 +646,21 @@ public sealed partial class DrawingScene2D : IDisposable
             }
         }
 
+        if (_planTopologyRevision == _topologyRevision)
+        {
+            // Mutations are forbidden during a borrow; snapshots have their own placement copy.
+            foreach (Node? node in _nodes)
+            {
+                if (node?.Content is not null)
+                {
+                    _entries[node.EntryIndex] = Entry(node);
+                }
+            }
+
+            _planDirty = false;
+            return;
+        }
+
         var entries = new List<DrawingSceneEntry2D>();
         var pending = new Stack<Node>();
         pending.Push(root);
@@ -655,12 +680,17 @@ public sealed partial class DrawingScene2D : IDisposable
 
         _entries = entries.ToArray();
         _view = Array.AsReadOnly(_entries);
+        _planTopologyRevision = _topologyRevision;
         _planDirty = false;
     }
 
     private sealed class Node(DrawingNodeId2D id, Node? parent, DrawList2D? content, IDisposable? resources = null)
     {
         internal DrawingNodeId2D Id { get; } = id;
+
+        internal PendingContent? PendingContent { get; set; }
+
+        internal bool Visible { get; set; } = true;
 
         internal Node? Parent { get; set; } = parent;
 

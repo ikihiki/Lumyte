@@ -35,14 +35,14 @@ public sealed partial class MapRecordingTests
         using DrawingRenderer2D renderer = new DrawingPipelineBuilder2D().Use(scanline ? DrawingPipelineComponents2D.GpuScanline : DrawingPipelineComponents2D.Standard).Build(session);
         var definition = new SceneTestPipeline(renderer, resources);
         var target = new DrawingTarget2D { Description = description, Image = new(texture, TextureState.Undefined, default), LoadOp = AttachmentLoadOp.Clear };
-        drawing.Update();
+        await UpdateSceneAsync(drawing);
         using (DrawingSceneReadLease2D read = drawing.Scene.Borrow())
         {
             await session.ExecuteAsync(definition, (read, target));
         }
 
         map.Pan(new(8, 4));
-        drawing.Update();
+        await UpdateSceneAsync(drawing);
         device.ResetCounters();
         using (DrawingSceneReadLease2D read = drawing.Scene.Borrow())
         {
@@ -54,14 +54,14 @@ public sealed partial class MapRecordingTests
         Assert.Equal(1, drawing.ContentBuilds);
 
         map.Pan(new(1024, 0));
-        drawing.Update();
+        await UpdateSceneAsync(drawing);
         using (DrawingSceneReadLease2D read = drawing.Scene.Borrow())
         {
             await session.ExecuteAsync(definition, (read, target));
         }
 
         map.Pan(new(-1024, 0));
-        drawing.Update();
+        await UpdateSceneAsync(drawing);
         device.ResetCounters();
         using (DrawingSceneReadLease2D read = drawing.Scene.Borrow())
         {

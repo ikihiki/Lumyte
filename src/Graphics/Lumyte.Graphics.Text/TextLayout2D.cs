@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Lumyte.Graphics.Drawing2D;
 
 namespace Lumyte.Graphics.Text;
@@ -5,6 +6,8 @@ namespace Lumyte.Graphics.Text;
 /// <summary>A reusable immutable snapshot of shaped text outlines, independent of fonts and GPU resources.</summary>
 public sealed class TextLayout2D
 {
+    private static readonly ConditionalWeakTable<Path2D, GlyphShape2D> _glyphShapes = new();
+
     private TextLayout2D(string text, Rect2D bounds, Rect2D advanceBounds, int lineCount, IEnumerable<TextDrawing2D> drawings)
     {
         Text = text;
@@ -13,6 +16,10 @@ public sealed class TextLayout2D
         LineCount = lineCount;
         Drawings = Array.AsReadOnly(drawings.ToArray());
         Geometry = Array.AsReadOnly(Drawings.OfType<TextGeometry2D>().ToArray());
+        if (Geometry.Count > 0 && Geometry.Count == Drawings.Count && Geometry.All(geometry => ReferenceEquals(geometry.Paint, Geometry[0].Paint) || (geometry.Paint.Root is SolidPaintNode2D solid && Geometry[0].Paint.Root is SolidPaintNode2D first && solid.Color == first.Color)))
+        {
+            GlyphRun = new(Geometry.Select(geometry => geometry.Glyph ?? new GlyphPlacement2D(_glyphShapes.GetValue(geometry.Path, path => new(path)), System.Numerics.Matrix3x2.Identity)).ToArray(), Geometry[0].Paint);
+        }
     }
 
     /// <summary>Gets the original plain text.</summary>
@@ -33,6 +40,9 @@ public sealed class TextLayout2D
     /// <summary>Gets all outlines and vector color paint graphs in paragraph painter order.</summary>
     public IReadOnlyList<TextDrawing2D> Drawings { get; }
 
+    /// <summary>Gets the shared single-paint run, or null for ordered rich text requiring vector fallback.</summary>
+    public GlyphRun2D? GlyphRun { get; }
+
     /// <summary>Copies a layout backend's completed vector output into an independent text snapshot.</summary>
     /// <param name="text">The original plain Unicode text.</param>
     /// <param name="bounds">Conservative finite ink bounds in layout coordinates.</param>
@@ -51,6 +61,49 @@ public sealed class TextLayout2D
         if (snapshot.Any(drawing => drawing is null))
         {
             throw new ArgumentException("Text drawings must not contain null entries.", nameof(drawings));
+        }
+
+        foreach (TextGeometry2D geometry in snapshot.OfType<TextGeometry2D>())
+        {
+            ArgumentNullException.ThrowIfNull(geometry.Path);
+            ArgumentNullException.ThrowIfNull(geometry.Paint);
+            if (geometry.Glyph is not { } glyph)
+            {
+                continue;
+            }
+
+            if (glyph.Shape is null || glyph.Shape.Rule != FillRule2D.NonZero || glyph.Shape.Outline.Segments.Count != geometry.Path.Segments.Count)
+            {
+                throw new ArgumentException("Shared glyph metadata must match the layout outline.", nameof(drawings));
+            }
+
+            // Validate once at snapshot creation, never while recording or panning.
+            for (int index = 0; index < geometry.Path.Segments.Count; index++)
+            {
+                PathSegment2D local = glyph.Shape.Outline.Segments[index];
+                PathSegment2D placed = geometry.Path.Segments[index];
+                int points = local.Verb == PathVerb2D.Close ? 0 : local.Verb == PathVerb2D.Cubic ? 3 : local.Verb == PathVerb2D.Quadratic ? 2 : 1;
+                if (local.Verb != placed.Verb)
+                {
+                    throw new ArgumentException("Shared glyph verbs do not match.", nameof(drawings));
+                }
+
+                for (int point = 0; point < points; point++)
+                {
+                    var mapped = System.Numerics.Vector2.Transform(point == 0 ? local.P0 : point == 1 ? local.P1 : local.P2, glyph.Transform);
+                    System.Numerics.Vector2 expected = point == 0 ? placed.P0 : point == 1 ? placed.P1 : placed.P2;
+                    if (!float.IsFinite(mapped.X) || !float.IsFinite(mapped.Y) || mapped != expected)
+                    {
+                        throw new ArgumentException("Shared glyph placement does not match the layout outline.", nameof(drawings));
+                    }
+                }
+            }
+
+            System.Numerics.Matrix3x2 matrix = glyph.Transform;
+            if (!float.IsFinite(matrix.M11) || !float.IsFinite(matrix.M12) || !float.IsFinite(matrix.M21) || !float.IsFinite(matrix.M22) || !float.IsFinite(matrix.M31) || !float.IsFinite(matrix.M32))
+            {
+                throw new ArgumentException("Glyph transforms must be finite.", nameof(drawings));
+            }
         }
 
         return new TextLayout2D(text, bounds, advanceBounds, lineCount, snapshot);

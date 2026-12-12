@@ -39,12 +39,9 @@ internal sealed class ValidationCommandBuffer : ValidationResource<IGraphicsComm
         using GraphicsValidation.RecordingTransaction tx = Device.Tracker.BeginRecording(this);
         var sourceData = (IShaderDataSource)source.Buffer;
         var destinationData = (IShaderDataSource)destination.Buffer;
-        IShaderReferenceMetadata metadata = ReadShaderDependencies(sourceData);
-        if (destination.Offset != 0 || destination.Count != destination.Buffer.Count)
-        {
-            IShaderReferenceMetadata previous = ReadShaderDependencies(destinationData);
-            metadata = new ShaderDependencyMetadata(previous.References.Concat(metadata.References));
-        }
+        var copied = (ValidationShaderDependencies)ReadShaderDependencies(sourceData);
+        var previous = (ValidationShaderDependencies)ReadShaderDependencies(destinationData);
+        IShaderReferenceMetadata metadata = previous.Copy(copied, source.Offset, destination.Offset, source.Count);
 
         Device.Tracker.Access(this, source.Buffer, new(PipelineStage.Copy, ResourceAccess.CopyRead), checked(source.Offset * source.Buffer.ShaderElementStrideInBytes), checked(source.Count * source.Buffer.ShaderElementStrideInBytes));
         Device.Tracker.Access(this, destination.Buffer, new(PipelineStage.Copy, ResourceAccess.CopyWrite), checked(destination.Offset * destination.Buffer.ShaderElementStrideInBytes), checked(destination.Count * destination.Buffer.ShaderElementStrideInBytes));
@@ -223,7 +220,7 @@ internal sealed class ValidationCommandBuffer : ValidationResource<IGraphicsComm
     internal IShaderReferenceMetadata ReadShaderDependencies(IShaderDataSource source)
     {
         Device.UnwrapObject(source);
-        IShaderReferenceMetadata metadata = _overlay.TryGetValue(source, out IShaderReferenceMetadata? current) ? current : source.TryGetDependencies(out IShaderReferenceMetadata? found) ? found : throw new NotSupportedException("Shader dependencies are unavailable.");
+        IShaderReferenceMetadata metadata = _overlay.TryGetValue(source, out IShaderReferenceMetadata? current) ? current : source is IValidationShaderDependencySource ranged ? ranged.DependencySnapshot : source.TryGetDependencies(out IShaderReferenceMetadata? found) ? found : throw new NotSupportedException("Shader dependencies are unavailable.");
         Device.Tracker.Metadata(this, source, metadata, false);
         return metadata;
     }

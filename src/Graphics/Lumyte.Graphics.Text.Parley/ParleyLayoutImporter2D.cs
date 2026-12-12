@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Text.Parley.Interop;
 using Lumyte.Mathematics.Geometry;
@@ -7,7 +8,7 @@ namespace Lumyte.Graphics.Text.Parley;
 
 internal static unsafe class ParleyLayoutImporter2D
 {
-    public static ParleyTextLayout2D Import(string text, Utf8Text2D source, LpLayoutView view, IReadOnlyList<PaintGraph2D> paints, IReadOnlyDictionary<uint, string> fontNames)
+    public static ParleyTextLayout2D Import(string text, Utf8Text2D source, LpLayoutView view, IReadOnlyList<PaintGraph2D> paints, IReadOnlyDictionary<uint, string> fontNames, Func<uint, UnicodeGlyphSource2D> unicodeSources)
     {
         ReadOnlySpan<LpGlyph> nativeGlyphs = Buffer(view.glyphs, view.glyph_count);
         ReadOnlySpan<LpPathSegment> paths = Buffer(view.paths, view.path_count);
@@ -15,6 +16,7 @@ internal static unsafe class ParleyLayoutImporter2D
         var drawings = new List<TextDrawing2D>();
         var glyphs = new List<ParleyGlyph2D>(nativeGlyphs.Length);
         Rect2D? inkBounds = null;
+        var clusterCounts = nativeGlyphs.ToArray().GroupBy(glyph => (glyph.cluster_start, glyph.cluster_end)).ToDictionary(group => group.Key, group => group.Count());
         foreach (LpGlyph glyph in nativeGlyphs)
         {
             if (glyph.cluster_end < glyph.cluster_start || !fontNames.TryGetValue(glyph.font_id, out string? family))
@@ -47,7 +49,17 @@ internal static unsafe class ParleyLayoutImporter2D
                 (Path2D path, Rect2D bounds) = Path(paths, glyph.path_start, glyph.path_count, transform);
                 if (path.Segments.Count > 0)
                 {
-                    drawings.Add(new TextGeometry2D(path, paint));
+                    (Path2D local, _) = Path(paths, glyph.path_start, glyph.path_count, Matrix3x2.Identity);
+                    GlyphShape2D shared = ParleyGlyphShapeCache2D.Share(local);
+                    UnicodeGlyphReference2D? unicode = null;
+                    ReadOnlySpan<char> cluster = text.AsSpan(utf16Start, utf16End - utf16Start);
+                    if (glyph.glyph_id != 0 && clusterCounts[(glyph.cluster_start, glyph.cluster_end)] == 1
+                        && Rune.DecodeFromUtf16(cluster, out Rune scalar, out int consumed) == System.Buffers.OperationStatus.Done && consumed == cluster.Length)
+                    {
+                        unicode = new(unicodeSources(glyph.font_id), scalar.Value);
+                    }
+
+                    drawings.Add(new TextGeometry2D(path, paint) { Glyph = new(shared, transform) { Unicode = unicode } });
                     inkBounds = Union(inkBounds, bounds);
                 }
             }

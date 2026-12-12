@@ -126,3 +126,49 @@ Drawing2Dのpaint model・shaderの深さ、命令数、geometry budgetは文字
 COLR v1向けの全28合成とgradientの境界条件は[Drawing2D](../Lumyte.Graphics.Drawing2D/README.md)を参照してください。
 
 設計・対応範囲は[GRAPHICS-0024](../../../docs/adr/graphics/GRAPHICS-0024-text-rendering.md)を参照してください。
+
+## 文字所有MTSDFと通常2D命令
+
+`TextDrawingContext2D`がMTSDF生成・atlas・GPU転送を所有します。
+`AdvanceAsync`は完了した生成jobだけを取り込み、上限付きで転送します。
+`GetDrawing`は`GlyphRun2D`から画像またはpathの通常命令パックを返します。
+glyphはこのTextパッケージの入力であり、2D Rendererには渡しません。
+
+2D側は`DrawingPacketStore2D`の64bit IDと不変命令を保持します。
+`DrawingPipelineComponents2D.PreparedContent`をBuilderで選ぶと、通常の距離場画像を軽量pipelineと保持batchで描画します。
+大文字・距離場で表現できない入力は、通常のpathとしてBuilderの図形部品で描きます。
+互換用`GetDrawing`は未準備文字も一時pathで返します。対話表示には次の非同期準備を使います。
+
+同じcontextの操作は直列に行い、Scene／Rendererの実行と並行して変更しません。
+資源leaseが存続する間はatlasの領域とpaddingを再利用しません。
+生成・画像容量の上限に達した場合はpathで表示し、先行画像を破壊しません。
+
+詳細は[全体設計](../../../docs/design/mtsdf-text-rendering.md)を参照してください。
+
+MTSDFの生成・転送・GPU allocationは、既定32個の連続したUnicode scalarをまとめた範囲単位です。
+各文字の参照位置は固定セルとscalar indexから計算し、文字ごとのslotは割り当てません。
+合字の正規化ができないshaping結果や大きい文字はpathにします。
+Parleyのplain textでは`NormalizeForMtsdf`でNFC・合字互換分解・任意合字抑制を有効にできます。
+編集offsetやstyled rangeを持つ入力は、この正規化の対象にしません。
+
+### 非同期準備
+
+```csharp
+text.Prepare(run, physicalScale, style); // 範囲要求を保持。同時生成上限を超えても失わない。
+await text.AdvanceAsync(token); // フレーム間に結果回収と容量上限付きGPU転送。
+if (text.TryGetDrawing(run, out DrawList2D? ready, physicalScale, style))
+{
+    viewport.ReplaceContent(node, ready, bounds);
+}
+// 待機できる用途では、準備の進行も含めて取得できる。
+DrawList2D complete = await text.GetDrawingAsync(run, physicalScale, style, token);
+```
+
+Try取得は生成やGPU転送を始めず、一つでも範囲が未準備ならfalseを返します。
+表現不能・容量不足による恒久pathは準備完了に含めます。
+GetDrawingAsyncの取消は待機を止め、共有範囲の生成は保持します。
+同じcontextへ別の操作を並行発行せず、await完了・取消後に次の操作を行ってください。
+
+SceneのViewportは`QueueContent(node, task, bounds)`で旧内容を保持し、
+`PublishPreparedContent()`で完成済みの通常命令列だけを採用できます。
+Mapは初回にアイコンを表示し、ズーム中は必要な資産が揃うまで以前の地図を拡大・縮小します。

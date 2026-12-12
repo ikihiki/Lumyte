@@ -1,0 +1,440 @@
+{
+  "eventsLost": 0,
+  "scope": "RenderGraph-managed buffers; diagnostic trace, not timing comparison",
+  "phases": [
+    {
+      "phase": "static",
+      "Frames": 600,
+      "Requests": 0,
+      "Created": 0,
+      "CreatedBytes": 0,
+      "CreatedMs": 0,
+      "UnownedCreated": 0,
+      "UnownedMs": 0,
+      "BufferReleases": 0,
+      "OwnerCreates": 0,
+      "OwnerReleases": 0,
+      "NonBufferAcquires": 0,
+      "Reasons": {},
+      "ReasonMilliseconds": {},
+      "NewTypes": {},
+      "NewOrigins": {},
+      "NewOwnerPaths": {},
+      "NewSlotOwnerAge": {},
+      "OwnerOrigins": {},
+      "ReleaseReasons": {},
+      "OwnerReleaseStacks": {},
+      "UnownedNames": {},
+      "UnownedTypes": {},
+      "Examples": []
+    },
+    {
+      "phase": "pan",
+      "Frames": 60,
+      "Requests": 25856,
+      "Created": 7494,
+      "CreatedBytes": 26890400,
+      "CreatedMs": 1854.1370999999936,
+      "UnownedCreated": 0,
+      "UnownedMs": 0,
+      "BufferReleases": 2136,
+      "OwnerCreates": 72,
+      "OwnerReleases": 28,
+      "NonBufferAcquires": 0,
+      "Reasons": {
+        "reuse": 16504,
+        "growth": 1856,
+        "first": 5638
+      },
+      "ReasonMilliseconds": {
+        "reuse": 0,
+        "growth": 693.428200000001,
+        "first": 1160.7088999999992
+      },
+      "NewTypes": {
+        "Lumyte.Graphics.Drawing2D.DrawRecord2D|memory=0": 869,
+        "Lumyte.Graphics.Drawing2D.DrawDirectoryEntry2D|memory=0": 869,
+        "Lumyte.Graphics.Drawing2D.ImagePaintData2D|memory=0": 870,
+        "Lumyte.Graphics.Drawing2D.DrawRecord2D|memory=2": 869,
+        "Lumyte.Graphics.Drawing2D.DrawDirectoryEntry2D|memory=2": 869,
+        "Lumyte.Graphics.Drawing2D.ImagePaintData2D|memory=2": 870,
+        "System.Numerics.Vector4|memory=0": 572,
+        "Lumyte.Graphics.Drawing2D.DrawImageMetadata2D|memory=0": 567,
+        "System.Numerics.Vector4|memory=2": 572,
+        "Lumyte.Graphics.Drawing2D.DrawImageMetadata2D|memory=2": 567
+      },
+      "NewOrigins": {
+        "DrawingRetainedSceneState.cs:Append": 7494
+      },
+      "NewOwnerPaths": {
+        "DrawingRetainedSceneState.cs:Append <- DrawingScanlineSceneState.cs:.ctor <- DrawingPacketSceneState2D.cs:.ctor <- DrawingComponentSceneState2D.cs:GetLane <- NextInvocation": 7494
+      },
+      "NewSlotOwnerAge": {
+        "existing-owner": 2344,
+        "owner-created-in-frame": 5150
+      },
+      "OwnerOrigins": {
+        "DrawingRetainedSceneState.cs:Append": 72
+      },
+      "ReleaseReasons": {
+        "Acquire": 1856,
+        "Release": 280
+      },
+      "OwnerReleaseStacks": {
+        "GraphicsRendererStorage.Release <- Node.Dispose <- DrawingRetainedSceneState.ReleaseRetiredNodes <- DrawingRetainedSceneState.Append <- DrawingScanlineSceneState.Append <- DrawingRasterCacheSceneState2D.Append": 28
+      },
+      "UnownedNames": {},
+      "UnownedTypes": {},
+      "Examples": [
+        {
+          "frame": "pan:1",
+          "slot": 66,
+          "Owner": 14,
+          "Element": "Lumyte.Graphics.Drawing2D.DrawRecord2D",
+          "Memory": 0,
+          "kind": "growth",
+          "origin": "DrawingRetainedSceneState.cs:Append",
+          "oldCapacity": 16,
+          "count": 18,
+          "ms": 0.5151
+        },
+        {
+          "frame": "pan:1",
+          "slot": 68,
+          "Owner": 14,
+          "Element": "Lumyte.Graphics.Drawing2D.DrawDirectoryEntry2D",
+          "Memory": 0,
+          "kind": "growth",
+          "origin": "DrawingRetainedSceneState.cs:Append",
+          "oldCapacity": 18,
+          "count": 20,
+          "ms": 0.4542
+        },
+        {
+          "frame": "pan:1",
+          "slot": 70,
+          "Owner": 14,
+          "Element": "Lumyte.Graphics.Drawing2D.ImagePaintData2D",
+          "Memory": 0,
+          "kind": "growth",
+          "origin": "DrawingRetainedSceneState.cs:Append",
+          "oldCapacity": 16,
+          "count": 18,
+          "ms": 0.3625
+        },
+        {
+          "frame": "pan:1",
+          "slot": 76,
+          "Owner": 14,
+          "Element": "Lumyte.Graphics.Drawing2D.DrawRecord2D",
+          "Memory": 0,
+          "kind": "growth",
+          "origin": "DrawingRetainedSceneState.cs:Append",
+          "oldCapacity": 33,
+          "count": 38,
+          "ms": 0.3707
+        },
+        {
+          "frame": "pan:1",
+          "slot": 78,
+          "Owner": 14,
+          "Element": "Lumyte.Graphics.Drawing2D.DrawDirectoryEntry2D",
+          "Memory": 0,
+          "kind": "growth",
+          "origin": "DrawingRetainedSceneState.cs:Append",
+          "oldCapacity": 35,
+          "count": 40,
+          "ms": 0.4757
+        },
+        {
+          "frame": "pan:1",
+          "slot": 80,
+          "Owner": 14,
+          "Element": "Lumyte.Graphics.Drawing2D.ImagePaintData2D",
+          "Memory": 0,
+          "kind": "growth",
+          "origin": "DrawingRetainedSceneState.cs:Append",
+          "oldCapacity": 33,
+          "count": 38,
+          "ms": 0.4018
+        },
+        {
+          "frame": "pan:1",
+          "slot": 228,
+          "Owner": 14,
+          "Element": "Lumyte.Graphics.Drawing2D.DrawRecord2D",
+          "Memory": 0,
+          "kind": "growth",
+          "origin": "DrawingRetainedSceneState.cs:Append",
+          "oldCapacity": 24,
+          "count": 28,
+          "ms": 0.5616
+        },
+        {
+          "frame": "pan:1",
+          "slot": 230,
+          "Owner": 14,
+          "Element": "Lumyte.Graphics.Drawing2D.DrawDirectoryEntry2D",
+          "Memory": 0,
+          "kind": "growth",
+          "origin": "DrawingRetainedSceneState.cs:Append",
+          "oldCapacity": 26,
+          "count": 30,
+          "ms": 0.4117
+        },
+        {
+          "frame": "pan:1",
+          "slot": 232,
+          "Owner": 14,
+          "Element": "Lumyte.Graphics.Drawing2D.ImagePaintData2D",
+          "Memory": 0,
+          "kind": "growth",
+          "origin": "DrawingRetainedSceneState.cs:Append",
+          "oldCapacity": 24,
+          "count": 28,
+          "ms": 0.3051
+        },
+        {
+          "frame": "pan:1",
+          "slot": 65,
+          "Owner": 14,
+          "Element": "Lumyte.Graphics.Drawing2D.DrawRecord2D",
+          "Memory": 2,
+          "kind": "growth",
+          "origin": "DrawingRetainedSceneState.cs:Append",
+          "oldCapacity": 16,
+          "count": 18,
+          "ms": 0.4623
+        },
+        {
+          "frame": "pan:1",
+          "slot": 67,
+          "Owner": 14,
+          "Element": "Lumyte.Graphics.Drawing2D.DrawDirectoryEntry2D",
+          "Memory": 2,
+          "kind": "growth",
+          "origin": "DrawingRetainedSceneState.cs:Append",
+          "oldCapacity": 18,
+          "count": 20,
+          "ms": 0.2662
+        },
+        {
+          "frame": "pan:1",
+          "slot": 69,
+          "Owner": 14,
+          "Element": "Lumyte.Graphics.Drawing2D.ImagePaintData2D",
+          "Memory": 2,
+          "kind": "growth",
+          "origin": "DrawingRetainedSceneState.cs:Append",
+          "oldCapacity": 16,
+          "count": 18,
+          "ms": 0.2804
+        }
+      ]
+    },
+    {
+      "phase": "pan-repeat",
+      "Frames": 60,
+      "Requests": 27066,
+      "Created": 21498,
+      "CreatedBytes": 48743936,
+      "CreatedMs": 4144.846399999999,
+      "UnownedCreated": 0,
+      "UnownedMs": 0,
+      "BufferReleases": 8436,
+      "OwnerCreates": 155,
+      "OwnerReleases": 71,
+      "NonBufferAcquires": 0,
+      "Reasons": {
+        "reuse": 4195,
+        "first": 21450,
+        "growth": 48
+      },
+      "ReasonMilliseconds": {
+        "reuse": 0,
+        "first": 4129.194000000002,
+        "growth": 15.652399999999998
+      },
+      "NewTypes": {
+        "Lumyte.Graphics.Drawing2D.DrawRecord2D|memory=0": 2153,
+        "Lumyte.Graphics.Drawing2D.DrawDirectoryEntry2D|memory=0": 2153,
+        "System.Numerics.Vector4|memory=0": 2145,
+        "Lumyte.Graphics.Drawing2D.ImagePaintData2D|memory=0": 2153,
+        "Lumyte.Graphics.Drawing2D.DrawImageMetadata2D|memory=0": 2145,
+        "Lumyte.Graphics.Drawing2D.DrawRecord2D|memory=2": 2153,
+        "Lumyte.Graphics.Drawing2D.DrawDirectoryEntry2D|memory=2": 2153,
+        "System.Numerics.Vector4|memory=2": 2145,
+        "Lumyte.Graphics.Drawing2D.ImagePaintData2D|memory=2": 2153,
+        "Lumyte.Graphics.Drawing2D.DrawImageMetadata2D|memory=2": 2145
+      },
+      "NewOrigins": {
+        "DrawingRetainedSceneState.cs:Append": 21498
+      },
+      "NewOwnerPaths": {
+        "DrawingRetainedSceneState.cs:Append <- DrawingScanlineSceneState.cs:.ctor <- DrawingPacketSceneState2D.cs:.ctor <- DrawingComponentSceneState2D.cs:GetLane <- NextInvocation": 21498
+      },
+      "NewSlotOwnerAge": {
+        "owner-created-in-frame": 21450,
+        "existing-owner": 48
+      },
+      "OwnerOrigins": {
+        "DrawingRetainedSceneState.cs:Append": 155
+      },
+      "ReleaseReasons": {
+        "Release": 8388,
+        "Acquire": 48
+      },
+      "OwnerReleaseStacks": {
+        "GraphicsRendererStorage.Release <- Node.Dispose <- DrawingRetainedSceneState.ReleaseRetiredNodes <- DrawingRetainedSceneState.Append <- DrawingScanlineSceneState.Append <- DrawingRasterCacheSceneState2D.Append": 71
+      },
+      "UnownedNames": {},
+      "UnownedTypes": {},
+      "Examples": [
+        {
+          "frame": "pan-repeat:1",
+          "slot": 7398,
+          "Owner": 7394,
+          "Element": "Lumyte.Graphics.Drawing2D.DrawRecord2D",
+          "Memory": 0,
+          "kind": "first",
+          "origin": "DrawingRetainedSceneState.cs:Append",
+          "oldCapacity": 0,
+          "count": 43,
+          "ms": 0.4737
+        },
+        {
+          "frame": "pan-repeat:1",
+          "slot": 7400,
+          "Owner": 7394,
+          "Element": "Lumyte.Graphics.Drawing2D.DrawDirectoryEntry2D",
+          "Memory": 0,
+          "kind": "first",
+          "origin": "DrawingRetainedSceneState.cs:Append",
+          "oldCapacity": 0,
+          "count": 45,
+          "ms": 0.189
+        },
+        {
+          "frame": "pan-repeat:1",
+          "slot": 7402,
+          "Owner": 7394,
+          "Element": "System.Numerics.Vector4",
+          "Memory": 0,
+          "kind": "first",
+          "origin": "DrawingRetainedSceneState.cs:Append",
+          "oldCapacity": 0,
+          "count": 1,
+          "ms": 0.1898
+        },
+        {
+          "frame": "pan-repeat:1",
+          "slot": 7404,
+          "Owner": 7394,
+          "Element": "Lumyte.Graphics.Drawing2D.ImagePaintData2D",
+          "Memory": 0,
+          "kind": "first",
+          "origin": "DrawingRetainedSceneState.cs:Append",
+          "oldCapacity": 0,
+          "count": 43,
+          "ms": 0.2
+        },
+        {
+          "frame": "pan-repeat:1",
+          "slot": 7406,
+          "Owner": 7394,
+          "Element": "Lumyte.Graphics.Drawing2D.DrawImageMetadata2D",
+          "Memory": 0,
+          "kind": "first",
+          "origin": "DrawingRetainedSceneState.cs:Append",
+          "oldCapacity": 0,
+          "count": 1,
+          "ms": 0.1856
+        },
+        {
+          "frame": "pan-repeat:1",
+          "slot": 7408,
+          "Owner": 7394,
+          "Element": "Lumyte.Graphics.Drawing2D.DrawRecord2D",
+          "Memory": 0,
+          "kind": "first",
+          "origin": "DrawingRetainedSceneState.cs:Append",
+          "oldCapacity": 0,
+          "count": 25,
+          "ms": 0.1855
+        },
+        {
+          "frame": "pan-repeat:1",
+          "slot": 7410,
+          "Owner": 7394,
+          "Element": "Lumyte.Graphics.Drawing2D.DrawDirectoryEntry2D",
+          "Memory": 0,
+          "kind": "first",
+          "origin": "DrawingRetainedSceneState.cs:Append",
+          "oldCapacity": 0,
+          "count": 27,
+          "ms": 0.1863
+        },
+        {
+          "frame": "pan-repeat:1",
+          "slot": 7412,
+          "Owner": 7394,
+          "Element": "System.Numerics.Vector4",
+          "Memory": 0,
+          "kind": "first",
+          "origin": "DrawingRetainedSceneState.cs:Append",
+          "oldCapacity": 0,
+          "count": 1,
+          "ms": 0.1778
+        },
+        {
+          "frame": "pan-repeat:1",
+          "slot": 7414,
+          "Owner": 7394,
+          "Element": "Lumyte.Graphics.Drawing2D.ImagePaintData2D",
+          "Memory": 0,
+          "kind": "first",
+          "origin": "DrawingRetainedSceneState.cs:Append",
+          "oldCapacity": 0,
+          "count": 25,
+          "ms": 0.1841
+        },
+        {
+          "frame": "pan-repeat:1",
+          "slot": 7416,
+          "Owner": 7394,
+          "Element": "Lumyte.Graphics.Drawing2D.DrawImageMetadata2D",
+          "Memory": 0,
+          "kind": "first",
+          "origin": "DrawingRetainedSceneState.cs:Append",
+          "oldCapacity": 0,
+          "count": 1,
+          "ms": 0.1884
+        },
+        {
+          "frame": "pan-repeat:1",
+          "slot": 7418,
+          "Owner": 7394,
+          "Element": "Lumyte.Graphics.Drawing2D.DrawRecord2D",
+          "Memory": 0,
+          "kind": "first",
+          "origin": "DrawingRetainedSceneState.cs:Append",
+          "oldCapacity": 0,
+          "count": 16,
+          "ms": 0.1935
+        },
+        {
+          "frame": "pan-repeat:1",
+          "slot": 7420,
+          "Owner": 7394,
+          "Element": "Lumyte.Graphics.Drawing2D.DrawDirectoryEntry2D",
+          "Memory": 0,
+          "kind": "first",
+          "origin": "DrawingRetainedSceneState.cs:Append",
+          "oldCapacity": 0,
+          "count": 18,
+          "ms": 0.1839
+        }
+      ]
+    }
+  ]
+}

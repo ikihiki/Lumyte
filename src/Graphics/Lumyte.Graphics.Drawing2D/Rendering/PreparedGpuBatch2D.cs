@@ -436,7 +436,7 @@ internal sealed class PreparedGpuBatch2D : IRetainedCommandBatch2D
 
         DrawingTargetInfo2D target = _context.Target;
         var arguments = new DrawingArguments(command.InstructionRef, command.DataRef, (uint)command.Program.Instructions.Count, command.Root, 0, 1, default, default, new(target.PixelOrigin, 0, 0), command.Fallback, command.Fallback, command.Sampler);
-        IRenderEncoder render = commands.BeginRenderPass(new() { ColorAttachments = [new() { View = view, LoadOp = AttachmentLoadOp.Load, StoreOp = AttachmentStoreOp.Store }] });
+        IRenderEncoder render = commands.BeginRenderPass(new() { Label = "drawing2d.geometry", ColorAttachments = [new() { View = view, LoadOp = AttachmentLoadOp.Load, StoreOp = AttachmentStoreOp.Store }] });
         render.SetPipeline(_pipeline);
         render.SetRenderState(new()
         {

@@ -93,7 +93,7 @@ public sealed partial class MapSession : IAsyncDisposable
 
     /// <summary>Gets a value indicating whether stop reached producer quiescence; established quiescence remains stable during retirement.</summary>
     /// <remarks>DisposeAsync owns final cleanup completion. Starting disposal before terminal collection does not establish quiescence.</remarks>
-    public bool IsStopped => _retirementQuiescent || (_drawingBuilds.Count == 0 && (_virtualContents?.ActiveBuilds ?? 0) == 0 && (_spatial ? SpatialStopped : _stopping && _maintenance is null
+    public bool IsStopped => _retirementQuiescent || (_sceneBuilds.Count == 0 && _drawingBuilds.Count == 0 && (_virtualContents?.ActiveBuilds ?? 0) == 0 && (_spatial ? SpatialStopped : _stopping && _maintenance is null
         && !_maintenanceRequired && _maintenanceFailure is null && _entries.All(entry => entry.Operation is null)));
 
     /// <summary>Gets storage charged in full even for shared manager cache hits.</summary>
@@ -225,6 +225,7 @@ public sealed partial class MapSession : IAsyncDisposable
         Enter(false);
         try
         {
+            CollectSceneBuilds();
             AdvanceDrawingContents();
             if (_spatial)
             {
@@ -336,6 +337,11 @@ public sealed partial class MapSession : IAsyncDisposable
         {
             _stopping = true;
             _virtualContents?.Dispose();
+            foreach (SceneBuild build in _sceneBuilds)
+            {
+                build.Cancel();
+            }
+
             foreach (DrawingBuild build in _drawingBuilds)
             {
                 build.Cancellation.Cancel();

@@ -865,7 +865,7 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
                 var write = new BarrierScope(PipelineStage.ComputeShader, ResourceAccess.ShaderWrite);
                 commands.Barrier(new BufferBarrierDesc<uint> { Buffer = coverage.SliceElements(0, coverage.Count), Before = frame.AtlasUsed ? read : default, After = write });
 
-                IComputeEncoder compute = commands.BeginComputePass(new());
+                IComputeEncoder compute = commands.BeginComputePass(new() { Label = "drawing2d.stroke-compute" });
                 try
                 {
                     compute.SetPipeline(_computePipeline!);
@@ -888,7 +888,7 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
                 var read = new BarrierScope(PipelineStage.FragmentShader, ResourceAccess.ShaderRead);
                 var write = new BarrierScope(PipelineStage.ColorOutput, ResourceAccess.ColorWrite);
                 commands.Barrier(new TextureBarrierDesc { Texture = page.Atlas!, Range = new(0, 1, 0, 1), Before = frame.AtlasUsed ? read : default, After = write, BeforeState = frame.AtlasUsed ? TextureState.Sampled : TextureState.Undefined, AfterState = TextureState.ColorAttachment });
-                IRenderEncoder mask = commands.BeginRenderPass(new() { ColorAttachments = [new() { View = page.View!, LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store }] });
+                IRenderEncoder mask = commands.BeginRenderPass(new() { Label = "drawing2d.stroke-mask", ColorAttachments = [new() { View = page.View!, LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store }] });
                 SetState(mask, _maskPipeline, AtlasLogical * 4, AtlasLogical * 4, true);
                 foreach (Group group in page.Groups)
                 {
@@ -901,7 +901,7 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
                 frame.AtlasUsed = true;
             }
 
-            IRenderEncoder render = commands.BeginRenderPass(new() { ColorAttachments = [new() { View = target, LoadOp = AttachmentLoadOp.Load, StoreOp = AttachmentStoreOp.Store }] });
+            IRenderEncoder render = commands.BeginRenderPass(new() { Label = "drawing2d.stroke-resolve", ColorAttachments = [new() { View = target, LoadOp = AttachmentLoadOp.Load, StoreOp = AttachmentStoreOp.Store }] });
             SetState(render, _method == StrokeRenderingMethod2D.SparseStrips ? _stripPipeline : _resolvePipeline, _target.Description.Width, _target.Description.Height, false);
             if (presentationClip is { } clip)
             {
@@ -977,7 +977,7 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
         var copy = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyRead);
         var color = new BarrierScope(PipelineStage.ColorOutput, ResourceAccess.ColorRead | ResourceAccess.ColorWrite);
         commands.Barrier(new TextureBarrierDesc { Texture = _output, Range = new(0, 1, 0, 1), Before = _outputUsed ? copy : default, After = color, BeforeState = _outputUsed ? TextureState.CopySource : TextureState.Undefined, AfterState = TextureState.ColorAttachment });
-        IRenderEncoder clear = commands.BeginRenderPass(new() { ColorAttachments = [new() { View = _outputView, LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store, ClearValue = new(0, 0, 0, 1) }] });
+        IRenderEncoder clear = commands.BeginRenderPass(new() { Label = "drawing2d.stroke-resolve", ColorAttachments = [new() { View = _outputView, LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store, ClearValue = new(0, 0, 0, 1) }] });
         clear.End();
         await RecordAsync(commands, _outputView, cancellationToken).ConfigureAwait(false);
         commands.Barrier(new TextureBarrierDesc { Texture = _output, Range = new(0, 1, 0, 1), Before = color, After = copy, BeforeState = TextureState.ColorAttachment, AfterState = TextureState.CopySource });

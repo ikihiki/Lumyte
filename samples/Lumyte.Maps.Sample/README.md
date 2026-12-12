@@ -230,3 +230,21 @@ using DrawingRenderer2D renderer = new DrawingPipelineBuilder2D()
 `headless --openfreemap --font <font.ttf> --map-detail Dense --scene-viewport-profile <directory>`で静止、パン、往復、ズーム、取得完了後を計測する。`LUMYTE_FILL_BACKEND=Direct3D12`が既定である。`LUMYTE_SCENE_RASTERIZATION=Standard`で方式を交換する。`results.json`のrenderMillisecondsは準備・命令記録・送信・実GPU完了待ちの合計で、GPU timestampや画面提示のFPSではない。新規取得中のフレームはReady/Desiredも併せて確認する。
 
 Wgpuでは走査線の連続再利用を確認したが、別の標準Rendererによるパス描画と同一device上で交互に実行するとnative device lossが再現する。この混在比較は未解決であり、Direct3D12の比較結果と区別する。
+
+## 大量のMTSDF文字を動かす（Direct3D12）
+
+Windowsでフォントファイルを指定し、地図データなしで実行できます。文字列ごとに塗りと縁取りを準備して保持し、1536×1020のオフスクリーン描画で全ラベルの親transformを毎フレーム移動・回転させます。
+
+```powershell
+dotnet run --project samples/Lumyte.Maps.Sample -c Release -- --moving-text C:/Windows/Fonts/meiryo.ttc artifacts/moving-text-768 768 240
+```
+
+引数はラベル数（1〜768）、移動フレーム数（1〜3600）、任意の文字APIモード（`fixed` または `variable`）、任意の描画品質（`auto`、`fast`、`high`）です。既定は `fixed auto` です。`variable` でも比較時は同じ12論理pxを要求します。192件を指定すると同じ画面と文字サイズで密度を下げられます。出力先は実行ごとに別ディレクトリを指定してください。
+
+品質は `TextDrawingOptions2D.Quality` で既定値を設定し、`GlyphRunStyle2D.Quality` で上書きできます。Autoは画面上の字形の最大辺が24px以下なら被覆マスクを優先します。Fastは最大64pxのセルに収まる場合に被覆マスクを優先し、HighはMTSDFを優先します。マスクは準備した物理倍率付近で使います。サイズやDPIが変わる場合は新しい倍率で命令を準備します。
+
+- `results.json` に初期文字準備時間、静止・移動フレームの時刻、配置・描画宣言時間、移動中のプロセスCPU時間、文字キャッシュの統計を出力します。描画後に完成済み命令を繰り返し取得し、その時間とmanaged確保バイト数も記録します。
+- `gpu.jsonl` の `graphics-session` はDX12コマンドバッファのGPU時間です。完了時刻を対応するフレームの開始・完了時刻と照合できます。
+- `final.png` は最後の移動フレームです。読み戻しとPNG保存はフレームの計測後です。
+
+フレーム時間にはGPU完了待ちとタイムスタンプ診断の処理が含まれます。ウィンドウへの表示や垂直同期を含まないため、描画負荷を比較する指標として使います。

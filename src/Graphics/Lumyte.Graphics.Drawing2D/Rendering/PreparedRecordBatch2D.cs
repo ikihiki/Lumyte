@@ -557,7 +557,7 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
             }
 
             DrawingTargetInfo2D info = _batch._context.Target;
-            IRenderEncoder render = commands.BeginRenderPass(new() { ColorAttachments = [new() { View = target, LoadOp = AttachmentLoadOp.Load, StoreOp = AttachmentStoreOp.Store }] });
+            IRenderEncoder render = commands.BeginRenderPass(new() { Label = "drawing2d.prepared-records", ColorAttachments = [new() { View = target, LoadOp = AttachmentLoadOp.Load, StoreOp = AttachmentStoreOp.Store }] });
             render.SetPipeline(_pipeline);
             render.SetRenderState(new()
             {

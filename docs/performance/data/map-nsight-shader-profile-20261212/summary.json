@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "tool": "Nsight Graphics 2026.4.1",
+  "gpu": "RTX 4080 SUPER",
+  "driver": "617.14",
+  "renderer": "Direct3D12 / GpuScanline / MTSDF",
+  "metric_set": "Top-Level Triage",
+  "capture_duration_ms": 983.793952,
+  "total_pc_samples": 4510913,
+  "compute_shader": {
+    "source": "src/Graphics/Lumyte.Graphics.Drawing2D/Shaders/fill-scanline-compute.slang",
+    "sample_count": 3224121,
+    "percent_of_total_samples": 71.47380142334822,
+    "stall_reasons": [
+      {
+        "name": "Barrier",
+        "sample_count": 1508529,
+        "percent_of_shader_samples": 46.78884570399188
+      },
+      {
+        "name": "Wait",
+        "sample_count": 710040,
+        "percent_of_shader_samples": 22.022746664904947
+      },
+      {
+        "name": "Long Scoreboard",
+        "sample_count": 287824,
+        "percent_of_shader_samples": 8.927208377104954
+      },
+      {
+        "name": "Selected",
+        "sample_count": 247189,
+        "percent_of_shader_samples": 7.666864860220817
+      },
+      {
+        "name": "Branch Resolving",
+        "sample_count": 154376,
+        "percent_of_shader_samples": 4.7881577645504
+      },
+      {
+        "name": "Short Scoreboard",
+        "sample_count": 126832,
+        "percent_of_shader_samples": 3.9338473959258975
+      },
+      {
+        "name": "No Instructions",
+        "sample_count": 73194,
+        "percent_of_shader_samples": 2.270200156879968
+      },
+      {
+        "name": "Not Selected",
+        "sample_count": 36759,
+        "percent_of_shader_samples": 1.1401247037564657
+      },
+      {
+        "name": "Miscellaneous",
+        "sample_count": 36689,
+        "percent_of_shader_samples": 1.1379535693604552
+      },
+      {
+        "name": "Math Pipe Throttle",
+        "sample_count": 19711,
+        "percent_of_shader_samples": 0.6113604297109196
+      },
+      {
+        "name": "Immediate Constant Cache Miss",
+        "sample_count": 10390,
+        "percent_of_shader_samples": 0.32225837677928343
+      },
+      {
+        "name": "MIO Throttle",
+        "sample_count": 9233,
+        "percent_of_shader_samples": 0.2863726268337944
+      },
+      {
+        "name": "Texture Throttle",
+        "sample_count": 1691,
+        "percent_of_shader_samples": 0.05244840376648395
+      },
+      {
+        "name": "Dispatch Stall",
+        "sample_count": 982,
+        "percent_of_shader_samples": 0.03045791395546259
+      },
+      {
+        "name": "Drain",
+        "sample_count": 668,
+        "percent_of_shader_samples": 0.02071882537907231
+      },
+      {
+        "name": "LG Throttle",
+        "sample_count": 14,
+        "percent_of_shader_samples": 0.00043422687920211434
+      }
+    ]
+  },
+  "sass_counters_available": false,
+  "warning_count": 0
+}

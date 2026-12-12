@@ -12,12 +12,14 @@ internal sealed unsafe partial class Direct3D12CommandBuffer
     internal void EndCompute(Direct3D12ComputeEncoder pass)
     {
         ValidateEnd(pass);
+        MarkGpuTiming("between-passes");
         _active = null;
     }
 
     internal void EndRender(Direct3D12RenderEncoder pass)
     {
         ValidateEnd(pass);
+        MarkGpuTiming("between-passes");
         _active = null;
     }
 
@@ -70,7 +72,8 @@ internal sealed unsafe partial class Direct3D12CommandBuffer
         {
             try
             {
-                _owner.Check(NativeMethods.CommandsTimingBegin(native));
+                _timingNames = Environment.GetEnvironmentVariable("LUMYTE_DIRECT3D12_GPU_SCOPES") == "1" ? ["unclassified"] : null;
+                _owner.Check(_timingNames is null ? NativeMethods.CommandsTimingBegin(native) : NativeMethods.CommandsTimingBeginScopes(native, 16384));
             }
             catch
             {
@@ -88,8 +91,33 @@ internal sealed unsafe partial class Direct3D12CommandBuffer
             return;
         }
 
-        _owner.Check(NativeMethods.CommandsTimingRead(Native, out double milliseconds));
-        File.AppendAllText(_timingPath, System.Text.Json.JsonSerializer.Serialize(new { totalMilliseconds = milliseconds, scope = "whole-command-buffer", label = _label, completedTimestamp = System.Diagnostics.Stopwatch.GetTimestamp() }) + Environment.NewLine);
+        double milliseconds;
+        List<TimingSection>? sections = null;
+        if (_timingNames is { } names)
+        {
+            double[] points = new double[names.Count + 1];
+            fixed (double* values = points)
+            {
+                _owner.Check(NativeMethods.CommandsTimingPoints(Native, values, (uint)points.Length, out uint count));
+                if (count != points.Length)
+                {
+                    throw new InvalidOperationException("GPU timing points do not match recorded regions.");
+                }
+            }
+
+            milliseconds = points[^1];
+            sections = new(names.Count);
+            for (int index = 0; index < names.Count; index++)
+            {
+                sections.Add(new(names[index], points[index], points[index + 1] - points[index]));
+            }
+        }
+        else
+        {
+            _owner.Check(NativeMethods.CommandsTimingRead(Native, out milliseconds));
+        }
+
+        File.AppendAllText(_timingPath, System.Text.Json.JsonSerializer.Serialize(new { totalMilliseconds = milliseconds, scope = "whole-command-buffer", label = _label, completedTimestamp = System.Diagnostics.Stopwatch.GetTimestamp(), sections, droppedSections = _timingDropped }) + Environment.NewLine);
         _timingRecorded = true;
     }
 
@@ -100,10 +128,14 @@ internal sealed unsafe partial class Direct3D12CommandBuffer
     private void CopyBufferNative<TSource, TDestination>(Direct3D12Buffer<TSource> source, ulong sourceOffset, Direct3D12Buffer<TDestination> destination, ulong destinationOffset, ulong size)
         where TSource : unmanaged
         where TDestination : unmanaged
-        => NativeMethods.CommandsCopy(Native, source.Native, sourceOffset, destination.Native, destinationOffset, size);
+    {
+        MarkGpuTiming("copy.buffer");
+        NativeMethods.CommandsCopy(Native, source.Native, sourceOffset, destination.Native, destinationOffset, size);
+    }
 
     private void CopyTextureNative(TextureCopyRegion source, TextureCopyRegion destination)
     {
+        MarkGpuTiming("copy.texture");
         for (uint layer = 0; layer < source.ArrayLayerCount; layer++)
         {
             NativeMethods.CopyTexture(Native, ((Direct3D12Texture)source.Texture).Native, Region(source, layer), ((Direct3D12Texture)destination.Texture).Native, Region(destination, layer));
@@ -112,6 +144,7 @@ internal sealed unsafe partial class Direct3D12CommandBuffer
 
     private void CopyBufferTextureNative(BufferTextureCopyLayout buffer, TextureCopyRegion region, bool upload)
     {
+        MarkGpuTiming(upload ? "copy.buffer-to-texture" : "copy.texture-to-buffer");
         for (uint layer = 0; layer < region.ArrayLayerCount; layer++)
         {
             ulong offset = checked(buffer.Buffer.OffsetInBytes + ((ulong)layer * buffer.RowsPerImage * buffer.BytesPerRow));
@@ -129,15 +162,23 @@ internal sealed unsafe partial class Direct3D12CommandBuffer
 
     private void TextureBarrierNative(Direct3D12Texture texture, TextureBarrierDesc barrier)
     {
+        MarkGpuTiming("barrier.texture");
         TextureSubresourceRange range = barrier.Range;
         NativeMethods.TextureDependency(Native, texture.Native, range.BaseMipLevel, range.MipLevelCount, range.BaseArrayLayer, range.ArrayLayerCount, TextureStateNative(barrier.BeforeState), TextureStateNative(barrier.AfterState), (uint)MeshShaderValidation.NormalizeStages(barrier.Before.Stages, Owner.Caps.Features), (uint)barrier.Before.Access, (uint)MeshShaderValidation.NormalizeStages(barrier.After.Stages, Owner.Caps.Features), (uint)barrier.After.Access);
     }
 
-    private void MemoryBarrierNative(MemoryBarrierDesc barrier) => NativeMethods.GlobalDependency(Native, (uint)MeshShaderValidation.NormalizeStages(barrier.Before.Stages, Owner.Caps.Features), (uint)barrier.Before.Access, (uint)MeshShaderValidation.NormalizeStages(barrier.After.Stages, Owner.Caps.Features), (uint)barrier.After.Access);
+    private void MemoryBarrierNative(MemoryBarrierDesc barrier)
+    {
+        MarkGpuTiming("barrier.memory");
+        NativeMethods.GlobalDependency(Native, (uint)MeshShaderValidation.NormalizeStages(barrier.Before.Stages, Owner.Caps.Features), (uint)barrier.Before.Access, (uint)MeshShaderValidation.NormalizeStages(barrier.After.Stages, Owner.Caps.Features), (uint)barrier.After.Access);
+    }
 
     private void BufferBarrierNative<T>(Direct3D12Buffer<T> buffer, BufferBarrierDesc<T> barrier)
         where T : unmanaged
-        => NativeMethods.BufferDependency(Native, buffer.Native, barrier.Buffer.OffsetInBytes, barrier.Buffer.SizeInBytes, (uint)MeshShaderValidation.NormalizeStages(barrier.Before.Stages, Owner.Caps.Features), (uint)barrier.Before.Access, (uint)MeshShaderValidation.NormalizeStages(barrier.After.Stages, Owner.Caps.Features), (uint)barrier.After.Access);
+    {
+        MarkGpuTiming("barrier.buffer");
+        NativeMethods.BufferDependency(Native, buffer.Native, barrier.Buffer.OffsetInBytes, barrier.Buffer.SizeInBytes, (uint)MeshShaderValidation.NormalizeStages(barrier.Before.Stages, Owner.Caps.Features), (uint)barrier.Before.Access, (uint)MeshShaderValidation.NormalizeStages(barrier.After.Stages, Owner.Caps.Features), (uint)barrier.After.Access);
+    }
 
     private IComputeEncoder BeginComputeNative() => new Direct3D12ComputeEncoder(this);
 

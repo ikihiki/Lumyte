@@ -1,0 +1,138 @@
+{
+  "0": [
+    {
+      "kind": "wide",
+      "tileSize": 0,
+      "frames": 180,
+      "totalGpuMeanMs": 0.056894577777777754,
+      "totalGpuP50Ms": 0.057344,
+      "scanlineMeanMs": 0.035208533333333486,
+      "scanlineP50Ms": 0.03481599999999999,
+      "scanlineP95Ms": 0.03584,
+      "fillResolveMeanMs": 0.018852977777777745,
+      "fillResolveP50Ms": 0.018432000000000004,
+      "fillResolveP95Ms": 0.019456,
+      "frameMeanMs": 2.611720555555555,
+      "frameP50Ms": 2.5159,
+      "frameP95Ms": 3.174
+    },
+    {
+      "kind": "complex",
+      "tileSize": 0,
+      "frames": 180,
+      "totalGpuMeanMs": 0.11233848888888893,
+      "totalGpuP50Ms": 0.11264,
+      "scanlineMeanMs": 0.08074488888888878,
+      "scanlineP50Ms": 0.080768,
+      "scanlineP95Ms": 0.081344,
+      "fillResolveMeanMs": 0.01883591111111108,
+      "fillResolveP50Ms": 0.018432000000000004,
+      "fillResolveP95Ms": 0.019456,
+      "frameMeanMs": 5.705200555555555,
+      "frameP50Ms": 5.0639,
+      "frameP95Ms": 7.3445
+    }
+  ],
+  "32": [
+    {
+      "kind": "wide",
+      "tileSize": 32,
+      "frames": 180,
+      "totalGpuMeanMs": 0.06293617777777778,
+      "totalGpuP50Ms": 0.062464,
+      "scanlineMeanMs": 0.03521991111111125,
+      "scanlineP50Ms": 0.03481599999999999,
+      "scanlineP95Ms": 0.03584,
+      "fillResolveMeanMs": 0.024883199999999987,
+      "fillResolveP50Ms": 0.024576,
+      "fillResolveP95Ms": 0.025600000000000005,
+      "frameMeanMs": 7.937366666666668,
+      "frameP50Ms": 7.2909,
+      "frameP95Ms": 10.6847
+    },
+    {
+      "kind": "complex",
+      "tileSize": 32,
+      "frames": 180,
+      "totalGpuMeanMs": 0.5714943999999997,
+      "totalGpuP50Ms": 0.572416,
+      "scanlineMeanMs": 0.4325722666666667,
+      "scanlineP50Ms": 0.43753600000000004,
+      "scanlineP95Ms": 0.5067200000000001,
+      "fillResolveMeanMs": 0.09951004444444443,
+      "fillResolveP50Ms": 0.09727999999999998,
+      "fillResolveP95Ms": 0.11980800000000003,
+      "frameMeanMs": 6.952927222222223,
+      "frameP50Ms": 6.953,
+      "frameP95Ms": 10.3026
+    }
+  ],
+  "128": [
+    {
+      "kind": "wide",
+      "tileSize": 128,
+      "frames": 180,
+      "totalGpuMeanMs": 0.05710506666666661,
+      "totalGpuP50Ms": 0.057344,
+      "scanlineMeanMs": 0.03528817777777789,
+      "scanlineP50Ms": 0.034816,
+      "scanlineP95Ms": 0.03584,
+      "fillResolveMeanMs": 0.019029333333333287,
+      "fillResolveP50Ms": 0.019456,
+      "fillResolveP95Ms": 0.019456,
+      "frameMeanMs": 2.8969277777777798,
+      "frameP50Ms": 2.7892,
+      "frameP95Ms": 3.5437
+    },
+    {
+      "kind": "complex",
+      "tileSize": 128,
+      "frames": 180,
+      "totalGpuMeanMs": 0.3105109333333332,
+      "totalGpuP50Ms": 0.37888,
+      "scanlineMeanMs": 0.23208017777777787,
+      "scanlineP50Ms": 0.281824,
+      "scanlineP95Ms": 0.34691199999999994,
+      "fillResolveMeanMs": 0.04874240000000005,
+      "fillResolveP50Ms": 0.05836800000000003,
+      "fillResolveP95Ms": 0.070656,
+      "frameMeanMs": 6.293001111111112,
+      "frameP50Ms": 5.966,
+      "frameP95Ms": 8.2513
+    }
+  ],
+  "256": [
+    {
+      "kind": "wide",
+      "tileSize": 256,
+      "frames": 180,
+      "totalGpuMeanMs": 0.05688888888888887,
+      "totalGpuP50Ms": 0.057344,
+      "scanlineMeanMs": 0.035271111111111246,
+      "scanlineP50Ms": 0.034816,
+      "scanlineP95Ms": 0.03584,
+      "fillResolveMeanMs": 0.018796088888888854,
+      "fillResolveP50Ms": 0.018432000000000004,
+      "fillResolveP95Ms": 0.019456,
+      "frameMeanMs": 3.029408333333334,
+      "frameP50Ms": 3.0162,
+      "frameP95Ms": 3.4322
+    },
+    {
+      "kind": "complex",
+      "tileSize": 256,
+      "frames": 180,
+      "totalGpuMeanMs": 0.11236124444444451,
+      "totalGpuP50Ms": 0.11264,
+      "scanlineMeanMs": 0.08080497777777773,
+      "scanlineP50Ms": 0.080832,
+      "scanlineP95Ms": 0.081344,
+      "fillResolveMeanMs": 0.018784711111111074,
+      "fillResolveP50Ms": 0.018432000000000004,
+      "fillResolveP95Ms": 0.019456,
+      "frameMeanMs": 5.741704444444449,
+      "frameP50Ms": 5.4599,
+      "frameP95Ms": 7.4895
+    }
+  ]
+}

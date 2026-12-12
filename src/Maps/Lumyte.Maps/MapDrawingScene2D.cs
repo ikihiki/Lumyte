@@ -1,5 +1,6 @@
 using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
+using Lumyte.Graphics.Text;
 
 namespace Lumyte.Maps;
 
@@ -52,25 +53,82 @@ public sealed class MapDrawingScene2D : IDisposable
     public long MaxCpuBytes { get; }
 
     /// <summary>Gets the latest synchronized logical map size.</summary>
-    public Vector2 ViewportSize => Size;
+    public Vector2 ViewportSize => RequestedSize;
+
+    /// <summary>Gets or sets the borrowed text asset owner; null preserves vector text recording.</summary>
+    /// <remarks>The owner advances text preparation between updates. The map only publishes completed recordings.</remarks>
+    public TextDrawingContext2D? TextContext { get; set; }
+
+    /// <summary>Gets or sets the finite positive logical-to-physical label scale.</summary>
+    public float TextPhysicalScale { get; set; } = 1;
+
+    /// <summary>Gets the currently retained label node identities for diagnostics.</summary>
+    public IReadOnlyCollection<DrawingNodeId2D> LabelNodes => Labels.Values.Select(label => label.Node).ToArray();
 
     /// <summary>Gets the number of retained tile/style registrations, including invisible content.</summary>
     public int RetainedTiles => Tiles.Count;
 
-    /// <summary>Gets the conservative charge of retained tile commands and paths.</summary>
+    /// <summary>Gets the conservative charge of retained tile commands, labels, overlays and placement metadata.</summary>
     public long RetainedCpuBytes { get; internal set; }
 
     /// <summary>Gets the cumulative tile/style content builds; camera translation does not change content.</summary>
     public long ContentBuilds { get; internal set; }
 
+    /// <summary>Gets the cumulative label content builds, excluding placement-only updates.</summary>
+    public long LabelContentBuilds { get; internal set; }
+
+    /// <summary>Gets the number of retained labels, including currently hidden labels.</summary>
+    public int RetainedLabels => Labels.Count;
+
+    /// <summary>Gets the number of pans whose unchanged candidate membership reused label placement.</summary>
+    public long LabelPlacementReuses { get; internal set; }
+
+    /// <summary>Gets or sets a value indicating whether translation-invariant label placement may be reused.</summary>
+    /// <remarks>Disable between serialized updates to compare with full collision placement.</remarks>
+    public bool ReuseLabelPlacements { get; set; } = true;
+
     /// <summary>Gets the cumulative whole-node evictions.</summary>
     public long Evictions { get; internal set; }
+
+    /// <summary>Gets visible labels waiting for complete text assets.</summary>
+    public int PendingTextLabels => Labels.Values.Count(label => label.Visible && label.PendingText is not null);
+
+    /// <summary>Gets a value indicating whether the latest camera, style and tile demand has been published; initial label icons may still await text assets.</summary>
+    public bool IsMapPresentationReady => Revision == _map.DisplayRevision;
+
+    /// <summary>Gets the number of pending CPU scene preparations, including a required refresh (zero or one).</summary>
+    public int PendingMapPreparations { get; internal set; }
+
+    /// <summary>Gets the number of completed background analysis plans, including superseded plans.</summary>
+    public long MapPreparationBuilds { get; internal set; }
+
+    /// <summary>Gets the CPU duration of the last completed background analysis, excluding queue time.</summary>
+    public double MapPreparationMilliseconds { get; internal set; }
+
+    /// <summary>Gets the latest preparation failure; a changed display demand permits a retry.</summary>
+    public Exception? MapPreparationError { get; internal set; }
+
+    /// <summary>Gets the conservative retained analysis charge, including shared command references.</summary>
+    public long MapPreparationRetainedBytes { get; internal set; }
+
+    /// <summary>Gets the bounded CPU reservation for the outstanding preparation.</summary>
+    public long MapPreparationReservedBytes { get; internal set; }
+
+    internal long ContentBudget => MaxCpuBytes - MapPreparationRetainedBytes - MapPreparationReservedBytes;
 
     internal Dictionary<TileKey, Tile> Tiles { get; } = [];
 
     internal List<DrawingViewport2D> Viewports { get; } = [];
 
     internal List<DrawingNodeId2D> Overlays { get; } = [];
+
+    internal Dictionary<int, long> OverlayBytes { get; } = [];
+
+    internal Dictionary<int, DrawingViewport2D> LabelViewports { get; } = [];
+
+    internal Dictionary<LabelKey, Label> Labels { get; } = [];
+
+    internal LabelPanCache? PanCache { get; set; }
 
     internal DrawingNodeId2D? Background { get; set; }
 
@@ -80,18 +138,72 @@ public sealed class MapDrawingScene2D : IDisposable
 
     internal MapCamera? PublishedCamera { get; set; }
 
+    internal Vector2 RequestedSize { get; set; }
+
     internal Vector2 Size { get; set; }
 
     internal ulong? Revision { get; set; }
 
     internal long Clock { get; set; }
 
-    /// <summary>Synchronizes adopted content and camera without loading tiles or submitting GPU work.</summary>
+    /// <summary>Publishes completed CPU analysis and schedules the latest demand without blocking on preparation or submitting GPU work.</summary>
     public void Update()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         Scene.SetClip(Node, null);
         _map.UpdateDrawingScene(this);
+        if (TextContext is { } text)
+        {
+            foreach ((LabelKey key, Label label) in Labels)
+            {
+                if (!label.Visible || label.Run is null || label.Style is not MapLabelStyle style)
+                {
+                    continue;
+                }
+
+                if (label.PendingText is null && ReferenceEquals(label.TextOwner, text) && label.TextScale == TextPhysicalScale)
+                {
+                    continue;
+                }
+
+                var effect = new GlyphRunStyle2D { HaloWidth = style.HaloWidth, HaloColor = style.HaloColor };
+                if (text.TryGetDrawing(label.Run, out DrawList2D? content, TextPhysicalScale, effect))
+                {
+                    bool changed = label.PendingText is not null || !ReferenceEquals(content, label.TextDrawing);
+                    if (label.PendingText is { } pending)
+                    {
+                        pending.TrySetResult(content);
+                        label.PendingText = null;
+                    }
+                    else if (!ReferenceEquals(content, label.TextDrawing))
+                    {
+                        LabelViewports[key.Pass].ReplaceContent(label.Node, content, label.Bounds);
+                    }
+
+                    label.TextDrawing = content;
+                    label.TextOwner = text;
+                    label.TextScale = TextPhysicalScale;
+                    if (changed)
+                    {
+                        LabelContentBuilds++;
+                    }
+                }
+                else
+                {
+                    text.Prepare(label.Run, TextPhysicalScale, effect);
+                    if (label.PendingText is null)
+                    {
+                        label.PendingText = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                        LabelViewports[key.Pass].QueueContent(label.Node, label.PendingText.Task, label.Bounds);
+                    }
+                }
+            }
+
+            foreach (DrawingViewport2D viewport in LabelViewports.Values)
+            {
+                viewport.PublishPreparedContent();
+            }
+        }
     }
 
     /// <summary>Invalidates CPU registrations and renderer connections; in-flight GPU retirement remains session-owned.</summary>
@@ -102,6 +214,9 @@ public sealed class MapDrawingScene2D : IDisposable
             return;
         }
 
+        _map.ReleaseDrawingScene(this);
+        PendingMapPreparations = 0;
+        MapPreparationRetainedBytes = MapPreparationReservedBytes = 0;
         if (_ownsScene)
         {
             Scene.Dispose();
@@ -111,9 +226,18 @@ public sealed class MapDrawingScene2D : IDisposable
             Scene.Remove(Node);
         }
 
+        foreach (Label label in Labels.Values)
+        {
+            label.PendingText?.TrySetCanceled();
+        }
+
         Tiles.Clear();
         Viewports.Clear();
         Overlays.Clear();
+        OverlayBytes.Clear();
+        Labels.Clear();
+        PanCache = null;
+        LabelViewports.Clear();
         RetainedCpuBytes = 0;
         _disposed = true;
     }
@@ -127,9 +251,52 @@ public sealed class MapDrawingScene2D : IDisposable
         Evictions++;
     }
 
+    internal void RemoveLabel(LabelKey key)
+    {
+        Label label = Labels[key];
+        label.PendingText?.TrySetCanceled();
+        LabelViewports[key.Pass].Remove(label.Node);
+        RetainedCpuBytes -= label.Bytes;
+        Labels.Remove(key);
+        Evictions++;
+    }
+
+    internal void ClearPanCache()
+    {
+        RetainedCpuBytes -= PanCache?.Bytes ?? 0;
+        PanCache = null;
+    }
+
     internal readonly record struct TileKey(int Pass, MapTileId Owner, double Copy);
 
-    internal sealed record Tile(DrawingNodeId2D Node, MapTileContent Source, long Bytes)
+    internal readonly record struct LabelKey(int Pass, MapTileContent Source, MapTileId Owner, double Copy, int Ordinal);
+
+    internal readonly record struct LabelPlanKey(int Pass, MapTileContent Source, MapTileId Owner, double Copy);
+
+    internal sealed record LabelPanCache(Vector2 Size, double Zoom, double X, double Y, double MarginX, double MarginY, LabelPlanKey[] Plans, Dictionary<LabelKey, DrawingOffset2D> Origins, long Bytes);
+
+    internal sealed record Label(DrawingNodeId2D Node, object Layout, object Style, Matrix3x2[]? Placements, long Bytes)
+    {
+        internal bool Visible { get; set; }
+
+        internal Rect2D Bounds { get; init; }
+
+        internal DrawList2D? TextDrawing { get; set; }
+
+        internal TaskCompletionSource<DrawList2D>? PendingText { get; set; }
+
+        internal TextDrawingContext2D? TextOwner { get; set; }
+
+        internal float TextScale { get; set; }
+
+        internal GlyphRun2D? Run { get; init; }
+
+        internal long LastUse { get; set; }
+
+        internal DrawingOffset2D Origin { get; set; }
+    }
+
+    internal sealed record Tile(DrawingNodeId2D Node, MapTileContent Source, DrawList2D Content, long Bytes)
     {
         internal long LastUse { get; set; }
     }

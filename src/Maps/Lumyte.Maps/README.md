@@ -124,6 +124,20 @@ feature IDによるtile横断の重複統合は未対応です。
 
 [2D地図表現の対応範囲とAPI例](../../../docs/design/map-cartographic-capabilities.md)に、`MapCartographicStyle`、属性条件、追加MVT layer、破線、面輪郭、共通paint、halo、線／面／曲線沿いの文字、衝突・優先度、繰返し・記号、予算と制限をまとめています。
 
+## Sceneの背景解析
+
+`MapDrawingScene2D`経路は既定でCPU解析を非同期に行います。`Update()`はMapの所有側で呼び、未完了のworkerを待たずに戻ります。旧来の`MapSession.Record()`は同期記録APIのままです。MVTの取得・decodeは従来から非同期であり、Scene経路ではその後の形状命令、ラベル候補、衝突配置の準備もresource CPU executorへ渡します。
+
+workerはtile・style・cameraの不変snapshotを処理します。1つのScene adapterで実行中のjobは最大1件とし、実行中のcamera変更をjobの列として保持せず、完了後に最新の要求を取り込みます。準備中は保持済み内容をcameraのtransformに追従させ、結果が揃った段階で公開します。Sceneの変更、Textの`Prepare`／`TryGetDrawing`／`GetDrawingAsync`、GPU操作は所有側で行います。Sceneのread leaseを解放してから`Update()`してください。
+
+準備完了は所有側の次の`Update()`で採用するため、フレームごとに`Update()`を継続してください。workerから`MapSession.Changed`を発火することはありません。一時的なexecutorのキュー満杯は次回更新で再試行します。`IResourceExecutor.StreamAsync`がCPU workを呼び出し元以外で実行する必要があります。
+
+`PendingMapPreparations`、`MapPreparationBuilds`、`MapPreparationMilliseconds`、`MapPreparationError`で進行と失敗を確認できます。Buildsは古い要求分も含む完了解析数、Millisecondsは最後に完了したworkerの処理時間で、queue待ちは含みません。`MapPreparationRetainedBytes`と`MapPreparationReservedBytes`は保持解析と実行中の予約量です。命令cache、保持解析、作業予約をSceneのCPU予算内に収めます。
+
+`IsMapPresentationReady`は現在のcamera・style・tile要求をSceneへ公開済みかを表します。CPU解析が終わっても、zoom先の文字assetを待つ間は保持済みの表示に追従するため、`PendingMapPreparations == 0`だけでは表示完了を判断できません。文字まで揃った表示を待つ場合は`IsMapPresentationReady`に加えて`PendingTextLabels == 0`を確認し、Text側の非同期処理と所有側の`Update()`を進めてください。
+
+終了時はScene adapterを先に破棄し、借用元`MapSession.DisposeAsync()`の完了を待ちます。取消要求だけではtileのpinを解放せず、CPU executorが実際に処理を終えた後に解放します。
+
 ## 仮想スクロールによる準備
 
 `MapSessionOptions.VirtualizeDrawingContent = true`で、可視範囲、周辺の先行準備、最近使った内容の保持を`Lumyte.Virtualization`へ接続します。空間sessionと`SelectVisibleTiles`を使う有限sessionが対象です。既存呼び出しの取得範囲を保つため、既定値はfalseです。

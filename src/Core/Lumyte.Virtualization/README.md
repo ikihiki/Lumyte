@@ -31,3 +31,8 @@ owner操作は直列に行う。`AdvanceAsync`はI/Oやworker終了を待たず�
 snapshotは内容のleaseを持つ。`TryGetReady`の値は次のowner操作まで有効で、長期間保持する場合はsnapshotを使う。viewportの`Dispose`は取消と遅延結果の回収を開始し、`DisposeAsync`はproducerの終了まで待つ。snapshotが参照する旧内容は、viewportの解放後もsnapshot解放まで生存する。
 
 GPU資産のuploadと寿命、UIの実体化と入力接続はadapterが管理する。CPUのReadyはGPU描画可能を意味しない。
+
+非同期の文字・画像準備を含む2D adapterは、`DrawingViewport2D.QueueContent`へ完成命令のtaskを渡し、
+Sceneのborrow外で`PublishPreparedContent`を呼べます。未完了中は旧内容やplaceholderを残せます。
+このCoreパッケージはDrawing2DやGPUへ依存しません。Text contextを共有する場合は、ownerで事前生成・Try取得と転送を直列に進め、
+複数producerから同じcontextの非同期取得を並行呼び出ししないでください。

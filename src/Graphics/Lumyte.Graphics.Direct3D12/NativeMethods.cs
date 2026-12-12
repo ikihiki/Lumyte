@@ -45,8 +45,17 @@ internal static partial class NativeMethods
     [LibraryImport(Library, EntryPoint = "commands_timing_begin")]
     internal static partial int CommandsTimingBegin(nint commands);
 
+    [LibraryImport(Library, EntryPoint = "commands_timing_begin_scopes")]
+    internal static partial int CommandsTimingBeginScopes(nint commands, uint capacity);
+
     [LibraryImport(Library, EntryPoint = "commands_timing_read")]
     internal static partial int CommandsTimingRead(nint commands, out double milliseconds);
+
+    [LibraryImport(Library, EntryPoint = "commands_timing_mark")]
+    internal static partial int CommandsTimingMark(nint commands);
+
+    [LibraryImport(Library, EntryPoint = "commands_timing_points")]
+    internal static unsafe partial int CommandsTimingPoints(nint commands, double* milliseconds, uint capacity, out uint count);
 
     [LibraryImport(Library, EntryPoint = "commands_finish")]
     internal static partial int CommandsFinish(nint commands);

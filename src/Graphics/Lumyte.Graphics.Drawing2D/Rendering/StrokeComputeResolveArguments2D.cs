@@ -8,10 +8,10 @@ internal partial record struct StrokeComputeResolveArguments2D : IShaderArgument
 {
     private TransferData _data;
 
-    public StrokeComputeResolveArguments2D(IGpuRef<Vector4> frame, IGpuRef<uint> coverage, Vector2 size, uint first, Matrix3x2? presentation = null)
+    public StrokeComputeResolveArguments2D(IGpuRef<Vector4> frame, IGpuRef<uint> coverage, Vector2 size, uint first, Matrix3x2? presentation = null, uint coveragePitch = 2048)
     {
         Matrix3x2 transform = presentation ?? Matrix3x2.Identity;
-        _data = new() { Projection = new(transform.M11, transform.M21, transform.M12, transform.M22), Translation = transform.Translation, Size = size, First = first };
+        _data = new() { Projection = new(transform.M11, transform.M21, transform.M12, transform.M22), Translation = transform.Translation, Size = size, First = first, CoveragePitch = coveragePitch };
         Frame = frame;
         Coverage = coverage;
     }
@@ -24,6 +24,8 @@ internal partial record struct StrokeComputeResolveArguments2D : IShaderArgument
 
     public partial uint First { get; set; }
 
+    public partial uint CoveragePitch { get; set; }
+
     public partial Vector4 Projection { get; set; }
 
     public partial Vector2 Translation { get; set; }
@@ -35,7 +37,7 @@ internal partial record struct StrokeComputeResolveArguments2D : IShaderArgument
         public ShaderReferenceSlot Coverage;
         public Vector2 Size;
         public uint First;
-        public float PresentationPadding;
+        public uint CoveragePitch;
         public Vector4 Projection;
         public Vector2 Translation;
     }
