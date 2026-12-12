@@ -28,6 +28,8 @@
     <SlangShader Include="Shaders/draw-records-fragment.slang" ResourceName="Lumyte.Drawing2D.draw-records-glyph-fragment" Stage="fragment" Defines="-DLUMYTE_RECORD_MASKS=0 -DLUMYTE_RECORD_IMAGES=1 -DLUMYTE_GLYPH_RECORDS=1" />
     <SlangShader Include="Shaders/draw-records-vertex.slang" ResourceName="Lumyte.Drawing2D.draw-records-glyph-batch-vertex" Stage="vertex" Defines="-DLUMYTE_RECORD_MASKS=0 -DLUMYTE_RECORD_IMAGES=1 -DLUMYTE_GLYPH_RECORDS=1 -DLUMYTE_PACKET_BATCH=1" />
     <SlangShader Include="Shaders/draw-records-fragment.slang" ResourceName="Lumyte.Drawing2D.draw-records-glyph-batch-fragment" Stage="fragment" Defines="-DLUMYTE_RECORD_MASKS=0 -DLUMYTE_RECORD_IMAGES=1 -DLUMYTE_GLYPH_RECORDS=1 -DLUMYTE_PACKET_BATCH=1" />
+    <SlangShader Include="Shaders/distance-field-rect-batch-vertex.slang" ResourceName="Lumyte.Drawing2D.distance-field-rect-batch-vertex" Stage="vertex" />
+    <SlangShader Include="Shaders/distance-field-rect-batch-fragment.slang" ResourceName="Lumyte.Drawing2D.distance-field-rect-batch-fragment" Stage="fragment" />
     <SlangShader Include="Shaders/raster-cache.slang" ResourceName="Lumyte.Drawing2D.raster-cache-vertex" Stage="vertex" Defines="-DLUMYTE_VERTEX=1" />
     <SlangShader Include="Shaders/raster-cache.slang" ResourceName="Lumyte.Drawing2D.raster-cache-fragment" Stage="fragment" Defines="-DLUMYTE_VERTEX=0" />
   </ItemGroup>

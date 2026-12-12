@@ -47,6 +47,9 @@ internal sealed class GraphicsAllocationProfiling : EventSource
     [Event(11, Level = EventLevel.Informational)]
     public void PacketBatchCreated(int pages, int records, long bytes) => WriteEvent(11, (object[])[pages, records, bytes]);
 
+    [Event(12, Level = EventLevel.Informational)]
+    public void PacketCompactBatchCreated(int pages, int records, long bytes) => WriteEvent(12, (object[])[pages, records, bytes]);
+
     [NonEvent]
     internal static long Identity() => Interlocked.Increment(ref _identity);
 

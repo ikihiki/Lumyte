@@ -14,6 +14,8 @@ internal sealed partial class DrawingPacketCommandBuffer2D
 
     internal int CachedBatchCohorts => _cohorts.Count;
 
+    internal int CachedCompactBatchCohorts => _cohorts.Count(cohort => cohort.IsCompact);
+
     internal long RetainedBatchBytes => _batchBytes;
 
     internal long BatchBuildCount { get; private set; }
@@ -40,11 +42,17 @@ internal sealed partial class DrawingPacketCommandBuffer2D
             return false;
         }
 
+        bool compact = candidate.Source!.CompactRecords is not null;
+        if (pages.Count != 0 && (pages[0].Source!.CompactRecords is not null) != compact)
+        {
+            return false;
+        }
+
         ArgumentTableBindingLimits limits = caps.ArgumentTableBindingLimits;
         BatchBinding[] sources = pages.Append(candidate).SelectMany(page => page.Source!.Bindings).ToArray();
         uint textures = (uint)sources.Select(source => source.View).Distinct().Count();
         uint samplers = (uint)sources.Select(source => source.Sampler).Distinct().Count();
-        uint buffers = checked((((uint)pages.Count + 1) * 5) + 1);
+        uint buffers = compact ? 3u : checked((((uint)pages.Count + 1) * 5) + 1);
         uint t = Math.Max(textures, limits.MinimumTextureBindings), s = Math.Max(samplers, limits.MinimumSamplerBindings);
         ulong combined = ((ulong)t * limits.TextureBindingWeight) + ((ulong)s * limits.SamplerBindingWeight)
             + ((ulong)buffers * limits.BufferBindingWeight) + limits.ReservedBindings + limits.ColorAttachmentBindingWeight;
@@ -96,7 +104,10 @@ internal sealed partial class DrawingPacketCommandBuffer2D
             return null;
         }
 
-        long bytes = checked(128L + (page.Images.Length * 160L) + (page.References.Length * 40L));
+        DistanceFieldRectanglePage2D? compact = _compactDistanceFields ? DistanceFieldRectangleCompiler2D.Compile(page) : null;
+        long bytes = compact is null
+            ? checked(128L + (page.Images.Length * 160L) + (page.References.Length * 40L))
+            : checked(128L + (compact.Records.Length * 144L) + (compact.Bindings.Length * 40L));
         try
         {
             ReserveBatch(bytes);
@@ -108,11 +119,16 @@ internal sealed partial class DrawingPacketCommandBuffer2D
 
         try
         {
-            BatchBinding[] bindings = page.References.Select(reference => new BatchBinding(
-                reference.Descriptor,
-                views[reference.Texture],
-                _samplers[reference.Sampler < 0 ? DrawingProgramLayout.Nearest : definition.Samplers[reference.Sampler]])).ToArray();
-            return new(this, page.Images, bindings, bytes);
+            BatchBinding[] bindings = compact is null
+                ? page.References.Select(reference => new BatchBinding(
+                    reference.Descriptor,
+                    views[reference.Texture],
+                    _samplers[reference.Sampler < 0 ? DrawingProgramLayout.Nearest : definition.Samplers[reference.Sampler]])).ToArray()
+                : compact.Bindings.Select((reference, index) => new BatchBinding(
+                    index,
+                    views[reference.Texture],
+                    _samplers[reference.Sampler < 0 ? DrawingProgramLayout.Nearest : definition.Samplers[reference.Sampler]])).ToArray();
+            return new(this, compact is null ? page.Images : [], bindings, bytes, compact?.Records);
         }
         catch
         {
@@ -156,7 +172,8 @@ internal sealed partial class DrawingPacketCommandBuffer2D
                 try
                 {
                     long previousBytes = _batchBytes;
-                    var cohort = new BatchCohort(this, pending.ToArray(), resources.Pipeline(11), token);
+                    int mode = pending[0].Source!.CompactRecords is not null ? 12 : 11;
+                    var cohort = new BatchCohort(this, pending.ToArray(), resources.Pipeline(mode), token);
                     _cohorts.Add(cohort);
                     foreach (Page page in pending)
                     {
@@ -167,6 +184,10 @@ internal sealed partial class DrawingPacketCommandBuffer2D
                     if (GraphicsAllocationProfiling.Log.IsEnabled())
                     {
                         GraphicsAllocationProfiling.Log.PacketBatchCreated(pending.Count, pending.Sum(page => (int)page.Count), _batchBytes - previousBytes);
+                        if (cohort.IsCompact)
+                        {
+                            GraphicsAllocationProfiling.Log.PacketCompactBatchCreated(pending.Count, pending.Sum(page => (int)page.Count), _batchBytes - previousBytes);
+                        }
                     }
                 }
                 catch (Exception failure) when (failure is BatchUnavailableException or NotSupportedException)
@@ -299,11 +320,13 @@ internal sealed partial class DrawingPacketCommandBuffer2D
     {
     }
 
-    private sealed class BatchSource(DrawingPacketCommandBuffer2D owner, ImagePaintData2D[] images, BatchBinding[] bindings, long bytes) : IDisposable
+    private sealed class BatchSource(DrawingPacketCommandBuffer2D owner, ImagePaintData2D[] images, BatchBinding[] bindings, long bytes, DistanceFieldRectangleRecord2D[]? compactRecords) : IDisposable
     {
         private bool _disposed;
 
         internal ImagePaintData2D[] Images { get; } = images;
+
+        internal DistanceFieldRectangleRecord2D[]? CompactRecords { get; } = compactRecords;
 
         internal BatchBinding[] Bindings { get; } = bindings;
 
@@ -320,13 +343,15 @@ internal sealed partial class DrawingPacketCommandBuffer2D
     private sealed class BatchCohort : IDisposable
     {
         private readonly DrawingPacketCommandBuffer2D _owner;
-        private readonly ArgumentTablePlan _plan;
+        private readonly ArgumentTablePlan? _plan;
+        private readonly CompactBatchResources? _compact;
         private readonly Dictionary<Page, Binding> _bindings = [];
-        private readonly DrawRangeArguments2D<DrawImageMetadata2D>[] _values;
+        private readonly DrawRangeArguments2D<DrawImageMetadata2D>[] _values = [];
         private readonly List<DrawingPacketRange2D> _owned = [];
         private readonly long _bytes;
         private DrawingPacketBatchBuffer2D<DrawRangeArguments2D<DrawImageMetadata2D>>? _placements;
         private IGpuRef<DrawRangeArguments2D<DrawImageMetadata2D>>? _placementReference;
+        private int _count;
         private bool _disposed;
 
         internal BatchCohort(DrawingPacketCommandBuffer2D owner, Page[] pages, IGraphicsPipeline pipeline, CancellationToken token)
@@ -334,8 +359,16 @@ internal sealed partial class DrawingPacketCommandBuffer2D
             _owner = owner;
             Pages = pages;
             Pipeline = pipeline;
-            _values = new DrawRangeArguments2D<DrawImageMetadata2D>[pages.Length];
             Views = pages.SelectMany(page => page.Source!.Bindings).Select(binding => binding.View).Distinct().ToArray();
+            if (pages[0].Source!.CompactRecords is not null)
+            {
+                _compact = new(owner, pages, pipeline.Desc.FragmentShader!.Artifact, token);
+                Bindings = _compact.Bindings;
+                SourceStreams = [];
+                return;
+            }
+
+            _values = new DrawRangeArguments2D<DrawImageMetadata2D>[pages.Length];
             SourceStreams = pages.SelectMany(page => new DrawingPacketRange2D[] { page.RecordRange, page.PaintRange, page.NumericRange }).Distinct().ToArray();
             _plan = new(owner._device!) { ReserveBudget = owner.ReserveBatch, ReturnBudget = owner.ReturnBatch };
             Bindings = _plan.CreateShaderResources();
@@ -420,11 +453,13 @@ internal sealed partial class DrawingPacketCommandBuffer2D
 
         internal DrawingPacketRange2D[] SourceStreams { get; }
 
-        internal IEnumerable<DrawingPacketRange2D> Streams => _owned;
+        internal IEnumerable<DrawingPacketRange2D> Streams => _compact?.Streams ?? _owned;
 
-        internal int Count { get; private set; }
+        internal bool IsCompact => _compact is not null;
 
-        internal bool CanAppend => Count < _values.Length;
+        internal int Count => _compact?.Count ?? _count;
+
+        internal bool CanAppend => _compact?.CanAppend ?? Count < _values.Length;
 
         public void Dispose()
         {
@@ -433,14 +468,19 @@ internal sealed partial class DrawingPacketCommandBuffer2D
                 return;
             }
 
-            _plan.Dispose();
+            _compact?.Dispose();
+            _plan?.Dispose();
             foreach (DrawingPacketRange2D buffer in _owned)
             {
                 buffer.Dispose();
             }
 
             Detach();
-            _owner.ReturnBatch(_bytes);
+            if (_compact is null)
+            {
+                _owner.ReturnBatch(_bytes);
+            }
+
             _disposed = true;
         }
 
@@ -457,20 +497,38 @@ internal sealed partial class DrawingPacketCommandBuffer2D
 
         internal void Begin()
         {
-            Count = 0;
+            if (_compact is { } compact)
+            {
+                compact.Begin();
+                return;
+            }
+
+            _count = 0;
             _placements!.Resident = false;
             _placements.Recorded = false;
         }
 
         internal void Append(Page page, Placement placement, DrawingTarget2D target, uint end)
         {
+            if (_compact is { } compact)
+            {
+                compact.Append(page, placement, target, end);
+                return;
+            }
+
             Binding binding = _bindings[page];
-            _values[Count++] = PageArguments(page, placement, target, binding.Records!, binding.Metadata!, end);
+            _values[_count++] = PageArguments(page, placement, target, binding.Records!, binding.Metadata!, end);
         }
 
         internal void Draw(IRenderEncoder encoder, PacketDraw draw)
         {
             encoder.SetPipeline(Pipeline);
+            if (_compact is { } compact)
+            {
+                compact.Draw(encoder, draw);
+                return;
+            }
+
             var arguments = new DrawPacketBatchArguments2D(_placementReference!, draw.First, draw.Count, draw.Records);
             Bindings.Draw(encoder, in arguments, 6, draw.Records);
         }

@@ -1,4 +1,6 @@
+using System.Diagnostics.Tracing;
 using System.Numerics;
+using System.Text.Json;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Direct3D12;
 using Lumyte.Graphics.Drawing2D;
@@ -39,6 +41,8 @@ public sealed partial class SceneRasterizationGpuTests
 
         PacketParityResult first = await oracle.CompareAsync(scene, "cold ordered textures");
         Assert.True(first.BatchDraws > 0 && first.BatchDraws < first.PageDraws, "Consecutive labels must actually use the cross-page batch.");
+        Assert.True(first.LegacyBatchDraws > 0 && first.LegacyBatchDraws < first.PageDraws, "The legacy batch oracle must also batch consecutive labels.");
+        Assert.True(first.CompactBuilds > 0, "The optimized oracle must actually create a compact cohort.");
         Assert.True(first.PageDraws <= first.ScalarDraws);
         Assert.Equal(first.PageDraws, first.BudgetDraws);
         int prepared = allocations.Prepared, pages = allocations.Pages;
@@ -182,6 +186,57 @@ public sealed partial class SceneRasterizationGpuTests
         }
     }
 
+    /// <summary>A clip crossing only a pixel corner retains single-sample paint when every coverage sample is inside.</summary>
+    /// <returns>The compact, legacy batch, page and scalar readback comparisons.</returns>
+    [MapGpuFact]
+    [Trait("Execution", "Gpu")]
+    public async Task PacketClipCornerOutsideCoverageSamplesMatchesLegacyAsync()
+    {
+        using var modes = new PacketParityModes();
+        using var raw = Direct3D12Device.Create(new() { EnableDebugLayer = true });
+        using var device = new ValidationDevice(raw);
+        await using var text = new TextDrawingContext2D(device, new() { MaxCellSize = 64 });
+        DrawList2D[] contents = await PacketParityContentsAsync(text);
+        await using var oracle = new PacketParityOracle(device);
+        using var scene = new DrawingScene2D();
+        DrawingNodeId2D group = scene.AddGroup(scene.Root, 0);
+        var bounds = new Rect2D(7.25f, 5.5f, 111.25f, 81.75f);
+        var transform = Matrix3x2.CreateRotation(0.19f, new(64, 48));
+        scene.SetTransform(group, transform);
+        DrawingViewport2D viewport = scene.AddViewport(group, 0, bounds);
+        DrawingNodeId2D edge = viewport.Insert(0, contents[1], new(-4, -4, 32, 32));
+        DrawingNodeId2D distant = viewport.Insert(1, contents[0], new(-4, -4, 32, 32));
+        viewport.SetWorldOffset(edge, new(0.125, 0));
+        viewport.SetWorldOffset(distant, new(50, 40));
+        Assert.True(Matrix3x2.Invert(transform, out Matrix3x2 inverse));
+        var pixel = new Vector2(15, 2);
+        Assert.False(Inside(Vector2.Transform(pixel, inverse)));
+        FillRectCommand2D rectangle = Assert.IsType<FillRectCommand2D>(Assert.Single(contents[1].Commands));
+        Matrix3x2 shapeToDevice = rectangle.State.Transform * Matrix3x2.CreateTranslation(bounds.X + 0.125f, bounds.Y) * transform;
+        Assert.True(Matrix3x2.Invert(shapeToDevice, out Matrix3x2 shapeInverse));
+        foreach (Vector2 corner in new Vector2[] { new(0, 0), new(1, 0), new(0, 1), new(1, 1) })
+        {
+            var point = Vector2.Transform(pixel + corner, shapeInverse);
+            Assert.True(
+                point.X >= rectangle.Rect.X && point.Y >= rectangle.Rect.Y
+                && point.X <= rectangle.Rect.X + rectangle.Rect.Width && point.Y <= rectangle.Rect.Y + rectangle.Rect.Height,
+                "The complete pixel footprint must be inside the drawing rectangle, independently of the glyph contour.");
+        }
+
+        for (int sample = 0; sample < 16; sample++)
+        {
+            Vector2 point = pixel + new Vector2(((sample % 4) + 0.5f) / 4, ((sample / 4) + 0.5f) / 4);
+            Assert.True(Inside(Vector2.Transform(point, inverse)), "All sixteen coverage sample centers must be inside the rotated viewport.");
+        }
+
+        PacketParityResult result = await oracle.CompareAsync(scene, "clip corner outside but all coverage samples inside");
+        Assert.True(result.CompactBuilds > 0);
+        Assert.True(result.BatchDraws > 0 && result.BatchDraws < result.PageDraws);
+        Assert.InRange(result.Pixels[(((2 * 129) + 15) * 4) + 3], 1, 254);
+
+        bool Inside(Vector2 point) => point.X >= bounds.X && point.Y >= bounds.Y && point.X < bounds.X + bounds.Width && point.Y < bounds.Y + bounds.Height;
+    }
+
     private static async Task<DrawList2D[]> PacketParityContentsAsync(TextDrawingContext2D text)
     {
         var shape = new GlyphShape2D(CoverageBox(0, 0, 24, 24));
@@ -224,7 +279,7 @@ public sealed partial class SceneRasterizationGpuTests
         return path.Build();
     }
 
-    private readonly record struct PacketParityResult(byte[] Pixels, int ScalarDraws, int PageDraws, int BatchDraws, int BudgetDraws);
+    private readonly record struct PacketParityResult(byte[] Pixels, int ScalarDraws, int PageDraws, int BatchDraws, int BudgetDraws, int LegacyBatchDraws, int CompactBuilds);
 
     private sealed class PacketParityModes : IDisposable
     {
@@ -243,7 +298,7 @@ public sealed partial class SceneRasterizationGpuTests
         {
             Environment.SetEnvironmentVariable(_variables[0], mode == 0 ? "Scalar" : mode == 1 ? "Page" : null);
             Environment.SetEnvironmentVariable(_variables[1], mode == 3 ? "0" : null);
-            Environment.SetEnvironmentVariable(_variables[2], mode < 2 ? "1" : null);
+            Environment.SetEnvironmentVariable(_variables[2], mode < 2 || mode == 4 ? "1" : null);
         }
     }
 
@@ -251,11 +306,12 @@ public sealed partial class SceneRasterizationGpuTests
     {
         private readonly IGraphicDevice _device;
         private readonly DrawingPipelineResources2D _resources;
-        private readonly GraphicsPipelineSession[] _sessions = new GraphicsPipelineSession[4];
-        private readonly DrawingRenderer2D[] _renderers = new DrawingRenderer2D[4];
-        private readonly IGraphicsTexture[] _targets = new IGraphicsTexture[4];
-        private readonly bool[] _readBack = new bool[4];
+        private readonly GraphicsPipelineSession[] _sessions = new GraphicsPipelineSession[5];
+        private readonly DrawingRenderer2D[] _renderers = new DrawingRenderer2D[5];
+        private readonly IGraphicsTexture[] _targets = new IGraphicsTexture[5];
+        private readonly bool[] _readBack = new bool[5];
         private readonly PacketDrawEvents _events = new();
+        private readonly PacketCompactEvents _compactEvents = new();
         private readonly TextureDesc _description = new() { Width = 129, Height = 97, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.RenderAttachment | TextureUsage.CopySource };
 
         internal PacketParityOracle(IGraphicDevice device)
@@ -291,16 +347,19 @@ public sealed partial class SceneRasterizationGpuTests
 
             _resources.Dispose();
             _events.Dispose();
+            _compactEvents.Dispose();
         }
 
         internal async Task<PacketParityResult> CompareAsync(DrawingScene2D scene, string stage)
         {
             byte[]? expected = null, actual = null;
-            int[] draws = new int[4];
-            for (int mode = 0; mode < _sessions.Length; mode++)
+            int[] draws = new int[5];
+            int compactBuilds = 0;
+            foreach (int mode in new[] { 0, 1, 4, 2, 3 })
             {
                 PacketParityModes.Set(mode);
                 _events.Reset();
+                _compactEvents.Reset();
                 IGraphicsTexture texture = _targets[mode];
                 using (DrawingSceneReadLease2D read = scene.Borrow())
                 {
@@ -311,6 +370,15 @@ public sealed partial class SceneRasterizationGpuTests
                 byte[] pixels = await PixelsAsync(_device, texture);
                 _readBack[mode] = true;
                 draws[mode] = _events.Draws;
+                if (mode == 2)
+                {
+                    compactBuilds = _compactEvents.Created;
+                }
+                else
+                {
+                    Assert.Equal(0, _compactEvents.Created);
+                }
+
                 if (expected is null)
                 {
                     expected = pixels;
@@ -333,7 +401,12 @@ public sealed partial class SceneRasterizationGpuTests
                     }
 
                     double rms = Math.Sqrt(squared / pixels.Length);
-                    Assert.True(first < 0, $"Packet parity: {stage}, mode {mode}, first byte {first}, different bytes {different}, maximum delta {maximum}, RMS {rms:F6}.");
+                    if (first >= 0)
+                    {
+                        int x = (first / 4) % (int)_description.Width, y = first / 4 / (int)_description.Width;
+                        string dump = SaveDifference(expected, pixels, stage, mode, x, y, first % 4, different, maximum, rms);
+                        Assert.Fail($"Packet parity: {stage}, mode {mode}, first pixel ({x},{y}) channel {first % 4}, different bytes {different}, maximum delta {maximum}, RMS {rms:F6}. Dump: {dump}");
+                    }
                 }
 
                 if (mode == 2)
@@ -342,7 +415,7 @@ public sealed partial class SceneRasterizationGpuTests
                 }
             }
 
-            return new(actual!, draws[0], draws[1], draws[2], draws[3]);
+            return new(actual!, draws[0], draws[1], draws[2], draws[3], draws[4], compactBuilds);
         }
 
         internal async Task RejectAsync(DrawingScene2D scene)
@@ -354,6 +427,61 @@ public sealed partial class SceneRasterizationGpuTests
             InvalidOperationException failure = await Assert.ThrowsAsync<InvalidOperationException>(async () => await _sessions[2].ExecuteAsync(new PacketRejectedDefinition(_renderers[2], _resources), (read, target)));
             Assert.Equal("Injected packet preparation rejection.", failure.Message);
             await _sessions[2].ResetAsync();
+        }
+
+        private string SaveDifference(byte[] expected, byte[] actual, string stage, int mode, int x, int y, int channel, int differentBytes, int maximumDelta, double rms)
+        {
+            string root = Environment.GetEnvironmentVariable("LUMYTE_PACKET_PARITY_DIAGNOSTICS") ?? Path.Combine(Path.GetTempPath(), "Lumyte.PacketParity");
+            string directory = Path.Combine(root, Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(directory);
+                File.WriteAllBytes(Path.Combine(directory, "scalar.rgba"), expected);
+                File.WriteAllBytes(Path.Combine(directory, "actual.rgba"), actual);
+                File.WriteAllText(Path.Combine(directory, "difference.json"), JsonSerializer.Serialize(new
+                {
+                    stage,
+                    mode,
+                    modeName = mode switch { 0 => "Scalar", 1 => "Page", 2 => "CompactBatch", 3 => "ZeroBudget", _ => "LegacyBatch" },
+                    width = _description.Width,
+                    height = _description.Height,
+                    format = "RGBA8 sRGB",
+                    x,
+                    y,
+                    channel,
+                    differentBytes,
+                    maximumDelta,
+                    rms,
+                }));
+                return directory;
+            }
+            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+            {
+                return "unavailable: " + failure.Message;
+            }
+        }
+    }
+
+    private sealed class PacketCompactEvents : EventListener
+    {
+        internal int Created { get; private set; }
+
+        internal void Reset() => Created = 0;
+
+        protected override void OnEventSourceCreated(EventSource source)
+        {
+            if (source.Name == "Lumyte-Graphics-Allocation-Profiling")
+            {
+                EnableEvents(source, EventLevel.Informational, EventKeywords.All);
+            }
+        }
+
+        protected override void OnEventWritten(EventWrittenEventArgs data)
+        {
+            if (data.EventName == "PacketCompactBatchCreated")
+            {
+                Created++;
+            }
         }
     }
 
