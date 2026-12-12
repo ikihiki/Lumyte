@@ -1,5 +1,7 @@
 # Mapの保持済み描画準備の最適化
 
+最新の5段階の改善と同一catalogのABBA比較は[描画構成・文字Draw・GPU被覆処理の最適化](map-batching-optimization.md)を参照。以下はその前段階の測定記録。
+
 [Map解析非同期化後のトレース](map-asynchronous-scene-trace.md)で残っていたScene借用、2D部品選択、Direct3D12のdraw準備、MTSDF生成の一時確保を改善した。GPU走査線には、完了した被覆計算を描画資産とともに保持する経路を追加した。Map解析を別workerで行う構造と、Text側がMTSDFを管理して2D命令を渡す構造は維持している。
 
 変更は次の4 commitに分かれる。主比較の変更後runtimeは `7c968c6e` のビルドを固定したもの。追加coverage A/Bは計測harnessだけを変更した `83901d88` で、libraryは同一。
