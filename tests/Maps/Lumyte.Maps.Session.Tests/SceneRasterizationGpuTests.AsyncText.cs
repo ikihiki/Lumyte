@@ -16,7 +16,7 @@ public sealed partial class SceneRasterizationGpuTests
     public async Task QueuedTextRangesBecomeCompleteCommandsAsync()
     {
         using var device = Direct3D12Device.Create(new() { EnableDebugLayer = true });
-        await using var text = new TextDrawingContext2D(device, new() { MaxConcurrentGenerations = 1, MaxCellSize = 32, MaxUploadBytesPerFrame = 1024 });
+        await using var text = new TextDrawingContext2D(device, new() { Quality = TextRenderingQuality2D.High, MaxConcurrentGenerations = 1, MaxCellSize = 32, MaxUploadBytesPerFrame = 1024 });
         var path = new PathBuilder2D();
         path.MoveTo(new(0, 0));
         path.LineTo(new(8, 0));
@@ -130,6 +130,45 @@ public sealed partial class SceneRasterizationGpuTests
             builder.Close();
             var bounds = new Rect2D(0, 0, size, size);
             return TextLayout2D.FromDrawings(value, bounds, bounds, 1, [new TextGeometry2D(builder.Build(), PaintGraph2D.Solid(new(1, 1, 1, 1)))]);
+        }
+    }
+
+    /// <summary>Checks that small automatic text and fast text use atlas coverage while large automatic text uses MTSDF.</summary>
+    /// <returns>The quality selection assertions.</returns>
+    [MapGpuFact]
+    [Trait("Execution", "Gpu")]
+    public async Task TextQualitySelectsCoverageOrScalableTextAsync()
+    {
+        using var device = Direct3D12Device.Create(new());
+        await using var text = new TextDrawingContext2D(device);
+        var path = new PathBuilder2D();
+        path.MoveTo(new(0, 0));
+        path.LineTo(new(8, 0));
+        path.LineTo(new(8, 8));
+        path.LineTo(new(0, 8));
+        path.Close();
+        var shape = new GlyphShape2D(path.Build());
+        using var gate = new ManualResetEventSlim(true);
+        var source = new QueuedUnicodeSource(shape, gate);
+        var run = new GlyphRun2D([new(shape, Matrix3x2.Identity) { Unicode = new(source, 64) }], PaintGraph2D.Solid(new(0, 0, 0, 1)));
+        var automatic = new GlyphRunStyle2D { HaloWidth = 1 };
+        GlyphRunStyle2D fast = automatic with { Quality = TextRenderingQuality2D.Fast };
+        GlyphRunStyle2D high = automatic with { Quality = TextRenderingQuality2D.High };
+
+        Assert.False(text.TryGetDrawing(run, out _, style: automatic));
+        DrawList2D small = await text.GetDrawingAsync(run, style: automatic);
+        AssertSampling(small, 7, 6);
+        Assert.Equal(1, text.Statistics.CoverageBlocks);
+        AssertSampling(await text.GetDrawingAsync(run, style: fast), 7, 6);
+        AssertSampling(await text.GetDrawingAsync(run, style: high), 5, 4);
+        AssertSampling(await text.GetDrawingAsync(run, 4, automatic), 5, 4);
+        AssertSampling(await text.GetDrawingAsync(run, 4, fast), 7, 6);
+        Assert.Equal(2, text.Statistics.CoverageBlocks);
+
+        static void AssertSampling(DrawList2D drawing, int stroke, int fill)
+        {
+            int[] modes = drawing.Commands.Cast<FillRectCommand2D>().Select(command => ((DistanceFieldPaintNode2D)command.Paint.Root).GlyphSampling).ToArray();
+            Assert.Equal(new[] { stroke, fill }, modes);
         }
     }
 

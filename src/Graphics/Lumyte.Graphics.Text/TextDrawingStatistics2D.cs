@@ -3,7 +3,7 @@ namespace Lumyte.Graphics.Text;
 /// <summary>Snapshots text-owned preparation work between sequential context operations.</summary>
 public readonly record struct TextDrawingStatistics2D
 {
-    /// <summary>Gets completed Unicode-range MTSDF generations.</summary>
+    /// <summary>Gets completed Unicode-range atlas generations.</summary>
     public long Generations { get; init; }
 
     /// <summary>Gets reusable glyph lookup hits.</summary>
@@ -18,11 +18,14 @@ public readonly record struct TextDrawingStatistics2D
     /// <summary>Gets generating or transferring Unicode blocks.</summary>
     public int PendingBlocks { get; init; }
 
-    /// <summary>Gets fully transferred MTSDF glyphs.</summary>
+    /// <summary>Gets fully transferred atlas glyphs.</summary>
     public int ResidentGlyphs { get; init; }
 
     /// <summary>Gets allocated atlas pages.</summary>
     public int Pages { get; init; }
+
+    /// <summary>Gets ready Unicode blocks containing pre-rasterized coverage.</summary>
+    public int CoverageBlocks { get; init; }
 
     /// <summary>Gets retained and generating image bytes.</summary>
     public long CpuBytes { get; init; }

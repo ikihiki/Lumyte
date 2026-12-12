@@ -3,9 +3,9 @@ using Lumyte.Graphics.Drawing2D;
 namespace Lumyte.Graphics.Text;
 
 // One generation and allocation per Unicode range. Cell positions are arithmetic, not allocated per character.
-internal sealed class UnicodeMtsdfBlock2D
+internal sealed class UnicodeTextAtlasBlock2D
 {
-    private UnicodeMtsdfBlock2D(int firstScalar, int columns, int cellWidth, int cellHeight, int height, byte[] pixels, Cell?[] cells)
+    private UnicodeTextAtlasBlock2D(int firstScalar, int columns, int cellWidth, int cellHeight, int height, byte[] pixels, Cell?[] cells)
     {
         FirstScalar = firstScalar;
         Columns = columns;
@@ -33,7 +33,7 @@ internal sealed class UnicodeMtsdfBlock2D
 
     internal IReadOnlyList<Cell?> Cells { get; }
 
-    internal static UnicodeMtsdfBlock2D Generate(UnicodeGlyphSource2D source, int firstScalar, int count, float scale, float range, int maxCellSize)
+    internal static UnicodeTextAtlasBlock2D Generate(UnicodeGlyphSource2D source, int firstScalar, int count, MtsdfCacheKey2D key, int maxCellSize)
     {
         IReadOnlyList<GlyphShape2D?> shapes = source.LoadRange(firstScalar, count);
         if (shapes.Count != count)
@@ -41,6 +41,8 @@ internal sealed class UnicodeMtsdfBlock2D
             throw new InvalidOperationException("Unicode range sources must return every scalar slot.");
         }
 
+        float scale = key.GenerationScale;
+        float range = key.GenerationRange;
         var cells = new Cell?[count];
         int width = 8, height = 8;
         for (int index = 0; index < count; index++)
@@ -51,14 +53,24 @@ internal sealed class UnicodeMtsdfBlock2D
             }
 
             Rect2D bounds = shape.Outline.ControlBounds;
-            if (Math.Ceiling(bounds.Width * scale) + range + 6 > maxCellSize || Math.Ceiling(bounds.Height * scale) + range + 6 > maxCellSize)
+            if (!key.IsCoverage && (Math.Ceiling(bounds.Width * scale) + range + 6 > maxCellSize || Math.Ceiling(bounds.Height * scale) + range + 6 > maxCellSize))
             {
                 continue;
             }
 
             try
             {
-                DistanceFieldImage2D image = DistanceFieldGenerator2D.Generate(shape.Outline, scale, range, DistanceFieldMode2D.Mtsdf, maxCellSize);
+                CellImage image;
+                if (key.IsCoverage)
+                {
+                    image = GlyphCoverageRasterizer2D.Rasterize(shape, scale, key.CoverageRadius, maxCellSize);
+                }
+                else
+                {
+                    DistanceFieldImage2D field = DistanceFieldGenerator2D.Generate(shape.Outline, scale, range, DistanceFieldMode2D.Mtsdf, maxCellSize);
+                    image = new(field.Width, field.Height, field.PlaneBounds, field.PixelsPerUnit, field.DistanceRange, field.Pixels);
+                }
+
                 cells[index] = new(shape, image);
                 width = Math.Max(width, image.Width);
                 height = Math.Max(height, image.Height);
@@ -93,8 +105,7 @@ internal sealed class UnicodeMtsdfBlock2D
         {
             if (cells[index] is { } cell)
             {
-                DistanceFieldImage2D image = cell.Image;
-                cells[index] = new(cell.Shape, new(image.Width, image.Height, image.PlaneBounds, image.PixelsPerUnit, image.DistanceRange, image.Mode, []));
+                cells[index] = new(cell.Shape, cell.Image with { Pixels = ReadOnlyMemory<byte>.Empty });
             }
         }
 
@@ -110,5 +121,7 @@ internal sealed class UnicodeMtsdfBlock2D
         return new((index % Columns) * CellWidth, (index / Columns) * CellHeight, cell.Image.Width, cell.Image.Height);
     }
 
-    internal sealed record Cell(GlyphShape2D Shape, DistanceFieldImage2D Image);
+    internal sealed record Cell(GlyphShape2D Shape, CellImage Image);
+
+    internal sealed record CellImage(int Width, int Height, Rect2D PlaneBounds, float PixelsPerUnit, float DistanceRange, ReadOnlyMemory<byte> Pixels);
 }

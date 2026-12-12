@@ -12,7 +12,7 @@ using Lumyte.Graphics.Text.Parley;
 
 namespace Lumyte.Maps.Sample;
 
-/// <summary>Exercises retained MTSDF text with deterministic motion and no map data.</summary>
+/// <summary>Exercises retained text with deterministic motion and no map data.</summary>
 internal static class MovingTextSample
 {
     private const int Columns = 16;
@@ -20,7 +20,7 @@ internal static class MovingTextSample
     private const int Width = 1536;
     private const int Height = 1020;
 
-    internal static async Task RunAsync(string fontPath, string outputDirectory, int labelCount, int movingFrames, bool variableSize)
+    internal static async Task RunAsync(string fontPath, string outputDirectory, int labelCount, int movingFrames, bool variableSize, TextRenderingQuality2D quality)
     {
         if (labelCount is < 1 or > Columns * Rows || movingFrames is < 1 or > 3600)
         {
@@ -41,7 +41,7 @@ internal static class MovingTextSample
         string family = engine.AddFont(font);
         var options = new ParleyTextOptions2D { FontFamily = family, FontSize = 12, Locale = "ja-JP", NormalizeForMtsdf = true };
         var ink = PaintGraph2D.Solid(new(0.08f, 0.17f, 0.28f, 1));
-        var halo = new GlyphRunStyle2D { HaloWidth = 1.25f };
+        var halo = new GlyphRunStyle2D { HaloWidth = 1.25f, Quality = quality };
         await using var text = new TextDrawingContext2D(device, new() { UseDistanceFields = true });
         using var scene = new DrawingScene2D();
         DrawingNodeId2D group = scene.AddGroup(scene.Root, 0);
@@ -145,9 +145,9 @@ internal static class MovingTextSample
         double lookupMilliseconds = Stopwatch.GetElapsedTime(lookupStart).TotalMilliseconds;
         long lookupAllocatedBytes = GC.GetAllocatedBytesForCurrentThread() - lookupBytesBefore;
         int lookupCount = labelCount * LookupPasses;
-        var result = new { Width, Height, labelCount, glyphCount, distanceFieldCommands, movingFrames, preparationMilliseconds, processCpuMilliseconds, variableSize, lookupMilliseconds, lookupAllocatedBytes, lookupCount, lookupCommands, Stopwatch.Frequency, text.Statistics, frames };
+        var result = new { Width, Height, labelCount, glyphCount, distanceFieldCommands, movingFrames, preparationMilliseconds, processCpuMilliseconds, variableSize, quality = quality.ToString(), lookupMilliseconds, lookupAllocatedBytes, lookupCount, lookupCommands, Stopwatch.Frequency, text.Statistics, frames };
         await File.WriteAllTextAsync(Path.Combine(directory, "results.json"), JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true }));
-        Console.WriteLine(FormattableString.Invariant($"MTSDF moving text: {labelCount} labels, {glyphCount} glyphs, {distanceFieldCommands} distance-field commands, CPU {processCpuMilliseconds / movingFrames:F2} ms/frame. {directory}"));
+        Console.WriteLine(FormattableString.Invariant($"Moving text ({quality}, {text.Statistics.CoverageBlocks} coverage blocks): {labelCount} labels, {glyphCount} glyphs, {distanceFieldCommands} distance-field commands, CPU {processCpuMilliseconds / movingFrames:F2} ms/frame. {directory}"));
 
         void SetMotion(int index)
         {

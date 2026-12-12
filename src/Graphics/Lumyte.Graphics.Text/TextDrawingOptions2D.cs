@@ -1,10 +1,13 @@
 namespace Lumyte.Graphics.Text;
 
-/// <summary>Bounds text-owned MTSDF generation and atlas storage.</summary>
+/// <summary>Bounds text-owned glyph generation and atlas storage.</summary>
 public sealed record TextDrawingOptions2D
 {
     /// <summary>Gets a value indicating whether normal text uses MTSDF; false retains path rendering for comparison.</summary>
     public bool UseDistanceFields { get; init; } = true;
+
+    /// <summary>Gets the context-wide rendering quality. A style may override it.</summary>
+    public TextRenderingQuality2D Quality { get; init; } = TextRenderingQuality2D.Auto;
 
     /// <summary>Gets the power-of-two count of scalar slots in one Unicode range.</summary>
     public int UnicodeBlockSize { get; init; } = 32;

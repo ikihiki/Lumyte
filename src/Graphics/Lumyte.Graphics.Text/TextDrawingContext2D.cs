@@ -4,7 +4,7 @@ using Lumyte.Graphics.Drawing2D;
 
 namespace Lumyte.Graphics.Text;
 
-/// <summary>Owns MTSDF textures and emits only ordinary immutable 2D packet references.</summary>
+/// <summary>Owns coverage and MTSDF atlas textures and emits only ordinary immutable 2D packet references.</summary>
 /// <remarks>Use sequentially on the drawing owner thread. Dispose scene and renderer consumers before the context.</remarks>
 public sealed partial class TextDrawingContext2D : IAsyncDisposable
 {
@@ -34,6 +34,7 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(device);
         _device = device;
         _options = options ?? new();
+        TextModelValidation2D.EnumValue(_options.Quality, nameof(options));
         ArgumentOutOfRangeException.ThrowIfLessThan(_options.UnicodeBlockSize, 16);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(_options.UnicodeBlockSize, 256);
         if ((_options.UnicodeBlockSize & (_options.UnicodeBlockSize - 1)) != 0)
@@ -66,6 +67,7 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
         PendingBlocks = _assets.Values.Count(asset => !asset.Failed && !asset.Ready),
         ResidentGlyphs = _assets.Values.Where(asset => asset.Ready).Sum(asset => asset.Image!.Cells.Count(cell => cell is not null)),
         Pages = _pages.Count,
+        CoverageBlocks = _assets.Values.Count(asset => asset.Ready && asset.IsCoverage),
         CpuBytes = _cpuBytes,
         GpuBytes = _gpuBytes,
         RunBuilds = _builds,
@@ -102,7 +104,7 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
         foreach (Asset asset in _assets.Values.Where(asset => asset.Image is not null && !asset.Ready && !asset.Failed).ToArray())
         {
             cancellationToken.ThrowIfCancellationRequested();
-            UnicodeMtsdfBlock2D image = asset.Image!;
+            UnicodeTextAtlasBlock2D image = asset.Image!;
             if (asset.Page is null)
             {
                 long bytes = image.Width * image.Height * 4L;
@@ -324,17 +326,32 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
         float scale = MathF.Sqrt((glyph.Transform.M11 * glyph.Transform.M11) + (glyph.Transform.M12 * glyph.Transform.M12));
         float radius = style.HaloWidth * 0.5f / Math.Max(scale, float.Epsilon);
         if (!_options.UseDistanceFields || glyph.Unicode is not { } unicode || !System.Text.Rune.IsValid(unicode.Scalar)
-            || paint.Root is not SolidPaintNode2D || !IsSimilarity(glyph.Transform) || glyph.Shape.Rule != FillRule2D.NonZero
-            || !MtsdfCacheKey2D.TryCreate(unicode.Source.CacheId, unicode.Scalar & ~(_options.UnicodeBlockSize - 1), scale * physicalScale, radius, out MtsdfCacheKey2D key)
-            || (style.HaloWidth > 0 && (!glyph.Shape.ClosedContours || paint.Root is not SolidPaintNode2D { Color.A: 1 })))
+            || paint.Root is not SolidPaintNode2D || !IsSimilarity(glyph.Transform) || glyph.Shape.Rule != FillRule2D.NonZero)
         {
             return null;
         }
 
+        TextRenderingQuality2D quality = style.Quality ?? _options.Quality;
         Rect2D bounds = glyph.Shape.Outline.ControlBounds;
-        long estimate = checked((long)_options.UnicodeBlockSize * _options.MaxCellSize * _options.MaxCellSize * 16);
-        if (Math.Ceiling(bounds.Width * key.GenerationScale) + key.GenerationRange + 6 > _options.MaxCellSize
-            || Math.Ceiling(bounds.Height * key.GenerationScale) + key.GenerationRange + 6 > _options.MaxCellSize
+        float density = scale * physicalScale;
+        float inkSize = Math.Max(bounds.Width, bounds.Height) * density;
+        int firstScalar = unicode.Scalar & ~(_options.UnicodeBlockSize - 1);
+        int coverageLimit = Math.Min(_options.MaxCellSize, 64);
+        MtsdfCacheKey2D key = default;
+        bool coverage = (quality == TextRenderingQuality2D.Fast || (quality == TextRenderingQuality2D.Auto && inkSize <= 24))
+            && glyph.Shape.ClosedContours
+            && MtsdfCacheKey2D.TryCreateCoverage(unicode.Source.CacheId, firstScalar, density, style.HaloWidth * physicalScale * 0.5f, out key)
+            && ((Math.Max(bounds.Width, bounds.Height) * key.GenerationScale) + (2 * MathF.Ceiling(key.CoverageRadius)) + 6 <= coverageLimit);
+        if (!coverage && ((style.HaloWidth > 0 && (!glyph.Shape.ClosedContours || paint.Root is not SolidPaintNode2D { Color.A: 1 }))
+            || !MtsdfCacheKey2D.TryCreate(unicode.Source.CacheId, firstScalar, density, radius, out key)))
+        {
+            return null;
+        }
+
+        int cellLimit = coverage ? coverageLimit : _options.MaxCellSize;
+        long estimate = checked((long)_options.UnicodeBlockSize * cellLimit * cellLimit * 16);
+        if ((!coverage && (Math.Ceiling(bounds.Width * key.GenerationScale) + key.GenerationRange + 6 > _options.MaxCellSize
+            || Math.Ceiling(bounds.Height * key.GenerationScale) + key.GenerationRange + 6 > _options.MaxCellSize))
             || estimate > _options.MaxCpuBytes)
         {
             return null;
@@ -366,7 +383,8 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
         {
             Bytes = 256,
             Reservation = estimate,
-            Generate = () => UnicodeMtsdfBlock2D.Generate(unicode.Source, (int)key.FirstScalar, _options.UnicodeBlockSize, key.GenerationScale, key.GenerationRange, _options.MaxCellSize),
+            IsCoverage = coverage,
+            Generate = () => UnicodeTextAtlasBlock2D.Generate(unicode.Source, firstScalar, _options.UnicodeBlockSize, key, cellLimit),
         };
         _assets.Add(key, asset);
         _generationQueue.Enqueue(asset);
@@ -436,7 +454,7 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
         float radius = style.HaloWidth * 0.5f / Math.Max(scale, float.Epsilon);
         Asset? asset = GetAsset(glyph, paint, style, physicalScale, request, out int scalar);
 
-        UnicodeMtsdfBlock2D.Cell? readyCell = asset is { Ready: true } && scalar >= 0 ? asset.Image!.Cells[scalar - asset.Image.FirstScalar] : null;
+        UnicodeTextAtlasBlock2D.Cell? readyCell = asset is { Ready: true } && scalar >= 0 ? asset.Image!.Cells[scalar - asset.Image.FirstScalar] : null;
         bool matches = readyCell is not null && (ReferenceEquals(readyCell.Shape, glyph.Shape) || readyCell.Shape.Outline.Segments.SequenceEqual(glyph.Shape.Outline.Segments));
         PaintGraph2D selected = pass == 0 ? PaintGraph2D.Solid(style.HaloColor) : paint;
         bool ready = asset is { Ready: true } && matches;
@@ -457,9 +475,17 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
         canvas.Begin();
         if (ready)
         {
-            DistanceFieldImage2D image = readyCell!.Image;
+            UnicodeTextAtlasBlock2D.CellImage image = readyCell!.Image;
             var pattern = new ImagePattern2D { View = asset!.Page!.View, Source = asset!.Image!.Source(scalar), PatternToLocal = Matrix3x2.CreateScale(1 / image.PixelsPerUnit) * Matrix3x2.CreateTranslation(image.PlaneBounds.X, image.PlaneBounds.Y) };
-            var field = PaintGraph2D.DistanceField(pattern, image.DistanceRange, selected, DistanceFieldMode2D.Mtsdf, new() { Boundary = pass == 0 ? DistanceFieldBoundary2D.TrueDistance : DistanceFieldBoundary2D.MultiChannel, OutsetTexels = pass == 0 ? radius * image.PixelsPerUnit : 0, Sampler = asset.Page.Sampler, ImmutableContent = true });
+            PaintGraph2D field = asset.IsCoverage
+                ? PaintGraph2D.FieldMask(pattern, 1, selected, DistanceFieldMode2D.Mtsdf, 0, pass == 0 ? 3 : 2, asset.Page.Sampler)
+                : PaintGraph2D.DistanceField(pattern, image.DistanceRange, selected, DistanceFieldMode2D.Mtsdf, new()
+                {
+                    Boundary = pass == 0 ? DistanceFieldBoundary2D.TrueDistance : DistanceFieldBoundary2D.MultiChannel,
+                    OutsetTexels = pass == 0 ? radius * image.PixelsPerUnit : 0,
+                    Sampler = asset.Page.Sampler,
+                    ImmutableContent = true,
+                });
             canvas.FillRect(image.PlaneBounds, field);
         }
         else if (pass == 0)
@@ -482,13 +508,15 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
 
     private sealed class Asset
     {
-        internal Func<UnicodeMtsdfBlock2D>? Generate { get; set; }
+        internal Func<UnicodeTextAtlasBlock2D>? Generate { get; set; }
 
         internal long Reservation { get; init; }
 
-        internal Task<UnicodeMtsdfBlock2D>? Job { get; set; }
+        internal bool IsCoverage { get; init; }
 
-        internal UnicodeMtsdfBlock2D? Image { get; set; }
+        internal Task<UnicodeTextAtlasBlock2D>? Job { get; set; }
+
+        internal UnicodeTextAtlasBlock2D? Image { get; set; }
 
         internal long Bytes { get; set; }
 

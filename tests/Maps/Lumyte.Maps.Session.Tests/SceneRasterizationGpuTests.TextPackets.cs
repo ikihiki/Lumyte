@@ -19,7 +19,7 @@ public sealed partial class SceneRasterizationGpuTests
     public async Task TextOwnedMtsdfPacketsPreserveWarmPanAsync()
     {
         using var device = Direct3D12Device.Create(new() { EnableDebugLayer = true });
-        await using var text = new TextDrawingContext2D(device, new() { MaxCellSize = 64, MaxUploadBytesPerFrame = 4096 });
+        await using var text = new TextDrawingContext2D(device, new() { Quality = TextRenderingQuality2D.High, MaxCellSize = 64, MaxUploadBytesPerFrame = 4096 });
         using var resources = new DrawingPipelineResources2D(device);
         TextureDesc description = new() { Width = 80, Height = 64, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.RenderAttachment | TextureUsage.CopySource };
         using IGraphicsTexture actualTexture = device.CreateTexture(description);

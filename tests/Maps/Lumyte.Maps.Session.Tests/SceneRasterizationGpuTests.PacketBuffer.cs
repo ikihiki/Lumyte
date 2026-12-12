@@ -23,7 +23,7 @@ public sealed partial class SceneRasterizationGpuTests
         using var events = new PacketEvents();
         using var raw = Direct3D12Device.Create(new() { EnableDebugLayer = true });
         using var device = new ValidationDevice(raw);
-        await using var text = new TextDrawingContext2D(device, new() { MaxCellSize = 64 });
+        await using var text = new TextDrawingContext2D(device, new() { Quality = TextRenderingQuality2D.High, MaxCellSize = 64 });
         using var resources = new DrawingPipelineResources2D(device);
         TextureDesc description = new() { Width = 80, Height = 64, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.RenderAttachment | TextureUsage.CopySource };
         using IGraphicsTexture actualTexture = device.CreateTexture(description), expectedTexture = device.CreateTexture(description);

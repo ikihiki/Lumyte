@@ -678,6 +678,15 @@ bool shadeGlyph(DrawRecord2D record,DrawPageMetadata2D page,DrawDirectoryEntry2D
     float4 color=numericLoad(page.NumericPayload,child.PayloadOffset16);
     EvaluationNode field=imageNode(image);
     float2 center=localPixel(origin+0.5);
+    // Atlas coverage already integrates the glyph edge. Only clip boundaries still
+    // require correlated samples; the atlas cell has a transparent guard border.
+    if((image.Reserved0&3u)>=2u && outer==65535)
+    {
+        float2 p=float2(dot(field.T0.xyz,float3(center,1)),dot(field.T1.xyz,float3(center,1)));
+        float4 coverage=glyphPattern(field,p);
+        result=color*((image.Reserved0&3u)==2u ? coverage.r : coverage.g);
+        return true;
+    }
     float2 shape=float2(dot(record.InverseX.xyz,float3(center,1)),dot(record.InverseY.xyz,float3(center,1)));
     float2 dx=inversePlacement(float2(1,0)),dy=inversePlacement(float2(0,1));
     float2 extent=0.5*float2(abs(dot(record.InverseX.xy,dx))+abs(dot(record.InverseX.xy,dy)),abs(dot(record.InverseY.xy,dx))+abs(dot(record.InverseY.xy,dy)));

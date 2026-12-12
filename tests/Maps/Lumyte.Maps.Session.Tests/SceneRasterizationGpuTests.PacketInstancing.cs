@@ -20,13 +20,19 @@ public sealed partial class SceneRasterizationGpuTests
     [Trait("Execution", "Gpu")]
     public async Task InstancedPacketsMatchScalarDrawsAsync()
     {
+        await ComparePacketQualityAsync(TextRenderingQuality2D.High, 2);
+        await ComparePacketQualityAsync(TextRenderingQuality2D.Fast, 4);
+    }
+
+    private static async Task ComparePacketQualityAsync(TextRenderingQuality2D quality, int expectedPages)
+    {
         string? oldMode = Environment.GetEnvironmentVariable("LUMYTE_PACKET_DRAW_MODE");
         try
         {
             using var events = new PacketDrawEvents();
             using var raw = Direct3D12Device.Create(new() { EnableDebugLayer = true });
             using var device = new ValidationDevice(raw);
-            await using var text = new TextDrawingContext2D(device, new() { MaxCellSize = 64 });
+            await using var text = new TextDrawingContext2D(device, new() { Quality = quality, MaxCellSize = 64 });
             using var resources = new DrawingPipelineResources2D(device);
             TextureDesc description = new() { Width = 128, Height = 96, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.RenderAttachment | TextureUsage.CopySource };
             using IGraphicsTexture actualTexture = device.CreateTexture(description), expectedTexture = device.CreateTexture(description);
@@ -54,7 +60,7 @@ public sealed partial class SceneRasterizationGpuTests
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             DrawList2D first = await text.GetDrawingAsync(run, style: style, cancellationToken: deadline.Token);
             DrawList2D second = await text.GetDrawingAsync(blue, cancellationToken: deadline.Token);
-            Assert.Equal(2, text.Statistics.Pages);
+            Assert.Equal(expectedPages, text.Statistics.Pages);
             using var scene = new DrawingScene2D();
             DrawingViewport2D viewport = scene.AddViewport(scene.Root, 0, new(7.25f, 5.5f, 103, 79));
             DrawingNodeId2D red = viewport.Insert(0, first, new(-4, -4, 80, 52));
