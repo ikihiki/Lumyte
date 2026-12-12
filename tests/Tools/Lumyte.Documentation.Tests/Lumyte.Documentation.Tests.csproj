@@ -11,7 +11,7 @@
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.1" PrivateAssets="all" />
     <CompilerVisibleProperty Include="LumyteDocumentationMode" />
-    <AdditionalFiles Include="../../../docs/features/graphics/drawing2d/shapes.md;../../../docs/features/signals/*.md" Exclude="../../../docs/features/signals/README.md" />
+    <AdditionalFiles Include="../../../docs/features/graphics/drawing2d/shapes.md;../../../docs/features/signals/README.md" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
     <ProjectReference Include="../../../samples/Lumyte.Documentation.Examples/Lumyte.Documentation.Examples.csproj" />
     <ProjectReference Include="../../../samples/Lumyte.Documentation.Signals.Examples/Lumyte.Documentation.Signals.Examples.csproj" />

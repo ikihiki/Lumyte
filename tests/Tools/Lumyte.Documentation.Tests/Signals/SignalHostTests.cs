@@ -11,8 +11,8 @@ public sealed class SignalHostTests
     [Fact]
     public void FactoriesAreIndependent()
     {
-        using SignalPreview first = SignalPreviewCatalog.Create("features/signals/getting-started.md#counter");
-        using SignalPreview second = SignalPreviewCatalog.Create("features/signals/getting-started.md#counter");
+        using SignalPreview first = SignalPreviewCatalog.Create("features/signals/README.md#counter");
+        using SignalPreview second = SignalPreviewCatalog.Create("features/signals/README.md#counter");
         first.Invoke("+1");
         Assert.Equal("1", first.Values["count"]);
         Assert.Equal("0", second.Values["count"]);

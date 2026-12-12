@@ -86,17 +86,6 @@ public static class SiteBuilder
         string featureToc = """
             - name: Signals
               href: signals/index.md
-              items:
-              - name: 最初のSignal
-                href: signals/getting-started/index.md
-              - name: 値と等価性
-                href: signals/values/index.md
-              - name: 派生値
-                href: signals/computed/index.md
-              - name: Effectと購読
-                href: signals/effects/index.md
-              - name: 更新をまとめる
-                href: signals/batching/index.md
             - name: Graphics
               items:
               - name: 2D基本図形
