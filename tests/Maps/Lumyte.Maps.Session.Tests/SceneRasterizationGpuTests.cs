@@ -4,6 +4,7 @@ using Lumyte.Graphics.Direct3D12;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
 using Lumyte.Graphics.Pipelines;
+using Lumyte.Graphics.Vulkan;
 using Lumyte.Graphics.Wgpu;
 using Lumyte.Mathematics.Colors;
 using Xunit;
@@ -19,7 +20,8 @@ public sealed class SceneRasterizationGpuTests
     [Trait("Execution", "Gpu")]
     public async Task ScanlineStrokeRespectsViewportClipAsync()
     {
-        using var device = Direct3D12Device.Create(new() { EnableDebugLayer = true });
+        using IDisposable owner = OperatingSystem.IsWindows() ? Direct3D12Device.Create(new() { EnableDebugLayer = true }) : VulkanDevice.Create();
+        var device = (IGraphicDevice)owner;
         using var resources = new DrawingPipelineResources2D(device);
         TextureDesc description = new() { Width = 80, Height = 64, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.RenderAttachment | TextureUsage.CopySource };
         using IGraphicsTexture texture = device.CreateTexture(description);
@@ -71,15 +73,17 @@ public sealed class SceneRasterizationGpuTests
         }
     }
 
-    /// <summary>Direct3D12 raster policies preserve holes, fixed foreground and offscreen revisits; Wgpu retains scanline assets across frames.</summary>
+    /// <summary>Native raster policies preserve holes, fixed foreground and offscreen revisits; Wgpu retains scanline assets across frames.</summary>
     /// <returns>The real-device pixel comparisons.</returns>
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task StandardAndScanlineUseTheSameViewportAsync()
     {
-        foreach (bool direct in new[] { false, true })
+        foreach (bool nativeReference in new[] { false, true })
         {
-            using IDisposable owner = direct ? Direct3D12Device.Create(new() { EnableDebugLayer = true }) : WgpuDevice.Create();
+            using IDisposable owner = nativeReference
+                ? OperatingSystem.IsWindows() ? Direct3D12Device.Create(new() { EnableDebugLayer = true }) : VulkanDevice.Create()
+                : WgpuDevice.Create();
             var device = (IGraphicDevice)owner;
             using var resources = new DrawingPipelineResources2D(device);
             using var standardResources = new DrawingPipelineResources2D(device);
@@ -135,13 +139,13 @@ public sealed class SceneRasterizationGpuTests
                 viewport.SetCamera(new(x, 0, 1));
                 byte[] actual = await RenderAsync(device, scanlineSession, scanline, resources, scene, second, description);
 
-                // Wgpu mixed-policy path rendering currently causes native device loss; compare Direct3D12 pixels here.
-                if (direct)
+                // Wgpu mixed-policy path rendering currently causes native device loss; compare the host native backend pixels here.
+                if (nativeReference)
                 {
                     byte[] expected = await RenderAsync(device, standardSession, standard, standardResources, scene, first, description);
                     Assert.Equal(expected.Length, actual.Length);
                     int mismatch = Enumerable.Range(0, expected.Length).FirstOrDefault(index => Math.Abs(expected[index] - actual[index]) > 2, -1);
-                    Assert.True(mismatch < 0, $"Raster policies differ on {direct}, camera {x}, byte {mismatch}: expected {(mismatch < 0 ? 0 : expected[mismatch])}, actual {(mismatch < 0 ? 0 : actual[mismatch])}.");
+                    Assert.True(mismatch < 0, $"Raster policies differ on {nativeReference}, camera {x}, byte {mismatch}: expected {(mismatch < 0 ? 0 : expected[mismatch])}, actual {(mismatch < 0 ? 0 : actual[mismatch])}.");
                 }
 
                 Assert.Equal(255, actual[3]);
@@ -156,9 +160,9 @@ public sealed class SceneRasterizationGpuTests
             }
 
             viewport.Remove(tile);
-            byte[] removedStandard = direct ? await RenderAsync(device, standardSession, standard, standardResources, scene, first, description) : initial!;
+            byte[] removedStandard = nativeReference ? await RenderAsync(device, standardSession, standard, standardResources, scene, first, description) : initial!;
             byte[] removedScanline = await RenderAsync(device, scanlineSession, scanline, resources, scene, second, description);
-            if (direct)
+            if (nativeReference)
             {
                 Assert.Equal(removedStandard, removedScanline);
             }
