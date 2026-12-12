@@ -386,11 +386,20 @@ jobs:
       run: |
         bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'test "$(dotnet --version)" = 10.0.403
         python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime'
+    - name: Cache verified process-local software GPU runtime
+      uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
+      with:
+        path: artifacts/dev-env/gpu-runtime
+        key: gpu-runtime-linux-x64-${{ hashFiles('tools/ci/gpu-runtime.json') }}
+    - name: Provision pinned software GPU runtime without changing the host ABI
+      run: |
+        bash tools/ci/container/exec-cpu.sh python3 -m unittest discover -s tools/ci -p test_gpu_runtime.py
+        bash tools/ci/container/exec-cpu.sh python3 tools/ci/gpu-runtime.py
     - name: Native / cold-cache maximum drawing program
       shell: bash
       run: |
         bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        export LUMYTE_GRAPHICS_GPU_TESTS=1
-        export VK_DRIVER_FILES="$LUMYTE_LAVAPIPE_ICD"
+        source tools/ci/activate-gpu-runtime.sh
         # A unique empty driver cache prevents a previous shader binary from hiding the regression.
         export MESA_SHADER_CACHE_DIR="$(mktemp -d "$RUNNER_TEMP/lumyte-capacity-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-XXXXXX")"
         dotnet test tests/Graphics/Lumyte.Graphics.Tests -c Release --no-build --no-restore --filter FullyQualifiedName~VulkanProgramCapacitiesAsync --logger "trx;LogFileName=graphics-cold-capacity.trx" --results-directory artifacts/test-results'
@@ -399,7 +408,8 @@ jobs:
       shell: bash
       run: |
         bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        # Driver closure changes invalidate every cached compiled shader.
-        driver_hash=$(find /usr/lib/x86_64-linux-gnu -maxdepth 1 -type f \( -name '"'"'libvulkan*'"'"' -o -name '"'"'libLLVM*'"'"' -o -name '"'"'libgallium*'"'"' \) -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d '"'"' '"'"' -f 1)
+        source tools/ci/activate-gpu-runtime.sh
+        driver_hash=$(find artifacts/dev-env/gpu-runtime/lib /usr/lib/x86_64-linux-gnu -maxdepth 1 -type f \( -name '"'"'libvulkan*'"'"' -o -name '"'"'libLLVM*'"'"' -o -name '"'"'libgallium*'"'"' -o -path '"'"'artifacts/dev-env/gpu-runtime/lib/*'"'"' \) -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d '"'"' '"'"' -f 1)
         echo "driver=$driver_hash" >> "$GITHUB_OUTPUT"
         source_hash=$(git ls-files -z -- src tests native build tools .github global.json mise.toml mise.lock Directory.Build.props | sort -z | xargs -0 sha256sum | sha256sum | cut -d '"'"' '"'"' -f 1)
         echo "source=$source_hash" >> "$GITHUB_OUTPUT"
@@ -407,7 +417,7 @@ jobs:
         package_hash=$(sha256sum artifacts/gpu-package-versions.txt | cut -d '"'"' '"'"' -f 1)
         echo "packages=$package_hash" >> "$GITHUB_OUTPUT"
         slangc -version
-        VK_DRIVER_FILES="$LUMYTE_LAVAPIPE_ICD" vulkaninfo --summary'
+        vulkaninfo --summary'
     - name: Cache ordinary GPU compiled shaders
       uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
       with:
@@ -417,12 +427,12 @@ jobs:
     - name: Map GPU crash diagnostics before the long graphics suite
       run: |
         bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        export LUMYTE_GRAPHICS_GPU_TESTS=1
-        export VK_DRIVER_FILES="$LUMYTE_LAVAPIPE_ICD"
+        source tools/ci/activate-gpu-runtime.sh
         dotnet run --project build -c Release --no-build --no-restore -- --target Test --lane gpu --project tests/Maps/Lumyte.Maps.Session.Tests --host-only --no-build --no-restore'
     - name: GPU backend and pixel contracts
       run: |
         bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        export LUMYTE_GRAPHICS_GPU_TESTS=1
-        export VK_DRIVER_FILES="$LUMYTE_LAVAPIPE_ICD"
+        source tools/ci/activate-gpu-runtime.sh
         dotnet run --project build -c Release --no-build --no-restore -- --target Test --lane gpu --host-only --no-build --no-restore --pipeline-validation'
     - name: Upload gpu results
       if: always()
