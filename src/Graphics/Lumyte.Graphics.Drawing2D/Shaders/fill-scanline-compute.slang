@@ -6,7 +6,16 @@ struct StrokeComputeArguments2D
     GpuRWBufferRef<uint> Coverage;
     uint First; uint Tasks; uint MaximumPrimitives; uint Tuning;
 };
+#if LUMYTE_SCANLINE_BATCH
+struct ScanlineBatchArguments2D
+{
+    GpuBufferRef<StrokeComputeArguments2D> Packets;
+    uint First; uint Count; uint Tasks; uint MaximumPrimitives;
+};
+ConstantBuffer<ScanlineBatchArguments2D> arguments;
+#else
 ConstantBuffer<StrokeComputeArguments2D> arguments;
+#endif
 // One workgroup owns a physical row. Only these shared ORs are atomic;
 // the final 16-sample mask has exactly one global writer per pixel.
 groupshared float crossings[2048];
@@ -18,24 +27,64 @@ groupshared uint4 selectedTask;
 void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex)
 {
     uint taskIndex=group.x+group.y*65535;
+#if LUMYTE_SCANLINE_BATCH
     if(taskIndex>=arguments.Tasks) return;
-    uint4 task;
-    if((arguments.Tuning&2)!=0)
+    uint low=0,high=arguments.Count;
+    while(low<high)
     {
-        if(lane==0)
+        uint middle=(low+high)/2;
+        uint end=arguments.Packets.Load(arguments.First+middle).MaximumPrimitives;
+        if(end<=taskIndex) low=middle+1; else high=middle;
+    }
+    StrokeComputeArguments2D work=arguments.Packets.Load(arguments.First+low);
+    uint previous=low==0 ? 0 : arguments.Packets.Load(arguments.First+low-1).MaximumPrimitives;
+    taskIndex-=previous;
+    uint padded=arguments.MaximumPrimitives;
+    uint4 task;
+    if(lane==0)
+    {
+        if((work.Tuning&2)!=0)
         {
-            // CPU supplies one visible interval per retained bucket/block, not one task per row.
-            uint count=asuint(arguments.Frame.Load(arguments.First).x);
+            uint count=asuint(work.Frame.Load(work.First).x);
             uint low=0,high=count;
             while(low<high)
             {
                 uint middle=(low+high)/2;
-                uint end=asuint(arguments.Frame.Load(arguments.First+1+middle).x);
+                uint end=asuint(work.Frame.Load(work.First+1+middle).x);
                 if(end<=taskIndex) low=middle+1; else high=middle;
             }
-            uint4 range=asuint(arguments.Frame.Load(arguments.First+1+low));
-            uint previous=low==0 ? 0 : asuint(arguments.Frame.Load(arguments.First+low).x);
-            task=asuint(arguments.Geometry.Load(range.z+taskIndex-previous));
+            uint4 range=asuint(work.Frame.Load(work.First+1+low));
+            uint previous=low==0 ? 0 : asuint(work.Frame.Load(work.First+low).x);
+            task=asuint(work.Geometry.Load(range.z+taskIndex-previous));
+            task.x=range.y;
+            task.y=uint(int(task.y)+int(range.w));
+        }
+        else task=asuint(work.Frame.Load(work.First+taskIndex));
+        selectedTask=task;
+    }
+    GroupMemoryBarrierWithGroupSync();
+    task=selectedTask;
+#else
+    StrokeComputeArguments2D work=arguments;
+    if(taskIndex>=work.Tasks) return;
+    uint padded=work.MaximumPrimitives;
+    uint4 task;
+    if((work.Tuning&2)!=0)
+    {
+        if(lane==0)
+        {
+            // CPU supplies one visible interval per retained bucket/block, not one task per row.
+            uint count=asuint(work.Frame.Load(work.First).x);
+            uint low=0,high=count;
+            while(low<high)
+            {
+                uint middle=(low+high)/2;
+                uint end=asuint(work.Frame.Load(work.First+1+middle).x);
+                if(end<=taskIndex) low=middle+1; else high=middle;
+            }
+            uint4 range=asuint(work.Frame.Load(work.First+1+low));
+            uint previous=low==0 ? 0 : asuint(work.Frame.Load(work.First+low).x);
+            task=asuint(work.Geometry.Load(range.z+taskIndex-previous));
             task.x=range.y;
             task.y=uint(int(task.y)+int(range.w));
             selectedTask=task;
@@ -43,13 +92,14 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex)
         GroupMemoryBarrierWithGroupSync();
         task=selectedTask;
     }
-    else task=asuint(arguments.Frame.Load(arguments.First+taskIndex));
+    else task=asuint(work.Frame.Load(work.First+taskIndex));
+#endif
     uint shape=task.x>>1;
     bool evenOdd=(task.x&1)!=0;
-    float4 bounds=arguments.Frame.Load(shape*7+2),clip=arguments.Frame.Load(shape*7+6);
-    uint width=uint(bounds.z),padded=arguments.MaximumPrimitives;
-    bool retained=(arguments.Tuning&1)!=0;
-    float2 shift=retained ? arguments.Frame.Load(shape*7).zw : float2(0,0);
+    float4 bounds=work.Frame.Load(shape*7+2),clip=work.Frame.Load(shape*7+6);
+    uint width=uint(bounds.z);
+    bool retained=(work.Tuning&1)!=0;
+    float2 shift=retained ? work.Frame.Load(shape*7).zw : float2(0,0);
     for(uint x=lane;x<width;x+=128) hits[x].store(0);
     GroupMemoryBarrierWithGroupSync();
     for(uint sy=0;sy<4;sy++)
@@ -66,11 +116,11 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex)
                 uint edgeIndex;
                 if(retained)
                 {
-                    uint4 packed=(task.z&0x80000000u)!=0 ? asuint(arguments.Geometry.Load(reference/4)) : asuint(arguments.Frame.Load(reference/4));
+                    uint4 packed=(task.z&0x80000000u)!=0 ? asuint(work.Geometry.Load(reference/4)) : asuint(work.Frame.Load(reference/4));
                     edgeIndex=packed[reference%4];
                 }
-                else edgeIndex=asuint(arguments.Frame.Load(reference).x);
-                float4 edge=arguments.Geometry.Load(edgeIndex)+shift.xyxy;
+                else edgeIndex=asuint(work.Frame.Load(reference).x);
+                float4 edge=work.Geometry.Load(edgeIndex)+shift.xyxy;
                 if((edge.y<=sampleY && edge.w>sampleY)||(edge.w<=sampleY && edge.y>sampleY))
                 {
                     x=edge.x+(sampleY-edge.y)*(edge.z-edge.x)/(edge.w-edge.y);
@@ -165,22 +215,22 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex)
         }
         GroupMemoryBarrierWithGroupSync();
     }
-    if((arguments.Tuning&4)!=0)
+    if((work.Tuning&4)!=0)
     {
         for(uint x=lane*2;x<width;x+=256)
         {
-            uint address=scanlinePackedAddress(arguments.Coverage,shape,uint2(x,task.y-uint(bounds.y)));
+            uint address=scanlinePackedAddress(work.Coverage,shape,uint2(x,task.y-uint(bounds.y)));
             if(address<ScanlineEmpty)
             {
                 uint second=x+1<width ? hits[x+1].load() : 0;
-                arguments.Coverage.Store(address,hits[x].load()|(second<<16));
+                work.Coverage.Store(address,hits[x].load()|(second<<16));
             }
         }
     }
     else
     {
-        uint2 atlas=uint2(arguments.Frame.Load(shape*7+3).xy);
+        uint2 atlas=uint2(work.Frame.Load(shape*7+3).xy);
         for(uint x=lane;x<width;x+=128)
-            arguments.Coverage.Store((atlas.y+task.y-uint(bounds.y))*2048+atlas.x+x,hits[x].load());
+            work.Coverage.Store((atlas.y+task.y-uint(bounds.y))*2048+atlas.x+x,hits[x].load());
     }
 }

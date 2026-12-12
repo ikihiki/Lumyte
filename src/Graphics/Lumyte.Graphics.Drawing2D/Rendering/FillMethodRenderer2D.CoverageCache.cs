@@ -148,12 +148,14 @@ internal sealed partial class FillMethodRenderer2D
 
     private void CompleteCoverageCache()
     {
+        _coverageWaveCommands = null;
         foreach (ScanlineBatch batch in _scanlineBatches)
         {
             if (batch.Coverage is { Recorded: true } cached)
             {
                 cached.Ready = true;
                 cached.Recorded = false;
+                cached.PrecomputedCommands = null;
             }
         }
     }
@@ -194,6 +196,8 @@ internal sealed partial class FillMethodRenderer2D
         internal IGpuRef<Vector4>? FrameRead { get; set; }
 
         internal IGpuRef<uint>? Read { get; set; }
+
+        internal IGraphicsCommandBuffer? PrecomputedCommands { get; set; }
 
         internal bool Used { get; set; }
 

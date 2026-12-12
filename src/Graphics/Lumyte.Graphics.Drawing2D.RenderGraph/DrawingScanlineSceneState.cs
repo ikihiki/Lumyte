@@ -19,6 +19,7 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
     private readonly Dictionary<DrawingNodeId2D, Asset> _nodes = [];
     private readonly HashSet<DrawingNodeId2D> _visible = [];
     private readonly List<IDisposable> _sharedGrowth = [];
+    private readonly List<CoverageWaveOwner> _coverageWaves = [];
     private DrawingScene2D? _scene;
     private FillMethodRenderer2D? _sharedFill;
     private StrokeMethodRenderer2D? _sharedStroke;
@@ -26,6 +27,7 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
     private IDisposable? _sharedBudget;
     private long _strokeScratchBytes;
     private long _coverageCacheBytes;
+    private bool _coverageWavesUnsupported;
     private Admission? _admission;
     private IGraphicsCommandBuffer? _recorded;
 
@@ -46,6 +48,7 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
             _scene = null;
         }
 
+        ClearCoverageWaves();
         foreach (Asset asset in _nodes.Values)
         {
             asset.Dispose();
@@ -84,6 +87,11 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
                 request.Asset!.Renderer.CompleteSceneFrame();
             }
 
+            foreach (FillMethodRenderer2D.CoverageWave wave in admission.Waves)
+            {
+                wave.Reset();
+            }
+
             admission.Completed = true;
             WriteCoverageDiagnostics(admission);
         }
@@ -102,6 +110,7 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
                 _scene.NodeInvalidated -= Remove;
             }
 
+            ClearCoverageWaves();
             foreach (DrawingNodeId2D node in _nodes.Keys.ToArray())
             {
                 Remove(node);
@@ -117,6 +126,7 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
             _scene = source.Scene;
             _scene.NodeInvalidated += Remove;
             _description = description;
+            _coverageWavesUnsupported = false;
         }
 
         IReadOnlyList<DrawingSceneEntry2D> entries = source.Entries;
@@ -152,6 +162,11 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
         {
             admission = new(this, builder.Device!, target, builder);
             _admission = admission;
+            if (_coverageCacheLimit != 0)
+            {
+                admission.CoveragePass = builder.AddPass("drawing2d.scanline-coverage", context => admission.RecordCoverage(context.Commands));
+            }
+
             builder.Retain(admission);
         }
 
@@ -183,6 +198,11 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
                 request.ComputeBatches = asset.Renderer.CoverageComputeBatches;
                 request.Dispatches = asset.Renderer.CoverageDispatches;
             }).UseTexture(texture, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorRead | ResourceAccess.ColorWrite));
+            if (admission.CoveragePass is { } coveragePass)
+            {
+                request.Pass.DependsOn(coveragePass);
+            }
+
             admission.Requests.Add(request);
         }
     }
@@ -388,6 +408,7 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
 
     private bool ReleaseCoverageAssets()
     {
+        bool waves = ClearCoverageWaves();
         DrawingNodeId2D[] nodes = _nodes.Where(pair => pair.Value.CoverageBudget is not null).Select(pair => pair.Key).ToArray();
         foreach (DrawingNodeId2D node in nodes)
         {
@@ -396,7 +417,7 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
             Remove(node);
         }
 
-        return nodes.Length != 0;
+        return waves || nodes.Length != 0;
     }
 
     private IDisposable? TryReserveCoverage(long bytes)
@@ -419,6 +440,67 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
 
         _coverageCacheBytes += bytes;
         return new CoverageReservation(this, budget, bytes);
+    }
+
+    private async ValueTask PrepareCoverageWavesAsync(Admission admission, IReadOnlyList<Request> live, IGraphicDevice device, CancellationToken token)
+    {
+        int capacity = FillMethodRenderer2D.CoverageWave.MaximumCapacity(device);
+        if (capacity < 2 || _coverageWavesUnsupported)
+        {
+            return;
+        }
+
+        FillMethodRenderer2D.CoverageWork[] work = live.Select(request => request.Asset!.Renderer).Distinct().SelectMany(renderer => renderer.PendingCoverageWork()).ToArray();
+        for (int first = 0, slot = 0; first + 1 < work.Length && slot < 32; first += capacity, slot++)
+        {
+            if (slot == _coverageWaves.Count)
+            {
+                long bytes = FillMethodRenderer2D.CoverageWave.BudgetBytes(capacity);
+                IDisposable? budget = TryReserveCoverage(bytes);
+                if (budget is null)
+                {
+                    break;
+                }
+
+                try
+                {
+                    _coverageWaves.Add(new(_sharedFill!.CreateCoverageWave(capacity), budget, bytes));
+                }
+                catch (NotSupportedException)
+                {
+                    budget.Dispose();
+                    _coverageWavesUnsupported = true;
+                    break;
+                }
+                catch
+                {
+                    budget.Dispose();
+                    throw;
+                }
+            }
+
+            FillMethodRenderer2D.CoverageWave wave = _coverageWaves[slot].Wave;
+            if (await wave.PrepareAsync(work.AsSpan(first, Math.Min(capacity, work.Length - first)).ToArray(), token).ConfigureAwait(false))
+            {
+                admission.Waves.Add(wave);
+                admission.SharedBatches += wave.WorkCount;
+                admission.SharedDispatches += wave.DispatchCount;
+                admission.SharedPacketUploadBytes += wave.PacketUploadBytes;
+            }
+        }
+    }
+
+    private bool ClearCoverageWaves()
+    {
+        bool hadWaves = _coverageWaves.Count != 0;
+        foreach (CoverageWaveOwner wave in _coverageWaves)
+        {
+            wave.Wave.Dispose();
+            wave.Budget.Dispose();
+        }
+
+        _coverageWaves.Clear();
+        return hadWaves;
     }
 
     private void WriteCoverageDiagnostics(Admission admission)
@@ -447,6 +529,11 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
             retainedAssets = _nodes.Count,
             limitBytes = _coverageCacheLimit,
             admissionRetries = admission.Retries,
+            sharedDispatches = admission.SharedDispatches,
+            sharedBatches = admission.SharedBatches,
+            sharedPacketUploadBytes = admission.SharedPacketUploadBytes,
+            wavePoolBytes = _coverageWaves.Sum(wave => wave.Bytes),
+            wavePoolCount = _coverageWaves.Count,
         });
         File.AppendAllText(path, diagnostic + Environment.NewLine);
     }
@@ -484,6 +571,8 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
             }
         }
     }
+
+    private sealed record CoverageWaveOwner(FillMethodRenderer2D.CoverageWave Wave, IDisposable Budget, long Bytes);
 
     private sealed record Asset(FillMethodRenderer2D Renderer, IDisposable Budget, ulong Content, ulong Property, Path2D? Clip, FillRule2D ClipRule, Rect2D? LocalBounds, Matrix3x2? LocalTransform, bool Placed, Matrix3x2 Inverse, float PreparedScale, float PixelScale) : IDisposable
     {
@@ -523,6 +612,16 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
         internal WeakReference<GraphicsPipelineBuilder> Builder { get; } = new(builder);
 
         internal List<Request> Requests { get; } = [];
+
+        internal List<FillMethodRenderer2D.CoverageWave> Waves { get; } = [];
+
+        internal GraphicsPipelinePass? CoveragePass { get; set; }
+
+        internal int SharedDispatches { get; set; }
+
+        internal int SharedBatches { get; set; }
+
+        internal long SharedPacketUploadBytes { get; set; }
 
         internal bool Completed { get; set; }
 
@@ -582,6 +681,11 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
                 }
             }
 
+            if (cacheAllowed)
+            {
+                await state.PrepareCoverageWavesAsync(this, live, device, cancellationToken).ConfigureAwait(false);
+            }
+
             if (diagnostics is not null)
             {
                 File.AppendAllText(diagnosticPath!, JsonSerializer.Serialize(new { completedTimestamp = Stopwatch.GetTimestamp(), requests = diagnostics }) + Environment.NewLine);
@@ -592,10 +696,24 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
         {
             if (!Completed)
             {
+                state.ClearCoverageWaves();
                 foreach (Request request in Requests.Where(request => request.Asset is not null))
                 {
                     state.Remove(request.Entry.Node);
                 }
+            }
+        }
+
+        internal void RecordCoverage(IGraphicsCommandBuffer commands)
+        {
+            foreach (FillMethodRenderer2D renderer in Requests.Where(request => request.Asset is not null).Select(request => request.Asset!.Renderer).Distinct())
+            {
+                renderer.ResetCoverageStatistics();
+            }
+
+            foreach (FillMethodRenderer2D.CoverageWave wave in Waves)
+            {
+                wave.Record(commands);
             }
         }
     }

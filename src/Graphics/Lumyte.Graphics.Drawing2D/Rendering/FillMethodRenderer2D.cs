@@ -244,7 +244,11 @@ internal sealed partial class FillMethodRenderer2D : IDisposable
 
     internal async Task RecordPreparedAsync(IGraphicsCommandBuffer commands, IGraphicsTextureView view, Matrix3x2 presentation, ScissorRect? clip = null)
     {
-        CoverageCacheHits = CoverageComputeBatches = CoverageDispatches = 0;
+        if (!ReferenceEquals(_coverageWaveCommands, commands))
+        {
+            ResetCoverageStatistics();
+        }
+
         if (clip is { Width: 0 } or { Height: 0 })
         {
             return;
@@ -253,27 +257,12 @@ internal sealed partial class FillMethodRenderer2D : IDisposable
         _presentationClip = clip;
         _frameOutputView = view;
         _presentation = presentation;
-        if (_geometryCopyCount != 0)
-        {
-            var read = new BarrierScope(PipelineStage.ComputeShader, ResourceAccess.ShaderRead);
-            var write = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyWrite);
-            commands.Barrier(new BufferBarrierDesc<Vector4> { Buffer = _geometryData!.SliceElements(0, _geometryData.Count), Before = _geometryUsed ? read : default, After = write });
-            commands.CopyBuffer(_geometryUpload!.SliceElements((ulong)_geometryCopyFirst, (ulong)_geometryCopyCount), _geometryData.SliceElements((ulong)_geometryCopyFirst, (ulong)_geometryCopyCount));
-            commands.Barrier(new BufferBarrierDesc<Vector4> { Buffer = _geometryData.SliceElements(0, _geometryData.Count), Before = write, After = read });
-            _geometryUsed = true;
-            _geometryUploaded = _scanlineGeometry!.Data.Count;
-            _geometryCopyCount = 0;
-        }
-
-        if (_dataPending)
-        {
-            commands.CopyBuffer(_upload!.SliceElements(0, (ulong)_dataCount), _data!.SliceElements(0, (ulong)_dataCount));
-            commands.Barrier(new BufferBarrierDesc<Vector4> { Buffer = _data.SliceElements(0, _data.Count), Before = new(PipelineStage.Copy, ResourceAccess.CopyWrite), After = new(PipelineStage.VertexShader | PipelineStage.FragmentShader | PipelineStage.ComputeShader, ResourceAccess.ShaderRead) });
-            _dataPending = false;
-        }
+        RecordPreparedUploads(commands);
 
         await RecordPartsAsync(commands, view).ConfigureAwait(false);
     }
+
+    internal void ResetCoverageStatistics() => CoverageCacheHits = CoverageComputeBatches = CoverageDispatches = 0;
 
     internal void CompletePreparedFrame(IGraphicsSubmission submission)
     {
@@ -401,6 +390,30 @@ internal sealed partial class FillMethodRenderer2D : IDisposable
 
         var preparation = new FillMethodPreparation2D(_geometryMilliseconds, _candidatesMilliseconds, _commonMilliseconds, _buffersMilliseconds, changed ? _scanlineGeometry?.Hits ?? 0 : 0, changed ? _scanlineGeometry?.Builds ?? 0 : 0, _scanlineGeometry?.Bytes ?? 0, _geometryCopyCount * 16L, changed ? _dataCount * 16L : 0, changed ? _scanlineGeometry?.RowHits ?? 0 : 0, changed ? _scanlineGeometry?.RowBuilds ?? 0 : 0, _commonPreparation, changed ? _scanlineGeometry?.PlanHits ?? 0 : 0, changed ? _scanlineGeometry?.PlanBuilds ?? 0 : 0, _strokePlacementHits, changed ? _strokeGeometryCache?.Hits ?? 0 : 0, changed ? (_strokeGeometryCache?.Builds ?? 0) + _strokeUncachedBuilds : 0, changed ? _strokeGeometryCache?.PeakBytes ?? 0 : 0, changed ? _scanlineGeometry?.Evictions ?? 0 : 0, changed ? _scanlineGeometry?.Compactions ?? 0 : 0, changed ? (_strokeGeometryCache?.RegionBuilds ?? 0) + _strokeUncachedRegions : 0);
         return new(pixels, prepare, record, submit, frame, UploadBytes, DataBytes, ScratchBytes, GeometryCount, Candidates, preparation);
+    }
+
+    private void RecordPreparedUploads(IGraphicsCommandBuffer commands)
+    {
+        if (_geometryCopyCount != 0)
+        {
+            var read = new BarrierScope(PipelineStage.ComputeShader, ResourceAccess.ShaderRead);
+            var write = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyWrite);
+            commands.Barrier(new BufferBarrierDesc<Vector4> { Buffer = _geometryData!.SliceElements(0, _geometryData.Count), Before = _geometryUsed ? read : default, After = write });
+            commands.Barrier(new BufferBarrierDesc<Vector4> { Buffer = _geometryUpload!.SliceElements((ulong)_geometryCopyFirst, (ulong)_geometryCopyCount), Before = new(PipelineStage.Host | PipelineStage.Copy, ResourceAccess.HostWrite | ResourceAccess.CopyRead), After = new(PipelineStage.Copy, ResourceAccess.CopyRead) });
+            commands.CopyBuffer(_geometryUpload!.SliceElements((ulong)_geometryCopyFirst, (ulong)_geometryCopyCount), _geometryData.SliceElements((ulong)_geometryCopyFirst, (ulong)_geometryCopyCount));
+            commands.Barrier(new BufferBarrierDesc<Vector4> { Buffer = _geometryData.SliceElements(0, _geometryData.Count), Before = write, After = read });
+            _geometryUsed = true;
+            _geometryUploaded = _scanlineGeometry!.Data.Count;
+            _geometryCopyCount = 0;
+        }
+
+        if (_dataPending)
+        {
+            commands.Barrier(new BufferBarrierDesc<Vector4> { Buffer = _upload!.SliceElements(0, (ulong)_dataCount), Before = new(PipelineStage.Host | PipelineStage.Copy, ResourceAccess.HostWrite | ResourceAccess.CopyRead), After = new(PipelineStage.Copy, ResourceAccess.CopyRead) });
+            commands.CopyBuffer(_upload!.SliceElements(0, (ulong)_dataCount), _data!.SliceElements(0, (ulong)_dataCount));
+            commands.Barrier(new BufferBarrierDesc<Vector4> { Buffer = _data.SliceElements(0, _data.Count), Before = new(PipelineStage.Copy, ResourceAccess.CopyWrite), After = new(PipelineStage.VertexShader | PipelineStage.FragmentShader | PipelineStage.ComputeShader, ResourceAccess.ShaderRead) });
+            _dataPending = false;
+        }
     }
 
     private async Task RecordPartsAsync(IGraphicsCommandBuffer commands, IGraphicsTextureView outputView)
@@ -1010,9 +1023,9 @@ internal sealed partial class FillMethodRenderer2D : IDisposable
         {
             CoverageCacheHits++;
         }
-        else
+        else if (!ReferenceEquals(cached?.PrecomputedCommands, commands))
         {
-            var read = new BarrierScope(PipelineStage.FragmentShader, ResourceAccess.ShaderRead);
+            var read = new BarrierScope(PipelineStage.VertexShader | PipelineStage.FragmentShader, ResourceAccess.ShaderRead);
             var write = new BarrierScope(PipelineStage.ComputeShader, ResourceAccess.ShaderRead | ResourceAccess.ShaderWrite);
             IGraphicsBuffer<uint> coverage = cached?.Buffer ?? _coverage!;
             bool used = cached?.Used ?? _coverageState.Used;
@@ -1021,6 +1034,7 @@ internal sealed partial class FillMethodRenderer2D : IDisposable
             {
                 var copy = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyWrite);
                 commands.Barrier(new BufferBarrierDesc<uint> { Buffer = coverage.SliceElements(0, coverage.Count), Before = previous, After = copy });
+                commands.Barrier(new BufferBarrierDesc<uint> { Buffer = cached.Upload!.SliceElements(0, cached.Upload.Count), Before = new(PipelineStage.Host | PipelineStage.Copy, ResourceAccess.HostWrite | ResourceAccess.CopyRead), After = new(PipelineStage.Copy, ResourceAccess.CopyRead) });
                 commands.CopyBuffer(cached.Upload!.SliceElements(0, cached.Upload.Count), coverage.SliceElements(0, cached.Upload.Count));
                 previous = copy;
             }

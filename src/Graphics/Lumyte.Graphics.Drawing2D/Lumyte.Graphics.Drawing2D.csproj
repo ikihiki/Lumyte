@@ -33,6 +33,7 @@
     <SlangShader Include="Shaders/fill-fan.slang" ResourceName="Lumyte.Drawing2D.fill-fan" Stage="vertex" />
     <SlangShader Include="Shaders/fill-edge-compute.slang" ResourceName="Lumyte.Drawing2D.fill-edge-compute" Stage="compute" />
     <SlangShader Include="Shaders/fill-scanline-compute.slang" ResourceName="Lumyte.Drawing2D.fill-scanline-compute" Stage="compute" />
+    <SlangShader Include="Shaders/fill-scanline-compute.slang" ResourceName="Lumyte.Drawing2D.fill-scanline-batch-compute" Stage="compute" Defines="-DLUMYTE_SCANLINE_BATCH=1" />
     <SlangShader Include="Shaders/stroke-method-compute.slang" ResourceName="Lumyte.Drawing2D.stroke-compute" Stage="compute" />
     <SlangShader Include="Shaders/stroke-method-compute-resolve.slang" ResourceName="Lumyte.Drawing2D.stroke-compute-resolve-vertex" Stage="vertex" Defines="-DLUMYTE_VERTEX=1" />
     <SlangShader Include="Shaders/stroke-method-compute-resolve.slang" ResourceName="Lumyte.Drawing2D.stroke-compute-resolve-fragment" Stage="fragment" Defines="-DLUMYTE_VERTEX=0" />
