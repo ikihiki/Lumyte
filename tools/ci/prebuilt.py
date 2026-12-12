@@ -65,6 +65,11 @@ TREES = ('artifacts/text-parley/native', 'artifacts/text-parley/package',
          'artifacts/svg-usvg/native', 'artifacts/single-window-sample',
          'artifacts/diagnostics-ui-server', 'artifacts/browser',
          'artifacts/audio-execution-browser', 'artifacts/audio-browser')
+# Transfer restore metadata for trusted tools used by tests and MSBuildWorkspace.
+# Never allow arbitrary tools sources or private files into the payload.
+TOOL_PROJECTS = ('tools/shaders/Lumyte.ShaderCompiler',
+                 'tools/docs/Lumyte.Documentation.Site',
+                 'tools/markdown/Lumyte.Documentation.Generators')
 WGPU = {'liblumyte_wgpu_native.so', 'liblumyte_wgpu_native.dylib',
         'lumyte_wgpu_native.dll', 'provenance.json', 'WGPU-THIRD-PARTY-NOTICES.txt',
         'RUST-STANDARD-LIBRARY-NOTICES.html', 'webgpu.h'}
@@ -81,7 +86,7 @@ def allowed(name):
         return False
     q = p[1:]
     rel = '/'.join(q)
-    if len(q) >= 5 and q[:3] == ('tools', 'shaders', 'Lumyte.ShaderCompiler'):
+    if len(q) >= 5 and '/'.join(q[:3]) in TOOL_PROJECTS:
         return q[3] in ('bin', 'obj')
     if q and q[0] in ('build', 'src', 'tests', 'samples', 'benchmarks'):
         return any(x in ('bin', 'obj') for x in q[1:-1])
@@ -207,8 +212,7 @@ def require_package_root(assets, nuget, label, windows=None):
 
 def collect(root, nuget):
     paths = {}
-    for base in ('build', 'src', 'tests', 'samples', 'benchmarks',
-                 'tools/shaders/Lumyte.ShaderCompiler', 'artifacts'):
+    for base in ('build', 'src', 'tests', 'samples', 'benchmarks', *TOOL_PROJECTS, 'artifacts'):
         for directory, dirs, files in os.walk(root / base, followlinks=False):
             rel = Path(directory).relative_to(root).as_posix()
             if base == 'artifacts':

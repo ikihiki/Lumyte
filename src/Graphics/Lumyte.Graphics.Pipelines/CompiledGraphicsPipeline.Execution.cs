@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Pipelines;
@@ -64,7 +65,7 @@ public sealed partial class CompiledGraphicsPipeline
         private readonly GraphicsPreparationStep[] _initializers;
         private readonly GraphicsPipelineTemplateInstance[] _instances;
         private readonly string? _diagnosticPath = Environment.GetEnvironmentVariable("LUMYTE_GRAPH_RECORD_DIAGNOSTICS");
-        private readonly List<object> _diagnosticSteps = [];
+        private readonly List<(string Kind, string Name, double Milliseconds)> _diagnosticSteps = [];
         private int _entered;
         private GraphicsPipelinePreparationContext? _context;
 
@@ -200,7 +201,26 @@ public sealed partial class CompiledGraphicsPipeline
 
             if (_diagnosticPath is not null)
             {
-                File.AppendAllText(_diagnosticPath, JsonSerializer.Serialize(new { completedTimestamp = Stopwatch.GetTimestamp(), steps = _diagnosticSteps }) + Environment.NewLine);
+                using var stream = new MemoryStream();
+                using (var writer = new Utf8JsonWriter(stream))
+                {
+                    writer.WriteStartObject();
+                    writer.WriteNumber("completedTimestamp", Stopwatch.GetTimestamp());
+                    writer.WriteStartArray("steps");
+                    foreach ((string Kind, string Name, double Milliseconds) step in _diagnosticSteps)
+                    {
+                        writer.WriteStartObject();
+                        writer.WriteString("kind", step.Kind);
+                        writer.WriteString("name", step.Name);
+                        writer.WriteNumber("milliseconds", step.Milliseconds);
+                        writer.WriteEndObject();
+                    }
+
+                    writer.WriteEndArray();
+                    writer.WriteEndObject();
+                }
+
+                File.AppendAllText(_diagnosticPath, Encoding.UTF8.GetString(stream.ToArray()) + Environment.NewLine);
             }
         }
 
@@ -301,7 +321,7 @@ public sealed partial class CompiledGraphicsPipeline
         {
             if (_diagnosticPath is not null)
             {
-                _diagnosticSteps.Add(new { kind, name, milliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds });
+                _diagnosticSteps.Add((kind, name, Stopwatch.GetElapsedTime(started).TotalMilliseconds));
             }
         }
     }
