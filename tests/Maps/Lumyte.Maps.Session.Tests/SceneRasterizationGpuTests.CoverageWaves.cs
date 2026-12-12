@@ -112,7 +112,7 @@ public sealed partial class SceneRasterizationGpuTests
                     }
 
                     long bytes = stats.GetProperty("wavePoolBytes").GetInt64();
-                    return (bytes, stats.GetProperty("wavePoolCount").GetInt32(), stats.GetProperty("retainedBytes").GetInt64() - bytes);
+                    return (bytes, stats.GetProperty("wavePoolCount").GetInt32(), stats.GetProperty("retainedBytes").GetInt64() - bytes - stats.GetProperty("reservedStrokeBytes").GetInt64());
                 }
             }
         }

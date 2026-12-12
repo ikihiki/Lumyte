@@ -298,8 +298,8 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
         if (_sharedFill is null)
         {
             _sharedFill = new(device, info, FillMethod2D.GpuScanline, tiling: _tiling);
-            _sharedStroke = new(device, info, StrokeRenderingMethod2D.GpuPatches);
-            _sharedBudget = _owner.ReserveRecording(_sharedFill.ScratchBytes + (2L * target.Description.Width * target.Description.Height * 4) + (2L * (long)_sharedFill.ProgressiveReadback.SizeInBytes) + _sharedStroke.ResidentBytes + 4096);
+            _sharedStroke = new(device, info, StrokeRenderingMethod2D.GpuPatches, prepareSceneCoverage: _coverageCacheLimit > 0);
+            _sharedBudget = _owner.ReserveRecording(_sharedFill.ScratchBytes + _sharedStroke.ResidentBytes + 4096);
             _strokeScratchBytes = _sharedStroke.ResidentBytes;
         }
 
@@ -409,7 +409,7 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
     private bool ReleaseCoverageAssets()
     {
         bool waves = ClearCoverageWaves();
-        DrawingNodeId2D[] nodes = _nodes.Where(pair => pair.Value.CoverageBudget is not null).Select(pair => pair.Key).ToArray();
+        DrawingNodeId2D[] nodes = _nodes.Where(pair => pair.Value.CoverageBudget is not null || pair.Value.Renderer.StrokeBatches.Any(batch => batch.CachedStrokeBytes != 0)).Select(pair => pair.Key).ToArray();
         foreach (DrawingNodeId2D node in nodes)
         {
             // CPU metadata and GPU coverage always leave together. The current
@@ -519,6 +519,11 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
             dispatches = admission.Requests.Sum(request => request.Dispatches),
             retainedBytes = _coverageCacheBytes,
             maskBytes = _nodes.Values.Sum(asset => asset.Renderer.CachedCoverageBytes),
+            reservedStrokeBytes = _nodes.Values.Sum(asset => asset.Renderer.StrokeBatches.Sum(batch => batch.ReservedStrokeBytes)),
+            cachedStrokeBytes = _nodes.Values.Sum(asset => asset.Renderer.StrokeBatches.Sum(batch => batch.CachedStrokeBytes)),
+            requestedStrokeBytes = _nodes.Values.Sum(asset => asset.Renderer.StrokeBatches.Sum(batch => batch.RequestedStrokeBytes)),
+            strokeMaskHits = admission.Requests.Where(request => request.Recorded).Sum(request => request.Asset!.Renderer.StrokeBatches.Sum(batch => batch.StrokeMaskHits)),
+            strokeMaskPasses = admission.Requests.Where(request => request.Recorded).Sum(request => request.Asset!.Renderer.StrokeBatches.Sum(batch => batch.StrokeMaskPasses)),
             densePackedBytes = _nodes.Values.Sum(asset => asset.Renderer.DenseCoverageBytes),
             emptyTiles = _nodes.Values.Sum(asset => asset.Renderer.CoverageEmptyTiles),
             fullTiles = _nodes.Values.Sum(asset => asset.Renderer.CoverageFullTiles),
@@ -577,6 +582,8 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
     private sealed record Asset(FillMethodRenderer2D Renderer, IDisposable Budget, ulong Content, ulong Property, Path2D? Clip, FillRule2D ClipRule, Rect2D? LocalBounds, Matrix3x2? LocalTransform, bool Placed, Matrix3x2 Inverse, float PreparedScale, float PixelScale) : IDisposable
     {
         internal IDisposable? CoverageBudget { get; set; }
+
+        internal bool StrokeCoverageChecked { get; set; }
 
         public void Dispose()
         {
@@ -684,6 +691,31 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
             if (cacheAllowed)
             {
                 await state.PrepareCoverageWavesAsync(this, live, device, cancellationToken).ConfigureAwait(false);
+
+                // Fill masks and shared dispatch storage take priority. Spend the
+                // remaining budget on small pages to avoid repeated scratch clears.
+                if (state._coverageCacheLimit > state._coverageCacheBytes)
+                {
+                    List<StrokeMethodRenderer2D>? strokes = null;
+                    foreach (Request request in live)
+                    {
+                        Asset asset = request.Asset!;
+                        if (!asset.StrokeCoverageChecked && asset.Renderer.StrokeBatches.Count != 0)
+                        {
+                            (strokes ??= []).AddRange(asset.Renderer.StrokeBatches);
+                            asset.StrokeCoverageChecked = true;
+                        }
+                    }
+
+                    if (strokes is not null)
+                    {
+                        foreach (StrokeMethodRenderer2D stroke in strokes.OrderBy(stroke => stroke.RequestedStrokeBytes))
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+                            stroke.EnableSceneCoverage(state.TryReserveCoverage);
+                        }
+                    }
+                }
             }
 
             if (diagnostics is not null)

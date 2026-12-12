@@ -249,7 +249,41 @@ and source/destination aliasing are rejected before facade declarations. Discard
 builder after command analysis or custom-composer failure. Low-level `AppendTo` and
 explicit caller-owned texture composition remain available for native interop.
 
-## Direct owned capacity, not renderer asset matching
+## Retained packet and coverage storage
+
+`PreparedContent` preserves painter order. Eligible runs of at least eight
+distance-image packets on DXIL and SPIR-V use a compact rectangle stream.
+The ordinary page streams are prepared on demand for incompatible or unbatched
+content. The renderer can release those streams after promotion once prior work
+finishes. The component selected in the builder handles unsupported commands.
+
+Each group binds rectangle records, a texture and sampler table, placements and
+ordered references. The renderer owns a shared six-index quad. A group can
+reserve up to 25% extra records and placements within device and memory limits.
+After the previous execution completes, a removed packet's interval can serve
+a new packet. A new packet object identifies the replacement. An addition using
+already bound images can fill a contiguous gap with one partial upload.
+Other additions can use ordinary pages or a rebuilt group. An exactly
+representable common translation of a retained sequence updates the draw
+arguments. Other transforms, clip changes and reordering use the placement
+and visibility streams.
+
+Device and staging pages are allocated separately by transfer type. A completed
+immutable upload returns its staging range. Several writes can share a mapping,
+and adjacent free intervals coalesce. Each arena keeps at most one empty standard
+page. Oversized empty pages are released. The mutable placement and visibility
+buffers keep their own staging capacity.
+
+`CreateGpuScanline(maxCachedCoverageBytes)` shares the optional budget across
+fill masks, dispatch storage and stroke masks. The renderer packs fill metadata
+into shared upload ranges and releases them after successful publication.
+A prepared GPU patch stroke can cache the count of covered samples on the
+local 4×4 grid in one R8 texel. A one-pixel margin preserves fractional camera
+sampling at region edges. The local clip and shape belong to the prepared
+asset. The renderer uses scratch storage on a miss or when the budget is zero.
+A scene using the caller's target allocates no private capture or readback image.
+
+## Renderer-owned capacity
 
 A renderer holds its own data references. Each ordered invocation has a separate
 allocator owner, with typed buffer lanes for element type, memory purpose, allowed
@@ -258,11 +292,10 @@ full declaration signature, descriptor dictionary, or inter-record table/view ca
 Policy/order changes regenerate all declarations and initialize current content;
 compatible physical capacity does not imply preserved content or a reused graph.
 
-Raw and reference-free generated buffers keep high-water capacity through
+Raw and generated buffers keep high-water capacity through
 `1 -> N -> smaller` requests. Growth replaces the physical allocation after all
-prior GPU/command use is complete. Buffers containing opaque references remain
-exact-sized because existing dependency metadata tracks the entire physical buffer;
-partial updates must not preserve stale tail references to retired tables. Image
+prior GPU and command use is complete. Reference-bearing buffers expose only
+the active range. Dependency tracking ignores stale references beyond it. Image
 extents/format/mips/layers/usage must match their physical allocation requirements,
 so changing them recreates that image rather than finding an old cached descriptor.
 Unused dedicated capacity remains budgeted until Reset or renderer disposal.
@@ -335,9 +368,8 @@ Unchanged successfully executed nodes upload/copy no geometry and rewrite no arg
 A changed node rebuilds and transfers its pages; this is **node/page granularity**,
 not a per-command or byte-minimal edit algorithm. Reordering unchanged nodes changes
 draw order without geometry transfers; removing nodes releases their storage.
-Growth can replace backing buffers, and reference-bearing arrays remain exact-sized
-so removed opaque references cannot survive in unused tails. New/reset buffers are
-fully uploaded. Root/uniform/driver uploads and other immediate/effect stages are
+Growth can replace backing buffers. The renderer initializes the active range of
+new or reset buffers before use. Root/uniform/driver uploads and other immediate/effect stages are
 separate: zero geometry transfers is not a promise of zero whole-pipeline work.
 
 Retained native argument pages own raw registrations. Each execution receives fresh

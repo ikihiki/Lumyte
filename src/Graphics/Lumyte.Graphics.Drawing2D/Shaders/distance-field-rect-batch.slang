@@ -33,6 +33,7 @@ struct DistanceFieldRectangleBatch2D {
     float2 TargetSize;
     uint FirstReference;
     uint Padding;
+    float4 Translation;
 };
 ConstantBuffer<DistanceFieldRectangleBatch2D> batchArguments;
 
@@ -56,6 +57,7 @@ DistanceFieldRectangleVaryings main(uint vertex:SV_VertexID,uint instance:SV_Ins
     DistanceFieldRectangleReference2D selected=batchArguments.References.Load(referenceIndex);
     DistanceFieldRectangleRecord2D record=batchArguments.Records.Load(selected.Record);
     DistanceFieldRectanglePlacement2D range=batchArguments.Placements.Load(selected.Placement);
+    range.PlacementOffset.xy+=batchArguments.Translation.xy;
     float2 cornerPosition=float2(vertex%2,vertex/2);
     float2 lower=float2(3.402823e38),upper=-lower;
     for(uint corner=0;corner<4;corner++) {
@@ -134,6 +136,7 @@ float rectangleDistance(DistanceFieldRectangleRecord2D record,float4 distances,f
 float4 main(DistanceFieldRectangleVaryings input):SV_Target0 {
     DistanceFieldRectangleRecord2D record=batchArguments.Records.Load(input.RecordPlacement.x);
     DistanceFieldRectanglePlacement2D range=batchArguments.Placements.Load(input.RecordPlacement.y);
+    range.PlacementOffset.xy+=batchArguments.Translation.xy;
     float2 origin=floor(input.Position.xy);
     float2 viewport=float2(dot(origin+0.5,range.ViewportLinear.xz),dot(origin+0.5,range.ViewportLinear.yw))+range.PlacementOffset.zw;
     float2 clipExtent=0.5*float2(abs(range.ViewportLinear.x)+abs(range.ViewportLinear.z),abs(range.ViewportLinear.y)+abs(range.ViewportLinear.w));

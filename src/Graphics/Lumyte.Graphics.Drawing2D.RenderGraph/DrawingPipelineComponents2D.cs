@@ -24,8 +24,8 @@ public static class DrawingPipelineComponents2D
         return new(owner => new DrawingRasterCacheSceneState2D(owner, new DrawingScanlineSceneState(owner, tiling)));
     }
 
-    /// <summary>Creates scanline fills with optional persistent local coverage masks.</summary>
-    /// <param name="maxCachedCoverageBytes">Per-component optional mask and bookkeeping budget, from zero to 64 MiB.</param>
+    /// <summary>Creates scanline fills and GPU patch strokes with optional local coverage masks.</summary>
+    /// <param name="maxCachedCoverageBytes">Shared budget for fill and stroke masks, dispatch storage and bookkeeping, from zero to 64 MiB.</param>
     /// <param name="tiling">Optional physical screen tiles for ordered coverage resolve.</param>
     /// <returns>A component retaining completed local masks with their prepared CPU assets.</returns>
     /// <remarks>Storage is also charged to the session resident budget. Reserve sufficient session headroom for other components and graph resources; zero preserves scratch-only behavior. Unsupported fills and strokes keep their existing components.</remarks>
