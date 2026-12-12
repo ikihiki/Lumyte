@@ -297,7 +297,7 @@ public sealed partial class SceneRasterizationGpuTests
 
         internal static void Set(int mode)
         {
-            Environment.SetEnvironmentVariable(_variables[0], mode == 0 ? "Scalar" : mode == 1 ? "Page" : null);
+            Environment.SetEnvironmentVariable(_variables[0], mode switch { 0 => "Scalar", 1 => "Page", 6 => null, _ => "Batch" });
             Environment.SetEnvironmentVariable(_variables[1], mode == 3 ? "0" : null);
             Environment.SetEnvironmentVariable(_variables[2], mode < 2 || mode == 4 ? "1" : null);
             Environment.SetEnvironmentVariable(_variables[3], mode == 5 ? "Aabb" : null);
@@ -308,10 +308,10 @@ public sealed partial class SceneRasterizationGpuTests
     {
         private readonly IGraphicDevice _device;
         private readonly DrawingPipelineResources2D _resources;
-        private readonly GraphicsPipelineSession[] _sessions = new GraphicsPipelineSession[6];
-        private readonly DrawingRenderer2D[] _renderers = new DrawingRenderer2D[6];
-        private readonly IGraphicsTexture[] _targets = new IGraphicsTexture[6];
-        private readonly bool[] _readBack = new bool[6];
+        private readonly GraphicsPipelineSession[] _sessions = new GraphicsPipelineSession[7];
+        private readonly DrawingRenderer2D[] _renderers = new DrawingRenderer2D[7];
+        private readonly IGraphicsTexture[] _targets = new IGraphicsTexture[7];
+        private readonly bool[] _readBack = new bool[7];
         private readonly PacketDrawEvents _events = new();
         private readonly PacketCompactEvents _compactEvents = new();
         private readonly TextureDesc _description = new() { Width = 129, Height = 97, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.RenderAttachment | TextureUsage.CopySource };
@@ -355,9 +355,9 @@ public sealed partial class SceneRasterizationGpuTests
         internal async Task<PacketParityResult> CompareAsync(DrawingScene2D scene, string stage)
         {
             byte[]? expected = null, actual = null;
-            int[] draws = new int[6];
-            int[] compactBuilds = new int[6];
-            foreach (int mode in new[] { 0, 1, 4, 5, 2, 3 })
+            int[] draws = new int[7];
+            int[] compactBuilds = new int[7];
+            foreach (int mode in new[] { 0, 1, 4, 5, 2, 3, 6 })
             {
                 PacketParityModes.Set(mode);
                 _events.Reset();
@@ -379,6 +379,11 @@ public sealed partial class SceneRasterizationGpuTests
                 else
                 {
                     Assert.Equal(0, _compactEvents.Created);
+                }
+
+                if (mode is 0 or 1 or 3 or 6)
+                {
+                    Assert.Equal(0, _compactEvents.BatchCreated);
                 }
 
                 if (expected is null)
@@ -417,6 +422,7 @@ public sealed partial class SceneRasterizationGpuTests
                 }
             }
 
+            Assert.Equal(draws[1], draws[6]);
             return new(actual!, draws[0], draws[1], draws[2], draws[3], draws[4], compactBuilds[2], compactBuilds[5]);
         }
 
@@ -444,7 +450,7 @@ public sealed partial class SceneRasterizationGpuTests
                 {
                     stage,
                     mode,
-                    modeName = mode switch { 0 => "Scalar", 1 => "Page", 2 => "ActualQuadBatch", 3 => "ZeroBudget", 4 => "LegacyBatch", _ => "CompactAabbBatch" },
+                    modeName = mode switch { 0 => "Scalar", 1 => "Page", 2 => "ActualQuadBatch", 3 => "ZeroBudget", 4 => "LegacyBatch", 5 => "CompactAabbBatch", _ => "DefaultPage" },
                     width = _description.Width,
                     height = _description.Height,
                     format = "RGBA8 sRGB",
@@ -468,7 +474,13 @@ public sealed partial class SceneRasterizationGpuTests
     {
         internal int Created { get; private set; }
 
-        internal void Reset() => Created = 0;
+        internal int BatchCreated { get; private set; }
+
+        internal void Reset()
+        {
+            Created = 0;
+            BatchCreated = 0;
+        }
 
         protected override void OnEventSourceCreated(EventSource source)
         {
@@ -483,6 +495,10 @@ public sealed partial class SceneRasterizationGpuTests
             if (data.EventName == "PacketCompactBatchCreated")
             {
                 Created++;
+            }
+            else if (data.EventName == "PacketBatchCreated")
+            {
+                BatchCreated++;
             }
         }
     }

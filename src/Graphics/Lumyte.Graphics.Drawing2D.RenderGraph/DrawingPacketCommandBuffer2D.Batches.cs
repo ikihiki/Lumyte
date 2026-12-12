@@ -7,7 +7,9 @@ namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 internal sealed partial class DrawingPacketCommandBuffer2D
 {
     private const int MaximumCohortPages = 256;
-    private readonly bool _batchDraw = Environment.GetEnvironmentVariable("LUMYTE_PACKET_DRAW_MODE") is not ("Page" or "Scalar");
+
+    // Cross-page batching remains opt-in until its graph preparation cost improves Map frame time.
+    private readonly bool _batchDraw = Environment.GetEnvironmentVariable("LUMYTE_PACKET_DRAW_MODE") == "Batch";
     private readonly long _maximumBatchBytes = maximumBatchBytes ?? BatchByteLimit();
     private readonly List<BatchCohort> _cohorts = [];
     private long _batchBytes;
