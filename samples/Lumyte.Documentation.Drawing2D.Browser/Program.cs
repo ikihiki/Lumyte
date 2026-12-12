@@ -8,7 +8,7 @@ using Lumyte.Graphics.Browser;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Mathematics.Colors;
 
-namespace Lumyte.Documentation.Browser;
+namespace Lumyte.Documentation.Drawing2D.Browser;
 
 [SupportedOSPlatform("browser")]
 internal static partial class Program

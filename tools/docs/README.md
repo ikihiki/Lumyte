@@ -35,8 +35,6 @@ C#フェンスの本文はリンク変換の対象にせず、コード文字列
 ## 検証
 
 ```sh
-dotnet test tests/Tools/Lumyte.Documentation.Site.Tests -c Release
-dotnet test tests/Tools/Lumyte.Documentation.Generators.Tests -c Release
 dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
 npm ci --ignore-scripts --prefix tools/docs/browser-tests
 node tools/docs/deploy/validate.mjs artifacts/documentation-site
@@ -66,7 +64,6 @@ APIリファレンス生成は今回の移行には含めない。
 sectionのようなHTMLブロックは終了タグだけではMarkdownの解析へ戻らず、直後のC#フェンスを本文として取り込むため。
 Browser検証ではSignalsと2Dの各C#ブロックのDOM textContentを正本のフェンス本文と比較する。
 
-
 ## 実行例カード
 
 実行例はReactドキュメントのサンプルを参考に、ファイル名・コピー・折りたたみを持つ読み取り専用コードと、
@@ -83,3 +80,44 @@ Browser検証ではGPUCanvasContext.configure／getCurrentTextureを監査し、
 LinuxのCanvas提示検証はXvfb（xauthを含む）と--enable-gpuを使い、Vulkan surfaceを無効化しない。
 Dawnの描画が成功してもheadless compositorが白画面を返す構成を成功扱いしない。
 CIの既存imageにはnative runtimeのXvfbを使い、host fallbackではinstall-ci-runtime.sh nativeで準備する。
+
+## Signalsの入門ページ
+
+Signalsの概要とgetting-started／values／computed／effects／batchingを公開する。
+kind=signalsのコードをSource Generatorで独立したfactoryへ変換し、明示的なlumyte:verifyブロックだけをxUnitから実行する。
+Signals.BrowserはSignals.Examplesだけに依存し、GPU／Drawing2D／Slangを参照しない。
+サイト全体の--publish-browserは2D hostとSignals hostをそれぞれpublishする。
+既存の成果物を指定する場合は--browser-rootと--signals-browser-rootを使う。
+Signalの例だけのビルドにはサイト全体の生成は不要。
+Documentationのテストは1プロジェクトへ統合しており、テストをビルドする際はDrawing2DのSlang依存も必要。
+
+```sh
+dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
+dotnet publish samples/Lumyte.Documentation.Signals.Browser -c Release
+```
+
+Browser検証はnavigator.gpuを利用できないiframeで5つのSignalシナリオを実行し、本文コードの原文一致も検査する。
+型・メンバーの詳細はsrc/Core/Lumyte.SignalsのXMLコメントとREADMEに残し、利用者向けの文章を生成器の説明で埋めない。
+
+## プロジェクトの境界
+
+Documentationの.NETテストはtests/Tools/Lumyte.Documentation.Testsの一つにまとめる。
+内部はGenerators／Site／Signals／Drawing2Dのフォルダーで分類し、CIも一度のdotnet testで実行する。
+Wasmアプリはカテゴリごとに一つとし、Signals.BrowserとDrawing2D.Browserに分ける。
+各カテゴリの実行例はそれぞれの生成catalogから同じhostへ載せ、ページやサンプルごとのWasmプロジェクトは追加しない。
+
+## 利用者向けページの書き方
+
+機能ページは「短い説明 → 実行例 → 固有の注意点」の順にします。
+ビルド手順やhostの実装説明は本文で繰り返さず、この文書と各プロジェクトのREADMEへ集約します。
+`lumyte:verify`のC#は自動テストの正本として残し、サイトでは「検証コード」に折りたたみます。
+Signalsの例はSignalをローカル変数で使い、`preview.Text`／`preview.Button`で直接表示・操作へつなぎます。
+`preview.Own(effect)`は購読の破棄、`preview.Output(() => history)`はログ表示に使います。
+`preview`は生成器が用意する表示接続先です。モデルクラスや戻り値のラッパーは不要です。
+検証コードは同じスコープのSignalを直接更新・検証し、人が操作したプレビューとは状態を共有しません。
+
+Signalsを含む文書の検証は、次の統合プロジェクトで実行します。Drawing2DのビルドにはSlangが必要です。
+
+```sh
+dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
+```

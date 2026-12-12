@@ -2,7 +2,8 @@
 
 `docs/features/`の明示したMarkdownをAdditionalFilesとして読み、Source Generatorで実行例を生成する。
 このassemblyはxUnitへ依存せず、テスト側から同じ実装を呼び出す。
-Signalsは終了する実行例、矩形と円はfactoryと検証を分離した対話例である。
+このassemblyは矩形と円のfactoryと検証を扱う。
+Signalsは[専用の例assembly](../Lumyte.Documentation.Signals.Examples/README.md)へ分離し、Drawing2DやSlangなしで利用できる。
 Browser hostは別assemblyで、生成されたfactoryカタログを直接呼ぶ。
 
 ```sh

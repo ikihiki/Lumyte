@@ -17,16 +17,22 @@ public static class SiteBuilder
     {
         ["docs/README.md"] = "index.html",
         ["docs/features/signals/README.md"] = "features/signals/index.html",
+        ["docs/features/signals/getting-started.md"] = "features/signals/getting-started/index.html",
+        ["docs/features/signals/values.md"] = "features/signals/values/index.html",
+        ["docs/features/signals/computed.md"] = "features/signals/computed/index.html",
+        ["docs/features/signals/effects.md"] = "features/signals/effects/index.html",
+        ["docs/features/signals/batching.md"] = "features/signals/batching/index.html",
         ["docs/features/graphics/drawing2d/shapes.md"] = "features/graphics/drawing2d/shapes/index.html",
     };
 
     private static readonly MarkdownPipeline _pipeline = new MarkdownPipelineBuilder().UseAutoIdentifiers(AutoIdentifierOptions.GitHub).UsePipeTables().Build();
 
-    /// <summary>Generates the three documentation pages and copies a published browser application.</summary>
+    /// <summary>Generates documentation pages and copies published browser applications.</summary>
     /// <param name="root">Repository root.</param>
     /// <param name="commit">Full source SHA.</param>
     /// <param name="browserRoot">Published browser wwwroot, when drawing examples exist.</param>
-    public static void Build(string root, string commit, string? browserRoot = null)
+    /// <param name="signalsBrowserRoot">Published graphics-independent Signals host.</param>
+    public static void Build(string root, string commit, string? browserRoot = null, string? signalsBrowserRoot = null)
     {
         ValidateCommit(commit);
         string output = Path.Combine(root, "artifacts", "documentation-site");
@@ -58,6 +64,11 @@ public static class SiteBuilder
             if (markdown.Contains("kind=drawing2d", StringComparison.Ordinal) && browserRoot is null)
             {
                 throw new InvalidDataException("Interactive examples require --browser-root with a published .NET Browser host.");
+            }
+
+            if (markdown.Contains("kind=signals", StringComparison.Ordinal) && signalsBrowserRoot is null)
+            {
+                throw new InvalidDataException("Signal examples require --signals-browser-root with a published .NET Signals host.");
             }
 
             string target = Path.Combine(staging, Path.ChangeExtension(page.Value, ".md"));
@@ -152,6 +163,16 @@ public static class SiteBuilder
 
             CopyTree(browserRoot, Path.Combine(output, "interactive"));
         }
+
+        if (signalsBrowserRoot is not null)
+        {
+            if (!File.Exists(Path.Combine(signalsBrowserRoot, "index.html")) || !File.Exists(Path.Combine(signalsBrowserRoot, "_framework", "dotnet.js")))
+            {
+                throw new InvalidDataException("Signals browser root is not a published .NET application.");
+            }
+
+            CopyTree(signalsBrowserRoot, Path.Combine(output, "signals-preview"));
+        }
     }
 
     /// <summary>Rewrites documentation links, not source code, to published routes or commit-pinned GitHub.</summary>
@@ -202,6 +223,15 @@ public static class SiteBuilder
             // An HTML section is a CommonMark type-6 block: only a blank line ends it.
             // Preserve block boundaries so the next fence is parsed as C#, not raw HTML.
             edits.Add((block.Span.Start, block.Span.Length, "\n\n" + writer + "\n\n"));
+
+            if (block.Lines.ToString().Trim() == "<!-- lumyte:verify -->" && block.Parent is ContainerBlock parent)
+            {
+                int index = parent.IndexOf(block);
+                if (index + 1 < parent.Count && parent[index + 1] is FencedCodeBlock verification)
+                {
+                    edits.Add((verification.Span.End + 1, 0, "\n\n</details>\n\n"));
+                }
+            }
         }
 
         foreach (HtmlInline inline in document.Descendants<HtmlInline>())
@@ -280,13 +310,26 @@ public static class SiteBuilder
     {
         protected override void Write(HtmlRenderer renderer, HtmlBlock block)
         {
-            Match marker = Regex.Match(block.Lines.ToString().Trim(), "^<!-- lumyte:example id=([a-z][a-z0-9-]*) kind=drawing2d -->$", RegexOptions.CultureInvariant);
+            if (block.Lines.ToString().Trim() == "<!-- lumyte:verify -->" && block.Parent is ContainerBlock parent)
+            {
+                int index = parent.IndexOf(block);
+                if (index + 1 < parent.Count && parent[index + 1] is FencedCodeBlock)
+                {
+                    renderer.Write("<details class=\"example-verification\"><summary>検証コード</summary>");
+                }
+
+                return;
+            }
+
+            Match marker = Regex.Match(block.Lines.ToString().Trim(), "^<!-- lumyte:example id=([a-z][a-z0-9-]*) kind=(drawing2d|signals) -->$", RegexOptions.CultureInvariant);
             if (marker.Success)
             {
                 string key = source.Substring("docs/".Length) + "#" + marker.Groups[1].Value;
-                string url = "/interactive/index.html?example=" + Uri.EscapeDataString(key);
-                renderer.Write("<section class=\"example\"><button type=\"button\" data-example-src=\"").WriteEscape(url)
-                    .Write("\">実行</button><p>独立したC#／WebGPUの実行例です。WebGPU対応ブラウザーが必要です。</p></section>");
+                bool signals = marker.Groups[2].Value == "signals";
+                string url = (signals ? "/signals-preview/" : "/interactive/") + "index.html?example=" + Uri.EscapeDataString(key);
+                string hint = signals ? "独立したC# Signalsの実行例です。WebGPUは不要です。" : "独立したC#／WebGPUの実行例です。WebGPU対応ブラウザーが必要です。";
+                renderer.Write("<section class=\"example\" data-example-kind=\"").Write(signals ? "signals" : "drawing2d").Write("\"><button type=\"button\" data-example-src=\"").WriteEscape(url)
+                    .Write("\">実行</button><p>").WriteEscape(hint).Write("</p></section>");
             }
         }
     }

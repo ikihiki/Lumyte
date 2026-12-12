@@ -1,8 +1,9 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using Lumyte.Documentation.Site;
 using Xunit;
 
-namespace Lumyte.Documentation.Site.Tests;
+namespace Lumyte.Documentation.Tests.Site;
 
 /// <summary>Verifies .NET site rendering, code preservation and host embedding.</summary>
 public sealed class SiteBuilderTests
@@ -73,9 +74,24 @@ public sealed class SiteBuilderTests
         Assert.Equal(2, blocks.Count);
         Assert.Equal(Code, WebUtility.HtmlDecode(blocks[0].Groups[1].Value).TrimEnd('\r', '\n'));
         Assert.Equal(Verify, WebUtility.HtmlDecode(blocks[1].Groups[1].Value).TrimEnd('\r', '\n'));
+        Assert.Contains("<details class=\"example-verification\"><summary>検証コード</summary>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<details open", html, StringComparison.Ordinal);
+        Assert.Contains("</details>", html, StringComparison.Ordinal);
         Assert.Contains("<h3", html, StringComparison.Ordinal);
         Assert.DoesNotContain("<float>", html, StringComparison.Ordinal);
         Assert.DoesNotContain("```", html, StringComparison.Ordinal);
+    }
+
+    /// <summary>Signal examples use their own Wasm host without a WebGPU requirement.</summary>
+    [Fact]
+    public void SignalMarkersUseTheGraphicsIndependentHost()
+    {
+        const string Document = "<!-- lumyte:example id=counter kind=signals -->\n```csharp\nreturn null;\n```";
+        string html = Render(Document, "docs/features/signals/getting-started.md", Path.GetFullPath("."), Commit);
+        Assert.Contains("/signals-preview/index.html?example=features%2Fsignals%2Fgetting-started.md%23counter", html, StringComparison.Ordinal);
+        Assert.Contains("WebGPUは不要", html, StringComparison.Ordinal);
+        Assert.Contains("language-csharp", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("/interactive/", html, StringComparison.Ordinal);
     }
 
     /// <summary>Invalid SHA and repository-escaping links fail generation rather than emitting bad links.</summary>
@@ -97,6 +113,11 @@ public sealed class SiteBuilderTests
             Directory.CreateDirectory(Path.Combine(root, "docs/features/graphics/drawing2d"));
             File.WriteAllText(Path.Combine(root, "docs/README.md"), "# Home");
             File.WriteAllText(Path.Combine(root, "docs/features/signals/README.md"), "# Signals");
+            foreach (string page in new[] { "getting-started", "values", "computed", "effects", "batching" })
+            {
+                File.WriteAllText(Path.Combine(root, "docs/features/signals", page + ".md"), "# " + page);
+            }
+
             string shapes = Path.Combine(root, "docs/features/graphics/drawing2d/shapes.md");
             File.WriteAllText(shapes, "# Shapes");
             SiteBuilder.Build(root, Commit);

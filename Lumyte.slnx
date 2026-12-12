@@ -56,8 +56,10 @@
     <Project Path="benchmarks/Core/Lumyte.Worlds.Benchmark/Lumyte.Worlds.Benchmark.csproj" />
   </Folder>
   <Folder Name="/samples/">
-    <Project Path="samples/Lumyte.Documentation.Browser/Lumyte.Documentation.Browser.csproj" />
+    <Project Path="samples/Lumyte.Documentation.Drawing2D.Browser/Lumyte.Documentation.Drawing2D.Browser.csproj" />
     <Project Path="samples/Lumyte.Documentation.Examples/Lumyte.Documentation.Examples.csproj" />
+    <Project Path="samples/Lumyte.Documentation.Signals.Examples/Lumyte.Documentation.Signals.Examples.csproj" />
+    <Project Path="samples/Lumyte.Documentation.Signals.Browser/Lumyte.Documentation.Signals.Browser.csproj" />
     <Project Path="samples/Lumyte.Maps.Browser.Sample/Lumyte.Maps.Browser.Sample.csproj" />
     <Project Path="samples/Lumyte.Maps.Sample/Lumyte.Maps.Sample.csproj" />
     <Project Path="samples/Lumyte.UI.Layout.Sample/Lumyte.UI.Layout.Sample.csproj" />
@@ -299,9 +301,7 @@
     <Project Path="tests/Input/Lumyte.Input.Tests/Lumyte.Input.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Tools/">
-    <Project Path="tests/Tools/Lumyte.Documentation.Site.Tests/Lumyte.Documentation.Site.Tests.csproj" />
     <Project Path="tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.csproj" />
-    <Project Path="tests/Tools/Lumyte.Documentation.Generators.Tests/Lumyte.Documentation.Generators.Tests.csproj" />
     <Project Path="tests/Tools/Lumyte.Samples.Tests/Lumyte.Samples.Tests.csproj" />
     <Project Path="tests/Tools/Lumyte.Build.Tests/Lumyte.Build.Tests.csproj" />
     <Project Path="tests/Tools/Lumyte.TestRunner.Tests/Lumyte.TestRunner.Tests.csproj" />

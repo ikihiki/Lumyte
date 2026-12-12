@@ -41,16 +41,24 @@ Gitの履歴取得やネットワーク通信はlint中に行わない。浅いc
 [xUnitテスト](../../tests/Tools/Lumyte.Documentation.Tests/README.md)を通常のビルドで生成する。
 Pythonによる事前抽出・一時プロジェクト生成は不要。
 
-- [Signals](../../docs/features/signals/README.md): 3ブロックを一例として実行。
+- [Signals](../../docs/features/signals/README.md): 入門5ページのfactoryとシナリオを独立して実行。
 - [2D基本図形](../../docs/features/graphics/drawing2d/shapes.md): 矩形と円を独立した例として実行。
 
 ```sh
-dotnet test tests/Tools/Lumyte.Documentation.Generators.Tests -c Release
 dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
 ```
 
-前者はGeneratorそのものを検証し、後者は生成したFactを実行する。
-後者の製品ビルドにはSlangとその依存が必要で、既存native buildで準備する。
-両テストプロジェクトをsolutionとbuild/TestLanes.jsonへ登録し、CIでは既存CPUレーンで実行する。
-専用jobやnative build段階で同じCPUテストを重複実行しない。
-サイト内の描画ビュー・入力配送・プレビュー画像生成はまだ含めない。
+Documentation.Testsの一つで、生成器・サイト・各文書から生成したFactを検証する。
+統合テストのビルドにはDrawing2D用のSlangが必要だが、テスト本体はCPUで動く。
+Signalsの例assemblyとWasm hostは引き続きDrawing2D・Slang・GPUを要求しない。
+統合テストをsolutionとbuild/TestLanes.jsonへ一度だけ登録する。
+サイトのhost・表示・入力配送は[サイト基盤](../docs/README.md)のBrowser検証でも確認する。
+
+### Signalsの対話例
+
+kind=signalsではローカル変数をpreview.Text／Buttonへ直接接続する。サンプルに戻り値型やモデルクラスは不要。
+生成器がSignalPreviewCatalogへ登録し、verifyも同じローカル変数を直接参照できる。
+kind=drawing2dと同じく、各例にlumyte:verifyの明示ブロックが必要。
+factoryはサイトhostからも使用するが、verifyは生成したRunAsyncからだけ呼ぶ。
+Signals.ExamplesとSignals.BrowserはDrawing2Dを参照せず、Slangなしでビルドできる。
+テストはDocumentation.Testsへ統合している。

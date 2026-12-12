@@ -7,9 +7,8 @@
   </PropertyGroup>
   <ItemGroup>
     <CompilerVisibleProperty Include="LumyteDocumentationMode" />
-    <AdditionalFiles Include="../../docs/features/signals/README.md;../../docs/features/graphics/drawing2d/shapes.md" />
+    <AdditionalFiles Include="../../docs/features/graphics/drawing2d/shapes.md" />
     <ProjectReference Include="../../tools/markdown/Lumyte.Documentation.Generators/Lumyte.Documentation.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="../../src/Core/Lumyte.Signals/Lumyte.Signals.csproj" />
     <ProjectReference Include="../../src/Graphics/Lumyte.Graphics.Drawing2D/Lumyte.Graphics.Drawing2D.csproj" />
   </ItemGroup>
 </Project>

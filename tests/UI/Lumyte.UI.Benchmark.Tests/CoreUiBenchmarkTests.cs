@@ -172,7 +172,9 @@ public sealed class CoreUiBenchmarkTests
 
             Assert.Equal(reuse + (6 * (count - 1)), workload.Retention.ReusedRuns);
             Assert.Equal(compiled + 6, workload.Retention.CompiledRuns);
-            Assert.Equal(copies + 12, workload.Device.Counters.Copies);
+
+            // Each edit uploads one record stream; completed immutable numeric data is reused.
+            Assert.Equal(copies + 6, workload.Device.Counters.Copies);
             Assert.Equal(count * 10, workload.Device.DrawnInstances);
             await workload.StandardSimulatedAsync();
             Assert.Equal(count * 11, workload.Device.DrawnInstances);

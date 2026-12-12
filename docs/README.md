@@ -4,11 +4,11 @@
 
 機能ページに、説明・実行するC#・期待結果をまとめます。
 
-- [Signals：値・派生値・Batch・購読解除](features/signals/README.md)
+- [Signals：概要と5つの入門レッスン](features/signals/README.md)
 - [2D描画：矩形と円の独立した実行例](features/graphics/drawing2d/shapes.md)
 
-サイト生成は.NETで実行します。2Dのページは実行ボタンからC#／Wasmの独立した対話例を起動できます。
-WebGPU対応ブラウザーが必要です。GitHub上では通常のMarkdownとしてコードを読めます。
+サイト生成は.NETで実行します。Signalsと2Dのページは、実行ボタンからC#／Wasmの独立した対話例を起動できます。
+SignalsのプレビューにWebGPUは不要です。2DのプレビューにはWebGPU対応ブラウザーが必要です。GitHub上では通常のMarkdownとしてコードを読めます。
 
 ## 開発・設計
 
