@@ -90,16 +90,18 @@ try {
     }
     async function verifySignals() {
         for (const [page, id] of [['getting-started','counter'],['values','equality'],['computed','lazy'],['effects','observation'],['batching','coalesce']]) {
-            await call('Page.navigate', {url:origin+'/features/signals/'+page+'/'});
+            await call('Page.navigate', {url:origin+'/features/signals/'});
             await wait(`document.readyState==='complete' && document.querySelector('button[data-example-src]')`, 'Signal page ' + page);
-            await verifySourceCode('docs/features/signals/' + page + '.md');
+            await verifySourceCode('docs/features/signals/README.md');
+            assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('article a[href^="#"]')).filter(a => a.hash.length > 1 && !document.getElementById(decodeURIComponent(a.hash.slice(1)))).map(a => a.getAttribute('href'))`), [], 'Signals section links must resolve on the same page');
+            assert.equal(await evaluate(`document.querySelectorAll('details.example-verification').length`), 5, 'All five scenarios must be folded on the same page');
             assert.equal(await evaluate(`document.querySelector('details.example-verification')?.open`), false, 'Verification must be collapsed by default');
             assert.equal(await evaluate(`document.querySelector('details.example-verification pre')?.checkVisibility()`), false, 'Verification code must not occupy reading space');
             await evaluate(`document.querySelector('details.example-verification summary').click()`);
             assert.ok(await evaluate(`document.querySelector('details.example-verification pre').checkVisibility()`), 'Verification remains available on request');
             await evaluate(`document.querySelector('details.example-verification summary').click()`);
             await wait(`Boolean(document.querySelector('.example-header'))`, 'Signals playground');
-            await evaluate(`document.querySelector('button[data-example-src]').click()`);
+            await evaluate(`document.querySelector('button[data-example-src*="%23${id}"]').closest('.example').scrollIntoView({block:'center'}); document.querySelector('button[data-example-src*="%23${id}"]').click()`);
             const f = `document.querySelector('iframe')`;
             const s = `${f}.contentWindow.signalDocumentationState`;
             await wait(`(()=>{const status=${f}?.contentDocument?.querySelector('#status');if(status?.dataset.result==='failed')throw new Error(status.textContent);return status?.dataset.result==='ready';})()`, 'Signal runtime ' + id);
@@ -112,7 +114,7 @@ try {
             if (page === 'getting-started') {
                 assert.equal(await value('count'),'0');
                 await activate('increment'); assert.equal(await value('count'),'1');
-                await evaluate(`document.querySelector('button[data-example-src]').click()`);
+                await evaluate(`document.querySelector('button[data-example-src*="%23${id}"]').closest('.example').scrollIntoView({block:'center'}); document.querySelector('button[data-example-src*="%23${id}"]').click()`);
                 await wait(`${s}?.Values.count==='0'`, 'Signal restart creates fresh state');
                 await call('Emulation.setDeviceMetricsOverride', {width:390,height:844,deviceScaleFactor:2,mobile:true});
                 assert.ok(await evaluate(`document.documentElement.scrollWidth<=innerWidth+1`), 'Signal card must fit mobile');
@@ -139,6 +141,15 @@ try {
             signalResults.push({page, values:await evaluate(`${s}.Values`), webgpuAvailable:false});
             console.log('Signals page verified without WebGPU:', page);
         }
+        await call('Page.navigate', {url:origin+'/features/signals/'});
+        await wait(`document.readyState==='complete' && document.querySelectorAll('.example-header').length===5`, 'Five examples on one Signals page');
+        for (const id of ['counter', 'equality']) {
+            await evaluate(`document.querySelector('button[data-example-src*="%23${id}"]').closest('.example').scrollIntoView({block:'center'}); document.querySelector('button[data-example-src*="%23${id}"]').click()`);
+            await wait(`(()=>{const f=document.querySelector('button[data-example-src*="%23${id}"]').closest('.example').querySelector('iframe');return f?.contentWindow?.signalDocumentationState?.Values?.count==='0';})()`, 'Independent Signal example ' + id);
+        }
+        await evaluate(`(()=>{const f=document.querySelectorAll('.example iframe')[0];f.contentDocument.querySelector('button[data-action="+1"]').click();return f.contentWindow.documentationPending;})()`);
+        assert.equal(await evaluate(`document.querySelectorAll('.example iframe')[0].contentWindow.signalDocumentationState.Values.count`), '1');
+        assert.equal(await evaluate(`document.querySelectorAll('.example iframe')[1].contentWindow.signalDocumentationState.Values.count`), '0', 'Examples on one page must not share state');
     }
     const frame = index => `document.querySelectorAll('iframe')[${index}]`;
     const state = index => evaluate(`${frame(index)}.contentWindow.documentationState`);
