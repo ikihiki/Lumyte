@@ -40,7 +40,8 @@ public sealed class CiInterfaceTests
         string workflow = File.ReadAllText(Path.Combine(root, ".github", "workflows", "composition.yml"));
         Assert.Contains("--aot-group balanced-1", workflow, StringComparison.Ordinal);
         Assert.Contains("--aot-group balanced-2", workflow, StringComparison.Ordinal);
-        Assert.DoesNotContain("--build-lane", workflow, StringComparison.Ordinal);
+        Assert.Contains("--target Compile --build-lane cpu --host-only --no-build --no-restore", workflow, StringComparison.Ordinal);
+        Assert.Contains("prebuilt-cpu-linux-x64", workflow, StringComparison.Ordinal);
         Assert.Contains("--build-kind aot", workflow, StringComparison.Ordinal);
         Assert.Contains("prebuilt-native-linux-x64", workflow, StringComparison.Ordinal);
         string setup = File.ReadAllText(Path.Combine(root, ".github", "actions", "setup-linux", "action.yml"));
@@ -51,6 +52,59 @@ public sealed class CiInterfaceTests
         Assert.DoesNotContain("refs/heads/main", setup, StringComparison.Ordinal);
         Assert.DoesNotContain("pull_request_target", workflow, StringComparison.Ordinal);
         Assert.Equal(8, Regex.Matches(workflow, @"uses: \./\.github/actions/cache-native").Count);
+    }
+
+    /// <summary>Only the CPU consumer uses the classified closure, without dropping test inventory checks.</summary>
+    [Fact]
+    public void CpuTransferUsesItsOwnArtifactAndIdentity()
+    {
+        string root = GetRepository();
+        string workflow = File.ReadAllText(Path.Combine(root, ".github", "workflows", "composition.yml"));
+        string cpu = workflow.Split("  cpu-linux-x64:", StringSplitOptions.None)[1].Split("  gpu-linux-x64:", StringSplitOptions.None)[0];
+        Assert.Contains("name: prebuilt-cpu-linux-x64", cpu, StringComparison.Ordinal);
+        Assert.Contains("tar -xzf artifacts/ci-download/cpu-linux-x64.tar.gz", cpu, StringComparison.Ordinal);
+        Assert.DoesNotContain("prebuilt-native-linux-x64", cpu, StringComparison.Ordinal);
+        Assert.Contains("--target Test --cpu-test-directory artifacts/ci/cpu/bin --lane cpu --host-only --test-concurrency 4 --no-build --no-restore", cpu, StringComparison.Ordinal);
+        Assert.Contains("--build-lane cpu --host-only --no-build --no-restore", workflow, StringComparison.Ordinal);
+        Assert.DoesNotContain("prebuilt.py", workflow, StringComparison.Ordinal);
+        Assert.Contains("dotnet publish tools/ci/CpuRuntime/CpuRuntime.csproj -c Release --no-restore -p:BuildProjectReferences=false -o artifacts/ci/cpu/bin", workflow, StringComparison.Ordinal);
+        Assert.Contains("LUMYTE_PREBUILT_CONSUMER=1 LUMYTE_PREBUILT_ROOT=", workflow, StringComparison.Ordinal);
+    }
+
+    /// <summary>GPU and managed integration download only their shared runtime; auxiliary integration remains required.</summary>
+    /// <param name="lane">Classified lane.</param>
+    /// <param name="job">Consumer job.</param>
+    /// <param name="nextJob">Following job boundary.</param>
+    [Theory]
+    [InlineData("gpu", "gpu-linux-x64", "quality-linux-x64")]
+    public void OtherManagedLanesUseSharedRuntime(string lane, string job, string nextJob)
+    {
+        string workflow = File.ReadAllText(Path.Combine(GetRepository(), ".github", "workflows", "composition.yml"));
+        string consumer = workflow.Split("  " + job + ":", StringSplitOptions.None)[1].Split("  " + nextJob + ":", StringSplitOptions.None)[0];
+        Assert.Contains("name: prebuilt-" + lane + "-linux-x64", consumer, StringComparison.Ordinal);
+        Assert.DoesNotContain("prebuilt-native-", consumer, StringComparison.Ordinal);
+        Assert.Contains("--test-runtime-directory artifacts/ci/" + lane + "/bin --lane " + lane, consumer, StringComparison.Ordinal);
+        Assert.Contains("--build-lane " + lane + " --host-only --no-build --no-restore", workflow, StringComparison.Ordinal);
+        Assert.Contains("-o artifacts/ci/" + lane + "/bin", workflow, StringComparison.Ordinal);
+        Assert.Contains("Run integration tests (Linux)", workflow, StringComparison.Ordinal);
+        Assert.Contains("    - integration-linux-x64", workflow, StringComparison.Ordinal);
+    }
+
+    /// <summary>CI transport is standard SDK publish plus one-line tar, not a custom Python packer.</summary>
+    [Fact]
+    public void ArtifactTransferUsesStandardCommands()
+    {
+        foreach (string name in new[] { "composition.yml", "ci-cpu-image-comparison.yml" })
+        {
+            string workflow = File.ReadAllText(Path.Combine(GetRepository(), ".github", "workflows", name));
+            Assert.DoesNotContain("tools/ci/prebuilt.py", workflow, StringComparison.Ordinal);
+            int archives = Regex.Matches(workflow, @"(?m)^    - name: Archive ").Count;
+            Assert.True(archives > 0);
+            string archivePattern = @"(?m)^    - name: Archive [^\n]+\n      shell: bash\n      run: [^\n]*tar -czf [^\n]+$";
+            Assert.Equal(archives, Regex.Matches(workflow, archivePattern).Count);
+            int extracts = Regex.Matches(workflow, @"(?m)^    - name: Extract build outputs").Count;
+            Assert.Equal(extracts, Regex.Matches(workflow, @"(?m)^      run: tar -xzf artifacts/ci-download/[^\n]+$").Count);
+        }
     }
 
     /// <summary>Native hooks never re-enter the solution task and keep isolated state and repository roots.</summary>

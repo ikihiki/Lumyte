@@ -44,8 +44,10 @@ internal sealed partial class Build
 
     private async Task PipelineValidationAsync()
     {
-        await CaptureValidationLogAsync("vulkan-pipeline-benchmark.jsonl", () => DotNetAsync(
-            "run", "--project", Path.GetDirectoryName(PipelineValidationProject)!, "-c", Configuration, "--no-build", "--no-restore", "--", "vulkan", "pipeline-benchmark")).ConfigureAwait(false);
+        string[] arguments = TestRuntimeDirectory is null
+            ? ["run", "--project", Path.GetDirectoryName(PipelineValidationProject)!, "-c", Configuration, "--no-build", "--no-restore", "--", "vulkan", "pipeline-benchmark"]
+            : [Path.Combine(Path.GetFullPath(TestRuntimeDirectory, RepositoryDirectory), Path.GetFileNameWithoutExtension(PipelineValidationProject) + ".dll"), "vulkan", "pipeline-benchmark"];
+        await CaptureValidationLogAsync("vulkan-pipeline-benchmark.jsonl", () => DotNetAsync(arguments)).ConfigureAwait(false);
     }
 
     private async Task TestWindowingAsync()

@@ -39,6 +39,14 @@ public sealed class Smoke { [Fact] public void ActualAdapterDiscovery() => Asser
 SOURCE
 fi
 mkdir -p "$root/artifacts/nuget"
+kind_args=()
+filter_args=()
+if [[ "$product" == cpu ]]; then
+    printf '%s\n' '<Solution><Project Path="tests/Smoke/Smoke.csproj" /></Solution>' > "$root/Lumyte.slnx"
+    printf '%s\n' '{"solution":{"path":"Lumyte.slnx","projects":["tests/Smoke/Smoke.csproj"]}}' > "$root/cpu.slnf"
+    kind_args=(--kind cpu)
+    filter_args=(--project-filter "$root/cpu.slnf")
+fi
 cd "$root"
 git init -q
 # SDK installations are tools, never source-identity inputs.
@@ -46,7 +54,7 @@ git add -- . ':!sdk-producer'
 git -c user.name=Smoke -c user.email=smoke@invalid commit -qm fixture
 dotnet build "$project" -c Release -p:UseSharedCompilation=false -p:GenerateDocumentationFile=false -p:EnforceCodeStyleInBuild=false -p:TreatWarningsAsErrors=false -p:RunAnalyzers=false
 sdk=$(dotnet --version)
-python3 "$repo/tools/ci/prebuilt.py" create "$root/prebuilt.tar.gz" --rid linux-x64 --configuration Release --sdk "$sdk"
+python3 "$repo/tools/ci/prebuilt.py" create "$root/prebuilt.tar.gz" "${kind_args[@]}" "${filter_args[@]}" --rid linux-x64 --configuration Release --sdk "$sdk"
 # Remove only this harness's producer outputs and private package cache.
 find "$root/src" "$root/tests" -type d \( -name bin -o -name obj \) -prune -exec rm -rf {} +
 rm -rf "$NUGET_PACKAGES"
@@ -59,10 +67,18 @@ if [[ -n "$source_sdk" ]]; then
 fi
 # Simulate rerun-failed-jobs: producer attempt 1, consumer attempt 2.
 export GITHUB_RUN_ATTEMPT=2
-python3 "$repo/tools/ci/prebuilt.py" extract "$root/prebuilt.tar.gz" --rid linux-x64 --configuration Release --sdk "$sdk"
+python3 "$repo/tools/ci/prebuilt.py" extract "$root/prebuilt.tar.gz" "${kind_args[@]}" --rid linux-x64 --configuration Release --sdk "$sdk"
 export LUMYTE_PREBUILT_CONSUMER=1
-dotnet test "$project" -c Release --no-build --no-restore --logger 'trx;LogFileName=smoke.trx' --results-directory "$root/results"
-if dotnet build "$project" -c Release --no-restore > "$root/forbidden-build.log" 2>&1; then
+if [[ "$product" == cpu ]]; then
+    dotnet vstest "$root/artifacts/ci/cpu/bin/Smoke.dll" --logger:'trx;LogFileName=smoke.trx' --ResultsDirectory:"$root/results"
+else
+    dotnet test "$project" -c Release --no-build --no-restore --logger 'trx;LogFileName=smoke.trx' --results-directory "$root/results"
+fi
+build_args=(-c Release --no-restore)
+# Runtime-only CPU artifacts intentionally have no project.assets.json. Exercise
+# the restore guard instead of failing earlier on that absent metadata.
+if [[ "$product" == cpu ]]; then build_args=(-c Release); fi
+if dotnet build "$project" "${build_args[@]}" > "$root/forbidden-build.log" 2>&1; then
     echo 'ERROR: product CoreCompile was not blocked' >&2
     exit 1
 fi

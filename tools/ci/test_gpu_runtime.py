@@ -84,7 +84,7 @@ class GpuRuntimeTests(unittest.TestCase):
         before, remaining = workflow.split("  gpu-linux-x64:\n", 1)
         gpu, after = remaining.split("  quality-linux-x64:\n", 1)
         provision = gpu.index("exec-cpu.sh python3 tools/ci/gpu-runtime.py")
-        extract = gpu.index("prebuilt.py extract")
+        extract = gpu.index("tar -xzf artifacts/ci-download/gpu-linux-x64.tar.gz")
         self.assertGreater(provision, extract)
         self.assertEqual(gpu.count("source tools/ci/activate-gpu-runtime.sh"), 4)
         self.assertNotIn("activate-gpu-runtime.sh", before + after)

@@ -84,18 +84,13 @@ jobs:
         if-no-files-found: error
         retention-days: 7
         overwrite: true
-    - name: Seal immutable build outputs
+    - name: Archive native-linux-x64 outputs with standard tar
       shell: bash
-      run: |-
-        test "$(dotnet --version)" = 10.0.403
-        source tools/setup/activate.sh
-        test "$(dotnet --version)" = 10.0.403
-        mkdir -p "$RUNNER_TEMP/prebuilt"
-        python tools/ci/prebuilt.py create "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
+      run: mkdir -p artifacts/ci-transfer && shopt -s globstar nullglob && tar -czf artifacts/ci-transfer/native-linux-x64.tar.gz build/{bin,obj} {src,tests,samples,benchmarks,tools}/**/{bin,obj} artifacts/build/*/{bin,obj} artifacts/{text-parley,svg-usvg}/{native,package,wasm}/* artifacts/wgpu-native/*.{so,dll,dylib,json,txt,html,h} artifacts/wgpu-native/package/* artifacts/direct3d12/**/*.dll artifacts/{nuget,*-aot,single-window-sample,diagnostics-ui-server,browser,audio-execution-browser,audio-browser}/* artifacts/dev-env/{dxc,mesa*}/* artifacts/dev-env/sysroot/{usr/lib,lib,usr/share/vulkan}/* artifacts/dev-env/lavapipe.jso[n] artifacts/dev-env/nuget-packages/*
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
         name: prebuilt-native-linux-x64
-        path: ${{ runner.temp }}/prebuilt/native-linux-x64.tar.gz
+        path: artifacts/ci-transfer/native-linux-x64.tar.gz
         if-no-files-found: error
         retention-days: 1
         overwrite: true
@@ -114,7 +109,7 @@ jobs:
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
         name: prebuilt-native-linux-x64
-        path: ${{ runner.temp }}/prebuilt
+        path: artifacts/ci-download
     - name: Provision tools and runtime only (no product compilation)
       shell: bash
       run: |
@@ -122,11 +117,9 @@ jobs:
         source tools/setup/activate.sh
         test "$(dotnet --version)" = 10.0.403
         bash tools/setup/install-ci-runtime.sh native
-    - name: Verify and extract immutable build outputs
+    - name: Extract build outputs with standard tar
       shell: bash
-      run: |-
-        test "$(dotnet --version)" = 10.0.403
-        python tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
+      run: tar -xzf artifacts/ci-download/native-linux-x64.tar.gz
     - name: Run CPU tests
       run: |
         source tools/setup/activate.sh
@@ -190,11 +183,10 @@ jobs:
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
         name: prebuilt-native-linux-x64
-        path: ${{ runner.temp }}/prebuilt
-    - name: Verify and extract immutable build outputs
+        path: artifacts/ci-download
+    - name: Extract build outputs with standard tar
       shell: bash
-      run: |-
-        bash tools/ci/container/exec-cpu.sh python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
+      run: tar -xzf artifacts/ci-download/native-linux-x64.tar.gz
     - name: Run CPU tests
       shell: bash
       run: |

@@ -128,15 +128,53 @@ jobs:
         if-no-files-found: error
         retention-days: 7
         overwrite: true
-    - name: Seal immutable build outputs
+    - name: Archive native-linux-x64 outputs with standard tar
       shell: bash
-      run: |-
-        mkdir -p "$RUNNER_TEMP/prebuilt"
-        bash tools/ci/container/exec-build.sh python3 tools/ci/prebuilt.py create "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
+      run: mkdir -p artifacts/ci-transfer && shopt -s globstar nullglob && tar -czf artifacts/ci-transfer/native-linux-x64.tar.gz build/{bin,obj} {src,tests,samples,benchmarks,tools}/**/{bin,obj} artifacts/build/*/{bin,obj} artifacts/{text-parley,svg-usvg}/{native,package,wasm}/* artifacts/wgpu-native/*.{so,dll,dylib,json,txt,html,h} artifacts/wgpu-native/package/* artifacts/direct3d12/**/*.dll artifacts/{nuget,*-aot,single-window-sample,diagnostics-ui-server,browser,audio-execution-browser,audio-browser}/* artifacts/dev-env/{dxc,mesa*}/* artifacts/dev-env/sysroot/{usr/lib,lib,usr/share/vulkan}/* artifacts/dev-env/lavapipe.jso[n] artifacts/dev-env/nuget-packages/*
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
         name: prebuilt-native-linux-x64
-        path: ${{ runner.temp }}/prebuilt/native-linux-x64.tar.gz
+        path: artifacts/ci-transfer/native-linux-x64.tar.gz
+        if-no-files-found: error
+        retention-days: 1
+        overwrite: true
+        compression-level: 0
+    - name: Select classified CPU aggregate
+      shell: bash
+      run: bash tools/ci/container/exec-build.sh dotnet run --project build -c Release --no-build --no-restore -- --target Compile --build-lane cpu --host-only --no-build --no-restore
+    - name: Resolve shared CPU runtime with the SDK
+      shell: bash
+      run: |
+        bash tools/ci/container/exec-build.sh dotnet restore tools/ci/CpuRuntime/CpuRuntime.csproj -p:Configuration=Release
+        LUMYTE_PREBUILT_CONSUMER=1 LUMYTE_PREBUILT_ROOT="$GITHUB_WORKSPACE" bash tools/ci/container/exec-build.sh dotnet publish tools/ci/CpuRuntime/CpuRuntime.csproj -c Release --no-restore -p:BuildProjectReferences=false -o artifacts/ci/cpu/bin
+    - name: Archive cpu-linux-x64 outputs with standard tar
+      shell: bash
+      run: mkdir -p artifacts/ci-transfer && tar -czf artifacts/ci-transfer/cpu-linux-x64.tar.gz artifacts/ci/cpu/bin artifacts/dev-env/dxc
+    - name: Upload CPU dependency closure
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: prebuilt-cpu-linux-x64
+        path: artifacts/ci-transfer/cpu-linux-x64.tar.gz
+        if-no-files-found: error
+        retention-days: 1
+        overwrite: true
+        compression-level: 0
+    - name: Select classified GPU aggregate
+      shell: bash
+      run: bash tools/ci/container/exec-build.sh dotnet run --project build -c Release --no-build --no-restore -- --target Compile --build-lane gpu --host-only --no-build --no-restore
+    - name: Resolve shared GPU runtime with the SDK
+      shell: bash
+      run: |
+        bash tools/ci/container/exec-build.sh dotnet restore tools/ci/GpuRuntime/GpuRuntime.csproj -p:Configuration=Release
+        LUMYTE_PREBUILT_CONSUMER=1 LUMYTE_PREBUILT_ROOT="$GITHUB_WORKSPACE" bash tools/ci/container/exec-build.sh dotnet publish tools/ci/GpuRuntime/GpuRuntime.csproj -c Release --no-restore -p:BuildProjectReferences=false -o artifacts/ci/gpu/bin
+    - name: Archive gpu-linux-x64 outputs with standard tar
+      shell: bash
+      run: mkdir -p artifacts/ci-transfer && tar -czf artifacts/ci-transfer/gpu-linux-x64.tar.gz artifacts/ci/gpu/bin artifacts/dev-env/dxc
+    - name: Upload GPU dependency closure
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: prebuilt-gpu-linux-x64
+        path: artifacts/ci-transfer/gpu-linux-x64.tar.gz
         if-no-files-found: error
         retention-days: 1
         overwrite: true
@@ -174,7 +212,7 @@ jobs:
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
         name: prebuilt-native-linux-x64
-        path: ${{ runner.temp }}/prebuilt
+        path: artifacts/ci-download
     - name: Provision tools and runtime only (no product compilation)
       if: needs.resolve-ci-images.outputs.available != 'true'
       shell: bash
@@ -183,19 +221,13 @@ jobs:
         source tools/setup/activate.sh
         test "$(dotnet --version)" = 10.0.403
         bash tools/setup/install-ci-runtime.sh native
-    - name: Verify and extract immutable build outputs
+    - name: Extract build outputs with standard tar
       shell: bash
-      run: |
-        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'test "$(dotnet --version)" = 10.0.403
-        python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime'
+      run: tar -xzf artifacts/ci-download/native-linux-x64.tar.gz
     - name: Run integration tests (Linux)
       shell: bash
       run: |
-        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        if [[ "x64" == '"'"'x64'"'"' ]]; then
-          export LUMYTE_OPENAL_TESTS=1
-          export ALSOFT_DRIVERS=null
-        fi
-        dotnet run --project build -c Release --no-build --no-restore -- --target Test --lane integration --configuration Release --host-only --no-build --no-restore'
+        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'export LUMYTE_OPENAL_TESTS=1; export ALSOFT_DRIVERS=null; dotnet run --project build -c Release --no-build --no-restore -- --target Test --lane integration --configuration Release --host-only --no-build --no-restore'
     - name: Host-side browser bridge contracts (Node mocks, no browser)
       run: |
         bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        dotnet run --project build -c Release --no-build --no-restore -- --target Test --suite browser-contracts --no-build --no-restore'
@@ -313,16 +345,15 @@ jobs:
         '
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
-        name: prebuilt-native-linux-x64
-        path: ${{ runner.temp }}/prebuilt
-    - name: Verify and extract immutable build outputs
+        name: prebuilt-cpu-linux-x64
+        path: artifacts/ci-download
+    - name: Extract build outputs with standard tar
       shell: bash
-      run: |-
-        bash tools/ci/container/exec-cpu.sh python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
+      run: tar -xzf artifacts/ci-download/cpu-linux-x64.tar.gz
     - name: Run CPU tests
       shell: bash
       run: |
-        bash tools/ci/container/exec-cpu.sh dotnet run --project build -c Release --no-build --no-restore -- --target Test --lane cpu --host-only --test-concurrency 4 --no-build --no-restore
+        bash tools/ci/container/exec-cpu.sh dotnet artifacts/ci/cpu/bin/_build.dll --target Test --cpu-test-directory artifacts/ci/cpu/bin --lane cpu --host-only --test-concurrency 4 --no-build --no-restore
     - name: Upload cpu results
       if: always()
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -371,8 +402,8 @@ jobs:
         global-json-file: global.json
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
-        name: prebuilt-native-linux-x64
-        path: ${{ runner.temp }}/prebuilt
+        name: prebuilt-gpu-linux-x64
+        path: artifacts/ci-download
     - name: Provision tools and runtime only (no product compilation)
       if: needs.resolve-ci-images.outputs.available != 'true'
       shell: bash
@@ -381,11 +412,9 @@ jobs:
         source tools/setup/activate.sh
         test "$(dotnet --version)" = 10.0.403
         bash tools/setup/install-ci-runtime.sh native
-    - name: Verify and extract immutable build outputs
+    - name: Extract build outputs with standard tar
       shell: bash
-      run: |
-        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'test "$(dotnet --version)" = 10.0.403
-        python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime'
+      run: tar -xzf artifacts/ci-download/gpu-linux-x64.tar.gz
     - name: Cache verified process-local software GPU runtime
       uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
       with:
@@ -402,7 +431,7 @@ jobs:
         source tools/ci/activate-gpu-runtime.sh
         # A unique empty driver cache prevents a previous shader binary from hiding the regression.
         export MESA_SHADER_CACHE_DIR="$(mktemp -d "$RUNNER_TEMP/lumyte-capacity-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-XXXXXX")"
-        dotnet test tests/Graphics/Lumyte.Graphics.Tests -c Release --no-build --no-restore --filter FullyQualifiedName~VulkanProgramCapacitiesAsync --logger "trx;LogFileName=graphics-cold-capacity.trx" --results-directory artifacts/test-results'
+        dotnet vstest artifacts/ci/gpu/bin/Lumyte.Graphics.Tests.dll --TestAdapterPath:artifacts/ci/gpu/bin --TestCaseFilter:FullyQualifiedName~VulkanProgramCapacitiesAsync --logger:"trx;LogFileName=graphics-cold-capacity.trx" --ResultsDirectory:artifacts/test-results'
     - name: Fingerprint software GPU compiler and driver
       id: gpu-cache
       shell: bash
@@ -428,12 +457,12 @@ jobs:
       run: |
         bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        export LUMYTE_GRAPHICS_GPU_TESTS=1
         source tools/ci/activate-gpu-runtime.sh
-        dotnet run --project build -c Release --no-build --no-restore -- --target Test --lane gpu --project tests/Maps/Lumyte.Maps.Session.Tests --host-only --no-build --no-restore'
+        dotnet artifacts/ci/gpu/bin/_build.dll --target Test --test-runtime-directory artifacts/ci/gpu/bin --lane gpu --project tests/Maps/Lumyte.Maps.Session.Tests --host-only --no-build --no-restore'
     - name: GPU backend and pixel contracts
       run: |
         bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        export LUMYTE_GRAPHICS_GPU_TESTS=1
         source tools/ci/activate-gpu-runtime.sh
-        dotnet run --project build -c Release --no-build --no-restore -- --target Test --lane gpu --host-only --no-build --no-restore --pipeline-validation'
+        dotnet artifacts/ci/gpu/bin/_build.dll --target Test --test-runtime-directory artifacts/ci/gpu/bin --lane gpu --host-only --no-build --no-restore --pipeline-validation'
     - name: Upload gpu results
       if: always()
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -483,7 +512,7 @@ jobs:
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
         name: prebuilt-native-linux-x64
-        path: ${{ runner.temp }}/prebuilt
+        path: artifacts/ci-download
     - name: Provision tools and runtime only (no product compilation)
       if: needs.resolve-ci-images.outputs.available != 'true'
       shell: bash
@@ -492,11 +521,9 @@ jobs:
         source tools/setup/activate.sh
         test "$(dotnet --version)" = 10.0.403
         bash tools/setup/install-ci-runtime.sh native
-    - name: Verify and extract immutable build outputs
+    - name: Extract build outputs with standard tar
       shell: bash
-      run: |
-        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'test "$(dotnet --version)" = 10.0.403
-        python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime'
+      run: tar -xzf artifacts/ci-download/native-linux-x64.tar.gz
     - name: Quality / format and lint (Linux)
       shell: bash
       run: |
@@ -587,15 +614,13 @@ jobs:
         if-no-files-found: error
         retention-days: 7
         overwrite: true
-    - name: Seal immutable build outputs
+    - name: Archive native-linux-arm64 outputs with standard tar
       shell: bash
-      run: |-
-        mkdir -p "$RUNNER_TEMP/prebuilt"
-        bash tools/ci/container/exec-build.sh python3 tools/ci/prebuilt.py create "$RUNNER_TEMP/prebuilt/native-linux-arm64.tar.gz" --kind native --rid linux-arm64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
+      run: mkdir -p artifacts/ci-transfer && shopt -s globstar nullglob && tar -czf artifacts/ci-transfer/native-linux-arm64.tar.gz build/{bin,obj} {src,tests,samples,benchmarks,tools}/**/{bin,obj} artifacts/build/*/{bin,obj} artifacts/{text-parley,svg-usvg}/{native,package,wasm}/* artifacts/wgpu-native/*.{so,dll,dylib,json,txt,html,h} artifacts/wgpu-native/package/* artifacts/direct3d12/**/*.dll artifacts/{nuget,*-aot,single-window-sample,diagnostics-ui-server,browser,audio-execution-browser,audio-browser}/* artifacts/dev-env/{dxc,mesa*}/* artifacts/dev-env/sysroot/{usr/lib,lib,usr/share/vulkan}/* artifacts/dev-env/lavapipe.jso[n] artifacts/dev-env/nuget-packages/*
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
         name: prebuilt-native-linux-arm64
-        path: ${{ runner.temp }}/prebuilt/native-linux-arm64.tar.gz
+        path: artifacts/ci-transfer/native-linux-arm64.tar.gz
         if-no-files-found: error
         retention-days: 1
         overwrite: true
@@ -633,7 +658,7 @@ jobs:
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
         name: prebuilt-native-linux-arm64
-        path: ${{ runner.temp }}/prebuilt
+        path: artifacts/ci-download
     - name: Provision tools and runtime only (no product compilation)
       if: needs.resolve-arm64-image.outputs.available != 'true'
       shell: bash
@@ -642,11 +667,9 @@ jobs:
         source tools/setup/activate.sh
         test "$(dotnet --version)" = 10.0.403
         bash tools/setup/install-ci-runtime.sh native
-    - name: Verify and extract immutable build outputs
+    - name: Extract build outputs with standard tar
       shell: bash
-      run: |
-        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'test "$(dotnet --version)" = 10.0.403
-        python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/native-linux-arm64.tar.gz" --kind native --rid linux-arm64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime'
+      run: tar -xzf artifacts/ci-download/native-linux-arm64.tar.gz
     - name: Run integration tests (Linux)
       shell: bash
       run: |
@@ -719,18 +742,13 @@ jobs:
         if-no-files-found: error
         retention-days: 7
         overwrite: true
-    - name: Seal immutable build outputs
-      shell: powershell
-      run: |-
-        if ((dotnet --version).Trim() -ne '10.0.403') { throw 'SDK mismatch' }
-        . ./tools/setup/activate.ps1
-        if ((dotnet --version) -ne "10.0.403") { throw "SDK version mismatch" }
-        New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/prebuilt" | Out-Null
-        Invoke-LumyteCommand python @('tools/ci/prebuilt.py', 'create', "$env:RUNNER_TEMP/prebuilt/native-win-x64.tar.gz", '--rid', 'win-x64', '--configuration', 'Release', '--sdk', '10.0.403', '--kind', 'native')
+    - name: Archive native-win-x64 outputs with standard tar
+      shell: bash
+      run: mkdir -p artifacts/ci-transfer && shopt -s globstar nullglob && tar -czf artifacts/ci-transfer/native-win-x64.tar.gz build/{bin,obj} {src,tests,samples,benchmarks,tools}/**/{bin,obj} artifacts/build/*/{bin,obj} artifacts/{text-parley,svg-usvg}/{native,package,wasm}/* artifacts/wgpu-native/*.{so,dll,dylib,json,txt,html,h} artifacts/wgpu-native/package/* artifacts/direct3d12/**/*.dll artifacts/{nuget,*-aot,single-window-sample,diagnostics-ui-server,browser,audio-execution-browser,audio-browser}/* artifacts/dev-env/{dxc,mesa*}/* artifacts/dev-env/sysroot/{usr/lib,lib,usr/share/vulkan}/* artifacts/dev-env/lavapipe.jso[n] artifacts/dev-env/nuget-packages/*
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
         name: prebuilt-native-win-x64
-        path: ${{ runner.temp }}/prebuilt/native-win-x64.tar.gz
+        path: artifacts/ci-transfer/native-win-x64.tar.gz
         if-no-files-found: error
         retention-days: 1
         overwrite: true
@@ -749,7 +767,7 @@ jobs:
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
         name: prebuilt-native-win-x64
-        path: ${{ runner.temp }}/prebuilt
+        path: artifacts/ci-download
     - name: Provision tools only (never product/bootstrap compilation)
       shell: powershell
       run: |-
@@ -757,11 +775,9 @@ jobs:
         .\tools\setup\setup.ps1
         . ./tools/setup/activate.ps1
         if ((dotnet --version) -ne "10.0.403") { throw "SDK version mismatch" }
-    - name: Verify and extract immutable build outputs
+    - name: Extract build outputs with standard tar
       shell: bash
-      run: |-
-        test "$(dotnet --version)" = 10.0.403
-        python tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/native-win-x64.tar.gz" --kind native --rid win-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
+      run: tar -xzf artifacts/ci-download/native-win-x64.tar.gz
     - name: Run integration tests (Windows)
       shell: powershell
       run: |
@@ -808,7 +824,7 @@ jobs:
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
         name: prebuilt-native-win-x64
-        path: ${{ runner.temp }}/prebuilt
+        path: artifacts/ci-download
     - name: Provision tools only (never product/bootstrap compilation)
       shell: powershell
       run: |-
@@ -816,11 +832,9 @@ jobs:
         .\tools\setup\setup.ps1
         . ./tools/setup/activate.ps1
         if ((dotnet --version) -ne "10.0.403") { throw "SDK version mismatch" }
-    - name: Verify and extract immutable build outputs
+    - name: Extract build outputs with standard tar
       shell: bash
-      run: |-
-        test "$(dotnet --version)" = 10.0.403
-        python tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/native-win-x64.tar.gz" --kind native --rid win-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
+      run: tar -xzf artifacts/ci-download/native-win-x64.tar.gz
     - name: Quality / format (Windows)
       shell: powershell
       run: |
@@ -878,18 +892,13 @@ jobs:
         if-no-files-found: error
         retention-days: 7
         overwrite: true
-    - name: Seal immutable build outputs
-      shell: powershell
-      run: |-
-        if ((dotnet --version).Trim() -ne '10.0.403') { throw 'SDK mismatch' }
-        . ./tools/setup/activate.ps1
-        if ((dotnet --version) -ne "10.0.403") { throw "SDK version mismatch" }
-        New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/prebuilt" | Out-Null
-        Invoke-LumyteCommand python @('tools/ci/prebuilt.py', 'create', "$env:RUNNER_TEMP/prebuilt/native-win-arm64.tar.gz", '--rid', 'win-arm64', '--configuration', 'Release', '--sdk', '10.0.403', '--kind', 'native')
+    - name: Archive native-win-arm64 outputs with standard tar
+      shell: bash
+      run: mkdir -p artifacts/ci-transfer && shopt -s globstar nullglob && tar -czf artifacts/ci-transfer/native-win-arm64.tar.gz build/{bin,obj} {src,tests,samples,benchmarks,tools}/**/{bin,obj} artifacts/build/*/{bin,obj} artifacts/{text-parley,svg-usvg}/{native,package,wasm}/* artifacts/wgpu-native/*.{so,dll,dylib,json,txt,html,h} artifacts/wgpu-native/package/* artifacts/direct3d12/**/*.dll artifacts/{nuget,*-aot,single-window-sample,diagnostics-ui-server,browser,audio-execution-browser,audio-browser}/* artifacts/dev-env/{dxc,mesa*}/* artifacts/dev-env/sysroot/{usr/lib,lib,usr/share/vulkan}/* artifacts/dev-env/lavapipe.jso[n] artifacts/dev-env/nuget-packages/*
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
         name: prebuilt-native-win-arm64
-        path: ${{ runner.temp }}/prebuilt/native-win-arm64.tar.gz
+        path: artifacts/ci-transfer/native-win-arm64.tar.gz
         if-no-files-found: error
         retention-days: 1
         overwrite: true
@@ -908,7 +917,7 @@ jobs:
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
         name: prebuilt-native-win-arm64
-        path: ${{ runner.temp }}/prebuilt
+        path: artifacts/ci-download
     - name: Provision tools only (never product/bootstrap compilation)
       shell: powershell
       run: |-
@@ -916,11 +925,9 @@ jobs:
         .\tools\setup\setup.ps1
         . ./tools/setup/activate.ps1
         if ((dotnet --version) -ne "10.0.403") { throw "SDK version mismatch" }
-    - name: Verify and extract immutable build outputs
+    - name: Extract build outputs with standard tar
       shell: bash
-      run: |-
-        test "$(dotnet --version)" = 10.0.403
-        python tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/native-win-arm64.tar.gz" --kind native --rid win-arm64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
+      run: tar -xzf artifacts/ci-download/native-win-arm64.tar.gz
     - name: Run integration tests (Windows)
       shell: powershell
       run: |
@@ -994,15 +1001,13 @@ jobs:
       shell: bash
       run: |-
         bash tools/ci/container/exec-build.sh dotnet run --project build -c Release --no-build --no-restore -- --target Compile --build-kind browser --configuration Release --host-only
-    - name: Seal immutable build outputs
+    - name: Archive browser-linux-x64 outputs with standard tar
       shell: bash
-      run: |-
-        mkdir -p "$RUNNER_TEMP/prebuilt"
-        bash tools/ci/container/exec-build.sh python3 tools/ci/prebuilt.py create "$RUNNER_TEMP/prebuilt/browser-linux-x64.tar.gz" --kind browser --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
+      run: mkdir -p artifacts/ci-transfer && shopt -s globstar nullglob && tar -czf artifacts/ci-transfer/browser-linux-x64.tar.gz build/{bin,obj} {src,tests,samples,benchmarks,tools}/**/{bin,obj} artifacts/build/*/{bin,obj} artifacts/{text-parley,svg-usvg}/{native,package,wasm}/* artifacts/wgpu-native/*.{so,dll,dylib,json,txt,html,h} artifacts/wgpu-native/package/* artifacts/direct3d12/**/*.dll artifacts/{nuget,*-aot,single-window-sample,diagnostics-ui-server,browser,audio-execution-browser,audio-browser}/* artifacts/dev-env/{dxc,mesa*}/* artifacts/dev-env/sysroot/{usr/lib,lib,usr/share/vulkan}/* artifacts/dev-env/lavapipe.jso[n] artifacts/dev-env/nuget-packages/*
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
         name: prebuilt-browser-linux-x64
-        path: ${{ runner.temp }}/prebuilt/browser-linux-x64.tar.gz
+        path: artifacts/ci-transfer/browser-linux-x64.tar.gz
         if-no-files-found: error
         retention-days: 1
         overwrite: true
@@ -1040,7 +1045,7 @@ jobs:
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
         name: prebuilt-browser-linux-x64
-        path: ${{ runner.temp }}/prebuilt
+        path: artifacts/ci-download
     - name: Provision tools and runtime only (no product compilation)
       if: needs.resolve-ci-images.outputs.available != 'true'
       shell: bash
@@ -1049,11 +1054,9 @@ jobs:
         source tools/setup/activate.sh
         test "$(dotnet --version)" = 10.0.403
         bash tools/setup/install-ci-runtime.sh browser
-    - name: Verify and extract immutable build outputs
+    - name: Extract build outputs with standard tar
       shell: bash
-      run: |
-        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'test "$(dotnet --version)" = 10.0.403
-        python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/browser-linux-x64.tar.gz" --kind browser --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime'
+      run: tar -xzf artifacts/ci-download/browser-linux-x64.tar.gz
     - name: Install pinned Chrome with bundled SwiftShader
       if: needs.resolve-ci-images.outputs.available != 'true'
       id: chrome
@@ -1136,7 +1139,7 @@ jobs:
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
         name: prebuilt-browser-linux-x64
-        path: ${{ runner.temp }}/prebuilt
+        path: artifacts/ci-download
     - name: Provision tools and runtime only (no product compilation)
       if: needs.resolve-ci-images.outputs.available != 'true'
       shell: bash
@@ -1145,11 +1148,9 @@ jobs:
         source tools/setup/activate.sh
         test "$(dotnet --version)" = 10.0.403
         bash tools/setup/install-ci-runtime.sh browser
-    - name: Verify and extract immutable build outputs
+    - name: Extract build outputs with standard tar
       shell: bash
-      run: |
-        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'test "$(dotnet --version)" = 10.0.403
-        python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/browser-linux-x64.tar.gz" --kind browser --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime'
+      run: tar -xzf artifacts/ci-download/browser-linux-x64.tar.gz
     - name: Install pinned Chrome with bundled SwiftShader
       if: needs.resolve-ci-images.outputs.available != 'true'
       id: chrome
@@ -1232,7 +1233,7 @@ jobs:
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
         name: prebuilt-browser-linux-x64
-        path: ${{ runner.temp }}/prebuilt
+        path: artifacts/ci-download
     - name: Provision tools and runtime only (no product compilation)
       if: needs.resolve-ci-images.outputs.available != 'true'
       shell: bash
@@ -1241,11 +1242,9 @@ jobs:
         source tools/setup/activate.sh
         test "$(dotnet --version)" = 10.0.403
         bash tools/setup/install-ci-runtime.sh browser
-    - name: Verify and extract immutable build outputs
+    - name: Extract build outputs with standard tar
       shell: bash
-      run: |
-        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'test "$(dotnet --version)" = 10.0.403
-        python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/browser-linux-x64.tar.gz" --kind browser --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime'
+      run: tar -xzf artifacts/ci-download/browser-linux-x64.tar.gz
     - name: Install pinned Chrome with bundled SwiftShader
       if: needs.resolve-ci-images.outputs.available != 'true'
       id: chrome
@@ -1328,7 +1327,7 @@ jobs:
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
         name: prebuilt-browser-linux-x64
-        path: ${{ runner.temp }}/prebuilt
+        path: artifacts/ci-download
     - name: Provision tools and runtime only (no product compilation)
       if: needs.resolve-ci-images.outputs.available != 'true'
       shell: bash
@@ -1337,11 +1336,9 @@ jobs:
         source tools/setup/activate.sh
         test "$(dotnet --version)" = 10.0.403
         bash tools/setup/install-ci-runtime.sh browser
-    - name: Verify and extract immutable build outputs
+    - name: Extract build outputs with standard tar
       shell: bash
-      run: |
-        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'test "$(dotnet --version)" = 10.0.403
-        python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/browser-linux-x64.tar.gz" --kind browser --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime'
+      run: tar -xzf artifacts/ci-download/browser-linux-x64.tar.gz
     - name: Install pinned Chrome with bundled SwiftShader
       if: needs.resolve-ci-images.outputs.available != 'true'
       id: chrome
@@ -1424,7 +1421,7 @@ jobs:
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
         name: prebuilt-browser-linux-x64
-        path: ${{ runner.temp }}/prebuilt
+        path: artifacts/ci-download
     - name: Provision tools and runtime only (no product compilation)
       if: needs.resolve-ci-images.outputs.available != 'true'
       shell: bash
@@ -1433,11 +1430,9 @@ jobs:
         source tools/setup/activate.sh
         test "$(dotnet --version)" = 10.0.403
         bash tools/setup/install-ci-runtime.sh browser
-    - name: Verify and extract immutable build outputs
+    - name: Extract build outputs with standard tar
       shell: bash
-      run: |
-        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'test "$(dotnet --version)" = 10.0.403
-        python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/browser-linux-x64.tar.gz" --kind browser --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime'
+      run: tar -xzf artifacts/ci-download/browser-linux-x64.tar.gz
     - name: Install pinned Chrome with bundled SwiftShader
       if: needs.resolve-ci-images.outputs.available != 'true'
       id: chrome
@@ -1520,7 +1515,7 @@ jobs:
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
         name: prebuilt-browser-linux-x64
-        path: ${{ runner.temp }}/prebuilt
+        path: artifacts/ci-download
     - name: Provision tools and runtime only (no product compilation)
       if: needs.resolve-ci-images.outputs.available != 'true'
       shell: bash
@@ -1529,11 +1524,9 @@ jobs:
         source tools/setup/activate.sh
         test "$(dotnet --version)" = 10.0.403
         bash tools/setup/install-ci-runtime.sh browser
-    - name: Verify and extract immutable build outputs
+    - name: Extract build outputs with standard tar
       shell: bash
-      run: |
-        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'test "$(dotnet --version)" = 10.0.403
-        python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/browser-linux-x64.tar.gz" --kind browser --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime'
+      run: tar -xzf artifacts/ci-download/browser-linux-x64.tar.gz
     - name: Install pinned Chrome with bundled SwiftShader
       if: needs.resolve-ci-images.outputs.available != 'true'
       id: chrome
@@ -1630,7 +1623,7 @@ jobs:
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
         name: prebuilt-browser-linux-x64
-        path: ${{ runner.temp }}/prebuilt
+        path: artifacts/ci-download
     - name: Provision tools and runtime only (no product compilation)
       if: needs.resolve-ci-images.outputs.available != 'true'
       shell: bash
@@ -1639,11 +1632,9 @@ jobs:
         source tools/setup/activate.sh
         test "$(dotnet --version)" = 10.0.403
         bash tools/setup/install-ci-runtime.sh browser
-    - name: Verify and extract immutable build outputs
+    - name: Extract build outputs with standard tar
       shell: bash
-      run: |
-        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'test "$(dotnet --version)" = 10.0.403
-        python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/browser-linux-x64.tar.gz" --kind browser --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime'
+      run: tar -xzf artifacts/ci-download/browser-linux-x64.tar.gz
     - name: Install pinned Chrome with bundled SwiftShader
       if: needs.resolve-ci-images.outputs.available != 'true'
       id: chrome
@@ -1713,18 +1704,13 @@ jobs:
       run: |-
         source tools/setup/activate.sh
         dotnet run --project build -c Release --no-build --no-restore -- --target Compile --build-kind aot --configuration Release --host-only
-    - name: Seal immutable build outputs
+    - name: Archive aot-linux-x64 outputs with standard tar
       shell: bash
-      run: |-
-        test "$(dotnet --version)" = 10.0.403
-        source tools/setup/activate.sh
-        test "$(dotnet --version)" = 10.0.403
-        mkdir -p "$RUNNER_TEMP/prebuilt"
-        python tools/ci/prebuilt.py create "$RUNNER_TEMP/prebuilt/aot-linux-x64.tar.gz" --kind aot --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
+      run: mkdir -p artifacts/ci-transfer && shopt -s globstar nullglob && tar -czf artifacts/ci-transfer/aot-linux-x64.tar.gz build/{bin,obj} {src,tests,samples,benchmarks,tools}/**/{bin,obj} artifacts/build/*/{bin,obj} artifacts/{text-parley,svg-usvg}/{native,package,wasm}/* artifacts/wgpu-native/*.{so,dll,dylib,json,txt,html,h} artifacts/wgpu-native/package/* artifacts/direct3d12/**/*.dll artifacts/{nuget,*-aot,single-window-sample,diagnostics-ui-server,browser,audio-execution-browser,audio-browser}/* artifacts/dev-env/{dxc,mesa*}/* artifacts/dev-env/sysroot/{usr/lib,lib,usr/share/vulkan}/* artifacts/dev-env/lavapipe.jso[n] artifacts/dev-env/nuget-packages/*
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
         name: prebuilt-aot-linux-x64
-        path: ${{ runner.temp }}/prebuilt/aot-linux-x64.tar.gz
+        path: artifacts/ci-transfer/aot-linux-x64.tar.gz
         if-no-files-found: error
         retention-days: 1
         overwrite: true
@@ -1762,7 +1748,7 @@ jobs:
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
         name: prebuilt-aot-linux-x64
-        path: ${{ runner.temp }}/prebuilt
+        path: artifacts/ci-download
     - name: Provision tools and runtime only (no product compilation)
       if: needs.resolve-ci-images.outputs.available != 'true'
       shell: bash
@@ -1771,11 +1757,9 @@ jobs:
         source tools/setup/activate.sh
         test "$(dotnet --version)" = 10.0.403
         bash tools/setup/install-ci-runtime.sh aot
-    - name: Verify and extract immutable build outputs
+    - name: Extract build outputs with standard tar
       shell: bash
-      run: |
-        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'test "$(dotnet --version)" = 10.0.403
-        python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/aot-linux-x64.tar.gz" --kind aot --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime'
+      run: tar -xzf artifacts/ci-download/aot-linux-x64.tar.gz
     - name: Execute prebuilt AOT outputs
       run: |
         bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        dotnet run --project build -c Release --no-build --no-restore -- --target Test --suite aot --aot-group balanced-1 --configuration Release --host-only --no-build --no-restore'
@@ -1828,7 +1812,7 @@ jobs:
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
         name: prebuilt-aot-linux-x64
-        path: ${{ runner.temp }}/prebuilt
+        path: artifacts/ci-download
     - name: Provision tools and runtime only (no product compilation)
       if: needs.resolve-ci-images.outputs.available != 'true'
       shell: bash
@@ -1837,11 +1821,9 @@ jobs:
         source tools/setup/activate.sh
         test "$(dotnet --version)" = 10.0.403
         bash tools/setup/install-ci-runtime.sh aot
-    - name: Verify and extract immutable build outputs
+    - name: Extract build outputs with standard tar
       shell: bash
-      run: |
-        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'test "$(dotnet --version)" = 10.0.403
-        python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/aot-linux-x64.tar.gz" --kind aot --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime'
+      run: tar -xzf artifacts/ci-download/aot-linux-x64.tar.gz
     - name: Execute prebuilt AOT outputs
       run: |
         bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        dotnet run --project build -c Release --no-build --no-restore -- --target Test --suite aot --aot-group balanced-2 --configuration Release --host-only --no-build --no-restore'

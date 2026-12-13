@@ -23,6 +23,10 @@
     <Compile Include="../../../build/ComponentScreeningProcess.cs" Link="Build/ComponentScreeningProcess.cs" />
     <Compile Include="../../../build/ComponentScreeningNotification.cs" Link="Build/ComponentScreeningNotification.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <Content Include="bin/$(Configuration)/net10.0/runner-path.txt" Link="runner-path.txt" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="bin/$(Configuration)/net10.0/fake-tool/**/*" Link="fake-tool/%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
   <Target Name="CopyBuildTestExecutables" AfterTargets="Build">
     <PropertyGroup>
       <_LumyteBuildRunnerProject>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '..', '..', '..', 'build', '_build.csproj'))</_LumyteBuildRunnerProject>

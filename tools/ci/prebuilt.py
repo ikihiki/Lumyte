@@ -3,6 +3,7 @@
 
 Usage: prebuilt.py {create,verify,extract} FILE --rid linux-x64
        --configuration Release --sdk 10.0.403 [--workspace PATH] [--nuget-root PATH]
+CPU create --project-filter FILE stages a single runtime folder, without obj/NuGet.
 Optional create --nuget-base-manifest FILE omits identical preinstalled NuGet files.
 Consumers verify every omitted file before extraction; no baseline means fail closed.
 SDK is the caller's resolved SDK version, not its installation path. Use trusted same-run artifact
@@ -16,6 +17,9 @@ Extraction validates one complete forward pass before a second extraction pass.
 import argparse
 from contextlib import contextmanager, ExitStack
 import gzip
+import filecmp
+import shutil
+import xml.etree.ElementTree as ET
 import hashlib
 import io
 import json
@@ -59,7 +63,7 @@ def clean(name):
 
 TREES = ('artifacts/text-parley/native', 'artifacts/text-parley/package',
          'artifacts/text-parley/wasm', 'artifacts/wgpu-native/package',
-         'artifacts/nuget', 'artifacts/dev-env/dxc/bin', 'artifacts/dev-env/dxc/lib',
+         'artifacts/ci/cpu/bin', 'artifacts/ci/gpu/bin', 'artifacts/ci/integration/bin', 'artifacts/nuget', 'artifacts/dev-env/dxc/bin', 'artifacts/dev-env/dxc/lib',
          'artifacts/dev-env/sysroot/usr/lib', 'artifacts/dev-env/sysroot/lib',
          'artifacts/dev-env/sysroot/usr/share/vulkan', 'artifacts/dev-env/mesa',
          'artifacts/svg-usvg/native', 'artifacts/single-window-sample',
@@ -210,7 +214,98 @@ def require_package_root(assets, nuget, label, windows=None):
             + '; declared=' + repr(list(declared)) + '; expected=' + repr(str(nuget)))
 
 
-def collect(root, nuget):
+def collect_cpu(root, project_filter, configuration, resolved_runtime=None, lane="cpu"):
+    require(lane in ("cpu", "gpu", "integration"), "invalid shared runtime lane")
+    """Merge runtime output folders once; send neither per-project bin/obj nor NuGet."""
+    selection = json.loads(project_filter.read_text())['solution']
+    solution = (project_filter.parent / selection['path']).resolve()
+    require(solution.is_relative_to(root), 'solution outside workspace')
+    canonical = {(solution.parent / item.attrib['Path']).resolve()
+                 for item in ET.parse(solution).iter('Project')}
+    projects = [(solution.parent / name).resolve() for name in selection['projects']]
+    require(projects and len(set(projects)) == len(projects) and set(projects) <= canonical,
+            'filter roots must belong to canonical solution')
+    # All selected repository test projects target net10.0. Fail rather than
+    # guessing when a project changes its output layout or assembly name.
+    outputs = []
+    for project in projects:
+        require(project.is_relative_to(root) and project.is_file(), 'invalid CPU project')
+        output = project.parent / 'bin' / configuration / 'net10.0'
+        for suffix in ('.dll', '.deps.json', '.runtimeconfig.json'):
+            require((output / (project.stem + suffix)).is_file(),
+                    'missing CPU runtime output: ' + str(output / (project.stem + suffix)))
+        outputs.append(output)
+    runner = root / 'build/bin' / configuration / 'net10.0'
+    if (root / 'build/_build.csproj').exists():
+        require((runner / '_build.dll').is_file(), 'missing build runner')
+        outputs.append(runner)
+    stage = root / ('artifacts/ci/' + lane + '/bin')
+    no_link_parents(stage.parent)
+    require(not stage.exists(), 'CPU staging folder already exists; use a clean producer')
+    stage.mkdir(parents=True)
+    resolved_files = set()
+    if resolved_runtime is not None:
+        resolved_runtime = resolved_runtime.resolve()
+        require(resolved_runtime.is_relative_to(root) and resolved_runtime.is_dir(), 'invalid SDK runtime folder')
+        no_link_parents(resolved_runtime)
+        require((resolved_runtime / ('Lumyte.' + lane.title() + 'Runtime.deps.json')).is_file(), 'missing SDK aggregate dependency graph')
+        for project in projects:
+            source = project.parent / 'bin' / configuration / 'net10.0' / (project.stem + '.dll')
+            selected = resolved_runtime / (project.stem + '.dll')
+            require(selected.is_file() and filecmp.cmp(source, selected, shallow=False), 'SDK output omitted/changed selected test assembly')
+        for directory, dirs, files in os.walk(resolved_runtime, followlinks=False):
+            require(not any((Path(directory) / name).is_symlink() for name in dirs), 'symlink in SDK runtime')
+            for name in files:
+                source = Path(directory) / name
+                require(not source.is_symlink(), 'symlink in SDK runtime')
+                relative = source.relative_to(resolved_runtime)
+                destination = stage / relative
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, destination)
+                resolved_files.add(relative)
+    for output in outputs:
+        no_link_parents(output)
+        for directory, dirs, files in os.walk(output, followlinks=False):
+            for name in dirs:
+                require(not (Path(directory) / name).is_symlink(), 'symlink in CPU output')
+            for name in files:
+                source = Path(directory) / name
+                require(not source.is_symlink(), 'symlink in CPU output')
+                destination = stage / source.relative_to(output)
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                if destination.exists():
+                    # Only SDK-selected assembly/symbol/documentation assets are
+                    # authoritative. Test data/configuration collisions still fail.
+                    relative = source.relative_to(output)
+                    if relative in resolved_files and (source.suffix.lower() == '.dll' or (source.suffix.lower() in ('.pdb', '.xml') and relative.with_suffix('.dll') in resolved_files)):
+                        continue
+                    require(filecmp.cmp(source, destination, shallow=False),
+                            'conflicting CPU output: ' + source.relative_to(output).as_posix())
+                else:
+                    shutil.copy2(source, destination)
+    # BuildFixture runs the already-built runner, never a second copied bin tree.
+    if (stage / 'runner-path.txt').is_file():
+        require((stage / '_build.dll').is_file(), 'missing shared fixture runner')
+        (stage / 'runner-path.txt').write_text(str(stage / '_build.dll') + chr(10))
+    paths = {}
+    # Runtime sidecars retain paths used by setup; there is no package cache or
+    # source-project bin tree in the CPU payload.
+    for base in (stage, root / 'artifacts/dev-env/dxc'):
+        for directory, dirs, files in os.walk(base, followlinks=False):
+            for name in files + [d for d in dirs if (Path(directory) / d).is_symlink()]:
+                path = Path(directory) / name
+                archive = 'workspace/' + path.relative_to(root).as_posix()
+                if allowed(archive):
+                    no_link_parents(path.parent)
+                    paths[archive] = path
+    require(paths, 'empty CPU runtime payload')
+    return paths
+
+
+def collect(root, nuget, project_filter=None, configuration='Release', resolved_runtime=None, lane='cpu'):
+    if project_filter is not None:
+        return collect_cpu(root, project_filter, configuration, resolved_runtime, lane)
+
     paths = {}
     for base in ('build', 'src', 'tests', 'samples', 'benchmarks', *TOOL_PROJECTS, 'artifacts'):
         for directory, dirs, files in os.walk(root / base, followlinks=False):
@@ -268,8 +363,8 @@ def collect(root, nuget):
     return paths
 
 
-def create(archive, root, nuget, expected, nuget_base=None):
-    paths = collect(root, nuget)
+def create(archive, root, nuget, expected, nuget_base=None, project_filter=None, resolved_runtime=None):
+    paths = collect(root, nuget, project_filter, expected.get('configuration', 'Release'), resolved_runtime, expected.get('kind', 'cpu'))
     tracked = set(git(root, 'ls-files', '-z').decode().split(chr(0)))
     entries = {}
     for name, p in sorted(paths.items()):
@@ -309,6 +404,9 @@ def create(archive, root, nuget, expected, nuget_base=None):
                 with paths[name].open('rb') as stream:
                     tf.addfile(info, stream)
     verify(archive, root, nuget, expected)
+    print(json.dumps(dict(bundle=expected.get('kind', 'native'), files=len(entries),
+                          uncompressed_bytes=sum(e.get('size', 0) for e in entries.values()),
+                          archive_bytes=archive.stat().st_size), sort_keys=True))
 
 
 @contextmanager
@@ -414,7 +512,11 @@ def verify(archive, root, nuget, expected, extract=False, check_runtime=False):
             actual_packages = {'/'.join(clean(n)[1:3]) for n in entries if n.startswith('nuget/')}
             require(actual_packages == required_packages, 'NuGet package closure mismatch')
             require(any('/bin/' in n for n in entries), 'missing bin closure')
-            require(any(n.endswith('/project.assets.json') for n in entries), 'missing restore closure')
+            if expected.get('kind') in ('cpu', 'gpu', 'integration'):
+                require(not actual_packages and not any('/obj/' in n for n in entries), 'CPU runtime bundle must not contain restore state')
+                require(all(n.startswith(('workspace/artifacts/ci/' + expected['kind'] + '/bin/', 'workspace/artifacts/dev-env/dxc/')) for n in entries), 'unexpected CPU payload folder')
+            else:
+                require(any(n.endswith('/project.assets.json') for n in entries), 'missing restore closure')
             for name in entries:
                 require(not any('/'.join(name.split('/')[:i]) in entries
                                 for i in range(1, len(name.split('/')))), 'payload ancestor collision')
@@ -452,7 +554,9 @@ def main():
                         help='create only: omit identical preinstalled NuGet files; consumers verify every omitted hash')
     parser.add_argument('--check-runtime', action='store_true',
                         help='After runtime provisioning, require external ICD libraries to exist')
-    parser.add_argument('--kind', choices=('native', 'browser', 'aot'), default='native')
+    parser.add_argument('--resolved-runtime', type=Path, help='CPU create only: authoritative common dependency output from the SDK aggregate project')
+    parser.add_argument('--project-filter', type=Path, help='create CPU runtime folder from a classified solution filter')
+    parser.add_argument('--kind', choices=('native', 'browser', 'aot', 'cpu', 'gpu', 'integration'), default='native')
     for option in ('rid', 'configuration', 'sdk'):
         parser.add_argument('--' + option, required=True)
     args = parser.parse_args()
@@ -466,8 +570,13 @@ def main():
         expected = identity(root, nuget, args.rid, args.configuration, args.sdk)
         expected['kind'] = args.kind
         require(json.loads((root / 'global.json').read_text())['sdk']['version'] == args.sdk, 'SDK differs from source pin')
+        require(args.kind not in ('cpu', 'gpu', 'integration') or args.rid == 'linux-x64', 'CPU bundles require linux-x64')
+        require(args.resolved_runtime is None or (args.command == 'create' and args.kind in ('cpu', 'gpu', 'integration')), '--resolved-runtime requires CPU create')
+        require(args.project_filter is None or (args.command == 'create' and args.kind in ('cpu', 'gpu', 'integration')),
+                '--project-filter requires create --kind cpu')
         if args.command == 'create':
-            create(args.archive, root, nuget, expected, args.nuget_base_manifest)
+            require(args.kind not in ('cpu', 'gpu', 'integration') or args.project_filter is not None, 'CPU bundle requires a project filter')
+            create(args.archive, root, nuget, expected, args.nuget_base_manifest, args.project_filter, args.resolved_runtime)
         else:
             require(args.nuget_base_manifest is None, '--nuget-base-manifest is create-only')
             verify(args.archive, root, nuget, expected, args.command == 'extract', args.check_runtime)
