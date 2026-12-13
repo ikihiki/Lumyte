@@ -79,7 +79,9 @@ public sealed partial class SceneRasterizationGpuTests
         await CompareAsync();
         Assert.Equal(24, events.Prepared);
         int prepared = events.Prepared, pages = events.Pages;
-        Assert.InRange(pages, 5, 10);
+
+        // The first visible run is eligible for compact drawing and never needs ordinary pages.
+        Assert.Equal(0, pages);
         foreach (int camera in new[] { 3, 1000, 0, -4, 0 })
         {
             int order = 0;
@@ -100,7 +102,27 @@ public sealed partial class SceneRasterizationGpuTests
         viewport.SetWorldOffset(added, new(0, 0));
         await CompareAsync();
         Assert.Equal(prepared + 1, events.Prepared);
-        Assert.Equal(pages, events.Pages);
+
+        // Both generations use the existing table and the returned rectangle slot.
+        Assert.Equal(0, events.Pages);
+        viewport.Remove(added);
+        DrawingNodeId2D replacement = viewport.Insert(0, contents[1], new(-2, -2, 16, 16));
+        viewport.SetWorldOffset(replacement, new(0, 0));
+        await CompareAsync();
+        Assert.Equal(prepared + 2, events.Prepared);
+        Assert.Equal(0, events.Pages);
+
+        // A new physical atlas cannot use the published binding table. Fall back
+        // to the ordinary streams and reuse their ranges across replacements.
+        await using var external = new TextDrawingContext2D(device, new() { Quality = TextRenderingQuality2D.High, MaxCellSize = 64 });
+        DrawList2D externalRed = await external.GetDrawingAsync(red, cancellationToken: deadline.Token);
+        DrawList2D externalGreen = await external.GetDrawingAsync(green, cancellationToken: deadline.Token);
+        viewport.ReplaceContent(replacement, externalRed, new(-2, -2, 16, 16));
+        await CompareAsync();
+        Assert.Equal(5, events.Pages);
+        viewport.ReplaceContent(replacement, externalGreen, new(-2, -2, 16, 16));
+        await CompareAsync();
+        Assert.Equal(5, events.Pages);
 
         async Task<byte[]> RenderPacketSceneAsync(GraphicsPipelineSession execution, DrawingRenderer2D drawing, IGraphicsTexture texture)
         {

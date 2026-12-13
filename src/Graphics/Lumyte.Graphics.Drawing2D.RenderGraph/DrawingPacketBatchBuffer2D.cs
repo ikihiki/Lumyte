@@ -3,16 +3,16 @@ using Lumyte.Graphics.Pipelines;
 
 namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 
-// A private cohort owns these buffers; ranges in the original packet arenas stay borrowed.
+// Only placements and visible references keep writable staging between frames.
 internal sealed class DrawingPacketBatchBuffer2D<T> : DrawingPacketRange2D
     where T : struct, IShaderArguments
 {
     private readonly IGraphicsShaderDataBuffer<T> _upload;
     private readonly Action<IGraphicsShaderDataBuffer<T>> _write;
-    private readonly Func<ulong>? _writtenCount;
+    private readonly Func<ulong> _writtenCount;
     private bool _initialized;
 
-    internal DrawingPacketBatchBuffer2D(IGraphicDevice device, ShaderArtifact artifact, ulong count, Action<IGraphicsShaderDataBuffer<T>> write, Func<ulong>? writtenCount = null)
+    internal DrawingPacketBatchBuffer2D(IGraphicDevice device, ShaderArtifact artifact, ulong count, Action<IGraphicsShaderDataBuffer<T>> write, Func<ulong> writtenCount)
     {
         _write = write;
         _writtenCount = writtenCount;
@@ -66,7 +66,7 @@ internal sealed class DrawingPacketBatchBuffer2D<T> : DrawingPacketRange2D
 
     internal override void Copy(IGraphicsCommandBuffer commands)
     {
-        ulong count = _writtenCount?.Invoke() ?? Data.Count;
+        ulong count = _writtenCount();
         commands.CopyBuffer(_upload.SliceElements(0, count), Data.SliceElements(0, count));
         Recorded = true;
     }
