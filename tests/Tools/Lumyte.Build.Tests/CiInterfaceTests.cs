@@ -66,6 +66,9 @@ public sealed class CiInterfaceTests
         Assert.DoesNotContain("prebuilt-native-linux-x64", cpu, StringComparison.Ordinal);
         Assert.Contains("--target Test --cpu-test-directory artifacts/ci/cpu/bin --lane cpu --host-only --test-concurrency 4 --no-build --no-restore", cpu, StringComparison.Ordinal);
         Assert.Contains("--project-filter artifacts/ci/cpu.slnf", workflow, StringComparison.Ordinal);
+        Assert.Contains("--resolved-runtime artifacts/ci/cpu-resolved/bin", workflow, StringComparison.Ordinal);
+        Assert.Contains("dotnet build tools/ci/CpuRuntime/CpuRuntime.csproj -c Release --no-restore -p:BuildProjectReferences=false", workflow, StringComparison.Ordinal);
+        Assert.Contains("LUMYTE_PREBUILT_CONSUMER=1 LUMYTE_PREBUILT_ROOT=", workflow, StringComparison.Ordinal);
     }
 
     /// <summary>Native hooks never re-enter the solution task and keep isolated state and repository roots.</summary>

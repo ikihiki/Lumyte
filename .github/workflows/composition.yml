@@ -144,10 +144,15 @@ jobs:
     - name: Select classified CPU aggregate
       shell: bash
       run: bash tools/ci/container/exec-build.sh dotnet run --project build -c Release --no-build --no-restore -- --target Compile --build-lane cpu --host-only --no-build --no-restore
+    - name: Resolve shared CPU runtime with the SDK
+      shell: bash
+      run: |
+        bash tools/ci/container/exec-build.sh dotnet restore tools/ci/CpuRuntime/CpuRuntime.csproj -p:Configuration=Release
+        LUMYTE_PREBUILT_CONSUMER=1 LUMYTE_PREBUILT_ROOT="$GITHUB_WORKSPACE" bash tools/ci/container/exec-build.sh dotnet build tools/ci/CpuRuntime/CpuRuntime.csproj -c Release --no-restore -p:BuildProjectReferences=false
     - name: Seal CPU dependency closure
       shell: bash
       run: |
-        time bash tools/ci/container/exec-build.sh python3 tools/ci/prebuilt.py create "$RUNNER_TEMP/prebuilt/cpu-linux-x64.tar.gz" --kind cpu --project-filter artifacts/ci/cpu.slnf --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
+        time bash tools/ci/container/exec-build.sh python3 tools/ci/prebuilt.py create "$RUNNER_TEMP/prebuilt/cpu-linux-x64.tar.gz" --kind cpu --project-filter artifacts/ci/cpu.slnf --resolved-runtime artifacts/ci/cpu-resolved/bin --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
     - name: Upload CPU dependency closure
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
