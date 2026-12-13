@@ -9,7 +9,7 @@ namespace Lumyte.Graphics.Tests;
 /// <summary>Checks outstanding frames cannot borrow the same pooled rectangle storage.</summary>
 public sealed class RectanglePoolTests
 {
-    /// <summary>Checks outstanding and unsubmitted preparations retain private storage without native execution.</summary>
+    /// <summary>Checks that unrecorded preparations release capacity for reuse and outstanding preparations remain isolated.</summary>
     /// <returns>The asynchronous preparation checks.</returns>
     [Fact]
     public async Task ReturnsOnlyCompletedUsesAsync()
@@ -55,8 +55,9 @@ public sealed class RectanglePoolTests
                 outstanding.Add(await renderer.PrepareAsync(list, new() { View = view }));
             }
 
-            // No frame was recorded/submitted: unconfirmed payloads cannot enter the shared pool.
-            Assert.Equal(16, device.Buffers);
+            // Three idle pairs supply capacity for new private preparations.
+            // The fourth needs a new pair, and no prior payload was published.
+            Assert.Equal(10, device.Buffers);
             renderer.Dispose();
         }
         finally
