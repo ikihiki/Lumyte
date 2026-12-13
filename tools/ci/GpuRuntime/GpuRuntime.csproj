@@ -14,10 +14,7 @@
          another test or the build runner. Their runtimeconfigs remain intact. -->
     <DisableTransitiveFrameworkReferences>true</DisableTransitiveFrameworkReferences>
     <BuildProjectReferences>false</BuildProjectReferences>
-    <!-- Resolve assembly/package assets only. Referenced GetCopyToOutputDirectoryItems
-         hooks can invoke native/shader builds even with BuildProjectReferences=false.
-         prebuilt.py copies and validates content from the already-built lane outputs. -->
-    <_GetChildProjectCopyToOutputDirectoryItems>false</_GetChildProjectCopyToOutputDirectoryItems>
+    <!-- Standard publish gathers referenced content without rebuilding products. -->
     <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
   </PropertyGroup>
   <!-- Exported from the same catalog/solution selection used by the matching lane. -->

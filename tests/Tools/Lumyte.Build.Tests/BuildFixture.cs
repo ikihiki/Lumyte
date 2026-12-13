@@ -90,7 +90,8 @@ internal sealed class BuildFixture : IDisposable
 
     public async Task<ProcessResult> RunAsync(string target, params string[] extra)
     {
-        string assembly = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "runner-path.txt")).Trim();
+        string sharedRunner = Path.Combine(AppContext.BaseDirectory, "_build.dll");
+        string assembly = File.Exists(sharedRunner) ? sharedRunner : File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "runner-path.txt")).Trim();
         var start = new ProcessStartInfo(Dotnet)
         {
             WorkingDirectory = Root,

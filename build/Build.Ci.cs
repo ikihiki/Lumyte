@@ -123,6 +123,10 @@ internal sealed partial class Build
         {
             // Let NuGet/MSBuild resolve one compatible dependency graph instead
             // of choosing a DLL by output-directory enumeration order.
+            string[] runtimeProjects = roots.Append(Path.Combine(RepositoryDirectory, "build", "_build.csproj")).ToArray();
+            var manifests = new XElement("ItemGroup", runtimeProjects.SelectMany(path => new[] { ".deps.json", ".runtimeconfig.json" }.Select(suffix =>
+                new XElement("Content", new XAttribute("Include", Path.Combine(Path.GetDirectoryName(path)!, "bin", Configuration, "net10.0", Path.GetFileNameWithoutExtension(path) + suffix)),
+                    new XAttribute("Link", Path.GetFileNameWithoutExtension(path) + suffix), new XAttribute("CopyToPublishDirectory", "PreserveNewest")))));
             var references = new XElement("ItemGroup", roots.Append(Path.Combine(RepositoryDirectory, "build", "_build.csproj"))
                 .Select(path => new XElement("ProjectReference", new XAttribute("Include", path), new XAttribute("AdditionalProperties", "NoBuild=true"))));
             var packages = new XElement("ItemGroup");
@@ -138,7 +142,7 @@ internal sealed partial class Build
                 packages.Add(new XElement(package));
             }
 
-            File.WriteAllText(Path.Combine(directory, lane + "-projects.props"), new XDocument(new XElement("Project", references, packages)).ToString());
+            File.WriteAllText(Path.Combine(directory, lane + "-projects.props"), new XDocument(new XElement("Project", references, packages, manifests)).ToString());
         }
 
         string destination = Path.Combine(directory, lane + ".slnf");
