@@ -14,7 +14,7 @@ public sealed partial class SceneRasterizationGpuTests
 {
     /// <summary>Cold path, partial uploads, shared images, large paths and warm pan preserve visible content.</summary>
     /// <returns>The real-device cache and pixel assertions.</returns>
-    [MapGpuFact]
+    [MapGpuFact(requiresDirect3D12: true)]
     [Trait("Execution", "Gpu")]
     public async Task TextOwnedMtsdfPacketsPreserveWarmPanAsync()
     {

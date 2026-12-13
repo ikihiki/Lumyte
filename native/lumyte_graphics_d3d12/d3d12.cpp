@@ -259,7 +259,8 @@ API HRESULT commands_timing_begin_scopes(Commands* commands, UINT capacity) noex
     desc.Count = capacity;
     CHECK(commands->owner->device->CreateQueryHeap(&desc, IID_PPV_ARGS(&commands->timing_queries)));
     UINT64 address = 0;
-    CHECK(buffer_create(commands->owner, static_cast<UINT64>(capacity) * 8, 2, 0, &commands->timing_readback, &address));
+    CHECK(
+        buffer_create(commands->owner, static_cast<UINT64>(capacity) * 8, 2, 0, &commands->timing_readback, &address));
     CHECK(commands->owner->queue->GetTimestampFrequency(&commands->timing_frequency));
     if (!commands->timing_frequency)
     {
@@ -328,8 +329,8 @@ API HRESULT commands_finish(Commands* commands) noexcept
     if (commands->timing_queries)
     {
         commands->list->EndQuery(commands->timing_queries.Get(), D3D12_QUERY_TYPE_TIMESTAMP, commands->timing_count++);
-        commands->list->ResolveQueryData(commands->timing_queries.Get(), D3D12_QUERY_TYPE_TIMESTAMP, 0, commands->timing_count,
-                                         commands->timing_readback.Get(), 0);
+        commands->list->ResolveQueryData(commands->timing_queries.Get(), D3D12_QUERY_TYPE_TIMESTAMP, 0,
+                                         commands->timing_count, commands->timing_readback.Get(), 0);
     }
     return commands->list->Close();
 }

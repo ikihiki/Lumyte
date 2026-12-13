@@ -17,7 +17,7 @@ public sealed partial class SceneRasterizationGpuTests
     [Trait("Execution", "Gpu")]
     public async Task ScanlinePackedCoveragePreservesSparseAndOddRowsAsync()
     {
-        foreach (bool direct in new[] { true, false })
+        foreach (bool direct in new[] { true, false }.Where(direct => !direct || OperatingSystem.IsWindows()))
         {
             using IDisposable owner = direct ? Direct3D12Device.Create(new() { EnableDebugLayer = true }) : WgpuDevice.Create();
             var device = (IGraphicDevice)owner;

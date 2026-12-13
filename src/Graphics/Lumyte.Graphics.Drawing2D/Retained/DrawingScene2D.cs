@@ -6,7 +6,7 @@ namespace Lumyte.Graphics.Drawing2D;
 /// <remarks>
 /// Operations serialize under a lock; a live borrow rejects mutations. Own content precedes children;
 /// interleaving is represented by ordered content child nodes. Topology edits rebuild the placement plan
-/// on the next read in O(nodes); property edits resolve only their subtree. Unchanged borrows are O(1).
+/// on the next read in O(nodes); property edits resolve only their subtree. Unchanged borrows are O(1) unless integration-owned images were registered after scene creation.
 /// No command replay, payload copying, or GPU ownership transfer occurs during scene edits.
 /// </remarks>
 public sealed partial class DrawingScene2D : IDisposable
@@ -16,6 +16,7 @@ public sealed partial class DrawingScene2D : IDisposable
     private readonly List<Node?> _nodes = [];
     private readonly List<ulong> _generations = [];
     private readonly Stack<int> _free = new();
+    private readonly long _imageRegistrationsAtCreation = ImageResourceRegistry2D.RegistrationVersion;
     private DrawingSceneEntry2D[] _entries = [];
     private IReadOnlyList<DrawingSceneEntry2D> _view = Array.AsReadOnly(Array.Empty<DrawingSceneEntry2D>());
     private ulong _revision;
@@ -269,7 +270,7 @@ public sealed partial class DrawingScene2D : IDisposable
             _borrows++;
             try
             {
-                return new(this, _revision, _view);
+                return new(this, _revision, _view, _imageRegistrationsAtCreation != ImageResourceRegistry2D.RegistrationVersion);
             }
             catch
             {

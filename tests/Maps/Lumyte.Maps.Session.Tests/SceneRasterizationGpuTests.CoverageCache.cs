@@ -25,7 +25,7 @@ public sealed partial class SceneRasterizationGpuTests
         try
         {
             Environment.SetEnvironmentVariable("LUMYTE_SCANLINE_CACHE_DIAGNOSTICS", diagnostic);
-            foreach (bool direct in new[] { true, false })
+            foreach (bool direct in new[] { true, false }.Where(direct => !direct || OperatingSystem.IsWindows()))
             {
                 using IDisposable owner = direct ? Direct3D12Device.Create(new() { EnableDebugLayer = true }) : WgpuDevice.Create();
                 var device = (IGraphicDevice)owner;
@@ -128,7 +128,7 @@ public sealed partial class SceneRasterizationGpuTests
 
     /// <summary>Resident pressure evicts cold CPU assets together with their masks and permits a correct revisit.</summary>
     /// <returns>The completed residency and pixel assertions.</returns>
-    [MapGpuFact]
+    [MapGpuFact(requiresDirect3D12: true)]
     [Trait("Execution", "Gpu")]
     public async Task ScanlineCoverageCacheSharesAssetEvictionAsync()
     {
@@ -190,7 +190,7 @@ public sealed partial class SceneRasterizationGpuTests
 
     /// <summary>A recorded mask is reusable only after the owner acknowledges completed submission.</summary>
     /// <returns>The actual dispatch and pixel comparisons around completion.</returns>
-    [MapGpuFact]
+    [MapGpuFact(requiresDirect3D12: true)]
     [Trait("Execution", "Gpu")]
     public async Task ScanlineCoverageCacheWaitsForCompletionAsync()
     {
@@ -230,7 +230,7 @@ public sealed partial class SceneRasterizationGpuTests
 
     /// <summary>Optional prior-frame masks cannot prevent mandatory preparation of new visible content.</summary>
     /// <returns>The constrained-budget baseline, retry and exact pixel comparisons.</returns>
-    [MapGpuFact]
+    [MapGpuFact(requiresDirect3D12: true)]
     [Trait("Execution", "Gpu")]
     public async Task ScanlineCoverageCacheYieldsBudgetToVisibleAssetsAsync()
     {

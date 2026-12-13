@@ -172,5 +172,5 @@ internal sealed class ValidationShaderDataBuffer<T> : ValidationResource<IGraphi
         _dependencies = (ValidationShaderDependencies)dependencies;
     }
 
-    internal void InvalidateDependencies() => _dependencies = new(Count, ShaderElementStrideInBytes, T.ReferenceCount == 0);
+    internal void InvalidateDependencies() => _dependencies = new(Count, ShaderElementStrideInBytes, knownEmpty: false);
 }

@@ -31,7 +31,7 @@ public sealed partial class SceneRasterizationGpuTests
             Enumerable.Range(0, 70).Select(index => Rectangle(5.125f + (index * 7), 43.125f, 9.875f + (index * 7), 47.875f)).ToArray(),
         ];
         Vector4 clip = new(3.25f, 2.375f, 506.625f, 92.625f);
-        foreach (bool direct in new[] { true, false })
+        foreach (bool direct in new[] { true, false }.Where(direct => !direct || OperatingSystem.IsWindows()))
         {
             using IDisposable owner = direct ? Direct3D12Device.Create(new() { EnableDebugLayer = true }) : WgpuDevice.Create();
             var device = (IGraphicDevice)owner;

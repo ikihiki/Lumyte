@@ -34,7 +34,7 @@ public sealed partial class SceneRasterizationGpuTests
             (new(-5.125, 6.375, 0.75), 0.17f),
             (new(2.25, -4.125, 1), -0.13f),
         ];
-        foreach (bool direct in new[] { true, false })
+        foreach (bool direct in new[] { true, false }.Where(direct => !direct || OperatingSystem.IsWindows()))
         {
             // Untiled Wgpu mixed fill/stroke loses the device when downscaling and rotating.
             (DrawingCamera2D Camera, float Rotation)[] activePlacements = direct ? placements : placements[..2];

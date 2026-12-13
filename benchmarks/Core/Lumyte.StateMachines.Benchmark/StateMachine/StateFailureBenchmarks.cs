@@ -7,6 +7,9 @@ namespace Lumyte.StateMachines.Benchmark.Machines;
 [BenchmarkCategory("Diagnostic")]
 public class StateFailureBenchmarks
 {
+    [ThreadStatic]
+    private static StateFailureBenchmarks? _activeDiagnosticBenchmark;
+
     private readonly bool[] _fail = [true];
     private readonly InvalidOperationException _expectedFailure = new("expected fixture failure");
     private StateMachineInstance<bool[], int> _instance = null!;
@@ -93,12 +96,18 @@ public class StateFailureBenchmarks
                 ShouldListenTo = source => source.Name == StateMachineDiagnostics.ActivitySourceName,
                 Sample = (ref ActivityCreationOptions<ActivityContext> options) =>
                 {
+                    if (!ReferenceEquals(_activeDiagnosticBenchmark, this))
+                    {
+                        return ActivitySamplingResult.None;
+                    }
+
                     SampledCount = unchecked(SampledCount + 1);
                     return ActivitySamplingResult.AllData;
                 },
                 ActivityStopped = activity =>
                 {
-                    if (activity.OperationName == "StateMachine.Fire"
+                    if (ReferenceEquals(_activeDiagnosticBenchmark, this)
+                        && activity.OperationName == "StateMachine.Fire"
                         && Equals(activity.GetTagItem("state_machine.transitioned"), true)
                         && Equals(activity.GetTagItem("state_machine.target"), "self")
                         && Equals(activity.GetTagItem("state_machine.trigger"), "0"))
@@ -116,17 +125,31 @@ public class StateFailureBenchmarks
     [Benchmark]
     public bool Recover()
     {
-        _fail[0] = Phase != "diagnostic";
+        StateFailureBenchmarks? previous = _activeDiagnosticBenchmark;
+        bool diagnostic = Phase == "diagnostic";
+        if (diagnostic)
+        {
+            _activeDiagnosticBenchmark = this;
+        }
+
+        _fail[0] = !diagnostic;
         try
         {
             bool accepted = _instance.Fire(0);
-            return Phase == "diagnostic" && accepted;
+            return diagnostic && accepted;
         }
         catch (InvalidOperationException exception) when (ReferenceEquals(exception, _expectedFailure))
         {
             FailureCount = unchecked(FailureCount + 1);
             _fail[0] = false;
             return _instance.Fire(0);
+        }
+        finally
+        {
+            if (diagnostic)
+            {
+                _activeDiagnosticBenchmark = previous;
+            }
         }
     }
 

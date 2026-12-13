@@ -11,7 +11,7 @@ public sealed partial class SceneRasterizationGpuTests
 {
     /// <summary>Try never generates, queued ranges survive concurrency limits, and cancellation preserves shared work.</summary>
     /// <returns>The completed CPU generation and GPU upload assertions.</returns>
-    [MapGpuFact]
+    [MapGpuFact(requiresDirect3D12: true)]
     [Trait("Execution", "Gpu")]
     public async Task QueuedTextRangesBecomeCompleteCommandsAsync()
     {
@@ -71,7 +71,7 @@ public sealed partial class SceneRasterizationGpuTests
 
     /// <summary>Fixed and variable styles only publish complete commands, and keep exact logical layout sizes.</summary>
     /// <returns>The prepared drawing assertions.</returns>
-    [MapGpuFact]
+    [MapGpuFact(requiresDirect3D12: true)]
     [Trait("Execution", "Gpu")]
     public async Task StringDrawingStylesDoNotPrepareOnLookupAsync()
     {
@@ -135,7 +135,7 @@ public sealed partial class SceneRasterizationGpuTests
 
     /// <summary>Checks that small automatic text and fast text use atlas coverage while large automatic text uses MTSDF.</summary>
     /// <returns>The quality selection assertions.</returns>
-    [MapGpuFact]
+    [MapGpuFact(requiresDirect3D12: true)]
     [Trait("Execution", "Gpu")]
     public async Task TextQualitySelectsCoverageOrScalableTextAsync()
     {

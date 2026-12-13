@@ -16,7 +16,7 @@ public sealed partial class SceneRasterizationGpuTests
 {
     /// <summary>Reordering and hiding retained packets preserve pixels and their shared GPU allocations.</summary>
     /// <returns>Completion of readback and lifetime validation.</returns>
-    [MapGpuFact]
+    [MapGpuFact(requiresDirect3D12: true)]
     [Trait("Execution", "Gpu")]
     public async Task SharedPacketBufferSurvivesReorderingAndVisibilityAsync()
     {

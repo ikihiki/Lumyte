@@ -26,7 +26,7 @@ public sealed partial class SceneRasterizationGpuTests
         try
         {
             Environment.SetEnvironmentVariable("LUMYTE_SCANLINE_CACHE_DIAGNOSTICS", diagnostic);
-            foreach ((bool direct, bool validated) in new[] { (true, false), (true, true), (false, false), (false, true) })
+            foreach ((bool direct, bool validated) in new[] { (true, false), (true, true), (false, false), (false, true) }.Where(pair => !pair.Item1 || OperatingSystem.IsWindows()))
             {
                 using IDisposable owner = direct ? Direct3D12Device.Create(new() { EnableDebugLayer = true }) : WgpuDevice.Create();
                 using ValidationDevice? validation = validated ? new((IGraphicDevice)owner) : null;
@@ -127,7 +127,7 @@ public sealed partial class SceneRasterizationGpuTests
 
     /// <summary>Generated masks are skipped only within their recording command and require completed submission before a cache hit.</summary>
     /// <returns>The cancellation rollback, command identity and completion assertions.</returns>
-    [MapGpuFact]
+    [MapGpuFact(requiresDirect3D12: true)]
     [Trait("Execution", "Gpu")]
     public async Task ScanlineSharedWaveWaitsForCompletionAndResetsFailedPreparationAsync()
     {

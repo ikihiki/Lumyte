@@ -16,7 +16,7 @@ public sealed partial class SceneRasterizationGpuTests
 {
     /// <summary>Multiple atlas pages, translucent halos, clips and fractional placement preserve exact pixels.</summary>
     /// <returns>The device readback and reduced draw-count assertions.</returns>
-    [MapGpuFact]
+    [MapGpuFact(requiresDirect3D12: true)]
     [Trait("Execution", "Gpu")]
     public async Task InstancedPacketsMatchScalarDrawsAsync()
     {

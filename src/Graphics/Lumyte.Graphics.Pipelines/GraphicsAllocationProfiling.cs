@@ -45,5 +45,11 @@ internal sealed class GraphicsAllocationProfiling : EventSource
     internal static long Identity() => Interlocked.Increment(ref _identity);
 
     [NonEvent]
-    internal static string Caller() => string.Join(" <- ", new StackTrace(1, false).GetFrames().Take(6).Select(frame => $"{frame.GetMethod()?.DeclaringType?.Name}.{frame.GetMethod()?.Name}"));
+    internal static string Caller() => string.Join(" <- ", new StackTrace(1, false).GetFrames().Take(6).Select(DescribeFrame));
+
+    private static string DescribeFrame(StackFrame frame)
+    {
+        var method = DiagnosticMethodInfo.Create(frame);
+        return method is null ? "<unknown>" : $"{method.DeclaringTypeName}.{method.Name}";
+    }
 }

@@ -7,15 +7,21 @@ public sealed class DrawingSceneReadLease2D : IDisposable, IDrawingSceneSource2D
     private readonly DrawingScene2D _scene;
     private readonly ulong _revision;
     private readonly IReadOnlyList<DrawingSceneEntry2D> _entries;
+    private readonly IDisposable? _lateImages;
     private bool _disposed;
 
-    internal DrawingSceneReadLease2D(DrawingScene2D scene, ulong revision, IReadOnlyList<DrawingSceneEntry2D> entries)
+    internal DrawingSceneReadLease2D(DrawingScene2D scene, ulong revision, IReadOnlyList<DrawingSceneEntry2D> entries, bool checkLateImages)
     {
         _scene = scene;
         _revision = revision;
         _entries = entries;
 
-        // Nodes own every resource lease. The scene defers their disposal until its last borrow ends.
+        // Node leases cover resources that were known when the content was inserted.
+        // A later image registration can introduce a read guard on existing content.
+        if (checkLateImages)
+        {
+            _lateImages = ImageResourceRegistry2D.RetainImages(entries.Select(entry => entry.Content));
+        }
     }
 
     /// <summary>Gets the captured scene revision while the lease is alive.</summary>
@@ -46,7 +52,14 @@ public sealed class DrawingSceneReadLease2D : IDisposable, IDrawingSceneSource2D
         if (!_disposed)
         {
             _disposed = true;
-            _scene.ReleaseBorrow();
+            try
+            {
+                _lateImages?.Dispose();
+            }
+            finally
+            {
+                _scene.ReleaseBorrow();
+            }
         }
     }
 }
