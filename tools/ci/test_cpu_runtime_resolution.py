@@ -68,6 +68,12 @@ class CpuRuntimeResolutionTests(unittest.TestCase):
                 'Condition="&apos;$(GuardProduct)&apos; == &apos;true&apos; and '
                 '&apos;$(NoBuild)&apos; != &apos;true&apos;">'
                 '<Error Text="Product content attempted compilation" /></Target></Project>')
+            leaf = root / 'leaf'
+            leaf.mkdir()
+            (leaf / 'Leaf.csproj').write_text((child / 'Child.csproj').read_text().replace('payload.txt', 'leaf.txt'))
+            (leaf / 'leaf.txt').write_text('transitive content')
+            (child / 'Child.csproj').write_text((child / 'Child.csproj').read_text().replace(
+                '</Project>', '<ItemGroup><ProjectReference Include="../leaf/Leaf.csproj" /></ItemGroup></Project>'))
             env = {**os.environ, 'DOTNET_CLI_USE_MSBUILD_SERVER': '0'}
             def run(*args):
                 return subprocess.run(['dotnet', *args], cwd=root, env=env,
@@ -84,3 +90,5 @@ class CpuRuntimeResolutionTests(unittest.TestCase):
                 '-p:GuardProduct=true', '-o', str(root / 'published'))
             self.assertEqual((root / 'published/payload.txt').read_text(), 'required runtime content')
             self.assertTrue((root / 'published/Child.dll').is_file())
+            self.assertEqual((root / 'published/leaf.txt').read_text(), 'transitive content')
+            self.assertTrue((root / 'published/Leaf.dll').is_file())
