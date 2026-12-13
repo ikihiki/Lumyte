@@ -141,6 +141,22 @@ jobs:
         retention-days: 1
         overwrite: true
         compression-level: 0
+    - name: Select classified CPU aggregate
+      shell: bash
+      run: bash tools/ci/container/exec-build.sh dotnet run --project build -c Release --no-build --no-restore -- --target Compile --build-lane cpu --host-only --no-build --no-restore
+    - name: Seal CPU dependency closure
+      shell: bash
+      run: |
+        time bash tools/ci/container/exec-build.sh python3 tools/ci/prebuilt.py create "$RUNNER_TEMP/prebuilt/cpu-linux-x64.tar.gz" --kind cpu --project-filter artifacts/ci/cpu.slnf --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
+    - name: Upload CPU dependency closure
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: prebuilt-cpu-linux-x64
+        path: ${{ runner.temp }}/prebuilt/cpu-linux-x64.tar.gz
+        if-no-files-found: error
+        retention-days: 1
+        overwrite: true
+        compression-level: 0
   integration-linux-x64:
     name: Integration (linux-x64)
     needs:
@@ -313,16 +329,16 @@ jobs:
         '
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
-        name: prebuilt-native-linux-x64
+        name: prebuilt-cpu-linux-x64
         path: ${{ runner.temp }}/prebuilt
     - name: Verify and extract immutable build outputs
       shell: bash
       run: |-
-        bash tools/ci/container/exec-cpu.sh python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
+        bash tools/ci/container/exec-cpu.sh python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/cpu-linux-x64.tar.gz" --kind cpu --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
     - name: Run CPU tests
       shell: bash
       run: |
-        bash tools/ci/container/exec-cpu.sh dotnet run --project build -c Release --no-build --no-restore -- --target Test --lane cpu --host-only --test-concurrency 4 --no-build --no-restore
+        bash tools/ci/container/exec-cpu.sh dotnet artifacts/ci/cpu/bin/_build.dll --target Test --cpu-test-directory artifacts/ci/cpu/bin --lane cpu --host-only --test-concurrency 4 --no-build --no-restore
     - name: Upload cpu results
       if: always()
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

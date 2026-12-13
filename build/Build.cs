@@ -59,6 +59,13 @@ internal sealed partial class Build : FalloutBuild
 
     private Target Compile => definition => definition.Executes(async () =>
     {
+        // Export the classified aggregate without compiling an already-built
+        // producer workspace. Internal Test --no-build paths remain untouched.
+        if (BuildKind == "native" && NoBuild && BuildLane is not null)
+        {
+            _ = CreateLaneBuildSolution(BuildLane);
+        }
+
         switch (BuildKind)
         {
             case "native": await CompileAsync(BuildLane).ConfigureAwait(false); break;

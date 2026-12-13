@@ -45,6 +45,58 @@ class TransportTests(unittest.TestCase):
         self.put('artifacts/dev-env/dxc/lib/libdxcompiler.so', 'dxc')
         self.expected = self.identity()
 
+    def cpu_filter(self):
+        self.put('tests/One/One.csproj', '<Project />')
+        self.put('tests/Two/Two.csproj', '<Project />')
+        self.put('Lumyte.slnx', '<Solution><Project Path="tests/One/One.csproj" /><Project Path="tests/Two/Two.csproj" /></Solution>')
+        self.put('cpu.slnf', json.dumps({'solution': {
+            'path': 'Lumyte.slnx', 'projects': ['tests/One/One.csproj', 'tests/Two/Two.csproj']}}))
+        for project in ('One', 'Two'):
+            for suffix in ('.dll', '.deps.json', '.runtimeconfig.json'):
+                self.put('tests/' + project + '/bin/Release/net10.0/' + project + suffix, project + suffix)
+            self.put('tests/' + project + '/bin/Release/net10.0/shared.dll', 'shared dependency')
+        return self.root / 'cpu.slnf'
+
+    def test_cpu_runtime_sends_one_folder_without_duplicate_dependencies(self):
+        project_filter = self.cpu_filter()
+        self.put('src/Unused/bin/Release/unrelated.dll', 'unrelated')
+        self.put('artifacts/browser/graphics/wwwroot/index.html', 'browser')
+        paths = p.collect(self.root, self.nuget, project_filter)
+        self.assertEqual(sum(name.endswith('/shared.dll') for name in paths), 1)
+        self.assertIn('workspace/artifacts/ci/cpu/bin/One.dll', paths)
+        self.assertIn('workspace/artifacts/ci/cpu/bin/Two.dll', paths)
+        self.assertFalse(any('/obj/' in name or name.startswith('nuget/') or '/browser/' in name for name in paths))
+        shutil.rmtree(self.root / 'artifacts/ci/cpu')
+        self.expected = self.identity()
+        self.expected['kind'] = 'cpu'
+        p.create(self.archive, self.root, self.nuget, self.expected, project_filter=project_filter)
+        self.fresh()
+        shutil.rmtree(self.root / 'tests')
+        self.verify(extract=True)
+        self.assertEqual((self.root / 'artifacts/ci/cpu/bin/shared.dll').read_text(), 'shared dependency')
+        self.assertFalse(self.nuget.exists())
+        self.assertFalse((self.root / 'tests').exists())
+
+    def test_cpu_runtime_rejects_conflicting_dependency_versions(self):
+        project_filter = self.cpu_filter()
+        self.put('tests/Two/bin/Release/net10.0/shared.dll', 'incompatible version')
+        with self.assertRaisesRegex(p.Invalid, 'conflicting CPU output: shared.dll'):
+            p.collect(self.root, self.nuget, project_filter)
+
+    def test_cpu_runtime_rejects_missing_selected_assembly(self):
+        project_filter = self.cpu_filter()
+        (self.root / 'tests/Two/bin/Release/net10.0/Two.dll').unlink()
+        with self.assertRaisesRegex(p.Invalid, 'missing CPU runtime output'):
+            p.collect(self.root, self.nuget, project_filter)
+
+    def test_cpu_runtime_rejects_unclassified_filter_root(self):
+        project_filter = self.cpu_filter()
+        data = json.loads(project_filter.read_text())
+        data['solution']['projects'] = ['src/P/P.csproj']
+        project_filter.write_text(json.dumps(data))
+        with self.assertRaisesRegex(p.Invalid, 'canonical solution'):
+            p.collect(self.root, self.nuget, project_filter)
+
     def test_published_runtime_and_generator_closure(self):
         for name in ('artifacts/browser/graphics/wwwroot/_framework/main.wasm',
                      'artifacts/audio-browser/wwwroot/index.html',

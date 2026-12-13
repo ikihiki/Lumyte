@@ -40,7 +40,8 @@ public sealed class CiInterfaceTests
         string workflow = File.ReadAllText(Path.Combine(root, ".github", "workflows", "composition.yml"));
         Assert.Contains("--aot-group balanced-1", workflow, StringComparison.Ordinal);
         Assert.Contains("--aot-group balanced-2", workflow, StringComparison.Ordinal);
-        Assert.DoesNotContain("--build-lane", workflow, StringComparison.Ordinal);
+        Assert.Contains("--target Compile --build-lane cpu --host-only --no-build --no-restore", workflow, StringComparison.Ordinal);
+        Assert.Contains("prebuilt-cpu-linux-x64", workflow, StringComparison.Ordinal);
         Assert.Contains("--build-kind aot", workflow, StringComparison.Ordinal);
         Assert.Contains("prebuilt-native-linux-x64", workflow, StringComparison.Ordinal);
         string setup = File.ReadAllText(Path.Combine(root, ".github", "actions", "setup-linux", "action.yml"));
@@ -51,6 +52,20 @@ public sealed class CiInterfaceTests
         Assert.DoesNotContain("refs/heads/main", setup, StringComparison.Ordinal);
         Assert.DoesNotContain("pull_request_target", workflow, StringComparison.Ordinal);
         Assert.Equal(8, Regex.Matches(workflow, @"uses: \./\.github/actions/cache-native").Count);
+    }
+
+    /// <summary>Only the CPU consumer uses the classified closure, without dropping test inventory checks.</summary>
+    [Fact]
+    public void CpuTransferUsesItsOwnArtifactAndIdentity()
+    {
+        string root = GetRepository();
+        string workflow = File.ReadAllText(Path.Combine(root, ".github", "workflows", "composition.yml"));
+        string cpu = workflow.Split("  cpu-linux-x64:", StringSplitOptions.None)[1].Split("  gpu-linux-x64:", StringSplitOptions.None)[0];
+        Assert.Contains("name: prebuilt-cpu-linux-x64", cpu, StringComparison.Ordinal);
+        Assert.Contains("cpu-linux-x64.tar.gz\" --kind cpu", cpu, StringComparison.Ordinal);
+        Assert.DoesNotContain("prebuilt-native-linux-x64", cpu, StringComparison.Ordinal);
+        Assert.Contains("--target Test --cpu-test-directory artifacts/ci/cpu/bin --lane cpu --host-only --test-concurrency 4 --no-build --no-restore", cpu, StringComparison.Ordinal);
+        Assert.Contains("--project-filter artifacts/ci/cpu.slnf", workflow, StringComparison.Ordinal);
     }
 
     /// <summary>Native hooks never re-enter the solution task and keep isolated state and repository roots.</summary>
