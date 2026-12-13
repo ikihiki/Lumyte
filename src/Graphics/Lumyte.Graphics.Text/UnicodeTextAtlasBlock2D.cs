@@ -1,11 +1,12 @@
+using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
 
 namespace Lumyte.Graphics.Text;
 
-// One generation and allocation per Unicode range. Cell positions are arithmetic, not allocated per character.
+// One generation and atlas rectangle per Unicode range. Cell positions are arithmetic, not allocated per character.
 internal sealed class UnicodeTextAtlasBlock2D
 {
-    private UnicodeTextAtlasBlock2D(int firstScalar, int columns, int cellWidth, int cellHeight, int height, byte[] pixels, Cell?[] cells)
+    private UnicodeTextAtlasBlock2D(int firstScalar, int columns, int cellWidth, int cellHeight, int height, TextureFormat format, byte[] pixels, Cell?[] cells)
     {
         FirstScalar = firstScalar;
         Columns = columns;
@@ -13,6 +14,7 @@ internal sealed class UnicodeTextAtlasBlock2D
         CellHeight = cellHeight;
         Width = columns * cellWidth;
         Height = height;
+        Format = format;
         Pixels = pixels;
         Cells = cells;
     }
@@ -29,11 +31,15 @@ internal sealed class UnicodeTextAtlasBlock2D
 
     internal int Height { get; }
 
+    internal TextureFormat Format { get; }
+
+    internal int TexelBytes => Format == TextureFormat.Rg8Unorm ? 2 : 4;
+
     internal ReadOnlyMemory<byte> Pixels { get; private set; }
 
     internal IReadOnlyList<Cell?> Cells { get; }
 
-    internal static UnicodeTextAtlasBlock2D Generate(UnicodeGlyphSource2D source, int firstScalar, int count, MtsdfCacheKey2D key, int maxCellSize)
+    internal static UnicodeTextAtlasBlock2D Generate(UnicodeGlyphSource2D source, int firstScalar, int count, MtsdfCacheKey2D key, int maxCellSize, TextureFormat format)
     {
         IReadOnlyList<GlyphShape2D?> shapes = source.LoadRange(firstScalar, count);
         if (shapes.Count != count)
@@ -41,6 +47,7 @@ internal sealed class UnicodeTextAtlasBlock2D
             throw new InvalidOperationException("Unicode range sources must return every scalar slot.");
         }
 
+        int texelBytes = format == TextureFormat.Rg8Unorm ? 2 : 4;
         float scale = key.GenerationScale;
         float range = key.GenerationRange;
         var cells = new Cell?[count];
@@ -63,7 +70,7 @@ internal sealed class UnicodeTextAtlasBlock2D
                 CellImage image;
                 if (key.IsCoverage)
                 {
-                    image = GlyphCoverageRasterizer2D.Rasterize(shape, scale, key.CoverageRadius, maxCellSize);
+                    image = GlyphCoverageRasterizer2D.Rasterize(shape, scale, key.CoverageRadius, maxCellSize, texelBytes);
                 }
                 else
                 {
@@ -85,8 +92,8 @@ internal sealed class UnicodeTextAtlasBlock2D
         height = (height + 7) / 8 * 8;
         int columns = Math.Min(8, count);
         int rows = (count + columns - 1) / columns;
-        byte[] pixels = new byte[checked(columns * width * rows * height * 4)];
-        int stride = columns * width * 4;
+        byte[] pixels = new byte[checked(columns * width * rows * height * texelBytes)];
+        int stride = columns * width * texelBytes;
         for (int index = 0; index < count; index++)
         {
             if (cells[index] is not { } cell)
@@ -97,7 +104,7 @@ internal sealed class UnicodeTextAtlasBlock2D
             int x = (index % columns) * width, y = (index / columns) * height;
             for (int row = 0; row < cell.Image.Height; row++)
             {
-                cell.Image.Pixels.Span.Slice(row * cell.Image.Width * 4, cell.Image.Width * 4).CopyTo(pixels.AsSpan(((y + row) * stride) + (x * 4)));
+                cell.Image.Pixels.Span.Slice(row * cell.Image.Width * texelBytes, cell.Image.Width * texelBytes).CopyTo(pixels.AsSpan(((y + row) * stride) + (x * texelBytes)));
             }
         }
 
@@ -109,16 +116,16 @@ internal sealed class UnicodeTextAtlasBlock2D
             }
         }
 
-        return new(firstScalar, columns, width, height, rows * height, pixels, cells);
+        return new(firstScalar, columns, width, height, rows * height, format, pixels, cells);
     }
 
     internal void ReleaseUploadPixels() => Pixels = ReadOnlyMemory<byte>.Empty;
 
-    internal Rect2D Source(int scalar)
+    internal Rect2D Source(int scalar, int originX, int originY)
     {
         int index = scalar - FirstScalar;
         Cell cell = Cells[index] ?? throw new InvalidOperationException("This Unicode scalar has no distance-field cell.");
-        return new((index % Columns) * CellWidth, (index / Columns) * CellHeight, cell.Image.Width, cell.Image.Height);
+        return new(originX + ((index % Columns) * CellWidth), originY + ((index / Columns) * CellHeight), cell.Image.Width, cell.Image.Height);
     }
 
     internal sealed record Cell(GlyphShape2D Shape, CellImage Image);

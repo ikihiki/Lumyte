@@ -8,7 +8,7 @@ internal static class GlyphCoverageRasterizer2D
 {
     private const int Samples = 4;
 
-    internal static UnicodeTextAtlasBlock2D.CellImage Rasterize(GlyphShape2D shape, float scale, float radius, int limit)
+    internal static UnicodeTextAtlasBlock2D.CellImage Rasterize(GlyphShape2D shape, float scale, float radius, int limit, int texelBytes)
     {
         Rect2D bounds = shape.Outline.ControlBounds;
         float padding = MathF.Ceiling(radius) + 2;
@@ -39,7 +39,7 @@ internal static class GlyphCoverageRasterizer2D
             }
         }
 
-        byte[] pixels = new byte[checked(columns * rows * 4)];
+        byte[] pixels = new byte[checked(columns * rows * texelBytes)];
         float radiusSquared = radius * radius;
         for (int y = 0; y < rows; y++)
         {
@@ -82,10 +82,13 @@ internal static class GlyphCoverageRasterizer2D
                     }
                 }
 
-                int offset = ((y * columns) + x) * 4;
+                int offset = ((y * columns) + x) * texelBytes;
                 pixels[offset] = Encode(fill);
                 pixels[offset + 1] = Encode(stroke);
-                pixels[offset + 3] = 255;
+                if (texelBytes == 4)
+                {
+                    pixels[offset + 3] = 255;
+                }
             }
         }
 

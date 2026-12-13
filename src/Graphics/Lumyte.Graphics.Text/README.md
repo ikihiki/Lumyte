@@ -130,7 +130,8 @@ COLR v1向けの全28合成とgradientの境界条件は[Drawing2D](../Lumyte.Gr
 ## 文字所有MTSDFと通常2D命令
 
 `TextDrawingContext2D`がMTSDF生成・atlas・GPU転送を所有します。
-`AdvanceAsync`は完了した生成jobだけを取り込み、上限付きで転送します。
+`AdvanceAsync`は完了した生成jobだけを取り込み、上限内の画像領域をまとめて1回の送信で転送します。
+転送元はGPU完了後に再利用します。`UploadedBytes`は画素の合計、`StagingBytes`は行・領域の整列を含む転送元の確保量です。
 `GetDrawing`は`GlyphRun2D`から画像またはpathの通常命令パックを返します。
 glyphはこのTextパッケージの入力であり、2D Rendererには渡しません。
 
@@ -145,7 +146,11 @@ glyphはこのTextパッケージの入力であり、2D Rendererには渡しま
 
 詳細は[全体設計](../../../docs/design/mtsdf-text-rendering.md)を参照してください。
 
-MTSDFの生成・転送・GPU allocationは、既定32個の連続したUnicode scalarをまとめた範囲単位です。
+MTSDFは既定32個の連続したUnicode scalarを範囲単位で生成し、複数の範囲を同じ物理テクスチャに配置します。
+`AtlasPageSize`（既定1024）とデバイス上限・残り予算に合わせてページを確保し、大きい範囲は単独の画像にします。
+`Statistics.Pages`は使用中の物理テクスチャ数です。各ページは同じsamplerを共有します。
+公開済みの範囲は移動せず、予算内に新しい範囲が収まらない場合はpathで描画します。
+被覆画像は塗りと縁の2チャンネルをRG8に格納し、RG8の転送に非対応のデバイスはRGBA8を使います。MTSDFはRGBA8のままです。
 各文字の参照位置は固定セルとscalar indexから計算し、文字ごとのslotは割り当てません。
 合字の正規化ができないshaping結果や大きい文字はpathにします。
 Parleyのplain textでは`NormalizeForMtsdf`でNFC・合字互換分解・任意合字抑制を有効にできます。
