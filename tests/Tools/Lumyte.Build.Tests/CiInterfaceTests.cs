@@ -71,6 +71,26 @@ public sealed class CiInterfaceTests
         Assert.Contains("LUMYTE_PREBUILT_CONSUMER=1 LUMYTE_PREBUILT_ROOT=", workflow, StringComparison.Ordinal);
     }
 
+    /// <summary>GPU and managed integration download only their shared runtime; auxiliary integration remains required.</summary>
+    /// <param name="lane">Classified lane.</param>
+    /// <param name="job">Consumer job.</param>
+    /// <param name="nextJob">Following job boundary.</param>
+    [Theory]
+    [InlineData("gpu", "gpu-linux-x64", "quality-linux-x64")]
+    [InlineData("integration", "managed-integration-linux-x64", "gpu-linux-x64")]
+    public void OtherManagedLanesUseSharedRuntime(string lane, string job, string nextJob)
+    {
+        string workflow = File.ReadAllText(Path.Combine(GetRepository(), ".github", "workflows", "composition.yml"));
+        string consumer = workflow.Split("  " + job + ":", StringSplitOptions.None)[1].Split("  " + nextJob + ":", StringSplitOptions.None)[0];
+        Assert.Contains("name: prebuilt-" + lane + "-linux-x64", consumer, StringComparison.Ordinal);
+        Assert.DoesNotContain("prebuilt-native-", consumer, StringComparison.Ordinal);
+        Assert.Contains("--test-runtime-directory artifacts/ci/" + lane + "/bin --lane " + lane, consumer, StringComparison.Ordinal);
+        Assert.Contains("--project-filter artifacts/ci/" + lane + ".slnf", workflow, StringComparison.Ordinal);
+        Assert.Contains("--resolved-runtime artifacts/ci/" + lane + "-resolved/bin", workflow, StringComparison.Ordinal);
+        Assert.Contains("    - managed-integration-linux-x64", workflow, StringComparison.Ordinal);
+        Assert.Contains("    - integration-linux-x64", workflow, StringComparison.Ordinal);
+    }
+
     /// <summary>Native hooks never re-enter the solution task and keep isolated state and repository roots.</summary>
     [Fact]
     public void NativeHooksUseTheCommonBackendWithoutSolutionRecursion()

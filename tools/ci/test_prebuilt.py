@@ -77,6 +77,20 @@ class TransportTests(unittest.TestCase):
         self.assertFalse(self.nuget.exists())
         self.assertFalse((self.root / 'tests').exists())
 
+    def test_other_managed_lanes_share_one_runtime_without_restore_state(self):
+        project_filter = self.cpu_filter()
+        for lane in ('gpu', 'integration'):
+            with self.subTest(lane=lane):
+                expected = self.identity()
+                expected['kind'] = lane
+                archive = self.base / (lane + '.tar.gz')
+                p.create(archive, self.root, self.nuget, expected, project_filter=project_filter)
+                manifest = p.verify(archive, self.root, self.nuget, expected)
+                names = list(manifest['entries'])
+                self.assertEqual(sum(name.endswith('/shared.dll') for name in names), 1)
+                self.assertIn('workspace/artifacts/ci/' + lane + '/bin/One.dll', names)
+                self.assertFalse(any('/obj/' in name or name.startswith('nuget/') for name in names))
+
     def sdk_runtime(self):
         runtime = self.root / 'artifacts/ci/cpu-resolved/bin'
         for project in ('One', 'Two'):

@@ -77,3 +77,21 @@ extra CPU staging/sealing/upload costs. Compare download and verify/extract
 step durations with the previous full-native CPU consumer. The per-assembly
 VSTest startup overhead must also be included when comparing total CPU duration.
 Do not infer a critical-path improvement from smaller artifacts alone.
+
+## Additional managed shared runtimes
+
+Linux x64 GPU and managed Integration now use independent SDK aggregates under
+`tools/ci/GpuRuntime` and `tools/ci/IntegrationRuntime`. Selection, import, staging,
+artifact kind and output paths use the matching lane instead of `cpu`. Each
+payload contains one common runtime folder and DXC sidecars, never bin/obj trees
+or a NuGet cache. DLL conflicts use SDK dependency resolution; conflicting data
+still fails closed. `--test-runtime-directory` preserves project-local filters,
+fresh discovery inventories and TRX checks; GPU retains blame and serial mode.
+The GPU aggregate also includes the pipeline-validation executable, run directly.
+
+Managed Integration is a separate required job. Distribution, process/browser
+bridge, diagnostic and windowing checks remain in the original Integration job
+with the full artifact; they have not been removed or falsely declared runtime-only.
+ARM64/Windows Integration, Quality, Browser and AOT transport are unchanged in
+this stage. Do not infer a total-CI speedup: the extra aggregate/upload jobs and
+remaining auxiliary consumers must be included in measurements.

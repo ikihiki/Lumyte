@@ -33,6 +33,9 @@ internal sealed partial class Build
     [Parameter("Common prebuilt CPU test runtime folder; requires the complete CPU lane with --no-build --no-restore.")]
     public string? CpuTestDirectory { get; set; }
 
+    [Parameter("Shared prebuilt managed lane runtime; requires a classified host lane and --no-build --no-restore.")]
+    public string? TestRuntimeDirectory { get; set; }
+
     [Parameter("Capture the Vulkan pipeline validation output after the managed GPU lane.")]
     public bool PipelineValidation { get; set; }
 
@@ -56,6 +59,11 @@ internal sealed partial class Build
         if (CpuTestDirectory is not null && (Lane != "cpu" || Suite != "managed" || Platform != "host" || Project is not null || !NoBuild || !NoRestore))
         {
             throw new ArgumentException("--cpu-test-directory requires the complete managed CPU lane with --no-build --no-restore.");
+        }
+
+        if (TestRuntimeDirectory is not null && (CpuTestDirectory is not null || Lane is not ("cpu" or "gpu" or "integration") || Suite != "managed" || Platform != "host" || !NoBuild || !NoRestore))
+        {
+            throw new ArgumentException("--test-runtime-directory requires a classified managed host lane with --no-build --no-restore.");
         }
 
         ValidateAotSelection();
@@ -260,7 +268,7 @@ internal sealed partial class Build
             arguments.Add("--blame");
         }
 
-        if (CpuTestDirectory is null)
+        if ((TestRuntimeDirectory ?? CpuTestDirectory) is null)
         {
             await DotNetWithEnvironmentAsync(environment, arguments.ToArray()).ConfigureAwait(false);
         }
@@ -268,20 +276,26 @@ internal sealed partial class Build
         {
             // Every assembly keeps its own classified filter and fresh TRX. The
             // runtime folder is shared, not a rebuilt or merged test assembly.
-            string runtime = Path.GetFullPath(CpuTestDirectory, RepositoryDirectory);
+            string runtime = Path.GetFullPath((TestRuntimeDirectory ?? CpuTestDirectory)!, RepositoryDirectory);
             foreach (TestLaneSelection entry in selections)
             {
                 string name = Path.GetFileNameWithoutExtension(entry.Path);
                 string assembly = Path.Combine(runtime, name + ".dll");
                 if (!File.Exists(assembly))
                 {
-                    throw new FileNotFoundException("Missing selected CPU test assembly.", assembly);
+                    throw new FileNotFoundException("Missing selected test assembly.", assembly);
                 }
 
-                await DotNetWithEnvironmentAsync(environment, "vstest", assembly,
+                var runtimeArguments = new List<string> { "vstest", assembly,
                     "--TestAdapterPath:" + runtime, "--TestCaseFilter:" + entry.Filter,
                     "--logger:trx;LogFileName=" + name + ".trx",
-                    "--ResultsDirectory:" + Path.Combine(ArtifactRoot, "test-results", "cpu")).ConfigureAwait(false);
+                    "--ResultsDirectory:" + Path.Combine(ArtifactRoot, "test-results", lane.ToLowerInvariant()) };
+                if (lane == "Gpu")
+                {
+                    runtimeArguments.Add("--Blame");
+                }
+
+                await DotNetWithEnvironmentAsync(environment, runtimeArguments.ToArray()).ConfigureAwait(false);
             }
         }
 

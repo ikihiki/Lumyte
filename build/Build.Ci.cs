@@ -119,7 +119,7 @@ internal sealed partial class Build
 
         string directory = Path.Combine(ArtifactRoot, "ci");
         Directory.CreateDirectory(directory);
-        if (lane == "cpu" && NoBuild)
+        if (NoBuild)
         {
             // Let NuGet/MSBuild resolve one compatible dependency graph instead
             // of choosing a DLL by output-directory enumeration order.
@@ -138,7 +138,7 @@ internal sealed partial class Build
                 packages.Add(new XElement(package));
             }
 
-            File.WriteAllText(Path.Combine(directory, "cpu-projects.props"), new XDocument(new XElement("Project", references, packages)).ToString());
+            File.WriteAllText(Path.Combine(directory, lane + "-projects.props"), new XDocument(new XElement("Project", references, packages)).ToString());
         }
 
         string destination = Path.Combine(directory, lane + ".slnf");

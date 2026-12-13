@@ -63,7 +63,7 @@ def clean(name):
 
 TREES = ('artifacts/text-parley/native', 'artifacts/text-parley/package',
          'artifacts/text-parley/wasm', 'artifacts/wgpu-native/package',
-         'artifacts/ci/cpu/bin', 'artifacts/nuget', 'artifacts/dev-env/dxc/bin', 'artifacts/dev-env/dxc/lib',
+         'artifacts/ci/cpu/bin', 'artifacts/ci/gpu/bin', 'artifacts/ci/integration/bin', 'artifacts/nuget', 'artifacts/dev-env/dxc/bin', 'artifacts/dev-env/dxc/lib',
          'artifacts/dev-env/sysroot/usr/lib', 'artifacts/dev-env/sysroot/lib',
          'artifacts/dev-env/sysroot/usr/share/vulkan', 'artifacts/dev-env/mesa',
          'artifacts/svg-usvg/native', 'artifacts/single-window-sample',
@@ -214,7 +214,8 @@ def require_package_root(assets, nuget, label, windows=None):
             + '; declared=' + repr(list(declared)) + '; expected=' + repr(str(nuget)))
 
 
-def collect_cpu(root, project_filter, configuration, resolved_runtime=None):
+def collect_cpu(root, project_filter, configuration, resolved_runtime=None, lane="cpu"):
+    require(lane in ("cpu", "gpu", "integration"), "invalid shared runtime lane")
     """Merge runtime output folders once; send neither per-project bin/obj nor NuGet."""
     selection = json.loads(project_filter.read_text())['solution']
     solution = (project_filter.parent / selection['path']).resolve()
@@ -238,7 +239,7 @@ def collect_cpu(root, project_filter, configuration, resolved_runtime=None):
     if (root / 'build/_build.csproj').exists():
         require((runner / '_build.dll').is_file(), 'missing build runner')
         outputs.append(runner)
-    stage = root / 'artifacts/ci/cpu/bin'
+    stage = root / ('artifacts/ci/' + lane + '/bin')
     no_link_parents(stage.parent)
     require(not stage.exists(), 'CPU staging folder already exists; use a clean producer')
     stage.mkdir(parents=True)
@@ -247,7 +248,7 @@ def collect_cpu(root, project_filter, configuration, resolved_runtime=None):
         resolved_runtime = resolved_runtime.resolve()
         require(resolved_runtime.is_relative_to(root) and resolved_runtime.is_dir(), 'invalid SDK runtime folder')
         no_link_parents(resolved_runtime)
-        require((resolved_runtime / 'Lumyte.CpuRuntime.deps.json').is_file(), 'missing SDK aggregate dependency graph')
+        require((resolved_runtime / ('Lumyte.' + lane.title() + 'Runtime.deps.json')).is_file(), 'missing SDK aggregate dependency graph')
         for project in projects:
             source = project.parent / 'bin' / configuration / 'net10.0' / (project.stem + '.dll')
             selected = resolved_runtime / (project.stem + '.dll')
@@ -301,9 +302,9 @@ def collect_cpu(root, project_filter, configuration, resolved_runtime=None):
     return paths
 
 
-def collect(root, nuget, project_filter=None, configuration='Release', resolved_runtime=None):
+def collect(root, nuget, project_filter=None, configuration='Release', resolved_runtime=None, lane='cpu'):
     if project_filter is not None:
-        return collect_cpu(root, project_filter, configuration, resolved_runtime)
+        return collect_cpu(root, project_filter, configuration, resolved_runtime, lane)
 
     paths = {}
     for base in ('build', 'src', 'tests', 'samples', 'benchmarks', *TOOL_PROJECTS, 'artifacts'):
@@ -363,7 +364,7 @@ def collect(root, nuget, project_filter=None, configuration='Release', resolved_
 
 
 def create(archive, root, nuget, expected, nuget_base=None, project_filter=None, resolved_runtime=None):
-    paths = collect(root, nuget, project_filter, expected.get('configuration', 'Release'), resolved_runtime)
+    paths = collect(root, nuget, project_filter, expected.get('configuration', 'Release'), resolved_runtime, expected.get('kind', 'cpu'))
     tracked = set(git(root, 'ls-files', '-z').decode().split(chr(0)))
     entries = {}
     for name, p in sorted(paths.items()):
@@ -511,9 +512,9 @@ def verify(archive, root, nuget, expected, extract=False, check_runtime=False):
             actual_packages = {'/'.join(clean(n)[1:3]) for n in entries if n.startswith('nuget/')}
             require(actual_packages == required_packages, 'NuGet package closure mismatch')
             require(any('/bin/' in n for n in entries), 'missing bin closure')
-            if expected.get('kind') == 'cpu':
+            if expected.get('kind') in ('cpu', 'gpu', 'integration'):
                 require(not actual_packages and not any('/obj/' in n for n in entries), 'CPU runtime bundle must not contain restore state')
-                require(all(n.startswith(('workspace/artifacts/ci/cpu/bin/', 'workspace/artifacts/dev-env/dxc/')) for n in entries), 'unexpected CPU payload folder')
+                require(all(n.startswith(('workspace/artifacts/ci/' + expected['kind'] + '/bin/', 'workspace/artifacts/dev-env/dxc/')) for n in entries), 'unexpected CPU payload folder')
             else:
                 require(any(n.endswith('/project.assets.json') for n in entries), 'missing restore closure')
             for name in entries:
@@ -555,7 +556,7 @@ def main():
                         help='After runtime provisioning, require external ICD libraries to exist')
     parser.add_argument('--resolved-runtime', type=Path, help='CPU create only: authoritative common dependency output from the SDK aggregate project')
     parser.add_argument('--project-filter', type=Path, help='create CPU runtime folder from a classified solution filter')
-    parser.add_argument('--kind', choices=('native', 'browser', 'aot', 'cpu'), default='native')
+    parser.add_argument('--kind', choices=('native', 'browser', 'aot', 'cpu', 'gpu', 'integration'), default='native')
     for option in ('rid', 'configuration', 'sdk'):
         parser.add_argument('--' + option, required=True)
     args = parser.parse_args()
@@ -569,12 +570,12 @@ def main():
         expected = identity(root, nuget, args.rid, args.configuration, args.sdk)
         expected['kind'] = args.kind
         require(json.loads((root / 'global.json').read_text())['sdk']['version'] == args.sdk, 'SDK differs from source pin')
-        require(args.kind != 'cpu' or args.rid == 'linux-x64', 'CPU bundles require linux-x64')
-        require(args.resolved_runtime is None or (args.command == 'create' and args.kind == 'cpu'), '--resolved-runtime requires CPU create')
-        require(args.project_filter is None or (args.command == 'create' and args.kind == 'cpu'),
+        require(args.kind not in ('cpu', 'gpu', 'integration') or args.rid == 'linux-x64', 'CPU bundles require linux-x64')
+        require(args.resolved_runtime is None or (args.command == 'create' and args.kind in ('cpu', 'gpu', 'integration')), '--resolved-runtime requires CPU create')
+        require(args.project_filter is None or (args.command == 'create' and args.kind in ('cpu', 'gpu', 'integration')),
                 '--project-filter requires create --kind cpu')
         if args.command == 'create':
-            require(args.kind != 'cpu' or args.project_filter is not None, 'CPU bundle requires a project filter')
+            require(args.kind not in ('cpu', 'gpu', 'integration') or args.project_filter is not None, 'CPU bundle requires a project filter')
             create(args.archive, root, nuget, expected, args.nuget_base_manifest, args.project_filter, args.resolved_runtime)
         else:
             require(args.nuget_base_manifest is None, '--nuget-base-manifest is create-only')
