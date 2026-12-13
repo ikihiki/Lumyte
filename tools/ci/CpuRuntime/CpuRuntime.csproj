@@ -9,6 +9,10 @@
     <OutputPath>../../../artifacts/ci/cpu-resolved/bin/</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <!-- This is a union of independent runtimes, not an ASP.NET application.
+         A framework used by one test must not prune package DLLs needed by
+         another test or the build runner. Their runtimeconfigs remain intact. -->
+    <DisableTransitiveFrameworkReferences>true</DisableTransitiveFrameworkReferences>
     <BuildProjectReferences>false</BuildProjectReferences>
     <!-- Resolve assembly/package assets only. Referenced GetCopyToOutputDirectoryItems
          hooks can invoke native/shader builds even with BuildProjectReferences=false.
