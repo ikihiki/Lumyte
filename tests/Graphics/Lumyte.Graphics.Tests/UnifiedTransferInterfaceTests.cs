@@ -212,7 +212,7 @@ public sealed class UnifiedTransferInterfaceTests
         IShaderReferenceMetadata? destinationBefore = QueryDependencies(destinationMetadata, validation);
         var uploadMetadata = (IShaderDataSource)upload;
         IShaderReferenceMetadata? before = QueryDependencies(uploadMetadata, validation);
-        IShaderReference[] captured = before?.References.ToArray() ?? [];
+        IShaderReference[] original = rows.Select(row => (IShaderReference)row.Output!).ToArray();
         await upload.MapAsync();
         {
             ref UnifiedTransferValue middle = ref rows[1];
@@ -223,12 +223,14 @@ public sealed class UnifiedTransferInterfaceTests
 
         upload.Unmap();
         IShaderReferenceMetadata? updated = QueryDependencies(uploadMetadata, validation);
+        IShaderReference[] expected = rows.Select(row => (IShaderReference)row.Output!).ToArray();
         if (validation)
         {
-            Assert.Equal(captured, before!.References.ToArray());
+            // The recorded snapshot keeps its original references, while the current
+            // metadata describes only the references still present in the buffer.
+            Assert.Equal(original, before!.References.ToArray());
             Assert.NotSame(before, updated);
-            Assert.All(captured, reference => Assert.Contains(reference, updated!.References));
-            Assert.Contains((IShaderReference)rows[1].Output!, updated!.References);
+            Assert.Equal(expected, updated!.References.ToArray());
         }
 
         using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
@@ -251,8 +253,8 @@ public sealed class UnifiedTransferInterfaceTests
         IShaderReferenceMetadata? transferred = QueryDependencies(destinationMetadata, validation);
         if (validation)
         {
-            Assert.Equal(captured, destinationBefore!.References.ToArray());
-            Assert.All(updated!.References, reference => Assert.Contains(reference, transferred!.References));
+            Assert.Equal(original, destinationBefore!.References.ToArray());
+            Assert.Equal(expected, transferred!.References.ToArray());
         }
 
         await readback.MapAsync();
