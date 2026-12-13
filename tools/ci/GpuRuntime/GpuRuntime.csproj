@@ -14,7 +14,9 @@
          another test or the build runner. Their runtimeconfigs remain intact. -->
     <DisableTransitiveFrameworkReferences>true</DisableTransitiveFrameworkReferences>
     <BuildProjectReferences>false</BuildProjectReferences>
-    <!-- Standard publish gathers referenced content without rebuilding products. -->
+    <!-- Build only the empty aggregate; publish with NoBuild gathers child content
+         with NoBuild propagated globally through the SDK publish traversal. -->
+    <_GetChildProjectCopyToOutputDirectoryItems>false</_GetChildProjectCopyToOutputDirectoryItems>
     <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
   </PropertyGroup>
   <!-- Exported from the same catalog/solution selection used by the matching lane. -->

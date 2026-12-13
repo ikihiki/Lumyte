@@ -43,3 +43,44 @@ class CpuRuntimeResolutionTests(unittest.TestCase):
             dependency = 'Microsoft.Extensions.DependencyInjection.Abstractions.dll'
             self.assertNotIn(dependency, paths('-p:DisableTransitiveFrameworkReferences=false'))
             self.assertIn(dependency, paths())
+
+    def test_publish_keeps_transitive_content_without_product_builds(self):
+        # SDK publish traversal does not propagate ProjectReference.AdditionalProperties.
+        # A global --no-build must protect every transitive content evaluation.
+        source = Path(__file__).parent / 'CpuRuntime/CpuRuntime.csproj'
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            project = ET.parse(source)
+            project.getroot().find('Import').set('Project', 'projects.props')
+            project.write(root / 'Runtime.csproj')
+            (root / 'projects.props').write_text(
+                '<Project><ItemGroup><ProjectReference Include="child/Child.csproj" '
+                'AdditionalProperties="NoBuild=true" /></ItemGroup></Project>')
+            child = root / 'child'
+            child.mkdir()
+            (child / 'payload.txt').write_text('required runtime content')
+            (child / 'Child.csproj').write_text(
+                '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>'
+                '<TargetFramework>net10.0</TargetFramework></PropertyGroup>'
+                '<ItemGroup><Content Include="payload.txt" CopyToOutputDirectory="PreserveNewest" '
+                'CopyToPublishDirectory="PreserveNewest" /></ItemGroup>'
+                '<Target Name="GuardContent" BeforeTargets="AssignTargetPaths" '
+                'Condition="&apos;$(GuardProduct)&apos; == &apos;true&apos; and '
+                '&apos;$(NoBuild)&apos; != &apos;true&apos;">'
+                '<Error Text="Product content attempted compilation" /></Target></Project>')
+            env = {**os.environ, 'DOTNET_CLI_USE_MSBUILD_SERVER': '0'}
+            def run(*args):
+                return subprocess.run(['dotnet', *args], cwd=root, env=env,
+                                      capture_output=True, text=True, check=True)
+            run('build', 'child/Child.csproj', '-c', 'Release')
+            run('restore', 'Runtime.csproj')
+            run('build', 'Runtime.csproj', '-c', 'Release', '--no-restore',
+                '-p:GuardProduct=true')
+            with self.assertRaises(subprocess.CalledProcessError) as failure:
+                run('publish', 'Runtime.csproj', '-c', 'Release', '--no-restore',
+                    '-p:GuardProduct=true', '-o', str(root / 'unsafe'))
+            self.assertIn('Product content attempted compilation', failure.exception.stdout)
+            run('publish', 'Runtime.csproj', '-c', 'Release', '--no-build', '--no-restore',
+                '-p:GuardProduct=true', '-o', str(root / 'published'))
+            self.assertEqual((root / 'published/payload.txt').read_text(), 'required runtime content')
+            self.assertTrue((root / 'published/Child.dll').is_file())

@@ -146,7 +146,8 @@ jobs:
       shell: bash
       run: |
         bash tools/ci/container/exec-build.sh dotnet restore tools/ci/CpuRuntime/CpuRuntime.csproj -p:Configuration=Release
-        LUMYTE_PREBUILT_CONSUMER=1 LUMYTE_PREBUILT_ROOT="$GITHUB_WORKSPACE" bash tools/ci/container/exec-build.sh dotnet publish tools/ci/CpuRuntime/CpuRuntime.csproj -c Release --no-restore -p:BuildProjectReferences=false -o artifacts/ci/cpu/bin
+        LUMYTE_PREBUILT_CONSUMER=1 LUMYTE_PREBUILT_ROOT="$GITHUB_WORKSPACE" bash tools/ci/container/exec-build.sh dotnet build tools/ci/CpuRuntime/CpuRuntime.csproj -c Release --no-restore -p:BuildProjectReferences=false
+        LUMYTE_PREBUILT_CONSUMER=1 LUMYTE_PREBUILT_ROOT="$GITHUB_WORKSPACE" bash tools/ci/container/exec-build.sh dotnet publish tools/ci/CpuRuntime/CpuRuntime.csproj -c Release --no-build --no-restore -p:BuildProjectReferences=false -o artifacts/ci/cpu/bin
     - name: Archive cpu-linux-x64 outputs with standard tar
       shell: bash
       run: mkdir -p artifacts/ci-transfer && tar -czf artifacts/ci-transfer/cpu-linux-x64.tar.gz artifacts/ci/cpu/bin artifacts/dev-env/dxc
@@ -166,7 +167,8 @@ jobs:
       shell: bash
       run: |
         bash tools/ci/container/exec-build.sh dotnet restore tools/ci/GpuRuntime/GpuRuntime.csproj -p:Configuration=Release
-        LUMYTE_PREBUILT_CONSUMER=1 LUMYTE_PREBUILT_ROOT="$GITHUB_WORKSPACE" bash tools/ci/container/exec-build.sh dotnet publish tools/ci/GpuRuntime/GpuRuntime.csproj -c Release --no-restore -p:BuildProjectReferences=false -o artifacts/ci/gpu/bin
+        LUMYTE_PREBUILT_CONSUMER=1 LUMYTE_PREBUILT_ROOT="$GITHUB_WORKSPACE" bash tools/ci/container/exec-build.sh dotnet build tools/ci/GpuRuntime/GpuRuntime.csproj -c Release --no-restore -p:BuildProjectReferences=false
+        LUMYTE_PREBUILT_CONSUMER=1 LUMYTE_PREBUILT_ROOT="$GITHUB_WORKSPACE" bash tools/ci/container/exec-build.sh dotnet publish tools/ci/GpuRuntime/GpuRuntime.csproj -c Release --no-build --no-restore -p:BuildProjectReferences=false -o artifacts/ci/gpu/bin
     - name: Archive gpu-linux-x64 outputs with standard tar
       shell: bash
       run: mkdir -p artifacts/ci-transfer && tar -czf artifacts/ci-transfer/gpu-linux-x64.tar.gz artifacts/ci/gpu/bin artifacts/dev-env/dxc
