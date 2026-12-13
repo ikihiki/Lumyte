@@ -101,7 +101,7 @@ public sealed partial class SceneRasterizationGpuTests
 
     /// <summary>Distinct Unicode ranges sample the same pixels from shared and standalone textures.</summary>
     /// <returns>The real-device pixel comparisons for RG coverage and RGBA distance fields.</returns>
-    [MapGpuFact]
+    [MapGpuFact(requiresDirect3D12: true)]
     [Trait("Execution", "Gpu")]
     public async Task TextAtlasSourceOffsetsMatchStandalonePagesAsync()
     {
