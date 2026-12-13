@@ -214,7 +214,7 @@ def require_package_root(assets, nuget, label, windows=None):
             + '; declared=' + repr(list(declared)) + '; expected=' + repr(str(nuget)))
 
 
-def collect_cpu(root, project_filter, configuration):
+def collect_cpu(root, project_filter, configuration, resolved_runtime=None):
     """Merge runtime output folders once; send neither per-project bin/obj nor NuGet."""
     selection = json.loads(project_filter.read_text())['solution']
     solution = (project_filter.parent / selection['path']).resolve()
@@ -242,6 +242,26 @@ def collect_cpu(root, project_filter, configuration):
     no_link_parents(stage.parent)
     require(not stage.exists(), 'CPU staging folder already exists; use a clean producer')
     stage.mkdir(parents=True)
+    resolved_files = set()
+    if resolved_runtime is not None:
+        resolved_runtime = resolved_runtime.resolve()
+        require(resolved_runtime.is_relative_to(root) and resolved_runtime.is_dir(), 'invalid SDK runtime folder')
+        no_link_parents(resolved_runtime)
+        require((resolved_runtime / 'Lumyte.CpuRuntime.deps.json').is_file(), 'missing SDK aggregate dependency graph')
+        for project in projects:
+            source = project.parent / 'bin' / configuration / 'net10.0' / (project.stem + '.dll')
+            selected = resolved_runtime / (project.stem + '.dll')
+            require(selected.is_file() and filecmp.cmp(source, selected, shallow=False), 'SDK output omitted/changed selected test assembly')
+        for directory, dirs, files in os.walk(resolved_runtime, followlinks=False):
+            require(not any((Path(directory) / name).is_symlink() for name in dirs), 'symlink in SDK runtime')
+            for name in files:
+                source = Path(directory) / name
+                require(not source.is_symlink(), 'symlink in SDK runtime')
+                relative = source.relative_to(resolved_runtime)
+                destination = stage / relative
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, destination)
+                resolved_files.add(relative)
     for output in outputs:
         no_link_parents(output)
         for directory, dirs, files in os.walk(output, followlinks=False):
@@ -253,6 +273,11 @@ def collect_cpu(root, project_filter, configuration):
                 destination = stage / source.relative_to(output)
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 if destination.exists():
+                    # Only SDK-selected assembly/symbol/documentation assets are
+                    # authoritative. Test data/configuration collisions still fail.
+                    relative = source.relative_to(output)
+                    if relative in resolved_files and (source.suffix.lower() == '.dll' or (source.suffix.lower() in ('.pdb', '.xml') and relative.with_suffix('.dll') in resolved_files)):
+                        continue
                     require(filecmp.cmp(source, destination, shallow=False),
                             'conflicting CPU output: ' + source.relative_to(output).as_posix())
                 else:
@@ -276,9 +301,9 @@ def collect_cpu(root, project_filter, configuration):
     return paths
 
 
-def collect(root, nuget, project_filter=None, configuration='Release'):
+def collect(root, nuget, project_filter=None, configuration='Release', resolved_runtime=None):
     if project_filter is not None:
-        return collect_cpu(root, project_filter, configuration)
+        return collect_cpu(root, project_filter, configuration, resolved_runtime)
 
     paths = {}
     for base in ('build', 'src', 'tests', 'samples', 'benchmarks', *TOOL_PROJECTS, 'artifacts'):
@@ -337,8 +362,8 @@ def collect(root, nuget, project_filter=None, configuration='Release'):
     return paths
 
 
-def create(archive, root, nuget, expected, nuget_base=None, project_filter=None):
-    paths = collect(root, nuget, project_filter, expected.get('configuration', 'Release'))
+def create(archive, root, nuget, expected, nuget_base=None, project_filter=None, resolved_runtime=None):
+    paths = collect(root, nuget, project_filter, expected.get('configuration', 'Release'), resolved_runtime)
     tracked = set(git(root, 'ls-files', '-z').decode().split(chr(0)))
     entries = {}
     for name, p in sorted(paths.items()):
@@ -528,6 +553,7 @@ def main():
                         help='create only: omit identical preinstalled NuGet files; consumers verify every omitted hash')
     parser.add_argument('--check-runtime', action='store_true',
                         help='After runtime provisioning, require external ICD libraries to exist')
+    parser.add_argument('--resolved-runtime', type=Path, help='CPU create only: authoritative common dependency output from the SDK aggregate project')
     parser.add_argument('--project-filter', type=Path, help='create CPU runtime folder from a classified solution filter')
     parser.add_argument('--kind', choices=('native', 'browser', 'aot', 'cpu'), default='native')
     for option in ('rid', 'configuration', 'sdk'):
@@ -544,11 +570,12 @@ def main():
         expected['kind'] = args.kind
         require(json.loads((root / 'global.json').read_text())['sdk']['version'] == args.sdk, 'SDK differs from source pin')
         require(args.kind != 'cpu' or args.rid == 'linux-x64', 'CPU bundles require linux-x64')
+        require(args.resolved_runtime is None or (args.command == 'create' and args.kind == 'cpu'), '--resolved-runtime requires CPU create')
         require(args.project_filter is None or (args.command == 'create' and args.kind == 'cpu'),
                 '--project-filter requires create --kind cpu')
         if args.command == 'create':
             require(args.kind != 'cpu' or args.project_filter is not None, 'CPU bundle requires a project filter')
-            create(args.archive, root, nuget, expected, args.nuget_base_manifest, args.project_filter)
+            create(args.archive, root, nuget, expected, args.nuget_base_manifest, args.project_filter, args.resolved_runtime)
         else:
             require(args.nuget_base_manifest is None, '--nuget-base-manifest is create-only')
             verify(args.archive, root, nuget, expected, args.command == 'extract', args.check_runtime)

@@ -119,6 +119,28 @@ internal sealed partial class Build
 
         string directory = Path.Combine(ArtifactRoot, "ci");
         Directory.CreateDirectory(directory);
+        if (lane == "cpu" && NoBuild)
+        {
+            // Let NuGet/MSBuild resolve one compatible dependency graph instead
+            // of choosing a DLL by output-directory enumeration order.
+            var references = new XElement("ItemGroup", roots.Append(Path.Combine(RepositoryDirectory, "build", "_build.csproj"))
+                .Select(path => new XElement("ProjectReference", new XAttribute("Include", path), new XAttribute("AdditionalProperties", "NoBuild=true"))));
+            var packages = new XElement("ItemGroup");
+            foreach (XElement package in XDocument.Load(Path.Combine(RepositoryDirectory, "build", "_build.csproj")).Descendants("PackageReference"))
+            {
+                packages.Add(new XElement(package));
+            }
+
+            foreach (string name in new[] { "Microsoft.NET.Test.Sdk", "xunit.runner.visualstudio" })
+            {
+                XElement package = roots.SelectMany(path => XDocument.Load(path).Descendants("PackageReference"))
+                    .First(element => element.Attribute("Include")?.Value == name);
+                packages.Add(new XElement(package));
+            }
+
+            File.WriteAllText(Path.Combine(directory, "cpu-projects.props"), new XDocument(new XElement("Project", references, packages)).ToString());
+        }
+
         string destination = Path.Combine(directory, lane + ".slnf");
         // The SDK follows ProjectReference transitively, including helpers outside
         // the solution. Classified roots come from the authoritative catalog and

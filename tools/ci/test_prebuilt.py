@@ -77,6 +77,36 @@ class TransportTests(unittest.TestCase):
         self.assertFalse(self.nuget.exists())
         self.assertFalse((self.root / 'tests').exists())
 
+    def sdk_runtime(self):
+        runtime = self.root / 'artifacts/ci/cpu-resolved/bin'
+        for project in ('One', 'Two'):
+            self.put('artifacts/ci/cpu-resolved/bin/' + project + '.dll', project + '.dll')
+        self.put('artifacts/ci/cpu-resolved/bin/Lumyte.CpuRuntime.deps.json', '{"libraries":{}}')
+        self.put('artifacts/ci/cpu-resolved/bin/shared.dll', 'SDK resolved dependency')
+        return runtime
+
+    def test_cpu_runtime_uses_sdk_dependency_selection_not_copy_order(self):
+        project_filter = self.cpu_filter()
+        self.put('tests/Two/bin/Release/net10.0/shared.dll', 'different project dependency')
+        paths = p.collect_cpu(self.root, project_filter, 'Release', self.sdk_runtime())
+        self.assertEqual(sum(name.endswith('/shared.dll') for name in paths), 1)
+        self.assertEqual((self.root / 'artifacts/ci/cpu/bin/shared.dll').read_text(), 'SDK resolved dependency')
+
+    def test_cpu_runtime_sdk_must_preserve_selected_test_assemblies(self):
+        project_filter = self.cpu_filter()
+        runtime = self.sdk_runtime()
+        (runtime / 'Two.dll').write_text('wrong selected test assembly')
+        with self.assertRaisesRegex(p.Invalid, 'changed selected test assembly'):
+            p.collect_cpu(self.root, project_filter, 'Release', runtime)
+
+    def test_cpu_runtime_sdk_does_not_override_conflicting_test_data(self):
+        project_filter = self.cpu_filter()
+        runtime = self.sdk_runtime()
+        self.put('artifacts/ci/cpu-resolved/bin/settings.xml', 'SDK copied test data')
+        self.put('tests/Two/bin/Release/net10.0/settings.xml', 'different test data')
+        with self.assertRaisesRegex(p.Invalid, 'conflicting CPU output: settings.xml'):
+            p.collect_cpu(self.root, project_filter, 'Release', runtime)
+
     def test_cpu_runtime_rejects_conflicting_dependency_versions(self):
         project_filter = self.cpu_filter()
         self.put('tests/Two/bin/Release/net10.0/shared.dll', 'incompatible version')

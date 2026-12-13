@@ -12,16 +12,29 @@ canonical solution. Export its existing aggregate without compilation:
 ```sh
 dotnet run --project build -c Release --no-build --no-restore -- \
   --target Compile --build-lane cpu --host-only --no-build --no-restore
+dotnet restore tools/ci/CpuRuntime/CpuRuntime.csproj -p:Configuration=Release
+dotnet build tools/ci/CpuRuntime/CpuRuntime.csproj -c Release --no-restore -p:BuildProjectReferences=false
 python3 tools/ci/prebuilt.py create "$RUNNER_TEMP/prebuilt/cpu-linux-x64.tar.gz" \
-  --kind cpu --project-filter artifacts/ci/cpu.slnf --rid linux-x64 \
+  --kind cpu --project-filter artifacts/ci/cpu.slnf \
+  --resolved-runtime artifacts/ci/cpu-resolved/bin --rid linux-x64 \
   --configuration Release --sdk 10.0.403 \
   --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
 ```
 
-The exporter merges the selected test runtime folders and the existing build
-runner runtime into that single folder. Identical relative paths with identical
-contents are copied once. A conflicting DLL or other runtime file fails the
-producer instead of silently choosing a version. Project-specific DLL, deps.json
+The generated aggregate project references the selected tests and runner, using
+standard NuGet/MSBuild dependency resolution to select one common library graph.
+Only this helper is compiled; project references use `NoBuild=true`,
+`BuildProjectReferences=false` and the existing consumer compilation guard.
+The output path is local to the helper project, never a global `-o` override of
+its references. The helper lives outside the build runner's source/guard directory; the original
+runner and product guards remain unchanged.
+
+The exporter starts with this SDK-resolved output folder. Original test assemblies
+must match the selected projects byte-for-byte. SDK-selected library DLLs and their
+symbols/docs are authoritative; project-local runtime manifests and extra test
+data are then copied once. Conflicting test data still fails the producer.
+Without an SDK-resolved folder, conflicting DLLs also fail instead of being chosen
+by enumeration order. Project-specific DLL, deps.json
 and runtimeconfig.json files remain separate. The current repository layout is
 `bin/<configuration>/net10.0`; missing selected runtime files fail closed rather
 than silently omitting a project. A clean staging folder is required.
@@ -42,7 +55,9 @@ shared runner rather than transferring a second runtime tree.
 Other lanes still use the full native artifact. They need MSBuildWorkspace,
 packaging or other build metadata; this pilot does not change their execution.
 The shared native producer still compiles the solution once; the CPU staging
-step copies already-built files and does not compile them again.
+step compiles only the empty aggregate helper and copies already-built test files.
+CI enables the prebuilt-consumer guards during that helper build to reject any
+canonical product recompilation.
 
 ### Validation and measurement
 
