@@ -7,6 +7,10 @@ internal static class ImageResourceRegistry2D
 {
     private static readonly ConditionalWeakTable<Image2D, Resource> _resources = new();
 
+    private static long _registrationVersion;
+
+    internal static long RegistrationVersion => Volatile.Read(ref _registrationVersion);
+
     internal static Resource Register(Image2D image)
     {
         var resource = new Resource();
@@ -15,9 +19,27 @@ internal static class ImageResourceRegistry2D
     }
 
     // All descriptors borrowing one live allocation must share its admission gate, including old recordings.
-    internal static void Register(Image2D image, Resource resource) => _resources.Add(image, resource);
+    internal static void Register(Image2D image, Resource resource)
+    {
+        _resources.Add(image, resource);
+        Interlocked.Increment(ref _registrationVersion);
+    }
 
     internal static IDisposable Retain(IEnumerable<DrawList2D> contents)
+    {
+        IDisposable packets = DrawingPacketStore2D.Retain(contents);
+        try
+        {
+            return new CombinedLease(RetainImages(contents), packets);
+        }
+        catch
+        {
+            packets.Dispose();
+            throw;
+        }
+    }
+
+    internal static IDisposable RetainImages(IEnumerable<DrawList2D> contents)
     {
         var resources = new HashSet<Resource>();
         foreach (DrawList2D content in DrawingContentGraph2D.Sources(contents))
@@ -109,6 +131,20 @@ internal static class ImageResourceRegistry2D
                 {
                     owner._retired = true;
                 }
+            }
+        }
+    }
+
+    private sealed class CombinedLease(IDisposable images, IDisposable packets) : IDisposable
+    {
+        private IDisposable? _images = images;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _images, null) is { } current)
+            {
+                current.Dispose();
+                packets.Dispose();
             }
         }
     }

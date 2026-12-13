@@ -36,6 +36,28 @@ public sealed partial class MapSession
         bytes += charge;
     }
 
+    private static IEnumerable<LabelFeatureCandidate> LabelCandidates(MapTileContent source, MapStyleLayer paint, double zoom, CancellationToken cancellationToken = default)
+    {
+        foreach (MapTileLayer layer in source.Layers)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (layer.Name != paint.SourceLayer)
+            {
+                continue;
+            }
+
+            foreach (MapTileFeature feature in layer.Features)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (Eligible(feature, paint, zoom, false) && paint.Label!.TryGet(feature, out TextLayout2D? layout, out _))
+                {
+                    (double X, double Y)? area = paint.Label.Placement == MapLabelPlacement.PolygonInterior && InteriorAnchor(feature, out (double X, double Y) anchor) ? anchor : null;
+                    yield return new(feature, layer.Extent, layout!, null, area);
+                }
+            }
+        }
+    }
+
     private IEnumerable<LabelFeatureCandidate> LabelCandidates(Entry entry, MapStyleLayer paint)
     {
         if (entry.RecordingCosts.TryGetValue(paint, out RecordingCost cost) && cost.Zoom == Camera.Zoom && cost.Features is { } prepared)
@@ -48,21 +70,9 @@ public sealed partial class MapSession
             yield break;
         }
 
-        foreach (MapTileLayer layer in entry.Lease!.Value.Layers)
+        foreach (LabelFeatureCandidate candidate in LabelCandidates(entry.Lease!.Value, paint, Camera.Zoom))
         {
-            if (layer.Name != paint.SourceLayer)
-            {
-                continue;
-            }
-
-            foreach (MapTileFeature feature in layer.Features)
-            {
-                if (Eligible(feature, paint, false) && paint.Label!.TryGet(feature, out TextLayout2D? layout, out _))
-                {
-                    (double X, double Y)? area = paint.Label.Placement == MapLabelPlacement.PolygonInterior && InteriorAnchor(feature, out (double X, double Y) anchor) ? anchor : null;
-                    yield return new(feature, layer.Extent, layout!, null, area);
-                }
-            }
+            yield return candidate;
         }
     }
 

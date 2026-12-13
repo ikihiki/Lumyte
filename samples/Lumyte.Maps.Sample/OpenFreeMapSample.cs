@@ -183,6 +183,12 @@ internal static class OpenFreeMapSample
         bool rich = detail != MapDetail.Base || detailComparison is not null;
         string schema = rich ? MapTileSchemaIds.OpenMapTilesCartography : MvtDecoder.OpenMapTilesSchemaId;
         var labels = new OnlineLabelCatalog(engine, family, schema);
+        string? profileCatalog = sceneProfile is not null ? Environment.GetEnvironmentVariable("LUMYTE_MAP_PROFILE_CATALOG") : null;
+        if (profileCatalog is not null && File.Exists(profileCatalog))
+        {
+            labels.LoadFrozen(profileCatalog);
+        }
+
         var profile = new MapTileLoadProfile(rich ? "openfreemap-cartography-v1" : "openfreemap-tokyo-v1", maxDecodedBytes: (rich ? 256 : 32) * 1024 * 1024, maxReservationBytesPerTile: (rich ? 272 : 40) * 1024 * 1024);
         var policy = new HttpMvtPolicy(scope, "public", maxEntries: 75, maxResidentBytes: 128 * 1024 * 1024, maxInFlight: 4, freshness: TimeSpan.FromHours(1));
         var registration = new HttpMvtRegistration("openfreemap-tokyo", scope.AbsolutePath, profile, policy, endpoints, rich ? MvtSchema.OpenMapTilesCartography : MvtSchema.OpenMapTilesBaseGeometry);
@@ -237,7 +243,7 @@ internal static class OpenFreeMapSample
 
             if (verify)
             {
-                using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(detailComparison is not null ? 20 : benchmark is null && profileInput is null && drawingComparison is null && fillComparison is null ? 2 : 10));
+                using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(detailComparison is not null ? 20 : sceneProfile is not null ? 5 : benchmark is null && profileInput is null && drawingComparison is null && fillComparison is null ? 2 : 10));
                 await WaitForTilesAsync();
                 OnlineContent ready = content!;
                 var page = new UiAutomationPage(ready.Context!.Automation);
@@ -275,6 +281,43 @@ internal static class OpenFreeMapSample
                 await WaitForTilesAsync();
                 if (sceneProfile is not null)
                 {
+                    bool compareCoverage = Environment.GetEnvironmentVariable("LUMYTE_SCANLINE_COVERAGE_CACHE_BYTES") == "Compare";
+                    bool compareQuads = Environment.GetEnvironmentVariable("LUMYTE_GLYPH_QUAD_MODE") == "Compare";
+                    bool compareFallback = Environment.GetEnvironmentVariable("LUMYTE_GLYPH_FALLBACK_MODE") == "Compare";
+                    if (Environment.GetEnvironmentVariable("LUMYTE_MAP_TEXT_RENDERER") == "Compare" || compareQuads || compareFallback || compareCoverage || profileCatalog is not null)
+                    {
+                        labels.Freeze();
+                        await WaitForTilesAsync();
+                        if (profileCatalog is not null && !File.Exists(profileCatalog))
+                        {
+                            labels.SaveFrozen(profileCatalog);
+                        }
+
+                        Directory.CreateDirectory(sceneProfile);
+                        string fingerprint = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(font, deadline.Token)));
+                        string fixture = JsonSerializer.Serialize(
+                            new
+                            {
+                                dataset = scope.AbsoluteUri,
+                                font = Path.GetFileName(font),
+                                fontSha256 = fingerprint,
+                                family,
+                                detail,
+                                labels.PreparedNames,
+                                frozenCatalog = true,
+                                catalogNamesSha256 = labels.FrozenFingerprint(),
+                                catalogFingerprintFormat = "SHA256 of UTF-8 JSON [{Layer,Name}], sorted ordinal by Layer then Name",
+                                modeOrder = compareCoverage ? new[] { "CoverageOff", "CoverageOn" } : compareFallback ? new[] { "Standard", "Builder" } : compareQuads ? new[] { "Reference", "Lightweight" } : Environment.GetEnvironmentVariable("LUMYTE_MAP_TEXT_RENDERER") == "Compare" ? new[] { "Vector", "Mtsdf" } : new[] { Environment.GetEnvironmentVariable("LUMYTE_MAP_TEXT_RENDERER") ?? "Mtsdf" },
+                                coverageBytesByMode = compareCoverage ? new Dictionary<string, long> { ["CoverageOff"] = 0, ["CoverageOn"] = 64L * 1024 * 1024 } : null,
+                                sessionResidentBytes = 2L * 1024 * 1024 * 1024,
+                                textRenderer = compareCoverage ? "Mtsdf" : null,
+                                glyphQuadMode = compareCoverage ? "Lightweight" : null,
+                                glyphFallbackMode = compareCoverage ? "Builder" : null,
+                            },
+                            new JsonSerializerOptions { WriteIndented = true });
+                        await File.WriteAllTextAsync(Path.Combine(sceneProfile, "fixture.json"), fixture, deadline.Token);
+                    }
+
                     await MapSceneViewportProfile.RunAsync(ready.Context.Automation, ready.Map, sceneProfile, deadline.Token);
                 }
 
@@ -295,6 +338,11 @@ internal static class OpenFreeMapSample
 
                 if (profileInput is not null)
                 {
+                    if (sceneViewport)
+                    {
+                        await MapSceneDesktopPreview.WaitForGlyphsSettledAsync(deadline.Token);
+                    }
+
                     await MapInputProfile.RunAsync(ready.Context.Automation, () => ready.Map.Camera, profileInput, deadline.Token);
                 }
 

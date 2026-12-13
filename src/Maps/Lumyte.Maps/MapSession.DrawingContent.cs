@@ -151,7 +151,7 @@ public sealed partial class MapSession
             {
                 GlyphPlacement glyph = curved[index];
                 int glyphIndex = cached.GlyphIndices![glyph.Geometry];
-                instances[index] = new(pass == 0 ? cached.Halos![glyphIndex] : cached.Fills![glyphIndex], glyph.Transform);
+                instances[index] = new(pass == 0 ? cached.Halos![glyphIndex] : cached.Fills![glyphIndex], glyph.Transform * Matrix3x2.CreateTranslation(origin));
             }
 
             canvas.DrawContentInstances(instances);

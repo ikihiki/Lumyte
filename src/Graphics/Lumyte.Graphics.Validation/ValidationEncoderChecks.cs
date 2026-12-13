@@ -248,7 +248,7 @@ internal sealed class ValidationEncoderChecks(ValidationCommandBuffer owner, obj
         }
 
         var references = new HashSet<IShaderReference>(ReferenceEqualityComparer.Instance);
-        var buffers = new HashSet<IShaderDataSource>(ReferenceEqualityComparer.Instance);
+        var buffers = new HashSet<(IShaderDataSource Source, ulong Offset, ulong Size)>();
         var pending = new Stack<IShaderReferenceMetadata>();
         pending.Push(_root);
         while (pending.TryPop(out IShaderReferenceMetadata? metadata))
@@ -271,9 +271,10 @@ internal sealed class ValidationEncoderChecks(ValidationCommandBuffer owner, obj
                     continue;
                 }
 
-                if (reference.Resource is IShaderDataSource data && buffers.Add(data))
+                if (reference.Resource is IShaderDataSource data && buffers.Add((data, reference.OffsetInBytes, reference.SizeInBytes)))
                 {
-                    pending.Push(owner.ReadShaderDependencies(data));
+                    IShaderReferenceMetadata snapshot = owner.ReadShaderDependencies(data);
+                    pending.Push(snapshot is ValidationShaderDependencies ranged ? ranged.Slice(reference.OffsetInBytes, reference.SizeInBytes) : snapshot);
                 }
             }
         }

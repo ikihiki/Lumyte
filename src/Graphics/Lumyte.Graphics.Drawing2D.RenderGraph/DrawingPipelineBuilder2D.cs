@@ -9,6 +9,7 @@ public sealed class DrawingPipelineBuilder2D
 
     private readonly List<(Predicate<DrawingCommand2D> Matches, DrawingPipelineComponent2D Component)> _commandRules = [];
     private DrawingPipelineComponent2D _fallback = DrawingPipelineComponents2D.Standard;
+    private bool _cacheComponentSelection;
 
     /// <summary>Connects the standard real preparation, transfer, drawing and layer components.</summary>
     /// <param name="builder">The common stage author.</param>
@@ -23,6 +24,18 @@ public sealed class DrawingPipelineBuilder2D
     {
         ArgumentNullException.ThrowIfNull(component);
         _fallback = component;
+        return this;
+    }
+
+    /// <summary>Opts into reusing component selection for unchanged retained scene content.</summary>
+    /// <remarks>Enable only when every selection predicate depends solely on immutable command attributes.
+    /// Captured state must remain constant for the renderer lifetime. Leave disabled for dynamic predicates;
+    /// content replacement and node removal invalidate cached results. Immediate recordings are not cached.</remarks>
+    /// <param name="enabled">Whether selection is stable for each immutable recording. Disabled by default.</param>
+    /// <returns>This builder.</returns>
+    public DrawingPipelineBuilder2D CacheComponentSelection(bool enabled = true)
+    {
+        _cacheComponentSelection = enabled;
         return this;
     }
 
@@ -53,7 +66,7 @@ public sealed class DrawingPipelineBuilder2D
     /// <summary>Freezes selection rules, but no drawing commands or frame resources.</summary>
     /// <param name="session">The mandatory owner of retained renderer storage.</param>
     /// <returns>An immutable drawing policy host.</returns>
-    public DrawingRenderer2D Build(GraphicsPipelineSession session) => new(session, new(_fallback, _rules.ToArray(), _commandRules.ToArray()));
+    public DrawingRenderer2D Build(GraphicsPipelineSession session) => new(session, new(_fallback, _rules.ToArray(), _commandRules.ToArray(), _cacheComponentSelection));
 
     /// <summary>Selects a component for a complete recording; a scene node is one recording.</summary>
     /// <param name="matches">Tests recording attributes without retaining its commands.</param>

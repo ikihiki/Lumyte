@@ -72,7 +72,7 @@ public partial class GraphicsPipelineBuilder
         }
     }
 
-    internal GraphicsPipelineTexture? SessionImportedTexture(Lumyte.Graphics.Abstractions.IGraphicsTexture texture) => _resources.OfType<GraphicsPipelineTexture>().FirstOrDefault(resource => ReferenceEquals(resource.Allocation, texture));
+    internal GraphicsPipelineTexture? SessionImportedTexture(Lumyte.Graphics.Abstractions.IGraphicsTexture texture) => FindImported<GraphicsPipelineTexture>(texture);
 
     internal GraphicsPipelineTexture BindInputTexture(GraphicsNativeInput input)
     {
@@ -87,7 +87,7 @@ public partial class GraphicsPipelineBuilder
 
     internal GraphicsPipelineTexture GetOrImportTexture(Lumyte.Graphics.Abstractions.IGraphicsTexture texture, Lumyte.Graphics.Abstractions.TextureState state, Lumyte.Graphics.Abstractions.BarrierScope scope)
     {
-        GraphicsPipelineTexture? existing = _resources.OfType<GraphicsPipelineTexture>().FirstOrDefault(resource => ReferenceEquals(resource.Allocation, texture));
+        GraphicsPipelineTexture? existing = FindImported<GraphicsPipelineTexture>(texture);
         if (existing is not null)
         {
             if (existing.InitialState != state || existing.InitialScope != scope)
@@ -162,7 +162,7 @@ public partial class GraphicsPipelineBuilder
                 continue;
             }
 
-            GraphicsPipelineResource? existing = _resources.FirstOrDefault(resource => ReferenceEquals(resource.Allocation, input.Resource));
+            GraphicsPipelineResource? existing = FindImported(input.Resource);
             if (existing is not null && (existing.InitialState != input.Initial.State || existing.InitialScope != input.Initial.Scope))
             {
                 throw new ArgumentException("An existing native input has incompatible initial synchronization.");

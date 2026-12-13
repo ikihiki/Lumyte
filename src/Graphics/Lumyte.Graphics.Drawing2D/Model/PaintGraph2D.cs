@@ -247,6 +247,38 @@ public sealed class PaintGraph2D
         return new PaintGraph2D(new LayersPaintNode2D(Array.AsReadOnly(nodes)), depth, expanded);
     }
 
+    /// <summary>Masks paint with an externally prepared distance image and an optional true-distance outset.</summary>
+    /// <param name="pattern">The borrowed immutable atlas region.</param>
+    /// <param name="distanceRange">The positive full encoded distance range in texels.</param>
+    /// <param name="paint">The ordinary logical paint.</param>
+    /// <param name="mode">The distance encoding.</param>
+    /// <param name="options">The boundary, finite offset and optional borrowed linear sampler.</param>
+    /// <returns>A generic prepared distance-image paint.</returns>
+    public static PaintGraph2D DistanceField(ImagePattern2D pattern, float distanceRange, PaintGraph2D paint, DistanceFieldMode2D mode, DistanceFieldDrawOptions2D options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ModelValidation2D.EnumValue(options.Boundary, nameof(options));
+        ModelValidation2D.Finite(options.OutsetTexels, nameof(options));
+        if (options.Boundary == DistanceFieldBoundary2D.TrueDistance && mode != DistanceFieldMode2D.Mtsdf)
+        {
+            throw new NotSupportedException("True-distance outsets require an MTSDF image.");
+        }
+
+        if (options.Sampler is not null)
+        {
+            ModelValidation2D.Sampler(options.Sampler, nameof(options));
+        }
+
+        PaintGraph2D prepared = FieldMask(pattern, distanceRange, paint, mode, options.OutsetTexels / distanceRange, options.Boundary == DistanceFieldBoundary2D.TrueDistance ? 1 : 0, options.Sampler);
+        return Unary(((DistanceFieldPaintNode2D)prepared.Root) with { ImmutableSource = options.ImmutableContent }, paint);
+    }
+
+    internal static PaintGraph2D FieldMask(ImagePattern2D pattern, float range, PaintGraph2D paint, DistanceFieldMode2D mode, float radius, int sampling, IGraphicsSampler? sampler = null)
+    {
+        var normalized = (DistanceFieldPaintNode2D)DistanceField(pattern, range, paint, mode).Root;
+        return Unary(normalized with { GlyphRadius = radius, GlyphSampling = sampling + (sampler is null ? 0 : 4), GlyphSampler = sampler }, paint);
+    }
+
     private static PaintGraph2D Unary(PaintNode2D root, PaintGraph2D child) => new(root, child._depth + 1, child._expandedNodes + 1);
 
     private static IReadOnlyList<ColorStop2D> SnapshotStops(ReadOnlySpan<ColorStop2D> stops)

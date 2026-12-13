@@ -117,7 +117,7 @@ internal sealed class DrawingContentProjection2D : IReadOnlyList<DrawingCommand2
                     ModelValidation2D.Matrix(transform, nameof(source));
                     cached = world == Matrix3x2.Identity && inherited.Elements.Count == 0 && prepared is null
                         ? command.State
-                        : new(transform, Merge(inherited, command.State.Clip, world)) { Precomputation = prepared ?? command.State.Precomputation };
+                        : command.State with { Transform = transform, Clip = Merge(inherited, command.State.Clip, world), Precomputation = prepared ?? command.State.Precomputation, PreparationTransform = command.State.PreparationTransform * world };
                     _states.Add(command.State, cached);
                 }
 

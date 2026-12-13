@@ -1,3 +1,4 @@
+using Lumyte.Graphics.Text;
 using Lumyte.Maps;
 using Lumyte.Maps.Mvt;
 using Lumyte.Maps.Sample;
@@ -8,6 +9,22 @@ using Lumyte.UI.Application;
 using Lumyte.UI.Application.Desktop;
 using Lumyte.UI.Application.Headless;
 using Microsoft.Extensions.DependencyInjection;
+
+if (args.FirstOrDefault() == "--moving-text")
+{
+    TextRenderingQuality2D quality = TextRenderingQuality2D.Auto;
+    if (args.Length is < 5 or > 7
+        || (args.Length >= 6 && args[5] is not ("fixed" or "variable"))
+        || (args.Length == 7 && (!Enum.TryParse(args[6], true, out quality) || !Enum.IsDefined(quality)))
+        || !int.TryParse(args[3], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int labels)
+        || !int.TryParse(args[4], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int frames))
+    {
+        throw new ArgumentException("Use --moving-text <font-file> <output-directory> <label-count> <moving-frames> [fixed|variable] [auto|fast|high].");
+    }
+
+    await MovingTextSample.RunAsync(args[1], args[2], labels, frames, args.Length >= 6 && args[5] == "variable", quality);
+    return;
+}
 
 if (args.Length == 2 && args[0] == "--fill-comparison")
 {

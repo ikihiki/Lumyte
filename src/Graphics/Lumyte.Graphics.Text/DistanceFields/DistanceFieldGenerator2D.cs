@@ -85,12 +85,12 @@ public static class DistanceFieldGenerator2D
         var config = new MSDFGeneratorConfig();
         if (mode == DistanceFieldMode2D.Mtsdf)
         {
-            Msdfgen.GenerateMTSDF(bitmap.Section(), shape, projection, range, config);
+            DistanceFields.Managed.MsdfGenerator.Generate(bitmap.Section(), shape, projection, range, config, true);
             Rasterization.DistanceSignCorrection4(bitmap.Section(), shape, projection);
         }
         else
         {
-            Msdfgen.GenerateMSDF(bitmap.Section(), shape, projection, range, config);
+            DistanceFields.Managed.MsdfGenerator.Generate(bitmap.Section(), shape, projection, range, config, false);
             Rasterization.DistanceSignCorrection3(bitmap.Section(), shape, projection);
         }
 

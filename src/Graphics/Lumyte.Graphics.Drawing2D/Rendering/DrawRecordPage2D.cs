@@ -569,7 +569,41 @@ internal sealed class DrawRecordPage2D
         => MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref left, 1)).SequenceEqual(MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref right, 1)));
 
     private static ImagePaintData2D ImageDescriptor(DrawingInstruction n, uint child)
-        => new(n.T0, n.T1, n.A, new(n.B.X, n.B.Y, n.Kind == 15 ? n.D.X : 0, 0), child, checked((uint)n.B.Z), checked((uint)n.B.W), checked((uint)n.C.X), checked((uint)n.C.Y), n.Kind == 15 ? checked((uint)n.D.Y) : 0, 0, 0, null!, null!);
+        => new(n.T0, n.T1, n.A, new(n.B.X, n.B.Y, n.Kind == 15 ? n.D.X : 0, n.Kind == 15 ? n.D.Z : 0), child, checked((uint)n.B.Z), checked((uint)n.B.W), checked((uint)n.C.X), checked((uint)n.C.Y), n.Kind == 15 ? checked((uint)n.D.Y) : 0, n.Kind == 15 ? checked((uint)n.D.W) : 0, 0, null!, null!);
+
+    private static bool RectangularClip(Vector4[] cells)
+    {
+        if (cells.Length == 0 || cells[0].X <= 0)
+        {
+            return false;
+        }
+
+        int cursor = 1;
+        for (int group = 0; group < cells[0].X; group++)
+        {
+            if (cursor + 5 > cells.Length || cells[cursor].X != 4 || cells[cursor].Z != 0)
+            {
+                return false;
+            }
+
+            cursor++;
+            for (int edge = 0; edge < 4; edge++)
+            {
+                Vector4 current = cells[cursor + edge], next = cells[cursor + ((edge + 1) % 4)];
+                bool horizontal = current.Y == current.W && current.X != current.Z;
+                bool vertical = current.X == current.Z && current.Y != current.W;
+                bool nextHorizontal = next.Y == next.W && next.X != next.Z;
+                if ((!horizontal && !vertical) || horizontal == nextHorizontal || current.Z != next.X || current.W != next.Y)
+                {
+                    return false;
+                }
+            }
+
+            cursor += 4;
+        }
+
+        return cursor == cells.Length;
+    }
 
     private static Vector4 Bits(uint x, uint y, uint z, uint w) => new(
         BitConverter.UInt32BitsToSingle(x), BitConverter.UInt32BitsToSingle(y), BitConverter.UInt32BitsToSingle(z), BitConverter.UInt32BitsToSingle(w));
@@ -745,7 +779,7 @@ internal sealed class DrawRecordPage2D
         }
 
         uint id = checked((uint)Clips.Count);
-        Clips.Add(new((uint)clip.Kind, first, clip.Kind == NormalizedClipKind2D.Vector ? (uint)clip.Mask.Length : clip.Kind == NormalizedClipKind2D.SampleMask ? 2u : 1u, 0));
+        Clips.Add(new((uint)clip.Kind, first, clip.Kind == NormalizedClipKind2D.Vector ? (uint)clip.Mask.Length : clip.Kind == NormalizedClipKind2D.SampleMask ? 2u : 1u, clip.Kind == NormalizedClipKind2D.Vector && RectangularClip(clip.Mask) ? 1u : 0u));
         _clipCache.Add(clip, id);
         (NormalizedClipKind2D Kind, ScissorRect Bounds, Vector4 Samples, int Cells) key = (clip.Kind, clip.Bounds, clip.Samples, clip.Mask.Length);
         if (!_clipValues.TryGetValue(key, out List<(NormalizedClip2D Clip, uint Id)>? values))

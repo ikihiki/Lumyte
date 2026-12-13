@@ -1,0 +1,466 @@
+{
+  "environment": {
+    "backend": "Direct3D12",
+    "textRenderer": "Mtsdf",
+    "glyphQuadMode": "Lightweight",
+    "glyphFallbackMode": "Builder",
+    "glyphOnly": false,
+    "rasterization": "GpuScanline",
+    "renderer": "DrawingPipelineBuilder2D components + Scene viewport + GraphicsPipelineSession",
+    "scope": "map CPU synchronization and offscreen GPU completion; excludes presentation",
+    "width": 1536,
+    "height": 1020
+  },
+  "phases": {
+    "initial": {
+      "frames": 1,
+      "frameMilliseconds": {
+        "p50": 2006.1013,
+        "p95": 2006.1013,
+        "mean": 2006.1013
+      },
+      "mapMilliseconds": {
+        "p50": 6.0468,
+        "p95": 6.0468,
+        "mean": 6.0468
+      },
+      "renderMilliseconds": {
+        "p50": 1992.9273,
+        "p95": 1992.9273,
+        "mean": 1992.9273
+      },
+      "textAdvanceMilliseconds": {
+        "p50": 3.7777,
+        "p95": 3.7777,
+        "mean": 3.7777
+      },
+      "gpuMilliseconds": {
+        "p50": 13.548544,
+        "p95": 13.548544,
+        "mean": 13.548544
+      },
+      "pendingLabels": {
+        "first": 329,
+        "last": 329,
+        "maximum": 329
+      },
+      "lastGlyphs": {
+        "Generations": 0,
+        "CacheHits": 5890,
+        "Fallbacks": 0,
+        "UploadedBytes": 0,
+        "PendingBlocks": 203,
+        "ResidentGlyphs": 0,
+        "Pages": 0,
+        "CpuBytes": 16828672,
+        "GpuBytes": 0,
+        "RunBuilds": 0
+      }
+    },
+    "warmup": {
+      "frames": 338,
+      "frameMilliseconds": {
+        "p50": 22.14395,
+        "p95": 143.784,
+        "mean": 49.754598224852074
+      },
+      "mapMilliseconds": {
+        "p50": 1.18925,
+        "p95": 3.2839,
+        "mean": 1.5483165680473372
+      },
+      "renderMilliseconds": {
+        "p50": 18.613149999999997,
+        "p95": 137.3039,
+        "mean": 46.24752721893491
+      },
+      "textAdvanceMilliseconds": {
+        "p50": 0.0237,
+        "p95": 5.599,
+        "mean": 1.8801550295857987
+      },
+      "gpuMilliseconds": {
+        "p50": 7.03232,
+        "p95": 17.357824,
+        "mean": 6.423536852071006
+      },
+      "pendingLabels": {
+        "first": 329,
+        "last": 0,
+        "maximum": 329
+      },
+      "lastGlyphs": {
+        "Generations": 203,
+        "CacheHits": 549476,
+        "Fallbacks": 0,
+        "UploadedBytes": 34635776,
+        "PendingBlocks": 0,
+        "ResidentGlyphs": 4588,
+        "Pages": 203,
+        "CpuBytes": 467712,
+        "GpuBytes": 34635776,
+        "RunBuilds": 201
+      }
+    },
+    "static": {
+      "frames": 120,
+      "frameMilliseconds": {
+        "p50": 3.40455,
+        "p95": 7.5781,
+        "mean": 4.024526666666667
+      },
+      "mapMilliseconds": {
+        "p50": 0.6259,
+        "p95": 0.6791,
+        "mean": 0.73329
+      },
+      "renderMilliseconds": {
+        "p50": 2.70665,
+        "p95": 5.2801,
+        "mean": 3.2278941666666667
+      },
+      "textAdvanceMilliseconds": {
+        "p50": 0.0052,
+        "p95": 0.0066,
+        "mean": 0.005353333333333333
+      },
+      "gpuMilliseconds": {
+        "p50": 0.173056,
+        "p95": 0.17408,
+        "mean": 0.17337173333333333
+      },
+      "pendingLabels": {
+        "first": 0,
+        "last": 0,
+        "maximum": 0
+      },
+      "lastGlyphs": {
+        "Generations": 203,
+        "CacheHits": 549476,
+        "Fallbacks": 0,
+        "UploadedBytes": 34635776,
+        "PendingBlocks": 0,
+        "ResidentGlyphs": 4588,
+        "Pages": 203,
+        "CpuBytes": 467712,
+        "GpuBytes": 34635776,
+        "RunBuilds": 201
+      }
+    },
+    "pan": {
+      "frames": 60,
+      "frameMilliseconds": {
+        "p50": 50.5099,
+        "p95": 159.8908,
+        "mean": 62.13590666666667
+      },
+      "mapMilliseconds": {
+        "p50": 19.443350000000002,
+        "p95": 55.5121,
+        "mean": 21.87785
+      },
+      "renderMilliseconds": {
+        "p50": 29.3503,
+        "p95": 119.0734,
+        "mean": 38.72167833333333
+      },
+      "textAdvanceMilliseconds": {
+        "p50": 1.68975,
+        "p95": 4.9018,
+        "mean": 1.4601533333333334
+      },
+      "gpuMilliseconds": {
+        "p50": 12.126719999999999,
+        "p95": 96.647168,
+        "mean": 20.943837866666666
+      },
+      "pendingLabels": {
+        "first": 0,
+        "last": 17,
+        "maximum": 19
+      },
+      "lastGlyphs": {
+        "Generations": 247,
+        "CacheHits": 624471,
+        "Fallbacks": 0,
+        "UploadedBytes": 41058304,
+        "PendingBlocks": 33,
+        "ResidentGlyphs": 5572,
+        "Pages": 247,
+        "CpuBytes": 17354240,
+        "GpuBytes": 41058304,
+        "RunBuilds": 358
+      }
+    },
+    "away": {
+      "frames": 60,
+      "frameMilliseconds": {
+        "p50": 121.7639,
+        "p95": 190.433,
+        "mean": 132.95082333333335
+      },
+      "mapMilliseconds": {
+        "p50": 10.8725,
+        "p95": 27.1164,
+        "mean": 12.768785
+      },
+      "renderMilliseconds": {
+        "p50": 105.41544999999999,
+        "p95": 166.3147,
+        "mean": 117.27228666666666
+      },
+      "textAdvanceMilliseconds": {
+        "p50": 2.7649,
+        "p95": 5.9136,
+        "mean": 2.8123916666666666
+      },
+      "gpuMilliseconds": {
+        "p50": 54.847488,
+        "p95": 85.99552,
+        "mean": 53.951573333333336
+      },
+      "pendingLabels": {
+        "first": 52,
+        "last": 71,
+        "maximum": 113
+      },
+      "lastGlyphs": {
+        "Generations": 314,
+        "CacheHits": 719472,
+        "Fallbacks": 0,
+        "UploadedBytes": 52625408,
+        "PendingBlocks": 44,
+        "ResidentGlyphs": 7012,
+        "Pages": 314,
+        "CpuBytes": 17511424,
+        "GpuBytes": 52625408,
+        "RunBuilds": 502
+      }
+    },
+    "return": {
+      "frames": 60,
+      "frameMilliseconds": {
+        "p50": 3.979,
+        "p95": 12.3886,
+        "mean": 7.10501
+      },
+      "mapMilliseconds": {
+        "p50": 1.19805,
+        "p95": 2.8887,
+        "mean": 1.6787916666666667
+      },
+      "renderMilliseconds": {
+        "p50": 2.7054,
+        "p95": 6.6041,
+        "mean": 5.051916666666667
+      },
+      "textAdvanceMilliseconds": {
+        "p50": 0.0085,
+        "p95": 2.3138,
+        "mean": 0.30719833333333335
+      },
+      "gpuMilliseconds": {
+        "p50": 0.074752,
+        "p95": 0.075776,
+        "mean": 1.7569962666666668
+      },
+      "pendingLabels": {
+        "first": 0,
+        "last": 0,
+        "maximum": 0
+      },
+      "lastGlyphs": {
+        "Generations": 321,
+        "CacheHits": 729627,
+        "Fallbacks": 0,
+        "UploadedBytes": 53542912,
+        "PendingBlocks": 37,
+        "ResidentGlyphs": 7172,
+        "Pages": 321,
+        "CpuBytes": 17525760,
+        "GpuBytes": 53542912,
+        "RunBuilds": 502
+      }
+    },
+    "pan-repeat": {
+      "frames": 60,
+      "frameMilliseconds": {
+        "p50": 74.3868,
+        "p95": 94.6653,
+        "mean": 75.51822333333334
+      },
+      "mapMilliseconds": {
+        "p50": 18.9582,
+        "p95": 22.7695,
+        "mean": 19.169731666666667
+      },
+      "renderMilliseconds": {
+        "p50": 52.474000000000004,
+        "p95": 71.2034,
+        "mean": 54.507185
+      },
+      "textAdvanceMilliseconds": {
+        "p50": 2.29155,
+        "p95": 4.6501,
+        "mean": 1.7531966666666667
+      },
+      "gpuMilliseconds": {
+        "p50": 37.60128,
+        "p95": 52.322304,
+        "mean": 38.0696576
+      },
+      "pendingLabels": {
+        "first": 0,
+        "last": 0,
+        "maximum": 0
+      },
+      "lastGlyphs": {
+        "Generations": 358,
+        "CacheHits": 801109,
+        "Fallbacks": 0,
+        "UploadedBytes": 61505536,
+        "PendingBlocks": 0,
+        "ResidentGlyphs": 7956,
+        "Pages": 358,
+        "CpuBytes": 824832,
+        "GpuBytes": 61505536,
+        "RunBuilds": 534
+      }
+    },
+    "zoom": {
+      "frames": 12,
+      "frameMilliseconds": {
+        "p50": 48.669,
+        "p95": 405.3617,
+        "mean": 142.308
+      },
+      "mapMilliseconds": {
+        "p50": 2.45725,
+        "p95": 102.1935,
+        "mean": 21.388108333333335
+      },
+      "renderMilliseconds": {
+        "p50": 46.1871,
+        "p95": 369.2643,
+        "mean": 120.85569166666667
+      },
+      "textAdvanceMilliseconds": {
+        "p50": 0.0102,
+        "p95": 0.0168,
+        "mean": 0.010491666666666667
+      },
+      "gpuMilliseconds": {
+        "p50": 17.176576,
+        "p95": 31.8208,
+        "mean": 20.248405333333334
+      },
+      "pendingLabels": {
+        "first": 0,
+        "last": 0,
+        "maximum": 0
+      },
+      "lastGlyphs": {
+        "Generations": 358,
+        "CacheHits": 804435,
+        "Fallbacks": 0,
+        "UploadedBytes": 61505536,
+        "PendingBlocks": 3,
+        "ResidentGlyphs": 7956,
+        "Pages": 358,
+        "CpuBytes": 17602304,
+        "GpuBytes": 61505536,
+        "RunBuilds": 1065
+      }
+    },
+    "zoom-settled": {
+      "frames": 60,
+      "frameMilliseconds": {
+        "p50": 2.29405,
+        "p95": 38.0157,
+        "mean": 11.479166666666666
+      },
+      "mapMilliseconds": {
+        "p50": 0.3472,
+        "p95": 1.6192,
+        "mean": 1.222955
+      },
+      "renderMilliseconds": {
+        "p50": 1.9262000000000001,
+        "p95": 36.5875,
+        "mean": 10.107088333333333
+      },
+      "textAdvanceMilliseconds": {
+        "p50": 0.0084,
+        "p95": 0.0125,
+        "mean": 0.10722166666666667
+      },
+      "gpuMilliseconds": {
+        "p50": 0.036864,
+        "p95": 26.381312,
+        "mean": 3.906304
+      },
+      "pendingLabels": {
+        "first": 0,
+        "last": 0,
+        "maximum": 0
+      },
+      "lastGlyphs": {
+        "Generations": 361,
+        "CacheHits": 807836,
+        "Fallbacks": 0,
+        "UploadedBytes": 62062592,
+        "PendingBlocks": 0,
+        "ResidentGlyphs": 8026,
+        "Pages": 361,
+        "CpuBytes": 831744,
+        "GpuBytes": 62062592,
+        "RunBuilds": 1574
+      }
+    },
+    "restored": {
+      "frames": 60,
+      "frameMilliseconds": {
+        "p50": 2.8632999999999997,
+        "p95": 15.3239,
+        "mean": 14.224723333333333
+      },
+      "mapMilliseconds": {
+        "p50": 0.6167,
+        "p95": 1.2338,
+        "mean": 3.3946650000000003
+      },
+      "renderMilliseconds": {
+        "p50": 2.20035,
+        "p95": 6.9465,
+        "mean": 10.768088333333333
+      },
+      "textAdvanceMilliseconds": {
+        "p50": 0.0083,
+        "p95": 0.0097,
+        "mean": 0.008276666666666667
+      },
+      "gpuMilliseconds": {
+        "p50": 0.036864,
+        "p95": 0.041984,
+        "mean": 1.0596181333333332
+      },
+      "pendingLabels": {
+        "first": 0,
+        "last": 0,
+        "maximum": 0
+      },
+      "lastGlyphs": {
+        "Generations": 361,
+        "CacheHits": 811898,
+        "Fallbacks": 0,
+        "UploadedBytes": 62062592,
+        "PendingBlocks": 0,
+        "ResidentGlyphs": 8026,
+        "Pages": 361,
+        "CpuBytes": 831744,
+        "GpuBytes": 62062592,
+        "RunBuilds": 1630
+      }
+    }
+  }
+}

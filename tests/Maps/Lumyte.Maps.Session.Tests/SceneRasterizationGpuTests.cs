@@ -12,7 +12,7 @@ using Xunit;
 namespace Lumyte.Maps.Session.Tests;
 
 /// <summary>Checks raster component exchange without changing scene, camera or session inputs.</summary>
-public sealed class SceneRasterizationGpuTests
+public sealed partial class SceneRasterizationGpuTests
 {
     /// <summary>Translated and scaled scanline viewports keep fills and thick strokes away from fixed UI.</summary>
     /// <returns>The real-device clipping checks.</returns>

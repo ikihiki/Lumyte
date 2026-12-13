@@ -145,6 +145,8 @@ public sealed class DrawList2D
 
     internal bool NeedsProjection { get; }
 
+    internal IReadOnlyList<DrawList2D> RetainedResourceSources { get; init; } = [];
+
     internal IReadOnlyList<DrawingCommand2D> DirectCommands => _commands ?? Materialize().DirectCommands;
 
     internal DrawingContentProjection2D Projection

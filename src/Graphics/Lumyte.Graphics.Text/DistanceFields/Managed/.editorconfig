@@ -1,0 +1,3 @@
+# Preserve the upstream formatting in this narrowly scoped MIT source adaptation.
+[*.cs]
+generated_code = true

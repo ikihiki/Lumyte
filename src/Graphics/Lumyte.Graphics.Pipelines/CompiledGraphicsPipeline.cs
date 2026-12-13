@@ -685,10 +685,23 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable, IAsyncDispos
         using GraphicsPipelineProfiling.ProfileScope? profile = GraphicsPipelineProfiling.Log.BeginChild(6);
         try
         {
+            IDisposable CreateUnowned()
+            {
+                bool trace = GraphicsAllocationProfiling.Log.IsEnabled();
+                long started = trace ? Stopwatch.GetTimestamp() : 0;
+                IDisposable value = resource.Create(_owner.Device!);
+                if (trace)
+                {
+                    GraphicsAllocationProfiling.Log.UnownedCreated(resource.Name, resource.Kind, value.GetType().FullName ?? value.GetType().Name, resource.SessionAssets is null ? "transient" : "session", Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                }
+
+                return value;
+            }
+
             bool retainedSampler = resource is GraphicsPipelineSampler { Key: SamplerDesc } && resource.RendererStorage is { RetainedMode: true };
             IDisposable allocation = retainedSampler ? resource.RendererStorage!.RetainedSampler(_owner.Device!, (SamplerDesc)((GraphicsPipelineSampler)resource).Key) : resource.OwnedAllocation is { } owned ? owned.Acquire(_owner.Device!) : resource.SessionAssets is { } assets
-                ? assets.Acquire(_owner.SessionResourceKey(resource), resource.SessionBytes, () => resource.Create(_owner.Device!))
-                : resource.Create(_owner.Device!);
+                ? assets.Acquire(_owner.SessionResourceKey(resource), resource.SessionBytes, CreateUnowned)
+                : CreateUnowned();
             GraphicsPipelineProfiling.Count(7);
             if (!retainedSampler && resource.SessionAssets is null && resource.OwnedAllocation is null)
             {
