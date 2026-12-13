@@ -10,6 +10,10 @@
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <BuildProjectReferences>false</BuildProjectReferences>
+    <!-- Resolve assembly/package assets only. Referenced GetCopyToOutputDirectoryItems
+         hooks can invoke native/shader builds even with BuildProjectReferences=false.
+         prebuilt.py copies and validates content from the already-built CPU outputs. -->
+    <_GetChildProjectCopyToOutputDirectoryItems>false</_GetChildProjectCopyToOutputDirectoryItems>
     <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
   </PropertyGroup>
   <!-- Exported from the same catalog/solution selection used by the CPU lane. -->
