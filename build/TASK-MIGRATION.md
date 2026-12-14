@@ -34,7 +34,11 @@ they are not aliases for CI test lanes.
 
 ## Discovery and tests
 
-See [test project discovery](../docs/testing-lane-discovery.md).
+See [test project discovery](../docs/testing-lane-discovery.md) and
+[published category execution](../docs/testing-category-publication.md).
+`PublishTestCpu`, `PublishTestIntegration`, and `PublishTestGpu` publish separate
+category payloads. The corresponding Test targets consume published DLLs;
+`--no-build` requires an existing publication and never falls back to bin/obj.
 TestLanes.json, the lane-inventory discoverer, fake CLI tools and the runner
 staging fixture have been removed. Build wiring is exercised by CI's real target
 invocations. Pure benchmark evaluation, screening and installed-artifact integrity

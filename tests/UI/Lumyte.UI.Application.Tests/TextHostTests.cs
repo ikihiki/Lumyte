@@ -175,7 +175,7 @@ public sealed class TextHostTests
     {
         var backend = new Backend { CandidatesEnabled = candidates };
         using var engine = new ParleyTextEngine2D();
-        using FileStream font = File.OpenRead(Path.Combine(RepositoryRoot(), "tests/Graphics/Lumyte.Graphics.Text.Parley.Tests/Fonts/DejaVuSans.ttf"));
+        using FileStream font = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Fonts", "DejaVuSans.ttf"));
         var provider = new ParleyUiTextLayoutProvider(engine, new() { FontFamily = engine.AddFont(font) });
         var open = Signal.Create(false);
         int factories = 0;
@@ -324,7 +324,7 @@ public sealed class TextHostTests
     {
         var backend = new Backend { CandidatesEnabled = candidates };
         using var engine = new ParleyTextEngine2D();
-        using FileStream font = File.OpenRead(Path.Combine(RepositoryRoot(), "tests/Graphics/Lumyte.Graphics.Text.Parley.Tests/Fonts/DejaVuSans.ttf"));
+        using FileStream font = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Fonts", "DejaVuSans.ttf"));
         var provider = new ParleyUiTextLayoutProvider(engine, new() { FontFamily = engine.AddFont(font) });
         var open = Signal.Create(false);
         var modal = Signal.Create(false);
@@ -425,17 +425,6 @@ public sealed class TextHostTests
         }
 
         Assert.Equal(0, backend.Gates);
-    }
-
-    private static string RepositoryRoot()
-    {
-        string root = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(root, "Lumyte.slnx")))
-        {
-            root = Path.GetDirectoryName(root.TrimEnd(Path.DirectorySeparatorChar)) ?? throw new DirectoryNotFoundException();
-        }
-
-        return root;
     }
 
     private static async Task WaitAsync(UiApplication app, Func<bool> condition)

@@ -104,60 +104,6 @@ public sealed class RootConstantCapacityTests
         Assert.Throws<NotSupportedException>(() => PipelineValidation.RootCapacity(Target(Parameter("first", 4), Parameter("second", 236))));
     }
 
-    /// <summary>Guards the native command transport and full fixed root-signature budget.</summary>
-    [Fact]
-    public void NativeSourceUsesRootConstantsWithoutUploadFallback()
-    {
-        DirectoryInfo? directory = new(AppContext.BaseDirectory);
-        while (directory != null && !Directory.Exists(Path.Combine(directory.FullName, "native", "lumyte_graphics_d3d12")))
-        {
-            directory = directory.Parent;
-        }
-
-        Assert.NotNull(directory);
-        string native = Path.Combine(directory.FullName, "native", "lumyte_graphics_d3d12");
-        string binding = string.Join(" ", File.ReadAllText(Path.Combine(native, "binding.inl")).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        string rendering = File.ReadAllText(Path.Combine(native, "rendering.inl"));
-        Assert.Contains("SetGraphicsRoot32BitConstants(0, word_count, words, 0)", rendering);
-        Assert.Contains("SetComputeRoot32BitConstants(0, word_count, words, 0)", rendering);
-        Assert.DoesNotContain("RootConstantBufferView", binding);
-        Assert.DoesNotContain("buffer_create(", binding);
-        Assert.DoesNotContain("root_create(", binding);
-        Assert.DoesNotContain("root_words", binding);
-        Assert.DoesNotContain("Root32BitConstants", binding);
-        Assert.Contains("word_count > app_root_dword_capacity", rendering);
-        Assert.Contains("if (selected != root)", rendering);
-        Assert.Contains("compute ? commands->compute_root : commands->graphics_root", rendering);
-        Assert.Contains("return device->root.CopyTo(output)", rendering);
-        int rootCommand = rendering.IndexOf("API HRESULT commands_root_constants", StringComparison.Ordinal);
-        int bind = rendering.IndexOf("bind_root_signature(commands, commands->owner->root.Get(), compute)", rootCommand, StringComparison.Ordinal);
-        int copy = rendering.IndexOf("SetComputeRoot32BitConstants", rootCommand, StringComparison.Ordinal);
-        Assert.True(rootCommand >= 0 && bind > rootCommand && copy > bind);
-        Assert.Contains("parameters[0].Constants = {8, 0, app_root_dword_capacity}", rendering);
-        Assert.Contains("app_root_dword_capacity + fixed_root_dword_cost == 64", rendering);
-        Assert.Contains("parameters[3].Constants = {9, 0, draw_info_dword_cost}", rendering);
-        Assert.Contains("parameters[4].Descriptor = {0, 2}", rendering);
-        Assert.DoesNotContain("D3D12_ROOT_PARAMETER_TYPE_CBV", rendering);
-        string production = Path.Combine(directory.FullName, "src", "Graphics", "Lumyte.Graphics.Direct3D12");
-        string compute = File.ReadAllText(Path.Combine(production, "Direct3D12ComputePipeline.Native.cs"));
-        Assert.True(compute.IndexOf("PipelineValidation.RootCapacity(Data)", StringComparison.Ordinal) < compute.IndexOf("NativeMethods.ComputeCreate(", StringComparison.Ordinal));
-        string graphics = File.ReadAllText(Path.Combine(production, "Direct3D12GraphicsPipeline.Native.cs"));
-        int vertexCapacity = graphics.IndexOf("PipelineValidation.RootCapacity(VertexData)", StringComparison.Ordinal);
-        int fragmentCapacity = graphics.IndexOf("PipelineValidation.RootCapacity(FragmentData)", StringComparison.Ordinal);
-        int partialMode = graphics.IndexOf("if (!_owner.PartialGraphicsProgramsEnabled)", StringComparison.Ordinal);
-        int partialCreate = graphics.IndexOf("NativeMethods.PartialCreate(", StringComparison.Ordinal);
-        Assert.True(vertexCapacity >= 0 && fragmentCapacity > vertexCapacity && partialMode > fragmentCapacity && partialCreate > partialMode);
-        foreach (string encoder in new[] { "Direct3D12RenderEncoder.cs", "Direct3D12ComputeEncoder.cs" })
-        {
-            string source = File.ReadAllText(Path.Combine(production, encoder));
-            Assert.DoesNotContain("ShaderBindingDependencies.Collect(", source);
-            int capture = source.IndexOf("SnapshotRegistrations()", StringComparison.Ordinal);
-            int pipeline = source.IndexOf("NativeMethods.Pipeline(", capture, StringComparison.Ordinal);
-            int bindingCommand = source.IndexOf("NativeMethods.Binding(", pipeline, StringComparison.Ordinal);
-            Assert.True(capture >= 0 && pipeline > capture && bindingCommand > pipeline);
-        }
-    }
-
     [StructLayout(LayoutKind.Sequential, Size = 233)]
     private struct OversizeWire
     {

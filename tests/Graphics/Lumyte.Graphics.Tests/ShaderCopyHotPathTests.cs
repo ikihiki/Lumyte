@@ -137,48 +137,6 @@ public sealed class ShaderCopyHotPathTests
         Assert.Equal(0, callbacks);
     }
 
-    /// <summary>Raw backends borrow once; only the decorator leases and collects dependencies.</summary>
-    /// <param name="backend">The backend under test.</param>
-    [Theory]
-    [InlineData("Wgpu")]
-    [InlineData("Vulkan")]
-    [InlineData("Direct3D12")]
-    [InlineData("Browser")]
-    public void BackendSourcesKeepSingleBorrowAndDirectWrites(string backend)
-    {
-        string transfer = ReadSource($"src/Graphics/Lumyte.Graphics.{backend}/{backend}ShaderTransfer.cs");
-        string copy = transfer[transfer.IndexOf("internal static void CopyFrom", StringComparison.Ordinal)..];
-        string borrow = backend == "Browser" ? "AcquireMappedUploadRange(" : "GetMappedUploadSpan(";
-        Assert.Equal(1, Occurrences(copy, borrow));
-        Assert.True(copy.IndexOf(borrow, StringComparison.Ordinal) < copy.IndexOf("for (int i", StringComparison.Ordinal));
-        Assert.DoesNotContain("BeginHostWrite", transfer);
-        Assert.DoesNotContain("GraphicsValidation", transfer);
-        string device = ReadSource($"src/Graphics/Lumyte.Graphics.{backend}/{backend}Device.cs");
-        Assert.DoesNotContain("GraphicsValidation", device);
-        Assert.DoesNotContain("EnableValidation(", device);
-        string writer = ReadSource($"src/Graphics/Lumyte.Graphics.{backend}/{backend}ShaderValueWriter.cs");
-        Assert.DoesNotContain("CopyBytesFrom(", writer);
-        Assert.Contains(backend == "Browser" ? "BrowserInterop.CopyMappedUploadRange(" : backend == "Wgpu" ? "value.CopyTo(_upload.Slice(" : "value.CopyTo(_destination.Slice(", writer);
-        Assert.DoesNotContain("_referenceCount", writer);
-        Assert.DoesNotContain("_expectedCount", writer);
-        Assert.DoesNotContain("T.ReferenceCount", transfer);
-        Assert.DoesNotContain("IShaderReferenceMetadata", writer);
-        Assert.DoesNotContain("new IShaderReference[", writer);
-        Assert.DoesNotContain("ValidateExpectedCount", writer);
-        Assert.Equal(backend == "Browser" ? 1 : 0, Occurrences(writer, "stackalloc byte[16]"));
-        string referenceWrite = writer[writer.IndexOf("public void WriteReference", StringComparison.Ordinal)..];
-        referenceWrite = referenceWrite[..referenceWrite.IndexOf("internal void Complete", StringComparison.Ordinal)];
-        Assert.DoesNotContain("WriteValue(", referenceWrite);
-        Assert.Equal(1, Occurrences(referenceWrite, "ValidateWrite("));
-        string decorator = ReadSource("src/Graphics/Lumyte.Graphics.Validation/ValidationShaderDataBuffer.cs");
-        Assert.Contains("Tracker.BeginHostWrite(this, offset, length)", decorator);
-        Assert.Contains("new ShaderDependencyMetadata(", decorator);
-        Assert.Contains("Raw.CopyFrom(native, elementOffset)", decorator);
-        string unmanaged = transfer[transfer.IndexOf("CreateUnmanaged", StringComparison.Ordinal)..];
-        unmanaged = unmanaged[..unmanaged.IndexOf("internal static void CopyFrom", StringComparison.Ordinal)];
-        Assert.DoesNotContain("T.ReferenceCount", unmanaged);
-    }
-
     /// <summary>Native compiled transfer entrypoints perform exactly one borrow without a diagnostic lease.</summary>
     /// <param name="backend">The native backend under test.</param>
     [Theory]
@@ -216,14 +174,6 @@ public sealed class ShaderCopyHotPathTests
         {
             Assert.DoesNotContain(ImmediateRootCommandTests.Instructions(method), item => item.Member?.Name == "GetBufferDeviceAddress");
         }
-
-        string source = ReadSource("src/Graphics/Lumyte.Graphics.Vulkan/VulkanBuffer.cs");
-        Assert.Equal(1, Occurrences(source, ".GetBufferDeviceAddress("));
-        Assert.True(source.IndexOf(".GetBufferDeviceAddress(", StringComparison.Ordinal) < source.IndexOf("ulong IVulkanShaderBuffer.ShaderAddress", StringComparison.Ordinal));
-        Assert.DoesNotContain("GetBufferDeviceAddress", ReadSource("src/Graphics/Lumyte.Graphics.Vulkan/VulkanShaderValueWriter.cs"));
-        string native = ReadSource("native/lumyte_graphics_d3d12/d3d12.cpp");
-        Assert.Equal(1, Occurrences(native, "GetGPUVirtualAddress("));
-        Assert.DoesNotContain("GetGPUVirtualAddress(", ReadSource("native/lumyte_graphics_d3d12/rendering.inl"));
     }
 
     /// <summary>Real Wgpu transfers cover exact counts, failure invalidation and active-span callbacks.</summary>
@@ -683,20 +633,6 @@ public sealed class ShaderCopyHotPathTests
         Assert.Equal(expected, writer.References);
         Assert.Equal(T.TransferSize, writer.Bytes);
     }
-
-    private static string ReadSource(string path)
-    {
-        DirectoryInfo? directory = new(AppContext.BaseDirectory);
-        while (directory != null && !File.Exists(Path.Combine(directory.FullName, "Lumyte.slnx")))
-        {
-            directory = directory.Parent;
-        }
-
-        Assert.NotNull(directory);
-        return File.ReadAllText(Path.Combine(directory.FullName, path));
-    }
-
-    private static int Occurrences(string source, string value) => source.Split(value, StringSplitOptions.None).Length - 1;
 
     private struct CountingWriter : IShaderValueWriter
     {

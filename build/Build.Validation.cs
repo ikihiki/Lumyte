@@ -4,10 +4,6 @@ namespace Lumyte.Build;
 
 internal sealed partial class Build
 {
-    // The validation task owns its executable identity; scoped compilation consumes
-    // this same root instead of maintaining an independent auxiliary project list.
-    private const string PipelineValidationProject = DocumentationRunnerProject + "/Lumyte.Documentation.Runner.csproj";
-
     private static readonly string[][] _invocationModes = [[], ["--di"], ["--host"], ["--host", "--di"]];
     private static readonly IReadOnlyDictionary<string, string?> _openAlEnvironment = new Dictionary<string, string?> { ["ALSOFT_DRIVERS"] = "null" };
     private static readonly IReadOnlyDictionary<string, string?> _isolatedPythonEnvironment = new Dictionary<string, string?>
@@ -45,7 +41,7 @@ internal sealed partial class Build
     private async Task PipelineValidationAsync()
     {
         await CaptureValidationLogAsync("vulkan-pipeline-benchmark.jsonl", () => DotNetAsync(
-            "run", "--project", Path.GetDirectoryName(PipelineValidationProject)!, "-c", Configuration, "--no-build", "--no-restore", "--", "--id", "features/graphics/native.md#workflow", "vulkan", "pipeline-benchmark")).ConfigureAwait(false);
+            Path.Combine(ArtifactRoot, "test-publish", "Gpu", "_support", "DocumentationRunner", "Lumyte.Documentation.Runner.dll"), "--id", "features/graphics/native.md#workflow", "vulkan", "pipeline-benchmark")).ConfigureAwait(false);
     }
 
     private async Task TestWindowingAsync()
@@ -60,7 +56,7 @@ internal sealed partial class Build
             "--results-directory", Path.Combine(ArtifactRoot, "test-results", "x11")).ConfigureAwait(false);
     }
 
-    // Test --suite aot routes here; the original sample runner remains available
+    // TestAot routes here; the original sample runner remains available
     // for developer publish-and-run behavior when --no-build is absent.
     private async Task TestPublishedAotAsync(string? group = null)
     {

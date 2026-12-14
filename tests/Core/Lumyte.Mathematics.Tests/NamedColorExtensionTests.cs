@@ -12,7 +12,7 @@ public sealed class NamedColorExtensionTests
 {
     private const BindingFlags Declared = BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
-    private static readonly Lazy<JsonElement> _reference = new(() => JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "tools/colors/Lumyte.NamedColors.Generator/LinearReference.json"))).RootElement.Clone());
+    private static readonly Lazy<JsonElement> _reference = new(() => JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "TestData", "LinearReference.json"))).RootElement.Clone());
 
     private static JsonElement Reference => _reference.Value;
 
@@ -290,15 +290,4 @@ public sealed class NamedColorExtensionTests
     private static double FrozenDouble(byte code) => BitConverter.UInt64BitsToDouble(Reference.GetProperty("DoubleBits")[code].GetUInt64());
 
     private static float FrozenFloat(byte code) => BitConverter.UInt32BitsToSingle(Reference.GetProperty("FloatBits")[code].GetUInt32());
-
-    private static string RepositoryRoot()
-    {
-        DirectoryInfo? directory = new(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Lumyte.slnx")))
-        {
-            directory = directory.Parent;
-        }
-
-        return directory?.FullName ?? throw new DirectoryNotFoundException("Repository fixture root not found.");
-    }
 }

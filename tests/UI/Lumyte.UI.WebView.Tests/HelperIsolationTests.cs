@@ -545,16 +545,8 @@ public sealed class HelperIsolationTests
 
     private static string CopyHelper(string mode)
     {
-        string root = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(root, "Lumyte.slnx")))
-        {
-            root = Directory.GetParent(root)!.FullName;
-        }
-
-        string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
-        string extension = OperatingSystem.IsWindows() ? ".exe" : string.Empty;
-        string source = Path.Combine(root, "samples/Lumyte.Documentation.Runner/bin/Helper", configuration, "net10.0");
-        Assert.True(!OperatingSystem.IsLinux() || File.Exists(Path.Combine(source, "lumyte-cef-supervisor")), "Linux engine-free fixture must stage lumyte-cef-supervisor; build Runner with LumyteSamplePlatform=Helper first.");
+        string source = Path.Combine(AppContext.BaseDirectory, "Helper");
+        Assert.True(!OperatingSystem.IsLinux() || File.Exists(Path.Combine(source, "lumyte-cef-supervisor")), "Publish the engine-free helper with the test.");
         string target = Path.Combine(Path.GetTempPath(), "lumyte-helper-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(target);
         foreach (string file in Directory.GetFiles(source))
@@ -562,6 +554,7 @@ public sealed class HelperIsolationTests
             File.Copy(file, Path.Combine(target, Path.GetFileName(file)));
         }
 
+        string extension = OperatingSystem.IsWindows() ? ".exe" : string.Empty;
         string executable = Path.Combine(target, "fake-" + mode + extension);
         File.Copy(Path.Combine(source, "Lumyte.Documentation.Runner.Helper" + extension), executable);
         return executable;

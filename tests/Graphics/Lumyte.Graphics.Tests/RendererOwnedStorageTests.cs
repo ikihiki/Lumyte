@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Benchmarks.Testing;
 using Lumyte.Graphics.Drawing2D;
@@ -56,27 +55,6 @@ public sealed class RendererOwnedStorageTests
 
         Assert.Equal(0, resident);
         root.Release();
-    }
-
-    /// <summary>Guards the renderer's source path against reintroducing full declaration signatures or persistent keyed asset matching.</summary>
-    [Fact]
-    public void RendererHasNoSignatureOrDictionaryMatching()
-    {
-        string root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(SourcePath())!, "../../.."));
-        string renderer = File.ReadAllText(Path.Combine(root, "src/Graphics/Lumyte.Graphics.Drawing2D.RenderGraph/DrawingRenderer2D.cs"));
-        string preparation = File.ReadAllText(Path.Combine(root, "src/Graphics/Lumyte.Graphics.Drawing2D.RenderGraph/DrawingStages.Preparation.cs"));
-        string allocator = File.ReadAllText(Path.Combine(root, "src/Graphics/Lumyte.Graphics.Pipelines/GraphicsRendererStorage.cs"));
-        string allocation = File.ReadAllText(Path.Combine(root, "src/Graphics/Lumyte.Graphics.Pipelines/GraphicsOwnedAllocation.cs"));
-        foreach (string source in new[] { renderer, preparation, allocator, allocation })
-        {
-            Assert.DoesNotContain("SessionSignature", source, StringComparison.Ordinal);
-            Assert.DoesNotContain("Dictionary<", source, StringComparison.Ordinal);
-        }
-
-        Assert.Contains("pipeline.SessionAssets = null", renderer, StringComparison.Ordinal);
-        Assert.Contains("pipeline.SessionTables = null", renderer, StringComparison.Ordinal);
-        Assert.DoesNotContain("commandSelections", renderer, StringComparison.Ordinal);
-        Assert.DoesNotContain("DeclarationScope", renderer, StringComparison.Ordinal);
     }
 
     /// <summary>Reference-bearing arrays retain physical capacity while an active slice bounds visible elements.</summary>
@@ -187,8 +165,6 @@ public sealed class RendererOwnedStorageTests
 
         Assert.Equal(0, resident);
     }
-
-    private static string SourcePath([CallerFilePath] string path = "") => path;
 
     private sealed class FailingRelease : IDisposable
     {

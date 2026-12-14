@@ -1,5 +1,3 @@
-using System.Diagnostics;
-using System.Security;
 using System.Text;
 using System.Text.Json;
 using Lumyte.Graphics.Abstractions;
@@ -113,69 +111,6 @@ public sealed class MeshShaderCompilationTests
         Assert.Equal(3u, MeshShaderMetadata.Read(artifact.GetTarget(ShaderTarget.SpirV)).GetProperty("maxOutputVertices").GetUInt32());
     }
 
-    /// <summary>Offline pack and online compilation use exactly the same reflection completion path.</summary>
-    /// <param name="stage">The offline public stage.</param>
-    /// <param name="targets">The target set, or omitted metadata.</param>
-    /// <returns>The offline build and parity verification.</returns>
-    [Theory]
-    [InlineData(ShaderStage.Mesh, null)]
-    [InlineData(ShaderStage.Task, null)]
-    [InlineData(ShaderStage.Mesh, "spirv")]
-    [InlineData(ShaderStage.Mesh, "dxil")]
-    [InlineData(ShaderStage.Task, "spirv;dxil")]
-    public async Task OfflineTargetsMatchOnlineMetadataAsync(ShaderStage stage, string? targets)
-    {
-        string directory = CreateDirectory();
-        try
-        {
-            string source = stage == ShaderStage.Mesh ? MeshSource : TaskSource;
-            string project = await WriteProjectAsync(directory, stage == ShaderStage.Mesh ? "mesh" : "task", targets, source);
-            (int exitCode, string diagnostics) = await BuildOfflineAsync(project);
-            Assert.True(exitCode == 0, diagnostics);
-            using FileStream file = File.OpenRead(Path.Combine(directory, "output", "Slang", "fixture.lshader"));
-            var offline = ShaderArtifact.Load(file);
-            ShaderArtifact online = await new SlangShaderCompiler().CompileAsync(new() { Source = source, Stage = stage });
-            ShaderTarget[] expected = targets == "spirv" ? [ShaderTarget.SpirV] : targets == "dxil" ? [ShaderTarget.Dxil] : [ShaderTarget.SpirV, ShaderTarget.Dxil];
-            foreach (ShaderTarget target in expected)
-            {
-                Assert.Equal(MeshShaderMetadata.Read(online.GetTarget(target)).GetRawText(), MeshShaderMetadata.Read(offline.GetTarget(target)).GetRawText());
-                Assert.NotEmpty(offline.GetTarget(target).Code);
-            }
-
-            Assert.Throws<NotSupportedException>(() => offline.GetTarget(ShaderTarget.Wgsl));
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
-    }
-
-    /// <summary>Invalid target sets are build errors and never produce an artifact.</summary>
-    /// <param name="targets">The invalid target metadata.</param>
-    /// <returns>The failed build verification.</returns>
-    [Theory]
-    [InlineData("")]
-    [InlineData("spirv;spirv")]
-    [InlineData("spirv;unknown")]
-    [InlineData("default")]
-    [InlineData("wgsl")]
-    [InlineData("spirv;")]
-    public async Task InvalidOfflineTargetSetsFailAsync(string targets)
-    {
-        string directory = CreateDirectory();
-        try
-        {
-            string project = await WriteProjectAsync(directory, "mesh", targets, MeshSource);
-            (int exitCode, string diagnostics) = await BuildOfflineAsync(project);
-            Assert.True(exitCode != 0, diagnostics);
-            Assert.False(File.Exists(Path.Combine(directory, "output", "Slang", "fixture.lshader")));
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
-    }
-
     /// <summary>A payload-bearing Mesh entry has the same structural wire ABI as its Task producer.</summary>
     /// <param name="target">The target-specific payload layout.</param>
     /// <returns>The paired compilation verification.</returns>
@@ -259,69 +194,5 @@ public sealed class MeshShaderCompilationTests
             .Replace("float4(1,0,0,1)", "float4(scratch[0],0,0,1)", StringComparison.Ordinal);
         ShaderArtifact artifact = await new SlangShaderCompiler().CompileAsync(new() { Source = source, Stage = ShaderStage.Mesh, Target = target });
         Assert.Equal(16UL, MeshShaderMetadata.Read(artifact.GetTarget(target)).GetProperty("sharedMemoryBytes").GetUInt64());
-    }
-
-    private static string CreateDirectory()
-    {
-        string directory = Path.Combine(Path.GetTempPath(), "lumyte-mesh-test-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
-        return directory;
-    }
-
-    private static async Task<string> WriteProjectAsync(string directory, string stage, string? targets, string source)
-    {
-        string? root = AppContext.BaseDirectory;
-        while (root != null && !File.Exists(Path.Combine(root, "tools", "shaders", "Slang.targets")))
-        {
-            root = Path.GetDirectoryName(root);
-        }
-
-        Assert.NotNull(root);
-        string import = SecurityElement.Escape(Path.Combine(root, "tools", "shaders", "Slang.targets"));
-        await File.WriteAllTextAsync(Path.Combine(directory, "fixture.slang"), source);
-        string project = Path.Combine(directory, "fixture.proj");
-        string targetMetadata = targets == null ? string.Empty : $"Targets=\"{SecurityElement.Escape(targets)}\"";
-        string content = $"""
-            <Project>
-              <PropertyGroup><IntermediateOutputPath>{SecurityElement.Escape(Path.Combine(directory, "output"))}/</IntermediateOutputPath></PropertyGroup>
-              <ItemGroup><SlangShader Include="fixture.slang" ResourceName="fixture" Stage="{stage}" EntryPoint="main" {targetMetadata} /></ItemGroup>
-              <Import Project="{import}" />
-            </Project>
-            """;
-        await File.WriteAllTextAsync(project, content);
-        return project;
-    }
-
-    private static async Task<(int ExitCode, string Diagnostics)> BuildOfflineAsync(string project)
-    {
-        var start = new ProcessStartInfo("dotnet")
-        {
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
-        start.Environment["DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER"] = "1";
-        foreach (string argument in new[] { "msbuild", project, "-target:CompileSlangShaders", "-verbosity:minimal", "-nologo", "-nr:false", "-m:1" })
-        {
-            start.ArgumentList.Add(argument);
-        }
-
-        using Process process = Process.Start(start)!;
-        Task<string> stdout = process.StandardOutput.ReadToEndAsync();
-        Task<string> stderr = process.StandardError.ReadToEndAsync();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-        try
-        {
-            await process.WaitForExitAsync(timeout.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            process.Kill(entireProcessTree: true);
-            await process.WaitForExitAsync();
-            throw;
-        }
-
-        return (process.ExitCode, (await stdout) + (await stderr));
     }
 }

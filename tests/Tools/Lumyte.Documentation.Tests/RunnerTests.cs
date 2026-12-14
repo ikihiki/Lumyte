@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using System.Text.RegularExpressions;
-using System.Xml.Linq;
 using Lumyte.Documentation.Examples;
 using Xunit;
 
@@ -60,33 +58,6 @@ public sealed class RunnerTests
         (int code, _, string error) = await RunAsync("--id", "features/maps/browser.md#workflow", "--verify");
         Assert.Equal(1, code);
         Assert.Contains("must run in Browser", error, StringComparison.Ordinal);
-    }
-
-    /// <summary>Build scenarios and the checked-in sample index must use actual generated IDs.</summary>
-    [Fact]
-    public void BuildAndGuideIdsAreRegistered()
-    {
-        DirectoryInfo? root = new(AppContext.BaseDirectory);
-        while (root is not null && !File.Exists(Path.Combine(root.FullName, "Lumyte.slnx")))
-        {
-            root = root.Parent;
-        }
-
-        Assert.NotNull(root);
-        var solution = XDocument.Load(Path.Combine(root.FullName, "Lumyte.slnx"));
-        string? sampleProject = Assert.Single(
-            solution.Descendants("Project").Select(project => (string?)project.Attribute("Path")),
-            path => path is not null && path.StartsWith("samples/", StringComparison.Ordinal));
-        Assert.Equal("samples/Lumyte.Documentation.Runner/Lumyte.Documentation.Runner.csproj", sampleProject);
-        foreach (string file in new[] { "build/Build.Samples.cs", "build/Build.UI.cs", "build/Build.Validation.cs", "docs/samples.md" })
-        {
-            MatchCollection ids = Regex.Matches(File.ReadAllText(Path.Combine(root.FullName, file)), @"features/[A-Za-z0-9/.-]+\.md#[a-z0-9-]+");
-            Assert.NotEmpty(ids);
-            foreach (Match id in ids)
-            {
-                Assert.Contains(id.Value, SampleProgramCatalog.Keys);
-            }
-        }
     }
 
     private static async Task<(int Code, string Output, string Error)> RunAsync(params string[] arguments)

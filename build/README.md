@@ -111,7 +111,7 @@ MSBuild hookは`Native --native-backend ...`と`Setup --setup-tool wasm-python`�
 | `TestCpu` | managed契約。CIではLinux x64で実行 |
 | `TestIntegration` | 外部tool・process・native libraryの契約 |
 | `TestGpu` | 実backend・pixel/readback。既存opt-in条件を維持 |
-| `TestIntegration --platform browser` | Browser API依存のWebGPU・WebAudio・DOM/input/history/interopのみ。hostのmock契約を含まない |
+| `TestBrowserGraphics / TestBrowserAudio / TestBrowserUiApplication` | Browser API依存のWebGPU・WebAudio・DOM/input/history/interopのみ。hostのmock契約を含まない |
 | `Distribution` | sample実行・NuGet pack |
 | `Quality` | C#・C/C++・Markdownの書式検査 |
 
@@ -162,7 +162,7 @@ project指定のない`Pack`は`src/`からhost・Parley除外条件に合うpro
 dotnet run --project build -c Release -- --target TestIntegration --host-only
 dotnet run --project build -c Release --no-build --no-restore -- --target Distribution --host-only --no-build --no-restore --skip-parley-package --skip-wgpu-package
 dotnet run --project build -c Release --no-build --no-restore -- --target TestAot --host-only --no-build --no-restore
-dotnet run --project build -c Release --no-build --no-restore -- --target Test --suite browser
+dotnet run --project build -c Release --no-build --no-restore -- --target TestBrowser
 dotnet run --project build -c Release --no-build --no-restore -- --target Quality --host-only
 ```
 
@@ -278,20 +278,24 @@ C6の検証にはTestUiNumeric（Controls・TextEditing・Automationと実editor
 メニューと受動tooltipの検証にはTestUiMenus（Controls・Windowingの通常入力と公開Headless画面）、
 TestUiMenusAot（strict NativeAOTのpublishと実行）を使います。サンプルは明示fontを受け取ります。
 
-テストprojectはsolution内の名前とIsTestProjectから自動発見します。生成する実行入力はXMLの.slnx/.targetsで、
-手動分類JSONや発見結果との二重管理はありません。混在projectの外部依存はソース上のExecution traitで区別します。
+テストprojectは`tests/Categories/TestCpu.proj`、`TestIntegration.proj`、`TestGpu.proj`のglobで収集します。
+各projectを独立したdirectoryへpublishし、生成inventoryと実行用MSBuild projectも同梱します。
+手動分類JSONは使いません。混在projectの外部依存はExecution traitで区別します。
+[test category publication](../docs/testing-category-publication.md)を参照してください。
 
 Required-CI timing baselines, cache provenance, Browser case ownership, and the
 historical timing evaluation (superseded by build consolidation): [CI runtime budget](../docs/ci-runtime-budget.md).
 
 ## Required CI reuse and scopes
 
-Required CIではRIDごとに一度のCompileを実行し、TestCpu / TestIntegration / TestGpuへ同じ成果物を渡します。
+Required CIではRIDごとに一度のCompileを実行し、カテゴリ別にpublishしたartifactを各実行環境へ渡します。
+`PublishTestCpu` / `PublishTestIntegration` / `PublishTestGpu`でpublishできます。
+TestCpu / TestIntegration / TestGpuは通常publish後に実行し、`--no-build`では既存publishのみを実行します。
 ローカルでは--projectで対象projectを選べます。TestAotGroup1 / TestAotGroup2は事前publish済みのAOTシナリオ群を実行します。
 
 Standard Actions caches retain verified installed DXC artifacts and ordinary
 Cargo compilation directories only. Every native build/verification/licensing
-gate still runs; managed outputs are not shared across jobs. See
+gate still runs; managed test publications are transported as same-run, RID-specific category artifacts. See
 [CI runtime budget](../docs/ci-runtime-budget.md) for input identities,
 trust/checkpoint boundaries, observed timings and remaining hosted validation.
 

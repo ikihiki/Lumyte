@@ -267,14 +267,7 @@ public sealed class CefStopRecoveryTests
 
     private static string CopyHelper()
     {
-        string root = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(root, "Lumyte.slnx")))
-        {
-            root = Directory.GetParent(root)!.FullName;
-        }
-
-        string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
-        string source = Path.Combine(root, "samples/Lumyte.Documentation.Runner/bin/Helper", configuration, "net10.0");
+        string source = Path.Combine(AppContext.BaseDirectory, "Helper");
         string target = Path.Combine(Path.GetTempPath(), "lumyte-stop-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(target);
         foreach (string file in Directory.GetFiles(source))

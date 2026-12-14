@@ -73,7 +73,11 @@ class ConsolidationTests(unittest.TestCase):
             self.assertNotRegex(commands, r"dotnet (?:build|restore|publish)")
             self.assertTrue(any("actions/download-artifact@" in step.get("uses", "") for step in steps))
             self.assertFalse(any("setup-linux" in step.get("uses", "") or "cache-native" in step.get("uses", "") for step in steps))
-            self.assertIn("prebuilt.py extract", commands)
+            if key in ("cpu-linux-x64", "gpu-linux-x64"):
+                self.assertIn("tar -xzf", commands)
+                self.assertIn("/_runner/Test", commands)
+            else:
+                self.assertIn("prebuilt.py extract", commands)
             if key == "cpu-linux-x64":
                 self.assertEqual(job["env"]["LUMYTE_CI_IMAGE"], "${{ needs.resolve-ci-images.outputs.native }}")
                 fallback = next(step for step in steps if step.get('name') == 'Provision explicit host fallback (no product build)')
@@ -102,7 +106,7 @@ class ConsolidationTests(unittest.TestCase):
         gpu = jobs["gpu-linux-x64"]["steps"]
         names = [step.get("name") for step in gpu]
         self.assertLess(names.index("Native / cold-cache maximum drawing program"), names.index("Cache ordinary GPU compiled shaders"))
-        self.assertIn("--target TestGpuValidation", str(gpu))
+        self.assertIn("-target:ValidatePipeline", str(gpu))
 
     def test_image_builders_do_not_reinstall_cached_dependencies(self):
         for name in ('native-build-linux-x64', 'browser-build'):
@@ -132,7 +136,7 @@ class ConsolidationTests(unittest.TestCase):
         self.assertEqual(candidate['runs-on'], original['runs-on'])
         for job in (original, candidate, self.jobs['cpu-linux-x64']):
             tests = next(step['run'] for step in job['steps'] if step.get('name') == 'Run CPU tests')
-            self.assertIn('--target TestCpu --host-only --test-concurrency 4 --no-build --no-restore', tests)
+            self.assertIn('artifacts/test-publish/Cpu/_runner/TestCpu.proj -target:Test', tests)
             self.assertNotIn('--filter', tests)
         normal = self.jobs['cpu-linux-x64']
         self.assertNotIn('cpu-container-linux-x64', self.jobs)
@@ -158,6 +162,11 @@ class ConsolidationTests(unittest.TestCase):
             if 'needs' not in job or key == 'package' or not any('actions/download-artifact@' in step.get('uses', '') for step in job['steps']):
                 continue
             commands = '\n'.join(step.get('run', '') for step in job['steps'])
+            if key in ('cpu-linux-x64', 'gpu-linux-x64'):
+                run = next(step for step in job['steps'] if step.get('name') in ('Run CPU tests', 'GPU backend and pixel contracts'))
+                self.assertIn('/_runner/', run['run'])
+                self.assertNotIn('dotnet run --project build', run['run'])
+                continue
             self.assertIn('--check-runtime', commands)
             marker = 'dpkg-query -W' if key == 'cpu-linux-x64' else 'LUMYTE_SETUP_TOOLS_ONLY'
             self.assertLess(commands.index(marker), commands.index('--check-runtime'))
@@ -184,14 +193,18 @@ class ConsolidationTests(unittest.TestCase):
                 fallback = next(step for step in job['steps'] if step.get('name') == 'Provision explicit host fallback (no product build)')
                 self.assertEqual(fallback['if'], "needs.resolve-ci-images.outputs.available != 'true'")
                 self.assertIn('install-ci-runtime.sh native', fallback['run'])
-                self.assertIn('--check-runtime', commands)
+                self.assertIn('/_runner/TestCpu.proj', commands)
                 continue
             step = next(step for step in job['steps'] if step.get('name') == 'Provision tools and runtime only (no product compilation)')
             kind = 'browser' if key.startswith('browser-') else 'aot' if key.startswith('aot-') else 'native'
             self.assertIn('bash tools/setup/install-ci-runtime.sh ' + kind, step['run'])
-            extract = next(s for s in job['steps'] if 'prebuilt.py extract ' in s.get('run', ''))
-            self.assertLess(job['steps'].index(step), job['steps'].index(extract))
-            self.assertIn('--check-runtime', extract['run'])
+            if key == 'gpu-linux-x64':
+                execution = next(s for s in job['steps'] if s.get('name') == 'GPU backend and pixel contracts')
+                self.assertLess(job['steps'].index(step), job['steps'].index(execution))
+            else:
+                extract = next(s for s in job['steps'] if 'prebuilt.py extract ' in s.get('run', ''))
+                self.assertLess(job['steps'].index(step), job['steps'].index(extract))
+                self.assertIn('--check-runtime', extract['run'])
             self.assertNotIn('sudo apt-get install', step['run'])
 
     def test_metadata_analysis_skips_compilers_and_keeps_actual_build_guards(self):

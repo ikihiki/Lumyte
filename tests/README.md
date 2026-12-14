@@ -8,33 +8,36 @@
 
 | 入口 | 契約 | CI |
 | --- | --- | --- |
-| Test --lane cpu / Test --lane cpu | 単一スレッドのmanagedな値・所有権・記録。テスト対象のworker・競合・同期、外部tool、子process、native library、GPUを呼ばない | Linux x64のみ |
-| Test --lane integration / Test --lane integration | 実thread・worker・scheduler・同期競合、FakeToolを起動するbuild検証、Slang、Parley、usvg、native Audio、native window、通信 | Linux / Windowsのx64 / arm64 |
-| Test --lane gpu / Test --lane gpu | 実backendのshader実行・readback・pixel・native device契約 | Linux x64のsoftware Vulkan、Windowsの既存opt-in条件 |
-| Test --lane integration --platform browser | Browser API境界のみ（WebGPU / WebAudio / DOM / input / history / WASM interop） | Browser platformの統合job |
+| TestCpu | 単一スレッドのmanagedな値・所有権・記録。テスト対象のworker・競合・同期、外部tool、子process、native library、GPUを呼ばない | Linux x64のみ |
+| TestIntegration | 実thread・worker・scheduler・同期競合、FakeToolを起動するbuild検証、Slang、Parley、usvg、native Audio、native window、通信 | Linux / Windowsのx64 / arm64 |
+| TestGpu | 実backendのshader実行・readback・pixel・native device契約 | Linux x64のsoftware Vulkan、Windowsの既存opt-in条件 |
+| TestBrowserGraphics / TestBrowserAudio / TestBrowserUiApplication等 | Browser API境界のみ（WebGPU / WebAudio / DOM / input / history / WASM interop） | Browser platformの統合job |
 
-build/TestLanes.jsonがsolution内のxUnit projectの正本です。新projectは分類しないと失敗します。
-混在projectのIntegrationClasses、個別のExecution=Integration trait、
-GPU Fact/TheoryのExecution=Gpu traitを使い、GPU優先で排他的に選びます。
-未指定のmanaged testはそのprojectの既定レーンへ入るため、新しいFactを追加しても実行漏れません。
-新しいnative/tool/processテストは対応するclass一覧またはtraitも更新してください。
-各projectの`Lanes`は実際にcaseを持つレーンだけを宣言し、該当しないprojectを`.slnf`へ入れません。
-通常のSDK実行内のxUnit discoveryで全caseを分類し、既定値・trait・混在classから求めたレーン構成を`Lanes`と照合します。
-OS別にコンパイル対象外となるclassは他OSのdiscoveryへ要求しません。
-新しいtraitやcaseでレーン構成が変わった場合は、discoveryが示す内容に合わせて明示分類も更新してください。
-追加の`dotnet test`／source grepは行いません。discovery証拠の欠落・分類の不一致はSDKが成功してもrunnerを失敗させます。
-全projectの分類確認にはCPU・integration・GPUの3レーンを実行してください。
-Toolsの純粋なcatalog・JSON検証、managed WAVE、fake window、Text/Editor benchmarkのmanaged契約はCPU側へ残し、同じproject内のFakeTool・native/font・compiler経路だけを統合側へ分けます。
-CPUレーンは継承したLUMYTE_*TEST* / LUMYTE_*BENCHMARK* opt-inを子test processから除去します。
+`tests/Categories/TestCpu.proj`、`TestIntegration.proj`、`TestGpu.proj`が名前規約のglobでprojectを収集します。
+正本solutionとhost OSの対象に絞り、混在projectは`Execution=Integration`／`Execution=Gpu` traitで排他的に選択します。
+未指定のmanaged testはCPUへ入り、専用`*.Integration.Tests`／`*.Gpu.Tests` projectは名前を既定分類に使えます。
+新しい外部依存のtestには対応するtraitを指定してください。手動分類JSONはありません。
 
-各レーンは通常のFallout入口で呼びます（例: dotnet run --project build -c Release -- --target Test --lane cpu --host-only）。
---projectで混在projectを指定しても同じfilterを適用します。
-各レーンは必要なbuildを先に行い、TRXをartifacts/test-results/{cpu,integration,gpu}/へ保存します。
-「CPU」はテスト本体・呼び出すfixtureの条件です。`await`だけではマルチスレッドとは判断しません。実workerを使うscheduler、thread affinity、並列競合の検証はintegrationです。CPUの**テストメソッド同士**の並列実行と、**テスト対象自体**のマルチスレッド動作は別です。後者はCPUレーンに含めません。
+各カテゴリをpublishし、assemblyごとに依存とデータを独立したdirectoryへ配置します。
+実行環境は同梱`_runner/Test<Category>.proj`を呼び、生成済み`projects.txt`からpublished DLLだけを実行します。
+checkout、元の`bin/obj`、restore、productの再buildは実行時に不要です。
+ソース検査テストは削除し、参照データ、フォント、WebView helperはpublishへ同梱します。
+.NET SDKとdriver／外部toolなど、カテゴリが必要とする実行環境は別途用意します。
 
-混在projectのコンパイル・埋め込みshader生成にはSDK/native build toolが必要な場合があります。
-従来のTestは全体／projectをfilterせずに実行する互換入口です。Test --lane integrationはTest --lane integrationの互換名です。
-Browser・AOT・sample・Rust等のprocess検証は下記の専用入口も維持します。
+```sh
+dotnet publish tests/Categories/TestCpu.proj -c Release
+# category directoryを別のmachineへコピー後:
+dotnet msbuild /path/to/Cpu/_runner/TestCpu.proj -target:Test
+```
+
+Falloutでは`PublishTestCpu`／`PublishTestIntegration`／`PublishTestGpu`でpublishできます。
+`TestCpu`／`TestIntegration`／`TestGpu`は通常publish後に実行し、`--no-build`では既存publishのみを実行します。
+TRXは`artifacts/test-results/{Cpu,Integration,Gpu}`へ、切り離したrunnerでは既定でpublish内`results`へ保存します。
+詳細・artifact境界は[publish手順](../docs/testing-category-publication.md)を参照してください。
+
+「CPU」はテスト本体とfixtureの条件です。テストメソッド同士の並列実行と、テスト対象自体の実workerや同期競合は区別します。
+混在projectのcompileや埋め込みshader生成には、producer上でnative build toolが必要な場合があります。
+Browser・AOT・sample・Rust等は専用targetを維持します。
 GPUを使わずに確認できるrectangle poolの所有権・8→10 allocation契約は既存CpuGraphicsDeviceへ移しました。
 backend固有のvalidation、native retirement、pixel/readbackの試験はfakeへ置き換えていません。
 反復pixel試験のserialなresource再利用・独立所有権境界と測定条件は[GPU resource reuse](../docs/gpu-test-resource-reuse.md)を参照してください。
@@ -72,7 +75,7 @@ GPUのnative crash時には`--blame`のtest sequenceを結果artifactへ残し�
 SDKと依存ツールを[開発環境の手順](../docs/development-environment.md)で準備し、リポジトリルートから実行します。
 
 ```sh
-# 全体。native依存も必要です。
+# CPUカテゴリ。producerのcompileにはnative依存も必要です。
 dotnet run --project build -c Release -- --target Test --host-only
 
 # 変更したprojectを選択。
@@ -88,7 +91,7 @@ dotnet test tests/Core/Lumyte.Signals.Tests -c Release
 
 `Tools/Lumyte.Documentation.Tests`の一つに、Source Generator、サイト生成、Signals／Drawing2Dのhostと、
 Markdownから生成するxUnitシナリオをまとめます。実行例assemblyはxUnitへ依存しません。
-CPUレーンへの登録とCIのdotnet test呼び出しも一つです。
+CIではカテゴリartifactに同梱したassemblyを実行します。
 
 ```sh
 dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
@@ -104,35 +107,35 @@ Signalsの例・Wasm hostのビルド依存とは区別してください。
 
 ```sh
 dotnet test tests/Core/Lumyte.Signals.Benchmarks.Tests -c Release
-dotnet run --project build -c Release -- --target Test --suite signals
+dotnet run --project build -c Release -- --target TestSignals
 ```
 
-`Test --suite signals`は本体の単体テスト、sample、ベンチマークの動作確認をまとめて実行します。`BenchmarkSignals`はその成功後に測定します。
+`TestSignals`は本体の単体テスト、sample、ベンチマークの動作確認をまとめて実行します。`BenchmarkSignals`はその成功後に測定します。
 
 ## 統合・環境依存の検証
 
 | 対象 | 配置・実行入口 |
 | --- | --- |
-| 実通信と診断UI | `Diagnostics/Lumyte.Diagnostics.IntegrationTests`、`Test --suite diagnostics-processes`、`Test --suite diagnostics-ui` |
-| Audioの実行経路 | `Audio/Lumyte.Resources.Audio.IntegrationTests`、`Samples`、`Test --suite aot` |
+| 実通信と診断UI | `Diagnostics/Lumyte.Diagnostics.IntegrationTests`、`TestDiagnosticsProcesses`、`TestDiagnosticsUi` |
+| Audioの実行経路 | `Audio/Lumyte.Resources.Audio.IntegrationTests`、`Samples`、`TestAot` |
 | GPU・ネイティブ描画 | 各Graphics projectのGPU／native Fact。必要なbackend・driverを準備 |
-| Parley／Rust | [Parleyの手順](Graphics/Lumyte.Graphics.Text.Parley.Tests/README.md)、`Test --suite text`、`Test --suite rust` |
-| Native window | `Platform/Lumyte.Platform.Tests`、Linux X11は`Test --suite windowing` |
-| Browser | `Test --suite browser-contracts`、`Test --suite wasm`、`Test --suite browser-audio` |
-| NativeAOT | `*.AotSmoke`などを`Test --suite aot`でpublish・実行 |
+| Parley／Rust | [Parleyの手順](Graphics/Lumyte.Graphics.Text.Parley.Tests/README.md)、`TestText`、`TestRust` |
+| Native window | `Platform/Lumyte.Platform.Tests`、Linux X11は`TestWindowing` |
+| Browser | `TestBrowserContracts`、`TestBrowser`、`TestBrowserAudio` |
+| NativeAOT | `*.AotSmoke`などを`TestAot`でpublish・実行 |
 
-Node.jsのmock Browser契約は実Browserを起動せず、host側の`Test --suite browser-contracts`で一度実行します。Browser matrixには含めません。
+Node.jsのmock Browser契約は実Browserを起動せず、host側の`TestBrowserContracts`で一度実行します。Browser matrixには含めません。
 
 Node.jsのBrowser契約テストは対象機能の`tests/`内に、診断galleryツールのNode.js／Pythonテストは対象スクリプトと同じ`tools/diagnostics/`にあります。実行条件と各targetの詳細は[共通ビルド手順](../build/README.md)を参照してください。
 
 ### CPUのメソッド単位並列実行
 
-Test --lane cpu --test-concurrency 4は同じclassのmethodも並列実行します。
+TestCpu --test-concurrency 4は同じclassのmethodも並列実行します。
 projectは直列、同時method数はassemblyごとに最大4（指定範囲1–64）です。
 明示的collection・assemblyの直列境界と、theoryデータ行の順序は維持します。
 GPU/integrationはこのschedulerを使わずcollectionも直列化します。
 [選択肢・移行と検証](../build/TASK-MIGRATION.md)を参照してください。
 
-分類レーンは正本Lumyte.slnxへの.slnfを生成し、**一度のdotnet test**で全対象を実行します。
-混在class・trait・integration既定projectのfilterはproject別のMSBuild propertyへ設定します。
+カテゴリprojectはpublish済みassemblyを順にVSTestへ渡します。
+混在trait・専用projectのfilterは同梱MSBuild targetで設定します。
 project名のIntegrationTestsという文字列ではCPU並列を無効化しません。

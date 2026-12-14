@@ -22,4 +22,10 @@
     <!-- Use the generator as an analyzer and instantiate it in GeneratorDriver tests. -->
     <ProjectReference Include="../../../tools/markdown/Lumyte.Documentation.Generators/Lumyte.Documentation.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="../../Graphics/Lumyte.Graphics.Text.Parley.Tests/Fonts/DejaVuSans.ttf" Link="Fonts/DejaVuSans.ttf" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../../Graphics/Lumyte.Graphics.Text.Parley.Tests/Fonts/LICENSE.txt" Link="Fonts/LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

@@ -16,6 +16,7 @@ public static class DocumentationTestAssets
 
             string[] candidates =
             [
+                Path.Combine(AppContext.BaseDirectory, "Fonts", "DejaVuSans.ttf"),
                 "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"),
             ];

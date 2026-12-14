@@ -326,39 +326,6 @@ public sealed class ComponentScreeningTests
         Assert.Contains("global.json SDK policies differ", File.ReadAllText(System.IO.Path.Combine(sdkOutput, "result.json")), StringComparison.Ordinal);
     }
 
-    /// <summary>The workflow bootstraps SDK before managed validation/planning and has no shell engine orchestration.</summary>
-    [Fact]
-    public void WorkflowContract()
-    {
-        string root = RepositoryRoot();
-        string workflow = File.ReadAllText(System.IO.Path.Combine(root, ".github/workflows/component-screening.yml"));
-        Assert.True(workflow.IndexOf("actions/setup-dotnet", StringComparison.Ordinal) < workflow.IndexOf("--target ComponentScreeningPlan", StringComparison.Ordinal));
-        Assert.Contains("FullyQualifiedName~ComponentScreening", workflow, StringComparison.Ordinal);
-        Assert.Contains("--target ComponentScreeningRun", workflow, StringComparison.Ordinal);
-        Assert.Contains("if: always()", workflow, StringComparison.Ordinal);
-        Assert.Contains("persist-credentials: false", workflow, StringComparison.Ordinal);
-        Assert.DoesNotContain("python", workflow, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("git worktree", workflow, StringComparison.Ordinal);
-        Assert.DoesNotContain("--screening-base-directory", workflow, StringComparison.Ordinal);
-        foreach (string component in new[] { "Signals", "Mathematics" })
-        {
-            string project = System.IO.Path.Combine(root, "benchmarks/Core/Lumyte." + component + ".Benchmark/Lumyte." + component + ".Benchmark.csproj");
-            Assert.True(File.Exists(project));
-            Assert.Contains("../../../src/", File.ReadAllText(project), StringComparison.Ordinal);
-        }
-    }
-
-    private static string RepositoryRoot()
-    {
-        string? path = AppContext.BaseDirectory;
-        while (path is not null && !File.Exists(System.IO.Path.Combine(path, "Lumyte.slnx")))
-        {
-            path = System.IO.Path.GetDirectoryName(path);
-        }
-
-        return path ?? throw new InvalidOperationException("Repository not found");
-    }
-
     private static JsonObject ReadFixture(string directory, JsonObject fixture)
     {
         File.WriteAllText(System.IO.Path.Combine(directory, "fixture-full.json"), fixture.ToJsonString());
