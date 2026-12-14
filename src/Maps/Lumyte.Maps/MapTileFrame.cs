@@ -29,6 +29,9 @@ public sealed class MapTileFrame
     /// <summary>Gets a value indicating whether the current generation contains only preview geometry.</summary>
     public bool IsPreview { get; internal init; }
 
+    /// <summary>Gets the number of visible tiles backed by a retained geometry texture.</summary>
+    public int ReusedGeometryCount { get; internal init; }
+
     /// <summary>Gets the first visible source or preparation error.</summary>
     public Exception? Error { get; internal init; }
 

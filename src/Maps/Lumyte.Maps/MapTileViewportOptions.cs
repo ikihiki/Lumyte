@@ -20,6 +20,11 @@ public sealed record MapTileViewportOptions
     /// Only applies to opaque styles. The full style replaces each preview image as it becomes ready.</summary>
     public Func<MapStyleLayer, bool>? PreviewGeometry { get; init; }
 
+    /// <summary>Gets a value indicating whether to retain initial geometry and composite trailing
+    /// labels as transparent tiles. Requires an opaque style with all labels last. Takes precedence
+    /// over PreviewGeometry and can change antialiasing through intermediate texture sampling.</summary>
+    public bool SeparateInitialLabels { get; init; }
+
     /// <summary>Gets the number of sequential tile regions admitted per foreground submission.
     /// Each tile waits for a fresh submission. The default is one. Ignored when <see cref="Unpaced"/> is enabled.</summary>
     public int MaxRegionsPerFrame { get; init; } = 1;

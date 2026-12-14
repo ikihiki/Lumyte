@@ -611,6 +611,7 @@ internal static class OpenFreeMapSample
                             ? new()
                             {
                                 MaxRegionsPerFrame = 2,
+                                SeparateInitialLabels = Environment.GetEnvironmentVariable("LUMYTE_MAP_SEPARATE_LABELS") == "1",
                                 MaxConcurrentBuilds = Environment.GetEnvironmentVariable("LUMYTE_MAP_PARALLEL_PREPARATION") == "1" ? 2 : 1,
                                 PreviewGeometry = Environment.GetEnvironmentVariable("LUMYTE_MAP_GEOMETRY_PREVIEW") == "1"
                                     ? layer => layer.SourceLayer is "water" or "landcover" or "park" or "landuse"

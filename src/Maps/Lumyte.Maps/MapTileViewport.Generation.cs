@@ -25,6 +25,10 @@ public sealed partial class MapTileViewport
         private readonly View _settings;
         private readonly MapStyle _style;
         private readonly List<(MapTileId Id, TileImage Image)> _ready = [];
+        private readonly MapStyle? _overlay;
+        private readonly Generation? _geometry;
+        private readonly Dictionary<MapTileId, TileImage>? _bases;
+        private readonly List<(MapTileId Id, TileImage Image)>? _visibleBases;
         private bool _previewFinished;
         private View _view;
         private MapTileLayout? _layout;
@@ -33,12 +37,22 @@ public sealed partial class MapTileViewport
         private Task? _stop;
         private MapTileFrame.TileStatistics? _statistics;
 
-        internal Generation(MapTileViewport owner, View settings, Func<MapStyleLayer, bool>? preview)
+        internal Generation(MapTileViewport owner, View settings, bool initial, Generation? geometrySource)
         {
             _owner = owner;
             _settings = settings;
             _style = settings.Style;
-            if (preview is not null && _style.Background.A == 1 && _style.Layers.Any(layer => layer.Label is not null))
+            if (initial && owner._options.SeparateInitialLabels && _style.Background.A == 1)
+            {
+                MapStyleLayer[] geometry = _style.Layers.TakeWhile(layer => layer.Label is null).ToArray();
+                MapStyleLayer[] labels = _style.Layers.Skip(geometry.Length).ToArray();
+                if (geometry.Length > 0 && labels.Length > 0 && labels.All(layer => layer.Label is not null && layer.LayerBlend == CompositeMode2D.SrcOver))
+                {
+                    _overlay = new(_style.SchemaId, _style.Version, default, labels);
+                    _style = new(_style.SchemaId, _style.Version, _style.Background, geometry);
+                }
+            }
+            else if (initial && owner._options.PreviewGeometry is { } preview && _style.Background.A == 1 && _style.Layers.Any(layer => layer.Label is not null))
             {
                 MapStyleLayer[] layers = _style.Layers.Where(layer => layer.Label is null && preview(layer)).ToArray();
                 if (layers.Length > 0)
@@ -55,7 +69,17 @@ public sealed partial class MapTileViewport
                 MaxConcurrentBuilds = owner._options.MaxConcurrentBuilds,
                 MaxEntries = checked(_columns * _rows * 2),
             };
-            _scroll = new(this, options, _columns, _rows, owner._options.MaxImageBytes, RenderAsync);
+
+            // StopAsync has released the previous commands and source pins. Keep its ring
+            // alive for the overlays, charging both sets of textures to the same budget.
+            _geometry = geometrySource;
+            if (_geometry is not null)
+            {
+                _bases = _geometry._ready.ToDictionary(pair => pair.Id, pair => pair.Image);
+                _visibleBases = new(_bases.Count);
+            }
+
+            _scroll = new(this, options, _columns, _rows, owner._options.MaxImageBytes - GeometryBytes, RenderAsync);
         }
 
         internal MapTileFrame Frame { get; private set; } = new();
@@ -63,6 +87,8 @@ public sealed partial class MapTileViewport
         internal int ReadyCount => _ready.Count;
 
         private bool IsPreview => !ReferenceEquals(_style, _settings.Style);
+
+        private long GeometryBytes => _geometry?._scroll.ResultBytes ?? 0;
 
         private int Pending => _scroll.ActiveBuilds + (_scroll.IsRendering ? 1 : 0);
 
@@ -87,7 +113,12 @@ public sealed partial class MapTileViewport
             // Called only after StopAsync completes, including on a zoom transition.
             _scroll.DisposeAsync().AsTask().GetAwaiter().GetResult();
             _atlasAccess.Dispose();
+            _geometry?.Dispose();
         }
+
+        internal bool CanOverlay(View view)
+            => _overlay is not null && _previewFinished && _view == view && ReadyCount == Frame.VisibleCount
+                && _scroll.ResultBytes <= _owner._options.MaxImageBytes / 2;
 
         internal Task StopAsync() => _stop ??= _scroll.StopAsync();
 
@@ -124,7 +155,7 @@ public sealed partial class MapTileViewport
         internal bool Matches(View view)
         {
             (int columns, int rows) = view.RingSize(_owner._ranges);
-            return !_previewFinished && (!IsPreview || view.Camera == _settings.Camera)
+            return !_previewFinished && (!IsPreview || _overlay is not null || view.Camera == _settings.Camera)
                 && _stop is null && CanReuse(view) && view.Camera.Zoom == _settings.Camera.Zoom && view.Zoom == _settings.Zoom
                 && view.Scale == _settings.Scale && view.Format == _settings.Format && columns <= _columns && rows <= _rows;
         }
@@ -145,12 +176,18 @@ public sealed partial class MapTileViewport
             _view = view;
             _scroll.Advance(_owner._options.AdvanceBudget);
             _ready.Clear();
+            _visibleBases?.Clear();
             Exception? error = _layout!.Error;
             int labels = 0, regions = 0, limited = 0;
             IReadOnlyList<VirtualScrollItem<MapTileId>> visible = _scroll.Visible;
             for (int i = 0; i < visible.Count; i++)
             {
                 VirtualScrollItem<MapTileId> request = visible[i];
+                if (GeometryFor(request.Item.Key, request.Item.Revision) is { } geometry)
+                {
+                    _visibleBases!.Add((request.Item.Key, geometry));
+                }
+
                 if (_scroll.TryGetResult(request, out TileImage? result))
                 {
                     _ready.Add((request.Item.Key, result));
@@ -169,8 +206,11 @@ public sealed partial class MapTileViewport
 
             bool complete = error is null && ReadyCount == _layout.VisibleCount;
 
-            // Do not delay labels for missing source tiles or a failed preview.
-            _previewFinished = IsPreview && (complete || error is not null || limited > 0 || (ReadyCount > 0 && ReadyCount == visible.Count));
+            // A translation can still reuse the same geometry. Bound this phase to one
+            // screen of work so a continuous drag cannot postpone labels indefinitely.
+            // Renders includes the in-flight tile, so allow the last image to finish.
+            _previewFinished = IsPreview && (complete || error is not null || limited > 0
+                || (ReadyCount > 0 && ReadyCount == visible.Count) || (_overlay is not null && _scroll.Renders > _layout.VisibleCount));
             MapTileFrame.TileStatistics? stats = Volatile.Read(ref _statistics);
             Frame = new()
             {
@@ -187,8 +227,9 @@ public sealed partial class MapTileViewport
                 CommandBuilds = _scroll.CommandBuilds,
                 VisibleRenders = _scroll.VisibleRenders,
                 Renders = _scroll.Renders,
-                RetainedCount = _scroll.ResultCount,
-                ImageBytes = _scroll.ResultBytes,
+                RetainedCount = _scroll.ResultCount + (_geometry?._scroll.ResultCount ?? 0),
+                ImageBytes = _scroll.ResultBytes + GeometryBytes,
+                ReusedGeometryCount = _visibleBases?.Count ?? 0,
                 CommandBytes = _scroll.CommandBytes,
                 ReservedBytes = _scroll.ReservedBytes,
                 Preparation = stats,
@@ -207,6 +248,9 @@ public sealed partial class MapTileViewport
             return images.WrittenMemory;
         }
 
+        private TileImage? GeometryFor(MapTileId id, long revision)
+            => _bases is not null && _bases.TryGetValue(id, out TileImage? image) && image.Revision == revision ? image : null;
+
         private void AppendPlacements(View view, ArrayBufferWriter<DrawingImagePlacement2D> images)
         {
             if (!CanReuse(view) || view.Size.X <= 0 || view.Size.Y <= 0)
@@ -221,36 +265,46 @@ public sealed partial class MapTileViewport
             Vector2 origin = view.Offset * view.Scale;
             Vector2 size = view.Size * view.Scale;
             var clip = new Rect2D(origin.X, origin.Y, size.X, size.Y);
-            foreach ((MapTileId id, TileImage image) in _ready)
+            if (_visibleBases is not null)
             {
-                if (id.Y >= visible.Y + visible.Height || id.Y + 1 <= visible.Y)
-                {
-                    continue;
-                }
+                Append(_visibleBases);
+            }
 
-                // One normalized tile may appear in several visible copies of the world.
-                double first = Math.Floor((visible.X - id.X - 1) / count) + 1;
-                int copies = checked((int)(Math.Ceiling((visible.X + visible.Width - id.X) / count) - first));
-                if (copies <= 0)
-                {
-                    continue;
-                }
+            Append(_ready);
 
-                Span<DrawingImagePlacement2D> placements = images.GetSpan(copies);
-                for (int i = 0; i < copies; i++)
+            void Append(List<(MapTileId Id, TileImage Image)> tiles)
+            {
+                foreach ((MapTileId id, TileImage image) in tiles)
                 {
-                    double left = origin.X + ((id.X + ((first + i) * count) - visible.X) * edge);
-                    double top = origin.Y + ((id.Y - visible.Y) * edge);
-                    if (edge == image.Texture.Width)
+                    if (id.Y >= visible.Y + visible.Height || id.Y + 1 <= visible.Y)
                     {
-                        left = Math.Ceiling(left - 0.5);
-                        top = Math.Ceiling(top - 0.5);
+                        continue;
                     }
 
-                    placements[i] = new(image.Texture, new((float)left, (float)top, (float)edge, (float)edge), clip);
-                }
+                    // One normalized tile may appear in several visible copies of the world.
+                    double first = Math.Floor((visible.X - id.X - 1) / count) + 1;
+                    int copies = checked((int)(Math.Ceiling((visible.X + visible.Width - id.X) / count) - first));
+                    if (copies <= 0)
+                    {
+                        continue;
+                    }
 
-                images.Advance(copies);
+                    Span<DrawingImagePlacement2D> placements = images.GetSpan(copies);
+                    for (int i = 0; i < copies; i++)
+                    {
+                        double left = origin.X + ((id.X + ((first + i) * count) - visible.X) * edge);
+                        double top = origin.Y + ((id.Y - visible.Y) * edge);
+                        if (edge == image.Texture.Width)
+                        {
+                            left = Math.Ceiling(left - 0.5);
+                            top = Math.Ceiling(top - 0.5);
+                        }
+
+                        placements[i] = new(image.Texture, new((float)left, (float)top, (float)edge, (float)edge), clip);
+                    }
+
+                    images.Advance(copies);
+                }
             }
         }
 
@@ -260,7 +314,8 @@ public sealed partial class MapTileViewport
             {
                 long start = Stopwatch.GetTimestamp();
                 token.ThrowIfCancellationRequested();
-                MapStyle style = _style.PrepareTile(lease.Value, token);
+                MapStyle template = GeometryFor(id, unchecked((long)lease.Revision)) is not null ? _geometry!._overlay! : _style;
+                MapStyle style = template.PrepareTile(lease.Value, token);
                 long styled = Stopwatch.GetTimestamp();
                 await _atlasAccess.WaitAsync(token).ConfigureAwait(false);
                 long acquired = Stopwatch.GetTimestamp();
@@ -321,7 +376,7 @@ public sealed partial class MapTileViewport
                     }
 
                     (IGraphicsTexture image, int regions) = await _owner._rasterizer.RenderAsync(commands.Scene, _pixels, _pixels, format, AdmitRegionAsync, token).ConfigureAwait(false);
-                    return (new TileImage(image, commands.Labels, regions, _owner._retired), bytes);
+                    return (new TileImage(image, commands.Labels, regions, item.Revision, _owner._retired), bytes);
                 }
                 finally
                 {
@@ -333,7 +388,7 @@ public sealed partial class MapTileViewport
 
     private sealed record Commands(DrawingScene2D Scene, int Labels);
 
-    private sealed record TileImage(IGraphicsTexture Texture, int Labels, int Regions, ConcurrentQueue<IGraphicsTexture> Retired) : IDisposable
+    private sealed record TileImage(IGraphicsTexture Texture, int Labels, int Regions, long Revision, ConcurrentQueue<IGraphicsTexture> Retired) : IDisposable
     {
         public void Dispose() => Retired.Enqueue(Texture);
     }

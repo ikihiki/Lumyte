@@ -141,8 +141,18 @@ public sealed partial class MapTileViewport : IAsyncDisposable
             _fallback = null;
         }
 
-        _active ??= new(this, view, _started ? null : _options.PreviewGeometry);
-        _started = true;
+        if (_active is null)
+        {
+            Generation? geometry = _fallback?.CanOverlay(view) == true ? _fallback : null;
+            _active = new(this, view, !_started, geometry);
+            if (geometry is not null)
+            {
+                _fallback = null;
+            }
+
+            _started = true;
+        }
+
         MapTileFrame frame = _active.Advance(view, _fallback);
         if (frame.IsComplete && _fallback is not null)
         {

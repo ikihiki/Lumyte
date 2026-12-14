@@ -12,6 +12,53 @@ namespace Lumyte.Maps.Session.Tests;
 /// <summary>Checks session-driven tile drawing with deterministic frame admission and in-memory textures.</summary>
 public sealed partial class MapRecordingTests
 {
+    /// <summary>Reuses the same geometry texture under a label overlay until a style change.</summary>
+    /// <param name="labelsLast">Whether painter order allows the split.</param>
+    /// <returns>The identity, retention and retirement checks.</returns>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TileViewportSeparatesOnlyTrailingLabelsAsync(bool labelsLast)
+    {
+        var path = new PathBuilder2D();
+        path.MoveTo(Vector2.Zero);
+        path.LineTo(new(8, 0));
+        path.LineTo(new(8, 8));
+        path.Close();
+        var outline = new TextGeometry2D(path.Build(), PaintGraph2D.Solid(new(1, 1, 1, 1)));
+        var source = new MapTileLabelSource((_, name) => TextLayout2D.FromDrawings(name, new(0, 0, 8, 8), new(0, 0, 8, 8), 1, [outline]));
+        var water = new MapStyleLayer("water", new(0, 0, 1, 1));
+        var labels = MapStyleLayer.Labels("poi", MapLabelStyle.ForTile(source));
+        var style = new MapStyle("recording", "split", new(0, 0, 0, 1), labelsLast ? [water, labels] : [labels, water]);
+        await using var memory = new MemoryManager();
+        await using var manager = new ResourceManager("tile-split", new Source(), [new Stage(false)], memory, new Runtime());
+        await using var map = new MapSession(manager, new Tiles(0), style, new() { SelectVisibleTiles = true }, [new(0, 0, 0)]);
+        using var device = new CpuGraphicsDevice();
+        await using var text = new TextDrawingContext2D(device);
+        await using MapTileViewport viewport = map.CreateTileViewport(text, new TileRasterizer(device), new() { SeparateInitialLabels = true });
+        map.SetViewport(new(128, 128));
+        MapTileFrame first = await PumpTilesAsync(map, viewport, frame => frame.ReadyCount > 0);
+        Assert.Equal(labelsLast, first.IsPreview);
+        IGraphicsTexture original = Assert.Single(first.Images.ToArray()).Image;
+        MapTileFrame ready = await PumpTilesAsync(map, viewport);
+        Assert.Equal(2, ready.Labels);
+        Assert.Equal(labelsLast ? 1 : 0, ready.ReusedGeometryCount);
+        Assert.Equal(labelsLast ? 2 : 1, ready.Images.Length);
+        Assert.Same(original, ready.Images.Span[0].Image);
+        Assert.Equal(ready.Images.Length * 512L * 512 * 4, ready.ImageBytes);
+        if (labelsLast)
+        {
+            Assert.NotSame(original, ready.Images.Span[1].Image);
+        }
+
+        map.SetStyle(Style(false));
+        MapTileFrame changed = await PumpTilesAsync(map, viewport);
+        Assert.Equal(0, changed.ReusedGeometryCount);
+        Assert.Single(changed.Images.ToArray());
+        viewport.ReleaseRetired();
+        Assert.Throws<ObjectDisposedException>(() => original.GetMipSize(0));
+    }
+
     /// <summary>Transparent map tiles cannot safely cover a preview image.</summary>
     /// <returns>The direct presentation check.</returns>
     [Fact]
