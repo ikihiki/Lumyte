@@ -84,6 +84,12 @@ public sealed class ShaderToolOutputPathTests
             await RunAsync(directory, build);
             Assert.Equal(first, File.GetLastWriteTimeUtc(artifact));
 
+            // The default PATH command must resolve to the same real incremental
+            // input as an explicit path, rather than a perpetually missing file.
+            string[] pathBuild = build[..^1];
+            await RunAsync(directory, pathBuild);
+            Assert.Equal(first, File.GetLastWriteTimeUtc(artifact));
+
             // A populated but invalid default output must never be selected instead.
             string staleDefault = Path.Combine(shaders, "Lumyte.ShaderCompiler", "bin", "Release", "net10.0");
             Directory.CreateDirectory(staleDefault);

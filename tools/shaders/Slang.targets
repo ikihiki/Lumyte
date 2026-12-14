@@ -32,6 +32,33 @@
       ]]></Code>
     </Task>
   </UsingTask>
+  <!-- MSBuild Inputs must name an existing file, not a PATH command: a missing
+       input otherwise recompiles every shader on every browser publication. -->
+  <UsingTask TaskName="ResolveSlangCompilerPath" TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Compiler ParameterType="System.String" Required="true" />
+      <Resolved ParameterType="System.String" Output="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        if (System.IO.File.Exists(Compiler)) {
+          Resolved = System.IO.Path.GetFullPath(Compiler);
+          return true;
+        }
+        foreach (string directory in (System.Environment.GetEnvironmentVariable("PATH") ?? "").Split(System.IO.Path.PathSeparator)) {
+          foreach (string suffix in System.IO.Path.DirectorySeparatorChar == '\\' ? new[] { "", ".exe", ".cmd", ".bat" } : new[] { "" }) {
+            string candidate = System.IO.Path.Combine(directory, Compiler + suffix);
+            if (System.IO.File.Exists(candidate)) {
+              Resolved = System.IO.Path.GetFullPath(candidate);
+              return true;
+            }
+          }
+        }
+        Log.LogError("Slang compiler not found: " + Compiler);
+      ]]></Code>
+    </Task>
+  </UsingTask>
   <ItemGroup Condition="'@(SlangShader)' != ''">
     <ProjectReference Include="$(_LumyteShaderToolProject)" ReferenceOutputAssembly="false" PrivateAssets="all"
                       GlobalPropertiesToRemove="TargetFramework;RuntimeIdentifier;SelfContained;PublishAot;PublishTrimmed">
@@ -40,6 +67,9 @@
   </ItemGroup>
   <!-- Use the shared MSBuild graph, not recursive independent dotnet build processes. -->
   <Target Name="PrepareLumyteShaderCompiler" Condition="'@(SlangShader)' != ''">
+    <ResolveSlangCompilerPath Compiler="$(SlangCompilerPath)" Condition="'$(NoBuild)' != 'true'">
+      <Output TaskParameter="Resolved" PropertyName="_LumyteResolvedSlangCompiler" />
+    </ResolveSlangCompilerPath>
     <!-- NoBuild and prebuilt CI consumers may resolve the canonical tool, never
          build it. A temporary fixture may still compile its own Slang inputs. -->
     <PropertyGroup>
@@ -60,7 +90,7 @@
     </ItemGroup>
   </Target>
   <Target Name="CompileSlangShaders" DependsOnTargets="PrepareLumyteShaderCompiler"
-          Inputs="%(SlangShader.FullPath);$(MSBuildThisFileDirectory)include/lumyte.slang;$(MSBuildThisFileFullPath);$(MSBuildAllProjects);$(SlangCompilerPath);@(_LumyteShaderToolInputs)"
+          Inputs="%(SlangShader.FullPath);$(MSBuildThisFileDirectory)include/lumyte.slang;$(MSBuildThisFileFullPath);$(MSBuildAllProjects);$(_LumyteResolvedSlangCompiler);@(_LumyteShaderToolInputs)"
           Outputs="$(IntermediateOutputPath)Slang/%(SlangShader.ResourceName).lshader"
           Condition="'@(SlangShader)' != '' and '$(NoBuild)' != 'true' and '$(DesignTimeBuild)' != 'true'">
     <Error Condition="'%(SlangShader.ResourceName)' == ''" Text="SlangShader requires a unique ResourceName." />
@@ -68,7 +98,7 @@
       <Output TaskParameter="Targets" PropertyName="_ResolvedSlangTargets" />
     </ResolveSlangTargets>
     <MakeDir Directories="$(IntermediateOutputPath)Slang" />
-    <Exec Command="&quot;$(_LumyteShaderDotnet)&quot; &quot;$(_LumyteShaderTool)&quot; &quot;%(SlangShader.FullPath)&quot; &quot;$(IntermediateOutputPath)Slang/%(SlangShader.ResourceName).lshader&quot; &quot;%(SlangShader.EntryPoint)&quot; &quot;%(SlangShader.Stage)&quot; &quot;$(_ResolvedSlangTargets)&quot; &quot;$(SlangCompilerPath)&quot; %(SlangShader.Defines)" />
+    <Exec Command="&quot;$(_LumyteShaderDotnet)&quot; &quot;$(_LumyteShaderTool)&quot; &quot;%(SlangShader.FullPath)&quot; &quot;$(IntermediateOutputPath)Slang/%(SlangShader.ResourceName).lshader&quot; &quot;%(SlangShader.EntryPoint)&quot; &quot;%(SlangShader.Stage)&quot; &quot;$(_ResolvedSlangTargets)&quot; &quot;$(_LumyteResolvedSlangCompiler)&quot; %(SlangShader.Defines)" />
   </Target>
   <Target Name="EmbedSlangShaders" BeforeTargets="AssignTargetPaths"
           DependsOnTargets="CompileSlangShaders" Condition="'@(SlangShader)' != ''">
