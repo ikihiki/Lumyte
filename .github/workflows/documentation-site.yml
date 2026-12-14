@@ -79,8 +79,10 @@ jobs:
           bash tools/ci/container/exec-build.sh dotnet run --project build -c Release -- --target Setup --setup-tool wasm
       - name: Generate the site using dotnet only
         run: bash tools/ci/container/exec-build.sh dotnet run --project tools/docs/Lumyte.Documentation.Site -c Release -- --publish-browser --commit "$SOURCE_SHA"
-      - name: Verify all documentation generation, hosts and scenarios in one test project
-        run: bash tools/ci/container/exec-build.sh dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
+      - name: Verify documentation CPU and integration test projects
+        run: |
+          bash tools/ci/container/exec-build.sh dotnet test tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.csproj -c Release
+          bash tools/ci/container/exec-build.sh dotnet test tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.Integration.csproj -c Release
       - name: Test the publication contract and validate static assets
         run: |
           bash tools/ci/container/exec-build.sh node --test tools/docs/deploy/deploy.test.mjs tools/docs/browser-tests/exports.test.mjs

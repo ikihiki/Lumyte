@@ -310,6 +310,21 @@ class ArmImageTests(unittest.TestCase):
         self.assertIn("github.ref == 'refs/heads/main'", publish['if'])
 
 
+class AuxiliarySplitProjectTests(unittest.TestCase):
+    def test_auxiliary_workflows_address_both_split_test_projects(self):
+        for workflow, project in (
+            ('documentation-site.yml', 'Lumyte.Documentation.Tests'),
+            ('component-screening.yml', 'Lumyte.Build.Tests'),
+        ):
+            with self.subTest(workflow=workflow):
+                jobs = yaml.safe_load((ROOT / '.github/workflows' / workflow).read_text())['jobs']
+                commands = '\n'.join(step.get('run', '') for job in jobs.values() for step in job.get('steps', []))
+                directory = 'tests/Tools/' + project
+                self.assertIn('dotnet test ' + directory + '/' + project + '.csproj', commands)
+                self.assertIn('dotnet test ' + directory + '/' + project + '.Integration.csproj', commands)
+                self.assertNotRegex(commands, r'dotnet\s+test\s+' + re.escape(directory) + r'(?=\s|$)')
+
+
 class NativeImageRuntimeTests(unittest.TestCase):
     def test_native_image_includes_private_bus_and_exercises_supervisor(self):
         runtime = (ROOT / 'tools/setup/install-ci-runtime.sh').read_text()

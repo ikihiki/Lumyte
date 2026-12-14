@@ -76,6 +76,18 @@ internal sealed partial class Build : FalloutBuild
         }
 
         await DotNetAsync(arguments.ToArray()).ConfigureAwait(false);
+        if (Project is null)
+        {
+            // NuGet deduplicates solution references by project path, so the
+            // Helper role needs its own restore beside the Native runner role.
+            var helperArguments = new List<string> { "restore", DocumentationRunnerProject, "-p:LumyteSamplePlatform=Helper" };
+            if (Runtime is not null)
+            {
+                helperArguments.AddRange(["--runtime", Runtime]);
+            }
+
+            await DotNetAsync(helperArguments.ToArray()).ConfigureAwait(false);
+        }
     }
 
     private async Task CompileAsync()
