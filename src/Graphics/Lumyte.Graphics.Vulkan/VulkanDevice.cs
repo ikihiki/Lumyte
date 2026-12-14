@@ -17,7 +17,6 @@ public sealed unsafe partial class VulkanDevice : IGraphicDevice, IDisposable
     private readonly VulkanPresentation? _presentation;
     private readonly GraphicsDeviceLifetime _lifetime;
 
-    private readonly VulkanCompletionDispatcher _completions = new();
     private bool _disposed;
 
     private VulkanDevice(Vk api, Instance instance, Device device, PhysicalDevice physicalDevice, DeviceCaps caps, uint maxPushConstantsSize, bool supportsCubeArrays, uint queueFamily, bool cacheGraphicsPipelines, VulkanPresentation? presentation = null)
@@ -65,6 +64,12 @@ public sealed unsafe partial class VulkanDevice : IGraphicDevice, IDisposable
     internal bool CacheGraphicsPipelines { get; }
 
     internal uint QueueFamily { get; }
+
+    // vkQueueSubmit, vkQueuePresentKHR and vkDeviceWaitIdle require external
+    // synchronization on the same queue, including submissions from tile workers.
+    internal object QueueGate { get; } = new();
+
+    internal VulkanCompletionDispatcher Completions { get; } = new();
 
     internal Queue NativeQueue => _nativeQueue;
 
@@ -355,7 +360,7 @@ public sealed unsafe partial class VulkanDevice : IGraphicDevice, IDisposable
             return;
         }
 
-        _completions.Dispose();
+        Completions.Dispose();
         _presentation?.Dispose();
         Descriptors.Dispose();
         MeshApi?.Dispose();
@@ -370,7 +375,11 @@ public sealed unsafe partial class VulkanDevice : IGraphicDevice, IDisposable
     public ValueTask WaitForRetirementAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        Result result = _api.DeviceWaitIdle(_device);
+        Result result;
+        lock (QueueGate)
+        {
+            result = _api.DeviceWaitIdle(_device);
+        }
 
         // Vulkan permits child destruction after device loss; an explicit idle call
         // completes host synchronization and may itself report ERROR_DEVICE_LOST.
@@ -381,8 +390,6 @@ public sealed unsafe partial class VulkanDevice : IGraphicDevice, IDisposable
 
         return ValueTask.CompletedTask;
     }
-
-    internal void EnqueueCompletion(Func<Action> wait, Func<bool> ready) => _completions.Enqueue(wait, ready);
 
     internal void ReportCompletionLoss(string message) => _lifetime.ReportLossDeferred("VK_ERROR_DEVICE_LOST", message);
 
@@ -504,6 +511,10 @@ public sealed unsafe partial class VulkanDevice : IGraphicDevice, IDisposable
                 }
 
                 presentation = new(surfaceApi!, swapchainApi!, maintenanceApi!);
+
+                // Presentation-enabled devices use one graphics queue and an
+                // explicit swapchain-maintenance fence for each presented image.
+                caps = caps with { SupportsFrameOverlap = true, SupportsOrderedPresentation = true };
             }
 
             var owner = new VulkanDevice(api, instance, device, physical, caps, properties.Properties.Limits.MaxPushConstantsSize, enabled.ImageCubeArray, queueFamily, desc.CacheGraphicsPipelines, presentation);

@@ -103,6 +103,18 @@ public sealed class FrameTests
         Assert.Equal(TextureUsage.RenderAttachment | (copy ? TextureUsage.CopySource : 0), configuration.Usage);
     }
 
+    /// <summary>Steady frames reuse the chosen surface format. A resize or an invalidated surface must query again.</summary>
+    [Fact]
+    public void StableSwapchainReusesSelectionUntilInvalidated()
+    {
+        using var surface = new Surface([TextureFormat.Bgra8Srgb], true);
+        SwapchainDesc selected = UiHostPresenter.Configuration(surface, 800, 600);
+        Assert.Same(selected, UiHostPresenter.Configuration(surface, 800, 600, selected));
+        SwapchainDesc resized = UiHostPresenter.Configuration(surface, 801, 600, selected);
+        Assert.Equal(801u, resized.Width);
+        Assert.NotSame(resized, UiHostPresenter.Configuration(surface, 801, 600, null));
+    }
+
     /// <summary>Checks exact submission completion releases commands before publishing retained residency.</summary>
     /// <returns>The verification.</returns>
     [Fact]
@@ -254,7 +266,7 @@ public sealed class FrameTests
         {
             Formats = formats,
             AlphaModes = [SurfaceAlphaMode.Opaque],
-            PresentModes = [PresentMode.Fifo],
+            PresentModes = [PresentMode.Fifo, PresentMode.Immediate],
             SupportedUsage = TextureUsage.RenderAttachment | (copy ? TextureUsage.CopySource : 0),
             MaxWidth = 4096,
             MaxHeight = 4096,

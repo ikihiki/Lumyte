@@ -76,8 +76,17 @@ internal sealed partial class UiHostPresenter : IDisposable
         }
     }
 
-    internal static SwapchainDesc Configuration(IGraphicsSurface surface, int width, int height)
+    internal static SwapchainDesc Configuration(IGraphicsSurface surface, int width, int height, SwapchainDesc? current = null)
     {
+        PresentMode requested = Environment.GetEnvironmentVariable("LUMYTE_UI_PRESENT_MODE") == "Immediate" ? PresentMode.Immediate : PresentMode.Fifo;
+
+        // Vulkan surface queries can synchronize with the window system. The driver
+        // invalidates this selection on suboptimal/outdated, surface loss or resize.
+        if (current is not null && current.Width == width && current.Height == height && current.PresentMode == requested)
+        {
+            return current;
+        }
+
         SurfaceCapabilities caps = surface.GetCapabilities();
         TextureFormat? selected = null;
         foreach (TextureFormat candidate in caps.Formats)
@@ -99,7 +108,7 @@ internal sealed partial class UiHostPresenter : IDisposable
             throw new NotSupportedException("The target cannot present opaque sRGB content.");
         }
 
-        PresentMode mode = Environment.GetEnvironmentVariable("LUMYTE_UI_PRESENT_MODE") == "Immediate" && caps.PresentModes.Contains(PresentMode.Immediate) ? PresentMode.Immediate : PresentMode.Fifo;
+        PresentMode mode = requested == PresentMode.Immediate && caps.PresentModes.Contains(PresentMode.Immediate) ? PresentMode.Immediate : PresentMode.Fifo;
         return new() { Width = checked((uint)width), Height = checked((uint)height), Format = format, Usage = TextureUsage.RenderAttachment | (caps.SupportedUsage & TextureUsage.CopySource), AlphaMode = SurfaceAlphaMode.Opaque, PresentMode = mode };
     }
 

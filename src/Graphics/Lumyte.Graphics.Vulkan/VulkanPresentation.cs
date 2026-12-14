@@ -13,8 +13,12 @@ internal sealed class VulkanPresentation(KhrSurface surface, KhrSwapchain swapch
 
     internal ExtSwapchainMaintenance1 Maintenance => maintenance;
 
+    // Waiting for the display system must never stall GPU submission completions.
+    internal VulkanCompletionDispatcher Releases { get; } = new();
+
     public void Dispose()
     {
+        Releases.Dispose();
         maintenance.Dispose();
         swapchain.Dispose();
         surface.Dispose();

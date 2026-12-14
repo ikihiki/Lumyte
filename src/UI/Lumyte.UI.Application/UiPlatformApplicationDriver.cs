@@ -395,7 +395,7 @@ internal abstract class UiPlatformApplicationDriver : UiApplicationDriver, IUiNa
             }
 
             WindowState state = window.NativeWindow!.State;
-            SwapchainDesc configuration = UiHostPresenter.Configuration(window.Graphics, state.PixelSize.Width, state.PixelSize.Height);
+            SwapchainDesc configuration = UiHostPresenter.Configuration(window.Graphics, state.PixelSize.Width, state.PixelSize.Height, window.Reconfigure ? null : window.Swapchain?.Configuration);
             if (window.Swapchain is null)
             {
                 window.Swapchain = window.Graphics.CreateSwapchain(configuration);
