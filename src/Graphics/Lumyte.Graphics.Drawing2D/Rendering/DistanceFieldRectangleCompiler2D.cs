@@ -28,7 +28,9 @@ internal static class DistanceFieldRectangleCompiler2D
             DrawRecord2D record = page.Records[index];
             int descriptor = checked((int)(page.Paints[record.PaintId].PayloadOffset16 / 8));
             ImagePaintData2D image = page.Images[descriptor];
-            if (image.TileX > 3 || image.TileY > 3 || image.Filter > 1 || image.Alpha > 1 || image.FieldMode > 1
+
+            // The compact rectangle record has no field for an explicit feather.
+            if (image.TileX > 3 || image.TileY > 3 || image.Filter > 1 || image.Alpha > 1 || image.FieldMode > 1 || image.Reserved1 != 0
                 || !references.TryGetValue(descriptor, out DrawingPageReference2D reference))
             {
                 return null;

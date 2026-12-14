@@ -163,7 +163,7 @@ float distanceFieldCoverage(DrawingInstruction n,float2 p)
         sd=lerp(sd,distances.a,saturate(maximumScale-1));
     }
     float screenRange=n.D.x*0.5*(1/footprint.x+1/footprint.y);
-    if(sampling==1) sd=1-n.D.z-abs(distances.a-0.5);
+    if(sampling==1) sd=0.5-abs(distances.a-0.5);
     // evaluate is integrated over 4x4 correlated shape/clip samples. A quarter-pixel
     // ramp here avoids applying a full-pixel reconstruction filter sixteen times.
     float slope=screenRange*4;
