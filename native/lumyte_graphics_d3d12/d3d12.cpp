@@ -346,7 +346,8 @@ API HRESULT commands_timing_queue(Commands* commands, UINT64* submit_qpc, double
     const double ratio = static_cast<double>(frequency.QuadPart) / commands->timing_frequency;
     *submit_qpc = commands->timing_submit_qpc;
     *start_qpc = static_cast<double>(cpu) + (static_cast<double>(ticks[0]) - static_cast<double>(gpu)) * ratio;
-    *end_qpc = static_cast<double>(cpu) + (static_cast<double>(ticks[commands->timing_count - 1]) - static_cast<double>(gpu)) * ratio;
+    *end_qpc = static_cast<double>(cpu) +
+               (static_cast<double>(ticks[commands->timing_count - 1]) - static_cast<double>(gpu)) * ratio;
     buffer_unmap(commands->timing_readback.Get(), 0, 0);
     return S_OK;
 }
