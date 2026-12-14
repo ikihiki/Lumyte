@@ -90,19 +90,19 @@ class ConsolidationTests(unittest.TestCase):
             job = jobs["browser-" + case]
             self.assertEqual(job["needs"], ["resolve-ci-images", "browser-build"])
             commands = "\n".join(step.get("run", "") for step in job["steps"])
-            self.assertIn("--browser-case " + case + " --no-build --no-restore", commands)
-            self.assertNotIn("--suite browser-contracts", commands)
+            self.assertIn("--target TestBrowser" + "".join(part.title() for part in case.split("-")) + " ", commands)
+            self.assertNotIn("--target TestBrowserContracts", commands)
         for group in ("balanced-1", "balanced-2"):
             job = jobs["aot-" + group]
             self.assertEqual(job["needs"], ["resolve-ci-images", "aot-build"])
-            self.assertIn("--aot-group " + group, str(job))
+            self.assertIn("--target TestAotGroup" + group[-1], str(job))
         expected = {key for key in jobs if key != "package" and any("actions/download-artifact@" in step.get("uses", "") for step in jobs[key]["steps"])}
         self.assertEqual(set(jobs["package"]["needs"]), expected)
         self.assertNotIn("if", jobs["package"])
         gpu = jobs["gpu-linux-x64"]["steps"]
         names = [step.get("name") for step in gpu]
         self.assertLess(names.index("Native / cold-cache maximum drawing program"), names.index("Cache ordinary GPU compiled shaders"))
-        self.assertIn("--pipeline-validation", str(gpu))
+        self.assertIn("--target TestGpuValidation", str(gpu))
 
     def test_image_builders_do_not_reinstall_cached_dependencies(self):
         for name in ('native-build-linux-x64', 'browser-build'):
@@ -132,7 +132,7 @@ class ConsolidationTests(unittest.TestCase):
         self.assertEqual(candidate['runs-on'], original['runs-on'])
         for job in (original, candidate, self.jobs['cpu-linux-x64']):
             tests = next(step['run'] for step in job['steps'] if step.get('name') == 'Run CPU tests')
-            self.assertIn('--target Test --lane cpu --host-only --test-concurrency 4 --no-build --no-restore', tests)
+            self.assertIn('--target TestCpu --host-only --test-concurrency 4 --no-build --no-restore', tests)
             self.assertNotIn('--filter', tests)
         normal = self.jobs['cpu-linux-x64']
         self.assertNotIn('cpu-container-linux-x64', self.jobs)

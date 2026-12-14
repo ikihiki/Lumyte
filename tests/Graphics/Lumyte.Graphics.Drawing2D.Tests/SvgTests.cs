@@ -7,6 +7,7 @@ using Xunit;
 namespace Lumyte.Graphics.Drawing2D.Tests;
 
 /// <summary>Exercises real usvg parsing through existing 2D command and geometry compilation.</summary>
+[Trait("Execution", "Integration")]
 public sealed class SvgTests
 {
     /// <summary>CSS, use, arcs, viewBox, fill rules and transforms survive the native boundary.</summary>

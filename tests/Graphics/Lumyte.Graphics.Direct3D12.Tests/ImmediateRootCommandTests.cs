@@ -5,6 +5,7 @@ using Xunit;
 namespace Lumyte.Graphics.Direct3D12.Tests;
 
 /// <summary>Guards selection-time native recording rather than equivalent final pixels.</summary>
+[Trait("Execution", "Integration")]
 public sealed class ImmediateRootCommandTests
 {
     /// <summary>Both generic Set overloads record constants before publishing a selection.</summary>

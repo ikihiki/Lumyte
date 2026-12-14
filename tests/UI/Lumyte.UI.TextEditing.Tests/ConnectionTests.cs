@@ -18,6 +18,7 @@ using Xunit;
 namespace Lumyte.UI.TextEditing.Tests;
 
 /// <summary>Defines connection tests.</summary>
+[Trait("Execution", "Integration")]
 public sealed class ConnectionTests
 {
     /// <summary>Numeric Fill uses the actual document, borrowed provider and one existing editing lease.</summary>

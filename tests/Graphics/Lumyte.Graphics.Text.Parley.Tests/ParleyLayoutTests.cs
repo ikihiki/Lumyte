@@ -6,6 +6,7 @@ using Xunit;
 namespace Lumyte.Graphics.Text.Parley.Tests;
 
 /// <summary>Exercises Parley's real font shaping, paragraph layout and immutable 2D output.</summary>
+[Trait("Execution", "Integration")]
 public sealed class ParleyLayoutTests
 {
     /// <summary>Latin ligatures and Arabic joining are resolved by the real shaping engine.</summary>

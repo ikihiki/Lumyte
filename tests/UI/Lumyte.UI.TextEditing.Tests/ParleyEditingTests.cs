@@ -8,6 +8,7 @@ using Xunit;
 namespace Lumyte.UI.TextEditing.Tests;
 
 /// <summary>Defines parley editing tests.</summary>
+[Trait("Execution", "Integration")]
 public sealed class ParleyEditingTests
 {
     /// <summary>Shaping Produces Scalar Safe Grapheme Carets And Selection Geometry.</summary>

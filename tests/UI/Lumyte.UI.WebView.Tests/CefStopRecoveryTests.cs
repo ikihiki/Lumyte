@@ -11,6 +11,7 @@ using Xunit;
 namespace Lumyte.UI.WebView.Tests;
 
 /// <summary>Retryable stop failures retain native ownership without blocking the UI owner.</summary>
+[Trait("Execution", "Integration")]
 public sealed class CefStopRecoveryTests
 {
     /// <summary>A stopped reaper fails the stop attempt finitely, then the same reaper can resume and retire.</summary>

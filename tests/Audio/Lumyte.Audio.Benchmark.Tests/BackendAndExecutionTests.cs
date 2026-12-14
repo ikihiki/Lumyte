@@ -9,6 +9,7 @@ namespace Lumyte.Audio.Benchmark.Tests;
 
 /// <summary>Correctness oracles for the exact benchmark bodies, not timing assertions.</summary>
 [Collection("Audio backend serial")]
+[Trait("Execution", "Integration")]
 public sealed class BackendAndExecutionTests
 {
     /// <summary>One runtime per process: use environment selection for isolated placement/native coverage.</summary>

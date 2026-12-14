@@ -4,6 +4,7 @@ using Xunit;
 namespace Lumyte.Graphics.Direct3D12.Tests;
 
 /// <summary>Exercises the actual backend writer with real managed metadata and no native resources.</summary>
+[Trait("Execution", "Integration")]
 public sealed class DirectReferenceWireTests
 {
     /// <summary>References use absolute offsets, overwrite all sixteen bytes and preserve adjacent values.</summary>

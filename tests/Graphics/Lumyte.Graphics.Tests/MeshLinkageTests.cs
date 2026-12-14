@@ -6,6 +6,7 @@ using Xunit;
 namespace Lumyte.Graphics.Tests;
 
 /// <summary>Checks actual compiler-native varying signatures, rather than invented declaration locations.</summary>
+[Trait("Execution", "Integration")]
 public sealed class MeshLinkageTests
 {
     private const string Mesh = """

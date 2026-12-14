@@ -1,10 +1,40 @@
+using Fallout.Common;
+
 namespace Lumyte.Build;
 
 internal sealed partial class Build
 {
-    private async Task TestWasmAsync()
+    private static readonly string[] _browserCases = ["graphics", "text", "ui-application", "ui-navigation", "ui-pages", "ui-transitions", "audio"];
+
+    private Target SetupWasm => definition => definition.Executes(async () =>
     {
-        foreach (string browserCase in _browserCases.Where(value => (Platform == "browser" || Suite == "browser" || value != "audio") && (BrowserCase is null || BrowserCase == value)))
+        if (!NoBuild)
+        {
+            await InstallWasmToolsAsync().ConfigureAwait(false);
+        }
+    });
+
+    private Target TestBrowser => definition => definition.DependsOn(TestBrowserGraphics, TestBrowserAudio);
+
+    private Target TestBrowserSamples => definition => definition.DependsOn(TestBrowserText, TestBrowserUiApplication, TestBrowserUiNavigation, TestBrowserUiPages, TestBrowserUiTransitions);
+
+    private Target TestBrowserGraphics => definition => definition.DependsOn(SetupWasm).Executes(() => TestWasmAsync("graphics"));
+
+    private Target TestBrowserText => definition => definition.DependsOn(SetupWasm).Executes(() => TestWasmAsync("text"));
+
+    private Target TestBrowserUiApplication => definition => definition.DependsOn(SetupWasm).Executes(() => TestWasmAsync("ui-application"));
+
+    private Target TestBrowserUiNavigation => definition => definition.DependsOn(SetupWasm).Executes(() => TestWasmAsync("ui-navigation"));
+
+    private Target TestBrowserUiPages => definition => definition.DependsOn(SetupWasm).Executes(() => TestWasmAsync("ui-pages"));
+
+    private Target TestBrowserUiTransitions => definition => definition.DependsOn(SetupWasm).Executes(() => TestWasmAsync("ui-transitions"));
+
+    private Target TestBrowserAudio => definition => definition.DependsOn(SetupWasm).Executes(() => TestWasmAsync("audio"));
+
+    private async Task TestWasmAsync(string selectedCase)
+    {
+        foreach (string browserCase in _browserCases.Where(value => value == selectedCase))
         {
             if (browserCase == "audio")
             {

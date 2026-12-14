@@ -9,6 +9,7 @@ using Xunit;
 namespace Lumyte.Graphics.Tests;
 
 /// <summary>Exercises real Mesh/Task compilation and version-one offline artifacts without a GPU.</summary>
+[Trait("Execution", "Integration")]
 public sealed class MeshShaderCompilationTests
 {
     private const string MeshSource = """

@@ -6,6 +6,7 @@ using Xunit;
 namespace Lumyte.Graphics.Direct3D12.Tests;
 
 /// <summary>Checks mesh admission without loading a Windows driver.</summary>
+[Trait("Execution", "Integration")]
 public sealed class MeshPipelineTests
 {
     /// <summary>An unsupported device must remain constructible and reject mesh explicitly.</summary>

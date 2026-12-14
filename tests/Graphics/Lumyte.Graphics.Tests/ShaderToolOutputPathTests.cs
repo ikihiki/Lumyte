@@ -5,6 +5,7 @@ using Xunit;
 namespace Lumyte.Graphics.Tests;
 
 /// <summary>Tests the imported targets against clean, isolated compiler source trees.</summary>
+[Trait("Execution", "Integration")]
 public sealed class ShaderToolOutputPathTests
 {
     /// <summary>Execution and incremental inputs follow the compiler's evaluated output directory.</summary>

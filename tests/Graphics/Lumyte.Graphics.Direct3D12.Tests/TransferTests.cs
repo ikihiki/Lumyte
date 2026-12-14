@@ -6,6 +6,7 @@ using Xunit;
 namespace Lumyte.Graphics.Direct3D12.Tests;
 
 /// <summary>Exercises actual WARP allocations, GPU transfers and public validation.</summary>
+[Trait("Execution", "Integration")]
 public sealed class TransferTests
 {
     /// <summary>Checks byte-exact transfers across submissions and split command lists.</summary>

@@ -7,6 +7,7 @@ using Xunit;
 namespace Lumyte.Graphics.Direct3D12.Tests;
 
 /// <summary>Checks native-root capacity and immutable CPU generations without a Windows device.</summary>
+[Trait("Execution", "Integration")]
 public sealed class RootConstantCapacityTests
 {
     /// <summary>Checks logical sizes use ceil(bytes / 4), not aligned CPU capacity.</summary>

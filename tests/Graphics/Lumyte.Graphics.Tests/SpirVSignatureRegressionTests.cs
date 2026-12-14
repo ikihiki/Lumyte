@@ -11,6 +11,7 @@ using Xunit;
 namespace Lumyte.Graphics.Tests;
 
 /// <summary>Real SPIR-V arrays and matrices retain every native occupied location.</summary>
+[Trait("Execution", "Integration")]
 public sealed class SpirVSignatureRegressionTests
 {
     private const string Mesh = """

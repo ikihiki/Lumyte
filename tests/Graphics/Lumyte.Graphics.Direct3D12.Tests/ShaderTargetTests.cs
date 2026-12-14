@@ -5,6 +5,7 @@ using Xunit;
 namespace Lumyte.Graphics.Direct3D12.Tests;
 
 /// <summary>Checks DXIL compilation without creating a GPU device.</summary>
+[Trait("Execution", "Integration")]
 public sealed class ShaderTargetTests
 {
     /// <summary>Checks that default artifacts contain all supported backend targets.</summary>

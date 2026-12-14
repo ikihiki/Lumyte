@@ -13,6 +13,7 @@ namespace Lumyte.Graphics.Wgpu.Tests;
 
 /// <summary>Runs panic-prone native ownership regressions in bounded, owned subprocesses.</summary>
 /// <param name="output">The retained subprocess proof.</param>
+[Trait("Execution", "Integration")]
 public sealed class UnsubmittedNativeLifetimeTests(ITestOutputHelper output)
 {
     /// <summary>Checks 2500 warm and cold public recordings and analytic hardware pixels.</summary>

@@ -6,6 +6,7 @@ using Xunit;
 namespace Lumyte.Graphics.Direct3D12.Tests;
 
 /// <summary>Checks independent GPU results after table allocations cross shared heap pages.</summary>
+[Trait("Execution", "Integration")]
 public sealed class DescriptorPageTests
 {
     /// <summary>Distinct tables keep separate slots across pages and command leases retain disposed table allocations.</summary>

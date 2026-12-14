@@ -1,22 +1,7 @@
-using Fallout.Common;
-
 namespace Lumyte.Build;
 
 internal sealed partial class Build
 {
-    [Parameter("Independent balanced NativeAOT group: balanced-1 or balanced-2. Omit for all 15 scenarios.")]
-    public string? AotGroup { get; set; }
-
-    private void ValidateAotSelection()
-    {
-        if (AotGroup is not null && (Suite != "aot" || AotGroup is not ("balanced-1" or "balanced-2")))
-        {
-            throw new ArgumentException("--aot-group requires --suite aot and balanced-1 or balanced-2.");
-        }
-    }
-
-    private Task TestAotAsync() => RunAotSamplesAsync();
-
     private async Task PublishWindowSampleAsync()
     {
         await DotNetAsync("publish", DocumentationRunnerProject, "-c", Configuration, "--no-build", "--no-restore",
@@ -111,11 +96,10 @@ internal sealed partial class Build
         new("balanced-1", "tests/Audio/Lumyte.Resources.Audio.IntegrationTests", "resources-audio-aot", "Lumyte.Resources.Audio.IntegrationTests", true, _invocationModes, OpenAl: true),
     ];
 
-    private async Task RunAotSamplesAsync()
+    private async Task RunAotSamplesAsync(string? group = null)
     {
-        ValidateAotSelection();
         var publications = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (AotSample sample in AotSamples.Where(sample => AotGroup is null || sample.Group == AotGroup))
+        foreach (AotSample sample in AotSamples.Where(sample => group is null || sample.Group == group))
         {
             if (!publications.TryGetValue(sample.PublicationDirectory, out string? executable))
             {

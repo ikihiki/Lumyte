@@ -6,6 +6,7 @@ using Xunit;
 namespace Lumyte.UI.TextEditing.Tests;
 
 /// <summary>Checks indexed range queries preserve copied native geometry, including overlaps and bidirectional text.</summary>
+[Trait("Execution", "Integration")]
 public sealed class ParleyRangeIndexTests
 {
     /// <summary>Checks every nonempty logical range against the full native selection list.</summary>

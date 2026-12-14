@@ -7,6 +7,7 @@ using Xunit;
 namespace Lumyte.Graphics.Direct3D12.Tests;
 
 /// <summary>Exercises raw queue native-call sequencing and retention with managed driver failures and no GPU. Decorator diagnostic cases belong to Validation.Tests.</summary>
+[Trait("Execution", "Integration")]
 public sealed class PartialSubmissionTests
 {
     /// <summary>Checks desktop presentation capabilities are opt-in and survive validation decoration.</summary>

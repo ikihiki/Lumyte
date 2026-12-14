@@ -4,6 +4,7 @@ using Xunit;
 namespace Lumyte.Graphics.Direct3D12.Tests;
 
 /// <summary>Checks table-owned mutable descriptor blocks and recorded-command retention.</summary>
+[Trait("Execution", "Integration")]
 public sealed class ArgumentTableLifetimeTests
 {
     /// <summary>Updates retain one stable descriptor block, and disposal waits for every command lease.</summary>

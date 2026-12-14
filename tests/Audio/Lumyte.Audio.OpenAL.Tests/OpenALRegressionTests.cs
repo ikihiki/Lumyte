@@ -6,6 +6,7 @@ using Xunit;
 namespace Lumyte.Audio.OpenAL.Tests;
 
 /// <summary>Exercises allocation recovery against OpenAL Soft.</summary>
+[Trait("Execution", "Integration")]
 public sealed class OpenALRegressionTests
 {
     /// <summary>A failed device initialization does not prevent later native API loads.</summary>

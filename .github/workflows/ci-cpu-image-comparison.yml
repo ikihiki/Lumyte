@@ -63,7 +63,7 @@ jobs:
       shell: bash
       run: |
         source tools/setup/activate.sh
-        dotnet run --project build -c Release --no-build --no-restore -- --target Test --suite native --no-build --no-restore
+        dotnet run --project build -c Release --no-build --no-restore -- --target TestNative --no-build --no-restore
     - name: Checkpoint verified native Cargo compilation
       uses: ./.github/actions/cache-native
       with:
@@ -130,7 +130,7 @@ jobs:
     - name: Run CPU tests
       run: |
         source tools/setup/activate.sh
-        dotnet run --project build -c Release --no-build --no-restore -- --target Test --lane cpu --host-only --test-concurrency 4 --no-build --no-restore
+        dotnet run --project build -c Release --no-build --no-restore -- --target TestCpu --host-only --test-concurrency 4 --no-build --no-restore
     - name: Upload cpu results
       if: always()
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -198,7 +198,7 @@ jobs:
     - name: Run CPU tests
       shell: bash
       run: |
-        bash tools/ci/container/exec-cpu.sh dotnet run --project build -c Release --no-build --no-restore -- --target Test --lane cpu --host-only --test-concurrency 4 --no-build --no-restore
+        bash tools/ci/container/exec-cpu.sh dotnet run --project build -c Release --no-build --no-restore -- --target TestCpu --host-only --test-concurrency 4 --no-build --no-restore
     - name: Upload cpu results
       if: always()
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

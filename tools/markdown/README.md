@@ -51,7 +51,7 @@ dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
 Documentation.Testsの一つで、生成器・サイト・各文書から生成したFactを検証する。
 統合テストのビルドにはDrawing2D用のSlangが必要だが、テスト本体はCPUで動く。
 単一RunnerはGraphicsの依存も含むため、ビルドには共通の描画toolchainを使用する。Signals例の実行そのものはGPUを使用しない。
-統合テストをsolutionとbuild/TestLanes.jsonへ一度だけ登録する。
+統合テストprojectをsolutionへ登録し、IntegrationTestsの名前規則かExecution traitで分類する。
 サイトのhost・表示・入力配送は[サイト基盤](../docs/README.md)のBrowser検証でも確認する。
 
 ### Signalsの対話例

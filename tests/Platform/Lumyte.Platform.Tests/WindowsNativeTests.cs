@@ -9,6 +9,7 @@ namespace Lumyte.Platform.Tests;
 
 /// <summary>Verifies native Windows resources on an STA thread when Windows is available.</summary>
 [SupportedOSPlatform("windows10.0.17763")]
+[Trait("Execution", "Integration")]
 public sealed class WindowsNativeTests
 {
     /// <summary>Checks popup creation rejects missing owners and activating policies before allocation.</summary>

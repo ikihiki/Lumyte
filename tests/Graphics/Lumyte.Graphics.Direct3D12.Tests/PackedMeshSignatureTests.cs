@@ -8,6 +8,7 @@ using Xunit;
 namespace Lumyte.Graphics.Direct3D12.Tests;
 
 /// <summary>Checks native signature admission using compiled DXIL without a Windows driver.</summary>
+[Trait("Execution", "Integration")]
 public sealed class PackedMeshSignatureTests
 {
     /// <summary>More than 32 scalar declarations still fit the packed native signature.</summary>

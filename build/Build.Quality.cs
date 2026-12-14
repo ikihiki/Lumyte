@@ -4,44 +4,35 @@ namespace Lumyte.Build;
 
 internal sealed partial class Build
 {
-    [Parameter("Quality/format scope: all, managed, native, or markdown.")]
-    public string QualityScope { get; set; } = "all";
+    private Target Quality => definition => definition.DependsOn(CheckManagedFormat, CheckNativeFormat, CheckMarkdown);
 
-    private Target Quality => definition => definition.Executes(() => RunQualityAsync(fix: false));
+    private Target Format => definition => definition.DependsOn(FormatManaged, FormatNative, FormatMarkdown);
 
-    private Target Format => definition => definition.Executes(() => RunQualityAsync(fix: true));
+    private Target CheckManagedFormat => definition => definition.Executes(() => FormatManagedAsync(fix: false));
 
-    private async Task RunQualityAsync(bool fix)
+    private Target CheckNativeFormat => definition => definition.Executes(() => FormatNativeSourcesAsync(fix: false));
+
+    private Target CheckMarkdown => definition => definition.Executes(() => CheckMarkdownAsync(fix: false));
+
+    private Target FormatManaged => definition => definition.Executes(() => FormatManagedAsync(fix: true));
+
+    private Target FormatNative => definition => definition.Executes(() => FormatNativeSourcesAsync(fix: true));
+
+    private Target FormatMarkdown => definition => definition.Executes(() => CheckMarkdownAsync(fix: true));
+
+    private async Task FormatManagedAsync(bool fix)
     {
-        if (QualityScope is not ("all" or "managed" or "native" or "markdown"))
+        string[] arguments = ["format", Project ?? BuildSolution, "--no-restore", "--verbosity", "diagnostic"];
+        string output = await DotNetWithEnvironmentAsync(new Dictionary<string, string?>
         {
-            throw new ArgumentException("Invalid --quality-scope.");
-        }
-
-        if (QualityScope is "all" or "managed")
+            ["Configuration"] = Configuration,
+            ["ShouldUnsetParentConfigurationAndPlatform"] = HostOnly ? "false" : null,
+        },
+            fix ? arguments : [.. arguments, "--verify-no-changes"]).ConfigureAwait(false);
+        if (output.Contains("Msbuild failed when processing the file", StringComparison.OrdinalIgnoreCase)
+            || output.Contains("error while loading project", StringComparison.OrdinalIgnoreCase))
         {
-            string[] arguments = ["format", Project ?? BuildSolution, "--no-restore", "--verbosity", "diagnostic"];
-            string output = await DotNetWithEnvironmentAsync(new Dictionary<string, string?>
-            {
-                ["Configuration"] = Configuration,
-                ["ShouldUnsetParentConfigurationAndPlatform"] = HostOnly ? "false" : null,
-            },
-                fix ? arguments : [.. arguments, "--verify-no-changes"]).ConfigureAwait(false);
-            if (output.Contains("Msbuild failed when processing the file", StringComparison.OrdinalIgnoreCase)
-                || output.Contains("error while loading project", StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidOperationException("Quality refused an incomplete MSBuild workspace; no product compilation or restore fallback is permitted.");
-            }
-        }
-
-        if (QualityScope is "all" or "native")
-        {
-            await FormatNativeSourcesAsync(fix).ConfigureAwait(false);
-        }
-
-        if (QualityScope is "all" or "markdown")
-        {
-            await CheckMarkdownAsync(fix).ConfigureAwait(false);
+            throw new InvalidOperationException("Quality refused an incomplete MSBuild workspace; no product compilation or restore fallback is permitted.");
         }
     }
 

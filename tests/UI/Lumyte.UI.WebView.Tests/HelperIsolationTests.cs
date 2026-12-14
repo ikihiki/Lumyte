@@ -6,6 +6,7 @@ using Xunit;
 namespace Lumyte.UI.WebView.Tests;
 
 /// <summary>Real IPC child failures must not escape into a UI owner.</summary>
+[Trait("Execution", "Integration")]
 public sealed class HelperIsolationTests
 {
     /// <summary>Inherited temporary paths must leave room for Chromium singleton sockets, in bytes.</summary>

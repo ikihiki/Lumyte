@@ -9,6 +9,7 @@ namespace Lumyte.Platform.Tests;
 
 /// <summary>Verifies real X11 windows on a display or Xvfb.</summary>
 [SupportedOSPlatform("linux")]
+[Trait("Execution", "Integration")]
 public sealed class LinuxNativeTests
 {
     /// <summary>Checks popup creation rejects missing owners and activating policies before allocation.</summary>

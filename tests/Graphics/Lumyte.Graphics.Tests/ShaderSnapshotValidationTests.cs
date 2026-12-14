@@ -6,6 +6,7 @@ using Xunit;
 namespace Lumyte.Graphics.Tests;
 
 /// <summary>Checks that public snapshots cannot bypass compiled root reference schemas.</summary>
+[Trait("Execution", "Integration")]
 public sealed class ShaderSnapshotValidationTests
 {
     private const string Source = """

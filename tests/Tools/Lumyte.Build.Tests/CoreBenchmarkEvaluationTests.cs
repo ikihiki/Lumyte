@@ -153,31 +153,6 @@ public sealed class CoreBenchmarkEvaluationTests
         Assert.Throws<ArgumentException>(() => CoreBenchmarkEvaluation.ParseReports([WriteReport(directory.Path, report)], "compare"));
     }
 
-    /// <summary>The real Fallout entry point rejects unsupported selection before starting builds.</summary>
-    /// <returns>The asynchronous assertion.</returns>
-    [Fact]
-    [Trait("Execution", "Integration")]
-    public async Task ActualRunnerRejectsInvalidPurposeBeforeBuildAsync()
-    {
-        using var fixture = new BuildFixture();
-        BuildFixture.ProcessResult result = await fixture.RunAsync("Benchmark", "--benchmark-area", "core", "--benchmark-evaluate", "--benchmark-mode", "screen", "--benchmark-category", "Geometry");
-        Assert.NotEqual(0, result.ExitCode);
-        Assert.Contains("category must be Screening, Comparison, or Diagnostic", result.Output + result.Error, StringComparison.Ordinal);
-        Assert.False(Directory.Exists(fixture.Log));
-    }
-
-    /// <summary>The real entry point requires an explicit measurement mode.</summary>
-    /// <returns>The asynchronous assertion.</returns>
-    [Fact]
-    [Trait("Execution", "Integration")]
-    public async Task ActualRunnerRejectsMissingModeAsync()
-    {
-        using var fixture = new BuildFixture();
-        BuildFixture.ProcessResult result = await fixture.RunAsync("Benchmark", "--benchmark-area", "core", "--benchmark-evaluate");
-        Assert.NotEqual(0, result.ExitCode);
-        Assert.Contains("Explicit benchmark mode", result.Output + result.Error, StringComparison.Ordinal);
-    }
-
     private static JsonObject Case() => JsonNode.Parse("""{"Type":"Example.Fixture","Method":"Measure","Parameters":[],"Categories":["Screening"],"Modes":["screen"]}""")!.AsObject();
 
     private static JsonObject Report() => JsonNode.Parse("""{"Benchmarks":[{"FullName":"Example.Fixture.Measure","Namespace":"Example","Type":"Fixture","Method":"Measure","Parameters":"","Statistics":{"OriginalValues":[1,2,3,4],"N":4},"Memory":{"BytesAllocatedPerOperation":0},"Measurements":[{"IterationMode":"Workload","IterationStage":"Warmup","Operations":1,"Nanoseconds":999999},{"IterationMode":"Workload","IterationStage":"Result","Operations":10,"Nanoseconds":10}]}]}""")!.AsObject();

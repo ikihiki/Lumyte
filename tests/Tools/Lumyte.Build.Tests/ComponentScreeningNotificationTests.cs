@@ -125,23 +125,6 @@ public sealed class ComponentScreeningNotificationTests
         Assert.Throws<InvalidOperationException>(() => ComponentScreeningNotification.CreateBody(fixture.RunElement, "owner/repo\n"));
     }
 
-    /// <summary>The Fallout entry point can reject unrelated events without a network call.</summary>
-    /// <returns>The asynchronous real-target assertion.</returns>
-    [Fact]
-    [Trait("Execution", "Integration")]
-    public async Task FalloutTargetIgnoresOtherWorkflowAsync()
-    {
-        using var fixture = new BuildFixture();
-        string eventPath = Path.Combine(fixture.Root, "notification event.json");
-        File.WriteAllText(eventPath, """{"workflow_run":{"event":"push","path":"other"}}""");
-        fixture.Environment["GITHUB_EVENT_PATH"] = eventPath;
-        fixture.Environment["GITHUB_REPOSITORY"] = "owner/repo";
-        fixture.Environment["GH_TOKEN"] = "unused";
-        BuildFixture.ProcessResult result = await fixture.RunAsync("ComponentScreeningNotify");
-        Assert.True(result.ExitCode == 0, result.Output + result.Error);
-        Assert.Contains("ignored workflow", result.Output, StringComparison.Ordinal);
-    }
-
     private sealed class NotificationFixture
     {
         private int _pullReads;

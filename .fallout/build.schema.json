@@ -15,20 +15,85 @@
       "enum": [
         "Benchmark",
         "BenchmarkSignals",
+        "CheckManagedFormat",
+        "CheckMarkdown",
+        "CheckNativeFormat",
         "Clean",
         "Compile",
         "ComponentScreeningNotify",
         "ComponentScreeningPlan",
         "ComponentScreeningRun",
+        "DiagnosticGallery",
         "DiagnosticPreviews",
         "Distribution",
         "Format",
+        "FormatManaged",
+        "FormatMarkdown",
+        "FormatNative",
         "GenerateNamedColors",
         "Native",
+        "Pack",
+        "PackPrebuilt",
         "Publish",
+        "PublishAot",
+        "PublishBrowser",
+        "PublishWindowSample",
         "Quality",
+        "Samples",
         "Setup",
+        "SetupWasm",
         "Test",
+        "TestAot",
+        "TestAotGroup1",
+        "TestAotGroup2",
+        "TestBrowser",
+        "TestBrowserAudio",
+        "TestBrowserContracts",
+        "TestBrowserGraphics",
+        "TestBrowserSamples",
+        "TestBrowserText",
+        "TestBrowserUiApplication",
+        "TestBrowserUiNavigation",
+        "TestBrowserUiPages",
+        "TestBrowserUiTransitions",
+        "TestCpu",
+        "TestDiagnosticsProcesses",
+        "TestDiagnosticsUi",
+        "TestGpu",
+        "TestGpuValidation",
+        "TestIntegration",
+        "TestNative",
+        "TestRust",
+        "TestSignals",
+        "TestText",
+        "TestUiApplication",
+        "TestUiCollections",
+        "TestUiCollectionsAot",
+        "TestUiControls",
+        "TestUiControlsAot",
+        "TestUiDataGrid",
+        "TestUiDataGridAot",
+        "TestUiDialogs",
+        "TestUiDialogsAot",
+        "TestUiLayout",
+        "TestUiLayoutAot",
+        "TestUiMedia",
+        "TestUiMenus",
+        "TestUiMenusAot",
+        "TestUiNavigation",
+        "TestUiNumeric",
+        "TestUiNumericAot",
+        "TestUiPages",
+        "TestUiScroll",
+        "TestUiScrollAot",
+        "TestUiTabs",
+        "TestUiTabsAot",
+        "TestUiTreeView",
+        "TestUiTreeViewAot",
+        "TestUiVirtualization",
+        "TestUiVirtualizationAot",
+        "TestUiWebView",
+        "TestWindowing",
         "Verify",
         "VerifyNamedColors"
       ]
@@ -119,14 +184,6 @@
           "type": "string",
           "description": "Restored Microsoft.Direct3D.D3D12 package directory containing the selected Agility SDK"
         },
-        "Aot": {
-          "type": "boolean",
-          "description": "Publish and execute the selected UI feature using strict NativeAOT"
-        },
-        "AotGroup": {
-          "type": "string",
-          "description": "Independent balanced NativeAOT group: balanced-1 or balanced-2. Omit for all 15 publications"
-        },
         "BenchmarkArea": {
           "type": "string",
           "description": "Benchmark area: core, animation, input, audio, graphics, or ui"
@@ -163,18 +220,6 @@
           "type": "number",
           "description": "Deadline seconds, up to 900: shared for Benchmark --benchmark-area core; per build/catalog/Type.Method partition for Benchmark --benchmark-area core --benchmark-evaluate"
         },
-        "BrowserCase": {
-          "type": "string",
-          "description": "Independent browser API case: graphics, text, ui-application, ui-navigation, ui-pages, ui-transitions, or audio. Omit for the complete suite"
-        },
-        "BuildKind": {
-          "type": "string",
-          "description": "Compile output kind: native, browser, or aot. Browser/AOT publish once without executing tests"
-        },
-        "BuildLane": {
-          "type": "string",
-          "description": "Optional Compile scope: cpu, gpu, or integration; omit for the full solution"
-        },
         "Cache": {
           "type": "string",
           "description": "Emscripten cache from the .NET wasm-tools workload"
@@ -187,10 +232,6 @@
           "type": "string",
           "description": "Build configuration shared by repository targets"
         },
-        "DistributionOutput": {
-          "type": "string",
-          "description": "Distribution output: all (samples and packages), packages, window-sample, or diagnostic-gallery"
-        },
         "DotnetPath": {
           "type": "string",
           "description": "Explicit dotnet executable for child build commands"
@@ -199,10 +240,6 @@
           "type": "string",
           "description": "Emscripten SDK tools directory from the .NET wasm-tools workload"
         },
-        "Feature": {
-          "type": "string",
-          "description": "UI feature: layout, controls, media, scroll, menus, dialogs, tabs, collections, virtualization, treeview, datagrid, numeric, application, navigation, pages, or webview"
-        },
         "GalleryRepository": {
           "type": "string",
           "description": "Repository whose successful diagnostic gallery artifacts are collected"
@@ -210,10 +247,6 @@
         "HostOnly": {
           "type": "boolean",
           "description": "Build and package only projects supported by the current host OS"
-        },
-        "Lane": {
-          "type": "string",
-          "description": "Test lane: all, cpu, integration, or gpu (managed only; classified lanes use one SDK test invocation over a generated .slnf)"
         },
         "NativeBackend": {
           "type": "string",
@@ -235,14 +268,6 @@
           "type": "string",
           "description": "Output directory for native libraries and Cargo intermediates"
         },
-        "PipelineValidation": {
-          "type": "boolean",
-          "description": "Capture the Vulkan pipeline validation output after the managed GPU lane"
-        },
-        "Platform": {
-          "type": "string",
-          "description": "Integration platform: host or browser. Browser executes only real browser API checks"
-        },
         "Project": {
           "type": "string",
           "description": "Optional project for restore, compile, test, pack or publish"
@@ -255,17 +280,9 @@
           "type": "string",
           "description": "File receiving the resolved private Python executable for MSBuild"
         },
-        "QualityScope": {
-          "type": "string",
-          "description": "Quality/format scope: all, managed, native, or markdown"
-        },
         "RepositoryRoot": {
           "type": "string",
           "description": "Repository root when an isolated native worker uses a separate Fallout state directory"
-        },
-        "RestoreMetadata": {
-          "type": "boolean",
-          "description": "Restore metadata before packaging downloaded binaries without rebuilding them"
         },
         "Runtime": {
           "type": "string",
@@ -309,7 +326,7 @@
         },
         "SetupTool": {
           "type": "string",
-          "description": "Setup tool: wasm, parley, parley-wasm, dxc, lavapipe, or wasm-python"
+          "description": "Setup tool: wasm, parley, parley-wasm, dxc, lavapipe, wasm-python, or packages"
         },
         "SkipParleyPackage": {
           "type": "boolean",
@@ -322,10 +339,6 @@
         "Solution": {
           "type": "string",
           "description": "Solution to restore, compile and test"
-        },
-        "Suite": {
-          "type": "string",
-          "description": "Test suite: managed, ui, aot, browser, wasm, browser-contracts, browser-audio, diagnostics-processes, diagnostics-ui, signals, text, windowing, rust, native"
         },
         "TestConcurrency": {
           "type": "integer",

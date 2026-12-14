@@ -3,6 +3,7 @@ using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Vulkan;
 using Lumyte.Graphics.Wgpu;
+using Xunit;
 
 namespace Lumyte.Graphics.Tests;
 
@@ -11,6 +12,7 @@ public sealed partial class Drawing2DTests
 {
     /// <summary>Checks winding on Vulkan.</summary>
     /// <returns>The asynchronous GPU checks.</returns>
+    [Trait("Execution", "Gpu")]
     [GpuFact]
     public async Task VulkanWindingAsync()
     {
@@ -20,6 +22,7 @@ public sealed partial class Drawing2DTests
 
     /// <summary>Checks winding on wgpu.</summary>
     /// <returns>The asynchronous GPU checks.</returns>
+    [Trait("Execution", "Gpu")]
     [GpuFact]
     public async Task WgpuWindingAsync()
     {

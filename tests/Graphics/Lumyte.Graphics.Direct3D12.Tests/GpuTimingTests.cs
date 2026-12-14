@@ -6,6 +6,7 @@ namespace Lumyte.Graphics.Direct3D12.Tests;
 
 /// <summary>Checks timestamp readback only after completion without changing transfer results.</summary>
 [Collection("D3D12 GPU timing")]
+[Trait("Execution", "Integration")]
 public sealed class GpuTimingTests
 {
     /// <summary>Repeated completion waits emit one finite timestamp and disabled capture emits none.</summary>

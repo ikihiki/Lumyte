@@ -4,6 +4,7 @@ using Xunit;
 namespace Lumyte.Graphics.Direct3D12.Tests;
 
 /// <summary>Checks validation reuse without hiding resource lifetime or CPU access changes.</summary>
+[Trait("Execution", "Integration")]
 public sealed class ResourceValidationCacheTests
 {
     /// <summary>Stable registrations scan once; changed slots are validated immediately.</summary>

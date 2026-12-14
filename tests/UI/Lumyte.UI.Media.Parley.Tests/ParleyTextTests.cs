@@ -7,6 +7,7 @@ using TextWidget = Lumyte.UI.Media.Compose.Definitions.Text;
 namespace Lumyte.UI.Media.Parley.Tests;
 
 /// <summary>Exercises real registered fonts through the display-only adapter and UI layout.</summary>
+[Trait("Execution", "Integration")]
 public sealed class ParleyTextTests
 {
     private const string Paragraph = "office AV wrapping words across several lines of real outlined text";

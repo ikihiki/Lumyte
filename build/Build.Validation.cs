@@ -62,16 +62,15 @@ internal sealed partial class Build
 
     // Test --suite aot routes here; the original sample runner remains available
     // for developer publish-and-run behavior when --no-build is absent.
-    private async Task TestPublishedAotAsync()
+    private async Task TestPublishedAotAsync(string? group = null)
     {
-        ValidateAotSelection();
         if (!NoBuild)
         {
-            await RunAotSamplesAsync().ConfigureAwait(false);
+            await RunAotSamplesAsync(group).ConfigureAwait(false);
             return;
         }
 
-        AotSample[] selected = AotSamples.Where(sample => AotGroup is null || sample.Group == AotGroup).ToArray();
+        AotSample[] selected = AotSamples.Where(sample => group is null || sample.Group == group).ToArray();
         // Fail before executing any sample when an artifact download is incomplete.
         foreach (AotSample sample in selected)
         {

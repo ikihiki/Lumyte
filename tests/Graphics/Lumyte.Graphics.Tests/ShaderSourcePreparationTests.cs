@@ -7,6 +7,7 @@ using Xunit;
 namespace Lumyte.Graphics.Tests;
 
 /// <summary>Compiles active root declarations and their logical wire schemas.</summary>
+[Trait("Execution", "Integration")]
 public sealed class ShaderSourcePreparationTests
 {
     /// <summary>Aliases and mutually exclusive declarations retain the compiler-selected schema.</summary>

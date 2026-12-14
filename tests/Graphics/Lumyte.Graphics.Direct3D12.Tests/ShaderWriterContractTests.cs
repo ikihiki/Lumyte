@@ -6,6 +6,7 @@ using Xunit;
 namespace Lumyte.Graphics.Direct3D12.Tests;
 
 /// <summary>Checks the backend-owned writer without requiring a Windows device.</summary>
+[Trait("Execution", "Integration")]
 public sealed class ShaderWriterContractTests
 {
     /// <summary>The actual D3D assembly contains an internal value writer, not a shared adapter.</summary>

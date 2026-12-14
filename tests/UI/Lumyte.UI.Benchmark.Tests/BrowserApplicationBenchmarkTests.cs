@@ -4,6 +4,7 @@ using Xunit;
 namespace Lumyte.UI.Benchmark.Tests;
 
 /// <summary>Functional-only browser integration; missing prerequisites are explicit real skips.</summary>
+[Trait("Execution", "Integration")]
 public sealed class BrowserApplicationBenchmarkTests
 {
     /// <summary>Verifies distinct real completed frames and untimed analytic GPU readback.</summary>
