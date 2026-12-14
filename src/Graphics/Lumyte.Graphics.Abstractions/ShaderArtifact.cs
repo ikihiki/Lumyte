@@ -208,17 +208,18 @@ public sealed class ShaderArtifact
     {
         // Keep the retained data in the original binary. Each caller still
         // owns its mutable code array, even when an artifact is shared.
-        foreach (TargetRange range in _targets)
-        {
-            if (range.Target == target)
-            {
-                byte[] code = _binary.AsSpan(range.CodeOffset, range.CodeLength).ToArray();
-                string reflection = Encoding.UTF8.GetString(_binary, range.ReflectionOffset, range.ReflectionLength);
-                return new(target, _stage, _entry, _compiler, "row-major", code, reflection);
-            }
-        }
+        TargetRange range = FindTarget(target);
+        byte[] code = _binary.AsSpan(range.CodeOffset, range.CodeLength).ToArray();
+        return new(target, _stage, _entry, _compiler, "row-major", code, ReadReflection(range));
+    }
 
-        throw new NotSupportedException("The shader binary does not contain this backend's target.");
+    /// <summary>Reads the shader reflection for the device without copying the compiled code.</summary>
+    /// <param name="caps">Capabilities of the device that will execute the shader.</param>
+    /// <returns>The reflection JSON for the selected shader.</returns>
+    public string GetReflectionJson(DeviceCaps caps)
+    {
+        ArgumentNullException.ThrowIfNull(caps);
+        return ReadReflection(FindTarget(caps.ShaderTarget));
     }
 
     /// <summary>Copies the complete opaque binary for storage or transport.</summary>
@@ -235,6 +236,21 @@ public sealed class ShaderArtifact
 
         return reader.ReadBytes(length);
     }
+
+    private TargetRange FindTarget(ShaderTarget target)
+    {
+        foreach (TargetRange range in _targets)
+        {
+            if (range.Target == target)
+            {
+                return range;
+            }
+        }
+
+        throw new NotSupportedException("The shader binary does not contain this backend's target.");
+    }
+
+    private string ReadReflection(TargetRange range) => Encoding.UTF8.GetString(_binary, range.ReflectionOffset, range.ReflectionLength);
 
     private readonly record struct TargetRange(ShaderTarget Target, int CodeOffset, int CodeLength, int ReflectionOffset, int ReflectionLength);
 }

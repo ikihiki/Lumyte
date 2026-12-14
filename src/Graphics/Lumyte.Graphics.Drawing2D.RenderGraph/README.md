@@ -275,8 +275,11 @@ explicit caller-owned texture composition remain available for native interop.
 
 ## Retained packet and coverage storage
 
-`PreparedContent` preserves painter order. Eligible runs of at least eight
-distance-image packets on DXIL and SPIR-V use a compact rectangle stream.
+`PreparedContent` preserves painter order. Page instancing requires ordered
+instance blending and non-uniform texture and sampler indexing. Eligible runs
+of at least eight distance-image packets use a compact rectangle stream when
+the device can also bind four buffers and the group's textures and samplers.
+Without these guarantees the renderer draws pages or individual records.
 The ordinary page streams are prepared on demand for incompatible or unbatched
 content. The renderer can release those streams after promotion once prior work
 finishes. The component selected in the builder handles unsupported commands.

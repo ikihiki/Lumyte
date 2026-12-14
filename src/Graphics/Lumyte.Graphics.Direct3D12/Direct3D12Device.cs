@@ -90,6 +90,8 @@ public sealed partial class Direct3D12Device : IGraphicDevice, IDisposable
     public DeviceCaps Caps { get; } = new()
     {
         ShaderTarget = ShaderTarget.Dxil,
+        SupportsOrderedInstanceBlending = true,
+        SupportsNonUniformTextureIndexing = true,
         SupportsFrameOverlap = true,
         SupportsOrderedPresentation = true,
         ArgumentTableBindingLimits = new()

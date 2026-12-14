@@ -254,14 +254,7 @@ internal sealed class DrawingRetainedSceneState(GraphicsRendererStorage owner, F
         internal void Append(GraphicsPipelineBuilder builder, DrawingSceneEntry2D entry, DrawingTarget2D target, DrawingPipelineResources2D resources, DeviceCaps caps, CancellationToken token, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, IReadOnlyList<DrawingCommand2D>, GraphicsValue<DrawOutput>>? compose)
         {
             IReadOnlyList<DrawingSceneClip2D> fixedClips = entry.FixedGeometryClips ?? Array.Empty<DrawingSceneClip2D>();
-            TextureDesc geometryDescription = caps.ShaderTarget == ShaderTarget.Dxil ? target.Description with { Usage = TextureUsage.RenderAttachment } : target.Description;
-            TextureDesc? preparedDescription = _definition?.Target.Description;
-            if (caps.ShaderTarget == ShaderTarget.Dxil && preparedDescription is { } prepared)
-            {
-                preparedDescription = prepared with { Usage = TextureUsage.RenderAttachment };
-            }
-
-            bool geometryChanged = _definition is null || preparedDescription != geometryDescription || _definition.Target.PixelScale != target.PixelScale || _definition.Target.PixelOrigin != target.PixelOrigin;
+            bool geometryChanged = _definition is null || !SameGeometry(_definition.Target.Description, target.Description) || _definition.Target.PixelScale != target.PixelScale || _definition.Target.PixelOrigin != target.PixelOrigin;
             bool contentChanged = geometryChanged || _content != entry.ContentRevision || _geometryBounds != entry.LocalGeometryBounds || _geometryTransform != entry.LocalGeometryTransform || !ReferenceEquals(_geometryClip, entry.GeometryClip) || _geometryClipRule != entry.GeometryClipRule || !_fixedClips.SequenceEqual(fixedClips);
             if (contentChanged)
             {
@@ -430,6 +423,10 @@ internal sealed class DrawingRetainedSceneState(GraphicsRendererStorage owner, F
                 builder.RendererStorage = previous;
             }
         }
+
+        // Changes to attachment usage affect graph access, not the retained geometry.
+        private static bool SameGeometry(TextureDesc prepared, TextureDesc current)
+            => prepared.Usage == current.Usage ? prepared == current : prepared with { Usage = current.Usage } == current;
 
         private static bool HasCurves(Path2D path) => path.Segments.Any(segment => segment.Verb is PathVerb2D.Quadratic or PathVerb2D.Cubic);
 

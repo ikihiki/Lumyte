@@ -76,6 +76,38 @@ public sealed class RetainedPipelineUploadTests
         Assert.Equal(0, device.Counters.UploadedBytes);
     }
 
+    /// <summary>A cache attachment can reuse the output geometry until its dimensions change.</summary>
+    /// <returns>The completed upload checks.</returns>
+    [Fact]
+    public async Task AttachmentUsageChangesReuseGeometryAsync()
+    {
+        using var device = new CpuGraphicsDevice();
+        using var resources = new DrawingPipelineResources2D(device);
+        TextureDesc output = Description() with { Usage = TextureUsage.RenderAttachment | TextureUsage.CopySource };
+        TextureDesc cache = Description();
+        TextureDesc resized = cache with { Width = 128 };
+        using IGraphicsTexture destination = device.CreateTexture(output);
+        using IGraphicsTexture cached = device.CreateTexture(cache);
+        using IGraphicsTexture larger = device.CreateTexture(resized);
+        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
+        using DrawingRenderer2D renderer = new StandardDrawingPipelineBuilder2D().Build(session);
+        using var scene = new DrawingScene2D();
+        scene.Insert(scene.Root, 0, Content(0, 1));
+        var definition = new Definition(renderer, resources);
+        await FrameAsync(session, definition, scene, Target(destination, output));
+        Assert.True(device.Counters.UploadedBytes > 0);
+
+        device.ResetCounters();
+        await FrameAsync(session, definition, scene, Target(cached, cache));
+        Assert.True(device.DrawnInstances > 0);
+        Assert.Equal(0, device.Counters.UploadedBytes);
+        Assert.Equal(0, device.Counters.Copies);
+
+        device.ResetCounters();
+        await FrameAsync(session, definition, scene, Target(larger, resized));
+        Assert.True(device.Counters.UploadedBytes > 0);
+    }
+
     /// <summary>Higher magnification refreshes curved geometry once; panning and lower precision requests reuse it.</summary>
     /// <returns>The completed precision-band checks.</returns>
     [Fact]

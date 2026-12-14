@@ -14,6 +14,14 @@ public sealed record DeviceCaps
     /// <remarks>The host must record the write-to-read barrier and retain resources for both submissions.</remarks>
     public bool SupportsOrderedPresentation { get; init; }
 
+    /// <summary>Gets a value indicating whether overlapping instances blend in increasing instance order.</summary>
+    /// <remarks>Applies to color attachment blending for both direct and indexed draws, not to shader memory accesses.</remarks>
+    public bool SupportsOrderedInstanceBlending { get; init; }
+
+    /// <summary>Gets a value indicating whether texture and sampler references can vary between invocations of a draw.</summary>
+    /// <remarks>The argument table's per-draw binding limits still apply.</remarks>
+    public bool SupportsNonUniformTextureIndexing { get; init; }
+
     /// <summary>Gets a value indicating whether the backend prefers avoiding cross-draw argument table sharing.</summary>
     public bool PreferDrawLocalArgumentTables { get; init; }
 

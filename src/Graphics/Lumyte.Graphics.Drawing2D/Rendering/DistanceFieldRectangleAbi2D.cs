@@ -5,9 +5,9 @@ namespace Lumyte.Graphics.Drawing2D;
 
 internal static class DistanceFieldRectangleAbi2D
 {
-    internal static void Validate(ShaderArtifact artifact, ShaderTarget target)
+    internal static void Validate(ShaderArtifact artifact, DeviceCaps caps)
     {
-        using var document = JsonDocument.Parse(artifact.GetTarget(target).ReflectionJson);
+        using var document = JsonDocument.Parse(artifact.GetReflectionJson(caps));
         JsonElement parameters = document.RootElement.GetProperty("parameters");
         Check<DistanceFieldRectangleRecord2D>(parameters, 144, [0, 16, 32, 48, 64, 80, 96, 112, 128]);
         Check<DistanceFieldBinding2D>(parameters, 32, [0, 16]);

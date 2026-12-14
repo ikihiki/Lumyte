@@ -54,6 +54,9 @@ public sealed class ShaderArtifactTests
         second.Code[0] = 0;
         Assert.Equal(65, artifact.GetTarget(ShaderTarget.Wgsl).Code[0]);
         Assert.Equal(json, artifact.GetTarget(ShaderTarget.Dxil).ReflectionJson);
+        Assert.Equal(json, artifact.GetReflectionJson(new() { ShaderTarget = ShaderTarget.Dxil }));
+        Assert.Equal("{}", artifact.GetReflectionJson(new() { ShaderTarget = ShaderTarget.Wgsl }));
+        Assert.Throws<NotSupportedException>(() => artifact.GetReflectionJson(new() { ShaderTarget = ShaderTarget.SpirV }));
         Assert.Throws<NotSupportedException>(() => artifact.GetTarget(ShaderTarget.SpirV));
         Assert.Throws<NotSupportedException>(() => artifact.GetTarget((ShaderTarget)(-1)));
     }

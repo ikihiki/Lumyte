@@ -623,6 +623,8 @@ public sealed unsafe partial class VulkanDevice : IGraphicDevice, IDisposable
         return new()
         {
             ShaderTarget = ShaderTarget.SpirV,
+            SupportsOrderedInstanceBlending = true,
+            SupportsNonUniformTextureIndexing = true,
             ArgumentTableBindingLimits = new()
             {
                 TextureSlots = Math.Min(limits.MaxPerStageDescriptorSampledImages, limits.MaxDescriptorSetSampledImages),
@@ -635,6 +637,7 @@ public sealed unsafe partial class VulkanDevice : IGraphicDevice, IDisposable
                 CombinedBindings = limits.MaxPerStageResources,
                 ReservedBindings = 0,
                 SamplerBindingWeight = 0,
+                UsesBufferDeviceAddresses = true,
                 BufferBindingWeight = 0,
                 ColorAttachmentBindingWeight = 1,
             },

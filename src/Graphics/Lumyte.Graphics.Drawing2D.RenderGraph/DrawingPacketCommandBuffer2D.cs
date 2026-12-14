@@ -9,7 +9,7 @@ namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStorage owner, DrawingComponentPolicy2D policy) : IDrawingSceneComponentState2D
 {
     private readonly GraphicsRendererStorage _storage = owner;
-    private readonly bool _scalarDraw = Environment.GetEnvironmentVariable("LUMYTE_PACKET_DRAW_MODE") == "Scalar";
+    private readonly string? _drawMode = Environment.GetEnvironmentVariable("LUMYTE_PACKET_DRAW_MODE");
     private readonly IDrawingSceneComponentState2D _fallback = policy.Fallback.CreateSceneState(owner, policy);
     private readonly Dictionary<DrawingNodeId2D, Packet> _packets = [];
     private readonly List<IDrawingPacketArena2D> _arenas = [];
@@ -26,6 +26,7 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
     private DrawingPacketArena2D<DistanceFieldBinding2D>? _rectangleBindings;
     private DrawingPacketQuadIndices2D? _quadIndices;
     private IGraphicDevice? _device;
+    private bool _instancePages;
     private DrawingScene2D? _scene;
     private Admission? _admission;
     private IGraphicsCommandBuffer? _recorded;
@@ -191,6 +192,8 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
         }
 
         _device = device;
+        _instancePages = _drawMode != "Scalar" && DrawRecordResources2D.CanInstance<DrawImageMetadata2D>(device.Caps);
+        _allowBatch = _instancePages && _drawMode != "Page" && Batch.FitsBindings(device.Caps.ArgumentTableBindingLimits, 1, 1);
         _pipelineResources = resources;
         _resourceLease = resources.Retain(device);
         ShaderArtifact artifact = resources.Pipeline(10).Desc.FragmentShader!.Artifact;
@@ -496,7 +499,7 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
                         ViewportBounds = new(bounds.X, bounds.Y, bounds.X + bounds.Width, bounds.Y + bounds.Height),
                     };
                     recordCount += checked((int)page.Count);
-                    if (!_scalarDraw && context.DeviceTarget is ShaderTarget.SpirV or ShaderTarget.Dxil)
+                    if (_instancePages)
                     {
                         page.Bindings.Draw(encoder, in arguments, 6, page.Count);
                         drawCount++;

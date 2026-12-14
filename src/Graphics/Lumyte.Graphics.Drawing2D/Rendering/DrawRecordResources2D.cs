@@ -21,6 +21,9 @@ internal sealed class DrawRecordResources2D(IGraphicDevice device, long poolBudg
 
     internal static int SelectPipelineMode(int mode, int paintClosureBound) => mode == 2 ? paintClosureBound <= 8 ? 6 : paintClosureBound <= 16 ? 7 : 2 : mode;
 
+    internal static bool CanInstance<TMetadata>(DeviceCaps caps)
+        => caps.SupportsOrderedInstanceBlending && (typeof(TMetadata) == typeof(DrawBasicMetadata2D) || caps.SupportsNonUniformTextureIndexing);
+
     internal IGraphicsPipeline GetPipeline(int mode)
     {
         if (_pipelines.TryGetValue(mode, out IGraphicsPipeline? existing))
@@ -34,13 +37,13 @@ internal sealed class DrawRecordResources2D(IGraphicDevice device, long poolBudg
         IGraphicsShader fragment = Own(device.CreateShader(DrawingShaders2D.Get(name + "-fragment")));
         if (mode == 11)
         {
-            DistanceFieldRectangleAbi2D.Validate(vertex.Artifact, device.Caps.ShaderTarget);
-            DistanceFieldRectangleAbi2D.Validate(fragment.Artifact, device.Caps.ShaderTarget);
+            DistanceFieldRectangleAbi2D.Validate(vertex.Artifact, device.Caps);
+            DistanceFieldRectangleAbi2D.Validate(fragment.Artifact, device.Caps);
         }
         else
         {
-            DrawRecordAbi2D.Validate(vertex.Artifact, device.Caps.ShaderTarget, mode);
-            DrawRecordAbi2D.Validate(fragment.Artifact, device.Caps.ShaderTarget, mode);
+            DrawRecordAbi2D.Validate(vertex.Artifact, device.Caps, mode);
+            DrawRecordAbi2D.Validate(fragment.Artifact, device.Caps, mode);
         }
 
         IGraphicsPipeline pipeline = Own(device.CreateGraphicsPipeline(new() { VertexShader = vertex, FragmentShader = fragment }));
