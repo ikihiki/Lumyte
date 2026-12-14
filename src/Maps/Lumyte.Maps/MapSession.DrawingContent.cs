@@ -43,7 +43,7 @@ public sealed partial class MapSession
             && paint.LineOffset == 0 && paint.LineOffsetExpression is null && paint.LineGapWidth == 0 && paint.LineGapWidthExpression is null
             && !paint.HasFillPattern && !paint.HasLinePattern && paint.LineGradient is null && paint.OutlinePaint is null
             && paint.FillAntialias && paint.FillAntialiasExpression is null && paint.FillRoundedCornerDistance == 0 && paint.FillRoundedCornerExpression is null
-            && paint.Rule?.SortKeyExpression is null)
+            && paint.Rule?.SortKeyExpression is null && paint.Rule?.VisibilityExpression is null && paint.Rule?.FilterUsesZoom != true)
         {
             key = new(paint.SourceLayer, solid.Color, paint.Stroke, paint.Rule);
             return true;

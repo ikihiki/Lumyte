@@ -215,6 +215,11 @@ public static class MapLibreStyle
             new JsonArray("string", (JsonNode?)null));
     }
 
+    private static bool IsLegacyFilter(JsonElement filter, string op) =>
+        (op is "has" or "!has" or "==" or "!=" or ">" or ">=" or "<" or "<=" or "in" or "!in")
+        && filter.GetArrayLength() > 1 && filter[1].ValueKind == JsonValueKind.String
+        && !filter.EnumerateArray().Any(item => item.ValueKind == JsonValueKind.Array);
+
     private static JsonNode ModernDemandFilter(JsonElement filter, ref int nodes)
     {
         if (++nodes > 1024)
@@ -249,7 +254,7 @@ public static class MapLibreStyle
             return op == "none" ? new JsonArray("!", children) : children;
         }
 
-        if (op is "has" or "!has" && filter.GetArrayLength() > 1 && filter[1].ValueKind == JsonValueKind.String)
+        if (op is "has" or "!has" && IsLegacyFilter(filter, op))
         {
             string key = filter[1].GetString()!;
             if (filter.GetArrayLength() != 2 || (key.StartsWith('$') && key is not ("$id" or "$type")))
@@ -262,8 +267,7 @@ public static class MapLibreStyle
             return new JsonArray(op == "has" ? "!=" : "==", value, null);
         }
 
-        if ((op is "has" or "!has" or "==" or "!=" or ">" or ">=" or "<" or "<=" or "in" or "!in") &&
-            filter.GetArrayLength() > 1 && filter[1].ValueKind == JsonValueKind.String)
+        if (IsLegacyFilter(filter, op))
         {
             throw new NotSupportedException("Eligible text demand requires modern expression filters.");
         }
@@ -430,6 +434,7 @@ public static class MapLibreStyle
             {
                 IncludePolygonOutlines = type == "line",
                 FeaturePredicate = layer.TryGetProperty("filter", out JsonElement filter) ? CompileFilter(filter) : null,
+                FilterUsesZoom = UsesZoom(filter),
             };
 
             if (type == "symbol" && layout.ValueKind != JsonValueKind.Undefined && layout.TryGetProperty("symbol-avoid-edges", out JsonElement edges) && edges.ValueKind == JsonValueKind.Array)
@@ -1515,6 +1520,17 @@ public static class MapLibreStyle
         return (new(x, y), null);
     }
 
+    private static bool UsesZoom(JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() == 0)
+        {
+            return false;
+        }
+
+        string? op = value[0].ValueKind == JsonValueKind.String ? value[0].GetString() : null;
+        return op == "zoom" || (op != "literal" && value.EnumerateArray().Any(UsesZoom));
+    }
+
     private static Func<MapTileFeature, double, bool> CompileFilter(JsonElement filter)
     {
         if (filter.GetRawText().Length > 65536)
@@ -1557,9 +1573,7 @@ public static class MapLibreStyle
                 : op == "any" ? children.Any(child => child(feature, zoom)) : !children.Any(child => child(feature, zoom));
         }
 
-        bool legacy = (op is "has" or "!has" or "==" or "!=" or ">" or ">=" or "<" or "<=" or "in" or "!in")
-            && filter.GetArrayLength() > 1 && filter[1].ValueKind == JsonValueKind.String;
-        if (legacy)
+        if (IsLegacyFilter(filter, op))
         {
             Func<MapTileFeature, bool> predicate = MapLibreStyleFilter.Compile(filter);
             return (feature, _) => predicate(feature);

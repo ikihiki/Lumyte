@@ -2165,6 +2165,8 @@ public sealed partial class CartographicStyleTests
     [InlineData("""["any",["==","class","secondary"],["==",["get","layer"],1]]""", true)]
     [InlineData("""["all",["any",["==","class","secondary"],["==",["get","layer"],1]],["has","class"]]""", true)]
     [InlineData("""["==",1,1]""", true)]
+    [InlineData("""["==","primary",["get","class"]]""", true)]
+    [InlineData("""["in","primary",["literal",["primary","secondary"]]]""", true)]
     [InlineData("""["has",["concat","cl","ass"]]""", true)]
     [InlineData("""["all",false,["==",["/",1,0],0]]""", false)]
     [InlineData("""["any",true,["==",["/",1,0],0]]""", true)]

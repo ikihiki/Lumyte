@@ -28,6 +28,38 @@ public sealed class MapLibreStyleTests
         Assert.Equal(5, style.Layers[2].PointRadius);
     }
 
+    /// <summary>Legacy enum functions select discrete values across zoom stops.</summary>
+    [Fact]
+    public void LegacyLineEnumsUseDiscreteZoom()
+    {
+        MapStyleLayer layer = Parse("""
+            {"id":"road","type":"line","source":"osm","source-layer":"roads","layout":{
+              "line-cap":{"type":"interval","property":"rank","stops":[[{"zoom":0,"value":0},"butt"],[{"zoom":10,"value":0},"round"]]},
+              "line-join":{"stops":[[0,"miter"],[10,"bevel"]]}}}
+            """).Layers[0];
+        MapTileFeature feature = new(1, MapGeometryType.LineString, [], [new("rank", 1L)]);
+        Assert.Equal(LineCap2D.Butt, layer.Resolve(feature, 5)!.Stroke!.Cap);
+        Assert.Equal(LineCap2D.Round, layer.Resolve(feature, 10)!.Stroke!.Cap);
+        Assert.Equal(LineJoin2D.Miter, layer.Resolve(feature, 5)!.Stroke!.Join);
+        Assert.Equal(LineJoin2D.Bevel, layer.Resolve(feature, 10)!.Stroke!.Join);
+    }
+
+    /// <summary>Missing and nonnumeric attributes select the explicit legacy fallback.</summary>
+    /// <param name="function">Numeric legacy function.</param>
+    [Theory]
+    [InlineData("""{"type":"interval","property":"rank","default":5,"stops":[[0,1],[10,3]]}""")]
+    [InlineData("""{"property":"rank","default":5,"stops":[[0,1],[10,3]]}""")]
+    [InlineData("""{"property":"rank","default":5,"stops":[[0,1]]}""")]
+    public void LegacyWidthUsesDefault(string function)
+    {
+        MapStyleLayer layer = Parse("""
+            {"id":"road","type":"line","source":"osm","source-layer":"roads","paint":{"line-width":
+            """ + function + "}}").Layers[0];
+        Assert.Equal(5, layer.Resolve(new(1, MapGeometryType.LineString, [], []), 5)!.Stroke!.Width);
+        Assert.Equal(5, layer.Resolve(new(1, MapGeometryType.LineString, [], [new("rank", "2")]), 5)!.Stroke!.Width);
+        Assert.Equal(1, layer.Resolve(new(1, MapGeometryType.LineString, [], [new("rank", 0L)]), 5)!.Stroke!.Width);
+    }
+
     /// <summary>Explicit polygon outline alpha is multiplied by fill opacity.</summary>
     [Fact]
     public void ImportsFillOutline()

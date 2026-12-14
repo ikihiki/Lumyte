@@ -406,6 +406,38 @@ public sealed class MapStyleExpressionTests
         Assert.Equal("PARK42", MapStyleExpression.Parse("""["concat",["upcase",["get","kind"]],["to-string",["id"]]]""").Evaluate(_feature, 5));
     }
 
+    /// <summary>Step skips unselected outputs even when their properties are missing.</summary>
+    [Fact]
+    public void StepSelectsBeforeEvaluation()
+    {
+        var expression = MapStyleExpression.Parse("""["step",["zoom"],["number",["get","missing"]],2,["/",1,0],4,3]""");
+        Assert.Equal(3d, expression.Evaluate(_feature, 5));
+    }
+
+    /// <summary>Double equality works beyond the decimal range and at small magnitudes.</summary>
+    [Fact]
+    public void NumericEqualityUsesExpressionRange()
+    {
+        Assert.Equal(true, MapStyleExpression.Parse("""["==",1e100,1e100]""").Evaluate(_feature, 5));
+        Assert.Equal(false, MapStyleExpression.Parse("""["==",1e-100,0]""").Evaluate(_feature, 5));
+    }
+
+    /// <summary>Interpolation accepts a CSS color and an evaluated color in the same segment.</summary>
+    [Fact]
+    public void InterpolatesMixedColorEndpoints()
+    {
+        var expression = MapStyleExpression.Parse("""["interpolate",["linear"],["zoom"],0,"#000000",10,["rgb",255,255,255]]""");
+        Assert.Equal(0.5f, Assert.IsType<SRgba<float>>(expression.Evaluate(_feature, 5)).R);
+    }
+
+    /// <summary>Concatenation uses style conversions for booleans and structured values.</summary>
+    [Fact]
+    public void ConcatUsesStyleStrings()
+    {
+        var expression = MapStyleExpression.Parse("""["concat","bridge-",true,["literal",[1,false]],["literal",{"x":2}]]""");
+        Assert.Equal("""bridge-true[1,false]{"x":2}""", expression.Evaluate(_feature, 5));
+    }
+
     /// <summary>Repeated variable expansion is bounded independently of compiled syntax size.</summary>
     [Fact]
     public void EvaluationBudgetBoundsVariableExpansion()

@@ -598,13 +598,13 @@ public sealed partial class MapStyleExpression
                     return A(n - 1);
                 case "step":
                     double stepInput = D(0);
-                    object? output = A(1);
+                    int selected = 1;
                     for (int i = 2; i < n && stepInput >= D(i); i += 2)
                     {
-                        output = A(i + 1);
+                        selected = i + 1;
                     }
 
-                    return output;
+                    return A(selected);
                 case "interpolate":
                 case "interpolate-lab":
                 case "interpolate-hcl":
@@ -694,7 +694,7 @@ public sealed partial class MapStyleExpression
                 case "to-string": return StringValue(A(0));
                 case "upcase": return ((string)A(0)!).ToUpperInvariant();
                 case "downcase": return ((string)A(0)!).ToLowerInvariant();
-                case "concat": return Bounded(string.Concat(Enumerable.Range(0, n).Select(i => Convert.ToString(A(i), CultureInfo.InvariantCulture))));
+                case "concat": return Bounded(string.Concat(Enumerable.Range(0, n).Select(i => StringValue(A(i)))));
                 case "typeof": return TypeName(A(0), context);
                 case "length": return A(0) switch { string lengthText => (double)CodePointCount(lengthText), IReadOnlyList<object?> array => (double)array.Count, _ => throw new InvalidOperationException("Expected string or array.") };
                 case "split": return SplitText(A(0), A(1), context);
@@ -1110,15 +1110,19 @@ public sealed partial class MapStyleExpression
 
     private static double Finite(double value) => double.IsFinite(value) ? value : throw new InvalidOperationException("Non-finite expression result.");
 
-    private static bool Equal(object? left, object? right) => IsNumber(left) && IsNumber(right) ? Convert.ToDecimal(left, CultureInfo.InvariantCulture) == Convert.ToDecimal(right, CultureInfo.InvariantCulture) : Equals(left, right);
+    private static bool Equal(object? left, object? right) => IsNumber(left) && IsNumber(right) ? Numeric(left) == Numeric(right) : Equals(left, right);
 
     private static int Compare(object? left, object? right) => left is string a && right is string b ? string.CompareOrdinal(a, b) : Numeric(left).CompareTo(Numeric(right));
 
     private static object Interpolate(object? a, object? b, double t)
     {
-        if (a is string textA && b is string textB && MapStyleColor.TryParse(textA, out SRgba<float> parsedA) && MapStyleColor.TryParse(textB, out SRgba<float> parsedB))
+        if (a is string textA && MapStyleColor.TryParse(textA, out SRgba<float> parsedA))
         {
             a = parsedA;
+        }
+
+        if (b is string textB && MapStyleColor.TryParse(textB, out SRgba<float> parsedB))
+        {
             b = parsedB;
         }
 

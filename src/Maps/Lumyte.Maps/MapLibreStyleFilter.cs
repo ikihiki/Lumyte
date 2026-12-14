@@ -88,16 +88,25 @@ internal static class MapLibreStyleFilter
             return string.CompareOrdinal(a, b);
         }
 
-        if (right is decimal && MapStyleNumber.IsNumber(left))
+        if (right is decimal literal && MapStyleNumber.IsNumber(left))
         {
-            try
+            if (left is double or float)
             {
-                return Convert.ToDecimal(left, CultureInfo.InvariantCulture).CompareTo((decimal)right);
+                if (!MapStyleNumber.TryGet(left, out double number))
+                {
+                    return null;
+                }
+
+                // Keep integral MVT values exact even when the literal exceeds double precision.
+                if (double.IsInteger(number) && number >= long.MinValue && number < 18446744073709551616d)
+                {
+                    return ((decimal)(Int128)number).CompareTo(literal);
+                }
+
+                return number.CompareTo((double)literal);
             }
-            catch (OverflowException)
-            {
-                return null;
-            }
+
+            return Convert.ToDecimal(left, CultureInfo.InvariantCulture).CompareTo(literal);
         }
 
         return null;
@@ -105,16 +114,9 @@ internal static class MapLibreStyleFilter
 
     private static bool Equal(object left, object right)
     {
-        if (right is decimal && MapStyleNumber.IsNumber(left))
+        if (right is decimal)
         {
-            try
-            {
-                return Convert.ToDecimal(left, CultureInfo.InvariantCulture) == (decimal)right;
-            }
-            catch (Exception error) when (error is OverflowException or InvalidCastException)
-            {
-                return false;
-            }
+            return Compare(left, right) == 0;
         }
 
         return Equals(left, right);

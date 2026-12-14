@@ -18,10 +18,12 @@ internal static class MapLibreDynamicPaint
 
         var expressions = new Dictionary<string, MapStyleExpression>(StringComparer.Ordinal);
         JsonObject node = JsonNode.Parse(original.GetRawText())!.AsObject();
+        bool normalizedPattern = false;
         if (node["type"]?.GetValue<string>() == "line" && node["paint"] is JsonObject linePaint && linePaint.ContainsKey("line-pattern"))
         {
             // Per spec, a pattern ignores ordinary line-color, including its alpha/expression.
             linePaint["line-color"] = "#ffffff";
+            normalizedPattern = true;
         }
 
         foreach (string group in new[] { "paint", "layout" })
@@ -66,7 +68,7 @@ internal static class MapLibreDynamicPaint
         if (expressions.Count == 0)
         {
             resolver = null;
-            return original;
+            return normalizedPattern ? ToElement(node) : original;
         }
 
         string type = node["type"]!.GetValue<string>();
@@ -179,8 +181,7 @@ internal static class MapLibreDynamicPaint
 
             return new(basis.SourceLayer, color, stroke, radius, basis.Rule, pattern, outlineColor: outlineColor, circleStrokeWidth: circleWidth, circleStrokeColor: circleColor, translation: basis.Translation, translationExpression: basis.TranslationExpression, lineOffset: basis.LineOffset, lineOffsetExpression: basis.LineOffsetExpression, lineGapWidth: basis.LineGapWidth, lineGapWidthExpression: basis.LineGapWidthExpression);
         };
-        using var document = JsonDocument.Parse(node.ToJsonString());
-        return document.RootElement.Clone();
+        return ToElement(node);
     }
 
     internal static MapStyleExpression ParseNumericPolicy(string key, System.Text.Json.JsonElement value)
@@ -189,9 +190,33 @@ internal static class MapLibreDynamicPaint
     internal static MapStyleExpression ParsePatternPolicy(string key, JsonElement value)
         => MapStyleExpression.ParseImageSelector(Policy(key, JsonNode.Parse(value.GetRawText()))?.ToJsonString() ?? "null");
 
+    private static JsonElement ToElement(JsonObject node)
+    {
+        using var document = JsonDocument.Parse(node.ToJsonString());
+        return document.RootElement.Clone();
+    }
+
     private static JsonNode? Policy(string key, JsonNode? value)
-        => value is JsonObject identity && identity["type"]?.GetValue<string>() == "identity" ? LegacyIdentity(key, identity)
-            : value is JsonObject function && function.ContainsKey("stops") ? key is "fill-pattern" or "background-pattern" or "line-pattern" or "icon-image" ? LegacyPatternFunction(function) : LegacyFunction(function) : value;
+    {
+        if (value is not JsonObject function)
+        {
+            return value;
+        }
+
+        if (function["type"]?.GetValue<string>() == "identity")
+        {
+            return LegacyIdentity(key, function);
+        }
+
+        if (!function.ContainsKey("stops"))
+        {
+            return value;
+        }
+
+        return key is "fill-pattern" or "background-pattern" or "line-pattern" or "icon-image"
+            ? LegacyPatternFunction(function)
+            : LegacyFunction(function, key is "line-cap" or "line-join");
+    }
 
     private static JsonArray LegacyIdentity(string key, JsonObject function)
     {
@@ -365,7 +390,7 @@ internal static class MapLibreDynamicPaint
         string type = function["type"]?.GetValue<string>() ?? "exponential";
         if (discrete && type == "exponential")
         {
-            // Image names are piecewise constant, never color/numeric interpolation outputs.
+            // Image names and line enums change discretely at stops.
             type = "interval";
         }
 
@@ -415,6 +440,11 @@ internal static class MapLibreDynamicPaint
             return match;
         }
 
+        JsonArray WithDefault(JsonArray expression) =>
+            function["property"] is JsonValue && function["default"] is { } fallback
+                ? new JsonArray("case", new JsonArray("==", new JsonArray("typeof", input.DeepClone()), "number"), expression, LegacyOutput(fallback))
+                : expression;
+
         if (type == "interval")
         {
             var step = new JsonArray("step", input, LegacyOutput(stops[0]![1]!));
@@ -424,17 +454,12 @@ internal static class MapLibreDynamicPaint
                 step.Add(LegacyOutput(stop[1]!));
             }
 
-            if (discrete && function["property"] is JsonValue)
-            {
-                return new JsonArray("case", new JsonArray("==", new JsonArray("typeof", input.DeepClone()), "number"), step, function["default"]!.DeepClone());
-            }
-
-            return step;
+            return WithDefault(step);
         }
 
         if (type == "exponential" && stops.Count == 1)
         {
-            return new JsonArray("literal", stops[0]![1]!.DeepClone());
+            return WithDefault(new JsonArray("literal", stops[0]![1]!.DeepClone()));
         }
 
         if (type != "exponential")
@@ -449,6 +474,6 @@ internal static class MapLibreDynamicPaint
             interpolate.Add(LegacyOutput(stop[1]!));
         }
 
-        return interpolate;
+        return WithDefault(interpolate);
     }
 }

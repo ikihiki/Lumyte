@@ -46,6 +46,10 @@ public sealed partial class CartographicStyleTests
 
         Assert.True(await LegacyFilterRecordsAsync(style, 9007199254740993m));
         Assert.True(await LegacyFilterRecordsAsync(style, 9007199254740993UL));
+        Assert.False(await LegacyFilterRecordsAsync(style, 9007199254740992d));
+        MapStyle precise = MapLibreStyle.Parse(Json.Replace("9007199254740993", "1000000000000001", StringComparison.Ordinal), "schema", "revision", "osm");
+        Assert.True(await LegacyFilterRecordsAsync(precise, 1000000000000001d));
+        Assert.False(await LegacyFilterRecordsAsync(precise, 1000000000000000d));
     }
 
     private static async Task<bool> LegacyFilterRecordsAsync(MapStyle style, object value)

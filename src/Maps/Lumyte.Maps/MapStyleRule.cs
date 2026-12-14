@@ -85,6 +85,8 @@ public sealed partial class MapStyleRule
 
     internal Func<MapTileFeature, double, bool>? FeaturePredicate { get; init; }
 
+    internal bool FilterUsesZoom { get; init; }
+
     /// <summary>Resolves a finite numeric ordering key without type coercion.</summary>
     /// <param name="feature">Immutable source feature.</param>
     /// <param name="zoom">Current camera zoom.</param>

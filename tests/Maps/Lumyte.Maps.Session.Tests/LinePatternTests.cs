@@ -7,6 +7,24 @@ namespace Lumyte.Maps.Session.Tests;
 /// <summary>Prepared color line-pattern import, independent opacity/width policies and zero-write admission.</summary>
 public sealed partial class CartographicStyleTests
 {
+    /// <summary>Pattern paint ignores ordinary line color even without a dynamic width or opacity.</summary>
+    [Fact]
+    public void LiteralLinePatternIgnoresColorExpression()
+    {
+        using var texture = new RasterTexture();
+        using IGraphicsTextureView view = texture.CreateView();
+        using var sampler = new RasterSampler();
+        var manifest = MapLibreSpriteManifest.Parse("""{"Road":{"x":1,"y":1,"width":2,"height":2,"pixelRatio":2}}""", 16, 16);
+        var sprites = new Dictionary<string, MapPreparedSprite> { ["Road"] = new(new(view, sampler), manifest.Entries["Road"]) };
+        const string Json = """
+            {"version":8,"sources":{"osm":{"type":"vector"}},"layers":[
+              {"id":"road","type":"line","source":"osm","source-layer":"roads",
+               "paint":{"line-pattern":"Road","line-color":["get","unavailable"],"line-width":8,"line-opacity":0.5}}]}
+            """;
+        MapStyle style = MapLibreStyle.ParseWithRasterIcons(Json, "schema", "v1", "osm", sprites);
+        Assert.True(Assert.Single(style.Layers).HasLinePattern);
+    }
+
     /// <summary>Integer selector/floor width, continuous stroke width and source phase survive dynamic resolution.</summary>
     /// <param name="zoom">Continuous camera zoom.</param>
     /// <returns>Recorded pattern matrices and ignored invalid ordinary color.</returns>

@@ -133,6 +133,35 @@ public sealed class MapDrawingContentTests
         Assert.InRange(map.RetainedDrawingCpuBytes + map.DrawingBuildReservedBytes, 1, 64 * 1024 * 1024);
     }
 
+    /// <summary>A zoom filter must be reevaluated while the source tile stays the same.</summary>
+    /// <returns>The fill disappears and returns across the threshold.</returns>
+    [Fact]
+    public async Task ZoomFilterBypassesRetainedGeometryAsync()
+    {
+        await using var memory = new MemoryManager();
+        var runtime = new Runtime();
+        await using var manager = new ResourceManager("drawing-filter", new Source(), [new Stage()], memory, runtime);
+        const string Json = """
+            {"version":8,"sources":{"osm":{"type":"vector"}},"layers":[
+              {"id":"water","type":"fill","source":"osm","source-layer":"water","filter":["<",["zoom"],0.5]}]}
+            """;
+        MapStyle style = MapLibreStyle.Parse(Json, "drawing", "v1", "osm");
+        await using var map = new MapSession(manager, new Tiles(maxZoom: 1), style, new(), [new(0, 0, 0)]);
+        map.SetViewport(new(128, 128));
+        map.SetCamera(new(0, 0, 0.25));
+        await AdoptAsync(map);
+        map.Advance();
+        await runtime.PumpAsync();
+        map.Advance();
+        Assert.Equal(0, map.PendingDrawingBuilds);
+        Assert.Equal(0, map.ReadyDrawingContents);
+        Assert.Single(Record(map).Commands.OfType<FillPathCommand2D>());
+        map.SetCamera(new(0, 0, 0.75));
+        Assert.Empty(Record(map).Commands.OfType<FillPathCommand2D>());
+        map.SetCamera(new(0, 0, 0.25));
+        Assert.Single(Record(map).Commands.OfType<FillPathCommand2D>());
+    }
+
     /// <summary>Deferred tile recording emits a stable pending marker until asynchronous content is published.</summary>
     /// <returns>The pending and published drawing checks.</returns>
     [Fact]
@@ -356,7 +385,7 @@ public sealed class MapDrawingContentTests
         }
     }
 
-    private sealed class Tiles(int zoom = 0) : MapTileSet("drawing", "v1", "drawing", zoom, zoom, "handmade", new("drawing"))
+    private sealed class Tiles(int zoom = 0, int? maxZoom = null) : MapTileSet("drawing", "v1", "drawing", zoom, maxZoom ?? zoom, "handmade", new("drawing"))
     {
         public override ResourceKey<MapTileContent> GetKey(MapTileId id) => new(id.Zoom == 0 ? "drawing/0" : $"drawing/{id.Zoom}/{id.X}/{id.Y}");
     }
