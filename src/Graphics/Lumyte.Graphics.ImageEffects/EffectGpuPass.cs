@@ -43,9 +43,9 @@ internal static class EffectGpuPass
             var resources = new EffectPreparationContext(data.Device, owner.ColorSemantic, data.Shaders);
             context.Own(resources);
             ImageEffectShaders shaders = resources.Shaders ?? ImageEffectShaders.Embedded;
-            IGraphicsShader vertex = shaders.FullscreenShader ?? resources.Add(data.Device.CreateShader(shaders.Fullscreen));
-            IGraphicsShader fragment = shaders.EffectsShader ?? resources.Add(data.Device.CreateShader(shaders.Effects));
-            IGraphicsPipeline pipeline = shaders.Pipeline ?? resources.Add(data.Device.CreateGraphicsPipeline(new() { VertexShader = vertex, FragmentShader = fragment, Label = "image-effect" }));
+            IGraphicsShader vertex = shaders.FullscreenShader ?? context.AcquireNative(NativeKey(context.HasSession, "effect-vertex/v1", shaders.Fullscreen), 0, () => data.Device.CreateShader(shaders.Fullscreen), resources.Own);
+            IGraphicsShader fragment = shaders.EffectsShader ?? context.AcquireNative(NativeKey(context.HasSession, "effect-fragment/v1", shaders.Effects), 0, () => data.Device.CreateShader(shaders.Effects), resources.Own);
+            IGraphicsPipeline pipeline = shaders.Pipeline ?? context.AcquireNative(NativeKey(context.HasSession, "effect-pipeline/v1", vertex, fragment), 0, () => data.Device.CreateGraphicsPipeline(new() { VertexShader = vertex, FragmentShader = fragment, Label = "image-effect" }), resources.Own);
             var payload = new Payload(resources, pipeline);
             context.Own(payload);
             return new(data.Device, data.Shaders, [context.Output(sourceField), context.Output(backdropField), context.Output(targetField)], payload);
@@ -110,6 +110,19 @@ internal static class EffectGpuPass
         {
             throw new ArgumentException("Effect input must be a sampled, single-mip/layer Rgba16Float allocation matching its bounds.", nameof(texture));
         }
+    }
+
+    private static SessionSignature NativeKey(bool enabled, string domain, object first, object? second = null)
+    {
+        if (!enabled)
+        {
+            return default;
+        }
+
+        using var signature = new SessionSignatureBuilder(domain);
+        signature.AddReference(first);
+        signature.AddReference(second);
+        return signature.Finish();
     }
 
     private sealed class Payload(EffectPreparationContext resources, IGraphicsPipeline pipeline) : IDisposable

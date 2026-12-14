@@ -101,5 +101,6 @@ internal sealed class Direct3D12Texture : IGraphicsTexture
     {
         NativeMethods.Release(_native);
         _native = 0;
+        Owner.InvalidateResourceValidation();
     }
 }

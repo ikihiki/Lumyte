@@ -1,0 +1,5 @@
+{
+  "name": "lumyte-documentation-deployment",
+  "private": true,
+  "devDependencies": { "wrangler": "4.173.0" }
+}

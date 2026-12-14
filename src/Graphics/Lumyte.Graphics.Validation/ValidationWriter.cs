@@ -40,6 +40,7 @@ internal ref struct ValidationWriter<TWriter> : IShaderValueWriter
             throw new InvalidOperationException("Shader writer exceeds its declared reference count.");
         }
 
+        value = ScopedGpuReference<T>.Unwrap(value);
         if (value is not IValidationReference reference || !ReferenceEquals(reference.Device, _context.Device))
         {
             throw new ArgumentException("Validation: null, foreign, or unvalidated shader reference.", nameof(value));

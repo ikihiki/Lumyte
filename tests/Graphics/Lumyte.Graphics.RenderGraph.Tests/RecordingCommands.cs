@@ -2,7 +2,7 @@ using Lumyte.Graphics.Abstractions;
 
 namespace Lumyte.Graphics.RenderGraph.Tests;
 
-internal sealed class RecordingCommands : IGraphicsCommandBuffer
+internal class RecordingCommands : IGraphicsCommandBuffer
 {
     public CommandBufferState State { get; private set; }
 
@@ -35,11 +35,13 @@ internal sealed class RecordingCommands : IGraphicsCommandBuffer
 
     public IComputeEncoder BeginComputePass(ComputePassDesc desc) => throw new NotSupportedException();
 
-    public void Finish() => State = CommandBufferState.Executable;
+    public virtual void Finish() => State = CommandBufferState.Executable;
 
-    public void Dispose() => State = CommandBufferState.Disposed;
+    public virtual void Dispose() => State = CommandBufferState.Disposed;
 
     internal void Complete() => State = CommandBufferState.Completed;
 
     internal void Submit() => State = CommandBufferState.Submitted;
+
+    internal void Fault() => State = CommandBufferState.Faulted;
 }

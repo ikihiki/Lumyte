@@ -13,4 +13,6 @@ public sealed record ClipElement2D(Path2D Path, Matrix3x2 Transform, FillRule2D 
 
     /// <summary>Gets a value indicating whether this rectangle partitions whole pixels by device-space center membership rather than antialiased coverage.</summary>
     public bool IsOwnership { get; init; }
+
+    internal bool IsDeviceSpace { get; init; }
 }

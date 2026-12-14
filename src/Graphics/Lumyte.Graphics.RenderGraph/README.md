@@ -19,7 +19,7 @@ graph.AddPass("copy", context => context.Commands.CopyTexture(
     .UseTexture(output, TextureState.CopyDestination, new(PipelineStage.Copy, ResourceAccess.CopyWrite), discard: true);
 graph.MarkOutput(output);
 using CompiledRenderGraph plan = graph.Compile();
-// await plan.RecordAsync(commands); commands.Finish(); Queue.Submit / Wait は呼出側が行う。
+// await plan.ExecuteAsync(); // command生成・送信・GPU完了待ちは内部管理。
 ```
 
 取込み元は借用です。Compileで作者を閉じても、生成済み計画の寿命は独立します。未使用pass/allocationの除去、同期、静的ビュー予算4096、callbackの所属と終了、GPU退役までの保持、解放失敗のretryは共通engineと同じ検査を使います。ビューは正確なrecipeをUseTexture/UseTextureViewへ宣言し、計画から借用します。

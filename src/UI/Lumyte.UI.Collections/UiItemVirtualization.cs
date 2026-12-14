@@ -1,3 +1,5 @@
+using Lumyte.Virtualization;
+
 namespace Lumyte.UI.Collections;
 
 /// <summary>Opt-in uniform item geometry with bounded overscan.</summary>
@@ -40,14 +42,5 @@ public sealed record UiItemVirtualization
     }
 
     internal (int Start, int End) Range(int count, float offset, float viewport)
-    {
-        if (viewport <= 0 || count == 0)
-        {
-            return (0, 0);
-        }
-
-        double first = Math.Floor((double)offset / ItemExtent);
-        double end = Math.Ceiling(((double)offset + viewport) / ItemExtent);
-        return ((int)Math.Clamp(first - Overscan, 0, count), (int)Math.Clamp(end + Overscan, 0, count));
-    }
+        => VirtualIndexRange.Calculate(count, ItemExtent, offset, Math.Max(0, viewport), Overscan);
 }

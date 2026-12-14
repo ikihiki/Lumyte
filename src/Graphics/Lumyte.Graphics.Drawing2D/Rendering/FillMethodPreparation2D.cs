@@ -1,0 +1,3 @@
+namespace Lumyte.Graphics.Drawing2D;
+
+internal sealed record FillMethodPreparation2D(double GeometryMilliseconds, double CandidatesMilliseconds, double CommonMilliseconds, double BuffersMilliseconds, int GeometryHits, int GeometryBuilds, long GeometryCpuBytes, long GeometryUploadBytes, long FrameUploadBytes, int RowHits, int RowBuilds, StrokePreparationProfile2D CommonPreparation, int RowPlanHits = 0, int RowPlanBuilds = 0, int StrokePlacementHits = 0, int StrokeShapeHits = 0, int StrokeShapeBuilds = 0, long StrokeShapeCpuBytes = 0, int ScanlineEvictions = 0, int ScanlineCompactions = 0, int StrokeRegionBuilds = 0);

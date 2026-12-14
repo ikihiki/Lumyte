@@ -42,7 +42,11 @@ public sealed record ArgumentTableBindingLimits
     /// <summary>Gets the combined cost per sampler binding.</summary>
     public uint SamplerBindingWeight { get; init; } = 1;
 
-    /// <summary>Gets the combined cost per buffer binding; zero represents device-address buffers.</summary>
+    /// <summary>Gets a value indicating whether registered buffer slices are referenced by device address.</summary>
+    /// <remarks>Addressed slices still obey the registered range alignment and size limits.</remarks>
+    public bool UsesBufferDeviceAddresses { get; init; }
+
+    /// <summary>Gets the combined cost per buffer binding.</summary>
     public uint BufferBindingWeight { get; init; } = 1;
 
     /// <summary>Gets the combined cost per active color attachment.</summary>

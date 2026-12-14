@@ -9,7 +9,7 @@ namespace Lumyte.Graphics.Tests;
 /// <summary>Checks outstanding frames cannot borrow the same pooled rectangle storage.</summary>
 public sealed class RectanglePoolTests
 {
-    /// <summary>Checks bounded idle reuse and outstanding-frame isolation without native execution.</summary>
+    /// <summary>Checks that unrecorded preparations release capacity for reuse and outstanding preparations remain isolated.</summary>
     /// <returns>The asynchronous preparation checks.</returns>
     [Fact]
     public async Task ReturnsOnlyCompletedUsesAsync()
@@ -17,6 +17,7 @@ public sealed class RectanglePoolTests
         using var device = new CpuGraphicsDevice();
         await CheckAsync(device);
         Assert.Equal(0, device.Counters.Submissions);
+        Assert.Equal(0, device.Counters.LiveResources);
     }
 
     private static async Task CheckAsync(IGraphicDevice native)
@@ -54,7 +55,8 @@ public sealed class RectanglePoolTests
                 outstanding.Add(await renderer.PrepareAsync(list, new() { View = view }));
             }
 
-            // Only three idle entries are retained; the fourth is newly allocated.
+            // Three idle pairs supply capacity for new private preparations.
+            // The fourth needs a new pair, and no prior payload was published.
             Assert.Equal(10, device.Buffers);
             renderer.Dispose();
         }

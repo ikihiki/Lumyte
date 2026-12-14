@@ -42,7 +42,7 @@ public sealed class GraphFrameTests
         using var texture = new DispatchTexture();
         RenderTargetBinding2D target = Target(graph, texture);
         var renderers = new DispatchRenderers();
-        using UiGraphFrame first = await UiGraphFrame.AppendAsync(graph, List(), target, new(graph), renderers.CreateTable());
+        using UiGraphFrame first = await UiGraphFrame.AppendAsync(null, graph, List(), target, new(graph), renderers.CreateTable());
         using var cancel = new CancellationTokenSource();
         var failing = new DispatchRenderers
         {
@@ -57,11 +57,11 @@ public sealed class GraphFrameTests
         };
         if (cancelled)
         {
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await UiGraphFrame.AppendAsync(graph, List(), target, new(graph), failing.CreateTable(), cancellationToken: cancel.Token));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await UiGraphFrame.AppendAsync(null, graph, List(), target, new(graph), failing.CreateTable(), cancellationToken: cancel.Token));
         }
         else
         {
-            await Assert.ThrowsAsync<InvalidOperationException>(async () => await UiGraphFrame.AppendAsync(graph, List(), target, new(graph), failing.CreateTable()));
+            await Assert.ThrowsAsync<InvalidOperationException>(async () => await UiGraphFrame.AppendAsync(null, graph, List(), target, new(graph), failing.CreateTable()));
         }
 
         Assert.All(failing.Batches, batch => Assert.Equal(1, batch.DisposeCount));
@@ -81,7 +81,7 @@ public sealed class GraphFrameTests
         using var other = new Graph(new DispatchDevice());
         using var texture = new DispatchTexture();
         var renderers = new DispatchRenderers();
-        await Assert.ThrowsAsync<ArgumentException>(async () => await UiGraphFrame.AppendAsync(graph, List(), Target(graph, texture), new(other), renderers.CreateTable()));
+        await Assert.ThrowsAsync<ArgumentException>(async () => await UiGraphFrame.AppendAsync(null, graph, List(), Target(graph, texture), new(other), renderers.CreateTable()));
         Assert.Empty(renderers.Batches);
         Append(other, adapter => adapter.AddPass("still borrowed", _ => { }).KeepAlive());
     }
@@ -97,7 +97,7 @@ public sealed class GraphFrameTests
         using var graph = new Graph(new DispatchDevice());
         using var texture = new DispatchTexture();
         var renderers = new DispatchRenderers();
-        using UiGraphFrame frame = await UiGraphFrame.AppendAsync(graph, List(), Target(graph, texture), new(graph), renderers.CreateTable());
+        using UiGraphFrame frame = await UiGraphFrame.AppendAsync(null, graph, List(), Target(graph, texture), new(graph), renderers.CreateTable());
         if (compileFailure)
         {
             Assert.Throws<InvalidOperationException>(() => Append(graph, adapter =>
@@ -111,8 +111,7 @@ public sealed class GraphFrameTests
         {
             Append(graph, adapter => adapter.AddPass("host failure", _ => throw new InvalidOperationException("Record failed.")).KeepAlive());
             using CompiledGraphicsPipeline plan = graph.Compile();
-            using var commands = new DispatchCommands();
-            Assert.Throws<InvalidOperationException>(() => plan.Record(commands));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => plan.ExecuteAsync().AsTask());
         }
 
         Assert.Equal(0, Assert.Single(renderers.Batches).DisposeCount);

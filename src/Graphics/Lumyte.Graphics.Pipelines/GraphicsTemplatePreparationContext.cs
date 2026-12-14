@@ -21,6 +21,8 @@ internal sealed class GraphicsTemplatePreparationContext
     /// <summary>Gets the borrowed device for instance-local preparation.</summary>
     public IGraphicDevice Device => CheckedInstance().Device ?? throw new InvalidOperationException("Preparation requires a device.");
 
+    internal bool HasSession => CheckedInstance().SessionAssets is not null;
+
     /// <summary>Resolves a declared image without exposing commands or authoring a pass.</summary>
     /// <param name="texture">The image symbol declared by this stage.</param>
     /// <returns>The borrowed allocation, valid through instance retirement.</returns>
@@ -104,6 +106,40 @@ internal sealed class GraphicsTemplatePreparationContext
     /// <param name="parameter">The declared parameter identity.</param>
     /// <returns>This instance's value.</returns>
     public T Parameter<T>(GraphicsTemplateParameter<T> parameter) => CheckedInstance().Parameter(parameter);
+
+    internal void OwnRecording(Func<IDisposable> create)
+    {
+        GraphicsPipelineTemplateInstance instance = CheckedInstance();
+        if (instance.RendererStorage is { } data)
+        {
+            instance.Own(data.ReserveRecording());
+        }
+
+        instance.Own(create());
+    }
+
+    internal T AcquireNative<T>(SessionSignature descriptor, long bytes, Func<T> create, Action<T> own)
+        where T : IDisposable
+    {
+        GraphicsPipelineTemplateInstance instance = CheckedInstance();
+        if (instance.RendererStorage is { } data)
+        {
+            var owner = new GraphicsRecordedNativeAllocation(data.ReserveRecording(checked(bytes + 128)));
+            instance.Own(owner);
+            T ownedValue = create();
+            owner.Value = ownedValue;
+            return ownedValue;
+        }
+
+        if (instance.SessionAssets is { } assets)
+        {
+            return assets.Acquire(descriptor, bytes, create);
+        }
+
+        T value = create();
+        own(value);
+        return value;
+    }
 
     internal void Close() => _active = false;
 

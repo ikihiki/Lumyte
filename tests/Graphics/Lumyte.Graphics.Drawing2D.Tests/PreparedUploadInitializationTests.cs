@@ -7,24 +7,29 @@ namespace Lumyte.Graphics.Drawing2D.Tests;
 public sealed class PreparedUploadInitializationTests
 {
     /// <summary>Every staging allocation is initialized once, including shared native-address storage.</summary>
-    /// <param name="target">The backend storage route.</param>
+    /// <param name="target">The compiled shader format, independent of device capabilities.</param>
+    /// <param name="addressed">Whether the device binds slices by address.</param>
+    /// <param name="alignment">The required range offset alignment.</param>
     /// <param name="partitioned">Whether each draw needs its own admitted native table.</param>
     /// <returns>The preparation completion.</returns>
     [Theory]
-    [InlineData(ShaderTarget.SpirV, false)]
-    [InlineData(ShaderTarget.Wgsl, false)]
-    [InlineData(ShaderTarget.SpirV, true)]
-    [InlineData(ShaderTarget.Wgsl, true)]
-    public async Task InitialInstructionWritesCoverWholeAllocationAsync(ShaderTarget target, bool partitioned)
+    [InlineData(ShaderTarget.SpirV, true, 1u, false)]
+    [InlineData(ShaderTarget.Wgsl, false, 1u, false)]
+    [InlineData(ShaderTarget.SpirV, true, 1u, true)]
+    [InlineData(ShaderTarget.Wgsl, false, 1u, true)]
+    [InlineData(ShaderTarget.Wgsl, true, 1u, false)]
+    [InlineData(ShaderTarget.SpirV, false, 1u, false)]
+    [InlineData(ShaderTarget.SpirV, true, 256u, false)]
+    public async Task InitialInstructionWritesCoverWholeAllocationAsync(ShaderTarget target, bool addressed, uint alignment, bool partitioned)
     {
         var device = new ProfilingDevice
         {
             Caps = new()
             {
                 ShaderTarget = target,
-                PreferDrawLocalArgumentTables = target == ShaderTarget.Wgsl,
+                PreferDrawLocalArgumentTables = !addressed,
                 MaxBufferSize = 1UL << 30,
-                ArgumentTableBindingLimits = new() { BuffersPerDraw = partitioned ? 2u : uint.MaxValue },
+                ArgumentTableBindingLimits = new() { UsesBufferDeviceAddresses = addressed, BufferRangeAlignment = alignment, BuffersPerDraw = partitioned ? 2u : uint.MaxValue },
             },
         };
         using var renderer = new Renderer2D(device, LegacyDrawRenderers2D.Create());
@@ -42,8 +47,8 @@ public sealed class PreparedUploadInitializationTests
         }
 
         using PreparedDraw2D prepared = await renderer.PrepareAsync(canvas.End(), new() { View = targetView });
-        Assert.Equal(target == ShaderTarget.SpirV && !partitioned ? 1 : 3, device.InstructionUploads.Count);
-        Assert.Equal(partitioned || target == ShaderTarget.Wgsl ? 3 : 1, device.Tables.Count);
+        Assert.Equal(addressed && alignment == 1 && !partitioned ? 1 : 3, device.InstructionUploads.Count);
+        Assert.Equal(partitioned || !addressed ? 3 : 1, device.Tables.Count);
         Assert.All(device.InstructionUploads, upload =>
         {
             Assert.Equal(0ul, upload.Offset);
@@ -65,18 +70,25 @@ public sealed class PreparedUploadInitializationTests
     }
 
     /// <summary>Fixed pages initialize every typed stream while registering the whole table within its native budget.</summary>
-    /// <param name="target">The backend storage route.</param>
+    /// <param name="target">The compiled shader format, independent of device capabilities.</param>
+    /// <param name="ordered">Whether instances blend in draw order.</param>
+    /// <param name="indexed">Whether texture references can vary within one draw.</param>
     /// <returns>The preparation completion.</returns>
     [Theory]
-    [InlineData(ShaderTarget.SpirV)]
-    [InlineData(ShaderTarget.Wgsl)]
-    public async Task FixedStreamsInitializeWholeAllocationsAsync(ShaderTarget target)
+    [InlineData(ShaderTarget.SpirV, true, true)]
+    [InlineData(ShaderTarget.Wgsl, false, false)]
+    [InlineData(ShaderTarget.Wgsl, true, true)]
+    [InlineData(ShaderTarget.SpirV, true, false)]
+    [InlineData(ShaderTarget.Dxil, false, true)]
+    public async Task FixedStreamsInitializeWholeAllocationsAsync(ShaderTarget target, bool ordered, bool indexed)
     {
         var device = new ProfilingDevice
         {
             Caps = new()
             {
                 ShaderTarget = target,
+                SupportsOrderedInstanceBlending = ordered,
+                SupportsNonUniformTextureIndexing = indexed,
                 MaxBufferSize = 1UL << 30,
                 ArgumentTableBindingLimits = new() { BuffersPerDraw = 7 },
             },
@@ -113,7 +125,7 @@ public sealed class PreparedUploadInitializationTests
         IArgumentTable owner = Assert.Single(commands.Events.OfType<IArgumentTable>().Distinct());
         Assert.All(device.ShaderValues.SelectMany(value => value.Values), value => Assert.Same(owner, ((IShaderReference)value.Reference!).Table));
         RecordedDrawRange[] ranges = commands.Events.OfType<RecordedDrawRange>().ToArray();
-        Assert.Equal(target == ShaderTarget.SpirV ? 1 : 24, ranges.Length);
+        Assert.Equal(ordered && indexed ? 1 : 24, ranges.Length);
         Assert.All(ranges, range =>
         {
             Assert.Same(owner, ProfilingDevice.Owner(range.Records));

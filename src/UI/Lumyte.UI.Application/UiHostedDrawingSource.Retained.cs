@@ -9,7 +9,7 @@ internal sealed partial class UiHostedDrawingSource
 {
     private ulong? _retainedGeneration;
 
-    internal DrawingSnapshot2D RecordRetainedFrame(ulong graphicsGeneration)
+    internal DrawingSnapshot2D RecordRetainedFrame(ulong graphicsGeneration, bool imageLayers = true)
     {
         BeginFrame();
         try
@@ -31,15 +31,15 @@ internal sealed partial class UiHostedDrawingSource
             {
                 Presentation presentation = item.Presentation;
                 UiWindowPresentationView view = item.View;
-                _recorded.Add(presentation, view);
                 if (!view.IsVisible)
                 {
+                    _current.Views.Add(presentation, new(view));
                     continue;
                 }
 
                 (presentation.Surface.VisualHost as UiVisualCoordinator)?.BeginRecord();
                 presentation.Drawing ??= presentation.Surface.CreateDrawingScene();
-                presentation.Drawing.UpdatePrepared();
+                presentation.Drawing.UpdatePrepared(imageLayers);
                 using DrawingSceneReadLease2D source = presentation.Drawing.Scene.Borrow();
                 var scale = Matrix3x2.CreateScale(view.Scale);
                 Matrix3x2 placement = Matrix3x2.CreateTranslation(view.BoundsInPresentation.X, view.BoundsInPresentation.Y) * scale;
@@ -60,10 +60,15 @@ internal sealed partial class UiHostedDrawingSource
                 {
                     DrawingSceneClip2D[] clips = [new(presentation.DrawingClipPath!, FillRule2D.NonZero, scale),
                         .. entry.Clips.Select(clip => clip with { Transform = clip.Transform * placement })];
-                    entries.Add(entry with { Transform = entry.Transform * placement, Clips = clips });
+                    Matrix3x2 transform = entry.Transform * placement;
+                    entries.Add(entry with { Transform = transform, Clips = clips });
+                    if (entry.Visible && presentation.Drawing.ImageLayers.TryGetValue(entry.Node, out IUiImageLayerSource? layer))
+                    {
+                        _current.Layers.Add(new(layer, entries.Count, transform, LayerClip(clips)));
+                    }
                 }
 
-                CapturePresentation(presentation);
+                CapturePresentation(presentation, view);
             }
 
             // No mutable scene or UI reference crosses the asynchronous driver boundary.
@@ -76,4 +81,24 @@ internal sealed partial class UiHostedDrawingSource
             throw;
         }
     }
+
+    // Retained UI placement clips and window clips are axis-aligned rectangles.
+    private static Rect2D LayerClip(DrawingSceneClip2D[] clips)
+    {
+        float left = 0, top = 0, right = float.MaxValue, bottom = float.MaxValue;
+        foreach (DrawingSceneClip2D clip in clips)
+        {
+            Rect2D bounds = clip.Path.ControlBounds;
+            var start = Vector2.Transform(new(bounds.X, bounds.Y), clip.Transform);
+            var end = Vector2.Transform(new(bounds.X + bounds.Width, bounds.Y + bounds.Height), clip.Transform);
+            left = Math.Max(left, start.X);
+            top = Math.Max(top, start.Y);
+            right = Math.Min(right, end.X);
+            bottom = Math.Min(bottom, end.Y);
+        }
+
+        return new(left, top, Math.Max(0, right - left), Math.Max(0, bottom - top));
+    }
+
+    internal readonly record struct LayerPlacement(IUiImageLayerSource Source, int Index, Matrix3x2 Transform, Rect2D Clip);
 }

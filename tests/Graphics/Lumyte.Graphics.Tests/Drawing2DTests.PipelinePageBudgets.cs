@@ -60,9 +60,10 @@ public sealed partial class Drawing2DTests
             DrawList2D commands = canvas.End();
             DrawingRecordCompilation2D compiled = DrawingRecordCompiler2D.Compile(commands, new() { Description = description, LoadOp = AttachmentLoadOp.Clear }, device.Caps);
             Assert.True(compiled.Pages.Length > 1);
-            using DrawingRenderer2D renderer = new StandardDrawingPipelineBuilder2D().Build(device.Caps);
+            await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
+            using DrawingRenderer2D renderer = new StandardDrawingPipelineBuilder2D().Build(session);
             using var resources = new DrawingPipelineResources2D(device);
-            using var execution = new GraphicsPipelineBuilder(device);
+            using GraphicsPipelineBuilder execution = session.CreateBuilder();
             renderer.AppendTo(execution, commands, new() { Description = description, Image = new(target, TextureState.Undefined, default), LoadOp = AttachmentLoadOp.Clear }, resources);
             using CompiledGraphicsPipeline plan = execution.Compile();
             using IGraphicsCommandBuffer recording = device.CreateCommandBuffer(new());

@@ -5,12 +5,15 @@ namespace Lumyte.Graphics.Direct3D12;
 internal sealed unsafe partial class Direct3D12CommandBuffer : IGraphicsCommandBuffer
 {
     private readonly List<IDisposable> _bindings = [];
+    private readonly HashSet<Direct3D12ShaderBinding> _argumentBindings = [];
     private readonly Direct3D12Device _owner;
+    private readonly string? _label;
     private object? _active;
 
-    internal Direct3D12CommandBuffer(Direct3D12Device owner)
+    internal Direct3D12CommandBuffer(Direct3D12Device owner, string? label = null)
     {
         _owner = owner;
+        _label = label;
 
         Initialize();
     }
@@ -195,6 +198,11 @@ internal sealed unsafe partial class Direct3D12CommandBuffer : IGraphicsCommandB
             }
         }
 
+        if (_timingNames is not null)
+        {
+            MarkGpuTiming("render:" + (desc.Label ?? "unlabelled"));
+        }
+
         IRenderEncoder pass = BeginRenderNative(attachments, depth);
         _active = pass;
         return pass;
@@ -204,6 +212,11 @@ internal sealed unsafe partial class Direct3D12CommandBuffer : IGraphicsCommandB
     {
         RequireRecording();
         ArgumentNullException.ThrowIfNull(desc);
+        if (_timingNames is not null)
+        {
+            MarkGpuTiming("compute:" + (desc.Label ?? "unlabelled"));
+        }
+
         IComputeEncoder pass = BeginComputeNative();
         _active = pass;
         return pass;
@@ -237,6 +250,7 @@ internal sealed unsafe partial class Direct3D12CommandBuffer : IGraphicsCommandB
         }
 
         _bindings.Clear();
+        _argumentBindings.Clear();
         State = CommandBufferState.Disposed;
     }
 
@@ -255,6 +269,18 @@ internal sealed unsafe partial class Direct3D12CommandBuffer : IGraphicsCommandB
         if (State != CommandBufferState.Disposed)
         {
             State = success ? CommandBufferState.Completed : CommandBufferState.Faulted;
+            if (success)
+            {
+                RecordGpuTiming();
+            }
+        }
+    }
+
+    internal void KeepArgumentBinding(Direct3D12ShaderBinding binding)
+    {
+        if (_argumentBindings.Add(binding))
+        {
+            _bindings.Add(binding.Retain());
         }
     }
 

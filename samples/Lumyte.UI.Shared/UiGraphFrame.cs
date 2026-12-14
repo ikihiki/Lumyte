@@ -1,6 +1,7 @@
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Resources;
 using Lumyte.Resources.Graphics.Drawing2D;
 using Lumyte.Resources.Graphics.Drawing2D.RenderGraph;
@@ -36,13 +37,14 @@ internal sealed class UiGraphFrame : IDisposable
         }
     }
 
-    internal static async ValueTask<UiGraphFrame> AppendAsync(Graph graph, RenderGraphDrawList2D list, RenderTargetBinding2D target, DrawingGraphBindings2D bindings, DrawingCommandRenderers2D renderers, ResourceReference<Renderer2DResource>? reference = null, CancellationToken cancellationToken = default, DrawingTextureInput2D? frameTarget = null)
+    internal static async ValueTask<UiGraphFrame> AppendAsync(GraphicsPipelineSession? session, Graph graph, RenderGraphDrawList2D list, RenderTargetBinding2D target, DrawingGraphBindings2D bindings, DrawingCommandRenderers2D renderers, ResourceReference<Renderer2DResource>? reference = null, CancellationToken cancellationToken = default, DrawingTextureInput2D? frameTarget = null)
     {
         ArgumentNullException.ThrowIfNull(graph);
         if (reference is null && renderers.IsBuiltin && !list.HasCallbackEffects && frameTarget is { } nativeTarget)
         {
+            ArgumentNullException.ThrowIfNull(session);
             IGraphicDevice device = graph.Device ?? throw new InvalidOperationException("Drawing templates require a device.");
-            DrawingRenderer2D standard = new StandardDrawingPipelineBuilder2D().Build(device.Caps);
+            DrawingRenderer2D standard = new StandardDrawingPipelineBuilder2D().Build(session);
             var resources = new DrawingPipelineResources2D(device);
             try
             {

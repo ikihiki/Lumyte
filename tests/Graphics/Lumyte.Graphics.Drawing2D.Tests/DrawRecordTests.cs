@@ -22,13 +22,13 @@ public sealed class DrawRecordTests
     [InlineData(ShaderTarget.Dxil)]
     public void EveryBackendMatchesCanonicalWire(ShaderTarget target)
     {
-        foreach (int mode in new[] { 0, 1, 2, 3, 4, 6, 7 })
+        foreach (int mode in new[] { 0, 1, 2, 3, 4, 6, 7, 8, 9 })
         {
-            string variant = mode switch { 0 => "-basic", 1 => "-mask", 2 => "-image", 4 => "-solid", 6 => "-image-small", 7 => "-image-medium", _ => string.Empty };
+            string variant = mode switch { 0 => "-basic", 1 => "-mask", 2 => "-image", 4 => "-solid", 6 => "-image-small", 7 => "-image-medium", 8 => "-leaf", 9 => "-stroke", _ => string.Empty };
             foreach (string stage in new[] { "vertex", "fragment" })
             {
                 var artifact = ShaderArtifact.LoadEmbedded(typeof(Renderer2D).Assembly, "Lumyte.Drawing2D.draw-records" + variant + "-" + stage + ".lshader");
-                DrawRecordAbi2D.Validate(artifact, target, mode);
+                DrawRecordAbi2D.Validate(artifact, new DeviceCaps { ShaderTarget = target }, mode);
                 var layout = ShaderDataLayout.Data(artifact, target, "DrawRecord2D");
                 DrawRecord2D recordProbe = default;
                 layout.ValidateTransferLayout(96, ShaderTransfer.Fields(in recordProbe), "DrawRecord2D");

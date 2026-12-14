@@ -10,6 +10,20 @@ namespace Lumyte.Graphics.Drawing2D.Tests;
 /// <summary>Checks fixture-scoped pipeline reuse without sharing graph-local storage.</summary>
 public sealed class SharedDrawingResourceTests
 {
+    /// <summary>Concurrent preparations share only the validated, device-independent shader.</summary>
+    [Fact]
+    public void EmbeddedArtifactsShareValidationAndKeepExtractedCodePrivate()
+    {
+        var artifacts = new ShaderArtifact[8];
+        Parallel.For(0, artifacts.Length, i => artifacts[i] = DrawingShaders2D.Get("rectangles-vertex"));
+        Assert.All(artifacts, artifact => Assert.Same(artifacts[0], artifact));
+        Assert.NotSame(artifacts[0], DrawingShaders2D.Get("rectangles-fragment"));
+        byte[] code = artifacts[0].GetTarget(ShaderTarget.SpirV).Code;
+        byte original = code[0];
+        code[0] ^= 0xff;
+        Assert.Equal(original, artifacts[1].GetTarget(ShaderTarget.SpirV).Code[0]);
+    }
+
     /// <summary>Separate renders share fixed pipelines but return all private storage and ownership.</summary>
     /// <returns>The asynchronous preparations.</returns>
     [Fact]

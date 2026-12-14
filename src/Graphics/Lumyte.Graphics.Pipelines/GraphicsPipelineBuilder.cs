@@ -16,6 +16,8 @@ public partial class GraphicsPipelineBuilder : IDisposable
     private Dictionary<RuntimeTypeHandle, object?>? _extensionStates;
     private List<IGraphicsPipelineLifetime>? _lifetimes;
     private int _creatingExtension;
+    private int _sessionDeclaration;
+    private int _sessionInvocation;
     private bool _closed;
     private bool _faulted;
     private bool _compiling;
@@ -48,6 +50,26 @@ public partial class GraphicsPipelineBuilder : IDisposable
 
     /// <summary>Gets a value indicating whether this graph accepts preparation, ownership and pass declarations.</summary>
     public bool IsBuilding => !_closed && !_faulted && !_compiling;
+
+    internal GraphicsPipelineSession? Session { get; set; }
+
+    internal GraphicsPipelineSessionScope? SessionScope { get; set; }
+
+    internal HashSet<GraphicsPipelineSessionScope> SessionScopes { get; } = [];
+
+    internal Dictionary<object, PipelineShaderResourceOwner> ScopedShaderOwners { get; } = [];
+
+    internal ArgumentTableSessionCache? SessionTables { get; set; }
+
+    internal GraphicsSessionAssets? SessionAssets { get; set; }
+
+    internal GraphicsRendererStorage? RendererStorage { get; set; }
+
+    internal object? SessionDefinition { get; set; }
+
+    internal SessionSignature DeclarationScope { get; set; }
+
+    internal bool SessionOwned { get; set; }
 
     internal PipelineShaderResourceOwner? ShaderResourceOwner { get; set; }
 
@@ -258,7 +280,7 @@ public partial class GraphicsPipelineBuilder : IDisposable
         where T : unmanaged
     {
         EnsureBuilding();
-        return _resources.OfType<GraphicsPipelineBuffer<T>>().FirstOrDefault(resource => ReferenceEquals(resource.Allocation, buffer)) ?? ImportBuffer(buffer, initialScope, name);
+        return FindImported<GraphicsPipelineBuffer<T>>(buffer) ?? ImportBuffer(buffer, initialScope, name);
     }
 
     /// <summary>Reuses imported shader data or imports it without changing transfer provenance.</summary>
@@ -271,7 +293,7 @@ public partial class GraphicsPipelineBuilder : IDisposable
         where T : struct, IShaderArguments
     {
         EnsureBuilding();
-        return _resources.OfType<GraphicsPipelineShaderDataBuffer<T>>().FirstOrDefault(resource => ReferenceEquals(resource.Allocation, buffer)) ?? ImportShaderDataBuffer(buffer, initialScope, name);
+        return FindImported<GraphicsPipelineShaderDataBuffer<T>>(buffer) ?? ImportShaderDataBuffer(buffer, initialScope, name);
     }
 
     /// <summary>Declares an uninitialized temporary texture, allocated only if used by live work.</summary>
@@ -488,7 +510,7 @@ public partial class GraphicsPipelineBuilder : IDisposable
     {
         EnsureBuilding();
         ArgumentNullException.ThrowIfNull(sampler);
-        GraphicsPipelineSampler? existing = _resources.OfType<GraphicsPipelineSampler>().FirstOrDefault(resource => ReferenceEquals(resource.Key, sampler));
+        GraphicsPipelineSampler? existing = FindImported<GraphicsPipelineSampler>(sampler);
         if (existing is not null)
         {
             return existing;
@@ -496,6 +518,7 @@ public partial class GraphicsPipelineBuilder : IDisposable
 
         var created = new GraphicsPipelineSampler(this, sampler);
         _resources.Add(created);
+        IndexResource(created);
         return created;
     }
 
@@ -503,7 +526,7 @@ public partial class GraphicsPipelineBuilder : IDisposable
     {
         EnsureBuilding();
         ArgumentNullException.ThrowIfNull(desc);
-        GraphicsPipelineSampler? existing = _resources.OfType<GraphicsPipelineSampler>().FirstOrDefault(resource => resource.Key is SamplerDesc value && value == desc);
+        GraphicsPipelineSampler? existing = _resources.OfType<GraphicsPipelineSampler>().FirstOrDefault(resource => resource.Key is SamplerDesc value && value == desc && (RendererStorage is { RetainedMode: true } || resource.RendererStorage is { RetainedMode: true } ? ReferenceEquals(resource.RendererStorage, RendererStorage) : true));
         if (existing is not null)
         {
             return existing;
@@ -511,7 +534,22 @@ public partial class GraphicsPipelineBuilder : IDisposable
 
         var created = new GraphicsPipelineSampler(this, desc);
         _resources.Add(created);
+        IndexResource(created);
         return created;
+    }
+
+    internal int NextSessionDeclaration() => _sessionDeclaration++;
+
+    internal int NextSessionInvocation() => _sessionInvocation++;
+
+    internal SessionSignature SessionResourceKey(GraphicsPipelineResource resource)
+    {
+        using var signature = new SessionSignatureBuilder("resource/v1");
+        signature.AddReference(SessionDefinition);
+        signature.Add(resource is GraphicsPipelineSampler ? default : resource.SessionDeclaration);
+        signature.AddReference(resource.GetType());
+        resource.AppendSessionDescriptor(signature);
+        return signature.Finish();
     }
 
     private static void ValidateName(string name)
@@ -749,7 +787,7 @@ public partial class GraphicsPipelineBuilder : IDisposable
         EnsureBuilding();
         ArgumentNullException.ThrowIfNull(allocation);
         GraphicsPipelineValidation.Scope(scope, required: true);
-        GraphicsPipelineResource? existing = _resources.FirstOrDefault(resource => ReferenceEquals(resource.Allocation, allocation));
+        GraphicsPipelineResource? existing = FindImported(allocation);
         if (existing is not null)
         {
             if (existing is not TResource typed || (typed.LocalPassOwner is not null && !ReferenceEquals(typed.LocalPassOwner, pass)))
@@ -800,6 +838,7 @@ public partial class GraphicsPipelineBuilder : IDisposable
         }
 
         _resources.Add(resource);
+        IndexResource(resource);
     }
 
     private string ResourceName(string? name)

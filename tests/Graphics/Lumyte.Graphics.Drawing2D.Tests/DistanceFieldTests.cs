@@ -8,6 +8,43 @@ namespace Lumyte.Graphics.Drawing2D.Tests;
 /// <summary>Checks the linear-data and transform contracts for distance-field masks.</summary>
 public sealed class DistanceFieldTests
 {
+    /// <summary>Coverage channels and sampler bindings retain the GPU mask encoding.</summary>
+    /// <param name="channel">The precomputed coverage channel.</param>
+    /// <param name="bind">Whether to supply a sampler.</param>
+    /// <param name="encoded">Expected shader sampling bits.</param>
+    [Theory]
+    [InlineData(CoverageChannel2D.Red, false, 2)]
+    [InlineData(CoverageChannel2D.Green, false, 3)]
+    [InlineData(CoverageChannel2D.Red, true, 6)]
+    [InlineData(CoverageChannel2D.Green, true, 7)]
+    public void CoverageChannelCompilesToSamplingBits(CoverageChannel2D channel, bool bind, int encoded)
+    {
+        using var atlas = new DispatchTexture { Format = TextureFormat.Rg8Unorm };
+        using IGraphicsTextureView view = atlas.CreateView();
+        using var sampler = new DispatchSampler();
+        var pattern = new ImagePattern2D { View = view, Source = new(0, 0, 8, 8) };
+        var ink = PaintGraph2D.Solid(new(1, 0, 0, 1));
+        var paint = PaintGraph2D.CoverageMask(pattern, channel, ink, bind ? sampler : null, immutableContent: true);
+        DistanceFieldPaintNode2D mask = Assert.IsType<DistanceFieldPaintNode2D>(paint.Root);
+        Assert.Equal(channel, mask.CoverageChannel);
+        Assert.True(mask.ImmutableSource);
+        Assert.Throws<ArgumentException>(() => PaintGraph2D.DistanceField(pattern, 4, ink));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PaintGraph2D.CoverageMask(pattern, (CoverageChannel2D)22, ink));
+
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        canvas.FillRect(pattern.Source, paint);
+        var program = new DrawingProgram2D(null, new()
+        {
+            Description = new TextureDesc { Width = 16, Height = 16, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.RenderAttachment },
+            PixelScale = 1,
+        });
+        program.Compile(Assert.Single(canvas.End().Commands));
+        DrawingInstruction instruction = Assert.Single(program.Instructions, item => item.Kind == 15);
+        Assert.Equal(encoded, instruction.D.W);
+        Assert.Equal(bind, program.Samplers.Contains(sampler));
+    }
+
     /// <summary>Distance fields snapshot source geometry and force raw linear atlas sampling.</summary>
     [Fact]
     public void DistanceFieldSnapshotsAtlasGeometryAndPreservesPaintSharing()

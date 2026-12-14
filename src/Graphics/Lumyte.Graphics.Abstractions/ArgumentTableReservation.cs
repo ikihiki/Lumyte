@@ -48,9 +48,47 @@ public sealed class ArgumentTableReservation
 
     internal ArgumentTablePlan Owner => _owner;
 
-    internal ArgumentTableReservation Operation => _operation?.Operation ?? this;
+    internal ArgumentTableReservation Operation
+    {
+        get
+        {
+            ArgumentTableReservation root = this;
+            while (root._operation is { } next)
+            {
+                root = next;
+            }
 
-    internal ArgumentTableReservation TableGroup => _tableGroup?.TableGroup ?? this;
+            ArgumentTableReservation current = this;
+            while (current._operation is { } next && !ReferenceEquals(next, root))
+            {
+                current._operation = root;
+                current = next;
+            }
+
+            return root;
+        }
+    }
+
+    internal ArgumentTableReservation TableGroup
+    {
+        get
+        {
+            ArgumentTableReservation root = this;
+            while (root._tableGroup is { } next)
+            {
+                root = next;
+            }
+
+            ArgumentTableReservation current = this;
+            while (current._tableGroup is { } next && !ReferenceEquals(next, root))
+            {
+                current._tableGroup = root;
+                current = next;
+            }
+
+            return root;
+        }
+    }
 
     /// <summary>Requests this exact immutable view object, without merging distinct caller-owned views.</summary>
     /// <param name="view">The borrowed sampled view.</param>
@@ -331,6 +369,8 @@ public sealed class ArgumentTableReservation
     {
         ValidateCollecting();
         ArgumentNullException.ThrowIfNull(resolved);
-        _requests.Add(new(resolve, reference => resolved((IGpuRef<T>)reference)));
+        _requests.Add(new(resolve, reference => resolved(_owner.SessionCache is null
+            ? (IGpuRef<T>)reference
+            : new ScopedGpuReference<T>((IGpuRef<T>)reference, ValidateMaterialized))));
     }
 }

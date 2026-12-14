@@ -25,7 +25,7 @@ public sealed partial class UiApplication
         target.ProfileKey = default;
         if (!UiApplicationProfiling.Log.IsEnabled())
         {
-            return DrawFrameAsync(target, target.Source.RecordRetainedFrame(GraphicsGeneration));
+            return DrawFrameAsync(target, target.Source.RecordRetainedFrame(GraphicsGeneration, Driver.SupportsImageLayers));
         }
 
         Activity? previous = Activity.Current;
@@ -61,7 +61,7 @@ public sealed partial class UiApplication
             {
                 try
                 {
-                    scene = target.Source.RecordRetainedFrame(GraphicsGeneration);
+                    scene = target.Source.RecordRetainedFrame(GraphicsGeneration, Driver.SupportsImageLayers);
                 }
                 catch (Exception error)
                 {

@@ -5,6 +5,32 @@ namespace Lumyte.Maps.Session.Tests;
 /// <summary>Viewport label margins and projection-independent half-open ownership.</summary>
 public sealed class MapLabelBoundaryTests
 {
+    /// <summary>Style replacement invalidates labels atomically and rejects incompatible schemas.</summary>
+    /// <returns>The actual adopted-tile style-switch assertions.</returns>
+    [Fact]
+    public async Task StyleReplacementUpdatesLabelsWithoutReloadingAsync()
+    {
+        await using LabelBoundaryScene scene = await LabelBoundaryScene.CreateAsync(0, new(512, 512));
+        scene.Map.SetCamera(new(-90, -66.51326044311186, 1));
+        _ = scene.Record();
+        Assert.Equal(1, scene.Map.LastRecordedLabels);
+        int adopted = scene.Map.PublishedTiles;
+        ulong revision = scene.Map.DisplayRevision;
+        var empty = new MapStyle("boundary", "empty", new(1, 1, 1, 1), []);
+        scene.Map.SetStyle(empty);
+        Assert.True(scene.Map.DisplayRevision > revision);
+        Assert.Equal(1, scene.Record().Count);
+        Assert.Equal(0, scene.Map.LastRecordedLabels);
+        Assert.Equal(adopted, scene.Map.PublishedTiles);
+        revision = scene.Map.DisplayRevision;
+        scene.Map.SetStyle(empty);
+        Assert.Equal(revision, scene.Map.DisplayRevision);
+        Assert.Throws<ArgumentException>(() => scene.Map.SetStyle(new("wrong", "v1", new(1, 1, 1, 1), [])));
+        Assert.Equal(revision, scene.Map.DisplayRevision);
+        scene.Map.BeginStop();
+        Assert.Throws<InvalidOperationException>(() => scene.Map.SetStyle(empty));
+    }
+
     /// <summary>Fixed, finite and spatial modes retain ink extending from an offscreen owner.</summary>
     /// <param name="mode">Fixed, finite or spatial selection.</param>
     /// <returns>The panning assertions.</returns>

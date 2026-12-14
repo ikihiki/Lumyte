@@ -1,4 +1,5 @@
 using Lumyte.Graphics.Abstractions;
+using Lumyte.Graphics.Pipelines;
 using Xunit;
 
 namespace Lumyte.UI.Application.Tests;
@@ -6,6 +7,111 @@ namespace Lumyte.UI.Application.Tests;
 /// <summary>Checks actual presenter frames return intermediate resources only after their complete lifetime.</summary>
 public sealed class IntermediateTexturePoolTests
 {
+    /// <summary>Checks a preview error quarantines only work that entered the native queue without a receipt.</summary>
+    /// <param name="insideQueue">Whether submission fails inside the queue or during recording.</param>
+    /// <returns>The verification.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PreviewFailurePreservesQueueBoundaryAsync(bool insideQueue)
+    {
+        var factory = new Factory();
+        using var pool = new UiIntermediateTexturePool(factory.Create);
+        var queue = new RetainedFrameFixture.FailingQueue();
+        await using var session = new GraphicsPipelineSession(RetainedFrameFixture.CreatePreviewDevice(queue), new GraphicsSessionLayoutBuilder().Build(), new());
+        var frame = new UiHostPresenter.Frame(Guid.Empty)
+        {
+            Intermediate = pool.Rent(10, 10, TextureFormat.Rgba8Srgb),
+            Image = new Image(),
+        };
+        Task reacquire = frame.WaitForImageReturnAsync().AsTask();
+        await Assert.ThrowsAsync<ArithmeticException>(() => frame.SubmitPreviewAsync(async attempt =>
+        {
+            GraphicsPipelineSubmission receipt = await session.SubmitAsync(new PreviewDefinition(insideQueue), 0, attempt: attempt);
+            return new(receipt.Completion);
+        }).AsTask());
+        frame.Intermediate.Discard();
+        Assert.Equal(GraphicsSubmissionState.NotSubmitted, frame.CompositionState);
+        Assert.Equal(insideQueue ? GraphicsSubmissionState.Unknown : GraphicsSubmissionState.NotSubmitted, frame.PreviewState);
+        Assert.Equal(insideQueue, queue.Commands is not null);
+        await frame.DrainAsync();
+        if (insideQueue)
+        {
+            Assert.Throws<InvalidOperationException>(frame.Dispose);
+            Assert.Equal(0, Assert.Single(factory.Created).Disposals);
+            queue.Commands!.Complete();
+            frame.ConfirmDeviceRetirement();
+        }
+
+        frame.Dispose();
+        frame.Finished.SetResult();
+        Assert.Equal(1, Assert.Single(factory.Created).Disposals);
+        if (insideQueue)
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => reacquire);
+        }
+        else
+        {
+            await reacquire.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    /// <summary>Checks preview work retains the target even when the UI submission failed.</summary>
+    /// <param name="presented">Whether the UI submission reached the queue too.</param>
+    /// <returns>The verification.</returns>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PreviewOwnsTheIntermediateThroughCompletionAsync(bool presented)
+    {
+        var factory = new Factory();
+        using var pool = new UiIntermediateTexturePool(factory.Create);
+        var preview = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var frame = new UiHostPresenter.Frame(Guid.Empty)
+        {
+            Intermediate = pool.Rent(10, 10, TextureFormat.Rgba8Srgb),
+            PreviewCompletion = preview.Task,
+            Submission = presented ? new Submission() : null,
+            Image = presented ? new Image() : null,
+        };
+        Task drain = frame.DrainAsync().AsTask();
+        Assert.False(drain.IsCompleted);
+        Assert.Throws<InvalidOperationException>(frame.Dispose);
+        Assert.Equal(0, pool.IdleCount);
+        preview.SetResult();
+        await drain.WaitAsync(TimeSpan.FromSeconds(5));
+        frame.Dispose();
+        Assert.Equal(1, pool.IdleCount);
+    }
+
+    /// <summary>Checks failed preview cleanup cannot recycle the target or block confirmed device retirement.</summary>
+    /// <param name="presented">Whether the later submission can confirm the preview is no longer reading the target.</param>
+    /// <returns>The verification.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FailedPreviewQuarantinesTheIntermediateAsync(bool presented)
+    {
+        var factory = new Factory();
+        using var pool = new UiIntermediateTexturePool(factory.Create);
+        var frame = new UiHostPresenter.Frame(Guid.Empty)
+        {
+            Intermediate = pool.Rent(10, 10, TextureFormat.Rgba8Srgb),
+            PreviewCompletion = Task.FromException(new ArithmeticException()),
+            Submission = presented ? new Submission() : null,
+        };
+        await Assert.ThrowsAsync<ArithmeticException>(() => frame.DrainAsync().AsTask());
+        if (!presented)
+        {
+            Assert.Throws<InvalidOperationException>(frame.Dispose);
+            frame.ConfirmDeviceRetirement();
+        }
+
+        await frame.DrainAsync();
+        frame.Dispose();
+        Assert.Equal(0, pool.IdleCount);
+    }
+
     /// <summary>Checks one texture and view serve one hundred completed frames.</summary>
     /// <returns>The verification.</returns>
     [Fact]
@@ -46,6 +152,7 @@ public sealed class IntermediateTexturePoolTests
         var image = new Image { Gate = new() };
         var frame = new UiHostPresenter.Frame(Guid.Empty) { Intermediate = entry, Submission = submission, Image = image };
         Task drain = frame.DrainAsync().AsTask();
+        Task nextAcquire = frame.WaitForImageReturnAsync().AsTask();
         Assert.False(drain.IsCompleted);
         Assert.Throws<InvalidOperationException>(frame.Dispose);
         submission.Gate.SetResult();
@@ -57,7 +164,10 @@ public sealed class IntermediateTexturePoolTests
         frame.Own(new Cleanup(() => Assert.Equal(0, pool.IdleCount)));
         image.Gate.SetResult();
         await drain;
+        Assert.False(nextAcquire.IsCompleted);
         frame.Dispose();
+        frame.Finished.SetResult();
+        await nextAcquire.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(1, pool.IdleCount);
         simultaneous.Release();
         Assert.Equal(2, pool.IdleCount);
@@ -331,6 +441,17 @@ public sealed class IntermediateTexturePoolTests
             }
 
             cleanup();
+        }
+    }
+
+    private sealed class PreviewDefinition(bool insideQueue) : IGraphicsPipelineDefinition<int>
+    {
+        public void AppendTo(GraphicsPipelineBuilder builder, int input, CancellationToken cancellationToken = default)
+        {
+            if (!insideQueue)
+            {
+                throw new ArithmeticException("declare");
+            }
         }
     }
 

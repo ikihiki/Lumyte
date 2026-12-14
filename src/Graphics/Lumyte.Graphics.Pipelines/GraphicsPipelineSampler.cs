@@ -25,6 +25,8 @@ internal sealed class GraphicsPipelineSampler : GraphicsPipelineResource
 
     internal override bool InitiallyInitialized => true;
 
+    internal override void AppendSessionDescriptor(SessionSignatureBuilder signature) => signature.Add((SamplerDesc)Key);
+
     internal override IDisposable Create(IGraphicDevice device) => device.CreateSampler(_desc!);
 
     internal override void Validate(TextureState state, BarrierScope scope)

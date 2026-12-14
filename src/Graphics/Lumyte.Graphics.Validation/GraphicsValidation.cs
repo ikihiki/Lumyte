@@ -481,6 +481,14 @@ public sealed class GraphicsValidation
 
     internal void CancelRegistration(object child) => _parents.Remove(child);
 
+    internal void WarnArgumentOverwrite(object table, int kind, uint slot)
+    {
+        if (_uses.Values.Any(uses => uses.Contains(table)))
+        {
+            System.Diagnostics.Trace.TraceWarning($"Validation: argument descriptor overwrite (kind={kind}, slot={slot}); a recorded or in-flight command references this table. The write proceeds without synchronization or descriptor versioning.");
+        }
+    }
+
     private static ulong End(ulong offset, ulong size) => size == ulong.MaxValue ? ulong.MaxValue : checked(offset + size);
 
     private static bool Writes(ResourceAccess access) => (access & (ResourceAccess.CopyWrite | ResourceAccess.ShaderWrite | ResourceAccess.ColorWrite | ResourceAccess.DepthStencilWrite | ResourceAccess.HostWrite)) != 0;
@@ -535,10 +543,16 @@ public sealed class GraphicsValidation
         {
             if (!operation.MetadataWrite)
             {
-                if (!state.Metadata.TryGetValue(source, out IShaderReferenceMetadata? current) &&
-                    !source.TryGetDependencies(out current))
+                if (!state.Metadata.TryGetValue(source, out IShaderReferenceMetadata? current))
                 {
-                    throw new InvalidOperationException("Validation: shader buffer dependency metadata is unavailable or unknown.");
+                    if (source is IValidationShaderDependencySource ranged)
+                    {
+                        current = ranged.DependencySnapshot;
+                    }
+                    else if (!source.TryGetDependencies(out current))
+                    {
+                        throw new InvalidOperationException("Validation: shader buffer dependency metadata is unavailable or unknown.");
+                    }
                 }
 
                 if (current == null || !ReferenceEquals(current, operation.Value))

@@ -8,4 +8,7 @@ public static class MapTileSchemaIds
 
     /// <summary>The explicitly selected OpenMapTiles transportation/building/water subset.</summary>
     public const string OpenMapTilesBaseGeometry = "openmaptiles.base-geometry.v1";
+
+    /// <summary>The explicitly selected OpenMapTiles cartographic geometry and named-label subset.</summary>
+    public const string OpenMapTilesCartography = "openmaptiles.cartography.v1";
 }

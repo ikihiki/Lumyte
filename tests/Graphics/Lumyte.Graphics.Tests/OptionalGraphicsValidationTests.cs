@@ -177,8 +177,7 @@ public sealed class OptionalGraphicsValidationTests
             object revision = commit.Invoke(table, [2, 0u])!;
             validate.Invoke(table, [2, 0u, revision]);
             table.ReleaseBuffer(0);
-            System.Reflection.TargetInvocationException error = Assert.Throws<System.Reflection.TargetInvocationException>(() => validate.Invoke(table, [2, 0u, revision]));
-            Assert.IsType<InvalidOperationException>(error.InnerException);
+            validate.Invoke(table, [2, 0u, revision]); // Invalidated descriptor registrations warn without rejecting the call.
         }
         else
         {

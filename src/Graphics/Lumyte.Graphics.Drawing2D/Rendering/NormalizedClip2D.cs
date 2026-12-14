@@ -13,6 +13,7 @@ internal enum NormalizedClipKind2D
     Scissor,
     Analytic,
     SampleMask,
+    Vector,
 }
 
 internal sealed record NormalizedClip2D(NormalizedClipKind2D Kind, ScissorRect Bounds, Vector4 Samples, Vector4[] Mask)
@@ -36,6 +37,11 @@ internal sealed record NormalizedClip2D(NormalizedClipKind2D Kind, ScissorRect B
         if (width > 32768 || height > 32768)
         {
             throw new NotSupportedException("Clip normalization requires target dimensions at most 32768.");
+        }
+
+        if (target.RetainVectorClips && !pixelSpace)
+        {
+            return CreateVector(elements, target, full);
         }
 
         Matrix3x2 pixels = Matrix3x2.CreateScale(target.PixelScale) * Matrix3x2.CreateTranslation(-target.PixelOrigin);
@@ -319,6 +325,53 @@ internal sealed record NormalizedClip2D(NormalizedClipKind2D Kind, ScissorRect B
         }
 
         return new(NormalizedClipKind2D.SampleMask, maskBounds, default, mask);
+    }
+
+    private static NormalizedClip2D CreateVector(IReadOnlyList<ClipElement2D> elements, DrawingTargetInfo2D target, ScissorRect full)
+    {
+        var data = new List<Vector4> { new(elements.Count, 0, 0, 0) };
+        Matrix3x2 pixels = Matrix3x2.CreateScale(target.PixelScale) * Matrix3x2.CreateTranslation(-target.PixelOrigin);
+        int total = 0;
+        foreach (ClipElement2D element in elements)
+        {
+            if (element.IsOwnership)
+            {
+                throw new NotSupportedException("Canonical clips do not reinterpret device pixel ownership predicates.");
+            }
+
+            Matrix3x2 transform = element.Transform * pixels;
+            int header = data.Count;
+            data.Add(default);
+            int count = 0;
+            foreach (PathFlattening2D.Contour contour in PathFlattening2D.Flatten(element.Path, transform, element.IsDeviceSpace ? 1 : target.TessellationPrecision))
+            {
+                for (int i = 0; i < contour.Points.Count; i++)
+                {
+                    var a = Vector2.Transform(contour.Points[i], transform);
+                    var b = Vector2.Transform(contour.Points[(i + 1) % contour.Points.Count], transform);
+                    if (a == b)
+                    {
+                        continue;
+                    }
+
+                    if (++total > PathFlattening2D.MaximumEdges)
+                    {
+                        throw new NotSupportedException("Clip normalization exceeds the 65536 aggregate edge budget.");
+                    }
+
+                    ModelValidation2D.Finite(a.X, nameof(elements));
+                    ModelValidation2D.Finite(a.Y, nameof(elements));
+                    ModelValidation2D.Finite(b.X, nameof(elements));
+                    ModelValidation2D.Finite(b.Y, nameof(elements));
+                    data.Add(new(a.X, a.Y, b.X, b.Y));
+                    count++;
+                }
+            }
+
+            data[header] = new(count, (uint)element.Rule, element.UnionWithPrevious ? 1 : 0, element.IsDeviceSpace ? 1 : 0);
+        }
+
+        return new(NormalizedClipKind2D.Vector, full, default, data.ToArray());
     }
 
     private static int CenterIndex(double edge, uint extent) => (int)Math.Clamp(Math.Ceiling(edge - 0.5), 0, extent);

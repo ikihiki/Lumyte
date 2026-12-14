@@ -1,0 +1,313 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { extname, join, resolve, sep } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { PNG } from 'pngjs';
+import { browserGpuArguments, installBrowserGpuAudit, verifySoftwareWebGpu } from '../../graphics/browser-gpu.mjs';
+
+if (process.platform === 'linux' && !process.env.DISPLAY) throw new Error('Canvas presentation screenshots require DISPLAY: run xvfb-run -a node tools/docs/browser-tests/verify.mjs <site>.');
+
+const root = resolve(process.argv[2] || 'artifacts/documentation-site');
+const output = resolve('artifacts/documentation-browser-tests');
+if (root === output || root.startsWith(output + sep)) throw new Error('Evidence output must not contain the site root.');
+await rm(output, { recursive: true, force: true });
+await mkdir(output, { recursive: true });
+const policy = (await readFile(join(root, '_headers'), 'utf8')).split('\n').slice(1).filter(line => line.includes(':'));
+const headers = Object.fromEntries(policy.map(line => { const at = line.indexOf(':'); return [line.slice(0, at).trim(), line.slice(at + 1).trim()]; }));
+const types = { '.html':'text/html', '.js':'text/javascript', '.mjs':'text/javascript', '.css':'text/css', '.json':'application/json', '.wasm':'application/wasm', '.svg':'image/svg+xml', '.ico':'image/x-icon', '.woff':'font/woff', '.woff2':'font/woff2' };
+const server = createServer(async (request, response) => {
+    try {
+        let pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
+        if (pathname.endsWith('/')) pathname += 'index.html';
+        const file = resolve(root, '.' + pathname);
+        if (!file.startsWith(root + sep)) { response.writeHead(403).end(); return; }
+        const bytes = await readFile(file);
+        response.writeHead(200, { ...headers, 'Content-Type': types[extname(file)] || 'application/octet-stream', 'Cache-Control':'no-store' }).end(bytes);
+    } catch { if (!response.headersSent) response.writeHead(404); response.end(); }
+});
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+const origin = `http://127.0.0.1:${server.address().port}`;
+const profile = await mkdtemp(join(tmpdir(), 'lumyte-docs-browser-'));
+let browser, socket;
+const errors = [];
+const signalResults = [];
+try {
+    browser = spawn(process.env.CHROME || '/opt/google/chrome/chrome', ['--headless', '--enable-gpu', '--ignore-gpu-blocklist', '--no-sandbox', '--disable-dev-shm-usage', ...browserGpuArguments().filter(argument => argument !== '--disable-vulkan-surface'), '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio:['ignore','ignore','pipe'] });
+    let diagnostics = '', launchError;
+    browser.on('error', error => { launchError = error; });
+    browser.stderr.on('data', data => { diagnostics = (diagnostics + data).slice(-64000); });
+    const until = Date.now() + 30000;
+    let port;
+    while (!port && Date.now() < until) { if (launchError) throw launchError; port = /DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/u.exec(diagnostics)?.[1]; if (!port) await delay(100); }
+    assert.ok(port, diagnostics);
+    const tabs = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+    socket = new WebSocket(tabs.find(tab => tab.type === 'page').webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => { socket.addEventListener('open', resolve, {once:true}); socket.addEventListener('error', reject, {once:true}); });
+    let id = 0;
+    const pending = new Map();
+    socket.addEventListener('message', event => {
+        const message = JSON.parse(event.data);
+        if (message.id) {
+            const promise = pending.get(message.id); pending.delete(message.id);
+            if (message.error) promise?.reject(new Error(JSON.stringify(message.error))); else promise?.resolve(message.result);
+        }
+        if (message.method === 'Runtime.exceptionThrown') errors.push(message.params.exceptionDetails.exception?.description || message.params.exceptionDetails.text);
+        if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') errors.push(message.params.args.map(value => value.description || value.value).join(' '));
+        if (message.method === 'Log.entryAdded' && message.params.entry.level === 'error' && !message.params.entry.text.includes('404')) errors.push(message.params.entry.text);
+    });
+    async function call(method, params = {}) {
+        const requestId = ++id;
+        return await new Promise((resolve, reject) => {
+            const timer = setTimeout(() => { pending.delete(requestId); reject(new Error(`CDP timeout: ${method}`)); }, 120000);
+            pending.set(requestId, {
+                resolve: value => { clearTimeout(timer); resolve(value); },
+                reject: error => { clearTimeout(timer); reject(error); },
+            });
+            socket.send(JSON.stringify({id:requestId,method,params}));
+        });
+    }
+    async function evaluate(expression) {
+        const result = await call('Runtime.evaluate', {expression, awaitPromise:true, returnByValue:true});
+        if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
+        return result.result.value;
+    }
+    async function wait(expression, label) {
+        const deadline = Date.now() + 120000;
+        while (Date.now() < deadline) { if (await evaluate(expression)) return; await delay(100); }
+        throw new Error('Timed out: ' + label + '; errors: ' + errors.join('\n'));
+    }
+    async function verifySourceCode(source) {
+        const markdown = await readFile(source, 'utf8');
+        const expected = [...markdown.matchAll(/^```csharp\r?\n([\s\S]*?)^```/gmu)].map(match => match[1].replace(/\r\n/gu, '\n').trimEnd());
+        assert.ok(expected.length > 0, 'Source fixture must contain C# fences');
+        const actual = await evaluate(`Array.from(document.querySelectorAll('article pre code.language-csharp, article pre code.lang-csharp'), code => code.textContent.replace(/\\r\\n/g, '\\n').trimEnd())`);
+        assert.deepEqual(actual, expected, 'Rendered C# must match every original Markdown fence: ' + source);
+        assert.equal(await evaluate(`document.querySelector('article').textContent.includes('\\x60\\x60\\x60csharp')`), false, 'No literal fences may leak into the page');
+    }
+    async function verifySignals() {
+        for (const [page, id] of [['getting-started','counter'],['values','equality'],['computed','lazy'],['effects','observation'],['batching','coalesce']]) {
+            await call('Page.navigate', {url:origin+'/features/signals/'});
+            await wait(`document.readyState==='complete' && document.querySelector('button[data-example-src]')`, 'Signal page ' + page);
+            await verifySourceCode('docs/features/signals/README.md');
+            assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('article a[href^="#"]')).filter(a => a.hash.length > 1 && !document.getElementById(decodeURIComponent(a.hash.slice(1)))).map(a => a.getAttribute('href'))`), [], 'Signals section links must resolve on the same page');
+            assert.equal(await evaluate(`document.querySelectorAll('details.example-verification').length`), 5, 'All five scenarios must be folded on the same page');
+            assert.equal(await evaluate(`document.querySelector('details.example-verification')?.open`), false, 'Verification must be collapsed by default');
+            assert.equal(await evaluate(`document.querySelector('details.example-verification pre')?.checkVisibility()`), false, 'Verification code must not occupy reading space');
+            await evaluate(`document.querySelector('details.example-verification summary').click()`);
+            assert.ok(await evaluate(`document.querySelector('details.example-verification pre').checkVisibility()`), 'Verification remains available on request');
+            await evaluate(`document.querySelector('details.example-verification summary').click()`);
+            await wait(`Boolean(document.querySelector('.example-header'))`, 'Signals playground');
+            await evaluate(`document.querySelector('button[data-example-src*="%23${id}"]').closest('.example').scrollIntoView({block:'center'}); document.querySelector('button[data-example-src*="%23${id}"]').click()`);
+            const f = `document.querySelector('iframe')`;
+            const s = `${f}.contentWindow.signalDocumentationState`;
+            await wait(`(()=>{const status=${f}?.contentDocument?.querySelector('#status');if(status?.dataset.result==='failed')throw new Error(status.textContent);return status?.dataset.result==='ready';})()`, 'Signal runtime ' + id);
+            assert.equal(await evaluate(`${f}.contentWindow.navigator.gpu === undefined`), true, 'Signal examples must work without WebGPU');
+            async function activate(action) {
+                action = ({same:'同じ値を代入', increment:page === 'computed' ? 'count +1' : '+1', read:'派生値を読む', unsubscribe:'購読を解除', separate:'個別に更新', batch:'Batchで更新'})[action] || action;
+                await evaluate(`(()=>{const w=${f}.contentWindow; w.document.querySelector('button[data-action="${action}"]').click(); return w.documentationPending;})()`);
+            }
+            async function value(key) { return await evaluate(`${s}.Values[${JSON.stringify(key)}]`); }
+            if (page === 'getting-started') {
+                assert.equal(await value('count'),'0');
+                await activate('increment'); assert.equal(await value('count'),'1');
+                await evaluate(`document.querySelector('button[data-example-src*="%23${id}"]').closest('.example').scrollIntoView({block:'center'}); document.querySelector('button[data-example-src*="%23${id}"]').click()`);
+                await wait(`${s}?.Values.count==='0'`, 'Signal restart creates fresh state');
+                await call('Emulation.setDeviceMetricsOverride', {width:390,height:844,deviceScaleFactor:2,mobile:true});
+                assert.ok(await evaluate(`document.documentElement.scrollWidth<=innerWidth+1`), 'Signal card must fit mobile');
+                await call('Emulation.setDeviceMetricsOverride', {width:1024,height:900,deviceScaleFactor:1,mobile:false});
+            } else if (page === 'values') {
+                assert.equal(await value('Effect実行回数'),'1');
+                await activate('same'); assert.equal(await value('Effect実行回数'),'1');
+                await activate('increment'); assert.equal(await value('Effect実行回数'),'2');
+            } else if (page === 'computed') {
+                assert.equal(await value('計算回数'),'0');
+                await activate('read'); await activate('read'); assert.equal(await value('計算回数'),'1');
+                await activate('increment'); assert.equal(await value('計算回数'),'1');
+                await activate('read'); assert.equal(await value('計算回数'),'2'); assert.equal(await value('最後に読んだ派生値'),'4');
+            } else if (page === 'effects') {
+                await activate('increment'); await activate('unsubscribe'); await activate('increment');
+                assert.equal(await value('count'),'2'); assert.equal(await value('Effect実行回数'),'2');
+                assert.deepEqual(await evaluate(`${s}.Log`), ['count = 0','count = 1']);
+            } else {
+                await activate('separate'); await activate('batch');
+                assert.equal(await value('total'),'4');
+                assert.deepEqual(await evaluate(`${s}.Log`), ['total = 0','total = 1','total = 2','total = 4']);
+            }
+            assert.equal(await evaluate(`${f}.contentDocument.querySelector('canvas') === null`), true, 'Signals must not create a drawing surface');
+            signalResults.push({page, values:await evaluate(`${s}.Values`), webgpuAvailable:false});
+            console.log('Signals page verified without WebGPU:', page);
+        }
+        await call('Page.navigate', {url:origin+'/features/signals/'});
+        await wait(`document.readyState==='complete' && document.querySelectorAll('.example-header').length===5`, 'Five examples on one Signals page');
+        for (const id of ['counter', 'equality']) {
+            await evaluate(`document.querySelector('button[data-example-src*="%23${id}"]').closest('.example').scrollIntoView({block:'center'}); document.querySelector('button[data-example-src*="%23${id}"]').click()`);
+            await wait(`(()=>{const f=document.querySelector('button[data-example-src*="%23${id}"]').closest('.example').querySelector('iframe');return f?.contentWindow?.signalDocumentationState?.Values?.count==='0';})()`, 'Independent Signal example ' + id);
+        }
+        await evaluate(`(()=>{const f=document.querySelectorAll('.example iframe')[0];f.contentDocument.querySelector('button[data-action="+1"]').click();return f.contentWindow.documentationPending;})()`);
+        assert.equal(await evaluate(`document.querySelectorAll('.example iframe')[0].contentWindow.signalDocumentationState.Values.count`), '1');
+        assert.equal(await evaluate(`document.querySelectorAll('.example iframe')[1].contentWindow.signalDocumentationState.Values.count`), '0', 'Examples on one page must not share state');
+    }
+    const frame = index => `document.querySelectorAll('iframe')[${index}]`;
+    const state = index => evaluate(`${frame(index)}.contentWindow.documentationState`);
+    async function ready(index) {
+        await wait(`Boolean(${frame(index)})`, `iframe ${index} creation`);
+        await evaluate(`${frame(index)}.scrollIntoView({block:'center',behavior:'instant'})`);
+        await wait(`(()=>{const f=${frame(index)};const s=f?.contentDocument?.querySelector('#status');if(s?.dataset.result==='failed')throw new Error(s.textContent);return f?.contentWindow?.documentationState?.Frames>0;})()`, `example ${index}`);
+    }
+    async function bounds(index, selector = 'canvas') {
+        await evaluate(`${frame(index)}.scrollIntoView({block:'center',behavior:'instant'})`);
+        return evaluate(`(()=>{const f=${frame(index)}, a=f.getBoundingClientRect(), b=f.contentDocument.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:a.left+f.clientLeft+b.left,y:a.top+f.clientTop+b.top,width:b.width,height:b.height,scrollX,scrollY};})()`);
+    }
+    async function move(index, x, y) {
+        const b = await bounds(index);
+        await call('Input.dispatchMouseEvent', {type:'mouseMoved', x:b.x + x*b.width/320, y:b.y + y*b.height/180});
+    }
+    async function click(index, selector) {
+        const b = await bounds(index, selector);
+        const point = {x:b.x+b.width/2,y:b.y+b.height/2};
+        await call('Input.dispatchMouseEvent', {type:'mouseMoved',...point});
+        await call('Input.dispatchMouseEvent', {type:'mousePressed',button:'left',clickCount:1,...point});
+        await call('Input.dispatchMouseEvent', {type:'mouseReleased',button:'left',clickCount:1,...point});
+    }
+    async function capture(index, name) {
+        const b = await bounds(index);
+        await evaluate(`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))`);
+        const result = await call('Page.captureScreenshot', {format:'png',fromSurface:true});
+        const bytes = Buffer.from(result.data, 'base64');
+        await writeFile(join(output, name + '-viewport.png'), bytes);
+        const viewport = PNG.sync.read(bytes);
+        const css = await evaluate(`({width:innerWidth,height:innerHeight})`);
+        const ratio = viewport.width/css.width;
+        assert.ok(b.x>=0 && b.y>=0 && b.x+b.width<=css.width+1 && b.y+b.height<=css.height+1, JSON.stringify({bounds:b,viewport:css}));
+        const png = new PNG({width:Math.round(b.width*ratio),height:Math.round(b.height*ratio)});
+        PNG.bitblt(viewport,png,Math.round(b.x*ratio),Math.round(b.y*ratio),png.width,png.height,0,0);
+        await writeFile(join(output,name+'.png'),PNG.sync.write(png));
+        console.log(name, JSON.stringify({bounds:b,state:await state(index),errors}));
+        return (x,y) => [...png.data.subarray((Math.floor(y*png.height/180)*png.width+Math.floor(x*png.width/320))*4, (Math.floor(y*png.height/180)*png.width+Math.floor(x*png.width/320))*4+4)];
+    }
+    await call('Page.enable'); await call('Runtime.enable'); await call('Log.enable');
+    await call('Emulation.setDeviceMetricsOverride', {width:1024,height:900,deviceScaleFactor:1,mobile:false});
+    await call('Page.addScriptToEvaluateOnNewDocument', {source:`(${installBrowserGpuAudit.toString()})(globalThis); if(globalThis.GPUAdapter){const original=GPUAdapter.prototype.requestDevice;GPUAdapter.prototype.requestDevice=function(...args){const pending=Reflect.apply(original,this,args);pending.then(device=>device.addEventListener('uncapturederror',event=>console.error('WebGPU validation: '+event.error.message)));return pending;};}`});
+    await call('Page.addScriptToEvaluateOnNewDocument', {source: `
+        {
+            const audit = globalThis.documentationCanvasAudit = {webgpu:0,configure:0,acquire:0,readback:0,canvas2d:0};
+            const getContext = HTMLCanvasElement.prototype.getContext;
+            HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+                if (type === '2d' && globalThis.lumyteDocumentationKey) { audit.canvas2d++; throw new Error('Canvas2D fallback is forbidden'); }
+                if (type === 'webgpu') audit.webgpu++;
+                return Reflect.apply(getContext, this, [type, ...args]);
+            };
+            if (globalThis.GPUCanvasContext) {
+                for (const [method, counter] of [['configure','configure'],['getCurrentTexture','acquire']]) {
+                    const original = GPUCanvasContext.prototype[method];
+                    GPUCanvasContext.prototype[method] = function(...args) { audit[counter]++; return Reflect.apply(original,this,args); };
+                }
+            }
+            if (globalThis.GPUCommandEncoder) GPUCommandEncoder.prototype.copyTextureToBuffer = function() { audit.readback++; throw new Error('CPU texture readback is forbidden'); };
+        }
+    `});
+    await call('Page.addScriptToEvaluateOnNewDocument', {source:`
+        try { if (parent !== window && parent.location.pathname.startsWith('/features/signals/')) Object.defineProperty(navigator,'gpu',{value:undefined,configurable:true}); } catch {}
+    `});
+    await verifySignals();
+    await evaluate(`document.querySelector('iframe').scrollIntoView({block:'center',behavior:'instant'})`);
+    const signalScreenshot = await call('Page.captureScreenshot', {format:'png',fromSurface:true});
+    await writeFile(join(output, 'signals-playground.png'), Buffer.from(signalScreenshot.data,'base64'));
+    await call('Page.navigate', {url:origin+'/features/graphics/drawing2d/shapes/'});
+    await wait(`document.readyState==='complete' && document.querySelectorAll('button[data-example-src]').length===2`, 'two runnable blocks with the module loaded');
+    await verifySourceCode('docs/features/graphics/drawing2d/shapes.md');
+    await wait(`document.querySelectorAll('.example-header').length===2`, 'unified source and preview cards');
+    assert.ok(await evaluate(`Array.from(document.querySelectorAll('.example')).every(card => card.querySelector('.example-code pre code') && card.querySelector('.example-preview') && card.querySelector('.example-preview-header button[data-example-src]'))`), 'Each example must own its source, actions and preview');
+    assert.equal(await evaluate(`document.querySelectorAll('.example iframe').length`), 0, 'Wasm must remain on demand');
+    await evaluate(`document.querySelector('.example-code-toggle').click()`);
+    assert.equal(await evaluate(`document.querySelector('.example-code-toggle').getAttribute('aria-expanded')`), 'true');
+    await evaluate(`document.querySelector('.example-code-toggle').click()`);
+    assert.equal(await evaluate(`document.querySelector('.example-code-toggle').getAttribute('aria-expanded')`), 'false');
+    await verifySourceCode('docs/features/graphics/drawing2d/shapes.md');
+
+    await call('Browser.grantPermissions', {origin, permissions:['clipboardReadWrite','clipboardSanitizedWrite']});
+    await call('Page.bringToFront');
+    await call('Runtime.evaluate', {expression: `document.querySelector('.example-header button').click()`, userGesture:true});
+    await wait(`document.querySelector('.example-status').textContent.includes('コピーしました')`, 'copy source code');
+    assert.equal(await evaluate(`navigator.clipboard.readText()`), await evaluate(`document.querySelector('.example-code code').textContent`), 'Copy must include the complete original code');
+    await wait(`document.querySelector('#toc a') && !document.querySelector('#search-query').disabled`, 'DocFX navigation and search initialization');
+    assert.ok(await evaluate(`document.querySelector('#affix a') !== null`), 'DocFX must generate a page table of contents');
+    assert.ok(await evaluate(`['light','dark'].includes(document.documentElement.dataset.bsTheme)`), 'DocFX theme must initialize under CSP');
+    await evaluate(`document.querySelectorAll('button[data-example-src]')[0].click()`);
+    await ready(0);
+    assert.equal(await evaluate(`${frame(0)}.contentDocument.documentElement.dataset.theme`), await evaluate(`document.documentElement.dataset.bsTheme`), 'Preview theme must match the documentation');
+    await evaluate(`window.savedExampleFrame = document.querySelector('.example iframe'); document.querySelector('.example-code-toggle').click(); document.querySelector('.example-code-toggle').click()`);
+    assert.ok(await evaluate(`window.savedExampleFrame === document.querySelector('.example iframe')`), 'Folding code must not restart the running example');
+    await evaluate(`document.querySelector('.example').scrollIntoView({block:'start',behavior:'instant'})`);
+    const playgroundScreenshot = await call('Page.captureScreenshot', {format:'png',fromSurface:true});
+    await writeFile(join(output, 'playground-card.png'), Buffer.from(playgroundScreenshot.data, 'base64'));
+    let pixel = await capture(0, 'rectangle-initial');
+    let color = pixel(60,50); assert.ok(color[2]>180 && color[0]<80, `Expected blue rectangle: ${color}`);
+    await move(0,140,90);
+    await wait(`${frame(0)}.contentWindow.documentationState.X>139 && ${frame(0)}.contentWindow.documentationState.Y>89`, 'C# pointer state');
+    pixel = await capture(0, 'rectangle-moved');
+    color = pixel(180,120); assert.ok(color[2]>180 && color[0]<80, `Moved rectangle pixel: ${color}`);
+    color = pixel(60,50); assert.ok(color[0]<100 && color[1]<100 && color[2]<100, `Old rectangle pixel must clear: ${color}`);
+    await evaluate(`document.querySelectorAll('button[data-example-src]')[1].click()`);
+    await ready(1);
+    pixel = await capture(1, 'circle-initial');
+    color = pixel(80,80); assert.ok(color[0]>245 && Math.abs(color[1]-165)<=3 && color[2]<5, `Expected sRGB orange without double/missing gamma: ${color}`);
+    await click(1,'canvas');
+    await wait(`${frame(1)}.contentWindow.documentationState.Revision===1`, 'C# click state');
+    pixel = await capture(1, 'circle-clicked');
+    color = pixel(80,80); assert.ok(color[0]>180 && color[1]<80 && color[2]<80, `Expected red circle: ${color}`);
+    assert.equal(await evaluate(`${frame(1)}.contentDocument.querySelectorAll('button').length`), 0, 'Preview must not show reset or stop controls');
+    const rectangleBefore = await state(0);
+    await evaluate(`document.querySelectorAll('button[data-example-src]')[1].click()`);
+    await ready(1);
+    await wait(`${frame(1)}.contentWindow.documentationState.Revision===0`, 'circle restart');
+    assert.deepEqual(await state(0),rectangleBefore,'Restarting circle must not alter rectangle');
+    await evaluate(`${frame(1)}.contentDocument.querySelector('canvas').focus()`);
+    await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+    await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+    await wait(`${frame(1)}.contentWindow.documentationState.Revision===1`, 'keyboard activation');
+    const beforeResize = (await state(1)).Frames;
+    await call('Emulation.setDeviceMetricsOverride', {width:390,height:844,deviceScaleFactor:2,mobile:true});
+    await wait(`${frame(1)}.contentWindow.documentationState.Frames>${beforeResize}`, 'DPR/resize frame completion');
+    assert.ok(await evaluate(`document.documentElement.scrollWidth <= innerWidth + 1`), 'Mobile page must not overflow horizontally');
+    assert.ok(await evaluate(`Array.from(document.querySelectorAll('.example')).every(card => card.getBoundingClientRect().width <= innerWidth)`), 'Playground cards must fit a mobile viewport');
+    pixel = await capture(1,'circle-dpr2');
+    color = pixel(80,80); assert.ok(color[0]>180 && color[1]<80 && color[2]<80, `DPR2 red circle: ${color}`);
+    assert.ok(await evaluate(`${frame(1)}.contentDocument.querySelector('canvas').width/${frame(1)}.contentDocument.querySelector('canvas').getBoundingClientRect().width>1.8`),'Backing resolution must follow DPR');
+    await call('Emulation.setDeviceMetricsOverride', {width:1024,height:900,deviceScaleFactor:1,mobile:false});
+    for (const index of [0,1]) {
+        verifySoftwareWebGpu(await evaluate(`${frame(index)}.contentWindow.__lumyteBrowserGpuAudit`));
+        const audit = await evaluate(`${frame(index)}.contentWindow.documentationCanvasAudit`);
+        assert.ok(audit.webgpu > 0 && audit.configure > 0 && audit.acquire > 0, 'Each example must render through its GPUCanvasContext');
+        assert.equal(audit.canvas2d, 0, 'Canvas2D must never be requested');
+        assert.equal(audit.readback, 0, 'Normal presentation must never read GPU pixels back to CPU');
+        console.log('GPUCanvasContext presentation verified:', JSON.stringify(audit));
+    }
+    await evaluate(`${frame(1)}.contentWindow.postMessage({type:'lumyte-docs-stop',request:'verify-disposal'}, location.origin)`);
+    await wait(`${frame(1)}.contentDocument.querySelector('#status').dataset.result==='stopped'`, 'explicit disposal');
+    await evaluate(`document.querySelectorAll('button[data-example-src]')[1].click()`);
+    await ready(1);
+    assert.equal((await state(1)).Revision,0,'Restart must create new C# state');
+    assert.deepEqual(errors,[],'No JS/.NET/WebGPU errors are allowed');
+    const result = {status:'passed',signals:signalResults,rectangle:await state(0),circle:await state(1),source:await evaluate(`document.querySelector('footer').textContent`),errors:[...errors]};
+    errors.length = 0;
+    await call('Page.addScriptToEvaluateOnNewDocument', {source:"Object.defineProperty(navigator,'gpu',{value:undefined,configurable:true});"});
+    await call('Page.navigate', {url:origin+'/interactive/index.html?example='+encodeURIComponent('features/graphics/drawing2d/shapes.md#rectangle')});
+    await wait(`document.querySelector('#status')?.dataset.result==='failed'`, 'explicit unsupported-WebGPU message');
+    result.unavailable = await evaluate(`document.querySelector('#status').textContent`);
+    assert.match(result.unavailable,/WebGPU/u);
+    assert.equal(await evaluate(`Boolean(globalThis.documentationState)`),false,'No fake fallback state may be reported');
+    assert.ok(errors.every(error=>error.includes('WebGPU')),errors.join('\n'));
+    await writeFile(join(output,'result.json'),JSON.stringify(result,null,2));
+    console.log('PASS: actual C# Wasm/WebGPU pixels, pointer, click, keyboard, independent restart, disposal, iframe restart, and explicit unsupported message; CSP enabled.');
+
+} finally {
+    socket?.close();
+    if (browser?.pid && browser.exitCode === null) { browser.kill('SIGTERM'); await once(browser,'exit').catch(()=>{}); }
+    await new Promise(resolve => server.close(resolve));
+    await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:100});
+}

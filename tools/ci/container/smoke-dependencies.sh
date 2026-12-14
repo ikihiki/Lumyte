@@ -23,7 +23,8 @@ docker run --rm --network none -v "$out:/workspace" -w /workspace "$image" bash 
     /opt/lumyte/dev-env/mise-bin/mise trust /workspace/mise.toml
     source tools/setup/activate.sh
     dotnet run --project build -c Release -p:UseSharedCompilation=false -- --target Compile --project tests/Core/Lumyte.Memory.Tests --host-only
-    python3 tools/ci/prebuilt.py create /workspace/dependency-delta.tar.gz --rid linux-x64 --configuration Release --sdk "$(dotnet --version)" --nuget-root "$NUGET_PACKAGES" --nuget-base-manifest /opt/lumyte/nuget-base.json
+    case "$(uname -m)" in aarch64) rid=linux-arm64 ;; x86_64) rid=linux-x64 ;; *) exit 2 ;; esac
+    python3 tools/ci/prebuilt.py create /workspace/dependency-delta.tar.gz --rid "$rid" --configuration Release --sdk "$(dotnet --version)" --nuget-root "$NUGET_PACKAGES" --nuget-base-manifest /opt/lumyte/nuget-base.json
     python3 - <<"PY"
 import json, tarfile
 with tarfile.open("dependency-delta.tar.gz") as tf:
@@ -33,7 +34,7 @@ with tarfile.open("dependency-delta.tar.gz") as tf:
     print("Verified baseline NuGet files reused:", len(manifest["external"]))
 PY
     find src tests build -type d \( -name bin -o -name obj \) -prune -exec rm -rf {} +
-    python3 tools/ci/prebuilt.py extract /workspace/dependency-delta.tar.gz --rid linux-x64 --configuration Release --sdk "$(dotnet --version)" --nuget-root "$NUGET_PACKAGES"
+    python3 tools/ci/prebuilt.py extract /workspace/dependency-delta.tar.gz --rid "$rid" --configuration Release --sdk "$(dotnet --version)" --nuget-root "$NUGET_PACKAGES"
     export LUMYTE_PREBUILT_CONSUMER=1
     dotnet run --project build -c Release --no-build --no-restore -- --target Test --project tests/Core/Lumyte.Memory.Tests --no-build --no-restore
     for manifest in native/*/Cargo.toml; do

@@ -218,7 +218,7 @@ public sealed class DrawingProfilingTests
         using var listener = new Listener((EventKeywords)6);
         var device = new ProfilingDevice
         {
-            Caps = new() { ShaderTarget = ShaderTarget.SpirV, MaxBufferSize = fallback ? 1UL : 1UL << 30 },
+            Caps = new() { ShaderTarget = ShaderTarget.SpirV, ArgumentTableBindingLimits = new() { UsesBufferDeviceAddresses = true }, MaxBufferSize = fallback ? 1UL : 1UL << 30 },
             FailCopy = failCopy,
         };
         using var renderer = new Renderer2D(device, LegacyDrawRenderers2D.Create());

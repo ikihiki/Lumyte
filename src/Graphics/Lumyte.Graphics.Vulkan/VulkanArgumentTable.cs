@@ -7,7 +7,7 @@ internal sealed class VulkanArgumentTable(VulkanDevice owner, ArgumentTableDesc 
     private readonly Dictionary<uint, ArgumentRegistration> _textures = new();
     private readonly Dictionary<uint, ArgumentRegistration> _samplers = new();
     private readonly Dictionary<uint, ArgumentRegistration> _buffers = new();
-    private readonly Dictionary<(uint Textures, uint Samplers), VulkanShaderBinding> _sets = [];
+    private readonly Dictionary<DescriptorLayoutKey, VulkanShaderBinding> _sets = [];
     private IShaderReference[]? _registrations;
     private DescriptorLayoutKey? _layoutKey;
     private bool _sealed;
@@ -176,26 +176,28 @@ internal sealed class VulkanArgumentTable(VulkanDevice owner, ArgumentTableDesc 
     internal VulkanShaderBinding AcquireBinding(IShaderReference[] registrations, Silk.NET.Vulkan.DescriptorSetLayout layout)
     {
         ThrowIfDisposed();
-        VulkanShaderBinding.ValidateResources(registrations);
-        DescriptorLayoutKey shape = LayoutKey;
-        uint textures = shape.Textures;
-        uint samplers = shape.Samplers;
 
         // Every layout is manufactured by CreateLayout with exactly this canonical shape,
         // stage flags and binding flags. Native handle identity is deliberately irrelevant.
-        (uint, uint) key = (textures, samplers);
-        if (!_sets.TryGetValue(key, out VulkanShaderBinding? binding))
+        DescriptorLayoutKey key = LayoutKey;
+        if (_sets.TryGetValue(key, out VulkanShaderBinding? binding))
         {
-            binding = new(owner, this, registrations, layout);
-            try
-            {
-                _sets.Add(key, binding);
-            }
-            catch
-            {
-                binding.Dispose();
-                throw;
-            }
+            binding.ValidateResources();
+            return binding;
+        }
+
+        // SnapshotRegistrations emits each occupied descriptor slot once, before buffer addresses.
+        int count = _textures.Count + _samplers.Count;
+        IShaderReference[] descriptors = count == registrations.Length ? registrations : registrations.AsSpan(0, count).ToArray();
+        binding = new(owner, this, descriptors, layout, key);
+        try
+        {
+            _sets.Add(key, binding);
+        }
+        catch
+        {
+            binding.Dispose();
+            throw;
         }
 
         _sealed = true;

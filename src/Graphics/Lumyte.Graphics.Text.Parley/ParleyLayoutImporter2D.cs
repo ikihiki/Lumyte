@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Text.Parley.Interop;
 using Lumyte.Mathematics.Geometry;
@@ -7,15 +8,25 @@ namespace Lumyte.Graphics.Text.Parley;
 
 internal static unsafe class ParleyLayoutImporter2D
 {
-    public static ParleyTextLayout2D Import(string text, Utf8Text2D source, LpLayoutView view, IReadOnlyList<PaintGraph2D> paints, IReadOnlyDictionary<uint, string> fontNames)
+    public static ParleyTextLayout2D Import(string text, Utf8Text2D source, LpLayoutView view, IReadOnlyList<PaintGraph2D> paints, IReadOnlyDictionary<uint, string> fontNames, Func<uint, UnicodeGlyphSource2D> unicodeSources)
     {
         ReadOnlySpan<LpGlyph> nativeGlyphs = Buffer(view.glyphs, view.glyph_count);
         ReadOnlySpan<LpPathSegment> paths = Buffer(view.paths, view.path_count);
         ReadOnlySpan<LpDecoration> decorations = Buffer(view.decorations, view.decoration_count);
-        var drawings = new List<TextDrawing2D>();
+        var drawings = new List<TextDrawing2D>(nativeGlyphs.Length + decorations.Length);
         var glyphs = new List<ParleyGlyph2D>(nativeGlyphs.Length);
         Rect2D? inkBounds = null;
-        foreach (LpGlyph glyph in nativeGlyphs)
+        var clusterCounts = new Dictionary<(uint Start, uint End), int>(nativeGlyphs.Length);
+        foreach (ref readonly LpGlyph glyph in nativeGlyphs)
+        {
+            (uint Start, uint End) key = (glyph.cluster_start, glyph.cluster_end);
+            clusterCounts[key] = clusterCounts.GetValueOrDefault(key) + 1;
+        }
+
+        var builder = new PathBuilder2D();
+        UnicodeGlyphSource2D? unicodeSource = null;
+        uint sourceFont = 0;
+        foreach (ref readonly LpGlyph glyph in nativeGlyphs)
         {
             if (glyph.cluster_end < glyph.cluster_start || !fontNames.TryGetValue(glyph.font_id, out string? family))
             {
@@ -44,12 +55,25 @@ internal static unsafe class ParleyLayoutImporter2D
             }
             else if (glyph.path_count != 0)
             {
-                (Path2D path, Rect2D bounds) = Path(paths, glyph.path_start, glyph.path_count, transform);
-                if (path.Segments.Count > 0)
+                ReadOnlySpan<LpPathSegment> outline = Range(paths, glyph.path_start, glyph.path_count);
+                GlyphShape2D shared = ParleyGlyphShapeCache2D.Share(outline, builder);
+                UnicodeGlyphReference2D? unicode = null;
+                ReadOnlySpan<char> cluster = text.AsSpan(utf16Start, utf16End - utf16Start);
+                if (glyph.glyph_id != 0 && clusterCounts[(glyph.cluster_start, glyph.cluster_end)] == 1
+                    && Rune.DecodeFromUtf16(cluster, out Rune scalar, out int consumed) == System.Buffers.OperationStatus.Done && consumed == cluster.Length)
                 {
-                    drawings.Add(new TextGeometry2D(path, paint));
-                    inkBounds = Union(inkBounds, bounds);
+                    if (unicodeSource is null || sourceFont != glyph.font_id)
+                    {
+                        sourceFont = glyph.font_id;
+                        unicodeSource = unicodeSources(sourceFont);
+                    }
+
+                    unicode = new(unicodeSource, scalar.Value);
                 }
+
+                var geometry = TextGeometry2D.FromGlyph(new(shared, transform) { Unicode = unicode }, paint);
+                drawings.Add(geometry);
+                inkBounds = Union(inkBounds, geometry.Path.ControlBounds);
             }
 
             glyphs.Add(new ParleyGlyph2D(glyph.glyph_id, glyph.font_id, family, checked((int)glyph.cluster_start), checked((int)(glyph.cluster_end - glyph.cluster_start)), utf16Start, utf16End - utf16Start, new Vector2(glyph.x, glyph.y), glyph.advance, color));
@@ -94,17 +118,15 @@ internal static unsafe class ParleyLayoutImporter2D
 
     public static (Path2D Path, Rect2D Bounds) Path(ReadOnlySpan<LpPathSegment> source, uint start, uint count, Matrix3x2 transform)
     {
-        var builder = new PathBuilder2D();
-        Vector2 minimum = new(float.PositiveInfinity);
-        Vector2 maximum = new(float.NegativeInfinity);
-        Vector2 Point(float x, float y)
-        {
-            var result = Vector2.Transform(new Vector2(x, y), transform);
-            Geometry2D.IncludeInBoundsBcl(result, ref minimum, ref maximum);
-            return result;
-        }
+        Path2D path = BuildPath(Range(source, start, count), transform, new());
+        return (path, path.ControlBounds);
+    }
 
-        foreach (LpPathSegment segment in Range(source, start, count))
+    public static Path2D BuildPath(ReadOnlySpan<LpPathSegment> outline, Matrix3x2 transform, PathBuilder2D builder)
+    {
+        builder.Clear();
+        Vector2 Point(float x, float y) => Vector2.Transform(new Vector2(x, y), transform);
+        foreach (ref readonly LpPathSegment segment in outline)
         {
             switch (segment.kind)
             {
@@ -128,8 +150,7 @@ internal static unsafe class ParleyLayoutImporter2D
             }
         }
 
-        Rect2D bounds = float.IsPositiveInfinity(minimum.X) ? default : new Rect2D(minimum.X, minimum.Y, maximum.X - minimum.X, maximum.Y - minimum.Y);
-        return (builder.Build(), bounds);
+        return builder.Build();
     }
 
     public static (Path2D Path, Rect2D Bounds) Rectangle(Rect2D bounds, Matrix3x2 transform)

@@ -137,9 +137,7 @@ public sealed class ResourceModelWorkload : IAsyncDisposable
         using PreparedDrawingPasses2D prepared = await graph.Append2D(renderer);
         Lumyte.Graphics.RenderGraph.RenderGraphInputImports.ExportTexture(graph, target, TextureState.Sampled, new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead));
         using CompiledGraphicsPipeline plan = graph.Compile();
-        using IGraphicsCommandBuffer commands = Device.CreateCommandBuffer(new());
-        plan.Record(commands);
-        commands.Finish();
+        plan.ExecuteAsync().GetAwaiter().GetResult();
         return (ulong)Device.Counters.Draws;
     }
 

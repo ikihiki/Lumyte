@@ -18,8 +18,8 @@ internal sealed class SolidRectangleResources2D : IDisposable
         _device = device;
         try
         {
-            IGraphicsShader vertex = Own(device.CreateShader(ShaderArtifact.LoadEmbedded(typeof(SolidRectangleResources2D).Assembly, "Lumyte.Drawing2D.rectangles-vertex.lshader")));
-            IGraphicsShader fragment = Own(device.CreateShader(ShaderArtifact.LoadEmbedded(typeof(SolidRectangleResources2D).Assembly, "Lumyte.Drawing2D.rectangles-fragment.lshader")));
+            IGraphicsShader vertex = Own(device.CreateShader(DrawingShaders2D.Get("rectangles-vertex")));
+            IGraphicsShader fragment = Own(device.CreateShader(DrawingShaders2D.Get("rectangles-fragment")));
             Pipeline = Own(device.CreateGraphicsPipeline(new() { VertexShader = vertex, FragmentShader = fragment }));
         }
         catch

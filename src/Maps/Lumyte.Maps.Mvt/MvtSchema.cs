@@ -8,4 +8,7 @@ public enum MvtSchema
 
     /// <summary>Select OpenMapTiles transportation lines/areas and building/water polygons, preserving their names.</summary>
     OpenMapTilesBaseGeometry,
+
+    /// <summary>Select OpenMapTiles base geometry, land cover, parks, waterways, boundaries and named label layers.</summary>
+    OpenMapTilesCartography,
 }

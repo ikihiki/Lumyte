@@ -64,6 +64,10 @@ public sealed class VulkanDescriptorGenerationTests
         using IArgumentTable table = device.CreateArgumentTable(new() { SamplerCapacity = 1 });
         VulkanArgumentTable native = Assert.IsType<VulkanArgumentTable>(table);
         table.WriteSampler(0, sampler);
+        VulkanComputePipeline compute = Assert.IsType<VulkanComputePipeline>(pipeline);
+        Assert.Equal(compute.Native.Handle, compute.Resolve(native.LayoutKey).Handle);
+        Assert.NotEqual(compute.Native.Handle, compute.Resolve(new DescriptorLayoutKey(2, 1)).Handle);
+        Assert.Equal(compute.Native.Handle, compute.Resolve(native.LayoutKey).Handle);
         using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
         IComputeEncoder encoder = commands.BeginComputePass(new());
         encoder.SetPipeline(pipeline);

@@ -29,6 +29,9 @@ public sealed class CpuGraphicsDevice : IGraphicDevice, IGraphicsDeviceOwner, ID
         }
     }
 
+    /// <summary>Gets the number of successful explicit native argument-slot writes since ResetCounters.</summary>
+    public long ArgumentWrites { get; internal set; }
+
     /// <inheritdoc/>
     public IGraphicDevice Device => this;
 
@@ -47,6 +50,9 @@ public sealed class CpuGraphicsDevice : IGraphicDevice, IGraphicsDeviceOwner, ID
  = new()
  {
      ShaderTarget = ShaderTarget.SpirV,
+     SupportsOrderedInstanceBlending = true,
+     SupportsNonUniformTextureIndexing = true,
+     ArgumentTableBindingLimits = new() { UsesBufferDeviceAddresses = true, BufferBindingWeight = 0 },
      MaxBufferSize = int.MaxValue,
      MaxStorageBufferBindingSize = int.MaxValue,
      MaxTextureDimension2D = 16384,
@@ -174,6 +180,7 @@ public sealed class CpuGraphicsDevice : IGraphicDevice, IGraphicsDeviceOwner, ID
     {
         Check();
         Buffers = Textures = Shaders = Pipelines = Renders = Computes = DrawCount = DispatchCount = CopyCount = Barriers = Uploads = SubmitCount = 0;
+        ArgumentWrites = 0;
         Hash = 0;
         DrawnInstances = 0;
     }

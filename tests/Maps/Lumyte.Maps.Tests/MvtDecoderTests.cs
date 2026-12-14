@@ -7,6 +7,41 @@ namespace Lumyte.Maps.Tests;
 /// <summary>Hand-authored protobuf fixtures; no network or OSM redistribution.</summary>
 public sealed class MvtDecoderTests
 {
+    /// <summary>Explicit label layers preserve point/line variants and cannot alias base-geometry resource identities.</summary>
+    /// <param name="layer">Selected OpenMapTiles layer.</param>
+    /// <param name="type">MVT geometry type.</param>
+    [Theory]
+    [InlineData("place", 1U)]
+    [InlineData("poi", 1U)]
+    [InlineData("transportation_name", 1U)]
+    [InlineData("transportation_name", 2U)]
+    [InlineData("water_name", 1U)]
+    [InlineData("water_name", 2U)]
+    [InlineData("park", 1U)]
+    [InlineData("park", 3U)]
+    [InlineData("landcover", 3U)]
+    [InlineData("landuse", 3U)]
+    [InlineData("waterway", 2U)]
+    [InlineData("boundary", 2U)]
+    public void CartographicGeometryAndIdentity(string layer, uint type)
+    {
+        uint[] geometry = type == 1 ? [9, 20, 20] : type == 2 ? [9, 0, 0, 10, 20, 20] : [9, 0, 0, 26, 20, 0, 0, 20, 19, 0, 15];
+        byte[] tile = Tile(layer, 4096, geometry, geometryType: type);
+        var profile = new MapTileLoadProfile("cartography");
+        MapTileContent content = MvtDecoder.Decode(tile, profile, schema: MvtSchema.OpenMapTilesCartography);
+        Assert.Equal(layer, content.Layers[0].Name);
+        Assert.Equal((MapGeometryType)type, content.Layers[0].Features[0].GeometryType);
+        if (layer is not "landcover" and not "landuse")
+        {
+            Assert.Empty(MvtDecoder.Decode(tile, profile, schema: MvtSchema.OpenMapTilesBaseGeometry).Layers);
+        }
+
+        var baseRegistration = new LocalMvtRegistration("same", "v1", profile, new Dictionary<MapTileId, string>(), MvtSchema.OpenMapTilesBaseGeometry);
+        var richRegistration = new LocalMvtRegistration("same", "v1", profile, new Dictionary<MapTileId, string>(), MvtSchema.OpenMapTilesCartography);
+        Assert.NotEqual(baseRegistration.GetKey(new(14, 1, 1)), richRegistration.GetKey(new(14, 1, 1)));
+        Assert.Throws<InvalidDataException>(() => MvtDecoder.Decode(Tile("place", 4096, [9, 0, 0, 10, 20, 20], geometryType: 2), profile, schema: MvtSchema.OpenMapTilesCartography));
+    }
+
     /// <summary>Point batches retain signed deltas, duplicates and buffer coordinates.</summary>
     /// <param name="packed">Whether fields use packed encoding.</param>
     [Theory]

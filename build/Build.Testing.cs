@@ -241,8 +241,18 @@ internal sealed partial class Build
 
         // One SDK invocation owns every selected project. -m:1 retains cross-project
         // serial boundaries; the CPU xUnit adapter handles bounded method concurrency.
-        await DotNetWithEnvironmentAsync(environment, "test", filterFile, "--configuration", Configuration, "--no-build", "--no-restore", "-m:1",
-            "-p:LumyteTestLaneTargets=" + targetsFile, "--results-directory", Path.Combine(ArtifactRoot, "test-results", lane.ToLowerInvariant())).ConfigureAwait(false);
+        var arguments = new List<string>
+        {
+            "test", filterFile, "--configuration", Configuration, "--no-build", "--no-restore", "-m:1",
+            "-p:LumyteTestLaneTargets=" + targetsFile, "--results-directory", Path.Combine(ArtifactRoot, "test-results", lane.ToLowerInvariant()),
+        };
+        if (lane == "Gpu")
+        {
+            // Record the active test sequence on native crashes without collecting memory dumps.
+            arguments.Add("--blame");
+        }
+
+        await DotNetWithEnvironmentAsync(environment, arguments.ToArray()).ConfigureAwait(false);
         foreach (TestLaneSelection entry in selections)
         {
             string inventoryFile = Path.Combine(inventoryDirectory, Path.GetFileName(entry.Path) + ".json");

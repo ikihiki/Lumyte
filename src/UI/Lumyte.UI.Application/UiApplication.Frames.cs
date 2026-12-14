@@ -15,17 +15,22 @@ public sealed partial class UiApplication
         {
             foreach (Entry entry in _entries.Values.Where(entry => entry.Native is not null).ToArray())
             {
+                // Publish geometry and visual acknowledgements in presentation order.
+                if (entry.Submitted is { } submitted)
+                {
+                    if (!submitted.IsCompleted)
+                    {
+                        continue;
+                    }
+
+                    entry.Submitted = null;
+                    Finish(entry, submitted, previous: true);
+                }
+
                 if (entry.Drawing is { IsCompleted: true } finished)
                 {
-                    bool presented = finished.IsCompletedSuccessfully && finished.Result;
-                    completed++;
-                    presentedCount += presented ? 1 : 0;
-                    entry.Root.Source.CompleteFrame(presented);
                     entry.Drawing = null;
-                    if (finished.Exception is { } error)
-                    {
-                        throw new UiApplicationException("presentation-failed", error.InnerException ?? error);
-                    }
+                    Finish(entry, finished, previous: false);
                 }
             }
 
@@ -40,6 +45,26 @@ public sealed partial class UiApplication
         {
             profile?.Counter(6, completed);
             profile?.Counter(7, presentedCount);
+        }
+
+        void Finish(Entry entry, Task<bool> task, bool previous)
+        {
+            bool presented = task.IsCompletedSuccessfully && task.Result;
+            completed++;
+            presentedCount += presented ? 1 : 0;
+            if (previous)
+            {
+                entry.Root.Source.CompleteSubmittedFrame(presented);
+            }
+            else
+            {
+                entry.Root.Source.CompleteFrame(presented);
+            }
+
+            if (task.Exception is { } error)
+            {
+                throw new UiApplicationException("presentation-failed", error.InnerException ?? error);
+            }
         }
     }
 
@@ -74,6 +99,14 @@ public sealed partial class UiApplication
             bool busy = false;
             foreach (Entry entry in _entries.Values.Where(entry => entry.Native is not null).ToArray())
             {
+                if (!entry.Stopping && State != UiApplicationState.StopFailed && entry.Submitted is null
+                    && entry.Drawing is { IsCompleted: false } drawing && entry.Root.Source.TryAdvanceFrame())
+                {
+                    entry.Submitted = drawing;
+                    entry.SubmittedProfileKey = entry.DrawingProfileKey;
+                    entry.Drawing = null;
+                }
+
                 if (entry.Drawing is not null || entry.Stopping || State == UiApplicationState.StopFailed)
                 {
                     if (entry.Drawing is not null)

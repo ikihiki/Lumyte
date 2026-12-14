@@ -1,0 +1,470 @@
+{
+  "date": "2026-12-12",
+  "commit": "9486651193b0447ec342b318155fc8aff1014f29",
+  "scope": "Direct3D12, RTX 4080 SUPER, 1536x1020, Dense, Meiryo, MTSDF, GpuScanline; separate process runs, diagnostics enabled, excludes presentation. Function values are overlapping thread-sample estimates, not active CPU time.",
+  "runs": {
+    "before": {
+      "frames": 1201,
+      "eventsLost": 0,
+      "samplingIntervalMedianMs": 1.9951000000000931,
+      "phases": [
+        {
+          "phase": "static",
+          "frames": 600,
+          "labels": 329,
+          "frame": {
+            "count": 600,
+            "sum": 1853.8677000000098,
+            "mean": 3.089779500000016,
+            "p50": 2.9540000000051805,
+            "p95": 3.997799999997369
+          },
+          "commandReady": {
+            "count": 600,
+            "sum": 796.8437000000049,
+            "mean": 1.3280728333333416,
+            "p50": 1.2542000000030384,
+            "p95": 1.5002999999996973
+          },
+          "beforeRenderMean": 1.0987093333333784,
+          "mapCpuMean": 1.0485373333333334,
+          "declarationMean": 0.8662011666666998,
+          "compileMean": 0.03431383333336271,
+          "recordMean": 0.41647366666680075,
+          "ensureAllocationMean": 0.005741500000015852,
+          "submitAndWaitMean": 0.6021198333332964,
+          "gpuMean": 0.03843754666666667,
+          "gpuP50": 0.037888,
+          "gpuP95": 0.052224,
+          "allocatedMiBPerFrame": 2.0456247838338215,
+          "gcPauseMean": 0.04591716666664676,
+          "allocationContextMiBPerFrame": {
+            "map-update": 0.5059425099690755,
+            "other/unattributed": 0.539003423055013,
+            "scene-render": 1.000678850809733
+          },
+          "generationsStart": 213,
+          "generationsEnd": 213,
+          "pendingStart": 0,
+          "pendingEnd": 0
+        },
+        {
+          "phase": "pan",
+          "frames": 60,
+          "labels": 329,
+          "frame": {
+            "count": 60,
+            "sum": 5821.152800000018,
+            "mean": 97.01921333333364,
+            "p50": 95.61619999999675,
+            "p95": 131.42779999999766
+          },
+          "commandReady": {
+            "count": 60,
+            "sum": 1517.8139000000083,
+            "mean": 25.29689833333347,
+            "p50": 23.6134999999922,
+            "p95": 40.17730000001029
+          },
+          "beforeRenderMean": 24.575836666666632,
+          "mapCpuMean": 22.507591666666666,
+          "declarationMean": 10.906908333333558,
+          "compileMean": 1.5233499999993607,
+          "recordMean": 12.851111666666839,
+          "ensureAllocationMean": 3.384809999999076,
+          "submitAndWaitMean": 47.01417999999988,
+          "gpuMean": 44.75767466666667,
+          "gpuP50": 45.091840000000005,
+          "gpuP95": 53.665792,
+          "allocatedMiBPerFrame": 100.62222722371419,
+          "gcPauseMean": 4.833821666665366,
+          "allocationContextMiBPerFrame": {
+            "map-update": 3.046095530192057,
+            "other/unattributed": 1.9935654958089193,
+            "scene-render": 15.735655975341796,
+            "mtsdf-worker": 79.84691022237142
+          },
+          "generationsStart": 213,
+          "generationsEnd": 269,
+          "pendingStart": 0,
+          "pendingEnd": 2
+        },
+        {
+          "phase": "pan-repeat",
+          "frames": 60,
+          "labels": 329,
+          "frame": {
+            "count": 60,
+            "sum": 2903.9852000000537,
+            "mean": 48.39975333333423,
+            "p50": 46.83269999999902,
+            "p95": 58.92710000000079
+          },
+          "commandReady": {
+            "count": 60,
+            "sum": 730.2914000000019,
+            "mean": 12.171523333333365,
+            "p50": 10.861499999999069,
+            "p95": 19.680399999997462
+          },
+          "beforeRenderMean": 18.507235000001433,
+          "mapCpuMean": 18.282551666666667,
+          "declarationMean": 4.90950666666516,
+          "compileMean": 0.35584000000041366,
+          "recordMean": 6.8933500000006465,
+          "ensureAllocationMean": 0.19916666666564803,
+          "submitAndWaitMean": 17.556676666665346,
+          "gpuMean": 16.445952,
+          "gpuP50": 16.58368,
+          "gpuP95": 18.438144,
+          "allocatedMiBPerFrame": 23.32193069458008,
+          "gcPauseMean": 1.87490333333335,
+          "allocationContextMiBPerFrame": {
+            "map-update": 2.6631233215332033,
+            "other/unattributed": 2.762052536010742,
+            "scene-render": 8.471786371866862,
+            "mtsdf-worker": 9.42496846516927
+          },
+          "generationsStart": 357,
+          "generationsEnd": 363,
+          "pendingStart": 0,
+          "pendingEnd": 2,
+          "functions": [
+            {
+              "window": "outsideRenderInclusive",
+              "method": "Lumyte.Maps.MapSession.ValidateRecordingBudget(class System.Collections.Generic.List`1<value class DrawItem>)",
+              "samples": 237,
+              "sampleMsPerFrame": 7.880645000000368
+            },
+            {
+              "window": "outsideRenderInclusive",
+              "method": "Lumyte.Maps.MapSession.ComputeRecordingCost(class Entry,class Lumyte.Maps.MapStyleLayer,int64,int64)",
+              "samples": 212,
+              "sampleMsPerFrame": 7.049353333333662
+            },
+            {
+              "window": "outsideRenderInclusive",
+              "method": "Lumyte.Maps.MapSession.RecordLabels(class Lumyte.Graphics.Drawing2D.DrawingCanvas2D,class Lumyte.Maps.MapStyleLayer,value class DrawItem,value class Placement,int32,float64,float64,class LabelCollisionIndex,class System.Action`6<int32,class Lumyte.Graphics.Text.TextLayout2D,class Lumyte.Maps.MapLabelStyle,value class System.Numerics.Vector2,value class GlyphPlacement[],value class Lumyte.Graphics.Drawing2D.DrawingOffset2D>,class System.Action`1<value class LabelBox>)",
+              "samples": 192,
+              "sampleMsPerFrame": 6.384320000000298
+            },
+            {
+              "window": "outsideRenderInclusive",
+              "method": "Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32)",
+              "samples": 110,
+              "sampleMsPerFrame": 3.657683333333504
+            },
+            {
+              "window": "outsideRenderInclusive",
+              "method": "Lumyte.Maps.MapSession+<LabelCandidates>d__146.MoveNext()",
+              "samples": 90,
+              "sampleMsPerFrame": 2.9926500000001397
+            },
+            {
+              "window": "outsideRenderInclusive",
+              "method": "Lumyte.Maps.MapSession+<>c__DisplayClass161_1.<RecordLabels>b__1()",
+              "samples": 75,
+              "sampleMsPerFrame": 2.4938750000001164
+            },
+            {
+              "window": "renderInclusive",
+              "method": "Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32)",
+              "samples": 258,
+              "sampleMsPerFrame": 8.578930000000401
+            },
+            {
+              "window": "renderInclusive",
+              "method": "Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPacketCommandBuffer2D+<>c__DisplayClass30_0.<AppendRun>b__3(class Lumyte.Graphics.Pipelines.GraphicsPipelineContext)",
+              "samples": 110,
+              "sampleMsPerFrame": 3.657683333333504
+            },
+            {
+              "window": "renderInclusive",
+              "method": "Lumyte.Graphics.Direct3D12.Direct3D12RenderEncoder.PrepareDraw(bool,bool)",
+              "samples": 85,
+              "sampleMsPerFrame": 2.8263916666667988
+            },
+            {
+              "window": "renderInclusive",
+              "method": "Lumyte.Graphics.Direct3D12.Direct3D12ShaderBinding.ValidateResources()",
+              "samples": 36,
+              "sampleMsPerFrame": 1.197060000000056
+            }
+          ],
+          "topAllocationSites": [
+            {
+              "site": "mtsdf-worker | Season.MSDF.PerpendicularDistanceSelectorBase | Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32) <- Lumyte.Graphics.Text.UnicodeMtsdfBlock2D.Generate(class Lumyte.Graphics.Text.UnicodeGlyphSource2D,int32,int32,float32,float32,int32)",
+              "bytes": 189523008
+            },
+            {
+              "site": "scene-render | System.String | Lumyte.Graphics.Direct3D12.Direct3D12GraphicsPipeline.Resolve(class Lumyte.Graphics.Direct3D12.RenderStateSnapshot,value class Lumyte.Graphics.Abstractions.TextureFormat[],value class System.Nullable`1<value class Lumyte.Graphics.Abstractions.TextureFormat>,value class System.Nullable`1<value class Lumyte.Graphics.Abstractions.IndexFormat>) <- Lumyte.Graphics.Direct3D12.Direct3D12RenderEncoder.PrepareDraw(bool,bool) <- Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPacketCommandBuffer2D+<>c__DisplayClass30_0.<AppendRun>b__3(class Lumyte.Graphics.Pipelines.GraphicsPipelineContext)",
+              "bytes": 160368888
+            },
+            {
+              "site": "mtsdf-worker | System.Single[] | Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32) <- Lumyte.Graphics.Text.UnicodeMtsdfBlock2D.Generate(class Lumyte.Graphics.Text.UnicodeGlyphSource2D,int32,int32,float32,float32,int32)",
+              "bytes": 85040496
+            },
+            {
+              "site": "mtsdf-worker | System.Double[] | Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32) <- Lumyte.Graphics.Text.UnicodeMtsdfBlock2D.Generate(class Lumyte.Graphics.Text.UnicodeGlyphSource2D,int32,int32,float32,float32,int32)",
+              "bytes": 75924216
+            },
+            {
+              "site": "mtsdf-worker | System.Byte[] | Lumyte.Graphics.Text.Parley.ParleyTextEngine2D.AddFont(value class System.ReadOnlySpan`1<unsigned int8>) <- Lumyte.Graphics.Text.Parley.ParleyUnicodeGlyphSource2D.LoadRange(int32,int32) <- Lumyte.Graphics.Text.UnicodeMtsdfBlock2D.Generate(class Lumyte.Graphics.Text.UnicodeGlyphSource2D,int32,int32,float32,float32,int32)",
+              "bytes": 66631936
+            },
+            {
+              "site": "mtsdf-worker | Season.MSDF.MultiDistanceSelector | Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32) <- Lumyte.Graphics.Text.UnicodeMtsdfBlock2D.Generate(class Lumyte.Graphics.Text.UnicodeGlyphSource2D,int32,int32,float32,float32,int32)",
+              "bytes": 56491960
+            }
+          ]
+        }
+      ],
+      "finalStatistics": {
+        "Generations": 369,
+        "CacheHits": 2226089,
+        "Fallbacks": 105098,
+        "UploadedBytes": 61865984,
+        "PendingBlocks": 0,
+        "ResidentGlyphs": 8184,
+        "Pages": 369,
+        "CpuBytes": 850176,
+        "GpuBytes": 61865984,
+        "RunBuilds": 1934
+      }
+    },
+    "quantized": {
+      "frames": 1219,
+      "eventsLost": 0,
+      "samplingIntervalMedianMs": 1.9953999999997905,
+      "phases": [
+        {
+          "phase": "static",
+          "frames": 600,
+          "labels": 329,
+          "frame": {
+            "count": 600,
+            "sum": 1738.6009999998641,
+            "mean": 2.897668333333107,
+            "p50": 2.836799999997311,
+            "p95": 3.2298999999984517
+          },
+          "commandReady": {
+            "count": 600,
+            "sum": 765.2235000000146,
+            "mean": 1.2753725000000244,
+            "p50": 1.2190000000045984,
+            "p95": 1.50970000000234
+          },
+          "beforeRenderMean": 0.9703128333332279,
+          "mapCpuMean": 0.9206396666666666,
+          "declarationMean": 0.8236033333332186,
+          "compileMean": 0.03397866666673508,
+          "recordMean": 0.4069090000001112,
+          "ensureAllocationMean": 0.005312833333591698,
+          "submitAndWaitMean": 0.595845000000069,
+          "gpuMean": 0.04346538666666667,
+          "gpuP50": 0.041984,
+          "gpuP95": 0.058368,
+          "allocatedMiBPerFrame": 1.9672536595662435,
+          "gcPauseMean": 0.042039333333341346,
+          "allocationContextMiBPerFrame": {
+            "map-update": 0.41029796600341795,
+            "other/unattributed": 0.5895210774739583,
+            "scene-render": 0.9674346160888672
+          },
+          "generationsStart": 203,
+          "generationsEnd": 203,
+          "pendingStart": 0,
+          "pendingEnd": 0
+        },
+        {
+          "phase": "pan",
+          "frames": 60,
+          "labels": 329,
+          "frame": {
+            "count": 60,
+            "sum": 5768.2662999999375,
+            "mean": 96.13777166666563,
+            "p50": 94.09090000000288,
+            "p95": 134.03519999999844
+          },
+          "commandReady": {
+            "count": 60,
+            "sum": 1576.0587000000087,
+            "mean": 26.267645000000144,
+            "p50": 24.901799999992363,
+            "p95": 36.88039999999455
+          },
+          "beforeRenderMean": 23.816143333332125,
+          "mapCpuMean": 21.991435,
+          "declarationMean": 10.931600000000254,
+          "compileMean": 2.0004483333329213,
+          "recordMean": 13.321046666666492,
+          "ensureAllocationMean": 3.1556100000013734,
+          "submitAndWaitMean": 45.916441666667495,
+          "gpuMean": 43.700804266666665,
+          "gpuP50": 43.032064000000005,
+          "gpuP95": 60.785664,
+          "allocatedMiBPerFrame": 102.8212952931722,
+          "gcPauseMean": 4.4035383333345335,
+          "allocationContextMiBPerFrame": {
+            "map-update": 2.9969327290852865,
+            "other/unattributed": 2.0079806009928385,
+            "scene-render": 16.329427210489907,
+            "mtsdf-worker": 81.48695475260416
+          },
+          "generationsStart": 203,
+          "generationsEnd": 253,
+          "pendingStart": 0,
+          "pendingEnd": 2
+        },
+        {
+          "phase": "pan-repeat",
+          "frames": 60,
+          "labels": 329,
+          "frame": {
+            "count": 60,
+            "sum": 2998.2756999999547,
+            "mean": 49.97126166666591,
+            "p50": 47.79659999998694,
+            "p95": 64.66879999999946
+          },
+          "commandReady": {
+            "count": 60,
+            "sum": 826.3936999999132,
+            "mean": 13.773228333331888,
+            "p50": 11.451699999990524,
+            "p95": 22.48960000000079
+          },
+          "beforeRenderMean": 18.49244666666685,
+          "mapCpuMean": 18.143123333333335,
+          "declarationMean": 6.096846666667019,
+          "compileMean": 0.4684566666668009,
+          "recordMean": 7.194764999997036,
+          "ensureAllocationMean": 0.09232166666721847,
+          "submitAndWaitMean": 17.533833333333796,
+          "gpuMean": 16.515242666666666,
+          "gpuP50": 16.416256,
+          "gpuP95": 19.863552,
+          "allocatedMiBPerFrame": 35.831608072916666,
+          "gcPauseMean": 2.352298333332874,
+          "allocationContextMiBPerFrame": {
+            "map-update": 2.5406949361165365,
+            "other/unattributed": 2.7815317789713543,
+            "scene-render": 9.248264439900716,
+            "mtsdf-worker": 21.26111691792806
+          },
+          "generationsStart": 337,
+          "generationsEnd": 348,
+          "pendingStart": 0,
+          "pendingEnd": 2,
+          "functions": [
+            {
+              "window": "outsideRenderInclusive",
+              "method": "Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32)",
+              "samples": 296,
+              "sampleMsPerFrame": 9.843973333332299
+            },
+            {
+              "window": "outsideRenderInclusive",
+              "method": "Lumyte.Maps.MapSession.ValidateRecordingBudget(class System.Collections.Generic.List`1<value class DrawItem>)",
+              "samples": 223,
+              "sampleMsPerFrame": 7.416236666665887
+            },
+            {
+              "window": "outsideRenderInclusive",
+              "method": "Lumyte.Maps.MapSession.ComputeRecordingCost(class Entry,class Lumyte.Maps.MapStyleLayer,int64,int64)",
+              "samples": 204,
+              "sampleMsPerFrame": 6.784359999999287
+            },
+            {
+              "window": "outsideRenderInclusive",
+              "method": "Lumyte.Maps.MapSession.RecordLabels(class Lumyte.Graphics.Drawing2D.DrawingCanvas2D,class Lumyte.Maps.MapStyleLayer,value class DrawItem,value class Placement,int32,float64,float64,class LabelCollisionIndex,class System.Action`6<int32,class Lumyte.Graphics.Text.TextLayout2D,class Lumyte.Maps.MapLabelStyle,value class System.Numerics.Vector2,value class GlyphPlacement[],value class Lumyte.Graphics.Drawing2D.DrawingOffset2D>,class System.Action`1<value class LabelBox>)",
+              "samples": 201,
+              "sampleMsPerFrame": 6.684589999999298
+            },
+            {
+              "window": "outsideRenderInclusive",
+              "method": "Lumyte.Maps.MapSession+<LabelCandidates>d__146.MoveNext()",
+              "samples": 104,
+              "sampleMsPerFrame": 3.45869333333297
+            },
+            {
+              "window": "outsideRenderInclusive",
+              "method": "Lumyte.Maps.MapSession+<>c__DisplayClass161_1.<RecordLabels>b__1()",
+              "samples": 75,
+              "sampleMsPerFrame": 2.494249999999738
+            },
+            {
+              "window": "renderInclusive",
+              "method": "Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32)",
+              "samples": 568,
+              "sampleMsPerFrame": 18.889786666664683
+            },
+            {
+              "window": "renderInclusive",
+              "method": "Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPacketCommandBuffer2D+<>c__DisplayClass30_0.<AppendRun>b__3(class Lumyte.Graphics.Pipelines.GraphicsPipelineContext)",
+              "samples": 104,
+              "sampleMsPerFrame": 3.45869333333297
+            },
+            {
+              "window": "renderInclusive",
+              "method": "Lumyte.Graphics.Direct3D12.Direct3D12RenderEncoder.PrepareDraw(bool,bool)",
+              "samples": 79,
+              "sampleMsPerFrame": 2.6272766666663907
+            },
+            {
+              "window": "renderInclusive",
+              "method": "Lumyte.Graphics.Direct3D12.Direct3D12ShaderBinding.ValidateResources()",
+              "samples": 35,
+              "sampleMsPerFrame": 1.163983333333211
+            }
+          ],
+          "topAllocationSites": [
+            {
+              "site": "mtsdf-worker | Season.MSDF.PerpendicularDistanceSelectorBase | Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32) <- Lumyte.Graphics.Text.UnicodeMtsdfBlock2D.Generate(class Lumyte.Graphics.Text.UnicodeGlyphSource2D,int32,int32,float32,float32,int32)",
+              "bytes": 422756936
+            },
+            {
+              "site": "mtsdf-worker | System.Single[] | Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32) <- Lumyte.Graphics.Text.UnicodeMtsdfBlock2D.Generate(class Lumyte.Graphics.Text.UnicodeGlyphSource2D,int32,int32,float32,float32,int32)",
+              "bytes": 207235448
+            },
+            {
+              "site": "mtsdf-worker | System.Double[] | Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32) <- Lumyte.Graphics.Text.UnicodeMtsdfBlock2D.Generate(class Lumyte.Graphics.Text.UnicodeGlyphSource2D,int32,int32,float32,float32,int32)",
+              "bytes": 206751904
+            },
+            {
+              "site": "scene-render | System.String | Lumyte.Graphics.Direct3D12.Direct3D12GraphicsPipeline.Resolve(class Lumyte.Graphics.Direct3D12.RenderStateSnapshot,value class Lumyte.Graphics.Abstractions.TextureFormat[],value class System.Nullable`1<value class Lumyte.Graphics.Abstractions.TextureFormat>,value class System.Nullable`1<value class Lumyte.Graphics.Abstractions.IndexFormat>) <- Lumyte.Graphics.Direct3D12.Direct3D12RenderEncoder.PrepareDraw(bool,bool) <- Lumyte.Graphics.Drawing2D.RenderGraph.DrawingPacketCommandBuffer2D+<>c__DisplayClass30_0.<AppendRun>b__3(class Lumyte.Graphics.Pipelines.GraphicsPipelineContext)",
+              "bytes": 167422624
+            },
+            {
+              "site": "mtsdf-worker | Season.MSDF.MultiDistanceSelector | Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32) <- Lumyte.Graphics.Text.UnicodeMtsdfBlock2D.Generate(class Lumyte.Graphics.Text.UnicodeGlyphSource2D,int32,int32,float32,float32,int32)",
+              "bytes": 124340416
+            },
+            {
+              "site": "mtsdf-worker | AC | Lumyte.Graphics.Text.DistanceFieldGenerator2D.Generate(class Lumyte.Graphics.Drawing2D.Path2D,float32,float32,value class Lumyte.Graphics.Drawing2D.DistanceFieldMode2D,int32) <- Lumyte.Graphics.Text.UnicodeMtsdfBlock2D.Generate(class Lumyte.Graphics.Text.UnicodeGlyphSource2D,int32,int32,float32,float32,int32)",
+              "bytes": 117760064
+            }
+          ]
+        }
+      ],
+      "finalStatistics": {
+        "Generations": 353,
+        "CacheHits": 2259590,
+        "Fallbacks": 108095,
+        "UploadedBytes": 61014016,
+        "PendingBlocks": 0,
+        "ResidentGlyphs": 7850,
+        "Pages": 353,
+        "CpuBytes": 813312,
+        "GpuBytes": 61014016,
+        "RunBuilds": 1913
+      }
+    }
+  },
+  "seriesMatch": {
+    "static": true,
+    "pan": true,
+    "pan-repeat": true
+  }
+}

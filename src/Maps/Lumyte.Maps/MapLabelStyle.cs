@@ -8,8 +8,7 @@ namespace Lumyte.Maps;
 /// <summary>An immutable, bounded catalog of shaped point, line and area labels.</summary>
 public sealed class MapLabelStyle
 {
-    private readonly Dictionary<string, TextLayout2D> _layouts;
-    private readonly Dictionary<string, long> _charges;
+    private readonly Dictionary<string, (TextLayout2D Layout, long GeometryBytes)> _layouts;
     private TextLayout2D? _symbol;
     private long _symbolCharge;
     private double _visibilityMargin;
@@ -58,8 +57,9 @@ public sealed class MapLabelStyle
         HaloWidth = haloWidth;
         HaloColor = haloColor ?? new SRgba<float>(1, 1, 1, 1);
         _ = PaintGraph2D.Solid(HaloColor);
-        _layouts = new(StringComparer.Ordinal);
-        _charges = new(StringComparer.Ordinal);
+        Effect = new() { HaloWidth = HaloWidth, HaloColor = HaloColor };
+        HaloStroke = haloWidth > 0 ? new() { Width = haloWidth, Join = LineJoin2D.Round } : null;
+        _layouts = new(layouts.Count, StringComparer.Ordinal);
         foreach ((string text, TextLayout2D layout) in layouts)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(text);
@@ -75,13 +75,39 @@ public sealed class MapLabelStyle
             }
 
             _visibilityMargin = Math.Max(_visibilityMargin, MeasureVisibilityMargin(layout, offset, haloWidth, collisionPadding));
-            long charge = Charge(layout, haloWidth);
-            _layouts.Add(text, layout);
-            _charges.Add(text, charge);
+            _layouts.Add(text, (layout, GeometryBytes(layout)));
         }
 
         AttributeName = attributeName;
         Offset = offset;
+    }
+
+    // Each placement pass borrows the same completed, tile-owned name catalog. The template
+    // already validated the paint and placement settings. Tile labels never extend demand.
+    internal MapLabelStyle(MapLabelStyle template, Dictionary<string, (TextLayout2D Layout, long GeometryBytes)> layouts)
+    {
+        _layouts = layouts;
+        AttributeName = template.AttributeName;
+        Offset = template.Offset;
+        Placement = template.Placement;
+        AvoidCollisions = template.AvoidCollisions;
+        CollisionPadding = template.CollisionPadding;
+        HaloWidth = template.HaloWidth;
+        HaloColor = template.HaloColor;
+        RepeatDistance = template.RepeatDistance;
+        KeepUpright = template.KeepUpright;
+        Effect = template.Effect;
+        HaloStroke = template.HaloStroke;
+        if (Placement == MapLabelPlacement.AlongLine)
+        {
+            foreach ((TextLayout2D layout, _) in layouts.Values)
+            {
+                if (layout.LineCount > 1)
+                {
+                    throw new ArgumentException("Line-following labels require a single shaped line.", nameof(layouts));
+                }
+            }
+        }
     }
 
     /// <summary>Gets the exact string attribute name.</summary>
@@ -113,15 +139,58 @@ public sealed class MapLabelStyle
 
     internal double VisibilityMargin => _visibilityMargin;
 
+    internal GlyphRunStyle2D Effect { get; }
+
+    internal StrokeStyle2D? HaloStroke { get; }
+
+    internal MapTileLabelSource? TileSource { get; private init; }
+
+    /// <summary>Creates a deferred label pass resolved during drawing tile preparation.</summary>
+    /// <param name="source">Tile-local shaping and name selection policy.</param>
+    /// <param name="offset">Logical-pixel offset from the anchor.</param>
+    /// <param name="placement">Anchor strategy.</param>
+    /// <param name="avoidCollisions">Whether earlier labels and symbols block this pass.</param>
+    /// <param name="collisionPadding">Logical-pixel padding around ink and halo.</param>
+    /// <param name="haloWidth">Outline stroke width.</param>
+    /// <param name="haloColor">Halo color, default white.</param>
+    /// <param name="repeatDistance">Logical-pixel line label spacing.</param>
+    /// <param name="keepUpright">Whether to normalize line text direction.</param>
+    /// <returns>A pass with no global layouts or cross-tile visibility margin.</returns>
+    public static MapLabelStyle ForTile(MapTileLabelSource source, Vector2 offset = default, MapLabelPlacement placement = MapLabelPlacement.Point, bool avoidCollisions = false, float collisionPadding = 2, float haloWidth = 0, SRgba<float>? haloColor = null, float repeatDistance = 0, bool keepUpright = true)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return new(new Dictionary<string, TextLayout2D>(), source.AttributeName, offset, source.MaxNames, placement, avoidCollisions, collisionPadding, haloWidth, haloColor, repeatDistance, keepUpright) { TileSource = source };
+    }
+
     internal static MapLabelStyle ForSymbol(TextLayout2D symbol, Vector2 offset, bool avoidCollisions)
     {
         ArgumentNullException.ThrowIfNull(symbol);
         var style = new MapLabelStyle(new Dictionary<string, TextLayout2D>(), offset: offset, avoidCollisions: avoidCollisions);
-        style._symbolCharge = Charge(symbol, 0);
+        style._symbolCharge = checked(2048 + GeometryBytes(symbol));
         style._symbol = symbol;
         style._visibilityMargin = MeasureVisibilityMargin(symbol, offset, 0, style.CollisionPadding);
         return style;
     }
+
+    internal static long GeometryBytes(TextLayout2D layout)
+    {
+        long charge = 0;
+        for (int index = 0; index < layout.Drawings.Count; index++)
+        {
+            TextDrawing2D drawing = layout.Drawings[index];
+            if (drawing is not TextGeometry2D geometry || geometry.Path is null || geometry.Paint is null)
+            {
+                throw new ArgumentException("Map labels and symbols require vector outline snapshots.", nameof(layout));
+            }
+
+            charge = checked(charge + 1024 + (192L * geometry.Path.Segments.Count));
+        }
+
+        return charge;
+    }
+
+    internal bool ContainsLayout(TextLayout2D layout)
+        => ReferenceEquals(_symbol, layout) || (_layouts.TryGetValue(layout.Text, out (TextLayout2D Layout, long GeometryBytes) entry) && ReferenceEquals(layout, entry.Layout));
 
     internal bool TryGet(MapTileFeature feature, out TextLayout2D? layout, out long charge)
     {
@@ -134,9 +203,10 @@ public sealed class MapLabelStyle
 
         foreach (MapTileAttribute attribute in feature.Attributes)
         {
-            if (attribute.Name == AttributeName && attribute.Value is string text && _layouts.TryGetValue(text, out layout))
+            if (attribute.Name == AttributeName && attribute.Value is string text && _layouts.TryGetValue(text, out (TextLayout2D Layout, long GeometryBytes) entry))
             {
-                charge = _charges[text];
+                layout = entry.Layout;
+                charge = checked(2048 + (entry.GeometryBytes * (HaloWidth > 0 ? 2 : 1)));
                 return true;
             }
         }
@@ -155,21 +225,5 @@ public sealed class MapLabelStyle
         // Curved glyphs can extend beyond a centered layout's corner radius along an arc.
         double radius = Math.Max(Math.Sqrt((x * x) + (y * y)), (double)bounds.Width + bounds.Height);
         return radius + Math.Sqrt(((double)offset.X * offset.X) + ((double)offset.Y * offset.Y)) + ((double)haloWidth / 2) + padding;
-    }
-
-    private static long Charge(TextLayout2D layout, float haloWidth)
-    {
-        long charge = 2048;
-        foreach (TextDrawing2D drawing in layout.Drawings)
-        {
-            if (drawing is not TextGeometry2D geometry || geometry.Path is null || geometry.Paint is null)
-            {
-                throw new ArgumentException("Map labels and symbols require vector outline snapshots.", nameof(layout));
-            }
-
-            charge = checked(charge + ((1024 + (192L * geometry.Path.Segments.Count)) * (haloWidth > 0 ? 2 : 1)));
-        }
-
-        return charge;
     }
 }

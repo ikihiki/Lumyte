@@ -73,9 +73,10 @@ internal sealed class UiHostPresenter : IDisposable
             var description = new TextureDesc { Width = frame.Texture.Width, Height = frame.Texture.Height, Format = TextureFormat.Rgba16Float, Usage = TextureUsage.RenderAttachment | TextureUsage.Sampled };
             using IGraphicsTexture target = _device.CreateTexture(description);
             using IGraphicsTextureView targetView = target.CreateView();
-            using var graph = new Graph(_device, "UI host parent graph");
+            await using var session = new GraphicsPipelineSession(_device, new GraphicsSessionLayoutBuilder().Build(), new());
+            using Graph graph = session.CreateBuilder();
             GraphicsPipelineTexture imported = Lumyte.Graphics.RenderGraph.RenderGraphInputImports.Texture(graph, target, TextureState.Undefined, default);
-            using UiGraphFrame? ui = layered is null ? null : await UiGraphFrame.AppendAsync(graph, layered, new() { Texture = imported, Description = description, PixelScale = 1, LoadOp = AttachmentLoadOp.Clear, ClearColor = new(0.04f, 0.04f, 0.06f, 1) }, new(graph), DrawingCommandRenderers2D.CreateDefault(), reference, frameTarget: new(target, TextureState.Undefined, default));
+            using UiGraphFrame? ui = layered is null ? null : await UiGraphFrame.AppendAsync(session, graph, layered, new() { Texture = imported, Description = description, PixelScale = 1, LoadOp = AttachmentLoadOp.Clear, ClearColor = new(0.04f, 0.04f, 0.06f, 1) }, new(graph), DrawingCommandRenderers2D.CreateDefault(), reference, frameTarget: new(target, TextureState.Undefined, default));
             Lumyte.Graphics.RenderGraph.RenderGraphInputImports.ExportTexture(graph, imported, TextureState.Sampled, new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead));
             using PreparedDraw2D? prepared = list is null ? null : await _renderer.PrepareAsync(list, new() { View = targetView, PixelScale = 1, LoadOp = AttachmentLoadOp.Clear, ClearColor = new(0.04f, 0.04f, 0.06f, 1) });
             using CompiledGraphicsPipeline? plan = layered is null ? null : graph.Compile();
@@ -89,7 +90,7 @@ internal sealed class UiHostPresenter : IDisposable
             {
                 if (plan is not null)
                 {
-                    await plan.RecordAsync(commands);
+                    await plan.ExecuteAsync();
                 }
                 else
                 {

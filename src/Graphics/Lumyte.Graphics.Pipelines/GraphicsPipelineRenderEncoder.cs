@@ -1,5 +1,4 @@
 using Lumyte.Graphics.Abstractions;
-using Lumyte.Graphics.Shared;
 
 namespace Lumyte.Graphics.Pipelines;
 
@@ -298,7 +297,7 @@ public sealed class GraphicsPipelineRenderEncoder : IDisposable
             return;
         }
 
-        if (!(ShaderDataLayout.HasRoot(_pipeline.Desc.VertexShader.Artifact.GetTarget(target)) || (_pipeline.Desc.FragmentShader is { } fragment && ShaderDataLayout.HasRoot(fragment.Artifact.GetTarget(target)))))
+        if (!(GraphicsShaderRootCache.HasRoot(_pipeline.Desc.VertexShader.Artifact, target) || (_pipeline.Desc.FragmentShader is { } fragment && GraphicsShaderRootCache.HasRoot(fragment.Artifact, target))))
         {
             return;
         }

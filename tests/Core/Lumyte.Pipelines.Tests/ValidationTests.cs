@@ -112,7 +112,7 @@ public sealed class ValidationTests
     public void PublicSurfaceHasOnlyDirectConstruction()
     {
         Type[] exported = typeof(CompiledPipelinePlan).Assembly.GetExportedTypes();
-        Assert.DoesNotContain(exported, type => type.Name.Contains("Builder", StringComparison.Ordinal) || type.Name.Contains("Handle", StringComparison.Ordinal) || type.Name.Contains("Run", StringComparison.Ordinal));
+        Assert.DoesNotContain(exported, type => (type.Name.Contains("Builder", StringComparison.Ordinal) && type != typeof(PipelineStateLayoutBuilder)) || type.Name.Contains("Handle", StringComparison.Ordinal) || type.Name.Contains("Run", StringComparison.Ordinal));
         Assert.DoesNotContain(exported.SelectMany(type => type.GetMethods()), method => method.Name is "Compile" or "Prepare" or "PrepareAsync" or "Run" or "Reset");
         Assert.NotNull(typeof(CompiledPipelinePlan).GetConstructor([typeof(ReadOnlySpan<PipelineStageDefinition>), typeof(ReadOnlySpan<PipelineDependency>), typeof(PipelineBudget)]));
         Assert.Equal(typeof(ReadOnlySpan<PipelineStageDefinition>), typeof(PipelineTemplate).GetProperty("Stages")!.PropertyType);
