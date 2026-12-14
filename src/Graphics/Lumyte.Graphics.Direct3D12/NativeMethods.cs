@@ -51,6 +51,9 @@ internal static partial class NativeMethods
     [LibraryImport(Library, EntryPoint = "commands_timing_read")]
     internal static partial int CommandsTimingRead(nint commands, out double milliseconds);
 
+    [LibraryImport(Library, EntryPoint = "commands_timing_queue")]
+    internal static partial int CommandsTimingQueue(nint commands, out ulong submitTimestamp, out double gpuStartTimestamp, out double gpuEndTimestamp);
+
     [LibraryImport(Library, EntryPoint = "commands_timing_mark")]
     internal static partial int CommandsTimingMark(nint commands);
 

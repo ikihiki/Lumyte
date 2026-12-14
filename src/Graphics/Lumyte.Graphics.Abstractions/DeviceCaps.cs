@@ -6,6 +6,14 @@ public sealed record DeviceCaps
     /// <summary>Gets the supported compiled shader target.</summary>
     public ShaderTarget ShaderTarget { get; init; }
 
+    /// <summary>Gets a value indicating whether another frame can prepare independent resources while presentation finishes.</summary>
+    /// <remarks>Hosts must still wait for the previous surface image to be released before acquiring it again.</remarks>
+    public bool SupportsFrameOverlap { get; init; }
+
+    /// <summary>Gets a value indicating whether rendering can be submitted after acquisition immediately before same-queue composition.</summary>
+    /// <remarks>The host must record the write-to-read barrier and retain resources for both submissions.</remarks>
+    public bool SupportsOrderedPresentation { get; init; }
+
     /// <summary>Gets a value indicating whether the backend prefers avoiding cross-draw argument table sharing.</summary>
     public bool PreferDrawLocalArgumentTables { get; init; }
 

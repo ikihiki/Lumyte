@@ -147,7 +147,9 @@ Fifo を使用でき、DXGI tearing 対応時に Immediate も使用できます
 RGBA8／BGRA8 Unorm、RGBA16 Float、RGB10A2 Unorm に限定します。要求値の暗黙の変更はしません。
 各 swapchain は一度に一つの frame lease を貸し出します。GPU 提出と present に渡す semaphore は利用側が明示します。
 frame の texture は借用で、texture 単独の Dispose は拒否します。
-WaitForReleaseAsync は present 後の queue fence を待ち、display scanout の完了を意味しません。
+WaitForReleaseAsync は未提示の画像では取得時の同期を、提示後は Present の後に同じキューへ発行したフェンスを確認します。
+未完了のときはフェンスのイベント通知を待ちます。同じフェンスを待つ呼び出しは通知を共有し、キャンセルは呼び出し元の待機だけを終了します。
+この通知はディスプレイの走査完了を示しません。描画コマンドの送信完了は IGraphicsSubmission.WaitAsync で別に確認します。
 GPU 使用完了と release 待機の後に frame／view を破棄してから再取得・resize してください。
 未提出 frame の破棄も可能です。HWND の失効、device removal、DXGI の失敗は例外として通知します。
 
@@ -217,7 +219,7 @@ portable admission test や shader compile の成功を native Mesh／Task 描�
 
 GPUが使用するslotへの上書きの結果はDirect3D12へ委ねる。raw backendは競合検出や退避を行わない。`ValidationDevice`で包んだ場合は記録済み・実行中のtableへの既存登録の書込み／Release、および失効した登録参照の使用を`System.Diagnostics.Trace.TraceWarning`で通知し、更新や提出を続ける。詳細は[検証層](../Lumyte.Graphics.Validation/README.md#argumenttableの上書き警告)を参照する。native debug layerの有効化とは独立した機能である。
 
-`LUMYTE_DIRECT3D12_GPU_TIMINGS`へJSONLの出力先を設定すると、その間に作成したcommand bufferの先頭と末尾へtimestampを記録する。queueのtimestamp frequencyでmsへ変換し、実際のsubmission完了後にreadbackして一度だけ出力する。値は`totalMilliseconds`、scopeは`whole-command-buffer`。GPU上のcopy・barrierも含み、CPU準備・記録・提出待ち・presentは含めない。未設定時はquery heapとreadback領域を作らない。診断に伴う割当・readback・ファイル出力があるため、CPU時間は無効にした別実行で測る。
+`LUMYTE_DIRECT3D12_GPU_TIMINGS`へJSONLの出力先を設定すると、その間に作成したcommand bufferの先頭と末尾へtimestampを記録する。queueのtimestamp frequencyでmsへ変換し、実際のsubmission完了後にreadbackして一度だけ出力する。値は`totalMilliseconds`、scopeは`whole-command-buffer`。GPU上のcopy・barrierも含み、CPU準備・記録・提出待ち・presentは含めない。`queueWaitMilliseconds`はネイティブ送信直前のQPCからGPU先頭timestampまでの時間を表す。`GetClockCalibration`でCPUとGPUの時計を対応づけ、`submittedTimestamp`、`gpuStartTimestamp`、`gpuEndTimestamp`をQPCの単位で記録する。先頭timestampはパイプラインの完了点なので、待ち時間にはドライバの送信や先頭マーカーまでの時間も含まれる。未設定時はquery heapとreadback領域を作らない。診断に伴う割当・readback・ファイル出力があるため、CPU時間は無効にした別実行で測る。
 
 ### GPU区間別の計測
 

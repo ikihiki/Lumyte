@@ -3,7 +3,7 @@ using Lumyte.Graphics.Abstractions;
 namespace Lumyte.Graphics.Pipelines;
 
 /// <summary>Keeps owned native execution handles reachable until completion and retryable cleanup.</summary>
-internal sealed class GraphicsOwnedExecution(IGraphicDevice device) : IDisposable
+internal sealed class GraphicsOwnedExecution(IGraphicDevice device, string commandLabel, GraphicsSubmissionAttempt? attempt = null) : IDisposable
 {
     private IGraphicsCommandBuffer? _commands;
     private IGraphicsSubmission? _submission;
@@ -25,11 +25,20 @@ internal sealed class GraphicsOwnedExecution(IGraphicDevice device) : IDisposabl
         _commands = null;
     }
 
-    internal void Create() => _commands = device.CreateCommandBuffer(new() { Label = "graphics-session" });
+    internal void Create() => _commands = device.CreateCommandBuffer(new() { Label = commandLabel });
 
     internal void Finish() => Commands.Finish();
 
-    internal void Submit() => _submission = device.Queue.Submit([Commands]);
+    internal void Submit()
+    {
+        IGraphicsQueue queue = device.Queue;
+        IReadOnlyList<IGraphicsCommandBuffer> buffers = [Commands];
+
+        // A failing queue may already have issued native work before creating a receipt.
+        attempt?.EnterQueue();
+        _submission = queue.Submit(buffers);
+        attempt?.Submitted.TrySetResult();
+    }
 
     internal async ValueTask WaitAsync()
     {

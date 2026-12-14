@@ -313,7 +313,7 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable, IAsyncDispos
     /// <returns>The one-shot preparation and recording operation.</returns>
     internal ValueTask RecordAsync(IGraphicsCommandBuffer commands, CancellationToken cancellationToken = default) => RecordCoreAsync(commands, true, cancellationToken);
 
-    internal async ValueTask ExecuteCoreAsync(Action<IGraphicsCommandBuffer>? completed, CancellationToken token)
+    internal async ValueTask ExecuteCoreAsync(Action<IGraphicsCommandBuffer>? completed, CancellationToken token, string commandLabel = "graphics-session", GraphicsSubmissionAttempt? attempt = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         IGraphicDevice device = _owner.Device ?? throw new InvalidOperationException("Graphics execution requires a bound device.");
@@ -324,7 +324,7 @@ public sealed partial class CompiledGraphicsPipeline : IDisposable, IAsyncDispos
 
         token.ThrowIfCancellationRequested();
         _executing = true;
-        _execution = new(device);
+        _execution = new(device, commandLabel, attempt);
         try
         {
             void Publish(IGraphicsCommandBuffer commands)

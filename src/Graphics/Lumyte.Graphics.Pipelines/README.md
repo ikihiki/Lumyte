@@ -46,7 +46,11 @@ CPU部品のshader accessは、固定参照のABIと後続のGPU用途を宣言�
 
 単一のneutral compiled runがCPU準備→参照確定/Upload→同期記録を実行します。CPU準備の失敗後は記録を開始せず、開始済み作業とUploadを終了までdrainします。例外型だけでキャンセルを判断しません。不要stageとallocationはcullし、宣言済みObservable副作用は保持します。`GraphicsOutputSelection.None`は純粋な返却値をrootにしません。
 
-公開実行APIは`ExecuteAsync(CancellationToken)`だけです。deviceを持つplanがcommand bufferを内部生成し、準備、記録、Finish、Submit、実GPU完了待機とhandle解放を行います。command bufferを引数に渡さず、公開のRecord/RecordAsyncは提供しません。一回実行で失敗時も消費されます。各contextとencoderはcallback-scopedです。encoderをEndしてから返し、callback内でFinish/Submit/Wait/資源解放を行わないでください。surfaceのAcquire/Presentは別のホスト責務です。
+コンパイル済みのplanは`ExecuteAsync(CancellationToken)`で実行します。deviceを持つplanがcommand bufferを内部生成し、準備、記録、Finish、Submit、実GPU完了待機とhandle解放を行います。command bufferを引数に渡さず、公開のRecord/RecordAsyncは提供しません。一回実行で失敗時も消費されます。各contextとencoderはcallback-scopedです。encoderをEndしてから返し、callback内でFinish/Submit/Wait/資源解放を行わないでください。surfaceのAcquire/Presentは別のホスト責務です。
+
+`GraphicsPipelineSession.ExecuteAsync` はGPU完了まで待ちます。同じデバイスの同じキューに後続の描画を送る場合は、`await session.SubmitAsync(definition, input)` で送信成功時に `GraphicsPipelineSubmission` を取得できます。診断用のラベルは省略できます。外部から渡した中間画像を後続の描画で読み取る場合は、書き込みから読み取りへのバリアを記録します。セッションの再利用や入力の解放に先立ち、後続の描画に失敗した場合も `await submission.Completion` でGPU完了、状態公開、解放の結果を確認してください。共有画像は後続の描画も完了するまで保持します。
+
+失敗時に借用した画像の返却を判断する場合は、呼び出しごとに `var attempt = new GraphicsSubmissionAttempt();` を作り、`await session.SubmitAsync(definition, input, attempt: attempt)` に渡します。呼び出しの終了後に `attempt.State` を確認します。`NotSubmitted` はキュー到達前のため、この送信によるGPU待ちは不要です。`Accepted` では `attempt.Submission` が返却値と同じ完了を追跡します。`Unknown` はキューから受領を確認できなかった状態で、ネイティブ処理が始まっている可能性があります。GPU完了またはデバイスの退役を確認するまで、その画像を再利用しないでください。
 
 planは内部submissionとcommand bufferを安全に解放してから、ビュー→allocation→外部所有者を解放します。送信前の取消ではGPU作業を行いません。送信後は取消不能の待機でGPUをdrainしてから取消を通知します。GPU成功時の状態は取消通知より先に公開します。完了不明の失敗ではhandleと資産を保持し、同期Disposeは待機や解放をせず拒否します。`DisposeAsync`で非同期drainと解放を再試行できます。Sessionは待機と解放までbusyを保ち、Execute/Reset/Disposeの重複を拒否します。解放失敗は同じownerからretryでき、借用deviceを破棄しません。出力Get系APIは正常なGPU完了後の借用で、別submissionから使う場合も全使用終了までplanを保持します。
 

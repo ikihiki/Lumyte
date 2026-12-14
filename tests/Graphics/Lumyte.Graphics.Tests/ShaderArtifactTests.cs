@@ -39,6 +39,25 @@ public sealed class ShaderArtifactTests
         Assert.Equal(original.GetBinary(), artifact.GetBinary());
     }
 
+    /// <summary>Checks byte offsets across variable-length UTF-8 fields and independent target extraction.</summary>
+    [Fact]
+    public void IndexedTargetsUseByteRangesAndReturnPrivateCode()
+    {
+        string json = "{\"名前\":\"" + new string('地', 200) + "🌏\"}";
+        var artifact = ShaderArtifact.PackTargets([
+            new(ShaderTarget.Dxil, ShaderStage.Compute, "main", "test", "row-major", [1, 2], json),
+            new(ShaderTarget.Wgsl, ShaderStage.Compute, "main", "test", "row-major", [65, 66, 67], "{}"),
+        ]);
+        ShaderTargetData second = artifact.GetTarget(ShaderTarget.Wgsl);
+        Assert.Equal("{}", second.ReflectionJson);
+        Assert.Equal(new byte[] { 65, 66, 67 }, second.Code);
+        second.Code[0] = 0;
+        Assert.Equal(65, artifact.GetTarget(ShaderTarget.Wgsl).Code[0]);
+        Assert.Equal(json, artifact.GetTarget(ShaderTarget.Dxil).ReflectionJson);
+        Assert.Throws<NotSupportedException>(() => artifact.GetTarget(ShaderTarget.SpirV));
+        Assert.Throws<NotSupportedException>(() => artifact.GetTarget((ShaderTarget)(-1)));
+    }
+
     /// <summary>Checks missing resources, truncation and format validation.</summary>
     [Fact]
     public void InvalidBinaryIsRejected()
