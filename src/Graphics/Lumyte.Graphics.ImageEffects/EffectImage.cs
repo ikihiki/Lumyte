@@ -1,4 +1,4 @@
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 
 namespace Lumyte.Graphics.ImageEffects;
 
@@ -6,4 +6,4 @@ namespace Lumyte.Graphics.ImageEffects;
 /// <param name="Texture">The graph-local texture handle.</param>
 /// <param name="Bounds">The positive-sized rectangle whose top-left maps to texture coordinate zero.</param>
 /// <param name="ColorSemantic">The linear color interpretation.</param>
-public readonly record struct EffectImage(RenderGraphTexture Texture, EffectPixelRect Bounds, EffectColorSemantic ColorSemantic);
+public readonly record struct EffectImage(GraphicsPipelineTexture Texture, EffectPixelRect Bounds, EffectColorSemantic ColorSemantic);

@@ -1,95 +1,89 @@
 # Lumyte.Graphics.ImageEffects
 
-2Dと3Dで共有するlinear premultiplied RGBA画像処理を、RenderGraphの拡張メソッドとして提供します。
-すべての効果はImageEffectDefinitionを継承し、パラメーター・領域計算・固定のAppendPassesを持ちます。
-提供するColorMatrix・GaussianBlur・Opacity・Composite・PostProcessも同じ契約を使います。
+2Dと3Dで共有するlinear premultiplied RGBA画像処理を、Graphics専用テンプレートとして宣言します。
+RenderGraphの参照は不要で、共通Graphics.Pipelinesだけで計画・準備・記録できます。
+ColorMatrix・GaussianBlur・Opacity・Composite・PostProcessと独自effectは同じ作者契約です。
+
+## 便利入口と明示的な再利用
 
 ```csharp
-EffectImage blurred = graph.AppendGaussianBlur(source, 3, 3);
-EffectImage faded = graph.AppendOpacity(blurred, 0.5f);
+EffectImage blurred = builder.AppendGaussianBlur(source, 3, 3);
+EffectImage faded = builder.AppendOpacity(blurred, 0.5f);
 ```
 
-RenderGraphのAppend拡張メソッドは入力画像と数値・行列などのパラメーターを受け取り、パスだけを追加します。
-効果やDAGを返しません。利用者が効果をnewする必要はありません。レンダラーの差し替え・DI登録はなく、処理方式を変えるときは新しい効果型を追加します。
-利用者はImageEffectDefinitionの領域計算とAppendPassesを実装し、独自のAppend拡張メソッドから
-graph.AppendEffect(effect, inputs)を呼べます。
-
-再利用するDAGや2Dへの適用には、別途明示的に効果とgraphを組み立てます。
+これらのAppendも内部ではspecialization→GraphicsPipelineTemplate→通常Invokeを通ります。
+毎回のspecializationを省きたいときは、画像仕様を明示して再利用します。
 
 ```csharp
-var blur = new GaussianBlurEffect(3, 3);
-var effect = ImageEffectGraph.Create(blur, ImageEffectGraph.Source());
-EffectImage output = graph.AppendEffects(effect, source);
+ImageEffectPipeline effects = ImageEffectGraph.Create(
+    new GaussianBlurEffect(3, 3), ImageEffectGraph.Source()).Compile();
+using ImageEffectGraphicsTemplate specialized = effects.Specialize(
+    [new(source.Bounds, source.ColorSemantic, source.Texture.Description)]);
+EffectImage output = specialized.Invoke(builder, [source]);
 ```
 
-入力は単一mip/layerのRgba16Floatで、原点と範囲をEffectImage.Boundsに保持します。
-入力数・領域・色semanticを検証し、共有nodeは一度だけ展開します。0入力の画像生成も可能です。
-DAG経路ではSourceのsemanticを、直接AppendEffectの0入力生成ではDisplayLinearを使います。
+ImageEffectGraph.Compileは粗い演算トポロジーの解析です。
+Specializeがdevice-freeの画像仕様からGPU資源・pass/use・state/scope・prepare/record recipeを確定します。
+specialized.Templateは共通GraphicsPipelineTemplateで、Invokeは通常の共通builder.Invokeへ接続します。
+neutral Core templateは作者の依存解析だけに使い、それだけをGPU定義として実行しません。
 
-効果は複数のrender／compute／copy passを追加できます。spanをcallbackに保存せず、
-必要な値をコピーし、固定GPU資源はcontext.Ownへ移してください。
-標準のAppendは画像だけを返し、準備開始前からRenderGraphが固定資源を所有します。
-呼び出し側はgraph.Compile・Record・Submitと完了待機を行い、GPU完了後にcompiled planを解放します。
-Compile前の放棄やAppend失敗ではgraphをDisposeし、解放に失敗した場合は同じ所有者から再試行します。
-成功したCompileでgraphの構築は閉じるため、次のフレームは新しいgraphへ追加します。
+同じbounds/semantic/descriptorの別input handleには同じspecialized templateを再利用できます。
+origin・寸法・semanticが変わる場合は再specializeしてください。暗黙のspecialization cacheはありません。
+別frameのnative allocationやshader providerを再利用定義へ保存することはありません。
 
-設計と公開APIは [GRAPHICS-0017](../../../docs/adr/graphics/GRAPHICS-0017-image-effects.md) を参照してください。
-
-画像処理はRenderGraph.Deviceの借用deviceを使い、CreateTexture・AddPass・UseTextureで宣言します。
-画像・依存順・barrier・一時allocationはRenderGraphが管理します。別のcompilerや実行器はありません。
-ImageEffectGraph.GetRequiredSourceBounds(output)は遅延設定のCPU上の領域照会として使えます。
-
-ImageEffectSubgraphは親graphとSource画像を持つ部分ビューです。レイヤー等のコールバックで
-scope.AppendGaussianBlur(scope.Source, 3, 3)を呼ぶとEffectImageを返し、親graphの拡張状態と所有権を共有します。
-独立したgraphやplanは生成せず、すべての処理を親graphへ追加します。scope.Disposeはビューを閉じるだけで、固定GPU資源を解放しません。
-
-## Graphの拡張としての利用
-
-`graph.AppendEffects(effectGraph, source)`はgraph内で一つの`ImageEffectsGraphContext`を取得してパスを追加します。
-2Dのコールバックや他の拡張からも同じメソッドを呼べます。拡張未登録でも既定の埋め込みシェーダで動き、
-ResourceManagerは不要です。複数拡張を明示的に構成するときは、初期化時に次のように登録できます。
+## 複数入力・generator・画像契約
 
 ```csharp
-using var extensions = await new RenderGraphExtensionsBuilder()
-    .AddImageEffects()
-    .Add(static graph => new AppLayerImports(graph))
-    .BuildAsync();
-
-using var graph = new RenderGraph(device, extensions: extensions);
-EffectImage output = graph.AppendEffects(effectGraph, source);
-graph.MarkOutput(output.Texture);
-using var plan = graph.Compile();
-// Record・Submitし、GPU完了後にplanをDisposeする。
+ImageEffectPipeline composite = ImageEffectPipeline.Create(
+    new CompositeEffect(EffectCompositeMode.SrcOver));
+EffectImage combined = builder.AppendEffectPipeline(composite, foreground, background);
 ```
 
-`AppLayerImports`は利用者が作る拡張型の例です。シェーダをAppendへ渡す必要はなく、
-BuildAsyncが返す構成は変更せずフレーム間で再利用し、factoryの生成結果はGraphごとに共有します。各Appendの準備ContextはGraphへ登録し、
-すべての拡張の所有権をCompile時に同じPlanへ移します。
+InputCountは独立した入力数です。順序付きで直接束縛し、packing用GPU passは追加しません。
+Graph由来の定義は従来どおり一つのsourceを全Source葉で共有します。
+0入力generatorはCreateで構築でき、標準入口はDisplayLinear、明示contextではそのsemanticを使います。
+Graph由来generatorはsourceのsemanticを引き継ぎます。
 
-## 外部からロードしたシェーダ
+EffectImageはgraph-localな単一mip/layerのRgba16Float、linear premultiplied画像です。
+Boundsに整数原点と正の寸法を保持し、宣言された出力領域とtexture descriptorも一致させます。
+shared nodeは一回のspecializationで一度だけ宣言し、各InvokeのGPU状態は独立します。
+入力の所属・画像仕様・色解釈の不一致は挿入前に拒否し、出力を偽のboundsで公開しません。
+深さ256、粗いトポロジー4096stage、262144入力参照の上限を維持します。
+GPU template側にも有限のresource/pass/use/dependency上限があります。
 
-`builder.AddImageEffects(shaders)`へ、取得済みの`ImageEffectShaders`を渡せます。二つのartifactはfullscreen vertexとeffect fragmentの既存shader ABIを満たす必要があります。省略した既定構成はDLL埋め込み版を使い、共通artifactは初回だけロードします。
+scene-linearとdisplay-linearのsemanticは別です。tone mappingは明示変換であり、
+単なるgammaやalpha解釈の変更ではありません。HDR・負値・blur領域・大きい整数原点の既存数値契約は維持します。
+GetRequiredSourceBoundsはGPUを使わないCPU上の逆領域照会です。
 
-直接ロードでもResourceManagerからの取得でも同じ型を使います。ResourceManagerとの接続には、任意の[Lumyte.Resources.Graphics.ImageEffects](../Lumyte.Resources.Graphics.ImageEffects/README.md)が既定シェーダの取得とEffectの所有をまとめます。本パッケージ単独の利用にResourcesは不要です。
+## 独自effect作者
 
-直接渡したシェーダは借用です。外部のLeaseやmodule所有者を固定GPU資源より長く保持してください。独自の連携factoryでは、Leaseの寿命を先にgraph.Retainへ登録してからImageEffectsGraphContextを返すと、逆順解放で固定GPU資源を先に返せます。ResourceManagerとの接続パッケージはこの順序を引き受けます。
+ImageEffectDefinitionのGetOutputBounds/GetRequiredInputBoundsとDeclarePassesを実装します。
+DeclarePassesはEffectTemplateContext、GraphicsPipelineTemplateBuilder、EffectTemplateImageを受け取り、
+`EffectTemplateImage.Value`/`Field`による型付き論理出力と固定GPU recipeを返します。
+新規画像は`context.AllocateImage(builder, description, bounds, semantic)`でallocation契約stageとして宣言し、`GraphicsStageContract`を持つ共通Stage/StageAsyncへ接続します。
+標準effectもCPU資源準備・固定参照packing・同期記録の別stageとして同じneutral runへ展開します。旧native AppendPassesのfallbackはありません。
+Prepare/Record中に作者callbackを呼び直してtopologyを追加することはしません。
 
-低水準の`AppendEffectsWithContext`または`AppendEffectWithContext`を使う場合は、呼び出す前にEffectPreparationContextをgraph.Retainへ渡すか、明示的な所有者で保持します。構築途中で失敗してもcontextにcleanupが残るため、解放自体の失敗も再試行できます。失敗したcontextでの追加や記録は拒否します。
+EffectTemplateContext.Prepare(builder, initialize)で必要なnative準備をrecipeとして宣言できます。
+このinitializeは作者時点には実行されず、live stageのPrepareで新しいEffectPreparationContextを受け取ります。
+生成した部分資源は直ちにcontext.Ownへ移し、その後で失敗しても回収できるようにします。
+未準備の借用資源を、作者宣言が失敗しただけでDisposeする契約にはしません。
 
-`ImageEffectShaders`には`IGraphicsShader`を二つ渡すconstructorもあります。同じdevice上の既存moduleを借用し、各passでのmodule再生成を避けます。Effectの準備Contextは借用moduleをDisposeしません。直接所有する側、またはResourceManagerのLeaseが、GPU完了と固定GPU資源の解放まで保持します。
+native shader/pipelineを作者のclosureへ隠さず、ImageEffectShadersをInvokeへ渡してください。
+shader providerは明示的な入力stageのCPUサービスfieldとなり、native資源生成はlive Prepareまで遅延します。
+既存shaderを渡す場合は借用で、最後のGPU利用と回収が終わるまで所有者を保持します。
+Resources連携も共通extension configurationから各Invokeへproviderを渡します。
 
-## HDR の色調整と tone mapping
+## 所有・終了・失敗
 
-`graph.AppendPostProcess(source, exposure: 1, saturation: 0.8f, vignette: 0.2f, toneMap: true)` は
-露出・彩度・ビネットを処理します。縦横比は画像の範囲から求め、alpha を保ったまま straight RGB を処理して
-premultiply し直します。alpha zero の RGB は zero です。DAG には `PostProcessEffect` を使用します。
+共通builderが資源identity・hazard・culling・barrier・allocation・binding・Record・lifetimeを管理します。
+Record後のFinish/Queue.Submit/Waitは呼出側が行い、AppendやspecializationをGPU完了とみなしません。
+不要なGPU passとそのprepared payloadはcullします。明示的なKeepAlive準備の副作用は残ります。
 
-`toneMap: true` の Reinhard mapping は SceneLinear 入力を要求し、DisplayLinear 出力へ変換します。
-false なら入力 semantic を保持します。各効果は `GetOutputColorSemantic` で変換を宣言し、既定は入力を保持します。
-合成の各入力は同じ semantic が必要です。単一 effect、DAG、subgraph で同じ規則を使います。
-Resources で共有する場合も既存の `AddImageEffects(manager)` を使用します。
-カスタム effect fragment は追加された operation 6 の処理にも対応してください。
+template.Disposeは新規Invokeを閉じ、挿入済みconsumerの定義は保持されます。
+開始した準備やGPU利用は実終端まで保持し、view/allocationの後にlifetimeを解放します。
+回収失敗は同じownerからretryし、部分計画や資源を失いません。partial Invoke失敗でsealedになったbuilderはdiscardします。
+ImageEffectSubgraphは共通builderの借用ビューで、Disposeは追記を閉じるだけです。
+同一builderの並行変更や、任意の作者captureのdeep clone・自動Disposeは保証しません。
 
-DAG 内の各ノードには、その入力 semantic に合う EffectPreparationContext のビューを渡します。
-tone mapping 後の独自効果でも AppendEffectWithContext への委譲が可能です。
-ビューは固定資源の所有者と失敗状態を共有し、Graph／Plan がまとめて一度だけ解放します。
+設計と移行差分は [GRAPHICS-0072](../../../docs/adr/graphics/GRAPHICS-0072-image-effect-pipelines.md) を参照してください。

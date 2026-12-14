@@ -1,4 +1,6 @@
 using Lumyte.Graphics.Abstractions;
+using Lumyte.Graphics.Direct3D12;
+using Lumyte.Graphics.Vulkan;
 using Lumyte.Graphics.Wgpu;
 using Lumyte.Platform.Abstractions;
 using Lumyte.Platform.Linux;
@@ -72,13 +74,17 @@ internal sealed class DesktopDriver : UiPlatformApplicationDriver
         return ValueTask.FromResult(text);
     }
 
+    protected override bool SupportsFrameOverlap(IGraphicDevice device) => device.Caps.SupportsFrameOverlap;
+
     protected override IGraphicsSurface CreateGraphicsSurface(IGraphicDevice device, IWindow window)
     {
-        var graphics = (WgpuDevice)device;
-        return window switch
+        return (device, window) switch
         {
-            WindowsWindow native when OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763) => graphics.CreateSurface(Ahjo.Wgpu.SurfaceSource.WindowsHwnd(native.HInstance, native.Hwnd)),
-            LinuxWindow native when OperatingSystem.IsLinux() => graphics.CreateSurface(Ahjo.Wgpu.SurfaceSource.XlibWindow(native.XDisplay, native.XWindow)),
+            (Direct3D12Device graphics, WindowsWindow native) when OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763) => graphics.CreateSurface(native.Hwnd),
+            (VulkanDevice graphics, WindowsWindow native) when OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763) => graphics.CreateWin32Surface(native.HInstance, native.Hwnd),
+            (VulkanDevice graphics, LinuxWindow native) when OperatingSystem.IsLinux() => graphics.CreateXlibSurface(native.XDisplay, native.XWindow),
+            (WgpuDevice graphics, WindowsWindow native) when OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763) => graphics.CreateSurface(Ahjo.Wgpu.SurfaceSource.WindowsHwnd(native.HInstance, native.Hwnd)),
+            (WgpuDevice graphics, LinuxWindow native) when OperatingSystem.IsLinux() => graphics.CreateSurface(Ahjo.Wgpu.SurfaceSource.XlibWindow(native.XDisplay, native.XWindow)),
             _ => throw new UiApplicationException("platform-unavailable"),
         };
     }

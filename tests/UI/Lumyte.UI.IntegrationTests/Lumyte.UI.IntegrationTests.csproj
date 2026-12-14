@@ -9,7 +9,7 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.1" PrivateAssets="all" />
-    <ProjectReference Include="../../../samples/Lumyte.UI.Shared/Lumyte.UI.Shared.csproj" />
+    <ProjectReference Include="../../../samples/Lumyte.Documentation.Runner/Lumyte.Documentation.Runner.csproj" />
     <ProjectReference Include="../../../src/Input/Lumyte.Input.Processing/Lumyte.Input.Processing.csproj" />
     <ProjectReference Include="../../../src/Input/Lumyte.Input.Actions/Lumyte.Input.Actions.csproj" />
     <ProjectReference Include="../../../src/Input/Lumyte.Input.Diagnostics/Lumyte.Input.Diagnostics.csproj" />

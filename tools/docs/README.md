@@ -1,0 +1,122 @@
+# .NETドキュメントサイト
+
+サイト生成は`Lumyte.Documentation.Site`をdotnetで実行する。DocFX 2.82.0のmodernテンプレートで、目次・検索・構文強調・テーマ切替を生成する。
+Markdigは実行例のマーカー変換と安全なリンク変換にだけ使う。旧npm／markdown-it／highlight.jsの生成処理は使用しない。
+Markdownの正本と実行例はdocs/features以下に維持する。
+
+```sh
+dotnet run --project tools/docs/Lumyte.Documentation.Site -c Release -- --publish-browser
+```
+
+必要な.NET SDK、Wasm workload、Slang、DXCは[開発環境](../../docs/development-environment.md)で準備する。
+サイト生成だけならNode/npmは不要。Wasm SDK内部のツールはdotnet publishが管理する。
+--publish-browserは既存の固定publish先を空にしてから生成し、古いhash付きruntimeファイルを混在させない。
+出力はartifacts/documentation-siteで、生成物はコミットしない。
+--commitの指定がなければgitのHEADを使い、CIでは対象SHAを明示する。
+
+## 対話実行
+
+`kind=drawing2d`の明示ブロックだけに実行ボタンを追加する。
+ボタンを押すと、その例専用のiframeと.NET Wasm runtimeを起動する。
+親ページの再起動は停止完了の応答を確認してからiframeを作り直す。
+Browser hostはSource Generatorが生成したfactoryを直接呼び、反射で探索しない。
+
+例の入力と状態はC#で処理し、Lumyte Renderer2D／WebGPUでsRGBターゲットへ描画する。
+Browser hostはGPUCanvasContextからsurface／swapchainを作り、取得したCanvas textureへGPU描画パスで提示する。
+Renderer2DのsRGBターゲットはGPU上で保持し、表示パスで一度だけsRGBへencodeする。
+CPU readback・GetPixels・ImageData・Canvas2Dへの転送は行わない。
+Canvasの取得は非同期の描画準備が完了した後に行い、取得からsubmit／presentまではawaitで処理を中断しない。
+これはGPU上の中間ターゲットを使用する構成であり、単一パス・zero-copy・性能測定の保証ではない。
+
+raw HTMLは実行せず、既知の専用コメントだけを埋め込みへ変換する。
+リンクは公開対象ページへ向け、その他はコミット固定のGitHubへ向ける。
+C#フェンスの本文はリンク変換の対象にせず、コード文字列を維持する。
+
+## 検証
+
+```sh
+dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
+npm ci --ignore-scripts --prefix tools/docs/browser-tests
+node tools/docs/deploy/validate.mjs artifacts/documentation-site
+xvfb-run -a node tools/docs/browser-tests/verify.mjs artifacts/documentation-site
+```
+
+Nodeはここではブラウザー検証とCloudflare配信のために使い、サイトを生成しない。
+Browser検証はChromeと既存のsoftware WebGPU設定を使い、CSPを有効にした状態で、
+実画素・ポインター・クリック・キーボード・独立した再起動・内部の資源解放を確認する。
+CHROMEでChrome実行ファイルを指定でき、証拠をartifacts/documentation-browser-testsへ保存する。
+
+Cloudflareの設定と初回導入条件は[公開ガイド](../../docs/site/cloudflare-pages.md)を参照する。
+公開検査はmainのコードを使うため、JS／Wasmに対応した検査・CSPを先にmainへ導入してから対話サイトを公開する。
+
+## DocFX
+
+既存のdotnetコマンドが固定バージョンのローカルDocFXツールを復元・実行するため、グローバルCLIインストールやNodeによるサイト生成は不要。
+バージョンの正本はtools/docs/docfx/dotnet-tools.json。初回はNuGetへの接続が必要。
+正本はdocs以下のMarkdown。artifacts/documentation-docfxに安全化した入力・toc.yml・設定を生成し、
+DocFXがartifacts/documentation-siteへ出力する。URLは既存のものを維持する。
+modern標準のpublic/main.js・main.cssだけを上書きし、レイアウトは複製しない。
+テーマ初期化のinline scriptはビルド後に同一originの外部JSへ移し、script-srcのunsafe-inlineは許可しない。
+フォント・ロゴ用の静的拡張子とfont-src self data:（DocFXの埋め込みアンカーフォント）を公開検査で許可するため、この検査の変更もmainへの導入が必要。
+APIリファレンス生成は今回の移行には含めない。
+
+実行枠のHTMLをMarkdownへ差し込むときは、前後に空行を置く。
+sectionのようなHTMLブロックは終了タグだけではMarkdownの解析へ戻らず、直後のC#フェンスを本文として取り込むため。
+Browser検証ではSignalsと2Dの各C#ブロックのDOM textContentを正本のフェンス本文と比較する。
+
+## 実行例カード
+
+実行例はReactドキュメントのサンプルを参考に、ファイル名・コピー・折りたたみを持つ読み取り専用コードと、
+実行／再起動・単独表示を持つプレビューを一枚のカードへまとめる。
+これはブラウザー内C#エディターではなく、Markdownを正本とする既存のコンパイル済み実行例を表示するUI。
+JavaScript無効時は、通常のコードブロックと説明をそのまま読める。
+runtimeは実行ボタンを押すまでロードしない。コードの開閉でiframeや実行中の状態を作り直さない。
+
+プレビュー内にはリセット／停止ボタンを置かず、カード上部の再起動へ操作を集約する。
+再起動時の停止メッセージとページ離脱時の解放処理は維持する。
+
+Browser検証ではGPUCanvasContext.configure／getCurrentTextureを監査し、Canvas2Dの取得とcopyTextureToBufferを禁止した状態で実画素を検査する。
+
+LinuxのCanvas提示検証はXvfb（xauthを含む）と--enable-gpuを使い、Vulkan surfaceを無効化しない。
+Dawnの描画が成功してもheadless compositorが白画面を返す構成を成功扱いしない。
+CIの既存imageにはnative runtimeのXvfbを使い、host fallbackではinstall-ci-runtime.sh nativeで準備する。
+
+## Signalsの入門ページ
+
+Signalsは一つのページに値・導出・購読・Batch・寿命の5例をまとめる。
+kind=signalsのコードをSource Generatorで独立したfactoryへ変換し、明示的なlumyte:verifyブロックだけをxUnitから実行する。
+単一RunnerのBrowser構成にSignalsと描画の両方を収録する。Signals例の実行自体にはGPUが不要。
+サイトの--publish-browserは同じcsprojを一度publishする。既存の成果物を渡す場合は--browser-rootに共有wwwrootを指定する。
+--signals-browser-rootは以前の成果物との互換入力に限り、新しい独立Wasmプロジェクトは作らない。
+Documentationのテストは1プロジェクトへ統合しており、テストをビルドする際はDrawing2DのSlang依存も必要。
+
+```sh
+dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
+dotnet publish samples/Lumyte.Documentation.Runner -c Release -m:1 -p:LumyteSamplePlatform=Browser
+```
+
+Browser検証はnavigator.gpuを利用できないiframeで5つのSignalシナリオを実行し、本文コードの原文一致も検査する。
+型・メンバーの詳細はsrc/Core/Lumyte.SignalsのXMLコメントとREADMEに残し、利用者向けの文章を生成器の説明で埋めない。
+
+## プロジェクトの境界
+
+Documentationの.NETテストはtests/Tools/Lumyte.Documentation.Testsの一つにまとめる。
+内部はGenerators／Site／Signals／Drawing2Dのフォルダーで分類し、CIも一度のdotnet testで実行する。
+サンプル用csprojはLumyte.Documentation.Runnerだけにする。Native／Browser／Aot／検証用Helper・Probeを構成プロパティで選び、入力文書と生成catalogを共有する。
+Wasmも単一publishで作り、各ページが同じ_frameworkを使う。プレビューはiframeで状態を分離する。
+
+## 利用者向けページの書き方
+
+機能ページは「短い説明 → 実行例 → 固有の注意点」の順にします。
+ビルド手順やhostの実装説明は本文で繰り返さず、この文書と各プロジェクトのREADMEへ集約します。
+`lumyte:verify`のC#は自動テストの正本として残し、サイトでは「検証コード」に折りたたみます。
+Signalsの例はSignalをローカル変数で使い、`preview.Text`／`preview.Button`で直接表示・操作へつなぎます。
+`preview.Own(effect)`は購読の破棄、`preview.Output(() => history)`はログ表示に使います。
+`preview`は生成器が用意する表示接続先です。モデルクラスや戻り値のラッパーは不要です。
+検証コードは同じスコープのSignalを直接更新・検証し、人が操作したプレビューとは状態を共有しません。
+
+Signalsを含む文書の検証は、次の統合プロジェクトで実行します。Drawing2DのビルドにはSlangが必要です。
+
+```sh
+dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
+```

@@ -2,10 +2,10 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.ImageEffects;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Graphics.Vulkan;
 using Xunit;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.Drawing.Tests;
 
@@ -14,41 +14,49 @@ public sealed class DrawingGpuTests
 {
     /// <summary>Checks unlit material color, HDR sampling, exposure and grayscale output.</summary>
     /// <returns>The asynchronous rendering check.</returns>
+    [Trait("Execution", "Gpu")]
     [DrawingGpuFact]
     public async Task UnlitModelAndEffectsRenderAsync() => await RenderAsync(lit: false, expected: 190);
 
     /// <summary>Checks normal-mapped PBR execution, emissive color, fog and fullscreen effects.</summary>
     /// <returns>The asynchronous rendering check.</returns>
+    [Trait("Execution", "Gpu")]
     [DrawingGpuFact]
     public async Task LitModelFogAndEffectsRenderAsync() => await RenderAsync(lit: true, expected: 95);
 
     /// <summary>Checks the base-color UV transform samples the selected texel rather than the original coordinates.</summary>
     /// <returns>The asynchronous rendering check.</returns>
+    [Trait("Execution", "Gpu")]
     [DrawingGpuFact]
     public async Task MaterialTextureTransformRendersAsync() => await RenderAsync(lit: false, expected: 37, transformed: true);
 
     /// <summary>Checks HDR emissive strength multiplies the emitted material color.</summary>
     /// <returns>The asynchronous rendering check.</returns>
+    [Trait("Execution", "Gpu")]
     [DrawingGpuFact]
     public async Task EmissiveStrengthRendersAsync() => await RenderAsync(lit: true, expected: 237, strongEmission: true);
 
     /// <summary>Checks straight-color grading returns premultiplied RGB and preserves scene alpha.</summary>
     /// <returns>The asynchronous rendering check.</returns>
+    [Trait("Execution", "Gpu")]
     [DrawingGpuFact]
     public async Task TransparentModelEffectsPreserveAlphaAsync() => await RenderAsync(lit: false, expected: 95, transparent: true);
 
     /// <summary>Checks tone mapping changes values and explicitly marks display-linear output.</summary>
     /// <returns>The asynchronous rendering check.</returns>
+    [Trait("Execution", "Gpu")]
     [DrawingGpuFact]
     public async Task SceneToneMappingRendersAsync() => await RenderAsync(lit: false, expected: 109, toneMap: true);
 
     /// <summary>Checks the vignette attenuates corners while preserving the center.</summary>
     /// <returns>The asynchronous rendering check.</returns>
+    [Trait("Execution", "Gpu")]
     [DrawingGpuFact]
     public async Task VignetteRendersAsync() => await RenderAsync(lit: false, expected: 190, vignette: 1);
 
     /// <summary>Checks smooth dielectric highlights against the analytic GGX peak under direct lighting.</summary>
     /// <returns>The asynchronous rendering checks.</returns>
+    [Trait("Execution", "Gpu")]
     [DrawingGpuFact]
     public async Task SmoothMaterialsRetainGgxHighlightsAsync()
     {
@@ -61,6 +69,7 @@ public sealed class DrawingGpuTests
 
     /// <summary>Checks rotating a constant normal map remains stable across uniform UV scales.</summary>
     /// <returns>The asynchronous rendering checks.</returns>
+    [Trait("Execution", "Gpu")]
     [DrawingGpuFact]
     public async Task NormalUvRotationIsIndependentOfDerivativeMagnitudeAsync()
     {
@@ -92,6 +101,9 @@ public sealed class DrawingGpuTests
 
     private static async Task RenderAsync(bool lit, int expected, bool transformed = false, bool strongEmission = false, bool transparent = false, bool toneMap = false, float vignette = 0, float? litRoughness = null, float? normalUvScale = null)
     {
+        // Keep the original raw-device pixel coverage. ValidationDevice remains blocked on
+        // per-resource stage usage (vertex buffers versus fragment textures), not broader barriers.
+        // Diagnostic evidence: artifacts/model-root-before.log and model-validation-debug.log.
         using var device = VulkanDevice.Create();
         ShaderArtifact vertexArtifact = DrawingShaders.LoadModelVertex();
         ModelVertex[] vertices =
@@ -146,7 +158,9 @@ public sealed class DrawingGpuTests
         TextureCopyLayout copyLayout = device.GetTextureCopyLayout(TextureFormat.Rgba16Float);
         uint pitch = ((64 + copyLayout.BytesPerRowAlignment - 1) / copyLayout.BytesPerRowAlignment) * copyLayout.BytesPerRowAlignment;
         using IGraphicsBuffer<byte> readback = device.CreateBuffer<byte>(new() { Count = pitch * 8, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback });
-        using IArgumentTable table = device.CreateArgumentTable(new() { BufferCapacity = 1, TextureCapacity = 3, SamplerCapacity = 1 });
+        using IGraphicsShaderDataBuffer<ModelDrawArguments> drawData = device.CreateShaderDataBuffer<ModelDrawArguments>(vertexArtifact, 1);
+        using IGraphicsShaderDataBuffer<ModelDrawArguments> drawUpload = device.CreateShaderDataBuffer<ModelDrawArguments>(vertexArtifact, 1, MemoryPreference.Upload);
+        using IArgumentTable table = device.CreateArgumentTable(new() { BufferCapacity = 2, TextureCapacity = 3, SamplerCapacity = 1 });
         IGpuRef<ModelVertex> vertexRef = table.WriteBuffer(0, mesh.Vertices.SliceElements(0, mesh.Vertices.Count));
         object vertexResource = Assert.IsAssignableFrom<IShaderReference>(vertexRef).Resource;
         Assert.IsAssignableFrom<IShaderRawBuffer>(vertexResource);
@@ -200,7 +214,19 @@ public sealed class DrawingGpuTests
             };
         }
 
+        // Both allocations and the table outlive the submission below; staging is not rewritten in flight.
+        await drawUpload.MapAsync();
+        drawUpload.CopyFrom([arguments]);
+        drawUpload.Unmap();
+        var root = new ModelDrawRoot(table.WriteBuffer(1, drawData.SliceElements(0, 1)));
         using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
+        commands.Barrier(new ShaderDataBufferBarrierDesc<ModelDrawArguments>
+        {
+            Buffer = drawUpload.SliceElements(0, 1),
+            Before = new(PipelineStage.Host, ResourceAccess.HostWrite),
+            After = new(PipelineStage.Copy, ResourceAccess.CopyRead),
+        });
+        commands.CopyBuffer(drawUpload.SliceElements(0, 1), drawData.SliceElements(0, 1));
         var copyRead = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyRead);
         var copyWrite = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyWrite);
         var sampleRead = new BarrierScope(PipelineStage.FragmentShader, ResourceAccess.ShaderRead);
@@ -217,11 +243,12 @@ public sealed class DrawingGpuTests
             graph,
             new(PipelineStage.VertexShader, ResourceAccess.ShaderRead),
             new(PipelineStage.IndexInput, ResourceAccess.IndexRead));
-        RenderGraphTexture sceneHandle = graph.ImportTexture(scene, TextureState.Undefined, default);
-        RenderGraphTexture depthHandle = graph.ImportTexture(depth, TextureState.Undefined, default);
-        RenderGraphTexture whiteHandle = graph.ImportTexture(white, TextureState.Sampled, sampleRead);
-        RenderGraphTexture normalHandle = graph.ImportTexture(normal, TextureState.Sampled, sampleRead);
-        RenderGraphPass modelPass = graph.AddPass("model", context =>
+        GraphicsPipelineShaderDataBuffer<ModelDrawArguments> drawHandle = graph.ImportShaderDataBuffer(drawData, copyWrite);
+        GraphicsPipelineTexture sceneHandle = graph.ImportTexture(scene, TextureState.Undefined, default);
+        GraphicsPipelineTexture depthHandle = graph.ImportTexture(depth, TextureState.Undefined, default);
+        GraphicsPipelineTexture whiteHandle = graph.ImportTexture(white, TextureState.Sampled, sampleRead);
+        GraphicsPipelineTexture normalHandle = graph.ImportTexture(normal, TextureState.Sampled, sampleRead);
+        GraphicsPipelinePass modelPass = graph.AddPass("model", context =>
         {
             IRenderEncoder render = context.Commands.BeginRenderPass(new()
             {
@@ -230,10 +257,11 @@ public sealed class DrawingGpuTests
             });
             Setup(render, pipeline, ModelDrawing.CreateRenderState(material, doubleSided: true));
             render.SetArgumentTable(table);
-            render.SetArguments(in arguments);
+            render.SetArguments(in root);
             mesh.Draw(render);
             render.End();
-        }).UseTexture(sceneHandle, TextureState.ColorAttachment, colorWrite)
+        }).UseShaderDataBuffer(drawHandle, new(PipelineStage.VertexShader | PipelineStage.FragmentShader, ResourceAccess.ShaderRead))
+            .UseTexture(sceneHandle, TextureState.ColorAttachment, colorWrite)
             .UseTexture(depthHandle, TextureState.DepthStencilAttachment, new(PipelineStage.DepthStencil, ResourceAccess.DepthStencilWrite))
             .UseTexture(whiteHandle, TextureState.Sampled, sampleRead)
             .UseTexture(normalHandle, TextureState.Sampled, sampleRead);
@@ -243,15 +271,15 @@ public sealed class DrawingGpuTests
             ? graph.AppendEffects(ImageEffectGraph.Create(new DelegatingOpacity(), ImageEffectGraph.Create(new PostProcessEffect(1, 0, vignette, toneMap: true), ImageEffectGraph.Source())), source)
             : graph.AppendPostProcess(source, exposure: 1, saturation: 0, vignette: vignette);
         Assert.Equal(toneMap ? EffectColorSemantic.DisplayLinear : EffectColorSemantic.SceneLinear, graded.ColorSemantic);
-        RenderGraphBuffer<byte> readbackHandle = graph.ImportBuffer(readback, default);
+        GraphicsPipelineBuffer<byte> readbackHandle = graph.ImportBuffer(readback, default);
         graph.AddPass("readback", context => context.Commands.CopyTextureToBuffer(
             new() { Texture = context.GetTexture(graded.Texture), Width = 8, Height = 8 },
             new() { Buffer = context.GetBuffer(readbackHandle).SliceElements(0, readback.Count), BytesPerRow = pitch, RowsPerImage = 8 }))
             .UseTexture(graded.Texture, TextureState.CopySource, copyRead)
             .UseBuffer(readbackHandle, copyWrite);
         graph.ExportBuffer(readbackHandle, new(PipelineStage.Host, ResourceAccess.HostRead));
-        using CompiledRenderGraph plan = graph.Compile();
-        Assert.Equal(toneMap ? new[] { "model", "image-effect", "image-effect", "readback" } : new[] { "model", "image-effect", "readback" }, plan.PassNames);
+        using CompiledGraphicsPipeline plan = graph.Compile();
+        Assert.Equal(toneMap ? new[] { "model", "effect-resources", "effect-arguments", "image-effect", "effect-resources", "effect-arguments", "image-effect", "readback" } : new[] { "model", "effect-resources", "effect-arguments", "image-effect", "readback" }, plan.PassNames);
         plan.Record(commands);
         commands.Finish();
         using IGraphicsSubmission submission = device.Queue.Submit([commands]);
@@ -287,7 +315,7 @@ public sealed class DrawingGpuTests
 
         public override EffectPixelRect GetRequiredInputBounds(int inputIndex, EffectPixelRect output) => output;
 
-        public override EffectImage AppendPasses(EffectPreparationContext context, Graph plan, ReadOnlySpan<EffectImage> inputs)
-            => plan.AppendEffectWithContext(new OpacityEffect(1), context, inputs.ToArray());
+        public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder plan, ReadOnlySpan<EffectTemplateImage> inputs)
+            => new OpacityEffect(1).DeclarePasses(context, plan, inputs);
     }
 }

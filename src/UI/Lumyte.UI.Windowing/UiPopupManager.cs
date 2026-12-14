@@ -329,14 +329,35 @@ public sealed partial class UiPopupManager : IDisposable
     public UiPointerProbe ProbePointer(UiSurface surface, Vector2 position)
     {
         UiWindowId? window = FindWindow(surface);
-        if (window is null || !_windows.TryGetSnapshot(window.Value, out UiWindowSnapshot? snapshot) || snapshot!.State != UiWindowState.Open || !_windows.TryTransformPoint(window.Value, snapshot.PresentationRoot, position, out Vector2 rootPoint))
+        if (window is null || !ReferenceEquals(Surface(window.Value), surface) || !_windows.TryGetSnapshot(window.Value, out UiWindowSnapshot? snapshot) || snapshot!.State != UiWindowState.Open || !_windows.TryTransformPoint(window.Value, snapshot.PresentationRoot, position, out Vector2 rootPoint))
         {
             return default;
         }
 
         UiWindowHit? hit = _windows.HitTest(snapshot.PresentationRoot, rootPoint);
         Popup? menu = Deepest(snapshot.KeyboardScopeId);
-        return hit?.Window == window && (menu is null || _popups.Values.Any(p => p.Window == window && p.Handle.State == UiPopupState.Open)) ? surface.ProbePointer(position) : default;
+        return AllowsModal(window.Value) && hit?.Window == window && (menu is null || _popups.Values.Any(p => p.Window == window && p.Handle.State == UiPopupState.Open)) ? surface.ProbePointer(position) : default;
+    }
+
+    /// <summary>Probes wheel routing without pointer activation callbacks.</summary>
+    /// <param name="surface">The registered destination.</param>
+    /// <param name="position">Surface-local position.</param>
+    /// <returns>The hit only if the same surface receives normal wheel input.</returns>
+    public UiAutomationId? ProbeWheel(UiSurface surface, Vector2 position)
+    {
+        UiWindowId? window = FindWindow(surface);
+        if (window is null || !ReferenceEquals(Surface(window.Value), surface) || !_windows.TryGetSnapshot(window.Value, out UiWindowSnapshot? snapshot)
+            || snapshot!.State != UiWindowState.Open
+            || !_windows.TryTransformPoint(window.Value, snapshot.PresentationRoot, position, out Vector2 rootPoint))
+        {
+            return null;
+        }
+
+        UiWindowHit? hit = _windows.HitTest(snapshot.PresentationRoot, rootPoint);
+        Popup? menu = Deepest(snapshot.KeyboardScopeId);
+        bool openMenu = _popups.Values.Any(p => p.Window == window && !p.Closing && p.Mode == UiPopupInputMode.Menu && p.Handle.State == UiPopupState.Open);
+        return AllowsModal(window.Value) && hit?.Window == window && hit.Value.InputMode != UiWindowInputMode.Candidate
+            && (menu is null || (menu.Handle.State == UiPopupState.Open && openMenu)) ? surface.ProbeWheel(position) : null;
     }
 
     internal UiWindowId? FindWindow(UiSurface surface) => _owners.Values.FirstOrDefault(o => ReferenceEquals(o.Surface, surface))?.Window ?? _popups.Values.FirstOrDefault(p => ReferenceEquals(p.Surface, surface))?.Window;
@@ -353,6 +374,11 @@ public sealed partial class UiPopupManager : IDisposable
     {
         UiWindowId? window = FindWindow(surface);
         if (window is null || !ReferenceEquals(Surface(window.Value), surface) || !_windows.TryGetSnapshot(window.Value, out UiWindowSnapshot? snapshot) || !snapshot!.IsVisible)
+        {
+            return false;
+        }
+
+        if (!AllowsModal(window.Value))
         {
             return false;
         }
@@ -380,6 +406,56 @@ public sealed partial class UiPopupManager : IDisposable
             {
                 Position = at,
             };
+        }
+
+        if (input is UiWheelInput wheel)
+        {
+            if (!_windows.TryTransformPoint(window, snapshot.PresentationRoot, wheel.Position, out Vector2 at))
+            {
+                throw new InvalidOperationException("coordinate-unavailable");
+            }
+
+            input = wheel with { Position = at };
+        }
+
+        if (input is UiCheckInput check)
+        {
+            if (!_windows.TryTransformPoint(window, snapshot.PresentationRoot, check.Position, out Vector2 at))
+            {
+                throw new InvalidOperationException("coordinate-unavailable");
+            }
+
+            input = check with { Position = at };
+        }
+
+        if (input is UiExpandInput expand)
+        {
+            if (!_windows.TryTransformPoint(window, snapshot.PresentationRoot, expand.Position, out Vector2 at))
+            {
+                throw new InvalidOperationException("coordinate-unavailable");
+            }
+
+            input = expand with { Position = at };
+        }
+
+        if (input is UiBringItemInput bring)
+        {
+            if (!_windows.TryTransformPoint(window, snapshot.PresentationRoot, bring.Position, out Vector2 at))
+            {
+                throw new InvalidOperationException("coordinate-unavailable");
+            }
+
+            input = bring with { Position = at };
+        }
+
+        if (input is UiSetNumericInput numeric)
+        {
+            if (!_windows.TryTransformPoint(window, snapshot.PresentationRoot, numeric.Position, out Vector2 at))
+            {
+                throw new InvalidOperationException("coordinate-unavailable");
+            }
+
+            input = numeric with { Position = at };
         }
 
         return Dispatch(new UiWindowInputEnvelope(origin, input));
@@ -443,6 +519,11 @@ public sealed partial class UiPopupManager : IDisposable
     private UiPopupHandle Enqueue(Owner owner, Popup? parent, UiPopupRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (!AllowsModal(parent?.Window ?? owner.Window))
+        {
+            throw new InvalidOperationException("The popup owner is blocked by a modal dialog.");
+        }
+
         if (parent?.Depth >= 8 || (request.InputMode == UiPopupInputMode.Passive && _popups.Values.Count(p => p.Mode == UiPopupInputMode.Passive) >= 8))
         {
             throw new InvalidOperationException("Popup capacity exceeded.");
@@ -467,6 +548,18 @@ public sealed partial class UiPopupManager : IDisposable
         _commands.Enqueue(() =>
         {
             popup.Accepted = true;
+            if (handle.IsCloseRequested || popup.Closing)
+            {
+                Close(popup, UiPopupCloseReason.Requested);
+                return;
+            }
+
+            if (!Anchor(popup, out _))
+            {
+                Close(popup, UiPopupCloseReason.AnchorUnavailable);
+                return;
+            }
+
             if (popup.Mode == UiPopupInputMode.Menu)
             {
                 foreach (Popup previous in _popups.Values.Where(p => p != popup && p.Accepted && p.Mode == UiPopupInputMode.Menu && (parent is null ? p.Parent is null && SameScope(p.Owner, owner) : p.Parent == parent)).ToArray())
@@ -528,7 +621,7 @@ public sealed partial class UiPopupManager : IDisposable
             return false;
         }
 
-        rectangle = new(anchor.InputOrigin.X, anchor.InputOrigin.Y, anchor.Size.X, anchor.Size.Y);
+        rectangle = new(anchor.InputOrigin.X, anchor.InputOrigin.Y, anchor.ContentSize.X, anchor.ContentSize.Y);
         return true;
     }
 
@@ -593,13 +686,14 @@ public sealed partial class UiPopupManager : IDisposable
             try
             {
                 UiPopupRequest request = p.Request!;
-                content = request.PreparedSurface is null ? UiSurface.CaptureBuild(request.CreateContent) : request.CreateContent();
+                content = request.PreparedContent ?? (request.PreparedSurface is null ? UiSurface.CaptureBuild(request.CreateContent) : request.CreateContent());
+                request.PreparedContent = null;
                 if (request.PreparedSurface is { } prepared && !ReferenceEquals(prepared.Root, content))
                 {
                     throw new InvalidOperationException("Prepared popup content must match the accepted declaration.");
                 }
 
-                p.Surface = request.PreparedSurface ?? new(content);
+                p.Surface = request.PreparedSurface ?? new(content, independentContent: true);
                 request.PreparedSurface = null;
                 if (VisualLifetime?.Invoke(p.Surface) is { } visual)
                 {
@@ -670,6 +764,7 @@ public sealed partial class UiPopupManager : IDisposable
             {
                 p.Previous = p.Parent?.Surface ?? p.Owner.Surface;
                 p.Bookmark = p.Previous.CaptureFocus();
+                p.PreviousFocusRequest = p.Previous.FocusRequest;
                 CancelWindow(p.Parent?.Window ?? p.Owner.Window, p.Previous);
                 p.Surface!.MoveFocus(UiFocusNavigation.First);
             }
@@ -846,7 +941,7 @@ public sealed partial class UiPopupManager : IDisposable
         p.GuardRelease = [];
         p.GuardCancellation.Dispose();
 
-        if (!p.SuppressRestore && p.Previous is not null && p.Bookmark is not null && !p.Owner.Releasing && SameLiveOwner(p.Owner))
+        if (!p.SuppressRestore && p.Previous is not null && p.Bookmark is not null && p.Previous.FocusRequest == p.PreviousFocusRequest && !p.Owner.Releasing && SameLiveOwner(p.Owner))
         {
             if (!p.Previous.TryRestoreFocus(p.Bookmark))
             {
@@ -879,9 +974,9 @@ public sealed partial class UiPopupManager : IDisposable
 
     private bool SameLiveOwner(Owner owner) => _windows.TryGetSnapshot(owner.Window, out UiWindowSnapshot? s) && s!.IsActive && s.IsVisible && s.State == UiWindowState.Open;
 
-    private Popup? Deepest(Guid scope) => _popups.Values.Where(p => p.Accepted && p.Mode == UiPopupInputMode.Menu && _windows.TryGetSnapshot(p.Owner.Window, out UiWindowSnapshot? s) && s!.KeyboardScopeId == scope).OrderByDescending(p => p.Depth).ThenByDescending(p => p.Order).FirstOrDefault();
+    private Popup? Deepest(Guid scope) => _popups.Values.Where(p => p.Accepted && AllowsModal(p.Window ?? p.Owner.Window) && p.Mode == UiPopupInputMode.Menu && _windows.TryGetSnapshot(p.Owner.Window, out UiWindowSnapshot? s) && s!.KeyboardScopeId == scope).OrderByDescending(p => p.Depth).ThenByDescending(p => p.Order).FirstOrDefault();
 
-    private UiSurface? Surface(UiWindowId window) => _candidateSurfaces.GetValueOrDefault(window) ?? _owners.Values.FirstOrDefault(o => o.Window == window && !o.Paused)?.Surface ?? _popups.Values.FirstOrDefault(p => p.Window == window && !p.Closing)?.Surface;
+    private UiSurface? Surface(UiWindowId window) => _candidateSurfaces.GetValueOrDefault(window) ?? _owners.Values.FirstOrDefault(o => o.Window == window && !o.Paused && !o.Releasing && !o.Token.IsReleaseRequested)?.Surface ?? _popups.Values.FirstOrDefault(p => p.Window == window && !p.Closing)?.Surface;
 
     private void CancelWindow(UiWindowId window, UiSurface surface)
     {
@@ -902,6 +997,11 @@ public sealed partial class UiPopupManager : IDisposable
     {
         UiInput input = envelope.Input ?? throw new ArgumentNullException(nameof(envelope));
         UiWindowId? root = _windows.ResolveInputRoot(envelope.Origin);
+        if (FilterModal(envelope, root))
+        {
+            return true;
+        }
+
         if (input is UiPointerInput pointer && _pointers.TryGetValue(pointer.PointerId, out UiWindowId? held))
         {
             if (pointer.Phase is UiPointerPhase.Up or UiPointerPhase.Cancel)
@@ -969,7 +1069,33 @@ public sealed partial class UiPopupManager : IDisposable
             return true;
         }
 
+        if (_dialogCloseRequests.Count != 0 && input is UiPointerInput { Phase: UiPointerPhase.Down } outsidePoint
+            && _windows.GetKeyboardTarget(originRoot) is { } previousDialog
+            && !_modalScopes.Any(scope => scope.Window == previousDialog)
+            && _dialogCloseRequests.TryGetValue(previousDialog, out Action<UiDialogCloseRequestReason>? closeDialog))
+        {
+            UiWindowHit? outsideHit = _windows.HitTest(originRoot, outsidePoint.Position);
+            if (outsideHit is null || !Within(outsideHit.Value.Window, previousDialog))
+            {
+                closeDialog(UiDialogCloseRequestReason.OutsidePress);
+            }
+        }
+
         Popup? menu = Deepest(rootState!.KeyboardScopeId);
+        if (input is UiWheelInput wheel)
+        {
+            UiWindowHit? hit = _windows.HitTest(originRoot, wheel.Position);
+            if (hit is not { } destination || destination.InputMode == UiWindowInputMode.Candidate
+                || (menu is not null && menu.Handle.State != UiPopupState.Open)
+                || Surface(destination.Window) is not { } targetSurface)
+            {
+                return menu is not null;
+            }
+
+            Popup? hitPopup = _popups.Values.FirstOrDefault(p => p.Window == destination.Window && !p.Closing && p.Mode == UiPopupInputMode.Menu && p.Handle.State == UiPopupState.Open);
+            return menu is not null && hitPopup is null ? true : targetSurface.Dispatch(wheel with { Position = destination.LocalPosition }) || ModalOwns(destination.Window);
+        }
+
         if (input is UiPointerInput point)
         {
             UiWindowHit? hit = _windows.HitTest(originRoot, point.Position);
@@ -1039,13 +1165,125 @@ public sealed partial class UiPopupManager : IDisposable
                 _windows.SetKeyboardTarget(destination.Window);
             }
 
-            bool pointerHandled = targetSurface.Dispatch(point with { Position = destination.LocalPosition, }) || menu is not null;
+            bool pointerHandled = targetSurface.Dispatch(point with { Position = destination.LocalPosition, }) || menu is not null || ModalOwns(destination.Window);
             if (point.Phase == UiPointerPhase.Down && pointerHandled)
             {
                 _pointers[point.PointerId] = destination.Window;
             }
 
             return pointerHandled;
+        }
+
+        if (input is UiCheckInput check)
+        {
+            UiWindowHit? hit = _windows.HitTest(originRoot, check.Position);
+            if (hit is not { } destination || destination.InputMode == UiWindowInputMode.Candidate
+                || (menu is not null && menu.Handle.State != UiPopupState.Open)
+                || Surface(destination.Window) is not { } targetSurface)
+            {
+                return false;
+            }
+
+            Popup? hitPopup = _popups.Values.FirstOrDefault(p => p.Window == destination.Window && !p.Closing && p.Mode == UiPopupInputMode.Menu && p.Handle.State == UiPopupState.Open);
+            if (menu is not null && hitPopup is null)
+            {
+                return false;
+            }
+
+            if (hitPopup is not null)
+            {
+                foreach (Popup child in _popups.Values.Where(p => p.Parent == hitPopup).ToArray())
+                {
+                    child.SuppressRestore = true;
+                    Close(child, UiPopupCloseReason.OutsidePress);
+                }
+            }
+
+            return targetSurface.Dispatch(check with { Position = destination.LocalPosition });
+        }
+
+        if (input is UiExpandInput expand)
+        {
+            UiWindowHit? hit = _windows.HitTest(originRoot, expand.Position);
+            if (hit is not { } destination || destination.InputMode == UiWindowInputMode.Candidate
+                || (menu is not null && menu.Handle.State != UiPopupState.Open)
+                || Surface(destination.Window) is not { } targetSurface)
+            {
+                return false;
+            }
+
+            Popup? hitPopup = _popups.Values.FirstOrDefault(p => p.Window == destination.Window && !p.Closing && p.Mode == UiPopupInputMode.Menu && p.Handle.State == UiPopupState.Open);
+            if (menu is not null && hitPopup is null)
+            {
+                return false;
+            }
+
+            if (hitPopup is not null)
+            {
+                foreach (Popup child in _popups.Values.Where(p => p.Parent == hitPopup).ToArray())
+                {
+                    child.SuppressRestore = true;
+                    Close(child, UiPopupCloseReason.OutsidePress);
+                }
+            }
+
+            return targetSurface.Dispatch(expand with { Position = destination.LocalPosition });
+        }
+
+        if (input is UiBringItemInput bring)
+        {
+            UiWindowHit? hit = _windows.HitTest(originRoot, bring.Position);
+            if (hit is not { } destination || destination.InputMode == UiWindowInputMode.Candidate
+                || (menu is not null && menu.Handle.State != UiPopupState.Open)
+                || Surface(destination.Window) is not { } targetSurface)
+            {
+                return false;
+            }
+
+            Popup? hitPopup = _popups.Values.FirstOrDefault(p => p.Window == destination.Window && !p.Closing && p.Mode == UiPopupInputMode.Menu && p.Handle.State == UiPopupState.Open);
+            if (menu is not null && hitPopup is null)
+            {
+                return false;
+            }
+
+            if (hitPopup is not null)
+            {
+                foreach (Popup child in _popups.Values.Where(p => p.Parent == hitPopup).ToArray())
+                {
+                    child.SuppressRestore = true;
+                    Close(child, UiPopupCloseReason.OutsidePress);
+                }
+            }
+
+            return targetSurface.Dispatch(bring with { Position = destination.LocalPosition });
+        }
+
+        if (input is UiSetNumericInput numeric)
+        {
+            UiWindowHit? hit = _windows.HitTest(originRoot, numeric.Position);
+            if (hit is not { } destination || destination.InputMode == UiWindowInputMode.Candidate
+                || (menu is not null && menu.Handle.State != UiPopupState.Open)
+                || Surface(destination.Window) is not { } targetSurface)
+            {
+                return false;
+            }
+
+            Popup? hitPopup = _popups.Values.FirstOrDefault(p => p.Window == destination.Window && !p.Closing && p.Mode == UiPopupInputMode.Menu && p.Handle.State == UiPopupState.Open);
+            if (menu is not null && hitPopup is null)
+            {
+                return false;
+            }
+
+            if (hitPopup is not null)
+            {
+                foreach (Popup child in _popups.Values.Where(p => p.Parent == hitPopup).ToArray())
+                {
+                    child.SuppressRestore = true;
+                    Close(child, UiPopupCloseReason.OutsidePress);
+                }
+            }
+
+            return targetSurface.Dispatch(numeric with { Position = destination.LocalPosition });
         }
 
         if (menu is not null && menu.Handle.State != UiPopupState.Open)
@@ -1064,8 +1302,17 @@ public sealed partial class UiPopupManager : IDisposable
             return menu is not null;
         }
 
+        if (menu is null && input is UiKeyInput { Key: Key.Escape, IsDown: true, IsRepeat: false } dialogEscape
+            && _dialogCloseRequests.TryGetValue(selected, out Action<UiDialogCloseRequestReason>? requestDialogClose))
+        {
+            _keys[(envelope.Device, dialogEscape.Key)] = null;
+            requestDialogClose(UiDialogCloseRequestReason.Escape);
+            return true;
+        }
+
         bool handled = selectedSurface.Dispatch(input);
-        if (input is UiKeyInput pressed && pressed.IsDown && (handled || menu is not null))
+        bool modalOwns = ModalOwns(selected);
+        if (input is UiKeyInput pressed && pressed.IsDown && (handled || menu is not null || modalOwns))
         {
             _keys[(envelope.Device, pressed.Key)] = selected;
         }
@@ -1092,7 +1339,7 @@ public sealed partial class UiPopupManager : IDisposable
             }
         }
 
-        return handled || menu is not null;
+        return handled || menu is not null || modalOwns;
     }
 
     private bool SameScopeRoot(Owner owner, UiWindowSnapshot root) => _windows.TryGetSnapshot(owner.Window, out UiWindowSnapshot? s) && s!.KeyboardScopeId == root.KeyboardScopeId;
@@ -1171,6 +1418,8 @@ public sealed partial class UiPopupManager : IDisposable
         internal UiSurface? Previous { get; set; }
 
         internal UiFocusBookmark? Bookmark { get; set; }
+
+        internal long PreviousFocusRequest { get; set; }
 
         internal UiWindowId? Window { get; set; }
 

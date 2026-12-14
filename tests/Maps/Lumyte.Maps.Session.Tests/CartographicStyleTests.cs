@@ -1,0 +1,267 @@
+using Lumyte.Graphics.Drawing2D;
+using Lumyte.Graphics.Text;
+using Lumyte.Memory;
+using Lumyte.Resources;
+using Xunit;
+
+namespace Lumyte.Maps.Session.Tests;
+
+/// <summary>Bounded cartographic paint selection, line work, symbols and text placement.</summary>
+public sealed class CartographicStyleTests
+{
+    /// <summary>Attribute conditions keep scalar types and half-open continuous zoom ranges.</summary>
+    /// <returns>The recording assertions.</returns>
+    [Fact]
+    public async Task AttributeAndZoomSelectionAsync()
+    {
+        MapTileAttribute[] attributes = [new("class", "primary"), new("layer", 1L)];
+        var rule = new MapStyleRule(attributes, minZoom: 1, maxZoom: 2);
+        attributes[0] = new("class", "changed");
+        await using Scene scene = await Scene.CreateAsync([new("roads", new(1, 0, 0, 1), new StrokeStyle2D(), rule: rule)]);
+        Assert.Equal(1, Record(scene.Map).Count);
+        scene.Map.SetCamera(new(0, 0, 1));
+        Assert.Equal(2, Record(scene.Map).Count);
+        scene.Map.SetCamera(new(0, 0, 2));
+        Assert.Equal(1, Record(scene.Map).Count);
+        await using Scene wrongType = await Scene.CreateAsync([new("roads", new(1, 0, 0, 1), new StrokeStyle2D(), rule: new MapStyleRule([new("layer", 1UL)]))]);
+        Assert.Equal(1, Record(wrongType.Map).Count);
+    }
+
+    /// <summary>Polygon outlines are explicit, leaving the old line-only stroke contract unchanged.</summary>
+    /// <returns>The fill and stroke recording assertions.</returns>
+    [Fact]
+    public async Task LandUseAndPolygonOutlinesAsync()
+    {
+        await using Scene scene = await Scene.CreateAsync([
+            new("parks", new(0, 1, 0, 1)),
+            new("parks", new(0, 0, 0, 1), new StrokeStyle2D(), rule: new MapStyleRule(geometryType: MapGeometryType.Polygon)),
+        ]);
+        Assert.Equal(3, Record(scene.Map).Count);
+        await using Scene legacy = await Scene.CreateAsync([new("parks", new(0, 0, 0, 1), new StrokeStyle2D())]);
+        Assert.Equal(1, Record(legacy.Map).Count);
+    }
+
+    /// <summary>Dash patterns split strokes, preserve phase and reject excessive expansion before touching canvas.</summary>
+    /// <returns>The fragmentation and preflight assertions.</returns>
+    [Fact]
+    public async Task DashesAndBoundedExpansionAsync()
+    {
+        await using Scene scene = await Scene.CreateAsync([new("roads", new(1, 1, 1, 1), new StrokeStyle2D(), dash: new MapDashStyle([8, 4], -3))]);
+        Assert.InRange(Record(scene.Map).Count, 10, 100);
+        await using Scene excessive = await Scene.CreateAsync([new("roads", new(1, 1, 1, 1), new StrokeStyle2D(), dash: new MapDashStyle([float.Epsilon, float.Epsilon]))]);
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => excessive.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+    }
+
+    /// <summary>Halos are drawn before fills and shared collision state gives earlier passes priority.</summary>
+    /// <returns>The halo and collision assertions.</returns>
+    [Fact]
+    public async Task HalosAndGlobalCollisionPriorityAsync()
+    {
+        var labels = new MapLabelStyle(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, avoidCollisions: true, haloWidth: 3);
+        await using Scene scene = await Scene.CreateAsync([MapStyleLayer.Labels("poi", labels), MapStyleLayer.Labels("poi", labels)]);
+        Assert.Equal(3, Record(scene.Map).Count);
+        var overlapping = new MapLabelStyle(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") }, haloWidth: 3);
+        await using Scene all = await Scene.CreateAsync([MapStyleLayer.Labels("poi", overlapping)]);
+        Assert.Equal(5, Record(all.Map).Count);
+    }
+
+    /// <summary>Candidate limits reject before recording; accepted-label caps stop deterministically.</summary>
+    /// <returns>The bounded label assertions.</returns>
+    [Fact]
+    public async Task LabelCandidateAndAcceptedCapsAsync()
+    {
+        var labels = new MapLabelStyle(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") });
+        await using Scene excessive = await Scene.CreateAsync([MapStyleLayer.Labels("poi", labels)], new() { MaxLabelCandidates = 1, MaxLabels = 1 });
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => excessive.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+        await using Scene capped = await Scene.CreateAsync([MapStyleLayer.Labels("poi", labels)], new() { MaxLabels = 1 });
+        Assert.Equal(2, Record(capped.Map).Count);
+    }
+
+    /// <summary>Lines and polygon interiors can select labels without inventing point features.</summary>
+    /// <returns>The horizontal placement assertions.</returns>
+    [Fact]
+    public async Task LineAndPolygonPlacementAsync()
+    {
+        var line = new MapLabelStyle(new Dictionary<string, TextLayout2D> { ["Main"] = Layout("Main") }, placement: MapLabelPlacement.LineCenter);
+        var polygon = new MapLabelStyle(new Dictionary<string, TextLayout2D> { ["Park"] = Layout("Park") }, placement: MapLabelPlacement.PolygonInterior);
+        await using Scene scene = await Scene.CreateAsync([MapStyleLayer.Labels("roads", line), MapStyleLayer.Labels("parks", polygon)]);
+        Assert.Equal(3, Record(scene.Map).Count);
+    }
+
+    /// <summary>Single-line outline glyphs can follow source lines.</summary>
+    /// <returns>The glyph placement assertions.</returns>
+    [Fact]
+    public async Task AlongLineAndVectorSymbolsAsync()
+    {
+        var line = new MapLabelStyle(new Dictionary<string, TextLayout2D> { ["Main"] = Layout("Main", 2) }, placement: MapLabelPlacement.AlongLine, haloWidth: 2);
+        await using Scene scene = await Scene.CreateAsync([MapStyleLayer.Labels("roads", line), MapStyleLayer.Symbols("poi", Layout("symbol"))]);
+        Assert.Equal(7, Record(scene.Map).Count);
+    }
+
+    /// <summary>Exclusions keep tunnel/bridge passes separate and missing tags remain surface candidates.</summary>
+    /// <returns>The exclusion assertions.</returns>
+    [Fact]
+    public async Task ExcludedAttributesAndIndependentPresetAsync()
+    {
+        await using Scene rejected = await Scene.CreateAsync([new("roads", new(1, 1, 1, 1), new StrokeStyle2D(), rule: new MapStyleRule(excludedAttributes: [new("layer", 1L)]))]);
+        Assert.Equal(1, Record(rejected.Map).Count);
+        await using Scene missing = await Scene.CreateAsync([new("roads", new(1, 1, 1, 1), new StrokeStyle2D(), rule: new MapStyleRule(excludedAttributes: [new("tunnel", "yes")]))]);
+        Assert.Equal(2, Record(missing.Map).Count);
+        MapStyle preset = MapCartographicStyle.Create("cartographic", "v1");
+        Assert.Contains(preset.Layers, layer => layer.SourceLayer == "railways" && layer.Dash is not null);
+        Assert.Contains(preset.Layers, layer => layer.SourceLayer == "parks");
+        Assert.Contains(preset.Layers, layer => layer.Rule?.Attributes.Any(attribute => attribute.Name == "bridge") == true);
+    }
+
+    /// <summary>Line repetition uses logical pixels and shares candidate limits.</summary>
+    /// <returns>The repeated placement and admission assertions.</returns>
+    [Fact]
+    public async Task RepeatedRoadLabelsAsync()
+    {
+        var labels = new MapLabelStyle(new Dictionary<string, TextLayout2D> { ["Main"] = Layout("Main") }, placement: MapLabelPlacement.LineCenter, repeatDistance: 64);
+        await using Scene scene = await Scene.CreateAsync([MapStyleLayer.Labels("roads", labels)]);
+        Assert.Equal(5, Record(scene.Map).Count);
+        await using Scene excessive = await Scene.CreateAsync([MapStyleLayer.Labels("roads", labels)], new() { MaxLabelCandidates = 3, MaxLabels = 3 });
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        Assert.Throws<InvalidOperationException>(() => excessive.Map.Record(canvas));
+        Assert.Equal(0, canvas.End().Count);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D>(), repeatDistance: 10));
+    }
+
+    /// <summary>Reversed and vertical lines remain readable; excessive glyph bends reject the entire label.</summary>
+    /// <param name="lineCase">The line orientation or bend fixture.</param>
+    /// <param name="commands">Expected command count including the background.</param>
+    /// <returns>The whole-label placement assertions.</returns>
+    [Theory]
+    [InlineData(1, 3)]
+    [InlineData(2, 3)]
+    [InlineData(3, 1)]
+    public async Task LineDirectionAndBendLimitsAsync(int lineCase, int commands)
+    {
+        var labels = new MapLabelStyle(new Dictionary<string, TextLayout2D> { ["Main"] = Layout("Main", 2) }, placement: MapLabelPlacement.AlongLine);
+        await using Scene scene = await Scene.CreateAsync([MapStyleLayer.Labels("roads", labels)], lineCase: lineCase);
+        Assert.Equal(commands, Record(scene.Map).Count);
+    }
+
+    /// <summary>Public style inputs fail early rather than creating unbounded conversion loops.</summary>
+    [Fact]
+    public void RejectsInvalidStyleInputs()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MapDashStyle([0, 1]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MapDashStyle([1, 2, 3]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MapDashStyle([1, float.NaN]));
+        Assert.Throws<ArgumentException>(() => new MapStyleLayer("roads", new(1, 1, 1, 1), dash: new MapDashStyle([1, 1])));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MapStyleRule(minZoom: 2, maxZoom: 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MapStyleRule(maxZoom: double.NaN));
+        Assert.Throws<ArgumentException>(() => new MapStyleRule([new("value", 1)]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D>(), haloWidth: float.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MapLabelStyle(new Dictionary<string, TextLayout2D>(), placement: (MapLabelPlacement)99));
+    }
+
+    private static TextLayout2D Layout(string text, int glyphs = 1)
+    {
+        var drawings = new List<TextDrawing2D>();
+        for (int index = 0; index < glyphs; index++)
+        {
+            var builder = new PathBuilder2D();
+            builder.MoveTo(new(index * 24, 0));
+            builder.LineTo(new((index * 24) + 20, 0));
+            builder.LineTo(new((index * 24) + 20, 10));
+            builder.Close();
+            drawings.Add(new TextGeometry2D(builder.Build(), PaintGraph2D.Solid(new(0, 0, 0, 1))));
+        }
+
+        return TextLayout2D.FromDrawings(text, new(0, 0, glyphs * 24, 10), new(0, 0, glyphs * 24, 10), 1, drawings);
+    }
+
+    private static DrawList2D Record(MapSession map)
+    {
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        map.Record(canvas);
+        return canvas.End();
+    }
+
+    private sealed class Scene : IAsyncDisposable
+    {
+        private readonly MemoryManager _memory = new();
+        private readonly ResourceManager _manager;
+
+        private Scene(MapStyleLayer[] passes, MapSessionOptions? options, int lineCase)
+        {
+            _manager = new ResourceManager("cartographic", new Source(), [new Stage(lineCase)], _memory, new Runtime());
+            Map = new(_manager, new Tiles(), new("cartographic", "v1", new(1, 1, 1, 1), passes), options ?? new(), [new(0, 0, 0)]);
+            Map.SetViewport(new(256, 256));
+        }
+
+        internal MapSession Map { get; }
+
+        public async ValueTask DisposeAsync()
+        {
+            await Map.DisposeAsync();
+            await _manager.DisposeAsync();
+            await _memory.DisposeAsync();
+        }
+
+        internal static async Task<Scene> CreateAsync(MapStyleLayer[] passes, MapSessionOptions? options = null, int lineCase = 0)
+        {
+            var scene = new Scene(passes, options, lineCase);
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            while (scene.Map.PublishedTiles != 1)
+            {
+                scene.Map.Advance();
+                await Task.Delay(1, deadline.Token);
+            }
+
+            return scene;
+        }
+    }
+
+    private sealed class Tiles() : MapTileSet("cartographic", "v1", "cartographic", 0, 4, "handmade", new("cartographic"))
+    {
+        public override ResourceKey<MapTileContent> GetKey(MapTileId id) => new($"cartographic/{id.Zoom}/{id.X}/{id.Y}");
+    }
+
+    private sealed class Stage(int lineCase) : IResourceSourceStage<MapTileContent>
+    {
+        public ValueTask<MapTileContent> BuildAsync(ResourceBuildContext context, CancellationToken cancellationToken)
+        {
+            MapPoint[] linePoints = lineCase switch
+            {
+                1 => [new(768, 512), new(256, 512)],
+                2 => [new(512, 256), new(512, 768)],
+                3 => [new(256, 256), new(512, 512), new(768, 256)],
+                _ => [new(256, 512), new(768, 512)],
+            };
+            var line = new MapTileFeature(1, MapGeometryType.LineString, [new(System.Collections.Immutable.ImmutableArray.CreateRange(linePoints), false)], [new("class", "primary"), new("layer", 1L), new("name", "Main")]);
+            var polygon = new MapTileFeature(2, MapGeometryType.Polygon, [new([new(200, 200), new(824, 200), new(824, 824), new(200, 824)], false), new([new(400, 400), new(400, 624), new(624, 624), new(624, 400)], true)], [new("name", "Park")]);
+            var points = new MapTileFeature(3, MapGeometryType.Point, [new([new(512, 512), new(520, 512)], false)], [new("name", "Cafe")]);
+            return ValueTask.FromResult(new MapTileContent([new("roads", 1024, [line]), new("parks", 1024, [polygon]), new("poi", 1024, [points])], "v1", 65536, 65536));
+        }
+
+        public ValueTask ReleaseAsync(MapTileContent resource) => ValueTask.CompletedTask;
+    }
+
+    private sealed class Source : IResourceSource
+    {
+        public ValueTask<ResourceSourceSnapshot> OpenSnapshotAsync(ResourceId id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public ValueTask<string?> GetRevisionAsync(ResourceId id, CancellationToken cancellationToken = default) => ValueTask.FromResult<string?>("v1");
+    }
+
+    private sealed class Runtime : IResourceRuntime, IResourceExecutor
+    {
+        public IResourceExecutor Executor => this;
+
+        public ValueTask BuildAsync(ResourceBuildContext context, CancellationToken cancellationToken) => context.ExecuteAsync(cancellationToken);
+
+        public ValueTask ReleaseAsync(IResourceStage stage, IResourceRuntime runtime, object resource) => stage.ReleaseAsync(resource, runtime);
+    }
+}

@@ -56,7 +56,7 @@ LayoutChildとSetChildOffsetは直接の子Elementを受け取り、各可視子
 
 Begin済みCanvasへsurface.Record(canvas)を呼ぶ。Clear・GPU投入・提示はhostが担当する。
 ElementのOnRecord / RecordOverride / RecordChildで描画し、独自の子描画順はruntime slotから定義する。
-RectangleのFillはWidgetの設定、Size / BoundsはElementの幾何を使う。色はColor2Dで検証する。
+RectangleのFillはWidgetの設定、Size / BoundsはElementの幾何を使う。色は`SRgba<float>`で保持し、UIへの受入時に全成分の[0,1]を検証する。`LRgba<float>` は描画色へ暗黙変換しない。animation projection の宣言型が `SRgba<float>` またはその nullable の場合だけ unit 検証し、linear/HDR や object の一般データにはこの制約を課さない。
 成功した描画命令はWidget / Elementを遅延参照せず、後の再構築とは独立する。
 
 ## ポインター入力
@@ -151,3 +151,75 @@ frames, including auxiliary windows. UiSurface.Record and explicit Canvas/DrawLi
 unchanged. Active visual composition, page transitions, unknown visual hosts and visual exclusions
 use fresh opaque recording through the existing composition path. An inactive standard visual
 coordinator does not disable local reuse; visual layers and presentation receipts remain host-owned.
+
+## Ordered box modifiers
+
+C1 modifiers use the existing typed factory and `with` actions; no wrapper
+Widget or Element is introduced. The first modifier is outermost:
+
+```csharp
+using Lumyte.UI;
+using Lumyte.Graphics.Drawing2D;
+using static Lumyte.UI.Compose;
+
+var save = Button(width: 120, height: 32, with: [
+    Align.Center(),
+    Padding.All(12),
+    Border.Stroke(new SRgba<float>(1, 1, 1, 1), 1),
+    ConstrainedBox.Limits(new UiBoxConstraints(0, 240, 0, 80))
+])[Rectangle(width: 16, height: 16)];
+```
+
+Repeated actions append independent immutable layers. Rebuild a fresh declaration
+for changes; do not mutate a mounted declaration. Geometry belongs to each Element.
+Border color changes invalidate drawing only; other modifier changes invalidate
+layout, input and drawing. Insets must be finite and nonnegative, and alignment
+coefficients must be finite values in the inclusive range 0–1.
+
+`SizedBox` accepts zero or one child and uses inherited Width/Height as body
+dimensions. `Separator` is a noninteractive horizontal (default) or vertical
+line with explicit Color and nonnegative Thickness (default 1).
+
+### Custom Element geometry
+
+Parents still use child `Size` and set child offsets in their own body coordinates.
+An Element's `Size`/`Bounds` describe its outer box; `ContentSize` describes the
+body and `ContentBounds` gives its rectangle relative to the outer origin.
+LayoutOverride receives body constraints exactly once. RecordOverride, OnRecord,
+OnInput and OnProbePointerDown already receive body-local coordinates: do not
+translate by ContentBounds again. Migrate self-drawing from
+`canvas.FillRect(new(0, 0, Size.X, Size.Y), color)` to
+`canvas.FillRect(new(0, 0, ContentSize.X, ContentSize.Y), color)`, and use
+ContentSize for custom inside checks. Without modifiers both sizes remain equal.
+ClipToBounds clips the outer box; modifiers add no implicit clip. Padding and
+border do not enlarge the body's click target. Automation Bounds remains outer;
+ContentBounds and ActionableBounds expose body geometry for point selection.
+
+### Owner-driven custom frame drawing
+
+Optional display packages may override `HasFrameAnimation` with a passive constant
+true and `OnAnimationFrame(TimePoint? now)` to update per-mount visual state.
+The surface registers that instance after publication and removes it before
+unmount. Only `AdvanceAnimations` supplies time, using the borrowed surface clock;
+call `InvalidateDrawing` when local content changes, not `InvalidateLayout` for
+phase-only changes. Hidden ancestors and host suspension send null to freeze the
+last sampled time. The first resumed sample establishes a new baseline, so hidden
+time does not catch up. Getters, layout and Record do not drive time.
+Do not create a timer, thread or independent dispatcher loop for this hook.
+Exceptions during advancement follow the existing surface animation fault policy.
+
+Read-only semantic extensions can override `AutomationValue` (null or finite
+0–1) and `IsAutomationIndeterminate` (default false). These getters must be pure;
+redacted boundaries do not evaluate them. Roles alone never add capabilities.
+
+## ホイール入力
+
+`UiWheelInput(Position, Delta)` は論理座標で hit-test して子から親へ通常の入力順で配送します。pointer capture と keyboard focus には転送しません。`UiInputContext.PointerPosition` と `IsInside` はホイールにも対応します。ホストは同じ acquisition の隣接した位置／ホイール記録のみ受け付け、DPI を入力へ再適用しません。popup/menu の遮蔽も維持します。`Delta` は論理 pixel（内容末尾が正）で、ホストは native wheel step を -40 倍して配送します。
+
+## ScrollView
+
+ScrollViewは0〜1個の内容を有限viewportへ配置する。両軸の有限maxを要求し、内容にはscroll軸だけunboundedを渡す。
+借用ScrollControllerは同時に一つのviewportへ接続し、接続threadでScrollToする。宣言setterは状態を変更しない。
+UiWheelInputのdeltaは論理pixelで正方向が内容末尾。入れ子は軸別残余を祖先へ渡す。
+UiPointerInput.DeviceがTouchの場合だけslop後にpanし、通常mouseとTextBoxの選択は維持する。
+UiSurface.BringIntoViewは対象ローカル矩形を祖先viewportまで移動する。慣性・仮想化は含まない。

@@ -1,6 +1,6 @@
 # Lumyte.Graphics.Wgpu
 
-[Ahjo.Wgpu](https://www.nuget.org/packages/Ahjo.Wgpu/0.7.0) 0.7.0 を直接使用し、native wgpu のデバイスを生成します。独自の `.Native` プロジェクトは置きません。対象は .NET 10 です。
+[Ahjo.Wgpu](https://www.nuget.org/packages/Ahjo.Wgpu/0.7.0) 0.7.0 の managed binding と、未送信 command の解放不具合を修正した checksum-pinned wgpu-native を使用します。独自の `.Native` .NET プロジェクトは置かず、native source の修正・ビルドは [native/wgpu_native](../../../native/wgpu_native/README.md) で管理します。対象は .NET 10 です。
 
 ## 生成と所有権
 
@@ -13,9 +13,11 @@ IGraphicDevice device = owner;
 Console.WriteLine(device.Caps.MaxBufferSize);
 ```
 
-`WgpuDevice.Create()` は同期 API です。instance、default adapter、default limits の logical device を順に生成します。surface は作りません。adapter の探索範囲と native library の配布・ロードは Ahjo.Wgpu に従います。使用可能なドライバーとパッケージの native runtime asset が必要です。
+`WgpuDevice.Create()` は同期 API です。instance、default adapter、default limits の logical device を順に生成します。surface は作りません。adapter の探索範囲は Ahjo.Wgpu に従います。native library は本プロジェクトがビルド・検証する `lumyte_wgpu_native` を配布し、専用 resolver でロードします。使用可能なドライバーと対象 RID の修正済み native asset が必要で、Ahjo の未修正 runtime asset へはフォールバックしません。
 
 生成に失敗すると取得済みの device、adapter、instance を解放して例外を伝播します。成功後は buffer を先に解放してから所有者が `Dispose()` を呼び、device → adapter → instance の順で解放します。再度の `Dispose()` は何もしません。生成・解放の並行呼び出しはサポートしません。`Caps` は非所有の保存済み情報なので、解放後も読み取れます。
+
+実行前に `LUMYTE_WGPU_LOG=1` を設定すると、選択されたアダプターと native の警告・エラーを標準エラー出力に記録します。ログコールバックはプロセス全体で共有されるため、独自のコールバックと併用する場合はこの設定を省略してください。
 
 ## Caps の対応
 
@@ -38,7 +40,7 @@ GPU buffer copy の offset と length は WebGPU の規定によりそれぞれ 
 
 `IndirectDraw` と `AnisotropicFiltering` は WebGPU の基本機能として返します。`IndirectDraw` は firstInstance が非ゼロの optional feature を保証しません。`DepthBiasClamp` と `MeshShader` は返しません。
 
-このプロジェクトはデバイス生成・解放、Caps 取得と型付き buffer を扱います。[共通契約](../Lumyte.Graphics.Abstractions/README.md) と [native サンプル](../../../samples/Lumyte.Graphics.DeviceCaps.Sample/README.md) を参照してください。
+このプロジェクトはデバイス生成・解放、Caps 取得と型付き buffer を扱います。[共通契約](../Lumyte.Graphics.Abstractions/README.md) と [native サンプル](../../../docs/features/graphics/native.md) を参照してください。
 
 ## Buffer
 
@@ -78,7 +80,7 @@ CreateArgumentTableはbackendのIArgumentTableを返し、texture view・sampler
 
 各登録instanceがidentityを持ち、`GpuReference<T>` は同じ登録の型・Count・byte offset／sizeを保持します。GetElementは登録rangeに対するoffsetをchecked計算し、内部Resolveは登録されたresourceとrangeを返します。登録の世代・失効検出は行いません。公開APIへnative handleや整数IDを出しません。
 
-登録resourceは同じdeviceの具象型に限定します。textureはSampled view、bufferはShaderRead／ShaderWrite用途を検証します。登録、派生IGpuRef、記録済みcommandが使用するresourceの寿命は利用者が管理します。置換・Release・table Dispose後の古い参照は使用しないでください。tableは登録resourceをDisposeせず、登録の保持カウンターや失効検出の走査も行いません。同期は利用者の責務で、lock・アトミックカウンター・InternalsVisibleToを使いません。
+登録resourceは同じdeviceの具象型に限定します。textureはSampled view、bufferはShaderRead／ShaderWrite用途を検証します。登録、派生IGpuRef、記録済みcommandが使用するresourceの寿命は利用者が管理します。置換・Release・table Dispose後の古い参照は使用しないでください。登録snapshotと資源remapは変更がない間再利用し、Write・登録のRelease・Disposeで無効化します。既に記録したsnapshotは変更しません。root引数の値とnative bind groupは引き続き実行ごとに構築します。tableは登録resourceをDisposeせず、登録の保持カウンターや失効検出の走査も行いません。同期は利用者の責務で、lock・アトミックカウンター・InternalsVisibleToを使いません。
 
 登録はnative bind groupを生成せず、backendのresource instanceと選択byte rangeを保持します。生成codecとshader binding planがこのidentityと要素metadataを使い、rootから必要なtexture・sampler・bufferを収集して種類別に上限を照合します。物理indexと安定した登録identityを区別し、有限bind groupへの変換をshader／commandへ接続します。
 
@@ -128,7 +130,7 @@ WGSLだけを含むonline artifactも、このbackendの型schemaとhelper ABI�
 
 ## 構造体引数とWGSL binding生成
 
-SetArgumentsは生成codecでroot値をsnapshotします。利用者がprogramに対応する型を渡し、backendは確定したschemaに従ってpackします。shader dataは明示copyで伝播したCPU metadataを使って選択要素からIGpuRefを収集します。循環は要素の訪問済み集合で止めます。command内のpartial copyはmetadata overlayを更新し、submit成功後に後続commandへ公開します。
+SetArgumentsは生成transfer実装でC# wire bytes全体をcommand所有の最終uniformへ直接書き、参照identityだけを保持します。元の値はSet時点で固定し、別のSetは新しい世代へ書きます。数値はpaddingも含めて無変換でコピーし、参照だけをC#で定義した16-byte slotへ解決します。layout照合はDebug／Releaseとも明示的なvalidation有効時だけ行い、無効時は不一致でもrepackしません。shader dataは明示copyで伝播したreference-only metadataを使って選択要素からIGpuRefを収集します。循環は要素の訪問済み集合で止めます。command内のpartial copyはmetadata overlayを更新し、submit成功後に後続commandへ公開します。
 
 artifactのWGSLを直接編集し、texture・sampler・read-only buffer・writable bufferを独立して重複排除した数だけ宣言します。texture samplingとbuffer wordアクセスのABI-owned helperを生成し、論理slotを種類別の物理bindingへ変換するremapを渡します。root uniformとremap storageも含めて有効limitsを検証し、超過時は描画を分割せずNotSupportedExceptionにします。種類別resource数はprogram内のpipeline variant keyに含めます。
 
@@ -138,7 +140,7 @@ root値とdraw用remapだけをmappedAtCreationで初期化してunmapします�
 
 Slang側は`#include "lumyte.slang"`と、`GpuBufferRef<T>`／`GpuRWBufferRef<T>`／GpuTextureRef／GpuSamplerRefを使います。Load／StoreとLumyteSampleGradが対応helperです。最初のsampling helperはfilterableな2D float textureと非comparison samplerを扱い、利用者はschemaの用途に合う参照を渡します。source generatorの導入は[Generators](../Lumyte.Graphics.Generators/README.md)を参照してください。compile時の型schema・buffer参照先型・helper ABI versionはopaque artifactに格納します。
 
-shader dataの配置は、offline／onlineとも`StructuredBuffer<Ptr<T>>`のpointee reflectionから取得します。WGSLのraw buffer load／storeと`sizeof(T)`が使うnatural layoutに合わせ、`float3`だけの構造体はstride 12、`uint`と`float3`を持つ構造体はoffset 0／4・stride 16でpackします。root uniformの配置は、そのconstant bufferのreflectionから別に取得します。
+shader dataのstrideと配置はC# unmanaged structのTransferSizeと実際のfield offsetが正本です。pointee reflectionはDebug照合と参照access kindにのみ使用し、数値を再配置しません。root uniformはuint4 wire lanesをshader側でinterpretし、allocation/binding capacityだけを16-byteへ切り上げます。C# wire sizeとoffsetは変更しません。
 
 共有の型配置・参照追跡処理は [Lumyte.Graphics.Shared](../Lumyte.Graphics.Shared/README.md) ライブラリを参照します。バックエンド実装用の契約は Graphics.Abstractions にあり、ソースのリンクコンパイルや InternalsVisibleTo は使用しません。
 
@@ -198,3 +200,76 @@ FrameはGPU submissionを追跡しません。`WaitForReleaseAsync`はこのback
 WgpuDevice.ProcessEventsをEngineのevent loopで定期的に呼んでNative loss callbackを配送します。Status／Lossはcached値です。Ahjo.Wgpu 0.7.0の非公開Device constructorへのアクセスはWgpuDeviceCreationだけに隔離しています。依存更新時はNative生成・lossテストを実行してください。Engineがloss後にWaitForRetirementAsyncでmap／queue callbackの完了を確認してから子資源をDisposeします。backendの子資源操作とDisposeはdevice状態を検証しません。Native status slotはcallback完了前に解放しません。
 
 Status／Lossは診断と上位の制御に使い、backend APIの操作可否を検証しません。loss後はEngineがGPU jobとmappedアクセスを停止してください。新deviceへの生成物の読み替えは行いません。Native並列アクセスの同期は利用側の責任です。
+
+## 非ポーリング完了待機の制約（Ahjo.Wgpu 0.7.0）
+
+現在の WgpuSubmission.WaitAsync、buffer map、WaitForRetirementAsync は
+ProcessEvents と 1 ms の再確認を使用します。通知ベースへの変更は未実装です。
+タイマーを別 thread に移すだけの変更や、キャンセル時に native callback storage を
+解放する変更は行いません。caller のキャンセルは GPU の停止を意味しません。
+
+依存の実装を確認する場合は、NuGet の repository commit
+[eda3ed8](https://github.com/pekkah/wgpu-sharp/tree/eda3ed8ca9359b6c9a3fbc2074dcbdceaff179b1)
+と、その Directory.Build.props が指定する wgpu-native
+[v29.0.0.0](https://github.com/gfx-rs/wgpu-native/tree/v29.0.0.0) を使用します。
+
+- Ahjo の Queue.BeginOnSubmittedWorkDone／Buffer.BeginMap は
+  AllowProcessEvents の callback が native status slot を更新する polled request です。
+  Task、event、callback の差し替え、future handle の公開はありません。
+- raw binding の wgpuInstanceWaitAny は存在しますが、対応する native release の
+  src/unimplemented.rs は unimplemented!() です。queue／map request は
+  src/lib.rs で NULL_FUTURE を返します。呼び出して capability probe することも
+  process abort の危険があるため行いません。
+- AllowSpontaneous の指定だけでは GPU の進行通知になりません。この native release の
+  queue／map 実装は callback mode を参照せず、wgpu-core の進行処理から callback を呼びます。
+- wgpuDevicePoll(device, true, submissionIndex) は本当の blocking primitive ですが、
+  同 release の実装は device_poll のエラーを handle_error_fatal に渡します。
+  wgpu-core 29.0.1 の Device::maintain は fence wait／fence-value query の device-loss
+  エラーを WaitIdleError として返し、native 側は Rust panic を C ABI の外へ返せず abort
+  します。managed worker の try/catch、caller cancellation、事前の Status 確認では
+  待機開始後の loss race を回避できません。
+
+従ってこの依存版では、device loss を安全に扱う非ポーリング待機への置換は保留です。
+上流で実装済み future wait／通知 API、または device-loss error を process abort せず
+返す blocking wait が必要です。依存の fork や未対応 API の呼び出しは追加していません。
+更新時には concurrent waits、caller cancellation 後の callback retirement、device loss、
+submission／device disposal と callback storage の寿命を一緒に再検証してください。
+
+## 任意のmanaged検証
+
+このraw backendはValidationEnabledがfalseで、診断engine、nullable tracker、検証切替APIを持ちません。[Lumyte.Graphics.Validation](../Lumyte.Graphics.Validation/README.md)のValidationDevice(IGraphicDevice backend)で包み、すべての子資源をwrapperから生成してください。Debug／Releaseで同じ明示的な選択です。native backendはValidationプロジェクトを参照しません。Direct3D12のnative debug layerは独立した設定です。
+
+raw側にはdriver API、host spanの範囲・overflow・mapping安全性、参照ABIと実際のwire容量・完了状態、root／program状態、artifact容量、およびnative失敗時の所有権に必要な検査を残します。選択table全体の有限descriptor／registration／remap生成も機能上必要であり、binding可能とGPU使用済みは同義ではありません。寿命・同期は利用者が管理します。
+
+wrapperはbuffer、texture／view、sampler、table／GpuRef、shader／pipeline、command／encoder、queue／submission／semaphore、surface／swapchain／frameを同じdomainで扱います。backend固有factoryで作るsurfaceだけは、新規・同一backendのものをWrapSurfaceで借用します。rawの子資源や別domainは混在できません。raw参照やreflectionを使った迂回は診断対象外です。
+
+検証層のqueue／presentationはnative前に照合し、成功後だけ状態を公開します。不透明なSubmit例外は部分発行の可能性があるため元例外と候補operandを保持してqueueを隔離し、健全queueの回復は公開しません。解放には明示的なbackend device-loss retirementが必要です。キャンセルは完了ではなく、frameのWaitForReleaseAsyncもsubmission完了ではありません。Windows D3D12のnative失敗時のfence owner保持は、この任意診断とは独立した必須の正しさです。
+
+## Unsubmitted native command ownership correction
+
+Ahjo.Wgpu.Native 0.7.0 bundles an upstream defect: finished command buffers
+that are released without submission remain live in the native registry.
+This backend therefore uses a checksum-pinned, ABI-compatible source build
+with the single ownership-initialization correction described in
+[native/wgpu_native](../../../native/wgpu_native/README.md).
+No hidden submission, GPU wait, forced GC or shortened recording workload is
+used to conceal the defect.
+
+WgpuDevice.Create installs the corrected native resolver automatically.
+Applications that call Ahjo.Wgpu.Native APIs directly **before** creating the
+backend (for example, installing a native log callback) must call
+WgpuDevice.InitializeNativeRuntime first. Native entry points already resolved
+to a different library cannot be rebound safely; initialize once before all
+interop. The corrected runtime has its own basename and never silently falls
+back to the defective upstream asset. Original native package assets are
+excluded locally and transitively while the managed Ahjo assemblies remain.
+
+Host builds reuse the repository's isolated Python and Rust provisioning.
+The native build privately provisions checksum-pinned ClangSharp libclang
+runtimes and probes the pinned headers before Cargo. The platform C linker
+and standard SDK headers come from the existing repository setup; see the
+[native prerequisites](../../../native/wgpu_native/README.md#build-and-prerequisites).
+The validated host is Linux x64 / Radeon 8060S (RADV); other native RIDs retain
+the same upstream source/headers but have not been built or executed here.
+Normal package creation fails until all six corrected native artifacts, their
+provenance and dependency notices have been collected and verified.

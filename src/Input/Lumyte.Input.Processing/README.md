@@ -22,7 +22,7 @@ Corrected devices finish retained retry batches before changing pipelines;
 virtual generators change during the next source `Update`.
 
 See [the ADR](../../../docs/adr/input/INPUT-0002-processing-and-recognition.md)
-and [the runnable sample](../../../samples/Lumyte.Input.Advanced.Sample/README.md).
+and [the runnable sample](../../../docs/features/input/README.md).
 
 ## ordered source
 

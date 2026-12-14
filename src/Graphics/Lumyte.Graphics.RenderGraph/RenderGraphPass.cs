@@ -1,124 +1,110 @@
 using Lumyte.Graphics.Abstractions;
+using Lumyte.Graphics.Pipelines;
 
 namespace Lumyte.Graphics.RenderGraph;
 
-/// <summary>Declares the resources and explicit dependencies of one recording callback.</summary>
-public sealed class RenderGraphPass
+/// <summary>Declares mutable resource accesses only inside the RenderGraph author adapter.</summary>
+internal sealed class RenderGraphPass
 {
-    private readonly List<RenderGraphUse> _uses = [];
-    private readonly HashSet<RenderGraphPass> _dependencies = [];
-
-    internal RenderGraphPass(RenderGraph owner, string name, Action<RenderGraphContext> record)
+    internal RenderGraphPass(GraphicsTemplatePass symbol)
     {
-        Owner = owner;
-        Name = name;
-        Record = record;
+        Symbol = symbol;
     }
 
     /// <summary>Gets the diagnostic pass name.</summary>
-    public string Name { get; }
+    public string Name => Symbol.Name;
 
-    internal bool IsRoot => HasSideEffects || _uses.Any(use => !use.Resource.IsTransient && RenderGraphValidation.IsWrite(use.Scope));
+    internal GraphicsTemplatePass Symbol { get; }
 
-    internal bool HasSideEffects { get; private set; }
-
-    internal RenderGraph Owner { get; }
-
-    internal Action<RenderGraphContext> Record { get; }
-
-    internal IReadOnlyList<RenderGraphUse> Uses => _uses;
-
-    internal IReadOnlySet<RenderGraphPass> Dependencies => _dependencies;
-
-    /// <summary>Declares a whole-texture access; use a combined scope for read/write attachments.</summary>
-    /// <param name="texture">A texture declared in this graph.</param>
-    /// <param name="state">The required state during the callback.</param>
-    /// <param name="scope">The actual stages and accesses.</param>
-    /// <param name="discard">Promises to overwrite every mip and layer without preserving prior contents; requires write-only access.</param>
-    /// <returns>This pass for further declarations.</returns>
-    public RenderGraphPass UseTexture(RenderGraphTexture texture, TextureState state, BarrierScope scope, bool discard = false)
+    /// <summary>Updates this adapter pass's UseTexture declaration.</summary>
+    /// <param name="texture">The static texture declaration.</param>
+    /// <param name="state">The static state declaration.</param>
+    /// <param name="scope">The static scope declaration.</param>
+    /// <param name="discard">The static discard declaration.</param>
+    /// <returns>This adapter declaration.</returns>
+    public RenderGraphPass UseTexture(GraphicsTemplateTexture texture, TextureState state, BarrierScope scope, bool discard = false)
     {
-        if (state is TextureState.Undefined or TextureState.Present)
-        {
-            throw new ArgumentException("A pass must declare a defined texture state.", nameof(state));
-        }
-
-        AddUse(texture, state, scope, discard);
+        Symbol.UseTexture(texture, state, scope, discard);
         return this;
     }
 
-    /// <summary>Declares a whole-buffer access with its actual stages and accesses.</summary>
-    /// <typeparam name="T">The unmanaged storage element type.</typeparam>
-    /// <param name="buffer">A buffer declared in this graph.</param>
-    /// <param name="scope">The actual stages and accesses.</param>
-    /// <param name="discard">Promises to overwrite every element without preserving prior contents; requires write-only access.</param>
-    /// <returns>This pass for further declarations.</returns>
-    public RenderGraphPass UseBuffer<T>(RenderGraphBuffer<T> buffer, BarrierScope scope, bool discard = false)
+    /// <summary>Declares an exact static attachment view with allocation-wide hazards.</summary>
+    /// <param name="texture">The adapter-owned symbol.</param>
+    /// <param name="view">The exact normalized view recipe.</param>
+    /// <param name="state">The texture state.</param>
+    /// <param name="scope">The actual accesses.</param>
+    /// <param name="discard">Whether all contents are overwritten.</param>
+    /// <returns>This adapter pass.</returns>
+    public RenderGraphPass UseTexture(GraphicsTemplateTexture texture, TextureViewDesc view, TextureState state, BarrierScope scope, bool discard = false)
+    {
+        Symbol.UseAttachmentView(texture, view, state, scope, discard);
+        return this;
+    }
+
+    /// <summary>Updates this adapter pass's UseTextureView declaration.</summary>
+    /// <param name="texture">The static texture declaration.</param>
+    /// <param name="view">The static view declaration.</param>
+    /// <param name="scope">The static scope declaration.</param>
+    /// <returns>This adapter declaration.</returns>
+    public RenderGraphPass UseTextureView(GraphicsTemplateTexture texture, TextureViewDesc view, BarrierScope scope)
+    {
+        Symbol.UseTextureView(texture, view, scope);
+        return this;
+    }
+
+    /// <summary>Updates this adapter pass's UseBuffer declaration.</summary>
+    /// <typeparam name="T">The storage element type.</typeparam>
+    /// <param name="buffer">The static buffer declaration.</param>
+    /// <param name="scope">The static scope declaration.</param>
+    /// <param name="offset">The static offset declaration.</param>
+    /// <param name="count">The static count declaration.</param>
+    /// <param name="discard">The static discard declaration.</param>
+    /// <returns>This adapter declaration.</returns>
+    public RenderGraphPass UseBuffer<T>(GraphicsTemplateBuffer<T> buffer, BarrierScope scope, ulong offset = 0, ulong? count = null, bool discard = false)
         where T : unmanaged
     {
-        AddUse(buffer, TextureState.Undefined, scope, discard);
+        Symbol.UseBuffer(buffer, scope, offset, count, discard);
         return this;
     }
 
-    /// <summary>Declares a shader data access without bypassing transfer metadata.</summary>
-    /// <typeparam name="T">The application shader data structure.</typeparam>
-    /// <param name="buffer">The imported shader data.</param>
-    /// <param name="scope">The actual stages and accesses.</param>
-    /// <param name="discard">Promises to overwrite every element without preserving prior contents; requires write-only access.</param>
-    /// <returns>This pass.</returns>
-    public RenderGraphPass UseShaderDataBuffer<T>(RenderGraphShaderDataBuffer<T> buffer, BarrierScope scope, bool discard = false)
-        where T : struct, IShaderData
+    /// <summary>Updates this adapter pass's UseShaderDataBuffer declaration.</summary>
+    /// <typeparam name="T">The storage element type.</typeparam>
+    /// <param name="buffer">The static buffer declaration.</param>
+    /// <param name="scope">The static scope declaration.</param>
+    /// <param name="offset">The static offset declaration.</param>
+    /// <param name="count">The static count declaration.</param>
+    /// <param name="discard">The static discard declaration.</param>
+    /// <returns>This adapter declaration.</returns>
+    public RenderGraphPass UseShaderDataBuffer<T>(GraphicsTemplateShaderDataBuffer<T> buffer, BarrierScope scope, ulong offset = 0, ulong? count = null, bool discard = false)
+        where T : struct, IShaderArguments
     {
-        AddUse(buffer, TextureState.Undefined, scope, discard);
+        Symbol.UseShaderDataBuffer(buffer, scope, offset, count, discard);
         return this;
     }
 
-    /// <summary>Retains this pass for side effects not expressed as imported resource writes.</summary>
-    /// <returns>This pass.</returns>
-    public RenderGraphPass KeepAlive()
+    /// <summary>Updates this adapter pass's UseSampler declaration.</summary>
+    /// <param name="description">The static description declaration.</param>
+    /// <returns>This adapter declaration.</returns>
+    public RenderGraphPass UseSampler(SamplerDesc description)
     {
-        Owner.EnsureBuilding();
-        HasSideEffects = true;
+        Symbol.UseSampler(description);
         return this;
     }
 
-    /// <summary>Adds an ordering dependency for side effects unrelated to resource accesses.</summary>
-    /// <param name="pass">A different pass in this graph which must run first.</param>
-    /// <returns>This pass for further declarations.</returns>
+    /// <summary>Updates this adapter pass's DependsOn declaration.</summary>
+    /// <param name="pass">The static pass declaration.</param>
+    /// <returns>This adapter declaration.</returns>
     public RenderGraphPass DependsOn(RenderGraphPass pass)
     {
-        Owner.EnsureBuilding();
-        ArgumentNullException.ThrowIfNull(pass);
-        if (pass.Owner != Owner || pass == this)
-        {
-            throw new ArgumentException("Dependency must be a different pass in the same graph.", nameof(pass));
-        }
-
-        _dependencies.Add(pass);
+        Symbol.DependsOn(pass.Symbol);
         return this;
     }
 
-    private void AddUse(RenderGraphResource resource, TextureState state, BarrierScope scope, bool discard)
+    /// <summary>Updates this adapter pass's KeepAlive declaration.</summary>
+    /// <returns>This adapter declaration.</returns>
+    public RenderGraphPass KeepAlive()
     {
-        Owner.EnsureBuilding();
-        ArgumentNullException.ThrowIfNull(resource);
-        if (resource.Owner != Owner)
-        {
-            throw new ArgumentException("Resource belongs to another graph.", nameof(resource));
-        }
-
-        RenderGraphValidation.Scope(scope, required: true);
-        resource.Validate(state, scope);
-        if (discard && (!RenderGraphValidation.IsWrite(scope) || (scope.Access & ~RenderGraphValidation.Writes) != 0))
-        {
-            throw new ArgumentException("Discard requires write-only access and overwrites the entire allocation.", nameof(discard));
-        }
-
-        if (_uses.Any(use => use.Resource == resource))
-        {
-            throw new ArgumentException("Declare each resource once per pass, combining its accesses.", nameof(resource));
-        }
-
-        _uses.Add(new RenderGraphUse(resource, state, scope, discard));
+        Symbol.KeepAlive();
+        return this;
     }
 }

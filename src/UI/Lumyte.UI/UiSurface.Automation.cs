@@ -23,6 +23,7 @@ public sealed partial class UiSurface
         void Visit(UiElement element, UiAutomationId? parent, Vector2 parentOrigin, UiInputBounds ancestorClip, bool visible, bool enabled, bool hitTestVisible)
         {
             Vector2 origin = UiInputGeometry.Origin(element, parentOrigin);
+            Vector2 bodyOrigin = UiLayoutMath.Add(origin, element.ContentOffset);
             var bounds = UiInputBounds.From(origin, element.Size);
             UiInputBounds clipped = bounds.Intersect(ancestorClip);
             visible &= element.LayoutVisible;
@@ -30,7 +31,23 @@ public sealed partial class UiSurface
             hitTestVisible &= element.Widget.HitTestVisible;
             bool focusable = ReferenceEquals(element.InputVersion, _inputVersion) && element.InputFocusable;
             bool redacted = element.EffectiveAutomationExposure == UiAutomationExposure.RedactedSubtree;
-            nodes.Add(new(element.AutomationId, parent, redacted ? null : element.Widget.TestId, redacted ? null : element.Widget.AutomationName, element.Widget.Role, Rectangle(bounds), Rectangle(clipped), visible, enabled, hitTestVisible, focusable, IsFocused(element), element.AutomationPressed, element.AutomationActivePress, element.SupportedActions, element.IsTransitioning));
+            double? value = redacted ? null : element.SemanticAutomationValue;
+            if (value is double number && (!double.IsFinite(number) || number < 0 || number > 1))
+            {
+                throw new InvalidOperationException("Semantic automation values must be finite and between zero and one inclusive.");
+            }
+
+            UiNumericState? numeric = redacted ? null : element.SemanticNumericState;
+            numeric?.Validate();
+            bool indeterminate = !redacted && element.AutomationIndeterminate;
+            Rect2D actionRegion = redacted ? new(0, 0, element.ContentSize.X, element.ContentSize.Y) : element.SemanticActionRegion;
+            if (!float.IsFinite(actionRegion.X) || !float.IsFinite(actionRegion.Y) || !float.IsFinite(actionRegion.Width) || !float.IsFinite(actionRegion.Height)
+                || actionRegion.Width < 0 || actionRegion.Height < 0)
+            {
+                throw new InvalidOperationException("Automation action regions must be finite and nonnegative in size.");
+            }
+
+            nodes.Add(new(element.AutomationId, parent, redacted ? null : element.Widget.TestId, redacted ? null : element.Widget.AutomationName, element.Widget.Role, Rectangle(bounds), Rectangle(clipped), visible, enabled, hitTestVisible, focusable, IsFocused(element), element.AutomationPressed, element.AutomationActivePress, element.SupportedActions, element.IsTransitioning, Rectangle(UiInputBounds.From(bodyOrigin, element.ContentSize)), Rectangle(element.InputBounds.Intersect(UiInputBounds.From(bodyOrigin + new Vector2(actionRegion.X, actionRegion.Y), new Vector2(actionRegion.Width, actionRegion.Height)))), value, indeterminate, redacted ? null : element.SemanticAutomationChecked, redacted ? null : element.SemanticAutomationSelected, redacted ? null : element.SemanticAutomationSelectionGroup, redacted ? null : element.SemanticAutomationOptionKey, redacted ? null : element.SemanticAutomationSelectedKey, numeric, redacted ? null : element.SemanticAutomationExpanded, redacted ? null : element.SemanticTreeItem, redacted ? null : element.SemanticGridCell));
             if (redacted)
             {
                 return;
@@ -45,7 +62,7 @@ public sealed partial class UiSurface
                     throw new InvalidOperationException("Semantic children must be distinct connected direct children.");
                 }
 
-                Visit(child, element.AutomationId, origin, element.Widget.ClipToBounds ? clipped : ancestorClip, visible, enabled, hitTestVisible);
+                Visit(child, element.AutomationId, bodyOrigin, element.Widget.ClipToBounds ? clipped : ancestorClip, visible, enabled, hitTestVisible);
             }
         }
     }
@@ -76,6 +93,21 @@ public sealed partial class UiSurface
         return RedactProbe(hit, null);
     }
 
+    /// <summary>Probes the ordinary wheel hit without pointer activation callbacks.</summary>
+    /// <param name="logicalPosition">A surface-local position.</param>
+    /// <returns>The deepest visible input hit.</returns>
+    public UiAutomationId? ProbeWheel(Vector2 logicalPosition)
+    {
+        ThrowIfDisposed();
+        if (!float.IsFinite(logicalPosition.X) || !float.IsFinite(logicalPosition.Y))
+        {
+            throw new ArgumentOutOfRangeException(nameof(logicalPosition));
+        }
+
+        UpdateLayout();
+        return RedactProbe(HitTest(logicalPosition), null).HitElement;
+    }
+
     internal UiAutomationId AllocateAutomationId() => new(_automationSurfaceId, checked(++_automationIdentity));
 
     private static UiPointerProbe RedactProbe(UiElement? hit, UiAutomationId? target)
@@ -99,7 +131,7 @@ public sealed partial class UiSurface
         return new(
             UiLayoutMath.FiniteFloat(bounds.Left),
             UiLayoutMath.FiniteFloat(bounds.Top),
-            UiLayoutMath.FiniteFloat(Math.Max(0, bounds.Right - bounds.Left)),
-            UiLayoutMath.FiniteFloat(Math.Max(0, bounds.Bottom - bounds.Top)));
+            UiLayoutMath.FiniteFloat(bounds.Width),
+            UiLayoutMath.FiniteFloat(bounds.Height));
     }
 }

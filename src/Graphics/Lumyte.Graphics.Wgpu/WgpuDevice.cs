@@ -12,6 +12,7 @@ public sealed class WgpuDevice : IGraphicDevice, IDisposable
     private readonly A.Device _device;
     private readonly WgpuDeviceCreation _creation;
     private readonly GraphicsDeviceLifetime _lifetime;
+
     private readonly object _requestGate = new();
     private readonly List<Func<bool>> _pendingRequests = [];
     private bool _disposed;
@@ -28,6 +29,20 @@ public sealed class WgpuDevice : IGraphicDevice, IDisposable
         Caps = new()
         {
             ShaderTarget = ShaderTarget.Wgsl,
+            ArgumentTableBindingLimits = new()
+            {
+                TextureSlots = checked((uint)(Math.Min((ulong)int.MaxValue, Math.Min(limits.maxStorageBufferBindingSize, limits.maxBufferSize)) / 16)),
+                SamplerSlots = checked((uint)(Math.Min((ulong)int.MaxValue, Math.Min(limits.maxStorageBufferBindingSize, limits.maxBufferSize)) / 16)),
+                BufferSlots = checked((uint)(Math.Min((ulong)int.MaxValue, Math.Min(limits.maxStorageBufferBindingSize, limits.maxBufferSize)) / 16)),
+                TexturesPerDraw = limits.maxSampledTexturesPerShaderStage,
+                SamplersPerDraw = limits.maxSamplersPerShaderStage,
+                BuffersPerDraw = limits.maxStorageBuffersPerShaderStage > 0 ? limits.maxStorageBuffersPerShaderStage - 1 : 0,
+                CombinedBindings = limits.maxUniformBuffersPerShaderStage > 0 ? limits.maxBindingsPerBindGroup : 0,
+                ReservedBindings = 2,
+                MaximumBufferRangeBytes = Math.Min(limits.maxStorageBufferBindingSize, limits.maxBufferSize),
+                BufferRangeAlignment = limits.minStorageBufferOffsetAlignment,
+                BufferRangeSizeAlignment = 4,
+            },
             Features = GraphicsFeatures.IndirectDraw | GraphicsFeatures.AnisotropicFiltering,
             MaxBufferSize = limits.maxBufferSize,
             MaxStorageBufferBindingSize = limits.maxStorageBufferBindingSize,
@@ -59,6 +74,9 @@ public sealed class WgpuDevice : IGraphicDevice, IDisposable
     }
 
     /// <inheritdoc />
+    public bool ValidationEnabled => false;
+
+    /// <inheritdoc />
     public GraphicsDeviceStatus Status => _lifetime.Status;
 
     /// <inheritdoc />
@@ -74,10 +92,15 @@ public sealed class WgpuDevice : IGraphicDevice, IDisposable
 
     internal A.Device NativeDevice => _device;
 
+    /// <summary>Installs the corrected native runtime before direct Ahjo native calls such as log callback registration.</summary>
+    /// <remarks>Call once before any Ahjo.Wgpu.Native entry point when combining that binding with this backend.</remarks>
+    public static void InitializeNativeRuntime() => WgpuNativeRuntime.EnsureInstalled();
+
     /// <summary>Creates a device independently of presentation targets using wgpu's default adapter selection and device limits.</summary>
     /// <returns>The owned native device; dispose it when the owner is finished.</returns>
     public static WgpuDevice Create()
     {
+        InitializeNativeRuntime();
         var instance = A.Instance.Create();
         A.Adapter? adapter = null;
         A.Device? device = null;
@@ -153,7 +176,8 @@ public sealed class WgpuDevice : IGraphicDevice, IDisposable
         A.Surface native = _instance.CreateSurface(source);
         try
         {
-            return new WgpuSurface(this, native, _adapter);
+            var surface = new WgpuSurface(this, native, _adapter);
+            return surface;
         }
         catch
         {
@@ -169,6 +193,14 @@ public sealed class WgpuDevice : IGraphicDevice, IDisposable
         ArgumentNullException.ThrowIfNull(desc);
         var program = new WgpuGraphicsPipeline(this, desc);
         return program;
+    }
+
+    /// <inheritdoc />
+    public IMeshPipeline CreateMeshPipeline(MeshPipelineDesc desc)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(desc);
+        throw new NotSupportedException("Wgpu does not support Mesh/Task pipelines.");
     }
 
     /// <inheritdoc />
@@ -251,11 +283,27 @@ public sealed class WgpuDevice : IGraphicDevice, IDisposable
         return buffer;
     }
 
+    /// <summary>Creates raw unmanaged shader storage.</summary>
+    /// <typeparam name="T">The unmanaged element type.</typeparam>
+    /// <param name="artifact">The compiled shader artifact.</param>
+    /// <param name="count">The element count.</param>
+    /// <param name="memory">The memory preference.</param>
+    /// <param name="usage">The GPU usages; upload staging uses CopySource.</param>
+    /// <returns>The typed raw buffer, without conversion or dependency metadata.</returns>
+    public IGraphicsBuffer<T> CreateShaderDataBuffer<T>(ShaderArtifact artifact, ulong count, MemoryPreference memory = MemoryPreference.Automatic, BufferUsage usage = BufferUsage.ShaderRead | BufferUsage.CopyDestination)
+        where T : unmanaged
+    {
+        ArgumentNullException.ThrowIfNull(artifact);
+
+        return CreateBuffer<T>(new() { Count = count, Memory = memory, Usage = memory == MemoryPreference.Upload ? BufferUsage.CopySource : usage });
+    }
+
     /// <inheritdoc />
     public IGraphicsShaderDataBuffer<T> CreateShaderDataBuffer<T>(ShaderArtifact artifact, ulong count, MemoryPreference memory = MemoryPreference.Automatic)
-        where T : struct, IShaderData
+        where T : struct, IShaderArguments
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+
         ArgumentNullException.ThrowIfNull(artifact);
         var buffer = new WgpuShaderDataBuffer<T>(this, artifact, count, memory);
         return buffer;
@@ -298,6 +346,11 @@ public sealed class WgpuDevice : IGraphicDevice, IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(artifact);
+        if (artifact.GetTarget(ShaderTarget.Wgsl).Stage is not (ShaderStage.Vertex or ShaderStage.Fragment or ShaderStage.Compute))
+        {
+            throw new NotSupportedException("Wgpu requires a supported WGSL shader stage and target.");
+        }
+
         var shader = new WgpuShader(this, artifact);
         return shader;
     }

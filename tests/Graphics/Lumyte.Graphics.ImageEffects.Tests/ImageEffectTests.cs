@@ -1,8 +1,8 @@
 using System.Reflection;
 using Lumyte.Graphics.Abstractions;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Xunit;
-using RenderGraphBuilder = Lumyte.Graphics.RenderGraph.RenderGraph;
+using RenderGraphBuilder = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.ImageEffects.Tests;
 
@@ -32,6 +32,58 @@ public sealed class ImageEffectTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new EffectPixelRect(0, 0, 1, -1));
         Assert.Throws<OverflowException>(() => new EffectPixelRect(int.MaxValue, 0, 1, 1));
         Assert.Equal(0, new EffectPixelRect(-5, -5, 0, 0).Width);
+    }
+
+    /// <summary>Checks widened unions preserve exact pixel coordinates, empty identity and checked extents.</summary>
+    [Fact]
+    public void PixelUnionPreservesIntegerPrecisionAndOverflow()
+    {
+        var first = new EffectPixelRect(16777217, -3, 1, 2);
+        var second = new EffectPixelRect(16777220, -1, 2, 4);
+        Assert.Equal(new EffectPixelRect(16777217, -3, 5, 6), first.Union(second));
+        Assert.Equal(first, first.Union(new EffectPixelRect(int.MinValue, 0, 0, 1)));
+        Assert.Equal(first, new EffectPixelRect(0, 0, 1, 0).Union(first));
+        var empty = new EffectPixelRect(int.MinValue, 4, 0, 1);
+        var otherEmpty = new EffectPixelRect(int.MaxValue, -4, 0, 0);
+        Assert.Equal(otherEmpty, empty.Union(otherEmpty));
+        Assert.Equal(empty, otherEmpty.Union(empty));
+        Assert.Throws<OverflowException>(() => new EffectPixelRect(int.MinValue, 0, 1, 1).Union(new EffectPixelRect(0, 0, 1, 1)));
+    }
+
+    /// <summary>Checks translations retain integer precision and validate translated upper edges.</summary>
+    [Fact]
+    public void PixelOffsetsPreserveCheckedIntegerContract()
+    {
+        var bounds = new EffectPixelRect(16777217, -3, 2, 4);
+        Assert.Equal(new EffectPixelRect(16777218, -5, 2, 4), bounds.Offset(1, -2));
+        Assert.Equal(bounds, bounds.Offset(1, -2).OffsetInverse(1, -2));
+        Assert.Equal(new EffectPixelRect(0, 0, 1, 1), new EffectPixelRect(int.MinValue, int.MinValue, 1, 1).OffsetInverse(int.MinValue, int.MinValue));
+        Assert.Throws<OverflowException>(() => bounds.Offset(int.MaxValue, 0));
+        Assert.Throws<OverflowException>(() => new EffectPixelRect(int.MaxValue - 1, 0, 1, 1).Offset(1, 0));
+        Assert.Throws<OverflowException>(() => new EffectPixelRect(0, 0, 1, 1).OffsetInverse(int.MinValue, 0));
+        Assert.Throws<OverflowException>(() => new EffectPixelRect(int.MinValue, 0, 0, 1).Offset(-1, 0));
+        Assert.Throws<OverflowException>(() => new EffectPixelRect(0, int.MaxValue - 1, 1, 1).OffsetInverse(0, -1));
+    }
+
+    /// <summary>Checks outset validation, intermediate multiplication overflow and unchanged empty anchors.</summary>
+    [Fact]
+    public void PixelOutsetsPreserveCheckedIntegerContract()
+    {
+        var bounds = new EffectPixelRect(10, -5, 3, 4);
+        Assert.Equal(new EffectPixelRect(8, -8, 7, 10), bounds.Outset(2, 3));
+        Assert.Equal("x", Assert.Throws<ArgumentOutOfRangeException>(() => bounds.Outset(-1, 0)).ParamName);
+        Assert.Equal("y", Assert.Throws<ArgumentOutOfRangeException>(() => default(EffectPixelRect).Outset(0, -1)).ParamName);
+        Assert.Throws<OverflowException>(() => bounds.Outset(1073741824, 0));
+        Assert.Throws<OverflowException>(() => new EffectPixelRect(0, 0, int.MaxValue, 1).Outset(1, 0));
+        Assert.Throws<OverflowException>(() => new EffectPixelRect(int.MinValue, 0, 1, 1).Outset(1, 0));
+        Assert.Throws<OverflowException>(() => new EffectPixelRect(int.MaxValue - 1, 0, 1, 1).Outset(1, 0));
+        Assert.Throws<OverflowException>(() => bounds.Outset(0, 1073741824));
+        var empty = new EffectPixelRect(int.MinValue, int.MaxValue, 1, 0);
+        Assert.Equal(empty, empty.Outset(int.MaxValue, int.MaxValue));
+        Assert.Equal(default, default(EffectPixelRect));
+        Assert.Equal(empty, default(EffectPixelRect).Union(empty));
+        Assert.Equal("width", Assert.Throws<ArgumentOutOfRangeException>(() => new EffectPixelRect(int.MaxValue, 0, -1, -1)).ParamName);
+        Assert.Throws<OverflowException>(() => new EffectPixelRect(0, int.MaxValue, 0, 1));
     }
 
     /// <summary>Checks finite sigma, opacity and enum restrictions at graph construction.</summary>
@@ -93,9 +145,14 @@ public sealed class ImageEffectTests
     {
         var resource = new TrackedResource();
         using var plan = new RenderGraphBuilder(Device());
-        Assert.Throws<InvalidOperationException>(() => plan.AppendEffects(ImageEffectGraph.Create(new FailingEffect(resource), ImageEffectGraph.Source()), Source(plan)));
+        _ = plan.AppendEffects(ImageEffectGraph.Create(new FailingEffect(resource), ImageEffectGraph.Source()), Source(plan));
+        using CompiledGraphicsPipeline compiled = plan.Compile();
+        using IGraphicsCommandBuffer commands = DispatchProxy.Create<IGraphicsCommandBuffer, EffectOperationTests.CommandStateProxy>();
+        Assert.Throws<InvalidOperationException>(() => compiled.Record(commands));
         Assert.Equal(0, resource.DisposeCount);
         Assert.Throws<ObjectDisposedException>(() => plan.Compile());
+        commands.Dispose();
+        compiled.Dispose();
         plan.Dispose();
         Assert.Equal(1, resource.DisposeCount);
     }
@@ -130,18 +187,20 @@ public sealed class ImageEffectTests
     {
         var artifact = ShaderArtifact.PackTarget(ShaderTarget.Wgsl, ShaderStage.Vertex, "main", "test", [1], "{}");
         var shaders = new ImageEffectShaders(artifact, artifact);
-        using RenderGraphExtensions extensions = await new RenderGraphExtensionsBuilder().AddImageEffects(shaders).BuildAsync();
+        using GraphicsPipelineExtensions extensions = await new GraphicsPipelineExtensionsBuilder().AddImageEffects(shaders).BuildAsync();
         using var plan = new RenderGraphBuilder(Device(), extensions: extensions);
         var effect = new ShaderInspectionEffect(shaders);
         EffectImage source = Source(plan);
         Assert.Equal(source, plan.AppendEffect(effect, source));
-        ImageEffectsGraphContext shared = plan.GetExtension<ImageEffectsGraphContext>();
+        ImageEffectsPipelineContext shared = plan.GetExtension<ImageEffectsPipelineContext>();
         using var callback = new ImageEffectSubgraph(plan, source);
         Assert.Equal(source, callback.AppendEffect(effect, source));
         Assert.Equal(source, plan.AppendEffects(ImageEffectGraph.Create(effect, ImageEffectGraph.Source()), source));
-        Assert.Same(shared, plan.GetExtension<ImageEffectsGraphContext>());
+        Assert.Same(shared, plan.GetExtension<ImageEffectsPipelineContext>());
         callback.Dispose();
-        using CompiledRenderGraph compiled = plan.Compile();
+        using CompiledGraphicsPipeline compiled = plan.Compile();
+        using IGraphicsCommandBuffer commands = DispatchProxy.Create<IGraphicsCommandBuffer, EffectOperationTests.CommandStateProxy>();
+        compiled.Record(commands);
     }
 
     /// <summary>Borrowed modules are reused and remain owned by their caller even if pipeline creation fails.</summary>
@@ -158,10 +217,19 @@ public sealed class ImageEffectTests
         ImageEffectShaders shaders = borrowModules ? new ImageEffectShaders(vertex, fragment) : new ImageEffectShaders(artifact, artifact);
         IGraphicDevice device = DispatchProxy.Create<IGraphicDevice, ShaderDeviceProxy>();
         var proxy = (ShaderDeviceProxy)(object)device;
-        using RenderGraphExtensions extensions = await new RenderGraphExtensionsBuilder().AddImageEffects(shaders).BuildAsync();
+        using GraphicsPipelineExtensions extensions = await new GraphicsPipelineExtensionsBuilder().AddImageEffects(shaders).BuildAsync();
         using var plan = new RenderGraphBuilder(device, extensions: extensions);
-        Assert.Throws<PipelineReachedException>(() => plan.AppendEffect(new OpacityEffect(0.5f), Source(plan)));
+        EffectImage source = Source(plan);
+        plan.AddPass("initialize", _ => { }).UseTexture(source.Texture, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite), discard: true);
+        EffectImage output = plan.AppendEffect(new OpacityEffect(0.5f), source);
+        plan.MarkOutput(output.Texture);
+        using CompiledGraphicsPipeline compiled = plan.Compile();
+        using IGraphicsCommandBuffer commands = DispatchProxy.Create<IGraphicsCommandBuffer, EffectOperationTests.CommandStateProxy>();
+        Assert.Empty(proxy.Created);
+        Assert.Throws<PipelineReachedException>(() => compiled.Record(commands));
         Assert.All(proxy.Created, shader => Assert.False(((BorrowedShader)shader).Disposed));
+        commands.Dispose();
+        compiled.Dispose();
         plan.Dispose();
         Assert.False(vertex.Disposed);
         Assert.False(fragment.Disposed);
@@ -183,11 +251,14 @@ public sealed class ImageEffectTests
         using var graph = new RenderGraphBuilder(Device());
         graph.Retain(shader);
         _ = graph.AppendEffect(effect, Source(graph));
-        using CompiledRenderGraph compiled = graph.Compile();
+        using CompiledGraphicsPipeline compiled = graph.Compile();
+        using IGraphicsCommandBuffer commands = DispatchProxy.Create<IGraphicsCommandBuffer, EffectOperationTests.CommandStateProxy>();
+        compiled.Record(commands);
+        commands.Dispose();
 
         Assert.Throws<AggregateException>(() => compiled.Dispose());
         Assert.Equal(["released", "failing"], events);
-        Assert.Throws<ObjectDisposedException>(() => ((IRenderGraphLifetime)effect.Context!).Validate());
+        Assert.Throws<ObjectDisposedException>(() => ((IGraphicsPipelineLifetime)effect.Context!).Validate());
         using var rejected = new TrackedResource();
         Assert.Throws<ObjectDisposedException>(() => effect.Context!.Own(rejected));
 
@@ -209,13 +280,18 @@ public sealed class ImageEffectTests
         using var graph = new RenderGraphBuilder(Device());
         graph.Retain(new ReleaseResource("shader", events));
         EffectImage source = Source(graph);
-        Assert.Throws<InvalidOperationException>(() => direct
+        _ = direct
             ? graph.AppendEffect(effect, source)
-            : graph.AppendEffects(ImageEffectGraph.Create(effect, ImageEffectGraph.Source()), source));
+            : graph.AppendEffects(ImageEffectGraph.Create(effect, ImageEffectGraph.Source()), source);
+        using CompiledGraphicsPipeline compiled = graph.Compile();
+        using IGraphicsCommandBuffer commands = DispatchProxy.Create<IGraphicsCommandBuffer, EffectOperationTests.CommandStateProxy>();
+        Assert.Throws<InvalidOperationException>(() => compiled.Record(commands));
         Assert.Empty(events);
         Assert.Throws<ObjectDisposedException>(() => graph.Compile());
-        Assert.Throws<AggregateException>(() => graph.Dispose());
+        commands.Dispose();
+        Assert.Throws<AggregateException>(() => compiled.Dispose());
         Assert.Equal(["effect"], events);
+        compiled.Dispose();
         graph.Dispose();
         Assert.Equal(["effect", "effect", "shader"], events);
     }
@@ -269,6 +345,23 @@ public sealed class ImageEffectTests
         /// <inheritdoc/>
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
+            if (targetMethod?.Name == "get_ValidationEnabled")
+            {
+                return false;
+            }
+
+            if (targetMethod?.Name == nameof(IGraphicDevice.CreateTexture))
+            {
+                IGraphicsTexture texture = DispatchProxy.Create<IGraphicsTexture, TextureProxy>();
+                ((TextureProxy)(object)texture).Description = (TextureDesc)args![0]!;
+                return texture;
+            }
+
+            if (targetMethod?.Name == nameof(IGraphicDevice.CreateSampler))
+            {
+                return new TestSampler((SamplerDesc)args![0]!);
+            }
+
             if (targetMethod?.Name == nameof(IGraphicDevice.CreateShader))
             {
                 var shader = new BorrowedShader((ShaderArtifact)args![0]!);
@@ -282,6 +375,34 @@ public sealed class ImageEffectTests
             }
 
             throw new InvalidOperationException("Unexpected device call.");
+        }
+    }
+
+    /// <summary>Provides descriptor-only allocations for preparation-failure tests.</summary>
+    public class TextureProxy : DispatchProxy
+    {
+        internal TextureDesc Description { get; set; } = null!;
+
+        /// <inheritdoc/>
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => targetMethod?.Name switch
+        {
+            "get_Width" => Description.Width,
+            "get_Height" => Description.Height,
+            "get_MipLevels" => Description.MipLevels,
+            "get_ArrayLayers" => Description.ArrayLayers,
+            "get_Format" => Description.Format,
+            "get_Usage" => Description.Usage,
+            nameof(IDisposable.Dispose) => null,
+            _ => throw new InvalidOperationException("Unexpected texture call."),
+        };
+    }
+
+    private sealed class TestSampler(SamplerDesc description) : IGraphicsSampler
+    {
+        public SamplerDesc Desc { get; } = description;
+
+        public void Dispose()
+        {
         }
     }
 
@@ -310,9 +431,9 @@ public sealed class ImageEffectTests
 
     private sealed record ShaderInspectionEffect(ImageEffectShaders Expected) : IdentityEffect
     {
-        public override EffectImage AppendPasses(EffectPreparationContext context, RenderGraphBuilder plan, ReadOnlySpan<EffectImage> inputs)
+        public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder plan, ReadOnlySpan<EffectTemplateImage> inputs)
         {
-            Assert.Same(Expected, context.Shaders);
+            context.Prepare(plan, owner => Assert.Same(Expected, owner.Shaders));
             return inputs[0];
         }
     }
@@ -322,7 +443,7 @@ public sealed class ImageEffectTests
         internal int Count { get; private set; }
 
         /// <inheritdoc/>
-        public override EffectImage AppendPasses(EffectPreparationContext context, RenderGraphBuilder plan, ReadOnlySpan<EffectImage> inputs)
+        public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder plan, ReadOnlySpan<EffectTemplateImage> inputs)
         {
             Count++;
             return inputs[0];
@@ -335,16 +456,20 @@ public sealed class ImageEffectTests
         public override int InputCount => 2;
 
         /// <inheritdoc/>
-        public override EffectImage AppendPasses(EffectPreparationContext context, RenderGraphBuilder plan, ReadOnlySpan<EffectImage> inputs) => inputs[0];
+        public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder plan, ReadOnlySpan<EffectTemplateImage> inputs) => inputs[0];
     }
 
     private sealed record FailingEffect(IDisposable Resource) : IdentityEffect
     {
         /// <inheritdoc/>
-        public override EffectImage AppendPasses(EffectPreparationContext context, RenderGraphBuilder plan, ReadOnlySpan<EffectImage> inputs)
+        public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder plan, ReadOnlySpan<EffectTemplateImage> inputs)
         {
-            context.Own(Resource);
-            throw new InvalidOperationException("Injected effect failure.");
+            context.Prepare(plan, owner =>
+            {
+                owner.Own(Resource);
+                throw new InvalidOperationException("Injected effect failure.");
+            });
+            return inputs[0];
         }
     }
 
@@ -352,19 +477,22 @@ public sealed class ImageEffectTests
     {
         internal EffectPreparationContext? Context { get; private set; }
 
-        public override EffectImage AppendPasses(EffectPreparationContext context, RenderGraphBuilder plan, ReadOnlySpan<EffectImage> inputs)
+        public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder plan, ReadOnlySpan<EffectTemplateImage> inputs)
         {
-            Context = context;
-            foreach (IDisposable resource in Resources)
+            context.Prepare(plan, owner =>
             {
-                context.Own(resource);
-            }
+                Context = owner;
+                foreach (IDisposable resource in Resources)
+                {
+                    owner.Own(resource);
+                }
+            });
 
             return inputs[0];
         }
     }
 
-    private sealed class ReleaseResource(string name, List<string> events, bool failOnce = false) : IRenderGraphLifetime
+    private sealed class ReleaseResource(string name, List<string> events, bool failOnce = false) : IGraphicsPipelineLifetime
     {
         private bool _fail = failOnce;
 

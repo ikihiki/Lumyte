@@ -14,8 +14,8 @@ Agility SDK の Direct3D 12 と Windows SDK の DXGI を使用します。外部
 | `Preview` | `1.722.0-preview` | 722 |
 
 ```powershell
-dotnet run --project build -c Release -- --target Compile --project samples/Lumyte.Graphics.Direct3D12.Sample --agility-channel Stable
-dotnet run --project build -c Release -- --target Compile --project samples/Lumyte.Graphics.Direct3D12.Sample --agility-channel Preview
+dotnet run --project build -c Release -- --target Compile --project samples/Lumyte.Documentation.Runner --agility-channel Stable
+dotnet run --project build -c Release -- --target Compile --project samples/Lumyte.Documentation.Runner --agility-channel Preview
 ```
 
 `Publish`、`Pack`、`Test` でも同じ引数を使用できます。通常の MSBuild では
@@ -59,7 +59,7 @@ Vulkan と同じ `IGraphicDevice`／command／encoder API を実装します。
 | --- | --- |
 | Buffer | Default／Upload／Readback、型付き・shader data、map、copy、Index／Indirect／SRV／UAV |
 | Texture | 2D、mip、array、color 10 形式、Depth32Float／Depth24Stencil8、view、明示的 copy |
-| Sampler／Argument Table | 論理 slot と参照、draw／dispatch ごとの immutable descriptor heap |
+| Sampler／Argument Table | 論理 slot と参照、device共有heap内のtable専用descriptor block |
 | Shader | Slang DXIL SM 6.6、root 定数、参照を含む shader data、オンライン／オフライン共通 ABI |
 | Graphics | clear／load／store、depth／stencil、blend、viewport／scissor、indexed／indirect draw |
 | Compute | root 引数、dispatch／indirect dispatch、GPU 書き込み |
@@ -124,7 +124,7 @@ texture の layout、access、subresource は利用側が指定します。Undef
 binary signal の消費を native fence の値に対応付けます。未 signal の wait、二重 signal、同一提出の重複 semaphore は拒否します。
 
 Map は GPU を待ちません。Readback は明示的な submission 完了後に読んでください。
-WaitAsync は fence を非 blocking に照会し、1 ms 間隔で非同期に待機します。キャンセルは待機のみを取り消します。
+WaitAsync は最初の未完了待機でID3D12Fence.SetEventOnCompletionを登録し、Windows eventのThreadPool登録待機から共有Taskを完了します。1 msタイマーやcallerごとのblocking workerは使用しません。キャンセルはそのcallerの待機のみを取り消し、native登録と他のcallerの待機を維持します。native登録は別のCOM参照とevent handleをsignalまで保持するため、全callerのキャンセルやsubmission.Disposeでもhandleを早期解放しません。Statusは従来どおり非blocking照会です。
 Dispose は GPU 待機・依存 resource の生存走査を行いません。利用者が GPU 使用完了と並行操作の同期を保証し、
 submission／command／pipeline／resource を device より先に解放してください。
 提出後の signal 失敗では command を Faulted にし、再提出を禁止します。
@@ -147,7 +147,9 @@ Fifo を使用でき、DXGI tearing 対応時に Immediate も使用できます
 RGBA8／BGRA8 Unorm、RGBA16 Float、RGB10A2 Unorm に限定します。要求値の暗黙の変更はしません。
 各 swapchain は一度に一つの frame lease を貸し出します。GPU 提出と present に渡す semaphore は利用側が明示します。
 frame の texture は借用で、texture 単独の Dispose は拒否します。
-WaitForReleaseAsync は present 後の queue fence を待ち、display scanout の完了を意味しません。
+WaitForReleaseAsync は未提示の画像では取得時の同期を、提示後は Present の後に同じキューへ発行したフェンスを確認します。
+未完了のときはフェンスのイベント通知を待ちます。同じフェンスを待つ呼び出しは通知を共有し、キャンセルは呼び出し元の待機だけを終了します。
+この通知はディスプレイの走査完了を示しません。描画コマンドの送信完了は IGraphicsSubmission.WaitAsync で別に確認します。
 GPU 使用完了と release 待機の後に frame／view を破棄してから再取得・resize してください。
 未提出 frame の破棄も可能です。HWND の失効、device removal、DXGI の失敗は例外として通知します。
 
@@ -175,3 +177,64 @@ GPU を使わないテストは DXIL container、helper の binding、natural／
 stage 間の schema 不整合を確認します。GPU テストは Vulkan と同じ Buffer／Texture／Sampler／ArgumentTable／Shader／Command／Pipeline／ShaderBinding／AdvancedCommand／Semaphore／RenderGraph exercise を使用します。
 一般版 SDK 620 の window サンプルは実 GPU で三角形表示と連続 Present を確認済みです。両 channel のビルドと CPU テスト、およびこの表示確認と、
 Stable の WARP（debug layer 有効）では共通 suite 全体も成功しました。Preview partial program は未実行です。
+
+## シェーダー転送の検証
+
+shader-dataのCopyFromはmapped uploadのSpanへ直接書き込み、参照を最終16-byte領域へ符号化します。
+この経路はStable 620のWARP・native debug layerで、1／64／1024要素の一括転送、offset付き部分更新、
+DXIL shaderの読み取りを確認しています。rawとValidationDeviceの両方を含むDebug／Releaseの結果は
+[転送の検証記録](../../../docs/shader-transfer-validation.md#windows-direct3d-12-の追加検証2026-11-15)を参照してください。
+
+## 任意のmanaged検証
+
+このraw backendはValidationEnabledがfalseで、診断engine、nullable tracker、検証切替APIを持ちません。[Lumyte.Graphics.Validation](../Lumyte.Graphics.Validation/README.md)のValidationDevice(IGraphicDevice backend)で包み、すべての子資源をwrapperから生成してください。Debug／Releaseで同じ明示的な選択です。native backendはValidationプロジェクトを参照しません。Direct3D12のnative debug layerは独立した設定です。
+
+raw側にはdriver API、host spanの範囲・overflow・mapping安全性、参照ABIと実際のwire容量・完了状態、root／program状態、artifact容量、およびnative失敗時の所有権に必要な検査を残します。選択table全体の有限descriptor／registration／remap生成も機能上必要であり、binding可能とGPU使用済みは同義ではありません。寿命・同期は利用者が管理します。
+
+wrapperはbuffer、texture／view、sampler、table／GpuRef、shader／pipeline、command／encoder、queue／submission／semaphore、surface／swapchain／frameを同じdomainで扱います。backend固有factoryで作るsurfaceだけは、新規・同一backendのものをWrapSurfaceで借用します。rawの子資源や別domainは混在できません。raw参照やreflectionを使った迂回は診断対象外です。
+
+検証層のqueue／presentationはnative前に照合し、成功後だけ状態を公開します。不透明なSubmit例外は部分発行の可能性があるため元例外と候補operandを保持してqueueを隔離し、健全queueの回復は公開しません。解放には明示的なbackend device-loss retirementが必要です。キャンセルは完了ではなく、frameのWaitForReleaseAsyncもsubmission完了ではありません。Windows D3D12のnative失敗時のfence owner保持は、この任意診断とは独立した必須の正しさです。
+
+## Mesh / Task の任意経路
+
+Mesh Shader Tier 1、SM 6.6 と Resource Binding Tier 2 を確認できるデバイスでのみ
+MeshShader／TaskShader と各 limits を公開します。Task は AS に対応し、AS／MS／PS を含む
+pipeline-state stream から native PSO を生成し、ID3D12GraphicsCommandList6.DispatchMesh を記録します。
+Mesh program は通常の描画状態と root／descriptor ABI を共有しますが、通常 draw と mesh dispatch は混在させません。
+同じ pass 内で SetPipeline により切り替えられ、index buffer は mesh dispatch から参照しません。
+LineList／TriangleList のみ対応し、Point と strip restart は拒否します。
+
+Mesh／Task の同期は Enhanced Barriers の vertex-shading scope（非 pixel shader を含む）へ保守的に対応付けます。
+上限検査には D3D12 の 32-element output block 丸め、attribute row 上限、payload と出力の合計を含めます。
+Mesh PSO は従来の Preview partial-program collection を使用せず、両 channel で完全な PSO を cache します。
+
+この追加経路の Windows native build／GPU 実行は Linux 開発環境では未確認です。
+portable admission test や shader compile の成功を native Mesh／Task 描画確認として数えないでください。
+
+## ArgumentTableのdescriptor保持と診断
+
+通常のshader helper bindingはArgumentTableごとに一つのdescriptor blockを保持する。同じtableの登録変更は対象slotを直接書き換え、blockの世代化、copy-on-write、GPU待機は行わない。Releaseは対象slotをnull descriptor（samplerは既定値）へ戻す。同一resource・範囲・accessの再登録ではdescriptor書込みも省く。bufferの内容だけを転送してもdescriptorは変えない。借用resourceの生存検査は各描画で続ける。
+
+物理heapはdeviceのpage poolで共有する。各blockは256 resource／16 sampler、1pageは128 block（32,768 resource／2,048 sampler）。tableと、それを使用した各command bufferがblockの割当を保持する。記録済みcommandへ更新前のdescriptorを保存する保証はない。最後の参照解放後にblockをpoolへ戻す。command bufferはGPU完了後に破棄する既存の寿命契約に従う。pageはdeviceの最大使用量まで保持し、blockをtable間で再利用する。同じpageの連続bindingではSetDescriptorHeapsも省く。既存のshader ABIと論理slot上限は変えない。
+
+GPUが使用するslotへの上書きの結果はDirect3D12へ委ねる。raw backendは競合検出や退避を行わない。`ValidationDevice`で包んだ場合は記録済み・実行中のtableへの既存登録の書込み／Release、および失効した登録参照の使用を`System.Diagnostics.Trace.TraceWarning`で通知し、更新や提出を続ける。詳細は[検証層](../Lumyte.Graphics.Validation/README.md#argumenttableの上書き警告)を参照する。native debug layerの有効化とは独立した機能である。
+
+`LUMYTE_DIRECT3D12_GPU_TIMINGS`へJSONLの出力先を設定すると、その間に作成したcommand bufferの先頭と末尾へtimestampを記録する。queueのtimestamp frequencyでmsへ変換し、実際のsubmission完了後にreadbackして一度だけ出力する。値は`totalMilliseconds`、scopeは`whole-command-buffer`。GPU上のcopy・barrierも含み、CPU準備・記録・提出待ち・presentは含めない。`queueWaitMilliseconds`はネイティブ送信直前のQPCからGPU先頭timestampまでの時間を表す。`GetClockCalibration`でCPUとGPUの時計を対応づけ、`submittedTimestamp`、`gpuStartTimestamp`、`gpuEndTimestamp`をQPCの単位で記録する。先頭timestampはパイプラインの完了点なので、待ち時間にはドライバの送信や先頭マーカーまでの時間も含まれる。未設定時はquery heapとreadback領域を作らない。診断に伴う割当・readback・ファイル出力があるため、CPU時間は無効にした別実行で測る。
+
+### GPU区間別の計測
+
+`LUMYTE_DIRECT3D12_GPU_TIMINGS`に加えて`LUMYTE_DIRECT3D12_GPU_SCOPES=1`を指定すると、
+render／compute pass、copy、barrierの切替位置へtimestampを記録します。
+Graph encoderは明示labelがなければpass名を使い、raw encoderはdescriptorのLabelを使います。
+Drawing2Dは走査線compute、strokeのmask／resolve、距離場packet参照、描画cache合成などを区別します。
+
+JSONLの`sections`は`Name`、`StartMilliseconds`、`DurationMilliseconds`を持ちます。
+同じcommand bufferの区間は重複せず、合計が`totalMilliseconds`と一致します。
+実行完了後にまとめてreadbackし、区間ごとのCPU待機は追加しません。
+計測上限はcommand bufferごとに16,384点です。上限後は新しい区分を省略して
+`droppedSections`を増加させるため、内訳の分析ではこの値が0であることを確認してください。
+
+細分化したtimestampはGPUの重なりやスケジューリングへ影響する場合があります。
+区間計測を無効にした別実行も保存して比較してください。`between-passes`とbarrierの値だけから
+stallの原因やshader命令時間を断定せず、必要ならPIX／Nsightと組み合わせます。
+区間計測だけを指定して出力先を設定しない場合は、query heapや区間リストを作りません。

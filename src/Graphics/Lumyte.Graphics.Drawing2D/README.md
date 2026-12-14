@@ -4,16 +4,26 @@
 図形、パス、画像、外部文字の描画形式、塗りとclipをCPUに記録し、Graphics command bufferへ直接描画します。
 レイヤーと画像エフェクトは別パッケージのDrawing2D.RenderGraphに分離しています。
 
-Color2Dは生成時と各成分のinit（withを含む）で、RGBAがfiniteかつ0〜1であることを検査します。不正値はArgumentOutOfRangeExceptionです。defaultは透明色として有効で、従来の名前付き引数・分解・値比較も使えます。UI側で同じ色検証を繰り返す必要はありません。
+同パッケージの`DrawingPipelineTemplate2D.Compile(list, targetInfo, device.Caps)`は、
+DrawListから直接Graphics専用テンプレートを構築します。解析用の公開中間オブジェクトは使いません。実行時は型付き準備Stageと描画を同じcompiled runで行い、
+フレームごとのtarget・画像・native ownerを明示的に渡します。直接Rendererの経路は引き続き使えます。
+[GRAPHICS-0073](../../../docs/adr/graphics/GRAPHICS-0073-drawing2d-pipeline-components.md)を参照してください。
+
+色の公開APIは `Lumyte.Mathematics.Colors.SRgba<float>` を使います。SRgbaは有限なencoded raw値を保存し、負値・HDR・範囲外alphaも許します。描画のcanvas、paint、stop、solid node、target clearは受入時にRGBA全成分を0〜1として検証し、不正値を状態へ保存する前にArgumentOutOfRangeExceptionで拒否します。stopのoffsetは有限値で、重複と範囲外を許し、factoryが非減少順を検証します。defaultは透明黒、透明な非黒のRGBも保持します。パレットの `SRgba8` は `SRgba<float>` 引数へ暗黙に byte /255f で正規化され、gamma変換・premultiplyはしません。一般の `SRgba<T>` はraw値のままです。rawコードのcastは `SRgba8.Red.ToCodes().ConvertChecked<float>()`、明示した結果型への正規化は `ToNormalized<double>()` を使います。
+
+名前付き色はC# 14のstatic extension propertyです。encoded描画には `SRgba<float>.Red`、linear値には `LRgba<float>.Red`、byteコードには `SRgba8.Red` を選びます。getterはofflineで焼き込んだreadonly値のcopyだけで、lookup時の変換はありません。CLR初期化とcopyはliteral constではありません。`CssColors.All/TryGet` は149件のreference catalogとして残ります。
 
 ```csharp
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
+using Lumyte.Mathematics.Colors;
 
 var canvas = new Canvas2D();
 canvas.Begin();
-canvas.FillRect(new Rect2D(20, 20, 100, 50), new Color2D(1, 0, 0, 1));
+canvas.FillRect(new Rect2D(20, 20, 100, 50), SRgba<float>.Red);
 DrawList2D list = canvas.End();
+PaintGraph2D paint = PaintGraph2D.Solid(SRgba<float>.CornflowerBlue);
+SRgba<float> color = SRgba<float>.Red; // 既にtarget型の正規化encoded値。
 
 using var renderer = new Renderer2D(device, DrawingCommandRenderers2D.CreateDefault());
 using PreparedDraw2D prepared = await renderer.PrepareAsync(list, new RenderTarget2D
@@ -58,6 +68,10 @@ COLRの退化したgradientも表現できます。空のstop列は透明、1 st
 簡略形の単一中心radialのradiusは引き続き正数を要求します。
 Repeat/Reflectで2 stop以上のoffset spanが0なら透明です。
 開始角と終了角が同じsweepは、Padではその角の前後で端色を切り替え、Repeat/Reflectでは透明になります。
+`PaintGraph2D.CoverageMask` は線形画像の赤・緑のいずれかのチャンネルを被覆率として使います。
+`CoverageChannel2D.Red` と `CoverageChannel2D.Green` で塗りと縁などを切り替えられます。
+領域とその余白が描画完了まで固定されている場合は `immutableContent: true` でキャッシュを許可できます。
+
 `PaintGraph2D.DistanceField`はMSDF/MTSDFで任意のpaintをmaskします。
 sourceはsRGBでないRgba8UnormまたはRgba16Floatのatlasとし、0.5を輪郭、値の増加側を内側とします。
 DistanceRangeはsource texelで表す距離の総幅です。MSDFはRGB median、MTSDFは拡大時にRGB median、
@@ -122,6 +136,8 @@ AddGraphics2Dで登録し、AcquireRenderer2DAsync→CreateRendererで生成し�
 
 `DrawingCanvas2D.Replay(DrawList2D)`で保持した描画commandを現在のtransform/clipの下へ再生できます。元のDrawListを変更せず、Widget等の上位構築やOnRecordの再実行を要求しません。描画commandが参照するtexture/font等の借用資源は通常どおりGPU完了まで保持してください。
 
+clip の CPU 正規化は binary64 の順序付き FMA・半開 Y 遷移・4×4 の各 sample bit を維持します。固定 sample 行で辺の厳密な winding 寄与が消える位置を同じ述語で二分探索し、符号付き区間を合成します。交点の除算や epsilon、平均 alpha への置換は行いません。異なる不変 clip stack も captured transform・fill rule・全 segment が一致すれば同じ準備内で共有し、hash 衝突は全要素比較で検証します。準備をまたぐ mask cache は追加しません。従来の面積・sample-edge 予算を保ち、cache は最大4096 identity・推定 payload 32 MiB（geometry と alias も課金）、構造 hash は最大65536 source segment に制限します。deferred pack 完了または中止時に両 cache を解放します。
+
 ## 内容と配置を保持する
 
 `Canvas2D.End()` が返す不変の `DrawList2D` を、そのまま `DrawingScene2D` に配置します。別の内容型への変換は不要です。同じ記録を複数の配置・scene で共有でき、位置の変更では Canvas 全体の再記録は不要です。`DrawList2D.Count` は記録済み命令数です。従来の `PrepareAsync(DrawList2D, ...)` も引き続き使用できます。
@@ -131,7 +147,7 @@ AddGraphics2Dで登録し、AcquireRenderer2DAsync→CreateRendererで生成し�
 ```csharp
 var canvas = new Canvas2D();
 canvas.Begin();
-canvas.FillRect(new Rect2D(0, 0, 100, 50), new Color2D(1, 0, 0, 1));
+canvas.FillRect(new Rect2D(0, 0, 100, 50), new SRgba<float>(1, 0, 0, 1));
 DrawList2D content = canvas.End();
 
 using var scene = new DrawingScene2D();
@@ -162,6 +178,7 @@ device、renderer、target、commands の初期化と target の ColorAttachment
 - 過去の配置が必要な場合だけ `CaptureSnapshot()` を呼びます。通常の編集に、毎回の過去 snapshot 保持を要求しません。
 - 木の節は自身の内容を先に描き、次に子を順序通り描きます。自身の描画と子を交互に置く場合は、それぞれを内容を持つ子として配置してください。
 - CPU ページと GPU batch は別です。同じ内容ノード内の隣接する互換命令を既存の batch 条件でまとめ、標準矩形の fast path を維持します。ノードをまたいだ batch 統合は行いません。小さなノードへの分割は局所置換を小さくしますが、draw 数が増える場合があります。大きな記録を新しく作って ReplaceContent すると、その内容のページ参照はすべて変わります。group transform/clip の変更では影響する資産を再準備する場合があり、GPU の O(1) 属性更新を保証しません。
+- 所有量の観測は毎回最新の共有 owner・page・pool の概算を読み直します。集計辞書のみ再利用し、観測終了時（例外時も）に参照を消去します。辞書配列の最大容量は生存中の cache に残り得ますが、資産がなくなるか renderer を破棄すると解放対象になります。この scratch は `CachedBytes` の資産概算に含まれず、managed heap 全体や実 VRAM の厳密値ではありません。
 - renderer の同時 frame と未使用 cache は `DrawingRetentionOptions2D` で制限します。`RetentionStatistics` は renderer が発行した compile/reuse と未使用資産の概算量で、driver 全体の draw/upload/VRAM 計測ではありません。
 - 独自 renderer は既存の登録表を通ります。標準 renderer のみが資産再利用へ参加し、独自 renderer の準備呼出しを推測で省略しません。
 - texture/view は借用です。内容の再利用を終え、全 GPU 使用が完了するまで生存させてください。
@@ -171,3 +188,56 @@ device、renderer、target、commands の初期化と target の ColorAttachment
 返却済み状態は資産ではなく frame ごとの使用権に保持します。cleanup が失敗して古い Retire を再試行しても、後の frame に貸し出した資産を返却し直しません。GPU 完了または未送信が確定した枠の返却と、失敗した資産 cleanup の再試行を分け、失敗した資産は cache 側が保持します。Prepare が返る前に失敗した場合も枠を失わず、次の Prepare または renderer.Dispose で保留 cleanup を再試行します。cleanup が継続して失敗する場合は新規準備より先にその失敗を通知し、使用中 frame と誤って報告しません。Prepare と cleanup の両方が失敗した場合は、両方の例外を AggregateException に保持します。
 
 この直接描画経路は既存 direct renderer と同様に、RenderGraph の layer/effect 命令を受け付けません。対応しない命令は明示的に失敗し、別 shader へ黙って置き換えません。
+
+## pixelの所有範囲の分割
+
+`DrawingCanvas2D.ClipOwnershipRect(rect)`は、通常のアンチエイリアス付き`ClipRect`によるUI境界とは別の矩形を記録します。準備時にtargetのpixel scaleと原点を適用し、変換後のdevice座標における半開領域`[minimum, maximum)`内に中心があるpixelを丸ごと含めます。含まれたpixelは形状・paintのすべてのアンチエイリアス用サンプルを維持するため、隣接する半透明の余白付き描画で、端数位置の継ぎ目に部分clip coverageが重ねて乗算されません。変えるのは所有範囲だけで、カメラ座標や形状は変更しません。
+
+平行移動、軸平行の拡縮、反転に対応します。記録、Replay、保持型sceneの変換で加わる回転・せん断は準備時に明示的に拒否し、アンチエイリアス付きclipへ暗黙に切り替えません。特異変換は空領域になります。Replayと保持型ページの再配置でも所有情報を維持し、構造的なclip cacheは所有範囲とアンチエイリアス形状を区別します。外側のUI境界には通常の`ClipRect`を使用してください。
+
+共有端点を持つ呼出側は `ClipOwnershipRect(Vector2 minimum, Vector2 maximum)` で幅への変換と再加算を避け、端点をそのまま記録できます。矩形 overload と同じ device 中心の所有・変換契約を使います。
+
+`SetPreparationGroup(identity, logicalToView)`は、後続の命令へ準備単位と座標系のヒントを付けます。`Save`と`Restore`で保存・復元され、通常の描画結果には影響しません。記録中に非nullの識別子を設定してから`DeferPreparationGroup()`を呼ぶと、未完成の単位を空の参照として記録できます。対応する逐次準備レンダラーだけが旧結果の保持へ利用します。通常のレンダラーでは保留マーカーは描画しません。実験用GPU走査線の適用範囲は[逐次準備の記録](../../../docs/performance/drawing2d-progressive-preparation.md)を参照してください。
+
+## 汎用の画面タイルとローカル準備
+
+`Renderer2D.Tiling`で描画先を物理pixelのタイルへ分割できます。命令順・sample格子・塗り規則を保ち、標準record rendererは一つのpageのrender pass内でscissorを切り替えます。タイルごとのRendererや描画済み画像は作りません。大きい共通の描画rangeはタイル間で共有し、planの予算を超えたpageや外部rendererは通常描画へ戻します。
+
+`RequestPreparation`は画面外も含む不変contentのCPU解析を共有し、`AdvancePreparationAsync`はdeviceへ提出せずに準備を進めます。`PrecomputedDrawingContent2D`を渡すoverloadでは既存解析を取り込めます。同じcontentの移動・複製はsceneの配置とframeの`ViewTransform`で表現し、カメラ移動だけで全nodeを変更する必要はありません。
+
+```csharp
+// device、content、targetと入口barrierはホストで用意する。
+using var renderer = new Renderer2D(device, DrawingCommandRenderers2D.CreateDefault())
+{
+    Tiling = new() { TileSizePixels = 256 },
+};
+using var scene = new DrawingScene2D();
+DrawingNodeId2D node = scene.Insert(scene.Root, 0, content);
+using var request = renderer.RequestPreparation(content, new());
+await renderer.AdvancePreparationAsync(2);
+scene.SetTransform(node, Matrix3x2.CreateTranslation(12.125f, 8.375f));
+
+using var snapshot = scene.CaptureSnapshot();
+using var frame = await renderer.PrepareAsync(snapshot, target, new DrawingFrameOptions2D
+{
+    Availability = DrawingFrameAvailability2D.Progressive,
+    PreparationBudgetMilliseconds = 2,
+    MaximumUploadBytes = 4 * 1024 * 1024,
+});
+using var commands = device.CreateCommandBuffer(new());
+frame.Record(commands);
+commands.Finish();
+using var submission = device.Queue.Submit([commands]);
+frame.AttachSubmission(submission);
+await submission.WaitAsync();
+commands.Dispose();
+frame.Retire();
+```
+
+`PreparationProgress`はCPUの準備と転送の待機・失敗を、`TileStatistics`は画面の完全／未完成を報告します。未完成の単位がある間は部分表示です。既存のPrepare overloadと`Availability = Complete`は、現在の描画に必要な準備を完了して返します。
+
+GPU転送は0または256byte以上の予算で分割でき、GPU完了が確認されたcopyだけを次frameへ引き継ぎます。`AbortUnsubmitted`は未提出の進捗を戻します。確認済みの不変payloadは共有し、一致する先頭部分はdevice内copyで再利用します。`SharedNumericPayloadHits`と`ReusedNumericUploadBytes`はこの再利用の選択を数えます。
+
+CPU時間予算は協調的な解析sliceの目標です。大きい一つのpathやframe固有のmetadata作成には停止が残る場合があります。`PreferredLocalTileSize`はヒントで、標準実装は既存のローカル索引を使用します。`ReprojectPrevious`を許可しても、この実装は現在の座標で正確に評価し、近似表示数は0です。レイヤー・filterは従来のRenderGraph側で扱います。
+
+座標、品質、所有権、予算の契約は[詳細設計](../../../docs/design/drawing2d-tiling-and-prepared-content.md)、確認範囲は[汎用タイルの検証](../../../docs/performance/drawing2d-generic-tiles.md)を参照してください。

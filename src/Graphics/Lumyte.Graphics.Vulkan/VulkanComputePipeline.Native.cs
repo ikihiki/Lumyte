@@ -5,8 +5,8 @@ namespace Lumyte.Graphics.Vulkan;
 
 internal sealed unsafe partial class VulkanComputePipeline
 {
-    private readonly Dictionary<string, (PipelineLayout Pipeline, DescriptorSetLayout Group)> _argumentLayouts = [];
-    private readonly Dictionary<string, Pipeline> _variants = [];
+    private readonly Dictionary<DescriptorLayoutKey, (PipelineLayout Pipeline, DescriptorSetLayout Group)> _argumentLayouts = [];
+    private readonly Dictionary<DescriptorLayoutKey, Pipeline> _variants = [];
     private Pipeline _native;
     private PipelineLayout _layout;
     private DescriptorSetLayout _argumentLayout;
@@ -24,16 +24,17 @@ internal sealed unsafe partial class VulkanComputePipeline
         }
     }
 
-    internal Pipeline Resolve(ShaderBindingSnapshot? arguments)
+    internal Pipeline Resolve(DescriptorLayoutKey? dependencies)
     {
         ValidateAlive();
-        if (arguments == null)
+        DescriptorLayoutKey key = SelectLayout(dependencies);
+
+        // The initial pipeline already has the canonical layout for buffer-only tables.
+        if (key is { Textures: 1, Samplers: 1 })
         {
-            SelectLayout(null);
-            return Native;
+            return _native;
         }
 
-        string key = SelectLayout(arguments);
         if (_variants.TryGetValue(key, out Pipeline cached))
         {
             return cached;
@@ -65,16 +66,16 @@ internal sealed unsafe partial class VulkanComputePipeline
         }
     }
 
-    private string SelectLayout(ShaderBindingSnapshot? arguments)
+    private DescriptorLayoutKey SelectLayout(DescriptorLayoutKey? dependencies)
     {
-        uint textures = arguments == null ? 1 : arguments.References.Where(r => r.Resource is VulkanTextureView).Select(r => checked(r.Slot + 1)).DefaultIfEmpty(1u).Max();
-        uint samplers = arguments == null ? 1 : arguments.References.Where(r => r.Resource is VulkanSampler).Select(r => checked(r.Slot + 1)).DefaultIfEmpty(1u).Max();
+        uint textures = dependencies?.Textures ?? 1;
+        uint samplers = dependencies?.Samplers ?? 1;
         if (textures > _owner.Caps.MaxSampledTexturesPerStage || samplers > _owner.Caps.MaxSamplersPerStage)
         {
             throw new NotSupportedException("Native descriptor slots exceed the device's per-stage limits.");
         }
 
-        string key = $"{Math.Max(1, textures)}:{Math.Max(1, samplers)}";
+        var key = new DescriptorLayoutKey(Math.Max(1, textures), Math.Max(1, samplers));
         if (_argumentLayouts.TryGetValue(key, out (PipelineLayout Pipeline, DescriptorSetLayout Group) existing))
         {
             (_layout, _argumentLayout) = existing;
@@ -90,7 +91,8 @@ internal sealed unsafe partial class VulkanComputePipeline
     {
         _argumentLayout = VulkanShaderBinding.CreateLayout(_owner, textures, samplers);
         DescriptorSetLayout group = _argumentLayout;
-        var info = new PipelineLayoutCreateInfo { SType = StructureType.PipelineLayoutCreateInfo, SetLayoutCount = 1, PSetLayouts = &group };
+        var range = new PushConstantRange { StageFlags = VulkanPushConstants.ComputeStages, Offset = 0, Size = _owner.MaxPushConstantsSize };
+        var info = new PipelineLayoutCreateInfo { SType = StructureType.PipelineLayoutCreateInfo, SetLayoutCount = 1, PSetLayouts = &group, PushConstantRangeCount = 1, PPushConstantRanges = &range };
         Result result = _owner.Api.CreatePipelineLayout(_owner.NativeDevice, &info, null, out _layout);
         if (result == Result.ErrorDeviceLost)
         {

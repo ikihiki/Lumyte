@@ -36,6 +36,7 @@ internal sealed unsafe class VulkanSwapchain : IGraphicsSwapchain
     {
         ValidateAlive();
         cancellationToken.ThrowIfCancellationRequested();
+
         VulkanSemaphore? signal = null;
         if (signalSemaphore != null)
         {
@@ -78,6 +79,7 @@ internal sealed unsafe class VulkanSwapchain : IGraphicsSwapchain
         }
 
         frame.SetImage(index, _images[index]);
+
         return ValueTask.FromResult(new SurfaceAcquireResult(status, frame));
     }
 
@@ -109,7 +111,13 @@ internal sealed unsafe class VulkanSwapchain : IGraphicsSwapchain
                 PSwapchains = &native,
                 PImageIndices = &index,
             };
-            status = Owner.PresentationStatus(Owner.Presentation.Swapchain.QueuePresent(Owner.NativeQueue, &present));
+            Result result;
+            lock (Owner.QueueGate)
+            {
+                result = Owner.Presentation.Swapchain.QueuePresent(Owner.NativeQueue, &present);
+            }
+
+            status = Owner.PresentationStatus(result);
         }
 
         if (status == SurfaceStatus.Outdated)

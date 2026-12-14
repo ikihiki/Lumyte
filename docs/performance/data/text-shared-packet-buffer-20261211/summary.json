@@ -1,0 +1,171 @@
+{
+  "reference": {
+    "eventsLost": 0,
+    "phases": [
+      {
+        "phase": "static",
+        "frames": 600,
+        "labels": 320,
+        "commandReady": {
+          "count": 600,
+          "sum": 882.2321000000884,
+          "mean": 1.4703868333334806,
+          "p50": 1.4335999999966589,
+          "p95": 1.7176999999937834
+        },
+        "frameWall": {
+          "count": 600,
+          "sum": 2416.70100000019,
+          "mean": 4.027835000000317,
+          "p50": 3.798799999996845,
+          "p95": 6.018499999998312
+        },
+        "renderP50": 2.7686,
+        "gpuP50": 0.173056,
+        "graphBufferCreates": 0,
+        "packetPagePairs": 0,
+        "preparedPackets": null,
+        "bufferCreatesIncludingPacketPages": 0,
+        "ensureAllocationMsPerFrame": 0.010571333333403649
+      },
+      {
+        "phase": "pan",
+        "frames": 60,
+        "labels": 320,
+        "commandReady": {
+          "count": 60,
+          "sum": 8440.910100000008,
+          "mean": 140.68183500000015,
+          "p50": 131.62739999999758,
+          "p95": 217.7954000000027
+        },
+        "frameWall": {
+          "count": 60,
+          "sum": 14258.411300000007,
+          "mean": 237.64018833333344,
+          "p50": 242.44980000000214,
+          "p95": 333.61960000000545
+        },
+        "renderP50": 218.03325,
+        "gpuP50": 74.451968,
+        "graphBufferCreates": 7494,
+        "packetPagePairs": 0,
+        "preparedPackets": null,
+        "bufferCreatesIncludingPacketPages": 7494,
+        "ensureAllocationMsPerFrame": 34.77696000001063
+      },
+      {
+        "phase": "pan-repeat",
+        "frames": 60,
+        "labels": 320,
+        "commandReady": {
+          "count": 60,
+          "sum": 11766.80429999996,
+          "mean": 196.11340499999932,
+          "p50": 195.41280000000552,
+          "p95": 263.07249999999476
+        },
+        "frameWall": {
+          "count": 60,
+          "sum": 19174.804300000105,
+          "mean": 319.5800716666684,
+          "p50": 318.89710000000196,
+          "p95": 406.73420000000624
+        },
+        "renderP50": 298.839,
+        "gpuP50": 97.88159999999999,
+        "graphBufferCreates": 21498,
+        "packetPagePairs": 0,
+        "preparedPackets": null,
+        "bufferCreatesIncludingPacketPages": 21498,
+        "ensureAllocationMsPerFrame": 74.41057333332064
+      }
+    ]
+  },
+  "shared": {
+    "eventsLost": 0,
+    "phases": [
+      {
+        "phase": "static",
+        "frames": 600,
+        "labels": 342,
+        "commandReady": {
+          "count": 600,
+          "sum": 894.9793999998801,
+          "mean": 1.4916323333331336,
+          "p50": 1.3083000000042375,
+          "p95": 1.6468999999924563
+        },
+        "frameWall": {
+          "count": 600,
+          "sum": 2264.0064999999886,
+          "mean": 3.773344166666648,
+          "p50": 3.2841000000044005,
+          "p95": 5.783100000000559
+        },
+        "renderP50": 2.1563999999999997,
+        "gpuP50": 0.045056,
+        "graphBufferCreates": 0,
+        "packetPagePairs": 0,
+        "preparedPackets": 0,
+        "bufferCreatesIncludingPacketPages": 0,
+        "ensureAllocationMsPerFrame": 0.010374999999815676
+      },
+      {
+        "phase": "pan",
+        "frames": 60,
+        "labels": 342,
+        "commandReady": {
+          "count": 60,
+          "sum": 1605.3647000000492,
+          "mean": 26.756078333334152,
+          "p50": 25.559900000007474,
+          "p95": 40.29550000000745
+        },
+        "frameWall": {
+          "count": 60,
+          "sum": 6312.6509000000515,
+          "mean": 105.2108483333342,
+          "p50": 103.2612999999983,
+          "p95": 142.68510000000242
+        },
+        "renderP50": 78.80285,
+        "gpuP50": 50.840064,
+        "graphBufferCreates": 798,
+        "packetPagePairs": 6,
+        "preparedPackets": 263,
+        "bufferCreatesIncludingPacketPages": 810,
+        "ensureAllocationMsPerFrame": 3.322963333331184
+      },
+      {
+        "phase": "pan-repeat",
+        "frames": 60,
+        "labels": 342,
+        "commandReady": {
+          "count": 60,
+          "sum": 958.501999999964,
+          "mean": 15.975033333332734,
+          "p50": 11.36239999999816,
+          "p95": 40.575700000001234
+        },
+        "frameWall": {
+          "count": 60,
+          "sum": 3218.606500000038,
+          "mean": 53.6434416666673,
+          "p50": 50.66580000000249,
+          "p95": 75.87609999999404
+        },
+        "renderP50": 30.90935,
+        "gpuP50": 18.572288,
+        "graphBufferCreates": 4,
+        "packetPagePairs": 0,
+        "preparedPackets": 16,
+        "bufferCreatesIncludingPacketPages": 4,
+        "ensureAllocationMsPerFrame": 0.3700699999943026
+      }
+    ],
+    "totalPacketPagePairs": 23,
+    "packetPageReservedBytes": 3019520
+  },
+  "scope": "Direct3D12, RTX 4080 SUPER, 1536x1020, Dense, Meiryo, MTSDF, GpuScanline; diagnostic traces, independent live fixtures, excludes presentation. GPU timestamp associated by most recent completed graphics-session before frame end."
+}

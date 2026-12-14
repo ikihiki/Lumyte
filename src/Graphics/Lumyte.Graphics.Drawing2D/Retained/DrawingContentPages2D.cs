@@ -9,7 +9,7 @@ internal sealed class DrawingContentPages2D
     private DrawingContentPages2D(DrawList2D[] pages)
     {
         Pages = Array.AsReadOnly(pages);
-        Count = pages.Sum(page => page.Commands.Count);
+        Count = pages.Sum(page => page.Count);
     }
 
     /// <summary>Gets the command count, including all pages.</summary>
@@ -26,20 +26,20 @@ internal sealed class DrawingContentPages2D
     internal static DrawingContentPages2D FromDrawList(DrawList2D content)
     {
         ArgumentNullException.ThrowIfNull(content);
-        if (content.Commands.Count == 0)
+        if (content.Count == 0)
         {
             return new([]);
         }
 
-        if (content.Commands.Count <= PageCapacity)
+        if (content.Count <= PageCapacity)
         {
             return new([content]);
         }
 
-        var pages = new DrawList2D[((content.Commands.Count - 1) / PageCapacity) + 1];
+        var pages = new DrawList2D[((content.Count - 1) / PageCapacity) + 1];
         for (int i = 0; i < pages.Length; i++)
         {
-            pages[i] = new(content.Commands.Skip(i * PageCapacity).Take(PageCapacity));
+            pages[i] = new(content.DirectCommands.Skip(i * PageCapacity).Take(PageCapacity));
         }
 
         return new(pages);
@@ -58,7 +58,7 @@ internal sealed class DrawingContentPages2D
             throw new ArgumentOutOfRangeException(nameof(index));
         }
 
-        if (content.Commands.Count < 1 || content.Commands.Count > PageCapacity || (index < Pages.Count - 1 && content.Commands.Count != PageCapacity))
+        if (content.Count < 1 || content.Count > PageCapacity || (index < Pages.Count - 1 && content.Count != PageCapacity))
         {
             throw new ArgumentException("Replacement must preserve canonical page boundaries.", nameof(content));
         }

@@ -42,6 +42,82 @@ internal sealed class UiProposedTree
         return _parents!.TryGetValue(Resolve(widget, receiver), out UiElement? parent) ? Configuration(parent) : null;
     }
 
+    internal IReadOnlyList<Widget> GetSlotChildren(WidgetChildren slot, UiElement? receiver)
+    {
+        EnsureIndex();
+        if (!_elements!.ContainsKey(slot.Owner))
+        {
+            throw new ArgumentException("The slot owner is outside the proposed tree.", nameof(slot));
+        }
+
+        UiElement owner = Resolve(slot.Owner, receiver);
+        if (slot.IsPortal || slot.SlotIndex >= Configuration(owner).ChildCollections.Count
+            || !ReferenceEquals(Configuration(owner).ChildCollections[slot.SlotIndex], slot))
+        {
+            throw new ArgumentException("The slot must be non-portal content of the proposed owner.", nameof(slot));
+        }
+
+        IReadOnlyList<UiElement> children = _updates.TryGetValue(owner, out (Widget Next, IReadOnlyList<UiElement>[] Slots) update)
+            ? update.Slots[slot.SlotIndex] : owner.Slots[slot.SlotIndex];
+        return Array.AsReadOnly(children.Select(Configuration).ToArray());
+    }
+
+    internal bool IsOrdinaryChild(Widget widget, UiElement? receiver, bool grid)
+    {
+        EnsureIndex();
+        UiElement child = Resolve(widget, receiver);
+        if (!_parents!.TryGetValue(child, out UiElement? parent))
+        {
+            return false;
+        }
+
+        Widget configuration = Configuration(parent);
+        WidgetChildren? ordinary = grid ? (configuration as Compose.Definitions.Grid)?.Children : (configuration as Compose.Definitions.Flex)?.Children;
+        if (ordinary is null)
+        {
+            return false;
+        }
+
+        IReadOnlyList<UiElement> children = _updates.TryGetValue(parent, out (Widget Next, IReadOnlyList<UiElement>[] Slots) update) ? update.Slots[ordinary.SlotIndex] : parent.Slots[ordinary.SlotIndex];
+        return children.Contains(child);
+    }
+
+    internal UiUseEnvironment? Environment(UiElement element)
+    {
+        var ancestors = new System.Collections.Generic.Stack<UiElement>();
+        for (UiElement? current = element; current is not null; current = Parent(current))
+        {
+            ancestors.Push(current);
+        }
+
+        UiUseEnvironment? environment = null;
+        while (ancestors.TryPop(out UiElement? current))
+        {
+            environment = UiUseEnvironment.Overlay(environment, Configuration(current).ProvidedContexts);
+        }
+
+        return environment;
+    }
+
+    internal bool Contains(UiElement element)
+    {
+        EnsureIndex();
+        return ReferenceEquals(element, _root) || _parents!.ContainsKey(element);
+    }
+
+    internal UiElement? Parent(UiElement element)
+    {
+        EnsureIndex();
+        return _parents!.GetValueOrDefault(element);
+    }
+
+    internal IReadOnlyList<UiElement>[] Slots(UiElement element) => _updates.TryGetValue(element, out (Widget Next, IReadOnlyList<UiElement>[] Slots) update)
+        ? update.Slots : element.Slots.Select(slot => (IReadOnlyList<UiElement>)slot).ToArray();
+
+    internal Widget Configuration(UiElement element) => _updates.TryGetValue(element, out (Widget Next, IReadOnlyList<UiElement>[] Slots) update) ? update.Next : element.Widget;
+
+    internal IEnumerable<UiElement> Children(UiElement element) => _updates.TryGetValue(element, out (Widget Next, IReadOnlyList<UiElement>[] Slots) update) ? update.Slots.SelectMany(slot => slot) : element.Children;
+
     private UiElement Resolve(Widget widget, UiElement? receiver)
     {
         for (UiElement? current = receiver; current is not null; current = _parents!.GetValueOrDefault(current))
@@ -59,10 +135,6 @@ internal sealed class UiProposedTree
 
         return _elements![widget];
     }
-
-    private Widget Configuration(UiElement element) => _updates.TryGetValue(element, out (Widget Next, IReadOnlyList<UiElement>[] Slots) update) ? update.Next : element.Widget;
-
-    private IEnumerable<UiElement> Children(UiElement element) => _updates.TryGetValue(element, out (Widget Next, IReadOnlyList<UiElement>[] Slots) update) ? update.Slots.SelectMany(slot => slot) : element.Children;
 
     private void EnsureIndex()
     {

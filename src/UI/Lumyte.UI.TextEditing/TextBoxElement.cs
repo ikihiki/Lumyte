@@ -1,6 +1,7 @@
 using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Text;
+using Lumyte.Mathematics.Colors;
 using Lumyte.TextEditing;
 
 namespace Lumyte.UI.TextEditing;
@@ -34,8 +35,8 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
         {
             if (_document is null)
             {
-                _document = new(Widget.Text);
-                _lastDeclaredText = Widget.Text;
+                _document = new(DeclaredText);
+                _lastDeclaredText = DeclaredText;
                 _textPending = false;
             }
 
@@ -55,13 +56,25 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
 
     internal ulong SourceRevision => _sourceRevision;
 
-    internal bool HasSourceValueChange => (_textPending || _lastDeclaredText != Widget.Text) && TextDocument.Normalize(Widget.Text) != Document.CaptureSnapshot().CommittedText;
+    internal bool HasSourceValueChange => (_textPending || _lastDeclaredText != DeclaredText) && TextDocument.Normalize(DeclaredText) != Document.CaptureSnapshot().CommittedText;
+
+    /// <summary>Gets the application text adopted by this editor.</summary>
+    protected virtual string DeclaredText => Widget.Text;
 
     /// <inheritdoc/>
     protected override bool RequiresHostValidation => true;
 
     /// <inheritdoc/>
+    protected override bool PreservePointerGesture => true;
+
+    /// <inheritdoc/>
+    protected override bool PreserveRealization => InputHandler?.HasPendingSession(this) == true;
+
+    /// <inheritdoc/>
     protected override bool CacheRetainedDrawing => GetType() == typeof(TextBoxElement);
+
+    /// <inheritdoc/>
+    protected override bool UsesDefaultRecordingOrder => GetType() == typeof(TextBoxElement) && GetChildren(Widget.BackgroundChildren).Count == 0;
 
     /// <inheritdoc/>
     protected override UiAutomationActions AutomationActions => UiAutomationActions.Focus | UiAutomationActions.Edit;
@@ -91,6 +104,8 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
         return new(extend ? document.Selection.Anchor : next.Position, next.Position, extend ? document.Selection.AnchorAffinity : next.Affinity, next.Affinity);
     }
 
+    internal void NotifyTextChanged(UiTextChange change) => OnCommittedTextChanged(change);
+
     internal bool SynchronizeText()
     {
         TextDocument document = Document;
@@ -99,12 +114,12 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
             return false;
         }
 
-        if (!_textPending && _lastDeclaredText == Widget.Text)
+        if (!_textPending && _lastDeclaredText == DeclaredText)
         {
             return true;
         }
 
-        string value = TextDocument.Normalize(Widget.Text);
+        string value = TextDocument.Normalize(DeclaredText);
         TextDocumentSnapshot snapshot = document.CaptureSnapshot();
         if (snapshot.CommittedText != value)
         {
@@ -129,7 +144,7 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
             DocumentChanged();
         }
 
-        _lastDeclaredText = Widget.Text;
+        _lastDeclaredText = DeclaredText;
         _textPending = false;
         return true;
     }
@@ -158,6 +173,22 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
         }
     }
 
+    /// <summary>Observes a committed user edit before the application text callback.</summary>
+    /// <param name="change">The coalesced edit.</param>
+    protected virtual void OnCommittedTextChanged(UiTextChange change) => Widget.OnTextChanged?.Invoke(change);
+
+    /// <summary>Replaces this editor's text without echoing it as a user edit.</summary>
+    /// <param name="text">The normalized application text; composition must already have ended.</param>
+    protected void ReplaceApplicationText(string text)
+    {
+        TextDocumentSnapshot snapshot = Document.CaptureSnapshot();
+        if (Document.TryReplace(snapshot.Revision, new(0, snapshot.Text.Length), text, new(text.Length, text.Length), TextEditOrigin.Application))
+        {
+            _sourceRevision = Document.CaptureSnapshot().Revision;
+            DocumentChanged();
+        }
+    }
+
     /// <inheritdoc/>
     protected override bool HostServicesChanged(Lumyte.UI.Compose.Definitions.Widget previous, Lumyte.UI.Compose.Definitions.Widget next)
     {
@@ -170,7 +201,7 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
     protected override void ValidateRetainedDrawing()
     {
         if (_layoutRevision != Document.CaptureSnapshot().Revision || !ReferenceEquals(Widget.LayoutProvider, _layoutProvider)
-            || _textPending || _lastDeclaredText != Widget.Text)
+            || _textPending || _lastDeclaredText != DeclaredText)
         {
             InvalidateLayout();
         }
@@ -183,6 +214,154 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
     /// <param name = "constraints">The constraints.</param>
     /// <returns>The operation result.</returns>
     protected override Vector2 LayoutOverride(UiBoxConstraints constraints)
+    {
+        Vector2 size = LayoutEditor(constraints);
+        foreach (UiElement child in GetChildren(Widget.BackgroundChildren))
+        {
+            LayoutChild(child, UiBoxConstraints.Tight(size));
+            SetChildOffset(child, Vector2.Zero);
+        }
+
+        return size;
+    }
+
+    /// <summary>On Probe Pointer Down.</summary>
+    /// <param name = "localPosition">The local position.</param>
+    /// <returns>The operation result.</returns>
+    protected override UiInputResult OnProbePointerDown(Vector2 localPosition) => UiInputResult.Handled;
+
+    /// <inheritdoc/>
+    protected override UiInputResult OnInput(in UiInputContext context)
+    {
+        if (context.Input is UiFocusChangedInput focus)
+        {
+            if (_focused != focus.IsFocused)
+            {
+                _focused = focus.IsFocused;
+                InvalidateDrawing();
+            }
+        }
+
+        if (InputHandler is { } handler)
+        {
+            return handler.HandleInput(this, context);
+        }
+
+        if (context.Input is UiPointerInput pointer)
+        {
+            if (pointer.Phase == UiPointerPhase.Down)
+            {
+                context.RequestFocus();
+                context.CapturePointer();
+            }
+
+            return UiInputResult.Handled;
+        }
+
+        return context.Input is UiKeyInput ? UiInputResult.Handled : UiInputResult.Unhandled;
+    }
+
+    /// <summary>On Pointer Capture Changed.</summary>
+    /// <param name = "state">The state.</param>
+    protected override void OnPointerCaptureChanged(UiPointerCaptureState state) => InputHandler?.OnPointerCaptureChanged(this, state);
+
+    /// <inheritdoc/>
+    protected override IEnumerable<UiElement> GetInputChildren() => Array.Empty<UiElement>();
+
+    /// <inheritdoc/>
+    protected override IEnumerable<UiElement> GetAutomationChildren() => Array.Empty<UiElement>();
+
+    /// <inheritdoc/>
+    protected override void RecordOverride(DrawingCanvas2D canvas)
+    {
+        canvas.Save();
+        try
+        {
+            canvas.ClipRect(new(0, 0, ContentSize.X, ContentSize.Y));
+            foreach (UiElement child in GetChildren(Widget.BackgroundChildren))
+            {
+                RecordChild(child, canvas);
+            }
+        }
+        finally
+        {
+            canvas.Restore();
+        }
+
+        RecordSelf(canvas);
+    }
+
+    /// <summary>On Record.</summary>
+    /// <param name = "canvas">The canvas.</param>
+    protected override void OnRecord(DrawingCanvas2D canvas)
+    {
+        if (_layout is null || Document is null)
+        {
+            return;
+        }
+
+        TextDocumentSnapshot snapshot = Document.CaptureSnapshot();
+        if (_layout.DocumentRevision != snapshot.Revision)
+        {
+            throw new InvalidOperationException("Layout must be updated after editing before recording.");
+        }
+
+        canvas.Translate(new(-_offset, 0));
+        int start = Math.Min(snapshot.Selection.Anchor, snapshot.Selection.Active);
+        int length = Math.Abs(snapshot.Selection.Active - snapshot.Selection.Anchor);
+        foreach (Rect2D rect in _layout.GetRangeBounds(new(start, length)))
+        {
+            canvas.FillRect(rect, new SRgba<float>(0.65f, 0.8f, 1, 1));
+        }
+
+        if (snapshot.Composition is { } preedit)
+        {
+            foreach (TextCompositionSpan selected in preedit.Spans.Where(span => span.Selected))
+            {
+                foreach (Rect2D rect in _layout.GetRangeBounds(selected.Range))
+                {
+                    canvas.FillRect(rect, new SRgba<float>(0.65f, 0.8f, 1, 1));
+                }
+            }
+        }
+
+        canvas.DrawText(_layout.Drawing);
+        if (snapshot.Composition is { } composition)
+        {
+            foreach (TextCompositionSpan span in composition.Spans)
+            {
+                if (span.Underline == TextUnderline.None)
+                {
+                    continue;
+                }
+
+                foreach (Rect2D rect in _layout.GetRangeBounds(span.Range))
+                {
+                    float height = span.Underline == TextUnderline.Thick ? 2 : 1;
+                    float y = rect.Y + MathF.Max(0, rect.Height - height);
+                    if (span.Underline == TextUnderline.Dotted)
+                    {
+                        float right = MathF.Min(rect.X + rect.Width, _offset + ContentSize.X);
+                        for (float x = MathF.Max(rect.X, _offset); x < right; x += 4)
+                        {
+                            canvas.FillRect(new(x, y, MathF.Min(2, right - x), height), new SRgba<float>(0, 0, 0, 1));
+                        }
+                    }
+                    else
+                    {
+                        canvas.FillRect(new(rect.X, y, rect.Width, height), new SRgba<float>(0, 0, 0, 1));
+                    }
+                }
+            }
+        }
+
+        if (_focused)
+        {
+            canvas.FillRect(_layout.GetCaretBounds(new(snapshot.Selection.Active, snapshot.Selection.ActiveAffinity)), new SRgba<float>(0, 0, 0, 1));
+        }
+    }
+
+    private Vector2 LayoutEditor(UiBoxConstraints constraints)
     {
         SynchronizeText();
         if (Document is null || Widget.LayoutProvider is null)
@@ -236,117 +415,5 @@ public class TextBoxElement : UiElement<Compose.Definitions.TextBox>, ITextDocum
         }
 
         return size;
-    }
-
-    /// <summary>On Probe Pointer Down.</summary>
-    /// <param name = "localPosition">The local position.</param>
-    /// <returns>The operation result.</returns>
-    protected override UiInputResult OnProbePointerDown(Vector2 localPosition) => UiInputResult.Handled;
-
-    /// <summary>On Input.</summary>
-    /// <param name = "context">The context.</param>
-    /// <returns>The operation result.</returns>
-    protected override UiInputResult OnInput(in UiInputContext context)
-    {
-        if (context.Input is UiFocusChangedInput focus)
-        {
-            if (_focused != focus.IsFocused)
-            {
-                _focused = focus.IsFocused;
-                InvalidateDrawing();
-            }
-        }
-
-        if (InputHandler is { } handler)
-        {
-            return handler.HandleInput(this, context);
-        }
-
-        if (context.Input is UiPointerInput pointer)
-        {
-            if (pointer.Phase == UiPointerPhase.Down)
-            {
-                context.RequestFocus();
-                context.CapturePointer();
-            }
-
-            return UiInputResult.Handled;
-        }
-
-        return context.Input is UiKeyInput ? UiInputResult.Handled : UiInputResult.Unhandled;
-    }
-
-    /// <summary>On Pointer Capture Changed.</summary>
-    /// <param name = "state">The state.</param>
-    protected override void OnPointerCaptureChanged(UiPointerCaptureState state) => InputHandler?.OnPointerCaptureChanged(this, state);
-
-    /// <summary>On Record.</summary>
-    /// <param name = "canvas">The canvas.</param>
-    protected override void OnRecord(DrawingCanvas2D canvas)
-    {
-        if (_layout is null || Document is null)
-        {
-            return;
-        }
-
-        TextDocumentSnapshot snapshot = Document.CaptureSnapshot();
-        if (_layout.DocumentRevision != snapshot.Revision)
-        {
-            throw new InvalidOperationException("Layout must be updated after editing before recording.");
-        }
-
-        canvas.Translate(new(-_offset, 0));
-        int start = Math.Min(snapshot.Selection.Anchor, snapshot.Selection.Active);
-        int length = Math.Abs(snapshot.Selection.Active - snapshot.Selection.Anchor);
-        foreach (Rect2D rect in _layout.GetRangeBounds(new(start, length)))
-        {
-            canvas.FillRect(rect, new Color2D(0.65f, 0.8f, 1, 1));
-        }
-
-        if (snapshot.Composition is { } preedit)
-        {
-            foreach (TextCompositionSpan selected in preedit.Spans.Where(span => span.Selected))
-            {
-                foreach (Rect2D rect in _layout.GetRangeBounds(selected.Range))
-                {
-                    canvas.FillRect(rect, new Color2D(0.65f, 0.8f, 1, 1));
-                }
-            }
-        }
-
-        canvas.DrawText(_layout.Drawing);
-        if (snapshot.Composition is { } composition)
-        {
-            foreach (TextCompositionSpan span in composition.Spans)
-            {
-                if (span.Underline == TextUnderline.None)
-                {
-                    continue;
-                }
-
-                foreach (Rect2D rect in _layout.GetRangeBounds(span.Range))
-                {
-                    float height = span.Underline == TextUnderline.Thick ? 2 : 1;
-                    float y = rect.Y + MathF.Max(0, rect.Height - height);
-                    if (span.Underline == TextUnderline.Dotted)
-                    {
-                        float right = MathF.Min(rect.X + rect.Width, _offset + Size.X);
-                        for (float x = MathF.Max(rect.X, _offset); x < right; x += 4)
-                        {
-                            canvas.FillRect(new(x, y, MathF.Min(2, right - x), height), new Color2D(0, 0, 0, 1));
-                        }
-                    }
-                    else
-                    {
-                        canvas.FillRect(new(rect.X, y, rect.Width, height), new Color2D(0, 0, 0, 1));
-                    }
-                }
-            }
-        }
-
-        if (_focused)
-        {
-            canvas.FillRect(_layout.GetCaretBounds(new(snapshot.Selection.Active, snapshot.Selection.ActiveAffinity)), new Color2D(0, 0, 0, 1));
-        }
     }
 }

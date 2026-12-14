@@ -75,6 +75,8 @@ internal sealed class TestDevice : IGraphicDevice, IGraphicsDeviceOwner
 
     public TextureCopyLayout GetTextureCopyLayout(TextureFormat format) => throw new NotSupportedException();
 
+    public IMeshPipeline CreateMeshPipeline(MeshPipelineDesc desc) => throw new NotSupportedException();
+
     public IGraphicsPipeline CreateGraphicsPipeline(GraphicsPipelineDesc desc)
     {
         var program = new TestProgramPipeline(desc);
@@ -85,7 +87,7 @@ internal sealed class TestDevice : IGraphicDevice, IGraphicsDeviceOwner
     public IGraphicsComputePipeline CreateComputePipeline(ComputePipelineDesc desc) => new TestComputePipeline(desc);
 
     public IGraphicsShaderDataBuffer<T> CreateShaderDataBuffer<T>(ShaderArtifact artifact, ulong count, MemoryPreference memory = MemoryPreference.Automatic)
-        where T : struct, IShaderData => throw new NotSupportedException();
+        where T : struct, IShaderArguments => throw new NotSupportedException();
 
     public async ValueTask WaitForRetirementAsync(CancellationToken cancellationToken = default)
     {

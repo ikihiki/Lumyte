@@ -14,6 +14,16 @@ public partial class UiElement
 
     internal Vector2 InputOrigin { get; private set; }
 
+    internal bool BlocksAncestorPan => PreservePointerGesture;
+
+    internal bool HasPendingInputLifetime => PreserveRealization;
+
+    /// <summary>Gets a value indicating whether ancestor touch panning must preserve this component gesture.</summary>
+    protected virtual bool PreservePointerGesture => false;
+
+    /// <summary>Gets a value indicating whether an asynchronous input session still borrows this realization.</summary>
+    protected virtual bool PreserveRealization => false;
+
     internal UiInputResult InvokeInput(in UiInputContext context) => OnInput(in context);
 
     internal void InvokePointerCaptureChanged(UiPointerCaptureState state) => OnPointerCaptureChanged(state);
@@ -27,17 +37,19 @@ public partial class UiElement
 
         Vector2 origin = UiInputGeometry.Origin(this, parentOrigin);
         var bounds = UiInputBounds.From(origin, Size);
+        Vector2 bodyOrigin = UiLayoutMath.Add(origin, ContentOffset);
         UiInputBounds clip = Widget.ClipToBounds ? ancestorClip.Intersect(bounds) : ancestorClip;
+        UiProfiling.Add(3, 301);
         InputVersion = version;
         InputFocusable = CanReceiveFocus;
-        InputBounds = bounds.Intersect(clip);
-        InputOrigin = origin;
+        InputBounds = UiInputBounds.From(bodyOrigin, ContentSize).Intersect(clip);
+        InputOrigin = bodyOrigin;
         _inputSubtreeBounds = InputBounds;
         _inputChildren = ResolveInputChildren();
         for (int index = 0; index < _inputChildren.Count; index++)
         {
             UiElement child = _inputChildren[index];
-            child.UpdateInput(origin, clip, version);
+            child.UpdateInput(bodyOrigin, clip, version);
             if (ReferenceEquals(child.InputVersion, version))
             {
                 _inputSubtreeBounds = _inputSubtreeBounds.Union(child._inputSubtreeBounds);
@@ -47,7 +59,8 @@ public partial class UiElement
 
     internal UiElement? FindInputHit(Vector2 position, object? version)
     {
-        if (!ReferenceEquals(InputVersion, version) || !_inputSubtreeBounds.Contains(position))
+        UiProfiling.Add(4, 401);
+        if (!IsContentActive || !ReferenceEquals(InputVersion, version) || !_inputSubtreeBounds.Contains(position))
         {
             return null;
         }
@@ -55,14 +68,29 @@ public partial class UiElement
         for (int index = _inputChildren.Count - 1; index >= 0; index--)
         {
             UiElement? hit = _inputChildren[index].FindInputHit(position, version);
-            if (hit is not null)
+            if (hit is not null && AcceptsPointerTarget(hit))
             {
                 return hit;
             }
         }
 
-        return InputBounds.Contains(position) ? this : null;
+        return InputBounds.Contains(position) && HitTestSelf(position - InputOrigin) ? this : null;
     }
+
+    /// <summary>Filters a descendant hit without changing borrowed declarations or their layout.</summary>
+    /// <param name="target">The proposed descendant hit.</param>
+    /// <returns>Whether this subtree may expose the target to ordinary pointer and wheel probing.</returns>
+    protected virtual bool AcceptsPointerTarget(UiElement target) => true;
+
+    /// <summary>Tests whether this component itself occupies a body-local input point.</summary>
+    /// <param name="localPosition">The body-local point inside prepared bounds.</param>
+    /// <returns>Whether to return this component after testing its children.</returns>
+    protected virtual bool HitTestSelf(Vector2 localPosition) => true;
+
+    /// <summary>Tests a body-local point against the prepared input region, including clips.</summary>
+    /// <param name="localPosition">The body-local point.</param>
+    /// <returns>Whether normal pointer Down is inside this body.</returns>
+    protected bool IsInsideInputBody(Vector2 localPosition) => InputBounds.Contains(localPosition + InputOrigin);
 
     /// <summary>Handles one logical input; return Unhandled to offer it to the owning parent.</summary>
     /// <param name="context">The synchronous delivery context; do not retain it.</param>

@@ -13,6 +13,12 @@ internal sealed unsafe class WgpuQueue(WgpuDevice owner) : IGraphicsQueue
         ArgumentNullException.ThrowIfNull(desc.CommandBuffers);
         ArgumentNullException.ThrowIfNull(desc.WaitSemaphores);
         ArgumentNullException.ThrowIfNull(desc.SignalSemaphores);
+
+        foreach (SemaphoreWaitDesc wait in desc.WaitSemaphores)
+        {
+            CommandValidation.Scope(new(wait.Stages, ResourceAccess.None));
+        }
+
         IReadOnlyList<IGraphicsCommandBuffer> commandBuffers = desc.CommandBuffers;
         if (commandBuffers.Count == 0 && desc.WaitSemaphores.Count == 0 && desc.SignalSemaphores.Count == 0)
         {
@@ -33,6 +39,12 @@ internal sealed unsafe class WgpuQueue(WgpuDevice owner) : IGraphicsQueue
             handles[i] = (nint)buffer.Native;
         }
 
+        // A native queue submission against an already lost device can abort the process.
+        if (owner.Loss is { } loss)
+        {
+            throw new GraphicsDeviceLostException(loss);
+        }
+
         fixed (nint* data = handles)
         {
             WGPU.wgpuQueueSubmit(owner.NativeDevice.Queue.Handle, (nuint)handles.Length, (WGPUCommandBufferImpl**)data);
@@ -43,6 +55,7 @@ internal sealed unsafe class WgpuQueue(WgpuDevice owner) : IGraphicsQueue
             buffer.MarkSubmitted();
         }
 
-        return new WgpuSubmission(owner, commands);
+        var submission = new WgpuSubmission(owner, commands);
+        return submission;
     }
 }

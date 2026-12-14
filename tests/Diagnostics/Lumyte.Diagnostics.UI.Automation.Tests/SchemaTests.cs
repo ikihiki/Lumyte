@@ -14,7 +14,7 @@ public sealed class SchemaTests
     [InlineData("{}")]
     [InlineData("{\"schemaVersion\":1,\"kind\":\"snapshot\",\"locator\":[],\"actorId\":\"admin\"}")]
     [InlineData("{\"schemaVersion\":1,\"kind\":\"snapshot\",\"kind\":\"click\",\"locator\":[]}")]
-    [InlineData("{\"schemaVersion\":4,\"kind\":\"snapshot\",\"locator\":[]}")]
+    [InlineData("{\"schemaVersion\":13,\"kind\":\"snapshot\",\"locator\":[]}")]
     [InlineData("{\"schemaVersion\":1,\"kind\":\"snapshot\",\"locator\":[],\"position\":{\"x\":0,\"y\":0}}")]
     [InlineData("{\"schemaVersion\":1,\"kind\":\"click\",\"locator\":[{\"kind\":\"test-id\",\"value\":\"save\"}],\"position\":{\"x\":-1,\"y\":0}}")]
     [InlineData("{\"schemaVersion\":1,\"kind\":\"press\",\"locator\":[{\"kind\":\"test-id\",\"value\":\"save\"}],\"key\":\"enter\"}")]
@@ -22,6 +22,27 @@ public sealed class SchemaTests
     [InlineData("{\"schemaVersion\":1,\"kind\":\"expect\",\"locator\":[{\"kind\":\"role\",\"role\":\"button\"}],\"predicate\":\"visible\",\"count\":0}")]
     [InlineData("{\"schemaVersion\":1,\"kind\":\"click\",\"locator\":[{\"kind\":\"test-id\",\"value\":\"save\",\"value\":\"other\"}]}")]
     public void RejectsInvalidPlans(string json) => Assert.Throws<JsonException>(() => UiRemoteSchema.ParsePlan(json));
+
+    /// <summary>Checks wheel input is versioned, finite and requires input authority.</summary>
+    [Fact]
+    public void ScrollPlansRequireVersionFiveAndFiniteDelta()
+    {
+        var plan = new UiRemotePlan(5, "scroll", [new("test-id", "viewport")], Position: new(-20, 40));
+        UiRemotePlan parsed = UiRemoteSchema.ParsePlan(UiRemoteSchema.SerializePlan(plan));
+        Assert.True(UiRemoteSchema.IsAction(parsed));
+        Assert.Equal(plan.Position, parsed.Position);
+        Assert.Throws<JsonException>(() => UiRemoteSchema.SerializePlan(plan with { SchemaVersion = 4 }));
+        Assert.Throws<JsonException>(() => UiRemoteSchema.SerializePlan(plan with { Position = null }));
+    }
+
+    /// <summary>Raw JSON rejects nonfinite doubles and finite doubles outside the float delta range.</summary>
+    /// <param name="number">The raw JSON numeric token.</param>
+    [Theory]
+    [InlineData("1e999")]
+    [InlineData("-1e999")]
+    [InlineData("3.5e38")]
+    [InlineData("-3.5e38")]
+    public void RawScrollDeltaMustFitFiniteFloat(string number) => Assert.Throws<JsonException>(() => UiRemoteSchema.ParsePlan("{\"schemaVersion\":5,\"kind\":\"scroll\",\"locator\":[{\"kind\":\"test-id\",\"value\":\"viewport\"}],\"position\":{\"x\":" + number + ",\"y\":0}}"));
 
     /// <summary>Checks canonical modifier normalization, explicit nullable fields and copied arrays.</summary>
     [Fact]
@@ -74,4 +95,88 @@ public sealed class SchemaTests
         Assert.Equal("text-inspection-disabled", h.Start(new(3, "expect-value", [new("test-id", Value: "editor")], Text: "private")).Code);
         Assert.Equal("text-inspection-disabled", h.Start(new(3, "ime-candidates", [])).Code);
     }
+
+    /// <summary>Checks v4 desired-state operations retain strict version and field boundaries.</summary>
+    [Fact]
+    public void SelectionPlansAreClosedVersionFourActions()
+    {
+        foreach (string kind in new[] { "check", "uncheck", "select-option" })
+        {
+            var plan = new UiRemotePlan(4, kind, [new("test-id", Value: "choice")], OptionKey: kind == "select-option" ? "日本語" : null);
+            Assert.True(UiRemoteSchema.IsAction(UiRemoteSchema.ParsePlan(UiRemoteSchema.SerializePlan(plan))));
+            foreach (int version in new[] { 1, 2, 3 })
+            {
+                Assert.Throws<JsonException>(() => UiRemoteSchema.SerializePlan(plan with { SchemaVersion = version }));
+            }
+
+            Assert.Throws<JsonException>(() => UiRemoteSchema.SerializePlan(plan with { Position = new(0, 0) }));
+            Assert.Throws<JsonException>(() => UiRemoteSchema.SerializePlan(plan with { Text = "secret" }));
+            Assert.Throws<JsonException>(() => UiRemoteSchema.SerializePlan(plan with { Key = "Enter" }));
+        }
+
+        foreach (string role in new[] { "togglebutton", "checkbox", "switch", "radiogroup", "radiobutton" })
+        {
+            var query = new UiRemotePlan(4, "count", [new("role", Role: role)]);
+            Assert.False(UiRemoteSchema.IsAction(UiRemoteSchema.ParsePlan(UiRemoteSchema.SerializePlan(query))));
+            Assert.Throws<JsonException>(() => UiRemoteSchema.SerializePlan(query with { SchemaVersion = 3 }));
+        }
+
+        var select = new UiRemotePlan(4, "select-option", [new("test-id", Value: "group")]);
+        foreach (string? key in new[] { null, string.Empty, " ", new string('a', 257) })
+        {
+            Assert.Throws<JsonException>(() => UiRemoteSchema.SerializePlan(select with { OptionKey = key }));
+        }
+
+        Assert.Throws<JsonException>(() => UiRemoteSchema.SerializePlan(select with { Kind = "check", OptionKey = "a" }));
+        Assert.Throws<JsonException>(() => UiRemoteSchema.ParsePlan("{\"schemaVersion\":3,\"kind\":\"snapshot\",\"locator\":[],\"optionKey\":null}"));
+        Assert.Throws<JsonException>(() => UiRemoteSchema.ParsePlan("{\"schemaVersion\":4,\"kind\":\"select-option\",\"locator\":[{\"kind\":\"test-id\",\"value\":\"group\"}],\"optionKey\":\"a\",\"optionKey\":\"b\"}"));
+    }
+
+    /// <summary>Checks desired-state actions cannot be submitted through observation authority.</summary>
+    [Fact]
+    public void SelectionCannotEscalateObservation()
+    {
+        using var h = new Harness();
+        foreach (string kind in new[] { "check", "uncheck", "select-option" })
+        {
+            var plan = new UiRemotePlan(4, kind, [new("test-id", Value: "save")], OptionKey: kind == "select-option" ? "a" : null);
+            Assert.NotEqual("success", h.Start(plan).Status);
+        }
+    }
+
+    /// <summary>Finite scalar/range commands require version 6 and cannot carry unrelated fields.</summary>
+    [Fact]
+    public void NumericPlansAreFiniteClosedVersionSixCommands()
+    {
+        var scalar = new UiRemotePlan(6, "set-value", [new("test-id", Value: "scalar")], NumericValue: double.MaxValue);
+        Assert.True(UiRemoteSchema.IsAction(UiRemoteSchema.ParsePlan(UiRemoteSchema.SerializePlan(scalar))));
+        UiRemotePlan range = scalar with { Kind = "set-range", NumericValue = -double.MaxValue, NumericUpper = double.MaxValue };
+        Assert.True(UiRemoteSchema.IsAction(UiRemoteSchema.ParsePlan(UiRemoteSchema.SerializePlan(range))));
+        foreach (int version in new[] { 1, 2, 3, 4, 5 })
+        {
+            Assert.Throws<JsonException>(() => UiRemoteSchema.SerializePlan(range with { SchemaVersion = version }));
+            Assert.Throws<JsonException>(() => UiRemoteSchema.SerializePlan(new(version, "count", [new("role", Role: "slider")])));
+            Assert.Throws<JsonException>(() => UiRemoteSchema.ParsePlan("{\"schemaVersion\":" + version + ",\"kind\":\"snapshot\",\"locator\":[],\"numericValue\":null}"));
+        }
+
+        Assert.Throws<JsonException>(() => UiRemoteSchema.SerializePlan(scalar with { NumericValue = null }));
+        Assert.Throws<JsonException>(() => UiRemoteSchema.SerializePlan(scalar with { NumericUpper = 2 }));
+        Assert.Throws<JsonException>(() => UiRemoteSchema.SerializePlan(range with { NumericValue = 2, NumericUpper = 1 }));
+        Assert.Throws<JsonException>(() => UiRemoteSchema.SerializePlan(range with { Text = "private" }));
+        Assert.Throws<JsonException>(() => UiRemoteSchema.SerializePlan(range with { Position = new(0, 0) }));
+        Assert.Throws<ArgumentException>(() => UiRemoteSchema.SerializePlan(scalar with { NumericValue = double.NaN }));
+        Assert.Throws<ArgumentException>(() => UiRemoteSchema.SerializePlan(scalar with { NumericValue = double.PositiveInfinity }));
+        using var h = new Harness();
+        Assert.NotEqual("success", h.Start(scalar).Status);
+    }
+
+    /// <summary>Raw numeric overflow, strings, unknown and duplicate fields are rejected before input.</summary>
+    /// <param name="token">The raw JSON token.</param>
+    [Theory]
+    [InlineData("1e999")]
+    [InlineData("-1e999")]
+    [InlineData("\"NaN\"")]
+    [InlineData("\"Infinity\"")]
+    [InlineData("null")]
+    public void RawNumericCommandsRejectNonfiniteTokens(string token) => Assert.Throws<JsonException>(() => UiRemoteSchema.ParsePlan("{\"schemaVersion\":6,\"kind\":\"set-value\",\"locator\":[{\"kind\":\"test-id\",\"value\":\"scalar\"}],\"numericValue\":" + token + "}"));
 }

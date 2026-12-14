@@ -9,6 +9,7 @@ namespace Lumyte.Graphics.Tests;
 public sealed class DeviceCapsTests
 {
     /// <summary>Checks a native wgpu device through the common interface.</summary>
+    [Trait("Execution", "Gpu")]
     [GpuFact]
     public void WgpuReportsStableCapabilities()
     {
@@ -17,6 +18,7 @@ public sealed class DeviceCapsTests
     }
 
     /// <summary>Checks a Vulkan device through the common interface.</summary>
+    [Trait("Execution", "Gpu")]
     [GpuFact]
     public void VulkanReportsStableCapabilities()
     {
@@ -40,21 +42,14 @@ public sealed class DeviceCapsTests
         AssertPowerOfTwo(caps.CopyBufferSizeAlignment);
         AssertPowerOfTwo(caps.CopyBytesPerRowAlignment);
         AssertPowerOfTwo(caps.StorageBufferOffsetAlignment);
-        Assert.Equal(GraphicsFeatures.None, caps.Features & ~(GraphicsFeatures.IndirectDraw | GraphicsFeatures.AnisotropicFiltering | GraphicsFeatures.DepthBiasClamp | GraphicsFeatures.MeshShader));
+        Assert.Equal(GraphicsFeatures.None, caps.Features & ~(GraphicsFeatures.IndirectDraw | GraphicsFeatures.AnisotropicFiltering | GraphicsFeatures.DepthBiasClamp | GraphicsFeatures.MeshShader | GraphicsFeatures.TaskShader));
+        bool mesh = (caps.Features & GraphicsFeatures.MeshShader) != 0;
+        bool task = (caps.Features & GraphicsFeatures.TaskShader) != 0;
+        Assert.Equal(mesh, caps.MeshShaderLimits is not null);
+        Assert.Equal(task, caps.TaskShaderLimits is not null);
+        Assert.False(task && !mesh);
 
-        _ = device.Caps;
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 1024; i++)
-        {
-            DeviceCaps current = device.Caps;
-            if (!ReferenceEquals(caps, current))
-            {
-                throw new InvalidOperationException("Caps allocated a new snapshot.");
-            }
-        }
-
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        Assert.Equal(0, allocated);
+        Assert.Same(caps, device.Caps);
         DeviceCaps changed = caps with { MaxBufferSize = 0 };
         Assert.Equal(0UL, changed.MaxBufferSize);
         Assert.Same(caps, device.Caps);

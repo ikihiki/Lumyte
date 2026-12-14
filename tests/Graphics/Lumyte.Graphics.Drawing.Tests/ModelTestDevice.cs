@@ -62,10 +62,12 @@ internal sealed class ModelTestDevice : IGraphicDevice, IGraphicsDeviceOwner
 
     public IGraphicsPipeline CreateGraphicsPipeline(GraphicsPipelineDesc desc) => throw new NotSupportedException();
 
+    public IMeshPipeline CreateMeshPipeline(MeshPipelineDesc desc) => throw new NotSupportedException();
+
     public IGraphicsComputePipeline CreateComputePipeline(ComputePipelineDesc desc) => throw new NotSupportedException();
 
     public IGraphicsShaderDataBuffer<T> CreateShaderDataBuffer<T>(ShaderArtifact artifact, ulong count, MemoryPreference memory = MemoryPreference.Automatic)
-        where T : struct, IShaderData => throw new NotSupportedException();
+        where T : struct, IShaderArguments => throw new NotSupportedException();
 
     internal void Lose() => _lifetime.ReportLoss("TestLoss", "Managed fake device loss.");
 
@@ -144,7 +146,7 @@ internal sealed class ModelTestDevice : IGraphicDevice, IGraphicsDeviceOwner
         public void Barrier(TextureBarrierDesc barrier) => throw new NotSupportedException();
 
         public void Barrier<T>(ShaderDataBufferBarrierDesc<T> barrier)
-            where T : struct, IShaderData => throw new NotSupportedException();
+            where T : struct, IShaderArguments => throw new NotSupportedException();
 
         public void CopyBuffer<TSource, TDestination>(BufferSlice<TSource> source, BufferSlice<TDestination> destination)
             where TSource : unmanaged
@@ -159,7 +161,7 @@ internal sealed class ModelTestDevice : IGraphicDevice, IGraphicsDeviceOwner
         }
 
         public void CopyBuffer<T>(ShaderDataSlice<T> source, ShaderDataSlice<T> destination)
-            where T : struct, IShaderData => throw new NotSupportedException();
+            where T : struct, IShaderArguments => throw new NotSupportedException();
 
         public void CopyTexture(TextureCopyRegion source, TextureCopyRegion destination) => throw new NotSupportedException();
 

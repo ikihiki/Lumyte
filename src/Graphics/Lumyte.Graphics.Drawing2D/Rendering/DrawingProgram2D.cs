@@ -1,38 +1,179 @@
 using System.Numerics;
 using Lumyte.Graphics.Abstractions;
+using Lumyte.Mathematics.Colors;
 
 namespace Lumyte.Graphics.Drawing2D;
 
 internal sealed class DrawingProgram2D
 {
     internal const int MaximumInstructions = 256;
-    private readonly IArgumentTable _table;
-    private readonly IGpuRef<IGraphicsSampler> _nearest;
+    private readonly ShaderResources? _plan;
+    private readonly bool _recordLowering;
+    private readonly float _precision;
+    private readonly List<IGpuRef<IGraphicsTextureView>?> _textures = [];
+    private readonly List<IGpuRef<IGraphicsSampler>?> _samplers = [];
+    private readonly List<IGraphicsTextureView> _textureInputs = [];
+    private readonly List<IGraphicsSampler> _samplerInputs = [];
     private readonly Matrix3x2 _pixelTransform;
+    private readonly DrawingTargetInfo2D _target;
+    private readonly PathGeometryCache2D? _geometryCache;
+    private readonly ClipNormalizationCache2D _clips;
     private readonly Dictionary<PaintNode2D, Dictionary<Matrix3x2, uint>> _paintCache = new(ReferenceEqualityComparer.Instance);
-    private uint _textureSlot;
 
-    internal DrawingProgram2D(IArgumentTable table, IGpuRef<IGraphicsSampler> nearest, DrawingTargetInfo2D target)
+    private int _outerMaskAdmissionCells;
+    private bool _indexGeometry;
+    private PrecomputedDrawingContent2D? _precomputation;
+
+    internal DrawingProgram2D(ShaderResources? plan, DrawingTargetInfo2D target, ClipNormalizationCache2D? clips = null, bool recordLowering = false, PathGeometryCache2D? geometryCache = null)
     {
-        _table = table;
-        _nearest = nearest;
+        _plan = plan;
+        _recordLowering = recordLowering;
+        _target = target;
+        _geometryCache = geometryCache;
+        _precision = target.TessellationPrecision;
+        _clips = clips ?? new(target);
         _pixelTransform = Matrix3x2.CreateScale(target.PixelScale) * Matrix3x2.CreateTranslation(-target.PixelOrigin);
     }
 
     internal List<DrawingInstruction> Instructions { get; } = [];
 
+    internal NormalizedClip2D? Clip { get; private set; }
+
     internal List<Vector4> Data { get; } = [];
+
+    internal GeometryDraw2D[]? GeometryDraws { get; private set; }
+
+    internal int AdmissionDataCount => checked(Data.Count + _outerMaskAdmissionCells);
+
+    internal HashSet<IGraphicsTextureView> Views { get; } = new(ReferenceEqualityComparer.Instance);
+
+    internal HashSet<IGraphicsSampler> Samplers { get; } = new(ReferenceEqualityComparer.Instance);
 
     internal HashSet<IGraphicsTexture> Textures { get; } = new(ReferenceEqualityComparer.Instance);
 
-    internal static Vector4 Linear(Color2D color)
+    internal static Vector4 Linear(SRgba<float> color)
     {
-        static float Decode(float c) => c <= 0.04045f ? c / 12.92f : MathF.Pow((c + 0.055f) / 1.055f, 2.4f);
-        return new(Decode(color.R) * color.A, Decode(color.G) * color.A, Decode(color.B) * color.A, color.A);
+        LRgba<float> linear = color.ToLinear<float>().PremultiplyLinear<float>();
+        return new(linear.R, linear.G, linear.B, linear.A);
+    }
+
+    internal static bool TryRectangle(Path2D path, out Rect2D rectangle)
+    {
+        IReadOnlyList<PathSegment2D> segments = path.Segments;
+        rectangle = default;
+        if (segments.Count != 5 || segments[0].Verb != PathVerb2D.Move
+            || segments[1].Verb != PathVerb2D.Line || segments[2].Verb != PathVerb2D.Line
+            || segments[3].Verb != PathVerb2D.Line || segments[4].Verb != PathVerb2D.Close)
+        {
+            return false;
+        }
+
+        Vector2 a = segments[0].P0;
+        Vector2 b = segments[1].P0;
+        Vector2 c = segments[2].P0;
+        Vector2 d = segments[3].P0;
+        if (a.Y != b.Y || b.X != c.X || c.Y != d.Y || d.X != a.X
+            || b.X <= a.X || c.Y <= a.Y)
+        {
+            return false;
+        }
+
+        float width = b.X - a.X;
+        float height = c.Y - a.Y;
+
+        // Reconstructed extents must preserve the original edge coordinates.
+        if (!float.IsFinite(width) || !float.IsFinite(height)
+            || a.X + width != b.X || a.Y + height != c.Y)
+        {
+            return false;
+        }
+
+        rectangle = new(a.X, a.Y, width, height);
+        return true;
+    }
+
+    internal void PrepareGeometryDraws(DrawingCommand2D command, uint root, ScissorRect bounds)
+        => GeometryDraws = _target.RetainVectorClips ? null : GeometryDraws2D.Build(this, root, command, bounds, _pixelTransform);
+
+    internal void DisableGeometryOptimization(uint root)
+    {
+        GeometryDraws = null;
+        DrawingInstruction terminal = Instructions[(int)root];
+        if (terminal.Kind is 16 or 17)
+        {
+            terminal = Instructions[(int)terminal.First];
+        }
+
+        DrawingInstruction shape = Instructions[(int)terminal.First];
+        if ((shape.Mode & GeometryIndex2D.Indexed) != 0)
+        {
+            Vector4 header = Data[(int)shape.First + 1];
+            Instructions[(int)terminal.First] = shape with { First = shape.First + BitConverter.SingleToUInt32Bits(header.Z), Count = BitConverter.SingleToUInt32Bits(header.W), Mode = shape.Mode & ~GeometryIndex2D.Indexed };
+        }
+    }
+
+    internal bool TryPaintIdentity(uint instruction, out PaintNode2D? node, out Matrix3x2 transform)
+    {
+        foreach ((PaintNode2D paint, Dictionary<Matrix3x2, uint> transforms) in _paintCache)
+        {
+            foreach ((Matrix3x2 captured, uint index) in transforms)
+            {
+                if (index == instruction)
+                {
+                    node = paint;
+                    transform = captured;
+                    return true;
+                }
+            }
+        }
+
+        node = null;
+        transform = default;
+        return false;
+    }
+
+    internal (IGraphicsTextureView? View, IGraphicsSampler? Sampler) InputIdentity(DrawingInstruction instruction)
+        => (instruction.TextureIndex >= 0 ? _textureInputs[instruction.TextureIndex] : null, instruction.SamplerIndex >= 0 ? _samplerInputs[instruction.SamplerIndex] : null);
+
+    internal void ResolveReferences(IGpuRef<IGraphicsTextureView> fallback, IGpuRef<IGraphicsSampler> nearest)
+    {
+        if (_plan is null || !_plan.IsReady)
+        {
+            throw new InvalidOperationException("Materialize the resource set before resolving instructions.");
+        }
+
+        for (int i = 0; i < Instructions.Count; i++)
+        {
+            DrawingInstruction instruction = Instructions[i];
+            Instructions[i] = instruction with
+            {
+                Texture = instruction.TextureIndex >= 0 ? _textures[instruction.TextureIndex] ?? throw new InvalidOperationException("Texture reference is unresolved.") : instruction.Texture ?? fallback,
+                Sampler = instruction.SamplerIndex >= 0 ? _samplers[instruction.SamplerIndex] ?? throw new InvalidOperationException("Sampler reference is unresolved.") : instruction.Sampler ?? nearest,
+                TextureIndex = -1,
+                SamplerIndex = -1,
+            };
+        }
     }
 
     internal uint Compile(DrawingCommand2D command)
     {
+        _precomputation = command.State.Precomputation;
+        _indexGeometry = command is FillPathCommand2D { Paint.Root: SolidPaintNode2D } or StrokePathCommand2D { Paint.Root: SolidPaintNode2D };
+        NormalizedClip2D clip = _clips.Get(command.State.Clip, Matrix3x2.Identity, command.State.Clip.Elements);
+        Clip = clip.Mask.Length == 0 ? clip : clip with { Mask = [] };
+        if (Clip.Kind == NormalizedClipKind2D.Empty)
+        {
+            return Solid(default);
+        }
+
+        // Partitioned strokes carry their exact per-cell triangle lists. Building
+        // another full grid first only allocates data that the record packer drops.
+        if (_recordLowering && _indexGeometry && command is StrokePathCommand2D)
+        {
+            ScissorRect bounds = DrawingBounds2D.GetScissor(command, null, _target, null, false, false, Clip.Bounds);
+            _indexGeometry = !GeometryDraws2D.CanPartition(bounds);
+        }
+
         Matrix3x2 transform = command.State.Transform * _pixelTransform;
         if (!Invertible(transform))
         {
@@ -115,10 +256,16 @@ internal sealed class DrawingProgram2D
         }
 
         uint result = Multiply(shape, paint);
-        return ApplyClip(result, command.State);
+
+        return ApplyNormalizedClip(result, clip, scissorInstalled: true);
     }
 
-    internal uint CompileClip(DrawingState2D state) => ApplyClip(Solid(Vector4.One), state);
+    internal uint CompileClip(DrawingState2D state)
+    {
+        NormalizedClip2D clip = _clips.Get(state.Clip, Matrix3x2.Identity, state.Clip.Elements);
+        Clip = clip.Mask.Length == 0 ? clip : clip with { Mask = [] };
+        return ApplyNormalizedClip(Solid(Vector4.One), clip, scissorInstalled: true);
+    }
 
     internal void ValidateFiniteData()
     {
@@ -148,6 +295,18 @@ internal sealed class DrawingProgram2D
 
     private static Vector4 Vector(Rect2D rect) => new(rect.X, rect.Y, rect.Width, rect.Height);
 
+    // The shader reads the channel from the low two bits and a bound sampler from bit 2.
+    private static int PackMaskSampling(DistanceFieldPaintNode2D mask)
+    {
+        int mode = mask.CoverageChannel switch
+        {
+            CoverageChannel2D.Red => 2,
+            CoverageChannel2D.Green => 3,
+            _ => mask.Boundary == DistanceFieldBoundary2D.TrueDistance ? 1 : 0,
+        };
+        return mask.Sampler is null ? mode : mode | 4;
+    }
+
     private static DrawingInstruction Node(uint kind, Matrix3x2 transform)
     {
         if (!Invertible(transform) || !Matrix3x2.Invert(transform, out Matrix3x2 inverse))
@@ -176,14 +335,51 @@ internal sealed class DrawingProgram2D
 
     private static bool Invertible(Matrix3x2 transform) => Matrix3x2.Invert(transform, out Matrix3x2 inverse) && float.IsFinite(inverse.M11) && float.IsFinite(inverse.M12) && float.IsFinite(inverse.M21) && float.IsFinite(inverse.M22) && float.IsFinite(inverse.M31) && float.IsFinite(inverse.M32);
 
-    private uint ApplyClip(uint result, DrawingState2D state)
+    private uint ApplyNormalizedClip(uint result, NormalizedClip2D clip, bool scissorInstalled)
     {
-        foreach (ClipElement2D clip in state.Clip.Elements)
+        if (clip.Kind == NormalizedClipKind2D.Empty)
         {
-            result = Multiply(result, Path(clip.Path, clip.Rule, clip.Transform * _pixelTransform));
+            return Solid(default);
         }
 
-        return result;
+        if (clip.Kind == NormalizedClipKind2D.None || (scissorInstalled && clip.Kind == NormalizedClipKind2D.Scissor))
+        {
+            return result;
+        }
+
+        if (clip.Kind == NormalizedClipKind2D.Vector && _recordLowering && scissorInstalled)
+        {
+            _outerMaskAdmissionCells = clip.Mask.Length;
+            return result;
+        }
+
+        if (clip.Kind == NormalizedClipKind2D.SampleMask)
+        {
+            uint first = (uint)Data.Count;
+            if (Data.Count + clip.Mask.Length > 262144)
+            {
+                throw new NotSupportedException("Normalized clip and geometry exceed the 262144 vector payload budget.");
+            }
+
+            if (_recordLowering && scissorInstalled)
+            {
+                // The compact page stores this outer mask once in its independent
+                // clip stream. Keep its old per-draw admission charge, not another
+                // transient copy that the compact lowering will never consume.
+                _outerMaskAdmissionCells = clip.Mask.Length;
+            }
+            else
+            {
+                Data.AddRange(clip.Mask);
+            }
+
+            return Add(Node(17, Matrix3x2.Identity) with { First = result, Count = first, A = new(clip.Bounds.X, clip.Bounds.Y, clip.Bounds.Width, clip.Bounds.Height) });
+        }
+
+        Vector4 samples = clip.Kind == NormalizedClipKind2D.Scissor
+            ? new(clip.Bounds.X * 4, clip.Bounds.Y * 4, (clip.Bounds.X + clip.Bounds.Width) * 4, (clip.Bounds.Y + clip.Bounds.Height) * 4)
+            : clip.Samples;
+        return Add(Node(16, Matrix3x2.Identity) with { First = result, A = samples });
     }
 
     private uint Paint(PaintNode2D paint, Matrix3x2 transform, int depth = 0)
@@ -221,9 +417,9 @@ internal sealed class DrawingProgram2D
             case SolidPaintNode2D node:
                 return Solid(Linear(node.Color));
             case LinearPaintNode2D node:
-                return Gradient(Node(6, transform) with { A = new(node.P0, node.P1.X, node.P1.Y), B = new(node.P2, 0, 0), Mode = (uint)node.Extend }, node.Stops);
+                return Gradient(Node(6, transform) with { A = new(node.P0, node.P1.X, node.P1.Y), B = new(node.P2, 0, 0), Mode = (uint)node.Extend, C = new(node.InterpolateSrgb ? 1 : 0, 0, 0, 0) }, node.Stops, node.InterpolateSrgb);
             case RadialPaintNode2D node:
-                return Gradient(Node(7, transform) with { A = new(node.C0, node.R0, 0), B = new(node.C1, node.R1, 0), Mode = (uint)node.Extend }, node.Stops);
+                return Gradient(Node(7, transform) with { A = new(node.C0, node.R0, 0), B = new(node.C1, node.R1, 0), Mode = (uint)node.Extend, C = new(node.InterpolateSrgb ? 1 : 0, 0, 0, 0) }, node.Stops, node.InterpolateSrgb);
             case SweepPaintNode2D node:
                 return Gradient(Node(8, transform) with { A = new(node.Center, node.StartAngle, node.EndAngle), Mode = (uint)node.Extend }, node.Stops);
             case ImagePaintNode2D node:
@@ -232,16 +428,54 @@ internal sealed class DrawingProgram2D
             case DistanceFieldPaintNode2D node:
                 ImagePattern2D field = node.Pattern;
                 uint child = Paint(node.Child, transform, depth + 1);
+                if (!Invertible(field.PatternToLocal * transform))
+                {
+                    return Solid(default);
+                }
+
                 return Add(ImageInstruction(field.View, field.Source, field.Alpha, field.TileX, field.TileY, field.Filter, field.PatternToLocal * transform) with
                 {
                     Kind = 15,
                     First = child,
-                    D = new(node.DistanceRange, (float)node.Mode, 0, 0),
+                    D = new(node.DistanceRange, (float)node.Mode, node.NormalizedOutset, PackMaskSampling(node)),
+                    SamplerIndex = node.Sampler is { } sampler ? Request(sampler) : -1,
                 });
             case OpacityPaintNode2D node:
-                return Add(Node(10, Matrix3x2.Identity) with { First = Paint(node.Child, transform, depth + 1), A = new(node.Opacity) });
+                return node.Opacity == 1
+                    ? Paint(node.Child, transform, depth + 1)
+                    : Add(Node(10, Matrix3x2.Identity) with { First = Paint(node.Child, transform, depth + 1), A = new(node.Opacity) });
             case ClipPaintNode2D node:
-                return Multiply(Path(node.Path, node.Rule, transform), Paint(node.Child, transform, depth + 1));
+                List<ClipElement2D> elements = [];
+                PaintNode2D childPaint = node;
+                Matrix3x2 captured = transform;
+                int clipDepth = depth;
+                while (childPaint is ClipPaintNode2D or TransformPaintNode2D)
+                {
+                    if (++clipDepth > 64)
+                    {
+                        throw new NotSupportedException("Paint graph exceeds the 64 level evaluation budget.");
+                    }
+
+                    if (childPaint is ClipPaintNode2D nested)
+                    {
+                        elements.Add(new(nested.Path, captured, nested.Rule));
+                        childPaint = nested.Child;
+                    }
+                    else if (childPaint is TransformPaintNode2D transformed)
+                    {
+                        captured = transformed.Transform * captured;
+                        if (!Invertible(captured))
+                        {
+                            return Solid(default);
+                        }
+
+                        childPaint = transformed.Child;
+                    }
+                }
+
+                NormalizedClip2D normalized = _clips.Get(node, transform, elements, pixelSpace: true);
+                return normalized.Kind == NormalizedClipKind2D.Empty ? Solid(default)
+                    : ApplyNormalizedClip(Paint(childPaint, captured, clipDepth), normalized, scissorInstalled: false);
             case TransformPaintNode2D node:
                 return Paint(node.Child, node.Transform * transform, depth + 1);
             case LayersPaintNode2D node:
@@ -259,30 +493,52 @@ internal sealed class DrawingProgram2D
         }
     }
 
-    private uint Path(Path2D path, FillRule2D rule, Matrix3x2 transform)
+    private uint Path(Path2D path, FillRule2D rule, Matrix3x2 transform, bool rectangularClip = false)
     {
-        uint first = (uint)Data.Count;
-        foreach (PathFlattening2D.Contour contour in PathFlattening2D.Flatten(path, transform))
+        // Nested UI rectangle clips need neither flattened edges nor geometry uploads.
+        if (rectangularClip && TryRectangle(path, out Rect2D rectangle))
         {
-            for (int i = 0; i < contour.Points.Count; i++)
-            {
-                Vector2 a = contour.Points[i];
-                Vector2 b = contour.Points[(i + 1) % contour.Points.Count];
-                if (a != b)
-                {
-                    Data.Add(new(a.X, a.Y, b.X, b.Y));
-                }
-            }
+            // Rect would overwrite the transparent kind-0 fallback with rectangle coordinates.
+            return Invertible(transform) ? Rect(rectangle, transform) : Solid(default);
         }
 
-        return Add(Node(4, transform) with { First = first, Count = (uint)Data.Count - first, Mode = (uint)rule });
+        uint first = (uint)Data.Count;
+        PrecomputedPath2D? prepared = _precision == 1 ? _precomputation?.Find(path, transform) : null;
+        if (prepared is null)
+        {
+            PathFlattening2D.AppendFillEdges(path, transform, _precision, Matrix3x2.Identity, Data);
+        }
+        else
+        {
+            Data.AddRange(prepared.Edges);
+        }
+
+        uint count = (uint)Data.Count - first;
+        uint mode = (uint)rule;
+        if (_recordLowering && _indexGeometry && GeometryIndex2D.TryBuild(Data, (int)first, (int)count, mesh: false, out int cells))
+        {
+            count = (uint)cells;
+            mode |= GeometryIndex2D.Indexed;
+        }
+
+        return Add(Node(4, transform) with { First = first, Count = count, Mode = mode });
     }
 
     private uint Stroke(Path2D path, StrokeStyle2D style, Matrix3x2 transform)
     {
         uint first = (uint)Data.Count;
-        Data.AddRange(PathFlattening2D.Stroke(PathFlattening2D.Flatten(path, transform), style, transform));
-        return Add(Node(5, transform) with { First = first, Count = ((uint)Data.Count - first) / 3 });
+        bool analytic = _recordLowering
+            && (path.OptimizationHints & PathOptimizationHints2D.PreferLowPreparationCost) != 0;
+        Data.AddRange((_precision == 1 ? _geometryCache?.Stroke(path, style, transform, analytic, _precomputation) : null) ?? StrokeGeometry2D.Build(path, style, transform, analytic, _precision == 1 ? _precomputation : null, _precision));
+        uint count = ((uint)Data.Count - first) / 3;
+        uint mode = analytic ? StrokeGeometry2D.Analytic : 0;
+        if (!analytic && _recordLowering && _indexGeometry && GeometryIndex2D.TryBuild(Data, (int)first, (int)count, mesh: true, out int cells))
+        {
+            count = (uint)cells;
+            mode = GeometryIndex2D.Indexed;
+        }
+
+        return Add(Node(5, transform) with { First = first, Count = count, Mode = mode });
     }
 
     private uint Rect(Rect2D rect, Matrix3x2 transform) => Add(Node(1, transform) with { A = Vector(rect) });
@@ -293,20 +549,22 @@ internal sealed class DrawingProgram2D
 
     private uint Composite(uint source, uint backdrop, CompositeMode2D mode) => Add(Node(12, Matrix3x2.Identity) with { First = source, Count = backdrop, Mode = (uint)mode });
 
-    private uint Gradient(DrawingInstruction instruction, IReadOnlyList<ColorStop2D> stops)
+    private uint Gradient(DrawingInstruction instruction, IReadOnlyList<ColorStop2D> stops, bool interpolateSrgb = false)
     {
         uint first = (uint)Data.Count;
         foreach (ColorStop2D stop in stops)
         {
             Data.Add(new(stop.Offset, 0, 0, 0));
-            Data.Add(Linear(stop.Color));
+            Data.Add(interpolateSrgb
+                ? new(stop.Color.R, stop.Color.G, stop.Color.B, stop.Color.A)
+                : Linear(stop.Color));
         }
 
         return Add(instruction with { First = first, Count = (uint)stops.Count });
     }
 
     private uint Image(IGraphicsTextureView view, Rect2D source, AlphaRepresentation2D alpha, ImageTileMode2D tileX, ImageTileMode2D tileY, ImageFilter2D filter, Matrix3x2 transform)
-        => Add(ImageInstruction(view, source, alpha, tileX, tileY, filter, transform));
+        => Invertible(transform) ? Add(ImageInstruction(view, source, alpha, tileX, tileY, filter, transform)) : Solid(default);
 
     private DrawingInstruction ImageInstruction(IGraphicsTextureView view, Rect2D source, AlphaRepresentation2D alpha, ImageTileMode2D tileX, ImageTileMode2D tileY, ImageFilter2D filter, Matrix3x2 transform)
     {
@@ -316,8 +574,9 @@ internal sealed class DrawingProgram2D
             A = Vector(source),
             B = new(width, height, (float)tileX, (float)tileY),
             C = new((float)filter, (float)alpha, 0, 0),
-            Texture = Register(view),
-            Sampler = _nearest,
+            Texture = null!,
+            Sampler = null!,
+            TextureIndex = Request(view),
         };
     }
 
@@ -334,32 +593,45 @@ internal sealed class DrawingProgram2D
         }
 
         (uint width, uint height) = view.Texture.GetMipSize(view.Info.BaseMipLevel);
-        uint samplerSlot = _textureSlot + 1;
         return Add(Node(kind, transform) with
         {
             A = Vector(destination),
             B = Vector(source),
             C = new(width, height, range, 0),
             Mode = mode,
-            Texture = Register(view),
-            Sampler = _table.WriteSampler(samplerSlot, sampler),
+            Texture = null!,
+            Sampler = null!,
+            TextureIndex = Request(view),
+            SamplerIndex = Request(sampler),
         });
     }
 
-    private IGpuRef<IGraphicsTextureView> Register(IGraphicsTextureView view)
+    private int Request(IGraphicsTextureView view)
     {
-        if (_textureSlot >= MaximumInstructions)
-        {
-            throw new NotSupportedException("Paint graph exceeds its texture binding budget.");
-        }
-
         Textures.Add(view.Texture);
-        return _table.WriteTexture(_textureSlot++, view);
+        Views.Add(view);
+        int index = _textures.Count;
+        _textures.Add(null);
+        _textureInputs.Add(view);
+        List<IGpuRef<IGraphicsTextureView>?> references = _textures;
+        _plan?.RegisterTexture(view, reference => references[index] = reference);
+        return index;
+    }
+
+    private int Request(IGraphicsSampler sampler)
+    {
+        Samplers.Add(sampler);
+        int index = _samplers.Count;
+        _samplers.Add(null);
+        _samplerInputs.Add(sampler);
+        List<IGpuRef<IGraphicsSampler>?> references = _samplers;
+        _plan?.RegisterSampler(sampler, reference => references[index] = reference);
+        return index;
     }
 
     private uint Add(DrawingInstruction instruction)
     {
-        if (Instructions.Count >= MaximumInstructions || Data.Count > 262144)
+        if (Instructions.Count >= MaximumInstructions || AdmissionDataCount > 262144)
         {
             throw new NotSupportedException("Drawing exceeds the 256 instruction or 262144 geometry element budget.");
         }

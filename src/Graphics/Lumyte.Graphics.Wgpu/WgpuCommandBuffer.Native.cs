@@ -7,6 +7,7 @@ internal sealed unsafe partial class WgpuCommandBuffer
 {
     private WGPUCommandEncoderImpl* _encoder;
     private WGPUCommandBufferImpl* _command;
+    private WgpuGpuTimings? _timings;
 
     internal WGPUCommandBufferImpl* Native => _command;
 
@@ -26,6 +27,8 @@ internal sealed unsafe partial class WgpuCommandBuffer
         _active = null;
     }
 
+    internal bool TryReportGpuTimings() => _timings?.TryReport() ?? true;
+
     private static WGPUTexelCopyTextureInfo TextureInfo(TextureCopyRegion region) => new()
     {
         texture = ((WgpuTexture)region.Texture).Native.Handle,
@@ -42,6 +45,20 @@ internal sealed unsafe partial class WgpuCommandBuffer
         if (_encoder == null)
         {
             throw new InvalidOperationException("WebGPU command encoder creation failed.");
+        }
+
+        if (WgpuGpuTimings.CapturePath is { Length: > 0 } path)
+        {
+            try
+            {
+                _timings = new(_owner, path);
+            }
+            catch
+            {
+                WGPU.wgpuCommandEncoderRelease(_encoder);
+                _encoder = null;
+                throw;
+            }
         }
     }
 
@@ -128,6 +145,15 @@ internal sealed unsafe partial class WgpuCommandBuffer
         fixed (WGPURenderPassColorAttachment* data = colors)
         {
             var desc = new WGPURenderPassDescriptor { colorAttachmentCount = (nuint)colors.Length, colorAttachments = data, depthStencilAttachment = depth == null ? null : &depthAttachment };
+            WGPUPassTimestampWrites timestamps = default;
+            if (_timings is not null)
+            {
+                TextureViewInfo info = (attachments.Length > 0 ? attachments[0].View : depth!.View).Info;
+                IGraphicsTexture texture = (attachments.Length > 0 ? attachments[0].View : depth!.View).Texture;
+                timestamps = _timings.BeginPass(Math.Max(1u, texture.Width >> (int)info.BaseMipLevel), Math.Max(1u, texture.Height >> (int)info.BaseMipLevel));
+                desc.timestampWrites = &timestamps;
+            }
+
             WGPURenderPassEncoderImpl* pass = WGPU.wgpuCommandEncoderBeginRenderPass(_encoder, &desc);
             if (pass == null)
             {
@@ -140,7 +166,15 @@ internal sealed unsafe partial class WgpuCommandBuffer
 
     private IComputeEncoder BeginComputeNative()
     {
-        WGPUComputePassEncoderImpl* pass = WGPU.wgpuCommandEncoderBeginComputePass(_encoder, null);
+        WGPUComputePassDescriptor descriptor = default;
+        WGPUPassTimestampWrites timestamps = default;
+        if (_timings is not null)
+        {
+            timestamps = _timings.BeginPass(0, 0, compute: true);
+            descriptor.timestampWrites = &timestamps;
+        }
+
+        WGPUComputePassEncoderImpl* pass = WGPU.wgpuCommandEncoderBeginComputePass(_encoder, &descriptor);
         if (pass == null)
         {
             throw new InvalidOperationException("WebGPU compute pass creation failed.");
@@ -151,6 +185,7 @@ internal sealed unsafe partial class WgpuCommandBuffer
 
     private void FinishNative()
     {
+        _timings?.Resolve(_encoder);
         _command = WGPU.wgpuCommandEncoderFinish(_encoder, null);
         if (_command == null)
         {
@@ -180,6 +215,8 @@ internal sealed unsafe partial class WgpuCommandBuffer
 
     private void DisposeNative()
     {
+        _timings?.Dispose();
+        _timings = null;
         if (_encoder != null)
         {
             WGPU.wgpuCommandEncoderRelease(_encoder);

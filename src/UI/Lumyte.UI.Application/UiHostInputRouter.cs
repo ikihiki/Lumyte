@@ -1,6 +1,7 @@
 using System.Numerics;
 using Lumyte.Input;
 using Lumyte.Input.Abstractions;
+using Lumyte.Mathematics.Geometry;
 using Lumyte.Platform.Abstractions;
 using Lumyte.Windowing;
 using Lumyte.Windowing.Abstractions;
@@ -170,6 +171,28 @@ internal sealed class UiHostInputRouter
             return PointerEvent(input, 0, 0, UiPointerPhase.Move, move.Position);
         }
 
+        if (input.Data is MouseWheelData wheel)
+        {
+            if (origin is not InputWindowId wheelOrigin || input.Capture is null
+                || !_positions.TryGetValue((input.DeviceId, wheelOrigin), out (Vector2 Position, InputCaptureStamp? Capture, ulong Sequence) position)
+                || position.Capture != input.Capture || input.Sequence - position.Sequence != 1)
+            {
+                return false;
+            }
+
+            Target? selected = Select(wheelOrigin, position.Position);
+            if (selected is null || !Live(selected))
+            {
+                return false;
+            }
+
+            (Vector2 local, bool inside) = Local(selected, position.Position);
+            Vector2 delta = new(
+                (float)Math.Clamp(-(double)wheel.Delta.X * 40, -float.MaxValue, float.MaxValue),
+                (float)Math.Clamp(-(double)wheel.Delta.Y * 40, -float.MaxValue, float.MaxValue));
+            return inside && Deliver(selected, new UiWheelInput(local, delta));
+        }
+
         if (input.Data is MouseButtonData mouse)
         {
             HashSet<MouseButton> buttons = _mouseButtons.GetValueOrDefault(input.DeviceId) ?? [];
@@ -256,11 +279,11 @@ internal sealed class UiHostInputRouter
     {
         if (target.Node is null)
         {
-            return (point, point.X >= 0 && point.Y >= 0 && point.X < target.Window.State.ClientSize.X && point.Y < target.Window.State.ClientSize.Y);
+            return (point, Bounds2D<float>.FromOriginSize(0, 0, target.Window.State.ClientSize.X, target.Window.State.ClientSize.Y).Contains(point.X, point.Y));
         }
 
         (Vector2 origin, Lumyte.Graphics.Drawing2D.Rect2D clip) = UiHostDrawing.Geometry(target.Node);
-        return (point - origin, point.X >= clip.X && point.Y >= clip.Y && point.X < clip.X + clip.Width && point.Y < clip.Y + clip.Height);
+        return (point - origin, Bounds2D<float>.FromOriginSize(clip.X, clip.Y, clip.Width, clip.Height).Contains(point.X, point.Y));
     }
 
     private bool Live(Target target) => UiHostDrawing.Drawable(target.Window.State) && _map.TryGetInputWindowId(target.Window.Id, out InputWindowId id) && id == target.Origin && (target.Node is null || (target.Node.IsEffectivelyVisible && target.Node.Lifetime == WindowLifetime.Open));
@@ -316,7 +339,7 @@ internal sealed class UiHostInputRouter
                     {
                         (Vector2 local, bool visible) = Local(owner, position);
                         UiPointerPhase delivered = phase == UiPointerPhase.Up && !visible ? UiPointerPhase.Cancel : phase;
-                        Deliver(owner, new UiPointerInput(pointer.Id, delivered, visible ? local : new(-1, -1)));
+                        Deliver(owner, new UiPointerInput(pointer.Id, delivered, phase == UiPointerPhase.Move || visible ? local : new(-1, -1)) { Device = kind == 1 ? UiPointerDevice.Touch : kind == 2 ? UiPointerDevice.Pen : UiPointerDevice.Mouse });
                     }
                 }
             }
@@ -366,7 +389,7 @@ internal sealed class UiHostInputRouter
         bool consumed;
         try
         {
-            consumed = Deliver(selected, new UiPointerInput(pointer.Id, phase, point));
+            consumed = Deliver(selected, new UiPointerInput(pointer.Id, phase, point) { Device = kind == 1 ? UiPointerDevice.Touch : kind == 2 ? UiPointerDevice.Pen : UiPointerDevice.Mouse });
         }
         catch
         {

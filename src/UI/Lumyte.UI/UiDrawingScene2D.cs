@@ -1,5 +1,6 @@
 using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
+using Lumyte.Mathematics.Colors;
 
 namespace Lumyte.UI;
 
@@ -19,6 +20,7 @@ public sealed class UiDrawingScene2D : IDisposable
     private Vector2? _viewport;
     private bool _disposed;
     private bool _updating;
+    private bool _imageLayersEnabled;
 
     /// <summary>Initializes a new instance of the <see cref="UiDrawingScene2D"/> class.Creates an adapter without taking ownership of the surface.</summary>
     /// <param name="surface">The existing mounted UI surface.</param>
@@ -35,6 +37,8 @@ public sealed class UiDrawingScene2D : IDisposable
 
     /// <summary>Gets the number of local or opaque recordings performed by the last successful update.</summary>
     public int LastRecordingCount { get; private set; }
+
+    internal Dictionary<DrawingNodeId2D, IUiImageLayerSource> ImageLayers { get; } = [];
 
     /// <summary>Applies pending layout and synchronizes visible elements in their existing painter order.</summary>
     /// <remarks>A live scene borrow rejects this operation before layout or custom drawing runs.</remarks>
@@ -63,10 +67,11 @@ public sealed class UiDrawingScene2D : IDisposable
 
         _scene.Dispose();
         _placements.Clear();
+        ImageLayers.Clear();
         _disposed = true;
     }
 
-    internal void UpdatePrepared() => UpdateCore(true);
+    internal void UpdatePrepared(bool imageLayers = false) => UpdateCore(true, imageLayers);
 
     private static Path2D RectangleClip(Vector2 size)
     {
@@ -79,79 +84,91 @@ public sealed class UiDrawingScene2D : IDisposable
         return path.Build();
     }
 
-    private void UpdateCore(bool prepared)
+    private void UpdateCore(bool prepared, bool imageLayers = false)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_updating)
-        {
-            throw new InvalidOperationException("Retained drawing updates cannot be reentered.");
-        }
-
-        // Even an unchanged root transform validates exclusive write access before user callbacks.
-        _scene.SetTransform(_scene.Root, Matrix3x2.Identity);
-        _updating = true;
+        using UiProfiling.Scope? profile = UiProfiling.Begin(6);
         try
         {
-            if (!prepared)
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_updating)
             {
-                _surface.ValidateRetainedDrawingDependencies();
-                _surface.UpdateLayout();
+                throw new InvalidOperationException("Retained drawing updates cannot be reentered.");
             }
 
-            UiElement root = _surface.RootElement;
-            int recordings = 0;
-            if (_surface.RequiresOpaqueDrawing)
+            // Even an unchanged root transform validates exclusive write access before user callbacks.
+            _scene.SetTransform(_scene.Root, Matrix3x2.Identity);
+            _updating = true;
+            try
             {
-                ClearPlacements();
-                _scene.SetClip(_scene.Root, null);
-                _viewport = null;
-                var canvas = new Canvas2D();
-                canvas.Begin();
-                _surface.Record(canvas);
-                DrawList2D content = canvas.End();
-                if (_opaque is { } opaque)
+                if (!prepared)
                 {
-                    _scene.ReplaceContent(opaque, content);
-                }
-                else
-                {
-                    _opaque = _scene.Insert(_scene.Root, 0, content);
+                    _surface.ValidateRetainedDrawingDependencies();
+                    _surface.UpdateLayout();
                 }
 
-                LastRecordingCount = 1;
-                return;
-            }
+                _imageLayersEnabled = imageLayers;
+                ImageLayers.Clear();
+                UiElement root = _surface.RootElement;
+                int recordings = 0;
+                if (_surface.RequiresOpaqueDrawing)
+                {
+                    ClearPlacements();
+                    _scene.SetClip(_scene.Root, null);
+                    _viewport = null;
+                    var canvas = new Canvas2D();
+                    canvas.Begin();
+                    _surface.Record(canvas);
+                    DrawList2D content = canvas.End();
+                    if (_opaque is { } opaque)
+                    {
+                        _scene.ReplaceContent(opaque, content);
+                    }
+                    else
+                    {
+                        _opaque = _scene.Insert(_scene.Root, 0, content);
+                    }
 
-            if (_opaque is { } previous)
+                    UiProfiling.Add(6, 601);
+                    LastRecordingCount = 1;
+                    return;
+                }
+
+                if (_opaque is { } previous)
+                {
+                    _scene.Remove(previous);
+                    _opaque = null;
+                }
+
+                Vector2 viewport = _surface.DrawingViewport;
+                if (_viewport != viewport)
+                {
+                    _scene.SetClip(_scene.Root, RectangleClip(viewport));
+                    _viewport = viewport;
+                }
+
+                var visited = new HashSet<UiElement>(ReferenceEqualityComparer.Instance);
+                if (viewport.X > 0 && viewport.Y > 0)
+                {
+                    Synchronize(root, _scene.Root, 0, visited, ref recordings);
+                }
+
+                // Detach stale groups only after all surviving identities have moved to their new parents.
+                foreach (UiElement stale in _placements.Keys.Where(element => !visited.Contains(element)).ToArray())
+                {
+                    RemovePlacement(stale);
+                }
+
+                LastRecordingCount = recordings;
+            }
+            finally
             {
-                _scene.Remove(previous);
-                _opaque = null;
+                _updating = false;
             }
-
-            Vector2 viewport = _surface.DrawingViewport;
-            if (_viewport != viewport)
-            {
-                _scene.SetClip(_scene.Root, RectangleClip(viewport));
-                _viewport = viewport;
-            }
-
-            var visited = new HashSet<UiElement>(ReferenceEqualityComparer.Instance);
-            if (viewport.X > 0 && viewport.Y > 0)
-            {
-                Synchronize(root, _scene.Root, 0, visited, ref recordings);
-            }
-
-            // Detach stale groups only after all surviving identities have moved to their new parents.
-            foreach (UiElement stale in _placements.Keys.Where(element => !visited.Contains(element)).ToArray())
-            {
-                RemovePlacement(stale);
-            }
-
-            LastRecordingCount = recordings;
         }
-        finally
+        catch (Exception error)
         {
-            _updating = false;
+            profile?.Fail(error);
+            throw;
         }
     }
 
@@ -177,6 +194,7 @@ public sealed class UiDrawingScene2D : IDisposable
 
         placement.Parent = parent;
         Vector2 offset = new(element.Bounds.X, element.Bounds.Y);
+        offset = UiLayoutMath.Add(offset, element.Parent?.ContentOffset ?? Vector2.Zero);
         if (placement.Offset != offset)
         {
             _scene.SetTransform(placement.Group, Matrix3x2.CreateTranslation(offset));
@@ -190,13 +208,25 @@ public sealed class UiDrawingScene2D : IDisposable
             placement.Clipped = element.Widget.ClipToBounds;
         }
 
-        if (!placement.Recorded || !split || !element.CanCacheRetainedDrawing
+        IUiImageLayerSource? layer = _imageLayersEnabled && element is IUiImageLayerSource { ImageLayerKey: not null } source ? source : null;
+        if (!placement.Recorded || placement.Layered != (layer is not null) || !split || !element.CanCacheRetainedDrawing
             || placement.VisualRevision != element.VisualRevision || placement.Size != element.Size
+            || placement.ModifierGeometryRevision != element.ModifierGeometryRevision
             || !ReferenceEquals(placement.Configuration, element.Widget)
             || (element is RectangleElement && placement.Fill != ((Compose.Definitions.Rectangle)element.Widget).Fill))
         {
-            DrawList2D recording = _surface.RecordDrawingFragment(element, split);
-            DrawList2D content = recording;
+            DrawList2D content;
+            element.IsRecordingImageLayer = layer is not null;
+            try
+            {
+                content = _surface.RecordDrawingFragment(element, split);
+            }
+            finally
+            {
+                element.IsRecordingImageLayer = false;
+            }
+
+            placement.Layered = layer is not null;
             if (placement.Content is { } node)
             {
                 _scene.ReplaceContent(node, content);
@@ -213,9 +243,20 @@ public sealed class UiDrawingScene2D : IDisposable
             }
 
             placement.VisualRevision = element.VisualRevision;
+            placement.ModifierGeometryRevision = element.ModifierGeometryRevision;
             placement.Size = element.Size;
             placement.Recorded = true;
             recordings++;
+            UiProfiling.Add(6, 601);
+        }
+        else
+        {
+            UiProfiling.Add(6, 602);
+        }
+
+        if (layer is not null)
+        {
+            ImageLayers.Add(placement.Content!.Value, layer);
         }
 
         if (split)
@@ -290,11 +331,15 @@ public sealed class UiDrawingScene2D : IDisposable
 
         internal bool Recorded { get; set; }
 
+        internal bool Layered { get; set; }
+
         internal Compose.Definitions.Widget? Configuration { get; set; }
 
-        internal Color2D Fill { get; set; }
+        internal SRgba<float> Fill { get; set; }
 
         internal ulong VisualRevision { get; set; }
+
+        internal ulong ModifierGeometryRevision { get; set; }
 
         internal Vector2 Size { get; set; }
 

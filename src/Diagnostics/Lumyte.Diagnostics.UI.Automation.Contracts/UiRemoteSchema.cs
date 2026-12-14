@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace Lumyte.Diagnostics.UI.Automation.Contracts;
 
-/// <summary>Validates and normalizes the closed version-one UI wire schema.</summary>
+/// <summary>Validates and normalizes the closed versioned UI wire schema.</summary>
 public static class UiRemoteSchema
 {
     private static readonly HashSet<string> _keys = new(StringComparer.Ordinal)
@@ -142,29 +142,50 @@ public static class UiRemoteSchema
         using var document = JsonDocument.Parse(json, new() { MaxDepth = 16 });
         RejectDuplicates(document.RootElement);
         UiRemotePlan plan = JsonSerializer.Deserialize(json, UiAutomationJsonContext.Default.UiRemotePlan) ?? throw new JsonException("Missing plan.");
-        Require(plan.SchemaVersion is >= 1 and <= 3 && plan.Locator is not null && plan.Kind is "click" or "focus" or "press" or "count" or "expect" or "snapshot" or "screenshot" or "fill" or "expect-value" or "ime-candidates" or "ime-select" or "ime-page" or "ime-finalize" or "ime-abort");
+        Require(plan.SchemaVersion is >= 1 and <= 12 && plan.Locator is not null && plan.Kind is "click" or "focus" or "press" or "count" or "expect" or "snapshot" or "screenshot" or "fill" or "expect-value" or "ime-candidates" or "ime-select" or "ime-page" or "ime-finalize" or "ime-abort" or "check" or "uncheck" or "select-option" or "scroll" or "set-value" or "set-range" or "expand" or "collapse" or "bring-item");
         Require(plan.SchemaVersion >= 2 || !document.RootElement.TryGetProperty("text", out _));
-        Require(plan.SchemaVersion == 3 || (!document.RootElement.TryGetProperty("candidate", out _) && !document.RootElement.TryGetProperty("candidateIndex", out _)));
+        Require(plan.SchemaVersion >= 3 || (!document.RootElement.TryGetProperty("candidate", out _) && !document.RootElement.TryGetProperty("candidateIndex", out _)));
         Require(plan.Kind is "snapshot" or "screenshot" or "ime-candidates" or "ime-select" or "ime-page" or "ime-finalize" or "ime-abort" ? plan.Locator.Length == 0 : plan.Locator.Length is >= 1 and <= 8);
         Require(plan.SchemaVersion >= 2 || plan.Locator.All(step => step?.Role is not ("textbox" or "ime-candidates")));
-        Require(plan.SchemaVersion == 3 || plan.Locator.All(step => step?.Role != "ime-candidates"));
+        Require(plan.SchemaVersion >= 3 || plan.Locator.All(step => step?.Role != "ime-candidates"));
+        Require(plan.SchemaVersion >= 4 || plan.Locator.All(step => step?.Role is not ("togglebutton" or "checkbox" or "switch" or "radiogroup" or "radiobutton")));
+        Require(plan.SchemaVersion >= 6 || (plan.Locator.All(step => step?.Role is not ("slider" or "rangeslider"))
+            && plan.Kind is not ("set-value" or "set-range") && !document.RootElement.TryGetProperty("numericValue", out _) && !document.RootElement.TryGetProperty("numericUpper", out _)));
+        Require(plan.SchemaVersion >= 7 || plan.Locator.All(step => step?.Role is not ("listbox" or "listitem" or "combobox")));
+        Require(plan.SchemaVersion >= 8 || plan.Locator.All(step => step?.Role is not ("tabview" or "tabitem" or "expander")));
+        Require(plan.SchemaVersion >= 12 || plan.Locator.All(step => step?.Role is not ("datagrid" or "gridrow" or "gridcell") && step?.Kind != "column-key"));
+        Require(plan.SchemaVersion >= 11 || plan.Locator.All(step => step?.Role is not ("tree" or "treeitem")));
+        Require(plan.SchemaVersion >= 9 || plan.Locator.All(step => step?.Role is not ("menu" or "menuitem" or "tooltip")));
+        Require(plan.SchemaVersion >= 8 || plan.Kind is not ("expand" or "collapse"));
+        Require(plan.SchemaVersion >= 10 || (plan.Kind != "bring-item" && plan.Locator.All(step => step?.Kind != "item-key")));
+        Require(plan.Locator.Count(step => step?.Kind == "item-key") <= 1 && plan.Locator.FirstOrDefault()?.Kind != "item-key");
+        Require(plan.Kind != "bring-item" || plan.Locator.Any(step => step?.Kind == "item-key"));
+        Require(plan.Locator.Count(step => step?.Kind == "column-key") <= 1 && (!plan.Locator.Any(step => step?.Kind == "column-key") || (Array.FindIndex(plan.Locator, step => step?.Kind == "column-key") > Array.FindIndex(plan.Locator, step => step?.Kind == "item-key") && plan.Locator.Any(step => step?.Kind == "item-key"))));
+        bool numericOperation = plan.Kind is "set-value" or "set-range";
+        Require(numericOperation ? plan.NumericValue is { } number && double.IsFinite(number) : plan.NumericValue is null);
+        Require(plan.Kind == "set-range" ? plan.NumericUpper is { } upper && double.IsFinite(upper) && plan.NumericValue <= upper : plan.NumericUpper is null);
         foreach (UiRemoteLocatorStep step in plan.Locator)
         {
             Require(step is not null);
-            if (step.Kind == "test-id")
+            if (step.Kind is "test-id" or "item-key" or "column-key")
             {
-                Require(!string.IsNullOrWhiteSpace(step.Value) && step.Value.Length <= 256 && step.Role is null && step.Name is null && !step.IncludeHidden);
+                Require((step.Kind is "item-key" or "column-key" ? !string.IsNullOrEmpty(step.Value) : !string.IsNullOrWhiteSpace(step.Value)) && step.Value.Length <= 256 && step.Role is null && step.Name is null && !step.IncludeHidden);
             }
             else
             {
-                Require(step.Kind == "role" && step.Role is "button" or "group" or "textbox" or "ime-candidates" && step.Value is null && (step.Name is null || step.Name.Length <= 256));
+                Require(step.Kind == "role" && step.Role is "button" or "group" or "textbox" or "ime-candidates" or "text" or "image" or "icon" or "progressbar" or "busyindicator" or "togglebutton" or "checkbox" or "switch" or "radiogroup" or "radiobutton" or "slider" or "rangeslider" or "listbox" or "listitem" or "combobox" or "tabview" or "tabitem" or "expander" or "menu" or "menuitem" or "tooltip" or "tree" or "treeitem" or "datagrid" or "gridrow" or "gridcell" && step.Value is null && (step.Name is null || step.Name.Length <= 256));
             }
         }
 
-        Require(plan.Kind == "click" || plan.Position is null);
+        Require(plan.SchemaVersion >= 4 || (!document.RootElement.TryGetProperty("optionKey", out _) && plan.Kind is not ("check" or "uncheck" or "select-option")));
+        Require(plan.Kind == "select-option" ? !string.IsNullOrWhiteSpace(plan.OptionKey) && plan.OptionKey.Length <= 256 : plan.OptionKey is null);
+
+        Require(plan.SchemaVersion >= 5 || plan.Kind != "scroll");
+        Require(plan.Kind != "scroll" || plan.Position is not null);
+        Require(plan.Kind is "click" or "scroll" || plan.Position is null);
         if (plan.Position is { } position)
         {
-            Require(double.IsFinite(position.X) && double.IsFinite(position.Y) && float.IsFinite((float)position.X) && float.IsFinite((float)position.Y) && position.X >= 0 && position.Y >= 0);
+            Require(double.IsFinite(position.X) && double.IsFinite(position.Y) && float.IsFinite((float)position.X) && float.IsFinite((float)position.Y) && (plan.Kind == "scroll" || (position.X >= 0 && position.Y >= 0)));
         }
 
         if (plan.Kind == "press")
@@ -191,7 +212,7 @@ public static class UiRemoteSchema
 
         bool textOperation = plan.Kind is "fill" or "expect-value";
         bool candidateAction = plan.Kind is "ime-select" or "ime-page" or "ime-finalize" or "ime-abort";
-        Require((plan.SchemaVersion >= 2 || (!textOperation && plan.Text is null)) && (plan.SchemaVersion == 3 || (!candidateAction && plan.Kind != "ime-candidates" && plan.Candidate is null && plan.CandidateIndex is null)));
+        Require((plan.SchemaVersion >= 2 || (!textOperation && plan.Text is null)) && (plan.SchemaVersion >= 3 || (!candidateAction && plan.Kind != "ime-candidates" && plan.Candidate is null && plan.CandidateIndex is null)));
         Require(textOperation ? plan.Text is not null && plan.Text.Length <= 32768 : plan.Text is null);
         if (plan.Text is { } text)
         {
@@ -223,7 +244,7 @@ public static class UiRemoteSchema
     /// <summary>Tests whether a plan can send input.</summary>
     /// <param name="plan">A validated plan.</param>
     /// <returns>Whether input authority is required.</returns>
-    public static bool IsAction(UiRemotePlan plan) => plan.Kind is "click" or "focus" or "press" or "fill" or "ime-select" or "ime-page" or "ime-finalize" or "ime-abort";
+    public static bool IsAction(UiRemotePlan plan) => plan.Kind is "click" or "focus" or "press" or "fill" or "ime-select" or "ime-page" or "ime-finalize" or "ime-abort" or "check" or "uncheck" or "select-option" or "scroll" or "set-value" or "set-range" or "expand" or "collapse" or "bring-item";
 
     private static bool Counter(string value) => value is not null && value.Length <= 20 && ulong.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out ulong parsed) && parsed != 0 && parsed.ToString(System.Globalization.CultureInfo.InvariantCulture) == value;
 

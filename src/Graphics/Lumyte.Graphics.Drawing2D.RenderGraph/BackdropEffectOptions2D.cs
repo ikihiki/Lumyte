@@ -9,5 +9,8 @@ public sealed record BackdropEffectOptions2D
     public required Rect2D OutputBounds { get; init; }
 
     /// <summary>Gets the effect subgraph callback evaluated against the preceding background snapshot.</summary>
-    public required Func<ImageEffectSubgraph, EffectImage> Effects { get; init; }
+    public Func<ImageEffectSubgraph, EffectImage>? Effects { get; init; }
+
+    /// <summary>Gets the reusable single-source effect declaration for template mode; mutually exclusive with Effects.</summary>
+    public ImageEffectPipeline? PipelineEffects { get; init; }
 }

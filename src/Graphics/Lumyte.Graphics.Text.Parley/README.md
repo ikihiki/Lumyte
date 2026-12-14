@@ -9,6 +9,7 @@ C#とRustのC ABIは[csbindgen](https://github.com/Cysharp/csbindgen)で生成�
 ```csharp
 using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
+using Lumyte.Mathematics.Colors;
 using Lumyte.Graphics.Text;
 using Lumyte.Graphics.Text.Parley;
 
@@ -53,6 +54,26 @@ engineをDisposeした後も描画でき、[共通Text](../Lumyte.Graphics.Text/
 `DistanceFieldText2D.CreateAsync`へ渡してMSDF/MTSDF atlasを作ることもできます。
 カラーglyphは距離場へ符号化せず、vector paint graphを保持します。
 
+## Unicode範囲MTSDFのフォント登録
+
+Unicode範囲の輪郭供給元は、親のshaping engineから独立したimmutableなフォントsnapshotを保持します。
+親engineをDisposeした後も、未取得のUnicode範囲を読み出せます。
+範囲ごとにnative engineを作ってfontを再登録する代わりに、同じsnapshotの登録済みcontextを内部poolから排他的に借ります。
+Locale・OpenType feature・可変軸は各呼び出しの設定を使い、同名の別fontはsnapshotの参照identityで区別します。
+Textが所有する既定32 scalarのMTSDF block、固定セル、16byte key、通常の2D packet命令は変わりません。
+
+poolはプロセス内で共有し、利用中を含むcontext数は4、保持するfontの入力payload合計は64 MiBを上限とします。
+このbyte数はnative heapやmanaged heapの実測量ではありません。登録時のコピーやlayout cacheの使用量は別に存在します。
+利用中のcontextは回収せず、空きがなければ返却まで待ちます。未使用contextはLRUで回収します。
+保持上限より大きいfontは一時contextで処理して返却時に破棄し、context数の上限は同様に適用します。
+native/managed側のlayout cacheが増え続けないよう、contextは256回の範囲取得後にも再作成します。
+供給元ごとの完成済みCPU範囲cacheは従来どおり256件です。範囲取得に失敗したcontextは再利用しません。
+呼び出し元が非同期待機を取り消しても、実行中の共有生成ジョブや借用中のcontextを途中で破棄しません。
+
+登録・返却時の診断はEventSource `Lumyte-Text-Parley-Unicode` のevent 1で取得できます。
+`operation`は1が登録、2が返却です。累積の`registrations`・`cacheHits`・`evictions`と、
+`contexts`・`activeContexts`・`retainedFontBytes`を出力します。診断無効時はファイル出力を行いません。
+
 ## スタイル・OpenType機能・可変軸
 
 `TextRuns`ではfont・size・weight・italic・装飾・paintを範囲ごとに上書きできます。
@@ -60,7 +81,7 @@ engineをDisposeした後も描画でき、[共通Text](../Lumyte.Graphics.Text/
 ```csharp
 var accent = PaintGraph2D.LinearGradient(
     new Vector2(0, 0), new Vector2(150, 0),
-    [new(0, new Color2D(0.1f, 0.3f, 1, 1)), new(1, new Color2D(0.8f, 0.1f, 0.5f, 1))]);
+    [new(0, new SRgba<float>(0.1f, 0.3f, 1, 1)), new(1, new SRgba<float>(0.8f, 0.1f, 0.5f, 1))]);
 var styled = options with
 {
     TextRuns = [new ParleyTextRun2D
@@ -169,8 +190,8 @@ dotnet run --project build -c Release -- --target Test --project tests/Graphics/
 Parleyだけのnative成果物やtoolchain準備も同じ入口から実行できます。
 
 ```sh
-dotnet run --project build -c Release -- --target SetupParleyNative
-dotnet run --project build -c Release -- --target ParleyNative
+dotnet run --project build -c Release -- --target Setup --setup-tool parley
+dotnet run --project build -c Release -- --target Native --native-backend parley
 ```
 
 C#プロジェクトを直接`dotnet build`した場合も、`ParleyNative.targets`が共通runnerのleaf targetを呼びます。
@@ -207,7 +228,7 @@ CIでは全4環境の検証後にnative artifactを集め、Browserのpublish前
 他のライブラリだけをpackする場合は`--skip-parley-package`を使えます。
 
 このNuGetはnative用で、Browserの静的リンク用packageではありません。
-Browserではソースprojectを参照し、下記の`ParleyBrowser.targets`と共通runnerの`Publish`／`TestWasm`を使用します。
+Browserではソースprojectを参照し、下記の`ParleyBrowser.targets`と共通runnerの`Publish`／`Test --suite wasm`を使用します。
 native用managed出力とBrowser用のP/Invoke module名を混在させないでください。
 
 ### C ABIとBrowserへの接続
@@ -238,7 +259,7 @@ Browserアプリは`ParleyBrowser.targets`をimportし、ParleyへのProjectRefe
 Browserではこの名前を使い、.NETの静的P/Invoke tableからリンク済みのライブラリを解決します。
 `wasm32-unknown-unknown`のコンパイル成功と、この.NET Browser接続の成功を区別してください。
 wasm-toolsは固定SDKと同じworkload-setから導入し、暗黙に最新のworkloadを選びません。
-具体的なpublish・起動手順は[Parley Browserサンプル](../../../samples/Lumyte.Graphics.Text.Parley.Browser.Sample/README.md)を参照してください。
+具体的なpublish・起動手順は[Parley Browserサンプル](../../../docs/features/graphics/text-browser.md)を参照してください。
 
 ## 対応範囲と配布条件
 
@@ -253,13 +274,13 @@ C#からnativeを通す回帰テストと、Rust shimのテストは次のよう
 
 ```sh
 dotnet run --project build -c Release -- --target Test --project tests/Graphics/Lumyte.Graphics.Text.Parley.Tests
-dotnet run --project build -c Release -- --target TestRust
+dotnet run --project build -c Release -- --target Test --suite rust
 ```
 
 toolchainやビルドtargetの引数は[ビルド手順](../../../build/README.md)を参照してください。
 
 2026-10-27にLinux x64でC#の90ケース、Rustの13テストと警告をエラーにしたclippyが成功しました。
-[Browserサンプル](../../../samples/Lumyte.Graphics.Text.Parley.Browser.Sample/README.md)は
+[Browserサンプル](../../../docs/features/graphics/text-browser.md)は
 .NET Browser WASMのpublish・静的リンク後、headless ChromiumのWebGPUで実行しました。
 合字、日本語fallback、bidi cluster、折り返し、MSDF/MTSDFの4倍拡大時の穴、
 COLR v1のgradient・multiplyと半透明／gradient currentColorをGPU読み戻しで確認しています。

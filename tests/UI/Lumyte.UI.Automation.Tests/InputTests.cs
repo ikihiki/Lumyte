@@ -8,6 +8,35 @@ namespace Lumyte.UI.Automation.Tests;
 /// <summary>Checks normal pointer/key series, actionability and exception cleanup without callback retries.</summary>
 public sealed class InputTests
 {
+    /// <summary>Ordinary content children remain legitimate wheel hits, without Click capability.</summary>
+    /// <returns>The asynchronous check.</returns>
+    [Fact]
+    public async Task ScrollUsesChildHitWithoutActivationCapabilityAsync()
+    {
+        using var controller = new ScrollController();
+        await using var fixture = new Fixture(ScrollView(controller: controller, testId: "viewport")[Rectangle(width: 100, height: 300)]);
+        await fixture.Page.GetByTestId("viewport").ScrollAsync(new(0, 30));
+        Assert.Equal(30, controller.Offset);
+        Assert.Single(fixture.Host.Sent.OfType<UiWheelInput>());
+    }
+
+    /// <summary>Wheel input cannot escape into an occluding sibling viewport.</summary>
+    /// <returns>The asynchronous check.</returns>
+    [Fact]
+    public async Task ScrollRejectsOccludingSiblingAsync()
+    {
+        using var target = new ScrollController();
+        using var occluder = new ScrollController();
+        await using var fixture = new Fixture(Panel()[ScrollView(controller: target, testId: "target", width: 100, height: 80)[SizedBox(height: 300)], ScrollView(controller: occluder, width: 100, height: 80)[SizedBox(width: 100, height: 300)]]);
+        UiAutomationNode requested = (await fixture.Page.SnapshotAsync()).Nodes.Single(node => node.TestId == "target");
+        Assert.True(requested.ActionableBounds.Width > 0);
+        Assert.True(requested.ActionableBounds.Height > 0);
+        await Assert.ThrowsAsync<UiAutomationException>(() => fixture.Page.GetByTestId("target").ScrollAsync(new(0, 30)));
+        Assert.Equal(0, target.Offset);
+        Assert.Equal(0, occluder.Offset);
+        Assert.Empty(fixture.Host.Sent);
+    }
+
     /// <summary>Checks one stable click emits ordinary input in order and invokes the callback once.</summary>
     /// <param name="hasCallback">Whether a callback exists.</param>
     /// <returns>The asynchronous check.</returns>
@@ -27,6 +56,38 @@ public sealed class InputTests
         UiAutomationNode node = (await fixture.Page.SnapshotAsync()).Nodes.Single(node => node.TestId == "save");
         Assert.True(node.IsFocused);
         Assert.False(node.HasActivePress);
+    }
+
+    /// <summary>Checks asymmetric decoration never redirects automation into padding.</summary>
+    /// <returns>The asynchronous check.</returns>
+    [Fact]
+    public async Task DecoratedClickAgreesWithNormalPointerAsync()
+    {
+        int clicks = 0;
+        await using var fixture = new Fixture(Panel()[Button(testId: "decorated", width: 20, height: 10, onClick: () => clicks++, with: [Padding.Sides(60, 5, 0, 0), Border.Stroke(new(1, 0, 0, 1), 2)])]);
+        UiAutomationNode node = (await fixture.Page.SnapshotAsync()).Nodes.Single(n => n.TestId == "decorated");
+        Assert.Equal(new Vector2(62, 7), new(node.ContentBounds.X, node.ContentBounds.Y));
+        Assert.Null(fixture.Surface.ProbePointer(new(20, 8)).ActivationTarget);
+        Assert.Equal(node.Id, fixture.Surface.ProbePointer(new(65, 9)).ActivationTarget);
+        fixture.Surface.Dispatch(new UiPointerInput(90, UiPointerPhase.Down, new(20, 8)));
+        fixture.Surface.Dispatch(new UiPointerInput(90, UiPointerPhase.Up, new(20, 8)));
+        Assert.Equal(0, clicks);
+        await fixture.Page.GetByTestId("decorated").ClickAsync();
+        Assert.Equal(1, clicks);
+        Assert.All(fixture.Host.Sent.OfType<UiPointerInput>(), input => Assert.True(input.Position.X >= 62));
+    }
+
+    /// <summary>Checks zero body area cannot be activated through outer decoration.</summary>
+    /// <returns>The asynchronous check.</returns>
+    [Fact]
+    public async Task ZeroBodyCannotBeClickedThroughPaddingAsync()
+    {
+        int clicks = 0;
+        await using var fixture = new Fixture(Panel()[Button(testId: "zero", width: 0, height: 0, onClick: () => clicks++, with: [Padding.All(20)])]);
+        UiAutomationException error = await Assert.ThrowsAsync<UiAutomationException>(() => fixture.Page.GetByTestId("zero").ClickAsync(new() { Timeout = TimeSpan.FromMilliseconds(40) }));
+        Assert.Equal(UiAutomationFailureKind.Timeout, error.Kind);
+        Assert.Equal(0, clicks);
+        Assert.Empty(fixture.Host.Sent);
     }
 
     /// <summary>Checks action capabilities are not inferred from a role.</summary>

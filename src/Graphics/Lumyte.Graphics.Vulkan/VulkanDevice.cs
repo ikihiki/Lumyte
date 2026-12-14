@@ -7,7 +7,7 @@ using Silk.NET.Vulkan.Extensions.KHR;
 namespace Lumyte.Graphics.Vulkan;
 
 /// <summary>Owns a Vulkan 1.3 instance and logical device with cached capabilities.</summary>
-public sealed unsafe class VulkanDevice : IGraphicDevice, IDisposable
+public sealed unsafe partial class VulkanDevice : IGraphicDevice, IDisposable
 {
     private readonly Vk _api;
     private readonly Instance _instance;
@@ -16,19 +16,22 @@ public sealed unsafe class VulkanDevice : IGraphicDevice, IDisposable
     private readonly Queue _nativeQueue;
     private readonly VulkanPresentation? _presentation;
     private readonly GraphicsDeviceLifetime _lifetime;
+
     private bool _disposed;
 
-    private VulkanDevice(Vk api, Instance instance, Device device, PhysicalDevice physicalDevice, DeviceCaps caps, bool supportsCubeArrays, uint queueFamily, bool cacheGraphicsPipelines, VulkanPresentation? presentation = null)
+    private VulkanDevice(Vk api, Instance instance, Device device, PhysicalDevice physicalDevice, DeviceCaps caps, uint maxPushConstantsSize, bool supportsCubeArrays, uint queueFamily, bool cacheGraphicsPipelines, VulkanPresentation? presentation = null)
     {
         _lifetime = new(this);
         (_api, _instance, _device, Caps) = (api, instance, device, caps);
         _physicalDevice = physicalDevice;
         _presentation = presentation;
         SupportsCubeArrays = supportsCubeArrays;
+        MaxPushConstantsSize = maxPushConstantsSize;
         CacheGraphicsPipelines = cacheGraphicsPipelines;
         QueueFamily = queueFamily;
         api.GetDeviceQueue(device, queueFamily, 0, out _nativeQueue);
         Queue = new VulkanQueue(this);
+        Descriptors = new(this);
     }
 
     /// <inheritdoc />
@@ -37,6 +40,9 @@ public sealed unsafe class VulkanDevice : IGraphicDevice, IDisposable
         add => _lifetime.DeviceLost += value;
         remove => _lifetime.DeviceLost -= value;
     }
+
+    /// <inheritdoc />
+    public bool ValidationEnabled => false;
 
     /// <inheritdoc />
     public GraphicsDeviceStatus Status => _lifetime.Status;
@@ -50,13 +56,28 @@ public sealed unsafe class VulkanDevice : IGraphicDevice, IDisposable
     /// <summary>Gets the enabled capabilities and physical device limits captured during creation.</summary>
     public DeviceCaps Caps { get; }
 
+    /// <summary>Gets the physical device push-constant byte limit.</summary>
+    public uint MaxPushConstantsSize { get; }
+
+    internal VulkanDescriptorAllocator Descriptors { get; }
+
     internal bool CacheGraphicsPipelines { get; }
 
     internal uint QueueFamily { get; }
 
+    // vkQueueSubmit, vkQueuePresentKHR and vkDeviceWaitIdle require external
+    // synchronization on the same queue, including submissions from tile workers.
+    internal object QueueGate { get; } = new();
+
+    internal VulkanCompletionDispatcher Completions { get; } = new();
+
     internal Queue NativeQueue => _nativeQueue;
 
     internal bool SupportsCubeArrays { get; }
+
+    internal ExtMeshShader? MeshApi { get; private set; }
+
+    internal PhysicalDeviceMeshShaderPropertiesEXT MeshProperties { get; private set; }
 
     internal Vk Api => _api;
 
@@ -157,7 +178,8 @@ public sealed unsafe class VulkanDevice : IGraphicDevice, IDisposable
 
         try
         {
-            return new VulkanSurface(this, native);
+            var surface = new VulkanSurface(this, native);
+            return surface;
         }
         catch
         {
@@ -173,6 +195,14 @@ public sealed unsafe class VulkanDevice : IGraphicDevice, IDisposable
         ArgumentNullException.ThrowIfNull(desc);
         var program = new VulkanGraphicsPipeline(this, desc);
         return program;
+    }
+
+    /// <inheritdoc />
+    public IMeshPipeline CreateMeshPipeline(MeshPipelineDesc desc)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(desc);
+        return new VulkanMeshPipeline(this, desc);
     }
 
     /// <inheritdoc />
@@ -255,11 +285,27 @@ public sealed unsafe class VulkanDevice : IGraphicDevice, IDisposable
         return buffer;
     }
 
+    /// <summary>Creates raw unmanaged shader storage.</summary>
+    /// <typeparam name="T">The unmanaged element type.</typeparam>
+    /// <param name="artifact">The compiled shader artifact.</param>
+    /// <param name="count">The element count.</param>
+    /// <param name="memory">The memory preference.</param>
+    /// <param name="usage">The GPU usages; upload staging uses CopySource.</param>
+    /// <returns>The typed raw buffer, without conversion or dependency metadata.</returns>
+    public IGraphicsBuffer<T> CreateShaderDataBuffer<T>(ShaderArtifact artifact, ulong count, MemoryPreference memory = MemoryPreference.Automatic, BufferUsage usage = BufferUsage.ShaderRead | BufferUsage.CopyDestination)
+        where T : unmanaged
+    {
+        ArgumentNullException.ThrowIfNull(artifact);
+
+        return CreateBuffer<T>(new() { Count = count, Memory = memory, Usage = memory == MemoryPreference.Upload ? BufferUsage.CopySource : usage });
+    }
+
     /// <inheritdoc />
     public IGraphicsShaderDataBuffer<T> CreateShaderDataBuffer<T>(ShaderArtifact artifact, ulong count, MemoryPreference memory = MemoryPreference.Automatic)
-        where T : struct, IShaderData
+        where T : struct, IShaderArguments
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+
         ArgumentNullException.ThrowIfNull(artifact);
         var buffer = new VulkanShaderDataBuffer<T>(this, artifact, count, memory);
         return buffer;
@@ -314,7 +360,10 @@ public sealed unsafe class VulkanDevice : IGraphicDevice, IDisposable
             return;
         }
 
+        Completions.Dispose();
         _presentation?.Dispose();
+        Descriptors.Dispose();
+        MeshApi?.Dispose();
         _api.DestroyDevice(_device, null);
         _api.DestroyInstance(_instance, null);
         _api.Dispose();
@@ -326,7 +375,11 @@ public sealed unsafe class VulkanDevice : IGraphicDevice, IDisposable
     public ValueTask WaitForRetirementAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        Result result = _api.DeviceWaitIdle(_device);
+        Result result;
+        lock (QueueGate)
+        {
+            result = _api.DeviceWaitIdle(_device);
+        }
 
         // Vulkan permits child destruction after device loss; an explicit idle call
         // completes host synchronization and may itself report ERROR_DEVICE_LOST.
@@ -337,6 +390,8 @@ public sealed unsafe class VulkanDevice : IGraphicDevice, IDisposable
 
         return ValueTask.CompletedTask;
     }
+
+    internal void ReportCompletionLoss(string message) => _lifetime.ReportLossDeferred("VK_ERROR_DEVICE_LOST", message);
 
     internal void ReportLoss(string message) => _lifetime.ReportLoss("VK_ERROR_DEVICE_LOST", message);
 
@@ -388,7 +443,25 @@ public sealed unsafe class VulkanDevice : IGraphicDevice, IDisposable
             }
 
             PhysicalDevice physical = SelectPhysicalDevice(api, instance, desc.PhysicalDeviceIndex);
-            var properties13 = new PhysicalDeviceVulkan13Properties { SType = StructureType.PhysicalDeviceVulkan13Properties };
+            uint extensionCount = 0;
+            Check(api.EnumerateDeviceExtensionProperties(physical, (byte*)null, &extensionCount, null), "EnumerateDeviceExtensionProperties");
+            var availableExtensions = new ExtensionProperties[extensionCount];
+            fixed (ExtensionProperties* available = availableExtensions)
+            {
+                Check(api.EnumerateDeviceExtensionProperties(physical, (byte*)null, &extensionCount, available), "EnumerateDeviceExtensionProperties");
+            }
+
+            bool meshExtension = false;
+            for (int i = 0; i < availableExtensions.Length; i++)
+            {
+                fixed (byte* name = availableExtensions[i].ExtensionName)
+                {
+                    meshExtension |= SilkMarshal.PtrToString((nint)name) == "VK_EXT_mesh_shader";
+                }
+            }
+
+            var meshProperties = new PhysicalDeviceMeshShaderPropertiesEXT { SType = StructureType.PhysicalDeviceMeshShaderPropertiesExt };
+            var properties13 = new PhysicalDeviceVulkan13Properties { SType = StructureType.PhysicalDeviceVulkan13Properties, PNext = meshExtension ? &meshProperties : null };
             var properties = new PhysicalDeviceProperties2 { SType = StructureType.PhysicalDeviceProperties2, PNext = &properties13 };
             api.GetPhysicalDeviceProperties2(physical, &properties);
             if (properties.Properties.ApiVersion < Vk.Version13)
@@ -396,8 +469,9 @@ public sealed unsafe class VulkanDevice : IGraphicDevice, IDisposable
                 throw new NotSupportedException("The selected adapter must support Vulkan 1.3.");
             }
 
-            var supportedMaintenance = new PhysicalDeviceSwapchainMaintenance1FeaturesEXT { SType = StructureType.PhysicalDeviceSwapchainMaintenance1FeaturesExt };
-            var supported11 = new PhysicalDeviceVulkan11Features { SType = StructureType.PhysicalDeviceVulkan11Features, PNext = !presenting ? null : &supportedMaintenance };
+            var supportedMesh = new PhysicalDeviceMeshShaderFeaturesEXT { SType = StructureType.PhysicalDeviceMeshShaderFeaturesExt };
+            var supportedMaintenance = new PhysicalDeviceSwapchainMaintenance1FeaturesEXT { SType = StructureType.PhysicalDeviceSwapchainMaintenance1FeaturesExt, PNext = meshExtension ? &supportedMesh : null };
+            var supported11 = new PhysicalDeviceVulkan11Features { SType = StructureType.PhysicalDeviceVulkan11Features, PNext = presenting ? &supportedMaintenance : meshExtension ? &supportedMesh : null };
             var supported13 = new PhysicalDeviceVulkan13Features { SType = StructureType.PhysicalDeviceVulkan13Features, PNext = &supported11 };
             var supported = new PhysicalDeviceFeatures2 { SType = StructureType.PhysicalDeviceFeatures2, PNext = &supported13 };
             api.GetPhysicalDeviceFeatures2(physical, &supported);
@@ -415,15 +489,19 @@ public sealed unsafe class VulkanDevice : IGraphicDevice, IDisposable
             float priority = 1;
             var queueInfo = new DeviceQueueCreateInfo { SType = StructureType.DeviceQueueCreateInfo, QueueFamilyIndex = queueFamily, QueueCount = 1, PQueuePriorities = &priority };
             var enabled = new PhysicalDeviceFeatures { SamplerAnisotropy = supported.Features.SamplerAnisotropy, DepthBiasClamp = supported.Features.DepthBiasClamp, ImageCubeArray = supported.Features.ImageCubeArray, IndependentBlend = true, ShaderInt64 = true };
-            var enabledMaintenance = new PhysicalDeviceSwapchainMaintenance1FeaturesEXT { SType = StructureType.PhysicalDeviceSwapchainMaintenance1FeaturesExt, SwapchainMaintenance1 = true };
-            var enabled11 = new PhysicalDeviceVulkan11Features { SType = StructureType.PhysicalDeviceVulkan11Features, ShaderDrawParameters = true, PNext = !presenting ? null : &enabledMaintenance };
+            bool meshEnabled = meshExtension && supportedMesh.MeshShader;
+            bool taskEnabled = meshEnabled && supportedMesh.TaskShader;
+            var enabledMesh = new PhysicalDeviceMeshShaderFeaturesEXT { SType = StructureType.PhysicalDeviceMeshShaderFeaturesExt, MeshShader = meshEnabled, TaskShader = taskEnabled };
+            var enabledMaintenance = new PhysicalDeviceSwapchainMaintenance1FeaturesEXT { SType = StructureType.PhysicalDeviceSwapchainMaintenance1FeaturesExt, SwapchainMaintenance1 = true, PNext = meshEnabled ? &enabledMesh : null };
+            var enabled11 = new PhysicalDeviceVulkan11Features { SType = StructureType.PhysicalDeviceVulkan11Features, ShaderDrawParameters = true, PNext = presenting ? &enabledMaintenance : meshEnabled ? &enabledMesh : null };
             var enabled12 = new PhysicalDeviceVulkan12Features { SType = StructureType.PhysicalDeviceVulkan12Features, PNext = &enabled11, BufferDeviceAddress = true, RuntimeDescriptorArray = true, DescriptorBindingPartiallyBound = true, ShaderSampledImageArrayNonUniformIndexing = true };
             var enabled13 = new PhysicalDeviceVulkan13Features { SType = StructureType.PhysicalDeviceVulkan13Features, PNext = &enabled12, Maintenance4 = true, DynamicRendering = true, Synchronization2 = true };
-            string[] deviceExtensions = !presenting ? [] : ["VK_KHR_swapchain", "VK_EXT_swapchain_maintenance1"];
+            string[] deviceExtensions = (presenting ? new[] { "VK_KHR_swapchain", "VK_EXT_swapchain_maintenance1" } : Array.Empty<string>()).Concat(meshEnabled ? new[] { "VK_EXT_mesh_shader" } : Array.Empty<string>()).ToArray();
             deviceNames = deviceExtensions.Length == 0 ? 0 : SilkMarshal.StringArrayToPtr(deviceExtensions);
             var deviceInfo = new DeviceCreateInfo { EnabledExtensionCount = (uint)deviceExtensions.Length, PpEnabledExtensionNames = (byte**)deviceNames, SType = StructureType.DeviceCreateInfo, PNext = &enabled13, QueueCreateInfoCount = 1, PQueueCreateInfos = &queueInfo, PEnabledFeatures = &enabled };
             Check(api.CreateDevice(physical, &deviceInfo, null, &device), "CreateDevice");
             DeviceCaps caps = ReadCaps(properties.Properties.Limits, properties13.MaxBufferSize, enabled);
+            caps = WithMeshCaps(caps, meshProperties, meshEnabled, taskEnabled);
             VulkanPresentation? presentation = null;
             if (presenting)
             {
@@ -433,9 +511,25 @@ public sealed unsafe class VulkanDevice : IGraphicDevice, IDisposable
                 }
 
                 presentation = new(surfaceApi!, swapchainApi!, maintenanceApi!);
+
+                // Presentation-enabled devices use one graphics queue and an
+                // explicit swapchain-maintenance fence for each presented image.
+                caps = caps with { SupportsFrameOverlap = true, SupportsOrderedPresentation = true };
             }
 
-            return new VulkanDevice(api, instance, device, physical, caps, enabled.ImageCubeArray, queueFamily, desc.CacheGraphicsPipelines, presentation);
+            var owner = new VulkanDevice(api, instance, device, physical, caps, properties.Properties.Limits.MaxPushConstantsSize, enabled.ImageCubeArray, queueFamily, desc.CacheGraphicsPipelines, presentation);
+            owner.MeshProperties = meshProperties;
+            if (meshEnabled)
+            {
+                if (!api.TryGetDeviceExtension(instance, device, out ExtMeshShader meshApi))
+                {
+                    throw new NotSupportedException("Enabled VK_EXT_mesh_shader entry points are unavailable.");
+                }
+
+                owner.MeshApi = meshApi;
+            }
+
+            return owner;
         }
         catch
         {
@@ -529,12 +623,30 @@ public sealed unsafe class VulkanDevice : IGraphicDevice, IDisposable
         return new()
         {
             ShaderTarget = ShaderTarget.SpirV,
+            SupportsOrderedInstanceBlending = true,
+            SupportsNonUniformTextureIndexing = true,
+            ArgumentTableBindingLimits = new()
+            {
+                TextureSlots = Math.Min(limits.MaxPerStageDescriptorSampledImages, limits.MaxDescriptorSetSampledImages),
+                SamplerSlots = Math.Min(limits.MaxPerStageDescriptorSamplers, limits.MaxDescriptorSetSamplers),
+                DirectSlotBindings = true,
+                MinimumTextureBindings = 1,
+                MinimumSamplerBindings = 1,
+                TexturesPerDraw = Math.Min(limits.MaxPerStageDescriptorSampledImages, limits.MaxDescriptorSetSampledImages),
+                SamplersPerDraw = Math.Min(limits.MaxPerStageDescriptorSamplers, limits.MaxDescriptorSetSamplers),
+                CombinedBindings = limits.MaxPerStageResources,
+                ReservedBindings = 0,
+                SamplerBindingWeight = 0,
+                UsesBufferDeviceAddresses = true,
+                BufferBindingWeight = 0,
+                ColorAttachmentBindingWeight = 1,
+            },
             Features = features,
             MaxBufferSize = maxBufferSize,
             MaxStorageBufferBindingSize = Math.Min(limits.MaxStorageBufferRange, maxBufferSize),
             MaxTextureDimension2D = limits.MaxImageDimension2D,
             MaxTextureArrayLayers = limits.MaxImageArrayLayers,
-            MaxColorAttachments = limits.MaxColorAttachments,
+            MaxColorAttachments = Math.Min(limits.MaxColorAttachments, RenderStateKey.MaxColorTargets),
             MaxSampledTexturesPerStage = limits.MaxPerStageDescriptorSampledImages,
             MaxSamplersPerStage = limits.MaxPerStageDescriptorSamplers,
             MaxSamplerAnisotropy = enabled.SamplerAnisotropy ? checked((ushort)Math.Min(16, Math.Floor(limits.MaxSamplerAnisotropy))) : (ushort)1,

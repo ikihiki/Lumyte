@@ -1,6 +1,7 @@
 using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Text;
+using Lumyte.Mathematics.Colors;
 using Lumyte.TextEditing;
 using Lumyte.UI.Automation;
 using Lumyte.UI.TextEditing;
@@ -27,6 +28,8 @@ public sealed class UiApplicationWindowChrome
     private UiWindowBinding? _gripBinding;
     private UiPopupOwner? _headerOwner;
     private UiPopupOwner? _gripOwner;
+    private IDisposable? _headerScope;
+    private IDisposable? _gripScope;
     private UiApplicationAutomationHost? _headerHost;
     private UiApplicationAutomationHost? _gripHost;
     private Vector2 _position;
@@ -76,6 +79,8 @@ public sealed class UiApplicationWindowChrome
         Remember(_context.Windows.Place(_context.Window, Placement(_position)));
         _headerWindow = _context.Windows.Create(new(_context.Window, new(_size.X, TitleHeight), UiWindowRole.Tool, UiWindowInputMode.Interactive, Placement(_position - new Vector2(0, TitleHeight)), UiWindowPolicy.HostedOnly));
         _gripWindow = _context.Windows.Create(new(_context.Window, new(Math.Min(GripSize, _size.X), Math.Min(GripSize, _size.Y)), UiWindowRole.Tool, UiWindowInputMode.Interactive, Placement(_position + _size - Vector2.Min(new(GripSize), _size)), UiWindowPolicy.HostedOnly));
+        _headerScope = _application.Popups.RegisterLogicalChild(_headerWindow, _context.Window);
+        _gripScope = _application.Popups.RegisterLogicalChild(_gripWindow, _context.Window);
         _header = new(new HeaderRoot(this, _title, _context.TextLayoutProvider));
         _grip = new(new Motion(this, true));
         _headerBinding = await _context.Windows.BindPresentationAsync(_headerWindow, _header);
@@ -152,6 +157,11 @@ public sealed class UiApplicationWindowChrome
 
             _context.Windows.Release(window);
         }
+
+        _headerScope?.Dispose();
+        _headerScope = null;
+        _gripScope?.Dispose();
+        _gripScope = null;
     }
 
     internal void Advance()
@@ -267,10 +277,10 @@ public sealed class UiApplicationWindowChrome
 
         protected override void OnRecord(DrawingCanvas2D canvas)
         {
-            canvas.FillRect(new(0, 0, Size.X, Size.Y), IsPressed ? new Color2D(0.65f, 0.15f, 0.15f, 1) : new Color2D(0.3f, 0.3f, 0.35f, 1));
+            canvas.FillRect(new(0, 0, ContentSize.X, ContentSize.Y), IsPressed ? new SRgba<float>(0.65f, 0.15f, 0.15f, 1) : new SRgba<float>(0.3f, 0.3f, 0.35f, 1));
             var stroke = new StrokeStyle2D { Width = 2 };
-            canvas.DrawLine(new(Size.X * 0.3f, Size.Y * 0.3f), new(Size.X * 0.7f, Size.Y * 0.7f), new Color2D(1, 1, 1, 1), stroke);
-            canvas.DrawLine(new(Size.X * 0.7f, Size.Y * 0.3f), new(Size.X * 0.3f, Size.Y * 0.7f), new Color2D(1, 1, 1, 1), stroke);
+            canvas.DrawLine(new(ContentSize.X * 0.3f, ContentSize.Y * 0.3f), new(ContentSize.X * 0.7f, ContentSize.Y * 0.7f), new SRgba<float>(1, 1, 1, 1), stroke);
+            canvas.DrawLine(new(ContentSize.X * 0.7f, ContentSize.Y * 0.3f), new(ContentSize.X * 0.3f, ContentSize.Y * 0.7f), new SRgba<float>(1, 1, 1, 1), stroke);
         }
     }
 
@@ -389,7 +399,7 @@ public sealed class UiApplicationWindowChrome
 
         protected override void OnRecord(DrawingCanvas2D canvas)
         {
-            canvas.FillRect(new(0, 0, Size.X, Size.Y), new Color2D(0.2f, 0.25f, 0.35f, 1));
+            canvas.FillRect(new(0, 0, ContentSize.X, ContentSize.Y), new SRgba<float>(0.2f, 0.25f, 0.35f, 1));
             if (_caption is not null)
             {
                 canvas.Translate(new(4, 2));

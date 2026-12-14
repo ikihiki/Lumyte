@@ -2,10 +2,12 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <Description>UI application lifecycle, dispatcher, windows and standard frame coordination.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../Core/Lumyte.Mathematics/Lumyte.Mathematics.csproj" />
     <None Update="README.md" Pack="true" PackagePath="/" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.0" />
     <ProjectReference Include="../Lumyte.UI/Lumyte.UI.csproj" />
@@ -15,6 +17,7 @@
     <ProjectReference Include="../Lumyte.UI.Windowing.Automation/Lumyte.UI.Windowing.Automation.csproj" />
     <ProjectReference Include="../Lumyte.UI.TextEditing.Automation/Lumyte.UI.TextEditing.Automation.csproj" />
     <ProjectReference Include="../../Graphics/Lumyte.Graphics.Hosting/Lumyte.Graphics.Hosting.csproj" />
+    <ProjectReference Include="../../Graphics/Lumyte.Graphics.Drawing2D.RenderGraph/Lumyte.Graphics.Drawing2D.RenderGraph.csproj" />
     <ProjectReference Include="../../Graphics/Lumyte.Graphics.Drawing2D.DependencyInjection/Lumyte.Graphics.Drawing2D.DependencyInjection.csproj" />
     <ProjectReference Include="../../Graphics/Lumyte.Resources.Graphics/Lumyte.Resources.Graphics.csproj" />
     <ProjectReference Include="../../Core/Lumyte.Execution/Lumyte.Execution.csproj" />
@@ -22,6 +25,7 @@
     <ProjectReference Include="../../Input/Lumyte.Input/Lumyte.Input.csproj" />
     <ProjectReference Include="../../Platform/Lumyte.Windowing/Lumyte.Windowing.csproj" />
     <ProjectReference Include="../../Graphics/Lumyte.Graphics.Generators/Lumyte.Graphics.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <InternalsVisibleTo Include="Lumyte.UI.Application.WebView.Cef" />
     <InternalsVisibleTo Include="Lumyte.UI.Application.Desktop" />
     <InternalsVisibleTo Include="Lumyte.UI.Application.Browser" />
     <InternalsVisibleTo Include="Lumyte.UI.Application.Headless" />
@@ -29,6 +33,8 @@
     <InternalsVisibleTo Include="Lumyte.UI.Application.Navigation" />
     <InternalsVisibleTo Include="Lumyte.UI.Navigation.Tests" />
     <InternalsVisibleTo Include="Lumyte.UI.Application.Tests" />
+    <!-- The former developer probes now share one sample assembly. -->
+    <InternalsVisibleTo Include="Lumyte.Documentation.Runner" />
     <SlangShader Include="Shaders/present-vertex.slang" ResourceName="Lumyte.UI.Application.present-vertex" Stage="vertex" />
     <SlangShader Include="Shaders/present-fragment.slang" ResourceName="Lumyte.UI.Application.present-fragment" Stage="fragment" />
   </ItemGroup>

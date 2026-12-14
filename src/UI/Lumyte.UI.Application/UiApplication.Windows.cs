@@ -88,7 +88,7 @@ public sealed partial class UiApplication
                 {
                     _inactiveFocus.TryAdd(surface, surface.CaptureFocus());
                 }
-                else if (_inactiveFocus.Remove(surface, out UiFocusBookmark? bookmark) && surface.FocusedElement is null)
+                else if (Popups.CanReceiveKeys(surface) && _inactiveFocus.Remove(surface, out UiFocusBookmark? bookmark) && surface.FocusedElement is null)
                 {
                     surface.TryRestoreFocus(bookmark);
                 }
@@ -423,6 +423,12 @@ public sealed partial class UiApplication
         internal Task? Initialization { get; set; }
 
         internal Task<bool>? Drawing { get; set; }
+
+        internal Task<bool>? Submitted { get; set; }
+
+        internal UiApplicationProfiling.Key SubmittedProfileKey { get; set; }
+
+        internal UiApplicationProfiling.Key DrawingProfileKey { get; set; }
 
         internal Exception? Error { get; set; }
 

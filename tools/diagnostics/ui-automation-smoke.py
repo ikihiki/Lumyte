@@ -64,9 +64,22 @@ def validate_png(path):
     pixels = b''.join(raw[row*961+1:(row+1)*961] for row in range(160))
     assert sum(pixels[index:index+4] == b'\x00\xff\x00\xff' for index in range(0, len(pixels), 4)) == 64
 
-operator_directory = root / 'samples/Lumyte.Diagnostics.UI.Automation.Operator.Sample/bin/Release/net10.0'
-assert not (operator_directory / 'Lumyte.UI.dll').exists()
-assert not any(operator_directory.glob('Lumyte.Graphics.*.dll'))
+runner_directory = root / 'samples/Lumyte.Documentation.Runner/bin/Native/Release/net10.0'
+runner_dll = str(runner_directory / 'Lumyte.Documentation.Runner.dll')
+# The combined host includes rendering. The remote operator CLIENT's dependency
+# closure must still be UI/GPU-free, rather than asserting this about the host.
+deps = json.loads((runner_directory / 'Lumyte.Documentation.Runner.deps.json').read_text())
+target = next(iter(deps['targets'].values()))
+pending = ['Lumyte.Diagnostics.UI.Automation.Client']
+visited = set()
+while pending:
+    name = pending.pop()
+    if name in visited:
+        continue
+    visited.add(name)
+    assert name != 'Lumyte.UI' and not name.startswith(('Lumyte.UI.', 'Lumyte.Graphics.')), name
+    library = next((value for key, value in target.items() if key.startswith(name + '/')), {})
+    pending.extend(library.get('dependencies', {}))
 results = []
 with (output / 'server.log').open('w') as serverlog:
     server = subprocess.Popen([args.dotnet, dll('src/Diagnostics/Lumyte.Diagnostics.Server')], cwd=root, env=env, stdout=serverlog, stderr=subprocess.STDOUT)
@@ -86,9 +99,9 @@ with (output / 'server.log').open('w') as serverlog:
             operator_path = output / (transport + '-operator.log')
             image_path = output / (transport + '.png')
             with game_path.open('w') as gamelog, operator_path.open('w') as operatorlog:
-                game = subprocess.Popen([args.dotnet, dll('samples/Lumyte.Diagnostics.UI.Automation.Game.Sample'), transport, f'http://127.0.0.1:{endpoint}', args.gpu], cwd=root, env=env, stdout=gamelog, stderr=subprocess.STDOUT)
+                game = subprocess.Popen([args.dotnet, runner_dll, '--id', 'features/diagnostics/ui-game.md#workflow', transport, f'http://127.0.0.1:{endpoint}', args.gpu], cwd=root, env=env, stdout=gamelog, stderr=subprocess.STDOUT)
                 try:
-                    operator = subprocess.Popen([args.dotnet, dll('samples/Lumyte.Diagnostics.UI.Automation.Operator.Sample'), f'http://127.0.0.1:{hp}', str(image_path)], cwd=root, env=env, stdout=operatorlog, stderr=subprocess.STDOUT)
+                    operator = subprocess.Popen([args.dotnet, runner_dll, '--id', 'features/diagnostics/ui-operator.md#workflow', f'http://127.0.0.1:{hp}', str(image_path)], cwd=root, env=env, stdout=operatorlog, stderr=subprocess.STDOUT)
                     try:
                         operator.wait(timeout=75)
                     finally:

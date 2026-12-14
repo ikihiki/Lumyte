@@ -39,6 +39,8 @@ internal sealed class RetainedFrameFixture
 
     internal int ReleaseAttempts { get; private set; }
 
+    internal static IGraphicDevice CreatePreviewDevice(IGraphicsQueue queue) => new Device(queue);
+
     internal void Record()
     {
         Frame.RetainedRecorded = true;
@@ -47,10 +49,23 @@ internal sealed class RetainedFrameFixture
 
     internal void Submit(IGraphicsSubmission submission)
     {
-        Frame.SubmissionAttempted = true;
         Commands.Submit();
         Frame.Submission = submission;
         Prepared.AttachSubmission(submission);
+    }
+
+    internal sealed class FailingQueue : IGraphicsQueue
+    {
+        internal TestCommands? Commands { get; private set; }
+
+        public IGraphicsSubmission Submit(IReadOnlyList<IGraphicsCommandBuffer> commandBuffers)
+        {
+            Commands = Assert.IsType<TestCommands>(Assert.Single(commandBuffers));
+            Commands.Submit();
+            throw new ArithmeticException("native submit");
+        }
+
+        public IGraphicsSubmission Submit(QueueSubmitDesc desc) => Submit(desc.CommandBuffers);
     }
 
     internal sealed class TestCommands : IGraphicsCommandBuffer
@@ -73,14 +88,14 @@ internal sealed class RetainedFrameFixture
         public void Barrier(TextureBarrierDesc barrier) => Events.Add(barrier);
 
         public void Barrier<T>(ShaderDataBufferBarrierDesc<T> barrier)
-            where T : struct, IShaderData => Events.Add(barrier);
+            where T : struct, IShaderArguments => Events.Add(barrier);
 
         public void CopyBuffer<TSource, TDestination>(BufferSlice<TSource> source, BufferSlice<TDestination> destination)
             where TSource : unmanaged
             where TDestination : unmanaged => Events.Add("copy");
 
         public void CopyBuffer<T>(ShaderDataSlice<T> source, ShaderDataSlice<T> destination)
-            where T : struct, IShaderData => throw new NotSupportedException();
+            where T : struct, IShaderArguments => throw new NotSupportedException();
 
         public void CopyTexture(TextureCopyRegion source, TextureCopyRegion destination) => Events.Add("texture-copy");
 
@@ -107,6 +122,8 @@ internal sealed class RetainedFrameFixture
         }
 
         internal void Submit() => State = CommandBufferState.Submitted;
+
+        internal void Complete() => State = CommandBufferState.Completed;
     }
 
     private sealed class View : IGraphicsTextureView
@@ -120,7 +137,7 @@ internal sealed class RetainedFrameFixture
         }
     }
 
-    private sealed class Device : IGraphicDevice
+    private sealed class Device(IGraphicsQueue? queue = null) : IGraphicDevice
     {
         public event EventHandler<GraphicsDeviceLostEventArgs>? DeviceLost
         {
@@ -139,7 +156,7 @@ internal sealed class RetainedFrameFixture
 
         public DeviceCaps Caps { get; } = new() { MaxTextureDimension2D = 4096 };
 
-        public IGraphicsQueue Queue => throw new InvalidOperationException("Drawing preparation must not access the queue.");
+        public IGraphicsQueue Queue => queue ?? throw new InvalidOperationException("Drawing preparation must not access the queue.");
 
         public ValueTask WaitForRetirementAsync(CancellationToken cancellationToken = default) => throw new InvalidOperationException("Drawing preparation must not wait for device retirement.");
 
@@ -163,11 +180,13 @@ internal sealed class RetainedFrameFixture
 
         public TextureCopyLayout GetTextureCopyLayout(TextureFormat format) => throw new NotSupportedException();
 
+        public IMeshPipeline CreateMeshPipeline(MeshPipelineDesc desc) => throw new NotSupportedException();
+
         public IGraphicsPipeline CreateGraphicsPipeline(GraphicsPipelineDesc desc) => throw new NotSupportedException();
 
         public IGraphicsComputePipeline CreateComputePipeline(ComputePipelineDesc desc) => throw new NotSupportedException();
 
         public IGraphicsShaderDataBuffer<T> CreateShaderDataBuffer<T>(ShaderArtifact artifact, ulong count, MemoryPreference memory = MemoryPreference.Automatic)
-            where T : struct, IShaderData => throw new NotSupportedException();
+            where T : struct, IShaderArguments => throw new NotSupportedException();
     }
 }

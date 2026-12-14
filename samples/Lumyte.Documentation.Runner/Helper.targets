@@ -1,0 +1,16 @@
+<Project>
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);LUMYTE_HELPER_HOST</DefineConstants>
+    <AssemblyName>Lumyte.Documentation.Runner.Helper</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Host/**/*.cs" />
+    <CompilerVisibleProperty Include="LumyteDocumentationMode" />
+    <AdditionalFiles Include="../../docs/features/development/cef-helper.md" />
+    <ProjectReference Include="../../tools/markdown/Lumyte.Documentation.Generators/Lumyte.Documentation.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <Compile Include="../../src/UI/Lumyte.UI.Application.WebView.Cef/CefSharedFrameLayout.cs" Link="CefSharedFrameLayout.cs" />
+    <Compile Include="../../src/UI/Lumyte.UI.Application.WebView.Cef/CefHelperProtocol.cs" Link="CefHelperProtocol.cs" />
+    <Compile Include="../../src/UI/Lumyte.UI.Application.WebView.Cef/CefHelperPacket.cs" Link="CefHelperPacket.cs" />
+  </ItemGroup>
+  <Import Project="../../build/Targets/CefSupervisor.targets" />
+</Project>

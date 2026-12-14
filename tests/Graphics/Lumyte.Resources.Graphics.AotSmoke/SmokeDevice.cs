@@ -19,7 +19,7 @@ internal sealed class SmokeDevice : IGraphicDevice, IGraphicsDeviceOwner
 
     public DeviceCaps Caps => throw new NotSupportedException();
 
-    public IGraphicsQueue Queue => throw new NotSupportedException();
+    public IGraphicsQueue Queue { get; } = new SmokeQueue();
 
     internal List<SmokeShader> Shaders { get; } = [];
 
@@ -44,16 +44,18 @@ internal sealed class SmokeDevice : IGraphicDevice, IGraphicsDeviceOwner
 
     public IGraphicsSemaphore CreateSemaphore() => throw new NotSupportedException();
 
-    public IGraphicsCommandBuffer CreateCommandBuffer(CommandBufferDesc desc) => throw new NotSupportedException();
+    public IGraphicsCommandBuffer CreateCommandBuffer(CommandBufferDesc desc) => new SmokeCommands();
 
     public TextureCopyLayout GetTextureCopyLayout(TextureFormat format) => throw new NotSupportedException();
+
+    public IMeshPipeline CreateMeshPipeline(MeshPipelineDesc desc) => throw new NotSupportedException();
 
     public IGraphicsPipeline CreateGraphicsPipeline(GraphicsPipelineDesc desc) => new SmokePipeline(desc);
 
     public IGraphicsComputePipeline CreateComputePipeline(ComputePipelineDesc desc) => throw new NotSupportedException();
 
     public IGraphicsShaderDataBuffer<T> CreateShaderDataBuffer<T>(ShaderArtifact artifact, ulong count, MemoryPreference memory = MemoryPreference.Automatic)
-        where T : struct, IShaderData => throw new NotSupportedException();
+        where T : struct, IShaderArguments => throw new NotSupportedException();
 
     public ValueTask WaitForRetirementAsync(CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
 

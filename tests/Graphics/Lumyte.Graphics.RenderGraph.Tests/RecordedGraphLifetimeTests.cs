@@ -1,4 +1,5 @@
 using Lumyte.Graphics.Abstractions;
+using Lumyte.Graphics.Pipelines;
 using Xunit;
 
 namespace Lumyte.Graphics.RenderGraph.Tests;
@@ -11,8 +12,8 @@ public sealed class RecordedGraphLifetimeTests
     public void LayerViewsRetireBeforeTheirTextureAfterCompletion()
     {
         var device = new TestDevice();
-        using var graph = new RenderGraph(device);
-        RenderGraphTexture texture = graph.CreateTexture(new()
+        using var graph = new GraphicsPipelineBuilder(device);
+        GraphicsPipelineTexture texture = graph.CreateTexture(new()
         {
             Width = 4,
             Height = 3,
@@ -20,7 +21,7 @@ public sealed class RecordedGraphLifetimeTests
             Format = TextureFormat.Rgba8Unorm,
             Usage = TextureUsage.RenderAttachment | TextureUsage.CopySource,
         });
-        RenderGraphTexture unused = graph.CreateTexture(new()
+        GraphicsPipelineTexture unused = graph.CreateTexture(new()
         {
             Width = 4,
             Height = 3,
@@ -38,7 +39,7 @@ public sealed class RecordedGraphLifetimeTests
         graph.AddPass("unused", _ => throw new InvalidOperationException("Culled work must never execute."))
             .UseTexture(unused, TextureState.CopyDestination, new(PipelineStage.Copy, ResourceAccess.CopyWrite));
         graph.ExportTexture(texture, TextureState.CopySource, new(PipelineStage.Copy, ResourceAccess.CopyRead));
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         Assert.Equal(new[] { "layer-0", "layer-1" }, plan.PassNames);
         Assert.Equal(new[] { "unused" }, plan.CulledPassNames);
         Assert.Equal(0, device.Textures);

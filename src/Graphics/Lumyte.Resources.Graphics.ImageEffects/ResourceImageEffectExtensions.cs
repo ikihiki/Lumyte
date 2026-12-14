@@ -1,6 +1,6 @@
 using Lumyte.Graphics.ImageEffects;
-using Lumyte.Graphics.RenderGraph;
-using RenderGraphBuilder = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Lumyte.Graphics.Pipelines;
+using RenderGraphBuilder = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Resources.Graphics.ImageEffects;
 
@@ -21,16 +21,16 @@ public static class ResourceImageEffectExtensions
     /// <param name="manager">The manager owning the default or injected shader package.</param>
     /// <returns>The same builder.</returns>
     /// <remarks>BuildAsync preloads the shaders and transfers the reference to the built configuration. AppendEffects performs no resource loading.</remarks>
-    public static RenderGraphExtensionsBuilder AddImageEffects(this RenderGraphExtensionsBuilder extensions, ResourceManager manager)
-        => extensions.AddAsync<ImageEffectsGraphContext>(cancellationToken => PrepareShadersAsync(manager, cancellationToken));
+    public static GraphicsPipelineExtensionsBuilder AddImageEffects(this GraphicsPipelineExtensionsBuilder extensions, ResourceManager manager)
+        => extensions.AddAsync<ImageEffectsPipelineContext>(cancellationToken => PrepareShadersAsync(manager, cancellationToken));
 
-    private static async ValueTask<RenderGraphExtensionFactory<ImageEffectsGraphContext>> PrepareShadersAsync(ResourceManager manager, CancellationToken cancellationToken)
+    private static async ValueTask<GraphicsPipelineExtensionFactory<ImageEffectsPipelineContext>> PrepareShadersAsync(ResourceManager manager, CancellationToken cancellationToken)
     {
         ResourceReference<ImageEffectShaderResource> reference = await manager.AcquireImageEffectShadersAsync(cancellationToken).ConfigureAwait(false);
         return new(graph => CreateContext(graph, reference), reference);
     }
 
-    private static ImageEffectsGraphContext CreateContext(RenderGraphBuilder graph, ResourceReference<ImageEffectShaderResource> reference)
+    private static ImageEffectsPipelineContext CreateContext(RenderGraphBuilder graph, ResourceReference<ImageEffectShaderResource> reference)
     {
         ImageEffectShaderResource resource = graph.ImportResources().Acquire(reference);
         if (!ReferenceEquals(graph.Device, resource.Device))

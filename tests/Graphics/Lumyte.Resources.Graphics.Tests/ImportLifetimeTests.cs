@@ -1,9 +1,9 @@
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Memory.DependencyInjection;
 using Lumyte.Resources.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using RenderGraphBuilder = Lumyte.Graphics.RenderGraph.RenderGraph;
+using RenderGraphBuilder = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Resources.Graphics.Tests;
 
@@ -18,7 +18,7 @@ public sealed class ImportLifetimeTests
         await using ServiceProvider first = CreateProvider();
         await using ServiceProvider second = CreateProvider();
         ResourceManager manager = first.GetRequiredService<ResourceManager>();
-        using RenderGraphExtensions extensions = await new RenderGraphExtensionsBuilder()
+        using GraphicsPipelineExtensions extensions = await new GraphicsPipelineExtensionsBuilder()
             .AddResources(manager).Add(graph => new Consumer(graph.ImportResources())).BuildAsync();
         using var graph = new RenderGraphBuilder(extensions: extensions);
         ResourceRenderGraphImports imports = graph.ImportResources();
@@ -28,7 +28,7 @@ public sealed class ImportLifetimeTests
         Assert.Same(graph, imports.Graph);
         Assert.Throws<ArgumentException>(() => graph.ImportResources(second.GetRequiredService<ResourceManager>()));
 
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         await Assert.ThrowsAsync<ObjectDisposedException>(() => imports.AcquireAsync(new ResourceKey<CpuValue>("closed")).AsTask());
     }
 
@@ -52,6 +52,7 @@ public sealed class ImportLifetimeTests
 
     /// <summary>Preloaded acquisitions use one selected publication and retain their leases independently of its snapshot.</summary>
     /// <returns>Completion of graph and manager ownership checks.</returns>
+    [Trait("Execution", "Integration")]
     [Fact]
     public async Task FrameSnapshotIsSelectedBeforeAcquisitionAndLeasesOutliveItAsync()
     {
@@ -74,7 +75,7 @@ public sealed class ImportLifetimeTests
         Assert.Throws<InvalidOperationException>(() => imports.Acquire(later));
         Assert.Throws<InvalidOperationException>(() => imports.UseSnapshot(newer));
         Assert.Throws<ArgumentException>(() => imports.Acquire(newer, first.Handle));
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         graph.Dispose();
         snapshot.Dispose();
         newer.Dispose();
@@ -88,6 +89,7 @@ public sealed class ImportLifetimeTests
 
     /// <summary>A borrowed import context does not accept a reference from another manager.</summary>
     /// <returns>Completion of reference and manager cleanup.</returns>
+    [Trait("Execution", "Integration")]
     [Fact]
     public async Task PreloadedReferencesMustBelongToTheBoundManagerAsync()
     {
@@ -103,6 +105,7 @@ public sealed class ImportLifetimeTests
 
     /// <summary>An acquisition finishing after graph abandonment returns its reference without leaking a lease.</summary>
     /// <returns>Completion of the pending load and resource reclamation.</returns>
+    [Trait("Execution", "Integration")]
     [Fact]
     public async Task PendingAcquisitionReturnsOwnershipWhenGraphClosesAsync()
     {

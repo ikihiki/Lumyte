@@ -4,6 +4,7 @@ using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Hosting;
 using Lumyte.Input;
 using Lumyte.Input.Abstractions;
+using Lumyte.Mathematics.Geometry;
 using Lumyte.Platform.Abstractions;
 using Lumyte.Platform.TextInput.Abstractions;
 using Lumyte.UI.Windowing;
@@ -41,7 +42,7 @@ internal abstract class UiPlatformApplicationDriver : UiApplicationDriver, IUiNa
 
     internal override bool SupportsVisuals => true;
 
-    internal override bool SupportsRetainedDrawing => true;
+    internal override bool SupportsImageLayers => true;
 
     internal override bool SupportsScreenshots => true;
 
@@ -342,17 +343,28 @@ internal abstract class UiPlatformApplicationDriver : UiApplicationDriver, IUiNa
         }
     }
 
-    internal override Task<bool> DrawAsync(UiDriverWindow target, DrawList2D commands) => DrawAsync(target, commands, null);
-
-    internal override Task<bool> DrawAsync(UiDriverWindow target, DrawingSnapshot2D scene) => DrawAsync(target, null, scene);
-
-    internal async Task<bool> DrawAsync(UiDriverWindow target, DrawList2D? commands, DrawingSnapshot2D? scene)
+    internal override async Task<bool> DrawAsync(UiDriverWindow target, DrawingSnapshot2D scene)
     {
         var window = (Window)target;
         ulong epoch = _lease?.State.Epoch ?? 0;
+
+        // Capture per-element images with the same UI snapshot, before yielding to the driver.
+        using UiImageLayerRenderer.Frame? layers = CaptureImageLayers(window);
+        UiApplicationProfiling.Key captureKey = window.ProfileKey;
         UiVisualSnapshot[] visuals = window.Source.RecordedVisuals();
         IDisposable[] visualLeases = visuals.Select(visual => visual.Retain()).ToArray();
         Capture[] captures = window.Captures.Where(capture => !capture.Token.IsCancellationRequested).ToArray();
+        Dictionary<Capture, int>? captureProcessing = null;
+        foreach (Capture capture in captures)
+        {
+            if (capture.RequestId != 0)
+            {
+                int processing = ++capture.ProcessingCount;
+                (captureProcessing ??= []).Add(capture, processing);
+                UiApplicationProfiling.Capture(capture.RequestId, 4, captureKey, window.Source.SourceId, processing: processing, owned: window.Owned ? 1 : 0);
+            }
+        }
+
         using UiFrameSubmissionQueue.Flight flight = await _framesInFlight.EnterAsync();
         try
         {
@@ -383,7 +395,7 @@ internal abstract class UiPlatformApplicationDriver : UiApplicationDriver, IUiNa
             }
 
             WindowState state = window.NativeWindow!.State;
-            SwapchainDesc configuration = UiHostPresenter.Configuration(window.Graphics, state.PixelSize.Width, state.PixelSize.Height);
+            SwapchainDesc configuration = UiHostPresenter.Configuration(window.Graphics, state.PixelSize.Width, state.PixelSize.Height, window.Reconfigure ? null : window.Swapchain?.Configuration);
             if (window.Swapchain is null)
             {
                 window.Swapchain = window.Graphics.CreateSwapchain(configuration);
@@ -402,14 +414,12 @@ internal abstract class UiPlatformApplicationDriver : UiApplicationDriver, IUiNa
                 {
                     Rect2D bounds = snapshot.BoundsInPresentation;
                     Rect2D clip = snapshot.ClipInPresentation;
-                    float left = Math.Max(bounds.X, clip.X);
-                    float top = Math.Max(bounds.Y, clip.Y);
-                    float right = Math.Min(bounds.X + bounds.Width, clip.X + clip.Width);
-                    float bottom = Math.Min(bounds.Y + bounds.Height, clip.Y + clip.Height);
-                    crops.Add(capture, new(left * snapshot.Scale.X, top * snapshot.Scale.Y, Math.Max(0, right - left) * snapshot.Scale.X, Math.Max(0, bottom - top) * snapshot.Scale.Y));
+                    Bounds2D<float> cropped = Bounds2D<float>.FromOriginSize(bounds.X, bounds.Y, bounds.Width, bounds.Height).Intersect(Bounds2D<float>.FromOriginSize(clip.X, clip.Y, clip.Width, clip.Height));
+                    crops.Add(capture, new(cropped.Left * snapshot.Scale.X, cropped.Top * snapshot.Scale.Y, cropped.Width * snapshot.Scale.X, cropped.Height * snapshot.Scale.Y));
                 }
                 else
                 {
+                    UiApplicationProfiling.Capture(capture.RequestId, 7, captureKey, window.Source.SourceId, reason: 5, processing: captureProcessing?.GetValueOrDefault(capture) ?? 0);
                     capture.Completion.TrySetException(new InvalidOperationException("The target is no longer visible."));
                 }
             }
@@ -421,10 +431,13 @@ internal abstract class UiPlatformApplicationDriver : UiApplicationDriver, IUiNa
                     try
                     {
                         capture.Token.ThrowIfCancellationRequested();
-                        capture.Completion.TrySetResult(pixels.Crop(crop));
+                        UiApplicationProfiling.Capture(capture.RequestId, 5, captureKey, window.Source.SourceId, processing: captureProcessing?.GetValueOrDefault(capture) ?? 0);
+                        bool completed = capture.Completion.TrySetResult(pixels.Crop(crop));
+                        UiApplicationProfiling.Capture(capture.RequestId, 6, captureKey, window.Source.SourceId, reason: completed ? 0 : 4, processing: captureProcessing?.GetValueOrDefault(capture) ?? 0);
                     }
                     catch (Exception error)
                     {
+                        UiApplicationProfiling.Capture(capture.RequestId, 7, captureKey, window.Source.SourceId, reason: error is OperationCanceledException ? 1 : 3, processing: captureProcessing?.GetValueOrDefault(capture) ?? 0);
                         capture.Completion.TrySetException(error);
                     }
                 }
@@ -433,16 +446,23 @@ internal abstract class UiPlatformApplicationDriver : UiApplicationDriver, IUiNa
             SurfaceStatus status;
             try
             {
-                status = await _presenter!.DrawAsync(window.Swapchain, commands, window.Source.SourceId, crops.Count == 0 ? null : CompleteCapture, visuals, submitted: flight.Submitted, scene: scene);
+                if (layers is null)
+                {
+                    await window.ReleaseInactiveLayersAsync();
+                }
+
+                bool pipeline = window.Owned && Application.Options.MaximumFramesInFlight > 1 && SupportsFrameOverlap(_device!);
+                status = await _presenter!.DrawAsync(window.Swapchain, scene, window.Source.SourceId, crops.Count == 0 ? null : CompleteCapture, visuals, submitted: flight.Submitted, attempt: 1, allowNextFrame: pipeline ? window.Source.AllowNextFrame : null, layers: layers);
             }
-            catch (NotSupportedException error) when (crops.Count != 0)
+            catch (NotSupportedException error) when (crops.Count != 0 && layers is not { PreparationStarted: true })
             {
                 foreach (Capture capture in crops.Keys)
                 {
+                    UiApplicationProfiling.Capture(capture.RequestId, 7, captureKey, window.Source.SourceId, reason: 6, processing: captureProcessing?.GetValueOrDefault(capture) ?? 0);
                     capture.Completion.TrySetException(error);
                 }
 
-                status = await _presenter!.DrawAsync(window.Swapchain, commands, window.Source.SourceId, visuals: visuals, submitted: flight.Submitted, scene: scene);
+                status = await _presenter!.DrawAsync(window.Swapchain, scene, window.Source.SourceId, visuals: visuals, submitted: flight.Submitted, attempt: 2, layers: layers);
             }
 
             await flight.ResumeAsync();
@@ -533,32 +553,34 @@ internal abstract class UiPlatformApplicationDriver : UiApplicationDriver, IUiNa
         }
     }
 
-    internal override async ValueTask PrepareCandidateAsync(UiDriverWindow window, DrawList2D commands, CancellationToken cancellationToken)
+    internal override async ValueTask PrepareCandidateAsync(UiDriverWindow window, DrawingSnapshot2D commands, CancellationToken cancellationToken)
     {
-        await _renderGate.WaitAsync(cancellationToken);
-        try
-        {
-            await _presenter!.PrepareCandidateAsync(commands, (uint)Math.Max(1, window.NativeWindow!.State.PixelSize.Width), (uint)Math.Max(1, window.NativeWindow.State.PixelSize.Height));
-        }
-        finally
-        {
-            _renderGate.Release();
-        }
+        using UiFrameSubmissionQueue.Flight flight = await _framesInFlight.EnterAsync(cancellationToken);
+        await _presenter!.PrepareCandidateAsync(commands, (uint)Math.Max(1, window.NativeWindow!.State.PixelSize.Width), (uint)Math.Max(1, window.NativeWindow.State.PixelSize.Height));
     }
 
     internal override async ValueTask DrainWindowAsync(UiDriverWindow window)
     {
-        if (_lease is { IsUsable: false } lease)
+        using UiApplicationProfiling.Scope? profile = UiApplicationProfiling.Begin(27);
+        try
         {
-            await _graphics!.WaitForRetirementAsync(lease.State.Epoch);
-            if (_presenter is { } retired)
+            if (_lease is { IsUsable: false } lease)
             {
-                await retired.ReleaseAfterDeviceRetirementAsync();
+                await _graphics!.WaitForRetirementAsync(lease.State.Epoch);
+                if (_presenter is { } retired)
+                {
+                    await retired.ReleaseAfterDeviceRetirementAsync();
+                }
+            }
+            else if (_presenter is { } presenter)
+            {
+                await presenter.DrainAsync(window.Source.SourceId);
             }
         }
-        else if (_presenter is { } presenter)
+        catch (Exception profileError)
         {
-            await presenter.DrainAsync(window.Source.SourceId);
+            profile?.Failed(profileError);
+            throw;
         }
     }
 
@@ -574,7 +596,14 @@ internal abstract class UiPlatformApplicationDriver : UiApplicationDriver, IUiNa
         IWindow? native = ResolveNative(snapshot.SourceId);
         Window window = _windows.FirstOrDefault(window => ReferenceEquals(window.NativeWindow, native)) ?? throw new NotSupportedException("The target has no native presentation.");
         var completion = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var request = new Capture(surface, token, completion);
+        long requestId = UiApplicationProfiling.CurrentCapture();
+        var request = new Capture(surface, token, completion, requestId);
+        if (requestId != 0)
+        {
+            (bool busy, UiApplicationProfiling.Key key) = window.Owned ? Application.CaptureDrawingState(window) : (window.Drawing is not null, window.ProfileKey);
+            UiApplicationProfiling.Capture(requestId, 3, key, window.Source.SourceId, owned: window.Owned ? 1 : 0, busy: busy ? 1 : 0);
+        }
+
         window.Captures.Add(request);
         try
         {
@@ -609,7 +638,7 @@ internal abstract class UiPlatformApplicationDriver : UiApplicationDriver, IUiNa
         {
             if (window.Drawing is null && !window.Closing)
             {
-                window.Drawing = Application.DrawFrameAsync(window, window.Source.RecordRetainedFrame(Application.GraphicsGeneration));
+                window.Drawing = Application.RecordAndDrawFrame(window);
                 recorded = true;
             }
         }
@@ -617,11 +646,24 @@ internal abstract class UiPlatformApplicationDriver : UiApplicationDriver, IUiNa
         return recorded;
     }
 
+    internal override async ValueTask<T> WithGraphicsAsync<T>(Func<IGraphicDevice, ValueTask<T>> action)
+    {
+        using UiFrameSubmissionQueue.Flight flight = await _framesInFlight.EnterAsync();
+        if (_device is null || _lease?.IsUsable != true || _faulted)
+        {
+            throw new UiApplicationException("graphics-unavailable");
+        }
+
+        return await action(_device);
+    }
+
     protected abstract ValueTask<(IPlatform Platform, ITextInputService? Text)> CreatePlatformAsync(bool textInput, CancellationToken cancellationToken);
 
     protected virtual ValueTask<ITextInputService?> CreateTextServiceAsync(IPlatform platform, CancellationToken cancellationToken) => ValueTask.FromResult<ITextInputService?>(null);
 
     protected virtual bool IsTargetConnected(IWindow window) => true;
+
+    protected virtual bool SupportsFrameOverlap(IGraphicDevice device) => false;
 
     protected abstract IGraphicsSurface CreateGraphicsSurface(IGraphicDevice device, IWindow window);
 
@@ -736,6 +778,24 @@ internal abstract class UiPlatformApplicationDriver : UiApplicationDriver, IUiNa
         _sources[window.PresentationSource.SourceId] = window.NativeWindow!;
     }
 
+    private UiImageLayerRenderer.Frame? CaptureImageLayers(Window window)
+    {
+        if (_faulted || _lease is not { IsUsable: true } || _device is null || !Drawable(window))
+        {
+            return null;
+        }
+
+        try
+        {
+            return window.CaptureLayers(_device);
+        }
+        catch when (_lease.IsUsable == false)
+        {
+            // Join the existing recovery path under the submission gate.
+            return null;
+        }
+    }
+
     private async Task RecoverAsync()
     {
         try
@@ -774,7 +834,18 @@ internal abstract class UiPlatformApplicationDriver : UiApplicationDriver, IUiNa
         }
     }
 
-    private sealed record Capture(UiSurface Surface, CancellationToken Token, TaskCompletionSource<byte[]> Completion);
+    private sealed class Capture(UiSurface surface, CancellationToken token, TaskCompletionSource<byte[]> completion, long requestId)
+    {
+        internal UiSurface Surface { get; } = surface;
+
+        internal CancellationToken Token { get; } = token;
+
+        internal TaskCompletionSource<byte[]> Completion { get; } = completion;
+
+        internal long RequestId { get; } = requestId;
+
+        internal int ProcessingCount { get; set; }
+    }
 
     private sealed class Window : UiDriverWindow
     {
@@ -785,6 +856,8 @@ internal abstract class UiPlatformApplicationDriver : UiApplicationDriver, IUiNa
         private IDisposable? _retention;
         private UiWindowSourceSnapshot? _previous;
         private ulong _revision;
+
+        private UiImageLayerRenderer? _layers;
 
         internal Window(UiPlatformApplicationDriver driver, string key, IWindow native, bool owned, WindowNode? node)
             : base(key)
@@ -849,8 +922,24 @@ internal abstract class UiPlatformApplicationDriver : UiApplicationDriver, IUiNa
             _retention = null;
         }
 
+        internal UiImageLayerRenderer.Frame? CaptureLayers(IGraphicDevice device) => Source.RecordedLayers.Count == 0
+            ? null
+            : (_layers ??= new UiImageLayerRenderer(device)).Capture(Source.RecordedLayers);
+
+        internal async ValueTask ReleaseInactiveLayersAsync()
+        {
+            if (_layers is not null)
+            {
+                await _layers.DrainAsync();
+                _layers.Dispose();
+                _layers = null;
+            }
+        }
+
         internal void DisposeGraphics()
         {
+            _layers?.Dispose();
+            _layers = null;
             Swapchain?.Dispose();
             Swapchain = null;
             Graphics?.Dispose();

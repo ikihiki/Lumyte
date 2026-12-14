@@ -1,5 +1,5 @@
 using Lumyte.Graphics.Abstractions;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 
 namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 
@@ -7,7 +7,7 @@ namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 public sealed record RenderTargetBinding2D : DrawingTargetInfo2D
 {
     /// <summary>Gets the graph-local texture.</summary>
-    public required RenderGraphTexture Texture { get; init; }
+    public required GraphicsPipelineTexture Texture { get; init; }
 
     /// <summary>Gets the whole single-mip, single-layer range.</summary>
     public TextureSubresourceRange Range { get; init; } = new(0, 1, 0, 1);

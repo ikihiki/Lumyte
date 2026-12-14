@@ -1,13 +1,13 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Microsoft.Extensions.Logging;
 
 namespace Lumyte.Diagnostics.RenderGraph;
 
 /// <summary>Collects fixed-size aggregate counters and explicitly requested, bounded graph captures.</summary>
 /// <remarks>Use on the diagnostic pump's owner thread. Capture data never retains native resources.</remarks>
-public sealed partial class RenderGraphDiagnostics : IRenderGraphObserver, IDisposable
+public sealed partial class RenderGraphDiagnostics : IGraphicsPipelineObserver, IDisposable
 {
     /// <summary>The meter, activity source and logger category name.</summary>
     public const string TelemetryName = "Lumyte.Graphics.RenderGraph";
@@ -83,7 +83,7 @@ public sealed partial class RenderGraphDiagnostics : IRenderGraphObserver, IDisp
     /// <summary>Binds one pending capture to the next matching compilation.</summary>
     /// <param name="run">The graph execution about to compile.</param>
     /// <returns>The bounded capture request, or null for ordinary instrumentation.</returns>
-    public RenderGraphCaptureOptions? RequestCapture(RenderGraphRun run)
+    public GraphicsPipelineCaptureOptions? RequestCapture(GraphicsPipelineRun run)
     {
         if (!IsEnabled)
         {
@@ -111,7 +111,7 @@ public sealed partial class RenderGraphDiagnostics : IRenderGraphObserver, IDisp
     /// <param name="run">The compilation or recording identity.</param>
     /// <param name="operation">The CPU operation.</param>
     /// <returns>A sampled activity, or null without per-operation scope allocation.</returns>
-    public IDisposable? Begin(RenderGraphRun run, string operation)
+    public IDisposable? Begin(GraphicsPipelineRun run, string operation)
     {
         if (!IsEnabled || !_activities.HasListeners())
         {
@@ -132,7 +132,7 @@ public sealed partial class RenderGraphDiagnostics : IRenderGraphObserver, IDisp
     /// <param name="statistics">The fixed-size compiled plan counts.</param>
     /// <param name="snapshot">The requested details, or null when absent or over budget.</param>
     /// <param name="durationMilliseconds">The successful compile CPU duration.</param>
-    public void Compiled(RenderGraphRun run, RenderGraphStatistics statistics, RenderGraphSnapshot? snapshot, double durationMilliseconds)
+    public void Compiled(GraphicsPipelineRun run, GraphicsPipelineStatistics statistics, GraphicsPipelineSnapshot? snapshot, double durationMilliseconds)
     {
         if (!IsEnabled)
         {
@@ -158,7 +158,7 @@ public sealed partial class RenderGraphDiagnostics : IRenderGraphObserver, IDisp
     /// <summary>Records CPU completion for this run without implying GPU completion.</summary>
     /// <param name="run">The successfully recorded compilation.</param>
     /// <param name="durationMilliseconds">The successful record CPU duration.</param>
-    public void Recorded(RenderGraphRun run, double durationMilliseconds)
+    public void Recorded(GraphicsPipelineRun run, double durationMilliseconds)
     {
         if (!IsEnabled)
         {
@@ -185,7 +185,7 @@ public sealed partial class RenderGraphDiagnostics : IRenderGraphObserver, IDisp
     /// <param name="run">The failed graph execution.</param>
     /// <param name="operation">The failed CPU operation.</param>
     /// <param name="exception">The original failure.</param>
-    public void Failed(RenderGraphRun run, string operation, Exception exception)
+    public void Failed(GraphicsPipelineRun run, string operation, Exception exception)
     {
         if (!IsEnabled)
         {
@@ -292,7 +292,7 @@ public sealed partial class RenderGraphDiagnostics : IRenderGraphObserver, IDisp
             return DiagnosticResult<RenderGraphCaptureDiagnostic>.Reject("not-found", "Capture was not found, expired or evicted.");
         }
 
-        RenderGraphStatistics counts = entry.Statistics;
+        GraphicsPipelineStatistics counts = entry.Statistics;
         return DiagnosticResult<RenderGraphCaptureDiagnostic>.Success(new(entry.Id.ToString("D"), entry.HasRun ? entry.Run.GraphId.ToString("D") : string.Empty, entry.HasRun ? entry.Run.RunId.ToString("D") : string.Empty, entry.HasRun ? entry.Run.Name : entry.Filter, entry.HasRun ? entry.Run.FrameId : -1, entry.State, counts.LivePasses, counts.CulledPasses, counts.Resources, counts.TransientResources, counts.Dependencies, counts.Barriers, entry.CompileMilliseconds, entry.RecordMilliseconds, entry.Bytes));
     }
 
@@ -300,7 +300,7 @@ public sealed partial class RenderGraphDiagnostics : IRenderGraphObserver, IDisp
     private DiagnosticResult<RenderGraphPassDiagnostic> GetPass([DiagnosticArgument(MaxLength = 36)] string captureId, [DiagnosticArgument(Minimum = 0)] long index)
     {
         CaptureEntry? entry = FindCapture(captureId);
-        if (entry?.Snapshot is not RenderGraphSnapshot snapshot)
+        if (entry?.Snapshot is not GraphicsPipelineSnapshot snapshot)
         {
             return MissingDetails<RenderGraphPassDiagnostic>(entry);
         }
@@ -310,7 +310,7 @@ public sealed partial class RenderGraphDiagnostics : IRenderGraphObserver, IDisp
             return DiagnosticResult<RenderGraphPassDiagnostic>.Reject("not-found", "Pass index is outside the capture.");
         }
 
-        RenderGraphPassInfo pass = snapshot.Passes[(int)index];
+        GraphicsPipelinePassInfo pass = snapshot.Passes[(int)index];
         return DiagnosticResult<RenderGraphPassDiagnostic>.Success(new(pass.Name, pass.ExecutionIndex, pass.HasSideEffects));
     }
 
@@ -318,7 +318,7 @@ public sealed partial class RenderGraphDiagnostics : IRenderGraphObserver, IDisp
     private DiagnosticResult<RenderGraphResourceDiagnostic> GetResource([DiagnosticArgument(MaxLength = 36)] string captureId, [DiagnosticArgument(Minimum = 0)] long index)
     {
         CaptureEntry? entry = FindCapture(captureId);
-        if (entry?.Snapshot is not RenderGraphSnapshot snapshot)
+        if (entry?.Snapshot is not GraphicsPipelineSnapshot snapshot)
         {
             return MissingDetails<RenderGraphResourceDiagnostic>(entry);
         }
@@ -328,7 +328,7 @@ public sealed partial class RenderGraphDiagnostics : IRenderGraphObserver, IDisp
             return DiagnosticResult<RenderGraphResourceDiagnostic>.Reject("not-found", "Resource index is outside the capture.");
         }
 
-        RenderGraphResourceInfo resource = snapshot.Resources[(int)index];
+        GraphicsPipelineResourceInfo resource = snapshot.Resources[(int)index];
         return DiagnosticResult<RenderGraphResourceDiagnostic>.Success(new(resource.Name, resource.Kind, resource.Transient, resource.Output, resource.FirstPass, resource.LastPass));
     }
 
@@ -336,7 +336,7 @@ public sealed partial class RenderGraphDiagnostics : IRenderGraphObserver, IDisp
     private DiagnosticResult<RenderGraphDependencyDiagnostic> GetDependency([DiagnosticArgument(MaxLength = 36)] string captureId, [DiagnosticArgument(Minimum = 0)] long index)
     {
         CaptureEntry? entry = FindCapture(captureId);
-        if (entry?.Snapshot is not RenderGraphSnapshot snapshot)
+        if (entry?.Snapshot is not GraphicsPipelineSnapshot snapshot)
         {
             return MissingDetails<RenderGraphDependencyDiagnostic>(entry);
         }
@@ -346,7 +346,7 @@ public sealed partial class RenderGraphDiagnostics : IRenderGraphObserver, IDisp
             return DiagnosticResult<RenderGraphDependencyDiagnostic>.Reject("not-found", "Dependency index is outside the capture.");
         }
 
-        RenderGraphDependencyInfo dependency = snapshot.Dependencies[(int)index];
+        GraphicsPipelineDependencyInfo dependency = snapshot.Dependencies[(int)index];
         return DiagnosticResult<RenderGraphDependencyDiagnostic>.Success(new(dependency.Before, dependency.After));
     }
 
@@ -354,7 +354,7 @@ public sealed partial class RenderGraphDiagnostics : IRenderGraphObserver, IDisp
     private DiagnosticResult<RenderGraphBarrierDiagnostic> GetBarrier([DiagnosticArgument(MaxLength = 36)] string captureId, [DiagnosticArgument(Minimum = 0)] long index)
     {
         CaptureEntry? entry = FindCapture(captureId);
-        if (entry?.Snapshot is not RenderGraphSnapshot snapshot)
+        if (entry?.Snapshot is not GraphicsPipelineSnapshot snapshot)
         {
             return MissingDetails<RenderGraphBarrierDiagnostic>(entry);
         }
@@ -364,7 +364,7 @@ public sealed partial class RenderGraphDiagnostics : IRenderGraphObserver, IDisp
             return DiagnosticResult<RenderGraphBarrierDiagnostic>.Reject("not-found", "Barrier index is outside the capture.");
         }
 
-        RenderGraphBarrierInfo barrier = snapshot.Barriers[(int)index];
+        GraphicsPipelineBarrierInfo barrier = snapshot.Barriers[(int)index];
         return DiagnosticResult<RenderGraphBarrierDiagnostic>.Success(new(barrier.PassIndex, barrier.ResourceIndex, barrier.BeforeState.ToString(), barrier.AfterState.ToString(), (long)barrier.Before.Stages, (long)barrier.Before.Access, (long)barrier.After.Stages, (long)barrier.After.Access));
     }
 
@@ -374,7 +374,7 @@ public sealed partial class RenderGraphDiagnostics : IRenderGraphObserver, IDisp
         return Guid.TryParseExact(id, "D", out Guid parsed) ? _captures.GetValueOrDefault(parsed) : null;
     }
 
-    private CaptureEntry? FindRun(RenderGraphRun run)
+    private CaptureEntry? FindRun(GraphicsPipelineRun run)
     {
         for (LinkedListNode<CaptureEntry>? node = _order.First; node is not null; node = node.Next)
         {
@@ -514,7 +514,7 @@ public sealed partial class RenderGraphDiagnostics : IRenderGraphObserver, IDisp
 
         public long Barriers { get; set; }
 
-        public void AddCompile(RenderGraphStatistics statistics, double duration)
+        public void AddCompile(GraphicsPipelineStatistics statistics, double duration)
         {
             Compiles++;
             CompileSum += duration;
@@ -545,15 +545,15 @@ public sealed partial class RenderGraphDiagnostics : IRenderGraphObserver, IDisp
 
         public LinkedListNode<CaptureEntry>? Node { get; set; }
 
-        public RenderGraphRun Run { get; set; }
+        public GraphicsPipelineRun Run { get; set; }
 
         public bool HasRun { get; set; }
 
         public string State { get; set; } = "pending";
 
-        public RenderGraphStatistics Statistics { get; set; }
+        public GraphicsPipelineStatistics Statistics { get; set; }
 
-        public RenderGraphSnapshot? Snapshot { get; set; }
+        public GraphicsPipelineSnapshot? Snapshot { get; set; }
 
         public double CompileMilliseconds { get; set; }
 

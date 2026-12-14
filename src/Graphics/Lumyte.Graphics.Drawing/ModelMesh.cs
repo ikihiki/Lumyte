@@ -1,6 +1,6 @@
 using Lumyte.Graphics.Abstractions;
-using Lumyte.Graphics.RenderGraph;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Lumyte.Graphics.Pipelines;
+using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.Drawing;
 
@@ -42,7 +42,7 @@ public sealed class ModelMesh : IDisposable
         /// <param name="graph">The parent graph.</param>
         /// <param name="scope">The allocation's actual prior scope.</param>
         /// <returns>The index-use declaration.</returns>
-        Action<RenderGraphPass> Import(Graph graph, BarrierScope scope);
+        Action<GraphicsPipelinePass> Import(Graph graph, BarrierScope scope);
     }
 
     /// <summary>Gets raw, ABI-verified vertex storage to register through Vertices.Slice.</summary>
@@ -123,7 +123,7 @@ public sealed class ModelMesh : IDisposable
     public ModelMeshGraphResources Import(Graph graph, BarrierScope vertexScope, BarrierScope indexScope)
     {
         ArgumentNullException.ThrowIfNull(graph);
-        RenderGraphBuffer<ModelVertex> vertices = graph.ImportBuffer(Vertices, vertexScope, "model-vertices");
+        GraphicsPipelineBuffer<ModelVertex> vertices = Lumyte.Graphics.RenderGraph.RenderGraphInputImports.Buffer(graph, Vertices, vertexScope, "model-vertices");
         return new(vertices, _indices.Import(graph, indexScope));
     }
 
@@ -171,7 +171,11 @@ public sealed class ModelMesh : IDisposable
         where TIndex : unmanaged
     {
         ArgumentNullException.ThrowIfNull(device);
-        ModelVertex.ValidateShaderLayout(artifact, device.Caps.ShaderTarget);
+        if (device.ValidationEnabled)
+        {
+            ModelVertex.ValidateShaderLayout(artifact, device.Caps.ShaderTarget);
+        }
+
         int vertexCount = vertexBytes.IsEmpty ? vertexData.Length : ModelVertex.AsVertices(vertexBytes.Span).Length;
         if (vertexCount == 0 || indexData.IsEmpty || indexData.Length % 3 != 0)
         {
@@ -182,8 +186,8 @@ public sealed class ModelMesh : IDisposable
         retainCleanup?.Invoke(cleanup);
         try
         {
-            IGraphicsBuffer<ModelVertex> vertices = cleanup.Add(device.CreateBuffer<ModelVertex>(new() { Count = (ulong)vertexCount, Usage = BufferUsage.CopyDestination | BufferUsage.ShaderRead }));
-            IGraphicsBuffer<ModelVertex> vertexUpload = cleanup.Add(device.CreateBuffer<ModelVertex>(new() { Count = (ulong)vertexCount, Usage = BufferUsage.CopySource, Memory = MemoryPreference.Upload }));
+            IGraphicsBuffer<ModelVertex> vertices = cleanup.Add(device.CreateShaderDataBuffer<ModelVertex>(artifact, (ulong)vertexCount));
+            IGraphicsBuffer<ModelVertex> vertexUpload = cleanup.Add(device.CreateShaderDataBuffer<ModelVertex>(artifact, (ulong)vertexCount, MemoryPreference.Upload));
 
             // Pad the transfer allocation to four bytes for odd ushort counts; draw only the logical count.
             ulong indexCount = (ulong)indexData.Length;
@@ -274,10 +278,10 @@ public sealed class ModelMesh : IDisposable
 
         public void Bind(IRenderEncoder render) => bind(render, storage, Count);
 
-        public Action<RenderGraphPass> Import(Graph graph, BarrierScope scope)
+        public Action<GraphicsPipelinePass> Import(Graph graph, BarrierScope scope)
         {
-            RenderGraphBuffer<T> buffer = graph.ImportBuffer(storage, scope, "model-indices");
-            return pass => pass.UseBuffer(buffer, new(PipelineStage.IndexInput, ResourceAccess.IndexRead));
+            GraphicsPipelineBuffer<T> buffer = Lumyte.Graphics.RenderGraph.RenderGraphInputImports.Buffer(graph, storage, scope, "model-indices");
+            return pass => Lumyte.Graphics.RenderGraph.RenderGraphEngineDeclarations.UseBuffer(pass, buffer, new(PipelineStage.IndexInput, ResourceAccess.IndexRead));
         }
 
         public void ReleaseUpload()

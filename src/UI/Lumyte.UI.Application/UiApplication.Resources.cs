@@ -25,11 +25,28 @@ public sealed partial class UiApplication
         SynchronizeFocus();
     }
 
-    internal async Task<bool> DrawFrameAsync(UiDriverWindow target, Lumyte.Graphics.Drawing2D.DrawList2D commands)
+    internal async Task<bool> DrawFrameAsync(UiDriverWindow target, Lumyte.Graphics.Drawing2D.DrawingSnapshot2D scene)
     {
-        bool presented = false;
-        await _dispatcher.TrackAsync(async () => presented = await Driver.DrawAsync(target, commands));
-        return presented;
+        using UiApplicationProfiling.Scope? profile = UiApplicationProfiling.Begin(6);
+        try
+        {
+            using (scene)
+            {
+                bool presented = false;
+                await _dispatcher.TrackAsync(async () => presented = await Driver.DrawAsync(target, scene));
+                if (profile is not null)
+                {
+                    profile.Outcome = presented ? 0 : 3;
+                }
+
+                return presented;
+            }
+        }
+        catch (Exception profileError)
+        {
+            profile?.Failed(profileError);
+            throw;
+        }
     }
 
     internal async Task<bool> DrawFrameAsync(UiDriverWindow target, Lumyte.Graphics.Drawing2D.DrawingSnapshot2D scene)

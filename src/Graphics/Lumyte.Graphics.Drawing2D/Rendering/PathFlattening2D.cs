@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Numerics;
+using Lumyte.Mathematics.Geometry;
 
 namespace Lumyte.Graphics.Drawing2D;
 
@@ -6,112 +8,57 @@ internal static class PathFlattening2D
 {
     internal const int MaximumEdges = 65536;
 
-    internal static List<Contour> Flatten(Path2D path, Matrix3x2 transform)
+    /// <summary>Receives a contour as it is flattened.</summary>
+    private interface IContourSink : Geometry2D.IStreamingPointSink
+    {
+        /// <summary>Gets the current path position.</summary>
+        Vector2 Position { get; }
+
+        /// <summary>Gets a value indicating whether the current contour has closed.</summary>
+        bool Closed { get; }
+
+        /// <summary>Starts a contour at the supplied point.</summary>
+        /// <param name="point">The first point.</param>
+        void Move(Vector2 point);
+
+        /// <summary>Closes the current contour.</summary>
+        void Close();
+    }
+
+    internal static List<Contour> Flatten(Path2D path, Matrix3x2 transform, float tessellationPrecision) => Flatten(path, transform, precision: tessellationPrecision);
+
+    internal static List<Contour> Flatten(Path2D path, Matrix3x2 transform, int maximumPoints = MaximumEdges, CancellationToken cancellationToken = default, float precision = 1)
     {
         List<Contour> result = [];
-        Contour? current = null;
-        Vector2 position = default;
-        float scale = MaximumScale(transform);
-        float tolerance = 0.125f / MathF.Max(scale, 0.0001f);
-        int count = 0;
-        foreach (PathSegment2D segment in path.Segments)
-        {
-            if (current is { Closed: true } && segment.Verb is not PathVerb2D.Move and not PathVerb2D.Close)
-            {
-                current = new Contour();
-                result.Add(current);
-                Add(position);
-            }
-
-            switch (segment.Verb)
-            {
-                case PathVerb2D.Move:
-                    current = new Contour();
-                    result.Add(current);
-                    Add(segment.P0);
-                    break;
-                case PathVerb2D.Line:
-                    Add(segment.P0);
-                    break;
-                case PathVerb2D.Quadratic:
-                    Quadratic(position, segment.P0, segment.P1, 0);
-                    break;
-                case PathVerb2D.Cubic:
-                    Cubic(position, segment.P0, segment.P1, segment.P2, 0);
-                    break;
-                case PathVerb2D.Close:
-                    current!.Closed = true;
-                    position = current.Points[0];
-                    break;
-                default:
-                    throw new ArgumentOutOfRangeException(nameof(path));
-            }
-        }
-
+        var sink = new ContourSink(result, maximumPoints, cancellationToken);
+        Walk(path, transform, precision, ref sink);
         return result;
+    }
 
-        void Add(Vector2 point)
+    internal static void AppendFillEdges(Path2D path, Matrix3x2 transform, float precision, Matrix3x2 edgeTransform, List<Vector4> output)
+    {
+        const int ChunkSize = 4096;
+        Vector4[] chunk = ArrayPool<Vector4>.Shared.Rent(ChunkSize);
+        try
         {
-            if (++count > MaximumEdges)
-            {
-                throw new NotSupportedException("Path flattening exceeds the 65536 edge budget.");
-            }
-
-            current!.Points.Add(point);
-            position = point;
+            var sink = new FillEdgeSink(output, chunk, ChunkSize, edgeTransform);
+            Walk(path, transform, precision, ref sink);
+            sink.Finish();
         }
-
-        void Quadratic(Vector2 p0, Vector2 p1, Vector2 p2, int depth)
+        finally
         {
-            if (Distance(p1, p0, p2) <= tolerance)
-            {
-                Add(p2);
-                return;
-            }
-
-            if (depth >= 24)
-            {
-                throw new NotSupportedException("Curve subdivision exceeds the precision budget.");
-            }
-
-            Vector2 a = (p0 + p1) * 0.5f;
-            Vector2 b = (p1 + p2) * 0.5f;
-            Vector2 midpoint = (a + b) * 0.5f;
-            Quadratic(p0, a, midpoint, depth + 1);
-            Quadratic(midpoint, b, p2, depth + 1);
-        }
-
-        void Cubic(Vector2 p0, Vector2 p1, Vector2 p2, Vector2 p3, int depth)
-        {
-            if (MathF.Max(Distance(p1, p0, p3), Distance(p2, p0, p3)) <= tolerance)
-            {
-                Add(p3);
-                return;
-            }
-
-            if (depth >= 24)
-            {
-                throw new NotSupportedException("Curve subdivision exceeds the precision budget.");
-            }
-
-            Vector2 a = (p0 + p1) * 0.5f;
-            Vector2 b = (p1 + p2) * 0.5f;
-            Vector2 c = (p2 + p3) * 0.5f;
-            Vector2 d = (a + b) * 0.5f;
-            Vector2 e = (b + c) * 0.5f;
-            Vector2 f = (d + e) * 0.5f;
-            Cubic(p0, a, d, f, depth + 1);
-            Cubic(f, e, c, p3, depth + 1);
+            ArrayPool<Vector4>.Shared.Return(chunk);
         }
     }
 
-    internal static List<Vector4> Stroke(List<Contour> contours, StrokeStyle2D style, Matrix3x2 transform)
+    internal static List<Vector4> Stroke(List<Contour> contours, StrokeStyle2D style, Matrix3x2 transform, bool analytic = false, float precision = 1, List<Vector4>? scratch = null)
     {
-        List<Vector4> triangles = [];
+        List<Vector4> triangles = scratch ?? [];
+        triangles.Clear();
         float half = style.Width * 0.5f;
-        float scale = MaximumScale(transform);
+        float scale = MaximumScale(transform) * precision;
         int divisions = 8;
-        if (style.Cap == LineCap2D.Round || style.Join == LineJoin2D.Round)
+        if (!analytic && (style.Cap == LineCap2D.Round || style.Join == LineJoin2D.Round))
         {
             double requiredDivisions = Math.Ceiling(Math.PI / Math.Acos(Math.Clamp(1 - (0.125 / Math.Max((double)half * scale, 0.125)), -1, 1)));
             if (!double.IsFinite(requiredDivisions) || requiredDivisions > 4096)
@@ -174,8 +121,15 @@ internal static class PathFlattening2D
                     }
                 }
 
-                Triangle(a + normal, a - normal, b + normal);
-                Triangle(b + normal, a - normal, b - normal);
+                if (analytic)
+                {
+                    Segment(a, b, 1);
+                }
+                else
+                {
+                    Triangle(a + normal, a - normal, b + normal);
+                    Triangle(b + normal, a - normal, b - normal);
+                }
             }
 
             for (int i = contour.Closed ? 0 : 1; i < (contour.Closed ? points.Count : points.Count - 1); i++)
@@ -232,11 +186,17 @@ internal static class PathFlattening2D
 
             triangles.Add(new(a, 1, 0));
             triangles.Add(new(b, 1, 0));
-            triangles.Add(new(c, 1, 0));
+            triangles.Add(new(c, 1, analytic ? 2 : 0));
         }
 
         void Disc(Vector2 center)
         {
+            if (analytic)
+            {
+                Segment(center, center, 0);
+                return;
+            }
+
             for (int i = 0; i < divisions; i++)
             {
                 float a = MathF.Tau * i / divisions;
@@ -244,27 +204,171 @@ internal static class PathFlattening2D
                 Triangle(center, center + (new Vector2(MathF.Cos(a), MathF.Sin(a)) * half), center + (new Vector2(MathF.Cos(b), MathF.Sin(b)) * half));
             }
         }
+
+        void Segment(Vector2 a, Vector2 b, float kind)
+        {
+            if (triangles.Count >= MaximumEdges * 3)
+            {
+                throw new NotSupportedException("Stroke exceeds the primitive budget.");
+            }
+
+            triangles.Add(new(a.X, a.Y, b.X, b.Y));
+            triangles.Add(new(half, 0, 0, 0));
+            triangles.Add(new(0, 0, 0, kind));
+        }
     }
 
-    private static float MaximumScale(Matrix3x2 transform)
+    internal static float MaximumScale(Matrix3x2 transform)
     {
         double squared = ((double)transform.M11 * transform.M11) + ((double)transform.M12 * transform.M12) + ((double)transform.M21 * transform.M21) + ((double)transform.M22 * transform.M22);
         return (float)Math.Min(float.MaxValue, Math.Sqrt(squared));
     }
 
-    private static float Cross(Vector2 a, Vector2 b) => (a.X * b.Y) - (a.Y * b.X);
-
-    private static float Distance(Vector2 point, Vector2 start, Vector2 end)
+    private static void Walk<T>(Path2D path, Matrix3x2 transform, float precision, ref T sink)
+        where T : struct, IContourSink
     {
-        Vector2 delta = end - start;
-        float lengthSquared = delta.LengthSquared();
-        if (lengthSquared == 0)
+        float scale = MaximumScale(transform) * precision;
+        float tolerance = 0.125f / MathF.Max(scale, 0.0001f);
+        foreach (PathSegment2D segment in path.Segments)
         {
-            return Vector2.Distance(point, start);
+            if (sink.Closed && segment.Verb is not PathVerb2D.Move and not PathVerb2D.Close)
+            {
+                sink.Move(sink.Position);
+            }
+
+            switch (segment.Verb)
+            {
+                case PathVerb2D.Move:
+                    sink.Move(segment.P0);
+                    break;
+                case PathVerb2D.Line:
+                    sink.Append(segment.P0);
+                    break;
+                case PathVerb2D.Quadratic:
+                    Geometry2D.AppendFlattenedQuadraticBcl(sink.Position, segment.P0, segment.P1, tolerance, ref sink, 24);
+                    break;
+                case PathVerb2D.Cubic:
+                    Geometry2D.AppendFlattenedCubicBcl(sink.Position, segment.P0, segment.P1, segment.P2, tolerance, ref sink, 24);
+                    break;
+                case PathVerb2D.Close:
+                    sink.Close();
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(path));
+            }
+        }
+    }
+
+    private static float Cross(Vector2 a, Vector2 b) => Vector2.Cross(a, b);
+
+    private struct ContourSink(List<Contour> result, int maximumPoints, CancellationToken cancellationToken) : IContourSink
+    {
+        private int _count;
+        private Contour? _current;
+
+        public Vector2 Position { get; private set; }
+
+        public bool Closed => _current is { Closed: true };
+
+        public void Move(Vector2 point)
+        {
+            _current = new Contour();
+            result.Add(_current);
+            Append(point);
         }
 
-        float projection = Math.Clamp(Vector2.Dot(point - start, delta) / lengthSquared, 0, 1);
-        return Vector2.Distance(point, start + (projection * delta));
+        public void Close()
+        {
+            _current!.Closed = true;
+            Position = _current.Points[0];
+        }
+
+        public void Append(Vector2 point)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (++_count > Math.Min(MaximumEdges, maximumPoints))
+            {
+                throw new NotSupportedException(maximumPoints >= MaximumEdges ? "Path flattening exceeds the 65536 edge budget." : "Path flattening exceeds the precomputation point reservation.");
+            }
+
+            _current!.Points.Add(point);
+            Position = point;
+        }
+    }
+
+    // Chunks contain directed edges, not independently closed polygons.
+    // A contour continues across chunk boundaries and is closed only by the path.
+    private struct FillEdgeSink(List<Vector4> output, Vector4[] chunk, int capacity, Matrix3x2 transform) : IContourSink
+    {
+        private const int MaximumFillEdges = 8 * 1024 * 1024;
+        private Vector2 _start;
+        private Vector2 _startTransformed;
+        private Vector2 _last;
+        private int _count;
+        private int _total;
+        private bool _open;
+
+        public Vector2 Position { get; private set; }
+
+        public bool Closed { get; private set; }
+
+        public void Move(Vector2 point)
+        {
+            Close();
+            _start = Position = point;
+            _startTransformed = _last = Vector2.Transform(point, transform);
+            _open = true;
+            Closed = false;
+        }
+
+        public void Close()
+        {
+            if (_open)
+            {
+                Emit(_startTransformed);
+                Position = _start;
+                _open = false;
+                Closed = true;
+            }
+        }
+
+        public void Append(Vector2 point)
+        {
+            Emit(Vector2.Transform(point, transform));
+            Position = point;
+        }
+
+        internal void Finish()
+        {
+            Close();
+            Flush();
+        }
+
+        private void Emit(Vector2 point)
+        {
+            if (point == _last)
+            {
+                return;
+            }
+
+            if (++_total > MaximumFillEdges)
+            {
+                throw new NotSupportedException("Fill path exceeds the bounded geometry capacity.");
+            }
+
+            chunk[_count++] = new(_last, point.X, point.Y);
+            _last = point;
+            if (_count == capacity)
+            {
+                Flush();
+            }
+        }
+
+        private void Flush()
+        {
+            output.AddRange(new ArraySegment<Vector4>(chunk, 0, _count));
+            _count = 0;
+        }
     }
 
     internal sealed class Contour

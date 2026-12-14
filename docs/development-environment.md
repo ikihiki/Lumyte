@@ -15,13 +15,21 @@ compilerやSlang等の開発ツールは、以下の共通環境で準備する�
 dotnet run --project build -c Release -- --target Compile
 dotnet run --project build -c Release -- --target Test
 dotnet run --project build -c Release -- --target Publish
-dotnet run --project build -c Release -- --target Pack
+dotnet run --project build -c Release -- --target Distribution --distribution-output packages
 ```
 
 .NET、Cargo、Slang、CMakeは各工程のworkerとして使用する。
 通常のC#プロジェクトを直接ビルドした場合も、MSBuild hookが共通runnerのParley leaf targetを呼ぶ。
 システムPythonを必要とするworkerには、runnerが解決した専用interpreterを渡す。
 対象project、configuration、取得するtoolchain、cacheと各targetは[共通ビルド手順](../build/README.md)を参照する。
+
+## 単体テストの検証方針
+
+単体テストは、JIT・tiered compilation・GC の実行状態を安定させるためのウォームアップを必要としない形にする。
+メモリ割り当て量の差分やゼロ割り当てのしきい値ではなく、戻り値、状態遷移、参照 identity、再計算・通知・解放回数など、検証対象の契約を直接確認する。
+その形に置き換えられない性能専用の検査は単体テストから削除し、性能測定はベンチマークで扱う。
+ベンチマーク自体のウォームアップ設定や集計処理の契約テストは、この制限の対象外である。
+キャッシュを作る初回操作、状態遷移、リソース寿命を検証するための処理は、JIT 安定化のためのウォームアップと区別する。
 
 ## Linux セットアップ
 
@@ -133,7 +141,7 @@ GitHub の Windows runner は管理者権限で動くため、システム依存
 開発環境を有効化して、対象プロジェクトの書式確認とビルドを実行する。
 
 ```bash
-dotnet run --project build -c Release -- --target CheckFormat
+dotnet run --project build -c Release -- --target Quality --quality-scope managed
 dotnet run --project build -c Release -- --target Compile
 ```
 
@@ -170,7 +178,7 @@ mise run format-markdown
 `VCPKG_ROOT`は固定コミットのvcpkgを指す。Nativeプロジェクトを追加する際はmanifestとCMakeのtargetを定義し、共通runnerからconfigure／buildを呼ぶ。Native smokeは次の入口で実行する。
 
 ```sh
-dotnet run --project build -c Release -- --target NativeSmoke
+dotnet run --project build -c Release -- --target Verify --verify-scope native
 ```
 
 runnerはCMakeへvcpkgのtoolchainと対象tripletを渡す。非特権モードでは`LUMYTE_VULKAN_INCLUDE_DIR`と`LUMYTE_VULKAN_LIBRARY`も使用する。
@@ -218,7 +226,9 @@ Windows の Mesa 更新は `mise.toml` の `vars.windows_mesa_version`、x64 用
 
 ## WebAssembly workload と CI
 
-.NET workload は独立したツールではなく、mise が管理する SDK にインストールする追加機能です。`mise.toml` の `vars.dotnet_workload_version` に workload-set のバージョン `10.0.401` を固定し、`mise run setup-wasm`がFalloutの`SetupWasm`を呼び、内部で`dotnet workload install wasm-tools --version ...`を実行します。workload の pack・manifest は mise の SDK インストール先に保存され、NuGet の取得には既存の環境内キャッシュを使います。`mise.lock` は SDK の取得を管理し、workload のバージョンは mise の vars と .NET workload-set が管理します。
+.NET workload は独立したツールではなく、mise が管理する SDK にインストールする追加機能です。現在の SDK／workload-set は `10.0.403` に固定します。Falloutの`SetupWasm`は`global.json`のSDK versionを読み、`dotnet workload install wasm-tools --version ...`を実行します。`mise.toml`の`vars.dotnet_workload_version`も同じ値に揃えます。workload の pack・manifest は mise の SDK インストール先に保存され、NuGet の取得には既存の環境内キャッシュを使います。`mise.lock` は各platformのSDK取得URLとchecksumを固定します。
+
+SDK `10.0.403` は runtime／AOT compiler `10.0.14` を含み、[GHSA-p3jp-9v83-76w9](https://github.com/advisories/GHSA-p3jp-9v83-76w9)の修正版を使用します。`NuGetAudit`やwarnings-as-errorsは無効化しません。SDK更新時は`global.json`、`mise.toml`、`mise.lock`のversion・workload-set・四platformの公式SHA-512を同時に更新します。過去の検証・測定記録にある旧SDK番号は、その時点の環境として残します。
 
 ```bash
 source tools/setup/activate.sh
@@ -226,7 +236,7 @@ mise run setup-wasm
 CHROME=/usr/bin/google-chrome mise run test-wasm
 ```
 
-`test-wasm`はFalloutの`TestWasm`を呼び、Browserサンプルのtrimmed publishと実ブラウザー上の.NET／WebGPU検証を順に実行します。Parleyの文字組み・COLR v1・MSDF/MTSDFと、全28composite・gradient境界条件も同じBrowser検証で確認します。既にインストール済みの pack は再利用します。ローカルで Chromium の実行ファイル名が `chromium` の場合、`CHROME` の指定は不要です。
+`test-wasm`はFalloutの`Test --suite wasm`を呼び、Browserサンプルのtrimmed publishと実ブラウザー上の.NET／WebGPU検証を順に実行します。Parleyの文字組み・COLR v1・MSDF/MTSDFと、全28composite・gradient境界条件も同じBrowser検証で確認します。既にインストール済みの pack は再利用します。ローカルで Chromium の実行ファイル名が `chromium` の場合、`CHROME` の指定は不要です。
 
 既存 CI の Linux x64 ジョブで同じタスクを実行し、出力ログをテスト結果 artifact に保存します。Browser CIはChrome for Testing 156.0.8078.47を固定し、同梱のSwiftShader libraryとICD manifestの存在を検査してから起動します。runnerの可変なsystem Chromeには依存しません。ANGLEとDawnの両方でSwiftShaderを明示選択する共通起動設定を使います。
 
@@ -241,3 +251,22 @@ CHROME=/path/to/chrome-linux64/chrome LUMYTE_REQUIRE_SOFTWARE_WEBGPU=1 mise run 
 Linux arm64／WindowsのCIジョブは通常のソリューションビルド・テストを実行し、Wasm workloadは導入しません。Windows verifierの既存backend選択は保持します。Linux x64のnative GPUテストは、Browserとは別に共通環境が準備したlavapipeを使用します。
 
 SDK または workload を更新するときは、mise の SDK バージョン・チェックサム、`global.json`、workload-set の互換性を確認し、`vars.dotnet_workload_version` を更新します。CI で workload の導入、Wasm publish、実 WebGPU の実行が成功することを確認してください。
+
+## Prebuilt成果物とSDKの配置
+
+同一runのprebuilt成果物はSDKのバージョンを照合するが、SDKのインストール先は照合しない。
+`global.json`の固定バージョンと各ジョブで実行する`dotnet --version`の検証は維持する。
+workspaceとNuGet root、ソース、RID、OS／アーキテクチャ、ABIの一致条件は変更しない。
+SDKパスを移動しても、workspaceやNuGetの絶対パスまで移動できるという意味ではない。
+既存のsetup／activateは引き続きmiseのSDKを使うため、この変更だけではコンテナのSDKを自動選択しない。
+
+Linuxでは、完全なSDKインストール先を次のように指定し、実際のSDK移動を検証できる。
+ハーネスは専用一時ディレクトリにSDKをコピーし、ビルド後にそのコピーを別パスへ移動する。
+元のSDKは変更せず、producer側パスが存在しない状態で成果物を展開してテストする。
+
+```bash
+LUMYTE_SMOKE_SDK_ROOT=/path/to/dotnet-sdk bash tools/ci/smoke-prebuilt.sh product
+```
+
+この検証はMemoryテストを対象とする。Wasm workload、AOT、GPU、ブラウザ、Windowsでの
+SDK移動は別途検証する。SDKバージョンの一致だけで、これらの追加依存の一致は保証しない。

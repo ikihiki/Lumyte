@@ -8,4 +8,4 @@ dotnet test tests/Diagnostics/Lumyte.Diagnostics.UI.Automation.Tests -c Release
 
 LoopbackHandlerは別owner threadで通常のUI Dispatchを実行し、外側のDiagnostics JSONと型付きclientを使います。応答喪失時の同一要求再送、結果不明時の入力再利用禁止、hash不一致、catalog不一致も確認します。実transportの検証とは区別します。
 
-[別プロセスHTTP／MagicOnionと実PNG](../../../samples/Lumyte.Diagnostics.UI.Automation.Game.Sample/README.md)／[実BrowserのHTTP Agent](../../../samples/Lumyte.UI.Browser.Sample/README.md)
+[別プロセスHTTP／MagicOnionと実PNG](../../../docs/features/diagnostics/ui-game.md)／[実BrowserのHTTP Agent](../../../docs/features/ui/browser.md)

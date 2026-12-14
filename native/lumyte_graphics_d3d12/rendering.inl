@@ -12,8 +12,29 @@ struct PartialProgram
     ComPtr<ID3D12StateObject> collection;
     UINT optimization = 0;
 };
+// Tables cost one DWORD each regardless of descriptor counts; draw info costs two,
+// and the vertex root SRV costs two. Every pipeline/partial variant shares this layout.
+static constexpr UINT resource_table_dword_cost = 1;
+static constexpr UINT sampler_table_dword_cost = 1;
+static constexpr UINT draw_info_dword_cost = 2;
+static constexpr UINT vertex_srv_dword_cost = 2;
+static constexpr UINT fixed_root_dword_cost =
+    resource_table_dword_cost + sampler_table_dword_cost + draw_info_dword_cost + vertex_srv_dword_cost;
+static constexpr UINT app_root_dword_capacity = 58;
+static_assert(app_root_dword_capacity + fixed_root_dword_cost == 64,
+              "D3D12 root signature budget must be exactly 64 DWORDs.");
+
 static HRESULT create_root(Device* device, ID3D12RootSignature** output) noexcept
 {
+    if (!device || !output)
+    {
+        return E_INVALIDARG;
+    }
+    std::lock_guard<std::mutex> lock(device->root_mutex);
+    if (device->root)
+    {
+        return device->root.CopyTo(output);
+    }
     D3D12_FEATURE_DATA_D3D12_OPTIONS options{};
     CHECK(device->device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &options, sizeof(options)));
     D3D12_FEATURE_DATA_SHADER_MODEL shader{D3D_SHADER_MODEL_6_6};
@@ -28,14 +49,14 @@ static HRESULT create_root(Device* device, ID3D12RootSignature** output) noexcep
     ranges[2] = {D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 64, 0, 1, 192};
     D3D12_DESCRIPTOR_RANGE samplers{D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER, 16, 0, 0, 0};
     D3D12_ROOT_PARAMETER parameters[5]{};
-    parameters[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
-    parameters[0].Descriptor = {8, 0};
+    parameters[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+    parameters[0].Constants = {8, 0, app_root_dword_capacity};
     parameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
     parameters[1].DescriptorTable = {3, ranges};
     parameters[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
     parameters[2].DescriptorTable = {1, &samplers};
     parameters[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
-    parameters[3].Constants = {9, 0, 2};
+    parameters[3].Constants = {9, 0, draw_info_dword_cost};
     parameters[3].ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
     parameters[4].ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV;
     parameters[4].Descriptor = {0, 2};
@@ -44,8 +65,9 @@ static HRESULT create_root(Device* device, ID3D12RootSignature** output) noexcep
                                    D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT};
     ComPtr<ID3DBlob> blob, errors;
     CHECK(D3D12SerializeRootSignature(&desc, D3D_ROOT_SIGNATURE_VERSION_1, &blob, &errors));
-    return device->device->CreateRootSignature(0, blob->GetBufferPointer(), blob->GetBufferSize(),
-                                               IID_PPV_ARGS(output));
+    CHECK(device->device->CreateRootSignature(0, blob->GetBufferPointer(), blob->GetBufferSize(),
+                                              IID_PPV_ARGS(&device->root)));
+    return device->root.CopyTo(output);
 }
 #include "partial_programs.inl"
 
@@ -91,13 +113,10 @@ API HRESULT graphics_create(Device* device, const void* vs, UINT64 vs_size, cons
     {
         return E_OUTOFMEMORY;
     }
-    if (partial)
+    CHECK(report_failure(device, create_root(device, &pipeline->root)));
+    if (partial && partial->root.Get() != pipeline->root.Get())
     {
-        pipeline->root = partial->root;
-    }
-    else
-    {
-        CHECK(report_failure(device, create_root(device, &pipeline->root)));
+        return E_INVALIDARG;
     }
     D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
     desc.pRootSignature = pipeline->root.Get();
@@ -159,12 +178,68 @@ API HRESULT graphics_create(Device* device, const void* vs, UINT64 vs_size, cons
     *output = pipeline.release();
     return S_OK;
 }
+// Root state is tracked independently for graphics and compute. Never redundantly bind:
+// even an identical layout with a different object identity would invalidate arguments.
+static void bind_root_signature(Commands* commands, ID3D12RootSignature* root, int compute) noexcept
+{
+    auto& selected = compute ? commands->compute_root : commands->graphics_root;
+    if (selected != root)
+    {
+        if (compute)
+        {
+            commands->list->SetComputeRootSignature(root);
+        }
+        else
+        {
+            commands->list->SetGraphicsRootSignature(root);
+        }
+        selected = root;
+    }
+}
+
+API HRESULT commands_root_constants(Commands* commands, const DWORD* words, UINT word_count, int compute) noexcept
+{
+    if (!commands || !commands->owner || !commands->list || !commands->owner->root ||
+        word_count > app_root_dword_capacity || (word_count && !words) || (compute != 0 && compute != 1))
+    {
+        return E_INVALIDARG;
+    }
+    // Every fallible precondition precedes mutation. D3D12 copies the borrowed words
+    // into command-list storage synchronously; no CPU payload is retained here.
+    bind_root_signature(commands, commands->owner->root.Get(), compute);
+    if (word_count)
+    {
+        if (compute)
+        {
+            commands->list->SetComputeRoot32BitConstants(0, word_count, words, 0);
+        }
+        else
+        {
+            commands->list->SetGraphicsRoot32BitConstants(0, word_count, words, 0);
+        }
+    }
+    // These void driver calls cannot be rolled back if device failure is reported later.
+    return S_OK;
+}
+
 API HRESULT commands_pipeline(Commands* commands, Pipeline* pipeline, int compute) noexcept
 {
+    if (!commands || !commands->owner || !pipeline || !commands->list || !commands->owner->root ||
+        pipeline->root.Get() != commands->owner->root.Get() || (compute != 0 && compute != 1) ||
+        (!pipeline->executable && !pipeline->state) || (compute && pipeline->executable))
+    {
+        return E_INVALIDARG;
+    }
+    ComPtr<ID3D12GraphicsCommandList10> list;
     if (pipeline->executable)
     {
-        ComPtr<ID3D12GraphicsCommandList10> list;
         CHECK(commands->list.As(&list));
+    }
+    // Also covers pipelines without SetArguments. Generic programs inherit the same
+    // device-global signature through their partial collection; identity checked above.
+    bind_root_signature(commands, pipeline->root.Get(), compute);
+    if (pipeline->executable)
+    {
         D3D12_SET_PROGRAM_DESC desc{};
         desc.Type = D3D12_PROGRAM_TYPE_GENERIC_PIPELINE;
         desc.GenericPipeline.ProgramIdentifier = pipeline->identifier;
@@ -173,14 +248,6 @@ API HRESULT commands_pipeline(Commands* commands, Pipeline* pipeline, int comput
     else
     {
         commands->list->SetPipelineState(pipeline->state.Get());
-    }
-    if (compute)
-    {
-        commands->list->SetComputeRootSignature(pipeline->root.Get());
-    }
-    else
-    {
-        commands->list->SetGraphicsRootSignature(pipeline->root.Get());
     }
     return S_OK;
 }
@@ -208,9 +275,9 @@ API void commands_topology(Commands* commands, UINT topology) noexcept
 {
     commands->list->IASetPrimitiveTopology(static_cast<D3D_PRIMITIVE_TOPOLOGY>(topology));
 }
-API void commands_indices(Commands* commands, ID3D12Resource* buffer, UINT64 offset, UINT size, UINT format) noexcept
+API void commands_indices(Commands* commands, UINT64 gpu_address, UINT64 offset, UINT size, UINT format) noexcept
 {
-    D3D12_INDEX_BUFFER_VIEW v{buffer->GetGPUVirtualAddress() + offset, size, static_cast<DXGI_FORMAT>(format)};
+    D3D12_INDEX_BUFFER_VIEW v{gpu_address + offset, size, static_cast<DXGI_FORMAT>(format)};
     commands->list->IASetIndexBuffer(&v);
 }
 API void commands_draw(Commands* commands, UINT count, UINT instances, UINT first, INT base, UINT first_instance,
@@ -232,8 +299,8 @@ API void commands_dispatch(Commands* commands, UINT x, UINT y, UINT z) noexcept
 {
     commands->list->Dispatch(x, y, z);
 }
-API HRESULT commands_indirect(Device* device, Commands* commands, ID3D12Resource* buffer, UINT64 offset, UINT kind,
-                              ID3D12CommandSignature** output) noexcept
+API HRESULT commands_indirect(Device* device, Commands* commands, ID3D12Resource* buffer, UINT64 gpu_address,
+                              UINT64 offset, UINT kind, ID3D12CommandSignature** output) noexcept
 {
     D3D12_INDIRECT_ARGUMENT_DESC argument{};
     argument.Type = kind == 0   ? D3D12_INDIRECT_ARGUMENT_TYPE_DRAW
@@ -245,7 +312,7 @@ API HRESULT commands_indirect(Device* device, Commands* commands, ID3D12Resource
     {
         const UINT info[]{kind + 1, 0};
         commands->list->SetGraphicsRoot32BitConstants(3, 2, info, 0);
-        commands->list->SetGraphicsRootShaderResourceView(4, buffer->GetGPUVirtualAddress() + offset);
+        commands->list->SetGraphicsRootShaderResourceView(4, gpu_address + offset);
     }
     commands->list->ExecuteIndirect(*output, 1, buffer, offset, nullptr, 0);
     return S_OK;
@@ -309,4 +376,155 @@ API void commands_detach_heaps(Commands* commands, ID3D12DescriptorHeap** rtv, I
 {
     *rtv = commands->render_targets.Detach();
     *dsv = commands->depth_target.Detach();
+}
+
+// PSO stream subobjects must start at pointer alignment. Tail padding is part of
+// that required ABI (notably for blend and sample descriptors).
+#ifdef _MSC_VER
+#pragma warning(push)
+#pragma warning(disable : 4324)
+#endif
+template <D3D12_PIPELINE_STATE_SUBOBJECT_TYPE Kind, typename T> struct alignas(void*) MeshSubobject
+{
+    D3D12_PIPELINE_STATE_SUBOBJECT_TYPE kind = Kind;
+    T value{};
+};
+#ifdef _MSC_VER
+#pragma warning(pop)
+#endif
+API UINT device_mesh_supported(Device* device) noexcept
+{
+    D3D12_FEATURE_DATA_D3D12_OPTIONS7 options{};
+    D3D12_FEATURE_DATA_SHADER_MODEL shader{D3D_SHADER_MODEL_6_6};
+    D3D12_FEATURE_DATA_D3D12_OPTIONS binding{};
+    ComPtr<ID3D12Device2> stream_device;
+    if (!device || FAILED(device->device.As(&stream_device)) ||
+        FAILED(device->device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS7, &options, sizeof(options))))
+    {
+        return 0;
+    }
+    if (FAILED(device->device->CheckFeatureSupport(D3D12_FEATURE_SHADER_MODEL, &shader, sizeof(shader))) ||
+        FAILED(device->device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &binding, sizeof(binding))) ||
+        shader.HighestShaderModel < D3D_SHADER_MODEL_6_6 || binding.ResourceBindingTier < D3D12_RESOURCE_BINDING_TIER_2)
+    {
+        return 0;
+    }
+    return options.MeshShaderTier >= D3D12_MESH_SHADER_TIER_1 ? 1u : 0u;
+}
+API HRESULT mesh_create(Device* device, const void* ms, UINT64 ms_size, const void* amplification, UINT64 as_size,
+                        const void* ps, UINT64 ps_size, const NativeDrawState* state, Pipeline** output) noexcept
+{
+    if (!output)
+    {
+        return E_INVALIDARG;
+    }
+    *output = nullptr;
+    if (!device || !ms || !ms_size || !state || state->count > 8 || state->strip ||
+        (state->topology != D3D12_PRIMITIVE_TOPOLOGY_TYPE_LINE &&
+         state->topology != D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE) ||
+        (as_size && !amplification) || (ps_size && !ps))
+    {
+        return E_INVALIDARG;
+    }
+    if (!device_mesh_supported(device))
+    {
+        return DXGI_ERROR_UNSUPPORTED;
+    }
+    auto pipeline = std::unique_ptr<Pipeline>(new (std::nothrow) Pipeline());
+    if (!pipeline)
+    {
+        return E_OUTOFMEMORY;
+    }
+    CHECK(report_failure(device, create_root(device, &pipeline->root)));
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
+    desc.PrimitiveTopologyType = static_cast<D3D12_PRIMITIVE_TOPOLOGY_TYPE>(state->topology);
+    desc.IBStripCutValue = static_cast<D3D12_INDEX_BUFFER_STRIP_CUT_VALUE>(state->strip);
+    desc.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+    desc.RasterizerState.CullMode = static_cast<D3D12_CULL_MODE>(state->cull);
+    desc.RasterizerState.FrontCounterClockwise = state->ccw;
+    desc.RasterizerState.DepthClipEnable = state->clip;
+    desc.RasterizerState.DepthBias = state->bias;
+    desc.RasterizerState.SlopeScaledDepthBias = state->slope;
+    desc.RasterizerState.DepthBiasClamp = state->clamp;
+    desc.DepthStencilState.DepthEnable = state->depth_test || state->depth_write;
+    desc.DepthStencilState.DepthWriteMask =
+        state->depth_write ? D3D12_DEPTH_WRITE_MASK_ALL : D3D12_DEPTH_WRITE_MASK_ZERO;
+    desc.DepthStencilState.DepthFunc =
+        state->depth_test ? static_cast<D3D12_COMPARISON_FUNC>(state->depth_compare) : D3D12_COMPARISON_FUNC_ALWAYS;
+    desc.DepthStencilState.StencilEnable = state->stencil;
+    desc.DepthStencilState.StencilReadMask = static_cast<UINT8>(state->read_mask);
+    desc.DepthStencilState.StencilWriteMask = static_cast<UINT8>(state->write_mask);
+    auto face = [](const UINT* v)
+    {
+        return D3D12_DEPTH_STENCILOP_DESC{static_cast<D3D12_STENCIL_OP>(v[0]), static_cast<D3D12_STENCIL_OP>(v[1]),
+                                          static_cast<D3D12_STENCIL_OP>(v[2]),
+                                          static_cast<D3D12_COMPARISON_FUNC>(v[3])};
+    };
+    desc.DepthStencilState.FrontFace = face(state->front);
+    desc.DepthStencilState.BackFace = face(state->back);
+    desc.SampleMask = state->mask;
+    desc.SampleDesc.Count = 1;
+    desc.NumRenderTargets = state->count;
+    desc.DSVFormat = static_cast<DXGI_FORMAT>(state->depth_format);
+    desc.BlendState.IndependentBlendEnable = TRUE;
+    for (UINT i = 0; i < state->count; i++)
+    {
+        desc.RTVFormats[i] = static_cast<DXGI_FORMAT>(state->formats[i]);
+        auto& b = desc.BlendState.RenderTarget[i];
+        const auto* c = state->colors[i];
+        b.BlendEnable = c[0];
+        b.SrcBlend = static_cast<D3D12_BLEND>(c[1]);
+        b.DestBlend = static_cast<D3D12_BLEND>(c[2]);
+        b.BlendOp = static_cast<D3D12_BLEND_OP>(c[3]);
+        b.SrcBlendAlpha = static_cast<D3D12_BLEND>(c[4]);
+        b.DestBlendAlpha = static_cast<D3D12_BLEND>(c[5]);
+        b.BlendOpAlpha = static_cast<D3D12_BLEND_OP>(c[6]);
+        b.RenderTargetWriteMask = static_cast<UINT8>(c[7]);
+    }
+    struct Stream
+    {
+        MeshSubobject<D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_ROOT_SIGNATURE, ID3D12RootSignature*> root;
+        MeshSubobject<D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_AS, D3D12_SHADER_BYTECODE> task;
+        MeshSubobject<D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_MS, D3D12_SHADER_BYTECODE> mesh;
+        MeshSubobject<D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_PS, D3D12_SHADER_BYTECODE> pixel;
+        MeshSubobject<D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_BLEND, D3D12_BLEND_DESC> blend;
+        MeshSubobject<D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_SAMPLE_MASK, UINT> mask;
+        MeshSubobject<D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_RASTERIZER, D3D12_RASTERIZER_DESC> rasterizer;
+        MeshSubobject<D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_DEPTH_STENCIL, D3D12_DEPTH_STENCIL_DESC> depth;
+        MeshSubobject<D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_PRIMITIVE_TOPOLOGY, D3D12_PRIMITIVE_TOPOLOGY_TYPE> topology;
+        MeshSubobject<D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_RENDER_TARGET_FORMATS, D3D12_RT_FORMAT_ARRAY> targets;
+        MeshSubobject<D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_DEPTH_STENCIL_FORMAT, DXGI_FORMAT> depth_format;
+        MeshSubobject<D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_SAMPLE_DESC, DXGI_SAMPLE_DESC> samples;
+    } stream;
+    stream.root.value = pipeline->root.Get();
+    stream.task.value = {amplification, static_cast<SIZE_T>(as_size)};
+    stream.mesh.value = {ms, static_cast<SIZE_T>(ms_size)};
+    stream.pixel.value = {ps, static_cast<SIZE_T>(ps_size)};
+    stream.blend.value = desc.BlendState;
+    stream.mask.value = desc.SampleMask;
+    stream.rasterizer.value = desc.RasterizerState;
+    stream.depth.value = desc.DepthStencilState;
+    stream.topology.value = desc.PrimitiveTopologyType;
+    stream.targets.value.NumRenderTargets = desc.NumRenderTargets;
+    std::memcpy(stream.targets.value.RTFormats, desc.RTVFormats, sizeof(desc.RTVFormats));
+    stream.depth_format.value = desc.DSVFormat;
+    stream.samples.value = desc.SampleDesc;
+    ComPtr<ID3D12Device2> stream_device;
+    CHECK(device->device.As(&stream_device));
+    D3D12_PIPELINE_STATE_STREAM_DESC stream_desc{sizeof(stream), &stream};
+    CHECK(report_failure(device, stream_device->CreatePipelineState(&stream_desc, IID_PPV_ARGS(&pipeline->state))));
+    *output = pipeline.release();
+    return S_OK;
+}
+API HRESULT commands_dispatch_mesh(Commands* commands, UINT x, UINT y, UINT z) noexcept
+{
+    if (!commands || !commands->list || !x || !y || !z || x > 65535 || y > 65535 || z > 65535 ||
+        static_cast<UINT64>(x) * y > 4194303 / z)
+    {
+        return E_INVALIDARG;
+    }
+    ComPtr<ID3D12GraphicsCommandList6> list;
+    CHECK(commands->list.As(&list));
+    list->DispatchMesh(x, y, z);
+    return S_OK;
 }

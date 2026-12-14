@@ -1,6 +1,7 @@
 using System.Numerics;
 using Lumyte.Core.Time;
 using Lumyte.Graphics.Drawing2D;
+using Lumyte.Mathematics.Geometry;
 
 namespace Lumyte.UI;
 
@@ -63,10 +64,7 @@ public sealed partial class UiSurface
     internal void FreezeValueAnimations()
     {
         _animationUpdatesEnabled = false;
-        foreach (UiAnimationProducer producer in _animationProducers)
-        {
-            producer.Freeze();
-        }
+        FreezeFrameAnimations();
     }
 
     internal void SetPageTransitioning(bool value)
@@ -170,7 +168,7 @@ public sealed partial class UiSurface
         {
             if (!(_visualExclusions?.Contains(widget) ?? false))
             {
-                widget.InvokeRecord(canvas);
+                widget.RecordModified(canvas);
             }
         }
         finally
@@ -196,7 +194,7 @@ public sealed partial class UiSurface
         {
             if (!exclusions.Contains(_rootElement))
             {
-                _rootElement.InvokeRecord(canvas);
+                _rootElement.RecordModified(canvas);
             }
         }
         finally
@@ -242,7 +240,7 @@ public sealed partial class UiSurface
         Vector2 point = Vector2.Zero;
         for (UiElement? node = widget; node is not null; node = node.Parent)
         {
-            point += new Vector2(node.Bounds.X, node.Bounds.Y);
+            point = UiLayoutMath.Add(UiLayoutMath.Add(point, new(node.Bounds.X, node.Bounds.Y)), node.Parent?.ContentOffset ?? Vector2.Zero);
         }
 
         return point;
@@ -250,9 +248,8 @@ public sealed partial class UiSurface
 
     private static Rect2D IntersectVisual(Rect2D first, Rect2D second)
     {
-        float x = Math.Max(first.X, second.X);
-        float y = Math.Max(first.Y, second.Y);
-        return new(x, y, Math.Max(0, Math.Min(first.X + first.Width, second.X + second.Width) - x), Math.Max(0, Math.Min(first.Y + first.Height, second.Y + second.Height) - y));
+        Bounds2D<float> bounds = Bounds2D<float>.FromOriginSize(first.X, first.Y, first.Width, first.Height).Intersect(Bounds2D<float>.FromOriginSize(second.X, second.Y, second.Width, second.Height));
+        return new(bounds.Left, bounds.Top, bounds.Width, bounds.Height);
     }
 
     private void ReconcileVisuals()

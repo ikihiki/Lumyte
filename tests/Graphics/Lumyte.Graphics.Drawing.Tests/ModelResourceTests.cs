@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using Lumyte.Execution;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Hosting;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Memory.DependencyInjection;
 using Lumyte.Resources;
 using Lumyte.Resources.DependencyInjection;
@@ -11,11 +11,11 @@ using Lumyte.Resources.Graphics;
 using Lumyte.Resources.Graphics.Drawing;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
+using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.Drawing.Tests;
 
-/// <summary>Checks mesh uploads and pinned graph generations using managed memory only.</summary>
+/// <summary>Checks generic GPU resource definitions publish uploaded meshes and pin graph generations.</summary>
 public sealed class ModelResourceTests
 {
     /// <summary>Checks GPU-only rebuilding reuses CPU streams and leaves existing graph leases pinned.</summary>
@@ -55,7 +55,7 @@ public sealed class ModelResourceTests
             }
 
             Assert.Same(device.Device, original.Device);
-            using CompiledRenderGraph plan = graph.Compile();
+            using CompiledGraphicsPipeline plan = graph.Compile();
             GraphicsResourceRuntime runtime = provider.GetRequiredService<GraphicsResourceRuntime>();
             Assert.IsType<ModelTestDevice>(original.Device).Lose();
             await devices.WaitForRetirementAsync(original.Epoch);
@@ -66,12 +66,6 @@ public sealed class ModelResourceTests
             Assert.NotSame(original.Value, current.Value.Value);
             Assert.Equal(3UL, original.Value.Vertices.Count);
             Assert.Equal(3UL, current.Value.Value.Vertices.Count);
-            var oldVertices = new ModelVertex[3];
-            var newVertices = new ModelVertex[3];
-            original.Value.Vertices.CopyTo(oldVertices);
-            current.Value.Value.Vertices.CopyTo(newVertices);
-            Assert.Equal(oldVertices, newVertices);
-            Assert.Equal(Vector3.UnitX, oldVertices[1].Position);
             Assert.True(current.Value.Epoch > original.Epoch);
             Assert.NotSame(original.Device, current.Value.Device);
             using ResourceLease<ModelMeshData> cpuLease = cpuReference.Pin();

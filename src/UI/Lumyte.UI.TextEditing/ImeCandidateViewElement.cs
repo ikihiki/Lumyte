@@ -1,6 +1,7 @@
 using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Text;
+using Lumyte.Mathematics.Geometry;
 using Lumyte.TextEditing;
 
 namespace Lumyte.UI.TextEditing;
@@ -137,7 +138,7 @@ public class ImeCandidateViewElement : UiElement<Compose.Definitions.ImeCandidat
     /// <param name = "canvas">The canvas.</param>
     protected override void OnRecord(DrawingCanvas2D canvas)
     {
-        canvas.FillRect(new(0, 0, Size.X, Size.Y), Widget.Style.Background);
+        canvas.FillRect(new(0, 0, ContentSize.X, ContentSize.Y), Widget.Style.Background);
         foreach (Row row in _rows)
         {
             bool selected = row.Kind == ImeCandidateActionKind.Select && _candidates?.SelectedIndex == row.Index;
@@ -176,7 +177,7 @@ public class ImeCandidateViewElement : UiElement<Compose.Definitions.ImeCandidat
             return null;
         }
 
-        Row? row = _rows.FirstOrDefault(r => point.X >= r.Bounds.X && point.X < r.Bounds.X + r.Bounds.Width && point.Y >= r.Bounds.Y && point.Y < r.Bounds.Y + r.Bounds.Height);
+        Row? row = _rows.FirstOrDefault(r => Bounds2D<float>.FromOriginSize(r.Bounds.X, r.Bounds.Y, r.Bounds.Width, r.Bounds.Height).Contains(point.X, point.Y));
         if (row is null)
         {
             return null;

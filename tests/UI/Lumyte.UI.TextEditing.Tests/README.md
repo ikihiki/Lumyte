@@ -9,4 +9,4 @@ node tests/Platform/browser-text-input.test.mjs
 
 Browser試験はChromiumが必要です。環境変数CHROMEで実行ファイルを指定できます。実DOM上のcomposition/input/selection、A→Bの同期focus、旧キー終端、proxyの清掃をsynthetic eventで確認します。実OSの日本語IME、mobile keyboard、Windows COM/TIPの成功を意味しません。
 
-Windowsのmanaged ACP fixtureは`tests/Platform/Lumyte.Platform.Windows.TextInput.Tests`で実行します。Windows実機の手順は[sample](../../../samples/Lumyte.UI.TextEditing.Sample/README.md)を参照してください。
+Windowsのmanaged ACP fixtureは`tests/Platform/Lumyte.Platform.Windows.TextInput.Tests`で実行します。Windows実機の手順は[sample](../../../docs/features/ui/text-editing.md)を参照してください。

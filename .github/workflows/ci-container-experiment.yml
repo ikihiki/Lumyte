@@ -1,0 +1,43 @@
+name: CI runtime container experiment
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-container-experiment-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          persist-credentials: false
+      - name: Compare runtime provisioning with prebuilt image (three paired samples)
+        run: python3 tools/ci/container/benchmark.py --output "$RUNNER_TEMP/container-benchmark"
+      - name: Write measured scope and timings
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          path = Path(os.environ['RUNNER_TEMP']) / 'container-benchmark/result.json'
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              if path.exists():
+                  report = json.loads(path.read_text())
+                  summary.write('## Runtime container experiment\n\n```json\n' + json.dumps(report, indent=2) + '\n```\n')
+              else:
+                  summary.write('Experiment did not produce results; inspect the job logs.\n')
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ci-container-experiment
+          path: |
+            ${{ runner.temp }}/container-benchmark/result.json
+            ${{ runner.temp }}/container-benchmark/*.log
+            ${{ runner.temp }}/container-benchmark/**/container-benchmark/**/*.trx
+          if-no-files-found: ignore
+          retention-days: 7

@@ -1,3 +1,4 @@
+import { connectDiagnosticBrowser, diagnosticBrowserArguments } from './browser-startup.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -14,7 +15,7 @@ const chrome = process.env.CHROME ?? 'chromium';
 const output = resolve(root, process.argv[2] ?? 'artifacts/test-results/diagnostics-ui');
 const serverDll = resolve(root, 'artifacts/diagnostics-ui-server/Lumyte.Diagnostics.Server.dll');
 const configuration = process.env.LUMYTE_CONFIGURATION ?? 'Release';
-const gameDll = resolve(root, `samples/Lumyte.Diagnostics.Remote.Sample/bin/${configuration}/net10.0/Lumyte.Diagnostics.Remote.Sample.dll`);
+const gameDll = resolve(root, `samples/Lumyte.Documentation.Runner/bin/Native/${configuration}/net10.0/Lumyte.Documentation.Runner.dll`);
 await mkdir(output, { recursive: true });
 await rm(resolve(output, 'gallery.json'), { force: true });
 await rm(resolve(output, 'screenshots'), { recursive: true, force: true });
@@ -60,12 +61,22 @@ try {
     // Start the published server outside the source tree to verify published assets.
     launch('server', dotnet, [serverDll], profile);
     await waitFor(async () => { try { return (await fetch(origin + '/')).ok; } catch { return false; } }, 'published server');
-    launch('browser', chrome, ['--headless', '--no-sandbox', '--disable-dev-shm-usage', '--remote-debugging-port=0', `--user-data-dir=${resolve(profile, 'chrome')}`, 'about:blank'], profile, process.env);
-    let debuggerPort;
-    await waitFor(() => { debuggerPort = /DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/.exec(logs.get('browser'))?.[1]; return debuggerPort; }, 'Chromium');
-    const pages = await (await fetch(`http://127.0.0.1:${debuggerPort}/json/list`)).json();
-    socket = new WebSocket(pages.find(page => page.type === 'page').webSocketDebuggerUrl);
-    await new Promise((resolve, reject) => { socket.addEventListener('open', resolve, { once: true }); socket.addEventListener('error', reject, { once: true }); });
+    const browserProfile = resolve(profile, 'chrome');
+    const browser = launch('browser', chrome, diagnosticBrowserArguments(browserProfile), profile, process.env);
+    const startup = [];
+    logs.set('browser-startup', '');
+    const recordStartup = message => {
+        // Keep first milestones and the latest one; bound both rows and line size.
+        if (startup.length === 64) startup.pop();
+        startup.push(message.slice(0, 600));
+        logs.set('browser-startup', startup.join('\n') + '\n');
+    };
+    const browserStarted = performance.now();
+    const stderrReceipt = data => recordStartup(`+${Math.round(performance.now() - browserStarted)}ms stderr received (${data.length} bytes)`);
+    browser.stderr.on('data', stderrReceipt);
+    try {
+        socket = await connectDiagnosticBrowser(browser, browserProfile, { record: recordStartup });
+    } finally { browser.stderr.removeListener('data', stderrReceipt); }
     let nextId = 0;
     let navigationCount = 0;
     let signalRConnection = false;
@@ -140,7 +151,7 @@ try {
     await waitFor(() => evaluate("Boolean(document.getElementById('workspace')) && document.getElementById('workspace').hidden === false"), 'cookie login after reload');
     for (const transport of ['http', 'magiconion']) {
         const endpoint = transport === 'http' ? httpPort : grpcPort;
-        const game = launch(transport, dotnet, [gameDll, transport, `http://127.0.0.1:${endpoint}`, '120'], root, { ...env, LUMYTE_DIAGNOSTICS_SETTINGS_PATH: resolve(profile, `${transport}-settings.json`), LUMYTE_DIAGNOSTICS_RENDER_GRAPH: '1', LUMYTE_DIAGNOSTICS_ANIMATION: '1' });
+        const game = launch(transport, dotnet, [gameDll, "--id", "features/diagnostics/remote.md#workflow", transport, `http://127.0.0.1:${endpoint}`, '120'], root, { ...env, LUMYTE_DIAGNOSTICS_SETTINGS_PATH: resolve(profile, `${transport}-settings.json`), LUMYTE_DIAGNOSTICS_RENDER_GRAPH: '1', LUMYTE_DIAGNOSTICS_ANIMATION: '1' });
         await waitFor(() => evaluate("Array.from(document.querySelectorAll('#game-select option')).filter(option => option.value.length === 36).length === 1"), `${transport} catalog`);
         await evaluate("{ const choice = Array.from(document.querySelectorAll('#game-select option')).find(option => option.value.length === 36); document.getElementById('game-select').value = choice.value; document.getElementById('game-select').dispatchEvent(new Event('change', { bubbles: true })); }");
         await waitFor(() => evaluate("Boolean(document.querySelector('[data-tab=input]:not([disabled])'))"), 'selected game navigation');

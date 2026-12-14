@@ -1,9 +1,10 @@
 using System.Numerics;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
+using Lumyte.Mathematics.Colors;
 using Xunit;
-using RenderGraphBuilder = Lumyte.Graphics.RenderGraph.RenderGraph;
+using RenderGraphBuilder = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Graphics.Drawing2D.Tests;
 
@@ -27,7 +28,7 @@ public sealed class ExtensionDispatchTests
         var canvas = new Canvas2D();
         Path2D path = Triangle();
         var rect = new Rect2D(0, 0, 8, 8);
-        var color = new Color2D(1, 0, 0, 0.5f);
+        var color = new SRgba<float>(1, 0, 0, 0.5f);
         var paint = PaintGraph2D.Solid(color);
         var style = new StrokeStyle2D();
         var mesh = new Mesh2D(
@@ -78,7 +79,7 @@ public sealed class ExtensionDispatchTests
         using var target = new DispatchTexture();
         using IGraphicsTextureView view = target.CreateView();
         Path2D path = Triangle();
-        var paint = PaintGraph2D.Solid(new Color2D(0, 1, 0, 1));
+        var paint = PaintGraph2D.Solid(new SRgba<float>(0, 1, 0, 1));
         var canvas = new Canvas2D();
         canvas.Begin();
         canvas.FillPath(path, paint);
@@ -104,7 +105,7 @@ public sealed class ExtensionDispatchTests
         using IGraphicsTextureView view = target.CreateView();
         var canvas = new Canvas2D();
         var rect = new Rect2D(0, 0, 8, 8);
-        var color = new Color2D(1, 1, 1, 1);
+        var color = new SRgba<float>(1, 1, 1, 1);
         canvas.Begin();
         canvas.FillRect(rect, color);
         canvas.FillRect(rect, color);
@@ -130,7 +131,7 @@ public sealed class ExtensionDispatchTests
         (RenderTargetBinding2D target, DrawingGraphBindings2D bindings) = BindTarget(graph, texture);
         using var renderer = new RenderGraphRenderer2D(strategies.CreateTable(), RectList(), target, bindings);
         using PreparedDrawingPasses2D prepared = await graph.Append2D(renderer);
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         using var commands = new DispatchCommands();
         plan.Record(commands);
 
@@ -223,8 +224,8 @@ public sealed class ExtensionDispatchTests
         (RenderTargetBinding2D target, DrawingGraphBindings2D bindings) = BindTarget(graph, texture);
         using var renderer = new RenderGraphRenderer2D(strategies.CreateTable(), RectList(), target, bindings);
         using PreparedDrawingPasses2D prepared = await graph.Append2D(renderer);
-        using CompiledRenderGraph first = graph.Compile();
-        using CompiledRenderGraph second = graph.Compile();
+        using CompiledGraphicsPipeline first = graph.Compile();
+        using CompiledGraphicsPipeline second = graph.Compile();
         using var firstCommands = new DispatchCommands();
         using var secondCommands = new DispatchCommands();
         first.Record(firstCommands);
@@ -246,7 +247,7 @@ public sealed class ExtensionDispatchTests
     {
         var canvas = new RenderGraphCanvas2D();
         canvas.Begin();
-        canvas.FillRect(new Rect2D(0, 0, 8, 8), new Color2D(1, 1, 1, 1));
+        canvas.FillRect(new Rect2D(0, 0, 8, 8), new SRgba<float>(1, 1, 1, 1));
         return canvas.End();
     }
 
@@ -254,7 +255,7 @@ public sealed class ExtensionDispatchTests
     {
         var canvas = new RenderGraphCanvas2D();
         canvas.Begin();
-        var color = new Color2D(1, 1, 1, 1);
+        var color = new SRgba<float>(1, 1, 1, 1);
         canvas.FillRect(new Rect2D(0, 0, 8, 8), color);
         canvas.FillPath(Triangle(), color);
         return canvas.End();
@@ -262,7 +263,7 @@ public sealed class ExtensionDispatchTests
 
     private static (RenderTargetBinding2D Target, DrawingGraphBindings2D Bindings) BindTarget(RenderGraphBuilder graph, IGraphicsTexture texture)
     {
-        RenderGraphTexture handle = graph.ImportTexture(texture, TextureState.ColorAttachment, new BarrierScope(PipelineStage.ColorOutput, ResourceAccess.ColorRead | ResourceAccess.ColorWrite));
+        GraphicsPipelineTexture handle = graph.ImportTexture(texture, TextureState.ColorAttachment, new BarrierScope(PipelineStage.ColorOutput, ResourceAccess.ColorRead | ResourceAccess.ColorWrite));
         var bindings = new DrawingGraphBindings2D(graph);
         bindings.BindTexture(texture, handle);
         return (new RenderTargetBinding2D

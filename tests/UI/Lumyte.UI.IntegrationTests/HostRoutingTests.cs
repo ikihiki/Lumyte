@@ -2,6 +2,7 @@ using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Input;
 using Lumyte.Input.Abstractions;
+using Lumyte.Mathematics.Colors;
 using Lumyte.Platform.Tests;
 using Lumyte.UI.SampleSupport;
 using Lumyte.Windowing;
@@ -13,6 +14,20 @@ namespace Lumyte.UI.IntegrationTests;
 /// <summary>Checks surface ownership and logical/physical coordinate boundaries.</summary>
 public sealed class HostRoutingTests
 {
+    /// <summary>Checks host wheel normalization follows the selected logical viewport.</summary>
+    [Fact]
+    public void WheelRoutesThroughLogicalViewportWithoutMouseActivation()
+    {
+        using var controller = new ScrollController();
+        using var host = new Host();
+        host.Surface.Rebuild(ScrollView(controller: controller)[SizedBox(width: 100, height: 400)]);
+        host.Surface.UpdateLayout();
+        host.Move(new(10));
+        Assert.True(host.Send(new MouseWheelData(new(0, -1))));
+        Assert.Equal(40, controller.Offset);
+        Assert.Equal(0, host.Clicks);
+    }
+
     /// <summary>Checks native capture delivers outside coordinates and consumes the terminal.</summary>
     [Fact]
     public void OutsideReleaseCancelsClickAndReturningInsideClicksOnce()
@@ -111,7 +126,7 @@ public sealed class HostRoutingTests
         var canvas = new Canvas2D();
         canvas.Begin();
         UiHostDrawing.Record(canvas, host.Window, host.Surface);
-        canvas.FillRect(new(1, 2, 3, 4), new Color2D(1, 0, 0, 1));
+        canvas.FillRect(new(1, 2, 3, 4), new SRgba<float>(1, 0, 0, 1));
         DrawList2D list = canvas.End();
         Assert.Equal(new Vector2(100, 100), host.Surface.RootElement.Size);
         Assert.Equal(Matrix3x2.Identity, list.Commands[^1].State.Transform);
@@ -187,7 +202,7 @@ public sealed class HostRoutingTests
             Platform.PumpEvents();
             Source.Windows.Add(Window.Id, Origin);
             Router = new(Source, Source);
-            Definitions.Button declaration = Compose.Button(onClick: () => Clicks++)[Rectangle(width: 100, height: 100, fill: new Color2D(1, 1, 1, 1))];
+            Definitions.Button declaration = Compose.Button(onClick: () => Clicks++)[Rectangle(width: 100, height: 100, fill: new SRgba<float>(1, 1, 1, 1))];
             Surface = new(declaration);
             Button = (ButtonElement)Surface.RootElement;
             Surface.SetViewport(new(100, 100));

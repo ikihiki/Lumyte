@@ -85,6 +85,8 @@ internal class UiApplicationAutomationHost(UiApplication application, Func<UiSur
 
     public UiPointerProbe ProbePointer(UiSurface surface, Vector2 logicalPosition) => _application.Popups.ProbePointer(surface, logicalPosition);
 
+    public UiAutomationId? ProbeWheel(UiSurface surface, Vector2 logicalPosition) => _application.Popups.ProbeWheel(surface, logicalPosition);
+
     public bool CanReceiveKeys(UiSurface surface) => _application.Popups.CanReceiveKeys(surface);
 
     public bool Dispatch(UiSurface surface, UiInput input) => (_lease ?? throw new InvalidOperationException("Reserve input before dispatch.")).Dispatch(surface, input);
@@ -127,12 +129,37 @@ internal class UiApplicationAutomationHost(UiApplication application, Func<UiSur
     {
         public async ValueTask<byte[]> CapturePngAsync(CancellationToken cancellationToken = default)
         {
+            long requestId = UiApplicationProfiling.StartCapture();
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _stop.Token);
             Interlocked.Increment(ref _pending);
             try
             {
-                Task<byte[]> capture = await _application.Dispatcher.InvokeAsync(() => _application.Driver.CaptureAsync(_surface() ?? throw new ObjectDisposedException(nameof(UiSurface)), linked.Token).AsTask(), linked.Token);
-                return await capture;
+                Task<byte[]> capture = await _application.Dispatcher.InvokeAsync(
+                () =>
+                {
+                    UiApplicationProfiling.Capture(requestId, 2);
+                    long previous = requestId == 0 ? 0 : UiApplicationProfiling.SetCapture(requestId);
+                    try
+                    {
+                        return _application.Driver.CaptureAsync(_surface() ?? throw new ObjectDisposedException(nameof(UiSurface)), linked.Token).AsTask();
+                    }
+                    finally
+                    {
+                        if (requestId != 0)
+                        {
+                            UiApplicationProfiling.SetCapture(previous);
+                        }
+                    }
+                },
+                linked.Token);
+                byte[] result = await capture;
+                UiApplicationProfiling.Capture(requestId, 8);
+                return result;
+            }
+            catch (Exception error)
+            {
+                UiApplicationProfiling.Capture(requestId, error is OperationCanceledException ? 9 : 10, reason: error is not OperationCanceledException ? 3 : _stop.IsCancellationRequested ? 2 : cancellationToken.IsCancellationRequested ? 1 : 3);
+                throw;
             }
             finally
             {
@@ -180,9 +207,9 @@ internal class UiApplicationAutomationHost(UiApplication application, Func<UiSur
                     _keys.Add(key.Key);
                 }
             }
-            else
+            else if (input is not (UiCheckInput or UiExpandInput or UiSetNumericInput or UiBringItemInput or UiWheelInput))
             {
-                throw new ArgumentException("Only pointer and key transitions are lease-owned.", nameof(input));
+                throw new ArgumentException("Only pointer, key, wheel and checked-state input are lease-owned.", nameof(input));
             }
 
             bool consumed;

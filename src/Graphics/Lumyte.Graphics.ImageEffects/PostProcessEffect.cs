@@ -1,5 +1,5 @@
 using System.Numerics;
-using RenderGraphBuilder = Lumyte.Graphics.RenderGraph.RenderGraph;
+using PipelineBuilder = Lumyte.Graphics.Pipelines.GraphicsPipelineTemplateBuilder;
 
 namespace Lumyte.Graphics.ImageEffects;
 
@@ -57,7 +57,7 @@ public sealed record PostProcessEffect : ImageEffectDefinition
         => ToneMap ? EffectColorSemantic.DisplayLinear : input;
 
     /// <inheritdoc/>
-    public override EffectImage AppendPasses(EffectPreparationContext context, RenderGraphBuilder plan, ReadOnlySpan<EffectImage> inputs)
+    public override EffectTemplateImage DeclarePasses(EffectTemplateContext context, PipelineBuilder plan, ReadOnlySpan<EffectTemplateImage> inputs)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(plan);
@@ -66,12 +66,12 @@ public sealed record PostProcessEffect : ImageEffectDefinition
             throw new ArgumentException("Post processing requires one image.", nameof(inputs));
         }
 
-        EffectImage input = inputs[0];
+        EffectTemplateImage input = inputs[0];
         if (ToneMap && input.ColorSemantic != EffectColorSemantic.SceneLinear)
         {
             throw new ArgumentException("Tone mapping requires scene-linear input.", nameof(inputs));
         }
 
-        return EffectGpuPass.Append(context, plan, input, input, input.Bounds, new(6, Exposure, Saturation, Vignette), extra: new Vector4(ToneMap ? 1 : 0, 0, 0, 0), outputSemantic: GetOutputColorSemantic(input.ColorSemantic));
+        return EffectGpuPass.Declare(context, plan, input, input, input.Bounds, new(6, Exposure, Saturation, Vignette), extra: new Vector4(ToneMap ? 1 : 0, 0, 0, 0), outputSemantic: GetOutputColorSemantic(input.ColorSemantic));
     }
 }

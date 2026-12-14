@@ -22,6 +22,11 @@ public sealed class RenderGraphCanvas2D : DrawingCanvas2D
             ModelValidation2D.Rectangle(outputClip, nameof(options));
         }
 
+        if (options.Effects is not null && options.PipelineEffects is not null)
+        {
+            throw new ArgumentException("Choose a legacy callback or a reusable pipeline declaration.", nameof(options));
+        }
+
         LayerOptions2D snapshot = options with { };
         var contentClip = new ClipElement2D(ModelValidation2D.RectanglePath(snapshot.ContentBounds), State.Transform, FillRule2D.NonZero);
         var childState = new DrawingState2D(State.Transform, new ClipStack2D([contentClip]));
@@ -57,7 +62,16 @@ public sealed class RenderGraphCanvas2D : DrawingCanvas2D
         ArgumentNullException.ThrowIfNull(options);
         ModelValidation2D.Rectangle(options.OutputBounds, nameof(options));
 
-        ArgumentNullException.ThrowIfNull(options.Effects, nameof(options));
+        if (options.Effects is null && options.PipelineEffects is null)
+        {
+            throw new ArgumentNullException(nameof(options));
+        }
+
+        if (options.Effects is not null && options.PipelineEffects is not null)
+        {
+            throw new ArgumentException("Choose exactly one legacy callback or reusable effect pipeline.", nameof(options));
+        }
+
         AddCommand(new DrawBackdropEffectCommand2D(options with { }, State));
     }
 

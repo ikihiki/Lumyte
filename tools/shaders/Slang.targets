@@ -1,6 +1,11 @@
 <Project>
   <PropertyGroup>
     <SlangCompilerPath Condition="'$(SlangCompilerPath)' == ''">slangc</SlangCompilerPath>
+    <_LumyteShaderToolProject>$([MSBuild]::NormalizePath($(MSBuildThisFileDirectory), Lumyte.ShaderCompiler, Lumyte.ShaderCompiler.csproj))</_LumyteShaderToolProject>
+    <_LumyteCanonicalPrebuiltShaderProject Condition="'$(LUMYTE_PREBUILT_ROOT)' != ''">$([MSBuild]::NormalizePath($(LUMYTE_PREBUILT_ROOT), tools, shaders, Lumyte.ShaderCompiler, Lumyte.ShaderCompiler.csproj))</_LumyteCanonicalPrebuiltShaderProject>
+    <_LumyteUsePrebuiltShaderTool Condition="'$(LUMYTE_PREBUILT_CONSUMER)' == '1' and '$(_LumyteShaderToolProject)' == '$(_LumyteCanonicalPrebuiltShaderProject)'">true</_LumyteUsePrebuiltShaderTool>
+    <_LumyteShaderDotnet Condition="'$(DotNetHostPath)' != ''">$(DotNetHostPath)</_LumyteShaderDotnet>
+    <_LumyteShaderDotnet Condition="'$(_LumyteShaderDotnet)' == ''">dotnet</_LumyteShaderDotnet>
   </PropertyGroup>
   <ItemDefinitionGroup>
     <SlangShader>
@@ -8,107 +13,67 @@
       <Stage>compute</Stage>
     </SlangShader>
   </ItemDefinitionGroup>
-  <UsingTask TaskName="PackSlangBinary" TaskFactory="RoslynCodeTaskFactory"
+  <UsingTask TaskName="ResolveSlangTargets" TaskFactory="RoslynCodeTaskFactory"
              AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
     <ParameterGroup>
-      <Prefix ParameterType="System.String" Required="true" />
-      <EntryPoint ParameterType="System.String" Required="true" />
-      <Stage ParameterType="System.String" Required="true" />
-      <CompilerVersion ParameterType="System.String" Required="true" />
+      <Shader ParameterType="Microsoft.Build.Framework.ITaskItem" Required="true" />
+      <Targets ParameterType="System.String" Output="true" />
     </ParameterGroup>
     <Task>
-      <Using Namespace="System.IO" />
-      <Using Namespace="System.Text.RegularExpressions" />
-      <Using Namespace="System.Collections.Generic" />
-      <Using Namespace="System.Text" />
       <Code Type="Fragment" Language="cs"><![CDATA[
-        uint stage;
-        switch (Stage) {
-          case "vertex": stage = 0; break;
-          case "fragment": stage = 1; break;
-          case "compute": stage = 2; break;
-          default: Log.LogError("Unknown shader stage: " + Stage); return false;
-        }
-        using (var stream = File.Create(Prefix + ".lshader"))
-        using (var writer = new BinaryWriter(stream, Encoding.UTF8)) {
-          writer.Write(0x4448534Cu);
-          writer.Write(1u);
-          writer.Write(stage);
-          writer.Write(EntryPoint);
-          writer.Write(CompilerVersion);
-          writer.Write("row-major");
-          writer.Write(3u);
-          string[] suffixes = { "wgsl", "spv", "dxil" };
-          for (uint target = 0; target < 3; target++) {
-            byte[] code = File.ReadAllBytes(Prefix + "." + suffixes[target]);
-            writer.Write(target);
-            writer.Write(code.Length);
-            writer.Write(code);
-            string reflection = File.ReadAllText(Prefix + "." + suffixes[target] + ".reflection.json");
-            int start = reflection.IndexOf('{');
-            var referenceTargets = new List<string>();
-            string source = File.ReadAllText(Prefix + ".slang");
-            foreach (Match structure in Regex.Matches(source, @"\bstruct\s+(\w+)\s*\{([^}]+)\}", RegexOptions.Singleline)) {
-              foreach (Match field in Regex.Matches(structure.Groups[2].Value, @"Gpu(?:RW)?BufferRef\s*<\s*(\w+)\s*>\s+(\w+)\s*;")) {
-                referenceTargets.Add("\"" + structure.Groups[1].Value + "." + field.Groups[2].Value + "\":\"" + field.Groups[1].Value + "\"");
-              }
-            }
-            reflection = reflection.Insert(start + 1, "\"lumyteAbi\":1,\"lumyteRootBinding\":8,\"lumyteReferenceTargets\":{" + string.Join(",", referenceTargets) + "},");
-            writer.Write(reflection);
-          }
+        bool specified = Shader.CloneCustomMetadata().Contains("Targets");
+        string stage = Shader.GetMetadata("Stage");
+        Targets = specified ? Shader.GetMetadata("Targets")
+          : stage == "mesh" || stage == "task" ? "spirv;dxil" : "wgsl;spirv;dxil";
+        if (string.IsNullOrWhiteSpace(Targets)) {
+          Log.LogError("SlangShader Targets must not be empty.");
+          return false;
         }
       ]]></Code>
     </Task>
   </UsingTask>
-  <UsingTask TaskName="PrepareSlangSource" TaskFactory="RoslynCodeTaskFactory"
-             AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
-    <ParameterGroup>
-      <Input ParameterType="System.String" Required="true" />
-      <Output ParameterType="System.String" Required="true" />
-    </ParameterGroup>
-    <Task>
-      <Using Namespace="System.IO" />
-      <Using Namespace="System.Text.RegularExpressions" />
-      <Using Namespace="System.Text" />
-      <Code Type="Fragment" Language="cs"><![CDATA[
-        string source = File.ReadAllText(Input);
-        source = Regex.Replace(source, @"(?:\[\[vk::binding\([^]]+\)\]\]\s*)?ConstantBuffer\s*<([^>]+)>\s+(\w+)\s*;", "\n#ifdef LUMYTE_DXIL\nConstantBuffer<$1> $2 : register(b8, space0);\n#else\n[[vk::binding(8, 0)]] ConstantBuffer<$1> $2;\n#endif\n");
-        if (source.Contains("lumyte.slang")) {
-          var probes = new StringBuilder();
-          foreach (Match type in Regex.Matches(source, @"\bstruct\s+(\w+)\s*\{")) {
-            string name = type.Groups[1].Value;
-            probes.AppendLine("StructuredBuffer<Ptr<" + name + ">> __lumyte_schema_" + name + ";");
-          }
-          // Reflect the pointer's natural layout before same-name root uniform layouts.
-          source = probes.Append(source).ToString();
-        }
-        File.WriteAllText(Output, source);
-      ]]></Code>
-    </Task>
-  </UsingTask>
-  <!-- Every offline binary contains every ShaderTarget; no target selector is exposed. -->
-  <Target Name="CompileSlangShaders"
-          Inputs="%(SlangShader.FullPath);$(MSBuildThisFileDirectory)include/lumyte.slang;$(MSBuildThisFileFullPath);$(MSBuildProjectFullPath);$(SlangCompilerPath)"
-          Outputs="$(IntermediateOutputPath)Slang/%(SlangShader.ResourceName).lshader"
-          Condition="'@(SlangShader)' != ''">
-    <Error Condition="'%(SlangShader.ResourceName)' == ''" Text="SlangShader requires a unique ResourceName." />
-    <MakeDir Directories="$(IntermediateOutputPath)Slang" />
-    <Exec Command="&quot;$(SlangCompilerPath)&quot; -version" ConsoleToMSBuild="true">
-      <Output TaskParameter="ConsoleOutput" ItemName="_SlangCompilerVersion" />
-    </Exec>
-    <PrepareSlangSource Input="%(SlangShader.FullPath)" Output="$(IntermediateOutputPath)Slang/%(SlangShader.ResourceName).slang" />
-    <Exec Command="&quot;$(SlangCompilerPath)&quot; &quot;$(IntermediateOutputPath)Slang/%(SlangShader.ResourceName).slang&quot; -entry &quot;%(SlangShader.EntryPoint)&quot; -stage &quot;%(SlangShader.Stage)&quot; -target wgsl -DLUMYTE_WGSL=1 -I &quot;$(MSBuildThisFileDirectory)include&quot; -I &quot;%(SlangShader.RootDir)%(SlangShader.Directory).&quot; -matrix-layout-row-major -reflection-json &quot;$(IntermediateOutputPath)Slang/%(SlangShader.ResourceName).wgsl.reflection.json&quot; -o &quot;$(IntermediateOutputPath)Slang/%(SlangShader.ResourceName).wgsl&quot;" />
-    <Exec Command="&quot;$(SlangCompilerPath)&quot; &quot;$(IntermediateOutputPath)Slang/%(SlangShader.ResourceName).slang&quot; -entry &quot;%(SlangShader.EntryPoint)&quot; -stage &quot;%(SlangShader.Stage)&quot; -target spirv -DLUMYTE_SPIRV=1 -I &quot;$(MSBuildThisFileDirectory)include&quot; -I &quot;%(SlangShader.RootDir)%(SlangShader.Directory).&quot; -matrix-layout-row-major -reflection-json &quot;$(IntermediateOutputPath)Slang/%(SlangShader.ResourceName).spv.reflection.json&quot; -o &quot;$(IntermediateOutputPath)Slang/%(SlangShader.ResourceName).spv&quot;" />
-    <Exec Command="&quot;$(SlangCompilerPath)&quot; &quot;$(IntermediateOutputPath)Slang/%(SlangShader.ResourceName).slang&quot; -entry &quot;%(SlangShader.EntryPoint)&quot; -stage &quot;%(SlangShader.Stage)&quot; -target dxil -profile sm_6_6 -DLUMYTE_DXIL=1 -I &quot;$(MSBuildThisFileDirectory)include&quot; -I &quot;%(SlangShader.RootDir)%(SlangShader.Directory).&quot; -matrix-layout-row-major -reflection-json &quot;$(IntermediateOutputPath)Slang/%(SlangShader.ResourceName).dxil.reflection.json&quot; -o &quot;$(IntermediateOutputPath)Slang/%(SlangShader.ResourceName).dxil&quot;" />
-    <PackSlangBinary Prefix="$(IntermediateOutputPath)Slang/%(SlangShader.ResourceName)"
-                     EntryPoint="%(SlangShader.EntryPoint)" Stage="%(SlangShader.Stage)"
-                     CompilerVersion="@(_SlangCompilerVersion, ' ')" />
+  <ItemGroup Condition="'@(SlangShader)' != ''">
+    <ProjectReference Include="$(_LumyteShaderToolProject)" ReferenceOutputAssembly="false" PrivateAssets="all"
+                      GlobalPropertiesToRemove="TargetFramework;RuntimeIdentifier;SelfContained;PublishAot;PublishTrimmed">
+      <SetConfiguration>Configuration=Release</SetConfiguration>
+    </ProjectReference>
+  </ItemGroup>
+  <!-- Use the shared MSBuild graph, not recursive independent dotnet build processes. -->
+  <Target Name="PrepareLumyteShaderCompiler" Condition="'@(SlangShader)' != ''">
+    <!-- NoBuild and prebuilt CI consumers may resolve the canonical tool, never
+         build it. A temporary fixture may still compile its own Slang inputs. -->
+    <PropertyGroup>
+      <_LumyteShaderToolTargetName Condition="'$(NoBuild)' != 'true' and '$(_LumyteUsePrebuiltShaderTool)' != 'true'">Build</_LumyteShaderToolTargetName>
+      <_LumyteShaderToolTargetName Condition="'$(NoBuild)' == 'true' or '$(_LumyteUsePrebuiltShaderTool)' == 'true'">GetTargetPath</_LumyteShaderToolTargetName>
+    </PropertyGroup>
+    <MSBuild Projects="$(_LumyteShaderToolProject)" Targets="$(_LumyteShaderToolTargetName)" Properties="Configuration=Release"
+             RemoveProperties="TargetFramework;RuntimeIdentifier;SelfContained;PublishAot;PublishTrimmed" BuildInParallel="false">
+      <Output TaskParameter="TargetOutputs" ItemName="_LumyteShaderToolTarget" />
+    </MSBuild>
+    <!-- Both targets return the evaluated TargetPath, including alternate output layouts. -->
+    <PropertyGroup>
+      <_LumyteShaderTool>@(_LumyteShaderToolTarget->'%(FullPath)')</_LumyteShaderTool>
+      <_LumyteShaderToolDirectory>$([System.IO.Path]::GetDirectoryName('$(_LumyteShaderTool)'))</_LumyteShaderToolDirectory>
+    </PropertyGroup>
     <ItemGroup>
-      <_SlangCompilerVersion Remove="@(_SlangCompilerVersion)" />
+      <_LumyteShaderToolInputs Include="$(_LumyteShaderTool);$(_LumyteShaderToolDirectory)/Lumyte.Graphics.Shaders.dll;$(_LumyteShaderToolDirectory)/Lumyte.Graphics.Abstractions.dll" />
     </ItemGroup>
+  </Target>
+  <Target Name="CompileSlangShaders" DependsOnTargets="PrepareLumyteShaderCompiler"
+          Inputs="%(SlangShader.FullPath);$(MSBuildThisFileDirectory)include/lumyte.slang;$(MSBuildThisFileFullPath);$(MSBuildAllProjects);$(SlangCompilerPath);@(_LumyteShaderToolInputs)"
+          Outputs="$(IntermediateOutputPath)Slang/%(SlangShader.ResourceName).lshader"
+          Condition="'@(SlangShader)' != '' and '$(NoBuild)' != 'true' and '$(DesignTimeBuild)' != 'true'">
+    <Error Condition="'%(SlangShader.ResourceName)' == ''" Text="SlangShader requires a unique ResourceName." />
+    <ResolveSlangTargets Shader="@(SlangShader)">
+      <Output TaskParameter="Targets" PropertyName="_ResolvedSlangTargets" />
+    </ResolveSlangTargets>
+    <MakeDir Directories="$(IntermediateOutputPath)Slang" />
+    <Exec Command="&quot;$(_LumyteShaderDotnet)&quot; &quot;$(_LumyteShaderTool)&quot; &quot;%(SlangShader.FullPath)&quot; &quot;$(IntermediateOutputPath)Slang/%(SlangShader.ResourceName).lshader&quot; &quot;%(SlangShader.EntryPoint)&quot; &quot;%(SlangShader.Stage)&quot; &quot;$(_ResolvedSlangTargets)&quot; &quot;$(SlangCompilerPath)&quot; %(SlangShader.Defines)" />
   </Target>
   <Target Name="EmbedSlangShaders" BeforeTargets="AssignTargetPaths"
           DependsOnTargets="CompileSlangShaders" Condition="'@(SlangShader)' != ''">
+    <!-- NoBuild packaging consumes the already embedded assembly; stale or absent
+         intermediates must not compile shaders or require the compiler to exist. -->
     <ItemGroup>
       <_SlangBinaries Include="@(SlangShader->'$(IntermediateOutputPath)Slang/%(ResourceName).lshader')" />
       <EmbeddedResource Include="@(_SlangBinaries)">

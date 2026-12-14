@@ -75,7 +75,7 @@ float4 composite(float4 s, float4 b, uint mode)
     else mixed = float3(blendChannel(cs.r,cb.r,mode),blendChannel(cs.g,cb.g,mode),blendChannel(cs.b,cb.b,mode));
     return float4(s.rgb*(1-b.a)+b.rgb*(1-s.a)+s.a*b.a*mixed,s.a+b.a-s.a*b.a);
 }
-float4 colorLine(DrawingInstruction n, float t)
+float4 colorLineRaw(DrawingInstruction n, float t)
 {
     if(n.Count == 0) return 0;
     if(n.Count == 1) return arguments.Data.Load(n.First+1);
@@ -106,6 +106,19 @@ float4 colorLine(DrawingInstruction n, float t)
     }
     return arguments.Data.Load(n.First+(n.Count-1)*2+1);
 }
+// SVG gradients interpolate premultiplied encoded sRGB, not linear-light stops.
+float4 colorLine(DrawingInstruction n, float t)
+{
+    float4 value=colorLineRaw(n,t);
+    if(n.C.x==0) return value;
+    if(value.a<=0) return float4(0);
+    float3 encoded=saturate(value.rgb);
+    float3 linear;
+    linear.x=encoded.x<=0.04045 ? encoded.x/12.92 : pow((encoded.x+0.055)/1.055,2.4);
+    linear.y=encoded.y<=0.04045 ? encoded.y/12.92 : pow((encoded.y+0.055)/1.055,2.4);
+    linear.z=encoded.z<=0.04045 ? encoded.z/12.92 : pow((encoded.z+0.055)/1.055,2.4);
+    return float4(linear*value.a,value.a);
+}
 int tiled(int index, int extent, uint mode)
 {
     if(mode==0) return clamp(index,0,extent-1);
@@ -135,6 +148,8 @@ float4 imagePattern(DrawingInstruction n,float2 p)
 float distanceFieldCoverage(DrawingInstruction n,float2 p)
 {
     float4 distances=imagePattern(n,p);
+    uint sampling=uint(n.D.w)&3u;
+    if(sampling>=2) return sampling==2 ? distances.r : distances.g;
     float sd=max(min(distances.r,distances.g),min(max(distances.r,distances.g),distances.b));
     // This is the affine equivalent of fwidth(sourceTexel), independent of divergent
     // paint evaluation. Distances are numerical data, never decoded as sRGB or alpha-premultiplied.
@@ -148,6 +163,7 @@ float distanceFieldCoverage(DrawingInstruction n,float2 p)
         sd=lerp(sd,distances.a,saturate(maximumScale-1));
     }
     float screenRange=n.D.x*0.5*(1/footprint.x+1/footprint.y);
+    if(sampling==1) sd=0.5+n.D.z-abs(distances.a-0.5);
     // evaluate is integrated over 4x4 correlated shape/clip samples. A quarter-pixel
     // ramp here avoids applying a full-pixel reconstruction filter sixteen times.
     return saturate((sd-0.5)*screenRange*4+0.5);
@@ -281,6 +297,23 @@ float4 evaluate<let capacity : int>(float2 pixel)
             }
         }
         else if(n.Kind==15) value=values[n.First]*distanceFieldCoverage(n,p);
+        else if(n.Kind==16)
+        {
+            float2 sampleIndex=floor(pixel*4);
+            value=all(sampleIndex>=n.A.xy) && all(sampleIndex<n.A.zw) ? values[n.First] : float4(0);
+        }
+        else if(n.Kind==17)
+        {
+            int2 point=int2(floor(pixel))-int2(n.A.xy);
+            if(all(point>=0) && all(point<int2(n.A.zw)))
+            {
+                uint index=uint(point.y)*uint(n.A.z)+uint(point.x);
+                float4 packed=arguments.Data.Load(min(n.Count+index/4,arguments.Data.Count-1));
+                uint bits=uint(packed[index%4]);
+                uint2 sub=uint2(floor(frac(pixel)*4));
+                value=((bits>>(sub.y*4+sub.x))&1)!=0 ? values[n.First] : float4(0);
+            }
+        }
         values[i]=value;
     }
     return values[arguments.Root];

@@ -84,10 +84,12 @@ internal sealed class UiLayoutPass
         }
 
         BeginNode(node);
-        UiBoxConstraints effective = constraints.Tighten(node.Widget.Width, node.Widget.Height);
+        UiBoxConstraints effective = node.Widget.BoxModifiers.Length == 0 ? constraints.Tighten(node.Widget.Width, node.Widget.Height) : constraints;
         if (node.CanReuseLayout(effective))
         {
+            UiProfiling.Add(2, 202);
             node.PublishLayout(node.Size, Vector2.Zero);
+            node.CacheLayout(effective);
             node.LayoutComplete = true;
             return node.Size;
         }
@@ -96,7 +98,8 @@ internal sealed class UiLayoutPass
         _current = node;
         try
         {
-            Vector2 size = node.InvokeLayout(effective);
+            UiProfiling.Add(2, 201);
+            Vector2 size = node.LayoutModified(effective);
             if (!float.IsFinite(size.X) || !float.IsFinite(size.Y)
                 || size.X < effective.MinWidth || size.X > effective.MaxWidth
                 || size.Y < effective.MinHeight || size.Y > effective.MaxHeight)
@@ -129,10 +132,17 @@ internal sealed class UiLayoutPass
     {
         foreach (UiElement node in UiSurface.CollectElements(root))
         {
+            UiProfiling.Add(2, 203);
             BeginNode(node);
             node.InvalidateLayoutCache();
             node.LayoutComplete = true;
             node.LayoutOffsetSet = !ReferenceEquals(node, root);
+            node.ResetContentGeometry();
+            if (node is ScrollViewElement scroll)
+            {
+                scroll.Controller.Geometry(0, 0);
+            }
+
             node.PublishLayout(Vector2.Zero, Vector2.Zero);
         }
     }

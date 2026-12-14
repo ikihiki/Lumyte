@@ -7,6 +7,11 @@ internal sealed class VulkanArgumentTable(VulkanDevice owner, ArgumentTableDesc 
     private readonly Dictionary<uint, ArgumentRegistration> _textures = new();
     private readonly Dictionary<uint, ArgumentRegistration> _samplers = new();
     private readonly Dictionary<uint, ArgumentRegistration> _buffers = new();
+    private readonly Dictionary<DescriptorLayoutKey, VulkanShaderBinding> _sets = [];
+    private IShaderReference[]? _registrations;
+    private DescriptorLayoutKey? _layoutKey;
+    private bool _sealed;
+    private long _descriptorGeneration;
     private bool _disposed;
 
     public uint TextureCapacity { get; } = desc.TextureCapacity;
@@ -14,6 +19,42 @@ internal sealed class VulkanArgumentTable(VulkanDevice owner, ArgumentTableDesc 
     public uint SamplerCapacity { get; } = desc.SamplerCapacity;
 
     public uint BufferCapacity { get; } = desc.BufferCapacity;
+
+    internal int SnapshotBuildCount { get; private set; }
+
+    internal int LayoutScanCount { get; private set; }
+
+    internal DescriptorLayoutKey LayoutKey
+    {
+        get
+        {
+            ThrowIfDisposed();
+            if (_layoutKey is not { } key)
+            {
+                uint textures = 1;
+                uint samplers = 1;
+                foreach (uint slot in _textures.Keys)
+                {
+                    textures = Math.Max(textures, checked(slot + 1));
+                }
+
+                foreach (uint slot in _samplers.Keys)
+                {
+                    samplers = Math.Max(samplers, checked(slot + 1));
+                }
+
+                key = new(textures, samplers);
+                _layoutKey = key;
+                LayoutScanCount++;
+            }
+
+            return key;
+        }
+    }
+
+    internal long DescriptorGeneration => _descriptorGeneration;
+
+    internal int CachedSetCount => _sets.Count;
 
     public IGpuRef<IGraphicsTextureView> WriteTexture(uint slot, IGraphicsTextureView view)
     {
@@ -39,7 +80,7 @@ internal sealed class VulkanArgumentTable(VulkanDevice owner, ArgumentTableDesc 
         return Write<IGraphicsSampler>(_samplers, SamplerCapacity, slot, resource, 1, 0, 0, 0);
     }
 
-    public IGpuRef<T> WriteBuffer<T>(uint slot, BufferSlice<T> range)
+    public IGpuRef<T> WriteBuffer<T>(uint slot, BufferSlice<T> range, ShaderBufferAccess access = ShaderBufferAccess.ReadOnly)
         where T : unmanaged
     {
         ThrowIfDisposed();
@@ -48,12 +89,23 @@ internal sealed class VulkanArgumentTable(VulkanDevice owner, ArgumentTableDesc 
             throw new ArgumentException("A shader buffer range from the same device is required.", nameof(range));
         }
 
+        if (access is not ShaderBufferAccess.ReadOnly and not ShaderBufferAccess.ReadWrite)
+        {
+            throw new ArgumentOutOfRangeException(nameof(access));
+        }
+
+        BufferUsage required = access == ShaderBufferAccess.ReadWrite ? BufferUsage.ShaderWrite : BufferUsage.ShaderRead;
+        if ((resource.Usage & required) != required)
+        {
+            throw new ArgumentException("The buffer usage does not support the selected registration access.", nameof(access));
+        }
+
         resource.ValidateByteRange(range.OffsetInBytes, range.SizeInBytes);
-        return Write<T>(_buffers, BufferCapacity, slot, resource, range.Count, range.Buffer.Layout.ElementStrideInBytes, range.OffsetInBytes, range.SizeInBytes);
+        return Write<T>(_buffers, BufferCapacity, slot, resource, range.Count, range.Buffer.Layout.ElementStrideInBytes, range.OffsetInBytes, range.SizeInBytes, access);
     }
 
     public IGpuRef<T> WriteBuffer<T>(uint slot, ShaderDataSlice<T> range)
-        where T : struct, IShaderData
+        where T : struct, IShaderArguments
     {
         ThrowIfDisposed();
         if (range.Buffer is not VulkanShaderDataBuffer<T> resource || !ReferenceEquals(resource.Owner, owner) || resource.Memory != MemoryPreference.Automatic)
@@ -79,22 +131,117 @@ internal sealed class VulkanArgumentTable(VulkanDevice owner, ArgumentTableDesc 
             return;
         }
 
+        DropSets();
+        _registrations = null;
+        _layoutKey = null;
         _textures.Clear();
         _samplers.Clear();
         _buffers.Clear();
         _disposed = true;
     }
 
+    internal IShaderReference[] SnapshotRegistrations()
+    {
+        ThrowIfDisposed();
+        if (_registrations == null)
+        {
+            var registrations = new IShaderReference[_textures.Count + _samplers.Count + _buffers.Count];
+            int index = 0;
+            foreach (ArgumentRegistration entry in _textures.Values)
+            {
+                registrations[index++] = entry;
+            }
+
+            foreach (ArgumentRegistration entry in _samplers.Values)
+            {
+                registrations[index++] = entry;
+            }
+
+            foreach (ArgumentRegistration entry in _buffers.Values)
+            {
+                registrations[index++] = entry;
+            }
+
+            _registrations = registrations;
+            SnapshotBuildCount++;
+        }
+
+        return _registrations;
+    }
+
     internal bool BelongsTo(VulkanDevice device) => ReferenceEquals(owner, device);
 
     internal void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
 
-    private IGpuRef<T> Write<T>(Dictionary<uint, ArgumentRegistration> slots, uint capacity, uint slot, object resource, ulong count, ulong stride, ulong offset, ulong size)
+    internal VulkanShaderBinding AcquireBinding(IShaderReference[] registrations, Silk.NET.Vulkan.DescriptorSetLayout layout)
+    {
+        ThrowIfDisposed();
+
+        // Every layout is manufactured by CreateLayout with exactly this canonical shape,
+        // stage flags and binding flags. Native handle identity is deliberately irrelevant.
+        DescriptorLayoutKey key = LayoutKey;
+        if (_sets.TryGetValue(key, out VulkanShaderBinding? binding))
+        {
+            binding.ValidateResources();
+            return binding;
+        }
+
+        // SnapshotRegistrations emits each occupied descriptor slot once, before buffer addresses.
+        int count = _textures.Count + _samplers.Count;
+        IShaderReference[] descriptors = count == registrations.Length ? registrations : registrations.AsSpan(0, count).ToArray();
+        binding = new(owner, this, descriptors, layout, key);
+        try
+        {
+            _sets.Add(key, binding);
+        }
+        catch
+        {
+            binding.Dispose();
+            throw;
+        }
+
+        _sealed = true;
+        return binding;
+    }
+
+    private void MutateDescriptors()
+    {
+        _layoutKey = null;
+        if (_sealed)
+        {
+            _descriptorGeneration++;
+            _sealed = false;
+            DropSets();
+        }
+    }
+
+    private void DropSets()
+    {
+        try
+        {
+            foreach (VulkanShaderBinding binding in _sets.Values)
+            {
+                binding.Dispose();
+            }
+        }
+        finally
+        {
+            _sets.Clear();
+        }
+    }
+
+    private IGpuRef<T> Write<T>(Dictionary<uint, ArgumentRegistration> slots, uint capacity, uint slot, object resource, ulong count, ulong stride, ulong offset, ulong size, ShaderBufferAccess access = ShaderBufferAccess.ReadOnly)
     {
         ValidateSlot(capacity, slot);
-        var entry = new ArgumentRegistration(this, slot, resource, offset, size);
+        var entry = new ArgumentRegistration(this, slot, resource, offset, size, count, access);
         var reference = new GpuReference<T>(entry, count, stride, offset, size);
         slots[slot] = entry;
+        _registrations = null;
+        if (!ReferenceEquals(slots, _buffers))
+        {
+            MutateDescriptors();
+        }
+
         return reference;
     }
 
@@ -102,7 +249,14 @@ internal sealed class VulkanArgumentTable(VulkanDevice owner, ArgumentTableDesc 
     {
         ThrowIfDisposed();
         ValidateSlot(capacity, slot);
-        slots.Remove(slot);
+        if (slots.Remove(slot))
+        {
+            _registrations = null;
+            if (!ReferenceEquals(slots, _buffers))
+            {
+                MutateDescriptors();
+            }
+        }
     }
 
     private void ValidateSlot(uint capacity, uint slot)

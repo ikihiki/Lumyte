@@ -12,6 +12,6 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
     <ProjectReference Include="../../../src/Core/Lumyte.Composition/Lumyte.Composition.csproj" />
     <ProjectReference Include="../../../src/Core/Lumyte.Composition.Generators/Lumyte.Composition.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" />
-    <ProjectReference Include="../../../samples/Lumyte.Composition.Sample/Lumyte.Composition.Sample.csproj" />
+    <ProjectReference Include="../../../samples/Lumyte.Documentation.Runner/Lumyte.Documentation.Runner.csproj" />
   </ItemGroup>
 </Project>

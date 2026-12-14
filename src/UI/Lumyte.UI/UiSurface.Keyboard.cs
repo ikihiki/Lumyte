@@ -92,7 +92,7 @@ public sealed partial class UiSurface
     }
 
     private bool IsFocusEligible(UiElement target) =>
-        !target.IsTransitioning && ReferenceEquals(target.Surface, this) && ReferenceEquals(target.InputVersion, _inputVersion) && target.InputFocusable;
+        !target.IsTransitioning && AcceptsCurrentInput(target) && ReferenceEquals(target.Surface, this) && ReferenceEquals(target.InputVersion, _inputVersion) && target.InputFocusable;
 
     private bool ChangeFocus(UiElement? target)
     {
@@ -108,6 +108,7 @@ public sealed partial class UiSurface
 
         UiElement? previous = _focusedElement;
         _focusedElement = target;
+        _revealFocus = target;
         long revision = ++_focusChange;
         KeyValuePair<Key, UiElement>[] captures = _keyCaptures.ToArray();
         _keyCaptures.Clear();
@@ -235,6 +236,7 @@ public sealed partial class UiSurface
             : (current + 1) % _focusCandidates.Count;
         UiElement candidate = _focusCandidates[next];
         _consumedKeys.Add(key.Key);
+        _focusRequest++;
         return ChangeFocus(candidate);
     }
 

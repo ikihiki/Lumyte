@@ -114,7 +114,7 @@ readの取消は待機だけを中断します。seek開始後の失敗・取消
 
 公開mapと所有数の更新は短い同期区間で行い、ステージ、I/O、解放callbackをその区間で実行しません。Memoryの取得・返却は既存のスレッド専用チャンクを使います。Stageに選択したRuntimeが共通ジョブ環境とowner配送を調整します。同じworkerへの復帰は保証しないため、GPUやAudio固有の配送・完了待ちは各モジュールのAPIで行います。
 
-具体型の子への参照を持つ複合リソース、二つの型へのprojection、handleとHotReloadを組み合わせた実行例は[sample](../../../samples/Lumyte.Resources.Sample/README.md)を参照してください。
+具体型の子への参照を持つ複合リソース、二つの型へのprojection、handleとHotReloadを組み合わせた実行例は[sample](../../../docs/features/resources/README.md)を参照してください。
 
 ## DIを使わない構築
 

@@ -9,12 +9,21 @@ public sealed class ShaderArtifact
 {
     private const uint Magic = 0x4448534C;
     private readonly byte[] _binary;
+    private readonly ShaderStage _stage;
+    private readonly string _entry;
+    private readonly string _compiler;
+    private readonly TargetRange[] _targets;
 
     /// <summary>Initializes a new instance of the <see cref="ShaderArtifact"/> class.</summary>
     /// <param name="binary">The complete versioned shader binary, copied and validated.</param>
     public ShaderArtifact(ReadOnlySpan<byte> binary)
+        : this(binary.ToArray())
     {
-        _binary = binary.ToArray();
+    }
+
+    private ShaderArtifact(byte[] binary)
+    {
+        _binary = binary;
         using var stream = new MemoryStream(_binary, false);
         using var reader = new BinaryReader(stream, new UTF8Encoding(false, true));
         try
@@ -40,7 +49,11 @@ public sealed class ShaderArtifact
                 throw new ArgumentException("Invalid target count.", nameof(binary));
             }
 
-            for (uint i = 0; i < count; i++)
+            _stage = stage;
+            _entry = entry;
+            _compiler = compiler;
+            _targets = new TargetRange[count];
+            for (int i = 0; i < count; i++)
             {
                 var target = (ShaderTarget)reader.ReadUInt32();
                 if (!Enum.IsDefined(target) || !targets.Add(target))
@@ -49,7 +62,13 @@ public sealed class ShaderArtifact
                 }
 
                 byte[] code = ReadCode(reader);
+                int codeOffset = checked((int)stream.Position) - code.Length;
                 string reflectionJson = reader.ReadString();
+
+                // Strict UTF-8 validation above makes this the exact byte count in
+                // the binary, excluding the variable-length string prefix.
+                int reflectionLength = Encoding.UTF8.GetByteCount(reflectionJson);
+                _targets[i] = new(target, codeOffset, code.Length, checked((int)stream.Position) - reflectionLength, reflectionLength);
                 if (target == ShaderTarget.SpirV && (code.Length < 20 || code.Length % 4 != 0 || System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(code) != 0x07230203))
                 {
                     throw new ArgumentException("Invalid SPIR-V code.", nameof(binary));
@@ -57,7 +76,17 @@ public sealed class ShaderArtifact
 
                 if (target == ShaderTarget.Wgsl)
                 {
-                    _ = new UTF8Encoding(false, true).GetString(code);
+                    _ = new UTF8Encoding(false, true).GetCharCount(code);
+                }
+
+                if (stage is ShaderStage.Mesh or ShaderStage.Task)
+                {
+                    _ = MeshShaderMetadata.Read(new(target, stage, entry, compiler, layout, code, reflectionJson));
+                }
+
+                if (stage == ShaderStage.Fragment)
+                {
+                    MeshShaderMetadata.ValidateFragmentIntegrity(new(target, stage, entry, compiler, layout, code, reflectionJson));
                 }
 
                 using var reflection = JsonDocument.Parse(reflectionJson);
@@ -90,7 +119,14 @@ public sealed class ShaderArtifact
         ArgumentNullException.ThrowIfNull(assembly);
         ArgumentException.ThrowIfNullOrWhiteSpace(resourceName);
         using Stream resource = assembly.GetManifestResourceStream(resourceName) ?? throw new InvalidOperationException("Embedded shader binary was not found.");
-        return Load(resource);
+        if (!resource.CanSeek)
+        {
+            return Load(resource);
+        }
+
+        byte[] binary = new byte[checked((int)(resource.Length - resource.Position))];
+        resource.ReadExactly(binary);
+        return new(binary);
     }
 
     /// <summary>Loads a compiled artifact from the current position, leaving the input open.</summary>
@@ -170,27 +206,20 @@ public sealed class ShaderArtifact
     /// <returns>The matching compilation data.</returns>
     public ShaderTargetData GetTarget(ShaderTarget target)
     {
-        using var stream = new MemoryStream(_binary, false);
-        using var reader = new BinaryReader(stream, Encoding.UTF8);
-        reader.ReadUInt32();
-        reader.ReadUInt32();
-        var stage = (ShaderStage)reader.ReadUInt32();
-        string entry = reader.ReadString();
-        string compiler = reader.ReadString();
-        string layout = reader.ReadString();
-        uint count = reader.ReadUInt32();
-        for (uint i = 0; i < count; i++)
-        {
-            var current = (ShaderTarget)reader.ReadUInt32();
-            byte[] code = ReadCode(reader);
-            string reflection = reader.ReadString();
-            if (current == target)
-            {
-                return new(target, stage, entry, compiler, layout, code, reflection);
-            }
-        }
+        // Keep the retained data in the original binary. Each caller still
+        // owns its mutable code array, even when an artifact is shared.
+        TargetRange range = FindTarget(target);
+        byte[] code = _binary.AsSpan(range.CodeOffset, range.CodeLength).ToArray();
+        return new(target, _stage, _entry, _compiler, "row-major", code, ReadReflection(range));
+    }
 
-        throw new NotSupportedException("The shader binary does not contain this backend's target.");
+    /// <summary>Reads the shader reflection for the device without copying the compiled code.</summary>
+    /// <param name="caps">Capabilities of the device that will execute the shader.</param>
+    /// <returns>The reflection JSON for the selected shader.</returns>
+    public string GetReflectionJson(DeviceCaps caps)
+    {
+        ArgumentNullException.ThrowIfNull(caps);
+        return ReadReflection(FindTarget(caps.ShaderTarget));
     }
 
     /// <summary>Copies the complete opaque binary for storage or transport.</summary>
@@ -207,4 +236,21 @@ public sealed class ShaderArtifact
 
         return reader.ReadBytes(length);
     }
+
+    private TargetRange FindTarget(ShaderTarget target)
+    {
+        foreach (TargetRange range in _targets)
+        {
+            if (range.Target == target)
+            {
+                return range;
+            }
+        }
+
+        throw new NotSupportedException("The shader binary does not contain this backend's target.");
+    }
+
+    private string ReadReflection(TargetRange range) => Encoding.UTF8.GetString(_binary, range.ReflectionOffset, range.ReflectionLength);
+
+    private readonly record struct TargetRange(ShaderTarget Target, int CodeOffset, int CodeLength, int ReflectionOffset, int ReflectionLength);
 }

@@ -1,5 +1,6 @@
 using System.Numerics;
 using Lumyte.Graphics.Abstractions;
+using Lumyte.Mathematics.Colors;
 using Xunit;
 
 namespace Lumyte.Graphics.Drawing2D.Tests;
@@ -7,6 +8,43 @@ namespace Lumyte.Graphics.Drawing2D.Tests;
 /// <summary>Checks the linear-data and transform contracts for distance-field masks.</summary>
 public sealed class DistanceFieldTests
 {
+    /// <summary>Coverage channels and sampler bindings retain the GPU mask encoding.</summary>
+    /// <param name="channel">The precomputed coverage channel.</param>
+    /// <param name="bind">Whether to supply a sampler.</param>
+    /// <param name="encoded">Expected shader sampling bits.</param>
+    [Theory]
+    [InlineData(CoverageChannel2D.Red, false, 2)]
+    [InlineData(CoverageChannel2D.Green, false, 3)]
+    [InlineData(CoverageChannel2D.Red, true, 6)]
+    [InlineData(CoverageChannel2D.Green, true, 7)]
+    public void CoverageChannelCompilesToSamplingBits(CoverageChannel2D channel, bool bind, int encoded)
+    {
+        using var atlas = new DispatchTexture { Format = TextureFormat.Rg8Unorm };
+        using IGraphicsTextureView view = atlas.CreateView();
+        using var sampler = new DispatchSampler();
+        var pattern = new ImagePattern2D { View = view, Source = new(0, 0, 8, 8) };
+        var ink = PaintGraph2D.Solid(new(1, 0, 0, 1));
+        var paint = PaintGraph2D.CoverageMask(pattern, channel, ink, bind ? sampler : null, immutableContent: true);
+        DistanceFieldPaintNode2D mask = Assert.IsType<DistanceFieldPaintNode2D>(paint.Root);
+        Assert.Equal(channel, mask.CoverageChannel);
+        Assert.True(mask.ImmutableSource);
+        Assert.Throws<ArgumentException>(() => PaintGraph2D.DistanceField(pattern, 4, ink));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PaintGraph2D.CoverageMask(pattern, (CoverageChannel2D)22, ink));
+
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        canvas.FillRect(pattern.Source, paint);
+        var program = new DrawingProgram2D(null, new()
+        {
+            Description = new TextureDesc { Width = 16, Height = 16, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.RenderAttachment },
+            PixelScale = 1,
+        });
+        program.Compile(Assert.Single(canvas.End().Commands));
+        DrawingInstruction instruction = Assert.Single(program.Instructions, item => item.Kind == 15);
+        Assert.Equal(encoded, instruction.D.W);
+        Assert.Equal(bind, program.Samplers.Contains(sampler));
+    }
+
     /// <summary>Distance fields snapshot source geometry and force raw linear atlas sampling.</summary>
     [Fact]
     public void DistanceFieldSnapshotsAtlasGeometryAndPreservesPaintSharing()
@@ -15,7 +53,7 @@ public sealed class DistanceFieldTests
         using IGraphicsTextureView view = atlas.CreateView();
         Matrix3x2 transform = Matrix3x2.CreateScale(2, 3) * Matrix3x2.CreateTranslation(5, 7);
         var pattern = new ImagePattern2D { View = view, Source = new Rect2D(2, 3, 7, 8), PatternToLocal = transform };
-        var ink = PaintGraph2D.Solid(new Color2D(0.1f, 0.2f, 0.3f, 0.5f));
+        var ink = PaintGraph2D.Solid(new SRgba<float>(0.1f, 0.2f, 0.3f, 0.5f));
         DistanceFieldPaintNode2D node = Assert.IsType<DistanceFieldPaintNode2D>(PaintGraph2D.DistanceField(pattern, 4, ink).Root);
         Assert.NotSame(pattern, node.Pattern);
         Assert.Same(view, node.Pattern.View);
@@ -41,7 +79,7 @@ public sealed class DistanceFieldTests
         using IGraphicsTextureView srgbView = srgb.CreateView();
         using IGraphicsTextureView unsampledView = unsampled.CreateView();
         var pattern = new ImagePattern2D { View = linearView, Source = new Rect2D(2, 3, 7, 8) };
-        var ink = PaintGraph2D.Solid(new Color2D(1, 0, 0, 0.5f));
+        var ink = PaintGraph2D.Solid(new SRgba<float>(1, 0, 0, 0.5f));
 
         Assert.Throws<ArgumentOutOfRangeException>(() => PaintGraph2D.DistanceField(pattern, 0, ink));
         Assert.Throws<ArgumentOutOfRangeException>(() => PaintGraph2D.DistanceField(pattern, -1, ink));
@@ -65,7 +103,7 @@ public sealed class DistanceFieldTests
         using IGraphicsTextureView view = atlas.CreateView();
         var patternTransform = new Matrix3x2(2, 0, 0, 3, 5, 7);
         var pattern = new ImagePattern2D { View = view, Source = new Rect2D(8, 4, 16, 12), PatternToLocal = patternTransform };
-        var ink = PaintGraph2D.LinearGradient(Vector2.Zero, new Vector2(40, 0), [new(0, new Color2D(1, 0, 0, 1)), new(1, new Color2D(0, 0, 1, 1))]);
+        var ink = PaintGraph2D.LinearGradient(Vector2.Zero, new Vector2(40, 0), [new(0, new SRgba<float>(1, 0, 0, 1)), new(1, new SRgba<float>(0, 0, 1, 1))]);
         var paint = PaintGraph2D.DistanceField(pattern, 6, ink, DistanceFieldMode2D.Mtsdf);
         var canvas = new Canvas2D();
         canvas.Begin();
@@ -80,8 +118,11 @@ public sealed class DistanceFieldTests
             PixelOrigin = new Vector2(3, 4),
         };
         using var table = new RecordingTable();
-        var program = new DrawingProgram2D(table, new ResourceReference<IGraphicsSampler>(), target);
+        using var registrations = new ArgumentTablePlan(new ProfilingDevice { TableFactory = _ => table });
+        var program = new DrawingProgram2D(registrations.CreateShaderResources(), target);
         program.Compile(command);
+        registrations.Materialize();
+        program.ResolveReferences(null!, new ResourceReference<IGraphicsSampler>());
         program.ValidateFiniteData();
 
         Assert.Same(view, Assert.Single(table.Views));
@@ -122,11 +163,11 @@ public sealed class DistanceFieldTests
 
         public IGpuRef<IGraphicsSampler> WriteSampler(uint slot, IGraphicsSampler sampler) => new ResourceReference<IGraphicsSampler>();
 
-        public IGpuRef<T> WriteBuffer<T>(uint slot, BufferSlice<T> range)
+        public IGpuRef<T> WriteBuffer<T>(uint slot, BufferSlice<T> range, ShaderBufferAccess access = ShaderBufferAccess.ReadOnly)
             where T : unmanaged => throw new NotSupportedException();
 
         public IGpuRef<T> WriteBuffer<T>(uint slot, ShaderDataSlice<T> range)
-            where T : struct, IShaderData => throw new NotSupportedException();
+            where T : struct, IShaderArguments => throw new NotSupportedException();
 
         public void ReleaseTexture(uint slot)
         {

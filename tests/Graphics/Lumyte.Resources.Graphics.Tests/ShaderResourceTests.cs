@@ -1,13 +1,13 @@
 using System.Text;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Hosting;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Memory;
 using Lumyte.Memory.DependencyInjection;
 using Lumyte.Resources.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using RenderGraphBuilder = Lumyte.Graphics.RenderGraph.RenderGraph;
+using RenderGraphBuilder = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Resources.Graphics.Tests;
 
@@ -32,6 +32,7 @@ public sealed class ShaderResourceTests
 
     /// <summary>Plans pin old shaders through recording and GPU completion; recovery reuses CPU artifacts.</summary>
     /// <returns>Completion of generation, retirement and ownership checks.</returns>
+    [Trait("Execution", "Integration")]
     [Fact]
     public async Task GraphRetainsShaderUntilCompletionAndRecoveryReusesArtifactAsync()
     {
@@ -56,7 +57,7 @@ public sealed class ShaderResourceTests
         snapshot.Dispose();
         TestShader shader = Assert.IsType<TestShader>(old.Shader);
         ShaderArtifact artifact = shader.Artifact;
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         graph.Dispose();
         reference.Dispose();
         Assert.Equal(0, await manager.TrimAsync());
@@ -84,6 +85,7 @@ public sealed class ShaderResourceTests
 
     /// <summary>A lost device invalidates retained generations before graph recording.</summary>
     /// <returns>Completion of stale-input rejection and cleanup.</returns>
+    [Trait("Execution", "Integration")]
     [Fact]
     public async Task InvalidatedGraphInputIsRejectedBeforeRecordingAsync()
     {
@@ -102,7 +104,7 @@ public sealed class ShaderResourceTests
         using var graph = new RenderGraphBuilder();
         ResourceRenderGraphImports imports = graph.ImportResources(manager);
         _ = await imports.AcquireAsync(new ResourceKey<GraphicsShaderResource>("shader"));
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         state.Devices[0].Lose();
         using var commands = new TestGraphCommands();
         Assert.Throws<ResourceUnavailableException>(() => plan.Record(commands));
@@ -112,6 +114,7 @@ public sealed class ShaderResourceTests
 
     /// <summary>Texture imports keep the manager-owned allocation alive until the compiled plan is released.</summary>
     /// <returns>Completion of typed texture import and ownership checks.</returns>
+    [Trait("Execution", "Integration")]
     [Fact]
     public async Task TextureImportTransfersItsLeaseToTheCompiledPlanAsync()
     {
@@ -123,9 +126,9 @@ public sealed class ShaderResourceTests
         ResourceManager manager = provider.GetRequiredService<ResourceManager>();
         using var graph = new RenderGraphBuilder();
         ResourceRenderGraphImports imports = graph.ImportResources(manager);
-        RenderGraphTexture texture = await imports.ImportTextureAsync(new("texture"), TextureState.Sampled, default);
+        GraphicsPipelineTexture texture = await imports.ImportTextureAsync(new("texture"), TextureState.Sampled, default);
         graph.MarkOutput(texture);
-        using CompiledRenderGraph plan = graph.Compile();
+        using CompiledGraphicsPipeline plan = graph.Compile();
         graph.Dispose();
         Assert.Equal(0, await manager.TrimAsync());
         using var commands = new TestGraphCommands();
@@ -141,6 +144,7 @@ public sealed class ShaderResourceTests
     /// <summary>A loaded shader commits its resident bytes and reports them when reclaimed.</summary>
     /// <param name="lengthKnown">Whether the source exposes its byte length before reading.</param>
     /// <returns>Completion of successful allocation and reclamation accounting.</returns>
+    [Trait("Execution", "Integration")]
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -173,6 +177,7 @@ public sealed class ShaderResourceTests
     /// <summary>A malformed binary returns both build buffers and the reserved resident budget.</summary>
     /// <param name="lengthKnown">Whether the source exposes its byte length before reading.</param>
     /// <returns>Completion of failed shader creation cleanup.</returns>
+    [Trait("Execution", "Integration")]
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

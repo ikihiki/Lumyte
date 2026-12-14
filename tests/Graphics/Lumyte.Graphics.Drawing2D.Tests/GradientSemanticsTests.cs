@@ -1,5 +1,6 @@
 using System.Numerics;
 using Lumyte.Graphics.Abstractions;
+using Lumyte.Mathematics.Colors;
 using Xunit;
 
 namespace Lumyte.Graphics.Drawing2D.Tests;
@@ -11,7 +12,7 @@ public sealed class GradientSemanticsTests
     [Fact]
     public void DegenerateGeometryAndColorLinesRemainRepresentable()
     {
-        ColorStop2D[] stops = [new(0.5f, new Color2D(1, 0, 0, 1)), new(0.5f, new Color2D(0, 0, 1, 1))];
+        ColorStop2D[] stops = [new(0.5f, new SRgba<float>(1, 0, 0, 1)), new(0.5f, new SRgba<float>(0, 0, 1, 1))];
         PaintGraph2D[] paints =
         [
             PaintGraph2D.LinearGradient(Vector2.Zero, Vector2.Zero, Vector2.Zero, stops, ExtendMode2D.Pad),
@@ -43,7 +44,7 @@ public sealed class GradientSemanticsTests
     [Fact]
     public void SignedRadialRadiiReachTheShaderUnchanged()
     {
-        ColorStop2D[] stops = [new(0, new Color2D(1, 0, 0, 1)), new(1, new Color2D(0, 0, 1, 1))];
+        ColorStop2D[] stops = [new(0, new SRgba<float>(1, 0, 0, 1)), new(1, new SRgba<float>(0, 0, 1, 1))];
         var paint = PaintGraph2D.RadialGradient(new Vector2(2, 3), -10, new Vector2(5, 7), 20, stops, ExtendMode2D.Reflect);
         RadialPaintNode2D node = Assert.IsType<RadialPaintNode2D>(paint.Root);
         Assert.Equal(-10, node.R0);
@@ -61,9 +62,9 @@ public sealed class GradientSemanticsTests
     {
         ColorStop2D[] stops =
         [
-            new(-0.5f, new Color2D(0.5f, 0.5f, 0.5f, 0.5f)),
-            new(0.75f, new Color2D(1, 0, 0, 0.5f)),
-            new(0.75f, new Color2D(0, 0, 1, 1)),
+            new(-0.5f, new SRgba<float>(0.5f, 0.5f, 0.5f, 0.5f)),
+            new(0.75f, new SRgba<float>(1, 0, 0, 0.5f)),
+            new(0.75f, new SRgba<float>(0, 0, 1, 1)),
         ];
         var paint = PaintGraph2D.LinearGradient(Vector2.Zero, Vector2.One, stops);
         DrawingProgram2D program = Compile(paint);
@@ -78,6 +79,26 @@ public sealed class GradientSemanticsTests
         Assert.Equal(new Vector4(0, 0, 1, 1), program.Data[first + 5]);
     }
 
+    /// <summary>sRGB stops stay encoded and straight-alpha until after interpolation in both gradient geometries.</summary>
+    [Fact]
+    public void SrgbStopsAreNotDecodedBeforeInterpolation()
+    {
+        ColorStop2D[] stops = [new(0, new SRgba<float>(0.5f, 0.25f, 1, 0.5f)), new(1, new SRgba<float>(0, 0, 1, 0))];
+        PaintGraph2D[] paints =
+        [
+            PaintGraph2D.LinearGradient(Vector2.Zero, Vector2.One, stops, interpolateSrgb: true),
+            PaintGraph2D.RadialGradient(Vector2.Zero, 10, stops, interpolateSrgb: true),
+        ];
+        foreach (PaintGraph2D paint in paints)
+        {
+            DrawingProgram2D program = Compile(paint);
+            DrawingInstruction gradient = Assert.Single(program.Instructions, instruction => instruction.Kind is 6 or 7);
+            Assert.Equal(1, gradient.C.X);
+            Assert.Equal(new Vector4(0.5f, 0.25f, 1, 0.5f), program.Data[(int)gradient.First + 1]);
+            Assert.Equal(new Vector4(0, 0, 1, 0), program.Data[(int)gradient.First + 3]);
+        }
+    }
+
     private static DrawingProgram2D Compile(PaintGraph2D paint)
     {
         var canvas = new Canvas2D();
@@ -87,7 +108,7 @@ public sealed class GradientSemanticsTests
         {
             Description = new TextureDesc { Width = 100, Height = 100, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.RenderAttachment },
         };
-        var program = new DrawingProgram2D(null!, null!, target);
+        var program = new DrawingProgram2D(new ArgumentTablePlan(new ProfilingDevice()).CreateShaderResources(), target);
         program.Compile(Assert.Single(canvas.End().Commands));
         program.ValidateFiniteData();
         return program;

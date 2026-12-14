@@ -4,14 +4,17 @@ namespace Lumyte.Graphics.Direct3D12;
 
 internal sealed unsafe partial class Direct3D12CommandBuffer : IGraphicsCommandBuffer
 {
-    private readonly ShaderDataTransferState _shaderData = new();
     private readonly List<IDisposable> _bindings = [];
+    private readonly HashSet<Direct3D12ShaderBinding> _argumentBindings = [];
     private readonly Direct3D12Device _owner;
+    private readonly string? _label;
     private object? _active;
 
-    internal Direct3D12CommandBuffer(Direct3D12Device owner)
+    internal Direct3D12CommandBuffer(Direct3D12Device owner, string? label = null)
     {
         _owner = owner;
+        _label = label;
+
         Initialize();
     }
 
@@ -19,22 +22,22 @@ internal sealed unsafe partial class Direct3D12CommandBuffer : IGraphicsCommandB
 
     internal Direct3D12Device Owner => _owner;
 
-    internal ShaderDataTransferState ShaderDataTransfers => _shaderData;
-
     public void CopyBuffer<T>(ShaderDataSlice<T> source, ShaderDataSlice<T> destination)
-        where T : struct, IShaderData
+        where T : struct, IShaderArguments
     {
         RequireRecording();
-        if (source.Buffer is not Direct3D12ShaderDataBuffer<T> src || destination.Buffer is not Direct3D12ShaderDataBuffer<T> dst || !ReferenceEquals(src.Owner, _owner) || !ReferenceEquals(dst.Owner, _owner) || source.Count != destination.Count)
+        if (source.Buffer is not Direct3D12ShaderDataBuffer<T> src || destination.Buffer is not Direct3D12ShaderDataBuffer<T> dst || !ReferenceEquals(src.Owner, _owner) || !ReferenceEquals(dst.Owner, _owner) || source.Count != destination.Count || dst.Memory != MemoryPreference.Automatic)
         {
             throw new ArgumentException("Shader data copy requires equal ranges from this device.");
         }
 
-        _shaderData.Record(src, source.Offset, dst, destination.Offset, source.Count, () => CopyBuffer(src.Storage.SliceElements(checked(source.Offset * src.ShaderElementStrideInBytes), checked(source.Count * src.ShaderElementStrideInBytes)), dst.Storage.SliceElements(checked(destination.Offset * dst.ShaderElementStrideInBytes), checked(destination.Count * dst.ShaderElementStrideInBytes))));
+        src.ValidateAlive();
+        dst.ValidateAlive();
+        CopyBuffer(src.Storage.SliceElements(checked(source.Offset * src.ShaderElementStrideInBytes), checked(source.Count * src.ShaderElementStrideInBytes)), dst.Storage.SliceElements(checked(destination.Offset * dst.ShaderElementStrideInBytes), checked(destination.Count * dst.ShaderElementStrideInBytes)));
     }
 
     public void Barrier<T>(ShaderDataBufferBarrierDesc<T> barrier)
-        where T : struct, IShaderData
+        where T : struct, IShaderArguments
     {
         RequireRecording();
         ArgumentNullException.ThrowIfNull(barrier);
@@ -99,6 +102,8 @@ internal sealed unsafe partial class Direct3D12CommandBuffer : IGraphicsCommandB
     {
         RequireRecording();
         ArgumentNullException.ThrowIfNull(barrier);
+        _ = MeshShaderValidation.NormalizeStages(barrier.Before.Stages, Owner.Caps.Features);
+        _ = MeshShaderValidation.NormalizeStages(barrier.After.Stages, Owner.Caps.Features);
         CommandValidation.Scope(barrier.Before);
         CommandValidation.Scope(barrier.After);
         MemoryBarrierNative(barrier);
@@ -110,6 +115,8 @@ internal sealed unsafe partial class Direct3D12CommandBuffer : IGraphicsCommandB
         RequireRecording();
         ArgumentNullException.ThrowIfNull(barrier);
         Direct3D12Buffer<T> buffer = Buffer(barrier.Buffer, 0);
+        _ = MeshShaderValidation.NormalizeStages(barrier.Before.Stages, Owner.Caps.Features);
+        _ = MeshShaderValidation.NormalizeStages(barrier.After.Stages, Owner.Caps.Features);
         CommandValidation.Scope(barrier.Before);
         CommandValidation.Scope(barrier.After);
         CommandValidation.BufferAccess(buffer, barrier.Before);
@@ -125,6 +132,8 @@ internal sealed unsafe partial class Direct3D12CommandBuffer : IGraphicsCommandB
         CommandValidation.Range(texture, barrier.Range);
         CommandValidation.TextureState(texture, barrier.BeforeState, false);
         CommandValidation.TextureState(texture, barrier.AfterState, true);
+        _ = MeshShaderValidation.NormalizeStages(barrier.Before.Stages, Owner.Caps.Features);
+        _ = MeshShaderValidation.NormalizeStages(barrier.After.Stages, Owner.Caps.Features);
         CommandValidation.Scope(barrier.Before);
         CommandValidation.Scope(barrier.After);
         CommandValidation.TextureAccess(barrier.BeforeState, barrier.Before);
@@ -189,6 +198,11 @@ internal sealed unsafe partial class Direct3D12CommandBuffer : IGraphicsCommandB
             }
         }
 
+        if (_timingNames is not null)
+        {
+            MarkGpuTiming("render:" + (desc.Label ?? "unlabelled"));
+        }
+
         IRenderEncoder pass = BeginRenderNative(attachments, depth);
         _active = pass;
         return pass;
@@ -198,6 +212,11 @@ internal sealed unsafe partial class Direct3D12CommandBuffer : IGraphicsCommandB
     {
         RequireRecording();
         ArgumentNullException.ThrowIfNull(desc);
+        if (_timingNames is not null)
+        {
+            MarkGpuTiming("compute:" + (desc.Label ?? "unlabelled"));
+        }
+
         IComputeEncoder pass = BeginComputeNative();
         _active = pass;
         return pass;
@@ -231,10 +250,9 @@ internal sealed unsafe partial class Direct3D12CommandBuffer : IGraphicsCommandB
         }
 
         _bindings.Clear();
+        _argumentBindings.Clear();
         State = CommandBufferState.Disposed;
     }
-
-    internal ShaderValueSnapshot ReadShaderData(IShaderDataSource source, ulong index) => _shaderData.Read(source, index);
 
     internal void ValidateSubmit()
     {
@@ -244,17 +262,25 @@ internal sealed unsafe partial class Direct3D12CommandBuffer : IGraphicsCommandB
         }
     }
 
-    internal void MarkSubmitted()
-    {
-        _shaderData.Publish();
-        State = CommandBufferState.Submitted;
-    }
+    internal void MarkSubmitted() => State = CommandBufferState.Submitted;
 
     internal void Complete(bool success)
     {
         if (State != CommandBufferState.Disposed)
         {
             State = success ? CommandBufferState.Completed : CommandBufferState.Faulted;
+            if (success)
+            {
+                RecordGpuTiming();
+            }
+        }
+    }
+
+    internal void KeepArgumentBinding(Direct3D12ShaderBinding binding)
+    {
+        if (_argumentBindings.Add(binding))
+        {
+            _bindings.Add(binding.Retain());
         }
     }
 

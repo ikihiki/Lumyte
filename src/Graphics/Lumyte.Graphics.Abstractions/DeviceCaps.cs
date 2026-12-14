@@ -6,8 +6,36 @@ public sealed record DeviceCaps
     /// <summary>Gets the supported compiled shader target.</summary>
     public ShaderTarget ShaderTarget { get; init; }
 
+    /// <summary>Gets a value indicating whether another frame can prepare independent resources while presentation finishes.</summary>
+    /// <remarks>Hosts must still wait for the previous surface image to be released before acquiring it again.</remarks>
+    public bool SupportsFrameOverlap { get; init; }
+
+    /// <summary>Gets a value indicating whether rendering can be submitted after acquisition immediately before same-queue composition.</summary>
+    /// <remarks>The host must record the write-to-read barrier and retain resources for both submissions.</remarks>
+    public bool SupportsOrderedPresentation { get; init; }
+
+    /// <summary>Gets a value indicating whether overlapping instances blend in increasing instance order.</summary>
+    /// <remarks>Applies to color attachment blending for both direct and indexed draws, not to shader memory accesses.</remarks>
+    public bool SupportsOrderedInstanceBlending { get; init; }
+
+    /// <summary>Gets a value indicating whether texture and sampler references can vary between invocations of a draw.</summary>
+    /// <remarks>The argument table's per-draw binding limits still apply.</remarks>
+    public bool SupportsNonUniformTextureIndexing { get; init; }
+
+    /// <summary>Gets a value indicating whether the backend prefers avoiding cross-draw argument table sharing.</summary>
+    public bool PreferDrawLocalArgumentTables { get; init; }
+
+    /// <summary>Gets effective argument helper slot spans and physical binding budgets.</summary>
+    public ArgumentTableBindingLimits ArgumentTableBindingLimits { get; init; } = new();
+
     /// <summary>Gets the supported portable feature flags.</summary>
     public GraphicsFeatures Features { get; init; } = GraphicsFeatures.None;
+
+    /// <summary>Gets enabled mesh limits, or null when unsupported.</summary>
+    public MeshShaderLimits? MeshShaderLimits { get; init; }
+
+    /// <summary>Gets enabled task limits, or null when unsupported.</summary>
+    public TaskShaderLimits? TaskShaderLimits { get; init; }
 
     /// <summary>Gets the maximum buffer allocation size in bytes.</summary>
     public ulong MaxBufferSize { get; init; }

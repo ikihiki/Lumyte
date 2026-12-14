@@ -33,4 +33,4 @@ Invalid SDK settings must fail before starting compiler or interpreter tools.
 These tests verify orchestration contracts, not font rendering or downloaded
 toolchain contents. The actual native and Browser WASM integration is covered by
 the [Parley text tests](../../Graphics/Lumyte.Graphics.Text.Parley.Tests/README.md)
-and [Browser sample](../../../samples/Lumyte.Graphics.Text.Parley.Browser.Sample/README.md).
+and [Browser sample](../../../docs/features/graphics/text-browser.md).

@@ -1,5 +1,5 @@
 using Lumyte.Graphics.Abstractions;
-using Lumyte.Graphics.RenderGraph;
+using Lumyte.Graphics.Pipelines;
 
 namespace Lumyte.Graphics.ImageEffects;
 
@@ -7,7 +7,7 @@ namespace Lumyte.Graphics.ImageEffects;
 /// <param name="device">The borrowed device shared with the render graph.</param>
 /// <param name="colorSemantic">The common input semantic of appended effects.</param>
 /// <param name="shaders">Optional borrowed shader artifacts or modules.</param>
-public sealed class EffectPreparationContext(IGraphicDevice device, EffectColorSemantic colorSemantic, ImageEffectShaders? shaders = null) : IRenderGraphLifetime
+public sealed class EffectPreparationContext(IGraphicDevice device, EffectColorSemantic colorSemantic, ImageEffectShaders? shaders = null) : IGraphicsPipelineLifetime
 {
     private readonly List<IDisposable> _resources = [];
     private readonly EffectPreparationContext? _owner;
@@ -43,7 +43,7 @@ public sealed class EffectPreparationContext(IGraphicDevice device, EffectColorS
     public void Dispose() => Release();
 
     /// <inheritdoc/>
-    void IRenderGraphLifetime.Validate() => EnsureAlive();
+    void IGraphicsPipelineLifetime.Validate() => EnsureAlive();
 
     internal T Add<T>(T resource)
         where T : IDisposable

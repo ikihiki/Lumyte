@@ -1,4 +1,5 @@
 using Lumyte.Graphics.Abstractions;
+using Lumyte.Graphics.Pipelines;
 using Xunit;
 
 namespace Lumyte.UI.Application.Tests;
@@ -6,6 +7,29 @@ namespace Lumyte.UI.Application.Tests;
 /// <summary>Checks the actual presenter frame owner retains GPU resources when explicit waits fail.</summary>
 public sealed class FrameTests
 {
+    /// <summary>Checks a failed drain or device retirement cannot authorize reuse of the old swapchain.</summary>
+    /// <param name="retired">Whether the previous device was retired.</param>
+    /// <returns>The verification.</returns>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FailedImageReturnBlocksFollowingAcquireAsync(bool retired)
+    {
+        var frame = new UiHostPresenter.Frame(Guid.NewGuid()) { Image = new Image { Failures = 1 } };
+        Task nextAcquire = frame.WaitForImageReturnAsync().AsTask();
+        await Assert.ThrowsAsync<ArithmeticException>(() => frame.DrainAsync().AsTask());
+        if (retired)
+        {
+            frame.ConfirmDeviceRetirement();
+            frame.Dispose();
+        }
+
+        frame.Finished.SetResult();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => nextAcquire);
+        await frame.DrainAsync();
+        frame.Dispose();
+    }
+
     /// <summary>Checks submission and presentation are independently confirmed and failed waits can be retried.</summary>
     /// <returns>The verification.</returns>
     [Fact]
@@ -77,6 +101,18 @@ public sealed class FrameTests
         Assert.Equal(expected, configuration.Format);
         Assert.Equal(SurfaceAlphaMode.Opaque, configuration.AlphaMode);
         Assert.Equal(TextureUsage.RenderAttachment | (copy ? TextureUsage.CopySource : 0), configuration.Usage);
+    }
+
+    /// <summary>Steady frames reuse the chosen surface format. A resize or an invalidated surface must query again.</summary>
+    [Fact]
+    public void StableSwapchainReusesSelectionUntilInvalidated()
+    {
+        using var surface = new Surface([TextureFormat.Bgra8Srgb], true);
+        SwapchainDesc selected = UiHostPresenter.Configuration(surface, 800, 600);
+        Assert.Same(selected, UiHostPresenter.Configuration(surface, 800, 600, selected));
+        SwapchainDesc resized = UiHostPresenter.Configuration(surface, 801, 600, selected);
+        Assert.Equal(801u, resized.Width);
+        Assert.NotSame(resized, UiHostPresenter.Configuration(surface, 801, 600, null));
     }
 
     /// <summary>Checks exact submission completion releases commands before publishing retained residency.</summary>
@@ -164,8 +200,10 @@ public sealed class FrameTests
     {
         var fixture = new RetainedFrameFixture();
         fixture.Record();
-        fixture.Frame.SubmissionAttempted = true;
-        fixture.Commands.Submit();
+        var queue = new RetainedFrameFixture.FailingQueue();
+        Assert.Throws<ArithmeticException>(() => fixture.Frame.Submit(queue, new() { CommandBuffers = [fixture.Commands] }));
+        Assert.Equal(GraphicsSubmissionState.Unknown, fixture.Frame.CompositionState);
+        Assert.Equal(GraphicsSubmissionState.NotSubmitted, fixture.Frame.PreviewState);
         await fixture.Frame.DrainAsync();
         Assert.Throws<InvalidOperationException>(fixture.Frame.Dispose);
         Assert.Empty(fixture.Publications);
@@ -228,7 +266,7 @@ public sealed class FrameTests
         {
             Formats = formats,
             AlphaModes = [SurfaceAlphaMode.Opaque],
-            PresentModes = [PresentMode.Fifo],
+            PresentModes = [PresentMode.Fifo, PresentMode.Immediate],
             SupportedUsage = TextureUsage.RenderAttachment | (copy ? TextureUsage.CopySource : 0),
             MaxWidth = 4096,
             MaxHeight = 4096,

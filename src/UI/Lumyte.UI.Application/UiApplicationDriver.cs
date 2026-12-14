@@ -12,8 +12,6 @@ internal abstract class UiApplicationDriver : IAsyncDisposable
 
     internal virtual bool SupportsScreenshots => false;
 
-    internal virtual bool SupportsRetainedDrawing => false;
-
     internal virtual bool NativeWindows => false;
 
     internal virtual bool IsPhysicalInputIdle => true;
@@ -36,7 +34,11 @@ internal abstract class UiApplicationDriver : IAsyncDisposable
 
     internal virtual bool SupportsVisuals => false;
 
+    internal virtual bool SupportsImageLayers => false;
+
     public abstract ValueTask DisposeAsync();
+
+    internal virtual ValueTask<T> WithGraphicsAsync<T>(Func<Lumyte.Graphics.Abstractions.IGraphicDevice, ValueTask<T>> action) => throw new NotSupportedException("This driver does not expose graphics uploads.");
 
     internal virtual Lumyte.UI.Windowing.TextInput.IUiTextInputTargetResolver CreateTextTargets(UiApplication application) => new Lumyte.UI.Windowing.TextInput.UiPlatformTextInputTargetResolver(application.Windows, InputSource!, application.ResolveNative);
 
@@ -56,9 +58,7 @@ internal abstract class UiApplicationDriver : IAsyncDisposable
 
     internal abstract void Pump();
 
-    internal virtual Task<bool> DrawAsync(UiDriverWindow window, DrawingSnapshot2D scene) => throw new NotSupportedException();
-
-    internal abstract Task<bool> DrawAsync(UiDriverWindow window, DrawList2D commands);
+    internal abstract Task<bool> DrawAsync(UiDriverWindow window, DrawingSnapshot2D scene);
 
     internal abstract ValueTask CloseWindowAsync(UiDriverWindow window);
 
@@ -68,7 +68,7 @@ internal abstract class UiApplicationDriver : IAsyncDisposable
 
     internal virtual ValueTask RetireResourcesAsync() => ValueTask.CompletedTask;
 
-    internal virtual ValueTask PrepareCandidateAsync(UiDriverWindow window, Lumyte.Graphics.Drawing2D.DrawList2D commands, CancellationToken cancellationToken) => ValueTask.CompletedTask;
+    internal virtual ValueTask PrepareCandidateAsync(UiDriverWindow window, DrawingSnapshot2D commands, CancellationToken cancellationToken) => ValueTask.CompletedTask;
 
     internal virtual ValueTask DrainWindowAsync(UiDriverWindow window) => ValueTask.CompletedTask;
 

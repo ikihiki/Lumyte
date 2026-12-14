@@ -2,7 +2,7 @@ using Lumyte.Graphics.Abstractions;
 
 namespace Lumyte.Graphics.RenderGraph.Tests;
 
-internal sealed class RecordingCommands : IGraphicsCommandBuffer
+internal class RecordingCommands : IGraphicsCommandBuffer
 {
     public CommandBufferState State { get; private set; }
 
@@ -20,7 +20,7 @@ internal sealed class RecordingCommands : IGraphicsCommandBuffer
     public void Barrier(TextureBarrierDesc barrier) => Events.Add(barrier);
 
     public void Barrier<T>(ShaderDataBufferBarrierDesc<T> barrier)
-        where T : struct, IShaderData => Events.Add(barrier);
+        where T : struct, IShaderArguments => Events.Add(barrier);
 
     public void CopyBuffer<TSource, TDestination>(BufferSlice<TSource> source, BufferSlice<TDestination> destination)
         where TSource : unmanaged
@@ -31,7 +31,7 @@ internal sealed class RecordingCommands : IGraphicsCommandBuffer
     }
 
     public void CopyBuffer<T>(ShaderDataSlice<T> source, ShaderDataSlice<T> destination)
-        where T : struct, IShaderData => throw new NotSupportedException();
+        where T : struct, IShaderArguments => throw new NotSupportedException();
 
     public void CopyTexture(TextureCopyRegion source, TextureCopyRegion destination)
     {
@@ -47,11 +47,13 @@ internal sealed class RecordingCommands : IGraphicsCommandBuffer
 
     public IComputeEncoder BeginComputePass(ComputePassDesc desc) => throw new NotSupportedException();
 
-    public void Finish() => State = CommandBufferState.Executable;
+    public virtual void Finish() => State = CommandBufferState.Executable;
 
-    public void Dispose() => State = CommandBufferState.Disposed;
+    public virtual void Dispose() => State = CommandBufferState.Disposed;
 
     internal void Complete() => State = CommandBufferState.Completed;
 
     internal void Submit() => State = CommandBufferState.Submitted;
+
+    internal void Fault() => State = CommandBufferState.Faulted;
 }

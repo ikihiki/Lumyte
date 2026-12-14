@@ -35,7 +35,7 @@ await app.RunAsync();
 
 独自の`IUiPageActivationProvider`を持つ場合は従来の`UseNavigation(provider, initialKey, arguments)`も利用できます。`UiNavigationApplicationContent`、slotの`CreateNavigationHost`と`CaptureNavigationSnapshot`もこのpackageにあります。標準hostが表示交換・入力・IME・GPU退役を自動管理します。
 
-実行できる[Headless sample](../../../samples/Lumyte.UI.Pages.Sample/README.md)と[Browser sample](../../../samples/Lumyte.UI.Pages.Browser.Sample/README.md)、[ADR UI-0018](../../../docs/adr/ui/UI-0018-minimal-page-registration.md)を参照してください。Navigation専用の診断metadataは任意の[Application.Navigation.Diagnostics](../Lumyte.UI.Application.Navigation.Diagnostics/README.md)へ分離しています。
+実行できる[Headless sample](../../../docs/features/ui/pages.md)と[Browser sample](../../../docs/features/ui/pages-browser.md)、[ADR UI-0018](../../../docs/adr/ui/UI-0018-minimal-page-registration.md)を参照してください。Navigation専用の診断metadataは任意の[Application.Navigation.Diagnostics](../Lumyte.UI.Application.Navigation.Diagnostics/README.md)へ分離しています。
 
 Signal引数の購読はUIが自動管理します。任意の業務EffectはPrepare/Buildで`context.CreateSignalScope().Run(() => Signal.Effect(...))`と作成できます。`context.Own(IDisposable)`は手動生成した資源を登録し、退役・surface解放後、DI scopeより前に逆順で一度だけ解放します。再構築されるBuildで業務scopeを無条件に作り直さず、ページfieldなどで初回のみにしてください。DI登録型・provider・scope、重複資源、退役後の登録は拒否します。
 

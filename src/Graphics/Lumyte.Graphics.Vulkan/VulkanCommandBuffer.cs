@@ -4,14 +4,15 @@ namespace Lumyte.Graphics.Vulkan;
 
 internal sealed unsafe partial class VulkanCommandBuffer : IGraphicsCommandBuffer
 {
-    private readonly ShaderDataTransferState _shaderData = new();
-    private readonly List<IDisposable> _bindings = [];
+    private readonly HashSet<VulkanShaderBinding> _bindings = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<IShaderReference[]> _registrationSnapshots = new(ReferenceEqualityComparer.Instance);
     private readonly VulkanDevice _owner;
     private object? _active;
 
     internal VulkanCommandBuffer(VulkanDevice owner)
     {
         _owner = owner;
+
         Initialize();
     }
 
@@ -19,22 +20,22 @@ internal sealed unsafe partial class VulkanCommandBuffer : IGraphicsCommandBuffe
 
     internal VulkanDevice Owner => _owner;
 
-    internal ShaderDataTransferState ShaderDataTransfers => _shaderData;
-
     public void CopyBuffer<T>(ShaderDataSlice<T> source, ShaderDataSlice<T> destination)
-        where T : struct, IShaderData
+        where T : struct, IShaderArguments
     {
         RequireRecording();
-        if (source.Buffer is not VulkanShaderDataBuffer<T> src || destination.Buffer is not VulkanShaderDataBuffer<T> dst || !ReferenceEquals(src.Owner, _owner) || !ReferenceEquals(dst.Owner, _owner) || source.Count != destination.Count)
+        if (source.Buffer is not VulkanShaderDataBuffer<T> src || destination.Buffer is not VulkanShaderDataBuffer<T> dst || !ReferenceEquals(src.Owner, _owner) || !ReferenceEquals(dst.Owner, _owner) || source.Count != destination.Count || dst.Memory != MemoryPreference.Automatic)
         {
             throw new ArgumentException("Shader data copy requires equal ranges from this device.");
         }
 
-        _shaderData.Record(src, source.Offset, dst, destination.Offset, source.Count, () => CopyBuffer(src.Storage.SliceElements(checked(source.Offset * src.ShaderElementStrideInBytes), checked(source.Count * src.ShaderElementStrideInBytes)), dst.Storage.SliceElements(checked(destination.Offset * dst.ShaderElementStrideInBytes), checked(destination.Count * dst.ShaderElementStrideInBytes))));
+        src.ValidateAlive();
+        dst.ValidateAlive();
+        CopyBuffer(src.Storage.SliceElements(checked(source.Offset * src.ShaderElementStrideInBytes), checked(source.Count * src.ShaderElementStrideInBytes)), dst.Storage.SliceElements(checked(destination.Offset * dst.ShaderElementStrideInBytes), checked(destination.Count * dst.ShaderElementStrideInBytes)));
     }
 
     public void Barrier<T>(ShaderDataBufferBarrierDesc<T> barrier)
-        where T : struct, IShaderData
+        where T : struct, IShaderArguments
     {
         RequireRecording();
         ArgumentNullException.ThrowIfNull(barrier);
@@ -231,10 +232,9 @@ internal sealed unsafe partial class VulkanCommandBuffer : IGraphicsCommandBuffe
         }
 
         _bindings.Clear();
+        _registrationSnapshots.Clear();
         State = CommandBufferState.Disposed;
     }
-
-    internal ShaderValueSnapshot ReadShaderData(IShaderDataSource source, ulong index) => _shaderData.Read(source, index);
 
     internal void ValidateSubmit()
     {
@@ -244,11 +244,7 @@ internal sealed unsafe partial class VulkanCommandBuffer : IGraphicsCommandBuffe
         }
     }
 
-    internal void MarkSubmitted()
-    {
-        _shaderData.Publish();
-        State = CommandBufferState.Submitted;
-    }
+    internal void MarkSubmitted() => State = CommandBufferState.Submitted;
 
     internal void Complete(bool success)
     {
@@ -258,7 +254,32 @@ internal sealed unsafe partial class VulkanCommandBuffer : IGraphicsCommandBuffe
         }
     }
 
-    internal void KeepBinding(IDisposable binding) => _bindings.Add(binding);
+    internal void KeepBinding(VulkanShaderBinding binding, IShaderReference[] registrations)
+    {
+        // Reserve all potentially growing storage before publishing either owner.
+        bool newBinding = !_bindings.Contains(binding);
+        bool newSnapshot = !_registrationSnapshots.Contains(registrations);
+        if (newBinding)
+        {
+            _bindings.EnsureCapacity(checked(_bindings.Count + 1));
+        }
+
+        if (newSnapshot)
+        {
+            _registrationSnapshots.EnsureCapacity(checked(_registrationSnapshots.Count + 1));
+        }
+
+        if (newBinding)
+        {
+            _bindings.Add(binding);
+            binding.Retain();
+        }
+
+        if (newSnapshot)
+        {
+            _registrationSnapshots.Add(registrations);
+        }
+    }
 
     internal void ValidatePass(object pass) => ValidateEnd(pass);
 
