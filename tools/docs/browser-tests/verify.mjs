@@ -294,6 +294,50 @@ try {
     assert.equal((await state(1)).Revision,0,'Restart must create new C# state');
     assert.deepEqual(errors,[],'No JS/.NET/WebGPU errors are allowed');
     const result = {status:'passed',signals:signalResults,rectangle:await state(0),circle:await state(1),source:await evaluate(`document.querySelector('footer').textContent`),errors:[...errors]};
+    await call('Page.navigate', {url:origin+'/features/ui/charts/line-chart/'});
+    await wait(`document.readyState==='complete' && document.querySelectorAll('.example-header').length===3`, 'three chart cards');
+    await verifySourceCode('docs/features/ui/charts/line-chart.md');
+    assert.equal(await evaluate(`document.querySelectorAll('iframe').length`), 0, 'Chart runtimes must remain on demand');
+    const chartResults = [];
+    for (const [index, id] of ['first-line','gaps-and-order','shared-dashboard'].entries()) {
+        await evaluate(`document.querySelectorAll('button[data-example-src]')[${index}].click()`);
+        await ready(index);
+        const pixel = await capture(index, 'chart-' + id);
+        let colored = 0;
+        for (let y=0;y<180;y++) for (let x=0;x<320;x++) {
+            const p = pixel(x,y);
+            if (Math.max(...p.slice(0,3))-Math.min(...p.slice(0,3))>100 && Math.max(...p.slice(0,3))>150) colored++;
+        }
+        assert.ok(colored>100, 'Chart must present actual colored line pixels: ' + id + ', ' + colored);
+        const audit = await evaluate(`${frame(index)}.contentWindow.documentationCanvasAudit`);
+        assert.ok(audit.configure>0 && audit.acquire>0);
+        assert.equal(audit.canvas2d,0);
+        assert.equal(audit.readback,0);
+        chartResults.push({id,colored,state:await state(index)});
+    }
+    await move(2,319,0);
+    await wait(`${frame(2)}.contentWindow.documentationState.X>29`, 'shared chart range movement');
+    await evaluate(`${frame(2)}.contentDocument.querySelector('canvas').focus()`);
+    await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+    await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+    await wait(`${frame(2)}.contentWindow.documentationState.Y===90`, 'Wrap narrow chart layout');
+    const narrowPixel = await capture(2, 'chart-dashboard-narrow');
+    let lowerLines = 0;
+    for (let y=91;y<168;y++) for (let x=1;x<148;x++) {
+        const p = narrowPixel(x,y);
+        if (p[2]>180 && p[2]-p[0]>100) lowerLines++;
+    }
+    assert.ok(lowerLines>20, 'The second chart must be rendered in the lower Wrap row');
+    assert.equal((await state(0)).Revision,0,'Dashboard input must not alter the first chart');
+    await evaluate(`document.querySelectorAll('button[data-example-src]')[2].click()`);
+    await ready(2);
+    assert.equal((await state(2)).Revision,0,'Chart restart must create fresh state');
+    assert.equal((await state(2)).Y,0,'Chart restart must restore side-by-side layout');
+    await call('Emulation.setDeviceMetricsOverride', {width:390,height:844,deviceScaleFactor:2,mobile:true});
+    assert.ok(await evaluate(`document.documentElement.scrollWidth<=innerWidth+1`),'Chart guide must fit mobile');
+    await call('Emulation.setDeviceMetricsOverride', {width:1024,height:900,deviceScaleFactor:1,mobile:false});
+    result.charts = chartResults;
+    assert.deepEqual(errors,[],'No chart JS/.NET/WebGPU errors are allowed');
     errors.length = 0;
     await call('Page.addScriptToEvaluateOnNewDocument', {source:"Object.defineProperty(navigator,'gpu',{value:undefined,configurable:true});"});
     await call('Page.navigate', {url:origin+'/interactive/index.html?example='+encodeURIComponent('features/graphics/drawing2d/shapes.md#rectangle')});

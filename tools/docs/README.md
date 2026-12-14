@@ -121,3 +121,11 @@ Signalsを含む文書の検証は、次の統合プロジェクトで実行し�
 ```sh
 dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
 ```
+
+## X/Yチャートの利用ガイド
+
+[チャートの利用ガイド](../../docs/features/ui/charts/line-chart.md)は、最初の折れ線、欠測と点順序、Wrapと共有Signalの3例を公開する。
+既存のkind=drawing2dとDrawing2D Browserホストを利用し、ページ専用のWasmプロジェクトは増やさない。
+MarkdownをExamplesとDocumentation.TestsのAdditionalFilesへ登録し、サイト目次とルートへ追加する。
+コンソールのLumyte.UI.Charts.Sampleも生成したRunAsyncを呼び、別の実装を持たない。
+ブラウザーはUiSurface.Recordの描画を表示し、Scene Viewportの仮想化の画素検証とは区別する。

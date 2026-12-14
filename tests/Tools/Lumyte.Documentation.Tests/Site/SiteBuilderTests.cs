@@ -15,6 +15,7 @@ public sealed class SiteBuilderTests
     public void LinksAreRewrittenWithoutChangingCode()
     {
         string root = Path.GetFullPath(".");
+        Assert.Equal("/features/ui/charts/line-chart/", SiteBuilder.RewriteLink("features/ui/charts/line-chart.md", "docs/README.md", root, Commit));
         Assert.Equal("/features/signals/", SiteBuilder.RewriteLink("features/signals/README.md", "docs/README.md", root, Commit));
         Assert.Equal("https://github.com/ikihiki/Lumyte/blob/" + Commit + "/src/Core/Lumyte.Signals/README.md#api", SiteBuilder.RewriteLink("../../../src/Core/Lumyte.Signals/README.md#api", "docs/features/signals/README.md", root, Commit));
         const string Source = "// [Signals](features/signals/README.md)\nvar text = \"<script> & \\\"quoted\\\"\";";
@@ -111,6 +112,8 @@ public sealed class SiteBuilderTests
         {
             Directory.CreateDirectory(Path.Combine(root, "docs/features/signals"));
             Directory.CreateDirectory(Path.Combine(root, "docs/features/graphics/drawing2d"));
+            Directory.CreateDirectory(Path.Combine(root, "docs/features/ui/charts"));
+            File.WriteAllText(Path.Combine(root, "docs/features/ui/charts/line-chart.md"), "# Charts");
             File.WriteAllText(Path.Combine(root, "docs/README.md"), "# Home");
             File.WriteAllText(Path.Combine(root, "docs/features/signals/README.md"), "# Signals");
             foreach (string page in new[] { "getting-started", "values", "computed", "effects", "batching" })
@@ -123,6 +126,7 @@ public sealed class SiteBuilderTests
             SiteBuilder.Build(root, Commit);
             string output = Path.Combine(root, "artifacts/documentation-site");
             Assert.True(File.Exists(Path.Combine(output, "features/signals/index.html")));
+            Assert.True(File.Exists(Path.Combine(output, "features/ui/charts/line-chart/index.html")));
             Assert.True(File.Exists(Path.Combine(output, "public/docfx.min.js")));
             Assert.True(File.Exists(Path.Combine(output, "index.json")));
             string html = File.ReadAllText(Path.Combine(output, "features/signals/index.html"));

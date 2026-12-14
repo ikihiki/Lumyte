@@ -1,5 +1,7 @@
 # Lumyte.UI.Charts
 
+使い方と対話サンプルは[チャートの利用ガイド](../../../docs/features/ui/charts/line-chart.md)を参照してください。
+
 任意の汎用 X/Y 折れ線パッケージ。UI core にチャートやデータ取得の依存を追加しない。
 
 ```csharp
@@ -44,4 +46,4 @@ var point = new ChartPoint((timestamp - origin).TotalSeconds, 42);
 
 全観測を検査し、表示線分数に比例した記録を作る。retained scene 経路は Scene 所有 Viewport に接続し、256 線分単位の描画と stroke 込みの Bounds を登録する。同じ X/Y 倍率での pan はカメラだけを変更し、ノード・描画命令を再利用する。倍率・サイズ・系列・stroke の変更は全チャンクを再構築する。配置時の全点走査、末尾更新のみの差分化、間引きは最適化していない。通常 Record／opaque 経路は従来のクリッピングを使う。大規模・高頻度データの性能保証はなく、呼び出し側が保持量を制限する。GPU と各 platform の画素検証は CPU テストとは別に必要となる。
 
-[実行可能な CPU サンプル](../../../samples/Lumyte.UI.Charts.Sample/README.md)は既存 Wrap による折り返しと Signal の X/Y 表示範囲共有を検証する。
+[CPUの実行入口](../../../samples/Lumyte.UI.Charts.Sample/README.md)も、利用ガイドのMarkdownから生成した同じ3つの検証シナリオを実行する。

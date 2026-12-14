@@ -6,6 +6,6 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/UI/Lumyte.UI.Charts/Lumyte.UI.Charts.csproj" />
+    <ProjectReference Include="../Lumyte.Documentation.Examples/Lumyte.Documentation.Examples.csproj" />
   </ItemGroup>
 </Project>

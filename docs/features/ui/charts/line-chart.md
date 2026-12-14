@@ -1,0 +1,221 @@
+# X/Y折れ線チャート
+
+`Lumyte.UI.Charts`は、数値のX/Y座標を入力順に直線で結ぶ、任意導入のUIパッケージです。
+測定値の比較にも、平面上の経路にも使えます。日時やメトリクスに限定されません。
+点を作る`ChartPoint`、系列をまとめる`ChartSeries`、表示範囲を決める`ChartViewport`を組み合わせます。
+
+このページの例は同じC#をブラウザーと自動テストで実行します。
+プレビューにはWebGPU対応ブラウザーが必要です。各例は独立し、「再起動」で初期状態に戻ります。
+
+## 最初の折れ線
+
+まずは4点を1本の系列にします。青い線が左下から右上へ3区間で描かれます。
+Xは0〜3、Yは0〜10を表示し、描画領域は320×180論理単位です。
+範囲はデータの単位、幅と高さはUIの論理単位なので、両者を混同しないでください。
+
+<!-- lumyte:example id=first-line kind=drawing2d -->
+```csharp
+using System.Numerics;
+using Lumyte.Graphics.Drawing2D;
+using Lumyte.Mathematics.Colors;
+using Lumyte.UI;
+using Lumyte.UI.Charts;
+using static Lumyte.UI.Charts.Compose;
+
+var series = new ChartSeries("growth", "Growth", new ChartPoint[]
+{
+    new(0, 1), new(1, 3), new(2, 6), new(3, 9),
+}, SRgba<float>.Blue);
+var surface = new UiSurface(LineChart(
+    viewport: new ChartViewport(0, 3, 0, 10),
+    series: new[] { series }, width: 320, height: 180,
+    strokeWidth: 2, automationName: "Growth: X 0 to 3, Y 0 to 10"));
+surface.SetViewport(new(320, 180));
+surface.UpdateLayout();
+return new DrawingExample2D(
+    record: canvas => surface.Record(canvas),
+    snapshot: () => new DrawingExampleState(Vector2.Zero, series.Color, 0),
+    dispose: surface.Dispose);
+```
+
+### 確認すること
+
+<!-- lumyte:verify -->
+```csharp
+if (example.Record().Count != 3)
+{
+    throw new InvalidOperationException("Four adjacent points must produce three line segments.");
+}
+```
+
+ブラウザー用の`DrawingExample2D`は表示・入力・破棄の接続部分です。
+アプリでは`LineChart(...)`を既存のUIツリーへ置きます。例の`UiSurface`も、通常はアプリのホストが管理します。
+チャートはXの最小値を左、Yの最小値を下へ対応させ、X/Yを独立して線形に拡大縮小します。
+この段階では軸線・目盛り・系列名は自動表示されません。名前と単位は外側のTextなどで明示してください。
+
+## 欠測と点の順序
+
+`Y = null`は欠測です。前後を線でつながず、ゼロとしても描きません。
+Xの間隔が広いだけでは欠測にならず、連続した有限の2点は直線で結ばれます。
+
+次の例は右向き、上向き、左下向きの順に三角形を描きます。
+Xの降順や同じXを持つ垂直線もそのまま扱い、自動ソートしません。
+末尾の欠測の先にある点は孤立するため、線も点マーカーも表示されません。
+
+<!-- lumyte:example id=gaps-and-order kind=drawing2d -->
+```csharp
+using System.Numerics;
+using Lumyte.Graphics.Drawing2D;
+using Lumyte.Mathematics.Colors;
+using Lumyte.UI;
+using Lumyte.UI.Charts;
+using static Lumyte.UI.Charts.Compose;
+
+var series = new ChartSeries("path", "Path", new ChartPoint[]
+{
+    new(-2, 0), new(2, 0), new(2, 2), new(-2, 0),
+    new(1, null), new(2, 2),
+}, SRgba<float>.Orange);
+var surface = new UiSurface(LineChart(
+    viewport: new ChartViewport(-3, 3, -1, 3),
+    series: new[] { series }, width: 320, height: 180,
+    strokeWidth: 2, automationName: "Closed path with a missing interval"));
+surface.SetViewport(new(320, 180));
+surface.UpdateLayout();
+return new DrawingExample2D(
+    record: canvas => surface.Record(canvas),
+    snapshot: () => new DrawingExampleState(Vector2.Zero, series.Color, 0),
+    dispose: surface.Dispose);
+```
+
+### 確認すること
+
+<!-- lumyte:verify -->
+```csharp
+if (example.Record().Count != 3)
+{
+    throw new InvalidOperationException("The closed path has three edges; the gap must add none.");
+}
+```
+
+系列は入力列をコピーした不変データです。元の配列を書き換えても表示は変わりません。
+更新時は新しい`ChartSeries`を作り、系列リストを置き換えます。系列の`key`はチャート内で一意にしてください。
+Xは有限値、Yは有限値かnullに限ります。範囲の両端も有限値で、最大値は最小値より大きく、差が有限である必要があります。
+範囲外の線は表示境界でクリップします。端点を境界に押し付けて別の形へ変形するわけではありません。
+
+## 2つのチャートで範囲を共有する
+
+専用のダッシュボードレイアウトは不要です。既存の`Wrap`で折り返し、同じSignalを渡して表示範囲を共有できます。
+青はCPU、緑はMemoryの疑似観測値で、Xは観測番号、Yはパーセントです。
+最初のチャートに2系列、次のチャートにCPUだけを表示します。X=25〜30は欠測として途切れます。
+
+- ポインターを左右へ動かすと、両方のチャートのX範囲が同時に移動します。表示幅は30です。
+- クリック／タップ、またはプレビューにフォーカスしてEnterで、レイアウト幅を320と160の間で切り替えます。
+- 幅320では横に2枚、幅160では縦に2枚になります。パネル自体のサイズは148×78です。
+
+<!-- lumyte:example id=shared-dashboard kind=drawing2d -->
+```csharp
+using System.Numerics;
+using Lumyte.Graphics.Drawing2D;
+using Lumyte.Signals;
+using Lumyte.UI;
+using Lumyte.UI.Charts;
+using static Lumyte.UI.Charts.Compose;
+using static Lumyte.UI.Compose;
+
+var bounds = Signal.Create(new ChartViewport(0, 30, 0, 100));
+ChartPoint[] points = Enumerable.Range(0, 61).Select(i =>
+    new ChartPoint(i, i is >= 25 and <= 30 ? null : 50 + (30 * Math.Sin(i / 5d)))).ToArray();
+var cpu = new ChartSeries("cpu", "CPU (%)", points, new(0.2f, 0.6f, 1, 1));
+var memory = new ChartSeries("memory", "Memory (%)", points.Select(p => p with { Y = p.Y / 2 }), new(0.2f, 0.8f, 0.4f, 1));
+var surface = new UiSurface(Wrap(spacing: 12, runSpacing: 12)[
+    LineChart(viewport: bounds, series: new[] { cpu, memory }, width: 148, height: 78, automationName: "CPU and memory"),
+    LineChart(viewport: bounds, series: new[] { cpu }, width: 148, height: 78, automationName: "CPU")]);
+float layoutWidth = 320;
+int revision = 0;
+surface.SetViewport(new(layoutWidth, 180));
+surface.UpdateLayout();
+return new DrawingExample2D(
+    record: canvas =>
+    {
+        surface.UpdateLayout();
+        surface.Record(canvas);
+    },
+    snapshot: () => new DrawingExampleState(new((float)bounds.Value.MinimumX, surface.RootElement.Children[1].Bounds.Y), cpu.Color, revision),
+    pointerMove: position =>
+    {
+        double minimum = Math.Clamp(position.X / 320d, 0, 1) * 30;
+        bounds.Value = new(minimum, minimum + 30, 0, 100);
+        surface.UpdateLayout();
+        revision++;
+    },
+    click: () =>
+    {
+        layoutWidth = layoutWidth == 320 ? 160 : 320;
+        surface.SetViewport(new(layoutWidth, 180));
+        surface.UpdateLayout();
+        revision++;
+    },
+    dispose: surface.Dispose);
+```
+
+### 確認すること
+
+新しい状態で初期描画、範囲移動、折り返し、元の幅への復帰を検証します。
+
+<!-- lumyte:verify -->
+```csharp
+if (example.Record().Count == 0 || example.Snapshot.Position != new Vector2(0, 0))
+{
+    throw new InvalidOperationException("The dashboard must start with two populated plots.");
+}
+
+example.MovePointer(new Vector2(320, 0));
+if (example.Snapshot.Position.X != 30 || example.Record().Count == 0)
+{
+    throw new InvalidOperationException("The shared range must move to X=30..60.");
+}
+
+example.Click();
+if (example.Snapshot.Position.Y <= 0)
+{
+    throw new InvalidOperationException("The dashboard must use its narrow layout.");
+}
+
+example.Click();
+if (example.Snapshot.Position.Y != 0 || example.Snapshot.Revision != 3)
+{
+    throw new InvalidOperationException("The dashboard must restore its wide layout.");
+}
+```
+
+この例の範囲変更は明示的なSignal更新であり、チャート組み込みのpan／zoom操作ではありません。
+同様に、日時を使う場合は利用側で共通原点からの経過秒などへ変換し、日時書式とタイムゾーンも利用側で扱います。
+取得・ライブ更新・更新停止の仕組みはチャートには含みません。
+
+## 仮想化と現在の制限
+
+retained scene経路では、入力順に最大256線分ずつのチャンクをScene所有Viewportへ登録します。
+Boundsはstrokeを含み、画面外のチャンクを描画準備から除外します。
+X/Yの倍率が同じまま表示範囲を移動した場合は、カメラだけを変更してノードと描画命令を再利用します。
+倍率、サイズ、系列、線幅が変わる場合は全チャンクを再構築します。
+
+このページのブラウザープレビューは通常の`UiSurface.Record`をWebGPUで描画します。
+retained sceneの画面外除外やGPU転送量のデモではありません。
+未変更sceneの再利用とpan時のチャンク同一性は[チャートのテスト](../../../../tests/UI/Lumyte.UI.Charts.Tests/LineChartTests.cs)で別途検証します。
+全点走査、末尾だけの差分更新、間引きは最適化していません。全期間を表示すれば全チャンクが可視になります。
+大量の点を渡せば常に軽くなる、という保証ではありません。
+
+自動目盛り、凡例、Tooltip、点マーカー、範囲選択、対数軸、チャート内のキーボードによる値参照は未実装です。
+`automationName`はチャートの説明用で、系列値の読み上げや操作を提供するものではありません。
+数値の一覧が必要なら、外側にTextやDataGridを併置してください。
+
+詳しいAPI契約は[パッケージREADME](../../../../src/UI/Lumyte.UI.Charts/README.md)、
+実行例の仕組みとビルド手順は[ドキュメント基盤](../../../../tools/docs/README.md)を参照してください。
+
+## 参考にした説明構成
+
+- [ScottPlot: Scatter Plot](https://www.scottplot.net/cookbook/5/Scatter/)：最小のX/Y例から、線の表現やデータの扱いを独立した例へ進める構成。
+- [Chart.js: Line Chart](https://www.chartjs.org/docs/latest/charts/line.html)：系列のデータ、見た目、欠測の扱いを分けて説明する構成。
+
+説明構成の参考であり、これらのライブラリへの依存・互換API・機能の同等性を意味しません。

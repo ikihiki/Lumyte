@@ -1,10 +1,13 @@
-# X/Y 折れ線チャートの CPU サンプル
+# X/Yチャートのドキュメントサンプル
+
+正本は[チャートの利用ガイド](../../docs/features/ui/charts/line-chart.md)です。
+最初の折れ線、欠測と点順序、Wrapと共有Signalの3例を、同じMarkdownから生成します。
+このコンソール入口は生成した検証シナリオを実行し、独自のサンプル実装は持ちません。
 
 ```sh
 dotnet run --project samples/Lumyte.UI.Charts.Sample
 ```
 
-数値 X/Y の複数系列と欠測区間を作り、既存 Wrap に二つのチャートを配置する。
-幅を 640 から 320 へ変更して折り返しを確認し、共有 Signal で X の表示範囲を変更する。
-CPU の描画記録と retained scene の再利用を検査して終了する。
-Window や GPU の提示、フォント、ネットワーク接続は使用しない。画素表示の検証ではない。
+サイトでは既存のDrawing2D Browserホストで3例を個別に起動できます。
+コンソールの検証はCPU上の状態と描画記録を対象とし、GPU画素の検証ではありません。
+ビルドには[開発環境](../../docs/development-environment.md)のSlangとDXCが必要です。

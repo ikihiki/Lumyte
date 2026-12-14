@@ -22,6 +22,7 @@ public static class SiteBuilder
         ["docs/features/signals/computed.md"] = "features/signals/computed/index.html",
         ["docs/features/signals/effects.md"] = "features/signals/effects/index.html",
         ["docs/features/signals/batching.md"] = "features/signals/batching/index.html",
+        ["docs/features/ui/charts/line-chart.md"] = "features/ui/charts/line-chart/index.html",
         ["docs/features/graphics/drawing2d/shapes.md"] = "features/graphics/drawing2d/shapes/index.html",
     };
 
@@ -86,6 +87,10 @@ public static class SiteBuilder
         string featureToc = """
             - name: Signals
               href: signals/index.md
+            - name: UI
+              items:
+              - name: X/Y折れ線チャート
+                href: ui/charts/line-chart/index.md
             - name: Graphics
               items:
               - name: 2D基本図形

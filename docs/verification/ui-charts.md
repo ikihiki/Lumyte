@@ -17,7 +17,6 @@ GPU の画素、実 Window、Browser、Windows、NativeAOT、負荷試験と全 
 
 自動目盛り、ラベル配置、hover、zoom 操作、範囲選択、間引き、データ取得はこの初期実装の対象外とする。
 
-
 ## Scene Viewport 接続
 
 main f06549cb9 を統合。256 線分単位の Bounds 付きチャンクを Scene 所有 Viewport へ登録する。
@@ -29,3 +28,24 @@ main f06549cb9 を統合。256 線分単位の Bounds 付きチャンクを Scen
 で最終テストを実行した。analyzer は無効化していない。既存 CPU サンプルも成功した。
 UI IntegrationTests はビルド途中の規約違反で停止したため、成功実績には含めない。
 GPU 画素検証、全 solution 回帰と負荷試験は未実施。
+
+## 実行可能ドキュメントへの移行
+
+正本を[チャートの利用ガイド](../features/ui/charts/line-chart.md)へ移した。
+最初の折れ線、欠測と点順序、Wrapと共有Signalの3例を、既存のDrawing2D factory catalogへ登録した。
+既存コンソール入口もMarkdown生成のRunAsyncを呼び、サンプルを二重管理しない。
+説明構成はScottPlotのCookbookとChart.jsのLine Chartを参考にし、参照先を本文に記載した。
+
+移行後の検証結果：
+
+- Documentation.Tests：52件成功、失敗・skipなし。Markdown生成の3例、catalogからの生成・破棄、状態の独立性、サイトの新ルートを含む。
+- コンソール入口：3例の検証に成功。
+- WasmのpublishとDocFXサイト生成：成功、DocFXの警告・エラーなし。新ページは`/features/ui/charts/line-chart/`。
+- Markdown lint：480ファイル、指摘なし。
+- 静的公開チェック：363ファイル、57,340,920 bytesで許容範囲内。外部サイトへのデプロイは実施していない。
+- Browser検証：Chrome／Xvfb／SwiftShader WebGPU、CSP有効で成功。従来のSignals・矩形・円に加え、チャート3例の実画素、MarkdownとDOMのコード一致、共有範囲の移動、折り返し後の下段の画素、独立した再起動、モバイル幅を検査した。
+- チャートのブラウザー提示ではGPUCanvasContextのconfigure／acquireを検査し、Canvas2DとCPUへのreadbackは0件だった。
+
+ブラウザー結果とスクリーンショットは`artifacts/documentation-browser-tests/`へ保存する。生成物はコミットしない。
+実行カードと横並び・縦並びのチャートは目視でも確認した。
+この検証は通常のUiSurface.Recordを使うブラウザープレビューの表示を対象とし、retained sceneのGPU転送量、実GPU性能、Windows・NativeAOTの動作保証には拡張しない。
