@@ -9,6 +9,7 @@ A failed validation leaves all arguments caller-owned. The owner allocates no GP
 storage and does not infer device memory budgets or wait for an unknown upload.
 
 For every frame:
+
 1. Reserve owner.BeginUse() before recording or preparing cached styles/draw lists.
 2. Use lease.Sprites with MapLibreStyle.ParseWithRasterIcons (or retain the cached
    style under a new live lease of the SAME owner).
@@ -207,7 +208,6 @@ new textures, uploads, IO or owners. Software-Vulkan tests check source subregio
 alpha, padding, text overlay and collision at DPI1/2. Official anchor/size/fit
 semantics, full stretch/SDF behavior and hardware/Browser/AOT parity remain unfinished.
 
-
 ## Camera-controlled affine fitting
 
 WithIconTextFitExpressions and imported fit settings accept bounded camera-only
@@ -221,7 +221,6 @@ and bounds before any canvas writes. Resource pins/submission retirement remain
 unchanged. Existing affine fitting restrictions still apply to every possible
 expression branch, even one whose current mode is none. No global-state/static
 property typing or official full-layout parity is claimed.
-
 
 ## Fixed text anchors and local offsets in affine fitting
 
@@ -237,7 +236,6 @@ visibility bounds and GPU lifetime contracts are reused. Real atlas GPU checks
 include a top-left text anchor plus em offset at DPI1/2; official renderer parity
 is not established.
 
-
 ## Variable-anchor fitting and atomic placement
 
 At each of at most nine prepared text anchor/offset candidates, fitting uses that
@@ -252,7 +250,6 @@ reservations account for every attempt before recording. Fixed icon anchors,
 rotation and icon-halo/blur restrictions and resource pin/retirement/stop
 contracts remain unchanged. Vulkan readback covers a blocked initial pair followed
 by a successful fitted alternative, not official renderer placement parity.
-
 
 ## Explicit color sprite stretching
 
@@ -276,7 +273,6 @@ alpha, border widths and outside pixels at DPI1/2 and icon-size1/2. Arbitrary
 fractional seam behavior, linear filtering and official MapLibre content/stretch
 layout equivalence remain unverified; no comprehensive nine-patch claim is made.
 
-
 ## Multi-band fitting and shared output endpoints
 
 Accept up to256 sorted disjoint intervals per axis from immutable metadata, with
@@ -296,7 +292,6 @@ stop/drain/unknown completion retains all original resource contracts. Real Vulk
 readback includes multiple bands and internal alpha samples at DPI1/1.5/2 under
 nearest filtering. This does not prove arbitrary filtering/seam or official content,
 SDF and layout parity.
-
 
 ## Content-aware frame fitting
 
@@ -320,7 +315,6 @@ and opacity1/0.5 with retained outer colors and source alpha. Content/stretch si
 against the official renderer, broad filtering, SDF and platform parity remain
 unverified; this is not a complete style-spec claim.
 
-
 ## Halo-free alpha-SDF fitting
 
 Explicit-profile alpha-SDF icons participate in affine and piecewise text fitting,
@@ -340,7 +334,6 @@ verified analytic RGB0/alpha field with affine and content/stretch fits, three D
 scales and two opacities, retaining resource fences. These checks do not prove
 arbitrary field generators, detailed antialiasing/gamma, halo fitting or official
 MapLibre/platform parity.
-
 
 ## Mixed prepared color and field catalogs
 

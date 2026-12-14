@@ -108,13 +108,11 @@ em単位text-offset、text-padding、text-allow-overlap、literal text-color／t
 formatted text、iconとの同時配置、halo blur、line placementはまだ実装していません。
 catalogは既に完成した配置を使うため、公式styleの全shaping設定との一致を保証するものではありません。
 
-
 Prepared point textではliteral text-field内の{name} tokenを展開でき、missing属性は空文字列になります。
 text-transformのnone／uppercase／lowercaseは整形済みcatalogの選択前に適用します。
 catalogには変換後の文字列を用意してください。文字case変換の公式Unicode／locale差分試験は未完です。
 literal text-halo-color／text-halo-widthにも対応し、text-opacityはfillとhaloの両方へ適用します。
 haloはベクター輪郭strokeで近似し、MapLibreのSDFやblurとの画素一致は保証しません。
-
 
 ### Prepared line text（限定）
 
@@ -124,7 +122,6 @@ text-keep-upright（既定true）とtext-max-angle（既定45度、0..180）を�
 lineの場合はcenter anchorとoffset 0に限定し、他はエラーにします。
 prepared drawingがglyph単位に分離されていることを前提とする近似です。
 polygon境界への配置、公式のanchor選択やtile間のlabel連結、GPU画素一致は未検証です。
-
 
 prepared point iconのoffsetはsizeで拡大してからicon-rotateで回転します。
 anchor／glyph／paintに同じ変換を適用し、collisionとvisibility boundsも追従します。

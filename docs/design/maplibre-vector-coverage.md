@@ -37,7 +37,7 @@ GPU画素一致・Browser表示検証や、SVG機能を利用した新しいMapL
 
 ## 仕様スナップショット
 
-Source: https://github.com/maplibre/maplibre-style-spec/blob/main/src/reference/v8.json
+Source: <https://github.com/maplibre/maplibre-style-spec/blob/main/src/reference/v8.json>
 SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 
 ## Layerプロパティ
@@ -194,7 +194,6 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - CPU試験は同等のmodern expressionと5ズームでdash描画コマンド数を比較します。公式エンジンとのピクセル一致やGPU表示試験ではありません。
 - identity／composite functions、型不一致時の仕様どおりのdefault選択は未対応です。
 
-
 ## Polygon outline milestone
 
 - MapStyleLayerにoutlineColor／OutlinePaintを追加し、同じpolygon pathをfill後に1 logical pixelでstrokeします。穴も輪郭対象です。
@@ -230,7 +229,6 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - 対応済みの数値・色・line-cap／line-joinにproperty identityを追加。数値文字列の暗黙変換をせず、欠落／型不一致は明示defaultまたはproperty既定値へfallbackします。色は既存to-color、enumは許可値matchで評価します。
 - property欠落／非文字列／空文字列はimport時に拒否。既存のcompile／評価量上限とpreflight atomicityを維持します。
 - CPU Session 135 passed / GPU 7 skipped。numeric attribute選択・欠落・型不一致・default・不正propertyを試験。色／enumの公式差分試験、範囲外値の仕様fallback、array identityは未完です。
-
 
 ## Geometry translation checkpoint
 
@@ -290,18 +288,22 @@ SHA-256: `9e1224b669886868a4efb1239b2a615d4d1c55508a1b1a5ae011897af90b9889`
 - Session 209 passed / GPU 7 skipped。recording matrixのanchor／offset変換、正負90度回転、size0、scaled collision box、非有限public input拒否を検証しました。dynamic size／rotation、camera回転alignment、official／GPU比較は未完です。
 
 ## 衝突予約の独立制御
+
 icon/text-ignore-placementを公開MapLabelStyle.IgnorePlacementへ接続。
 allow-overlapは先行予約を無視するか、ignore-placementは後続をブロックするかを独立制御する。
 無視する配置もacceptedの件数には保持し、MaxLabelsや候補・CPU上限を迂回しない。
 Session 215成功／GPU7スキップ。公式配置順序・画素比較は未検証、式値は未対応。
 
 ## Prepared point text rotation
+
 有限literal text-rotateを既存PointRotationへ接続。anchor・offset・halo・collisionは共有point transform経路を使用。lineへの非ゼロ回転は明示拒否。Session 219成功、GPU7スキップ。正負90度・450度正規化とrecord件数、line拒否を試験。公式画素一致と式値は未検証。
 
 ## Prepared point text sizing
+
 Point text-sizeの有限非負literalをcatalog sizeに対するuniform scaleへ接続。offsetはemとして追従し、halo幅はlogical pixelsを維持。size0は非表示。再整形・折返し変更は行わず、lineはcatalogと同じsizeのみ許可。Session222成功／GPU7スキップ。0・半分・2倍の記録件数、変換後offset、halo幅を確認。式・公式shaping／GPU比較は未対応。
 
 ## Collection expression checkpoint
+
 slice（文字列／最大4096要素配列）を追加。省略end、負の相対index、小数切捨て、範囲外clampに対応。
 lengthをUTF-16単位数からUnicode code point数へ修正し、atの小数index黙示切捨てを拒否。
 文字列結果16384文字、immutable配列、既存evaluation budgetを維持。
@@ -309,70 +311,80 @@ lengthをUTF-16単位数からUnicode code point数へ修正し、atの小数ind
 Session235成功／GPU7スキップ。描画プロパティ対応数の増加とは数えない。
 
 ## Symbol screen translation
+
 public ScreenTranslationをlabel/icon APIへ追加し、icon/text-translate literal pairを接続。scale／rotation／配置後のscreen logical pixelsとして適用し、halo・collision・viewport clipも同じ最終座標を使用。追加配列なしで既存glyph placement配列を更新し、visibility marginを拡大。map/viewport anchorは回転なしcameraで同値。式は拒否。Session240成功／GPU7スキップ。literal/selected iconの回転後変位、text size＋haloの変位、collision／clip、candidate budget atomic failure、malformed pairを試験。line textの公式配置／実GPU差分は未検証。
 
 ## Symbol camera translation expressions
+
 icon/text-translateに対応済みcamera expressionを接続。public ScreenTranslationExpression／ResolveScreenTranslationを追加し、feature依存は未使用branchも含め拒否。viewport／需要margin／record時で同じzoom解決を使用。
 全label layerのtranslationをcanvas書込み前に検証し、候補なしでも不正pair・型・非有限結果を検出する。
 Session247成功／GPU7スキップ。literal／expression-selected iconの補間とrecord座標、textのexpression pair、欠損・短い配列・数値文字列・float overflow、候補なしatomic failureを試験。
 legacy function／anchor式／公式GPU差分は未対応。既存回転なしcameraのmapとviewport anchorは同値。
 
 ## UTF-16 slice preservation and scratch removal
+
 文字列sliceのRune配列・StringBuilder・文字ごとの一時文字列を廃止し、bounded UTF-16文字列を走査して結果substringのみ生成する。正常なsurrogate pairは1 code point、単独surrogateは元のUTF-16 unitのまま保持する。lengthとsliceのindex規則を統一。最大16384文字と不正surrogate混在のfeature属性を試験。Session249成功／GPU7スキップ。公式fixture差分・全体の割当会計は未完で、描画プロパティ数の増加とは数えない。
 
 ## Camera point rotation
+
 public PointRotationExpression／ResolvePointRotationを追加し、point icon/text-rotateのzoom-only式を共有transform recorderへ接続。有限numberのみ許可、mod360正規化。feature依存式とline placementは拒否し、候補ゼロでもcanvas書込み前に解決検証。既存anchor・offset・collision経路とconservative visibility marginを維持。
 Session254成功／GPU7スキップ。literal／式選択iconの実record行列・補間・型不正・overflow・候補なしatomic failureを試験。属性依存rotation／legacy関数／line rotation／公式GPU差分は未対応。
 
-
 ## Camera icon scale
+
 public PointScaleExpression／ResolvePointScaleを追加。icon-sizeのcamera-only式をliteral／式選択icon双方に接続。有限非負値を描画前に検証し、scale0は非表示。需要／可視marginはunit scale boundsから現在zoomのscaleで保守的に拡張し、anchor offset・glyph transform・collisionは同じscaleを使用。halo付きpublic styleとline placementのscale式は明示拒否。
 Session260成功／GPU7スキップ。literal／selected iconのrecord行列・補間、型／負値／overflow、候補なしatomic failureを試験。text-size式・属性依存・公式GPU比較は未対応。
 
-
 ## Camera prepared point text sizing
+
 text-sizeのzoom-only式をcatalog.Sizeで除算し、共有PointScaleExpressionへ接続。em offset・anchor・collision・需要marginが同じscaleに追従し、size0は描画なし。再整形はしない。halo付きcamera sizing、line placement、feature依存式は明示拒否（literal text sizeとhaloは従来通り）。
 Session264成功／GPU7スキップ。0／8／32のrecord行列とem offset、zoom補間、halo／line／属性式拒否を試験。公式shaping・画素比較とhalo付きcamera sizingは未対応。
 
 ## Camera text sizing with logical halo
+
 camera scale expressionとhaloの併用制限を解除。public ResolveHaloWidthはlocal stroke幅をscaleで補償し、logical画面幅を維持する（従来のliteral scaleの意味は変更しない）。collision boundsにはlogical haloを使用し、visibility marginは保守的なunit-scale boundsを拡張する。既存Chargeのhalo二重予約を維持。size0は非表示、補償幅のfloat overflowは候補なしでもcanvas書込み前に拒否。
 Session268成功／GPU7スキップ。size0／8／32のstroke幅×record transformと件数、空候補でのoverflow atomic failureを確認。GPU画素一致、極小サイズの公式fallback、shapingは未検証。直前のcamera text size節のhalo制限はこのcheckpointで解消済み。
 
-
 ## Camera prepared text color and batched verification
+
 public ColorExpression／ColorOpacity／ResolveColorをprepared label APIへ追加し、text-colorのcamera-only式をfill overrideとして接続。元snapshotは不変、halo色は独立、literal text-opacityと色alphaを乗算する。camera値は候補ゼロでもpre-canvas検証。色文字列／typed colorのみ許可し、属性依存は拒否。固形paint overrideのみで、formatted textやglyph別の色指定ではない。
 Session272成功／GPU7スキップ、Maps104成功。record済みpaintのred→blue切替とalpha、候補なし不正色atomic failureを検証。まとめたcamera rotation／icon size／text size／halo／color batchの回帰試験。公式fixture差分・GPU／Browser表示・動的opacity／halo色・feature依存paint等は未対応／未検証。
 
-
 ## Camera halo color
+
 public HaloColorExpression／ResolveHaloColorをprepared labelへ追加しtext-halo-colorのzoom-only式を接続。fill色／既存snapshotは変更せず、literal text-opacityと色alphaを乗算。halo幅0／候補ゼロでも不正camera色をcanvas書込み前に拒否し、feature依存式も拒否する。既存halo二重charge・サイズ補償・shutdown契約を維持。
 Session276成功／GPU7スキップ。recorded stroke paintのred→blueとalpha、候補なしnull／数値／不正色のatomic failureを試験。動的opacity・feature依存halo・GPU画素比較は未対応／未検証。
 
-
 ## Camera text opacity
+
 public OpacityExpression／ResolveColorOpacityを追加しtext-opacityのzoom-only式を接続。型はnumberに限定し[0,1]外を拒否する。literal／camera式のfill・halo色alphaへ乗算し、catalog snapshotは不変。prepared vector固形色のみを対象にし、camera opacity APIはfill override必須。候補なしでも不正値をpre-canvas検出し、feature依存opacityは拒否する。
 Session281成功／GPU7スキップ。実record paintの半透明fillとhaloのalpha、zoom補間、null／文字列／負値／1超の候補なしatomic failureを試験。公式default fallback・GPU差分・feature依存opacityは未対応／未検証。
 
 ## Camera point-text halo width
+
 public HaloWidthExpressionを追加しtext-halo-widthのzoom-only式をlogical stroke幅（2倍）へ接続。pointのみ対応し、local幅はtext-size scaleを補償する。visibility／需要marginに現在のhalo幅を加え、collisionとstrokeは同じ解決幅を使用。式が現在0でも最初からhalo二重CPU chargeを予約し、後のzoomで増加しても予算を迂回しない。null・文字列・負値・float overflowは候補なしでもpre-canvas拒否、feature依存とlineは拒否。
 Session288成功／GPU7スキップ。size0／8／32との併用でrecorded stroke幅×transformと件数、不正camera結果のatomic failureを試験。公式fallback・GPU画素比較・line halo式は未対応／未検証。
 
 ## Feature-dependent prepared text fill
+
 text-colorのfeature依存式を許可し、public ResolveColor(feature,zoom)を追加。recordの全label placement経路へ対象featureを渡し、prepared glyph paintを変えずsolid overrideを適用する。TryGetの共通preflightでも同じfeature色を評価するため、不正な属性結果はcanvasへ一切書く前に失敗する。camera-only式は従来通り候補ゼロでも検証、feature式はeligibleなsource featureに対して検証する。評価node/string予算と既存record chargeを維持。
 Session289成功／GPU7スキップ。属性の有無によるred／blue分岐、literal opacity、実record fill、不正な欠損属性色のatomic failureを確認。halo色／opacity／transformのfeature依存・公式fallback・GPU差分は未対応／未検証。
 
-
 ## Feature-dependent halo color and text opacity
+
 text-halo-colorとtext-opacityのfeature式を許可。public ResolveHaloColor(feature,zoom)／ResolveColorOpacity(feature,zoom)を追加しfill・halo・opacityを同一source featureで解決する。TryGetの共通preflightで全paintを検証し、camera-only値は候補なしでも検証を維持。feature opacityに依存するconstant色の全体preflightではdummy featureを使わず、実featureのpreflightへ回す。catalog／glyph geometry／halo予約は不変。
 Session290成功／GPU7スキップ。属性の有無によるhalo red／blueとopacity0.5／0.25、実record fill/stroke alpha、不正な欠損属性opacityのcanvas atomic failureを確認。paint batchのMaps回帰も別途実行。feature transform／halo幅、公式default／GPU差分は未対応／未検証。
 
 ## Additional numeric expression family
+
 Mathematical constants e/pi/ln2 and log10/asin/acos/atan now evaluate through the bounded expression engine. Inverse trigonometric results use radians. Nonfinite domain results fail explicitly under the existing preflight-error contract; invalid arities reject at import and lazy branches remain lazy. Session298 passed / GPU7 skipped. These are hand-authored CPU tests, not upstream differential or GPU parity verification; property coverage counts are unchanged.
 
 ## Feature-dependent point-symbol rotation
+
 PointRotationExpression now accepts feature attributes, with public ResolvePointRotation(feature,zoom). Both text/icon importers use the common prepared point-symbol transform; rotation-independent conservative visibility margins remain unchanged. TryGet preflights rotation for every eligible source feature before canvas writes; camera-only rotations retain empty-candidate validation. Line placement still rejects rotation expressions. Session300 passed / GPU7 skipped: literal and expression-selected icon transforms, attribute branching and invalid missing-angle atomicity. Official layout/default/GPU parity remains unverified.
 
 ## Interpolated array lookup
+
 Bounded expressions now support numeric `at-interpolated`: integer endpoints and fractional linear interpolation, feature-derived indices, explicit out-of-range/empty/type failures and lazy inactive branches. Lookup creates no scratch arrays. Session311 passed / GPU7 skipped; hand-authored CPU regression tests only. Whole-array static typing, property-default fallback and official differential fixtures remain unfinished; property coverage counts do not increase.
 
 ## Sequence search group (local)
@@ -388,7 +400,6 @@ typed equality, feature input, lazy branches and invalid inputs/arity.
 This is hand-authored reference-informed CPU coverage, not upstream differential
 fixture execution or additional rendered-property coverage.
 
-
 ## Prepared vector icon paint group
 
 Explicit icon-color opts prepared vector outlines into uniform mask tint; the
@@ -401,7 +412,6 @@ Opacity/halo settings without explicit icon-color are rejected, not silently
 applied to multicolor snapshots. Raster/SDF sprites, blur, feature halo width and
 official GPU pixel equivalence remain open. These are partial property entries,
 not comprehensive icon support.
-
 
 ## Feature-sized prepared symbols (current, supersedes camera-only restrictions)
 
@@ -417,7 +427,6 @@ the symbol. Line sizing, reshaping, official pixel equivalence and GPU display
 verification remain open. Large conservative margins may encounter existing tile
 demand limits; this does not bypass resource or stop contracts.
 
-
 ## Geometry ordering group
 
 Public MapStyleRule.SortKeyExpression/ResolveSortKey connects fill, line and
@@ -430,7 +439,6 @@ array at recording time; a sorted layer is limited to 65536 source features.
 Ties use original source index. No sorting runs when no key is configured.
 Cross-tile bucket equivalence, symbol-sort-key/overlap-priority rules, GPU pixel
 comparisons and official fixture differentials remain open.
-
 
 ## Ordered background viewport group
 
@@ -445,7 +453,6 @@ matches. Feature-dependent expressions and background filters are rejected.
 Patterns, official GPU blending/pixel equivalence and visibility expressions
 remain open. Earlier checkpoint notes describing a single-only background are
 historical and superseded by this group.
-
 
 ## Lateral line geometry group
 
@@ -463,7 +470,6 @@ Positive offset follows the right side of screen-projected source direction.
 Line gap, blur, pattern/gradient, exact sharp/reversed/duplicate-vertex joins,
 tile-seam behavior and GPU/reference pixel comparisons remain unfinished.
 
-
 ## Gapped line geometry group
 
 LineGapWidth/LineGapWidthExpression/ResolveLineGapWidth adds two outline lanes
@@ -478,7 +484,6 @@ the displaced segment length before recording either lane.
 Sharp corners, independent dash phase around curves, joined end caps, overlapping
 lane alpha, tile seams and official/GPU pixel equivalence remain unverified.
 
-
 ## Camera visibility group
 
 MapStyleRule.VisibilityExpression/IsVisible adds shared camera-only visible/none
@@ -492,7 +497,6 @@ dummy feature avoids per-query allocations. Backgrounds with expressions remain
 ordered passes, not the always-on first-background fast path.
 Feature visibility, official default/fallback/typechecking differential tests and
 GPU/Browser parity remain open.
-
 
 ## Symbol priority and source-edge group
 
@@ -528,7 +532,6 @@ Reference audit: at-interpolated is NOT recognized by the pinned MapLibre 27.1.0
 
 Official differential correction: string membership coerces scalar needles, and null/false haystacks produce false. The earlier hand-authored strict string-pair membership restriction was incorrect and is superseded by official-reference expectations.
 
-
 ## Prepared point local/radial offset group
 
 WithPointOffsetExpression returns an independent immutable style configuration
@@ -545,7 +548,6 @@ Line-placement offsets, variable anchors and exact official radial geometry/
 shaping/GPU pixel comparisons remain unfinished. Large conservative margins may
 hit existing world-copy/tile/CPU limits rather than bypassing them.
 
-
 ## Variable point-anchor retry group
 
 WithVariableAnchors copies up to nine normalized anchors with optional bounded
@@ -561,7 +563,6 @@ MaxLabels, source ownership and resource/stop contracts remain.
 Expressions in anchor lists, previous-frame anchor reuse, cross-tile placement
 history, automatic justification/reflow, combined icon/text and GPU/reference
 equivalence remain unfinished.
-
 
 ## Bounded text preparation and typography contract group
 
@@ -599,7 +600,6 @@ automatic dynamic reflow or proof of official MapLibre typography. Start/End
 alignment with auto bidi is not verified as exact physical left/right alignment.
 GPU/Browser/AOT lifetime and native packaging across platforms remain unverified.
 
-
 ## Native letter-spacing group (supersedes zero-spacing restriction)
 
 ParleyTextOptions2D.LetterSpacing now exposes bounded signed logical-pixel spacing.
@@ -614,7 +614,6 @@ Real-font regressions exercise expanded/condensed advances, wrapped paragraphs,
 zero-spacing existing behavior, and MapLibre em conversion. Exact MapLibre
 ligature/cluster spacing, Browser/AOT exports and cross-platform native packages
 remain unverified; native archives must be rebuilt to use the new capability.
-
 
 ## Required paired point symbols group
 
@@ -631,7 +630,6 @@ Fixed point anchors only: optional-member flags, variable-anchor paired retries,
 line placement, icon-text-fit, global icon/text bucket ordering and official/GPU
 pixel equivalence remain unfinished. Earlier notes rejecting all combined symbols
 are superseded only for this required fixed-point subset.
-
 
 ## Optional paired member group
 
@@ -715,6 +713,7 @@ its explicit unfiltered behavior. This does not automatically change session dem
 Official Fallout Maps.Tests: 131 passed, 0 skipped; /tmp/lumyte-covered-registration.log.
 
 ## TileJSON vector source-layer schemas (CPU verified)
+
 Optional vector_layers metadata is copied outside Record: up to256 ordinally unique
 layer IDs, 256 fields per layer, bounded IDs/descriptions and advisory zoom ranges.
 This initial schema reader accepts String/Number/Boolean field types, rejecting
@@ -727,6 +726,7 @@ Automatic style-source binding, multi-source session routing and GPU/Browser
 verification remain unfinished.
 
 ## Selected style source preparation (CPU verified)
+
 MapLibreVectorSource selects one ordinal source ID from an already acquired v8 style,
 copies inline vector templates into bounded TileJSON metadata or resolves a scoped
 relative TileJSON URL. ResolveAsync uses the caller-owned HttpTileJsonLoader for URL
@@ -741,6 +741,7 @@ This does not acquire the style document, automatically install session registra
 or implement multi-source rendering; resources still prepare outside Record.
 
 ## Finite HTTP session bridge (CPU integration verified)
+
 MapLibreHttpTileSet prepares coverage-filtered TileJSON endpoints and a MapTileSet
 with exact registration content/route/policy identity, decoder schema/profile and
 attribution. Copied stable normalized TileIds feed existing fixed-set MapSession;
@@ -754,6 +755,7 @@ also pass. Official Fallout Maps.Tests154 passed, 0 skipped:
 not multi-source rendering, automatic viewport registration, GPU or Browser proof.
 
 ## Finite multi-source acquisition/decoder routing (CPU/native HTTP verified)
+
 HttpMvtSourceGroup owns1..16 independent native sources under explicit aggregate
 transport resident/admission budgets (sum of per-source maxima) and4096 total keys.
 One MvtResourceStage routes exact registered addresses and validates snapshot owner
@@ -769,6 +771,7 @@ logs /tmp/lumyte-multi-source-verified.log and
 multi-source style painter/session composition and GPU/Browser remain unfinished.
 
 ## Prepared multi-source painter composition (CPU command verified)
+
 MapLibreSourceComposition copies1..16 source IDs and qualifies source-layer names
 with length-prefixed source identities, preventing overlapping names from aliasing.
 ParseStyle rewrites already acquired vector passes into one composite namespace,
@@ -788,6 +791,7 @@ This is prepared same-XYZ composition, not automatic HTTP dependency acquisition
 mixed source zoom resampling, incremental source publication or GPU/Browser proof.
 
 ## Resource-owned composite dependency stage (native HTTP/CPU verified)
+
 MapCompositeTileSet prepares up to256 finite same-XYZ composite keys over1..16
 source tile sets. Every covering source must register each requested identity; metadata-known
 geographic/zoom exclusions become empty inputs, with union source zoom range.
@@ -808,6 +812,7 @@ This is finite all-required same-zoom integration, not viewport re-registration,
 source-specific overzoom/resampling, partial-source streaming, GPU or Browser proof.
 
 ## Composite metadata-known coverage (CPU/native HTTP verified)
+
 MapTileSet.CoversTile exposes metadata coverage without promising availability.
 HTTP tile sets include immutable TileJSON geographic bounds and zooms. Composite
 demand spans the union of source zoom ranges; a known exclusion supplies stable empty
@@ -823,6 +828,7 @@ with exactly one request instead of two. Official Fallout Maps161 passed/0 skipp
 approximation is performed; GPU/Browser remain unverified.
 
 ## Bounded ancestor geometry projection (CPU verified)
+
 MapTileOverzoom.Project transforms already decoded ancestor geometry into same or
 descendant XYZ coordinates, up to8 source zoom levels. Wrapped identities normalize;
 unrelated ancestry and signed coordinate overflow reject before geometry allocation.
@@ -838,6 +844,7 @@ This preparation primitive is not yet selected automatically by the composite re
 stage and does not establish seam/pixel parity, simplification or below-minzoom merging.
 
 ## Opt-in automatic source overzoom (native HTTP/CPU verified)
+
 MapCompositeTileSet.Create(maxOverzoom:1..8) selects a source's maximum-zoom ancestor
 when a requested composite target is deeper, then projects its immutable geometry
 into target coordinates before composition. Default0 preserves exclusion behavior.
@@ -858,6 +865,7 @@ No seam/pixel parity, simplification, arbitrary CRS resampling or dynamic viewpo
 registration claim is made; these finite bounds can require large explicit profiles.
 
 ## Sprite atlas metadata preparation (CPU verified; not raster rendering)
+
 MapLibreSpriteManifest parses already acquired JSON against independently validated
 atlas dimensions, copying up to4096 ordinal immutable descriptors: texel regions,
 pixel ratio/logical size, SDF declaration, content rectangles and ordered disjoint
@@ -874,6 +882,7 @@ retain pixels/views through recording and GPU completion, with drained shutdown.
 No new style property is marked supported by metadata parsing alone.
 
 ## Owned CPU sprite pixels (CPU verified; no decoder/GPU claim)
+
 MapLibreSpritePixels.Prepare copies already decoded straight RGBA8 atlas bytes,
 validates exact dimension-derived length and explicit capacity (pixels +retained
 manifest +64Ki allowance), hashes exact metadata/dimensions/pixels and retains no
@@ -888,13 +897,14 @@ idempotent disposal. Session434 passed/GPU7 skipped:
 /tmp/lumyte-sprite-pixels-verified.log.
 Decoder preflight: existing repo provides UiPng encoding, not decoding. StbImageSharp
 README recommends StbImageNext; StbImageNext exposes managed PNG→RGBA APIs and MIT/
-public-domain licensing (https://github.com/StbSharp/StbImageNext, inspected tree
+public-domain licensing (<https://github.com/StbSharp/StbImageNext>, inspected tree
 6af884d5a323d2b27ccd77cc3260c2860d186faa). No decoder package was added in this
 group: internal allocation/cancellation controls still need evaluation. Existing
 PreparedImage/ImagePattern conventions borrow GPU views through final GPU completion;
 this CPU owner introduces no hidden borrowed view into vector TextLayout2D snapshots.
 
 ## Optional managed sprite PNG decoding (CPU verified)
+
 New Lumyte.Maps.Images.Stb adapter pins StbImageNext1.2.2 (Unlicense OR MIT;
 package source commit57c25bd9e65a3be2cbbfd78ba0988252ad80dbba inspected separately
 from newer upstream main). Uses rolling IDAT inflate/row blocks and checks
@@ -913,6 +923,7 @@ HTTP atlas acquisition, GPU ownership/upload, raster icon/pattern rendering,
 full PNG variants/color management and Browser/AOT validation remain unfinished.
 
 ## Bounded atlas HTTP acquisition (native loopback/CPU verified)
+
 HttpSpriteAtlasLoader acquires explicit scoped JSON+PNG URLs, strictUTF8 metadata,
 header-bounded dimensions and optional managed PNG decoding outside Record.
 One total deadline/caller-stop/owner-stop token spans both requests and preparation.
@@ -932,6 +943,7 @@ declared capacity/compression/media/redirect/scope errors.
 Style sprite URL discovery, GPU upload/ownership and raster map rendering remain open.
 
 ## Style-declared sprite URLs/namespaces/density (native HTTP/CPU verified)
+
 MapLibreSpriteSource copies legacy string or <=16 unique ordinal named sprite
 declarations from an already acquired v8 style (4Mi/depth32, IDs256, URIs2048).
 Deterministic1x/2x suffix expansion and relative URI resolution preserve scope checks
@@ -947,6 +959,7 @@ relative/density behavior, source count/duplicate/cancel and unsafe URL rejectio
 This does not merge all atlas owners, upload GPU resources or render raster symbols.
 
 ## Explicit raster point icon recording (CPU command + existing Vulkan regression verified)
+
 MapPreparedSprite explicitly borrows Image2D/view/sampler/allocation through final
 consuming GPU completion, validates atlas region/logical size before Record, and
 rejects single-channel SDF until a separate renderer exists. MapLabelStyle.RasterIcons
@@ -967,6 +980,7 @@ correctness or hardware/Browser equivalence. Add dedicated atlas image readback 
 when connecting upload/resource owners and importer catalogs.
 
 ## Raster icon style import and dedicated Vulkan pixels (verified)
+
 MapLibreStyle.ParseWithRasterIcons explicitly accepts a copied prepared raster
 catalog, preserving old vector Parse overloads. Literal/string-expression icon-image,
 existing point transforms/anchors/offsets/collision/edge rules and paired text
@@ -986,6 +1000,7 @@ SDF/tint policy, multi-atlas ownership/merge and automatic complete style prepar
 remain unfinished.
 
 ## Raster icon opacity expressions (CPU + Vulkan pixels verified)
+
 Prepared raster icons accept literal/feature/camera icon-opacity independently of
 icon-color. Existing bounded expression/range validation runs before canvas writes.
 Opacity1 retains DrawImage;0 emits no image commands while retaining normal label
@@ -1006,6 +1021,7 @@ ownership/upload, SDF/tint/halo, arbitrary sampler/minification parity, pattern/
 completion and official/hardware/Browser comparisons remain unfinished.
 
 ## Explicit submission-confirmed atlas ownership (CPU + Vulkan verified)
+
 MapSpriteAtlasOwner.AdoptUploaded takes exclusive ownership of an already uploaded,
 completed texture/view/sampler only after all descriptors validate. Failure transfers
 nothing. BeginUse reserves<=configured1..4096 nonqueued uses before recording/
@@ -1029,6 +1045,7 @@ Upload remains application-managed and must complete BEFORE adoption; this helpe
 does not solve failed-upload/device-loss teardown or hardware/Browser/AOT equivalence.
 
 ## Namespaced multi-atlas catalog uses (CPU + Vulkan verified)
+
 MapSpriteCatalogUse atomically reserves1..16 namespaces/owners, flattens<=4096
 qualified images under a metadata budget and copies read-only references. Default
 names remain unprefixed; other IDs use id:name. Duplicate qualified names reject
@@ -1277,7 +1294,6 @@ using real catalog submission retirement. No new GPU test count is implied.
 Official fitting/anchor/size semantics, nine-patch/SDF and platform/full coverage
 remain unfinished. All changes local/unpushed.
 
-
 ## Local camera-controlled icon fitting group
 
 Added camera-only icon-text-fit and icon-text-fit-padding expressions, matching
@@ -1303,7 +1319,6 @@ source-alpha/padding/text/collision pixels. All changes local/unpushed. Central
 unrotated affine scope remains; official renderer parity, nine-patch/SDF fitting,
 advanced symbols, line patterns/gradient/blur and comprehensive coverage unfinished.
 
-
 ## Local anchored text fitting group
 
 Expanded affine fitting from centered text to all nine fixed text anchors and
@@ -1327,7 +1342,6 @@ collision under confirmed resource retirement. This is own-renderer verification
 not official MapLibre layout parity. All changes local/unpushed. Remaining fitting
 restrictions and the comprehensive coverage objective are still open.
 
-
 ## Local variable-anchor fitted pair group
 
 Fitted paired icons now follow each text-variable-anchor/anchor-offset candidate
@@ -1350,7 +1364,6 @@ candidate, checks a later fitted candidate at DPI1/2, verifies no original icon
 pixels, and preserves source alpha/padding/text/collision/retirement assertions.
 Official placement-history/optional semantics parity, rotation, SDF/nine-patch,
 line paints and comprehensive requested coverage remain unfinished. Local only.
-
 
 ## Local single-band nine-patch fitting group
 
@@ -1383,7 +1396,6 @@ Arbitrary fractional seams/linear-filter behavior, content bounds, multiple band
 SDF stretching and official renderer parity are not established. Local/unpushed;
 comprehensive requested coverage remains unfinished.
 
-
 ## Local multi-band stretch and output ownership group
 
 Sprite fit now handles the manifest's sorted/disjoint stretch interval lists, not
@@ -1415,7 +1427,6 @@ pixel centers. Nearest sampling only; broad fractional/linear-filter/official
 renderer content/SDF/layout equivalence remain unfinished. All local/unpushed;
 comprehensive requested implementation remains unfinished.
 
-
 ## Local sprite content-box fitting group
 
 Fitting now honors the sprite content rectangle rather than treating the entire
@@ -1446,7 +1457,6 @@ corners/edges, source-alpha center, fixed border widths and outside pixels throu
 confirmed atlas retirement. Nearest sampling; broad filtering/official content/
 SDF/layout/platform parity and comprehensive requested coverage remain unfinished.
 All changes local/unpushed.
-
 
 ## Local native adaptive round-join group
 
@@ -1481,7 +1491,6 @@ MVT tile-local progress must not be silently substituted for whole-source metric
 Line patterns/gradient/blur, glyph/resource recovery and comprehensive coverage
 remain open.
 
-
 ## Local cooperative symbol-overlap group
 
 Added MapSymbolOverlap Never/Always/Cooperative and immutable MapLabelStyle
@@ -1513,7 +1522,6 @@ visible-purple pixels and outside black. Official bucket ordering/placement-hist
 allow-overlap boolean expressions, broad resources/rendering/platform parity and
 comprehensive requested coverage remain unfinished. All changes local/unpushed.
 
-
 ## Local camera boolean symbol-policy group
 
 Legacy icon/text-allow-overlap and icon/text-ignore-placement now accept camera-only
@@ -1542,7 +1550,6 @@ explicit camera assertion, before verified status (the first failed GPU check wa
 fixture zoom clamping, not a product fix). Native drawing suites are unchanged by
 this group. Official placement-history/order/static typing/global-state/platform
 parity and comprehensive requested coverage remain unfinished. All local/unpushed.
-
 
 ## Local explicit-profile SDF fitting group
 
@@ -1573,7 +1580,6 @@ expanded content-frame pixels versus affine exterior, inside/outside and confirm
 atlas-use retirement. Deep interior/exterior checks do not establish full AA/gamma,
 SDF stretch-field generation, halo fitting or official renderer/platform parity.
 All local/unpushed; comprehensive implementation remains unfinished.
-
 
 ## Local mixed prepared color/field catalog group
 
@@ -1606,7 +1612,6 @@ and completed two-owner catalog retirement. Single physical mixed-atlas creation
 mixed halos, broad filtering/official/resource acquisition/platform parity and
 comprehensive requested coverage remain unfinished. All local/unpushed.
 
-
 ## Local selected-field mixed halo/blur group
 
 Prepared mixed bitmap/SDF catalogs now accept explicit SDF halo and halo-blur
@@ -1628,7 +1633,6 @@ and confirmed two-owner submission retirement. This does not establish group
 opacity parity (halo and fill retain independent alpha), Gaussian blur, halo-fit,
 single physical mixed-atlas preparation, hardware/Browser/AOT or official renderer
 parity. Comprehensive requested coverage remains unfinished; all local/unpushed.
-
 
 ## Local camera line layout policy group
 
@@ -1658,7 +1662,6 @@ profiles at zoom0/1 and DPI1/1.5/2 (36 readbacks), with visible/hidden green-out
 assertions and actual camera-state checks. This is internal expression/literal
 render equivalence, not official MapLibre golden comparison. Analyzer failures
 were fixed before the successful full run. All changes remain local/unpushed.
-
 
 ## Local scaled prepared line text / dynamic halo group
 
@@ -1703,7 +1706,6 @@ before the successful full run. Analyzer declaration errors were also fixed.
 No official shaping/gamma/render equivalence, hardware/Browser/AOT or comprehensive
 coverage claim. All changes are verified locally and remain unpushed.
 
-
 ## Local tangent/normal prepared line displacement group
 
 MapLabelStyle.WithLineOffset literal/pair-expression snapshots provide bounded
@@ -1746,7 +1748,6 @@ remain green. A declaration analyzer issue was also fixed before the final full
 run. No official path-anchor/seam/glyph-placement or hardware/Browser/AOT parity
 claim. Verified changes are local/unpushed; comprehensive coverage remains open.
 
-
 ## Local composite prepared image/text resource integration group
 
 MapLibreSourceComposition.ParseStyleWithRasterIcons bridges the existing composed
@@ -1784,7 +1785,6 @@ submission and confirmed retirement. A method-body analyzer issue was corrected
 before full verification. This is prepared multi-source rendering, not network
 resource automation, mixed physical-atlas adoption, official goldens or platform
 parity. All changes remain local/unpushed; comprehensive objective is unfinished.
-
 
 ## Local bounded style URL acquisition / resource selection group
 
@@ -1825,7 +1825,6 @@ than its depth-reader subtype were corrected before successful verification.
 No graphics changes or new GPU/Browser/AOT evidence in this group. All verified
 changes remain local/unpushed; comprehensive requested coverage is unfinished.
 
-
 ## Local finite vector-source metadata batch / residency group
 
 MapLibreStyleDocument.ResolveVectorSourcesAsync and immutable
@@ -1855,7 +1854,6 @@ request prevalidation, caller/owner stop midway without a third request, and a
 broader loader attempting to escape the original style directory. No new GPU/
 Browser/AOT or official renderer evidence. All local/unpushed; comprehensive
 requested implementation remains unfinished.
-
 
 ## Local resolved metadata -> finite source graph / own-session bootstrap group
 
@@ -1899,7 +1897,6 @@ These are actual HTTP/decode/CPU-record checks, not new GPU pixel, official rend
 Browser/AOT or full automatic-resource/materialization evidence. All verified
 changes remain local/unpushed; comprehensive objective is unfinished.
 
-
 ## Local native polygon path sampling / fill-antialias group
 
 Added immutable DrawingState2D.PathAntialias default true and recorder
@@ -1937,7 +1934,6 @@ pins retire after actual consuming completion. Mesa lavapipe evidence does not
 establish hardware, Browser/AOT, legacy generic-shader pixel or official renderer
 fringe/gamma parity. No implemented-unverified changes remain in this group;
 all progress remains local/unpushed and the comprehensive objective is unfinished.
-
 
 ## Local directional/dynamic symbol collision padding group
 
@@ -1978,7 +1974,6 @@ corrected before full successful verification; product edge semantics unchanged.
 No implemented-unverified changes remain in this group. Software Mesa lavapipe
 is not hardware, Browser/AOT or official symbol history/golden parity. All changes
 remain local/unpushed; comprehensive requested coverage is still unfinished.
-
 
 ## Local camera source-edge and paired optional-member policy group
 
@@ -2044,7 +2039,7 @@ upload, native text binding, GPU pins or owner/stop/drain changes. Generic HTTP
 scope still rejects percent-encoded paths; future font-stack URL integration must
 provide narrow validated glyph-segment handling rather than loosening that policy.
 Wire-field/border reference: MapLibre GL JS src/style/parse_glyph_pbf.ts
-(https://github.com/maplibre/maplibre-gl-js/blob/main/src/style/parse_glyph_pbf.ts).
+(<https://github.com/maplibre/maplibre-gl-js/blob/main/src/style/parse_glyph_pbf.ts>).
 No glyph rendering compatibility is claimed from successful PBF parsing.
 
 Full official Fallout Maps tile/HTTP243 passed/0 skipped
@@ -2125,7 +2120,7 @@ each copied bitmap. Output retains only copied metrics/font identity/regions,
 pixels and prepared manifest, not source range/bitmap references.
 
 MapLibreGlyphAtlasEntry retains source bearing/ink dimensions/advance and the full
-three-border bitmap region under deterministic g<scalar> keys. Blank glyphs retain
+three-border bitmap region under deterministic `g<scalar>` keys. Blank glyphs retain
 advance but have no sprite region. Explicit pixelRatio does not shape, position or
 kern text. Every rendered manifest entry is SDF; caller-verified distance encoding
 is required and declared halo padding cannot exceed protocol border3. No guessing
@@ -2159,7 +2154,6 @@ symbols, not automatic shaped text, upload recovery, hardware, Browser/AOT or
 reference renderer golden parity. All progress remains local/unpushed and the
 comprehensive requested objective is unfinished.
 
-
 ## Local explicitly positioned glyph runs / MapLibre text-field integration group
 
 MapPreparedGlyphRun copies at most4096 explicitly positioned nonblank SDF glyph
@@ -2191,7 +2185,6 @@ HTTP, glyph fetch, GPU upload/owner or submission/stop behavior; every retained 
 immediate use must still pin the atlas externally through consuming completion.
 Automatic shaping, cache/upload/recovery and comprehensive specification coverage
 remain unfinished. Caller metadata is a contract, not verified backend shaping.
-
 
 Full official Fallout MapsSession739 passed/0 skipped including27 actual
 software-Vulkan tests (/tmp/lumyte-prepared-glyph-text-group.log;126s tests/177s
@@ -2491,6 +2484,7 @@ full official defaults/typechecking/operator/pixel parity. Remaining coverage ga
 and comprehensive objective persist.
 
 ### Explicit scalar/color conversion group
+
 Added explicit to-boolean (null/false/zero/empty string false; arrays and colors
 true) and strict color-only to-rgba, returning a readonly four-number straight-
 alpha array with RGB in 0..255. Compose with existing length/at operations;
@@ -2504,103 +2498,120 @@ official differential coverage. Comprehensive implementation remains incomplete.
 All changes local; publication remains stopped.
 
 ## Bounded object expression group
+
 - Immutable object literals, nested two-argument get/has, object assertion with fallback, and typeof object are supported. Missing keys return null; has distinguishes present-null from absence; ordinal keys are case-sensitive.
 - Object/array literal trees share a 4096-node preparation limit per literal, in addition to JSON size/depth bounds. Dictionaries and arrays are read-only and independent of the JSON document. No network, GPU ownership or Record IO introduced.
 - CPU Session regression: 850 passed, 34 GPU skipped. Official object differential, static inference/default fallback and comprehensive rendering compatibility remain open; property counts are unchanged.
 
 ## Typed array assertion group
+
 - array assertions support untyped values, number/string/boolean item metadata, optional exact length or null length, and lazy ordered fallbacks. Assertions do not coerce string/boolean elements to numbers.
 - Referenced upstream expression/definitions/assertion.ts to match metadata argument positions; static type inference and official differential execution are still incomplete.
 - Each examined item consumes the shared evaluation budget; arrays and declared lengths are capped at4096. Successful assertions return the same read-only array, without copying it during recording.
 - Group boundary verification: Session870 passed,34 GPU skipped,0fail;20 regression cases include syntax/range/type rejection, fallback laziness and repeated scan budget exhaustion. No new property coverage or GPU parity claimed.
 
 ## Official object/array/conversion comparison group
+
 - Pinned official corpus expanded517→640 cases with recursive object-result comparisons. Fixed typeof array element/length descriptions, surrogate-safe object JSON stringification and to-rgba CSS string color coercion.
 - Array type scans charge the execution budget; no GPU/resource ownership changes. Session870 passed,34 GPU skipped; official corpus is one test containing640 comparisons, not640 extra xUnit tests.
 - Native own-key lookup intentionally differs from inherited JavaScript prototype lookup. Prototype inheritance parity remains open and excluded from passing corpus counts. Static inference/defaults, full upstream fixtures and rendering parity remain incomplete.
 
 ## Finite glyph preparation group
+
 - Added LoadPlanAsync and immutable MapLibreGlyphBatch to connect unique Unicode range plans to counted HTTP/decode. Entire scope validation precedes IO; sequential range decoding reserves full scratch beside accumulated retained CPU data.
 - Preserves caller cancellation and reader stop/drain; no partial batch on failure, no implicit retries/cache/parallel admission, no native/GPU owners. Empty plans after stop reject. Retained snapshots remain independent after loader disposal.
 - Tile/HTTP suite283 passed,0skipped; includes immutable/order/dedup/budget/pre-cancel checks and uncooperative-body shutdown through both single and plan routes. No rendering/property-count/GPU compatibility increase claimed.
 
 ## Explicit CPU glyph snapshot cache
+
 - Added host-managed bounded count/bytes LRU storage with monotonic fixed TTL, exact URI/font/range identity and immutable borrowed results. Expiration pruning, atomic same-key replacement, oversized-entry rejection without eviction and disposal reference release are supported.
 - No automatic HTTP cache is claimed: host must authorize retention using response/auth policy and revalidate current scope before reuse. No IO/revalidation/coalescing/persistence/native ownership occurs; outstanding borrowed snapshots remain independently host-budgeted.
 - Tile/HTTP regression285 passed,0skipped. CPU cache tests cover fixed expiration despite hits, URI isolation, LRU, exact replacement charges, undersized/oversized limits, wrong identity, invalid config and post-disposal read/write rejection. No property-count or GPU parity change.
 
 ## Scoped CPU glyph reuse through atlas preparation
+
 - Finite glyph plan loading can borrow an explicit host-authorized cache. All scopes validate before hits, no automatic miss insertion, no revalidation/cache-control claim. Cached-only batches need retained-memory capacity but no decoder scratch reservation.
 - Batch.PrepareAtlas keeps source range retention inside the combined preparation budget and forwards explicit encoding, cancellation and existing one-font/16-range limits.
 - Tile/HTTP285 passed0skip. Extended pipeline tests verify no repeated HTTP on full hits, exact range references/charges, undersized cached batch rejection, narrower-policy rejection before IO, atlas pixel determinism, exact peak bound and cancellation. GPU upload integration remains open.
 
 ## Explicit GPU glyph upload operation
+
 - Added generic-device MapLibreGlyphUpload with checked row-aligned staging, explicit copy/sample barriers and per-operation CPU/staging/logical-destination charges before allocation. No Vulkan-specific dependency in production code and no IO/upload inside Record.
 - StartAsync returns an owned submitted operation. CompleteAsync only transfers destination/view/sampler into MapSpriteAtlasOwner after confirmed completion. Cancelling the wait retains in-flight resources; untransferred disposal waits without cancellation, and failed waits/cleanup retain progress for retry.
 - Native glyph pixel fixture now uses the production upload operation rather than a test-only uploader. It checks pre-cancel/budget rejection, cancelled completion then successful retry, single transfer, abandonment/drained repeated disposal and existing glyph alpha/halo/DPI/immediate-retained equality.
 - Session904 passed0skip including34 actual Vulkan tests; tile/HTTP285 passed0skip. Opaque driver memory, wait/device-loss failure injection, global upload scheduling, device recovery and Browser validation remain incomplete.
 
 ## Shared color/SDF upload group
+
 - Generalized verified upload ownership into MapSpriteUpload in the own 2D map core, with an unchanged glyph adapter. Added sRGB color texture/nearest sampling and explicit all-SDF linear UNORM mode, checked source-memory/manifest/reservation compatibility before native allocation.
 - Copies source bytes before StartAsync returns; source mutation afterwards cannot alter submitted staging. Destination transfers only after completion; existing cancelled-wait/drain/retirement rules remain shared, not duplicated.
 - Native raster pixel fixture now uses production upload and verifies bad length/source charge/mode/budget rejection, source mutation independence, atlas subregions, color/alpha/rotation/DPI; glyph suite continues through same implementation.
 - Session904 passed0skip including34 Vulkan tests; tile/HTTP285 passed0skip. Mixed-format atlases must still be split. Global scheduling/device recovery/driver memory proof and Browser parity remain open.
 
 ## Mixed source sprite partition group
+
 - Added bounded deterministic SelectFormat metadata views with original name/region/content/stretch/density retained, plus atomic AcquireUnqualified across up to16 separately uploaded partitions.
 - Existing catalog acquisition shares one rollback/use-retirement implementation. Duplicate logical names reject; no hidden prefixes are injected. Mixed source pixels upload into separate sRGB color and linear SDF textures through the production uploader.
 - CPU partition metadata/identity/cancel/exact-cap tests and native mixed sprite fixture now cover one mixed source atlas partitioned into two physical textures. Native checks include duplicate/entry-limit lease rollback, style selection, pattern color, SDF tint/halo/blur at DPI1/1.5/2; other consumers retain original icon/mask names.
 - Session905 passed0skip including34 Vulkan tests. Full texture pixel allocations are duplicated, not repacked; host budgets both. Global automatic resource orchestration/recovery and full official/Browser parity remain incomplete.
 
 ## Compact physical sprite partition group
+
 - Added CropToEntries descriptor rebasing and CropFormat independently owned pixel copying with aggregate source/metadata/temporary/output preparation bounds. Names, dimensions, source-relative content/stretch and density stay invariant.
 - CPU regression checks exact source texels, deterministic revision, source-disposal independence, missing format/low budget/cancellation/disposed source rejection. Native shared mixed fixture now uploads cropped2x2 color plus10x10 SDF instead of two12x10 textures: logical RGBA destination bytes960→416 in this fixture, not driver RSS.
 - Session906 passed0skip including34 Vulkan tests; existing pattern/tint/halo/blur/line/combined-source pixel consumers retain their expected output. Rectangular cropping does not repack internal gaps or add padding; global resource orchestration/recovery and full official/Browser coverage remain open.
 
 ## Fitted point symbol paint translation group
+
 - Removed the unnecessary screen-translation preparation restriction for unrotated point fitting. Icon/text paint translations are independent post-layout shifts, not inputs to fitted text dimensions; fitting retains local anchor/offset/content/padding semantics.
 - Fitted affine and sliced placements now apply resolved icon translation once. Text uses its existing point transform; collision/edge/viewport checks see translated geometry and reservations/margins use existing bounded pathways.
 - Four new CPU comparison cases cover width/height/both, doubled intrinsic scale, independent opposite text translation and camera icon translation, checking scale invariance and exact per-component deltas.
 - Full Session910 passed0skip including34 Vulkan tests. Nine-patch native fixture validates camera icon shift plus independently shifted hidden text across border/content/multi-stretch, opacity, scale and DPI cases. Official paint-order pixel parity/rotation/line-fit remain incomplete.
 
 ## Fitted icon offset/anchor semantics group
+
 - Reviewed upstream GL JS symbol/shaping.ts fitIconToText: active fitting ignores icon-anchor, applies icon-offset in intrinsic icon-size units, and centers unfitted axes on text bounds. Own renderer now follows that ordering for affine and sliced point sprites.
 - Removed unnecessary centered-anchor/zero-local-offset guards. Literal and feature/zoom offset expressions use existing bounded preflight, margins and translated collision geometry; rotation/halo restrictions remain.
 - Extended CPU width/height/both and feature-offset comparisons verify ignored bottom-right icon anchor and intrinsic scale2 offset rather than fitted scaling. Corrected anchored-width/height expectations to text-center on the unfitted axis, instead of retaining the old feature-center bug.
 - Session910 passed0skip including34 Vulkan tests. Nine-patch fixture verifies ignored icon-anchor, feature offset scaled at icon-size1/2, camera paint shift and independent text paint shift across border/content/multistretch/DPI/opacity cases. Full official golden/rotated/line fitting remain incomplete.
 
 ## Strict flat-camera pitch policy group
+
 - Added typed immutable four-policy metadata and literal/camera import support for circle pitch scale/alignment and text/icon pitch alignment. Defaults and enum sets match pinned style-spec27.1.0; feature dependence rejects.
 - Zero-pitch orthographic MapCamera makes these modes visually equivalent; this is explicitly limited flat-camera support, not tilted/perspective rendering. Auto is retained, not converted into an invented camera projection.
 - Recording preflight validates all configured camera policies before writes, even without matching features. Dynamic circle paint keeps these properties out of scalar paint extraction. No renderer resources or perspective transforms are added.
 - Session925 passed0skip including34 Vulkan tests. Ten metadata/clone/mode cases and five zero-write invalid-result cases added; native circle blur/stroke, raster icon and paired nine-patch fixtures retain original pixel expectations with explicit flat policies. Full pitched/Browser/reference projection coverage remains open.
 
 ## Independently rotated text in fitted point pairs
+
 - Removed the unnecessary text-rotation gate for prepared fitting text while retaining a separate strict no-rotation guard for fitted icons. Prepared layout bounds remain the fit input; text uses its existing independently rotated point glyph path.
 - New visible native fixture draws a blue fitted frame plus white text at0/90 degrees (feature expression), checks distinguishing interior/exterior/frame pixels at DPI1/1.5/2 and nonidentity immediate/retained full-buffer equivalence.
 - Full Session925 passed0skip including35 Vulkan tests. Replaced the old unsupported-text-rotation case with actual positive rendering coverage; no reshaping, rotated sliced-icon clip, line fitting or official golden parity claim.
 
 ## Affine fitted icon rotation group
+
 - Added independent fitted icon rotation for vector and non-stretch sprite catalogs. Rotation composes around the original anchor before paint translation, preserving intrinsic local offsets and text's independent orientation.
 - Finite matrices validate in the existing fit preflight. Stretch-sliced catalogs retain explicit import rejection; hard ownership clips are not approximated by larger axis-aligned boxes. Prepared boolean compatibility avoids scanning sprite catalogs during Record.
 - Existing visible native frame/text fixture now tests all four0/90 icon/text orientation combinations, including camera icon and feature text expressions, DPI1/1.5/2, distinguishing wide/tall frame and text pixels and nonidentity immediate/retained equality (24 readbacks).
 - Session924 passed0skip including35 Vulkan tests. Removed obsolete blanket vector-icon rotation rejection; sliced-rotation rejection is explicitly tested across native nine-patch profiles. Full bitmap/SDF-fit rotation-specific golden fixtures, arbitrary-angle official parity and rotated slice clipping remain open.
 
 ## Upload completion/cleanup failure recovery group
+
 - Added a retained completion-confirmed phase shared by CompleteAsync and DisposeAsync. If submission disposal throws after native release, retries skip waiting on a disposed handle and finish remaining cleanup without losing prior completion proof.
 - New test-only forwarding device injects a wait failure, sampler creation failure and disposal-after-effect failure around real Vulkan resources. Checks live texture views before confirmed cleanup, safe completion retry/ownership transfer, post-stop cleanup retry, repeated disposal and final texture rejection.
 - Full Session925 passed0skip including36 Vulkan tests. This closes a recoverable cleanup failure path; no early release on failed waits, simulated completion, renderer resource-policy weakening or automatic real device-loss recovery claim. Reflection forwarding is test-only, not production/AOT dependency.
 
 ## Signed tracking and fixed-anchor automatic justification group
+
 - Accepted bounded signed em tracking through metadata/import and existing native Parley preparation; all other numeric importer properties remain nonnegative by default. Native tracking applies before line wrapping with its unchanged pixel bound.
 - Fixed-point text-justify:auto maps left/right anchor families to concrete prepared paragraph alignment, center/top/bottom to center. Metadata mismatch, variable-anchor and line-auto requests explicitly reject rather than shaping during Record.
 - Session931 passed0skip including36 Vulkan tests; real Parley preparation4 passed0skip. Six CPU anchor/negative-spacing/mismatch cases and native real-font condensed-vs-normal advance assertions plus auto-import integration added. Negative tracking has no separate GPU golden or comprehensive RTL/variable-auto parity claim.
 
 ## Rounded polygon 2D foundation group
+
 - Added own PathBuilder2D.AddRoundedPolygon with quadratic corner joins, half-adjacent-edge trim clamping, winding preservation, duplicate/closing-vertex normalization, bounded input and failure/cancellation atomic append.
 - Drawing2D521 passed0skip; MapsSession932 passed0skip including37 Vulkan tests. Four CPU cases cover zero/normal/oversized trim geometry, ownership and atomic failure. New native outer+opposite-winding hole fixture checks rounded corner exclusion, material/hole interiors, DPI1/1.5/2 and nonidentity immediate/retained buffer equality.
 - fill-rounded-corner-distance remains UNSUPPORTED at style level: pinned spec uses meters, while this primitive uses explicit logical distance. Meter conversion, importer/API integration and generated-geometry recording reservations must be implemented and verified before changing that property's coverage. Quadratic rounding is not an exact circular fillet or official golden parity claim.
-
 
 ## Local ground-meter rounded fill integration group
 
@@ -2611,7 +2622,6 @@ All changes local; publication remains stopped.
 - Full official Fallout Session943 passed0skip, including38 software-Vulkan tests; new style-to-native outer/hole fixture checks three DPI scales and immediate/retained whole-buffer equality. Initial native assertion found transparent fixture background exposing the deliberate magenta clear, fixed by declaring black background rather than relaxing pixel assertions. Initial build analyzer/test-private-access failures were corrected without disabling checks or exposing production internals.
 - This remains LIMITED: local Mercator differential scale, not geodesic polygon surgery; quadratic rounding is not an exact circular fillet. Original corners are not reconstructed from tile-cut contours, so cross-tile topological/official render parity is unverified. Upstream pinned spec lists experimental issue links, not a usable golden fixture. Pattern-specific rounded pixel comparisons, legacy functions and comprehensive official/Browser coverage remain unfinished. All changes stay LOCAL, no publication.
 - Additional full official Maps metadata/tile/HTTP regression285 passed0skip; logs: /tmp/lumyte-rounded-fill-group-verified.log and /tmp/lumyte-rounded-fill-fetch-regression.log.
-
 
 ## Local native soft-stroke and line-blur group
 
@@ -2624,7 +2634,6 @@ All changes local; publication remains stopped.
 - Initial GPU run exposed unsupported graph-shaped mask in compact record lowering. Replaced it with a bounded first-class weighted mesh descriptor in both backends and added CPU remapping/admission regression; did not bypass fixed records or weaken pixel assertions. Corrected one test formatting analyzer finding before successful complete suites.
 - Remaining limits: sixteen-level approximation, no exact MapLibre gamma/filter or Gaussian parity, butt caps retain tangential cutoff, overlapping separate dash/gap operations may differ, gap-specific blur pixels/legacy-renderer readback not separately verified, transitions/global-state/feature-state and comprehensive official/Browser parity remain unfinished. Line pattern/gradient and other ledger limitations still outstanding. LOCAL only; no publication.
 
-
 ## Local native polyline-arclength gradient foundation
 
 - Added PaintGraph2D.PolylineGradient and immutable PolylinePaintNode2D. Factory snapshots2..1025 input vertices and2..256 normalized ordered color stops, normalizes adjacent duplicates, bounds coordinate magnitude and edge/total length to1e12, rejects nonzero edges shorter than0.0001 and entirely degenerate lines. No borrowed mutable input/native resource ownership.
@@ -2633,7 +2642,6 @@ All changes local; publication remains stopped.
 - Four CPU cases verify copied ownership, duplicate normalization, finite/range/size admission, metric accumulation, captured transforms, direct/opacity compact remapping and fixed-stream budget rejection. Full official Fallout Drawing2D534 passed0skip (/tmp/lumyte-polyline-gradient-cpu-verified.log). Initial build found only local test var-style analyzer errors; corrected before passing full suite.
 - Full Session956 passed0skip including40 software-Vulkan tests (/tmp/lumyte-polyline-gradient-native.log). New actual native arclength fixture checks red/blue color positions across a90deg bend, opacity graph nesting, soft round stroke coverage, DPI1/1.5/2 and nonidentity immediate/retained whole-buffer equality (12 readbacks). Legacy fallback shader compiles but is not separately readback-tested here.
 - IMPORTANT: paint.line-gradient remains UNSUPPORTED. Pinned spec explicitly requires GeoJSON source with lineMetrics:true. This native foundation does not supply required source-wide metrics, GeoJSON preparation, line-progress expression/import orchestration or tile-cut progress continuity. Do not substitute each arbitrary decoded MVT path's0..1 progress and call it comprehensive support. Other ledger limitations/official/Browser work remain. LOCAL only; no publication.
-
 
 ## Local bounded GeoJSON line-source metric preparation
 
@@ -2646,7 +2654,6 @@ All changes local; publication remains stopped.
 - Initial build findings were constructor summary, multi-statement layout and expression-body analyzers; fixed before full passing suites without suppression. README updated with world-tile high-zoom quantization limitation, unsupported source types/schema, logical allocation accounting and bounded parse stop granularity.
 - paint.line-gradient remains UNSUPPORTED: lineMetrics:true source orchestration/registration, tiling/clipping that preserves fractions, line-progress expression/import/paint connection and official parity are still unfinished. This is finite world-source preparation, not complete GeoJSON support. All LOCAL; no publication.
 
-
 ## Local explicit registered GeoJSON source orchestration
 
 - Added GeoJsonLineRegistration, GeoJsonLineSource, GeoJsonLineResourceStage and GeoJsonLineTileSet. Constructor requires explicit lineMetrics:true, bounds metadata and preflights input+DOM capacity before reading/copying caller payload. Registration owns a single immutable private UTF8 copy; no worker/network/source refresh is created.
@@ -2657,7 +2664,6 @@ All changes local; publication remains stopped.
 - Full official Fallout Maps301 passed0skip (/tmp/lumyte-geojson-source-resources-verified.log). Full Session958 passed0skip including41 software-Vulkan tests (/tmp/lumyte-geojson-source-session.log). New actual private registration→source→stage→tile set→Session→native fixture verifies line/exterior pixels at DPI1/1.5/2, nonidentity direct/retained whole-buffer equality (six readbacks), manifest revision acceptance after caller buffer wipe and completed Session disposal with zero published tiles.
 - Initial build primary-constructor and test string.Empty analyzer findings corrected before complete passing suites without suppression. All LOCAL; no publication.
 - Still limited to explicit world-line sources/manual schema-bound MapStyle passes. Automatic GeoJSON style sources, HTTP/general geometries, tiling/clipping/source-progress paint integration and paint.line-gradient remain unfinished. World-tile high-zoom precision restriction and other ledger limitations persist.
-
 
 ## Local atomic inline GeoJSON style/source binding
 
@@ -2670,7 +2676,6 @@ All changes local; publication remains stopped.
 - All first full suites passed without build/test failures or analyzer suppression. All LOCAL; no publication.
 - paint.line-gradient remains UNSUPPORTED. Still needed: line-progress evaluation/import/paint connection, source-fraction-aware gradient metric transfer, tiling/clipping that preserves fractions, broader sources/URL/resources/official parity. Existing unsupported-gradient CPU assertion is intentionally a current-boundary guard and must be updated when that feature is implemented, not used to retain obsolete rejection.
 
-
 ## Local explicit line-progress and original-source gradient preparation
 
 - Native PolylineGradient overload snapshots explicit fractions aligned to each geometry vertex. Counts, adjacent geometric duplicates, nonfinite/out-of-range/nonincreasing fractions and float-conversion collapse reject. Nonuniform edge progress and clipped subranges are not renormalized to geometric/local0..1.
@@ -2681,7 +2686,6 @@ All changes local; publication remains stopped.
 - Full official Fallout Drawing2D536 passed0skip (/tmp/lumyte-source-progress-cpu-verified.log); Session964 passed0skip including43 software-Vulkan tests (/tmp/lumyte-source-progress-native-verified.log); source/style/HTTP311 passed0skip (/tmp/lumyte-source-progress-source-regression.log). New native nonuniform clipped range[0.2,0.7,0.8] over unequal geometric edges checks colors that differ from both local arclength and naive range rescaling, direct/opacity graphs, DPI1/1.5/2, nonidentity immediate/retained buffer equality (12 readbacks). Legacy shader compiles but is not separately readback-tested.
 - Initial test type-style and batch-array explicit-type analyzer findings corrected before final full passing suites without suppression. Sampling hardened before marking group verified; no frame-time sample loop introduced.
 - paint.line-gradient remains UNSUPPORTED: explicit prepared-source importer capability, MapStyleLayer/Record integration, pre-canvas geometry/metric/opacity reservation validation, tiling/clipping and official parity still required.65 samples approximate nonlinear/discontinuous color expressions; no exact step/gamma/mesh-joint parity claim. All LOCAL; no publication.
-
 
 ## Local prepared-source line-gradient importer/Record connector
 
@@ -2759,7 +2763,6 @@ All changes local; publication remains stopped.
 - Thirteen new CPU theory/fact cases cover immutable catalog, integer-only selection (threshold1.25 tested at zoom1.5), integer repeat width versus continuous stroke width, independent legacy opacity/ignored invalid color, nonzero original phase, missing names, incompatible settings, closure, later invalid geometry, nonstring/NPOT/tight recording/minimum-scale/mismatched-metric zero-write failure. New actual prepared source→four clipped registered tiles→Session→native fixture checks selected/missing borrowed translucent atlas, dynamic width/filter, independent opacity despite invalid ordinary color, translate/blur/ownership seam, completed stop and DPI1/1.5/2 immediate/retained equality (12 readbacks).
 - Official Fallout Session1013 passed0skip including51 software-Vulkan tests (/tmp/lumyte-imported-line-pattern-native-verified.log); source/style/HTTP326 passed0skip (/tmp/lumyte-imported-line-pattern-sources.log). All strict member-order/documentation/type-style fixture findings corrected without suppression before success. GL JS main shader path404 retried successfully against v5.0.0 vertex/fragment sources for aspect/floorwidth context; this is source review, not a current golden comparison.
 - paint.line-pattern is now LIMITED, not comprehensive. Automatic inline style bundle+catalog binding, general resource orchestration, crossfade/resolved-image fallback, offset/gap, arbitrary MVT seams/nearest-line bends/caps and official/Browser parity remain unfinished. All LOCAL/unpushed.
-
 
 ### Atomic prepared image / inline source binding
 
@@ -2905,8 +2908,8 @@ retained replay; callback count stays1 during recording. Logs:
 font/source discovery, automatic resource refresh and official/Browser typography
 parity remain incomplete. Local/unpushed.
 
-
 ### Affine device-center ownership foundation (verified locally)
+
 Drawing2D preserves hard pixel ownership under parent rotation/shear, including
 Replay and retained scene placement. Existing axis-aligned/reflected fast path
 is unchanged. Shared transformed endpoints and canonically oriented FMA edges
@@ -2933,8 +2936,8 @@ this foundation does not implement camera bearing, automatic resources,
 whole-layer retained routing or comprehensive official/Browser parity.
 Local only; no push/publication.
 
-
 ### Intrinsic rotated stretch fitting (verified locally)
+
 Point fitted stretch sprites now accept literal/feature/camera icon-rotate,
 independently of text rotation/paint translation. Fitting and proportional
 multi-stretch/content dimensions remain in the unrotated frame. All slices
@@ -2965,6 +2968,7 @@ whole-layer retained UI routing, automatic resource orchestration and Browser
 coverage remain incomplete; this does not establish comprehensive coverage.
 
 ### String-array text expression integration (verified locally)
+
 Added ordinal split/join with pinned empty-field/non-overlapping delimiter rules.
 Empty delimiter splits UTF-16 units, preserving surrogate pairs as separate units
 and lone surrogates; join requires string elements rather than implicit coercion.
@@ -2998,6 +3002,7 @@ expression/property typing/defaults and comprehensive official/Browser parity
 remain unfinished.
 
 ### Bounded feature-object expression context (verified locally)
+
 `properties` returns an evaluation-local immutable snapshot of scalar attributes,
 shared by repeated properties calls within that evaluation only. Explicit get/has,
 text fields and image selectors can consume it. Dependency analysis marks it
@@ -3041,6 +3046,7 @@ automatic live resource orchestration, nested data, broad static/default inferen
 and comprehensive official/Browser comparisons remain incomplete.
 
 ### Deterministic decimal number-format integration (verified locally)
+
 Added decimal number-format with compiled input/option expressions, explicit
 locale profiles en/en-US, de/de-DE, fr/fr-FR and ja/ja-JP, deterministic en-US
 fallback, grouping and min/max integer fraction digits0..20. Decimal rounding
@@ -3079,6 +3085,7 @@ Line fitting, typography/resource orchestration, retained layer routing, broad
 static/default inference and comprehensive official/Browser comparison remain.
 
 ### Extended decimal grouping/fraction profile (verified locally)
+
 Added hi/hi-IN/en-IN3-then2 grouping, es/es-ES and it/it-IT grouping only from
 five integer digits, pt/pt-BR three-digit grouping. Fraction options now accept
 finite0..100 and floor fractional values per Intl; pinned literal-zero omission
@@ -3099,6 +3106,7 @@ locales, full Intl/CLDR/shortest-double parity, advanced typography/line fitting
 resource orchestration and comprehensive official/Browser comparisons remain.
 
 ### Explicit currency number-format integration (verified locally)
+
 Currency option expressions support USD/EUR/GBP/JPY with case normalization,
 locale-specific symbols/prefixes/suffixes and U+00A0 spacing in existing profiles.
 Currency defaults2 fraction digits (JPY0), with min/max override/default coupling;
@@ -3121,6 +3129,7 @@ Units/other currencies/locales, full Intl/CLDR/shortest-double parity, advanced
 layout/line fitting, resource orchestration and official/Browser parity remain.
 
 ### Explicit short-unit number-format integration (verified locally)
+
 Unit expressions support meter, kilometer, meter-per-second, kilometer-per-hour,
 celsius and percent in the existing nine locale profiles. Immutable suffix tables
 preserve exact spacing/Unicode symbols. Percent is a unit, not percent-style
@@ -3143,6 +3152,7 @@ plural-sensitive long forms/full Intl/CLDR, advanced layout/line fitting,
 resource orchestration and comprehensive official/Browser parity remain.
 
 ### Rounded duration-unit plural integration (verified locally)
+
 Added day/hour/minute/second in the nine prepared locales. Short plural forms
 use rounded visible numeric operands: en1 day vs1.0 days, it1 giorno vs1.0 giorni,
 pt-BR0/1/1.5 dia vs2 dias; en-IN hr/min/sec pluralize unlike en-US abbreviations.

@@ -207,8 +207,8 @@ record size/layout is unchanged. No new offscreen target, image allocation,
 resource ownership or submission lifetime is introduced. This is a path mask
 control, not a promise that filtered paints or geometric clip edges become binary.
 
-Rounded polygon path preparation
--------------------------------
+## Rounded polygon path preparation
+
 PathBuilder2D.AddRoundedPolygon appends a closed quadratic-rounded contour while
 preserving input winding. cornerDistance trims along each adjacent edge (not a
 circular radius), clamped to half both edge lengths to avoid crossing neighboring

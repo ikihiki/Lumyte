@@ -28,7 +28,7 @@ bounds, full static expression typing or comprehensive upstream compatibility.
 
 The corpus now totals323 authored cases after147 LAB/HCL/degenerate additions.
 Color-valued official results serialize via Color.rgb as straight, bounded sRGB
-plus alpha. The test compares against SRgba<float> with explicit per-fixture
+plus alpha. The test compares against `SRgba<float>` with explicit per-fixture
 absolute tolerance2e-5 (5e-5 for cubic timing), reflecting float storage and the
 reference timing solver. These cases include neutral hues, shortest-arc hue
 selection, transparent colored endpoints, gamut clipping, endpoint coercion,
@@ -47,7 +47,7 @@ comparisons. Recursive dictionary results are compared as well as arrays. These
 exposed and corrected array typeof element/length descriptions, object JSON
 serialization (including supplementary Unicode), and string-to-color coercion
 for to-rgba. Only to-rgba channel fixtures use5e-6 absolute tolerance for
-SRgba<float> storage multiplied by255; no global tolerance change.
+`SRgba<float>` storage multiplied by255; no global tolerance change.
 Inherited JavaScript prototype lookups (e.g. get "__proto__" on an object without
 that own key) are deliberately not included as passing compatibility cases:
 the native evaluator uses own ordinal JSON keys, whereas the JS evaluator can

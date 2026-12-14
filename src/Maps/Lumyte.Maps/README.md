@@ -261,8 +261,8 @@ point pair／fitは従来どおりです。lineのicon＋text pairは下記の�
 
 dynamic paint／dashの暗黙Convertは廃止しました。文字列やbooleanを数値へ変える場合は式の`to-number`を明示してください。既存paintのnull時literal fallbackは維持しており、全propertyのMapLibre default／型推論を完成させる変更ではありません。wire MVTに配列型を追加していません。準備・記録の予算、式の実行上限、原子性、GPU資源の外部所有／stop-drainは従来どおりです。
 
-Explicit color/SDF sprite upload
--------------------------------
+## Explicit color/SDF sprite upload
+
 MapSpriteUpload.StartAsync accepts immutable metadata plus caller-stable RGBA8
 memory and an explicit source-retention/preparation budget. Color sprites use
 sRGB textures and nearest sampling; explicitly encoded homogeneous SDF sprites
@@ -466,7 +466,6 @@ The pinned MapLibre reference explicitly requires line-gradient to be absent
 when line-dasharray or line-pattern is present. Rejecting those combinations is
 a specification boundary, not a request to implement a nonstandard combination.
 
-
 For explicit finite source adoption, the preparation assembly now accepts a
 `GeoJsonLineTilePolicy` in registration or atomic inline style preparation.
 The same finite normalized single-zoom IDs and admitted buffer reach exact source
@@ -642,7 +641,6 @@ zero-acquisition Record contracts are unchanged. The pinned fill-outline-color
 requires no fill-pattern; explicit outline/pattern combination remains rejected,
 not a planned missing composition feature.
 
-
 ### Explicit prepared-pattern image availability
 
 `MapStyleExpression.ParseImageSelector` explicitly enables `image` in a bounded
@@ -678,7 +676,6 @@ not a full property typechecker: unknown feature values remain runtime checked,
 and complete static property/default validation, transitions, crossfade and
 full official/Browser parity remain.
 
-
 ### Prepared icon image availability
 
 `icon-image` now imports explicit `image`/`coalesce` selectors and supported legacy
@@ -706,7 +703,6 @@ layout/candidate/draw reservations, not host native image bytes or total CLR RSS
 The64-image-operation and8192-execution limits remain per evaluation. Bound name
 sets are immutable and shared by configuration clones; all consuming image/atlas
 leases and Session completed-stop contracts remain application-owned.
-
 
 ### Image-selector static types and conditional coercion
 

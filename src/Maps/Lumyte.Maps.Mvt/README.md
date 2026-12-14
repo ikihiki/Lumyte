@@ -93,8 +93,8 @@ GPU転送は依然としてhostの責任です。raw RGBA8 texture/viewへの転
 既存のprepared SDF sprite keyになります。atlas準備はnative資源の所有を取らず、upload失敗の
 自動復旧・device recovery・cache・文字runの自動生成は行いません。
 
-Explicit glyph GPU upload
--------------------------
+## Explicit glyph GPU upload
+
 MapLibreGlyphUpload.StartAsync(device, atlas, maxPreparationBytes, token)
 submits a row-aligned RGBA8-unorm copy with explicit host/copy/sample barriers.
 It returns an operation owning destination, staging, commands and submission.
@@ -230,7 +230,6 @@ This adds limited inline source/style orchestration with the bounded prepared-so
 line-gradient connector described below. Source tiling/clipping, HTTP GeoJSON
 and comprehensive MapLibre compatibility remain unfinished.
 
-
 #### Bounded inline line gradients
 
 Validated inline GeoJSON sources with lineMetrics:true may use line-gradient.
@@ -275,7 +274,6 @@ host must select sufficient buffer for its stroke envelope and preserve exact
 owner clipping/order; the zero-buffer default does not guarantee seam-free caps. World-coordinate
 quantization and interpolation of fractions on quantized segments remain explicit
 precision limits; no arbitrary curved/buffered seam or official parity claim.
-
 
 #### Finite tiled source registration and atomic style binding
 

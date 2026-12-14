@@ -2,7 +2,7 @@
 
 MapLibreSpritePng.Decode uses the maintained managed StbImageNext decoder, pinned
 to NuGet1.2.2 (Unlicense OR MIT). Package provenance:
-https://github.com/StbSharp/StbImageNext/commit/57c25bd9e65a3be2cbbfd78ba0988252ad80dbba
+<https://github.com/StbSharp/StbImageNext/commit/57c25bd9e65a3be2cbbfd78ba0988252ad80dbba>
 
 This adapter supports static noninterlaced8-bit grayscale, grayscale-alpha, RGB,
 RGBA and indexed PNG. Other bit depths, interlace, APNG and nonstandard critical

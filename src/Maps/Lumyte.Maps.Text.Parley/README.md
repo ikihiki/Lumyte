@@ -3,6 +3,7 @@
 This adapter uses Lumyte's own Parley/Skrifa vector-outline engine, not a MapLibre renderer. Reference this optional project only when native/Parley preparation is needed; the core Maps project has no new native dependency.
 
 Before parsing/recording a style:
+
 1. Create a caller-owned ParleyTextEngine2D and explicitly register licensed font bytes using AddFont. No operating-system font discovery or network fetch occurs here.
 2. Map exact MapLibre font-stack names to the returned registered family names.
 3. Call MapLibreParleyText.Prepare with the finite text set, ordered stack, size and MapLibreTextLayoutOptions. Wrapping width is maxWidth * size logical pixels; zero means unbounded. Line height and alignment use the existing Parley options.
