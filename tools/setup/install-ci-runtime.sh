@@ -17,6 +17,15 @@ source /etc/os-release
 case "$ID" in debian|ubuntu) ;; *) echo "Unsupported distribution: $ID" >&2; exit 1 ;; esac
 source "$script_dir/ci-apt.sh"
 
+# Match the pinned Chrome runtime in tools/ci/container/install-browser.sh.
+if [[ "${LUMYTE_CI_CHROME:-0}" == 1 ]]; then
+    packages+=(
+        libnspr4 libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64
+        libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1
+        libpango-1.0-0 libcairo2 libasound2t64 libgtk-3-0t64 fonts-liberation
+    )
+fi
+
 # Preserve proxy routing as setup-os.sh does. Never edit host sources or
 # disable authentication. Update and install use identical routing options.
 apt_prefix=()
