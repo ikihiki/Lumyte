@@ -558,7 +558,7 @@ public sealed partial class MapSession
                     cancellationToken.ThrowIfCancellationRequested();
                     if ((paint.Rule is not null && !paint.Rule.Matches(feature, zoom))
                         || (paint.Stroke is null ? feature.GeometryType != MapGeometryType.Polygon
-                            : feature.GeometryType != MapGeometryType.LineString && !(feature.GeometryType == MapGeometryType.Polygon && paint.Rule?.GeometryType == MapGeometryType.Polygon)))
+                            : !CanStroke(feature, paint)))
                     {
                         continue;
                     }

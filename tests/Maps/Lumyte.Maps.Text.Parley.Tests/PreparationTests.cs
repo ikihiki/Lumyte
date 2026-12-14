@@ -30,6 +30,24 @@ public sealed class PreparationTests
         Assert.All(atlas.Manifest.Entries.Values, entry => Assert.True(entry.IsSdf));
     }
 
+    /// <summary>Explicit justification selects the same physical edge in both paragraph directions.</summary>
+    /// <param name="text">A right-to-left or left-to-right sample.</param>
+    [Theory]
+    [InlineData("שלום\nא")]
+    [InlineData("hello\na")]
+    public void JustificationUsesPhysicalEdges(string text)
+    {
+        using var engine = new ParleyTextEngine2D();
+        string family = AddFont(engine, "DejaVuSans.ttf");
+        var fonts = new Dictionary<string, string> { ["Map"] = family };
+        TextLayout2D Shape(string justify) =>
+            MapLibreParleyText.Prepare(engine, [text], ["Map"], fonts, 20, new(8, 1.5f, justify: justify)).Layouts[text];
+
+        TextLayout2D left = Shape("left");
+        Assert.Equal(2, left.LineCount);
+        Assert.True(left.Bounds.X < Shape("right").Bounds.X);
+    }
+
     /// <summary>Wrapping, shaping and fallback produce reusable outlines after native fonts are disposed.</summary>
     [Fact]
     public void NativeCatalogOutlivesEngine()

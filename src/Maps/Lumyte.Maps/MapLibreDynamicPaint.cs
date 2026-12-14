@@ -18,12 +18,13 @@ internal static class MapLibreDynamicPaint
 
         var expressions = new Dictionary<string, MapStyleExpression>(StringComparer.Ordinal);
         JsonObject node = JsonNode.Parse(original.GetRawText())!.AsObject();
-        bool normalizedPattern = false;
-        if (node["type"]?.GetValue<string>() == "line" && node["paint"] is JsonObject linePaint && linePaint.ContainsKey("line-pattern"))
+        bool normalizedLineColor = false;
+        if (node["type"]?.GetValue<string>() == "line" && node["paint"] is JsonObject linePaint
+            && (linePaint.ContainsKey("line-pattern") || linePaint.ContainsKey("line-gradient")))
         {
-            // Per spec, a pattern ignores ordinary line-color, including its alpha/expression.
+            // Patterns and gradients replace line-color, including its alpha and any expression.
             linePaint["line-color"] = "#ffffff";
-            normalizedPattern = true;
+            normalizedLineColor = true;
         }
 
         foreach (string group in new[] { "paint", "layout" })
@@ -68,7 +69,7 @@ internal static class MapLibreDynamicPaint
         if (expressions.Count == 0)
         {
             resolver = null;
-            return normalizedPattern ? ToElement(node) : original;
+            return normalizedLineColor ? ToElement(node) : original;
         }
 
         string type = node["type"]!.GetValue<string>();

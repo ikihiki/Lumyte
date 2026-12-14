@@ -337,6 +337,11 @@ public sealed partial class MapSession
         return builder.Build();
     }
 
+    private static bool CanStroke(MapTileFeature feature, MapStyleLayer paint)
+        => feature.GeometryType == MapGeometryType.LineString
+            || (feature.GeometryType == MapGeometryType.Polygon
+                && (paint.Rule?.GeometryType == MapGeometryType.Polygon || paint.Rule?.IncludePolygonOutlines == true));
+
     private double ActiveLabelMargin(MapStyleLayer paint)
     {
         if (paint.Rule is not null && !paint.Rule.IsVisible(Camera.Zoom))
@@ -360,7 +365,7 @@ public sealed partial class MapSession
             : paint.PointRadius is not null
             ? feature.GeometryType == MapGeometryType.Point
             : paint.Stroke is null ? feature.GeometryType == MapGeometryType.Polygon
-            : feature.GeometryType == MapGeometryType.LineString || (feature.GeometryType == MapGeometryType.Polygon && (paint.Rule?.GeometryType == MapGeometryType.Polygon || paint.Rule?.IncludePolygonOutlines == true)));
+            : CanStroke(feature, paint));
 
     private bool EligiblePair(MapTileFeature feature, MapStyleLayer paint)
     {

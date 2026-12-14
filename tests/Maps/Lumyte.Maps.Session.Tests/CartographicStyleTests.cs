@@ -1239,6 +1239,19 @@ public sealed partial class CartographicStyleTests
         Assert.Throws<ArgumentOutOfRangeException>(() => original.WithOverlap((MapSymbolOverlap)99));
     }
 
+    /// <summary>Two overlapping cooperative text labels may both be placed.</summary>
+    /// <returns>The recorded label count check.</returns>
+    [Fact]
+    public async Task CooperativeTextLabelsShareSpaceAsync()
+    {
+        var label = new MapLabelStyle(new Dictionary<string, TextLayout2D> { ["Cafe"] = Layout("Cafe") });
+        var point = new MapTileFeature(1, MapGeometryType.Point, [new([new(512, 512)], false)], [new("name", "Cafe")]);
+        var content = new MapTileContent([new("poi", 1024, [point])], "v1", 65536, 65536);
+        var layer = MapStyleLayer.Labels("poi", label.WithOverlap(MapSymbolOverlap.Cooperative));
+        await using Scene scene = await Scene.CreateAsync([layer, layer], content: content);
+        Assert.Equal(3, Record(scene.Map).Count);
+    }
+
     /// <summary>Ignore-placement still wins over collision modes; Always cannot bypass record and label budgets.</summary>
     /// <returns>Ignored box and bounded recording assertions.</returns>
     [Fact]

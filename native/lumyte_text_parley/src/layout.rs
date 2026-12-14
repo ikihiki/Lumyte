@@ -246,6 +246,8 @@ pub fn create_with_spacing(
         1 => Alignment::End,
         2 => Alignment::Center,
         3 => Alignment::Justify,
+        4 => Alignment::Left,
+        5 => Alignment::Right,
         _ => return Err("Invalid alignment.".into()),
     };
     if options.decorations & !7 != 0 {

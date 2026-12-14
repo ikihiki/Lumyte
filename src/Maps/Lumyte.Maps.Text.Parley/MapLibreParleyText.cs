@@ -58,8 +58,8 @@ public static class MapLibreParleyText
             LetterSpacing = contract.LayoutOptions.LetterSpacing * size,
             Alignment = contract.LayoutOptions.Justify switch
             {
-                "left" => ParleyTextAlignment2D.Start,
-                "right" => ParleyTextAlignment2D.End,
+                "left" => ParleyTextAlignment2D.Left,
+                "right" => ParleyTextAlignment2D.Right,
                 _ => ParleyTextAlignment2D.Center,
             },
         };

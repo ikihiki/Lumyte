@@ -989,7 +989,7 @@ public sealed partial class MapStyleExpression
                 bool boolean => boolean ? "true" : "false",
                 _ => Convert.ToString(needle, CultureInfo.InvariantCulture)!,
             };
-            int first = (int)Math.Clamp(integer, 0, text.Length);
+            int first = CodePointOffset(text, (int)Math.Clamp(integer, 0, text.Length));
             int rawIndex = text.IndexOf(search, first, StringComparison.Ordinal);
             return rawIndex < 0 ? -1 : CodePointCount(text[..rawIndex]);
         }
@@ -1053,7 +1053,7 @@ public sealed partial class MapStyleExpression
     private static int CodePointOffset(string text, int index)
     {
         int offset = 0;
-        for (int i = 0; i < index; i++)
+        for (int i = 0; i < index && offset < text.Length; i++)
         {
             offset += char.IsSurrogatePair(text, offset) ? 2 : 1;
         }

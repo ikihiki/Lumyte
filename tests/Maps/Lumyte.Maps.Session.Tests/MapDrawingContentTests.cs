@@ -133,6 +133,32 @@ public sealed class MapDrawingContentTests
         Assert.InRange(map.RetainedDrawingCpuBytes + map.DrawingBuildReservedBytes, 1, 64 * 1024 * 1024);
     }
 
+    /// <summary>An imported line layer keeps polygon outlines when retained content replaces direct recording.</summary>
+    /// <param name="virtualize">Whether to use virtual content preparation.</param>
+    /// <returns>The published stroke check.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PolygonOutlinesSurvivePublicationAsync(bool virtualize)
+    {
+        await using var memory = new MemoryManager();
+        var runtime = new Runtime();
+        await using var manager = new ResourceManager("drawing-outline", new Source(), [new Stage()], memory, runtime);
+        const string Json = """
+            {"version":8,"sources":{"osm":{"type":"vector"}},"layers":[
+              {"id":"shore","type":"line","source":"osm","source-layer":"water"}]}
+            """;
+        MapStyle style = MapLibreStyle.Parse(Json, "drawing", "v1", "osm");
+        await using var map = new MapSession(manager, new Tiles(), style, new() { SelectVisibleTiles = true, VirtualizeDrawingContent = virtualize }, [new(0, 0, 0)]);
+        map.SetViewport(new(128, 128));
+        await AdoptAsync(map);
+        map.Advance();
+        Assert.Single(Record(map).Commands.OfType<StrokePathCommand2D>());
+        await runtime.PumpAsync();
+        await PublishAsync(map, 1);
+        Assert.Single(Record(map).Commands.OfType<StrokePathCommand2D>());
+    }
+
     /// <summary>A zoom filter must be reevaluated while the source tile stays the same.</summary>
     /// <returns>The fill disappears and returns across the threshold.</returns>
     [Fact]

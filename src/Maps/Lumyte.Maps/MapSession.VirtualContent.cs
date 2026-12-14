@@ -214,7 +214,7 @@ public sealed partial class MapSession
                     {
                         if ((paint.Rule is null || paint.Rule.Matches(feature, session.Camera.Zoom))
                             && (paint.Stroke is null ? feature.GeometryType == MapGeometryType.Polygon
-                                : feature.GeometryType == MapGeometryType.LineString || (feature.GeometryType == MapGeometryType.Polygon && paint.Rule?.GeometryType == MapGeometryType.Polygon)))
+                                : CanStroke(feature, paint)))
                         {
                             bytes += 4096;
                             foreach (MapTilePath contour in feature.Paths)

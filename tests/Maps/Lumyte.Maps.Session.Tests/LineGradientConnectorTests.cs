@@ -23,10 +23,14 @@ public sealed partial class CartographicStyleTests
 
     /// <summary>Explicit metrics, not local geometry distance, reach the cached gradient through dynamic width/opacity.</summary>
     /// <returns>Recorded native source fraction and opacity assertions.</returns>
-    [Fact]
-    public async Task GradientDynamicRecordingAsync()
+    /// <param name="color">An ignored literal or an expression referencing a missing property.</param>
+    [Theory]
+    [InlineData("\"#00000000\"")]
+    [InlineData("""["get","missing"]""")]
+    public async Task GradientDynamicRecordingAsync(string color)
     {
-        MapStyle style = MapLibreStyle.ParsePreparedGeoJsonLineMetrics(GradientDocument(), "v1", "osm");
+        string json = GradientDocument().Replace("\"#00000000\"", color, StringComparison.Ordinal);
+        MapStyle style = MapLibreStyle.ParsePreparedGeoJsonLineMetrics(json, "v1", "osm");
         MapTileContent content = GradientContent(new([0.2, 0.7, 0.8], 1));
         await using Scene scene = await Scene.CreateAsync(style.Layers.ToArray(), content: content);
         var canvas = new Canvas2D();

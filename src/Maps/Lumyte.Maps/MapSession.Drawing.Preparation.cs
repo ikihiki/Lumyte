@@ -161,7 +161,7 @@ public sealed partial class MapSession
             : paint.PointRadius is not null
             ? feature.GeometryType == MapGeometryType.Point
             : paint.Stroke is null ? feature.GeometryType == MapGeometryType.Polygon
-            : feature.GeometryType == MapGeometryType.LineString || (feature.GeometryType == MapGeometryType.Polygon && paint.Rule?.GeometryType == MapGeometryType.Polygon));
+            : CanStroke(feature, paint));
 
     private void ClearDrawingPaths(Entry entry)
     {
