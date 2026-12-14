@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Diagnostics;
 using System.Numerics;
 using System.Text.Json;
@@ -102,7 +103,8 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
 
     public void Append(GraphicsPipelineBuilder builder, DrawingComponentScene2D source, DrawingTarget2D target, DrawingPipelineResources2D resources, DeviceCaps caps, CancellationToken token, Predicate<DrawingSceneEntry2D>? select = null)
     {
-        TextureDesc description = caps.ShaderTarget == ShaderTarget.Dxil ? target.Description with { Usage = TextureUsage.RenderAttachment } : target.Description;
+        // Switching from the output to a sampled raster-cache attachment leaves the coverage grid unchanged.
+        TextureDesc description = target.Description with { Usage = TextureUsage.RenderAttachment };
         if (!ReferenceEquals(_scene, source.Scene) || _description != description)
         {
             if (_scene is not null)
@@ -205,6 +207,21 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
 
             admission.Requests.Add(request);
         }
+    }
+
+    private static void AppendDiagnostic<T>(string path, T data, Action<Utf8JsonWriter, T> writeFields)
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            writer.WriteNumber("completedTimestamp", Stopwatch.GetTimestamp());
+            writeFields(writer, data);
+            writer.WriteEndObject();
+        }
+
+        buffer.Write(Environment.NewLine.Length == 2 ? "\r\n"u8 : "\n"u8);
+        File.AppendAllBytes(path, buffer.WrittenSpan);
     }
 
     private static bool Eligible(DrawingSceneEntry2D entry)
@@ -513,36 +530,34 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
             return;
         }
 
-        string diagnostic = JsonSerializer.Serialize(new
+        AppendDiagnostic(path, admission, (writer, values) =>
         {
-            completedTimestamp = Stopwatch.GetTimestamp(),
-            cacheHits = admission.Requests.Sum(request => request.CacheHits),
-            computeBatches = admission.Requests.Sum(request => request.ComputeBatches),
-            dispatches = admission.Requests.Sum(request => request.Dispatches),
-            retainedBytes = _coverageCacheBytes,
-            maskBytes = _nodes.Values.Sum(asset => asset.Renderer.CachedCoverageBytes),
-            reservedStrokeBytes = _nodes.Values.Sum(asset => asset.Renderer.StrokeBatches.Sum(batch => batch.ReservedStrokeBytes)),
-            cachedStrokeBytes = _nodes.Values.Sum(asset => asset.Renderer.StrokeBatches.Sum(batch => batch.CachedStrokeBytes)),
-            requestedStrokeBytes = _nodes.Values.Sum(asset => asset.Renderer.StrokeBatches.Sum(batch => batch.RequestedStrokeBytes)),
-            strokeMaskHits = admission.Requests.Where(request => request.Recorded).Sum(request => request.Asset!.Renderer.StrokeBatches.Sum(batch => batch.StrokeMaskHits)),
-            strokeMaskPasses = admission.Requests.Where(request => request.Recorded).Sum(request => request.Asset!.Renderer.StrokeBatches.Sum(batch => batch.StrokeMaskPasses)),
-            densePackedBytes = _nodes.Values.Sum(asset => asset.Renderer.DenseCoverageBytes),
-            emptyTiles = _nodes.Values.Sum(asset => asset.Renderer.CoverageEmptyTiles),
-            fullTiles = _nodes.Values.Sum(asset => asset.Renderer.CoverageFullTiles),
-            edgeTiles = _nodes.Values.Sum(asset => asset.Renderer.CoverageEdgeTiles),
-            denseShapes = _nodes.Values.Sum(asset => asset.Renderer.CoverageDenseShapes),
-            planningMilliseconds = admission.Requests.Sum(request => request.CoveragePlanningMilliseconds),
-            cachedBatches = _nodes.Values.Sum(asset => asset.Renderer.CachedCoverageBatches),
-            retainedAssets = _nodes.Count,
-            limitBytes = _coverageCacheLimit,
-            admissionRetries = admission.Retries,
-            sharedDispatches = admission.SharedDispatches,
-            sharedBatches = admission.SharedBatches,
-            sharedPacketUploadBytes = admission.SharedPacketUploadBytes,
-            wavePoolBytes = _coverageWaves.Sum(wave => wave.Bytes),
-            wavePoolCount = _coverageWaves.Count,
+            writer.WriteNumber("cacheHits", values.Requests.Sum(request => request.CacheHits));
+            writer.WriteNumber("computeBatches", values.Requests.Sum(request => request.ComputeBatches));
+            writer.WriteNumber("dispatches", values.Requests.Sum(request => request.Dispatches));
+            writer.WriteNumber("retainedBytes", _coverageCacheBytes);
+            writer.WriteNumber("maskBytes", _nodes.Values.Sum(asset => asset.Renderer.CachedCoverageBytes));
+            writer.WriteNumber("reservedStrokeBytes", _nodes.Values.Sum(asset => asset.Renderer.StrokeBatches.Sum(batch => batch.ReservedStrokeBytes)));
+            writer.WriteNumber("cachedStrokeBytes", _nodes.Values.Sum(asset => asset.Renderer.StrokeBatches.Sum(batch => batch.CachedStrokeBytes)));
+            writer.WriteNumber("requestedStrokeBytes", _nodes.Values.Sum(asset => asset.Renderer.StrokeBatches.Sum(batch => batch.RequestedStrokeBytes)));
+            writer.WriteNumber("strokeMaskHits", values.Requests.Where(request => request.Recorded).Sum(request => request.Asset!.Renderer.StrokeBatches.Sum(batch => batch.StrokeMaskHits)));
+            writer.WriteNumber("strokeMaskPasses", values.Requests.Where(request => request.Recorded).Sum(request => request.Asset!.Renderer.StrokeBatches.Sum(batch => batch.StrokeMaskPasses)));
+            writer.WriteNumber("densePackedBytes", _nodes.Values.Sum(asset => asset.Renderer.DenseCoverageBytes));
+            writer.WriteNumber("emptyTiles", _nodes.Values.Sum(asset => asset.Renderer.CoverageEmptyTiles));
+            writer.WriteNumber("fullTiles", _nodes.Values.Sum(asset => asset.Renderer.CoverageFullTiles));
+            writer.WriteNumber("edgeTiles", _nodes.Values.Sum(asset => asset.Renderer.CoverageEdgeTiles));
+            writer.WriteNumber("denseShapes", _nodes.Values.Sum(asset => asset.Renderer.CoverageDenseShapes));
+            writer.WriteNumber("planningMilliseconds", values.Requests.Sum(request => request.CoveragePlanningMilliseconds));
+            writer.WriteNumber("cachedBatches", _nodes.Values.Sum(asset => asset.Renderer.CachedCoverageBatches));
+            writer.WriteNumber("retainedAssets", _nodes.Count);
+            writer.WriteNumber("limitBytes", _coverageCacheLimit);
+            writer.WriteNumber("admissionRetries", values.Retries);
+            writer.WriteNumber("sharedDispatches", values.SharedDispatches);
+            writer.WriteNumber("sharedBatches", values.SharedBatches);
+            writer.WriteNumber("sharedPacketUploadBytes", values.SharedPacketUploadBytes);
+            writer.WriteNumber("wavePoolBytes", _coverageWaves.Sum(wave => wave.Bytes));
+            writer.WriteNumber("wavePoolCount", _coverageWaves.Count);
         });
-        File.AppendAllText(path, diagnostic + Environment.NewLine);
     }
 
     private void Remove(DrawingNodeId2D node)
@@ -563,6 +578,8 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
         _sharedGrowth.Clear();
         _strokeScratchBytes = 0;
     }
+
+    private readonly record struct RequestDiagnostic(DrawingNodeId2D Node, bool Reused, bool Viewport, int Commands, double Milliseconds);
 
     private sealed class CoverageReservation(DrawingScanlineSceneState state, IDisposable budget, long bytes) : IDisposable
     {
@@ -645,7 +662,7 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
         public async ValueTask PrepareAsync(GraphicsPipelinePreparationContext context, CancellationToken cancellationToken)
         {
             string? diagnosticPath = Environment.GetEnvironmentVariable("LUMYTE_SCANLINE_PREP_DIAGNOSTICS");
-            List<object>? diagnostics = diagnosticPath is null ? null : [];
+            List<RequestDiagnostic>? diagnostics = diagnosticPath is null ? null : [];
             Request[] live = Requests.Where(request => context.LivePasses.Contains(request.Pass!)).ToArray();
             bool cacheAllowed = true;
             while (true)
@@ -660,7 +677,7 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
                         Asset? previous = diagnostics is null ? null : state._nodes.GetValueOrDefault(request.Entry.Node);
                         long started = diagnostics is null ? 0 : Stopwatch.GetTimestamp();
                         await state.PrepareAsync(request, device, target).ConfigureAwait(false);
-                        diagnostics?.Add(new { node = request.Entry.Node.ToString(), reused = ReferenceEquals(previous, request.Asset), viewport = request.Entry.ViewportBounds is not null, commands = request.Entry.Content.Count, milliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds });
+                        diagnostics?.Add(new(request.Entry.Node, ReferenceEquals(previous, request.Asset), request.Entry.ViewportBounds is not null, request.Entry.Content.Count, Stopwatch.GetElapsedTime(started).TotalMilliseconds));
                     }
 
                     break;
@@ -722,7 +739,22 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
 
             if (diagnostics is not null)
             {
-                File.AppendAllText(diagnosticPath!, JsonSerializer.Serialize(new { completedTimestamp = Stopwatch.GetTimestamp(), requests = diagnostics }) + Environment.NewLine);
+                AppendDiagnostic(diagnosticPath!, diagnostics, static (writer, requests) =>
+                {
+                    writer.WriteStartArray("requests");
+                    foreach (RequestDiagnostic request in requests)
+                    {
+                        writer.WriteStartObject();
+                        writer.WriteString("node", request.Node.ToString());
+                        writer.WriteBoolean("reused", request.Reused);
+                        writer.WriteBoolean("viewport", request.Viewport);
+                        writer.WriteNumber("commands", request.Commands);
+                        writer.WriteNumber("milliseconds", request.Milliseconds);
+                        writer.WriteEndObject();
+                    }
+
+                    writer.WriteEndArray();
+                });
             }
         }
 

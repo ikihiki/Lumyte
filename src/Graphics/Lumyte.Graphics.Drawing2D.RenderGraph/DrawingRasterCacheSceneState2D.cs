@@ -90,7 +90,7 @@ internal sealed class DrawingRasterCacheSceneState2D : IDrawingSceneComponentSta
 
         Layer layer = _layers[index];
         DrawingSceneEntry2D[] members = source.Entries.Where(entry => entry.Visible && (select is null || select(entry))).ToArray();
-        bool eligible = target.TileScissor is null && caps.ShaderTarget == ShaderTarget.Dxil && target.Description.MipLevels == 1 && target.Description.ArrayLayers == 1 && target.Description.Format is TextureFormat.Rgba8Srgb or TextureFormat.Rgba8Unorm && members.Length > 0 && members.All(entry => entry.Content.Commands.All(_cacheable));
+        bool eligible = target.TileScissor is null && target.Description.MipLevels == 1 && target.Description.ArrayLayers == 1 && target.Description.Format is TextureFormat.Rgba8Srgb or TextureFormat.Rgba8Unorm && members.Length > 0 && members.All(entry => entry.Content.Commands.All(_cacheable));
         bool same = eligible && ReferenceEquals(layer.Source, source.Scene) && layer.Target == Key(target) && SameMembers(layer.Members, members);
         if (!same)
         {
