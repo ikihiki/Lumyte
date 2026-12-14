@@ -12,6 +12,44 @@ namespace Lumyte.Maps.Session.Tests;
 /// <summary>Checks session-driven tile drawing with deterministic frame admission and in-memory textures.</summary>
 public sealed partial class MapRecordingTests
 {
+    /// <summary>Each tile waits for presentation before the first region of each bounded group.</summary>
+    /// <param name="limit">Maximum submissions released by one presentation.</param>
+    /// <returns>The admission sequence for three serialized regions.</returns>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task TileViewportPacesRegionGroupsAsync(int limit)
+    {
+        await using var memory = new MemoryManager();
+        await using var manager = new ResourceManager("tile-pacing", new Source(), [new Stage(false)], memory, new Runtime());
+        await using var map = new MapSession(manager, new Tiles(0), Style(false), new() { SelectVisibleTiles = true }, [new(0, 0, 0)]);
+        using var device = new CpuGraphicsDevice();
+        await using var text = new TextDrawingContext2D(device);
+        var rasterizer = new PacedRasterizer(device);
+        MapTileViewportOptions options = limit == 1 ? new() : new() { MaxRegionsPerFrame = limit };
+        await using MapTileViewport viewport = map.CreateTileViewport(text, rasterizer, options);
+        map.SetViewport(new(128, 128));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (!rasterizer.Admissions[0].Task.IsCompleted)
+        {
+            map.Advance();
+            viewport.Advance(Vector2.Zero, 1, TextureFormat.Rgba8Srgb);
+            await Task.Delay(1, deadline.Token);
+        }
+
+        for (int i = 0; i < rasterizer.Admissions.Length; i++)
+        {
+            bool admitted = await rasterizer.Admissions[i].Task.WaitAsync(deadline.Token);
+            Assert.Equal(i % limit != 0, admitted);
+            if (!admitted)
+            {
+                viewport.OnFrameSubmitted();
+            }
+        }
+
+        Assert.Equal(1, (await PumpTilesAsync(map, viewport)).ReadyCount);
+    }
+
     /// <summary>Unmounting lets a new worker attach while the old GPU read is still live.</summary>
     /// <returns>Checks independent pixel scales, ownership transfer and late disconnection.</returns>
     [Fact]
@@ -458,6 +496,23 @@ public sealed partial class MapRecordingTests
         }
 
         public ValueTask ReleaseAsync(MapTileContent resource) => _inner.ReleaseAsync(resource);
+    }
+
+    private sealed class PacedRasterizer(CpuGraphicsDevice device) : IDrawingTileRasterizer2D
+    {
+        internal TaskCompletionSource<bool>[] Admissions { get; } = [new(), new(), new()];
+
+        public async Task<(IGraphicsTexture Image, int Regions)> RenderAsync(DrawingScene2D scene, uint width, uint height, TextureFormat format, Func<CancellationToken, Task> nextFrame, CancellationToken cancellationToken = default)
+        {
+            foreach (TaskCompletionSource<bool> admission in Admissions)
+            {
+                Task wait = nextFrame(cancellationToken);
+                admission.SetResult(wait.IsCompletedSuccessfully);
+                await wait;
+            }
+
+            return (device.CreateTexture(new() { Width = width, Height = height, Format = format, Usage = TextureUsage.Sampled }), Admissions.Length);
+        }
     }
 
     private sealed class TileRasterizer(CpuGraphicsDevice device, Func<CancellationToken, Task>? render = null) : IDrawingTileRasterizer2D

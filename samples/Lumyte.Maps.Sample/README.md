@@ -50,6 +50,8 @@ dotnet run --project samples/Lumyte.Maps.Sample -c Release -- desktop --openfree
 
 取得範囲は既存の東京サンプルと同じです。番地、空港施設、空港名、山頂・稜線もタイルに含まれる場合に読み込みます。表示される文字はズームやラベル同士の衝突で変わります。`--verify` で確認すると、取得したタイルで地物が見つかったレイヤー名がログに出ます。
 
+`--map-detail MapLibre --scene-viewport` で起動すると、画面を 1 回送信するごとに最大 2 区画を順に描画します。ほかの表示モードで起動した場合は既定の 1 区画です。実行中に表示を切り替えても起動時の設定を維持します。
+
 ### 比較用描画方式を実ウィンドウで表示
 
 `--stroke-method` で `CpuTriangles`、`GpuPatches`、`SparseStrips`、`ComputeTiles` を選択できます。最適化済みの比較用rendererへ実画面の描画を接続し、ドラッグとホイールで操作します。

@@ -14,6 +14,8 @@ UI でタイルを表示するときは [MapView](../Lumyte.Maps.UI/README.md) �
 
 複数フレームを並行して扱う場合は、所有スレッドで `map.Advance()` の後に `MapTileFrameLease lease = viewport.AcquireFrame(offset, scale, format)` を呼びます。`lease.Frame.Images` は次の取得後も有効です。画面の送信時に `viewport.OnFrameSubmitted()` を呼び、GPU の読み取りと旧バインディングの置き換えが完了してから `lease.Complete()` で返します。送信前に中止したフレームは `lease.Dispose()` で返します。送信結果が不明なときは GPU 完了またはデバイス退役の確認まで保持してください。借用中は手動の `Advance`、`ReleaseRetired`、表示領域の破棄はできません。画面送信のないホストでは `MapTileViewportOptions.Unpaced = true` で送信通知なしに準備を進められます。
 
+`MapTileViewportOptions.MaxRegionsPerFrame` は、画面の送信通知を受けてから次の通知を待つまでに描画できるタイル内の区画数です。既定値は 1 です。2 にすると、分割されたタイルの 2 区画を順番に描画できます。次のタイルには未使用分を持ち越しません。値を増やすと初期表示の待ち時間が短くなる場合がありますが、画面の描画と GPU を取り合うため、操作中のフレーム間隔も確認してください。`Unpaced` が有効な場合は送信通知を待ちません。
+
 描画を毎フレーム完了させるホストでは、次の手順も使えます。
 
 1. 所有スレッドでカメラと論理表示サイズを更新し、毎フレーム `map.Advance()` を呼びます。UI の `MapView` では `Rendering = MapRenderingMode.External` にして、入力とサイズの管理を任せます。

@@ -12,6 +12,10 @@ public sealed record MapTileViewportOptions
     /// <summary>Gets the number of accepted labels per tile. Session-wide recording uses <see cref="MapSessionOptions.MaxLabels"/>.</summary>
     public int MaxLabelsPerTile { get; init; } = 512;
 
+    /// <summary>Gets the number of sequential tile regions admitted per foreground submission.
+    /// Each tile waits for a fresh submission. The default is one. Ignored when <see cref="Unpaced"/> is enabled.</summary>
+    public int MaxRegionsPerFrame { get; init; } = 1;
+
     /// <summary>Gets a value indicating whether the worker renders without frame submission notifications, for example in a headless host.</summary>
     public bool Unpaced { get; init; }
 

@@ -604,7 +604,14 @@ internal static class OpenFreeMapSample
             {
                 Session = Map,
                 Rendering = tiled ? MapRenderingMode.Tiled : _sceneRendering ? MapRenderingMode.External : MapRenderingMode.Canvas,
-                TileLayer = tiled ? new() { CreatePipeline = () => MapTextRendering.Builder(), FrameCompleted = Diagnostics.Record } : null,
+                TileLayer = tiled
+                    ? new()
+                    {
+                        Viewport = new() { MaxRegionsPerFrame = Detail == MapDetail.MapLibre ? 2 : 1 },
+                        CreatePipeline = () => MapTextRendering.Builder(),
+                        FrameCompleted = Diagnostics.Record,
+                    }
+                    : null,
                 ClipToBounds = true,
                 TestId = "map",
             };

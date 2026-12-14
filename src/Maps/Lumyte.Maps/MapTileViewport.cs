@@ -31,6 +31,7 @@ public sealed partial class MapTileViewport : IAsyncDisposable
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxCommandBytes);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxTileCommandBytes);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxLabelsPerTile);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxRegionsPerFrame);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxImageBytes);
         ArgumentOutOfRangeException.ThrowIfNegative(options.RetentionRadius);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(options.AdvanceBudget, TimeSpan.Zero);

@@ -287,7 +287,21 @@ public sealed partial class MapTileViewport
                 {
                     TextureFormat format = _settings.Format;
                     long bytes = checked((long)_pixels * _pixels * (format == TextureFormat.Rgba16Float ? 8 : 4));
-                    (IGraphicsTexture image, int regions) = await _owner._rasterizer.RenderAsync(commands.Scene, _pixels, _pixels, format, _owner.WaitForFrameAsync, token).ConfigureAwait(false);
+                    int remaining = 0;
+                    Task AdmitRegionAsync(CancellationToken cancellation)
+                    {
+                        cancellation.ThrowIfCancellationRequested();
+                        if (remaining == 0)
+                        {
+                            remaining = _owner._options.MaxRegionsPerFrame - 1;
+                            return _owner.WaitForFrameAsync(cancellation);
+                        }
+
+                        remaining--;
+                        return Task.CompletedTask;
+                    }
+
+                    (IGraphicsTexture image, int regions) = await _owner._rasterizer.RenderAsync(commands.Scene, _pixels, _pixels, format, AdmitRegionAsync, token).ConfigureAwait(false);
                     return (new TileImage(image, commands.Labels, regions, _owner._retired), bytes);
                 }
                 finally
