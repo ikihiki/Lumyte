@@ -74,6 +74,7 @@ internal sealed class MapSceneDiagnostics
                 visibleResults = tiles.ReadyCount,
                 tiles.IsPreview,
                 tiles.ReusedGeometryCount,
+                tiles.CompositedCount,
                 retainedTiles = tiles.RetainedCount,
                 commandBytes = tiles.CommandBytes,
                 completedTimestamp = presentation.Timing.Completed,

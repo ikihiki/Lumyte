@@ -29,6 +29,7 @@ public sealed partial class MapTileViewport
         private readonly Generation? _geometry;
         private readonly Dictionary<MapTileId, TileImage>? _bases;
         private readonly List<(MapTileId Id, TileImage Image)>? _visibleBases;
+        private int _retiredBases;
         private bool _previewFinished;
         private View _view;
         private MapTileLayout? _layout;
@@ -42,7 +43,7 @@ public sealed partial class MapTileViewport
             _owner = owner;
             _settings = settings;
             _style = settings.Style;
-            if (initial && owner._options.SeparateInitialLabels && _style.Background.A == 1)
+            if (initial && (owner._options.SeparateInitialLabels || owner._options.CompositeInitialLabels) && _style.Background.A == 1)
             {
                 MapStyleLayer[] geometry = _style.Layers.TakeWhile(layer => layer.Label is null).ToArray();
                 MapStyleLayer[] labels = _style.Layers.Skip(geometry.Length).ToArray();
@@ -88,7 +89,9 @@ public sealed partial class MapTileViewport
 
         private bool IsPreview => !ReferenceEquals(_style, _settings.Style);
 
-        private long GeometryBytes => _geometry?._scroll.ResultBytes ?? 0;
+        private long TileBytes => checked((long)_pixels * _pixels * (_settings.Format == TextureFormat.Rgba16Float ? 8 : 4));
+
+        private long GeometryBytes => (_geometry?._scroll.ResultBytes ?? 0) - (_retiredBases * TileBytes);
 
         private int Pending => _scroll.ActiveBuilds + (_scroll.IsRendering ? 1 : 0);
 
@@ -178,18 +181,28 @@ public sealed partial class MapTileViewport
             _ready.Clear();
             _visibleBases?.Clear();
             Exception? error = _layout!.Error;
-            int labels = 0, regions = 0, limited = 0;
+            int labels = 0, regions = 0, limited = 0, composited = 0;
             IReadOnlyList<VirtualScrollItem<MapTileId>> visible = _scroll.Visible;
             for (int i = 0; i < visible.Count; i++)
             {
                 VirtualScrollItem<MapTileId> request = visible[i];
-                if (GeometryFor(request.Item.Key, request.Item.Revision) is { } geometry)
-                {
-                    _visibleBases!.Add((request.Item.Key, geometry));
-                }
-
+                TileImage? geometry = GeometryFor(request.Item.Key, request.Item.Revision);
                 if (_scroll.TryGetResult(request, out TileImage? result))
                 {
+                    if (result.Composited)
+                    {
+                        composited++;
+                        if (geometry is not null)
+                        {
+                            // An evicted composite must be rebuilt from the full style. Do not
+                            // reuse label-only commands after retiring their source texture.
+                            _scroll.DiscardCommands(request.Item.Key);
+                            geometry.Dispose();
+                            _retiredBases++;
+                            geometry = null;
+                        }
+                    }
+
                     _ready.Add((request.Item.Key, result));
                     labels += result.Labels;
                     regions += result.Regions;
@@ -201,6 +214,11 @@ public sealed partial class MapTileViewport
                     {
                         limited++;
                     }
+                }
+
+                if (geometry is not null)
+                {
+                    _visibleBases!.Add((request.Item.Key, geometry));
                 }
             }
 
@@ -227,9 +245,10 @@ public sealed partial class MapTileViewport
                 CommandBuilds = _scroll.CommandBuilds,
                 VisibleRenders = _scroll.VisibleRenders,
                 Renders = _scroll.Renders,
-                RetainedCount = _scroll.ResultCount + (_geometry?._scroll.ResultCount ?? 0),
+                RetainedCount = _scroll.ResultCount + (_geometry?._scroll.ResultCount ?? 0) - _retiredBases,
                 ImageBytes = _scroll.ResultBytes + GeometryBytes,
                 ReusedGeometryCount = _visibleBases?.Count ?? 0,
+                CompositedCount = composited,
                 CommandBytes = _scroll.CommandBytes,
                 ReservedBytes = _scroll.ReservedBytes,
                 Preparation = stats,
@@ -249,7 +268,7 @@ public sealed partial class MapTileViewport
         }
 
         private TileImage? GeometryFor(MapTileId id, long revision)
-            => _bases is not null && _bases.TryGetValue(id, out TileImage? image) && image.Revision == revision ? image : null;
+            => _bases is not null && _bases.TryGetValue(id, out TileImage? image) && image.Revision == revision && !image.IsRetired ? image : null;
 
         private void AppendPlacements(View view, ArrayBufferWriter<DrawingImagePlacement2D> images)
         {
@@ -360,7 +379,7 @@ public sealed partial class MapTileViewport
                 try
                 {
                     TextureFormat format = _settings.Format;
-                    long bytes = checked((long)_pixels * _pixels * (format == TextureFormat.Rgba16Float ? 8 : 4));
+                    TileImage? geometry = _owner._options.CompositeInitialLabels ? GeometryFor(item.Key, item.Revision) : null;
                     int remaining = 0;
                     Task AdmitRegionAsync(CancellationToken cancellation)
                     {
@@ -375,8 +394,14 @@ public sealed partial class MapTileViewport
                         return Task.CompletedTask;
                     }
 
+                    if (geometry is not null && _owner._rasterizer is IDrawingTileCompositor2D compositor)
+                    {
+                        (IGraphicsTexture merged, int passes) = await compositor.RenderOverAsync(commands.Scene, geometry.Texture, format, AdmitRegionAsync, token).ConfigureAwait(false);
+                        return (new TileImage(merged, commands.Labels, passes, item.Revision, _owner._retired, true), TileBytes);
+                    }
+
                     (IGraphicsTexture image, int regions) = await _owner._rasterizer.RenderAsync(commands.Scene, _pixels, _pixels, format, AdmitRegionAsync, token).ConfigureAwait(false);
-                    return (new TileImage(image, commands.Labels, regions, item.Revision, _owner._retired), bytes);
+                    return (new TileImage(image, commands.Labels, regions, item.Revision, _owner._retired), TileBytes);
                 }
                 finally
                 {
@@ -388,8 +413,18 @@ public sealed partial class MapTileViewport
 
     private sealed record Commands(DrawingScene2D Scene, int Labels);
 
-    private sealed record TileImage(IGraphicsTexture Texture, int Labels, int Regions, long Revision, ConcurrentQueue<IGraphicsTexture> Retired) : IDisposable
+    private sealed record TileImage(IGraphicsTexture Texture, int Labels, int Regions, long Revision, ConcurrentQueue<IGraphicsTexture> Retired, bool Composited = false) : IDisposable
     {
-        public void Dispose() => Retired.Enqueue(Texture);
+        private int _retired;
+
+        internal bool IsRetired => Volatile.Read(ref _retired) != 0;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _retired, 1) == 0)
+            {
+                Retired.Enqueue(Texture);
+            }
+        }
     }
 }

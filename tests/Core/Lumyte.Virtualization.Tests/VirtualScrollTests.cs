@@ -5,6 +5,30 @@ namespace Lumyte.Virtualization.Tests;
 /// <summary>Exercises per-item CPU commands, asynchronous rendering and result reuse.</summary>
 public sealed class VirtualScrollTests
 {
+    /// <summary>One-use commands may retire before the rendered image is displaced.</summary>
+    /// <returns>The image lifetime and command rebuild checks.</returns>
+    [Fact]
+    public async Task DiscardedCommandsRebuildOnlyAfterImageEvictionAsync()
+    {
+        var source = new Source();
+        await using VirtualScroll<int, Asset, Asset> scroll = source.Create(columns: 1, rows: 1);
+        scroll.Update(View(0, 0, 1, 1), [Request(0)]);
+        Advance(scroll);
+        scroll.DiscardCommands(0);
+        Advance(scroll);
+        Assert.Equal(1, Assert.Single(source.Commands).Disposals);
+        Assert.True(scroll.TryGetResult(Request(0), out Asset? original));
+        Assert.Equal(0, original.Disposals);
+        scroll.Update(View(1, 0, 1, 1), [Request(1)]);
+        Advance(scroll);
+        Assert.Equal(1, original.Disposals);
+        scroll.Update(View(0, 0, 1, 1), [Request(0)]);
+        Advance(scroll);
+        Assert.Equal([0, 1, 0], source.Commands.Select(command => command.Key));
+        Assert.True(scroll.TryGetResult(Request(0), out Asset? restored));
+        Assert.NotSame(original, restored);
+    }
+
     /// <summary>Inspecting a preloaded item must not change which image is evicted next.</summary>
     /// <returns>The completed inspection.</returns>
     [Fact]

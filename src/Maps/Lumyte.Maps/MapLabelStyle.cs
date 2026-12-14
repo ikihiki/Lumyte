@@ -164,8 +164,8 @@ public sealed partial class MapLabelStyle
 
     // Each placement pass borrows the same completed, tile-owned name catalog. The template
     // already validated the paint and placement settings. Tile labels never extend demand.
-    internal MapLabelStyle(MapLabelStyle template, Dictionary<string, (TextLayout2D Layout, long GeometryBytes)> layouts)
-        : this(layouts.ToDictionary(pair => pair.Key, pair => pair.Value.Layout, StringComparer.Ordinal), template.AttributeName, template.Offset, placement: template.Placement, avoidCollisions: template.AvoidCollisions, collisionPadding: template.CollisionPadding, haloWidth: template.HaloWidth, haloColor: template.HaloColor, repeatDistance: template.RepeatDistance, keepUpright: template.KeepUpright, maxAngle: template.MaxAngle, pointScale: template.PointScale, pointRotation: template.PointRotation, ignorePlacement: template.IgnorePlacement, screenTranslation: template.ScreenTranslation, screenTranslationExpression: template.ScreenTranslationExpression, pointRotationExpression: template.PointRotationExpression, pointScaleExpression: template.PointScaleExpression, colorExpression: template.ColorExpression, colorOpacity: template.ColorOpacity, haloColorExpression: template.HaloColorExpression, opacityExpression: template.OpacityExpression, haloWidthExpression: template.HaloWidthExpression)
+    internal MapLabelStyle(MapLabelStyle template, Dictionary<string, TextLayout2D> layouts)
+        : this(layouts, template.AttributeName, template.Offset, placement: template.Placement, avoidCollisions: template.AvoidCollisions, collisionPadding: template.CollisionPadding, haloWidth: template.HaloWidth, haloColor: template.HaloColor, repeatDistance: template.RepeatDistance, keepUpright: template.KeepUpright, maxAngle: template.MaxAngle, pointScale: template.PointScale, pointRotation: template.PointRotation, ignorePlacement: template.IgnorePlacement, screenTranslation: template.ScreenTranslation, screenTranslationExpression: template.ScreenTranslationExpression, pointRotationExpression: template.PointRotationExpression, pointScaleExpression: template.PointScaleExpression, colorExpression: template.ColorExpression, colorOpacity: template.ColorOpacity, haloColorExpression: template.HaloColorExpression, opacityExpression: template.OpacityExpression, haloWidthExpression: template.HaloWidthExpression)
     {
         Overlap = template.Overlap;
     }
@@ -617,23 +617,6 @@ public sealed partial class MapLabelStyle
         }
 
         return (float)value * ColorOpacity;
-    }
-
-    internal static long GeometryBytes(TextLayout2D layout)
-    {
-        long charge = 0;
-        for (int index = 0; index < layout.Drawings.Count; index++)
-        {
-            TextDrawing2D drawing = layout.Drawings[index];
-            if (drawing is not TextGeometry2D geometry || geometry.Path is null || geometry.Paint is null)
-            {
-                throw new ArgumentException("Map labels and symbols require vector outline snapshots.", nameof(layout));
-            }
-
-            charge = checked(charge + 1056 + (192L * geometry.Path.Segments.Count));
-        }
-
-        return charge;
     }
 
     internal static MapLabelStyle ForSymbol(TextLayout2D symbol, Vector2 offset, bool avoidCollisions, float collisionPadding, float pointScale, float pointRotation, bool ignorePlacement, Vector2 screenTranslation, MapStyleExpression? screenTranslationExpression, MapStyleExpression? pointRotationExpression, MapStyleExpression? pointScaleExpression)

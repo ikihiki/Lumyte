@@ -1,6 +1,9 @@
 using System.Numerics;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Direct3D12;
+using Lumyte.Graphics.Drawing2D;
+using Lumyte.Graphics.Drawing2D.RenderGraph;
+using Lumyte.Graphics.Text;
 using Lumyte.Graphics.Vulkan;
 using Lumyte.Graphics.Wgpu;
 using Lumyte.Maps.UI;
@@ -42,6 +45,68 @@ public sealed partial class MapRecordingTests
     {
         using var device = WgpuDevice.Create();
         await CheckTransferAsync(device);
+    }
+
+    /// <summary>Composites labels without changing the previously published geometry texture.</summary>
+    /// <returns>Checks GPU composition and retirement on Direct3D 12.</returns>
+    [MapGpuFact(requiresDirect3D12: true)]
+    [Trait("Execution", "Gpu")]
+    public async Task TileViewportCompositesDirect3D12Async()
+    {
+        using var device = Direct3D12Device.Create(new() { EnableDebugLayer = true });
+        await CheckCompositeAsync(device);
+    }
+
+    /// <summary>Checks single-image label composition on Vulkan.</summary>
+    /// <returns>The composite tile check.</returns>
+    [MapGpuFact]
+    [Trait("Execution", "Gpu")]
+    public async Task TileViewportCompositesVulkanAsync()
+    {
+        using var device = VulkanDevice.Create();
+        await CheckCompositeAsync(device);
+    }
+
+    /// <summary>Checks single-image label composition on WebGPU.</summary>
+    /// <returns>The composite tile check.</returns>
+    [MapGpuFact]
+    [Trait("Execution", "Gpu")]
+    public async Task TileViewportCompositesWgpuAsync()
+    {
+        using var device = WgpuDevice.Create();
+        await CheckCompositeAsync(device);
+    }
+
+    private static async Task CheckCompositeAsync(IGraphicDevice device)
+    {
+        var path = new PathBuilder2D();
+        path.MoveTo(Vector2.Zero);
+        path.LineTo(new(8, 0));
+        path.LineTo(new(8, 8));
+        path.Close();
+        var outline = new TextGeometry2D(path.Build(), PaintGraph2D.Solid(new(1, 1, 1, 1)));
+        var source = new MapTileLabelSource((_, name) => TextLayout2D.FromDrawings(name, new(0, 0, 8, 8), new(0, 0, 8, 8), 1, [outline]));
+        var style = new MapStyle("recording", "composite", new(0, 0, 0, 1), [new("water", new(0, 0, 1, 1)), MapStyleLayer.Labels("poi", MapLabelStyle.ForTile(source))]);
+        await using var memory = new MemoryManager();
+        await using var manager = new ResourceManager("map-composite", new Source(), [new Stage(false)], memory, new Runtime());
+        await using var map = new MapSession(manager, new Tiles(0), style, new() { SelectVisibleTiles = true }, [new(0, 0, 0)]);
+        DrawingPipelineBuilder2D pipeline = new DrawingPipelineBuilder2D().CacheComponentSelection().Use(DrawingPipelineComponents2D.GpuScanline).UsePreparedContent();
+        await using var renderer = new DrawingTileRasterizer2D(device, pipeline, 768L * 1024 * 1024);
+        await using var text = new TextDrawingContext2D(device);
+        await using MapTileViewport viewport = map.CreateTileViewport(text, renderer, new() { CompositeInitialLabels = true });
+        map.SetViewport(new(128, 128));
+        MapTileFrame preview = await PumpTilesAsync(map, viewport, frame => frame.IsPreview && frame.ReadyCount == 1);
+        IGraphicsTexture original = Assert.Single(preview.Images.ToArray()).Image;
+        MapTileFrame ready = await PumpTilesAsync(map, viewport);
+        Assert.Equal(1, ready.CompositedCount);
+        Assert.Equal(0, ready.ReusedGeometryCount);
+        Assert.Equal(2, ready.Labels);
+        Assert.Equal(1, ready.RetainedCount);
+        Assert.Equal(512L * 512 * 4, ready.ImageBytes);
+        Assert.NotSame(original, Assert.Single(ready.Images.ToArray()).Image);
+        Assert.Equal((512u, 512u), original.GetMipSize(0));
+        viewport.ReleaseRetired();
+        Assert.Throws<ObjectDisposedException>(() => original.GetMipSize(0));
     }
 
     private static async Task CheckTransferAsync(IGraphicDevice device)

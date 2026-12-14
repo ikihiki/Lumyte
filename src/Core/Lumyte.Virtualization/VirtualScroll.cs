@@ -273,6 +273,10 @@ public sealed class VirtualScroll<TKey, TCommands, TResult> : IAsyncDisposable
     public bool TryGetResult(VirtualScrollItem<TKey> request, [NotNullWhen(true)] out TResult? result)
         => _ring.TryGet(request.Column, request.Row, (request.Item.Key, request.Item.Revision), out result);
 
+    /// <summary>Discards cached commands after their input resources retire, preserving the rendered image.</summary>
+    /// <param name="key">A key whose next render needs fresh commands.</param>
+    public void DiscardCommands(TKey key) => _commands.Remove(key);
+
     /// <summary>Gets the result state for an item without changing eviction order.</summary>
     /// <param name="key">The requested key.</param>
     /// <returns>Availability, or null outside the current demand.</returns>

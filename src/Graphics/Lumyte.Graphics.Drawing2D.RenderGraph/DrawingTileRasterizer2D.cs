@@ -9,7 +9,7 @@ namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 /// The worker retains a scratch attachment for complex scenes across calls. Output images and
 /// this attachment are allocated separately from the renderer's session budget.
 /// </remarks>
-public sealed class DrawingTileRasterizer2D : IDrawingTileRasterizer2D, IAsyncDisposable
+public sealed class DrawingTileRasterizer2D : IDrawingTileCompositor2D, IAsyncDisposable
 {
     private static readonly BarrierScope _sample = new(PipelineStage.VertexShader | PipelineStage.FragmentShader, ResourceAccess.ShaderRead);
     private static readonly BarrierScope _copy = new(PipelineStage.Copy, ResourceAccess.CopyRead);
@@ -18,6 +18,7 @@ public sealed class DrawingTileRasterizer2D : IDrawingTileRasterizer2D, IAsyncDi
     private readonly DrawingPipelineResources2D _resources;
     private readonly DrawingRenderer2D _renderer;
     private readonly Definition _definition;
+    private DrawingImageCompositor2D? _compositor;
     private DrawingTarget2D? _scratch;
     private IGraphicsTexture? _unpublished;
     private bool _busy;
@@ -47,7 +48,42 @@ public sealed class DrawingTileRasterizer2D : IDrawingTileRasterizer2D, IAsyncDi
     /// <param name="nextFrame">An asynchronous admission callback awaited before each GPU submission.</param>
     /// <param name="cancellationToken">Cancels preparation and discards partial results after submitted work drains.</param>
     /// <returns>The caller-owned image in sampled state and the number of rendered regions.</returns>
-    public async Task<(IGraphicsTexture Image, int Regions)> RenderAsync(DrawingScene2D scene, uint width, uint height, TextureFormat format, Func<CancellationToken, Task> nextFrame, CancellationToken cancellationToken = default)
+    public Task<(IGraphicsTexture Image, int Regions)> RenderAsync(DrawingScene2D scene, uint width, uint height, TextureFormat format, Func<CancellationToken, Task> nextFrame, CancellationToken cancellationToken = default)
+        => RenderCoreAsync(scene, width, height, format, nextFrame, null, cancellationToken);
+
+    /// <inheritdoc/>
+    public Task<(IGraphicsTexture Image, int Regions)> RenderOverAsync(DrawingScene2D scene, IGraphicsTexture background, TextureFormat format, Func<CancellationToken, Task> nextFrame, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(background);
+        return RenderCoreAsync(scene, background.Width, background.Height, format, nextFrame, background, cancellationToken);
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask DisposeAsync()
+    {
+        if (_busy)
+        {
+            throw new InvalidOperationException("Finish rendering before disposing the tile rasterizer.");
+        }
+
+        if (!_disposed)
+        {
+            if (_unpublished is not null)
+            {
+                await DiscardAsync().ConfigureAwait(false);
+            }
+
+            _compositor?.Dispose();
+            _renderer.Dispose();
+            await _session.DisposeAsync().ConfigureAwait(false);
+            _resources.Dispose();
+            _scratch?.Image.Texture.Dispose();
+            _scratch = null;
+            _disposed = true;
+        }
+    }
+
+    private async Task<(IGraphicsTexture Image, int Regions)> RenderCoreAsync(DrawingScene2D scene, uint width, uint height, TextureFormat format, Func<CancellationToken, Task> nextFrame, IGraphicsTexture? background, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(scene);
@@ -72,7 +108,12 @@ public sealed class DrawingTileRasterizer2D : IDrawingTileRasterizer2D, IAsyncDi
 
             using DrawingSceneReadLease2D read = scene.Borrow();
             IReadOnlyList<DrawingSceneEntry2D> entries = ((IDrawingSceneSource2D)read).Entries;
-            ScissorRect[] regions = DrawingTilePartition2D.Plan(width, height, entries, cancellationToken);
+            ScissorRect[] regions = background is null ? DrawingTilePartition2D.Plan(width, height, entries, cancellationToken) : [new(0, 0, width, height)];
+            if (background is not null)
+            {
+                _compositor ??= new(_device);
+            }
+
             HashSet<DrawingNodeId2D>? nodes = regions.Length > 1 ? entries.Select(entry => entry.Node).ToHashSet() : null;
             var description = new TextureDesc
             {
@@ -105,7 +146,7 @@ public sealed class DrawingTileRasterizer2D : IDrawingTileRasterizer2D, IAsyncDi
                         Image = new(image, i == 0 ? TextureState.Undefined : TextureState.Sampled, i == 0 ? default : _sample),
                         LoadOp = i == 0 ? AttachmentLoadOp.Clear : AttachmentLoadOp.Load,
                     };
-                    await _session.ExecuteLabeledAsync(_definition, new Input(read, output, tile, area, nodes), "drawing2d-tile", cancellationToken).ConfigureAwait(false);
+                    await _session.ExecuteLabeledAsync(_definition, new Input(read, output, tile, area, nodes, background, _compositor), "drawing2d-tile", cancellationToken).ConfigureAwait(false);
                     if (tile is not null && tile.Image.InitialState == TextureState.Undefined)
                     {
                         _scratch = tile with { Image = new(tile.Image.Texture, TextureState.CopySource, _copy) };
@@ -128,30 +169,6 @@ public sealed class DrawingTileRasterizer2D : IDrawingTileRasterizer2D, IAsyncDi
         finally
         {
             _busy = false;
-        }
-    }
-
-    /// <inheritdoc/>
-    public async ValueTask DisposeAsync()
-    {
-        if (_busy)
-        {
-            throw new InvalidOperationException("Finish rendering before disposing the tile rasterizer.");
-        }
-
-        if (!_disposed)
-        {
-            if (_unpublished is not null)
-            {
-                await DiscardAsync().ConfigureAwait(false);
-            }
-
-            _renderer.Dispose();
-            await _session.DisposeAsync().ConfigureAwait(false);
-            _resources.Dispose();
-            _scratch?.Image.Texture.Dispose();
-            _scratch = null;
-            _disposed = true;
         }
     }
 
@@ -183,7 +200,7 @@ public sealed class DrawingTileRasterizer2D : IDrawingTileRasterizer2D, IAsyncDi
         _unpublished = null;
     }
 
-    private readonly record struct Input(DrawingSceneReadLease2D Scene, DrawingTarget2D Output, DrawingTarget2D? Tile, ScissorRect Area, HashSet<DrawingNodeId2D>? Nodes);
+    private readonly record struct Input(DrawingSceneReadLease2D Scene, DrawingTarget2D Output, DrawingTarget2D? Tile, ScissorRect Area, HashSet<DrawingNodeId2D>? Nodes, IGraphicsTexture? Background, DrawingImageCompositor2D? Compositor);
 
     private sealed class Definition(DrawingRenderer2D renderer, DrawingPipelineResources2D resources) : IGraphicsPipelineDefinition<Input>
     {
@@ -195,7 +212,15 @@ public sealed class DrawingTileRasterizer2D : IDrawingTileRasterizer2D, IAsyncDi
             }
             else
             {
-                renderer.AppendSampleable(builder, input.Scene, input.Output, resources, cancellationToken);
+                DrawingTarget2D output = input.Output;
+                if (input.Background is { } background)
+                {
+                    var bounds = new Rect2D(0, 0, background.Width, background.Height);
+                    input.Compositor!.AppendTo(builder, background, output, bounds, bounds);
+                    output = output with { LoadOp = AttachmentLoadOp.Load };
+                }
+
+                renderer.AppendSampleable(builder, input.Scene, output, resources, cancellationToken);
             }
         }
     }

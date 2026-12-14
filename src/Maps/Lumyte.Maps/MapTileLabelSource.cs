@@ -33,7 +33,7 @@ public sealed class MapTileLabelSource
 
     internal void Prepare(MapTileContent tile, MapStyleLayer[] layers, CancellationToken cancellationToken)
     {
-        var catalogs = new Dictionary<string, Dictionary<string, (TextLayout2D Layout, long GeometryBytes)>>(StringComparer.Ordinal);
+        var catalogs = new Dictionary<string, Dictionary<string, TextLayout2D>>(StringComparer.Ordinal);
         foreach (MapStyleLayer layer in layers)
         {
             if (layer.Label?.TileSource == this && !catalogs.ContainsKey(layer.SourceLayer))
@@ -51,7 +51,7 @@ public sealed class MapTileLabelSource
                 break;
             }
 
-            if (!catalogs.TryGetValue(layer.Name, out Dictionary<string, (TextLayout2D Layout, long GeometryBytes)>? names))
+            if (!catalogs.TryGetValue(layer.Name, out Dictionary<string, TextLayout2D>? names))
             {
                 continue;
             }
@@ -81,7 +81,7 @@ public sealed class MapTileLabelSource
                     throw new ArgumentException("Catalog keys must match layout text.", nameof(tile));
                 }
 
-                names.Add(name, (layout, MapLabelStyle.GeometryBytes(layout)));
+                names.Add(name, layout);
                 if (--remaining == 0)
                 {
                     break;

@@ -182,7 +182,11 @@ internal static class OpenFreeMapSample
 
         bool rich = detail != MapDetail.Base || detailComparison is not null;
         string schema = rich ? MapTileSchemaIds.OpenMapTilesCartography : MvtDecoder.OpenMapTilesSchemaId;
-        var labels = new OnlineLabelCatalog(engine, family, schema) { UseTileLabels = sceneViewport };
+        var labels = new OnlineLabelCatalog(engine, family, schema)
+        {
+            UseTileLabels = sceneViewport,
+            PrepareTileLabelsEarly = sceneViewport && detail == MapDetail.MapLibre && Environment.GetEnvironmentVariable("LUMYTE_MAP_COMPOSITE_LABELS") == "1",
+        };
         string? profileCatalog = sceneProfile is not null ? Environment.GetEnvironmentVariable("LUMYTE_MAP_PROFILE_CATALOG") : null;
         if (profileCatalog is not null && File.Exists(profileCatalog))
         {
@@ -392,6 +396,11 @@ internal static class OpenFreeMapSample
                     }
 
                     await File.WriteAllBytesAsync(screenshot, png, deadline.Token);
+                }
+
+                if (labels.PrepareTileLabelsEarly)
+                {
+                    Console.WriteLine(labels.TileLabelStatistics);
                 }
 
                 Console.WriteLine($"Decoded OpenFreeMap layers: {labels.ObservedLayers}");
@@ -611,6 +620,7 @@ internal static class OpenFreeMapSample
                             ? new()
                             {
                                 MaxRegionsPerFrame = 2,
+                                CompositeInitialLabels = _labels.PrepareTileLabelsEarly,
                                 SeparateInitialLabels = Environment.GetEnvironmentVariable("LUMYTE_MAP_SEPARATE_LABELS") == "1",
                                 MaxConcurrentBuilds = Environment.GetEnvironmentVariable("LUMYTE_MAP_PARALLEL_PREPARATION") == "1" ? 2 : 1,
                                 PreviewGeometry = Environment.GetEnvironmentVariable("LUMYTE_MAP_GEOMETRY_PREVIEW") == "1"

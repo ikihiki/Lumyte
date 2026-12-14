@@ -32,6 +32,9 @@ public sealed class MapTileFrame
     /// <summary>Gets the number of visible tiles backed by a retained geometry texture.</summary>
     public int ReusedGeometryCount { get; internal init; }
 
+    /// <summary>Gets the number of visible images containing GPU-composited geometry and labels.</summary>
+    public int CompositedCount { get; internal init; }
+
     /// <summary>Gets the first visible source or preparation error.</summary>
     public Exception? Error { get; internal init; }
 

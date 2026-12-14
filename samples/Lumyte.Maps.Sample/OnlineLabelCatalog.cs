@@ -13,12 +13,18 @@ namespace Lumyte.Maps.Sample;
 // Tile styles supply only font policy. The legacy profile mode can also freeze a global catalog.
 internal sealed class OnlineLabelCatalog(ParleyTextEngine2D engine, string family, string schema)
 {
+    private const int TileLayoutLimit = 16384;
     private readonly object _gate = new();
     private readonly SortedSet<string> _observedLayers = new(StringComparer.Ordinal);
     private readonly HashSet<(string Layer, string Name)> _seen = [];
     private readonly ConcurrentQueue<(string Layer, string Name)> _pending = new();
     private readonly Dictionary<(string Layer, bool Dense), Dictionary<string, TextLayout2D>> _layouts = [];
     private readonly Dictionary<MapDetail, MapStyle> _styles = [];
+    private readonly Dictionary<(string FontStyle, string Name), Lazy<TextLayout2D>> _tileLayouts = [];
+    private int _hits;
+    private int _warmed;
+    private long _shapeTicks;
+    private int _shapes;
     private MapStyle? _mapLibre;
     private Task<ShapedBatch>? _shaping;
     private int _revision;
@@ -26,11 +32,15 @@ internal sealed class OnlineLabelCatalog(ParleyTextEngine2D engine, string famil
 
     internal bool UseTileLabels { get; init; }
 
+    internal bool PrepareTileLabelsEarly { get; init; }
+
+    internal string TileLabelStatistics => $"Tile labels: shaped={_shapes}, cacheHits={_hits}, warmed={_warmed}, shapingMs={1000.0 * Interlocked.Read(ref _shapeTicks) / Stopwatch.Frequency:F1}";
+
     internal int PreparedNames { get; private set; }
 
     internal double ShapingMilliseconds { get; private set; }
 
-    internal int PendingNames => _pending.Count + (_shaping is null ? 0 : 1);
+    internal int PendingNames => PrepareTileLabelsEarly ? 0 : _pending.Count + (_shaping is null ? 0 : 1);
 
     internal string ObservedLayers
     {
@@ -122,16 +132,30 @@ internal sealed class OnlineLabelCatalog(ParleyTextEngine2D engine, string famil
                     _observedLayers.Add(layer.Name);
                 }
 
-                if (_frozen || UseTileLabels || !IsLabelLayer(layer.Name))
+                if (_frozen || (UseTileLabels && !PrepareTileLabelsEarly) || !IsLabelLayer(layer.Name))
                 {
                     continue;
                 }
 
+                string attributeName = layer.Name == "housenumber" ? "housenumber" : "name";
                 foreach (MapTileFeature feature in layer.Features)
                 {
-                    string attributeName = layer.Name == "housenumber" ? "housenumber" : "name";
-                    string? name = feature.Attributes.FirstOrDefault(attribute => attribute.Name == attributeName).Value as string;
-                    if (string.IsNullOrWhiteSpace(name) || name.Length > 64 || name.Contains('\n') || _seen.Count >= 4096 || !_seen.Add((layer.Name, name)))
+                    if (_seen.Count >= (PrepareTileLabelsEarly ? TileLayoutLimit : 4096))
+                    {
+                        break;
+                    }
+
+                    string? name = null;
+                    foreach (MapTileAttribute attribute in feature.Attributes)
+                    {
+                        if (attribute.Name == attributeName)
+                        {
+                            name = attribute.Value as string;
+                            break;
+                        }
+                    }
+
+                    if (string.IsNullOrWhiteSpace(name) || name.Length > 64 || name.Contains('\n') || !_seen.Add((layer.Name, name)))
                     {
                         continue;
                     }
@@ -233,7 +257,7 @@ internal sealed class OnlineLabelCatalog(ParleyTextEngine2D engine, string famil
     private void AddLabelLayers(List<MapStyleLayer> layers, MapDetail detail)
     {
         bool dense = detail is MapDetail.Dense or MapDetail.MapLibre;
-        MapTileLabelSource? tileLabels = UseTileLabels ? new((layer, name) => ShapeName(layer, name, dense)) : null;
+        MapTileLabelSource? tileLabels = UseTileLabels ? new((layer, name) => TileLayout(layer, name, dense)) : null;
         AddLabels("place", MapLabelPlacement.Point);
         AddLabels("water_name", MapLabelPlacement.Point);
         AddLabels("water_name", MapLabelPlacement.LineCenter);
@@ -262,7 +286,7 @@ internal sealed class OnlineLabelCatalog(ParleyTextEngine2D engine, string famil
             string attribute = layer == "housenumber" ? "housenumber" : "name";
             if (tileLabels is not null)
             {
-                MapTileLabelSource source = attribute == "name" ? tileLabels : new((key, value) => ShapeName(key, value, dense), attribute);
+                MapTileLabelSource source = attribute == "name" ? tileLabels : new((key, value) => TileLayout(key, value, dense), attribute);
                 layers.Add(MapStyleLayer.Labels(layer, MapLabelStyle.ForTile(source, offset, placement, avoidCollisions: true, collisionPadding: padding, repeatDistance: repeat)));
             }
             else if (_layouts.TryGetValue((layer, dense), out Dictionary<string, TextLayout2D>? layouts))
@@ -277,8 +301,16 @@ internal sealed class OnlineLabelCatalog(ParleyTextEngine2D engine, string famil
         long started = Stopwatch.GetTimestamp();
         var layouts = new List<ShapedName>();
         int prepared = 0;
-        while (prepared < 16 && (prepared == 0 || Stopwatch.GetElapsedTime(started).TotalMilliseconds < 5) && _pending.TryDequeue(out (string Layer, string Name) entry))
+        while (prepared < (PrepareTileLabelsEarly ? 512 : 16) && (prepared == 0 || Stopwatch.GetElapsedTime(started).TotalMilliseconds < (PrepareTileLabelsEarly ? 30 : 5)) && _pending.TryDequeue(out (string Layer, string Name) entry))
         {
+            if (PrepareTileLabelsEarly)
+            {
+                _ = TileLayout(entry.Layer, entry.Name, true);
+                Interlocked.Increment(ref _warmed);
+                prepared++;
+                continue;
+            }
+
             foreach (bool dense in new[] { false, true })
             {
                 layouts.Add(new(entry.Layer, entry.Name, dense, ShapeName(entry.Layer, entry.Name, dense)));
@@ -288,6 +320,42 @@ internal sealed class OnlineLabelCatalog(ParleyTextEngine2D engine, string famil
         }
 
         return new(layouts, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+    }
+
+    private TextLayout2D TileLayout(string layer, string name, bool dense)
+    {
+        if (!PrepareTileLabelsEarly || !dense)
+        {
+            return ShapeName(layer, name, dense);
+        }
+
+        // Dense POI, street and house number labels share the same size, paint and font.
+        (string FontStyle, string Name) key = (layer is "place" or "water_name" ? layer : "default", name);
+        Lazy<TextLayout2D>? layout;
+        lock (_tileLayouts)
+        {
+            if (_tileLayouts.TryGetValue(key, out layout))
+            {
+                _hits++;
+            }
+            else if (_tileLayouts.Count < TileLayoutLimit)
+            {
+                layout = new(() => Shape());
+                _tileLayouts.Add(key, layout);
+            }
+        }
+
+        // Never hold the catalog lock while entering the font engine.
+        return layout?.Value ?? Shape();
+
+        TextLayout2D Shape()
+        {
+            long start = Stopwatch.GetTimestamp();
+            TextLayout2D result = ShapeName(layer, name, true);
+            Interlocked.Add(ref _shapeTicks, Stopwatch.GetTimestamp() - start);
+            Interlocked.Increment(ref _shapes);
+            return result;
+        }
     }
 
     private TextLayout2D ShapeName(string layer, string name, bool dense)

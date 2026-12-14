@@ -25,6 +25,10 @@ public sealed record MapTileViewportOptions
     /// over PreviewGeometry and can change antialiasing through intermediate texture sampling.</summary>
     public bool SeparateInitialLabels { get; init; }
 
+    /// <summary>Gets a value indicating whether to composite initial labels into a single GPU tile
+    /// when the rasterizer supports it. Implies SeparateInitialLabels.</summary>
+    public bool CompositeInitialLabels { get; init; }
+
     /// <summary>Gets the number of sequential tile regions admitted per foreground submission.
     /// Each tile waits for a fresh submission. The default is one. Ignored when <see cref="Unpaced"/> is enabled.</summary>
     public int MaxRegionsPerFrame { get; init; } = 1;
