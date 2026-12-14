@@ -42,6 +42,6 @@ var point = new ChartPoint((timestamp - origin).TotalSeconds, 42);
 
 これは折れ線の描画基盤であり、完成したダッシュボード製品ではない。軸ラベル・凡例は外側の Text 等で明示合成する。自動目盛り、hover、zoom 操作、範囲選択、間引き、対数軸、読み上げ用の系列値、画像 export、ネットワーク取得は含まない。
 
-全観測を検査し、表示線分数に比例した記録を作る。Scene Viewport 仮想化への接続はまだ含まない。大規模・高頻度データの性能保証はなく、呼び出し側が保持量を制限する。GPU と各 platform の画素検証は CPU テストとは別に必要となる。
+全観測を検査し、表示線分数に比例した記録を作る。retained scene 経路は Scene 所有 Viewport に接続し、256 線分単位の描画と stroke 込みの Bounds を登録する。同じ X/Y 倍率での pan はカメラだけを変更し、ノード・描画命令を再利用する。倍率・サイズ・系列・stroke の変更は全チャンクを再構築する。配置時の全点走査、末尾更新のみの差分化、間引きは最適化していない。通常 Record／opaque 経路は従来のクリッピングを使う。大規模・高頻度データの性能保証はなく、呼び出し側が保持量を制限する。GPU と各 platform の画素検証は CPU テストとは別に必要となる。
 
 [実行可能な CPU サンプル](../../../samples/Lumyte.UI.Charts.Sample/README.md)は既存 Wrap による折り返しと Signal の X/Y 表示範囲共有を検証する。

@@ -39,9 +39,16 @@ public class LineChartElement : UiElement<ChartWidget>
     }
 
     /// <inheritdoc/>
+    protected override Action<DrawingViewport2D>? CreateViewportContent()
+    {
+        var content = new LineChartSceneContent();
+        return viewport => content.Update(viewport, Widget.Series, Widget.Viewport, ContentSize, Widget.StrokeWidth);
+    }
+
+    /// <inheritdoc/>
     protected override void OnRecord(DrawingCanvas2D canvas)
     {
-        if (ContentSize.X <= 0 || ContentSize.Y <= 0)
+        if (IsRecordingViewportContent || ContentSize.X <= 0 || ContentSize.Y <= 0)
         {
             return;
         }

@@ -193,5 +193,61 @@ public sealed class LineChartTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new UiSurface(LineChart(viewport: new ChartViewport(0, 1, 0, 1), series: new[] { extreme })));
     }
 
+    /// <summary>Scene viewports cull chunks and keep commands and nodes on independent X/Y pans.</summary>
+    [Fact]
+    public void SceneViewportCullsAndReusesChunks()
+    {
+        var range = Signal.Create(new ChartViewport(0, 10, 0, 10));
+        ChartSeries series = Make(Enumerable.Range(0, 1025).Select(i => new ChartPoint(i, 5)).ToArray());
+        using var surface = new UiSurface(LineChart(viewport: range, series: new[] { series }, width: 200, height: 100));
+        surface.SetViewport(new(200, 100));
+        using UiDrawingScene2D adapter = surface.CreateDrawingScene();
+        adapter.Update();
+        using DrawingSnapshot2D before = adapter.Scene.CaptureSnapshot();
+        DrawingSceneEntry2D[] chunks = ((IDrawingSceneSource2D)before).Entries.Where(e => e.Content.Count > 0).ToArray();
+        Assert.Equal(4, chunks.Length);
+        Assert.Single(chunks, e => e.Visible);
+        Assert.All(chunks.Where(e => e.Visible), e => Assert.NotNull(e.ViewportBounds));
+        range.Value = new(600, 610, 0, 10);
+        adapter.Update();
+        using DrawingSnapshot2D after = adapter.Scene.CaptureSnapshot();
+        DrawingSceneEntry2D[] moved = ((IDrawingSceneSource2D)after).Entries.Where(e => e.Content.Count > 0).ToArray();
+        Assert.Single(moved, e => e.Visible);
+        for (int i = 0; i < chunks.Length; i++)
+        {
+            Assert.Equal(chunks[i].Node, moved[i].Node);
+            Assert.Same(chunks[i].Content, moved[i].Content);
+            Assert.Equal(chunks[i].ContentRevision, moved[i].ContentRevision);
+        }
+
+        range.Value = new(600, 610, 100, 110);
+        adapter.Update();
+        using DrawingSnapshot2D hidden = adapter.Scene.CaptureSnapshot();
+        Assert.DoesNotContain(((IDrawingSceneSource2D)hidden).Entries.Where(e => e.Content.Count > 0), e => e.Visible);
+        using UiDrawingScene2D second = surface.CreateDrawingScene();
+        second.Update(); // Independent adapter state must never reuse the first scene's handles.
+    }
+
+    /// <summary>Chunk boundaries preserve gaps and data removal clears scene commands.</summary>
+    [Fact]
+    public void SceneChunksPreserveGapsAndClearData()
+    {
+        ChartPoint[] points = Enumerable.Range(0, 260).Select(i => new ChartPoint(i, i == 256 ? null : 5)).ToArray();
+        var data = Signal.Create<IReadOnlyList<ChartSeries>>(new[] { Make(points) });
+        using var surface = new UiSurface(LineChart(viewport: new ChartViewport(0, 300, 0, 10), series: data, width: 200, height: 100));
+        surface.SetViewport(new(200, 100));
+        using UiDrawingScene2D adapter = surface.CreateDrawingScene();
+        adapter.Update();
+        using (DrawingSnapshot2D snapshot = adapter.Scene.CaptureSnapshot())
+        {
+            Assert.Equal(257, ((IDrawingSceneSource2D)snapshot).Entries.Sum(e => e.Content.Count));
+        }
+
+        data.Value = Array.Empty<ChartSeries>();
+        adapter.Update();
+        using DrawingSnapshot2D empty = adapter.Scene.CaptureSnapshot();
+        Assert.All(((IDrawingSceneSource2D)empty).Entries, e => Assert.Equal(0, e.Content.Count));
+    }
+
     private static ChartSeries Make(ChartPoint[] points) => new("curve", "Curve", points, new(0.2f, 0.6f, 1, 1));
 }
