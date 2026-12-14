@@ -23,6 +23,8 @@ var list = ListBox<int>(items: Enumerable.Range(0, 10000).ToArray(),
     virtualization: new UiItemVirtualization(24, 2));
 ```
 
+ListBox、TreeView、DataGrid の実体化範囲は [Lumyte.Virtualization の固定長項目計算](../../Core/Lumyte.Virtualization/Layouts.md) を共有します。入力中の項目の保持とフォーカス復帰は UI 側で管理します。
+
 ItemExtentは有限かつ正、Overscanは0〜1024です。縦横の固定間隔を使い、可変高さの測定はしません。接続したListBoxElementのBringIntoView(key)は前の項目を構築せず位置を予約し、次のUpdateLayoutで対象範囲を準備します。非同期版は明示dispatcherとモデル世代を検査します。AutomationのSelectOptionAsyncは通常の入力leaseと実際のwindow hitで対象キーを表示してからpointer操作します。
 
 ## 遅延階層

@@ -16,12 +16,14 @@ public sealed class VirtualViewport<TKey, TValue> : IDisposable, IAsyncDisposabl
     private readonly IVirtualContentAccounting<TValue>? _accounting;
     private readonly Dictionary<TKey, Entry> _entries = [];
     private readonly HashSet<Entry> _owned = [];
+    private readonly List<Entry> _worklist = [];
     private VirtualView? _view;
     private object? _continuation;
     private long _generation = long.MinValue;
     private long _sequence;
     private long _residentBytes;
     private long _reservedBytes;
+    private int _activeBuilds;
     private int _phase;
     private bool _queryLimited;
     private bool _disposed;
@@ -81,7 +83,7 @@ public sealed class VirtualViewport<TKey, TValue> : IDisposable, IAsyncDisposabl
         {
             lock (_gate)
             {
-                return _owned.Count(entry => entry.Operation is not null);
+                return _activeBuilds;
             }
         }
     }
@@ -93,7 +95,16 @@ public sealed class VirtualViewport<TKey, TValue> : IDisposable, IAsyncDisposabl
         {
             lock (_gate)
             {
-                return _entries.Values.Count(entry => entry.Content is not null);
+                int ready = 0;
+                foreach (Entry entry in _entries.Values)
+                {
+                    if (entry.Content is not null)
+                    {
+                        ready++;
+                    }
+                }
+
+                return ready;
             }
         }
     }
@@ -118,7 +129,16 @@ public sealed class VirtualViewport<TKey, TValue> : IDisposable, IAsyncDisposabl
     {
         lock (_gate)
         {
-            return _entries.Values.Count(entry => entry.State == state && (!visibleOnly || entry.Visible));
+            int count = 0;
+            foreach (Entry entry in _entries.Values)
+            {
+                if (entry.State == state && (!visibleOnly || entry.Visible))
+                {
+                    count++;
+                }
+            }
+
+            return count;
         }
     }
 
@@ -150,6 +170,16 @@ public sealed class VirtualViewport<TKey, TValue> : IDisposable, IAsyncDisposabl
     /// <returns>A synchronously completed operation; source work continues independently.</returns>
     public ValueTask AdvanceAsync(TimeSpan budget, CancellationToken cancellationToken = default)
     {
+        Advance(budget, cancellationToken);
+        return ValueTask.CompletedTask;
+    }
+
+    /// <summary>Discovers and publishes content and starts work without waiting for producers.</summary>
+    /// <param name="budget">A nonnegative cooperative owner CPU time budget.</param>
+    /// <param name="cancellationToken">Cancels this advancement, preserving shared work.</param>
+    /// <returns>Whether queries, publications or work admission progressed.</returns>
+    public bool Advance(TimeSpan budget, CancellationToken cancellationToken = default)
+    {
         ArgumentOutOfRangeException.ThrowIfLessThan(budget, TimeSpan.Zero);
         cancellationToken.ThrowIfCancellationRequested();
         bool changed = false;
@@ -170,14 +200,28 @@ public sealed class VirtualViewport<TKey, TValue> : IDisposable, IAsyncDisposabl
                     RestartQuery();
                 }
 
-                foreach (Entry entry in _owned.Where(entry => entry.Operation is { IsCompleted: true }).ToArray())
+                if (_activeBuilds > 0)
                 {
-                    if (budget == TimeSpan.Zero || Stopwatch.GetElapsedTime(started) >= budget)
+                    // Collect can retire an entry, so snapshot only completed work before mutation.
+                    foreach (Entry entry in _owned)
                     {
-                        break;
+                        if (entry.Operation is { IsCompleted: true })
+                        {
+                            _worklist.Add(entry);
+                        }
                     }
 
-                    changed |= Collect(entry);
+                    foreach (Entry entry in _worklist)
+                    {
+                        if (Stopwatch.GetElapsedTime(started) >= budget)
+                        {
+                            break;
+                        }
+
+                        changed |= Collect(entry);
+                    }
+
+                    _worklist.Clear();
                 }
 
                 while (_view is not null && _phase < 2 && !_queryLimited && Stopwatch.GetElapsedTime(started) < budget)
@@ -187,36 +231,45 @@ public sealed class VirtualViewport<TKey, TValue> : IDisposable, IAsyncDisposabl
                     changed = true;
                 }
 
-                if (_phase == 2)
+                bool cancelOutside = _activeBuilds != 0 && (_phase == 2 || _queryLimited);
+                bool canAdmit = _activeBuilds < _options.MaxConcurrentBuilds && Stopwatch.GetElapsedTime(started) < budget;
+                if (cancelOutside || canAdmit)
                 {
                     foreach (Entry entry in _entries.Values)
                     {
-                        if (entry.Priority >= 2 && entry.Operation is not null)
+                        if (cancelOutside && entry.Priority >= 2 && entry.Operation is not null)
                         {
                             entry.Cancellation?.Cancel();
+                        }
+                        else if (canAdmit && CanStart(entry))
+                        {
+                            _worklist.Add(entry);
                         }
                     }
                 }
 
-                int active = _owned.Count(entry => entry.Operation is not null);
-                foreach (Entry entry in _entries.Values.Where(entry => entry.Priority < 2 && entry.Operation is null
-                    && entry.Content is null && entry.State != VirtualItemState.Failed).OrderBy(entry => entry.Priority).ThenBy(entry => entry.Sequence).ToArray())
+                if (_worklist.Count > 1)
                 {
-                    if (active >= _options.MaxConcurrentBuilds || Stopwatch.GetElapsedTime(started) >= budget)
+                    _worklist.Sort(static (a, b) => a.Priority != b.Priority ? a.Priority.CompareTo(b.Priority) : a.Sequence.CompareTo(b.Sequence));
+                }
+
+                foreach (Entry entry in _worklist)
+                {
+                    if (_activeBuilds >= _options.MaxConcurrentBuilds || Stopwatch.GetElapsedTime(started) >= budget)
                     {
                         break;
                     }
 
                     cancellationToken.ThrowIfCancellationRequested();
-                    if (!entry.Retired && entry.Priority < 2 && entry.Operation is null && entry.Content is null && entry.State != VirtualItemState.Failed)
+                    if (CanStart(entry))
                     {
                         changed |= Start(entry);
-                        active = _owned.Count(value => value.Operation is not null);
                     }
                 }
             }
             finally
             {
+                _worklist.Clear();
                 _advancing = false;
             }
         }
@@ -234,7 +287,7 @@ public sealed class VirtualViewport<TKey, TValue> : IDisposable, IAsyncDisposabl
             }
         }
 
-        return ValueTask.CompletedTask;
+        return changed;
     }
 
     /// <summary>Looks up reusable content, valid until the next owner mutation unless pinned by a snapshot.</summary>
@@ -277,13 +330,34 @@ public sealed class VirtualViewport<TKey, TValue> : IDisposable, IAsyncDisposabl
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            Entry[] entries = _entries.Values.Where(entry => entry.Visible).OrderBy(entry => entry.Item.Order).ThenBy(entry => entry.Sequence).ToArray();
-            foreach (Entry entry in entries)
+            int count = 0;
+            foreach (Entry entry in _entries.Values)
             {
-                entry.Pins++;
+                if (entry.Visible)
+                {
+                    count++;
+                }
             }
 
-            VirtualVisibleItem<TKey, TValue>[] items = entries.Select(entry => new VirtualVisibleItem<TKey, TValue>(entry.Item, entry.State, entry.Content is { } content ? content.Value : default, entry.Error)).ToArray();
+            Entry[] entries = count == 0 ? [] : new Entry[count];
+            int index = 0;
+            foreach (Entry entry in _entries.Values)
+            {
+                if (entry.Visible)
+                {
+                    entries[index++] = entry;
+                }
+            }
+
+            Array.Sort(entries, static (a, b) => a.Item.Order != b.Item.Order ? a.Item.Order.CompareTo(b.Item.Order) : a.Sequence.CompareTo(b.Sequence));
+            VirtualVisibleItem<TKey, TValue>[] items = count == 0 ? [] : new VirtualVisibleItem<TKey, TValue>[count];
+            for (int i = 0; i < entries.Length; i++)
+            {
+                Entry entry = entries[i];
+                entry.Pins++;
+                items[i] = new(entry.Item, entry.State, entry.Content is { } content ? content.Value : default, entry.Error);
+            }
+
             VirtualBounds[] unresolved = _view is not null && (_phase == 0 || _queryLimited) ? [_view.Visible] : [];
             return new(items, unresolved, () => Release(entries));
         }
@@ -385,6 +459,51 @@ public sealed class VirtualViewport<TKey, TValue> : IDisposable, IAsyncDisposabl
         }
     }
 
+    internal VirtualItemState? StateOf(VirtualItem<TKey> item, out Exception? error)
+    {
+        lock (_gate)
+        {
+            if (_entries.TryGetValue(item.Key, out Entry? entry) && entry.Item.Revision == item.Revision)
+            {
+                error = entry.Error;
+                return entry.State;
+            }
+
+            error = null;
+            return null;
+        }
+    }
+
+    // The result producer holds just its input, even while the owner replaces the demand set.
+    internal VirtualContent<TValue>? AcquireReady(VirtualItem<TKey> item)
+    {
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (!_entries.TryGetValue(item.Key, out Entry? entry) || entry.Item.Revision != item.Revision || entry.Content is not { } content)
+            {
+                return null;
+            }
+
+            entry.Pins++;
+            entry.LastUse = ++_sequence;
+            CacheHits++;
+            return new(content.Value, content.CpuBytes, new Pin(this, entry));
+        }
+    }
+
+    private static bool CanStart(Entry entry) => !entry.Retired && entry.Priority < 2 && entry.Operation is null
+        && entry.Content is null && entry.State != VirtualItemState.Failed;
+
+    private static long Allowance(Entry entry, long available) => entry.Priority == 0 ? available : available / 2;
+
+    private static bool MarkLimited(Entry entry)
+    {
+        bool changed = entry.State != VirtualItemState.BudgetLimited;
+        entry.State = VirtualItemState.BudgetLimited;
+        return changed;
+    }
+
     private void RestartQuery()
     {
         _generation = _layout.Generation;
@@ -408,8 +527,9 @@ public sealed class VirtualViewport<TKey, TValue> : IDisposable, IAsyncDisposabl
             throw new InvalidOperationException("Layout must return bounded, progressing pages.");
         }
 
-        foreach (VirtualItem<TKey> item in page.Items)
+        for (int i = 0; i < page.Items.Count; i++)
         {
+            VirtualItem<TKey> item = page.Items[i];
             if (!item.Bounds.IsValid || item.Key is null)
             {
                 throw new InvalidOperationException("Layout returned invalid bounds or a null key.");
@@ -473,53 +593,72 @@ public sealed class VirtualViewport<TKey, TValue> : IDisposable, IAsyncDisposabl
         }
 
         // Keep one execution slot and half the byte budget available for new visible work.
-        int active = _owned.Count(value => value.Operation is not null);
-        long available = _options.MaxCpuBytes - _residentBytes - _reservedBytes;
-        if (entry.Priority != 0 && (active >= Math.Max(1, _options.MaxConcurrentBuilds - 1) || reservation > available / 2))
+        if (reservation > Allowance(entry, _options.MaxCpuBytes))
         {
-            return false;
+            return MarkLimited(entry);
         }
 
-        if (entry.Priority != 0 && _entries.Values.Any(value => value.Visible && value.State is VirtualItemState.Pending or VirtualItemState.BudgetLimited))
+        if (entry.Priority != 0)
         {
-            return false;
+            if (_activeBuilds >= Math.Max(1, _options.MaxConcurrentBuilds - 1))
+            {
+                return false;
+            }
+
+            foreach (Entry value in _entries.Values)
+            {
+                if (value.Visible && value.State is VirtualItemState.Pending or VirtualItemState.BudgetLimited)
+                {
+                    return false;
+                }
+            }
         }
 
+        long available = Allowance(entry, _options.MaxCpuBytes - _residentBytes - _reservedBytes);
         while (reservation > available && Evict(entry))
         {
-            available = _options.MaxCpuBytes - _residentBytes - _reservedBytes;
+            available = Allowance(entry, _options.MaxCpuBytes - _residentBytes - _reservedBytes);
         }
 
         if (reservation > available)
         {
-            bool changed = entry.State != VirtualItemState.BudgetLimited;
-            entry.State = VirtualItemState.BudgetLimited;
-            return changed;
+            return MarkLimited(entry);
         }
 
+        BeginBuild(entry, reservation);
+        return true;
+    }
+
+    private void BeginBuild(Entry entry, long reservation)
+    {
         entry.Reservation = reservation;
         _reservedBytes += reservation;
         entry.Cancellation = new();
-        var context = new VirtualBuildContext(reservation, bytes => ReserveAdditional(entry, bytes));
+        CancellationToken token = entry.Cancellation.Token;
+        var context = new VirtualBuildContext(reservation, bytes => ReserveAdditional(entry, token, bytes));
         entry.State = VirtualItemState.Pending;
         try
         {
-            entry.Operation = _source.PrepareAsync(entry.Item, context, entry.Cancellation.Token).AsTask();
+            entry.Operation = _source.PrepareAsync(entry.Item, context, token).AsTask();
         }
         catch (Exception error)
         {
             entry.Operation = Task.FromException<VirtualContent<TValue>>(error);
         }
 
+        _activeBuilds++;
         Builds++;
-        return true;
     }
 
-    private bool ReserveAdditional(Entry entry, long bytes)
+    private bool ReserveAdditional(Entry entry, CancellationToken token, long bytes)
     {
         lock (_gate)
         {
-            if (_disposed || entry.Retired || bytes > _options.MaxCpuBytes - _residentBytes - _reservedBytes)
+            long available = _options.MaxCpuBytes - _residentBytes - _reservedBytes;
+
+            // Apply the same preload headroom to the whole request even when it grows in stages.
+            if (_disposed || entry.Retired || token.IsCancellationRequested || entry.Cancellation?.Token != token
+                || bytes > available || entry.Reservation + bytes > Allowance(entry, available + entry.Reservation))
             {
                 return false;
             }
@@ -538,13 +677,15 @@ public sealed class VirtualViewport<TKey, TValue> : IDisposable, IAsyncDisposabl
         }
 
         entry.Operation = null;
+        _activeBuilds--;
         _reservedBytes -= entry.Reservation;
         try
         {
             VirtualContent<TValue> result = operation.GetAwaiter().GetResult();
-            if (entry.Retired || _disposed)
+            if (entry.Retired || _disposed || entry.Cancellation!.IsCancellationRequested)
             {
                 result.Dispose();
+                entry.State = VirtualItemState.Pending;
             }
             else if (result.CpuBytes < 0 || result.CpuBytes > entry.Reservation)
             {
@@ -585,6 +726,12 @@ public sealed class VirtualViewport<TKey, TValue> : IDisposable, IAsyncDisposabl
                 Publications++;
             }
         }
+        catch (VirtualBuildContext.ReservationDeniedException denied)
+        {
+            // Keep the larger estimate across pumps so a denied build cannot spin every frame.
+            entry.Estimate = denied.Bytes;
+            entry.State = VirtualItemState.BudgetLimited;
+        }
         catch (OperationCanceledException) when (entry.Cancellation!.IsCancellationRequested)
         {
             entry.State = VirtualItemState.Pending;
@@ -600,6 +747,10 @@ public sealed class VirtualViewport<TKey, TValue> : IDisposable, IAsyncDisposabl
             entry.Cancellation?.Dispose();
             entry.Cancellation = null;
             Cleanup(entry);
+            if (!_disposed && _queryLimited)
+            {
+                RestartQuery();
+            }
         }
 
         return true;
@@ -607,10 +758,21 @@ public sealed class VirtualViewport<TKey, TValue> : IDisposable, IAsyncDisposabl
 
     private bool Evict(Entry? requester)
     {
-        Entry? candidate = _entries.Values.Where(entry => !ReferenceEquals(entry, requester) && entry.Pins == 0
-            && entry.Operation is null && !entry.Visible && (requester is null || entry.Content is not null)
-            && (requester?.Priority == 0 || _phase == 0 || entry.Priority >= 2))
-            .OrderByDescending(entry => entry.Priority).ThenBy(entry => entry.LastUse).FirstOrDefault();
+        Entry? candidate = null;
+        foreach (Entry entry in _entries.Values)
+        {
+            if (ReferenceEquals(entry, requester) || entry.Pins != 0 || entry.Operation is not null || entry.Visible
+                || (requester is not null && entry.Content is null) || (requester?.Priority != 0 && _phase != 0 && entry.Priority < 2))
+            {
+                continue;
+            }
+
+            if (candidate is null || entry.Priority > candidate.Priority || (entry.Priority == candidate.Priority && entry.LastUse < candidate.LastUse))
+            {
+                candidate = entry;
+            }
+        }
+
         if (candidate is null)
         {
             return false;
@@ -629,7 +791,7 @@ public sealed class VirtualViewport<TKey, TValue> : IDisposable, IAsyncDisposabl
         Cleanup(entry);
     }
 
-    private void Release(Entry[] entries)
+    private void Release(ReadOnlySpan<Entry> entries)
     {
         lock (_gate)
         {
@@ -670,6 +832,11 @@ public sealed class VirtualViewport<TKey, TValue> : IDisposable, IAsyncDisposabl
         }
 
         _owned.Remove(entry);
+    }
+
+    private sealed class Pin(VirtualViewport<TKey, TValue> viewport, Entry entry) : IDisposable
+    {
+        public void Dispose() => viewport.Release([entry]);
     }
 
     private sealed class Entry(VirtualItem<TKey> item, long sequence)

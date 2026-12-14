@@ -55,6 +55,57 @@ public sealed class VirtualViewportTests
         Assert.True(viewport.TryGetReady("b", out _));
     }
 
+    /// <summary>Growing a preload in steps cannot consume the allowance for newly visible work.</summary>
+    [Fact]
+    public void PreloadGrowthRespectsVisibleHeadroom()
+    {
+        var source = new Source();
+        using VirtualViewport<string, string> viewport = Create(new([Item("a", 0), Item("b", 1)]), source);
+        viewport.Update(new(new(0, 0, 1, 1), new(0, 0, 2, 1), new(0, 0, 2, 1)));
+        Assert.True(viewport.Advance(TimeSpan.FromSeconds(1)));
+        source.Complete(0);
+        Advance(viewport);
+        VirtualBuildContext context = source.Requests[1].Context;
+        context.EnsureReservation(30);
+        context.EnsureReservation(20);
+        Assert.True(context.TryReserveAdditional(15));
+        Assert.Equal(45, context.ReservationBytes);
+        Assert.False(context.TryReserveAdditional(1));
+        source.Complete(1);
+        Advance(viewport);
+        Assert.Equal(0, viewport.ReservedBytes);
+        Assert.False(context.TryReserveAdditional(1));
+        Assert.False(viewport.Advance(TimeSpan.FromSeconds(1)));
+    }
+
+    /// <summary>Denied growth remembers its required charge and can retry automatically on visibility.</summary>
+    [Fact]
+    public void BudgetLimitedPreloadRetriesOnceWhenVisible()
+    {
+        var source = new Source { RequiredBytes = key => key == "b" ? 46 : 10 };
+        using VirtualViewport<string, string> viewport = Create(new([Item("a", 0), Item("b", 1)]), source);
+        viewport.Update(new(new(0, 0, 1, 1), new(0, 0, 2, 1), new(0, 0, 2, 1)));
+        Advance(viewport);
+        source.Complete(0);
+        Advance(viewport);
+        for (int step = 0; step < 10; step++)
+        {
+            Advance(viewport);
+        }
+
+        Assert.Equal(VirtualItemState.BudgetLimited, viewport.GetState("b"));
+        Assert.Equal(2, viewport.Builds);
+        Assert.Equal(0, viewport.ReservedBytes);
+        viewport.Update(View(1));
+        Advance(viewport);
+        Assert.Equal(46, viewport.ReservedBytes);
+        Assert.Equal(3, viewport.Builds);
+        source.Complete(1);
+        Advance(viewport);
+        Assert.Equal(VirtualItemState.Ready, viewport.GetState("b"));
+        Assert.Equal(0, viewport.ReservedBytes);
+    }
+
     /// <summary>A content revision replaces a running request and disposes its late result.</summary>
     [Fact]
     public void LateOldRevisionCannotPublish()
@@ -337,12 +388,19 @@ public sealed class VirtualViewportTests
 
         internal long Estimate { get; init; } = 10;
 
+        internal Func<string, long>? RequiredBytes { get; init; }
+
         internal int Disposals { get; set; }
 
         public long EstimateCpuBytes(VirtualItem<string> item) => Estimate;
 
         public ValueTask<VirtualContent<string>> PrepareAsync(VirtualItem<string> item, VirtualBuildContext context, CancellationToken cancellationToken)
         {
+            if (RequiredBytes is { } required)
+            {
+                context.EnsureReservation(required(item.Key));
+            }
+
             var request = new Request(item.Key, context, cancellationToken);
             Requests.Add(request);
             return new(request.Completion.Task);
