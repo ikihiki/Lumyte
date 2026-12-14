@@ -38,18 +38,27 @@ public sealed class HostedRetainedPixelTests
         using IGraphicsTexture target = device.CreateTexture(new() { Width = 64, Height = 48, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.RenderAttachment | TextureUsage.CopySource });
         using IGraphicsTextureView view = target.CreateView();
         using var renderer = new UiImageLayerRenderer(device);
-        using IUiDrawingPreview preview = renderer.Capture([
+        UiHostedDrawingSource.LayerPlacement[] placements =
+        [
             new(new Layer(first.View.Texture, bounds), 1, Matrix3x2.Identity, new(5, 2, 30, 36)),
             new(new Layer(second.View.Texture, bounds), 2, Matrix3x2.Identity, new(15, 12, 25, 27)),
-        ]);
+        ];
         var color = new BarrierScope(PipelineStage.ColorOutput, ResourceAccess.ColorWrite);
         var transition = new TextureBarrierDesc { Texture = target, Range = new(0, 1, 0, 1), BeforeState = TextureState.Undefined, AfterState = TextureState.ColorAttachment, Before = default, After = color };
-        UiPreviewSubmit? submit = await preview.PrepareAsync(snapshot, new() { View = view }, transition);
-        Assert.NotNull(submit);
-        using var frame = new UiHostPresenter.Frame(Guid.NewGuid());
-        await frame.SubmitPreviewAsync(submit);
-        await frame.DrainAsync();
-        preview.OnFrameSubmitted();
+
+        // Record, populate the retained raster and finally reuse it during composition.
+        for (int i = 0; i < 3; i++)
+        {
+            using IUiDrawingPreview preview = renderer.Capture(placements);
+            UiPreviewSubmit? submit = await preview.PrepareAsync(snapshot, new() { View = view }, transition);
+            Assert.NotNull(submit);
+            using var frame = new UiHostPresenter.Frame(Guid.NewGuid());
+            await frame.SubmitPreviewAsync(submit);
+            await frame.DrainAsync();
+            preview.OnFrameSubmitted();
+            transition = transition with { BeforeState = TextureState.ColorAttachment, Before = color };
+        }
+
         using IGraphicsBuffer<byte> readback = device.CreateBuffer<byte>(new() { Count = 64 * 48 * 4, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback });
         using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
         commands.Barrier(transition with { BeforeState = TextureState.ColorAttachment, AfterState = TextureState.CopySource, Before = color, After = new(PipelineStage.Copy, ResourceAccess.CopyRead) });

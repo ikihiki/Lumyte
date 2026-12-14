@@ -1,6 +1,8 @@
 using System.Numerics;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Direct3D12;
+using Lumyte.Graphics.Vulkan;
+using Lumyte.Graphics.Wgpu;
 using Lumyte.Maps.UI;
 using Lumyte.Memory;
 using Lumyte.Resources;
@@ -19,6 +21,31 @@ public sealed partial class MapRecordingTests
     public async Task TiledMapLayersSurviveHostTransferAsync()
     {
         using var device = Direct3D12Device.Create(new() { EnableDebugLayer = true });
+        await CheckTransferAsync(device);
+    }
+
+    /// <summary>Exercises the same public tiled view on Vulkan.</summary>
+    /// <returns>Completion of the host transfer.</returns>
+    [MapGpuFact]
+    [Trait("Execution", "Gpu")]
+    public async Task VulkanTiledMapLayersSurviveHostTransferAsync()
+    {
+        using var device = VulkanDevice.Create();
+        await CheckTransferAsync(device);
+    }
+
+    /// <summary>Exercises the same public tiled view on WebGPU.</summary>
+    /// <returns>Completion of the host transfer.</returns>
+    [MapGpuFact]
+    [Trait("Execution", "Gpu")]
+    public async Task WgpuTiledMapLayersSurviveHostTransferAsync()
+    {
+        using var device = WgpuDevice.Create();
+        await CheckTransferAsync(device);
+    }
+
+    private static async Task CheckTransferAsync(IGraphicDevice device)
+    {
         await using var memory = new MemoryManager();
         await using var manager = new ResourceManager("map-host-transfer", new Source(), [new Stage(false)], memory, new Runtime());
         await using MapSession first = CreateMap();

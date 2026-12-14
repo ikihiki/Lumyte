@@ -231,7 +231,21 @@ MapのCPU内容cacheは、既定で汎用の仮想viewportを使う。`LUMYTE_VI
 
 このモードで `--navigation-check <directory>` と `LUMYTE_MAP_CACHE_REVISIT=1` を併用すると、960 論理ピクセルの往復時に復路で可視タイルの再描画が増えていないことを検査します。先読みの開始は別に扱います。各地点の画像と可視タイルの情報は指定先の PNG と `navigation.json` に保存されます。
 
-Windowsでは`LUMYTE_UI_GRAPHICS_BACKEND=Direct3D12`で実ウィンドウのDirectX12提示を選べる。`--profile-input <output.json>`の`desktopFrames`はUIプロファイルの実測時間を保存する。stage 8は描画・提示・完了待ち、9は描画準備（Scene描画とGPU完了待ちを含む）、13はPresent呼び出し、14は提示用submission待ち、15はimage release待ちを表す。CPU専用時間や表示器の走査完了時刻ではない。`LUMYTE_MAP_INPUT_STEPS`と`LUMYTE_MAP_INPUT_IDLE_SECONDS`で入力数と静止秒数を変更できる（既定60回・2秒）。
+### デスクトップのバックエンド比較
+
+Windows では `Direct3D12`、`Vulkan`、`Wgpu` を同じ `MapView` と診断入力で比較できます。Linux X11 では `Vulkan` と `Wgpu` が選択できます。指定がなければ `Wgpu` です。
+
+```powershell
+$env:LUMYTE_UI_GRAPHICS_BACKEND = 'Vulkan'
+$env:LUMYTE_MAP_INPUT_STEPS = '240'
+$env:LUMYTE_MAP_INPUT_IDLE_SECONDS = '7'
+$env:LUMYTE_MAP_DESKTOP_DIAGNOSTICS = 'frames-vulkan.jsonl'
+dotnet run --project samples/Lumyte.Maps.Sample -c Release -- desktop --openfreemap --font C:/Windows/Fonts/NotoSansJP-VF.ttf --map-detail Dense --scene-viewport --profile-input input-vulkan.json
+```
+
+比較ごとに出力先を変えます。準備済みの表示だけを比較するときは、ドラッグ中に `visibleResults` がすべて揃い、`MapPreparationBuilds` が増えていないことを確認します。入力ログの `samples` にある最初と最後の `DispatchedTimestamp` の間で、フレームの `snapshotTimestamp` の差を `timestampFrequency` で秒に換算します。この間隔は UI のフレーム取得間隔です。画像レイヤーの `totalMilliseconds` はフレーム取得から描画完了までの経過時間で、CPU 準備と GPU 待ちを含みます。
+
+`--profile-input <output.json>`の`desktopFrames`はUIプロファイルの実測時間を保存する。stage 8は描画・提示・完了待ち、9は描画準備（Scene描画とGPU完了待ちを含む）、13はPresent呼び出し、14は提示用submission待ち、15はimage release待ちを表す。CPU専用時間や表示器の走査完了時刻ではない。`LUMYTE_MAP_INPUT_STEPS`と`LUMYTE_MAP_INPUT_IDLE_SECONDS`で入力数と静止秒数を変更できる（既定60回・2秒）。
 
 ```csharp
 using DrawingRenderer2D renderer = new DrawingPipelineBuilder2D()

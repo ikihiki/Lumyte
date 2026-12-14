@@ -280,21 +280,20 @@ internal sealed class UiImageLayerRenderer : IDisposable
 
     private sealed class Segment : IDisposable
     {
-        private readonly DrawingScenePlacementCache2D _cache = new();
         private readonly DrawingScene2D _scene = new();
-        private readonly DrawingNodeId2D _node;
+        private readonly List<(DrawingNodeId2D Node, DrawingScenePlacementCache2D Cache)> _nodes = [];
+        private readonly DrawingSceneEntry2D[] _single = new DrawingSceneEntry2D[1];
 
         internal Segment(GraphicsPipelineSession session)
         {
             Renderer = new DrawingPipelineBuilder2D().CacheComponentSelection().Use(DrawingPipelineComponents2D.GpuScanline).UsePreparedContent().Build(session);
-            _node = _scene.Insert(_scene.Root, 0, new DrawList2D([]));
         }
 
         internal DrawingRenderer2D Renderer { get; }
 
         internal List<DrawingSceneEntry2D> Entries { get; } = [];
 
-        internal bool Changed => _cache.Changed;
+        internal bool Changed { get; private set; }
 
         internal bool HasContent { get; private set; }
 
@@ -306,10 +305,32 @@ internal sealed class UiImageLayerRenderer : IDisposable
 
         internal DrawingSceneReadLease2D Record()
         {
-            DrawList2D drawing = _cache.Get(Entries);
-            if (_cache.Changed)
+            // A background rectangle must not force sibling glyph outlines into
+            // the generic fragment path. Keep each element's recording intact.
+            Changed = _nodes.Count != Entries.Count;
+            while (_nodes.Count > Entries.Count)
             {
-                _scene.ReplaceContent(_node, drawing);
+                _scene.Remove(_nodes[^1].Node);
+                _nodes.RemoveAt(_nodes.Count - 1);
+            }
+
+            for (int index = 0; index < Entries.Count; index++)
+            {
+                _single[0] = Entries[index];
+                if (index == _nodes.Count)
+                {
+                    var cache = new DrawingScenePlacementCache2D();
+                    _nodes.Add((_scene.Insert(_scene.Root, index, cache.Get(_single)), cache));
+                    continue;
+                }
+
+                (DrawingNodeId2D node, DrawingScenePlacementCache2D placement) = _nodes[index];
+                DrawList2D drawing = placement.Get(_single);
+                if (placement.Changed)
+                {
+                    _scene.ReplaceContent(node, drawing);
+                    Changed = true;
+                }
             }
 
             HasContent = true;
