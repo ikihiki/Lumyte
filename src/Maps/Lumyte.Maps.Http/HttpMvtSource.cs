@@ -9,6 +9,7 @@ namespace Lumyte.Maps.Http;
 /// <summary>Native bounded source with shared revision/snapshot cache, conditional revalidation and no disk storage.</summary>
 public sealed class HttpMvtSource : IResourceSource, IAsyncDisposable
 {
+    private const int ScratchSize = 8192;
     private readonly HttpMvtRegistration _registration;
     private readonly HttpClient _client;
     private readonly bool _ownsClient;
@@ -19,6 +20,11 @@ public sealed class HttpMvtSource : IResourceSource, IAsyncDisposable
     private readonly SemaphoreSlim _serial = new(1, 1);
     private readonly CancellationTokenSource _stop = new();
     private readonly TaskCompletionSource _drained = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    // The serial gate protects both buffers through the last awaited body read.
+    // A receive buffer transferred to a cached entry is never used for reads again.
+    private byte[]? _receive;
+    private byte[]? _drain;
     private int _admitted;
     private long _resident;
     private bool _stopped;
@@ -121,6 +127,8 @@ public sealed class HttpMvtSource : IResourceSource, IAsyncDisposable
                 }
 
                 _cache.Clear();
+                _receive = null;
+                _drain = null;
             }
 
             if (_ownsClient)
@@ -187,6 +195,7 @@ public sealed class HttpMvtSource : IResourceSource, IAsyncDisposable
                 return Pin(previous, pin);
             }
 
+            long spareBytes;
             lock (_sync)
             {
                 EvictFor(policy.BufferReservation, id);
@@ -197,9 +206,12 @@ public sealed class HttpMvtSource : IResourceSource, IAsyncDisposable
 
                 reservation = policy.BufferReservation;
                 _resident += reservation;
+
+                // Until this fetch finishes other operations can only release pins.
+                spareBytes = policy.MaxResidentBytes - _resident;
             }
 
-            Entry next = await FetchAsync(uri, previous, linked.Token);
+            Entry next = await FetchAsync(uri, previous, spareBytes, linked.Token);
             linked.Token.ThrowIfCancellationRequested();
             lock (_sync)
             {
@@ -269,14 +281,13 @@ public sealed class HttpMvtSource : IResourceSource, IAsyncDisposable
 
     private void EvictFor(long bytes, ResourceId protectedId)
     {
-        foreach (ResourceId key in _cache.Keys.ToArray())
+        foreach ((ResourceId key, Entry entry) in _cache)
         {
             if (_resident <= _registration.Policy.MaxResidentBytes - bytes)
             {
                 break;
             }
 
-            Entry entry = _cache[key];
             if (key == protectedId || entry.Pins != 0)
             {
                 continue;
@@ -288,7 +299,7 @@ public sealed class HttpMvtSource : IResourceSource, IAsyncDisposable
         }
     }
 
-    private async Task<Entry> FetchAsync(Uri initial, Entry? cached, CancellationToken cancellationToken)
+    private async Task<Entry> FetchAsync(Uri initial, Entry? cached, long spareBytes, CancellationToken cancellationToken)
     {
         HttpMvtPolicy policy = _registration.Policy;
         Uri uri = initial;
@@ -389,12 +400,21 @@ public sealed class HttpMvtSource : IResourceSource, IAsyncDisposable
                 throw new InvalidDataException("Unsupported tile content type.");
             }
 
-            string[] encodings = response.Content.Headers.ContentEncoding.ToArray();
-            string? encoding = encodings.FirstOrDefault();
+            string? encoding = null;
+            foreach (string value in response.Content.Headers.ContentEncoding)
+            {
+                if (encoding is not null)
+                {
+                    throw new InvalidDataException("Unsupported transport content encoding.");
+                }
+
+                encoding = value;
+            }
+
             encoding = string.Equals(encoding, "gzip", StringComparison.OrdinalIgnoreCase) ? "gzip"
                 : string.Equals(encoding, "br", StringComparison.OrdinalIgnoreCase) ? "br"
                 : string.Equals(encoding, "identity", StringComparison.OrdinalIgnoreCase) ? "identity" : encoding;
-            if (encodings.Length > 1 || encoding is not (null or "gzip" or "br" or "identity"))
+            if (encoding is not (null or "gzip" or "br" or "identity"))
             {
                 throw new InvalidDataException("Unsupported transport content encoding.");
             }
@@ -413,9 +433,16 @@ public sealed class HttpMvtSource : IResourceSource, IAsyncDisposable
                 "br" => new BrotliStream(counted, CompressionMode.Decompress, leaveOpen: true),
                 _ => counted,
             };
-            byte[] buffer = new byte[policy.MaxExpandedBytes + 1];
+
+            // Identity responses can go straight into their final array. The drain
+            // below still counts any bytes in excess of the declared length.
+            bool direct = ReferenceEquals(expanded, counted) && declared is long size
+                && size <= policy.MaxExpandedBytes - ScratchSize && (_receive is null || size <= spareBytes);
+            byte[] buffer = direct
+                ? new byte[(int)declared!.Value]
+                : (_receive ??= new byte[policy.MaxExpandedBytes + 1]);
             int length = 0;
-            while (true)
+            while (length < buffer.Length)
             {
                 int read = await expanded.ReadAsync(buffer.AsMemory(length), cancellationToken);
                 if (read == 0)
@@ -431,12 +458,12 @@ public sealed class HttpMvtSource : IResourceSource, IAsyncDisposable
             }
 
             // Drain at most wire cap+1, detecting false lengths and trailing transport data.
-            byte[] scratch = new byte[8192];
+            byte[] scratch = _drain ??= new byte[ScratchSize];
             while (await counted.ReadAsync(scratch, cancellationToken) != 0)
             {
             }
 
-            if (declared is not null && declared != counted.Count)
+            if ((direct && length != buffer.Length) || (declared is not null && declared != counted.Count))
             {
                 throw new InvalidDataException("Wire length differs from Content-Length.");
             }
@@ -446,6 +473,20 @@ public sealed class HttpMvtSource : IResourceSource, IAsyncDisposable
             if (etag?.Length > 1024)
             {
                 throw new InvalidDataException("ETag metadata exceeds capacity.");
+            }
+
+            if (!direct)
+            {
+                // The reservation covers one maximum-sized buffer. Compact only
+                // when both arrays fit and we save at least one scratch block.
+                if (length <= spareBytes && buffer.Length - length >= ScratchSize)
+                {
+                    buffer = buffer.AsSpan(0, length).ToArray();
+                }
+                else
+                {
+                    _receive = null;
+                }
             }
 
             return new(buffer, length, revision, etag, _time.GetUtcNow() + policy.Freshness, uri);

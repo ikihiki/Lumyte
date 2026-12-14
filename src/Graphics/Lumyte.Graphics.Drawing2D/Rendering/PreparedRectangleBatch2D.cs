@@ -455,7 +455,7 @@ internal sealed class PreparedRectangleBatch2D : IRetainedCommandBatch2D
                 entry.Used = true;
             }
 
-            IRenderEncoder render = commands.BeginRenderPass(new() { ColorAttachments = [new() { View = target, LoadOp = AttachmentLoadOp.Load, StoreOp = AttachmentStoreOp.Store }] });
+            IRenderEncoder render = commands.BeginRenderPass(new() { Label = "drawing2d.rectangles", ColorAttachments = [new() { View = target, LoadOp = AttachmentLoadOp.Load, StoreOp = AttachmentStoreOp.Store }] });
             try
             {
                 render.SetPipeline(_resources.Pipeline);

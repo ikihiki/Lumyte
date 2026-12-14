@@ -62,14 +62,41 @@ internal sealed class DrawingContentProjection2D : IReadOnlyList<DrawingCommand2
     }
 
     private static ClipStack2D Merge(ClipStack2D inherited, ClipStack2D local, Matrix3x2 transform)
-        => local.Elements.Count == 0 ? inherited : new(inherited.Elements.Concat(local.Elements.Select(element => element with { Transform = element.Transform * transform })));
+    {
+        if (local.Elements.Count == 0)
+        {
+            return inherited;
+        }
+
+        if (inherited.Elements.Count == 0 && transform == Matrix3x2.Identity)
+        {
+            return local;
+        }
+
+        return new(Elements(inherited, local, transform));
+
+        static IEnumerable<ClipElement2D> Elements(ClipStack2D outer, ClipStack2D inner, Matrix3x2 matrix)
+        {
+            for (int i = 0; i < outer.Elements.Count; i++)
+            {
+                yield return outer.Elements[i];
+            }
+
+            for (int i = 0; i < inner.Elements.Count; i++)
+            {
+                ClipElement2D element = inner.Elements[i];
+                yield return element with { Transform = element.Transform * matrix };
+            }
+        }
+    }
 
     private void Add(DrawList2D source, Matrix3x2 world, Matrix3x2 placement, Matrix3x2 parent, ClipStack2D inherited, PrecomputedDrawingContent2D? prepared)
     {
+        IReadOnlyList<DrawingCommand2D> commands = source.DirectCommands;
         int first = 0;
-        for (int index = 0; index <= source.DirectCommands.Count; index++)
+        for (int index = 0; index <= commands.Count; index++)
         {
-            if (index < source.DirectCommands.Count && source.DirectCommands[index] is not ContentReferenceCommand2D)
+            if (index < commands.Count && commands[index] is not ContentReferenceCommand2D)
             {
                 continue;
             }
@@ -80,13 +107,14 @@ internal sealed class DrawingContentProjection2D : IReadOnlyList<DrawingCommand2
                 Count = checked(Count + index - first);
             }
 
-            if (index < source.DirectCommands.Count)
+            if (index < commands.Count)
             {
-                var reference = (ContentReferenceCommand2D)source.DirectCommands[index];
+                var reference = (ContentReferenceCommand2D)commands[index];
                 Matrix3x2 outside = reference.State.Transform * world;
                 ClipStack2D clip = Merge(inherited, reference.State.Clip, world);
-                foreach (ContentReferenceCommand2D.Instance instance in reference.Instances)
+                for (int i = 0; i < reference.Instances.Count; i++)
                 {
+                    ContentReferenceCommand2D.Instance instance = reference.Instances[i];
                     Matrix3x2 combined = instance.Transform * outside;
                     ModelValidation2D.Matrix(combined, nameof(source));
                     Add(instance.Content, combined, instance.Transform, outside, clip, instance.Prepared ?? prepared);
@@ -99,7 +127,8 @@ internal sealed class DrawingContentProjection2D : IReadOnlyList<DrawingCommand2
 
     private sealed class Run(DrawList2D source, int first, int count, int offset, Matrix3x2 world, Matrix3x2 placement, Matrix3x2 parent, ClipStack2D inherited, PrecomputedDrawingContent2D? prepared)
     {
-        private readonly Dictionary<DrawingState2D, DrawingState2D> _states = new(ReferenceEqualityComparer.Instance);
+        private DrawingState2D? _firstProjected;
+        private Dictionary<DrawingState2D, DrawingState2D>? _otherStates;
 
         internal int Count => count;
 
@@ -108,23 +137,40 @@ internal sealed class DrawingContentProjection2D : IReadOnlyList<DrawingCommand2
         internal DrawingCommandPlacement2D Place(int index)
         {
             DrawingCommand2D command = source.DirectCommands[first + index];
-            DrawingState2D state;
-            lock (_states)
+            DrawingState2D state = command.State;
+            if (count == 1 || ReferenceEquals(state, source.DirectCommands[first].State))
             {
-                if (!_states.TryGetValue(command.State, out DrawingState2D? cached))
+                // Most glyph runs share one state. Concurrent readers must observe the same snapshot.
+                DrawingState2D? projected = Volatile.Read(ref _firstProjected);
+                if (projected is null)
                 {
-                    Matrix3x2 transform = command.State.Transform * world;
-                    ModelValidation2D.Matrix(transform, nameof(source));
-                    cached = world == Matrix3x2.Identity && inherited.Elements.Count == 0 && prepared is null
-                        ? command.State
-                        : new(transform, Merge(inherited, command.State.Clip, world)) { Precomputation = prepared ?? command.State.Precomputation };
-                    _states.Add(command.State, cached);
+                    projected = Project(state);
+                    projected = Interlocked.CompareExchange(ref _firstProjected, projected, null) ?? projected;
                 }
 
-                state = cached;
+                return new(command, projected, placement, parent);
             }
 
-            return new(command, state, placement, parent);
+            Dictionary<DrawingState2D, DrawingState2D> others = LazyInitializer.EnsureInitialized(ref _otherStates, static () => new Dictionary<DrawingState2D, DrawingState2D>(ReferenceEqualityComparer.Instance));
+            lock (others)
+            {
+                if (!others.TryGetValue(state, out DrawingState2D? projected))
+                {
+                    projected = Project(state);
+                    others.Add(state, projected);
+                }
+
+                return new(command, projected, placement, parent);
+            }
+        }
+
+        private DrawingState2D Project(DrawingState2D state)
+        {
+            Matrix3x2 transform = state.Transform * world;
+            ModelValidation2D.Matrix(transform, nameof(source));
+            return world == Matrix3x2.Identity && inherited.Elements.Count == 0 && prepared is null
+                ? state
+                : state with { Transform = transform, Clip = Merge(inherited, state.Clip, world), Precomputation = prepared ?? state.Precomputation, PreparationTransform = state.PreparationTransform * world };
         }
     }
 }

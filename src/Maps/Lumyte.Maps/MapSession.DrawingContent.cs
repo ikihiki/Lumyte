@@ -151,7 +151,7 @@ public sealed partial class MapSession
             {
                 GlyphPlacement glyph = curved[index];
                 int glyphIndex = cached.GlyphIndices![glyph.Geometry];
-                instances[index] = new(pass == 0 ? cached.Halos![glyphIndex] : cached.Fills![glyphIndex], glyph.Transform);
+                instances[index] = new(pass == 0 ? cached.Halos![glyphIndex] : cached.Fills![glyphIndex], glyph.Transform * Matrix3x2.CreateTranslation(origin));
             }
 
             canvas.DrawContentInstances(instances);
@@ -225,7 +225,7 @@ public sealed partial class MapSession
             }
         }
 
-        if (_stopping || _options.MaxRetainedDrawingCpuBytes == 0 || _viewport.X <= 0 || _viewport.Y <= 0)
+        if (_stopping || HasTileViewport || _options.MaxRetainedDrawingCpuBytes == 0 || _viewport.X <= 0 || _viewport.Y <= 0)
         {
             return;
         }
@@ -536,6 +536,8 @@ public sealed partial class MapSession
         private CachedDrawing BuildTile(DrawingContentPrecomputationOptions2D options, CancellationToken cancellationToken)
         {
             var canvas = new Canvas2D();
+            var builder = new PathBuilder2D();
+            StrokeStyle2D? localStroke = paint!.Stroke is { } stroke ? stroke with { MetricSpace = StrokeMetricSpace2D.ContentParent } : null;
             var paths = new Dictionary<MapTileFeature, Path2D>(ReferenceEqualityComparer.Instance);
             long inputBytes = 256;
             canvas.Begin();
@@ -556,7 +558,12 @@ public sealed partial class MapSession
                         continue;
                     }
 
-                    long charge = 512L + (feature.Paths.Sum(path => (long)path.Points.Length + 1) * 64);
+                    long charge = 512;
+                    foreach (MapTilePath contour in feature.Paths)
+                    {
+                        charge += (contour.Points.Length + 1L) * 64;
+                    }
+
                     if (charge > (Reservation / 2) - inputBytes)
                     {
                         throw new NotSupportedException("Tile command construction exceeds its CPU Reservation.");
@@ -565,36 +572,13 @@ public sealed partial class MapSession
                     inputBytes += charge;
                     if (sharedPaths is null || !sharedPaths.TryGetValue(feature, out Path2D? path))
                     {
-                        var builder = new PathBuilder2D();
-                        foreach (MapTilePath contour in feature.Paths)
-                        {
-                            for (int index = 0; index < contour.Points.Length; index++)
-                            {
-                                MapPoint point = contour.Points[index];
-                                var position = new Vector2((float)(point.X * 512.0 / layer.Extent), (float)(point.Y * 512.0 / layer.Extent));
-                                if (index == 0)
-                                {
-                                    builder.MoveTo(position);
-                                }
-                                else
-                                {
-                                    builder.LineTo(position);
-                                }
-                            }
-
-                            if (feature.GeometryType == MapGeometryType.Polygon)
-                            {
-                                builder.Close();
-                            }
-                        }
-
-                        path = builder.Build(PathOptimizationHints2D.ReuseGeometry | PathOptimizationHints2D.PreferLowPreparationCost);
+                        path = BuildViewportPath(feature, layer.Extent, 0, 0, 512, builder, PathOptimizationHints2D.ReuseGeometry | PathOptimizationHints2D.PreferLowPreparationCost);
                     }
 
                     paths[feature] = path;
-                    if (paint.Stroke is { } stroke)
+                    if (localStroke is not null)
                     {
-                        canvas.StrokePath(path, paint.Paint, stroke with { MetricSpace = StrokeMetricSpace2D.ContentParent });
+                        canvas.StrokePath(path, paint.Paint, localStroke);
                     }
                     else
                     {

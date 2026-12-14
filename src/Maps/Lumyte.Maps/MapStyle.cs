@@ -6,6 +6,8 @@ namespace Lumyte.Maps;
 /// <summary>Immutable schema-bound painter order.</summary>
 public sealed class MapStyle
 {
+    private readonly MapTileLabelSource[] _tileLabelSources;
+
     /// <summary>Initializes a new instance of the <see cref="MapStyle"/> class.</summary>
     /// <param name="schemaId">Exact schema identifier.</param>
     /// <param name="version">Immutable style version.</param>
@@ -27,6 +29,16 @@ public sealed class MapStyle
         Version = version;
         Background = background;
         Layers = Array.AsReadOnly(snapshot);
+        _tileLabelSources = snapshot.Select(layer => layer.Label?.TileSource).OfType<MapTileLabelSource>().Distinct().ToArray();
+    }
+
+    private MapStyle(MapStyle template, MapStyleLayer[] prepared)
+    {
+        SchemaId = template.SchemaId;
+        Version = template.Version;
+        Background = template.Background;
+        Layers = Array.AsReadOnly(prepared);
+        _tileLabelSources = [];
     }
 
     /// <summary>Gets the schema.</summary>
@@ -40,4 +52,20 @@ public sealed class MapStyle
 
     /// <summary>Gets painter order, including separate road casing and interior passes.</summary>
     public IReadOnlyList<MapStyleLayer> Layers { get; }
+
+    internal MapStyle PrepareTile(MapTileContent tile, CancellationToken cancellationToken)
+    {
+        if (_tileLabelSources.Length == 0)
+        {
+            return this;
+        }
+
+        MapStyleLayer[] layers = Layers.ToArray();
+        foreach (MapTileLabelSource source in _tileLabelSources)
+        {
+            source.Prepare(tile, layers, cancellationToken);
+        }
+
+        return new(this, layers);
+    }
 }

@@ -6,7 +6,7 @@ namespace Lumyte.Graphics.Drawing2D;
 
 // Offscreen experimental renderer. Every fill is resolved in painter order;
 // intervening strokes use the existing optimized GPU-patch backend.
-internal sealed class FillMethodRenderer2D : IDisposable
+internal sealed partial class FillMethodRenderer2D : IDisposable
 {
     private readonly IGraphicDevice _device;
     private readonly StrokeMethodRenderer2D? _sharedStroke;
@@ -26,16 +26,13 @@ internal sealed class FillMethodRenderer2D : IDisposable
     private readonly IGraphicsPipeline? _fan;
     private readonly IGraphicsPipeline? _resolve;
     private readonly IGraphicsComputePipeline? _compute;
-    private readonly IGraphicsTexture _output;
-    private readonly IGraphicsTextureView _outputView;
+    private readonly DrawingCaptureTarget2D _capture;
     private readonly IGraphicsTexture? _mask;
     private readonly IGraphicsTextureView? _maskView;
     private readonly IGraphicsTexture? _depth;
     private readonly IGraphicsTextureView? _depthView;
     private readonly IGraphicsSampler? _sampler;
     private readonly IGraphicsBuffer<uint>? _coverage;
-    private readonly IGraphicsBuffer<byte> _readback;
-    private readonly uint _pitch;
     private readonly uint _atlasSize;
     private readonly List<Part> _parts = [];
     private readonly List<ScanlineBatch> _scanlineBatches = [];
@@ -82,13 +79,15 @@ internal sealed class FillMethodRenderer2D : IDisposable
     private int _dataCount;
     private bool _dataPending = true;
 
-    internal FillMethodRenderer2D(IGraphicDevice device, DrawingTargetInfo2D target, FillMethod2D method, bool batchScanline = true, bool retainScanline = true, bool retainRowPlans = false, bool retainStrokePlacements = true, bool retainCpuPreparation = true, FillMethodRenderer2D? shared = null, StrokeMethodRenderer2D? sharedStroke = null)
+    internal FillMethodRenderer2D(IGraphicDevice device, DrawingTargetInfo2D target, FillMethod2D method, bool batchScanline = true, bool retainScanline = true, bool retainRowPlans = false, bool retainStrokePlacements = true, bool retainCpuPreparation = true, FillMethodRenderer2D? shared = null, StrokeMethodRenderer2D? sharedStroke = null, DrawingTilingOptions2D? tiling = null)
     {
         if (target.Description.Width > 2048 || target.Description.Height > 2048)
         {
             throw new NotSupportedException("Fill comparison is bounded to 2048 physical pixels per axis.");
         }
 
+        tiling?.Validate();
+        _tiling = tiling;
         (_device, _target, _method) = (device, target, method);
         _batchScanline = batchScanline;
         _retainCpuPreparation = retainCpuPreparation;
@@ -106,10 +105,7 @@ internal sealed class FillMethodRenderer2D : IDisposable
             }
 
             _strips = shared._strips;
-            _output = shared._output;
-            _outputView = shared._outputView;
-            _readback = shared._readback;
-            _pitch = shared._pitch;
+            _capture = shared._capture;
             _resolve = shared._resolve;
             _compute = shared._compute;
             _coverage = shared._coverage;
@@ -117,11 +113,7 @@ internal sealed class FillMethodRenderer2D : IDisposable
         }
 
         _strips = Pipeline("stroke-strips-vertex", "stroke-strips-fragment");
-        _output = Own(device.CreateTexture(target.Description with { Usage = TextureUsage.RenderAttachment | TextureUsage.CopySource }));
-        _outputView = Own(_output.CreateView());
-        uint alignment = device.GetTextureCopyLayout(target.Description.Format).BytesPerRowAlignment;
-        _pitch = (((target.Description.Width * 4) + alignment - 1) / alignment) * alignment;
-        _readback = Own(device.CreateBuffer<byte>(new() { Count = (ulong)_pitch * target.Description.Height, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback }));
+        _capture = Own(new DrawingCaptureTarget2D(device, target.Description));
         if (method == FillMethod2D.StencilCover)
         {
             _fan = Pipeline("fill-fan", "stroke-white-fragment");
@@ -146,7 +138,7 @@ internal sealed class FillMethodRenderer2D : IDisposable
 
     internal long ProgressiveResidentBytes => DataBytes + _common.Sum(common => common.ResidentBytes);
 
-    internal long ProgressiveCpuBytes => 512L + (_frameData.Capacity * 16L) + (_pendingPlacements.Capacity * 64L)
+    internal long ProgressiveCpuBytes => TilePlanBudgetBytes + 512L + (_frameData.Capacity * 16L) + (_pendingPlacements.Capacity * 64L)
         + (_rowScratch.Capacity * 4L) + (_rowBuckets.Sum(bucket => (long)bucket.Capacity) * 16)
         + (_rowRanges.Sum(bucket => (long)bucket.Capacity) * 16) + (_parts.Capacity * 128L)
         + (_scanlineGeometry?.Bytes ?? 0) + ((_scanlineGeometry?.Data.Capacity ?? 0) * 16L)
@@ -158,17 +150,19 @@ internal sealed class FillMethodRenderer2D : IDisposable
 
     internal long ScratchBytes => _method == FillMethod2D.StencilCover ? (long)_atlasSize * _atlasSize * 5 : (long)(_coverage?.SizeInBytes ?? 0);
 
+    internal IReadOnlyList<StrokeMethodRenderer2D> StrokeBatches => _common;
+
     internal int Candidates { get; private set; }
 
     internal int GeometryCount { get; private set; }
 
-    internal IGraphicsTexture ProgressiveOutput => _output;
+    internal IGraphicsTexture ProgressiveOutput => _capture.Output;
 
-    internal IGraphicsTextureView ProgressiveOutputView => _outputView;
+    internal IGraphicsTextureView ProgressiveOutputView => _capture.View;
 
-    internal IGraphicsBuffer<byte> ProgressiveReadback => _readback;
+    internal IGraphicsBuffer<byte> ProgressiveReadback => _capture.Readback;
 
-    internal uint ProgressivePitch => _pitch;
+    internal uint ProgressivePitch => _capture.Pitch;
 
     public void Dispose()
     {
@@ -218,6 +212,7 @@ internal sealed class FillMethodRenderer2D : IDisposable
 
     internal void CompleteSceneFrame()
     {
+        CompleteCoverageCache();
         foreach (StrokeMethodRenderer2D common in _common)
         {
             common.CompleteSceneFrame();
@@ -241,38 +236,39 @@ internal sealed class FillMethodRenderer2D : IDisposable
 
     internal async Task RecordPreparedAsync(IGraphicsCommandBuffer commands, IGraphicsTextureView view, Matrix3x2 presentation, ScissorRect? clip = null)
     {
+        if (!ReferenceEquals(_coverageWaveCommands, commands))
+        {
+            ResetCoverageStatistics();
+        }
+
         if (clip is { Width: 0 } or { Height: 0 })
         {
+            // A skipped retry must not publish masks from a discarded command buffer.
+            if (!ReferenceEquals(_coverageCommands, commands))
+            {
+                _coverageCommands = null;
+            }
+
             return;
         }
 
         _presentationClip = clip;
         _frameOutputView = view;
         _presentation = presentation;
-        if (_geometryCopyCount != 0)
-        {
-            var read = new BarrierScope(PipelineStage.ComputeShader, ResourceAccess.ShaderRead);
-            var write = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyWrite);
-            commands.Barrier(new BufferBarrierDesc<Vector4> { Buffer = _geometryData!.SliceElements(0, _geometryData.Count), Before = _geometryUsed ? read : default, After = write });
-            commands.CopyBuffer(_geometryUpload!.SliceElements((ulong)_geometryCopyFirst, (ulong)_geometryCopyCount), _geometryData.SliceElements((ulong)_geometryCopyFirst, (ulong)_geometryCopyCount));
-            commands.Barrier(new BufferBarrierDesc<Vector4> { Buffer = _geometryData.SliceElements(0, _geometryData.Count), Before = write, After = read });
-            _geometryUsed = true;
-            _geometryUploaded = _scanlineGeometry!.Data.Count;
-            _geometryCopyCount = 0;
-        }
-
-        if (_dataPending)
-        {
-            commands.CopyBuffer(_upload!.SliceElements(0, (ulong)_dataCount), _data!.SliceElements(0, (ulong)_dataCount));
-            commands.Barrier(new BufferBarrierDesc<Vector4> { Buffer = _data.SliceElements(0, _data.Count), Before = new(PipelineStage.Copy, ResourceAccess.CopyWrite), After = new(PipelineStage.VertexShader | PipelineStage.FragmentShader | PipelineStage.ComputeShader, ResourceAccess.ShaderRead) });
-            _dataPending = false;
-        }
+        RecordPreparedUploads(commands);
 
         await RecordPartsAsync(commands, view).ConfigureAwait(false);
     }
 
+    internal void ResetCoverageStatistics() => CoverageCacheHits = CoverageComputeBatches = CoverageDispatches = 0;
+
     internal void CompletePreparedFrame(IGraphicsSubmission submission)
     {
+        if (_coverageCommands is not null && submission.Status == SubmissionStatus.Completed)
+        {
+            CompleteCoverageCache();
+        }
+
         foreach (StrokeMethodRenderer2D common in _common)
         {
             common.CompleteFrame(submission);
@@ -308,7 +304,11 @@ internal sealed class FillMethodRenderer2D : IDisposable
     {
         long started = Stopwatch.GetTimestamp();
         UploadBytes = 0;
-        _geometryCopyCount = 0;
+        if (_coverageUploads is null || !ReferenceEquals(source, _source))
+        {
+            _geometryCopyCount = 0;
+        }
+
         _geometryMilliseconds = _candidatesMilliseconds = _commonMilliseconds = _buffersMilliseconds = 0;
         _commonPreparation = new(0, 0, 0, 0, 0, false);
         _strokePlacementHits = 0;
@@ -331,8 +331,12 @@ internal sealed class FillMethodRenderer2D : IDisposable
         using IGraphicsCommandBuffer commands = _device.CreateCommandBuffer(new());
         var color = new BarrierScope(PipelineStage.ColorOutput, ResourceAccess.ColorRead | ResourceAccess.ColorWrite);
         var copy = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyRead);
-        commands.Barrier(attachmentBarrier ?? new TextureBarrierDesc { Texture = _output, Range = new(0, 1, 0, 1), BeforeState = _outputUsed ? TextureState.CopySource : TextureState.Undefined, AfterState = TextureState.ColorAttachment, Before = _outputUsed ? copy : default, After = color });
-        if (_geometryCopyCount != 0)
+        commands.Barrier(attachmentBarrier ?? new TextureBarrierDesc { Texture = _capture.Output, Range = new(0, 1, 0, 1), BeforeState = _outputUsed ? TextureState.CopySource : TextureState.Undefined, AfterState = TextureState.ColorAttachment, Before = _outputUsed ? copy : default, After = color });
+        if (_coverageUploads is not null)
+        {
+            RecordPreparedUploads(commands);
+        }
+        else if (_geometryCopyCount != 0)
         {
             var geometryRead = new BarrierScope(PipelineStage.ComputeShader, ResourceAccess.ShaderRead);
             var geometryWrite = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyWrite);
@@ -349,19 +353,19 @@ internal sealed class FillMethodRenderer2D : IDisposable
             commands.Barrier(new BufferBarrierDesc<Vector4> { Buffer = _data.SliceElements(0, _data.Count), Before = new(PipelineStage.Copy, ResourceAccess.CopyWrite), After = new(PipelineStage.VertexShader | PipelineStage.FragmentShader | PipelineStage.ComputeShader, ResourceAccess.ShaderRead) });
         }
 
-        IGraphicsTextureView outputView = _frameOutputView ?? _outputView;
-        IRenderEncoder clear = commands.BeginRenderPass(new() { ColorAttachments = [new() { View = outputView, LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store, ClearValue = new(clearColor.X, clearColor.Y, clearColor.Z, clearColor.W) }] });
+        IGraphicsTextureView outputView = _frameOutputView ?? _capture.View;
+        IRenderEncoder clear = commands.BeginRenderPass(new() { Label = "drawing2d.fill-resolve", ColorAttachments = [new() { View = outputView, LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store, ClearValue = new(clearColor.X, clearColor.Y, clearColor.Z, clearColor.W) }] });
         clear.End();
         await RecordPartsAsync(commands, outputView).ConfigureAwait(false);
 
         if (attachmentBarrier is null)
         {
-            commands.Barrier(new TextureBarrierDesc { Texture = _output, Range = new(0, 1, 0, 1), BeforeState = TextureState.ColorAttachment, AfterState = TextureState.CopySource, Before = color, After = copy });
+            commands.Barrier(new TextureBarrierDesc { Texture = _capture.Output, Range = new(0, 1, 0, 1), BeforeState = TextureState.ColorAttachment, AfterState = TextureState.CopySource, Before = color, After = copy });
         }
 
         if (capturePixels)
         {
-            commands.CopyTextureToBuffer(new() { Texture = _output, Width = _target.Description.Width, Height = _target.Description.Height }, new() { Buffer = _readback.SliceElements(0, _readback.Count), BytesPerRow = _pitch, RowsPerImage = _target.Description.Height });
+            commands.CopyTextureToBuffer(new() { Texture = _capture.Output, Width = _target.Description.Width, Height = _target.Description.Height }, new() { Buffer = _capture.Readback.SliceElements(0, _capture.Readback.Count), BytesPerRow = _capture.Pitch, RowsPerImage = _target.Description.Height });
         }
 
         commands.Finish();
@@ -373,6 +377,7 @@ internal sealed class FillMethodRenderer2D : IDisposable
             await submission.WaitAsync().ConfigureAwait(false);
             submit = Stopwatch.GetElapsedTime(submitting).TotalMilliseconds;
             commands.Dispose();
+            CompleteCoverageCache();
             foreach (StrokeMethodRenderer2D common in _common)
             {
                 common.CompleteFrame(submission);
@@ -384,19 +389,64 @@ internal sealed class FillMethodRenderer2D : IDisposable
         byte[] pixels = [];
         if (capturePixels)
         {
-            await _readback.MapAsync().ConfigureAwait(false);
-            byte[] padded = new byte[_readback.Count];
-            _readback.CopyTo(padded);
-            _readback.Unmap();
+            await _capture.Readback.MapAsync().ConfigureAwait(false);
+            byte[] padded = new byte[_capture.Readback.Count];
+            _capture.Readback.CopyTo(padded);
+            _capture.Readback.Unmap();
             pixels = new byte[_target.Description.Width * _target.Description.Height * 4];
             for (int y = 0; y < _target.Description.Height; y++)
             {
-                padded.AsSpan((int)(y * _pitch), (int)_target.Description.Width * 4).CopyTo(pixels.AsSpan(y * (int)_target.Description.Width * 4));
+                padded.AsSpan((int)(y * _capture.Pitch), (int)_target.Description.Width * 4).CopyTo(pixels.AsSpan(y * (int)_target.Description.Width * 4));
             }
         }
 
         var preparation = new FillMethodPreparation2D(_geometryMilliseconds, _candidatesMilliseconds, _commonMilliseconds, _buffersMilliseconds, changed ? _scanlineGeometry?.Hits ?? 0 : 0, changed ? _scanlineGeometry?.Builds ?? 0 : 0, _scanlineGeometry?.Bytes ?? 0, _geometryCopyCount * 16L, changed ? _dataCount * 16L : 0, changed ? _scanlineGeometry?.RowHits ?? 0 : 0, changed ? _scanlineGeometry?.RowBuilds ?? 0 : 0, _commonPreparation, changed ? _scanlineGeometry?.PlanHits ?? 0 : 0, changed ? _scanlineGeometry?.PlanBuilds ?? 0 : 0, _strokePlacementHits, changed ? _strokeGeometryCache?.Hits ?? 0 : 0, changed ? (_strokeGeometryCache?.Builds ?? 0) + _strokeUncachedBuilds : 0, changed ? _strokeGeometryCache?.PeakBytes ?? 0 : 0, changed ? _scanlineGeometry?.Evictions ?? 0 : 0, changed ? _scanlineGeometry?.Compactions ?? 0 : 0, changed ? (_strokeGeometryCache?.RegionBuilds ?? 0) + _strokeUncachedRegions : 0);
         return new(pixels, prepare, record, submit, frame, UploadBytes, DataBytes, ScratchBytes, GeometryCount, Candidates, preparation);
+    }
+
+    private void RecordPreparedUploads(IGraphicsCommandBuffer commands)
+    {
+        // Multiple waves may share this recording. Keep all inputs pending until
+        // acknowledgment so a replacement command buffer can retry the copies.
+        bool pendingCoverage = _coverageUploads is not null;
+        if (pendingCoverage && ReferenceEquals(_coverageCommands, commands))
+        {
+            return;
+        }
+
+        if (_geometryCopyCount != 0)
+        {
+            var read = new BarrierScope(PipelineStage.ComputeShader, ResourceAccess.ShaderRead);
+            var write = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyWrite);
+            commands.Barrier(new BufferBarrierDesc<Vector4> { Buffer = _geometryData!.SliceElements(0, _geometryData.Count), Before = _geometryUsed ? read : default, After = write });
+            commands.Barrier(new BufferBarrierDesc<Vector4> { Buffer = _geometryUpload!.SliceElements((ulong)_geometryCopyFirst, (ulong)_geometryCopyCount), Before = new(PipelineStage.Host | PipelineStage.Copy, ResourceAccess.HostWrite | ResourceAccess.CopyRead), After = new(PipelineStage.Copy, ResourceAccess.CopyRead) });
+            commands.CopyBuffer(_geometryUpload!.SliceElements((ulong)_geometryCopyFirst, (ulong)_geometryCopyCount), _geometryData.SliceElements((ulong)_geometryCopyFirst, (ulong)_geometryCopyCount));
+            commands.Barrier(new BufferBarrierDesc<Vector4> { Buffer = _geometryData.SliceElements(0, _geometryData.Count), Before = write, After = read });
+            _geometryUsed = true;
+            if (!pendingCoverage)
+            {
+                _geometryUploaded = _scanlineGeometry!.Data.Count;
+                _geometryCopyCount = 0;
+            }
+        }
+
+        if (_dataPending)
+        {
+            if (pendingCoverage)
+            {
+                commands.Barrier(new BufferBarrierDesc<Vector4> { Buffer = _data!.SliceElements(0, _data.Count), Before = new(PipelineStage.VertexShader | PipelineStage.FragmentShader | PipelineStage.ComputeShader, ResourceAccess.ShaderRead), After = new(PipelineStage.Copy, ResourceAccess.CopyWrite) });
+            }
+
+            commands.Barrier(new BufferBarrierDesc<Vector4> { Buffer = _upload!.SliceElements(0, (ulong)_dataCount), Before = new(PipelineStage.Host | PipelineStage.Copy, ResourceAccess.HostWrite | ResourceAccess.CopyRead), After = new(PipelineStage.Copy, ResourceAccess.CopyRead) });
+            commands.CopyBuffer(_upload!.SliceElements(0, (ulong)_dataCount), _data!.SliceElements(0, (ulong)_dataCount));
+            commands.Barrier(new BufferBarrierDesc<Vector4> { Buffer = _data.SliceElements(0, _data.Count), Before = new(PipelineStage.Copy, ResourceAccess.CopyWrite), After = new(PipelineStage.VertexShader | PipelineStage.FragmentShader | PipelineStage.ComputeShader, ResourceAccess.ShaderRead) });
+            _dataPending = pendingCoverage;
+        }
+
+        if (pendingCoverage)
+        {
+            _coverageCommands = commands;
+        }
     }
 
     private async Task RecordPartsAsync(IGraphicsCommandBuffer commands, IGraphicsTextureView outputView)
@@ -439,6 +489,7 @@ internal sealed class FillMethodRenderer2D : IDisposable
 
     private async Task PrepareAsync(DrawList2D source)
     {
+        ClearCoverageCache();
         _strokeGeometryCache?.BeginFrame();
         _strokeUncachedBuilds = _strokeUncachedRegions = 0;
         Matrix3x2 pixels = Matrix3x2.CreateScale(_target.PixelScale) * Matrix3x2.CreateTranslation(-_target.PixelOrigin);
@@ -468,6 +519,7 @@ internal sealed class FillMethodRenderer2D : IDisposable
             _geometryUploaded = 0;
         }
 
+        ResetTilePlan(fillCount);
         _parts.Clear();
         _scanlineBatches.Clear();
         Candidates = GeometryCount = 0;
@@ -604,7 +656,7 @@ internal sealed class FillMethodRenderer2D : IDisposable
                 GeometryCount += edges.Length;
 
                 // Row descriptors are written once at the end of their ordered batch.
-                var candidates = new List<uint>?[retained is null ? (int)tight.W : 0];
+                List<uint>?[] candidates = retained is null ? new List<uint>?[(int)tight.W] : [];
                 for (int index = 0; retained is null && index < edges.Length; index++)
                 {
                     Vector4 edge = edges[index];
@@ -667,35 +719,50 @@ internal sealed class FillMethodRenderer2D : IDisposable
                     }
 
                     int first = retained is null ? data.Count : data.Count * 4;
-                    List<uint>? row;
-                    ScanlineGeometryCache2D.Row? cachedRow = retained is null ? null : _scanlineGeometry!.GetRow(retained, y, transform.M32, retainedRow);
-                    if (cachedRow is not null)
+                    List<uint>? row = null;
+                    ScanlineGeometryCache2D.Row? cachedRow = retained is null ? null : _scanlineGeometry!.GetRow(retained, y, transform.M32, retainedRow, (int)tight.W);
+                    if (cachedRow is { } cached)
                     {
-                        first = cachedRow.First | int.MinValue;
-                        row = null;
+                        first = cached.First | int.MinValue;
                     }
                     else if (retained is not null)
                     {
                         retainedRow.Clear();
                         retained.Candidates(y, y + 1, transform.M32, retainedRow);
                         row = retainedRow;
-                        for (int index = 0; index < row.Count; index += 4)
-                        {
-                            data.Add(Bits(row[index], index + 1 < row.Count ? row[index + 1] : 0, index + 2 < row.Count ? row[index + 2] : 0, index + 3 < row.Count ? row[index + 3] : 0));
-                        }
                     }
-                    else if ((row = candidates[y - (int)tight.Y]) is not null)
+                    else
                     {
-                        foreach (uint edge in row)
-                        {
-                            data.Add(Bits(edge, 0, 0, 0));
-                        }
+                        row = candidates[y - (int)tight.Y];
                     }
 
+                    uint shapeAndRule = ((uint)shape * 2) + (fill.Rule == FillRule2D.EvenOdd ? 1u : 0u);
                     int count = cachedRow?.Count ?? row?.Count ?? 0, padded = 1;
                     if (count > 2048)
                     {
-                        throw new NotSupportedException("GPU scanline comparison supports at most 2048 candidate edges per physical row.");
+                        int masks = data.Count;
+                        FillExperimentGeometry2D.AppendDenseRowMasks(data, retained is null ? data : _scanlineGeometry!.Data, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(row), retained is null ? Vector2.Zero : transform.Translation, tight, bounds, y, fill.Rule);
+                        _rowBuckets[0].Add(Bits(shapeAndRule, (uint)y, (uint)masks, uint.MaxValue));
+                        Candidates += count;
+                        continue;
+                    }
+
+                    if (row is not null)
+                    {
+                        if (retained is not null)
+                        {
+                            for (int index = 0; index < row.Count; index += 4)
+                            {
+                                data.Add(Bits(row[index], index + 1 < row.Count ? row[index + 1] : 0, index + 2 < row.Count ? row[index + 2] : 0, index + 3 < row.Count ? row[index + 3] : 0));
+                            }
+                        }
+                        else
+                        {
+                            foreach (uint edge in row)
+                            {
+                                data.Add(Bits(edge, 0, 0, 0));
+                            }
+                        }
                     }
 
                     while (padded < count)
@@ -704,7 +771,7 @@ internal sealed class FillMethodRenderer2D : IDisposable
                     }
 
                     Candidates += count;
-                    _rowBuckets[BitOperations.Log2((uint)padded)].Add(Bits(((uint)shape * 2) + (fill.Rule == FillRule2D.EvenOdd ? 1u : 0u), (uint)y, (uint)first, (uint)count));
+                    _rowBuckets[BitOperations.Log2((uint)padded)].Add(Bits(shapeAndRule, (uint)y, (uint)first, (uint)count));
                 }
 
                 ScanlineGroup[]? descriptors = _batchScanline ? null : AppendRows();
@@ -779,6 +846,7 @@ internal sealed class FillMethodRenderer2D : IDisposable
         await _upload!.MapAsync().ConfigureAwait(false);
         _upload.CopyFrom(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(data));
         _upload.Unmap();
+        _dataPending = true;
         UploadBytes = (data.Count + (long)_geometryCopyCount) * 16L;
         if (!rebuildResources)
         {
@@ -934,6 +1002,7 @@ internal sealed class FillMethodRenderer2D : IDisposable
 
     private void ClearData()
     {
+        ClearCoverageCache();
         _plan?.Dispose();
         _plan = null;
         _data?.Dispose();
@@ -990,33 +1059,69 @@ internal sealed class FillMethodRenderer2D : IDisposable
             resolve.SetScissor(clip);
         }
 
-        var args = new StrokeResolveArguments2D(_resolveRef!, _maskRef!, _samplerRef!, new(_target.Description.Width, _target.Description.Height), _atlasSize, (uint)part.Shape);
+        var args = new StrokeResolveArguments2D(_resolveRef!, _maskRef!, _samplerRef!, new(_target.Description.Width, _target.Description.Height), new(_atlasSize), (uint)part.Shape);
         _resolveResources!.Draw(resolve, in args, 6, 1);
         resolve.End();
     }
 
     private void RecordScanlineBatch(IGraphicsCommandBuffer commands, ScanlineBatch batch)
     {
-        var read = new BarrierScope(PipelineStage.FragmentShader, ResourceAccess.ShaderRead);
-        var write = new BarrierScope(PipelineStage.ComputeShader, ResourceAccess.ShaderWrite);
-        commands.Barrier(new BufferBarrierDesc<uint> { Buffer = _coverage!.SliceElements(0, _coverage.Count), Before = _coverageState.Used ? read : default, After = write });
-        IComputeEncoder compute = commands.BeginComputePass(new());
-        try
+        CachedCoverage? cached = batch.Coverage;
+        if (cached is { Ready: true })
         {
-            compute.SetPipeline(_compute!);
-            foreach (ScanlineGroup group in batch.Groups)
+            CoverageCacheHits++;
+        }
+        else if (!ReferenceEquals(cached?.RecordedCommands, commands))
+        {
+            var read = new BarrierScope(PipelineStage.VertexShader | PipelineStage.FragmentShader, ResourceAccess.ShaderRead);
+            var write = new BarrierScope(PipelineStage.ComputeShader, ResourceAccess.ShaderRead | ResourceAccess.ShaderWrite);
+            IGraphicsBuffer<uint> coverage = cached?.Buffer ?? _coverage!;
+            bool used = cached?.Used ?? _coverageState.Used;
+            BarrierScope previous = used ? read : default;
+            if (cached is not null)
             {
-                var args = new StrokeComputeArguments2D(_geometryRef ?? _computeRef!, _computeRef!, _coverageWriteRef!, (uint)group.First, (uint)group.Count, (uint)group.Padded, (_scanlineGeometry is null ? 0u : 1u) | (group.Ranged ? 2u : 0u));
-                _computeResources!.Dispatch(compute, in args, Math.Min(65535u, (uint)group.Count), ((uint)group.Count + 65534) / 65535);
+                var copy = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyWrite);
+                commands.Barrier(new BufferBarrierDesc<uint> { Buffer = coverage.SliceElements(0, coverage.Count), Before = previous, After = copy });
+                cached.CopyMetadata(commands);
+                previous = copy;
+            }
+
+            if (cached is null || cached.Layout.HasRasterData)
+            {
+                commands.Barrier(new BufferBarrierDesc<uint> { Buffer = coverage.SliceElements(0, coverage.Count), Before = previous, After = write });
+                IComputeEncoder compute = commands.BeginComputePass(new() { Label = "drawing2d.scanline-batch" });
+                try
+                {
+                    compute.SetPipeline(_compute!);
+                    foreach (ScanlineGroup group in batch.Groups)
+                    {
+                        uint tuning = (_scanlineGeometry is null ? 0u : 1u) | (group.Ranged ? 2u : 0u) | (cached is null ? 0u : 4u);
+                        var args = new StrokeComputeArguments2D(cached is null ? _geometryRef ?? _computeRef! : cached.Geometry ?? cached.FrameWrite!, cached?.FrameWrite ?? _computeRef!, cached?.Write ?? _coverageWriteRef!, (uint)group.First, (uint)group.Count, (uint)group.Padded, tuning);
+                        (cached?.Compute ?? _computeResources!).Dispatch(compute, in args, Math.Min(65535u, (uint)group.Count), ((uint)group.Count + 65534) / 65535);
+                        CoverageDispatches++;
+                    }
+                }
+                finally
+                {
+                    compute.End();
+                }
+
+                previous = write;
+                CoverageComputeBatches++;
+            }
+
+            commands.Barrier(new BufferBarrierDesc<uint> { Buffer = coverage.SliceElements(0, coverage.Count), Before = previous, After = read });
+            if (cached is not null)
+            {
+                cached.Used = true;
+                cached.RecordedCommands = commands;
+            }
+            else
+            {
+                _coverageState.Used = true;
             }
         }
-        finally
-        {
-            compute.End();
-        }
 
-        commands.Barrier(new BufferBarrierDesc<uint> { Buffer = _coverage.SliceElements(0, _coverage.Count), Before = write, After = read });
-        _coverageState.Used = true;
         IRenderEncoder resolve = OutputPass(commands);
         try
         {
@@ -1037,8 +1142,7 @@ internal sealed class FillMethodRenderer2D : IDisposable
                     count++;
                 }
 
-                var args = new StrokeComputeResolveArguments2D(_resolveRef!, _coverageReadRef!, new(_target.Description.Width, _target.Description.Height), (uint)firstShape, _presentation);
-                _resolveResources!.Draw(resolve, in args, 6, (uint)count);
+                DrawCoverageResolve(resolve, (uint)firstShape, (uint)count, cached);
             }
         }
         finally
@@ -1052,7 +1156,7 @@ internal sealed class FillMethodRenderer2D : IDisposable
         var read = new BarrierScope(PipelineStage.FragmentShader, ResourceAccess.ShaderRead);
         var write = new BarrierScope(PipelineStage.ComputeShader, ResourceAccess.ShaderWrite);
         commands.Barrier(new BufferBarrierDesc<uint> { Buffer = _coverage!.SliceElements(0, _coverage.Count), Before = _coverageState.Used ? read : default, After = write });
-        IComputeEncoder compute = commands.BeginComputePass(new());
+        IComputeEncoder compute = commands.BeginComputePass(new() { Label = "drawing2d.fill-compute" });
         compute.SetPipeline(_compute!);
 
         // Tuning carries the shape index; all geometry is already in pixel space.
@@ -1080,14 +1184,13 @@ internal sealed class FillMethodRenderer2D : IDisposable
             resolve.SetScissor(clip);
         }
 
-        var resolveArgs = new StrokeComputeResolveArguments2D(_resolveRef!, _coverageReadRef!, new(_target.Description.Width, _target.Description.Height), (uint)part.Shape, _presentation);
-        _resolveResources!.Draw(resolve, in resolveArgs, 6, 1);
+        DrawCoverageResolve(resolve, (uint)part.Shape, 1);
         resolve.End();
     }
 
-    private IRenderEncoder OutputPass(IGraphicsCommandBuffer commands) => commands.BeginRenderPass(new() { ColorAttachments = [new() { View = _frameOutputView ?? _outputView, LoadOp = AttachmentLoadOp.Load, StoreOp = AttachmentStoreOp.Store }] });
+    private IRenderEncoder OutputPass(IGraphicsCommandBuffer commands) => commands.BeginRenderPass(new() { Label = "drawing2d.fill-resolve", ColorAttachments = [new() { View = _frameOutputView ?? _capture.View, LoadOp = AttachmentLoadOp.Load, StoreOp = AttachmentStoreOp.Store }] });
 
-    private IGraphicsShader Shader(string name) => Own(_device.CreateShader(ShaderArtifact.LoadEmbedded(typeof(Renderer2D).Assembly, $"Lumyte.Drawing2D.{name}.lshader")));
+    private IGraphicsShader Shader(string name) => Own(_device.CreateShader(DrawingShaders2D.Get(name)));
 
     private IGraphicsPipeline Pipeline(string vertex, string fragment) => Own(_device.CreateGraphicsPipeline(new() { VertexShader = Shader(vertex), FragmentShader = Shader(fragment) }));
 
@@ -1098,7 +1201,12 @@ internal sealed class FillMethodRenderer2D : IDisposable
         return value;
     }
 
-    private sealed record ScanlineBatch(int First, int Count, ScanlineGroup[] Groups);
+    private sealed record ScanlineBatch(int First, int Count, ScanlineGroup[] Groups)
+    {
+        internal CachedCoverage? Coverage { get; set; }
+
+        internal ScanlineCoveragePlan2D? CoverageLayout { get; set; }
+    }
 
     private sealed record ScanlineGroup(int Padded, int First, int Count, bool Ranged = false);
 

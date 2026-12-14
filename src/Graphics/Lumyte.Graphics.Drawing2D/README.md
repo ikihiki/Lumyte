@@ -68,6 +68,10 @@ COLRの退化したgradientも表現できます。空のstop列は透明、1 st
 簡略形の単一中心radialのradiusは引き続き正数を要求します。
 Repeat/Reflectで2 stop以上のoffset spanが0なら透明です。
 開始角と終了角が同じsweepは、Padではその角の前後で端色を切り替え、Repeat/Reflectでは透明になります。
+`PaintGraph2D.CoverageMask` は線形画像の赤・緑のいずれかのチャンネルを被覆率として使います。
+`CoverageChannel2D.Red` と `CoverageChannel2D.Green` で塗りと縁などを切り替えられます。
+領域とその余白が描画完了まで固定されている場合は `immutableContent: true` でキャッシュを許可できます。
+
 `PaintGraph2D.DistanceField`はMSDF/MTSDFで任意のpaintをmaskします。
 sourceはsRGBでないRgba8UnormまたはRgba16Floatのatlasとし、0.5を輪郭、値の増加側を内側とします。
 DistanceRangeはsource texelで表す距離の総幅です。MSDFはRGB median、MTSDFは拡大時にRGB median、

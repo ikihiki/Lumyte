@@ -179,7 +179,7 @@ public sealed class GraphicsPipelineContext
 
         var nativeDesc = new RenderPassDesc
         {
-            Label = desc.Label,
+            Label = desc.Label ?? Pass.Name,
             ColorAttachments = colors.Select(color => new RenderColorAttachmentDesc
             {
                 View = CreateTextureView(color.Texture, color.ViewDesc),
@@ -209,7 +209,7 @@ public sealed class GraphicsPipelineContext
     public GraphicsPipelineComputeEncoder BeginComputePass(string? label = null)
     {
         EnsureCanBegin();
-        var encoder = new GraphicsPipelineComputeEncoder(this, _commands.BeginComputePass(new ComputePassDesc { Label = label }));
+        var encoder = new GraphicsPipelineComputeEncoder(this, _commands.BeginComputePass(new ComputePassDesc { Label = label ?? Pass.Name }));
         _encoder = encoder;
         return encoder;
     }

@@ -126,3 +126,84 @@ Drawing2Dのpaint model・shaderの深さ、命令数、geometry budgetは文字
 COLR v1向けの全28合成とgradientの境界条件は[Drawing2D](../Lumyte.Graphics.Drawing2D/README.md)を参照してください。
 
 設計・対応範囲は[GRAPHICS-0024](../../../docs/adr/graphics/GRAPHICS-0024-text-rendering.md)を参照してください。
+
+## 文字所有MTSDFと通常2D命令
+
+`TextDrawingContext2D`がMTSDF生成・atlas・GPU転送を所有します。
+`AdvanceAsync`は完了した生成jobだけを取り込み、上限内の画像領域をまとめて1回の送信で転送します。
+転送元はGPU完了後に再利用します。`UploadedBytes`は画素の合計、`StagingBytes`は行・領域の整列を含む転送元の確保量です。
+`GetDrawing`は`GlyphRun2D`から画像またはpathの通常命令パックを返します。
+glyphはこのTextパッケージの入力であり、2D Rendererには渡しません。
+
+2D側は`DrawingPacketStore2D`の64bit IDと不変命令を保持します。
+`DrawingPipelineComponents2D.PreparedContent`をBuilderで選ぶと、通常の距離場画像を軽量pipelineと保持batchで描画します。
+大文字・距離場で表現できない入力は、通常のpathとしてBuilderの図形部品で描きます。
+互換用`GetDrawing`は未準備文字も一時pathで返します。対話表示には次の非同期準備を使います。
+
+同じcontextの操作は直列に行い、Scene／Rendererの実行と並行して変更しません。
+資源leaseが存続する間はatlasの領域とpaddingを再利用しません。
+生成・画像容量の上限に達した場合はpathで表示し、先行画像を破壊しません。
+
+詳細は[全体設計](../../../docs/design/mtsdf-text-rendering.md)を参照してください。
+
+MTSDFは既定32個の連続したUnicode scalarを範囲単位で生成し、複数の範囲を同じ物理テクスチャに配置します。
+`AtlasPageSize`（既定1024）とデバイス上限・残り予算に合わせてページを確保し、大きい範囲は単独の画像にします。
+`Statistics.Pages`は使用中の物理テクスチャ数です。各ページは同じsamplerを共有します。
+公開済みの範囲は移動せず、予算内に新しい範囲が収まらない場合はpathで描画します。
+被覆画像は塗りと縁の2チャンネルをRG8に格納し、RG8の転送に非対応のデバイスはRGBA8を使います。MTSDFはRGBA8のままです。
+各文字の参照位置は固定セルとscalar indexから計算し、文字ごとのslotは割り当てません。
+合字の正規化ができないshaping結果や大きい文字はpathにします。
+Parleyのplain textでは`NormalizeForMtsdf`でNFC・合字互換分解・任意合字抑制を有効にできます。
+編集offsetやstyled rangeを持つ入力は、この正規化の対象にしません。
+
+### 非同期準備
+
+```csharp
+text.Prepare(run, physicalScale, style); // 範囲要求を保持。同時生成上限を超えても失わない。
+await text.AdvanceAsync(token); // フレーム間に結果回収と容量上限付きGPU転送。
+if (text.TryGetDrawing(run, out DrawList2D? ready, physicalScale, style))
+{
+    viewport.ReplaceContent(node, ready, bounds);
+}
+// 待機できる用途では、準備の進行も含めて取得できる。
+DrawList2D complete = await text.GetDrawingAsync(run, physicalScale, style, token);
+```
+
+`TryGetDrawing` と `GetDrawingAsync` の戻り値は借用です。次に同じコンテキストで命令を作成・公開する前に Scene に登録してください。後から登録する場合は `AcquireDrawingAsync`、準備済みのものだけを保持する場合は `TryAcquireDrawing` を使います。固定・可変サイズのスタイルが返す `PreparedText2D` には `Retain()` があります。
+
+```csharp
+using TextDrawingLease2D lease = await text.AcquireDrawingAsync(run, physicalScale, style, token);
+await text.AdvanceAsync(token);
+viewport.ReplaceContent(node, lease.Content, bounds);
+```
+
+Scene は登録時に自身の参照を確保するので、登録後に呼び出し側のリースを解放できます。
+
+タイルやリスト行ごとに待機と取り消しを分ける場合、同じコンテキストでバッチを作成できます。
+
+```csharp
+using TextDrawingBatch2D batch = text.BeginPreparationBatch();
+foreach (GlyphRun2D item in runs)
+{
+    TextDrawingAdmission2D status = batch.Prepare(item, physicalScale, style);
+    if (status == TextDrawingAdmission2D.QueueFull)
+    {
+        break;
+    }
+}
+
+await batch.CompleteAsync(token);
+```
+
+`Ready` は公開済み、`Queued` は既存の要求との共有を含む受付済み、`QueueFull` は空き待ちです。`CompleteAsync` が待つのはそのバッチで受け付けた要求だけです。取り消しやバッチの破棄で、ほかの利用者がいない未公開の要求を取り下げます。Unicode 範囲の生成や転送とその上限は引き続き共有します。
+
+`MaxRecordings` は待ち行列と公開済みキャッシュそれぞれの上限です。満杯で受け付けられなかった要求や、古い順に退避された命令は `TryGetDrawing` が失敗したときに `GetDrawingAsync` で再要求できます。コンテキスト全体の要求を一括で待つ場合は `await text.CompletePendingDrawingsAsync(token)` を使います。この待機を取り消してもキューは保持されます。
+
+Try取得は生成やGPU転送を始めず、一つでも範囲が未準備ならfalseを返します。
+表現不能・容量不足による恒久pathは準備完了に含めます。
+GetDrawingAsyncの取消は待機を止め、共有範囲の生成は保持します。
+同じcontextへ別の操作を並行発行せず、await完了・取消後に次の操作を行ってください。
+
+SceneのViewportは`QueueContent(node, task, bounds)`で旧内容を保持し、
+`PublishPreparedContent()`で完成済みの通常命令列だけを採用できます。
+Mapは初回にアイコンを表示し、ズーム中は必要な資産が揃うまで以前の地図を拡大・縮小します。

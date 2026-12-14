@@ -44,11 +44,15 @@ public sealed class PreparedDraw2D : IDisposable
             }
 
             _disposed = true;
-            if (_recordSucceeded)
+            foreach (PreparedRecordBatch2D batch in _batches.OfType<PreparedRecordBatch2D>())
             {
-                foreach (PreparedRecordBatch2D batch in _batches.OfType<PreparedRecordBatch2D>())
+                if (_recordSucceeded)
                 {
                     batch.ConfirmCompleted();
+                }
+                else if (!_recorded)
+                {
+                    batch.ReleaseUnusedCapacity();
                 }
             }
 

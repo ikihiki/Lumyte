@@ -29,5 +29,6 @@ internal sealed class Direct3D12TextureView(Direct3D12Texture texture, TextureVi
         }
 
         _disposed = true;
+        Owner.InvalidateResourceValidation();
     }
 }

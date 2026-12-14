@@ -19,6 +19,14 @@ Vulkan 1.3と `maintenance4`・`dynamicRendering`・`synchronization2` を必須
 
 所有者の `Dispose()` は logical device、instance、binding を解放します。再度の呼び出しは何もしません。生成・解放の並行呼び出しはサポートしません。`Caps` は非所有の保存済み情報なので解放後も読み取れます。
 
+## 画面提示とフレームの同期
+
+デスクトップ UI では `LUMYTE_UI_GRAPHICS_BACKEND=Vulkan` を設定します。独自のホストでは `VulkanDeviceDesc.EnablePresentation` を有効にし、`InstanceExtensions` に Win32 用の `VK_KHR_win32_surface` または X11 用の `VK_KHR_xlib_surface` を指定します。デバイス作成後に `CreateWin32Surface(hInstance, hwnd)` または `CreateXlibSurface(display, window)` で接続します。ウィンドウと表示接続はサーフェスを破棄するまで保持します。
+
+画面提示を有効にして作成したデバイスでは `SupportsFrameOverlap` と `SupportsOrderedPresentation` が有効です。独立した資源で次のフレームを準備し、取得後の描画とその結果を読む合成を同一キューに続けて送信できます。書き込みから読み取りへのバリアは呼び出し側で記録し、両方の送信が完了するまで資源を保持します。ワーカーからの送信と画面提示はデバイス内でキューへのアクセスを直列化します。
+
+`WaitForReleaseAsync` は取得と提示のフェンスを確認し、未完了のときだけ GPU 送信の完了処理とは別のワーカーでネイティブのフェンスを待ちます。キャンセル後も待機は再利用できます。フレームの破棄と次の取得に先立ち、送信処理の完了と画像の返却を両方確認してください。
+
 ## Caps の対応
 
 physical device の properties と features を生成時に取得し、有効にした機能と実際の上限を保存します。

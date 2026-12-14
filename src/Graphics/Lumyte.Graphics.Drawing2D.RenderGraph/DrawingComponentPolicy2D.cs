@@ -7,13 +7,19 @@ namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 internal sealed class DrawingComponentPolicy2D(
     DrawingPipelineComponent2D fallback,
     (Predicate<IReadOnlyList<DrawingCommand2D>> Matches, DrawingPipelineComponent2D Component)[] rules,
-    (Predicate<DrawingCommand2D> Matches, DrawingPipelineComponent2D Component)[] commandRules)
+    (Predicate<DrawingCommand2D> Matches, DrawingPipelineComponent2D Component)[] commandRules,
+    bool cacheComponentSelection = false)
 {
     private readonly bool _hasNative = fallback.RequiresSceneAdmission || rules.Any(rule => rule.Component.RequiresSceneAdmission) || commandRules.Any(rule => rule.Component.RequiresSceneAdmission);
+
+    internal bool CacheComponentSelection => cacheComponentSelection;
 
     internal bool IsUniform => rules.Length == 0 && commandRules.Length == 0;
 
     internal DrawingPipelineComponent2D Fallback => fallback;
+
+    internal DrawingComponentPolicy2D Excluding(DrawingPipelineComponent2D component)
+        => new(ReferenceEquals(fallback, component) ? DrawingPipelineComponents2D.Standard : fallback, rules.Where(rule => !ReferenceEquals(rule.Component, component)).ToArray(), commandRules.Where(rule => !ReferenceEquals(rule.Component, component)).ToArray(), cacheComponentSelection);
 
     internal IReadOnlyList<Run> Select(IReadOnlyList<DrawingCommand2D> commands)
     {
@@ -31,6 +37,7 @@ internal sealed class DrawingComponentPolicy2D(
         }
 
         var runs = new List<Run>();
+        var occurrences = new Dictionary<DrawingPipelineComponent2D, int>();
         for (int first = 0; first < commands.Count;)
         {
             DrawingPipelineComponent2D component = SelectCommand(commands[first]);
@@ -40,14 +47,16 @@ internal sealed class DrawingComponentPolicy2D(
                 end++;
             }
 
-            runs.Add(new(component, first, end - first));
+            int occurrence = occurrences.GetValueOrDefault(component);
+            occurrences[component] = occurrence + 1;
+            runs.Add(new(component, first, end - first, occurrence));
             first = end;
         }
 
         return runs;
     }
 
-    internal void AppendScene(GraphicsPipelineBuilder builder, DrawingSceneReadLease2D source, DrawingTarget2D target, DrawingPipelineResources2D resources, DeviceCaps capabilities, CancellationToken token)
+    internal void AppendScene(GraphicsPipelineBuilder builder, DrawingSceneReadLease2D source, DrawingTarget2D target, DrawingPipelineResources2D resources, DeviceCaps capabilities, CancellationToken token, Predicate<DrawingSceneEntry2D>? select = null)
     {
         GraphicsRendererStorage owner = builder.RendererStorage ?? throw new InvalidOperationException("Scene components require renderer-owned session execution.");
         if (owner.RetainedState is not DrawingComponentSceneState2D state)
@@ -56,7 +65,7 @@ internal sealed class DrawingComponentPolicy2D(
             owner.RetainedState = state;
         }
 
-        state.Append(builder, new(source.Scene, ((IDrawingSceneSource2D)source).Entries), target, resources, capabilities, token);
+        state.Append(builder, new(source.Scene, ((IDrawingSceneSource2D)source).Entries), target, resources, capabilities, token, select);
     }
 
     internal void AppendImmediate(GraphicsPipelineBuilder builder, DrawList2D commands, RenderGraphDrawList2D? layers, DrawingTarget2D target, DrawingPipelineResources2D resources, ImageEffectShaders? shaders, Func<IGraphicsTextureView, DrawingTextureInput2D>? imageInput, DeviceCaps capabilities, CancellationToken token)
@@ -153,5 +162,5 @@ internal sealed class DrawingComponentPolicy2D(
         pipeline.Invoke(template, new DrawingFrameInput2D(target.Image, images, resources, shaders), target.Image.Linked is { IsTransient: true } ? GraphicsOutputSelection.None : GraphicsOutputSelection.All);
     }
 
-    internal sealed record Run(DrawingPipelineComponent2D Component, int First, int Count);
+    internal readonly record struct Run(DrawingPipelineComponent2D Component, int First, int Count, int Occurrence = 0);
 }

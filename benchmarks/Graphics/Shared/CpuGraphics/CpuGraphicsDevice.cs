@@ -50,6 +50,9 @@ public sealed class CpuGraphicsDevice : IGraphicDevice, IGraphicsDeviceOwner, ID
  = new()
  {
      ShaderTarget = ShaderTarget.SpirV,
+     SupportsOrderedInstanceBlending = true,
+     SupportsNonUniformTextureIndexing = true,
+     ArgumentTableBindingLimits = new() { UsesBufferDeviceAddresses = true, BufferBindingWeight = 0 },
      MaxBufferSize = int.MaxValue,
      MaxStorageBufferBindingSize = int.MaxValue,
      MaxTextureDimension2D = 16384,

@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using Lumyte.Graphics.Abstractions;
 
 namespace Lumyte.Graphics.Pipelines;
@@ -16,6 +18,7 @@ internal sealed class GraphicsOwnedAllocation
     private long _reserved;
     private bool _replace;
     private bool _metadataReserved;
+    private bool _everCreated;
 
     internal GraphicsOwnedAllocation(Action<long> reserve, Action<long> release)
     {
@@ -27,14 +30,16 @@ internal sealed class GraphicsOwnedAllocation
 
     internal (TextureState State, BarrierScope Scope)? State { get; set; }
 
+    internal long DiagnosticId { get; } = GraphicsAllocationProfiling.Identity();
+
     internal bool Reusing => _value is not null && !_replace;
 
-    internal void Request(ulong count, long elementBytes, Func<IGraphicDevice, ulong, IDisposable> create, bool exact = false)
+    internal void Request(ulong count, long elementBytes, Func<IGraphicDevice, ulong, IDisposable> create)
     {
         _requested = count;
         _elementBytes = elementBytes;
         _create = create;
-        _replace = count > _capacity || (exact && count != _capacity);
+        _replace = count > _capacity;
     }
 
     internal void RequestTexture(TextureDesc description)
@@ -51,9 +56,18 @@ internal sealed class GraphicsOwnedAllocation
     {
         if (_value is not null && !_replace)
         {
+            if (GraphicsAllocationProfiling.Log.IsEnabled())
+            {
+                GraphicsAllocationProfiling.Log.Acquire(DiagnosticId, 0, _requested, _capacity, 0);
+            }
+
             return _value;
         }
 
+        bool trace = GraphicsAllocationProfiling.Log.IsEnabled();
+        ulong previousCapacity = _capacity;
+        int reason = !_everCreated ? 1 : _value is not null ? 2 : 3;
+        long started = trace ? Stopwatch.GetTimestamp() : 0;
         Release();
         long bytes = checked((long)_requested * _elementBytes);
         _reserve(bytes);
@@ -63,6 +77,12 @@ internal sealed class GraphicsOwnedAllocation
             _value = _create!(device, _requested);
             _capacity = _requested;
             _replace = false;
+            _everCreated = true;
+            if (trace)
+            {
+                GraphicsAllocationProfiling.Log.Acquire(DiagnosticId, reason, _requested, previousCapacity, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            }
+
             return _value;
         }
         catch
@@ -95,8 +115,13 @@ internal sealed class GraphicsOwnedAllocation
         }
     }
 
-    internal void Release()
+    internal void Release([CallerMemberName] string caller = "")
     {
+        if (_value is not null && GraphicsAllocationProfiling.Log.IsEnabled())
+        {
+            GraphicsAllocationProfiling.Log.Released(DiagnosticId, _capacity, caller);
+        }
+
         _value?.Dispose();
         _value = null;
         if (_reserved != 0)

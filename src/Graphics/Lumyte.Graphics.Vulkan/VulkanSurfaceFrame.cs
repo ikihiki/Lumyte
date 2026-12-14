@@ -3,15 +3,17 @@ using Silk.NET.Vulkan;
 
 namespace Lumyte.Graphics.Vulkan;
 
-internal sealed unsafe class VulkanSurfaceFrame : IGraphicsSurfaceFrame
+internal sealed class VulkanSurfaceFrame : IGraphicsSurfaceFrame
 {
     private readonly VulkanSwapchain _swapchain;
     private VulkanTexture? _texture;
     private uint _index;
     private bool _presented;
     private bool _deviceLost;
+    private VulkanSubmission? _acquisition;
+    private VulkanSubmission? _presentation;
 
-    internal VulkanSurfaceFrame(VulkanSwapchain swapchain)
+    internal unsafe VulkanSurfaceFrame(VulkanSwapchain swapchain)
     {
         _swapchain = swapchain;
         Lifetime = new(IsNativeReleased);
@@ -45,7 +47,6 @@ internal sealed unsafe class VulkanSurfaceFrame : IGraphicsSurfaceFrame
     public SurfaceStatus Present(IReadOnlyList<IGraphicsSemaphore>? waitSemaphores = null)
     {
         Lifetime.ValidatePresent();
-        IReadOnlyList<IGraphicsSemaphore> validationWaits = waitSemaphores ?? [];
 
         var waits = new Silk.NET.Vulkan.Semaphore[waitSemaphores?.Count ?? 0];
         for (int i = 0; i < waits.Length; i++)
@@ -66,36 +67,69 @@ internal sealed unsafe class VulkanSurfaceFrame : IGraphicsSurfaceFrame
         return status;
     }
 
-    public ValueTask WaitForReleaseAsync(CancellationToken cancellationToken = default) => Lifetime.WaitForReleaseAsync(cancellationToken);
+    public async ValueTask WaitForReleaseAsync(CancellationToken cancellationToken = default)
+    {
+        VulkanSubmission? acquisition = null;
+        VulkanSubmission? presentation = null;
+        lock (Lifetime)
+        {
+            ObjectDisposedException.ThrowIf(Status == SurfaceFrameStatus.Disposed, this);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // Native fence ownership moves to the shared wait only on the slow
+            // path. A canceled client may retry without registering a second wait.
+            if (!Released(AcquireFence))
+            {
+                acquisition = _acquisition ??= new(Owner, [], AcquireFence, Owner.Presentation.Releases);
+            }
+
+            if (_presented && !Released(PresentFence))
+            {
+                presentation = _presentation ??= new(Owner, [], PresentFence, Owner.Presentation.Releases);
+            }
+        }
+
+        try
+        {
+            if (acquisition is not null)
+            {
+                await acquisition.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            if (presentation is not null)
+            {
+                await presentation.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (GraphicsDeviceLostException) when (Owner.Status == GraphicsDeviceStatus.Lost)
+        {
+            // As in the status-only path, device loss ends native image use.
+        }
+    }
 
     public void Dispose()
     {
-        if (Status == SurfaceFrameStatus.Disposed)
+        lock (Lifetime)
         {
-            return;
-        }
+            if (Status == SurfaceFrameStatus.Disposed)
+            {
+                return;
+            }
 
-        if (!IsNativeReleased())
-        {
-            throw new InvalidOperationException("Native presentation synchronization is still in flight.");
-        }
+            if (!IsNativeReleased())
+            {
+                throw new InvalidOperationException("Native presentation synchronization is still in flight.");
+            }
 
-        if (!_presented && !_deviceLost && Owner.Status == GraphicsDeviceStatus.Ready)
-        {
-            try
+            if (!_presented && !_deviceLost && Owner.Status == GraphicsDeviceStatus.Ready)
             {
                 _swapchain.ReleaseImage(_index);
             }
-            catch
-            {
-                // Preserve the ownership chain and borrowed lease for a retry.
-                throw;
-            }
-        }
 
-        _texture!.DisposeLease();
-        ReleaseUnacquired();
-        Lifetime.MarkDisposed();
+            _texture!.DisposeLease();
+            ReleaseUnacquired();
+            Lifetime.MarkDisposed();
+        }
     }
 
     internal void SetImage(uint index, Image image)
@@ -107,67 +141,47 @@ internal sealed unsafe class VulkanSurfaceFrame : IGraphicsSurfaceFrame
 
     internal void ReleaseUnacquired()
     {
-        if (PresentFence.Handle != 0)
-        {
-            Owner.Api.DestroyFence(Owner.NativeDevice, PresentFence, null);
-        }
+        ReleaseFence(PresentFence, _presentation);
+        ReleaseFence(AcquireFence, _acquisition);
+    }
 
-        if (AcquireFence.Handle != 0)
+    private unsafe void ReleaseFence(Fence fence, VulkanSubmission? wait)
+    {
+        if (wait is not null)
         {
-            Owner.Api.DestroyFence(Owner.NativeDevice, AcquireFence, null);
+            // A status query can observe a signaled fence while the native
+            // waiter is still returning. Its owner defers destruction until then.
+            wait.Dispose();
+        }
+        else if (fence.Handle != 0)
+        {
+            Owner.Api.DestroyFence(Owner.NativeDevice, fence, null);
         }
     }
 
-    private bool IsNativeReleased()
+    private bool IsNativeReleased() => Released(AcquireFence) && (!_presented || Released(PresentFence));
+
+    private bool Released(Fence fence)
     {
         if (_deviceLost || Owner.Status == GraphicsDeviceStatus.Lost)
         {
-            CompleteNativeUses();
             return true;
         }
 
-        Result acquired = Owner.Api.GetFenceStatus(Owner.NativeDevice, AcquireFence);
-        if (acquired == Result.ErrorDeviceLost)
-        {
-            Owner.ReportLoss("Vulkan surface fence failed: device lost.");
-            _deviceLost = true;
-            CompleteNativeUses();
-            return true;
-        }
-
-        if (acquired == Result.NotReady)
+        Result result = Owner.Api.GetFenceStatus(Owner.NativeDevice, fence);
+        if (result == Result.NotReady)
         {
             return false;
         }
 
-        Owner.CheckResult(acquired, "GetFenceStatus");
-
-        if (!_presented)
-        {
-            CompleteNativeUses();
-            return true;
-        }
-
-        Result presented = Owner.Api.GetFenceStatus(Owner.NativeDevice, PresentFence);
-        if (presented == Result.ErrorDeviceLost)
+        if (result == Result.ErrorDeviceLost)
         {
             Owner.ReportLoss("Vulkan surface fence failed: device lost.");
             _deviceLost = true;
-            CompleteNativeUses();
             return true;
         }
 
-        if (presented == Result.NotReady)
-        {
-            return false;
-        }
-
-        Owner.CheckResult(presented, "GetFenceStatus");
-        CompleteNativeUses();
+        Owner.CheckResult(result, "GetFenceStatus");
         return true;
-    }
-
-    private void CompleteNativeUses()
-    {
     }
 }

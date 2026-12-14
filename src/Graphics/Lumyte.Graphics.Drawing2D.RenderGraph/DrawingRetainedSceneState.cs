@@ -17,6 +17,8 @@ internal sealed class DrawingRetainedSceneState(GraphicsRendererStorage owner, F
     private bool _admitted;
     private DrawingScene2D? _scene;
 
+    internal long CompilationCount { get; private set; }
+
     public void Dispose()
     {
         if (_scene is not null)
@@ -141,7 +143,9 @@ internal sealed class DrawingRetainedSceneState(GraphicsRendererStorage owner, F
                 _nodes.Add(entry.Node, node);
             }
 
+            long compilations = node.CompilationCount;
             node.Append(builder, entry, target with { LoadOp = AttachmentLoadOp.Load }, resources, caps, token, compose);
+            CompilationCount += node.CompilationCount - compilations;
         }
 
         ReleaseRetiredNodes();
@@ -215,6 +219,8 @@ internal sealed class DrawingRetainedSceneState(GraphicsRendererStorage owner, F
         private Path2D? _geometryClip;
         private FillRule2D _geometryClipRule;
 
+        internal long CompilationCount { get; private set; }
+
         public void Dispose()
         {
             data.Release();
@@ -248,7 +254,7 @@ internal sealed class DrawingRetainedSceneState(GraphicsRendererStorage owner, F
         internal void Append(GraphicsPipelineBuilder builder, DrawingSceneEntry2D entry, DrawingTarget2D target, DrawingPipelineResources2D resources, DeviceCaps caps, CancellationToken token, Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, IReadOnlyList<DrawingCommand2D>, GraphicsValue<DrawOutput>>? compose)
         {
             IReadOnlyList<DrawingSceneClip2D> fixedClips = entry.FixedGeometryClips ?? Array.Empty<DrawingSceneClip2D>();
-            bool geometryChanged = _definition is null || _definition.Target.Description != target.Description || _definition.Target.PixelScale != target.PixelScale || _definition.Target.PixelOrigin != target.PixelOrigin;
+            bool geometryChanged = _definition is null || !SameGeometry(_definition.Target.Description, target.Description) || _definition.Target.PixelScale != target.PixelScale || _definition.Target.PixelOrigin != target.PixelOrigin;
             bool contentChanged = geometryChanged || _content != entry.ContentRevision || _geometryBounds != entry.LocalGeometryBounds || _geometryTransform != entry.LocalGeometryTransform || !ReferenceEquals(_geometryClip, entry.GeometryClip) || _geometryClipRule != entry.GeometryClipRule || !_fixedClips.SequenceEqual(fixedClips);
             if (contentChanged)
             {
@@ -360,6 +366,7 @@ internal sealed class DrawingRetainedSceneState(GraphicsRendererStorage owner, F
                 _snapshotBudget = data.ReserveRecording(bytes);
                 _resources = ImageResourceRegistry2D.Retain([entry.Content]);
                 _definition = definition;
+                CompilationCount++;
                 _views = views.ToArray();
                 _content = entry.ContentRevision;
                 _property = entry.PropertyRevision;
@@ -368,6 +375,12 @@ internal sealed class DrawingRetainedSceneState(GraphicsRendererStorage owner, F
                 _geometryClip = entry.GeometryClip;
                 _geometryClipRule = entry.GeometryClipRule;
                 _fixedClips = fixedClips.ToArray();
+            }
+
+            if (_definition!.Target.Description != target.Description)
+            {
+                // The graph contract follows the actual target; geometry and resident buffers stay intact.
+                _definition = new(target, _definition.Pages, _definition.Textures.ToArray(), _definition.Samplers.ToArray());
             }
 
             _prepared = false;
@@ -381,7 +394,7 @@ internal sealed class DrawingRetainedSceneState(GraphicsRendererStorage owner, F
             try
             {
                 DrawingPlacement2D? placement = null;
-                ScissorRect? scissor = null;
+                ScissorRect? scissor = target.TileScissor;
                 if (usePlacement)
                 {
                     Matrix3x2 pixels = Matrix3x2.CreateScale(target.PixelScale) * Matrix3x2.CreateTranslation(-target.PixelOrigin);
@@ -410,6 +423,10 @@ internal sealed class DrawingRetainedSceneState(GraphicsRendererStorage owner, F
                 builder.RendererStorage = previous;
             }
         }
+
+        // Changes to attachment usage affect graph access, not the retained geometry.
+        private static bool SameGeometry(TextureDesc prepared, TextureDesc current)
+            => prepared.Usage == current.Usage ? prepared == current : prepared with { Usage = current.Usage } == current;
 
         private static bool HasCurves(Path2D path) => path.Segments.Any(segment => segment.Verb is PathVerb2D.Quadratic or PathVerb2D.Cubic);
 

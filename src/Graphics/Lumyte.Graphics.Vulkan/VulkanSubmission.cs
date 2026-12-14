@@ -15,13 +15,13 @@ internal sealed class VulkanSubmission : IGraphicsSubmission
     private bool _failed;
     private Result? _nativeResult;
 
-    internal VulkanSubmission(VulkanDevice owner, VulkanCommandBuffer[] commands, Fence fence)
+    internal VulkanSubmission(VulkanDevice owner, VulkanCommandBuffer[] commands, Fence fence, VulkanCompletionDispatcher? dispatcher = null)
     {
         (_owner, _commands, _fence) = (owner, commands, fence);
 
         // Register at Submit time, in native queue order, never in caller wait
         // order: a later blocked fence must not hold up an earlier submission.
-        owner.EnqueueCompletion(() => WaitNative(_completion), IsNativeReady);
+        (dispatcher ?? owner.Completions).Enqueue(() => WaitNative(_completion), IsNativeReady);
     }
 
     public SubmissionStatus Status

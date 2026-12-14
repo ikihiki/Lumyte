@@ -2,7 +2,7 @@ using Lumyte.Graphics.Abstractions;
 
 namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 
-internal sealed class DrawingStageRun(DrawInput input, object[] logical, int referenceCount)
+internal sealed class DrawingStageRun(DrawInput input, object[] logical, int referenceCount, DeviceCaps caps)
 {
     internal DrawInput Input { get; } = input;
 
@@ -18,7 +18,7 @@ internal sealed class DrawingStageRun(DrawInput input, object[] logical, int ref
 
     internal DrawingStageRun? Parent { get; init; }
 
-    internal ShaderTarget ShaderTarget { get; set; }
+    internal DeviceCaps Caps { get; } = caps;
 
     internal T Value<T>(int index) => (T)Logical[index];
 

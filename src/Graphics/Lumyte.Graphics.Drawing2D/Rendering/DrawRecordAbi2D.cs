@@ -5,9 +5,9 @@ namespace Lumyte.Graphics.Drawing2D;
 
 internal static class DrawRecordAbi2D
 {
-    internal static void Validate(ShaderArtifact artifact, ShaderTarget target, int mode = 3)
+    internal static void Validate(ShaderArtifact artifact, DeviceCaps caps, int mode = 3)
     {
-        using var document = JsonDocument.Parse(artifact.GetTarget(target).ReflectionJson);
+        using var document = JsonDocument.Parse(artifact.GetReflectionJson(caps));
         JsonElement parameters = document.RootElement.GetProperty("parameters");
         Check<DrawRecord2D>(parameters, 96, [0, 4, 8, 12, 16, 32, 48, 64, 80, 84, 88, 92]);
         Check<DrawDirectoryEntry2D>(parameters, 16, [0, 4, 8, 12]);
@@ -25,6 +25,7 @@ internal static class DrawRecordAbi2D
             case 2:
             case 6:
             case 7:
+            case 10:
                 Check<DrawImageMetadata2D>(parameters, 64, [0, 16, 32, 48]);
                 break;
             default:

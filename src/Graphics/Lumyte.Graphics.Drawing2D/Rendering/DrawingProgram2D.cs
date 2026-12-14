@@ -295,6 +295,18 @@ internal sealed class DrawingProgram2D
 
     private static Vector4 Vector(Rect2D rect) => new(rect.X, rect.Y, rect.Width, rect.Height);
 
+    // The shader reads the channel from the low two bits and a bound sampler from bit 2.
+    private static int PackMaskSampling(DistanceFieldPaintNode2D mask)
+    {
+        int mode = mask.CoverageChannel switch
+        {
+            CoverageChannel2D.Red => 2,
+            CoverageChannel2D.Green => 3,
+            _ => mask.Boundary == DistanceFieldBoundary2D.TrueDistance ? 1 : 0,
+        };
+        return mask.Sampler is null ? mode : mode | 4;
+    }
+
     private static DrawingInstruction Node(uint kind, Matrix3x2 transform)
     {
         if (!Invertible(transform) || !Matrix3x2.Invert(transform, out Matrix3x2 inverse))
@@ -425,7 +437,8 @@ internal sealed class DrawingProgram2D
                 {
                     Kind = 15,
                     First = child,
-                    D = new(node.DistanceRange, (float)node.Mode, 0, 0),
+                    D = new(node.DistanceRange, (float)node.Mode, node.NormalizedOutset, PackMaskSampling(node)),
+                    SamplerIndex = node.Sampler is { } sampler ? Request(sampler) : -1,
                 });
             case OpacityPaintNode2D node:
                 return node.Opacity == 1
@@ -490,17 +503,14 @@ internal sealed class DrawingProgram2D
         }
 
         uint first = (uint)Data.Count;
-        foreach (PathFlattening2D.Contour contour in (_precision == 1 ? _precomputation?.Find(path, transform)?.Contours : null) ?? PathFlattening2D.Flatten(path, transform, _precision))
+        PrecomputedPath2D? prepared = _precision == 1 ? _precomputation?.Find(path, transform) : null;
+        if (prepared is null)
         {
-            for (int i = 0; i < contour.Points.Count; i++)
-            {
-                Vector2 a = contour.Points[i];
-                Vector2 b = contour.Points[(i + 1) % contour.Points.Count];
-                if (a != b)
-                {
-                    Data.Add(new(a.X, a.Y, b.X, b.Y));
-                }
-            }
+            PathFlattening2D.AppendFillEdges(path, transform, _precision, Matrix3x2.Identity, Data);
+        }
+        else
+        {
+            Data.AddRange(prepared.Edges);
         }
 
         uint count = (uint)Data.Count - first;

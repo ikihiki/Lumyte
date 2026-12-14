@@ -11,16 +11,23 @@ public sealed class DrawingPipelineComponent2D
     {
         ArgumentNullException.ThrowIfNull(compose);
         Compose = (builder, input, _) => compose(builder, input);
-        CreateSceneState = owner => new DrawingRetainedSceneState(owner, Compose);
+        CreateSceneState = (owner, _) => new DrawingRetainedSceneState(owner, Compose);
     }
 
     internal DrawingPipelineComponent2D(Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, IReadOnlyList<DrawingCommand2D>, GraphicsValue<DrawOutput>> compose)
     {
         Compose = compose;
-        CreateSceneState = owner => new DrawingRetainedSceneState(owner, Compose);
+        CreateSceneState = (owner, _) => new DrawingRetainedSceneState(owner, Compose);
     }
 
     internal DrawingPipelineComponent2D(Func<GraphicsRendererStorage, IDrawingSceneComponentState2D> createSceneState)
+    {
+        Compose = (builder, input, _) => DrawingPipelineBuilder2D.Standard(builder, input);
+        CreateSceneState = (owner, _) => createSceneState(owner);
+        RequiresSceneAdmission = true;
+    }
+
+    internal DrawingPipelineComponent2D(Func<GraphicsRendererStorage, DrawingComponentPolicy2D, IDrawingSceneComponentState2D> createSceneState)
     {
         Compose = (builder, input, _) => DrawingPipelineBuilder2D.Standard(builder, input);
         CreateSceneState = createSceneState;
@@ -29,7 +36,7 @@ public sealed class DrawingPipelineComponent2D
 
     internal Func<GraphicsPipelineTemplateBuilder, GraphicsValue<DrawInput>, IReadOnlyList<DrawingCommand2D>, GraphicsValue<DrawOutput>> Compose { get; }
 
-    internal Func<GraphicsRendererStorage, IDrawingSceneComponentState2D> CreateSceneState { get; }
+    internal Func<GraphicsRendererStorage, DrawingComponentPolicy2D, IDrawingSceneComponentState2D> CreateSceneState { get; }
 
     internal bool RequiresSceneAdmission { get; }
 }

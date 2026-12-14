@@ -367,6 +367,84 @@ public sealed class HttpMvtTests
         await Assert.ThrowsAsync<ObjectDisposedException>(async () => await snapshot.OpenReadAsync());
     }
 
+    /// <summary>Small cached payloads fit beside one receive reservation and survive subsequent reads.</summary>
+    /// <param name="encoding">Declared identity, unknown length or compressed transport.</param>
+    /// <returns>Completion.</returns>
+    [Theory]
+    [InlineData("identity")]
+    [InlineData("unknown-length")]
+    [InlineData("gzip")]
+    [InlineData("br")]
+    public async Task SmallSnapshotsStayIndependentAcrossReceiveBufferReuseAsync(string encoding)
+    {
+        const int Limit = 65536;
+        const long Reservation = 33562624L + Limit + 1;
+        var clock = new ManualTime();
+        HttpMvtRegistration registration = Registration(new(_scope, "public", maxExpandedBytes: Limit, maxResidentBytes: Reservation + 64));
+        using var handler = new Script((_, count) =>
+        {
+            byte[] payload = [(byte)count, 42];
+            if (encoding == "unknown-length")
+            {
+                HttpResponseMessage chunked = Ok(payload);
+                chunked.Content.Headers.ContentLength = null;
+                return Task.FromResult(chunked);
+            }
+
+            if (encoding == "identity")
+            {
+                return Task.FromResult(Ok(payload));
+            }
+
+            using var compressed = new MemoryStream();
+            using (Stream encoder = encoding == "gzip" ? new GZipStream(compressed, CompressionLevel.Fastest, true) : new BrotliStream(compressed, CompressionLevel.Fastest, true))
+            {
+                encoder.Write(payload);
+            }
+
+            HttpResponseMessage response = Ok(compressed.ToArray());
+            response.Content.Headers.ContentEncoding.Add(encoding);
+            return Task.FromResult(response);
+        });
+        using var client = new HttpClient(handler);
+        await using var source = HttpMvtSource.BorrowTrustedClient(registration, client, true, timeProvider: clock);
+        ResourceId id = registration.GetKey(_tile).Address.Id;
+        await using ResourceSourceSnapshot first = await source.OpenSnapshotAsync(id);
+        clock.Advance(TimeSpan.FromSeconds(31));
+        await using ResourceSourceSnapshot second = await source.OpenSnapshotAsync(id);
+        clock.Advance(TimeSpan.FromSeconds(31));
+        await using ResourceSourceSnapshot third = await source.OpenSnapshotAsync(id);
+        Assert.Equal(new byte[] { 1, 42 }, await ReadAsync(first));
+        Assert.Equal(new byte[] { 2, 42 }, await ReadAsync(second));
+        Assert.Equal(new byte[] { 3, 42 }, await ReadAsync(third));
+        Assert.Equal(3, handler.Count);
+    }
+
+    /// <summary>A rejected expansion does not leak bytes into the next pinned snapshot.</summary>
+    /// <returns>Completion.</returns>
+    [Fact]
+    public async Task FailedReadCanRetryAtTheExactLimitAsync()
+    {
+        const int Limit = 16384;
+        byte[] payload = new byte[Limit];
+        payload[^1] = 42;
+        using var handler = new Script((_, count) =>
+        {
+            HttpResponseMessage response = Ok(count == 1 ? new byte[Limit + 1] : payload);
+            response.Content.Headers.ContentLength = null;
+            return Task.FromResult(response);
+        });
+        using var client = new HttpClient(handler);
+        HttpMvtRegistration registration = Registration(new(_scope, "public", maxExpandedBytes: Limit, maxWireBytes: Limit + 1));
+        await using var source = HttpMvtSource.BorrowTrustedClient(registration, client, true);
+        ResourceId id = registration.GetKey(_tile).Address.Id;
+        await Assert.ThrowsAsync<InvalidDataException>(async () => await source.OpenSnapshotAsync(id));
+        await using ResourceSourceSnapshot snapshot = await source.OpenSnapshotAsync(id);
+        Assert.Equal(payload, await ReadAsync(snapshot));
+        Assert.Equal(Convert.ToHexString(SHA256.HashData(payload)), snapshot.Revision);
+        Assert.Equal(2, handler.Count);
+    }
+
     /// <summary>Concurrent observations queue within bounded admission and reuse the completed download.</summary>
     /// <returns>Completion.</returns>
     [Fact]

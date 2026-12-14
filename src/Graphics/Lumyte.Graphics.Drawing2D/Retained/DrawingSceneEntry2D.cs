@@ -17,4 +17,6 @@ internal readonly record struct DrawingSceneEntry2D(
     Matrix3x2? ViewportTransform = null,
     Path2D? GeometryClip = null,
     FillRule2D GeometryClipRule = FillRule2D.NonZero,
-    IReadOnlyList<DrawingSceneClip2D>? FixedGeometryClips = null);
+    IReadOnlyList<DrawingSceneClip2D>? FixedGeometryClips = null,
+    DrawingOffset2D? WorldOffset = null,
+    DrawingCamera2D? ViewportCamera = null);

@@ -54,6 +54,7 @@ public sealed partial class CompiledGraphicsPipeline
     // Core dispatches both recording and owned native lifecycle actions; no second scheduler is created.
     private sealed class RecordingEnvironment : IDisposable, IPipelineEnvironmentExecutor<RecordingEnvironment>
     {
+        private static readonly object _diagnosticLock = new();
         private readonly CompiledGraphicsPipeline _owner;
         private readonly IGraphicsCommandBuffer? _borrowedCommands;
         private readonly GraphicsOwnedExecution? _owned;
@@ -220,7 +221,11 @@ public sealed partial class CompiledGraphicsPipeline
                     writer.WriteEndObject();
                 }
 
-                File.AppendAllText(_diagnosticPath, Encoding.UTF8.GetString(stream.ToArray()) + Environment.NewLine);
+                string line = Encoding.UTF8.GetString(stream.ToArray()) + Environment.NewLine;
+                lock (_diagnosticLock)
+                {
+                    File.AppendAllText(_diagnosticPath, line);
+                }
             }
         }
 

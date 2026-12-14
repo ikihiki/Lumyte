@@ -17,6 +17,8 @@ Console.WriteLine(device.Caps.MaxBufferSize);
 
 生成に失敗すると取得済みの device、adapter、instance を解放して例外を伝播します。成功後は buffer を先に解放してから所有者が `Dispose()` を呼び、device → adapter → instance の順で解放します。再度の `Dispose()` は何もしません。生成・解放の並行呼び出しはサポートしません。`Caps` は非所有の保存済み情報なので、解放後も読み取れます。
 
+実行前に `LUMYTE_WGPU_LOG=1` を設定すると、選択されたアダプターと native の警告・エラーを標準エラー出力に記録します。ログコールバックはプロセス全体で共有されるため、独自のコールバックと併用する場合はこの設定を省略してください。
+
 ## Caps の対応
 
 生成時に `Device.GetLimits()` を一度呼び、adapter が持つ最大値ではなく、logical device に設定された実効上限を保存します。追加の feature や高い limits は要求しません。

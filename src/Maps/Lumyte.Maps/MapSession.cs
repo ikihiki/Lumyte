@@ -2,6 +2,7 @@ using System.Numerics;
 using Lumyte.Execution;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Resources;
+using Lumyte.Virtualization;
 
 namespace Lumyte.Maps;
 
@@ -15,6 +16,7 @@ public sealed partial class MapSession : IAsyncDisposable
     private MapStyle _style;
     private MapTileSet _tiles;
     private Vector2 _viewport;
+    private (double X, double Y) _cameraCenter;
     private object? _attachment;
     private Task? _disposeTask;
     private bool _stopping;
@@ -61,11 +63,6 @@ public sealed partial class MapSession : IAsyncDisposable
             }
 
             _ = tiles.GetKey(normalized);
-            if (_entries.Any(entry => entry.Id == normalized))
-            {
-                throw new ArgumentException("Fixed demand contains a duplicate normalized tile.", nameof(fixedTiles));
-            }
-
             if (!options.SelectVisibleTiles && _entries.Count > 0 && _entries[0].Id.Zoom != normalized.Zoom)
             {
                 throw new ArgumentException("M2 fixed sessions require a single zoom; overlapping parent/child fallback is not supported.", nameof(fixedTiles));
@@ -74,8 +71,15 @@ public sealed partial class MapSession : IAsyncDisposable
             _entries.Add(new(normalized));
         }
 
-        _entries.Sort(static (left, right) => left.Id.Zoom != right.Id.Zoom ? left.Id.Zoom.CompareTo(right.Id.Zoom)
-            : left.Id.X != right.Id.X ? left.Id.X.CompareTo(right.Id.X) : left.Id.Y.CompareTo(right.Id.Y));
+        _entries.Sort(static (left, right) => CompareIds(left.Id, right.Id));
+        for (int i = 1; i < _entries.Count; i++)
+        {
+            if (_entries[i - 1].Id == _entries[i].Id)
+            {
+                throw new ArgumentException("Fixed demand contains a duplicate normalized tile.", nameof(fixedTiles));
+            }
+        }
+
         Camera = new MapCamera(0, 0, tiles.MinZoom);
     }
 
@@ -83,7 +87,15 @@ public sealed partial class MapSession : IAsyncDisposable
     public event Action? Changed;
 
     /// <summary>Gets the normalized camera.</summary>
-    public MapCamera Camera { get; private set; }
+    public MapCamera Camera
+    {
+        get;
+        private set
+        {
+            field = value;
+            _cameraCenter = value.Project();
+        }
+    }
 
     /// <summary>Gets the display dependency revision.</summary>
     public ulong DisplayRevision { get; private set; }
@@ -91,9 +103,12 @@ public sealed partial class MapSession : IAsyncDisposable
     /// <summary>Gets accepted labels and symbols in the last successful recording, not GPU execution.</summary>
     public int LastRecordedLabels { get; private set; }
 
+    /// <summary>Gets a value indicating whether the session has stopped accepting changes.</summary>
+    public bool IsStopping => _stopping;
+
     /// <summary>Gets a value indicating whether stop reached producer quiescence; established quiescence remains stable during retirement.</summary>
     /// <remarks>DisposeAsync owns final cleanup completion. Starting disposal before terminal collection does not establish quiescence.</remarks>
-    public bool IsStopped => _retirementQuiescent || (_drawingBuilds.Count == 0 && (_virtualContents?.ActiveBuilds ?? 0) == 0 && (_spatial ? SpatialStopped : _stopping && _maintenance is null
+    public bool IsStopped => _retirementQuiescent || (_tileViewport is not { IsStopped: false } && _previousDrawingDrain.IsCompleted && _sceneBuilds.Count == 0 && _drawingBuilds.Count == 0 && (_virtualContents?.ActiveBuilds ?? 0) == 0 && (_spatial ? SpatialStopped : _stopping && _maintenance is null
         && !_maintenanceRequired && _maintenanceFailure is null && _entries.All(entry => entry.Operation is null)));
 
     /// <summary>Gets storage charged in full even for shared manager cache hits.</summary>
@@ -112,7 +127,22 @@ public sealed partial class MapSession : IAsyncDisposable
     public IReadOnlyList<MapTileId> VisibleTiles => _spatial ? SelectVisible(out _) : _entries.Where(entry => IsVisible(entry.Id)).Select(entry => entry.Id).ToArray();
 
     /// <summary>Gets failed tile diagnostics in stable fixed-set order.</summary>
-    public IReadOnlyList<Exception> Failures => _entries.Where(entry => entry.Error is not null).Select(entry => entry.Error!).ToArray();
+    public IReadOnlyList<Exception> Failures
+    {
+        get
+        {
+            List<Exception>? failures = null;
+            foreach (Entry entry in _entries)
+            {
+                if (entry.Error is { } error)
+                {
+                    (failures ??= []).Add(error);
+                }
+            }
+
+            return failures is null ? Array.Empty<Exception>() : failures;
+        }
+    }
 
     /// <summary>Claims the sole UI attachment without taking session ownership.</summary>
     /// <param name="owner">Stable element identity.</param>
@@ -225,6 +255,19 @@ public sealed partial class MapSession : IAsyncDisposable
         Enter(false);
         try
         {
+            if (_tileViewport is { IsDisposed: true })
+            {
+                _tileViewport = null;
+                _virtualObservedRevision = ulong.MaxValue;
+                _demandDirty = true;
+            }
+
+            if (!_spatial && _options.SelectVisibleTiles && _demandDirty && !_stopping)
+            {
+                ReconcileFixedDemand();
+            }
+
+            CollectSceneBuilds();
             AdvanceDrawingContents();
             if (_spatial)
             {
@@ -233,64 +276,41 @@ public sealed partial class MapSession : IAsyncDisposable
             }
 
             int collected = 0;
+            int capacity = Math.Min(_options.MaxInFlightTiles, _options.MaxCompletedTiles);
+            long available = _options.MaxResidentCpuBytes;
             bool changed = false;
+            bool allowPreload = _virtualPrefetch.Count != 0;
             foreach (Entry entry in _entries)
             {
-                if (entry.Operation is not { IsCompleted: true } operation || collected == _options.MaxPublicationsPerAdvance)
+                if (collected < _options.MaxPublicationsPerAdvance && entry.Operation is { IsCompleted: true } operation)
                 {
-                    continue;
+                    changed |= CollectFixed(entry, operation);
+                    collected++;
                 }
 
-                collected++;
-                ResourceReference<MapTileContent>? reference = null;
-                ResourceLease<MapTileContent>? lease = null;
-                try
+                if (entry.Operation is not null)
                 {
-                    reference = operation.GetAwaiter().GetResult();
-                    if (!_stopping)
-                    {
-                        lease = reference.Pin();
-                        MapTileContent content = lease.Value;
-                        if (content.RetainedBytes < 0 || content.RetainedBytes > entry.Charge || string.IsNullOrEmpty(content.SourceRevision))
-                        {
-                            throw new InvalidDataException("Decoded tile violates its registered reservation or revision contract.");
-                        }
+                    capacity--;
+                }
 
-                        entry.Reference = reference;
-                        entry.Lease = lease;
-                        entry.Charge = content.RetainedBytes;
-                        reference = null;
-                        lease = null;
-                        changed = true;
-                    }
-                }
-                catch (ExecutionQueueFullException)
+                available -= entry.Charge;
+                if (!entry.Dispatched && entry.Wanted)
                 {
-                    entry.Dispatched = false;
-                }
-                catch (Exception error)
-                {
-                    entry.Error = error;
-                }
-                finally
-                {
-                    lease?.Dispose();
-                    reference?.Dispose();
-                    entry.Operation = null;
-                    EndRetain(entry);
-                    if (entry.Lease is null)
-                    {
-                        entry.Charge = 0;
-                    }
+                    allowPreload = false;
                 }
             }
 
             if (!_stopping && _viewport.X > 0 && _viewport.Y > 0)
             {
+                long reservation = _tiles.LoadProfile.MaxReservationBytesPerTile;
                 foreach (Entry entry in _entries)
                 {
-                    if (entry.Dispatched || (_options.SelectVisibleTiles && !IsVisible(entry.Id) && !_virtualPrefetch.Contains(entry.Id)) || InFlightTiles >= Math.Min(_options.MaxInFlightTiles, _options.MaxCompletedTiles)
-                        || ResidentCpuBytes > _options.MaxResidentCpuBytes - _tiles.LoadProfile.MaxReservationBytesPerTile)
+                    if (capacity == 0 || available < reservation)
+                    {
+                        break;
+                    }
+
+                    if (entry.Dispatched || (_options.SelectVisibleTiles && !entry.Wanted && !(allowPreload && _virtualPrefetch.Contains(entry.Id))))
                     {
                         continue;
                     }
@@ -301,7 +321,9 @@ public sealed partial class MapSession : IAsyncDisposable
                     }
 
                     entry.CoordinatedRetain = true;
-                    entry.Charge = _tiles.LoadProfile.MaxReservationBytesPerTile;
+                    capacity--;
+                    available -= reservation;
+                    entry.Charge = reservation;
                     entry.Dispatched = true;
                     try
                     {
@@ -335,7 +357,13 @@ public sealed partial class MapSession : IAsyncDisposable
         try
         {
             _stopping = true;
+            _ = _tileViewport?.StopAsync();
             _virtualContents?.Dispose();
+            foreach (SceneBuild build in _sceneBuilds)
+            {
+                build.Cancel();
+            }
+
             foreach (DrawingBuild build in _drawingBuilds)
             {
                 build.Cancellation.Cancel();
@@ -394,6 +422,54 @@ public sealed partial class MapSession : IAsyncDisposable
         }
     }
 
+    private bool CollectFixed(Entry entry, Task<ResourceReference<MapTileContent>> operation)
+    {
+        ResourceReference<MapTileContent>? reference = null;
+        ResourceLease<MapTileContent>? lease = null;
+        try
+        {
+            reference = operation.GetAwaiter().GetResult();
+            if (!_stopping)
+            {
+                lease = reference.Pin();
+                MapTileContent content = lease.Value;
+                if (content.RetainedBytes < 0 || content.RetainedBytes > entry.Charge || string.IsNullOrEmpty(content.SourceRevision))
+                {
+                    throw new InvalidDataException("Decoded tile violates its registered reservation or revision contract.");
+                }
+
+                entry.Reference = reference;
+                entry.Lease = lease;
+                entry.Charge = content.RetainedBytes;
+                reference = null;
+                lease = null;
+                return true;
+            }
+        }
+        catch (ExecutionQueueFullException)
+        {
+            entry.Dispatched = false;
+        }
+        catch (Exception error)
+        {
+            entry.Error = error;
+            return !_stopping;
+        }
+        finally
+        {
+            lease?.Dispose();
+            reference?.Dispose();
+            entry.Operation = null;
+            EndRetain(entry);
+            if (entry.Lease is null)
+            {
+                entry.Charge = 0;
+            }
+        }
+
+        return false;
+    }
+
     private Task DisposeCoreAsync() => DisposeOwnedAsync();
 
     private void Enter(bool changing)
@@ -426,6 +502,8 @@ public sealed partial class MapSession : IAsyncDisposable
         internal long DrawingPathBytes { get; set; }
 
         internal MapTileId Id { get; } = id;
+
+        internal VirtualItem<MapTileId>? DrawingRequest { get; set; }
 
         internal MapTileSet? Tiles { get; init; }
 

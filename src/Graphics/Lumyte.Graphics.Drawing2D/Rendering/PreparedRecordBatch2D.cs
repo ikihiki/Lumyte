@@ -283,6 +283,14 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
 
     internal void ConfirmCompleted() => CompleteCopies(true);
 
+    internal void ReleaseUnusedCapacity()
+    {
+        foreach (Page page in _pages)
+        {
+            page.NumericLease?.AllowCapacityReuse();
+        }
+    }
+
     internal void CompleteCopies(bool completed)
     {
         foreach (Page page in _pages)
@@ -557,7 +565,7 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
             }
 
             DrawingTargetInfo2D info = _batch._context.Target;
-            IRenderEncoder render = commands.BeginRenderPass(new() { ColorAttachments = [new() { View = target, LoadOp = AttachmentLoadOp.Load, StoreOp = AttachmentStoreOp.Store }] });
+            IRenderEncoder render = commands.BeginRenderPass(new() { Label = "drawing2d.prepared-records", ColorAttachments = [new() { View = target, LoadOp = AttachmentLoadOp.Load, StoreOp = AttachmentStoreOp.Store }] });
             render.SetPipeline(_pipeline);
             render.SetRenderState(new()
             {
@@ -692,7 +700,7 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
             where TMetadata : struct, IShaderArguments
         {
             var args = new DrawRangeArguments2D<TMetadata>(_records.Reference!, metadata, first, count, new(info.Description.Width, info.Description.Height), info.PixelOrigin, 0, 0);
-            if (_batch._context.Device.Caps.ShaderTarget == ShaderTarget.SpirV)
+            if (DrawRecordResources2D.CanInstance<TMetadata>(_batch._context.Device.Caps))
             {
                 Reservation.Draw(render, in args, 6, count, 0, 0);
             }
@@ -714,7 +722,7 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
         private void DrawSimple(IRenderEncoder render, DrawingTargetInfo2D info, uint first, uint count)
         {
             var args = new SimpleDrawRangeArguments2D(_records.Reference!, _numericRef!, first, count, new(info.Description.Width, info.Description.Height), info.PixelOrigin, 0, 0);
-            if (_batch._context.Device.Caps.ShaderTarget == ShaderTarget.SpirV)
+            if (_batch._context.Device.Caps.SupportsOrderedInstanceBlending)
             {
                 Reservation.Draw(render, in args, 6, count, 0, 0);
             }

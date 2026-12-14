@@ -20,6 +20,7 @@ public sealed class UiDrawingScene2D : IDisposable
     private Vector2? _viewport;
     private bool _disposed;
     private bool _updating;
+    private bool _imageLayersEnabled;
 
     /// <summary>Initializes a new instance of the <see cref="UiDrawingScene2D"/> class.Creates an adapter without taking ownership of the surface.</summary>
     /// <param name="surface">The existing mounted UI surface.</param>
@@ -36,6 +37,8 @@ public sealed class UiDrawingScene2D : IDisposable
 
     /// <summary>Gets the number of local or opaque recordings performed by the last successful update.</summary>
     public int LastRecordingCount { get; private set; }
+
+    internal Dictionary<DrawingNodeId2D, IUiImageLayerSource> ImageLayers { get; } = [];
 
     /// <summary>Applies pending layout and synchronizes visible elements in their existing painter order.</summary>
     /// <remarks>A live scene borrow rejects this operation before layout or custom drawing runs.</remarks>
@@ -64,10 +67,11 @@ public sealed class UiDrawingScene2D : IDisposable
 
         _scene.Dispose();
         _placements.Clear();
+        ImageLayers.Clear();
         _disposed = true;
     }
 
-    internal void UpdatePrepared() => UpdateCore(true);
+    internal void UpdatePrepared(bool imageLayers = false) => UpdateCore(true, imageLayers);
 
     private static Path2D RectangleClip(Vector2 size)
     {
@@ -80,7 +84,7 @@ public sealed class UiDrawingScene2D : IDisposable
         return path.Build();
     }
 
-    private void UpdateCore(bool prepared)
+    private void UpdateCore(bool prepared, bool imageLayers = false)
     {
         using UiProfiling.Scope? profile = UiProfiling.Begin(6);
         try
@@ -102,6 +106,8 @@ public sealed class UiDrawingScene2D : IDisposable
                     _surface.UpdateLayout();
                 }
 
+                _imageLayersEnabled = imageLayers;
+                ImageLayers.Clear();
                 UiElement root = _surface.RootElement;
                 int recordings = 0;
                 if (_surface.RequiresOpaqueDrawing)
@@ -202,14 +208,25 @@ public sealed class UiDrawingScene2D : IDisposable
             placement.Clipped = element.Widget.ClipToBounds;
         }
 
-        if (!placement.Recorded || !split || !element.CanCacheRetainedDrawing
+        IUiImageLayerSource? layer = _imageLayersEnabled && element is IUiImageLayerSource { ImageLayerKey: not null } source ? source : null;
+        if (!placement.Recorded || placement.Layered != (layer is not null) || !split || !element.CanCacheRetainedDrawing
             || placement.VisualRevision != element.VisualRevision || placement.Size != element.Size
             || placement.ModifierGeometryRevision != element.ModifierGeometryRevision
             || !ReferenceEquals(placement.Configuration, element.Widget)
             || (element is RectangleElement && placement.Fill != ((Compose.Definitions.Rectangle)element.Widget).Fill))
         {
-            DrawList2D recording = _surface.RecordDrawingFragment(element, split);
-            DrawList2D content = recording;
+            DrawList2D content;
+            element.IsRecordingImageLayer = layer is not null;
+            try
+            {
+                content = _surface.RecordDrawingFragment(element, split);
+            }
+            finally
+            {
+                element.IsRecordingImageLayer = false;
+            }
+
+            placement.Layered = layer is not null;
             if (placement.Content is { } node)
             {
                 _scene.ReplaceContent(node, content);
@@ -235,6 +252,11 @@ public sealed class UiDrawingScene2D : IDisposable
         else
         {
             UiProfiling.Add(6, 602);
+        }
+
+        if (layer is not null)
+        {
+            ImageLayers.Add(placement.Content!.Value, layer);
         }
 
         if (split)
@@ -308,6 +330,8 @@ public sealed class UiDrawingScene2D : IDisposable
         internal DrawingNodeId2D? Content { get; set; }
 
         internal bool Recorded { get; set; }
+
+        internal bool Layered { get; set; }
 
         internal Compose.Definitions.Widget? Configuration { get; set; }
 

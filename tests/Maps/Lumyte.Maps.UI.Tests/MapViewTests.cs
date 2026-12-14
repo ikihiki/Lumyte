@@ -11,6 +11,31 @@ namespace Lumyte.Maps.UI.Tests;
 /// <summary>Record-only public UI adapter and borrowed lifetime checks; no GPU claims.</summary>
 public sealed class MapViewTests
 {
+    /// <summary>Hosted tiles are optional. Immediate recording still produces a complete canvas.</summary>
+    /// <returns>The recording and layer-selection checks.</returns>
+    [Fact]
+    public async Task TiledViewUsesCanvasOutsideALayerHostAsync()
+    {
+        await using ServiceProvider services = Services();
+        await using MapSession map = Create(services);
+        using var surface = new UiSurface(new MapView { Session = map, Rendering = MapRenderingMode.Tiled });
+        surface.SetViewport(new(200, 100));
+        surface.UpdateLayout();
+        IUiImageLayerSource layer = Assert.IsAssignableFrom<IUiImageLayerSource>(surface.RootElement);
+        Assert.NotNull(layer.ImageLayerKey);
+        var canvas = new Lumyte.Graphics.Drawing2D.Canvas2D();
+        canvas.Begin();
+        surface.Record(canvas);
+        Assert.True(canvas.End().Count > 0);
+        surface.Rebuild(new MapView { Session = map, RecordDrawing = false });
+        surface.UpdateTree();
+        Assert.Null(layer.ImageLayerKey);
+        Assert.Equal(MapRenderingMode.External, Assert.IsType<MapView>(surface.Root).Rendering);
+        surface.Rebuild(new MapView { Session = map });
+        surface.UpdateTree();
+        Assert.True(Assert.IsType<MapView>(surface.Root).RecordDrawing);
+    }
+
     /// <summary>Public UI delivery moves a captured map, resets on loss, and preserves the wheel anchor.</summary>
     /// <returns>The record-only interaction oracle.</returns>
     [Fact]

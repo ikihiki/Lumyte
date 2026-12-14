@@ -6,8 +6,9 @@ namespace Lumyte.Maps;
 public sealed partial class MapSession
 {
     private readonly object _maintenanceOwner = new();
+    private readonly List<Entry> _dispatch = [];
+    private readonly List<Entry> _maintenanceBatch = [];
     private Task<int>? _maintenance;
-    private Entry[] _maintenanceBatch = [];
     private bool _maintenanceRequired;
     private Exception? _maintenanceFailure;
     private bool _displayDirty;
@@ -30,6 +31,17 @@ public sealed partial class MapSession
 
     private bool SpatialStopped => _stopping && _maintenance is null && !_maintenanceRequired && _maintenanceFailure is null
         && _entries.All(entry => entry.Operation is null && entry.Lease is null && entry.Reference is null && !entry.Retiring);
+
+    private static int CompareDispatch(Entry left, Entry right)
+    {
+        int order = left.Priority.CompareTo(right.Priority);
+        if (order == 0)
+        {
+            order = left.Distance.CompareTo(right.Distance);
+        }
+
+        return order == 0 ? CompareIds(left.Id, right.Id) : order;
+    }
 
     private void AdvanceSpatial()
     {
@@ -112,17 +124,42 @@ public sealed partial class MapSession
         }
         else if (_maintenance is null && !_maintenanceRequired && _maintenanceFailure is null)
         {
-            foreach (Entry entry in _entries.Where(entry => entry.Wanted && !entry.Dispatched && !entry.Retiring)
-                .OrderBy(entry => entry.Priority).ThenBy(entry => entry.Distance).ThenBy(entry => entry.Id.Zoom)
-                .ThenBy(entry => entry.Id.X).ThenBy(entry => entry.Id.Y).ToArray())
+            _dispatch.Clear();
+            int inFlight = 0, slots = 0;
+            long available = _options.MaxResidentCpuBytes;
+            foreach (Entry entry in _entries)
             {
-                if (InFlightTiles >= Math.Min(_options.MaxInFlightTiles, _options.MaxCompletedTiles))
+                if (entry.Wanted && !entry.Dispatched && !entry.Retiring)
+                {
+                    _dispatch.Add(entry);
+                }
+
+                if (entry.Operation is not null)
+                {
+                    inFlight++;
+                }
+
+                if (entry.Operation is not null || entry.Lease is not null || entry.Retiring)
+                {
+                    slots++;
+                }
+
+                available -= entry.Charge;
+            }
+
+            _dispatch.Sort(CompareDispatch);
+            int capacity = Math.Min(_options.MaxInFlightTiles, _options.MaxCompletedTiles);
+            long reservation = _tiles.LoadProfile.MaxReservationBytesPerTile;
+            foreach (Entry entry in _dispatch)
+            {
+                if (inFlight >= capacity)
                 {
                     break;
                 }
 
-                if (!MakeRoom(entry))
+                if (slots >= _options.MaxResidentTiles || available < reservation)
                 {
+                    RetireOldest(entry.Priority == 0 && inFlight == 0);
                     IsCapacityBlocked = true;
                     break;
                 }
@@ -134,7 +171,10 @@ public sealed partial class MapSession
                 }
 
                 entry.CoordinatedRetain = true;
-                entry.Charge = _tiles.LoadProfile.MaxReservationBytesPerTile;
+                entry.Charge = reservation;
+                slots++;
+                inFlight++;
+                available -= reservation;
                 entry.Dispatched = true;
                 try
                 {
@@ -148,6 +188,8 @@ public sealed partial class MapSession
                     break;
                 }
             }
+
+            _dispatch.Clear();
         }
         else
         {
@@ -156,7 +198,14 @@ public sealed partial class MapSession
 
         if (_maintenanceRequired && _maintenance is null && _coordinator.TryBeginTrim())
         {
-            _maintenanceBatch = _entries.Where(entry => entry.Retiring).ToArray();
+            foreach (Entry entry in _entries)
+            {
+                if (entry.Retiring)
+                {
+                    _maintenanceBatch.Add(entry);
+                }
+            }
+
             _maintenance = _resources.TrimAsync(CancellationToken.None).AsTask();
         }
 
@@ -175,31 +224,29 @@ public sealed partial class MapSession
         }
     }
 
-    private bool MakeRoom(Entry incoming)
+    private void RetireOldest(bool canReplaceFallback)
     {
-        long reservation = _tiles.LoadProfile.MaxReservationBytesPerTile;
-        int slots = _entries.Count(entry => entry.Operation is not null || entry.Lease is not null || entry.Retiring);
-        if (slots < _options.MaxResidentTiles && ResidentCpuBytes <= _options.MaxResidentCpuBytes - reservation)
+        // Entries are in XYZ order, so the first equal-age candidate wins the tie.
+        Entry? victim = null;
+        foreach (Entry entry in _entries)
         {
-            return true;
+            if (entry.Lease is not null && !entry.Retiring && (!entry.Wanted || (canReplaceFallback && entry.Priority > 0))
+                && (victim is null || entry.LastUse < victim.LastUse))
+            {
+                victim = entry;
+            }
         }
 
-        bool canReplaceFallback = incoming.Priority == 0 && InFlightTiles == 0;
-        Entry? victim = _entries.Where(entry => entry.Lease is not null && !entry.Retiring
-                && (!entry.Wanted || (canReplaceFallback && entry.Priority > 0)))
-            .OrderBy(entry => entry.LastUse).ThenBy(entry => entry.Id.Zoom).ThenBy(entry => entry.Id.X).ThenBy(entry => entry.Id.Y).FirstOrDefault();
         if (victim is not null)
         {
+            // The shared Maps barrier must drain build pins before the freed slot is available.
             Retire(victim);
         }
-
-        // Build-view pins must drain through the shared Maps barrier before unused generations can be reclaimed.
-        return false;
     }
 
     private void Retire(Entry entry)
     {
-        _displayDirty |= entry.Lease is not null;
+        _displayDirty |= entry.Lease is not null || entry.Error is not null;
         ClearDrawingContents(entry);
         entry.Lease?.Dispose();
         entry.Lease = null;
@@ -241,13 +288,20 @@ public sealed partial class MapSession
         finally
         {
             _maintenance = null;
-            _maintenanceBatch = [];
+            _maintenanceBatch.Clear();
             _coordinator.EndTrim(_maintenanceOwner, _maintenanceRequired);
         }
     }
 
     private async Task DisposeOwnedAsync()
     {
+        if (_tileViewport is { } viewport)
+        {
+            await viewport.StopAsync().ConfigureAwait(false);
+        }
+
+        await _previousDrawingDrain.ConfigureAwait(false);
+        await DisposeSceneBuildsAsync().ConfigureAwait(false);
         await DisposeDrawingContentsAsync().ConfigureAwait(false);
         foreach (Entry entry in _entries)
         {
@@ -305,7 +359,7 @@ public sealed partial class MapSession
         _maintenanceFailure = null;
         _coordinator.EndTrim(_maintenanceOwner, false);
         _entries.Clear();
-        _maintenanceBatch = [];
+        _maintenanceBatch.Clear();
         _disposed = true;
         Changed = null;
     }

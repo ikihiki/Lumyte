@@ -4,16 +4,18 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Mathematics.Colors;
+using Microsoft.Extensions.ObjectPool;
 
 namespace Lumyte.Graphics.Drawing2D;
 
 // Experimental comparison backend. All methods consume ordinary StrokePath commands.
-// Coverage atlases are cleared on every frame; no rendered map images are retained.
+// The scene path can preserve page-local coverage. Presentation and clipping still run in painter order.
 internal sealed class StrokeMethodRenderer2D : IDisposable
 {
     private const int AtlasLogical = 2048;
     private const int MaximumPages = 4096;
     private const int PlacementGuard = 64;
+    private static readonly ObjectPool<PreparationWorkspace> _workspaces = new DefaultObjectPool<PreparationWorkspace>(new WorkspacePolicy(), 4);
     private readonly IGraphicDevice _device;
     private readonly bool _comparePathContents;
     private readonly DrawingTargetInfo2D _target;
@@ -34,17 +36,15 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
     private readonly List<Geometry> _geometry = [];
     private readonly StrokeShapeCache2D? _shapeCache;
     private readonly bool _ownsShapeCache;
+    private readonly bool _sceneCoverage;
     private readonly bool _retainGeometry;
     private readonly List<Vector4> _stripOutput = [];
     private readonly List<StripJob> _stripJobs = [];
     private readonly ConcurrentBag<StrokeStripWorkspace2D> _stripWorkspaces = new();
-    private readonly IGraphicsTexture _output;
-    private readonly IGraphicsTextureView _outputView;
-    private readonly IGraphicsBuffer<byte> _readback;
+    private readonly DrawingCaptureTarget2D _capture;
     private readonly Scratch _scratch;
-    private readonly uint _pitch;
     private bool _outputUsed;
-    private Vector4[] _geometryData = [];
+    private long _geometryBytes;
     private int _primitiveCount;
     private int _workspaceCount;
     private StrokePathCommand2D[] _strokeScratch = [];
@@ -53,7 +53,7 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
     private bool _placedFrame;
     private (DrawingState2D State, PaintGraph2D Paint)[] _placedStates = [];
 
-    internal StrokeMethodRenderer2D(IGraphicDevice device, DrawingTargetInfo2D target, StrokeRenderingMethod2D method, bool partition = true, bool retainPlacements = true, bool? allRegions = null, bool tuning = true, bool comparePathContents = false, StrokeShapeCache2D? shapeCache = null, bool retainGeometry = true, StrokeMethodRenderer2D? shared = null)
+    internal StrokeMethodRenderer2D(IGraphicDevice device, DrawingTargetInfo2D target, StrokeRenderingMethod2D method, bool partition = true, bool retainPlacements = true, bool? allRegions = null, bool tuning = true, bool comparePathContents = false, StrokeShapeCache2D? shapeCache = null, bool retainGeometry = true, StrokeMethodRenderer2D? shared = null, bool prepareSceneCoverage = false)
     {
         (_device, _target, _method) = (device, target, method);
         _comparePathContents = comparePathContents;
@@ -62,11 +62,10 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
         _retainGeometry = retainGeometry;
         _partition = partition;
         _tuning = tuning;
+        _sceneCoverage = method == StrokeRenderingMethod2D.GpuPatches && (shared?._sceneCoverage ?? prepareSceneCoverage);
         _retainPlacements = retainPlacements && partition && method != StrokeRenderingMethod2D.SparseStrips;
         _allRegions = (allRegions ?? (method != StrokeRenderingMethod2D.ComputeTiles)) && _retainPlacements && (method != StrokeRenderingMethod2D.ComputeTiles || tuning);
         _common = Own(new Renderer2D(device, DrawingCommandRenderers2D.CreateDefault()));
-        uint alignment = device.GetTextureCopyLayout(target.Description.Format).BytesPerRowAlignment;
-        _pitch = (((target.Description.Width * 4) + alignment - 1) / alignment) * alignment;
         if (shared is not null)
         {
             if (shared._method != method || shared._target != target)
@@ -79,9 +78,7 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
             _stripPipeline = shared._stripPipeline;
             _sampler = shared._sampler;
             _computePipeline = shared._computePipeline;
-            _output = shared._output;
-            _outputView = shared._outputView;
-            _readback = shared._readback;
+            _capture = shared._capture;
             _scratch = Own(new Scratch(device, method, shared._scratch));
             return;
         }
@@ -92,16 +89,14 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
             : Pipeline("stroke-resolve-vertex", "stroke-resolve-fragment");
         if (method == StrokeRenderingMethod2D.ComputeTiles)
         {
-            IGraphicsShader compute = Own(device.CreateShader(ShaderArtifact.LoadEmbedded(typeof(Renderer2D).Assembly, "Lumyte.Drawing2D.stroke-compute.lshader")));
+            IGraphicsShader compute = Own(device.CreateShader(DrawingShaders2D.Get("stroke-compute")));
             _computePipeline = Own(device.CreateComputePipeline(new() { ComputeShader = compute }));
         }
 
         _stripPipeline = Pipeline("stroke-strips-vertex", "stroke-strips-fragment");
         _sampler = Own(device.CreateSampler(new() { MinFilter = tuning ? FilterMode.Linear : FilterMode.Nearest, MagFilter = tuning ? FilterMode.Linear : FilterMode.Nearest, MipmapFilter = FilterMode.Nearest, AddressU = AddressMode.ClampToEdge, AddressV = AddressMode.ClampToEdge }));
-        _output = Own(device.CreateTexture(target.Description with { Usage = TextureUsage.RenderAttachment | TextureUsage.CopySource }));
-        _outputView = Own(_output.CreateView());
+        _capture = Own(new DrawingCaptureTarget2D(device, target.Description));
         _scratch = Own(new Scratch(device, method));
-        _readback = Own(device.CreateBuffer<byte>(new() { Count = (ulong)_pitch * target.Description.Height, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback }));
     }
 
     internal double LastPrepareMilliseconds { get; private set; }
@@ -120,10 +115,10 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
 
     internal long ResidentBytes => checked((_geometryBuffer?.Bytes ?? 0) + _scratch.Bytes);
 
-    internal long PreparedCpuBytes => 512L + (_geometryData.LongLength * 16) + (_geometry.Capacity * 128L)
+    internal long PreparedCpuBytes => 512L + _geometryBytes + (_geometry.Capacity * 128L)
         + (_stripOutput.Capacity * 16L) + (_strokeScratch.LongLength * 8) + (_placedStates.LongLength * 48)
         + (_ownsShapeCache ? _shapeCache?.Bytes ?? 0 : 0)
-        + (_frame is { } frame ? (frame.Metadata.LongLength * 16) + (frame.StatesData.LongLength * 16)
+        + (_frame is { } frame ? (frame.StatesData.LongLength * 16)
             + (frame.Colors.LongLength * 16) + (frame.Anchors.LongLength * 8) + (frame.Slots.Capacity * 192L)
             + (frame.Pages.Capacity * 384L) + (frame.Source.Count * 1024L) : 0);
 
@@ -136,6 +131,16 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
     internal int StripCount => _frame?.StripCount ?? 0;
 
     internal int AtlasPages => _method == StrokeRenderingMethod2D.ComputeTiles ? _frame?.Pages.Count ?? 0 : _frame?.Pages.Count(page => page.Visible && page.Atlas is not null) ?? 0;
+
+    internal int StrokeMaskHits { get; private set; }
+
+    internal int StrokeMaskPasses { get; private set; }
+
+    internal long CachedStrokeBytes => _frame?.Pages.Sum(page => page.Cache?.Bytes ?? 0) ?? 0;
+
+    internal long ReservedStrokeBytes => _frame?.Pages.Where(page => page.Cache is not null).Sum(page => page.CacheBytes) ?? 0;
+
+    internal long RequestedStrokeBytes => _frame?.Pages.Where(page => page.Visible).Sum(page => page.CacheBytes) ?? 0;
 
     public void Dispose()
     {
@@ -161,6 +166,24 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
         for (int index = _owned.Count - 1; index >= 0; index--)
         {
             _owned[index].Dispose();
+        }
+    }
+
+    // The scene owns an immutable prepared frame. Its per-presentation camera and
+    // viewport scissor affect only the resolve, never the page-local mask.
+    internal void EnableSceneCoverage(Func<long, IDisposable?> reserve)
+    {
+        if (!_sceneCoverage || _frame is not { } frame)
+        {
+            return;
+        }
+
+        foreach (Page page in frame.Pages)
+        {
+            if (page.Visible && page.Cache is null && page.CacheWidth != 0 && page.CacheHeight != 0 && reserve(page.CacheBytes) is { } budget)
+            {
+                page.Cache = new(_device, frame.Data!.Device, _sampler, page.CacheWidth, page.CacheHeight, budget);
+            }
         }
     }
 
@@ -253,10 +276,12 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
             return;
         }
 
+        using var lease = new PreparationLease(this);
+        PreparationWorkspace workspace = lease.Workspace;
         _placedFrame = false;
         Frame? previous = _frame;
-        previous?.Dispose();
         _frame = null;
+        previous?.Dispose();
         StrokePathCommand2D[] strokes = _tuning ? GetStrokes(source) : source.Commands.OfType<StrokePathCommand2D>().ToArray();
         Matrix3x2 pixels = Matrix3x2.CreateScale(_target.PixelScale) * Matrix3x2.CreateTranslation(-_target.PixelOrigin);
         bool reuseCachedShapes = false;
@@ -302,7 +327,9 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
             }
 
             _geometry.Clear();
-            var packed = new List<Vector4>();
+            _geometryBytes = 0;
+            _primitiveCount = 0;
+            List<Vector4> packed = workspace.Upload;
             for (int index = 0; index < strokes.Length; index++)
             {
                 if (preparationBudget is not null)
@@ -321,47 +348,34 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
                 bool analytic = _method == StrokeRenderingMethod2D.GpuPatches;
                 bool indexed = _partition && _method != StrokeRenderingMethod2D.SparseStrips;
                 StrokeShapeCache2D.Shape? retained = reuseCachedShapes ? _shapeCache?.Get(stroke.Path, stroke.Style, linear, analytic, indexed, stroke.State.Precomputation) : null;
-                Vector4[] data = retained?.Data ?? StrokeGeometry2D.Build(stroke.Path, stroke.Style, linear, analytic, stroke.State.Precomputation);
+                Vector4[] data = retained?.Data ?? StrokeGeometry2D.Build(stroke.Path, stroke.Style, linear, analytic, stroke.State.Precomputation, scratch: workspace.Shape);
                 if (retained is null)
                 {
                     LastUncachedShapeBuilds++;
                     LastUncachedRegionBuilds += indexed ? 1 : 0;
                 }
 
-                int first = packed.Count / 4;
                 int divisions = Divisions(stroke.Style, linear);
-                for (int offset = 0; offset < data.Length; offset += 3)
+                StrokeRegionIndex2D.Region[] bins = retained?.Regions ?? (indexed ? StrokeRegionIndex2D.Build(data, linear, analytic) : []);
+                Vector4[] bounds = _tuning && _method == StrokeRenderingMethod2D.ComputeTiles ? PrimitiveBounds(data, linear) : [];
+                _geometry.Add(new(stroke.Path, stroke.Style, linear, data, _primitiveCount, data.Length / 3, divisions, bins, bounds));
+                _geometryBytes += (data.LongLength + bounds.LongLength) * 16;
+                foreach (StrokeRegionIndex2D.Region bin in bins)
                 {
-                    packed.Add(data[offset]);
-                    packed.Add(data[offset + 1]);
-                    packed.Add(data[offset + 2]);
-                    uint kind = _method == StrokeRenderingMethod2D.GpuPatches ? (uint)data[offset + 2].W : 2u;
-                    packed.Add(Bits((uint)index, (uint)divisions, kind, 0));
-                    if (_tuning && _method == StrokeRenderingMethod2D.GpuPatches && kind == 1)
-                    {
-                        Vector4 endpoints = data[offset];
-                        Vector2 delta = new(endpoints.Z - endpoints.X, endpoints.W - endpoints.Y);
-                        float lengthSquared = delta.LengthSquared();
-                        if (lengthSquared > 0 && float.IsFinite(lengthSquared))
-                        {
-                            Vector4 segment = packed[^3];
-                            Vector2 normal = Vector2.Normalize(new(-delta.Y, delta.X)) * segment.X;
-                            segment.Y = normal.X;
-                            segment.Z = normal.Y;
-                            segment.W = 1;
-                            packed[^3] = segment;
-                        }
-                    }
+                    _geometryBytes += 64L + (bin.Primitives.LongLength * 4);
                 }
 
-                _geometry.Add(new(stroke.Path, stroke.Style, linear, data, first, data.Length / 3, divisions, retained?.Regions ?? (indexed ? StrokeRegionIndex2D.Build(data, linear, analytic) : []), _tuning && _method == StrokeRenderingMethod2D.ComputeTiles ? PrimitiveBounds(data, linear) : []));
+                _primitiveCount += data.Length / 3;
+                if (_method != StrokeRenderingMethod2D.SparseStrips)
+                {
+                    PackShape(packed, data, index, divisions, analytic, _tuning);
+                }
             }
 
             _shapeCache?.Clear();
-            _primitiveCount = packed.Count / 4;
             if (_tuning && _method == StrokeRenderingMethod2D.GpuPatches)
             {
-                var circles = new Dictionary<int, int>();
+                Dictionary<int, int> circles = workspace.Circles;
                 for (int primitive = 0; primitive < _primitiveCount; primitive++)
                 {
                     int headerIndex = (primitive * 4) + 3;
@@ -388,22 +402,18 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
                 }
             }
 
-            _geometryData = packed.ToArray();
             if (_method != StrokeRenderingMethod2D.SparseStrips)
             {
-                Vector4[] gpuData = _tuning && _method != StrokeRenderingMethod2D.GpuPatches
-                    ? _geometryData.Where((_, index) => index % 4 != 3).ToArray()
-                    : _geometryData;
-                if (!_retainGeometry || _geometryBuffer is null || _geometryBuffer.Device.Count < (ulong)Math.Max(1, gpuData.Length))
+                if (!_retainGeometry || _geometryBuffer is null || _geometryBuffer.Device.Count < (ulong)Math.Max(1, packed.Count))
                 {
                     _scratch.InvalidateBindings();
                     _geometryBuffer?.Dispose();
                     _geometryBuffer = null;
-                    _geometryBuffer = await Buffer.CreateAsync(_device, gpuData, cancellationToken, capacity: _retainGeometry ? checked(gpuData.Length + (gpuData.Length / 4)) : 0).ConfigureAwait(false);
+                    _geometryBuffer = await Buffer.CreateAsync(_device, packed, cancellationToken, capacity: _retainGeometry ? checked(packed.Count + (packed.Count / 4)) : 0).ConfigureAwait(false);
                 }
                 else
                 {
-                    await _geometryBuffer.UpdateAsync(gpuData, cancellationToken).ConfigureAwait(false);
+                    await _geometryBuffer.UpdateListAsync(packed, cancellationToken).ConfigureAwait(false);
                 }
 
                 LastUploadBytes += _geometryBuffer.TransferBytes;
@@ -414,17 +424,8 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
         if (!rebuild && _retainPlacements && previous is not null && previous.CanReuse(source, strokes, pixels))
         {
             long validated = Stopwatch.GetTimestamp();
+            await UpdatePlacementsAsync(previous, source, strokes, pixels, cancellationToken).ConfigureAwait(false);
             _frame = previous;
-            try
-            {
-                await UpdatePlacementsAsync(previous, source, strokes, pixels, cancellationToken).ConfigureAwait(false);
-            }
-            catch
-            {
-                _frame = null;
-                throw;
-            }
-
             LastPrepareMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
             LastPreparation = LastPreparation with { GeometryMilliseconds = Stopwatch.GetElapsedTime(started, validated).TotalMilliseconds, ReusedLayout = true };
             return;
@@ -433,10 +434,17 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
         var frame = new Frame(_device, source, _scratch)
         {
             AllRegions = _allRegions,
-            Anchors = strokes.Select(stroke => (stroke.State.Transform * pixels).Translation).ToArray(),
+            Anchors = _retainPlacements && !_allRegions ? new Vector2[strokes.Length] : [],
         };
-        _frame = frame;
-        var metadata = new List<Vector4>();
+        for (int index = 0; index < frame.Anchors.Length; index++)
+        {
+            frame.Anchors[index] = (strokes[index].State.Transform * pixels).Translation;
+        }
+
+        // The geometry upload has copied the active span. Reuse its backing
+        // storage for descriptors, keeping only placement states for later pans.
+        List<Vector4> metadata = workspace.Upload;
+        metadata.Clear();
         List<Vector4> strips = _tuning ? _stripOutput : [];
         strips.Clear();
         List<StripJob> stripJobs = _stripJobs;
@@ -445,7 +453,7 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
             stripJobs.RemoveRange(strokes.Length, stripJobs.Count - strokes.Length);
         }
 
-        var regions = new List<(Geometry Geometry, int[]? Primitives)>();
+        List<(Geometry Geometry, int[]? Primitives)> regions = workspace.Regions;
         int regionCount = 0;
         var pendingCommon = new List<DrawingCommand2D>();
         int pendingFirst = 0;
@@ -657,9 +665,7 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
                 descriptorsReady = layoutReady;
             }
 
-            frame.Data = _tuning
-                ? await _scratch.UpdateListAsync(_device, strips, cancellationToken)
-                : await _scratch.UpdateAsync(_device, strips.ToArray(), cancellationToken).ConfigureAwait(false);
+            frame.Data = await _scratch.UpdateAsync(_device, strips, cancellationToken).ConfigureAwait(false);
             frame.StripCount = strips.Count / 2;
         }
         else
@@ -668,7 +674,7 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
             {
                 if (_method == StrokeRenderingMethod2D.ComputeTiles)
                 {
-                    var tasks = new SortedDictionary<int, List<Vector4>>();
+                    SortedDictionary<int, List<Vector4>> tasks = workspace.Groups;
                     for (int index = atlas.First; index < atlas.First + atlas.Count; index++)
                     {
                         Vector4 bounds = metadata[(index * 7) + 2];
@@ -729,13 +735,14 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
                         {
                             atlas.Groups.Add(new(bucket, metadata.Count, descriptors.Count));
                             metadata.AddRange(descriptors);
+                            descriptors.Clear();
                         }
                     }
 
                     continue;
                 }
 
-                var groups = new SortedDictionary<int, List<Vector4>>();
+                SortedDictionary<int, List<Vector4>> groups = workspace.Groups;
                 for (int index = atlas.First; index < atlas.First + atlas.Count; index++)
                 {
                     (Geometry geometry, int[]? primitives) = regions[index];
@@ -748,7 +755,7 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
                         }
 
                         int primitive = primitives?[candidate] ?? candidate;
-                        uint kind = BitConverter.SingleToUInt32Bits(_geometryData[((geometry.First + primitive) * 4) + 3].Z);
+                        uint kind = _method == StrokeRenderingMethod2D.GpuPatches ? (uint)geometry.Data[(primitive * 3) + 2].W : 2u;
                         int vertices = kind == 0 ? geometry.Divisions * 3 : kind == 1 ? 6 : 3;
                         if (!groups.TryGetValue(vertices, out List<Vector4>? indices))
                         {
@@ -761,8 +768,12 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
 
                 foreach ((int vertices, List<Vector4> indices) in groups)
                 {
-                    atlas.Groups.Add(new(vertices, metadata.Count, indices.Count));
-                    metadata.AddRange(indices);
+                    if (indices.Count != 0)
+                    {
+                        atlas.Groups.Add(new(vertices, metadata.Count, indices.Count));
+                        metadata.AddRange(indices);
+                        indices.Clear();
+                    }
                 }
             }
 
@@ -780,12 +791,19 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
                 }
 
                 UpdateShapeStates(frame, strokes, pixels, cancellationToken);
+                if (_sceneCoverage)
+                {
+                    foreach (Page atlas in frame.Pages)
+                    {
+                        atlas.PackCache(frame, metadata);
+                    }
+                }
+
                 metadata.AddRange(frame.StatesData);
             }
 
             descriptorsReady = Stopwatch.GetTimestamp();
-            frame.Metadata = metadata.ToArray();
-            frame.Data = await _scratch.UpdateAsync(_device, frame.Metadata, cancellationToken).ConfigureAwait(false);
+            frame.Data = await _scratch.UpdateAsync(_device, metadata, cancellationToken).ConfigureAwait(false);
         }
 
         long uploadReady = Stopwatch.GetTimestamp();
@@ -795,6 +813,7 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
             await frame.InitializePageAsync(atlas, _method, _geometryBuffer, _sampler, cancellationToken).ConfigureAwait(false);
         }
 
+        _frame = frame;
         LastPrepareMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         LastPreparation = new(Stopwatch.GetElapsedTime(started, geometryReady).TotalMilliseconds, Stopwatch.GetElapsedTime(geometryReady, layoutReady).TotalMilliseconds, Stopwatch.GetElapsedTime(layoutReady, descriptorsReady).TotalMilliseconds, Stopwatch.GetElapsedTime(descriptorsReady, uploadReady).TotalMilliseconds, Stopwatch.GetElapsedTime(uploadReady).TotalMilliseconds, false);
     }
@@ -806,6 +825,7 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
             return;
         }
 
+        StrokeMaskHits = StrokeMaskPasses = 0;
         LastCommonPrepareMilliseconds = 0;
         Frame frame = _frame ?? throw new InvalidOperationException("Prepare a frame before recording.");
         _commonSceneKeys.Clear();
@@ -865,7 +885,7 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
                 var write = new BarrierScope(PipelineStage.ComputeShader, ResourceAccess.ShaderWrite);
                 commands.Barrier(new BufferBarrierDesc<uint> { Buffer = coverage.SliceElements(0, coverage.Count), Before = frame.AtlasUsed ? read : default, After = write });
 
-                IComputeEncoder compute = commands.BeginComputePass(new());
+                IComputeEncoder compute = commands.BeginComputePass(new() { Label = "drawing2d.stroke-compute" });
                 try
                 {
                     compute.SetPipeline(_computePipeline!);
@@ -883,12 +903,17 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
                 commands.Barrier(new BufferBarrierDesc<uint> { Buffer = coverage.SliceElements(0, coverage.Count), Before = write, After = read });
                 frame.AtlasUsed = true;
             }
+            else if (page.Cache is { Ready: true })
+            {
+                StrokeMaskHits++;
+            }
             else if (_method != StrokeRenderingMethod2D.SparseStrips)
             {
+                StrokeMaskPasses++;
                 var read = new BarrierScope(PipelineStage.FragmentShader, ResourceAccess.ShaderRead);
                 var write = new BarrierScope(PipelineStage.ColorOutput, ResourceAccess.ColorWrite);
                 commands.Barrier(new TextureBarrierDesc { Texture = page.Atlas!, Range = new(0, 1, 0, 1), Before = frame.AtlasUsed ? read : default, After = write, BeforeState = frame.AtlasUsed ? TextureState.Sampled : TextureState.Undefined, AfterState = TextureState.ColorAttachment });
-                IRenderEncoder mask = commands.BeginRenderPass(new() { ColorAttachments = [new() { View = page.View!, LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store }] });
+                IRenderEncoder mask = commands.BeginRenderPass(new() { Label = "drawing2d.stroke-mask", ColorAttachments = [new() { View = page.View!, LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store }] });
                 SetState(mask, _maskPipeline, AtlasLogical * 4, AtlasLogical * 4, true);
                 foreach (Group group in page.Groups)
                 {
@@ -898,10 +923,11 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
 
                 mask.End();
                 commands.Barrier(new TextureBarrierDesc { Texture = page.Atlas!, Range = new(0, 1, 0, 1), Before = write, After = read, BeforeState = TextureState.ColorAttachment, AfterState = TextureState.Sampled });
+                page.Cache?.Capture(commands, page, _resolvePipeline, write, read);
                 frame.AtlasUsed = true;
             }
 
-            IRenderEncoder render = commands.BeginRenderPass(new() { ColorAttachments = [new() { View = target, LoadOp = AttachmentLoadOp.Load, StoreOp = AttachmentStoreOp.Store }] });
+            IRenderEncoder render = commands.BeginRenderPass(new() { Label = "drawing2d.stroke-resolve", ColorAttachments = [new() { View = target, LoadOp = AttachmentLoadOp.Load, StoreOp = AttachmentStoreOp.Store }] });
             SetState(render, _method == StrokeRenderingMethod2D.SparseStrips ? _stripPipeline : _resolvePipeline, _target.Description.Width, _target.Description.Height, false);
             if (presentationClip is { } clip)
             {
@@ -920,8 +946,9 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
             }
             else if (_method != StrokeRenderingMethod2D.SparseStrips)
             {
-                var arguments = new StrokeResolveArguments2D(page.FrameRef!, page.AtlasRef!, page.SamplerRef!, new(_target.Description.Width, _target.Description.Height), AtlasLogical * 4, (uint)page.First, presentation);
-                page.Resources!.Draw(render, in arguments, 6, (uint)page.Count);
+                CachedMask? cache = page.Cache;
+                var arguments = new StrokeResolveArguments2D(cache?.FrameRef ?? page.FrameRef!, cache?.AtlasRef ?? page.AtlasRef!, cache?.SamplerRef ?? page.SamplerRef!, new(_target.Description.Width, _target.Description.Height), cache?.Size ?? new Vector2(AtlasLogical * 4), (uint)page.First, presentation, cache is null ? 0u : 2u);
+                (cache?.Resources ?? page.Resources!).Draw(render, in arguments, 6, (uint)page.Count);
             }
 
             render.End();
@@ -966,6 +993,14 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
         }
 
         frame.Pending.Clear();
+        foreach (Page page in frame.Pages)
+        {
+            if (page.Cache is { Recorded: true } cache)
+            {
+                cache.Ready = true;
+                cache.Recorded = false;
+            }
+        }
     }
 
     internal async Task<StrokeMethodFrameResult2D> RenderFrameAsync(DrawList2D source, CancellationToken cancellationToken = default, bool capturePixels = true)
@@ -976,12 +1011,16 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
         using IGraphicsCommandBuffer commands = _device.CreateCommandBuffer(new());
         var copy = new BarrierScope(PipelineStage.Copy, ResourceAccess.CopyRead);
         var color = new BarrierScope(PipelineStage.ColorOutput, ResourceAccess.ColorRead | ResourceAccess.ColorWrite);
-        commands.Barrier(new TextureBarrierDesc { Texture = _output, Range = new(0, 1, 0, 1), Before = _outputUsed ? copy : default, After = color, BeforeState = _outputUsed ? TextureState.CopySource : TextureState.Undefined, AfterState = TextureState.ColorAttachment });
-        IRenderEncoder clear = commands.BeginRenderPass(new() { ColorAttachments = [new() { View = _outputView, LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store, ClearValue = new(0, 0, 0, 1) }] });
+        commands.Barrier(new TextureBarrierDesc { Texture = _capture.Output, Range = new(0, 1, 0, 1), Before = _outputUsed ? copy : default, After = color, BeforeState = _outputUsed ? TextureState.CopySource : TextureState.Undefined, AfterState = TextureState.ColorAttachment });
+        IRenderEncoder clear = commands.BeginRenderPass(new() { Label = "drawing2d.stroke-resolve", ColorAttachments = [new() { View = _capture.View, LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store, ClearValue = new(0, 0, 0, 1) }] });
         clear.End();
-        await RecordAsync(commands, _outputView, cancellationToken).ConfigureAwait(false);
-        commands.Barrier(new TextureBarrierDesc { Texture = _output, Range = new(0, 1, 0, 1), Before = color, After = copy, BeforeState = TextureState.ColorAttachment, AfterState = TextureState.CopySource });
-        commands.CopyTextureToBuffer(new() { Texture = _output, Width = _target.Description.Width, Height = _target.Description.Height }, new() { Buffer = _readback.SliceElements(0, _readback.Count), BytesPerRow = _pitch, RowsPerImage = _target.Description.Height });
+        await RecordAsync(commands, _capture.View, cancellationToken).ConfigureAwait(false);
+        commands.Barrier(new TextureBarrierDesc { Texture = _capture.Output, Range = new(0, 1, 0, 1), Before = color, After = copy, BeforeState = TextureState.ColorAttachment, AfterState = TextureState.CopySource });
+        if (capturePixels)
+        {
+            commands.CopyTextureToBuffer(new() { Texture = _capture.Output, Width = _target.Description.Width, Height = _target.Description.Height }, new() { Buffer = _capture.Readback.SliceElements(0, _capture.Readback.Count), BytesPerRow = _capture.Pitch, RowsPerImage = _target.Description.Height });
+        }
+
         commands.Finish();
         double recordMilliseconds = Stopwatch.GetElapsedTime(recordStarted).TotalMilliseconds;
         long submitStarted = Stopwatch.GetTimestamp();
@@ -1005,14 +1044,14 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
         }
 
         long readStarted = Stopwatch.GetTimestamp();
-        await _readback.MapAsync(cancellationToken).ConfigureAwait(false);
-        byte[] padded = new byte[_readback.Count];
-        _readback.CopyTo(padded);
-        _readback.Unmap();
+        await _capture.Readback.MapAsync(cancellationToken).ConfigureAwait(false);
+        byte[] padded = new byte[_capture.Readback.Count];
+        _capture.Readback.CopyTo(padded);
+        _capture.Readback.Unmap();
         byte[] pixels = new byte[_target.Description.Width * _target.Description.Height * 4];
         for (int row = 0; row < _target.Description.Height; row++)
         {
-            padded.AsSpan((int)(row * _pitch), (int)_target.Description.Width * 4).CopyTo(pixels.AsSpan(row * (int)_target.Description.Width * 4));
+            padded.AsSpan((int)(row * _capture.Pitch), (int)_target.Description.Width * 4).CopyTo(pixels.AsSpan(row * (int)_target.Description.Width * 4));
         }
 
         double readMilliseconds = Stopwatch.GetElapsedTime(readStarted).TotalMilliseconds;
@@ -1145,6 +1184,39 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
         }
     }
 
+    private static void PackShape(List<Vector4> packed, Vector4[] data, int index, int divisions, bool analytic, bool tuning)
+    {
+        if (tuning && !analytic)
+        {
+            packed.AddRange(data);
+            return;
+        }
+
+        for (int offset = 0; offset < data.Length; offset += 3)
+        {
+            Vector4 endpoints = data[offset];
+            Vector4 segment = data[offset + 1];
+            uint kind = analytic ? (uint)data[offset + 2].W : 2u;
+            if (tuning && kind == 1)
+            {
+                Vector2 delta = new(endpoints.Z - endpoints.X, endpoints.W - endpoints.Y);
+                float lengthSquared = delta.LengthSquared();
+                if (lengthSquared > 0 && float.IsFinite(lengthSquared))
+                {
+                    Vector2 normal = Vector2.Normalize(new(-delta.Y, delta.X)) * segment.X;
+                    segment.Y = normal.X;
+                    segment.Z = normal.Y;
+                    segment.W = 1;
+                }
+            }
+
+            packed.Add(endpoints);
+            packed.Add(segment);
+            packed.Add(data[offset + 2]);
+            packed.Add(Bits((uint)index, (uint)divisions, kind, 0));
+        }
+    }
+
     private static Vector4[] PrimitiveBounds(Vector4[] triangles, Matrix3x2 linear)
     {
         var result = new Vector4[triangles.Length / 3];
@@ -1159,13 +1231,13 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
         return result;
     }
 
-    private static void SetState(IRenderEncoder encoder, IGraphicsPipeline pipeline, uint width, uint height, bool union)
+    private static void SetState(IRenderEncoder encoder, IGraphicsPipeline pipeline, uint width, uint height, bool union, bool blend = true)
     {
         encoder.SetPipeline(pipeline);
         encoder.SetRenderState(new()
         {
             Rasterization = new() { Cull = CullMode.None },
-            ColorTargets = [new() { BlendEnable = true, Color = new() { Source = BlendFactor.One, Destination = union ? BlendFactor.One : BlendFactor.OneMinusSourceAlpha, Operation = union ? BlendOperation.Max : BlendOperation.Add }, Alpha = new() { Source = BlendFactor.One, Destination = union ? BlendFactor.One : BlendFactor.OneMinusSourceAlpha, Operation = union ? BlendOperation.Max : BlendOperation.Add } }],
+            ColorTargets = [new() { BlendEnable = blend, Color = new() { Source = BlendFactor.One, Destination = union ? BlendFactor.One : BlendFactor.OneMinusSourceAlpha, Operation = union ? BlendOperation.Max : BlendOperation.Add }, Alpha = new() { Source = BlendFactor.One, Destination = union ? BlendFactor.One : BlendFactor.OneMinusSourceAlpha, Operation = union ? BlendOperation.Max : BlendOperation.Add } }],
         });
         encoder.SetViewport(new(0, 0, width, height, 0, 1));
         encoder.SetScissor(new(0, 0, width, height));
@@ -1315,8 +1387,8 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
 
     private IGraphicsPipeline Pipeline(string vertex, string fragment)
     {
-        IGraphicsShader vs = Own(_device.CreateShader(ShaderArtifact.LoadEmbedded(typeof(Renderer2D).Assembly, $"Lumyte.Drawing2D.{vertex}.lshader")));
-        IGraphicsShader fs = Own(_device.CreateShader(ShaderArtifact.LoadEmbedded(typeof(Renderer2D).Assembly, $"Lumyte.Drawing2D.{fragment}.lshader")));
+        IGraphicsShader vs = Own(_device.CreateShader(DrawingShaders2D.Get(vertex)));
+        IGraphicsShader fs = Own(_device.CreateShader(DrawingShaders2D.Get(fragment)));
         return Own(_device.CreateGraphicsPipeline(new() { VertexShader = vs, FragmentShader = fs }));
     }
 
@@ -1325,6 +1397,63 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
     {
         _owned.Add(value);
         return value;
+    }
+
+    private readonly struct PreparationLease(StrokeMethodRenderer2D owner) : IDisposable
+    {
+        internal PreparationWorkspace Workspace { get; } = _workspaces.Get();
+
+        public void Dispose()
+        {
+            // Only successful preparation publishes a frame. An interrupted
+            // upload must not satisfy the next call's geometry identity check.
+            if (owner._frame is null)
+            {
+                owner._geometry.Clear();
+                owner._geometryBytes = 0;
+                owner._primitiveCount = 0;
+                owner._shapeCache?.Clear();
+            }
+
+            _workspaces.Return(Workspace);
+        }
+    }
+
+    // Leased to one asynchronous preparation. No frame, cache or GPU
+    // command references these lists once their active spans have been copied.
+    private sealed class PreparationWorkspace
+    {
+        internal List<Vector4> Upload { get; } = [];
+
+        internal List<Vector4> Shape { get; } = [];
+
+        internal List<(Geometry Geometry, int[]? Primitives)> Regions { get; } = [];
+
+        internal Dictionary<int, int> Circles { get; } = [];
+
+        internal SortedDictionary<int, List<Vector4>> Groups { get; } = [];
+    }
+
+    private sealed class WorkspacePolicy : PooledObjectPolicy<PreparationWorkspace>
+    {
+        public override PreparationWorkspace Create() => new();
+
+        public override bool Return(PreparationWorkspace obj)
+        {
+            obj.Upload.Clear();
+            obj.Shape.Clear();
+            obj.Regions.Clear();
+            obj.Circles.Clear();
+            long capacity = (long)obj.Upload.Capacity + obj.Shape.Capacity + obj.Regions.Capacity;
+            foreach (List<Vector4> group in obj.Groups.Values)
+            {
+                group.Clear();
+                capacity += group.Capacity;
+            }
+
+            // Keep at most 4 MiB of array storage per idle workspace.
+            return capacity <= 4 * 1024 * 1024 / 16 && obj.Groups.Count <= 64;
+        }
     }
 
     private sealed class CommonScene
@@ -1373,6 +1502,14 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
         private int _y;
         private int _row;
 
+        internal uint CacheWidth { get; private set; }
+
+        internal uint CacheHeight { get; private set; }
+
+        internal long CacheBytes => Math.Max(65536L, (long)CacheWidth * CacheHeight) + 4096;
+
+        internal CachedMask? Cache { get; set; }
+
         internal int First { get; } = first;
 
         internal int Count { get; set; }
@@ -1409,6 +1546,55 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
 
         internal IGpuRef<uint>? ComputeCoverageRef { get; set; }
 
+        // The immutable scene has a fixed local clip. Compact its intersecting
+        // rectangles without changing either scratch placement or painter order.
+        internal void PackCache(Frame frame, List<Vector4> metadata)
+        {
+            var regions = new List<(int Index, int Width, int Height)>(Count);
+            for (int index = First; index < First + Count; index++)
+            {
+                Slot slot = frame.Slots[index];
+                int state = slot.Shape * 4;
+                float x = slot.Bounds.X + MathF.Floor(frame.StatesData[state].Z);
+                float y = slot.Bounds.Y + MathF.Floor(frame.StatesData[state + 1].Z);
+                Vector4 clip = frame.StatesData[state + 3];
+
+                // Raster edges snap to the subpixel grid. At a shared edge a
+                // fractional camera may interpolate just outside this region.
+                // Preserve the adjacent scratch sample on both sides as well.
+                int width = (int)(MathF.Min(x + slot.Bounds.Z + 1, MathF.Ceiling(clip.Z)) - MathF.Max(x - 1, MathF.Floor(clip.X)));
+                int height = (int)(MathF.Min(y + slot.Bounds.W + 1, MathF.Ceiling(clip.W)) - MathF.Max(y - 1, MathF.Floor(clip.Y)));
+                if (width > 0 && height > 0)
+                {
+                    regions.Add((index, width, height));
+                }
+            }
+
+            regions.Sort(static (a, b) => b.Height.CompareTo(a.Height));
+            int left = 0, top = 0, right = 0, bottom = 0;
+            foreach ((int index, int width, int height) in regions)
+            {
+                if (left + width > AtlasLogical)
+                {
+                    left = 0;
+                    top = bottom;
+                }
+
+                int address = (index * 7) + 5;
+                Vector4 descriptor = metadata[address];
+                metadata[address] = new(left, top, descriptor.Z, descriptor.W);
+                left += width;
+                right = Math.Max(right, left);
+                bottom = Math.Max(bottom, top + height);
+            }
+
+            if (bottom <= AtlasLogical)
+            {
+                CacheWidth = (uint)right;
+                CacheHeight = (uint)bottom;
+            }
+        }
+
         internal bool TryPlace(ScissorRect bounds, out int x, out int y)
         {
             if (_x + bounds.Width > AtlasLogical)
@@ -1428,6 +1614,79 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
             _x += (int)bounds.Width;
             _row = Math.Max(_row, (int)bounds.Height);
             return true;
+        }
+    }
+
+    // Preserve the original 8192-square projection and its raster rounding on the
+    // cold frame. Only the clipped 4x4 sample counts survive between frames.
+    private sealed class CachedMask : IDisposable
+    {
+        private readonly IDisposable _budget;
+        private readonly IGraphicsTexture _texture;
+        private readonly IGraphicsTextureView _view;
+        private readonly ArgumentTablePlan _plan;
+
+        internal CachedMask(IGraphicDevice device, IGraphicsBuffer<Vector4> data, IGraphicsSampler sampler, uint width, uint height, IDisposable budget)
+        {
+            _budget = budget;
+            IGraphicsTexture? texture = null;
+            IGraphicsTextureView? view = null;
+            ArgumentTablePlan? plan = null;
+            try
+            {
+                _texture = texture = device.CreateTexture(new() { Width = width, Height = height, Format = TextureFormat.R8Unorm, Usage = TextureUsage.RenderAttachment | TextureUsage.Sampled });
+                _view = view = texture.CreateView();
+                _plan = plan = new(device);
+                Resources = plan.CreateShaderResources();
+                Resources.RegisterBuffer(data.SliceElements(0, data.Count), value => FrameRef = value);
+                Resources.RegisterTexture(view, value => AtlasRef = value);
+                Resources.RegisterSampler(sampler, value => SamplerRef = value);
+                plan.Materialize(shareTables: false);
+            }
+            catch
+            {
+                plan?.Dispose();
+                view?.Dispose();
+                texture?.Dispose();
+                budget.Dispose();
+                throw;
+            }
+        }
+
+        internal bool Recorded { get; set; }
+
+        internal bool Ready { get; set; }
+
+        internal ShaderResources Resources { get; }
+
+        internal Vector2 Size => new(_texture.Width, _texture.Height);
+
+        internal long Bytes => (long)_texture.Width * _texture.Height;
+
+        internal IGpuRef<Vector4>? FrameRef { get; private set; }
+
+        internal IGpuRef<IGraphicsTextureView>? AtlasRef { get; private set; }
+
+        internal IGpuRef<IGraphicsSampler>? SamplerRef { get; private set; }
+
+        public void Dispose()
+        {
+            _plan.Dispose();
+            _view.Dispose();
+            _texture.Dispose();
+            _budget.Dispose();
+        }
+
+        internal void Capture(IGraphicsCommandBuffer commands, Page page, IGraphicsPipeline pipeline, BarrierScope write, BarrierScope read)
+        {
+            commands.Barrier(new TextureBarrierDesc { Texture = _texture, Range = new(0, 1, 0, 1), Before = Recorded ? read : default, After = write, BeforeState = Recorded ? TextureState.Sampled : TextureState.Undefined, AfterState = TextureState.ColorAttachment });
+            IRenderEncoder encoder = commands.BeginRenderPass(new() { Label = "drawing2d.stroke-cache", ColorAttachments = [new() { View = _view, LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store }] });
+            SetState(encoder, pipeline, _texture.Width, _texture.Height, false, blend: false);
+            var arguments = new StrokeResolveArguments2D(page.FrameRef!, page.AtlasRef!, page.SamplerRef!, Size, new(AtlasLogical * 4), (uint)page.First, cacheMode: 1);
+            page.Resources!.Draw(encoder, in arguments, 6, (uint)page.Count);
+            encoder.End();
+            commands.Barrier(new TextureBarrierDesc { Texture = _texture, Range = new(0, 1, 0, 1), Before = write, After = read, BeforeState = TextureState.ColorAttachment, AfterState = TextureState.Sampled });
+            Recorded = true;
         }
     }
 
@@ -1505,29 +1764,18 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
             Bindings = null;
         }
 
-        internal async Task<Buffer> UpdateListAsync(IGraphicDevice device, List<Vector4> data, CancellationToken cancellationToken)
+        internal async Task<Buffer> UpdateAsync(IGraphicDevice device, List<Vector4> data, CancellationToken cancellationToken)
         {
             if (Data is null || (ulong)data.Count > Data.Device.Count)
-            {
-                return await UpdateAsync(device, data.ToArray(), cancellationToken).ConfigureAwait(false);
-            }
-
-            await Data.UpdateListAsync(data, cancellationToken).ConfigureAwait(false);
-            return Data;
-        }
-
-        internal async Task<Buffer> UpdateAsync(IGraphicDevice device, Vector4[] data, CancellationToken cancellationToken)
-        {
-            if (Data is null || (ulong)data.Length > Data.Device.Count)
             {
                 InvalidateBindings();
                 Data?.Dispose();
                 Data = null;
-                Data = await Buffer.CreateAsync(device, data, cancellationToken, capacity: checked(data.Length + (data.Length / 4))).ConfigureAwait(false);
+                Data = await Buffer.CreateAsync(device, data, cancellationToken, capacity: checked(data.Count + (data.Count / 4))).ConfigureAwait(false);
             }
             else
             {
-                await Data.UpdateAsync(data, cancellationToken).ConfigureAwait(false);
+                await Data.UpdateListAsync(data, cancellationToken).ConfigureAwait(false);
             }
 
             return Data;
@@ -1543,8 +1791,6 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
         internal bool AllRegions { get; init; }
 
         internal List<Slot> Slots { get; } = [];
-
-        internal Vector4[] Metadata { get; set; } = [];
 
         internal Vector4[] StatesData { get; set; } = [];
 
@@ -1582,6 +1828,11 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
             }
 
             RetainedPending.Clear();
+            foreach (Page page in Pages)
+            {
+                page.Cache?.Dispose();
+                page.Cache = null;
+            }
         }
 
         internal bool CanReuse(DrawList2D next, StrokePathCommand2D[] strokes, Matrix3x2 pixels)
@@ -1689,22 +1940,17 @@ internal sealed class StrokeMethodRenderer2D : IDisposable
             upload.Dispose();
         }
 
-        internal static async Task<Buffer> CreateAsync(IGraphicDevice device, Vector4[] data, CancellationToken cancellationToken, int capacity = 0)
+        internal static async Task<Buffer> CreateAsync(IGraphicDevice device, List<Vector4> data, CancellationToken cancellationToken, int capacity = 0)
         {
-            ulong count = (ulong)Math.Max(1, Math.Max(data.Length, capacity));
+            ulong count = (ulong)Math.Max(1, Math.Max(data.Count, capacity));
             IGraphicsBuffer<Vector4> upload = device.CreateBuffer<Vector4>(new() { Count = count, Usage = BufferUsage.CopySource, Memory = MemoryPreference.Upload });
             IGraphicsBuffer<Vector4>? destination = null;
             try
             {
                 destination = device.CreateBuffer<Vector4>(new() { Count = count, Usage = BufferUsage.CopyDestination | BufferUsage.ShaderRead, Memory = MemoryPreference.Automatic });
-                await upload.MapAsync(cancellationToken).ConfigureAwait(false);
-                if (data.Length != 0)
-                {
-                    upload.CopyFrom(data);
-                }
-
-                upload.Unmap();
-                return new(upload, destination, data.Length);
+                var buffer = new Buffer(upload, destination, data.Count);
+                await buffer.UpdateListAsync(data, cancellationToken).ConfigureAwait(false);
+                return buffer;
             }
             catch
             {
