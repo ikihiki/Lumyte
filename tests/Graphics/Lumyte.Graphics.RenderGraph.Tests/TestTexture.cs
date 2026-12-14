@@ -22,7 +22,7 @@ internal sealed class TestTexture : IGraphicsTexture
 
     public (uint Width, uint Height) GetMipSize(uint mipLevel) => (Width >> (int)mipLevel, Height >> (int)mipLevel);
 
-    public IGraphicsTextureView CreateView(TextureViewDesc? desc = null) => new TestTextureView(this, Lifetime);
+    public IGraphicsTextureView CreateView(TextureViewDesc? desc = null) => new TestTextureView(this, Lifetime, desc);
 
     public void Dispose()
     {

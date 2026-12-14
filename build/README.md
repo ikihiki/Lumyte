@@ -74,10 +74,11 @@ MSBuild hookはleaf targetだけを呼び、solution全体へ再入しません�
 | `CheckNativeFormat` / `FormatNative` | C/C++の書式検査／自動修正 |
 | `VerifyEnvironment` / `NativeSmoke` | 共通環境の検証／Slang・CMake・vcpkg・Native NuGet・P/Invoke・software GPUの検証 |
 | `Direct3D12Native` | 選択したAgility SDK・MSVC・CMakeによるDirect3D 12 native DLLのビルド。`--agility-channel Stable/Preview` と復元済み `--agility-sdk-root` を使用 |
-| `SetupWasm` / `TestWasm` | wasm-toolsの導入／Graphics・Parley Browserのpublishと実WebGPU検証 |
+| `SetupWasm` / `TestWasm` | wasm-toolsの導入／Browser Graphics APIのpublishと実WebGPU検証 |
 | `TestText` / `TestRust` | 共通Text・Parley／Rust shimのテスト |
 | `TestSignals` / `BenchmarkSignals` | Signalsの単体テスト・sample・benchmark動作確認／BenchmarkDotNet測定結果の保存 |
 | `TestBrowserContracts` / `TestWindowing` | Graphics・Audio・WindowingのJavaScript契約／Linux X11の検証 |
+| `TestBrowserSamples` | 明示実行のみ。Parley・UI Application・Navigation・Pages・Transitionsの広いBrowserサンプル検証 |
 | `TestBrowserAudio` | Browser Audioをpublishし、専用Python／Playwrightで検証 |
 | `TestDiagnosticsProcesses` / `TestDiagnosticsUi` | 診断プロセス通信／診断サーバーとWeb UIの検証 |
 | `DiagnosticGallery` | 検証結果から診断galleryを生成 |
@@ -212,3 +213,35 @@ Rustupのbootstrapは[RustBootstrap.json](RustBootstrap.json)の公式URLとSHA-
 初回の復元・tool取得にはネットワーク接続が必要です。
 
 設計は[ADR-0004](../docs/adr/0004-build-orchestration.md)、文字描画は[GRAPHICS-0024](../docs/adr/graphics/GRAPHICS-0024-text-rendering.md)を参照してください。
+
+## GPU・Browserテストの境界
+
+通常CIの実GPU検証は、Vulkan・wgpu・Direct3D12・Browser WebGPUのAPI、
+device loss／retirement、および描画・画像効果のシェーダーピクセル検証に限定します。
+software GPUも同じ負荷区分として扱います。`LUMYTE_GRAPHICS_GPU_TESTS=1`だけで
+UI・RenderGraph・リソース管理・プールの上位層統合検証を有効化しないでください。
+
+これらの上位層は通常、以下のCPUテストで検証します。
+
+- UI Application: HostedRetainedDrawingTests、RetainedLayerTests、RecordingHostTests
+- Drawing2D: UiRecordingTests、DrawingResourceLifetimeTests、PreparedDrawCleanupTests
+- RenderGraph: PracticalRenderGraphTests、RenderGraphLifetimeTests、ReviewRegressionTests、RecordedGraphLifetimeTests
+- Resources Graphics: RendererResourceTests、ResourceImageEffectTests、ImportLifetimeTests
+- Model mesh: ModelResourceTests（管理メモリのバッファ・キューでupload、device loss、世代再構築を検証）
+
+既存の実GPUによる上位層回帰検証は削除せず、`IntegrationGpuFact`で分離しています。
+調査時のみ`LUMYTE_GRAPHICS_GPU_TESTS=1`と
+`LUMYTE_GRAPHICS_INTEGRATION_TESTS=1`の両方を設定してください。
+これはCPUテストと完全に同等のピクセル検証を保証するものではありません。
+
+`CiBrowser`／`TestWasm`はBrowser固有のWebGPU API・surface連携を検証し、
+Browser AudioとJavaScript契約テストを実行します。
+共通のUI・navigation・pages・transitionsの広い描画検証は
+`TestBrowserSamples`を明示実行した場合だけに限定します。
+JavaScript契約テスト自体はNode上で動き、BrowserもGPUも起動しません。
+
+RenderGraphの上位層GPUテストはCPUの記録型フェイクへ置き換えています。
+コピー元・先の範囲、配列レイヤー、バリア、カリング、完了前後のview／texture寿命を検証し、
+実GPUのreadbackをCPUで模倣して成功扱いにはしません。
+共通Graphics APIの`suite`からも`render-graph`を外しています。
+サンプルの単独`render-graph`コマンドは手動調査用として残しています。

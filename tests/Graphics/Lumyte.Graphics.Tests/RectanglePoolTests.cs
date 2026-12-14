@@ -11,7 +11,7 @@ public sealed class RectanglePoolTests
 {
     /// <summary>Checks bounded idle reuse and outstanding-frame isolation on wgpu.</summary>
     /// <returns>The asynchronous preparation checks.</returns>
-    [GpuFact]
+    [IntegrationGpuFact]
     public async Task WgpuReturnsOnlyCompletedUsesAsync()
     {
         using var device = WgpuDevice.Create();
@@ -20,7 +20,7 @@ public sealed class RectanglePoolTests
 
     /// <summary>Checks bounded idle reuse and outstanding-frame isolation on Vulkan.</summary>
     /// <returns>The asynchronous preparation checks.</returns>
-    [GpuFact]
+    [IntegrationGpuFact]
     public async Task VulkanReturnsOnlyCompletedUsesAsync()
     {
         using var device = VulkanDevice.Create();

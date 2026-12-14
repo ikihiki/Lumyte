@@ -6,7 +6,7 @@ namespace Lumyte.Graphics.Samples;
 public static class GraphicsExercises
 {
     /// <summary>Gets the focused exercises, in suite execution order.</summary>
-    public static IReadOnlyList<string> Names { get; } = Array.AsReadOnly(new[] { "buffers", "textures", "samplers", "arguments", "shaders", "commands", "pipelines", "bindings", "advanced", "semaphores", "render-graph" });
+    public static IReadOnlyList<string> Names { get; } = Array.AsReadOnly(new[] { "buffers", "textures", "samplers", "arguments", "shaders", "commands", "pipelines", "bindings", "advanced", "semaphores" });
 
     /// <summary>Runs one exercise or the complete contract suite.</summary>
     /// <param name="device">Device owned by the calling host.</param>

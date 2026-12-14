@@ -8,6 +8,10 @@ internal sealed class RecordingCommands : IGraphicsCommandBuffer
 
     internal List<object> Events { get; } = [];
 
+    internal List<(object Source, ulong SourceOffset, object Destination, ulong DestinationOffset, ulong Size)> BufferCopies { get; } = [];
+
+    internal List<(TextureCopyRegion Source, TextureCopyRegion Destination)> TextureCopies { get; } = [];
+
     public void Barrier(MemoryBarrierDesc barrier) => Events.Add(barrier);
 
     public void Barrier<T>(BufferBarrierDesc<T> barrier)
@@ -20,12 +24,20 @@ internal sealed class RecordingCommands : IGraphicsCommandBuffer
 
     public void CopyBuffer<TSource, TDestination>(BufferSlice<TSource> source, BufferSlice<TDestination> destination)
         where TSource : unmanaged
-        where TDestination : unmanaged => Events.Add("copy");
+        where TDestination : unmanaged
+    {
+        BufferCopies.Add((source.Buffer, source.OffsetInBytes, destination.Buffer, destination.OffsetInBytes, source.SizeInBytes));
+        Events.Add("copy");
+    }
 
     public void CopyBuffer<T>(ShaderDataSlice<T> source, ShaderDataSlice<T> destination)
         where T : struct, IShaderData => throw new NotSupportedException();
 
-    public void CopyTexture(TextureCopyRegion source, TextureCopyRegion destination) => Events.Add("texture-copy");
+    public void CopyTexture(TextureCopyRegion source, TextureCopyRegion destination)
+    {
+        TextureCopies.Add((source, destination));
+        Events.Add("texture-copy");
+    }
 
     public void CopyBufferToTexture(BufferTextureCopyLayout source, TextureCopyRegion destination) => throw new NotSupportedException();
 

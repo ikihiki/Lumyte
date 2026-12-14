@@ -23,7 +23,7 @@ public sealed class ManagedGraphicsGpuTests
 {
     /// <summary>Checks Vulkan uses configured shared pipelines after renderer disposal and across effect graphs.</summary>
     /// <returns>The GPU check.</returns>
-    [GpuFact]
+    [IntegrationGpuFact]
     public async Task VulkanDefinedResourcesReadbackAsync()
     {
         using var device = VulkanDevice.Create();
@@ -32,7 +32,7 @@ public sealed class ManagedGraphicsGpuTests
 
     /// <summary>Checks wgpu uses configured shared pipelines after renderer disposal and across effect graphs.</summary>
     /// <returns>The GPU check.</returns>
-    [GpuFact]
+    [IntegrationGpuFact]
     public async Task WgpuDefinedResourcesReadbackAsync()
     {
         using var device = WgpuDevice.Create();

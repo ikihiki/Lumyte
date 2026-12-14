@@ -1,12 +1,9 @@
 using System.Numerics;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using Lumyte.Execution;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Hosting;
 using Lumyte.Graphics.RenderGraph;
-using Lumyte.Graphics.Shared;
-using Lumyte.Graphics.Vulkan;
 using Lumyte.Memory.DependencyInjection;
 using Lumyte.Resources;
 using Lumyte.Resources.DependencyInjection;
@@ -18,12 +15,12 @@ using Graph = Lumyte.Graphics.RenderGraph.RenderGraph;
 
 namespace Lumyte.Graphics.Drawing.Tests;
 
-/// <summary>Checks generic GPU resource definitions publish uploaded meshes and pin graph generations.</summary>
-public sealed class ModelResourceGpuTests
+/// <summary>Checks mesh uploads and pinned graph generations using managed memory only.</summary>
+public sealed class ModelResourceTests
 {
     /// <summary>Checks GPU-only rebuilding reuses CPU streams and leaves existing graph leases pinned.</summary>
     /// <returns>The asynchronous integration check.</returns>
-    [DrawingGpuFact]
+    [Fact]
     public async Task MeshDefinitionRebuildsAndPinsGenerationsAsync()
     {
         var services = new ServiceCollection();
@@ -60,8 +57,7 @@ public sealed class ModelResourceGpuTests
             Assert.Same(device.Device, original.Device);
             using CompiledRenderGraph plan = graph.Compile();
             GraphicsResourceRuntime runtime = provider.GetRequiredService<GraphicsResourceRuntime>();
-            var lifetime = (GraphicsDeviceLifetime)typeof(VulkanDevice).GetField("_lifetime", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(original.Device)!;
-            lifetime.ReportLoss("TestLoss", "Simulated managed loss after completed upload; no native work is in flight.");
+            Assert.IsType<ModelTestDevice>(original.Device).Lose();
             await devices.WaitForRetirementAsync(original.Epoch);
             await devices.RecoverAsync();
             ResourceReloadResult result = await manager.RebuildRuntimeAsync([runtime.Id]);
@@ -70,6 +66,12 @@ public sealed class ModelResourceGpuTests
             Assert.NotSame(original.Value, current.Value.Value);
             Assert.Equal(3UL, original.Value.Vertices.Count);
             Assert.Equal(3UL, current.Value.Value.Vertices.Count);
+            var oldVertices = new ModelVertex[3];
+            var newVertices = new ModelVertex[3];
+            original.Value.Vertices.CopyTo(oldVertices);
+            current.Value.Value.Vertices.CopyTo(newVertices);
+            Assert.Equal(oldVertices, newVertices);
+            Assert.Equal(Vector3.UnitX, oldVertices[1].Position);
             Assert.True(current.Value.Epoch > original.Epoch);
             Assert.NotSame(original.Device, current.Value.Device);
             using ResourceLease<ModelMeshData> cpuLease = cpuReference.Pin();
@@ -102,18 +104,7 @@ public sealed class ModelResourceGpuTests
     private sealed class Factory : IGraphicsDeviceFactory
     {
         public ValueTask<IGraphicsDeviceOwner> CreateAsync(CancellationToken cancellationToken = default)
-            => ValueTask.FromResult<IGraphicsDeviceOwner>(new DeviceOwner(VulkanDevice.Create()));
-    }
-
-    private sealed class DeviceOwner(VulkanDevice device) : IGraphicsDeviceOwner
-    {
-        public IGraphicDevice Device => device;
-
-        public ValueTask DisposeAsync()
-        {
-            device.Dispose();
-            return ValueTask.CompletedTask;
-        }
+            => ValueTask.FromResult<IGraphicsDeviceOwner>(new ModelTestDevice());
     }
 
     private sealed class UnusedSource : IResourceSource

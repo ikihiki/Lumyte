@@ -14,7 +14,7 @@ public sealed class HostedRetainedPixelTests
 {
     /// <summary>Checks reuse, translucent overlap, clip, DPI, placement, visibility and generation rebuild.</summary>
     /// <returns>The asynchronous GPU verification.</returns>
-    [GpuFact]
+    [IntegrationGpuFact]
     public async Task WgpuHostedRetainedMatchesDirectPixelsAsync()
     {
         using var device = WgpuDevice.Create();

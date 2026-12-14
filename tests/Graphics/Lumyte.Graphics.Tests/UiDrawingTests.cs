@@ -15,7 +15,7 @@ public sealed class UiDrawingTests
 {
     /// <summary>Checks direct UI rendering and successive fixed-content frames on Vulkan.</summary>
     /// <returns>The asynchronous pixel verification.</returns>
-    [GpuFact]
+    [IntegrationGpuFact]
     public async Task VulkanUiClippingAndRedrawAsync()
     {
         using var device = VulkanDevice.Create();
@@ -24,7 +24,7 @@ public sealed class UiDrawingTests
 
     /// <summary>Checks direct UI rendering and successive fixed-content frames on wgpu.</summary>
     /// <returns>The asynchronous pixel verification.</returns>
-    [GpuFact]
+    [IntegrationGpuFact]
     public async Task WgpuUiClippingAndRedrawAsync()
     {
         using var device = WgpuDevice.Create();

@@ -33,6 +33,10 @@ public sealed class ReviewRegressionTests
         using var commands = new RecordingCommands();
         plan.Record(commands);
         Assert.Equal(2, commands.Events.Count(item => item is string value && value == "copy"));
+        IGraphicsBuffer<uint> allocation = plan.GetBuffer(output);
+        Assert.Equal(
+            new[] { ((object)source, 0UL, (object)allocation, 0UL, 8UL), ((object)source, 8UL, (object)allocation, 8UL, 8UL) },
+            commands.BufferCopies);
         commands.Complete();
     }
 
@@ -66,6 +70,18 @@ public sealed class ReviewRegressionTests
         using var commands = new RecordingCommands();
         plan.Record(commands);
         Assert.Equal(2, commands.Events.Count(item => item is string value && value == "texture-copy"));
+        Assert.Collection(commands.TextureCopies, copy => CheckLayer(copy, 0), copy => CheckLayer(copy, 1));
+
+        void CheckLayer((TextureCopyRegion Source, TextureCopyRegion Destination) copy, uint layer)
+        {
+            Assert.Same(source, copy.Source.Texture);
+            Assert.Same(plan.GetTexture(output), copy.Destination.Texture);
+            Assert.Equal(layer, copy.Source.BaseArrayLayer);
+            Assert.Equal(layer, copy.Destination.BaseArrayLayer);
+            Assert.Equal(16u, copy.Source.Width);
+            Assert.Equal(16u, copy.Destination.Height);
+        }
+
         commands.Complete();
     }
 

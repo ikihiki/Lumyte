@@ -8,5 +8,6 @@
     <ProjectReference Include="../../../src/UI/Lumyte.UI.Application.Diagnostics/Lumyte.UI.Application.Diagnostics.csproj" />
     <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Wgpu/Lumyte.Graphics.Wgpu.csproj" />
     <Compile Include="../../Graphics/Lumyte.Graphics.Tests/GpuFactAttribute.cs" Link="Fixtures/GpuFactAttribute.cs" />
+    <Compile Include="../../Graphics/Lumyte.Graphics.Tests/IntegrationGpuFactAttribute.cs" Link="Fixtures/IntegrationGpuFactAttribute.cs" />
   </ItemGroup>
 </Project>

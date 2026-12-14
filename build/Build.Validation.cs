@@ -24,13 +24,20 @@ internal sealed partial class Build
         .Executes(async () =>
         {
             string graphics = Path.Combine(ArtifactRoot, "browser", "graphics");
+            await DotNetAsync("publish", "samples/Lumyte.Graphics.Browser.Sample", "-c", Configuration, "-o", graphics).ConfigureAwait(false);
+            await CaptureValidationLogAsync("browser-webgpu.log", () => NodeAsync("tools/graphics/verify-browser.mjs", Path.Combine(graphics, "wwwroot"))).ConfigureAwait(false);
+        });
+
+    // Broad sample/pixel regressions are opt-in; shared UI semantics run headlessly.
+    private Target TestBrowserSamples => definition => definition
+        .DependsOn(SetupWasm)
+        .Executes(async () =>
+        {
             string text = Path.Combine(ArtifactRoot, "browser", "text");
             string application = Path.Combine(ArtifactRoot, "browser", "ui-application");
             string navigation = Path.Combine(ArtifactRoot, "browser", "ui-navigation");
             string pages = Path.Combine(ArtifactRoot, "browser", "ui-pages");
             string transitions = Path.Combine(ArtifactRoot, "browser", "ui-transitions");
-            await DotNetAsync("publish", "samples/Lumyte.Graphics.Browser.Sample", "-c", Configuration, "-o", graphics).ConfigureAwait(false);
-            await CaptureValidationLogAsync("browser-webgpu.log", () => NodeAsync("tools/graphics/verify-browser.mjs", Path.Combine(graphics, "wwwroot"))).ConfigureAwait(false);
             await DotNetAsync("publish", "samples/Lumyte.Graphics.Text.Parley.Browser.Sample", "-c", Configuration, "-o", text).ConfigureAwait(false);
             await DotNetAsync("publish", "samples/Lumyte.UI.Application.Browser.Sample", "-c", Configuration, "-o", application).ConfigureAwait(false);
             await CaptureValidationLogAsync("browser-ui-application.log", () => NodeAsync("samples/Lumyte.UI.Application.Browser.Sample/verify-browser.mjs", Path.Combine(application, "wwwroot"))).ConfigureAwait(false);
@@ -48,7 +55,7 @@ internal sealed partial class Build
     private Target TestBrowserContracts => definition => definition
         .Executes(async () =>
         {
-            await NodeAsync("--test", "tools/graphics/browser-gpu.test.mjs", "tools/graphics/browser-known-timeout.test.mjs").ConfigureAwait(false);
+            await NodeAsync("--test", "tools/graphics/browser-gpu.test.mjs", "tools/graphics/browser-known-timeout.test.mjs", "tools/graphics/test-scope.test.mjs").ConfigureAwait(false);
             await NodeAsync("--test", "tests/Graphics/Lumyte.Graphics.Hosting.Tests/browser-device-loss.test.mjs").ConfigureAwait(false);
             await NodeAsync("--test", "tests/Audio/browser-audio.test.mjs").ConfigureAwait(false);
             await NodeAsync("--test", "tests/Platform/browser-windowing.test.mjs").ConfigureAwait(false);
