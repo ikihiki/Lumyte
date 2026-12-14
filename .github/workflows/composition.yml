@@ -255,7 +255,7 @@ jobs:
       run: |
         bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        command -v xvfb-run
         command -v xauth
-        xvfb-run -a dotnet msbuild artifacts/test-publish/Integration/_runner/TestIntegration.proj -target:Test -p:TestProjectName=Lumyte.Platform.Tests -p:TestFilter=FullyQualifiedName~LinuxNativeTests -p:TestResultsRoot=artifacts/test-results/X11'
+        xvfb-run -a dotnet msbuild artifacts/test-publish/Integration/_runner/TestIntegration.proj -target:Test -p:TestProjectName=Lumyte.Platform.Tests.Integration -p:TestFilter=FullyQualifiedName~LinuxNativeTests -p:TestResultsRoot=artifacts/test-results/X11'
     - name: Distribution / samples and packages
       shell: bash
       run: |
@@ -455,7 +455,7 @@ jobs:
         source tools/ci/activate-gpu-runtime.sh
         # A unique empty driver cache prevents a previous shader binary from hiding the regression.
         export MESA_SHADER_CACHE_DIR="$(mktemp -d "$RUNNER_TEMP/lumyte-capacity-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-XXXXXX")"
-        dotnet msbuild artifacts/test-publish/Gpu/_runner/TestGpu.proj -target:Test -p:TestProjectName=Lumyte.Graphics.Tests -p:TestFilter=FullyQualifiedName~VulkanProgramCapacitiesAsync -p:TestResultsRoot=artifacts/test-results/gpu/cold-capacity'
+        dotnet msbuild artifacts/test-publish/Gpu/_runner/TestGpu.proj -target:Test -p:TestProjectName=Lumyte.Graphics.Tests.Gpu -p:TestFilter=FullyQualifiedName~VulkanProgramCapacitiesAsync -p:TestResultsRoot=artifacts/test-results/gpu/cold-capacity'
     - name: Fingerprint software GPU compiler and driver
       id: gpu-cache
       shell: bash
@@ -481,7 +481,7 @@ jobs:
       run: |
         bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        export LUMYTE_GRAPHICS_GPU_TESTS=1
         source tools/ci/activate-gpu-runtime.sh
-        dotnet msbuild artifacts/test-publish/Gpu/_runner/TestGpu.proj -target:Test -p:TestProjectName=Lumyte.Maps.Session.Tests -p:TestResultsRoot=artifacts/test-results/Gpu/maps'
+        dotnet msbuild artifacts/test-publish/Gpu/_runner/TestGpu.proj -target:Test -p:TestProjectName=Lumyte.Maps.Session.Tests.Gpu -p:TestResultsRoot=artifacts/test-results/Gpu/maps'
     - name: GPU backend and pixel contracts
       run: |
         bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'export LUMYTE_GRAPHICS_GPU_TESTS=1
@@ -736,7 +736,7 @@ jobs:
       run: |
         bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'command -v xvfb-run
         command -v xauth
-        xvfb-run -a dotnet msbuild artifacts/test-publish/Integration/_runner/TestIntegration.proj -target:Test -p:TestProjectName=Lumyte.Platform.Tests -p:TestFilter=FullyQualifiedName~LinuxNativeTests -p:TestResultsRoot=artifacts/test-results/X11'
+        xvfb-run -a dotnet msbuild artifacts/test-publish/Integration/_runner/TestIntegration.proj -target:Test -p:TestProjectName=Lumyte.Platform.Tests.Integration -p:TestFilter=FullyQualifiedName~LinuxNativeTests -p:TestResultsRoot=artifacts/test-results/X11'
     - name: Verify diagnostic server and game processes
       shell: bash
       run: |

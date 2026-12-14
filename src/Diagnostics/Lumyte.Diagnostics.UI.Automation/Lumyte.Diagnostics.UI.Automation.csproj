@@ -12,5 +12,6 @@
     <ProjectReference Include="../../UI/Lumyte.UI.Automation/Lumyte.UI.Automation.csproj" />
     <ProjectReference Include="../Lumyte.Diagnostics.Generators/Lumyte.Diagnostics.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <InternalsVisibleTo Include="Lumyte.Diagnostics.UI.Automation.Tests" />
+    <InternalsVisibleTo Include="Lumyte.Diagnostics.UI.Automation.Tests.Integration" />
   </ItemGroup>
 </Project>

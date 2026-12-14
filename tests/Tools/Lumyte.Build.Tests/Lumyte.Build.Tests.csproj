@@ -1,23 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <IsPackable>false</IsPackable>
-    <IsTestProject>true</IsTestProject>
+    <LumyteTestCategory>Cpu</LumyteTestCategory>
   </PropertyGroup>
-  <ItemGroup>
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
-    <PackageReference Include="xunit" Version="2.9.3" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.1" PrivateAssets="all" />
-    <Compile Remove="FakeTool/**/*.cs" />
-    <Compile Include="../../../build/DxcCache.cs" Link="Build/DxcCache.cs" />
-    <Compile Include="../../../build/BenchmarkCatalog.cs" Link="Build/BenchmarkCatalog.cs" />
-    <Compile Include="../../../build/CoreBenchmarkEvaluation.cs" Link="Build/CoreBenchmarkEvaluation.cs" />
-    <Compile Include="../../../build/ScreeningCase.cs" Link="Build/ScreeningCase.cs" />
-    <Compile Include="../../../build/ScreeningFailure.cs" Link="Build/ScreeningFailure.cs" />
-    <Compile Include="../../../build/ComponentScreening.cs" Link="Build/ComponentScreening.cs" />
-    <Compile Include="../../../build/ComponentScreeningData.cs" Link="Build/ComponentScreeningData.cs" />
-    <Compile Include="../../../build/ComponentScreeningProcess.cs" Link="Build/ComponentScreeningProcess.cs" />
-    <Compile Include="../../../build/ComponentScreeningNotification.cs" Link="Build/ComponentScreeningNotification.cs" />
-  </ItemGroup>
+  <Import Project="Lumyte.Build.Tests.props" />
 </Project>

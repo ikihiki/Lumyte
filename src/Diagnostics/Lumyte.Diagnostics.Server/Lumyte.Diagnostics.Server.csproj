@@ -5,7 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="Lumyte.Diagnostics.IntegrationTests" />
+    <InternalsVisibleTo Include="Lumyte.Diagnostics.Tests.Integration" />
+    <InternalsVisibleTo Include="Lumyte.Diagnostics.EndToEnd.Tests.Integration" />
     <EmbeddedResource Include="Web/diagnostics.css" />
     <PackageReference Include="Microsoft.FluentUI.AspNetCore.Components" Version="5.0.0" />
     <ProjectReference Include="../Lumyte.Diagnostics.Transport.Http/Lumyte.Diagnostics.Transport.Http.csproj" />

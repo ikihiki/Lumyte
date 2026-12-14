@@ -280,7 +280,7 @@ TestUiMenusAot（strict NativeAOTのpublishと実行）を使います。サン�
 
 テストprojectは`tests/Categories/TestCpu.proj`、`TestIntegration.proj`、`TestGpu.proj`のglobで収集します。
 各projectを独立したdirectoryへpublishし、生成inventoryと実行用MSBuild projectも同梱します。
-手動分類JSONは使いません。混在projectの外部依存はExecution traitで区別します。
+手動分類JSONや実行時カテゴリfilterは使いません。CPUは`*.Tests.csproj`、GPUは`*.Tests.Gpu.csproj`、Integrationは`*.Tests.Integration.csproj`の独立assemblyです。
 [test category publication](../docs/testing-category-publication.md)を参照してください。
 
 Required-CI timing baselines, cache provenance, Browser case ownership, and the

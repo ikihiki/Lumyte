@@ -2,9 +2,15 @@
 
 ## Projects and discovery
 
-`tests/Categories/TestCpu.proj`, `TestIntegration.proj`, and `TestGpu.proj` are MSBuild traversal projects. Their shared targets collect conventional `*.Tests.csproj` / `*.GpuTests.csproj` names by glob, constrained to the producer's canonical solution and host platform. There is no hand-maintained test JSON catalog. Executable smoke projects are not test assemblies.
+`tests/Categories/TestCpu.proj`, `TestIntegration.proj`, and `TestGpu.proj` collect disjoint project globs, constrained to the canonical solution and host platform:
 
-Generic mixed assemblies retain Execution traits. Dedicated `*.Integration.Tests` and `*.Gpu.Tests` projects can use their name as the default category. CPU excludes these dedicated external categories. Per-assembly output directories prevent dependency/content filename collisions.
+- CPU: `**/*.Tests.csproj`
+- GPU: `**/*.Tests.Gpu.csproj`
+- Integration: `**/*.Tests.Integration.csproj`
+
+Each project builds a distinct test assembly. Mixed source files have been split into `Cpu/`, `Gpu/`, and `Integration/` method declarations; test-free partial-class fixtures live in `Shared/`. A local `.props` file contains shared dependencies and selects only `Shared/**/*.cs` and the owning category's source glob, with default compile items disabled. Dedicated one-category suites need no source split. Legacy combined end-to-end suites use `EndToEnd.Tests.Integration` to keep assembly/artifact names unique.
+
+Category identity is a project property, not an execution-time case filter. Documentation's generator emits only examples belonging to that category. The Test target runs every case in each published assembly without a category predicate; `TestFilter` remains an explicit diagnostic override only. Intermediate and output directories are isolated per project. There is no manual test JSON catalog.
 
 ## Publish
 

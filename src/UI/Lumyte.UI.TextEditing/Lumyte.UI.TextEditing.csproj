@@ -14,5 +14,6 @@
     <InternalsVisibleTo Include="Lumyte.UI.Windowing.TextInput" />
     <InternalsVisibleTo Include="Lumyte.UI.TextEditing.Automation" />
     <InternalsVisibleTo Include="Lumyte.UI.TextEditing.Tests" />
+    <InternalsVisibleTo Include="Lumyte.UI.TextEditing.Tests.Integration" />
   </ItemGroup>
 </Project>

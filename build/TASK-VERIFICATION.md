@@ -6,9 +6,9 @@ Build the runner and inspect its actual Fallout target graph:
 dotnet build build -c Release
 dotnet run --project build -c Release --no-build --no-restore -- --help
 dotnet run --project build -c Release --no-build --no-restore -- --target PublishTestCpu --project tests/Tools/Lumyte.Build.Tests --no-build --no-restore
-dotnet run --project build -c Release --no-build --no-restore -- --target PublishTestIntegration --project tests/Tools/Lumyte.Build.Tests --no-build --no-restore
+dotnet run --project build -c Release --no-build --no-restore -- --target PublishTestIntegration --project tests/Tools/Lumyte.Build.Tests/Lumyte.Build.Tests.Integration.csproj --no-build --no-restore
 dotnet run --project build -c Release --no-build --no-restore -- --target TestCpu --project tests/Tools/Lumyte.Build.Tests --no-build --no-restore
-dotnet run --project build -c Release --no-build --no-restore -- --target TestIntegration --project tests/Tools/Lumyte.Build.Tests --no-build --no-restore
+dotnet run --project build -c Release --no-build --no-restore -- --target TestIntegration --project tests/Tools/Lumyte.Build.Tests/Lumyte.Build.Tests.Integration.csproj --no-build --no-restore
 ```
 
 These commands run the actual build definitions, not a second fake scheduler.

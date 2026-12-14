@@ -88,7 +88,7 @@ internal sealed partial class Build
         {
             foreach (string project in scenario.Projects)
             {
-                await DotNetAsync("test", project, "-c", Configuration, "--no-build", "--no-restore").ConfigureAwait(false);
+                await TestProjectCategoriesAsync(project).ConfigureAwait(false);
             }
         }
 

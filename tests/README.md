@@ -13,10 +13,15 @@
 | TestGpu | 実backendのshader実行・readback・pixel・native device契約 | Linux x64のsoftware Vulkan、Windowsの既存opt-in条件 |
 | TestBrowserGraphics / TestBrowserAudio / TestBrowserUiApplication等 | Browser API境界のみ（WebGPU / WebAudio / DOM / input / history / WASM interop） | Browser platformの統合job |
 
-`tests/Categories/TestCpu.proj`、`TestIntegration.proj`、`TestGpu.proj`が名前規約のglobでprojectを収集します。
-正本solutionとhost OSの対象に絞り、混在projectは`Execution=Integration`／`Execution=Gpu` traitで排他的に選択します。
-未指定のmanaged testはCPUへ入り、専用`*.Integration.Tests`／`*.Gpu.Tests` projectは名前を既定分類に使えます。
-新しい外部依存のtestには対応するtraitを指定してください。手動分類JSONはありません。
+`tests/Categories/TestCpu.proj`、`TestIntegration.proj`、`TestGpu.proj`が次の排他的globで収集します。
+
+- CPU: `**/*.Tests.csproj`
+- GPU: `**/*.Tests.Gpu.csproj`
+- Integration: `**/*.Tests.Integration.csproj`
+
+各projectを正本solutionへ登録します。カテゴリはproject名で決まり、実行時のExecutionフィルターでは分類しません。
+混在テストのメソッドは`Cpu/`・`Gpu/`・`Integration/`へ分け、テストメソッドを持たないpartial fixtureと依存設定だけを共有します。
+Documentationの生成テストもコンパイル時にカテゴリ別で出力します。中間出力とassemblyはprojectごとに独立します。
 
 各カテゴリをpublishし、assemblyごとに依存とデータを独立したdirectoryへ配置します。
 実行環境は同梱`_runner/Test<Category>.proj`を呼び、生成済み`projects.txt`からpublished DLLだけを実行します。
@@ -82,7 +87,7 @@ dotnet run --project build -c Release -- --target Test --host-only
 dotnet run --project build -c Release -- --target Test --project tests/Core/Lumyte.Signals.Tests
 
 # .NETのみで実行できるprojectを直接実行。
-dotnet test tests/Core/Lumyte.Signals.Tests -c Release
+dotnet test tests/Core/Lumyte.Signals.Tests/Lumyte.Signals.Tests.csproj -c Release
 ```
 
 直接実行する初回checkoutでは、NuGet.configが参照する`artifacts/nuget`ディレクトリを先に作成してください。共通runnerの結果は`artifacts/test-results/`に保存します。直接実行時の`TestResults/`もGit管理外です。
@@ -94,7 +99,7 @@ Markdownから生成するxUnitシナリオをまとめます。実行例assembl
 CIではカテゴリartifactに同梱したassemblyを実行します。
 
 ```sh
-dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
+dotnet test tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.csproj -c Release
 ```
 
 統合テストのビルドにはDrawing2D用のSlangが必要ですが、テスト本体でGPUは使いません。
@@ -136,6 +141,6 @@ projectは直列、同時method数はassemblyごとに最大4（指定範囲1–
 GPU/integrationはこのschedulerを使わずcollectionも直列化します。
 [選択肢・移行と検証](../build/TASK-MIGRATION.md)を参照してください。
 
-カテゴリprojectはpublish済みassemblyを順にVSTestへ渡します。
-混在trait・専用projectのfilterは同梱MSBuild targetで設定します。
+カテゴリprojectはpublish済みassemblyを順にVSTestへ渡し、assembly内の全caseを実行します。
+`TestFilter`は明示的な診断用指定だけに使います。
 project名のIntegrationTestsという文字列ではCPU並列を無効化しません。

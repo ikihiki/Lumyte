@@ -7,6 +7,8 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Lumyte.Graphics.Tests" />
+    <InternalsVisibleTo Include="Lumyte.Graphics.Tests.Gpu" />
+    <InternalsVisibleTo Include="Lumyte.Graphics.Tests.Integration" />
     <ProjectReference Include="../Lumyte.Graphics.Abstractions/Lumyte.Graphics.Abstractions.csproj" />
     <ProjectReference Include="../Lumyte.Graphics.Shared/Lumyte.Graphics.Shared.csproj" />
     <None Update="README.md" Pack="true" PackagePath="/" />

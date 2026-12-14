@@ -32,7 +32,10 @@
     <InternalsVisibleTo Include="Lumyte.UI.Application.Diagnostics" />
     <InternalsVisibleTo Include="Lumyte.UI.Application.Navigation" />
     <InternalsVisibleTo Include="Lumyte.UI.Navigation.Tests" />
+    <InternalsVisibleTo Include="Lumyte.UI.Navigation.Tests.Integration" />
     <InternalsVisibleTo Include="Lumyte.UI.Application.Tests" />
+    <InternalsVisibleTo Include="Lumyte.UI.Application.Tests.Gpu" />
+    <InternalsVisibleTo Include="Lumyte.UI.Application.Tests.Integration" />
     <!-- The former developer probes now share one sample assembly. -->
     <InternalsVisibleTo Include="Lumyte.Documentation.Runner" />
     <SlangShader Include="Shaders/present-vertex.slang" ResourceName="Lumyte.UI.Application.present-vertex" Stage="vertex" />

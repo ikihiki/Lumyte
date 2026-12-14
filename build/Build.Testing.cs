@@ -60,8 +60,7 @@ internal sealed partial class Build
 
         if (Project is not null)
         {
-            string path = Path.GetFullPath(Project, RepositoryDirectory);
-            arguments.Add("-p:TestProjectPattern=" + (path.EndsWith(".csproj", StringComparison.Ordinal) ? path : Path.Combine(path, "*.csproj")));
+            arguments.Add("-p:TestProjectPattern=" + ResolveTestCategoryProject(category));
         }
 
         await DotNetAsync(arguments.ToArray()).ConfigureAwait(false);
@@ -81,10 +80,40 @@ internal sealed partial class Build
         };
         if (Project is not null)
         {
-            string name = Path.GetFileName(Project.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-            arguments.Add("-p:TestProjectName=" + (name.EndsWith(".csproj", StringComparison.Ordinal) ? Path.GetFileNameWithoutExtension(name) : name));
+            arguments.Add("-p:TestProjectName=" + Path.GetFileNameWithoutExtension(ResolveTestCategoryProject(category)));
         }
 
         await DotNetAsync(arguments.ToArray()).ConfigureAwait(false);
     }
+    private string ResolveTestCategoryProject(string category)
+    {
+        string suffix = category == "Cpu" ? ".Tests.csproj" : ".Tests." + category + ".csproj";
+        string path = Path.GetFullPath(Project!, RepositoryDirectory);
+        if (Directory.Exists(path))
+        {
+            return Directory.GetFiles(path, "*" + suffix).Single();
+        }
+
+        if (!path.EndsWith(suffix, StringComparison.Ordinal))
+        {
+            throw new ArgumentException("The selected project must end with " + suffix + ".");
+        }
+
+        return path;
+    }
+
+    private async Task TestProjectCategoriesAsync(string project)
+    {
+        string directory = Path.GetFullPath(project, RepositoryDirectory);
+        if (File.Exists(directory))
+        {
+            directory = Path.GetDirectoryName(directory)!;
+        }
+
+        foreach (string path in Directory.GetFiles(directory, "*.csproj").Order(StringComparer.Ordinal))
+        {
+            await DotNetAsync("test", path, "-c", Configuration, "--no-build", "--no-restore").ConfigureAwait(false);
+        }
+    }
+
 }

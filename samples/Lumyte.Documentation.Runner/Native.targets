@@ -74,13 +74,19 @@
     <ProjectReference Include="../../src/UI/Lumyte.UI.Windowing.Automation/Lumyte.UI.Windowing.Automation.csproj" />
     <SlangShader Include="Assets/ui-contracts/Shaders/present-vertex.slang" ResourceName="Lumyte.UI.Sample.present-vertex" Stage="vertex" />
     <SlangShader Include="Assets/ui-contracts/Shaders/present-fragment.slang" ResourceName="Lumyte.UI.Sample.present-fragment" Stage="fragment" />
-    <InternalsVisibleTo Include="Lumyte.UI.IntegrationTests" />
+    <InternalsVisibleTo Include="Lumyte.UI.EndToEnd.Tests.Integration" />
     <InternalsVisibleTo Include="Lumyte.UI.Application.Tests" />
+    <InternalsVisibleTo Include="Lumyte.UI.Application.Tests.Gpu" />
+    <InternalsVisibleTo Include="Lumyte.UI.Application.Tests.Integration" />
     <InternalsVisibleTo Include="Lumyte.UI.TextEditing.Tests" />
+    <InternalsVisibleTo Include="Lumyte.UI.TextEditing.Tests.Integration" />
     <InternalsVisibleTo Include="Lumyte.Graphics.RenderGraph.Tests" />
+    <InternalsVisibleTo Include="Lumyte.Graphics.RenderGraph.Tests.Integration" />
     <InternalsVisibleTo Include="Lumyte.Diagnostics.UI.Automation.Tests" />
+    <InternalsVisibleTo Include="Lumyte.Diagnostics.UI.Automation.Tests.Integration" />
     <InternalsVisibleTo Include="Lumyte.UI.Automation.Tests" />
     <InternalsVisibleTo Include="Lumyte.Resources.Graphics.Tests" />
+    <InternalsVisibleTo Include="Lumyte.Resources.Graphics.Tests.Integration" />
     <AdditionalFiles Include="../../docs/features/ui/media.md" />
     <ProjectReference Include="../../src/UI/Lumyte.UI.Media.Parley/Lumyte.UI.Media.Parley.csproj" />
     <AdditionalFiles Include="../../docs/features/ui/controls.md" />
