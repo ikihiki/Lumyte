@@ -14,6 +14,37 @@ namespace Lumyte.Maps.Session.Tests;
 /// <summary>Checks raster component exchange without changing scene, camera or session inputs.</summary>
 public sealed partial class SceneRasterizationGpuTests
 {
+    /// <summary>Overlapping standard records blend in instance order on the desktop device.</summary>
+    /// <returns>The completed color and alpha readback.</returns>
+    [MapGpuFact(requiresDirect3D12: true)]
+    [Trait("Execution", "Gpu")]
+    public async Task OrderedInstancesPreserveTranslucentOverlapAsync()
+    {
+        using var device = Direct3D12Device.Create(new() { EnableDebugLayer = true });
+        Assert.True(device.Caps.SupportsOrderedInstanceBlending);
+        using var resources = new DrawingPipelineResources2D(device);
+        TextureDesc description = new() { Width = 8, Height = 8, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.RenderAttachment | TextureUsage.CopySource };
+        using IGraphicsTexture texture = device.CreateTexture(description);
+        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
+        using DrawingRenderer2D renderer = new StandardDrawingPipelineBuilder2D().Build(session);
+        using var scene = new DrawingScene2D();
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        canvas.FillRect(new(0, 0, 8, 8), new SRgba<float>(1, 0, 0, 0.5f));
+        canvas.FillRect(new(0, 0, 8, 8), new SRgba<float>(0, 0, 1, 0.5f));
+        scene.Insert(scene.Root, 0, canvas.End());
+
+        byte[] pixels = await RenderAsync(device, session, renderer, resources, scene, texture, description);
+        for (int i = 0; i < pixels.Length; i += 4)
+        {
+            // Premultiplied linear (0.25, 0, 0.5, 0.75) stored as sRGB with linear alpha.
+            Assert.InRange(pixels[i], 136, 138);
+            Assert.Equal(0, pixels[i + 1]);
+            Assert.InRange(pixels[i + 2], 187, 189);
+            Assert.InRange(pixels[i + 3], 190, 192);
+        }
+    }
+
     /// <summary>Translated and scaled scanline viewports keep fills and thick strokes away from fixed UI.</summary>
     /// <returns>The real-device clipping checks.</returns>
     [MapGpuFact]
@@ -185,7 +216,7 @@ public sealed partial class SceneRasterizationGpuTests
         return pixels;
     }
 
-    private static async Task<byte[]> PixelsAsync(IGraphicDevice device, IGraphicsTexture texture)
+    private static async Task<byte[]> PixelsAsync(IGraphicDevice device, IGraphicsTexture texture, TextureState initial = TextureState.ColorAttachment)
     {
         uint width = texture.Width;
         uint height = texture.Height;
@@ -193,7 +224,7 @@ public sealed partial class SceneRasterizationGpuTests
         uint pitch = (((width * 4) + alignment - 1) / alignment) * alignment;
         using IGraphicsBuffer<byte> readback = device.CreateBuffer<byte>(new() { Count = pitch * height, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback });
         using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
-        commands.Barrier(new TextureBarrierDesc { Texture = texture, Range = new(0, 1, 0, 1), BeforeState = TextureState.ColorAttachment, AfterState = TextureState.CopySource, Before = new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite), After = new(PipelineStage.Copy, ResourceAccess.CopyRead) });
+        commands.Barrier(new TextureBarrierDesc { Texture = texture, Range = new(0, 1, 0, 1), BeforeState = initial, AfterState = TextureState.CopySource, Before = initial == TextureState.Sampled ? new(PipelineStage.VertexShader | PipelineStage.FragmentShader, ResourceAccess.ShaderRead) : new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite), After = new(PipelineStage.Copy, ResourceAccess.CopyRead) });
         commands.CopyTextureToBuffer(new() { Texture = texture, Width = width, Height = height }, new() { Buffer = readback.SliceElements(0, readback.Count), BytesPerRow = pitch, RowsPerImage = height });
         commands.Barrier(new BufferBarrierDesc<byte> { Buffer = readback.SliceElements(0, readback.Count), Before = new(PipelineStage.Copy, ResourceAccess.CopyWrite), After = new(PipelineStage.Host, ResourceAccess.HostRead) });
         commands.Finish();

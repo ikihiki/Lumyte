@@ -7,7 +7,7 @@ namespace Lumyte.Maps.Sample;
 
 internal static class MapNavigationCheck
 {
-    internal static async Task RunAsync(IUiAutomationHost host, MapSession map, UiAutomationPage page, Func<Task> waitForTiles, string directory, CancellationToken cancellationToken, Func<Task>? waitForDrawing = null)
+    internal static async Task RunAsync(IUiAutomationHost host, MapSession map, UiAutomationPage page, Func<Task> waitForTiles, string directory, CancellationToken cancellationToken, Func<Task>? waitForDrawing, MapSceneDiagnostics diagnostics)
     {
         Directory.CreateDirectory(directory);
         var states = new List<object>();
@@ -19,8 +19,9 @@ internal static class MapNavigationCheck
             await DragAsync(-960);
             await waitForTiles();
             await CaptureAsync("cache-away");
-            long beforeReturn = FillMethodDesktopPreview.LastFrame!.PreparationBuilds;
-            long uploadsBeforeReturn = FillMethodDesktopPreview.LastFrame.TotalUploadBytes;
+            long? visibleRenders = diagnostics.LastVisibleRenders;
+            long beforeReturn = FillMethodDesktopPreview.LastFrame?.PreparationBuilds ?? 0;
+            long uploadsBeforeReturn = FillMethodDesktopPreview.LastFrame?.TotalUploadBytes ?? 0;
             await host.RunOnUiThreadAsync(
                 _ =>
             {
@@ -30,7 +31,19 @@ internal static class MapNavigationCheck
                 cancellationToken);
             await waitForTiles();
             await CaptureAsync("cache-return");
-            ProgressiveCacheReturn(beforeReturn, uploadsBeforeReturn);
+            if (visibleRenders is { } before)
+            {
+                if (diagnostics.LastVisibleRenders != before)
+                {
+                    throw new InvalidOperationException("The return trip started new renders for previously visible tiles.");
+                }
+
+                Console.WriteLine("cache-return: the ring supplied all visible tiles.");
+            }
+            else
+            {
+                ProgressiveCacheReturn(beforeReturn, uploadsBeforeReturn);
+            }
         }
 
         if (int.TryParse(Environment.GetEnvironmentVariable("LUMYTE_MAP_PAN_STRESS"), out int cycles))
@@ -122,6 +135,7 @@ internal static class MapNavigationCheck
                     map.ReadyVisibleTiles,
                     visible = map.VisibleTiles,
                     map.InFlightTiles,
+                    visibleRenders = diagnostics.LastVisibleRenders,
                     drawing = FillMethodDesktopPreview.LastFrame is { } frame ? new { frame.DesiredGroups, frame.VisibleGroups, frame.CurrentGroups, frame.PendingGroups, frame.DeferredGroups, frame.FailedGroups, frame.Complete, frame.Error, frame.CpuResidentBytes, frame.ResidentBytes, frame.CachedAssets, frame.CachedPreparingAssets, frame.CacheHits, frame.CacheEvictions, frame.PreparationBuilds, frame.UploadBytes, frame.TotalUploadBytes } : null,
                     failures = map.Failures.Select(failure => failure.ToString()).ToArray(),
                 },

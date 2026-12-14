@@ -215,9 +215,37 @@ MapのCPU内容cacheは、既定で汎用の仮想viewportを使う。`LUMYTE_VI
 
 ## Scene所有Viewportと共通Renderer
 
-`desktop --openfreemap --font <font.ttf> --map-detail Dense --scene-viewport`は、Mapのタイルローカル命令をScene所有Viewportへ登録し、共通`DrawingRenderer2D`と`GraphicsPipelineSession`で描画する。`--fill-method`とは同時指定しない。
+`desktop --openfreemap --font <font.ttf> --map-detail Dense --scene-viewport` では [Maps のタイル表示](../../src/Maps/Lumyte.Maps/README.md#タイル単位の準備と表示) を使います。[MapView](../../src/Maps/Lumyte.Maps.UI/README.md) で `MapRenderingMode.Tiled` を選びます。サンプルは地図の更新、スタイルと描画部品の指定、完了時の統計記録を担当します。タイルの取得結果を描画するための接続は Maps.UI が管理し、画面合成は UI ホストが行います。可視タイルを先に準備し、周囲 1 タイル分を最大 16 件まで先読みします。東京のサンプルは各ズームで登録済みの 5×5 の範囲だけが取得対象です。`LUMYTE_VIRTUAL_SCROLL=0` はこのモードでは先読みを止めます。
 
-Windowsでは`LUMYTE_UI_GRAPHICS_BACKEND=Direct3D12`で実ウィンドウのDirectX12提示を選べる。`--profile-input <output.json>`の`desktopFrames`はUIプロファイルの実測時間を保存する。stage 8は描画・提示・完了待ち、9は描画準備（Scene描画とGPU完了待ちを含む）、13はPresent呼び出し、14は提示用submission待ち、15はimage release待ちを表す。CPU専用時間や表示器の走査完了時刻ではない。`LUMYTE_MAP_INPUT_STEPS`と`LUMYTE_MAP_INPUT_IDLE_SECONDS`で入力数と静止秒数を変更できる（既定60回・2秒）。
+地名や道路名のレイアウト、衝突判定、文字画像の準備と転送、2D 命令列の構築は元タイル内で行います。文字がタイル外に出る配置は除外します。密度が高い場合は `DrawingTileRasterizer2D` が内部で描画領域を分割し、元タイル全体の GPU 描画が完了した順に表示します。GPU 区間は `drawing2d-tile` と `ui-image-layers` で識別できます。`--fill-method` とは同時指定できません。
+
+画像のリングは各軸で最大可視数に両側各 3 タイルを足した大きさで、各軸の上限はそのズームの世界全体のタイル数です。保持画像はリング当たり 256 MiB が上限で、必要な分だけ割り当てます。命令は進行中の予約込みで 768 MiB、描画用セッションは別に 768 MiB が上限です。パンでは配置を更新します。ズーム、表示倍率、描画形式が変わると新しいリングへ切り替え、移行中は直前の表示画像を拡縮して使います。表示密度を変更した場合は新しいスタイルの画像だけを使います。移行中は旧リングの画像も一時的に残ります。
+
+`LUMYTE_MAP_DESKTOP_DIAGNOSTICS` で指定した JSON Lines の `visibleResults` と `baseViewportTiles` は表示済み数と可視数です。`retainedTiles` は画面外も含む画像数、`commandBytes` は命令の推定保持量、`MapPreparationRetainedBytes` は画像の保持量です。`builds` と `MapPreparationBuilds` は命令準備と画像生成の開始回数、`visibleRenders` は可視状態で開始した画像生成数です。
+
+`viewportMilliseconds` は `MapTileViewport.AcquireFrame` による配置の取得を含む時間、`viewportAllocatedBytes` は同じ区間で呼び出しスレッドに割り当てられたマネージドメモリのバイト数です。ワーカーでのタイル準備や GPU の実行時間は含みません。準備済みの表示負荷を測るには、可視タイルがすべて揃い、`builds` と `MapPreparationBuilds` が増えていない区間を比較します。
+
+直近の命令準備が完了したタイルを `preparedTile` に記録します。`MapPreparationMilliseconds` はそのタイルの命令準備全体、`styleMilliseconds` は地名のレイアウトを含むスタイル解決、`atlasAccessWaitMilliseconds` は描画と共有する文字アトラスの利用権を待った時間です。タイルの取得と画像の描画・表示にかかる時間は別です。
+
+`glyphs` 内の計測値は文字コンテキスト作成時からの累計です。区間の前後で差を取ります。`BatchMilliseconds` は一括準備の経過時間で、`GenerationWaitMilliseconds` は生成ジョブ待ち、`UploadRecordMilliseconds` は転送データ作成と命令記録、`UploadSubmitMilliseconds` は送信、`UploadWaitMilliseconds` は転送完了を待つホスト時間、`PublishMilliseconds` は準備済みの文字命令の公開です。`SourceMilliseconds`、`RasterMilliseconds`、`PackMilliseconds` は各ワーカーの輪郭取得、画像生成、ブロックへの格納の合計で、並列に進むためホスト時間に加算できません。Direct3D 12 で `LUMYTE_DIRECT3D12_GPU_TIMINGS` の出力先を指定すると、`text.atlas-upload` の `queueWaitMilliseconds` でキュー待ち、`totalMilliseconds` で GPU 実行を確認できます。
+
+このモードで `--navigation-check <directory>` と `LUMYTE_MAP_CACHE_REVISIT=1` を併用すると、960 論理ピクセルの往復時に復路で可視タイルの再描画が増えていないことを検査します。先読みの開始は別に扱います。各地点の画像と可視タイルの情報は指定先の PNG と `navigation.json` に保存されます。
+
+### デスクトップのバックエンド比較
+
+Windows では `Direct3D12`、`Vulkan`、`Wgpu` を同じ `MapView` と診断入力で比較できます。Linux X11 では `Vulkan` と `Wgpu` が選択できます。指定がなければ `Wgpu` です。
+
+```powershell
+$env:LUMYTE_UI_GRAPHICS_BACKEND = 'Vulkan'
+$env:LUMYTE_MAP_INPUT_STEPS = '240'
+$env:LUMYTE_MAP_INPUT_IDLE_SECONDS = '7'
+$env:LUMYTE_MAP_DESKTOP_DIAGNOSTICS = 'frames-vulkan.jsonl'
+dotnet run --project samples/Lumyte.Maps.Sample -c Release -- desktop --openfreemap --font C:/Windows/Fonts/NotoSansJP-VF.ttf --map-detail Dense --scene-viewport --profile-input input-vulkan.json
+```
+
+比較ごとに出力先を変えます。準備済みの表示だけを比較するときは、ドラッグ中に `visibleResults` がすべて揃い、`MapPreparationBuilds` が増えていないことを確認します。入力ログの `samples` にある最初と最後の `DispatchedTimestamp` の間で、フレームの `snapshotTimestamp` の差を `timestampFrequency` で秒に換算します。この間隔は UI のフレーム取得間隔です。画像レイヤーの `totalMilliseconds` はフレーム取得から描画完了までの経過時間で、CPU 準備と GPU 待ちを含みます。
+
+`--profile-input <output.json>`の`desktopFrames`はUIプロファイルの実測時間を保存する。stage 8は描画・提示・完了待ち、9は描画準備（Scene描画とGPU完了待ちを含む）、13はPresent呼び出し、14は提示用submission待ち、15はimage release待ちを表す。CPU専用時間や表示器の走査完了時刻ではない。`LUMYTE_MAP_INPUT_STEPS`と`LUMYTE_MAP_INPUT_IDLE_SECONDS`で入力数と静止秒数を変更できる（既定60回・2秒）。
 
 ```csharp
 using DrawingRenderer2D renderer = new DrawingPipelineBuilder2D()

@@ -25,7 +25,7 @@ public sealed class ScanlineCacheRetirementTests
         Assert.True(cache.Evictions > 0);
         Assert.Equal(1, cache.Compactions);
         Assert.Same(last, cache.Get(paths[^1], Matrix3x2.Identity));
-        ScanlineGeometryCache2D.Row row = cache.GetRow(last!, 5, 0, scratch)!;
+        ScanlineGeometryCache2D.Row row = cache.GetRow(last!, 5, 0, scratch)!.Value;
         scratch.Clear();
         last!.Candidates(3.99f, 6.01f, 0, scratch);
         uint[] expected = scratch.ToArray();
@@ -100,6 +100,50 @@ public sealed class ScanlineCacheRetirementTests
         Assert.Equal(0, entries[1].First);
         Assert.NotNull(cache.GetRow(entries[1], 5, 0, []));
         Assert.Equal(0, cache.RowBuilds);
+    }
+
+    /// <summary>Repeated translated queries preserve edge indices while skipping horizontal edges.</summary>
+    /// <param name="height">Zero for horizontal edges only or a positive height for closed boxes.</param>
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(4.5f)]
+    public void CachedCandidateIndexMatchesDirectIntervals(float height)
+    {
+        var builder = new PathBuilder2D();
+        for (int i = 0; i < 12; i++)
+        {
+            builder.MoveTo(new(0, i));
+            builder.LineTo(new(4, i));
+            builder.LineTo(new(4, i + height));
+            builder.LineTo(new(0, i + height));
+            builder.Close();
+        }
+
+        var cache = new ScanlineGeometryCache2D();
+        _ = cache.Get(Box(10), Matrix3x2.Identity).Edges;
+        ScanlineGeometryCache2D.Entry entry = cache.Get(builder.Build(), Matrix3x2.Identity);
+        var actual = new List<uint>();
+        foreach (float shift in new[] { 0f, -2.5f, 0.125f })
+        {
+            for (int row = -3; row <= 16; row++)
+            {
+                actual.Clear();
+                entry.Candidates(row, row + 1, shift, actual);
+                actual.Sort();
+                var expected = new List<uint>();
+                for (int i = 0; i < entry.Edges.Length; i++)
+                {
+                    Vector4 edge = entry.Edges[i];
+                    float a = edge.Y + shift, b = edge.W + shift;
+                    if (a != b && MathF.Max(a, b) > row && MathF.Min(a, b) < row + 1)
+                    {
+                        expected.Add((uint)(entry.First + i));
+                    }
+                }
+
+                Assert.Equal(expected, actual);
+            }
+        }
     }
 
     private static Path2D Box(float x)

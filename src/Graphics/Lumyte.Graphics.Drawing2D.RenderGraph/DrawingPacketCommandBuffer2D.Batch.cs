@@ -11,13 +11,13 @@ internal sealed partial class DrawingPacketCommandBuffer2D
     private const int MaximumBatchPackets = 1024;
     private const long MaximumBatchBytes = 8 * 1024 * 1024;
 
-    private readonly bool _allowBatch = Environment.GetEnvironmentVariable("LUMYTE_PACKET_DRAW_MODE") is not ("Scalar" or "Page");
+    private bool _allowBatch;
     private BatchRun? _batch;
     private bool _batchSuspended;
 
     private BatchFrame? AcquireBatch(RunPlan plan, Placement[] run, Admission admission, CancellationToken token)
     {
-        if (!_allowBatch || _batchSuspended || _device!.Caps.ShaderTarget is not (ShaderTarget.Dxil or ShaderTarget.SpirV))
+        if (!_allowBatch || _batchSuspended)
         {
             return null;
         }
@@ -81,7 +81,7 @@ internal sealed partial class DrawingPacketCommandBuffer2D
 
     private void PrepareCompactSource(Packet packet, DrawingRecordCompilation2D definition)
     {
-        if (!_allowBatch || _batchSuspended || _device!.Caps.ShaderTarget is not (ShaderTarget.Dxil or ShaderTarget.SpirV)
+        if (!_allowBatch || _batchSuspended
             || packet.RecordCount == 0 || packet.RecordCount * 464L > MaximumBatchBytes)
         {
             return;

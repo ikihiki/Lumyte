@@ -234,6 +234,48 @@ public sealed class ContentPrecomputationTests
         Assert.Equal(1, drawing.Count);
     }
 
+    /// <summary>First and additional projected states are shared by source identity across concurrent readers.</summary>
+    [Fact]
+    public void ProjectedStatesPreserveIdentityAndClipOrderForMixedRuns()
+    {
+        var canvas = new Canvas2D();
+        var color = new SRgba<float>(1, 1, 1, 1);
+        var rect = new Rect2D(0, 0, 4, 4);
+        canvas.Begin();
+        canvas.FillRect(rect, color);
+        canvas.Save();
+        canvas.Translate(new(2, 3));
+        canvas.ClipRect(rect);
+        canvas.FillRect(rect, color);
+        canvas.FillRect(rect, color);
+        canvas.Translate(Vector2.Zero);
+        canvas.FillRect(rect, color);
+        canvas.Restore();
+        canvas.FillRect(rect, color);
+        DrawList2D child = canvas.End();
+        canvas.Begin();
+        canvas.ClipRect(new(0, 0, 40, 40));
+        canvas.DrawContent(child, Matrix3x2.CreateTranslation(10, 20));
+        DrawList2D drawing = canvas.End();
+
+        var states = new DrawingState2D[256];
+        Parallel.For(0, states.Length, i => states[i] = drawing.Commands[i % 5].State);
+        for (int i = 0; i < states.Length; i++)
+        {
+            Assert.Same(states[i % 5], states[i]);
+        }
+
+        Assert.Same(states[0], states[4]);
+        Assert.Same(states[1], states[2]);
+        Assert.NotSame(states[1], states[3]);
+        Assert.Equal(new Vector2(10, 20), states[0].Transform.Translation);
+        Assert.Equal(new Vector2(12, 23), states[1].Transform.Translation);
+        Assert.Single(states[0].Clip.Elements);
+        Assert.Equal(2, states[1].Clip.Elements.Count);
+        Assert.Equal(Matrix3x2.Identity, states[1].Clip.Elements[0].Transform);
+        Assert.Equal(states[1].Transform, states[1].Clip.Elements[1].Transform);
+    }
+
     private static DrawList2D Drawing()
     {
         var path = new PathBuilder2D();

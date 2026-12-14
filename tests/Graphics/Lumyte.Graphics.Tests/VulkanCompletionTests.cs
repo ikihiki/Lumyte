@@ -112,6 +112,56 @@ public sealed class VulkanCompletionTests
         Assert.Equal(SubmissionStatus.Completed, submission.Status);
     }
 
+    /// <summary>Blocks an image-release fence while independent submissions complete on the shared queue.</summary>
+    /// <returns>The pending release and concurrent queue checks.</returns>
+    [Trait("Execution", "Gpu")]
+    [GpuFact]
+    public async Task PendingImageReleaseAllowsConcurrentSubmissionsAsync()
+    {
+        using var device = VulkanDevice.Create();
+        Assert.False(device.Caps.SupportsFrameOverlap);
+        Assert.False(device.Caps.SupportsOrderedPresentation);
+        using var releases = new VulkanCompletionDispatcher();
+        Fence fence = CreateFence(device);
+        using var release = new VulkanSubmission(device, [], fence, releases);
+        using var cancel = new CancellationTokenSource();
+        Task canceled = release.WaitAsync(cancel.Token).AsTask();
+        Task pending = release.WaitAsync().AsTask();
+        Task[] workers = Enumerable.Range(0, 4).Select(_ => Task.Run(WorkerAsync)).ToArray();
+        try
+        {
+            cancel.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled);
+            await Task.WhenAll(workers).WaitAsync(TimeSpan.FromSeconds(15));
+            Assert.False(pending.IsCompleted);
+            Assert.Throws<InvalidOperationException>(release.Dispose);
+        }
+        finally
+        {
+            lock (device.QueueGate)
+            {
+                SignalFence(device, fence);
+            }
+
+            await pending.WaitAsync(TimeSpan.FromSeconds(10));
+            await Task.WhenAll(workers).WaitAsync(TimeSpan.FromSeconds(10));
+        }
+
+        Assert.Equal(SubmissionStatus.Completed, release.Status);
+
+        async Task WorkerAsync()
+        {
+            for (int i = 0; i < 8; i++)
+            {
+                using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
+                commands.Finish();
+                using IGraphicsSubmission submission = device.Queue.Submit([commands]);
+                await submission.WaitAsync();
+                Assert.Equal(CommandBufferState.Completed, commands.State);
+            }
+        }
+    }
+
     /// <summary>Checks concurrent public waits and reuse after an already canceled wait on a real device.</summary>
     /// <returns>The asynchronous verification.</returns>
     [Trait("Execution", "Gpu")]

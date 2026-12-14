@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Numerics;
 
 namespace Lumyte.Graphics.Drawing2D;
@@ -43,70 +44,112 @@ internal sealed class ScanlineCoveragePlan2D
     internal static ScanlineCoveragePlan2D Build(IReadOnlyList<Shape> shapes)
     {
         int first = shapes[0].Index, span = shapes[^1].Index - first + 1;
-        var metadata = new List<uint>(new uint[checked(2 + (span * 4))]);
-        metadata[0] = (uint)first;
-        metadata[1] = (uint)span;
-        var layouts = new List<(Shape Shape, uint[]? Tiles)>(shapes.Count);
-        int emptyTiles = 0, fullTiles = 0, edgeTiles = 0, denseShapes = 0;
-        long denseBytes = 0;
-        foreach (Shape shape in shapes)
-        {
-            int width = (int)shape.Bounds.Z, height = (int)shape.Bounds.W;
-            int denseWords = ((width + 1) / 2) * height;
-            denseBytes += denseWords * 4L;
-            uint[]? tiles = Classify(shape);
-            int edges = tiles?.Count(value => value == 0) ?? 0;
-            if (tiles is not null && tiles.Length + (edges * TileWords) < denseWords)
-            {
-                emptyTiles += tiles.Count(value => value == Empty);
-                fullTiles += tiles.Count(value => value == Full);
-                edgeTiles += edges;
-                layouts.Add((shape, tiles));
-                metadata.AddRange(tiles);
-            }
-            else
-            {
-                denseShapes++;
-                layouts.Add((shape, null));
-            }
-        }
+        int headerWords = checked(2 + (span * 4));
+        Span<int> tileCounts = shapes.Count <= 128 ? stackalloc int[shapes.Count] : new int[shapes.Count];
 
-        int map = 2 + (span * 4), data = metadata.Count;
-        foreach ((Shape shape, uint[]? tiles) in layouts)
+        // Keep only accepted tile maps in the prefix. Dense shapes can
+        // reuse the tail without reserving a worst-case map for every shape.
+        uint[] scratch = [];
+        try
         {
-            int header = 2 + ((shape.Index - first) * 4);
-            if (tiles is null)
+            var crossings = new List<(double X, int Direction)>();
+            int emptyTiles = 0, fullTiles = 0, edgeTiles = 0, denseShapes = 0;
+            int used = 0;
+            long denseBytes = 0;
+            for (int index = 0; index < shapes.Count; index++)
             {
-                int pitch = ((int)shape.Bounds.Z + 1) / 2;
-                metadata[header] = 0;
-                metadata[header + 1] = (uint)data;
-                metadata[header + 2] = (uint)pitch;
-                data = checked(data + (pitch * (int)shape.Bounds.W));
+                Shape shape = shapes[index];
+                int width = (int)shape.Bounds.Z, height = (int)shape.Bounds.W;
+                int denseWords = ((width + 1) / 2) * height;
+                denseBytes += denseWords * 4L;
+                int count = ((width + TileSize - 1) / TileSize) * ((height + TileSize - 1) / TileSize);
+                if (shape.Edges.Length > PathFlattening2D.MaximumEdges || count >= denseWords)
+                {
+                    tileCounts[index] = 0;
+                    denseShapes++;
+                    continue;
+                }
+
+                if (count > scratch.Length - used)
+                {
+                    uint[] larger = ArrayPool<uint>.Shared.Rent(checked(used + count));
+                    scratch.AsSpan(0, used).CopyTo(larger);
+                    if (scratch.Length != 0)
+                    {
+                        ArrayPool<uint>.Shared.Return(scratch);
+                    }
+
+                    scratch = larger;
+                }
+
+                Span<uint> tiles = scratch.AsSpan(used, count);
+                if (Classify(shape, tiles, crossings))
+                {
+                    int empty = tiles.Count(Empty), full = tiles.Count(Full);
+                    int edges = tiles.Length - empty - full;
+                    if (tiles.Length + (edges * TileWords) < denseWords)
+                    {
+                        emptyTiles += empty;
+                        fullTiles += full;
+                        edgeTiles += edges;
+                        tileCounts[index] = count;
+                        used += count;
+                        continue;
+                    }
+                }
+
+                tileCounts[index] = 0;
+                denseShapes++;
             }
-            else
+
+            uint[] metadata = new uint[checked(headerWords + used)];
+            metadata[0] = (uint)first;
+            metadata[1] = (uint)span;
+            int map = headerWords, data = metadata.Length;
+            for (int index = 0; index < shapes.Count; index++)
             {
+                Shape shape = shapes[index];
+                int header = 2 + ((shape.Index - first) * 4);
+                if (tileCounts[index] == 0)
+                {
+                    int pitch = ((int)shape.Bounds.Z + 1) / 2;
+                    metadata[header + 1] = (uint)data;
+                    metadata[header + 2] = (uint)pitch;
+                    data = checked(data + (pitch * (int)shape.Bounds.W));
+                    continue;
+                }
+
                 metadata[header] = 1;
                 metadata[header + 1] = (uint)map;
                 metadata[header + 2] = (uint)(((int)shape.Bounds.Z + TileSize - 1) / TileSize);
-                for (int index = 0; index < tiles.Length; index++, map++)
+                for (int tile = 0; tile < tileCounts[index]; tile++, map++)
                 {
-                    if (metadata[map] == 0)
+                    uint value = scratch[map - headerWords];
+                    if (value == 0)
                     {
-                        metadata[map] = (uint)data;
+                        value = (uint)data;
                         data = checked(data + TileWords);
                     }
+
+                    metadata[map] = value;
                 }
             }
-        }
 
-        return new(metadata.ToArray(), data, emptyTiles, fullTiles, edgeTiles, denseShapes, denseBytes);
+            return new(metadata, data, emptyTiles, fullTiles, edgeTiles, denseShapes, denseBytes);
+        }
+        finally
+        {
+            if (scratch.Length != 0)
+            {
+                ArrayPool<uint>.Shared.Return(scratch);
+            }
+        }
     }
 
-    private static uint[]? Classify(Shape shape)
+    private static bool Classify(Shape shape, Span<uint> tiles, List<(double X, int Direction)> crossings)
     {
         int columns = ((int)shape.Bounds.Z + TileSize - 1) / TileSize;
         int rows = ((int)shape.Bounds.W + TileSize - 1) / TileSize;
-        uint[] tiles = new uint[columns * rows];
         double scale = 1;
         foreach (Vector4 edge in shape.Edges)
         {
@@ -117,13 +160,15 @@ internal sealed class ScanlineCoveragePlan2D
         // them dense avoids making topological decisions from different math.
         if (!double.IsFinite(scale) || scale > 1000000)
         {
-            return null;
+            return false;
         }
 
         double guard = Math.Max(0.25, scale * 0.00001);
         double left = shape.Bounds.X, top = shape.Bounds.Y;
         double right = left + shape.Bounds.Z, bottom = top + shape.Bounds.W;
-        bool[] boundary = new bool[tiles.Length];
+
+        // Zero denotes an explicit boundary tile, both here and in the packed map.
+        tiles.Fill(Empty);
         foreach (Vector4 edge in shape.Edges)
         {
             double ax = edge.X + shape.Shift.X, ay = edge.Y + shape.Shift.Y;
@@ -157,12 +202,11 @@ internal sealed class ScanlineCoveragePlan2D
                 int lastColumn = Math.Clamp((int)Math.Floor((maxX - left) / TileSize), 0, columns - 1);
                 for (int column = firstColumn; column <= lastColumn; column++)
                 {
-                    boundary[(row * columns) + column] = true;
+                    tiles[(row * columns) + column] = 0;
                 }
             }
         }
 
-        var crossings = new List<(double X, int Direction)>();
         for (int row = 0; row < rows; row++)
         {
             double y0 = top + (row * TileSize), y1 = Math.Min(y0 + TileSize, bottom), y = (y0 + y1) * 0.5;
@@ -192,7 +236,7 @@ internal sealed class ScanlineCoveragePlan2D
                 {
                     tiles[index] = Empty;
                 }
-                else if (boundary[index] || x0 < shape.Clip.X || x1 > shape.Clip.Z || y0 < shape.Clip.Y || y1 > shape.Clip.W)
+                else if (tiles[index] == 0 || x0 < shape.Clip.X || x1 > shape.Clip.Z || y0 < shape.Clip.Y || y1 > shape.Clip.W)
                 {
                     tiles[index] = 0;
                 }
@@ -204,7 +248,7 @@ internal sealed class ScanlineCoveragePlan2D
             }
         }
 
-        return tiles;
+        return true;
     }
 
     internal readonly record struct Shape(int Index, Vector4 Bounds, Vector4 Clip, Vector4[] Edges, Vector2 Shift, FillRule2D Rule);

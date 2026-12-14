@@ -41,10 +41,9 @@ public static partial class DrawingStages
                 logical[index] = program.Resources[index].Output<GeometryDraw>(context, output.Fields[index]);
             }
 
-            var run = new DrawingStageRun(value, logical, logical.Length);
+            var run = new DrawingStageRun(value, logical, logical.Length, context.ExecutionDevice.Caps);
             value.Resources.ValidateDevice(context.ExecutionDevice);
             context.OwnRecording(() => value.Resources.Retain(context.ExecutionDevice));
-            run.ShaderTarget = context.ExecutionDevice.Caps.ShaderTarget;
             run.Pipelines = program.Composite is null ? program.Pages.Select(page => value.Resources.Pipeline(page.Mode)).ToArray() : [value.Resources.RootPipeline];
             if (program.Group is { } group)
             {
@@ -52,7 +51,7 @@ public static partial class DrawingStages
                 {
                     object[] pageLogical = group.Mappings[index].Select(slot => logical[slot]).ToArray();
                     var pageInput = new DrawInput(value.Target, pageLogical.Skip(1).Take(page.Definition.Textures.Count).Cast<GraphicsResourceValue<IGraphicsTexture>>().ToArray(), value.Resources, value.EffectShaders, page.Definition);
-                    return new DrawingStageRun(pageInput, pageLogical, pageLogical.Length) { Parent = run, ShaderTarget = run.ShaderTarget, Pipelines = [run.Pipelines[index]] };
+                    return new DrawingStageRun(pageInput, pageLogical, pageLogical.Length, run.Caps) { Parent = run, Pipelines = [run.Pipelines[index]] };
                 }).ToArray();
             }
 

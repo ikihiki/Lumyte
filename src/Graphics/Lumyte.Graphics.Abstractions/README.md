@@ -12,6 +12,12 @@ static DeviceCaps Inspect(IGraphicDevice device) => device.Caps;
 
 `DeviceCaps` は生成済みデバイスの利用可能な機能と上限の非所有 snapshot です。同じデバイスは同じ instance を返し、読み取りでは native query、allocation、GPU work を行いません。`with` で作ったコピーは元の snapshot を変更しません。
 
+描画をまとめる場合、`SupportsOrderedInstanceBlending` は重なったインスタンスが番号順にカラーアタッチメントに合成されることを保証します。シェーダーによるメモリ書き込みの順序は対象外です。インスタンスごとに異なるテクスチャやサンプラーを参照する場合は、さらに `SupportsNonUniformTextureIndexing` と描画ごとのバインディング上限を確認します。どちらの保証も既定では無効です。
+
+`ArgumentTableBindingLimits.UsesBufferDeviceAddresses` はスライスをデバイスアドレスで参照することを示します。スライスのオフセットと長さには `BufferRangeAlignment` と `BufferRangeSizeAlignment`、範囲の上限には `MaximumBufferRangeBytes` が適用されます。`ShaderArtifact.GetReflectionJson(caps)` はデバイスに対応するリフレクションだけを読み取ります。
+
+提示に関する 2 つの機能は独立です。`SupportsFrameOverlap` は別の資源を使って次のフレームの準備を先行できることを表します。画面画像の再取得には返却確認が必要です。`SupportsOrderedPresentation` は画面画像の取得後、描画と合成を同じキューに連続して送信できることを表します。書き込みから読み取りへのバリアと両方の処理が完了するまでの資源保持はアプリケーション側で行います。いずれも既定値は `false` です。
+
 - サイズと alignment は byte 単位です。texture の dimension は texel 単位、その他の上限は個数です。
 - 上限の `0` はその用途への対応がないことを表します。alignment は正数で、`1` は追加の alignment 制約がないことを表します。
 - alignment は利用側が検証する値で、要素数やサイズを暗黙に補正するものではありません。image の format ごとの texel block 制約は別途必要です。

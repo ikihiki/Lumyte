@@ -13,6 +13,13 @@ public sealed class PathBuilder2D
     {
     }
 
+    /// <summary>Clears the current contours for reuse without changing previously built paths.</summary>
+    public void Clear()
+    {
+        _segments.Clear();
+        _hasCurrentPoint = false;
+    }
+
     /// <summary>Starts a contour at a finite logical point.</summary>
     /// <param name="point">The new contour start.</param>
     public void MoveTo(Vector2 point)

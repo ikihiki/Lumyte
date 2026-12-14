@@ -4,6 +4,35 @@ CPU上で扱うXYZ識別子、倍精度のWebメルカトル座標、不変のMV
 
 ローカルMVTのsourceとpipelineの使い方は[入力パッケージのREADME](../Lumyte.Maps.Mvt/README.md)を参照してください。OSM XMLや`.osm.pbf`の解釈、任意のオンライン配信元の選択、外部スタイルとの互換性は提供しません。対応するアプリケーションスキーマを明示して使用します。
 
+## タイル単位の準備と表示
+
+UI でタイルを表示するときは [MapView](../Lumyte.Maps.UI/README.md) に `Rendering = MapRenderingMode.Tiled` を指定し、アプリケーションから毎フレーム `map.Advance()` を呼びます。以降は独自に画面合成する場合の手順です。
+
+`MapSession.CreateTileViewport(text, rasterizer)` で地図に表示用の `MapTileViewport` を接続します。取得と描画は同じカメラ、表示サイズ、登録範囲、先読み候補を使います。アプリケーションは専用の `TextDrawingContext2D` と `IDrawingTileRasterizer2D` を渡します。RenderGraph を使う場合は Builder で描画部品を選んだ `DrawingTileRasterizer2D` を渡せます。
+
+タイル内の文字は `text.BeginPreparationBatch()` で要求をまとめ、`batch.CompleteAsync()` でそのタイルの準備を待ちます。キャンセルの範囲もこのバッチに限られます。同じ描画パスで連続する準備済みの文字列は `DrawContentInstances` で一括記録し、途中にベクター描画や未準備の文字があれば区切ります。次の準備でテキストキャッシュから退避されても、記録済みの描画資源はタイルのシーンが保持します。メモリ予算には各配置を個別に計上します。
+
+複数フレームを並行して扱う場合は、所有スレッドで `map.Advance()` の後に `MapTileFrameLease lease = viewport.AcquireFrame(offset, scale, format)` を呼びます。`lease.Frame.Images` は次の取得後も有効です。画面の送信時に `viewport.OnFrameSubmitted()` を呼び、GPU の読み取りと旧バインディングの置き換えが完了してから `lease.Complete()` で返します。送信前に中止したフレームは `lease.Dispose()` で返します。送信結果が不明なときは GPU 完了またはデバイス退役の確認まで保持してください。借用中は手動の `Advance`、`ReleaseRetired`、表示領域の破棄はできません。画面送信のないホストでは `MapTileViewportOptions.Unpaced = true` で送信通知なしに準備を進められます。
+
+描画を毎フレーム完了させるホストでは、次の手順も使えます。
+
+1. 所有スレッドでカメラと論理表示サイズを更新し、毎フレーム `map.Advance()` を呼びます。UI の `MapView` では `Rendering = MapRenderingMode.External` にして、入力とサイズの管理を任せます。
+2. 同じスレッドで `MapTileFrame frame = viewport.Advance(offset, scale, format)` を呼びます。左上の論理座標、物理倍率、描画形式を指定します。可視タイルから準備し、地形と文字を含む画像が GPU 上で完成した順に公開します。
+3. `frame.Images` を順に合成します。配置用のバッファは次の `viewport.Advance` で再利用します。過去の配置を比較する場合は更新前に `frame.Images.ToArray()` で値を保存してください。配列をコピーしても画像の寿命は延長されません。RenderGraph では `DrawingImageCompositor2D.AppendImages` にそのまま渡せます。画面の描画を送信した時点で `viewport.OnFrameSubmitted()` を呼び、裏で次の領域の描画を許可します。準備中も毎フレーム通知します。
+4. 画像を参照する処理が完了し、前回のバインディングを置き換えた後に `viewport.ReleaseRetired()` で退避画像を解放します。次の更新までに描画を完了させます。
+
+`MapTileLabelSource` にレイヤー名と文字列からレイアウトを返す関数を指定し、`MapLabelStyle.ForTile(source, ...)` でスタイルに登録できます。ワーカーがタイル内の名称を抽出し、同じ供給元を参照する複数の配置パスで共有します。衝突判定と位置の確定はタイル内で完結し、境界を越える文字は除外します。共有するフォント処理は各呼び出し元から安全に利用できる必要があります。
+
+`MapTileId` と取得済みの版をキーに、[汎用仮想スクロール](../../Core/Lumyte.Virtualization/README.md) が命令と画像を保持します。水平方向に世界を繰り返す場合も同じ画像を複数箇所に配置します。パンでは位置と要求範囲を更新します。ズーム、物理倍率、描画形式の変更中は直前の画像を新しいカメラで表示します。地図データやスタイルの切り替え時は古い表示を引き継ぎません。
+
+先読みは `MapSessionOptions.PrefetchRadius` と `MaxPrefetchTiles` に従います。有限集合は `SelectVisibleTiles` と `VirtualizeDrawingContent` を有効にすると周辺も要求します。`MapTileViewportOptions` でリングの余白、画像と命令の予算、所有側の処理時間を指定できます。接続中はレイヤー別の先行準備を止め、タイル単位で命令を作ります。
+
+`MaxCommandBytes` はズーム世代ごとの命令全体の予算です。初期予約は描画対象のレイヤーと要素数から見積もり、ワーカーが形状と配置文字の必要量に応じて増額します。共有予算が足りないときは `MapTileState.BudgetLimited` となり、可視タイルの該当数は `MapTileFrame.BudgetLimitedCount` で確認できます。命令の準備は必要量の予約が可能になると再開します。1枚あたりの上限は `MaxTileCommandBytes`（既定 256 MiB）と `MaxLabelsPerTile`（既定 512 件）です。命令が1枚の上限を超えると準備は失敗し、ラベルは上限に達した時点で配置を打ち切ります。セッション全体を直接記録する場合の `MapSessionOptions.MaxLabels` とは独立しています。
+
+`VisibleCount` は未取得分を含む可視タイル数、`ReadyCount` は表示できる現行画像の数です。`IsComplete` は可視範囲の完成を表し、先読みの完了は待ちません。取得や準備の失敗は `Error` に現れ、他のタイルの表示は継続します。`viewport.GetState(id, out error)` で各タイルの取得中、命令準備中、描画中、表示可能、失敗、予算不足を確認できます。取得・準備・描画の失敗は `viewport.Retry(id)` で再試行できます。
+
+`map.BeginStop()` は取得の新規受付を停止し、命令と画像の準備をキャンセルします。`map.IsStopped` はワーカーの終了も待ちます。表示に使った GPU 処理が完了したら `viewport.DisposeAsync()` を待ってから、借用元のレンダラーと文字コンテキストを解放します。`map.DisposeAsync()` ではタイルの作業用参照が戻るのを待ってリソースを返却します。
+
 ## 固定タイル集合を表示するUI session（M2）
 
 `MapSession`は`ResourceManager`を借用し、明示的に指定した正規化済みの固定タイル集合を所有します。既定ではカメラ変更時の新規タイル選択を行いません。HTTP、親タイルへの代替表示、先読みは行いません。親子タイルの半透明描画が重ならないよう、M2では異なるzoomを含む固定集合を明示的に拒否します。構築時に一覧の上限を検査してからコピーします。`SetViewport`は論理的な需要だけを変更し、幅・高さがともに正のとき`Advance`が取得を配送します。配送時は完了枠とprofileの予約量全体を確保し、取消しない`RetainAsync`の終端結果を回収するまで保持します。採用時にはResourcesの正確な内容世代をPinし、revisionとbyte計上を検査してreferenceとleaseを保持します。cache hitでも未cache取得と同じ保持サイズを全額計上します。
@@ -144,6 +173,8 @@ workerはtile・style・cameraの不変snapshotを処理します。1つのScene
 
 Mapの既存resource管理がデータの取得とleaseを所有し、汎用cacheがtile×styleの命令とCPU解析を所有します。有限sessionでは`PrefetchRadius`内から`MaxPrefetchTiles`まで追加取得します。画面外の準備済み内容は描画せず、スクロール位置と内容の識別を分けて再利用します。
 
-命令cache予算の3/4を仮想内容、1/4を既存label cache等へ割り当てます。共有する形状と解析は一度だけ計上し、必要な一時構築量を先に予約します。0または8KiB未満の予算では既存経路を使います。文字の衝突判定は引き続き可視候補全体で行います。
+Scene 側でタイル全体の命令列を所有する場合は `VirtualizeDrawingContent = true` と `MaxRetainedDrawingCpuBytes = 0` を組み合わせると、Map 側のレイヤー別命令キャッシュを作らずに周辺データを先読みできます。有限 session では可視タイルを先に要求します。`PinDrawingTile` で取得した版を作業中保持し、`PrepareDrawingTileWithCostAsync` でタイル内のラベル配置と 2D 命令を準備します。Scene にはローカル座標で記録され、戻り値の `CpuBytes` は共有アトラスを除いた保持サイズの見積もりです。
+
+レイヤー別に保持する場合は命令cache予算の3/4を仮想内容、1/4を既存label cache等へ割り当てます。共有する形状と解析は一度だけ計上し、必要な一時構築量を先に予約します。0または8KiB未満の予算では既存経路を使います。文字の衝突判定は引き続き可視候補全体で行います。
 
 `VirtualContentBuilds`、`VirtualContentHits`、`VirtualContentEvictions`と可視の`VirtualPendingContents`、`VirtualFailedContents`、`VirtualBudgetLimitedContents`で状態を確認できます。失敗や予算不足は通常記録へ戻し、準備不能な保留マーカーを残しません。

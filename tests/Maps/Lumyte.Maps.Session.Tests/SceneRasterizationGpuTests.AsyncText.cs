@@ -157,18 +157,27 @@ public sealed partial class SceneRasterizationGpuTests
 
         Assert.False(text.TryGetDrawing(run, out _, style: automatic));
         DrawList2D small = await text.GetDrawingAsync(run, style: automatic);
-        AssertSampling(small, 7, 6);
+        AssertSampling(small, coverage: true);
         Assert.Equal(1, text.Statistics.CoverageBlocks);
-        AssertSampling(await text.GetDrawingAsync(run, style: fast), 7, 6);
-        AssertSampling(await text.GetDrawingAsync(run, style: high), 5, 4);
-        AssertSampling(await text.GetDrawingAsync(run, 4, automatic), 5, 4);
-        AssertSampling(await text.GetDrawingAsync(run, 4, fast), 7, 6);
+        AssertSampling(await text.GetDrawingAsync(run, style: fast), coverage: true);
+        AssertSampling(await text.GetDrawingAsync(run, style: high), coverage: false);
+        AssertSampling(await text.GetDrawingAsync(run, 4, automatic), coverage: false);
+        AssertSampling(await text.GetDrawingAsync(run, 4, fast), coverage: true);
         Assert.Equal(2, text.Statistics.CoverageBlocks);
 
-        static void AssertSampling(DrawList2D drawing, int stroke, int fill)
+        static void AssertSampling(DrawList2D drawing, bool coverage)
         {
-            int[] modes = drawing.Commands.Cast<FillRectCommand2D>().Select(command => ((DistanceFieldPaintNode2D)command.Paint.Root).GlyphSampling).ToArray();
-            Assert.Equal(new[] { stroke, fill }, modes);
+            DistanceFieldPaintNode2D[] masks = drawing.Commands.Cast<FillRectCommand2D>().Select(command => (DistanceFieldPaintNode2D)command.Paint.Root).ToArray();
+            Assert.Equal(2, masks.Length);
+            Assert.All(masks, mask => Assert.NotNull(mask.Sampler));
+            Assert.All(masks, mask => Assert.True(mask.ImmutableSource));
+            Assert.Equal(coverage ? CoverageChannel2D.Green : null, masks[0].CoverageChannel);
+            Assert.Equal(coverage ? CoverageChannel2D.Red : null, masks[1].CoverageChannel);
+            if (!coverage)
+            {
+                Assert.Equal(DistanceFieldBoundary2D.TrueDistance, masks[0].Boundary);
+                Assert.Equal(DistanceFieldBoundary2D.MultiChannel, masks[1].Boundary);
+            }
         }
     }
 

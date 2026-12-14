@@ -177,9 +177,22 @@ internal sealed partial class FillMethodRenderer2D
                 shape++;
             }
 
+            var selected = new List<ScanlineCoveragePlan2D.Shape>();
             foreach (ScanlineBatch batch in _scanlineBatches)
             {
-                batch.CoverageLayout ??= ScanlineCoveragePlan2D.Build(_parts.Skip(batch.First).Take(batch.Count).Select(part => shapes[part.Shape]).ToArray());
+                if (batch.CoverageLayout is not null)
+                {
+                    continue;
+                }
+
+                selected.Clear();
+                selected.EnsureCapacity(batch.Count);
+                for (int index = batch.First; index < batch.First + batch.Count; index++)
+                {
+                    selected.Add(shapes[_parts[index].Shape]);
+                }
+
+                batch.CoverageLayout = ScanlineCoveragePlan2D.Build(selected);
             }
         }
         finally

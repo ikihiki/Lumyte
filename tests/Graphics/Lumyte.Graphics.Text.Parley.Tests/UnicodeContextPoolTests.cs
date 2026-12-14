@@ -1,3 +1,4 @@
+using System.Text;
 using Xunit;
 
 namespace Lumyte.Graphics.Text.Parley.Tests;
@@ -211,6 +212,71 @@ public sealed class UnicodeContextPoolTests
         Assert.Equal(0, pool.Snapshot.RetainedFontBytes);
         Assert.Same(shapes, source.LoadRange(0, 257));
         Assert.Equal(1, pool.Snapshot.Registrations);
+    }
+
+    /// <summary>Atlas cells must use isolated glyphs even when neighboring code points can join.</summary>
+    /// <param name="fontName">One of the plain, color, or variable font fixtures.</param>
+    /// <param name="first">First code point, including invalid or unsupported cases.</param>
+    /// <param name="count">Number of consecutive cells to check.</param>
+    [Theory]
+    [InlineData("DejaVuSans.ttf", 0, 33)]
+    [InlineData("DejaVuSans.ttf", 0x40, 32)]
+    [InlineData("DejaVuSans.ttf", 0x620, 32)]
+    [InlineData("DejaVuSans.ttf", 0x300, 16)]
+    [InlineData("DejaVuSans.ttf", 0x1F600, 4)]
+    [InlineData("DejaVuSans.ttf", 0xD7FF, 3)]
+    [InlineData("ColorFontTest.ttf", 0xF0500, 1)]
+    [InlineData("ParleyVariableOutline.ttf", 64, 5)]
+    public void IsolatedGlyphsMatchStandaloneLayouts(string fontName, int first, int count)
+    {
+        byte[] font = Font(fontName);
+        using var engine = new ParleyTextEngine2D();
+        var settings = new ParleyTextOptions2D
+        {
+            FontFamily = engine.AddFont(font),
+            FontSize = 32,
+            Locale = "en",
+            FontFeatures = [new("liga", 0)],
+            FontVariations = fontName == "ParleyVariableOutline.ttf" ? [new("wght", 900)] : [],
+        };
+        using var pool = new ParleyUnicodeContextPool2D();
+        var source = new ParleyUnicodeGlyphSource2D(font, settings with { FontSize = 12 }, pool);
+        IReadOnlyList<GlyphShape2D?> actual = source.LoadRange(first, count);
+        var expected = new GlyphShape2D?[count];
+        for (int i = 0; i < count; i++)
+        {
+            if (!Rune.TryCreate(first + i, out Rune scalar) || Rune.IsControl(scalar))
+            {
+                continue;
+            }
+
+            ParleyTextLayout2D layout = engine.CreateDetailedLayout(scalar.ToString(), settings);
+            if (layout.Glyphs.Count == 1 && layout.Glyphs[0].GlyphId != 0 && !layout.Glyphs[0].IsColor
+                && layout.Layout.Geometry.Count == 1 && layout.Layout.Geometry[0].Glyph is { } glyph)
+            {
+                expected[i] = glyph.Shape;
+            }
+        }
+
+        Compare(actual, expected);
+    }
+
+    /// <summary>Successive evictions must keep recently added ranges and discard the oldest.</summary>
+    [Fact]
+    public void FullRangeCacheRetainsNewlyAddedRanges()
+    {
+        using var pool = new ParleyUnicodeContextPool2D(maximumUses: 512);
+        var source = new ParleyUnicodeGlyphSource2D(Font("DejaVuSans.ttf"), new(), pool);
+        IReadOnlyList<GlyphShape2D?> oldest = source.LoadRange(32, 1);
+        for (int scalar = 33; scalar < 288; scalar++)
+        {
+            source.LoadRange(scalar, 1);
+        }
+
+        IReadOnlyList<GlyphShape2D?> inserted = source.LoadRange(288, 1);
+        source.LoadRange(289, 1);
+        Assert.Same(inserted, source.LoadRange(288, 1));
+        Assert.NotSame(oldest, source.LoadRange(32, 1));
     }
 
     private static byte[] Font(string name) => File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fonts", name));

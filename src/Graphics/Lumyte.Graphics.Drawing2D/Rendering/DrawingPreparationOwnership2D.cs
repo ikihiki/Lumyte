@@ -39,8 +39,10 @@ internal static class DrawingPreparationOwnership2D
                 }
                 else if (command is ContentReferenceCommand2D reference)
                 {
-                    foreach (ContentReferenceCommand2D.Instance instance in reference.Instances)
+                    owners.TryAdd(reference.Instances, 128L + (reference.Instances.Count * 64L));
+                    for (int i = 0; i < reference.Instances.Count; i++)
                     {
+                        ContentReferenceCommand2D.Instance instance = reference.Instances[i];
                         if (instance.Prepared is { } content)
                         {
                             AddPrepared(content);

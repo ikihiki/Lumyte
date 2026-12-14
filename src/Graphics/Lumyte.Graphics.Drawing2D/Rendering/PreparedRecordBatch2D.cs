@@ -700,7 +700,7 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
             where TMetadata : struct, IShaderArguments
         {
             var args = new DrawRangeArguments2D<TMetadata>(_records.Reference!, metadata, first, count, new(info.Description.Width, info.Description.Height), info.PixelOrigin, 0, 0);
-            if (_batch._context.Device.Caps.ShaderTarget == ShaderTarget.SpirV)
+            if (DrawRecordResources2D.CanInstance<TMetadata>(_batch._context.Device.Caps))
             {
                 Reservation.Draw(render, in args, 6, count, 0, 0);
             }
@@ -722,7 +722,7 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
         private void DrawSimple(IRenderEncoder render, DrawingTargetInfo2D info, uint first, uint count)
         {
             var args = new SimpleDrawRangeArguments2D(_records.Reference!, _numericRef!, first, count, new(info.Description.Width, info.Description.Height), info.PixelOrigin, 0, 0);
-            if (_batch._context.Device.Caps.ShaderTarget == ShaderTarget.SpirV)
+            if (_batch._context.Device.Caps.SupportsOrderedInstanceBlending)
             {
                 Reservation.Draw(render, in args, 6, count, 0, 0);
             }

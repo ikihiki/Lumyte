@@ -9,6 +9,22 @@ namespace Lumyte.Graphics.Direct3D12.Tests;
 /// <summary>Exercises raw queue native-call sequencing and retention with managed driver failures and no GPU. Decorator diagnostic cases belong to Validation.Tests.</summary>
 public sealed class PartialSubmissionTests
 {
+    /// <summary>Checks desktop presentation capabilities are opt-in and survive validation decoration.</summary>
+    [Fact]
+    public void PresentationCapabilitiesAreIndependent()
+    {
+        var defaults = new DeviceCaps();
+        Assert.False(defaults.SupportsFrameOverlap);
+        Assert.False(defaults.SupportsOrderedPresentation);
+        using var raw = new Direct3D12Device(new FakeQueueDriver());
+        using var device = new ValidationDevice(raw);
+        Assert.True(device.Caps.SupportsFrameOverlap);
+        Assert.True(device.Caps.SupportsOrderedPresentation);
+        DeviceCaps serial = device.Caps with { SupportsFrameOverlap = false };
+        Assert.True(serial.SupportsOrderedPresentation);
+        Assert.True(device.Caps.SupportsFrameOverlap);
+    }
+
     /// <summary>Retains only successfully issued dependencies when a later operation and recovery marker fail.</summary>
     /// <param name="commands">Whether the submission includes a real managed command object.</param>
     /// <param name="failure">The native operation to fail.</param>

@@ -56,7 +56,7 @@ internal sealed class DrawingComponentPolicy2D(
         return runs;
     }
 
-    internal void AppendScene(GraphicsPipelineBuilder builder, DrawingSceneReadLease2D source, DrawingTarget2D target, DrawingPipelineResources2D resources, DeviceCaps capabilities, CancellationToken token)
+    internal void AppendScene(GraphicsPipelineBuilder builder, DrawingSceneReadLease2D source, DrawingTarget2D target, DrawingPipelineResources2D resources, DeviceCaps capabilities, CancellationToken token, Predicate<DrawingSceneEntry2D>? select = null)
     {
         GraphicsRendererStorage owner = builder.RendererStorage ?? throw new InvalidOperationException("Scene components require renderer-owned session execution.");
         if (owner.RetainedState is not DrawingComponentSceneState2D state)
@@ -65,7 +65,7 @@ internal sealed class DrawingComponentPolicy2D(
             owner.RetainedState = state;
         }
 
-        state.Append(builder, new(source.Scene, ((IDrawingSceneSource2D)source).Entries), target, resources, capabilities, token);
+        state.Append(builder, new(source.Scene, ((IDrawingSceneSource2D)source).Entries), target, resources, capabilities, token, select);
     }
 
     internal void AppendImmediate(GraphicsPipelineBuilder builder, DrawList2D commands, RenderGraphDrawList2D? layers, DrawingTarget2D target, DrawingPipelineResources2D resources, ImageEffectShaders? shaders, Func<IGraphicsTextureView, DrawingTextureInput2D>? imageInput, DeviceCaps capabilities, CancellationToken token)

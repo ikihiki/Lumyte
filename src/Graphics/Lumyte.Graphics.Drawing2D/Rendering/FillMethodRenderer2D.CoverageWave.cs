@@ -21,7 +21,7 @@ internal sealed partial class FillMethodRenderer2D
 
     internal CoverageWave CreateCoverageWave(int capacity)
     {
-        var artifact = ShaderArtifact.LoadEmbedded(typeof(Renderer2D).Assembly, "Lumyte.Drawing2D.fill-scanline-batch-compute.lshader");
+        ShaderArtifact artifact = DrawingShaders2D.Get("fill-scanline-batch-compute");
         _sharedCoverageCompute ??= Own(_device.CreateComputePipeline(new() { ComputeShader = Own(_device.CreateShader(artifact)) }));
         return new(_device, _sharedCoverageCompute, artifact, capacity);
     }

@@ -79,7 +79,20 @@ internal sealed unsafe class VulkanQueue(VulkanDevice owner) : IGraphicsQueue
                         SignalSemaphoreCount = (uint)signalHandles.Length,
                         PSignalSemaphores = signalData,
                     };
-                    result = owner.Api.QueueSubmit(owner.NativeQueue, 1, &submit, fence);
+                    lock (owner.QueueGate)
+                    {
+                        result = owner.Api.QueueSubmit(owner.NativeQueue, 1, &submit, fence);
+                        if (result == Result.Success)
+                        {
+                            foreach (VulkanCommandBuffer command in commands)
+                            {
+                                command.MarkSubmitted();
+                            }
+
+                            // Register with the completion dispatcher in actual queue order.
+                            return new VulkanSubmission(owner, commands, fence);
+                        }
+                    }
                 }
             }
         }
@@ -87,29 +100,14 @@ internal sealed unsafe class VulkanQueue(VulkanDevice owner) : IGraphicsQueue
         if (result == Result.ErrorDeviceLost)
         {
             owner.ReportLoss("Vulkan operation failed: device lost.");
-        }
-
-        if (result != Result.Success)
-        {
-            if (result == Result.ErrorDeviceLost)
+            foreach (VulkanCommandBuffer command in commands)
             {
-                foreach (VulkanCommandBuffer command in commands)
-                {
-                    command.Complete(false);
-                }
+                command.Complete(false);
             }
-
-            owner.Api.DestroyFence(owner.NativeDevice, fence, null);
-            throw new InvalidOperationException($"Vulkan QueueSubmit failed: {result}.");
         }
 
-        foreach (VulkanCommandBuffer command in commands)
-        {
-            command.MarkSubmitted();
-        }
-
-        var submission = new VulkanSubmission(owner, commands, fence);
-        return submission;
+        owner.Api.DestroyFence(owner.NativeDevice, fence, null);
+        throw new InvalidOperationException($"Vulkan QueueSubmit failed: {result}.");
     }
 
     private PipelineStageFlags NativeStages(PipelineStage stages)

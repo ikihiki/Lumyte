@@ -8,6 +8,41 @@ namespace Lumyte.Graphics.Text.Tests;
 /// <summary>Exercises immutable engine-independent text snapshots and their vector-to-canvas contract.</summary>
 public sealed class TextLayoutTests
 {
+    /// <summary>Shared outlines expose the same segments and extrema as eager placement.</summary>
+    /// <param name="rotation">Use a rotated vector placement instead of a reflected axis-aligned view.</param>
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(0.35f)]
+    public void GlyphGeometryMatchesEagerPlacement(float rotation)
+    {
+        Matrix3x2 transform = Matrix3x2.CreateScale(0.125f, -1.75f) * Matrix3x2.CreateRotation(rotation) * Matrix3x2.CreateTranslation(11, 7);
+        var paint = PaintGraph2D.Solid(new SRgba<float>(1, 0, 0, 1));
+        var glyph = new GlyphPlacement2D(new(Build(Matrix3x2.Identity)), transform);
+        var geometry = TextGeometry2D.FromGlyph(glyph, paint);
+        Path2D expected = Build(transform);
+        Assert.Equal(expected.ControlBounds, geometry.Path.ControlBounds);
+        Assert.Equal(expected.Segments.ToArray(), geometry.Path.Segments.ToArray());
+        Assert.Equal(expected.Segments[2], geometry.Path.Segments[2]);
+        var layout = TextLayout2D.FromDrawings("X", expected.ControlBounds, expected.ControlBounds, 1, [geometry]);
+        Assert.Equal(glyph, Assert.Single(layout.GlyphRun!.Glyphs));
+
+        TextGeometry2D invalid = geometry with { Glyph = glyph with { Transform = Matrix3x2.Identity } };
+        Assert.Throws<ArgumentException>(() => TextLayout2D.FromDrawings("X", default, default, 1, [invalid]));
+
+        static Path2D Build(Matrix3x2 matrix)
+        {
+            Vector2 Point(float x, float y) => Vector2.Transform(new(x, y), matrix);
+
+            var builder = new PathBuilder2D();
+            builder.MoveTo(Point(-401.25f, -0.001f));
+            builder.LineTo(Point(0.1f, 3));
+            builder.QuadraticTo(Point(-5, 9), Point(-7, 2));
+            builder.CubicTo(Point(-2, -8), Point(-3, 2), Point(-7, 0));
+            builder.Close();
+            return builder.Build();
+        }
+    }
+
     /// <summary>Snapshots copy the caller's painter-ordered drawing list and expose immutable geometry views.</summary>
     [Fact]
     public void LayoutCopiesDrawingsAndRetainsPainterOrder()

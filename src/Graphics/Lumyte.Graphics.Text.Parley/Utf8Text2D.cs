@@ -10,11 +10,7 @@ internal sealed class Utf8Text2D
 
     public Utf8Text2D(string text)
     {
-        if (_strictEncoding.GetByteCount(text) > 1024 * 1024)
-        {
-            throw new ArgumentException("Text exceeds the one MiB UTF-8 paragraph limit.", nameof(text));
-        }
-
+        ValidateLength(text);
         Bytes = _strictEncoding.GetBytes(text);
         _utf16ToUtf8 = new int[text.Length + 1];
         _utf8ToUtf16 = new int[Bytes.Length + 1];
@@ -65,5 +61,13 @@ internal sealed class Utf8Text2D
         }
 
         return _utf8ToUtf16[utf8];
+    }
+
+    internal static void ValidateLength(string text)
+    {
+        if (_strictEncoding.GetByteCount(text) > 1024 * 1024)
+        {
+            throw new ArgumentException("Text exceeds the one MiB UTF-8 paragraph limit.", nameof(text));
+        }
     }
 }

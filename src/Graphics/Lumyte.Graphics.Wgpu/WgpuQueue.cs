@@ -39,6 +39,12 @@ internal sealed unsafe class WgpuQueue(WgpuDevice owner) : IGraphicsQueue
             handles[i] = (nint)buffer.Native;
         }
 
+        // A native queue submission against an already lost device can abort the process.
+        if (owner.Loss is { } loss)
+        {
+            throw new GraphicsDeviceLostException(loss);
+        }
+
         fixed (nint* data = handles)
         {
             WGPU.wgpuQueueSubmit(owner.NativeDevice.Queue.Handle, (nuint)handles.Length, (WGPUCommandBufferImpl**)data);

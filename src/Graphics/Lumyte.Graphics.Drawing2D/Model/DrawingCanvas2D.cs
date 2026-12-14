@@ -291,7 +291,7 @@ public abstract partial class DrawingCanvas2D
         ModelValidation2D.Vector(end, nameof(end));
         ModelValidation2D.Stroke(style, nameof(style));
         ArgumentNullException.ThrowIfNull(paint);
-        _commands.Add(new DrawLineCommand2D(start, end, paint, style with { }, _state));
+        _commands.Add(new DrawLineCommand2D(start, end, paint, style, _state));
     }
 
     /// <summary>Records FillPath using a solid color.</summary>
@@ -329,7 +329,7 @@ public abstract partial class DrawingCanvas2D
         ArgumentNullException.ThrowIfNull(path);
         ModelValidation2D.Stroke(style, nameof(style));
         ArgumentNullException.ThrowIfNull(paint);
-        _commands.Add(new StrokePathCommand2D(path, paint, style with { }, _state));
+        _commands.Add(new StrokePathCommand2D(path, paint, style, _state));
     }
 
     /// <summary>Records DrawImage in the current transform and clip.</summary>

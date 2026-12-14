@@ -30,6 +30,23 @@ public sealed class VirtualBuildContext
         return true;
     }
 
+    /// <summary>Ensures the producer has reserved the requested total before allocating.</summary>
+    /// <param name="bytes">The total positive CPU reservation, including any previous reservation.</param>
+    /// <remarks>
+    /// If growth is denied, let the exception propagate from the producer. The viewport then reports
+    /// <see cref="VirtualItemState.BudgetLimited"/> and retries only when it can admit the larger request.
+    /// Use <see cref="TryReserveAdditional"/> instead when a smaller result is possible.
+    /// </remarks>
+    public void EnsureReservation(long bytes)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(bytes);
+        long additional = bytes - ReservationBytes;
+        if (additional > 0 && !TryReserveAdditional(additional))
+        {
+            throw new ReservationDeniedException(bytes);
+        }
+    }
+
     /// <summary>Yields between bounded CPU operations and observes cancellation.</summary>
     /// <param name="cancellationToken">The build cancellation token.</param>
     /// <returns>The checkpoint completion.</returns>
@@ -38,5 +55,10 @@ public sealed class VirtualBuildContext
         cancellationToken.ThrowIfCancellationRequested();
         await Task.Yield();
         cancellationToken.ThrowIfCancellationRequested();
+    }
+
+    internal sealed class ReservationDeniedException(long bytes) : Exception
+    {
+        internal long Bytes { get; } = bytes;
     }
 }

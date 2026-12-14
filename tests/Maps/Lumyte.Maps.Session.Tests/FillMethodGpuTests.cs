@@ -294,7 +294,7 @@ public sealed class FillMethodGpuTests
     }
 
     /// <summary>GPU sorting crosses workgroup-size boundaries and includes crossings left of the clip.</summary>
-    /// <returns>Exact GPU comparisons for up to 2048 crossings in a physical row.</returns>
+    /// <returns>Exact GPU comparisons across the GPU sorting and dense CPU-mask ranges.</returns>
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task GpuScanlineSortsLargeRowsAndClipsSpansAsync()
@@ -303,7 +303,7 @@ public sealed class FillMethodGpuTests
         var target = new DrawingTargetInfo2D { Description = new() { Width = 160, Height = 48, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.RenderAttachment } };
         using var baseline = new FillMethodRenderer2D(device, target, FillMethod2D.CpuScanline);
         using var renderer = new FillMethodRenderer2D(device, target, FillMethod2D.GpuScanline);
-        foreach ((int rectangles, bool overlap) in new[] { (2, false), (130, false), (1024, false), (512, true) })
+        foreach ((int rectangles, bool overlap) in new[] { (2, false), (130, false), (1024, false), (1025, false), (512, true), (1025, true) })
         {
             foreach (FillRule2D rule in Enum.GetValues<FillRule2D>())
             {
@@ -314,8 +314,6 @@ public sealed class FillMethodGpuTests
                 Assert.Equal(expected, (await renderer.RenderAsync(source)).Pixels);
             }
         }
-
-        await Assert.ThrowsAsync<NotSupportedException>(() => renderer.RenderAsync(DenseRows(1025, FillRule2D.NonZero)));
     }
 
     /// <summary>Small rotated strokes use a local stencil fan origin at large screen coordinates.</summary>

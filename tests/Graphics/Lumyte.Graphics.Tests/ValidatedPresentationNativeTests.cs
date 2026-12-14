@@ -4,8 +4,6 @@ using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Validation;
 using Lumyte.Graphics.Vulkan;
 using Lumyte.Graphics.Wgpu;
-using Silk.NET.Vulkan;
-using Silk.NET.Vulkan.Extensions.KHR;
 using Xunit;
 
 namespace Lumyte.Graphics.Tests;
@@ -32,7 +30,9 @@ public sealed class ValidatedPresentationNativeTests
         IGraphicDevice device = layer ?? (IGraphicDevice)raw;
 
         Assert.Equal(enabled, device.ValidationEnabled);
-        using IGraphicsSurface rawSurface = raw.CreateSurface(window.CreateVulkanSurface);
+        Assert.True(raw.Caps.SupportsFrameOverlap);
+        Assert.True(raw.Caps.SupportsOrderedPresentation);
+        using IGraphicsSurface rawSurface = raw.CreateXlibSurface(window.Display, window.Window);
         using IGraphicsSurface? wrappedSurface = layer?.WrapSurface(rawSurface);
         await ClearAndPresentAsync(device, wrappedSurface ?? rawSurface);
     }
@@ -214,28 +214,6 @@ public sealed class ValidatedPresentationNativeTests
         public nint Display { get; }
 
         public nuint Window { get; }
-
-        public unsafe SurfaceKHR CreateVulkanSurface(Instance instance)
-        {
-            using var api = Vk.GetApi();
-            if (!api.TryGetInstanceExtension<KhrXlibSurface>(instance, out KhrXlibSurface xlib))
-            {
-                throw new NotSupportedException("VK_KHR_xlib_surface is unavailable.");
-            }
-
-            using (xlib)
-            {
-                var info = new XlibSurfaceCreateInfoKHR
-                {
-                    SType = StructureType.XlibSurfaceCreateInfoKhr,
-                    Dpy = (nint*)Display,
-                    Window = unchecked((nint)Window),
-                };
-                Result result = xlib.CreateXlibSurface(instance, &info, null, out SurfaceKHR surface);
-                Assert.Equal(Result.Success, result);
-                return surface;
-            }
-        }
 
         public void Dispose()
         {

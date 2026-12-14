@@ -79,6 +79,128 @@ public sealed class GraphicsExecutionBoundaryTests
         await session.ExecuteAsync(definition, 2);
     }
 
+    /// <summary>Presentation can follow map work on the same queue while the session still owns its GPU resources.</summary>
+    /// <returns>The submission ordering and lifetime checks.</returns>
+    [Fact]
+    public async Task PresentationCanSubmitBeforeMapCompletionAsync()
+    {
+        var device = new Device { Delayed = true };
+        using IGraphicsTexture intermediate = device.CreateTexture(new() { Width = 4, Height = 4, Format = TextureFormat.Rgba8Unorm, Usage = TextureUsage.RenderAttachment | TextureUsage.Sampled });
+        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
+        GraphicsPipelineSubmission map = await session.SubmitLabeledAsync(new AllocatingDefinition(intermediate), 0, "map-frame").AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+        Commands mapCommands = device.Commands!;
+        Assert.Equal(CommandBufferState.Submitted, mapCommands.State);
+        Assert.False(map.Completion.IsCompleted);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => session.ResetAsync().AsTask());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => session.SubmitLabeledAsync(new Definition(), 1, "next-frame").AsTask());
+
+        using IGraphicsCommandBuffer present = device.CreateCommandBuffer(new() { Label = "ui-present" });
+        present.Barrier(new TextureBarrierDesc
+        {
+            Texture = intermediate,
+            Range = new(0, 1, 0, 1),
+            BeforeState = TextureState.ColorAttachment,
+            AfterState = TextureState.Sampled,
+            Before = new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite),
+            After = new(PipelineStage.FragmentShader, ResourceAccess.ShaderRead),
+        });
+        present.Finish();
+        using IGraphicsSubmission presentation = device.Queue.Submit([present]);
+        Assert.Equal(CommandBufferState.Submitted, present.State);
+        Assert.Equal(CommandBufferState.Submitted, mapCommands.State);
+        Assert.DoesNotContain("gpu", device.Trace);
+        Assert.DoesNotContain("buffer", device.Lifetime);
+        Assert.Equal(0, device.SubmissionDisposals);
+        device.Completion.SetResult();
+        await map.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(CommandBufferState.Disposed, mapCommands.State);
+        Assert.Equal(1, device.SubmissionDisposals);
+        Assert.Equal(CommandBufferState.Submitted, present.State);
+        await presentation.WaitAsync();
+        Assert.Equal(CommandBufferState.Completed, present.State);
+    }
+
+    /// <summary>Checks a default receipt cannot be mistaken for a completed submission.</summary>
+    [Fact]
+    public void EmptySubmissionHasNoCompletion()
+        => Assert.Throws<InvalidOperationException>(() => { _ = default(GraphicsPipelineSubmission).Completion; });
+
+    /// <summary>Checks acceptance and completion remain separate for an unlabeled submission.</summary>
+    /// <returns>The submission and lifetime checks.</returns>
+    [Fact]
+    public async Task SubmissionReceiptSurvivesCallerFailureAsync()
+    {
+        var device = new Device { Delayed = true };
+        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
+        var attempt = new GraphicsSubmissionAttempt();
+        GraphicsPipelineSubmission receipt = await session.SubmitAsync(new Definition(), 0, attempt: attempt);
+        Assert.Equal(GraphicsSubmissionState.Accepted, attempt.State);
+        Assert.Same(receipt.Completion, attempt.Submission?.Completion);
+        Assert.False(receipt.Completion.IsCompleted);
+        device.Completion.SetResult();
+        await receipt.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => session.SubmitAsync(new Definition(), 0, attempt: attempt).AsTask());
+        Assert.Same(receipt.Completion, attempt.Submission?.Completion);
+    }
+
+    /// <summary>Checks rejection before a queue call and native work without a receipt are distinguishable.</summary>
+    /// <param name="phase">The operation where execution fails.</param>
+    /// <param name="expected">The boundary reached by the attempt.</param>
+    /// <returns>The queue outcome checks.</returns>
+    [Theory]
+    [InlineData("record", GraphicsSubmissionState.NotSubmitted)]
+    [InlineData("finish", GraphicsSubmissionState.NotSubmitted)]
+    [InlineData("submit", GraphicsSubmissionState.Unknown)]
+    [InlineData("submit.accepted", GraphicsSubmissionState.Unknown)]
+    public async Task SubmissionTracksQueueBoundaryAsync(string phase, GraphicsSubmissionState expected)
+    {
+        var device = new Device { Failure = phase };
+        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
+        var attempt = new GraphicsSubmissionAttempt();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => session.SubmitAsync(new Definition(phase == "record"), 0, attempt: attempt).AsTask());
+        Assert.Equal(expected, attempt.State);
+        Assert.Null(attempt.Submission);
+        if (phase == "submit.accepted")
+        {
+            Assert.Equal(0, device.CommandsDisposals);
+            device.Commands!.Complete();
+        }
+    }
+
+    /// <summary>Failures before queue acceptance reach the caller without waiting for a submission signal.</summary>
+    /// <param name="phase">The failing operation.</param>
+    /// <returns>The failed submission checks.</returns>
+    [Theory]
+    [InlineData("record")]
+    [InlineData("submit")]
+    public async Task FailedSubmissionReportsFailureWithoutGpuWaitAsync(string phase)
+    {
+        var device = new Device { Failure = phase, Delayed = true };
+        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => session.SubmitLabeledAsync(new Definition(phase == "record"), 0, "map-frame").AsTask().WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.DoesNotContain("wait", device.Trace);
+        Assert.Equal(1, device.CommandsDisposals);
+    }
+
+    /// <summary>Cancellation after submission reaches the completion task only once the GPU drains.</summary>
+    /// <returns>The post-submit cancellation checks.</returns>
+    [Fact]
+    public async Task SubmittedCancellationDrainsBeforeCompletingAsync()
+    {
+        var device = new Device { Delayed = true };
+        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
+        using var cancellation = new CancellationTokenSource();
+        GraphicsPipelineSubmission map = await session.SubmitLabeledAsync(new Definition(), 0, "map-frame", cancellation.Token).AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+        cancellation.Cancel();
+        Assert.False(map.Completion.IsCompleted);
+        Assert.Equal(0, device.CommandsDisposals);
+        device.Completion.SetResult();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => map.Completion.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(1, device.CommandsDisposals);
+        Assert.Equal(1, device.SubmissionDisposals);
+        await session.ExecuteAsync(new Definition(), 1);
+    }
+
     /// <summary>Known pre-submit failures dispose owned commands and fault the session until reset.</summary>
     /// <param name="phase">The failure boundary.</param>
     /// <returns>The completed failure checks.</returns>
@@ -300,12 +422,17 @@ public sealed class GraphicsExecutionBoundaryTests
 
     private sealed record HistorySample(GraphicsResourceValue<IGraphicsTexture> Image);
 
-    private sealed class AllocatingDefinition : IGraphicsPipelineDefinition<int>
+    private sealed class AllocatingDefinition(IGraphicsTexture? intermediate = null) : IGraphicsPipelineDefinition<int>
     {
         public void AppendTo(GraphicsPipelineBuilder builder, int input, CancellationToken cancellationToken = default)
         {
             GraphicsPipelineBuffer<int> buffer = builder.CreateBuffer<int>(new() { Count = 4, Usage = BufferUsage.CopyDestination });
             builder.AddPass("write", _ => { }).UseBuffer(buffer, new(PipelineStage.Copy, ResourceAccess.CopyWrite)).KeepAlive();
+            if (intermediate is not null)
+            {
+                GraphicsPipelineTexture target = builder.ImportTexture(intermediate, TextureState.ColorAttachment, default);
+                builder.AddPass("map", _ => { }).UseTexture(target, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite)).KeepAlive();
+            }
         }
     }
 
@@ -323,7 +450,9 @@ public sealed class GraphicsExecutionBoundaryTests
 
     private sealed class Device : TestDevice
     {
-        public override IGraphicsQueue Queue => new Queue(this);
+        private IGraphicsQueue? _queue;
+
+        public override IGraphicsQueue Queue => _queue ??= new Queue(this);
 
         internal List<string> Trace { get; } = [];
 
@@ -391,21 +520,21 @@ public sealed class GraphicsExecutionBoundaryTests
                 throw new InvalidOperationException("submit");
             }
 
-            Assert.Single(commandBuffers);
-            owner.Commands!.Submit();
+            Commands commands = Assert.IsType<Commands>(Assert.Single(commandBuffers));
+            commands.Submit();
             owner.OnSubmit?.Invoke();
             if (owner.Failure == "submit.accepted")
             {
                 throw new InvalidOperationException("submit.accepted");
             }
 
-            return new Submission(owner);
+            return new Submission(owner, commands);
         }
 
         public IGraphicsSubmission Submit(QueueSubmitDesc desc) => Submit(desc.CommandBuffers);
     }
 
-    private sealed class Submission(Device owner) : IGraphicsSubmission
+    private sealed class Submission(Device owner, Commands commands) : IGraphicsSubmission
     {
         public SubmissionStatus Status { get; private set; } = SubmissionStatus.Pending;
 
@@ -416,7 +545,7 @@ public sealed class GraphicsExecutionBoundaryTests
             if (owner.Failure == "gpu")
             {
                 Status = SubmissionStatus.Failed;
-                owner.Commands!.Fault();
+                commands.Fault();
                 throw new InvalidOperationException("gpu");
             }
 
@@ -431,7 +560,7 @@ public sealed class GraphicsExecutionBoundaryTests
             }
 
             owner.Trace.Add("gpu");
-            owner.Commands!.Complete();
+            commands.Complete();
             Status = SubmissionStatus.Completed;
         }
 

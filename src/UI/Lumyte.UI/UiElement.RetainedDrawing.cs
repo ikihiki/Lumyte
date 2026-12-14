@@ -14,6 +14,10 @@ public partial class UiElement
     internal bool CanCacheRetainedDrawing => CacheRetainedDrawing || Methods.Self.DeclaringType == typeof(UiElement)
         || (GetType() == typeof(RectangleElement) && Methods.Self.DeclaringType == typeof(RectangleElement));
 
+    /// <summary>Gets a value indicating whether the host will compose this element's image layer.
+    /// When false, canvas recording should include the element's fallback content.</summary>
+    protected internal bool IsRecordingImageLayer { get; internal set; }
+
     /// <summary>Gets a value indicating whether recording currently follows self-then-children order.</summary>
     /// <remarks>Override only when the current configuration exactly preserves the default order; custom orders must return false.</remarks>
     protected virtual bool UsesDefaultRecordingOrder => Methods.Record.DeclaringType == typeof(UiElement);

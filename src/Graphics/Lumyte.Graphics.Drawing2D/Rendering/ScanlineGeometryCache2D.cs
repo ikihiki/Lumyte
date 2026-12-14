@@ -96,7 +96,7 @@ internal sealed class ScanlineGeometryCache2D(bool incremental = true, long byte
         return true;
     }
 
-    internal Row? GetRow(Entry entry, int y, float translation, List<uint> scratch)
+    internal Row? GetRow(Entry entry, int y, float translation, List<uint> scratch, int expectedRows = 0)
     {
         double local = y - Math.Floor(translation);
         if (Math.Abs(translation) >= 8192 || Math.Abs(local) >= 8192)
@@ -105,7 +105,7 @@ internal sealed class ScanlineGeometryCache2D(bool incremental = true, long byte
         }
 
         int row = (int)local;
-        if (entry.Rows.TryGetValue(row, out Row? cached))
+        if (entry.Rows.TryGetValue(row, out Row cached))
         {
             RowHits++;
             return cached;
@@ -132,6 +132,12 @@ internal sealed class ScanlineGeometryCache2D(bool incremental = true, long byte
         for (int index = 0; index < scratch.Count; index += 4)
         {
             Data.Add(new(BitConverter.UInt32BitsToSingle(scratch[index]), BitConverter.UInt32BitsToSingle(index + 1 < scratch.Count ? scratch[index + 1] : 0), BitConverter.UInt32BitsToSingle(index + 2 < scratch.Count ? scratch[index + 2] : 0), BitConverter.UInt32BitsToSingle(index + 3 < scratch.Count ? scratch[index + 3] : 0)));
+        }
+
+        // Reserve only the first visible block, after a row has been admitted.
+        if (entry.Rows.Count == 0 && expectedRows > 0)
+        {
+            entry.Rows.EnsureCapacity(Math.Min(expectedRows, RowBlockSize));
         }
 
         entry.Rows.Add(row, result);
@@ -164,8 +170,7 @@ internal sealed class ScanlineGeometryCache2D(bool incremental = true, long byte
         var rows = new List<(int Y, Row Row)>[12];
         for (int y = first; y < end; y++)
         {
-            Row? row = GetRow(entry, y, 0, scratch);
-            if (row is null)
+            if (GetRow(entry, y, 0, scratch, end - first) is not { } row)
             {
                 if (_bytes + 64 <= 256 * 1024 * 1024)
                 {
@@ -327,13 +332,15 @@ internal sealed class ScanlineGeometryCache2D(bool incremental = true, long byte
         entry.Bytes += bytes;
     }
 
+    internal readonly record struct Row(int First, int Count);
+
     internal sealed class Entry
     {
         private readonly ScanlineGeometryCache2D _owner;
         private readonly Matrix3x2 _linear;
         private readonly PrecomputedPath2D? _prepared;
         private readonly List<Node> _nodes = [];
-        private int[] _indices = [];
+        private int[]? _indices;
         private Vector4[]? _edges;
         private int _first;
 
@@ -391,12 +398,9 @@ internal sealed class ScanlineGeometryCache2D(bool incremental = true, long byte
                 return;
             }
 
-            Vector4[] edges = Edges;
-            if (_indices.Length == 0 && edges.Any(edge => edge.Y != edge.W))
+            if (_indices is null)
             {
-                _indices = Enumerable.Range(0, edges.Length).Where(index => edges[index].Y != edges[index].W).ToArray();
-                Array.Sort(_indices, (left, right) => MathF.Min(edges[left].Y, edges[left].W).CompareTo(MathF.Min(edges[right].Y, edges[right].W)));
-                Build(0, _indices.Length);
+                BuildIndex();
             }
 
             if (_nodes.Count != 0)
@@ -421,7 +425,7 @@ internal sealed class ScanlineGeometryCache2D(bool incremental = true, long byte
 
                 for (int offset = node.First; offset < node.First + node.Count; offset++)
                 {
-                    int edgeIndex = _indices[offset];
+                    int edgeIndex = _indices![offset];
                     Vector4 edge = _edges![edgeIndex];
                     if (edge.Y + translation != edge.W + translation && MathF.Max(edge.Y, edge.W) + translation > low && MathF.Min(edge.Y, edge.W) + translation < high)
                     {
@@ -466,6 +470,46 @@ internal sealed class ScanlineGeometryCache2D(bool incremental = true, long byte
             float Move(float value) => BitConverter.Int32BitsToSingle(BitConverter.SingleToInt32Bits(value) + delta);
         }
 
+        // Index each nonhorizontal edge once. Keep the sort out of the row
+        // query so its delegate does not capture state for every scanline.
+        private void BuildIndex()
+        {
+            Vector4[] edges = Edges;
+            int count = 0;
+            foreach (Vector4 edge in edges)
+            {
+                if (edge.Y != edge.W)
+                {
+                    count++;
+                }
+            }
+
+            if (count == 0)
+            {
+                _indices = [];
+                return;
+            }
+
+            _indices = new int[count];
+            int next = 0;
+            for (int index = 0; index < edges.Length; index++)
+            {
+                if (edges[index].Y != edges[index].W)
+                {
+                    _indices[next++] = index;
+                }
+            }
+
+            Array.Sort(_indices, CompareEdges);
+            Build(0, count);
+        }
+
+        private int CompareEdges(int left, int right)
+        {
+            Vector4 a = _edges![left], b = _edges[right];
+            return MathF.Min(a.Y, a.W).CompareTo(MathF.Min(b.Y, b.W));
+        }
+
         private int Build(int first, int count)
         {
             int result = _nodes.Count;
@@ -482,7 +526,7 @@ internal sealed class ScanlineGeometryCache2D(bool incremental = true, long byte
                 float low = float.PositiveInfinity, high = float.NegativeInfinity;
                 for (int index = first; index < first + count; index++)
                 {
-                    Vector4 edge = _edges![_indices[index]];
+                    Vector4 edge = _edges![_indices![index]];
                     low = MathF.Min(low, MathF.Min(edge.Y, edge.W));
                     high = MathF.Max(high, MathF.Max(edge.Y, edge.W));
                 }
@@ -533,8 +577,6 @@ internal sealed class ScanlineGeometryCache2D(bool incremental = true, long byte
 
         private readonly record struct Node(float Low, float High, int First, int Count, int Right);
     }
-
-    internal sealed record Row(int First, int Count);
 
     internal sealed record RowBlock(RowGroup?[] Groups);
 

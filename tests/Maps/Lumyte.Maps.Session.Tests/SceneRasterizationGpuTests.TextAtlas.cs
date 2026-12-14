@@ -71,6 +71,124 @@ public sealed partial class SceneRasterizationGpuTests
         Assert.Equal(3, mixed.Commands.OfType<FillPathCommand2D>().Count());
     }
 
+    /// <summary>Queued runs share uploads even when only one Unicode range can be generated at a time.</summary>
+    /// <param name="cpuBudget">Bytes available for generation and retained images.</param>
+    /// <param name="transferBudget">Maximum texel bytes per submission.</param>
+    /// <param name="submissions">Expected transfers for the four 16 KiB blocks.</param>
+    /// <param name="copies">Expected number of full or partial block copies.</param>
+    /// <returns>The upload and publication assertions.</returns>
+    [Theory]
+    [InlineData(64 * 1024 * 1024, 65536, 1, 4)]
+    [InlineData((32 * 64 * 64 * 16) + 8192, 65536, 4, 4)]
+    [InlineData(64 * 1024 * 1024, 1024, 64, 64)]
+    public async Task TextAtlasBatchesPendingRunsWithinBudgetsAsync(int cpuBudget, int transferBudget, int submissions, int copies)
+    {
+        using var device = new CpuGraphicsDevice();
+        await using var context = new TextDrawingContext2D(device, new()
+        {
+            Quality = TextRenderingQuality2D.Fast,
+            MaxConcurrentGenerations = 1,
+            MaxCpuBytes = cpuBudget,
+            MaxUploadBytesPerFrame = transferBudget,
+        });
+        GlyphRun2D run = CreateAtlasRun();
+        var first = new GlyphRun2D([run.Glyphs[0], run.Glyphs[1]], run.Paint);
+        var second = new GlyphRun2D([run.Glyphs[1], run.Glyphs[2], run.Glyphs[3]], run.Paint);
+        context.Prepare(first);
+        context.Prepare(second);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await context.CompletePendingDrawingsAsync(deadline.Token);
+
+        Assert.True(context.TryGetDrawing(first, out _));
+        Assert.True(context.TryGetDrawing(second, out _));
+        TextDrawingStatistics2D ready = context.Statistics;
+        Assert.Equal(4, ready.Generations);
+        Assert.Equal(4, ready.CoverageBlocks);
+        Assert.Equal(0, ready.Fallbacks);
+        Assert.Equal(65536, ready.UploadedBytes);
+        Assert.Equal(submissions, ready.UploadSubmissions);
+        Assert.Equal(copies, ready.UploadCopies);
+        Assert.Equal(device.Counters.Submissions, ready.UploadSubmissions);
+        Assert.Equal(device.Counters.Copies, ready.UploadCopies);
+    }
+
+    /// <summary>Free staged pixels to let a second slot progress independently of a slower unrelated run.</summary>
+    /// <param name="batch">Whether the caller drains all accepted drawings.</param>
+    /// <returns>Completion of the independent run before the blocked source is released.</returns>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TextAtlasBudgetDoesNotWaitOnUnrelatedWorkerAsync(bool batch)
+    {
+        using var device = new CpuGraphicsDevice();
+        using var gate = new ManualResetEventSlim();
+        await using var context = new TextDrawingContext2D(device, new()
+        {
+            Quality = TextRenderingQuality2D.Fast,
+            MaxConcurrentGenerations = 2,
+            MaxCpuBytes = (2 * 32 * 64 * 64 * 16) + 8192,
+        });
+        GlyphRun2D run = CreateAtlasRun();
+        var source = new QueuedUnicodeSource(run.Glyphs[0].Shape, gate);
+        var blocked = new GlyphRun2D([run.Glyphs[0] with { Unicode = new(source, 64) }], run.Paint);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        try
+        {
+            _ = context.GetDrawing(blocked);
+            if (batch)
+            {
+                context.Prepare(run);
+                await context.CompletePendingDrawingsAsync(deadline.Token);
+            }
+            else
+            {
+                _ = await context.GetDrawingAsync(run, cancellationToken: deadline.Token);
+            }
+
+            Assert.True(context.TryGetDrawing(run, out _));
+            Assert.Equal(4, context.Statistics.CoverageBlocks);
+            Assert.Equal(1, context.Statistics.PendingBlocks);
+        }
+        finally
+        {
+            gate.Set();
+        }
+    }
+
+    /// <summary>Cancelling a batch wait leaves the worker and queued drawing available for the next wait.</summary>
+    /// <returns>The cancellation and resumed publication assertions.</returns>
+    [Fact]
+    public async Task TextAtlasBatchResumesAfterCancellationAsync()
+    {
+        using var device = new CpuGraphicsDevice();
+        using var gate = new ManualResetEventSlim();
+        await using var context = new TextDrawingContext2D(device);
+        GlyphRun2D run = CreateAtlasRun();
+        var source = new QueuedUnicodeSource(run.Glyphs[0].Shape, gate);
+        var blocked = new GlyphRun2D([run.Glyphs[0] with { Unicode = new(source, 64) }], run.Paint);
+        using var cancelled = new CancellationTokenSource();
+        try
+        {
+            context.Prepare(blocked);
+            Task pending = context.CompletePendingDrawingsAsync(cancelled.Token).AsTask();
+            Assert.False(pending.IsCompleted);
+            cancelled.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
+            Assert.False(context.TryGetDrawing(blocked, out _));
+            Assert.Equal(1, context.Statistics.PendingBlocks);
+        }
+        finally
+        {
+            gate.Set();
+        }
+
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await context.CompletePendingDrawingsAsync(deadline.Token);
+        Assert.True(context.TryGetDrawing(blocked, out _));
+        Assert.Equal(1, source.Calls);
+        Assert.Equal(1, context.Statistics.CoverageBlocks);
+    }
+
     /// <summary>Closing sibling pages must keep the shared sampler alive for the last retained packet.</summary>
     /// <returns>The lifetime checks across context and packet release.</returns>
     [Fact]
@@ -84,12 +202,11 @@ public sealed partial class SceneRasterizationGpuTests
         DrawList2D commands = await context.GetDrawingAsync(run, cancellationToken: deadline.Token);
         Assert.Equal(4, context.Statistics.Pages);
         DistanceFieldPaintNode2D[] paints = commands.Commands.Cast<FillRectCommand2D>().Select(command => (DistanceFieldPaintNode2D)command.Paint.Root).ToArray();
-        IGraphicsSampler sampler = Assert.IsAssignableFrom<IGraphicsSampler>(paints[0].GlyphSampler);
-        Assert.All(paints, paint => Assert.Same(sampler, paint.GlyphSampler));
+        IGraphicsSampler sampler = Assert.IsAssignableFrom<IGraphicsSampler>(paints[0].Sampler);
+        Assert.All(paints, paint => Assert.Same(sampler, paint.Sampler));
 
         var single = new GlyphRun2D([run.Glyphs[^1]], run.Paint);
-        DrawList2D last = await context.GetDrawingAsync(single, cancellationToken: deadline.Token);
-        using (DrawingPacketStore2D.Retain([last]))
+        using (TextDrawingLease2D last = await context.AcquireDrawingAsync(single, cancellationToken: deadline.Token))
         {
             await context.DisposeAsync();
             Assert.Equal(FilterMode.Linear, sampler.Desc.MagFilter);

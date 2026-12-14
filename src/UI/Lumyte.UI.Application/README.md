@@ -18,7 +18,9 @@ await app.RunAsync();
 `Configure(new UiApplicationOptions { FrameInterval = TimeSpan.FromSeconds(1d / 120) })`で120Hzを要求できます。
 標準のthread loopは固定の描画期限を保ち、継続処理や停止要求で待機を解除します。
 Windows Desktopでは高精度waitable timerを使い、利用できない場合は通常の待機へ戻ります。
-描画中のrootへ重ねて提出せず、GPU完了と提示資源の解放後に次のframeを進めます。
+Windows Desktop の Direct3D 12 では、`MaximumFramesInFlight` が 2 以上（既定値は 2）の場合、通常の提示が成功すると同じウィンドウの次の描画準備を 1 フレーム先行できます。
+各フレームは固有の中間画像、描画リソース、表示位置と視覚状態の記録を保持します。前のフレームが GPU 処理を完了し画像を返却してから、次のスワップチェーン画像を取得します。表示の確定と終了時の解放は提出順に行います。
+全ウィンドウと候補画面の準備は同じ上限を共有します。上限 1、キャプチャを伴う提示、再構成が必要な提示では次の記録を先行しません。
 実際の達成率はUIの負荷・device・OSのスケジューリングに依存します。
 
 複数Windowは`using static Lumyte.UI.Application.Compose;`の`Window(...)`を`UseWindows`から返します。同じkeyの内容と内部状態を保持し、閉じて再追加した場合は新しいIDを発行します。`isOpen`はモデルで管理し、`onCloseRequested`でモデルを変更して`UiApplicationContext.RequestRebuildWindows()`を呼びます。AutomaticはNativeが利用できれば独立表示、それ以外はHosted、Hostedは同じ提示root内、NativeRequiredは非対応時に失敗します。
@@ -48,6 +50,12 @@ Desktop／Browserの通常frameは、Presentationごとの`UiDrawingScene2D`を�
 Presence／ページ遷移などの特殊合成は既存の描画をopaqueな内容として毎frame再記録します。候補の検証も保持sceneのsnapshotを使用します。visual画像のcapture/updateは特殊合成用の不変fragmentを保持sceneとして準備し、通常frameと同じ保持frameの退役規約を使用します。独自の`OnRecord`は既定では毎frame実行し、明示的な`CacheRetainedDrawing`の契約だけを再利用します。
 
 非同期処理へ渡すのは内容を共有する不変の配置snapshotで、UI／sceneのborrowはGPU準備前に解放済みです。GPU完了と提示image解放の確認後にcommand memory、保持frame、submissionの順で退役します。送信成否が不明な場合はdevice世代の退役確認まで保持し、device再生成時はCPU記録も作り直します。Headlessを含む全内部driverは保持snapshotだけを受け取り、旧フレーム全体のDrawList生成・キャッシュ・direct送信分岐はありません。
+
+### 要素ごとの画像レイヤー
+
+`IUiImageLayerSource` を実装した要素は、通常の保持描画の途中に GPU 画像を配置できます。`ImageLayerKey` は同じ表示先で安定した参照を返し、通常記録を選ぶときは `null` を返します。ホストはウィンドウとデバイスごとに生成元を所有し、UI スレッドの `Acquire` で画像と配置を取得します。平行移動と正の縦横倍率を扱い、親の矩形クリップと各画像のクリップを交差させます。画像の前後にある UI は元の描画順を保ちます。
+
+`OnSubmitted` は画面の送信通知です。画像の再利用には `UiImageLayerFrame.Complete` を待ってください。未送信のフレームは `Dispose` で返却されるため、実装は繰り返しの破棄に対応させます。通常記録にも対応する要素では `IsRecordingImageLayer` が false のときに `OnRecord` で内容を描きます。
 
 ## キャプチャ診断（明示的な有効化）
 

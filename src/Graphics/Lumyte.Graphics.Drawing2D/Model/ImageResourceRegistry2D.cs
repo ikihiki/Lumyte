@@ -27,10 +27,10 @@ internal static class ImageResourceRegistry2D
 
     internal static IDisposable Retain(IEnumerable<DrawList2D> contents)
     {
-        IDisposable packets = DrawingPacketStore2D.Retain(contents);
+        var packets = new DrawingPacketStore2D.Leases();
         try
         {
-            return new CombinedLease(RetainImages(contents), packets);
+            return new CombinedLease(RetainImages(contents, packets), packets);
         }
         catch
         {
@@ -39,21 +39,19 @@ internal static class ImageResourceRegistry2D
         }
     }
 
-    internal static IDisposable RetainImages(IEnumerable<DrawList2D> contents)
+    internal static IDisposable RetainImages(IEnumerable<DrawList2D> contents, DrawingPacketStore2D.Leases? packets = null)
     {
         var resources = new HashSet<Resource>();
-        foreach (DrawList2D content in DrawingContentGraph2D.Sources(contents))
-        {
-            foreach (DrawImageCommand2D command in content.DirectCommands.OfType<DrawImageCommand2D>())
-            {
-                if (_resources.TryGetValue(command.Image, out Resource? resource))
-                {
-                    resources.Add(resource);
-                }
-            }
-        }
-
+        DrawingContentGraph2D.Collect(contents, packets, resources);
         return new Lease(resources.ToArray());
+    }
+
+    internal static void CollectImage(Image2D image, HashSet<Resource> resources)
+    {
+        if (_resources.TryGetValue(image, out Resource? resource))
+        {
+            resources.Add(resource);
+        }
     }
 
     internal sealed class Resource

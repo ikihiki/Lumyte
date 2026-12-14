@@ -10,7 +10,7 @@ public static class DrawingPipelineComponents2D
     public static DrawingPipelineComponent2D Standard { get; } = new(DrawingPipelineBuilder2D.Standard);
 
     /// <summary>Gets scanline fills and GPU patch strokes, with ordered standard fallback for unsupported input.</summary>
-    /// <remarks>Immediate native preparation requires session-owned execution. DirectX 12 reuses unchanged solid raster layers. Layered input uses the standard layer components.</remarks>
+    /// <remarks>Immediate native preparation requires session-owned execution. Unchanged solid raster layers can be reused on supported render targets. Layered input uses the standard layer components.</remarks>
     public static DrawingPipelineComponent2D GpuScanline { get; } = new(owner => new DrawingRasterCacheSceneState2D(owner));
 
     /// <summary>Creates scanline fills with physical screen tiles for ordered coverage resolve.</summary>

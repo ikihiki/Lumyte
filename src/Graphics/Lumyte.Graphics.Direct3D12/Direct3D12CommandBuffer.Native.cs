@@ -1,9 +1,12 @@
+using System.Diagnostics;
+using System.Text.Json;
 using Lumyte.Graphics.Abstractions;
 
 namespace Lumyte.Graphics.Direct3D12;
 
 internal sealed unsafe partial class Direct3D12CommandBuffer
 {
+    private static readonly object _timingLogLock = new();
     private string? _timingPath;
     private bool _timingRecorded;
 
@@ -117,7 +120,27 @@ internal sealed unsafe partial class Direct3D12CommandBuffer
             _owner.Check(NativeMethods.CommandsTimingRead(Native, out milliseconds));
         }
 
-        File.AppendAllText(_timingPath, System.Text.Json.JsonSerializer.Serialize(new { totalMilliseconds = milliseconds, scope = "whole-command-buffer", label = _label, completedTimestamp = System.Diagnostics.Stopwatch.GetTimestamp(), sections, droppedSections = _timingDropped }) + Environment.NewLine);
+        bool calibrated = NativeMethods.CommandsTimingQueue(Native, out ulong submitted, out double gpuStart, out double gpuEnd) >= 0;
+        double? queueWaitMilliseconds = calibrated ? Math.Max(0, (gpuStart - submitted) * 1000 / Stopwatch.Frequency) : null;
+        long completed = Stopwatch.GetTimestamp();
+        string diagnostic = JsonSerializer.Serialize(new
+        {
+            totalMilliseconds = milliseconds,
+            queueWaitMilliseconds,
+            submittedTimestamp = calibrated ? submitted : (ulong?)null,
+            gpuStartTimestamp = calibrated ? gpuStart : (double?)null,
+            gpuEndTimestamp = calibrated ? gpuEnd : (double?)null,
+            scope = "whole-command-buffer",
+            label = _label,
+            completedTimestamp = completed,
+            sections,
+            droppedSections = _timingDropped,
+        });
+        lock (_timingLogLock)
+        {
+            File.AppendAllText(_timingPath, diagnostic + Environment.NewLine);
+        }
+
         _timingRecorded = true;
     }
 

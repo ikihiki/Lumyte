@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace Lumyte.Graphics.Text.Parley;
 
 // Immutable font bytes outlive the parent shaping engine. The bounded pool owns
@@ -8,6 +6,7 @@ internal sealed class ParleyUnicodeGlyphSource2D(byte[] fontData, ParleyTextOpti
 {
     private readonly object _gate = new();
     private readonly Dictionary<(int First, int Count), IReadOnlyList<GlyphShape2D?>> _ranges = [];
+    private readonly Queue<(int First, int Count)> _insertionOrder = [];
     private readonly ParleyUnicodeContextPool2D _contexts = contexts ?? ParleyUnicodeContextPool2D.Shared;
 
     public override IReadOnlyList<GlyphShape2D?> LoadRange(int firstScalar, int count)
@@ -32,6 +31,8 @@ internal sealed class ParleyUnicodeGlyphSource2D(byte[] fontData, ParleyTextOpti
                 ParleyTextOptions2D isolated = options with
                 {
                     FontFamily = context.Family,
+                    FontFeatures = options.FontFeatures?.ToArray() ?? throw new ArgumentNullException(nameof(options.FontFeatures)),
+                    FontVariations = options.FontVariations?.ToArray() ?? throw new ArgumentNullException(nameof(options.FontVariations)),
                     FallbackFontFamilies = [],
                     FontSize = 32,
                     WrappingLength = float.PositiveInfinity,
@@ -41,29 +42,16 @@ internal sealed class ParleyUnicodeGlyphSource2D(byte[] fontData, ParleyTextOpti
                     NormalizeForMtsdf = false,
                 };
                 var shapes = new GlyphShape2D?[count];
-                for (int index = 0; index < count; index++)
-                {
-                    int scalar = firstScalar + index;
-                    if (!Rune.IsValid(scalar) || Rune.IsControl(new(scalar)))
-                    {
-                        continue;
-                    }
-
-                    ParleyTextLayout2D layout = context.Engine.CreateDetailedLayout(new Rune(scalar).ToString(), isolated);
-                    if (layout.Glyphs.Count == 1 && layout.Glyphs[0].GlyphId != 0 && !layout.Glyphs[0].IsColor
-                        && layout.Layout.Geometry.Count == 1 && layout.Layout.Geometry[0].Glyph is { } glyph)
-                    {
-                        shapes[index] = glyph.Shape;
-                    }
-                }
+                context.Engine.LoadIsolatedGlyphs(firstScalar, shapes, isolated);
 
                 IReadOnlyList<GlyphShape2D?> snapshot = Array.AsReadOnly(shapes);
                 if (_ranges.Count >= 256)
                 {
-                    _ranges.Remove(_ranges.Keys.First());
+                    _ranges.Remove(_insertionOrder.Dequeue());
                 }
 
-                _ranges[(firstScalar, count)] = snapshot;
+                _ranges.Add((firstScalar, count), snapshot);
+                _insertionOrder.Enqueue((firstScalar, count));
                 return snapshot;
             }
             catch

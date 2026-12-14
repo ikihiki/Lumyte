@@ -130,8 +130,9 @@ internal sealed class PreparedGpuBatch2D : IRetainedCommandBatch2D
         ArgumentNullException.ThrowIfNull(context);
         cancellationToken.ThrowIfCancellationRequested();
 
-        // SPIR-V uses native addresses; portable descriptor offsets require alignment.
-        if (context.Device.Caps.ShaderTarget != ShaderTarget.SpirV || commands.Length < 2)
+        // Each program references its own subranges of two tightly packed allocations.
+        ArgumentTableBindingLimits limits = context.Device.Caps.ArgumentTableBindingLimits;
+        if (!limits.UsesBufferDeviceAddresses || commands.Length < 2)
         {
             return await PreparedIndividualGpuBatch2D.PrepareAsync(context, commands, cancellationToken).ConfigureAwait(false);
         }
@@ -177,7 +178,9 @@ internal sealed class PreparedGpuBatch2D : IRetainedCommandBatch2D
             bool fits;
             using (IGraphicsShaderDataBuffer<DrawingInstruction> probe = context.Device.CreateShaderDataBuffer<DrawingInstruction>(batch._artifact, 1))
             {
-                fits = FitsSharedStorage(instructionCount, dataCount, probe.ShaderElementStrideInBytes, context.Device.Caps.MaxBufferSize);
+                ulong maximum = Math.Min(context.Device.Caps.MaxBufferSize, limits.MaximumBufferRangeBytes);
+                fits = FitsSharedStorage(instructionCount, dataCount, probe.ShaderElementStrideInBytes, maximum)
+                    && FitsAlignment(probe.ShaderElementStrideInBytes, limits) && FitsAlignment(16, limits);
             }
 
             if (!fits || !batch.FitsSharedTable())
@@ -212,12 +215,15 @@ internal sealed class PreparedGpuBatch2D : IRetainedCommandBatch2D
 
     internal static bool FitsSharedStorage(ulong instructionCount, ulong dataCount, ulong instructionStride, ulong maximumBytes)
     {
-        // Vulkan mapped uploads address each program with a checked signed byte offset.
+        // Mapped uploads address each program with a checked signed byte offset.
         // Bound both combined allocations conservatively before choosing the shared route.
         ulong uploadBytes = Math.Min(maximumBytes, (ulong)int.MaxValue);
         return instructionStride > 0 && instructionCount <= int.MaxValue
             && instructionCount <= uploadBytes / instructionStride && dataCount <= uploadBytes / 16;
     }
+
+    private static bool FitsAlignment(ulong stride, ArgumentTableBindingLimits limits)
+        => stride % Math.Max(1, limits.BufferRangeAlignment) == 0 && stride % Math.Max(1, limits.BufferRangeSizeAlignment) == 0;
 
     private void RecordCore(IGraphicsCommandBuffer commands, IGraphicsTextureView target, bool resident)
     {

@@ -91,22 +91,15 @@ public sealed class DrawingPacketStore2D : IDisposable
 
     internal static IDisposable Retain(IEnumerable<DrawList2D> contents)
     {
-        var leases = new List<IDisposable>();
+        var leases = new Leases();
         try
         {
-            foreach (DrawList2D content in DrawingContentGraph2D.Sources(contents))
-            {
-                if (_contents.TryGetValue(content, out Entry? entry))
-                {
-                    leases.Add(entry.Retain());
-                }
-            }
-
-            return new Leases(leases);
+            DrawingContentGraph2D.Collect(contents, leases, null);
+            return leases;
         }
         catch
         {
-            new Leases(leases).Dispose();
+            leases.Dispose();
             throw;
         }
     }
@@ -120,6 +113,33 @@ public sealed class DrawingPacketStore2D : IDisposable
         }
     }
 
+    // One lease set owns the deduplicated packet references for an entire graph.
+    internal sealed class Leases : IDisposable
+    {
+        private List<Entry>? _entries;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _entries, null) is { } current)
+            {
+                foreach (Entry entry in current)
+                {
+                    entry.Release();
+                }
+            }
+        }
+
+        internal void Retain(DrawList2D content)
+        {
+            if (_contents.TryGetValue(content, out Entry? entry))
+            {
+                _entries ??= [];
+                entry.Retain();
+                _entries.Add(entry);
+            }
+        }
+    }
+
     private sealed class Entry(DrawList2D content, IDisposable children, IDisposable? resources)
     {
         private readonly object _gate = new();
@@ -130,7 +150,7 @@ public sealed class DrawingPacketStore2D : IDisposable
 
         internal PrecomputedDrawingContent2D Prepared => _prepared.Value;
 
-        internal IDisposable Retain()
+        internal void Retain()
         {
             lock (_gate)
             {
@@ -140,7 +160,6 @@ public sealed class DrawingPacketStore2D : IDisposable
                 }
 
                 _references++;
-                return new Lease(this);
             }
         }
 
@@ -156,29 +175,6 @@ public sealed class DrawingPacketStore2D : IDisposable
             {
                 resources?.Dispose();
                 children.Dispose();
-            }
-        }
-    }
-
-    private sealed class Lease(Entry entry) : IDisposable
-    {
-        private Entry? _entry = entry;
-
-        public void Dispose() => Interlocked.Exchange(ref _entry, null)?.Release();
-    }
-
-    private sealed class Leases(List<IDisposable> leases) : IDisposable
-    {
-        private List<IDisposable>? _leases = leases;
-
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref _leases, null) is { } current)
-            {
-                foreach (IDisposable lease in current)
-                {
-                    lease.Dispose();
-                }
             }
         }
     }

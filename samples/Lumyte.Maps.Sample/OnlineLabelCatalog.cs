@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Numerics;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Lumyte.Graphics.Drawing2D;
@@ -9,8 +10,7 @@ using Lumyte.Mathematics.Colors;
 
 namespace Lumyte.Maps.Sample;
 
-// Observe runs on resource workers; shaping and immutable style publication
-// run on the UI owner, outside Map.Record and its borrowed resource lifetime.
+// Tile styles supply only font policy. The legacy profile mode can also freeze a global catalog.
 internal sealed class OnlineLabelCatalog(ParleyTextEngine2D engine, string family, string schema)
 {
     private readonly object _gate = new();
@@ -18,14 +18,17 @@ internal sealed class OnlineLabelCatalog(ParleyTextEngine2D engine, string famil
     private readonly ConcurrentQueue<(string Layer, string Name)> _pending = new();
     private readonly Dictionary<(string Layer, bool Dense), Dictionary<string, TextLayout2D>> _layouts = [];
     private readonly Dictionary<MapDetail, MapStyle> _styles = [];
+    private Task<ShapedBatch>? _shaping;
     private int _revision;
     private bool _frozen;
+
+    internal bool UseTileLabels { get; init; }
 
     internal int PreparedNames { get; private set; }
 
     internal double ShapingMilliseconds { get; private set; }
 
-    internal int PendingNames => _pending.Count;
+    internal int PendingNames => _pending.Count + (_shaping is null ? 0 : 1);
 
     internal void Freeze()
     {
@@ -99,7 +102,7 @@ internal sealed class OnlineLabelCatalog(ParleyTextEngine2D engine, string famil
     {
         lock (_gate)
         {
-            if (_frozen)
+            if (_frozen || UseTileLabels)
             {
                 return;
             }
@@ -125,37 +128,43 @@ internal sealed class OnlineLabelCatalog(ParleyTextEngine2D engine, string famil
         }
     }
 
-    internal bool Prepare()
+    internal bool Advance()
     {
-        long started = Stopwatch.GetTimestamp();
-        int prepared = 0;
-        while (prepared < 16 && (prepared == 0 || Stopwatch.GetElapsedTime(started).TotalMilliseconds < 5) && _pending.TryDequeue(out (string Layer, string Name) entry))
-        {
-            foreach (bool dense in new[] { false, true })
-            {
-                if (!_layouts.TryGetValue((entry.Layer, dense), out Dictionary<string, TextLayout2D>? layouts))
-                {
-                    _layouts.Add((entry.Layer, dense), layouts = new(StringComparer.Ordinal));
-                }
-
-                float size = entry.Layer == "place" ? (dense ? 13 : 16) : entry.Layer == "water_name" ? (dense ? 11 : 13) : dense ? 10 : 12;
-                SRgba<float> color = entry.Layer == "water_name" ? new(0.16f, 0.36f, 0.54f, 1) : new(0.22f, 0.24f, 0.27f, 1);
-                layouts.Add(entry.Name, engine.CreateLayout(entry.Name, new() { FontFamily = family, FontSize = size, Locale = "ja-JP", NormalizeForMtsdf = true }, PaintGraph2D.Solid(color)));
-            }
-
-            prepared++;
-            PreparedNames++;
-        }
-
-        if (prepared == 0)
+        if (_shaping is { IsCompleted: false })
         {
             return false;
         }
 
-        ShapingMilliseconds += Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        ShapedBatch? batch = _shaping?.GetAwaiter().GetResult();
+        _shaping = _pending.IsEmpty ? null : Task.Run(ShapeBatch);
+        if (batch is null || batch.Layouts.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (ShapedName entry in batch.Layouts)
+        {
+            if (!_layouts.TryGetValue((entry.Layer, entry.Dense), out Dictionary<string, TextLayout2D>? layouts))
+            {
+                _layouts.Add((entry.Layer, entry.Dense), layouts = new(StringComparer.Ordinal));
+            }
+
+            layouts.Add(entry.Name, entry.Layout);
+        }
+
+        PreparedNames += batch.Layouts.Count / 2;
+        ShapingMilliseconds += batch.Milliseconds;
         _revision++;
         _styles.Clear();
         return true;
+    }
+
+    internal async ValueTask RetireAsync()
+    {
+        if (_shaping is not null)
+        {
+            await _shaping.ConfigureAwait(false);
+        }
     }
 
     internal MapStyle Style(MapDetail detail)
@@ -165,6 +174,13 @@ internal sealed class OnlineLabelCatalog(ParleyTextEngine2D engine, string famil
             return existing;
         }
 
+        MapStyle style = CreateStyle(detail);
+        _styles.Add(detail, style);
+        return style;
+    }
+
+    private MapStyle CreateStyle(MapDetail detail)
+    {
         var layers = new List<MapStyleLayer>();
         if (detail != MapDetail.Base)
         {
@@ -185,6 +201,7 @@ internal sealed class OnlineLabelCatalog(ParleyTextEngine2D engine, string famil
         if (detail is MapDetail.Labels or MapDetail.Dense)
         {
             bool dense = detail == MapDetail.Dense;
+            MapTileLabelSource? tileLabels = UseTileLabels ? new((layer, name) => ShapeName(layer, name, dense)) : null;
             AddLabels("place", MapLabelPlacement.Point);
             AddLabels("water_name", MapLabelPlacement.Point);
             AddLabels("water_name", MapLabelPlacement.LineCenter);
@@ -195,19 +212,53 @@ internal sealed class OnlineLabelCatalog(ParleyTextEngine2D engine, string famil
 
             void AddLabels(string layer, MapLabelPlacement placement)
             {
-                if (!_layouts.TryGetValue((layer, dense), out Dictionary<string, TextLayout2D>? layouts))
+                Vector2 offset = placement == MapLabelPlacement.Point ? new(4, -7) : default;
+                float padding = dense ? 0.5f : 4;
+                float repeat = placement == MapLabelPlacement.AlongLine ? (dense ? 150 : 300) : 0;
+                if (tileLabels is not null)
                 {
-                    return;
+                    layers.Add(MapStyleLayer.Labels(layer, MapLabelStyle.ForTile(tileLabels, offset, placement, avoidCollisions: true, collisionPadding: padding, repeatDistance: repeat)));
                 }
-
-                layers.Add(MapStyleLayer.Labels(layer, new(layouts, offset: placement == MapLabelPlacement.Point ? new(4, -7) : default, placement: placement, avoidCollisions: true, collisionPadding: dense ? 0.5f : 4, repeatDistance: placement == MapLabelPlacement.AlongLine ? (dense ? 150 : 300) : 0)));
+                else if (_layouts.TryGetValue((layer, dense), out Dictionary<string, TextLayout2D>? layouts))
+                {
+                    layers.Add(MapStyleLayer.Labels(layer, new(layouts, offset: offset, placement: placement, avoidCollisions: true, collisionPadding: padding, repeatDistance: repeat)));
+                }
             }
         }
 
-        var style = new MapStyle(schema, $"openfreemap-{detail}-{_revision}", new(0.95f, 0.94f, 0.90f, 1), layers);
-        _styles.Add(detail, style);
-        return style;
+        return new(schema, $"openfreemap-{detail}-{(UseTileLabels ? 0 : _revision)}", new(0.95f, 0.94f, 0.90f, 1), layers);
     }
+
+    private ShapedBatch ShapeBatch()
+    {
+        long started = Stopwatch.GetTimestamp();
+        var layouts = new List<ShapedName>();
+        int prepared = 0;
+        while (prepared < 16 && (prepared == 0 || Stopwatch.GetElapsedTime(started).TotalMilliseconds < 5) && _pending.TryDequeue(out (string Layer, string Name) entry))
+        {
+            foreach (bool dense in new[] { false, true })
+            {
+                layouts.Add(new(entry.Layer, entry.Name, dense, ShapeName(entry.Layer, entry.Name, dense)));
+            }
+
+            prepared++;
+        }
+
+        return new(layouts, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+    }
+
+    private TextLayout2D ShapeName(string layer, string name, bool dense)
+    {
+        float size = layer == "place" ? (dense ? 13 : 16) : layer == "water_name" ? (dense ? 11 : 13) : dense ? 10 : 12;
+        SRgba<float> color = layer == "water_name" ? new(0.16f, 0.36f, 0.54f, 1) : new(0.22f, 0.24f, 0.27f, 1);
+        string singleLine = name.Replace('\r', ' ').Replace('\n', ' ').Replace('\u0085', ' ').Replace('\u2028', ' ').Replace('\u2029', ' ');
+        TextLayout2D layout = engine.CreateLayout(singleLine, new() { FontFamily = family, FontSize = size, Locale = "ja-JP", NormalizeForMtsdf = true }, PaintGraph2D.Solid(color));
+        return layout.Text == name ? layout : TextLayout2D.FromDrawings(name, layout.Bounds, layout.AdvanceBounds, layout.LineCount, layout.Drawings);
+    }
+
+    private sealed record ShapedName(string Layer, string Name, bool Dense, TextLayout2D Layout);
+
+    private sealed record ShapedBatch(List<ShapedName> Layouts, double Milliseconds);
 
     private sealed record CatalogName(string Layer, string Name);
 }

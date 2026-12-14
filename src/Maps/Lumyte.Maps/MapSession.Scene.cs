@@ -6,6 +6,12 @@ namespace Lumyte.Maps;
 /// <summary>Publishes immutable tile-local content into the standard retained viewport path.</summary>
 public sealed partial class MapSession
 {
+    private const int MaxPooledPathSegments = 128 * 1024;
+
+    // One idle builder can cover consecutive layers and tiles. Concurrent recordings
+    // take exclusive ownership or allocate their own, and only snapshots escape.
+    private static PathBuilder2D? _spareScenePathBuilder;
+
     internal void UpdateDrawingScene(MapDrawingScene2D drawing)
     {
         Enter(false);
@@ -18,6 +24,13 @@ public sealed partial class MapSession
                 return;
             }
 
+            drawing.PendingViewportTextLabels = 0;
+            if (drawing.RequireCompleteViewport && !CompleteVisibleTileDemand())
+            {
+                FollowPreparedScene(drawing);
+                return;
+            }
+
             List<DrawItem> items = GetDrawItems();
             if (!TryPrepareDrawingScene(drawing, items, out ScenePlan? prepared))
             {
@@ -26,7 +39,15 @@ public sealed partial class MapSession
             }
 
             ScenePlan plan = prepared!;
-            if (ReferenceEquals(drawing.Style, _style) && drawing.Zoom != Camera.Zoom && (ReadyVisibleTiles == 0 || !PrepareSceneText(drawing, plan))
+            if (drawing.RequireCompleteViewport)
+            {
+                if (drawing.PendingMapPreparations != 0 || !PrepareSceneText(drawing, plan))
+                {
+                    FollowPreparedScene(drawing);
+                    return;
+                }
+            }
+            else if (ReferenceEquals(drawing.Style, _style) && drawing.Zoom != Camera.Zoom && (ReadyVisibleTiles == 0 || !PrepareSceneText(drawing, plan))
                 && drawing.Tiles.Count != 0)
             {
                 FollowPreparedScene(drawing);
@@ -110,7 +131,7 @@ public sealed partial class MapSession
             _labelCollisions.Clear();
             var activeLabels = new HashSet<MapDrawingScene2D.LabelKey>();
             MapDrawingScene2D.LabelPlanKey[] labelPlans = LabelPlans(items);
-            bool reuseLabels = TryReuseSceneLabels(drawing, labelPlans, cameraX, cameraY, world, activeLabels);
+            bool reuseLabels = (!drawing.RequireCompleteViewport || drawing.PublishedTextConfigurationMatches) && TryReuseSceneLabels(drawing, labelPlans, cameraX, cameraY, world, activeLabels);
             (double planX, double planY) = plan.Camera.Project();
             double labelDx = (planX - cameraX) * world, labelDy = (planY - cameraY) * world;
             double marginX = Math.Max(0, plan.Labels.MarginX - Math.Abs(labelDx)), marginY = Math.Max(0, plan.Labels.MarginY - Math.Abs(labelDy));
@@ -225,18 +246,10 @@ public sealed partial class MapSession
 
                         while (drawing.RetainedCpuBytes > drawing.ContentBudget - bytes)
                         {
-                            KeyValuePair<MapDrawingScene2D.TileKey, MapDrawingScene2D.Tile>? victim = drawing.Tiles.Where(pair => !active.Contains(pair.Key)).OrderBy(pair => pair.Value.LastUse).Cast<KeyValuePair<MapDrawingScene2D.TileKey, MapDrawingScene2D.Tile>?>().FirstOrDefault();
-                            if (victim is null)
+                            if (!EvictSceneTile(drawing, active) && !EvictSceneLabel(drawing, activeLabels))
                             {
-                                if (EvictSceneLabel(drawing, activeLabels))
-                                {
-                                    continue;
-                                }
-
                                 throw new InvalidOperationException("Visible map scene contents exceed the CPU content budget.");
                             }
-
-                            drawing.Remove(victim.Value.Key);
                         }
 
                         int index = drawing.Tiles.Keys.Count(existing => existing.Pass == pass);
@@ -259,18 +272,10 @@ public sealed partial class MapSession
 
                     while (drawing.RetainedCpuBytes - previousOverlayBytes > drawing.ContentBudget - overlayBytes)
                     {
-                        MapDrawingScene2D.TileKey? victim = drawing.Tiles.Where(pair => !active.Contains(pair.Key)).OrderBy(pair => pair.Value.LastUse).Select(pair => (MapDrawingScene2D.TileKey?)pair.Key).FirstOrDefault();
-                        if (victim is null)
+                        if (!EvictSceneTile(drawing, active) && !EvictSceneLabel(drawing, activeLabels))
                         {
-                            if (EvictSceneLabel(drawing, activeLabels))
-                            {
-                                continue;
-                            }
-
                             throw new InvalidOperationException("Visible map overlays exceed the CPU content budget.");
                         }
-
-                        drawing.Remove(victim.Value);
                     }
 
                     drawing.Scene.ReplaceContent(drawing.Overlays[pass], overlay.End());
@@ -342,46 +347,135 @@ public sealed partial class MapSession
         return path.Build();
     }
 
-    private static DrawList2D RecordSceneTile(MapTileContent source, MapStyleLayer paint, double zoom, double size, out long bytes, CancellationToken cancellationToken, double left = 0, double top = 0)
+    private static bool EvictSceneTile(MapDrawingScene2D drawing, HashSet<MapDrawingScene2D.TileKey> active)
     {
-        var canvas = new Canvas2D();
-        canvas.Begin();
-        bytes = 256;
-        foreach (MapTileLayer layer in source.Layers.Where(layer => layer.Name == paint.SourceLayer))
+        MapDrawingScene2D.TileKey? victim = null;
+        long oldest = long.MaxValue;
+        foreach ((MapDrawingScene2D.TileKey key, MapDrawingScene2D.Tile tile) in drawing.Tiles)
         {
-            foreach (MapTileFeature feature in layer.Features.Where(feature => Eligible(feature, paint, zoom)))
+            if ((victim is null || tile.LastUse < oldest) && !active.Contains(key))
+            {
+                victim = key;
+                oldest = tile.LastUse;
+            }
+        }
+
+        if (victim is null)
+        {
+            return false;
+        }
+
+        drawing.Remove(victim.Value);
+        return true;
+    }
+
+    private static DrawList2D RecordSceneTile(
+        MapTileContent source,
+        MapStyleLayer paint,
+        double zoom,
+        double size,
+        out long bytes,
+        CancellationToken cancellationToken,
+        double left = 0,
+        double top = 0,
+        Canvas2D? canvas = null,
+        Dictionary<MapTileFeature, (uint Extent, Path2D Path)>? paths = null)
+    {
+        canvas ??= new();
+        canvas.Begin();
+        PathBuilder2D? builder = null;
+        int largestPath = 0;
+        bytes = 256;
+        foreach (MapTileLayer layer in source.Layers)
+        {
+            if (layer.Name != paint.SourceLayer)
+            {
+                continue;
+            }
+
+            foreach (MapTileFeature feature in layer.Features)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                if (!Eligible(feature, paint, zoom))
+                {
+                    continue;
+                }
+
                 if (paint.PointRadius is { } radius)
                 {
-                    foreach (MapPoint point in feature.Paths.SelectMany(path => path.Points))
+                    foreach (MapTilePath path in feature.Paths)
                     {
-                        canvas.FillCircle(new((float)(left + (point.X * size / layer.Extent)), (float)(top + (point.Y * size / layer.Extent))), radius, paint.Paint);
+                        foreach (MapPoint point in path.Points)
+                        {
+                            canvas.FillCircle(new((float)(left + (point.X * size / layer.Extent)), (float)(top + (point.Y * size / layer.Extent))), radius, paint.Paint);
+                        }
                     }
+
+                    continue;
                 }
-                else if (paint.Dash is not null)
+
+                if (paint.Dash is not null)
                 {
                     RecordDashed(canvas, feature, layer.Extent, new(left, top, size, 0, 0), paint);
+                    continue;
+                }
+
+                Path2D geometry;
+                if (paths is not null && paths.TryGetValue(feature, out (uint Extent, Path2D Path) cached) && cached.Extent == layer.Extent)
+                {
+                    geometry = cached.Path;
                 }
                 else
                 {
-                    bytes = checked(bytes + 128 + feature.Paths.Sum(path => (path.Points.Length + 2) * 48L));
-                    Path2D geometry = BuildViewportPath(feature, layer.Extent, left, top, size);
-                    if (paint.Stroke is { } stroke)
+                    builder ??= Interlocked.Exchange(ref _spareScenePathBuilder, null) ?? new PathBuilder2D();
+                    geometry = BuildViewportPath(feature, layer.Extent, left, top, size, builder);
+                    largestPath = Math.Max(largestPath, geometry.Segments.Count);
+                    bytes = checked(bytes + 128);
+                    foreach (MapTilePath contour in feature.Paths)
                     {
-                        canvas.StrokePath(geometry, paint.Paint, stroke);
+                        bytes = checked(bytes + ((contour.Points.Length + 2L) * 48));
                     }
-                    else
+
+                    if (paths is not null)
                     {
-                        canvas.FillPath(geometry, paint.Paint);
+                        paths[feature] = (layer.Extent, geometry);
                     }
+                }
+
+                if (paint.Stroke is { } stroke)
+                {
+                    canvas.StrokePath(geometry, paint.Paint, stroke);
+                }
+                else
+                {
+                    canvas.FillPath(geometry, paint.Paint);
                 }
             }
         }
 
         DrawList2D content = canvas.End();
+
+        // Keep at most one idle backing array (about 3.5 MiB). A failed recording
+        // or an unusually large contour simply leaves its builder to the GC.
+        if (builder is not null && largestPath <= MaxPooledPathSegments)
+        {
+            builder.Clear();
+            Interlocked.CompareExchange(ref _spareScenePathBuilder, builder, null);
+        }
+
         bytes = checked(bytes + 512 + (content.Count * 512L));
         return content;
+    }
+
+    private bool CompleteVisibleTileDemand()
+    {
+        if (!_spatial)
+        {
+            return _entries.All(entry => !IsVisible(entry.Id) || (!entry.Retiring && entry.Lease is not null));
+        }
+
+        List<MapTileId> visible = SelectVisible(out bool overflow);
+        return !overflow && ReadyVisibleTiles == visible.Count;
     }
 
     private void FollowPreparedScene(MapDrawingScene2D drawing)

@@ -76,14 +76,56 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
     /// <param name="cancellationToken">Cancels before submission or after submitted work drains.</param>
     /// <returns>Completion of GPU work, publication and owned command cleanup.</returns>
     public ValueTask ExecuteAsync<TInput>(IGraphicsPipelineDefinition<TInput> definition, TInput input, CancellationToken cancellationToken = default)
+        => ExecuteLabeledAsync(definition, input, "graphics-session", cancellationToken);
+
+    /// <summary>Executes a definition and labels its submission for diagnostics.</summary>
+    /// <typeparam name="TInput">The borrowed input type.</typeparam>
+    /// <param name="definition">The declaration recipe.</param>
+    /// <param name="input">The borrowed input, kept alive through this operation.</param>
+    /// <param name="commandLabel">The command buffer label.</param>
+    /// <param name="cancellationToken">Cancels before submission or after submitted work drains.</param>
+    /// <returns>Completion of GPU work and owned command cleanup.</returns>
+    public ValueTask ExecuteLabeledAsync<TInput>(IGraphicsPipelineDefinition<TInput> definition, TInput input, string commandLabel, CancellationToken cancellationToken = default)
+        => ExecuteDefinitionAsync(definition, input, commandLabel, null, cancellationToken);
+
+    /// <summary>Returns after successful submission so a dependent pass can follow on the same device queue.</summary>
+    /// <typeparam name="TInput">The borrowed input type.</typeparam>
+    /// <param name="definition">The declaration recipe.</param>
+    /// <param name="input">The input, kept alive through completion.</param>
+    /// <param name="commandLabel">The command buffer label.</param>
+    /// <param name="cancellationToken">Cancels before submission or after submitted work drains.</param>
+    /// <returns>The completion of this submission, including state publication and cleanup.</returns>
+    /// <remarks>Await <see cref="GraphicsPipelineSubmission.Completion"/> before reusing the session or releasing inputs.</remarks>
+    public ValueTask<GraphicsPipelineSubmission> SubmitLabeledAsync<TInput>(IGraphicsPipelineDefinition<TInput> definition, TInput input, string commandLabel, CancellationToken cancellationToken = default)
+        => SubmitAsync(definition, input, commandLabel, cancellationToken: cancellationToken);
+
+    /// <summary>Submits the definition and returns once the device queue has accepted it.</summary>
+    /// <typeparam name="TInput">The borrowed input type.</typeparam>
+    /// <param name="definition">The declaration recipe.</param>
+    /// <param name="input">The input, kept alive through completion.</param>
+    /// <param name="commandLabel">Optional command buffer label for diagnostics.</param>
+    /// <param name="attempt">Optional single-use tracker for callers that must distinguish failures before and inside the queue.</param>
+    /// <param name="cancellationToken">Cancels before submission or after submitted work drains.</param>
+    /// <returns>The accepted execution. Await its completion before reusing the session or releasing inputs.</returns>
+    /// <remarks>When queue acceptance is unknown, retain referenced resources until completion or device retirement is confirmed.</remarks>
+    public async ValueTask<GraphicsPipelineSubmission> SubmitAsync<TInput>(IGraphicsPipelineDefinition<TInput> definition, TInput input, string commandLabel = "graphics-session", GraphicsSubmissionAttempt? attempt = null, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(definition);
-        if (definition is IGraphicsSessionBoundDefinition bound)
+        attempt ??= new();
+        attempt.Begin();
+        Task submitted = attempt.Submitted.Task;
+        Task completion = ExecuteDefinitionAsync(definition, input, commandLabel, attempt, cancellationToken).AsTask();
+        if (!submitted.IsCompleted)
         {
-            bound.SessionScope.ValidateSession(this);
+            // Preparation can fail asynchronously without ever reaching the queue.
+            await Task.WhenAny(submitted, completion).ConfigureAwait(false);
+            if (!submitted.IsCompleted)
+            {
+                await completion.ConfigureAwait(false);
+                throw new InvalidOperationException("The pipeline completed without a submission.");
+            }
         }
 
-        return ExecuteCoreAsync(definition, (builder, _) => definition.AppendTo(builder, input, cancellationToken), cancellationToken);
+        return attempt.Accept(completion);
     }
 
     /// <summary>Clears history and destroys unknown-state images after the caller ends all command use.</summary>
@@ -196,7 +238,19 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
 
     internal void ValidateOpen() => ObjectDisposedException.ThrowIf(_closed, this);
 
-    private async ValueTask ExecuteCoreAsync(object definition, Action<GraphicsPipelineBuilder, GraphicsStateContext> declare, CancellationToken cancellationToken)
+    private ValueTask ExecuteDefinitionAsync<TInput>(IGraphicsPipelineDefinition<TInput> definition, TInput input, string commandLabel, GraphicsSubmissionAttempt? attempt, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentException.ThrowIfNullOrEmpty(commandLabel);
+        if (definition is IGraphicsSessionBoundDefinition bound)
+        {
+            bound.SessionScope.ValidateSession(this);
+        }
+
+        return ExecuteCoreAsync(definition, (builder, _) => definition.AppendTo(builder, input, cancellationToken), cancellationToken, commandLabel, attempt);
+    }
+
+    private async ValueTask ExecuteCoreAsync(object definition, Action<GraphicsPipelineBuilder, GraphicsStateContext> declare, CancellationToken cancellationToken, string commandLabel = "graphics-session", GraphicsSubmissionAttempt? attempt = null)
     {
         Enter();
         GraphicsStateContext? state = null;
@@ -235,7 +289,7 @@ public sealed class GraphicsPipelineSession : IAsyncDisposable
             declare(builder, state);
             compiled = builder.Compile();
             _pendingExecution = compiled;
-            await compiled.ExecuteCoreAsync(Publish, cancellationToken).ConfigureAwait(false);
+            await compiled.ExecuteCoreAsync(Publish, cancellationToken, commandLabel, attempt).ConfigureAwait(false);
             _pendingExecution = null;
 
             void Publish(IGraphicsCommandBuffer completedCommands)

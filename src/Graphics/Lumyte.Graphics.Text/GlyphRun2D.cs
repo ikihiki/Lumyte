@@ -7,7 +7,9 @@ namespace Lumyte.Graphics.Text;
 /// <summary>An immutable sequence of shared glyphs with independent placement and paint.</summary>
 public sealed class GlyphRun2D
 {
-    private readonly ConditionalWeakTable<GlyphRunStyle2D, DrawList2D> _vectors = new();
+    private static readonly ConditionalWeakTable<Path2D, GlyphShape2D> _glyphShapes = new();
+
+    private ConditionalWeakTable<GlyphRunStyle2D, DrawList2D>? _vectors;
 
     /// <summary>Initializes a new instance of the <see cref="GlyphRun2D"/> class.</summary>
     /// <param name="glyphs">The ordered glyph placements.</param>
@@ -32,36 +34,29 @@ public sealed class GlyphRun2D
         Paint = paint;
     }
 
+    // TextLayout2D already checked the outlines and transforms. Build the one
+    // owned placement array directly from its nonempty, single-paint snapshot.
+    internal GlyphRun2D(TextGeometry2D[] geometry)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(geometry.Length, 65536);
+        var glyphs = new GlyphPlacement2D[geometry.Length];
+        for (int i = 0; i < geometry.Length; i++)
+        {
+            TextGeometry2D item = geometry[i];
+            glyphs[i] = item.Glyph ?? new GlyphPlacement2D(_glyphShapes.GetValue(item.Path, static path => new(path)), Matrix3x2.Identity);
+        }
+
+        Glyphs = Array.AsReadOnly(glyphs);
+        Paint = geometry[0].Paint;
+    }
+
     /// <summary>Gets the immutable placement snapshot.</summary>
     public IReadOnlyList<GlyphPlacement2D> Glyphs { get; }
 
     /// <summary>Gets paint in run coordinates.</summary>
     public PaintGraph2D Paint { get; }
 
-    internal DrawList2D VectorContent(GlyphRunStyle2D style) => _vectors.GetValue(style, effect =>
-    {
-        var canvas = new Canvas2D();
-        canvas.Begin();
-
-        // Bake only the run-local placement, so halo width and paint use run units.
-        Path2D[] paths = Glyphs.Select(glyph => TransformOutline(glyph.Shape.Outline, glyph.Transform)).ToArray();
-        if (effect.HaloWidth > 0)
-        {
-            foreach (Path2D path in paths)
-            {
-                canvas.StrokePath(path, effect.HaloColor, new() { Width = effect.HaloWidth, Join = LineJoin2D.Round });
-            }
-        }
-
-        for (int index = 0; index < paths.Length; index++)
-        {
-            canvas.FillPath(paths[index], Paint, Glyphs[index].Shape.Rule);
-        }
-
-        return canvas.End();
-    });
-
-    private static Path2D TransformOutline(Path2D path, Matrix3x2 transform)
+    internal static Path2D TransformOutline(Path2D path, Matrix3x2 transform)
     {
         if (transform == Matrix3x2.Identity)
         {
@@ -85,5 +80,34 @@ public sealed class GlyphRun2D
         }
 
         return builder.Build(path.OptimizationHints);
+    }
+
+    internal DrawList2D VectorContent(GlyphRunStyle2D style)
+        => LazyInitializer.EnsureInitialized(ref _vectors, static () => new ConditionalWeakTable<GlyphRunStyle2D, DrawList2D>()).GetValue(style, BuildVectorContent);
+
+    private DrawList2D BuildVectorContent(GlyphRunStyle2D effect)
+    {
+        var canvas = new Canvas2D();
+        canvas.Begin();
+
+        // Bake only the run-local placement, so halo width and paint use run units.
+        var paths = new Path2D[Glyphs.Count];
+        StrokeStyle2D? halo = effect.HaloWidth > 0 ? new() { Width = effect.HaloWidth, Join = LineJoin2D.Round } : null;
+        for (int i = 0; i < paths.Length; i++)
+        {
+            GlyphPlacement2D glyph = Glyphs[i];
+            paths[i] = TransformOutline(glyph.Shape.Outline, glyph.Transform);
+            if (halo is not null)
+            {
+                canvas.StrokePath(paths[i], effect.HaloColor, halo);
+            }
+        }
+
+        for (int i = 0; i < paths.Length; i++)
+        {
+            canvas.FillPath(paths[i], Paint, Glyphs[i].Shape.Rule);
+        }
+
+        return canvas.End();
     }
 }

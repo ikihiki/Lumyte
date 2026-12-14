@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Numerics;
 using Lumyte.Graphics.Drawing2D;
 
@@ -22,64 +23,124 @@ internal static class GlyphCoverageRasterizer2D
         }
 
         int columns = (int)width, rows = (int)height;
-        var edges = new List<Edge>();
-        foreach (PathFlattening2D.Contour contour in PathFlattening2D.Flatten(shape.Outline, Matrix3x2.CreateScale(scale), maximumPoints: 2048, precision: 2))
+        int stride = checked(columns * Samples);
+        int sampleRows = checked(rows * Samples);
+        int length = checked(stride * sampleRows);
+        Sample[] buffer = ArrayPool<Sample>.Shared.Rent(length);
+        try
         {
-            for (int i = 0; i < contour.Points.Count; i++)
+            Span<Sample> samples = buffer.AsSpan(0, length);
+            samples.Clear();
+            var origin = new Vector2(left, top);
+            foreach (PathFlattening2D.Contour contour in PathFlattening2D.Flatten(shape.Outline, Matrix3x2.CreateScale(scale), maximumPoints: 2048, precision: 2))
             {
-                var origin = new Vector2(left, top);
-                Vector2 a = (contour.Points[i] * scale) - origin;
-                Vector2 b = (contour.Points[(i + 1) % contour.Points.Count] * scale) - origin;
-                Vector2 delta = b - a;
-                float lengthSquared = delta.LengthSquared();
-                if (lengthSquared > 0)
+                for (int i = 0; i < contour.Points.Count; i++)
                 {
-                    edges.Add(new(a, delta, 1 / lengthSquared, Vector2.Min(a, b) - new Vector2(radius), Vector2.Max(a, b) + new Vector2(radius)));
+                    Vector2 a = (contour.Points[i] * scale) - origin;
+                    Vector2 b = (contour.Points[(i + 1) % contour.Points.Count] * scale) - origin;
+                    Accumulate(samples, stride, sampleRows, a, b, radius);
                 }
+            }
+
+            byte[] pixels = Resolve(samples, columns, rows, texelBytes);
+            return new(columns, rows, new(left / scale, top / scale, width / scale, height / scale), scale, 1, pixels);
+        }
+        finally
+        {
+            ArrayPool<Sample>.Shared.Return(buffer);
+        }
+    }
+
+    // Samples lie at (index + 0.5) / Samples. Winding uses a half-open interval,
+    // whereas the stroke distance test includes both ends of its bounding box.
+    private static int FirstSample(float value, int limit)
+        => Math.Clamp((int)MathF.Ceiling((value * Samples) - 0.5f), 0, limit);
+
+    private static int AfterLastSample(float value, int limit)
+        => Math.Clamp((int)MathF.Floor((value * Samples) - 0.5f) + 1, 0, limit);
+
+    private static void Accumulate(Span<Sample> samples, int stride, int rows, Vector2 a, Vector2 b, float radius)
+    {
+        Vector2 delta = b - a;
+        float lengthSquared = delta.LengthSquared();
+        if (lengthSquared == 0)
+        {
+            return;
+        }
+
+        // This edge contributes to every sample strictly left of the intersection.
+        // Record the signed change once and recover the winding in a right-to-left scan.
+        float endY = a.Y + delta.Y;
+        int first = FirstSample(Math.Min(a.Y, endY), rows);
+        int end = FirstSample(Math.Max(a.Y, endY), rows);
+        int direction = delta.Y > 0 ? 1 : -1;
+        for (int y = first; y < end; y++)
+        {
+            float localY = ((y + 0.5f) / Samples) - a.Y;
+            float intersection = a.X + (localY * delta.X / delta.Y);
+            int right = FirstSample(intersection, stride);
+            if (right > 0)
+            {
+                ref Sample sample = ref samples[(y * stride) + right - 1];
+                sample.Crossing = (short)(sample.Crossing + direction);
             }
         }
 
-        byte[] pixels = new byte[checked(columns * rows * texelBytes)];
+        if (radius <= 0)
+        {
+            return;
+        }
+
+        int left = FirstSample(Math.Min(a.X, b.X) - radius, stride);
+        int rightExclusive = AfterLastSample(Math.Max(a.X, b.X) + radius, stride);
+        int top = FirstSample(Math.Min(a.Y, b.Y) - radius, rows);
+        int bottom = AfterLastSample(Math.Max(a.Y, b.Y) + radius, rows);
+        float invLengthSquared = 1 / lengthSquared;
         float radiusSquared = radius * radius;
+        for (int y = top; y < bottom; y++)
+        {
+            float pointY = (y + 0.5f) / Samples;
+            for (int x = left; x < rightExclusive; x++)
+            {
+                ref Sample sample = ref samples[(y * stride) + x];
+                if (sample.Stroke != 0)
+                {
+                    continue;
+                }
+
+                var point = new Vector2((x + 0.5f) / Samples, pointY);
+                float t = Math.Clamp(Vector2.Dot(point - a, delta) * invLengthSquared, 0, 1);
+                if (Vector2.DistanceSquared(point, a + (delta * t)) <= radiusSquared)
+                {
+                    sample.Stroke = 1;
+                }
+            }
+        }
+    }
+
+    private static byte[] Resolve(ReadOnlySpan<Sample> samples, int columns, int rows, int texelBytes)
+    {
+        byte[] pixels = new byte[checked(columns * rows * texelBytes)];
+        Span<int> windings = stackalloc int[Samples];
         for (int y = 0; y < rows; y++)
         {
-            for (int x = 0; x < columns; x++)
+            windings.Clear();
+            for (int x = columns - 1; x >= 0; x--)
             {
                 int fill = 0, stroke = 0;
                 for (int sy = 0; sy < Samples; sy++)
                 {
-                    for (int sx = 0; sx < Samples; sx++)
+                    int winding = windings[sy];
+                    int start = ((((y * Samples) + sy) * columns) + x) * Samples;
+                    for (int sx = Samples - 1; sx >= 0; sx--)
                     {
-                        var point = new Vector2(x + ((sx + 0.5f) / Samples), y + ((sy + 0.5f) / Samples));
-                        bool onStroke = false;
-                        int winding = 0;
-                        foreach (Edge edge in edges)
-                        {
-                            float endY = edge.Start.Y + edge.Delta.Y;
-                            float localY = point.Y - edge.Start.Y;
-                            if (((edge.Start.Y <= point.Y && point.Y < endY) || (endY <= point.Y && point.Y < edge.Start.Y))
-                                && point.X < edge.Start.X + (localY * edge.Delta.X / edge.Delta.Y))
-                            {
-                                winding += edge.Delta.Y > 0 ? 1 : -1;
-                            }
-
-                            if (radius > 0 && !onStroke && point.X >= edge.Min.X && point.X <= edge.Max.X && point.Y >= edge.Min.Y && point.Y <= edge.Max.Y)
-                            {
-                                float t = Math.Clamp(Vector2.Dot(point - edge.Start, edge.Delta) * edge.InvLengthSquared, 0, 1);
-                                onStroke = Vector2.DistanceSquared(point, edge.Start + (edge.Delta * t)) <= radiusSquared;
-                            }
-                        }
-
-                        if (winding != 0)
-                        {
-                            fill++;
-                        }
-
-                        if (onStroke)
-                        {
-                            stroke++;
-                        }
+                        Sample sample = samples[start + sx];
+                        winding += sample.Crossing;
+                        fill += winding != 0 ? 1 : 0;
+                        stroke += sample.Stroke;
                     }
+
+                    windings[sy] = winding;
                 }
 
                 int offset = ((y * columns) + x) * texelBytes;
@@ -92,10 +153,16 @@ internal static class GlyphCoverageRasterizer2D
             }
         }
 
-        return new(columns, rows, new(left / scale, top / scale, width / scale, height / scale), scale, 1, pixels);
+        return pixels;
     }
 
     private static byte Encode(int covered) => (byte)(((covered * 255) + (Samples * Samples / 2)) / (Samples * Samples));
 
-    private readonly record struct Edge(Vector2 Start, Vector2 Delta, float InvLengthSquared, Vector2 Min, Vector2 Max);
+    private struct Sample
+    {
+        // Flattening admits at most 2,048 directed edges across all contours.
+        internal short Crossing { get; set; }
+
+        internal byte Stroke { get; set; }
+    }
 }

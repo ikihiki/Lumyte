@@ -47,6 +47,7 @@ struct Commands
     ComPtr<ID3D12QueryHeap> timing_queries;
     ComPtr<ID3D12Resource> timing_readback;
     UINT64 timing_frequency = 0;
+    UINT64 timing_submit_qpc = 0;
     UINT timing_count = 0;
     UINT timing_capacity = 0;
 };
@@ -324,6 +325,32 @@ API HRESULT commands_timing_read(Commands* commands, double* milliseconds) noexc
     *milliseconds = static_cast<double>(last - first) * 1000.0 / commands->timing_frequency;
     return S_OK;
 }
+API HRESULT commands_timing_queue(Commands* commands, UINT64* submit_qpc, double* start_qpc, double* end_qpc) noexcept
+{
+    if (!commands->timing_submit_qpc || !commands->timing_frequency || commands->timing_count < 2)
+    {
+        return E_INVALIDARG;
+    }
+
+    UINT64 gpu = 0, cpu = 0;
+    CHECK(commands->owner->queue->GetClockCalibration(&gpu, &cpu));
+    LARGE_INTEGER frequency{};
+    if (!QueryPerformanceFrequency(&frequency))
+    {
+        return E_FAIL;
+    }
+
+    void* mapped = nullptr;
+    CHECK(buffer_map(commands->timing_readback.Get(), static_cast<UINT64>(commands->timing_count) * 8, 1, &mapped));
+    const auto ticks = static_cast<const UINT64*>(mapped);
+    const double ratio = static_cast<double>(frequency.QuadPart) / commands->timing_frequency;
+    *submit_qpc = commands->timing_submit_qpc;
+    *start_qpc = static_cast<double>(cpu) + (static_cast<double>(ticks[0]) - static_cast<double>(gpu)) * ratio;
+    *end_qpc = static_cast<double>(cpu) +
+               (static_cast<double>(ticks[commands->timing_count - 1]) - static_cast<double>(gpu)) * ratio;
+    buffer_unmap(commands->timing_readback.Get(), 0, 0);
+    return S_OK;
+}
 API HRESULT commands_finish(Commands* commands) noexcept
 {
     if (commands->timing_queries)
@@ -354,6 +381,20 @@ API HRESULT commands_execute(Device* device, Commands** commands, UINT count) no
     {
         lists[i] = commands[i]->list.Get();
     }
+    LARGE_INTEGER submitted{};
+    for (UINT i = 0; i < count; ++i)
+    {
+        if (commands[i]->timing_queries)
+        {
+            if (!submitted.QuadPart)
+            {
+                QueryPerformanceCounter(&submitted);
+            }
+
+            commands[i]->timing_submit_qpc = static_cast<UINT64>(submitted.QuadPart);
+        }
+    }
+
     device->queue->ExecuteCommandLists(count, lists.get());
     return S_OK;
 }

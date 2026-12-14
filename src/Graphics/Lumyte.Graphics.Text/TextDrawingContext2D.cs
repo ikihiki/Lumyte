@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using System.Numerics;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
+using Lumyte.Mathematics.Colors;
 
 namespace Lumyte.Graphics.Text;
 
@@ -13,14 +15,28 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
     private readonly DrawingPacketStore2D _packets = new();
     private readonly Dictionary<MtsdfCacheKey2D, Asset> _assets = [];
     private readonly Dictionary<PacketKey, DrawingPacketId2D> _ids = [];
-    private readonly Dictionary<(GlyphRun2D Run, GlyphRunStyle2D Style, float Scale), Recording> _recordings = [];
+    private readonly Dictionary<PreparationKey, Recording> _recordings = [];
+    private readonly Queue<PreparationKey> _recordingOrder = [];
     private readonly List<Page> _pages = [];
     private readonly AtlasSampler _atlasSampler = new();
     private readonly Queue<Asset> _generationQueue = new();
-    private int _activeGenerations;
+    private readonly List<Asset> _generating = [];
+    private readonly List<Asset> _staged = [];
+    private Canvas2D? _spareCanvas;
+    private int _residentGlyphs;
+    private int _coverageBlocks;
     private long _cpuBytes;
     private long _gpuBytes;
     private long _generated;
+    private long _sourceTicks;
+    private long _rasterTicks;
+    private long _packTicks;
+    private long _generationWaitTicks;
+    private long _uploadRecordTicks;
+    private long _uploadSubmitTicks;
+    private long _uploadWaitTicks;
+    private long _publishTicks;
+    private long _batchTicks;
     private long _hits;
     private long _fallbacks;
     private long _uploaded;
@@ -70,13 +86,22 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
         UploadSubmissions = _uploadSubmissions,
         UploadCopies = _uploadCopies,
         StagingBytes = (long)(_upload?.SizeInBytes ?? 0),
-        PendingBlocks = _assets.Values.Count(asset => !asset.Failed && !asset.Ready),
-        ResidentGlyphs = _assets.Values.Where(asset => asset.Ready).Sum(asset => asset.Image!.Cells.Count(cell => cell is not null)),
+        PendingBlocks = _generationQueue.Count + _generating.Count + _staged.Count,
+        ResidentGlyphs = _residentGlyphs,
         Pages = _pages.Count,
-        CoverageBlocks = _assets.Values.Count(asset => asset.Ready && asset.IsCoverage),
+        CoverageBlocks = _coverageBlocks,
         CpuBytes = _cpuBytes,
         GpuBytes = _gpuBytes,
         RunBuilds = _builds,
+        SourceMilliseconds = Stopwatch.GetElapsedTime(0, _sourceTicks).TotalMilliseconds,
+        RasterMilliseconds = Stopwatch.GetElapsedTime(0, _rasterTicks).TotalMilliseconds,
+        PackMilliseconds = Stopwatch.GetElapsedTime(0, _packTicks).TotalMilliseconds,
+        GenerationWaitMilliseconds = Stopwatch.GetElapsedTime(0, _generationWaitTicks).TotalMilliseconds,
+        UploadRecordMilliseconds = Stopwatch.GetElapsedTime(0, _uploadRecordTicks).TotalMilliseconds,
+        UploadSubmitMilliseconds = Stopwatch.GetElapsedTime(0, _uploadSubmitTicks).TotalMilliseconds,
+        UploadWaitMilliseconds = Stopwatch.GetElapsedTime(0, _uploadWaitTicks).TotalMilliseconds,
+        PublishMilliseconds = Stopwatch.GetElapsedTime(0, _publishTicks).TotalMilliseconds,
+        BatchMilliseconds = Stopwatch.GetElapsedTime(0, _batchTicks).TotalMilliseconds,
     };
 
     /// <summary>Polls completed CPU jobs, transfers bounded ready regions, and publishes complete queued recordings.</summary>
@@ -86,28 +111,8 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         cancellationToken.ThrowIfCancellationRequested();
-        foreach (Asset asset in _assets.Values.Where(asset => asset.Job is { IsCompleted: true }).ToArray())
-        {
-            try
-            {
-                asset.Image = await asset.Job!.ConfigureAwait(false);
-                _generated++;
-            }
-            catch (Exception error) when (error is ArgumentException or NotSupportedException or InvalidOperationException)
-            {
-                asset.Failed = true;
-            }
-
-            asset.Job = null;
-            _activeGenerations--;
-            _cpuBytes -= asset.Bytes;
-            asset.Bytes = asset.Image?.Pixels.Length ?? 256;
-            _cpuBytes += asset.Bytes;
-        }
-
-        StartQueued();
-        await UploadReadyAsync(cancellationToken).ConfigureAwait(false);
-        PublishPreparedDrawings(cancellationToken);
+        await CollectGenerationsAsync().ConfigureAwait(false);
+        await UploadAndPublishAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Gets ordinary reusable packet commands for a shaped run at the requested physical scale.</summary>
@@ -115,6 +120,8 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
     /// <param name="physicalScale">The finite positive run-to-pixel scale.</param>
     /// <param name="style">Optional round halo.</param>
     /// <returns>The same immutable recording while resolved packet identities remain unchanged.</returns>
+    /// <remarks>Insert these borrowed commands before recording or publishing other drawings.
+    /// Use <see cref="AcquireDrawingAsync"/> to keep a complete drawing across cache turnover.</remarks>
     public DrawList2D GetDrawing(GlyphRun2D run, float physicalScale = 1, GlyphRunStyle2D? style = null)
         => GetDrawingCore(run, physicalScale, style, true);
 
@@ -131,7 +138,7 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
         _upload?.Dispose();
         _upload = null;
         _disposed = true;
-        foreach (Asset asset in _assets.Values)
+        foreach (Asset asset in _generating)
         {
             if (asset.Job is { } job)
             {
@@ -158,10 +165,15 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
 
         _assets.Clear();
         _generationQueue.Clear();
+        _generating.Clear();
+        _staged.Clear();
         _ids.Clear();
         _recordings.Clear();
+        _recordingOrder.Clear();
+        _spareCanvas = null;
         _pendingDrawings.Clear();
         _preparedDrawings.Clear();
+        _publicationOrder.Clear();
         _pages.Clear();
     }
 
@@ -171,6 +183,62 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
         float b = (transform.M21 * transform.M21) + (transform.M22 * transform.M22);
         float dot = (transform.M11 * transform.M21) + (transform.M12 * transform.M22);
         return a > 0 && float.IsFinite(a) && MathF.Abs(a - b) <= a * 0.00001f && MathF.Abs(dot) <= a * 0.00001f;
+    }
+
+    // Keep the closure on the cache miss path only.
+    private static Func<UnicodeTextAtlasBlock2D> CreateGenerator(UnicodeGlyphSource2D source, int firstScalar, int count, MtsdfCacheKey2D key, int cellLimit, TextureFormat format)
+        => () => UnicodeTextAtlasBlock2D.Generate(source, firstScalar, count, key, cellLimit, format);
+
+    private async ValueTask CollectGenerationsAsync()
+    {
+        for (int i = 0; i < _generating.Count;)
+        {
+            Asset asset = _generating[i];
+            if (asset.Job is not { IsCompleted: true } job)
+            {
+                i++;
+                continue;
+            }
+
+            try
+            {
+                asset.Image = await job.ConfigureAwait(false);
+                _sourceTicks += asset.Image.SourceTicks;
+                _rasterTicks += asset.Image.RasterTicks;
+                _packTicks += asset.Image.PackTicks;
+                _staged.Add(asset);
+                _generated++;
+            }
+            catch (Exception error) when (error is ArgumentException or NotSupportedException or InvalidOperationException)
+            {
+                asset.Failed = true;
+            }
+
+            asset.Job = null;
+            _generating.RemoveAt(i);
+            _cpuBytes -= asset.Bytes;
+            asset.Bytes = asset.Image?.Pixels.Length ?? 256;
+            _cpuBytes += asset.Bytes;
+        }
+
+        StartQueued();
+    }
+
+    private async ValueTask UploadAndPublishAsync(CancellationToken cancellationToken, HashSet<Publication>? batch = null)
+    {
+        // A path-only or already resident batch can publish without flushing another item's staged data.
+        if (batch is null || _uploadSubmission is not null || (_staged.Count > 0 && HasBatchDependencies(batch)))
+        {
+            await UploadReadyAsync(cancellationToken).ConfigureAwait(false);
+            StartQueued();
+        }
+
+        if (_pendingDrawings.Count > 0)
+        {
+            long publishStart = Stopwatch.GetTimestamp();
+            PublishPreparedDrawings(cancellationToken, batch);
+            _publishTicks += Stopwatch.GetTimestamp() - publishStart;
+        }
     }
 
     private DrawList2D GetDrawingCore(GlyphRun2D run, float physicalScale, GlyphRunStyle2D? style, bool request)
@@ -192,23 +260,49 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
 
             _ids.Clear();
             _recordings.Clear();
+            _recordingOrder.Clear();
         }
 
-        style ??= new();
+        style ??= _defaultStyle;
         style.Validate();
-        if (run.Paint.Root is not SolidPaintNode2D || run.Glyphs.Any(glyph => !IsSimilarity(glyph.Transform)))
+        if (run.Paint.Root is not SolidPaintNode2D solid)
         {
             return GetPathDrawing(run, style, physicalScale);
         }
 
-        float band = MathF.Pow(2, MathF.Ceiling(MathF.Log2(physicalScale)));
-        (GlyphRun2D Run, GlyphRunStyle2D Style, float Scale) key = (run, style, band);
-        var ids = new List<DrawingPacketId2D>();
-        for (int pass = style.HaloWidth > 0 ? 0 : 1; pass < 2; pass++)
+        IReadOnlyList<GlyphPlacement2D> glyphs = run.Glyphs;
+        for (int i = 0; i < glyphs.Count; i++)
         {
-            foreach (GlyphPlacement2D glyph in run.Glyphs)
+            if (!IsSimilarity(glyphs[i].Transform))
             {
-                ids.Add(Resolve(glyph, run.Paint, style, physicalScale, pass, request));
+                return GetPathDrawing(run, style, physicalScale);
+            }
+        }
+
+        float band = MathF.Pow(2, MathF.Ceiling(MathF.Log2(physicalScale)));
+        var key = new PreparationKey(run, style, band);
+        _recordings.TryGetValue(key, out Recording? previous);
+        int firstPass = style.HaloWidth > 0 ? 0 : 1;
+        DrawingPacketId2D[] ids = previous?.Ids ?? new DrawingPacketId2D[glyphs.Count * (2 - firstPass)];
+        int index = 0;
+        for (int pass = firstPass; pass < 2; pass++)
+        {
+            for (int i = 0; i < glyphs.Count; i++, index++)
+            {
+                DrawingPacketId2D id = Resolve(glyphs[i], run.Paint, solid.Color, style, physicalScale, pass, request);
+                if (ids[index] == id)
+                {
+                    continue;
+                }
+
+                // A pending block can replace a path with an atlas packet. Copy only on the
+                // first change, keeping the previous recording valid if resolution fails.
+                if (ReferenceEquals(ids, previous?.Ids))
+                {
+                    ids = (DrawingPacketId2D[])ids.Clone();
+                }
+
+                ids[index] = id;
             }
         }
 
@@ -217,32 +311,57 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
             StartQueued();
         }
 
-        if (_recordings.TryGetValue(key, out Recording? previous) && previous.Ids.SequenceEqual(ids))
+        if (previous is not null && ReferenceEquals(ids, previous.Ids))
         {
             return previous.Content;
         }
 
-        var canvas = new Canvas2D();
-        canvas.Begin();
-        int index = 0;
-        for (int pass = style.HaloWidth > 0 ? 0 : 1; pass < 2; pass++)
+        Canvas2D canvas = BeginDrawing();
+        index = 0;
+        for (int pass = firstPass; pass < 2; pass++)
         {
-            foreach (GlyphPlacement2D glyph in run.Glyphs)
+            for (int i = 0; i < glyphs.Count; i++)
             {
                 canvas.Save();
-                canvas.ConcatTransform(glyph.Transform);
+                canvas.ConcatTransform(glyphs[i].Transform);
                 canvas.DrawPacket(_packets, ids[index++]);
                 canvas.Restore();
             }
         }
 
+        return StoreRecording(key, ids, EndDrawing(canvas));
+    }
+
+    private Canvas2D BeginDrawing()
+    {
+        Canvas2D canvas = _spareCanvas ?? new();
+        _spareCanvas = null;
+        canvas.Begin();
+        return canvas;
+    }
+
+    private DrawList2D EndDrawing(Canvas2D canvas)
+    {
+        // Only successfully completed recordings can return a reset canvas for reuse.
         DrawList2D content = canvas.End();
-        if (_recordings.Count >= _options.MaxRecordings)
+        _spareCanvas = canvas;
+        return content;
+    }
+
+    private DrawList2D StoreRecording(PreparationKey key, DrawingPacketId2D[] ids, DrawList2D content)
+    {
+        // Replacing fallback packets for an existing run preserves its position in the FIFO.
+        if (!_recordings.ContainsKey(key))
         {
-            _recordings.Remove(_recordings.Keys.First());
+            if (_recordings.Count >= _options.MaxRecordings)
+            {
+                _recordings.Remove(_recordingOrder.Dequeue());
+            }
+
+            _recordingOrder.Enqueue(key);
         }
 
-        _recordings[key] = new(ids.ToArray(), content);
+        _recordings[key] = new(ids, content);
         _builds++;
         return content;
     }
@@ -343,7 +462,7 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
             Bytes = 256,
             Reservation = estimate,
             IsCoverage = coverage,
-            Generate = () => UnicodeTextAtlasBlock2D.Generate(unicode.Source, firstScalar, _options.UnicodeBlockSize, key, cellLimit, format),
+            Generate = CreateGenerator(unicode.Source, firstScalar, _options.UnicodeBlockSize, key, cellLimit, format),
         };
         _assets.Add(key, asset);
         _generationQueue.Enqueue(asset);
@@ -353,11 +472,11 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
 
     private void StartQueued()
     {
-        while (_activeGenerations < _options.MaxConcurrentGenerations && _generationQueue.TryPeek(out Asset? asset))
+        while (_generating.Count < _options.MaxConcurrentGenerations && _generationQueue.TryPeek(out Asset? asset))
         {
             if (asset.Reservation > _options.MaxCpuBytes - _cpuBytes + asset.Bytes)
             {
-                if (_activeGenerations == 0 && !_assets.Values.Any(value => value.Image is not null && !value.Ready && !value.Failed))
+                if (_generating.Count == 0 && _staged.Count == 0)
                 {
                     _generationQueue.Dequeue();
                     asset.Generate = null;
@@ -373,41 +492,33 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
             asset.Bytes = asset.Reservation;
             asset.Job = Task.Run(asset.Generate!);
             asset.Generate = null;
-            _activeGenerations++;
+            _generating.Add(asset);
         }
     }
 
     private DrawList2D GetPathDrawing(GlyphRun2D run, GlyphRunStyle2D style, float scale)
     {
-        var key = new PacketKey(run, style, 0, 2);
+        var key = new PacketKey(run, -1, default, 0, 2, style);
         if (!_ids.TryGetValue(key, out DrawingPacketId2D id))
         {
             id = _packets.Create(run.VectorContent(style));
             _ids.Add(key, id);
         }
 
-        (GlyphRun2D Run, GlyphRunStyle2D Style, float Scale) recordingKey = (run, style, scale);
+        var recordingKey = new PreparationKey(run, style, scale);
         if (_recordings.TryGetValue(recordingKey, out Recording? previous))
         {
             return previous.Content;
         }
 
-        var canvas = new Canvas2D();
-        canvas.Begin();
+        Canvas2D canvas = BeginDrawing();
         canvas.DrawPacket(_packets, id);
-        DrawList2D content = canvas.End();
-        if (_recordings.Count >= _options.MaxRecordings)
-        {
-            _recordings.Remove(_recordings.Keys.First());
-        }
-
-        _recordings[recordingKey] = new([id], content);
+        DrawList2D content = EndDrawing(canvas);
         _fallbacks += run.Glyphs.Count;
-        _builds++;
-        return content;
+        return StoreRecording(recordingKey, [id], content);
     }
 
-    private DrawingPacketId2D Resolve(GlyphPlacement2D glyph, PaintGraph2D paint, GlyphRunStyle2D style, float physicalScale, int pass, bool request)
+    private DrawingPacketId2D Resolve(GlyphPlacement2D glyph, PaintGraph2D paint, SRgba<float> color, GlyphRunStyle2D style, float physicalScale, int pass, bool request)
     {
         float scale = MathF.Sqrt((glyph.Transform.M11 * glyph.Transform.M11) + (glyph.Transform.M12 * glyph.Transform.M12));
         float radius = style.HaloWidth * 0.5f / Math.Max(scale, float.Epsilon);
@@ -415,29 +526,26 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
 
         UnicodeTextAtlasBlock2D.Cell? readyCell = asset is { Ready: true } && scalar >= 0 ? asset.Image!.Cells[scalar - asset.Image.FirstScalar] : null;
         bool matches = readyCell is not null && (ReferenceEquals(readyCell.Shape, glyph.Shape) || readyCell.Shape.Outline.Segments.SequenceEqual(glyph.Shape.Outline.Segments));
-        PaintGraph2D selected = pass == 0 ? PaintGraph2D.Solid(style.HaloColor) : paint;
         bool ready = asset is { Ready: true } && matches;
         if (!ready)
         {
             _fallbacks++;
         }
 
-        object identity = ready ? (object)(asset!, scalar) : glyph.Shape;
-        object color = selected.Root is SolidPaintNode2D solid ? solid.Color : selected;
-        var packetKey = new PacketKey(identity, color, pass == 0 ? radius : 0, pass);
+        var packetKey = new PacketKey(ready ? asset! : glyph.Shape, ready ? scalar : -1, pass == 0 ? style.HaloColor : color, pass == 0 ? radius : 0, pass);
         if (_ids.TryGetValue(packetKey, out DrawingPacketId2D id))
         {
             return id;
         }
 
-        var canvas = new Canvas2D();
-        canvas.Begin();
+        PaintGraph2D selected = pass == 0 ? PaintGraph2D.Solid(style.HaloColor) : paint;
+        Canvas2D canvas = BeginDrawing();
         if (ready)
         {
             UnicodeTextAtlasBlock2D.CellImage image = readyCell!.Image;
             var pattern = new ImagePattern2D { View = asset!.Page!.View, Source = asset.Image!.Source(scalar, asset.OriginX, asset.OriginY), PatternToLocal = Matrix3x2.CreateScale(1 / image.PixelsPerUnit) * Matrix3x2.CreateTranslation(image.PlaneBounds.X, image.PlaneBounds.Y) };
             PaintGraph2D field = asset.IsCoverage
-                ? PaintGraph2D.FieldMask(pattern, 1, selected, DistanceFieldMode2D.Mtsdf, 0, pass == 0 ? 3 : 2, asset.Page.Sampler)
+                ? PaintGraph2D.CoverageMask(pattern, pass == 0 ? CoverageChannel2D.Green : CoverageChannel2D.Red, selected, asset.Page.Sampler, immutableContent: true)
                 : PaintGraph2D.DistanceField(pattern, image.DistanceRange, selected, DistanceFieldMode2D.Mtsdf, new()
                 {
                     Boundary = pass == 0 ? DistanceFieldBoundary2D.TrueDistance : DistanceFieldBoundary2D.MultiChannel,
@@ -456,12 +564,12 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
             canvas.FillPath(glyph.Shape.Outline, selected, glyph.Shape.Rule);
         }
 
-        id = _packets.Create(canvas.End(), ready ? asset!.Page : null);
+        id = _packets.Create(EndDrawing(canvas), ready ? asset!.Page : null);
         _ids.Add(packetKey, id);
         return id;
     }
 
-    private sealed record PacketKey(object Asset, object Paint, float Radius, int Pass);
+    private readonly record struct PacketKey(object Source, int Scalar, SRgba<float> Color, float Radius, int Pass, GlyphRunStyle2D? PathStyle = null);
 
     private sealed record Recording(DrawingPacketId2D[] Ids, DrawList2D Content);
 

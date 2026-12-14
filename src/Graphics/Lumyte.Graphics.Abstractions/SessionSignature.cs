@@ -93,7 +93,7 @@ internal sealed class SessionSignatureBuilder : IDisposable
 
     internal void Add(ArgumentTableBindingLimits limits)
     {
-        Add("argument-limits/v1");
+        Add("argument-limits/v2");
         Add(limits.TextureSlots);
         Add(limits.SamplerSlots);
         Add(limits.BufferSlots);
@@ -107,6 +107,7 @@ internal sealed class SessionSignatureBuilder : IDisposable
         Add(limits.ReservedBindings);
         Add(limits.TextureBindingWeight);
         Add(limits.SamplerBindingWeight);
+        Add(limits.UsesBufferDeviceAddresses);
         Add(limits.BufferBindingWeight);
         Add(limits.ColorAttachmentBindingWeight);
         Add(limits.MaximumBufferRangeBytes);

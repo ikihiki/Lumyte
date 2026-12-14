@@ -39,6 +39,8 @@ internal sealed class RetainedFrameFixture
 
     internal int ReleaseAttempts { get; private set; }
 
+    internal static IGraphicDevice CreatePreviewDevice(IGraphicsQueue queue) => new Device(queue);
+
     internal void Record()
     {
         Frame.RetainedRecorded = true;
@@ -47,10 +49,23 @@ internal sealed class RetainedFrameFixture
 
     internal void Submit(IGraphicsSubmission submission)
     {
-        Frame.SubmissionAttempted = true;
         Commands.Submit();
         Frame.Submission = submission;
         Prepared.AttachSubmission(submission);
+    }
+
+    internal sealed class FailingQueue : IGraphicsQueue
+    {
+        internal TestCommands? Commands { get; private set; }
+
+        public IGraphicsSubmission Submit(IReadOnlyList<IGraphicsCommandBuffer> commandBuffers)
+        {
+            Commands = Assert.IsType<TestCommands>(Assert.Single(commandBuffers));
+            Commands.Submit();
+            throw new ArithmeticException("native submit");
+        }
+
+        public IGraphicsSubmission Submit(QueueSubmitDesc desc) => Submit(desc.CommandBuffers);
     }
 
     internal sealed class TestCommands : IGraphicsCommandBuffer
@@ -107,6 +122,8 @@ internal sealed class RetainedFrameFixture
         }
 
         internal void Submit() => State = CommandBufferState.Submitted;
+
+        internal void Complete() => State = CommandBufferState.Completed;
     }
 
     private sealed class View : IGraphicsTextureView
@@ -120,7 +137,7 @@ internal sealed class RetainedFrameFixture
         }
     }
 
-    private sealed class Device : IGraphicDevice
+    private sealed class Device(IGraphicsQueue? queue = null) : IGraphicDevice
     {
         public event EventHandler<GraphicsDeviceLostEventArgs>? DeviceLost
         {
@@ -139,7 +156,7 @@ internal sealed class RetainedFrameFixture
 
         public DeviceCaps Caps { get; } = new() { MaxTextureDimension2D = 4096 };
 
-        public IGraphicsQueue Queue => throw new InvalidOperationException("Drawing preparation must not access the queue.");
+        public IGraphicsQueue Queue => queue ?? throw new InvalidOperationException("Drawing preparation must not access the queue.");
 
         public ValueTask WaitForRetirementAsync(CancellationToken cancellationToken = default) => throw new InvalidOperationException("Drawing preparation must not wait for device retirement.");
 

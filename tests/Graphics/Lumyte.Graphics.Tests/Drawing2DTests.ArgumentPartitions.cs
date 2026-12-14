@@ -117,7 +117,7 @@ public sealed partial class Drawing2DTests
         try
         {
             commands.AssertOwners(device.Tables, views);
-            bool instanced = device.Caps.ShaderTarget == ShaderTarget.SpirV;
+            bool instanced = device.Caps.SupportsOrderedInstanceBlending && device.Caps.SupportsNonUniformTextureIndexing;
             Assert.Equal(instanced ? 3 : 10, commands.Roots.Count);
             Assert.Equal(3, commands.Roots.Select(root => root.Table).Distinct().Count());
             for (int x = 0; x < commands.Roots.Count; x++)
@@ -178,7 +178,7 @@ public sealed partial class Drawing2DTests
             Assert.Equal(6, commands.Roots.Select(root => root.Table).Distinct().Count());
 
             // Background, image pages, effect sampling and compositor retain isolated scopes.
-            bool instanced = device.Caps.ShaderTarget == ShaderTarget.SpirV;
+            bool instanced = device.Caps.SupportsOrderedInstanceBlending && device.Caps.SupportsNonUniformTextureIndexing;
             Assert.Equal(instanced ? 6 : 13, commands.Roots.Count);
             Assert.Same(device.Tables[0].Table, commands.Roots[0].Table);
             for (int x = 0; x < (instanced ? 3 : 10); x++)

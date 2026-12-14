@@ -8,6 +8,27 @@ namespace Lumyte.Graphics.Drawing2D.Tests;
 /// <summary>Verifies the outline drawing route used by shaped text.</summary>
 public sealed class PathFillTests
 {
+    /// <summary>Reusing a builder resets the current contour and preserves previous snapshots.</summary>
+    [Fact]
+    public void ClearStartsAnIndependentPath()
+    {
+        var builder = new PathBuilder2D();
+        builder.MoveTo(Vector2.Zero);
+        builder.LineTo(Vector2.One);
+        Path2D first = builder.Build();
+
+        builder.Clear();
+        Assert.Throws<InvalidOperationException>(() => builder.LineTo(Vector2.Zero));
+        builder.MoveTo(Vector2.UnitY);
+        builder.LineTo(Vector2.UnitX);
+        Path2D second = builder.Build();
+
+        Assert.Equal(2, first.Segments.Count);
+        Assert.Equal(Vector2.One, first.Segments[1].P0);
+        Assert.Equal(2, second.Segments.Count);
+        Assert.Equal(Vector2.UnitX, second.Segments[1].P0);
+    }
+
     /// <summary>Invalid fills do not append commands, and fills retain independent state and contour snapshots.</summary>
     [Fact]
     public void RecordingCapturesPathsAndRejectsInvalidRulesTransactionally()

@@ -28,7 +28,7 @@ public sealed class DrawRecordTests
             foreach (string stage in new[] { "vertex", "fragment" })
             {
                 var artifact = ShaderArtifact.LoadEmbedded(typeof(Renderer2D).Assembly, "Lumyte.Drawing2D.draw-records" + variant + "-" + stage + ".lshader");
-                DrawRecordAbi2D.Validate(artifact, target, mode);
+                DrawRecordAbi2D.Validate(artifact, new DeviceCaps { ShaderTarget = target }, mode);
                 var layout = ShaderDataLayout.Data(artifact, target, "DrawRecord2D");
                 DrawRecord2D recordProbe = default;
                 layout.ValidateTransferLayout(96, ShaderTransfer.Fields(in recordProbe), "DrawRecord2D");

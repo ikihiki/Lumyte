@@ -147,7 +147,7 @@ public sealed class SparseRecordStorageTests
     [InlineData(3)]
     public async Task EqualIndependentGradientsShareAtExactPhysicalLimitAsync(int change)
     {
-        var device = new ProfilingDevice { Caps = new() { ShaderTarget = ShaderTarget.SpirV, MaxBufferSize = 192 } };
+        var device = new ProfilingDevice { Caps = new() { ShaderTarget = ShaderTarget.SpirV, SupportsOrderedInstanceBlending = true, MaxBufferSize = 192 } };
         using var renderer = new Renderer2D(device, DrawingCommandRenderers2D.CreateDefault());
         using var texture = new DispatchTexture();
         using IGraphicsTextureView target = texture.CreateView();

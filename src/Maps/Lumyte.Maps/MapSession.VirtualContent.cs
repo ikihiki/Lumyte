@@ -33,44 +33,34 @@ public sealed partial class MapSession
     /// <summary>Gets visible definitions rejected by the preparation budget.</summary>
     public int VirtualBudgetLimitedContents => _virtualContents?.Count(VirtualItemState.BudgetLimited, visibleOnly: true) ?? 0;
 
-    private bool UsesVirtualContent => _options.VirtualizeDrawingContent && (_spatial || _options.SelectVisibleTiles)
+    private bool UsesVirtualContent => !HasTileViewport && _options.VirtualizeDrawingContent && (_spatial || _options.SelectVisibleTiles)
         && _options.MaxRetainedDrawingCpuBytes >= 8192;
 
     private long LegacyDrawingLimit => UsesVirtualContent ? _options.MaxRetainedDrawingCpuBytes / 4 : _options.MaxRetainedDrawingCpuBytes;
 
     private VirtualView CurrentVirtualView()
     {
-        (double x, double y) = Camera.Project();
-        double world = 512 * Math.Pow(2, Camera.Zoom);
-        double margin = LabelVisibilityMargin;
-        var visible = new VirtualBounds(
-            x - (((_viewport.X / 2.0) + margin) / world),
-            y - (((_viewport.Y / 2.0) + margin) / world),
-            (_viewport.X + (2 * margin)) / world,
-            (_viewport.Y + (2 * margin)) / world);
+        VirtualBounds visible = MapTileLayout.Viewport(Camera, _viewport, 0, LabelVisibilityMargin);
         double tile = 1.0 / (1 << SourceZoom);
-        VirtualBounds preload = visible.Inflate(tile * _options.PrefetchRadius, tile * _options.PrefetchRadius);
-        return new(visible, preload, preload.Inflate(tile, tile));
-    }
-
-    private VirtualBounds VirtualTileBounds(MapTileId id)
-    {
-        (double x, _) = Camera.Project();
-        double size = 1.0 / (1 << id.Zoom);
-        double left = id.X * size;
-        left += Math.Round(x - (left + (size / 2)));
-        return new(left, id.Y * size, size, size);
+        double preload = tile * _options.PrefetchRadius;
+        return new VirtualScrollRanges(preload, preload, preload + tile, preload + tile).CreateView(visible);
     }
 
     private void AdvanceVirtualContent()
     {
-        if (!UsesVirtualContent || _stopping || _viewport.X <= 0 || _viewport.Y <= 0)
+        if (!_options.VirtualizeDrawingContent || (!_spatial && !_options.SelectVisibleTiles) || _stopping || _viewport.X <= 0 || _viewport.Y <= 0)
         {
             if (_stopping)
             {
                 _virtualContents?.Dispose();
             }
 
+            return;
+        }
+
+        if (!UsesVirtualContent)
+        {
+            _virtualObservedRevision = DisplayRevision;
             return;
         }
 
@@ -90,13 +80,6 @@ public sealed partial class MapSession
         if (_virtualObservedRevision != DisplayRevision)
         {
             VirtualView view = CurrentVirtualView();
-            _virtualPrefetch.Clear();
-            foreach (Entry entry in _entries.Where(entry => !entry.Retiring && entry.Id.Zoom == SourceZoom && !IsVisible(entry.Id)
-                && VirtualTileBounds(entry.Id).Intersects(view.Preload)).OrderBy(entry => DistanceToCamera(entry.Id)).Take(_options.MaxPrefetchTiles))
-            {
-                _virtualPrefetch.Add(entry.Id);
-            }
-
             var items = new List<VirtualItem<DrawingKey>>();
             var sources = new Dictionary<DrawingKey, (Entry Entry, MapStyleLayer Paint)>();
             long order = 0;
@@ -118,15 +101,18 @@ public sealed partial class MapSession
                     if (sources.TryAdd(key, (entry, paint)) && entry.Id.Zoom <= SourceZoom && entry.Id.Zoom >= SourceZoom - _options.MaxFallbackDepth
                         && (paint.Rule is not { } rule || (Camera.Zoom >= rule.MinZoom && Camera.Zoom < rule.MaxZoom)))
                     {
-                        items.Add(new(key, 0, VirtualTileBounds(entry.Id), order++));
+                        items.Add(new(key, 0, MapTileLayout.TileBounds(entry.Id, view.Visible, 0), order++));
                     }
                 }
             }
 
             // Drop keys tied to released tile generations before their resource ownership is returned.
-            foreach (DrawingKey obsolete in _virtualLayout!.Sources.Keys.Except(sources.Keys).ToArray())
+            foreach (DrawingKey previous in _virtualLayout!.Sources.Keys)
             {
-                _virtualContents.Remove(obsolete);
+                if (!sources.ContainsKey(previous))
+                {
+                    _virtualContents.Remove(previous);
+                }
             }
 
             _virtualLayout.Set(items, sources);
@@ -134,7 +120,7 @@ public sealed partial class MapSession
             _virtualObservedRevision = DisplayRevision;
         }
 
-        _virtualContents.AdvanceAsync(TimeSpan.FromMilliseconds(2)).GetAwaiter().GetResult();
+        _virtualContents.Advance(TimeSpan.FromMilliseconds(2));
     }
 
     private void OnVirtualContentChanged()
@@ -160,9 +146,12 @@ public sealed partial class MapSession
     {
         if (_virtualLayout is not null && entry.Lease is not null)
         {
-            foreach (DrawingKey key in _virtualLayout.Sources.Keys.Where(key => ReferenceEquals(key.Source, entry.Lease.Value)).ToArray())
+            foreach (DrawingKey key in _virtualLayout.Sources.Keys)
             {
-                _virtualContents!.Remove(key);
+                if (ReferenceEquals(key.Source, entry.Lease.Value))
+                {
+                    _virtualContents!.Remove(key);
+                }
             }
         }
 
@@ -227,7 +216,11 @@ public sealed partial class MapSession
                             && (paint.Stroke is null ? feature.GeometryType == MapGeometryType.Polygon
                                 : feature.GeometryType == MapGeometryType.LineString || (feature.GeometryType == MapGeometryType.Polygon && paint.Rule?.GeometryType == MapGeometryType.Polygon)))
                         {
-                            bytes += 4096 + (feature.Paths.Sum(path => (long)path.Points.Length + 1) * 512);
+                            bytes += 4096;
+                            foreach (MapTilePath contour in feature.Paths)
+                            {
+                                bytes += (contour.Points.Length + 1L) * 512;
+                            }
                         }
                     }
                 }

@@ -182,7 +182,7 @@ internal static class OpenFreeMapSample
 
         bool rich = detail != MapDetail.Base || detailComparison is not null;
         string schema = rich ? MapTileSchemaIds.OpenMapTilesCartography : MvtDecoder.OpenMapTilesSchemaId;
-        var labels = new OnlineLabelCatalog(engine, family, schema);
+        var labels = new OnlineLabelCatalog(engine, family, schema) { UseTileLabels = sceneViewport };
         string? profileCatalog = sceneProfile is not null ? Environment.GetEnvironmentVariable("LUMYTE_MAP_PROFILE_CATALOG") : null;
         if (profileCatalog is not null && File.Exists(profileCatalog))
         {
@@ -225,8 +225,6 @@ internal static class OpenFreeMapSample
             {
                 throw new ArgumentException("--scene-viewport requires desktop and the standard renderer, without --fill-method or --stroke-method.");
             }
-
-            Lumyte.UI.Application.UiHostPresenter.PreviewFactory = device => new MapSceneDesktopPreview(device, () => content?.Context is { } context ? (content.Map, context.Automation) : null);
         }
 
         builder.UseContent(services => content = new OnlineContent(services.GetRequiredService<ResourceManager>(), registration, endpoints.Keys.ToArray(), text, initialized, labels, detail, rich, drawingCpuBytes, fillMethod == FillMethod2D.GpuScanline && Environment.GetEnvironmentVariable("LUMYTE_PROGRESSIVE_DRAWING") != "0", sceneProfile is not null || sceneViewport));
@@ -333,14 +331,17 @@ internal static class OpenFreeMapSample
 
                 if (navigationCheck is not null)
                 {
-                    await MapNavigationCheck.RunAsync(ready.Context.Automation, ready.Map, page, WaitForTilesAsync, navigationCheck, deadline.Token, fillMethod == FillMethod2D.GpuScanline ? () => FillMethodDesktopPreview.WaitForSettledAsync(deadline.Token) : null);
+                    Func<Task>? waitForDrawing = sceneViewport
+                        ? () => ready.Diagnostics.WaitForGlyphsSettledAsync(deadline.Token)
+                        : fillMethod == FillMethod2D.GpuScanline ? () => FillMethodDesktopPreview.WaitForSettledAsync(deadline.Token) : null;
+                    await MapNavigationCheck.RunAsync(ready.Context.Automation, ready.Map, page, WaitForTilesAsync, navigationCheck, deadline.Token, waitForDrawing, ready.Diagnostics);
                 }
 
                 if (profileInput is not null)
                 {
                     if (sceneViewport)
                     {
-                        await MapSceneDesktopPreview.WaitForGlyphsSettledAsync(deadline.Token);
+                        await ready.Diagnostics.WaitForGlyphsSettledAsync(deadline.Token);
                     }
 
                     await MapInputProfile.RunAsync(ready.Context.Automation, () => ready.Map.Camera, profileInput, deadline.Token);
@@ -373,6 +374,10 @@ internal static class OpenFreeMapSample
                         await FillMethodDesktopPreview.WaitForSettledAsync(deadline.Token);
                         Console.WriteLine($"fill-preview settled: {FillMethodDesktopPreview.IsSettled}");
                     }
+                    else if (desktop && sceneViewport)
+                    {
+                        await ready.Diagnostics.WaitForGlyphsSettledAsync(deadline.Token);
+                    }
 
                     byte[] png;
                     if (offscreen)
@@ -389,7 +394,14 @@ internal static class OpenFreeMapSample
                     await File.WriteAllBytesAsync(screenshot, png, deadline.Token);
                 }
 
-                await app.Dispatcher.InvokeAsync(() => Console.WriteLine($"OpenFreeMap live tiles ready: {ready.Map.ReadyVisibleTiles}/{ready.Map.VisibleTiles.Count}; pan and wheel verified; camera={ready.Map.Camera}; labels={ready.Map.LastRecordedLabels}; names={labels.PreparedNames}; drawingContents={ready.Map.ReadyDrawingContents}; drawingCpuBytes={ready.Map.RetainedDrawingCpuBytes}; drawingBuilds={ready.Map.PendingDrawingBuilds}; drawingError={ready.Map.DrawingBuildError?.Message}; {(desktop ? "desktop GPU" : offscreen ? "wgpu offscreen GPU, no presentation" : "headless record-only")}."), deadline.Token);
+                await app.Dispatcher.InvokeAsync(
+                    () =>
+                    {
+                        string drawing = sceneViewport ? ready.Diagnostics.TileDiagnostics()
+                            : $"labels={ready.Map.LastRecordedLabels}; names={labels.PreparedNames}; drawingContents={ready.Map.ReadyDrawingContents}; drawingCpuBytes={ready.Map.RetainedDrawingCpuBytes}; drawingBuilds={ready.Map.PendingDrawingBuilds}; drawingError={ready.Map.DrawingBuildError?.Message}";
+                        Console.WriteLine($"OpenFreeMap live tiles ready: {ready.Map.ReadyVisibleTiles}/{ready.Map.VisibleTiles.Count}; pan and wheel verified; camera={ready.Map.Camera}; {drawing}; {(desktop ? "desktop GPU" : offscreen ? "wgpu offscreen GPU, no presentation" : "headless record-only")}.");
+                    },
+                    deadline.Token);
                 if (!keepOpen)
                 {
                     await app.StopAsync();
@@ -415,7 +427,10 @@ internal static class OpenFreeMapSample
         finally
         {
             await app.StopAsync();
-            Lumyte.UI.Application.UiHostPresenter.PreviewFactory = null;
+            if (desktop && (fillMethod is not null || strokeMethod is not null))
+            {
+                Lumyte.UI.Application.UiHostPresenter.PreviewFactory = null;
+            }
         }
     }
 
@@ -532,7 +547,21 @@ internal static class OpenFreeMapSample
             _sceneRendering = sceneRendering;
 
             (_labels, Detail, _rich) = (labels, detail, rich);
-            Map = new(resources, new OnlineTileSet(registration), labels.Style(detail), new MapSessionOptions { VirtualizeDrawingContent = !sceneRendering && Environment.GetEnvironmentVariable("LUMYTE_VIRTUAL_SCROLL") != "0", DeferUnpreparedTileDrawing = !sceneRendering && deferTileDrawing, SelectVisibleTiles = true, MaxResidentTiles = 75, MaxPendingTiles = 75, MaxRetainedDrawingCpuBytes = sceneRendering ? 0 : drawingCpuBytes, MaxResidentCpuBytes = rich ? 2L * 1024 * 1024 * 1024 : 512 * 1024 * 1024, MaxRecordingCpuBytes = rich ? 2L * 1024 * 1024 * 1024 : 512 * 1024 * 1024, MaxLabelCandidates = 65536, MaxLabels = 512 }, tiles);
+            var options = new MapSessionOptions
+            {
+                VirtualizeDrawingContent = (!sceneRendering || labels.UseTileLabels) && Environment.GetEnvironmentVariable("LUMYTE_VIRTUAL_SCROLL") != "0",
+                DeferUnpreparedTileDrawing = !sceneRendering && deferTileDrawing,
+                SelectVisibleTiles = true,
+                MaxResidentTiles = 75,
+                MaxPendingTiles = 75,
+                MaxPrefetchTiles = labels.UseTileLabels ? 16 : 8,
+                MaxRetainedDrawingCpuBytes = sceneRendering ? 0 : drawingCpuBytes,
+                MaxResidentCpuBytes = rich ? 2L * 1024 * 1024 * 1024 : 512 * 1024 * 1024,
+                MaxRecordingCpuBytes = rich ? 2L * 1024 * 1024 * 1024 : 512 * 1024 * 1024,
+                MaxLabelCandidates = 65536,
+                MaxLabels = 512,
+            };
+            Map = new(resources, new OnlineTileSet(registration), labels.Style(detail), options, tiles);
             Map.SetCamera(new(139.7671, 35.6812, 14));
         }
 
@@ -543,6 +572,8 @@ internal static class OpenFreeMapSample
         public MapDetail Detail { get; private set; }
 
         public bool IsStopped => Map.IsStopped;
+
+        internal MapSceneDiagnostics Diagnostics { get; } = new();
 
         public bool IsReady()
         {
@@ -567,10 +598,28 @@ internal static class OpenFreeMapSample
 
             controls.Children.Initialize(buttons.ToArray());
 
+            bool tiled = _labels.UseTileLabels && Diagnostics.Variant != "ChromeOnly";
+            var view = new MapView
+            {
+                Session = Map,
+                Rendering = tiled ? MapRenderingMode.Tiled : _sceneRendering ? MapRenderingMode.External : MapRenderingMode.Canvas,
+                TileLayer = tiled ? new() { CreatePipeline = () => MapTextRendering.Builder(), FrameCompleted = Diagnostics.Record } : null,
+                ClipToBounds = true,
+                TestId = "map",
+            };
+            if (tiled && Diagnostics.Variant == "MapOnly")
+            {
+                await context.View.SetInitialRootAsync(
+                    Grid(rows: new UiGridTrack[] { new(28), new(_rich ? 32 : 0), new(1, true), new(28) })[SizedBox(with: [Grid.Cell(row: 2)])[view]],
+                    cancellationToken);
+                _initialized.TrySetResult();
+                return;
+            }
+
             Lumyte.UI.Compose.Definitions.Grid root = Grid(rows: new UiGridTrack[] { new(28), new(_rich ? 32 : 0), new(1, true), new(28) })[
                 Text(value: _rich ? "TOKYO | Drag to pan • Wheel to zoom | 表示密度をボタンで切り替え" : "TOKYO  |  Drag to pan • Wheel to zoom  |  Bounded demo, zoom 12–14; no place labels", layoutProvider: _text, with: [Grid.Cell()]),
                 controls,
-                SizedBox(with: [Grid.Cell(row: 2)])[new MapView { Session = Map, RecordDrawing = !_sceneRendering, ClipToBounds = true, TestId = "map" }],
+                SizedBox(with: [Grid.Cell(row: 2)])[view],
                 Text(value: "OpenFreeMap | © OpenMapTiles | © OpenStreetMap contributors — openstreetmap.org/copyright", layoutProvider: _text, with: [Grid.Cell(row: 3)])];
             Lumyte.UI.Compose.Definitions.Panel screen = Panel()[Rectangle(fill: new SRgba<float>(0.98f, 0.98f, 0.97f, 1)), root];
             await context.View.SetInitialRootAsync(screen, cancellationToken);
@@ -580,7 +629,7 @@ internal static class OpenFreeMapSample
         public void Advance()
         {
             Map.Advance();
-            if (!_stopping && _labels.Prepare() && Detail is MapDetail.Labels or MapDetail.Dense)
+            if (!_stopping && _labels.Advance() && Detail is MapDetail.Labels or MapDetail.Dense)
             {
                 Map.SetStyle(_labels.Style(Detail));
             }
@@ -590,7 +639,7 @@ internal static class OpenFreeMapSample
         {
             Detail = detail;
             Map.SetStyle(_labels.Style(detail));
-            Console.WriteLine($"map-detail: {detail}, prepared names={_labels.PreparedNames}, pending={_labels.PendingNames}");
+            Console.WriteLine(_labels.UseTileLabels ? $"map-detail: {detail}, tile-local labels" : $"map-detail: {detail}, prepared names={_labels.PreparedNames}, pending={_labels.PendingNames}");
         }
 
         public void BeginStop()
@@ -599,7 +648,11 @@ internal static class OpenFreeMapSample
             Map.BeginStop();
         }
 
-        public ValueTask RetireAsync() => Map.DisposeAsync();
+        public async ValueTask RetireAsync()
+        {
+            await _labels.RetireAsync();
+            await Map.DisposeAsync();
+        }
 
         public ValueTask ReleaseAsync() => ValueTask.CompletedTask;
 

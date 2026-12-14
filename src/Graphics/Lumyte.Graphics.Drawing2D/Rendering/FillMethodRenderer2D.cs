@@ -656,7 +656,7 @@ internal sealed partial class FillMethodRenderer2D : IDisposable
                 GeometryCount += edges.Length;
 
                 // Row descriptors are written once at the end of their ordered batch.
-                var candidates = new List<uint>?[retained is null ? (int)tight.W : 0];
+                List<uint>?[] candidates = retained is null ? new List<uint>?[(int)tight.W] : [];
                 for (int index = 0; retained is null && index < edges.Length; index++)
                 {
                     Vector4 edge = edges[index];
@@ -719,35 +719,50 @@ internal sealed partial class FillMethodRenderer2D : IDisposable
                     }
 
                     int first = retained is null ? data.Count : data.Count * 4;
-                    List<uint>? row;
-                    ScanlineGeometryCache2D.Row? cachedRow = retained is null ? null : _scanlineGeometry!.GetRow(retained, y, transform.M32, retainedRow);
-                    if (cachedRow is not null)
+                    List<uint>? row = null;
+                    ScanlineGeometryCache2D.Row? cachedRow = retained is null ? null : _scanlineGeometry!.GetRow(retained, y, transform.M32, retainedRow, (int)tight.W);
+                    if (cachedRow is { } cached)
                     {
-                        first = cachedRow.First | int.MinValue;
-                        row = null;
+                        first = cached.First | int.MinValue;
                     }
                     else if (retained is not null)
                     {
                         retainedRow.Clear();
                         retained.Candidates(y, y + 1, transform.M32, retainedRow);
                         row = retainedRow;
-                        for (int index = 0; index < row.Count; index += 4)
-                        {
-                            data.Add(Bits(row[index], index + 1 < row.Count ? row[index + 1] : 0, index + 2 < row.Count ? row[index + 2] : 0, index + 3 < row.Count ? row[index + 3] : 0));
-                        }
                     }
-                    else if ((row = candidates[y - (int)tight.Y]) is not null)
+                    else
                     {
-                        foreach (uint edge in row)
-                        {
-                            data.Add(Bits(edge, 0, 0, 0));
-                        }
+                        row = candidates[y - (int)tight.Y];
                     }
 
+                    uint shapeAndRule = ((uint)shape * 2) + (fill.Rule == FillRule2D.EvenOdd ? 1u : 0u);
                     int count = cachedRow?.Count ?? row?.Count ?? 0, padded = 1;
                     if (count > 2048)
                     {
-                        throw new NotSupportedException("GPU scanline comparison supports at most 2048 candidate edges per physical row.");
+                        int masks = data.Count;
+                        FillExperimentGeometry2D.AppendDenseRowMasks(data, retained is null ? data : _scanlineGeometry!.Data, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(row), retained is null ? Vector2.Zero : transform.Translation, tight, bounds, y, fill.Rule);
+                        _rowBuckets[0].Add(Bits(shapeAndRule, (uint)y, (uint)masks, uint.MaxValue));
+                        Candidates += count;
+                        continue;
+                    }
+
+                    if (row is not null)
+                    {
+                        if (retained is not null)
+                        {
+                            for (int index = 0; index < row.Count; index += 4)
+                            {
+                                data.Add(Bits(row[index], index + 1 < row.Count ? row[index + 1] : 0, index + 2 < row.Count ? row[index + 2] : 0, index + 3 < row.Count ? row[index + 3] : 0));
+                            }
+                        }
+                        else
+                        {
+                            foreach (uint edge in row)
+                            {
+                                data.Add(Bits(edge, 0, 0, 0));
+                            }
+                        }
                     }
 
                     while (padded < count)
@@ -756,7 +771,7 @@ internal sealed partial class FillMethodRenderer2D : IDisposable
                     }
 
                     Candidates += count;
-                    _rowBuckets[BitOperations.Log2((uint)padded)].Add(Bits(((uint)shape * 2) + (fill.Rule == FillRule2D.EvenOdd ? 1u : 0u), (uint)y, (uint)first, (uint)count));
+                    _rowBuckets[BitOperations.Log2((uint)padded)].Add(Bits(shapeAndRule, (uint)y, (uint)first, (uint)count));
                 }
 
                 ScanlineGroup[]? descriptors = _batchScanline ? null : AppendRows();
@@ -1175,7 +1190,7 @@ internal sealed partial class FillMethodRenderer2D : IDisposable
 
     private IRenderEncoder OutputPass(IGraphicsCommandBuffer commands) => commands.BeginRenderPass(new() { Label = "drawing2d.fill-resolve", ColorAttachments = [new() { View = _frameOutputView ?? _capture.View, LoadOp = AttachmentLoadOp.Load, StoreOp = AttachmentStoreOp.Store }] });
 
-    private IGraphicsShader Shader(string name) => Own(_device.CreateShader(ShaderArtifact.LoadEmbedded(typeof(Renderer2D).Assembly, $"Lumyte.Drawing2D.{name}.lshader")));
+    private IGraphicsShader Shader(string name) => Own(_device.CreateShader(DrawingShaders2D.Get(name)));
 
     private IGraphicsPipeline Pipeline(string vertex, string fragment) => Own(_device.CreateGraphicsPipeline(new() { VertexShader = Shader(vertex), FragmentShader = Shader(fragment) }));
 

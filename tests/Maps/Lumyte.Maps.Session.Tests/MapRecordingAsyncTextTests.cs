@@ -11,10 +11,13 @@ namespace Lumyte.Maps.Session.Tests;
 /// <summary>Checks map placeholders and retained zoom transitions with delayed text assets.</summary>
 public sealed partial class MapRecordingTests
 {
-    /// <summary>Cold labels use icons; zoom keeps old nodes until complete new assets can be published.</summary>
+    /// <summary>Progressive labels use icons, while complete viewports publish the prepared text together.</summary>
     /// <returns>The asynchronous map publication assertions.</returns>
-    [Fact]
-    public async Task SceneTextWaitsWithoutRecordingColdGlyphPathsAsync()
+    /// <param name="requireComplete">Whether the viewport waits for all required assets.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SceneTextWaitsWithoutRecordingColdGlyphPathsAsync(bool requireComplete)
     {
         var builder = new PathBuilder2D();
         builder.MoveTo(new(0, 0));
@@ -33,15 +36,27 @@ public sealed partial class MapRecordingTests
         await using var manager = new ResourceManager("async-labels", new Source(), [new Stage(false)], memory, new Runtime());
         await using var map = new MapSession(manager, new Tiles(0, 2), style, new(), [new(0, 0, 0)]);
         map.SetViewport(new(128, 128));
-        await AdoptCountAsync(map, 1);
         using var device = new CpuGraphicsDevice();
         await using var text = new TextDrawingContext2D(device, new() { MaxCellSize = 32 });
-        using var drawing = new MapDrawingScene2D(map) { TextContext = text };
+        using var drawing = new MapDrawingScene2D(map) { TextContext = text, RequireCompleteViewport = requireComplete };
+        if (requireComplete)
+        {
+            drawing.Update();
+            Assert.False(drawing.IsMapPresentationReady);
+            Assert.Empty(drawing.LabelNodes);
+        }
+
+        await AdoptCountAsync(map, 1);
         await UpdateSceneAsync(drawing);
         Assert.True(drawing.PendingTextLabels > 0);
-        Assert.True(drawing.IsMapPresentationReady);
-        using (DrawingSceneReadLease2D read = drawing.Scene.Borrow())
+        Assert.Equal(!requireComplete, drawing.IsMapPresentationReady);
+        if (requireComplete)
         {
+            Assert.Empty(drawing.LabelNodes);
+        }
+        else
+        {
+            using DrawingSceneReadLease2D read = drawing.Scene.Borrow();
             Assert.All(((IDrawingSceneSource2D)read).Entries.Where(entry => drawing.LabelNodes.Contains(entry.Node)), entry =>
             {
                 Assert.Equal(2, entry.Content.Commands.Count);
@@ -58,6 +73,7 @@ public sealed partial class MapRecordingTests
         }
 
         Assert.Equal(0, drawing.PendingTextLabels);
+        Assert.True(drawing.IsMapPresentationReady);
         DrawingNodeId2D[] previous = drawing.LabelNodes.ToArray();
         Assert.NotEmpty(previous);
         drawing.TextPhysicalScale = 2;

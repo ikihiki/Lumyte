@@ -168,14 +168,34 @@ public sealed partial class UiApplication
         }
 
         Entry? root = _entries.Values.FirstOrDefault(candidate => ReferenceEquals(candidate.Native, entry.Root));
+        if (root?.Submitted is { } submitted)
+        {
+            await FinishDrawingAsync(submitted, root.SubmittedProfileKey);
+            if (root.Submitted == submitted)
+            {
+                entry.Root.Source.CompleteSubmittedFrame(submitted.IsCompletedSuccessfully && submitted.Result);
+                root.Submitted = null;
+            }
+        }
+
         if (root?.Drawing is { } drawing)
+        {
+            await FinishDrawingAsync(drawing, root.DrawingProfileKey);
+            if (root.Drawing == drawing)
+            {
+                entry.Root.Source.CompleteFrame(drawing.IsCompletedSuccessfully && drawing.Result);
+                root.Drawing = null;
+            }
+        }
+
+        async ValueTask FinishDrawingAsync(Task<bool> pending, UiApplicationProfiling.Key key)
         {
             try
             {
-                using UiApplicationProfiling.Scope? waitProfile = UiApplicationProfiling.Begin(26, root.DrawingProfileKey);
+                using UiApplicationProfiling.Scope? waitProfile = UiApplicationProfiling.Begin(26, key);
                 try
                 {
-                    await drawing;
+                    await pending;
                 }
                 catch (Exception error)
                 {
@@ -186,11 +206,6 @@ public sealed partial class UiApplication
             catch (Exception error)
             {
                 RecordFailure(error);
-            }
-            finally
-            {
-                entry.Root.Source.CompleteFrame(drawing.IsCompletedSuccessfully && drawing.Result);
-                root.Drawing = null;
             }
         }
 
