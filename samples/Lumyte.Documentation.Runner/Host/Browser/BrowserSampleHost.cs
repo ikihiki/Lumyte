@@ -7,7 +7,7 @@ namespace Lumyte.Documentation.Runner;
 [SupportedOSPlatform("browser")]
 internal static class BrowserSampleHost
 {
-    internal static async Task StartAsync()
+    internal static async Task StartAsync(string[] arguments)
     {
         string key = JSHost.GlobalThis.GetPropertyAsString("lumyteDocumentationKey")
             ?? throw new ArgumentException("No documented sample ID supplied.");
@@ -23,7 +23,7 @@ internal static class BrowserSampleHost
             return;
         }
 
-        int exitCode = await global::Lumyte.Documentation.Examples.SampleProgramCatalog.RunAsync(key, []);
+        int exitCode = await global::Lumyte.Documentation.Examples.SampleProgramCatalog.RunAsync(key, arguments);
         if (exitCode != 0)
         {
             throw new InvalidOperationException("Browser sample failed: " + exitCode);

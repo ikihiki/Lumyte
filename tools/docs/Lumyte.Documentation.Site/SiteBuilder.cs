@@ -307,6 +307,13 @@ public static class SiteBuilder
     private static string PublishedRoute(string source)
     {
         string relative = source.Substring("docs/".Length);
+
+        // The static publisher reserves "functions" for server-side code.
+        if (relative == "features/ui/functions.md")
+        {
+            return "features/ui/function-components/index.html";
+        }
+
         return relative.EndsWith("/README.md", StringComparison.Ordinal)
             ? relative.Substring(0, relative.Length - "README.md".Length) + "index.html"
             : relative == "README.md" ? "index.html" : relative.Substring(0, relative.Length - ".md".Length) + "/index.html";
@@ -355,6 +362,24 @@ public static class SiteBuilder
             if (Directory.Exists(entry))
             {
                 CopyTree(entry, destination);
+            }
+            else if (Path.GetExtension(entry) is ".txt" or ".md")
+            {
+                // Retain all license text while matching the trusted publisher's
+                // existing HTML-only document policy (also used for PR previews).
+                string title = System.Net.WebUtility.HtmlEncode(Path.GetFileName(entry));
+                string text = System.Net.WebUtility.HtmlEncode(File.ReadAllText(entry));
+                string html = "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>" + title
+                    + "</title><main><h1>" + title + "</h1><pre>" + text + "</pre></main></html>";
+                File.WriteAllText(destination + ".html", html);
+            }
+            else if ((Path.GetExtension(entry) is ".gz" or ".br")
+                && (Path.GetExtension(Path.ChangeExtension(entry, null)) is ".txt" or ".md")
+                && File.Exists(Path.ChangeExtension(entry, null)))
+            {
+                // The uncompressed notice is retained as escaped HTML above;
+                // its optional precompressed original must not bypass that policy.
+                continue;
             }
             else
             {

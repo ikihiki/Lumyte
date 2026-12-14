@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using Lumyte.Documentation.Examples;
 using Xunit;
 
@@ -72,6 +73,11 @@ public sealed class RunnerTests
         }
 
         Assert.NotNull(root);
+        var solution = XDocument.Load(Path.Combine(root.FullName, "Lumyte.slnx"));
+        string? sampleProject = Assert.Single(
+            solution.Descendants("Project").Select(project => (string?)project.Attribute("Path")),
+            path => path is not null && path.StartsWith("samples/", StringComparison.Ordinal));
+        Assert.Equal("samples/Lumyte.Documentation.Runner/Lumyte.Documentation.Runner.csproj", sampleProject);
         foreach (string file in new[] { "build/Build.Samples.cs", "build/Build.UI.cs", "build/Build.Validation.cs", "docs/samples.md" })
         {
             MatchCollection ids = Regex.Matches(File.ReadAllText(Path.Combine(root.FullName, file)), @"features/[A-Za-z0-9/.-]+\.md#[a-z0-9-]+");

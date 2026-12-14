@@ -6,6 +6,9 @@ if (kind === null) {
     status.dataset.result = 'failed';
     status.textContent = 'Unknown documented sample ID.';
 } else {
+    // An inactive canvas is still a drawing surface in the DOM. Signals must
+    // remain genuinely surface-free, not merely hide the graphics element.
+    document.querySelector(kind === 'signals' ? '#drawing' : '#signals').remove();
     document.querySelector(kind === 'signals' ? '#signals' : '#drawing').hidden = false;
     const style = document.createElement('link');
     style.rel = 'stylesheet';

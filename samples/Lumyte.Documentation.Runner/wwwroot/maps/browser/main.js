@@ -4,7 +4,7 @@ globalThis.lumyteMapsFinished = false;
 try {
     const runtime = await dotnet.create();
     const exports = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName);
-    globalThis.lumyteMapsProbe = exports.Lumyte.Documentation.Runner.BrowserProbe;
+    globalThis.lumyteMapsProbe = exports.Lumyte.Maps.Browser.Sample.BrowserProbe;
     await runtime.runMain();
     globalThis.lumyteMapsFinished = true;
 } catch (error) {

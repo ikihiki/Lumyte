@@ -6,7 +6,7 @@ try {
     const runtime = await dotnet.create();
     await runtime.runMain();
     const exports = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName);
-    const program = exports.Lumyte.Documentation.Runner.Program;
+    const program = exports.Lumyte.Audio.Execution.Browser.Sample.Program;
     button.disabled = false;
     button.onclick = async () => {
         button.disabled = true;

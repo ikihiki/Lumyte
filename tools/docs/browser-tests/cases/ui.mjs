@@ -1,3 +1,4 @@
+import { browserGpuArguments } from "../../../graphics/browser-gpu.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
@@ -41,8 +42,7 @@ try {
     await readFile(resolve(root, entryPage));
     browser = spawn(executable, [
         "--headless", "--no-sandbox", "--disable-dev-shm-usage",
-        "--enable-unsafe-webgpu", "--enable-unsafe-swiftshader",
-        "--use-vulkan=swiftshader", "--use-angle=swiftshader",
+        ...browserGpuArguments(),
         "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank",
     ], { stdio: ["ignore", "ignore", "pipe"], detached: browserProcessGroup });
     let diagnostics = "";
@@ -91,7 +91,7 @@ try {
         return new Promise((resolve, reject) => {
             const timeout = setTimeout(() => {
                 pending.delete(id);
-                reject(new Error(`CDP timeout: ${method}`));
+                reject(new Error(`CDP timeout: ${method}\n${errors.join("\n")}\n${progress.join("\n")}\n${diagnostics}`));
             }, 10000);
             pending.set(id, {
                 resolve: value => { clearTimeout(timeout); resolve(value); },

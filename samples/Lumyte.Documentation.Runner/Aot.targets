@@ -6,6 +6,8 @@
   <ItemGroup>
     <Compile Remove="Host/**/*.cs" />
     <CompilerVisibleProperty Include="LumyteDocumentationMode" />
+    <AdditionalFiles Include="../../docs/features/ui/capture-diagnostics.md" />
+    <AdditionalFiles Include="../../docs/features/ui/automation-host.md" />
     <AdditionalFiles Include="../../docs/features/execution/README.md" />
     <AdditionalFiles Include="../../docs/features/pipelines/README.md" />
     <AdditionalFiles Include="../../docs/features/signals/async.md" />
@@ -38,6 +40,9 @@
     <ProjectReference Include="../../src/UI/Lumyte.UI.Application.Navigation/Lumyte.UI.Application.Navigation.csproj" />
     <ProjectReference Include="../../src/UI/Lumyte.UI.Controls.Windowing/Lumyte.UI.Controls.Windowing.csproj" />
     <ProjectReference Include="../../src/UI/Lumyte.UI.Controls/Lumyte.UI.Controls.csproj" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI.TextEditing.Parley/Lumyte.UI.TextEditing.Parley.csproj" />
+    <ProjectReference Include="../../src/Diagnostics/Lumyte.Diagnostics.UI.Automation.Client/Lumyte.Diagnostics.UI.Automation.Client.csproj" />
+    <ProjectReference Include="../../src/Diagnostics/Lumyte.Diagnostics.UI.Automation/Lumyte.Diagnostics.UI.Automation.csproj" />
     <ProjectReference Include="../../src/UI/Lumyte.UI.Media.Parley/Lumyte.UI.Media.Parley.csproj" />
     <ProjectReference Include="../../src/UI/Lumyte.UI/Lumyte.UI.csproj" />
     <ProjectReference Include="../../tools/markdown/Lumyte.Documentation.Generators/Lumyte.Documentation.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />

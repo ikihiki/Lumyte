@@ -1,6 +1,8 @@
 <Project>
   <ItemGroup>
     <CompilerVisibleProperty Include="LumyteDocumentationMode" />
+    <AdditionalFiles Include="../../docs/features/ui/capture-diagnostics.md" />
+    <AdditionalFiles Include="../../docs/features/ui/automation-host.md" />
     <AdditionalFiles Include="../../docs/features/graphics/native.md" />
     <AdditionalFiles Include="../../docs/features/audio/execution.md" />
     <AdditionalFiles Include="../../docs/features/audio/openal.md" />

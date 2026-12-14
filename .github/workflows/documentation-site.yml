@@ -1,10 +1,10 @@
 name: Documentation site
 on:
   pull_request:
-    paths: ['docs/**', 'tools/docs/**', 'tests/Tools/Lumyte.Documentation.Tests/**', 'tools/markdown/**', 'samples/Lumyte.Documentation*/**', 'src/Graphics/**', 'src/Core/**', 'tools/shaders/**', 'mise.toml', 'mise.lock', 'global.json', 'Directory.Build.*', 'NuGet.config', '.github/workflows/documentation-site.yml']
+    paths: ['docs/**', 'tools/docs/**', 'tests/Tools/Lumyte.Documentation.Tests/**', 'tools/markdown/**', 'samples/Lumyte.Documentation*/**', 'src/**', 'build/**', 'tools/shaders/**', 'mise.toml', 'mise.lock', 'global.json', 'Directory.Build.*', 'NuGet.config', '.github/workflows/documentation-site.yml']
   push:
     branches: [main]
-    paths: ['docs/**', 'tools/docs/**', 'tests/Tools/Lumyte.Documentation.Tests/**', 'tools/markdown/**', 'samples/Lumyte.Documentation*/**', 'src/Graphics/**', 'src/Core/**', 'tools/shaders/**', 'mise.toml', 'mise.lock', 'global.json', 'Directory.Build.*', 'NuGet.config', '.github/workflows/documentation-site.yml']
+    paths: ['docs/**', 'tools/docs/**', 'tests/Tools/Lumyte.Documentation.Tests/**', 'tools/markdown/**', 'samples/Lumyte.Documentation*/**', 'src/**', 'build/**', 'tools/shaders/**', 'mise.toml', 'mise.lock', 'global.json', 'Directory.Build.*', 'NuGet.config', '.github/workflows/documentation-site.yml']
 permissions:
   contents: read
 jobs:
@@ -83,7 +83,7 @@ jobs:
         run: bash tools/ci/container/exec-build.sh dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
       - name: Test the publication contract and validate static assets
         run: |
-          bash tools/ci/container/exec-build.sh node --test tools/docs/deploy/deploy.test.mjs
+          bash tools/ci/container/exec-build.sh node --test tools/docs/deploy/deploy.test.mjs tools/docs/browser-tests/exports.test.mjs
           bash tools/ci/container/exec-build.sh node tools/docs/deploy/validate.mjs artifacts/documentation-site
       - name: Install browser-verification dependencies, not a site generator
         run: bash tools/ci/container/exec-build.sh npm ci --ignore-scripts --prefix tools/docs/browser-tests

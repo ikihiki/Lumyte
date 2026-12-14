@@ -151,7 +151,7 @@ try {
         await command("Page.addScriptToEvaluateOnNewDocument", { source: `(${installCaptureDiagnosticsRequest.toString()})();` });
     }
     await flightRecorder.arm(command, browser.pid);
-    await command("Page.navigate", { url: `http://127.0.0.1:${server.address().port}${sequential ? "/?sequential" : sameContent ? "/?same-content" : ""}` });
+    await command("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/${entryPage}${sequential ? "?sequential" : sameContent ? "?same-content" : ""}` });
     async function evaluate(expression) {
         const response = await command("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
         if (response.exceptionDetails) {

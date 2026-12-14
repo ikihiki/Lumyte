@@ -5,6 +5,8 @@
   </PropertyGroup>
   <ItemGroup>
     <CompilerVisibleProperty Include="LumyteDocumentationMode" />
+    <AdditionalFiles Include="../../docs/features/ui/capture-diagnostics.md" />
+    <AdditionalFiles Include="../../docs/features/ui/automation-host.md" />
     <AdditionalFiles Include="../../docs/features/signals/README.md;../../docs/features/graphics/drawing2d/shapes.md" />
     <ProjectReference Include="../../tools/markdown/Lumyte.Documentation.Generators/Lumyte.Documentation.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../src/Core/Lumyte.Signals/Lumyte.Signals.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
@@ -54,23 +56,26 @@
     <SlangShader Include="Assets/ui-contracts/Shaders/present-fragment.slang" ResourceName="Lumyte.UI.Sample.present-fragment" Stage="fragment" Targets="wgsl" />
     <ProjectReference Include="../../src/Graphics/Lumyte.Graphics.RenderGraph/Lumyte.Graphics.RenderGraph.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
     <ProjectReference Include="../../src/Graphics/Lumyte.Graphics.Abstractions/Lumyte.Graphics.Abstractions.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
-    <SlangShader Include="Assets/graphics-contracts/Shaders/advanced-vertex.slang" ResourceName="Lumyte.Shaders.advanced-vertex" Stage="vertex" Targets="wgsl" />
-    <SlangShader Include="Assets/graphics-contracts/Shaders/indirect-generate.slang" ResourceName="Lumyte.Shaders.indirect-generate" Stage="compute" Targets="wgsl" />
-    <SlangShader Include="Assets/graphics-contracts/Shaders/indirect-execute.slang" ResourceName="Lumyte.Shaders.indirect-execute" Stage="compute" Targets="wgsl" />
-    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-cycle-vertex.slang" ResourceName="Lumyte.Shaders.binding-cycle-vertex" Stage="vertex" Targets="wgsl" />
-    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-cycle-fragment.slang" ResourceName="Lumyte.Shaders.binding-cycle-fragment" Stage="fragment" Targets="wgsl" />
-    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-layout.slang" ResourceName="Lumyte.Shaders.binding-layout" Stage="compute" Targets="wgsl" />
-    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-ranges.slang" ResourceName="Lumyte.Shaders.binding-ranges" Stage="compute" Targets="wgsl" />
-    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-mismatch-vertex.slang" ResourceName="Lumyte.Shaders.binding-mismatch-vertex" Stage="vertex" Targets="wgsl" />
-    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-mismatch-fragment.slang" ResourceName="Lumyte.Shaders.binding-mismatch-fragment" Stage="fragment" Targets="wgsl" />
-    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-camera.slang" ResourceName="Lumyte.Shaders.binding-camera" Stage="fragment" Targets="wgsl" />
-    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-fragment.slang" ResourceName="Lumyte.Shaders.binding-fragment" Stage="fragment" Targets="wgsl" />
-    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-compute.slang" ResourceName="Lumyte.Shaders.binding-compute" Stage="compute" Targets="wgsl" />
-    <SlangShader Include="Assets/graphics-contracts/Shaders/fullscreen-vertex.slang" ResourceName="Lumyte.Shaders.fullscreen-vertex" Stage="vertex" Targets="wgsl" />
-    <SlangShader Include="Assets/graphics-contracts/Shaders/color-fragment.slang" ResourceName="Lumyte.Shaders.color-fragment" Stage="fragment" Targets="wgsl" />
-    <SlangShader Include="Assets/graphics-contracts/Shaders/empty-compute.slang" ResourceName="Lumyte.Shaders.empty-compute" Stage="compute" Targets="wgsl" />
-    <SlangShader Include="Assets/graphics-contracts/Shaders/increment.slang" ResourceName="Lumyte.Shaders.increment" Targets="wgsl" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/advanced-vertex.slang" ResourceName="Lumyte.Shaders.advanced-vertex" Stage="vertex" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/indirect-generate.slang" ResourceName="Lumyte.Shaders.indirect-generate" Stage="compute" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/indirect-execute.slang" ResourceName="Lumyte.Shaders.indirect-execute" Stage="compute" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-cycle-vertex.slang" ResourceName="Lumyte.Shaders.binding-cycle-vertex" Stage="vertex" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-cycle-fragment.slang" ResourceName="Lumyte.Shaders.binding-cycle-fragment" Stage="fragment" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-layout.slang" ResourceName="Lumyte.Shaders.binding-layout" Stage="compute" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-ranges.slang" ResourceName="Lumyte.Shaders.binding-ranges" Stage="compute" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-mismatch-vertex.slang" ResourceName="Lumyte.Shaders.binding-mismatch-vertex" Stage="vertex" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-mismatch-fragment.slang" ResourceName="Lumyte.Shaders.binding-mismatch-fragment" Stage="fragment" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-camera.slang" ResourceName="Lumyte.Shaders.binding-camera" Stage="fragment" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-fragment.slang" ResourceName="Lumyte.Shaders.binding-fragment" Stage="fragment" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-compute.slang" ResourceName="Lumyte.Shaders.binding-compute" Stage="compute" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/fullscreen-vertex.slang" ResourceName="Lumyte.Shaders.fullscreen-vertex" Stage="vertex" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/color-fragment.slang" ResourceName="Lumyte.Shaders.color-fragment" Stage="fragment" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/empty-compute.slang" ResourceName="Lumyte.Shaders.empty-compute" Stage="compute" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/increment.slang" ResourceName="Lumyte.Shaders.increment" />
     <ProjectReference Include="../../src/Audio/Lumyte.Audio.Abstractions/Lumyte.Audio.Abstractions.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
+    <EmbeddedResource Include="Assets/graphics-contracts/Shaders/binding-layout.slang" LogicalName="Lumyte.Shaders.binding-layout.slang" />
+    <EmbeddedResource Include="Assets/graphics-contracts/Shaders/binding-compute.slang" LogicalName="Lumyte.Shaders.binding-compute.slang" />
+    <EmbeddedResource Include="Assets/graphics-contracts/Shaders/increment.slang" LogicalName="Lumyte.Shaders.increment.slang" />
     <EmbeddedResource Include="Assets/text-browser/Fonts/DejaVuSans.ttf" LogicalName="Lumyte.Parley.Sample.DejaVuSans.ttf" />
     <EmbeddedResource Include="Assets/text-browser/Fonts/NotoSansJP.subset.ttf" LogicalName="Lumyte.Parley.Sample.NotoSansJP.ttf" />
     <EmbeddedResource Include="Assets/text-browser/Fonts/ColorFontTest.ttf" LogicalName="Lumyte.Parley.Sample.ColorFontTest.ttf" />
@@ -79,4 +84,14 @@
   </ItemGroup>
   <Import Project="../../tools/shaders/Slang.targets" />
   <Import Project="../../build/Targets/ParleyBrowser.targets" />
+  <!-- Interop libraries resolve module URLs against the entry page. Every page
+       shares the same Wasm runtime, but needs the current product JS beside it. -->
+  <Target Name="StageDocumentedBrowserInterop" AfterTargets="Publish">
+    <ItemGroup>
+      <_DocumentationInterop Include="$(PublishDir)wwwroot/lumyte-*.js" />
+      <_DocumentationEntry Include="$(MSBuildProjectDirectory)/wwwroot/**/main.js" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_DocumentationInterop)"
+          DestinationFolder="$(PublishDir)wwwroot/%(_DocumentationEntry.RecursiveDir)" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

@@ -128,8 +128,8 @@ test("recognized diagnostic rows do not fall through to unbounded verifier progr
 test("the unified Browser host compiles documented probes with their observer and EventSource support", async () => {
     const host = new URL("../../samples/Lumyte.Documentation.Runner/", import.meta.url);
     const targets = await readFile(new URL("Browser.targets", host), "utf8");
-    const contracts = await readFile(new URL("../../docs/features/ui/contracts.md", import.meta.url), "utf8");
-    assert.match(targets, /AdditionalFiles Include="[^"]*ui\/contracts\.md" LumyteDocumentationDeclarationsOnly="true"/);
+    const contracts = await readFile(new URL("../../docs/features/ui/capture-diagnostics.md", import.meta.url), "utf8");
+    assert.match(targets, /AdditionalFiles Include="[^"]*ui\/capture-diagnostics\.md"/);
     assert.match(targets, /<EventSourceSupport>\s*true\s*<\/EventSourceSupport>/);
     assert.match(contracts, /class UiCaptureDiagnostics/);
     for (const name of ["application", "navigation", "pages", "transitions"]) {

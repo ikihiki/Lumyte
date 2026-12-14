@@ -12,7 +12,7 @@ if (!OperatingSystem.IsBrowser())
     throw new PlatformNotSupportedException("The Browser host requires WebAssembly.");
 }
 
-await Lumyte.Documentation.Runner.BrowserSampleHost.StartAsync();
+await Lumyte.Documentation.Runner.BrowserSampleHost.StartAsync(args);
 return 0;
 #else
 

@@ -13,7 +13,7 @@ try {
     const running = runtime.runMain();
     running.catch(error => { status.textContent = String(error); console.error(error); });
     const exports = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName);
-    const ui = exports.Lumyte.Documentation.Runner.Program;
+    const ui = exports.Lumyte.UI.Browser.Sample.Program;
     globalThis.lumyteUi = ui;
     let observingOutside = false;
     const outside = event => {

@@ -13,7 +13,7 @@ try {
         throw new Error(`.NET exited with code ${exitCode}`);
     }
     const exports = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName);
-    output.textContent = exports.Lumyte.Documentation.Runner.Program.GetReport();
+    output.textContent = exports.Lumyte.Graphics.Browser.Sample.Program.GetReport();
     output.dataset.result = "passed";
 } catch (error) {
     output.textContent = String(error);
