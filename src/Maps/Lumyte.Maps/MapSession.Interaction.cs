@@ -1,4 +1,5 @@
 using System.Numerics;
+using Lumyte.Virtualization;
 
 namespace Lumyte.Maps;
 
@@ -10,7 +11,7 @@ public sealed partial class MapSession
     public void Pan(Vector2 displacement)
     {
         ValidatePoint(displacement);
-        (double x, double y) = Camera.Project();
+        (double x, double y) = _cameraCenter;
         double world = 512 * Math.Pow(2, Camera.Zoom);
         SetCamera(Unproject(x - (displacement.X / world), y - (displacement.Y / world), Camera.Zoom));
     }
@@ -27,7 +28,7 @@ public sealed partial class MapSession
         }
 
         double zoom = Math.Clamp(Camera.Zoom + zoomDelta, _tiles.MinZoom, _tiles.MaxZoom);
-        (double x, double y) = Camera.Project();
+        (double x, double y) = _cameraCenter;
         double before = 512 * Math.Pow(2, Camera.Zoom);
         double after = 512 * Math.Pow(2, zoom);
         double dx = position.X - (_viewport.X / 2.0);
@@ -53,21 +54,7 @@ public sealed partial class MapSession
             return false;
         }
 
-        (double x, double y) = Camera.Project();
-        double world = 512 * Math.Pow(2, Camera.Zoom);
-        double count = 1 << id.Zoom;
-        double margin = LabelVisibilityMargin;
-        double halfWidth = ((_viewport.X / 2.0) + margin) / world;
-        double halfHeight = ((_viewport.Y / 2.0) + margin) / world;
-        if ((id.Y / count) >= y + halfHeight || ((id.Y + 1) / count) <= y - halfHeight)
-        {
-            return false;
-        }
-
-        double left = id.X / count;
-        double right = (id.X + 1) / count;
-        double first = Math.Floor(x - halfWidth - right) + 1;
-        double last = Math.Ceiling(x + halfWidth - left) - 1;
-        return first <= last;
+        VirtualBounds viewport = MapTileLayout.Viewport(Camera, _viewport, id.Zoom, LabelVisibilityMargin);
+        return MapTileLayout.TileBounds(id, viewport, id.Zoom).Intersects(viewport);
     }
 }

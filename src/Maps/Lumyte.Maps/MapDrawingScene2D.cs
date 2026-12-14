@@ -11,6 +11,8 @@ public sealed class MapDrawingScene2D : IDisposable
     private readonly MapSession _map;
     private readonly bool _ownsScene;
     private bool _disposed;
+    private TextDrawingContext2D? _publishedText;
+    private float _publishedTextScale;
 
     /// <summary>Initializes a new instance of the <see cref="MapDrawingScene2D"/> class.</summary>
     /// <param name="map">Borrowed map session.</param>
@@ -62,6 +64,10 @@ public sealed class MapDrawingScene2D : IDisposable
     /// <summary>Gets or sets the finite positive logical-to-physical label scale.</summary>
     public float TextPhysicalScale { get; set; } = 1;
 
+    /// <summary>Gets or sets a value indicating whether a new viewport requires all its visible tiles and text before publication.</summary>
+    /// <remarks>Enable before the first update. The owner can use the completed scene to prepare renderer resources before presenting it.</remarks>
+    public bool RequireCompleteViewport { get; set; }
+
     /// <summary>Gets the currently retained label node identities for diagnostics.</summary>
     public IReadOnlyCollection<DrawingNodeId2D> LabelNodes => Labels.Values.Select(label => label.Node).ToArray();
 
@@ -91,9 +97,9 @@ public sealed class MapDrawingScene2D : IDisposable
     public long Evictions { get; internal set; }
 
     /// <summary>Gets visible labels waiting for complete text assets.</summary>
-    public int PendingTextLabels => Labels.Values.Count(label => label.Visible && label.PendingText is not null);
+    public int PendingTextLabels => RequireCompleteViewport ? PendingViewportTextLabels : Labels.Values.Count(label => label.Visible && label.PendingText is not null);
 
-    /// <summary>Gets a value indicating whether the latest camera, style and tile demand has been published; initial label icons may still await text assets.</summary>
+    /// <summary>Gets a value indicating whether the latest CPU viewport has been published. Progressive mode can still have text placeholders.</summary>
     public bool IsMapPresentationReady => Revision == _map.DisplayRevision;
 
     /// <summary>Gets the number of pending CPU scene preparations, including a required refresh (zero or one).</summary>
@@ -113,6 +119,10 @@ public sealed class MapDrawingScene2D : IDisposable
 
     /// <summary>Gets the bounded CPU reservation for the outstanding preparation.</summary>
     public long MapPreparationReservedBytes { get; internal set; }
+
+    internal bool PublishedTextConfigurationMatches => ReferenceEquals(_publishedText, TextContext) && _publishedTextScale == TextPhysicalScale;
+
+    internal int PendingViewportTextLabels { get; set; }
 
     internal long ContentBudget => MaxCpuBytes - MapPreparationRetainedBytes - MapPreparationReservedBytes;
 
@@ -151,7 +161,23 @@ public sealed class MapDrawingScene2D : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         Scene.SetClip(Node, null);
+        if (RequireCompleteViewport && !PublishedTextConfigurationMatches)
+        {
+            Revision = null;
+        }
+
         _map.UpdateDrawingScene(this);
+        if (RequireCompleteViewport)
+        {
+            if (IsMapPresentationReady)
+            {
+                _publishedText = TextContext;
+                _publishedTextScale = TextPhysicalScale;
+            }
+
+            return;
+        }
+
         if (TextContext is { } text)
         {
             foreach ((LabelKey key, Label label) in Labels)

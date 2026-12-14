@@ -44,6 +44,42 @@ public sealed class MapDrawingContentTests
         Assert.Equal(0, map.VirtualPendingContents);
     }
 
+    /// <summary>A scene adapter can request nearby inputs without also caching the older layer recordings.</summary>
+    /// <returns>The visible-first and independent source prefetch checks.</returns>
+    [Fact]
+    public async Task SceneOwnedCommandsCanPrefetchSourcesAsync()
+    {
+        await using var memory = new MemoryManager();
+        var runtime = new Runtime();
+        await using var manager = new ResourceManager("drawing-independent", new Source(), [new Stage()], memory, runtime);
+        await using var map = new MapSession(
+            manager,
+            new Tiles(1),
+            Style(0),
+            new() { SelectVisibleTiles = true, VirtualizeDrawingContent = true, MaxRetainedDrawingCpuBytes = 0, MaxInFlightTiles = 1 },
+            [new(1, 0, 0), new(1, 1, 0)]);
+        map.SetViewport(new(128, 128));
+        map.SetCamera(new(90, 66.51326044311186, 1));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (map.PublishedTiles < 2)
+        {
+            map.Advance();
+            if (map.PublishedTiles == 1)
+            {
+                Assert.Equal(1, map.ReadyVisibleTiles);
+            }
+
+            await runtime.PumpAsync();
+            await Task.Delay(1, deadline.Token);
+        }
+
+        using ResourceLease<MapTileContent>? neighbor = map.PinDrawingTile(new(1, 0, 0));
+        Assert.NotNull(neighbor);
+        Assert.Equal(1, map.VirtualPrefetchTiles);
+        Assert.Equal(0, map.VirtualContentBuilds);
+        Assert.Equal(0, map.RetainedDrawingCpuBytes);
+    }
+
     /// <summary>Virtual content survives camera changes without duplicate construction.</summary>
     /// <returns>The viewport publication and reuse checks.</returns>
     [Fact]

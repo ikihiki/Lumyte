@@ -185,7 +185,7 @@ public sealed partial class SceneRasterizationGpuTests
         return pixels;
     }
 
-    private static async Task<byte[]> PixelsAsync(IGraphicDevice device, IGraphicsTexture texture)
+    private static async Task<byte[]> PixelsAsync(IGraphicDevice device, IGraphicsTexture texture, TextureState initial = TextureState.ColorAttachment)
     {
         uint width = texture.Width;
         uint height = texture.Height;
@@ -193,7 +193,7 @@ public sealed partial class SceneRasterizationGpuTests
         uint pitch = (((width * 4) + alignment - 1) / alignment) * alignment;
         using IGraphicsBuffer<byte> readback = device.CreateBuffer<byte>(new() { Count = pitch * height, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback });
         using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
-        commands.Barrier(new TextureBarrierDesc { Texture = texture, Range = new(0, 1, 0, 1), BeforeState = TextureState.ColorAttachment, AfterState = TextureState.CopySource, Before = new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite), After = new(PipelineStage.Copy, ResourceAccess.CopyRead) });
+        commands.Barrier(new TextureBarrierDesc { Texture = texture, Range = new(0, 1, 0, 1), BeforeState = initial, AfterState = TextureState.CopySource, Before = initial == TextureState.Sampled ? new(PipelineStage.VertexShader | PipelineStage.FragmentShader, ResourceAccess.ShaderRead) : new(PipelineStage.ColorOutput, ResourceAccess.ColorWrite), After = new(PipelineStage.Copy, ResourceAccess.CopyRead) });
         commands.CopyTextureToBuffer(new() { Texture = texture, Width = width, Height = height }, new() { Buffer = readback.SliceElements(0, readback.Count), BytesPerRow = pitch, RowsPerImage = height });
         commands.Barrier(new BufferBarrierDesc<byte> { Buffer = readback.SliceElements(0, readback.Count), Before = new(PipelineStage.Copy, ResourceAccess.CopyWrite), After = new(PipelineStage.Host, ResourceAccess.HostRead) });
         commands.Finish();

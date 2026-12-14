@@ -11,7 +11,7 @@ public sealed partial class MapSession
     private (double X, double Y, double World)? _labelPreparationOrigin;
     private long _drawingPathBytes;
 
-    private double LabelVisibilityMargin => _style.Layers.Count == 0 ? 0 : _style.Layers.Max(paint => ActiveLabelMargin(paint));
+    private double LabelVisibilityMargin => HasTileViewport || _style.Layers.Count == 0 ? 0 : _style.Layers.Max(paint => ActiveLabelMargin(paint));
 
     /// <summary>Records background and globally ordered style passes; no loading or publication occurs.</summary>
     /// <param name="canvas">Already begun canvas. Its transform and clip are restored even on failure.</param>
@@ -30,6 +30,7 @@ public sealed partial class MapSession
             _drawingUse++;
             _requestedLabelContents.Clear();
             List<DrawItem> items = GetDrawItems();
+            PathBuilder2D? pathBuilder = null;
             ValidateRecordingBudget(items);
             LabelCollisionIndex labelBoxes = _labelCollisions;
             labelBoxes.Clear();
@@ -42,7 +43,7 @@ public sealed partial class MapSession
                 {
                     if (paint.Label is not null)
                     {
-                        (double cameraX, double cameraY) = Camera.Project();
+                        (double cameraX, double cameraY) = _cameraCenter;
                         double world = 512 * Math.Pow(2, Camera.Zoom);
                         _labelPreparationOrigin ??= (cameraX, cameraY, world);
                         (double originX, double originY, double originWorld) = _labelPreparationOrigin.Value;
@@ -64,7 +65,7 @@ public sealed partial class MapSession
 
                         for (int copy = 0; copy < copies; copy++)
                         {
-                            (double cameraX, double cameraY) = Camera.Project();
+                            (double cameraX, double cameraY) = _cameraCenter;
                             double count = 1 << item.Owner.Zoom;
                             double tileX = item.Owner.X + ((placement.First + copy) * count);
                             double left = (((tileX / count) - cameraX) * placement.World) + (_viewport.X / 2.0);
@@ -130,8 +131,9 @@ public sealed partial class MapSession
                                         }
 
                                         bool local = paint.Paint.Root is SolidPaintNode2D;
-                                        Path2D geometry = local ? BuildPath(entry, feature, layer.Extent, sourcePlacement.Size)
-                                            : BuildViewportPath(feature, layer.Extent, sourceLeft, sourceTop, sourcePlacement.Size);
+                                        pathBuilder ??= new();
+                                        Path2D geometry = local ? BuildPath(entry, feature, layer.Extent, sourcePlacement.Size, pathBuilder)
+                                            : BuildViewportPath(feature, layer.Extent, sourceLeft, sourceTop, sourcePlacement.Size, pathBuilder);
                                         canvas.Save();
                                         try
                                         {
@@ -177,10 +179,9 @@ public sealed partial class MapSession
         }
     }
 
-    private static Path2D BuildViewportPath(MapTileFeature feature, uint extent, double left, double top, double size)
+    private static Path2D BuildViewportPath(MapTileFeature feature, uint extent, double left, double top, double size, PathBuilder2D builder, PathOptimizationHints2D hints = PathOptimizationHints2D.PreferLowPreparationCost)
     {
-        // Nonconstant paints retain their existing viewport coordinate system.
-        var builder = new PathBuilder2D();
+        builder.Clear();
         foreach (MapTilePath path in feature.Paths)
         {
             for (int index = 0; index < path.Points.Length; index++)
@@ -203,7 +204,7 @@ public sealed partial class MapSession
             }
         }
 
-        return builder.Build(PathOptimizationHints2D.PreferLowPreparationCost);
+        return builder.Build(hints);
     }
 
     private static bool Eligible(MapTileFeature feature, MapStyleLayer paint, double zoom, bool checkLayout = true)
@@ -328,7 +329,7 @@ public sealed partial class MapSession
         return new(zoom, perCopy, labelCandidates, features?.ToArray(), metadataBytes);
     }
 
-    private Path2D BuildPath(Entry entry, MapTileFeature feature, uint extent, double size)
+    private Path2D BuildPath(Entry entry, MapTileFeature feature, uint extent, double size, PathBuilder2D builder)
     {
         if (entry.DrawingPathSize != size)
         {
@@ -341,30 +342,7 @@ public sealed partial class MapSession
             return cached.Path;
         }
 
-        var builder = new PathBuilder2D();
-        foreach (MapTilePath path in feature.Paths)
-        {
-            for (int index = 0; index < path.Points.Length; index++)
-            {
-                MapPoint point = path.Points[index];
-                var position = new Vector2((float)(point.X * size / extent), (float)(point.Y * size / extent));
-                if (index == 0)
-                {
-                    builder.MoveTo(position);
-                }
-                else
-                {
-                    builder.LineTo(position);
-                }
-            }
-
-            if (feature.GeometryType == MapGeometryType.Polygon)
-            {
-                builder.Close();
-            }
-        }
-
-        Path2D result = builder.Build(PathOptimizationHints2D.ReuseGeometry | PathOptimizationHints2D.PreferLowPreparationCost);
+        Path2D result = BuildViewportPath(feature, extent, 0, 0, size, builder, PathOptimizationHints2D.ReuseGeometry | PathOptimizationHints2D.PreferLowPreparationCost);
         long bytes = checked(256L + ((long)result.Segments.Count * 32));
         long budget = Math.Min(16 * 1024 * 1024, _options.MaxRecordingCpuBytes / 4);
         if (!entry.DrawingPaths.ContainsKey(feature) && bytes <= budget - _drawingPathBytes)
@@ -445,7 +423,7 @@ public sealed partial class MapSession
             return false;
         }
 
-        (double cameraX, double cameraY) = Camera.Project();
+        (double cameraX, double cameraY) = _cameraCenter;
         double world = 512 * Math.Pow(2, Camera.Zoom);
         double count = 1 << item.Owner.Zoom;
         double size = world / count;

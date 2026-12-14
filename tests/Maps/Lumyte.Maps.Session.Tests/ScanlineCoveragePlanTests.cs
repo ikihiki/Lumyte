@@ -93,6 +93,35 @@ public sealed class ScanlineCoveragePlanTests
         Assert.Equal(constants.Metadata.Length, constants.Words);
     }
 
+    /// <summary>Dense classification scratch cannot leak into later maps or an earlier retained plan.</summary>
+    [Fact]
+    public void MixedPlansKeepExactIndependentMetadata()
+    {
+        var full = new ScanlineCoveragePlan2D.Shape(2, new(0, 0, 16, 16), new(0, 0, 16, 16), Box(-4, -4, 20, 20), default, FillRule2D.NonZero);
+        var dense = new ScanlineCoveragePlan2D.Shape(3, new(0, 0, 3, 5), new(0, 0, 3, 5), Box(0, 0, 3, 5), default, FillRule2D.NonZero);
+        ScanlineCoveragePlan2D.Shape empty = full with { Index = 5, Edges = [] };
+        var first = ScanlineCoveragePlan2D.Build([full, dense, empty]);
+        var second = ScanlineCoveragePlan2D.Build([empty with { Index = 2 }, dense, full with { Index = 5 }]);
+
+        uint[] expected =
+        [
+            2, 4,
+            1, 18, 2, 0,
+            0, 26, 2, 0,
+            0, 0, 0, 0,
+            1, 22, 2, 0,
+            uint.MaxValue, uint.MaxValue, uint.MaxValue, uint.MaxValue,
+            ScanlineCoveragePlan2D.Empty, ScanlineCoveragePlan2D.Empty, ScanlineCoveragePlan2D.Empty, ScanlineCoveragePlan2D.Empty,
+        ];
+        Assert.Equal(expected, first.Metadata);
+        Assert.Equal(36, first.Words);
+        Assert.Equal(4, first.FullTiles);
+        Assert.Equal(4, first.EmptyTiles);
+        Assert.Equal(1, first.DenseShapes);
+        Assert.Equal(ScanlineCoveragePlan2D.Empty, Location(second, 2, 0, 0));
+        Assert.Equal(ScanlineCoveragePlan2D.Full, Location(second, 5, 15, 15));
+    }
+
     private static uint Location(ScanlineCoveragePlan2D plan, int shape, int x, int y)
     {
         int header = 2 + ((shape - (int)plan.Metadata[0]) * 4);

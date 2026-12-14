@@ -30,7 +30,16 @@ public sealed partial class MapSession
             return;
         }
 
-        SourceLabelLine[]? analyses = lines ? feature.Paths.Select(path => new SourceLabelLine(path, sourceSize, extent)).ToArray() : null;
+        SourceLabelLine[]? analyses = null;
+        if (lines)
+        {
+            analyses = new SourceLabelLine[feature.Paths.Length];
+            for (int i = 0; i < analyses.Length; i++)
+            {
+                analyses[i] = new(feature.Paths[i], sourceSize, extent);
+            }
+        }
+
         (double X, double Y)? area = style.Placement == MapLabelPlacement.PolygonInterior && InteriorAnchor(feature, out (double X, double Y) anchor) ? anchor : null;
         features.Add(new(feature, extent, layout, analyses, area));
         bytes += charge;

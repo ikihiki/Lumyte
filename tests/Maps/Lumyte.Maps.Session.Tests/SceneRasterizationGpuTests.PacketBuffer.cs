@@ -30,7 +30,7 @@ public sealed partial class SceneRasterizationGpuTests
         await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
         await using var referenceSession = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
         using DrawingRenderer2D renderer = new DrawingPipelineBuilder2D().Use(DrawingPipelineComponents2D.GpuScanline)
-            .Select(commands => commands.Any(command => command.State.PreparationGroup is DrawingPacketId2D || command is FillRectCommand2D { Paint.Root: DistanceFieldPaintNode2D }), DrawingPipelineComponents2D.PreparedContent).Build(session);
+            .UsePreparedContent().Build(session);
         using DrawingRenderer2D reference = new DrawingPipelineBuilder2D().Build(referenceSession);
         var path = new PathBuilder2D();
         path.MoveTo(new(0, 0));

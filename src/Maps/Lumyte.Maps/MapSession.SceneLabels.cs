@@ -1,5 +1,4 @@
 using System.Numerics;
-using System.Runtime.CompilerServices;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Text;
 
@@ -8,8 +7,6 @@ namespace Lumyte.Maps;
 /// <summary>Retains label content independently from camera placement and visibility.</summary>
 public sealed partial class MapSession
 {
-    private static readonly ConditionalWeakTable<MapLabelStyle, GlyphRunStyle2D> _sceneLabelEffects = new();
-
     private static void UpdateSceneLabel(MapDrawingScene2D drawing, ScenePlannedLabel planned, Vector2 origin, int order, HashSet<MapDrawingScene2D.LabelKey> activeLabels, HashSet<MapDrawingScene2D.TileKey> activeTiles)
     {
         MapDrawingScene2D.LabelKey key = planned.Key;
@@ -17,26 +14,32 @@ public sealed partial class MapSession
         MapLabelStyle style = planned.Style;
         GlyphPlacement[]? curved = planned.Curved;
         DrawingViewport2D viewport = drawing.LabelViewports[key.Pass];
-        Matrix3x2[]? local = null;
-        if (curved is not null)
-        {
-            local = curved.Select(glyph => glyph.Transform).ToArray();
-        }
-
-        bool existing = drawing.Labels.TryGetValue(key, out MapDrawingScene2D.Label? label);
-        bool changed = !existing || !ReferenceEquals(label!.Layout, layout) || !ReferenceEquals(label.Style, style) || !SamePlacements(label.Placements, local);
+        drawing.Labels.TryGetValue(key, out MapDrawingScene2D.Label? label);
+        bool sameLayout = label is not null && ReferenceEquals(label.Layout, layout) && SamePlacements(label.Placements, curved);
+        bool changed = label is null || !sameLayout || !ReferenceEquals(label.Style, style)
+            || (drawing.RequireCompleteViewport && (!ReferenceEquals(label.TextOwner, drawing.TextContext) || label.TextScale != drawing.TextPhysicalScale));
         if (changed)
         {
+            Matrix3x2[]? local = sameLayout ? label!.Placements : null;
+            if (!sameLayout && curved is not null)
+            {
+                local = new Matrix3x2[curved.Length];
+                for (int index = 0; index < curved.Length; index++)
+                {
+                    local[index] = curved[index].Transform;
+                }
+            }
+
             var canvas = new Canvas2D();
             canvas.Begin();
-            GlyphRunStyle2D effect = _sceneLabelEffects.GetValue(style, value => new() { HaloWidth = value.HaloWidth, HaloColor = value.HaloColor });
+            GlyphRunStyle2D effect = style.Effect;
             GlyphRun2D? textRun = null;
             DrawList2D? textDrawing = null;
             if (drawing.TextContext is { } text && layout.GlyphRun is not null)
             {
-                if (label is not null && ReferenceEquals(label.Layout, layout) && SamePlacements(label.Placements, local))
+                if (sameLayout)
                 {
-                    textRun = label.Run;
+                    textRun = label!.Run;
                 }
 
                 textRun ??= planned.GetDrawingRun()!;
@@ -55,42 +58,9 @@ public sealed partial class MapSession
                     canvas.FillRect(new(icon.X + (icon.Width / 2) - 2, icon.Y + (icon.Height / 2) - 2, 4, 4), layout.GlyphRun!.Paint);
                 }
             }
-            else if (curved is null)
-            {
-                canvas.DrawTextRun(layout, style: effect);
-            }
-            else if (layout.GlyphRun is { Paint.Root: SolidPaintNode2D })
-            {
-                var glyphs = new GlyphPlacement2D[curved.Length];
-                for (int index = 0; index < glyphs.Length; index++)
-                {
-                    GlyphPlacement2D glyph = layout.GlyphRun.Glyphs[index];
-                    glyphs[index] = glyph with { Transform = glyph.Transform * local![index] };
-                }
-
-                canvas.DrawGlyphRun(new(glyphs, layout.GlyphRun.Paint), effect);
-            }
             else
             {
-                for (int pass = style.HaloWidth > 0 ? 0 : 1; pass < 2; pass++)
-                {
-                    for (int index = 0; index < curved.Length; index++)
-                    {
-                        canvas.Save();
-                        canvas.ConcatTransform(local![index]);
-                        TextGeometry2D glyph = curved[index].Geometry;
-                        if (pass == 0)
-                        {
-                            canvas.StrokePath(glyph.Path, style.HaloColor, new() { Width = style.HaloWidth, Join = LineJoin2D.Round });
-                        }
-                        else
-                        {
-                            canvas.FillPath(glyph.Path, glyph.Paint);
-                        }
-
-                        canvas.Restore();
-                    }
-                }
+                RecordSceneVectorLabel(canvas, planned);
             }
 
             if (textRun is not null && textDrawing is null)
@@ -99,7 +69,12 @@ public sealed partial class MapSession
             }
 
             DrawList2D content = canvas.End();
-            long bytes = checked(512L + layout.Geometry.Sum(glyph => 128L + (glyph.Path.Segments.Count * 64L)) + ((local?.Length ?? 0) * 32L));
+            long bytes = 512L + ((local?.Length ?? 0) * 32L);
+            for (int index = 0; index < layout.Geometry.Count; index++)
+            {
+                bytes = checked(bytes + 128L + (layout.Geometry[index].Path.Segments.Count * 64L));
+            }
+
             long previous = label?.Bytes ?? 0;
             if (bytes > drawing.ContentBudget)
             {
@@ -108,15 +83,9 @@ public sealed partial class MapSession
 
             while (drawing.RetainedCpuBytes - previous > drawing.ContentBudget - bytes)
             {
-                if (!EvictSceneLabel(drawing, activeLabels))
+                if (!EvictSceneLabel(drawing, activeLabels) && !EvictSceneTile(drawing, activeTiles))
                 {
-                    MapDrawingScene2D.TileKey? victim = drawing.Tiles.Where(pair => !activeTiles.Contains(pair.Key)).OrderBy(pair => pair.Value.LastUse).Select(pair => (MapDrawingScene2D.TileKey?)pair.Key).FirstOrDefault();
-                    if (victim is null)
-                    {
-                        throw new InvalidOperationException("Visible map contents exceed the CPU content budget.");
-                    }
-
-                    drawing.Remove(victim.Value);
+                    throw new InvalidOperationException("Visible map contents exceed the CPU content budget.");
                 }
             }
 
@@ -154,14 +123,27 @@ public sealed partial class MapSession
         viewport.SetWorldOffset(label.Node, planned.WorldOrigin);
     }
 
-    private static bool SamePlacements(Matrix3x2[]? first, Matrix3x2[]? second)
+    private static bool SamePlacements(Matrix3x2[]? first, GlyphPlacement[]? second)
     {
         if (first is null || second is null)
         {
             return first is null && second is null;
         }
 
-        return first.AsSpan().SequenceEqual(second);
+        if (first.Length != second.Length)
+        {
+            return false;
+        }
+
+        for (int index = 0; index < first.Length; index++)
+        {
+            if (!first[index].Equals(second[index].Transform))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static Rect2D PlacementRect(GlyphPlacement[] placements)
@@ -170,9 +152,35 @@ public sealed partial class MapSession
         return new((float)box.Left, (float)box.Top, (float)(box.Right - box.Left), (float)(box.Bottom - box.Top));
     }
 
+    private static void RecordSceneVectorLabel(Canvas2D canvas, ScenePlannedLabel label)
+    {
+        if (label.Curved is not { } curved)
+        {
+            canvas.DrawTextRun(label.Layout, style: label.Style.Effect);
+        }
+        else if (label.Layout.GlyphRun is { Paint.Root: SolidPaintNode2D })
+        {
+            canvas.DrawGlyphRun(label.GetDrawingRun()!, label.Style.Effect);
+        }
+        else
+        {
+            DrawLabelOutlines(canvas, label.Layout, label.Style, default, curved);
+        }
+    }
+
     private static bool EvictSceneLabel(MapDrawingScene2D drawing, HashSet<MapDrawingScene2D.LabelKey> active)
     {
-        MapDrawingScene2D.LabelKey? victim = drawing.Labels.Where(pair => !active.Contains(pair.Key)).OrderBy(pair => pair.Value.LastUse).Select(pair => (MapDrawingScene2D.LabelKey?)pair.Key).FirstOrDefault();
+        MapDrawingScene2D.LabelKey? victim = null;
+        long oldest = long.MaxValue;
+        foreach ((MapDrawingScene2D.LabelKey key, MapDrawingScene2D.Label label) in drawing.Labels)
+        {
+            if ((victim is null || label.LastUse < oldest) && !active.Contains(key))
+            {
+                victim = key;
+                oldest = label.LastUse;
+            }
+        }
+
         if (victim is null)
         {
             return false;
@@ -189,7 +197,7 @@ public sealed partial class MapSession
             return true;
         }
 
-        bool ready = true;
+        int pending = 0;
         foreach (ScenePlannedLabel label in plan.Labels.Labels)
         {
             if (label.GetDrawingRun() is not { } run)
@@ -197,15 +205,16 @@ public sealed partial class MapSession
                 continue;
             }
 
-            GlyphRunStyle2D effect = _sceneLabelEffects.GetValue(label.Style, value => new() { HaloWidth = value.HaloWidth, HaloColor = value.HaloColor });
+            GlyphRunStyle2D effect = label.Style.Effect;
             if (!text.TryGetDrawing(run, out _, drawing.TextPhysicalScale, effect))
             {
                 text.Prepare(run, drawing.TextPhysicalScale, effect);
-                ready = false;
+                pending++;
             }
         }
 
-        return ready;
+        drawing.PendingViewportTextLabels = pending;
+        return pending == 0;
     }
 
     private MapDrawingScene2D.LabelPlanKey[] LabelPlans(List<DrawItem> items)
@@ -254,9 +263,17 @@ public sealed partial class MapSession
         // All candidates, including collision-rejected ones, keep the same visibility
         // classification. A common translation preserves every pairwise collision.
         // Otherwise perform the complete priority-ordered reference placement.
-        if (Math.Abs(dx) + 0.001 >= cache.MarginX || Math.Abs(dy) + 0.001 >= cache.MarginY || cache.Origins.Keys.Any(key => !drawing.Labels.ContainsKey(key)))
+        if (Math.Abs(dx) + 0.001 >= cache.MarginX || Math.Abs(dy) + 0.001 >= cache.MarginY)
         {
             return false;
+        }
+
+        foreach (MapDrawingScene2D.LabelKey key in cache.Origins.Keys)
+        {
+            if (!drawing.Labels.ContainsKey(key))
+            {
+                return false;
+            }
         }
 
         foreach ((MapDrawingScene2D.LabelKey key, DrawingOffset2D origin) in cache.Origins)
