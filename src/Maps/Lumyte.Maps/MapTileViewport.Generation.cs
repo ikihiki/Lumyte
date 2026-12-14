@@ -23,7 +23,9 @@ public sealed partial class MapTileViewport
         private readonly int _columns;
         private readonly int _rows;
         private readonly View _settings;
+        private readonly MapStyle _style;
         private readonly List<(MapTileId Id, TileImage Image)> _ready = [];
+        private bool _previewFinished;
         private View _view;
         private MapTileLayout? _layout;
         private ulong? _observed;
@@ -31,16 +33,26 @@ public sealed partial class MapTileViewport
         private Task? _stop;
         private MapTileFrame.TileStatistics? _statistics;
 
-        internal Generation(MapTileViewport owner, View settings)
+        internal Generation(MapTileViewport owner, View settings, Func<MapStyleLayer, bool>? preview)
         {
             _owner = owner;
             _settings = settings;
+            _style = settings.Style;
+            if (preview is not null && _style.Background.A == 1 && _style.Layers.Any(layer => layer.Label is not null))
+            {
+                MapStyleLayer[] layers = _style.Layers.Where(layer => layer.Label is null && preview(layer)).ToArray();
+                if (layers.Length > 0)
+                {
+                    _style = new(_style.SchemaId, _style.Version, _style.Background, layers);
+                }
+            }
+
             _pixels = checked((uint)Math.Ceiling(settings.Edge * settings.Scale));
             (_columns, _rows) = settings.RingSize(owner._ranges);
             var options = new VirtualCacheOptions
             {
                 MaxCpuBytes = owner._options.MaxCommandBytes,
-                MaxConcurrentBuilds = 1,
+                MaxConcurrentBuilds = owner._options.MaxConcurrentBuilds,
                 MaxEntries = checked(_columns * _rows * 2),
             };
             _scroll = new(this, options, _columns, _rows, owner._options.MaxImageBytes, RenderAsync);
@@ -49,6 +61,8 @@ public sealed partial class MapTileViewport
         internal MapTileFrame Frame { get; private set; } = new();
 
         internal int ReadyCount => _ready.Count;
+
+        private bool IsPreview => !ReferenceEquals(_style, _settings.Style);
 
         private int Pending => _scroll.ActiveBuilds + (_scroll.IsRendering ? 1 : 0);
 
@@ -88,7 +102,7 @@ public sealed partial class MapTileViewport
             error = _scroll.GetError(id);
             return _scroll.GetState(id) switch
             {
-                VirtualItemState.Ready => MapTileState.Ready,
+                VirtualItemState.Ready when !IsPreview => MapTileState.Ready,
                 VirtualItemState.Failed => MapTileState.Failed,
                 VirtualItemState.BudgetLimited => MapTileState.BudgetLimited,
                 _ when _scroll.IsRendering && id == _rendering => MapTileState.Rendering,
@@ -110,7 +124,8 @@ public sealed partial class MapTileViewport
         internal bool Matches(View view)
         {
             (int columns, int rows) = view.RingSize(_owner._ranges);
-            return _stop is null && CanReuse(view) && view.Camera.Zoom == _settings.Camera.Zoom && view.Zoom == _settings.Zoom
+            return !_previewFinished && (!IsPreview || view.Camera == _settings.Camera)
+                && _stop is null && CanReuse(view) && view.Camera.Zoom == _settings.Camera.Zoom && view.Zoom == _settings.Zoom
                 && view.Scale == _settings.Scale && view.Format == _settings.Format && columns <= _columns && rows <= _rows;
         }
 
@@ -118,7 +133,7 @@ public sealed partial class MapTileViewport
         {
             if (_observed != _owner._map.DisplayRevision)
             {
-                _layout = _owner._map.GetTileLayout(_owner._ranges, _layout);
+                _layout = _owner._map.GetTileLayout(_owner._ranges, _layout, includePrefetch: !IsPreview);
                 _scroll.Update(_layout.View, _layout.Requests);
                 _observed = _owner._map.DisplayRevision;
             }
@@ -153,6 +168,9 @@ public sealed partial class MapTileViewport
             }
 
             bool complete = error is null && ReadyCount == _layout.VisibleCount;
+
+            // Do not delay labels for missing source tiles or a failed preview.
+            _previewFinished = IsPreview && (complete || error is not null || limited > 0 || (ReadyCount > 0 && ReadyCount == visible.Count));
             MapTileFrame.TileStatistics? stats = Volatile.Read(ref _statistics);
             Frame = new()
             {
@@ -160,7 +178,8 @@ public sealed partial class MapTileViewport
                 VisibleCount = _layout.VisibleCount,
                 ReadyCount = ReadyCount,
                 BudgetLimitedCount = limited,
-                IsComplete = complete,
+                IsComplete = complete && !IsPreview,
+                IsPreview = IsPreview,
                 Error = error,
                 Labels = labels,
                 Regions = regions,
@@ -241,7 +260,7 @@ public sealed partial class MapTileViewport
             {
                 long start = Stopwatch.GetTimestamp();
                 token.ThrowIfCancellationRequested();
-                MapStyle style = _settings.Style.PrepareTile(lease.Value, token);
+                MapStyle style = _style.PrepareTile(lease.Value, token);
                 long styled = Stopwatch.GetTimestamp();
                 await _atlasAccess.WaitAsync(token).ConfigureAwait(false);
                 long acquired = Stopwatch.GetTimestamp();

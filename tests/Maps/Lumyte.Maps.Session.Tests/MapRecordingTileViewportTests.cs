@@ -12,6 +12,78 @@ namespace Lumyte.Maps.Session.Tests;
 /// <summary>Checks session-driven tile drawing with deterministic frame admission and in-memory textures.</summary>
 public sealed partial class MapRecordingTests
 {
+    /// <summary>Transparent map tiles cannot safely cover a preview image.</summary>
+    /// <returns>The direct presentation check.</returns>
+    [Fact]
+    public async Task TileViewportSkipsPreviewForTransparentMapsAsync()
+    {
+        var source = new MapTileLabelSource((_, _) => throw new InvalidOperationException());
+        var style = new MapStyle("recording", "transparent", new(0, 0, 0, 0), [new("water", new(0, 0, 1, 1)), MapStyleLayer.Labels("absent", MapLabelStyle.ForTile(source))]);
+        await using var memory = new MemoryManager();
+        await using var manager = new ResourceManager("tile-transparent", new Source(), [new Stage(false)], memory, new Runtime());
+        await using var map = new MapSession(manager, new Tiles(0), style, new() { SelectVisibleTiles = true }, [new(0, 0, 0)]);
+        using var device = new CpuGraphicsDevice();
+        await using var text = new TextDrawingContext2D(device);
+        var rasterizer = new TileRasterizer(device);
+        Assert.Throws<ArgumentOutOfRangeException>(() => map.CreateTileViewport(text, rasterizer, new() { MaxConcurrentBuilds = 0 }));
+        await using MapTileViewport viewport = map.CreateTileViewport(text, rasterizer, new() { PreviewGeometry = _ => true });
+        map.SetViewport(new(128, 128));
+        await PumpTilesAsync(map, viewport, frame =>
+        {
+            Assert.False(frame.IsPreview);
+            return frame.IsComplete;
+        });
+    }
+
+    /// <summary>Visible geometry remains available while two labeled tiles prepare concurrently.</summary>
+    /// <returns>The initial and final presentation checks.</returns>
+    [Fact]
+    public async Task TileViewportPreviewsGeometryBeforeConcurrentLabelsAsync()
+    {
+        using var bothStarted = new CountdownEvent(2);
+        int calls = 0;
+        var path = new PathBuilder2D();
+        path.MoveTo(Vector2.Zero);
+        path.LineTo(new(8, 0));
+        path.LineTo(new(8, 8));
+        path.Close();
+        var outline = new TextGeometry2D(path.Build(), PaintGraph2D.Solid(new(1, 1, 1, 1)));
+        var source = new MapTileLabelSource((_, name) =>
+        {
+            if (Interlocked.Increment(ref calls) <= 2)
+            {
+                bothStarted.Signal();
+                Assert.True(bothStarted.Wait(TimeSpan.FromSeconds(5)));
+            }
+
+            return TextLayout2D.FromDrawings(name, new(0, 0, 8, 8), new(0, 0, 8, 8), 1, [outline]);
+        });
+        var style = new MapStyle("recording", "preview", new(0, 0, 0, 1), [new("water", new(0, 0, 1, 1)), MapStyleLayer.Labels("poi", MapLabelStyle.ForTile(source))]);
+        await using var memory = new MemoryManager();
+        await using var manager = new ResourceManager("tile-preview", new Source(), [new Stage(false)], memory, new Runtime());
+        await using var map = new MapSession(manager, new Tiles(1), style, new() { SelectVisibleTiles = true }, [new(1, 0, 0), new(1, 1, 0)]);
+        using var device = new CpuGraphicsDevice();
+        await using var text = new TextDrawingContext2D(device);
+        await using MapTileViewport viewport = map.CreateTileViewport(text, new TileRasterizer(device), new()
+        {
+            PreviewGeometry = layer => layer.SourceLayer == "water",
+            MaxConcurrentBuilds = 2,
+        });
+        map.SetViewport(new(128, 128));
+        map.SetCamera(new(0, 66.51326044311186, 1));
+        MapTileFrame preview = await PumpTilesAsync(map, viewport, frame => frame.IsPreview && frame.ReadyCount > 0);
+        Assert.False(preview.IsComplete);
+        Assert.Equal(0, preview.Labels);
+        Assert.Equal(0, Volatile.Read(ref calls));
+        int previews = preview.Images.Length;
+        MapTileFrame loading = await PumpTilesAsync(map, viewport, frame => !frame.IsPreview && !frame.IsComplete);
+        Assert.True(loading.Images.Length >= previews);
+        MapTileFrame ready = await PumpTilesAsync(map, viewport);
+        Assert.False(ready.IsPreview);
+        Assert.Equal(2, ready.Images.Length);
+        Assert.Equal(4, ready.Labels);
+    }
+
     /// <summary>Each tile waits for presentation before the first region of each bounded group.</summary>
     /// <param name="limit">Maximum submissions released by one presentation.</param>
     /// <returns>The admission sequence for three serialized regions.</returns>

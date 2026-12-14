@@ -7,7 +7,7 @@ public sealed partial class MapSession
 {
     private Comparison<VirtualScrollItem<MapTileId>>? _compareRequests;
 
-    internal MapTileLayout GetTileLayout(VirtualScrollRanges ranges, MapTileLayout? reuse = null)
+    internal MapTileLayout GetTileLayout(VirtualScrollRanges ranges, MapTileLayout? reuse = null, bool includePrefetch = true)
     {
         EnsureAvailable();
         int zoom = TileDrawingZoom;
@@ -62,7 +62,7 @@ public sealed partial class MapSession
 
                 layout.Error ??= entry.Error;
             }
-            else if (!_virtualPrefetch.Contains(id) || !bounds.Intersects(view.Preload))
+            else if (!includePrefetch || !_virtualPrefetch.Contains(id) || !bounds.Intersects(view.Preload))
             {
                 continue;
             }

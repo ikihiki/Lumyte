@@ -607,7 +607,16 @@ internal static class OpenFreeMapSample
                 TileLayer = tiled
                     ? new()
                     {
-                        Viewport = new() { MaxRegionsPerFrame = Detail == MapDetail.MapLibre ? 2 : 1 },
+                        Viewport = Detail == MapDetail.MapLibre
+                            ? new()
+                            {
+                                MaxRegionsPerFrame = 2,
+                                MaxConcurrentBuilds = Environment.GetEnvironmentVariable("LUMYTE_MAP_PARALLEL_PREPARATION") == "1" ? 2 : 1,
+                                PreviewGeometry = Environment.GetEnvironmentVariable("LUMYTE_MAP_GEOMETRY_PREVIEW") == "1"
+                                    ? layer => layer.SourceLayer is "water" or "landcover" or "park" or "landuse"
+                                    : null,
+                            }
+                            : new(),
                         CreatePipeline = () => MapTextRendering.Builder(),
                         FrameCompleted = Diagnostics.Record,
                     }

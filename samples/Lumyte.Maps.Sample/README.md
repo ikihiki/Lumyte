@@ -52,6 +52,11 @@ dotnet run --project samples/Lumyte.Maps.Sample -c Release -- desktop --openfree
 
 `--map-detail MapLibre --scene-viewport` で起動すると、画面を 1 回送信するごとに最大 2 区画を順に描画します。ほかの表示モードで起動した場合は既定の 1 区画です。実行中に表示を切り替えても起動時の設定を維持します。
 
+同じ起動条件で、次の環境変数を個別に指定して初期表示を比較できます。どちらも既定では無効です。
+
+- `LUMYTE_MAP_GEOMETRY_PREVIEW=1` で、水域・土地利用・土地被覆・公園の簡易地図を先に描きます。その後、ラベル付きのタイルで順次置き換えます。簡易表示では道路・建物・文字は表示されません。診断ログの `IsPreview` で判別できます。
+- `LUMYTE_MAP_PARALLEL_PREPARATION=1` で同時に準備するタイルを最大 2 枚にします。フォント処理や描画の待ち時間によっては、ラベルの表示が遅くなる場合があります。
+
 ### 比較用描画方式を実ウィンドウで表示
 
 `--stroke-method` で `CpuTriangles`、`GpuPatches`、`SparseStrips`、`ComputeTiles` を選択できます。最適化済みの比較用rendererへ実画面の描画を接続し、ドラッグとホイールで操作します。

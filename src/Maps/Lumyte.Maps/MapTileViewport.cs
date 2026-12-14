@@ -20,6 +20,7 @@ public sealed partial class MapTileViewport : IAsyncDisposable
     private readonly VirtualScrollRanges _ranges;
     private readonly ArrayBufferWriter<DrawingImagePlacement2D> _placements = new(16);
     private readonly ConcurrentQueue<IGraphicsTexture> _retired = new();
+    private bool _started;
     private Generation? _active;
     private Generation? _fallback;
     private TaskCompletionSource? _nextFrame;
@@ -31,6 +32,7 @@ public sealed partial class MapTileViewport : IAsyncDisposable
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxCommandBytes);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxTileCommandBytes);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxLabelsPerTile);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxConcurrentBuilds);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxRegionsPerFrame);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxImageBytes);
         ArgumentOutOfRangeException.ThrowIfNegative(options.RetentionRadius);
@@ -139,7 +141,8 @@ public sealed partial class MapTileViewport : IAsyncDisposable
             _fallback = null;
         }
 
-        _active ??= new(this, view);
+        _active ??= new(this, view, _started ? null : _options.PreviewGeometry);
+        _started = true;
         MapTileFrame frame = _active.Advance(view, _fallback);
         if (frame.IsComplete && _fallback is not null)
         {

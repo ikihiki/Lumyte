@@ -26,6 +26,9 @@ public sealed class MapTileFrame
     /// <summary>Gets a value indicating whether every visible tile is ready.</summary>
     public bool IsComplete { get; internal init; }
 
+    /// <summary>Gets a value indicating whether the current generation contains only preview geometry.</summary>
+    public bool IsPreview { get; internal init; }
+
     /// <summary>Gets the first visible source or preparation error.</summary>
     public Exception? Error { get; internal init; }
 

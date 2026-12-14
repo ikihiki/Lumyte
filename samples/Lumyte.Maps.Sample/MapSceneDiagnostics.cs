@@ -72,6 +72,7 @@ internal sealed class MapSceneDiagnostics
                 viewportUploadPending = tiles.Pending > 0,
                 visibleRenders = tiles.VisibleRenders,
                 visibleResults = tiles.ReadyCount,
+                tiles.IsPreview,
                 retainedTiles = tiles.RetainedCount,
                 commandBytes = tiles.CommandBytes,
                 completedTimestamp = presentation.Timing.Completed,

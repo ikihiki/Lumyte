@@ -12,6 +12,14 @@ public sealed record MapTileViewportOptions
     /// <summary>Gets the number of accepted labels per tile. Session-wide recording uses <see cref="MapSessionOptions.MaxLabels"/>.</summary>
     public int MaxLabelsPerTile { get; init; } = 512;
 
+    /// <summary>Gets the maximum concurrent tile preparations. Label callbacks must support
+    /// concurrent use above one. Atlas access and image rendering remain serialized.</summary>
+    public int MaxConcurrentBuilds { get; init; } = 1;
+
+    /// <summary>Gets an optional filter for geometry to show before the initial labeled tiles.
+    /// Only applies to opaque styles. The full style replaces each preview image as it becomes ready.</summary>
+    public Func<MapStyleLayer, bool>? PreviewGeometry { get; init; }
+
     /// <summary>Gets the number of sequential tile regions admitted per foreground submission.
     /// Each tile waits for a fresh submission. The default is one. Ignored when <see cref="Unpaced"/> is enabled.</summary>
     public int MaxRegionsPerFrame { get; init; } = 1;
