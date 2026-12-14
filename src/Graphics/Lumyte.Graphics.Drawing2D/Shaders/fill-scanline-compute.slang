@@ -100,9 +100,19 @@ void main(uint3 group:SV_GroupID,uint lane:SV_GroupIndex)
     uint width=uint(bounds.z);
     bool retained=(work.Tuning&1)!=0;
     float2 shift=retained ? work.Frame.Load(shape*7).zw : float2(0,0);
-    for(uint x=lane;x<width;x+=128) hits[x].store(0);
+    bool dense=task.w==0xffffffffu;
+    if(dense)
+    {
+        // Dense rows carry the masks accumulated from every edge chunk on the CPU.
+        for(uint x=lane;x<width;x+=128)
+            hits[x].store(asuint(work.Frame.Load(task.z+x/4))[x%4]);
+    }
+    else
+    {
+        for(uint x=lane;x<width;x+=128) hits[x].store(0);
+    }
     GroupMemoryBarrierWithGroupSync();
-    for(uint sy=0;sy<4;sy++)
+    for(uint sy=0;sy<4 && !dense;sy++)
     {
         float sampleY=float(task.y)+(float(sy)+0.5)/4;
         bool visible=sampleY>=clip.y && sampleY<clip.w;

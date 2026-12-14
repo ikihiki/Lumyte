@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Numerics;
+using Microsoft.Extensions.ObjectPool;
 
 namespace Lumyte.Graphics.Drawing2D;
 
@@ -6,23 +8,97 @@ namespace Lumyte.Graphics.Drawing2D;
 // evaluation; the other paths use the same 1/512 physical-pixel flattening.
 internal static class FillExperimentGeometry2D
 {
+    private static readonly ObjectPool<List<Vector4>> _edgeLists = new DefaultObjectPool<List<Vector4>>(new EdgeListPolicy(), 4);
+
     internal static Vector4[] Edges(Path2D path, Matrix3x2 transform, float precision = 64)
     {
-        var result = new List<Vector4>();
-        foreach (PathFlattening2D.Contour contour in PathFlattening2D.Flatten(path, transform * Matrix3x2.CreateScale(precision)))
+        List<Vector4> result = _edgeLists.Get();
+        try
         {
-            for (int index = 0; index < contour.Points.Count; index++)
+            PathFlattening2D.AppendFillEdges(path, transform * Matrix3x2.CreateScale(precision), 1, transform, result);
+            return result.ToArray();
+        }
+        finally
+        {
+            _edgeLists.Return(result);
+        }
+    }
+
+    internal static void AppendDenseRowMasks(
+        List<Vector4> output,
+        List<Vector4> edges,
+        ReadOnlySpan<uint> candidates,
+        Vector2 shift,
+        Vector4 bounds,
+        Vector4 clip,
+        int row,
+        FillRule2D rule)
+    {
+        const int ChunkSize = 2048;
+        int width = (int)bounds.Z, sampleCount = width * 4, origin = (int)bounds.X * 4;
+        int first = (int)Math.Clamp(MathF.Ceiling((clip.X * 4) - 0.5f) - origin, 0, sampleCount);
+        int end = (int)Math.Clamp(MathF.Ceiling((clip.Z * 4) - 0.5f) - origin, first, sampleCount);
+        int[] rented = ArrayPool<int>.Shared.Rent(sampleCount + width);
+        try
+        {
+            Span<int> changes = rented.AsSpan(0, sampleCount);
+            Span<int> masks = rented.AsSpan(sampleCount, width);
+            masks.Clear();
+            Vector4 edgeShift = new(shift.X, shift.Y, shift.X, shift.Y);
+            for (int sample = 0; sample < 4; sample++)
             {
-                var a = Vector2.Transform(contour.Points[index], transform);
-                var b = Vector2.Transform(contour.Points[(index + 1) % contour.Points.Count], transform);
-                if (a != b)
+                float y = row + ((sample + 0.5f) / 4);
+                if (y < clip.Y || y >= clip.W)
                 {
-                    result.Add(new(a, b.X, b.Y));
+                    continue;
+                }
+
+                changes.Clear();
+                for (int offset = 0; offset < candidates.Length; offset += ChunkSize)
+                {
+                    foreach (uint index in candidates.Slice(offset, Math.Min(ChunkSize, candidates.Length - offset)))
+                    {
+                        Vector4 edge = edges[(int)index] + edgeShift;
+                        int direction = edge.Y <= y && y < edge.W ? 1 : edge.W <= y && y < edge.Y ? -1 : 0;
+                        if (direction != 0)
+                        {
+                            float crossing = edge.X + (((y - edge.Y) * (edge.Z - edge.X)) / (edge.W - edge.Y));
+                            int start = (int)Math.Clamp(MathF.Ceiling((crossing * 4) - 0.5f) - origin, first, end);
+                            if (start < end)
+                            {
+                                changes[start] += direction;
+                            }
+                        }
+                    }
+                }
+
+                // Decide inside/outside after summing every chunk's signed crossings.
+                // All crossings left of the clip still contribute to its starting winding.
+                int winding = 0;
+                for (int x = first; x < end; x++)
+                {
+                    winding += changes[x];
+                    bool inside = rule == FillRule2D.EvenOdd ? (winding & 1) != 0 : winding != 0;
+                    if (inside)
+                    {
+                        masks[x / 4] |= 1 << ((sample * 4) + (x & 3));
+                    }
                 }
             }
-        }
 
-        return result.ToArray();
+            for (int x = 0; x < width; x += 4)
+            {
+                output.Add(new(
+                    BitConverter.Int32BitsToSingle(masks[x]),
+                    x + 1 < width ? BitConverter.Int32BitsToSingle(masks[x + 1]) : 0,
+                    x + 2 < width ? BitConverter.Int32BitsToSingle(masks[x + 2]) : 0,
+                    x + 3 < width ? BitConverter.Int32BitsToSingle(masks[x + 3]) : 0));
+            }
+        }
+        finally
+        {
+            ArrayPool<int>.Shared.Return(rented);
+        }
     }
 
     internal static Vector4[] Curves(Path2D path, Matrix3x2 transform)
@@ -236,5 +312,16 @@ internal static class FillExperimentGeometry2D
         }
 
         return (left, right);
+    }
+
+    private sealed class EdgeListPolicy : PooledObjectPolicy<List<Vector4>>
+    {
+        public override List<Vector4> Create() => [];
+
+        public override bool Return(List<Vector4> obj)
+        {
+            obj.Clear();
+            return obj.Capacity <= PathFlattening2D.MaximumEdges;
+        }
     }
 }

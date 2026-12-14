@@ -150,7 +150,20 @@ public sealed class PaintGraph2D
     /// <param name="mode">RGB median for MSDF, with alpha true-distance minification fallback for MTSDF.</param>
     /// <returns>The immutable masked paint graph, borrowing the atlas until GPU completion.</returns>
     public static PaintGraph2D DistanceField(ImagePattern2D pattern, float distanceRange, PaintGraph2D paint, DistanceFieldMode2D mode = DistanceFieldMode2D.Msdf)
-        => CreateField(pattern, distanceRange, paint, mode, coverage: false);
+        => CreateField(pattern, distanceRange, paint, mode);
+
+    /// <summary>Multiplies paint by a precomputed coverage channel in a linear mask image.</summary>
+    /// <param name="pattern">The borrowed Rg8Unorm, Rgba8Unorm or Rgba16Float atlas region.</param>
+    /// <param name="channel">The channel containing coverage from zero to one.</param>
+    /// <param name="paint">The immutable paint masked by the sampled coverage.</param>
+    /// <param name="sampler">Optional borrowed sampler for prepared image rendering.</param>
+    /// <param name="immutableContent">Whether the sampled region and padding remain unchanged until retirement.</param>
+    /// <returns>The masked paint graph, borrowing the atlas through GPU completion.</returns>
+    public static PaintGraph2D CoverageMask(ImagePattern2D pattern, CoverageChannel2D channel, PaintGraph2D paint, IGraphicsSampler? sampler = null, bool immutableContent = false)
+    {
+        ModelValidation2D.EnumValue(channel, nameof(channel));
+        return CreateField(pattern, 1, paint, DistanceFieldMode2D.Mtsdf, channel, sampler, immutableContent);
+    }
 
     /// <summary>Multiplies the completed child graph's premultiplied RGBA once.</summary>
     /// <param name="opacity">The finite multiplier between zero and one.</param>
@@ -245,32 +258,34 @@ public sealed class PaintGraph2D
             throw new NotSupportedException("True-distance outsets require an MTSDF image.");
         }
 
-        if (options.Sampler is not null)
-        {
-            ModelValidation2D.Sampler(options.Sampler, nameof(options));
-        }
-
-        PaintGraph2D prepared = FieldMask(pattern, distanceRange, paint, mode, options.OutsetTexels / distanceRange, options.Boundary == DistanceFieldBoundary2D.TrueDistance ? 1 : 0, options.Sampler);
-        return Unary(((DistanceFieldPaintNode2D)prepared.Root) with { ImmutableSource = options.ImmutableContent }, paint);
+        return CreateField(pattern, distanceRange, paint, mode, null, options.Sampler, options.ImmutableContent, options.Boundary, options.OutsetTexels);
     }
 
-    internal static PaintGraph2D FieldMask(ImagePattern2D pattern, float range, PaintGraph2D paint, DistanceFieldMode2D mode, float radius, int sampling, IGraphicsSampler? sampler = null)
-    {
-        var normalized = (DistanceFieldPaintNode2D)CreateField(pattern, range, paint, mode, coverage: sampling is 2 or 3).Root;
-        return Unary(normalized with { GlyphRadius = radius, GlyphSampling = sampling + (sampler is null ? 0 : 4), GlyphSampler = sampler }, paint);
-    }
-
-    private static PaintGraph2D CreateField(ImagePattern2D pattern, float distanceRange, PaintGraph2D paint, DistanceFieldMode2D mode, bool coverage)
+    private static PaintGraph2D CreateField(
+        ImagePattern2D pattern,
+        float distanceRange,
+        PaintGraph2D paint,
+        DistanceFieldMode2D mode,
+        CoverageChannel2D? channel = null,
+        IGraphicsSampler? sampler = null,
+        bool immutableContent = false,
+        DistanceFieldBoundary2D boundary = default,
+        float outsetTexels = 0)
     {
         ArgumentNullException.ThrowIfNull(pattern);
         ArgumentNullException.ThrowIfNull(paint);
         ArgumentNullException.ThrowIfNull(pattern.View);
         ModelValidation2D.Positive(distanceRange, nameof(distanceRange));
         ModelValidation2D.EnumValue(mode, nameof(mode));
-        if (pattern.View.Info.Format is not TextureFormat.Rgba8Unorm and not TextureFormat.Rgba16Float
-            && !(coverage && pattern.View.Info.Format == TextureFormat.Rg8Unorm))
+        if (sampler is not null)
         {
-            throw new ArgumentException("Distance fields require linear Rgba8Unorm or Rgba16Float storage, without sRGB decoding.", nameof(pattern));
+            ModelValidation2D.Sampler(sampler, nameof(sampler));
+        }
+
+        if (pattern.View.Info.Format is not TextureFormat.Rgba8Unorm and not TextureFormat.Rgba16Float
+            && !(channel.HasValue && pattern.View.Info.Format == TextureFormat.Rg8Unorm))
+        {
+            throw new ArgumentException("Mask images require linear RGBA storage or, for coverage only, Rg8Unorm.", nameof(pattern));
         }
 
         var normalized = (ImagePaintNode2D)ImagePattern(pattern with
@@ -280,7 +295,15 @@ public sealed class PaintGraph2D
             TileY = ImageTileMode2D.Decal,
             Filter = ImageFilter2D.Linear,
         }).Root;
-        return Unary(new DistanceFieldPaintNode2D(normalized.Pattern, distanceRange, mode, paint.Root), paint);
+        var mask = new DistanceFieldPaintNode2D(normalized.Pattern, distanceRange, mode, paint.Root)
+        {
+            CoverageChannel = channel,
+            Boundary = boundary,
+            NormalizedOutset = outsetTexels / distanceRange,
+            Sampler = sampler,
+            ImmutableSource = immutableContent,
+        };
+        return Unary(mask, paint);
     }
 
     private static PaintGraph2D Unary(PaintNode2D root, PaintGraph2D child) => new(root, child._depth + 1, child._expandedNodes + 1);

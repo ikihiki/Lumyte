@@ -10,12 +10,15 @@ namespace Lumyte.Graphics.Text.Parley;
 public sealed unsafe partial class ParleyTextEngine2D : IDisposable
 {
     private const int MaximumFontBytes = 64 * 1024 * 1024;
+    private const int MaximumUnicodeSources = 256;
+    private static readonly ParleyFontFeature2D[] _mtsdfFeatures = [new("liga", 0), new("clig", 0), new("dlig", 0), new("hlig", 0)];
     private readonly object _sync = new();
     private readonly Dictionary<string, uint> _families = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<uint, string> _fontNames = [];
     private readonly ParleyEngineHandle _handle;
     private readonly Dictionary<uint, byte[]> _fontData = [];
-    private readonly Dictionary<string, UnicodeGlyphSource2D> _unicodeSources = [];
+    private readonly Dictionary<UnicodeSourceKey, UnicodeGlyphSource2D> _unicodeSources = [];
+    private readonly Queue<UnicodeSourceKey> _unicodeSourceOrder = [];
     private bool _disposed;
 
     /// <summary>Initializes a new instance of the <see cref="ParleyTextEngine2D"/> class without reading operating-system fonts.</summary>
@@ -127,7 +130,7 @@ public sealed unsafe partial class ParleyTextEngine2D : IDisposable
         options = options with
         {
             FallbackFontFamilies = options.FallbackFontFamilies?.ToArray() ?? throw new ArgumentNullException(nameof(options.FallbackFontFamilies)),
-            FontFeatures = options.FontFeatures?.ToArray() ?? throw new ArgumentNullException(nameof(options.FontFeatures)),
+            FontFeatures = SnapshotFeatures(options),
             FontVariations = options.FontVariations?.ToArray() ?? throw new ArgumentNullException(nameof(options.FontVariations)),
             TextRuns = options.TextRuns?.ToArray() ?? throw new ArgumentNullException(nameof(options.TextRuns)),
         };
@@ -138,15 +141,7 @@ public sealed unsafe partial class ParleyTextEngine2D : IDisposable
                 throw new NotSupportedException("MTSDF normalization cannot change styled or editing source offsets.");
             }
 
-            _ = new Utf8Text2D(text);
-            var normalized = new StringBuilder();
-            foreach (Rune scalar in text.EnumerateRunes())
-            {
-                normalized.Append(scalar.Value is (>= 0xfb00 and <= 0xfdff) or (>= 0xfe70 and <= 0xfefc) ? scalar.ToString().Normalize(NormalizationForm.FormKC) : scalar.ToString());
-            }
-
-            text = normalized.ToString().Normalize(NormalizationForm.FormC);
-            options = options with { FontFeatures = new[] { new ParleyFontFeature2D("liga", 0), new ParleyFontFeature2D("clig", 0), new ParleyFontFeature2D("dlig", 0), new ParleyFontFeature2D("hlig", 0) }.Concat(options.FontFeatures).ToArray() };
+            text = NormalizeMtsdfText(text);
         }
 
         var source = new Utf8Text2D(text);
@@ -163,8 +158,8 @@ public sealed unsafe partial class ParleyTextEngine2D : IDisposable
 
             uint fontId = options.FontFamily is null ? _fontNames.First().Key : FindFont(options.FontFamily);
             uint[] fallbacks = options.FallbackFontFamilies.Select(FindFont).ToArray();
-            LpFeature[] features = options.FontFeatures.Select(feature => new LpFeature { tag = Utf8Text2D.FontTag(feature.Tag), value = feature.Value }).ToArray();
-            LpVariation[] variations = options.FontVariations.Select(variation => new LpVariation { tag = Utf8Text2D.FontTag(variation.Tag), value = variation.Value }).ToArray();
+            LpFeature[] features = NativeFeatures(options);
+            LpVariation[] variations = NativeVariations(options);
             var paints = new List<PaintGraph2D> { paint };
             LpSpan[] spans = options.TextRuns.Select(run => CreateSpan(run, text, source, paints)).ToArray();
             bool addedReference = false;
@@ -192,9 +187,137 @@ public sealed unsafe partial class ParleyTextEngine2D : IDisposable
             {
                 _disposed = true;
                 _handle.Dispose();
+                _unicodeSources.Clear();
+                _unicodeSourceOrder.Clear();
+                _fontData.Clear();
             }
         }
     }
+
+    // The atlas needs the single, unplaced outline only. Each scalar still goes
+    // through Parley in isolation, so combining marks and contextual forms never
+    // interact across cells. Only the options and pinned buffers span the range.
+    internal void LoadIsolatedGlyphs(int firstScalar, GlyphShape2D?[] shapes, ParleyTextOptions2D options)
+    {
+        ValidateOptions(options);
+        lock (_sync)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            uint fontId = FindFont(options.FontFamily!);
+            LpFeature[] features = NativeFeatures(options);
+            LpVariation[] variations = NativeVariations(options);
+            byte[] locale = Encoding.UTF8.GetBytes(options.Locale ?? string.Empty);
+            Span<byte> utf8 = stackalloc byte[4];
+            var builder = new PathBuilder2D();
+            bool addedReference = false;
+            _handle.DangerousAddRef(ref addedReference);
+            try
+            {
+                fixed (byte* textBytes = utf8, localeBytes = locale)
+                {
+                    fixed (LpFeature* featureValues = features)
+                    {
+                        fixed (LpVariation* variationValues = variations)
+                        {
+                            LpOptions settings = NativeOptions(options, fontId, featureValues, features.Length, variationValues, variations.Length, localeBytes, locale.Length);
+                            for (int i = 0; i < shapes.Length; i++)
+                            {
+                                if (!Rune.TryCreate(firstScalar + i, out Rune scalar) || Rune.IsControl(scalar))
+                                {
+                                    continue;
+                                }
+
+                                int length = scalar.EncodeToUtf8(utf8);
+                                LpLayout* layout = CreateLayoutOwner(textBytes, length, settings, null, 0);
+                                try
+                                {
+                                    LpLayoutView view = default;
+                                    ParleyNativeStatus.Check(NativeMethods.lp_layout_view(layout, &view));
+                                    shapes[i] = ImportIsolatedGlyph(view, scalar, fontId, options, builder);
+                                }
+                                finally
+                                {
+                                    NativeMethods.lp_layout_free(layout);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                if (addedReference)
+                {
+                    _handle.DangerousRelease();
+                }
+            }
+        }
+    }
+
+    private static ParleyFontFeature2D[] SnapshotFeatures(ParleyTextOptions2D options)
+    {
+        ArgumentNullException.ThrowIfNull(options.FontFeatures, nameof(options.FontFeatures));
+        if (!options.NormalizeForMtsdf)
+        {
+            return options.FontFeatures.ToArray();
+        }
+
+        return options.FontFeatures.Count == 0 ? _mtsdfFeatures : [.. _mtsdfFeatures, .. options.FontFeatures];
+    }
+
+    private static string NormalizeMtsdfText(string text)
+    {
+        // Check the original input before normalization changes its byte length.
+        Utf8Text2D.ValidateLength(text);
+        StringBuilder? expanded = null;
+        int start = 0;
+        for (int index = 0; index < text.Length; index++)
+        {
+            // Only these BMP presentation forms receive compatibility expansion.
+            // All other text, including surrogate pairs, passes through as a slice.
+            char value = text[index];
+            if (value is (>= '\ufb00' and <= '\ufdff') or (>= '\ufe70' and <= '\ufefc'))
+            {
+                expanded ??= new StringBuilder(text.Length);
+                expanded.Append(text, start, index - start);
+                expanded.Append(value.ToString().Normalize(NormalizationForm.FormKC));
+                start = index + 1;
+            }
+        }
+
+        if (expanded is not null)
+        {
+            text = expanded.Append(text, start, text.Length - start).ToString();
+        }
+
+        return text.Normalize(NormalizationForm.FormC);
+    }
+
+    private static LpFeature[] NativeFeatures(ParleyTextOptions2D options)
+        => options.FontFeatures.Select(static feature => new LpFeature { tag = Utf8Text2D.FontTag(feature.Tag), value = feature.Value }).ToArray();
+
+    private static LpVariation[] NativeVariations(ParleyTextOptions2D options)
+        => options.FontVariations.Select(static variation => new LpVariation { tag = Utf8Text2D.FontTag(variation.Tag), value = variation.Value }).ToArray();
+
+    private static LpOptions NativeOptions(ParleyTextOptions2D options, uint fontId, LpFeature* featureValues, int featureCount, LpVariation* variationValues, int variationCount, byte* localeBytes, int localeLength)
+        => new()
+        {
+            font_size = options.FontSize,
+            max_width = float.IsPositiveInfinity(options.WrappingLength) ? 0 : options.WrappingLength,
+            line_height = options.LineHeight,
+            font_id = fontId,
+            alignment = (uint)options.Alignment,
+            direction = (uint)options.BaseDirection,
+            palette_index = (uint)options.ColorPaletteIndex,
+            decorations = (uint)options.Decorations,
+            editing = options.IncludeEditingGeometry ? 1u : 0u,
+            features = featureValues,
+            feature_count = (nuint)featureCount,
+            variations = variationValues,
+            variation_count = (nuint)variationCount,
+            locale = localeBytes,
+            locale_len = (nuint)localeLength,
+        };
 
     private static void ValidateOptions(ParleyTextOptions2D options)
     {
@@ -303,6 +426,49 @@ public sealed unsafe partial class ParleyTextEngine2D : IDisposable
         };
     }
 
+    private LpLayout* CreateLayoutOwner(byte* text, int length, LpOptions settings, LpSpan* spans, int spanCount)
+    {
+        LpLayout* layout = null;
+        ParleyNativeStatus.Check(NativeMethods.lp_layout_create((LpEngine*)_handle.DangerousGetHandle(), text, (nuint)length, &settings, spans, (nuint)spanCount, &layout));
+        if (layout is null)
+        {
+            throw new InvalidOperationException("The native engine returned an empty layout owner.");
+        }
+
+        return layout;
+    }
+
+    private GlyphShape2D? ImportIsolatedGlyph(LpLayoutView view, Rune scalar, uint fontId, ParleyTextOptions2D options, PathBuilder2D builder)
+    {
+        ReadOnlySpan<LpGlyph> glyphs = ParleyLayoutImporter2D.Buffer(view.glyphs, view.glyph_count);
+        ReadOnlySpan<LpPathSegment> paths = ParleyLayoutImporter2D.Buffer(view.paths, view.path_count);
+        _ = checked((int)view.line_count);
+        if (glyphs.Length == 0 && view.decoration_count == 0)
+        {
+            return null;
+        }
+
+        if (glyphs is [var glyph] && glyph.font_id == fontId && glyph.flags == 0 && glyph.brush_index == 0
+            && glyph.cluster_start == 0 && glyph.cluster_end == scalar.Utf8SequenceLength && view.decoration_count == 0)
+        {
+            if (glyph.path_count == 0)
+            {
+                return null;
+            }
+
+            ReadOnlySpan<LpPathSegment> outline = ParleyLayoutImporter2D.Range(paths, glyph.path_start, glyph.path_count);
+            GlyphShape2D shape = ParleyGlyphShapeCache2D.Share(outline, builder);
+            return glyph.glyph_id == 0 ? null : shape;
+        }
+
+        // Preserve the full importer's validation of color paints and unusual clusters.
+        string text = scalar.ToString();
+        var paint = PaintGraph2D.Solid(new SRgba<float>(0, 0, 0, 1));
+        ParleyTextLayout2D snapshot = ParleyLayoutImporter2D.Import(text, new(text), view, [paint], _fontNames, id => UnicodeSource(id, options));
+        return snapshot.Glyphs is [{ GlyphId: not 0, IsColor: false }] && snapshot.Layout.Geometry is [{ Glyph: { } placed }]
+            ? placed.Shape : null;
+    }
+
     private ParleyTextLayout2D CreateNativeLayout(Utf8Text2D source, string text, ParleyTextOptions2D options, uint fontId, uint[] fallbacks, LpFeature[] features, LpVariation[] variations, LpSpan[] spans, IReadOnlyList<PaintGraph2D> paints)
     {
         byte[] locale = Encoding.UTF8.GetBytes(options.Locale ?? string.Empty);
@@ -316,33 +482,10 @@ public sealed unsafe partial class ParleyTextEngine2D : IDisposable
                     {
                         fixed (LpSpan* spanValues = spans)
                         {
-                            var settings = new LpOptions
-                            {
-                                font_size = options.FontSize,
-                                max_width = float.IsPositiveInfinity(options.WrappingLength) ? 0 : options.WrappingLength,
-                                line_height = options.LineHeight,
-                                font_id = fontId,
-                                alignment = (uint)options.Alignment,
-                                direction = (uint)options.BaseDirection,
-                                palette_index = (uint)options.ColorPaletteIndex,
-                                decorations = (uint)options.Decorations,
-                                editing = options.IncludeEditingGeometry ? 1u : 0u,
-                                fallback_font_ids = fallbackIds,
-                                fallback_font_count = (nuint)fallbacks.Length,
-                                features = featureValues,
-                                feature_count = (nuint)features.Length,
-                                variations = variationValues,
-                                variation_count = (nuint)variations.Length,
-                                locale = localeBytes,
-                                locale_len = (nuint)locale.Length,
-                            };
-                            LpLayout* layout = null;
-                            ParleyNativeStatus.Check(NativeMethods.lp_layout_create((LpEngine*)_handle.DangerousGetHandle(), textBytes, (nuint)source.Bytes.Length, &settings, spanValues, (nuint)spans.Length, &layout));
-                            if (layout is null)
-                            {
-                                throw new InvalidOperationException("The native engine returned an empty layout owner.");
-                            }
-
+                            LpOptions settings = NativeOptions(options, fontId, featureValues, features.Length, variationValues, variations.Length, localeBytes, locale.Length);
+                            settings.fallback_font_ids = fallbackIds;
+                            settings.fallback_font_count = (nuint)fallbacks.Length;
+                            LpLayout* layout = CreateLayoutOwner(textBytes, source.Bytes.Length, settings, spanValues, spans.Length);
                             using var owner = new ParleyLayoutHandle((nint)layout);
                             LpLayoutView view = default;
                             ParleyNativeStatus.Check(NativeMethods.lp_layout_view(layout, &view));
@@ -352,6 +495,11 @@ public sealed unsafe partial class ParleyTextEngine2D : IDisposable
                             if (editing.caret_count > 2097154 || editing.range_count > 2097152)
                             {
                                 throw new InvalidDataException("The text editing geometry limit was exceeded.");
+                            }
+
+                            if (editing.caret_count == 0 && editing.range_count == 0)
+                            {
+                                return snapshot;
                             }
 
                             var carets = new List<ParleyCaret2D>();
@@ -381,13 +529,51 @@ public sealed unsafe partial class ParleyTextEngine2D : IDisposable
 
     private UnicodeGlyphSource2D UnicodeSource(uint id, ParleyTextOptions2D options)
     {
-        string key = string.Join("|", id, options.Locale, string.Join(",", options.FontFeatures), string.Join(",", options.FontVariations));
+        // Layout and isolated-glyph options already own snapshots. Compare those
+        // values directly rather than formatting the feature lists for each label.
+        var key = new UnicodeSourceKey(
+            id,
+            options.Locale,
+            options.FontFeatures as ParleyFontFeature2D[] ?? options.FontFeatures.ToArray(),
+            options.FontVariations as ParleyFontVariation2D[] ?? options.FontVariations.ToArray());
         if (!_unicodeSources.TryGetValue(key, out UnicodeGlyphSource2D? source))
         {
-            source = new ParleyUnicodeGlyphSource2D(_fontData[id], options);
+            // Only the lookup is bounded. Existing layouts keep their source alive.
+            if (_unicodeSources.Count >= MaximumUnicodeSources)
+            {
+                _unicodeSources.Remove(_unicodeSourceOrder.Dequeue());
+            }
+
+            source = new ParleyUnicodeGlyphSource2D(_fontData[id], options with { FallbackFontFamilies = [], TextRuns = [] });
             _unicodeSources.Add(key, source);
+            _unicodeSourceOrder.Enqueue(key);
         }
 
         return source;
+    }
+
+    private readonly record struct UnicodeSourceKey(uint FontId, string? Locale, ParleyFontFeature2D[] Features, ParleyFontVariation2D[] Variations)
+    {
+        public bool Equals(UnicodeSourceKey other)
+            => FontId == other.FontId && Locale == other.Locale
+            && Features.AsSpan().SequenceEqual(other.Features) && Variations.AsSpan().SequenceEqual(other.Variations);
+
+        public override int GetHashCode()
+        {
+            HashCode hash = default;
+            hash.Add(FontId);
+            hash.Add(Locale);
+            foreach (ParleyFontFeature2D feature in Features)
+            {
+                hash.Add(feature);
+            }
+
+            foreach (ParleyFontVariation2D variation in Variations)
+            {
+                hash.Add(variation);
+            }
+
+            return hash.ToHashCode();
+        }
     }
 }

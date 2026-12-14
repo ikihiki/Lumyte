@@ -1,5 +1,11 @@
 # Drawing2D pipeline renderers
 
+## Caching completed items
+
+`DrawingTileRasterizer2D` implements `IDrawingTileRasterizer2D` from `Lumyte.Graphics.Drawing2D`. Its `RenderAsync` method renders a scene in local pixel coordinates into an owned, sampleable texture. Run it serially on a worker. The supplied callback controls when each GPU submission can start. A simple item uses a single target. Dense paths use an internal scratch attachment and several clipped submissions, and the result becomes available when the entire image is ready.
+
+Use [VirtualScroll](../../Core/Lumyte.Virtualization/README.md) to schedule immutable `DrawingScene2D` recordings and keep the returned images in a one- or two-dimensional ring. `DrawingImageCompositor2D.AppendImages` accepts multiple placements and clips in painter order. Pass a load target when drawing over existing content. Wait for GPU completion and release session views before destroying retired images. The [row readback test](../../../tests/Maps/Lumyte.Maps.Session.Tests/SceneRasterizationGpuTests.VirtualTile.cs) shows how the command and result lifetimes fit together.
+
 ## Scoped virtual viewports
 
 A viewport is a scene-owned scope: ordinary siblings do not move with its camera.
@@ -80,6 +86,24 @@ VertexShader | FragmentShader | ComputeShader ShaderRead; supply `imageInput` to
 state or substitute a descriptor-compatible native image.
 
 ## Custom component policies
+
+```csharp
+using DrawingRenderer2D renderer = new DrawingPipelineBuilder2D()
+    .Use(DrawingPipelineComponents2D.GpuScanline)
+    .UsePreparedContent()
+    .Build(session);
+```
+
+`UsePreparedContent()` adds an ordered selection rule for prepared packets
+and distance-field images. Geometry outside this component's scope uses
+the configured drawing policy. Choose `DrawingPipelineComponents2D.Standard`
+in `Use` to switch the geometry renderer. Keep dynamic predicates uncached.
+When all rules depend only on immutable content, `CacheComponentSelection()`
+allows retained recordings to reuse the selection.
+
+`DrawingImageCompositor2D.AppendImages` accepts a parent clip in target pixels.
+It intersects that rectangle with each placement's clip without changing the
+source texture coordinates. An empty intersection skips the image.
 
 `DrawingPipelineBuilder2D` produces the same renderer. `SelectCommand` selects a
 real typed composer by command kind or attributes. Consecutive commands selecting

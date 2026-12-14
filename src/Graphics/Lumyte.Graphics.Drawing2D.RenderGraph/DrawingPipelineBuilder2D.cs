@@ -27,6 +27,12 @@ public sealed class DrawingPipelineBuilder2D
         return this;
     }
 
+    /// <summary>Selects the prepared packet and distance-field renderer in rule order.
+    /// Unsupported geometry follows the remaining rules and the configured fallback component.</summary>
+    /// <returns>This builder.</returns>
+    public DrawingPipelineBuilder2D UsePreparedContent()
+        => Select(ContainsPreparedContent, DrawingPipelineComponents2D.PreparedContent);
+
     /// <summary>Opts into reusing component selection for unchanged retained scene content.</summary>
     /// <remarks>Enable only when every selection predicate depends solely on immutable command attributes.
     /// Captured state must remain constant for the renderer lifetime. Leave disabled for dynamic predicates;
@@ -90,5 +96,19 @@ public sealed class DrawingPipelineBuilder2D
         ArgumentNullException.ThrowIfNull(component);
         _commandRules.Add((matches, component));
         return this;
+    }
+
+    private static bool ContainsPreparedContent(IReadOnlyList<DrawingCommand2D> commands)
+    {
+        for (int i = 0; i < commands.Count; i++)
+        {
+            DrawingCommand2D command = commands[i];
+            if (command.State.PreparationGroup is DrawingPacketId2D || command is FillRectCommand2D { Paint.Root: DistanceFieldPaintNode2D })
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

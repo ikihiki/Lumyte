@@ -123,10 +123,18 @@ internal sealed class RetainedDrawingCache2D : IDisposable
                 return;
             }
 
-            foreach (ContentReferenceCommand2D reference in page.DirectCommands.OfType<ContentReferenceCommand2D>())
+            IReadOnlyList<DrawingCommand2D> commands = page.DirectCommands;
+            for (int i = 0; i < commands.Count; i++)
             {
-                foreach (ContentReferenceCommand2D.Instance instance in reference.Instances)
+                if (commands[i] is not ContentReferenceCommand2D reference)
                 {
+                    continue;
+                }
+
+                owners.TryAdd(reference.Instances, 128L + (reference.Instances.Count * 64L));
+                for (int j = 0; j < reference.Instances.Count; j++)
+                {
+                    ContentReferenceCommand2D.Instance instance = reference.Instances[j];
                     if (instance.Prepared is { } prepared)
                     {
                         foreach ((object owner, long bytes) in prepared.Owners)

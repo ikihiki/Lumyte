@@ -28,6 +28,77 @@ public sealed class UnicodeMtsdfLayoutTests
         Assert.Equal(layout.Layout.GlyphRun.Glyphs[0].Shape.Outline.Segments, block['f' - 0x60]!.Outline.Segments);
     }
 
+    /// <summary>Only presentation forms expand, while ordinary compatibility characters and scalar pairs survive.</summary>
+    [Fact]
+    public void NormalizationPreservesUnrelatedTextAroundLigatures()
+    {
+        using var engine = new ParleyTextEngine2D();
+        string family = TestFonts.Add(engine, "DejaVuSans.ttf");
+        var options = new ParleyTextOptions2D { FontFamily = family, NormalizeForMtsdf = true };
+        const string Plain = "\U0001f600\u00b2e\u0301";
+        Assert.Equal("\U0001f600\u00b2\u00e9", engine.CreateLayout(Plain, options).Text);
+        Assert.Equal("\U0001f600\u00b2\u00e9fifi\U0001f600", engine.CreateLayout(Plain + "\ufb01\ufb01\U0001f600", options).Text);
+    }
+
+    /// <summary>Equal snapshots share an outline source while shaping overrides and locales keep distinct sources.</summary>
+    [Fact]
+    public void UnicodeSourceUsesSnapshotValuesAcrossSizes()
+    {
+        using var engine = new ParleyTextEngine2D();
+        string family = TestFonts.Add(engine, "ParleyVariableOutline.ttf");
+        ParleyFontFeature2D[] features = [new("kern", 0)];
+        ParleyFontVariation2D[] variations = [new("wght", 100)];
+        var options = new ParleyTextOptions2D { FontFamily = family, FontFeatures = features, FontVariations = variations, NormalizeForMtsdf = true };
+        UnicodeGlyphSource2D Source(ParleyTextOptions2D settings) => engine.CreateLayout("A", settings).GlyphRun!.Glyphs[0].Unicode!.Value.Source;
+
+        UnicodeGlyphSource2D first = Source(options);
+        features[0] = new("kern", 1);
+        Assert.NotSame(first, Source(options));
+        features[0] = new("kern", 0);
+        variations[0] = new("wght", 900);
+        Assert.NotSame(first, Source(options));
+        ParleyTextOptions2D equivalent = options with { FontSize = 28, FontFeatures = [new("kern", 0)], FontVariations = [new("wght", 100)] };
+        Assert.Same(first, Source(equivalent));
+        Assert.NotSame(first, Source(equivalent with { Locale = "en" }));
+        Assert.Equal(engine.CreateLayout("A", equivalent).GlyphRun!.Glyphs[0].Shape.Outline.Segments, first.LoadRange(64, 32)[1]!.Outline.Segments);
+    }
+
+    /// <summary>Bounded source lookup can retire a variation without invalidating a retained layout.</summary>
+    [Fact]
+    public void RetiredUnicodeSourceStillLoadsOutlines()
+    {
+        using var engine = new ParleyTextEngine2D();
+        string family = TestFonts.Add(engine, "ParleyVariableOutline.ttf");
+        GlyphPlacement2D Glyph(int weight) => engine.CreateLayout("A", new() { FontFamily = family, FontVariations = [new("wght", weight)] }).GlyphRun!.Glyphs[0];
+
+        GlyphPlacement2D retained = Glyph(100);
+        for (int weight = 101; weight <= 356; weight++)
+        {
+            _ = Glyph(weight);
+        }
+
+        UnicodeGlyphSource2D original = retained.Unicode!.Value.Source;
+        Assert.NotSame(original, Glyph(100).Unicode!.Value.Source);
+        Assert.Equal(retained.Shape.Outline.Segments, original.LoadRange(64, 32)[1]!.Outline.Segments);
+    }
+
+    /// <summary>Placed paths are independent while identical local outlines can be reused across runs.</summary>
+    [Fact]
+    public void RepeatedGlyphsReuseOnlyTheirLocalOutlines()
+    {
+        using var engine = new ParleyTextEngine2D();
+        string family = TestFonts.Add(engine, "DejaVuSans.ttf");
+        var options = new ParleyTextOptions2D { FontFamily = family, NormalizeForMtsdf = true };
+        TextLayout2D first = engine.CreateLayout("ABA", options);
+        TextLayout2D second = engine.CreateLayout("BA", options);
+        GlyphPlacement2D a = first.GlyphRun!.Glyphs[0];
+        Assert.Same(a.Shape, first.GlyphRun.Glyphs[2].Shape);
+        Assert.Same(a.Shape, second.GlyphRun!.Glyphs[1].Shape);
+        Assert.NotSame(a.Shape, first.GlyphRun.Glyphs[1].Shape);
+        Assert.NotEqual(first.Geometry[0].Path.ControlBounds, first.Geometry[2].Path.ControlBounds);
+        Assert.Equal(first.Geometry[0].Path.ControlBounds, engine.CreateLayout("A", options).Bounds);
+    }
+
     /// <summary>A collection consistently selects its first face in both layout and independent range generation.</summary>
     [Fact]
     public void CollectionFontSnapshotsUseTheSameFace()

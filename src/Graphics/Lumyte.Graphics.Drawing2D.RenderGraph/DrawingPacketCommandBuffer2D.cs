@@ -445,7 +445,7 @@ internal sealed partial class DrawingPacketCommandBuffer2D(GraphicsRendererStora
             IRenderEncoder encoder = context.Commands.BeginRenderPass(new() { Label = "drawing2d.packet-references", ColorAttachments = [new() { View = view, LoadOp = AttachmentLoadOp.Load, StoreOp = AttachmentStoreOp.Store }] });
             encoder.SetRenderState(new() { Rasterization = new() { Cull = CullMode.None }, ColorTargets = [new() { BlendEnable = true, Color = new() { Source = BlendFactor.One, Destination = BlendFactor.OneMinusSourceAlpha }, Alpha = new() { Source = BlendFactor.One, Destination = BlendFactor.OneMinusSourceAlpha } }] });
             encoder.SetViewport(new(0, 0, target.Description.Width, target.Description.Height, 0, 1));
-            encoder.SetScissor(new(0, 0, target.Description.Width, target.Description.Height));
+            encoder.SetScissor(target.TileScissor ?? new(0, 0, target.Description.Width, target.Description.Height));
             encoder.SetBlendConstant(default);
             encoder.SetStencilReference(0);
             int recordCount = 0, drawCount = 0;

@@ -169,6 +169,36 @@ if (text.TryGetDrawing(run, out DrawList2D? ready, physicalScale, style))
 DrawList2D complete = await text.GetDrawingAsync(run, physicalScale, style, token);
 ```
 
+`TryGetDrawing` と `GetDrawingAsync` の戻り値は借用です。次に同じコンテキストで命令を作成・公開する前に Scene に登録してください。後から登録する場合は `AcquireDrawingAsync`、準備済みのものだけを保持する場合は `TryAcquireDrawing` を使います。固定・可変サイズのスタイルが返す `PreparedText2D` には `Retain()` があります。
+
+```csharp
+using TextDrawingLease2D lease = await text.AcquireDrawingAsync(run, physicalScale, style, token);
+await text.AdvanceAsync(token);
+viewport.ReplaceContent(node, lease.Content, bounds);
+```
+
+Scene は登録時に自身の参照を確保するので、登録後に呼び出し側のリースを解放できます。
+
+タイルやリスト行ごとに待機と取り消しを分ける場合、同じコンテキストでバッチを作成できます。
+
+```csharp
+using TextDrawingBatch2D batch = text.BeginPreparationBatch();
+foreach (GlyphRun2D item in runs)
+{
+    TextDrawingAdmission2D status = batch.Prepare(item, physicalScale, style);
+    if (status == TextDrawingAdmission2D.QueueFull)
+    {
+        break;
+    }
+}
+
+await batch.CompleteAsync(token);
+```
+
+`Ready` は公開済み、`Queued` は既存の要求との共有を含む受付済み、`QueueFull` は空き待ちです。`CompleteAsync` が待つのはそのバッチで受け付けた要求だけです。取り消しやバッチの破棄で、ほかの利用者がいない未公開の要求を取り下げます。Unicode 範囲の生成や転送とその上限は引き続き共有します。
+
+`MaxRecordings` は待ち行列と公開済みキャッシュそれぞれの上限です。満杯で受け付けられなかった要求や、古い順に退避された命令は `TryGetDrawing` が失敗したときに `GetDrawingAsync` で再要求できます。コンテキスト全体の要求を一括で待つ場合は `await text.CompletePendingDrawingsAsync(token)` を使います。この待機を取り消してもキューは保持されます。
+
 Try取得は生成やGPU転送を始めず、一つでも範囲が未準備ならfalseを返します。
 表現不能・容量不足による恒久pathは準備完了に含めます。
 GetDrawingAsyncの取消は待機を止め、共有範囲の生成は保持します。

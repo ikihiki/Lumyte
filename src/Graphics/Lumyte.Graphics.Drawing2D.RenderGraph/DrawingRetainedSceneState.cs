@@ -401,7 +401,7 @@ internal sealed class DrawingRetainedSceneState(GraphicsRendererStorage owner, F
             try
             {
                 DrawingPlacement2D? placement = null;
-                ScissorRect? scissor = null;
+                ScissorRect? scissor = target.TileScissor;
                 if (usePlacement)
                 {
                     Matrix3x2 pixels = Matrix3x2.CreateScale(target.PixelScale) * Matrix3x2.CreateTranslation(-target.PixelOrigin);

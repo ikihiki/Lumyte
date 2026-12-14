@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Lumyte.Graphics.Drawing2D;
 
 namespace Lumyte.Graphics.Text;
@@ -6,19 +5,32 @@ namespace Lumyte.Graphics.Text;
 /// <summary>A reusable immutable snapshot of shaped text outlines, independent of fonts and GPU resources.</summary>
 public sealed class TextLayout2D
 {
-    private static readonly ConditionalWeakTable<Path2D, GlyphShape2D> _glyphShapes = new();
-
-    private TextLayout2D(string text, Rect2D bounds, Rect2D advanceBounds, int lineCount, IEnumerable<TextDrawing2D> drawings)
+    private TextLayout2D(string text, Rect2D bounds, Rect2D advanceBounds, int lineCount, TextDrawing2D[] drawings, int geometryCount)
     {
         Text = text;
         Bounds = bounds;
         AdvanceBounds = advanceBounds;
         LineCount = lineCount;
-        Drawings = Array.AsReadOnly(drawings.ToArray());
-        Geometry = Array.AsReadOnly(Drawings.OfType<TextGeometry2D>().ToArray());
-        if (Geometry.Count > 0 && Geometry.Count == Drawings.Count && Geometry.All(geometry => ReferenceEquals(geometry.Paint, Geometry[0].Paint) || (geometry.Paint.Root is SolidPaintNode2D solid && Geometry[0].Paint.Root is SolidPaintNode2D first && solid.Color == first.Color)))
+        Drawings = Array.AsReadOnly(drawings);
+        var outlines = new TextGeometry2D[geometryCount];
+        int index = 0;
+        bool singlePaint = geometryCount > 0 && geometryCount == drawings.Length;
+        foreach (TextDrawing2D drawing in drawings)
         {
-            GlyphRun = new(Geometry.Select(geometry => geometry.Glyph ?? new GlyphPlacement2D(_glyphShapes.GetValue(geometry.Path, path => new(path)), System.Numerics.Matrix3x2.Identity)).ToArray(), Geometry[0].Paint);
+            if (drawing is TextGeometry2D outline)
+            {
+                outlines[index++] = outline;
+                if (singlePaint && !ReferenceEquals(outline.Paint, outlines[0].Paint))
+                {
+                    singlePaint = outline.Paint.Root is SolidPaintNode2D solid && outlines[0].Paint.Root is SolidPaintNode2D first && solid.Color == first.Color;
+                }
+            }
+        }
+
+        Geometry = Array.AsReadOnly(outlines);
+        if (singlePaint)
+        {
+            GlyphRun = new(outlines);
         }
     }
 
@@ -58,13 +70,20 @@ public sealed class TextLayout2D
         ValidateBounds(bounds, nameof(bounds));
         ValidateBounds(advanceBounds, nameof(advanceBounds));
         TextDrawing2D[] snapshot = drawings.ToArray();
-        if (snapshot.Any(drawing => drawing is null))
+        int geometryCount = 0;
+        foreach (TextDrawing2D drawing in snapshot)
         {
-            throw new ArgumentException("Text drawings must not contain null entries.", nameof(drawings));
-        }
+            if (drawing is null)
+            {
+                throw new ArgumentException("Text drawings must not contain null entries.", nameof(drawings));
+            }
 
-        foreach (TextGeometry2D geometry in snapshot.OfType<TextGeometry2D>())
-        {
+            if (drawing is not TextGeometry2D geometry)
+            {
+                continue;
+            }
+
+            geometryCount++;
             ArgumentNullException.ThrowIfNull(geometry.Path);
             ArgumentNullException.ThrowIfNull(geometry.Paint);
             if (geometry.Glyph is not { } glyph)
@@ -75,6 +94,12 @@ public sealed class TextLayout2D
             if (glyph.Shape is null || glyph.Shape.Rule != FillRule2D.NonZero || glyph.Shape.Outline.Segments.Count != geometry.Path.Segments.Count)
             {
                 throw new ArgumentException("Shared glyph metadata must match the layout outline.", nameof(drawings));
+            }
+
+            // A placement view derives every segment from this exact pair.
+            if (geometry.Path.IsPlacementOf(glyph.Shape.Outline, glyph.Transform))
+            {
+                continue;
             }
 
             // Validate once at snapshot creation, never while recording or panning.
@@ -106,7 +131,7 @@ public sealed class TextLayout2D
             }
         }
 
-        return new TextLayout2D(text, bounds, advanceBounds, lineCount, snapshot);
+        return new TextLayout2D(text, bounds, advanceBounds, lineCount, snapshot, geometryCount);
     }
 
     private static void ValidateBounds(Rect2D bounds, string parameterName)

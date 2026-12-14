@@ -1,6 +1,5 @@
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Pipelines;
-using Lumyte.Mathematics.Colors;
 
 namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 
@@ -91,7 +90,7 @@ internal sealed class DrawingRasterCacheSceneState2D : IDrawingSceneComponentSta
 
         Layer layer = _layers[index];
         DrawingSceneEntry2D[] members = source.Entries.Where(entry => entry.Visible && (select is null || select(entry))).ToArray();
-        bool eligible = caps.ShaderTarget == ShaderTarget.Dxil && target.Description.MipLevels == 1 && target.Description.ArrayLayers == 1 && target.Description.Format is TextureFormat.Rgba8Srgb or TextureFormat.Rgba8Unorm && members.Length > 0 && members.All(entry => entry.Content.Commands.All(_cacheable));
+        bool eligible = target.TileScissor is null && caps.ShaderTarget == ShaderTarget.Dxil && target.Description.MipLevels == 1 && target.Description.ArrayLayers == 1 && target.Description.Format is TextureFormat.Rgba8Srgb or TextureFormat.Rgba8Unorm && members.Length > 0 && members.All(entry => entry.Content.Commands.All(_cacheable));
         bool same = eligible && ReferenceEquals(layer.Source, source.Scene) && layer.Target == Key(target) && SameMembers(layer.Members, members);
         if (!same)
         {
@@ -137,12 +136,6 @@ internal sealed class DrawingRasterCacheSceneState2D : IDrawingSceneComponentSta
         _ => false,
     };
 
-    private static ClearColor LinearClear(DrawingTarget2D target)
-    {
-        LRgba<float> color = target.ClearColor.ToLinear<float>().PremultiplyLinear<float>();
-        return new(color.R, color.G, color.B, color.A);
-    }
-
     private static DrawingTargetInfo2D Key(DrawingTarget2D target) => new()
     {
         Description = target.Description,
@@ -175,27 +168,9 @@ internal sealed class DrawingRasterCacheSceneState2D : IDrawingSceneComponentSta
     private void AppendComposite(GraphicsPipelineBuilder builder, Layer layer, DrawingTarget2D target)
     {
         GraphicsPipelineTexture source = builder.GetOrImportTexture(layer.Texture!, layer.Initialized ? TextureState.Sampled : TextureState.Undefined, layer.Initialized ? new(PipelineStage.VertexShader | PipelineStage.FragmentShader | PipelineStage.ComputeShader, ResourceAccess.ShaderRead) : default);
-        GraphicsPipelineTexture destination = target.Image.Linked ?? builder.GetOrImportTexture(target.Image.Texture, target.Image.InitialState, target.Image.InitialScope);
-        SamplerDesc sampler = new() { MinFilter = FilterMode.Nearest, MagFilter = FilterMode.Nearest, MipmapFilter = FilterMode.Nearest, AddressU = AddressMode.ClampToEdge, AddressV = AddressMode.ClampToEdge, LodMaxClamp = 0 };
-        GraphicsPipelinePass pass = builder.AddPass("drawing2d.raster-cache-composite", context =>
-        {
-            using GraphicsPipelineRenderEncoder render = context.BeginRenderPass(new() { ColorAttachments = [new() { Texture = destination, LoadOp = target.LoadOp, StoreOp = AttachmentStoreOp.Store, ClearValue = LinearClear(target) }] });
-            render.SetPipeline(_pipeline!);
-            render.SetRenderState(new()
-            {
-                Rasterization = new() { Cull = CullMode.None },
-                ColorTargets = [new() { BlendEnable = true, Color = new() { Source = BlendFactor.One, Destination = BlendFactor.OneMinusSourceAlpha }, Alpha = new() { Source = BlendFactor.One, Destination = BlendFactor.OneMinusSourceAlpha } }],
-            });
-            render.SetViewport(new(0, 0, target.Description.Width, target.Description.Height, 0, 1));
-            render.SetScissor(new(0, 0, target.Description.Width, target.Description.Height));
-            render.SetBlendConstant(default);
-            render.SetStencilReference(0);
-            var arguments = new RasterCacheArguments2D(context.GetGpuRef(source), context.GetGpuRef(sampler), new(target.Description.Width, target.Description.Height));
-            render.SetArguments(in arguments);
-            render.Draw(3);
-        }).UseTexture(source, new TextureViewDesc(), TextureState.Sampled, new(PipelineStage.VertexShader | PipelineStage.FragmentShader | PipelineStage.ComputeShader, ResourceAccess.ShaderRead))
-            .UseSampler(sampler).UseTexture(destination, TextureState.ColorAttachment, new(PipelineStage.ColorOutput, target.LoadOp == AttachmentLoadOp.Clear ? ResourceAccess.ColorWrite : ResourceAccess.ColorRead | ResourceAccess.ColorWrite), discard: target.LoadOp == AttachmentLoadOp.Clear);
-        pass.AttachPreparedPayload(builder.CreatePreparedPayload());
+        uint width = target.Description.Width;
+        uint height = target.Description.Height;
+        DrawingImageCompositor2D.Append(builder, _pipeline!, source, target, new(0, 0, width, height), new(0, 0, width, height), FilterMode.Nearest);
     }
 
     private bool Allocate(Layer layer, IGraphicDevice device, DrawingTarget2D target)

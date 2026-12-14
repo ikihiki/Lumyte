@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Lumyte.Graphics.Abstractions;
 
 namespace Lumyte.Graphics.Text;
@@ -23,13 +24,29 @@ public sealed partial class TextDrawingContext2D
             return;
         }
 
+        if (_staged.Count == 0)
+        {
+            return;
+        }
+
         _uploads.Clear();
-        ulong length = PlanUploads(token);
+        ulong length;
+        try
+        {
+            length = PlanUploads(token);
+        }
+        finally
+        {
+            // Placement can reject a block even if planning is later cancelled.
+            _staged.RemoveAll(static asset => asset.Failed);
+        }
+
         if (length == 0)
         {
             return;
         }
 
+        long recordStart = Stopwatch.GetTimestamp();
         if (_upload is null || length > _upload.Count)
         {
             _upload?.Dispose();
@@ -76,7 +93,10 @@ public sealed partial class TextDrawingContext2D
 
             commands.Finish();
             token.ThrowIfCancellationRequested();
+            long submitStart = Stopwatch.GetTimestamp();
+            _uploadRecordTicks += submitStart - recordStart;
             _uploadSubmission = _device.Queue.Submit([commands]);
+            _uploadSubmitTicks += Stopwatch.GetTimestamp() - submitStart;
             _uploadCommands = commands;
         }
         catch
@@ -92,7 +112,7 @@ public sealed partial class TextDrawingContext2D
     {
         int remaining = _options.MaxUploadBytesPerFrame;
         ulong length = 0;
-        foreach (Asset asset in _assets.Values)
+        foreach (Asset asset in _staged)
         {
             if (asset.Image is not { } image || asset.Ready || asset.Failed)
             {
@@ -101,7 +121,11 @@ public sealed partial class TextDrawingContext2D
 
             token.ThrowIfCancellationRequested();
             int texelBytes = image.TexelBytes;
-            if (remaining < texelBytes)
+
+            // Defer an intact block that fits the next submission. Larger
+            // blocks and partially uploaded rows still make bounded progress.
+            if (remaining < texelBytes ||
+                (length != 0 && asset.Cursor == 0 && image.Pixels.Length > remaining && image.Pixels.Length <= _options.MaxUploadBytesPerFrame))
             {
                 break;
             }
@@ -189,7 +213,9 @@ public sealed partial class TextDrawingContext2D
             return;
         }
 
+        long waitStart = Stopwatch.GetTimestamp();
         await submission.WaitAsync().ConfigureAwait(false);
+        _uploadWaitTicks += Stopwatch.GetTimestamp() - waitStart;
         _uploadCommands!.Dispose();
         _uploadCommands = null;
         submission.Dispose();
@@ -210,10 +236,17 @@ public sealed partial class TextDrawingContext2D
                 asset.Bytes = 256 + (image.Cells.Count * 64L);
                 _cpuBytes += asset.Bytes;
                 image.ReleaseUploadPixels();
+                _residentGlyphs += image.GlyphCount;
+                if (asset.IsCoverage)
+                {
+                    _coverageBlocks++;
+                }
+
                 Revision++;
             }
         }
 
+        _staged.RemoveAll(static asset => asset.Ready);
         _uploads.Clear();
     }
 

@@ -1,5 +1,5 @@
 #include "lumyte.slang"
-struct RasterCacheArguments2D { GpuTextureRef Image; GpuSamplerRef Sampler; float2 Size; };
+struct RasterCacheArguments2D { GpuTextureRef Image; GpuSamplerRef Sampler; float2 Size; float2 Origin; };
 ConstantBuffer<RasterCacheArguments2D> arguments;
 #if LUMYTE_VERTEX
 [shader("vertex")]
@@ -12,6 +12,7 @@ float4 main(uint index : SV_VertexID) : SV_Position
 [shader("fragment")]
 float4 main(float4 position : SV_Position) : SV_Target0
 {
-    return LumyteSampleGrad(arguments.Image, arguments.Sampler, position.xy / arguments.Size, float2(0, 0), float2(0, 0));
+    float2 uv = (position.xy - arguments.Origin) / arguments.Size;
+    return LumyteSampleGrad(arguments.Image, arguments.Sampler, uv, float2(0, 0), float2(0, 0));
 }
 #endif

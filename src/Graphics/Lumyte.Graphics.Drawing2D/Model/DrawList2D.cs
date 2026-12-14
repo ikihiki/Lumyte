@@ -31,8 +31,9 @@ public sealed class DrawList2D
             if (command is ContentReferenceCommand2D reference)
             {
                 NeedsProjection = true;
-                foreach (ContentReferenceCommand2D.Instance instance in reference.Instances)
+                for (int i = 0; i < reference.Instances.Count; i++)
                 {
+                    ContentReferenceCommand2D.Instance instance = reference.Instances[i];
                     ReferenceDepth = Math.Max(ReferenceDepth, instance.Content.ReferenceDepth + 1);
                     ExpandedCount = checked(ExpandedCount + instance.Content.ExpandedCount + 1);
                 }
@@ -49,80 +50,95 @@ public sealed class DrawList2D
             throw new NotSupportedException("Referenced content exceeds its depth or expanded work budget.");
         }
 
+        // Projected recordings read commands through Projection. Only direct lists
+        // need a type index. Size each tape once instead of growing temporary lists.
+        if (NeedsProjection || ordered.Length == 0)
+        {
+            return;
+        }
+
         _typeOffsets = new int[ordered.Length];
-        var fillRect = new List<FillRectCommand2D>();
-        var fillRoundedRect = new List<FillRoundedRectCommand2D>();
-        var fillCircle = new List<FillCircleCommand2D>();
-        var drawLine = new List<DrawLineCommand2D>();
-        var fillPath = new List<FillPathCommand2D>();
-        var strokePath = new List<StrokePathCommand2D>();
-        var drawImage = new List<DrawImageCommand2D>();
-        var drawCoverageMask = new List<DrawCoverageMaskCommand2D>();
-        var drawDistanceField = new List<DrawDistanceFieldCommand2D>();
-        var drawMesh = new List<DrawMeshCommand2D>();
-        var drawPaintGraph = new List<DrawPaintGraphCommand2D>();
+        int fillRect = 0;
+        int fillRoundedRect = 0;
+        int fillCircle = 0;
+        int drawLine = 0;
+        int fillPath = 0;
+        int strokePath = 0;
+        int drawImage = 0;
+        int drawCoverageMask = 0;
+        int drawDistanceField = 0;
+        int drawMesh = 0;
+        int drawPaintGraph = 0;
         for (int i = 0; i < ordered.Length; i++)
         {
+            _typeOffsets[i] = ordered[i] switch
+            {
+                FillRectCommand2D => fillRect++,
+                FillRoundedRectCommand2D => fillRoundedRect++,
+                FillCircleCommand2D => fillCircle++,
+                DrawLineCommand2D => drawLine++,
+                FillPathCommand2D => fillPath++,
+                StrokePathCommand2D => strokePath++,
+                DrawImageCommand2D => drawImage++,
+                DrawCoverageMaskCommand2D => drawCoverageMask++,
+                DrawDistanceFieldCommand2D => drawDistanceField++,
+                DrawMeshCommand2D => drawMesh++,
+                DrawPaintGraphCommand2D => drawPaintGraph++,
+                _ => 0,
+            };
+        }
+
+        _fillRect = fillRect == 0 ? [] : new FillRectCommand2D[fillRect];
+        _fillRoundedRect = fillRoundedRect == 0 ? [] : new FillRoundedRectCommand2D[fillRoundedRect];
+        _fillCircle = fillCircle == 0 ? [] : new FillCircleCommand2D[fillCircle];
+        _drawLine = drawLine == 0 ? [] : new DrawLineCommand2D[drawLine];
+        _fillPath = fillPath == 0 ? [] : new FillPathCommand2D[fillPath];
+        _strokePath = strokePath == 0 ? [] : new StrokePathCommand2D[strokePath];
+        _drawImage = drawImage == 0 ? [] : new DrawImageCommand2D[drawImage];
+        _drawCoverageMask = drawCoverageMask == 0 ? [] : new DrawCoverageMaskCommand2D[drawCoverageMask];
+        _drawDistanceField = drawDistanceField == 0 ? [] : new DrawDistanceFieldCommand2D[drawDistanceField];
+        _drawMesh = drawMesh == 0 ? [] : new DrawMeshCommand2D[drawMesh];
+        _drawPaintGraph = drawPaintGraph == 0 ? [] : new DrawPaintGraphCommand2D[drawPaintGraph];
+        for (int i = 0; i < ordered.Length; i++)
+        {
+            int offset = _typeOffsets[i];
             switch (ordered[i])
             {
                 case FillRectCommand2D command:
-                    _typeOffsets[i] = fillRect.Count;
-                    fillRect.Add(command);
+                    _fillRect[offset] = command;
                     break;
                 case FillRoundedRectCommand2D command:
-                    _typeOffsets[i] = fillRoundedRect.Count;
-                    fillRoundedRect.Add(command);
+                    _fillRoundedRect[offset] = command;
                     break;
                 case FillCircleCommand2D command:
-                    _typeOffsets[i] = fillCircle.Count;
-                    fillCircle.Add(command);
+                    _fillCircle[offset] = command;
                     break;
                 case DrawLineCommand2D command:
-                    _typeOffsets[i] = drawLine.Count;
-                    drawLine.Add(command);
+                    _drawLine[offset] = command;
                     break;
                 case FillPathCommand2D command:
-                    _typeOffsets[i] = fillPath.Count;
-                    fillPath.Add(command);
+                    _fillPath[offset] = command;
                     break;
                 case StrokePathCommand2D command:
-                    _typeOffsets[i] = strokePath.Count;
-                    strokePath.Add(command);
+                    _strokePath[offset] = command;
                     break;
                 case DrawImageCommand2D command:
-                    _typeOffsets[i] = drawImage.Count;
-                    drawImage.Add(command);
+                    _drawImage[offset] = command;
                     break;
                 case DrawCoverageMaskCommand2D command:
-                    _typeOffsets[i] = drawCoverageMask.Count;
-                    drawCoverageMask.Add(command);
+                    _drawCoverageMask[offset] = command;
                     break;
                 case DrawDistanceFieldCommand2D command:
-                    _typeOffsets[i] = drawDistanceField.Count;
-                    drawDistanceField.Add(command);
+                    _drawDistanceField[offset] = command;
                     break;
                 case DrawMeshCommand2D command:
-                    _typeOffsets[i] = drawMesh.Count;
-                    drawMesh.Add(command);
+                    _drawMesh[offset] = command;
                     break;
                 case DrawPaintGraphCommand2D command:
-                    _typeOffsets[i] = drawPaintGraph.Count;
-                    drawPaintGraph.Add(command);
+                    _drawPaintGraph[offset] = command;
                     break;
             }
         }
-
-        _fillRect = fillRect.ToArray();
-        _fillRoundedRect = fillRoundedRect.ToArray();
-        _fillCircle = fillCircle.ToArray();
-        _drawLine = drawLine.ToArray();
-        _fillPath = fillPath.ToArray();
-        _strokePath = strokePath.ToArray();
-        _drawImage = drawImage.ToArray();
-        _drawCoverageMask = drawCoverageMask.ToArray();
-        _drawDistanceField = drawDistanceField.ToArray();
-        _drawMesh = drawMesh.ToArray();
-        _drawPaintGraph = drawPaintGraph.ToArray();
     }
 
     private DrawList2D(DrawingContentPages2D pages)

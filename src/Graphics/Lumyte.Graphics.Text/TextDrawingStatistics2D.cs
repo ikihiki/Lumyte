@@ -44,4 +44,31 @@ public readonly record struct TextDrawingStatistics2D
 
     /// <summary>Gets rebuilt ordinary text recordings.</summary>
     public long RunBuilds { get; init; }
+
+    /// <summary>Gets cumulative summed worker time loading Unicode ranges, including source lock contention in milliseconds.</summary>
+    public double SourceMilliseconds { get; init; }
+
+    /// <summary>Gets cumulative summed worker time generating coverage or distance fields for the cells in milliseconds.</summary>
+    public double RasterMilliseconds { get; init; }
+
+    /// <summary>Gets cumulative summed worker time packing the atlas blocks in milliseconds.</summary>
+    public double PackMilliseconds { get; init; }
+
+    /// <summary>Gets cumulative time spent waiting for generation workers from the drawing owner in milliseconds.</summary>
+    public double GenerationWaitMilliseconds { get; init; }
+
+    /// <summary>Gets cumulative time mapping, staging and recording nonempty transfers before submission in milliseconds.</summary>
+    public double UploadRecordMilliseconds { get; init; }
+
+    /// <summary>Gets cumulative host time inside queue submission in milliseconds.</summary>
+    public double UploadSubmitMilliseconds { get; init; }
+
+    /// <summary>Gets cumulative host time waiting for transfer completion, including scheduling in milliseconds.</summary>
+    public double UploadWaitMilliseconds { get; init; }
+
+    /// <summary>Gets cumulative time checking dependencies and recording finished text commands in milliseconds.</summary>
+    public double PublishMilliseconds { get; init; }
+
+    /// <summary>Gets cumulative elapsed time completing accepted batches, including waits and publication in milliseconds.</summary>
+    public double BatchMilliseconds { get; init; }
 }

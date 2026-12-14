@@ -230,7 +230,7 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
     private static ScissorRect Scissor(DrawingSceneEntry2D entry, DrawingTarget2D target)
     {
         Vector2 minimum = Vector2.Zero;
-        Vector2 maximum = new(target.Description.Width, target.Description.Height);
+        Vector2 maximum = target.TileScissor is { } clipSize ? new(clipSize.Width, clipSize.Height) : new(target.Description.Width, target.Description.Height);
         Matrix3x2 pixels = Matrix3x2.CreateScale(target.PixelScale) * Matrix3x2.CreateTranslation(-target.PixelOrigin);
         foreach (DrawingSceneClip2D clip in entry.Clips)
         {
@@ -283,11 +283,13 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
     {
         DrawingSceneEntry2D entry = request.Entry;
         bool placed = entry.LocalGeometryBounds is { Width: > 0, Height: > 0 } && entry.ViewportBounds is not null;
+
+        // Non-viewport commands bake the scratch tile offset into the prepared geometry.
         float requestedScale = RasterScale(entry.Transform * Matrix3x2.CreateScale(target.PixelScale));
         if (_nodes.TryGetValue(entry.Node, out Asset? existing) && existing.Content == entry.ContentRevision && existing.Clip == entry.GeometryClip
             && existing.Placed == placed && existing.ClipRule == entry.GeometryClipRule && existing.LocalBounds == entry.LocalGeometryBounds && existing.LocalTransform == entry.LocalGeometryTransform
             && existing.PixelScale == target.PixelScale && (!placed || requestedScale <= existing.PreparedScale)
-            && (placed || existing.Property == entry.PropertyRevision))
+            && (placed || (existing.Property == entry.PropertyRevision && existing.Origin == target.PixelOrigin)))
         {
             request.Asset = existing;
             return;
@@ -363,7 +365,7 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
 
             try
             {
-                var asset = new Asset(renderer, budget, entry.ContentRevision, entry.PropertyRevision, entry.GeometryClip, entry.GeometryClipRule, entry.LocalGeometryBounds, entry.LocalGeometryTransform, placed, inverse, requestedScale, target.PixelScale);
+                var asset = new Asset(renderer, budget, entry.ContentRevision, entry.PropertyRevision, entry.GeometryClip, entry.GeometryClipRule, entry.LocalGeometryBounds, entry.LocalGeometryTransform, placed, inverse, requestedScale, target.PixelScale, target.PixelOrigin);
                 _nodes.Add(entry.Node, asset);
                 request.Asset = asset;
             }
@@ -579,7 +581,7 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
 
     private sealed record CoverageWaveOwner(FillMethodRenderer2D.CoverageWave Wave, IDisposable Budget, long Bytes);
 
-    private sealed record Asset(FillMethodRenderer2D Renderer, IDisposable Budget, ulong Content, ulong Property, Path2D? Clip, FillRule2D ClipRule, Rect2D? LocalBounds, Matrix3x2? LocalTransform, bool Placed, Matrix3x2 Inverse, float PreparedScale, float PixelScale) : IDisposable
+    private sealed record Asset(FillMethodRenderer2D Renderer, IDisposable Budget, ulong Content, ulong Property, Path2D? Clip, FillRule2D ClipRule, Rect2D? LocalBounds, Matrix3x2? LocalTransform, bool Placed, Matrix3x2 Inverse, float PreparedScale, float PixelScale, Vector2 Origin) : IDisposable
     {
         internal IDisposable? CoverageBudget { get; set; }
 
