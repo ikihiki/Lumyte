@@ -34,6 +34,7 @@ const origin = `http://127.0.0.1:${server.address().port}`;
 const profile = await mkdtemp(join(tmpdir(), 'lumyte-docs-browser-'));
 let browser, socket;
 const errors = [];
+const signalResults = [];
 try {
     browser = spawn(process.env.CHROME || '/opt/google/chrome/chrome', ['--headless', '--enable-gpu', '--ignore-gpu-blocklist', '--no-sandbox', '--disable-dev-shm-usage', ...browserGpuArguments().filter(argument => argument !== '--disable-vulkan-surface'), '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio:['ignore','ignore','pipe'] });
     let diagnostics = '', launchError;
@@ -83,9 +84,72 @@ try {
         const markdown = await readFile(source, 'utf8');
         const expected = [...markdown.matchAll(/^```csharp\r?\n([\s\S]*?)^```/gmu)].map(match => match[1].replace(/\r\n/gu, '\n').trimEnd());
         assert.ok(expected.length > 0, 'Source fixture must contain C# fences');
-        const actual = await evaluate(`Array.from(document.querySelectorAll('article pre code.language-csharp'), code => code.textContent.replace(/\\r\\n/g, '\\n').trimEnd())`);
+        const actual = await evaluate(`Array.from(document.querySelectorAll('article pre code.language-csharp, article pre code.lang-csharp'), code => code.textContent.replace(/\\r\\n/g, '\\n').trimEnd())`);
         assert.deepEqual(actual, expected, 'Rendered C# must match every original Markdown fence: ' + source);
         assert.equal(await evaluate(`document.querySelector('article').textContent.includes('\\x60\\x60\\x60csharp')`), false, 'No literal fences may leak into the page');
+    }
+    async function verifySignals() {
+        for (const [page, id] of [['getting-started','counter'],['values','equality'],['computed','lazy'],['effects','observation'],['batching','coalesce']]) {
+            await call('Page.navigate', {url:origin+'/features/signals/'});
+            await wait(`document.readyState==='complete' && document.querySelector('button[data-example-src]')`, 'Signal page ' + page);
+            await verifySourceCode('docs/features/signals/README.md');
+            assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('article a[href^="#"]')).filter(a => a.hash.length > 1 && !document.getElementById(decodeURIComponent(a.hash.slice(1)))).map(a => a.getAttribute('href'))`), [], 'Signals section links must resolve on the same page');
+            assert.equal(await evaluate(`document.querySelectorAll('details.example-verification').length`), 5, 'All five scenarios must be folded on the same page');
+            assert.equal(await evaluate(`document.querySelector('details.example-verification')?.open`), false, 'Verification must be collapsed by default');
+            assert.equal(await evaluate(`document.querySelector('details.example-verification pre')?.checkVisibility()`), false, 'Verification code must not occupy reading space');
+            await evaluate(`document.querySelector('details.example-verification summary').click()`);
+            assert.ok(await evaluate(`document.querySelector('details.example-verification pre').checkVisibility()`), 'Verification remains available on request');
+            await evaluate(`document.querySelector('details.example-verification summary').click()`);
+            await wait(`Boolean(document.querySelector('.example-header'))`, 'Signals playground');
+            await evaluate(`document.querySelector('button[data-example-src*="%23${id}"]').closest('.example').scrollIntoView({block:'center'}); document.querySelector('button[data-example-src*="%23${id}"]').click()`);
+            const f = `document.querySelector('iframe')`;
+            const s = `${f}.contentWindow.signalDocumentationState`;
+            await wait(`(()=>{const status=${f}?.contentDocument?.querySelector('#status');if(status?.dataset.result==='failed')throw new Error(status.textContent);return status?.dataset.result==='ready';})()`, 'Signal runtime ' + id);
+            assert.equal(await evaluate(`${f}.contentWindow.navigator.gpu === undefined`), true, 'Signal examples must work without WebGPU');
+            async function activate(action) {
+                action = ({same:'同じ値を代入', increment:page === 'computed' ? 'count +1' : '+1', read:'派生値を読む', unsubscribe:'購読を解除', separate:'個別に更新', batch:'Batchで更新'})[action] || action;
+                await evaluate(`(()=>{const w=${f}.contentWindow; w.document.querySelector('button[data-action="${action}"]').click(); return w.documentationPending;})()`);
+            }
+            async function value(key) { return await evaluate(`${s}.Values[${JSON.stringify(key)}]`); }
+            if (page === 'getting-started') {
+                assert.equal(await value('count'),'0');
+                await activate('increment'); assert.equal(await value('count'),'1');
+                await evaluate(`document.querySelector('button[data-example-src*="%23${id}"]').closest('.example').scrollIntoView({block:'center'}); document.querySelector('button[data-example-src*="%23${id}"]').click()`);
+                await wait(`${s}?.Values.count==='0'`, 'Signal restart creates fresh state');
+                await call('Emulation.setDeviceMetricsOverride', {width:390,height:844,deviceScaleFactor:2,mobile:true});
+                assert.ok(await evaluate(`document.documentElement.scrollWidth<=innerWidth+1`), 'Signal card must fit mobile');
+                await call('Emulation.setDeviceMetricsOverride', {width:1024,height:900,deviceScaleFactor:1,mobile:false});
+            } else if (page === 'values') {
+                assert.equal(await value('Effect実行回数'),'1');
+                await activate('same'); assert.equal(await value('Effect実行回数'),'1');
+                await activate('increment'); assert.equal(await value('Effect実行回数'),'2');
+            } else if (page === 'computed') {
+                assert.equal(await value('計算回数'),'0');
+                await activate('read'); await activate('read'); assert.equal(await value('計算回数'),'1');
+                await activate('increment'); assert.equal(await value('計算回数'),'1');
+                await activate('read'); assert.equal(await value('計算回数'),'2'); assert.equal(await value('最後に読んだ派生値'),'4');
+            } else if (page === 'effects') {
+                await activate('increment'); await activate('unsubscribe'); await activate('increment');
+                assert.equal(await value('count'),'2'); assert.equal(await value('Effect実行回数'),'2');
+                assert.deepEqual(await evaluate(`${s}.Log`), ['count = 0','count = 1']);
+            } else {
+                await activate('separate'); await activate('batch');
+                assert.equal(await value('total'),'4');
+                assert.deepEqual(await evaluate(`${s}.Log`), ['total = 0','total = 1','total = 2','total = 4']);
+            }
+            assert.equal(await evaluate(`${f}.contentDocument.querySelector('canvas') === null`), true, 'Signals must not create a drawing surface');
+            signalResults.push({page, values:await evaluate(`${s}.Values`), webgpuAvailable:false});
+            console.log('Signals page verified without WebGPU:', page);
+        }
+        await call('Page.navigate', {url:origin+'/features/signals/'});
+        await wait(`document.readyState==='complete' && document.querySelectorAll('.example-header').length===5`, 'Five examples on one Signals page');
+        for (const id of ['counter', 'equality']) {
+            await evaluate(`document.querySelector('button[data-example-src*="%23${id}"]').closest('.example').scrollIntoView({block:'center'}); document.querySelector('button[data-example-src*="%23${id}"]').click()`);
+            await wait(`(()=>{const f=document.querySelector('button[data-example-src*="%23${id}"]').closest('.example').querySelector('iframe');return f?.contentWindow?.signalDocumentationState?.Values?.count==='0';})()`, 'Independent Signal example ' + id);
+        }
+        await evaluate(`(()=>{const f=document.querySelectorAll('.example iframe')[0];f.contentDocument.querySelector('button[data-action="+1"]').click();return f.contentWindow.documentationPending;})()`);
+        assert.equal(await evaluate(`document.querySelectorAll('.example iframe')[0].contentWindow.signalDocumentationState.Values.count`), '1');
+        assert.equal(await evaluate(`document.querySelectorAll('.example iframe')[1].contentWindow.signalDocumentationState.Values.count`), '0', 'Examples on one page must not share state');
     }
     const frame = index => `document.querySelectorAll('iframe')[${index}]`;
     const state = index => evaluate(`${frame(index)}.contentWindow.documentationState`);
@@ -146,9 +210,13 @@ try {
             if (globalThis.GPUCommandEncoder) GPUCommandEncoder.prototype.copyTextureToBuffer = function() { audit.readback++; throw new Error('CPU texture readback is forbidden'); };
         }
     `});
-    await call('Page.navigate', {url:origin+'/features/signals/'});
-    await wait(`document.readyState==='complete' && Boolean(document.querySelector('article pre code.language-csharp'))`, 'Signals code blocks');
-    await verifySourceCode('docs/features/signals/README.md');
+    await call('Page.addScriptToEvaluateOnNewDocument', {source:`
+        try { if (parent !== window && parent.location.pathname.startsWith('/features/signals/')) Object.defineProperty(navigator,'gpu',{value:undefined,configurable:true}); } catch {}
+    `});
+    await verifySignals();
+    await evaluate(`document.querySelector('iframe').scrollIntoView({block:'center',behavior:'instant'})`);
+    const signalScreenshot = await call('Page.captureScreenshot', {format:'png',fromSurface:true});
+    await writeFile(join(output, 'signals-playground.png'), Buffer.from(signalScreenshot.data,'base64'));
     await call('Page.navigate', {url:origin+'/features/graphics/drawing2d/shapes/'});
     await wait(`document.readyState==='complete' && document.querySelectorAll('button[data-example-src]').length===2`, 'two runnable blocks with the module loaded');
     await verifySourceCode('docs/features/graphics/drawing2d/shapes.md');
@@ -225,7 +293,7 @@ try {
     await ready(1);
     assert.equal((await state(1)).Revision,0,'Restart must create new C# state');
     assert.deepEqual(errors,[],'No JS/.NET/WebGPU errors are allowed');
-    const result = {status:'passed',rectangle:await state(0),circle:await state(1),source:await evaluate(`document.querySelector('footer').textContent`),errors:[...errors]};
+    const result = {status:'passed',signals:signalResults,rectangle:await state(0),circle:await state(1),source:await evaluate(`document.querySelector('footer').textContent`),errors:[...errors]};
     errors.length = 0;
     await call('Page.addScriptToEvaluateOnNewDocument', {source:"Object.defineProperty(navigator,'gpu',{value:undefined,configurable:true});"});
     await call('Page.navigate', {url:origin+'/interactive/index.html?example='+encodeURIComponent('features/graphics/drawing2d/shapes.md#rectangle')});

@@ -2,63 +2,55 @@ namespace Lumyte.Build;
 
 internal sealed partial class Build
 {
-    private sealed record BrowserPublication(string Case, string Project, string Directory, string Verifier, string Log);
+    private sealed record BrowserPublication(string Case, string Page, string Verifier, string Log);
 
-    // Seven API cases require eight applications: audio exercises both execution
-    // and resource hosting. Keep both publications and their independent checks.
+    // One Wasm runtime, eight independent checks covering all seven API cases.
     private static readonly BrowserPublication[] _browserPublications =
     [
-        new("graphics", "Lumyte.Graphics.Browser.Sample", "browser/graphics", "tools/graphics/verify-browser.mjs", "browser-webgpu.log"),
-        new("text", "Lumyte.Graphics.Text.Parley.Browser.Sample", "browser/text", "samples/Lumyte.Graphics.Text.Parley.Browser.Sample/verify-browser.mjs", "browser-text-webgpu.log"),
-        new("ui-application", "Lumyte.UI.Application.Browser.Sample", "browser/ui-application", "samples/Lumyte.UI.Application.Browser.Sample/verify-browser.mjs", "browser-ui-application.log"),
-        new("ui-navigation", "Lumyte.UI.Navigation.Browser.Sample", "browser/ui-navigation", "samples/Lumyte.UI.Navigation.Browser.Sample/verify-browser.mjs", "browser-ui-navigation.log"),
-        new("ui-pages", "Lumyte.UI.Pages.Browser.Sample", "browser/ui-pages", "samples/Lumyte.UI.Pages.Browser.Sample/verify-browser.mjs", "browser-ui-pages.log"),
-        new("ui-transitions", "Lumyte.UI.Transitions.Browser.Sample", "browser/ui-transitions", "samples/Lumyte.UI.Transitions.Browser.Sample/verify-browser.mjs", "browser-ui-transitions.log"),
-        new("audio", "Lumyte.Audio.Execution.Browser.Sample", "audio-execution-browser", "tools/audio/verify_browser.py", "browser-audio-execution.log"),
-        new("audio", "Lumyte.Audio.Browser.Sample", "audio-browser", "tools/audio/verify_browser.py", "browser-audio.log"),
+        new("graphics", "graphics/browser/index.html", "tools/graphics/verify-browser.mjs", "browser-webgpu.log"),
+        new("text", "graphics/text-browser/index.html", "tools/docs/browser-tests/cases/text.mjs", "browser-text-webgpu.log"),
+        new("ui-application", "ui/application-browser/index.html", "tools/docs/browser-tests/cases/ui-application.mjs", "browser-ui-application.log"),
+        new("ui-navigation", "ui/navigation-browser/index.html", "tools/docs/browser-tests/cases/ui-navigation.mjs", "browser-ui-navigation.log"),
+        new("ui-pages", "ui/pages-browser/index.html", "tools/docs/browser-tests/cases/ui-pages.mjs", "browser-ui-pages.log"),
+        new("ui-transitions", "ui/transitions-browser/index.html", "tools/docs/browser-tests/cases/ui-transitions.mjs", "browser-ui-transitions.log"),
+        new("audio", "audio/execution-browser/index.html", "tools/audio/verify_browser.py", "browser-audio-execution.log"),
+        new("audio", "audio/browser/index.html", "tools/audio/verify_browser.py", "browser-audio.log"),
     ];
 
-    // Compile --build-kind browser calls this producer, not the test runner.
+    private bool _documentationBrowserPublished;
+
     private async Task PublishBrowserAsync()
     {
-        if (NoBuild)
+        if (!NoBuild && !_documentationBrowserPublished)
         {
-            foreach (BrowserPublication publication in _browserPublications)
-            {
-                RequireBrowserPublication(publication);
-            }
-
-            return;
-        }
-
-        await InstallWasmToolsAsync().ConfigureAwait(false);
-        foreach (BrowserPublication publication in _browserPublications)
-        {
-            await PrepareBrowserPublicationAsync(publication).ConfigureAwait(false);
-        }
-    }
-
-    private async Task<string> PrepareBrowserPublicationAsync(BrowserPublication publication)
-    {
-        string output = Path.Combine(ArtifactRoot, publication.Directory);
-        if (!NoBuild)
-        {
-            var arguments = new List<string> { "publish", "samples/" + publication.Project, "-c", Configuration, "-o", output };
+            await InstallWasmToolsAsync().ConfigureAwait(false);
+            var arguments = new List<string> { "publish", DocumentationRunnerProject, "-c", Configuration,
+                "-p:LumyteSamplePlatform=Browser", "-o", Path.Combine(ArtifactRoot, "browser", "documentation") };
             if (NoRestore)
             {
                 arguments.Add("--no-restore");
             }
 
             await DotNetAsync(arguments.ToArray()).ConfigureAwait(false);
+            _documentationBrowserPublished = true;
         }
 
+        foreach (BrowserPublication publication in _browserPublications)
+        {
+            RequireBrowserPublication(publication);
+        }
+    }
+
+    private async Task<string> PrepareBrowserPublicationAsync(BrowserPublication publication)
+    {
+        await PublishBrowserAsync().ConfigureAwait(false);
         return RequireBrowserPublication(publication);
     }
 
     private string RequireBrowserPublication(BrowserPublication publication)
     {
-        string root = Path.Combine(ArtifactRoot, publication.Directory, "wwwroot");
-        RequirePublishedFile(Path.Combine(root, "index.html"), "browser");
+        string root = Path.Combine(ArtifactRoot, "browser", "documentation", "wwwroot");
+        RequirePublishedFile(Path.Combine(root, publication.Page), "browser");
         string framework = Path.Combine(root, "_framework");
         if (!Directory.Exists(framework) || !Directory.EnumerateFiles(framework, "*.wasm", SearchOption.AllDirectories).Any())
         {
@@ -72,11 +64,11 @@ internal sealed partial class Build
     // of consumer group selection. All producer publications are strict.
     private async Task PublishAotAsync()
     {
-        foreach (AotSample sample in AotSamples)
+        foreach (AotSample sample in AotSamples.DistinctBy(sample => sample.PublicationDirectory))
         {
             if (!NoBuild)
             {
-                await PublishAotSampleAsync(sample.Project, sample.Directory, sample.Executable, strict: true).ConfigureAwait(false);
+                await PublishAotSampleAsync(sample.Project, sample.PublicationDirectory, sample.Executable, strict: true).ConfigureAwait(false);
             }
 
             RequireAotPublication(sample);
@@ -85,7 +77,7 @@ internal sealed partial class Build
 
     private string RequireAotPublication(AotSample sample)
     {
-        string executable = Path.Combine(ArtifactRoot, sample.Directory, sample.Executable + (OperatingSystem.IsWindows() ? ".exe" : string.Empty));
+        string executable = Path.Combine(ArtifactRoot, sample.PublicationDirectory, sample.Executable + (OperatingSystem.IsWindows() ? ".exe" : string.Empty));
         RequirePublishedFile(executable, "aot");
         return executable;
     }

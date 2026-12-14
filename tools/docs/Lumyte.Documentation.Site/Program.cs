@@ -4,6 +4,7 @@ using Lumyte.Documentation.Site;
 string root = Directory.GetCurrentDirectory();
 string? commit = Environment.GetEnvironmentVariable("DOCS_COMMIT");
 string? browser = null;
+string? signalsBrowser = null;
 bool publish = false;
 for (int i = 0; i < args.Length; i++)
 {
@@ -23,6 +24,7 @@ for (int i = 0; i < args.Length; i++)
         case "--root": root = Path.GetFullPath(args[++i]); break;
         case "--commit": commit = args[++i]; break;
         case "--browser-root": browser = Path.GetFullPath(args[++i]); break;
+        case "--signals-browser-root": signalsBrowser = Path.GetFullPath(args[++i]); break;
         default: throw new ArgumentException("Unknown argument: " + args[i]);
     }
 }
@@ -40,7 +42,7 @@ if (commit is null)
 
 if (publish)
 {
-    if (browser is not null)
+    if (browser is not null || signalsBrowser is not null)
     {
         throw new ArgumentException("Use --publish-browser or --browser-root, not both.");
     }
@@ -57,7 +59,7 @@ if (publish)
     }
 
     var start = new ProcessStartInfo("dotnet") { WorkingDirectory = root, UseShellExecute = false };
-    foreach (string value in new[] { "publish", "samples/Lumyte.Documentation.Browser", "-c", "Release", "-o", publication })
+    foreach (string value in new[] { "publish", "samples/Lumyte.Documentation.Runner", "-c", "Release", "-p:LumyteSamplePlatform=Browser", "-m:1", "-o", publication })
     {
         start.ArgumentList.Add(value);
     }
@@ -72,6 +74,6 @@ if (publish)
     browser = Path.Combine(publication, "wwwroot");
 }
 
-SiteBuilder.Build(root, commit, browser);
+SiteBuilder.Build(root, commit, browser, signalsBrowser);
 Console.WriteLine("Built documentation site: " + Path.Combine(root, "artifacts", "documentation-site"));
 return 0;

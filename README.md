@@ -15,7 +15,7 @@ dotnet run --project build -c Release -- --target Test
 - [サンプル一覧と共通ランチャー](samples/README.md)
 - [ドキュメント入口](docs/README.md)
 - [Markdown内のC#を実行するSignals仕様サンプル](docs/features/signals/README.md)
-- [固定長の仮想化一覧](samples/Lumyte.UI.Virtualization.Sample/README.md)
+- [固定長の仮想化一覧](docs/features/ui/virtualization.md)
 - [型付き項目と単一選択](src/UI/Lumyte.UI.Collections/README.md)／[既存Popupへのadapter](src/UI/Lumyte.UI.Controls.Windowing/README.md)
 - [テストの分類と実行手順](tests/README.md)／[ベンチマーク一覧](benchmarks/README.md)
   - GraphicsのCPU計測: `dotnet run --project build -c Release -- --target Benchmark --benchmark-area graphics --benchmark-mode screen`（GPUを含む統合計測とは別profile）。
@@ -37,15 +37,15 @@ dotnet run --project build -c Release -- --target Test
 - [アニメーションの診断公開](src/Diagnostics/Lumyte.Diagnostics.Animation/README.md)／[アニメーション診断の設計](docs/adr/diagnostics/DIAGNOSTICS-0003-animation-operations.md)
 - [Windowの診断公開](src/Diagnostics/Lumyte.Diagnostics.Windowing/README.md)／[Window診断の設計](docs/adr/diagnostics/DIAGNOSTICS-0005-window-inspection.md)
 - [診断基盤の API と利用方法](src/Diagnostics/Lumyte.Diagnostics/README.md)
-- [診断 Input サンプル](samples/Lumyte.Diagnostics.Sample/README.md)
+- [診断 Input サンプル](docs/features/diagnostics/README.md)
 - [OpenAL オーディオ](src/Audio/Lumyte.Audio.OpenAL/README.md)／[Web Audio](src/Audio/Lumyte.Audio.Browser/README.md)／[共通 API](src/Audio/Lumyte.Audio.Abstractions/README.md)
-- [Audioの型付き配送](src/Audio/Lumyte.Audio.Execution/README.md)／[OpenAL実行例](samples/Lumyte.Audio.Execution.Sample/README.md)／[WebAudio実行例](samples/Lumyte.Audio.Execution.Browser.Sample/README.md)
+- [Audioの型付き配送](src/Audio/Lumyte.Audio.Execution/README.md)／[OpenAL実行例](docs/features/audio/execution.md)／[WebAudio実行例](docs/features/audio/execution-browser.md)
 - [Audioリソースの実装](src/Audio/Lumyte.Resources.Audio/README.md)／[AudioのDI登録](src/Audio/Lumyte.Resources.Audio.DependencyInjection/README.md)
 - [オーディオ機構の設計](docs/adr/audio/AUDIO-0001-audio-system.md)
 - [Input システムの設計](docs/adr/input/INPUT-0001-input-system.md)
 - [Input の取得契約の分離](docs/adr/input/INPUT-0005-input-abstractions.md)
 - [Platform・IWindow の設計](docs/adr/platform/PLATFORM-0001-platform-and-window-contracts.md)／[Window契約の分離と任意の Windowing 管理](docs/adr/window/WINDOW-0001-window-system.md)
-- [Windowing の利用方法](docs/adr/window/WINDOW-0001-window-system.md#利用例)／[Windows の単一 Window サンプル](samples/Lumyte.Platform.Windows.Sample/README.md)
+- [Windowing の利用方法](docs/adr/window/WINDOW-0001-window-system.md#利用例)／[Windows の単一 Window サンプル](docs/features/platform/windows.md)
 - [Clipboard の設計](docs/adr/platform/PLATFORM-0002-clipboard.md)
 - [Input 診断](src/Input/Lumyte.Input.Diagnostics/README.md)／[監視・Tape・マッピング編集の設計](docs/adr/input/INPUT-0004-diagnostics-and-overrides.md)
 - [コードスタイルと lint](docs/development-environment.md#コードスタイル)
@@ -77,17 +77,17 @@ dotnet run --project build -c Release -- --target Test
 - [RenderGraph の利用方法](src/Graphics/Lumyte.Graphics.RenderGraph/README.md)／[設計](docs/adr/graphics/GRAPHICS-0015-render-graph.md)／[診断連携](src/Diagnostics/Lumyte.Diagnostics.RenderGraph/README.md)
 - [2D描画の利用方法](src/Graphics/Lumyte.Graphics.Drawing2D/README.md)／[Resourcesからの生成](src/Graphics/Lumyte.Resources.Graphics.Drawing2D/README.md)／[RenderGraph連携](src/Graphics/Lumyte.Resources.Graphics.Drawing2D.RenderGraph/README.md)
 - [Wgpu](src/Graphics/Lumyte.Graphics.Wgpu/README.md)／[Browser](src/Graphics/Lumyte.Graphics.Browser/README.md)／[Vulkan](src/Graphics/Lumyte.Graphics.Vulkan/README.md)
-- [DeviceCaps サンプル](samples/Lumyte.Graphics.DeviceCaps.Sample/README.md)／[Browser サンプル](samples/Lumyte.Graphics.Browser.Sample/README.md)
-- [Direct3D 12 バックエンド](src/Graphics/Lumyte.Graphics.Direct3D12/README.md)／[Direct3D 12 サンプル](samples/Lumyte.Graphics.Direct3D12.Sample/README.md)
+- [DeviceCaps サンプル](docs/features/graphics/native.md)／[Browser サンプル](docs/features/graphics/browser.md)
+- [Direct3D 12 バックエンド](src/Graphics/Lumyte.Graphics.Direct3D12/README.md)／[Direct3D 12 サンプル](docs/features/graphics/direct3d12.md)
 - [Composition の設計](docs/adr/composition/COMPOSITION-0001-declarative-composition.md)
-- [Composition の利用例](samples/Lumyte.Composition.Sample/README.md)
-- [UIツリー・レイアウト・描画・ポインター入力の利用方法](src/UI/Lumyte.UI/README.md)／[直接描画サンプル](samples/Lumyte.UI.Sample/README.md)／[描画の設計](docs/adr/ui/UI-0004-drawing-and-clipping.md)／[入力の設計](docs/adr/ui/UI-0005-pointer-dispatch-and-capture.md)
+- [Composition の利用例](docs/features/composition/README.md)
+- [UIツリー・レイアウト・描画・ポインター入力の利用方法](src/UI/Lumyte.UI/README.md)／[直接描画サンプル](docs/features/ui/rendering.md)／[描画の設計](docs/adr/ui/UI-0004-drawing-and-clipping.md)／[入力の設計](docs/adr/ui/UI-0005-pointer-dispatch-and-capture.md)
 - [アニメーションシステムの設計](docs/adr/animation/ANIMATION-0001-animation-system.md)
-- [実行基盤のAPIと使い方](src/Core/Lumyte.Execution/README.md)／[Source generator](src/Core/Lumyte.Execution.Generators/README.md)／[実行基盤・DIサンプル](samples/Lumyte.Execution.Sample/README.md)／[実行基盤の設計](docs/adr/core/CORE-0003-execution-and-jobs.md)
-- [汎用状態機械の設計](docs/adr/core/CORE-0001-state-machine.md)／[利用例](samples/Lumyte.StateMachines.Sample/README.md)
-- [アニメーション状態機械の構築とイベント時刻](docs/adr/animation/ANIMATION-0003-animation-execution-and-event-time.md)／[利用例](samples/Lumyte.Animation.StateMachine.Sample/README.md)
+- [実行基盤のAPIと使い方](src/Core/Lumyte.Execution/README.md)／[Source generator](src/Core/Lumyte.Execution.Generators/README.md)／[実行基盤・DIサンプル](docs/features/execution/README.md)／[実行基盤の設計](docs/adr/core/CORE-0003-execution-and-jobs.md)
+- [汎用状態機械の設計](docs/adr/core/CORE-0001-state-machine.md)／[利用例](docs/features/state-machines/README.md)
+- [アニメーション状態機械の構築とイベント時刻](docs/adr/animation/ANIMATION-0003-animation-execution-and-event-time.md)／[利用例](docs/features/animation/state-machine.md)
 - [形式に依存しない補間・値ソースの合成](docs/adr/animation/ANIMATION-0004-format-independent-value-sources.md)
-- [アニメーションの利用例](samples/Lumyte.Animation.Sample/README.md)
+- [アニメーションの利用例](docs/features/animation/README.md)
 
 ソリューションは `Lumyte.slnx` を使用します。Falloutの`Test` targetで、
 `tests/` 内のソリューションに登録されたテストを実行します。
@@ -98,7 +98,7 @@ Linux／Windowsのx64／aarch64のnative build・integration検証と配布artif
 - [デバイス補正・仮想デバイスの設計](docs/adr/input/INPUT-0002-processing-and-recognition.md)
 - [アクション加工・認識・入力管理の設計](docs/adr/input/INPUT-0003-actions-and-contexts.md)
 
-診断の実通信: [サーバー起動](src/Diagnostics/Lumyte.Diagnostics.Server/README.md)、[ゲーム側サンプル](samples/Lumyte.Diagnostics.Remote.Sample/README.md)、[検証結果](docs/diagnostics/communication-verification.md)。
+診断の実通信: [サーバー起動](src/Diagnostics/Lumyte.Diagnostics.Server/README.md)、[ゲーム側サンプル](docs/features/diagnostics/remote.md)、[検証結果](docs/diagnostics/communication-verification.md)。
 
 診断サーバーの[同梱Web UI](src/Diagnostics/Lumyte.Diagnostics.Server/README.md#web-ui)はサーバーのURLから利用できる。[配信・認証・更新の設計](docs/adr/diagnostics/DIAGNOSTICS-0002-server-hosted-ui.md)を参照する。
 

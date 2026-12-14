@@ -16,11 +16,11 @@ internal sealed partial class Build
             string verifier = publication.Verifier;
             string log = publication.Log;
             string root = await PrepareBrowserPublicationAsync(publication).ConfigureAwait(false);
-            await CaptureValidationLogAsync(log, () => NodeAsync(verifier, root)).ConfigureAwait(false);
+            await CaptureValidationLogAsync(log, () => NodeAsync(verifier, root, "--entry-page", publication.Page)).ConfigureAwait(false);
             if (browserCase == "ui-transitions")
             {
-                await CaptureValidationLogAsync("browser-ui-transitions-sequential.log", () => NodeAsync(verifier, root, "--sequential")).ConfigureAwait(false);
-                await CaptureValidationLogAsync("browser-ui-transitions-live.log", () => NodeAsync(verifier, root, "--same-content")).ConfigureAwait(false);
+                await CaptureValidationLogAsync("browser-ui-transitions-sequential.log", () => NodeAsync(verifier, root, "--entry-page", publication.Page, "--sequential")).ConfigureAwait(false);
+                await CaptureValidationLogAsync("browser-ui-transitions-live.log", () => NodeAsync(verifier, root, "--entry-page", publication.Page, "--same-content")).ConfigureAwait(false);
             }
         }
     }
@@ -56,7 +56,7 @@ internal sealed partial class Build
         {
             string root = await PrepareBrowserPublicationAsync(publication).ConfigureAwait(false);
             string log = publication.Log;
-            var arguments = new List<string> { "tools/audio/verify_browser.py", root };
+            var arguments = new List<string> { "tools/audio/verify_browser.py", root, "--entry-page", publication.Page };
             if (Environment.GetEnvironmentVariable("CHROME") is string chrome && !string.IsNullOrWhiteSpace(chrome))
             {
                 arguments.AddRange(["--chromium", chrome]);

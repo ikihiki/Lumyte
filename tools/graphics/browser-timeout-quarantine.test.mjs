@@ -304,7 +304,7 @@ test("CPU process report not required; host vendor not assumed", () => {
 
 async function runProductionCatch(value, { artifact = true } = {}) {
     const { readFile } = await import("node:fs/promises");
-    const source = await readFile(new URL("../../samples/Lumyte.UI.Transitions.Browser.Sample/verify-browser.mjs", import.meta.url), "utf8");
+    const source = await readFile(new URL("../docs/browser-tests/cases/ui-transitions.mjs", import.meta.url), "utf8");
     const start = source.lastIndexOf("} catch (failure) {") + "} catch (failure) {".length;
     const body = source.slice(start, source.indexOf("} finally {", start));
     const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;

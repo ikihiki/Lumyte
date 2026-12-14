@@ -23,7 +23,7 @@ $env:LUMYTE_FILL_BACKEND = 'Direct3D12'
 $env:LUMYTE_FILL_METHOD = 'GpuScanline'
 $env:LUMYTE_FILL_GPU_TIMINGS = '0'
 $env:LUMYTE_FILL_CPU_PREPARATION_COMPARE = '1'
-dotnet run --project samples/Lumyte.Maps.Sample -c Release -- headless --openfreemap --font C:/Windows/Fonts/NotoSansJP-VF.ttf --map-detail Dense --drawing-content-profile C:/path/to/warm.json --fill-map-comparison C:/path/to/comparison
+dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/maps/README.md#workflow headless --openfreemap --font C:/Windows/Fonts/NotoSansJP-VF.ttf --map-detail Dense --drawing-content-profile C:/path/to/warm.json --fill-map-comparison C:/path/to/comparison
 ```
 
 この比較の無効側は、shape保持・geometry buffer保持・走査線の部分退役を無効にする内部経路である。過去の別processとの速度比を求める方法ではない。Map側の入力収集、ラベル配置、windowのpresentを含まない。

@@ -24,12 +24,12 @@ IntegrationTests の実通信 5 ケースは TestServer や通信モックを使
 
 ```sh
 dotnet build tests/Diagnostics/Lumyte.Diagnostics.IntegrationTests -c Release
-dotnet build samples/Lumyte.Diagnostics.Remote.Sample -c Release
+dotnet build samples/Lumyte.Documentation.Runner -c Release
 dotnet test tests/Diagnostics/Lumyte.Diagnostics.IntegrationTests -c Release --no-build
 python3 tools/diagnostics/communication-smoke.py
 ```
 
-スクリプトは一時トークンと loopback ポートを選び、子プロセスを終了させる。結果とログは artifacts/diagnostics-communication/processes に出力する。CI は solution の統合テストに加え、Linux でこのスクリプトを実行する。手動起動と curl は [サーバー README](../../src/Diagnostics/Lumyte.Diagnostics.Server/README.md)、DI の切り替えは [ゲーム README](../../samples/Lumyte.Diagnostics.Remote.Sample/README.md) を参照する。
+スクリプトは一時トークンと loopback ポートを選び、子プロセスを終了させる。結果とログは artifacts/diagnostics-communication/processes に出力する。CI は solution の統合テストに加え、Linux でこのスクリプトを実行する。手動起動と curl は [サーバー README](../../src/Diagnostics/Lumyte.Diagnostics.Server/README.md)、DI の切り替えは [ゲーム README](../features/diagnostics/remote.md) を参照する。
 
 ## 範囲
 

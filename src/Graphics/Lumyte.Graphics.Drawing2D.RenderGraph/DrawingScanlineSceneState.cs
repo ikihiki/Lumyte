@@ -380,19 +380,40 @@ internal sealed class DrawingScanlineSceneState : IDrawingSceneComponentState2D
         public async ValueTask PrepareAsync(GraphicsPipelinePreparationContext context, CancellationToken cancellationToken)
         {
             string? diagnosticPath = Environment.GetEnvironmentVariable("LUMYTE_SCANLINE_PREP_DIAGNOSTICS");
-            List<object>? diagnostics = diagnosticPath is null ? null : [];
+            List<(string? Node, bool Reused, bool Viewport, int Commands, double Milliseconds)>? diagnostics = diagnosticPath is null ? null : [];
             foreach (Request request in Requests.Where(request => context.LivePasses.Contains(request.Pass!)))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 Asset? previous = diagnostics is null ? null : state._nodes.GetValueOrDefault(request.Entry.Node);
                 long started = diagnostics is null ? 0 : Stopwatch.GetTimestamp();
                 await state.PrepareAsync(request, device, target).ConfigureAwait(false);
-                diagnostics?.Add(new { node = request.Entry.Node.ToString(), reused = ReferenceEquals(previous, request.Asset), viewport = request.Entry.ViewportBounds is not null, commands = request.Entry.Content.Count, milliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds });
+                diagnostics?.Add((request.Entry.Node.ToString(), ReferenceEquals(previous, request.Asset), request.Entry.ViewportBounds is not null, request.Entry.Content.Count, Stopwatch.GetElapsedTime(started).TotalMilliseconds));
             }
 
             if (diagnostics is not null)
             {
-                File.AppendAllText(diagnosticPath!, JsonSerializer.Serialize(new { completedTimestamp = Stopwatch.GetTimestamp(), requests = diagnostics }) + Environment.NewLine);
+                using var stream = new MemoryStream();
+                using (var writer = new Utf8JsonWriter(stream))
+                {
+                    writer.WriteStartObject();
+                    writer.WriteNumber("completedTimestamp", Stopwatch.GetTimestamp());
+                    writer.WriteStartArray("requests");
+                    foreach ((string? Node, bool Reused, bool Viewport, int Commands, double Milliseconds) diagnostic in diagnostics)
+                    {
+                        writer.WriteStartObject();
+                        writer.WriteString("node", diagnostic.Node);
+                        writer.WriteBoolean("reused", diagnostic.Reused);
+                        writer.WriteBoolean("viewport", diagnostic.Viewport);
+                        writer.WriteNumber("commands", diagnostic.Commands);
+                        writer.WriteNumber("milliseconds", diagnostic.Milliseconds);
+                        writer.WriteEndObject();
+                    }
+
+                    writer.WriteEndArray();
+                    writer.WriteEndObject();
+                }
+
+                File.AppendAllText(diagnosticPath!, System.Text.Encoding.UTF8.GetString(stream.ToArray()) + Environment.NewLine);
             }
         }
 

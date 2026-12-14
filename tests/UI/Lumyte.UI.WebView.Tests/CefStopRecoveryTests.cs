@@ -273,7 +273,7 @@ public sealed class CefStopRecoveryTests
         }
 
         string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
-        string source = Path.Combine(root, "samples/Lumyte.UI.WebView.Helper.Sample/bin", configuration, "net10.0");
+        string source = Path.Combine(root, "samples/Lumyte.Documentation.Runner/bin/Helper", configuration, "net10.0");
         string target = Path.Combine(Path.GetTempPath(), "lumyte-stop-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(target);
         foreach (string file in Directory.GetFiles(source))
@@ -281,7 +281,7 @@ public sealed class CefStopRecoveryTests
             File.Copy(file, Path.Combine(target, Path.GetFileName(file)));
         }
 
-        File.Copy(Path.Combine(source, "Lumyte.UI.WebView.Helper.Sample"), Path.Combine(target, "fake-backpressure"));
+        File.Copy(Path.Combine(source, "Lumyte.Documentation.Runner.Helper"), Path.Combine(target, "fake-backpressure"));
         return target;
     }
 

@@ -116,7 +116,7 @@ test("missing tracingComplete and hung IO.read are independently bounded", async
 });
 test("three verifier hooks arm before navigation and preserve runtime deadline", async () => {
     for (const sample of ["Application", "Navigation", "Transitions"]) {
-        const text = await readFile(new URL('../../samples/Lumyte.UI.' + sample + '.Browser.Sample/verify-browser.mjs', import.meta.url), 'utf8');
+        const text = await readFile(new URL('../docs/browser-tests/cases/ui-' + sample.toLowerCase() + '.mjs', import.meta.url), 'utf8');
         assert.ok(text.indexOf('await flightRecorder.arm(command, browser.pid)') < text.indexOf('await command("Page.navigate"'));
         assert.match(text, /flightRecorder\.dispatch\(message/);
         assert.match(text, /flightRecorder\.request\(id/);

@@ -12,6 +12,6 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
     <ProjectReference Include="../../../src/Diagnostics/Lumyte.Diagnostics/Lumyte.Diagnostics.csproj" />
     <ProjectReference Include="../../../src/Diagnostics/Lumyte.Diagnostics.Generators/Lumyte.Diagnostics.Generators.csproj" />
-    <ProjectReference Include="../../../samples/Lumyte.Diagnostics.Sample/Lumyte.Diagnostics.Sample.csproj" />
+    <ProjectReference Include="../../../samples/Lumyte.Documentation.Runner/Lumyte.Documentation.Runner.csproj" />
   </ItemGroup>
 </Project>

@@ -239,7 +239,7 @@ Browserアプリは`ParleyBrowser.targets`をimportし、ParleyへのProjectRefe
 Browserではこの名前を使い、.NETの静的P/Invoke tableからリンク済みのライブラリを解決します。
 `wasm32-unknown-unknown`のコンパイル成功と、この.NET Browser接続の成功を区別してください。
 wasm-toolsは固定SDKと同じworkload-setから導入し、暗黙に最新のworkloadを選びません。
-具体的なpublish・起動手順は[Parley Browserサンプル](../../../samples/Lumyte.Graphics.Text.Parley.Browser.Sample/README.md)を参照してください。
+具体的なpublish・起動手順は[Parley Browserサンプル](../../../docs/features/graphics/text-browser.md)を参照してください。
 
 ## 対応範囲と配布条件
 
@@ -260,7 +260,7 @@ dotnet run --project build -c Release -- --target Test --suite rust
 toolchainやビルドtargetの引数は[ビルド手順](../../../build/README.md)を参照してください。
 
 2026-10-27にLinux x64でC#の90ケース、Rustの13テストと警告をエラーにしたclippyが成功しました。
-[Browserサンプル](../../../samples/Lumyte.Graphics.Text.Parley.Browser.Sample/README.md)は
+[Browserサンプル](../../../docs/features/graphics/text-browser.md)は
 .NET Browser WASMのpublish・静的リンク後、headless ChromiumのWebGPUで実行しました。
 合字、日本語fallback、bidi cluster、折り返し、MSDF/MTSDFの4倍拡大時の穴、
 COLR v1のgradient・multiplyと半透明／gradient currentColorをGPU読み戻しで確認しています。

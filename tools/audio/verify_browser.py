@@ -11,7 +11,10 @@ from playwright.sync_api import sync_playwright
 parser = argparse.ArgumentParser()
 parser.add_argument('wwwroot', type=Path)
 parser.add_argument('--chromium', default=None)
+parser.add_argument('--entry-page', default='audio/browser/index.html')
 args = parser.parse_args()
+if args.entry_page.startswith('/') or '..' in args.entry_page.split('/'):
+    parser.error('Invalid entry page')
 handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(args.wwwroot))
 server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler)
 thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -25,7 +28,7 @@ try:
         page = browser.new_page()
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
-        page.goto(f'http://127.0.0.1:{server.server_port}/')
+        page.goto(f'http://127.0.0.1:{server.server_port}/{args.entry_page}')
         page.locator('#start').click(timeout=60000)
         page.wait_for_function("document.querySelector('#result').dataset.result", timeout=60000)
         result = page.locator('#result')

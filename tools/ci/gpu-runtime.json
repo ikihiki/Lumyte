@@ -1,0 +1,78 @@
+{
+  "version": "Mesa 26.2.4 / LLVM 22.1.2",
+  "apiVersion": "1.4.354",
+  "packages": [
+    {
+      "package": "mesa-vulkan-drivers",
+      "version": "26.2.4-1ubuntu1~26.04.1",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/m/mesa/mesa-vulkan-drivers_26.2.4-1ubuntu1~26.04.1_amd64.deb",
+      "sha256": "2a4093ab0db27b18b743345154aea2447dc0bb3cd93fa3588c9b8f49db2f4679",
+      "member": "usr/lib/x86_64-linux-gnu/libvulkan_lvp.so",
+      "library": "libvulkan_lvp.so",
+      "librarySha256": "e50da6c31077f2f255daf5494c9bd903092b367ea1739b21cfe32469661f7c59"
+    },
+    {
+      "package": "libllvm22",
+      "version": "1:22.1.2-1ubuntu1",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/l/llvm-toolchain-22/libllvm22_22.1.2-1ubuntu1_amd64.deb",
+      "sha256": "c7724b2a524e3bbeadd997beeafccf44349d4b6f704f6af1bf76036223f5b342",
+      "member": "usr/lib/x86_64-linux-gnu/libLLVM.so.22.1",
+      "library": "libLLVM.so.22.1",
+      "librarySha256": "ec38027999722196fd214aa7648caa5b8e27b20ee253e2ca3114d48d5f376288"
+    },
+    {
+      "package": "libz3-4",
+      "version": "4.13.3-1build1",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/z/z3/libz3-4_4.13.3-1build1_amd64.deb",
+      "sha256": "40390573227a6965210a477554d6c9aa0ab51edcc0daad51db9352a6b9bfdeb4",
+      "member": "usr/lib/x86_64-linux-gnu/libz3.so.4",
+      "library": "libz3.so.4",
+      "librarySha256": "eff8f0f91482d0809aae7aa0ed54cb52ff5ee9b5fe1ed1d2bfa9153c4a2fcfaf"
+    },
+    {
+      "package": "libxml2-16",
+      "version": "2.15.2+dfsg-0.1ubuntu0.3",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxml2/libxml2-16_2.15.2+dfsg-0.1ubuntu0.3_amd64.deb",
+      "sha256": "e82ce35fd61483c1febf83232e76e54a296a6a78391983a24a904ff640b75c09",
+      "member": "usr/lib/x86_64-linux-gnu/libxml2.so.16.1.2",
+      "library": "libxml2.so.16",
+      "librarySha256": "302dfa1295c6f917758243ef0f118f7144026b51a5f5cd1610fba849c968f73b"
+    },
+    {
+      "package": "libdisplay-info3",
+      "version": "0.3.0-1",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/libd/libdisplay-info/libdisplay-info3_0.3.0-1_amd64.deb",
+      "sha256": "91ab4717cc8cf4c6c591970e1ad165aace9c91f6283c8b5a2652ceebf571ccea",
+      "member": "usr/lib/x86_64-linux-gnu/libdisplay-info.so.0.3.0",
+      "library": "libdisplay-info.so.3",
+      "librarySha256": "b3822cd8ca06feaf57da22fc4e5c905c2cb873f5bc2664e53a3c5f2cf060cb27"
+    },
+    {
+      "package": "libwayland-client0",
+      "version": "1.24.0-2",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/w/wayland/libwayland-client0_1.24.0-2_amd64.deb",
+      "sha256": "094db0e190b53872e4d5310cd5fa09ca28ee3936386cd09e5f7d13e645aa12ab",
+      "member": "usr/lib/x86_64-linux-gnu/libwayland-client.so.0.24.0",
+      "library": "libwayland-client.so.0",
+      "librarySha256": "f27b9eecd96d76ae49ec9f7d4da17dcc43df3411ef3d432ce56d710c8b62930c"
+    },
+    {
+      "package": "libxcb-dri3-0",
+      "version": "1.17.0-2ubuntu1",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxcb/libxcb-dri3-0_1.17.0-2ubuntu1_amd64.deb",
+      "sha256": "2e0e3916c647a74e081621f385aa296dab3052b2582b0781d9fbea2f15696ef4",
+      "member": "usr/lib/x86_64-linux-gnu/libxcb-dri3.so.0.1.0",
+      "library": "libxcb-dri3.so.0",
+      "librarySha256": "d2f0488a28a351718192c01bba15f60556f514db555dfbce9a132dedd1401e98"
+    },
+    {
+      "package": "libxcb-present0",
+      "version": "1.17.0-2ubuntu1",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxcb/libxcb-present0_1.17.0-2ubuntu1_amd64.deb",
+      "sha256": "64f23e7166461758d158220305e93a98fe75c570b68f96303a1c2395a58d5d7d",
+      "member": "usr/lib/x86_64-linux-gnu/libxcb-present.so.0.0.0",
+      "library": "libxcb-present.so.0",
+      "librarySha256": "085bc629d45125f8c3b0f09f9c37ee65d35b1ea55e1f047cffd6aef4ce218b5a"
+    }
+  ]
+}

@@ -4,15 +4,22 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
-    <LumyteDocumentationMode>Tests</LumyteDocumentationMode>
+    <LumyteDocumentationMode>ProgramTests</LumyteDocumentationMode>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.1" PrivateAssets="all" />
     <CompilerVisibleProperty Include="LumyteDocumentationMode" />
-    <AdditionalFiles Include="../../../docs/features/signals/README.md;../../../docs/features/graphics/drawing2d/shapes.md" />
-    <ProjectReference Include="../../../samples/Lumyte.Documentation.Examples/Lumyte.Documentation.Examples.csproj" />
-    <ProjectReference Include="../../../tools/markdown/Lumyte.Documentation.Generators/Lumyte.Documentation.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../../samples/Lumyte.Documentation.Runner/Lumyte.Documentation.Runner.csproj" />
+    <AdditionalFiles Include="../../../docs/features/ui/media.md;../../../docs/features/ui/controls.md;../../../docs/features/ui/collections.md;../../../docs/features/ui/data-grid.md;../../../docs/features/ui/dialogs.md;../../../docs/features/ui/menus.md;../../../docs/features/ui/numeric.md;../../../docs/features/ui/scroll.md;../../../docs/features/ui/tabs.md;../../../docs/features/ui/tree-view.md;../../../docs/features/ui/virtualization.md;../../../docs/features/ui/navigation.md;../../../docs/features/ui/pages.md;../../../docs/features/ui/transitions.md;../../../docs/features/ui/popup.md;../../../docs/features/ui/rendering.md;../../../docs/features/ui/webview.md" />
+    <AdditionalFiles Include="../../../docs/features/ui/layout.md;../../../docs/features/ui/functions.md;../../../docs/features/ui/headless.md" />
+    <AdditionalFiles Include="../../../docs/features/composition/README.md;../../../docs/features/execution/README.md;../../../docs/features/diagnostics/README.md" />
+    <AdditionalFiles Include="../../../docs/features/animation/*.md;../../../docs/features/signals/async.md;../../../docs/features/state-machines/README.md;../../../docs/features/mathematics/README.md;../../../docs/features/resources/README.md;../../../docs/features/pipelines/README.md;../../../docs/features/input/README.md" />
+    <AdditionalFiles Include="../../../docs/features/graphics/drawing2d/shapes.md;../../../docs/features/signals/README.md" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
+    <ProjectReference Include="../../../tools/docs/Lumyte.Documentation.Site/Lumyte.Documentation.Site.csproj" />
+    <!-- Use the generator as an analyzer and instantiate it in GeneratorDriver tests. -->
+    <ProjectReference Include="../../../tools/markdown/Lumyte.Documentation.Generators/Lumyte.Documentation.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" />
   </ItemGroup>
 </Project>

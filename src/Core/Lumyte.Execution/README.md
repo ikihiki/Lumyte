@@ -24,7 +24,7 @@ Browserでは `OwnerPlacement.Host, CpuExecutionMode.Cooperative, 1` を明示�
 
 ## 型付き送信と所有権
 
-[Generator](../Lumyte.Execution.Generators/README.md)がメソッドからcommand、handler、登録API、senderを生成する。[型付きコマンドサンプル](../../../samples/Lumyte.Execution.Sample/README.md)のDemoVoice自体が元インスタンス参照一本のreadonly structで、`new DemoVoice(original)`から作り、`voice.PlayAsync()` が固定のstatic endpointへ送信する。
+[Generator](../Lumyte.Execution.Generators/README.md)がメソッドからcommand、handler、登録API、senderを生成する。[型付きコマンドサンプル](../../../docs/features/execution/README.md)のDemoVoice自体が元インスタンス参照一本のreadonly structで、`new DemoVoice(original)`から作り、`voice.PlayAsync()` が固定のstatic endpointへ送信する。
 
 単発はtyped payloadと結果を保持する一つの非pool `IValueTaskSource<TResult>` を使い、Task／batch／完了wrapperを作らない。生成senderは受付とValueTask構築を本体に展開し、coreのExecuteAsyncを中継しない。ValueTaskは一度だけ観測する。AsTaskへ変換した場合はそのTaskを観測する。
 

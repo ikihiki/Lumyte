@@ -116,7 +116,8 @@ public sealed class RetainedAndPrimitiveCpuTests
                 Assert.True(device.Counters.UploadedBytes > 0);
                 if (mutation != SceneMutation.Clip)
                 {
-                    Assert.Equal(112, device.Counters.UploadedBytes);
+                    // One 96-byte DrawRecord2D changes; immutable numeric payloads are shared.
+                    Assert.Equal(96, device.Counters.UploadedBytes);
                 }
 
                 Assert.Equal(1, device.Counters.Submissions);
@@ -182,7 +183,9 @@ public sealed class RetainedAndPrimitiveCpuTests
             {
                 Assert.NotEqual(0UL, fixture.PrepareRecordDispose());
                 Assert.Equal(1, device.Counters.Draws);
-                Assert.Equal(64, device.DrawnInstances);
+
+                // The cubic stroke fixture lowers 64 public commands into 410 geometry instances.
+                Assert.Equal(kind == PrimitiveKind.StrokedPath ? 410 : 64, device.DrawnInstances);
                 Assert.True(device.Counters.UploadedBytes > 0);
                 Assert.Equal(0, device.Counters.Submissions);
                 Assert.Equal(0, device.Counters.Dispatches);

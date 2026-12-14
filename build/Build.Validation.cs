@@ -6,7 +6,7 @@ internal sealed partial class Build
 {
     // The validation task owns its executable identity; scoped compilation consumes
     // this same root instead of maintaining an independent auxiliary project list.
-    private const string PipelineValidationProject = "samples/Lumyte.Graphics.DeviceCaps.Sample/Lumyte.Graphics.DeviceCaps.Sample.csproj";
+    private const string PipelineValidationProject = DocumentationRunnerProject + "/Lumyte.Documentation.Runner.csproj";
 
     private static readonly string[][] _invocationModes = [[], ["--di"], ["--host"], ["--host", "--di"]];
     private static readonly IReadOnlyDictionary<string, string?> _openAlEnvironment = new Dictionary<string, string?> { ["ALSOFT_DRIVERS"] = "null" };
@@ -20,9 +20,9 @@ internal sealed partial class Build
     private async Task TestSignalsAsync()
     {
         await DotNetAsync("test", "tests/Core/Lumyte.Signals.Tests", "-c", Configuration, "--no-build", "--no-restore").ConfigureAwait(false);
-        await DotNetAsync("run", "--project", "samples/Lumyte.Signals.Sample", "-c", Configuration, "--no-build", "--no-restore").ConfigureAwait(false);
+        await RunManagedSampleAsync("features/signals/async.md#async-lifetime").ConfigureAwait(false);
         await DotNetAsync("test", "tests/Core/Lumyte.Signals.Benchmarks.Tests", "-c", Configuration, "--no-build", "--no-restore").ConfigureAwait(false);
-        await DotNetAsync("run", "--project", "samples/Lumyte.UI.Functions.Sample", "-c", Configuration, "--no-build", "--no-restore").ConfigureAwait(false);
+        await RunManagedSampleAsync("features/ui/functions.md#workflow").ConfigureAwait(false);
     }
 
     private Target BenchmarkSignals => definition => definition
@@ -45,7 +45,7 @@ internal sealed partial class Build
     private async Task PipelineValidationAsync()
     {
         await CaptureValidationLogAsync("vulkan-pipeline-benchmark.jsonl", () => DotNetAsync(
-            "run", "--project", Path.GetDirectoryName(PipelineValidationProject)!, "-c", Configuration, "--no-build", "--no-restore", "--", "vulkan", "pipeline-benchmark")).ConfigureAwait(false);
+            "run", "--project", Path.GetDirectoryName(PipelineValidationProject)!, "-c", Configuration, "--no-build", "--no-restore", "--", "--id", "features/graphics/native.md#workflow", "vulkan", "pipeline-benchmark")).ConfigureAwait(false);
     }
 
     private async Task TestWindowingAsync()
@@ -85,7 +85,7 @@ internal sealed partial class Build
             foreach (string[] mode in sample.Modes)
             {
                 string log = sample.Directory + "-" + (invocation++).ToString(System.Globalization.CultureInfo.InvariantCulture);
-                await CaptureValidationLogAsync(log + ".log", () => ToolAsync(executable, mode)).ConfigureAwait(false);
+                await CaptureValidationLogAsync(log + ".log", () => ToolAsync(executable, AotArguments(sample, mode))).ConfigureAwait(false);
                 if (sample.OpenAl)
                 {
                     await CaptureValidationLogAsync(log + "-openal.log", () => ToolWithEnvironmentAsync(executable, _openAlEnvironment, ["--openal", .. mode])).ConfigureAwait(false);

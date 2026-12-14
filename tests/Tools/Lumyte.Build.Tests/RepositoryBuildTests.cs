@@ -20,7 +20,7 @@ public sealed class RepositoryBuildTests
         Assert.Equal(["test", "test", "run"], Commands(records));
         Assert.Contains("tests/UI/Lumyte.UI.Controls.Tests", Arguments(records[0]));
         Assert.Contains("tests/UI/Lumyte.UI.TextEditing.Tests", Arguments(records[1]));
-        Assert.Contains("samples/Lumyte.UI.Tabs.Sample", Arguments(records[2]));
+        Assert.Contains("features/ui/tabs.md#workflow", Arguments(records[2]));
     }
 
     /// <summary>The tabs native gate retains both strict warning switches and serialized publication.</summary>
@@ -35,7 +35,8 @@ public sealed class RepositoryBuildTests
         BuildFixture.ProcessResult result = await fixture.RunAsync("Test", "--suite", "ui", "--feature", "tabs", "--aot", "--dotnet-path", fixture.DotnetTool);
         Assert.NotEqual(0, result.ExitCode);
         JsonElement publish = Assert.Single(fixture.Records("dotnet"));
-        Assert.Contains("samples/Lumyte.UI.Tabs.Sample", Arguments(publish));
+        Assert.Contains("samples/Lumyte.Documentation.Runner", Arguments(publish));
+        Assert.Contains("-p:LumyteSamplePlatform=Aot", Arguments(publish));
         Assert.Contains("-p:PublishAot=true", Arguments(publish));
         Assert.Contains("-p:ILLinkTreatWarningsAsErrors=true", Arguments(publish));
         Assert.Contains("-p:IlcTreatWarningsAsErrors=true", Arguments(publish));
@@ -54,7 +55,7 @@ public sealed class RepositoryBuildTests
         JsonElement[] records = fixture.Records("dotnet");
         Assert.Equal(["test", "run"], Commands(records));
         Assert.Contains("tests/UI/Lumyte.UI.Tests", Arguments(records[0]));
-        Assert.Contains("samples/Lumyte.UI.Layout.Sample", Arguments(records[1]));
+        Assert.Contains("features/ui/layout.md#workflow", Arguments(records[1]));
         Assert.Contains("--no-build", Arguments(records[1]));
         Assert.Contains("--no-restore", Arguments(records[0]));
     }
@@ -72,7 +73,7 @@ public sealed class RepositoryBuildTests
         Assert.Equal(["test", "test", "run"], Commands(records));
         Assert.Contains("tests/UI/Lumyte.UI.Tests", Arguments(records[0]));
         Assert.Contains("tests/UI/Lumyte.UI.Controls.Tests", Arguments(records[1]));
-        Assert.Contains("samples/Lumyte.UI.Scroll.Sample", Arguments(records[2]));
+        Assert.Contains("features/ui/scroll.md#workflow", Arguments(records[2]));
     }
 
     /// <summary>The scroll native gate publishes with both strict warning switches.</summary>
@@ -87,7 +88,8 @@ public sealed class RepositoryBuildTests
         BuildFixture.ProcessResult result = await fixture.RunAsync("Test", "--suite", "ui", "--feature", "scroll", "--aot", "--dotnet-path", fixture.DotnetTool);
         Assert.NotEqual(0, result.ExitCode);
         JsonElement publish = Assert.Single(fixture.Records("dotnet"));
-        Assert.Contains("samples/Lumyte.UI.Scroll.Sample", Arguments(publish));
+        Assert.Contains("samples/Lumyte.Documentation.Runner", Arguments(publish));
+        Assert.Contains("-p:LumyteSamplePlatform=Aot", Arguments(publish));
         Assert.Contains("-p:PublishAot=true", Arguments(publish));
         Assert.Contains("-p:ILLinkTreatWarningsAsErrors=true", Arguments(publish));
         Assert.Contains("-p:IlcTreatWarningsAsErrors=true", Arguments(publish));
@@ -107,7 +109,7 @@ public sealed class RepositoryBuildTests
         Assert.Contains("tests/UI/Lumyte.UI.Controls.Tests", Arguments(records[0]));
         Assert.Contains("tests/UI/Lumyte.UI.TextEditing.Tests", Arguments(records[1]));
         Assert.Contains("tests/UI/Lumyte.UI.Automation.Tests", Arguments(records[2]));
-        Assert.Contains("samples/Lumyte.UI.Numeric.Sample", Arguments(records[3]));
+        Assert.Contains("features/ui/numeric.md#workflow", Arguments(records[3]));
     }
 
     /// <summary>The numeric native gate enforces both trimming and compiler warnings.</summary>
@@ -122,7 +124,8 @@ public sealed class RepositoryBuildTests
         BuildFixture.ProcessResult result = await fixture.RunAsync("Test", "--suite", "ui", "--feature", "numeric", "--aot", "--dotnet-path", fixture.DotnetTool);
         Assert.NotEqual(0, result.ExitCode);
         JsonElement publish = Assert.Single(fixture.Records("dotnet"));
-        Assert.Contains("samples/Lumyte.UI.Numeric.Sample", Arguments(publish));
+        Assert.Contains("samples/Lumyte.Documentation.Runner", Arguments(publish));
+        Assert.Contains("-p:LumyteSamplePlatform=Aot", Arguments(publish));
         Assert.Contains("-p:PublishAot=true", Arguments(publish));
         Assert.Contains("-p:ILLinkTreatWarningsAsErrors=true", Arguments(publish));
         Assert.Contains("-p:IlcTreatWarningsAsErrors=true", Arguments(publish));
@@ -140,7 +143,8 @@ public sealed class RepositoryBuildTests
         BuildFixture.ProcessResult result = await fixture.RunAsync("Test", "--suite", "ui", "--feature", "collections", "--aot", "--dotnet-path", fixture.DotnetTool);
         Assert.NotEqual(0, result.ExitCode);
         JsonElement publish = Assert.Single(fixture.Records("dotnet"));
-        Assert.Contains("samples/Lumyte.UI.Collections.Sample", Arguments(publish));
+        Assert.Contains("samples/Lumyte.Documentation.Runner", Arguments(publish));
+        Assert.Contains("-p:LumyteSamplePlatform=Aot", Arguments(publish));
         Assert.Contains("-p:PublishAot=true", Arguments(publish));
         Assert.Contains("-p:ILLinkTreatWarningsAsErrors=true", Arguments(publish));
         Assert.Contains("-p:IlcTreatWarningsAsErrors=true", Arguments(publish));

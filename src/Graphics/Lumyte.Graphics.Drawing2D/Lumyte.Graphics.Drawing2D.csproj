@@ -7,7 +7,8 @@
     <Description>Pure 2D drawing commands and direct GPU rendering without a render graph dependency.</Description>
   </PropertyGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="Lumyte.Maps.Sample" />
+    <!-- The former developer probes now share one sample assembly. -->
+    <InternalsVisibleTo Include="Lumyte.Documentation.Runner" />
     <InternalsVisibleTo Include="Lumyte.Maps.Session.Tests" />
     <PackageReference Include="Microsoft.Extensions.ObjectPool" Version="10.0.0" />
     <ProjectReference Include="../../Core/Lumyte.Mathematics/Lumyte.Mathematics.csproj" />

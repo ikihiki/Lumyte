@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);LUMYTE_PROBE_HOST</DefineConstants>
+    <AssemblyName>Lumyte.Documentation.Runner.Probe</AssemblyName>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Host/**/*.cs" />
+    <CompilerVisibleProperty Include="LumyteDocumentationMode" />
+    <AdditionalFiles Include="../../docs/features/development/cef-probe.md" />
+    <ProjectReference Include="../../tools/markdown/Lumyte.Documentation.Generators/Lumyte.Documentation.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

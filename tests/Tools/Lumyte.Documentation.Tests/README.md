@@ -1,14 +1,25 @@
-# ドキュメントのxUnit実行
+# Documentationの統合テスト
 
-Signalsのdefault、2Dのrectangle、circleを、それぞれ一つのFactとしてビルド時に生成する。
-本文の初期化・操作・期待結果はxUnit非依存の実行例assemblyに一度だけ生成し、Factから呼ぶ。
-期待結果の例外はxUnitの失敗となる。Signalsは本文全体が一シナリオである。対話2D例ではfactoryとlumyte:verifyを分離し、Browserには検証を混ぜない。
-追加の手書きテストでfactoryの独立性・再生成・解放と、xUnit非依存境界も検証する。
+Documentation関連の.NETテストは、この一つのプロジェクトで実行する。
+
+- `Generators/`：実際のコード生成・コンパイル・診断・Markdown更新。
+- `Site/`：DocFX生成・リンク変換・安全化・コードフェンス。
+- `Signals/`：独立したモデル、購読の解放、Graphics／xUnit非依存境界。
+- `Drawing2D/`：独立した描画例、入力、再生成、解放。
+- Source Generator：SignalsとDrawing2DのMarkdownから、同じfactoryを検証するFactを生成。
 
 ```sh
 dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
-dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release --filter FullyQualifiedName~rectangle
 ```
 
-ビルドには.NET SDK、Slangとその依存が必要。テスト本体はGPU・native library・外部プロセスを使わないCPU検証である。
-CPU記録の成功は画面表示やGPU画素の正しさを保証しない。
+必要な場合は名前で絞り込める。
+
+```sh
+dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release --filter FullyQualifiedName~signals
+dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release --filter FullyQualifiedName~Generators
+```
+
+フィルターは実行対象を選ぶもので、参照プロジェクトのビルドを省くものではない。
+統合テストのビルドにはDrawing2D用のSlangが必要。実行はCPUレーンで、GPUやWasm workloadは不要。
+Signals.Examples／Signals.Browserの単体ビルドは引き続きDrawing2DやSlangへ依存しない。
+Browserの実画面・入力・WebGPU提示は、公開前のBrowser検証で別途確認する。

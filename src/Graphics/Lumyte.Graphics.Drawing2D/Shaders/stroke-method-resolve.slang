@@ -38,25 +38,16 @@ float4 main(Output input):SV_Target0
     float4 bounds=frame.Bounds,atlas=frame.Atlas,color=frame.Color,clip=frame.Clip;
     float2 origin=floor(source);
     float coverage=0;
-    // A bilinear sample at the center of a 2x2 block averages four binary
-    // R8 samples exactly. Clipped boundary pixels retain the 16-point path.
-    bool interior=atlas.z==0 || (all(origin+0.125>=clip.xy)&&all(origin+0.875<clip.zw));
-    if(asuint(arguments.Frame.Load(shape*7+5).z)!=0 && interior)
-    {
-        [unroll] for(uint block=0;block<4;block++)
-        {
-            float2 uv=((origin-bounds.xy+atlas.xy)*4+float2(block%2,block/2)*2+1)/arguments.AtlasSize;
-            coverage+=LumyteSampleGrad(arguments.Atlas,arguments.Sampler,uv,0,0).r;
-        }
-        return color*(coverage/4);
-    }
+    // The single-mip R8 atlas stores binary samples. Read the exact 4x4 sample
+    // grid instead of filtering: this preserves coverage and avoids backend-
+    // dependent sampler dispatch and sRGB rounding between tuned/reference paths.
     [unroll] for(uint sample=0;sample<16;sample++)
     {
         float2 sub=float2(sample%4,sample/4);
         float2 point=origin+(sub+0.5)/4;
         if(atlas.z!=0 && (any(point<clip.xy)||any(point>=clip.zw))) continue;
-        float2 uv=((origin-bounds.xy+atlas.xy)*4+sub+0.5)/arguments.AtlasSize;
-        coverage+=LumyteSampleGrad(arguments.Atlas,arguments.Sampler,uv,0,0).r;
+        int2 texel=clamp(int2((origin-bounds.xy+atlas.xy)*4+sub),int2(0,0),int2(arguments.AtlasSize-1));
+        coverage+=LumyteLoadTexel(arguments.Atlas,texel,0).r;
     }
     return color*(coverage/16);
 }

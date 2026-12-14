@@ -103,8 +103,8 @@ Drawing2D 513試験とMaps Session 87試験、計600試験が成功した。Maps
 ## 再実行
 
 ```sh
-dotnet run --project samples/Lumyte.Maps.Sample -c Release -- --fill-comparison /path/to/synthetic-results
-dotnet run --project samples/Lumyte.Maps.Sample -c Release -- headless --openfreemap --font C:/Windows/Fonts/segoeui.ttf --fill-map-comparison /path/to/map-results
+dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/maps/README.md#workflow --fill-comparison /path/to/synthetic-results
+dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/maps/README.md#workflow headless --openfreemap --font C:/Windows/Fonts/segoeui.ttf --fill-map-comparison /path/to/map-results
 ```
 
 `LUMYTE_FILL_VALIDATE_ONLY=1`を指定すると、prewarmと性能計測を省略して4方式の画素比較だけを行う。公開サーバーへの自動CI試験は追加していない。

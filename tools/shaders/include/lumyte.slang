@@ -154,4 +154,19 @@ float4 LumyteSampleGrad(GpuTextureRef textureRef, GpuSamplerRef samplerRef, floa
     return 0;
 #endif
 }
+// Exact texel access for fixed-mip resources such as binary coverage atlases.
+float4 LumyteLoadTexel(GpuTextureRef textureRef, int2 point, int level)
+{
+#if defined(LUMYTE_SPIRV) || defined(LUMYTE_DXIL)
+    return lumyteTextures[NonUniformResourceIndex(textureRef.Id)].Load(int3(point, level));
+#else
+    uint textureIndex = lumyteMap[textureRef.Id].x;
+    if (textureIndex == 0)
+    {
+        return lumyteTexture0.Load(int3(point, level));
+    }
+
+    return 0;
+#endif
+}
 #endif
