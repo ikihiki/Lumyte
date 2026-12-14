@@ -17,6 +17,8 @@ Console.WriteLine(device.Caps.MaxBufferSize);
 
 生成に失敗すると取得済みの device、adapter、instance を解放して例外を伝播します。成功後は buffer を先に解放してから所有者が `Dispose()` を呼び、device → adapter → instance の順で解放します。再度の `Dispose()` は何もしません。生成・解放の並行呼び出しはサポートしません。`Caps` は非所有の保存済み情報なので、解放後も読み取れます。
 
+実行前に `LUMYTE_WGPU_LOG=1` を設定すると、選択されたアダプターと native の警告・エラーを標準エラー出力に記録します。ログコールバックはプロセス全体で共有されるため、独自のコールバックと併用する場合はこの設定を省略してください。
+
 ## Caps の対応
 
 生成時に `Device.GetLimits()` を一度呼び、adapter が持つ最大値ではなく、logical device に設定された実効上限を保存します。追加の feature や高い limits は要求しません。
@@ -78,7 +80,7 @@ CreateArgumentTableはbackendのIArgumentTableを返し、texture view・sampler
 
 各登録instanceがidentityを持ち、`GpuReference<T>` は同じ登録の型・Count・byte offset／sizeを保持します。GetElementは登録rangeに対するoffsetをchecked計算し、内部Resolveは登録されたresourceとrangeを返します。登録の世代・失効検出は行いません。公開APIへnative handleや整数IDを出しません。
 
-登録resourceは同じdeviceの具象型に限定します。textureはSampled view、bufferはShaderRead／ShaderWrite用途を検証します。登録、派生IGpuRef、記録済みcommandが使用するresourceの寿命は利用者が管理します。置換・Release・table Dispose後の古い参照は使用しないでください。tableは登録resourceをDisposeせず、登録の保持カウンターや失効検出の走査も行いません。同期は利用者の責務で、lock・アトミックカウンター・InternalsVisibleToを使いません。
+登録resourceは同じdeviceの具象型に限定します。textureはSampled view、bufferはShaderRead／ShaderWrite用途を検証します。登録、派生IGpuRef、記録済みcommandが使用するresourceの寿命は利用者が管理します。置換・Release・table Dispose後の古い参照は使用しないでください。登録snapshotと資源remapは変更がない間再利用し、Write・登録のRelease・Disposeで無効化します。既に記録したsnapshotは変更しません。root引数の値とnative bind groupは引き続き実行ごとに構築します。tableは登録resourceをDisposeせず、登録の保持カウンターや失効検出の走査も行いません。同期は利用者の責務で、lock・アトミックカウンター・InternalsVisibleToを使いません。
 
 登録はnative bind groupを生成せず、backendのresource instanceと選択byte rangeを保持します。生成codecとshader binding planがこのidentityと要素metadataを使い、rootから必要なtexture・sampler・bufferを収集して種類別に上限を照合します。物理indexと安定した登録identityを区別し、有限bind groupへの変換をshader／commandへ接続します。
 

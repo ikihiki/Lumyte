@@ -35,7 +35,12 @@ pub fn add_font(engine: &mut LpEngine, bytes: &[u8], output: &mut u32) -> Result
     let data = parley::fontique::Blob::new(Arc::new(bytes.to_vec()));
     let blob_id = data.id();
     let families = engine.font_context.collection.register_fonts(data, None);
-    let family = families.first().ok_or("No usable font face was found.")?;
+    // Collection registration order is unspecified. Reopening a TTC for a
+    // Unicode-range snapshot must select exactly the same face as shaping.
+    let family = families
+        .iter()
+        .find(|(_, faces)| faces.iter().any(|face| face.index() == 0))
+        .ok_or("No usable first font face was found.")?;
     if family.1.is_empty() {
         return Err("No usable font face was found.".into());
     }
@@ -45,7 +50,7 @@ pub fn add_font(engine: &mut LpEngine, bytes: &[u8], output: &mut u32) -> Result
         .family_name(family.0)
         .ok_or("The font has no usable family name.")?
         .to_string();
-    let index = family.1[0].index();
+    let index = 0;
     *output = engine.fonts.len() as u32;
     engine.fonts.push(RegisteredFont {
         name,

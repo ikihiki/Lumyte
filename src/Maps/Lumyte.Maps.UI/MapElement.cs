@@ -1,13 +1,16 @@
 using System.Numerics;
+using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.UI;
 
 namespace Lumyte.Maps.UI;
 
 /// <summary>Adapts a borrowed CPU map session to ordinary and retained UI recording.</summary>
-public sealed class MapElement : UiElement<MapView>
+public sealed class MapElement : UiElement<MapView>, IUiImageLayerSource
 {
     private MapSession? _attached;
+    private object _layerIdentity = new();
+    private MapTileLayer? _layer;
     private ulong _revision;
     private long? _dragPointer;
     private Vector2 _lastPosition;
@@ -18,10 +21,16 @@ public sealed class MapElement : UiElement<MapView>
     }
 
     /// <inheritdoc/>
+    object? IUiImageLayerSource.ImageLayerKey => Widget.Rendering == MapRenderingMode.Tiled && !Widget.Session.IsStopping ? _layerIdentity : null;
+
+    /// <inheritdoc/>
     protected override bool CacheRetainedDrawing => true;
 
     /// <inheritdoc/>
     protected override bool PreservePointerGesture => true;
+
+    /// <inheritdoc/>
+    IUiImageLayer IUiImageLayerSource.CreateImageLayer(IGraphicDevice device) => _layer = new MapTileLayer(device, Widget.Session, Widget.TileLayer ?? new());
 
     /// <inheritdoc/>
     protected override UiInputResult OnInput(in UiInputContext context)
@@ -80,12 +89,14 @@ public sealed class MapElement : UiElement<MapView>
             throw new InvalidOperationException("Replace the map element identity before replacing its borrowed session.");
         }
 
-        return null;
+        return Widget.Rendering == MapRenderingMode.Tiled && (next.Rendering != Widget.Rendering || Widget.TileLayer != next.TileLayer)
+            ? DisconnectLayer
+            : null;
     }
 
     /// <inheritdoc/>
     protected override UiInvalidation CompareConfiguration(MapView previous, MapView next) =>
-        ReferenceEquals(previous.Session, next.Session) ? UiInvalidation.None : UiInvalidation.All;
+        ReferenceEquals(previous.Session, next.Session) && previous.Rendering == next.Rendering && previous.TileLayer == next.TileLayer ? UiInvalidation.None : UiInvalidation.All;
 
     /// <inheritdoc/>
     protected override void OnMounted()
@@ -103,6 +114,7 @@ public sealed class MapElement : UiElement<MapView>
         _dragPointer = null;
         if (_attached is { } session)
         {
+            DisconnectLayer();
             session.Changed -= OnChanged;
             session.Detach(this);
             _attached = null;
@@ -131,8 +143,22 @@ public sealed class MapElement : UiElement<MapView>
     /// <inheritdoc/>
     protected override void OnRecord(DrawingCanvas2D canvas)
     {
-        Widget.Session.Record(canvas);
+        if (Widget.RecordDrawing || (Widget.Rendering == MapRenderingMode.Tiled && !IsRecordingImageLayer && !Widget.Session.IsStopping))
+        {
+            Widget.Session.Record(canvas);
+        }
+
         _revision = Widget.Session.DisplayRevision;
+    }
+
+    private void DisconnectLayer()
+    {
+        if (_layer is not null)
+        {
+            _layer.Disconnect();
+            _layer = null;
+            _layerIdentity = new();
+        }
     }
 
     // Notifications occur on the UI owner; never reenter the session here.

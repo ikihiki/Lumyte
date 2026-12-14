@@ -1,0 +1,122 @@
+{
+  "before": [
+    {
+      "kind": "wide",
+      "frames": 180,
+      "totalGpuMeanMs": 0.6004679111111138,
+      "totalGpuP50Ms": 0.600064,
+      "scanlineMeanMs": 0.5787022222222217,
+      "scanlineP50Ms": 0.5785600000000001,
+      "scanlineP95Ms": 0.5795840000000001
+    },
+    {
+      "kind": "complex",
+      "frames": 180,
+      "totalGpuMeanMs": 0.16869831111111117,
+      "totalGpuP50Ms": 0.12288,
+      "scanlineMeanMs": 0.12997884444444444,
+      "scanlineP50Ms": 0.090944,
+      "scanlineP95Ms": 0.198976
+    }
+  ],
+  "pixel": [
+    {
+      "kind": "wide",
+      "frames": 180,
+      "totalGpuMeanMs": 0.21125688888888874,
+      "totalGpuP50Ms": 0.210944,
+      "scanlineMeanMs": 0.18938311111111142,
+      "scanlineP50Ms": 0.18944,
+      "scanlineP95Ms": 0.190464
+    },
+    {
+      "kind": "complex",
+      "frames": 180,
+      "totalGpuMeanMs": 0.4040874666666668,
+      "totalGpuP50Ms": 0.270336,
+      "scanlineMeanMs": 0.36328071111111104,
+      "scanlineP50Ms": 0.238368,
+      "scanlineP95Ms": 0.65776
+    }
+  ],
+  "interval": [
+    {
+      "kind": "wide",
+      "frames": 180,
+      "totalGpuMeanMs": 0.05756586666666648,
+      "totalGpuP50Ms": 0.057344,
+      "scanlineMeanMs": 0.03602773333333325,
+      "scanlineP50Ms": 0.03584,
+      "scanlineP95Ms": 0.036864
+    },
+    {
+      "kind": "complex",
+      "frames": 180,
+      "totalGpuMeanMs": 0.11923342222222237,
+      "totalGpuP50Ms": 0.113664,
+      "scanlineMeanMs": 0.08683697777777775,
+      "scanlineP50Ms": 0.08233599999999999,
+      "scanlineP95Ms": 0.08294399999999999
+    }
+  ],
+  "interval-repeat": [
+    {
+      "kind": "wide",
+      "frames": 180,
+      "totalGpuMeanMs": 0.05752604444444427,
+      "totalGpuP50Ms": 0.057344,
+      "scanlineMeanMs": 0.035987911111111055,
+      "scanlineP50Ms": 0.03584,
+      "scanlineP95Ms": 0.036864
+    },
+    {
+      "kind": "complex",
+      "frames": 180,
+      "totalGpuMeanMs": 0.12156586666666688,
+      "totalGpuP50Ms": 0.113664,
+      "scanlineMeanMs": 0.08874559999999991,
+      "scanlineP50Ms": 0.0824,
+      "scanlineP95Ms": 0.082912
+    }
+  ],
+  "before-repeat": [
+    {
+      "kind": "wide",
+      "frames": 180,
+      "totalGpuMeanMs": 0.6005532444444467,
+      "totalGpuP50Ms": 0.600064,
+      "scanlineMeanMs": 0.5786794666666661,
+      "scanlineP50Ms": 0.5785600000000001,
+      "scanlineP95Ms": 0.5795840000000001
+    },
+    {
+      "kind": "complex",
+      "frames": 180,
+      "totalGpuMeanMs": 0.13589048888888844,
+      "totalGpuP50Ms": 0.121856,
+      "scanlineMeanMs": 0.10224942222222211,
+      "scanlineP50Ms": 0.090528,
+      "scanlineP95Ms": 0.19939199999999999
+    }
+  ],
+  "refined": [
+    {
+      "kind": "wide",
+      "frames": 180,
+      "totalGpuMeanMs": 0.05668977777777789,
+      "totalGpuP50Ms": 0.05632,
+      "scanlineMeanMs": 0.035037866666666806,
+      "scanlineP50Ms": 0.03481599999999999,
+      "scanlineP95Ms": 0.03584
+    },
+    {
+      "kind": "complex",
+      "frames": 180,
+      "totalGpuMeanMs": 0.2285283555555559,
+      "totalGpuP50Ms": 0.11264,
+      "scanlineMeanMs": 0.1776595555555556,
+      "scanlineP50Ms": 0.081152,
+      "scanlineP95Ms": 0.30726400000000004
+    }
+  ]
+}

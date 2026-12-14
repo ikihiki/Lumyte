@@ -1,5 +1,6 @@
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
+using Lumyte.Graphics.Pipelines;
 
 namespace Lumyte.UI.Application;
 
@@ -88,8 +89,7 @@ internal sealed partial class UiHostPresenter
             frame.Retained.Record(commands);
             commands.Barrier(new TextureBarrierDesc { Texture = texture, Range = new(0, 1, 0, 1), BeforeState = TextureState.ColorAttachment, AfterState = TextureState.Sampled, Before = color, After = sampled });
             commands.Finish();
-            frame.SubmissionAttempted = true;
-            frame.Submission = _device.Queue.Submit(new QueueSubmitDesc { CommandBuffers = [commands] });
+            frame.Submit(_device.Queue, new() { CommandBuffers = [commands] });
             frame.Retained.AttachSubmission(frame.Submission);
             submitted?.Invoke();
             await frame.DrainAsync();
@@ -103,7 +103,7 @@ internal sealed partial class UiHostPresenter
         }
         catch
         {
-            if (!frame.SubmissionAttempted)
+            if (frame.CompositionState == GraphicsSubmissionState.NotSubmitted)
             {
                 frame.Dispose();
                 _frames.Remove(frame);

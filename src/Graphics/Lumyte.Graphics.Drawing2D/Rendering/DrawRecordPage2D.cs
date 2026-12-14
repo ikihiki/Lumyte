@@ -25,6 +25,8 @@ internal sealed class DrawRecordPage2D
 
     internal List<DrawRecord2D> Records { get; } = [];
 
+    internal List<(uint First, uint Count)> DisjointRanges { get; } = [];
+
     internal int PaintClosureBound
     {
         get
@@ -200,7 +202,16 @@ internal sealed class DrawRecordPage2D
             }
 
             DrawingInstruction shape = program.Instructions[(int)terminal.First];
-            numeric = checked(numeric + AdditionalCopy(program.Data, shape.First, shape.Kind == 4 ? shape.Count : shape.Kind == 5 ? checked(shape.Count * 3) : 0));
+            if (shape.Kind == 5 && program.GeometryDraws is { } draws)
+            {
+                (uint first, uint count) = RawGeometry(program, shape);
+                numeric = checked(numeric + AdditionalCopy(program.Data, first, count * 3) + (ulong)draws.Sum(draw => 1L + ((draw.Primitives!.Length + 3L) / 4)));
+            }
+            else
+            {
+                numeric = checked(numeric + AdditionalCopy(program.Data, shape.First, shape.Kind == 4 || (shape.Mode & GeometryIndex2D.Indexed) != 0 ? shape.Count : shape.Kind == 5 ? checked(shape.Count * 3) : 0));
+            }
+
             if (shape.Kind == 18)
             {
                 numeric = checked(numeric + shape.Count);
@@ -228,7 +239,7 @@ internal sealed class DrawRecordPage2D
         needsSampler = images > 0;
         return Fits();
 
-        bool Fits() => maximum >= 96 && checked(((ulong)Records.Count + 1) * 96) <= maximum
+        bool Fits() => maximum >= 96 && checked(((ulong)Records.Count + (ulong)(program?.GeometryDraws?.Length ?? 1)) * 96) <= maximum
             && paints <= maximum / 16 && clips <= maximum / 16 && Math.Max(1ul, numeric) <= maximum / 16
             && images <= maximum / 128 && masks <= maximum / 80;
 
@@ -355,7 +366,7 @@ internal sealed class DrawRecordPage2D
             return 0;
         }
 
-        return clip.Kind == NormalizedClipKind2D.SampleMask ? checked(clip.Mask.Length + 2) : 1;
+        return clip.Kind == NormalizedClipKind2D.Vector ? clip.Mask.Length : clip.Kind == NormalizedClipKind2D.SampleMask ? checked(clip.Mask.Length + 2) : 1;
     }
 
     internal void AddSimple(DrawRecord2D record, SRgba<float> color, NormalizedClip2D clip)
@@ -410,7 +421,7 @@ internal sealed class DrawRecordPage2D
             2 => 2,
             3 => 3,
             4 => 4,
-            5 => shape.Mode == 1 ? 6u : 5u,
+            5 => (shape.Mode & ~GeometryIndex2D.Indexed) == 1 ? 6u : 5u,
             13 => 7,
             14 => 8,
             18 => 10,
@@ -419,8 +430,17 @@ internal sealed class DrawRecordPage2D
         uint offset = 0, count = 0;
         if (kind is 4 or 5 or 6)
         {
-            count = shape.Count;
-            offset = Copy(program.Data, shape.First, checked(shape.Count * (kind == 4 ? 1u : 3u)));
+            if (kind == 5 && program.GeometryDraws is not null)
+            {
+                (uint first, uint triangles) = RawGeometry(program, shape);
+                count = triangles;
+                offset = Copy(program.Data, first, triangles * 3);
+            }
+            else
+            {
+                count = shape.Count;
+                offset = Copy(program.Data, shape.First, checked(shape.Count * (kind == 4 || (shape.Mode & GeometryIndex2D.Indexed) != 0 ? 1u : 3u)));
+            }
         }
         else if (kind == 10)
         {
@@ -457,7 +477,33 @@ internal sealed class DrawRecordPage2D
         uint clip = Clip(outer);
         Vector4 inverseX = kind == 9 ? new(1, 0, 0, 0) : shape.T0;
         Vector4 inverseY = kind == 9 ? new(0, 1, 0, 0) : shape.T1;
-        Records.Add(new(kind, 0, paint, clip, new(bounds.X, bounds.Y, checked(bounds.X + bounds.Width), checked(bounds.Y + bounds.Height)), inverseX, inverseY, kind is 1 or 2 or 3 or 7 or 8 ? shape.A : default, offset, count, kind == 4 ? shape.Mode : kind == 6 ? 1u : 0u, kind == 2 ? BitConverter.SingleToUInt32Bits(shape.B.X) : 0));
+        var record = new DrawRecord2D(kind, 0, paint, clip, new(bounds.X, bounds.Y, checked(bounds.X + bounds.Width), checked(bounds.Y + bounds.Height)), inverseX, inverseY, kind is 1 or 2 or 3 or 7 or 8 ? shape.A : default, offset, count, kind is 4 or 5 or 6 ? shape.Mode : 0, kind == 2 ? BitConverter.SingleToUInt32Bits(shape.B.X) : 0);
+        if (program.GeometryDraws is { } draws)
+        {
+            DisjointRanges.Add(((uint)Records.Count, (uint)draws.Length));
+            foreach (GeometryDraw2D draw in draws)
+            {
+                ScissorRect cell = draw.Bounds;
+                DrawRecord2D selected = record with { Kind = draw.Interior ? 9u : record.Kind, DeviceBounds = new(cell.X, cell.Y, cell.X + cell.Width, cell.Y + cell.Height) };
+                if (draw.Primitives is { } primitives)
+                {
+                    uint directory = (uint)Numeric.Count;
+                    Numeric.Add(Bits(offset, (uint)primitives.Length, 0, 0));
+                    for (int i = 0; i < primitives.Length; i += 4)
+                    {
+                        Numeric.Add(Bits(primitives[i], i + 1 < primitives.Length ? primitives[i + 1] : 0, i + 2 < primitives.Length ? primitives[i + 2] : 0, i + 3 < primitives.Length ? primitives[i + 3] : 0));
+                    }
+
+                    selected = selected with { Mode = (record.Mode & ~GeometryIndex2D.Indexed) | GeometryIndex2D.CellIndexed, PayloadOffset16 = directory, PayloadCount = (uint)primitives.Length };
+                }
+
+                Records.Add(selected);
+            }
+        }
+        else
+        {
+            Records.Add(record);
+        }
     }
 
     internal DrawingPageAnalysis2D Snapshot(Func<IGraphicsTextureView, int> texture, Func<IGraphicsSampler, int> sampler)
@@ -497,6 +543,8 @@ internal sealed class DrawRecordPage2D
     {
         Records.Clear();
         Records.TrimExcess();
+        DisjointRanges.Clear();
+        DisjointRanges.TrimExcess();
         Paints.Clear();
         Paints.TrimExcess();
         Clips.Clear();
@@ -531,6 +579,17 @@ internal sealed class DrawRecordPage2D
         _clipValues.TrimExcess();
     }
 
+    private static (uint First, uint Count) RawGeometry(DrawingProgram2D program, DrawingInstruction shape)
+    {
+        if ((shape.Mode & GeometryIndex2D.Indexed) == 0)
+        {
+            return (shape.First, shape.Count);
+        }
+
+        Vector4 header = program.Data[(int)shape.First + 1];
+        return (shape.First + BitConverter.SingleToUInt32Bits(header.Z), BitConverter.SingleToUInt32Bits(header.W));
+    }
+
     private static bool SameGradient(List<Vector4> leftData, DrawingInstruction left, List<Vector4> rightData, DrawingInstruction right)
     {
         if (left.Kind != right.Kind || left.Mode != right.Mode || left.Count != right.Count
@@ -548,7 +607,41 @@ internal sealed class DrawRecordPage2D
         => MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref left, 1)).SequenceEqual(MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref right, 1)));
 
     private static ImagePaintData2D ImageDescriptor(DrawingInstruction n, uint child)
-        => new(n.T0, n.T1, n.A, new(n.B.X, n.B.Y, n.Kind == 15 ? n.D.X : 0, n.Kind == 15 ? n.D.Z : 0), child, checked((uint)n.B.Z), checked((uint)n.B.W), checked((uint)n.C.X), checked((uint)n.C.Y), n.Kind == 15 ? checked((uint)n.D.Y) : 0, n.Kind == 15 ? BitConverter.SingleToUInt32Bits(n.D.W) : 0, 0, null!, null!);
+        => new(n.T0, n.T1, n.A, new(n.B.X, n.B.Y, n.Kind == 15 ? n.D.X : 0, n.Kind == 15 ? n.D.Z : 0), child, checked((uint)n.B.Z), checked((uint)n.B.W), checked((uint)n.C.X), checked((uint)n.C.Y), n.Kind == 15 ? checked((uint)n.D.Y) : 0, n.Kind == 15 ? checked((uint)n.D.W) : 0, n.Kind == 15 ? BitConverter.SingleToUInt32Bits(n.C.Z) : 0, null!, null!);
+
+    private static bool RectangularClip(Vector4[] cells)
+    {
+        if (cells.Length == 0 || cells[0].X <= 0)
+        {
+            return false;
+        }
+
+        int cursor = 1;
+        for (int group = 0; group < cells[0].X; group++)
+        {
+            if (cursor + 5 > cells.Length || cells[cursor].X != 4 || cells[cursor].Z != 0)
+            {
+                return false;
+            }
+
+            cursor++;
+            for (int edge = 0; edge < 4; edge++)
+            {
+                Vector4 current = cells[cursor + edge], next = cells[cursor + ((edge + 1) % 4)];
+                bool horizontal = current.Y == current.W && current.X != current.Z;
+                bool vertical = current.X == current.Z && current.Y != current.W;
+                bool nextHorizontal = next.Y == next.W && next.X != next.Z;
+                if ((!horizontal && !vertical) || horizontal == nextHorizontal || current.Z != next.X || current.W != next.Y)
+                {
+                    return false;
+                }
+            }
+
+            cursor += 4;
+        }
+
+        return cursor == cells.Length;
+    }
 
     private static Vector4 Bits(uint x, uint y, uint z, uint w) => new(
         BitConverter.UInt32BitsToSingle(x), BitConverter.UInt32BitsToSingle(y), BitConverter.UInt32BitsToSingle(z), BitConverter.UInt32BitsToSingle(w));
@@ -730,7 +823,12 @@ internal sealed class DrawRecordPage2D
         }
 
         uint first;
-        if (clip.Kind == NormalizedClipKind2D.SampleMask)
+        if (clip.Kind == NormalizedClipKind2D.Vector)
+        {
+            first = checked((uint)Numeric.Count);
+            Numeric.AddRange(clip.Mask);
+        }
+        else if (clip.Kind == NormalizedClipKind2D.SampleMask)
         {
             uint mask = checked((uint)Numeric.Count);
             Numeric.AddRange(clip.Mask);
@@ -745,7 +843,7 @@ internal sealed class DrawRecordPage2D
         }
 
         uint id = checked((uint)Clips.Count);
-        Clips.Add(new((uint)clip.Kind, first, clip.Kind == NormalizedClipKind2D.SampleMask ? 2u : 1u, 0));
+        Clips.Add(new((uint)clip.Kind, first, clip.Kind == NormalizedClipKind2D.Vector ? (uint)clip.Mask.Length : clip.Kind == NormalizedClipKind2D.SampleMask ? 2u : 1u, clip.Kind == NormalizedClipKind2D.Vector && RectangularClip(clip.Mask) ? 1u : 0u));
         _clipCache.Add(clip, id);
         (NormalizedClipKind2D Kind, ScissorRect Bounds, Vector4 Samples, int Cells) key = (clip.Kind, clip.Bounds, clip.Samples, clip.Mask.Length);
         if (!_clipValues.TryGetValue(key, out List<(NormalizedClip2D Clip, uint Id)>? values))

@@ -134,8 +134,10 @@ public sealed partial class MapLabelStyle
         HaloWidth = haloWidth;
         HaloColor = haloColor ?? new SRgba<float>(1, 1, 1, 1);
         _ = PaintGraph2D.Solid(HaloColor);
-        _layouts = new(StringComparer.Ordinal);
-        _charges = new(StringComparer.Ordinal);
+        Effect = new() { HaloWidth = HaloWidth, HaloColor = HaloColor };
+        HaloStroke = haloWidth > 0 ? new() { Width = haloWidth, Join = LineJoin2D.Round } : null;
+        _layouts = new(layouts.Count, StringComparer.Ordinal);
+        _charges = new(layouts.Count, StringComparer.Ordinal);
         foreach ((string text, TextLayout2D layout) in layouts)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(text);
@@ -158,6 +160,14 @@ public sealed partial class MapLabelStyle
 
         AttributeName = attributeName;
         Offset = offset;
+    }
+
+    // Each placement pass borrows the same completed, tile-owned name catalog. The template
+    // already validated the paint and placement settings. Tile labels never extend demand.
+    internal MapLabelStyle(MapLabelStyle template, Dictionary<string, (TextLayout2D Layout, long GeometryBytes)> layouts)
+        : this(layouts.ToDictionary(pair => pair.Key, pair => pair.Value.Layout, StringComparer.Ordinal), template.AttributeName, template.Offset, placement: template.Placement, avoidCollisions: template.AvoidCollisions, collisionPadding: template.CollisionPadding, haloWidth: template.HaloWidth, haloColor: template.HaloColor, repeatDistance: template.RepeatDistance, keepUpright: template.KeepUpright, maxAngle: template.MaxAngle, pointScale: template.PointScale, pointRotation: template.PointRotation, ignorePlacement: template.IgnorePlacement, screenTranslation: template.ScreenTranslation, screenTranslationExpression: template.ScreenTranslationExpression, pointRotationExpression: template.PointRotationExpression, pointScaleExpression: template.PointScaleExpression, colorExpression: template.ColorExpression, colorOpacity: template.ColorOpacity, haloColorExpression: template.HaloColorExpression, opacityExpression: template.OpacityExpression, haloWidthExpression: template.HaloWidthExpression)
+    {
+        Overlap = template.Overlap;
     }
 
     /// <summary>Gets the exact string attribute name.</summary>
@@ -232,6 +242,12 @@ public sealed partial class MapLabelStyle
     /// <summary>Gets the bounded point-anchor retry sequence, or an empty list for the fixed anchor.</summary>
     public IReadOnlyList<Vector2> VariableAnchors { get; private set; } = Array.Empty<Vector2>();
 
+    internal GlyphRunStyle2D Effect { get; }
+
+    internal StrokeStyle2D? HaloStroke { get; }
+
+    internal MapTileLabelSource? TileSource { get; private init; }
+
     internal bool HasImageAvailability => _iconSelector?.HasImageExpressions == true;
 
     private IReadOnlyList<Vector2>? VariableAnchorOffsets { get; set; }
@@ -239,6 +255,23 @@ public sealed partial class MapLabelStyle
     private float PointOffsetMultiplier { get; set; } = 1;
 
     private bool RadialPointOffset { get; set; }
+
+    /// <summary>Creates a deferred label pass resolved during drawing tile preparation.</summary>
+    /// <param name="source">Tile-local shaping and name selection policy.</param>
+    /// <param name="offset">Logical-pixel offset from the anchor.</param>
+    /// <param name="placement">Anchor strategy.</param>
+    /// <param name="avoidCollisions">Whether earlier labels and symbols block this pass.</param>
+    /// <param name="collisionPadding">Logical-pixel padding around ink and halo.</param>
+    /// <param name="haloWidth">Outline stroke width.</param>
+    /// <param name="haloColor">Halo color, default white.</param>
+    /// <param name="repeatDistance">Logical-pixel line label spacing.</param>
+    /// <param name="keepUpright">Whether to normalize line text direction.</param>
+    /// <returns>A pass with no global layouts or cross-tile visibility margin.</returns>
+    public static MapLabelStyle ForTile(MapTileLabelSource source, Vector2 offset = default, MapLabelPlacement placement = MapLabelPlacement.Point, bool avoidCollisions = false, float collisionPadding = 2, float haloWidth = 0, SRgba<float>? haloColor = null, float repeatDistance = 0, bool keepUpright = true)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return new(new Dictionary<string, TextLayout2D>(), source.AttributeName, offset, source.MaxNames, placement, avoidCollisions, collisionPadding, haloWidth, haloColor, repeatDistance, keepUpright) { TileSource = source };
+    }
 
     /// <summary>Creates a bounded prepared vector icon catalog with a feature/zoom expression selector.</summary>
     /// <param name="icons">Named immutable vector snapshots; copied before returning.</param>
@@ -586,6 +619,23 @@ public sealed partial class MapLabelStyle
         return (float)value * ColorOpacity;
     }
 
+    internal static long GeometryBytes(TextLayout2D layout)
+    {
+        long charge = 0;
+        for (int index = 0; index < layout.Drawings.Count; index++)
+        {
+            TextDrawing2D drawing = layout.Drawings[index];
+            if (drawing is not TextGeometry2D geometry || geometry.Path is null || geometry.Paint is null)
+            {
+                throw new ArgumentException("Map labels and symbols require vector outline snapshots.", nameof(layout));
+            }
+
+            charge = checked(charge + 1056 + (192L * geometry.Path.Segments.Count));
+        }
+
+        return charge;
+    }
+
     internal static MapLabelStyle ForSymbol(TextLayout2D symbol, Vector2 offset, bool avoidCollisions, float collisionPadding, float pointScale, float pointRotation, bool ignorePlacement, Vector2 screenTranslation, MapStyleExpression? screenTranslationExpression, MapStyleExpression? pointRotationExpression, MapStyleExpression? pointScaleExpression)
     {
         ArgumentNullException.ThrowIfNull(symbol);
@@ -606,6 +656,11 @@ public sealed partial class MapLabelStyle
         double blurMargin = SdfHaloBlurExpression is { IsFeatureConstant: false } ? 512 : LogicalSdfBlur(_translationFeature, zoom);
         return CollisionPaddingMargin(zoom) + (lineOffsetMargin * scale) + blurMargin + haloMargin + (_visibilityMargin * (PointScaleExpression is null ? 1 : Math.Max(1, scale))) + Math.Max(Math.Abs((double)translation.X), Math.Abs((double)translation.Y));
     }
+
+    internal bool ContainsLayout(TextLayout2D layout)
+        => ReferenceEquals(_symbol, layout) || (_layouts.TryGetValue(layout.Text, out TextLayout2D? entry) && ReferenceEquals(layout, entry));
+
+    internal bool TryGet(MapTileFeature feature, out TextLayout2D? layout, out long charge) => TryGet(feature, 0, out layout, out charge);
 
     internal bool TryGet(MapTileFeature feature, double zoom, out TextLayout2D? layout, out long charge)
     {
@@ -651,8 +706,9 @@ public sealed partial class MapLabelStyle
 
         foreach (MapTileAttribute attribute in feature.Attributes)
         {
-            if (attribute.Name == AttributeName && attribute.Value is string text && _layouts.TryGetValue(text, out layout))
+            if (attribute.Name == AttributeName && attribute.Value is string text && _layouts.TryGetValue(text, out TextLayout2D? entry))
             {
+                layout = entry;
                 charge = _charges[text];
                 return true;
             }

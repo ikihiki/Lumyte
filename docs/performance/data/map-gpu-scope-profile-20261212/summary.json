@@ -1,0 +1,2892 @@
+{
+  "scope": "Direct3D12 RTX 4080 SUPER, MTSDF, GPU scanline, Meiryo, Dense, 1536x1020. No dotnet-trace. Separate process runs; timestamps can perturb scheduling.",
+  "runs": {
+    "baseline": {
+      "frames": 843,
+      "phases": [
+        {
+          "phase": "initial",
+          "frames": 1,
+          "frameMilliseconds": {
+            "mean": 2219.9952,
+            "p50": 2219.9952,
+            "p95": 2219.9952
+          },
+          "gpuMilliseconds": {
+            "mean": 54.16448,
+            "p50": 54.16448,
+            "p95": 54.16448
+          },
+          "labelRange": [
+            320,
+            320
+          ],
+          "lastGlyphs": {
+            "Generations": 0,
+            "CacheHits": 5797,
+            "Fallbacks": 0,
+            "UploadedBytes": 0,
+            "PendingBlocks": 197,
+            "ResidentGlyphs": 0,
+            "Pages": 0,
+            "CpuBytes": 16827136,
+            "GpuBytes": 0,
+            "RunBuilds": 0
+          },
+          "auxiliaryCommandBuffers": {
+            "count": 0,
+            "meanGpuMillisecondsPerFrame": 0.0,
+            "labels": []
+          }
+        },
+        {
+          "phase": "warmup",
+          "frames": 350,
+          "frameMilliseconds": {
+            "mean": 45.764796857142855,
+            "p50": 18.6573,
+            "p95": 122.4255
+          },
+          "gpuMilliseconds": {
+            "mean": 6.023668297142857,
+            "p50": 4.2552319999999995,
+            "p95": 17.48992
+          },
+          "labelRange": [
+            320,
+            320
+          ],
+          "lastGlyphs": {
+            "Generations": 197,
+            "CacheHits": 522325,
+            "Fallbacks": 0,
+            "UploadedBytes": 33849344,
+            "PendingBlocks": 0,
+            "ResidentGlyphs": 4448,
+            "Pages": 197,
+            "CpuBytes": 453888,
+            "GpuBytes": 33849344,
+            "RunBuilds": 176
+          },
+          "auxiliaryCommandBuffers": {
+            "count": 197,
+            "meanGpuMillisecondsPerFrame": 0.029738880000000013,
+            "labels": [
+              null
+            ]
+          }
+        },
+        {
+          "phase": "static",
+          "frames": 120,
+          "frameMilliseconds": {
+            "mean": 2.3831508333333336,
+            "p50": 2.18485,
+            "p95": 2.4651
+          },
+          "gpuMilliseconds": {
+            "mean": 0.016503466666666668,
+            "p50": 0.016384,
+            "p95": 0.017408
+          },
+          "labelRange": [
+            320,
+            320
+          ],
+          "lastGlyphs": {
+            "Generations": 197,
+            "CacheHits": 522325,
+            "Fallbacks": 0,
+            "UploadedBytes": 33849344,
+            "PendingBlocks": 0,
+            "ResidentGlyphs": 4448,
+            "Pages": 197,
+            "CpuBytes": 453888,
+            "GpuBytes": 33849344,
+            "RunBuilds": 176
+          },
+          "auxiliaryCommandBuffers": {
+            "count": 0,
+            "meanGpuMillisecondsPerFrame": 0.0,
+            "labels": []
+          }
+        },
+        {
+          "phase": "pan",
+          "frames": 60,
+          "frameMilliseconds": {
+            "mean": 59.881695,
+            "p50": 58.7537,
+            "p95": 82.3601
+          },
+          "gpuMilliseconds": {
+            "mean": 14.960622933333333,
+            "p50": 11.915776000000001,
+            "p95": 20.824064
+          },
+          "labelRange": [
+            320,
+            354
+          ],
+          "lastGlyphs": {
+            "Generations": 237,
+            "CacheHits": 596494,
+            "Fallbacks": 0,
+            "UploadedBytes": 39747584,
+            "PendingBlocks": 37,
+            "ResidentGlyphs": 5354,
+            "Pages": 237,
+            "CpuBytes": 17332224,
+            "GpuBytes": 39747584,
+            "RunBuilds": 293
+          },
+          "auxiliaryCommandBuffers": {
+            "count": 40,
+            "meanGpuMillisecondsPerFrame": 0.006389866666666666,
+            "labels": [
+              null
+            ]
+          }
+        },
+        {
+          "phase": "away",
+          "frames": 60,
+          "frameMilliseconds": {
+            "mean": 124.93586166666667,
+            "p50": 119.1648,
+            "p95": 144.3463
+          },
+          "gpuMilliseconds": {
+            "mean": 50.866312533333335,
+            "p50": 51.453952,
+            "p95": 74.008576
+          },
+          "labelRange": [
+            197,
+            353
+          ],
+          "lastGlyphs": {
+            "Generations": 294,
+            "CacheHits": 684607,
+            "Fallbacks": 0,
+            "UploadedBytes": 50003968,
+            "PendingBlocks": 53,
+            "ResidentGlyphs": 6604,
+            "Pages": 294,
+            "CpuBytes": 17467648,
+            "GpuBytes": 50003968,
+            "RunBuilds": 420
+          },
+          "auxiliaryCommandBuffers": {
+            "count": 57,
+            "meanGpuMillisecondsPerFrame": 0.0323072,
+            "labels": [
+              null
+            ]
+          }
+        },
+        {
+          "phase": "return",
+          "frames": 60,
+          "frameMilliseconds": {
+            "mean": 7.690301666666667,
+            "p50": 3.77345,
+            "p95": 9.3028
+          },
+          "gpuMilliseconds": {
+            "mean": 1.5150421333333333,
+            "p50": 0.060416,
+            "p95": 0.06144
+          },
+          "labelRange": [
+            320,
+            320
+          ],
+          "lastGlyphs": {
+            "Generations": 301,
+            "CacheHits": 696595,
+            "Fallbacks": 0,
+            "UploadedBytes": 50921472,
+            "PendingBlocks": 46,
+            "ResidentGlyphs": 6747,
+            "Pages": 301,
+            "CpuBytes": 17481984,
+            "GpuBytes": 50921472,
+            "RunBuilds": 420
+          },
+          "auxiliaryCommandBuffers": {
+            "count": 7,
+            "meanGpuMillisecondsPerFrame": 0.0029824000000000005,
+            "labels": [
+              null
+            ]
+          }
+        },
+        {
+          "phase": "pan-repeat",
+          "frames": 60,
+          "frameMilliseconds": {
+            "mean": 78.36928666666667,
+            "p50": 76.4039,
+            "p95": 92.549
+          },
+          "gpuMilliseconds": {
+            "mean": 39.9276032,
+            "p50": 40.395776,
+            "p95": 47.312896
+          },
+          "labelRange": [
+            320,
+            354
+          ],
+          "lastGlyphs": {
+            "Generations": 342,
+            "CacheHits": 762155,
+            "Fallbacks": 0,
+            "UploadedBytes": 59408384,
+            "PendingBlocks": 5,
+            "ResidentGlyphs": 7631,
+            "Pages": 342,
+            "CpuBytes": 17565952,
+            "GpuBytes": 59408384,
+            "RunBuilds": 448
+          },
+          "auxiliaryCommandBuffers": {
+            "count": 41,
+            "meanGpuMillisecondsPerFrame": 0.026324799999999995,
+            "labels": [
+              null
+            ]
+          }
+        },
+        {
+          "phase": "zoom",
+          "frames": 12,
+          "frameMilliseconds": {
+            "mean": 63.277233333333335,
+            "p50": 57.9478,
+            "p95": 72.8651
+          },
+          "gpuMilliseconds": {
+            "mean": 36.447488,
+            "p50": 36.505088,
+            "p95": 42.031104
+          },
+          "labelRange": [
+            352,
+            352
+          ],
+          "lastGlyphs": {
+            "Generations": 350,
+            "CacheHits": 778523,
+            "Fallbacks": 0,
+            "UploadedBytes": 60456960,
+            "PendingBlocks": 4,
+            "ResidentGlyphs": 7794,
+            "Pages": 350,
+            "CpuBytes": 17584128,
+            "GpuBytes": 60456960,
+            "RunBuilds": 733
+          },
+          "auxiliaryCommandBuffers": {
+            "count": 8,
+            "meanGpuMillisecondsPerFrame": 0.018493333333333334,
+            "labels": [
+              null
+            ]
+          }
+        },
+        {
+          "phase": "zoom-settled",
+          "frames": 60,
+          "frameMilliseconds": {
+            "mean": 14.527523333333333,
+            "p50": 1.7680500000000001,
+            "p95": 38.2841
+          },
+          "gpuMilliseconds": {
+            "mean": 3.564151466666667,
+            "p50": 0.017408,
+            "p95": 24.711168
+          },
+          "labelRange": [
+            69,
+            352
+          ],
+          "lastGlyphs": {
+            "Generations": 354,
+            "CacheHits": 785465,
+            "Fallbacks": 0,
+            "UploadedBytes": 61145088,
+            "PendingBlocks": 0,
+            "ResidentGlyphs": 7874,
+            "Pages": 354,
+            "CpuBytes": 815616,
+            "GpuBytes": 61145088,
+            "RunBuilds": 1222
+          },
+          "auxiliaryCommandBuffers": {
+            "count": 4,
+            "meanGpuMillisecondsPerFrame": 0.0007562666666666667,
+            "labels": [
+              null
+            ]
+          }
+        },
+        {
+          "phase": "restored",
+          "frames": 60,
+          "frameMilliseconds": {
+            "mean": 11.139758333333333,
+            "p50": 2.166,
+            "p95": 2.426
+          },
+          "gpuMilliseconds": {
+            "mean": 0.42361173333333335,
+            "p50": 0.017408,
+            "p95": 0.017408
+          },
+          "labelRange": [
+            320,
+            320
+          ],
+          "lastGlyphs": {
+            "Generations": 354,
+            "CacheHits": 789461,
+            "Fallbacks": 0,
+            "UploadedBytes": 61145088,
+            "PendingBlocks": 0,
+            "ResidentGlyphs": 7874,
+            "Pages": 354,
+            "CpuBytes": 815616,
+            "GpuBytes": 61145088,
+            "RunBuilds": 1258
+          },
+          "auxiliaryCommandBuffers": {
+            "count": 0,
+            "meanGpuMillisecondsPerFrame": 0.0,
+            "labels": []
+          }
+        }
+      ]
+    },
+    "scopes": {
+      "frames": 805,
+      "phases": [
+        {
+          "phase": "initial",
+          "frames": 1,
+          "frameMilliseconds": {
+            "mean": 2114.9259,
+            "p50": 2114.9259,
+            "p95": 2114.9259
+          },
+          "gpuMilliseconds": {
+            "mean": 49.9968,
+            "p50": 49.9968,
+            "p95": 49.9968
+          },
+          "labelRange": [
+            319,
+            319
+          ],
+          "lastGlyphs": {
+            "Generations": 0,
+            "CacheHits": 5714,
+            "Fallbacks": 0,
+            "UploadedBytes": 0,
+            "PendingBlocks": 187,
+            "ResidentGlyphs": 0,
+            "Pages": 0,
+            "CpuBytes": 16824576,
+            "GpuBytes": 0,
+            "RunBuilds": 0
+          },
+          "scopes": [
+            {
+              "name": "compute:drawing2d.scanline-batch",
+              "meanMilliseconds": 29.19030400000001,
+              "meanOccurrences": 73.0,
+              "maximumOccurrenceMilliseconds": 1.6906559999999997,
+              "fractionOfGpuMean": 0.5838434459805429
+            },
+            {
+              "name": "copy.buffer",
+              "meanMilliseconds": 8.084928000000007,
+              "meanOccurrences": 456.0,
+              "maximumOccurrenceMilliseconds": 0.3431360000000012,
+              "fractionOfGpuMean": 0.16170890937019983
+            },
+            {
+              "name": "render:drawing2d.stroke-resolve",
+              "meanMilliseconds": 7.356991999999977,
+              "meanOccurrences": 92.0,
+              "maximumOccurrenceMilliseconds": 0.36124799999999624,
+              "fractionOfGpuMean": 0.1471492575524829
+            },
+            {
+              "name": "render:drawing2d.draw",
+              "meanMilliseconds": 3.419136,
+              "meanOccurrences": 320.0,
+              "maximumOccurrenceMilliseconds": 0.229376,
+              "fractionOfGpuMean": 0.06838709677419355
+            },
+            {
+              "name": "render:drawing2d.fill-resolve",
+              "meanMilliseconds": 1.8135040000000184,
+              "meanOccurrences": 73.0,
+              "maximumOccurrenceMilliseconds": 0.10035200000000088,
+              "fractionOfGpuMean": 0.03627240143369213
+            },
+            {
+              "name": "barrier.buffer",
+              "meanMilliseconds": 0.10134399999999069,
+              "meanOccurrences": 905.0,
+              "maximumOccurrenceMilliseconds": 0.0012160000000029925,
+              "fractionOfGpuMean": 0.0020270097286224456
+            },
+            {
+              "name": "render:drawing2d.components-clear",
+              "meanMilliseconds": 0.013312,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.013312,
+              "fractionOfGpuMean": 0.00026625704045058884
+            },
+            {
+              "name": "between-passes",
+              "meanMilliseconds": 0.01126399999999883,
+              "meanOccurrences": 559.0,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 0.00022529441884278255
+            },
+            {
+              "name": "barrier.texture",
+              "meanMilliseconds": 0.006016000000002464,
+              "meanOccurrences": 476.0,
+              "maximumOccurrenceMilliseconds": 0.0003520000000065693,
+              "fractionOfGpuMean": 0.00012032770097291154
+            },
+            {
+              "name": "unclassified",
+              "meanMilliseconds": 0.0,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.0,
+              "fractionOfGpuMean": 0.0
+            }
+          ],
+          "maximumPointCount": 2957,
+          "maximumPartitionErrorMilliseconds": 0,
+          "auxiliaryCommandBuffers": {
+            "count": 0,
+            "meanGpuMillisecondsPerFrame": 0.0,
+            "labels": []
+          }
+        },
+        {
+          "phase": "warmup",
+          "frames": 312,
+          "frameMilliseconds": {
+            "mean": 50.2174125,
+            "p50": 22.947,
+            "p95": 174.8457
+          },
+          "gpuMilliseconds": {
+            "mean": 5.903399384615384,
+            "p50": 6.481408,
+            "p95": 15.066112
+          },
+          "labelRange": [
+            319,
+            319
+          ],
+          "lastGlyphs": {
+            "Generations": 187,
+            "CacheHits": 476482,
+            "Fallbacks": 0,
+            "UploadedBytes": 32538624,
+            "PendingBlocks": 0,
+            "ResidentGlyphs": 4202,
+            "Pages": 187,
+            "CpuBytes": 430848,
+            "GpuBytes": 32538624,
+            "RunBuilds": 171
+          },
+          "scopes": [
+            {
+              "name": "render:drawing2d.packet-references",
+              "meanMilliseconds": 2.5270416410256398,
+              "meanOccurrences": 7.673076923076923,
+              "maximumOccurrenceMilliseconds": 5.023744,
+              "fractionOfGpuMean": 0.4280655053783527
+            },
+            {
+              "name": "render:drawing2d.draw",
+              "meanMilliseconds": 1.850180923076923,
+              "meanOccurrences": 77.54166666666667,
+              "maximumOccurrenceMilliseconds": 0.30208,
+              "fractionOfGpuMean": 0.31340941083854285
+            },
+            {
+              "name": "render:drawing2d.raster-cache-composite",
+              "meanMilliseconds": 1.0661645128205124,
+              "meanOccurrences": 12.977564102564102,
+              "maximumOccurrenceMilliseconds": 0.099328,
+              "fractionOfGpuMean": 0.180601792858366
+            },
+            {
+              "name": "compute:drawing2d.scanline-batch",
+              "meanMilliseconds": 0.31060676923076924,
+              "meanOccurrences": 0.7019230769230769,
+              "maximumOccurrenceMilliseconds": 2.2845440000000004,
+              "fractionOfGpuMean": 0.05261490016078353
+            },
+            {
+              "name": "render:drawing2d.stroke-resolve",
+              "meanMilliseconds": 0.07873641025641025,
+              "meanOccurrences": 0.8846153846153846,
+              "maximumOccurrenceMilliseconds": 0.4403199999999998,
+              "fractionOfGpuMean": 0.013337469672406399
+            },
+            {
+              "name": "render:drawing2d.fill-resolve",
+              "meanMilliseconds": 0.018612512820512836,
+              "meanOccurrences": 0.7019230769230769,
+              "maximumOccurrenceMilliseconds": 0.1320959999999971,
+              "fractionOfGpuMean": 0.0031528466241024077
+            },
+            {
+              "name": "render:drawing2d.packet-clear",
+              "meanMilliseconds": 0.013778051282051274,
+              "meanOccurrences": 1.9038461538461537,
+              "maximumOccurrenceMilliseconds": 0.010239999999999583,
+              "fractionOfGpuMean": 0.002333918202782911
+            },
+            {
+              "name": "render:drawing2d.scanline-clear",
+              "meanMilliseconds": 0.013092102564102589,
+              "meanOccurrences": 1.8044871794871795,
+              "maximumOccurrenceMilliseconds": 0.009216000000000335,
+              "fractionOfGpuMean": 0.0022177226562413183
+            },
+            {
+              "name": "barrier.texture",
+              "meanMilliseconds": 0.012629333333333322,
+              "meanOccurrences": 104.13141025641026,
+              "maximumOccurrenceMilliseconds": 0.10649599999999992,
+              "fractionOfGpuMean": 0.0021393323592921957
+            },
+            {
+              "name": "render:drawing2d.components-clear",
+              "meanMilliseconds": 0.006672410256410261,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.007168,
+              "fractionOfGpuMean": 0.0011302657709046364
+            },
+            {
+              "name": "copy.buffer",
+              "meanMilliseconds": 0.003436307692307652,
+              "meanOccurrences": 0.625,
+              "maximumOccurrenceMilliseconds": 0.012287999999999993,
+              "fractionOfGpuMean": 0.0005820896518136448
+            },
+            {
+              "name": "between-passes",
+              "meanMilliseconds": 0.0023401025641025318,
+              "meanOccurrences": 105.18910256410257,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 0.0003963991611682214
+            },
+            {
+              "name": "barrier.buffer",
+              "meanMilliseconds": 0.00010174358974358528,
+              "meanOccurrences": 2.6538461538461537,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 1.723474613774824e-05
+            },
+            {
+              "name": "unclassified",
+              "meanMilliseconds": 6.564102564102564e-06,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.001024,
+              "fractionOfGpuMean": 1.1119191056612255e-06
+            }
+          ],
+          "maximumPointCount": 1727,
+          "maximumPartitionErrorMilliseconds": 3.469446951953614e-18,
+          "auxiliaryCommandBuffers": {
+            "count": 187,
+            "meanGpuMillisecondsPerFrame": 0.033465641025641014,
+            "labels": [
+              null
+            ]
+          }
+        },
+        {
+          "phase": "static",
+          "frames": 120,
+          "frameMilliseconds": {
+            "mean": 3.7642508333333335,
+            "p50": 3.27845,
+            "p95": 6.2153
+          },
+          "gpuMilliseconds": {
+            "mean": 0.1733632,
+            "p50": 0.173056,
+            "p95": 0.17408
+          },
+          "labelRange": [
+            319,
+            319
+          ],
+          "lastGlyphs": {
+            "Generations": 187,
+            "CacheHits": 476482,
+            "Fallbacks": 0,
+            "UploadedBytes": 32538624,
+            "PendingBlocks": 0,
+            "ResidentGlyphs": 4202,
+            "Pages": 187,
+            "CpuBytes": 430848,
+            "GpuBytes": 32538624,
+            "RunBuilds": 171
+          },
+          "scopes": [
+            {
+              "name": "render:drawing2d.raster-cache-composite",
+              "meanMilliseconds": 0.16641706666666664,
+              "meanOccurrences": 2.0,
+              "maximumOccurrenceMilliseconds": 0.08601600000000001,
+              "fractionOfGpuMean": 0.9599330576885212
+            },
+            {
+              "name": "render:drawing2d.components-clear",
+              "meanMilliseconds": 0.006843733333333327,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.007168,
+              "fractionOfGpuMean": 0.03947627485725533
+            },
+            {
+              "name": "barrier.texture",
+              "meanMilliseconds": 5.973333333333332e-05,
+              "meanOccurrences": 3.0,
+              "maximumOccurrenceMilliseconds": 0.001024,
+              "fractionOfGpuMean": 0.0003445560149635754
+            },
+            {
+              "name": "between-passes",
+              "meanMilliseconds": 2.5600000000000182e-05,
+              "meanOccurrences": 3.0,
+              "maximumOccurrenceMilliseconds": 0.0010240000000000249,
+              "fractionOfGpuMean": 0.0001476668635558191
+            },
+            {
+              "name": "unclassified",
+              "meanMilliseconds": 1.7066666666666667e-05,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.001024,
+              "fractionOfGpuMean": 9.84445757038787e-05
+            }
+          ],
+          "maximumPointCount": 11,
+          "maximumPartitionErrorMilliseconds": 0,
+          "auxiliaryCommandBuffers": {
+            "count": 0,
+            "meanGpuMillisecondsPerFrame": 0.0,
+            "labels": []
+          }
+        },
+        {
+          "phase": "pan",
+          "frames": 60,
+          "frameMilliseconds": {
+            "mean": 83.49635,
+            "p50": 77.5615,
+            "p95": 138.5828
+          },
+          "gpuMilliseconds": {
+            "mean": 42.76317866666667,
+            "p50": 37.64992,
+            "p95": 54.064128
+          },
+          "labelRange": [
+            318,
+            341
+          ],
+          "lastGlyphs": {
+            "Generations": 231,
+            "CacheHits": 544191,
+            "Fallbacks": 0,
+            "UploadedBytes": 39124992,
+            "PendingBlocks": 13,
+            "ResidentGlyphs": 5205,
+            "Pages": 231,
+            "CpuBytes": 17312256,
+            "GpuBytes": 39124992,
+            "RunBuilds": 271
+          },
+          "scopes": [
+            {
+              "name": "compute:drawing2d.scanline-batch",
+              "meanMilliseconds": 28.532138666666654,
+              "meanOccurrences": 71.78333333333333,
+              "maximumOccurrenceMilliseconds": 5.18656,
+              "fractionOfGpuMean": 0.6672127647261892
+            },
+            {
+              "name": "render:drawing2d.stroke-resolve",
+              "meanMilliseconds": 7.165440000000001,
+              "meanOccurrences": 90.46666666666667,
+              "maximumOccurrenceMilliseconds": 1.006592000000012,
+              "fractionOfGpuMean": 0.167560977069868
+            },
+            {
+              "name": "render:drawing2d.packet-references",
+              "meanMilliseconds": 5.030109866666666,
+              "meanOccurrences": 4.7,
+              "maximumOccurrenceMilliseconds": 6.463487999999998,
+              "fractionOfGpuMean": 0.11762712743773585
+            },
+            {
+              "name": "render:drawing2d.fill-resolve",
+              "meanMilliseconds": 1.744349866666669,
+              "meanOccurrences": 71.78333333333333,
+              "maximumOccurrenceMilliseconds": 0.2949119999999965,
+              "fractionOfGpuMean": 0.04079093091427198
+            },
+            {
+              "name": "render:drawing2d.draw",
+              "meanMilliseconds": 0.2583039999999993,
+              "meanOccurrences": 4.8,
+              "maximumOccurrenceMilliseconds": 0.692224,
+              "fractionOfGpuMean": 0.006040336758252817
+            },
+            {
+              "name": "between-passes",
+              "meanMilliseconds": 0.00846506666666731,
+              "meanOccurrences": 244.56666666666666,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 0.0001979522320511155
+            },
+            {
+              "name": "copy.buffer",
+              "meanMilliseconds": 0.008379733333333009,
+              "meanOccurrences": 2.2666666666666666,
+              "maximumOccurrenceMilliseconds": 0.0174080000000032,
+              "fractionOfGpuMean": 0.00019595674584090033
+            },
+            {
+              "name": "barrier.buffer",
+              "meanMilliseconds": 0.007867733333333238,
+              "meanOccurrences": 148.1,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 0.0001839838285797504
+            },
+            {
+              "name": "render:drawing2d.components-clear",
+              "meanMilliseconds": 0.004471466666666663,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.01024,
+              "fractionOfGpuMean": 0.00010456347741408927
+            },
+            {
+              "name": "render:drawing2d.raster-cache-composite",
+              "meanMilliseconds": 0.0027647999999999995,
+              "meanOccurrences": 0.03333333333333333,
+              "maximumOccurrenceMilliseconds": 0.08499200000000001,
+              "fractionOfGpuMean": 6.465375321023845e-05
+            },
+            {
+              "name": "barrier.texture",
+              "meanMilliseconds": 0.0008874666666662322,
+              "meanOccurrences": 136.4,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 2.0753056585992303e-05
+            },
+            {
+              "name": "unclassified",
+              "meanMilliseconds": 0.0,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.0,
+              "fractionOfGpuMean": 0.0
+            }
+          ],
+          "maximumPointCount": 839,
+          "maximumPartitionErrorMilliseconds": 0,
+          "auxiliaryCommandBuffers": {
+            "count": 44,
+            "meanGpuMillisecondsPerFrame": 0.022436266666666666,
+            "labels": [
+              null
+            ]
+          }
+        },
+        {
+          "phase": "away",
+          "frames": 60,
+          "frameMilliseconds": {
+            "mean": 111.56784999999999,
+            "p50": 106.26745,
+            "p95": 135.5164
+          },
+          "gpuMilliseconds": {
+            "mean": 53.42042453333333,
+            "p50": 51.60704,
+            "p95": 67.135488
+          },
+          "labelRange": [
+            156,
+            306
+          ],
+          "lastGlyphs": {
+            "Generations": 283,
+            "CacheHits": 611300,
+            "Fallbacks": 0,
+            "UploadedBytes": 49381376,
+            "PendingBlocks": 27,
+            "ResidentGlyphs": 6352,
+            "Pages": 283,
+            "CpuBytes": 17435648,
+            "GpuBytes": 49381376,
+            "RunBuilds": 381
+          },
+          "scopes": [
+            {
+              "name": "compute:drawing2d.scanline-batch",
+              "meanMilliseconds": 33.74823413333333,
+              "meanOccurrences": 80.28333333333333,
+              "maximumOccurrenceMilliseconds": 2.515967999999999,
+              "fractionOfGpuMean": 0.6317477711596071
+            },
+            {
+              "name": "render:drawing2d.packet-references",
+              "meanMilliseconds": 8.653789866666665,
+              "meanOccurrences": 26.016666666666666,
+              "maximumOccurrenceMilliseconds": 4.6766079999999945,
+              "fractionOfGpuMean": 0.16199403022839823
+            },
+            {
+              "name": "render:drawing2d.stroke-resolve",
+              "meanMilliseconds": 7.324789866666668,
+              "meanOccurrences": 85.4,
+              "maximumOccurrenceMilliseconds": 0.4864000000000033,
+              "fractionOfGpuMean": 0.137115905211426
+            },
+            {
+              "name": "render:drawing2d.fill-resolve",
+              "meanMilliseconds": 2.415633066666669,
+              "meanOccurrences": 80.28333333333333,
+              "maximumOccurrenceMilliseconds": 0.15155200000000235,
+              "fractionOfGpuMean": 0.04521927872661064
+            },
+            {
+              "name": "render:drawing2d.draw",
+              "meanMilliseconds": 1.2045311999999997,
+              "meanOccurrences": 69.41666666666667,
+              "maximumOccurrenceMilliseconds": 0.333824,
+              "fractionOfGpuMean": 0.022548139789649094
+            },
+            {
+              "name": "copy.buffer",
+              "meanMilliseconds": 0.048015466666666375,
+              "meanOccurrences": 3.6,
+              "maximumOccurrenceMilliseconds": 0.29680000000000106,
+              "fractionOfGpuMean": 0.0008988222592036056
+            },
+            {
+              "name": "between-passes",
+              "meanMilliseconds": 0.010513066666665726,
+              "meanOccurrences": 342.4,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 0.00019679863569982997
+            },
+            {
+              "name": "barrier.buffer",
+              "meanMilliseconds": 0.009026133333333674,
+              "meanOccurrences": 166.91666666666666,
+              "maximumOccurrenceMilliseconds": 0.0014719999999996958,
+              "fractionOfGpuMean": 0.0001689640884022091
+            },
+            {
+              "name": "render:drawing2d.components-clear",
+              "meanMilliseconds": 0.0045909333333333325,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.006144,
+              "fractionOfGpuMean": 8.593966396632953e-05
+            },
+            {
+              "name": "barrier.texture",
+              "meanMilliseconds": 0.001300800000000435,
+              "meanOccurrences": 217.71666666666667,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 2.4350237036936322e-05
+            },
+            {
+              "name": "unclassified",
+              "meanMilliseconds": 0.0,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.0,
+              "fractionOfGpuMean": 0.0
+            }
+          ],
+          "maximumPointCount": 1305,
+          "maximumPartitionErrorMilliseconds": 0,
+          "auxiliaryCommandBuffers": {
+            "count": 52,
+            "meanGpuMillisecondsPerFrame": 0.0314672,
+            "labels": [
+              null
+            ]
+          }
+        },
+        {
+          "phase": "return",
+          "frames": 60,
+          "frameMilliseconds": {
+            "mean": 6.409945,
+            "p50": 3.6054,
+            "p95": 6.2623
+          },
+          "gpuMilliseconds": {
+            "mean": 1.1820885333333333,
+            "p50": 0.047104,
+            "p95": 0.047104
+          },
+          "labelRange": [
+            319,
+            319
+          ],
+          "lastGlyphs": {
+            "Generations": 286,
+            "CacheHits": 618928,
+            "Fallbacks": 0,
+            "UploadedBytes": 50266112,
+            "PendingBlocks": 24,
+            "ResidentGlyphs": 6431,
+            "Pages": 286,
+            "CpuBytes": 17441792,
+            "GpuBytes": 50266112,
+            "RunBuilds": 381
+          },
+          "scopes": [
+            {
+              "name": "compute:drawing2d.scanline-batch",
+              "meanMilliseconds": 0.8229376000000005,
+              "meanOccurrences": 2.433333333333333,
+              "maximumOccurrenceMilliseconds": 1.3967359999999998,
+              "fractionOfGpuMean": 0.6961725596638879
+            },
+            {
+              "name": "render:drawing2d.stroke-resolve",
+              "meanMilliseconds": 0.206336,
+              "meanOccurrences": 3.066666666666667,
+              "maximumOccurrenceMilliseconds": 0.2611200000000018,
+              "fractionOfGpuMean": 0.1745520696475746
+            },
+            {
+              "name": "render:drawing2d.fill-resolve",
+              "meanMilliseconds": 0.05043199999999982,
+              "meanOccurrences": 2.433333333333333,
+              "maximumOccurrenceMilliseconds": 0.07987200000000172,
+              "fractionOfGpuMean": 0.04266347111733508
+            },
+            {
+              "name": "render:drawing2d.packet-references",
+              "meanMilliseconds": 0.04906666666666683,
+              "meanOccurrences": 0.03333333333333333,
+              "maximumOccurrenceMilliseconds": 1.489920000000005,
+              "fractionOfGpuMean": 0.04150845328674761
+            },
+            {
+              "name": "render:drawing2d.raster-cache-composite",
+              "meanMilliseconds": 0.04423679999999998,
+              "meanOccurrences": 1.9666666666666666,
+              "maximumOccurrenceMilliseconds": 0.041983999999999355,
+              "fractionOfGpuMean": 0.03742257771104327
+            },
+            {
+              "name": "render:drawing2d.draw",
+              "meanMilliseconds": 0.006178133333333334,
+              "meanOccurrences": 0.03333333333333333,
+              "maximumOccurrenceMilliseconds": 0.185344,
+              "fractionOfGpuMean": 0.005226455683409596
+            },
+            {
+              "name": "render:drawing2d.components-clear",
+              "meanMilliseconds": 0.002150399999999997,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.004096,
+              "fractionOfGpuMean": 0.0018191530831757133
+            },
+            {
+              "name": "barrier.buffer",
+              "meanMilliseconds": 0.0003925333333331634,
+              "meanOccurrences": 4.866666666666666,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 0.00033206762629383604
+            },
+            {
+              "name": "between-passes",
+              "meanMilliseconds": 0.0002559999999999979,
+              "meanOccurrences": 11.0,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 0.00021656584323520245
+            },
+            {
+              "name": "barrier.texture",
+              "meanMilliseconds": 5.1200000000034136e-05,
+              "meanOccurrences": 7.333333333333333,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 4.331316864706973e-05
+            },
+            {
+              "name": "render:drawing2d.packet-clear",
+              "meanMilliseconds": 3.4133333333249044e-05,
+              "meanOccurrences": 0.016666666666666666,
+              "maximumOccurrenceMilliseconds": 0.0020479999999949428,
+              "fractionOfGpuMean": 2.8875445764622596e-05
+            },
+            {
+              "name": "render:drawing2d.scanline-clear",
+              "meanMilliseconds": 1.7066666666666677e-05,
+              "meanOccurrences": 0.016666666666666666,
+              "maximumOccurrenceMilliseconds": 0.0010240000000000006,
+              "fractionOfGpuMean": 1.4437722882346958e-05
+            },
+            {
+              "name": "unclassified",
+              "meanMilliseconds": 0.0,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.0,
+              "fractionOfGpuMean": 0.0
+            }
+          ],
+          "maximumPointCount": 773,
+          "maximumPartitionErrorMilliseconds": 6.938893903907228e-18,
+          "auxiliaryCommandBuffers": {
+            "count": 3,
+            "meanGpuMillisecondsPerFrame": 0.002431466666666667,
+            "labels": [
+              null
+            ]
+          }
+        },
+        {
+          "phase": "pan-repeat",
+          "frames": 60,
+          "frameMilliseconds": {
+            "mean": 69.14040833333334,
+            "p50": 68.288,
+            "p95": 82.9257
+          },
+          "gpuMilliseconds": {
+            "mean": 36.197154133333335,
+            "p50": 34.923007999999996,
+            "p95": 47.84128
+          },
+          "labelRange": [
+            318,
+            341
+          ],
+          "lastGlyphs": {
+            "Generations": 310,
+            "CacheHits": 658256,
+            "Fallbacks": 0,
+            "UploadedBytes": 55214080,
+            "PendingBlocks": 0,
+            "ResidentGlyphs": 6919,
+            "Pages": 310,
+            "CpuBytes": 714240,
+            "GpuBytes": 55214080,
+            "RunBuilds": 397
+          },
+          "scopes": [
+            {
+              "name": "compute:drawing2d.scanline-batch",
+              "meanMilliseconds": 23.833258666666662,
+              "meanOccurrences": 71.78333333333333,
+              "maximumOccurrenceMilliseconds": 2.1575679999999995,
+              "fractionOfGpuMean": 0.6584290737022064
+            },
+            {
+              "name": "render:drawing2d.stroke-resolve",
+              "meanMilliseconds": 6.0312064,
+              "meanOccurrences": 90.46666666666667,
+              "maximumOccurrenceMilliseconds": 0.41472000000000264,
+              "fractionOfGpuMean": 0.1666210105298296
+            },
+            {
+              "name": "render:drawing2d.packet-references",
+              "meanMilliseconds": 4.638498133333331,
+              "meanOccurrences": 1.1833333333333333,
+              "maximumOccurrenceMilliseconds": 8.521727999999996,
+              "fractionOfGpuMean": 0.12814538171280757
+            },
+            {
+              "name": "render:drawing2d.fill-resolve",
+              "meanMilliseconds": 1.4906709333333354,
+              "meanOccurrences": 71.78333333333333,
+              "maximumOccurrenceMilliseconds": 0.11263999999999896,
+              "fractionOfGpuMean": 0.0411819925909756
+            },
+            {
+              "name": "render:drawing2d.draw",
+              "meanMilliseconds": 0.18071893333333328,
+              "meanOccurrences": 1.1833333333333333,
+              "maximumOccurrenceMilliseconds": 0.287744,
+              "fractionOfGpuMean": 0.004992628223413627
+            },
+            {
+              "name": "between-passes",
+              "meanMilliseconds": 0.008618666666666764,
+              "meanOccurrences": 237.43333333333334,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 0.000238103433074314
+            },
+            {
+              "name": "barrier.buffer",
+              "meanMilliseconds": 0.007867733333333468,
+              "meanOccurrences": 143.83333333333334,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 0.00021735778742031566
+            },
+            {
+              "name": "render:drawing2d.components-clear",
+              "meanMilliseconds": 0.003891199999999997,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.00512,
+              "fractionOfGpuMean": 0.00010750016384345136
+            },
+            {
+              "name": "copy.buffer",
+              "meanMilliseconds": 0.0010240000000000767,
+              "meanOccurrences": 0.13333333333333333,
+              "maximumOccurrenceMilliseconds": 0.008192000000001087,
+              "fractionOfGpuMean": 2.8289516800910395e-05
+            },
+            {
+              "name": "render:drawing2d.raster-cache-composite",
+              "meanMilliseconds": 0.0007338666666666667,
+              "meanOccurrences": 0.03333333333333333,
+              "maximumOccurrenceMilliseconds": 0.022528,
+              "fractionOfGpuMean": 2.0274153707317598e-05
+            },
+            {
+              "name": "barrier.texture",
+              "meanMilliseconds": 0.0006656000000001286,
+              "meanOccurrences": 129.26666666666668,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 1.838818592059393e-05
+            },
+            {
+              "name": "unclassified",
+              "meanMilliseconds": 0.0,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.0,
+              "fractionOfGpuMean": 0.0
+            }
+          ],
+          "maximumPointCount": 773,
+          "maximumPartitionErrorMilliseconds": 0,
+          "auxiliaryCommandBuffers": {
+            "count": 24,
+            "meanGpuMillisecondsPerFrame": 0.015199466666666665,
+            "labels": [
+              null
+            ]
+          }
+        },
+        {
+          "phase": "zoom",
+          "frames": 12,
+          "frameMilliseconds": {
+            "mean": 40.717416666666665,
+            "p50": 38.84325,
+            "p95": 47.7918
+          },
+          "gpuMilliseconds": {
+            "mean": 24.023722666666668,
+            "p50": 22.618112,
+            "p95": 33.472512
+          },
+          "labelRange": [
+            337,
+            337
+          ],
+          "lastGlyphs": {
+            "Generations": 314,
+            "CacheHits": 668210,
+            "Fallbacks": 0,
+            "UploadedBytes": 55738368,
+            "PendingBlocks": 4,
+            "ResidentGlyphs": 6989,
+            "Pages": 314,
+            "CpuBytes": 17501184,
+            "GpuBytes": 55738368,
+            "RunBuilds": 712
+          },
+          "scopes": [
+            {
+              "name": "compute:drawing2d.scanline-batch",
+              "meanMilliseconds": 15.614463999999998,
+              "meanOccurrences": 78.5,
+              "maximumOccurrenceMilliseconds": 1.2165119999999998,
+              "fractionOfGpuMean": 0.6499602171009632
+            },
+            {
+              "name": "render:drawing2d.stroke-resolve",
+              "meanMilliseconds": 3.9127893333333343,
+              "meanOccurrences": 96.33333333333333,
+              "maximumOccurrenceMilliseconds": 0.22425600000000045,
+              "fractionOfGpuMean": 0.1628718990651019
+            },
+            {
+              "name": "render:drawing2d.packet-references",
+              "meanMilliseconds": 3.332522666666666,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 5.146623999999999,
+              "fractionOfGpuMean": 0.13871799607854277
+            },
+            {
+              "name": "render:drawing2d.fill-resolve",
+              "meanMilliseconds": 1.0269013333333343,
+              "meanOccurrences": 78.5,
+              "maximumOccurrenceMilliseconds": 0.06451200000000057,
+              "fractionOfGpuMean": 0.04274530419709589
+            },
+            {
+              "name": "render:drawing2d.draw",
+              "meanMilliseconds": 0.11622400000000001,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.16179200000000002,
+              "fractionOfGpuMean": 0.004837884686425507
+            },
+            {
+              "name": "between-passes",
+              "meanMilliseconds": 0.00964266666666578,
+              "meanOccurrences": 256.3333333333333,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 0.00040138103492366517
+            },
+            {
+              "name": "barrier.buffer",
+              "meanMilliseconds": 0.007594666666667134,
+              "meanOccurrences": 157.16666666666666,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 0.0003161319655593954
+            },
+            {
+              "name": "render:drawing2d.components-clear",
+              "meanMilliseconds": 0.0023040000000000005,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.004096,
+              "fractionOfGpuMean": 9.590520303486688e-05
+            },
+            {
+              "name": "copy.buffer",
+              "meanMilliseconds": 0.0006826666666667572,
+              "meanOccurrences": 0.08333333333333333,
+              "maximumOccurrenceMilliseconds": 0.008192000000001087,
+              "fractionOfGpuMean": 2.841635645477914e-05
+            },
+            {
+              "name": "barrier.texture",
+              "meanMilliseconds": 0.0005973333333331906,
+              "meanOccurrences": 137.33333333333334,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 2.4864311897922506e-05
+            },
+            {
+              "name": "unclassified",
+              "meanMilliseconds": 0.0,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.0,
+              "fractionOfGpuMean": 0.0
+            }
+          ],
+          "maximumPointCount": 1049,
+          "maximumPartitionErrorMilliseconds": 0,
+          "auxiliaryCommandBuffers": {
+            "count": 4,
+            "meanGpuMillisecondsPerFrame": 0.003365333333333333,
+            "labels": [
+              null
+            ]
+          }
+        },
+        {
+          "phase": "zoom-settled",
+          "frames": 60,
+          "frameMilliseconds": {
+            "mean": 14.466185000000001,
+            "p50": 1.7211500000000002,
+            "p95": 30.3933
+          },
+          "gpuMilliseconds": {
+            "mean": 3.243229866666667,
+            "p50": 0.017408,
+            "p95": 18.127872
+          },
+          "labelRange": [
+            70,
+            337
+          ],
+          "lastGlyphs": {
+            "Generations": 318,
+            "CacheHits": 675913,
+            "Fallbacks": 0,
+            "UploadedBytes": 56426496,
+            "PendingBlocks": 0,
+            "ResidentGlyphs": 7069,
+            "Pages": 318,
+            "CpuBytes": 732672,
+            "GpuBytes": 56426496,
+            "RunBuilds": 1347
+          },
+          "scopes": [
+            {
+              "name": "compute:drawing2d.scanline-batch",
+              "meanMilliseconds": 2.3884181333333334,
+              "meanOccurrences": 20.233333333333334,
+              "maximumOccurrenceMilliseconds": 0.5908480000000003,
+              "fractionOfGpuMean": 0.7364319618171603
+            },
+            {
+              "name": "render:drawing2d.stroke-resolve",
+              "meanMilliseconds": 0.5913114666666668,
+              "meanOccurrences": 23.7,
+              "maximumOccurrenceMilliseconds": 0.11468799999999924,
+              "fractionOfGpuMean": 0.1823217875316398
+            },
+            {
+              "name": "render:drawing2d.fill-resolve",
+              "meanMilliseconds": 0.16097279999999914,
+              "meanOccurrences": 20.233333333333334,
+              "maximumOccurrenceMilliseconds": 0.018431999999999782,
+              "fractionOfGpuMean": 0.049633484710550145
+            },
+            {
+              "name": "render:drawing2d.packet-references",
+              "meanMilliseconds": 0.04370773333333336,
+              "meanOccurrences": 0.05,
+              "maximumOccurrenceMilliseconds": 2.364416000000002,
+              "fractionOfGpuMean": 0.01347660669462677
+            },
+            {
+              "name": "copy.buffer",
+              "meanMilliseconds": 0.022492266666666615,
+              "meanOccurrences": 1.7333333333333334,
+              "maximumOccurrenceMilliseconds": 0.05859199999999998,
+              "fractionOfGpuMean": 0.006935144159172358
+            },
+            {
+              "name": "render:drawing2d.draw",
+              "meanMilliseconds": 0.015394133333333332,
+              "meanOccurrences": 0.21666666666666667,
+              "maximumOccurrenceMilliseconds": 0.079872,
+              "fractionOfGpuMean": 0.004746544021301577
+            },
+            {
+              "name": "render:drawing2d.raster-cache-composite",
+              "meanMilliseconds": 0.014728533333333411,
+              "meanOccurrences": 1.7833333333333334,
+              "maximumOccurrenceMilliseconds": 0.012288000000001631,
+              "fractionOfGpuMean": 0.004541316508185457
+            },
+            {
+              "name": "barrier.buffer",
+              "meanMilliseconds": 0.002661333333333462,
+              "meanOccurrences": 42.233333333333334,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 0.0008205811622192356
+            },
+            {
+              "name": "between-passes",
+              "meanMilliseconds": 0.0022528000000000795,
+              "meanOccurrences": 67.26666666666667,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 0.0006946161982392796
+            },
+            {
+              "name": "render:drawing2d.components-clear",
+              "meanMilliseconds": 0.0010922666666666656,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.002048,
+              "fractionOfGpuMean": 0.00033678361126751735
+            },
+            {
+              "name": "barrier.texture",
+              "meanMilliseconds": 0.00013013333333330065,
+              "meanOccurrences": 36.7,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 4.012460993615902e-05
+            },
+            {
+              "name": "render:drawing2d.packet-clear",
+              "meanMilliseconds": 5.119999999997719e-05,
+              "meanOccurrences": 0.03333333333333333,
+              "maximumOccurrenceMilliseconds": 0.0020479999999984955,
+              "fractionOfGpuMean": 1.5786731778157856e-05
+            },
+            {
+              "name": "render:drawing2d.scanline-clear",
+              "meanMilliseconds": 1.7066666666666667e-05,
+              "meanOccurrences": 0.016666666666666666,
+              "maximumOccurrenceMilliseconds": 0.001024,
+              "fractionOfGpuMean": 5.262243926054964e-06
+            },
+            {
+              "name": "unclassified",
+              "meanMilliseconds": 0.0,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.0,
+              "fractionOfGpuMean": 0.0
+            }
+          ],
+          "maximumPointCount": 1055,
+          "maximumPartitionErrorMilliseconds": 0,
+          "auxiliaryCommandBuffers": {
+            "count": 4,
+            "meanGpuMillisecondsPerFrame": 0.0007045333333333334,
+            "labels": [
+              null
+            ]
+          }
+        },
+        {
+          "phase": "restored",
+          "frames": 60,
+          "frameMilliseconds": {
+            "mean": 11.868803333333334,
+            "p50": 2.2485,
+            "p95": 9.6316
+          },
+          "gpuMilliseconds": {
+            "mean": 0.42448213333333334,
+            "p50": 0.017408,
+            "p95": 0.017408
+          },
+          "labelRange": [
+            319,
+            319
+          ],
+          "lastGlyphs": {
+            "Generations": 318,
+            "CacheHits": 679847,
+            "Fallbacks": 0,
+            "UploadedBytes": 56426496,
+            "PendingBlocks": 0,
+            "ResidentGlyphs": 7069,
+            "Pages": 318,
+            "CpuBytes": 732672,
+            "GpuBytes": 56426496,
+            "RunBuilds": 1383
+          },
+          "scopes": [
+            {
+              "name": "compute:drawing2d.scanline-batch",
+              "meanMilliseconds": 0.26270080000000007,
+              "meanOccurrences": 2.433333333333333,
+              "maximumOccurrenceMilliseconds": 0.451584,
+              "fractionOfGpuMean": 0.6188736330009658
+            },
+            {
+              "name": "render:drawing2d.stroke-resolve",
+              "meanMilliseconds": 0.0719978666666667,
+              "meanOccurrences": 3.066666666666667,
+              "maximumOccurrenceMilliseconds": 0.0992639999999998,
+              "fractionOfGpuMean": 0.16961342071405625
+            },
+            {
+              "name": "copy.buffer",
+              "meanMilliseconds": 0.038042133333333394,
+              "meanOccurrences": 2.5833333333333335,
+              "maximumOccurrenceMilliseconds": 0.09609600000000018,
+              "fractionOfGpuMean": 0.08962010493727912
+            },
+            {
+              "name": "render:drawing2d.fill-resolve",
+              "meanMilliseconds": 0.019763199999999995,
+              "meanOccurrences": 2.433333333333333,
+              "maximumOccurrenceMilliseconds": 0.0296959999999995,
+              "fractionOfGpuMean": 0.04655837889996788
+            },
+            {
+              "name": "render:drawing2d.raster-cache-composite",
+              "meanMilliseconds": 0.01597439999999998,
+              "meanOccurrences": 1.9666666666666666,
+              "maximumOccurrenceMilliseconds": 0.009216000000000335,
+              "fractionOfGpuMean": 0.037632679318108715
+            },
+            {
+              "name": "render:drawing2d.packet-references",
+              "meanMilliseconds": 0.011366400000000028,
+              "meanOccurrences": 0.03333333333333333,
+              "maximumOccurrenceMilliseconds": 0.34406400000000126,
+              "fractionOfGpuMean": 0.026777098745577453
+            },
+            {
+              "name": "render:drawing2d.draw",
+              "meanMilliseconds": 0.002082133333333333,
+              "meanOccurrences": 0.03333333333333333,
+              "maximumOccurrenceMilliseconds": 0.062464,
+              "fractionOfGpuMean": 0.004905114184625287
+            },
+            {
+              "name": "barrier.buffer",
+              "meanMilliseconds": 0.0011103999999998303,
+              "meanOccurrences": 7.483333333333333,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 0.0026158933740748685
+            },
+            {
+              "name": "render:drawing2d.components-clear",
+              "meanMilliseconds": 0.0010239999999999987,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.002048,
+              "fractionOfGpuMean": 0.0024123512383403024
+            },
+            {
+              "name": "between-passes",
+              "meanMilliseconds": 0.00029013333333331726,
+              "meanOccurrences": 11.0,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 0.0006834995175297152
+            },
+            {
+              "name": "barrier.texture",
+              "meanMilliseconds": 0.0001136000000000396,
+              "meanOccurrences": 7.783333333333333,
+              "maximumOccurrenceMilliseconds": 0.0010239999999992477,
+              "fractionOfGpuMean": 0.0002676202155034709
+            },
+            {
+              "name": "render:drawing2d.packet-clear",
+              "meanMilliseconds": 1.7066666666654128e-05,
+              "meanOccurrences": 0.016666666666666666,
+              "maximumOccurrenceMilliseconds": 0.0010239999999992477,
+              "fractionOfGpuMean": 4.020585397230888e-05
+            },
+            {
+              "name": "unclassified",
+              "meanMilliseconds": 0.0,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.0,
+              "fractionOfGpuMean": 0.0
+            },
+            {
+              "name": "render:drawing2d.scanline-clear",
+              "meanMilliseconds": 0.0,
+              "meanOccurrences": 0.016666666666666666,
+              "maximumOccurrenceMilliseconds": 0.0,
+              "fractionOfGpuMean": 0.0
+            }
+          ],
+          "maximumPointCount": 1100,
+          "maximumPartitionErrorMilliseconds": 0,
+          "auxiliaryCommandBuffers": {
+            "count": 0,
+            "meanGpuMillisecondsPerFrame": 0.0,
+            "labels": []
+          }
+        }
+      ]
+    },
+    "scopes-refined": {
+      "frames": 833,
+      "phases": [
+        {
+          "phase": "initial",
+          "frames": 1,
+          "frameMilliseconds": {
+            "mean": 2093.141,
+            "p50": 2093.141,
+            "p95": 2093.141
+          },
+          "gpuMilliseconds": {
+            "mean": 13.71136,
+            "p50": 13.71136,
+            "p95": 13.71136
+          },
+          "labelRange": [
+            320,
+            320
+          ],
+          "lastGlyphs": {
+            "Generations": 0,
+            "CacheHits": 5797,
+            "Fallbacks": 0,
+            "UploadedBytes": 0,
+            "PendingBlocks": 197,
+            "ResidentGlyphs": 0,
+            "Pages": 0,
+            "CpuBytes": 16827136,
+            "GpuBytes": 0,
+            "RunBuilds": 0
+          },
+          "scopes": [
+            {
+              "name": "compute:drawing2d.scanline-batch",
+              "meanMilliseconds": 7.454303999999997,
+              "meanOccurrences": 73.0,
+              "maximumOccurrenceMilliseconds": 0.42512000000000016,
+              "fractionOfGpuMean": 0.543658980582524
+            },
+            {
+              "name": "copy.buffer",
+              "meanMilliseconds": 2.2138240000000016,
+              "meanOccurrences": 457.0,
+              "maximumOccurrenceMilliseconds": 0.08787199999999995,
+              "fractionOfGpuMean": 0.16145911127707255
+            },
+            {
+              "name": "render:drawing2d.stroke-mask",
+              "meanMilliseconds": 1.7760000000000016,
+              "meanOccurrences": 46.0,
+              "maximumOccurrenceMilliseconds": 0.09526400000000024,
+              "fractionOfGpuMean": 0.12952763256161326
+            },
+            {
+              "name": "render:drawing2d.draw",
+              "meanMilliseconds": 1.2021760000000006,
+              "meanOccurrences": 321.0,
+              "maximumOccurrenceMilliseconds": 0.059392,
+              "fractionOfGpuMean": 0.08767737117251684
+            },
+            {
+              "name": "render:drawing2d.fill-resolve",
+              "meanMilliseconds": 0.5703680000000033,
+              "meanOccurrences": 73.0,
+              "maximumOccurrenceMilliseconds": 0.027648000000000117,
+              "fractionOfGpuMean": 0.04159820761762533
+            },
+            {
+              "name": "render:drawing2d.stroke-resolve",
+              "meanMilliseconds": 0.41267200000000237,
+              "meanOccurrences": 46.0,
+              "maximumOccurrenceMilliseconds": 0.038911999999999836,
+              "fractionOfGpuMean": 0.030097087378640947
+            },
+            {
+              "name": "barrier.buffer",
+              "meanMilliseconds": 0.07023999999999295,
+              "meanOccurrences": 907.0,
+              "maximumOccurrenceMilliseconds": 0.0011200000000000099,
+              "fractionOfGpuMean": 0.005122759522030852
+            },
+            {
+              "name": "barrier.texture",
+              "meanMilliseconds": 0.004607999999999279,
+              "meanOccurrences": 477.0,
+              "maximumOccurrenceMilliseconds": 0.000256000000000256,
+              "fractionOfGpuMean": 0.0003360716952949437
+            },
+            {
+              "name": "between-passes",
+              "meanMilliseconds": 0.004096000000001432,
+              "meanOccurrences": 560.0,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 0.0002987303958178789
+            },
+            {
+              "name": "render:drawing2d.components-clear",
+              "meanMilliseconds": 0.003072,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.003072,
+              "fractionOfGpuMean": 0.00022404779686333083
+            },
+            {
+              "name": "unclassified",
+              "meanMilliseconds": 0.0,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.0,
+              "fractionOfGpuMean": 0.0
+            }
+          ],
+          "maximumPointCount": 2963,
+          "maximumPartitionErrorMilliseconds": 0,
+          "auxiliaryCommandBuffers": {
+            "count": 0,
+            "meanGpuMillisecondsPerFrame": 0.0,
+            "labels": []
+          }
+        },
+        {
+          "phase": "warmup",
+          "frames": 340,
+          "frameMilliseconds": {
+            "mean": 48.22153558823529,
+            "p50": 24.2407,
+            "p95": 144.5797
+          },
+          "gpuMilliseconds": {
+            "mean": 6.194853647058824,
+            "p50": 6.684672,
+            "p95": 16.949248
+          },
+          "labelRange": [
+            320,
+            320
+          ],
+          "lastGlyphs": {
+            "Generations": 197,
+            "CacheHits": 540642,
+            "Fallbacks": 0,
+            "UploadedBytes": 33849344,
+            "PendingBlocks": 0,
+            "ResidentGlyphs": 4448,
+            "Pages": 197,
+            "CpuBytes": 453888,
+            "GpuBytes": 33849344,
+            "RunBuilds": 176
+          },
+          "scopes": [
+            {
+              "name": "render:drawing2d.packet-references",
+              "meanMilliseconds": 2.800811670588236,
+              "meanOccurrences": 9.33235294117647,
+              "maximumOccurrenceMilliseconds": 4.9684479999999995,
+              "fractionOfGpuMean": 0.4521191024291587
+            },
+            {
+              "name": "render:drawing2d.draw",
+              "meanMilliseconds": 1.8797477647058831,
+              "meanOccurrences": 78.42058823529412,
+              "maximumOccurrenceMilliseconds": 0.263168,
+              "fractionOfGpuMean": 0.30343699331756524
+            },
+            {
+              "name": "render:drawing2d.raster-cache-composite",
+              "meanMilliseconds": 1.1048387764705876,
+              "meanOccurrences": 13.470588235294118,
+              "maximumOccurrenceMilliseconds": 0.10035200000000001,
+              "fractionOfGpuMean": 0.17834784151763455
+            },
+            {
+              "name": "compute:drawing2d.scanline-batch",
+              "meanMilliseconds": 0.27009505882352947,
+              "meanOccurrences": 0.6441176470588236,
+              "maximumOccurrenceMilliseconds": 1.9896320000000003,
+              "fractionOfGpuMean": 0.043599909571998434
+            },
+            {
+              "name": "render:drawing2d.stroke-mask",
+              "meanMilliseconds": 0.0562416941176471,
+              "meanOccurrences": 0.40588235294117647,
+              "maximumOccurrenceMilliseconds": 0.4270080000000007,
+              "fractionOfGpuMean": 0.009078776888353025
+            },
+            {
+              "name": "render:drawing2d.fill-resolve",
+              "meanMilliseconds": 0.01651049411764704,
+              "meanOccurrences": 0.6441176470588236,
+              "maximumOccurrenceMilliseconds": 0.1280000000000001,
+              "fractionOfGpuMean": 0.002665195185924343
+            },
+            {
+              "name": "render:drawing2d.stroke-resolve",
+              "meanMilliseconds": 0.014555858823529371,
+              "meanOccurrences": 0.40588235294117647,
+              "maximumOccurrenceMilliseconds": 0.1935360000000017,
+              "fractionOfGpuMean": 0.0023496695245480356
+            },
+            {
+              "name": "render:drawing2d.packet-clear",
+              "meanMilliseconds": 0.014335999999999998,
+              "meanOccurrences": 1.9852941176470589,
+              "maximumOccurrenceMilliseconds": 0.009216000000000335,
+              "fractionOfGpuMean": 0.0023141789647938503
+            },
+            {
+              "name": "render:drawing2d.scanline-clear",
+              "meanMilliseconds": 0.01364630588235295,
+              "meanOccurrences": 1.8852941176470588,
+              "maximumOccurrenceMilliseconds": 0.010239999999999583,
+              "fractionOfGpuMean": 0.002202845565017005
+            },
+            {
+              "name": "barrier.texture",
+              "meanMilliseconds": 0.01155011764705881,
+              "meanOccurrences": 107.2235294117647,
+              "maximumOccurrenceMilliseconds": 0.0993280000000003,
+              "fractionOfGpuMean": 0.0018644698172236148
+            },
+            {
+              "name": "render:drawing2d.components-clear",
+              "meanMilliseconds": 0.0066861176470588354,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.007168,
+              "fractionOfGpuMean": 0.0010793019541685625
+            },
+            {
+              "name": "copy.buffer",
+              "meanMilliseconds": 0.0033159529411764407,
+              "meanOccurrences": 0.6,
+              "maximumOccurrenceMilliseconds": 0.011263999999999996,
+              "fractionOfGpuMean": 0.0005352754286214299
+            },
+            {
+              "name": "between-passes",
+              "meanMilliseconds": 0.0024184470588235426,
+              "meanOccurrences": 108.19411764705882,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 0.0003903961572961076
+            },
+            {
+              "name": "barrier.buffer",
+              "meanMilliseconds": 9.938823529411737e-05,
+              "meanOccurrences": 2.488235294117647,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 1.604367769710018e-05
+            },
+            {
+              "name": "unclassified",
+              "meanMilliseconds": 0.0,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.0,
+              "fractionOfGpuMean": 0.0
+            }
+          ],
+          "maximumPointCount": 1730,
+          "maximumPartitionErrorMilliseconds": 3.469446951953614e-18,
+          "auxiliaryCommandBuffers": {
+            "count": 197,
+            "meanGpuMillisecondsPerFrame": 0.03188621176470588,
+            "labels": [
+              null
+            ]
+          }
+        },
+        {
+          "phase": "static",
+          "frames": 120,
+          "frameMilliseconds": {
+            "mean": 3.623625,
+            "p50": 3.35525,
+            "p95": 4.8206
+          },
+          "gpuMilliseconds": {
+            "mean": 0.17335466666666666,
+            "p50": 0.173056,
+            "p95": 0.17408
+          },
+          "labelRange": [
+            320,
+            320
+          ],
+          "lastGlyphs": {
+            "Generations": 197,
+            "CacheHits": 540642,
+            "Fallbacks": 0,
+            "UploadedBytes": 33849344,
+            "PendingBlocks": 0,
+            "ResidentGlyphs": 4448,
+            "Pages": 197,
+            "CpuBytes": 453888,
+            "GpuBytes": 33849344,
+            "RunBuilds": 176
+          },
+          "scopes": [
+            {
+              "name": "render:drawing2d.raster-cache-composite",
+              "meanMilliseconds": 0.16634026666666665,
+              "meanOccurrences": 2.0,
+              "maximumOccurrenceMilliseconds": 0.08601600000000001,
+              "fractionOfGpuMean": 0.9595372877184345
+            },
+            {
+              "name": "render:drawing2d.components-clear",
+              "meanMilliseconds": 0.006894933333333327,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.007168,
+              "fractionOfGpuMean": 0.039773566330297765
+            },
+            {
+              "name": "between-passes",
+              "meanMilliseconds": 6.826666666666679e-05,
+              "meanOccurrences": 3.0,
+              "maximumOccurrenceMilliseconds": 0.0010240000000000249,
+              "fractionOfGpuMean": 0.00039379768643859285
+            },
+            {
+              "name": "barrier.texture",
+              "meanMilliseconds": 4.2666666666666656e-05,
+              "meanOccurrences": 3.0,
+              "maximumOccurrenceMilliseconds": 0.001024,
+              "fractionOfGpuMean": 0.00024612355402412
+            },
+            {
+              "name": "unclassified",
+              "meanMilliseconds": 8.533333333333334e-06,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.001024,
+              "fractionOfGpuMean": 4.922471080482401e-05
+            }
+          ],
+          "maximumPointCount": 11,
+          "maximumPartitionErrorMilliseconds": 0,
+          "auxiliaryCommandBuffers": {
+            "count": 0,
+            "meanGpuMillisecondsPerFrame": 0.0,
+            "labels": []
+          }
+        },
+        {
+          "phase": "pan",
+          "frames": 60,
+          "frameMilliseconds": {
+            "mean": 90.09044833333333,
+            "p50": 81.29545,
+            "p95": 145.2409
+          },
+          "gpuMilliseconds": {
+            "mean": 46.8344832,
+            "p50": 42.959872000000004,
+            "p95": 80.459776
+          },
+          "labelRange": [
+            320,
+            354
+          ],
+          "lastGlyphs": {
+            "Generations": 255,
+            "CacheHits": 621617,
+            "Fallbacks": 0,
+            "UploadedBytes": 42270720,
+            "PendingBlocks": 19,
+            "ResidentGlyphs": 5738,
+            "Pages": 255,
+            "CpuBytes": 17369088,
+            "GpuBytes": 42270720,
+            "RunBuilds": 308
+          },
+          "scopes": [
+            {
+              "name": "compute:drawing2d.scanline-batch",
+              "meanMilliseconds": 30.767360000000007,
+              "meanOccurrences": 71.78333333333333,
+              "maximumOccurrenceMilliseconds": 5.187584000000001,
+              "fractionOfGpuMean": 0.6569381766979765
+            },
+            {
+              "name": "render:drawing2d.packet-references",
+              "meanMilliseconds": 6.145979733333334,
+              "meanOccurrences": 5.066666666666666,
+              "maximumOccurrenceMilliseconds": 5.273600000000002,
+              "fractionOfGpuMean": 0.13122766204311048
+            },
+            {
+              "name": "render:drawing2d.stroke-mask",
+              "meanMilliseconds": 6.06721706666667,
+              "meanOccurrences": 45.233333333333334,
+              "maximumOccurrenceMilliseconds": 1.0065919999999977,
+              "fractionOfGpuMean": 0.12954593820876562
+            },
+            {
+              "name": "render:drawing2d.fill-resolve",
+              "meanMilliseconds": 1.876002133333331,
+              "meanOccurrences": 71.78333333333333,
+              "maximumOccurrenceMilliseconds": 0.2949119999999965,
+              "fractionOfGpuMean": 0.04005600158588558
+            },
+            {
+              "name": "render:drawing2d.stroke-resolve",
+              "meanMilliseconds": 1.6558250666666647,
+              "meanOccurrences": 45.233333333333334,
+              "maximumOccurrenceMilliseconds": 0.4618240000000071,
+              "fractionOfGpuMean": 0.03535482733087284
+            },
+            {
+              "name": "render:drawing2d.draw",
+              "meanMilliseconds": 0.286907733333333,
+              "meanOccurrences": 6.316666666666666,
+              "maximumOccurrenceMilliseconds": 0.687104,
+              "fractionOfGpuMean": 0.006125993364934431
+            },
+            {
+              "name": "copy.buffer",
+              "meanMilliseconds": 0.009369600000000608,
+              "meanOccurrences": 2.816666666666667,
+              "maximumOccurrenceMilliseconds": 0.01536000000000115,
+              "fractionOfGpuMean": 0.00020005772157213872
+            },
+            {
+              "name": "between-passes",
+              "meanMilliseconds": 0.009369599999999971,
+              "meanOccurrences": 246.45,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 0.00020005772157212514
+            },
+            {
+              "name": "barrier.buffer",
+              "meanMilliseconds": 0.00795306666666591,
+              "meanOccurrences": 149.2,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 0.00016981220082441117
+            },
+            {
+              "name": "render:drawing2d.components-clear",
+              "meanMilliseconds": 0.004642133333333329,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.01024,
+              "fractionOfGpuMean": 9.911785112498755e-05
+            },
+            {
+              "name": "render:drawing2d.raster-cache-composite",
+              "meanMilliseconds": 0.0027818666666666668,
+              "meanOccurrences": 0.03333333333333333,
+              "maximumOccurrenceMilliseconds": 0.08601600000000001,
+              "fractionOfGpuMean": 5.939782990210656e-05
+            },
+            {
+              "name": "barrier.texture",
+              "meanMilliseconds": 0.0010752000000003126,
+              "meanOccurrences": 138.28333333333333,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 2.295744345910307e-05
+            },
+            {
+              "name": "unclassified",
+              "meanMilliseconds": 0.0,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.0,
+              "fractionOfGpuMean": 0.0
+            }
+          ],
+          "maximumPointCount": 851,
+          "maximumPartitionErrorMilliseconds": 0,
+          "auxiliaryCommandBuffers": {
+            "count": 58,
+            "meanGpuMillisecondsPerFrame": 0.03168533333333333,
+            "labels": [
+              null
+            ]
+          }
+        },
+        {
+          "phase": "away",
+          "frames": 60,
+          "frameMilliseconds": {
+            "mean": 124.57662166666667,
+            "p50": 116.818,
+            "p95": 162.3522
+          },
+          "gpuMilliseconds": {
+            "mean": 57.309696,
+            "p50": 52.697088,
+            "p95": 73.488384
+          },
+          "labelRange": [
+            197,
+            353
+          ],
+          "lastGlyphs": {
+            "Generations": 316,
+            "CacheHits": 710697,
+            "Fallbacks": 0,
+            "UploadedBytes": 53379072,
+            "PendingBlocks": 31,
+            "ResidentGlyphs": 7064,
+            "Pages": 316,
+            "CpuBytes": 17512704,
+            "GpuBytes": 53379072,
+            "RunBuilds": 458
+          },
+          "scopes": [
+            {
+              "name": "compute:drawing2d.scanline-batch",
+              "meanMilliseconds": 34.79981173333333,
+              "meanOccurrences": 80.45,
+              "maximumOccurrenceMilliseconds": 2.8764160000000007,
+              "fractionOfGpuMean": 0.6072238061310485
+            },
+            {
+              "name": "render:drawing2d.packet-references",
+              "meanMilliseconds": 11.133201066666674,
+              "meanOccurrences": 31.783333333333335,
+              "maximumOccurrenceMilliseconds": 5.5787520000000015,
+              "fractionOfGpuMean": 0.19426383044618964
+            },
+            {
+              "name": "render:drawing2d.stroke-mask",
+              "meanMilliseconds": 6.16059626666667,
+              "meanOccurrences": 42.78333333333333,
+              "maximumOccurrenceMilliseconds": 0.6103039999999993,
+              "fractionOfGpuMean": 0.1074965790547322
+            },
+            {
+              "name": "render:drawing2d.fill-resolve",
+              "meanMilliseconds": 2.485060266666666,
+              "meanOccurrences": 80.45,
+              "maximumOccurrenceMilliseconds": 0.16896000000000555,
+              "fractionOfGpuMean": 0.0433619516436916
+            },
+            {
+              "name": "render:drawing2d.draw",
+              "meanMilliseconds": 1.3305002666666625,
+              "meanOccurrences": 80.61666666666666,
+              "maximumOccurrenceMilliseconds": 0.37888,
+              "fractionOfGpuMean": 0.02321597145911684
+            },
+            {
+              "name": "render:drawing2d.stroke-resolve",
+              "meanMilliseconds": 1.325397333333332,
+              "meanOccurrences": 42.78333333333333,
+              "maximumOccurrenceMilliseconds": 0.33996799999999894,
+              "fractionOfGpuMean": 0.02312693009806459
+            },
+            {
+              "name": "copy.buffer",
+              "meanMilliseconds": 0.04903093333333335,
+              "meanOccurrences": 3.966666666666667,
+              "maximumOccurrenceMilliseconds": 0.29974400000000045,
+              "fractionOfGpuMean": 0.0008555434203198942
+            },
+            {
+              "name": "between-passes",
+              "meanMilliseconds": 0.010649599999999355,
+              "meanOccurrences": 359.8666666666667,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 0.00018582544915260685
+            },
+            {
+              "name": "barrier.buffer",
+              "meanMilliseconds": 0.009403200000000117,
+              "meanOccurrences": 167.98333333333332,
+              "maximumOccurrenceMilliseconds": 0.0011840000000020723,
+              "fractionOfGpuMean": 0.0001640769478169997
+            },
+            {
+              "name": "render:drawing2d.components-clear",
+              "meanMilliseconds": 0.004642133333333334,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.007168,
+              "fractionOfGpuMean": 8.100083681011558e-05
+            },
+            {
+              "name": "barrier.texture",
+              "meanMilliseconds": 0.0014031999999996668,
+              "meanOccurrences": 234.91666666666666,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 2.4484513056912162e-05
+            },
+            {
+              "name": "unclassified",
+              "meanMilliseconds": 0.0,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.0,
+              "fractionOfGpuMean": 0.0
+            }
+          ],
+          "maximumPointCount": 1583,
+          "maximumPartitionErrorMilliseconds": 0,
+          "auxiliaryCommandBuffers": {
+            "count": 61,
+            "meanGpuMillisecondsPerFrame": 0.03655093333333333,
+            "labels": [
+              null
+            ]
+          }
+        },
+        {
+          "phase": "return",
+          "frames": 60,
+          "frameMilliseconds": {
+            "mean": 7.365361666666667,
+            "p50": 3.7957,
+            "p95": 30.5628
+          },
+          "gpuMilliseconds": {
+            "mean": 1.4274048000000001,
+            "p50": 0.06656,
+            "p95": 0.067584
+          },
+          "labelRange": [
+            320,
+            320
+          ],
+          "lastGlyphs": {
+            "Generations": 320,
+            "CacheHits": 718689,
+            "Fallbacks": 0,
+            "UploadedBytes": 54558720,
+            "PendingBlocks": 27,
+            "ResidentGlyphs": 7176,
+            "Pages": 320,
+            "CpuBytes": 17520896,
+            "GpuBytes": 54558720,
+            "RunBuilds": 458
+          },
+          "scopes": [
+            {
+              "name": "compute:drawing2d.scanline-batch",
+              "meanMilliseconds": 0.9887402666666669,
+              "meanOccurrences": 2.433333333333333,
+              "maximumOccurrenceMilliseconds": 1.6896000000000004,
+              "fractionOfGpuMean": 0.6926838600141102
+            },
+            {
+              "name": "render:drawing2d.stroke-mask",
+              "meanMilliseconds": 0.19802453333333409,
+              "meanOccurrences": 1.5333333333333334,
+              "maximumOccurrenceMilliseconds": 0.3205120000000008,
+              "fractionOfGpuMean": 0.13873046618123638
+            },
+            {
+              "name": "render:drawing2d.raster-cache-composite",
+              "meanMilliseconds": 0.0611840000000001,
+              "meanOccurrences": 1.9666666666666666,
+              "maximumOccurrenceMilliseconds": 0.0440320000000014,
+              "fractionOfGpuMean": 0.04286380429714138
+            },
+            {
+              "name": "render:drawing2d.fill-resolve",
+              "meanMilliseconds": 0.05961386666666646,
+              "meanOccurrences": 2.433333333333333,
+              "maximumOccurrenceMilliseconds": 0.09728000000000137,
+              "fractionOfGpuMean": 0.0417638126666427
+            },
+            {
+              "name": "render:drawing2d.packet-references",
+              "meanMilliseconds": 0.05732693333333335,
+              "meanOccurrences": 0.03333333333333333,
+              "maximumOccurrenceMilliseconds": 1.7408000000000001,
+              "fractionOfGpuMean": 0.040161650943960306
+            },
+            {
+              "name": "render:drawing2d.stroke-resolve",
+              "meanMilliseconds": 0.05160959999999933,
+              "meanOccurrences": 1.5333333333333334,
+              "maximumOccurrenceMilliseconds": 0.1495040000000003,
+              "fractionOfGpuMean": 0.036156246637253454
+            },
+            {
+              "name": "render:drawing2d.draw",
+              "meanMilliseconds": 0.007253333333333334,
+              "meanOccurrences": 0.03333333333333333,
+              "maximumOccurrenceMilliseconds": 0.22527999999999998,
+              "fractionOfGpuMean": 0.005081483075672261
+            },
+            {
+              "name": "render:drawing2d.components-clear",
+              "meanMilliseconds": 0.0028842666666666654,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.004096,
+              "fractionOfGpuMean": 0.002020636799502616
+            },
+            {
+              "name": "between-passes",
+              "meanMilliseconds": 0.00039253333333333525,
+              "meanOccurrences": 11.0,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 0.0002749979076246178
+            },
+            {
+              "name": "barrier.buffer",
+              "meanMilliseconds": 0.0002218666666666369,
+              "meanOccurrences": 4.866666666666666,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 0.0001554335999617189
+            },
+            {
+              "name": "barrier.texture",
+              "meanMilliseconds": 6.826666666659946e-05,
+              "meanOccurrences": 7.333333333333333,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 4.782572306510361e-05
+            },
+            {
+              "name": "render:drawing2d.packet-clear",
+              "meanMilliseconds": 5.1200000000051206e-05,
+              "meanOccurrences": 0.016666666666666666,
+              "maximumOccurrenceMilliseconds": 0.0030720000000030723,
+              "fractionOfGpuMean": 3.586929229889889e-05
+            },
+            {
+              "name": "render:drawing2d.scanline-clear",
+              "meanMilliseconds": 3.413333333333334e-05,
+              "meanOccurrences": 0.016666666666666666,
+              "maximumOccurrenceMilliseconds": 0.0020480000000000003,
+              "fractionOfGpuMean": 2.391286153257535e-05
+            },
+            {
+              "name": "unclassified",
+              "meanMilliseconds": 0.0,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.0,
+              "fractionOfGpuMean": 0.0
+            }
+          ],
+          "maximumPointCount": 773,
+          "maximumPartitionErrorMilliseconds": 6.938893903907228e-18,
+          "auxiliaryCommandBuffers": {
+            "count": 4,
+            "meanGpuMillisecondsPerFrame": 0.003295466666666667,
+            "labels": [
+              null
+            ]
+          }
+        },
+        {
+          "phase": "pan-repeat",
+          "frames": 60,
+          "frameMilliseconds": {
+            "mean": 74.3583,
+            "p50": 74.32075,
+            "p95": 89.823
+          },
+          "gpuMilliseconds": {
+            "mean": 39.186346666666665,
+            "p50": 40.410624,
+            "p95": 49.36192
+          },
+          "labelRange": [
+            320,
+            354
+          ],
+          "lastGlyphs": {
+            "Generations": 347,
+            "CacheHits": 768041,
+            "Fallbacks": 0,
+            "UploadedBytes": 60063744,
+            "PendingBlocks": 0,
+            "ResidentGlyphs": 7732,
+            "Pages": 347,
+            "CpuBytes": 799488,
+            "GpuBytes": 60063744,
+            "RunBuilds": 473
+          },
+          "scopes": [
+            {
+              "name": "compute:drawing2d.scanline-batch",
+              "meanMilliseconds": 25.377689600000007,
+              "meanOccurrences": 71.78333333333333,
+              "maximumOccurrenceMilliseconds": 2.1043200000000013,
+              "fractionOfGpuMean": 0.6476156048909555
+            },
+            {
+              "name": "render:drawing2d.packet-references",
+              "meanMilliseconds": 5.541444266666665,
+              "meanOccurrences": 1.2,
+              "maximumOccurrenceMilliseconds": 7.355392000000002,
+              "fractionOfGpuMean": 0.1414126280718182
+            },
+            {
+              "name": "render:drawing2d.stroke-mask",
+              "meanMilliseconds": 5.067417600000001,
+              "meanOccurrences": 45.233333333333334,
+              "maximumOccurrenceMilliseconds": 0.4034559999999985,
+              "fractionOfGpuMean": 0.1293158977820847
+            },
+            {
+              "name": "render:drawing2d.fill-resolve",
+              "meanMilliseconds": 1.5766357333333327,
+              "meanOccurrences": 71.78333333333333,
+              "maximumOccurrenceMilliseconds": 0.11980800000000613,
+              "fractionOfGpuMean": 0.0402343129035419
+            },
+            {
+              "name": "render:drawing2d.stroke-resolve",
+              "meanMilliseconds": 1.4079658666666672,
+              "meanOccurrences": 45.233333333333334,
+              "maximumOccurrenceMilliseconds": 0.19455999999999563,
+              "fractionOfGpuMean": 0.035930010997027556
+            },
+            {
+              "name": "render:drawing2d.draw",
+              "meanMilliseconds": 0.19199999999999975,
+              "meanOccurrences": 1.2,
+              "maximumOccurrenceMilliseconds": 0.27955199999999997,
+              "fractionOfGpuMean": 0.004899665733915481
+            },
+            {
+              "name": "between-passes",
+              "meanMilliseconds": 0.008328533333333095,
+              "meanOccurrences": 237.46666666666667,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 0.00021253661139117235
+            },
+            {
+              "name": "barrier.buffer",
+              "meanMilliseconds": 0.00771413333333298,
+              "meanOccurrences": 143.86666666666667,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 0.00019685768104263986
+            },
+            {
+              "name": "render:drawing2d.components-clear",
+              "meanMilliseconds": 0.004078933333333329,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.00512,
+              "fractionOfGpuMean": 0.00010409067648051557
+            },
+            {
+              "name": "copy.buffer",
+              "meanMilliseconds": 0.0012287999999999854,
+              "meanOccurrences": 0.15,
+              "maximumOccurrenceMilliseconds": 0.009216000000002111,
+              "fractionOfGpuMean": 3.135786069705875e-05
+            },
+            {
+              "name": "render:drawing2d.raster-cache-composite",
+              "meanMilliseconds": 0.0010751999999999997,
+              "meanOccurrences": 0.03333333333333333,
+              "maximumOccurrenceMilliseconds": 0.033791999999999996,
+              "fractionOfGpuMean": 2.743812810992672e-05
+            },
+            {
+              "name": "barrier.texture",
+              "meanMilliseconds": 0.0007509333333334697,
+              "meanOccurrences": 129.3,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 1.916313709265072e-05
+            },
+            {
+              "name": "unclassified",
+              "meanMilliseconds": 1.7066666666666667e-05,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.001024,
+              "fractionOfGpuMean": 4.3552584301470994e-07
+            }
+          ],
+          "maximumPointCount": 773,
+          "maximumPartitionErrorMilliseconds": 0,
+          "auxiliaryCommandBuffers": {
+            "count": 27,
+            "meanGpuMillisecondsPerFrame": 0.018081066666666666,
+            "labels": [
+              null
+            ]
+          }
+        },
+        {
+          "phase": "zoom",
+          "frames": 12,
+          "frameMilliseconds": {
+            "mean": 32.736266666666666,
+            "p50": 7.65465,
+            "p95": 54.5339
+          },
+          "gpuMilliseconds": {
+            "mean": 7.9282346666666665,
+            "p50": 3.145728,
+            "p95": 31.053824
+          },
+          "labelRange": [
+            16,
+            352
+          ],
+          "lastGlyphs": {
+            "Generations": 347,
+            "CacheHits": 770054,
+            "Fallbacks": 0,
+            "UploadedBytes": 60063744,
+            "PendingBlocks": 7,
+            "ResidentGlyphs": 7732,
+            "Pages": 347,
+            "CpuBytes": 17577984,
+            "GpuBytes": 60063744,
+            "RunBuilds": 801
+          },
+          "scopes": [
+            {
+              "name": "compute:drawing2d.scanline-batch",
+              "meanMilliseconds": 5.1927813333333335,
+              "meanOccurrences": 19.666666666666668,
+              "maximumOccurrenceMilliseconds": 1.1161599999999998,
+              "fractionOfGpuMean": 0.6549732130364119
+            },
+            {
+              "name": "render:drawing2d.stroke-mask",
+              "meanMilliseconds": 1.1146506666666671,
+              "meanOccurrences": 16.0,
+              "maximumOccurrenceMilliseconds": 0.20582399999999978,
+              "fractionOfGpuMean": 0.14059254216491412
+            },
+            {
+              "name": "render:drawing2d.packet-references",
+              "meanMilliseconds": 0.87168,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 5.535744000000001,
+              "fractionOfGpuMean": 0.10994629153257487
+            },
+            {
+              "name": "render:drawing2d.stroke-resolve",
+              "meanMilliseconds": 0.30156799999999956,
+              "meanOccurrences": 16.0,
+              "maximumOccurrenceMilliseconds": 0.11366399999999999,
+              "fractionOfGpuMean": 0.03803721921450015
+            },
+            {
+              "name": "render:drawing2d.fill-resolve",
+              "meanMilliseconds": 0.2865493333333326,
+              "meanOccurrences": 19.666666666666668,
+              "maximumOccurrenceMilliseconds": 0.059392000000002554,
+              "fractionOfGpuMean": 0.03614289250772252
+            },
+            {
+              "name": "render:drawing2d.draw",
+              "meanMilliseconds": 0.109056,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.149504,
+              "fractionOfGpuMean": 0.013755395063987342
+            },
+            {
+              "name": "copy.buffer",
+              "meanMilliseconds": 0.0442800000000001,
+              "meanOccurrences": 3.0,
+              "maximumOccurrenceMilliseconds": 0.05091200000000029,
+              "fractionOfGpuMean": 0.005585102089140999
+            },
+            {
+              "name": "barrier.buffer",
+              "meanMilliseconds": 0.003434666666667313,
+              "meanOccurrences": 42.5,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 0.0004332196019762087
+            },
+            {
+              "name": "between-passes",
+              "meanMilliseconds": 0.00204799999999992,
+              "meanOccurrences": 74.33333333333333,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 0.0002583172781969353
+            },
+            {
+              "name": "render:drawing2d.components-clear",
+              "meanMilliseconds": 0.001962666666666667,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.003072,
+              "fractionOfGpuMean": 0.0002475540582720727
+            },
+            {
+              "name": "barrier.texture",
+              "meanMilliseconds": 0.00022400000000002743,
+              "meanOccurrences": 48.166666666666664,
+              "maximumOccurrenceMilliseconds": 0.0010239999999999971,
+              "fractionOfGpuMean": 2.8253452302794358e-05
+            },
+            {
+              "name": "unclassified",
+              "meanMilliseconds": 0.0,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.0,
+              "fractionOfGpuMean": 0.0
+            }
+          ],
+          "maximumPointCount": 761,
+          "maximumPartitionErrorMilliseconds": 0,
+          "auxiliaryCommandBuffers": {
+            "count": 0,
+            "meanGpuMillisecondsPerFrame": 0.0,
+            "labels": []
+          }
+        },
+        {
+          "phase": "zoom-settled",
+          "frames": 60,
+          "frameMilliseconds": {
+            "mean": 6.9236233333333335,
+            "p50": 6.1503499999999995,
+            "p95": 9.9525
+          },
+          "gpuMilliseconds": {
+            "mean": 3.0790485333333333,
+            "p50": 3.135488,
+            "p95": 3.142656
+          },
+          "labelRange": [
+            16,
+            16
+          ],
+          "lastGlyphs": {
+            "Generations": 353,
+            "CacheHits": 786932,
+            "Fallbacks": 0,
+            "UploadedBytes": 60850176,
+            "PendingBlocks": 1,
+            "ResidentGlyphs": 7851,
+            "Pages": 353,
+            "CpuBytes": 9201920,
+            "GpuBytes": 60850176,
+            "RunBuilds": 3691
+          },
+          "scopes": [
+            {
+              "name": "compute:drawing2d.scanline-batch",
+              "meanMilliseconds": 2.206651733333333,
+              "meanOccurrences": 9.0,
+              "maximumOccurrenceMilliseconds": 0.8970240000000002,
+              "fractionOfGpuMean": 0.7166667590472968
+            },
+            {
+              "name": "render:drawing2d.stroke-mask",
+              "meanMilliseconds": 0.5260629333333333,
+              "meanOccurrences": 10.0,
+              "maximumOccurrenceMilliseconds": 0.09113599999999966,
+              "fractionOfGpuMean": 0.17085243302866196
+            },
+            {
+              "name": "render:drawing2d.stroke-resolve",
+              "meanMilliseconds": 0.1373184,
+              "meanOccurrences": 10.0,
+              "maximumOccurrenceMilliseconds": 0.023552000000000017,
+              "fractionOfGpuMean": 0.04459767311668227
+            },
+            {
+              "name": "render:drawing2d.draw",
+              "meanMilliseconds": 0.09888426666666675,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.10137600000000001,
+              "fractionOfGpuMean": 0.03211520234129472
+            },
+            {
+              "name": "render:drawing2d.fill-resolve",
+              "meanMilliseconds": 0.09359359999999992,
+              "meanOccurrences": 9.0,
+              "maximumOccurrenceMilliseconds": 0.01536000000000004,
+              "fractionOfGpuMean": 0.03039692261644113
+            },
+            {
+              "name": "render:drawing2d.raster-cache-composite",
+              "meanMilliseconds": 0.012083200000000027,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.01331199999999999,
+              "fractionOfGpuMean": 0.003924329178052587
+            },
+            {
+              "name": "render:drawing2d.components-clear",
+              "meanMilliseconds": 0.0017749333333333317,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.002048,
+              "fractionOfGpuMean": 0.0005764551334992482
+            },
+            {
+              "name": "between-passes",
+              "meanMilliseconds": 0.001058133333333334,
+              "meanOccurrences": 41.03333333333333,
+              "maximumOccurrenceMilliseconds": 0.001024000000000136,
+              "fractionOfGpuMean": 0.00034365594497070623
+            },
+            {
+              "name": "barrier.buffer",
+              "meanMilliseconds": 0.000750933333333322,
+              "meanOccurrences": 18.0,
+              "maximumOccurrenceMilliseconds": 0.001024000000000136,
+              "fractionOfGpuMean": 0.00024388486417275542
+            },
+            {
+              "name": "render:drawing2d.packet-references",
+              "meanMilliseconds": 0.0007168000000000064,
+              "meanOccurrences": 0.016666666666666666,
+              "maximumOccurrenceMilliseconds": 0.04300800000000038,
+              "fractionOfGpuMean": 0.00023279918852854483
+            },
+            {
+              "name": "barrier.texture",
+              "meanMilliseconds": 0.00010239999999999281,
+              "meanOccurrences": 31.033333333333335,
+              "maximumOccurrenceMilliseconds": 0.001024000000000136,
+              "fractionOfGpuMean": 3.3257026932646634e-05
+            },
+            {
+              "name": "render:drawing2d.packet-clear",
+              "meanMilliseconds": 3.413333333333046e-05,
+              "meanOccurrences": 0.016666666666666666,
+              "maximumOccurrenceMilliseconds": 0.0020479999999998277,
+              "fractionOfGpuMean": 1.108567564421539e-05
+            },
+            {
+              "name": "unclassified",
+              "meanMilliseconds": 1.7066666666666667e-05,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.001024,
+              "fractionOfGpuMean": 5.542837822108161e-06
+            }
+          ],
+          "maximumPointCount": 139,
+          "maximumPartitionErrorMilliseconds": 4.440892098500626e-16,
+          "auxiliaryCommandBuffers": {
+            "count": 6,
+            "meanGpuMillisecondsPerFrame": 0.0009706666666666667,
+            "labels": [
+              null
+            ]
+          }
+        },
+        {
+          "phase": "restored",
+          "frames": 60,
+          "frameMilliseconds": {
+            "mean": 11.811675000000001,
+            "p50": 2.2528,
+            "p95": 3.9887
+          },
+          "gpuMilliseconds": {
+            "mean": 0.61312,
+            "p50": 0.024576,
+            "p95": 0.0256
+          },
+          "labelRange": [
+            320,
+            320
+          ],
+          "lastGlyphs": {
+            "Generations": 354,
+            "CacheHits": 792926,
+            "Fallbacks": 0,
+            "UploadedBytes": 61145088,
+            "PendingBlocks": 0,
+            "ResidentGlyphs": 7874,
+            "Pages": 354,
+            "CpuBytes": 815616,
+            "GpuBytes": 61145088,
+            "RunBuilds": 3727
+          },
+          "scopes": [
+            {
+              "name": "compute:drawing2d.scanline-batch",
+              "meanMilliseconds": 0.3937754666666666,
+              "meanOccurrences": 2.433333333333333,
+              "maximumOccurrenceMilliseconds": 0.6809600000000002,
+              "fractionOfGpuMean": 0.6422486082115489
+            },
+            {
+              "name": "render:drawing2d.stroke-mask",
+              "meanMilliseconds": 0.08658453333333324,
+              "meanOccurrences": 1.5333333333333334,
+              "maximumOccurrenceMilliseconds": 0.14668800000000104,
+              "fractionOfGpuMean": 0.14121955462769584
+            },
+            {
+              "name": "copy.buffer",
+              "meanMilliseconds": 0.03878720000000015,
+              "meanOccurrences": 2.5833333333333335,
+              "maximumOccurrenceMilliseconds": 0.08838399999999957,
+              "fractionOfGpuMean": 0.06326200417536532
+            },
+            {
+              "name": "render:drawing2d.fill-resolve",
+              "meanMilliseconds": 0.0273408000000001,
+              "meanOccurrences": 2.433333333333333,
+              "maximumOccurrenceMilliseconds": 0.04198400000000113,
+              "fractionOfGpuMean": 0.044592901878914376
+            },
+            {
+              "name": "render:drawing2d.raster-cache-composite",
+              "meanMilliseconds": 0.022971733333333362,
+              "meanOccurrences": 1.9666666666666666,
+              "maximumOccurrenceMilliseconds": 0.014336000000000126,
+              "fractionOfGpuMean": 0.037466945024356185
+            },
+            {
+              "name": "render:drawing2d.stroke-resolve",
+              "meanMilliseconds": 0.020479999999999995,
+              "meanOccurrences": 1.5333333333333334,
+              "maximumOccurrenceMilliseconds": 0.060416000000000025,
+              "fractionOfGpuMean": 0.03340292275574098
+            },
+            {
+              "name": "render:drawing2d.packet-references",
+              "meanMilliseconds": 0.016725333333333363,
+              "meanOccurrences": 0.03333333333333333,
+              "maximumOccurrenceMilliseconds": 0.5079039999999999,
+              "fractionOfGpuMean": 0.027279053583855187
+            },
+            {
+              "name": "render:drawing2d.draw",
+              "meanMilliseconds": 0.0030719999999999996,
+              "meanOccurrences": 0.03333333333333333,
+              "maximumOccurrenceMilliseconds": 0.09216,
+              "fractionOfGpuMean": 0.005010438413361147
+            },
+            {
+              "name": "barrier.buffer",
+              "meanMilliseconds": 0.0014570666666666617,
+              "meanOccurrences": 7.483333333333333,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 0.002376478775226147
+            },
+            {
+              "name": "render:drawing2d.components-clear",
+              "meanMilliseconds": 0.0013311999999999985,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.002048,
+              "fractionOfGpuMean": 0.002171189979123162
+            },
+            {
+              "name": "between-passes",
+              "meanMilliseconds": 0.00042666666666662666,
+              "meanOccurrences": 11.0,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 0.000695894224077872
+            },
+            {
+              "name": "barrier.texture",
+              "meanMilliseconds": 0.0001338666666666229,
+              "meanOccurrences": 7.783333333333333,
+              "maximumOccurrenceMilliseconds": 0.001024000000000136,
+              "fractionOfGpuMean": 0.00021833681280438144
+            },
+            {
+              "name": "render:drawing2d.packet-clear",
+              "meanMilliseconds": 1.7066666666683736e-05,
+              "meanOccurrences": 0.016666666666666666,
+              "maximumOccurrenceMilliseconds": 0.001024000000001024,
+              "fractionOfGpuMean": 2.7835768963145326e-05
+            },
+            {
+              "name": "render:drawing2d.scanline-clear",
+              "meanMilliseconds": 1.7066666666666667e-05,
+              "meanOccurrences": 0.016666666666666666,
+              "maximumOccurrenceMilliseconds": 0.001024,
+              "fractionOfGpuMean": 2.783576896311749e-05
+            },
+            {
+              "name": "unclassified",
+              "meanMilliseconds": 0.0,
+              "meanOccurrences": 1.0,
+              "maximumOccurrenceMilliseconds": 0.0,
+              "fractionOfGpuMean": 0.0
+            }
+          ],
+          "maximumPointCount": 1100,
+          "maximumPartitionErrorMilliseconds": 0,
+          "auxiliaryCommandBuffers": {
+            "count": 1,
+            "meanGpuMillisecondsPerFrame": 0.00025333333333333333,
+            "labels": [
+              null
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "seriesMatch": {
+    "scopes": {
+      "initial": false,
+      "warmup": false,
+      "static": false,
+      "pan": false,
+      "away": false,
+      "return": false,
+      "pan-repeat": false,
+      "zoom": false,
+      "zoom-settled": false,
+      "restored": false
+    },
+    "scopes-refined": {
+      "initial": true,
+      "warmup": false,
+      "static": true,
+      "pan": true,
+      "away": false,
+      "return": true,
+      "pan-repeat": true,
+      "zoom": false,
+      "zoom-settled": false,
+      "restored": true
+    }
+  },
+  "cpuClockFrequency": 10000000
+}

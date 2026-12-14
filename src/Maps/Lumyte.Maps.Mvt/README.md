@@ -310,3 +310,13 @@ for its stroke envelope and configure Session finite-input/residency limits;
 policy capacity is not automatic admission of256 resident tiles. Mixed source
 zooms, automatic source discovery, general GeoJSON geometry and complete official
 buffered join/cap parity remain unfinished.
+
+## 明示的なOpenMapTilesの部分対応
+
+`MvtSchema.OpenMapTilesBaseGeometry` をdecodeまたはlocal/bounded/HTTP registrationに指定すると、
+`transportation` の線・面と `building` / `water` の面を、元のレイヤー名のまま読みます。
+その他のレイヤーは描画対象外です。外側のwireと属性の読取り・割当ても同じ容量制限へ計上しますが、
+対象外featureのgeometryの意味検証はしません。全OpenMapTiles仕様や任意のMapLibre Styleの互換性を意味しません。
+対応するtile setとstyleには `MvtDecoder.OpenMapTilesSchemaId` を指定してください。
+既定の `MvtSchema.Fixture` は上記の明示的なカートグラフィlayerだけを受理し、未知のlayerを拒否します。OpenMapTilesのlayer名を自動推測しません。
+schemaの異なるlocal/bounded/HTTP登録はResourceIdとvariantを共有しません。

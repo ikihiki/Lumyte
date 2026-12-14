@@ -19,7 +19,7 @@ internal sealed class SmokeDevice : IGraphicDevice, IGraphicsDeviceOwner
 
     public DeviceCaps Caps => throw new NotSupportedException();
 
-    public IGraphicsQueue Queue => throw new NotSupportedException();
+    public IGraphicsQueue Queue { get; } = new SmokeQueue();
 
     internal List<SmokeShader> Shaders { get; } = [];
 
@@ -44,7 +44,7 @@ internal sealed class SmokeDevice : IGraphicDevice, IGraphicsDeviceOwner
 
     public IGraphicsSemaphore CreateSemaphore() => throw new NotSupportedException();
 
-    public IGraphicsCommandBuffer CreateCommandBuffer(CommandBufferDesc desc) => throw new NotSupportedException();
+    public IGraphicsCommandBuffer CreateCommandBuffer(CommandBufferDesc desc) => new SmokeCommands();
 
     public TextureCopyLayout GetTextureCopyLayout(TextureFormat format) => throw new NotSupportedException();
 

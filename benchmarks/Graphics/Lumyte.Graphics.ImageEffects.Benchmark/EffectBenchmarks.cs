@@ -38,18 +38,16 @@ public class EffectBenchmarks
         return plan.Statistics;
     }
 
-    /// <summary>Adds graph allocation, argument transfer and fullscreen draw command recording to preparation.</summary>
-    /// <returns>The observations after discarding command memory and releasing graph-owned resources.</returns>
+    /// <summary>Adds graph allocation, argument transfer and fullscreen draw execution including simulated submit/completion to preparation.</summary>
+    /// <returns>The observations after completed execution and releasing graph-owned resources.</returns>
     [Benchmark]
     public CpuGraphicsCounters PrepareCompileAllocateRecordCleanup()
     {
         _device.ResetCounters();
         using (Graph graph = EffectWorkloads.Build(_device, _source, _effects))
         using (CompiledGraphicsPipeline plan = graph.Compile())
-        using (IGraphicsCommandBuffer commands = _device.CreateCommandBuffer(new()))
         {
-            plan.Record(commands);
-            commands.Finish();
+            plan.ExecuteAsync().GetAwaiter().GetResult();
         }
 
         return _device.Counters;

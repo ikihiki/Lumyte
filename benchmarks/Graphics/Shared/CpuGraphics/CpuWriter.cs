@@ -37,7 +37,7 @@ internal ref struct CpuWriter : IShaderValueWriter
     public void WriteReference<T>(IGpuRef<T>? value)
     {
         Validate(16);
-        if (value is not CpuRef<T> reference)
+        if (ScopedGpuReference<T>.Unwrap(value) is not CpuRef<T> reference)
         {
             throw new ArgumentException("Reference must originate in this device.");
         }

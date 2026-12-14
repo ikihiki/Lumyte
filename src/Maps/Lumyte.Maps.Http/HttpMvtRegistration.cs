@@ -17,7 +17,8 @@ public sealed class HttpMvtRegistration
     /// <param name="profile">Shared MVT decoder profile.</param>
     /// <param name="policy">Immutable transport policy.</param>
     /// <param name="endpoints">Explicit bounded endpoint set.</param>
-    public HttpMvtRegistration(string dataSetId, string contentVersion, MapTileLoadProfile profile, HttpMvtPolicy policy, IReadOnlyDictionary<MapTileId, Uri> endpoints)
+    /// <param name="schema">Explicit decoder schema.</param>
+    public HttpMvtRegistration(string dataSetId, string contentVersion, MapTileLoadProfile profile, HttpMvtPolicy policy, IReadOnlyDictionary<MapTileId, Uri> endpoints, MvtSchema schema = MvtSchema.Fixture)
     {
         ArgumentNullException.ThrowIfNull(policy);
         ArgumentNullException.ThrowIfNull(endpoints);
@@ -42,7 +43,7 @@ public sealed class HttpMvtRegistration
         DataSetId = dataSetId;
         ContentVersion = identity;
         TileIds = Array.AsReadOnly(endpoints.Keys.Select(tile => tile.Normalize()).OrderBy(tile => tile.Zoom).ThenBy(tile => tile.X).ThenBy(tile => tile.Y).ToArray());
-        Mvt = new(dataSetId, identity, profile, TileIds);
+        Mvt = new(dataSetId, identity, profile, TileIds, schema);
         foreach (KeyValuePair<MapTileId, Uri> pair in endpoints)
         {
             policy.Validate(pair.Value);

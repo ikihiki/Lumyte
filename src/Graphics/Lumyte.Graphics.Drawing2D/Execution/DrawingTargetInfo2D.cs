@@ -31,4 +31,8 @@ public record DrawingTargetInfo2D
             _clearColor = value;
         }
     }
+
+    internal float TessellationPrecision { get; init; } = 1;
+
+    internal bool RetainVectorClips { get; init; }
 }

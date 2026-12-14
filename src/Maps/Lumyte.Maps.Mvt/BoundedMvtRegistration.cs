@@ -13,10 +13,11 @@ public sealed class BoundedMvtRegistration
     /// <param name="contentVersion">Immutable representation policy identity.</param>
     /// <param name="profile">Decoder and input limits.</param>
     /// <param name="tiles">Explicit supported tile IDs.</param>
-    public BoundedMvtRegistration(string dataSetId, string contentVersion, MapTileLoadProfile profile, IEnumerable<MapTileId> tiles)
+    /// <param name="schema">Explicit decoder schema.</param>
+    public BoundedMvtRegistration(string dataSetId, string contentVersion, MapTileLoadProfile profile, IEnumerable<MapTileId> tiles, MvtSchema schema = MvtSchema.Fixture)
     {
         ArgumentNullException.ThrowIfNull(tiles);
-        _identity = new(dataSetId, contentVersion, profile, new Dictionary<MapTileId, string>());
+        _identity = new(dataSetId, contentVersion, profile, new Dictionary<MapTileId, string>(), schema);
         _ids = [];
         var normalized = new List<MapTileId>();
         foreach (MapTileId tile in tiles)
@@ -39,6 +40,9 @@ public sealed class BoundedMvtRegistration
 
     /// <summary>Gets copied finite normalized tile identities.</summary>
     public IReadOnlyList<MapTileId> TileIds { get; }
+
+    /// <summary>Gets the explicit decoder schema.</summary>
+    public MvtSchema Schema => _identity.Schema;
 
     /// <summary>Gets the exact shared decoder profile.</summary>
     public MapTileLoadProfile Profile => _identity.Profile;

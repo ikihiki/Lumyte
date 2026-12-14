@@ -14,14 +14,23 @@ public sealed partial class MapSession
     public void Record(DrawingCanvas2D canvas)
     {
         ArgumentNullException.ThrowIfNull(canvas);
+        if (_style.Layers.All(PlainLayer))
+        {
+            RecordPlain(canvas);
+            return;
+        }
+
         Enter(false);
         try
         {
             if (_viewport.X <= 0 || _viewport.Y <= 0)
             {
+                LastRecordedLabels = 0;
                 return;
             }
 
+            _drawingUse++;
+            _requestedLabelContents.Clear();
             List<DrawItem> items = GetDrawItems();
             ValidateRecordingBudget(items);
             ValidateOpacityLayers(canvas);
@@ -77,6 +86,12 @@ public sealed partial class MapSession
 
                         if (paint.Label is not null)
                         {
+                            (double cameraX, double cameraY) = _cameraCenter;
+                            double world = 512 * Math.Pow(2, Camera.Zoom);
+                            _labelPreparationOrigin ??= (cameraX, cameraY, world);
+                            (double originX, double originY, double originWorld) = _labelPreparationOrigin.Value;
+                            Matrix3x2 labelView = Matrix3x2.CreateScale((float)(world / originWorld)) * Matrix3x2.CreateTranslation((float)(((originX - cameraX) * world) + (_viewport.X / 2)), (float)(((originY - cameraY) * world) + (_viewport.Y / 2)));
+                            canvas.SetPreparationGroup(new LabelPreparationLayerKey(_labelPreparationIdentity, _style), labelView);
                             RecordSymbolPass(canvas, labelPaint, items, labelBoxes);
                             continue;
                         }
@@ -101,7 +116,21 @@ public sealed partial class MapSession
                                 canvas.Save();
                                 try
                                 {
+                                    if (DrawingPass(paint, out PassKey preparationPass))
+                                    {
+                                        canvas.SetPreparationGroup(new DrawingPreparationKey(item.Owner, placement.First + copy, preparationPass), Matrix3x2.CreateScale((float)((right - left) / 512)) * Matrix3x2.CreateTranslation((float)left, (float)placement.Top));
+                                    }
+                                    else
+                                    {
+                                        canvas.SetPreparationGroup(null);
+                                    }
+
                                     canvas.ClipOwnershipRect(new Vector2((float)left + translation.X, (float)placement.Top + translation.Y), new Vector2((float)right + translation.X, (float)bottom + translation.Y));
+                                    if (TryRecordDrawingContent(canvas, paint, entry, placement, copy, cameraX, cameraY))
+                                    {
+                                        continue;
+                                    }
+
                                     foreach (MapTileLayer layer in entry.Lease!.Value.Layers)
                                     {
                                         if (layer.Name != paint.SourceLayer)
@@ -217,6 +246,7 @@ public sealed partial class MapSession
             finally
             {
                 canvas.Restore();
+                LastRecordedLabels = labelBoxes.Count;
             }
         }
         finally

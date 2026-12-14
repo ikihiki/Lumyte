@@ -3,6 +3,9 @@ namespace Lumyte.Graphics.Drawing2D;
 /// <summary>Describes a stroke in logical coordinates.</summary>
 public sealed record StrokeStyle2D
 {
+    /// <summary>Gets the coordinate space used to evaluate width and joins.</summary>
+    public StrokeMetricSpace2D MetricSpace { get; init; }
+
     /// <summary>Gets the finite positive stroke width.</summary>
     public float Width { get; init; } = 1;
 

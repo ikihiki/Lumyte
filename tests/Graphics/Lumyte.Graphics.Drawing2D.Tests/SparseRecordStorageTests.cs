@@ -147,7 +147,7 @@ public sealed class SparseRecordStorageTests
     [InlineData(3)]
     public async Task EqualIndependentGradientsShareAtExactPhysicalLimitAsync(int change)
     {
-        var device = new ProfilingDevice { Caps = new() { ShaderTarget = ShaderTarget.SpirV, MaxBufferSize = 192 } };
+        var device = new ProfilingDevice { Caps = new() { ShaderTarget = ShaderTarget.SpirV, SupportsOrderedInstanceBlending = true, MaxBufferSize = 192 } };
         using var renderer = new Renderer2D(device, DrawingCommandRenderers2D.CreateDefault());
         using var texture = new DispatchTexture();
         using IGraphicsTextureView target = texture.CreateView();
@@ -202,7 +202,7 @@ public sealed class SparseRecordStorageTests
         commands.Dispose();
         frame.Retire();
         Assert.Equal(0, renderer.RetentionStatistics.CachedAssets);
-        Assert.Equal(budget == 0 ? 0 : 32, renderer.RetentionStatistics.CachedBytes);
+        Assert.Equal(budget == 0 ? 0 : 48, renderer.RetentionStatistics.CachedBytes);
         Assert.InRange(renderer.RetentionStatistics.CachedBytes, 0, budget);
     }
 
@@ -212,11 +212,12 @@ public sealed class SparseRecordStorageTests
     {
         var device = new ProfilingDevice { FailUploadDisposeOnce = true };
         using var pool = new DrawNumericPool2D(device, 1024);
-        using DrawNumericPool2D.Lease first = pool.Rent(3);
+        using DrawNumericPool2D.Lease first = pool.Rent(new System.Numerics.Vector4[3]);
+        first.ConfirmCompleted();
         first.Dispose();
         Assert.Throws<InvalidOperationException>(() => pool.Trim(0));
         Assert.Contains(first.Data, device.DisposedBuffers);
-        using DrawNumericPool2D.Lease second = pool.Rent(3);
+        using DrawNumericPool2D.Lease second = pool.Rent(new System.Numerics.Vector4[3]);
         Assert.DoesNotContain(second.Data, device.DisposedBuffers);
         Assert.NotSame(first.Data, second.Data);
         pool.Trim(0);

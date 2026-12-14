@@ -84,7 +84,7 @@ MSBuild hookは`Native --native-backend ...`と`Setup --setup-tool wasm-python`�
 
 | Target | 処理 |
 | --- | --- |
-| `Restore` / `Compile` / `Test` / `Clean` | 対象projectまたはsolutionの復元・build・test・clean。TestはTRXを保存 |
+| `Compile` / `Test` / `Clean` | 対象projectまたはsolutionの復元・build・test・clean。TestはTRXを保存 |
 | `Publish` | 指定projectをpublish。既定はParley Browserサンプル |
 | `Distribution --distribution-output packages` | 指定project、または`src/`のpack可能なprojectをNuGet化 |
 | `Quality --quality-scope managed` | 復元済みのsolutionへdotnet formatを適用し、変更せず検査 |
@@ -92,6 +92,7 @@ MSBuild hookは`Native --native-backend ...`と`Setup --setup-tool wasm-python`�
 | `Quality --quality-scope native` / `Format --quality-scope native` | C/C++の書式検査／自動修正 |
 | `Verify --verify-scope environment` / `Verify --verify-scope native` | 共通環境の検証／Slang・CMake・vcpkg・Native NuGet・P/Invoke・software GPUの検証 |
 | `Native --native-backend direct3d12` | 選択したAgility SDK・MSVC・CMakeによるDirect3D 12 native DLLのビルド。`--agility-channel Stable/Preview` と復元済み `--agility-sdk-root` を使用 |
+| `Setup --setup-tool packages --host-only` | mainベースCIイメージ向けにNuGetをrestoreし、native Cargo依存をlocked fetchする。製品はcompileしない |
 | `Setup --setup-tool wasm` / `Test --suite wasm` | wasm-toolsの導入／Graphics・Parley Browserのpublishと実WebGPU検証 |
 | `Test --suite ui --feature layout` / `Test --suite ui --feature layout --aot` | core layout全テストとフォント不要Headless配置画面／strict NativeAOT publishと実行 |
 | `Test --suite ui --feature controls` / `Test --suite ui --feature controls --aot` | Controlsの通常入力・意味情報と明示フォント付きHeadless設定画面／そのstrict NativeAOT publishと実行。前者は先にsolutionをCompile |

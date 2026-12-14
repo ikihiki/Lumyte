@@ -39,6 +39,21 @@ GPUを使わずに確認できるrectangle poolの所有権・8→10 allocation�
 backend固有のvalidation、native retirement、pixel/readbackの試験はfakeへ置き換えていません。
 反復pixel試験のserialなresource再利用・独立所有権境界と測定条件は[GPU resource reuse](../docs/gpu-test-resource-reuse.md)を参照してください。
 
+### CIのsoftware GPU
+
+GPU jobはUbuntu 24.04のまま、[固定したMesa 26.2.4／LLVM 22](../tools/ci/gpu-runtime.json)をprocess単位で使用します。
+旧Mesa 25.2.8ではMapのstroke suiteがnative crashするためです。ホストのpackage・libcやprebuilt artifactのABI検証は変更しません。
+公式Ubuntu archiveのpackageと選択した8個の共有libraryをSHA256で検証し、GPU job内だけで読み込みます。
+cacheも毎回検証し、driverを読み込めなければ失敗します。system driverへのfallbackやGPUテストのskipはしません。
+
+```sh
+python3 tools/ci/gpu-runtime.py
+source tools/ci/activate-gpu-runtime.sh
+```
+
+このoverrideはLinux x64用です。通常の開発環境のactivateには組み込みません。
+GPUのnative crash時には`--blame`のtest sequenceを結果artifactへ残し、memory dumpは公開しません。
+
 ## 単体テスト
 
 | カテゴリ | 主な検証対象 |
@@ -68,6 +83,20 @@ dotnet test tests/Core/Lumyte.Signals.Tests -c Release
 ```
 
 直接実行する初回checkoutでは、NuGet.configが参照する`artifacts/nuget`ディレクトリを先に作成してください。共通runnerの結果は`artifacts/test-results/`に保存します。直接実行時の`TestResults/`もGit管理外です。
+
+## 実行可能ドキュメント
+
+`Tools/Lumyte.Documentation.Tests`の一つに、Source Generator、サイト生成、Signals／Drawing2Dのhostと、
+Markdownから生成するxUnitシナリオをまとめます。実行例assemblyはxUnitへ依存しません。
+CPUレーンへの登録とCIのdotnet test呼び出しも一つです。
+
+```sh
+dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
+```
+
+統合テストのビルドにはDrawing2D用のSlangが必要ですが、テスト本体でGPUは使いません。
+Signalsの例・Wasm hostのビルド依存とは区別してください。
+詳細は[ドキュメントテスト](Tools/Lumyte.Documentation.Tests/README.md)を参照してください。
 
 ## ベンチマークの動作確認
 

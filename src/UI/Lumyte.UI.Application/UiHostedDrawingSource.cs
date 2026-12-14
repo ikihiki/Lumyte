@@ -4,19 +4,14 @@ using Lumyte.UI.Windowing;
 
 namespace Lumyte.UI.Application;
 
-/// <summary>Standard application compositor. The host serializes frames and calls CompleteFrame only after GPU completion/retirement.</summary>
+/// <summary>Records one frame ahead while confirming presentations in GPU completion order.</summary>
 internal sealed partial class UiHostedDrawingSource(Func<UiWindowSourceSnapshot> capture) : IUiWindowSource, IUiWindowPresentationStager
 {
     private readonly List<Presentation> _presentations = [];
 
-    private readonly Dictionary<Presentation, UiWindowPresentationView> _recorded = [];
-
     private readonly HashSet<UiSurface> _paused = [];
-
-    private readonly Dictionary<Presentation, (UiPresenceEntry Entry, ulong Generation)[]> _visualPresentations = [];
-    private readonly Dictionary<Presentation, bool> _ordinaryVisualFrames = [];
-    private readonly Dictionary<Presentation, ulong> _visualRevisions = [];
-    private TaskCompletionSource? _frame;
+    private Recording _current = new();
+    private Recording? _submitted;
 
     public Guid SourceId { get; } = Guid.NewGuid();
 
@@ -25,6 +20,8 @@ internal sealed partial class UiHostedDrawingSource(Func<UiWindowSourceSnapshot>
     internal Action<UiSurface>? ValidateSurface { get; set; }
 
     internal Func<DrawingSnapshot2D, CancellationToken, ValueTask>? PrepareCandidate { get; set; }
+
+    internal IReadOnlyList<LayerPlacement> RecordedLayers => _current.Layers;
 
     public UiWindowSourceSnapshot CaptureState() => capture();
 
@@ -70,19 +67,43 @@ internal sealed partial class UiHostedDrawingSource(Func<UiWindowSourceSnapshot>
         }
     }
 
-    internal void CompleteFrame(bool presented = true)
+    internal void AllowNextFrame() => _current.CanAdvance = true;
+
+    internal bool TryAdvanceFrame()
     {
-        if (_frame is not { } frame)
+        if (!_current.CanAdvance || _current.Completion is null || _submitted?.Completion is not null)
+        {
+            return false;
+        }
+
+        (_submitted, _current) = (_current, _submitted ?? new Recording());
+        return true;
+    }
+
+    internal void CompleteSubmittedFrame(bool presented) => Complete(_submitted!, presented);
+
+    internal void CompleteFrame(bool presented = true) => Complete(_current, presented);
+
+    internal UiVisualSnapshot[] RecordedVisuals() => _current.Views.Where(pair => pair.Value.View.IsVisible).Select(pair => pair.Key.Surface.VisualHost).OfType<UiVisualCoordinator>().SelectMany(coordinator => coordinator.Recorded).Distinct().ToArray();
+
+    internal UiWindowPresentationView? Recorded(UiSurface surface) => _current.Views.FirstOrDefault(pair => ReferenceEquals(pair.Key.Surface, surface)).Value.View;
+
+    internal UiWindowPresentationView Presented(UiWindowId window) => _presentations.Single(p => p.View.Window == window).Presented ?? throw new InvalidOperationException("No frame has been presented.");
+
+    private static void Complete(Recording recording, bool presented)
+    {
+        if (recording.Completion is not { } frame)
         {
             return;
         }
 
         if (presented)
         {
-            foreach ((Presentation token, UiWindowPresentationView view) in _recorded)
+            foreach ((Presentation token, RecordedView record) in recording.Views)
             {
-                (token.Surface.VisualHost as UiVisualCoordinator)?.Presented(view, _ordinaryVisualFrames.GetValueOrDefault(token), _visualRevisions.GetValueOrDefault(token));
-                if (!token.Surface.PageTransitioning && _visualPresentations.TryGetValue(token, out (UiPresenceEntry Entry, ulong Generation)[]? entries))
+                UiWindowPresentationView view = record.View;
+                (token.Surface.VisualHost as UiVisualCoordinator)?.Presented(view, record.Ordinary, record.Revision);
+                if (!token.Surface.PageTransitioning && record.Entries is { } entries)
                 {
                     token.Surface.ConfirmVisualPresentation(entries);
                 }
@@ -92,32 +113,21 @@ internal sealed partial class UiHostedDrawingSource(Func<UiWindowSourceSnapshot>
             }
         }
 
-        _frame = null;
-        _recorded.Clear();
-        _visualPresentations.Clear();
-        _ordinaryVisualFrames.Clear();
-        _visualRevisions.Clear();
+        recording.Completion = null;
+        recording.CanAdvance = false;
+        recording.Views.Clear();
+        recording.Layers.Clear();
         frame.TrySetResult();
     }
 
-    internal UiVisualSnapshot[] RecordedVisuals() => _recorded.Where(pair => pair.Value.IsVisible).Select(pair => pair.Key.Surface.VisualHost).OfType<UiVisualCoordinator>().SelectMany(coordinator => coordinator.Recorded).Distinct().ToArray();
-
-    internal UiWindowPresentationView? Recorded(UiSurface surface) => _recorded.FirstOrDefault(pair => ReferenceEquals(pair.Key.Surface, surface)).Value;
-
-    internal UiWindowPresentationView Presented(UiWindowId window) => _presentations.Single(p => p.View.Window == window).Presented ?? throw new InvalidOperationException("No frame has been presented.");
-
     private void BeginFrame()
     {
-        if (_frame is not null)
+        if (_current.Completion is not null)
         {
             throw new InvalidOperationException("Finish the previous frame before recording another.");
         }
 
-        _frame = new();
-        _recorded.Clear();
-        _visualPresentations.Clear();
-        _ordinaryVisualFrames.Clear();
-        _visualRevisions.Clear();
+        _current.Completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     private void RecordItems(DrawingCanvas2D canvas, FrameItem[] items)
@@ -126,9 +136,9 @@ internal sealed partial class UiHostedDrawingSource(Func<UiWindowSourceSnapshot>
         {
             Presentation presentation = item.Presentation;
             UiWindowPresentationView view = item.View;
-            _recorded.Add(presentation, view);
             if (!view.IsVisible)
             {
+                _current.Views.Add(presentation, new(view));
                 continue;
             }
 
@@ -140,7 +150,7 @@ internal sealed partial class UiHostedDrawingSource(Func<UiWindowSourceSnapshot>
                 canvas.Translate(new(view.BoundsInPresentation.X, view.BoundsInPresentation.Y));
                 (presentation.Surface.VisualHost as UiVisualCoordinator)?.BeginRecord();
                 presentation.Surface.Record(canvas);
-                CapturePresentation(presentation);
+                CapturePresentation(presentation, view);
             }
             finally
             {
@@ -149,11 +159,24 @@ internal sealed partial class UiHostedDrawingSource(Func<UiWindowSourceSnapshot>
         }
     }
 
-    private void CapturePresentation(Presentation presentation)
+    private void CapturePresentation(Presentation presentation, UiWindowPresentationView view)
     {
-        _visualPresentations[presentation] = presentation.Surface.CaptureVisualPresentation();
-        _visualRevisions[presentation] = presentation.Surface.VisualRevision;
-        _ordinaryVisualFrames[presentation] = presentation.Surface.VisualHost is not UiVisualCoordinator { Page: { Committed: true, IsFinal: false } };
+        UiSurface surface = presentation.Surface;
+        bool ordinary = surface.VisualHost is not UiVisualCoordinator { Page: { Committed: true, IsFinal: false } };
+        _current.Views.Add(presentation, new(view, surface.CaptureVisualPresentation(), surface.VisualRevision, ordinary));
+    }
+
+    private readonly record struct RecordedView(UiWindowPresentationView View, (UiPresenceEntry Entry, ulong Generation)[]? Entries = null, ulong Revision = 0, bool Ordinary = false);
+
+    private sealed class Recording
+    {
+        internal Dictionary<Presentation, RecordedView> Views { get; } = [];
+
+        internal List<LayerPlacement> Layers { get; } = [];
+
+        internal TaskCompletionSource? Completion { get; set; }
+
+        internal bool CanAdvance { get; set; }
     }
 
     private sealed class Presentation(UiHostedDrawingSource source, UiSurface surface, UiWindowPresentationView view) : IUiWindowPresentation
@@ -191,9 +214,17 @@ internal sealed partial class UiHostedDrawingSource(Func<UiWindowSourceSnapshot>
 
         private async Task RetireAsync()
         {
-            if (source._frame is { } frame)
+            // Capture both tasks before yielding. The recording slots can rotate while we wait.
+            Task? submitted = source._submitted?.Completion?.Task;
+            Task? current = source._current.Completion?.Task;
+            if (submitted is not null)
             {
-                await frame.Task;
+                await submitted;
+            }
+
+            if (current is not null)
+            {
+                await current;
             }
 
             Drawing?.Dispose();

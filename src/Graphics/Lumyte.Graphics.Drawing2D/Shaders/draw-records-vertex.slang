@@ -47,6 +47,7 @@ struct DrawRangeArguments2D {
 #endif
     uint FirstRecord; uint RecordCount;
     float2 TargetSize; float2 PixelOrigin; uint Reserved0; uint Reserved1;
+    float4 PlacementLinear; float4 PlacementOffset; float4 ViewportLinear; float4 ViewportBounds;
 };
 ConstantBuffer<DrawRangeArguments2D> arguments;
 
@@ -58,6 +59,19 @@ Output main(uint vertex : SV_VertexID, uint instance : SV_InstanceID)
     uint index = arguments.FirstRecord + min(instance, arguments.RecordCount - 1);
     DrawRecord2D record = arguments.Records.Load(min(index, arguments.Records.Count - 1));
     float2 pixel = lerp(record.DeviceBounds.xy, record.DeviceBounds.zw, corners[vertex]);
+    if(arguments.Reserved1==1) pixel=pixel*asfloat(arguments.Reserved0)+arguments.PixelOrigin;
+    if(arguments.Reserved1==2)
+    {
+        float2 lower=float2(3.402823e38),upper=-lower;
+        for(uint corner=0;corner<4;corner++)
+        {
+            float2 point=lerp(record.DeviceBounds.xy,record.DeviceBounds.zw,float2(corner%2,corner/2));
+            point=float2(dot(point,arguments.PlacementLinear.xz),dot(point,arguments.PlacementLinear.yw))+arguments.PlacementOffset.xy;
+            lower=min(lower,point); upper=max(upper,point);
+        }
+        // Invoke the correlated sample evaluator even when only a subpixel corner enters this pixel.
+        pixel=lerp(floor(lower)-1,ceil(upper)+1,corners[vertex]);
+    }
     Output output;
     output.Position = float4(pixel.x * 2 / arguments.TargetSize.x - 1, 1 - pixel.y * 2 / arguments.TargetSize.y, 0, 1);
     output.Index = index;

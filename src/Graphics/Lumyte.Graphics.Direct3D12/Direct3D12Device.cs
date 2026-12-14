@@ -4,7 +4,7 @@ using Lumyte.Graphics.Abstractions;
 namespace Lumyte.Graphics.Direct3D12;
 
 /// <summary>Owns a Direct3D 12 device and direct queue.</summary>
-public sealed class Direct3D12Device : IGraphicDevice, IDisposable
+public sealed partial class Direct3D12Device : IGraphicDevice, IDisposable
 {
     /// <summary>The application root capacity in DWORDs after the six-DWORD fixed root-signature cost.</summary>
     public const int RootConstantDwordCapacity = 58;
@@ -90,6 +90,10 @@ public sealed class Direct3D12Device : IGraphicDevice, IDisposable
     public DeviceCaps Caps { get; } = new()
     {
         ShaderTarget = ShaderTarget.Dxil,
+        SupportsOrderedInstanceBlending = true,
+        SupportsNonUniformTextureIndexing = true,
+        SupportsFrameOverlap = true,
+        SupportsOrderedPresentation = true,
         ArgumentTableBindingLimits = new()
         {
             TextureSlots = 128,
@@ -234,7 +238,7 @@ public sealed class Direct3D12Device : IGraphicDevice, IDisposable
     {
         ArgumentNullException.ThrowIfNull(desc);
         RequireReady();
-        var child = new Direct3D12CommandBuffer(this);
+        var child = new Direct3D12CommandBuffer(this, desc.Label);
         return child;
     }
 

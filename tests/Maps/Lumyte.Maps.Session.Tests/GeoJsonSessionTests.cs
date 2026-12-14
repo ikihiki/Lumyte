@@ -25,7 +25,7 @@ public sealed partial class CartographicStyleTests
         System.Reflection.PropertyInfo property = typeof(DrawList2D).GetProperty("Commands", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
         var commands = (IReadOnlyList<DrawingCommand2D>)property.GetValue(canvas.End())!;
         StrokePathCommand2D stroke = Assert.Single(commands.OfType<StrokePathCommand2D>());
-        Assert.Equal(new Vector2[] { new(64, 128), new(128, 128), new(192, 128) }, stroke.Path.Segments.Select(segment => segment.P0));
+        Assert.Equal(new Vector2[] { new(64, 128), new(128, 128), new(192, 128) }, stroke.Path.Segments.Select(segment => Vector2.Transform(segment.P0, stroke.State.Transform)));
         Assert.Equal(new double[] { 0, 0.5, 1 }, metrics.Progress);
         Assert.True(metrics.CoversCompleteComponent);
         Assert.Same(metrics, content.Layers[0].Features[0].Paths[0].LineMetrics);

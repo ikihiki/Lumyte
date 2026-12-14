@@ -83,7 +83,9 @@ public sealed class DrawingCpuTests
         CpuGraphicsCounters counters = harness.Device.Counters;
         Assert.NotEqual(0UL, checksum);
         Assert.Equal(1, counters.Draws);
-        Assert.Equal(16, harness.Device.DrawnInstances);
+
+        // Each of the 16 curved fills lowers to 15 geometry instances.
+        Assert.Equal(16 * 15, harness.Device.DrawnInstances);
 
         // The fixed-record path batches all clipped records without the legacy fallback-clear pass.
         Assert.Equal(1, counters.RenderPasses);

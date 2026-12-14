@@ -17,6 +17,7 @@ internal static class PythonRuntime
 
     public static async Task<string> ResolveAsync(string repositoryRoot, string? emsdkTools, string? overridePath = null)
     {
+        overridePath ??= Environment.GetEnvironmentVariable("LUMYTE_PYTHON");
         if (!string.IsNullOrWhiteSpace(overridePath))
         {
             string explicitPath = Path.GetFullPath(overridePath);

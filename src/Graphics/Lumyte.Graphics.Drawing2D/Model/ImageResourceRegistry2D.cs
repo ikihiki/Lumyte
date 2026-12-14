@@ -7,6 +7,10 @@ internal static class ImageResourceRegistry2D
 {
     private static readonly ConditionalWeakTable<Image2D, Resource> _resources = new();
 
+    private static long _registrationVersion;
+
+    internal static long RegistrationVersion => Volatile.Read(ref _registrationVersion);
+
     internal static Resource Register(Image2D image)
     {
         var resource = new Resource();
@@ -15,23 +19,39 @@ internal static class ImageResourceRegistry2D
     }
 
     // All descriptors borrowing one live allocation must share its admission gate, including old recordings.
-    internal static void Register(Image2D image, Resource resource) => _resources.Add(image, resource);
+    internal static void Register(Image2D image, Resource resource)
+    {
+        _resources.Add(image, resource);
+        Interlocked.Increment(ref _registrationVersion);
+    }
 
     internal static IDisposable Retain(IEnumerable<DrawList2D> contents)
     {
-        var resources = new HashSet<Resource>();
-        foreach (DrawList2D content in contents)
+        var packets = new DrawingPacketStore2D.Leases();
+        try
         {
-            foreach (DrawImageCommand2D command in content.Commands.OfType<DrawImageCommand2D>())
-            {
-                if (_resources.TryGetValue(command.Image, out Resource? resource))
-                {
-                    resources.Add(resource);
-                }
-            }
+            return new CombinedLease(RetainImages(contents, packets), packets);
         }
+        catch
+        {
+            packets.Dispose();
+            throw;
+        }
+    }
 
+    internal static IDisposable RetainImages(IEnumerable<DrawList2D> contents, DrawingPacketStore2D.Leases? packets = null)
+    {
+        var resources = new HashSet<Resource>();
+        DrawingContentGraph2D.Collect(contents, packets, resources);
         return new Lease(resources.ToArray());
+    }
+
+    internal static void CollectImage(Image2D image, HashSet<Resource> resources)
+    {
+        if (_resources.TryGetValue(image, out Resource? resource))
+        {
+            resources.Add(resource);
+        }
     }
 
     internal sealed class Resource
@@ -109,6 +129,20 @@ internal static class ImageResourceRegistry2D
                 {
                     owner._retired = true;
                 }
+            }
+        }
+    }
+
+    private sealed class CombinedLease(IDisposable images, IDisposable packets) : IDisposable
+    {
+        private IDisposable? _images = images;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _images, null) is { } current)
+            {
+                current.Dispose();
+                packets.Dispose();
             }
         }
     }

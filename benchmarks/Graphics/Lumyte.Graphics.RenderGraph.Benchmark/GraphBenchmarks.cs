@@ -46,7 +46,7 @@ public class GraphBenchmarks
         return plan.Statistics;
     }
 
-    /// <summary>Builds, compiles, allocates, records and discards a fresh graph on every invocation.</summary>
+    /// <summary>Builds, compiles, allocates, executes through simulated submit/completion and retires a fresh graph on every invocation.</summary>
     /// <returns>The bounded command observations, after cleanup.</returns>
     [Benchmark]
     public CpuGraphicsCounters BuildCompileAllocateRecordCleanup()
@@ -54,10 +54,8 @@ public class GraphBenchmarks
         _device.ResetCounters();
         using (Graph graph = GraphWorkloads.Build(_device, _source, PassCount, Shape))
         using (CompiledGraphicsPipeline plan = graph.Compile())
-        using (IGraphicsCommandBuffer commands = _device.CreateCommandBuffer(new()))
         {
-            plan.Record(commands);
-            commands.Finish();
+            plan.ExecuteAsync().GetAwaiter().GetResult();
         }
 
         return _device.Counters;

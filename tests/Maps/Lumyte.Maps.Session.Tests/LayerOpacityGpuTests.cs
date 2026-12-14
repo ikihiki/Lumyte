@@ -4,7 +4,6 @@ using Lumyte.Graphics.Drawing2D.RenderGraph;
 using Lumyte.Graphics.Pipelines;
 using Lumyte.Graphics.Vulkan;
 using Xunit;
-using Graph = Lumyte.Graphics.Pipelines.GraphicsPipelineBuilder;
 
 namespace Lumyte.Maps.Session.Tests;
 
@@ -53,18 +52,16 @@ public sealed partial class CartographicStyleTests
     private static async Task<System.Numerics.Vector4[]> RenderOpacityGroupAsync(IGraphicDevice device, RenderGraphDrawList2D draw, float dpi)
     {
         uint width = (uint)(256 * dpi), height = (uint)(256 * dpi);
-        using var graph = new Graph(device, "map-opacity-group");
         var description = new TextureDesc { Width = width, Height = height, Format = TextureFormat.Rgba16Float, Usage = TextureUsage.RenderAttachment | TextureUsage.Sampled | TextureUsage.CopySource };
         using IGraphicsTexture target = device.CreateTexture(description);
         using var resources = new DrawingPipelineResources2D(device);
-        using DrawingRenderer2D renderer = new DrawingPipelineBuilder2D().Build(device.Caps);
-        renderer.AppendTo(graph, draw, new() { Description = description, Image = new(target, TextureState.Undefined, default), LoadOp = AttachmentLoadOp.Clear, PixelScale = dpi }, resources);
+        await using var session = new GraphicsPipelineSession(device, new GraphicsSessionLayoutBuilder().Build(), new());
+        using DrawingRenderer2D renderer = new DrawingPipelineBuilder2D().Build(session);
+        await session.ExecuteAsync(new OpacityGroupDefinition(renderer, resources), (draw, new DrawingTarget2D { Description = description, Image = new(target, TextureState.Undefined, default), LoadOp = AttachmentLoadOp.Clear, PixelScale = dpi }));
         TextureCopyLayout layout = device.GetTextureCopyLayout(description.Format);
         uint pitch = (((width * 8) + layout.BytesPerRowAlignment - 1) / layout.BytesPerRowAlignment) * layout.BytesPerRowAlignment;
         using IGraphicsBuffer<byte> readback = device.CreateBuffer<byte>(new() { Count = pitch * height, Usage = BufferUsage.CopyDestination, Memory = MemoryPreference.Readback });
-        using CompiledGraphicsPipeline plan = graph.Compile();
         using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
-        await plan.RecordAsync(commands);
         var color = new BarrierScope(PipelineStage.ColorOutput, ResourceAccess.ColorRead | ResourceAccess.ColorWrite);
         commands.Barrier(new TextureBarrierDesc { Texture = target, Range = new(0, 1, 0, 1), Before = color, After = new(PipelineStage.Copy, ResourceAccess.CopyRead), BeforeState = TextureState.ColorAttachment, AfterState = TextureState.CopySource });
         commands.CopyTextureToBuffer(new() { Texture = target, Width = width, Height = height }, new() { Buffer = readback.SliceElements(0, pitch * height), BytesPerRow = pitch, RowsPerImage = height });
@@ -88,5 +85,11 @@ public sealed partial class CartographicStyleTests
         }
 
         return pixels;
+    }
+
+    private sealed class OpacityGroupDefinition(DrawingRenderer2D renderer, DrawingPipelineResources2D resources) : IGraphicsPipelineDefinition<(RenderGraphDrawList2D Draw, DrawingTarget2D Target)>
+    {
+        public void AppendTo(GraphicsPipelineBuilder builder, (RenderGraphDrawList2D Draw, DrawingTarget2D Target) input, CancellationToken cancellationToken = default)
+            => renderer.AppendTo(builder, input.Draw, input.Target, resources, cancellationToken: cancellationToken);
     }
 }

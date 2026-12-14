@@ -211,8 +211,9 @@ internal sealed unsafe class Direct3D12ComputeEncoder(Direct3D12CommandBuffer ow
         owner.Owner.Check(NativeMethods.Pipeline(owner.Native, _pipeline.Native, 1));
         if (registrations != null)
         {
-            var binding = new Direct3D12ShaderBinding(owner.Owner, table!, registrations);
-            owner.KeepBinding(binding);
+            Direct3D12ShaderBinding binding = table!.GetBinding(registrations);
+            binding.ValidateResources();
+            owner.KeepArgumentBinding(binding);
             NativeMethods.Binding(owner.Native, binding.Native, 1);
         }
     }

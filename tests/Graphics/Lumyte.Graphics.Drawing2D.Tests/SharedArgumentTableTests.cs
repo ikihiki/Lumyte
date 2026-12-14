@@ -196,7 +196,7 @@ public sealed class SharedArgumentTableTests
     [InlineData(true)]
     public async Task TwoHundredClippedProgramsShareOneTableAsync(bool portable)
     {
-        var device = new ProfilingDevice { Caps = new() { ShaderTarget = portable ? ShaderTarget.Wgsl : ShaderTarget.SpirV, MaxBufferSize = 1UL << 30 } };
+        var device = new ProfilingDevice { Caps = new() { ShaderTarget = portable ? ShaderTarget.Wgsl : ShaderTarget.SpirV, SupportsOrderedInstanceBlending = !portable, MaxBufferSize = 1UL << 30 } };
         using var renderer = new Renderer2D(device, DrawingCommandRenderers2D.CreateDefault());
         using var target = new DispatchTexture();
         using IGraphicsTextureView view = target.CreateView();
@@ -252,7 +252,7 @@ public sealed class SharedArgumentTableTests
     [InlineData(true, false, DrawingArgumentTableMode.DrawLocal, true)]
     public async Task TwoHundredClippedProgramsUseSelectedTablesAsync(bool portable, bool hint, DrawingArgumentTableMode mode, bool local)
     {
-        var device = new ProfilingDevice { Caps = new() { ShaderTarget = portable ? ShaderTarget.Wgsl : ShaderTarget.SpirV, PreferDrawLocalArgumentTables = hint, MaxBufferSize = 1UL << 30 } };
+        var device = new ProfilingDevice { Caps = new() { ShaderTarget = portable ? ShaderTarget.Wgsl : ShaderTarget.SpirV, ArgumentTableBindingLimits = new() { UsesBufferDeviceAddresses = !portable }, PreferDrawLocalArgumentTables = hint, MaxBufferSize = 1UL << 30 } };
         using var renderer = new Renderer2D(device, LegacyDrawRenderers2D.Create()) { ArgumentTableMode = mode };
         using var target = new DispatchTexture();
         using IGraphicsTextureView view = target.CreateView();

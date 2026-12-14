@@ -18,6 +18,10 @@ internal sealed class TestTexture : IGraphicsTexture
 
     internal List<string>? Lifetime { get; init; }
 
+    internal int DisposeFailuresRemaining { get; set; }
+
+    internal int DisposeAttempts { get; private set; }
+
     internal bool Disposed { get; private set; }
 
     public (uint Width, uint Height) GetMipSize(uint mipLevel) => (Width >> (int)mipLevel, Height >> (int)mipLevel);
@@ -26,6 +30,13 @@ internal sealed class TestTexture : IGraphicsTexture
 
     public void Dispose()
     {
+        DisposeAttempts++;
+        if (DisposeFailuresRemaining > 0)
+        {
+            DisposeFailuresRemaining--;
+            throw new InvalidOperationException("Simulated release failure.");
+        }
+
         Disposed = true;
         Lifetime?.Add("texture");
     }

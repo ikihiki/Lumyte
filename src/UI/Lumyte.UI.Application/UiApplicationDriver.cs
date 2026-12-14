@@ -34,6 +34,8 @@ internal abstract class UiApplicationDriver : IAsyncDisposable
 
     internal virtual bool SupportsVisuals => false;
 
+    internal virtual bool SupportsImageLayers => false;
+
     public abstract ValueTask DisposeAsync();
 
     internal virtual ValueTask<T> WithGraphicsAsync<T>(Func<Lumyte.Graphics.Abstractions.IGraphicDevice, ValueTask<T>> action) => throw new NotSupportedException("This driver does not expose graphics uploads.");

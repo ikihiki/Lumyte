@@ -47,11 +47,7 @@ public static class RenderGraphExercise
         GraphicsPipelineTemplateInstance instance = execution.Invoke(template);
         using CompiledGraphicsPipeline plan = execution.Compile();
         Require(plan.PassNames.SequenceEqual(["upload-first-half", "upload-second-half", "readback"]), "A partial buffer producer was culled.");
-        using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
-        plan.Record(commands);
-        commands.Finish();
-        using IGraphicsSubmission submission = device.Queue.Submit([commands]);
-        await submission.WaitAsync();
+        await plan.ExecuteAsync();
         IGraphicsBuffer<uint> readback = plan.GetBuffer(instance.Buffer(result));
         await readback.MapAsync();
         uint[] actual = new uint[8];
@@ -98,11 +94,7 @@ public static class RenderGraphExercise
         GraphicsPipelineTemplateInstance instance = execution.Invoke(template);
         using CompiledGraphicsPipeline plan = execution.Compile();
         Require(plan.PassNames.SequenceEqual(["clear-layer-0", "clear-layer-1", "readback"]), "A texture layer producer was culled.");
-        using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
-        plan.Record(commands);
-        commands.Finish();
-        using IGraphicsSubmission submission = device.Queue.Submit([commands]);
-        await submission.WaitAsync();
+        await plan.ExecuteAsync();
         IGraphicsBuffer<byte> readback = plan.GetBuffer(instance.Buffer(result));
         await readback.MapAsync();
         byte[] actual = new byte[checked((int)readback.Count)];
@@ -155,11 +147,7 @@ public static class RenderGraphExercise
         GraphicsPipelineTemplateInstance instance = execution.Invoke(template);
         using CompiledGraphicsPipeline plan = execution.Compile();
         Require(plan.CulledPassNames.SequenceEqual(["dead"]), "Unused graph branch was not culled.");
-        using IGraphicsCommandBuffer commands = device.CreateCommandBuffer(new());
-        plan.Record(commands);
-        commands.Finish();
-        using IGraphicsSubmission submission = device.Queue.Submit([commands]);
-        await submission.WaitAsync();
+        await plan.ExecuteAsync();
         IGraphicsBuffer<byte> readback = plan.GetBuffer(instance.Buffer(result));
         await readback.MapAsync();
         byte[] actual = new byte[checked((int)readback.Count)];

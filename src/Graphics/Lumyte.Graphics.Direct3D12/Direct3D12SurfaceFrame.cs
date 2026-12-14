@@ -9,6 +9,8 @@ internal sealed class Direct3D12SurfaceFrame : IGraphicsSurfaceFrame
     private readonly nint _fence;
     private readonly SurfaceFrameLifetime _lifetime;
     private readonly nint _acquireFence;
+    private Task? _acquireCompletion;
+    private Task? _releaseCompletion;
     private bool _acquireSignalPending;
     private bool _acquireTracked;
     private bool _releaseSignalPending;
@@ -93,25 +95,52 @@ internal sealed class Direct3D12SurfaceFrame : IGraphicsSurfaceFrame
         return status;
     }
 
-    public ValueTask WaitForReleaseAsync(CancellationToken cancellationToken = default) => _lifetime.WaitForReleaseAsync(cancellationToken);
+    public async ValueTask WaitForReleaseAsync(CancellationToken cancellationToken = default)
+    {
+        Task completion;
+        lock (_lifetime)
+        {
+            ObjectDisposedException.ThrowIf(Status == SurfaceFrameStatus.Disposed, this);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (IsNativeReleased())
+            {
+                return;
+            }
+
+            // Both markers are on the same queue. The post-Present marker covers
+            // acquisition too, but an unpresented image only has the earlier marker.
+            Direct3D12Device owner = _swapchain.Owner;
+            ObjectDisposedException.ThrowIf(owner.Status == GraphicsDeviceStatus.Disposed, owner);
+            completion = _releasePending
+                ? _releaseCompletion ??= owner.QueueDriver.WaitForCompletion(owner, _fence)
+                : _acquireCompletion ??= owner.QueueDriver.WaitForCompletion(owner, _acquireFence);
+        }
+
+        // The registration owns its fence until signaled. A canceled caller may
+        // retry without creating another native registration.
+        await completion.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
 
     public void Dispose()
     {
-        if (Status == SurfaceFrameStatus.Disposed)
+        lock (_lifetime)
         {
-            return;
-        }
+            if (Status == SurfaceFrameStatus.Disposed)
+            {
+                return;
+            }
 
-        if (!IsNativeReleased())
-        {
-            throw new InvalidOperationException("Native presentation synchronization is still in flight.");
-        }
+            if (!IsNativeReleased())
+            {
+                throw new InvalidOperationException("Native presentation synchronization is still in flight.");
+            }
 
-        _texture.DisposeLease();
-        NativeMethods.Release(_acquireFence);
-        NativeMethods.Release(_fence);
-        _lifetime.MarkDisposed();
-        _swapchain.ReleaseFrame();
+            _texture.DisposeLease();
+            NativeMethods.Release(_acquireFence);
+            NativeMethods.Release(_fence);
+            _lifetime.MarkDisposed();
+            _swapchain.ReleaseFrame();
+        }
     }
 
     internal void TrackAcquireSignal()

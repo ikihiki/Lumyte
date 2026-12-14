@@ -309,7 +309,7 @@
         },
         "SetupTool": {
           "type": "string",
-          "description": "Setup tool: wasm, parley, parley-wasm, dxc, lavapipe, or wasm-python"
+          "description": "Setup tool: wasm, parley, parley-wasm, dxc, lavapipe, wasm-python, or packages"
         },
         "SkipParleyPackage": {
           "type": "boolean",

@@ -8,6 +8,43 @@ namespace Lumyte.Graphics.Drawing2D.Tests;
 /// <summary>Checks the linear-data and transform contracts for distance-field masks.</summary>
 public sealed class DistanceFieldTests
 {
+    /// <summary>Coverage channels and sampler bindings retain the GPU mask encoding.</summary>
+    /// <param name="channel">The precomputed coverage channel.</param>
+    /// <param name="bind">Whether to supply a sampler.</param>
+    /// <param name="encoded">Expected shader sampling bits.</param>
+    [Theory]
+    [InlineData(CoverageChannel2D.Red, false, 2)]
+    [InlineData(CoverageChannel2D.Green, false, 3)]
+    [InlineData(CoverageChannel2D.Red, true, 6)]
+    [InlineData(CoverageChannel2D.Green, true, 7)]
+    public void CoverageChannelCompilesToSamplingBits(CoverageChannel2D channel, bool bind, int encoded)
+    {
+        using var atlas = new DispatchTexture { Format = TextureFormat.Rg8Unorm };
+        using IGraphicsTextureView view = atlas.CreateView();
+        using var sampler = new DispatchSampler();
+        var pattern = new ImagePattern2D { View = view, Source = new(0, 0, 8, 8) };
+        var ink = PaintGraph2D.Solid(new(1, 0, 0, 1));
+        var paint = PaintGraph2D.CoverageMask(pattern, channel, ink, bind ? sampler : null, immutableContent: true);
+        DistanceFieldPaintNode2D mask = Assert.IsType<DistanceFieldPaintNode2D>(paint.Root);
+        Assert.Equal(channel, mask.CoverageChannel);
+        Assert.True(mask.ImmutableSource);
+        Assert.Throws<ArgumentException>(() => PaintGraph2D.DistanceField(pattern, 4, ink));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PaintGraph2D.CoverageMask(pattern, (CoverageChannel2D)22, ink));
+
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        canvas.FillRect(pattern.Source, paint);
+        var program = new DrawingProgram2D(null, new()
+        {
+            Description = new TextureDesc { Width = 16, Height = 16, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.RenderAttachment },
+            PixelScale = 1,
+        });
+        program.Compile(Assert.Single(canvas.End().Commands));
+        DrawingInstruction instruction = Assert.Single(program.Instructions, item => item.Kind == 15);
+        Assert.Equal(encoded, instruction.D.W);
+        Assert.Equal(bind, program.Samplers.Contains(sampler));
+    }
+
     /// <summary>Distance fields snapshot source geometry and force raw linear atlas sampling.</summary>
     [Fact]
     public void DistanceFieldSnapshotsAtlasGeometryAndPreservesPaintSharing()
@@ -125,11 +162,12 @@ public sealed class DistanceFieldTests
         DrawingInstruction gradient = Assert.Single(program.Instructions, instruction => instruction.Kind == 6);
         Assert.Equal(6, mask.D.X);
         Assert.Equal(contour, mask.D.Z);
-        Assert.Equal(feather, mask.D.W);
+        Assert.Equal(0, mask.D.W);
+        Assert.Equal(feather, mask.C.Z);
         Assert.Equal((float)mode, mask.D.Y);
         Assert.Equal(new Vector4(8, 4, 16, 12), mask.A);
         Assert.Equal(new Vector4(64, 32, 3, 3), mask.B);
-        Assert.Equal(new Vector4(1, 1, 0, 0), mask.C);
+        Assert.Equal(new Vector4(1, 1, feather, 0), mask.C);
         Assert.Equal((uint)program.Instructions.IndexOf(gradient), mask.First);
         Matrix3x2 canvasToPixel = command.State.Transform * Matrix3x2.CreateScale(2) * Matrix3x2.CreateTranslation(-target.PixelOrigin);
         Assert.True(Matrix3x2.Invert(canvasToPixel, out Matrix3x2 paintInverse));
@@ -139,6 +177,33 @@ public sealed class DistanceFieldTests
         Assert.Equal(new Vector4(maskInverse.M11, maskInverse.M21, maskInverse.M31, 0), mask.T0);
         Assert.Equal(new Vector4(maskInverse.M12, maskInverse.M22, maskInverse.M32, 0), mask.T1);
         Assert.True(program.Instructions.IndexOf(gradient) < program.Instructions.IndexOf(mask));
+    }
+
+    /// <summary>Compact records retain contour and feather independently of sampler flags.</summary>
+    [Fact]
+    public void CompactFieldsPreserveMergedMetadata()
+    {
+        using var atlas = new DispatchTexture { Format = TextureFormat.Rgba8Unorm };
+        using IGraphicsTextureView view = atlas.CreateView();
+        var pattern = new ImagePattern2D { View = view, Source = new(0, 0, 8, 8) };
+        var ink = PaintGraph2D.Solid(new(1, 0, 0, 1));
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        canvas.FillRect(pattern.Source, PaintGraph2D.DistanceField(pattern, 8, ink, DistanceFieldMode2D.Alpha, 0.75f, 0.625f));
+        DrawingCommand2D command = Assert.Single(canvas.End().Commands);
+        var program = new DrawingProgram2D(null, new()
+        {
+            Description = new TextureDesc { Width = 16, Height = 16, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.RenderAttachment },
+            PixelScale = 1,
+        });
+        uint root = program.Compile(command);
+        var page = new DrawRecordPage2D();
+        page.Add(command, program, root, new(0, 0, 16, 16), NormalizedClip2D.Create([], new() { Description = new TextureDesc { Width = 16, Height = 16, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.RenderAttachment }, PixelScale = 1 }));
+        ImagePaintData2D image = Assert.Single(page.Images);
+        Assert.Equal(0.75f, image.TextureSizeAndRange.W);
+        Assert.Equal(0.625f, BitConverter.UInt32BitsToSingle(image.Reserved1));
+        Assert.Equal(0u, image.Reserved0);
+        Assert.Equal((uint)DistanceFieldMode2D.Alpha, image.FieldMode);
     }
 
     private sealed class RecordingTable : IArgumentTable

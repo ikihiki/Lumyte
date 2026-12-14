@@ -20,12 +20,16 @@ using Microsoft::WRL::ComPtr;
             return result;                                                                                             \
     } while (false)
 
+struct DescriptorArena;
+
 struct Device
 {
     ComPtr<ID3D12DeviceFactory> factory;
     ComPtr<ID3D12Device> device;
     ComPtr<ID3D12CommandQueue> queue;
     std::mutex root_mutex;
+    std::mutex descriptor_mutex;
+    std::shared_ptr<DescriptorArena> descriptors;
     ComPtr<ID3D12RootSignature> root;
 };
 struct Commands
@@ -33,11 +37,19 @@ struct Commands
     Device* owner = nullptr;
     ID3D12RootSignature* graphics_root = nullptr;
     ID3D12RootSignature* compute_root = nullptr;
+    ID3D12DescriptorHeap* bound_resources = nullptr;
+    ID3D12DescriptorHeap* bound_samplers = nullptr;
     ComPtr<ID3D12CommandAllocator> allocator;
     ComPtr<ID3D12GraphicsCommandList> list;
     ComPtr<ID3D12GraphicsCommandList7> barriers;
     ComPtr<ID3D12DescriptorHeap> render_targets;
     ComPtr<ID3D12DescriptorHeap> depth_target;
+    ComPtr<ID3D12QueryHeap> timing_queries;
+    ComPtr<ID3D12Resource> timing_readback;
+    UINT64 timing_frequency = 0;
+    UINT64 timing_submit_qpc = 0;
+    UINT timing_count = 0;
+    UINT timing_capacity = 0;
 };
 
 static HRESULT create_root(Device* device, ID3D12RootSignature** output) noexcept;
@@ -107,6 +119,10 @@ API HRESULT device_create(UINT adapter_index, int warp, int debug, int partial, 
         CHECK(factory->EnumAdapters1(adapter_index, &adapter));
         DXGI_ADAPTER_DESC1 description{};
         CHECK(adapter->GetDesc1(&description));
+        if (GetEnvironmentVariableW(L"LUMYTE_FILL_BACKEND", nullptr, 0))
+        {
+            std::fprintf(stderr, "Direct3D12 adapter %u: %ls\n", adapter_index, description.Description);
+        }
         if (description.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)
         {
             return DXGI_ERROR_UNSUPPORTED;
@@ -233,8 +249,116 @@ API void commands_destroy(Commands* commands) noexcept
 {
     delete commands;
 }
+API HRESULT commands_timing_begin_scopes(Commands* commands, UINT capacity) noexcept
+{
+    D3D12_QUERY_HEAP_DESC desc{};
+    desc.Type = D3D12_QUERY_HEAP_TYPE_TIMESTAMP;
+    if (capacity < 2 || capacity > 16384)
+    {
+        return E_INVALIDARG;
+    }
+    desc.Count = capacity;
+    CHECK(commands->owner->device->CreateQueryHeap(&desc, IID_PPV_ARGS(&commands->timing_queries)));
+    UINT64 address = 0;
+    CHECK(
+        buffer_create(commands->owner, static_cast<UINT64>(capacity) * 8, 2, 0, &commands->timing_readback, &address));
+    CHECK(commands->owner->queue->GetTimestampFrequency(&commands->timing_frequency));
+    if (!commands->timing_frequency)
+    {
+        return E_FAIL;
+    }
+    commands->timing_capacity = capacity;
+    commands->timing_count = 1;
+    commands->list->EndQuery(commands->timing_queries.Get(), D3D12_QUERY_TYPE_TIMESTAMP, 0);
+    return S_OK;
+}
+API HRESULT commands_timing_begin(Commands* commands) noexcept
+{
+    return commands_timing_begin_scopes(commands, 2);
+}
+API HRESULT commands_timing_mark(Commands* commands) noexcept
+{
+    if (!commands->timing_queries || commands->timing_count >= commands->timing_capacity - 1)
+    {
+        return E_INVALIDARG;
+    }
+    commands->list->EndQuery(commands->timing_queries.Get(), D3D12_QUERY_TYPE_TIMESTAMP, commands->timing_count++);
+    return S_OK;
+}
+API HRESULT commands_timing_points(Commands* commands, double* milliseconds, UINT capacity, UINT* count) noexcept
+{
+    if (!commands->timing_queries || !commands->timing_frequency || capacity < commands->timing_count)
+    {
+        return E_INVALIDARG;
+    }
+    void* mapped = nullptr;
+    CHECK(buffer_map(commands->timing_readback.Get(), static_cast<UINT64>(commands->timing_count) * 8, 1, &mapped));
+    const auto ticks = static_cast<const UINT64*>(mapped);
+    bool valid = true;
+    for (UINT i = 0; i < commands->timing_count; ++i)
+    {
+        if (i > 0 && ticks[i] < ticks[i - 1])
+        {
+            valid = false;
+        }
+        milliseconds[i] = static_cast<double>(ticks[i] - ticks[0]) * 1000.0 / commands->timing_frequency;
+    }
+    buffer_unmap(commands->timing_readback.Get(), 0, 0);
+    *count = commands->timing_count;
+    return valid ? S_OK : E_FAIL;
+}
+API HRESULT commands_timing_read(Commands* commands, double* milliseconds) noexcept
+{
+    if (!commands->timing_queries || !commands->timing_frequency || commands->timing_count < 2)
+    {
+        return E_INVALIDARG;
+    }
+    void* mapped = nullptr;
+    CHECK(buffer_map(commands->timing_readback.Get(), static_cast<UINT64>(commands->timing_count) * 8, 1, &mapped));
+    const auto ticks = static_cast<const UINT64*>(mapped);
+    UINT64 first = ticks[0], last = ticks[commands->timing_count - 1];
+    buffer_unmap(commands->timing_readback.Get(), 0, 0);
+    if (last < first)
+    {
+        return E_FAIL;
+    }
+    *milliseconds = static_cast<double>(last - first) * 1000.0 / commands->timing_frequency;
+    return S_OK;
+}
+API HRESULT commands_timing_queue(Commands* commands, UINT64* submit_qpc, double* start_qpc, double* end_qpc) noexcept
+{
+    if (!commands->timing_submit_qpc || !commands->timing_frequency || commands->timing_count < 2)
+    {
+        return E_INVALIDARG;
+    }
+
+    UINT64 gpu = 0, cpu = 0;
+    CHECK(commands->owner->queue->GetClockCalibration(&gpu, &cpu));
+    LARGE_INTEGER frequency{};
+    if (!QueryPerformanceFrequency(&frequency))
+    {
+        return E_FAIL;
+    }
+
+    void* mapped = nullptr;
+    CHECK(buffer_map(commands->timing_readback.Get(), static_cast<UINT64>(commands->timing_count) * 8, 1, &mapped));
+    const auto ticks = static_cast<const UINT64*>(mapped);
+    const double ratio = static_cast<double>(frequency.QuadPart) / commands->timing_frequency;
+    *submit_qpc = commands->timing_submit_qpc;
+    *start_qpc = static_cast<double>(cpu) + (static_cast<double>(ticks[0]) - static_cast<double>(gpu)) * ratio;
+    *end_qpc = static_cast<double>(cpu) +
+               (static_cast<double>(ticks[commands->timing_count - 1]) - static_cast<double>(gpu)) * ratio;
+    buffer_unmap(commands->timing_readback.Get(), 0, 0);
+    return S_OK;
+}
 API HRESULT commands_finish(Commands* commands) noexcept
 {
+    if (commands->timing_queries)
+    {
+        commands->list->EndQuery(commands->timing_queries.Get(), D3D12_QUERY_TYPE_TIMESTAMP, commands->timing_count++);
+        commands->list->ResolveQueryData(commands->timing_queries.Get(), D3D12_QUERY_TYPE_TIMESTAMP, 0,
+                                         commands->timing_count, commands->timing_readback.Get(), 0);
+    }
     return commands->list->Close();
 }
 API void commands_copy(Commands* commands, ID3D12Resource* source, UINT64 source_offset, ID3D12Resource* destination,
@@ -257,6 +381,20 @@ API HRESULT commands_execute(Device* device, Commands** commands, UINT count) no
     {
         lists[i] = commands[i]->list.Get();
     }
+    LARGE_INTEGER submitted{};
+    for (UINT i = 0; i < count; ++i)
+    {
+        if (commands[i]->timing_queries)
+        {
+            if (!submitted.QuadPart)
+            {
+                QueryPerformanceCounter(&submitted);
+            }
+
+            commands[i]->timing_submit_qpc = static_cast<UINT64>(submitted.QuadPart);
+        }
+    }
+
     device->queue->ExecuteCommandLists(count, lists.get());
     return S_OK;
 }

@@ -3,6 +3,10 @@ namespace Lumyte.Graphics.Text.Parley;
 /// <summary>Backend-independent paragraph settings consumed by Parley.</summary>
 public sealed record ParleyTextOptions2D
 {
+    /// <summary>Gets a value indicating whether plain text is canonically normalized and optional ligatures are disabled for Unicode-range MTSDF.</summary>
+    /// <remarks>Styled ranges and editing offsets require the original text and cannot use this option.</remarks>
+    public bool NormalizeForMtsdf { get; init; }
+
     /// <summary>Gets a value indicating whether visual caret and selection geometry is included.</summary>
     public bool IncludeEditingGeometry { get; init; }
 

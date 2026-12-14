@@ -42,6 +42,7 @@ internal sealed class ValidationArgumentTable : ValidationResource<IArgumentTabl
     {
         ValidateAlive();
         IGraphicsTextureView raw = Device.Unwrap(view);
+        WarnOverwrite(0, slot);
         return new ValidationGpuRef<IGraphicsTextureView, IGraphicsTextureView>(this, Raw.WriteTexture(slot, raw), view, Commit(0, slot), 0);
     }
 
@@ -49,6 +50,7 @@ internal sealed class ValidationArgumentTable : ValidationResource<IArgumentTabl
     {
         ValidateAlive();
         IGraphicsSampler raw = Device.Unwrap(sampler);
+        WarnOverwrite(1, slot);
         return new ValidationGpuRef<IGraphicsSampler, IGraphicsSampler>(this, Raw.WriteSampler(slot, raw), sampler, Commit(1, slot), 1);
     }
 
@@ -57,6 +59,7 @@ internal sealed class ValidationArgumentTable : ValidationResource<IArgumentTabl
     {
         ValidateAlive();
         IGraphicsBuffer<T> raw = Device.Unwrap(range.Buffer);
+        WarnOverwrite(2, slot);
         return new ValidationGpuRef<T, T>(this, Raw.WriteBuffer(slot, new BufferSlice<T>(raw, range.Offset, range.Count), access), range.Buffer, Commit(2, slot), 2);
     }
 
@@ -71,12 +74,14 @@ internal sealed class ValidationArgumentTable : ValidationResource<IArgumentTabl
         }
 
         var nativeRange = new ShaderDataSlice<ValidationArguments<T>>(buffer.Raw, range.Offset, range.Count);
+        WarnOverwrite(2, slot);
         return new ValidationGpuRef<T, ValidationArguments<T>>(this, Raw.WriteBuffer(slot, nativeRange), buffer, Commit(2, slot), 2);
     }
 
     public void ReleaseTexture(uint slot)
     {
         ValidateAlive();
+        WarnOverwrite(0, slot);
         Raw.ReleaseTexture(slot);
         _revisions.Remove((0, slot));
     }
@@ -84,6 +89,7 @@ internal sealed class ValidationArgumentTable : ValidationResource<IArgumentTabl
     public void ReleaseSampler(uint slot)
     {
         ValidateAlive();
+        WarnOverwrite(1, slot);
         Raw.ReleaseSampler(slot);
         _revisions.Remove((1, slot));
     }
@@ -91,6 +97,7 @@ internal sealed class ValidationArgumentTable : ValidationResource<IArgumentTabl
     public void ReleaseBuffer(uint slot)
     {
         ValidateAlive();
+        WarnOverwrite(2, slot);
         Raw.ReleaseBuffer(slot);
         _revisions.Remove((2, slot));
     }
@@ -99,7 +106,15 @@ internal sealed class ValidationArgumentTable : ValidationResource<IArgumentTabl
     {
         if (!_revisions.TryGetValue((kind, slot), out object? current) || !ReferenceEquals(current, revision))
         {
-            throw new InvalidOperationException("Validation: stale argument registration.");
+            System.Diagnostics.Trace.TraceWarning($"Validation: argument registration was overwritten or released (kind={kind}, slot={slot}); use or submission proceeds using the current descriptor contents.");
+        }
+    }
+
+    private void WarnOverwrite(int kind, uint slot)
+    {
+        if (_revisions.ContainsKey((kind, slot)))
+        {
+            Device.Tracker.WarnArgumentOverwrite(this, kind, slot);
         }
     }
 

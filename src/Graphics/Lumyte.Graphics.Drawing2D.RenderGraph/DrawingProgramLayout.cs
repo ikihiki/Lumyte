@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Numerics;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Pipelines;
@@ -6,6 +7,8 @@ namespace Lumyte.Graphics.Drawing2D.RenderGraph;
 
 internal sealed class DrawingProgramLayout
 {
+    private static readonly ConcurrentDictionary<string, ShaderArtifact> _artifacts = new();
+
     internal DrawingProgramLayout(DrawingRecordCompilation2D definition)
     {
         Definition = definition;
@@ -41,9 +44,9 @@ internal sealed class DrawingProgramLayout
 
         foreach (DrawingPageAnalysis2D page in definition.Pages)
         {
-            int mode = page.IsSimple ? 4 : DrawRecordResources2D.SelectPipelineMode((page.Masks.Length > 0 ? 1 : 0) | (page.Images.Length > 0 ? 2 : 0), page.PaintClosureBound);
-            string variant = mode switch { 0 => "-basic", 1 => "-mask", 2 => "-image", 4 => "-solid", 6 => "-image-small", 7 => "-image-medium", 8 => "-basic-small", 9 => "-basic-medium", _ => string.Empty };
-            var artifact = ShaderArtifact.LoadEmbedded(typeof(Renderer2D).Assembly, "Lumyte.Drawing2D.draw-records" + variant + "-fragment.lshader");
+            int mode = page.IsGlyph ? 10 : page.IsSimple ? 4 : DrawRecordResources2D.SelectPipelineMode((page.Masks.Length > 0 ? 1 : 0) | (page.Images.Length > 0 ? 2 : 0), page.PaintClosureBound);
+            string variant = mode switch { 0 => "-basic", 1 => "-mask", 2 => "-image", 4 => "-solid", 6 => "-image-small", 7 => "-image-medium", 10 => "-glyph", 12 => "-basic-small", 13 => "-basic-medium", _ => string.Empty };
+            ShaderArtifact artifact = _artifacts.GetOrAdd(variant, static key => ShaderArtifact.LoadEmbedded(typeof(Renderer2D).Assembly, "Lumyte.Drawing2D.draw-records" + key + "-fragment.lshader"));
             int records = Add(artifact, (ulong)page.Records.Length, "drawing2d.records", _ => page.Records);
             int paints = mode == 4 ? -1 : Add(artifact, (ulong)page.Paints.Length, "drawing2d.paints", _ => page.Paints);
             int clips = mode == 4 || page.Clips.Length == 1 ? paints : Add(artifact, (ulong)page.Clips.Length, "drawing2d.clips", _ => page.Clips);
@@ -75,9 +78,9 @@ internal sealed class DrawingProgramLayout
             });
             int metadata = mode switch
             {
-                0 or 8 or 9 => Add<DrawBasicMetadata2D>(artifact, 1, "drawing2d.metadata", run => [new(run.Reference<DrawDirectoryEntry2D>(paints), run.Reference<DrawDirectoryEntry2D>(clips), run.Reference<Vector4>(numeric))]),
+                0 or 8 or 9 or 12 or 13 => Add<DrawBasicMetadata2D>(artifact, 1, "drawing2d.metadata", run => [new(run.Reference<DrawDirectoryEntry2D>(paints), run.Reference<DrawDirectoryEntry2D>(clips), run.Reference<Vector4>(numeric))]),
                 1 => Add<DrawMaskMetadata2D>(artifact, 1, "drawing2d.metadata", run => [new(run.Reference<DrawDirectoryEntry2D>(paints), run.Reference<DrawDirectoryEntry2D>(clips), run.Reference<Vector4>(numeric), run.Reference<MaskDescriptor2D>(masks))]),
-                2 or 6 or 7 => Add<DrawImageMetadata2D>(artifact, 1, "drawing2d.metadata", run => [new(run.Reference<DrawDirectoryEntry2D>(paints), run.Reference<DrawDirectoryEntry2D>(clips), run.Reference<Vector4>(numeric), run.Reference<ImagePaintData2D>(images))]),
+                2 or 6 or 7 or 10 => Add<DrawImageMetadata2D>(artifact, 1, "drawing2d.metadata", run => [new(run.Reference<DrawDirectoryEntry2D>(paints), run.Reference<DrawDirectoryEntry2D>(clips), run.Reference<Vector4>(numeric), run.Reference<ImagePaintData2D>(images))]),
                 4 => -1,
                 _ => Add<DrawPageMetadata2D>(artifact, 1, "drawing2d.metadata", run => [new(run.Reference<DrawDirectoryEntry2D>(paints), run.Reference<DrawDirectoryEntry2D>(clips), run.Reference<Vector4>(numeric), run.Reference<MaskDescriptor2D>(masks), run.Reference<ImagePaintData2D>(images))]),
             };
@@ -120,6 +123,8 @@ internal sealed class DrawingProgramLayout
 
     internal static SamplerDesc Nearest { get; } = new() { MinFilter = FilterMode.Nearest, MagFilter = FilterMode.Nearest, MipmapFilter = FilterMode.Nearest, AddressU = AddressMode.ClampToEdge, AddressV = AddressMode.ClampToEdge, LodMaxClamp = 0 };
 
+    internal bool PreserveContent { get; private set; }
+
     internal DrawingProgramGroup? Group { get; }
 
     internal DrawingCompositeDefinition? Composite { get; }
@@ -137,4 +142,33 @@ internal sealed class DrawingProgramLayout
     internal DrawingStagePage[] Pages { get; }
 
     internal SamplerDesc[] Samplers { get; }
+
+    internal DrawingPlacement2D? Placement { get; private set; }
+
+    internal ScissorRect? PlacementScissor { get; private set; }
+
+    internal void SetPlacement(DrawingPlacement2D? placement, ScissorRect? scissor)
+    {
+        Placement = placement;
+        PlacementScissor = scissor;
+        if (Group is { } group)
+        {
+            foreach (DrawingProgramLayout page in group.Programs)
+            {
+                page.SetPlacement(placement, scissor);
+            }
+        }
+    }
+
+    internal void SetPreserveContent(bool preserve)
+    {
+        PreserveContent = preserve;
+        if (Group is { } group)
+        {
+            foreach (DrawingProgramLayout page in group.Programs)
+            {
+                page.SetPreserveContent(preserve);
+            }
+        }
+    }
 }

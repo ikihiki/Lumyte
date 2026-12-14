@@ -353,12 +353,14 @@ contentは`BeginStop`→`IsStopped`確認→ホストのGPU drain→`RetireAsync
 +        public void Pan(System.Numerics.Vector2 displacement);
 +        public void ZoomAt(System.Numerics.Vector2 position, double zoomDelta);
 +        public ulong DisplayRevision { get; }
++        public int LastRecordedLabels { get; }
 +        // BeginStop/Advanceと同じownerから読む。GPU drain済みの意味ではない。
 +        public bool IsStopped { get; }
 +        // owner上で同期通知。callbackからsessionへ再入しない。
 +        public event Action? Changed;
 +        // 座標の正規化とzoom制限は「座標と表示範囲」に従う。
 +        public void SetCamera(MapCamera camera);
++        public void SetStyle(MapStyle style);
 +        // finiteかつ非負の論理サイズ。需要だけ変更し、I/Oを開始しない。
 +        public void SetViewport(System.Numerics.Vector2 logicalSize);
 +        // 待機せず採用・配送・停止結果回収を進める。
@@ -448,10 +450,102 @@ HTTP入力に関する追加宣言の抜粋は次のとおり。policyの構築�
 - 成功・失敗・取消・GPU待機取消・device世代切替・解放再試行をfixtureで確認し、参照が早期返却されないことを検証する。実GPUとfixture、NativeとBrowserの検証結果を区別する。
 - 性能試験は静止、パン・ズーム、タイル追加を分離し、固定データのhash・経路・seed・規則・DPI・画像寸法・描画品質を揃える。取得・デコードと、記録・準備・GPU実完了を別区間で計測し、未検証の改善を保証しない。
 
+### 表示規則の差し替えと文字レイヤー（追加提案）
+
+この節の追加契約は提案である。ラベルを含む表示では、非同期に採用したタイルの名前を整形し、描画規則へ追加できるようにする。整形済みの不変な`MapLabelStyle`を保ち、session所有者が同じスキーマの`MapStyle`へ差し替える。Record中にfontの取得や文字整形を行わない。
+
+利用者の変更前・変更後は次のとおりである。初期の表示規則を使い続ける場合は、構築時の`style`だけを渡す。名前の整形が完了した場合は、同じschemaの新しい規則を明示的に渡す。
+
+```csharp
+// session と、整形済みラベルを含む labelledStyle の構築は省略する。
+session.SetStyle(labelledStyle);
+```
+
+`SetStyle(MapStyle style)`は所有者上で直列に呼ぶ。schemaとレイヤーの整合性を検査してから規則を交換し、表示revisionと空間需要を更新する。schemaが一致しない規則は例外とし、現在の表示規則を保持する。同じインスタンスの再指定は変更を通知しない。
+
+`LastRecordedLabels`は最後に成功したRecordで採用した文字と記号の数を示す。Recordが失敗した場合は直前の値を保持し、空のviewportの記録では0になる。GPU実行・実画素の成功を表す値ではない。
+
+明示的な`MvtSchema.OpenMapTilesCartography`と`MapTileSchemaIds.OpenMapTilesCartography`を加える。水面・建物・道路に加え、土地利用、緑地、水路、境界、地名、POI、道路名、水域名を選択し、既存の限定されたスキーマとはresource identityを分ける。属性名や元のレイヤー名は保持し、未知のレイヤーは選択しない。
+
+サンプルは文字カタログの件数と文字長を制限する。新しい名前はRecordの外で段階的に整形し、終了時は既存contentと同じ寿命で破棄する。名前が未整形の場合はそのラベルを描かず、地図の面や線の表示は継続する。
+
+### タイル単位の命令列保持（追加提案）
+
+採用したsourceタイルの不変な2D命令列を、スタイルの描画パスごとに保持する案を追加する。カメラの位置や表示時のtileサイズを内容へ焼き込まず、描画時の配置と所有clipを分ける。本節は未合意・未実装の追加提案であり、既存のsessionと記録の契約を維持する。
+
+利用者は既存案と同じ`map.Record(canvas)`を呼ぶ。内部では、変更前の全featureの記録から、保持した内容への参照配置へ移行する。基準コードの`DrawingCanvas2D.Replay`は子の各命令を追加するため、全件Replayを新しい保持経路には使わない。
+
+sourceタイルのPathを固定の局所座標へ変換し、色や線の設定とともに不変な命令列へ保存する。毎frameの実行順は、スタイルの描画パス、表示tile、featureの順序を保つ。同じsourceの親tile代替表示とworld copyは内容を共有し、所有clipだけを各配置へ渡す。タイルを丸ごと描き切る順序には変更しない。
+
+tileの各描画パスには命令列に加えて、汎用2Dの事前計算済み内容を保持する案とする。命令の解析、局所bounds、輪郭と曲線階層、空間索引、strokeの接続情報、文字の整形を再利用する。近似辺や投影依存の候補は有効条件を持ち、倍率・DPI・styleが条件を外れた部分だけ更新する。最終被覆やラベル衝突はframe側に残す。
+
+文字の整形は既存のText層で行い、tileの候補が整形済み結果を保持する。Drawing2Dはそこから作った字形の命令列を事前計算し、fontの読込みや文字列の再整形は担当しない。
+
+事前計算はtileの採用世代・styleを固定したCPU構築へ含める。Mapsは不透明な事前計算済み内容を保存し、GPUの辺bufferや索引形式は管理しない。GPU資産はrendererが内容の部品とdevice世代へ関連付ける。CPU構築完了をGPU常駐完了とは扱わず、転送と提出はhostに残す。
+
+Drawing2Dには、既存canvasから不変内容を参照する汎用の配置契約を提案する。子の記録済み変換、明示した配置、親canvasの変換を分ける。道路幅は配置先の地図論理座標で評価した後に親UIの変形とDPIを適用し、カメラのズームだけで道路を太らせない。既存の局所幅指定の意味は維持する。
+
+パンでは内容を保持し、可視集合・変換・所有clipを更新する。ズームでは同じstyle評価の命令列を保ち、近似精度に依存する派生資産の更新をDrawing2Dへ委ねる。データのrevision変更は該当tile、style変更は該当描画パスを置換する。全体の表示revisionだけで全tileを無効化しない。
+
+文字はtileごとに候補と整形済み内容を保持し、採用する配置は隣接tileを含めて全体で決める。水平文字は内容の参照、沿線文字は保持したglyphと今回の配置配列を使う。haloと文字の前後関係を変えず、glyphごとの独立GPU passを必須にしない。点や記号の画面上の大きさもtileの倍率へ結び付けない。
+
+dashと非単色paintは既存の論理pixelの意味を維持する。保持方式がその意味を維持できない間は、同じスタイルの位置で従来の記録へ戻す。未対応を理由に表示を省略しない。
+
+構築は採用世代とstyleを固定したCPU処理とし、既存実行器の容量内で進める。Recordで大量生成や待機を開始せず、Advanceで世代を照合して完成版を採用する。生成途中の内容は公開しない。古い世代の完了、取消、失敗では部分出力と入力の使用権を解放する。
+
+同じデータ世代・styleの完成版がなければ、採用済みデータを直接記録する。データ未取得の領域は既存の親tile代替表示を使う。styleの切り替えはframe境界で有効世代を揃え、未構築tileも新styleで直接記録する。二世代分のcache容量を前提にしない。
+
+sessionの保持予算を追加する。利用例は以下とし、既存のdecoded tileとframe記録の予算は別に設定する。
+
+```csharp
+var options = new MapSessionOptions
+{
+    MaxRetainedDrawingCpuBytes = 64 * 1024 * 1024,
+};
+```
+
+既存案の`MapSessionOptions`へ加える宣言は以下とする。その他のAPIは変更しない。
+
+```diff
+ namespace Lumyte.Maps
+ {
+     public sealed record MapSessionOptions
+     {
++        // 命令列・CPU事前計算・共有Path・文字候補・構築予約を計上する。
++        // 既定64 MiB。0は保持を無効にし、負数は構築前に拒否する。
++        public long MaxRetainedDrawingCpuBytes { get; init; } = 64 * 1024 * 1024;
+     }
+ }
+```
+
+共有CPUデータはownerごとに数え、構築中・公開済み・退役待ちの使用権を管理する。予算不足では未使用から破棄し、保持不能なtileは正しい直接記録へ戻す。同じ失敗した保持構築を毎frame再試行しない。tileの退役はsessionの参照を外し、GPU使用中の資源は完了まで維持する。
+
+事前計算の共有分は汎用2Dが返すowner単位の概算で重複計上を避ける。色を変えただけで同じ形状のCPU・GPU結果を複製しない。精度別の派生結果は予算内で置換・共有し、全倍率分を保持しない。device資産の追い出しはCPUの事前計算結果や元tileの寿命と分ける。
+
+文字候補・現在zoomの記録費用・source道路の長さと内部anchorも、同じ保持予算内で再利用する。sourceやstyleに依存する選択情報と、frame全体で行う最終衝突判定を分ける。共有ownerの概算は汎用2Dの差分集計を使い、候補とコンテナの費用はMapsで加算する。原命令列とPathが収まる場合は、任意の派生解析だけをhostへ遅延できる。予算不足で命令や文字を省略せず、正しい直接記録・通常準備へ戻す。
+
+命令列の保持は画像の保持やGPU命令bufferの再実行ではない。パン時の命令再生成を減らす一方で、文字の衝突、可視判定、行タスクと被覆の計算は残る。初回構築・予算不足を含め、一定FPSや準備時間の削減量は実装後の検証まで保証しない。
+
+### CPU構築の配送と診断API
+
+登録済み実行器へ仕事を配送するため、`Lumyte.Resources.ResourceManager`へ次を追加する。
+
+```csharp
+public ValueTask ExecuteCpuWorkAsync<TResource>(
+    IResourceStreamWork work,
+    CancellationToken cancellationToken = default);
+```
+
+`TResource`の登録済みruntimeが実行環境を選ぶ。呼出し側は実際の完了まで入力leaseを保持する。managerは実行中の仕事をoperationとして数え、完了前の破棄を拒否する。未登録型、停止済みmanager、実行器の容量不足は既存契約に従って失敗し、独立のTaskへ逃がさない。独自実行器は`StreamAsync`を実装する。Mapsは構築失敗時も採用済みtileを直接記録できる。
+
+`MapSession`に読取り専用の`RetainedDrawingCpuBytes`、`DrawingBuildReservedBytes`（`long`）、`PendingDrawingBuilds`、`ReadyDrawingContents`（`int`）、`DrawingBuildError`（`Exception?`）を追加する。最後の失敗は履歴として残り、表示停止を意味しない。これらはsessionのowner上で読む。
+
 ## 検討した代替案
 
 - 既存の完成した地図rendererをそのまま埋め込む: 地図としての完成度を早く得られるが、描画が別rendererへ流れ、Lumyteの線・面・文字の評価にならない。decoderや入力adapterは既存実装を利用し、描画は既存Canvasへ載せる。
 - 画像タイルだけを表示する: 配信・cacheの試験には適するが、主な負荷が画像合成になり、道路や建物のパス描画を評価できない。
+- タイルごとに全スタイルを一つの実行単位として再生する: 保持単位は単純になるが、別タイルの下位レイヤーが上位の道路や文字へ重なる。内容はスタイルの描画パスごとに分ける。
+- 表示倍率ごとに全命令列を保存する: 既存の座標と線幅をそのまま使えるが、小数zoomで内容と保持量が増える。固定の局所座標と配置先で評価する線幅を分ける。
 - 通常clipのcoverageを所有境界でも別々に合成する: 汎用APIの追加は不要だが、隣接する半透明面の境界で同じpixelが分割されるとcoverageを二重に減らす。形状を丸めずに、所有clipとUI外周clipを区別する。
 - 生のOSMをアプリ起動時に解釈する: タグと形状の自由度は高いが、広域データの関連解決、単純化、索引構築まで実行時へ持ち込む。入力は事前生成したベクトルタイルへ限定する。
 - Resourcesの連続streamへ全タイルを流す: 固定bufferの仕組みは使えるが、独立IDの優先順位変更とcache共有がcursorの意味に合わない。型付き取得と空間的な需要制御を組み合わせる。

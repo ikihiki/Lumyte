@@ -34,7 +34,7 @@ public sealed partial class MapStyleLayer
         if (stroke is not null && (!float.IsFinite(stroke.Width) || stroke.Width <= 0
             || !float.IsFinite(stroke.MiterLimit) || stroke.MiterLimit < 1 || !float.IsFinite(stroke.RoundLimit) || stroke.RoundLimit < 0
             || !float.IsFinite(stroke.EdgeSoftness) || stroke.EdgeSoftness < 0 || stroke.EdgeSoftness > 64 || !float.IsFinite(stroke.Width + (2 * stroke.EdgeSoftness))
-            || !Enum.IsDefined(stroke.Cap) || !Enum.IsDefined(stroke.Join)))
+            || !Enum.IsDefined(stroke.Cap) || !Enum.IsDefined(stroke.Join) || !Enum.IsDefined(stroke.MetricSpace)))
         {
             throw new ArgumentOutOfRangeException(nameof(stroke));
         }

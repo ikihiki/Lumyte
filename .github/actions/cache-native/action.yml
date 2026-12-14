@@ -1,6 +1,9 @@
 name: Cache native Cargo compilation
 description: Restore standard Cargo intermediates before Compile; checkpoint only after successful verified Compile.
 inputs:
+  container-image:
+    description: Optional digest-pinned Linux build image; fingerprint its installed compiler without setup.
+    default: ''
   mode:
     description: restore before Compile, save after Compile succeeds.
     default: restore
@@ -18,10 +21,16 @@ runs:
     - name: Prepare pinned Rust and fingerprint Linux compilation
       if: inputs.mode == 'restore' && runner.os == 'Linux'
       shell: bash
+      env:
+        CACHE_CONTAINER_IMAGE: ${{ inputs.container-image }}
       run: |
-        source tools/setup/activate.sh
-        dotnet run --project build -c Release --no-build --no-restore -- --target Setup --setup-tool parley
-        python3 native/cargo_cache.py --github-output "$GITHUB_OUTPUT" > artifacts/native-cache-identity.json
+        if [[ -n "$CACHE_CONTAINER_IMAGE" ]]; then
+          LUMYTE_CI_IMAGE="$CACHE_CONTAINER_IMAGE" bash tools/ci/container/exec-build.sh python3 native/cargo_cache.py --github-output "$GITHUB_OUTPUT" > artifacts/native-cache-identity.json
+        else
+          source tools/setup/activate.sh
+          dotnet run --project build -c Release --no-build --no-restore -- --target Setup --setup-tool parley
+          python3 native/cargo_cache.py --github-output "$GITHUB_OUTPUT" > artifacts/native-cache-identity.json
+        fi
       id: linux
     - name: Prepare pinned Rust and fingerprint Windows compilation
       if: inputs.mode == 'restore' && runner.os == 'Windows'

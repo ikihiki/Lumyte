@@ -5,18 +5,20 @@ namespace Lumyte.Graphics.Drawing2D;
 
 internal static class DrawRecordAbi2D
 {
-    internal static void Validate(ShaderArtifact artifact, ShaderTarget target, int mode = 3)
+    internal static void Validate(ShaderArtifact artifact, DeviceCaps caps, int mode = 3)
     {
-        using var document = JsonDocument.Parse(artifact.GetTarget(target).ReflectionJson);
+        using var document = JsonDocument.Parse(artifact.GetReflectionJson(caps));
         JsonElement parameters = document.RootElement.GetProperty("parameters");
         Check<DrawRecord2D>(parameters, 96, [0, 4, 8, 12, 16, 32, 48, 64, 80, 84, 88, 92]);
         Check<DrawDirectoryEntry2D>(parameters, 16, [0, 4, 8, 12]);
         switch (mode)
         {
             case 0:
+            case 12:
+            case 13:
+            case 4:
             case 8:
             case 9:
-            case 4:
                 Check<DrawBasicMetadata2D>(parameters, 48, [0, 16, 32]);
                 break;
             case 1:
@@ -25,6 +27,7 @@ internal static class DrawRecordAbi2D
             case 2:
             case 6:
             case 7:
+            case 10:
                 Check<DrawImageMetadata2D>(parameters, 64, [0, 16, 32, 48]);
                 break;
             default:
@@ -36,11 +39,11 @@ internal static class DrawRecordAbi2D
         Check<ImagePaintData2D>(parameters, 128, [0, 16, 32, 48, 64, 68, 72, 76, 80, 84, 88, 92, 96, 112]);
         if (mode == 4)
         {
-            Check<SimpleDrawRangeArguments2D>(parameters, 64, [0, 16, 32, 36, 40, 48, 56, 60]);
+            Check<SimpleDrawRangeArguments2D>(parameters, 128, [0, 16, 32, 36, 40, 48, 56, 60, 64, 80, 96, 112]);
         }
         else
         {
-            Check<DrawRangeArguments2D>(parameters, 64, [0, 16, 32, 36, 40, 48, 56, 60]);
+            Check<DrawRangeArguments2D>(parameters, 128, [0, 16, 32, 36, 40, 48, 56, 60, 64, 80, 96, 112]);
         }
     }
 

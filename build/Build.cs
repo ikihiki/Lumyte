@@ -159,10 +159,35 @@ internal sealed partial class Build : FalloutBuild
 
     public static int Main() => Execute<Build>(build => build.Compile);
 
+    private bool _preinstalledWasmVerified;
+
     private async Task InstallWasmToolsAsync()
     {
         using var global = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(RootDirectory, "global.json")).ConfigureAwait(false));
         string version = global.RootElement.GetProperty("sdk").GetProperty("version").GetString()!;
+        string? preinstalled = Environment.GetEnvironmentVariable("LUMYTE_PREINSTALLED_WASM_VERSION");
+        if (preinstalled is not null)
+        {
+            if (preinstalled != version)
+            {
+                throw new InvalidOperationException("The preinstalled workload set differs from global.json.");
+            }
+
+            if (!_preinstalledWasmVerified)
+            {
+                string actual = await DotNetAsync("workload", "--version").ConfigureAwait(false);
+                string workloads = await DotNetAsync("workload", "list").ConfigureAwait(false);
+                if (actual.Trim() != version || !System.Text.RegularExpressions.Regex.IsMatch(workloads, @"(?m)^\s*wasm-tools\s"))
+                {
+                    throw new InvalidOperationException("The image does not contain the exact required wasm-tools workload set.");
+                }
+
+                _preinstalledWasmVerified = true;
+            }
+
+            return;
+        }
+
         await DotNetAsync("workload", "install", "wasm-tools", "--version", version).ConfigureAwait(false);
     }
 

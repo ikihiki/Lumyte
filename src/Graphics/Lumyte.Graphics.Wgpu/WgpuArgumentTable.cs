@@ -7,6 +7,8 @@ internal sealed class WgpuArgumentTable(WgpuDevice owner, ArgumentTableDesc desc
     private readonly Dictionary<uint, ArgumentRegistration> _textures = new();
     private readonly Dictionary<uint, ArgumentRegistration> _samplers = new();
     private readonly Dictionary<uint, ArgumentRegistration> _buffers = new();
+    private IShaderReference[]? _registrations;
+    private ShaderBindingData? _bindingData;
     private bool _disposed;
 
     public uint TextureCapacity { get; } = desc.TextureCapacity;
@@ -90,13 +92,27 @@ internal sealed class WgpuArgumentTable(WgpuDevice owner, ArgumentTableDesc desc
             return;
         }
 
+        _registrations = null;
+        _bindingData = null;
         _textures.Clear();
         _samplers.Clear();
         _buffers.Clear();
         _disposed = true;
     }
 
-    internal IReadOnlyCollection<IShaderReference> SnapshotRegistrations() => _textures.Values.Concat(_samplers.Values).Concat(_buffers.Values).Cast<IShaderReference>().ToArray();
+    internal IReadOnlyCollection<IShaderReference> SnapshotRegistrations()
+    {
+        ThrowIfDisposed();
+        return _registrations ??= _textures.Values.Concat(_samplers.Values).Concat(_buffers.Values).Cast<IShaderReference>().ToArray();
+    }
+
+    internal ShaderBindingData GetBindingData(ShaderTargetData target)
+    {
+        ThrowIfDisposed();
+
+        // The resource remap depends on registrations and device limits, not root argument values.
+        return _bindingData ??= new(SnapshotRegistrations(), target, owner.Caps);
+    }
 
     internal bool BelongsTo(WgpuDevice device) => ReferenceEquals(owner, device);
 
@@ -108,6 +124,8 @@ internal sealed class WgpuArgumentTable(WgpuDevice owner, ArgumentTableDesc desc
         var entry = new ArgumentRegistration(this, slot, resource, offset, size, count, access);
         var reference = new GpuReference<T>(entry, count, stride, offset, size);
         slots[slot] = entry;
+        _registrations = null;
+        _bindingData = null;
         return reference;
     }
 
@@ -115,7 +133,11 @@ internal sealed class WgpuArgumentTable(WgpuDevice owner, ArgumentTableDesc desc
     {
         ThrowIfDisposed();
         ValidateSlot(capacity, slot);
-        slots.Remove(slot);
+        if (slots.Remove(slot))
+        {
+            _registrations = null;
+            _bindingData = null;
+        }
     }
 
     private void ValidateSlot(uint capacity, uint slot)

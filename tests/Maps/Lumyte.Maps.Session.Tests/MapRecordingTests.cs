@@ -8,8 +8,81 @@ using Xunit;
 namespace Lumyte.Maps.Session.Tests;
 
 /// <summary>Fixed-set world repetition and shared record/preflight eligibility regressions.</summary>
-public sealed class MapRecordingTests
+public sealed partial class MapRecordingTests
 {
+    /// <summary>Scene viewports retain invisible tile definitions and reuse them on a camera revisit.</summary>
+    /// <returns>The completed real-adoption scene checks.</returns>
+    [Fact]
+    public async Task SceneViewportRetainsInvisibleTilesAndReusesCameraVisitsAsync()
+    {
+        await using var memory = new MemoryManager();
+        await using var manager = new ResourceManager("scene-viewport", new Source(), [new Stage(false)], memory, new Runtime());
+        await using var map = new MapSession(manager, new Tiles(1, 2), Style(false), new() { MaxRetainedDrawingCpuBytes = 0 }, [new(1, 0, 0), new(1, 1, 0)]);
+        map.SetViewport(new(128, 128));
+        map.SetCamera(new(-90, 66.51326044311186, 1));
+        await AdoptCountAsync(map, 2);
+        using var drawing = new MapDrawingScene2D(map);
+        await UpdateSceneAsync(drawing);
+        Assert.Equal(1, drawing.ContentBuilds);
+        DrawList2D first;
+        DrawingNodeId2D firstNode;
+        using (DrawingSceneReadLease2D read = drawing.Scene.Borrow())
+        {
+            DrawingSceneEntry2D tile = Assert.Single(((IDrawingSceneSource2D)read).Entries, entry => entry.LocalGeometryBounds is not null);
+            first = tile.Content;
+            firstNode = tile.Node;
+            Assert.Throws<InvalidOperationException>(() => drawing.Update());
+        }
+
+        map.Pan(new(8, 4));
+        await UpdateSceneAsync(drawing);
+        Assert.Equal(1, drawing.ContentBuilds);
+        map.SetCamera(new(90, 66.51326044311186, 1));
+        await UpdateSceneAsync(drawing);
+        Assert.Equal(2, drawing.RetainedTiles);
+        using (DrawingSceneReadLease2D read = drawing.Scene.Borrow())
+        {
+            Assert.False(Assert.Single(((IDrawingSceneSource2D)read).Entries, entry => entry.Node == firstNode).Visible);
+        }
+
+        map.SetCamera(new(-90, 66.51326044311186, 1));
+        await UpdateSceneAsync(drawing);
+        Assert.Equal(2, drawing.ContentBuilds);
+        using (DrawingSceneReadLease2D read = drawing.Scene.Borrow())
+        {
+            DrawingSceneEntry2D returned = Assert.Single(((IDrawingSceneSource2D)read).Entries, entry => entry.Node == firstNode);
+            Assert.True(returned.Visible);
+            Assert.Same(first, returned.Content);
+        }
+
+        map.SetCamera(map.Camera with { Zoom = 1.25 });
+        await UpdateSceneAsync(drawing);
+        Assert.True(drawing.ContentBuilds > 2);
+        Assert.InRange(drawing.RetainedCpuBytes, 1, drawing.MaxCpuBytes);
+    }
+
+    /// <summary>Camera movement changes placement while immutable tile-local paths remain shared.</summary>
+    /// <returns>The deterministic path identity and zoom invalidation checks.</returns>
+    [Fact]
+    public async Task PanReusesLocalPathsAndZoomInvalidatesAsync()
+    {
+        await using var memory = new MemoryManager();
+        await using var manager = new ResourceManager("path-reuse", new Source(), [new Stage(false)], memory, new Runtime());
+        await using var map = new MapSession(manager, new Tiles(1, 2), Style(false), new(), [new(1, 0, 0)]);
+        map.SetViewport(new(128, 128));
+        map.SetCamera(new(-90, 66.51326044311186, 1));
+        await AdoptCountAsync(map, 1);
+        FillPathCommand2D first = Assert.Single(Record(map).Commands.OfType<FillPathCommand2D>());
+        map.Pan(new(8, 4));
+        FillPathCommand2D moved = Assert.Single(Record(map).Commands.OfType<FillPathCommand2D>());
+        Assert.Same(first.Path, moved.Path);
+        Assert.NotEqual(first.State.Transform, moved.State.Transform);
+        Assert.True((moved.Path.OptimizationHints & PathOptimizationHints2D.ReuseGeometry) != 0);
+        map.SetCamera(map.Camera with { Zoom = 1.25 });
+        FillPathCommand2D zoomed = Assert.Single(Record(map).Commands.OfType<FillPathCommand2D>());
+        Assert.NotSame(first.Path, zoomed.Path);
+    }
+
     /// <summary>Finite known IDs are selected before I/O, with exact viewport boundaries and integer source zoom.</summary>
     /// <returns>The deterministic movement and acquisition checks.</returns>
     [Fact]
@@ -263,6 +336,8 @@ public sealed class MapRecordingTests
     {
         internal int Builds { get; private set; }
 
+        internal int Releases { get; private set; }
+
         public ValueTask<MapTileContent> BuildAsync(ResourceBuildContext context, CancellationToken cancellationToken)
         {
             Builds++;
@@ -273,7 +348,11 @@ public sealed class MapRecordingTests
             return ValueTask.FromResult(new MapTileContent([new("water", 1024, water), new("roads", 1024, ineligible), new("poi", 1024, [new MapTileFeature(2, MapGeometryType.Point, [new(seam ? [new(0, 512), new(1024, 512), new(-1, 512)] : [new(512, 512), new(520, 512)], false)], [new("name", labelValue ?? "東京")])])], "v1", 65536, 65536));
         }
 
-        public ValueTask ReleaseAsync(MapTileContent resource) => ValueTask.CompletedTask;
+        public ValueTask ReleaseAsync(MapTileContent resource)
+        {
+            Releases++;
+            return ValueTask.CompletedTask;
+        }
     }
 
     private sealed class Source : IResourceSource
@@ -287,8 +366,24 @@ public sealed class MapRecordingTests
     {
         public IResourceExecutor Executor => this;
 
+        internal int SubmittingThread { get; private set; }
+
+        internal int WorkerThread { get; private set; }
+
         public ValueTask BuildAsync(ResourceBuildContext context, CancellationToken cancellationToken) => context.ExecuteAsync(cancellationToken);
 
         public ValueTask ReleaseAsync(IResourceStage stage, IResourceRuntime runtime, object resource) => stage.ReleaseAsync(resource, runtime);
+
+        public ValueTask StreamAsync(IResourceStreamWork work, CancellationToken cancellationToken)
+        {
+            SubmittingThread = Environment.CurrentManagedThreadId;
+            return new(Task.Run(
+                async () =>
+                {
+                    WorkerThread = Environment.CurrentManagedThreadId;
+                    await work.ExecuteAsync(cancellationToken);
+                },
+                cancellationToken));
+        }
     }
 }

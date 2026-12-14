@@ -11,12 +11,18 @@ public sealed class GraphicsPipelinePass
     internal GraphicsPipelinePass(GraphicsPipelineBuilder owner, string name, Action<GraphicsPipelineContext> record)
     {
         Owner = owner;
+        SessionScope = owner.SessionScope;
+        RendererStorage = owner.RendererStorage;
         Name = name;
         Record = record;
     }
 
     /// <summary>Gets the diagnostic pass name.</summary>
     public string Name { get; }
+
+    internal GraphicsPipelineSessionScope? SessionScope { get; }
+
+    internal GraphicsRendererStorage? RendererStorage { get; }
 
     internal GraphicsPipelinePass? DataDependency { get; set; }
 

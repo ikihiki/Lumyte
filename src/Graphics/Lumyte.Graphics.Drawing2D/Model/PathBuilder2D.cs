@@ -13,6 +13,13 @@ public sealed class PathBuilder2D
     {
     }
 
+    /// <summary>Clears the current contours for reuse without changing previously built paths.</summary>
+    public void Clear()
+    {
+        _segments.Clear();
+        _hasCurrentPoint = false;
+    }
+
     /// <summary>Starts a contour at a finite logical point.</summary>
     /// <param name="point">The new contour start.</param>
     public void MoveTo(Vector2 point)
@@ -140,6 +147,11 @@ public sealed class PathBuilder2D
     /// <summary>Copies the current segments into an independent immutable path.</summary>
     /// <returns>The immutable path.</returns>
     public Path2D Build() => new(_segments);
+
+    /// <summary>Copies the segments into an immutable path with optional workload hints.</summary>
+    /// <param name="optimizationHints">Hints which the renderer may ignore; unknown bits are rejected.</param>
+    /// <returns>The independent immutable path.</returns>
+    public Path2D Build(PathOptimizationHints2D optimizationHints) => new(_segments, optimizationHints);
 
     private void RequireCurrentPoint()
     {

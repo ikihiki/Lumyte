@@ -93,6 +93,7 @@ internal static class ModelValidation2D
             throw new ArgumentOutOfRangeException(name, "Stroke edge softness must be in [0,65536] with finite expanded width.");
         }
 
+        EnumValue(style.MetricSpace, name);
         EnumValue(style.Cap, name);
         EnumValue(style.Join, name);
         Finite(style.MiterLimit, name);

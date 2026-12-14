@@ -10,6 +10,7 @@
     <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.0" />
     <ProjectReference Include="../../../src/Core/Lumyte.Execution/Lumyte.Execution.csproj" />
+    <ProjectReference Include="../../../src/Core/Lumyte.Pipelines.Execution/Lumyte.Pipelines.Execution.csproj" />
     <ProjectReference Include="../../../src/Core/Lumyte.Execution.Generators/Lumyte.Execution.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>

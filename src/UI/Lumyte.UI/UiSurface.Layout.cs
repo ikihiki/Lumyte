@@ -174,5 +174,26 @@ public sealed partial class UiSurface
         }
     }
 
-    private static bool ContainsViewportDeclaration(Compose.Definitions.Widget root) => root.RequiresViewportPreparation || root.ChildCollections.SelectMany(slot => slot).Any(ContainsViewportDeclaration);
+    private static bool ContainsViewportDeclaration(Compose.Definitions.Widget root)
+    {
+        var pending = new Stack<Compose.Definitions.Widget>();
+        pending.Push(root);
+        while (pending.TryPop(out Compose.Definitions.Widget? widget))
+        {
+            if (widget.RequiresViewportPreparation)
+            {
+                return true;
+            }
+
+            foreach (WidgetChildren slot in widget.ChildCollections)
+            {
+                foreach (Compose.Definitions.Widget child in slot)
+                {
+                    pending.Push(child);
+                }
+            }
+        }
+
+        return false;
+    }
 }

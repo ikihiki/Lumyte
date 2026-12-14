@@ -1,0 +1,194 @@
+[
+  {
+    "variant": "full",
+    "phase": "idle-before",
+    "frames": 18,
+    "meanMilliseconds": 284.20606666666663,
+    "completionHz": 3.827700777822572,
+    "recordMilliseconds": 109.60219444444442
+  },
+  {
+    "variant": "full",
+    "phase": "drag",
+    "frames": 7,
+    "meanMilliseconds": 268.3582285714286,
+    "completionHz": 3.710700894501558,
+    "recordMilliseconds": 116.21875714285714
+  },
+  {
+    "variant": "full",
+    "phase": "idle-after",
+    "frames": 18,
+    "meanMilliseconds": 262.01933333333335,
+    "completionHz": 3.8164957883060726,
+    "recordMilliseconds": 87.5625157894737
+  },
+  {
+    "variant": "MapOnly",
+    "phase": "idle-before",
+    "frames": 19,
+    "meanMilliseconds": 260.3969368421053,
+    "completionHz": 3.826868717397736,
+    "recordMilliseconds": 5.013968421052631
+  },
+  {
+    "variant": "MapOnly",
+    "phase": "drag",
+    "frames": 8,
+    "meanMilliseconds": 263.9562625,
+    "completionHz": 3.785002963927678,
+    "recordMilliseconds": 40.0958
+  },
+  {
+    "variant": "MapOnly",
+    "phase": "idle-after",
+    "frames": 18,
+    "meanMilliseconds": 261.3652666666666,
+    "completionHz": 3.824046789416919,
+    "recordMilliseconds": 4.161005263157896
+  },
+  {
+    "variant": "ChromeOnly",
+    "phase": "idle-before",
+    "frames": 20,
+    "meanMilliseconds": 257.255975,
+    "completionHz": 3.874622912521415,
+    "recordMilliseconds": 81.51282
+  },
+  {
+    "variant": "ChromeOnly",
+    "phase": "drag",
+    "frames": 7,
+    "meanMilliseconds": 263.6100285714286,
+    "completionHz": 3.7887195296178415,
+    "recordMilliseconds": 79.44352857142857
+  },
+  {
+    "variant": "ChromeOnly",
+    "phase": "idle-after",
+    "frames": 19,
+    "meanMilliseconds": 259.5517947368421,
+    "completionHz": 3.8514879924298575,
+    "recordMilliseconds": 79.406935
+  },
+  {
+    "variant": "Immediate-ChromeOnly",
+    "phase": "idle-before",
+    "frames": 48,
+    "meanMilliseconds": 104.0122895833333,
+    "completionHz": 9.572223639160244,
+    "recordMilliseconds": 80.25819583333333
+  },
+  {
+    "variant": "Immediate-ChromeOnly",
+    "phase": "drag",
+    "frames": 20,
+    "meanMilliseconds": 102.99434,
+    "completionHz": 9.684730421960646,
+    "recordMilliseconds": 79.38046
+  },
+  {
+    "variant": "Immediate-ChromeOnly",
+    "phase": "idle-after",
+    "frames": 47,
+    "meanMilliseconds": 105.3775489361702,
+    "completionHz": 9.458380053789808,
+    "recordMilliseconds": 81.71374999999999
+  },
+  {
+    "variant": "Immediate-full",
+    "phase": "idle-before",
+    "frames": 23,
+    "meanMilliseconds": 219.82543043478262,
+    "completionHz": 5.131529617777783,
+    "recordMilliseconds": 106.93988260869563
+  },
+  {
+    "variant": "Immediate-full",
+    "phase": "drag",
+    "frames": 7,
+    "meanMilliseconds": 283.59071428571434,
+    "completionHz": 3.462950812708383,
+    "recordMilliseconds": 130.1746857142857
+  },
+  {
+    "variant": "Immediate-full",
+    "phase": "idle-after",
+    "frames": 39,
+    "meanMilliseconds": 123.45003846153845,
+    "completionHz": 8.149876398545599,
+    "recordMilliseconds": 86.22404
+  },
+  {
+    "variant": "cached-Fifo-full",
+    "phase": "idle-before",
+    "frames": 19,
+    "meanMilliseconds": 256.40258421052636,
+    "completionHz": 3.864388392158735,
+    "recordMilliseconds": 3.8882526315789483
+  },
+  {
+    "variant": "cached-Fifo-full",
+    "phase": "drag",
+    "frames": 8,
+    "meanMilliseconds": 260.6964375,
+    "completionHz": 3.811518037246808,
+    "recordMilliseconds": 33.853350000000006
+  },
+  {
+    "variant": "cached-Fifo-full",
+    "phase": "idle-after",
+    "frames": 18,
+    "meanMilliseconds": 260.9056,
+    "completionHz": 3.831133203678771,
+    "recordMilliseconds": 5.082600000000001
+  },
+  {
+    "variant": "cached-Immediate-full",
+    "phase": "idle-before",
+    "frames": 210,
+    "meanMilliseconds": 23.208525238095227,
+    "completionHz": 49.4732249604587,
+    "recordMilliseconds": 5.804370952380955
+  },
+  {
+    "variant": "cached-Immediate-full",
+    "phase": "drag",
+    "frames": 32,
+    "meanMilliseconds": 62.32629687500001,
+    "completionHz": 15.488017695110178,
+    "recordMilliseconds": 31.24904375
+  },
+  {
+    "variant": "cached-Immediate-full",
+    "phase": "idle-after",
+    "frames": 267,
+    "meanMilliseconds": 18.44400674157304,
+    "completionHz": 54.04452350386168,
+    "recordMilliseconds": 3.360179477611939
+  },
+  {
+    "variant": "cached-Immediate-ChromeOnly",
+    "phase": "idle-before",
+    "frames": 300,
+    "meanMilliseconds": 12.982724,
+    "completionHz": 60.004065425944475,
+    "recordMilliseconds": 2.9965393333333314
+  },
+  {
+    "variant": "cached-Immediate-ChromeOnly",
+    "phase": "drag",
+    "frames": 121,
+    "meanMilliseconds": 12.450542975206607,
+    "completionHz": 60.00825413535632,
+    "recordMilliseconds": 1.5558553719008261
+  },
+  {
+    "variant": "cached-Immediate-ChromeOnly",
+    "phase": "idle-after",
+    "frames": 301,
+    "meanMilliseconds": 12.472839534883727,
+    "completionHz": 60.00580256110766,
+    "recordMilliseconds": 1.546490365448506
+  }
+]

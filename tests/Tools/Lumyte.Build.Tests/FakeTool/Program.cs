@@ -32,8 +32,23 @@ internal static class Program
         File.WriteAllText(Path.Combine(log, tool + ".json"), record);
         File.AppendAllText(Path.Combine(log, tool + ".jsonl"), record + "\n");
 
+        if (tool == "cargo" && args.Contains("fetch", StringComparer.Ordinal))
+        {
+            return 0;
+        }
+
         if (tool == "dotnet")
         {
+            if (args.SequenceEqual(["workload", "--version"]) && Environment.GetEnvironmentVariable("LUMYTE_TEST_WORKLOAD_VERSION") is string workloadVersion)
+            {
+                Console.WriteLine(workloadVersion);
+            }
+
+            if (args.SequenceEqual(["workload", "list"]) && Environment.GetEnvironmentVariable("LUMYTE_TEST_WASM_INSTALLED") == "1")
+            {
+                Console.WriteLine("wasm-tools  10.0.403  SDK 10.0.403");
+            }
+
             string? failingCommand = Environment.GetEnvironmentVariable("LUMYTE_TEST_DOTNET_FAIL_COMMAND");
             if ((failingCommand is null || args.FirstOrDefault() == failingCommand) &&
                 int.TryParse(Environment.GetEnvironmentVariable("LUMYTE_TEST_DOTNET_EXIT"), out int dotnetExitCode))

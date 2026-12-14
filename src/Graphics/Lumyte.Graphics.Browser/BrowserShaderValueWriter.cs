@@ -55,7 +55,7 @@ internal ref struct BrowserShaderValueWriter : IShaderValueWriter
     public void WriteReference<T>(IGpuRef<T>? reference)
     {
         ValidateWrite(16);
-        if (reference is not GpuReference<T> dependency)
+        if (ScopedGpuReference<T>.Unwrap(reference) is not GpuReference<T> dependency)
         {
             throw new ArgumentException("A shader reference must originate from an argument table.", nameof(reference));
         }
