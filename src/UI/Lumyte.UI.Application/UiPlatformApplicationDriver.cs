@@ -42,6 +42,8 @@ internal abstract class UiPlatformApplicationDriver : UiApplicationDriver, IUiNa
 
     internal override bool SupportsVisuals => true;
 
+    internal override bool SupportsImageLayers => true;
+
     internal override bool SupportsScreenshots => true;
 
     internal override IWindowInputSource? InputSource => _map;
@@ -345,6 +347,9 @@ internal abstract class UiPlatformApplicationDriver : UiApplicationDriver, IUiNa
     {
         var window = (Window)target;
         ulong epoch = _lease?.State.Epoch ?? 0;
+
+        // Capture per-element images with the same UI snapshot, before yielding to the driver.
+        using UiImageLayerRenderer.Frame? layers = CaptureImageLayers(window);
         UiApplicationProfiling.Key captureKey = window.ProfileKey;
         UiVisualSnapshot[] visuals = window.Source.RecordedVisuals();
         IDisposable[] visualLeases = visuals.Select(visual => visual.Retain()).ToArray();
@@ -441,9 +446,15 @@ internal abstract class UiPlatformApplicationDriver : UiApplicationDriver, IUiNa
             SurfaceStatus status;
             try
             {
-                status = await _presenter!.DrawAsync(window.Swapchain, scene, window.Source.SourceId, crops.Count == 0 ? null : CompleteCapture, visuals, submitted: flight.Submitted, attempt: 1);
+                if (layers is null)
+                {
+                    await window.ReleaseInactiveLayersAsync();
+                }
+
+                bool pipeline = window.Owned && Application.Options.MaximumFramesInFlight > 1 && SupportsFrameOverlap(_device!);
+                status = await _presenter!.DrawAsync(window.Swapchain, scene, window.Source.SourceId, crops.Count == 0 ? null : CompleteCapture, visuals, submitted: flight.Submitted, attempt: 1, allowNextFrame: pipeline ? window.Source.AllowNextFrame : null, layers: layers);
             }
-            catch (NotSupportedException error) when (crops.Count != 0)
+            catch (NotSupportedException error) when (crops.Count != 0 && layers is not { PreparationStarted: true })
             {
                 foreach (Capture capture in crops.Keys)
                 {
@@ -451,7 +462,7 @@ internal abstract class UiPlatformApplicationDriver : UiApplicationDriver, IUiNa
                     capture.Completion.TrySetException(error);
                 }
 
-                status = await _presenter!.DrawAsync(window.Swapchain, scene, window.Source.SourceId, visuals: visuals, submitted: flight.Submitted, attempt: 2);
+                status = await _presenter!.DrawAsync(window.Swapchain, scene, window.Source.SourceId, visuals: visuals, submitted: flight.Submitted, attempt: 2, layers: layers);
             }
 
             await flight.ResumeAsync();
@@ -544,15 +555,8 @@ internal abstract class UiPlatformApplicationDriver : UiApplicationDriver, IUiNa
 
     internal override async ValueTask PrepareCandidateAsync(UiDriverWindow window, DrawingSnapshot2D commands, CancellationToken cancellationToken)
     {
-        await _renderGate.WaitAsync(cancellationToken);
-        try
-        {
-            await _presenter!.PrepareCandidateAsync(commands, (uint)Math.Max(1, window.NativeWindow!.State.PixelSize.Width), (uint)Math.Max(1, window.NativeWindow.State.PixelSize.Height));
-        }
-        finally
-        {
-            _renderGate.Release();
-        }
+        using UiFrameSubmissionQueue.Flight flight = await _framesInFlight.EnterAsync(cancellationToken);
+        await _presenter!.PrepareCandidateAsync(commands, (uint)Math.Max(1, window.NativeWindow!.State.PixelSize.Width), (uint)Math.Max(1, window.NativeWindow.State.PixelSize.Height));
     }
 
     internal override async ValueTask DrainWindowAsync(UiDriverWindow window)
@@ -658,6 +662,8 @@ internal abstract class UiPlatformApplicationDriver : UiApplicationDriver, IUiNa
     protected virtual ValueTask<ITextInputService?> CreateTextServiceAsync(IPlatform platform, CancellationToken cancellationToken) => ValueTask.FromResult<ITextInputService?>(null);
 
     protected virtual bool IsTargetConnected(IWindow window) => true;
+
+    protected virtual bool SupportsFrameOverlap(IGraphicDevice device) => false;
 
     protected abstract IGraphicsSurface CreateGraphicsSurface(IGraphicDevice device, IWindow window);
 
@@ -772,6 +778,24 @@ internal abstract class UiPlatformApplicationDriver : UiApplicationDriver, IUiNa
         _sources[window.PresentationSource.SourceId] = window.NativeWindow!;
     }
 
+    private UiImageLayerRenderer.Frame? CaptureImageLayers(Window window)
+    {
+        if (_faulted || _lease is not { IsUsable: true } || _device is null || !Drawable(window))
+        {
+            return null;
+        }
+
+        try
+        {
+            return window.CaptureLayers(_device);
+        }
+        catch when (_lease.IsUsable == false)
+        {
+            // Join the existing recovery path under the submission gate.
+            return null;
+        }
+    }
+
     private async Task RecoverAsync()
     {
         try
@@ -832,6 +856,8 @@ internal abstract class UiPlatformApplicationDriver : UiApplicationDriver, IUiNa
         private IDisposable? _retention;
         private UiWindowSourceSnapshot? _previous;
         private ulong _revision;
+
+        private UiImageLayerRenderer? _layers;
 
         internal Window(UiPlatformApplicationDriver driver, string key, IWindow native, bool owned, WindowNode? node)
             : base(key)
@@ -896,8 +922,24 @@ internal abstract class UiPlatformApplicationDriver : UiApplicationDriver, IUiNa
             _retention = null;
         }
 
+        internal UiImageLayerRenderer.Frame? CaptureLayers(IGraphicDevice device) => Source.RecordedLayers.Count == 0
+            ? null
+            : (_layers ??= new UiImageLayerRenderer(device)).Capture(Source.RecordedLayers);
+
+        internal async ValueTask ReleaseInactiveLayersAsync()
+        {
+            if (_layers is not null)
+            {
+                await _layers.DrainAsync();
+                _layers.Dispose();
+                _layers = null;
+            }
+        }
+
         internal void DisposeGraphics()
         {
+            _layers?.Dispose();
+            _layers = null;
             Swapchain?.Dispose();
             Swapchain = null;
             Graphics?.Dispose();

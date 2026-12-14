@@ -6,13 +6,13 @@ internal sealed class UiFrameSubmissionQueue(SemaphoreSlim submissionGate, int m
     private int _slotsHeld;
     private int _gatesHeld;
 
-    internal async ValueTask<Flight> EnterAsync()
+    internal async ValueTask<Flight> EnterAsync(CancellationToken cancellationToken = default)
     {
         using (UiApplicationProfiling.Scope? profile = UiApplicationProfiling.Begin(17))
         {
             try
             {
-                await _slots.WaitAsync();
+                await _slots.WaitAsync(cancellationToken);
             }
             catch (Exception error)
             {
@@ -28,7 +28,7 @@ internal sealed class UiFrameSubmissionQueue(SemaphoreSlim submissionGate, int m
             using UiApplicationProfiling.Scope? profile = UiApplicationProfiling.Begin(18);
             try
             {
-                await submissionGate.WaitAsync();
+                await submissionGate.WaitAsync(cancellationToken);
                 Interlocked.Increment(ref _gatesHeld);
                 profile?.Counter(17, Volatile.Read(ref _gatesHeld));
                 profile?.Dispose();

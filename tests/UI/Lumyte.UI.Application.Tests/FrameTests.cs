@@ -1,4 +1,5 @@
 using Lumyte.Graphics.Abstractions;
+using Lumyte.Graphics.Pipelines;
 using Xunit;
 
 namespace Lumyte.UI.Application.Tests;
@@ -6,6 +7,29 @@ namespace Lumyte.UI.Application.Tests;
 /// <summary>Checks the actual presenter frame owner retains GPU resources when explicit waits fail.</summary>
 public sealed class FrameTests
 {
+    /// <summary>Checks a failed drain or device retirement cannot authorize reuse of the old swapchain.</summary>
+    /// <param name="retired">Whether the previous device was retired.</param>
+    /// <returns>The verification.</returns>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FailedImageReturnBlocksFollowingAcquireAsync(bool retired)
+    {
+        var frame = new UiHostPresenter.Frame(Guid.NewGuid()) { Image = new Image { Failures = 1 } };
+        Task nextAcquire = frame.WaitForImageReturnAsync().AsTask();
+        await Assert.ThrowsAsync<ArithmeticException>(() => frame.DrainAsync().AsTask());
+        if (retired)
+        {
+            frame.ConfirmDeviceRetirement();
+            frame.Dispose();
+        }
+
+        frame.Finished.SetResult();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => nextAcquire);
+        await frame.DrainAsync();
+        frame.Dispose();
+    }
+
     /// <summary>Checks submission and presentation are independently confirmed and failed waits can be retried.</summary>
     /// <returns>The verification.</returns>
     [Fact]
@@ -164,8 +188,10 @@ public sealed class FrameTests
     {
         var fixture = new RetainedFrameFixture();
         fixture.Record();
-        fixture.Frame.SubmissionAttempted = true;
-        fixture.Commands.Submit();
+        var queue = new RetainedFrameFixture.FailingQueue();
+        Assert.Throws<ArithmeticException>(() => fixture.Frame.Submit(queue, new() { CommandBuffers = [fixture.Commands] }));
+        Assert.Equal(GraphicsSubmissionState.Unknown, fixture.Frame.CompositionState);
+        Assert.Equal(GraphicsSubmissionState.NotSubmitted, fixture.Frame.PreviewState);
         await fixture.Frame.DrainAsync();
         Assert.Throws<InvalidOperationException>(fixture.Frame.Dispose);
         Assert.Empty(fixture.Publications);

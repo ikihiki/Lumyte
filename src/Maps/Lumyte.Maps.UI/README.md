@@ -1,7 +1,36 @@
-# MapViewのUI接続
+# MapView と地図の表示
 
-`MapView`は借用する`MapSession`を必須とする受動的なWidgetです。宣言時にI/Oを開始しません。`MapElement`は既存UIのレイアウト、mount／unmount、ローカルの`OnRecord`、無効化、保持型描画の依存検証hookを使います。レイアウトは論理viewportの需要だけを更新するため、content側で`Advance`を呼んでください。
+`MapView` は呼び出し側が所有する `MapSession` を借ります。宣言時に I/O は始まりません。アプリケーションは所有スレッドで毎フレーム `map.Advance()` を呼び、終了時に `BeginStop()` と非同期の破棄を行います。入力、パン、ホイールの基準点、レイアウトによる表示サイズの更新は `MapElement` が担当します。
 
-一つのsessionを同時にmountできるのは一か所です。unmountでは購読と接続を解除しますが、sessionを解放しません。`BeginStop`とGPU完了後の非同期退役はcontentが所有します。同じmount済み識別子でsessionを交換する操作は公開前に拒否します。保持cacheの再利用単位はElementのローカル記録であり、タイル単位のGPU差分更新ではありません。
+```csharp
+var view = new MapView
+{
+    Session = map,
+    Rendering = MapRenderingMode.Tiled,
+    ClipToBounds = true,
+};
+```
 
-この接続部はCanvasのBegin／End、準備、送信、待機、Presentを実行しません。ローカルclipとCanvas状態の復元はsessionの記録処理が担当します。公開アプリAPIとの統合は[sample](../../../samples/Lumyte.Maps.Sample/README.md)、記録のみの試験と実GPU画素試験の区別は[検証手順](../../../tests/Maps/README.md)を参照してください。
+| `Rendering` | 表示方法 |
+|---|---|
+| `Canvas`（既定） | UI の Canvas に地図を記録します。 |
+| `Tiled` | 要素ごとに文字コンテキスト、描画ワーカー、タイル表示領域を持ち、完成した画像を UI の描画順で合成します。画像レイヤーが使えない記録では Canvas に戻ります。 |
+| `External` | 入力と表示サイズだけを管理し、アプリケーションが描画します。従来の `RecordDrawing = false` と同じです。 |
+
+`Tiled` では UI ホストがフレームの取得、送信通知、GPU が読み終えた画像の返却を行います。アプリケーションで同じセッションに別の `MapTileViewport` を接続する必要はありません。既定の図形描画は GPU 走査線です。タイルの予算と描画部品を変えるには `MapView` の初期化時に以下のように設定します。
+
+```csharp
+TileLayer = new MapTileLayerOptions
+{
+    Viewport = new() { RetentionRadius = 4 },
+    CreatePipeline = () => new DrawingPipelineBuilder2D()
+        .Use(DrawingPipelineComponents2D.Standard)
+        .UsePreparedContent(),
+},
+```
+
+描画部品は `Lumyte.Graphics.Drawing2D.RenderGraph` にあります。設定を変更するとレイヤーを作り直すため、再構築のたびに変わるデリゲートを渡すのは避けてください。`FrameCompleted` では完了後の統計を取得できます。画像は含みません。
+
+同じセッションを同時に表示できるのは一か所です。複数の地図には個別のセッションを渡してください。マウント中にセッションを交換する場合は要素の識別子も変更します。取り外すと購読と表示先の接続が解除され、古いフレームの読み取り中でも別の表示先に接続できます。セッションの所有権は呼び出し側に残ります。
+
+[タイルの準備と予算](../Lumyte.Maps/README.md#タイル単位の準備と表示) ／ [サンプル](../../../samples/Lumyte.Maps.Sample/README.md) ／ [検証手順](../../../tests/Maps/README.md)

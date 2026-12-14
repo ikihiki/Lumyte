@@ -30,7 +30,7 @@ internal sealed class FillMethodDesktopPreview(IGraphicDevice device, FillMethod
         _renderer?.Dispose();
     }
 
-    public async Task DrawAsync(DrawingSnapshot2D scene, RenderTarget2D target, TextureBarrierDesc attachmentBarrier)
+    public async ValueTask<UiPreviewSubmit?> PrepareAsync(DrawingSnapshot2D scene, RenderTarget2D target, TextureBarrierDesc attachmentBarrier)
     {
         IGraphicsTexture texture = target.View.Texture;
         var description = new TextureDesc { Width = texture.Width, Height = texture.Height, Format = texture.Format, Usage = TextureUsage.RenderAttachment | TextureUsage.CopySource };
@@ -89,7 +89,7 @@ internal sealed class FillMethodDesktopPreview(IGraphicDevice device, FillMethod
                 ProfileEvents.Log.Frame(JsonSerializer.Serialize(new { changed, changeReason = _placements.ChangeReason, placementMilliseconds, progressive = true, frame = progressive with { Pixels = [] } }));
             }
 
-            return;
+            return null;
         }
 
         FillMethodFrame2D frame = await _renderer!.RenderToTargetAsync(drawing, target.View, attachmentBarrier, DrawingProgram2D.Linear(target.ClearColor));
@@ -98,6 +98,8 @@ internal sealed class FillMethodDesktopPreview(IGraphicDevice device, FillMethod
         {
             ProfileEvents.Log.Frame(JsonSerializer.Serialize(new { changed, changeReason = _placements.ChangeReason, placementMilliseconds, frame.PrepareMilliseconds, frame.RecordMilliseconds, frame.SubmitWaitMilliseconds, frame.FrameMilliseconds, frame.UploadBytes, frame.GeometryCount, frame.Candidates, frame.Preparation }));
         }
+
+        return null;
     }
 
     internal static async Task WaitForSettledAsync(CancellationToken cancellationToken)

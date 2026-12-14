@@ -17,7 +17,7 @@ internal sealed class StrokeMethodDesktopPreview(IGraphicDevice device, StrokeRe
 
     public void Dispose() => _renderer?.Dispose();
 
-    public async Task DrawAsync(DrawingSnapshot2D scene, RenderTarget2D target, TextureBarrierDesc attachmentBarrier)
+    public async ValueTask<UiPreviewSubmit?> PrepareAsync(DrawingSnapshot2D scene, RenderTarget2D target, TextureBarrierDesc attachmentBarrier)
     {
         IGraphicsTexture texture = target.View.Texture;
         var description = new TextureDesc { Width = texture.Width, Height = texture.Height, Format = texture.Format, Usage = TextureUsage.RenderAttachment | TextureUsage.CopySource };
@@ -52,6 +52,8 @@ internal sealed class StrokeMethodDesktopPreview(IGraphicDevice device, StrokeRe
             commands.Dispose();
             _renderer.CompleteFrame(submission);
         }
+
+        return null;
     }
 
     private static DrawList2D Flatten(IReadOnlyList<DrawingSceneEntry2D> entries)

@@ -73,6 +73,8 @@ internal sealed class DesktopDriver : UiPlatformApplicationDriver
         return ValueTask.FromResult(text);
     }
 
+    protected override bool SupportsFrameOverlap(IGraphicDevice device) => device.Caps.SupportsFrameOverlap;
+
     protected override IGraphicsSurface CreateGraphicsSurface(IGraphicDevice device, IWindow window)
     {
         return (device, window) switch

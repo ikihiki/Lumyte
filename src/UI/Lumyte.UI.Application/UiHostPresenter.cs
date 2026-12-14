@@ -1,6 +1,7 @@
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Drawing2D.DependencyInjection;
+using Lumyte.Graphics.Pipelines;
 using Lumyte.Mathematics.Colors;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -118,12 +119,23 @@ internal sealed partial class UiHostPresenter : IDisposable
         }
     }
 
-    internal async Task<SurfaceStatus> DrawAsync(IGraphicsSwapchain swapchain, DrawingSnapshot2D scene, Guid owner, Action<UiFramePixels>? capture = null, IReadOnlyList<UiVisualSnapshot>? visuals = null, Action? submitted = null, int attempt = 1)
+    internal async Task<SurfaceStatus> DrawAsync(IGraphicsSwapchain swapchain, DrawingSnapshot2D scene, Guid owner, Action<UiFramePixels>? capture = null, IReadOnlyList<UiVisualSnapshot>? visuals = null, Action? submitted = null, int attempt = 1, Action? allowNextFrame = null, IUiDrawingPreview? layers = null)
     {
+        IUiDrawingPreview? previewRenderer = layers ?? _preview;
         using UiApplicationProfiling.Scope? profile = UiApplicationProfiling.Begin(8);
         try
         {
             var frame = new Frame(owner);
+            Frame? previous = null;
+            foreach (Frame pending in _frames)
+            {
+                if (pending.Owner == owner && pending.Image is not null)
+                {
+                    previous = pending;
+                    break;
+                }
+            }
+
             if (visuals is not null)
             {
                 foreach (UiVisualSnapshot visual in visuals)
@@ -177,15 +189,28 @@ internal sealed partial class UiHostPresenter : IDisposable
                 }
 
                 IGraphicsTextureView targetView = intermediate.View;
+                UiPreviewSubmit? submitPreview = null;
                 var drawingTarget = new RenderTarget2D { View = targetView, PixelScale = 1, LoadOp = AttachmentLoadOp.Clear, ClearColor = _background };
-                if (_preview is null)
+                if (previewRenderer is null)
                 {
                     frame.Retained = await _renderer.PrepareAsync(scene, drawingTarget);
                 }
                 else
                 {
-                    await _preview.DrawAsync(scene, drawingTarget, intermediate.ColorAttachmentBarrier);
-                    intermediate.State = TextureState.ColorAttachment;
+                    submitPreview = await previewRenderer.PrepareAsync(scene, drawingTarget, intermediate.ColorAttachmentBarrier);
+                    if (submitPreview is not null && !_device.Caps.SupportsOrderedPresentation)
+                    {
+                        // Complete all asynchronous work before acquiring a short-lived surface image.
+                        // Use the same queue tracking and retention rules as the ordered path.
+                        await frame.SubmitPreviewAsync(submitPreview);
+                        await frame.DrainAsync();
+                        submitPreview = null;
+                    }
+
+                    if (submitPreview is null)
+                    {
+                        intermediate.State = TextureState.ColorAttachment;
+                    }
                 }
 
                 IArgumentTable table = frame.Own(_device.CreateArgumentTable(new() { TextureCapacity = 1, SamplerCapacity = 1 }));
@@ -205,6 +230,14 @@ internal sealed partial class UiHostPresenter : IDisposable
 
                 prepareProfile?.Dispose();
                 activeProfile = null;
+
+                // The new intermediate, drawing and bindings are private to this flight.
+                // Only the swapchain image is exclusive. Its release does not require the submission gate.
+                if (previous is not null)
+                {
+                    await previous.WaitForImageReturnAsync();
+                }
+
                 SurfaceAcquireResult result;
                 using (UiApplicationProfiling.Scope? acquireProfile = UiApplicationProfiling.Begin(10))
                 {
@@ -299,12 +332,20 @@ internal sealed partial class UiHostPresenter : IDisposable
                 recordProfile?.Counter(13, drawCalls);
                 recordProfile?.Dispose();
                 activeProfile = null;
+
+                // No image acquisition or GPU wait between these submissions. The initial
+                // ColorAttachment -> Sampled barrier makes preview writes visible to composition.
+                if (submitPreview is not null)
+                {
+                    await frame.SubmitPreviewAsync(submitPreview);
+                    intermediate.State = TextureState.ColorAttachment;
+                }
+
                 using (UiApplicationProfiling.Scope? submitProfile = UiApplicationProfiling.Begin(12))
                 {
                     try
                     {
-                        frame.SubmissionAttempted = true;
-                        frame.Submission = _device.Queue.Submit(new QueueSubmitDesc() { CommandBuffers = [commands], WaitSemaphores = [new() { Semaphore = acquired, Stages = PipelineStage.AllCommands }], SignalSemaphores = [rendered] });
+                        frame.Submit(_device.Queue, new() { CommandBuffers = [commands], WaitSemaphores = [new() { Semaphore = acquired, Stages = PipelineStage.AllCommands }], SignalSemaphores = [rendered] });
                         submitProfile?.Counter(12, 1);
                     }
                     catch (Exception error)
@@ -337,7 +378,13 @@ internal sealed partial class UiHostPresenter : IDisposable
                     status = SurfaceStatus.Suboptimal;
                 }
 
+                previewRenderer?.OnFrameSubmitted();
                 submitted?.Invoke();
+                if (status == SurfaceStatus.Success && capture is null)
+                {
+                    allowNextFrame?.Invoke();
+                }
+
                 await frame.DrainAsync();
                 if (frame.IsRetired)
                 {
@@ -539,6 +586,7 @@ internal sealed partial class UiHostPresenter : IDisposable
                     }
                 }
 
+                await frame.DrainAsync();
                 frame.Dispose();
                 _frames.Remove(frame);
             }
@@ -585,6 +633,7 @@ internal sealed partial class UiHostPresenter : IDisposable
         private readonly CancellationTokenSource _retirement = new();
         private bool _submitted;
         private bool _released;
+        private bool _compositionAttempted;
         private bool _retired;
         private bool _resourcesReleased;
 
@@ -602,13 +651,18 @@ internal sealed partial class UiHostPresenter : IDisposable
 
         internal IGraphicsSubmission? Submission { get; set; }
 
+        internal Task? PreviewCompletion { get; set; }
+
         internal IDisposable? ImageResources { get; set; }
 
         internal PreparedDrawingFrame2D? Retained { get; set; }
 
         internal bool RetainedRecorded { get; set; }
 
-        internal bool SubmissionAttempted { get; set; }
+        internal GraphicsSubmissionState PreviewState { get; private set; }
+
+        internal GraphicsSubmissionState CompositionState => Submission is not null ? GraphicsSubmissionState.Accepted
+            : _compositionAttempted ? GraphicsSubmissionState.Unknown : GraphicsSubmissionState.NotSubmitted;
 
         internal UiIntermediateTexturePool.Entry? Intermediate { get; set; }
 
@@ -617,7 +671,8 @@ internal sealed partial class UiHostPresenter : IDisposable
             using UiApplicationProfiling.Scope? profile = UiApplicationProfiling.Begin(16, ProfileKey);
             try
             {
-                if (!_retired && ((SubmissionAttempted && Submission is null) || (Submission is not null && !_submitted) || (Image is not null && !_released)))
+                bool uncertain = PreviewState == GraphicsSubmissionState.Unknown || CompositionState == GraphicsSubmissionState.Unknown;
+                if (PreviewCompletion is not null || (!_retired && (uncertain || (Submission is not null && !_submitted) || (Image is not null && !_released))))
                 {
                     throw new InvalidOperationException("Confirm submission and presentation completion before releasing frame resources.");
                 }
@@ -656,7 +711,7 @@ internal sealed partial class UiHostPresenter : IDisposable
                     ImageResources = null;
                     Submission?.Dispose();
                     Submission = null;
-                    SubmissionAttempted = false;
+                    _compositionAttempted = false;
                     Image?.Dispose();
                     Image = null;
                     Intermediate?.Release();
@@ -681,6 +736,34 @@ internal sealed partial class UiHostPresenter : IDisposable
             }
         }
 
+        internal async ValueTask SubmitPreviewAsync(UiPreviewSubmit submit)
+        {
+            var attempt = new GraphicsSubmissionAttempt();
+            try
+            {
+                UiPreviewSubmission preview = await submit(attempt);
+                PreviewCompletion = preview.Completion ?? throw new InvalidOperationException("Missing preview completion.");
+            }
+            catch
+            {
+                // Recording and compilation can fail before the queue sees this target.
+                // If the caller failed after acceptance, drain the actual receipt instead.
+                PreviewCompletion = attempt.Submission?.Completion;
+                throw;
+            }
+            finally
+            {
+                PreviewState = attempt.State;
+            }
+        }
+
+        [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(Submission))]
+        internal void Submit(IGraphicsQueue queue, QueueSubmitDesc description)
+        {
+            _compositionAttempted = true;
+            Submission = queue.Submit(description);
+        }
+
         internal void ConfirmDeviceRetirement()
         {
             if (_retired)
@@ -701,15 +784,24 @@ internal sealed partial class UiHostPresenter : IDisposable
             return resource;
         }
 
+        internal async ValueTask WaitForImageReturnAsync()
+        {
+            await Finished.Task;
+            if (!_resourcesReleased || _retired)
+            {
+                throw new InvalidOperationException("The previous swapchain image was not returned to this device generation.");
+            }
+        }
+
         internal async ValueTask DrainAsync()
         {
-            if (_retired)
-            {
-                return;
-            }
-
             try
             {
+                if (_retired)
+                {
+                    return;
+                }
+
                 if (!_submitted && Submission is { } submission)
                 {
                     using (UiApplicationProfiling.Scope? waitProfile = UiApplicationProfiling.Begin(14, ProfileKey))
@@ -754,6 +846,35 @@ internal sealed partial class UiHostPresenter : IDisposable
             {
                 Intermediate?.Discard();
                 throw;
+            }
+            finally
+            {
+                // The preview may be the only submitted work if the UI submission fails.
+                // In the normal path its completion runs concurrently with the presentation waits.
+                if (PreviewCompletion is { } preview)
+                {
+                    try
+                    {
+                        await preview;
+                        PreviewCompletion = null;
+                    }
+                    catch when (_retired)
+                    {
+                        PreviewCompletion = null;
+                    }
+                    catch
+                    {
+                        Intermediate?.Discard();
+                        if (_submitted)
+                        {
+                            // The later same-queue fence proves the preview no longer uses this image.
+                            // Report the failure once, then allow the discarded target to be destroyed.
+                            PreviewCompletion = null;
+                        }
+
+                        throw;
+                    }
+                }
             }
         }
     }
