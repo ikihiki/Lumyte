@@ -5,7 +5,7 @@
 起動前に `LUMYTE_UI_GRAPHICS_BACKEND` を指定すると同じ UI の描画先を変更できます。値の大文字と小文字は区別されます。
 
 | 設定値 | Windows | Linux X11 |
-|---|---|---|
+| --- | --- | --- |
 | `Wgpu`（既定） | HWND | Xlib |
 | `Vulkan` | Win32 surface | Xlib surface |
 | `Direct3D12` | HWND | 非対応 |

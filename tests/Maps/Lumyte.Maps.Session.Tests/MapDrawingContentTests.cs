@@ -101,13 +101,18 @@ public sealed class MapDrawingContentTests
             [new(0, 0, 0)]);
         map.SetViewport(new(128, 128));
         await AdoptAsync(map);
-        map.Advance();
-        Assert.Equal(1, map.VirtualContentBuilds);
-        Assert.InRange(map.PendingDrawingBuilds, 0, 1);
-        if (map.PendingDrawingBuilds != 0)
+
+        // The viewport may spend an entire advance querying before admitting the build.
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (runtime.Pending == 0)
         {
-            Assert.Empty(Record(map).Commands.OfType<FillPathCommand2D>());
+            map.Advance();
+            await Task.Delay(1, deadline.Token);
         }
+
+        Assert.Equal(1, map.VirtualContentBuilds);
+        Assert.Equal(1, map.PendingDrawingBuilds);
+        Assert.Empty(Record(map).Commands.OfType<FillPathCommand2D>());
 
         for (int index = 0; index < 8; index++)
         {
