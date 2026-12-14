@@ -14,10 +14,12 @@ namespace Lumyte.Maps.Sample;
 internal sealed class OnlineLabelCatalog(ParleyTextEngine2D engine, string family, string schema)
 {
     private readonly object _gate = new();
+    private readonly SortedSet<string> _observedLayers = new(StringComparer.Ordinal);
     private readonly HashSet<(string Layer, string Name)> _seen = [];
     private readonly ConcurrentQueue<(string Layer, string Name)> _pending = new();
     private readonly Dictionary<(string Layer, bool Dense), Dictionary<string, TextLayout2D>> _layouts = [];
     private readonly Dictionary<MapDetail, MapStyle> _styles = [];
+    private MapStyle? _mapLibre;
     private Task<ShapedBatch>? _shaping;
     private int _revision;
     private bool _frozen;
@@ -29,6 +31,17 @@ internal sealed class OnlineLabelCatalog(ParleyTextEngine2D engine, string famil
     internal double ShapingMilliseconds { get; private set; }
 
     internal int PendingNames => _pending.Count + (_shaping is null ? 0 : 1);
+
+    internal string ObservedLayers
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return string.Join(", ", _observedLayers);
+            }
+        }
+    }
 
     internal void Freeze()
     {
@@ -42,7 +55,7 @@ internal sealed class OnlineLabelCatalog(ParleyTextEngine2D engine, string famil
     {
         CatalogName[] names = JsonSerializer.Deserialize<CatalogName[]>(File.ReadAllBytes(path))
             ?? throw new InvalidDataException("The profile catalog must contain a name array.");
-        if (names.Length > 4096 || names.Any(entry => entry.Layer is not ("place" or "poi" or "transportation_name" or "water_name" or "park")
+        if (names.Length > 4096 || names.Any(entry => !IsLabelLayer(entry.Layer)
             || string.IsNullOrWhiteSpace(entry.Name) || entry.Name.Length > 64 || entry.Name.Contains('\n')))
         {
             throw new InvalidDataException("The profile catalog contains unsupported names.");
@@ -102,21 +115,22 @@ internal sealed class OnlineLabelCatalog(ParleyTextEngine2D engine, string famil
     {
         lock (_gate)
         {
-            if (_frozen || UseTileLabels)
-            {
-                return;
-            }
-
             foreach (MapTileLayer layer in content.Layers)
             {
-                if (layer.Name is not ("place" or "poi" or "transportation_name" or "water_name" or "park"))
+                if (layer.Features.Length > 0)
+                {
+                    _observedLayers.Add(layer.Name);
+                }
+
+                if (_frozen || UseTileLabels || !IsLabelLayer(layer.Name))
                 {
                     continue;
                 }
 
                 foreach (MapTileFeature feature in layer.Features)
                 {
-                    string? name = feature.Attributes.FirstOrDefault(attribute => attribute.Name == "name").Value as string;
+                    string attributeName = layer.Name == "housenumber" ? "housenumber" : "name";
+                    string? name = feature.Attributes.FirstOrDefault(attribute => attribute.Name == attributeName).Value as string;
                     if (string.IsNullOrWhiteSpace(name) || name.Length > 64 || name.Contains('\n') || _seen.Count >= 4096 || !_seen.Add((layer.Name, name)))
                     {
                         continue;
@@ -179,7 +193,10 @@ internal sealed class OnlineLabelCatalog(ParleyTextEngine2D engine, string famil
         return style;
     }
 
-    private MapStyle CreateStyle(MapDetail detail)
+    private static bool IsLabelLayer(string layer) =>
+        layer is "place" or "poi" or "transportation_name" or "water_name" or "park" or "aerodrome_label" or "mountain_peak" or "housenumber";
+
+    private static List<MapStyleLayer> GeometryLayers(MapDetail detail)
     {
         var layers = new List<MapStyleLayer>();
         if (detail != MapDetail.Base)
@@ -198,35 +215,61 @@ internal sealed class OnlineLabelCatalog(ParleyTextEngine2D engine, string famil
 
         layers.Add(new("transportation", new(0.72f, 0.68f, 0.62f, 1), new() { Width = 5 }));
         layers.Add(new("transportation", new(1, 0.99f, 0.94f, 1), new() { Width = 3 }));
-        if (detail is MapDetail.Labels or MapDetail.Dense)
-        {
-            bool dense = detail == MapDetail.Dense;
-            MapTileLabelSource? tileLabels = UseTileLabels ? new((layer, name) => ShapeName(layer, name, dense)) : null;
-            AddLabels("place", MapLabelPlacement.Point);
-            AddLabels("water_name", MapLabelPlacement.Point);
-            AddLabels("water_name", MapLabelPlacement.LineCenter);
-            AddLabels("park", MapLabelPlacement.Point);
-            AddLabels("transportation_name", MapLabelPlacement.Point);
-            AddLabels("transportation_name", MapLabelPlacement.AlongLine);
-            AddLabels("poi", MapLabelPlacement.Point);
+        return layers;
+    }
 
-            void AddLabels(string layer, MapLabelPlacement placement)
-            {
-                Vector2 offset = placement == MapLabelPlacement.Point ? new(4, -7) : default;
-                float padding = dense ? 0.5f : 4;
-                float repeat = placement == MapLabelPlacement.AlongLine ? (dense ? 150 : 300) : 0;
-                if (tileLabels is not null)
-                {
-                    layers.Add(MapStyleLayer.Labels(layer, MapLabelStyle.ForTile(tileLabels, offset, placement, avoidCollisions: true, collisionPadding: padding, repeatDistance: repeat)));
-                }
-                else if (_layouts.TryGetValue((layer, dense), out Dictionary<string, TextLayout2D>? layouts))
-                {
-                    layers.Add(MapStyleLayer.Labels(layer, new(layouts, offset: offset, placement: placement, avoidCollisions: true, collisionPadding: padding, repeatDistance: repeat)));
-                }
-            }
+    private MapStyle CreateStyle(MapDetail detail)
+    {
+        MapStyle? imported = detail == MapDetail.MapLibre ? _mapLibre ??= MapLibreStyle.Parse(TokyoStyle.Json, schema, "tokyo-v8", "openmaptiles") : null;
+        List<MapStyleLayer> layers = imported?.Layers.ToList() ?? GeometryLayers(detail);
+        if (detail is MapDetail.Labels or MapDetail.Dense or MapDetail.MapLibre)
+        {
+            AddLabelLayers(layers, detail);
         }
 
-        return new(schema, $"openfreemap-{detail}-{(UseTileLabels ? 0 : _revision)}", new(0.95f, 0.94f, 0.90f, 1), layers);
+        return new(schema, $"openfreemap-{detail}-{(UseTileLabels ? 0 : _revision)}", imported?.Background ?? new(0.95f, 0.94f, 0.90f, 1), layers);
+    }
+
+    private void AddLabelLayers(List<MapStyleLayer> layers, MapDetail detail)
+    {
+        bool dense = detail is MapDetail.Dense or MapDetail.MapLibre;
+        MapTileLabelSource? tileLabels = UseTileLabels ? new((layer, name) => ShapeName(layer, name, dense)) : null;
+        AddLabels("place", MapLabelPlacement.Point);
+        AddLabels("water_name", MapLabelPlacement.Point);
+        AddLabels("water_name", MapLabelPlacement.LineCenter);
+        AddLabels("park", MapLabelPlacement.Point);
+        if (detail == MapDetail.MapLibre)
+        {
+            AddLabels("park", MapLabelPlacement.PolygonInterior);
+            AddLabels("aerodrome_label", MapLabelPlacement.Point);
+            AddLabels("mountain_peak", MapLabelPlacement.Point);
+            AddLabels("mountain_peak", MapLabelPlacement.LineCenter);
+        }
+
+        AddLabels("transportation_name", MapLabelPlacement.Point);
+        AddLabels("transportation_name", MapLabelPlacement.AlongLine);
+        AddLabels("poi", MapLabelPlacement.Point);
+        if (detail == MapDetail.MapLibre)
+        {
+            AddLabels("housenumber", MapLabelPlacement.Point);
+        }
+
+        void AddLabels(string layer, MapLabelPlacement placement)
+        {
+            Vector2 offset = placement == MapLabelPlacement.Point ? new(4, -7) : default;
+            float padding = dense ? 0.5f : 4;
+            float repeat = placement == MapLabelPlacement.AlongLine ? (dense ? 150 : 300) : 0;
+            string attribute = layer == "housenumber" ? "housenumber" : "name";
+            if (tileLabels is not null)
+            {
+                MapTileLabelSource source = attribute == "name" ? tileLabels : new((key, value) => ShapeName(key, value, dense), attribute);
+                layers.Add(MapStyleLayer.Labels(layer, MapLabelStyle.ForTile(source, offset, placement, avoidCollisions: true, collisionPadding: padding, repeatDistance: repeat)));
+            }
+            else if (_layouts.TryGetValue((layer, dense), out Dictionary<string, TextLayout2D>? layouts))
+            {
+                layers.Add(MapStyleLayer.Labels(layer, new(layouts, attributeName: attribute, offset: offset, placement: placement, avoidCollisions: true, collisionPadding: padding, repeatDistance: repeat)));
+            }
+        }
     }
 
     private ShapedBatch ShapeBatch()

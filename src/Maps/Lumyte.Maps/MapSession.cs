@@ -414,7 +414,8 @@ public sealed partial class MapSession : IAsyncDisposable
     {
         if (style.Layers.Any(layer => !layer.IsBackground && style.SchemaId switch
         {
-            MapTileSchemaIds.OpenMapTilesCartography => layer.SourceLayer is not ("transportation" or "building" or "water" or "landcover" or "landuse" or "park" or "waterway" or "boundary" or "place" or "poi" or "transportation_name" or "water_name"),
+            MapTileSchemaIds.OpenMapTilesCartography => layer.SourceLayer is not ("transportation" or "building" or "water" or "landcover" or "landuse" or "park" or "waterway" or "boundary" or "place" or "poi" or "transportation_name" or "water_name"
+                or "housenumber" or "aerodrome_label" or "aeroway" or "mountain_peak"),
             MapTileSchemaIds.OpenMapTilesBaseGeometry => layer.SourceLayer is not ("transportation" or "water" or "building"),
             _ => false,
         }))

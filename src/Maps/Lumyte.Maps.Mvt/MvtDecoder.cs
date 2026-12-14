@@ -159,7 +159,8 @@ public static class MvtDecoder
             Require(version && extent > 0 && !string.IsNullOrWhiteSpace(name), "Invalid layer name, extent or version.");
             if (schema == MvtSchema.OpenMapTilesCartography)
             {
-                if (name is not ("transportation" or "building" or "water" or "landcover" or "landuse" or "park" or "waterway" or "boundary" or "place" or "poi" or "transportation_name" or "water_name"))
+                if (name is not ("transportation" or "building" or "water" or "landcover" or "landuse" or "park" or "waterway" or "boundary" or "place" or "poi" or "transportation_name" or "water_name"
+                    or "housenumber" or "aerodrome_label" or "aeroway" or "mountain_peak"))
                 {
                     return null;
                 }
@@ -249,9 +250,9 @@ public static class MvtDecoder
             bool validType = schema == MvtSchema.OpenMapTilesCartography
                 ? layer switch
                 {
-                    "transportation" or "boundary" => type is 2 or 3,
-                    "water_name" or "transportation_name" => type is 1 or 2,
-                    "place" or "poi" => type == 1,
+                    "transportation" or "boundary" or "aeroway" => type is 2 or 3,
+                    "water_name" or "transportation_name" or "mountain_peak" => type is 1 or 2,
+                    "place" or "poi" or "housenumber" or "aerodrome_label" => type == 1,
                     "park" => type is 1 or 3,
                     "waterway" => type == 2,
                     _ => type == 3,

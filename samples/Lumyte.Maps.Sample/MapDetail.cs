@@ -6,4 +6,5 @@ internal enum MapDetail
     Geometry,
     Labels,
     Dense,
+    MapLibre,
 }

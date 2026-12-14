@@ -40,6 +40,16 @@ dotnet run --project samples/Lumyte.Maps.Sample -c Release -- desktop --openfree
 
 HTTP sourceの入力cache（128 MiB）、sessionの予約・保持（512 MiB）、記録変換（512 MiB）は別予算です。finite modeでは採用済みタイルを終了まで保持します。ネットワークやTLS、ホストのGPU資源、他のResources資源を含むprocess全体の上限を保証する値ではありません。取得・デコード失敗は `--verify` ではエラーとして報告し、架空の地図を代替表示して成功扱いにはしません。
 
+### 東京駅周辺を MapLibre スタイルで表示
+
+```sh
+dotnet run --project samples/Lumyte.Maps.Sample -c Release -- desktop --openfreemap --font C:/Windows/Fonts/NotoSansJP-VF.ttf --map-detail MapLibre --scene-viewport
+```
+
+`TokyoStyle.cs` に収録した Style v8 JSON を読み込み、OpenFreeMap のベクトルタイルに適用します。主要道路、鉄道、行政界、建物、緑地、水域を描き分け、交通機関や観光施設を点で示します。日本語の地名、道路名、施設名、番地などは既存の Parley とタイル単位のラベル配置を使います。上部の「MapLibre」で従来の表示から切り替えられます。
+
+取得範囲は既存の東京サンプルと同じです。番地、空港施設、空港名、山頂・稜線もタイルに含まれる場合に読み込みます。表示される文字はズームやラベル同士の衝突で変わります。`--verify` で確認すると、取得したタイルで地物が見つかったレイヤー名がログに出ます。
+
 ### 比較用描画方式を実ウィンドウで表示
 
 `--stroke-method` で `CpuTriangles`、`GpuPatches`、`SparseStrips`、`ComputeTiles` を選択できます。最適化済みの比較用rendererへ実画面の描画を接続し、ドラッグとホイールで操作します。

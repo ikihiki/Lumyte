@@ -133,8 +133,11 @@ internal sealed class HttpMapDocumentReader : IAsyncDisposable
                 throw new InvalidDataException("Document counted body capacity exceeded.");
             }
 
+            // CancelAsync marks the source before its linked-token callbacks run.
+            _stop.Token.ThrowIfCancellationRequested();
             linked.Token.ThrowIfCancellationRequested();
             T result = parse(bytes.AsMemory(0, count), uri, linked.Token);
+            _stop.Token.ThrowIfCancellationRequested();
             linked.Token.ThrowIfCancellationRequested();
             return result;
         }

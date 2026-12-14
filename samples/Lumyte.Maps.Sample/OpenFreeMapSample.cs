@@ -118,7 +118,7 @@ internal static class OpenFreeMapSample
                     drawingComparison = args[++index];
                     break;
                 default:
-                    throw new ArgumentException("Use desktop|headless --openfreemap --font <font.ttf> [--map-detail Base|Geometry|Labels|Dense] [--detail-comparison <directory>] [--verify] [--screenshot <output.png>] [--keep-open] [--stroke-method <method> | --fill-method <method>] [--navigation-check <directory>] [--profile-input <output.json>] [--gpu-benchmark <directory>] [--drawing-comparison <directory>] [--fill-map-comparison <directory>].");
+                    throw new ArgumentException("Use desktop|headless --openfreemap --font <font.ttf> [--map-detail Base|Geometry|Labels|Dense|MapLibre] [--detail-comparison <directory>] [--verify] [--screenshot <output.png>] [--keep-open] [--stroke-method <method> | --fill-method <method>] [--navigation-check <directory>] [--profile-input <output.json>] [--gpu-benchmark <directory>] [--drawing-comparison <directory>] [--fill-map-comparison <directory>].");
             }
         }
 
@@ -394,6 +394,7 @@ internal static class OpenFreeMapSample
                     await File.WriteAllBytesAsync(screenshot, png, deadline.Token);
                 }
 
+                Console.WriteLine($"Decoded OpenFreeMap layers: {labels.ObservedLayers}");
                 await app.Dispatcher.InvokeAsync(
                     () =>
                     {
@@ -588,8 +589,8 @@ internal static class OpenFreeMapSample
         public async ValueTask InitializeAsync(UiApplicationWindowContext context, CancellationToken cancellationToken)
         {
             Context = context;
-            Lumyte.UI.Compose.Definitions.Grid controls = Grid(columns: new UiGridTrack[] { new(1, true), new(1, true), new(1, true), new(1, true) }, with: [Grid.Cell(row: 1)]);
-            string[] captions = ["基本", "建物・緑地", "地名・道路名・POI", "高密度ラベル"];
+            string[] captions = ["基本", "建物・緑地", "地名・道路名・POI", "高密度ラベル", "MapLibre"];
+            Lumyte.UI.Compose.Definitions.Grid controls = Grid(columns: Enumerable.Repeat(new UiGridTrack(1, true), captions.Length).ToArray(), with: [Grid.Cell(row: 1)]);
             var buttons = new List<Lumyte.UI.Compose.Definitions.Widget>();
             foreach (MapDetail mode in Enum.GetValues<MapDetail>())
             {
@@ -629,7 +630,7 @@ internal static class OpenFreeMapSample
         public void Advance()
         {
             Map.Advance();
-            if (!_stopping && _labels.Advance() && Detail is MapDetail.Labels or MapDetail.Dense)
+            if (!_stopping && _labels.Advance() && Detail is MapDetail.Labels or MapDetail.Dense or MapDetail.MapLibre)
             {
                 Map.SetStyle(_labels.Style(Detail));
             }

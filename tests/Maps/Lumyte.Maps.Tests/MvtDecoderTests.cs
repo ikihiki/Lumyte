@@ -23,6 +23,12 @@ public sealed class MvtDecoderTests
     [InlineData("landuse", 3U)]
     [InlineData("waterway", 2U)]
     [InlineData("boundary", 2U)]
+    [InlineData("aeroway", 2U)]
+    [InlineData("aeroway", 3U)]
+    [InlineData("aerodrome_label", 1U)]
+    [InlineData("mountain_peak", 1U)]
+    [InlineData("mountain_peak", 2U)]
+    [InlineData("housenumber", 1U)]
     public void CartographicGeometryAndIdentity(string layer, uint type)
     {
         uint[] geometry = type == 1 ? [9, 20, 20] : type == 2 ? [9, 0, 0, 10, 20, 20] : [9, 0, 0, 26, 20, 0, 0, 20, 19, 0, 15];
