@@ -6,6 +6,8 @@
 
 - [Signals：概要と5つの入門レッスン](features/signals/README.md)
 - [2D描画：矩形と円の独立した実行例](features/graphics/drawing2d/shapes.md)
+- [全サンプルの一覧と実行ID](samples.md)
+- [単一プロジェクトでの実行方法](../samples/README.md)
 
 サイト生成は.NETで実行します。Signalsと2Dのページは、実行ボタンからC#／Wasmの独立した対話例を起動できます。
 SignalsのプレビューにWebGPUは不要です。2DのプレビューにはWebGPU対応ブラウザーが必要です。GitHub上では通常のMarkdownとしてコードを読めます。

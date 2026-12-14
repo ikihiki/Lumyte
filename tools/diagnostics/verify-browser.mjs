@@ -15,7 +15,7 @@ const chrome = process.env.CHROME ?? 'chromium';
 const output = resolve(root, process.argv[2] ?? 'artifacts/test-results/diagnostics-ui');
 const serverDll = resolve(root, 'artifacts/diagnostics-ui-server/Lumyte.Diagnostics.Server.dll');
 const configuration = process.env.LUMYTE_CONFIGURATION ?? 'Release';
-const gameDll = resolve(root, `samples/Lumyte.Diagnostics.Remote.Sample/bin/${configuration}/net10.0/Lumyte.Diagnostics.Remote.Sample.dll`);
+const gameDll = resolve(root, `samples/Lumyte.Documentation.Runner/bin/Native/${configuration}/net10.0/Lumyte.Documentation.Runner.dll`);
 await mkdir(output, { recursive: true });
 await rm(resolve(output, 'gallery.json'), { force: true });
 await rm(resolve(output, 'screenshots'), { recursive: true, force: true });
@@ -151,7 +151,7 @@ try {
     await waitFor(() => evaluate("Boolean(document.getElementById('workspace')) && document.getElementById('workspace').hidden === false"), 'cookie login after reload');
     for (const transport of ['http', 'magiconion']) {
         const endpoint = transport === 'http' ? httpPort : grpcPort;
-        const game = launch(transport, dotnet, [gameDll, transport, `http://127.0.0.1:${endpoint}`, '120'], root, { ...env, LUMYTE_DIAGNOSTICS_SETTINGS_PATH: resolve(profile, `${transport}-settings.json`), LUMYTE_DIAGNOSTICS_RENDER_GRAPH: '1', LUMYTE_DIAGNOSTICS_ANIMATION: '1' });
+        const game = launch(transport, dotnet, [gameDll, "--id", "features/diagnostics/remote.md#workflow", transport, `http://127.0.0.1:${endpoint}`, '120'], root, { ...env, LUMYTE_DIAGNOSTICS_SETTINGS_PATH: resolve(profile, `${transport}-settings.json`), LUMYTE_DIAGNOSTICS_RENDER_GRAPH: '1', LUMYTE_DIAGNOSTICS_ANIMATION: '1' });
         await waitFor(() => evaluate("Array.from(document.querySelectorAll('#game-select option')).filter(option => option.value.length === 36).length === 1"), `${transport} catalog`);
         await evaluate("{ const choice = Array.from(document.querySelectorAll('#game-select option')).find(option => option.value.length === 36); document.getElementById('game-select').value = choice.value; document.getElementById('game-select').dispatchEvent(new Event('change', { bubbles: true })); }");
         await waitFor(() => evaluate("Boolean(document.querySelector('[data-tab=input]:not([disabled])'))"), 'selected game navigation');

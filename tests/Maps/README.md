@@ -11,8 +11,8 @@
 警告をエラーとして扱うNativeAOTとtrim付きpublishには、既存CIと同じ設定を使います。
 
 ```sh
-dotnet publish samples/Lumyte.Maps.Sample -c Release -p:PublishAot=true -p:ILLinkTreatWarningsAsErrors=true -p:IlcTreatWarningsAsErrors=true -o /tmp/lumyte-maps-aot
-dotnet publish samples/Lumyte.Maps.Sample -c Release -r linux-x64 --self-contained true -p:PublishTrimmed=true -p:ILLinkTreatWarningsAsErrors=true -o /tmp/lumyte-maps-trim
+dotnet publish samples/Lumyte.Documentation.Runner -c Release -p:PublishAot=true -p:ILLinkTreatWarningsAsErrors=true -p:IlcTreatWarningsAsErrors=true -o /tmp/lumyte-maps-aot
+dotnet publish samples/Lumyte.Documentation.Runner -c Release -r linux-x64 --self-contained true -p:PublishTrimmed=true -p:ILLinkTreatWarningsAsErrors=true -o /tmp/lumyte-maps-trim
 ```
 
 publishした各`Lumyte.Maps.Sample`を`headless`引数で実行します。この動作確認は実際のタイル採用を待ってから正常終了します。launcherへの登録は`--sample maps --backend headless --configuration Release`で確認します。

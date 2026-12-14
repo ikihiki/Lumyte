@@ -30,4 +30,4 @@ bool canTransition = machine.CanFireAny([Trigger.Activate]);
 
 `FireAny` の true は自己遷移を含む一遷移の実行、`CanFireAny` の true は実行可能な候補の存在を表す。[結果と Context の契約](../../../docs/adr/animation/ANIMATION-0006-api-result-contracts.md)も参照。
 
-[設計と契約](../../../docs/adr/core/CORE-0001-state-machine.md)と[実行サンプル](../../../samples/Lumyte.StateMachines.Sample/README.md)を参照。
+[設計と契約](../../../docs/adr/core/CORE-0001-state-machine.md)と[実行サンプル](../../../docs/features/state-machines/README.md)を参照。

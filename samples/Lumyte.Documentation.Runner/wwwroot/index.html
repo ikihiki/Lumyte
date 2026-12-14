@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lumyte documentation sample</title>
+<script type="module" src="host.js"></script>
+</head>
+<body>
+<main id="signals" hidden>
+<div id="actions" role="group" aria-label="Signalを操作"></div>
+<dl id="values" aria-label="C#の現在値"></dl>
+<section id="history" hidden><h2>観測ログ（直近12件）</h2><ol id="log"></ol></section>
+</main>
+<canvas id="drawing" width="320" height="180" tabindex="0" aria-label="操作できる2D描画領域" hidden></canvas>
+<output id="status" aria-live="polite" data-result="loading">C#を起動しています。</output>
+</body>
+</html>

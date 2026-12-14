@@ -220,7 +220,8 @@ public sealed class CiInterfaceTests
         Assert.EndsWith("gpu.slnf", calls[0][1], StringComparison.Ordinal);
         if (!failTest)
         {
-            Assert.Contains(Path.Combine("samples", "Lumyte.Graphics.DeviceCaps.Sample"), calls[1]);
+            Assert.Contains(Path.Combine("samples", "Lumyte.Documentation.Runner"), calls[1]);
+            Assert.Contains("features/graphics/native.md#workflow", calls[1]);
             Assert.Contains("--no-build", calls[1]);
             Assert.Contains("--no-restore", calls[1]);
             Assert.Equal(new[] { "vulkan", "pipeline-benchmark" }, calls[1][^2..]);

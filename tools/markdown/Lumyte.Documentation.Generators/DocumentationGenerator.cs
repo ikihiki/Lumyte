@@ -17,35 +17,66 @@ public sealed class DocumentationGenerator : IIncrementalGenerator
         "LMDOC001", "Invalid executable Markdown", "{0}", "Lumyte.Documentation", DiagnosticSeverity.Error, true);
 
     private static readonly DiagnosticDescriptor _invalidMode = new(
-        "LMDOC002", "Invalid documentation mode", "LumyteDocumentationMode must be Examples or Tests", "Lumyte.Documentation", DiagnosticSeverity.Error, true);
+        "LMDOC002", "Invalid documentation mode", "LumyteDocumentationMode must be Examples, Programs, Declarations, Tests or ProgramTests", "Lumyte.Documentation", DiagnosticSeverity.Error, true);
 
-    private static readonly Regex _exampleMarker = new("^<!-- lumyte:example id=([a-z][a-z0-9-]*)( kind=(drawing2d|signals))? -->$", RegexOptions.CultureInvariant);
+    private static readonly Regex _exampleMarker = new("^<!-- lumyte:example id=([a-z][a-z0-9-]*)( kind=(drawing2d|signals))?( lane=(cpu|integration|gpu))? -->$", RegexOptions.CultureInvariant);
 
     private static readonly Regex _fence = new("^(`{3,}|~{3,})([^`\\r\\n]*)$", RegexOptions.CultureInvariant);
 
     /// <inheritdoc />
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        IncrementalValuesProvider<(string Path, SourceText? Text)> documents = context.AdditionalTextsProvider
+        IncrementalValuesProvider<(string Path, SourceText? Text, bool DeclarationsOnly, bool CatalogOnly)> documents = context.AdditionalTextsProvider
             .Where(file => file.Path.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
-            .Select((file, token) => (file.Path, file.GetText(token)));
-        IncrementalValueProvider<string> mode = context.AnalyzerConfigOptionsProvider.Select((options, _) =>
-            options.GlobalOptions.TryGetValue("build_property.LumyteDocumentationMode", out string? value) ? value : string.Empty);
+            .Combine(context.AnalyzerConfigOptionsProvider)
+            .Select((input, token) => (input.Left.Path, input.Left.GetText(token),
+                input.Right.GetOptions(input.Left).TryGetValue("build_metadata.AdditionalFiles.LumyteDocumentationDeclarationsOnly", out string? declarations) && declarations == "true",
+                input.Right.GetOptions(input.Left).TryGetValue("build_metadata.AdditionalFiles.LumyteDocumentationCatalogOnly", out string? catalog) && catalog == "true"));
+        IncrementalValueProvider<(string Mode, bool Precompiled)> mode = context.AnalyzerConfigOptionsProvider.Select((options, _) =>
+            (options.GlobalOptions.TryGetValue("build_property.LumyteDocumentationMode", out string? value) ? value : string.Empty,
+             options.GlobalOptions.TryGetValue("build_property.LumyteDocumentationDeclarationsPrecompiled", out string? precompiled) && precompiled == "true"));
         context.RegisterSourceOutput(documents.Collect().Combine(mode), (output, input) =>
         {
-            if (input.Right is not ("Examples" or "Tests"))
+            if (input.Right.Mode is not ("Examples" or "Programs" or "Declarations" or "Tests" or "ProgramTests"))
             {
                 output.ReportDiagnostic(Diagnostic.Create(_invalidMode, Location.None));
                 return;
             }
 
             var factories = new List<(string Key, string Name, string Kind)>();
-            foreach ((string path, SourceText? text) in input.Left)
+            foreach ((string path, SourceText? text, bool declarationsOnly, bool catalogOnly) in input.Left)
             {
-                factories.AddRange(Generate(output, path, text, input.Right));
+                factories.AddRange(Generate(output, path, text, catalogOnly ? "CatalogOnly" : declarationsOnly ? "Declarations" : input.Right.Mode, input.Right.Precompiled || (declarationsOnly && input.Right.Mode is "Tests" or "ProgramTests")));
             }
 
-            if (input.Right == "Examples")
+            if (input.Right.Mode == "Programs")
+            {
+                (string Key, string Name, string Kind)[] programs = factories.ToArray();
+                string keys = string.Join(", ", programs.Select(value => "\"" + Escape(value.Key) + "\""));
+                string browserKeys = string.Join(", ", programs.Where(value => value.Kind != "program").Select(value => "\"" + Escape(value.Key) + "\""));
+                string browserOnlyKeys = string.Join(", ", programs.Where(value => value.Kind == "browser-only").Select(value => "\"" + Escape(value.Key) + "\""));
+                string cases = string.Join("\n", programs.Select(value => "        \"" + Escape(value.Key) + "\" => " + (value.Kind == "browser-only"
+                    ? "throw new global::System.PlatformNotSupportedException(\"This sample requires the Browser host.\"),"
+                    : value.Kind == "program" ? value.Name + ".RunAsync(args)," : "CompleteAsync(" + value.Name + ".RunAsync()),")));
+                output.AddSource("SampleProgramCatalog.g.cs", SourceText.From(
+                    "// <auto-generated/>\nnamespace Lumyte.Documentation.Examples;\n"
+                    + "/// <summary>Documented programs, addressed by stable document and example IDs.</summary>\n"
+                    + "public static class SampleProgramCatalog\n{\n"
+                    + "    /// <summary>Lists all compiled program IDs.</summary>\n"
+                    + "    public static global::System.Collections.Generic.IReadOnlyList<string> Keys { get; } = new string[] { " + keys + " };\n"
+                    + "    /// <summary>Lists samples requiring the interactive Browser host.</summary>\n"
+                    + "    public static global::System.Collections.Generic.IReadOnlyList<string> BrowserKeys { get; } = new string[] { " + browserKeys + " };\n"
+                    + "    /// <summary>Lists platform-specific Browser programs.</summary>\n"
+                    + "    public static global::System.Collections.Generic.IReadOnlyList<string> BrowserOnlyKeys { get; } = new string[] { " + browserOnlyKeys + " };\n"
+                    + "    /// <summary>Runs the exact documented code without reflection or child projects.</summary>\n"
+                    + "    public static global::System.Threading.Tasks.Task RunAsync(string id) => RunAsync(id, global::System.Array.Empty<string>());\n"
+                    + "    /// <summary>Runs a documented program with host arguments.</summary>\n"
+                    + "    public static global::System.Threading.Tasks.Task<int> RunAsync(string id, string[] args) => id switch\n    {\n" + cases
+                    + "\n        _ => throw new global::System.ArgumentException(\"Unknown documented sample ID.\", nameof(id)),\n    };\n    private static async global::System.Threading.Tasks.Task<int> CompleteAsync(global::System.Threading.Tasks.Task task) { await task.ConfigureAwait(false); return 0; }\n}\n",
+                    Encoding.UTF8));
+            }
+
+            if (input.Right.Mode is "Examples" or "Programs")
             {
                 foreach (string kind in new[] { "drawing2d", "signals" })
                 {
@@ -70,7 +101,7 @@ public sealed class DocumentationGenerator : IIncrementalGenerator
         });
     }
 
-    private static List<(string Key, string Name, string Kind)> Generate(SourceProductionContext output, string path, SourceText? text, string mode)
+    private static List<(string Key, string Name, string Kind)> Generate(SourceProductionContext output, string path, SourceText? text, string mode, bool precompiledDeclarations)
     {
         var factories = new List<(string Key, string Name, string Kind)>();
         if (text is null)
@@ -82,6 +113,11 @@ public sealed class DocumentationGenerator : IIncrementalGenerator
         var examples = new Dictionary<string, StringBuilder>(StringComparer.Ordinal);
         var kinds = new Dictionary<string, string>(StringComparer.Ordinal);
         var verifications = new Dictionary<string, StringBuilder>(StringComparer.Ordinal);
+        var testArguments = new Dictionary<string, string>(StringComparer.Ordinal);
+        bool specifyingArguments = false;
+        var lanes = new Dictionary<string, string>(StringComparer.Ordinal);
+        var declarations = new List<string>();
+        bool declaring = false;
         bool verifying = false;
         string current = "default";
         bool pending = false;
@@ -92,7 +128,7 @@ public sealed class DocumentationGenerator : IIncrementalGenerator
             output.CancellationToken.ThrowIfCancellationRequested();
             string line = text.Lines[index].ToString();
             Match marker = _exampleMarker.Match(line);
-            if (marker.Success || line is "<!-- lumyte:run -->" or "<!-- lumyte:verify -->")
+            if (marker.Success || line is "<!-- lumyte:run -->" or "<!-- lumyte:verify -->" or "<!-- lumyte:declarations -->" or "<!-- lumyte:arguments -->")
             {
                 if (pending)
                 {
@@ -100,6 +136,8 @@ public sealed class DocumentationGenerator : IIncrementalGenerator
                     break;
                 }
 
+                declaring = line == "<!-- lumyte:declarations -->";
+                specifyingArguments = line == "<!-- lumyte:arguments -->";
                 if (marker.Success)
                 {
                     current = marker.Groups[1].Value;
@@ -110,6 +148,12 @@ public sealed class DocumentationGenerator : IIncrementalGenerator
                     }
 
                     examples.Add(current, new StringBuilder());
+                    if (marker.Groups[5].Success)
+                    {
+                        string lane = marker.Groups[5].Value;
+                        lanes.Add(current, char.ToUpperInvariant(lane[0]) + lane.Substring(1));
+                    }
+
                     verifying = false;
                     if (marker.Groups[2].Success)
                     {
@@ -158,6 +202,31 @@ public sealed class DocumentationGenerator : IIncrementalGenerator
                         break;
                     }
 
+                    if (specifyingArguments)
+                    {
+                        if (!examples.ContainsKey(current) || testArguments.ContainsKey(current) ||
+                            SyntaxFactory.ParseExpression(code.ToString(), options: new CSharpParseOptions(LanguageVersion.Preview)).ContainsDiagnostics)
+                        {
+                            error = "Test arguments require an existing example and one valid C# expression.";
+                            break;
+                        }
+
+                        testArguments.Add(current, "#line " + (first + 1) + " \"" + Escape(path) + "\"\n" + code + "\n#line default\n");
+                        pending = false;
+                        specifyingArguments = false;
+                        index++;
+                        continue;
+                    }
+
+                    if (declaring)
+                    {
+                        declarations.Add("#line " + (first + 1) + " \"" + Escape(path) + "\"\n" + code + "\n#line default\n");
+                        pending = false;
+                        declaring = false;
+                        index++;
+                        continue;
+                    }
+
                     Dictionary<string, StringBuilder> destination = verifying ? verifications : examples;
                     if (!destination.TryGetValue(current, out StringBuilder? body))
                     {
@@ -189,7 +258,7 @@ public sealed class DocumentationGenerator : IIncrementalGenerator
             error ??= "Every interactive example requires an explicit verification block.";
         }
 
-        error ??= pending ? "Dangling run marker." : examples.Count == 0 ? "No executable examples in this document." : null;
+        error ??= pending ? "Dangling run marker." : examples.Count == 0 && declarations.Count == 0 ? "No executable examples in this document." : null;
         if (error is not null)
         {
             int line = Math.Min(index, text.Lines.Count - 1);
@@ -198,17 +267,45 @@ public sealed class DocumentationGenerator : IIncrementalGenerator
             return factories;
         }
 
+        if (mode == "CatalogOnly")
+        {
+            foreach (string id in examples.Keys)
+            {
+                factories.Add((LogicalPath(path) + "#" + id, GetName(path, id), "browser-only"));
+            }
+
+            return factories;
+        }
+
+        if (mode is not ("Tests" or "ProgramTests") && !precompiledDeclarations)
+        {
+            for (int declaration = 0; declaration < declarations.Count; declaration++)
+            {
+                output.AddSource(GetName(path, "declarations") + declaration + ".Declarations.g.cs", SourceText.From(
+                    "// <auto-generated/>\n#nullable enable\n" + declarations[declaration], Encoding.UTF8));
+            }
+        }
+
+        if (mode == "Declarations")
+        {
+            return factories;
+        }
+
         foreach (KeyValuePair<string, StringBuilder> example in examples)
         {
             string name = GetName(path, example.Key);
             string source;
-            if (mode == "Tests")
+            if (mode is "Tests" or "ProgramTests")
             {
                 source = "// <auto-generated/>\n#nullable enable\nnamespace Lumyte.Documentation.Tests;\n"
                     + "/// <summary>Executes the documented example.</summary>\npublic sealed class " + name + "Tests\n{\n"
                     + "    /// <summary>Verifies the expectations written in Markdown.</summary>\n"
+                    + (lanes.TryGetValue(example.Key, out string? lane) ? "    [global::Xunit.Trait(\"Execution\", \"" + lane + "\")]\n" : string.Empty)
                     + "    [global::Xunit.Fact]\n    public async global::System.Threading.Tasks.Task RunAsync()\n    {\n"
-                    + "        await global::Lumyte.Documentation.Examples." + name + ".RunAsync();\n    }\n}\n";
+                    + (mode == "ProgramTests" && !kinds.ContainsKey(example.Key)
+                        ? "        global::Xunit.Assert.Equal(0, await global::Lumyte.Documentation.Examples." + name + ".RunAsync(\n"
+                            + (testArguments.TryGetValue(example.Key, out string? arguments) ? arguments : "global::System.Array.Empty<string>()") + "\n        ));\n"
+                        : "        await global::Lumyte.Documentation.Examples." + name + ".RunAsync();\n") + "    }\n}\n";
             }
             else
             {
@@ -218,6 +315,11 @@ public sealed class DocumentationGenerator : IIncrementalGenerator
                 if (interactive)
                 {
                     factories.Add((LogicalPath(path) + "#" + example.Key, name, kind!));
+                }
+
+                if (!interactive)
+                {
+                    factories.Add((LogicalPath(path) + "#" + example.Key, name, "program"));
                 }
 
                 // Lift only compilation-unit using directives; keep all original line breaks.
@@ -233,6 +335,21 @@ public sealed class DocumentationGenerator : IIncrementalGenerator
                             characters[i] = ' ';
                         }
                     }
+                }
+
+                string executableBody = new string(characters);
+                if (mode == "Programs")
+                {
+                    var programBody = new StringBuilder(executableBody);
+                    foreach (Microsoft.CodeAnalysis.CSharp.Syntax.ReturnStatementSyntax statement in root.DescendantNodes()
+                        .OfType<Microsoft.CodeAnalysis.CSharp.Syntax.ReturnStatementSyntax>()
+                        .Where(statement => statement.Expression is null && !statement.Ancestors().Any(ancestor => ancestor is Microsoft.CodeAnalysis.CSharp.Syntax.LocalFunctionStatementSyntax or Microsoft.CodeAnalysis.CSharp.Syntax.AnonymousFunctionExpressionSyntax))
+                        .OrderByDescending(statement => statement.SemicolonToken.SpanStart))
+                    {
+                        programBody.Insert(statement.SemicolonToken.SpanStart, " 0");
+                    }
+
+                    executableBody = programBody.ToString();
                 }
 
                 source = "// <auto-generated/>\n#nullable enable\n"
@@ -254,9 +371,10 @@ public sealed class DocumentationGenerator : IIncrementalGenerator
                             + "        await global::System.Threading.Tasks.Task.CompletedTask;\n"
                             + (kind == "signals" ? "        using var preview = new SignalPreview();\n" + new string(characters) : "        using " + factoryType + " example = Create();\n")
                             + verifications[example.Key] + "\n    }\n}\n"
-                        : "    public static async global::System.Threading.Tasks.Task RunAsync()\n    {\n"
+                        : "    public static async global::System.Threading.Tasks.Task" + (mode == "Programs" ? "<int>" : string.Empty) + " RunAsync(" + (mode == "Programs" ? "string[]? args = null" : string.Empty) + ")\n    {\n"
                             + "        await global::System.Threading.Tasks.Task.CompletedTask;\n"
-                            + new string(characters) + "\n    }\n}\n");
+                            + (mode == "Programs" ? "        args ??= global::System.Array.Empty<string>();\n" : string.Empty)
+                            + executableBody + (mode == "Programs" ? "\n#line default\n#pragma warning disable CS0162\n        return 0;\n#pragma warning restore CS0162\n" : string.Empty) + "\n    }\n}\n");
             }
 
             output.AddSource(name + ".g.cs", SourceText.From(source, Encoding.UTF8));

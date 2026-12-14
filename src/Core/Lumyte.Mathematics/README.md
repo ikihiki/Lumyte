@@ -61,7 +61,7 @@ var point = Geometry2D.EvaluateQuadraticBezier<int, decimal>(
 double distance = Geometry3D.Distance<int, double>(new(0, 0, 0), new(2, 3, 6));
 ```
 
-通常の別 assembly から公開境界を使う実行例は [Mathematics sample](../../../samples/Lumyte.Mathematics.Sample/README.md) にあります。
+通常の別 assembly から公開境界を使う実行例は [Mathematics sample](../../../docs/features/mathematics/README.md) にあります。
 
 囲む矩形を構築する `FromMinMax`・`FromPoints`・`Union` は、丸めた extent を足し戻した最大辺も入力を含むよう必要時だけ外向きに補正します。有限に表現できない場合は例外／Try factory の false とし、無条件の余白は付けません。汎用 Bezier では定数成分と subnormal 成分を早期の積の underflow で失わないようにします。
 

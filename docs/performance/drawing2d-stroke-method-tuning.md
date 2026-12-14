@@ -136,11 +136,11 @@ Drawing2Dの513件、Maps.Sessionの実GPU試験を含む84件を実行した。
 
 ```powershell
 $env:LUMYTE_STROKE_TUNING = '0'
-dotnet run --project samples/Lumyte.Maps.Sample -c Release -- headless --openfreemap --font C:/Windows/Fonts/segoeui.ttf --drawing-comparison C:/src/Lumyte/artifacts/maps-tuning-results-control
+dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/maps/README.md#workflow headless --openfreemap --font C:/Windows/Fonts/segoeui.ttf --drawing-comparison C:/src/Lumyte/artifacts/maps-tuning-results-control
 Remove-Item Env:LUMYTE_STROKE_TUNING
-dotnet run --project samples/Lumyte.Maps.Sample -c Release -- headless --openfreemap --font C:/Windows/Fonts/segoeui.ttf --drawing-comparison C:/src/Lumyte/artifacts/maps-tuning-results
+dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/maps/README.md#workflow headless --openfreemap --font C:/Windows/Fonts/segoeui.ttf --drawing-comparison C:/src/Lumyte/artifacts/maps-tuning-results
 $env:LUMYTE_STROKE_PAN_STEP = '10'
-dotnet run --project samples/Lumyte.Maps.Sample -c Release -- headless --openfreemap --font C:/Windows/Fonts/segoeui.ttf --drawing-comparison C:/src/Lumyte/artifacts/maps-tuning-results-long
+dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/maps/README.md#workflow headless --openfreemap --font C:/Windows/Fonts/segoeui.ttf --drawing-comparison C:/src/Lumyte/artifacts/maps-tuning-results-long
 ```
 
 `results.json`にframe、CPU工程、記録、submit／wait、GPU timestamp、転送、可変GPU／staging容量、strip／矩形数、画素比較を保存する。`inputs.json`に入力とカメラ、方式別JSONLにGPU timestamp、PNGに画質検査用の出力を保存する。

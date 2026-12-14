@@ -38,7 +38,7 @@ raw出力は今回の作業環境の`C:\src\Lumyte\artifacts\maps-gpu-comparison
 
 `Lumyte.Graphics.Drawing2D.Tests`の505件、`Lumyte.Maps.Session.Tests`のCPU試験68件、追加した実GPU試験2件が成功しました。Vulkanとnative WebGPUの実GPU試験では、NonZero／EvenOddの穴、異なる半透明色の重なり、round join／cap、clip、DPI 1／2、半画素移動、反転変換を確認しました。従来経路、改善経路、保持型経路の全画素一致と、独立した内部／穴／clip外の期待色を要求します。
 
-Browser、他のGPU／driver、長時間の実マウスドラッグのfpsは、この結果から検証済みとは扱いません。再実行コマンドは[サンプルのREADME](../../samples/Lumyte.Maps.Sample/README.md#gpu描画時間の比較)を参照してください。
+Browser、他のGPU／driver、長時間の実マウスドラッグのfpsは、この結果から検証済みとは扱いません。再実行コマンドは[サンプルのREADME](../features/maps/README.md)を参照してください。
 
 ## 診断APIからの入力再現と実アプリのCPU計測
 

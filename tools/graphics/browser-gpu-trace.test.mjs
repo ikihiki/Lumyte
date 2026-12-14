@@ -133,7 +133,7 @@ test("coexists with the pre-app adapter audit in verifier injection order", asyn
 });
 
 test("Transitions injects conditionally before navigation, retains capture and known-timeout stage", async () => {
-    const source = await readFile(new URL("../../samples/Lumyte.UI.Transitions.Browser.Sample/verify-browser.mjs", import.meta.url), "utf8");
+    const source = await readFile(new URL("../docs/browser-tests/cases/ui-transitions.mjs", import.meta.url), "utf8");
     assert.match(source, /if \(traceGpu\) \{\s+await command\("Page.addScriptToEvaluateOnNewDocument"/);
     assert.ok(source.indexOf("installBrowserGpuTrace.toString()") < source.indexOf('await command("Page.navigate"'));
     assert.ok(source.includes('Buffer.from(await evaluate(`${probe}.CapturePngAsync()`), "base64")'));

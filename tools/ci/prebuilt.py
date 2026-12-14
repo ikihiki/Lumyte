@@ -69,7 +69,8 @@ TREES = ('artifacts/text-parley/native', 'artifacts/text-parley/package',
 # Never allow arbitrary tools sources or private files into the payload.
 TOOL_PROJECTS = ('tools/shaders/Lumyte.ShaderCompiler',
                  'tools/docs/Lumyte.Documentation.Site',
-                 'tools/markdown/Lumyte.Documentation.Generators')
+                 'tools/markdown/Lumyte.Documentation.Generators',
+                 'tools/markdown/Lumyte.Documentation.Compiler')
 WGPU = {'liblumyte_wgpu_native.so', 'liblumyte_wgpu_native.dylib',
         'lumyte_wgpu_native.dll', 'provenance.json', 'WGPU-THIRD-PARTY-NOTICES.txt',
         'RUST-STANDARD-LIBRARY-NOTICES.html', 'webgpu.h'}

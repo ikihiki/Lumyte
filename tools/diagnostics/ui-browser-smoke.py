@@ -34,7 +34,7 @@ origin.unlink(missing_ok=True)
 env['LUMYTE_UI_ORIGIN_FILE'] = str(origin)
 # Start Chromium first; .NET startup retries the first connection after the server origin is known.
 with (output / 'browser.log').open('w') as browserlog, (output / 'server.log').open('w') as serverlog:
-    browser = subprocess.Popen([args.node, 'samples/Lumyte.UI.Browser.Sample/verify-browser.mjs'], cwd=root, env=env, stdout=browserlog, stderr=subprocess.STDOUT)
+    browser = subprocess.Popen([args.node, 'tools/docs/browser-tests/cases/ui.mjs'], cwd=root, env=env, stdout=browserlog, stderr=subprocess.STDOUT)
     server = None
     try:
         for _ in range(200):

@@ -91,11 +91,18 @@ internal static class Program
                 Console.WriteLine(project.Descendants("IsPackable").LastOrDefault()?.Value ?? "true");
             }
 
-            if (args.FirstOrDefault() == "publish" && args.Contains("-o", StringComparer.Ordinal) && args.Any(argument => argument.Contains("Browser.Sample", StringComparison.Ordinal)))
+            if (args.FirstOrDefault() == "publish" && args.Contains("-o", StringComparer.Ordinal) && args.Contains("-p:LumyteSamplePlatform=Browser", StringComparer.Ordinal))
             {
                 string output = args[Array.IndexOf(args, "-o") + 1];
                 Directory.CreateDirectory(Path.Combine(output, "wwwroot", "_framework"));
                 File.WriteAllText(Path.Combine(output, "wwwroot", "index.html"), "browser fixture");
+                foreach (string page in new[] { "graphics/browser", "graphics/text-browser", "ui/application-browser", "ui/navigation-browser", "ui/pages-browser", "ui/transitions-browser", "audio/execution-browser", "audio/browser" })
+                {
+                    string directory = Path.Combine(output, "wwwroot", page);
+                    Directory.CreateDirectory(directory);
+                    File.WriteAllText(Path.Combine(directory, "index.html"), "browser fixture");
+                }
+
                 File.WriteAllText(Path.Combine(output, "wwwroot", "_framework", "fixture.wasm"), "wasm fixture");
             }
 

@@ -20,6 +20,6 @@ hostFactoryのScreenshot対応は実際の描画先を使います。Hostedで�
 
 Diagnosticsではownerのrouting hostをRegister、Popupのrouting hostをRegisterPopupします。返ったUiAutomationDiagnosticRegistrationをBindLifetimeへ渡せます。親子はControlGroupIdとcontrol/heartbeat/Sequenceを共有し、clientはcontrol.PageFor(childTargetId)で明示選択します。子の入力・画像許可は親とのANDです。対象枠不足ではrootのAutomationCodeにautomation-unavailableを報告し、Popup表示は継続できます。
 
-[ADR](../../../docs/adr/ui/UI-0011-popup-windowing-and-fallback.md)／[Diagnostics](../../Diagnostics/Lumyte.Diagnostics.UI.Automation/README.md)／[サンプル](../../../samples/Lumyte.UI.Popup.Sample/README.md)
+[ADR](../../../docs/adr/ui/UI-0011-popup-windowing-and-fallback.md)／[Diagnostics](../../Diagnostics/Lumyte.Diagnostics.UI.Automation/README.md)／[サンプル](../../../docs/features/ui/popup.md)
 
 RegisterPopupは親root・子host双方のIUiAutomationRoutingHostを確認し、単一surfaceへの直接配送hostをPopup groupへ混ぜることを拒否します。通常画面も最初からCreateOwnerHost経由で登録してください。

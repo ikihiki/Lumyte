@@ -24,6 +24,6 @@ PCMは同期JSImportの間だけ借用し、入力を変更・保持しません
 
 AudioContext が suspended／interrupted なら `Suspended`、closed なら `Unavailable` を返します。Suspendedでは既存のclip・voiceを保持でき、ユーザー操作からResumeを呼んで再開します。Unavailableを検出したdeviceは不可逆に失効し、生成・再生制御・Update・Resumeは `AudioDeviceUnavailableException` になります。旧voice・clip・deviceのDisposeは引き続き許可します。キャンセルは待機の終了だけで、JSのresumeを巻き戻しません。同期Disposeは子の解放確認とcontext.closeの開始までを保証します。closeの非同期失敗はconsole.errorへ通知します。
 
-[実行サンプル](../../../samples/Lumyte.Audio.Browser.Sample/README.md) は開始ボタンから .NET と JS の両方を実行します。検証済み: Linux x64 Chromium／.NET 10 Wasm。継続供給とAudioWorkletは含みません。
+[実行サンプル](../../../docs/features/audio/browser.md) は開始ボタンから .NET と JS の両方を実行します。検証済み: Linux x64 Chromium／.NET 10 Wasm。継続供給とAudioWorkletは含みません。
 
 voiceのState／FramePosition／Gain／Loop getterはbackendのlock内でcached値を読み、任意のスレッドから呼べます。native／JavaScriptの操作は行いません。setter・再生制御・Update・解放は所有スレッドで実行します。clipのFormat／FrameCountは不変のmetadataです。

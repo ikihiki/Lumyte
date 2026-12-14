@@ -36,11 +36,11 @@ Output とイベントの格納先は再利用し、更新前に消費側がク�
 `AnimationPlayback.Update` の戻り値は「今回 Once 再生が完了したか」、`AnimationStateMachine.Update` は「今回遷移したか」を表します。自己遷移も true です。成功・失敗や出力の有無を表す値ではなく、false の更新でも値・イベントを取得できます。`TryGet` は寄与がなければ false と `default(T)` を返すため、戻り値を確認して値を使用してください。null を許すチャンネルでは成功時にも null を取得できます。[結果と Context の契約](../../../docs/adr/animation/ANIMATION-0006-api-result-contracts.md)も参照してください。
 
 - [設計 ADR](../../../docs/adr/animation/ANIMATION-0001-animation-system.md)
-- [実行可能なサンプル](../../../samples/Lumyte.Animation.Sample/README.md)
+- [実行可能なサンプル](../../../docs/features/animation/README.md)
 
 状態機械の Composition ノードは `definition.Build(clock, context)`、Builder は `builder.Build(clock, initialState, context)` で開始済みの実行者を返します。子の Timeline と汎用制御を一度だけまとめて構築するため、子ごとの Build や追加の Start は不要です。
 
-構築と開始を分ける場合は `new AnimationStateMachine<TState, TContext>(clock, definition)` で停止中の実行者を作り、`Start(context)` で初期入場と再生を開始します。状態マーカーの `OccurredAt` と遷移の `ObservedAt` は同じ時計上の絶対時点なので、消費側で時系列に並べられます。異なる時計の時点は比較しないでください。[構築とイベント時刻の設計](../../../docs/adr/animation/ANIMATION-0003-animation-execution-and-event-time.md)と[実行可能な例](../../../samples/Lumyte.Animation.StateMachine.Sample/README.md)を参照してください。
+構築と開始を分ける場合は `new AnimationStateMachine<TState, TContext>(clock, definition)` で停止中の実行者を作り、`Start(context)` で初期入場と再生を開始します。状態マーカーの `OccurredAt` と遷移の `ObservedAt` は同じ時計上の絶対時点なので、消費側で時系列に並べられます。異なる時計の時点は比較しないでください。[構築とイベント時刻の設計](../../../docs/adr/animation/ANIMATION-0003-animation-execution-and-event-time.md)と[実行可能な例](../../../docs/features/animation/state-machine.md)を参照してください。
 
 区間ごとの Hold、時間ベジェ、空間ベジェ、秒単位の接線付き Hermite、時間再マッピングと二入力ブレンドも値ソースとして使用できます。これらはフォーマットに依存せず、読み込みと描画・ボーンへの適用は利用側が担当します。Lottie／Rive 等の完全な再生対応を意味するものではありません。
 

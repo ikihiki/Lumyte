@@ -7,7 +7,9 @@ import { tmpdir } from "node:os";
 import { extname, resolve, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-const root = resolve(process.argv[2] ?? "samples/Lumyte.Graphics.Browser.Sample/bin/Release/net10.0/publish/wwwroot");
+const root = resolve(process.argv[2] ?? "artifacts/browser/documentation/wwwroot");
+const entryPage = process.argv.includes("--entry-page") ? process.argv[process.argv.indexOf("--entry-page") + 1] : "graphics/browser/index.html";
+if (!entryPage || entryPage.startsWith("/") || entryPage.split("/").includes("..")) throw new Error("Invalid entry page");
 const executable = process.env.CHROME ?? "chromium";
 const profile = await mkdtemp(resolve(tmpdir(), "lumyte-caps-"));
 const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".wasm": "application/wasm" };
@@ -33,7 +35,7 @@ await new Promise((resolve, reject) => {
 let browser;
 let socket;
 try {
-    await readFile(resolve(root, "index.html"));
+    await readFile(resolve(root, entryPage));
     browser = spawn(executable, [
         "--headless", "--no-sandbox", "--disable-dev-shm-usage",
         ...browserGpuArguments(),
@@ -99,7 +101,7 @@ try {
         await command("Page.enable");
         await command("Page.addScriptToEvaluateOnNewDocument", { source: `(${installBrowserGpuAudit.toString()})();` });
     }
-    await command("Page.navigate", { url: `http://127.0.0.1:${server.address().port}` });
+    await command("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/${entryPage}` });
     const deadline = Date.now() + 180000;
     let result;
     while (Date.now() < deadline) {

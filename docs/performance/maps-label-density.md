@@ -74,8 +74,8 @@ EdgeCompute、CpuScanline、CurveCompute、GpuScanlineは全密度で基準内�
 ## 再実行と生成物
 
 ```sh
-dotnet run --project samples/Lumyte.Maps.Sample -c Release -- desktop --openfreemap --font C:/Windows/Fonts/NotoSansJP-VF.ttf --map-detail Dense --stroke-method GpuPatches
-dotnet run --project samples/Lumyte.Maps.Sample -c Release -- headless --openfreemap --font C:/Windows/Fonts/NotoSansJP-VF.ttf --detail-comparison /path/to/detail-results
+dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/maps/README.md#workflow desktop --openfreemap --font C:/Windows/Fonts/NotoSansJP-VF.ttf --map-detail Dense --stroke-method GpuPatches
+dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/maps/README.md#workflow headless --openfreemap --font C:/Windows/Fonts/NotoSansJP-VF.ttf --detail-comparison /path/to/detail-results
 ```
 
 比較結果はworkspace外側の`artifacts/map-detail-results-final`へ保存した。`details.json`に入力、各モードの`results.json`に時間・画素差、`validation-failures.json`に基準未達のモードがある。方式別PNGには地図と帰属表示も含める。公開タイルの保存や自動CI取得は追加していない。

@@ -1,0 +1,26 @@
+<Project>
+  <PropertyGroup>
+    <LumyteSamplePlatform Condition="'$(LumyteSamplePlatform)' == ''">Native</LumyteSamplePlatform>
+    <BaseIntermediateOutputPath>obj/$(LumyteSamplePlatform)/</BaseIntermediateOutputPath>
+    <BaseOutputPath>bin/$(LumyteSamplePlatform)/</BaseOutputPath>
+  </PropertyGroup>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" Condition="'$(LumyteSamplePlatform)' != 'Browser'" />
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk.WebAssembly" Condition="'$(LumyteSamplePlatform)' == 'Browser'" />
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**</DefaultItemExcludes>
+    <IsPackable>false</IsPackable>
+    <LumyteDocumentationMode>Programs</LumyteDocumentationMode>
+  </PropertyGroup>
+  <Import Project="Native.targets" Condition="'$(LumyteSamplePlatform)' == 'Native'" />
+  <Import Project="Aot.targets" Condition="'$(LumyteSamplePlatform)' == 'Aot'" />
+  <Import Project="Helper.targets" Condition="'$(LumyteSamplePlatform)' == 'Helper'" />
+  <Import Project="Probe.targets" Condition="'$(LumyteSamplePlatform)' == 'Probe'" />
+  <Import Project="Browser.targets" Condition="'$(LumyteSamplePlatform)' == 'Browser'" />
+  <Import Project="../../tools/markdown/Documentation.Declarations.targets" />
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" Condition="'$(LumyteSamplePlatform)' != 'Browser'" />
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk.WebAssembly" Condition="'$(LumyteSamplePlatform)' == 'Browser'" />
+</Project>

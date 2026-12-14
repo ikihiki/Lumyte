@@ -4,7 +4,7 @@ using Xunit;
 
 namespace Lumyte.Documentation.Tests.Signals;
 
-/// <summary>Guards independent model ownership and the graphics-free host boundary.</summary>
+/// <summary>Guards independent state ownership and graphics-independent preview APIs.</summary>
 public sealed class SignalHostTests
 {
     /// <summary>Factories isolate values; recreating one does not mutate another.</summary>
@@ -38,11 +38,22 @@ public sealed class SignalHostTests
         Assert.Throws<ObjectDisposedException>(() => example.Values);
     }
 
-    /// <summary>Signals examples cannot accidentally pull xUnit or Drawing2D into the Wasm host.</summary>
+    /// <summary>The unified host has no xUnit dependency, and Signal preview APIs require no graphics types.</summary>
     [Fact]
-    public void ExamplesHaveNoGraphicsOrXunitDependency()
+    public void PreviewApisRemainGraphicsIndependentAndHostHasNoXunit()
     {
         Assert.DoesNotContain(typeof(SignalPreview).Assembly.GetReferencedAssemblies(), reference =>
-            reference.Name!.StartsWith("Lumyte.Graphics", StringComparison.Ordinal) || reference.Name.StartsWith("xunit", StringComparison.OrdinalIgnoreCase));
+            reference.Name!.StartsWith("xunit", StringComparison.OrdinalIgnoreCase));
+        IEnumerable<Type> signatureTypes = typeof(SignalPreview).GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly)
+            .SelectMany(method => method.GetParameters().Select(parameter => parameter.ParameterType).Append(method.ReturnType))
+            .Concat(typeof(PreviewAction).GetProperties().Select(property => property.PropertyType));
+        Assert.DoesNotContain(signatureTypes, RequiresGraphics);
+    }
+
+    private static bool RequiresGraphics(Type type)
+    {
+        return type.Namespace?.StartsWith("Lumyte.Graphics", StringComparison.Ordinal) == true
+            || (type.HasElementType && RequiresGraphics(type.GetElementType()!))
+            || (type.IsGenericType && type.GetGenericArguments().Any(RequiresGraphics));
     }
 }

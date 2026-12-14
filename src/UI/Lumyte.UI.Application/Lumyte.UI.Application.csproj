@@ -33,7 +33,8 @@
     <InternalsVisibleTo Include="Lumyte.UI.Application.Navigation" />
     <InternalsVisibleTo Include="Lumyte.UI.Navigation.Tests" />
     <InternalsVisibleTo Include="Lumyte.UI.Application.Tests" />
-    <InternalsVisibleTo Include="Lumyte.Maps.Sample" />
+    <!-- The former developer probes now share one sample assembly. -->
+    <InternalsVisibleTo Include="Lumyte.Documentation.Runner" />
     <SlangShader Include="Shaders/present-vertex.slang" ResourceName="Lumyte.UI.Application.present-vertex" Stage="vertex" />
     <SlangShader Include="Shaders/present-fragment.slang" ResourceName="Lumyte.UI.Application.present-fragment" Stage="fragment" />
   </ItemGroup>

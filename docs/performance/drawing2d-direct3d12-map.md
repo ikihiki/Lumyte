@@ -64,7 +64,7 @@ Direct3D12のCPU／nativeテスト73件が合格した。258 dispatchで複数�
 $env:LUMYTE_FILL_BACKEND = 'Compare'
 $env:LUMYTE_FILL_METHOD = 'GpuScanline'
 $env:LUMYTE_FILL_GPU_TIMINGS = '0'
-dotnet run --project samples/Lumyte.Maps.Sample -c Release -- headless --openfreemap --font C:/Windows/Fonts/NotoSansJP-VF.ttf --map-detail Dense --drawing-content-profile C:/path/to/warm.json --fill-map-comparison C:/path/to/comparison
+dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/maps/README.md#workflow headless --openfreemap --font C:/Windows/Fonts/NotoSansJP-VF.ttf --map-detail Dense --drawing-content-profile C:/path/to/warm.json --fill-map-comparison C:/path/to/comparison
 ```
 
 CPU測定後に別processで`LUMYTE_FILL_GPU_TIMINGS=1`を指定する。Direct3D12だけを測る場合は`LUMYTE_FILL_BACKEND=Direct3D12`とする。`LUMYTE_D3D12_ADAPTER_INDEX`でadapter番号を指定できる。診断用の`LUMYTE_FILL_DIAGNOSTICS=1`はdebug layerとfirst-chanceログを有効にするため、性能計測では使わない。
