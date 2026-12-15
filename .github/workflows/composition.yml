@@ -402,7 +402,7 @@ jobs:
       LumyteBuildUsvgNative: 'false'
       LUMYTE_PREBUILT_ROOT: ${{ github.workspace }}
   gpu-linux-x64:
-    name: Gpu (linux-x64)
+    name: Gpu (linux-x64, ${{ matrix.shard }})
     needs:
     - resolve-ci-images
     - native-build-linux-x64
@@ -431,10 +431,11 @@ jobs:
       if: needs.resolve-ci-images.outputs.available != 'true'
       with:
         global-json-file: global.json
-    - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
       with:
         name: tests-Gpu-linux-x64
         path: ${{ runner.temp }}/prebuilt
+        digest-mismatch: error
     - name: Provision tools and runtime only (no product compilation)
       if: needs.resolve-ci-images.outputs.available != 'true'
       shell: bash
@@ -465,6 +466,7 @@ jobs:
         # A unique empty driver cache prevents a previous shader binary from hiding the regression.
         export MESA_SHADER_CACHE_DIR="$(mktemp -d "$RUNNER_TEMP/lumyte-capacity-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-XXXXXX")"
         dotnet msbuild artifacts/test-publish/Gpu/_runner/TestGpu.proj -target:Test -p:TestProjectName=Lumyte.Graphics.Tests.Gpu -p:TestFilter=FullyQualifiedName~VulkanProgramCapacitiesAsync -p:TestResultsRoot=artifacts/test-results/gpu/cold-capacity'
+      if: matrix.shard == 'graphics-rest'
     - name: Fingerprint software GPU compiler and driver
       id: gpu-cache
       shell: bash
@@ -484,20 +486,23 @@ jobs:
       uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
       with:
         path: artifacts/dev-env/mesa-cache
-        key: gpu-shaders-v1-ubuntu24-${{ runner.arch }}-${{ steps.gpu-cache.outputs.driver }}-${{ steps.gpu-cache.outputs.packages
-          }}-${{ steps.gpu-cache.outputs.source }}
+        key: gpu-shaders-v1-ubuntu24-${{ runner.arch }}-${{ steps.gpu-cache.outputs.driver }}-${{ steps.gpu-cache.outputs.packages }}-${{
+          steps.gpu-cache.outputs.source }}-${{ matrix.shard }}
     - name: GPU backend and pixel contracts
       run: |
-        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'export LUMYTE_GRAPHICS_GPU_TESTS=1
+        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '
+        export LUMYTE_GRAPHICS_GPU_TESTS=1
         source tools/ci/activate-gpu-runtime.sh
-        dotnet msbuild artifacts/test-publish/Gpu/_runner/TestGpu.proj -target:Test -p:Configuration=Release -p:TestResultsRoot=artifacts/test-results/Gpu
-        dotnet msbuild artifacts/test-publish/Gpu/_runner/TestGpu.proj -target:ValidatePipeline -p:Configuration=Release -p:TestResultsRoot=artifacts/test-results/Gpu
+        dotnet msbuild artifacts/test-publish/Gpu/_runner/TestGpu.proj -target:Test -p:Configuration=Release "-p:TestProjectName=$GPU_TEST_PROJECT" "-p:TestProjectExcludeName=$GPU_TEST_EXCLUDE" "-p:TestFilter=$GPU_TEST_FILTER" "-p:TestResultsRoot=artifacts/test-results/Gpu/$GPU_TEST_SHARD"
+        if [[ "$GPU_TEST_SHARD" == graphics-rest ]]; then
+          dotnet msbuild artifacts/test-publish/Gpu/_runner/TestGpu.proj -target:ValidatePipeline -p:Configuration=Release -p:TestResultsRoot=artifacts/test-results/Gpu/pipeline
+        fi
         '
     - name: Upload gpu results
       if: always()
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
-        name: test-results-gpu-linux-x64
+        name: test-results-gpu-linux-x64-${{ matrix.shard }}
         path: artifacts/test-results/
         if-no-files-found: ignore
         overwrite: true
@@ -509,6 +514,30 @@ jobs:
       LumyteBuildWgpuNative: 'false'
       LumyteBuildUsvgNative: 'false'
       LUMYTE_PREBUILT_ROOT: ${{ github.workspace }}
+      GPU_TEST_SHARD: ${{ matrix.shard }}
+      GPU_TEST_PROJECT: ${{ matrix.project }}
+      GPU_TEST_EXCLUDE: ${{ matrix.exclude }}
+      GPU_TEST_FILTER: ${{ matrix.filter }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - shard: wgpu-templates
+          project: Lumyte.Graphics.Tests.Gpu
+          exclude: ''
+          filter: FullyQualifiedName=Lumyte.Graphics.Tests.Drawing2DTests.WgpuPipelineTemplatesBuiltinFamiliesAsync
+        - shard: wgpu-records
+          project: Lumyte.Graphics.Tests.Gpu
+          exclude: ''
+          filter: FullyQualifiedName=Lumyte.Graphics.Tests.Drawing2DTests.WgpuFixedRecordsAsync
+        - shard: graphics-rest
+          project: Lumyte.Graphics.Tests.Gpu
+          exclude: ''
+          filter: FullyQualifiedName!=Lumyte.Graphics.Tests.Drawing2DTests.WgpuPipelineTemplatesBuiltinFamiliesAsync&FullyQualifiedName!=Lumyte.Graphics.Tests.Drawing2DTests.WgpuFixedRecordsAsync
+        - shard: other-backends
+          project: ''
+          exclude: Lumyte.Graphics.Tests.Gpu
+          filter: ''
   quality-linux-x64:
     name: Quality (linux-x64)
     needs:
@@ -1108,8 +1137,8 @@ jobs:
         retention-days: 1
         overwrite: true
         compression-level: 0
-  browser-graphics:
-    name: Browser (graphics)
+  browser-fast:
+    name: Browser (fast contracts)
     needs:
     - resolve-ci-images
     - browser-build
@@ -1178,7 +1207,7 @@ jobs:
         test -s "$chrome_directory/libvk_swiftshader.so"
         test -s "$chrome_directory/vk_swiftshader_icd.json"
         test -s "$chrome_directory/libvulkan.so.1"
-    - name: Browser / platform API integration
+    - name: Browser / platform API integration (browser-graphics)
       env:
         CHROME: ${{ steps.chrome.outputs.chrome-path }}
         LUMYTE_REQUIRE_SOFTWARE_WEBGPU: '1'
@@ -1188,93 +1217,7 @@ jobs:
         LUMYTE_QUARANTINE_CONNECTED_PNG_TIMEOUT: '1'
       run: |
         bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        dotnet run --project build -c Release --no-build --no-restore -- --target TestBrowserGraphics --configuration Release --no-build --no-restore'
-    - name: Upload results
-      if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-      with:
-        name: test-results-browser-graphics
-        path: artifacts/test-results/
-        if-no-files-found: ignore
-        overwrite: true
-    env:
-      LUMYTE_CI_IMAGE: ${{ needs.resolve-ci-images.outputs.browser }}
-      LUMYTE_CI_USE_HOST_SETUP: ${{ needs.resolve-ci-images.outputs.available != 'true' }}
-      LUMYTE_PREBUILT_CONSUMER: '1'
-      LumyteBuildParleyNative: 'false'
-      LumyteBuildWgpuNative: 'false'
-      LumyteBuildUsvgNative: 'false'
-      LUMYTE_PREBUILT_ROOT: ${{ github.workspace }}
-  browser-text:
-    name: Browser (text)
-    needs:
-    - resolve-ci-images
-    - browser-build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    permissions:
-      contents: read
-      packages: read
-    steps:
-    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
-      with:
-        persist-credentials: false
-    - name: Pull resolved dependency image
-      if: needs.resolve-ci-images.outputs.available == 'true'
-      shell: bash
-      env:
-        GHCR_USER: ${{ github.actor }}
-        GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: |
-        auth=$(mktemp -d "$RUNNER_TEMP/image-auth-XXXXXX")
-        trap 'rm -rf -- "$auth"' EXIT
-        export DOCKER_CONFIG="$auth"
-        printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
-        docker pull "$LUMYTE_CI_IMAGE"
-    - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
-      if: needs.resolve-ci-images.outputs.available != 'true'
-      with:
-        global-json-file: global.json
-    - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
-      with:
-        name: prebuilt-browser-linux-x64
-        path: ${{ runner.temp }}/prebuilt
-    - name: Provision tools and runtime only (no product compilation)
-      if: needs.resolve-ci-images.outputs.available != 'true'
-      shell: bash
-      run: |
-        LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh
-        source tools/setup/activate.sh
-        test "$(dotnet --version)" = 10.0.403
-        LUMYTE_CI_CHROME=1 bash tools/setup/install-ci-runtime.sh browser
-    - name: Verify and extract immutable build outputs
-      shell: bash
-      run: |
-        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'test "$(dotnet --version)" = 10.0.403
-        python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/browser-linux-x64.tar.gz" --kind browser --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime'
-    - name: Install pinned Chrome with bundled SwiftShader
-      if: needs.resolve-ci-images.outputs.available != 'true'
-      id: chrome
-      uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4
-      with:
-        chrome-version: 156.0.8078.47
-        install-dependencies: false
-    - name: Prepare browser runtime dependencies
-      if: needs.resolve-ci-images.outputs.available != 'true'
-      env:
-        CHROME: ${{ steps.chrome.outputs.chrome-path }}
-      run: |
-        source tools/setup/environment.sh
-        source /etc/os-release
-        source tools/setup/ci-apt.sh
-        sudo apt-get "${lumyte_apt_options[@]}" update
-        sudo apt-get "${lumyte_apt_options[@]}" install -y libopenal1
-        "$CHROME" --version
-        # Fail before publishing if this browser has no matching software driver.
-        chrome_directory=$(dirname "$(readlink -f "$CHROME")")
-        test -s "$chrome_directory/libvk_swiftshader.so"
-        test -s "$chrome_directory/vk_swiftshader_icd.json"
-        test -s "$chrome_directory/libvulkan.so.1"
-    - name: Browser / platform API integration
+    - name: Browser / platform API integration (browser-text)
       env:
         CHROME: ${{ steps.chrome.outputs.chrome-path }}
         LUMYTE_REQUIRE_SOFTWARE_WEBGPU: '1'
@@ -1284,93 +1227,7 @@ jobs:
         LUMYTE_QUARANTINE_CONNECTED_PNG_TIMEOUT: '1'
       run: |
         bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        dotnet run --project build -c Release --no-build --no-restore -- --target TestBrowserText --configuration Release --no-build --no-restore'
-    - name: Upload results
-      if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-      with:
-        name: test-results-browser-text
-        path: artifacts/test-results/
-        if-no-files-found: ignore
-        overwrite: true
-    env:
-      LUMYTE_CI_IMAGE: ${{ needs.resolve-ci-images.outputs.browser }}
-      LUMYTE_CI_USE_HOST_SETUP: ${{ needs.resolve-ci-images.outputs.available != 'true' }}
-      LUMYTE_PREBUILT_CONSUMER: '1'
-      LumyteBuildParleyNative: 'false'
-      LumyteBuildWgpuNative: 'false'
-      LumyteBuildUsvgNative: 'false'
-      LUMYTE_PREBUILT_ROOT: ${{ github.workspace }}
-  browser-ui-application:
-    name: Browser (ui-application)
-    needs:
-    - resolve-ci-images
-    - browser-build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    permissions:
-      contents: read
-      packages: read
-    steps:
-    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
-      with:
-        persist-credentials: false
-    - name: Pull resolved dependency image
-      if: needs.resolve-ci-images.outputs.available == 'true'
-      shell: bash
-      env:
-        GHCR_USER: ${{ github.actor }}
-        GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: |
-        auth=$(mktemp -d "$RUNNER_TEMP/image-auth-XXXXXX")
-        trap 'rm -rf -- "$auth"' EXIT
-        export DOCKER_CONFIG="$auth"
-        printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
-        docker pull "$LUMYTE_CI_IMAGE"
-    - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
-      if: needs.resolve-ci-images.outputs.available != 'true'
-      with:
-        global-json-file: global.json
-    - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
-      with:
-        name: prebuilt-browser-linux-x64
-        path: ${{ runner.temp }}/prebuilt
-    - name: Provision tools and runtime only (no product compilation)
-      if: needs.resolve-ci-images.outputs.available != 'true'
-      shell: bash
-      run: |
-        LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh
-        source tools/setup/activate.sh
-        test "$(dotnet --version)" = 10.0.403
-        LUMYTE_CI_CHROME=1 bash tools/setup/install-ci-runtime.sh browser
-    - name: Verify and extract immutable build outputs
-      shell: bash
-      run: |
-        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'test "$(dotnet --version)" = 10.0.403
-        python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/browser-linux-x64.tar.gz" --kind browser --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime'
-    - name: Install pinned Chrome with bundled SwiftShader
-      if: needs.resolve-ci-images.outputs.available != 'true'
-      id: chrome
-      uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4
-      with:
-        chrome-version: 156.0.8078.47
-        install-dependencies: false
-    - name: Prepare browser runtime dependencies
-      if: needs.resolve-ci-images.outputs.available != 'true'
-      env:
-        CHROME: ${{ steps.chrome.outputs.chrome-path }}
-      run: |
-        source tools/setup/environment.sh
-        source /etc/os-release
-        source tools/setup/ci-apt.sh
-        sudo apt-get "${lumyte_apt_options[@]}" update
-        sudo apt-get "${lumyte_apt_options[@]}" install -y libopenal1
-        "$CHROME" --version
-        # Fail before publishing if this browser has no matching software driver.
-        chrome_directory=$(dirname "$(readlink -f "$CHROME")")
-        test -s "$chrome_directory/libvk_swiftshader.so"
-        test -s "$chrome_directory/vk_swiftshader_icd.json"
-        test -s "$chrome_directory/libvulkan.so.1"
-    - name: Browser / platform API integration
+    - name: Browser / platform API integration (browser-ui-application)
       env:
         CHROME: ${{ steps.chrome.outputs.chrome-path }}
         LUMYTE_REQUIRE_SOFTWARE_WEBGPU: '1'
@@ -1380,93 +1237,7 @@ jobs:
         LUMYTE_QUARANTINE_CONNECTED_PNG_TIMEOUT: '1'
       run: |
         bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        dotnet run --project build -c Release --no-build --no-restore -- --target TestBrowserUiApplication --configuration Release --no-build --no-restore'
-    - name: Upload results
-      if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-      with:
-        name: test-results-browser-ui-application
-        path: artifacts/test-results/
-        if-no-files-found: ignore
-        overwrite: true
-    env:
-      LUMYTE_CI_IMAGE: ${{ needs.resolve-ci-images.outputs.browser }}
-      LUMYTE_CI_USE_HOST_SETUP: ${{ needs.resolve-ci-images.outputs.available != 'true' }}
-      LUMYTE_PREBUILT_CONSUMER: '1'
-      LumyteBuildParleyNative: 'false'
-      LumyteBuildWgpuNative: 'false'
-      LumyteBuildUsvgNative: 'false'
-      LUMYTE_PREBUILT_ROOT: ${{ github.workspace }}
-  browser-ui-navigation:
-    name: Browser (ui-navigation)
-    needs:
-    - resolve-ci-images
-    - browser-build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    permissions:
-      contents: read
-      packages: read
-    steps:
-    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
-      with:
-        persist-credentials: false
-    - name: Pull resolved dependency image
-      if: needs.resolve-ci-images.outputs.available == 'true'
-      shell: bash
-      env:
-        GHCR_USER: ${{ github.actor }}
-        GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: |
-        auth=$(mktemp -d "$RUNNER_TEMP/image-auth-XXXXXX")
-        trap 'rm -rf -- "$auth"' EXIT
-        export DOCKER_CONFIG="$auth"
-        printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
-        docker pull "$LUMYTE_CI_IMAGE"
-    - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
-      if: needs.resolve-ci-images.outputs.available != 'true'
-      with:
-        global-json-file: global.json
-    - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
-      with:
-        name: prebuilt-browser-linux-x64
-        path: ${{ runner.temp }}/prebuilt
-    - name: Provision tools and runtime only (no product compilation)
-      if: needs.resolve-ci-images.outputs.available != 'true'
-      shell: bash
-      run: |
-        LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh
-        source tools/setup/activate.sh
-        test "$(dotnet --version)" = 10.0.403
-        LUMYTE_CI_CHROME=1 bash tools/setup/install-ci-runtime.sh browser
-    - name: Verify and extract immutable build outputs
-      shell: bash
-      run: |
-        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'test "$(dotnet --version)" = 10.0.403
-        python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/browser-linux-x64.tar.gz" --kind browser --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime'
-    - name: Install pinned Chrome with bundled SwiftShader
-      if: needs.resolve-ci-images.outputs.available != 'true'
-      id: chrome
-      uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4
-      with:
-        chrome-version: 156.0.8078.47
-        install-dependencies: false
-    - name: Prepare browser runtime dependencies
-      if: needs.resolve-ci-images.outputs.available != 'true'
-      env:
-        CHROME: ${{ steps.chrome.outputs.chrome-path }}
-      run: |
-        source tools/setup/environment.sh
-        source /etc/os-release
-        source tools/setup/ci-apt.sh
-        sudo apt-get "${lumyte_apt_options[@]}" update
-        sudo apt-get "${lumyte_apt_options[@]}" install -y libopenal1
-        "$CHROME" --version
-        # Fail before publishing if this browser has no matching software driver.
-        chrome_directory=$(dirname "$(readlink -f "$CHROME")")
-        test -s "$chrome_directory/libvk_swiftshader.so"
-        test -s "$chrome_directory/vk_swiftshader_icd.json"
-        test -s "$chrome_directory/libvulkan.so.1"
-    - name: Browser / platform API integration
+    - name: Browser / platform API integration (browser-ui-navigation)
       env:
         CHROME: ${{ steps.chrome.outputs.chrome-path }}
         LUMYTE_REQUIRE_SOFTWARE_WEBGPU: '1'
@@ -1476,93 +1247,7 @@ jobs:
         LUMYTE_QUARANTINE_CONNECTED_PNG_TIMEOUT: '1'
       run: |
         bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        dotnet run --project build -c Release --no-build --no-restore -- --target TestBrowserUiNavigation --configuration Release --no-build --no-restore'
-    - name: Upload results
-      if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-      with:
-        name: test-results-browser-ui-navigation
-        path: artifacts/test-results/
-        if-no-files-found: ignore
-        overwrite: true
-    env:
-      LUMYTE_CI_IMAGE: ${{ needs.resolve-ci-images.outputs.browser }}
-      LUMYTE_CI_USE_HOST_SETUP: ${{ needs.resolve-ci-images.outputs.available != 'true' }}
-      LUMYTE_PREBUILT_CONSUMER: '1'
-      LumyteBuildParleyNative: 'false'
-      LumyteBuildWgpuNative: 'false'
-      LumyteBuildUsvgNative: 'false'
-      LUMYTE_PREBUILT_ROOT: ${{ github.workspace }}
-  browser-ui-pages:
-    name: Browser (ui-pages)
-    needs:
-    - resolve-ci-images
-    - browser-build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    permissions:
-      contents: read
-      packages: read
-    steps:
-    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
-      with:
-        persist-credentials: false
-    - name: Pull resolved dependency image
-      if: needs.resolve-ci-images.outputs.available == 'true'
-      shell: bash
-      env:
-        GHCR_USER: ${{ github.actor }}
-        GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: |
-        auth=$(mktemp -d "$RUNNER_TEMP/image-auth-XXXXXX")
-        trap 'rm -rf -- "$auth"' EXIT
-        export DOCKER_CONFIG="$auth"
-        printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
-        docker pull "$LUMYTE_CI_IMAGE"
-    - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
-      if: needs.resolve-ci-images.outputs.available != 'true'
-      with:
-        global-json-file: global.json
-    - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
-      with:
-        name: prebuilt-browser-linux-x64
-        path: ${{ runner.temp }}/prebuilt
-    - name: Provision tools and runtime only (no product compilation)
-      if: needs.resolve-ci-images.outputs.available != 'true'
-      shell: bash
-      run: |
-        LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh
-        source tools/setup/activate.sh
-        test "$(dotnet --version)" = 10.0.403
-        LUMYTE_CI_CHROME=1 bash tools/setup/install-ci-runtime.sh browser
-    - name: Verify and extract immutable build outputs
-      shell: bash
-      run: |
-        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'test "$(dotnet --version)" = 10.0.403
-        python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/browser-linux-x64.tar.gz" --kind browser --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime'
-    - name: Install pinned Chrome with bundled SwiftShader
-      if: needs.resolve-ci-images.outputs.available != 'true'
-      id: chrome
-      uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4
-      with:
-        chrome-version: 156.0.8078.47
-        install-dependencies: false
-    - name: Prepare browser runtime dependencies
-      if: needs.resolve-ci-images.outputs.available != 'true'
-      env:
-        CHROME: ${{ steps.chrome.outputs.chrome-path }}
-      run: |
-        source tools/setup/environment.sh
-        source /etc/os-release
-        source tools/setup/ci-apt.sh
-        sudo apt-get "${lumyte_apt_options[@]}" update
-        sudo apt-get "${lumyte_apt_options[@]}" install -y libopenal1
-        "$CHROME" --version
-        # Fail before publishing if this browser has no matching software driver.
-        chrome_directory=$(dirname "$(readlink -f "$CHROME")")
-        test -s "$chrome_directory/libvk_swiftshader.so"
-        test -s "$chrome_directory/vk_swiftshader_icd.json"
-        test -s "$chrome_directory/libvulkan.so.1"
-    - name: Browser / platform API integration
+    - name: Browser / platform API integration (browser-ui-pages)
       env:
         CHROME: ${{ steps.chrome.outputs.chrome-path }}
         LUMYTE_REQUIRE_SOFTWARE_WEBGPU: '1'
@@ -1572,11 +1257,21 @@ jobs:
         LUMYTE_QUARANTINE_CONNECTED_PNG_TIMEOUT: '1'
       run: |
         bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        dotnet run --project build -c Release --no-build --no-restore -- --target TestBrowserUiPages --configuration Release --no-build --no-restore'
+    - name: Browser / platform API integration (browser-audio)
+      env:
+        CHROME: ${{ steps.chrome.outputs.chrome-path }}
+        LUMYTE_REQUIRE_SOFTWARE_WEBGPU: '1'
+        LUMYTE_BROWSER_FLIGHT_RECORDER: '1'
+        LUMYTE_BROWSER_FLIGHT_RECORDER_SLOW_MS: '5000'
+        LUMYTE_ALLOW_KNOWN_BROWSER_TIMEOUT: '1'
+        LUMYTE_QUARANTINE_CONNECTED_PNG_TIMEOUT: '1'
+      run: |
+        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        dotnet run --project build -c Release --no-build --no-restore -- --target TestBrowserAudio --configuration Release --no-build --no-restore'
     - name: Upload results
       if: always()
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
-        name: test-results-browser-ui-pages
+        name: test-results-browser-fast
         path: artifacts/test-results/
         if-no-files-found: ignore
         overwrite: true
@@ -1698,102 +1393,6 @@ jobs:
       LumyteBuildWgpuNative: 'false'
       LumyteBuildUsvgNative: 'false'
       LUMYTE_PREBUILT_ROOT: ${{ github.workspace }}
-  browser-audio:
-    name: Browser (audio)
-    needs:
-    - resolve-ci-images
-    - browser-build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    permissions:
-      contents: read
-      packages: read
-    steps:
-    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
-      with:
-        persist-credentials: false
-    - name: Pull resolved dependency image
-      if: needs.resolve-ci-images.outputs.available == 'true'
-      shell: bash
-      env:
-        GHCR_USER: ${{ github.actor }}
-        GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: |
-        auth=$(mktemp -d "$RUNNER_TEMP/image-auth-XXXXXX")
-        trap 'rm -rf -- "$auth"' EXIT
-        export DOCKER_CONFIG="$auth"
-        printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
-        docker pull "$LUMYTE_CI_IMAGE"
-    - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
-      if: needs.resolve-ci-images.outputs.available != 'true'
-      with:
-        global-json-file: global.json
-    - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
-      with:
-        name: prebuilt-browser-linux-x64
-        path: ${{ runner.temp }}/prebuilt
-    - name: Provision tools and runtime only (no product compilation)
-      if: needs.resolve-ci-images.outputs.available != 'true'
-      shell: bash
-      run: |
-        LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh
-        source tools/setup/activate.sh
-        test "$(dotnet --version)" = 10.0.403
-        LUMYTE_CI_CHROME=1 bash tools/setup/install-ci-runtime.sh browser
-    - name: Verify and extract immutable build outputs
-      shell: bash
-      run: |
-        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'test "$(dotnet --version)" = 10.0.403
-        python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/browser-linux-x64.tar.gz" --kind browser --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime'
-    - name: Install pinned Chrome with bundled SwiftShader
-      if: needs.resolve-ci-images.outputs.available != 'true'
-      id: chrome
-      uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4
-      with:
-        chrome-version: 156.0.8078.47
-        install-dependencies: false
-    - name: Prepare browser runtime dependencies
-      if: needs.resolve-ci-images.outputs.available != 'true'
-      env:
-        CHROME: ${{ steps.chrome.outputs.chrome-path }}
-      run: |
-        source tools/setup/environment.sh
-        source /etc/os-release
-        source tools/setup/ci-apt.sh
-        sudo apt-get "${lumyte_apt_options[@]}" update
-        sudo apt-get "${lumyte_apt_options[@]}" install -y libopenal1
-        "$CHROME" --version
-        # Fail before publishing if this browser has no matching software driver.
-        chrome_directory=$(dirname "$(readlink -f "$CHROME")")
-        test -s "$chrome_directory/libvk_swiftshader.so"
-        test -s "$chrome_directory/vk_swiftshader_icd.json"
-        test -s "$chrome_directory/libvulkan.so.1"
-    - name: Browser / platform API integration
-      env:
-        CHROME: ${{ steps.chrome.outputs.chrome-path }}
-        LUMYTE_REQUIRE_SOFTWARE_WEBGPU: '1'
-        LUMYTE_BROWSER_FLIGHT_RECORDER: '1'
-        LUMYTE_BROWSER_FLIGHT_RECORDER_SLOW_MS: '5000'
-        LUMYTE_ALLOW_KNOWN_BROWSER_TIMEOUT: '1'
-        LUMYTE_QUARANTINE_CONNECTED_PNG_TIMEOUT: '1'
-      run: |
-        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        dotnet run --project build -c Release --no-build --no-restore -- --target TestBrowserAudio --configuration Release --no-build --no-restore'
-    - name: Upload results
-      if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-      with:
-        name: test-results-browser-audio
-        path: artifacts/test-results/
-        if-no-files-found: ignore
-        overwrite: true
-    env:
-      LUMYTE_CI_IMAGE: ${{ needs.resolve-ci-images.outputs.browser }}
-      LUMYTE_CI_USE_HOST_SETUP: ${{ needs.resolve-ci-images.outputs.available != 'true' }}
-      LUMYTE_PREBUILT_CONSUMER: '1'
-      LumyteBuildParleyNative: 'false'
-      LumyteBuildWgpuNative: 'false'
-      LumyteBuildUsvgNative: 'false'
-      LUMYTE_PREBUILT_ROOT: ${{ github.workspace }}
   aot-build:
     name: Aot publish (one shared workspace)
     runs-on: ubuntu-24.04
@@ -1830,8 +1429,8 @@ jobs:
         retention-days: 1
         overwrite: true
         compression-level: 0
-  aot-balanced-1:
-    name: Aot (balanced-1)
+  aot-all:
+    name: Aot (all prebuilt smoke tests)
     needs:
     - resolve-ci-images
     - aot-build
@@ -1877,80 +1476,17 @@ jobs:
       run: |
         bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'test "$(dotnet --version)" = 10.0.403
         python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/aot-linux-x64.tar.gz" --kind aot --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime'
-    - name: Execute prebuilt AOT outputs
+    - name: Execute prebuilt AOT outputs (aot-balanced-1)
       run: |
         bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        dotnet run --project build -c Release --no-build --no-restore -- --target TestAotGroup1 --configuration Release --host-only --no-build --no-restore'
-    - name: Upload results
-      if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-      with:
-        name: test-results-aot-balanced-1
-        path: artifacts/test-results/
-        if-no-files-found: ignore
-        overwrite: true
-    env:
-      LUMYTE_CI_IMAGE: ${{ needs.resolve-ci-images.outputs.native }}
-      LUMYTE_CI_USE_HOST_SETUP: ${{ needs.resolve-ci-images.outputs.available != 'true' }}
-      LUMYTE_PREBUILT_CONSUMER: '1'
-      LumyteBuildParleyNative: 'false'
-      LumyteBuildWgpuNative: 'false'
-      LumyteBuildUsvgNative: 'false'
-      LUMYTE_PREBUILT_ROOT: ${{ github.workspace }}
-  aot-balanced-2:
-    name: Aot (balanced-2)
-    needs:
-    - resolve-ci-images
-    - aot-build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    permissions:
-      contents: read
-      packages: read
-    steps:
-    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
-      with:
-        persist-credentials: false
-    - name: Pull resolved dependency image
-      if: needs.resolve-ci-images.outputs.available == 'true'
-      shell: bash
-      env:
-        GHCR_USER: ${{ github.actor }}
-        GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: |
-        auth=$(mktemp -d "$RUNNER_TEMP/image-auth-XXXXXX")
-        trap 'rm -rf -- "$auth"' EXIT
-        export DOCKER_CONFIG="$auth"
-        printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
-        docker pull "$LUMYTE_CI_IMAGE"
-    - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
-      if: needs.resolve-ci-images.outputs.available != 'true'
-      with:
-        global-json-file: global.json
-    - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
-      with:
-        name: prebuilt-aot-linux-x64
-        path: ${{ runner.temp }}/prebuilt
-    - name: Provision tools and runtime only (no product compilation)
-      if: needs.resolve-ci-images.outputs.available != 'true'
-      shell: bash
-      run: |
-        LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh
-        source tools/setup/activate.sh
-        test "$(dotnet --version)" = 10.0.403
-        bash tools/setup/install-ci-runtime.sh aot
-    - name: Verify and extract immutable build outputs
-      shell: bash
-      run: |
-        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'test "$(dotnet --version)" = 10.0.403
-        python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/aot-linux-x64.tar.gz" --kind aot --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime'
-    - name: Execute prebuilt AOT outputs
+    - name: Execute prebuilt AOT outputs (aot-balanced-2)
       run: |
         bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        dotnet run --project build -c Release --no-build --no-restore -- --target TestAotGroup2 --configuration Release --host-only --no-build --no-restore'
     - name: Upload results
       if: always()
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
-        name: test-results-aot-balanced-2
+        name: test-results-aot-all
         path: artifacts/test-results/
         if-no-files-found: ignore
         overwrite: true
@@ -2011,16 +1547,10 @@ jobs:
     - integration-windows-x64
     - quality-windows-x64
     - integration-windows-arm64
-    - browser-graphics
-    - browser-text
-    - browser-ui-application
-    - browser-ui-navigation
-    - browser-ui-pages
     - browser-ui-transitions
-    - browser-audio
-    - aot-balanced-1
-    - aot-balanced-2
     - package
+    - browser-fast
+    - aot-all
     runs-on: ubuntu-24.04
     steps:
     - run: echo 'All build and test jobs succeeded.'

@@ -87,14 +87,16 @@ class ConsolidationTests(unittest.TestCase):
         self.assertIn("'$(NoBuild)' == 'true'", target.get('Condition'))
         self.assertEqual(target.find('Copy').get('SourceFiles'), '$(ProjectDepsFilePath)')
 
-    def test_maps_gpu_runs_once_in_the_full_published_suite(self):
-        steps = self.jobs['gpu-linux-x64']['steps']
-        commands = '\n'.join(step.get('run', '') for step in steps)
+    def test_maps_gpu_runs_once_in_the_non_graphics_shard(self):
+        job = self.jobs['gpu-linux-x64']
+        shards = job['strategy']['matrix']['include']
+        other = [row for row in shards if row['project'] == '']
+        self.assertEqual(len(other), 1)
+        self.assertEqual(other[0]['exclude'], 'Lumyte.Graphics.Tests.Gpu')
+        self.assertEqual(other[0]['filter'], '')
+        commands = '\n'.join(step.get('run', '') for step in job['steps'])
         self.assertNotIn('TestProjectName=Lumyte.Maps.Session.Tests.Gpu', commands)
-        full = next(step['run'] for step in steps if step.get('name') == 'GPU backend and pixel contracts')
-        self.assertIn('-target:Test ', full)
-        self.assertNotIn('TestProjectName=', full)
-        self.assertNotIn('TestFilter=', full)
+        self.assertIn('TestProjectExcludeName=$GPU_TEST_EXCLUDE', commands)
 
     def test_quality_builds_independently_without_producer_artifacts(self):
         for key in ('quality-linux-x64', 'quality-windows-x64'):
@@ -140,15 +142,15 @@ class ConsolidationTests(unittest.TestCase):
         jobs = self.jobs
         browser = {"graphics", "text", "ui-application", "ui-navigation", "ui-pages", "ui-transitions", "audio"}
         for case in browser:
-            job = jobs["browser-" + case]
+            job = jobs['browser-ui-transitions' if case == 'ui-transitions' else 'browser-fast']
             self.assertEqual(job["needs"], ["resolve-ci-images", "browser-build"])
             commands = "\n".join(step.get("run", "") for step in job["steps"])
             self.assertIn("--target TestBrowser" + "".join(part.title() for part in case.split("-")) + " ", commands)
             self.assertNotIn("--target TestBrowserContracts", commands)
-        for group in ("balanced-1", "balanced-2"):
-            job = jobs["aot-" + group]
-            self.assertEqual(job["needs"], ["resolve-ci-images", "aot-build"])
-            self.assertIn("--target TestAotGroup" + group[-1], str(job))
+        job = jobs['aot-all']
+        self.assertEqual(job['needs'], ['resolve-ci-images', 'aot-build'])
+        for group in ('1', '2'):
+            self.assertIn('--target TestAotGroup' + group, str(job))
         expected = {key for key in jobs if key != "package" and any("actions/download-artifact@" in step.get("uses", "") for step in jobs[key]["steps"])}
         self.assertEqual(set(jobs["package"]["needs"]), {k for k in jobs if k.startswith("native-build-")})
         self.assertEqual(set(jobs["ci-success"]["needs"]), expected | {"quality-linux-x64", "quality-windows-x64", "package"})
@@ -315,7 +317,7 @@ class ImageConsumerTests(unittest.TestCase):
     def test_all_supported_consumers_use_images_without_duplicate_setup(self):
         jobs = yaml.safe_load((ROOT / '.github/workflows/composition.yml').read_text())['jobs']
         keys = ['integration-linux-x64', 'gpu-linux-x64', 'quality-linux-x64',
-                'aot-balanced-1', 'aot-balanced-2']
+                'aot-all']
         keys += [k for k in jobs if k.startswith('browser-') and k != 'browser-build']
         for key in keys:
             job = jobs[key]

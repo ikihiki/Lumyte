@@ -105,6 +105,9 @@
     </ReadLinesFromFile>
     <ItemGroup>
       <_PublishedProject Remove="@(_PublishedProject)" Condition="'$(TestProjectName)' != '' And '%(_PublishedProject.Identity)' != '$(TestProjectName)'" />
+      <!-- Exclusion keeps newly discovered assemblies in the remainder shard;
+           no per-test catalog is needed to preserve coverage. -->
+      <_PublishedProject Remove="@(_PublishedProject)" Condition="'$(TestProjectExcludeName)' != '' And '%(_PublishedProject.Identity)' == '$(TestProjectExcludeName)'" />
       <_PublishedTest Include="@(_PublishedProject->'$(_TestPublishRoot)%(Identity)/%(Identity).dll')">
       </_PublishedTest>
     </ItemGroup>
