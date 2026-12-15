@@ -31,3 +31,12 @@ for (const [key, expected] of [
         }
     });
 }
+
+test('C# entry point initializes the drawing host for every chart route', async () => {
+    const dispatch = await readFile(new URL('../../../samples/Lumyte.Documentation.Runner/Host/Browser/BrowserSampleHost.cs', import.meta.url), 'utf8');
+    const branch = dispatch.match(/if \(([^{}]+)\)\s*\{\s*await Lumyte\.Documentation\.Drawing2D\.Browser\.Program\.StartAsync\(\);\s*return;/);
+    assert.ok(branch, 'Drawing previews must initialize the interactive GPU host before returning');
+    for (const prefix of ['features/graphics/drawing2d/', 'features/ui/charts/']) {
+        assert.ok(branch[1].includes(`key.StartsWith("${prefix}", StringComparison.Ordinal)`), prefix);
+    }
+});
