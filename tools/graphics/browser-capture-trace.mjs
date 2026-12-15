@@ -47,6 +47,9 @@ export function createCaptureTraceReporter({ emit = value => console.log(JSON.st
             const event = { method: value.method, status: value.status, elapsedMs: value.elapsedMs };
             if (Number.isSafeInteger(value.id)) event.id = value.id;
             if (Number.isFinite(value.atMs)) event.atMs = value.atMs;
+            for (const key of ["vertexSourceBytes", "fragmentSourceBytes"]) {
+                if (Number.isSafeInteger(value[key]) && value[key] >= 0) event[key] = value[key];
+            }
             if (value.truncated === true) event.truncated = true;
             retain(gpu, { ...context, event }, maxRecords);
         } catch { invalid++; }
