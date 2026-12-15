@@ -22,6 +22,27 @@ public sealed partial class SiteBuilderTests
         Assert.Equal(Source, decoded.TrimEnd('\n', '\r'));
     }
 
+    /// <summary>Feature links are discovered from an explicit fixture, not the process working directory.</summary>
+    [Fact]
+    public void ChartLinksUseDiscoveredPages()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "lumyte-chart-links-" + Guid.NewGuid().ToString("N"));
+        string directory = Path.Combine(root, "docs/features/ui/charts");
+        try
+        {
+            Directory.CreateDirectory(directory);
+            string page = Path.Combine(directory, "line-chart.md");
+            File.WriteAllText(page, "# Chart");
+            Assert.Equal("/features/ui/charts/line-chart/", SiteBuilder.RewriteLink("features/ui/charts/line-chart.md", "docs/README.md", root, Commit));
+            File.Delete(page);
+            Assert.Equal("https://github.com/ikihiki/Lumyte/blob/" + Commit + "/docs/features/ui/charts/line-chart.md", SiteBuilder.RewriteLink("features/ui/charts/line-chart.md", "docs/README.md", root, Commit));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
     /// <summary>Unknown raw HTML is never trusted, while drawing markers produce fixed host URLs.</summary>
     [Fact]
     public void OnlyDrawingMarkersEmbedHosts()
@@ -109,6 +130,8 @@ public sealed partial class SiteBuilderTests
         {
             Directory.CreateDirectory(Path.Combine(root, "docs/features/signals"));
             Directory.CreateDirectory(Path.Combine(root, "docs/features/graphics/drawing2d"));
+            Directory.CreateDirectory(Path.Combine(root, "docs/features/ui/charts"));
+            File.WriteAllText(Path.Combine(root, "docs/features/ui/charts/line-chart.md"), "# Charts");
             File.WriteAllText(Path.Combine(root, "docs/README.md"), "# Home");
             File.WriteAllText(Path.Combine(root, "docs/features/signals/README.md"), "# Signals");
             foreach (string page in new[] { "getting-started", "values", "computed", "effects", "batching" })
@@ -121,6 +144,7 @@ public sealed partial class SiteBuilderTests
             SiteBuilder.Build(root, Commit);
             string output = Path.Combine(root, "artifacts/documentation-site");
             Assert.True(File.Exists(Path.Combine(output, "features/signals/index.html")));
+            Assert.True(File.Exists(Path.Combine(output, "features/ui/charts/line-chart/index.html")));
             Assert.True(File.Exists(Path.Combine(output, "public/docfx.min.js")));
             Assert.True(File.Exists(Path.Combine(output, "index.json")));
             string html = File.ReadAllText(Path.Combine(output, "features/signals/index.html"));

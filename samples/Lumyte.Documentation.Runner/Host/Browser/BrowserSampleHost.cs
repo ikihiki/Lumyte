@@ -17,7 +17,8 @@ internal static class BrowserSampleHost
             return;
         }
 
-        if (key.StartsWith("features/graphics/drawing2d/", StringComparison.Ordinal))
+        if (key.StartsWith("features/graphics/drawing2d/", StringComparison.Ordinal)
+            || key.StartsWith("features/ui/charts/", StringComparison.Ordinal))
         {
             await Lumyte.Documentation.Drawing2D.Browser.Program.StartAsync();
             return;

@@ -153,6 +153,7 @@
     <Project Path="src/Graphics/Lumyte.Graphics.Wgpu/Lumyte.Graphics.Wgpu.csproj" />
   </Folder>
   <Folder Name="/src/UI/">
+    <Project Path="src/UI/Lumyte.UI.Charts/Lumyte.UI.Charts.csproj" />
     <Project Path="src/UI/Lumyte.UI.Media/Lumyte.UI.Media.csproj" />
     <Project Path="src/UI/Lumyte.UI.Controls/Lumyte.UI.Controls.csproj" />
     <Project Path="src/UI/Lumyte.UI.Collections/Lumyte.UI.Collections.csproj" />
@@ -283,6 +284,7 @@
     </Project>
   </Folder>
   <Folder Name="/tests/UI/">
+    <Project Path="tests/UI/Lumyte.UI.Charts.Tests/Lumyte.UI.Charts.Tests.csproj" />
     <Project Path="tests/UI/Lumyte.UI.Benchmark.Tests/Lumyte.UI.Benchmark.Tests.csproj" />
     <Project Path="tests/UI/Lumyte.UI.Benchmark.Tests/Lumyte.UI.Benchmark.Tests.Gpu.csproj" />
     <Project Path="tests/UI/Lumyte.UI.Benchmark.Tests/Lumyte.UI.Benchmark.Tests.Integration.csproj" />

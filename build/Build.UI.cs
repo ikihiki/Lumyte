@@ -8,6 +8,7 @@ internal sealed partial class Build
 
     private static readonly IReadOnlyDictionary<string, UiScenario> _uiScenarios = new Dictionary<string, UiScenario>(StringComparer.Ordinal)
     {
+        ["charts"] = new(["tests/UI/Lumyte.UI.Charts.Tests"], ["features/ui/charts/line-chart.md#first-line", "features/ui/charts/line-chart.md#gaps-and-order", "features/ui/charts/line-chart.md#shared-dashboard"], false, false),
         ["webview"] = new(["tests/UI/Lumyte.UI.WebView.Tests"], ["features/development/cef-helper.md#workflow", "features/ui/webview.md#workflow"], false, false),
         ["media"] = new(["tests/UI/Lumyte.UI.Media.Tests", "tests/UI/Lumyte.UI.Media.Parley.Tests"], ["features/ui/media.md#workflow"], true, false),
         ["layout"] = new(["tests/UI/Lumyte.UI.Tests"], ["features/ui/layout.md#workflow"], false, true),
@@ -83,7 +84,7 @@ internal sealed partial class Build
     private async Task RunUiFeatureAsync(string feature, bool aot = false)
     {
         UiScenario scenario = _uiScenarios[feature];
-        string[] arguments = feature == "webview" ? ["--selfcheck"] : scenario.Font ? ["tests/Graphics/Lumyte.Graphics.Text.Parley.Tests/Fonts/DejaVuSans.ttf"] : [];
+        string[] arguments = feature == "charts" ? ["--verify"] : feature == "webview" ? ["--selfcheck"] : scenario.Font ? ["tests/Graphics/Lumyte.Graphics.Text.Parley.Tests/Fonts/DejaVuSans.ttf"] : [];
         if (!aot)
         {
             foreach (string project in scenario.Projects)

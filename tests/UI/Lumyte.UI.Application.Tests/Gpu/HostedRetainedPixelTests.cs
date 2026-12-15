@@ -4,6 +4,7 @@ using Lumyte.Graphics.Drawing2D;
 using Lumyte.Graphics.Tests;
 using Lumyte.Graphics.Wgpu;
 using Lumyte.Mathematics.Colors;
+using Lumyte.UI.Charts;
 using Lumyte.UI.Windowing;
 using Xunit;
 using static Lumyte.UI.Compose;
@@ -149,6 +150,18 @@ public sealed partial class HostedRetainedPixelTests
                 surface.Rebuild(Panel(clipToBounds: true)[Rectangle(width: 12, height: 9, fill: new SRgba<float>(0, 0, 1, 1))]);
                 view = view with { BoundsInPresentation = new(7, 4, 20, 20), ClipInPresentation = new(9, 1, 12, 16), Scale = new(2, 1.5f) };
                 one.Update(view);
+            }
+
+            if (frame == 3)
+            {
+                var line = new ChartSeries("line", "Line", new ChartPoint[] { new(0, 5), new(10, 5) }, new(0, 0, 1, 1));
+                surface.Rebuild(Lumyte.UI.Charts.Compose.LineChart(viewport: new ChartViewport(0, 10, 0, 10), series: new[] { line }, strokeWidth: 2));
+            }
+
+            if (frame == 4)
+            {
+                var outside = new ChartSeries("line", "Line", new ChartPoint[] { new(0, 10.5), new(10, 10.5) }, new(0, 0, 1, 1));
+                surface.Rebuild(Lumyte.UI.Charts.Compose.LineChart(viewport: new ChartViewport(0, 10, 0, 10), series: new[] { outside }, strokeWidth: 4));
             }
 
             top = top with { IsVisible = frame != 3 };

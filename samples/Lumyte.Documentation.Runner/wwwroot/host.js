@@ -1,6 +1,6 @@
 const key = new URLSearchParams(location.search).get('example');
 const kind = key?.startsWith('features/signals/') ? 'signals'
-    : key?.startsWith('features/graphics/drawing2d/') ? 'drawing2d' : null;
+    : key?.startsWith('features/graphics/drawing2d/') || key?.startsWith('features/ui/charts/') ? 'drawing2d' : null;
 const status = document.querySelector('#status');
 if (kind === null) {
     status.dataset.result = 'failed';

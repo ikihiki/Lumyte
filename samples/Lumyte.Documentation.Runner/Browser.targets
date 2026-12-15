@@ -4,6 +4,8 @@
     <EventSourceSupport>true</EventSourceSupport>
   </PropertyGroup>
   <ItemGroup>
+    <AdditionalFiles Include="../../docs/features/ui/charts/line-chart.md" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI.Charts/Lumyte.UI.Charts.csproj" AdditionalProperties="LumyteParleyBrowser=true;LumyteBuildParleyNative=false" />
     <CompilerVisibleProperty Include="LumyteDocumentationMode" />
     <AdditionalFiles Include="../../docs/features/ui/capture-diagnostics.md" />
     <AdditionalFiles Include="../../docs/features/ui/automation-host.md" />

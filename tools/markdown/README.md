@@ -43,6 +43,7 @@ Pythonによる事前抽出・一時プロジェクト生成は不要。
 
 - [Signals](../../docs/features/signals/README.md): 1ページ内の5例のfactoryとシナリオを独立して実行。
 - [2D基本図形](../../docs/features/graphics/drawing2d/shapes.md): 矩形と円を独立した例として実行。
+- [X/Yチャート](../../docs/features/ui/charts/line-chart.md): 3つのUIサンプルを既存Drawing2Dホストと同じfactoryから実行。
 
 ```sh
 dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release

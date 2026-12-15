@@ -193,6 +193,22 @@ public sealed class UiDrawingScene2D : IDisposable
         }
 
         placement.Parent = parent;
+        if (placement.ViewportUpdate is null && !placement.ViewportChecked)
+        {
+            placement.ViewportUpdate = element.CreateViewportContent();
+            placement.ViewportChecked = true;
+            if (placement.ViewportUpdate is not null)
+            {
+                placement.Viewport = _scene.AddViewport(placement.Group, 0, element.ContentBounds);
+            }
+        }
+
+        if (placement.Viewport is { } contentViewport)
+        {
+            contentViewport.SetBounds(element.ContentBounds);
+            placement.ViewportUpdate!(contentViewport);
+        }
+
         Vector2 offset = new(element.Bounds.X, element.Bounds.Y);
         offset = UiLayoutMath.Add(offset, element.Parent?.ContentOffset ?? Vector2.Zero);
         if (placement.Offset != offset)
@@ -217,6 +233,7 @@ public sealed class UiDrawingScene2D : IDisposable
         {
             DrawList2D content;
             element.IsRecordingImageLayer = layer is not null;
+            element.IsRecordingViewportContent = placement.Viewport is not null;
             try
             {
                 content = _surface.RecordDrawingFragment(element, split);
@@ -224,6 +241,7 @@ public sealed class UiDrawingScene2D : IDisposable
             finally
             {
                 element.IsRecordingImageLayer = false;
+                element.IsRecordingViewportContent = false;
             }
 
             placement.Layered = layer is not null;
@@ -261,7 +279,7 @@ public sealed class UiDrawingScene2D : IDisposable
 
         if (split)
         {
-            int childIndex = 1;
+            int childIndex = placement.Viewport is null ? 1 : 2;
             foreach (UiElement child in element.Children)
             {
                 if (child.LayoutVisible)
@@ -328,6 +346,12 @@ public sealed class UiDrawingScene2D : IDisposable
         internal Vector2 Offset { get; set; }
 
         internal DrawingNodeId2D? Content { get; set; }
+
+        internal DrawingViewport2D? Viewport { get; set; }
+
+        internal Action<DrawingViewport2D>? ViewportUpdate { get; set; }
+
+        internal bool ViewportChecked { get; set; }
 
         internal bool Recorded { get; set; }
 

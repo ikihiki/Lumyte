@@ -5,7 +5,14 @@ namespace Lumyte.UI;
 /// <summary>A persistent UI instance with independent configuration, topology and lifetime.</summary>
 public partial class UiElement
 {
+    /// <summary>Gets a value indicating whether local drawing is being recorded alongside scene-owned viewport content.</summary>
+    protected internal bool IsRecordingViewportContent { get; internal set; }
+
     internal void InvokeRecord(DrawingCanvas2D canvas) => RecordOverride(canvas);
+
+    /// <summary>Creates adapter-local viewport synchronization state, or null for ordinary recording.</summary>
+    /// <returns>A callback invoked on the scene owner before borrowing. The viewport is borrowed; do not retain resources beyond its scene lifetime.</returns>
+    protected internal virtual Action<DrawingViewport2D>? CreateViewportContent() => null;
 
     /// <summary>Records this component and its children in component-defined order.</summary>
     /// <param name="canvas">The active canvas with this node's origin and clip applied.</param>
