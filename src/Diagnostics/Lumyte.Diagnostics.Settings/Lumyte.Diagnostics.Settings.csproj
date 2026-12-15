@@ -6,7 +6,8 @@
     <Description>Opt-in transport-neutral diagnostics for persisted settings.</Description>
   </PropertyGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="Lumyte.Diagnostics.IntegrationTests" />
+    <InternalsVisibleTo Include="Lumyte.Diagnostics.Tests.Integration" />
+    <InternalsVisibleTo Include="Lumyte.Diagnostics.EndToEnd.Tests.Integration" />
     <None Update="README.md" Pack="true" PackagePath="/" />
     <ProjectReference Include="../Lumyte.Diagnostics/Lumyte.Diagnostics.csproj" />
     <ProjectReference Include="../../Core/Lumyte.Settings/Lumyte.Settings.csproj" />

@@ -39,7 +39,9 @@ jobs:
           restore-keys: component-nuget-v2-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Validate screening tooling
-        run: dotnet test tests/Tools/Lumyte.Build.Tests -c Release --filter FullyQualifiedName~ComponentScreening
+        run: |
+          dotnet test tests/Tools/Lumyte.Build.Tests/Lumyte.Build.Tests.csproj -c Release --filter FullyQualifiedName~ComponentScreening
+          dotnet test tests/Tools/Lumyte.Build.Tests/Lumyte.Build.Tests.Integration.csproj -c Release --filter FullyQualifiedName~ComponentScreening
 
       - name: Select bounded component cases
         id: plan

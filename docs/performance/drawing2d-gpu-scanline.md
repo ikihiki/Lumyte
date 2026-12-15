@@ -150,8 +150,8 @@ GPU走査線の整列・累積和にも費用があり、少数の大きな面�
 ## 再実行と生成物
 
 ```sh
-dotnet run --project samples/Lumyte.Maps.Sample -c Release -- --fill-comparison /path/to/synthetic-results
-dotnet run --project samples/Lumyte.Maps.Sample -c Release -- headless --openfreemap --font C:/Windows/Fonts/segoeui.ttf --fill-map-comparison /path/to/map-results
+dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/maps/README.md#workflow --fill-comparison /path/to/synthetic-results
+dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/maps/README.md#workflow headless --openfreemap --font C:/Windows/Fonts/segoeui.ttf --fill-map-comparison /path/to/map-results
 ```
 
 5方式を自動で比較する。`LUMYTE_FILL_VALIDATE_ONLY=1`で画素比較だけを実行できる。公開サーバーへの自動CI試験は追加していない。

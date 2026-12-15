@@ -25,4 +25,4 @@ MenuItemのcommandは、命令的なchainを閉じるか、既存の宣言的Pop
 
 MenuCompose.Submenu は既存 MenuItem を返す recipe です。key と新しい Menu root を返す factory を渡し、任意の表示ラベルは通常内容へ置きます。親 Menu の MenuPopupHost を借用し、独立した状態機械を追加しません。Dialog 内容の anchor は元のサービスを借用していても実際の論理所有者へ解決されます。
 
-[公開例](../../../samples/Lumyte.UI.Dialogs.Sample/README.md)と[UI-0036](../../../docs/adr/ui/UI-0036-dialog-toast-and-recipes.md)に利用・所有・終了条件をまとめています。
+[公開例](../../../docs/features/ui/dialogs.md)と[UI-0036](../../../docs/adr/ui/UI-0036-dialog-toast-and-recipes.md)に利用・所有・終了条件をまとめています。

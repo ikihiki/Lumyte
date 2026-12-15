@@ -33,4 +33,4 @@ TileLayer = new MapTileLayerOptions
 
 同じセッションを同時に表示できるのは一か所です。複数の地図には個別のセッションを渡してください。マウント中にセッションを交換する場合は要素の識別子も変更します。取り外すと購読と表示先の接続が解除され、古いフレームの読み取り中でも別の表示先に接続できます。セッションの所有権は呼び出し側に残ります。
 
-[タイルの準備と予算](../Lumyte.Maps/README.md#タイル単位の準備と表示) ／ [サンプル](../../../samples/Lumyte.Maps.Sample/README.md) ／ [検証手順](../../../tests/Maps/README.md)
+[タイルの準備と予算](../Lumyte.Maps/README.md#タイル単位の準備と表示) ／ [サンプル](../../../docs/features/maps/README.md) ／ [検証手順](../../../tests/Maps/README.md)

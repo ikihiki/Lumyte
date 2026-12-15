@@ -6,6 +6,7 @@ using Xunit;
 namespace Lumyte.Graphics.Text.Parley.Tests;
 
 /// <summary>Requires real COLR fonts to reach the existing vector paint graph without raster conversion.</summary>
+[Trait("Execution", "Integration")]
 public sealed class ParleyColorPaintTests
 {
     /// <summary>Gets every paint record format represented by the bundled compact COLR fixture.</summary>

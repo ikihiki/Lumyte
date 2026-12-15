@@ -33,7 +33,7 @@ Menuは最深surfaceへkeyboardを配送し、Widgetが処理したキーを重�
 
 アプリ全体はpopups.BeginStop→frame/Advance継続→popups.IsStopped→popups.Dispose→root drawingのDisposeAsync/drain→root.Dispose/IsReleased→windows.BeginStop/Advance/IsStopped/Disposeの順です。managerは借用UI/source/inner managerをDisposeしません。Dispose前のdrain不足はInvalidOperationExceptionです。Closed/Failedの生成IDはReleaseまで観測でき、再利用しません。
 
-[ADR UI-0011](../../../docs/adr/ui/UI-0011-popup-windowing-and-fallback.md)／[manager契約](../../../docs/adr/ui/UI-0014-injectable-window-manager.md)／[実行サンプル](../../../samples/Lumyte.UI.Popup.Sample/README.md)
+[ADR UI-0011](../../../docs/adr/ui/UI-0011-popup-windowing-and-fallback.md)／[manager契約](../../../docs/adr/ui/UI-0014-injectable-window-manager.md)／[実行サンプル](../../../docs/features/ui/popup.md)
 
 ホストのUI/Game所有表は、DownでUIが消費した系列だけをUIへ終端まで戻し、UIが辞退した系列をGame側に維持します。通常画面で辞退したDownをmanagerがUI所有として保持することはありません。Closing中のMenu scopeは清掃完了まで新規入力を消費し、背面へ漏らしません。
 

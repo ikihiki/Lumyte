@@ -1,0 +1,169 @@
+<Project>
+  <ItemGroup>
+    <AdditionalFiles Include="../../docs/features/ui/charts/line-chart.md" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI.Charts/Lumyte.UI.Charts.csproj" />
+    <CompilerVisibleProperty Include="LumyteDocumentationMode" />
+    <AdditionalFiles Include="../../docs/features/ui/capture-diagnostics.md" />
+    <AdditionalFiles Include="../../docs/features/ui/automation-host.md" />
+    <AdditionalFiles Include="../../docs/features/graphics/native.md" />
+    <AdditionalFiles Include="../../docs/features/audio/execution.md" />
+    <AdditionalFiles Include="../../docs/features/audio/openal.md" />
+    <AdditionalFiles Include="../../docs/features/graphics/contracts.md" />
+    <AdditionalFiles Include="../../docs/features/audio/contracts.md" />
+    <AdditionalFiles Include="../../docs/features/ui/headless.md" />
+    <AdditionalFiles Include="../../docs/features/ui/functions.md" />
+    <AdditionalFiles Include="../../docs/features/ui/layout.md" />
+    <AdditionalFiles Include="../../docs/features/diagnostics/README.md" />
+    <AdditionalFiles Include="../../docs/features/execution/README.md" />
+    <AdditionalFiles Include="../../docs/features/composition/README.md" />
+    <AdditionalFiles Include="../../docs/features/input/README.md" />
+    <AdditionalFiles Include="../../docs/features/pipelines/README.md" />
+    <AdditionalFiles Include="../../docs/features/mathematics/README.md" />
+    <AdditionalFiles Include="../../docs/features/resources/README.md" />
+    <AdditionalFiles Include="../../docs/features/animation/*.md;../../docs/features/state-machines/README.md;../../docs/features/signals/async.md" />
+    <ProjectReference Include="../../tools/markdown/Lumyte.Documentation.Generators/Lumyte.Documentation.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../src/Core/Lumyte.StateMachines/Lumyte.StateMachines.csproj" />
+    <ProjectReference Include="../../src/Core/Lumyte.Signals/Lumyte.Signals.csproj" />
+    <ProjectReference Include="../../src/Animation/Lumyte.Animation/Lumyte.Animation.csproj" />
+    <ProjectReference Include="../../src/Core/Lumyte.Resources.DependencyInjection/Lumyte.Resources.DependencyInjection.csproj" />
+    <ProjectReference Include="../../src/Core/Lumyte.Memory.DependencyInjection/Lumyte.Memory.DependencyInjection.csproj" />
+    <ProjectReference Include="../../src/Platform/Lumyte.Resources.FileSystem/Lumyte.Resources.FileSystem.csproj" />
+    <ProjectReference Include="../../src/Core/Lumyte.Mathematics/Lumyte.Mathematics.csproj" />
+    <ProjectReference Include="../../src/Core/Lumyte.Pipelines/Lumyte.Pipelines.csproj" />
+    <ProjectReference Include="../../src/Core/Lumyte.Pipelines.Execution/Lumyte.Pipelines.Execution.csproj" />
+    <ProjectReference Include="../../src/Input/Lumyte.Input.Settings/Lumyte.Input.Settings.csproj" />
+    <ProjectReference Include="../../src/Core/Lumyte.Composition/Lumyte.Composition.csproj" />
+    <ProjectReference Include="../../src/Core/Lumyte.Composition.Generators/Lumyte.Composition.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../src/Core/Lumyte.Execution/Lumyte.Execution.csproj" />
+    <ProjectReference Include="../../src/Core/Lumyte.Execution.Generators/Lumyte.Execution.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" GlobalPropertiesToRemove="PublishAot;PublishTrimmed;RuntimeIdentifier;SelfContained" />
+    <ProjectReference Include="../../src/Diagnostics/Lumyte.Diagnostics/Lumyte.Diagnostics.csproj" />
+    <ProjectReference Include="../../src/Diagnostics/Lumyte.Diagnostics.Generators/Lumyte.Diagnostics.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI.Application.Headless/Lumyte.UI.Application.Headless.csproj" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI/Lumyte.UI.csproj" />
+    <ProjectReference Include="../../src/Audio/Lumyte.Audio.Abstractions/Lumyte.Audio.Abstractions.csproj" />
+    <ProjectReference Include="../../src/Graphics/Lumyte.Graphics.RenderGraph/Lumyte.Graphics.RenderGraph.csproj" />
+    <ProjectReference Include="../../src/Graphics/Lumyte.Graphics.Abstractions/Lumyte.Graphics.Abstractions.csproj" />
+    <ProjectReference Include="../../src/Graphics/Lumyte.Graphics.Generators/Lumyte.Graphics.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/advanced-vertex.slang" ResourceName="Lumyte.Shaders.advanced-vertex" Stage="vertex" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/indirect-generate.slang" ResourceName="Lumyte.Shaders.indirect-generate" Stage="compute" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/indirect-execute.slang" ResourceName="Lumyte.Shaders.indirect-execute" Stage="compute" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-cycle-vertex.slang" ResourceName="Lumyte.Shaders.binding-cycle-vertex" Stage="vertex" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-cycle-fragment.slang" ResourceName="Lumyte.Shaders.binding-cycle-fragment" Stage="fragment" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-layout.slang" ResourceName="Lumyte.Shaders.binding-layout" Stage="compute" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-ranges.slang" ResourceName="Lumyte.Shaders.binding-ranges" Stage="compute" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-mismatch-vertex.slang" ResourceName="Lumyte.Shaders.binding-mismatch-vertex" Stage="vertex" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-mismatch-fragment.slang" ResourceName="Lumyte.Shaders.binding-mismatch-fragment" Stage="fragment" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-camera.slang" ResourceName="Lumyte.Shaders.binding-camera" Stage="fragment" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-fragment.slang" ResourceName="Lumyte.Shaders.binding-fragment" Stage="fragment" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/binding-compute.slang" ResourceName="Lumyte.Shaders.binding-compute" Stage="compute" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/fullscreen-vertex.slang" ResourceName="Lumyte.Shaders.fullscreen-vertex" Stage="vertex" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/color-fragment.slang" ResourceName="Lumyte.Shaders.color-fragment" Stage="fragment" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/empty-compute.slang" ResourceName="Lumyte.Shaders.empty-compute" Stage="compute" />
+    <SlangShader Include="Assets/graphics-contracts/Shaders/increment.slang" ResourceName="Lumyte.Shaders.increment" />
+    <EmbeddedResource Include="Assets/graphics-contracts/Shaders/binding-layout.slang" LogicalName="Lumyte.Shaders.binding-layout.slang" />
+    <EmbeddedResource Include="Assets/graphics-contracts/Shaders/binding-compute.slang" LogicalName="Lumyte.Shaders.binding-compute.slang" />
+    <EmbeddedResource Include="Assets/graphics-contracts/Shaders/increment.slang" LogicalName="Lumyte.Shaders.increment.slang" />
+    <ProjectReference Include="../../src/Audio/Lumyte.Audio.OpenAL/Lumyte.Audio.OpenAL.csproj" />
+    <ProjectReference Include="../../src/Audio/Lumyte.Audio.Execution/Lumyte.Audio.Execution.csproj" />
+    <ProjectReference Include="../../src/Graphics/Lumyte.Graphics.Wgpu/Lumyte.Graphics.Wgpu.csproj" />
+    <ProjectReference Include="../../src/Graphics/Lumyte.Graphics.Vulkan/Lumyte.Graphics.Vulkan.csproj" />
+    <ProjectReference Include="../../src/Graphics/Lumyte.Graphics.Shaders/Lumyte.Graphics.Shaders.csproj" />
+    <AdditionalFiles Include="../../docs/features/ui/contracts.md" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI.Automation/Lumyte.UI.Automation.csproj" />
+    <ProjectReference Include="../../src/Graphics/Lumyte.Resources.Graphics.Drawing2D.RenderGraph/Lumyte.Resources.Graphics.Drawing2D.RenderGraph.csproj" />
+    <ProjectReference Include="../../src/Input/Lumyte.Input/Lumyte.Input.csproj" />
+    <ProjectReference Include="../../src/Platform/Lumyte.Windowing/Lumyte.Windowing.csproj" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI.Windowing.Automation/Lumyte.UI.Windowing.Automation.csproj" />
+    <SlangShader Include="Assets/ui-contracts/Shaders/present-vertex.slang" ResourceName="Lumyte.UI.Sample.present-vertex" Stage="vertex" />
+    <SlangShader Include="Assets/ui-contracts/Shaders/present-fragment.slang" ResourceName="Lumyte.UI.Sample.present-fragment" Stage="fragment" />
+    <InternalsVisibleTo Include="Lumyte.UI.EndToEnd.Tests.Integration" />
+    <InternalsVisibleTo Include="Lumyte.UI.Application.Tests" />
+    <InternalsVisibleTo Include="Lumyte.UI.Application.Tests.Gpu" />
+    <InternalsVisibleTo Include="Lumyte.UI.Application.Tests.Integration" />
+    <InternalsVisibleTo Include="Lumyte.UI.TextEditing.Tests" />
+    <InternalsVisibleTo Include="Lumyte.UI.TextEditing.Tests.Integration" />
+    <InternalsVisibleTo Include="Lumyte.Graphics.RenderGraph.Tests" />
+    <InternalsVisibleTo Include="Lumyte.Graphics.RenderGraph.Tests.Integration" />
+    <InternalsVisibleTo Include="Lumyte.Diagnostics.UI.Automation.Tests" />
+    <InternalsVisibleTo Include="Lumyte.Diagnostics.UI.Automation.Tests.Integration" />
+    <InternalsVisibleTo Include="Lumyte.UI.Automation.Tests" />
+    <InternalsVisibleTo Include="Lumyte.Resources.Graphics.Tests" />
+    <InternalsVisibleTo Include="Lumyte.Resources.Graphics.Tests.Integration" />
+    <AdditionalFiles Include="../../docs/features/ui/media.md" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI.Media.Parley/Lumyte.UI.Media.Parley.csproj" />
+    <AdditionalFiles Include="../../docs/features/ui/controls.md" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI.Controls/Lumyte.UI.Controls.csproj" />
+    <AdditionalFiles Include="../../docs/features/ui/collections.md" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI.Application.Diagnostics/Lumyte.UI.Application.Diagnostics.csproj" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI.Controls.Windowing/Lumyte.UI.Controls.Windowing.csproj" />
+    <AdditionalFiles Include="../../docs/features/ui/data-grid.md" />
+    <ProjectReference Include="../../src/Diagnostics/Lumyte.Diagnostics.UI.Automation.Client/Lumyte.Diagnostics.UI.Automation.Client.csproj" />
+    <AdditionalFiles Include="../../docs/features/ui/dialogs.md" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI.TextEditing.Parley/Lumyte.UI.TextEditing.Parley.csproj" />
+    <AdditionalFiles Include="../../docs/features/ui/menus.md" />
+    <ProjectReference Include="../../src/Diagnostics/Lumyte.Diagnostics.UI.Automation/Lumyte.Diagnostics.UI.Automation.csproj" />
+    <AdditionalFiles Include="../../docs/features/ui/numeric.md" />
+    <AdditionalFiles Include="../../docs/features/ui/scroll.md" />
+    <AdditionalFiles Include="../../docs/features/ui/tabs.md" />
+    <AdditionalFiles Include="../../docs/features/ui/tree-view.md" />
+    <AdditionalFiles Include="../../docs/features/ui/virtualization.md" />
+    <AdditionalFiles Include="../../docs/features/ui/navigation.md" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI.Application.Navigation/Lumyte.UI.Application.Navigation.csproj" />
+    <AdditionalFiles Include="../../docs/features/ui/pages.md" />
+    <AdditionalFiles Include="../../docs/features/ui/transitions.md" />
+    <AdditionalFiles Include="../../docs/features/ui/popup.md" />
+    <AdditionalFiles Include="../../docs/features/ui/rendering.md" />
+    <ProjectReference Include="../../src/Platform/Lumyte.Platform.Windows/Lumyte.Platform.Windows.csproj" />
+    <ProjectReference Include="../../src/Platform/Lumyte.Platform.Linux/Lumyte.Platform.Linux.csproj" />
+    <AdditionalFiles Include="../../docs/features/ui/desktop.md" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI.Application.Desktop/Lumyte.UI.Application.Desktop.csproj" />
+    <AdditionalFiles Include="../../docs/features/ui/text-editing.md" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI.Windowing.TextInput/Lumyte.UI.Windowing.TextInput.csproj" />
+    <ProjectReference Include="../../src/Platform/Lumyte.Platform.Windows.TextInput/Lumyte.Platform.Windows.TextInput.csproj" />
+    <AdditionalFiles Include="../../docs/features/ui/webview-cef.md" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI.Application.WebView.Cef/Lumyte.UI.Application.WebView.Cef.csproj" />
+    <AdditionalFiles Include="../../docs/features/ui/webview.md" />
+    <ProjectReference Include="../../src/UI/Lumyte.UI.WebView/Lumyte.UI.WebView.csproj" />
+    <AdditionalFiles Include="../../docs/features/graphics/direct3d12.md" />
+    <ProjectReference Include="../../src/Graphics/Lumyte.Graphics.Direct3D12/Lumyte.Graphics.Direct3D12.csproj" />
+    <SlangShader Include="Assets/Lumyte.Graphics.Direct3D12.Sample/Shaders/triangle-vertex.slang" ResourceName="Lumyte.Shaders.triangle-vertex" Stage="vertex" />
+    <AdditionalFiles Include="../../docs/features/platform/windows.md" />
+    <AdditionalFiles Include="../../docs/features/maps/README.md" />
+    <ProjectReference Include="../../src/Graphics/Lumyte.Graphics.Drawing2D.RenderGraph/Lumyte.Graphics.Drawing2D.RenderGraph.csproj" />
+    <ProjectReference Include="../../src/Maps/Lumyte.Maps.Http/Lumyte.Maps.Http.csproj" />
+    <ProjectReference Include="../../src/Maps/Lumyte.Maps.UI/Lumyte.Maps.UI.csproj" />
+    <ProjectReference Include="../../src/Maps/Lumyte.Maps.Mvt/Lumyte.Maps.Mvt.csproj" />
+    <AdditionalFiles Include="../../docs/features/diagnostics/remote.md" />
+    <ProjectReference Include="../../src/Diagnostics/Lumyte.Diagnostics.Animation/Lumyte.Diagnostics.Animation.csproj" />
+    <ProjectReference Include="../../src/Diagnostics/Lumyte.Diagnostics.RenderGraph/Lumyte.Diagnostics.RenderGraph.csproj" />
+    <ProjectReference Include="../../src/Diagnostics/Lumyte.Diagnostics.Settings/Lumyte.Diagnostics.Settings.csproj" />
+    <ProjectReference Include="../../src/Diagnostics/Lumyte.Diagnostics.Transport.Http/Lumyte.Diagnostics.Transport.Http.csproj" />
+    <ProjectReference Include="../../src/Diagnostics/Lumyte.Diagnostics.Transport.MagicOnion/Lumyte.Diagnostics.Transport.MagicOnion.csproj" />
+    <AdditionalFiles Include="../../docs/features/diagnostics/ui-game.md" />
+    <AdditionalFiles Include="../../docs/features/diagnostics/ui-operator.md" />
+    <AdditionalFiles Include="../../docs/features/development/cef-helper.md" />
+    <AdditionalFiles Include="../../docs/features/development/cef-probe.md" />
+    <Compile Include="../../src/UI/Lumyte.UI.Application.WebView.Cef/CefSharedFrameLayout.cs" Link="CefSharedFrameLayout.cs" />
+    <Compile Include="../../src/UI/Lumyte.UI.Application.WebView.Cef/CefHelperProtocol.cs" Link="CefHelperProtocol.cs" />
+    <Compile Include="../../src/UI/Lumyte.UI.Application.WebView.Cef/CefHelperPacket.cs" Link="CefHelperPacket.cs" />
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="LumyteDocumentationDeclarationsOnly" />
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="LumyteDocumentationCatalogOnly" />
+    <AdditionalFiles Include="../../docs/features/maps/fixture.md" />
+    <AdditionalFiles Include="../../docs/features/audio/browser.md" LumyteDocumentationCatalogOnly="true" />
+    <AdditionalFiles Include="../../docs/features/audio/execution-browser.md" LumyteDocumentationCatalogOnly="true" />
+    <AdditionalFiles Include="../../docs/features/graphics/browser.md" LumyteDocumentationCatalogOnly="true" />
+    <AdditionalFiles Include="../../docs/features/graphics/text-browser.md" LumyteDocumentationCatalogOnly="true" />
+    <AdditionalFiles Include="../../docs/features/maps/browser.md" LumyteDocumentationCatalogOnly="true" />
+    <AdditionalFiles Include="../../docs/features/ui/application-browser.md" LumyteDocumentationCatalogOnly="true" />
+    <AdditionalFiles Include="../../docs/features/ui/browser.md" LumyteDocumentationCatalogOnly="true" />
+    <AdditionalFiles Include="../../docs/features/ui/navigation-browser.md" LumyteDocumentationCatalogOnly="true" />
+    <AdditionalFiles Include="../../docs/features/ui/pages-browser.md" LumyteDocumentationCatalogOnly="true" />
+    <AdditionalFiles Include="../../docs/features/ui/transitions-browser.md" LumyteDocumentationCatalogOnly="true" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <Import Project="../../tools/shaders/Slang.targets" />
+  <ItemGroup>
+    <Compile Remove="Host/Browser/**/*.cs" />
+    <AdditionalFiles Include="../../docs/features/signals/README.md;../../docs/features/graphics/drawing2d/shapes.md" />
+  </ItemGroup>
+</Project>

@@ -48,7 +48,7 @@ class ConsolidationTests(unittest.TestCase):
             self.assertNotIn("--lane", commands)
             self.assertIn("--host-only", commands)
             suffix = key.removeprefix("native-build-")
-            for lane in ("integration", "quality", "cpu", "gpu"):
+            for lane in ("integration", "cpu", "gpu"):
                 consumer = lane + "-" + suffix
                 if consumer not in jobs:
                     continue
@@ -57,10 +57,61 @@ class ConsolidationTests(unittest.TestCase):
                 self.assertEqual(jobs[consumer]["runs-on"], jobs[key]["runs-on"])
                 self.assertEqual(jobs[consumer]["env"]["LUMYTE_PREBUILT_CONSUMER"], "1")
                 self.assertEqual(jobs[consumer]["env"]["LUMYTE_PREBUILT_ROOT"], "$" + "{{ github.workspace }}")
-        self.assertEqual(len(consumers), 8)
+        self.assertEqual(len(consumers), 6)
         self.assertIn("cpu-linux-x64", consumers)
         self.assertIn("gpu-linux-x64", consumers)
         self.assertNotIn("cpu-windows-x64", consumers)
+
+    def test_native_common_artifacts_are_removed_and_packaging_is_build_only(self):
+        text = (ROOT / '.github/workflows/composition.yml').read_text()
+        self.assertNotIn('prebuilt-native-', text)
+        self.assertNotIn('native-linux-x64.tar.gz', text)
+        for key, job in self.jobs.items():
+            commands = '\n'.join(step.get('run', '') for step in job['steps'])
+            if key.startswith('integration-'):
+                self.assertNotIn('dotnet run --project build', commands)
+                self.assertNotIn('prebuilt.py', commands)
+                self.assertNotIn("'--target', 'Pack'", commands)
+                self.assertIn('/_runner/TestIntegration.proj', commands)
+        for key in ('native-build-linux-x64', 'native-build-windows-x64'):
+            self.assertTrue(any('NuGet packages' in step.get('name', '') for step in self.jobs[key]['steps']))
+
+    def test_integration_support_publishes_executables_and_compiled_server_deps(self):
+        targets = ET.parse(ROOT / 'tests/Categories/TestCategory.targets').getroot()
+        support = [group for group in targets.findall('ItemGroup') if "'$(TestCategory)' == 'Integration'" in group.get('Condition', '')]
+        self.assertEqual(len(support), 1)
+        self.assertEqual({item.findtext('Publication') for item in support[0]}, {'DocumentationRunner', 'DiagnosticsServer', 'Audio'})
+        server = ET.parse(ROOT / 'src/Diagnostics/Lumyte.Diagnostics.Server/Lumyte.Diagnostics.Server.csproj').getroot()
+        target = next(t for t in server.findall('Target') if t.get('Name') == 'PublishCompiledDependencyManifest')
+        self.assertEqual(target.get('AfterTargets'), 'Publish')
+        self.assertIn("'$(NoBuild)' == 'true'", target.get('Condition'))
+        self.assertEqual(target.find('Copy').get('SourceFiles'), '$(ProjectDepsFilePath)')
+
+    def test_maps_gpu_runs_once_in_the_non_graphics_shard(self):
+        job = self.jobs['gpu-linux-x64']
+        shards = job['strategy']['matrix']['include']
+        other = [row for row in shards if row['project'] == '']
+        self.assertEqual(len(other), 1)
+        self.assertEqual(other[0]['exclude'], 'Lumyte.Graphics.Tests.Gpu')
+        self.assertEqual(other[0]['filter'], '')
+        commands = '\n'.join(step.get('run', '') for step in job['steps'])
+        self.assertNotIn('TestProjectName=Lumyte.Maps.Session.Tests.Gpu', commands)
+        self.assertIn('TestProjectExcludeName=$GPU_TEST_EXCLUDE', commands)
+
+    def test_quality_builds_independently_without_producer_artifacts(self):
+        for key in ('quality-linux-x64', 'quality-windows-x64'):
+            job = self.jobs[key]
+            self.assertFalse(any(need.startswith('native-build-') for need in job.get('needs', [])))
+            self.assertNotIn('LUMYTE_PREBUILT_CONSUMER', job.get('env', {}))
+            steps = job['steps']
+            self.assertFalse(any('actions/download-artifact@' in step.get('uses', '') for step in steps))
+            build = next(i for i, step in enumerate(steps) if step.get('name') == 'Build Quality workspace independently')
+            quality = next(i for i, step in enumerate(steps) if step.get('name', '').startswith('Quality /'))
+            self.assertLess(build, quality)
+            self.assertIn('Compile', steps[build]['run'])
+            self.assertNotIn('--no-build', steps[build]['run'])
+            self.assertNotIn('--no-restore', steps[build]['run'])
+            self.assertIn('--no-build', steps[quality]['run'])
 
     def test_consumers_cannot_rebuild_or_depend_on_output_cache(self):
         for key, job in self.jobs.items():
@@ -73,7 +124,11 @@ class ConsolidationTests(unittest.TestCase):
             self.assertNotRegex(commands, r"dotnet (?:build|restore|publish)")
             self.assertTrue(any("actions/download-artifact@" in step.get("uses", "") for step in steps))
             self.assertFalse(any("setup-linux" in step.get("uses", "") or "cache-native" in step.get("uses", "") for step in steps))
-            self.assertIn("prebuilt.py extract", commands)
+            if key in ("cpu-linux-x64", "gpu-linux-x64") or key.startswith("integration-"):
+                self.assertIn("tar -xzf", commands)
+                self.assertIn("/_runner/Test", commands)
+            else:
+                self.assertIn("prebuilt.py extract", commands)
             if key == "cpu-linux-x64":
                 self.assertEqual(job["env"]["LUMYTE_CI_IMAGE"], "${{ needs.resolve-ci-images.outputs.native }}")
                 fallback = next(step for step in steps if step.get('name') == 'Provision explicit host fallback (no product build)')
@@ -87,22 +142,23 @@ class ConsolidationTests(unittest.TestCase):
         jobs = self.jobs
         browser = {"graphics", "text", "ui-application", "ui-navigation", "ui-pages", "ui-transitions", "audio"}
         for case in browser:
-            job = jobs["browser-" + case]
+            job = jobs['browser-ui-transitions' if case == 'ui-transitions' else 'browser-fast']
             self.assertEqual(job["needs"], ["resolve-ci-images", "browser-build"])
             commands = "\n".join(step.get("run", "") for step in job["steps"])
-            self.assertIn("--browser-case " + case + " --no-build --no-restore", commands)
-            self.assertNotIn("--suite browser-contracts", commands)
-        for group in ("balanced-1", "balanced-2"):
-            job = jobs["aot-" + group]
-            self.assertEqual(job["needs"], ["resolve-ci-images", "aot-build"])
-            self.assertIn("--aot-group " + group, str(job))
+            self.assertIn("--target TestBrowser" + "".join(part.title() for part in case.split("-")) + " ", commands)
+            self.assertNotIn("--target TestBrowserContracts", commands)
+        job = jobs['aot-all']
+        self.assertEqual(job['needs'], ['resolve-ci-images', 'aot-build'])
+        for group in ('1', '2'):
+            self.assertIn('--target TestAotGroup' + group, str(job))
         expected = {key for key in jobs if key != "package" and any("actions/download-artifact@" in step.get("uses", "") for step in jobs[key]["steps"])}
-        self.assertEqual(set(jobs["package"]["needs"]), expected)
+        self.assertEqual(set(jobs["package"]["needs"]), {k for k in jobs if k.startswith("native-build-")})
+        self.assertEqual(set(jobs["ci-success"]["needs"]), expected | {"quality-linux-x64", "quality-windows-x64", "package"})
         self.assertNotIn("if", jobs["package"])
         gpu = jobs["gpu-linux-x64"]["steps"]
         names = [step.get("name") for step in gpu]
         self.assertLess(names.index("Native / cold-cache maximum drawing program"), names.index("Cache ordinary GPU compiled shaders"))
-        self.assertIn("--pipeline-validation", str(gpu))
+        self.assertIn("-target:ValidatePipeline", str(gpu))
 
     def test_image_builders_do_not_reinstall_cached_dependencies(self):
         for name in ('native-build-linux-x64', 'browser-build'):
@@ -111,7 +167,10 @@ class ConsolidationTests(unittest.TestCase):
             self.assertEqual(job['permissions']['packages'], 'read')
             commands = '\n'.join(step.get('run', '') for step in job['steps'])
             self.assertIn('exec-build.sh dotnet build build', commands)
-            self.assertIn('exec-build.sh python3 tools/ci/prebuilt.py create', commands)
+            if name == 'browser-build':
+                self.assertIn('exec-build.sh python3 tools/ci/prebuilt.py create', commands)
+            else:
+                self.assertNotIn('prebuilt.py create', commands)
             for forbidden in ('apt-get', 'mise install', 'setup.sh', 'workload install'):
                 self.assertNotIn(forbidden, commands)
             for step in job['steps']:
@@ -132,7 +191,7 @@ class ConsolidationTests(unittest.TestCase):
         self.assertEqual(candidate['runs-on'], original['runs-on'])
         for job in (original, candidate, self.jobs['cpu-linux-x64']):
             tests = next(step['run'] for step in job['steps'] if step.get('name') == 'Run CPU tests')
-            self.assertIn('--target Test --lane cpu --host-only --test-concurrency 4 --no-build --no-restore', tests)
+            self.assertIn('artifacts/test-publish/Cpu/_runner/TestCpu.proj -target:Test', tests)
             self.assertNotIn('--filter', tests)
         normal = self.jobs['cpu-linux-x64']
         self.assertNotIn('cpu-container-linux-x64', self.jobs)
@@ -158,6 +217,11 @@ class ConsolidationTests(unittest.TestCase):
             if 'needs' not in job or key == 'package' or not any('actions/download-artifact@' in step.get('uses', '') for step in job['steps']):
                 continue
             commands = '\n'.join(step.get('run', '') for step in job['steps'])
+            if key in ('cpu-linux-x64', 'gpu-linux-x64') or key.startswith('integration-'):
+                run = next(step for step in job['steps'] if step.get('name') in ('Run CPU tests', 'GPU backend and pixel contracts', 'Run integration tests (Linux)', 'Run integration tests (Windows)'))
+                self.assertIn('/_runner/', run['run'])
+                self.assertNotIn('dotnet run --project build', run['run'])
+                continue
             self.assertIn('--check-runtime', commands)
             marker = 'dpkg-query -W' if key == 'cpu-linux-x64' else 'LUMYTE_SETUP_TOOLS_ONLY'
             self.assertLess(commands.index(marker), commands.index('--check-runtime'))
@@ -184,14 +248,18 @@ class ConsolidationTests(unittest.TestCase):
                 fallback = next(step for step in job['steps'] if step.get('name') == 'Provision explicit host fallback (no product build)')
                 self.assertEqual(fallback['if'], "needs.resolve-ci-images.outputs.available != 'true'")
                 self.assertIn('install-ci-runtime.sh native', fallback['run'])
-                self.assertIn('--check-runtime', commands)
+                self.assertIn('/_runner/TestCpu.proj', commands)
                 continue
             step = next(step for step in job['steps'] if step.get('name') == 'Provision tools and runtime only (no product compilation)')
             kind = 'browser' if key.startswith('browser-') else 'aot' if key.startswith('aot-') else 'native'
             self.assertIn('bash tools/setup/install-ci-runtime.sh ' + kind, step['run'])
-            extract = next(s for s in job['steps'] if 'prebuilt.py extract ' in s.get('run', ''))
-            self.assertLess(job['steps'].index(step), job['steps'].index(extract))
-            self.assertIn('--check-runtime', extract['run'])
+            if key == 'gpu-linux-x64' or key.startswith('integration-'):
+                execution = next(s for s in job['steps'] if s.get('name') in ('GPU backend and pixel contracts', 'Run integration tests (Linux)'))
+                self.assertLess(job['steps'].index(step), job['steps'].index(execution))
+            else:
+                extract = next(s for s in job['steps'] if 'prebuilt.py extract ' in s.get('run', ''))
+                self.assertLess(job['steps'].index(step), job['steps'].index(extract))
+                self.assertIn('--check-runtime', extract['run'])
             self.assertNotIn('sudo apt-get install', step['run'])
 
     def test_metadata_analysis_skips_compilers_and_keeps_actual_build_guards(self):
@@ -214,7 +282,7 @@ class ConsolidationTests(unittest.TestCase):
         self.assertIn('LUMYTE_PREBUILT_ROOT', ET.tostring(slang, encoding='unicode'))
 
     def test_windows_text_input_package_keeps_a_host_appropriate_owner(self):
-        step = next(s for s in self.jobs['integration-windows-x64']['steps'] if s.get('name') == 'Distribution / Windows packages')
+        step = next(s for s in self.jobs['native-build-windows-x64']['steps'] if s.get('name') == 'Build Windows NuGet packages')
         self.assertIn('src/Platform/Lumyte.Platform.Windows.TextInput', step['run'])
         self.assertIn("'--no-build', '--no-restore'", step['run'])
 
@@ -249,7 +317,7 @@ class ImageConsumerTests(unittest.TestCase):
     def test_all_supported_consumers_use_images_without_duplicate_setup(self):
         jobs = yaml.safe_load((ROOT / '.github/workflows/composition.yml').read_text())['jobs']
         keys = ['integration-linux-x64', 'gpu-linux-x64', 'quality-linux-x64',
-                'aot-balanced-1', 'aot-balanced-2']
+                'aot-all']
         keys += [k for k in jobs if k.startswith('browser-') and k != 'browser-build']
         for key in keys:
             job = jobs[key]
@@ -260,16 +328,16 @@ class ImageConsumerTests(unittest.TestCase):
             for step in job['steps']:
                 command = step.get('run', '')
                 uses = step.get('uses', '')
-                if any(part in uses for part in ('setup-dotnet@', 'setup-chrome@')) or 'LUMYTE_SETUP_TOOLS_ONLY' in command or 'apt-get' in command:
+                if any(part in uses for part in ('setup-dotnet@', 'setup-chrome@')) or 'LUMYTE_SETUP_TOOLS_ONLY' in command or 'bash tools/setup/setup.sh' in command or 'apt-get' in command:
                     self.assertEqual(step['if'], "needs.resolve-ci-images.outputs.available != 'true'", key)
                 elif command and 'docker pull' not in command:
-                    self.assertIn('exec-cpu.sh', command, key)
+                    self.assertIn('exec-build.sh' if key.startswith('quality-') else 'exec-cpu.sh', command, key)
                     self.assertNotIn('source tools/setup/activate.sh', command, key)
                     self.assertNotIn('install-ci-runtime.sh', command, key)
                 if 'actions/checkout@' in uses:
                     self.assertFalse(step['with']['persist-credentials'])
         for key in ['integration-windows-x64', 'quality-windows-x64', 'integration-windows-arm64']:
-            self.assertNotIn('LUMYTE_CI_IMAGE', jobs[key]['env'])
+            self.assertNotIn('LUMYTE_CI_IMAGE', jobs[key].get('env', {}))
 
 
 class ArmImageTests(unittest.TestCase):
@@ -295,6 +363,39 @@ class ArmImageTests(unittest.TestCase):
         self.assertIn('smoke-dependencies.sh', commands)
         publish = next(s for s in publisher['steps'] if 'image-map.py publish' in s.get('run', ''))
         self.assertIn("github.ref == 'refs/heads/main'", publish['if'])
+
+
+class PrebuiltCategoryPublishTests(unittest.TestCase):
+    def test_no_build_reaches_every_nested_publication(self):
+        root = ET.parse(ROOT / 'tests/Categories/TestCategory.targets').getroot()
+        properties = root.find('./PropertyGroup/_PrebuiltPublishProperties')
+        self.assertIn('$(NoBuild)', properties.attrib['Condition'])
+        self.assertIn('NoBuild=true', properties.text)
+        self.assertIn('BuildProjectReferences=false', properties.text)
+        calls = root.findall('./Target[@Name="Publish"]/MSBuild')
+        self.assertEqual(len(calls), 2)
+        for call in calls:
+            self.assertIn('$(_PrebuiltPublishProperties)', call.attrib['Properties'])
+        server = ET.parse(ROOT / 'tests/Diagnostics/Lumyte.Diagnostics.IntegrationTests/Lumyte.Diagnostics.Tests.props').getroot()
+        call = server.find('./Target[@Name="PublishDiagnosticServerAssets"]/MSBuild')
+        self.assertIn('NoBuild=true', call.attrib['Properties'])
+        self.assertIn('NoRestore=true', call.attrib['Properties'])
+        self.assertIn('BuildProjectReferences=false', call.attrib['Properties'])
+
+
+class AuxiliarySplitProjectTests(unittest.TestCase):
+    def test_auxiliary_workflows_address_both_split_test_projects(self):
+        for workflow, project in (
+            ('documentation-site.yml', 'Lumyte.Documentation.Tests'),
+            ('component-screening.yml', 'Lumyte.Build.Tests'),
+        ):
+            with self.subTest(workflow=workflow):
+                jobs = yaml.safe_load((ROOT / '.github/workflows' / workflow).read_text())['jobs']
+                commands = '\n'.join(step.get('run', '') for job in jobs.values() for step in job.get('steps', []))
+                directory = 'tests/Tools/' + project
+                self.assertIn('dotnet test ' + directory + '/' + project + '.csproj', commands)
+                self.assertIn('dotnet test ' + directory + '/' + project + '.Integration.csproj', commands)
+                self.assertNotRegex(commands, r'dotnet\s+test\s+' + re.escape(directory) + r'(?=\s|$)')
 
 
 class NativeImageRuntimeTests(unittest.TestCase):

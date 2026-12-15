@@ -7,7 +7,9 @@
   </Folder>
   <Folder Name="/tests/Maps/">
     <Project Path="tests/Maps/Lumyte.Maps.Session.Tests/Lumyte.Maps.Session.Tests.csproj" />
+    <Project Path="tests/Maps/Lumyte.Maps.Session.Tests/Lumyte.Maps.Session.Tests.Gpu.csproj" />
     <Project Path="tests/Maps/Lumyte.Maps.UI.Tests/Lumyte.Maps.UI.Tests.csproj" />
+    <Project Path="tests/Maps/Lumyte.Maps.UI.Tests/Lumyte.Maps.UI.Tests.Integration.csproj" />
     <Project Path="tests/Maps/Lumyte.Maps.Tests/Lumyte.Maps.Tests.csproj" />
   </Folder>
   <Folder Name="/benchmarks/Graphics/">
@@ -56,66 +58,7 @@
     <Project Path="benchmarks/Core/Lumyte.Worlds.Benchmark/Lumyte.Worlds.Benchmark.csproj" />
   </Folder>
   <Folder Name="/samples/">
-    <Project Path="samples/Lumyte.UI.Charts.Sample/Lumyte.UI.Charts.Sample.csproj" />
-    <Project Path="samples/Lumyte.Documentation.Drawing2D.Browser/Lumyte.Documentation.Drawing2D.Browser.csproj" />
-    <Project Path="samples/Lumyte.Documentation.Examples/Lumyte.Documentation.Examples.csproj" />
-    <Project Path="samples/Lumyte.Documentation.Signals.Examples/Lumyte.Documentation.Signals.Examples.csproj" />
-    <Project Path="samples/Lumyte.Documentation.Signals.Browser/Lumyte.Documentation.Signals.Browser.csproj" />
-    <Project Path="samples/Lumyte.Maps.Browser.Sample/Lumyte.Maps.Browser.Sample.csproj" />
-    <Project Path="samples/Lumyte.Maps.Sample/Lumyte.Maps.Sample.csproj" />
-    <Project Path="samples/Lumyte.UI.Layout.Sample/Lumyte.UI.Layout.Sample.csproj" />
-    <Project Path="samples/Lumyte.UI.Scroll.Sample/Lumyte.UI.Scroll.Sample.csproj" />
-    <Project Path="samples/Lumyte.UI.Numeric.Sample/Lumyte.UI.Numeric.Sample.csproj" />
-    <Project Path="samples/Lumyte.UI.Media.Sample/Lumyte.UI.Media.Sample.csproj" />
-    <Project Path="samples/Lumyte.Mathematics.Sample/Lumyte.Mathematics.Sample.csproj" />
-    <Project Path="samples/Lumyte.Samples/Lumyte.Samples.csproj" />
-    <Project Path="samples/Lumyte.Samples.Framework/Lumyte.Samples.Framework.csproj" />
-    <Project Path="samples/Lumyte.Signals.Sample/Lumyte.Signals.Sample.csproj" />
-    <Project Path="samples/Lumyte.UI.Controls.Sample/Lumyte.UI.Controls.Sample.csproj" />
-    <Project Path="samples/Lumyte.UI.Collections.Sample/Lumyte.UI.Collections.Sample.csproj" />
-    <Project Path="samples/Lumyte.UI.Virtualization.Sample/Lumyte.UI.Virtualization.Sample.csproj" />
-    <Project Path="samples/Lumyte.UI.DataGrid.Sample/Lumyte.UI.DataGrid.Sample.csproj" />
-    <Project Path="samples/Lumyte.UI.TreeView.Sample/Lumyte.UI.TreeView.Sample.csproj" />
-    <Project Path="samples/Lumyte.UI.Menus.Sample/Lumyte.UI.Menus.Sample.csproj" />
-    <Project Path="samples/Lumyte.UI.Tabs.Sample/Lumyte.UI.Tabs.Sample.csproj" />
-    <Project Path="samples/Lumyte.UI.Dialogs.Sample/Lumyte.UI.Dialogs.Sample.csproj" />
-    <Project Path="samples/Lumyte.UI.Functions.Sample/Lumyte.UI.Functions.Sample.csproj" />
-    <Project Path="samples/Lumyte.UI.Transitions.Sample/Lumyte.UI.Transitions.Sample.csproj" />
-    <Project Path="samples/Lumyte.UI.Transitions.Browser.Sample/Lumyte.UI.Transitions.Browser.Sample.csproj" />
-    <Project Path="samples/Lumyte.UI.Application.Desktop.Sample/Lumyte.UI.Application.Desktop.Sample.csproj" />
-    <Project Path="samples/Lumyte.UI.Application.Browser.Sample/Lumyte.UI.Application.Browser.Sample.csproj" />
-    <Project Path="samples/Lumyte.UI.Application.Headless.Sample/Lumyte.UI.Application.Headless.Sample.csproj" />
-    <Project Path="samples/Lumyte.UI.Navigation.Sample/Lumyte.UI.Navigation.Sample.csproj" />
-    <Project Path="samples/Lumyte.UI.Pages.Sample/Lumyte.UI.Pages.Sample.csproj" />
-    <Project Path="samples/Lumyte.UI.Pages.Browser.Sample/Lumyte.UI.Pages.Browser.Sample.csproj" />
-    <Project Path="samples/Lumyte.UI.Navigation.Browser.Sample/Lumyte.UI.Navigation.Browser.Sample.csproj" />
-
-    <Project Path="samples/Lumyte.UI.TextEditing.Sample/Lumyte.UI.TextEditing.Sample.csproj" />
-    <Project Path="samples/Lumyte.Diagnostics.UI.Automation.Game.Sample/Lumyte.Diagnostics.UI.Automation.Game.Sample.csproj" />
-    <Project Path="samples/Lumyte.Diagnostics.UI.Automation.Operator.Sample/Lumyte.Diagnostics.UI.Automation.Operator.Sample.csproj" />
-    <Project Path="samples/Lumyte.UI.Popup.Sample/Lumyte.UI.Popup.Sample.csproj" />
-    <Project Path="samples/Lumyte.UI.Sample/Lumyte.UI.Sample.csproj" />
-    <Project Path="samples/Lumyte.UI.Shared/Lumyte.UI.Shared.csproj" />
-    <Project Path="samples/Lumyte.UI.Browser.Sample/Lumyte.UI.Browser.Sample.csproj" />
-    <Project Path="samples/Lumyte.Audio.Execution.Sample/Lumyte.Audio.Execution.Sample.csproj" />
-    <Project Path="samples/Lumyte.Execution.Sample/Lumyte.Execution.Sample.csproj" />
-    <Project Path="samples/Lumyte.Pipelines.Sample/Lumyte.Pipelines.Sample.csproj" />
-    <Project Path="samples/Lumyte.Resources.Sample/Lumyte.Resources.Sample.csproj" />
-    <Project Path="samples/Lumyte.Platform.Windows.Sample/Lumyte.Platform.Windows.Sample.csproj" />
-    <Project Path="samples/Lumyte.Audio.Sample/Lumyte.Audio.Sample.csproj" />
-    <Project Path="samples/Lumyte.Audio.Shared/Lumyte.Audio.Shared.csproj" />
-    <Project Path="samples/Lumyte.Input.Advanced.Sample/Lumyte.Input.Advanced.Sample.csproj" />
-    <Project Path="samples/Lumyte.Diagnostics.Remote.Sample/Lumyte.Diagnostics.Remote.Sample.csproj" />
-    <Project Path="samples/Lumyte.Diagnostics.Sample/Lumyte.Diagnostics.Sample.csproj" />
-    <Project Path="samples/Lumyte.Animation.Sample/Lumyte.Animation.Sample.csproj" />
-    <Project Path="samples/Lumyte.Animation.StateMachine.Sample/Lumyte.Animation.StateMachine.Sample.csproj" />
-    <Project Path="samples/Lumyte.StateMachines.Sample/Lumyte.StateMachines.Sample.csproj" />
-    <Project Path="samples/Lumyte.Composition.Sample/Lumyte.Composition.Sample.csproj" />
-    <Project Path="samples/Lumyte.Graphics.DeviceCaps.Sample/Lumyte.Graphics.DeviceCaps.Sample.csproj" />
-    <Project Path="samples/Lumyte.Graphics.Direct3D12.Sample/Lumyte.Graphics.Direct3D12.Sample.csproj" />
-    <Project Path="samples/Lumyte.Graphics.Shared/Lumyte.Graphics.Shared.csproj" />
-    <Project Path="samples/Lumyte.UI.WebView.Sample/Lumyte.UI.WebView.Sample.csproj" />
-    <Project Path="samples/Lumyte.UI.WebView.Helper.Sample/Lumyte.UI.WebView.Helper.Sample.csproj" />
+    <Project Path="samples/Lumyte.Documentation.Runner/Lumyte.Documentation.Runner.csproj" />
   </Folder>
   <Folder Name="/src/Audio/">
     <Project Path="src/Audio/Lumyte.Resources.Audio.DependencyInjection/Lumyte.Resources.Audio.DependencyInjection.csproj" />
@@ -235,32 +178,41 @@
   </Folder>
   <Folder Name="/tests/" />
   <Folder Name="/tests/Platform/">
-    <Project Path="tests/Platform/Lumyte.Platform.Windows.TextInput.Tests/Lumyte.Platform.Windows.TextInput.Tests.csproj" />
+    <Project Path="tests/Platform/Lumyte.Platform.Windows.TextInput.Tests/Lumyte.Platform.Windows.TextInput.Tests.Integration.csproj" />
     <Project Path="tests/Platform/Lumyte.Platform.Tests/Lumyte.Platform.Tests.csproj" />
+    <Project Path="tests/Platform/Lumyte.Platform.Tests/Lumyte.Platform.Tests.Integration.csproj" />
   </Folder>
   <Folder Name="/tests/Audio/">
     <Project Path="tests/Audio/Lumyte.Audio.Benchmark.Tests/Lumyte.Audio.Benchmark.Tests.csproj" />
+    <Project Path="tests/Audio/Lumyte.Audio.Benchmark.Tests/Lumyte.Audio.Benchmark.Tests.Integration.csproj" />
     <Project Path="tests/Audio/Lumyte.Resources.Audio.Tests/Lumyte.Resources.Audio.Tests.csproj" />
     <Project Path="tests/Audio/Lumyte.Resources.Audio.IntegrationTests/Lumyte.Resources.Audio.IntegrationTests.csproj" />
-    <Project Path="tests/Audio/Lumyte.Audio.OpenAL.Tests/Lumyte.Audio.OpenAL.Tests.csproj" />
+    <Project Path="tests/Audio/Lumyte.Audio.OpenAL.Tests/Lumyte.Audio.OpenAL.Tests.Integration.csproj" />
   </Folder>
   <Folder Name="/tests/Animation/">
     <Project Path="tests/Animation/Lumyte.Animation.Benchmark.Tests/Lumyte.Animation.Benchmark.Tests.csproj" />
     <Project Path="tests/Animation/Lumyte.Animation.Tests/Lumyte.Animation.Tests.csproj" />
+    <Project Path="tests/Animation/Lumyte.Animation.Tests/Lumyte.Animation.Tests.Integration.csproj" />
   </Folder>
   <Folder Name="/tests/Core/">
     <Project Path="tests/Core/Lumyte.Virtualization.Tests/Lumyte.Virtualization.Tests.csproj" />
     <Project Path="tests/Core/Lumyte.Core.Benchmark.Tests/Lumyte.Core.Benchmark.Tests.csproj" />
+    <Project Path="tests/Core/Lumyte.Core.Benchmark.Tests/Lumyte.Core.Benchmark.Tests.Integration.csproj" />
     <Project Path="tests/Core/Lumyte.Signals.Benchmarks.Tests/Lumyte.Signals.Benchmarks.Tests.csproj" />
     <Project Path="tests/Core/Lumyte.Signals.Tests/Lumyte.Signals.Tests.csproj" />
+    <Project Path="tests/Core/Lumyte.Signals.Tests/Lumyte.Signals.Tests.Integration.csproj" />
     <Project Path="tests/Core/Lumyte.Worlds.Tests/Lumyte.Worlds.Tests.csproj" />
     <Project Path="tests/Core/Lumyte.Resources.AotSmoke/Lumyte.Resources.AotSmoke.csproj" />
     <Project Path="tests/Core/Lumyte.Resources.Tests/Lumyte.Resources.Tests.csproj" />
+    <Project Path="tests/Core/Lumyte.Resources.Tests/Lumyte.Resources.Tests.Integration.csproj" />
     <Project Path="tests/Core/Lumyte.Execution.Tests/Lumyte.Execution.Tests.csproj" />
+    <Project Path="tests/Core/Lumyte.Execution.Tests/Lumyte.Execution.Tests.Integration.csproj" />
     <Project Path="tests/Core/Lumyte.Pipelines.Tests/Lumyte.Pipelines.Tests.csproj" />
     <Project Path="tests/Core/Lumyte.Pipelines.Execution.Tests/Lumyte.Pipelines.Execution.Tests.csproj" />
     <Project Path="tests/Core/Lumyte.Mathematics.Tests/Lumyte.Mathematics.Tests.csproj" />
+    <Project Path="tests/Core/Lumyte.Mathematics.Tests/Lumyte.Mathematics.Tests.Integration.csproj" />
     <Project Path="tests/Core/Lumyte.Memory.Tests/Lumyte.Memory.Tests.csproj" />
+    <Project Path="tests/Core/Lumyte.Memory.Tests/Lumyte.Memory.Tests.Integration.csproj" />
     <Project Path="tests/Core/Lumyte.Settings.Tests/Lumyte.Settings.Tests.csproj" />
     <Project Path="tests/Core/Lumyte.Composition.Tests/Lumyte.Composition.Tests.csproj" />
     <Project Path="tests/Core/Lumyte.StateMachines.Tests/Lumyte.StateMachines.Tests.csproj" />
@@ -275,38 +227,53 @@
   </Folder>
   <Folder Name="/tests/Diagnostics/">
     <Project Path="tests/Diagnostics/Lumyte.Diagnostics.UI.Automation.Tests/Lumyte.Diagnostics.UI.Automation.Tests.csproj" />
+    <Project Path="tests/Diagnostics/Lumyte.Diagnostics.UI.Automation.Tests/Lumyte.Diagnostics.UI.Automation.Tests.Integration.csproj" />
     <Project Path="tests/Diagnostics/Lumyte.Diagnostics.Animation.Tests/Lumyte.Diagnostics.Animation.Tests.csproj" />
     <Project Path="tests/Diagnostics/Lumyte.Diagnostics.Windowing.Tests/Lumyte.Diagnostics.Windowing.Tests.csproj" />
-    <Project Path="tests/Diagnostics/Lumyte.Diagnostics.IntegrationTests/Lumyte.Diagnostics.IntegrationTests.csproj" />
+    <Project Path="tests/Diagnostics/Lumyte.Diagnostics.IntegrationTests/Lumyte.Diagnostics.EndToEnd.Tests.Integration.csproj" />
     <Project Path="tests/Diagnostics/Lumyte.Diagnostics.Tests/Lumyte.Diagnostics.Tests.csproj" />
+    <Project Path="tests/Diagnostics/Lumyte.Diagnostics.Tests/Lumyte.Diagnostics.Tests.Integration.csproj" />
   </Folder>
   <Folder Name="/tests/Graphics/">
-    <Project Path="tests/Graphics/Lumyte.Graphics.Wgpu.Tests/Lumyte.Graphics.Wgpu.Tests.csproj" />
+    <Project Path="tests/Graphics/Lumyte.Graphics.Wgpu.Tests/Lumyte.Graphics.Wgpu.Tests.Gpu.csproj" />
     <Project Path="tests/Graphics/Lumyte.Graphics.Benchmark.Tests/Lumyte.Graphics.Benchmark.Tests.csproj" />
+    <Project Path="tests/Graphics/Lumyte.Graphics.Benchmark.Tests/Lumyte.Graphics.Benchmark.Tests.Gpu.csproj" />
+    <Project Path="tests/Graphics/Lumyte.Graphics.Benchmark.Tests/Lumyte.Graphics.Benchmark.Tests.Integration.csproj" />
     <Project Path="tests/Graphics/Lumyte.Graphics.Validation.Tests/Lumyte.Graphics.Validation.Tests.csproj" />
     <Project Path="tests/Graphics/Lumyte.Graphics.Text.Tests/Lumyte.Graphics.Text.Tests.csproj" />
-    <Project Path="tests/Graphics/Lumyte.Graphics.Text.Parley.Tests/Lumyte.Graphics.Text.Parley.Tests.csproj" />
-    <Project Path="tests/Graphics/Lumyte.Graphics.Direct3D12.Tests/Lumyte.Graphics.Direct3D12.Tests.csproj" />
+    <Project Path="tests/Graphics/Lumyte.Graphics.Text.Parley.Tests/Lumyte.Graphics.Text.Parley.Tests.Integration.csproj" />
+    <Project Path="tests/Graphics/Lumyte.Graphics.Direct3D12.Tests/Lumyte.Graphics.Direct3D12.Tests.Gpu.csproj" />
+    <Project Path="tests/Graphics/Lumyte.Graphics.Direct3D12.Tests/Lumyte.Graphics.Direct3D12.Tests.Integration.csproj" />
     <Project Path="tests/Graphics/Lumyte.Graphics.Drawing.Tests/Lumyte.Graphics.Drawing.Tests.csproj" />
+    <Project Path="tests/Graphics/Lumyte.Graphics.Drawing.Tests/Lumyte.Graphics.Drawing.Tests.Gpu.csproj" />
     <Project Path="tests/Graphics/Lumyte.Graphics.Drawing2D.Tests/Lumyte.Graphics.Drawing2D.Tests.csproj" />
+    <Project Path="tests/Graphics/Lumyte.Graphics.Drawing2D.Tests/Lumyte.Graphics.Drawing2D.Tests.Integration.csproj" />
     <Project Path="tests/Graphics/Lumyte.Resources.Graphics.Tests/Lumyte.Resources.Graphics.Tests.csproj" />
+    <Project Path="tests/Graphics/Lumyte.Resources.Graphics.Tests/Lumyte.Resources.Graphics.Tests.Integration.csproj" />
     <Project Path="tests/Graphics/Lumyte.Resources.Graphics.AotSmoke/Lumyte.Resources.Graphics.AotSmoke.csproj" />
     <Project Path="tests/Graphics/Lumyte.Graphics.ImageEffects.Tests/Lumyte.Graphics.ImageEffects.Tests.csproj" />
     <Project Path="tests/Graphics/Lumyte.Graphics.Hosting.Tests/Lumyte.Graphics.Hosting.Tests.csproj" />
+    <Project Path="tests/Graphics/Lumyte.Graphics.Hosting.Tests/Lumyte.Graphics.Hosting.Tests.Gpu.csproj" />
+    <Project Path="tests/Graphics/Lumyte.Graphics.Hosting.Tests/Lumyte.Graphics.Hosting.Tests.Integration.csproj" />
     <Project Path="tests/Graphics/Lumyte.Graphics.RenderGraph.Tests/Lumyte.Graphics.RenderGraph.Tests.csproj" />
-    <Project Path="tests/Graphics/Lumyte.Graphics.Svg.Tests/Lumyte.Graphics.Svg.Tests.csproj" />
+    <Project Path="tests/Graphics/Lumyte.Graphics.RenderGraph.Tests/Lumyte.Graphics.RenderGraph.Tests.Integration.csproj" />
+    <Project Path="tests/Graphics/Lumyte.Graphics.Svg.Tests/Lumyte.Graphics.Svg.Tests.Gpu.csproj" />
     <Project Path="tests/Graphics/Lumyte.Graphics.Tests/Lumyte.Graphics.Tests.csproj" />
+    <Project Path="tests/Graphics/Lumyte.Graphics.Tests/Lumyte.Graphics.Tests.Gpu.csproj" />
+    <Project Path="tests/Graphics/Lumyte.Graphics.Tests/Lumyte.Graphics.Tests.Integration.csproj" />
   </Folder>
   <Folder Name="/tests/Input/">
     <Project Path="tests/Input/Lumyte.Input.Benchmark.Tests/Lumyte.Input.Benchmark.Tests.csproj" />
     <Project Path="tests/Input/Lumyte.Input.Advanced.Tests/Lumyte.Input.Advanced.Tests.csproj" />
+    <Project Path="tests/Input/Lumyte.Input.Advanced.Tests/Lumyte.Input.Advanced.Tests.Integration.csproj" />
     <Project Path="tests/Input/Lumyte.Input.Tests/Lumyte.Input.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Tools/">
     <Project Path="tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.csproj" />
-    <Project Path="tests/Tools/Lumyte.Samples.Tests/Lumyte.Samples.Tests.csproj" />
+    <Project Path="tests/Tools/Lumyte.Documentation.Tests/Lumyte.Documentation.Tests.Integration.csproj" />
     <Project Path="tests/Tools/Lumyte.Build.Tests/Lumyte.Build.Tests.csproj" />
-    <Project Path="tests/Tools/Lumyte.TestRunner.Tests/Lumyte.TestRunner.Tests.csproj" />
+    <Project Path="tests/Tools/Lumyte.Build.Tests/Lumyte.Build.Tests.Integration.csproj" />
+    <Project Path="tests/Tools/Lumyte.TestRunner.Tests/Lumyte.TestRunner.Tests.Integration.csproj" />
   </Folder>
   <Folder Name="/build/">
     <Project Path="build/_build.csproj">
@@ -316,18 +283,27 @@
   <Folder Name="/tests/UI/">
     <Project Path="tests/UI/Lumyte.UI.Charts.Tests/Lumyte.UI.Charts.Tests.csproj" />
     <Project Path="tests/UI/Lumyte.UI.Benchmark.Tests/Lumyte.UI.Benchmark.Tests.csproj" />
+    <Project Path="tests/UI/Lumyte.UI.Benchmark.Tests/Lumyte.UI.Benchmark.Tests.Gpu.csproj" />
+    <Project Path="tests/UI/Lumyte.UI.Benchmark.Tests/Lumyte.UI.Benchmark.Tests.Integration.csproj" />
     <Project Path="tests/UI/Lumyte.UI.Media.Tests/Lumyte.UI.Media.Tests.csproj" />
-    <Project Path="tests/UI/Lumyte.UI.Media.Parley.Tests/Lumyte.UI.Media.Parley.Tests.csproj" />
+    <Project Path="tests/UI/Lumyte.UI.Media.Parley.Tests/Lumyte.UI.Media.Parley.Tests.Integration.csproj" />
     <Project Path="tests/UI/Lumyte.UI.Navigation.Tests/Lumyte.UI.Navigation.Tests.csproj" />
+    <Project Path="tests/UI/Lumyte.UI.Navigation.Tests/Lumyte.UI.Navigation.Tests.Integration.csproj" />
     <Project Path="tests/UI/Lumyte.UI.Application.Navigation.Tests/Lumyte.UI.Application.Navigation.Tests.csproj" />
+    <Project Path="tests/UI/Lumyte.UI.Application.Navigation.Tests/Lumyte.UI.Application.Navigation.Tests.Integration.csproj" />
     <Project Path="tests/UI/Lumyte.UI.Application.Tests/Lumyte.UI.Application.Tests.csproj" />
+    <Project Path="tests/UI/Lumyte.UI.Application.Tests/Lumyte.UI.Application.Tests.Gpu.csproj" />
+    <Project Path="tests/UI/Lumyte.UI.Application.Tests/Lumyte.UI.Application.Tests.Integration.csproj" />
     <Project Path="tests/UI/Lumyte.UI.TextEditing.Tests/Lumyte.UI.TextEditing.Tests.csproj" />
+    <Project Path="tests/UI/Lumyte.UI.TextEditing.Tests/Lumyte.UI.TextEditing.Tests.Integration.csproj" />
     <Project Path="tests/UI/Lumyte.UI.Automation.Tests/Lumyte.UI.Automation.Tests.csproj" />
     <Project Path="tests/UI/Lumyte.UI.Tests/Lumyte.UI.Tests.csproj" />
+    <Project Path="tests/UI/Lumyte.UI.Tests/Lumyte.UI.Tests.Integration.csproj" />
     <Project Path="tests/UI/Lumyte.UI.Controls.Tests/Lumyte.UI.Controls.Tests.csproj" />
     <Project Path="tests/UI/Lumyte.UI.Collections.Tests/Lumyte.UI.Collections.Tests.csproj" />
-    <Project Path="tests/UI/Lumyte.UI.IntegrationTests/Lumyte.UI.IntegrationTests.csproj" />
+    <Project Path="tests/UI/Lumyte.UI.IntegrationTests/Lumyte.UI.EndToEnd.Tests.Integration.csproj" />
     <Project Path="tests/UI/Lumyte.UI.WebView.Tests/Lumyte.UI.WebView.Tests.csproj" />
+    <Project Path="tests/UI/Lumyte.UI.WebView.Tests/Lumyte.UI.WebView.Tests.Integration.csproj" />
     <Project Path="tests/UI/Lumyte.UI.Windowing.Tests/Lumyte.UI.Windowing.Tests.csproj" />
   </Folder>
   <Folder Name="/tools/colors/">
@@ -347,6 +323,7 @@
   </Folder>
   <Folder Name="/tools/markdown/">
     <Project Path="tools/markdown/Lumyte.Documentation.Generators/Lumyte.Documentation.Generators.csproj" />
+    <Project Path="tools/markdown/Lumyte.Documentation.Compiler/Lumyte.Documentation.Compiler.csproj" />
   </Folder>
   <Folder Name="/tools/docs/">
     <Project Path="tools/docs/Lumyte.Documentation.Site/Lumyte.Documentation.Site.csproj" />

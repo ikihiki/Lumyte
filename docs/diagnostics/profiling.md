@@ -19,11 +19,11 @@ dotnet-trace collect --process-id 12345 \
 次は既存の Headless サンプルを起動時から収集する例です。サンプルは通常のアプリケーションループ、入力、配置、保持描画、animation、停止を実行します。GPU 描画を行う例ではありません。
 
 ```sh
-dotnet build samples/Lumyte.UI.Application.Headless.Sample -c Release
+dotnet build samples/Lumyte.Documentation.Runner -c Release
 dotnet-trace collect --profile gc-verbose \
   --providers "Microsoft-DotNETCore-SampleProfiler,Lumyte-UI-Application-Profiling:0xF:4,Lumyte-UI-Profiling:0xF:4" \
   --output headless.nettrace \
-  -- dotnet samples/Lumyte.UI.Application.Headless.Sample/bin/Release/net10.0/Lumyte.UI.Application.Headless.Sample.dll
+  -- dotnet samples/Lumyte.Documentation.Runner/bin/Native/Release/net10.0/Lumyte.Documentation.Runner.dll --id features/ui/headless.md#workflow
 ```
 
 ## 選択と解釈

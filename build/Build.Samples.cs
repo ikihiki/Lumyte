@@ -1,33 +1,18 @@
-using Fallout.Common;
-
 namespace Lumyte.Build;
 
 internal sealed partial class Build
 {
-    [Parameter("Independent balanced NativeAOT group: balanced-1 or balanced-2. Omit for all 15 publications.")]
-    public string? AotGroup { get; set; }
-
-    private void ValidateAotSelection()
-    {
-        if (AotGroup is not null && (Suite != "aot" || AotGroup is not ("balanced-1" or "balanced-2")))
-        {
-            throw new ArgumentException("--aot-group requires --suite aot and balanced-1 or balanced-2.");
-        }
-    }
-
-    private Task TestAotAsync() => RunAotSamplesAsync();
-
     private async Task PublishWindowSampleAsync()
     {
-        await DotNetAsync("publish", "samples/Lumyte.Platform.Windows.Sample", "-c", Configuration, "--no-build", "--no-restore",
+        await DotNetAsync("publish", DocumentationRunnerProject, "-c", Configuration, "--no-build", "--no-restore",
             "-o", Path.Combine(ArtifactRoot, "single-window-sample")).ConfigureAwait(false);
     }
 
     private async Task RunSamplesAsync()
     {
         // Engine-free IPC fixture only; native CEF remains explicit opt-in.
-        await RunManagedSampleAsync("samples/Lumyte.UI.WebView.Helper.Sample", "--selfcheck").ConfigureAwait(false);
-        await RunManagedSampleAsync("samples/Lumyte.UI.WebView.Sample", "--selfcheck").ConfigureAwait(false);
+        await RunManagedSampleAsync("features/development/cef-helper.md#workflow", "--selfcheck").ConfigureAwait(false);
+        await RunManagedSampleAsync("features/ui/webview.md#workflow", "--selfcheck").ConfigureAwait(false);
         const string Audio = "tests/Audio/Lumyte.Resources.Audio.IntegrationTests";
         foreach (string? scenario in new[] { "--reload", null, "--recover", "--recover-stop" })
         {
@@ -41,15 +26,15 @@ internal sealed partial class Build
         await RunManagedSampleAsync(Audio, "--recover-start-cancel", "--host", "--di").ConfigureAwait(false);
         foreach (string[] mode in _invocationModes)
         {
-            await RunManagedSampleAsync("samples/Lumyte.Execution.Sample", mode).ConfigureAwait(false);
+            await RunManagedSampleAsync("features/execution/README.md#workflow", mode).ConfigureAwait(false);
         }
 
         foreach (string project in new[]
         {
-            "samples/Lumyte.Signals.Sample", "samples/Lumyte.Pipelines.Sample",
-            "samples/Lumyte.Composition.Sample", "samples/Lumyte.Resources.Sample", "samples/Lumyte.Diagnostics.Sample",
-            "samples/Lumyte.Animation.Sample", "samples/Lumyte.StateMachines.Sample", "samples/Lumyte.Animation.StateMachine.Sample",
-            "samples/Lumyte.UI.Functions.Sample", "samples/Lumyte.UI.Layout.Sample",
+            "features/signals/async.md#async-lifetime", "features/pipelines/README.md#workflow",
+            "features/composition/README.md#workflow", "features/resources/README.md#public-api", "features/diagnostics/README.md#workflow",
+            "features/animation/README.md#timeline", "features/state-machines/README.md#connection", "features/animation/state-machine.md#state-machine",
+            "features/ui/functions.md#workflow", "features/ui/layout.md#workflow",
         })
         {
             await RunManagedSampleAsync(project).ConfigureAwait(false);
@@ -59,15 +44,15 @@ internal sealed partial class Build
         string settings = Path.Combine(ArtifactRoot, "sample-input-" + Guid.NewGuid().ToString("N") + ".json");
         try
         {
-            await RunManagedSampleAsync("samples/Lumyte.Input.Advanced.Sample", settings).ConfigureAwait(false);
+            await RunManagedSampleAsync("features/input/README.md#workflow", settings).ConfigureAwait(false);
         }
         finally
         {
             File.Delete(settings);
         }
 
-        await RunManagedSampleAsync("samples/Lumyte.UI.Collections.Sample", "tests/Graphics/Lumyte.Graphics.Text.Parley.Tests/Fonts/DejaVuSans.ttf").ConfigureAwait(false);
-        await RunOpenAlSampleAsync("samples/Lumyte.Audio.Sample").ConfigureAwait(false);
+        await RunManagedSampleAsync("features/ui/collections.md#workflow", "tests/Graphics/Lumyte.Graphics.Text.Parley.Tests/Fonts/DejaVuSans.ttf").ConfigureAwait(false);
+        await RunOpenAlSampleAsync("features/audio/openal.md#workflow").ConfigureAwait(false);
         string[][] openAlInvocations = [["--openal"], ["--openal", "--host"], ["--openal", "--reload"], ["--openal", "--host", "--reload"]];
         foreach (string[] arguments in openAlInvocations)
         {
@@ -76,48 +61,57 @@ internal sealed partial class Build
 
         foreach (string[] mode in _invocationModes)
         {
-            await RunOpenAlSampleAsync("samples/Lumyte.Audio.Execution.Sample", mode).ConfigureAwait(false);
+            await RunOpenAlSampleAsync("features/audio/execution.md#workflow", mode).ConfigureAwait(false);
         }
     }
 
-    private sealed record AotSample(string Group, string Project, string Directory, string Executable, bool Strict, string[][] Modes, bool OpenAl = false);
+    private const string DocumentationRunnerProject = "samples/Lumyte.Documentation.Runner";
+
+    private sealed record AotSample(string Group, string Project, string Directory, string Executable, bool Strict, string[][] Modes, bool OpenAl = false, string? Id = null)
+    {
+        public string PublicationDirectory => Id is null ? Directory : "documentation-aot";
+    }
 
     private static readonly string[][] _aotDefaultMode = [[]];
     private static readonly string[][] _aotHostModes = [[], ["--host"]];
     private static readonly string[][] _aotFontMode = [["tests/Graphics/Lumyte.Graphics.Text.Parley.Tests/Fonts/DejaVuSans.ttf"]];
 
-    // Hosted aot.log publication costs: approximately 460s / 457s (921s whole suite).
-    // Mix expensive UI publications with utilities, rather than splitting by project count.
+    // Keep all legacy scenarios; documented samples share one strict AOT publication.
     private static AotSample[] AotSamples =>
     [
-        new("balanced-1", "samples/Lumyte.Execution.Sample", "execution-aot", "Lumyte.Execution.Sample", false, _invocationModes),
-        new("balanced-2", "samples/Lumyte.Pipelines.Sample", "pipelines-aot", "Lumyte.Pipelines.Sample", true, _aotDefaultMode),
-        new("balanced-1", "samples/Lumyte.Signals.Sample", "signals-aot", "Lumyte.Signals.Sample", true, _aotDefaultMode),
+        new("balanced-1", DocumentationRunnerProject, "execution-aot", "Lumyte.Documentation.Runner", true, _invocationModes, Id: "features/execution/README.md#workflow"),
+        new("balanced-2", DocumentationRunnerProject, "pipelines-aot", "Lumyte.Documentation.Runner", true, _aotDefaultMode, Id: "features/pipelines/README.md#workflow"),
+        new("balanced-1", DocumentationRunnerProject, "signals-aot", "Lumyte.Documentation.Runner", true, _aotDefaultMode, Id: "features/signals/async.md#async-lifetime"),
         new("balanced-1", "tests/Core/Lumyte.Resources.AotSmoke", "resources-aot", "Lumyte.Resources.AotSmoke", false, _aotHostModes),
         new("balanced-1", "tests/Graphics/Lumyte.Resources.Graphics.AotSmoke", "resource-graphics-aot", "Lumyte.Resources.Graphics.AotSmoke", true, _aotHostModes),
-        new("balanced-2", "samples/Lumyte.UI.Application.Headless.Sample", "ui-application-aot", "Lumyte.UI.Application.Headless.Sample", true, _aotDefaultMode),
-        new("balanced-1", "samples/Lumyte.UI.Navigation.Sample", "ui-navigation-aot", "Lumyte.UI.Navigation.Sample", true, _aotDefaultMode),
-        new("balanced-2", "samples/Lumyte.UI.Layout.Sample", "ui-layout-aot", "Lumyte.UI.Layout.Sample", true, _aotDefaultMode),
-        new("balanced-1", "samples/Lumyte.UI.Functions.Sample", "ui-functions-aot", "Lumyte.UI.Functions.Sample", true, _aotDefaultMode),
-        new("balanced-1", "samples/Lumyte.UI.Media.Sample", "ui-media-aot", "Lumyte.UI.Media.Sample", true, _aotFontMode),
-        new("balanced-2", "samples/Lumyte.UI.Controls.Sample", "ui-controls-aot", "Lumyte.UI.Controls.Sample", true, _aotFontMode),
-        new("balanced-2", "samples/Lumyte.UI.Collections.Sample", "ui-collections-aot", "Lumyte.UI.Collections.Sample", true, _aotFontMode),
-        new("balanced-1", "samples/Lumyte.UI.Pages.Sample", "ui-pages-aot", "Lumyte.UI.Pages.Sample", true, _aotDefaultMode),
-        new("balanced-2", "samples/Lumyte.UI.Transitions.Sample", "ui-transitions-aot", "Lumyte.UI.Transitions.Sample", true, _aotDefaultMode),
+        new("balanced-2", DocumentationRunnerProject, "ui-application-aot", "Lumyte.Documentation.Runner", true, _aotDefaultMode, Id: "features/ui/headless.md#workflow"),
+        new("balanced-1", DocumentationRunnerProject, "ui-navigation-aot", "Lumyte.Documentation.Runner", true, _aotDefaultMode, Id: "features/ui/navigation.md#workflow"),
+        new("balanced-2", DocumentationRunnerProject, "ui-layout-aot", "Lumyte.Documentation.Runner", true, _aotDefaultMode, Id: "features/ui/layout.md#workflow"),
+        new("balanced-1", DocumentationRunnerProject, "ui-functions-aot", "Lumyte.Documentation.Runner", true, _aotDefaultMode, Id: "features/ui/functions.md#workflow"),
+        new("balanced-1", DocumentationRunnerProject, "ui-media-aot", "Lumyte.Documentation.Runner", true, _aotFontMode, Id: "features/ui/media.md#workflow"),
+        new("balanced-2", DocumentationRunnerProject, "ui-controls-aot", "Lumyte.Documentation.Runner", true, _aotFontMode, Id: "features/ui/controls.md#workflow"),
+        new("balanced-2", DocumentationRunnerProject, "ui-collections-aot", "Lumyte.Documentation.Runner", true, _aotFontMode, Id: "features/ui/collections.md#workflow"),
+        new("balanced-1", DocumentationRunnerProject, "ui-pages-aot", "Lumyte.Documentation.Runner", true, _aotDefaultMode, Id: "features/ui/pages.md#workflow"),
+        new("balanced-2", DocumentationRunnerProject, "ui-transitions-aot", "Lumyte.Documentation.Runner", true, _aotDefaultMode, Id: "features/ui/transitions.md#workflow"),
         new("balanced-1", "tests/Audio/Lumyte.Resources.Audio.IntegrationTests", "resources-audio-aot", "Lumyte.Resources.Audio.IntegrationTests", true, _invocationModes, OpenAl: true),
     ];
 
-    private async Task RunAotSamplesAsync()
+    private async Task RunAotSamplesAsync(string? group = null)
     {
-        ValidateAotSelection();
-        foreach (AotSample sample in AotSamples.Where(sample => AotGroup is null || sample.Group == AotGroup))
+        var publications = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (AotSample sample in AotSamples.Where(sample => group is null || sample.Group == group))
         {
-            string executable = await PublishAotSampleAsync(sample.Project, sample.Directory, sample.Executable, sample.Strict).ConfigureAwait(false);
+            if (!publications.TryGetValue(sample.PublicationDirectory, out string? executable))
+            {
+                executable = await PublishAotSampleAsync(sample.Project, sample.PublicationDirectory, sample.Executable, sample.Strict).ConfigureAwait(false);
+                publications.Add(sample.PublicationDirectory, executable);
+            }
+
             int invocation = 0;
             foreach (string[] mode in sample.Modes)
             {
                 string log = sample.Directory + "-" + (invocation++).ToString(System.Globalization.CultureInfo.InvariantCulture);
-                await CaptureValidationLogAsync(log + ".log", () => ToolAsync(executable, mode)).ConfigureAwait(false);
+                await CaptureValidationLogAsync(log + ".log", () => ToolAsync(executable, AotArguments(sample, mode))).ConfigureAwait(false);
                 if (sample.OpenAl)
                 {
                     await CaptureValidationLogAsync(log + "-openal.log", () => ToolWithEnvironmentAsync(executable, _openAlEnvironment, ["--openal", .. mode])).ConfigureAwait(false);
@@ -126,11 +120,16 @@ internal sealed partial class Build
         }
     }
 
-    private Task<string> RunManagedSampleAsync(string project, params string[] arguments)
-        => DotNetAsync(["run", "--project", project, "-c", Configuration, "--no-build", "--no-restore", "--", .. arguments]);
+    private static string[] AotArguments(AotSample sample, string[] arguments)
+        => sample.Id is null ? arguments : ["--id", sample.Id, .. arguments];
+
+    private Task<string> RunManagedSampleAsync(string sample, params string[] arguments)
+        => DotNetAsync(["run", "--project", sample.StartsWith("features/", StringComparison.Ordinal) ? DocumentationRunnerProject : sample,
+            "-c", Configuration, "--no-build", "--no-restore", "--", .. sample.StartsWith("features/", StringComparison.Ordinal) ? new[] { "--id", sample } : [], .. arguments]);
 
     private Task<string> RunOpenAlSampleAsync(string project, params string[] arguments)
-        => DotNetWithEnvironmentAsync(_openAlEnvironment, ["run", "--project", project, "-c", Configuration, "--no-build", "--no-restore", "--", .. arguments]);
+        => DotNetWithEnvironmentAsync(_openAlEnvironment, ["run", "--project", project.StartsWith("features/", StringComparison.Ordinal) ? DocumentationRunnerProject : project,
+            "-c", Configuration, "--no-build", "--no-restore", "--", .. project.StartsWith("features/", StringComparison.Ordinal) ? new[] { "--id", project } : [], .. arguments]);
 
     private async Task<string> PublishAotSampleAsync(string project, string directory, string executable, bool strict)
     {
@@ -143,6 +142,11 @@ internal sealed partial class Build
         }
 
         var arguments = new List<string> { "publish", project, "-c", Configuration, "-p:PublishAot=true", "-o", output };
+        if (project == DocumentationRunnerProject)
+        {
+            arguments.Add("-p:LumyteSamplePlatform=Aot");
+        }
+
         if (NoRestore)
         {
             arguments.Add("--no-restore");

@@ -202,7 +202,7 @@ X/Yの倍率が同じまま表示範囲を移動した場合は、カメラだ�
 
 このページのブラウザープレビューは通常の`UiSurface.Record`をWebGPUで描画します。
 retained sceneの画面外除外やGPU転送量のデモではありません。
-未変更sceneの再利用とpan時のチャンク同一性は[チャートのテスト](../../../../tests/UI/Lumyte.UI.Charts.Tests/LineChartTests.cs)で別途検証します。
+未変更sceneの再利用とpan時のチャンク同一性は[チャートのテスト](../../../../tests/UI/Lumyte.UI.Charts.Tests/Cpu/LineChartTests.cs)で別途検証します。
 全点走査、末尾だけの差分更新、間引きは最適化していません。全期間を表示すれば全チャンクが可視になります。
 大量の点を渡せば常に軽くなる、という保証ではありません。
 

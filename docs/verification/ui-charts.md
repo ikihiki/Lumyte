@@ -49,3 +49,16 @@ GPU 画素検証、全 solution 回帰と負荷試験は未実施。
 ブラウザー結果とスクリーンショットは`artifacts/documentation-browser-tests/`へ保存する。生成物はコミットしない。
 実行カードと横並び・縦並びのチャートは目視でも確認した。
 この検証は通常のUiSurface.Recordを使うブラウザープレビューの表示を対象とし、retained sceneのGPU転送量、実GPU性能、Windows・NativeAOTの動作保証には拡張しない。
+
+## main 28919f5cb の統合
+
+ドキュメント実行基盤の統一とCPU／GPU／Integrationのproject分離に合わせて競合を解消した。
+チャート3例は単一Documentation.RunnerのNative／Browser構成へ登録し、旧ExamplesとCharts.Sampleのprojectは残さない。
+チャートテストはCpuディレクトリーへ、文書のhostテストも新しいCpu構成へ移した。
+
+- チャートCPUテスト：17件成功。
+- Documentation.Testsのチャート関連テスト：7件成功。
+- Runnerの3つのIDを`--verify`で個別に実行：すべて成功。
+- Markdown lint：501ファイル、指摘なし。
+- 競合マーカーなし。確認したsolution／project参照の欠落なし。
+- Browser／GPU表示と全solutionの回帰検証は、この統合では再実施していない。

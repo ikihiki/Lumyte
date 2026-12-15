@@ -8,6 +8,7 @@ using Xunit;
 namespace Lumyte.Graphics.Svg.Tests;
 
 /// <summary>Preserves native rendering conformance formerly hosted in the browser sample.</summary>
+[Trait("Execution", "Integration")]
 public sealed partial class BrowserPaintCoverageTests
 {
     /// <summary>Preserves every former browser composite, blend-boundary and gradient pixel oracle on native WebGPU.</summary>

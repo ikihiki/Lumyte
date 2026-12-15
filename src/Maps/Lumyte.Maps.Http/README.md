@@ -79,6 +79,6 @@ connectionが閉じ、停止後に遅延bodyを書き込む対象が残らない
 1秒のfixture cleanup deadlineは機能の終端条件であり、性能測定値・合否指標の公表ではない。
 
 OpenFreeMapの明示opt-in接続と帰属表示を含むUI例は
-[地図サンプル](../../../samples/Lumyte.Maps.Sample/README.md#openfreemapの実地図を表示する明示opt-in)を参照してください。
+[地図サンプル](../../../docs/features/maps/README.md)を参照してください。
 HTTP sourceは `Lumyte.Maps/1.0` のUser-Agentを送信します。
 OpenMapTilesのbase geometryを読む場合はregistrationに `MvtSchema.OpenMapTilesBaseGeometry` を明示します。

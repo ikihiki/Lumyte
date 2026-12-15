@@ -59,7 +59,7 @@ $env:LUMYTE_FILL_PROGRESSIVE_PROFILE = '1'
 $env:LUMYTE_FILL_GPU_TIMINGS = 'Compare'
 $env:LUMYTE_FILL_DIAGNOSTICS = '0'
 $env:LUMYTE_VIRTUAL_SCROLL = '1'
-dotnet run --project samples/Lumyte.Maps.Sample -c Release --no-build -- headless --openfreemap --font C:/Windows/Fonts/NotoSansJP-VF.ttf --map-detail Dense --drawing-cpu-bytes 268435456 --drawing-content-profile C:/path/to/profile/map-warm.json --fill-map-comparison C:/path/to/profile
+dotnet run --project samples/Lumyte.Documentation.Runner -c Release --no-build -- --id features/maps/README.md#workflow headless --openfreemap --font C:/Windows/Fonts/NotoSansJP-VF.ttf --map-detail Dense --drawing-cpu-bytes 268435456 --drawing-content-profile C:/path/to/profile/map-warm.json --fill-map-comparison C:/path/to/profile
 ```
 
 `LUMYTE_FILL_GPU_TIMINGS=Compare`は、この逐次計測では同じ入力に対するCPU測定とGPU測定の連続実行を指定する。backend間比較は`LUMYTE_FILL_BACKEND=Compare`で別に指定する。

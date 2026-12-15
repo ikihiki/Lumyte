@@ -69,7 +69,7 @@ VulkanとWebGPUの試験では、computeも既存の方式一覧へ加えて同�
 ## 再実行と出力
 
 ```sh
-dotnet run --project samples/Lumyte.Maps.Sample -c Release -- headless --openfreemap --font /path/to/font.ttf --drawing-comparison /path/to/output
+dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/maps/README.md#workflow headless --openfreemap --font /path/to/font.ttf --drawing-comparison /path/to/output
 ```
 
 比較オプションは現在、computeを含む4方式を実行する。`inputs.json`、`results.json`、方式とroundごとのJSONL、別区間の`-validation.jsonl`、静止・パンのPNGを保存する。今回のraw出力は`C:\src\Lumyte\artifacts\maps-compute-comparison`にある。

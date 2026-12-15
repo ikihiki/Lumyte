@@ -27,9 +27,9 @@ def build(backend, log, extra=()):
 
 
 def wasm_arguments(log):
-    run(['dotnet', 'restore', 'samples/Lumyte.Graphics.Browser.Sample/Lumyte.Graphics.Browser.Sample.csproj', '--runtime', 'browser-wasm', '-p:NuGetAudit=false'], log.with_name('wasm-restore.log'))
-    text = run(['dotnet', 'msbuild', 'samples/Lumyte.Graphics.Browser.Sample/Lumyte.Graphics.Browser.Sample.csproj',
-                '-target:_SetupEmscripten',
+    run(['dotnet', 'restore', 'samples/Lumyte.Documentation.Runner/Lumyte.Documentation.Runner.csproj', '--runtime', 'browser-wasm', '-p:LumyteSamplePlatform=Browser', '-p:NuGetAudit=false'], log.with_name('wasm-restore.log'))
+    text = run(['dotnet', 'msbuild', 'samples/Lumyte.Documentation.Runner/Lumyte.Documentation.Runner.csproj',
+                '-p:LumyteSamplePlatform=Browser', '-target:_SetupEmscripten',
                 '-getProperty:EmscriptenSdkToolsPath,EmscriptenCacheSdkCacheDir,EmscriptenNodeToolsPath',
                 '-verbosity:quiet'], log)
     properties = None
