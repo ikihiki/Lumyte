@@ -12,8 +12,8 @@ public sealed partial class SiteBuilderTests
     [Fact]
     public void LinksAreRewrittenWithoutChangingCode()
     {
-        string root = Path.GetFullPath(".");
-        Assert.Equal("/features/signals/", SiteBuilder.RewriteLink("features/signals/README.md", "docs/README.md", root, Commit));
+        string root = RepositoryRoot;
+        Assert.Equal("/guides/signals/overview/", SiteBuilder.RewriteLink("features/signals/README.md", "docs/README.md", root, Commit));
         Assert.Equal("https://github.com/ikihiki/Lumyte/blob/" + Commit + "/src/Core/Lumyte.Signals/README.md#api", SiteBuilder.RewriteLink("../../../src/Core/Lumyte.Signals/README.md#api", "docs/features/signals/README.md", root, Commit));
         const string Source = "// [Signals](features/signals/README.md)\nvar text = \"<script> & \\\"quoted\\\"\";";
         string html = Render("# Example\n```csharp\n" + Source + "\n```", "docs/README.md", root, Commit);
@@ -33,7 +33,7 @@ public sealed partial class SiteBuilderTests
             Directory.CreateDirectory(directory);
             string page = Path.Combine(directory, "line-chart.md");
             File.WriteAllText(page, "# Chart");
-            Assert.Equal("/features/ui/charts/line-chart/", SiteBuilder.RewriteLink("features/ui/charts/line-chart.md", "docs/README.md", root, Commit));
+            Assert.Equal("/guides/ui/charts/line-chart/", SiteBuilder.RewriteLink("features/ui/charts/line-chart.md", "docs/README.md", root, Commit));
             File.Delete(page);
             Assert.Equal("https://github.com/ikihiki/Lumyte/blob/" + Commit + "/docs/features/ui/charts/line-chart.md", SiteBuilder.RewriteLink("features/ui/charts/line-chart.md", "docs/README.md", root, Commit));
         }
@@ -64,10 +64,10 @@ public sealed partial class SiteBuilderTests
         string result = SiteBuilder.PrepareMarkdown(
             "# Home\n\n[Signals](features/signals/README.md)\n\n<script>alert(1)</script>\n\n" + Code,
             "docs/README.md",
-            Path.GetFullPath("."),
+            RepositoryRoot,
             Commit);
         Assert.Contains(Code, result, StringComparison.Ordinal);
-        Assert.Contains("[Signals](/features/signals/)", result, StringComparison.Ordinal);
+        Assert.Contains("[Signals](/guides/signals/overview/)", result, StringComparison.Ordinal);
         Assert.DoesNotContain("alert(1)", result, StringComparison.Ordinal);
     }
 
@@ -121,6 +121,45 @@ public sealed partial class SiteBuilderTests
         Assert.Throws<InvalidDataException>(() => SiteBuilder.RewriteLink("../../secret", "docs/README.md", Path.GetFullPath("."), Commit));
     }
 
+    /// <summary>Guide hierarchy covers discovered categories and keeps legacy URLs out of search.</summary>
+    [Fact]
+    public void NavigationGroupsPagesAndPreservesOldUrls()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "lumyte-navigation-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "guides"));
+            File.WriteAllText(Path.Combine(root, "guides/index.md"), "# Guides\n");
+            var pages = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["docs/features/ui/layout.md"] = "guides/ui/layout/index.html",
+                ["docs/features/signals/README.md"] = "guides/signals/overview/index.html",
+                ["docs/features/signals/values.md"] = "guides/signals/values/index.html",
+                ["docs/features/new-feature/example.md"] = "guides/new-feature/example/index.html",
+                ["docs/features/ui/functions.md"] = "guides/ui/function-components/index.html",
+            };
+            var titles = pages.ToDictionary(p => p.Key, p => Path.GetFileNameWithoutExtension(p.Key), StringComparer.Ordinal);
+            SiteNavigation.Write(root, pages, titles);
+            string toc = File.ReadAllText(Path.Combine(root, "guides/toc.yml"));
+            Assert.True(toc.IndexOf("signals/", StringComparison.Ordinal) < toc.IndexOf("ui/", StringComparison.Ordinal));
+            Assert.Contains("new-feature/", toc, StringComparison.Ordinal);
+            Assert.Contains("layout/index.md", File.ReadAllText(Path.Combine(root, "guides/ui/toc.yml")), StringComparison.Ordinal);
+            Assert.DoesNotContain("values/index.md", File.ReadAllText(Path.Combine(root, "guides/signals/toc.yml")), StringComparison.Ordinal);
+            Assert.Contains("example/index.md", File.ReadAllText(Path.Combine(root, "guides/new-feature/index.md")), StringComparison.Ordinal);
+            SiteNavigation.WriteLegacyPages(root, pages);
+            string moved = File.ReadAllText(Path.Combine(root, "features/signals/index.html"));
+            Assert.Contains("/guides/signals/overview/", moved, StringComparison.Ordinal);
+            Assert.DoesNotContain("<script>", moved, StringComparison.Ordinal);
+            Assert.True(File.Exists(Path.Combine(root, "features/ui/function-components/index.html")));
+            string script = File.ReadAllText(Path.Combine(root, "legacy-navigation.js"));
+            Assert.Contains("location.search + location.hash", script, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
     /// <summary>Each known document produces a static page; stale output is not published.</summary>
     [Fact]
     public void BuildsPagesAndRequiresTheActualPublishedHost()
@@ -139,15 +178,20 @@ public sealed partial class SiteBuilderTests
                 File.WriteAllText(Path.Combine(root, "docs/features/signals", page + ".md"), "# " + page);
             }
 
+            foreach (string hub in new[] { "guides", "development", "design", "samples" })
+            {
+                File.WriteAllText(Path.Combine(root, "docs", hub + ".md"), "# " + hub);
+            }
+
             string shapes = Path.Combine(root, "docs/features/graphics/drawing2d/shapes.md");
             File.WriteAllText(shapes, "# Shapes");
             SiteBuilder.Build(root, Commit);
             string output = Path.Combine(root, "artifacts/documentation-site");
-            Assert.True(File.Exists(Path.Combine(output, "features/signals/index.html")));
-            Assert.True(File.Exists(Path.Combine(output, "features/ui/charts/line-chart/index.html")));
+            Assert.True(File.Exists(Path.Combine(output, "guides/signals/overview/index.html")));
+            Assert.True(File.Exists(Path.Combine(output, "guides/ui/charts/line-chart/index.html")));
             Assert.True(File.Exists(Path.Combine(output, "public/docfx.min.js")));
             Assert.True(File.Exists(Path.Combine(output, "index.json")));
-            string html = File.ReadAllText(Path.Combine(output, "features/signals/index.html"));
+            string html = File.ReadAllText(Path.Combine(output, "guides/signals/overview/index.html"));
             Assert.Contains("id=\"toc\"", html, StringComparison.Ordinal);
             Assert.Contains("id=\"search-query\"", html, StringComparison.Ordinal);
             Assert.DoesNotContain("<script>", html, StringComparison.Ordinal);

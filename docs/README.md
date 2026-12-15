@@ -1,26 +1,24 @@
 # Lumyteドキュメント
 
-## 機能を学ぶ・実行する
+LumyteはC#を中心としたゲームエンジンです。UI、2D描画、入力、音声などを組み合わせてアプリケーションを構築できます。
 
-機能ページに、説明・実行するC#・期待結果をまとめます。
+## ここから始める
 
-- [Signals：概要と5つの入門レッスン](features/signals/README.md)
-- [UI：X/Y折れ線チャート](features/ui/charts/line-chart.md)
-- [2D描画：矩形と円の独立した実行例](features/graphics/drawing2d/shapes.md)
-- [全サンプルの一覧と実行ID](samples.md)
-- [単一プロジェクトでの実行方法](../samples/README.md)
+- **[利用ガイド](guides.md)**：機能別に説明とC#の利用例を読む。
+- **[サンプル一覧](samples.md)**：試したい機能の実行IDを探す。
+- **[開発](development.md)**：開発環境を用意し、ビルド・テストを実行する。
+- **[設計](design.md)**：構成と設計判断の背景を調べる。
 
-サイト生成は.NETで実行します。Signalsと2Dのページは、実行ボタンからC#／Wasmの独立した対話例を起動できます。
-SignalsのプレビューにWebGPUは不要です。2DのプレビューにはWebGPU対応ブラウザーが必要です。GitHub上では通常のMarkdownとしてコードを読めます。
+## ブラウザーで試す
 
-## 開発・設計
+- [Signals入門](features/signals/README.md)：値・導出・購読・Batch・寿命を5つの対話例で学ぶ。WebGPUは不要です。
+- [2Dの基本図形](features/graphics/drawing2d/shapes.md)：矩形と円を描画する。WebGPU対応ブラウザーが必要です。
+- [UIのレイアウト](features/ui/layout.md)：UIの配置とサイズの決まり方を確認する。
 
-- [Cloudflare Pagesのプレビュー公開設定](site/cloudflare-pages.md)
-- [開発環境](development-environment.md)
-- [テスト分類と実行手順](../tests/README.md)
-- [ドキュメント内コードの生成・検証](../tools/markdown/README.md#実行可能なmarkdown)
-- [設計判断の書き方](adr/0001-adr-writing-policy.md)
-- [リポジトリ構成](adr/0002-repository-layout.md)
+実行ボタンがある例は、押したときだけC#／Wasmのプレビューを起動します。
+GitHubでも同じMarkdownとコードを読めます。手元で実行する場合は[サンプルの実行方法](../samples/README.md)を参照してください。
 
-機能ページは使い方、APIリファレンスは型・メンバー、ADRは設計理由を扱います。
-既存文書の一括移動や、内容のない分類フォルダーの作成は行いません。
+## 文書の役割
+
+利用ガイドは使い方、各プロジェクトのREADMEとXMLコメントはAPIの詳細、ADRは設計理由を扱います。
+サイト内に掲載していない文書へのリンクは、ビルド対象コミットのGitHubへ移動します。

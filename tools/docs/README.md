@@ -54,7 +54,7 @@ Cloudflareの設定と初回導入条件は[公開ガイド](../../docs/site/clo
 既存のdotnetコマンドが固定バージョンのローカルDocFXツールを復元・実行するため、グローバルCLIインストールやNodeによるサイト生成は不要。
 バージョンの正本はtools/docs/docfx/dotnet-tools.json。初回はNuGetへの接続が必要。
 正本はdocs以下のMarkdown。artifacts/documentation-docfxに安全化した入力・toc.yml・設定を生成し、
-DocFXがartifacts/documentation-siteへ出力する。URLは既存のものを維持する。
+DocFXがartifacts/documentation-siteへ出力する。利用ガイドのURLはソース配置から分離する。
 modern標準のpublic/main.js・main.cssだけを上書きし、レイアウトは複製しない。
 テーマ初期化のinline scriptはビルド後に同一originの外部JSへ移し、script-srcのunsafe-inlineは許可しない。
 フォント・ロゴ用の静的拡張子とfont-src self data:（DocFXの埋め込みアンカーフォント）を公開検査で許可するため、この検査の変更もmainへの導入が必要。
@@ -128,3 +128,28 @@ dotnet test tests/Tools/Lumyte.Documentation.Tests -c Release
 MarkdownをRunnerとDocumentation.TestsのAdditionalFilesへ登録し、サイトの自動目次へ載せる。
 CPUの検証は `dotnet run --project samples/Lumyte.Documentation.Runner -- --id features/ui/charts/line-chart.md#shared-dashboard --verify` で同じ生成コードを呼ぶ。
 ブラウザーはUiSurface.Recordの描画を表示し、Scene Viewportの仮想化の画素検証とは区別する。
+
+## 情報構造とURL
+
+- `/`：目的別の入口。正本は`docs/README.md`。
+- `/guides/`：利用ガイドの入口。正本は`docs/guides.md`。
+- `/guides/<機能>/`：機能別の目次。検出したページから生成する。
+- `/guides/<機能>/overview/`：既存の機能READMEの本文。
+- `/guides/<機能>/<トピック>/`：個別の利用ガイド。サブフォルダーも維持する。
+- `/samples/`：実行IDから探すサンプル一覧。
+- `/development/`と`/design/`：開発手順と設計記録への入口。詳細文書はコミット固定のGitHubへ案内する。
+
+分類名・順序・各ページの区分は`SiteNavigation`で定義する。
+機能の目次では「概要・基本」「機能・使い方」「実行環境・連携」を分ける。
+未知の機能フォルダーも末尾に自動掲載し、文書追加だけで目次から漏れないようにする。
+Signalsへ統合済みの旧入門ページは目次に重複掲載しないが、既存リンクからは引き続き読める。
+
+旧`/features/`のURLは、サイト生成後に静的な移転案内を作る。
+同一originの外部スクリプトで新URLへ移動し、クエリーとアンカーを引き継ぐ。
+JavaScript無効時は新ページへのリンクを表示する。HTTP 301ではない。
+Cloudflareの`_redirects`やWorkerは追加せず、既存の公開検査とCSPを維持する。
+旧ページをDocFXの入力に含めないため、サイト内検索は新URLだけを返す。
+
+Markdownの配置と対話例ID（`features/...md#example`）は変更しない。
+URL変更に合わせて実行例を複製したり、Wasmのcatalogを別途作ったりしない。
+`functions`は公開先で予約されるため、UIの関数コンポーネントは`function-components`を使う。

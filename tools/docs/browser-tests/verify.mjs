@@ -90,7 +90,7 @@ try {
     }
     async function verifySignals() {
         for (const [page, id] of [['getting-started','counter'],['values','equality'],['computed','lazy'],['effects','observation'],['batching','coalesce']]) {
-            await call('Page.navigate', {url:origin+'/features/signals/'});
+            await call('Page.navigate', {url:origin+'/guides/signals/overview/'});
             await wait(`document.readyState==='complete' && document.querySelector('button[data-example-src]')`, 'Signal page ' + page);
             await verifySourceCode('docs/features/signals/README.md');
             assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('article a[href^="#"]')).filter(a => a.hash.length > 1 && !document.getElementById(decodeURIComponent(a.hash.slice(1)))).map(a => a.getAttribute('href'))`), [], 'Signals section links must resolve on the same page');
@@ -141,7 +141,7 @@ try {
             signalResults.push({page, values:await evaluate(`${s}.Values`), webgpuAvailable:false});
             console.log('Signals page verified without WebGPU:', page);
         }
-        await call('Page.navigate', {url:origin+'/features/signals/'});
+        await call('Page.navigate', {url:origin+'/guides/signals/overview/'});
         await wait(`document.readyState==='complete' && document.querySelectorAll('.example-header').length===5`, 'Five examples on one Signals page');
         for (const id of ['counter', 'equality']) {
             await evaluate(`document.querySelector('button[data-example-src*="%23${id}"]').closest('.example').scrollIntoView({block:'center'}); document.querySelector('button[data-example-src*="%23${id}"]').click()`);
@@ -190,6 +190,18 @@ try {
         return (x,y) => [...png.data.subarray((Math.floor(y*png.height/180)*png.width+Math.floor(x*png.width/320))*4, (Math.floor(y*png.height/180)*png.width+Math.floor(x*png.width/320))*4+4)];
     }
     await call('Page.enable'); await call('Runtime.enable'); await call('Log.enable');
+    await call('Page.navigate', {url:origin+'/'});
+    await wait(`document.readyState==='complete' && document.querySelector('article h1')`, 'documentation home');
+    for (const route of ['/guides/', '/samples/', '/development/', '/design/']) {
+        assert.ok(await evaluate(`Boolean(document.querySelector('article a[href="${route}"]'))`), 'Home must link to ' + route);
+    }
+    await call('Page.navigate', {url:origin+'/guides/ui/'});
+    await wait(`document.readyState==='complete' && document.querySelector('article a[href="layout/index.html"]')`, 'UI category landing');
+    await call('Page.navigate', {url:origin+'/features/signals/?from=legacy#最初のsignal'});
+    await wait(`location.pathname==='/guides/signals/overview/' && document.readyState==='complete' && document.querySelector('article h1')`, 'legacy URL migration');
+    assert.equal(await evaluate('location.search'), '?from=legacy');
+    assert.equal(await evaluate('decodeURIComponent(location.hash)'), '#最初のsignal');
+    assert.ok(await evaluate(`Boolean(document.getElementById(decodeURIComponent(location.hash.slice(1))))`), 'Legacy anchor must exist on the destination');
     await call('Emulation.setDeviceMetricsOverride', {width:1024,height:900,deviceScaleFactor:1,mobile:false});
     await call('Page.addScriptToEvaluateOnNewDocument', {source:`(${installBrowserGpuAudit.toString()})(globalThis); if(globalThis.GPUAdapter){const original=GPUAdapter.prototype.requestDevice;GPUAdapter.prototype.requestDevice=function(...args){const pending=Reflect.apply(original,this,args);pending.then(device=>device.addEventListener('uncapturederror',event=>console.error('WebGPU validation: '+event.error.message)));return pending;};}`});
     await call('Page.addScriptToEvaluateOnNewDocument', {source: `
@@ -211,13 +223,13 @@ try {
         }
     `});
     await call('Page.addScriptToEvaluateOnNewDocument', {source:`
-        try { if (parent !== window && parent.location.pathname.startsWith('/features/signals/')) Object.defineProperty(navigator,'gpu',{value:undefined,configurable:true}); } catch {}
+        try { if (parent !== window && parent.location.pathname.startsWith('/guides/signals/overview/')) Object.defineProperty(navigator,'gpu',{value:undefined,configurable:true}); } catch {}
     `});
     await verifySignals();
     await evaluate(`document.querySelector('iframe').scrollIntoView({block:'center',behavior:'instant'})`);
     const signalScreenshot = await call('Page.captureScreenshot', {format:'png',fromSurface:true});
     await writeFile(join(output, 'signals-playground.png'), Buffer.from(signalScreenshot.data,'base64'));
-    await call('Page.navigate', {url:origin+'/features/graphics/drawing2d/shapes/'});
+    await call('Page.navigate', {url:origin+'/guides/graphics/drawing2d/shapes/'});
     await wait(`document.readyState==='complete' && document.querySelectorAll('button[data-example-src]').length===2`, 'two runnable blocks with the module loaded');
     await verifySourceCode('docs/features/graphics/drawing2d/shapes.md');
     await wait(`document.querySelectorAll('.example-header').length===2`, 'unified source and preview cards');
@@ -294,7 +306,7 @@ try {
     assert.equal((await state(1)).Revision,0,'Restart must create new C# state');
     assert.deepEqual(errors,[],'No JS/.NET/WebGPU errors are allowed');
     const result = {status:'passed',signals:signalResults,rectangle:await state(0),circle:await state(1),source:await evaluate(`document.querySelector('footer').textContent`),errors:[...errors]};
-    await call('Page.navigate', {url:origin+'/features/ui/charts/line-chart/'});
+    await call('Page.navigate', {url:origin+'/guides/ui/charts/line-chart/'});
     await wait(`document.readyState==='complete' && document.querySelectorAll('.example-header').length===3`, 'three chart cards');
     await verifySourceCode('docs/features/ui/charts/line-chart.md');
     assert.equal(await evaluate(`document.querySelectorAll('iframe').length`), 0, 'Chart runtimes must remain on demand');

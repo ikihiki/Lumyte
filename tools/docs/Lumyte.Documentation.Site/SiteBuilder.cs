@@ -16,13 +16,9 @@ public static class SiteBuilder
     private static readonly IReadOnlyDictionary<string, string> _pages = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["docs/README.md"] = "index.html",
-        ["docs/features/signals/README.md"] = "features/signals/index.html",
-        ["docs/features/signals/getting-started.md"] = "features/signals/getting-started/index.html",
-        ["docs/features/signals/values.md"] = "features/signals/values/index.html",
-        ["docs/features/signals/computed.md"] = "features/signals/computed/index.html",
-        ["docs/features/signals/effects.md"] = "features/signals/effects/index.html",
-        ["docs/features/signals/batching.md"] = "features/signals/batching/index.html",
-        ["docs/features/graphics/drawing2d/shapes.md"] = "features/graphics/drawing2d/shapes/index.html",
+        ["docs/guides.md"] = "guides/index.html",
+        ["docs/development.md"] = "development/index.html",
+        ["docs/design.md"] = "design/index.html",
     };
 
     private static readonly MarkdownPipeline _pipeline = new MarkdownPipelineBuilder().UseAutoIdentifiers(AutoIdentifierOptions.GitHub).UsePipeTables().Build();
@@ -107,30 +103,7 @@ public static class SiteBuilder
             File.WriteAllText(target, PrepareMarkdown(markdown, page.Key, root, commit, unifiedBrowser));
         }
 
-        string toc = """
-            - name: はじめに
-              href: index.md
-            - name: ガイド
-              href: features/
-            """;
-        File.WriteAllText(Path.Combine(staging, "toc.yml"), toc);
-        var featureNavigation = new System.Text.StringBuilder();
-        foreach (IGrouping<string, KeyValuePair<string, string>> category in pages.Where(page => page.Key.StartsWith("docs/features/", StringComparison.Ordinal)
-            && !(page.Key.StartsWith("docs/features/signals/", StringComparison.Ordinal) && page.Key is not ("docs/features/signals/README.md" or "docs/features/signals/async.md")))
-            .GroupBy(page => page.Key.Substring("docs/features/".Length).Split('/')[0], StringComparer.Ordinal))
-        {
-            featureNavigation.Append("- name: ").AppendLine(JsonSerializer.Serialize(category.Key == "ui" ? "UI" : category.Key));
-            featureNavigation.AppendLine("  items:");
-            foreach (KeyValuePair<string, string> page in category)
-            {
-                featureNavigation.Append("  - name: ").AppendLine(JsonSerializer.Serialize(titles[page.Key]));
-                featureNavigation.Append("    href: ").AppendLine(JsonSerializer.Serialize(Path.ChangeExtension(page.Value.Substring("features/".Length), ".md")));
-            }
-        }
-
-        string featureToc = featureNavigation.ToString();
-        Directory.CreateDirectory(Path.Combine(staging, "features"));
-        File.WriteAllText(Path.Combine(staging, "features", "toc.yml"), featureToc);
+        SiteNavigation.Write(staging, pages, titles);
         string template = Path.Combine(staging, "template", "public");
         Directory.CreateDirectory(template);
         File.WriteAllText(Path.Combine(template, "main.css"), Assets.Css);
@@ -182,6 +155,8 @@ public static class SiteBuilder
                 RegexOptions.Singleline | RegexOptions.CultureInvariant);
             File.WriteAllText(html, content);
         }
+
+        SiteNavigation.WriteLegacyPages(output, pages);
 
         File.WriteAllText(Path.Combine(output, "examples.js"), Assets.Examples);
         File.Delete(Path.Combine(output, "xrefmap.yml"));
@@ -248,7 +223,7 @@ public static class SiteBuilder
 
         return key.StartsWith("docs/features/", StringComparison.Ordinal) && key.EndsWith(".md", StringComparison.Ordinal) && File.Exists(path)
             ? "/" + PublishedRoute(key).Replace("index.html", string.Empty, StringComparison.Ordinal) + suffix
-            : "https://github.com/ikihiki/Lumyte/blob/" + commit + "/" + key + suffix;
+            : "https://github.com/ikihiki/Lumyte/" + (Directory.Exists(path) ? "tree/" : "blob/") + commit + "/" + key + suffix;
     }
 
     /// <summary>Preserves Markdown fences while sanitizing HTML and resolving links for DocFX.</summary>
@@ -311,11 +286,16 @@ public static class SiteBuilder
         // The static publisher reserves "functions" for server-side code.
         if (relative == "features/ui/functions.md")
         {
-            return "features/ui/function-components/index.html";
+            return "guides/ui/function-components/index.html";
+        }
+
+        if (relative.StartsWith("features/", StringComparison.Ordinal))
+        {
+            relative = "guides/" + relative.Substring("features/".Length);
         }
 
         return relative.EndsWith("/README.md", StringComparison.Ordinal)
-            ? relative.Substring(0, relative.Length - "README.md".Length) + "index.html"
+            ? relative.Substring(0, relative.Length - "README.md".Length) + "overview/index.html"
             : relative == "README.md" ? "index.html" : relative.Substring(0, relative.Length - ".md".Length) + "/index.html";
     }
 
