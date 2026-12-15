@@ -14,9 +14,17 @@ public sealed partial class Drawing2DTests
 {
     private static readonly AsyncLocal<bool> _pipelineTemplateDrawing = new();
     private static readonly AsyncLocal<bool> _pipelineTemplateFixedComparison = new();
+    private static readonly AsyncLocal<DrawingPipelineResources2D?> _pipelineTemplateResources = new();
 
     private static async Task CheckPipelineTemplateFamiliesAsync(IGraphicDevice device)
     {
+        // These serial pixel oracles share one device and retire every submission.
+        // Keep native shader ownership across scenes rather than recompiling the
+        // builtin families for every tiny readback. Other template tests retain
+        // their independent fresh-resource and lifetime checks.
+        using var resources = new DrawingPipelineResources2D(device);
+        DrawingPipelineResources2D? previousResources = _pipelineTemplateResources.Value;
+        _pipelineTemplateResources.Value = resources;
         _pipelineTemplateDrawing.Value = true;
         try
         {
@@ -32,6 +40,7 @@ public sealed partial class Drawing2DTests
         }
         finally
         {
+            _pipelineTemplateResources.Value = previousResources;
             _pipelineTemplateDrawing.Value = false;
             _pipelineTemplateFixedComparison.Value = false;
         }
@@ -50,7 +59,8 @@ public sealed partial class Drawing2DTests
             Assert.Equal(discovered.Count, slot);
             discovered.Add(view);
         });
-        using var resources = new DrawingPipelineResources2D(device);
+        using DrawingPipelineResources2D? ownedResources = _pipelineTemplateResources.Value is null ? new(device) : null;
+        DrawingPipelineResources2D resources = _pipelineTemplateResources.Value ?? ownedResources!;
         using var graph = new GraphicsPipelineBuilder(device);
         var imported = new Dictionary<IGraphicsTexture, GraphicsPipelineTexture>(ReferenceEqualityComparer.Instance);
         foreach (IGraphicsTexture input in inputs ?? [])
