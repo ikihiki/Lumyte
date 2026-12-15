@@ -1,0 +1,127 @@
+<Project>
+  <PropertyGroup>
+    <CreateHardLinksForPublishFilesIfPossible Condition="'$(CreateHardLinksForPublishFilesIfPossible)' == ''">true</CreateHardLinksForPublishFilesIfPossible>
+    <Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
+    <TestsRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))/</TestsRoot>
+    <TestProjectPattern Condition="'$(TestProjectPattern)' == '' And '$(TestCategory)' == 'Cpu'">$(TestsRoot)**/*.Tests.csproj</TestProjectPattern>
+    <TestProjectPattern Condition="'$(TestProjectPattern)' == '' And '$(TestCategory)' != 'Cpu'">$(TestsRoot)**/*.Tests.$(TestCategory).csproj</TestProjectPattern>
+    <_PublishedRunner Condition="Exists('$(MSBuildThisFileDirectory)../projects.txt')">true</_PublishedRunner>
+    <TestPublishRoot Condition="'$(TestPublishRoot)' == '' And '$(_PublishedRunner)' == 'true'">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))/</TestPublishRoot>
+    <TestPublishRoot Condition="'$(TestPublishRoot)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../artifacts/test-publish/$(TestCategory)'))/</TestPublishRoot>
+    <_TestPublishRoot>$([MSBuild]::EnsureTrailingSlash($([System.IO.Path]::GetFullPath('$(TestPublishRoot)', '$(MSBuildStartupDirectory)'))))</_TestPublishRoot>
+    <TestResultsRoot Condition="'$(TestResultsRoot)' == '' And '$(_PublishedRunner)' == 'true'">$(_TestPublishRoot)results</TestResultsRoot>
+    <TestResultsRoot Condition="'$(TestResultsRoot)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../artifacts/test-results/$(TestCategory)'))</TestResultsRoot>
+    <_TestResultsRoot>$([System.IO.Path]::GetFullPath('$(TestResultsRoot)', '$(MSBuildStartupDirectory)'))</_TestResultsRoot>
+    <TestConcurrency Condition="'$(TestConcurrency)' == ''">4</TestConcurrency>
+    <_TestEnvironment Condition="'$(TestCategory)' == 'Cpu'">LUMYTE_CPU_METHOD_PARALLELISM=$(TestConcurrency);LUMYTE_TEST_SERIAL=;LUMYTE_GRAPHICS_GPU_TESTS=;LUMYTE_OPENAL_TESTS=;LUMYTE_UI_BENCHMARK_GPU=</_TestEnvironment>
+    <_TestEnvironment Condition="'$(TestCategory)' != 'Cpu'">LUMYTE_CPU_METHOD_PARALLELISM=;LUMYTE_TEST_SERIAL=1</_TestEnvironment>
+    <_RunnerFilter Condition="'$(TestFilter)' != ''">&quot;--TestCaseFilter:$(TestFilter)&quot;</_RunnerFilter>
+    <_TestEnvironment Condition="$([MSBuild]::IsOSPlatform('Linux')) And '$(TestCategory)' != 'Cpu'">$(_TestEnvironment);LD_LIBRARY_PATH=$(_TestPublishRoot)_runtime/dxc/lib:$(LD_LIBRARY_PATH)</_TestEnvironment>
+    <_PrebuiltPublishProperties Condition="'$(NoBuild)' == 'true'">NoBuild=true;NoRestore=true;BuildProjectReferences=false</_PrebuiltPublishProperties>
+    <_RunnerArguments Condition="'$(TestCategory)' == 'Gpu'">--Blame</_RunnerArguments>
+  </PropertyGroup>
+
+  <!-- Globs are owned by the category projects; helpers and executable smoke
+       programs do not use the *.Tests convention. -->
+  <ItemGroup>
+    <_TestProject Include="$(TestProjectPattern)" Exclude="$(MSBuildThisFileDirectory)**;$(TestsRoot)**/bin/**;$(TestsRoot)**/obj/**" />
+    <_TestProject Remove="@(_TestProject)" Condition="!$([MSBuild]::IsOSPlatform('Windows')) And ($([System.String]::Copy('%(_TestProject.Filename)').Contains('.Windows.')) Or $([System.String]::Copy('%(_TestProject.Filename)').Contains('.Direct3D12.')))" />
+    <_TestProject Remove="@(_TestProject)" Condition="!$([MSBuild]::IsOSPlatform('Linux')) And $([System.String]::Copy('%(_TestProject.Filename)').Contains('.Linux.'))" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TestCategory)' == 'Gpu' And '$(TestProjectPattern)' == '$(TestsRoot)**/*.Tests.Gpu.csproj'">
+    <_SupportProject Include="$(MSBuildThisFileDirectory)../../samples/Lumyte.Documentation.Runner/Lumyte.Documentation.Runner.csproj">
+      <Publication>DocumentationRunner</Publication>
+    </_SupportProject>
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TestCategory)' == 'Integration' And '$(TestProjectPattern)' == '$(TestsRoot)**/*.Tests.Integration.csproj'">
+    <_SupportProject Include="$(MSBuildThisFileDirectory)../../samples/Lumyte.Documentation.Runner/Lumyte.Documentation.Runner.csproj">
+      <Publication>DocumentationRunner</Publication>
+    </_SupportProject>
+    <_SupportProject Include="$(MSBuildThisFileDirectory)../../src/Diagnostics/Lumyte.Diagnostics.Server/Lumyte.Diagnostics.Server.csproj">
+      <Publication>DiagnosticsServer</Publication>
+    </_SupportProject>
+    <_SupportProject Include="$(MSBuildThisFileDirectory)../Audio/Lumyte.Resources.Audio.IntegrationTests/Lumyte.Resources.Audio.IntegrationTests.csproj">
+      <Publication>Audio</Publication>
+    </_SupportProject>
+  </ItemGroup>
+
+  <Target Name="CollectProjects">
+    <ItemGroup>
+      <_TestProject Remove="@(_TestProject)" Condition="'$(TestCategory)' == 'Cpu' And !$([System.String]::Copy('%(_TestProject.Filename)').EndsWith('.Tests'))" />
+      <_TestProject Remove="@(_TestProject)" Condition="'$(TestCategory)' != 'Cpu' And !$([System.String]::Copy('%(_TestProject.Filename)').EndsWith('.Tests.$(TestCategory)'))" />
+    </ItemGroup>
+    <!-- Globs stay automatic; solution membership prevents abandoned branch
+         projects outside the producer build from leaking into its artifact. -->
+    <XmlPeek XmlInputPath="$(MSBuildThisFileDirectory)../../Lumyte.slnx" Query="//Project/@Path">
+      <Output TaskParameter="Result" ItemName="_CanonicalProject" />
+    </XmlPeek>
+    <ItemGroup>
+      <_CanonicalPath Include="@(_CanonicalProject->'$(MSBuildThisFileDirectory)../../%(Identity)')" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_CanonicalPaths>|@(_CanonicalPath->'%(FullPath)', '|')|</_CanonicalPaths>
+    </PropertyGroup>
+    <ItemGroup>
+      <_TestProject Remove="@(_TestProject)" Condition="!$([System.String]::Copy('$(_CanonicalPaths)').Contains('|%(_TestProject.FullPath)|'))" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="Restore" DependsOnTargets="CollectProjects">
+    <Error Condition="'@(_TestProject)' == ''" Text="No test projects match $(TestProjectPattern)." />
+    <MSBuild Projects="@(_TestProject);@(_SupportProject)" Targets="Restore" BuildInParallel="false" Properties="Configuration=$(Configuration)" />
+  </Target>
+
+  <Target Name="Build" DependsOnTargets="CollectProjects">
+    <MSBuild Projects="@(_TestProject);@(_SupportProject)" Targets="Build" BuildInParallel="false" Properties="Configuration=$(Configuration)" />
+  </Target>
+
+  <Target Name="Publish" DependsOnTargets="CollectProjects">
+    <Error Condition="'@(_TestProject)' == ''" Text="No test projects match $(TestProjectPattern)." />
+    <MakeDir Directories="$(_TestPublishRoot)" />
+    <!-- Each assembly has its own dependency/content directory. No flattening
+         or last-writer-wins copies between unrelated test projects. -->
+    <MSBuild Projects="@(_TestProject)" Targets="Publish" BuildInParallel="false"
+             Properties="Configuration=$(Configuration);CreateHardLinksForPublishFilesIfPossible=$(CreateHardLinksForPublishFilesIfPossible);PublishDir=$(_TestPublishRoot)%(_TestProject.Filename)/;$(_PrebuiltPublishProperties)" />
+    <MSBuild Projects="@(_SupportProject)" Targets="Publish" BuildInParallel="false"
+             Properties="Configuration=$(Configuration);CreateHardLinksForPublishFilesIfPossible=$(CreateHardLinksForPublishFilesIfPossible);PublishDir=$(_TestPublishRoot)_support/%(_SupportProject.Publication)/;$(_PrebuiltPublishProperties)" Condition="'@(_SupportProject)' != ''" />
+    <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Linux')) And '$(TestCategory)' != 'Cpu'">
+      <_DxcRuntime Include="$(MSBuildThisFileDirectory)../../artifacts/dev-env/dxc/lib/*" />
+      <_DxcNotice Include="$(MSBuildThisFileDirectory)../../artifacts/dev-env/dxc/LICENSE*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_DxcRuntime)" DestinationFolder="$(_TestPublishRoot)_runtime/dxc/lib" SkipUnchangedFiles="true" Condition="'@(_DxcRuntime)' != ''" />
+    <Copy SourceFiles="@(_DxcNotice)" DestinationFolder="$(_TestPublishRoot)_runtime/dxc" SkipUnchangedFiles="true" Condition="'@(_DxcNotice)' != ''" />
+    <!-- Generated publication inventory, never a manually registered catalog. -->
+    <MakeDir Directories="$(_TestPublishRoot)_runner" />
+    <Copy SourceFiles="$(MSBuildProjectFullPath);$(MSBuildThisFileFullPath)" DestinationFolder="$(_TestPublishRoot)_runner" />
+    <WriteLinesToFile File="$(_TestPublishRoot)projects.txt" Lines="@(_TestProject->'%(Filename)')" Overwrite="true" Encoding="UTF-8" />
+  </Target>
+
+  <Target Name="Test">
+    <Error Condition="!Exists('$(_TestPublishRoot)projects.txt')" Text="Missing published $(TestCategory) tests. Publish Test$(TestCategory).proj first." />
+    <ReadLinesFromFile File="$(_TestPublishRoot)projects.txt">
+      <Output TaskParameter="Lines" ItemName="_PublishedProject" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <_PublishedProject Remove="@(_PublishedProject)" Condition="'$(TestProjectName)' != '' And '%(_PublishedProject.Identity)' != '$(TestProjectName)'" />
+      <!-- Exclusion keeps newly discovered assemblies in the remainder shard;
+           no per-test catalog is needed to preserve coverage. -->
+      <_PublishedProject Remove="@(_PublishedProject)" Condition="'$(TestProjectExcludeName)' != '' And '%(_PublishedProject.Identity)' == '$(TestProjectExcludeName)'" />
+      <_PublishedTest Include="@(_PublishedProject->'$(_TestPublishRoot)%(Identity)/%(Identity).dll')">
+      </_PublishedTest>
+    </ItemGroup>
+    <Error Condition="'@(_PublishedTest)' == ''" Text="No published test projects match $(TestProjectName)." />
+    <Error Condition="!Exists('%(_PublishedTest.Identity)')" Text="Incomplete published tests: %(_PublishedTest.Identity)" />
+    <MakeDir Directories="$(_TestResultsRoot)" />
+    <!-- Test consumes only published files. No project restore/build or build
+         runner assembly is loaded on the execution machine. -->
+    <Exec Command="dotnet vstest &quot;%(_PublishedTest.Identity)&quot; &quot;--TestAdapterPath:%(_PublishedTest.RootDir)%(_PublishedTest.Directory)&quot; $(_RunnerFilter) &quot;--logger:trx;LogFileName=%(_PublishedTest.Filename).trx&quot; &quot;--ResultsDirectory:$(_TestResultsRoot)&quot; $(_RunnerArguments)"
+          EnvironmentVariables="$(_TestEnvironment)" />
+  </Target>
+  <Target Name="ValidatePipeline">
+    <Error Condition="!Exists('$(_TestPublishRoot)_support/DocumentationRunner/Lumyte.Documentation.Runner.dll')" Text="Missing published GPU pipeline validation runner." />
+    <MakeDir Directories="$(_TestResultsRoot)" />
+    <Exec Command="dotnet &quot;$(_TestPublishRoot)_support/DocumentationRunner/Lumyte.Documentation.Runner.dll&quot; --id features/graphics/native.md#workflow vulkan pipeline-benchmark &gt; &quot;$(_TestResultsRoot)/vulkan-pipeline-benchmark.jsonl&quot;" EnvironmentVariables="$(_TestEnvironment)" />
+  </Target>
+</Project>

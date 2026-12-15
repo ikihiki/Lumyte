@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <LumyteTestCategory>Integration</LumyteTestCategory>
+  </PropertyGroup>
+  <Import Project="Lumyte.Core.Benchmark.Tests.props" />
+</Project>

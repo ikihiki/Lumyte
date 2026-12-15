@@ -54,13 +54,13 @@ internal sealed partial class Build
         string framework = Path.Combine(root, "_framework");
         if (!Directory.Exists(framework) || !Directory.EnumerateFiles(framework, "*.wasm", SearchOption.AllDirectories).Any())
         {
-            throw new FileNotFoundException($"Missing browser WASM payload in {framework}. Run Compile --build-kind browser before Test --no-build.");
+            throw new FileNotFoundException($"Missing browser WASM payload in {framework}. Run PublishBrowser before browser tests --no-build.");
         }
 
         return root;
     }
 
-    // Compile --build-kind aot publishes every project exactly once, independent
+    // PublishAot publishes every project exactly once, independent
     // of consumer group selection. All producer publications are strict.
     private async Task PublishAotAsync()
     {
@@ -86,7 +86,7 @@ internal sealed partial class Build
     {
         if (!File.Exists(path) || new FileInfo(path).Length == 0)
         {
-            throw new FileNotFoundException($"Missing or empty published artifact {path}. Run Compile --build-kind {kind} before Test --no-build.", path);
+            throw new FileNotFoundException($"Missing or empty published artifact {path}. Run the corresponding Publish target before testing --no-build.", path);
         }
     }
 }

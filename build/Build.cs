@@ -51,22 +51,11 @@ internal sealed partial class Build : FalloutBuild
 
     private string NodeExecutable => Node ?? FindExecutable("node");
 
-    [Parameter("Optional Compile scope: cpu, gpu, or integration; omit for the full solution.")]
-    public string? BuildLane { get; set; }
+    private Target Compile => definition => definition.Executes(() => CompileAsync());
 
-    [Parameter("Compile output kind: native, browser, or aot. Browser/AOT publish once without executing tests.")]
-    public string BuildKind { get; set; } = "native";
+    private Target PublishBrowser => definition => definition.Executes(PublishBrowserAsync);
 
-    private Target Compile => definition => definition.Executes(async () =>
-    {
-        switch (BuildKind)
-        {
-            case "native": await CompileAsync(BuildLane).ConfigureAwait(false); break;
-            case "browser": await PublishBrowserAsync().ConfigureAwait(false); break;
-            case "aot": await PublishAotAsync().ConfigureAwait(false); break;
-            default: throw new ArgumentException("Invalid --build-kind. Expected native, browser, or aot.");
-        }
-    });
+    private Target PublishAot => definition => definition.Executes(PublishAotAsync);
 
     private async Task RestoreAsync(string? buildInput = null)
     {
@@ -87,22 +76,29 @@ internal sealed partial class Build : FalloutBuild
         }
 
         await DotNetAsync(arguments.ToArray()).ConfigureAwait(false);
+        if (Project is null)
+        {
+            // NuGet deduplicates solution references by project path, so the
+            // Helper role needs its own restore beside the Native runner role.
+            var helperArguments = new List<string> { "restore", DocumentationRunnerProject, "-p:LumyteSamplePlatform=Helper" };
+            if (Runtime is not null)
+            {
+                helperArguments.AddRange(["--runtime", Runtime]);
+            }
+
+            await DotNetAsync(helperArguments.ToArray()).ConfigureAwait(false);
+        }
     }
 
-    private Task CompileAsync() => CompileAsync(null);
-
-    private async Task CompileAsync(string? lane)
+    private async Task CompileAsync()
     {
-        ValidateBuildLane();
         if (NoBuild)
         {
             return;
         }
 
-        string? scopedSolution = lane is null ? null : CreateLaneBuildSolution(lane);
-
-        await RestoreAsync(scopedSolution).ConfigureAwait(false);
-        var arguments = new List<string> { "build", scopedSolution ?? Project ?? BuildSolution, "--configuration", Configuration, "--no-restore" };
+        await RestoreAsync().ConfigureAwait(false);
+        var arguments = new List<string> { "build", Project ?? BuildSolution, "--configuration", Configuration, "--no-restore" };
         if (HostOnly)
         {
             // A host projection can omit platform-specific roots that shared
@@ -214,8 +210,6 @@ internal sealed partial class Build : FalloutBuild
             ["LumyteAgilityChannel"] = SelectedAgilityChannel,
             ["LUMYTE_PREBUILT_ROOT"] = Environment.GetEnvironmentVariable("LUMYTE_PREBUILT_CONSUMER") == "1" ? RepositoryDirectory : null,
         };
-        overrides.TryAdd("LUMYTE_LANE_CATALOG", null);
-        overrides.TryAdd("LUMYTE_LANE_INVENTORY", null);
         overrides.TryAdd("LUMYTE_CPU_METHOD_PARALLELISM", null);
         overrides.TryAdd("LUMYTE_TEST_SERIAL", null);
 

@@ -7,6 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="../Lumyte.Graphics.Pipelines/Lumyte.Graphics.Pipelines.csproj" />
     <InternalsVisibleTo Include="Lumyte.Graphics.RenderGraph.Tests" />
+    <InternalsVisibleTo Include="Lumyte.Graphics.RenderGraph.Tests.Integration" />
     <InternalsVisibleTo Include="Lumyte.Graphics.Drawing" />
   </ItemGroup>
 </Project>

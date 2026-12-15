@@ -4,6 +4,7 @@ using Xunit;
 namespace Lumyte.Graphics.Text.Parley.Tests;
 
 /// <summary>Checks bounded, independently owned font registrations used by Unicode range workers.</summary>
+[Trait("Execution", "Integration")]
 public sealed class UnicodeContextPoolTests
 {
     /// <summary>Different ranges and source options reuse one registration without changing any outline.</summary>

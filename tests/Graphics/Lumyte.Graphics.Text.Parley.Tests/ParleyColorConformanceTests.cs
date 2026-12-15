@@ -7,6 +7,7 @@ using Xunit;
 namespace Lumyte.Graphics.Text.Parley.Tests;
 
 /// <summary>Preserves format, variation and malformed-font regressions through the production text engine.</summary>
+[Trait("Execution", "Integration")]
 public sealed class ParleyColorConformanceTests
 {
     /// <summary>Gets variable paint formats paired with static formats carrying identical default values.</summary>

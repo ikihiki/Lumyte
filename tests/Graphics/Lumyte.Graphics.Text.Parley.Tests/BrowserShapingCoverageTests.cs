@@ -3,6 +3,7 @@ using Xunit;
 namespace Lumyte.Graphics.Text.Parley.Tests;
 
 /// <summary>Host-native ownership of shared shaping algorithms formerly exercised in Chromium.</summary>
+[Trait("Execution", "Integration")]
 public sealed class BrowserShapingCoverageTests
 {
     /// <summary>Preserves the exact former browser shaping scenarios on the host native ABI.</summary>

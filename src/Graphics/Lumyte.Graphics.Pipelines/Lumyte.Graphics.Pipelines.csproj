@@ -14,14 +14,22 @@
     <InternalsVisibleTo Include="Lumyte.Graphics.ImageEffects" />
     <InternalsVisibleTo Include="Lumyte.Graphics.RenderGraph" />
     <InternalsVisibleTo Include="Lumyte.Graphics.Drawing2D.Tests" />
+    <InternalsVisibleTo Include="Lumyte.Graphics.Drawing2D.Tests.Integration" />
     <InternalsVisibleTo Include="Lumyte.Graphics.RenderGraph.Tests" />
+    <InternalsVisibleTo Include="Lumyte.Graphics.RenderGraph.Tests.Integration" />
     <!-- Legacy kernel fixtures remain internal consumers; public-surface tests and
          independent consumer assemblies verify the contract-only exported API. -->
     <InternalsVisibleTo Include="Lumyte.Graphics.ImageEffects.Tests" />
     <InternalsVisibleTo Include="Lumyte.Graphics.Tests" />
+    <InternalsVisibleTo Include="Lumyte.Graphics.Tests.Gpu" />
+    <InternalsVisibleTo Include="Lumyte.Graphics.Tests.Integration" />
     <InternalsVisibleTo Include="Lumyte.Graphics.Drawing.Tests" />
+    <InternalsVisibleTo Include="Lumyte.Graphics.Drawing.Tests.Gpu" />
     <InternalsVisibleTo Include="Lumyte.Resources.Graphics.Tests" />
+    <InternalsVisibleTo Include="Lumyte.Resources.Graphics.Tests.Integration" />
     <InternalsVisibleTo Include="Lumyte.Graphics.Benchmark.Tests" />
+    <InternalsVisibleTo Include="Lumyte.Graphics.Benchmark.Tests.Gpu" />
+    <InternalsVisibleTo Include="Lumyte.Graphics.Benchmark.Tests.Integration" />
 
   </ItemGroup>
 </Project>

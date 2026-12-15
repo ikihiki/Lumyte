@@ -13,6 +13,7 @@
     <ProjectReference Include="../Lumyte.Platform.Windows/Lumyte.Platform.Windows.csproj" />
     <ProjectReference Include="../Lumyte.Platform.TextInput.Abstractions/Lumyte.Platform.TextInput.Abstractions.csproj" />
       <InternalsVisibleTo Include="Lumyte.UI.TextEditing.Tests" />
+    <InternalsVisibleTo Include="Lumyte.UI.TextEditing.Tests.Integration" />
   </ItemGroup>
-<ItemGroup><InternalsVisibleTo Include="Lumyte.Platform.Windows.TextInput.Tests" /></ItemGroup>
+<ItemGroup><InternalsVisibleTo Include="Lumyte.Platform.Windows.TextInput.Tests.Integration" /></ItemGroup>
 </Project>

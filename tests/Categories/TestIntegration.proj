@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <TestCategory>Integration</TestCategory>
+  </PropertyGroup>
+  <Import Project="TestCategory.targets" />
+</Project>
