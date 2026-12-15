@@ -15,6 +15,7 @@ parser = argparse.ArgumentParser(
 )
 parser.add_argument("--dotnet", default="dotnet")
 parser.add_argument("--configuration", default="Release")
+parser.add_argument("--published-root", type=Path)
 parser.add_argument("--output", default="artifacts/diagnostics-communication/processes")
 args = parser.parse_args()
 dotnet = shutil.which(args.dotnet)
@@ -62,13 +63,9 @@ serverlog = (work / "remote-server-process.log").open("w")
 p = subprocess.Popen(
     [
         dotnet,
-        "run",
-        "--project",
-        "src/Diagnostics/Lumyte.Diagnostics.Server",
-        "-c",
-        args.configuration,
-        "--no-build",
-        "--no-restore",
+        *([str((args.published_root / "DiagnosticsServer/Lumyte.Diagnostics.Server.dll").resolve())]
+          if args.published_root else ["run", "--project", "src/Diagnostics/Lumyte.Diagnostics.Server",
+                                      "-c", args.configuration, "--no-build", "--no-restore"]),
     ],
     cwd=root,
     env=env,
@@ -91,14 +88,9 @@ try:
         game = subprocess.Popen(
             [
                 dotnet,
-                "run",
-                "--project",
-                "samples/Lumyte.Documentation.Runner",
-                "-c",
-                args.configuration,
-                "--no-build",
-                "--no-restore",
-                "--",
+                *([str((args.published_root / "DocumentationRunner/Lumyte.Documentation.Runner.dll").resolve())]
+                  if args.published_root else ["run", "--project", "samples/Lumyte.Documentation.Runner",
+                                              "-c", args.configuration, "--no-build", "--no-restore", "--"]),
                 "--id",
                 "features/diagnostics/remote.md#workflow",
                 transport,

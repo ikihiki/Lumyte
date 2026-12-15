@@ -62,6 +62,31 @@ class ConsolidationTests(unittest.TestCase):
         self.assertIn("gpu-linux-x64", consumers)
         self.assertNotIn("cpu-windows-x64", consumers)
 
+    def test_native_common_artifacts_are_removed_and_packaging_is_build_only(self):
+        text = (ROOT / '.github/workflows/composition.yml').read_text()
+        self.assertNotIn('prebuilt-native-', text)
+        self.assertNotIn('native-linux-x64.tar.gz', text)
+        for key, job in self.jobs.items():
+            commands = '\n'.join(step.get('run', '') for step in job['steps'])
+            if key.startswith('integration-'):
+                self.assertNotIn('dotnet run --project build', commands)
+                self.assertNotIn('prebuilt.py', commands)
+                self.assertNotIn("'--target', 'Pack'", commands)
+                self.assertIn('/_runner/TestIntegration.proj', commands)
+        for key in ('native-build-linux-x64', 'native-build-windows-x64'):
+            self.assertTrue(any('NuGet packages' in step.get('name', '') for step in self.jobs[key]['steps']))
+
+    def test_integration_support_publishes_executables_and_compiled_server_deps(self):
+        targets = ET.parse(ROOT / 'tests/Categories/TestCategory.targets').getroot()
+        support = [group for group in targets.findall('ItemGroup') if "'$(TestCategory)' == 'Integration'" in group.get('Condition', '')]
+        self.assertEqual(len(support), 1)
+        self.assertEqual({item.findtext('Publication') for item in support[0]}, {'DocumentationRunner', 'DiagnosticsServer', 'Audio'})
+        server = ET.parse(ROOT / 'src/Diagnostics/Lumyte.Diagnostics.Server/Lumyte.Diagnostics.Server.csproj').getroot()
+        target = next(t for t in server.findall('Target') if t.get('Name') == 'PublishCompiledDependencyManifest')
+        self.assertEqual(target.get('AfterTargets'), 'Publish')
+        self.assertIn("'$(NoBuild)' == 'true'", target.get('Condition'))
+        self.assertEqual(target.find('Copy').get('SourceFiles'), '$(ProjectDepsFilePath)')
+
     def test_quality_builds_independently_without_producer_artifacts(self):
         for key in ('quality-linux-x64', 'quality-windows-x64'):
             job = self.jobs[key]
@@ -88,7 +113,7 @@ class ConsolidationTests(unittest.TestCase):
             self.assertNotRegex(commands, r"dotnet (?:build|restore|publish)")
             self.assertTrue(any("actions/download-artifact@" in step.get("uses", "") for step in steps))
             self.assertFalse(any("setup-linux" in step.get("uses", "") or "cache-native" in step.get("uses", "") for step in steps))
-            if key in ("cpu-linux-x64", "gpu-linux-x64"):
+            if key in ("cpu-linux-x64", "gpu-linux-x64") or key.startswith("integration-"):
                 self.assertIn("tar -xzf", commands)
                 self.assertIn("/_runner/Test", commands)
             else:
@@ -116,7 +141,8 @@ class ConsolidationTests(unittest.TestCase):
             self.assertEqual(job["needs"], ["resolve-ci-images", "aot-build"])
             self.assertIn("--target TestAotGroup" + group[-1], str(job))
         expected = {key for key in jobs if key != "package" and any("actions/download-artifact@" in step.get("uses", "") for step in jobs[key]["steps"])}
-        self.assertEqual(set(jobs["package"]["needs"]), expected | {"quality-linux-x64", "quality-windows-x64"})
+        self.assertEqual(set(jobs["package"]["needs"]), {k for k in jobs if k.startswith("native-build-")})
+        self.assertEqual(set(jobs["ci-success"]["needs"]), expected | {"quality-linux-x64", "quality-windows-x64", "package"})
         self.assertNotIn("if", jobs["package"])
         gpu = jobs["gpu-linux-x64"]["steps"]
         names = [step.get("name") for step in gpu]
@@ -130,7 +156,10 @@ class ConsolidationTests(unittest.TestCase):
             self.assertEqual(job['permissions']['packages'], 'read')
             commands = '\n'.join(step.get('run', '') for step in job['steps'])
             self.assertIn('exec-build.sh dotnet build build', commands)
-            self.assertIn('exec-build.sh python3 tools/ci/prebuilt.py create', commands)
+            if name == 'browser-build':
+                self.assertIn('exec-build.sh python3 tools/ci/prebuilt.py create', commands)
+            else:
+                self.assertNotIn('prebuilt.py create', commands)
             for forbidden in ('apt-get', 'mise install', 'setup.sh', 'workload install'):
                 self.assertNotIn(forbidden, commands)
             for step in job['steps']:
@@ -177,8 +206,8 @@ class ConsolidationTests(unittest.TestCase):
             if 'needs' not in job or key == 'package' or not any('actions/download-artifact@' in step.get('uses', '') for step in job['steps']):
                 continue
             commands = '\n'.join(step.get('run', '') for step in job['steps'])
-            if key in ('cpu-linux-x64', 'gpu-linux-x64'):
-                run = next(step for step in job['steps'] if step.get('name') in ('Run CPU tests', 'GPU backend and pixel contracts'))
+            if key in ('cpu-linux-x64', 'gpu-linux-x64') or key.startswith('integration-'):
+                run = next(step for step in job['steps'] if step.get('name') in ('Run CPU tests', 'GPU backend and pixel contracts', 'Run integration tests (Linux)', 'Run integration tests (Windows)'))
                 self.assertIn('/_runner/', run['run'])
                 self.assertNotIn('dotnet run --project build', run['run'])
                 continue
@@ -213,8 +242,8 @@ class ConsolidationTests(unittest.TestCase):
             step = next(step for step in job['steps'] if step.get('name') == 'Provision tools and runtime only (no product compilation)')
             kind = 'browser' if key.startswith('browser-') else 'aot' if key.startswith('aot-') else 'native'
             self.assertIn('bash tools/setup/install-ci-runtime.sh ' + kind, step['run'])
-            if key == 'gpu-linux-x64':
-                execution = next(s for s in job['steps'] if s.get('name') == 'GPU backend and pixel contracts')
+            if key == 'gpu-linux-x64' or key.startswith('integration-'):
+                execution = next(s for s in job['steps'] if s.get('name') in ('GPU backend and pixel contracts', 'Run integration tests (Linux)'))
                 self.assertLess(job['steps'].index(step), job['steps'].index(execution))
             else:
                 extract = next(s for s in job['steps'] if 'prebuilt.py extract ' in s.get('run', ''))
@@ -242,7 +271,7 @@ class ConsolidationTests(unittest.TestCase):
         self.assertIn('LUMYTE_PREBUILT_ROOT', ET.tostring(slang, encoding='unicode'))
 
     def test_windows_text_input_package_keeps_a_host_appropriate_owner(self):
-        step = next(s for s in self.jobs['integration-windows-x64']['steps'] if s.get('name') == 'Distribution / Windows packages')
+        step = next(s for s in self.jobs['native-build-windows-x64']['steps'] if s.get('name') == 'Build Windows NuGet packages')
         self.assertIn('src/Platform/Lumyte.Platform.Windows.TextInput', step['run'])
         self.assertIn("'--no-build', '--no-restore'", step['run'])
 

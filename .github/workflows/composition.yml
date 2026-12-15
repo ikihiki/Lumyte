@@ -104,6 +104,20 @@ jobs:
       shell: bash
       run: |
         bash tools/ci/container/exec-build.sh dotnet run --project build -c Release --no-build --no-restore -- --target Compile --configuration Release --host-only
+    - name: Build NuGet packages
+      shell: bash
+      run: |
+        bash tools/ci/container/exec-build.sh dotnet run --project build -c Release --no-build --no-restore -- --target Pack --configuration Release --host-only --no-build --no-restore --skip-parley-package --skip-wgpu-package
+    - name: Upload distribution outputs
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: distribution-linux-x64
+        path: |
+          artifacts/nuget/*.nupkg
+          artifacts/single-window-sample/
+        if-no-files-found: error
+        retention-days: 7
+        overwrite: true
     - name: Publish Cpu test category
       shell: bash
       run: |
@@ -171,19 +185,6 @@ jobs:
         if-no-files-found: error
         retention-days: 7
         overwrite: true
-    - name: Seal immutable build outputs
-      shell: bash
-      run: |-
-        mkdir -p "$RUNNER_TEMP/prebuilt"
-        bash tools/ci/container/exec-build.sh python3 tools/ci/prebuilt.py create "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
-    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-      with:
-        name: prebuilt-native-linux-x64
-        path: ${{ runner.temp }}/prebuilt/native-linux-x64.tar.gz
-        if-no-files-found: error
-        retention-days: 1
-        overwrite: true
-        compression-level: 0
   integration-linux-x64:
     name: Integration (linux-x64)
     needs:
@@ -214,10 +215,6 @@ jobs:
       if: needs.resolve-ci-images.outputs.available != 'true'
       with:
         global-json-file: global.json
-    - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
-      with:
-        name: prebuilt-native-linux-x64
-        path: ${{ runner.temp }}/prebuilt
     - name: Provision tools and runtime only (no product compilation)
       if: needs.resolve-ci-images.outputs.available != 'true'
       shell: bash
@@ -226,11 +223,6 @@ jobs:
         source tools/setup/activate.sh
         test "$(dotnet --version)" = 10.0.403
         LUMYTE_CI_CHROME=1 bash tools/setup/install-ci-runtime.sh native
-    - name: Verify and extract immutable build outputs
-      shell: bash
-      run: |
-        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'test "$(dotnet --version)" = 10.0.403
-        python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime'
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
         name: tests-Integration-linux-x64
@@ -249,21 +241,21 @@ jobs:
         '
     - name: Host-side browser bridge contracts (Node mocks, no browser)
       run: |
-        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        dotnet run --project build -c Release --no-build --no-restore -- --target TestBrowserContracts --no-build --no-restore'
+        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        node --test tools/setup/ci-apt.test.mjs tools/setup/install-ci-runtime.test.mjs tools/diagnostics/browser-startup.test.mjs tools/graphics/browser-gpu.test.mjs tools/graphics/browser-gpu-trace.test.mjs tools/graphics/browser-capture-trace.test.mjs tools/graphics/browser-flight-recorder.test.mjs tools/graphics/browser-process-recorder.test.mjs tools/graphics/browser-known-timeout.test.mjs tools/graphics/browser-timeout-quarantine.test.mjs tests/Graphics/Lumyte.Graphics.Hosting.Tests/browser-device-loss.test.mjs tests/Audio/browser-audio.test.mjs tests/Platform/browser-windowing.test.mjs'
     - name: Native / X11 windowing
       shell: bash
       run: |
         bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        command -v xvfb-run
         command -v xauth
         xvfb-run -a dotnet msbuild artifacts/test-publish/Integration/_runner/TestIntegration.proj -target:Test -p:TestProjectName=Lumyte.Platform.Tests.Integration -p:TestFilter=FullyQualifiedName~LinuxNativeTests -p:TestResultsRoot=artifacts/test-results/X11'
-    - name: Distribution / samples and packages
+    - name: Distribution / published sample scenarios
       shell: bash
       run: |
-        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        dotnet run --project build -c Release --no-build --no-restore -- --target Distribution --configuration Release --host-only --no-build --no-restore --skip-parley-package --skip-wgpu-package'
+        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        python3 tools/ci/run_published_samples.py --published-root artifacts/test-publish/Integration/_support'
     - name: Verify diagnostic server and game processes
       shell: bash
       run: |
-        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        dotnet run --project build -c Release --no-build --no-restore -- --target TestDiagnosticsProcesses --configuration Release --no-build --no-restore'
+        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        python3 tools/diagnostics/communication-smoke.py --published-root artifacts/test-publish/Integration/_support --output artifacts/test-results/diagnostics-communication/processes'
     - name: Install pinned Chrome for diagnostic UI
       if: needs.resolve-ci-images.outputs.available != 'true'
       id: diagnostics-chrome
@@ -277,7 +269,7 @@ jobs:
         CHROME: ${{ steps.diagnostics-chrome.outputs.chrome-path }}
       run: |
         bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        "$CHROME" --version
-        dotnet run --project build -c Release --no-build --no-restore -- --target TestDiagnosticsUi --configuration Release --no-build --no-restore'
+        LUMYTE_DIAGNOSTICS_PUBLISHED_ROOT=artifacts/test-publish/Integration/_support node tools/diagnostics/verify-browser.mjs'
     - name: Generate diagnostic gallery
       shell: bash
       env:
@@ -286,7 +278,10 @@ jobs:
         PREVIEW_LABEL: '${{ github.event_name == ''pull_request'' && format(''PR #{0}'', github.event.pull_request.number)
           || github.ref_name }}'
       run: |
-        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        dotnet run --project build -c Release --no-build --no-restore -- --target DiagnosticGallery --no-build --no-restore'
+        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        node tools/diagnostics/generate-gallery.test.mjs
+        node tools/diagnostics/assemble-gallery-site.test.mjs
+        python3 -m unittest discover -s tools/diagnostics -p test_collect_gallery_artifacts.py
+        node tools/diagnostics/generate-gallery.mjs artifacts/test-results/diagnostics-ui artifacts/diagnostics-gallery'
     - name: Upload diagnostic gallery
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
@@ -646,19 +641,6 @@ jobs:
         if-no-files-found: error
         retention-days: 7
         overwrite: true
-    - name: Seal immutable build outputs
-      shell: bash
-      run: |-
-        mkdir -p "$RUNNER_TEMP/prebuilt"
-        bash tools/ci/container/exec-build.sh python3 tools/ci/prebuilt.py create "$RUNNER_TEMP/prebuilt/native-linux-arm64.tar.gz" --kind native --rid linux-arm64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages"
-    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-      with:
-        name: prebuilt-native-linux-arm64
-        path: ${{ runner.temp }}/prebuilt/native-linux-arm64.tar.gz
-        if-no-files-found: error
-        retention-days: 1
-        overwrite: true
-        compression-level: 0
   integration-linux-arm64:
     name: Integration (linux-arm64)
     needs:
@@ -689,10 +671,6 @@ jobs:
       if: needs.resolve-arm64-image.outputs.available != 'true'
       with:
         global-json-file: global.json
-    - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
-      with:
-        name: prebuilt-native-linux-arm64
-        path: ${{ runner.temp }}/prebuilt
     - name: Provision tools and runtime only (no product compilation)
       if: needs.resolve-arm64-image.outputs.available != 'true'
       shell: bash
@@ -701,11 +679,6 @@ jobs:
         source tools/setup/activate.sh
         test "$(dotnet --version)" = 10.0.403
         bash tools/setup/install-ci-runtime.sh native
-    - name: Verify and extract immutable build outputs
-      shell: bash
-      run: |
-        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'test "$(dotnet --version)" = 10.0.403
-        python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/native-linux-arm64.tar.gz" --kind native --rid linux-arm64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime'
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
         name: tests-Integration-linux-arm64
@@ -729,7 +702,7 @@ jobs:
     - name: Verify diagnostic server and game processes
       shell: bash
       run: |
-        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'dotnet run --project build -c Release --no-build --no-restore -- --target TestDiagnosticsProcesses --configuration Release --no-build --no-restore'
+        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'python3 tools/diagnostics/communication-smoke.py --published-root artifacts/test-publish/Integration/_support --output artifacts/test-results/diagnostics-communication/processes'
     - name: Upload test results
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
@@ -772,6 +745,28 @@ jobs:
       run: |
         . ./tools/setup/activate.ps1
         Invoke-LumyteCommand dotnet @('run', '--project', 'build', '-c', 'Release', '--no-build', '--no-restore', '--', '--target', 'Compile', '--configuration', 'Release', '--host-only')
+    - name: Publish Windows window sample
+      shell: powershell
+      run: |
+        . ./tools/setup/activate.ps1
+        Invoke-LumyteCommand dotnet @('run', '--project', 'build', '-c', 'Release', '--no-build', '--no-restore', '--', '--target', 'PublishWindowSample', '--configuration', 'Release', '--no-build', '--no-restore')
+    - name: Build Windows NuGet packages
+      shell: powershell
+      run: |
+        . ./tools/setup/activate.ps1
+        foreach ($project in @('src/Platform/Lumyte.Platform.Windows', 'src/Platform/Lumyte.Platform.Windows.TextInput', 'src/Graphics/Lumyte.Graphics.Direct3D12')) {
+          Invoke-LumyteCommand dotnet @('run', '--project', 'build', '-c', 'Release', '--no-build', '--no-restore', '--', '--target', 'Pack', '--project', $project, '--configuration', 'Release', '--no-build', '--no-restore')
+        }
+    - name: Upload distribution outputs
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: distribution-win-x64
+        path: |
+          artifacts/nuget/*.nupkg
+          artifacts/single-window-sample/
+        if-no-files-found: error
+        retention-days: 7
+        overwrite: true
     - name: Publish Integration test category
       shell: powershell
       run: |
@@ -813,22 +808,6 @@ jobs:
         if-no-files-found: error
         retention-days: 7
         overwrite: true
-    - name: Seal immutable build outputs
-      shell: powershell
-      run: |-
-        if ((dotnet --version).Trim() -ne '10.0.403') { throw 'SDK mismatch' }
-        . ./tools/setup/activate.ps1
-        if ((dotnet --version) -ne "10.0.403") { throw "SDK version mismatch" }
-        New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/prebuilt" | Out-Null
-        Invoke-LumyteCommand python @('tools/ci/prebuilt.py', 'create', "$env:RUNNER_TEMP/prebuilt/native-win-x64.tar.gz", '--rid', 'win-x64', '--configuration', 'Release', '--sdk', '10.0.403', '--kind', 'native')
-    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-      with:
-        name: prebuilt-native-win-x64
-        path: ${{ runner.temp }}/prebuilt/native-win-x64.tar.gz
-        if-no-files-found: error
-        retention-days: 1
-        overwrite: true
-        compression-level: 0
   integration-windows-x64:
     name: Integration (win-x64)
     needs:
@@ -840,10 +819,6 @@ jobs:
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       with:
         global-json-file: global.json
-    - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
-      with:
-        name: prebuilt-native-win-x64
-        path: ${{ runner.temp }}/prebuilt
     - name: Provision tools only (never product/bootstrap compilation)
       shell: powershell
       run: |-
@@ -851,11 +826,6 @@ jobs:
         .\tools\setup\setup.ps1
         . ./tools/setup/activate.ps1
         if ((dotnet --version) -ne "10.0.403") { throw "SDK version mismatch" }
-    - name: Verify and extract immutable build outputs
-      shell: bash
-      run: |-
-        test "$(dotnet --version)" = 10.0.403
-        python tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/native-win-x64.tar.gz" --kind native --rid win-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
         name: tests-Integration-win-x64
@@ -881,18 +851,6 @@ jobs:
         . ./tools/setup/activate.ps1
         Invoke-LumyteCommand dotnet @('msbuild', 'artifacts/test-publish/Integration/_runner/TestIntegration.proj', '-target:Test', '-p:TestResultsRoot=artifacts/test-results/Integration', '-p:Configuration=Release')
         Invoke-LumyteCommand dotnet @('msbuild', 'artifacts/test-publish/Gpu/_runner/TestGpu.proj', '-target:Test', '-p:Configuration=Release', '-p:TestResultsRoot=artifacts/test-results/Gpu')
-    - name: Distribution / Windows window sample
-      shell: powershell
-      run: |
-        . ./tools/setup/activate.ps1
-        Invoke-LumyteCommand dotnet @('run', '--project', 'build', '-c', 'Release', '--no-build', '--no-restore', '--', '--target', 'PublishWindowSample', '--configuration', 'Release', '--no-build', '--no-restore')
-    - name: Distribution / Windows packages
-      shell: powershell
-      run: |
-        . ./tools/setup/activate.ps1
-        foreach ($project in @('src/Platform/Lumyte.Platform.Windows', 'src/Platform/Lumyte.Platform.Windows.TextInput', 'src/Graphics/Lumyte.Graphics.Direct3D12')) {
-          Invoke-LumyteCommand dotnet @('run', '--project', 'build', '-c', 'Release', '--no-build', '--no-restore', '--', '--target', 'Pack', '--project', $project, '--configuration', 'Release', '--no-build', '--no-restore')
-        }
     - name: Upload test results
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
@@ -966,6 +924,21 @@ jobs:
       run: |
         . ./tools/setup/activate.ps1
         Invoke-LumyteCommand dotnet @('run', '--project', 'build', '-c', 'Release', '--no-build', '--no-restore', '--', '--target', 'Compile', '--configuration', 'Release', '--host-only')
+    - name: Publish Windows window sample
+      shell: powershell
+      run: |
+        . ./tools/setup/activate.ps1
+        Invoke-LumyteCommand dotnet @('run', '--project', 'build', '-c', 'Release', '--no-build', '--no-restore', '--', '--target', 'PublishWindowSample', '--configuration', 'Release', '--no-build', '--no-restore')
+    - name: Upload distribution outputs
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: distribution-win-arm64
+        path: |
+          artifacts/nuget/*.nupkg
+          artifacts/single-window-sample/
+        if-no-files-found: error
+        retention-days: 7
+        overwrite: true
     - name: Publish Integration test category
       shell: powershell
       run: |
@@ -1007,22 +980,6 @@ jobs:
         if-no-files-found: error
         retention-days: 7
         overwrite: true
-    - name: Seal immutable build outputs
-      shell: powershell
-      run: |-
-        if ((dotnet --version).Trim() -ne '10.0.403') { throw 'SDK mismatch' }
-        . ./tools/setup/activate.ps1
-        if ((dotnet --version) -ne "10.0.403") { throw "SDK version mismatch" }
-        New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/prebuilt" | Out-Null
-        Invoke-LumyteCommand python @('tools/ci/prebuilt.py', 'create', "$env:RUNNER_TEMP/prebuilt/native-win-arm64.tar.gz", '--rid', 'win-arm64', '--configuration', 'Release', '--sdk', '10.0.403', '--kind', 'native')
-    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-      with:
-        name: prebuilt-native-win-arm64
-        path: ${{ runner.temp }}/prebuilt/native-win-arm64.tar.gz
-        if-no-files-found: error
-        retention-days: 1
-        overwrite: true
-        compression-level: 0
   integration-windows-arm64:
     name: Integration (win-arm64)
     needs:
@@ -1034,10 +991,6 @@ jobs:
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       with:
         global-json-file: global.json
-    - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
-      with:
-        name: prebuilt-native-win-arm64
-        path: ${{ runner.temp }}/prebuilt
     - name: Provision tools only (never product/bootstrap compilation)
       shell: powershell
       run: |-
@@ -1045,11 +998,6 @@ jobs:
         .\tools\setup\setup.ps1
         . ./tools/setup/activate.ps1
         if ((dotnet --version) -ne "10.0.403") { throw "SDK version mismatch" }
-    - name: Verify and extract immutable build outputs
-      shell: bash
-      run: |-
-        test "$(dotnet --version)" = 10.0.403
-        python tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/native-win-arm64.tar.gz" --kind native --rid win-arm64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
     - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       with:
         name: tests-Integration-win-arm64
@@ -1075,11 +1023,6 @@ jobs:
         . ./tools/setup/activate.ps1
         Invoke-LumyteCommand dotnet @('msbuild', 'artifacts/test-publish/Integration/_runner/TestIntegration.proj', '-target:Test', '-p:TestResultsRoot=artifacts/test-results/Integration', '-p:Configuration=Release')
         Invoke-LumyteCommand dotnet @('msbuild', 'artifacts/test-publish/Gpu/_runner/TestGpu.proj', '-target:Test', '-p:Configuration=Release', '-p:TestResultsRoot=artifacts/test-results/Gpu')
-    - name: Distribution / Windows window sample
-      shell: powershell
-      run: |
-        . ./tools/setup/activate.ps1
-        Invoke-LumyteCommand dotnet @('run', '--project', 'build', '-c', 'Release', '--no-build', '--no-restore', '--', '--target', 'PublishWindowSample', '--configuration', 'Release', '--no-build', '--no-restore')
     - name: Upload test results
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
@@ -2011,25 +1954,12 @@ jobs:
       LumyteBuildUsvgNative: 'false'
       LUMYTE_PREBUILT_ROOT: ${{ github.workspace }}
   package:
-    name: Parley native NuGet package
+    name: Build multi-RID Parley NuGet package
     needs:
-    - integration-linux-x64
-    - cpu-linux-x64
-    - gpu-linux-x64
-    - quality-linux-x64
-    - integration-linux-arm64
-    - integration-windows-x64
-    - quality-windows-x64
-    - integration-windows-arm64
-    - browser-graphics
-    - browser-text
-    - browser-ui-application
-    - browser-ui-navigation
-    - browser-ui-pages
-    - browser-ui-transitions
-    - browser-audio
-    - aot-balanced-1
-    - aot-balanced-2
+    - native-build-linux-x64
+    - native-build-linux-arm64
+    - native-build-windows-x64
+    - native-build-windows-arm64
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -2061,6 +1991,30 @@ jobs:
         if-no-files-found: error
         retention-days: 30
         overwrite: true
+  ci-success:
+    name: All build and test checks
+    needs:
+    - integration-linux-x64
+    - cpu-linux-x64
+    - gpu-linux-x64
+    - quality-linux-x64
+    - integration-linux-arm64
+    - integration-windows-x64
+    - quality-windows-x64
+    - integration-windows-arm64
+    - browser-graphics
+    - browser-text
+    - browser-ui-application
+    - browser-ui-navigation
+    - browser-ui-pages
+    - browser-ui-transitions
+    - browser-audio
+    - aot-balanced-1
+    - aot-balanced-2
+    - package
+    runs-on: ubuntu-24.04
+    steps:
+    - run: echo 'All build and test jobs succeeded.'
 'on':
   push:
     branches:

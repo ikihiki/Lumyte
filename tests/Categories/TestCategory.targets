@@ -30,7 +30,21 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(TestCategory)' == 'Gpu' And '$(TestProjectPattern)' == '$(TestsRoot)**/*.Tests.Gpu.csproj'">
-    <_SupportProject Include="$(MSBuildThisFileDirectory)../../samples/Lumyte.Documentation.Runner/Lumyte.Documentation.Runner.csproj" />
+    <_SupportProject Include="$(MSBuildThisFileDirectory)../../samples/Lumyte.Documentation.Runner/Lumyte.Documentation.Runner.csproj">
+      <Publication>DocumentationRunner</Publication>
+    </_SupportProject>
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TestCategory)' == 'Integration' And '$(TestProjectPattern)' == '$(TestsRoot)**/*.Tests.Integration.csproj'">
+    <_SupportProject Include="$(MSBuildThisFileDirectory)../../samples/Lumyte.Documentation.Runner/Lumyte.Documentation.Runner.csproj">
+      <Publication>DocumentationRunner</Publication>
+    </_SupportProject>
+    <_SupportProject Include="$(MSBuildThisFileDirectory)../../src/Diagnostics/Lumyte.Diagnostics.Server/Lumyte.Diagnostics.Server.csproj">
+      <Publication>DiagnosticsServer</Publication>
+    </_SupportProject>
+    <_SupportProject Include="$(MSBuildThisFileDirectory)../Audio/Lumyte.Resources.Audio.IntegrationTests/Lumyte.Resources.Audio.IntegrationTests.csproj">
+      <Publication>Audio</Publication>
+    </_SupportProject>
   </ItemGroup>
 
   <Target Name="CollectProjects">
@@ -71,7 +85,7 @@
     <MSBuild Projects="@(_TestProject)" Targets="Publish" BuildInParallel="false"
              Properties="Configuration=$(Configuration);CreateHardLinksForPublishFilesIfPossible=$(CreateHardLinksForPublishFilesIfPossible);PublishDir=$(_TestPublishRoot)%(_TestProject.Filename)/;$(_PrebuiltPublishProperties)" />
     <MSBuild Projects="@(_SupportProject)" Targets="Publish" BuildInParallel="false"
-             Properties="Configuration=$(Configuration);CreateHardLinksForPublishFilesIfPossible=$(CreateHardLinksForPublishFilesIfPossible);PublishDir=$(_TestPublishRoot)_support/DocumentationRunner/;$(_PrebuiltPublishProperties)" Condition="'@(_SupportProject)' != ''" />
+             Properties="Configuration=$(Configuration);CreateHardLinksForPublishFilesIfPossible=$(CreateHardLinksForPublishFilesIfPossible);PublishDir=$(_TestPublishRoot)_support/%(_SupportProject.Publication)/;$(_PrebuiltPublishProperties)" Condition="'@(_SupportProject)' != ''" />
     <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Linux')) And '$(TestCategory)' != 'Cpu'">
       <_DxcRuntime Include="$(MSBuildThisFileDirectory)../../artifacts/dev-env/dxc/lib/*" />
       <_DxcNotice Include="$(MSBuildThisFileDirectory)../../artifacts/dev-env/dxc/LICENSE*" />
