@@ -36,7 +36,7 @@ PY
     find src tests build -type d \( -name bin -o -name obj \) -prune -exec rm -rf {} +
     python3 tools/ci/prebuilt.py extract /workspace/dependency-delta.tar.gz --rid "$rid" --configuration Release --sdk "$(dotnet --version)" --nuget-root "$NUGET_PACKAGES"
     export LUMYTE_PREBUILT_CONSUMER=1
-    dotnet run --project build -c Release --no-build --no-restore -- --target Test --project tests/Core/Lumyte.Memory.Tests/Lumyte.Memory.Tests.csproj --no-build --no-restore
+    dotnet test tests/Core/Lumyte.Memory.Tests/Lumyte.Memory.Tests.csproj -c Release --no-build --no-restore
     for manifest in native/*/Cargo.toml; do
         cargo +1.99.1 fetch --offline --locked --manifest-path "$manifest"
     done

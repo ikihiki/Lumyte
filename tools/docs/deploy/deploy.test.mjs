@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { currentPlan, plan } from './plan.mjs';
+import { currentPlan, plan, selectArtifact } from './plan.mjs';
 import { validate } from './validate.mjs';
 const repo = 'ikihiki/Lumyte', sha = 'a'.repeat(40);
 const run = { workflow_id: 1, path: '.github/workflows/documentation-site.yml', status: 'completed', conclusion: 'success', head_repository: { full_name: repo }, head_sha: sha, head_branch: 'example', event: 'pull_request' };
@@ -77,4 +77,14 @@ test('main freshness check uses bounded ref metadata, never commit patches', () 
     assert.deepEqual(endpoints, ['actions/runs/123', 'actions/workflows/documentation-site.yml', 'git/ref/heads/main']);
     assert.throws(() => currentPlan(repo, 123, (repository, endpoint) =>
         endpoint === 'git/ref/heads/main' ? { object: { sha: 'b'.repeat(40) } } : request(repository, endpoint)), /stale/u);
+});
+
+test('browser documentation transport accepts observed Wasm size but remains bounded', () => {
+    const artifact = { id: 1, name: 'documentation-site', expired: false, size_in_bytes: 43385520 };
+    assert.equal(selectArtifact([artifact]).id, 1);
+    for (const size of [0, -1, 64 * 1024 * 1024 + 1, NaN, undefined])
+        assert.throws(() => selectArtifact([{ ...artifact, size_in_bytes: size }]));
+    assert.throws(() => selectArtifact([{ ...artifact, expired: true }]));
+    assert.throws(() => selectArtifact([artifact, artifact]));
+    assert.throws(() => selectArtifact([]));
 });
