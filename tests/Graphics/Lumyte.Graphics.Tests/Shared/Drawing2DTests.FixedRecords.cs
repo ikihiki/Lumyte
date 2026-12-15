@@ -12,7 +12,7 @@ public sealed partial class Drawing2DTests
 {
     private static async Task CheckFixedRecordsAsync(IGraphicDevice device)
     {
-        using var reuse = new SerialDrawingResources(device);
+        using SerialDrawingResources? reuse = _serialResources.Value is null ? new(device) : null;
         Action<RenderGraphCanvas2D> boundaryDraw = canvas =>
         {
             for (int i = 0; i < 340; i++)
