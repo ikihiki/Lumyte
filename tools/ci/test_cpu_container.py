@@ -62,6 +62,19 @@ class CpuContainerTests(unittest.TestCase):
         self.assertNotIn('CHROME', forwarding)
         self.assertNotIn('GHCR_TOKEN', forwarding)
 
+    def test_dependency_smoke_selects_explicit_cpu_project(self):
+        import shlex
+        source = HELPER.with_name('smoke-dependencies.sh').read_text()
+        commands = [shlex.split(line.strip()) for line in source.splitlines()
+                    if line.strip().startswith('dotnet run ')]
+        self.assertEqual(len(commands), 2)
+        for command in commands:
+            separator = command.index('--')
+            arguments = command[separator + 1:]
+            project = arguments[arguments.index('--project') + 1]
+            self.assertEqual(project, 'tests/Core/Lumyte.Memory.Tests/Lumyte.Memory.Tests.csproj')
+            self.assertTrue((HELPER.parents[3] / project).is_file())
+
     def test_mutable_image_is_rejected(self):
         result = self.run_helper('ghcr.io/owner/repo:latest')
         self.assertEqual(result.returncode, 2)
