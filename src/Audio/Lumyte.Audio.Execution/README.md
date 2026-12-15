@@ -20,7 +20,7 @@ await clip.DestroyClipAsync();
 
 PCMは生成完了まで変更しないでください。返された参照は生成済み実体を保持します。voiceはclipより先に解放します。実行層は生成したclip・voiceの一覧を保持せず、自動解放しません。利用者／Resourcesがvoice→clipの順で解放を完了してからruntimeを停止し、最後にdeviceを解放します。子が残っている場合はbackendがdevice解放を拒否します。
 
-Browserの接続例は[WebAudioサンプル](../../../samples/Lumyte.Audio.Execution.Browser.Sample/README.md)を参照してください。IAudioDeviceFactoryからWebAudioDevice.CreateAsyncをHost上で開始し、OwnerPlacement.HostとCooperativeを使用します。Hostの同期コンテキストとイベントループを維持してください。ResumeOutputAsyncはユーザー操作中に直接開始する別の統合が必要で、サンプルではその間Audio phaseを止め、実際の再開完了を待ちます。
+Browserの接続例は[WebAudioサンプル](../../../docs/features/audio/execution-browser.md)を参照してください。IAudioDeviceFactoryからWebAudioDevice.CreateAsyncをHost上で開始し、OwnerPlacement.HostとCooperativeを使用します。Hostの同期コンテキストとイベントループを維持してください。ResumeOutputAsyncはユーザー操作中に直接開始する別の統合が必要で、サンプルではその間Audio phaseを止め、実際の再開完了を待ちます。
 
 キューは生成された静的portです。同じプロセスで同じモジュールを再登録できません。AudioVoice.State／FramePosition／Gain／Loopはbackendのlockで保護されたcached値を呼び出し元スレッドで直接返し、配送しません。StateとFramePositionは直近の周期更新のsnapshotです。即時観測が必要なら`await device.RefreshAsync()`で取得した世代の全voiceを一度更新してから読みます。voiceごとの読み取りで全voiceを再更新しません。ECSからは生成されたAddPlayTo／AddSeekTo等でCommandBatchへ追加できます。
 

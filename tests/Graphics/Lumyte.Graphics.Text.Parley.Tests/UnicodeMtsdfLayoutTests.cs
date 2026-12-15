@@ -4,6 +4,7 @@ using Xunit;
 namespace Lumyte.Graphics.Text.Parley.Tests;
 
 /// <summary>Checks Unicode normalization and font snapshots used by range-based MTSDF.</summary>
+[Trait("Execution", "Integration")]
 public sealed class UnicodeMtsdfLayoutTests
 {
     /// <summary>Optional and compatibility Latin ligatures become ordinary scalars and combining text becomes NFC.</summary>

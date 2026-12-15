@@ -5,12 +5,11 @@
 compiler・Slang・mise環境の準備は[開発環境](../docs/development-environment.md)を参照してください。
 Linuxの初期セットアップも利用可能な.NET 10 SDKを前提にし、JSON読み取りやNative smokeにシステムPythonを使用しません。
 
-CIの直接入口は`Compile`・`Test`・`Quality`・`Distribution`の4種類です。
-準備工程は内部のasync methodで順序を保ち、独立targetを増やしません。
-CIではOS/RID別の一度のビルド成果物を検証付きtarで配布し、CPU・Integration・GPU・Qualityジョブを並列実行します。
-Browser/AOTもCompileのbuild-kindオプションで一度だけpublishし、テストはno-build/no-restoreで実行します。
-依存グラフ・成果物契約は[CI runtime budget](../docs/ci-runtime-budget.md)を参照してください。
-開発用・MSBuild用を含む全18 targetの責務と移行表は[TASK-MIGRATION.md](TASK-MIGRATION.md)を参照してください。
+CIは工程ごとの名前付きFallout targetを直接呼びます。独自のlane・suite等の組合せdispatcherは持ちません。
+CIではOS/RID別の一度のビルド成果物を配布し、各検証targetをno-build/no-restoreで実行します。
+Browser/AOTのpublishも `PublishBrowser` / `PublishAot` に分離しています。
+移行表は[TASK-MIGRATION.md](TASK-MIGRATION.md)、名前ベースのテスト発見は
+[discovery](../docs/testing-lane-discovery.md)を参照してください。
 
 ## 通常の実行
 
@@ -20,17 +19,17 @@ Browser/AOTもCompileのbuild-kindオプションで一度だけpublishし、テ
 dotnet run --project build -c Release -- --target Compile
 dotnet run --project build -c Release -- --target Test
 dotnet run --project build -c Release -- --target Publish
-dotnet run --project build -c Release -- --target Distribution --distribution-output packages
+dotnet run --project build -c Release -- --target Pack
 ```
 
-`Test`と`Distribution`は必要なrestore・compileから実行します。`Publish`の既定projectはParleyのBrowserサンプルです。
+`Test`と`Distribution`は必要なrestore・compileから実行します。`Publish`の既定projectはDocumentation RunnerのBrowser構成です。
 対象やconfigurationも同じ入口で指定できます。
 
 ```sh
 dotnet run --project build -c Release -- --target Compile --configuration Debug
-dotnet run --project build -c Release -- --target Test --project tests/Graphics/Lumyte.Graphics.Text.Parley.Tests
-dotnet run --project build -c Release -- --target Publish --project samples/Lumyte.Graphics.Text.Parley.Browser.Sample --output artifacts/text-browser
-dotnet run --project build -c Release -- --target Distribution --distribution-output packages --project src/Graphics/Lumyte.Graphics.Text.Parley
+dotnet run --project build -c Release -- --target TestIntegration --project tests/Graphics/Lumyte.Graphics.Text.Parley.Tests
+dotnet run --project build -c Release -- --target Publish --project samples/Lumyte.Documentation.Runner --output artifacts/text-browser
+dotnet run --project build -c Release -- --target Pack --project src/Graphics/Lumyte.Graphics.Text.Parley
 dotnet run --project build -c Release -- --target Test --no-build --no-restore
 ```
 
@@ -40,7 +39,7 @@ Parleyのpackには、後述する4 RID分のnative資産が必要です。
 手元のhost以外の資産がない状態で、他のライブラリだけをpackする場合は`--skip-parley-package`を指定します。修正済みwgpu-nativeの全RID資産が未収集の場合は`--skip-wgpu-package`も指定します。これは配布物の選択であり、native実行・機能検証や既定packの欠落資産チェックは省略しません。
 
 ```sh
-dotnet run --project build -c Release -- --target Distribution --distribution-output packages --skip-parley-package --skip-wgpu-package
+dotnet run --project build -c Release -- --target Pack --skip-parley-package --skip-wgpu-package
 ```
 
 ## 公式構成と責務
@@ -55,7 +54,6 @@ build/
   _build.csproj               実行するconsole project
   Build.cs                    共通CLIとrestore・compile・pack
   Build.Testing.cs             CPU / integration / GPUの排他的選択
-  TestLanes.json               test project既定・混在class・実在レーンの分類
   Build.Browser.cs             Browser publish・process検証
   Build.UI.cs                  UIのシナリオカタログと共通検証
   Build.Diagnostics.cs         診断process・UI・gallery
@@ -80,40 +78,40 @@ MSBuild hookは`Native --native-backend ...`と`Setup --setup-tool wasm-python`�
 ## Target
 
 選択肢と旧入口からの移行は[task option migration](TASK-MIGRATION.md)を参照してください。
-レーン・UI feature・benchmark areaはtargetを増やさずオプションで選択します。
+テスト・publish・品質検証は個別targetです。Benchmark等の専門toolは用途固有の引数を維持します。
 
 | Target | 処理 |
 | --- | --- |
-| `Compile` / `Test` / `Clean` | 対象projectまたはsolutionの復元・build・test・clean。TestはTRXを保存 |
-| `Publish` | 指定projectをpublish。既定はParley Browserサンプル |
-| `Distribution --distribution-output packages` | 指定project、または`src/`のpack可能なprojectをNuGet化 |
-| `Quality --quality-scope managed` | 復元済みのsolutionへdotnet formatを適用し、変更せず検査 |
-| `Quality --quality-scope markdown` / `Format --quality-scope markdown` | Markdownのlint／自動修正 |
-| `Quality --quality-scope native` / `Format --quality-scope native` | C/C++の書式検査／自動修正 |
+| `Compile` / `Test` / `Clean` | 対象projectまたはsolutionの復元・build・clean。Testの既定はCPUでTRXを保存 |
+| `Publish` | 指定projectをpublish。既定はDocumentation Runner |
+| `Pack` | 指定project、または`src/`のpack可能なprojectをNuGet化 |
+| `CheckManagedFormat` | 復元済みのsolutionへdotnet formatを適用し、変更せず検査 |
+| `CheckMarkdown` / `FormatMarkdown` | Markdownのlint／自動修正 |
+| `CheckNativeFormat` / `FormatNative` | C/C++の書式検査／自動修正 |
 | `Verify --verify-scope environment` / `Verify --verify-scope native` | 共通環境の検証／Slang・CMake・vcpkg・Native NuGet・P/Invoke・software GPUの検証 |
 | `Native --native-backend direct3d12` | 選択したAgility SDK・MSVC・CMakeによるDirect3D 12 native DLLのビルド。`--agility-channel Stable/Preview` と復元済み `--agility-sdk-root` を使用 |
 | `Setup --setup-tool packages --host-only` | mainベースCIイメージ向けにNuGetをrestoreし、native Cargo依存をlocked fetchする。製品はcompileしない |
-| `Setup --setup-tool wasm` / `Test --suite wasm` | wasm-toolsの導入／Graphics・Parley Browserのpublishと実WebGPU検証 |
-| `Test --suite ui --feature layout` / `Test --suite ui --feature layout --aot` | core layout全テストとフォント不要Headless配置画面／strict NativeAOT publishと実行 |
-| `Test --suite ui --feature controls` / `Test --suite ui --feature controls --aot` | Controlsの通常入力・意味情報と明示フォント付きHeadless設定画面／そのstrict NativeAOT publishと実行。前者は先にsolutionをCompile |
-| `Test --suite ui --feature virtualization` / `Test --suite ui --feature virtualization --aot` | 固定長の仮想化一覧・通常入力・Window scopeと明示フォント付きHeadless画面／strict NativeAOTのpublishと実行 |
-| `Test --suite ui --feature media` | Media・Parley adapterの単体検査と実フォントを渡すHeadless sample（先にsolutionをCompile） |
-| `Test --suite text` / `Test --suite rust` | 共通Text・Parley／Rust shimのテスト |
-| `Test --suite signals` / `BenchmarkSignals` | Signalsの単体テスト・sample・xUnitによるbenchmark動作確認／BenchmarkDotNet測定結果の保存 |
+| `Setup --setup-tool wasm` / `TestBrowser` | wasm-toolsの導入／Graphics・Parley Browserのpublishと実WebGPU検証 |
+| `TestUiLayout` / `TestUiLayoutAot` | core layout全テストとフォント不要Headless配置画面／strict NativeAOT publishと実行 |
+| `TestUiControls` / `TestUiControlsAot` | Controlsの通常入力・意味情報と明示フォント付きHeadless設定画面／そのstrict NativeAOT publishと実行。前者は先にsolutionをCompile |
+| `TestUiVirtualization` / `TestUiVirtualizationAot` | 固定長の仮想化一覧・通常入力・Window scopeと明示フォント付きHeadless画面／strict NativeAOTのpublishと実行 |
+| `TestUiMedia` | Media・Parley adapterの単体検査と実フォントを渡すHeadless sample（先にsolutionをCompile） |
+| `TestText` / `TestRust` | 共通Text・Parley／Rust shimのテスト |
+| `TestSignals` / `BenchmarkSignals` | Signalsの単体テスト・sample・xUnitによるbenchmark動作確認／BenchmarkDotNet測定結果の保存 |
 | `Benchmark --benchmark-area core` / `Benchmark --benchmark-area animation` / `Benchmark --benchmark-area input` | 対象別のカタログ列挙・method選択・BenchmarkDotNet測定 |
 | `Benchmark --benchmark-area core --benchmark-evaluate` | [Coreのカテゴリ評価](../benchmarks/Core/README.md)。DI・連携を除外し、分割直列測定と予定／実測ケースの集計を実施 |
 | `ComponentScreeningPlan` / `ComponentScreeningRun` | PRの固定SHAから測定対象を選び、同一ハーネスで直列比較・解析・証拠保存。Pythonスクリプトは使用しない |
 | `ComponentScreeningNotify` | default branchの信頼済みrunnerで結果リンクをPRへ通知。測定workflowとは権限を分離 |
-| `Test --suite browser-contracts` / `Test --suite windowing` | Graphics・Audio・WindowingのJavaScript契約／Linux X11の検証 |
-| `Test --suite browser-audio` | Browser Audioをpublishし、専用Python／Playwrightで検証 |
-| `Test --suite diagnostics-processes` / `Test --suite diagnostics-ui` | 診断プロセス通信／診断サーバーとWeb UIの検証 |
-| `Distribution --distribution-output diagnostic-gallery` | 検証結果から診断galleryを生成 |
-| `Distribution` / `Test --suite aot` | CPU・Audio等のsample／NativeAOT publishと実行 |
-| `Test --lane gpu --pipeline-validation` / `Distribution --distribution-output window-sample` | Vulkan benchmarkの保存／単一Windowサンプルのpublish |
-| `Test --lane cpu` | managed契約。Linux x64のみで実行 |
-| `Test --lane integration` | 外部tool・process・native libraryの契約 |
-| `Test --lane gpu` | 実backend・pixel/readback。既存opt-in条件を維持 |
-| `Test --lane integration --platform browser` | Browser API依存のWebGPU・WebAudio・DOM/input/history/interopのみ。hostのmock契約を含まない |
+| `TestBrowserContracts` / `TestWindowing` | Graphics・Audio・WindowingのJavaScript契約／Linux X11の検証 |
+| `TestBrowserAudio` | Browser Audioをpublishし、専用Python／Playwrightで検証 |
+| `TestDiagnosticsProcesses` / `TestDiagnosticsUi` | 診断プロセス通信／診断サーバーとWeb UIの検証 |
+| `DiagnosticGallery` | 検証結果から診断galleryを生成 |
+| `Distribution` / `TestAot` | CPU・Audio等のsample／NativeAOT publishと実行 |
+| `TestGpuValidation` / `PublishWindowSample` | Vulkan benchmarkの保存／単一Windowサンプルのpublish |
+| `TestCpu` | managed契約。CIではLinux x64で実行 |
+| `TestIntegration` | 外部tool・process・native libraryの契約 |
+| `TestGpu` | 実backend・pixel/readback。既存opt-in条件を維持 |
+| `TestBrowserGraphics / TestBrowserAudio / TestBrowserUiApplication` | Browser API依存のWebGPU・WebAudio・DOM/input/history/interopのみ。hostのmock契約を含まない |
 | `Distribution` | sample実行・NuGet pack |
 | `Quality` | C#・C/C++・Markdownの書式検査 |
 
@@ -123,8 +121,8 @@ GitHub Pagesの配信権限はCIから分離したままです。
 
 ### CIの対象と再利用
 
-CPUはLinux x64 native job内のTest --lane cpuで一度だけ実行します。Integration・GPUも同じfull-host Compileの成果物を再利用し、別category commandで直列実行します。cold-cache容量試験とbackend/pixel検証を維持します。
-LinuxとWindowsは別jobとし、それぞれx64／arm64でbuildとTest --lane integrationを実行します。Windows／ARMでCPU全suiteは繰り返しません。
+CPUはLinux x64 native job内のTestCpuで一度だけ実行します。Integration・GPUも同じfull-host Compileの成果物を再利用し、別category commandで直列実行します。cold-cache容量試験とbackend/pixel検証を維持します。
+LinuxとWindowsは別jobとし、それぞれx64／arm64でbuildとTestIntegrationを実行します。Windows／ARMでCPU全suiteは繰り返しません。
 分類と混在projectの選択規則は[テスト手順](../tests/README.md#実行レーン)を参照してください。
 `--host-only`は正本の`Lumyte.slnx`から現在のOS用solutionを`artifacts/ci/`へ生成します。
 LinuxではWindows Platform・Direct3D12と専用sample／testを除外し、WindowsではLinux Platformを除外します。
@@ -157,14 +155,14 @@ Rustの保存先はcheckout内の`artifacts/build/tools/`に固定します。
 Windowsのmise bootstrap・Mesa・vcpkgダウンロードも別キャッシュで再利用し、セットアップ時のハッシュ検証は維持します。
 projectの`bin/obj`や生成済みNuGetはキャッシュせず、毎回検証します。
 
-project指定のない`Distribution --distribution-output packages`は`src/`からhost・Parley除外条件に合うprojectを集め、MSBuild一回で順にpackします。
+project指定のない`Pack`は`src/`からhost・Parley除外条件に合うprojectを集め、MSBuild一回で順にpackします。
 `IsPackable`は各projectのMSBuild評価に従い、復元・コンパイルは再実行しません。
 
 ```sh
-dotnet run --project build -c Release -- --target Test --lane integration --host-only
+dotnet run --project build -c Release -- --target TestIntegration --host-only
 dotnet run --project build -c Release --no-build --no-restore -- --target Distribution --host-only --no-build --no-restore --skip-parley-package --skip-wgpu-package
-dotnet run --project build -c Release --no-build --no-restore -- --target Test --suite aot --host-only --no-build --no-restore
-dotnet run --project build -c Release --no-build --no-restore -- --target Test --suite browser
+dotnet run --project build -c Release --no-build --no-restore -- --target TestAot --host-only --no-build --no-restore
+dotnet run --project build -c Release --no-build --no-restore -- --target TestBrowser
 dotnet run --project build -c Release --no-build --no-restore -- --target Quality --host-only
 ```
 
@@ -192,7 +190,7 @@ artifacts/text-parley/package/
     <rid>/native/RUST-STANDARD-LIBRARY-NOTICES.html
 ```
 
-`Distribution --distribution-output packages`は全4 RIDのライブラリとnoticeを検証し、一つでも不足すると失敗します。
+`Pack`は全4 RIDのライブラリとnoticeを検証し、一つでも不足すると失敗します。
 同じhostのライブラリを別RID名へコピーして代用しません。
 CIのpackage jobは全4環境の検証成功を条件にnative artifactを集め、desktop用managed出力と組み合わせて`parley-nuget` artifactを生成します。
 NuGet内では`runtimes/<rid>/native`と`licenses/THIRD-PARTY-NOTICES.md`に配置します。
@@ -204,7 +202,7 @@ MSBuildの`ParleyNative.targets`と`ParleyBrowser.targets`も同じtargetへ接�
 BrowserではSDKのEmscripten・cache・Node・PythonをRust側へ渡し、Rust標準ライブラリも再構築します。
 module名`liblumyte_text_parley`を.NETの静的P/Invoke tableへリンクします。
 ABI・LLVM feature、LTO、post-link validatorの互換設定はtargetsとrunnerで管理します。
-具体的なBrowser構成は[サンプル](../samples/Lumyte.Graphics.Text.Parley.Browser.Sample/README.md)を参照してください。
+具体的なBrowser構成は[サンプル](../docs/features/graphics/text-browser.md)を参照してください。
 
 Emscriptenは内部でPythonを使います。明示指定、SDK同梱runtime、専用runtimeの順で解決し、PATH上のPythonを探しません。
 専用runtimeはCPython 3.12.16 / python-build-standalone 20261026のarchiveです。
@@ -259,7 +257,7 @@ dotnet run --project build -c Release -- --target VerifyNamedColors --project sr
 
 値の規則と明示的なreference更新は[保守tool](../tools/colors/Lumyte.NamedColors.Generator/README.md)を参照してください。
 
-C5の検証にはTest --suite ui --feature scroll（core/ControlsとHeadless画面）およびTest --suite ui --feature scroll --aot（strict NativeAOTとnative実行）を使う。
+C5の検証にはTestUiScroll（core/ControlsとHeadless画面）およびTestUiScrollAot（strict NativeAOTとnative実行）を使う。
 
 ## 修正済みwgpu-native
 
@@ -271,39 +269,34 @@ dotnet run --project build -c Release -- --target Native --native-backend wgpu -
 
 ソースpin・必要なnative compiler/libclang・override・全RIDのpack条件は[native手順](../native/wgpu_native/README.md)を参照してください。未収集の他RIDをhostのbinaryで代用しません。修正前のUI測定データは旧baseの記録として保持し、修正後の結果と混ぜません。
 
-タブと折り畳みの検証にはTest --suite ui --feature tabs（通常入力と実編集接続）とTest --suite ui --feature tabs --aot（strict NativeAOTの実行）を使う。
+タブと折り畳みの検証にはTestUiTabs（通常入力と実編集接続）とTestUiTabsAot（strict NativeAOTの実行）を使う。
 
-C7の検証にはTest --suite ui --feature collections（項目所有権・選択・Popupと明示fontのHeadless画面）とTest --suite ui --feature collections --aot（strict NativeAOTとnative実行）を使う。
+C7の検証にはTestUiCollections（項目所有権・選択・Popupと明示fontのHeadless画面）とTestUiCollectionsAot（strict NativeAOTとnative実行）を使う。
 
-C6の検証にはTest --suite ui --feature numeric（Controls・TextEditing・Automationと実editorのHeadless画面）およびTest --suite ui --feature numeric --aot（strict NativeAOTとnative実行）を使う。sampleには明示的なfont fileを渡す。
+C6の検証にはTestUiNumeric（Controls・TextEditing・Automationと実editorのHeadless画面）およびTestUiNumericAot（strict NativeAOTとnative実行）を使う。sampleには明示的なfont fileを渡す。
 
-メニューと受動tooltipの検証にはTest --suite ui --feature menus（Controls・Windowingの通常入力と公開Headless画面）、
-Test --suite ui --feature menus --aot（strict NativeAOTのpublishと実行）を使います。サンプルは明示fontを受け取ります。
+メニューと受動tooltipの検証にはTestUiMenus（Controls・Windowingの通常入力と公開Headless画面）、
+TestUiMenusAot（strict NativeAOTのpublishと実行）を使います。サンプルは明示fontを受け取ります。
 
-分類レーンはartifacts/test-lanes/へ正本Lumyte.slnxを参照する.slnfとproject別VSTest filterを生成し、全選択projectを一度のdotnet testで実行します。
-[一括実行の設計と選択規則](TASK-MIGRATION.md#one-sdk-test-invocation-per-classified-lane)を参照してください。
+テストprojectは`tests/Categories/TestCpu.proj`、`TestIntegration.proj`、`TestGpu.proj`のglobで収集します。
+各projectを独立したdirectoryへpublishし、生成inventoryと実行用MSBuild projectも同梱します。
+手動分類JSONや実行時カテゴリfilterは使いません。CPUは`*.Tests.csproj`、GPUは`*.Tests.Gpu.csproj`、Integrationは`*.Tests.Integration.csproj`の独立assemblyです。
+[test category publication](../docs/testing-category-publication.md)を参照してください。
 
 Required-CI timing baselines, cache provenance, Browser case ownership, and the
 historical timing evaluation (superseded by build consolidation): [CI runtime budget](../docs/ci-runtime-budget.md).
 
 ## Required CI reuse and scopes
 
-`Compile --build-lane cpu|gpu|integration` restores/builds the matching
-classified test roots plus SDK-evaluated transitive references for local development.
-Required CI uses one full-host Compile per native RID, not these partial builds.
-Classified
-`Test --lane` automatically selects that build scope; omit the Compile option
-for the complete canonical/host workspace (samples/native producers/quality).
-The authoritative catalog remains `TestLanes.json`, with new-project guards.
-
-`Test --suite aot --aot-group balanced-1|balanced-2` selects one of two
-independent balanced manifests. Omission still publishes and executes all 14
-projects with unchanged strict settings and invocation modes.
+Required CIではRIDごとに一度のCompileを実行し、カテゴリ別にpublishしたartifactを各実行環境へ渡します。
+`PublishTestCpu` / `PublishTestIntegration` / `PublishTestGpu`でpublishできます。
+TestCpu / TestIntegration / TestGpuは通常publish後に実行し、`--no-build`では既存publishのみを実行します。
+ローカルでは--projectで対象projectを選べます。TestAotGroup1 / TestAotGroup2は事前publish済みのAOTシナリオ群を実行します。
 
 Standard Actions caches retain verified installed DXC artifacts and ordinary
 Cargo compilation directories only. Every native build/verification/licensing
-gate still runs; managed outputs are not shared across jobs. See
+gate still runs; managed test publications are transported as same-run, RID-specific category artifacts. See
 [CI runtime budget](../docs/ci-runtime-budget.md) for input identities,
 trust/checkpoint boundaries, observed timings and remaining hosted validation.
 
-ダイアログ・通知・recipes の検証には Test --suite ui --feature dialogs（Controls / Windowing / Application と公開 Headless 画面）、Test --suite ui --feature dialogs --aot（strict NativeAOT の publish と実行）を使います。明示 font と借用した実編集 backend を使い、Native OS modal の受け入れとは区別します。
+ダイアログ・通知・recipes の検証には TestUiDialogs（Controls / Windowing / Application と公開 Headless 画面）、TestUiDialogsAot（strict NativeAOT の publish と実行）を使います。明示 font と借用した実編集 backend を使い、Native OS modal の受け入れとは区別します。

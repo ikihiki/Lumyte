@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <TestCategory>Gpu</TestCategory>
+  </PropertyGroup>
+  <Import Project="TestCategory.targets" />
+</Project>

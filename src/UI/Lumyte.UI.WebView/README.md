@@ -34,7 +34,7 @@ not dispose the borrowed session; the owning window controls its teardown.
 StateChanged is an ordinary event, not an implicit reactive hook: do not add a
 subscription on every function evaluation.
 
-The [mixed UI sample](../../../samples/Lumyte.UI.WebView.Cef.Sample/BrowserSampleUi.cs)
+The [mixed UI sample](../../../docs/features/ui/webview-cef.md)
 places a nested function's WebView inside a clipped, padded Panel alongside native
 header and counter controls. Only document parameters cross component boundaries.
 

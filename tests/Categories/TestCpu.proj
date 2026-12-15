@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <TestCategory>Cpu</TestCategory>
+  </PropertyGroup>
+  <Import Project="TestCategory.targets" />
+</Project>

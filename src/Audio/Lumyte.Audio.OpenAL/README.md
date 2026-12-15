@@ -31,7 +31,7 @@ float PCM は [-1, 1] に clamp して PCM16 に変換します。変換用のsh
 
 `ALC_EXT_disconnect` がある環境では切断を `Unavailable` として返します。検出した切断は不可逆で、生成・再生制御・Update・Resumeは `AudioDeviceUnavailableException` になります。旧voice・clipのDisposeは引き続き許可し、最後に旧deviceを解放します。旧contextをcurrentにできない場合、子のNative回収はcontext破棄に委ねます。拡張がない環境では切断検出を保証しません。解放失敗後にcontextが終了済みならDisposeの再試行だけを許します。
 
-[実行サンプル](../../../samples/Lumyte.Audio.Sample/README.md) で契約を確認できます。検証済み: Linux x64／OpenAL Soft の null driver。物理出力の可聴品質、Windows・ARM64 の実機実行は未検証です。
+[実行サンプル](../../../docs/features/audio/openal.md) で契約を確認できます。検証済み: Linux x64／OpenAL Soft の null driver。物理出力の可聴品質、Windows・ARM64 の実機実行は未検証です。
 
 [回帰テスト](../../../tests/Audio/Lumyte.Audio.OpenAL.Tests/README.md) は Native の source 枯渇からの回復を確認します。
 

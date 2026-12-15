@@ -36,7 +36,8 @@ internal static class DxcCache
 
     internal static void Publish(string root, IReadOnlyDictionary<string, string> inputs)
     {
-        Dictionary<string, string> hashes = Artifacts.ToDictionary(name => name, name =>
+        var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (string name in Artifacts)
         {
             string path = Path.Combine(root, name);
             if (new FileInfo(path).Length == 0)
@@ -44,8 +45,9 @@ internal static class DxcCache
                 throw new InvalidDataException("Empty DXC artifact: " + name);
             }
 
-            return HashFile(path);
-        }, StringComparer.Ordinal);
+            hashes.Add(name, HashFile(path));
+        }
+
         string temporary = Path.Combine(root, "provenance.json.tmp");
         File.WriteAllText(temporary, JsonSerializer.Serialize(new Manifest(1, Fingerprint(inputs), inputs, hashes)) + "\n");
         File.Move(temporary, Path.Combine(root, "provenance.json"), overwrite: true);

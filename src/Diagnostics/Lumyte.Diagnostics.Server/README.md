@@ -45,7 +45,7 @@ Chromiumを使う別プロセス検証は、上記のpublish後に次を実行�
 
 ```sh
 dotnet test tests/Diagnostics/Lumyte.Diagnostics.IntegrationTests -c Release
-dotnet build samples/Lumyte.Diagnostics.Remote.Sample -c Release
+dotnet build samples/Lumyte.Documentation.Runner -c Release
 node tools/diagnostics/verify-browser.mjs
 ```
 
@@ -87,12 +87,12 @@ PagesのSourceはGitHub Actionsに設定します。公開ブランチへの生�
 ## ゲームを接続
 
 ```sh
-dotnet run --project samples/Lumyte.Diagnostics.Remote.Sample -c Release -- magiconion http://127.0.0.1:5001 60
+dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/diagnostics/remote.md#workflow magiconion http://127.0.0.1:5001 60
 # 同じコードを HTTP で起動する場合
-dotnet run --project samples/Lumyte.Diagnostics.Remote.Sample -c Release -- http http://127.0.0.1:5000 60
+dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/diagnostics/remote.md#workflow http http://127.0.0.1:5000 60
 ```
 
-[ゲームサンプル](../../../samples/Lumyte.Diagnostics.Remote.Sample/README.md) を参照する。カタログは接続時に一括公開する。サーバーは protocolVersion = 1 を受け入れ、新しい SessionId と SessionSecret、許可する権限を返す。ゲーム用の enrollment トークンと、HTTP のセッション操作に必要な秘密の SessionSecret は別である。MagicOnion は参加済み Hub のセッションへ操作を限定する。
+[ゲームサンプル](../../../docs/features/diagnostics/remote.md) を参照する。カタログは接続時に一括公開する。サーバーは protocolVersion = 1 を受け入れ、新しい SessionId と SessionSecret、許可する権限を返す。ゲーム用の enrollment トークンと、HTTP のセッション操作に必要な秘密の SessionSecret は別である。MagicOnion は参加済み Hub のセッションへ操作を限定する。
 
 ## 操作 API
 
@@ -182,7 +182,7 @@ EngineカテゴリのAnimationページは、`animation`サブシステムの完
 EngineカテゴリのRenderingページは、既定の`graphics.render-graph` moduleが公開するschema version 2のObserve操作に対応します。
 ゲーム側で`AddRenderGraphDiagnostics<TPoint>()`を登録し、graphとdiagnostic pumpを同じ所有スレッドで実行してください。
 独自のmodule IDで登録した場合は、Operationsページから同じ診断操作を実行できます。
-GPU不要の[ゲームサンプル](../../../samples/Lumyte.Diagnostics.Remote.Sample/README.md#レンダーグラフ診断)は`LUMYTE_DIAGNOSTICS_RENDER_GRAPH=1`で有効になります。
+GPU不要の[ゲームサンプル](../../../docs/features/diagnostics/remote.md)は`LUMYTE_DIAGNOSTICS_RENDER_GRAPH=1`で有効になります。
 
 ページを開くと集計を一回取得します。「集計を1秒ごとに更新」を有効にすると、Compile／Record件数、CPU平均・最大時間、失敗件数、保持状況を1秒間隔で読み取ります。
 これらはゲームscope開始以来の累積集計で、時間はCPU処理時間です。

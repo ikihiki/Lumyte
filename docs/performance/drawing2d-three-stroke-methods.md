@@ -82,7 +82,7 @@ Map SessionのCPU／実GPU試験83件と、Drawing2Dの試験508件が成功し�
 ## 再実行
 
 ```sh
-dotnet run --project samples/Lumyte.Maps.Sample -c Release -- headless --openfreemap --font /path/to/font.ttf --drawing-comparison /path/to/output
+dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/maps/README.md#workflow headless --openfreemap --font /path/to/font.ttf --drawing-comparison /path/to/output
 ```
 
 `inputs.json`に注入入力とカメラの移動・復帰、`results.json`に工程時間、GPU時間、転送量、保持量、画素差とhashを保存する。方式名とroundのJSONLが性能計測で、`-validation.jsonl`は別区間の画素検証である。各方式の静止とパンのPNGも出力する。公開サーバーへ接続するopt-in診断で、通常のCIへ追加しない。

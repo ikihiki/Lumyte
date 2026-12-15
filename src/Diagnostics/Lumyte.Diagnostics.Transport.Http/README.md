@@ -6,4 +6,4 @@ HttpDiagnosticTransportOptions は BaseAddress と GameToken。接続は HttpCli
 
 HTTP パッケージは MagicOnion / gRPC を参照しない。Browser 向けに CORS 許可 Origin を [サーバー](../Lumyte.Diagnostics.Server/README.md) で設定できる。検証では .NET HttpClient の実通信と CORS preflight を確認した。Browser / WASM ランタイムでの実行は未検証。
 
-[共通 API](../Lumyte.Diagnostics.Transport/README.md)、[別プロセスでの実行](../../../samples/Lumyte.Diagnostics.Remote.Sample/README.md) を参照する。
+[共通 API](../Lumyte.Diagnostics.Transport/README.md)、[別プロセスでの実行](../../../docs/features/diagnostics/remote.md) を参照する。

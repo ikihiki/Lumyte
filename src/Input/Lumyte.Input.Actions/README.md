@@ -34,7 +34,7 @@ Rebinding captures a candidate without changing the current profile.
 and `Lumyte.Input.Settings` provides save-before-apply integration.
 
 See [the ADR](../../../docs/adr/input/INPUT-0003-actions-and-contexts.md)
-and [the runnable sample](../../../samples/Lumyte.Input.Advanced.Sample/README.md).
+and [the runnable sample](../../../docs/features/input/README.md).
 
 Declarative definitions use the generated Composition factories:
 

@@ -23,8 +23,8 @@ export LD_LIBRARY_PATH="$CARGO_TARGET_DIR/debug${LD_LIBRARY_PATH:+:$LD_LIBRARY_P
 cargo +1.99.1 test --locked --manifest-path src/UI/Lumyte.UI.WebView.Cef.Native/Cargo.toml
 cargo +1.99.1 clippy --locked --manifest-path src/UI/Lumyte.UI.WebView.Cef.Native/Cargo.toml --all-targets -- -D warnings
 cargo +1.99.1 fmt --check --manifest-path src/UI/Lumyte.UI.WebView.Cef.Native/Cargo.toml
-dotnet run --project samples/Lumyte.UI.WebView.Cef.Native.Probe -c Release
-dotnet publish samples/Lumyte.UI.WebView.Cef.Native.Probe -c Release -r linux-x64 -p:PublishAot=true -p:PublishTrimmed=true -o artifacts/cef-bridge/aot
+dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/development/cef-probe.md#workflow
+dotnet publish samples/Lumyte.Documentation.Runner -c Release -r linux-x64 -p:PublishAot=true -p:PublishTrimmed=true -o artifacts/cef-bridge/aot
 artifacts/cef-bridge/aot/Lumyte.UI.WebView.Cef.Native.Probe
 ```
 

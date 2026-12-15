@@ -3,6 +3,8 @@ using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 
 [assembly: InternalsVisibleTo("Lumyte.Graphics.Tests")]
+[assembly: InternalsVisibleTo("Lumyte.Graphics.Tests.Gpu")]
+[assembly: InternalsVisibleTo("Lumyte.Graphics.Tests.Integration")]
 [assembly: InternalsVisibleTo("Lumyte.Graphics.Drawing2D.RenderGraph")]
 [assembly: InternalsVisibleTo("Lumyte.Graphics.ImageEffects")]
 

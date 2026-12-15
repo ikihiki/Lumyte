@@ -305,6 +305,6 @@ It retains existing atlas limits (one font stack, at most16 ranges) and does
 not allocate/upload GPU resources.
 
 OpenFreeMapの明示opt-in接続と帰属表示を含むUI例は
-[地図サンプル](../../../samples/Lumyte.Maps.Sample/README.md#openfreemapの実地図を表示する明示opt-in)を参照してください。
+[地図サンプル](../../../docs/features/maps/README.md)を参照してください。
 HTTP sourceは `Lumyte.Maps/1.0` のUser-Agentを送信します。
 OpenMapTilesのbase geometryを読む場合はregistrationに `MvtSchema.OpenMapTilesBaseGeometry` を明示します。

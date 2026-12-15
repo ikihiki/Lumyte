@@ -4,10 +4,6 @@ namespace Lumyte.Build;
 
 internal sealed partial class Build
 {
-    // The validation task owns its executable identity; scoped compilation consumes
-    // this same root instead of maintaining an independent auxiliary project list.
-    private const string PipelineValidationProject = "samples/Lumyte.Graphics.DeviceCaps.Sample/Lumyte.Graphics.DeviceCaps.Sample.csproj";
-
     private static readonly string[][] _invocationModes = [[], ["--di"], ["--host"], ["--host", "--di"]];
     private static readonly IReadOnlyDictionary<string, string?> _openAlEnvironment = new Dictionary<string, string?> { ["ALSOFT_DRIVERS"] = "null" };
     private static readonly IReadOnlyDictionary<string, string?> _isolatedPythonEnvironment = new Dictionary<string, string?>
@@ -19,10 +15,10 @@ internal sealed partial class Build
 
     private async Task TestSignalsAsync()
     {
-        await DotNetAsync("test", "tests/Core/Lumyte.Signals.Tests", "-c", Configuration, "--no-build", "--no-restore").ConfigureAwait(false);
-        await DotNetAsync("run", "--project", "samples/Lumyte.Signals.Sample", "-c", Configuration, "--no-build", "--no-restore").ConfigureAwait(false);
-        await DotNetAsync("test", "tests/Core/Lumyte.Signals.Benchmarks.Tests", "-c", Configuration, "--no-build", "--no-restore").ConfigureAwait(false);
-        await DotNetAsync("run", "--project", "samples/Lumyte.UI.Functions.Sample", "-c", Configuration, "--no-build", "--no-restore").ConfigureAwait(false);
+        await TestProjectCategoriesAsync("tests/Core/Lumyte.Signals.Tests").ConfigureAwait(false);
+        await RunManagedSampleAsync("features/signals/async.md#async-lifetime").ConfigureAwait(false);
+        await TestProjectCategoriesAsync("tests/Core/Lumyte.Signals.Benchmarks.Tests").ConfigureAwait(false);
+        await RunManagedSampleAsync("features/ui/functions.md#workflow").ConfigureAwait(false);
     }
 
     private Target BenchmarkSignals => definition => definition
@@ -38,14 +34,14 @@ internal sealed partial class Build
     {
         foreach (string project in new[] { "tests/Graphics/Lumyte.Graphics.Text.Tests", "tests/Graphics/Lumyte.Graphics.Text.Parley.Tests" })
         {
-            await DotNetAsync("test", project, "-c", Configuration, "--no-build", "--no-restore").ConfigureAwait(false);
+            await TestProjectCategoriesAsync(project).ConfigureAwait(false);
         }
     }
 
     private async Task PipelineValidationAsync()
     {
         await CaptureValidationLogAsync("vulkan-pipeline-benchmark.jsonl", () => DotNetAsync(
-            "run", "--project", Path.GetDirectoryName(PipelineValidationProject)!, "-c", Configuration, "--no-build", "--no-restore", "--", "vulkan", "pipeline-benchmark")).ConfigureAwait(false);
+            Path.Combine(ArtifactRoot, "test-publish", "Gpu", "_support", "DocumentationRunner", "Lumyte.Documentation.Runner.dll"), "--id", "features/graphics/native.md#workflow", "vulkan", "pipeline-benchmark")).ConfigureAwait(false);
     }
 
     private async Task TestWindowingAsync()
@@ -55,23 +51,22 @@ internal sealed partial class Build
             throw new PlatformNotSupportedException("The native X11 test target requires Linux and xvfb-run.");
         }
 
-        await ToolAsync("xvfb-run", "-a", DotNetExecutable, "test", "tests/Platform/Lumyte.Platform.Tests", "-c", Configuration,
+        await ToolAsync("xvfb-run", "-a", DotNetExecutable, "test", "tests/Platform/Lumyte.Platform.Tests/Lumyte.Platform.Tests.Integration.csproj", "-c", Configuration,
             "--no-build", "--no-restore", "--filter", "FullyQualifiedName~LinuxNativeTests", "--logger", "trx",
             "--results-directory", Path.Combine(ArtifactRoot, "test-results", "x11")).ConfigureAwait(false);
     }
 
-    // Test --suite aot routes here; the original sample runner remains available
+    // TestAot routes here; the original sample runner remains available
     // for developer publish-and-run behavior when --no-build is absent.
-    private async Task TestPublishedAotAsync()
+    private async Task TestPublishedAotAsync(string? group = null)
     {
-        ValidateAotSelection();
         if (!NoBuild)
         {
-            await RunAotSamplesAsync().ConfigureAwait(false);
+            await RunAotSamplesAsync(group).ConfigureAwait(false);
             return;
         }
 
-        AotSample[] selected = AotSamples.Where(sample => AotGroup is null || sample.Group == AotGroup).ToArray();
+        AotSample[] selected = AotSamples.Where(sample => group is null || sample.Group == group).ToArray();
         // Fail before executing any sample when an artifact download is incomplete.
         foreach (AotSample sample in selected)
         {
@@ -85,7 +80,7 @@ internal sealed partial class Build
             foreach (string[] mode in sample.Modes)
             {
                 string log = sample.Directory + "-" + (invocation++).ToString(System.Globalization.CultureInfo.InvariantCulture);
-                await CaptureValidationLogAsync(log + ".log", () => ToolAsync(executable, mode)).ConfigureAwait(false);
+                await CaptureValidationLogAsync(log + ".log", () => ToolAsync(executable, AotArguments(sample, mode))).ConfigureAwait(false);
                 if (sample.OpenAl)
                 {
                     await CaptureValidationLogAsync(log + "-openal.log", () => ToolWithEnvironmentAsync(executable, _openAlEnvironment, ["--openal", .. mode])).ConfigureAwait(false);

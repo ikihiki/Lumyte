@@ -6,6 +6,7 @@ using Xunit;
 namespace Lumyte.Graphics.Text.Parley.Tests;
 
 /// <summary>Exercises Parley's real font shaping, paragraph layout and immutable 2D output.</summary>
+[Trait("Execution", "Integration")]
 public sealed class ParleyLayoutTests
 {
     /// <summary>Native letter spacing changes advances and wrapping while preserving zero-spacing compatibility.</summary>

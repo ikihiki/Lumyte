@@ -132,9 +132,9 @@ Drawing2Dの510件と、Maps.Sessionの実GPU試験を含む84件が通過した
 
 ```powershell
 $env:LUMYTE_STROKE_PLACEMENTS = '0'
-dotnet run --project samples/Lumyte.Maps.Sample -c Release -- headless --openfreemap --font C:/Windows/Fonts/segoeui.ttf --drawing-comparison C:/src/Lumyte/artifacts/maps-placements-complete-control
+dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/maps/README.md#workflow headless --openfreemap --font C:/Windows/Fonts/segoeui.ttf --drawing-comparison C:/src/Lumyte/artifacts/maps-placements-complete-control
 Remove-Item Env:LUMYTE_STROKE_PLACEMENTS
-dotnet run --project samples/Lumyte.Maps.Sample -c Release -- headless --openfreemap --font C:/Windows/Fonts/segoeui.ttf --drawing-comparison C:/src/Lumyte/artifacts/maps-placements-complete
+dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/maps/README.md#workflow headless --openfreemap --font C:/Windows/Fonts/segoeui.ttf --drawing-comparison C:/src/Lumyte/artifacts/maps-placements-complete
 ```
 
 `LUMYTE_STROKE_METHOD=GpuPatches`などで1方式だけを往復実行できる。`LUMYTE_STROKE_PAN_STEP=10`では1stepを論理10pixelにし、最大60pixel、物理90pixelの往復で保持範囲を超える更新を検査する。標準は1stepが論理2pixelである。入力をOSのマウス操作で注入せず、診断APIのinput leaseを使う。

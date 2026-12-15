@@ -59,7 +59,7 @@ if (publish)
     }
 
     var start = new ProcessStartInfo("dotnet") { WorkingDirectory = root, UseShellExecute = false };
-    foreach (string value in new[] { "publish", "samples/Lumyte.Documentation.Drawing2D.Browser", "-c", "Release", "-o", publication })
+    foreach (string value in new[] { "publish", "samples/Lumyte.Documentation.Runner", "-c", "Release", "-p:LumyteSamplePlatform=Browser", "-m:1", "-o", publication })
     {
         start.ArgumentList.Add(value);
     }
@@ -72,31 +72,6 @@ if (publish)
     }
 
     browser = Path.Combine(publication, "wwwroot");
-    string signalsPublication = Path.Combine(root, "artifacts", "documentation-signals-browser");
-    if (Directory.Exists(signalsPublication))
-    {
-        if ((File.GetAttributes(signalsPublication) & FileAttributes.ReparsePoint) != 0)
-        {
-            throw new InvalidDataException("Signals publication must not be a symbolic link.");
-        }
-
-        Directory.Delete(signalsPublication, true);
-    }
-
-    var signalsStart = new ProcessStartInfo("dotnet") { WorkingDirectory = root, UseShellExecute = false };
-    foreach (string value in new[] { "publish", "samples/Lumyte.Documentation.Signals.Browser", "-c", "Release", "-o", signalsPublication })
-    {
-        signalsStart.ArgumentList.Add(value);
-    }
-
-    using Process signalsChild = Process.Start(signalsStart)!;
-    signalsChild.WaitForExit();
-    if (signalsChild.ExitCode != 0)
-    {
-        return signalsChild.ExitCode;
-    }
-
-    signalsBrowser = Path.Combine(signalsPublication, "wwwroot");
 }
 
 SiteBuilder.Build(root, commit, browser, signalsBrowser);

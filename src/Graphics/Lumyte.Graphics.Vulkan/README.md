@@ -48,7 +48,7 @@ physical device の properties と features を生成時に取得し、有効に
 
 `IndirectDraw` は基本機能として返します。`SamplerAnisotropy`／`DepthBiasClamp` が対応していれば device で有効にし、それぞれ `AnisotropicFiltering`／`DepthBiasClamp` を返します。`MeshShader`／`TaskShader` は `VK_EXT_mesh_shader` の対応 feature と記録 entry point を実際に有効化した場合だけ返します。非対応時の制限は null です。
 
-このプロジェクトはデバイス生成・解放、Caps 取得と型付き buffer を扱います。[共通契約](../Lumyte.Graphics.Abstractions/README.md) と [native サンプル](../../../samples/Lumyte.Graphics.DeviceCaps.Sample/README.md) を参照してください。
+このプロジェクトはデバイス生成・解放、Caps 取得と型付き buffer を扱います。[共通契約](../Lumyte.Graphics.Abstractions/README.md) と [native サンプル](../../../docs/features/graphics/native.md) を参照してください。
 
 ## Buffer
 
@@ -142,7 +142,7 @@ CreateGraphicsPipelines／CreateComputePipelinesが失敗したときは、返�
 
 ### PSO生成費用の比較方法
 
-`dotnet run --project samples/Lumyte.Graphics.DeviceCaps.Sample -c Release -- vulkan pipeline-benchmark` で共通APIの同一workloadを比較します。各試行は独立したdeviceとprogramを生成し、8×8の単一attachmentに初回drawと同じ状態の200 drawを記録します。8 roundで有効・無効の順を交互に入れ替え、最初の2 roundをwarmupとして除外します。
+`dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/graphics/native.md#workflow vulkan pipeline-benchmark` で共通APIの同一workloadを比較します。各試行は独立したdeviceとprogramを生成し、8×8の単一attachmentに初回drawと同じ状態の200 drawを記録します。8 roundで有効・無効の順を交互に入れ替え、最初の2 roundをwarmupとして除外します。
 
 測定項目は初回drawのCPU時間、200 draw記録のCPU時間、submitから完了までのwall-clock時間、GPU完了後のprogram破棄時間です。device／shader／resource作成と状態設定は測定対象に含めません。完了時間はGPU timestampではなくCPU schedulingを含みます。PSO cache無効時のnative保持数は201個、有効時は1個です。毎drawで状態を再設定する費用や異なるstate variantのworkloadはこの測定に含めません。
 
