@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Text;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
 using Lumyte.Graphics.Pipelines;
@@ -71,6 +72,26 @@ public sealed partial class DrawRecordTests
     [InlineData(4, 8, 4)]
     public void SmallImageEvaluatorHasExactEligibility(int mode, int entries, int expected)
         => Assert.Equal(expected, DrawRecordResources2D.SelectPipelineMode(mode, entries));
+
+    /// <summary>Specialized paint traversal scratch matches its CPU-admitted closure, not the generic maximum.</summary>
+    /// <param name="variant">The fixed shader variant.</param>
+    /// <param name="capacity">The complete reachable closure bound including transparent zero.</param>
+    [Theory]
+    [InlineData("image-small", 8)]
+    [InlineData("image-medium", 16)]
+    [InlineData("basic-small", 8)]
+    [InlineData("basic-medium", 16)]
+    [InlineData("image", 256)]
+    public void TraversalScratchMatchesSelectedCapacity(string variant, int capacity)
+    {
+        ShaderArtifact artifact = DrawingShaders2D.Get("draw-records-" + variant + "-fragment");
+        string source = Encoding.UTF8.GetString(artifact.GetTarget(ShaderTarget.Wgsl).Code);
+        Assert.Contains("array<u32, i32(" + capacity + ")>", source, StringComparison.Ordinal);
+        if (capacity < 256)
+        {
+            Assert.DoesNotContain("array<u32, i32(256)>", source, StringComparison.Ordinal);
+        }
+    }
 
     /// <summary>Shared directory size does not force a larger evaluator when each actual root has a small closure.</summary>
     [Fact]

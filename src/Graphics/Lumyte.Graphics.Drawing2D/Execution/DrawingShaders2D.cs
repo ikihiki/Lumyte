@@ -16,9 +16,6 @@ public static class DrawingShaders2D
     /// <summary>Gets the embedded paint/coverage fragment artifact.</summary>
     public static ShaderArtifact Fragment => Get("drawing-fragment");
 
-    internal static bool IsCompactComposite(IReadOnlyList<DrawingInstruction> instructions) => instructions.Count is > 0 and <= 8
-        && instructions.All(instruction => instruction.Kind is 0 or 16 or 17);
-
     internal static ShaderArtifact Get(string name) => _artifacts.GetOrAdd(name, static key =>
         new Lazy<ShaderArtifact>(() => ShaderArtifact.LoadEmbedded(typeof(DrawingShaders2D).Assembly, $"Lumyte.Drawing2D.{key}.lshader"))).Value;
 }

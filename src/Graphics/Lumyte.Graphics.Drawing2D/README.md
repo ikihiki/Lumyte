@@ -130,7 +130,7 @@ validateResourcesにはResourceLease.Value等の有効性検査を接続でき�
 
 Resources連携はLumyte.Resources.Graphics.Drawing2Dを使います。
 
-既定fragment shaderはnative向けに命令数に応じて8・16・256要素の作業配列を使い分け、WebGPUの汎用経路は256要素を使います。既定RenderGraphの合成は正規化済みclip（solid・sample bounds・sample mask）の8命令以下だけ別の8要素シェーダーを選び、9命令以上は既存の汎用経路を使います。別パイプラインにすることでSwiftShaderが小さな合成のために大きな作業配列をコンパイルする負荷を避けます。単純なshape・paint・clipで256要素を各coverageサンプルに初期化する負荷を避け、既存の256命令上限と4×4サンプルのcoverage評価を維持します。8/9・16/17・256命令はGPU画素テストで検証します。
+既定fragment shaderは命令数に応じて8・16・256要素の作業配列を使い分けます。単純なshape・paint・clipで256要素を各coverageサンプルに初期化する負荷を避け、既存の256命令上限と4×4サンプルのcoverage評価を維持します。8/9・16/17・256命令はGPU画素テストで検証します。
 AddGraphics2Dで登録し、AcquireRenderer2DAsync→CreateRendererで生成します。
 元のResourceLeaseを所有者として一つだけ保持し、描画用のproviderや別のpipeline leaseは作りません。
 

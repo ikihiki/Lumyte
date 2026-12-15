@@ -20,8 +20,6 @@ public sealed class DrawingPipelineResources2D : IDisposable
     /// <summary>Closes host ownership; admitted live preparations retain native resources through retirement.</summary>
     public void Dispose() => _state.Dispose();
 
-    internal IGraphicsPipeline CompositePipeline(IReadOnlyList<DrawingInstruction> instructions) => DrawingShaders2D.IsCompactComposite(instructions) ? Pipeline(14) : RootPipeline;
-
     internal void ValidateDevice(IGraphicDevice device) => _state.ValidateDevice(device);
 
     internal IDisposable Retain(IGraphicDevice device)

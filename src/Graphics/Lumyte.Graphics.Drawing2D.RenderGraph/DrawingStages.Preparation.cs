@@ -44,7 +44,7 @@ public static partial class DrawingStages
             var run = new DrawingStageRun(value, logical, logical.Length, context.ExecutionDevice.Caps);
             value.Resources.ValidateDevice(context.ExecutionDevice);
             context.OwnRecording(() => value.Resources.Retain(context.ExecutionDevice));
-            run.Pipelines = program.Composite is null ? program.Pages.Select(page => value.Resources.Pipeline(page.Mode)).ToArray() : [value.Resources.CompositePipeline(program.Composite.Instructions)];
+            run.Pipelines = program.Composite is null ? program.Pages.Select(page => value.Resources.Pipeline(page.Mode)).ToArray() : [value.Resources.RootPipeline];
             if (program.Group is { } group)
             {
                 run.Pages = group.Programs.Select((page, index) =>

@@ -14,6 +14,15 @@
 #ifndef LUMYTE_MEDIUM_PAINT_GRAPH
 #define LUMYTE_MEDIUM_PAINT_GRAPH 0
 #endif
+// The CPU-selected variants bound the entire reachable closure, including ID 0.
+// Keep traversal scratch bounded too, not just the evaluated node/value arrays.
+#if LUMYTE_SMALL_PAINT_GRAPH
+#define LUMYTE_CLOSURE_CAPACITY 8
+#elif LUMYTE_MEDIUM_PAINT_GRAPH
+#define LUMYTE_CLOSURE_CAPACITY 16
+#else
+#define LUMYTE_CLOSURE_CAPACITY 256
+#endif
 #ifndef LUMYTE_RECORD_MASKS
 #define LUMYTE_RECORD_MASKS 1
 #endif
@@ -669,18 +678,18 @@ float shapeCoverage(DrawRecord2D r,DrawPageMetadata2D page,MaskDescriptor2D mask
     float distance=mask.Encoding==0 ? sample.r : max(min(sample.r,sample.g),min(max(sample.r,sample.g),sample.b));
     return saturate(0.5+(distance-0.5)*mask.TextureSizeAndRange.z/max(max(length(dx),length(dy)),1e-8));
 }
-uint findId(uint ids[256],uint count,uint id)
+uint findId(uint ids[LUMYTE_CLOSURE_CAPACITY],uint count,uint id)
 {
     for(uint i=0;i<count;i++) if(ids[i]==id) return i;
     return 0;
 }
 // Discover only the root's closure, once per fragment, not every page node.
-uint reachable(DrawPageMetadata2D page,uint root,out uint ids[256])
+uint reachable(DrawPageMetadata2D page,uint root,out uint ids[LUMYTE_CLOSURE_CAPACITY])
 {
-    uint pending[256]; uint pendingCount=1,count=1; pending[0]=root; ids[0]=0;
+    uint pending[LUMYTE_CLOSURE_CAPACITY]; uint pendingCount=1,count=1; pending[0]=root; ids[0]=0;
     while(pendingCount>0)
     {
-        uint id=pending[min(--pendingCount,255)];
+        uint id=pending[min(--pendingCount,LUMYTE_CLOSURE_CAPACITY-1)];
         if(id==0 || findId(ids,count,id)!=0) continue;
         ids[count++]=id;
         DrawDirectoryEntry2D entry=page.PaintDirectory.Load(min(id,page.PaintDirectory.Count-1));
@@ -788,7 +797,7 @@ bool shadeGlyph(DrawRecord2D record,DrawPageMetadata2D page,DrawDirectoryEntry2D
     result/=16;
     return true;
 }
-float4 shadeGraph<let capacity:int>(DrawRecord2D record,DrawPageMetadata2D page,MaskDescriptor2D mask,uint outer,float2 origin,uint ids[256],uint count)
+float4 shadeGraph<let capacity:int>(DrawRecord2D record,DrawPageMetadata2D page,MaskDescriptor2D mask,uint outer,float2 origin,uint ids[LUMYTE_CLOSURE_CAPACITY],uint count)
 {
     // These are register/private-memory evaluator views, not a GPU stream.
     // Decode each reachable immutable directory/header/typed descriptor once.
@@ -796,7 +805,7 @@ float4 shadeGraph<let capacity:int>(DrawRecord2D record,DrawPageMetadata2D page,
     for(uint i=1;i<count;i++)
     {
         uint at=min(i,uint(capacity-1));
-        DrawDirectoryEntry2D entry=page.PaintDirectory.Load(min(ids[min(i,255)],page.PaintDirectory.Count-1));
+        DrawDirectoryEntry2D entry=page.PaintDirectory.Load(min(ids[min(i,LUMYTE_CLOSURE_CAPACITY-1)],page.PaintDirectory.Count-1));
         EvaluationNode n=(EvaluationNode)0;
         if(entry.Kind<=5 || entry.Kind==9 || entry.Kind==10 || entry.Kind==11)
         {
@@ -1004,7 +1013,7 @@ float4 main(float4 position:SV_Position,nointerpolation uint index:TEXCOORD0):SV
 #if LUMYTE_LEAF_RECORDS
     return 0; // Eligibility requires every paint directory entry to be a leaf.
 #else
-    uint ids[256]; uint count=reachable(page,record.PaintId,ids);
+    uint ids[LUMYTE_CLOSURE_CAPACITY]; uint count=reachable(page,record.PaintId,ids);
 #if LUMYTE_MEDIUM_PAINT_GRAPH
     return shadeGraph<16>(record,page,mask,outer,origin,ids,count);
 #elif LUMYTE_SMALL_PAINT_GRAPH
