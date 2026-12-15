@@ -34,8 +34,9 @@ public class LineChartElement : UiElement<ChartWidget>
     protected override Vector2 LayoutOverride(UiBoxConstraints constraints)
     {
         // Build before publication of this layout; recording only reads immutable geometry.
-        _geometry = Widget.Series.Select(series => LineChartGeometry.Build(series, Widget.Viewport)).ToArray();
-        return constraints.Constrain(new(320, 160));
+        Vector2 size = constraints.Constrain(new(320, 160));
+        _geometry = Widget.Series.Select(series => LineChartGeometry.BuildForDrawing(series, Widget.Viewport, size, Widget.StrokeWidth)).ToArray();
+        return size;
     }
 
     /// <inheritdoc/>
@@ -62,7 +63,7 @@ public class LineChartElement : UiElement<ChartWidget>
             {
                 foreach (ChartSegment segment in _geometry[i])
                 {
-                    canvas.DrawLine(segment.Start * ContentSize, segment.End * ContentSize, Widget.Series[i].Color, stroke);
+                    canvas.DrawLine(segment.Start, segment.End, Widget.Series[i].Color, stroke);
                 }
             }
         }

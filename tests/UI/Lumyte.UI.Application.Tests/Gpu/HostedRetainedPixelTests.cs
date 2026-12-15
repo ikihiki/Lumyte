@@ -158,6 +158,12 @@ public sealed partial class HostedRetainedPixelTests
                 surface.Rebuild(Lumyte.UI.Charts.Compose.LineChart(viewport: new ChartViewport(0, 10, 0, 10), series: new[] { line }, strokeWidth: 2));
             }
 
+            if (frame == 4)
+            {
+                var outside = new ChartSeries("line", "Line", new ChartPoint[] { new(0, 10.5), new(10, 10.5) }, new(0, 0, 1, 1));
+                surface.Rebuild(Lumyte.UI.Charts.Compose.LineChart(viewport: new ChartViewport(0, 10, 0, 10), series: new[] { outside }, strokeWidth: 4));
+            }
+
             top = top with { IsVisible = frame != 3 };
             two.Update(top);
             using DrawingSnapshot2D scene = source.RecordRetainedFrame(frame == 4 ? 1ul : 0ul);

@@ -10,7 +10,12 @@ public static class LineChartGeometry
     /// <param name="viewport">The explicit plot bounds.</param>
     /// <returns>The immutable normalized segments.</returns>
     /// <exception cref="ArgumentOutOfRangeException">Projection exceeds supported finite arithmetic.</exception>
-    public static IReadOnlyList<ChartSegment> Build(ChartSeries series, ChartViewport viewport)
+    public static IReadOnlyList<ChartSegment> Build(ChartSeries series, ChartViewport viewport) => BuildCore(series, viewport, 0, 0, Vector2.One);
+
+    internal static IReadOnlyList<ChartSegment> BuildForDrawing(ChartSeries series, ChartViewport viewport, Vector2 size, float stroke) =>
+        size.X <= 0 || size.Y <= 0 ? Array.Empty<ChartSegment>() : BuildCore(series, viewport, (stroke / 2d) / size.X, (stroke / 2d) / size.Y, size);
+
+    private static IReadOnlyList<ChartSegment> BuildCore(ChartSeries series, ChartViewport viewport, double paddingX, double paddingY, Vector2 size)
     {
         ArgumentNullException.ThrowIfNull(series);
         ArgumentNullException.ThrowIfNull(viewport);
@@ -38,7 +43,7 @@ public static class LineChartGeometry
 
             if (Math.Max(Math.Max(Math.Abs(x0), Math.Abs(x1)), Math.Max(Math.Abs(y0), Math.Abs(y1))) > 1_048_576)
             {
-                if (ExactChartClipping.Build(a, b, viewport) is { } exact)
+                if (ExactChartClipping.Build(a, b, viewport, paddingX, paddingY, size) is { } exact)
                 {
                     result.Add(exact);
                 }
@@ -48,17 +53,26 @@ public static class LineChartGeometry
 
             double lo = 0;
             double hi = 1;
-            if (Clip(-dx, x0, ref lo, ref hi) && Clip(dx, 1 - x0, ref lo, ref hi)
-                && Clip(-dy, y0, ref lo, ref hi) && Clip(dy, 1 - y0, ref lo, ref hi))
+            if (Clip(-dx, x0 + paddingX, ref lo, ref hi) && Clip(dx, (1 + paddingX) - x0, ref lo, ref hi)
+                && Clip(-dy, y0 + paddingY, ref lo, ref hi) && Clip(dy, (1 + paddingY) - y0, ref lo, ref hi))
             {
-                result.Add(new(Project(x0 + (lo * dx), y0 + (lo * dy)), Project(x0 + (hi * dx), y0 + (hi * dy))));
+                result.Add(new(Project(x0 + (lo * dx), y0 + (lo * dy), paddingX, paddingY, size), Project(x0 + (hi * dx), y0 + (hi * dy), paddingX, paddingY, size)));
             }
         }
 
         return result.AsReadOnly();
     }
 
-    private static Vector2 Project(double x, double y) => new((float)Math.Clamp(x, 0, 1), (float)(1 - Math.Clamp(y, 0, 1)));
+    private static Vector2 Project(double x, double y, double paddingX, double paddingY, Vector2 size)
+    {
+        var result = new Vector2((float)(Math.Clamp(x, -paddingX, 1 + paddingX) * size.X), (float)((1 - Math.Clamp(y, -paddingY, 1 + paddingY)) * size.Y));
+        if (!float.IsFinite(result.X) || !float.IsFinite(result.Y))
+        {
+            throw new ArgumentOutOfRangeException(nameof(size), "Stroke projection exceeds finite drawing coordinates.");
+        }
+
+        return result;
+    }
 
     private static bool Clip(double p, double q, ref double lo, ref double hi)
     {

@@ -23,7 +23,7 @@ var chart = LineChart(
 - 両軸は独立した線形スケール。X の最小値は左、Y の最小値は下へ対応し、描画時にだけ Y を画面座標へ反転する。
 - 系列キーはチャート内で ordinal 一意とする。系列リストも宣言への代入時にコピーする。元の配列の変更は表示へ反映しない。
 - `viewport` と `series` は通常の Signal 引数に対応する。接続 thread でモデルを更新し、標準 host または `UiSurface.UpdateLayout` で適用する。独自 timer やデータ取得は持たない。
-- 線を X/Y の両境界で交差計算し、body の矩形で stroke をクリップする。画面外の端点を境界へ単純に押し付けない。射影と傾きが有限 double で表せないデータは公開前に拒否する。
+- `LineChartGeometry.Build` は X/Y 境界でクリップした正規化済み中心線を返す。UI描画は線幅半分の余白で中心線をクリップし、bodyの矩形でstrokeを切り取る。中心線が範囲外でも、線幅が内側へ重なる部分は通常・retained・数値fallbackのどの経路でも表示する。画面外の端点を境界へ単純に押し付けない。射影と傾きが有限 double で表せないデータは公開前に拒否する。
 - 既定サイズは 320 × 160 論理単位。寸法・box modifier・Wrap・Grid は既存 UI の契約を使う。チャートは子を持たない描画末端で、focus や activation を公開しない。
 - 各 mounted Element が配置時に線分を生成する。Record はコピー済み geometry のみを読み、retained scene は未変更のローカル描画を再利用する。
 
@@ -49,5 +49,5 @@ var point = new ChartPoint((timestamp - origin).TotalSeconds, 42);
 [統一Runnerの実行入口](../../../samples/Lumyte.Documentation.Runner/README.md)も、利用ガイドのMarkdownから生成した同じ3つの検証シナリオを実行する。
 
 極端な有限座標で境界との交点を失わないよう、必要な線分だけ厳密な整数比でクリップする。
-チャンクのローカル座標や配置が安全なfloat範囲を超える場合は、Viewport内へクリップした有限の描画記録へ切り替える。
+チャンクのローカル座標や配置がfloatの範囲または軸ごとの精度条件を満たさない場合は、Viewport内へクリップした有限の描画記録へ切り替える。
 この経路ではpan時にも再クリップする。通常のチャンクのカメラ移動・命令再利用は変わらない。

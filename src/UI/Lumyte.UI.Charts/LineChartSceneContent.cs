@@ -35,7 +35,7 @@ internal sealed class LineChartSceneContent
             || (_clippedViewport is not null && _clippedViewport != bounds) || (_clippedViewport is null && !Supported(cx, cy, limitX, limitY)))
         {
             // Finish CPU preparation before mutating the scene or publishing cache keys.
-            List<Chunk>? prepared = Prepare(series, bounds, stroke, sx, sy, limitX, limitY);
+            List<Chunk>? prepared = Prepare(series, bounds, size, stroke, sx, sy, limitX, limitY);
             bool clipped = prepared is null;
             prepared ??= PrepareClipped(series, bounds, size, stroke);
             _ready = false;
@@ -70,7 +70,15 @@ internal sealed class LineChartSceneContent
 
     private static bool Supported(double x, double y, double limitX, double limitY) => double.IsFinite(x) && double.IsFinite(y) && Math.Abs(x) <= limitX && Math.Abs(y) <= limitY;
 
-    private static List<Chunk>? Prepare(IReadOnlyList<ChartSeries> series, ChartViewport bounds, float stroke, double sx, double sy, double limitX, double limitY)
+    // Bound float spacing for both local coordinates and the cancelling visible translation.
+    private static bool Precise(double value, float extent)
+    {
+        float magnitude = (float)(Math.Abs(value) + extent);
+        double tolerance = Math.Min(1d / 1024, extent * 1e-5);
+        return float.IsFinite(magnitude) && (MathF.BitIncrement(magnitude) - magnitude) <= tolerance;
+    }
+
+    private static List<Chunk>? Prepare(IReadOnlyList<ChartSeries> series, ChartViewport bounds, Vector2 size, float stroke, double sx, double sy, double limitX, double limitY)
     {
         var result = new List<Chunk>();
         foreach (ChartSeries item in series)
@@ -104,7 +112,8 @@ internal sealed class LineChartSceneContent
                     double av = -(ay - oy) * sy;
                     double bx = (b.X - ox) * sx;
                     double bv = -(by - oy) * sy;
-                    if (!Supported(ax, av, limitX, limitY) || !Supported(bx, bv, limitX, limitY))
+                    if (!Supported(ax, av, limitX, limitY) || !Supported(bx, bv, limitX, limitY)
+                        || !Precise(ax, size.X) || !Precise(bx, size.X) || !Precise(av, size.Y) || !Precise(bv, size.Y))
                     {
                         return null;
                     }
@@ -134,9 +143,9 @@ internal sealed class LineChartSceneContent
         {
             var canvas = new Canvas2D();
             canvas.Begin();
-            foreach (ChartSegment segment in LineChartGeometry.Build(item, bounds))
+            foreach (ChartSegment segment in LineChartGeometry.BuildForDrawing(item, bounds, size, stroke))
             {
-                canvas.DrawLine(segment.Start * size, segment.End * size, item.Color, new StrokeStyle2D { Width = stroke });
+                canvas.DrawLine(segment.Start, segment.End, item.Color, new StrokeStyle2D { Width = stroke });
             }
 
             DrawList2D commands = canvas.End();

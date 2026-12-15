@@ -291,8 +291,9 @@ public sealed class LineChartTests
             DrawingSceneEntry2D entry = Assert.Single(((IDrawingSceneSource2D)snapshot).Entries, e => e.Content.Count > 0);
             DrawLineCommand2D line = Assert.IsType<DrawLineCommand2D>(Assert.Single(entry.Content.Commands));
             Assert.True(entry.Visible);
-            Assert.Equal(new Vector2(0, 50), line.Start);
-            Assert.Equal(new Vector2(200, 50), line.End);
+            DrawLineCommand2D expected = RecordedLine(surface);
+            Assert.Equal(expected.Start, line.Start);
+            Assert.Equal(expected.End, line.End);
         }
 
         data.Value = new[] { Make([new(30, 0), new(40, 10)]) };
@@ -333,8 +334,70 @@ public sealed class LineChartTests
         using DrawingSnapshot2D snapshot = adapter.Scene.CaptureSnapshot();
         DrawingSceneEntry2D entry = Assert.Single(((IDrawingSceneSource2D)snapshot).Entries, e => e.Content.Count > 0);
         DrawLineCommand2D line = Assert.IsType<DrawLineCommand2D>(Assert.Single(entry.Content.Commands));
-        Assert.Equal(new Vector2(500_000, 100), line.Start);
-        Assert.Equal(new Vector2(500_000, 0), line.End);
+        Assert.Equal(new Vector2(500_000, 100.5f), line.Start);
+        Assert.Equal(new Vector2(500_000, -0.5f), line.End);
+    }
+
+    /// <summary>Finite but coarse float coordinates must not truncate the visible endpoint.</summary>
+    /// <param name="reverse">Whether the input traverses the line in reverse.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SceneFallbackPreservesFloatPrecision(bool reverse)
+    {
+        ChartPoint[] points = reverse ? [new(10, 5), new(-1e7, 5)] : [new(-1e7, 5), new(10, 5)];
+        ChartSeries series = Make(points);
+        var range = Signal.Create(_bounds);
+        using var surface = new UiSurface(LineChart(viewport: range, series: new[] { series }, width: 200, height: 100));
+        surface.SetViewport(new(200, 100));
+        using UiDrawingScene2D adapter = surface.CreateDrawingScene();
+        foreach (ChartViewport viewport in new[] { _bounds, new ChartViewport(0.005, 10.005, 0, 10) })
+        {
+            range.Value = viewport;
+            adapter.Update();
+            using DrawingSnapshot2D snapshot = adapter.Scene.CaptureSnapshot();
+            DrawingSceneEntry2D entry = Assert.Single(((IDrawingSceneSource2D)snapshot).Entries, e => e.Content.Count > 0);
+            DrawLineCommand2D line = Assert.IsType<DrawLineCommand2D>(Assert.Single(entry.Content.Commands));
+            DrawLineCommand2D expected = RecordedLine(surface);
+            Assert.Equal(expected.Start, line.Start);
+            Assert.Equal(expected.End, line.End);
+            if (viewport.MinimumX == 0)
+            {
+                Assert.Equal(new Vector2(200, 50), reverse ? line.Start : line.End);
+            }
+        }
+    }
+
+    /// <summary>Centerlines just outside the range retain their overlapping stroke in every recording path.</summary>
+    /// <param name="fallback">Whether an extreme endpoint forces the clipped fallback.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void StrokeOverlapMatchesOrdinaryRecording(bool fallback)
+    {
+        ChartSeries series = Make([new(0, 10.1), new(fallback ? 1e40 : 10, 10.1)]);
+        Assert.Empty(LineChartGeometry.Build(series, _bounds)); // The public data-geometry API clips centerlines.
+        using var surface = new UiSurface(LineChart(viewport: _bounds, series: new[] { series }, width: 200, height: 100, strokeWidth: 4));
+        surface.SetViewport(new(200, 100));
+        surface.UpdateLayout();
+        DrawLineCommand2D expected = RecordedLine(surface);
+        Assert.Equal(-1, expected.Start.Y);
+        using UiDrawingScene2D adapter = surface.CreateDrawingScene();
+        adapter.Update();
+        using DrawingSnapshot2D snapshot = adapter.Scene.CaptureSnapshot();
+        DrawingSceneEntry2D entry = Assert.Single(((IDrawingSceneSource2D)snapshot).Entries, e => e.Content.Count > 0);
+        DrawLineCommand2D line = Assert.IsType<DrawLineCommand2D>(Assert.Single(entry.Content.Commands));
+        Assert.True(entry.Visible);
+        Assert.Equal(Vector2.Transform(expected.Start, expected.State.Transform), Vector2.Transform(line.Start, line.State.Transform * entry.Transform));
+        Assert.Equal(Vector2.Transform(expected.End, expected.State.Transform), Vector2.Transform(line.End, line.State.Transform * entry.Transform));
+    }
+
+    private static DrawLineCommand2D RecordedLine(UiSurface surface)
+    {
+        var canvas = new Canvas2D();
+        canvas.Begin();
+        surface.Record(canvas);
+        return Assert.IsType<DrawLineCommand2D>(Assert.Single(canvas.End().Commands));
     }
 
     private static ChartSeries Make(ChartPoint[] points) => new("curve", "Curve", points, new(0.2f, 0.6f, 1, 1));
