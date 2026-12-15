@@ -14,4 +14,14 @@
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.1" />
   </ItemGroup>
+  <!-- The test host embeds the server, so publish its SDK-owned web assets
+       beside the test DLL without rebuilding any product dependency. -->
+  <Target Name="PublishDiagnosticServerAssets" AfterTargets="Publish">
+    <PropertyGroup>
+      <_DiagnosticTestPublishDir>$([MSBuild]::EnsureTrailingSlash($([System.IO.Path]::GetFullPath('$(PublishDir)', '$(MSBuildProjectDirectory)'))))</_DiagnosticTestPublishDir>
+    </PropertyGroup>
+    <MSBuild Projects="../../../src/Diagnostics/Lumyte.Diagnostics.Server/Lumyte.Diagnostics.Server.csproj"
+             Targets="Publish" BuildInParallel="false"
+             Properties="Configuration=$(Configuration);PublishDir=$(_DiagnosticTestPublishDir);NoBuild=true;NoRestore=true;BuildProjectReferences=false" />
+  </Target>
 </Project>

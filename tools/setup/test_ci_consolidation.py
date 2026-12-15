@@ -310,6 +310,24 @@ class ArmImageTests(unittest.TestCase):
         self.assertIn("github.ref == 'refs/heads/main'", publish['if'])
 
 
+class PrebuiltCategoryPublishTests(unittest.TestCase):
+    def test_no_build_reaches_every_nested_publication(self):
+        root = ET.parse(ROOT / 'tests/Categories/TestCategory.targets').getroot()
+        properties = root.find('./PropertyGroup/_PrebuiltPublishProperties')
+        self.assertIn('$(NoBuild)', properties.attrib['Condition'])
+        self.assertIn('NoBuild=true', properties.text)
+        self.assertIn('BuildProjectReferences=false', properties.text)
+        calls = root.findall('./Target[@Name="Publish"]/MSBuild')
+        self.assertEqual(len(calls), 2)
+        for call in calls:
+            self.assertIn('$(_PrebuiltPublishProperties)', call.attrib['Properties'])
+        server = ET.parse(ROOT / 'tests/Diagnostics/Lumyte.Diagnostics.IntegrationTests/Lumyte.Diagnostics.Tests.props').getroot()
+        call = server.find('./Target[@Name="PublishDiagnosticServerAssets"]/MSBuild')
+        self.assertIn('NoBuild=true', call.attrib['Properties'])
+        self.assertIn('NoRestore=true', call.attrib['Properties'])
+        self.assertIn('BuildProjectReferences=false', call.attrib['Properties'])
+
+
 class AuxiliarySplitProjectTests(unittest.TestCase):
     def test_auxiliary_workflows_address_both_split_test_projects(self):
         for workflow, project in (
