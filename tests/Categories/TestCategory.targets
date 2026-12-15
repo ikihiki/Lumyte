@@ -70,11 +70,11 @@
 
   <Target Name="Restore" DependsOnTargets="CollectProjects">
     <Error Condition="'@(_TestProject)' == ''" Text="No test projects match $(TestProjectPattern)." />
-    <MSBuild Projects="@(_TestProject)" Targets="Restore" BuildInParallel="false" Properties="Configuration=$(Configuration)" />
+    <MSBuild Projects="@(_TestProject);@(_SupportProject)" Targets="Restore" BuildInParallel="false" Properties="Configuration=$(Configuration)" />
   </Target>
 
   <Target Name="Build" DependsOnTargets="CollectProjects">
-    <MSBuild Projects="@(_TestProject)" Targets="Build" BuildInParallel="false" Properties="Configuration=$(Configuration)" />
+    <MSBuild Projects="@(_TestProject);@(_SupportProject)" Targets="Build" BuildInParallel="false" Properties="Configuration=$(Configuration)" />
   </Target>
 
   <Target Name="Publish" DependsOnTargets="CollectProjects">

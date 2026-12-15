@@ -29,6 +29,14 @@ def campaign(path):
     qualified = comparison['status'] == 'measured'
     if core:
         pairs = comparison['processPairs']
+        declared_pairs = plan['pairs']
+        require(type(declared_pairs) is int and declared_pairs >= 5,
+                'core campaigns require at least five independent pairs')
+        require(len(pairs) == declared_pairs, 'incomplete independent core pairs')
+        require(sorted(pair['pair'] for pair in pairs) == list(range(1, declared_pairs + 1)),
+                'incomplete independent core pair identities')
+        for pair in pairs:
+            require(set(pair['summaries']) == {'A', 'B'}, 'core pairs require A and B observations')
         observations = [value for pair in pairs for value in pair['summaries'].values()]
         durations = [value['elapsedMs'] for value in observations]
         formal_frames = [value['frames'] for value in observations]
@@ -36,7 +44,7 @@ def campaign(path):
                   'throughputBoverA': comparison['medianThroughputRatioBoverA']}
         dispersion = comparison.get('pairDispersion', comparison.get('processPairDispersion'))
         minimum = bool(comparison['minimumDurationMet'])
-        require(len(pairs) == 5 and len(observations) == 10, 'incomplete independent core pairs')
+        require(len(observations) == 2 * declared_pairs, 'incomplete independent core pairs')
         for pair in pairs:
             require(pair['order'] == (['A', 'B'] if pair['pair'] % 2 else ['B', 'A']), 'core order mismatch')
         stage_medians = {
@@ -48,6 +56,8 @@ def campaign(path):
         commit = read(first)['sourceCommit']
         profile = plan['profile']
         family = 'Core'
+        scope_note = ('A/A identity follows plan. Original core generic Canvas/Scene scope text is preserved, not rewritten.'
+                      if aa else comparison['scope'])
     else:
         observations = read(path / 'processes.json') if (path / 'processes.json').exists() else []
         durations = [group['elapsedMs'] for row in observations for group in row['groups'].values()]
@@ -58,6 +68,12 @@ def campaign(path):
         stage_medians = None
         commit = read(path / 'pilot-A/provenance-before.json')['commit']
         profile, family = plan['profile'], plan['family']
+        # Earlier extension artifacts predate the producer's explicit scope.
+        # Preserve their inventory entry without inventing a displayed-FPS or
+        # implementation-improvement claim for A/A measurements.
+        scope_note = comparison.get('scope') or (
+            f'{family} extension; ' + ('selfsame A/A noise control' if aa else 'scope derived from campaign plan')
+            + '; headless; null GPU is not a completion-wall-time proxy')
         if qualified:
             require(len(observations) == 10 and len(ratios) == 5, 'incomplete extension pairs')
     require(not qualified or (minimum and durations and min(durations) >= 10000), 'false qualified duration')
@@ -82,8 +98,7 @@ def campaign(path):
                 processRatios=ratios, independentPairDispersion=dispersion,
                 medianOfIndependentProcessStageMediansMs=stage_medians,
                 pooledFrameStatistics=False, archive=archive_metadata,
-                scopeNote=('A/A identity follows plan. Original core generic Canvas/Scene scope text is preserved, not rewritten.'
-                           if core and aa else comparison['scope']))
+                scopeNote=scope_note)
 
 
 def main():
@@ -91,8 +106,8 @@ def main():
     parser.add_argument('--root', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
-    entries = [campaign(path) for path in sorted(args.root.glob('formal-*'))
-               if path.is_dir() and (path / 'comparison.json').exists()]
+    entries = [campaign(artifact.parent) for artifact in sorted(args.root.glob('*/comparison.json'))
+               if artifact.is_file()]
     require(entries, 'no completed campaign artifacts')
     summary = dict(schema='adr0027-campaign-inventory/1', campaigns=entries,
                    qualifiedCampaigns=sum(entry['qualified'] for entry in entries),
