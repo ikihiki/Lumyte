@@ -48,7 +48,7 @@ class ConsolidationTests(unittest.TestCase):
             self.assertNotIn("--lane", commands)
             self.assertIn("--host-only", commands)
             suffix = key.removeprefix("native-build-")
-            for lane in ("integration", "quality", "cpu", "gpu"):
+            for lane in ("integration", "cpu", "gpu"):
                 consumer = lane + "-" + suffix
                 if consumer not in jobs:
                     continue
@@ -57,10 +57,25 @@ class ConsolidationTests(unittest.TestCase):
                 self.assertEqual(jobs[consumer]["runs-on"], jobs[key]["runs-on"])
                 self.assertEqual(jobs[consumer]["env"]["LUMYTE_PREBUILT_CONSUMER"], "1")
                 self.assertEqual(jobs[consumer]["env"]["LUMYTE_PREBUILT_ROOT"], "$" + "{{ github.workspace }}")
-        self.assertEqual(len(consumers), 8)
+        self.assertEqual(len(consumers), 6)
         self.assertIn("cpu-linux-x64", consumers)
         self.assertIn("gpu-linux-x64", consumers)
         self.assertNotIn("cpu-windows-x64", consumers)
+
+    def test_quality_builds_independently_without_producer_artifacts(self):
+        for key in ('quality-linux-x64', 'quality-windows-x64'):
+            job = self.jobs[key]
+            self.assertFalse(any(need.startswith('native-build-') for need in job.get('needs', [])))
+            self.assertNotIn('LUMYTE_PREBUILT_CONSUMER', job.get('env', {}))
+            steps = job['steps']
+            self.assertFalse(any('actions/download-artifact@' in step.get('uses', '') for step in steps))
+            build = next(i for i, step in enumerate(steps) if step.get('name') == 'Build Quality workspace independently')
+            quality = next(i for i, step in enumerate(steps) if step.get('name', '').startswith('Quality /'))
+            self.assertLess(build, quality)
+            self.assertIn('Compile', steps[build]['run'])
+            self.assertNotIn('--no-build', steps[build]['run'])
+            self.assertNotIn('--no-restore', steps[build]['run'])
+            self.assertIn('--no-build', steps[quality]['run'])
 
     def test_consumers_cannot_rebuild_or_depend_on_output_cache(self):
         for key, job in self.jobs.items():
@@ -101,7 +116,7 @@ class ConsolidationTests(unittest.TestCase):
             self.assertEqual(job["needs"], ["resolve-ci-images", "aot-build"])
             self.assertIn("--target TestAotGroup" + group[-1], str(job))
         expected = {key for key in jobs if key != "package" and any("actions/download-artifact@" in step.get("uses", "") for step in jobs[key]["steps"])}
-        self.assertEqual(set(jobs["package"]["needs"]), expected)
+        self.assertEqual(set(jobs["package"]["needs"]), expected | {"quality-linux-x64", "quality-windows-x64"})
         self.assertNotIn("if", jobs["package"])
         gpu = jobs["gpu-linux-x64"]["steps"]
         names = [step.get("name") for step in gpu]
@@ -273,16 +288,16 @@ class ImageConsumerTests(unittest.TestCase):
             for step in job['steps']:
                 command = step.get('run', '')
                 uses = step.get('uses', '')
-                if any(part in uses for part in ('setup-dotnet@', 'setup-chrome@')) or 'LUMYTE_SETUP_TOOLS_ONLY' in command or 'apt-get' in command:
+                if any(part in uses for part in ('setup-dotnet@', 'setup-chrome@')) or 'LUMYTE_SETUP_TOOLS_ONLY' in command or 'bash tools/setup/setup.sh' in command or 'apt-get' in command:
                     self.assertEqual(step['if'], "needs.resolve-ci-images.outputs.available != 'true'", key)
                 elif command and 'docker pull' not in command:
-                    self.assertIn('exec-cpu.sh', command, key)
+                    self.assertIn('exec-build.sh' if key.startswith('quality-') else 'exec-cpu.sh', command, key)
                     self.assertNotIn('source tools/setup/activate.sh', command, key)
                     self.assertNotIn('install-ci-runtime.sh', command, key)
                 if 'actions/checkout@' in uses:
                     self.assertFalse(step['with']['persist-credentials'])
         for key in ['integration-windows-x64', 'quality-windows-x64', 'integration-windows-arm64']:
-            self.assertNotIn('LUMYTE_CI_IMAGE', jobs[key]['env'])
+            self.assertNotIn('LUMYTE_CI_IMAGE', jobs[key].get('env', {}))
 
 
 class ArmImageTests(unittest.TestCase):

@@ -509,7 +509,6 @@ jobs:
     name: Quality (linux-x64)
     needs:
     - resolve-ci-images
-    - native-build-linux-x64
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
@@ -535,27 +534,22 @@ jobs:
       if: needs.resolve-ci-images.outputs.available != 'true'
       with:
         global-json-file: global.json
-    - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
-      with:
-        name: prebuilt-native-linux-x64
-        path: ${{ runner.temp }}/prebuilt
-    - name: Provision tools and runtime only (no product compilation)
+    - name: Provision independent Quality toolchain
       if: needs.resolve-ci-images.outputs.available != 'true'
       shell: bash
       run: |
-        LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh
+        bash tools/setup/setup.sh
         source tools/setup/activate.sh
         test "$(dotnet --version)" = 10.0.403
         bash tools/setup/install-ci-runtime.sh native
-    - name: Verify and extract immutable build outputs
+    - name: Build Quality workspace independently
       shell: bash
       run: |
-        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'test "$(dotnet --version)" = 10.0.403
-        python3 tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/native-linux-x64.tar.gz" --kind native --rid linux-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime'
+        bash tools/ci/container/exec-build.sh dotnet run --project build -c Release -- --target Compile --configuration Release --host-only
     - name: Quality / format and lint (Linux)
       shell: bash
       run: |
-        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        dotnet run --project build -c Release --no-build --no-restore -- --target Quality --configuration Release --host-only --no-build --no-restore'
+        bash tools/ci/container/exec-build.sh bash -eo pipefail -c '        dotnet run --project build -c Release --no-build --no-restore -- --target Quality --configuration Release --host-only --no-build --no-restore'
     - name: Upload quality results
       if: always()
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -567,11 +561,6 @@ jobs:
     env:
       LUMYTE_CI_IMAGE: ${{ needs.resolve-ci-images.outputs.browser }}
       LUMYTE_CI_USE_HOST_SETUP: ${{ needs.resolve-ci-images.outputs.available != 'true' }}
-      LUMYTE_PREBUILT_CONSUMER: '1'
-      LumyteBuildParleyNative: 'false'
-      LumyteBuildWgpuNative: 'false'
-      LumyteBuildUsvgNative: 'false'
-      LUMYTE_PREBUILT_ROOT: ${{ github.workspace }}
   native-build-linux-arm64:
     name: Native build (linux-arm64, Release)
     needs:
@@ -920,8 +909,6 @@ jobs:
       LUMYTE_PREBUILT_ROOT: ${{ github.workspace }}
   quality-windows-x64:
     name: Quality (win-x64)
-    needs:
-    - native-build-windows-x64
     runs-on: windows-2022
     timeout-minutes: 90
     steps:
@@ -929,22 +916,17 @@ jobs:
     - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
       with:
         global-json-file: global.json
-    - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
-      with:
-        name: prebuilt-native-win-x64
-        path: ${{ runner.temp }}/prebuilt
-    - name: Provision tools only (never product/bootstrap compilation)
+    - name: Provision independent Quality toolchain
       shell: powershell
       run: |-
-        $env:LUMYTE_SETUP_TOOLS_ONLY='1'
         .\tools\setup\setup.ps1
         . ./tools/setup/activate.ps1
         if ((dotnet --version) -ne "10.0.403") { throw "SDK version mismatch" }
-    - name: Verify and extract immutable build outputs
-      shell: bash
-      run: |-
-        test "$(dotnet --version)" = 10.0.403
-        python tools/ci/prebuilt.py extract "$RUNNER_TEMP/prebuilt/native-win-x64.tar.gz" --kind native --rid win-x64 --configuration Release --sdk 10.0.403 --nuget-root "$GITHUB_WORKSPACE/artifacts/dev-env/nuget-packages" --check-runtime
+    - name: Build Quality workspace independently
+      shell: powershell
+      run: |
+        . ./tools/setup/activate.ps1
+        Invoke-LumyteCommand dotnet @('run', '--project', 'build', '-c', 'Release', '--', '--target', 'Compile', '--configuration', 'Release', '--host-only')
     - name: Quality / format (Windows)
       shell: powershell
       run: |
@@ -958,12 +940,6 @@ jobs:
         path: artifacts/test-results/
         if-no-files-found: ignore
         overwrite: true
-    env:
-      LUMYTE_PREBUILT_CONSUMER: '1'
-      LumyteBuildParleyNative: 'false'
-      LumyteBuildWgpuNative: 'false'
-      LumyteBuildUsvgNative: 'false'
-      LUMYTE_PREBUILT_ROOT: ${{ github.workspace }}
   native-build-windows-arm64:
     name: Native build (win-arm64, Release)
     runs-on: windows-11-arm
