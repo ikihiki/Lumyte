@@ -106,10 +106,11 @@ internal sealed class DrawingProgramLayout
             resources.Add(new DrawingStageResource<IGraphicsTexture>(resources.Count, $"drawing2d.image-{resources.Count - 1}", GraphicsResourceDescriptor.Texture(image.Texture)));
         }
 
+        ShaderArtifact artifact = composite.Instructions.Length <= 8 ? DrawingShaders2D.Get("drawing-small-fragment") : DrawingShaders2D.Fragment;
         int instructionsUpload = resources.Count;
-        resources.Add(new DrawingStageResource<IGraphicsShaderDataBuffer<DrawingInstruction>>(instructionsUpload, "drawing2d.instructions.upload", GraphicsResourceDescriptor.ShaderData<DrawingInstruction>(DrawingShaders2D.Fragment, (ulong)composite.Instructions.Length, MemoryPreference.Upload)));
+        resources.Add(new DrawingStageResource<IGraphicsShaderDataBuffer<DrawingInstruction>>(instructionsUpload, "drawing2d.instructions.upload", GraphicsResourceDescriptor.ShaderData<DrawingInstruction>(artifact, (ulong)composite.Instructions.Length, MemoryPreference.Upload)));
         CompositeInstructions = resources.Count;
-        resources.Add(new DrawingStageResource<IGraphicsShaderDataBuffer<DrawingInstruction>>(CompositeInstructions, "drawing2d.instructions.data", GraphicsResourceDescriptor.ShaderData<DrawingInstruction>(DrawingShaders2D.Fragment, (ulong)composite.Instructions.Length)));
+        resources.Add(new DrawingStageResource<IGraphicsShaderDataBuffer<DrawingInstruction>>(CompositeInstructions, "drawing2d.instructions.data", GraphicsResourceDescriptor.ShaderData<DrawingInstruction>(artifact, (ulong)composite.Instructions.Length)));
         var instructions = new DrawingStageStream<DrawingInstruction>(instructionsUpload, CompositeInstructions, (ulong)composite.Instructions.Length, run => composite.Instructions.Select(instruction => instruction with { Texture = run.Reference<IGraphicsTextureView>(3), Sampler = run.Samplers[Nearest], TextureIndex = -1, SamplerIndex = -1 }).ToArray());
         int numericUpload = resources.Count;
         resources.Add(new DrawingStageResource<IGraphicsBuffer<Vector4>>(numericUpload, "drawing2d.composite.numeric.upload", GraphicsResourceDescriptor.Buffer(new BufferDesc<Vector4> { Count = (ulong)composite.Numeric.Length, Usage = BufferUsage.CopySource, Memory = MemoryPreference.Upload })));

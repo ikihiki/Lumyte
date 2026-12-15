@@ -391,7 +391,10 @@ float4 main(float4 position : SV_Position) : SV_Target0
         for(uint x=0;x<4;x++)
         {
             float2 p=origin+(float2(x,y)+0.5)/4;
-#if defined(LUMYTE_WGSL)
+#if defined(LUMYTE_DRAWING_CAPACITY)
+            // A separate pipeline keeps common clips out of the 256-value interpreter.
+            float4 sample=evaluate<LUMYTE_DRAWING_CAPACITY>(p);
+#elif defined(LUMYTE_WGSL)
             // SwiftShader compiles the whole interpreter for each specialization at first
             // use. Emit one copy on WebGPU, keeping the full instruction budget.
             float4 sample=evaluate<256>(p);

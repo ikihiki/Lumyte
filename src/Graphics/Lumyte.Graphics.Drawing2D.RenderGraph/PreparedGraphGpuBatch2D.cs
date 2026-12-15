@@ -12,9 +12,9 @@ internal sealed class PreparedGraphGpuBatch2D : IPreparedGraphCommandBatch2D
     private readonly GraphDrawingArguments2D _shared;
     private readonly List<IDisposable> _owned = [];
     private readonly List<PreparedCommand> _commands = [];
-    private readonly IGraphicsPipeline _pipeline;
     private readonly IGraphicsSampler _sampler;
-    private readonly ShaderArtifact _artifact;
+    private IGraphicsPipeline _pipeline;
+    private ShaderArtifact _artifact;
     private bool _appended;
     private bool _disposed;
 
@@ -101,6 +101,12 @@ internal sealed class PreparedGraphGpuBatch2D : IPreparedGraphCommandBatch2D
         var program = new DrawingProgram2D(resources, _context.Target);
         uint root = program.CompileClip(clip);
         program.ValidateFiniteData();
+        if (program.Instructions.Count <= 8 && _context.ResourceState.Records() is { } records)
+        {
+            _pipeline = records.GetPipeline(14);
+            _artifact = _pipeline.Desc.FragmentShader!.Artifact;
+        }
+
         if (program.Data.Count == 0)
         {
             program.Data.Add(default);

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
 using Xunit;
@@ -8,6 +9,39 @@ namespace Lumyte.Graphics.Drawing2D.Tests;
 /// <summary>Checks fixture-scoped pipeline reuse without sharing graph-local storage.</summary>
 public sealed partial class SharedDrawingResourceTests
 {
+    /// <summary>Small composites use a separate bounded interpreter without shrinking the full path.</summary>
+    [Fact]
+    public void CompositePipelinesSelectCapacityAndRetainOwnership()
+    {
+        var device = new ProfilingDevice();
+        using var resources = new DrawingPipelineResources2D(device);
+        IGraphicsPipeline compact = resources.CompositePipeline(8);
+        Assert.Same(compact, resources.CompositePipeline(1));
+        Assert.Same(DrawingShaders2D.Get("drawing-small-fragment"), compact.Desc.FragmentShader!.Artifact);
+        Assert.Same(resources.RootPipeline, resources.CompositePipeline(9));
+        Assert.Same(resources.RootPipeline, resources.CompositePipeline(256));
+        Assert.Equal(0, device.DisposedPipelines);
+        resources.Dispose();
+        Assert.Equal(device.Pipelines.Count, device.DisposedPipelines);
+    }
+
+    /// <summary>Compact compilation preserves the full instruction and argument wire layouts.</summary>
+    [Fact]
+    public void CompactCompositeKeepsTheCanonicalWireLayout()
+    {
+        foreach (ShaderTarget target in Enum.GetValues<ShaderTarget>())
+        {
+            using var full = JsonDocument.Parse(DrawingShaders2D.Fragment.GetTarget(target).ReflectionJson);
+            using var compact = JsonDocument.Parse(DrawingShaders2D.Get("drawing-small-fragment").GetTarget(target).ReflectionJson);
+            foreach (string name in new[] { "__lumyte_schema_DrawingInstruction", "__lumyte_schema_DrawingArguments" })
+            {
+                string Layout(JsonDocument document) => document.RootElement.GetProperty("parameters").EnumerateArray()
+                    .Single(parameter => parameter.GetProperty("name").GetString() == name).GetProperty("type").GetRawText();
+                Assert.Equal(Layout(full), Layout(compact));
+            }
+        }
+    }
+
     /// <summary>Concurrent preparations share only the validated, device-independent shader.</summary>
     [Fact]
     public void EmbeddedArtifactsShareValidationAndKeepExtractedCodePrivate()
