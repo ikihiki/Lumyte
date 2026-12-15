@@ -67,13 +67,24 @@ class CpuContainerTests(unittest.TestCase):
         source = HELPER.with_name('smoke-dependencies.sh').read_text()
         commands = [shlex.split(line.strip()) for line in source.splitlines()
                     if line.strip().startswith('dotnet run ')]
-        self.assertEqual(len(commands), 2)
+        self.assertEqual(len(commands), 1)
         for command in commands:
             separator = command.index('--')
             arguments = command[separator + 1:]
             project = arguments[arguments.index('--project') + 1]
             self.assertEqual(project, 'tests/Core/Lumyte.Memory.Tests/Lumyte.Memory.Tests.csproj')
             self.assertTrue((HELPER.parents[3] / project).is_file())
+
+    def test_dependency_smoke_tests_transferred_project_without_category_publication(self):
+        source = HELPER.with_name('smoke-dependencies.sh').read_text()
+        self.assertIn('dotnet test tests/Core/Lumyte.Memory.Tests/Lumyte.Memory.Tests.csproj -c Release --no-build --no-restore', source)
+        self.assertNotIn('--target Test ', source)
+
+    def test_offline_browser_smoke_reuses_image_python(self):
+        source = HELPER.with_name('smoke-browser-gpu.sh').read_text()
+        self.assertIn('export LUMYTE_PYTHON="$(cat /opt/lumyte/python-path)"', source)
+        self.assertIn('export LumyteParleyPythonPath="$LUMYTE_PYTHON"', source)
+        self.assertLess(source.index('export LumyteParleyPythonPath='), source.index('dotnet publish '))
 
     def test_mutable_image_is_rejected(self):
         result = self.run_helper('ghcr.io/owner/repo:latest')

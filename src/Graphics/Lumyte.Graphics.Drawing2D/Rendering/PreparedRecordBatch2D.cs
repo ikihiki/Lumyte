@@ -501,7 +501,11 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
 
             _mode = Cpu.IsSimple ? 4 : (Cpu.Masks.Count > 0 ? 1 : 0) | (Cpu.Images.Count > 0 ? 2 : 0);
 
-            if (_mode == 0 && Cpu.Paints.All(paint => paint.Kind <= 5))
+            if (_mode == 2 && DrawRecordResources2D.CanUseImageOpacity(Cpu.Records, Cpu.Paints, Cpu.Numeric))
+            {
+                _mode = 15;
+            }
+            else if (_mode == 0 && Cpu.Paints.All(paint => paint.Kind <= 5))
             {
                 _mode = Cpu.Paints.All(paint => paint.Kind <= 1) && Cpu.Records.All(record => record.Kind == 5) ? 9 : 8;
             }
@@ -509,6 +513,10 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
             {
                 // Specialize general graphs only after the leaf and stroke fast paths.
                 _mode = DrawRecordResources2D.SelectPipelineMode(_mode, _mode is 0 or 2 ? Cpu.PaintClosureBound : Cpu.Paints.Count);
+                if (_mode == 6 && DrawRecordResources2D.CanUseImageGraph(Cpu.Records, Cpu.Paints, Cpu.Numeric))
+                {
+                    _mode = 16;
+                }
             }
 
             _pipeline = _batch._resources.GetPipeline(_mode);
@@ -545,7 +553,9 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
                     case 1: _maskMetadata = Create<DrawMaskMetadata2D>(1, 64); break;
                     case 2:
                     case 6:
-                    case 7: _imageMetadata = Create<DrawImageMetadata2D>(1, 64); break;
+                    case 7:
+                    case 15:
+                    case 16: _imageMetadata = Create<DrawImageMetadata2D>(1, 64); break;
                     default: _metadata = Create<DrawPageMetadata2D>(1, 80); break;
                 }
             }
@@ -617,7 +627,9 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
                         case 1: Draw(render, info, _maskMetadata!.Reference!, selectedFirst, selectedCount); break;
                         case 2:
                         case 6:
-                        case 7: Draw(render, info, _imageMetadata!.Reference!, selectedFirst, selectedCount); break;
+                        case 7:
+                        case 15:
+                        case 16: Draw(render, info, _imageMetadata!.Reference!, selectedFirst, selectedCount); break;
                         default: Draw(render, info, _metadata!.Reference!, selectedFirst, selectedCount); break;
                     }
                 }
@@ -802,7 +814,7 @@ internal sealed class PreparedRecordBatch2D : IRetainedCommandBatch2D, IRetained
                     {
                         0 or 8 or 9 or 12 or 13 => _basicMetadata!.Fill([new(_paints.Reference!, clips, _numericRef!)]),
                         1 => _maskMetadata!.Fill([new(_paints.Reference!, clips, _numericRef!, _masks.Reference!)]),
-                        2 or 6 or 7 => _imageMetadata!.Fill([new(_paints.Reference!, clips, _numericRef!, _images.Reference!)]),
+                        2 or 6 or 7 or 15 or 16 => _imageMetadata!.Fill([new(_paints.Reference!, clips, _numericRef!, _images.Reference!)]),
                         _ => _metadata!.Fill([new(_paints.Reference!, clips, _numericRef!, _masks.Reference!, _images.Reference!)]),
                     };
                 }

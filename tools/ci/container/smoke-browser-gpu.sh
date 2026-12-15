@@ -33,6 +33,8 @@ PY
     "$CHROME" --version
     test -s "$(dirname "$CHROME")/libvk_swiftshader.so"
     test -s "$(dirname "$CHROME")/vk_swiftshader_icd.json"
+    export LUMYTE_PYTHON="$(cat /opt/lumyte/python-path)"
+    export LumyteParleyPythonPath="$LUMYTE_PYTHON"
     project=samples/Lumyte.Documentation.Runner
     dotnet restore "$project" -p:LumyteSamplePlatform=Browser --runtime browser-wasm --source "$RestoreSources" -p:NuGetAudit=false
     dotnet publish "$project" -c Release -m:1 -p:LumyteSamplePlatform=Browser --no-restore -p:UseSharedCompilation=false --output /workspace/artifacts/container-browser-publish

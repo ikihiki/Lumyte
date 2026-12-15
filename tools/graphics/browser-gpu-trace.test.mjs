@@ -36,7 +36,7 @@ function fixture() {
     method(queue, "onSubmittedWorkDone", undefined, true);
     method(buffer, "mapAsync", undefined, true);
     let tick = 0;
-    const page = { navigator: { gpu }, performance: { now: () => ++tick },
+    const page = { TextEncoder, navigator: { gpu }, performance: { now: () => ++tick },
         __lumyteCaptureDiagnosticEvent: payload => logs.push(JSON.parse(payload.slice("Browser GPU trace: ".length))),
         console: { info: () => { throw new Error("Unexpected normal-path console output"); } } };
     return { page, logs, calls, descriptor, pipeline, error, promises, gpu, adapter, device, queue, buffer,
@@ -171,4 +171,32 @@ test("throwing loss metadata cannot reject diagnostic observer reactions", async
     await Promise.resolve();
     assert.equal(f.logs.some(e => e.method === "device.lost"), false);
     assert.equal(f.device.createRenderPipeline(f.descriptor), f.pipeline);
+});
+
+test("pipeline diagnostics retain byte counts but never shader source or descriptors", async () => {
+    const f = fixture();
+    const modules = [];
+    f.device.createShaderModule = function (descriptor) {
+        assert.equal(this, f.device);
+        const module = {};
+        modules.push({ module, descriptor });
+        return module;
+    };
+    vm.runInNewContext(`(${installBrowserGpuTrace.toString()})();`, f.page);
+    await connect(f);
+    const vertex = f.device.createShaderModule({ code: "λ" });
+    const fragment = f.device.createShaderModule({ code: "private-shader" });
+    assert.equal(vertex, modules[0].module);
+    assert.equal(fragment, modules[1].module);
+    Object.assign(f.descriptor, { vertex: { module: vertex }, fragment: { module: fragment } });
+    assert.equal(f.device.createRenderPipeline(f.descriptor), f.pipeline);
+    const promise = f.device.createRenderPipelineAsync(f.descriptor);
+    assert.equal(promise, f.promises.at(-1));
+    await promise;
+    for (const row of f.logs.filter(value => value.method.startsWith("createRenderPipeline"))) {
+        assert.equal(row.vertexSourceBytes, 2);
+        assert.equal(row.fragmentSourceBytes, 14);
+    }
+    assert.equal(JSON.stringify(f.logs).includes("private-shader"), false);
+    assert.equal(JSON.stringify(f.logs).includes("descriptor"), false);
 });

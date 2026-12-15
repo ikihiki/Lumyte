@@ -79,6 +79,8 @@ export function createBrowserFlightRecorder({ sample, mode = "default", environm
             return { source: "gpu", method: event.method, status: event.status, elapsedMs: event.elapsedMs,
                 ...(Number.isSafeInteger(event.id) ? { id: event.id } : {}),
                 ...(Number.isFinite(event.atMs) ? { atMs: event.atMs } : {}),
+                ...(Number.isSafeInteger(event.vertexSourceBytes) && event.vertexSourceBytes >= 0 ? { vertexSourceBytes: event.vertexSourceBytes } : {}),
+                ...(Number.isSafeInteger(event.fragmentSourceBytes) && event.fragmentSourceBytes >= 0 ? { fragmentSourceBytes: event.fragmentSourceBytes } : {}),
                 ...(event.truncated === true ? { truncated: true } : {}) };
         } catch { return; }
     }

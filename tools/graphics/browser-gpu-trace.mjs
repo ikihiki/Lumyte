@@ -19,6 +19,7 @@ export function installBrowserGpuTrace(target = globalThis) {
     let count = 0;
     let nextId = 0;
     const seen = new WeakSet();
+    const shaderSizes = new WeakMap();
     const safely = action => { try { return action(); } catch {} };
     const now = () => safely(() => target.performance.now()) ?? 0;
     const emit = value => safely(() => {
@@ -27,22 +28,23 @@ export function installBrowserGpuTrace(target = globalThis) {
         target.__lumyteCaptureDiagnosticEvent?.("Browser GPU trace: " + JSON.stringify({ ...value,
             ...(count === limit ? { truncated: true } : {}) }));
     });
-    function wrap(object, name, asyncResult = false, observe) {
+    function wrap(object, name, asyncResult = false, observe, details) {
         safely(() => {
             const original = object?.[name];
             if (typeof original !== "function") return;
             object[name] = function (...args) {
                 const id = ++nextId;
                 const start = now();
-                emit({ id, method: name, status: "start", elapsedMs: 0, atMs: start });
+                const metadata = safely(() => details?.(args)) ?? {};
+                emit({ ...metadata, id, method: name, status: "start", elapsedMs: 0, atMs: start });
                 let result;
                 try {
                     result = Reflect.apply(original, this, args);
                 } catch (error) {
-                    emit({ id, method: name, status: "throw", elapsedMs: now() - start });
+                    emit({ ...metadata, id, method: name, status: "throw", elapsedMs: now() - start });
                     throw error;
                 }
-                const finish = status => emit({ id, method: name, status, elapsedMs: now() - start, atMs: now() });
+                const finish = status => emit({ ...metadata, id, method: name, status, elapsedMs: now() - start, atMs: now() });
                 if (asyncResult) {
                     safely(() => result.then(value => {
                         safely(() => observe?.(value));
@@ -68,8 +70,28 @@ export function installBrowserGpuTrace(target = globalThis) {
         safely(() => value.lost?.then(info => safely(() => emit({ method: "device.lost", status: "fulfilled", atMs: now(),
             reason: String(info?.reason ?? "unknown").slice(0, 256), message: String(info?.message ?? "").slice(0, 2048) })),
             () => emit({ method: "device.lost", status: "rejected", atMs: now() })));
-        wrap(value, "createRenderPipeline");
-        wrap(value, "createRenderPipelineAsync", true);
+        // Keep only byte counts, never shader text or application descriptors.
+        safely(() => {
+            const original = value.createShaderModule;
+            if (typeof original !== "function") return;
+            value.createShaderModule = function (...args) {
+                const result = Reflect.apply(original, this, args);
+                safely(() => {
+                    if (typeof args[0]?.code === "string") shaderSizes.set(result, new target.TextEncoder().encode(args[0].code).byteLength);
+                });
+                return result;
+            };
+        });
+        const pipelineDetails = args => {
+            const result = {};
+            for (const stage of ["vertex", "fragment"]) {
+                const bytes = shaderSizes.get(args[0]?.[stage]?.module);
+                if (Number.isSafeInteger(bytes)) result[stage + "SourceBytes"] = bytes;
+            }
+            return result;
+        };
+        wrap(value, "createRenderPipeline", false, undefined, pipelineDetails);
+        wrap(value, "createRenderPipelineAsync", true, undefined, pipelineDetails);
         // Do not log buffer creation itself; only install the map observer.
         safely(() => {
             const original = value.createBuffer;

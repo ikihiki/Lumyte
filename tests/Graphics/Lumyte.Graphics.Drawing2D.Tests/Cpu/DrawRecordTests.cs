@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Text;
 using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
 using Lumyte.Graphics.Pipelines;
@@ -22,9 +23,9 @@ public sealed partial class DrawRecordTests
     [InlineData(ShaderTarget.Dxil)]
     public void EveryBackendMatchesCanonicalWire(ShaderTarget target)
     {
-        foreach (int mode in new[] { 0, 1, 2, 3, 4, 6, 7, 8, 9, 12, 13 })
+        foreach (int mode in new[] { 0, 1, 2, 3, 4, 6, 7, 8, 9, 12, 13, 15, 16 })
         {
-            string variant = mode switch { 0 => "-basic", 1 => "-mask", 2 => "-image", 4 => "-solid", 6 => "-image-small", 7 => "-image-medium", 8 => "-leaf", 9 => "-stroke", 12 => "-basic-small", 13 => "-basic-medium", _ => string.Empty };
+            string variant = mode switch { 0 => "-basic", 1 => "-mask", 2 => "-image", 4 => "-solid", 6 => "-image-small", 7 => "-image-medium", 8 => "-leaf", 9 => "-stroke", 12 => "-basic-small", 13 => "-basic-medium", 15 => "-image-opacity", 16 => "-image-graph", _ => string.Empty };
             foreach (string stage in new[] { "vertex", "fragment" })
             {
                 var artifact = ShaderArtifact.LoadEmbedded(typeof(Renderer2D).Assembly, "Lumyte.Drawing2D.draw-records" + variant + "-" + stage + ".lshader");
@@ -51,6 +52,69 @@ public sealed partial class DrawRecordTests
         }
     }
 
+    /// <summary>Image opacity eligibility is narrow and retains fallback for graph operations and geometry.</summary>
+    [Fact]
+    public void ImageOpacityPipelineRequiresRectangularLeafPaints()
+    {
+        DrawRecord2D[] records = [new() { Kind = 1, PaintId = 2 }];
+        DrawDirectoryEntry2D[] paints = [default, new(5, 0, 8, 0), new(6, 0, 1, 0)];
+        Vector4[] numeric = [new(BitConverter.UInt32BitsToSingle(1), 0.5f, 0, 0)];
+        Assert.True(DrawRecordResources2D.CanUseImageOpacity(records, paints, numeric));
+        records[0] = records[0] with { Kind = 9 };
+        Assert.True(DrawRecordResources2D.CanUseImageOpacity(records, paints, numeric));
+        records[0] = records[0] with { Kind = 2 };
+        Assert.False(DrawRecordResources2D.CanUseImageOpacity(records, paints, numeric));
+        records[0] = records[0] with { Kind = 1 };
+        paints[1] = paints[1] with { Kind = 6 };
+        Assert.False(DrawRecordResources2D.CanUseImageOpacity(records, paints, numeric));
+        paints[1] = paints[1] with { Kind = 1 };
+        Assert.True(DrawRecordResources2D.CanUseImageOpacity(records, paints, numeric));
+        paints[2] = paints[2] with { Kind = 7 };
+        Assert.False(DrawRecordResources2D.CanUseImageOpacity(records, paints, numeric));
+        Assert.False(DrawRecordResources2D.CanUseImageOpacity([], paints, numeric));
+    }
+
+    /// <summary>The rectangular image/opacity shader does not include graph discovery or evaluator arrays.</summary>
+    [Fact]
+    public void ImageOpacityShaderExcludesGraphTraversal()
+    {
+        ShaderArtifact artifact = DrawingShaders2D.Get("draw-records-image-opacity-fragment");
+        string source = Encoding.UTF8.GetString(artifact.GetTarget(ShaderTarget.Wgsl).Code);
+        Assert.DoesNotContain("reachable", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("shadeGraph", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("array<u32, i32(256)>", source, StringComparison.Ordinal);
+    }
+
+    /// <summary>Image-only graphs admit clipping/composition without admitting gradients, cycles or complex geometry.</summary>
+    [Fact]
+    public void ImageGraphPipelineKeepsBoundedEligibility()
+    {
+        DrawRecord2D[] records = [new() { Kind = 2, PaintId = 5 }];
+        DrawDirectoryEntry2D[] paints = [default, new(5, 0, 8, 0), new(1, 0, 1, 0), new(6, 0, 1, 0), new(8, 1, 1, 0), new(7, 2, 1, 0)];
+        Vector4 Bits(uint first, uint second) => new(BitConverter.UInt32BitsToSingle(first), BitConverter.UInt32BitsToSingle(second), 0, 0);
+        Vector4[] numeric = [new(BitConverter.UInt32BitsToSingle(1), 0.5f, 0, 0), Bits(3, 0), Bits(4, 2)];
+        Assert.True(DrawRecordResources2D.CanUseImageGraph(records, paints, numeric));
+        records[0] = records[0] with { Kind = 5 };
+        Assert.False(DrawRecordResources2D.CanUseImageGraph(records, paints, numeric));
+        records[0] = records[0] with { Kind = 2 };
+        paints[1] = paints[1] with { Kind = 2 };
+        Assert.False(DrawRecordResources2D.CanUseImageGraph(records, paints, numeric));
+        paints[1] = paints[1] with { Kind = 5 };
+        numeric[1] = Bits(5, 0);
+        Assert.False(DrawRecordResources2D.CanUseImageGraph(records, paints, numeric));
+    }
+
+    /// <summary>The small image graph does not compile the general gradient/geometry interpreter.</summary>
+    [Fact]
+    public void ImageGraphShaderExcludesGeneralPaintAndGeometry()
+    {
+        ShaderArtifact artifact = DrawingShaders2D.Get("draw-records-image-graph-fragment");
+        string source = Encoding.UTF8.GetString(artifact.GetTarget(ShaderTarget.Wgsl).Code);
+        Assert.DoesNotContain("gradient", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("meshCoverage", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("array<u32, i32(256)>", source, StringComparison.Ordinal);
+    }
+
     /// <summary>Private evaluator specialization changes neither accepted work nor physical allocation boundaries.</summary>
     /// <param name="mode">The required sparse stream set.</param>
     /// <param name="entries">The conservative actual-root closure bound, including transparent zero.</param>
@@ -71,6 +135,26 @@ public sealed partial class DrawRecordTests
     [InlineData(4, 8, 4)]
     public void SmallImageEvaluatorHasExactEligibility(int mode, int entries, int expected)
         => Assert.Equal(expected, DrawRecordResources2D.SelectPipelineMode(mode, entries));
+
+    /// <summary>Specialized paint traversal scratch matches its CPU-admitted closure, not the generic maximum.</summary>
+    /// <param name="variant">The fixed shader variant.</param>
+    /// <param name="capacity">The complete reachable closure bound including transparent zero.</param>
+    [Theory]
+    [InlineData("image-small", 8)]
+    [InlineData("image-medium", 16)]
+    [InlineData("basic-small", 8)]
+    [InlineData("basic-medium", 16)]
+    [InlineData("image", 256)]
+    public void TraversalScratchMatchesSelectedCapacity(string variant, int capacity)
+    {
+        ShaderArtifact artifact = DrawingShaders2D.Get("draw-records-" + variant + "-fragment");
+        string source = Encoding.UTF8.GetString(artifact.GetTarget(ShaderTarget.Wgsl).Code);
+        Assert.Contains("array<u32, i32(" + capacity + ")>", source, StringComparison.Ordinal);
+        if (capacity < 256)
+        {
+            Assert.DoesNotContain("array<u32, i32(256)>", source, StringComparison.Ordinal);
+        }
+    }
 
     /// <summary>Shared directory size does not force a larger evaluator when each actual root has a small closure.</summary>
     [Fact]

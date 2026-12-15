@@ -43,11 +43,20 @@ export function currentPlan(repository, runId, request = api) {
     return { run, ...plan(run, workflow.id, repository, target) };
 }
 
+// Compressed browser Wasm assets can exceed 32 MiB. Bound transport separately
+// from validate.mjs's expanded total, per-file and static-only checks.
+export function selectArtifact(artifacts) {
+    const matching = artifacts.filter(item => item.name === 'documentation-site' && !item.expired);
+    if (matching.length !== 1 || !Number.isSafeInteger(matching[0].size_in_bytes) ||
+        matching[0].size_in_bytes <= 0 || matching[0].size_in_bytes > 64 * 1024 * 1024) {
+        throw new Error('Expected one documentation-site artifact of at most 64 MiB.');
+    }
+    return matching[0];
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
     const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
     const result = currentPlan(process.env.GITHUB_REPOSITORY, event.workflow_run.id);
-    const artifacts = api(process.env.GITHUB_REPOSITORY, `actions/runs/${result.run.id}/artifacts`).artifacts
-        .filter(item => item.name === 'documentation-site' && !item.expired && item.size_in_bytes <= 32 * 1024 * 1024);
-    if (artifacts.length !== 1) throw new Error('Expected one bounded documentation-site artifact.');
-    appendFileSync(process.env.GITHUB_OUTPUT, `run_id=${result.run.id}\nartifact_id=${artifacts[0].id}\nbranch=${result.branch}\nsha=${result.sha}\npr=${result.pr}\n`);
+    const artifact = selectArtifact(api(process.env.GITHUB_REPOSITORY, `actions/runs/${result.run.id}/artifacts`).artifacts);
+    appendFileSync(process.env.GITHUB_OUTPUT, `run_id=${result.run.id}\nartifact_id=${artifact.id}\nbranch=${result.branch}\nsha=${result.sha}\npr=${result.pr}\n`);
 }
