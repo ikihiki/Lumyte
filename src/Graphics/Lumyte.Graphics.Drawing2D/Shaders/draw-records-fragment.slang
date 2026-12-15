@@ -8,6 +8,9 @@
 #ifndef LUMYTE_STROKE_RECORDS
 #define LUMYTE_STROKE_RECORDS 0
 #endif
+#ifndef LUMYTE_IMAGE_OPACITY_RECORDS
+#define LUMYTE_IMAGE_OPACITY_RECORDS 0
+#endif
 #ifndef LUMYTE_SMALL_PAINT_GRAPH
 #define LUMYTE_SMALL_PAINT_GRAPH 0
 #endif
@@ -989,6 +992,41 @@ float4 main(float4 position:SV_Position,nointerpolation uint index:TEXCOORD0):SV
     DrawDirectoryEntry2D root=page.PaintDirectory.Load(min(record.PaintId,page.PaintDirectory.Count-1));
     if(root.Kind==0) return 0;
     float2 origin=floor(position.xy);
+#if LUMYTE_IMAGE_OPACITY_RECORDS
+    // CPU eligibility admits only rectangles and image/solid leaves, optionally
+    // wrapped by one opacity node. Keep graph discovery out of this pipeline.
+    uint outer=clipBits(page,record.ClipId,origin);
+    bool hasOpacity=root.Kind==6;
+    float opacity=1;
+    if(hasOpacity)
+    {
+        float4 cell=numericLoad(page.NumericPayload,root.PayloadOffset16);
+        opacity=cell.y;
+        uint child=asuint(cell.x);
+        root=page.PaintDirectory.Load(min(child,page.PaintDirectory.Count-1));
+    }
+    EvaluationNode image=(EvaluationNode)0;
+    float4 solidColor=0;
+    if(root.Kind==5) image=imageNode(loadImage(page,root.PayloadOffset16/8));
+    else solidColor=numericLoad(page.NumericPayload,root.PayloadOffset16);
+    float4 result=0;
+    [unroll] for(uint sample=0;sample<16;sample++)
+    {
+        if(((outer>>sample)&1)==0) continue;
+        float2 pixel=localPixel(origin+(float2(sample%4,sample/4)+0.5)/4);
+        float2 point=float2(dot(record.InverseX.xyz,float3(pixel,1)),dot(record.InverseY.xyz,float3(pixel,1)));
+        float coverage=record.Kind==9 || (all(point>=record.Shape0.xy) && all(point<record.Shape0.xy+record.Shape0.zw)) ? 1 : 0;
+        float4 color=solidColor;
+        if(root.Kind==5)
+        {
+            float2 texel=float2(dot(image.T0.xyz,float3(pixel,1)),dot(image.T1.xyz,float3(pixel,1)));
+            color=imagePattern(image,texel);
+        }
+        if(hasOpacity) color*=opacity;
+        result+=coverage*color;
+    }
+    return result/16;
+#else
     float4 glyph;
     if(shadeGlyph(record,page,root,origin,glyph)) return glyph;
 #if LUMYTE_GLYPH_RECORDS
@@ -1022,6 +1060,7 @@ float4 main(float4 position:SV_Position,nointerpolation uint index:TEXCOORD0):SV
     return count<=8 ? shadeGraph<8>(record,page,mask,outer,origin,ids,count)
         : count<=16 ? shadeGraph<16>(record,page,mask,outer,origin,ids,count)
         : shadeGraph<256>(record,page,mask,outer,origin,ids,count);
+#endif
 #endif
 #endif
 #endif

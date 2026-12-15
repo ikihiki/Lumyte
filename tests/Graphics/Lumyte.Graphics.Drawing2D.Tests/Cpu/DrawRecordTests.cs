@@ -23,9 +23,9 @@ public sealed partial class DrawRecordTests
     [InlineData(ShaderTarget.Dxil)]
     public void EveryBackendMatchesCanonicalWire(ShaderTarget target)
     {
-        foreach (int mode in new[] { 0, 1, 2, 3, 4, 6, 7, 8, 9, 12, 13 })
+        foreach (int mode in new[] { 0, 1, 2, 3, 4, 6, 7, 8, 9, 12, 13, 15 })
         {
-            string variant = mode switch { 0 => "-basic", 1 => "-mask", 2 => "-image", 4 => "-solid", 6 => "-image-small", 7 => "-image-medium", 8 => "-leaf", 9 => "-stroke", 12 => "-basic-small", 13 => "-basic-medium", _ => string.Empty };
+            string variant = mode switch { 0 => "-basic", 1 => "-mask", 2 => "-image", 4 => "-solid", 6 => "-image-small", 7 => "-image-medium", 8 => "-leaf", 9 => "-stroke", 12 => "-basic-small", 13 => "-basic-medium", 15 => "-image-opacity", _ => string.Empty };
             foreach (string stage in new[] { "vertex", "fragment" })
             {
                 var artifact = ShaderArtifact.LoadEmbedded(typeof(Renderer2D).Assembly, "Lumyte.Drawing2D.draw-records" + variant + "-" + stage + ".lshader");
@@ -50,6 +50,39 @@ public sealed partial class DrawRecordTests
                 }
             }
         }
+    }
+
+    /// <summary>Image opacity eligibility is narrow and retains fallback for graph operations and geometry.</summary>
+    [Fact]
+    public void ImageOpacityPipelineRequiresRectangularLeafPaints()
+    {
+        DrawRecord2D[] records = [new() { Kind = 1, PaintId = 2 }];
+        DrawDirectoryEntry2D[] paints = [default, new(5, 0, 8, 0), new(6, 0, 1, 0)];
+        Vector4[] numeric = [new(BitConverter.UInt32BitsToSingle(1), 0.5f, 0, 0)];
+        Assert.True(DrawRecordResources2D.CanUseImageOpacity(records, paints, numeric));
+        records[0] = records[0] with { Kind = 9 };
+        Assert.True(DrawRecordResources2D.CanUseImageOpacity(records, paints, numeric));
+        records[0] = records[0] with { Kind = 2 };
+        Assert.False(DrawRecordResources2D.CanUseImageOpacity(records, paints, numeric));
+        records[0] = records[0] with { Kind = 1 };
+        paints[1] = paints[1] with { Kind = 6 };
+        Assert.False(DrawRecordResources2D.CanUseImageOpacity(records, paints, numeric));
+        paints[1] = paints[1] with { Kind = 1 };
+        Assert.True(DrawRecordResources2D.CanUseImageOpacity(records, paints, numeric));
+        paints[2] = paints[2] with { Kind = 7 };
+        Assert.False(DrawRecordResources2D.CanUseImageOpacity(records, paints, numeric));
+        Assert.False(DrawRecordResources2D.CanUseImageOpacity([], paints, numeric));
+    }
+
+    /// <summary>The rectangular image/opacity shader does not include graph discovery or evaluator arrays.</summary>
+    [Fact]
+    public void ImageOpacityShaderExcludesGraphTraversal()
+    {
+        ShaderArtifact artifact = DrawingShaders2D.Get("draw-records-image-opacity-fragment");
+        string source = Encoding.UTF8.GetString(artifact.GetTarget(ShaderTarget.Wgsl).Code);
+        Assert.DoesNotContain("reachable", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("shadeGraph", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("array<u32, i32(256)>", source, StringComparison.Ordinal);
     }
 
     /// <summary>Private evaluator specialization changes neither accepted work nor physical allocation boundaries.</summary>
