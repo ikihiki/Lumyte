@@ -1,7 +1,7 @@
 using System.Numerics;
+using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Drawing2D.RenderGraph;
 using Lumyte.Graphics.Vulkan;
-using Lumyte.Graphics.Wgpu;
 using Xunit;
 
 namespace Lumyte.Graphics.Tests;
@@ -15,7 +15,8 @@ public sealed partial class Drawing2DTests
     [GpuFact]
     public async Task VulkanFixedRecordsAsync()
     {
-        using var device = VulkanDevice.Create();
+        IGraphicDevice device = _pixelDevices.Vulkan.Device;
+        using IDisposable pixelScope = _pixelDevices.Vulkan.Enter();
         await CheckFixedRecordsAsync(device);
     }
 
@@ -25,7 +26,8 @@ public sealed partial class Drawing2DTests
     [GpuFact]
     public async Task WgpuFixedRecordsAsync()
     {
-        using var device = WgpuDevice.Create();
+        IGraphicDevice device = _pixelDevices.Wgpu.Device;
+        using IDisposable pixelScope = _pixelDevices.Wgpu.Enter();
         await CheckFixedRecordsAsync(device);
     }
 

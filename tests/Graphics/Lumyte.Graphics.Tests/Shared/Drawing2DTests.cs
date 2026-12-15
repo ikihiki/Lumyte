@@ -97,7 +97,7 @@ public sealed partial class Drawing2DTests
 
     private static async Task CheckGeometryAsync(IGraphicDevice device)
     {
-        using var reuse = new SerialDrawingResources(device);
+        using SerialDrawingResources? reuse = _serialResources.Value is null ? new(device) : null;
         var winding = new PathBuilder2D();
         AddRectangle(winding, 1, 1, 8, 8);
         AddRectangle(winding, 3, 3, 4, 4, reverse: true);
@@ -145,7 +145,7 @@ public sealed partial class Drawing2DTests
 
     private static async Task CheckClipsAsync(IGraphicDevice device)
     {
-        using var reuse = new SerialDrawingResources(device);
+        using SerialDrawingResources? reuse = _serialResources.Value is null ? new(device) : null;
         Vector4[] correlated = await RenderAsync(device, 8, 4, canvas =>
         {
             canvas.ClipRect(new(0.5f, 0, 6, 4));
@@ -178,7 +178,7 @@ public sealed partial class Drawing2DTests
 
     private static async Task CheckGradientsAsync(IGraphicDevice device)
     {
-        using var reuse = new SerialDrawingResources(device);
+        using SerialDrawingResources? reuse = _serialResources.Value is null ? new(device) : null;
         ColorStop2D[] transparentBlueToRed = [new(0, new(0, 0, 1, 0)), new(1, _red)];
         ColorStop2D[] blackToWhite = [new(0, new(0, 0, 0, 1)), new(1, _white)];
         Vector4[] pixels = await RenderAsync(device, 8, 4, canvas =>
@@ -234,7 +234,7 @@ public sealed partial class Drawing2DTests
 
     private static async Task CheckCompositesAsync(IGraphicDevice device)
     {
-        using var reuse = new SerialDrawingResources(device);
+        using SerialDrawingResources? reuse = _serialResources.Value is null ? new(device) : null;
 
         // Source is straight red at alpha 1/2; backdrop is straight blue at alpha 1/4.
         // The W3C blend equation contributes (3/8, 0, 1/8) plus B(Cb,Cs)/8.
@@ -294,7 +294,7 @@ public sealed partial class Drawing2DTests
 
     private static async Task CheckPaintOpacityAsync(IGraphicDevice device)
     {
-        using var reuse = new SerialDrawingResources(device);
+        using SerialDrawingResources? reuse = _serialResources.Value is null ? new(device) : null;
         var svg = Lumyte.Graphics.Svg.SvgDocument2D.Parse(System.Text.Encoding.UTF8.GetBytes("""
             <svg xmlns="http://www.w3.org/2000/svg" width="8" height="3">
             <g opacity=".5"><rect x="1" y="1" width="4" height="2" fill="red"/>
@@ -341,7 +341,7 @@ public sealed partial class Drawing2DTests
 
     private static async Task CheckImagesAsync(IGraphicDevice device)
     {
-        using var reuse = new SerialDrawingResources(device);
+        using SerialDrawingResources? reuse = _serialResources.Value is null ? new(device) : null;
         using IGraphicsTexture atlas = device.CreateTexture(new() { Width = 4, Height = 1, Format = TextureFormat.Rgba8Srgb, Usage = TextureUsage.Sampled | TextureUsage.CopyDestination });
         using IGraphicsTextureView view = atlas.CreateView();
         using IGraphicsSampler sampler = device.CreateSampler(new() { AddressU = AddressMode.ClampToEdge, AddressV = AddressMode.ClampToEdge });
@@ -396,7 +396,7 @@ public sealed partial class Drawing2DTests
 
     private static async Task CheckGlyphRepresentationsAsync(IGraphicDevice device)
     {
-        using var reuse = new SerialDrawingResources(device);
+        using SerialDrawingResources? reuse = _serialResources.Value is null ? new(device) : null;
         using IGraphicsTexture coverage = device.CreateTexture(new() { Width = 3, Height = 1, Format = TextureFormat.R8Unorm, Usage = TextureUsage.Sampled | TextureUsage.CopyDestination });
         using IGraphicsTextureView coverageView = coverage.CreateView();
         using IGraphicsTexture msdf = device.CreateTexture(new() { Width = 2, Height = 1, Format = TextureFormat.Rgba8Unorm, Usage = TextureUsage.Sampled | TextureUsage.CopyDestination });

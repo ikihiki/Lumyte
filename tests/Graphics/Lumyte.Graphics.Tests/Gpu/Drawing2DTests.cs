@@ -1,3 +1,4 @@
+using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Vulkan;
 using Lumyte.Graphics.Wgpu;
 using Xunit;
@@ -13,7 +14,8 @@ public sealed partial class Drawing2DTests
     [GpuFact]
     public async Task VulkanGeometryAndCoverageAsync()
     {
-        using var device = VulkanDevice.Create();
+        IGraphicDevice device = _pixelDevices.Vulkan.Device;
+        using IDisposable pixelScope = _pixelDevices.Vulkan.Enter();
         await CheckGeometryAsync(device);
         await CheckClipsAsync(device);
     }
@@ -24,7 +26,8 @@ public sealed partial class Drawing2DTests
     [GpuFact]
     public async Task WgpuGeometryAndCoverageAsync()
     {
-        using var device = WgpuDevice.Create();
+        IGraphicDevice device = _pixelDevices.Wgpu.Device;
+        using IDisposable pixelScope = _pixelDevices.Wgpu.Enter();
         await CheckGeometryAsync(device);
         await CheckClipsAsync(device);
     }
@@ -35,7 +38,8 @@ public sealed partial class Drawing2DTests
     [GpuFact]
     public async Task VulkanPaintAndCompositeAsync()
     {
-        using var device = VulkanDevice.Create();
+        IGraphicDevice device = _pixelDevices.Vulkan.Device;
+        using IDisposable pixelScope = _pixelDevices.Vulkan.Enter();
         await CheckGradientsAsync(device);
         await CheckCompositesAsync(device);
         await CheckPaintOpacityAsync(device);
@@ -47,7 +51,8 @@ public sealed partial class Drawing2DTests
     [GpuFact]
     public async Task WgpuPaintAndCompositeAsync()
     {
-        using var device = WgpuDevice.Create();
+        IGraphicDevice device = _pixelDevices.Wgpu.Device;
+        using IDisposable pixelScope = _pixelDevices.Wgpu.Enter();
         await CheckGradientsAsync(device);
         await CheckCompositesAsync(device);
         await CheckPaintOpacityAsync(device);
@@ -59,7 +64,8 @@ public sealed partial class Drawing2DTests
     [GpuFact]
     public async Task VulkanImagesAndGlyphRepresentationsAsync()
     {
-        using var device = VulkanDevice.Create();
+        IGraphicDevice device = _pixelDevices.Vulkan.Device;
+        using IDisposable pixelScope = _pixelDevices.Vulkan.Enter();
         await CheckImagesAsync(device);
         await CheckGlyphRepresentationsAsync(device);
     }
@@ -70,7 +76,8 @@ public sealed partial class Drawing2DTests
     [GpuFact]
     public async Task WgpuImagesAndGlyphRepresentationsAsync()
     {
-        using var device = WgpuDevice.Create();
+        IGraphicDevice device = _pixelDevices.Wgpu.Device;
+        using IDisposable pixelScope = _pixelDevices.Wgpu.Enter();
         await CheckImagesAsync(device);
         await CheckGlyphRepresentationsAsync(device);
     }

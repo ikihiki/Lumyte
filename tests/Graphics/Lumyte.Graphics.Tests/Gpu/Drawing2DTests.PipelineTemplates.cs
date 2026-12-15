@@ -1,3 +1,4 @@
+using Lumyte.Graphics.Abstractions;
 using Lumyte.Graphics.Vulkan;
 using Lumyte.Graphics.Wgpu;
 using Xunit;
@@ -13,7 +14,8 @@ public sealed partial class Drawing2DTests
     [GpuFact]
     public async Task VulkanPipelineTemplatesBuiltinFamiliesAsync()
     {
-        using var device = VulkanDevice.Create();
+        IGraphicDevice device = _pixelDevices.Vulkan.Device;
+        using IDisposable pixelScope = _pixelDevices.Vulkan.Enter();
         await CheckPipelineTemplateFamiliesAsync(device);
     }
 
@@ -23,7 +25,8 @@ public sealed partial class Drawing2DTests
     [GpuFact]
     public async Task WgpuPipelineTemplatesBuiltinFamiliesAsync()
     {
-        using var device = WgpuDevice.Create();
+        IGraphicDevice device = _pixelDevices.Wgpu.Device;
+        using IDisposable pixelScope = _pixelDevices.Wgpu.Enter();
         await CheckPipelineTemplateFamiliesAsync(device);
     }
 
