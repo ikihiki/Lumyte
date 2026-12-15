@@ -87,6 +87,15 @@ class ConsolidationTests(unittest.TestCase):
         self.assertIn("'$(NoBuild)' == 'true'", target.get('Condition'))
         self.assertEqual(target.find('Copy').get('SourceFiles'), '$(ProjectDepsFilePath)')
 
+    def test_maps_gpu_runs_once_in_the_full_published_suite(self):
+        steps = self.jobs['gpu-linux-x64']['steps']
+        commands = '\n'.join(step.get('run', '') for step in steps)
+        self.assertNotIn('TestProjectName=Lumyte.Maps.Session.Tests.Gpu', commands)
+        full = next(step['run'] for step in steps if step.get('name') == 'GPU backend and pixel contracts')
+        self.assertIn('-target:Test ', full)
+        self.assertNotIn('TestProjectName=', full)
+        self.assertNotIn('TestFilter=', full)
+
     def test_quality_builds_independently_without_producer_artifacts(self):
         for key in ('quality-linux-x64', 'quality-windows-x64'):
             job = self.jobs[key]

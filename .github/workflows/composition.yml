@@ -472,11 +472,6 @@ jobs:
         path: artifacts/dev-env/mesa-cache
         key: gpu-shaders-v1-ubuntu24-${{ runner.arch }}-${{ steps.gpu-cache.outputs.driver }}-${{ steps.gpu-cache.outputs.packages
           }}-${{ steps.gpu-cache.outputs.source }}
-    - name: Map GPU crash diagnostics before the long graphics suite
-      run: |
-        bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c '        export LUMYTE_GRAPHICS_GPU_TESTS=1
-        source tools/ci/activate-gpu-runtime.sh
-        dotnet msbuild artifacts/test-publish/Gpu/_runner/TestGpu.proj -target:Test -p:TestProjectName=Lumyte.Maps.Session.Tests.Gpu -p:TestResultsRoot=artifacts/test-results/Gpu/maps'
     - name: GPU backend and pixel contracts
       run: |
         bash tools/ci/container/exec-cpu.sh bash -eo pipefail -c 'export LUMYTE_GRAPHICS_GPU_TESTS=1
