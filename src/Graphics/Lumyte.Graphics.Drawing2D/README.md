@@ -130,7 +130,7 @@ validateResourcesにはResourceLease.Value等の有効性検査を接続でき�
 
 Resources連携はLumyte.Resources.Graphics.Drawing2Dを使います。
 
-長方形のsolid/imageと、その単一opacityは、疎なimage metadataを共有する専用record pipelineで評価します。CPUで形状・paintの適格性を検査し、複雑な形状、入れ子のopacity、合成paintは従来の汎用graphへ戻します。clip・image sampling・premultiplied値の計算順序と256命令上限は変更しません。
+長方形のsolid/imageと、その単一opacityは、疎なimage metadataを共有する専用record pipelineで評価します。CPUで形状・paintの適格性を検査します。丸角・円も含む小規模なimage/solidグラフ（opacity・clip・合成、透明zeroを含む8エントリ以内）には別の限定record pipelineを使います。勾配、一般geometry、大きなグラフは従来の汎用graphへ戻します。clip・image sampling・premultiplied値の計算順序と256命令上限は変更しません。
 
 既定fragment shaderは命令数に応じて8・16・256要素の作業配列を使い分けます。単純なshape・paint・clipで256要素を各coverageサンプルに初期化する負荷を避け、既存の256命令上限と4×4サンプルのcoverage評価を維持します。8/9・16/17・256命令はGPU画素テストで検証します。
 AddGraphics2Dで登録し、AcquireRenderer2DAsync→CreateRendererで生成します。

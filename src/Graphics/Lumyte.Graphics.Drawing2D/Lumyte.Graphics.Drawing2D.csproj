@@ -69,6 +69,8 @@
     <SlangShader Include="Shaders/draw-records-fragment.slang" ResourceName="Lumyte.Drawing2D.draw-records-mask-fragment" Stage="fragment" Defines="-DLUMYTE_RECORD_MASKS=1 -DLUMYTE_RECORD_IMAGES=0" />
     <SlangShader Include="Shaders/draw-records-vertex.slang" ResourceName="Lumyte.Drawing2D.draw-records-image-vertex" Stage="vertex" Defines="-DLUMYTE_RECORD_MASKS=0 -DLUMYTE_RECORD_IMAGES=1" />
     <SlangShader Include="Shaders/draw-records-fragment.slang" ResourceName="Lumyte.Drawing2D.draw-records-image-fragment" Stage="fragment" Defines="-DLUMYTE_RECORD_MASKS=0 -DLUMYTE_RECORD_IMAGES=1" />
+    <SlangShader Include="Shaders/draw-records-vertex.slang" ResourceName="Lumyte.Drawing2D.draw-records-image-graph-vertex" Stage="vertex" Defines="-DLUMYTE_RECORD_MASKS=0 -DLUMYTE_RECORD_IMAGES=1" />
+    <SlangShader Include="Shaders/draw-records-fragment.slang" ResourceName="Lumyte.Drawing2D.draw-records-image-graph-fragment" Stage="fragment" Defines="-DLUMYTE_RECORD_MASKS=0 -DLUMYTE_RECORD_IMAGES=1 -DLUMYTE_IMAGE_GRAPH_RECORDS=1" />
     <SlangShader Include="Shaders/draw-records-vertex.slang" ResourceName="Lumyte.Drawing2D.draw-records-image-opacity-vertex" Stage="vertex" Defines="-DLUMYTE_RECORD_MASKS=0 -DLUMYTE_RECORD_IMAGES=1" />
     <SlangShader Include="Shaders/draw-records-fragment.slang" ResourceName="Lumyte.Drawing2D.draw-records-image-opacity-fragment" Stage="fragment" Defines="-DLUMYTE_RECORD_MASKS=0 -DLUMYTE_RECORD_IMAGES=1 -DLUMYTE_IMAGE_OPACITY_RECORDS=1" />
     <SlangShader Include="Shaders/draw-records-vertex.slang" ResourceName="Lumyte.Drawing2D.draw-records-image-small-vertex" Stage="vertex" Defines="-DLUMYTE_RECORD_MASKS=0 -DLUMYTE_RECORD_IMAGES=1" />

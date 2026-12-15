@@ -29,6 +29,7 @@ internal static class DrawRecordAbi2D
             case 7:
             case 10:
             case 15:
+            case 16:
                 Check<DrawImageMetadata2D>(parameters, 64, [0, 16, 32, 48]);
                 break;
             default:

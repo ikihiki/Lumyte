@@ -8,6 +8,9 @@
 #ifndef LUMYTE_STROKE_RECORDS
 #define LUMYTE_STROKE_RECORDS 0
 #endif
+#ifndef LUMYTE_IMAGE_GRAPH_RECORDS
+#define LUMYTE_IMAGE_GRAPH_RECORDS 0
+#endif
 #ifndef LUMYTE_IMAGE_OPACITY_RECORDS
 #define LUMYTE_IMAGE_OPACITY_RECORDS 0
 #endif
@@ -19,7 +22,7 @@
 #endif
 // The CPU-selected variants bound the entire reachable closure, including ID 0.
 // Keep traversal scratch bounded too, not just the evaluated node/value arrays.
-#if LUMYTE_SMALL_PAINT_GRAPH
+#if LUMYTE_SMALL_PAINT_GRAPH || LUMYTE_IMAGE_GRAPH_RECORDS
 #define LUMYTE_CLOSURE_CAPACITY 8
 #elif LUMYTE_MEDIUM_PAINT_GRAPH
 #define LUMYTE_CLOSURE_CAPACITY 16
@@ -641,6 +644,9 @@ float shapeCoverage(DrawRecord2D r,DrawPageMetadata2D page,MaskDescriptor2D mask
         return length(max(q,0))+min(max(q.x,q.y),0)<=radius && all(r.Shape0.zw>0) ? 1 : 0;
     }
     if(r.Kind==3) return distance(p,r.Shape0.xy)<r.Shape0.z ? 1 : 0;
+#if LUMYTE_IMAGE_GRAPH_RECORDS
+    return 0; // CPU eligibility excludes general geometry from this pipeline.
+#else
     EvaluationNode n=(EvaluationNode)0;
     n.First=r.PayloadOffset16; n.Count=r.PayloadCount; n.Mode=r.Mode;
     if(r.Kind==4)
@@ -680,6 +686,7 @@ float shapeCoverage(DrawRecord2D r,DrawPageMetadata2D page,MaskDescriptor2D mask
     if(r.Kind==7) return sample.r;
     float distance=mask.Encoding==0 ? sample.r : max(min(sample.r,sample.g),min(max(sample.r,sample.g),sample.b));
     return saturate(0.5+(distance-0.5)*mask.TextureSizeAndRange.z/max(max(length(dx),length(dy)),1e-8));
+#endif
 }
 uint findId(uint ids[LUMYTE_CLOSURE_CAPACITY],uint count,uint id)
 {
@@ -714,6 +721,10 @@ EvaluationNode paintLeaf(DrawPageMetadata2D page,DrawDirectoryEntry2D entry)
 {
     EvaluationNode n=(EvaluationNode)0;
     uint first=entry.PayloadOffset16;
+#if LUMYTE_IMAGE_GRAPH_RECORDS
+    if(entry.Kind==1) n.A=page.NumericPayload.Load(min(first,page.NumericPayload.Count-1));
+    else if(entry.Kind==5) { n=imageNode(loadImage(page,first/8)); n.Kind=9; }
+#else
     if(entry.Kind==1) n.A=page.NumericPayload.Load(min(first,page.NumericPayload.Count-1));
     else if(entry.Kind>=2 && entry.Kind<=4)
     {
@@ -746,13 +757,18 @@ EvaluationNode paintLeaf(DrawPageMetadata2D page,DrawDirectoryEntry2D entry)
         ImagePaintData2D image=loadImage(page,first/8);
         n=imageNode(image); n.Kind=entry.Kind==5 ? 9 : 15; n.First=image.ChildId;
     }
+#endif
     return n;
 }
 float4 leafValue(EvaluationNode n,float2 pixel,GpuBufferRef<float4> numeric)
 {
     if(n.Kind==0) return n.A;
     float2 p=float2(dot(n.T0.xyz,float3(pixel,1)),dot(n.T1.xyz,float3(pixel,1)));
+#if LUMYTE_IMAGE_GRAPH_RECORDS
+    return imagePattern(n,p);
+#else
     return n.Kind==20 ? imagePattern(n,polylineImageCoordinates(n,p,numeric)) : n.Kind==9 ? imagePattern(n,p) : gradient(n,p,numeric);
+#endif
 }
 bool shadeGlyph(DrawRecord2D record,DrawPageMetadata2D page,DrawDirectoryEntry2D root,float2 origin,out float4 result)
 {
@@ -838,11 +854,13 @@ float4 shadeGraph<let capacity:int>(DrawRecord2D record,DrawPageMetadata2D page,
             if(n.Kind==10) value=values[min(n.First,uint(capacity-1))]*n.A.x;
             else if(n.Kind==12) value=composite(values[min(n.First,uint(capacity-1))],values[min(n.Count,uint(capacity-1))],n.Mode);
             else if(n.Kind==18) value=((n.Mode>>sample)&1)!=0 ? values[min(n.First,uint(capacity-1))] : float4(0);
+#if !LUMYTE_IMAGE_GRAPH_RECORDS
             else if(n.Kind==15)
             {
                 float2 p=float2(dot(n.T0.xyz,float3(pixel,1)),dot(n.T1.xyz,float3(pixel,1)));
                 value=values[min(n.First,uint(capacity-1))]*distanceFieldCoverage(n,p);
             }
+#endif
             else value=leafValue(n,pixel,page.NumericPayload);
             values[at]=value;
         }
@@ -992,7 +1010,14 @@ float4 main(float4 position:SV_Position,nointerpolation uint index:TEXCOORD0):SV
     DrawDirectoryEntry2D root=page.PaintDirectory.Load(min(record.PaintId,page.PaintDirectory.Count-1));
     if(root.Kind==0) return 0;
     float2 origin=floor(position.xy);
-#if LUMYTE_IMAGE_OPACITY_RECORDS
+#if LUMYTE_IMAGE_GRAPH_RECORDS
+    uint outer=clipBits(page,record.ClipId,origin);
+    if(outer==0) return 0;
+    MaskDescriptor2D mask=(MaskDescriptor2D)0;
+    uint ids[LUMYTE_CLOSURE_CAPACITY];
+    uint count=reachable(page,record.PaintId,ids);
+    return shadeGraph<8>(record,page,mask,outer,origin,ids,count);
+#elif LUMYTE_IMAGE_OPACITY_RECORDS
     // CPU eligibility admits only rectangles and image/solid leaves, optionally
     // wrapped by one opacity node. Keep graph discovery out of this pipeline.
     uint outer=clipBits(page,record.ClipId,origin);
