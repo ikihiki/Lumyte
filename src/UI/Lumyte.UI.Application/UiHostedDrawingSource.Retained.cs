@@ -61,7 +61,16 @@ internal sealed partial class UiHostedDrawingSource
                     DrawingSceneClip2D[] clips = [new(presentation.DrawingClipPath!, FillRule2D.NonZero, scale),
                         .. entry.Clips.Select(clip => clip with { Transform = clip.Transform * placement })];
                     Matrix3x2 transform = entry.Transform * placement;
-                    entries.Add(entry with { Transform = transform, Clips = clips });
+                    entries.Add(entry with
+                    {
+                        Transform = transform,
+                        Clips = clips,
+                        CameraTransform = entry.CameraTransform is { } camera ? camera * placement : null,
+                        ViewportTransform = entry.ViewportTransform is { } viewport ? viewport * placement : null,
+                        FixedGeometryClips = entry.FixedGeometryClips is { } fixedClips
+                            ? [new(presentation.DrawingClipPath!, FillRule2D.NonZero, scale), .. fixedClips.Select(clip => clip with { Transform = clip.Transform * placement })]
+                            : null,
+                    });
                     if (entry.Visible && presentation.Drawing.ImageLayers.TryGetValue(entry.Node, out IUiImageLayerSource? layer))
                     {
                         _current.Layers.Add(new(layer, entries.Count, transform, LayerClip(clips)));

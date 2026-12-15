@@ -13,7 +13,6 @@ public sealed partial class SiteBuilderTests
     public void LinksAreRewrittenWithoutChangingCode()
     {
         string root = Path.GetFullPath(".");
-        Assert.Equal("/features/ui/charts/line-chart/", SiteBuilder.RewriteLink("features/ui/charts/line-chart.md", "docs/README.md", root, Commit));
         Assert.Equal("/features/signals/", SiteBuilder.RewriteLink("features/signals/README.md", "docs/README.md", root, Commit));
         Assert.Equal("https://github.com/ikihiki/Lumyte/blob/" + Commit + "/src/Core/Lumyte.Signals/README.md#api", SiteBuilder.RewriteLink("../../../src/Core/Lumyte.Signals/README.md#api", "docs/features/signals/README.md", root, Commit));
         const string Source = "// [Signals](features/signals/README.md)\nvar text = \"<script> & \\\"quoted\\\"\";";
@@ -21,6 +20,27 @@ public sealed partial class SiteBuilderTests
         string code = Regex.Match(html, "<code[^>]*>(.*?)</code>", RegexOptions.Singleline).Groups[1].Value;
         string decoded = WebUtility.HtmlDecode(Regex.Replace(code, "<[^>]+>", string.Empty));
         Assert.Equal(Source, decoded.TrimEnd('\n', '\r'));
+    }
+
+    /// <summary>Feature links are discovered from an explicit fixture, not the process working directory.</summary>
+    [Fact]
+    public void ChartLinksUseDiscoveredPages()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "lumyte-chart-links-" + Guid.NewGuid().ToString("N"));
+        string directory = Path.Combine(root, "docs/features/ui/charts");
+        try
+        {
+            Directory.CreateDirectory(directory);
+            string page = Path.Combine(directory, "line-chart.md");
+            File.WriteAllText(page, "# Chart");
+            Assert.Equal("/features/ui/charts/line-chart/", SiteBuilder.RewriteLink("features/ui/charts/line-chart.md", "docs/README.md", root, Commit));
+            File.Delete(page);
+            Assert.Equal("https://github.com/ikihiki/Lumyte/blob/" + Commit + "/docs/features/ui/charts/line-chart.md", SiteBuilder.RewriteLink("features/ui/charts/line-chart.md", "docs/README.md", root, Commit));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
     }
 
     /// <summary>Unknown raw HTML is never trusted, while drawing markers produce fixed host URLs.</summary>

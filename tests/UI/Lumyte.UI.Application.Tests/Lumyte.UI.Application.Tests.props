@@ -14,6 +14,7 @@
     <ProjectReference Include="../../../src/UI/Lumyte.UI.Application.Diagnostics/Lumyte.UI.Application.Diagnostics.csproj" />
     <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Wgpu/Lumyte.Graphics.Wgpu.csproj" />
     <ProjectReference Include="../../../src/UI/Lumyte.UI.Media/Lumyte.UI.Media.csproj" />
+    <ProjectReference Include="../../../src/UI/Lumyte.UI.Charts/Lumyte.UI.Charts.csproj" />
     <ProjectReference Include="../../../src/UI/Lumyte.UI.TextEditing.Parley/Lumyte.UI.TextEditing.Parley.csproj" />
     <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Drawing2D.RenderGraph/Lumyte.Graphics.Drawing2D.RenderGraph.csproj" />
     <ProjectReference Include="../../../src/Graphics/Lumyte.Graphics.Pipelines/Lumyte.Graphics.Pipelines.csproj" />

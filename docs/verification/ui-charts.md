@@ -62,3 +62,25 @@ GPU 画素検証、全 solution 回帰と負荷試験は未実施。
 - Markdown lint：501ファイル、指摘なし。
 - 競合マーカーなし。確認したsolution／project参照の欠落なし。
 - Browser／GPU表示と全solutionの回帰検証は、この統合では再実施していない。
+
+## CI・レビュー対応
+
+CIの失敗は、公開済み成果物から実行する際の作業ディレクトリー依存のリンク検査と、チャート3例追加前のRunner件数を期待していた検査を修正した。
+リンク検査は独立した一時fixtureで存在・不存在の両方を検査し、Runnerは65 IDとチャート3 IDを検査する。
+
+レビューの数値・配置指摘には次で対応した。
+
+- 大きな有限値の境界交点は、必要な線分だけ厳密な整数比で計算する。1e20／1e40の垂直・水平・斜め・逆順、範囲外と上端近傍を検査した。
+- Sceneへ安全に射影できない場合は、通常描画と同じクリップ済み線分へ切り替える。pan、通常データへの復帰、極小範囲で倍率がoverflowする場合のリサイズ、X/Yサイズが大きく異なる場合も検査した。準備完了前にcache keyを公開しない。
+- hosted bridgeでCameraTransform／ViewportTransform／FixedGeometryClipsにもplacementを反映し、window clipを固定クリップへ含める。
+
+ローカル検証結果：
+
+- チャートCPU：22件成功。
+- Documentation CPU：67件成功。リンク2件はリポジトリー外の`/tmp`を作業ディレクトリーとするvstestでも成功。
+- Documentation Integration：32件成功。
+- hosted retained CPU：17件成功。
+- WgpuHostedRetainedMatchesDirectPixelsAsync：1件成功、skipなし。GPUとIntegrationの両方を有効にし、移動・拡大・window clipのあるチャートを通常描画と画素単位で比較した。
+- Markdown lint：501ファイル、指摘なし。
+
+ローカルの対象検証とGitHubの全CIは区別する。Browserの対話画面と全solutionの再検証はローカルでは行っていない。

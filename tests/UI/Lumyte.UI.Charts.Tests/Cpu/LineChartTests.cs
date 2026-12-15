@@ -249,5 +249,93 @@ public sealed class LineChartTests
         Assert.All(((IDrawingSceneSource2D)empty).Entries, e => Assert.Equal(0, e.Content.Count));
     }
 
+    /// <summary>Exact clipping preserves intersections even when floating entry and exit parameters coincide.</summary>
+    /// <param name="magnitude">Finite data magnitude relative to the viewport.</param>
+    [Theory]
+    [InlineData(1e20)]
+    [InlineData(1e40)]
+    public void LargeFiniteEdgesPreserveBoundaries(double magnitude)
+    {
+        ChartSegment vertical = Assert.Single(LineChartGeometry.Build(Make([new(5, -magnitude), new(5, magnitude)]), _bounds));
+        Assert.Equal(new Vector2(0.5f, 1), vertical.Start);
+        Assert.Equal(new Vector2(0.5f, 0), vertical.End);
+        ChartSegment horizontal = Assert.Single(LineChartGeometry.Build(Make([new(-magnitude, 5), new(magnitude, 5)]), _bounds));
+        Assert.Equal(new Vector2(0, 0.5f), horizontal.Start);
+        Assert.Equal(new Vector2(1, 0.5f), horizontal.End);
+        ChartSegment diagonal = Assert.Single(LineChartGeometry.Build(Make([new(-magnitude, -magnitude), new(magnitude, magnitude)]), _bounds));
+        Assert.Equal(new Vector2(0, 1), diagonal.Start);
+        Assert.Equal(new Vector2(1, 0), diagonal.End);
+        ChartSegment reverse = Assert.Single(LineChartGeometry.Build(Make([new(5, magnitude), new(5, -magnitude)]), _bounds));
+        Assert.Equal(vertical.End, reverse.Start);
+        Assert.Equal(vertical.Start, reverse.End);
+        Assert.Empty(LineChartGeometry.Build(Make([new(-magnitude, 20), new(magnitude, 20)]), _bounds));
+        double nearTop = Math.BitDecrement(10d);
+        ChartSegment nearBoundary = Assert.Single(LineChartGeometry.Build(Make([new(0, nearTop), new(magnitude, nearTop)]), _bounds));
+        Assert.Equal(new Vector2(0, (float)((10 - nearTop) / 10)), nearBoundary.Start);
+    }
+
+    /// <summary>Already accepted remote endpoints render through the scene, including subsequent pan and recovery.</summary>
+    [Fact]
+    public void RemoteEndpointsUseClippedSceneFallback()
+    {
+        var range = Signal.Create(_bounds);
+        var data = Signal.Create<IReadOnlyList<ChartSeries>>(new[] { Make([new(0, 5), new(1e40, 5)]) });
+        using var surface = new UiSurface(LineChart(viewport: range, series: data, width: 200, height: 100));
+        surface.SetViewport(new(200, 100));
+        using UiDrawingScene2D adapter = surface.CreateDrawingScene();
+        foreach (ChartViewport viewport in new[] { _bounds, new ChartViewport(30, 40, 0, 10) })
+        {
+            range.Value = viewport;
+            adapter.Update();
+            using DrawingSnapshot2D snapshot = adapter.Scene.CaptureSnapshot();
+            DrawingSceneEntry2D entry = Assert.Single(((IDrawingSceneSource2D)snapshot).Entries, e => e.Content.Count > 0);
+            DrawLineCommand2D line = Assert.IsType<DrawLineCommand2D>(Assert.Single(entry.Content.Commands));
+            Assert.True(entry.Visible);
+            Assert.Equal(new Vector2(0, 50), line.Start);
+            Assert.Equal(new Vector2(200, 50), line.End);
+        }
+
+        data.Value = new[] { Make([new(30, 0), new(40, 10)]) };
+        adapter.Update();
+        adapter.Update();
+        Assert.Equal(0, adapter.LastRecordingCount);
+    }
+
+    /// <summary>Finite normalized geometry remains supported when pixel scale itself overflows, including resize.</summary>
+    [Fact]
+    public void ClippedSceneFallbackTracksSizeWhenScaleOverflows()
+    {
+        var range = new ChartViewport(0, double.Epsilon, 0, 1);
+        ChartSeries series = Make([new(0, 0), new(double.Epsilon, 1)]);
+        using var surface = new UiSurface(LineChart(viewport: range, series: new[] { series }, width: 200, height: 100));
+        surface.SetViewport(new(200, 100));
+        using UiDrawingScene2D adapter = surface.CreateDrawingScene();
+        foreach (float width in new[] { 200f, 300f })
+        {
+            surface.SetViewport(new(width, 100));
+            adapter.Update();
+            using DrawingSnapshot2D snapshot = adapter.Scene.CaptureSnapshot();
+            DrawingSceneEntry2D entry = Assert.Single(((IDrawingSceneSource2D)snapshot).Entries, e => e.Content.Count > 0);
+            DrawLineCommand2D line = Assert.IsType<DrawLineCommand2D>(Assert.Single(entry.Content.Commands));
+            Assert.Equal(new Vector2(width, 0), line.End);
+        }
+    }
+
+    /// <summary>A large horizontal extent must not hide unsafe vertical projection precision.</summary>
+    [Fact]
+    public void SceneFallbackChecksAxesIndependently()
+    {
+        ChartSeries series = Make([new(5, -1e10), new(5, 1e10)]);
+        using var surface = new UiSurface(LineChart(viewport: _bounds, series: new[] { series }));
+        surface.SetViewport(new(1_000_000, 100));
+        using UiDrawingScene2D adapter = surface.CreateDrawingScene();
+        adapter.Update();
+        using DrawingSnapshot2D snapshot = adapter.Scene.CaptureSnapshot();
+        DrawingSceneEntry2D entry = Assert.Single(((IDrawingSceneSource2D)snapshot).Entries, e => e.Content.Count > 0);
+        DrawLineCommand2D line = Assert.IsType<DrawLineCommand2D>(Assert.Single(entry.Content.Commands));
+        Assert.Equal(new Vector2(500_000, 100), line.Start);
+        Assert.Equal(new Vector2(500_000, 0), line.End);
+    }
+
     private static ChartSeries Make(ChartPoint[] points) => new("curve", "Curve", points, new(0.2f, 0.6f, 1, 1));
 }

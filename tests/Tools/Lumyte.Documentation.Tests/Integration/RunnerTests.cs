@@ -16,7 +16,12 @@ public sealed partial class RunnerTests
         Assert.Empty(error);
         string[] ids = output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(SampleProgramCatalog.Keys, ids);
-        Assert.Equal(62, ids.Length);
+        Assert.Equal(65, ids.Length);
+        foreach (string chart in new[] { "first-line", "gaps-and-order", "shared-dashboard" })
+        {
+            Assert.Contains("features/ui/charts/line-chart.md#" + chart, ids);
+        }
+
         Assert.Equal(ids.Length, ids.Distinct(StringComparer.Ordinal).Count());
         Assert.Contains("features/ui/data-grid.md#workflow", ids);
         Assert.Contains("features/maps/browser.md#workflow", ids);

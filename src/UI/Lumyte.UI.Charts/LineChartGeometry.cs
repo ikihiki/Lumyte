@@ -36,6 +36,16 @@ public static class LineChartGeometry
                 throw new ArgumentOutOfRangeException(nameof(series), "Projection exceeds finite arithmetic.");
             }
 
+            if (Math.Max(Math.Max(Math.Abs(x0), Math.Abs(x1)), Math.Max(Math.Abs(y0), Math.Abs(y1))) > 1_048_576)
+            {
+                if (ExactChartClipping.Build(a, b, viewport) is { } exact)
+                {
+                    result.Add(exact);
+                }
+
+                continue;
+            }
+
             double lo = 0;
             double hi = 1;
             if (Clip(-dx, x0, ref lo, ref hi) && Clip(dx, 1 - x0, ref lo, ref hi)
