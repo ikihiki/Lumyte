@@ -81,7 +81,7 @@
     <SlangShader Include="Shaders/draw-records-fragment.slang" ResourceName="Lumyte.Drawing2D.draw-records-solid-fragment" Stage="fragment" Defines="-DLUMYTE_SIMPLE_RECORDS=1 -DLUMYTE_RECORD_MASKS=0 -DLUMYTE_RECORD_IMAGES=0" />
     <SlangShader Include="Shaders/drawing-vertex.slang" ResourceName="Lumyte.Drawing2D.drawing-vertex" Stage="vertex" />
     <SlangShader Include="Shaders/drawing-fragment.slang" ResourceName="Lumyte.Drawing2D.drawing-fragment" Stage="fragment" />
-    <SlangShader Include="Shaders/drawing-fragment.slang" ResourceName="Lumyte.Drawing2D.drawing-small-fragment" Stage="fragment" Defines="-DLUMYTE_DRAWING_CAPACITY=8" />
+    <SlangShader Include="Shaders/drawing-fragment.slang" ResourceName="Lumyte.Drawing2D.drawing-small-fragment" Stage="fragment" Defines="-DLUMYTE_DRAWING_CAPACITY=8 -DLUMYTE_CLIP_ONLY=1" />
     <SlangShader Include="Shaders/rectangles-vertex.slang" ResourceName="Lumyte.Drawing2D.rectangles-vertex" Stage="vertex" />
     <SlangShader Include="Shaders/rectangles-fragment.slang" ResourceName="Lumyte.Drawing2D.rectangles-fragment" Stage="fragment" />
   </ItemGroup>

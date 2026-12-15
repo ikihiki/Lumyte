@@ -15,11 +15,13 @@ public sealed partial class SharedDrawingResourceTests
     {
         var device = new ProfilingDevice();
         using var resources = new DrawingPipelineResources2D(device);
-        IGraphicsPipeline compact = resources.CompositePipeline(8);
-        Assert.Same(compact, resources.CompositePipeline(1));
+        IGraphicsPipeline compact = resources.CompositePipeline(new DrawingInstruction[8]);
+        Assert.Same(compact, resources.CompositePipeline(new DrawingInstruction[1]));
         Assert.Same(DrawingShaders2D.Get("drawing-small-fragment"), compact.Desc.FragmentShader!.Artifact);
-        Assert.Same(resources.RootPipeline, resources.CompositePipeline(9));
-        Assert.Same(resources.RootPipeline, resources.CompositePipeline(256));
+        Assert.Same(resources.RootPipeline, resources.CompositePipeline(new DrawingInstruction[9]));
+        Assert.Same(resources.RootPipeline, resources.CompositePipeline(new DrawingInstruction[256]));
+        Assert.Same(resources.RootPipeline, resources.CompositePipeline([new() { Kind = 9 }]));
+        Assert.Same(resources.RootPipeline, resources.CompositePipeline([]));
         Assert.Equal(0, device.DisposedPipelines);
         resources.Dispose();
         Assert.Equal(device.Pipelines.Count, device.DisposedPipelines);

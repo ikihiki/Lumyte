@@ -101,7 +101,7 @@ internal sealed class PreparedGraphGpuBatch2D : IPreparedGraphCommandBatch2D
         var program = new DrawingProgram2D(resources, _context.Target);
         uint root = program.CompileClip(clip);
         program.ValidateFiniteData();
-        if (program.Instructions.Count <= 8 && _context.ResourceState.Records() is { } records)
+        if (DrawingShaders2D.IsCompactComposite(program.Instructions) && _context.ResourceState.Records() is { } records)
         {
             _pipeline = records.GetPipeline(14);
             _artifact = _pipeline.Desc.FragmentShader!.Artifact;

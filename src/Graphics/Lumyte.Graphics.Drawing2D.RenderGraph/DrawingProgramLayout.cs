@@ -106,7 +106,7 @@ internal sealed class DrawingProgramLayout
             resources.Add(new DrawingStageResource<IGraphicsTexture>(resources.Count, $"drawing2d.image-{resources.Count - 1}", GraphicsResourceDescriptor.Texture(image.Texture)));
         }
 
-        ShaderArtifact artifact = composite.Instructions.Length <= 8 ? DrawingShaders2D.Get("drawing-small-fragment") : DrawingShaders2D.Fragment;
+        ShaderArtifact artifact = DrawingShaders2D.IsCompactComposite(composite.Instructions) ? DrawingShaders2D.Get("drawing-small-fragment") : DrawingShaders2D.Fragment;
         int instructionsUpload = resources.Count;
         resources.Add(new DrawingStageResource<IGraphicsShaderDataBuffer<DrawingInstruction>>(instructionsUpload, "drawing2d.instructions.upload", GraphicsResourceDescriptor.ShaderData<DrawingInstruction>(artifact, (ulong)composite.Instructions.Length, MemoryPreference.Upload)));
         CompositeInstructions = resources.Count;

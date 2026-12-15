@@ -250,6 +250,26 @@ float4 evaluate<let capacity : int>(float2 pixel)
         DrawingInstruction n=arguments.Instructions.Load(min(i,arguments.Instructions.Count-1));
         float2 p=float2(dot(n.T0.xyz,float3(pixel,1)),dot(n.T1.xyz,float3(pixel,1)));
         float4 value=0;
+#if defined(LUMYTE_CLIP_ONLY)
+        if(n.Kind==0) value=n.A;
+        else if(n.Kind==16)
+        {
+            float2 sampleIndex=floor(pixel*4);
+            value=all(sampleIndex>=n.A.xy) && all(sampleIndex<n.A.zw) ? values[n.First] : float4(0);
+        }
+        else if(n.Kind==17)
+        {
+            int2 point=int2(floor(pixel))-int2(n.A.xy);
+            if(all(point>=0) && all(point<int2(n.A.zw)))
+            {
+                uint index=uint(point.y)*uint(n.A.z)+uint(point.x);
+                float4 packed=arguments.Data.Load(min(n.Count+index/4,arguments.Data.Count-1));
+                uint bits=uint(packed[index%4]);
+                uint2 sub=uint2(floor(frac(pixel)*4));
+                value=((bits>>(sub.y*4+sub.x))&1)!=0 ? values[n.First] : float4(0);
+            }
+        }
+#else
         if(n.Kind==0) value=n.A;
         else if(n.Kind==1) value=all(p>=n.A.xy) && all(p<n.A.xy+n.A.zw) ? 1 : 0;
         else if(n.Kind==2)
@@ -371,6 +391,7 @@ float4 evaluate<let capacity : int>(float2 pixel)
                 value=((bits>>(sub.y*4+sub.x))&1)!=0 ? values[n.First] : float4(0);
             }
         }
+#endif
         values[i]=value;
     }
     return values[arguments.Root];
