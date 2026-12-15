@@ -22,7 +22,7 @@ docker run --rm --network none -v "$out:/workspace" -w /workspace "$image" bash 
     source tools/setup/environment.sh
     /opt/lumyte/dev-env/mise-bin/mise trust /workspace/mise.toml
     source tools/setup/activate.sh
-    dotnet run --project build -c Release -p:UseSharedCompilation=false -- --target Compile --project tests/Core/Lumyte.Memory.Tests --host-only
+    dotnet run --project build -c Release -p:UseSharedCompilation=false -- --target Compile --project tests/Core/Lumyte.Memory.Tests/Lumyte.Memory.Tests.csproj --host-only
     case "$(uname -m)" in aarch64) rid=linux-arm64 ;; x86_64) rid=linux-x64 ;; *) exit 2 ;; esac
     python3 tools/ci/prebuilt.py create /workspace/dependency-delta.tar.gz --rid "$rid" --configuration Release --sdk "$(dotnet --version)" --nuget-root "$NUGET_PACKAGES" --nuget-base-manifest /opt/lumyte/nuget-base.json
     python3 - <<"PY"
@@ -36,7 +36,7 @@ PY
     find src tests build -type d \( -name bin -o -name obj \) -prune -exec rm -rf {} +
     python3 tools/ci/prebuilt.py extract /workspace/dependency-delta.tar.gz --rid "$rid" --configuration Release --sdk "$(dotnet --version)" --nuget-root "$NUGET_PACKAGES"
     export LUMYTE_PREBUILT_CONSUMER=1
-    dotnet run --project build -c Release --no-build --no-restore -- --target Test --project tests/Core/Lumyte.Memory.Tests --no-build --no-restore
+    dotnet run --project build -c Release --no-build --no-restore -- --target Test --project tests/Core/Lumyte.Memory.Tests/Lumyte.Memory.Tests.csproj --no-build --no-restore
     for manifest in native/*/Cargo.toml; do
         cargo +1.99.1 fetch --offline --locked --manifest-path "$manifest"
     done

@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { plan } from './plan.mjs';
+import { currentPlan, plan } from './plan.mjs';
 import { validate } from './validate.mjs';
 const repo = 'ikihiki/Lumyte', sha = 'a'.repeat(40);
 const run = { workflow_id: 1, path: '.github/workflows/documentation-site.yml', status: 'completed', conclusion: 'success', head_repository: { full_name: repo }, head_sha: sha, head_branch: 'example', event: 'pull_request' };
@@ -60,4 +60,21 @@ test('DocFX theme assets are accepted without weakening script policy', async ()
         assert.match(policy, /font-src 'self'/u);
         assert.doesNotMatch(policy, /script-src[^;]*'unsafe-inline'/u);
     } finally { await rm(directory, {recursive: true, force: true}); }
+});
+
+test('main freshness check uses bounded ref metadata, never commit patches', () => {
+    const mainRun = { ...run, event: 'push', head_branch: 'main' };
+    const endpoints = [];
+    const request = (repository, endpoint) => {
+        assert.equal(repository, repo);
+        endpoints.push(endpoint);
+        if (endpoint === 'actions/runs/123') return mainRun;
+        if (endpoint === 'actions/workflows/documentation-site.yml') return { id: 1 };
+        if (endpoint === 'git/ref/heads/main') return { object: { sha } };
+        throw new Error('Unexpected endpoint: ' + endpoint);
+    };
+    assert.equal(currentPlan(repo, 123, request).sha, sha);
+    assert.deepEqual(endpoints, ['actions/runs/123', 'actions/workflows/documentation-site.yml', 'git/ref/heads/main']);
+    assert.throws(() => currentPlan(repo, 123, (repository, endpoint) =>
+        endpoint === 'git/ref/heads/main' ? { object: { sha: 'b'.repeat(40) } } : request(repository, endpoint)), /stale/u);
 });

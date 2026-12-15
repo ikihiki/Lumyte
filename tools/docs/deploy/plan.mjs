@@ -25,18 +25,20 @@ export function api(repository, endpoint) {
     return JSON.parse(execFileSync('gh', ['api', `repos/${repository}/${endpoint}`], { encoding: 'utf8' }));
 }
 
-export function currentPlan(repository, runId) {
+export function currentPlan(repository, runId, request = api) {
     if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u.test(repository) || !/^\d+$/u.test(String(runId))) throw new Error('Invalid run identity.');
-    const run = api(repository, `actions/runs/${runId}`);
-    const workflow = api(repository, 'actions/workflows/documentation-site.yml');
+    const run = request(repository, `actions/runs/${runId}`);
+    const workflow = request(repository, 'actions/workflows/documentation-site.yml');
     let target;
     if (run.event === 'pull_request') {
-        const pulls = api(repository, `pulls?state=open&base=main&head=${encodeURIComponent(repository.split('/')[0] + ':' + run.head_branch)}`);
+        const pulls = request(repository, `pulls?state=open&base=main&head=${encodeURIComponent(repository.split('/')[0] + ':' + run.head_branch)}`);
         const matching = pulls.filter(pr => pr.head?.sha === run.head_sha);
         if (matching.length !== 1) throw new Error('No unique current same-repository PR for this build.');
         [target] = matching;
     } else {
-        target = api(repository, 'commits/main');
+        // A commit response includes patches and can exceed execFileSync's buffer.
+        // The ref endpoint returns only bounded metadata, including the current SHA.
+        target = { sha: request(repository, 'git/ref/heads/main').object.sha };
     }
     return { run, ...plan(run, workflow.id, repository, target) };
 }
