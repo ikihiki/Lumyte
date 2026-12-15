@@ -40,6 +40,7 @@ public sealed partial class MapSession : IAsyncDisposable
         if (tiles.SchemaId != style.SchemaId || options.MaxPendingTiles <= 0 || options.MaxInFlightTiles <= 0
             || options.MaxCompletedTiles <= 0 || options.MaxPublicationsPerAdvance <= 0 || options.MaxRecordingCpuBytes <= 0
             || options.MaxRetainedDrawingCpuBytes < 0 || options.MaxResidentCpuBytes < tiles.LoadProfile.MaxReservationBytesPerTile
+            || options.MaxOpacityLayers is < 1 or > 64 || options.MaxOpacityLayerLogicalPixels is < 1 or > 16777216
             || fixedTiles.Count > options.MaxPendingTiles || options.MaxLabelCandidates is < 1 or > 65536
             || options.MaxLabels < 1 || options.MaxLabels > options.MaxLabelCandidates)
         {
@@ -411,11 +412,12 @@ public sealed partial class MapSession : IAsyncDisposable
 
     private static void ValidateStyleLayers(MapStyle style)
     {
-        if (style.Layers.Any(layer => style.SchemaId switch
+        if (style.Layers.Any(layer => !layer.IsBackground && style.SchemaId switch
         {
-            MapTileSchemaIds.OpenMapTilesCartography => layer.SourceLayer is not ("transportation" or "building" or "water" or "landcover" or "landuse" or "park" or "waterway" or "boundary" or "place" or "poi" or "transportation_name" or "water_name"),
+            MapTileSchemaIds.OpenMapTilesCartography => layer.SourceLayer is not ("transportation" or "building" or "water" or "landcover" or "landuse" or "park" or "waterway" or "boundary" or "place" or "poi" or "transportation_name" or "water_name"
+                or "housenumber" or "aerodrome_label" or "aeroway" or "mountain_peak"),
             MapTileSchemaIds.OpenMapTilesBaseGeometry => layer.SourceLayer is not ("transportation" or "water" or "building"),
-            _ => layer.SourceLayer is not ("roads" or "water" or "buildings" or "poi" or "railways" or "waterways" or "landuse" or "landcover" or "parks" or "boundaries" or "aeroways"),
+            _ => false,
         }))
         {
             throw new ArgumentException("Style layers must belong to the explicitly selected schema.", nameof(style));

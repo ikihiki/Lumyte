@@ -7,6 +7,9 @@ namespace Lumyte.Graphics.Drawing2D;
 /// <param name="Clip">The intersection of captured geometric clips.</param>
 public sealed record DrawingState2D(Matrix3x2 Transform, ClipStack2D Clip)
 {
+    /// <summary>Gets a value indicating whether FillPath integrates shape coverage across subpixel samples; clips and paints retain their own sampling.</summary>
+    public bool PathAntialias { get; init; } = true;
+
     /// <summary>Gets an optional stable logical identity for progressive preparation; it does not alter drawing semantics.</summary>
     public object? PreparationGroup { get; init; }
 

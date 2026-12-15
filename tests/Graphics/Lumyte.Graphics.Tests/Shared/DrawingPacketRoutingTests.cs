@@ -74,7 +74,7 @@ public sealed partial class DrawingPacketRoutingTests
             var canvas = new Canvas2D();
             canvas.Begin();
             var pattern = new ImagePattern2D { View = _view, Source = new(0, 0, 4, 4), PatternToLocal = Matrix3x2.Identity };
-            canvas.FillRect(new(0, 0, 4, 4), PaintGraph2D.DistanceField(pattern, 4, PaintGraph2D.Solid(new(1, 0, 0, 0.5f)), DistanceFieldMode2D.Mtsdf, new() { Sampler = _sampler, ImmutableContent = true }));
+            canvas.FillRect(new(0, 0, 4, 4), PaintGraph2D.DistanceField(pattern, 4, PaintGraph2D.Solid(new(1, 0, 0, 0.5f)), DistanceFieldMode2D.Mtsdf, new DistanceFieldDrawOptions2D() { Sampler = _sampler, ImmutableContent = true }));
             return canvas.End();
         }
 

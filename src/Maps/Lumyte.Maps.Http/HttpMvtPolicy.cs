@@ -100,8 +100,11 @@ public sealed class HttpMvtPolicy
     // native networking/TLS runtime internals are not claimed as process-wide bounded memory.
     internal long BufferReservation => MaxExpandedBytes + 1L + 33562624;
 
-    internal void Validate(Uri uri)
+    /// <summary>Validates a target against the immutable origin/directory scope without opening a request.</summary>
+    /// <param name="uri">Absolute target with no credentials, query, fragment or encoded path.</param>
+    public void Validate(Uri uri)
     {
+        ArgumentNullException.ThrowIfNull(uri);
         if (!uri.IsAbsoluteUri || uri.Scheme != Scope.Scheme || uri.IdnHost != Scope.IdnHost || uri.Port != Scope.Port || uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0 || !uri.AbsolutePath.StartsWith(Scope.AbsolutePath, StringComparison.Ordinal) || uri.AbsolutePath.Contains('%') || uri.OriginalString.Contains('\\'))
         {
             throw new InvalidOperationException("HTTP target is outside the registered scope.");

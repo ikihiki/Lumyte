@@ -29,7 +29,7 @@ public sealed partial class MapTileLabelCatalogTests
         Assert.True(first.Layers[0].Label!.TryGet(point, out TextLayout2D? layout, out long plain));
         Assert.True(first.Layers[1].Label!.TryGet(point, out TextLayout2D? same, out long outlined));
         Assert.Same(layout, same);
-        Assert.Equal(2048 + 1024 + (outline.Path.Segments.Count * 192L), plain);
+        Assert.Equal(2048 + 1056 + (outline.Path.Segments.Count * 192L), plain);
         Assert.Equal(2048 + ((plain - 2048) * 2), outlined);
         Assert.True(first.Layers[1].Label!.ContainsLayout(layout!));
         Assert.False(second.Layers[0].Label!.ContainsLayout(layout!));

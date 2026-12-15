@@ -8,4 +8,7 @@ public enum DistanceFieldMode2D
 
     /// <summary>Uses RGB for sharp fill and blends towards the alpha true-distance channel when minifying.</summary>
     Mtsdf,
+
+    /// <summary>Uses a single signed-distance value stored in alpha, ignoring RGB.</summary>
+    Alpha,
 }

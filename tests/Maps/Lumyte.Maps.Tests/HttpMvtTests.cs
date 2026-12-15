@@ -40,6 +40,41 @@ public sealed class HttpMvtTests
         Assert.NotEqual(registration.GetKey(_tile), changed.GetKey(_tile));
     }
 
+    /// <summary>Prepared TileJSON registration loads through the existing session and drains before transport disposal.</summary>
+    /// <returns>Completion.</returns>
+    [Fact]
+    public async Task PreparedTileSetSessionAsync()
+    {
+        byte[] bytes = MvtDecoderTests.Tile("roads", 4096, [9, 0, 0, 10, 2, 2]);
+        var manifest = MapLibreTileJson.Parse("""{"tilejson":"3.0.0","tiles":["{z}/{x}/{y}.pbf"],"maxzoom":0,"attribution":"Fixture"}""", new(_scope, "source.json"), new(_scope, "public-fixture"));
+        var tiles = MapLibreHttpTileSet.Create(manifest, "prepared", "v1", new("p"), [_tile], "fallback");
+        using var handler = new Script((request, _) =>
+        {
+            Assert.Equal(new Uri(_scope, "0/0/0.pbf"), request.RequestUri);
+            return Task.FromResult(Ok(bytes, "\"one\""));
+        });
+        using var client = new HttpClient(handler);
+        await using var source = HttpMvtSource.BorrowTrustedClient(tiles.Registration, client, true);
+        await using MemoryManager memory = new();
+        await using ResourceManager manager = new("prepared-session", source, [new MvtResourceStage(tiles.Registration.Mvt)], memory, new InlineRuntime());
+        var style = new MapStyle(tiles.SchemaId, "v1", default, []);
+        await using var map = new MapSession(manager, tiles, style, new(), tiles.TileIds);
+        map.SetViewport(new(100, 100));
+        for (int i = 0; i < 1000 && map.PublishedTiles == 0; i++)
+        {
+            map.Advance();
+            await Task.Delay(1);
+        }
+
+        Assert.Equal(1, map.PublishedTiles);
+        Assert.Equal(1, handler.Count);
+        Assert.True(map.ResidentCpuBytes > 0);
+        map.BeginStop();
+        await map.DisposeAsync();
+        Assert.True(map.IsStopped);
+        Assert.Equal(0, map.ResidentCpuBytes);
+    }
+
     /// <summary>Conditional validation preserves matching bytes and old snapshots survive replacement.</summary>
     /// <returns>Completion.</returns>
     [Fact]

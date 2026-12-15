@@ -546,7 +546,7 @@ public sealed partial class TextDrawingContext2D : IAsyncDisposable
             var pattern = new ImagePattern2D { View = asset!.Page!.View, Source = asset.Image!.Source(scalar, asset.OriginX, asset.OriginY), PatternToLocal = Matrix3x2.CreateScale(1 / image.PixelsPerUnit) * Matrix3x2.CreateTranslation(image.PlaneBounds.X, image.PlaneBounds.Y) };
             PaintGraph2D field = asset.IsCoverage
                 ? PaintGraph2D.CoverageMask(pattern, pass == 0 ? CoverageChannel2D.Green : CoverageChannel2D.Red, selected, asset.Page.Sampler, immutableContent: true)
-                : PaintGraph2D.DistanceField(pattern, image.DistanceRange, selected, DistanceFieldMode2D.Mtsdf, new()
+                : PaintGraph2D.DistanceField(pattern, image.DistanceRange, selected, DistanceFieldMode2D.Mtsdf, new DistanceFieldDrawOptions2D()
                 {
                     Boundary = pass == 0 ? DistanceFieldBoundary2D.TrueDistance : DistanceFieldBoundary2D.MultiChannel,
                     OutsetTexels = pass == 0 ? radius * image.PixelsPerUnit : 0,

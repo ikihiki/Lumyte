@@ -84,6 +84,50 @@ public sealed class InMemoryMvtTests
         await Assert.ThrowsAsync<OperationCanceledException>(async () => await source.OpenSnapshotAsync(id, cancelled.Token));
     }
 
+    /// <summary>Aggregate retention and finite counts reject all payloads before touching even the first buffer.</summary>
+    [Fact]
+    public void AggregateAdmissionPrecedesPayloadCopies()
+    {
+        using var unreadable = new UnreadableMemory();
+        var tiles = new Dictionary<MapTileId, ReadOnlyMemory<byte>>
+        {
+            [new(1, 0, 0)] = unreadable.Memory,
+            [new(1, 1, 0)] = new byte[16],
+        };
+        Assert.Throws<InvalidDataException>(() => new InMemoryMvtRegistration("f", "1", new("p"), tiles, maxResidentBytes: 6223));
+        Assert.Throws<InvalidDataException>(() => new InMemoryMvtRegistration("f", "1", new("p"), tiles, maxEntries: 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new InMemoryMvtRegistration("f", "1", new("p"), tiles, maxEntries: 4097));
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        Assert.Throws<OperationCanceledException>(() => new InMemoryMvtRegistration("f", "1", new("p"), tiles, cancellationToken: cancelled.Token));
+    }
+
+    /// <summary>Exact reservation includes both private copies and preserves the portable immutable source contract.</summary>
+    /// <returns>Completion of immutable snapshot verification.</returns>
+    [Fact]
+    public async Task AggregateExactBoundaryRetainsPrivateCopiesAsync()
+    {
+        byte[] payload = new byte[16];
+        var tiles = new Dictionary<MapTileId, ReadOnlyMemory<byte>>
+        {
+            [new(1, 0, 0)] = payload,
+            [new(1, 1, 0)] = payload,
+        };
+        var registration = new InMemoryMvtRegistration("f", "1", new("p"), tiles, maxResidentBytes: 6224, maxEntries: 2);
+        Assert.Equal(6224, registration.EstimatedResidentBytes);
+        payload.AsSpan().Fill(255);
+        tiles.Clear();
+        var source = new InMemoryMvtSource(registration);
+        foreach (MapTileId tile in new MapTileId[] { new(1, 0, 0), new(1, 1, 0) })
+        {
+            await using ResourceSourceSnapshot snapshot = await source.OpenSnapshotAsync(registration.GetKey(tile).Address.Id);
+            await using Stream stream = await snapshot.OpenReadAsync();
+            using var copy = new MemoryStream();
+            await stream.CopyToAsync(copy);
+            Assert.Equal(new byte[16], copy.ToArray());
+        }
+    }
+
     private sealed class UnreadableMemory : System.Buffers.MemoryManager<byte>
     {
         public override Memory<byte> Memory => CreateMemory(16);

@@ -128,8 +128,8 @@ float rectangleDistance(DistanceFieldRectangleRecord2D record,float4 distances,f
         float maximumScale=sqrt(max(0,0.5*(a+c+sqrt((a-c)*(a-c)+4*b*b))));
         sd=lerp(sd,distances.a,saturate(maximumScale-1));
     }
-    if(sampling==1) sd=0.5+record.TextureSizeAndRange.w-abs(distances.a-0.5);
-    return saturate((sd-0.5)*screenRange*reconstruction+0.5);
+    if(sampling==1) sd=0.5-abs(distances.a-0.5);
+    return saturate((sd-record.TextureSizeAndRange.w)*screenRange*reconstruction+0.5);
 }
 
 [shader("fragment")]

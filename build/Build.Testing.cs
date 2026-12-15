@@ -7,6 +7,9 @@ internal sealed partial class Build
     [Parameter("Maximum concurrent CPU test methods per assembly (1-64).")]
     public int TestConcurrency { get; set; } = 4;
 
+    [Parameter("Enable managed VSTest diagnostics and a 90-second per-test hang timeout without dumps.")]
+    public bool TestDiagnostics { get; set; }
+
     private Target Test => definition => definition.DependsOn(TestCpu);
 
     private Target TestCpu => definition => definition.Executes(() => RunTestLaneAsync("Cpu"));
@@ -83,8 +86,14 @@ internal sealed partial class Build
             arguments.Add("-p:TestProjectName=" + Path.GetFileNameWithoutExtension(ResolveTestCategoryProject(category)));
         }
 
+        if (TestDiagnostics)
+        {
+            arguments.Add("-p:TestDiagnostics=true");
+        }
+
         await DotNetAsync(arguments.ToArray()).ConfigureAwait(false);
     }
+
     private string ResolveTestCategoryProject(string category)
     {
         string suffix = category == "Cpu" ? ".Tests.csproj" : ".Tests." + category + ".csproj";

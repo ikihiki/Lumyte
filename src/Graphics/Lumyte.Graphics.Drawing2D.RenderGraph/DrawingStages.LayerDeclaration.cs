@@ -106,7 +106,7 @@ public static partial class DrawingStages
             (compose ?? DrawingPipelineBuilder2D.Standard)(builder, segment);
         }
 
-        void Composite(GraphicsResourceValue<IGraphicsTexture> destination, DrawingTargetInfo2D geometry, EffectTemplateImage source, DrawingState2D state, EffectTemplateImage? original = null, bool replace = false)
+        void Composite(GraphicsResourceValue<IGraphicsTexture> destination, DrawingTargetInfo2D geometry, EffectTemplateImage source, DrawingState2D state, EffectTemplateImage? original = null, bool replace = false, CompositeMode2D? blendMode = null)
         {
             var program = new DrawingProgram2D(null, geometry);
             uint clipRoot = program.CompileClip(state);
@@ -123,7 +123,7 @@ public static partial class DrawingStages
             var view = new TextureViewDesc { MipLevelCount = 1, ArrayLayerCount = 1 };
             DrawingTextureSchema2D[] textures = [new(source.Texture.Description, view), new(original?.Texture.Description ?? fallbackDescription, view), new(fallbackDescription, view)];
             var definition = new DrawingRecordCompilation2D(geometry with { LoadOp = AttachmentLoadOp.Load }, [], textures, []);
-            var composite = new DrawingCompositeDefinition(program.Instructions.ToArray(), program.Data.Count == 0 ? [Vector4.Zero] : program.Data.ToArray(), clipRoot, scissor, source.Bounds, original?.Bounds ?? default, original is not null, replace);
+            var composite = new DrawingCompositeDefinition(program.Instructions.ToArray(), program.Data.Count == 0 ? [Vector4.Zero] : program.Data.ToArray(), clipRoot, scissor, source.Bounds, original?.Bounds ?? default, original is not null, replace, blendMode);
             Segment(definition, destination, [sourceValue, originalValue, empty], composite);
         }
 
@@ -147,7 +147,19 @@ public static partial class DrawingStages
                         effected = ImageEffectPipeline.Create(new OpacityEffect(layer.Options.Opacity)).Compose(builder, effectContext, [effected]);
                     }
 
-                    Composite(destination, geometry, effected, WithClip(layer.State, layer.Options.OutputClip));
+                    if (layer.Options.BlendMode == CompositeMode2D.SrcOver)
+                    {
+                        Composite(destination, geometry, effected, WithClip(layer.State, layer.Options.OutputClip));
+                    }
+                    else
+                    {
+                        var bounds = new EffectPixelRect((int)geometry.PixelOrigin.X, (int)geometry.PixelOrigin.Y, (int)geometry.Description.Width, (int)geometry.Description.Height);
+                        DrawingTargetInfo2D captureGeometry = IntermediateGeometry(bounds, geometry.PixelScale);
+                        GraphicsResourceValue<IGraphicsTexture> capture = Allocate(captureGeometry.Description, "drawing2d.blend-snapshot");
+                        Clear(capture, captureGeometry);
+                        Composite(capture, captureGeometry, Image(destination, geometry.Description, bounds), new(Matrix3x2.Identity, ClipStack2D.Empty), replace: true);
+                        Composite(destination, geometry, effected, WithClip(layer.State, layer.Options.OutputClip), Image(capture, captureGeometry.Description, bounds), replace: true, blendMode: layer.Options.BlendMode);
+                    }
                 }
                 else if (node is DrawingLayerNode.Backdrop backdrop)
                 {

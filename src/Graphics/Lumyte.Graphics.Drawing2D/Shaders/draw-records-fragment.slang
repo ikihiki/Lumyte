@@ -242,7 +242,7 @@ float distanceFieldValue(EvaluationNode n,float4 distances,float reconstruction)
 {
     uint sampling=uint(n.D.w)&3u;
     if(sampling>=2) return sampling==2 ? distances.r : distances.g;
-    float sd=max(min(distances.r,distances.g),min(max(distances.r,distances.g),distances.b));
+    float sd=n.D.y==2 ? distances.a : max(min(distances.r,distances.g),min(max(distances.r,distances.g),distances.b));
     // This is the affine equivalent of fwidth(sourceTexel), independent of divergent
     // paint evaluation. Distances are numerical data, never decoded as sRGB or alpha-premultiplied.
     float2 g0=float2(dot(n.T0.xy,inversePlacement(float2(1,0))),dot(n.T0.xy,inversePlacement(float2(0,1))));
@@ -257,10 +257,13 @@ float distanceFieldValue(EvaluationNode n,float4 distances,float reconstruction)
         sd=lerp(sd,distances.a,saturate(maximumScale-1));
     }
     float screenRange=n.D.x*0.5*(1/footprint.x+1/footprint.y);
-    if(sampling==1) sd=0.5+n.D.z-abs(distances.a-0.5);
+    if(sampling==1) sd=0.5-abs(distances.a-0.5);
     // evaluate is integrated over 4x4 correlated shape/clip samples. A quarter-pixel
     // ramp here avoids applying a full-pixel reconstruction filter sixteen times.
-    return saturate((sd-0.5)*screenRange*reconstruction+0.5);
+    float feather=n.C.z;
+    float slope=screenRange*reconstruction;
+    if(feather>0) slope=min(slope,n.D.x/(2*feather));
+    return saturate((sd-n.D.z)*slope+0.5);
 }
 float distanceFieldCoverage(EvaluationNode n,float2 p)
 {
@@ -309,7 +312,7 @@ float pathCoverage(EvaluationNode n,float2 p,GpuBufferRef<float4> data)
         if(edge.y<=p.y && edge.w>p.y && side>0) winding++;
         if(edge.w<=p.y && edge.y>p.y && side<0) winding--;
     }
-    return n.Mode==0 ? (winding!=0 ? 1 : 0) : ((abs(winding)%2)!=0 ? 1 : 0);
+    return (n.Mode&1)==0 ? (winding!=0 ? 1 : 0) : ((abs(winding)%2)!=0 ? 1 : 0);
 }
 float meshCoverage(EvaluationNode n,float2 p,GpuBufferRef<float4> data)
 {
@@ -341,13 +344,50 @@ float meshCoverage(EvaluationNode n,float2 p,GpuBufferRef<float4> data)
     return result;
 }
 
+float2 polylineImageCoordinates(EvaluationNode n,float2 p, GpuBufferRef<float4> data)
+{
+    float best=3.4e38;
+    float2 coordinate=0;
+    for(uint edge=0;edge<min(uint(n.D.y),1024u);edge++)
+    {
+        float4 points=numericLoad(data,uint(n.D.x)+edge*2);
+        float4 metric=numericLoad(data,uint(n.D.x)+edge*2+1);
+        float2 delta=points.zw-points.xy, relative=p-points.xy;
+        float along=saturate(dot(relative/metric.y,delta/metric.y));
+        float2 residual=relative-delta*along;
+        float distance=dot(residual,residual);
+        if(distance<best)
+        {
+            best=distance;
+            coordinate=float2(metric.x+along*metric.y,cross2(delta/metric.y,relative));
+        }
+    }
+    float4 row0=numericLoad(data,n.First),row1=numericLoad(data,n.First+1);
+    return float2(dot(row0.xyz,float3(coordinate,1)),dot(row1.xyz,float3(coordinate,1)));
+}
+float polylineProgress(EvaluationNode n,float2 p,GpuBufferRef<float4> data)
+{
+    float best=3.4e38, progress=0;
+    for(uint edge=0;edge<min(uint(n.D.y),1024u);edge++)
+    {
+        float4 points=numericLoad(data,uint(n.D.x)+edge*2);
+        float4 metric=numericLoad(data,uint(n.D.x)+edge*2+1);
+        float2 delta=points.zw-points.xy, relative=p-points.xy;
+        float along=saturate(dot(relative/metric.y,delta/metric.y));
+        float2 residual=relative-delta*along;
+        float distance=dot(residual,residual);
+        if(distance<best) { best=distance; progress=n.D.w>0 ? metric.z+along*metric.w : (metric.x+along*metric.y)/n.D.z; }
+    }
+    return saturate(progress);
+}
+
 // A cell includes its neighbours. When the 4x4 sample footprint fits within
 // one cell radius, its centre's candidate list is conservative for all samples.
 // Load each primitive once, preserving original sample arithmetic and ordering.
 bool geometrySamples(DrawRecord2D r,DrawPageMetadata2D page,float2 origin,uint outer,out float coverage[16])
 {
     [unroll] for(uint sample=0;sample<16;sample++) coverage[sample]=0;
-    if(arguments.Reserved1!=0 || (r.Mode & 0x20000000u)!=0 || (r.Mode & 0xc0000000u)==0 || (r.Kind!=4 && r.Kind!=5)) return false;
+    if((r.Kind==4 && (r.Mode&2u)!=0) || arguments.Reserved1!=0 || (r.Mode & 0x20000000u)!=0 || (r.Mode & 0xc0000000u)==0 || (r.Kind!=4 && r.Kind!=5)) return false;
     if((r.Mode & 0x40000000u)==0)
     {
         float4 bounds=numericLoad(page.NumericPayload,r.PayloadOffset16);
@@ -398,7 +438,7 @@ bool geometrySamples(DrawRecord2D r,DrawPageMetadata2D page,float2 origin,uint o
     }
     if(r.Kind==4)
     {
-        [unroll] for(uint sample=0;sample<16;sample++) coverage[sample]=n.Mode==0 ? (winding[sample]!=0 ? 1 : 0) : ((abs(winding[sample])%2)!=0 ? 1 : 0);
+        [unroll] for(uint sample=0;sample<16;sample++) coverage[sample]=(n.Mode&1u)==0 ? (winding[sample]!=0 ? 1 : 0) : ((abs(winding[sample])%2)!=0 ? 1 : 0);
     }
     return true;
 }
@@ -406,7 +446,8 @@ bool geometrySamples(DrawRecord2D r,DrawPageMetadata2D page,float2 origin,uint o
 float4 gradient(EvaluationNode n,float2 p,GpuBufferRef<float4> data)
 {
     float4 value=0;
-        if(n.Kind==6)
+        if(n.Kind==19) value=colorLine(n,polylineProgress(n,p,data),data);
+        else if(n.Kind==6)
         {
             float2 perpendicular=float2(n.B.y-n.A.y,n.A.x-n.B.x);
             float denominator=dot(n.A.zw-n.A.xy,perpendicular);
@@ -525,7 +566,7 @@ EvaluationNode imageNode(ImagePaintData2D image)
     EvaluationNode n=(EvaluationNode)0;
     n.T0=image.InverseX; n.T1=image.InverseY; n.A=image.Source;
     n.B=float4(image.TextureSizeAndRange.xy,float(image.TileX),float(image.TileY));
-    n.C=float4(float(image.Filter),float(image.Alpha),0,0);
+    n.C=float4(float(image.Filter),float(image.Alpha),asfloat(image.Reserved1),0);
     n.D=float4(image.TextureSizeAndRange.z,float(image.FieldMode),image.TextureSizeAndRange.w,float(image.Reserved0));
     n.Texture=image.Texture; n.Sampler=image.Sampler;
     return n;
@@ -590,7 +631,15 @@ float shapeCoverage(DrawRecord2D r,DrawPageMetadata2D page,MaskDescriptor2D mask
     if(r.Kind==3) return distance(p,r.Shape0.xy)<r.Shape0.z ? 1 : 0;
     EvaluationNode n=(EvaluationNode)0;
     n.First=r.PayloadOffset16; n.Count=r.PayloadCount; n.Mode=r.Mode;
-    if(r.Kind==4) return pathCoverage(n,p,page.NumericPayload);
+    if(r.Kind==4)
+    {
+        if((r.Mode&2)!=0)
+        {
+            float2 center=floor(pixel)+0.5;
+            p=float2(dot(r.InverseX.xyz,float3(center,1)),dot(r.InverseY.xyz,float3(center,1)));
+        }
+        return pathCoverage(n,p,page.NumericPayload);
+    }
     if(r.Kind==5 || r.Kind==6)
     {
         if(r.Kind==6)
@@ -599,6 +648,17 @@ float shapeCoverage(DrawRecord2D r,DrawPageMetadata2D page,MaskDescriptor2D mask
             p=float2(dot(r.InverseX.xyz,float3(center,1)),dot(r.InverseY.xyz,float3(center,1)));
         }
         return meshCoverage(n,p,page.NumericPayload);
+    }
+    if(r.Kind==10)
+    {
+        float coverage=0;
+        for(uint slice=0;slice<min(r.PayloadCount,16u);slice++)
+        {
+            float4 header=page.NumericPayload.Load(r.PayloadOffset16+slice);
+            n.First=uint(header.x); n.Count=uint(header.y);
+            coverage+=header.z*meshCoverage(n,p,page.NumericPayload);
+        }
+        return saturate(coverage);
     }
     if(any(p<r.Shape0.xy) || any(p>=r.Shape0.xy+r.Shape0.zw)) return 0;
     float2 texel=mask.Source.xy+(p-r.Shape0.xy)*mask.Source.zw/r.Shape0.zw;
@@ -652,6 +712,23 @@ EvaluationNode paintLeaf(DrawPageMetadata2D page,DrawDirectoryEntry2D entry)
         uint4 stops=asuint(page.NumericPayload.Load(min(first+(entry.Kind==4 ? 3 : 4),page.NumericPayload.Count-1)));
         n.Kind=entry.Kind+4; n.First=stops.x; n.Count=stops.y; n.Mode=stops.z; n.C.x=float(stops.w);
     }
+    else if(entry.Kind==10)
+    {
+        n.T0=page.NumericPayload.Load(min(first,page.NumericPayload.Count-1));
+        n.T1=page.NumericPayload.Load(min(first+1,page.NumericPayload.Count-1));
+        n.D=page.NumericPayload.Load(min(first+2,page.NumericPayload.Count-1));
+        uint4 stops=asuint(page.NumericPayload.Load(min(first+3,page.NumericPayload.Count-1)));
+        n.Kind=19; n.First=stops.x; n.Count=stops.y; n.Mode=stops.z; n.C.x=float(stops.w);
+    }
+    else if(entry.Kind==11)
+    {
+        uint4 imageData=asuint(page.NumericPayload.Load(min(first+3,page.NumericPayload.Count-1)));
+        n=imageNode(loadImage(page,imageData.x));
+        n.Kind=20; n.First=imageData.y;
+        n.T0=page.NumericPayload.Load(min(first,page.NumericPayload.Count-1));
+        n.T1=page.NumericPayload.Load(min(first+1,page.NumericPayload.Count-1));
+        n.D=page.NumericPayload.Load(min(first+2,page.NumericPayload.Count-1));
+    }
     else if(entry.Kind==5 || entry.Kind==9)
     {
         ImagePaintData2D image=loadImage(page,first/8);
@@ -663,7 +740,7 @@ float4 leafValue(EvaluationNode n,float2 pixel,GpuBufferRef<float4> numeric)
 {
     if(n.Kind==0) return n.A;
     float2 p=float2(dot(n.T0.xyz,float3(pixel,1)),dot(n.T1.xyz,float3(pixel,1)));
-    return n.Kind==9 ? imagePattern(n,p) : gradient(n,p,numeric);
+    return n.Kind==20 ? imagePattern(n,polylineImageCoordinates(n,p,numeric)) : n.Kind==9 ? imagePattern(n,p) : gradient(n,p,numeric);
 }
 bool shadeGlyph(DrawRecord2D record,DrawPageMetadata2D page,DrawDirectoryEntry2D root,float2 origin,out float4 result)
 {
@@ -721,7 +798,7 @@ float4 shadeGraph<let capacity:int>(DrawRecord2D record,DrawPageMetadata2D page,
         uint at=min(i,uint(capacity-1));
         DrawDirectoryEntry2D entry=page.PaintDirectory.Load(min(ids[min(i,255)],page.PaintDirectory.Count-1));
         EvaluationNode n=(EvaluationNode)0;
-        if(entry.Kind<=5 || entry.Kind==9)
+        if(entry.Kind<=5 || entry.Kind==9 || entry.Kind==10 || entry.Kind==11)
         {
             n=paintLeaf(page,entry);
             if(entry.Kind==9) n.First=findId(ids,count,n.First);
@@ -912,7 +989,7 @@ float4 main(float4 position:SV_Position,nointerpolation uint index:TEXCOORD0):SV
     if(outer==0) return 0;
     MaskDescriptor2D mask=(MaskDescriptor2D)0;
     if(record.Kind==7 || record.Kind==8) mask=loadMask(page,record.PayloadOffset16/5);
-    if(root.Kind<=5)
+    if(root.Kind<=5 || root.Kind==10)
     {
         EvaluationNode leaf=paintLeaf(page,root); float4 result=0;
         float coverage[16]; bool grouped=geometrySamples(record,page,origin,outer,coverage);

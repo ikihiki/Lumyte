@@ -416,7 +416,7 @@ public sealed partial class MapSession
 
                 if (paint.Dash is not null)
                 {
-                    RecordDashed(canvas, feature, layer.Extent, new(left, top, size, 0, 0), paint);
+                    RecordDashed(canvas, feature, layer.Extent, new(left, top, size, 0, 0), paint, 0);
                     continue;
                 }
 

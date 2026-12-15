@@ -133,6 +133,61 @@ public sealed partial class MapDrawingContentTests
         Assert.InRange(map.RetainedDrawingCpuBytes + map.DrawingBuildReservedBytes, 1, 64 * 1024 * 1024);
     }
 
+    /// <summary>An imported line layer keeps polygon outlines when retained content replaces direct recording.</summary>
+    /// <param name="virtualize">Whether to use virtual content preparation.</param>
+    /// <returns>The published stroke check.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PolygonOutlinesSurvivePublicationAsync(bool virtualize)
+    {
+        await using var memory = new MemoryManager();
+        var runtime = new Runtime();
+        await using var manager = new ResourceManager("drawing-outline", new Source(), [new Stage()], memory, runtime);
+        const string Json = """
+            {"version":8,"sources":{"osm":{"type":"vector"}},"layers":[
+              {"id":"shore","type":"line","source":"osm","source-layer":"water"}]}
+            """;
+        MapStyle style = MapLibreStyle.Parse(Json, "drawing", "v1", "osm");
+        await using var map = new MapSession(manager, new Tiles(), style, new() { SelectVisibleTiles = true, VirtualizeDrawingContent = virtualize }, [new(0, 0, 0)]);
+        map.SetViewport(new(128, 128));
+        await AdoptAsync(map);
+        map.Advance();
+        Assert.Single(Record(map).Commands.OfType<StrokePathCommand2D>());
+        await runtime.PumpAsync();
+        await PublishAsync(map, 1);
+        Assert.Single(Record(map).Commands.OfType<StrokePathCommand2D>());
+    }
+
+    /// <summary>A zoom filter must be reevaluated while the source tile stays the same.</summary>
+    /// <returns>The fill disappears and returns across the threshold.</returns>
+    [Fact]
+    public async Task ZoomFilterBypassesRetainedGeometryAsync()
+    {
+        await using var memory = new MemoryManager();
+        var runtime = new Runtime();
+        await using var manager = new ResourceManager("drawing-filter", new Source(), [new Stage()], memory, runtime);
+        const string Json = """
+            {"version":8,"sources":{"osm":{"type":"vector"}},"layers":[
+              {"id":"water","type":"fill","source":"osm","source-layer":"water","filter":["<",["zoom"],0.5]}]}
+            """;
+        MapStyle style = MapLibreStyle.Parse(Json, "drawing", "v1", "osm");
+        await using var map = new MapSession(manager, new Tiles(maxZoom: 1), style, new(), [new(0, 0, 0)]);
+        map.SetViewport(new(128, 128));
+        map.SetCamera(new(0, 0, 0.25));
+        await AdoptAsync(map);
+        map.Advance();
+        await runtime.PumpAsync();
+        map.Advance();
+        Assert.Equal(0, map.PendingDrawingBuilds);
+        Assert.Equal(0, map.ReadyDrawingContents);
+        Assert.Single(Record(map).Commands.OfType<FillPathCommand2D>());
+        map.SetCamera(new(0, 0, 0.75));
+        Assert.Empty(Record(map).Commands.OfType<FillPathCommand2D>());
+        map.SetCamera(new(0, 0, 0.25));
+        Assert.Single(Record(map).Commands.OfType<FillPathCommand2D>());
+    }
+
     /// <summary>Deferred tile recording emits a stable pending marker until asynchronous content is published.</summary>
     /// <returns>The pending and published drawing checks.</returns>
     [Fact]

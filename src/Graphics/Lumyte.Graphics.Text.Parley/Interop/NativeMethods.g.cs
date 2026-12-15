@@ -90,6 +90,15 @@ namespace Lumyte.Graphics.Text.Parley.Interop
         internal static extern uint lp_layout_create(LpEngine* engine, byte* text, nuint len, LpOptions* options, LpSpan* spans, nuint span_count, LpLayout** output);
 
         /// <summary>
+        ///  Creates a layout with bounded logical-pixel letter spacing without changing LpOptions ABI.
+        ///
+        ///  # Safety
+        ///  The same pointer ownership and validity rules as lp_layout_create apply.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_layout_create_with_spacing", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern uint lp_layout_create_with_spacing(LpEngine* engine, byte* text, nuint len, LpOptions* options, LpSpan* spans, nuint span_count, float letter_spacing, LpLayout** output);
+
+        /// <summary>
         ///  Borrows the snapshot arrays until the layout is released.
         ///
         ///  # Safety

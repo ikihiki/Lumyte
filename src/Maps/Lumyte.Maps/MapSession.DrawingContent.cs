@@ -38,7 +38,12 @@ public sealed partial class MapSession
 
     private static bool DrawingPass(MapStyleLayer paint, out PassKey key)
     {
-        if (paint.Label is null && paint.PointRadius is null && paint.Dash is null && paint.Paint.Root is SolidPaintNode2D solid)
+        if (paint.Label is null && paint.PointRadius is null && paint.Dash is null && paint.Paint.Root is SolidPaintNode2D solid
+            && paint.ResolvePaint is null && !paint.IsBackground && paint.Translation == Vector2.Zero && paint.TranslationExpression is null
+            && paint.LineOffset == 0 && paint.LineOffsetExpression is null && paint.LineGapWidth == 0 && paint.LineGapWidthExpression is null
+            && !paint.HasFillPattern && !paint.HasLinePattern && paint.LineGradient is null && paint.OutlinePaint is null
+            && paint.FillAntialias && paint.FillAntialiasExpression is null && paint.FillRoundedCornerDistance == 0 && paint.FillRoundedCornerExpression is null
+            && paint.Rule?.SortKeyExpression is null && paint.Rule?.VisibilityExpression is null && paint.Rule?.FilterUsesZoom != true)
         {
             key = new(paint.SourceLayer, solid.Color, paint.Stroke, paint.Rule);
             return true;
@@ -553,7 +558,7 @@ public sealed partial class MapSession
                     cancellationToken.ThrowIfCancellationRequested();
                     if ((paint.Rule is not null && !paint.Rule.Matches(feature, zoom))
                         || (paint.Stroke is null ? feature.GeometryType != MapGeometryType.Polygon
-                            : feature.GeometryType != MapGeometryType.LineString && !(feature.GeometryType == MapGeometryType.Polygon && paint.Rule?.GeometryType == MapGeometryType.Polygon)))
+                            : !CanStroke(feature, paint)))
                     {
                         continue;
                     }

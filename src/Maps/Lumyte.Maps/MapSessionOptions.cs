@@ -38,6 +38,12 @@ public sealed record MapSessionOptions
     /// <summary>Gets the conservative CPU conversion reservation for direct recording. Tile images use <see cref="MapTileViewportOptions.MaxTileCommandBytes"/>.</summary>
     public long MaxRecordingCpuBytes { get; init; } = 64 * 1024 * 1024;
 
+    /// <summary>Gets the maximum isolated opacity/blend groups per record; physical offscreen capacity is additionally the host graph's responsibility.</summary>
+    public int MaxOpacityLayers { get; init; } = 16;
+
+    /// <summary>Gets total logical viewport pixels admitted across opacity/blend groups; not a DPI-adjusted native byte claim.</summary>
+    public long MaxOpacityLayerLogicalPixels { get; init; } = 16777216;
+
     /// <summary>Gets a value indicating whether eligible unprepared tile/style contents wait for asynchronous preparation instead of synchronous recording.</summary>
     /// <remarks>Available prepared ancestor content may be used under the owning tile's clip. Failed or unadmitted optional preparation uses ordinary recording. Labels keep their existing placement path.</remarks>
     public bool DeferUnpreparedTileDrawing { get; init; }

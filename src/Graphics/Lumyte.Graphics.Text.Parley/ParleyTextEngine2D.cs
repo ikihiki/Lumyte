@@ -323,6 +323,11 @@ public sealed unsafe partial class ParleyTextEngine2D : IDisposable
     {
         Positive(options.FontSize, nameof(options.FontSize));
         Positive(options.LineHeight, nameof(options.LineHeight));
+        if (!float.IsFinite(options.LetterSpacing) || Math.Abs(options.LetterSpacing) > 1024)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options.LetterSpacing));
+        }
+
         if (float.IsNaN(options.WrappingLength) || options.WrappingLength <= 0)
         {
             throw new ArgumentOutOfRangeException(nameof(options.WrappingLength));
@@ -426,10 +431,18 @@ public sealed unsafe partial class ParleyTextEngine2D : IDisposable
         };
     }
 
-    private LpLayout* CreateLayoutOwner(byte* text, int length, LpOptions settings, LpSpan* spans, int spanCount)
+    private LpLayout* CreateLayoutOwner(byte* text, int length, LpOptions settings, LpSpan* spans, int spanCount, float letterSpacing = 0)
     {
         LpLayout* layout = null;
-        ParleyNativeStatus.Check(NativeMethods.lp_layout_create((LpEngine*)_handle.DangerousGetHandle(), text, (nuint)length, &settings, spans, (nuint)spanCount, &layout));
+        if (letterSpacing == 0)
+        {
+            ParleyNativeStatus.Check(NativeMethods.lp_layout_create((LpEngine*)_handle.DangerousGetHandle(), text, (nuint)length, &settings, spans, (nuint)spanCount, &layout));
+        }
+        else
+        {
+            ParleyNativeStatus.Check(NativeMethods.lp_layout_create_with_spacing((LpEngine*)_handle.DangerousGetHandle(), text, (nuint)length, &settings, spans, (nuint)spanCount, letterSpacing, &layout));
+        }
+
         if (layout is null)
         {
             throw new InvalidOperationException("The native engine returned an empty layout owner.");
@@ -485,7 +498,7 @@ public sealed unsafe partial class ParleyTextEngine2D : IDisposable
                             LpOptions settings = NativeOptions(options, fontId, featureValues, features.Length, variationValues, variations.Length, localeBytes, locale.Length);
                             settings.fallback_font_ids = fallbackIds;
                             settings.fallback_font_count = (nuint)fallbacks.Length;
-                            LpLayout* layout = CreateLayoutOwner(textBytes, source.Bytes.Length, settings, spanValues, spans.Length);
+                            LpLayout* layout = CreateLayoutOwner(textBytes, source.Bytes.Length, settings, spanValues, spans.Length, options.LetterSpacing);
                             using var owner = new ParleyLayoutHandle((nint)layout);
                             LpLayoutView view = default;
                             ParleyNativeStatus.Check(NativeMethods.lp_layout_view(layout, &view));

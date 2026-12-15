@@ -19,6 +19,7 @@ public sealed class BoundedMvtRegistration
         ArgumentNullException.ThrowIfNull(tiles);
         _identity = new(dataSetId, contentVersion, profile, new Dictionary<MapTileId, string>(), schema);
         _ids = [];
+        var normalized = new List<MapTileId>();
         foreach (MapTileId tile in tiles)
         {
             if (_ids.Count >= 4096)
@@ -30,8 +31,15 @@ public sealed class BoundedMvtRegistration
             {
                 throw new ArgumentException("Duplicate normalized tile identity.", nameof(tiles));
             }
+
+            normalized.Add(tile.Normalize());
         }
+
+        TileIds = Array.AsReadOnly(normalized.ToArray());
     }
+
+    /// <summary>Gets copied finite normalized tile identities.</summary>
+    public IReadOnlyList<MapTileId> TileIds { get; }
 
     /// <summary>Gets the explicit decoder schema.</summary>
     public MvtSchema Schema => _identity.Schema;

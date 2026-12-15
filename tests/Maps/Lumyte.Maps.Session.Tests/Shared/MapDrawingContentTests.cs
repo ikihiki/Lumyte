@@ -36,7 +36,7 @@ public sealed partial class MapDrawingContentTests
         }
     }
 
-    private sealed class Tiles(int zoom = 0) : MapTileSet("drawing", "v1", "drawing", zoom, zoom, "handmade", new("drawing"))
+    private sealed class Tiles(int zoom = 0, int? maxZoom = null) : MapTileSet("drawing", "v1", "drawing", zoom, maxZoom ?? zoom, "handmade", new("drawing"))
     {
         public override ResourceKey<MapTileContent> GetKey(MapTileId id) => new(id.Zoom == 0 ? "drawing/0" : $"drawing/{id.Zoom}/{id.X}/{id.Y}");
     }

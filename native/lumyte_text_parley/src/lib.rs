@@ -351,6 +351,42 @@ pub unsafe extern "C" fn lp_layout_create(
         Ok(())
     })
 }
+/// Creates a layout with bounded logical-pixel letter spacing without changing LpOptions ABI.
+///
+/// # Safety
+/// The same pointer ownership and validity rules as lp_layout_create apply.
+#[no_mangle]
+pub unsafe extern "C" fn lp_layout_create_with_spacing(
+    engine: *mut LpEngine,
+    text: *const u8,
+    len: usize,
+    options: *const LpOptions,
+    spans: *const LpSpan,
+    span_count: usize,
+    letter_spacing: f32,
+    output: *mut *mut LpLayout,
+) -> u32 {
+    boundary(|| {
+        let engine = engine.as_mut().ok_or("Missing engine.")?;
+        let options = options.as_ref().ok_or("Missing layout options.")?;
+        if output.is_null() {
+            return Err("Missing layout output pointer.".into());
+        }
+        *output = std::ptr::null_mut();
+        let text = std::str::from_utf8(input_slice(text, len)?)
+            .map_err(|_| "Text must be valid UTF-8.")?;
+        let spans = input_slice(spans, span_count)?;
+        *output = Box::into_raw(Box::new(layout::create_with_spacing(
+            engine,
+            text,
+            options,
+            spans,
+            letter_spacing,
+        )?));
+        Ok(())
+    })
+}
+
 /// Borrows the snapshot arrays until the layout is released.
 ///
 /// # Safety

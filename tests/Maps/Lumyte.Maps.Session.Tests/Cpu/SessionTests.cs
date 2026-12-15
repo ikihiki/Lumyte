@@ -319,6 +319,6 @@ public sealed partial class SessionTests
         var invalid = new MapStyle(MapTileSchemaIds.OpenMapTilesBaseGeometry, "v1", new(0, 0, 0, 1), [new("roads", new(1, 1, 1, 1))]);
         Assert.Throws<ArgumentException>(() => new MapSession(manager, new OpenTiles(), invalid, new(), []));
         var fixture = new MapStyle("test", "v1", new(0, 0, 0, 1), [new("transportation", new(1, 1, 1, 1))]);
-        Assert.Throws<ArgumentException>(() => new MapSession(manager, new Tiles(), fixture, new(), []));
+        await using var generic = new MapSession(manager, new Tiles(), fixture, new(), []);
     }
 }

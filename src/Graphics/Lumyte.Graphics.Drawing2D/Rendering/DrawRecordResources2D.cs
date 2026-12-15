@@ -19,7 +19,8 @@ internal sealed class DrawRecordResources2D(IGraphicDevice device, long poolBudg
         }
     }
 
-    internal static int SelectPipelineMode(int mode, int paintClosureBound) => mode == 2 ? paintClosureBound <= 8 ? 6 : paintClosureBound <= 16 ? 7 : 2 : mode;
+    internal static int SelectPipelineMode(int mode, int paintClosureBound) => mode == 0 ? paintClosureBound <= 8 ? 12 : paintClosureBound <= 16 ? 13 : 0
+        : mode == 2 ? paintClosureBound <= 8 ? 6 : paintClosureBound <= 16 ? 7 : 2 : mode;
 
     internal static bool CanInstance<TMetadata>(DeviceCaps caps)
         => caps.SupportsOrderedInstanceBlending && (typeof(TMetadata) == typeof(DrawBasicMetadata2D) || caps.SupportsNonUniformTextureIndexing);
@@ -31,7 +32,7 @@ internal sealed class DrawRecordResources2D(IGraphicDevice device, long poolBudg
             return existing;
         }
 
-        string variant = mode switch { 0 => "-basic", 1 => "-mask", 2 => "-image", 4 => "-solid", 6 => "-image-small", 7 => "-image-medium", 8 => "-leaf", 9 => "-stroke", 10 => "-glyph", _ => string.Empty };
+        string variant = mode switch { 0 => "-basic", 1 => "-mask", 2 => "-image", 4 => "-solid", 6 => "-image-small", 7 => "-image-medium", 8 => "-leaf", 9 => "-stroke", 10 => "-glyph", 12 => "-basic-small", 13 => "-basic-medium", _ => string.Empty };
         string name = mode == 11 ? "distance-field-rect-batch" : "draw-records" + variant;
         IGraphicsShader vertex = Own(device.CreateShader(DrawingShaders2D.Get(name + "-vertex")));
         IGraphicsShader fragment = Own(device.CreateShader(DrawingShaders2D.Get(name + "-fragment")));

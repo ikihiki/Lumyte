@@ -19,6 +19,7 @@
     <_TestEnvironment Condition="$([MSBuild]::IsOSPlatform('Linux')) And '$(TestCategory)' != 'Cpu'">$(_TestEnvironment);LD_LIBRARY_PATH=$(_TestPublishRoot)_runtime/dxc/lib:$(LD_LIBRARY_PATH)</_TestEnvironment>
     <_PrebuiltPublishProperties Condition="'$(NoBuild)' == 'true'">NoBuild=true;NoRestore=true;BuildProjectReferences=false</_PrebuiltPublishProperties>
     <_RunnerArguments Condition="'$(TestCategory)' == 'Gpu'">--Blame</_RunnerArguments>
+    <_RunnerArguments Condition="'$(TestDiagnostics)' == 'true'">&quot;--Blame:CollectHangDump;TestTimeout=90s;HangDumpType=None&quot; &quot;--Diag:$(_TestResultsRoot)/vstest.log&quot;</_RunnerArguments>
   </PropertyGroup>
 
   <!-- Globs are owned by the category projects; helpers and executable smoke

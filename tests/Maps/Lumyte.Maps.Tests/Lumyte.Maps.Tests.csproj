@@ -3,4 +3,8 @@
     <LumyteTestCategory>Cpu</LumyteTestCategory>
   </PropertyGroup>
   <Import Project="Lumyte.Maps.Tests.props" />
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Maps/Lumyte.Maps.Images.Stb/Lumyte.Maps.Images.Stb.csproj" />
+    <ProjectReference Include="../../../src/Maps/Lumyte.Maps.Mvt/Lumyte.Maps.Mvt.csproj" />
+  </ItemGroup>
 </Project>

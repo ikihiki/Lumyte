@@ -33,6 +33,12 @@ node tools/docs/browser-tests/cases/maps.mjs
 
 現在の検証では、提示済み入力幾何の公開 hit-test を待ってから CDP 入力を配送します。パン・wheel anchor・取得 zoom 0→1 の追加4枚の採用／再記録は成功しましたが、終了時に `A valid external Instance reference no longer exists.` が報告される未解決条件があります。Browser 全体を合格とは扱いません。raw log と制約は [検証記録](../../../tests/Maps/IMPLEMENTATION-EVIDENCE.md) を参照してください。
 
+MapLibre継続実装のローカル検証では、手書き`MapStyle`を背景・面・線・camera式を含むv8 JSONの読込みへ変更しています。厳格なtrim付きWASM生成で見つかったreflection依存を修正し、生成・実BrowserでのMVT採用・13命令の記録・保持描画再利用まで確認しました。ただし完全な検証はwheelのCDP入力timeoutで失敗しています。入力・終了処理・GPU画素まで合格したものではありません（`/tmp/lumyte-maplibre-browser-final-execution.log`）。
+
+追跡診断では、初回wheelは成功し、パン後の2 animation frameを待つと`A valid external Instance reference no longer exists.`というGPU喪失が見つかりました。検証器はconsoleのwarning/info経由のGPUエラーも失敗として扱い、パン後の描画境界で停止させます。最小DOM・pointer capture・単純WebGPUの対照試験は成功しましたが、地図のBrowser全体試験は未解決です。`node --test tools/docs/browser-tests/cases/browser-diagnostics.test.mjs`で診断分類を確認できます。
+
+後続のGPU時系列で、初回submit自体が未完了のまま約33秒後にdevice lossになることを確認しました。「パンが原因」とは確定していません。`LUMYTE_BROWSER_GPU_TRACE=1`（または既存のsoftware WebGPU gate）で最大2000イベントの観測を有効にし、`LUMYTE_MAPS_GPU_TRACE_PATH`（既定は一時領域の`lumyte-maps-browser-gpu-trace.json`）へ成功・失敗のどちらでも保存します。これは実処理の観測であり、追加のGPU処理・待機・再試行は行いません。
+
 ## 実行コード
 
 <!-- lumyte:example id=workflow lane=integration -->
@@ -66,7 +72,6 @@ Console.WriteLine("Maps Browser stopped cleanly after bounded in-memory MVT adop
 
 <!-- lumyte:declarations -->
 ```csharp
-using Lumyte.Graphics.Drawing2D;
 using Lumyte.Maps.Mvt;
 using Lumyte.Maps.UI;
 using Lumyte.Resources;
@@ -84,12 +89,19 @@ public sealed class BrowserMapContent : IUiApplicationContent, IUiApplicationGra
     /// <param name="registration">Explicit immutable in-memory fixture source registration.</param>
     public BrowserMapContent(ResourceManager resources, InMemoryMvtRegistration registration)
     {
-        var style = new MapStyle(MvtDecoder.SchemaId, "sample-v1", new(0.94f, 0.93f, 0.88f, 1), [
-            new("water", new(0.2f, 0.5f, 0.8f, 0.6f)),
-            new("buildings", new(0.7f, 0.3f, 0.2f, 0.7f)),
-            new("roads", new(0.2f, 0.2f, 0.2f, 1), new StrokeStyle2D { Width = 12 }),
-            new("roads", new(1, 0.9f, 0.6f, 1), new StrokeStyle2D { Width = 7 }),
-        ]);
+        MapStyle style = MapLibreStyle.Parse(
+            """
+            {"version":8,"sources":{"handmade":{"type":"vector"}},"layers":[
+              {"id":"background","type":"background","paint":{"background-color":"rgb(239.7,237.15,224.4)"}},
+              {"id":"water","type":"fill","source":"handmade","source-layer":"water","paint":{"fill-color":"rgb(51,127.5,204)","fill-opacity":["interpolate",["linear"],["zoom"],0,0.6,2,0.6]}},
+              {"id":"buildings","type":"fill","source":"handmade","source-layer":"buildings","paint":{"fill-color":"rgb(178.5,76.5,51)","fill-opacity":0.7}},
+              {"id":"roads-casing","type":"line","source":"handmade","source-layer":"roads","paint":{"line-color":"rgb(51,51,51)","line-width":12}},
+              {"id":"roads","type":"line","source":"handmade","source-layer":"roads","paint":{"line-color":"rgb(255,229.5,153)","line-width":7}}
+            ]}
+            """,
+            MvtDecoder.SchemaId,
+            "maplibre-browser-v1",
+            "handmade");
         _map = new(resources, new FixtureTileSet(registration), style, new MapSessionOptions { SelectVisibleTiles = true }, [new(0, 0, 0), new(1, 0, 0), new(1, 0, 1), new(1, 1, 0), new(1, 1, 1), new(2, 1, 1)]);
         _map.SetCamera(new(0, 0, 0));
     }

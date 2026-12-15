@@ -4,6 +4,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <None Update="MapLibre-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" Pack="true" PackagePath="" />
     <InternalsVisibleTo Include="Lumyte.Maps.Session.Tests" />
     <InternalsVisibleTo Include="Lumyte.Maps.Session.Tests.Gpu" />
     <ProjectReference Include="../../Core/Lumyte.Virtualization/Lumyte.Virtualization.csproj" />

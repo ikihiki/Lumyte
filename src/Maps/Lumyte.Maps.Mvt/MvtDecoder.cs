@@ -156,10 +156,11 @@ public static class MvtDecoder
                 }
             }
 
-            Require(version && extent > 0 && !string.IsNullOrEmpty(name), "Invalid layer name, extent or version.");
+            Require(version && extent > 0 && !string.IsNullOrWhiteSpace(name), "Invalid layer name, extent or version.");
             if (schema == MvtSchema.OpenMapTilesCartography)
             {
-                if (name is not ("transportation" or "building" or "water" or "landcover" or "landuse" or "park" or "waterway" or "boundary" or "place" or "poi" or "transportation_name" or "water_name"))
+                if (name is not ("transportation" or "building" or "water" or "landcover" or "landuse" or "park" or "waterway" or "boundary" or "place" or "poi" or "transportation_name" or "water_name"
+                    or "housenumber" or "aerodrome_label" or "aeroway" or "mountain_peak"))
                 {
                     return null;
                 }
@@ -175,7 +176,7 @@ public static class MvtDecoder
             }
             else
             {
-                Require(name is "roads" or "buildings" or "water" or "poi" or "railways" or "waterways" or "landuse" or "landcover" or "parks" or "boundaries" or "aeroways", "Unsupported cartographic fixture layer schema.");
+                // Modern style import accepts arbitrary fixture layer names.
             }
 
             reader.Reset();
@@ -249,15 +250,15 @@ public static class MvtDecoder
             bool validType = schema == MvtSchema.OpenMapTilesCartography
                 ? layer switch
                 {
-                    "transportation" or "boundary" => type is 2 or 3,
-                    "water_name" or "transportation_name" => type is 1 or 2,
-                    "place" or "poi" => type == 1,
+                    "transportation" or "boundary" or "aeroway" => type is 2 or 3,
+                    "water_name" or "transportation_name" or "mountain_peak" => type is 1 or 2,
+                    "place" or "poi" or "housenumber" or "aerodrome_label" => type == 1,
                     "park" => type is 1 or 3,
                     "waterway" => type == 2,
                     _ => type == 3,
                 }
                 : layer == "transportation" ? type is 2 or 3 : layer == "poi" ? type == 1 : layer is "roads" or "railways" or "waterways" or "boundaries" ? type == 2 : type == 3;
-            Require(hasType && validType, $"Layer '{layer}' geometry type {type} does not match schema {schema}.");
+            Require(hasType && (schema == MvtSchema.Fixture ? type is >= 1 and <= 3 : validType), $"Layer '{layer}' geometry type {type} does not match schema {schema}.");
             MapTileAttribute[] attributes = budget.Array<MapTileAttribute>(tagCount / 2, 16);
             string[] attributeNames = budget.Array<string>(attributes.Length, 8, false);
             for (int i = 0; i < attributes.Length; i++)

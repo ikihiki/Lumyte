@@ -40,6 +40,16 @@ dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id feat
 
 HTTP sourceの入力cache（128 MiB）、sessionの予約・保持（512 MiB）、記録変換（512 MiB）は別予算です。finite modeでは採用済みタイルを終了まで保持します。ネットワークやTLS、ホストのGPU資源、他のResources資源を含むprocess全体の上限を保証する値ではありません。取得・デコード失敗は `--verify` ではエラーとして報告し、架空の地図を代替表示して成功扱いにはしません。
 
+### 東京駅周辺を MapLibre スタイルで表示
+
+```sh
+dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/maps/README.md#workflow desktop --openfreemap --font C:/Windows/Fonts/NotoSansJP-VF.ttf --map-detail MapLibre --scene-viewport
+```
+
+`TokyoStyle` に収録した Style v8 JSON を読み込み、OpenFreeMap のベクトルタイルに適用します。主要道路、鉄道、行政界、建物、緑地、水域を描き分け、交通機関や観光施設を点で示します。日本語の地名、道路名、施設名、番地などは既存の Parley とタイル単位のラベル配置を使います。上部の「MapLibre」で従来の表示から切り替えられます。
+
+取得範囲は既存の東京サンプルと同じです。番地、空港施設、空港名、山頂・稜線もタイルに含まれる場合に読み込みます。表示される文字はズームやラベル同士の衝突で変わります。`--verify` で確認すると、取得したタイルで地物が見つかったレイヤー名がログに出ます。
+
 ### 比較用描画方式を実ウィンドウで表示
 
 `--stroke-method` で `CpuTriangles`、`GpuPatches`、`SparseStrips`、`ComputeTiles` を選択できます。最適化済みの比較用rendererへ実画面の描画を接続し、ドラッグとホイールで操作します。
@@ -842,6 +852,7 @@ internal enum MapDetail
     Geometry,
     Labels,
     Dense,
+    MapLibre,
 }
 ```
 
@@ -2505,6 +2516,46 @@ internal static class MovingTextSample
 }
 ```
 
+## TokyoStyle
+
+<!-- lumyte:declarations -->
+
+```csharp
+namespace Lumyte.Maps.Sample;
+
+internal static class TokyoStyle
+{
+    // The sample supplies the vector source and Japanese label layouts locally.
+    internal const string Json = """
+        {
+          "version": 8,
+          "sources": {"openmaptiles": {"type": "vector"}},
+          "layers": [
+            {"id":"paper","type":"background","paint":{"background-color":"#f7f5ef"}},
+            {"id":"landuse","type":"fill","source":"openmaptiles","source-layer":"landuse","paint":{"fill-color":"#eeeae4"}},
+            {"id":"shops","type":"fill","source":"openmaptiles","source-layer":"landuse","filter":["in","class","commercial","retail"],"paint":{"fill-color":"#f4e5df"}},
+            {"id":"landcover","type":"fill","source":"openmaptiles","source-layer":"landcover","paint":{"fill-color":"#c8e3c1"}},
+            {"id":"parks","type":"fill","source":"openmaptiles","source-layer":"park","paint":{"fill-color":"#b7dfb5"}},
+            {"id":"ridges","type":"line","source":"openmaptiles","source-layer":"mountain_peak","paint":{"line-color":"#9d917c","line-width":1}},
+            {"id":"water","type":"fill","source":"openmaptiles","source-layer":"water","paint":{"fill-color":"#9dcfe7"}},
+            {"id":"rivers","type":"line","source":"openmaptiles","source-layer":"waterway","paint":{"line-color":"#83c3e1","line-width":2}},
+            {"id":"buildings","type":"fill","source":"openmaptiles","source-layer":"building","paint":{"fill-color":"#d8d3cc"}},
+            {"id":"airport","type":"fill","source":"openmaptiles","source-layer":"aeroway","paint":{"fill-color":"#d6dce5"}},
+            {"id":"runways","type":"line","source":"openmaptiles","source-layer":"aeroway","paint":{"line-color":"#a3aec1","line-width":4}},
+            {"id":"plazas","type":"fill","source":"openmaptiles","source-layer":"transportation","paint":{"fill-color":"#fffaf0"}},
+            {"id":"streets","type":"line","source":"openmaptiles","source-layer":"transportation","filter":["==","$type","LineString"],"paint":{"line-color":"#ffffff","line-width":2}},
+            {"id":"main-casing","type":"line","source":"openmaptiles","source-layer":"transportation","filter":["in","class","motorway","trunk","primary","secondary"],"paint":{"line-color":"#d9ac77","line-width":6}},
+            {"id":"main","type":"line","source":"openmaptiles","source-layer":"transportation","filter":["in","class","motorway","trunk","primary","secondary"],"paint":{"line-color":"#ffe2a1","line-width":4}},
+            {"id":"rail","type":"line","source":"openmaptiles","source-layer":"transportation","filter":["in","class","rail","transit"],"paint":{"line-color":"#77758c","line-width":1.5}},
+            {"id":"boundary","type":"line","source":"openmaptiles","source-layer":"boundary","paint":{"line-color":"#a478ab","line-width":1,"line-opacity":0.7,"line-dasharray":[5,4]}},
+            {"id":"stations","type":"circle","source":"openmaptiles","source-layer":"poi","filter":["in","class","railway","bus","subway"],"paint":{"circle-color":"#3267a4","circle-radius":3}},
+            {"id":"sights","type":"circle","source":"openmaptiles","source-layer":"poi","filter":["in","class","museum","attraction","park","monument"],"paint":{"circle-color":"#af5670","circle-radius":2.5}}
+          ]
+        }
+        """;
+}
+```
+
 ## OnlineLabelCatalog
 
 <!-- lumyte:declarations -->
@@ -2526,10 +2577,12 @@ namespace Lumyte.Maps.Sample;
 internal sealed class OnlineLabelCatalog(ParleyTextEngine2D engine, string family, string schema)
 {
     private readonly object _gate = new();
+    private readonly SortedSet<string> _observedLayers = new(StringComparer.Ordinal);
     private readonly HashSet<(string Layer, string Name)> _seen = [];
     private readonly ConcurrentQueue<(string Layer, string Name)> _pending = new();
     private readonly Dictionary<(string Layer, bool Dense), Dictionary<string, TextLayout2D>> _layouts = [];
     private readonly Dictionary<MapDetail, MapStyle> _styles = [];
+    private MapStyle? _mapLibre;
     private Task<ShapedBatch>? _shaping;
     private int _revision;
     private bool _frozen;
@@ -2541,6 +2594,17 @@ internal sealed class OnlineLabelCatalog(ParleyTextEngine2D engine, string famil
     internal double ShapingMilliseconds { get; private set; }
 
     internal int PendingNames => _pending.Count + (_shaping is null ? 0 : 1);
+
+    internal string ObservedLayers
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return string.Join(", ", _observedLayers);
+            }
+        }
+    }
 
     internal void Freeze()
     {
@@ -2554,7 +2618,7 @@ internal sealed class OnlineLabelCatalog(ParleyTextEngine2D engine, string famil
     {
         CatalogName[] names = JsonSerializer.Deserialize<CatalogName[]>(File.ReadAllBytes(path))
             ?? throw new InvalidDataException("The profile catalog must contain a name array.");
-        if (names.Length > 4096 || names.Any(entry => entry.Layer is not ("place" or "poi" or "transportation_name" or "water_name" or "park")
+        if (names.Length > 4096 || names.Any(entry => !IsLabelLayer(entry.Layer)
             || string.IsNullOrWhiteSpace(entry.Name) || entry.Name.Length > 64 || entry.Name.Contains('\n')))
         {
             throw new InvalidDataException("The profile catalog contains unsupported names.");
@@ -2614,21 +2678,22 @@ internal sealed class OnlineLabelCatalog(ParleyTextEngine2D engine, string famil
     {
         lock (_gate)
         {
-            if (_frozen || UseTileLabels)
-            {
-                return;
-            }
-
             foreach (MapTileLayer layer in content.Layers)
             {
-                if (layer.Name is not ("place" or "poi" or "transportation_name" or "water_name" or "park"))
+                if (layer.Features.Length > 0)
+                {
+                    _observedLayers.Add(layer.Name);
+                }
+
+                if (_frozen || UseTileLabels || !IsLabelLayer(layer.Name))
                 {
                     continue;
                 }
 
                 foreach (MapTileFeature feature in layer.Features)
                 {
-                    string? name = feature.Attributes.FirstOrDefault(attribute => attribute.Name == "name").Value as string;
+                    string attributeName = layer.Name == "housenumber" ? "housenumber" : "name";
+                    string? name = feature.Attributes.FirstOrDefault(attribute => attribute.Name == attributeName).Value as string;
                     if (string.IsNullOrWhiteSpace(name) || name.Length > 64 || name.Contains('\n') || _seen.Count >= 4096 || !_seen.Add((layer.Name, name)))
                     {
                         continue;
@@ -2691,7 +2756,10 @@ internal sealed class OnlineLabelCatalog(ParleyTextEngine2D engine, string famil
         return style;
     }
 
-    private MapStyle CreateStyle(MapDetail detail)
+    private static bool IsLabelLayer(string layer) =>
+        layer is "place" or "poi" or "transportation_name" or "water_name" or "park" or "aerodrome_label" or "mountain_peak" or "housenumber";
+
+    private static List<MapStyleLayer> GeometryLayers(MapDetail detail)
     {
         var layers = new List<MapStyleLayer>();
         if (detail != MapDetail.Base)
@@ -2710,35 +2778,61 @@ internal sealed class OnlineLabelCatalog(ParleyTextEngine2D engine, string famil
 
         layers.Add(new("transportation", new(0.72f, 0.68f, 0.62f, 1), new() { Width = 5 }));
         layers.Add(new("transportation", new(1, 0.99f, 0.94f, 1), new() { Width = 3 }));
-        if (detail is MapDetail.Labels or MapDetail.Dense)
-        {
-            bool dense = detail == MapDetail.Dense;
-            MapTileLabelSource? tileLabels = UseTileLabels ? new((layer, name) => ShapeName(layer, name, dense)) : null;
-            AddLabels("place", MapLabelPlacement.Point);
-            AddLabels("water_name", MapLabelPlacement.Point);
-            AddLabels("water_name", MapLabelPlacement.LineCenter);
-            AddLabels("park", MapLabelPlacement.Point);
-            AddLabels("transportation_name", MapLabelPlacement.Point);
-            AddLabels("transportation_name", MapLabelPlacement.AlongLine);
-            AddLabels("poi", MapLabelPlacement.Point);
+        return layers;
+    }
 
-            void AddLabels(string layer, MapLabelPlacement placement)
-            {
-                Vector2 offset = placement == MapLabelPlacement.Point ? new(4, -7) : default;
-                float padding = dense ? 0.5f : 4;
-                float repeat = placement == MapLabelPlacement.AlongLine ? (dense ? 150 : 300) : 0;
-                if (tileLabels is not null)
-                {
-                    layers.Add(MapStyleLayer.Labels(layer, MapLabelStyle.ForTile(tileLabels, offset, placement, avoidCollisions: true, collisionPadding: padding, repeatDistance: repeat)));
-                }
-                else if (_layouts.TryGetValue((layer, dense), out Dictionary<string, TextLayout2D>? layouts))
-                {
-                    layers.Add(MapStyleLayer.Labels(layer, new(layouts, offset: offset, placement: placement, avoidCollisions: true, collisionPadding: padding, repeatDistance: repeat)));
-                }
-            }
+    private MapStyle CreateStyle(MapDetail detail)
+    {
+        MapStyle? imported = detail == MapDetail.MapLibre ? _mapLibre ??= MapLibreStyle.Parse(TokyoStyle.Json, schema, "tokyo-v8", "openmaptiles") : null;
+        List<MapStyleLayer> layers = imported?.Layers.ToList() ?? GeometryLayers(detail);
+        if (detail is MapDetail.Labels or MapDetail.Dense or MapDetail.MapLibre)
+        {
+            AddLabelLayers(layers, detail);
         }
 
-        return new(schema, $"openfreemap-{detail}-{(UseTileLabels ? 0 : _revision)}", new(0.95f, 0.94f, 0.90f, 1), layers);
+        return new(schema, $"openfreemap-{detail}-{(UseTileLabels ? 0 : _revision)}", imported?.Background ?? new(0.95f, 0.94f, 0.90f, 1), layers);
+    }
+
+    private void AddLabelLayers(List<MapStyleLayer> layers, MapDetail detail)
+    {
+        bool dense = detail is MapDetail.Dense or MapDetail.MapLibre;
+        MapTileLabelSource? tileLabels = UseTileLabels ? new((layer, name) => ShapeName(layer, name, dense)) : null;
+        AddLabels("place", MapLabelPlacement.Point);
+        AddLabels("water_name", MapLabelPlacement.Point);
+        AddLabels("water_name", MapLabelPlacement.LineCenter);
+        AddLabels("park", MapLabelPlacement.Point);
+        if (detail == MapDetail.MapLibre)
+        {
+            AddLabels("park", MapLabelPlacement.PolygonInterior);
+            AddLabels("aerodrome_label", MapLabelPlacement.Point);
+            AddLabels("mountain_peak", MapLabelPlacement.Point);
+            AddLabels("mountain_peak", MapLabelPlacement.LineCenter);
+        }
+
+        AddLabels("transportation_name", MapLabelPlacement.Point);
+        AddLabels("transportation_name", MapLabelPlacement.AlongLine);
+        AddLabels("poi", MapLabelPlacement.Point);
+        if (detail == MapDetail.MapLibre)
+        {
+            AddLabels("housenumber", MapLabelPlacement.Point);
+        }
+
+        void AddLabels(string layer, MapLabelPlacement placement)
+        {
+            Vector2 offset = placement == MapLabelPlacement.Point ? new(4, -7) : default;
+            float padding = dense ? 0.5f : 4;
+            float repeat = placement == MapLabelPlacement.AlongLine ? (dense ? 150 : 300) : 0;
+            string attribute = layer == "housenumber" ? "housenumber" : "name";
+            if (tileLabels is not null)
+            {
+                MapTileLabelSource source = attribute == "name" ? tileLabels : new((key, value) => ShapeName(key, value, dense), attribute);
+                layers.Add(MapStyleLayer.Labels(layer, MapLabelStyle.ForTile(source, offset, placement, avoidCollisions: true, collisionPadding: padding, repeatDistance: repeat)));
+            }
+            else if (_layouts.TryGetValue((layer, dense), out Dictionary<string, TextLayout2D>? layouts))
+            {
+                layers.Add(MapStyleLayer.Labels(layer, new(layouts, attributeName: attribute, offset: offset, placement: placement, avoidCollisions: true, collisionPadding: padding, repeatDistance: repeat)));
+            }
+        }
     }
 
     private ShapedBatch ShapeBatch()
@@ -2926,7 +3020,7 @@ internal static class OpenFreeMapSample
                     drawingComparison = args[++index];
                     break;
                 default:
-                    throw new ArgumentException("Use desktop|headless --openfreemap --font <font.ttf> [--map-detail Base|Geometry|Labels|Dense] [--detail-comparison <directory>] [--verify] [--screenshot <output.png>] [--keep-open] [--stroke-method <method> | --fill-method <method>] [--navigation-check <directory>] [--profile-input <output.json>] [--gpu-benchmark <directory>] [--drawing-comparison <directory>] [--fill-map-comparison <directory>].");
+                    throw new ArgumentException("Use desktop|headless --openfreemap --font <font.ttf> [--map-detail Base|Geometry|Labels|Dense|MapLibre] [--detail-comparison <directory>] [--verify] [--screenshot <output.png>] [--keep-open] [--stroke-method <method> | --fill-method <method>] [--navigation-check <directory>] [--profile-input <output.json>] [--gpu-benchmark <directory>] [--drawing-comparison <directory>] [--fill-map-comparison <directory>].");
             }
         }
 
@@ -3202,6 +3296,7 @@ internal static class OpenFreeMapSample
                     await File.WriteAllBytesAsync(screenshot, png, deadline.Token);
                 }
 
+                Console.WriteLine($"Decoded OpenFreeMap layers: {labels.ObservedLayers}");
                 await app.Dispatcher.InvokeAsync(
                     () =>
                     {
@@ -3396,8 +3491,8 @@ internal static class OpenFreeMapSample
         public async ValueTask InitializeAsync(UiApplicationWindowContext context, CancellationToken cancellationToken)
         {
             Context = context;
-            Lumyte.UI.Compose.Definitions.Grid controls = Grid(columns: new UiGridTrack[] { new(1, true), new(1, true), new(1, true), new(1, true) }, with: [Grid.Cell(row: 1)]);
-            string[] captions = ["基本", "建物・緑地", "地名・道路名・POI", "高密度ラベル"];
+            string[] captions = ["基本", "建物・緑地", "地名・道路名・POI", "高密度ラベル", "MapLibre"];
+            Lumyte.UI.Compose.Definitions.Grid controls = Grid(columns: Enumerable.Repeat(new UiGridTrack(1, true), captions.Length).ToArray(), with: [Grid.Cell(row: 1)]);
             var buttons = new List<Lumyte.UI.Compose.Definitions.Widget>();
             foreach (MapDetail mode in Enum.GetValues<MapDetail>())
             {
@@ -3437,7 +3532,7 @@ internal static class OpenFreeMapSample
         public void Advance()
         {
             Map.Advance();
-            if (!_stopping && _labels.Advance() && Detail is MapDetail.Labels or MapDetail.Dense)
+            if (!_stopping && _labels.Advance() && Detail is MapDetail.Labels or MapDetail.Dense or MapDetail.MapLibre)
             {
                 Map.SetStyle(_labels.Style(Detail));
             }

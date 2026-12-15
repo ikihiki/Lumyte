@@ -14,4 +14,10 @@ public enum ParleyTextAlignment2D
 
     /// <summary>Distributes eligible whitespace across the line.</summary>
     Justify,
+
+    /// <summary>Aligns to the physical left edge regardless of paragraph direction.</summary>
+    Left,
+
+    /// <summary>Aligns to the physical right edge regardless of paragraph direction.</summary>
+    Right,
 }

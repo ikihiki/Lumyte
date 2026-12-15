@@ -45,7 +45,7 @@ internal sealed class DrawingProgramLayout
         foreach (DrawingPageAnalysis2D page in definition.Pages)
         {
             int mode = page.IsGlyph ? 10 : page.IsSimple ? 4 : DrawRecordResources2D.SelectPipelineMode((page.Masks.Length > 0 ? 1 : 0) | (page.Images.Length > 0 ? 2 : 0), page.PaintClosureBound);
-            string variant = mode switch { 0 => "-basic", 1 => "-mask", 2 => "-image", 4 => "-solid", 6 => "-image-small", 7 => "-image-medium", 10 => "-glyph", _ => string.Empty };
+            string variant = mode switch { 0 => "-basic", 1 => "-mask", 2 => "-image", 4 => "-solid", 6 => "-image-small", 7 => "-image-medium", 10 => "-glyph", 12 => "-basic-small", 13 => "-basic-medium", _ => string.Empty };
             ShaderArtifact artifact = _artifacts.GetOrAdd(variant, static key => ShaderArtifact.LoadEmbedded(typeof(Renderer2D).Assembly, "Lumyte.Drawing2D.draw-records" + key + "-fragment.lshader"));
             int records = Add(artifact, (ulong)page.Records.Length, "drawing2d.records", _ => page.Records);
             int paints = mode == 4 ? -1 : Add(artifact, (ulong)page.Paints.Length, "drawing2d.paints", _ => page.Paints);
@@ -78,7 +78,7 @@ internal sealed class DrawingProgramLayout
             });
             int metadata = mode switch
             {
-                0 => Add<DrawBasicMetadata2D>(artifact, 1, "drawing2d.metadata", run => [new(run.Reference<DrawDirectoryEntry2D>(paints), run.Reference<DrawDirectoryEntry2D>(clips), run.Reference<Vector4>(numeric))]),
+                0 or 8 or 9 or 12 or 13 => Add<DrawBasicMetadata2D>(artifact, 1, "drawing2d.metadata", run => [new(run.Reference<DrawDirectoryEntry2D>(paints), run.Reference<DrawDirectoryEntry2D>(clips), run.Reference<Vector4>(numeric))]),
                 1 => Add<DrawMaskMetadata2D>(artifact, 1, "drawing2d.metadata", run => [new(run.Reference<DrawDirectoryEntry2D>(paints), run.Reference<DrawDirectoryEntry2D>(clips), run.Reference<Vector4>(numeric), run.Reference<MaskDescriptor2D>(masks))]),
                 2 or 6 or 7 or 10 => Add<DrawImageMetadata2D>(artifact, 1, "drawing2d.metadata", run => [new(run.Reference<DrawDirectoryEntry2D>(paints), run.Reference<DrawDirectoryEntry2D>(clips), run.Reference<Vector4>(numeric), run.Reference<ImagePaintData2D>(images))]),
                 4 => -1,
