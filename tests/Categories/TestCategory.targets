@@ -17,6 +17,7 @@
     <_TestEnvironment Condition="'$(TestCategory)' != 'Cpu'">LUMYTE_CPU_METHOD_PARALLELISM=;LUMYTE_TEST_SERIAL=1</_TestEnvironment>
     <_RunnerFilter Condition="'$(TestFilter)' != ''">&quot;--TestCaseFilter:$(TestFilter)&quot;</_RunnerFilter>
     <_TestEnvironment Condition="$([MSBuild]::IsOSPlatform('Linux')) And '$(TestCategory)' != 'Cpu'">$(_TestEnvironment);LD_LIBRARY_PATH=$(_TestPublishRoot)_runtime/dxc/lib:$(LD_LIBRARY_PATH)</_TestEnvironment>
+    <_PrebuiltPublishProperties Condition="'$(NoBuild)' == 'true'">NoBuild=true;NoRestore=true;BuildProjectReferences=false</_PrebuiltPublishProperties>
     <_RunnerArguments Condition="'$(TestCategory)' == 'Gpu'">--Blame</_RunnerArguments>
   </PropertyGroup>
 
@@ -68,9 +69,9 @@
     <!-- Each assembly has its own dependency/content directory. No flattening
          or last-writer-wins copies between unrelated test projects. -->
     <MSBuild Projects="@(_TestProject)" Targets="Publish" BuildInParallel="false"
-             Properties="Configuration=$(Configuration);CreateHardLinksForPublishFilesIfPossible=$(CreateHardLinksForPublishFilesIfPossible);PublishDir=$(_TestPublishRoot)%(_TestProject.Filename)/" />
+             Properties="Configuration=$(Configuration);CreateHardLinksForPublishFilesIfPossible=$(CreateHardLinksForPublishFilesIfPossible);PublishDir=$(_TestPublishRoot)%(_TestProject.Filename)/;$(_PrebuiltPublishProperties)" />
     <MSBuild Projects="@(_SupportProject)" Targets="Publish" BuildInParallel="false"
-             Properties="Configuration=$(Configuration);CreateHardLinksForPublishFilesIfPossible=$(CreateHardLinksForPublishFilesIfPossible);PublishDir=$(_TestPublishRoot)_support/DocumentationRunner/" Condition="'@(_SupportProject)' != ''" />
+             Properties="Configuration=$(Configuration);CreateHardLinksForPublishFilesIfPossible=$(CreateHardLinksForPublishFilesIfPossible);PublishDir=$(_TestPublishRoot)_support/DocumentationRunner/;$(_PrebuiltPublishProperties)" Condition="'@(_SupportProject)' != ''" />
     <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Linux')) And '$(TestCategory)' != 'Cpu'">
       <_DxcRuntime Include="$(MSBuildThisFileDirectory)../../artifacts/dev-env/dxc/lib/*" />
       <_DxcNotice Include="$(MSBuildThisFileDirectory)../../artifacts/dev-env/dxc/LICENSE*" />
