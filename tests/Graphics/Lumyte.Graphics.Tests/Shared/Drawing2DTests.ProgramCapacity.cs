@@ -14,17 +14,12 @@ public sealed partial class Drawing2DTests
         // this fixture, including the dedicated cold-cache Vulkan invocation.
         await CheckNonunitProgramCapacity256Async(device);
 
-        // Shape + initial transparent layer + two nodes per layer + final
-        // multiply = 2 * layers + 3. Only nonunit opacity adds an instruction.
-        // Existing unit wrappers now exercise folding, not physical capacity.
-        foreach ((int layers, int opacity) in new[] { (126, 1), (126, 0), (2, 1), (3, 0), (6, 1), (6, 2) })
+        // Unit-opacity folding combinations are checked against the exact CPU
+        // instruction stream. Retain native small/large program execution here.
+        using var reuse = new SerialDrawingResources(device);
+        foreach (int layers in new[] { 2, 3 })
         {
             var paint = PaintGraph2D.Layers(Enumerable.Range(0, layers).Select(_ => PaintGraph2D.Solid(new SRgba<float>(1, 0, 0, 1))).ToArray());
-            for (int i = 0; i < opacity; i++)
-            {
-                paint = PaintGraph2D.Opacity(1, paint);
-            }
-
             Vector4[] pixels = await RenderAsync(device, 2, 1, canvas => canvas.FillRect(new(0, 0, 1, 1), paint));
             AssertPixel(pixels, 2, 0, 0, new(1, 0, 0, 1));
             AssertPixel(pixels, 2, 1, 0, Vector4.Zero);
