@@ -7,7 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Lumyte.Graphics.Text.Tests" />
-    <PackageReference Include="SeasonMSDF" Version="0.2.0" />
+    <PackageReference Include="SeasonMSDF" />
     <ProjectReference Include="../Lumyte.Graphics.Drawing2D/Lumyte.Graphics.Drawing2D.csproj" />
     <None Update="README.md" Pack="true" PackagePath="/" />
     <None Update="DistanceFields/THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" TargetPath="DISTANCE-FIELD-THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

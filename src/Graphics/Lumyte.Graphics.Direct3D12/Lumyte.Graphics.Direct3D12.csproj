@@ -12,7 +12,7 @@
     <InternalsVisibleTo Include="Lumyte.Graphics.Direct3D12.Tests.Gpu" />
     <InternalsVisibleTo Include="Lumyte.Graphics.Direct3D12.Tests.Integration" />
     <Using Include="Lumyte.Graphics.Shared" />
-    <PackageReference Include="Microsoft.Direct3D.D3D12" Version="$(LumyteAgilityPackageVersion)" GeneratePathProperty="true" PrivateAssets="all" IncludeAssets="none" />
+    <PackageReference Include="Microsoft.Direct3D.D3D12" GeneratePathProperty="true" PrivateAssets="all" IncludeAssets="none" />
     <ProjectReference Include="../Lumyte.Graphics.Shared/Lumyte.Graphics.Shared.csproj" />
     <ProjectReference Include="../Lumyte.Graphics.Abstractions/Lumyte.Graphics.Abstractions.csproj" />
     <None Update="README.md" Pack="true" PackagePath="/" />

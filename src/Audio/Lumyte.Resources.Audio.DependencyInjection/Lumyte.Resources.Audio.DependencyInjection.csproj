@@ -9,7 +9,7 @@
   <ItemGroup>
     <ProjectReference Include="../Lumyte.Resources.Audio/Lumyte.Resources.Audio.csproj" />
     <ProjectReference Include="../../Core/Lumyte.Resources.DependencyInjection/Lumyte.Resources.DependencyInjection.csproj" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.0" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
     <None Update="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 </Project>

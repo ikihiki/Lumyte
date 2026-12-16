@@ -13,22 +13,27 @@ trap 'rm -rf -- "$context"' EXIT
 git archive "$main" | tar -xf - -C "$context"
 # These additions are not on main until this PR lands. Preserve main product files.
 for file in tools/setup/install-ci-runtime.sh build/Build.Prefetch.cs build/Build.Tools.cs tools/ci/prebuilt.py \
-    tools/ci/container/nuget-base.py tools/ci/container/Dependencies.Dockerfile \
+    tools/ci/container/nuget-base.py tools/ci/container/prefetch-nuget.py tools/ci/container/Dependencies.Dockerfile \
     tools/ci/container/install-browser.sh tools/ci/container/chrome.json \
     tools/ci/container/cargo-prebuilt.py tools/ci/container/precompile-cargo.py \
     tools/ci/container/prepare-precompiled.sh tools/ci/container/image-policy.json; do
     mkdir -p "$context/$(dirname "$file")"
     cp "$repo/$file" "$context/$file"
 done
+# Keep main's project graph coherent during the CPM migration. The isolated
+# inventory restore uses the current central contract, without overlaying main's
+# product projects or their version declarations.
+cp "$repo/Directory.Packages.props" "$context/tools/ci/container/central-packages.props"
 python3 - "$context" "$main" <<'PYPROVENANCE'
 import hashlib,json,sys
 from pathlib import Path
 root=Path(sys.argv[1])
 files=['tools/setup/install-ci-runtime.sh','build/Build.Prefetch.cs','build/Build.Tools.cs','tools/ci/prebuilt.py',
-       'tools/ci/container/nuget-base.py','tools/ci/container/Dependencies.Dockerfile',
+       'tools/ci/container/nuget-base.py','tools/ci/container/prefetch-nuget.py','tools/ci/container/Dependencies.Dockerfile',
        'tools/ci/container/install-browser.sh','tools/ci/container/chrome.json',
        'tools/ci/container/cargo-prebuilt.py','tools/ci/container/precompile-cargo.py',
-       'tools/ci/container/prepare-precompiled.sh','tools/ci/container/image-policy.json']
+       'tools/ci/container/prepare-precompiled.sh','tools/ci/container/image-policy.json',
+       'tools/ci/container/central-packages.props']
 (root/'tools/ci/container/prefetch-inputs.json').write_text(json.dumps({
     'main_commit':sys.argv[2], 'helper_sha256':{name:hashlib.sha256((root/name).read_bytes()).hexdigest() for name in files}},indent=2)+'\n')
 PYPROVENANCE

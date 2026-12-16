@@ -8,11 +8,11 @@
     <InternalsVisibleTo Include="Lumyte.Diagnostics.Tests.Integration" />
     <InternalsVisibleTo Include="Lumyte.Diagnostics.EndToEnd.Tests.Integration" />
     <EmbeddedResource Include="Web/diagnostics.css" />
-    <PackageReference Include="Microsoft.FluentUI.AspNetCore.Components" Version="5.0.0" />
+    <PackageReference Include="Microsoft.FluentUI.AspNetCore.Components" />
     <ProjectReference Include="../Lumyte.Diagnostics.Transport.Http/Lumyte.Diagnostics.Transport.Http.csproj" />
     <ProjectReference Include="../Lumyte.Diagnostics.Transport.MagicOnion/Lumyte.Diagnostics.Transport.MagicOnion.csproj" />
-    <PackageReference Include="MagicOnion.Server" Version="7.11.0" />
-    <PackageReference Include="Grpc.AspNetCore.Server" Version="2.71.0" />
+    <PackageReference Include="MagicOnion.Server" />
+    <PackageReference Include="Grpc.AspNetCore.Server" />
   </ItemGroup>
   <!-- No-build publication must retain the compiled project's complete runtime
        closure; Web SDK publish evaluation can omit project references here. -->

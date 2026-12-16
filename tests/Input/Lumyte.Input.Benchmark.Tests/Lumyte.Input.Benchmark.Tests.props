@@ -6,9 +6,9 @@
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
-    <PackageReference Include="xunit" Version="2.9.3" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.1" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
     <Compile Include="../../../benchmarks/Core/Shared/BenchmarkEntry.cs" Link="Shared/BenchmarkEntry.cs" />
     <ProjectReference Include="../../../benchmarks/Input/Lumyte.Input.Benchmark/Lumyte.Input.Benchmark.csproj" />
     <ProjectReference Include="../../../benchmarks/Input/Lumyte.Input.Processing.Benchmark/Lumyte.Input.Processing.Benchmark.csproj" />

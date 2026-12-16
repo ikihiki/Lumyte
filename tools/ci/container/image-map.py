@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[3]
 PROFILES = ('native', 'browser')
 HELPERS = {'Dependencies.Dockerfile', 'build-dependencies.sh', 'install-browser.sh',
            'chrome.json', 'nuget-base.py', 'cargo-prebuilt.py', 'precompile-cargo.py',
-           'prepare-precompiled.sh', 'image-policy.json'}
+           'prepare-precompiled.sh', 'image-policy.json', 'prefetch-nuget.py'}
 ACCEPT = ', '.join(('application/vnd.oci.image.index.v1+json',
                     'application/vnd.oci.image.manifest.v1+json',
                     'application/vnd.docker.distribution.manifest.list.v2+json',
@@ -29,11 +29,12 @@ ACCEPT = ', '.join(('application/vnd.oci.image.index.v1+json',
 
 def is_input(name):
     p = Path(name)
-    return (name in {'global.json', 'mise.toml', 'mise.lock', 'NuGet.config', '.editorconfig', 'stylecop.json'}
+    # NuGet versions are a repository-wide contract, not project/build metadata.
+    return (name in {'global.json', 'mise.toml', 'mise.lock', 'NuGet.config', 'Directory.Packages.props',
+                     'build/Build.Prefetch.cs', 'build/Build.Tools.cs', 'build/Build.Environment.cs',
+                     'build/PythonRuntimes.json', 'build/RustBootstrap.json', 'build/packages.lock.json'}
             or name.startswith('.mise/locks/')
-            or p.name.startswith(('Directory.Build.', 'Directory.Packages.'))
-            or p.suffix in {'.csproj', '.props', '.targets'} or p.name in {'packages.lock.json', 'Cargo.toml', 'Cargo.lock'}
-            or (name.startswith('build/') and p.suffix in {'.cs', '.json', '.props', '.targets', '.lock'})
+            or p.name in {'Cargo.toml', 'Cargo.lock'}
             or (name.startswith('tools/setup/') and p.suffix in {'.sh', '.ps1', '.json', '.cmake'})
             or (name.startswith('native/wgpu_native/') and p.suffix in {'.py', '.json', '.h'})
             or (name.startswith('tools/ci/container/') and p.name in HELPERS))

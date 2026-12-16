@@ -8,6 +8,6 @@
     <UseAppHost>false</UseAppHost>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Lumyte.Setup.Smoke.Native" Version="$(SmokeVersion)" />
+    <PackageReference Include="Lumyte.Setup.Smoke.Native" />
   </ItemGroup>
 </Project>

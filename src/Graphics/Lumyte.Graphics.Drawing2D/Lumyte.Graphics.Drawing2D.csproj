@@ -11,7 +11,7 @@
     <InternalsVisibleTo Include="Lumyte.Documentation.Runner" />
     <InternalsVisibleTo Include="Lumyte.Maps.Session.Tests" />
     <InternalsVisibleTo Include="Lumyte.Maps.Session.Tests.Gpu" />
-    <PackageReference Include="Microsoft.Extensions.ObjectPool" Version="10.0.0" />
+    <PackageReference Include="Microsoft.Extensions.ObjectPool" />
     <ProjectReference Include="../../Core/Lumyte.Mathematics/Lumyte.Mathematics.csproj" />
     <ProjectReference Include="../Lumyte.Graphics.Abstractions/Lumyte.Graphics.Abstractions.csproj" />
     <ProjectReference Include="../Lumyte.Graphics.Generators/Lumyte.Graphics.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />

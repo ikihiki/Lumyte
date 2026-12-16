@@ -4,15 +4,14 @@ on:
   push:
     branches: [main]
     paths:
-      - '**/*.csproj'
-      - '**/packages.lock.json'
+      - 'build/packages.lock.json'
       - '**/Cargo.toml'
       - '**/Cargo.lock'
       - 'global.json'
       - 'mise.toml'
       - 'mise.lock'
       - '.mise/**'
-      - 'Directory.Build.*'
+      - 'Directory.Packages.props'
       - 'NuGet.config'
       - 'build/**'
       - 'tools/setup/**'
@@ -20,6 +19,8 @@ on:
       - '.github/workflows/ci-dependency-image.yml'
   pull_request:
     paths:
+      - 'Directory.Packages.props'
+      - 'tools/ci/container/prefetch-nuget.py'
       - 'build/Build.Prefetch.cs'
       - 'tools/ci/container/Dependencies.Dockerfile'
       - 'tools/ci/container/build-dependencies.sh'
