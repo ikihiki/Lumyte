@@ -4,6 +4,7 @@ using System.Text.Json;
 using Lumyte.Documentation.Examples;
 using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
+using Lumyte.UI.Controls;
 
 namespace Lumyte.Documentation.Drawing2D.Browser;
 
@@ -26,6 +27,9 @@ internal sealed partial class Playground
         null => null,
         bool flag => flag ? "true" : "false",
         SRgba<float> c => FormattableString.Invariant($"{c.R:R},{c.G:R},{c.B:R},{c.A:R}"),
+        SliderRange range => FormattableString.Invariant($"{range.Lower:R},{range.Upper:R}"),
+        Vector2 size => FormattableString.Invariant($"{size.X:R},{size.Y:R}"),
+        IReadOnlyList<string> keys => string.Join(",", keys),
         _ => Convert.ToString(value, CultureInfo.InvariantCulture),
     };
 
@@ -40,6 +44,20 @@ internal sealed partial class Playground
     internal double Real(string name) => double.Parse(Text(name), CultureInfo.InvariantCulture);
 
     internal int Integer(string name) => int.Parse(Text(name), CultureInfo.InvariantCulture);
+
+    internal SliderRange Range(string name)
+    {
+        string[] parts = Text(name).Split(',');
+        return new(double.Parse(parts[0], CultureInfo.InvariantCulture), double.Parse(parts[1], CultureInfo.InvariantCulture));
+    }
+
+    internal Vector2 Size(string name)
+    {
+        string[] parts = Text(name).Split(',');
+        return new(float.Parse(parts[0], CultureInfo.InvariantCulture), float.Parse(parts[1], CultureInfo.InvariantCulture));
+    }
+
+    internal string[] Strings(string name) => Text(name).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     internal SRgba<float> Color(string name)
     {

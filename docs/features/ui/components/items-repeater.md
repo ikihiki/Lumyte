@@ -29,6 +29,10 @@ if (example.Record().Count == 0)
 }
 ```
 
+## Playground
+
+`orientation` で項目の並ぶ方向を変えられます。
+
 ## 見本の補足
 
 行の見た目だけを `itemTemplate` で決めます。

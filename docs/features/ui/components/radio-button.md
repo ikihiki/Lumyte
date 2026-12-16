@@ -2,6 +2,10 @@
 
 択一式のグループで候補を一つ表します。
 
+## Playground
+
+`markSize` で選択マークの大きさを変えられます。
+
 ## 基本の使い方
 
 `RadioButton(key: "high", automationName: "高画質")[label]` のように親の選択キーと一致させます。

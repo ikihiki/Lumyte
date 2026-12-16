@@ -100,16 +100,22 @@ Controls の「API 既定値」は引数を省いた場合の値。行ごと、�
 1. Runner の UI プレビューに登録した `docs/features/ui/components/<slug>.md` に
    `## Playground` と、どの引数で何を変えられるかを示す説明を 1 行追加する。
    最初の `kind=drawing2d` の例で、対象のファクトリーを名前付き引数で呼び出す（例：`switch.md`）。
+   `ListBox<string>` のようなジェネリック型では、型引数を明示する。
 2. [ControlsGenerator](../markdown/Lumyte.Documentation.Generators/ControlsGenerator.cs) が Browser ビルド時に
    `[Composable]` の型と継承元の `[ComposeParameter]` を読み、型・既定値・見本の初期値・列挙値・
    描画用の引数・コピー用のテンプレートを生成する。複数の同種の部品があれば最初の 1 個が対象。
-   真偽値・文字列・数値・列挙型・色は共通のエディターを使い、イベントや複合型は参照専用にする。
+   真偽値・文字列・数値・列挙型・色のほか、`SliderRange` の両端、`Vector2` の寸法、ツリーの展開キーを編集できる。
+   文字列リテラルの項目と恒等キー、またはキー付きの子がある場合は `selectedKey` を選択式にする。
+   `required` は「必須」と表示し、サービス、イベントや未対応の複合型は参照専用とする。
    `Assets/playground.js` には表示範囲や関連する値の補正だけを置き、部品ごとに引数一覧を複製しない。
-3. 合成した内容も編集する場合に限り、Runner の `Host/Browser/Drawing2D/<slug>.story` に別の見本を置く。
+3. 親やホストが必要な場合、または合成した内容も編集する場合は、Runner の `Host/Browser/Drawing2D/<slug>.story` に別の見本を置く。
    例：`button.story` のラベルやアイコンは Button の API ではないため「見本のコンテンツ」に分ける。
+   `*.story` は同名の Markdown の見本より優先し、通常の実行例がないページでも単独で使える。
+   例：`tab-item.story` は親の中の先頭の部品、`combo-box.story` は別サーフェスに開く選択肢も含めて試せる。
    `Story.Text` などは生成時に置換する記法で、公開 API には追加しない。
 4. Wasm とサイトを再生成し、ブラウザー検証を `--capture-previews` 付きで実行する。
-   初期画像と一緒に各ページの `controls.json` を同じ Wasm から出力する。
+   カタログの各ページに対応する `playground:<slug>` を起動し、初期画像と引数情報を同じ Wasm から
+   `controls.json` に出力する。通常の見本とは独立しており、専用の構成でも正しい初期状態が表示される。
    撮影工程を省いたローカルビルドでは「Controls を開く」で Wasm から直接取得する。
    新しい型の追加時は `verifyPlayground` で入力・描画・C# 出力と初期値への復帰を確認する。
 

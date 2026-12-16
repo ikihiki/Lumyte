@@ -401,7 +401,9 @@ article .component-grid { padding-left: 0; }
 .pg-row > button:disabled { visibility: hidden; }
 .pg-edited { box-shadow: inset 3px 0 var(--docs-accent); }
 .pg-label, .pg-default, .pg-hex, .pg-bool { font: 12px/1.5 var(--bs-font-monospace); }
-.pg-label { font-weight: 600; }
+.pg-label { font-weight: 600; overflow-wrap: anywhere; }
+.pg-default { overflow-wrap: anywhere; }
+.pg-pair { display: inline-flex; align-items: center; gap: 4px; }
 .pg-prop { display: block; font: 11px/1.4 var(--bs-font-monospace); color: var(--docs-muted); }
 .pg-default, .pg-hex, .pg-bool { color: var(--docs-muted); }
 .pg-editor { min-width: 0; font-size: 12px; flex-wrap: wrap; }

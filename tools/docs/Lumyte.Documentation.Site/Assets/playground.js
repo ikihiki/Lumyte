@@ -41,6 +41,9 @@ function showSnippet(code, source) {
 // The generator supplies field names, types, actual constructor defaults, example values,
 // enum members and the source template. These labels and limits are presentation hints only.
 const hints = {
+    selectedKey:'選択キー', expandedKeys:'展開', indentation:'字下げ', headerHeight:'見出しの高さ', headerWidth:'見出しの幅',
+    isOpen:'開閉', title:'タイトル', isModal:'モーダル', text:'文字', isReadOnly:'読み取り専用', placement:'位置',
+    strokeWidth:'線の太さ', popupSize:'ポップアップの大きさ', initialClientSize:'初期サイズ', anchor:'起点',
     width:'幅', height:'高さ', markSize:'大きさ', gap:'間隔', trackColor:'トラック', foreground:'前景色', background:'背景色',
     thumbColor:'つまみ', fill:'塗り', isOn:'オン', isChecked:'選択状態', threeState:'3状態', isExpanded:'展開',
     orientation:'方向', spacing:'間隔', min:'最小値', max:'最大値', step:'刻み幅', value:'値', isReversed:'反転',
@@ -51,11 +54,17 @@ const readOnly = f => f.Kind === 'event' || f.Kind === 'readonly';
 const parts = text => text.split(',').map(Number);
 const hex = text => '#' + parts(text).slice(0, 3).map(n => Math.round(n * 255).toString(16).padStart(2, '0')).join('');
 
+const quote = value => JSON.stringify(value).replace(/[\u0085\u2028\u2029]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+const keys = value => [...new Set(value.split(',').map(s => s.trim()).filter(Boolean))];
+
 function literal(field, value) {
     if (value == null) return `(${field.Type})null`;
     if (field.Kind === 'color') return `new SRgba<float>(${parts(value).map(c => `${c}f`).join(', ')})`;
     if (field.Kind === 'enum') return field.Type.replace('?', '') + '.' + value;
-    if (field.Kind === 'text') return JSON.stringify(value).replace(/[\u0085\u2028\u2029]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+    if (field.Kind === 'text' || field.Kind === 'choice') return quote(value);
+    if (field.Kind === 'range') return `new SliderRange(${parts(value).join(', ')})`;
+    if (field.Kind === 'size') return `new Vector2(${parts(value).map(v => v + 'f').join(', ')})`;
+    if (field.Kind === 'strings') return `new string[] { ${keys(value).map(quote).join(', ')} }`;
     return value + (field.Type.startsWith('float') && /[.eE]/.test(value) ? 'f' : '');
 }
 
@@ -82,6 +91,7 @@ function limits(field, values) {
     const bounds = {
         width:[1,320], height:[1,180], size:[1,144], markSize:[1,96], thickness:[1,64],
         padding:[0,16], min:[-100,100], max:[-100,100], step:[0.01,10,0.01],
+        strokeWidth:[0.5,16,0.5], lineStep:[1,144], headerWidth:[0,280], headerHeight:[1,90],
         value:[Number(values.min ?? 0),Number(values.max ?? 1),Number(values.step ?? 0.01)],
     };
     const [min, max, step = 1] = bounds[field.Name] ?? [0, 96, field.Type === 'int' ? 1 : 0.5];
@@ -96,11 +106,14 @@ function normalize(values, key, previous) {
         values.width = height;
         values.height = width == null ? null : String(Math.min(156, Number(width)));
     }
-    if (values.step != null && values.value != null) {
+    if (values.min != null && values.max != null) {
         if (Number(values.max) < Number(values.min)) values[key === 'min' ? 'max' : 'min'] = values[key];
         const min = Number(values.min), max = Number(values.max), step = Number(values.step);
-        const tick = Math.round((Number(values.value) - min) / step);
-        values.value = String(Number(Math.min(max, Math.max(min, min + tick * step)).toFixed(8)));
+        const clamp = v => {
+            const next = step > 0 ? min + Math.round((v - min) / step) * step : v;
+            return Number(Math.min(max, Math.max(min, next)).toFixed(8));
+        };
+        if (values.value != null) values.value = parts(values.value).map(clamp).join(',');
     }
     if (values.padding != null && values.label != null) {
         const inset = Number(values.padding) * 2;
@@ -113,14 +126,14 @@ function normalize(values, key, previous) {
 
 function editor(field, cell, values, change) {
     const {Name: name, Kind: kind, Nullable: nullable} = field;
-    const input = element(kind === 'enum' || (kind === 'boolean' && nullable) ? 'select' : 'input');
+    const input = element(kind === 'enum' || kind === 'choice' || (kind === 'boolean' && nullable) ? 'select' : 'input');
     input.name = name;
     input.id = 'pg-' + name;
     input.setAttribute('aria-label', name);
     const set = value => change(name, value);
     let refresh = () => {};
     if (input.tagName === 'SELECT') {
-        const choices = kind === 'enum' ? field.Choices : ['true', 'false'];
+        const choices = kind === 'boolean' ? ['true', 'false'] : field.Choices;
         for (const choice of choices) input.add(new Option(choice, choice));
         if (nullable) input.add(new Option('null', 'null'));
         input.onchange = () => set(input.value === 'null' ? null : input.value);
@@ -130,6 +143,34 @@ function editor(field, cell, values, change) {
         const value = element('span', 'pg-bool');
         cell.append(value);
         refresh = v => { input.checked = v === 'true'; value.textContent = v; };
+    } else if (kind === 'range' || kind === 'size') {
+        const range = kind === 'range';
+        const labels = range ? ['下限', '上限'] : ['幅', '高さ'];
+        const boxes = [input, element('input')];
+        boxes.forEach((box, i) => {
+            box.type = 'number';
+            box.className = 'pg-number';
+            box.setAttribute('aria-label', name + ' ' + labels[i]);
+            const label = element('label','pg-pair',labels[i]);
+            label.append(box);
+            cell.append(label);
+            box.onkeydown = e => { if (e.key === 'Enter') box.blur(); };
+            box.onchange = () => {
+                const pair = parts(values[name]);
+                const n = box.valueAsNumber;
+                if (Number.isFinite(n)) pair[i] = Math.max(Number(box.min), Math.min(Number(box.max), n));
+                set(pair.join(','));
+            };
+        });
+        return () => {
+            const pair = parts(values[name]);
+            boxes.forEach((box, i) => {
+                box.min = range ? (i ? pair[0] : values.min) : 1;
+                box.max = range ? (i ? values.max : pair[1]) : (i ? 180 : 320);
+                box.step = range ? values.step : 1;
+                box.value = pair[i];
+            });
+        };
     } else if (kind === 'number') {
         input.type = 'range';
         const box = element('input', 'pg-number');
@@ -156,12 +197,21 @@ function editor(field, cell, values, change) {
             input.value = v ?? bounds.min;
             cell.querySelector('button')?.setAttribute('aria-pressed',String(v === null));
         };
-    } else if (kind === 'text') {
+    } else if (kind === 'text' || kind === 'strings') {
         input.type = 'text';
         input.autocomplete = 'off';
         input.maxLength = name === 'label' ? 10 : 64;
         input.placeholder = nullable ? 'null' : '';
-        const commit = () => set(nullable && input.value.trim() === '' ? null : input.value);
+        const nonempty = field.Required || name === 'title' || (name === 'key' && field.Explicit);
+        if (kind === 'strings') input.placeholder = '展開するキーをカンマ区切りで入力';
+        const commit = () => {
+            if (nonempty && !input.value.trim()) return;
+            set(nullable && input.value.trim() === '' ? null : input.value);
+        };
+        input.onblur = () => {
+            if (nonempty) input.value = values[name];
+            if (kind === 'strings') set(keys(input.value).join(','));
+        };
         input.oninput = event => { if (!event.isComposing) commit(); };
         input.oncompositionend = commit;
         if (name === 'label') {
@@ -238,7 +288,7 @@ function createControls(panel, bar, story, values, update) {
         const label = element('label','pg-label',name);
         if (!readOnly(field)) label.htmlFor = 'pg-' + name;
         label.append(element('span','pg-prop',field.Type));
-        const api = element('span','pg-default',field.Owner === 'Story' || readOnly(field) ? '—'
+        const api = element('span','pg-default',field.Required ? '必須' : field.Owner === 'Story' || readOnly(field) ? '—'
             : field.Kind === 'color' ? hex(field.Default) : field.Default === '' ? '""' : field.Default ?? 'null');
         api.title = 'API 既定値: ' + api.textContent;
         const cell = element('div','pg-editor');
@@ -279,7 +329,7 @@ function createControls(panel, bar, story, values, update) {
     return sync;
 }
 
-export async function mount(heading, posters) {
+export async function mount(heading) {
     const kind = new URL('.', location.href).pathname.split('/').at(-2);
     const jump = element('a', 'pg-jump');
     jump.href = '#playground';
@@ -378,14 +428,16 @@ export async function mount(heading, posters) {
         }
     };
 
-    posters.then(() => {
-        const img = document.querySelector('article .swatch .example-poster');
-        if (img) start.replaceChildren(img.cloneNode());
-    });
+    if (story.Poster?.startsWith('data:image/png;base64,')) {
+        const poster = element('img', 'example-poster');
+        poster.alt = story.Name + ' の初期表示';
+        poster.src = story.Poster;
+        start.replaceChildren(poster);
+    }
     const unsupported = 'WebGPU 非対応のため、コードのみ更新します。';
     if (!navigator.gpu) {
         start.disabled = true;
-        start.textContent = '';
+        if (!start.querySelector('img')) start.textContent = '';
         status.textContent = unsupported;
     }
     sync();
@@ -423,6 +475,8 @@ export async function mount(heading, posters) {
                 const state = JSON.parse(await session.play(json, x, y, canvas.width, canvas.height));
                 if (dirty || disposed) continue;
                 for (const key of Object.keys(initial)) values[key] = state[key];
+                // Use the same tick rounding after pointer input as in the numeric editor.
+                if (!json && values.step != null && values.value != null) normalize(values, 'value', values.value);
                 sync();
                 showCode();
                 start.hidden = true;

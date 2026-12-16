@@ -30,6 +30,10 @@ if (example.Record().Count == 0)
 }
 ```
 
+## Playground
+
+`value` で選択範囲の両端を調整できます。
+
 ## 主なプロパティ
 
 | 引数 | 既定値 | 役割 |

@@ -2,6 +2,10 @@
 
 確認画面の見出しや操作を配置します。
 
+## Playground
+
+`width` で本文と操作欄の幅を変えられます。
+
 ## 基本の使い方
 
 `DialogContent()[DialogContent.Header()[title], DialogContent.Content()[body], DialogContent.Actions()[buttons]]` と組み立てます。

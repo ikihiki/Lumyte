@@ -186,10 +186,11 @@ public static class SiteBuilder
                 // Browser verification fills this optional per-page asset from
                 // actual canvas frames. A dotnet-only build still runs as-is.
                 File.WriteAllText(Path.Combine(Path.GetDirectoryName(html)!, "previews.json"), "{}");
-                if (content.Contains("<h2 id=\"playground\">", StringComparison.Ordinal))
-                {
-                    File.WriteAllText(Path.Combine(Path.GetDirectoryName(html)!, "controls.json"), "{}");
-                }
+            }
+
+            if (content.Contains("<h2 id=\"playground\">", StringComparison.Ordinal))
+            {
+                File.WriteAllText(Path.Combine(Path.GetDirectoryName(html)!, "controls.json"), "{}");
             }
         }
 

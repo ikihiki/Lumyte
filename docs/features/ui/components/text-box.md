@@ -2,6 +2,12 @@
 
 ユーザーが編集できる文字列を扱います。
 
+## Playground
+
+`text` で入力欄に表示する文字を変えられます。
+
+文字は Controls に入力してください。実際のキーボード入力にはアプリの入力ホストが必要です。
+
 ## 基本の使い方
 
 `TextBox(text: initial, layoutProvider: editor, onTextChanged: SaveEdit)` に編集用レイアウトと入力セッションを用意します。Windows の IME を使う例はローカル実行です。

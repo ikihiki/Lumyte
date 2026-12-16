@@ -5,6 +5,9 @@ using Lumyte.Graphics.Text.Parley;
 using Lumyte.Mathematics.Colors;
 using Lumyte.UI;
 using Lumyte.UI.Media;
+using Lumyte.UI.TextEditing;
+using Lumyte.UI.TextEditing.Parley;
+using Lumyte.UI.WebView;
 using Widget = Lumyte.UI.Compose.Definitions.Widget;
 
 namespace Lumyte.Documentation.Examples;
@@ -16,6 +19,10 @@ public static class UiPreview
 
     /// <summary>Gets a white vector plus for the button playground.</summary>
     public static IconSource PlusIcon => _plusIcon.Value;
+
+    /// <summary>Creates an unconnected browser session for placement only. No navigation or native host.</summary>
+    /// <returns>A new, isolated session.</returns>
+    public static UiWebViewSession CreateWebViewSession() => new(new("https://example.invalid/"), () => { }, _ => { });
 
     /// <summary>Arranges a button's optional icon and label without changing the Button API.</summary>
     /// <param name="font">The preview font.</param>
@@ -47,8 +54,53 @@ public static class UiPreview
 
     /// <summary>Shares one font across light and dark labels in a comparison.</summary>
     /// <param name="build">Builds the widget tree with light and dark ink, respectively.</param>
+    /// <param name="resource">Optional controller owned by the preview.</param>
     /// <returns>A preview owning the shared text engine.</returns>
-    public static DrawingExample2D WithLabels(Func<UiArgument<ITextLayoutProvider?>, UiArgument<ITextLayoutProvider?>, Widget> build)
+    public static DrawingExample2D WithLabels(Func<UiArgument<ITextLayoutProvider?>, UiArgument<ITextLayoutProvider?>, Widget> build, IDisposable? resource = null) =>
+        CreateLabels(build, null, resource);
+
+    /// <summary>Hosts a real selector or tooltip popup on a separate surface within the preview.</summary>
+    /// <param name="build">Builds the anchor using a borrowed popup service and dark label provider.</param>
+    /// <returns>A preview owning both surfaces and their font.</returns>
+    public static DrawingExample2D WithPopup(Func<PreviewPopupHost, UiArgument<ITextLayoutProvider?>, Widget> build)
+    {
+        ArgumentNullException.ThrowIfNull(build);
+        var popup = new PreviewPopupHost();
+        return CreateLabels((_, font) => build(popup, font), popup, null);
+    }
+
+    /// <summary>Uses the same preview font with text-editing geometry.</summary>
+    /// <param name="build">Builds the tree with the borrowed editor provider.</param>
+    /// <returns>A preview owning the text engine.</returns>
+    public static DrawingExample2D WithEditor(Func<UiArgument<IUiTextLayoutProvider?>, Widget> build)
+    {
+        ArgumentNullException.ThrowIfNull(build);
+        var engine = new ParleyTextEngine2D();
+        UiArgument<IUiTextLayoutProvider?> editor;
+        try
+        {
+            editor = UiArgument<IUiTextLayoutProvider?>.Constant(new ParleyUiTextLayoutProvider(engine, new() { FontFamily = LoadFamily(engine), FontSize = 16 }));
+        }
+        catch
+        {
+            engine.Dispose();
+            throw;
+        }
+
+        return Show(() => build(editor), engine);
+    }
+
+    /// <summary>Creates an independent 320 × 180 surface. The preview owns the surface and optional resource.</summary>
+    /// <param name="build">Builds the root and tracks Signal reads.</param>
+    /// <param name="resource">Optional resource borrowed by the tree.</param>
+    /// <returns>A drawing example that forwards pointer clicks to the actual widgets.</returns>
+    public static DrawingExample2D Show(Func<Widget> build, IDisposable? resource = null) =>
+        ShowCore(build, resource, null);
+
+    internal static UiArgument<ITextLayoutProvider?> CreateLabelFont(ParleyTextEngine2D engine) =>
+        LightLabel(engine, LoadFamily(engine));
+
+    private static DrawingExample2D CreateLabels(Func<UiArgument<ITextLayoutProvider?>, UiArgument<ITextLayoutProvider?>, Widget> build, PreviewPopupHost? popup, IDisposable? resource)
     {
         ArgumentNullException.ThrowIfNull(build);
         var engine = new ParleyTextEngine2D();
@@ -62,18 +114,15 @@ public static class UiPreview
         }
         catch
         {
+            resource?.Dispose();
             engine.Dispose();
             throw;
         }
 
-        return Show(() => build(light, dark), engine);
+        return ShowCore(() => build(light, dark), resource, popup, engine);
     }
 
-    /// <summary>Creates an independent 320 × 180 surface. The preview owns the surface and optional resource.</summary>
-    /// <param name="build">Builds the root and tracks Signal reads.</param>
-    /// <param name="resource">Optional resource borrowed by the tree.</param>
-    /// <returns>A drawing example that forwards pointer clicks to the actual widgets.</returns>
-    public static DrawingExample2D Show(Func<Widget> build, IDisposable? resource = null)
+    private static DrawingExample2D ShowCore(Func<Widget> build, IDisposable? resource, PreviewPopupHost? popup, ParleyTextEngine2D? engine = null)
     {
         UiSurface? surface = null;
         try
@@ -89,11 +138,18 @@ public static class UiPreview
                     surface.UpdateTree();
                     surface.UpdateLayout();
                     surface.Record(canvas);
+                    popup?.Record(canvas);
                 },
                 snapshot: () => new DrawingExampleState(point, default, clicks),
                 pointerMove: position => point = position,
                 click: () =>
                 {
+                    if (popup?.Click(point) == true)
+                    {
+                        clicks++;
+                        return;
+                    }
+
                     surface.UpdateLayout();
                     surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Down, point));
                     if (surface.Dispatch(new UiPointerInput(1, UiPointerPhase.Up, point)))
@@ -117,13 +173,18 @@ public static class UiPreview
             }
             finally
             {
-                resource?.Dispose();
+                try
+                {
+                    popup?.Dispose();
+                    resource?.Dispose();
+                }
+                finally
+                {
+                    engine?.Dispose();
+                }
             }
         }
     }
-
-    internal static UiArgument<ITextLayoutProvider?> CreateLabelFont(ParleyTextEngine2D engine) =>
-        LightLabel(engine, LoadFamily(engine));
 
     private static UiArgument<ITextLayoutProvider?> LightLabel(ParleyTextEngine2D engine, string family) =>
         UiArgument<ITextLayoutProvider?>.Constant(new LabelProvider(engine, family, new(0.96f, 0.98f, 1, 1)));

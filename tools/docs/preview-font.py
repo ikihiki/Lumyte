@@ -13,6 +13,8 @@ characters = set(map(chr, range(32, 127)))
 for first, last in (("ぁ", "ゖ"), ("ァ", "ヶ")):
     characters.update(map(chr, range(ord(first), ord(last) + 1)))
 characters.update("ー、。！？・「」開始閉終了試取消中止決削除編集登録完了実行戻新規合計検索再生続行詳細利用設定表示非送信確認定追加保存更新選択解除通知参照注文購入商品書込変更戻次進設定同意作成印刷名前応答読込再試行")
+for story in (root / "samples/Lumyte.Documentation.Runner/Host/Browser/Drawing2D").glob("*.story"):
+    characters.update("".join(story.read_text(encoding="utf-8").splitlines()).replace("\t", ""))
 for guide in (root / "docs/features/ui").rglob("*.md"):
     for code in re.findall(r"(?:kind=drawing2d|lumyte:declarations) -->\s*```csharp(.*?)```", guide.read_text(encoding="utf-8"), re.S):
         if "WithText(" in code or "WithLabels(" in code or "UiPreview.CreateLabelFont(" in code:

@@ -27,11 +27,12 @@ string Cell(string item, string key) => key switch {
 
 return UiPreview.WithLabels((light, dark) =>
     DataGrid<string>(items: new[] { "ノート", "鉛筆" }, keySelector: item => item,
-        columns: columns, width: 272, height: 120, with: [Align.Center()])[
+        columns: columns, selectedKey: "ノート", width: 272, height: 120, with: [Align.Center()])[
         DataGridFactory<string>().Header()[
             (column, _) => Text(value: column.Name, layoutProvider: dark)],
         DataGridFactory<string>().Cell()[
-            (cell, _) => Text(value: Cell(cell.Row, cell.Column.Key), layoutProvider: dark)]
+            (cell, table) => Text(value: (cell.ColumnIndex == 0 && cell.RowKey == table.SelectedKey ? "> " : "")
+                + Cell(cell.Row, cell.Column.Key), layoutProvider: dark)]
     ]);
 ```
 
@@ -42,6 +43,10 @@ if (example.Record().Count == 0)
     throw new InvalidOperationException("Expected a visible control.");
 }
 ```
+
+## Playground
+
+`headerHeight` で見出し行の高さを変えられます。
 
 ## 主なプロパティ
 

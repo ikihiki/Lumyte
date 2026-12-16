@@ -2,6 +2,12 @@
 
 文字の変換候補を一覧で表示します。
 
+## Playground
+
+`width` で候補一覧の幅を変えられます。
+
+見本の候補は `first`、`second`、`third` で変更できます。OS の IME は起動しません。
+
 ## 基本の使い方
 
 `ImeCandidateView(candidates: snapshot, layoutProvider: editor)` に入力セッションから届いた情報を渡します。

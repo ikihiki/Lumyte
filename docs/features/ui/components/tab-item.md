@@ -2,6 +2,10 @@
 
 タブの見出しと内容を組にします。
 
+## Playground
+
+`label` で見本のタブ名を変えられます。
+
 ## 基本の使い方
 
 `TabItem(key: "plan")[TabItem.Header()[title], TabItem.Content()[body]]` を TabView に追加します。
