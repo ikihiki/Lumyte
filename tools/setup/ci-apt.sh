@@ -7,10 +7,12 @@ if [[ "${LUMYTE_CI_APT:-0}" == 1 ]]; then
         return 1
     }
     case "$(uname -m)" in
-        x86_64) mirror=https://archive.ubuntu.com/ubuntu; security=https://security.ubuntu.com/ubuntu ;;
+        x86_64) mirror=https://archive.ubuntu.com/ubuntu; security=$mirror ;;
         aarch64) mirror=https://ports.ubuntu.com/ubuntu-ports; security=$mirror ;;
         *) echo "Unsupported CI APT architecture." >&2; return 1 ;;
     esac
+    # The official archive also publishes signed noble-security. Use one
+    # consistent origin when security mirror indexes reference missing pool files.
     apt_ci="$LUMYTE_ENV_ROOT/ci-apt"
     mkdir -p "$apt_ci/archives/partial"
     cat > "$apt_ci/sources.list" <<EOF

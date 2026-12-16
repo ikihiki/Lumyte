@@ -45,7 +45,7 @@ else
         keyring=/usr/share/keyrings/ubuntu-archive-keyring.gpg
         if [[ "$dotnet_arch" == x64 ]]; then
             mirror=https://archive.ubuntu.com/ubuntu
-            security_mirror=https://security.ubuntu.com/ubuntu
+            security_mirror="$mirror"
         else
             mirror=https://ports.ubuntu.com/ubuntu-ports
             security_mirror="$mirror"

@@ -11,7 +11,15 @@ COPY global.json mise.toml mise.lock ./
 COPY .mise/ .mise/
 COPY tools/setup/ tools/setup/
 COPY build/Bootstrap/ build/Bootstrap/
-RUN LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh \
+# Only the disposable image sources are edited; preserve signing and suite policy.
+RUN for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list; do \
+        if [ -f "$source" ]; then \
+            sed -i -e 's|http://archive\.ubuntu\.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' \
+                -e 's|https\{0,1\}://security\.ubuntu\.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' \
+                -e 's|http://ports\.ubuntu\.com/ubuntu-ports|https://ports.ubuntu.com/ubuntu-ports|g' "$source"; \
+        fi; \
+    done \
+    && LUMYTE_SETUP_TOOLS_ONLY=1 bash tools/setup/setup.sh \
     && bash tools/setup/install-ci-runtime.sh native \
     && sdk=$(python3 -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])') \
     && test "$(/usr/share/dotnet/dotnet --version)" = "$sdk" \

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -86,3 +86,35 @@ for (const scenario of ['update-once', 'install-once', 'always-fail']) {
     }[scenario]);
   });
 }
+
+test('x64 security pocket uses the same official signed archive origin', () => {
+  const result = run({}, 'x86_64');
+  assert.equal(result.status, 0, result.stderr);
+  const security = result.sources.trim().split('\n').find(line => line.includes('noble-security'));
+  assert.ok(security.includes('https://archive.ubuntu.com/ubuntu'));
+  assert.ok(security.includes('signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg'));
+  assert.ok(!security.includes('security.ubuntu.com'));
+});
+
+test('image source normalization preserves suites, signing and unrelated origins', () => {
+  const root = mkdtempSync(join(tmpdir(), 'lumyte-image-apt-'));
+  try {
+    mkdirSync(join(root, 'sources.list.d'));
+    const source = join(root, 'sources.list.d/ubuntu.sources');
+    writeFileSync(source, 'URIs: http://security.ubuntu.com/ubuntu\nSuites: noble-security\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n');
+    const thirdParty = join(root, 'sources.list.d/other.list');
+    const unrelated = 'deb https://packages.microsoft.com/ubuntu/24.04/prod noble main\n';
+    writeFileSync(thirdParty, unrelated);
+    const docker = readFileSync(new URL('../ci/container/Dependencies.Dockerfile', import.meta.url), 'utf8');
+    const start = docker.indexOf('RUN for source ') + 4;
+    const end = docker.indexOf('    && LUMYTE_SETUP_TOOLS_ONLY', start);
+    assert.ok(start > 3 && end > start);
+    const script = docker.slice(start, end).replaceAll('/etc/apt', root).replace(/\\\n/g, '');
+    const result = spawnSync('bash', ['-eu', '-c', script], {encoding:'utf8'});
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(readFileSync(source, 'utf8'), 'URIs: https://archive.ubuntu.com/ubuntu\nSuites: noble-security\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n');
+    assert.equal(readFileSync(thirdParty, 'utf8'), unrelated);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
