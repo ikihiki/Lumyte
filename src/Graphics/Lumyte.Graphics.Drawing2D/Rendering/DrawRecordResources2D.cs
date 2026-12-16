@@ -124,6 +124,12 @@ internal sealed class DrawRecordResources2D(IGraphicDevice device, long poolBudg
         return true;
     }
 
+    // Only the WGSL artifact is built. Complex clips, meshes and non-solid
+    // paints still require the full leaf shader.
+    internal static bool CanUseSolidPath(DeviceCaps caps, IReadOnlyList<DrawRecord2D> records, IReadOnlyList<DrawDirectoryEntry2D> paints) =>
+        caps.ShaderTarget == ShaderTarget.Wgsl && paints.All(paint => paint.Kind <= 1)
+            && records.All(record => record.ClipId == 0 && record.Kind is 1 or 2 or 3 or 4 or 9);
+
     internal static bool CanInstance<TMetadata>(DeviceCaps caps)
         => caps.SupportsOrderedInstanceBlending && (typeof(TMetadata) == typeof(DrawBasicMetadata2D) || caps.SupportsNonUniformTextureIndexing);
 
@@ -134,7 +140,7 @@ internal sealed class DrawRecordResources2D(IGraphicDevice device, long poolBudg
             return existing;
         }
 
-        string variant = mode switch { 0 => "-basic", 1 => "-mask", 2 => "-image", 4 => "-solid", 6 => "-image-small", 7 => "-image-medium", 8 => "-leaf", 9 => "-stroke", 10 => "-glyph", 12 => "-basic-small", 13 => "-basic-medium", 15 => "-image-opacity", 16 => "-image-graph", _ => string.Empty };
+        string variant = mode switch { 0 => "-basic", 1 => "-mask", 2 => "-image", 4 => "-solid", 6 => "-image-small", 7 => "-image-medium", 8 => "-leaf", 9 => "-stroke", 10 => "-glyph", 12 => "-basic-small", 13 => "-basic-medium", 15 => "-image-opacity", 16 => "-image-graph", 17 => "-solid-path", _ => string.Empty };
         string name = mode == 11 ? "distance-field-rect-batch" : "draw-records" + variant;
         IGraphicsShader vertex = Own(device.CreateShader(DrawingShaders2D.Get(name + "-vertex")));
         IGraphicsShader fragment = Own(device.CreateShader(DrawingShaders2D.Get(name + "-fragment")));

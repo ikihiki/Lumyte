@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { PNG } from 'pngjs';
+import { capturePreviews } from './capture-previews.mjs';
 import { browserGpuArguments, installBrowserGpuAudit, verifySoftwareWebGpu } from '../../graphics/browser-gpu.mjs';
 
 if (process.platform === 'linux' && !process.env.DISPLAY) throw new Error('Canvas presentation screenshots require DISPLAY: run xvfb-run -a node tools/docs/browser-tests/verify.mjs <site>.');
@@ -155,6 +156,7 @@ try {
     const state = index => evaluate(`${frame(index)}.contentWindow.documentationState`);
     async function ready(index) {
         await wait(`Boolean(${frame(index)})`, `iframe ${index} creation`);
+        await wait(`!${frame(index)}.closest('.example').querySelector('button[data-example-src]').disabled`, `example ${index} launch/reset completion`);
         await evaluate(`${frame(index)}.scrollIntoView({block:'center',behavior:'instant'})`);
         await wait(`(()=>{const f=${frame(index)};const s=f?.contentDocument?.querySelector('#status');if(s?.dataset.result==='failed')throw new Error(s.textContent);return f?.contentWindow?.documentationState?.Frames>0;})()`, `example ${index}`);
     }
@@ -231,7 +233,7 @@ try {
     assert.equal(await evaluate('decodeURIComponent(location.hash)'), '#最初のsignal');
     assert.ok(await evaluate(`Boolean(document.getElementById(decodeURIComponent(location.hash.slice(1))))`), 'Legacy anchor must exist on the destination');
     await call('Emulation.setDeviceMetricsOverride', {width:1024,height:900,deviceScaleFactor:1,mobile:false});
-    await call('Page.addScriptToEvaluateOnNewDocument', {source:`(${installBrowserGpuAudit.toString()})(globalThis); if(globalThis.GPUAdapter){const original=GPUAdapter.prototype.requestDevice;GPUAdapter.prototype.requestDevice=function(...args){const pending=Reflect.apply(original,this,args);pending.then(device=>device.addEventListener('uncapturederror',event=>console.error('WebGPU validation: '+event.error.message)));return pending;};}`});
+    await call('Page.addScriptToEvaluateOnNewDocument', {source:`(${installBrowserGpuAudit.toString()})(globalThis); if(globalThis.GPUAdapter){const original=GPUAdapter.prototype.requestDevice;GPUAdapter.prototype.requestDevice=function(...args){globalThis.documentationDeviceCount=(globalThis.documentationDeviceCount||0)+1;const pending=Reflect.apply(original,this,args);pending.then(device=>device.addEventListener('uncapturederror',event=>console.error('WebGPU validation: '+event.error.message)));return pending;};}`});
     await call('Page.addScriptToEvaluateOnNewDocument', {source: `
         {
             const audit = globalThis.documentationCanvasAudit = {webgpu:0,configure:0,acquire:0,readback:0,canvas2d:0};
@@ -253,6 +255,11 @@ try {
     await call('Page.addScriptToEvaluateOnNewDocument', {source:`
         try { if (parent !== window && ['/guides/signals/overview/', '/guides/animation/overview/'].includes(parent.location.pathname)) Object.defineProperty(navigator,'gpu',{value:undefined,configurable:true}); } catch {}
     `});
+    if (process.argv.includes('--capture-previews')) {
+        await call('Page.navigate', {url:origin+'/'});
+        await wait("location.pathname==='/' && typeof window.lumytePreviewRuntime==='function'", 'preview host');
+        await capturePreviews({ root, call, evaluate });
+    }
     await verifySignals();
     await evaluate(`document.querySelector('iframe').scrollIntoView({block:'center',behavior:'instant'})`);
     const signalScreenshot = await call('Page.captureScreenshot', {format:'png',fromSurface:true});
@@ -262,7 +269,7 @@ try {
     await verifySourceCode('docs/features/graphics/drawing2d/shapes.md');
     await wait(`document.querySelectorAll('.example-header').length===2`, 'unified source and preview cards');
     assert.ok(await evaluate(`Array.from(document.querySelectorAll('.example')).every(card => card.querySelector('.example-code pre code') && card.querySelector('.example-preview') && card.querySelector('.example-preview-header button[data-example-src]'))`), 'Each example must own its source, actions and preview');
-    assert.equal(await evaluate(`document.querySelectorAll('.example iframe').length`), 0, 'Wasm must remain on demand');
+    assert.equal(await evaluate(`document.querySelectorAll('.example iframe').length`), 0, 'Creating an iframe requires explicit execution');
     await evaluate(`document.querySelector('.example-code-toggle').click()`);
     assert.equal(await evaluate(`document.querySelector('.example-code-toggle').getAttribute('aria-expanded')`), 'true');
     await evaluate(`document.querySelector('.example-code-toggle').click()`);
@@ -302,9 +309,11 @@ try {
     color = pixel(80,80); assert.ok(color[0]>180 && color[1]<80 && color[2]<80, `Expected red circle: ${color}`);
     assert.equal(await evaluate(`${frame(1)}.contentDocument.querySelectorAll('button').length`), 0, 'Preview must not show reset or stop controls');
     const rectangleBefore = await state(0);
+    await evaluate('window.savedCircle = document.querySelectorAll(".example iframe")[1]');
     await evaluate(`document.querySelectorAll('button[data-example-src]')[1].click()`);
     await ready(1);
     await wait(`${frame(1)}.contentWindow.documentationState.Revision===0`, 'circle restart');
+    assert.ok(await evaluate('window.savedCircle === document.querySelectorAll(".example iframe")[1]'), 'Reset must keep the iframe');
     assert.deepEqual(await state(0),rectangleBefore,'Restarting circle must not alter rectangle');
     await evaluate(`${frame(1)}.contentDocument.querySelector('canvas').focus()`);
     await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
@@ -319,8 +328,11 @@ try {
     color = pixel(80,80); assert.ok(color[0]>180 && color[1]<80 && color[2]<80, `DPR2 red circle: ${color}`);
     assert.ok(await evaluate(`${frame(1)}.contentDocument.querySelector('canvas').width/${frame(1)}.contentDocument.querySelector('canvas').getBoundingClientRect().width>1.8`),'Backing resolution must follow DPR');
     await call('Emulation.setDeviceMetricsOverride', {width:1024,height:900,deviceScaleFactor:1,mobile:false});
+    const devices = await evaluate('globalThis.documentationDeviceCount');
+    assert.equal(devices, 1, 'Both canvases and reset must share one GPU device');
+    verifySoftwareWebGpu(await evaluate('globalThis.__lumyteBrowserGpuAudit'));
+    assert.equal(await evaluate('globalThis.documentationCanvasAudit.readback'), 0);
     for (const index of [0,1]) {
-        verifySoftwareWebGpu(await evaluate(`${frame(index)}.contentWindow.__lumyteBrowserGpuAudit`));
         const audit = await evaluate(`${frame(index)}.contentWindow.documentationCanvasAudit`);
         assert.ok(audit.webgpu > 0 && audit.configure > 0 && audit.acquire > 0, 'Each example must render through its GPUCanvasContext');
         assert.equal(audit.canvas2d, 0, 'Canvas2D must never be requested');
@@ -331,13 +343,14 @@ try {
     await wait(`${frame(1)}.contentDocument.querySelector('#status').dataset.result==='stopped'`, 'explicit disposal');
     await evaluate(`document.querySelectorAll('button[data-example-src]')[1].click()`);
     await ready(1);
+    assert.ok(await evaluate('window.savedCircle !== document.querySelectorAll(".example iframe")[1]'), 'Explicit stop must allow a new iframe');
     assert.equal((await state(1)).Revision,0,'Restart must create new C# state');
     assert.deepEqual(errors,[],'No JS/.NET/WebGPU errors are allowed');
     const result = {status:'passed',signals:signalResults,rectangle:await state(0),circle:await state(1),source:await evaluate(`document.querySelector('footer').textContent`),errors:[...errors]};
     await call('Page.navigate', {url:origin+'/guides/ui/charts/line-chart/'});
     await wait(`document.readyState==='complete' && document.querySelectorAll('.example-header').length===3`, 'three chart cards');
     await verifySourceCode('docs/features/ui/charts/line-chart.md');
-    assert.equal(await evaluate(`document.querySelectorAll('iframe').length`), 0, 'Chart runtimes must remain on demand');
+    assert.equal(await evaluate(`document.querySelectorAll('iframe').length`), 0, 'Chart sessions must remain on demand');
     const chartResults = [];
     for (const [index, id] of ['first-line','gaps-and-order','shared-dashboard'].entries()) {
         await evaluate(`document.querySelectorAll('button[data-example-src]')[${index}].click()`);
@@ -389,9 +402,27 @@ try {
     assert.ok(after[0]>240 && Math.abs(after[1]-165)<=3 && after[2]<10, 'Button turns orange: ' + after);
     await call('Page.navigate', {url:origin+'/guides/ui/components/button/'});
     await wait(`document.querySelector('#example-save .example-header')`, 'labelled button');
-    await evaluate(`document.querySelector('#example-save button[data-example-src]').click()`);
+    if (process.argv.includes('--capture-previews')) {
+        await wait("document.querySelector('#example-save .example-poster')?.naturalWidth===320", 'initial Button image');
+        assert.equal(await evaluate("document.querySelectorAll('.example iframe').length"), 0);
+        assert.equal(await evaluate('globalThis.documentationDeviceCount || 0'), 0, 'Preload must not create GPU devices');
+    }
+    await evaluate("document.querySelector('#example-save button[data-example-src]').click()");
     await ready(0);
     const savedLabel = await capture(0, 'label-before');
+    if (process.argv.includes('--capture-previews')) {
+        const source = await evaluate("document.querySelector('#example-save .example-poster').src");
+        const poster = PNG.sync.read(Buffer.from(source.split(',')[1], 'base64'));
+        const live = PNG.sync.read(await readFile(join(output, 'label-before.png')));
+        assert.equal(live.width, poster.width);
+        assert.equal(live.height, poster.height);
+        // Ignore the iframe canvas's rounded corners and border.
+        for (let y = 5; y < live.height - 5; y++) {
+            const start = (y * live.width + 5) * 4;
+            const end = ((y + 1) * live.width - 5) * 4;
+            assert.ok(live.data.subarray(start, end).equals(poster.data.subarray(start, end)), 'Static and live Button differ at row ' + y);
+        }
+    }
     await click(0, 'canvas', 52, 32);
     await wait(`${frame(0)}.contentWindow.documentationState.Revision===1`, 'save button activation');
     const updatedLabel = await capture(0, 'label-after');
@@ -403,6 +434,9 @@ try {
         }
     }
     assert.ok(ink > 20 && changed > 20, 'Japanese status label must be drawn and updated');
+    await evaluate("document.querySelector('#example-save .example-stop').click()");
+    await wait("!document.querySelector('#example-save iframe')", 'stop and restore placeholder');
+    assert.equal(await evaluate("document.querySelector('#example-save .example-placeholder').hidden"), false);
     await call('Page.navigate', {url:origin+'/guides/animation/overview/'});
     await wait(`document.querySelector('#example-fade .example-header')`, 'animation without WebGPU');
     await evaluate(`document.querySelector('#example-fade button[data-example-src]').click()`);
