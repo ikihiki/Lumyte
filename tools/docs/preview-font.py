@@ -16,8 +16,8 @@ characters.update("ー、。！？・「」開始閉終了試取消中止決削�
 for story in (root / "samples/Lumyte.Documentation.Runner/Host/Browser/Drawing2D").glob("*.story"):
     characters.update("".join(story.read_text(encoding="utf-8").splitlines()).replace("\t", ""))
 for guide in (root / "docs/features/ui").rglob("*.md"):
-    for code in re.findall(r"(?:kind=drawing2d|lumyte:declarations) -->\s*```csharp(.*?)```", guide.read_text(encoding="utf-8"), re.S):
-        if "WithText(" in code or "WithLabels(" in code or "UiPreview.CreateLabelFont(" in code:
+    for code in re.findall(r"(?:kind=drawing2d|lumyte:declarations|lane=integration) -->\s*```csharp(.*?)```", guide.read_text(encoding="utf-8"), re.S):
+        if any(token in code for token in ("caption?.Invoke(", "WithText(", "WithLabels(", "UiPreview.CreateLabelFont(", "caption(")):
             characters.update("".join(code.splitlines()).replace("\t", ""))
 
 font = TTFont(sys.argv[1], fontNumber=0, recalcTimestamp=False)

@@ -119,6 +119,10 @@ Controls の「API 既定値」は引数を省いた場合の値。行ごと、�
    撮影工程を省いたローカルビルドでは「Controls を開く」で Wasm から直接取得する。
    新しい型の追加時は `verifyPlayground` で入力・描画・C# 出力と初期値への復帰を確認する。
 
+### ページ内の文字描画を検証する
+
+.NET 10.0.14 の Chrome / SwiftShader で、商品一覧と詳細の往復を続けると背景は残っても文字が欠けるため、ページ内の共有プレビュー用 `preview-runtime.js` だけで Jiterpreter のトレースを無効にしている。専用アプリの起動設定は変えない。SDK 更新後にこの回避策を外す場合は、`verify.mjs` の往復テストで選択・在庫表示・文字の画素が保たれることを確認し、初回描画と反復操作の時間も比較する。
+
 ### 起動時間を比較する
 
 - 同じChrome・GPU・配信設定で、毎回新しいブラウザーコンテキストを使い、`/guides/ui/concepts/state/` を開く。
@@ -218,6 +222,13 @@ URL変更に合わせて実行例を複製したり、Wasmのcatalogを別途作
 4. 追加したMarkdownをRunnerのNative.targets、Browser.targets、テストの共通propsに登録する。ローカル専用の宣言や通常の実行例が同居する場合、Browser.targetsでは `LumyteDocumentationPreviewsOnly="true"` にしてカードだけをコンパイルする。Aot／Probe／Helperにはカードを含めない。
 5. 専用画面が必要な例はRunnerの `wwwroot/<分野>/<例>/index.html` へMarkdownの相対リンクを張る。サイトでは `/interactive/` 配下に解決する。音声開始のように利用者の操作が必要なら明記する。
 6. [サンプル一覧](../../docs/samples.md)から案内し、Runnerの `--list` と `--verify`、生成サイトの操作結果を確認する。実行IDはソースのパスとマーカーの組で、プレビューの種類は生成カタログで決まる。既存のSignals・2D・チャートの単独URLは `kind` がなくても開ける。
+
+### UI の学習ページと演習
+
+- チュートリアルでは、まず完成した画面と試す操作を示す。各段階は前のコードに依存させず、実行時に状態を作る。実行例を追加したら `tools/markdown/Documentation.UiExamples.props` に登録し、操作後の結果も検証する。
+- 補助クラスなどの長い定義は、要点を本文で説明してから `<!-- docs:source -->` と `<!-- docs:end -->` で囲む。`lumyte:declarations` は C# の直前に残す。
+- 演習の問いは本文に残し、ヒントの直前に `<!-- docs:hint -->`、解答の直前に `<!-- docs:answer -->`、解答の末尾に `<!-- docs:end -->` をそれぞれ独立した行に置く。空行で段落を区切り、入れ子にしない。ヒントを読んでも解答は閉じたままになる。
+- 解答内にも通常の実行例と検証を置ける。完成例へのリンクは `products.md#example-products-detail` のようにファイル名と例の ID を指定する。サイトではリンク先の解答を開き、実行を開始するかは読者に任せる。
 
 ## UIカタログと検索を更新する
 

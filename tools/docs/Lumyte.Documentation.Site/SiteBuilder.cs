@@ -300,8 +300,32 @@ public static class SiteBuilder
         ValidateCommit(commit);
         MarkdownDocument document = Markdown.Parse(markdown, _pipeline);
         var edits = new List<(int Start, int Length, string Value)>();
+        string? disclosure = null;
         foreach (HtmlBlock block in document.Descendants<HtmlBlock>())
         {
+            // Only these authoring markers can emit disclosures. Raw HTML remains excluded.
+            string marker = block.Lines.ToString().Trim();
+            if (marker is "<!-- docs:hint -->" or "<!-- docs:answer -->" or "<!-- docs:source -->" or "<!-- docs:end -->")
+            {
+                disclosure = (disclosure, marker) switch
+                {
+                    (null, "<!-- docs:hint -->") => "hint",
+                    ("hint", "<!-- docs:answer -->") => "answer",
+                    (null, "<!-- docs:source -->") => "source",
+                    ("answer" or "source", "<!-- docs:end -->") => null,
+                    _ => throw new InvalidDataException("Unexpected disclosure marker in " + source),
+                };
+                string html = marker switch
+                {
+                    "<!-- docs:hint -->" => "<details class=\"lesson-hint\"><summary>ヒントを見る</summary>",
+                    "<!-- docs:answer -->" => "</details>\n\n<details class=\"lesson-answer\"><summary>解答例を開く</summary>",
+                    "<!-- docs:source -->" => "<details class=\"lesson-source\"><summary>C# の定義をすべて表示</summary>",
+                    _ => "</details>",
+                };
+                edits.Add((block.Span.Start, block.Span.Length, "\n\n" + html + "\n\n"));
+                continue;
+            }
+
             Match include = Regex.Match(block.Lines.ToString().Trim(), "^<!-- docs:from-component ([a-z-]+) -->$", RegexOptions.CultureInvariant);
             if (include.Success)
             {
@@ -330,6 +354,11 @@ public static class SiteBuilder
                     edits.Add((verification.Span.End + 1, 0, "\n\n</details>\n\n"));
                 }
             }
+        }
+
+        if (disclosure is not null)
+        {
+            throw new InvalidDataException("Unclosed disclosure in " + source);
         }
 
         foreach (HtmlInline inline in document.Descendants<HtmlInline>())

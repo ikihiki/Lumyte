@@ -1,56 +1,60 @@
-# UI：7. 確認画面に進む
+# UI：8. 確認してから保存する
 
-設定画面を作る · 7 / 8
+設定画面を作る · 8 / 9
 
-編集画面と確認画面を往復します。このページだけで試せます。
+保存前に入力内容を見直せるようにします。編集中の値を条件分岐の外側に残すことがポイントです。
 
 ## 操作と結果
 
-通知と音量を変更し、「確認へ」→「設定に戻る」を押します。値はどちらも引き継がれます。
+通知をオンにして「確認へ」→「戻る」。値が残っています。「取り消す」でオフへ戻します。次は音楽を変え、「確認へ」→「保存」を押します。
 
 <!-- lumyte:example id=settings-navigation kind=drawing2d -->
 ```csharp
-using Lumyte.Mathematics.Colors;
-using Lumyte.Signals;
-using Lumyte.UI;
-using static Lumyte.UI.Compose;
-using static Lumyte.UI.Controls.Compose;
-using static Lumyte.UI.Media.Compose;
-
-var notify = Signal.Create(false);
-var volume = Signal.Create(65d);
-
-var review = Signal.Create(false);
-
-return UiPreview.WithText(font =>
-    Stack(spacing: 8, with: [Padding.All(12)])[
-        review.Value
-            ? Text(value: $"確認：通知 {(notify.Value ? "オン" : "オフ")} ／ 音量 {volume.Value}%",
-                layoutProvider: font)
-            : Stack(spacing: 4)[
-                Switch(isOn: notify.Value, onChanged: v => notify.Value = v,
-                    height: 32, automationName: "通知")[Text(value: "通知", layoutProvider: font)],
-                Slider(max: 100, step: 5, width: 224, height: 32, value: volume.Value,
-                    automationName: "音量", onChanged: v => volume.Value = v)],
-        Button(width: 144, height: 40, onClick: () => review.Value = !review.Value)[
-            Button.Background()[Rectangle(fill: new SRgba<float>(0.1f, 0.36f, 0.65f, 1))],
-            Text(value: review.Value ? "設定に戻る" : "確認へ",
-                layoutProvider: font, with: [Align.Center()])]
-    ]);
+var settings = new SettingsScreen();
+return UiPreview.WithText(settings.Build);
 ```
 
 <!-- lumyte:verify -->
 ```csharp
-if (example.Record().Count == 0)
+if (example.Record().Count == 0) throw new InvalidOperationException("Missing initial drawing.");
+foreach (var point in new System.Numerics.Vector2[] { new(32, 51), new(55, 150), new(212, 119), new(212, 150), new(270, 115), new(55, 150), new(58, 119) })
 {
-    throw new InvalidOperationException("Expected a visible initial drawing.");
+    example.MovePointer(point);
+    example.Click();
+    if (example.Record().Count == 0) throw new InvalidOperationException("Missing drawing after input.");
 }
+if (example.Snapshot.Revision != 7) throw new InvalidOperationException("Not all controls responded.");
 ```
 
 ## コードの読み方
 
-この例は同じ画面内の条件分岐です。履歴やページの寿命が必要なら [RequestNavigate を使う実例](../navigation-browser.md)を開き、専用画面で実際のページ遷移と比較してください。状態の共有には[ページ登録](../pages.md)を使います。
+前回の保存ボタンは `review.Value = true` に変更します。確認側の「戻る」は表示だけ、「保存」は保存値と表示の両方を変えます。編集側の「取り消す」は編集値を最後の保存値に戻します。
+
+ここでは同じ画面の中で子を入れ替えています。履歴や別のページ寿命が必要なら [RequestNavigate](../navigation.md) を使います。
+
+## 編集と確認を切り替える
+
+`Build` の中で画面を選びます。次の抜粋では、戻る処理が編集値を消さないことに注目してください。
+
+```csharp
+ActionButton("保存", () => { saved.Value = draft; review.Value = false; }),
+ActionButton("戻る", () => review.Value = false)
+```
+
+[共通クラスの全コード](launch.md#画面と状態を共有する)で、`Signal` の宣言と二つの `Volume` がどこに残っているか確認できます。
+
+## チャレンジ：確認のたびに音量が初期化されたら？
+
+<!-- docs:hint -->
+
+編集用の UI がツリーから外れる瞬間を考えます。
+
+<!-- docs:answer -->
+
+音量はスライダーの中ではなく、編集と確認を切り替える親の `SettingsScreen` に持たせます。次の回ではこのクラスをそのまま使います。
+
+<!-- docs:end -->
 
 ## 学習を続ける
 
-[前へ：部品を関数に分ける](reuse.md) ／ [全8回の目次](../tutorial.md) ／ [次へ：DesktopとBrowserで起動する](launch.md)
+[前へ：編集中と保存済みを分ける](draft.md) ／ [全9回の目次](../tutorial.md) ／ [次へ：Desktop と Browser で起動する](launch.md)

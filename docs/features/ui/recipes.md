@@ -2,8 +2,12 @@
 
 完成させたい画面から選びます。リンク先の例は独立して試せます。
 
+[小さな画面を一から作る](tutorial.md) ／ [完成例から選ぶ](showcase.md) ／ [部品だけを試す](components.md)
+
 ## 設定とフォーム
 
+- [変更時だけ保存ボタンを有効にする](tutorial/draft.md#example-settings-draft)。編集中と保存済みを比較し、取り消しも試す。
+- [同じカウンターを独立・共有させる](concepts/sharing.md#example-linked-counters)。
 - [通知のオン・オフ](controls.md#example-notifications)をすぐに反映する。適用前に確認したいときは[チェックボックス](components/check-box.md)を使う。
 - [音量を調整する](numeric.md#example-volume)。プレビュー中は表示だけを変え、操作を終えたときに保存する。
 - [画質を一つ選ぶ](controls.md#example-try-radio-group)。選択キーから通信量の案内を作る。
@@ -11,6 +15,9 @@
 
 ## データと移動
 
+- [絞り込みと並べ替え](tutorial/products.md#example-products-detail)を組み合わせても選択を保つ。
+- [ポーズ画面から設定へ](tutorial/game.md#example-game-settings)移り、ゲームの得点を変えずに表示を切り替える。
+- [タイトルに戻る前に確認する](tutorial/game.md#example-game-title)。取り消したときは進行を残す。
 - [商品一覧](data-grid.md#example-try-data-grid)を作る。行のキーを保存し、選択した商品の印を更新する。
 - [資料フォルダー](components/tree-view.md)を開く。子の有無と読み込み処理を分ける。
 - [1万行の候補](virtualization.md)を扱う。行高をそろえ、画面外の生成を減らす。

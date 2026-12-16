@@ -1,46 +1,60 @@
-# UI：4. Signalで状態を管理する
+# UI：4. 一つの状態で二か所を変える
 
-設定画面を作る · 4 / 8
+設定画面を作る · 4 / 9
 
-通知の有効・無効を一つの状態から表示します。このページだけで試せます。
+通知ボタンをスイッチに置き換え、消音中かどうかも同じ状態から表示します。
 
 ## 操作と結果
 
-「通知を切り替える」を2回押すと、オンを経て最初のオフに戻ります。
+通知をオンにすると「消音中」が消え、オフに戻すと再び現れます。
 
 <!-- lumyte:example id=settings-state kind=drawing2d -->
 ```csharp
-using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
 using Lumyte.UI;
 using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
 using static Lumyte.UI.Media.Compose;
 
 var notify = Signal.Create(false);
-
 return UiPreview.WithText(font =>
-    Stack(spacing: 12, with: [Padding.All(16)])[
-        Text(value: notify.Value ? "通知：オン" : "通知：オフ", layoutProvider: font),
-        Button(width: 192, height: 40, automationName: "通知を切り替える",
-            onClick: () => notify.Value = !notify.Value)[
-            Button.Background()[Rectangle(fill: new SRgba<float>(0.10f, 0.36f, 0.65f, 1))],
-            Text(value: "通知を切り替える", layoutProvider: font, with: [Align.Center()])
-        ]
+    Stack(spacing: 6, with: [Padding.All(10)])[
+        Text(value: "設定", height: 22, layoutProvider: font),
+        Switch(isOn: notify.Value, onChanged: v => notify.Value = v,
+            height: 26, width: 208, automationName: "通知")[
+            Text(value: notify.Value ? "通知：オン" : "通知：オフ", layoutProvider: font)],
+        Text(value: notify.Value ? "通知音 65%" : "通知音 65%（消音中）", layoutProvider: font)
     ]);
 ```
 
 <!-- lumyte:verify -->
 ```csharp
-if (example.Record().Count == 0)
+if (example.Record().Count == 0) throw new InvalidOperationException("Missing initial drawing.");
+foreach (var point in new System.Numerics.Vector2[] { new(30, 51), new(30, 51) })
 {
-    throw new InvalidOperationException("Expected a visible initial drawing.");
+    example.MovePointer(point);
+    example.Click();
+    if (example.Record().Count == 0) throw new InvalidOperationException("Missing drawing after input.");
 }
+if (example.Snapshot.Revision != 2) throw new InvalidOperationException("Not all controls responded.");
 ```
 
 ## コードの読み方
 
-`Signal.Create` は画面を組み立てる関数の外に置きます。値を読み取った部分は更新されますが、状態そのものは同じです。「リセット」を押すと作り直されます。
+`isOn` と説明の条件が同じ `notify.Value` を読みます。`onChanged` が渡すのは**次の値**です。`onClick` のときと違い、自分では反転しません。
+
+## チャレンジ：消音専用の Signal は必要？
+
+<!-- docs:hint -->
+
+通知がオフなら必ず消音とします。
+
+<!-- docs:answer -->
+
+必要ありません。`!notify.Value` で決まるためです。二つの書き込み先を持つと片方の更新を忘れたときに矛盾します。
+
+<!-- docs:end -->
 
 ## 学習を続ける
 
-[前へ：配置と余白を整える](layout.md) ／ [全8回の目次](../tutorial.md) ／ [次へ：入力部品を追加する](inputs.md)
+[前へ：ボタンで通知を切り替える](actions.md) ／ [全9回の目次](../tutorial.md) ／ [次へ：音量を調整する](inputs.md)

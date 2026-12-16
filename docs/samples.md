@@ -3,23 +3,30 @@
 例はどれも単独で始められます。ガイドの「実行」はその場で動くプレビュー、「ブラウザーで実行」はサンプル専用の画面です。
 前の例の状態を引き継ぎません。やり直すときはプレビューの「リセット」、専用画面では再読み込みを使います。
 
-## 最初の5分：ボタンから画面へ
+## 最初の5分：操作から表示まで
 
-1. [色を切り替える](features/ui/getting-started.md)：ひとつの値でボタンの見た目を変えます。
-2. [余白を変える](features/ui/layout.md)：親の設定が子の位置にどう影響するかを見ます。
-3. [同じ部品を2つ置く](features/ui/functions.md)：押した方だけを更新します。
+[最初のボタン](features/ui/getting-started.md) → [設定画面の完成版](features/ui/tutorial.md) ／ [三つの完成例から選ぶ](features/ui/showcase.md)
 
-## 日本語ラベルと実用例（WebGPU）
+## 作って学ぶ（WebGPU）
 
-- 状態と操作：[保存と二重送信の防止](features/ui/concepts/state.md) ／ [通知と選択](features/ui/controls.md) ／ [音量と値の確定](features/ui/numeric.md)
-- 設定画面：[1. 最初の画面を作る](features/ui/tutorial/screen.md) ／ [2. 文字とボタンを表示する](features/ui/tutorial/actions.md) ／ [3. 配置と余白を整える](features/ui/tutorial/layout.md) ／ [4. Signalで状態を管理する](features/ui/tutorial/state.md) ／ [5. 入力部品を追加する](features/ui/tutorial/inputs.md) ／ [6. 部品を関数に分ける](features/ui/tutorial/reuse.md) ／ [7. 確認画面に進む](features/ui/tutorial/navigation.md) ／ [8. DesktopとBrowserで起動する](features/ui/tutorial/launch.md)
+- 初級・設定画面：[1. 部品](features/ui/tutorial/screen.md) → [2. 配置](features/ui/tutorial/layout.md) → [3. イベント](features/ui/tutorial/actions.md) → [4. 状態](features/ui/tutorial/state.md) → [5. 音量](features/ui/tutorial/inputs.md) → [6. 部品化](features/ui/tutorial/reuse.md) → [7. 保存と取り消し](features/ui/tutorial/draft.md) → [8. 確認](features/ui/tutorial/navigation.md) → [9. アプリで起動](features/ui/tutorial/launch.md)
+- 中級・[商品管理](features/ui/tutorial/products.md)：文具を絞り込み、並べ替えて詳細を開く。
+- 応用・[ゲームメニュー](features/ui/tutorial/game.md)：HUD とポーズ画面をつなぐ。
+- 構造：[子とスロット](features/ui/concepts/declarative.md) ／ [条件とリスト](features/ui/concepts/structure.md) ／ [関数](features/ui/functions.md)
+- 配置：[余白を変える](features/ui/layout.md) ／ [入力範囲](features/ui/concepts/layout.md)
+- 状態：[保存と二重送信の防止](features/ui/concepts/state.md) ／ [共有と導出](features/ui/concepts/sharing.md) ／ [保持とリセット](features/ui/concepts/lifecycle.md)
+
+## 部品の外観と Playground
+
+[44 部品の一覧](features/ui/components.md)から、プロパティを変えて C# を確認できます。
+
 - 基本と表示：[Button](features/ui/components/button.md) ／ [Text](features/ui/components/text.md) ／ [Image](features/ui/components/image.md) ／ [Icon](features/ui/components/icon.md) ／ [Rectangle](features/ui/components/rectangle.md) ／ [Separator](features/ui/components/separator.md) ／ [BusyIndicator](features/ui/components/busy-indicator.md) ／ [ProgressBar](features/ui/components/progress-bar.md) ／ [LineChart](features/ui/components/line-chart.md)
 - 入力と選択：[Switch](features/ui/components/switch.md) ／ [CheckBox](features/ui/components/check-box.md) ／ [RadioGroup](features/ui/components/radio-group.md) ／ [ToggleButton](features/ui/components/toggle-button.md) ／ [Slider](features/ui/components/slider.md) ／ [RangeSlider](features/ui/components/range-slider.md)
 - レイアウト：[Stack](features/ui/components/stack.md) ／ [Flex](features/ui/components/flex.md) ／ [Grid](features/ui/components/grid.md) ／ [Wrap](features/ui/components/wrap.md) ／ [Panel](features/ui/components/panel.md) ／ [SizedBox](features/ui/components/sized-box.md) ／ [ScrollView](features/ui/components/scroll-view.md) ／ [ScrollBar](features/ui/components/scroll-bar.md)
 - 一覧とデータ：[ItemsRepeater](features/ui/components/items-repeater.md) ／ [ListBox](features/ui/components/list-box.md) ／ [TreeView](features/ui/components/tree-view.md) ／ [DataGrid](features/ui/components/data-grid.md)
 - 切り替えと通知：[TabView](features/ui/components/tab-view.md) ／ [Expander](features/ui/components/expander.md) ／ [Menu](features/ui/components/menu.md) ／ [Dialog](features/ui/components/dialog.md) ／ [Toast](features/ui/components/toast.md)
 
-## UIの部品を試す（WebGPU）
+## UI の操作と組み合わせ（WebGPU）
 
 - 状態と操作：[保存と二重送信の防止](features/ui/concepts/state.md) ／ [通知と選択](features/ui/controls.md) ／ [音量と値の確定](features/ui/numeric.md)
 - 設定画面：[スイッチ](features/ui/controls.md) ／ [スライダー](features/ui/numeric.md) ／ [進捗バー](features/ui/media.md)
@@ -32,6 +39,8 @@
 
 このグループはページ内の `preview` がC#の値とボタンをつなぎます。コード中の `preview.Text` は値の表示、`preview.Button` は押したときの処理です。
 
+- [Tab と Enter で移動と決定を試す](features/ui/concepts/input.md)
+- [Escape と Start で同じメニューを操作する](features/ui/tutorial/game.md#example-game-commands)
 - [画面を描かずにクリックをテストする](features/ui/headless.md) ／ [WebViewの送信タイミングを調べる（開発用）](features/ui/webview.md)
 - [Signalsの5例](features/signals/README.md) ／ [購読だけを止める](features/signals/async.md)
 - [透明度を変える](features/animation/README.md) ／ [再生後に待機へ戻る](features/animation/state-machine.md) ／ [接続・切断](features/state-machines/README.md)
@@ -42,7 +51,7 @@
 
 Wasmに対応したブラウザーを使います。WebGPUにはHTTPSまたはlocalhost、音声の開始には画面内のボタン操作が必要です。
 
-- [設定画面を実行](../samples/Lumyte.Documentation.Runner/wwwroot/ui/application-browser/index.html?settings)：通知と音量を変更して保存（[完成版のコード](features/ui/tutorial/launch.md)）
+- [設定画面を実行](../samples/Lumyte.Documentation.Runner/wwwroot/ui/application-browser/index.html?settings)：通知と二つの音量を変更し、確認して保存（[完成版のコード](features/ui/tutorial/launch.md)）
 - [標準ホストを実行](../samples/Lumyte.Documentation.Runner/wwwroot/ui/application-browser/index.html)：灰色のボタンで終了（[説明とコード](features/ui/application-browser.md)）
 - [入力とフォーカスを実行](../samples/Lumyte.Documentation.Runner/wwwroot/ui/browser/index.html)：クリックとTabを比較（[説明とコード](features/ui/browser.md)）
 - [ポップアップを実行](../samples/Lumyte.Documentation.Runner/wwwroot/ui/browser/index.html?popups)：青い部分を右クリック（[説明とコード](features/ui/popup.md)）

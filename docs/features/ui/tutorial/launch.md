@@ -1,14 +1,14 @@
-# UI：8. DesktopとBrowserで起動する
+# UI：9. Desktop と Browser で起動する
 
-設定画面を作る · 8 / 8
+設定画面を作る · 9 / 9
 
-完成した設定画面をページ内でも、Desktop・Browser の標準ホストでも動かします。このページだけで試せます。
+同じ画面を二つの環境で動かします。アプリの起動と終了はホストが、設定の編集と確認は前回の画面が担当します。
 
 **[ブラウザーで完成版を開く](../../../../samples/Lumyte.Documentation.Runner/wwwroot/ui/application-browser/index.html?settings)**（WebGPU 対応）
 
 ## 操作と結果
 
-通知と音量を変え、保存すると現在の値が下に表示されます。ページ内では「リセット」、専用画面では再読み込みで初期設定に戻ります。
+通知と音楽を変更し、「確認へ」→「保存」。専用画面では「終了」でアプリを止めます。保存先は実行中のメモリーだけで、再読み込みすると初期値に戻ります。
 
 <!-- lumyte:example id=settings-launch kind=drawing2d -->
 ```csharp
@@ -18,26 +18,29 @@ return UiPreview.WithText(settings.Build);
 
 <!-- lumyte:verify -->
 ```csharp
-if (example.Record().Count == 0)
-{
-    throw new InvalidOperationException("Expected a visible initial drawing.");
-}
-
-foreach (var point in new System.Numerics.Vector2[] { new(30, 25), new(180, 78), new(40, 118) })
+if (example.Record().Count == 0) throw new InvalidOperationException("Missing initial drawing.");
+foreach (var point in new System.Numerics.Vector2[] { new(30, 51), new(250, 115), new(45, 150), new(50, 119) })
 {
     example.MovePointer(point);
     example.Click();
-    if (example.Record().Count == 0) throw new InvalidOperationException("Missing settings.");
+    if (example.Record().Count == 0) throw new InvalidOperationException("Missing drawing after input.");
 }
-if (example.Snapshot.Revision != 3) throw new InvalidOperationException("Expected three settings actions.");
+if (example.Snapshot.Revision != 4) throw new InvalidOperationException("Not all controls responded.");
 ```
+
+## コードの読み方
+
+下の `SettingsScreen` は[第8回](navigation.md)と共通です。`UiPreview.WithText` はサイトの実行枠なので、アプリには持ち込みません。
 
 ## 画面と状態を共有する
 
-このページのプレビューも標準ホストも、次の `SettingsScreen` を一つ作ります。通知・音量・保存結果をフィールドに保持して、`Build` で現在値を読みます。保存先はこの例のメモリーだけです。
+`Build` は編集・確認・取り消しを担当します。`CreateRoot` だけがウィンドウの背景と終了ボタンを足します。
+
+<!-- docs:source -->
 
 <!-- lumyte:declarations -->
 ```csharp
+using System;
 using Lumyte.Graphics.Text.Parley;
 using Lumyte.Mathematics.Colors;
 using Lumyte.Signals;
@@ -54,22 +57,54 @@ namespace Lumyte.Documentation.Examples;
 internal sealed class SettingsScreen
 {
     private readonly Signal<bool> notify = Signal.Create(false);
-    private readonly Signal<double> volume = Signal.Create(65d);
-    private readonly Signal<string> saved = Signal.Create("未保存");
+    private readonly Signal<double> alert = Signal.Create(65d);
+    private readonly Signal<double> music = Signal.Create(30d);
+    private readonly Signal<(bool Notify, double Alert, double Music)> saved =
+        Signal.Create((Notify: false, Alert: 65d, Music: 30d));
+    private readonly Signal<bool> review = Signal.Create(false);
 
-    internal Widget Build(UiArgument<ITextLayoutProvider?> font) =>
-        Stack(spacing: 6, with: [Padding.All(10)])[
-            Switch(isOn: notify.Value, onChanged: v => notify.Value = v, height: 30,
-                automationName: "通知")[Text(value: "通知", layoutProvider: font)],
-            Text(value: $"音量 {volume.Value}%", layoutProvider: font),
-            Slider(max: 100, step: 5, width: 240, height: 28, value: volume.Value,
-                automationName: "音量", onChanged: v => volume.Value = v),
-            Button(width: 128, height: 32, onClick: () =>
-                saved.Value = $"保存：通知 {(notify.Value ? "オン" : "オフ")} ／ {volume.Value}%")[
-                Button.Background()[Rectangle(fill: new SRgba<float>(0.1f, 0.36f, 0.65f, 1))],
-                Text(value: "保存", layoutProvider: font, with: [Align.Center()])],
-            Text(value: saved.Value, layoutProvider: font)
+    internal Widget Build(UiArgument<ITextLayoutProvider?> font)
+    {
+        var draft = (Notify: notify.Value, Alert: alert.Value, Music: music.Value);
+        bool dirty = draft != saved.Value;
+        void Cancel() => (notify.Value, alert.Value, music.Value) = saved.Value;
+        Widget ActionButton(string caption, Action click, bool enabled = true) =>
+            Button(width: 138, height: 32, isEnabled: enabled, onClick: click, automationName: caption)[
+                Button.Background()[Rectangle(fill: enabled
+                    ? new SRgba<float>(0.06f, 0.41f, 0.46f, 1)
+                    : new SRgba<float>(0.22f, 0.25f, 0.3f, 1))],
+                Text(value: caption, layoutProvider: font, with: [Align.Center()])];
+
+        Widget Volume(string name, Signal<double> level) =>
+            Stack(orientation: UiOrientation.Horizontal, spacing: 8)[
+                Text(value: $"{name} {level.Value}%", width: 124, layoutProvider: font),
+                Slider(max: 100, step: 5, width: 156, height: 26, value: level.Value,
+                    automationName: name, onChanged: v => level.Value = v)];
+
+        if (review.Value)
+        {
+            return Stack(spacing: 8, with: [Padding.All(10)])[
+                Text(value: "この内容で保存しますか？", layoutProvider: font),
+                Text(value: draft.Notify ? "通知：オン" : "通知：オフ", layoutProvider: font),
+                Text(value: $"通知音 {draft.Alert}% ／ 音楽 {draft.Music}%", layoutProvider: font),
+                Stack(orientation: UiOrientation.Horizontal, spacing: 10)[
+                    ActionButton("保存", () => { saved.Value = draft; review.Value = false; }),
+                    ActionButton("戻る", () => review.Value = false)]
+            ];
+        }
+
+        return Stack(spacing: 6, with: [Padding.All(10)])[
+            Text(value: dirty ? "設定：変更あり" : "設定：保存済み", height: 22, layoutProvider: font),
+            Switch(isOn: notify.Value, onChanged: v => notify.Value = v,
+                height: 26, width: 208, automationName: "通知")[
+                Text(value: notify.Value ? "通知：オン" : "通知：オフ", layoutProvider: font)],
+            Volume("通知音", alert),
+            Volume("音楽", music),
+            Stack(orientation: UiOrientation.Horizontal, spacing: 10)[
+                ActionButton("確認へ", () => review.Value = true, dirty),
+                ActionButton("取り消す", Cancel, dirty)]
         ];
+    }
 
     internal static Func<UiApplicationWindowContext, Widget> CreateRoot(ParleyTextEngine2D engine)
     {
@@ -87,7 +122,8 @@ internal sealed class SettingsScreen
 }
 ```
 
-`CreateRoot` はウィンドウ用に背景と「終了」ボタンを追加します。プレビューで使う `Build` は保存までを担当します。
+<!-- docs:end -->
+
 この例では同梱の小さなフォントを使います。アプリに移す場合は `UiPreview.CreateLabelFont` を[必要な文字を収録したフォント](../styling.md)に置き換えます。文字エンジンはアプリを破棄するまで保持します。
 
 ## Desktop で起動する
@@ -98,7 +134,7 @@ internal sealed class SettingsScreen
 dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id features/ui/desktop.md#workflow --settings
 ```
 
-[Desktop の起動コード](../desktop.md)は `UseDesktop()` を選び、`UseRoot` に設定画面を渡します。通知を切り替え、音量を変更して「保存」を押します。表示が操作と一致したら「終了」を押します。
+[Desktop の起動コード](../desktop.md)は `UseDesktop()` を選び、`UseRoot` に設定画面を渡します。通知を切り替え、音量を変更して「確認へ」→「保存」を押します。表示が操作と一致したら「終了」を押します。
 
 ## Browser で起動する
 
@@ -110,6 +146,18 @@ dotnet run --project samples/Lumyte.Documentation.Runner -c Release -- --id feat
 
 [Browser の起動コード](../application-browser.md)は `UseBrowser()` を選び、同じ `CreateRoot` を使います。「終了」を押すと実行が止まり、再読み込みで最初から試せます。
 
+## チャレンジ：保存した設定を次の起動でも残すには？
+
+<!-- docs:hint -->
+
+画面を作る処理は何度も呼ばれます。ファイルを読む場所と書く場所を分けます。
+
+<!-- docs:answer -->
+
+起動時に読み込んだ値を初期値とし、確認側の「保存」で書き込みます。このサンプルはファイル操作をせず、画面とホストを分けるところまでを扱います。
+
+<!-- docs:end -->
+
 ## 学習を続ける
 
-[前へ：確認画面に進む](navigation.md) ／ [全8回の目次](../tutorial.md) ／ [レシピ集へ](../recipes.md)
+[前へ：確認してから保存する](navigation.md) ／ [全9回の目次](../tutorial.md) ／ [次へ：商品管理アプリを作る](products.md)

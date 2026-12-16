@@ -6,35 +6,33 @@
 
 ## 1段だけ展開する
 
-青い親行の左端にある開閉部分を押してみましょう。オレンジと緑の子が1行ずつ現れます。
+「注文書」の左端を押すと、「東京.pdf」「大阪.pdf」が現れます。もう一度押して閉じます。
 
 <!-- lumyte:example id=branches kind=drawing2d -->
 ```csharp
-using Lumyte.Mathematics.Colors;
 using Lumyte.UI.Collections;
 using static Lumyte.UI.Collections.Compose;
 using static Lumyte.UI.Compose;
+using static Lumyte.UI.Media.Compose;
 
-return UiPreview.Show(() =>
-    TreeView<string>(roots: new[] { "root" }, keySelector: key => key,
-        hasChildren: key => key == "root",
-        childrenSelector: _ => new[] { "a", "b" }, height: 144)[
+return UiPreview.WithText(font =>
+    TreeView<string>(roots: new[] { "注文書" }, keySelector: key => key,
+        hasChildren: key => key == "注文書",
+        childrenSelector: _ => new[] { "東京.pdf", "大阪.pdf" }, height: 144)[
         TreeViewFactory<string>().Item()[
-            (key, _) => Rectangle(width: 144, height: 32,
-                fill: key switch {
-                    "root" => SRgba<float>.Blue,
-                    "a" => SRgba<float>.Orange,
-                    _ => SRgba<float>.Green
-                })]
+            (key, _) => Text(value: key, height: 32, layoutProvider: font)]
     ]);
 ```
 
 <!-- lumyte:verify -->
 ```csharp
-if (example.Record().Count == 0)
-{
-    throw new InvalidOperationException("The preview must draw its initial state.");
-}
+if (example.Record().Count == 0) throw new InvalidOperationException("Missing initial drawing.");
+example.MovePointer(new(7, 14));
+example.Click();
+if (example.Record().Count == 0 || example.Snapshot.Revision != 1) throw new InvalidOperationException("Expected click 1: operation.");
+example.MovePointer(new(7, 14));
+example.Click();
+if (example.Record().Count == 0 || example.Snapshot.Revision != 2) throw new InvalidOperationException("Expected click 2: operation.");
 ```
 
 子を持たない行には `hasChildren` で `false` を返します。
