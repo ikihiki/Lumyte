@@ -12,6 +12,7 @@ public sealed partial class MapVisualTests
     /// <summary>Repeat/phase, lateral rows, turn arclength, filters and opacity use independent texture-tap oracles.</summary>
     /// <returns>Twenty-four Vulkan readbacks with exact direct/retained equality at three DPI scales.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task PolylineImagePixelsAsync()
     {

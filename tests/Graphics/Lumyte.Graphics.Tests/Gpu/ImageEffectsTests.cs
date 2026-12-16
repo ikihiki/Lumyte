@@ -10,6 +10,7 @@ public sealed partial class ImageEffectsTests
     /// <summary>Checks matrix algebra, finite composite gaps, and two-axis convolution on Vulkan.</summary>
     /// <returns>The asynchronous GPU readback checks.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public async Task VulkanImageEffectReadbackAsync()
     {
@@ -25,6 +26,7 @@ public sealed partial class ImageEffectsTests
     /// <summary>Checks matrix algebra, finite composite gaps, and two-axis convolution on wgpu.</summary>
     /// <returns>The asynchronous GPU readback checks.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [GpuFact]
     public async Task WgpuImageEffectReadbackAsync()
     {
@@ -40,6 +42,7 @@ public sealed partial class ImageEffectsTests
     /// <summary>Reuses one analyzed effect pipeline across Vulkan frames with analytic pixel checks.</summary>
     /// <returns>The GPU verification task.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public async Task VulkanImageEffectPipelineReuseAsync()
     {
@@ -50,6 +53,7 @@ public sealed partial class ImageEffectsTests
     /// <summary>Reuses one analyzed effect pipeline across wgpu frames with analytic pixel checks.</summary>
     /// <returns>The GPU verification task.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [GpuFact]
     public async Task WgpuImageEffectPipelineReuseAsync()
     {

@@ -15,6 +15,7 @@ public sealed partial class MapVisualTests
     /// <summary>Private registered input reaches a schema-bound Session and native/retained pixels at three DPI scales.</summary>
     /// <returns>Actual manager, revision admission and six native readbacks.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task GeoJsonRegisteredSourcePixelsAsync()
     {

@@ -13,6 +13,7 @@ public sealed partial class CartographicStyleTests
     /// <summary>Opaque/translucent overlapping fill and line features composite group alpha once at three physical DPI scales.</summary>
     /// <returns>Twelve native readbacks of independent linear alpha expectations.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task WholeLayerOpacityPixelsAsync()
     {

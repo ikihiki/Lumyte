@@ -12,6 +12,7 @@ public sealed partial class ShaderResourcesUnmanagedGpuTests
     /// <summary>Vulkan renders an ordinary unmanaged root with diagnostics disabled and enabled.</summary>
     /// <returns>The completed pixel checks.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public async Task VulkanUnmanagedHelperRendersNativeRootAsync()
     {
@@ -28,6 +29,7 @@ public sealed partial class ShaderResourcesUnmanagedGpuTests
     /// <summary>Wgpu renders an ordinary unmanaged root with diagnostics disabled and enabled.</summary>
     /// <returns>The completed pixel checks.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [GpuFact]
     public async Task WgpuUnmanagedHelperRendersNativeRootAsync()
     {

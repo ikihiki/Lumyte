@@ -10,6 +10,7 @@ public sealed partial class ManagedGraphicsGpuTests
     /// <summary>Checks Vulkan uses configured shared pipelines after renderer disposal and across effect graphs.</summary>
     /// <returns>The GPU check.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [IntegrationGpuFact]
     public async Task VulkanDefinedResourcesReadbackAsync()
     {
@@ -20,6 +21,7 @@ public sealed partial class ManagedGraphicsGpuTests
     /// <summary>Checks wgpu uses configured shared pipelines after renderer disposal and across effect graphs.</summary>
     /// <returns>The GPU check.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [IntegrationGpuFact]
     public async Task WgpuDefinedResourcesReadbackAsync()
     {

@@ -13,6 +13,7 @@ public sealed partial class MapVisualTests
     /// <summary>Camera-selected polygon coverage changes fractional edge pixels for solid and prepared image fills.</summary>
     /// <returns>Whole replay/retained equivalence, binary hard edges, soft fractions and completed image ownership.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task FillAntialiasPixelsAsync()
     {

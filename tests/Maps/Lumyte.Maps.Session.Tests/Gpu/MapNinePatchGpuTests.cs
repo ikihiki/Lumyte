@@ -14,6 +14,7 @@ public sealed partial class MapVisualTests
     /// <summary>Source borders keep intrinsic scaled widths while the center stretches, including translucent seams.</summary>
     /// <returns>Actual nine-patch readback and confirmed source retirement.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task NinePatchSpritePixelsAsync()
     {

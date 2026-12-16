@@ -12,6 +12,7 @@ public sealed partial class TypedGraphArgumentsTests
     /// <summary>Vulkan freezes ordinary typed values and validates the selected native pipeline at execution.</summary>
     /// <returns>The native submission and readback completion.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public async Task VulkanTypedCallbackArgumentsAsync()
     {
@@ -26,6 +27,7 @@ public sealed partial class TypedGraphArgumentsTests
     /// <summary>Wgpu freezes ordinary typed values and validates the selected native pipeline at execution.</summary>
     /// <returns>The native submission and readback completion.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [GpuFact]
     public async Task WgpuTypedCallbackArgumentsAsync()
     {

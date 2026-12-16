@@ -12,6 +12,7 @@ public sealed partial class NativeShaderWriterAbiTests
     /// <summary>WGSL stores stable slots, relative subranges, exact counts, and reserved zeros.</summary>
     /// <returns>The native checks with validation disabled and enabled.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [GpuFact]
     public async Task WgpuNativeBytesAsync()
     {
@@ -29,6 +30,7 @@ public sealed partial class NativeShaderWriterAbiTests
     /// <summary>Vulkan stores actual native addresses plus subranges and exact counts.</summary>
     /// <returns>The native checks with validation disabled and enabled.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public async Task VulkanNativeBytesAsync()
     {

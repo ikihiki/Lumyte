@@ -14,6 +14,7 @@ public sealed partial class SceneRasterizationGpuTests
 {
     /// <summary>Scrolling a list by one row draws just the incoming row. Returning borrows the original images.</summary>
     /// <returns>The Direct3D 12 readback and cache checks.</returns>
+    [Trait("GpuBackend", "Direct3D12")]
     [MapGpuFact(requiresDirect3D12: true)]
     [Trait("Execution", "Gpu")]
     public async Task VirtualListReusesLocalRowImagesAsync()
@@ -106,6 +107,7 @@ public sealed partial class SceneRasterizationGpuTests
 
     /// <summary>Cancellation between two submissions releases the partial output and permits a complete rerender.</summary>
     /// <returns>The Direct3D 12 cancellation and seam checks.</returns>
+    [Trait("GpuBackend", "Direct3D12")]
     [MapGpuFact(requiresDirect3D12: true)]
     [Trait("Execution", "Gpu")]
     public async Task VirtualTileRasterizerRecoversAfterFirstRegionAsync()

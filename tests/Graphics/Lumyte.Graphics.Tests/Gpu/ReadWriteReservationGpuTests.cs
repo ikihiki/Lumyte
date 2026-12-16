@@ -12,6 +12,7 @@ public sealed partial class ReadWriteReservationGpuTests
     /// <summary>Runs the native Vulkan path with and without the managed validation wrapper.</summary>
     /// <returns>The completed native readback checks.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public async Task VulkanSameReservationReadAndWriteAsync()
     {
@@ -25,6 +26,7 @@ public sealed partial class ReadWriteReservationGpuTests
     /// <summary>Runs the native WebGPU path without creating overlapping storage aliases.</summary>
     /// <returns>The completed native readback checks.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [GpuFact]
     public async Task WgpuSameReservationReadAndWriteAsync()
     {

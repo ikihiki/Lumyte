@@ -11,6 +11,7 @@ public sealed partial class Drawing2DTests
     /// <summary>Checks repeated native Vulkan recording, submission, completion and analytic pixel readback.</summary>
     /// <returns>The completed pixel checks.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public async Task VulkanRendererPipelineSessionRebindsFramesAsync()
     {
@@ -22,6 +23,7 @@ public sealed partial class Drawing2DTests
     /// <summary>Checks repeated native Wgpu recording, submission, completion and analytic pixel readback.</summary>
     /// <returns>The completed pixel checks.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [GpuFact]
     public async Task WgpuRendererPipelineSessionRebindsFramesAsync()
     {
@@ -33,6 +35,7 @@ public sealed partial class Drawing2DTests
     /// <summary>Checks a shared retained graph writes A's texture before B samples it, including changed input.</summary>
     /// <returns>The completed pixel checks.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public async Task VulkanDistinctRendererTextureCompositionAsync()
     {
@@ -44,6 +47,7 @@ public sealed partial class Drawing2DTests
     /// <summary>Checks texture-mediated distinct renderer composition through Wgpu validation.</summary>
     /// <returns>The completed pixel checks.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [GpuFact]
     public async Task WgpuDistinctRendererTextureCompositionAsync()
     {

@@ -11,6 +11,7 @@ public sealed partial class Drawing2DTests
     /// <summary>Checks strict page budgets on real Vulkan, including layers and custom components.</summary>
     /// <returns>The completed native pixel verification.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public async Task VulkanTypedPipelinePageBudgetsAsync()
     {
@@ -22,6 +23,7 @@ public sealed partial class Drawing2DTests
     /// <summary>Checks strict page budgets on real Wgpu, including layers and custom components.</summary>
     /// <returns>The completed native pixel verification.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [GpuFact]
     public async Task WgpuTypedPipelinePageBudgetsAsync()
     {

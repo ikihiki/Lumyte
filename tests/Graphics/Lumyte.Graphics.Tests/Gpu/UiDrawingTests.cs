@@ -10,6 +10,7 @@ public sealed partial class UiDrawingTests
     /// <summary>Checks direct UI rendering and successive fixed-content frames on Vulkan.</summary>
     /// <returns>The asynchronous pixel verification.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [IntegrationGpuFact]
     public async Task VulkanUiClippingAndRedrawAsync()
     {
@@ -20,6 +21,7 @@ public sealed partial class UiDrawingTests
     /// <summary>Checks direct UI rendering and successive fixed-content frames on wgpu.</summary>
     /// <returns>The asynchronous pixel verification.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [IntegrationGpuFact]
     public async Task WgpuUiClippingAndRedrawAsync()
     {

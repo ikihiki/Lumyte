@@ -10,6 +10,7 @@ public sealed partial class Drawing2DTests
     /// <summary>Checks winding on Vulkan.</summary>
     /// <returns>The asynchronous GPU checks.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public async Task VulkanWindingAsync()
     {
@@ -20,6 +21,7 @@ public sealed partial class Drawing2DTests
     /// <summary>Checks winding on wgpu.</summary>
     /// <returns>The asynchronous GPU checks.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [GpuFact]
     public async Task WgpuWindingAsync()
     {

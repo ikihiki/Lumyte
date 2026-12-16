@@ -14,6 +14,7 @@ public sealed partial class MapVisualTests
     /// <summary>Offsets, center gaps and identity opacity retain source image rows, clear gaps and retained equality.</summary>
     /// <returns>Eighteen native readbacks for three geometry configurations and DPI scales.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task PatternGapOffsetLegacyPixelsAsync()
     {

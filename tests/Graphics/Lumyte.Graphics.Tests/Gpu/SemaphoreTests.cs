@@ -11,6 +11,7 @@ public sealed partial class SemaphoreTests
     /// <summary>Checks ordered wgpu semaphore submissions and explicit completion.</summary>
     /// <returns>The asynchronous verification.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [GpuFact]
     public async Task WgpuExplicitSemaphoresAsync()
     {
@@ -21,6 +22,7 @@ public sealed partial class SemaphoreTests
     /// <summary>Checks native Vulkan binary semaphore submissions and explicit completion.</summary>
     /// <returns>The asynchronous verification.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public async Task VulkanExplicitSemaphoresAsync()
     {

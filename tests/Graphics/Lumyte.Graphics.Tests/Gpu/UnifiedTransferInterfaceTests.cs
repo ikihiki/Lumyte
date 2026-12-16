@@ -12,6 +12,7 @@ public sealed partial class UnifiedTransferInterfaceTests
     /// <summary>Vulkan consumes the same struct as a root and a GPU-loaded typed element.</summary>
     /// <returns>The completed readback checks in both validation modes.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public async Task VulkanSameStructSupportsRootAndTypedBufferAsync()
     {
@@ -30,6 +31,7 @@ public sealed partial class UnifiedTransferInterfaceTests
     /// <summary>Wgpu consumes the same struct as a root and a GPU-loaded typed element.</summary>
     /// <returns>The completed readback checks in both validation modes.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [GpuFact]
     public async Task WgpuSameStructSupportsRootAndTypedBufferAsync()
     {

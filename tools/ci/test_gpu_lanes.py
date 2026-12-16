@@ -1,0 +1,40 @@
+"""Contract checks for the three x64 software GPU lanes."""
+from pathlib import Path
+import re
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class GpuLaneTests(unittest.TestCase):
+    def test_three_software_backends_are_required(self):
+        workflow = (ROOT / '.github/workflows/composition.yml').read_text()
+        self.assertIn('backend: [Vulkan, Wgpu]', workflow)
+        self.assertIn('name: Gpu (win-x64, Direct3D12 WARP)', workflow)
+        success = workflow.split('  ci-success:', 1)[1]
+        self.assertIn('- gpu-linux-x64', success)
+        self.assertIn('- gpu-windows-x64', success)
+
+    def test_native_producers_do_not_publish_gpu_artifacts(self):
+        workflow = (ROOT / '.github/workflows/composition.yml').read_text()
+        for block in re.split(r'(?=^  [a-z][a-z0-9-]+:\n)', workflow, flags=re.M):
+            if block.startswith(('  native-build-', '  integration-windows-')):
+                self.assertNotIn('tests-Gpu-', block)
+
+    def test_common_gpu_methods_have_explicit_backend(self):
+        for path in (ROOT / 'tests/Graphics/Lumyte.Graphics.Tests/Gpu').glob('*.cs'):
+            source = path.read_text()
+            gpu = re.findall(r'\[(?:GpuFact|GpuTheory|IntegrationGpuFact)[^\]]*\]', source)
+            traits = re.findall(r'\[Trait\("GpuBackend", "(?:Vulkan|Wgpu)"\)\]', source)
+            with self.subTest(file=path.name):
+                self.assertEqual(len(gpu), len(traits))
+
+    def test_gpu_roots_exclude_hardware_benchmark_suites(self):
+        source = (ROOT / 'tests/Categories/TestCategory.targets').read_text()
+        selected = source.split('<!-- GPU producers', 1)[1].split('<Target Name="CollectProjects">', 1)[0]
+        self.assertNotIn('Lumyte.UI.Benchmark.Tests', selected)
+        self.assertNotIn('Lumyte.Graphics.Benchmark.Tests', selected)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -12,6 +12,7 @@ public sealed partial class ExplicitTransferBoundaryTests
     /// <summary>Vulkan observes mutations only at explicit CopyFrom boundaries, in both validation modes.</summary>
     /// <returns>The completed native readback checks.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public async Task VulkanDeclarationsStayLiveUntilExplicitTransferAsync()
     {
@@ -29,6 +30,7 @@ public sealed partial class ExplicitTransferBoundaryTests
     /// <summary>Wgpu observes mutations only at explicit CopyFrom boundaries, in both validation modes.</summary>
     /// <returns>The completed native readback checks.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [GpuFact]
     public async Task WgpuDeclarationsStayLiveUntilExplicitTransferAsync()
     {

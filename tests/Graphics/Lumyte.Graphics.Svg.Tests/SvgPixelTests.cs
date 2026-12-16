@@ -8,6 +8,7 @@ namespace Lumyte.Graphics.Svg.Tests;
 
 /// <summary>Exercises real SVG geometry through the default renderer and GPU readback.</summary>
 [Trait("Execution", "Integration")]
+[Xunit.Trait("GpuBackend", "Wgpu")]
 public sealed class SvgPixelTests
 {
     /// <summary>Checks transformed red geometry and root viewport clipping on a native GPU.</summary>

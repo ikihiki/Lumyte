@@ -12,6 +12,7 @@ public sealed partial class ShaderTests
     /// <summary>Checks embedded and freshly compiled WGSL modules on wgpu.</summary>
     /// <returns>The completion of the shader checks.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [GpuFact]
     public async Task WgpuLoadsAndCompilesShadersAsync()
     {
@@ -23,6 +24,7 @@ public sealed partial class ShaderTests
     /// <summary>Checks embedded and freshly compiled SPIR-V modules on Vulkan.</summary>
     /// <returns>The completion of the shader checks.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public async Task VulkanLoadsAndCompilesShadersAsync()
     {

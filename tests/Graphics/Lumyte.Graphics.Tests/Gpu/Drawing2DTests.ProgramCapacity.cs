@@ -10,6 +10,7 @@ public sealed partial class Drawing2DTests
     /// <summary>Checks the small/large boundary and maximum program size on wgpu.</summary>
     /// <returns>The asynchronous pixel verification.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [GpuFact]
     public async Task WgpuProgramCapacitiesAsync()
     {
@@ -20,6 +21,7 @@ public sealed partial class Drawing2DTests
     /// <summary>Checks the small/large boundary and maximum program size on Vulkan.</summary>
     /// <returns>The asynchronous pixel verification.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public async Task VulkanProgramCapacitiesAsync()
     {

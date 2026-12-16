@@ -10,6 +10,7 @@ public sealed partial class ArgumentTableTests
 {
     /// <summary>Checks wgpu registration generations, typed elements and resource lifetime.</summary>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [GpuFact]
     public void WgpuArgumentTablesTrackRegistrations()
     {
@@ -21,6 +22,7 @@ public sealed partial class ArgumentTableTests
 
     /// <summary>Checks Vulkan registration generations, typed elements and resource lifetime.</summary>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public void VulkanArgumentTablesTrackRegistrations()
     {

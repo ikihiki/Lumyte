@@ -13,6 +13,7 @@ public sealed partial class SceneRasterizationGpuTests
 {
     /// <summary>Shrink and regrowth ignore stale tail references while preserving image pixels.</summary>
     /// <returns>The completed GPU and validation assertions.</returns>
+    [Trait("GpuBackend", "Direct3D12")]
     [MapGpuFact(requiresDirect3D12: true)]
     [Trait("Execution", "Gpu")]
     public async Task ReferenceBufferCapacityPreservesActiveImageRangeAsync()

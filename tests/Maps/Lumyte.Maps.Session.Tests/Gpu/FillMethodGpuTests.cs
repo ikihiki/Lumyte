@@ -12,6 +12,7 @@ public sealed partial class FillMethodGpuTests
 {
     /// <summary>Deferred curve analysis follows the original exact GPU path without dropping content.</summary>
     /// <returns>The actual GPU readback equality checks.</returns>
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task DeferredAnalysisMatchesDirectGpuPixelsAsync()
@@ -34,6 +35,7 @@ public sealed partial class FillMethodGpuTests
 
     /// <summary>Live presentation writes the borrowed GPU target without a readback or stale attachment.</summary>
     /// <returns>Readback comparisons across repeated borrowed and owned targets.</returns>
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task GpuScanlineDrawsIntoBorrowedLiveTargetAsync()
@@ -80,6 +82,7 @@ public sealed partial class FillMethodGpuTests
 
     /// <summary>All fill backends consume ordered nested references without losing child commands.</summary>
     /// <returns>GPU comparisons against separately recorded direct content.</returns>
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task PrecomputedReferencesMatchDirectFillInputsAsync()
@@ -129,6 +132,7 @@ public sealed partial class FillMethodGpuTests
 
     /// <summary>Holes, orientation, self intersections and direct curves obey both fill rules.</summary>
     /// <returns>Actual GPU readback and comparisons.</returns>
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task FillRulesMatchIndependentWindingAsync()
@@ -180,6 +184,7 @@ public sealed partial class FillMethodGpuTests
 
     /// <summary>Fill/patch interleaving preserves translucent painter order while panning and zooming.</summary>
     /// <returns>Actual mixed-scene GPU comparisons.</returns>
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task MixedPainterOrderSurvivesTransformsAsync()
@@ -210,6 +215,7 @@ public sealed partial class FillMethodGpuTests
 
     /// <summary>Placement updates preserve painter order, metric width, clipping and style invalidation.</summary>
     /// <returns>Exact GPU pixels compared with resolving every command again.</returns>
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task StrokePlacementsMatchResolvedCommandsAsync()
@@ -259,6 +265,7 @@ public sealed partial class FillMethodGpuTests
 
     /// <summary>Small curves remain stable near large pixel coordinates, and stencil fans cannot leak outside their cover bounds.</summary>
     /// <returns>Actual readbacks after repeatedly reusing the same scratch storage.</returns>
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task SmallCurvesAndStencilScratchRemainStableAsync()
@@ -295,6 +302,7 @@ public sealed partial class FillMethodGpuTests
 
     /// <summary>GPU sorting crosses workgroup-size boundaries and includes crossings left of the clip.</summary>
     /// <returns>Exact GPU comparisons across the GPU sorting and dense CPU-mask ranges.</returns>
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task GpuScanlineSortsLargeRowsAndClipsSpansAsync()
@@ -318,6 +326,7 @@ public sealed partial class FillMethodGpuTests
 
     /// <summary>Small rotated strokes use a local stencil fan origin at large screen coordinates.</summary>
     /// <returns>Actual per-sample comparisons of glyph-like thin contours.</returns>
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task RotatedThinContoursUseStableLocalFansAsync()
@@ -360,6 +369,7 @@ public sealed partial class FillMethodGpuTests
 
     /// <summary>Atlas rollover and invisible metadata gaps preserve translucent painter order.</summary>
     /// <returns>Actual GPU comparisons across multiple atlas pages.</returns>
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task GpuScanlineAtlasRolloverPreservesPainterOrderAsync()
@@ -396,6 +406,7 @@ public sealed partial class FillMethodGpuTests
 
     /// <summary>Fractional translations reuse geometry while scale, clipping and visibility remain correct.</summary>
     /// <returns>Independent CPU coverage comparisons and actual geometry transfer accounting.</returns>
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task GpuScanlineRetainsGeometryAcrossFractionalMotionAsync()
@@ -448,6 +459,7 @@ public sealed partial class FillMethodGpuTests
 
     /// <summary>A conservative retained row may exceed the sorting limit while exact rows remain supported.</summary>
     /// <returns>GPU readback checked against the CPU winding reference.</returns>
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task GpuScanlineFallsBackForDenseConservativeRowsAsync()

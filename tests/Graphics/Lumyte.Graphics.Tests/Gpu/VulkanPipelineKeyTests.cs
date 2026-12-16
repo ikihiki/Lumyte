@@ -9,6 +9,7 @@ public sealed partial class VulkanPipelineKeyTests
 {
     /// <summary>Rejects oversized public state/pass calls before touching attachment resources.</summary>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public void PublicAdmissionRejectsNineAttachments()
     {

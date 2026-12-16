@@ -10,6 +10,7 @@ public sealed partial class TextureTests
 {
     /// <summary>Checks wgpu formats, subresource ranges and resource ownership.</summary>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [GpuFact]
     public void WgpuTexturesRetainViewSources()
     {
@@ -19,6 +20,7 @@ public sealed partial class TextureTests
 
     /// <summary>Checks Vulkan formats, subresource ranges and resource ownership.</summary>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public void VulkanTexturesRetainViewSources()
     {

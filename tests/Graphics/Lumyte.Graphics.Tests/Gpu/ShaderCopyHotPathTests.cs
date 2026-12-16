@@ -12,6 +12,7 @@ public sealed partial class ShaderCopyHotPathTests
     /// <summary>Real Wgpu transfers cover exact counts, failure invalidation and active-span callbacks.</summary>
     /// <returns>The native test completion.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [GpuFact]
     public async Task WgpuNativeCopyContractAsync()
     {
@@ -29,6 +30,7 @@ public sealed partial class ShaderCopyHotPathTests
     /// <summary>Real Vulkan transfers cover exact counts, failure invalidation and active-span callbacks.</summary>
     /// <returns>The native test completion.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public async Task VulkanNativeCopyContractAsync()
     {

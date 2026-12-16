@@ -14,6 +14,7 @@ public sealed partial class MapVisualTests
     /// <summary>Warm map content preserves independent direct pixels at fractional camera offsets.</summary>
     /// <returns>Hardware comparisons with two source extents and ordered road passes.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task WarmMapContentMatchesDirectTileRecordingAsync()
     {
@@ -56,6 +57,7 @@ public sealed partial class MapVisualTests
     /// <summary>Referenced content matches independently recorded geometry through immediate and retained rendering.</summary>
     /// <returns>The actual hardware readback comparisons at two DPI scales.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task ContentReferencesKeepClipsMetricsAndRetainedPlacementAsync()
     {

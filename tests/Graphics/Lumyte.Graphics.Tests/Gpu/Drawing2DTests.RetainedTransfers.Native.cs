@@ -16,6 +16,7 @@ public sealed partial class Drawing2DTests
     /// <summary>Checks Vulkan unchanged, local edit, reallocation, reset and image/sampler replacement pixels.</summary>
     /// <returns>The completed retained pixel checks.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public async Task VulkanRetainedTransferPixelsAsync()
     {
@@ -34,6 +35,7 @@ public sealed partial class Drawing2DTests
     /// <summary>Checks Wgpu unchanged, local edit, reallocation, reset and image/sampler replacement pixels.</summary>
     /// <returns>The completed retained pixel checks.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [GpuFact]
     public async Task WgpuRetainedTransferPixelsAsync()
     {
@@ -52,6 +54,7 @@ public sealed partial class Drawing2DTests
     /// <summary>Checks a double-world scoped viewport and a stationary ordinary sibling on a second camera frame.</summary>
     /// <returns>The completed native readback check.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public async Task VulkanScopedViewportPixelsAsync()
     {
@@ -122,6 +125,7 @@ public sealed partial class Drawing2DTests
     /// <summary>Fractional rotated viewport clipping agrees with the established frozen transformed-content path.</summary>
     /// <returns>The completed native oracle comparison.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public async Task VulkanAffineScopedViewportMatchesFrozenOracleAsync()
     {

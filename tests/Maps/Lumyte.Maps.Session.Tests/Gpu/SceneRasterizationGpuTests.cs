@@ -16,6 +16,7 @@ public sealed partial class SceneRasterizationGpuTests
 {
     /// <summary>Overlapping standard records blend in instance order on the desktop device.</summary>
     /// <returns>The completed color and alpha readback.</returns>
+    [Trait("GpuBackend", "Direct3D12")]
     [MapGpuFact(requiresDirect3D12: true)]
     [Trait("Execution", "Gpu")]
     public async Task OrderedInstancesPreserveTranslucentOverlapAsync()
@@ -47,6 +48,7 @@ public sealed partial class SceneRasterizationGpuTests
 
     /// <summary>Translated and scaled scanline viewports keep fills and thick strokes away from fixed UI.</summary>
     /// <returns>The real-device clipping checks.</returns>
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task ScanlineStrokeRespectsViewportClipAsync()
@@ -106,6 +108,7 @@ public sealed partial class SceneRasterizationGpuTests
 
     /// <summary>Native raster policies preserve holes, fixed foreground and offscreen revisits; Wgpu retains scanline assets across frames.</summary>
     /// <returns>The real-device pixel comparisons.</returns>
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     [Trait("Execution", "Gpu")]
     public async Task StandardAndScanlineUseTheSameViewportAsync()

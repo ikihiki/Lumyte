@@ -10,6 +10,7 @@ public sealed partial class SamplerTests
 {
     /// <summary>Checks wgpu filtering, addressing, LOD, anisotropy and ownership.</summary>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [GpuFact]
     public void WgpuSamplersPreserveRequestedState()
     {
@@ -19,6 +20,7 @@ public sealed partial class SamplerTests
 
     /// <summary>Checks Vulkan filtering, addressing, LOD, anisotropy and ownership.</summary>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public void VulkanSamplersPreserveRequestedState()
     {

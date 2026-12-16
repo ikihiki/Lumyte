@@ -9,6 +9,7 @@ public sealed partial class DeviceCapsTests
 {
     /// <summary>Checks a native wgpu device through the common interface.</summary>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [GpuFact]
     public void WgpuReportsStableCapabilities()
     {
@@ -18,6 +19,7 @@ public sealed partial class DeviceCapsTests
 
     /// <summary>Checks a Vulkan device through the common interface.</summary>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public void VulkanReportsStableCapabilities()
     {

@@ -17,6 +17,7 @@ public sealed partial class HostedRetainedPixelTests
     /// <summary>Checks a mid-scene image, an intervening draw, a second clipped image and a final overlay in one execution.</summary>
     /// <returns>The device-pixel checks.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [IntegrationGpuFact]
     public async Task WgpuImageLayersRespectHostClipsAndOrdinaryOverlaysAsync()
     {
@@ -99,6 +100,7 @@ public sealed partial class HostedRetainedPixelTests
     /// <summary>Checks staged preparation and visual-image updates use retained GPU owners.</summary>
     /// <returns>The asynchronous GPU verification.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [IntegrationGpuFact]
     public async Task WgpuCandidateAndVisualLayersUseRetainedFramesAsync()
     {
@@ -127,6 +129,7 @@ public sealed partial class HostedRetainedPixelTests
     /// <summary>Checks reuse, translucent overlap, clip, DPI, placement, visibility and generation rebuild.</summary>
     /// <returns>The asynchronous GPU verification.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [IntegrationGpuFact]
     public async Task WgpuHostedRetainedMatchesDirectPixelsAsync()
     {

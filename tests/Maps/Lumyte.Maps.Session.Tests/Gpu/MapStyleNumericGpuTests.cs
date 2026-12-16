@@ -14,6 +14,7 @@ public sealed partial class MapVisualTests
     /// <summary>MVT source floats and integer variants drive dynamic radius, symbol size/rotation/opacity without coercion.</summary>
     /// <returns>Forty-five readbacks across five wire formats and three DPI scales.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task TypedMvtNumericPixelsAsync()
     {

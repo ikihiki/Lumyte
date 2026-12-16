@@ -11,6 +11,7 @@ public sealed partial class MapVisualTests
     /// <summary>Viewport-y and source order diverge in actual overlapping pixels and survive retained replay.</summary>
     /// <returns>Thirty-six native readbacks across explicit enum policies and sort-key precedence.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task SymbolZOrderPixelsAsync()
     {

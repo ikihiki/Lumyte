@@ -11,6 +11,7 @@ public sealed partial class BufferTests
     /// <summary>Checks wgpu allocation, mapping, CPU copies and lifetime through common interfaces.</summary>
     /// <returns>A task that completes when common buffer checks finish.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [GpuFact]
     public async Task WgpuBuffersUseExplicitCpuAccessAsync()
     {
@@ -21,6 +22,7 @@ public sealed partial class BufferTests
     /// <summary>Checks Vulkan allocation, mapping, CPU copies and lifetime through common interfaces.</summary>
     /// <returns>A task that completes when common buffer checks finish.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public async Task VulkanBuffersUseExplicitCpuAccessAsync()
     {

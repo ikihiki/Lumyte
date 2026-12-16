@@ -12,6 +12,7 @@ public sealed partial class ColorShaderTransferTests
     /// <summary>Both color encodings traverse valid native Vulkan copies with diagnostics disabled and enabled.</summary>
     /// <returns>The completed native copy checks.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public async Task VulkanColorStorageCopiesRemainUnconvertedAsync()
     {
@@ -28,6 +29,7 @@ public sealed partial class ColorShaderTransferTests
     /// <summary>Both color encodings traverse valid native Wgpu copies with diagnostics disabled and enabled.</summary>
     /// <returns>The completed native copy checks.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [GpuFact]
     public async Task WgpuColorStorageCopiesRemainUnconvertedAsync()
     {

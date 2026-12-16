@@ -11,6 +11,7 @@ public sealed partial class UnmanagedShaderTransferTests
     /// <summary>External numeric elements traverse explicit upload and readback on Vulkan.</summary>
     /// <returns>The completed transfer check.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public async Task VulkanExternalNumericElementsTransferWithoutGeneratorAsync()
     {
@@ -21,6 +22,7 @@ public sealed partial class UnmanagedShaderTransferTests
     /// <summary>External numeric elements traverse explicit upload and readback on Wgpu.</summary>
     /// <returns>The completed transfer check.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [GpuFact]
     public async Task WgpuExternalNumericElementsTransferWithoutGeneratorAsync()
     {
@@ -31,6 +33,7 @@ public sealed partial class UnmanagedShaderTransferTests
     /// <summary>Enabled managed diagnostics permit a valid Vulkan upload and readback.</summary>
     /// <returns>The completed transfer check.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public async Task VulkanValidatedExternalElementsAsync()
     {
@@ -42,6 +45,7 @@ public sealed partial class UnmanagedShaderTransferTests
     /// <summary>Enabled managed diagnostics permit a valid Wgpu upload and readback.</summary>
     /// <returns>The completed transfer check.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [GpuFact]
     public async Task WgpuValidatedExternalElementsAsync()
     {

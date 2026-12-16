@@ -12,6 +12,7 @@ public sealed partial class MapVisualTests
     /// <summary>Color pixels stay untinted, selected fields use tint, and color patterns ignore unselected fields.</summary>
     /// <returns>Actual two-owner submission-retired readbacks at three DPI scales.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task AvailableMixedSpriteCatalogPixelsAsync()
     {

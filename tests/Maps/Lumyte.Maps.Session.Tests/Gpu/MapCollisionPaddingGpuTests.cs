@@ -13,6 +13,7 @@ public sealed partial class MapVisualTests
     /// <summary>Directional icon, numeric text and paired policies match literal padding at actual camera states.</summary>
     /// <returns>Pixel transitions and full-buffer equivalence at three DPI scales.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [MapGpuFact]
     public async Task CollisionPaddingPixelsAsync()
     {

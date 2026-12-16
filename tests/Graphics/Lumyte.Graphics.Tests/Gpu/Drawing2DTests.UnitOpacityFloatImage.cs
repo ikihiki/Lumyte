@@ -10,6 +10,7 @@ public sealed partial class Drawing2DTests
     /// <summary>Checks HDR, negative and small half-float image values with analytic expectations on wgpu.</summary>
     /// <returns>The asynchronous pixel verification.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [GpuFact]
     public async Task WgpuUnitOpacityFloatImageAsync()
     {
@@ -20,6 +21,7 @@ public sealed partial class Drawing2DTests
     /// <summary>Checks HDR, negative and small half-float image values with analytic expectations on Vulkan.</summary>
     /// <returns>The asynchronous pixel verification.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public async Task VulkanUnitOpacityFloatImageAsync()
     {

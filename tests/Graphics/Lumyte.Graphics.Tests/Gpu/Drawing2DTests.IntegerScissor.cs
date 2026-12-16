@@ -10,6 +10,7 @@ public sealed partial class Drawing2DTests
     /// <summary>Vulkan integer scissors preserve exact public-API pixels.</summary>
     /// <returns>The asynchronous checks.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Vulkan")]
     [GpuFact]
     public async Task VulkanIntegerScissorPixelsAsync()
     {
@@ -20,6 +21,7 @@ public sealed partial class Drawing2DTests
     /// <summary>Wgpu integer scissors preserve exact public-API pixels.</summary>
     /// <returns>The asynchronous checks.</returns>
     [Trait("Execution", "Gpu")]
+    [Trait("GpuBackend", "Wgpu")]
     [GpuFact]
     public async Task WgpuIntegerScissorPixelsAsync()
     {
