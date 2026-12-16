@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { PNG } from 'pngjs';
+import { capturePreviews } from './capture-previews.mjs';
 import { browserGpuArguments, installBrowserGpuAudit, verifySoftwareWebGpu } from '../../graphics/browser-gpu.mjs';
 
 if (process.platform === 'linux' && !process.env.DISPLAY) throw new Error('Canvas presentation screenshots require DISPLAY: run xvfb-run -a node tools/docs/browser-tests/verify.mjs <site>.');
@@ -48,9 +49,11 @@ try {
     socket = new WebSocket(tabs.find(tab => tab.type === 'page').webSocketDebuggerUrl);
     await new Promise((resolve, reject) => { socket.addEventListener('open', resolve, {once:true}); socket.addEventListener('error', reject, {once:true}); });
     let id = 0;
+    let mainFrameUrl = '';
     const pending = new Map();
     socket.addEventListener('message', event => {
         const message = JSON.parse(event.data);
+        if (message.method === 'Page.frameNavigated' && !message.params.frame.parentId) mainFrameUrl = message.params.frame.url;
         if (message.id) {
             const promise = pending.get(message.id); pending.delete(message.id);
             if (message.error) promise?.reject(new Error(JSON.stringify(message.error))); else promise?.resolve(message.result);
@@ -75,9 +78,13 @@ try {
         if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
         return result.result.value;
     }
-    async function wait(expression, label) {
+    async function wait(expression, label, destination = '') {
         const deadline = Date.now() + 120000;
-        while (Date.now() < deadline) { if (await evaluate(expression)) return; await delay(100); }
+        while (Date.now() < deadline) {
+            // A client-side redirect destroys the old JS context. Wait for the destination before evaluating.
+            if (mainFrameUrl.startsWith(destination) && await evaluate(expression)) return;
+            await delay(100);
+        }
         throw new Error('Timed out: ' + label + '; errors: ' + errors.join('\n'));
     }
     async function verifySourceCode(source) {
@@ -88,9 +95,96 @@ try {
         assert.deepEqual(actual, expected, 'Rendered C# must match every original Markdown fence: ' + source);
         assert.equal(await evaluate(`document.querySelector('article').textContent.includes('\\x60\\x60\\x60csharp')`), false, 'No literal fences may leak into the page');
     }
+    async function verifyPlayground(component) {
+        const code = `document.querySelector('.pg-source code').textContent`;
+        const canvas = `document.querySelector('.pg-stage canvas')`;
+        const idle = `!document.querySelector('.pg-stage').hasAttribute('aria-busy')`;
+        await wait("document.querySelector('.pg-jump[href=\"#playground\"]')", component + ' property editor');
+        await wait("document.querySelector('.playground > button, .pg-stage canvas')", component + ' Controls initialized');
+        if (await evaluate("!!document.querySelector('.playground > button')")) await evaluate("document.querySelector('.playground > button').click()");
+        await wait("document.querySelector('.pg-stage canvas')", component + ' generated schema');
+        const original = await evaluate(code);
+        const devices = await evaluate('globalThis.documentationDeviceCount || 0');
+        const color = component === 'button' ? 'fill' : component === 'slider' ? 'thumbColor' : 'trackColor';
+        assert.equal(await evaluate("document.querySelector('.pg-row[data-name=width] .pg-default').textContent"), 'null');
+        assert.ok(await evaluate("document.querySelector('.pg-row[data-name=onEntered]') && !document.querySelector('.pg-editor [name=onEntered]')"));
+        await evaluate(`document.querySelector('.pg-jump').click(); document.querySelector('.pg-row[data-name="${color}"] .pg-colors button:nth-child(2)').click()`);
+        await wait(`${idle} && !${canvas}.hidden`, component + ' live preview');
+        assert.match(await evaluate(code), /0\.17f, 0\.39f, 0\.79f/, 'Accent and C# are synchronized');
+        const clickCanvas = async (x = 0.5) => {
+            await evaluate(`(() => {
+                const canvas = ${canvas}, b = canvas.getBoundingClientRect();
+                canvas.dispatchEvent(new MouseEvent('click', { detail: 1, clientX: b.left + b.width * ${x}, clientY: b.top + b.height / 2 }));
+            })()`);
+            await wait(idle, 'C# pointer input');
+        };
+        if (component === 'button') {
+            await evaluate(`document.querySelector('.pg-panel [name="hasIcon"]').click()`);
+            await wait(idle, 'Icon rendered');
+            assert.match(await evaluate(code), /UiPreview\.ButtonLabel\(font, "保存", true,/);
+            const { x, y } = await evaluate(`(async () => {
+                const node = ${canvas};
+                node.scrollIntoView({block:'center', behavior:'instant'});
+                await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+                const b = node.getBoundingClientRect();
+                return { x: b.left + b.width / 2, y: b.top + b.height * 0.42 };
+            })()`);
+            const { data } = await call('Page.captureScreenshot', {format:'png',fromSurface:true});
+            const image = PNG.sync.read(Buffer.from(data, 'base64'));
+            const offset = 4 * (Math.floor(y) * image.width + Math.floor(x));
+            const [red, green, blue] = image.data.subarray(offset, offset + 3);
+            assert.ok(red < 60 && green > 80 && green < 115 && blue > 180, `Expected blue fill, got ${red}, ${green}, ${blue}`);
+        } else if (component === 'switch') {
+            await clickCanvas();
+            assert.match(await evaluate(code), /isOn: false/);
+            await evaluate(`document.querySelector('.pg-panel [name="isEnabled"]').click()`);
+            await wait(idle, 'Disable switch');
+            await clickCanvas();
+            assert.equal(await evaluate(`document.querySelector('.pg-panel [name="isOn"]').checked`), false);
+        } else if (component === 'check-box') {
+            await evaluate(`document.querySelector('.pg-panel [name="threeState"]').click()`);
+            await wait(idle, 'Three states');
+            await clickCanvas();
+            assert.match(await evaluate(code), /isChecked: \(bool\?\)null/);
+        } else {
+            assert.equal(await evaluate("document.querySelector('[name=orientation]').tagName"), 'SELECT');
+            assert.equal(await evaluate("document.querySelector('.pg-row[data-name=step] .pg-default').textContent"), '0.01');
+            await clickCanvas(0.3);
+            const value = await evaluate(`document.querySelector('.pg-panel [name="value"]').valueAsNumber`);
+            assert.ok(value > 0 && value < 0.5);
+            assert.ok((await evaluate(code)).includes(`value: ${value},`));
+        }
+        await evaluate("document.querySelector('.pg-bar [aria-controls=pg-code]').click()");
+        await evaluate(`document.querySelector('.pg-toolbar button:nth-of-type(2)').click()`);
+        assert.match(await evaluate(code), /return UiPreview\./);
+        await evaluate(`document.querySelector('.pg-toolbar button').click(); document.querySelector('.pg-reset').click()`);
+        await wait(idle, 'Playground reset');
+        assert.equal(await evaluate(code), original);
+        await evaluate(`(() => {
+            const filter = document.querySelector('.pg-filter');
+            filter.value = 'hitTestVisible';
+            filter.dispatchEvent(new Event('input'));
+            document.querySelector('[name=hitTestVisible]').click();
+        })()`);
+        await wait(idle, 'Inherited control');
+        assert.equal(await evaluate("document.querySelectorAll('.pg-row:not([hidden])').length"), 1);
+        assert.match(await evaluate(code), /hitTestVisible: false/);
+        await evaluate(`(() => {
+            const filter = document.querySelector('.pg-filter');
+            filter.value = '';
+            filter.dispatchEvent(new Event('input'));
+            document.querySelector('.pg-bar button[aria-pressed]').click();
+        })()`);
+        assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.pg-row:not([hidden])'), row => row.dataset.name)"), ['hitTestVisible']);
+        await evaluate("document.querySelector('.pg-row[data-name=hitTestVisible] > button').click()");
+        await wait(idle, 'Individual reset');
+        assert.equal(await evaluate(code), original);
+        assert.equal(await evaluate('globalThis.documentationDeviceCount'), devices + 1, 'Edits reuse the GPU device');
+    }
+
     async function verifySignals() {
         for (const [page, id] of [['getting-started','counter'],['values','equality'],['computed','lazy'],['effects','observation'],['batching','coalesce']]) {
-            await call('Page.navigate', {url:origin+'/features/signals/'});
+            await call('Page.navigate', {url:origin+'/guides/signals/overview/'});
             await wait(`document.readyState==='complete' && document.querySelector('button[data-example-src]')`, 'Signal page ' + page);
             await verifySourceCode('docs/features/signals/README.md');
             assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('article a[href^="#"]')).filter(a => a.hash.length > 1 && !document.getElementById(decodeURIComponent(a.hash.slice(1)))).map(a => a.getAttribute('href'))`), [], 'Signals section links must resolve on the same page');
@@ -141,7 +235,7 @@ try {
             signalResults.push({page, values:await evaluate(`${s}.Values`), webgpuAvailable:false});
             console.log('Signals page verified without WebGPU:', page);
         }
-        await call('Page.navigate', {url:origin+'/features/signals/'});
+        await call('Page.navigate', {url:origin+'/guides/signals/overview/'});
         await wait(`document.readyState==='complete' && document.querySelectorAll('.example-header').length===5`, 'Five examples on one Signals page');
         for (const id of ['counter', 'equality']) {
             await evaluate(`document.querySelector('button[data-example-src*="%23${id}"]').closest('.example').scrollIntoView({block:'center'}); document.querySelector('button[data-example-src*="%23${id}"]').click()`);
@@ -155,6 +249,7 @@ try {
     const state = index => evaluate(`${frame(index)}.contentWindow.documentationState`);
     async function ready(index) {
         await wait(`Boolean(${frame(index)})`, `iframe ${index} creation`);
+        await wait(`!${frame(index)}.closest('.example').querySelector('button[data-example-src]').disabled`, `example ${index} launch/reset completion`);
         await evaluate(`${frame(index)}.scrollIntoView({block:'center',behavior:'instant'})`);
         await wait(`(()=>{const f=${frame(index)};const s=f?.contentDocument?.querySelector('#status');if(s?.dataset.result==='failed')throw new Error(s.textContent);return f?.contentWindow?.documentationState?.Frames>0;})()`, `example ${index}`);
     }
@@ -166,9 +261,9 @@ try {
         const b = await bounds(index);
         await call('Input.dispatchMouseEvent', {type:'mouseMoved', x:b.x + x*b.width/320, y:b.y + y*b.height/180});
     }
-    async function click(index, selector) {
+    async function click(index, selector, x = 160, y = 90) {
         const b = await bounds(index, selector);
-        const point = {x:b.x+b.width/2,y:b.y+b.height/2};
+        const point = {x:b.x+b.width*x/320,y:b.y+b.height*y/180};
         await call('Input.dispatchMouseEvent', {type:'mouseMoved',...point});
         await call('Input.dispatchMouseEvent', {type:'mousePressed',button:'left',clickCount:1,...point});
         await call('Input.dispatchMouseEvent', {type:'mouseReleased',button:'left',clickCount:1,...point});
@@ -190,8 +285,48 @@ try {
         return (x,y) => [...png.data.subarray((Math.floor(y*png.height/180)*png.width+Math.floor(x*png.width/320))*4, (Math.floor(y*png.height/180)*png.width+Math.floor(x*png.width/320))*4+4)];
     }
     await call('Page.enable'); await call('Runtime.enable'); await call('Log.enable');
+    await call('Page.navigate', {url:origin+'/'});
+    await wait(`document.readyState==='complete' && document.querySelector('article h1')`, 'documentation home');
+    for (const route of ['/guides/', '/samples/', '/development/', '/design/']) {
+        assert.ok(await evaluate(`Boolean(document.querySelector('article a[href="${route}"]'))`), 'Home must link to ' + route);
+    }
+    await call('Page.navigate', {url:origin+'/guides/ui/'});
+    await wait(`document.readyState==='complete' && document.querySelector('article a[href="layout/index.html"]')`, 'UI category landing');
+    await call('Page.navigate', {url:origin+'/guides/ui/components/'});
+    await wait(`document.querySelector('.component-count') && !document.querySelector('#search-query').disabled`, 'UI catalog and search');
+    const entries = await evaluate(`[...document.querySelectorAll('.component-grid a')].map(a => a.pathname)`);
+    assert.equal(entries.length, 44, 'All UI components are listed');
+    assert.ok(entries.includes('/guides/ui/components/button/'));
+    assert.equal(new Set(entries).size, entries.length, 'Each component appears once');
+    await evaluate(`(() => {
+        const filter = document.querySelector('article input[type=search]');
+        filter.value = '音量';
+        filter.dispatchEvent(new Event('input'));
+    })()`);
+    assert.ok(await evaluate(`document.querySelector('.component-grid li:not([hidden]) a').pathname.endsWith('/slider/')`));
+    for (const [term, slug] of [
+        ['ボタン','button'], ['Button','button'], ['チェックボックス','check-box'], ['ラジオボタン','radio-group'],
+        ['すいっち','switch'], ['ｽﾗｲﾀﾞｰ','slider'], ['音量 確定','slider'], ['トースト','toast'],
+    ]) {
+        await evaluate(`(() => {
+            const input = document.querySelector('#search-query');
+            input.value = ${JSON.stringify(term)};
+            input.dispatchEvent(new Event('input'));
+        })()`);
+        await wait(`document.querySelector('.search-list')?.textContent.includes(${JSON.stringify(term)})`, 'search for ' + term);
+        assert.equal(await evaluate(`document.querySelector('.sr-item a')?.pathname`), '/guides/ui/components/' + slug + '/index.html', term);
+    }
+    await call('Page.navigate', {url:origin+'/guides/ui/tutorial/launch/'});
+    await wait(`document.querySelector('#example-settings-launch .example-header')`, 'settings tutorial');
+    assert.equal(await evaluate(`document.querySelector('article a[href$="?settings"]')?.href`),
+        origin+'/interactive/ui/application-browser/index.html?settings', 'Launch the published settings app, not the source page');
+    await call('Page.navigate', {url:origin+'/features/signals/?from=legacy#最初のsignal'});
+    await wait(`location.pathname==='/guides/signals/overview/' && document.readyState==='complete' && document.querySelector('article h1')`, 'legacy URL migration', origin + '/guides/signals/overview/');
+    assert.equal(await evaluate('location.search'), '?from=legacy');
+    assert.equal(await evaluate('decodeURIComponent(location.hash)'), '#最初のsignal');
+    assert.ok(await evaluate(`Boolean(document.getElementById(decodeURIComponent(location.hash.slice(1))))`), 'Legacy anchor must exist on the destination');
     await call('Emulation.setDeviceMetricsOverride', {width:1024,height:900,deviceScaleFactor:1,mobile:false});
-    await call('Page.addScriptToEvaluateOnNewDocument', {source:`(${installBrowserGpuAudit.toString()})(globalThis); if(globalThis.GPUAdapter){const original=GPUAdapter.prototype.requestDevice;GPUAdapter.prototype.requestDevice=function(...args){const pending=Reflect.apply(original,this,args);pending.then(device=>device.addEventListener('uncapturederror',event=>console.error('WebGPU validation: '+event.error.message)));return pending;};}`});
+    await call('Page.addScriptToEvaluateOnNewDocument', {source:`(${installBrowserGpuAudit.toString()})(globalThis); if(globalThis.GPUAdapter){const original=GPUAdapter.prototype.requestDevice;GPUAdapter.prototype.requestDevice=function(...args){globalThis.documentationDeviceCount=(globalThis.documentationDeviceCount||0)+1;const pending=Reflect.apply(original,this,args);pending.then(device=>device.addEventListener('uncapturederror',event=>console.error('WebGPU validation: '+event.error.message)));return pending;};}`});
     await call('Page.addScriptToEvaluateOnNewDocument', {source: `
         {
             const audit = globalThis.documentationCanvasAudit = {webgpu:0,configure:0,acquire:0,readback:0,canvas2d:0};
@@ -211,18 +346,23 @@ try {
         }
     `});
     await call('Page.addScriptToEvaluateOnNewDocument', {source:`
-        try { if (parent !== window && parent.location.pathname.startsWith('/features/signals/')) Object.defineProperty(navigator,'gpu',{value:undefined,configurable:true}); } catch {}
+        try { if (parent !== window && ['/guides/signals/overview/', '/guides/animation/overview/'].includes(parent.location.pathname)) Object.defineProperty(navigator,'gpu',{value:undefined,configurable:true}); } catch {}
     `});
+    if (process.argv.includes('--capture-previews')) {
+        await call('Page.navigate', {url:origin+'/'});
+        await wait("location.pathname==='/' && typeof window.lumytePreviewRuntime==='function'", 'preview host');
+        await capturePreviews({ root, call, evaluate });
+    }
     await verifySignals();
     await evaluate(`document.querySelector('iframe').scrollIntoView({block:'center',behavior:'instant'})`);
     const signalScreenshot = await call('Page.captureScreenshot', {format:'png',fromSurface:true});
     await writeFile(join(output, 'signals-playground.png'), Buffer.from(signalScreenshot.data,'base64'));
-    await call('Page.navigate', {url:origin+'/features/graphics/drawing2d/shapes/'});
+    await call('Page.navigate', {url:origin+'/guides/graphics/drawing2d/shapes/'});
     await wait(`document.readyState==='complete' && document.querySelectorAll('button[data-example-src]').length===2`, 'two runnable blocks with the module loaded');
     await verifySourceCode('docs/features/graphics/drawing2d/shapes.md');
     await wait(`document.querySelectorAll('.example-header').length===2`, 'unified source and preview cards');
     assert.ok(await evaluate(`Array.from(document.querySelectorAll('.example')).every(card => card.querySelector('.example-code pre code') && card.querySelector('.example-preview') && card.querySelector('.example-preview-header button[data-example-src]'))`), 'Each example must own its source, actions and preview');
-    assert.equal(await evaluate(`document.querySelectorAll('.example iframe').length`), 0, 'Wasm must remain on demand');
+    assert.equal(await evaluate(`document.querySelectorAll('.example iframe').length`), 0, 'Creating an iframe requires explicit execution');
     await evaluate(`document.querySelector('.example-code-toggle').click()`);
     assert.equal(await evaluate(`document.querySelector('.example-code-toggle').getAttribute('aria-expanded')`), 'true');
     await evaluate(`document.querySelector('.example-code-toggle').click()`);
@@ -262,9 +402,11 @@ try {
     color = pixel(80,80); assert.ok(color[0]>180 && color[1]<80 && color[2]<80, `Expected red circle: ${color}`);
     assert.equal(await evaluate(`${frame(1)}.contentDocument.querySelectorAll('button').length`), 0, 'Preview must not show reset or stop controls');
     const rectangleBefore = await state(0);
+    await evaluate('window.savedCircle = document.querySelectorAll(".example iframe")[1]');
     await evaluate(`document.querySelectorAll('button[data-example-src]')[1].click()`);
     await ready(1);
     await wait(`${frame(1)}.contentWindow.documentationState.Revision===0`, 'circle restart');
+    assert.ok(await evaluate('window.savedCircle === document.querySelectorAll(".example iframe")[1]'), 'Reset must keep the iframe');
     assert.deepEqual(await state(0),rectangleBefore,'Restarting circle must not alter rectangle');
     await evaluate(`${frame(1)}.contentDocument.querySelector('canvas').focus()`);
     await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
@@ -279,8 +421,11 @@ try {
     color = pixel(80,80); assert.ok(color[0]>180 && color[1]<80 && color[2]<80, `DPR2 red circle: ${color}`);
     assert.ok(await evaluate(`${frame(1)}.contentDocument.querySelector('canvas').width/${frame(1)}.contentDocument.querySelector('canvas').getBoundingClientRect().width>1.8`),'Backing resolution must follow DPR');
     await call('Emulation.setDeviceMetricsOverride', {width:1024,height:900,deviceScaleFactor:1,mobile:false});
+    const devices = await evaluate('globalThis.documentationDeviceCount');
+    assert.equal(devices, 1, 'Both canvases and reset must share one GPU device');
+    verifySoftwareWebGpu(await evaluate('globalThis.__lumyteBrowserGpuAudit'));
+    assert.equal(await evaluate('globalThis.documentationCanvasAudit.readback'), 0);
     for (const index of [0,1]) {
-        verifySoftwareWebGpu(await evaluate(`${frame(index)}.contentWindow.__lumyteBrowserGpuAudit`));
         const audit = await evaluate(`${frame(index)}.contentWindow.documentationCanvasAudit`);
         assert.ok(audit.webgpu > 0 && audit.configure > 0 && audit.acquire > 0, 'Each example must render through its GPUCanvasContext');
         assert.equal(audit.canvas2d, 0, 'Canvas2D must never be requested');
@@ -291,13 +436,14 @@ try {
     await wait(`${frame(1)}.contentDocument.querySelector('#status').dataset.result==='stopped'`, 'explicit disposal');
     await evaluate(`document.querySelectorAll('button[data-example-src]')[1].click()`);
     await ready(1);
+    assert.ok(await evaluate('window.savedCircle !== document.querySelectorAll(".example iframe")[1]'), 'Explicit stop must allow a new iframe');
     assert.equal((await state(1)).Revision,0,'Restart must create new C# state');
     assert.deepEqual(errors,[],'No JS/.NET/WebGPU errors are allowed');
     const result = {status:'passed',signals:signalResults,rectangle:await state(0),circle:await state(1),source:await evaluate(`document.querySelector('footer').textContent`),errors:[...errors]};
-    await call('Page.navigate', {url:origin+'/features/ui/charts/line-chart/'});
+    await call('Page.navigate', {url:origin+'/guides/ui/charts/line-chart/'});
     await wait(`document.readyState==='complete' && document.querySelectorAll('.example-header').length===3`, 'three chart cards');
     await verifySourceCode('docs/features/ui/charts/line-chart.md');
-    assert.equal(await evaluate(`document.querySelectorAll('iframe').length`), 0, 'Chart runtimes must remain on demand');
+    assert.equal(await evaluate(`document.querySelectorAll('iframe').length`), 0, 'Chart sessions must remain on demand');
     const chartResults = [];
     for (const [index, id] of ['first-line','gaps-and-order','shared-dashboard'].entries()) {
         await evaluate(`document.querySelectorAll('button[data-example-src]')[${index}].click()`);
@@ -336,10 +482,185 @@ try {
     await call('Emulation.setDeviceMetricsOverride', {width:390,height:844,deviceScaleFactor:2,mobile:true});
     assert.ok(await evaluate(`document.documentElement.scrollWidth<=innerWidth+1`),'Chart guide must fit mobile');
     await call('Emulation.setDeviceMetricsOverride', {width:1024,height:900,deviceScaleFactor:1,mobile:false});
+    await call('Page.navigate', {url:origin+'/guides/ui/getting-started/'});
+    await wait(`document.querySelector('#example-light .example-header')`, 'first UI example');
+    await verifySourceCode('docs/features/ui/getting-started.md');
+    await evaluate(`document.querySelector('#example-light button[data-example-src]').click()`);
+    await ready(0);
+    const before = (await capture(0, 'button-before'))(40, 30);
+    assert.ok(before[2]>240 && before[0]<10, 'Button starts blue: ' + before);
+    await click(0, 'canvas', 40, 30);
+    await wait(`${frame(0)}.contentWindow.documentationState.Revision===1`, 'UI pointer input');
+    const after = (await capture(0, 'button-after'))(40, 30);
+    assert.ok(after[0]>240 && Math.abs(after[1]-165)<=3 && after[2]<10, 'Button turns orange: ' + after);
+    for (const component of ['button', 'switch', 'check-box', 'slider']) {
+        await call('Page.navigate', {url:origin+'/guides/ui/components/'+component+'/'});
+        await wait("document.querySelectorAll('.swatch').length===5 && document.readyState==='complete'", component + ' swatches');
+        assert.ok(await evaluate(`[...document.querySelectorAll('.swatch')].every((card, i) =>
+            !card.querySelector('pre').checkVisibility() && !card.querySelector('iframe, .example-preview-header')
+            && (i === 0 || card.previousElementSibling.querySelector('code')))`), 'Code hidden and property captions visible');
+        assert.equal(await evaluate("document.querySelector('article').textContent.includes('Signal.Create')"), false);
+        await evaluate("document.querySelector('.swatch-code').click()");
+        assert.ok(await evaluate("document.querySelector('.swatch pre').checkVisibility()"));
+        await evaluate("document.querySelector('.swatch-code').click()");
+        if (process.argv.includes('--capture-previews')) {
+            await wait("document.querySelectorAll('.swatch img').length===5 && [...document.querySelectorAll('.swatch img')].every(i=>i.naturalWidth===320)", component + ' posters');
+            const swatches = await evaluate(`[...document.querySelectorAll('.swatch img')].map(image => {
+                const clip = image.closest('.example-preview').getBoundingClientRect();
+                const rect = image.getBoundingClientRect();
+                return { id: image.closest('.example').id, src: image.src,
+                    top: (clip.top - rect.top) * 180 / rect.height, bottom: (clip.bottom - rect.top) * 180 / rect.height };
+            })`);
+            for (const { id, src, top, bottom } of swatches) {
+                const poster = PNG.sync.read(Buffer.from(src.split(',')[1], 'base64'));
+                let first = poster.height, last = -1;
+                for (let y = 0; y < poster.height; y++) {
+                    const start = y * poster.width * 4;
+                    if (poster.data.subarray(start, start + poster.width * 4).some(channel => channel < 245)) {
+                        first = Math.min(y, first);
+                        last = y;
+                    }
+                }
+                assert.ok(last >= first && first > top && last < bottom - 1, component + ' ' + id + ' must fit the visible row');
+            }
+            assert.equal(await evaluate('globalThis.documentationDeviceCount || 0'), 0);
+        }
+        if (component === 'switch') {
+            await evaluate("document.querySelector('#example-look-basic button[data-example-src]').click()");
+            await ready(0);
+            assert.equal((await state(0)).Revision, 1, 'First activation reaches the C# switch');
+            await evaluate("document.querySelector('.swatch-code').click()");
+            await click(0, 'canvas', 160, 90);
+            await wait(`${frame(0)}.contentWindow.documentationState.Revision===2`, 'second switch click');
+            await evaluate("document.querySelector('#example-look-basic .example-stop').click()");
+            await wait("!document.querySelector('#example-look-basic iframe')", 'restore swatch');
+            assert.equal(await evaluate("document.querySelector('#example-look-basic .example-placeholder').hidden"), false);
+        }
+        await verifyPlayground(component);
+    }
+    // Exercise controls whose schema depends on a generic type, a parent story,
+    // a required parameter, a popup host or a value with two coordinates.
+    for (const [component, name, value, fragment] of [
+        ['list-box', 'selectedKey', '大阪', 'selectedKey: "大阪"'],
+        ['combo-box', 'selectedKey', '福岡', 'selectedKey: "福岡"'],
+        ['range-slider', 'value', '0.35', 'new SliderRange(0.35, 0.8)'],
+        ['tree-view', 'expandedKeys', '資料', 'new string[] { "資料" }'],
+        ['tab-item', 'label', '設定', 'value: "設定"'],
+        ['popup', 'placement', 'TopStart', 'placement: PopupPlacement.TopStart'],
+        ['dialog', 'initialClientSize', '200', 'new Vector2(200f, 96f)'],
+        ['text-box', 'text', '保存', 'text: "保存"'],
+        ['numeric-box', 'value', '68', 'value: 68'],
+    ]) {
+        const path = '/guides/ui/components/' + component + '/';
+        await call('Page.navigate', {url:origin + path});
+        await wait(`location.pathname === '${path}' && document.querySelector('.playground > button, .pg-stage')`, component + ' playground');
+        await evaluate("document.querySelector('.playground > button')?.click()");
+        await wait("document.querySelector('.pg-stage')", component + ' controls');
+        const code = "document.querySelector('.pg-source code').textContent";
+        const initial = await evaluate(code);
+        if (process.argv.includes('--capture-previews')) {
+            await wait("document.querySelector('.pg-start img')?.naturalWidth === 320", component + ' initial image');
+        }
+        await evaluate(`(() => {
+            const field = document.querySelector('.pg-editor [name="${name}"]');
+            field.value = ${JSON.stringify(value)};
+            field.dispatchEvent(new Event(field.tagName === 'SELECT' || field.type === 'number' ? 'change' : 'input'));
+        })()`);
+        const idle = "!document.querySelector('.pg-stage').hasAttribute('aria-busy')";
+        await wait(idle, component + ' update');
+        assert.equal(await evaluate("document.querySelector('.pg-stage canvas').hidden"), false, component);
+        assert.ok((await evaluate(code)).includes(fragment), component + ' edited C#');
+        const tap = async (x, y) => {
+            await evaluate(`(() => {
+                const canvas = document.querySelector('.pg-stage canvas'), rect = canvas.getBoundingClientRect();
+                canvas.dispatchEvent(new MouseEvent('click', { detail: 1,
+                    clientX: rect.left + rect.width * ${x} / 320, clientY: rect.top + rect.height * ${y} / 180 }));
+            })()`);
+            await wait(idle, component + ' pointer');
+        };
+        if (component === 'combo-box') {
+            await tap(158, 38);
+            await tap(144, 105);
+            assert.equal(await evaluate("document.querySelector('.pg-editor [name=selectedKey]').value"), '大阪');
+            assert.match(await evaluate(code), /selectedKey: "大阪"/);
+        } else if (component === 'range-slider') {
+            await tap(206, 90);
+            const upper = await evaluate("document.querySelectorAll('.pg-pair input')[1].value");
+            assert.ok(Number(upper) > 0.65 && Number(upper) < 0.75, 'Upper thumb moved');
+            assert.equal(upper, String(Number(Number(upper).toFixed(2))), 'Use the 0.01 tick precision');
+            assert.ok((await evaluate(code)).includes(`new SliderRange(0.35, ${upper})`));
+        }
+        await evaluate("document.querySelector('.pg-row[data-name=\"" + name + "\"] > button').click()");
+        await wait(idle, component + ' individual reset');
+        assert.equal(await evaluate(code), initial, component + ' initial C#');
+    }
+    await call('Page.navigate', {url:origin+'/guides/ui/concepts/state/'});
+    await wait(`document.querySelector('#example-save .example-header')`, 'labelled button');
+    if (process.argv.includes('--capture-previews')) {
+        await wait("document.querySelector('#example-save .example-poster')?.naturalWidth===320", 'initial Button image');
+        assert.equal(await evaluate("document.querySelectorAll('.example iframe').length"), 0);
+        assert.equal(await evaluate('globalThis.documentationDeviceCount || 0'), 0, 'Preload must not create GPU devices');
+    }
+    await evaluate("document.querySelector('#example-save button[data-example-src]').click()");
+    await ready(0);
+    const savedLabel = await capture(0, 'label-before');
+    if (process.argv.includes('--capture-previews')) {
+        const source = await evaluate("document.querySelector('#example-save .example-poster').src");
+        const poster = PNG.sync.read(Buffer.from(source.split(',')[1], 'base64'));
+        const live = PNG.sync.read(await readFile(join(output, 'label-before.png')));
+        assert.equal(live.width, poster.width);
+        assert.equal(live.height, poster.height);
+        // Ignore the iframe canvas's rounded corners and border.
+        for (let y = 5; y < live.height - 5; y++) {
+            const start = (y * live.width + 5) * 4;
+            const end = ((y + 1) * live.width - 5) * 4;
+            assert.ok(live.data.subarray(start, end).equals(poster.data.subarray(start, end)), 'Static and live Button differ at row ' + y);
+        }
+    }
+    await click(0, 'canvas', 52, 32);
+    await wait(`${frame(0)}.contentWindow.documentationState.Revision===1`, 'save button activation');
+    const updatedLabel = await capture(0, 'label-after');
+    let ink = 0, changed = 0;
+    for (let y = 65; y < 100; y++) {
+        for (let x = 16; x < 140; x++) {
+            if (savedLabel(x,y)[0] > 160) ink++;
+            if (Math.abs(savedLabel(x,y)[0] - updatedLabel(x,y)[0]) > 80) changed++;
+        }
+    }
+    assert.ok(ink > 20 && changed > 20, 'Japanese status label must be drawn and updated');
+    await evaluate("document.querySelector('#example-save .example-stop').click()");
+    await wait("!document.querySelector('#example-save iframe')", 'stop and restore placeholder');
+    assert.equal(await evaluate("document.querySelector('#example-save .example-placeholder').hidden"), false);
+    await call('Page.navigate', {url:origin+'/guides/animation/overview/'});
+    await wait(`document.querySelector('#example-fade .example-header')`, 'animation without WebGPU');
+    await evaluate(`document.querySelector('#example-fade button[data-example-src]').click()`);
+    await wait(`${frame(0)}?.contentWindow?.signalDocumentationState?.Values['透明度']==='0'`, 'fresh animation');
+    assert.equal(await evaluate(`${frame(0)}.contentWindow.navigator.gpu === undefined`), true);
+    await evaluate(`${frame(0)}.contentDocument.querySelector('#actions button').click()`);
+    await wait(`${frame(0)}.contentWindow.signalDocumentationState.Values['透明度']==='0.25'`, 'manual clock step');
+    result.ui = { before, after };
     result.charts = chartResults;
     assert.deepEqual(errors,[],'No chart JS/.NET/WebGPU errors are allowed');
     errors.length = 0;
     await call('Page.addScriptToEvaluateOnNewDocument', {source:"Object.defineProperty(navigator,'gpu',{value:undefined,configurable:true});"});
+    // UI input and host contracts can also run as value-only examples without a GPU.
+    for (const [page, id, initial, changed] of [
+        ['headless', 'hit-test', {'クリック数':'0', 'ボタンの幅':'80'}, {'クリック数':'1', 'ボタンの幅':'160'}],
+        ['webview', 'ready', {'状態':'Creating', '送信数':'0'}, {'状態':'Ready', '送信数':'1'}],
+    ]) {
+        await call('Page.navigate', {url:origin+'/guides/ui/'+page+'/'});
+        await wait(`document.querySelector('#example-${id} .example-header')`, page);
+        await evaluate(`document.querySelector('#example-${id} button[data-example-src]').click()`);
+        const preview = `${frame(0)}.contentWindow`;
+        await wait(`${frame(0)}?.contentWindow?.signalDocumentationState?.Values`, page+' initial state');
+        assert.equal(await evaluate(`${preview}.navigator.gpu === undefined`), true);
+        assert.deepEqual(await evaluate(`${preview}.signalDocumentationState.Values`), initial);
+        for (const button of ['first-child', 'last-child']) {
+            await evaluate(`${preview}.document.querySelector('#actions button:${button}').click(); ${preview}.documentationPending`);
+            assert.deepEqual(await evaluate(`${preview}.signalDocumentationState.Values`), changed, page + ' ' + button);
+        }
+    }
+    assert.deepEqual(errors, [], 'Value-only UI samples must not require a graphics adapter');
     await call('Page.navigate', {url:origin+'/interactive/index.html?example='+encodeURIComponent('features/graphics/drawing2d/shapes.md#rectangle')});
     await wait(`document.querySelector('#status')?.dataset.result==='failed'`, 'explicit unsupported-WebGPU message');
     result.unavailable = await evaluate(`document.querySelector('#status').textContent`);

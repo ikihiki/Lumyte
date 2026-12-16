@@ -1,6 +1,45 @@
 # UI：タブと折り畳み
 
-説明に続くコードそのものを、単一サンプルプロジェクトのID指定で実行します。
+同じ場所で内容を切り替えるには `TabView`、今の内容を残したまま詳細を開くには `Expander` を使います。
+
+部品別の使い方：[Expander](components/expander.md) ／ [TabView](components/tab-view.md) ／ [TabItem](components/tab-item.md)
+
+## 見出しと中身を対応させる
+
+左側に縦に並ぶ、青とオレンジの見出しを交互に押してください。右の大きな面が見出しと同じ色になります。
+
+<!-- lumyte:example id=panels kind=drawing2d -->
+```csharp
+using Lumyte.Mathematics.Colors;
+using Lumyte.UI.Controls;
+using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+
+Lumyte.UI.Controls.Compose.Definitions.TabItem Tab(string key, SRgba<float> color) =>
+    TabItem(key: key)[
+        TabItem.Header()[Rectangle(width: 112, height: 36, fill: color)],
+        TabItem.Content()[Rectangle(width: 224, height: 88, fill: color)]
+    ];
+
+return UiPreview.Show(() => TabView(selectedKey: "sky")[
+    Tab("sky", SRgba<float>.Blue), Tab("sun", SRgba<float>.Orange)
+]);
+```
+
+<!-- lumyte:verify -->
+```csharp
+if (example.Record().Count == 0)
+{
+    throw new InvalidOperationException("The preview must draw its initial state.");
+}
+```
+
+最初に選ぶタブは `selectedKey` で指定します。キーは各タブに一つずつ付け、見出しと内容を同じ `TabItem` に入れます。
+画面の履歴を残したい場合は[ページ遷移](navigation.md)を使います。
+
+<!-- docs:from-component expander -->
+
+## 手元での実行と検証
 
 フォントファイルをIDの後へ明示指定してください。フォント・native libraryがなければ失敗し、代替実装へ切り替えません。
 

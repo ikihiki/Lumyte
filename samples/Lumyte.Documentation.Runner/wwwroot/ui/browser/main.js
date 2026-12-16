@@ -61,7 +61,7 @@ try {
         stopped = true;
         if (!inFlight) stop();
     };
-    status.textContent = globalThis.lumytePopups ? "青い領域を右クリックするとメニューが開きます。緑は保存、橙はサブメニューです。" : "Click the blue or orange UI. Tab / Shift-Tab changes focus; Space activates.";
+    status.textContent = globalThis.lumytePopups ? "青い領域を右クリックするとメニューが開きます。緑は保存、橙はサブメニューです。" : "青かオレンジの領域を押してください。Tab / Shift+Tab で移動し、Space で操作できます。";
     if (globalThis.lumyteAutomation) await ui.RunAutomationAsync();
     requestAnimationFrame(frame);
 } catch (error) { status.textContent = String(error); console.error(error); }

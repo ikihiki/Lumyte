@@ -65,7 +65,8 @@ internal static class BrowserSampleServer
         string page = SampleProgramCatalog.BrowserOnlyKeys.Contains(id, StringComparer.Ordinal)
             ? id.Substring("features/".Length).Split('#')[0].Replace(".md", "/index.html", StringComparison.Ordinal)
             : "index.html";
-        Console.WriteLine("Sample: " + origin + "/" + page + "?example=" + Uri.EscapeDataString(id));
+        string kind = SampleProgramCatalog.PreviewKind(id) is string preview ? "&kind=" + preview : string.Empty;
+        Console.WriteLine("Sample: " + origin + "/" + page + "?example=" + Uri.EscapeDataString(id) + kind);
         Console.WriteLine("Press Ctrl+C to stop.");
         await application.RunAsync();
         return 0;

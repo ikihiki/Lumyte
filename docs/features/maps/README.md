@@ -1,5 +1,9 @@
 # 地図UIサンプル
 
+[ブラウザー版を実行](../../../samples/Lumyte.Documentation.Runner/wwwroot/maps/browser/index.html) ／ [地図：ブラウザーで表示する](browser.md)
+
+ブラウザー版は同梱の小さな地図データを使うので、外部サービスのキーは不要です。下のローカル版とは実行環境が異なります。
+
 ## ローカルfixture
 
 既存のlauncherから実行します。

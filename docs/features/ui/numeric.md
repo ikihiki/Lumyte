@@ -1,6 +1,49 @@
 # UI：数値と範囲
 
-説明に続くコードそのものを、単一サンプルプロジェクトのID指定で実行します。
+音量のような値を選ぶには `Slider` を使います。下限・上限・刻みを先に決めると、表示側でも同じ単位を使えます。
+
+部品の見本：[Slider](components/slider.md) ／ [RangeSlider](components/range-slider.md) ／ [NumericBox](components/numeric-box.md)
+
+## 4段階の長さを選ぶ
+
+上のトラックの別の位置をクリックしてください。下の青い帯は40ずつ伸び縮みします。
+
+<!-- lumyte:example id=levels kind=drawing2d -->
+```csharp
+using Lumyte.Mathematics.Colors;
+using Lumyte.Signals;
+using Lumyte.UI;
+using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+
+var level = Signal.Create(2f);
+
+return UiPreview.Show(() =>
+    Stack(spacing: 16, with: [Padding.All(16)])[
+        Slider(min: 1, max: 4, step: 1, value: level.Value,
+            width: 200, height: 36, onChanged: value => level.Value = (float)value),
+        Rectangle(width: level.Value * 40, height: 24, fill: SRgba<float>.Blue)
+    ]);
+```
+
+<!-- lumyte:verify -->
+```csharp
+example.MovePointer(new(190, 29));
+example.Click();
+if (example.Snapshot.Revision != 1 || example.Record().Count == 0)
+{
+    throw new InvalidOperationException("The widget must receive the click and draw its result.");
+}
+```
+
+`onChanged` は操作中のプレビューに使います。保存のように最後に一度だけ行いたい処理は `onCommitted` に分けます。
+値を選ばせずに進み具合だけを見せるなら[進捗バー](media.md)を使います。
+
+<!-- docs:from-component slider -->
+
+<!-- docs:from-component range-slider -->
+
+## 手元での実行と検証
 
 フォントファイルをIDの後へ明示指定してください。フォント・native libraryがなければ失敗し、代替実装へ切り替えません。
 

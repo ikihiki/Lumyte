@@ -10,19 +10,15 @@ using Markdig.Syntax.Inlines;
 
 namespace Lumyte.Documentation.Site;
 
-/// <summary>Builds static Markdown pages and embeds independent .NET browser hosts.</summary>
+/// <summary>Builds static Markdown pages and embeds the .NET browser sample host.</summary>
 public static class SiteBuilder
 {
     private static readonly IReadOnlyDictionary<string, string> _pages = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["docs/README.md"] = "index.html",
-        ["docs/features/signals/README.md"] = "features/signals/index.html",
-        ["docs/features/signals/getting-started.md"] = "features/signals/getting-started/index.html",
-        ["docs/features/signals/values.md"] = "features/signals/values/index.html",
-        ["docs/features/signals/computed.md"] = "features/signals/computed/index.html",
-        ["docs/features/signals/effects.md"] = "features/signals/effects/index.html",
-        ["docs/features/signals/batching.md"] = "features/signals/batching/index.html",
-        ["docs/features/graphics/drawing2d/shapes.md"] = "features/graphics/drawing2d/shapes/index.html",
+        ["docs/guides.md"] = "guides/index.html",
+        ["docs/development.md"] = "development/index.html",
+        ["docs/design.md"] = "design/index.html",
     };
 
     private static readonly MarkdownPipeline _pipeline = new MarkdownPipelineBuilder().UseAutoIdentifiers(AutoIdentifierOptions.GitHub).UsePipeTables().Build();
@@ -82,6 +78,8 @@ public static class SiteBuilder
         }
 
         Directory.CreateDirectory(staging);
+        var sources = new Dictionary<string, string>(StringComparer.Ordinal);
+        var guideExamples = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (KeyValuePair<string, string> page in pages)
         {
             string input = Path.Combine(root, page.Key);
@@ -102,39 +100,41 @@ public static class SiteBuilder
                 throw new InvalidDataException("Signal examples require --signals-browser-root with a published .NET Signals host.");
             }
 
+            // Move only the published section. Keep the Markdown path used by
+            // the compiler, standalone links and existing Runner example IDs.
+            if (page.Key.StartsWith("docs/features/ui/components/", StringComparison.Ordinal))
+            {
+                HtmlBlock? split = Markdown.Parse(markdown, _pipeline).OfType<HtmlBlock>()
+                    .SingleOrDefault(block => block.Lines.ToString().Trim() == "<!-- docs:guide-examples -->");
+                if (split is not null)
+                {
+                    guideExamples.Add(
+                        Path.GetFileNameWithoutExtension(page.Key),
+                        PrepareMarkdown(markdown[(split.Span.End + 1)..], page.Key, root, commit, unifiedBrowser));
+                    markdown = markdown[..split.Span.Start];
+                }
+            }
+
+            sources.Add(page.Key, markdown);
+        }
+
+        foreach (KeyValuePair<string, string> page in pages)
+        {
             string target = Path.Combine(staging, Path.ChangeExtension(page.Value, ".md"));
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.WriteAllText(target, PrepareMarkdown(markdown, page.Key, root, commit, unifiedBrowser));
+            File.WriteAllText(target, PreparePage(sources[page.Key], page.Key, root, commit, unifiedBrowser, guideExamples));
         }
 
-        string toc = """
-            - name: はじめに
-              href: index.md
-            - name: ガイド
-              href: features/
-            """;
-        File.WriteAllText(Path.Combine(staging, "toc.yml"), toc);
-        var featureNavigation = new System.Text.StringBuilder();
-        foreach (IGrouping<string, KeyValuePair<string, string>> category in pages.Where(page => page.Key.StartsWith("docs/features/", StringComparison.Ordinal)
-            && !(page.Key.StartsWith("docs/features/signals/", StringComparison.Ordinal) && page.Key is not ("docs/features/signals/README.md" or "docs/features/signals/async.md")))
-            .GroupBy(page => page.Key.Substring("docs/features/".Length).Split('/')[0], StringComparer.Ordinal))
+        if (guideExamples.Count != 0)
         {
-            featureNavigation.Append("- name: ").AppendLine(JsonSerializer.Serialize(category.Key == "ui" ? "UI" : category.Key));
-            featureNavigation.AppendLine("  items:");
-            foreach (KeyValuePair<string, string> page in category)
-            {
-                featureNavigation.Append("  - name: ").AppendLine(JsonSerializer.Serialize(titles[page.Key]));
-                featureNavigation.Append("    href: ").AppendLine(JsonSerializer.Serialize(Path.ChangeExtension(page.Value.Substring("features/".Length), ".md")));
-            }
+            throw new InvalidDataException("Unpublished component examples: " + string.Join(", ", guideExamples.Keys));
         }
 
-        string featureToc = featureNavigation.ToString();
-        Directory.CreateDirectory(Path.Combine(staging, "features"));
-        File.WriteAllText(Path.Combine(staging, "features", "toc.yml"), featureToc);
+        SiteNavigation.Write(staging, pages, titles);
         string template = Path.Combine(staging, "template", "public");
         Directory.CreateDirectory(template);
         File.WriteAllText(Path.Combine(template, "main.css"), Assets.Css);
-        File.WriteAllText(Path.Combine(template, "main.js"), "import '/examples.js';\nexport default {};\n");
+        File.WriteAllText(Path.Combine(template, "main.js"), "import '/examples.js';\nimport '/catalog.js';\nexport default {};\n");
         File.WriteAllText(Path.Combine(staging, "docfx.json"), JsonSerializer.Serialize(new
         {
             build = new
@@ -167,7 +167,7 @@ public static class SiteBuilder
         // Modern's early theme initializer is inline. Externalize it instead of relaxing CSP.
         foreach (string html in Directory.EnumerateFiles(output, "*.html", SearchOption.AllDirectories))
         {
-            string content = File.ReadAllText(html);
+            string content = Assets.Localize(File.ReadAllText(html));
             content = Regex.Replace(
                 content,
                 @"<script>(.*?)</script>",
@@ -181,9 +181,28 @@ public static class SiteBuilder
             },
                 RegexOptions.Singleline | RegexOptions.CultureInvariant);
             File.WriteAllText(html, content);
+            if (content.Contains("data-example-kind=\"drawing2d\"", StringComparison.Ordinal))
+            {
+                // Browser verification fills this optional per-page asset from
+                // actual canvas frames. A dotnet-only build still runs as-is.
+                File.WriteAllText(Path.Combine(Path.GetDirectoryName(html)!, "previews.json"), "{}");
+            }
+
+            if (content.Contains("<h2 id=\"playground\">", StringComparison.Ordinal))
+            {
+                File.WriteAllText(Path.Combine(Path.GetDirectoryName(html)!, "controls.json"), "{}");
+            }
         }
 
+        SiteNavigation.WriteLegacyPages(output, pages);
+
         File.WriteAllText(Path.Combine(output, "examples.js"), Assets.Examples);
+        File.WriteAllText(Path.Combine(output, "catalog.js"), Assets.Catalog);
+        File.WriteAllText(Path.Combine(output, "playground.js"), Assets.Playground);
+        File.WriteAllText(Path.Combine(output, "logo.svg"), Assets.Logo);
+
+        // Keep the modern theme's search controls and pagination, replace its tokenizer and ranking.
+        File.WriteAllText(Path.Combine(output, "public", "search-worker.min.js"), Assets.Search);
         File.Delete(Path.Combine(output, "xrefmap.yml"));
 
         // Debug maps are not needed for serving the documentation.
@@ -227,6 +246,21 @@ public static class SiteBuilder
             return target;
         }
 
+        // Source links remain usable on GitHub. Only published Runner entry pages are executable.
+        const string Runner = "samples/Lumyte.Documentation.Runner/wwwroot/";
+        string[] app = target.Split('?', 2);
+        if (app[0].EndsWith("/index.html", StringComparison.Ordinal))
+        {
+            string entry = Path.GetRelativePath(root, Path.GetFullPath(Path.Combine(root, Path.GetDirectoryName(source)!, app[0]))).Replace('\\', '/');
+            if (entry.StartsWith(Runner, StringComparison.Ordinal) && File.Exists(Path.Combine(root, entry))
+                && Regex.IsMatch(entry[Runner.Length..], "^[a-z-]+/[a-z-]+/index[.]html$", RegexOptions.CultureInvariant)
+                && (app.Length == 1 || app[1] is "popups" or "sequential" or "same-content"
+                    || (app[1] == "settings" && entry == Runner + "ui/application-browser/index.html")))
+            {
+                return "/interactive/" + entry[Runner.Length..] + (app.Length == 2 ? "?" + app[1] : string.Empty);
+            }
+        }
+
         string[] parts = target.Split('#', 2);
         string path = Path.GetFullPath(Path.Combine(root, Path.GetDirectoryName(source)!, Uri.UnescapeDataString(parts[0])));
         string key = Path.GetRelativePath(root, path).Replace('\\', '/');
@@ -248,7 +282,7 @@ public static class SiteBuilder
 
         return key.StartsWith("docs/features/", StringComparison.Ordinal) && key.EndsWith(".md", StringComparison.Ordinal) && File.Exists(path)
             ? "/" + PublishedRoute(key).Replace("index.html", string.Empty, StringComparison.Ordinal) + suffix
-            : "https://github.com/ikihiki/Lumyte/blob/" + commit + "/" + key + suffix;
+            : "https://github.com/ikihiki/Lumyte/" + (Directory.Exists(path) ? "tree/" : "blob/") + commit + "/" + key + suffix;
     }
 
     /// <summary>Preserves Markdown fences while sanitizing HTML and resolving links for DocFX.</summary>
@@ -258,13 +292,28 @@ public static class SiteBuilder
     /// <param name="commit">Source SHA.</param>
     /// <param name="unifiedBrowser">Whether interactive kinds share one published runtime.</param>
     /// <returns>DocFX-ready Markdown, never written back to the source.</returns>
-    public static string PrepareMarkdown(string markdown, string source, string root, string commit, bool unifiedBrowser = false)
+    public static string PrepareMarkdown(string markdown, string source, string root, string commit, bool unifiedBrowser = false) =>
+        PreparePage(markdown, source, root, commit, unifiedBrowser, new(StringComparer.Ordinal));
+
+    private static string PreparePage(string markdown, string source, string root, string commit, bool unifiedBrowser, Dictionary<string, string> guideExamples)
     {
         ValidateCommit(commit);
         MarkdownDocument document = Markdown.Parse(markdown, _pipeline);
         var edits = new List<(int Start, int Length, string Value)>();
         foreach (HtmlBlock block in document.Descendants<HtmlBlock>())
         {
+            Match include = Regex.Match(block.Lines.ToString().Trim(), "^<!-- docs:from-component ([a-z-]+) -->$", RegexOptions.CultureInvariant);
+            if (include.Success)
+            {
+                if (!guideExamples.Remove(include.Groups[1].Value, out string? section))
+                {
+                    throw new InvalidDataException("Missing or duplicate component examples in " + source);
+                }
+
+                edits.Add((block.Span.Start, block.Span.Length, "\n\n" + section + "\n\n"));
+                continue;
+            }
+
             using var writer = new StringWriter();
             var renderer = new HtmlRenderer(writer);
             new ExampleHtmlRenderer(source, unifiedBrowser).Write(renderer, block);
@@ -296,6 +345,16 @@ public static class SiteBuilder
             }
         }
 
+        // Fold the final local appendix, never text that merely looks like a heading in a code fence.
+        HeadingBlock? appendix = document.OfType<HeadingBlock>().FirstOrDefault(heading =>
+            heading.Level == 2 && heading.Inline?.FirstChild is LiteralInline { NextSibling: null } title
+            && title.Content.ToString() == "手元での実行と検証");
+        if (appendix is not null)
+        {
+            edits.Add((appendix.Span.End + 1, 0, "\n\n<details class=\"example-verification\" id=\"local-example\"><summary>起動手順とソース一式を開く</summary>\n\n"));
+            markdown += "\n\n</details>\n";
+        }
+
         foreach ((int Start, int Length, string Value) edit in edits.OrderByDescending(edit => edit.Start))
         {
             markdown = markdown.Remove(edit.Start, edit.Length).Insert(edit.Start, edit.Value);
@@ -311,11 +370,16 @@ public static class SiteBuilder
         // The static publisher reserves "functions" for server-side code.
         if (relative == "features/ui/functions.md")
         {
-            return "features/ui/function-components/index.html";
+            return "guides/ui/function-components/index.html";
+        }
+
+        if (relative.StartsWith("features/", StringComparison.Ordinal))
+        {
+            relative = "guides/" + relative.Substring("features/".Length);
         }
 
         return relative.EndsWith("/README.md", StringComparison.Ordinal)
-            ? relative.Substring(0, relative.Length - "README.md".Length) + "index.html"
+            ? relative.Substring(0, relative.Length - "README.md".Length) + "overview/index.html"
             : relative == "README.md" ? "index.html" : relative.Substring(0, relative.Length - ".md".Length) + "/index.html";
     }
 
@@ -408,9 +472,9 @@ public static class SiteBuilder
             {
                 string key = source.Substring("docs/".Length) + "#" + marker.Groups[1].Value;
                 bool signals = marker.Groups[2].Value == "signals";
-                string url = (signals && !unifiedBrowser ? "/signals-preview/" : "/interactive/") + "index.html?example=" + Uri.EscapeDataString(key);
-                string hint = signals ? "独立したC# Signalsの実行例です。WebGPUは不要です。" : "独立したC#／WebGPUの実行例です。WebGPU対応ブラウザーが必要です。";
-                renderer.Write("<section class=\"example\" data-example-kind=\"").Write(signals ? "signals" : "drawing2d").Write("\"><button type=\"button\" data-example-src=\"").WriteEscape(url)
+                string url = (signals && !unifiedBrowser ? "/signals-preview/" : "/interactive/") + "index.html?example=" + Uri.EscapeDataString(key) + "&kind=" + marker.Groups[2].Value;
+                string hint = signals ? "独立したC#の実行例です。WebGPUは不要です。" : "独立したC#／WebGPUの実行例です。WebGPU対応ブラウザーが必要です。";
+                renderer.Write("<section class=\"example\" id=\"example-").Write(marker.Groups[1].Value).Write("\" data-example-kind=\"").Write(signals ? "signals" : "drawing2d").Write("\"><button type=\"button\" data-example-src=\"").WriteEscape(url)
                     .Write("\">実行</button><p>").WriteEscape(hint).Write("</p></section>");
             }
         }

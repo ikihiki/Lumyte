@@ -26,16 +26,18 @@ public sealed class DocumentationGenerator : IIncrementalGenerator
     /// <inheritdoc />
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        IncrementalValuesProvider<(string Path, SourceText? Text, bool DeclarationsOnly, bool CatalogOnly)> documents = context.AdditionalTextsProvider
+        IncrementalValuesProvider<(string Path, SourceText? Text, bool DeclarationsOnly, bool CatalogOnly, bool PreviewsOnly)> documents = context.AdditionalTextsProvider
             .Where(file => file.Path.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
             .Combine(context.AnalyzerConfigOptionsProvider)
             .Select((input, token) => (input.Left.Path, input.Left.GetText(token),
                 input.Right.GetOptions(input.Left).TryGetValue("build_metadata.AdditionalFiles.LumyteDocumentationDeclarationsOnly", out string? declarations) && declarations == "true",
-                input.Right.GetOptions(input.Left).TryGetValue("build_metadata.AdditionalFiles.LumyteDocumentationCatalogOnly", out string? catalog) && catalog == "true"));
-        IncrementalValueProvider<(string Mode, bool Precompiled, string Category)> mode = context.AnalyzerConfigOptionsProvider.Select((options, _) =>
+                input.Right.GetOptions(input.Left).TryGetValue("build_metadata.AdditionalFiles.LumyteDocumentationCatalogOnly", out string? catalog) && catalog == "true",
+                input.Right.GetOptions(input.Left).TryGetValue("build_metadata.AdditionalFiles.LumyteDocumentationPreviewsOnly", out string? previews) && previews == "true"));
+        IncrementalValueProvider<(string Mode, bool Precompiled, string Category, bool LocalOnly)> mode = context.AnalyzerConfigOptionsProvider.Select((options, _) =>
             (options.GlobalOptions.TryGetValue("build_property.LumyteDocumentationMode", out string? value) ? value : string.Empty,
              options.GlobalOptions.TryGetValue("build_property.LumyteDocumentationDeclarationsPrecompiled", out string? precompiled) && precompiled == "true",
-             options.GlobalOptions.TryGetValue("build_property.LumyteTestCategory", out string? category) ? category : string.Empty));
+             options.GlobalOptions.TryGetValue("build_property.LumyteTestCategory", out string? category) ? category : string.Empty,
+             options.GlobalOptions.TryGetValue("build_property.LumyteSamplePlatform", out string? platform) && platform is "Aot" or "Helper" or "Probe"));
         context.RegisterSourceOutput(documents.Collect().Combine(mode), (output, input) =>
         {
             if (input.Right.Mode is not ("Examples" or "Programs" or "Declarations" or "Tests" or "ProgramTests"))
@@ -45,9 +47,9 @@ public sealed class DocumentationGenerator : IIncrementalGenerator
             }
 
             var factories = new List<(string Key, string Name, string Kind)>();
-            foreach ((string path, SourceText? text, bool declarationsOnly, bool catalogOnly) in input.Left)
+            foreach ((string path, SourceText? text, bool declarationsOnly, bool catalogOnly, bool previewsOnly) in input.Left)
             {
-                factories.AddRange(Generate(output, path, text, catalogOnly ? "CatalogOnly" : declarationsOnly ? "Declarations" : input.Right.Mode, input.Right.Precompiled || (declarationsOnly && input.Right.Mode is "Tests" or "ProgramTests"), input.Right.Category));
+                factories.AddRange(Generate(output, path, text, catalogOnly ? "CatalogOnly" : declarationsOnly ? "Declarations" : input.Right.Mode, input.Right.Precompiled || (declarationsOnly && input.Right.Mode is "Tests" or "ProgramTests"), input.Right.Category, previewsOnly, input.Right.LocalOnly));
             }
 
             if (input.Right.Mode == "Programs")
@@ -55,12 +57,14 @@ public sealed class DocumentationGenerator : IIncrementalGenerator
                 (string Key, string Name, string Kind)[] programs = factories.ToArray();
                 string keys = string.Join(", ", programs.Select(value => "\"" + Escape(value.Key) + "\""));
                 string browserKeys = string.Join(", ", programs.Where(value => value.Kind != "program").Select(value => "\"" + Escape(value.Key) + "\""));
+                string previewKinds = string.Join("\n", programs.Where(value => value.Kind is "signals" or "drawing2d")
+                    .Select(value => "        \"" + Escape(value.Key) + "\" => \"" + value.Kind + "\","));
                 string browserOnlyKeys = string.Join(", ", programs.Where(value => value.Kind == "browser-only").Select(value => "\"" + Escape(value.Key) + "\""));
                 string cases = string.Join("\n", programs.Select(value => "        \"" + Escape(value.Key) + "\" => " + (value.Kind == "browser-only"
                     ? "throw new global::System.PlatformNotSupportedException(\"This sample requires the Browser host.\"),"
                     : value.Kind == "program" ? value.Name + ".RunAsync(args)," : "CompleteAsync(" + value.Name + ".RunAsync()),")));
                 output.AddSource("SampleProgramCatalog.g.cs", SourceText.From(
-                    "// <auto-generated/>\nnamespace Lumyte.Documentation.Examples;\n"
+                    "// <auto-generated/>\n#nullable enable\nnamespace Lumyte.Documentation.Examples;\n"
                     + "/// <summary>Documented programs, addressed by stable document and example IDs.</summary>\n"
                     + "public static class SampleProgramCatalog\n{\n"
                     + "    /// <summary>Lists all compiled program IDs.</summary>\n"
@@ -69,6 +73,8 @@ public sealed class DocumentationGenerator : IIncrementalGenerator
                     + "    public static global::System.Collections.Generic.IReadOnlyList<string> BrowserKeys { get; } = new string[] { " + browserKeys + " };\n"
                     + "    /// <summary>Lists platform-specific Browser programs.</summary>\n"
                     + "    public static global::System.Collections.Generic.IReadOnlyList<string> BrowserOnlyKeys { get; } = new string[] { " + browserOnlyKeys + " };\n"
+                    + "    /// <summary>Returns the preview host for an embedded sample, or null for normal programs.</summary>\n"
+                    + "    public static string? PreviewKind(string id) => id switch\n    {\n" + previewKinds + "\n        _ => null,\n    };\n"
                     + "    /// <summary>Runs the exact documented code without reflection or child projects.</summary>\n"
                     + "    public static global::System.Threading.Tasks.Task RunAsync(string id) => RunAsync(id, global::System.Array.Empty<string>());\n"
                     + "    /// <summary>Runs a documented program with host arguments.</summary>\n"
@@ -102,7 +108,7 @@ public sealed class DocumentationGenerator : IIncrementalGenerator
         });
     }
 
-    private static List<(string Key, string Name, string Kind)> Generate(SourceProductionContext output, string path, SourceText? text, string mode, bool precompiledDeclarations, string category = "")
+    private static List<(string Key, string Name, string Kind)> Generate(SourceProductionContext output, string path, SourceText? text, string mode, bool precompiledDeclarations, string category = "", bool previewsOnly = false, bool localOnly = false)
     {
         var factories = new List<(string Key, string Name, string Kind)>();
         if (text is null)
@@ -294,6 +300,12 @@ public sealed class DocumentationGenerator : IIncrementalGenerator
 
         foreach (KeyValuePair<string, StringBuilder> example in examples)
         {
+            // Mixed guides keep their native workflow and independent Wasm cards together.
+            if ((previewsOnly && !kinds.ContainsKey(example.Key)) || (localOnly && kinds.ContainsKey(example.Key)))
+            {
+                continue;
+            }
+
             string name = GetName(path, example.Key);
             string source;
             if (mode is "Tests" or "ProgramTests")

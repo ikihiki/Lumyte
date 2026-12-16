@@ -16,6 +16,7 @@ internal static class DrawRecordAbi2D
             case 0:
             case 12:
             case 13:
+            case 17:
             case 4:
             case 8:
             case 9:

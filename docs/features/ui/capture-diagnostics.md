@@ -1,5 +1,7 @@
 # UI：描画診断の購読
 
+描画に問題があるとき、どのタイミングで記録を受け取り、いつ購読を終了するかを扱います。[入力と描画](rendering.md)の実装を追うときの資料です。
+
 Native／BrowserとHeadlessの検証で共有する診断購読です。描画backendは生成しません。
 
 ## UiCaptureDiagnostics

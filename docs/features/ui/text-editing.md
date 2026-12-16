@@ -1,10 +1,10 @@
 # UI：Windowsのテキスト入力
 
-説明に続くコードそのものを、単一サンプルプロジェクトのID指定で実行します。
+WindowsのIMEで未確定の文字列を入力し、確定と取り消しを区別します。実際のOS入力が必要なため、この例はWindowsで実行します。通常のボタン入力は[ブラウザー](browser.md)で試せます。
+
+部品別の使い方：[TextBox](components/text-box.md) ／ [ImeCandidateView](components/ime-candidate-view.md)
 
 フォントファイルをIDの後へ明示指定してください。フォント・native libraryがなければ失敗し、代替実装へ切り替えません。
-
-OSウィンドウまたはCEFの実行環境が必要です。Headlessで成功したことを実ウィンドウの成功とは扱いません。
 
 ## 実行環境と操作
 

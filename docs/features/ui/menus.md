@@ -1,6 +1,46 @@
-# UI：メニューとtooltip
+# UI：メニューとツールチップ
 
-説明に続くコードそのものを、単一サンプルプロジェクトのID指定で実行します。
+コマンドを選んでもらうなら `Menu`、操作を遮らず補足だけ見せるなら `Tooltip` を使います。
+
+部品別の使い方：[Menu](components/menu.md) ／ [MenuItem](components/menu-item.md) ／ [Tooltip](components/tooltip.md)
+
+## 選んだコマンドを反映する
+
+上の青かオレンジの項目を押すと、下の帯がその色になります。ここではメニューを常に表示して、項目の動作だけを試します。
+
+<!-- lumyte:example id=commands kind=drawing2d -->
+```csharp
+using Lumyte.Mathematics.Colors;
+using Lumyte.Signals;
+using static Lumyte.UI.Compose;
+using static Lumyte.UI.Controls.Compose;
+
+var color = Signal.Create(SRgba<float>.Gray);
+
+return UiPreview.Show(() => Stack(spacing: 8)[
+    Menu()[
+        MenuItem(key: "blue", onInvoke: () => color.Value = SRgba<float>.Blue)[
+            Rectangle(width: 132, height: 32, fill: SRgba<float>.Blue)],
+        MenuItem(key: "orange", onInvoke: () => color.Value = SRgba<float>.Orange)[
+            Rectangle(width: 132, height: 32, fill: SRgba<float>.Orange)]],
+    Rectangle(width: 220, height: 16, fill: color.Value)
+]);
+```
+
+<!-- lumyte:verify -->
+```csharp
+if (example.Record().Count == 0)
+{
+    throw new InvalidOperationException("The preview must draw its initial state.");
+}
+```
+
+`onInvoke` はコマンドの実行先です。選択後にメニューを閉じる場合は、[ポップアップ](popup.md)の表示状態も更新します。
+ツールチップは表示する条件とタイミングをアプリ側で決めます。
+
+<!-- docs:from-component menu -->
+
+## 手元での実行と検証
 
 フォントファイルをIDの後へ明示指定してください。フォント・native libraryがなければ失敗し、代替実装へ切り替えません。
 
